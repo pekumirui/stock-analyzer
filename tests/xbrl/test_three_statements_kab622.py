@@ -67,7 +67,7 @@ def _seeded(_fresh_db_per_file):
 def _rows() -> list[tuple[str, str, list[float | None]]]:
     db = SessionLocal()
     try:
-        t = fst.financial_table(db, "49980")
+        t = fst.statement_table(db, "49980")
     finally:
         db.close()
     return [(r["label"], r["key"], [None if c is None else c["value"] / M for c in r["cells"]])

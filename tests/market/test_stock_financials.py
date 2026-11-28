@@ -5,7 +5,7 @@ import pytest
 
 from app.xbrl import three_statements as fst
 from tests.xbrl.test_three_statements import (
-    CODE, DEFINED, NONCONSOL, SINGLE, M, Seeder, _presentation, seed, x,
+    CODE, NONCONSOL, SINGLE, M, Seeder, _presentation, seed, x,
 )
 
 STITCH = "55550"
@@ -43,23 +43,20 @@ def test_financials(c) -> None:
     assert d["periods"][-1] == {"period_end": "2025-12-31", "label": "25.12", "period_type": "Q3", "source": "edinet",
                                 "source_label": "有報", "doc_id": "D8", "submitted_at": "2026-02-12 15:00",
                                 "accounting_standard": "JPGAAP", "consolidated": True}
+    assert d["summary"] == "general"
     rows = {row["key"]: row for row in d["rows"]}
-    assert rows["Goodwill"]["cells"][-1] == {"value": 6 * M, "source": "tdnet"}
-    assert rows["Goodwill"]["cells"][2] == {"value": 3 * M, "source": "tdnet_pdf"}
-    assert rows["Land"]["cells"][2] is None
-    assert rows["pdf:前受金"]["unmatched_pdf"] is True and rows["pdf:前受金"]["label"] == "前受金"
-    assert set(rows["Goodwill"]) == {
-        "key", "label", "unit", "role", "unmatched_pdf", "heads", "indent", "merged_keys", "cells",
+    assert rows["goodwill"]["cells"][-1] == {"value": 6 * M, "source": "tdnet", "elements": ["Goodwill"]}
+    assert rows["goodwill"]["cells"][2] == {"value": 3 * M, "source": "tdnet_pdf", "elements": ["Goodwill"]}
+    assert set(rows["goodwill"]) == {
+        "key", "label", "unit", "role", "kind", "elements", "unmatched_pdf", "heads", "indent", "merged_keys", "cells",
     }
-    assert rows["Goodwill"]["role"] == "item"
-    assert rows["Goodwill"]["merged_keys"] == []
-    assert (rows["Goodwill"]["heads"], rows["Goodwill"]["indent"]) == ([], 0)
-    defined = {row["key"]: row for row in c.get(f"/api/stock/{DEFINED}/financials").json()["rows"]}
-    assert defined["CashAndDeposits"]["heads"] == [{"key": "Assets", "name": "資産"},
-                                                   {"key": "CurrentAssets", "name": "流動資産"}]
-    assert defined["CurrentAssets"]["role"] == "total"
-    assert defined["LiabilitiesAndNetAssets"]["heads"] == []
-    assert defined["LiabilitiesAndNetAssets"]["role"] == "grand"
+    assert (rows["goodwill"]["role"], rows["goodwill"]["kind"], rows["goodwill"]["elements"]) == ("item", "pick", ["Goodwill"])
+    assert rows["goodwill"]["heads"] == [{"key": "assets", "name": "資産"}, {"key": "noncurrent_assets", "name": "固定資産"}]
+    assert rows["other_current_assets"]["kind"] == "rest"
+    assert rows["current_assets"]["role"] == "subtotal" and rows["total_liabilities"]["role"] == "total"
+    assert rows["total_assets"]["role"] == "grand" and rows["liabilities_and_net_assets"]["role"] == "grand"
+    assert rows["liabilities_and_net_assets"]["heads"] == []
+    assert not any(row["key"].startswith(("pdf:", "ext:")) for row in d["rows"])
 
     d = c.get(f"/api/stock/{CODE}/financials?statement=PL&periods=2").json()
     assert d["cumulative"] is True and [p["label"] for p in d["periods"]] == ["25.06", "25.09"]
@@ -81,8 +78,8 @@ def test_financials_auto_fills_periods_before_consolidation_with_single(c) -> No
     assert [(p["label"], p["consolidated"]) for p in d["periods"]] == [
         ("24.03", False), ("24.09", True), ("25.03", True)]
     rows = {row["key"]: row for row in d["rows"]}
-    assert [cell and cell["value"] for cell in rows["CashAndDeposits"]["cells"]] == [10 * M, 20 * M, 30 * M]
-    assert [cell and cell["value"] for cell in rows["NonControllingInterests"]["cells"]] == [None, 2 * M, 3 * M]
+    assert d["summary"] == "plain"
+    assert [cell and cell["value"] for cell in rows["total_assets"]["cells"]] == [10 * M, 20 * M, 30 * M]
 
     d = c.get(f"/api/stock/{STITCH}/financials?periods=2").json()
     assert (d["consolidated"], d["basis"]) == (True, "連結")

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.config import (
     XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
+from app.xbrl.bs_summary import summary_kind, summary_rows
 from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, quarter_value
 
 __all__ = [
@@ -44,6 +45,7 @@ __all__ = [
     "split_by_layout",
     "standard_book",
     "statement_layouts",
+    "statement_table",
     "strip_heads",
 ]
 
@@ -401,6 +403,23 @@ def financial_table(
     periods: int = DEFAULT_PERIODS,
     consolidated: bool | None = None,
 ) -> dict[str, Any]:
+    return _financial_table(db, code, statement, periods, consolidated, summary=statement == "BS")
+
+
+def statement_table(
+    db: Session,
+    code: str,
+    *,
+    statement: str = "BS",
+    periods: int = DEFAULT_PERIODS,
+    consolidated: bool | None = None,
+) -> dict[str, Any]:
+    return _financial_table(db, code, statement, periods, consolidated, summary=False)
+
+
+def _financial_table(
+    db: Session, code: str, statement: str, periods: int, consolidated: bool | None, *, summary: bool,
+) -> dict[str, Any]:
     if statement not in STATEMENTS:
         raise ValueError(f"statement must be one of {', '.join(STATEMENTS)}")
     both = load_both(db, code)
@@ -420,13 +439,18 @@ def financial_table(
     chart: dict[str, Any] = {"series": {}}
     for run in _standard_runs(columns):
         visible = [c for c in run if id(c) in shown]
-        if visible:
+        if visible and summary:
+            tables.append(_summary_table(visible))
+            chart = chart_series(run, visible, statement, labels)
+        elif visible:
             merged = merge_split_rows(run, statement, labels, units, excluded, _merge_fixes().get((code, statement), ()))
             tables.append(_table(run, visible, merged, statement, labels, units))
             chart = chart_series(run, visible, statement, labels)
     empty = None
     if not tables:
         tables.append(_table([], [], {}, statement, labels, units, consolidated))
+        if summary:
+            tables[-1]["summary"] = None
         empty = {
             "reason": "no_material",
             "message": "有報・短信 XBRL・短信 PDF の本表が無い。米国基準は PDF を読んでいない",
@@ -642,6 +666,20 @@ def _table(
         "accounting_standards": sorted({c.standard for c in columns if c.standard}),
         "periods": [_period(c) for c in columns],
         "rows": rows,
+    }
+
+
+def _summary_table(columns: Sequence[Column]) -> dict[str, Any]:
+    bases = {c.consolidated for c in columns}
+    mixed = len(bases) > 1
+    consolidated = next(iter(bases))
+    return {
+        "consolidated": None if mixed else consolidated,
+        "basis": "連結・個別" if mixed else "連結" if consolidated else "個別",
+        "accounting_standards": sorted({c.standard for c in columns if c.standard}),
+        "periods": [_period(c) for c in columns],
+        "summary": summary_kind(columns),
+        "rows": summary_rows(columns),
     }
 
 

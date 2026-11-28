@@ -1,0 +1,171 @@
+cash:
+  - CashAndDeposits
+  - CashAndCashEquivalentsIFRS
+receivables:
+  - { name: NotesAndAccountsReceivableTradeAndContractAssetsNet, parts: [notes, accounts, contract] }
+  - { name: NotesAndAccountsReceivableTradeAndContractAssets, parts: [notes, accounts, contract] }
+  - { name: NotesAndAccountsReceivableTradeNet, parts: [notes, accounts] }
+  - { name: NotesAndAccountsReceivableTrade, parts: [notes, accounts] }
+  - { name: AccountsReceivableTradeAndContractAssets, parts: [accounts, contract] }
+  - { name: NotesReceivableTradeNet, parts: [notes] }
+  - { name: NotesReceivableTrade, parts: [notes] }
+  - { name: AccountsReceivableTradeNet, parts: [accounts] }
+  - { name: AccountsReceivableTrade, parts: [accounts] }
+  - { name: ContractAssetsNet, parts: [contract] }
+  - { name: ContractAssets, parts: [contract] }
+  - { name: ElectronicallyRecordedMonetaryClaimsOperatingCA, parts: [electronic] }
+  - { name: NotesAndOperatingAccountsReceivableCA, parts: [notes, operating] }
+  - { name: OperatingAccountsReceivableCA, parts: [operating] }
+  - { name: AccountsReceivableInstallment, parts: [installment] }
+  - { name: AccountsReceivableCompletedOperation, parts: [completed_operation] }
+  - { name: AccountsReceivableRealEstateBusiness, parts: [real_estate] }
+  - { name: NotesReceivableAccountsReceivableFromCompletedConstructionContractsAndOtherCNS, parts: [notes, construction, contract] }
+  - { name: NotesReceivableAccountsReceivableFromCompletedConstructionContractsCNS, parts: [notes, construction] }
+  - { name: AccountsReceivableFromCompletedConstructionContractsCNS, parts: [construction] }
+  - { name: RailwayFaresReceivablesCARWY, parts: [railway] }
+  - { name: AccountsReceivableShippingCAWAT, parts: [shipping] }
+  - { name: TradeAndOtherReceivablesCAIFRS, parts: [ifrs_trade, ifrs_other] }
+  - { name: TradeAndOtherReceivables2CAIFRS, parts: [ifrs_trade, ifrs_other] }
+  - { name: TradeAndOtherReceivables3CAIFRS, parts: [ifrs_trade, ifrs_other] }
+  - { name: TradeReceivablesCAIFRS, parts: [ifrs_trade] }
+  - { name: TradeReceivables2CAIFRS, parts: [ifrs_trade] }
+  - { name: ContractAssetsCAIFRS, parts: [ifrs_contract] }
+inventories:
+  - Inventories
+  - InventoriesCAIFRS
+  - { name: MerchandiseAndFinishedGoods, parts: [merchandise, finished] }
+  - { name: Merchandise, parts: [merchandise] }
+  - { name: FinishedGoods, parts: [finished] }
+  - { name: SemiFinishedGoods, parts: [semi_finished] }
+  - { name: GoodsInTransit, parts: [in_transit] }
+  - { name: WorkInProcess, parts: [work_in_process] }
+  - { name: PartlyFinishedWork, parts: [partly_finished] }
+  - { name: RawMaterialsAndSupplies, parts: [raw, supplies] }
+  - { name: RawMaterialsAndSuppliesCNS, parts: [raw, supplies] }
+  - { name: RawMaterials, parts: [raw] }
+  - { name: Supplies, parts: [supplies] }
+  - { name: OtherInventories, parts: [other_inventories] }
+  - { name: CostsOnUncompletedConstructionContractsAndOtherCNS, parts: [uncompleted_construction] }
+  - { name: CostsOnUncompletedConstructionContractsCNS, parts: [uncompleted_construction] }
+  - { name: CostsOnUncompletedServices, parts: [uncompleted_services] }
+  - { name: RealEstateForSaleAndDevelopmentProjectsInProgressCNS, parts: [real_estate_cns, development] }
+  - { name: RealEstateForSaleCNS, parts: [real_estate_cns] }
+  - { name: RealEstateForSale, parts: [real_estate] }
+  - { name: RealEstateForSaleInProcess, parts: [real_estate_in_process] }
+  - { name: DevelopmentProjectsInProgress, parts: [development] }
+  - { name: CostsOnRealEstateBusiness, parts: [real_estate_costs] }
+  - { name: LandAndBuildingsForSaleInLots, parts: [land_and_buildings] }
+  - { name: LandForSaleInLots, parts: [land] }
+  - { name: LandAndBuildingsForSaleCARWY, parts: [land_and_buildings_railway] }
+current_assets:
+  - CurrentAssets
+  - CurrentAssetsIFRS
+ppe:
+  - PropertyPlantAndEquipment
+  - PropertyPlantAndEquipmentIFRS
+goodwill:
+  - Goodwill
+  - GoodwillIFRS
+investment_securities:
+  - InvestmentSecurities
+noncurrent_assets:
+  - NoncurrentAssets
+  - NonCurrentAssetsIFRS
+deferred_assets:
+  - DeferredAssets
+total_assets:
+  - Assets
+  - TotalAssets
+  - AssetsIFRS
+payables:
+  - { name: NotesAndAccountsPayableTrade, parts: [notes, accounts] }
+  - { name: NotesPayableTrade, parts: [notes] }
+  - { name: AccountsPayableTrade, parts: [accounts] }
+  - { name: ElectronicallyRecordedObligationsOperatingCL, parts: [electronic] }
+  - { name: NotesAndOperatingAccountsPayableTrade, parts: [notes, operating] }
+  - { name: OperatingAccountsPayable, parts: [operating] }
+  - { name: AccountsPayableOperatingSpecific, parts: [services] }
+  - { name: AccountsPayableRealEstate, parts: [real_estate] }
+  - { name: NotesPayableAccountsPayableForConstructionContractsAndOtherCNS, parts: [notes, construction] }
+  - { name: NotesPayableAccountsPayableForConstructionContractsCNS, parts: [notes, construction] }
+  - { name: AccountsPayableForConstructionContractsCNS, parts: [construction] }
+  - { name: AccountsPayableShippingCLWAT, parts: [shipping] }
+  - { name: TradeAndOtherPayablesCLIFRS, parts: [ifrs_trade, ifrs_other] }
+  - { name: TradeAndOtherPayables2CLIFRS, parts: [ifrs_trade, ifrs_other] }
+  - { name: TradeAndOtherPayables3CLIFRS, parts: [ifrs_trade, ifrs_other] }
+  - { name: TradePayablesCLIFRS, parts: [ifrs_trade] }
+  - { name: TradePayables2CLIFRS, parts: [ifrs_trade] }
+  - { name: TradePayables3CLIFRS, parts: [ifrs_trade] }
+short_debt:
+  - { name: ShortTermLoansPayable, parts: [short_loans] }
+  - { name: ShortTermLoansPayableToSubsidiariesAndAffiliates, parts: [short_loans_affiliates] }
+  - { name: CurrentPortionOfLongTermLoansPayable, parts: [current_long_loans] }
+  - { name: CommercialPapersLiabilities, parts: [commercial_papers] }
+  - { name: ShortTermBondsPayable, parts: [short_bonds] }
+  - { name: CurrentPortionOfBonds, parts: [current_bonds] }
+  - { name: CurrentPortionOfBondsWithSubscriptionRightsToShares, parts: [current_bonds_with_rights] }
+  - { name: CurrentPortionOfConvertibleBonds, parts: [current_convertible_bonds] }
+  - { name: InterestBearingLiabilitiesCLIFRS, parts: [ifrs_bonds, ifrs_borrowings, ifrs_current_long_borrowings] }
+  - { name: BondsAndBorrowingsCLIFRS, parts: [ifrs_bonds, ifrs_borrowings] }
+  - { name: BorrowingsCLIFRS, parts: [ifrs_borrowings] }
+  - { name: BondsPayableCLIFRS, parts: [ifrs_bonds] }
+  - { name: CurrentPortionOfLongTermBorrowingsCLIFRS, parts: [ifrs_current_long_borrowings] }
+lease_current:
+  - LeaseObligationsCL
+  - LeaseLiabilitiesCLIFRS
+current_liabilities:
+  - CurrentLiabilities
+  - TotalCurrentLiabilitiesIFRS
+  - CurrentLiabilitiesIFRS
+long_debt:
+  - { name: LongTermLoansPayable, parts: [long_loans] }
+  - { name: LongTermLoansPayableToSubsidiariesAndAffiliates, parts: [long_loans_affiliates] }
+  - { name: BondsPayable, parts: [bonds] }
+  - { name: ConvertibleBondTypeBondsWithSubscriptionRightsToShares, parts: [convertible_bonds_with_rights] }
+  - { name: BondsWithSubscriptionRightsToSharesNCL, parts: [bonds_with_rights] }
+  - { name: ConvertibleBonds, parts: [convertible_bonds] }
+  - { name: InterestBearingLiabilitiesNCLIFRS, parts: [ifrs_bonds, ifrs_borrowings, ifrs_long_debt] }
+  - { name: BondsAndBorrowingsNCLIFRS, parts: [ifrs_bonds, ifrs_borrowings] }
+  - { name: BorrowingsNCLIFRS, parts: [ifrs_borrowings] }
+  - { name: BondsPayableNCLIFRS, parts: [ifrs_bonds] }
+  - { name: LongTermDebtNCLIFRS, parts: [ifrs_long_debt] }
+lease_noncurrent:
+  - LeaseObligationsNCL
+  - LeaseLiabilitiesNCLIFRS
+noncurrent_liabilities:
+  - NoncurrentLiabilities
+  - NonCurrentLabilitiesIFRS
+  - NonCurrentLiabilitiesIFRS
+special_reserves:
+  - ReservesUnderTheSpecialLaws1
+  - ReservesUnderTheSpecialLaws2
+  - { name: ReserveForFinancialProductsTransactionLiabilitiesReservesUnderTheSpecialLawsSEC, parts: [financial_products] }
+  - { name: ReserveForCommoditiesTransactionLiabilitiesReservesUnderTheSpecialLawsCMD, parts: [commodities] }
+  - { name: ReserveForFluctuationInWaterLevelsReservesUnderTheSpecialLawsELE, parts: [water_levels] }
+total_liabilities:
+  - Liabilities
+  - TotalLiabilities
+  - LiabilitiesIFRS
+equity:
+  - EquityAttributableToOwnersOfParentIFRS
+  - { name: ShareholdersEquity, parts: [shareholders_equity] }
+  - { name: ValuationAndTranslationAdjustments, parts: [securities, hedges, land, translation, retirement] }
+  - { name: ValuationDifferenceOnAvailableForSaleSecurities, parts: [securities] }
+  - { name: DeferredGainsOrLossesOnHedges, parts: [hedges] }
+  - { name: RevaluationReserveForLand, parts: [land] }
+  - { name: ForeignCurrencyTranslationAdjustment, parts: [translation] }
+  - { name: RemeasurementsOfDefinedBenefitPlans, parts: [retirement] }
+net_assets:
+  - NetAssets
+  - EquityIFRS
+liabilities_and_net_assets:
+  - LiabilitiesAndNetAssets
+  - LiabilitiesAndEquityIFRS
+bank_cash:
+  - CashAndDueFromBanksAssetsBNK
+loans:
+  - LoansAndBillsDiscountedAssetsBNK
+securities:
+  - SecuritiesAssetsBNK
+deposits:
+  - DepositsLiabilitiesBNK
