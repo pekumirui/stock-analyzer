@@ -182,17 +182,15 @@ TDnet と各社 IR ページの HTTP 取得はどちらも `jobs/_r2common.py` �
 | HTTP `429`・`408`・`5xx`（`Retry-After` ヘッダなし） | 基準 `5` → `10` → `20` → `40` → `60` 秒に `0.75〜1.25` 倍の jitter を掛けた指数バックオフで最大 5 回スリープし（初回を含め最大 6 回試行）、解消しなければ例外を送出する |
 | 再試行の上限に達して打ち切った場合 | 例外を送出する。ログ形式はジョブごとに異なり、`ir_monthly_html_r2.py` は `fail issuer {code} fetch:`（429 は後述の `rate-limited`）、`ir_monthly_r2.py` は一覧が `fail issuer {code} {index_url}:`・個別ファイルが `fail {rel} url={url}:`、`tdnet_monthly_r2.py` は `fail {rel} id={pdf_id}:` を出力する |
 
-#### 残置 R2 マウントの切断検知
+#### 保存先の切断検知
 
-現在の既定保存先はローカルの `data/` であり、`data/` 配下を指しているときは `/proc/mounts` を検査しない。保存先 `dest` が残置の rclone FUSE マウント（`/home/stock/r2-share`）上にあるときだけ、マウント切断時に全銘柄分の `fail` ログが並ぶのを防ぐため開始時と処理中に `dest` を probe する。
+取得の前に保存先 `dest` を一覧して確かめ、切断時に全銘柄分の `fail` ログが並ばないようにする（`jobs/_r2common.py` の `check_mount`）。
 
 | probe の結果 | 扱い |
 |---|---|
-| `ECONNABORTED`・`ENOTCONN`・`ESTALE` またはマウントルートの消失 | `deploy/r2-share.service` の `RestartSec` と同じ `5` 秒を挟んで 1 回再試行する |
-| 再試行後も回復しない | `R2 マウント切断` の 1 行だけを出力して終了コード非ゼロで終了する |
+| `ECONNABORTED`・`ENOTCONN`・`ESTALE` | `5` 秒を挟んで 1 回再試行する |
+| 再試行後も回復しない | `マウント切断` の 1 行だけを出力して終了コード非ゼロで終了する |
 | 正常に応答する | 通常の取得処理を続ける |
-
-マウント自体の自動復旧は `deploy/r2-share.service` と `r2-share-watch.timer` が担い、デプロイ時はユニットまたは設定のハッシュが変わったときだけ `r2-share.service` を再起動する（詳細は `deploy/README.md` を参照）。
 
 ### TDnet 月次 PDF（`tdnet_monthly_r2.py`）
 

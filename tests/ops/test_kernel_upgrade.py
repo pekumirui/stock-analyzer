@@ -620,7 +620,6 @@ def _prepare_update(tmp_path: Path, *, health_ok: bool) -> tuple[dict[str, str],
         encoding="utf-8",
     )
     (app / "deploy" / "provision.sh").chmod(0o755)
-    shutil.copy2(ROOT / "deploy" / "write_rclone_conf.py", app / "deploy" / "write_rclone_conf.py")
     _git(app, env, "init", "-b", "main")
     _git(app, env, "config", "user.email", "deploy-test@example.com")
     _git(app, env, "config", "user.name", "deploy-test")

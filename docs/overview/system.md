@@ -31,11 +31,6 @@ flowchart LR
   n4 --> n5
   n6["jobs/ のジョブ 32 本<br>起動の定義 47 件"]:::job
   n5 --> n6
-  n7["r2-share-watch.timer<br>起動 2min 後に 1 回目、以降 5min ごと"]:::unit
-  n8["r2-share-watch.service"]:::unit
-  n7 -->|"起動"| n8
-  n9["r2-share.service"]:::unit
-  n8 -.->|"After"| n9
   classDef proc fill:#e3ecff,stroke:#3b5bdb
   classDef unit fill:#e6f7ec,stroke:#2b8a3e
   classDef job fill:#fff4e0,stroke:#e8590c
@@ -47,9 +42,6 @@ flowchart LR
 | ユニット | 説明 | 起動するもの | After | 入る先 | 再起動 | 待ち受けるポート |
 |---|---|---|---|---|---|---|
 | `cve-2026-98432.service` | CVE-2026-98432 IPv4 TCP IP-option filter | `/usr/sbin/nft -c -f /etc/cve-2026-98432.nft`<br>`/usr/sbin/nft -f /etc/cve-2026-98432.nft` | `systemd-modules-load.service` | `sysinit.target` |  |  |
-| `r2-share-watch.service` | Restart rclone R2 mount if it is not listed or unlistable | `/home/stock/stock-analyzer/deploy/r2-share-watch.sh` | `r2-share.service` |  |  |  |
-| `r2-share-watch.timer` | Check rclone R2 mount every 5 minutes | タイマー: 起動 2min 後に 1 回目、以降 5min ごと（起こす先 `r2-share-watch.service`） |  | `timers.target` |  |  |
-| `r2-share.service` | rclone mount Cloudflare R2 bucket share | `/usr/bin/rclone mount r2:share /home/stock/r2-share --config /home/stock/.config/rclone/rclone.conf --vfs-cache-mode writes --dir-cache-time 10s --umask 022 --cache-dir /home/stock/.cache/rclone` | `network-online.target` | `default.target` | always |  |
 | `stock-analyzer-mcp.service` | stock-analyzer logs MCP (read-only) | `/home/stock/stock-analyzer/.venv/bin/python mcp/log_mcp.py` | `network.target` | `multi-user.target` | on-failure | 8010 |
 | `stock-analyzer.service` | stock-analyzer (FastAPI) | `/bin/bash /home/stock/stock-analyzer/deploy/uvicorn-start.sh` | `network.target` | `multi-user.target` | on-failure | 8000 |
 

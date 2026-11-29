@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from jobs._r2common import MountDisconnected, check_r2_mount
+from jobs._r2common import MountDisconnected, check_mount
 from jobs.monthly.ir_monthly_html_ingest import UrllibClient, assert_loopback_base
 from jobs.monthly.publication_claim import is_month_end, origin_pub
 from jobs.monthly.ir_monthly_r2 import DEFAULT_DEST
@@ -752,7 +752,7 @@ def run(
     resolved = spec_for(code)
     if xls is None:
         try:
-            check_r2_mount(dest)
+            check_mount(dest)
         except MountDisconnected as e:
             print(f"ir_monthly_xls_ingest {e}", flush=True)
             return 1
@@ -789,7 +789,7 @@ def run_all(
 ) -> int:
     posted = skipped = failed = 0
     try:
-        check_r2_mount(dest)
+        check_mount(dest)
     except MountDisconnected as e:
         print(f"{SUMMARY_LABEL} {e}", flush=True)
         _print_done(0, 0, 1)

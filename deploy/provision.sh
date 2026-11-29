@@ -100,7 +100,7 @@ kernel_packages_upgrade
 timedatectl set-timezone Asia/Tokyo
 
 if ! command -v rclone >/dev/null 2>&1; then
-  curl -fsSL https://rclone.org/install.sh | bash || echo "rclone install failed (R2 mount skipped)" >&2
+  curl -fsSL https://rclone.org/install.sh | bash || echo "rclone install failed" >&2
 else
   echo "rclone present: $(rclone version 2>/dev/null | head -n1)"
 fi
@@ -310,36 +310,11 @@ fi
 STOCK_HOME="$(getent passwd "$STOCK_USER" | cut -d: -f6)"
 if [[ -n "$STOCK_HOME" ]]; then
   install -d -m 750 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/backups"
+  for d in .config .config/rclone .cache .cache/rclone; do
+    install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/$d"
+  done
 fi
 crontab -u "$STOCK_USER" "$APP_DIR/deploy/crontab"
-
-STOCK_HOME="$(getent passwd "$STOCK_USER" | cut -d: -f6)"
-if [[ -z "$STOCK_HOME" ]]; then
-  echo "stock home not found; skip R2 mount" >&2
-else
-  if ! grep -F " $STOCK_HOME/r2-share " /proc/mounts >/dev/null; then
-    install -d -m 755 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/r2-share"
-  fi
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config/rclone"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config/systemd"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config/systemd/user"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.cache"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.cache/rclone"
-  if command -v loginctl >/dev/null 2>&1; then
-    loginctl enable-linger "$STOCK_USER" || echo "enable-linger ${STOCK_USER} failed" >&2
-  fi
-  if [[ -f "$APP_DIR/deploy/r2-share.service" ]]; then
-    if ! command -v rclone >/dev/null 2>&1; then
-      echo "rclone missing; skip r2-share.service"
-    else
-      # shellcheck source=r2-share-apply.sh
-      # shellcheck disable=SC1091
-      source "$APP_DIR/deploy/r2-share-apply.sh"
-      r2_share_apply
-    fi
-  fi
-fi
 
 install -d -m 755 /etc/fluent-bit
 install -d -m 755 /var/lib/fluent-bit

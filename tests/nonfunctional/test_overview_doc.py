@@ -93,7 +93,7 @@ def test_nginx_locations_are_read_from_the_here_doc(tmp_path):
 def test_real_nginx_and_units_are_found():
     assert len(system.nginx(ROOT).locations) > 10
     names = {u.name for u in system.units(ROOT)}
-    assert {"stock-analyzer.service", "stock-analyzer-mcp.service", "r2-share-watch.timer"} <= names
+    assert {"stock-analyzer.service", "stock-analyzer-mcp.service"} <= names
     ports = {p for u in system.units(ROOT) for p in u.ports}
     assert {8000, 8010} <= ports
 

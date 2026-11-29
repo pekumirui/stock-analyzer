@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from jobs._r2common import MountDisconnected, check_r2_mount
+from jobs._r2common import MountDisconnected, check_mount
 from app.share_paths import share_path
 
 from app.config import (
@@ -83,7 +83,7 @@ class MetiArchive:
     def open(cls) -> MetiArchive:
         root = share_path("stats") / "meti"
         try:
-            check_r2_mount(root, require_existing=False, retries=0)
+            check_mount(root, require_existing=False, retries=0)
             root.mkdir(parents=True, exist_ok=True)
         except (MountDisconnected, OSError) as e:
             print(f"warn meti archive off: {e}")
