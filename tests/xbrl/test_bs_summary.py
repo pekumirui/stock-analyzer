@@ -334,4 +334,5 @@ def test_new_liability_items_take_their_own_section_only() -> None:
     assert not current & noncurrent
     assert not {k for k in current if k.endswith("NCL")} and not {k for k in noncurrent if k.endswith("CL") and not k.endswith("NCL")}
     assert {"ProvisionForDirectorsRetirementBenefits", "ProvisionForWarrantiesForCompletedConstruction",
-            "ProvisionForRepairs", "ProvisionsNCLIFRS"}.isdisjoint(current)
+            "ProvisionForRepairs", "ProvisionsNCLIFRS", "ProvisionForLossOnGuaranteesCL",
+            "ProvisionForLossOnLitigationCL"}.isdisjoint(current)

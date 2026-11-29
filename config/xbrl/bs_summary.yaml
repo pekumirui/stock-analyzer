@@ -143,8 +143,6 @@ current_provisions:
   - { name: ProvisionForBusinessStructureImprovementCL, parts: [ProvisionForBusinessStructureImprovementCL] }
   - { name: ProvisionForEnvironmentalMeasuresCL, parts: [ProvisionForEnvironmentalMeasuresCL] }
   - { name: ProvisionForLossOnLiquidationOfSubsidiariesAndAffiliatesCL, parts: [ProvisionForLossOnLiquidationOfSubsidiariesAndAffiliatesCL] }
-  - { name: ProvisionForLossOnGuaranteesCL, parts: [ProvisionForLossOnGuaranteesCL] }
-  - { name: ProvisionForLossOnLitigationCL, parts: [ProvisionForLossOnLitigationCL] }
   - { name: ProvisionForLossOnBusinessLiquidationCL, parts: [ProvisionForLossOnBusinessLiquidationCL] }
   - { name: ProvisionForSalesPromotionExpenses, parts: [ProvisionForSalesPromotionExpenses] }
   - { name: ProvisionForConstructionWarrantiesVES, parts: [ProvisionForConstructionWarrantiesVES] }
