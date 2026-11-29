@@ -176,3 +176,22 @@ def test_tool_via_log_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
         msg, err = m.call_tool("financial_statements", bad)
         assert err, msg
     assert len(seen) == 1
+
+
+def test_tsv_bs_summary_shows_the_summed_elements() -> None:
+    rows = [
+        {**_bs_row("receivables", "売上債権", "資産", "流動資産"), "kind": "pick",
+         "elements": ["NotesAndAccountsReceivableTrade", "ElectronicallyRecordedMonetaryClaimsOperatingCA"]},
+        {**_bs_row("other_current_assets", "その他の流動資産", "資産", "流動資産"), "kind": "rest", "elements": []},
+        {**_bs_row("investment_securities", "投資有価証券", "資産", "固定資産"), "kind": "pick", "elements": [],
+         "cells": [None, None]},
+    ]
+    payload = {**TABLE, "statement": "BS", "cumulative": False, "rows": rows}
+    lines = et.tool_financial_statements({"statement": "BS"}, _getter(payload, []), "12340").splitlines()
+    assert lines[2:7] == [
+        "# 資産 > 流動資産",
+        "売上債権\tNotesAndAccountsReceivableTrade+ElectronicallyRecordedMonetaryClaimsOperatingCA\t5\t",
+        f"その他の流動資産\t{et.FS_REST}\t5\t",
+        "# 資産 > 固定資産",
+        "投資有価証券\t-\t\t",
+    ]

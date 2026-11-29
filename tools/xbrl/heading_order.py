@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from app.db import sqlite_readonly_engine
-from app.xbrl.three_statements import STATEMENTS, financial_table
+from app.xbrl.three_statements import STATEMENTS, statement_table
 
 UCHIWAKE = "（内訳）"
 
@@ -96,7 +96,7 @@ def dump_tables(db_path: str, out_path: str, periods: int, basis: str) -> int:
                 for statement in STATEMENTS:
                     db = session()
                     try:
-                        table = financial_table(
+                        table = statement_table(
                             db, code, statement=statement, periods=periods, consolidated=kind == "consolidated",
                         )
                     except Exception as exc:

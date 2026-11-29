@@ -330,3 +330,29 @@ def test_three_months_is_ignored_outside_pl_and_named_in_meta() -> None:
     assert "科目（3か月単独）" not in r["bsQuarter"] and "3か月単独を出せない" not in r["bsQuarter"]
     assert r["plMeta"] == ["連結 / 日本基準 / 単位: 百万円（1株当たりは円） / 3か月単独（累計の差）",
                            "連結 / 日本基準 / 単位: 百万円（1株当たりは円） / 期首からの累計"]
+
+
+_TIPS = r"""
+global.$ = () => ({innerHTML: "", textContent: "", hidden: false});
+global.document = {querySelectorAll(){ return []; }};
+const fs = require(process.argv[1]);
+console.log(JSON.stringify(JSON.parse(process.argv[2]).map(fs.fsRowTip)));
+"""
+
+
+def test_bs_summary_rows_name_their_elements_in_the_title() -> None:
+    rows = [
+        {"key": "receivables", "label": "売上債権", "kind": "pick",
+         "elements": ["NotesAndAccountsReceivableTrade", "ElectronicallyRecordedMonetaryClaimsOperatingCA"]},
+        {"key": "goodwill", "label": "のれん", "kind": "pick", "elements": []},
+        {"key": "other_current_assets", "label": "その他の流動資産", "kind": "rest", "elements": []},
+        {"key": "Goodwill", "label": "のれん"},
+    ]
+    out = subprocess.run(["node", "-e", _TIPS, str(ROOT / "static/js/stock-financials.js"), json.dumps(rows)],
+                         capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == [
+        "売上債権: NotesAndAccountsReceivableTrade + ElectronicallyRecordedMonetaryClaimsOperatingCA",
+        "のれん: 要素なし",
+        "その他の流動資産: 区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）",
+        "のれん (Goodwill)",
+    ]

@@ -741,7 +741,7 @@ def table(code: str = CODE, statement: str = "BS", periods: int = fst.DEFAULT_PE
           consolidated: bool | None = True) -> dict:
     db = SessionLocal()
     try:
-        return fst.financial_table(db, code, statement=statement, periods=periods, consolidated=consolidated)
+        return fst.statement_table(db, code, statement=statement, periods=periods, consolidated=consolidated)
     finally:
         db.close()
 

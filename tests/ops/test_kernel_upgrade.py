@@ -357,8 +357,14 @@ def test_real_job_pid_blocks_until_the_process_exits(tmp_path: Path) -> None:
     finally:
         sleeper.kill()
         sleeper.wait(timeout=5)
+    probe = world.run(
+        f"source \"$APP_DIR/deploy/kernel-upgrade.sh\"\nif kernel_pid_alive {sleeper.pid}; then echo alive; else echo exited; fi\n",
+        KERNEL_PROC_ROOT="",
+    )
+    if probe.stdout.split() != ["exited"]:
+        _fail(f"exited pid still looks alive: {probe.stdout!r} {probe.stderr!r}")
     world.log.write_text("", encoding="utf-8")
-    proc = world.run(UPGRADE_AND_REBOOT, KERNEL_PROC_ROOT="")
+    proc = world.run(UPGRADE_AND_REBOOT)
     if proc.returncode != 0 or "shutdown -r +1" not in world.lines():
         _fail(f"exited job must allow reboot: rc={proc.returncode} {proc.stdout!r} {world.lines()}")
     world.assert_nft()

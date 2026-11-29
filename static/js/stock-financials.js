@@ -115,6 +115,14 @@ function fsRowClass(r){
   return [FS_ROLE_CLASS[r.role], r.unmatched_pdf ? "pdf" : ""].filter(Boolean).join(" ");
 }
 
+const FS_REST_TIP = "区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）";
+
+function fsRowTip(r){
+  if(r.kind === "rest") return `${r.label}: ${FS_REST_TIP}`;
+  if(r.kind === "pick") return `${r.label}: ${(r.elements || []).join(" + ") || "要素なし"}`;
+  return r.label && r.label !== r.key ? `${r.label} (${r.key})` : r.key;
+}
+
 function fsTableHtml(d){
   if(!d || !(d.periods || []).length || !(d.rows || []).length){
     const tip = d && d.empty && d.empty.message ? ` title="${fsEsc(d.empty.message)}"` : "";
@@ -140,7 +148,7 @@ function fsTableHtml(d){
     const unit = r.unit === "per_share" ? `<span class="sub">（円）</span>` : "";
     const cls = depth ? `l d${depth}` : "l";
     const trCls = fsRowClass(r);
-    const tip = r.label && r.label !== r.key ? `${r.label} (${r.key})` : r.key;
+    const tip = fsRowTip(r);
     h += `<tr${trCls ? ` class="${trCls}"` : ""}><td class="${cls}" title="${fsEsc(tip)}"><span class="fs-lbl">${fsEsc(r.label)}${unit}${mark}</span></td>`
       + ps.map((p, i) => fsCell((r.cells || [])[i], p, r.unit, marks[i])).join("") + `</tr>`;
   }
@@ -278,5 +286,5 @@ document.querySelectorAll("#st-sub-financials .fs-view .ftab").forEach(b => b.on
 });
 
 if(typeof module !== "undefined" && module.exports){
-  module.exports = {fsLegendHtml, fsAmount, fsCell, fsTableHtml, fsEarlierHtml, fsMeta, fsScrollLeft, fsView, FS_PERIODS};
+  module.exports = {fsLegendHtml, fsAmount, fsCell, fsRowTip, fsTableHtml, fsEarlierHtml, fsMeta, fsScrollLeft, fsView, FS_PERIODS};
 }

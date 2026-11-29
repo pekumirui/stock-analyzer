@@ -418,7 +418,7 @@ def _seeded(_fresh_db_per_file):
 def table(code: str, consolidated: bool = True) -> dict:
     db = SessionLocal()
     try:
-        return fst.financial_table(db, code, consolidated=consolidated)
+        return fst.statement_table(db, code, consolidated=consolidated)
     finally:
         db.close()
 

@@ -23,6 +23,7 @@ XBRL_ROW_PLACE_FIXES_PATH = CONFIG_DIR / "xbrl" / "row_place_fixes.json"
 XBRL_PDF_ROW_FIXES_PATH = CONFIG_DIR / "xbrl" / "pdf_row_fixes.json"
 XBRL_ZIP_MANIFEST_ONLY_PATH = CONFIG_DIR / "xbrl" / "zip_manifest_only.json"
 XBRL_STANDARD_LABELS_PATH = CONFIG_DIR / "xbrl" / "standard_labels.json"
+XBRL_BS_SUMMARY_PATH = CONFIG_DIR / "xbrl" / "bs_summary.yaml"
 STATEMENT_PERIOD_FIXES_PATH = CONFIG_DIR / "market" / "statement_period_fixes.json"
 FORECAST_WITHDRAWALS_PATH = CONFIG_DIR / "market" / "forecast_withdrawals.json"
 

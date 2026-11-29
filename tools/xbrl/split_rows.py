@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from app.db import sqlite_readonly_engine
-from app.xbrl.three_statements import ACCUMULATED_NAMES, NET_TAIL, NEVER_MERGED_LABELS, STATEMENTS, financial_table
+from app.xbrl.three_statements import ACCUMULATED_NAMES, NET_TAIL, NEVER_MERGED_LABELS, STATEMENTS, statement_table
 
 COLUMNS = ("kind", "code", "basis", "statement", "which", "label", "heads", "keys", "spans", "overlap_in_group")
 GENERIC = "generic"
@@ -127,7 +127,7 @@ def scan(db_path: str, out_path: str, periods: int, statements: list[str], codes
                 for statement in statements:
                     db = session()
                     try:
-                        table = financial_table(db, code, statement=statement, periods=periods, consolidated=consolidated)
+                        table = statement_table(db, code, statement=statement, periods=periods, consolidated=consolidated)
                     except Exception as exc:
                         errors += 1
                         out.writerow({"kind": "error", "code": code, "basis": basis, "statement": statement,

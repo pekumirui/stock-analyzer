@@ -254,7 +254,7 @@ def _api_cells(code: str) -> dict[tuple[str, str], tuple[float, str, str]]:
     try:
         out = {}
         for statement in fst.STATEMENTS:
-            table = fst.financial_table(db, code, statement=statement, periods=fst.MAX_PERIODS, consolidated=True)
+            table = fst.statement_table(db, code, statement=statement, periods=fst.MAX_PERIODS, consolidated=True)
             for row in table["rows"]:
                 for period, cell in zip(table["periods"], row["cells"]):
                     if cell is not None:
