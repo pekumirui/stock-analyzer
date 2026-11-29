@@ -62,9 +62,6 @@
  "tools/ops/notify_cicd_failure.py": {
   "docstring": 1
  },
- "tools/supply/estat_fetch.py": {
-  "docstring": 1
- },
  "tools/tdnet_pdf/golden_check.py": {
   "docstring": 1
  },
