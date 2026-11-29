@@ -110,14 +110,15 @@ def equity_rows(db: Session, code: str, table: dict[str, Any]) -> Iterable[dict[
 
 def pdf_rows(code: str, both: dict[bool, list[Any]]) -> Iterable[dict[str, Any]]:
     for consolidated, filings in both.items():
-        learned_all = [fst.learn_pair(p, x) for p, x in fst._pairs(filings)]
+        pairs = fst._pairs(filings)
+        learned_all = [fst.learn_pair(p, x) for p, x in pairs]
         full = {c.period_end: c for c in fst.build_columns(filings, learned_all, "BS")}
-        for pdf, _xbrl in fst._pairs(filings):
+        for pdf, _xbrl in pairs:
             end = pdf.period_end
             if end not in full or full[end].primary.is_pdf:
                 continue
             view = [f for f in filings if f.period_end != end or f.is_pdf]
-            learned = [fst.learn_pair(p, x) for p, x in fst._pairs(view)]
+            learned = [one for (p, _), one in zip(pairs, learned_all) if p.period_end != end]
             hidden = next((c for c in fst.build_columns(view, learned, "BS") if c.period_end == end), None)
             if hidden is None or not hidden.primary.is_pdf:
                 continue
@@ -186,7 +187,8 @@ def scan(args: argparse.Namespace) -> int:
                 print(f"{n}/{len(targets)} {dict(stat)}", file=sys.stderr, flush=True)
             db = session()
             try:
-                for basis, consolidated in (("auto", None), ("separate", False)):
+                bases = (("auto", None), ("separate", False)) if others is not None or equity is not None or pdf is None else ()
+                for basis, consolidated in bases:
                     table = fst.financial_table(db, code, statement="BS", periods=args.periods, consolidated=consolidated)
                     stat[f"kind_{basis}_{table.get('summary')}"] += 1
                     for row in other_rows(code, basis, table):
