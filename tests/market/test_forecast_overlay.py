@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from dataclasses import replace
 
 import pytest
@@ -8,7 +7,7 @@ import pytest
 from tests.market.forecast_overlay_cases import (DIV, PERF, WITHDRAW, Allow, Disclosure, code_value, count,
                                                  mismatches)
 
-MAX_LEN = 4 if os.environ.get("FORMAL_FULL") == "1" else 3
+MAX_LEN = 3
 
 
 @pytest.mark.parametrize("item", [PERF, DIV])

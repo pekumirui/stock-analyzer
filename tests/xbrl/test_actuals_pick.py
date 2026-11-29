@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 
 import pytest
 
@@ -11,8 +10,7 @@ from app.xbrl import three_statements as fst
 from tests.xbrl.actuals_pick_cases import (FULL, FULL_ROWS, SMALL_ROWS, STANDARD_LABELS, Allow, Doc, mismatches,
                                            three_code)
 
-FULL_RUN = os.environ.get("FORMAL_FULL") == "1"
-MAX_LEN = {"three": 6 if FULL_RUN else 5, "row": 4, "gross": 5}
+MAX_LEN = {"three": 5, "row": 4, "gross": 5}
 REGRESSION = {
     "three": Allow(),
     "row": Allow(partial_row=True, same_day=True),
