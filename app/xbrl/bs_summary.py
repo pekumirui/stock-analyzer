@@ -40,9 +40,6 @@ class SummaryColumn(Protocol):
     @property
     def source(self) -> str: ...
 
-    @property
-    def standard(self) -> str | None: ...
-
 
 @dataclass(frozen=True)
 class Element:
@@ -215,7 +212,7 @@ def summary_kind(columns: Sequence[SummaryColumn]) -> str:
 
 
 def _ifrs(columns: Sequence[SummaryColumn]) -> bool:
-    return any(c.standard == "IFRS" for c in columns) or any(k.endswith("IFRS") for c in columns for k in c.values)
+    return any(k.endswith("IFRS") for c in columns for k in c.values)
 
 
 def _cell(line: Line, picked: Picked | None) -> dict[str, Any] | None:

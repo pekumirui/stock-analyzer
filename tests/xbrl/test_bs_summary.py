@@ -18,6 +18,7 @@ PDF = "62606"
 USGAAP = "62607"
 NO_AOCI_TOTAL = "62608"
 SWITCHED = "62609"
+IFRS_FILER_JP_ELEMENTS = "62610"
 
 ASSET_ROWS = {
     bs_summary.GENERAL: ("cash", "receivables", "inventories", "other_current_assets", "ppe", "goodwill",
@@ -158,6 +159,9 @@ def _seeded(_fresh_db_per_file):
     s.facts(9081, "2024-03-31", GENERAL_FY)
     s.filing(9082, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=SWITCHED, standard="IFRS")
     s.facts(9082, "2025-03-31", IFRS_FY)
+    s.stock(IFRS_FILER_JP_ELEMENTS, "IFRS の会社の日本基準の表")
+    s.filing(9091, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=IFRS_FILER_JP_ELEMENTS, standard="IFRS")
+    s.facts(9091, "2025-03-31", GENERAL_FY)
     s.close()
 
 
@@ -336,3 +340,10 @@ def test_new_liability_items_take_their_own_section_only() -> None:
     assert {"ProvisionForDirectorsRetirementBenefits", "ProvisionForWarrantiesForCompletedConstruction",
             "ProvisionForRepairs", "ProvisionsNCLIFRS", "ProvisionForLossOnGuaranteesCL",
             "ProvisionForLossOnLitigationCL"}.isdisjoint(current)
+
+
+def test_labels_follow_the_elements_not_the_filing_standard() -> None:
+    labels = {r["key"]: r["label"] for r in table(IFRS_FILER_JP_ELEMENTS)["rows"]}
+    assert (labels["cash"], labels["income_taxes_payable"]) == ("現金及び預金", "未払法人税等")
+    ifrs_labels = {r["key"]: r["label"] for r in table(IFRS)["rows"]}
+    assert ifrs_labels["cash"] == "現金及び現金同等物"
