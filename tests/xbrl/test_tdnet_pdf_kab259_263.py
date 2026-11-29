@@ -375,10 +375,10 @@ def _header(page_no: str, code: str = "3358") -> list[str]:
 
 def test_kab262_textless_pages_are_marked() -> None:
     summary = _header("1") + [
-        _text(40, 80, "（1）経営成績", 80),
+        _text(40, 80, "四半期損益計算書", 120),
         _text(40, 98, "（単位：百万円）", 100),
-        _cell(400, 116, "売上高", 50),
-        _text(40, 140, "当第2四半期", 100),
+        _cell(400, 116, "当第2四半期累計期間", 140),
+        _text(40, 140, "売上高", 50),
         _cell(400, 140, "1,234", 40),
     ]
     html_text = _pages(summary, _header("2"), _header("3"), _header("4"))

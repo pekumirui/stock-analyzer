@@ -28,9 +28,6 @@ data/*
 data/xbrl_golden/*
 !data/xbrl_golden/README.md
 !data/xbrl_golden/schema.example.json
-!data/tdnet_pdf_golden/
-data/tdnet_pdf_golden/*
-!data/tdnet_pdf_golden/README.md
 *.csv.gz
 
 # --- Python ---

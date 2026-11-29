@@ -91,13 +91,10 @@ RANGE_LOWER_SIDE = "lower"
 RANGE_UPPER_SIDE = "upper"
 SUMMARY_NS = "tse-ed-t"
 REIT_SUMMARY_NS = "tse-re-t"
-PDF_SUMMARY_NS = "pdf-sum"
 ZIP_SUMMARY_NAMESPACES = frozenset({SUMMARY_NS, REIT_SUMMARY_NS})
-SUMMARY_NAMESPACES = ZIP_SUMMARY_NAMESPACES | {PDF_SUMMARY_NS}
 SUMMARY_FIRST_CODES = frozenset({"net_sales", "operating_income", "ordinary_income", "net_income"})
 SOURCE_LAYER_PRIMARY = "primary"
 SOURCE_LAYER_SUMMARY = "summary"
-NET_SALES_CODE = "net_sales"
 MONTHS_PART = "months"
 ELEMENT_CHUNK = 900
 CONSOLIDATED_DEI = ("jpdei_cor", "WhetherConsolidatedFinancialStatementsArePreparedDEI")
@@ -278,7 +275,7 @@ def mapping_applies(
 
 
 def source_layer_of(el: XbrlElement) -> str:
-    if (el.namespace_key or "") in SUMMARY_NAMESPACES:
+    if (el.namespace_key or "") in ZIP_SUMMARY_NAMESPACES:
         return SOURCE_LAYER_SUMMARY
     return SOURCE_LAYER_PRIMARY
 
@@ -302,15 +299,6 @@ def is_summary_first_actual(
     std: XbrlStdItem,
 ) -> bool:
     return std.code in SUMMARY_FIRST_CODES and _is_summary_result(el, ctx, klass, ZIP_SUMMARY_NAMESPACES)
-
-
-def is_summary_actual_net_sales_fallback(
-    el: XbrlElement,
-    ctx: XbrlContext,
-    klass: ContextClass,
-    std: XbrlStdItem,
-) -> bool:
-    return std.code == NET_SALES_CODE and _is_summary_result(el, ctx, klass, frozenset({PDF_SUMMARY_NS}))
 
 
 def _chosen_key(
@@ -398,7 +386,6 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
 
     chosen: dict[tuple, tuple] = {}
     months: dict[tuple, tuple] = {}
-    fallback_sales: list[tuple] = []
     summary_first: dict[int, list[tuple]] = {}
     for fact in facts:
         if fact.is_nil or fact.value_num is None:
@@ -426,21 +413,16 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
         if std is None:
             continue
         if not _accepts_fact(std, ctx, klass):
-            summary = is_summary_first_actual(el, ctx, klass, std)
-            if summary or is_summary_actual_net_sales_fallback(el, ctx, klass, std):
+            if is_summary_first_actual(el, ctx, klass, std):
                 target_period = infer_target_period(ctx, filing, klass, std.code)
                 value = Decimal(str(fact.value_num))
                 if std.sign == "invert":
                     value = -value
-                cand = (
+                summary_first.setdefault(std.id, []).append((
                     0 if consolidated(ctx) else 1,
                     mapping.priority,
                     value, fact, el, ctx, mapping.priority, klass, target_period, std,
-                )
-                if summary:
-                    summary_first.setdefault(std.id, []).append(cand)
-                else:
-                    fallback_sales.append(cand)
+                ))
             continue
         target_period = infer_target_period(ctx, filing, klass, std.code)
         value = Decimal(str(fact.value_num))
@@ -456,13 +438,6 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
     for std_id, cands in summary_first.items():
         cands.sort(key=lambda t: (t[0], t[1]))
         chosen[_legacy_actual_key(std_items[std_id])] = cands[0][2:]
-
-    net_sales_std = next((s for s in std_items.values() if s.code == NET_SALES_CODE), None)
-    if net_sales_std is not None:
-        sales_key = _legacy_actual_key(net_sales_std)
-        if sales_key not in chosen and fallback_sales:
-            fallback_sales.sort(key=lambda t: (t[0], t[1]))
-            chosen[sales_key] = fallback_sales[0][2:]
 
     db.query(XbrlFinancial).filter_by(filing_id=filing.id).delete(synchronize_session="fetch")
     db.flush()

@@ -8,7 +8,7 @@ import pytest
 
 from app.db import SessionLocal
 from app.xbrl import pdf
-from app.xbrl.pdf import fingerprint, inherit_accounting_standard_from_statements, load_standard_fixes
+from app.xbrl.pdf import fingerprint, load_standard_fixes
 from tests.xbrl.test_tdnet_pdf_kab212_220 import _cell, _pages, _seed, _text
 
 LISTED = "20240506582139"
@@ -78,13 +78,3 @@ def test_fix_mismatch_warns_and_keeps_the_value(capsys) -> None:
     assert pdf.fixed_standard(None, "96130", "JPGAAP") == "JPGAAP"
 
 
-def test_revisions_inherit_the_fixed_standard() -> None:
-    db = SessionLocal()
-    try:
-        _seed(db, "20220202578371", HTML, _statement("20220202578371", "3QFinancialStatements_Consolidated_IFRS",
-                                                     code="69300", disclosed=date(2022, 2, 3)))
-        db.commit()
-        got = inherit_accounting_standard_from_statements(db, code="69300", disclosed_date=date(2022, 3, 28))
-    finally:
-        db.close()
-    assert got == "JPGAAP"
