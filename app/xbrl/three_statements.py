@@ -122,7 +122,6 @@ STANDARD_OTHER = "その他"
 STANDARD_ABOVE_SUBTOTAL = ":小計まで"
 STANDARD_SUBTOTAL_NAME = "小計"
 STANDARD_SUBTOTAL_RE = re.compile(r"^(?:ext:)?Subtotal")
-STANDARD_OPERATING_RE = re.compile(r"Operating")
 NET_TAIL = "(純額)"
 STANDARD_BEFORE_ACCUMULATED = ":累計額の前"
 ACCUMULATED_NAMES = frozenset({"減価償却累計額", "減損損失累計額", "減価償却累計額及び減損損失累計額"})
@@ -1872,14 +1871,6 @@ def _lookup_all(ranked: Sequence[Learned], statement: str, name: str) -> list[Ma
             seen.add(m.key)
             out.append(m)
     return out
-
-
-def _lookup(ranked: Sequence[Learned], statement: str, name: str) -> Mapped | None:
-    for item in ranked:
-        m = item.maps.get(statement, {}).get(name)
-        if m is not None:
-            return m
-    return None
 
 
 def _lookup_section(ranked: Sequence[Learned], statement: str, key: tuple[str, str]) -> Mapped | None:
