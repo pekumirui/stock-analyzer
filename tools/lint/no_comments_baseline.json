@@ -53,9 +53,6 @@
  "tools/briefing/irbank_ingest.py": {
   "docstring": 1
  },
- "tools/golden/build_golden_db.py": {
-  "docstring": 1
- },
  "tools/monthly/label_snapshot.py": {
   "docstring": 1
  },
