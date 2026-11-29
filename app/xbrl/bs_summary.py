@@ -59,7 +59,6 @@ class Line:
     rest_of: str | None = None
     minus: tuple[str, ...] = ()
     strict: bool = False
-    optional: bool = False
     ifrs_label: str | None = None
 
     @property
@@ -101,20 +100,28 @@ LAYOUTS: dict[str, tuple[Line, ...]] = {
         _line("other_noncurrent_assets", "その他の固定資産", *NCA, rest_of="noncurrent_assets",
               minus=("ppe", "goodwill", "investment_securities")),
         _line("noncurrent_assets", "固定資産合計", *NCA, role="subtotal"),
-        _line("deferred_assets", "繰延資産", *A, optional=True),
+        _line("deferred_assets", "繰延資産", *A),
         _line("total_assets", "資産合計", *A, role="grand"),
         _line("payables", "仕入債務", *CL),
         _line("short_debt", "短期の有利子負債", *CL),
         _line("lease_current", "リース債務（流動）", *CL, ifrs_label="リース負債（流動）"),
+        _line("income_taxes_payable", "未払法人税等", *CL, ifrs_label="未払法人所得税"),
+        _line("contract_liabilities", "契約負債・前受金", *CL),
+        _line("current_provisions", "引当金（流動）", *CL),
         _line("other_current_liabilities", "その他の流動負債", *CL, rest_of="current_liabilities",
-              minus=("payables", "short_debt", "lease_current")),
+              minus=("payables", "short_debt", "lease_current", "income_taxes_payable", "contract_liabilities",
+                     "current_provisions")),
         _line("current_liabilities", "流動負債合計", *CL, role="subtotal"),
         _line("long_debt", "長期の有利子負債", *NCL),
         _line("lease_noncurrent", "リース債務（固定）", *NCL, ifrs_label="リース負債（固定）"),
+        _line("retirement_benefits", "退職給付に係る負債", *NCL),
+        _line("deferred_tax_liabilities", "繰延税金負債", *NCL),
+        _line("asset_retirement_obligations", "資産除去債務", *NCL),
         _line("other_noncurrent_liabilities", "その他の固定負債", *NCL, rest_of="noncurrent_liabilities",
-              minus=("long_debt", "lease_noncurrent")),
+              minus=("long_debt", "lease_noncurrent", "retirement_benefits", "deferred_tax_liabilities",
+                     "asset_retirement_obligations")),
         _line("noncurrent_liabilities", "固定負債合計", *NCL, role="subtotal"),
-        _line("special_reserves", "特別法上の準備金", *L, optional=True),
+        _line("special_reserves", "特別法上の準備金", *L),
         _line("total_liabilities", "負債合計", *L, role="total"),
         *EQUITY_LINES,
     ),
@@ -229,7 +236,7 @@ def summary_rows(columns: Sequence[SummaryColumn]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for line in lines:
         cells = [_cell(line, f[line.code]) for f in found]
-        if line.optional and all(c is None for c in cells):
+        if line.kind == PICK and line.role == "item" and all(c is None for c in cells):
             continue
         used: list[str] = []
         for f in found:

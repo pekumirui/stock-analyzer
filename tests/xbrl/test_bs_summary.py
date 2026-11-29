@@ -26,9 +26,10 @@ ASSET_ROWS = {
     bs_summary.PLAIN: ("total_assets",),
 }
 CLAIM_ROWS = {
-    bs_summary.GENERAL: ("payables", "short_debt", "lease_current", "other_current_liabilities", "long_debt",
-                         "lease_noncurrent", "other_noncurrent_liabilities", "special_reserves", "equity",
-                         "other_net_assets"),
+    bs_summary.GENERAL: ("payables", "short_debt", "lease_current", "income_taxes_payable", "contract_liabilities",
+                         "current_provisions", "other_current_liabilities", "long_debt", "lease_noncurrent",
+                         "retirement_benefits", "deferred_tax_liabilities", "asset_retirement_obligations",
+                         "other_noncurrent_liabilities", "special_reserves", "equity", "other_net_assets"),
     bs_summary.BANK: ("deposits", "other_liabilities", "equity", "other_net_assets"),
     bs_summary.PLAIN: ("total_liabilities", "equity", "other_net_assets"),
 }
@@ -52,7 +53,8 @@ GENERAL_FY = [
     x("NotesAndAccountsPayableTrade", "i", 30), x("ElectronicallyRecordedObligationsOperatingCL", "i", 4),
     x("ShortTermLoansPayable", "i", 20), x("CurrentPortionOfLongTermLoansPayable", "i", 5),
     x("CommercialPapersLiabilities", "i", 10), x("LeaseObligationsCL", "i", 2), own("ShortTermBorrowingsOwn", 7),
-    x("OtherCL", "i", 12), x("CurrentLiabilities", "i", 90), x("LongTermLoansPayable", "i", 40),
+    x("IncomeTaxesPayable", "i", 3), x("ProvisionForBonuses", "i", 2), x("OtherCL", "i", 7),
+    x("CurrentLiabilities", "i", 90), x("LongTermLoansPayable", "i", 40),
     x("BondsPayable", "i", 30), x("LeaseObligationsNCL", "i", 6), x("NetDefinedBenefitLiability", "i", 9),
     x("NoncurrentLiabilities", "i", 85), x("Liabilities", "i", 175), x("ShareholdersEquity", "i", 140),
     x("ValuationDifferenceOnAvailableForSaleSecurities", "i", 13), x("ValuationAndTranslationAdjustments", "i", 13),
@@ -199,8 +201,9 @@ def test_general_rows_sum_each_item_once() -> None:
         "cash": 100, "receivables": 55, "inventories": 40, "other_current_assets": 15, "current_assets": 210,
         "ppe": 80, "goodwill": 10, "investment_securities": 20, "other_noncurrent_assets": 15,
         "noncurrent_assets": 125, "deferred_assets": 3, "total_assets": 338,
-        "payables": 34, "short_debt": 35, "lease_current": 2, "other_current_liabilities": 19,
-        "current_liabilities": 90, "long_debt": 70, "lease_noncurrent": 6, "other_noncurrent_liabilities": 9,
+        "payables": 34, "short_debt": 35, "lease_current": 2, "income_taxes_payable": 3, "current_provisions": 2,
+        "other_current_liabilities": 14, "current_liabilities": 90, "long_debt": 70, "lease_noncurrent": 6,
+        "retirement_benefits": 9, "other_noncurrent_liabilities": 0,
         "noncurrent_liabilities": 85, "total_liabilities": 175, "equity": 153, "other_net_assets": 10,
         "net_assets": 163, "liabilities_and_net_assets": 338,
     }
@@ -228,7 +231,7 @@ def test_ifrs_rows() -> None:
     labels = {r["key"]: r["label"] for r in t["rows"]}
     assert labels["cash"] == "現金及び現金同等物" and labels["lease_current"] == "リース負債（流動）"
     assert (got["receivables"][0], got["payables"][0], got["short_debt"][0], got["long_debt"][0]) == (30, 25, 10, 40)
-    assert got["investment_securities"] == [None]
+    assert "investment_securities" not in got
     assert got["other_noncurrent_assets"] == [12]
     assert (got["equity"][0], got["other_net_assets"][0]) == (90, 5)
 
@@ -310,3 +313,26 @@ def test_each_accounting_standard_gets_its_own_summary() -> None:
     assert (old["summary"], old["accounting_standards"]) == ("general", ["JPGAAP"])
     assert {r["key"]: r["label"] for r in old["rows"]}["cash"] == "現金及び預金"
     assert values(old)["receivables"] == [55]
+
+
+def test_items_without_a_value_in_any_period_are_not_rows() -> None:
+    t = table(GENERAL)
+    keys = [r["key"] for r in t["rows"]]
+    for gone in ("contract_liabilities", "deferred_tax_liabilities", "asset_retirement_obligations"):
+        assert gone not in keys
+    for kept in ("goodwill", "other_current_liabilities", "other_noncurrent_liabilities", "current_liabilities"):
+        assert kept in keys
+    assert values(t)["goodwill"] == [10, None]
+    assert "special_reserves" not in keys and "deferred_assets" in keys
+
+
+def test_new_liability_items_take_their_own_section_only() -> None:
+    items = bs_summary.items()
+    current = {e.key for code in ("income_taxes_payable", "contract_liabilities", "current_provisions") for e in items[code]}
+    noncurrent = {e.key for code in ("retirement_benefits", "deferred_tax_liabilities", "asset_retirement_obligations")
+                  for e in items[code]}
+    assert not current & noncurrent
+    assert not {k for k in current if k.endswith("NCL")} and not {k for k in noncurrent if k.endswith("CL") and not k.endswith("NCL")}
+    assert {"ProvisionForDirectorsRetirementBenefits", "ProvisionForWarrantiesForCompletedConstruction",
+            "ProvisionForRepairs", "ProvisionsNCLIFRS", "ProvisionForLossOnGuaranteesCL",
+            "ProvisionForLossOnLitigationCL"}.isdisjoint(current)
