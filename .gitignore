@@ -35,6 +35,8 @@ data/tdnet_pdf_golden/*
 
 # --- Python ---
 .venv
+.coverage
+.coverage.*
 venv
 env/
 __pycache__/
