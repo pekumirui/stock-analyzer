@@ -12,8 +12,8 @@ from app.market.chart_fund import fund_steps
 from app.market.withdrawals import no_withdrawals
 from app.models import Statement
 
-ROOT = Path(__file__).resolve().parents[2]
-GOLDEN = ROOT / "tests" / "golden" / "db"
+STATEMENTS = Path(__file__).resolve().parent / "testdata" / "golden_statements.csv"
+ADJ_FACTORS = Path(__file__).resolve().parent / "testdata" / "golden_adj_factors.csv"
 PINNED = Path(__file__).resolve().parent / "testdata" / "forecasts_pinned.json"
 FIELDS = ("disclosure_no", "disclosed_date", "disclosed_time", "type_of_period", "type_of_document",
           "fiscal_year_end", "net_sales", "operating_profit", "ordinary_profit", "profit", "eps", "is_revision")
@@ -43,7 +43,7 @@ def business_days(a: date, b: date) -> list[date]:
 
 def golden_inputs() -> dict[str, tuple[list[dict], list[date], list[float]]]:
     stmts: dict[str, list[dict]] = {}
-    with (GOLDEN / "statements.csv").open(encoding="utf-8", newline="") as f:
+    with STATEMENTS.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             row = {k: (r[k] or None) for k in FIELDS}
             for k in NUMBERS:
@@ -52,7 +52,7 @@ def golden_inputs() -> dict[str, tuple[list[dict], list[date], list[float]]]:
             row["raw"] = json.loads(r["raw_json"]) if r["raw_json"] else {}
             stmts.setdefault(r["code"], []).append(row)
     px: dict[str, list[tuple[date, float | None]]] = {}
-    with (GOLDEN / "daily_prices.csv").open(encoding="utf-8", newline="") as f:
+    with ADJ_FACTORS.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             px.setdefault(r["code"], []).append(
                 (date.fromisoformat(r["date"][:10]), float(r["adj_factor"]) if r["adj_factor"] else None))

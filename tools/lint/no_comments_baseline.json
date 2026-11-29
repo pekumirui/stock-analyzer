@@ -498,9 +498,6 @@
  "jobs/fx_rates.py": {
   "docstring": 1
  },
- "jobs/golden_db.py": {
-  "docstring": 1
- },
  "jobs/market/briefing_extract.py": {
   "comment": 1,
   "docstring": 1
@@ -1237,9 +1234,6 @@
  "tests/test_fx.py": {
   "docstring": 1
  },
- "tests/test_golden_db.py": {
-  "docstring": 2
- },
  "tests/test_smoke.py": {
   "comment": 2,
   "docstring": 1
@@ -1408,10 +1402,6 @@
  },
  "tools/edinet/sample_zips.py": {
   "comment": 2,
-  "docstring": 1
- },
- "tools/golden/build_golden_db.py": {
-  "comment": 3,
   "docstring": 1
  },
  "tools/market/check_api.py": {
