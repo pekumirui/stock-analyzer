@@ -71,7 +71,7 @@ CF_ACCESS_TEAM_DOMAIN = os.getenv("CF_ACCESS_TEAM_DOMAIN", "").strip().removepre
 CF_ACCESS_AUD = os.getenv("CF_ACCESS_AUD", "").strip()
 
 XBRL_DEST = os.getenv("XBRL_DEST", str(share_path("xbrl")))
-XBRL_CACHE_DIR = os.getenv("XBRL_CACHE_DIR", str(share_path("xbrl_taxonomy")))
+XBRL_CACHE_DIR = os.getenv("XBRL_CACHE_DIR", str(BASE_DIR / "data" / "xbrl_taxonomy"))
 XBRL_TEXT_MAX_CHARS = int(os.getenv("XBRL_TEXT_MAX_CHARS", "1000"))
 # xbrl_parse の ZIP 解析プロセス数（KAB-63）。DB 書き込みは親 1 本。1 で直列
 XBRL_PARSE_WORKERS = int(os.getenv("XBRL_PARSE_WORKERS", "2"))

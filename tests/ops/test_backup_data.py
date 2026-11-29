@@ -57,7 +57,7 @@ def test_copy_then_check_each_kind_never_sync(tmp_path: Path) -> None:
     rc, out = _run_out(environ=env, which=lambda _n: "/usr/bin/rclone", rclone=_fake(calls))
     assert rc == 0
     cmds = [c[0] for c in calls]
-    assert cmds == ["listremotes", "copy", "check", "copy", "check", "copy", "check", "move"]
+    assert cmds == ["listremotes", "copy", "check", "copy", "check", "move"]
     assert all(c[0] not in ("sync", "delete", "deletefile", "purge") for c in calls)
     move = calls[-1]
     assert move[1:3] == [str(tmp_path / "edinet"), "onedrive:stock-analyzer-backups/data/edinet"]
@@ -70,10 +70,6 @@ def test_copy_then_check_each_kind_never_sync(tmp_path: Path) -> None:
     assert copies[1][1:3] == [
         str(tmp_path / "monthly"),
         "onedrive:stock-analyzer-backups/data/monthly",
-    ]
-    assert copies[2][1:3] == [
-        str(tmp_path / "xbrl_taxonomy"),
-        "onedrive:stock-analyzer-backups/data/xbrl_taxonomy",
     ]
     checks = [c for c in calls if c[0] == "check"]
     assert all("--one-way" in c for c in checks)

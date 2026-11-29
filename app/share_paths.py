@@ -14,7 +14,6 @@ SHARE_ROOT_ENV = "SHARE_ROOT"
 PREFIXES = {
     "monthly": "monthly",
     "xbrl": "xbrl",
-    "xbrl_taxonomy": "xbrl_taxonomy",
     "inventory": "inventory",
     "stats": "stats",
     "intraday": "intraday",
