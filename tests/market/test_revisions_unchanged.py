@@ -13,8 +13,8 @@ from app.market.withdrawals import no_withdrawals
 from app.models import Statement
 from app.revisions import revision_rows
 
-ROOT = Path(__file__).resolve().parents[2]
-GOLDEN = ROOT / "tests" / "golden" / "db"
+STATEMENTS = Path(__file__).resolve().parent / "testdata" / "golden_statements.csv"
+ADJ_FACTORS = Path(__file__).resolve().parent / "testdata" / "golden_adj_factors.csv"
 BEFORE = Path(__file__).resolve().parent / "testdata" / "revisions_before_kab551.json"
 DATES = ("disclosed_date", "period_start", "period_end", "fiscal_year_start", "fiscal_year_end")
 NUMBERS = ("net_sales", "operating_profit", "ordinary_profit", "profit", "eps",
@@ -45,7 +45,7 @@ def build(rows: list[dict]) -> list[Statement]:
 
 def golden_inputs() -> dict[str, tuple[list[dict], list[tuple[date, float]]]]:
     stmts: dict[str, list[dict]] = {}
-    with (GOLDEN / "statements.csv").open(encoding="utf-8", newline="") as f:
+    with STATEMENTS.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             row = {k: (r[k] or None) for k in (*TEXTS, *DATES)}
             for k in NUMBERS:
@@ -53,7 +53,7 @@ def golden_inputs() -> dict[str, tuple[list[dict], list[tuple[date, float]]]]:
             row["is_revision"] = r["is_revision"] in ("1", "True", "true")
             stmts.setdefault(r["code"], []).append(row)
     splits: dict[str, list[tuple[date, float]]] = {}
-    with (GOLDEN / "daily_prices.csv").open(encoding="utf-8", newline="") as f:
+    with ADJ_FACTORS.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             if r["adj_factor"] and float(r["adj_factor"]) != 1.0:
                 splits.setdefault(r["code"], []).append((date.fromisoformat(r["date"][:10]), float(r["adj_factor"])))

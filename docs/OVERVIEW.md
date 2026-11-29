@@ -205,26 +205,9 @@ Web ワーカーと 30 本超の cron ジョブが同じ `stock.db` を共有す
 | デプロイ時のマイグレーション（`jobs/migrate.py`） | uvicorn 起動前に `migrate.py` が `init_db(strict=True)`、不足列の `ALTER TABLE ADD COLUMN`、索引・トリガー・ビューの整備を 1 回だけ完了させ、複数ワーカーの同時 `CREATE INDEX` を防ぐ。バッチと重なってロックされた場合は最大 10 回（5〜60 秒間隔）再試行する |
 | 読み取り専用接続（`app/db.py`） | `sqlite_readonly_engine` は URI の `mode=ro` で開き、PRAGMA による書き込みを発生させない |
 
-## ゴールデンデータの DB
+## 開発用の DB
 
-`./run.sh golden`（Windows は `.\run.ps1 golden`、実装は `jobs/golden_db.py`）は、`tests/golden/db/*.csv` から開発・テスト用の `stock.db` を API キーなしで数秒で構築する。クラウドエージェントの初期セットアップ（`.cursor/install.sh`）も、`stock.db` が無ければ既定でこのゴールデン DB を作る。全銘柄データが必要なときだけ `STOCK_DB=full` を指定してバックフィルする。
-
-`tests/golden/db/`（件数と期間は `manifest.json`）に入れるデータの範囲は以下のとおりである。
-
-| 区分 | 対象テーブル | 内容 |
-|---|---|---|
-| 銘柄を絞って収録 | `daily_prices`, `statements`, `earnings_date_pubs`, `earnings_events` | `tests/golden/db/codes.txt` に列挙した 44 銘柄分（Stage 2・RS 上位、時価総額上位、REIT 1 銘柄、月次の主要銘柄）の実データ |
-| 全件または期間全体を収録 | `stocks`, `topix`, `earnings_date_fetches`, `monthly_issuers`, `monthly_tables`, `monthly_elements`, `monthly_values`, `fx_rates`, `material_monthly`, `material_trade_country` | 切り出し時点の全銘柄マスタ、株価と同期間の TOPIX・為替、公開 API から取得した月次データ一式、直近年の素材統計 |
-| 投入後に再計算 | `indicators`, `earnings_events`, `monthly_element_sources` | CSV 投入後に `compute_indicators` と `compute_earnings_events` で再計算し、`monthly_element_sources` を `legacy` で埋める。`indicators` の CSV は持たず、`rs_rank` は 44 銘柄内の相対順位になる |
-| 未収録 | `xbrl_*`, `edinet_*`, `large_holding_*`, `briefing_*`, `tdnet_pdf_*` | ゴールデン CSV には含めない |
-
-構築した DB には `PRAGMA user_version = 1` を記録する。`.cursor/install.sh` はこの値を見てゴールデン DB を判別し、全銘柄の当日データが混ざらないよう日次バッチをスキップする。`stocks` に既に行がある DB に対しては上書きせずエラー終了する。
-
-モデルのスキーマを変更したときは、バックフィル済みの `stock.db` と公開月次 API から以下のコマンドで CSV を作り直す。CSV の列とモデルの不整合は `tests/test_golden_db.py` が検出する。
-
-```bash
-python tools/golden/build_golden_db.py --db stock.db --api https://kabukpi.com
-```
+クラウドエージェントの初期セットアップ（`.cursor/install.sh`）は、`stock.db` が無ければ本番から既定の 44 銘柄（`STOCK_CODES`）を読み取り専用で切り出して作る（`./run.sh prod`。切り出す表と範囲は `tools/prodslice/plan.py`、鍵と命令は `deploy/README.md`「本番の読み取り」）。作った DB には `PRAGMA user_version = 2` を記録し、`install.sh` はこの値を見て日次バッチを回さない。鍵が無ければ `stock.db` なしで進む。全銘柄データが必要なときだけ `STOCK_DB=full` を指定してバックフィルする。
 
 ## 対象外
 
