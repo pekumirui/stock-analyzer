@@ -117,7 +117,7 @@ OAuth トークンは環境変数やリポジトリには置かず、ユーザ�
 | `monthly` | `data/monthly` | `rclone copy` + `rclone check --one-way` | 新規・更新分だけを追記コピーし、両方に残す |
 | `edinet` | `data/edinet`（EDINET の `*.zip`） | `rclone move`（`--min-age 10m --max-duration 50m --cutoff-mode SOFT`） | 書き込みから 10 分以上経った ZIP を 1 件ずつ転送・確認してから VPS 側と空ディレクトリを消す。読むときは `app/edinet/archive.py` が手元 → EDINET → OneDrive の順に探す（[EDINET の取込](jobs/edinet.md)） |
 
-`data/xbrl_taxonomy`（リポジトリ同梱）や `data/intraday`・`data/stats`・`data/inventory` は `backup_data.py` の対象外である（1 年以上前の決算説明資料の退避は別ジョブ `jobs/market/briefing_offsite.py` が `01:40 JST` に担う）。手元へ戻すときは `rclone copy onedrive:stock-analyzer-backups/data/xbrl data/xbrl` を実行する。
+`data/xbrl_taxonomy`（タクソノミのホストから取り直せる）や `data/intraday`・`data/stats`・`data/inventory` は `backup_data.py` の対象外である（1 年以上前の決算説明資料の退避は別ジョブ `jobs/market/briefing_offsite.py` が `01:40 JST` に担う）。手元へ戻すときは `rclone copy onedrive:stock-analyzer-backups/data/xbrl data/xbrl` を実行する。
 
 `edinet` の `rclone move` が 50 分の上限に達して終了コード `8` または `10` で止まった場合、1 ファイル以上送れていれば（または残件 0 なら）正常終了（`capped=max-duration`、`left=` に残件数を出力）とし、残りは翌日に回す。ただし 1 件も送れないまま（`moved=0` かつ `left>0`）上限終了した場合や、`rclone` の実エラー・Python 側の 3600 秒タイムアウトに当たった場合は `fail backup_data:` を出して終了コード `1` で失敗させる。
 

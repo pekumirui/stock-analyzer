@@ -240,7 +240,7 @@ def _label_files(root: Path, cache_dir: Path | None) -> list[tuple[Path, bool]]:
     """書類の xsd が参照するラベルリンク（会社のものが先、タクソノミのものが後ろ）。英語のラベルリンクは読まない。"""
     from app.xbrl.parser import CachedTimeoutFileLoader
 
-    loader = CachedTimeoutFileLoader(cache_dir=cache_dir) if cache_dir is not None else None
+    loader = CachedTimeoutFileLoader(cache_dir=cache_dir, ignore_failure=True) if cache_dir is not None else None
     local: list[tuple[Path, bool]] = []
     remote: list[tuple[Path, bool]] = []
     for xsd in sorted(root.rglob("*.xsd")):
@@ -256,7 +256,7 @@ def _label_files(root: Path, cache_dir: Path | None) -> list[tuple[Path, bool]]:
                 continue
             if href.startswith(("http://", "https://")):
                 if loader is not None:
-                    remote.append((loader._get_cache_path(href), True))
+                    remote.append((loader.fetch(href) or loader._get_cache_path(href), True))
             else:
                 local.append(((xsd.parent / unquote(href)).resolve(), False))
     seen: set[Path] = set()

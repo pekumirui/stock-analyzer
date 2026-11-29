@@ -11,7 +11,7 @@ TDnet 短信 iXBRL の正規化層（`xbrl_financials`）を、本番用の `sto
 | 要素 | パス・スクリプト | 役割 |
 |---|---|---|
 | マスタ複製 | `tools/xbrl/copy_stocks_for_verify.py` | 元の `stock.db` を読み取り専用（`?mode=ro`）で開き、`stocks`（`--tables stocks,statements` 指定時は `statements` も）だけを検証 DB へコピーする。コピー元と同じパスや `./stock.db`・`verify-live/stock.db` への出力は拒否する |
-| タクソノミキャッシュ | `XBRL_CACHE_DIR`（既定 `data/xbrl_taxonomy`） | パース時に参照するローカルのタクソノミ置き場（ネットワーク通信は行わない。更新は `tools/xbrl/taxonomy_bundle.py`） |
+| タクソノミキャッシュ | `XBRL_CACHE_DIR`（既定 `data/xbrl_taxonomy`） | パース時に参照するローカルのタクソノミ置き場（無いファイルだけホストから一度落として保存する。[XBRL](jobs/xbrl.md)） |
 | ゴールデン作成・配置 | `tools/xbrl/fetch_xbrl_golden.py`、`data/xbrl_golden/` | IR BANK 等の JSON から検証用ゴールデン JSON を作る（実データは `.gitignore` 対象。スキーマ例は `data/xbrl_golden/schema.example.json`、テスト用フィクスチャは `tests/xbrl/testdata/xbrl_match/`） |
 | IR BANK 突合 | `tools/xbrl/xbrl_match_rate.py` | 検証 DB の `xbrl_financials` とゴールデン JSON（百万円単位・累計）を比較し、一致率と不一致明細を出力する |
 | `statements` 突合 | `tools/xbrl/xbrl_vs_statements.py` | 同一 DB 内の `statements`（J-Quants）と `xbrl_financials` を開示単位・35 項目で突き合わせる |

@@ -147,7 +147,7 @@
   "comment": 1
  },
  "app/config.py": {
-  "comment": 26,
+  "comment": 24,
   "docstring": 1
  },
  "app/db.py": {
@@ -370,8 +370,8 @@
   "docstring": 14
  },
  "app/xbrl/parser.py": {
-  "comment": 7,
-  "docstring": 10
+  "comment": 6,
+  "docstring": 6
  },
  "app/xbrl/pdf/__init__.py": {
   "comment": 2,
@@ -1258,8 +1258,7 @@
   "docstring": 1
  },
  "tests/xbrl/test_taxonomy_bundle.py": {
-  "comment": 5,
-  "docstring": 7
+  "docstring": 1
  },
  "tests/xbrl/test_tdnet_pdf.py": {
   "comment": 9,
@@ -1472,7 +1471,7 @@
   "docstring": 5
  },
  "tools/xbrl/taxonomy_bundle.py": {
-  "docstring": 3
+  "docstring": 2
  },
  "tools/xbrl/xbrl_match_rate.py": {
   "comment": 1,
