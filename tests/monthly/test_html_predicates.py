@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from jobs.monthly.html_issuers import i3028, i3222, i7416, i8011, i8194
+from jobs.monthly.html_issuers import PARSERS, i3028
 from jobs.monthly.html_issuers._branded import (
     Section,
     _grid_self_dated,
@@ -233,16 +233,17 @@ def test_page_parsers_read_sales_table() -> None:
         {"element": "全店 売上高", "unit": "yoy_index", "values": {"4": 101.2, "5": 102.3, "6": 103.4}},
         {"element": "既存店 売上高", "unit": "yoy_index", "values": {"4": 100.5, "5": 101.1, "6": 101.8}},
     ]
-    for mod in (i3028, i3222, i7416, i8011, i8194):
-        got = mod.parse(SALES_HTML, as_of="2026-05-31")
+    for code in ("3028", "3222", "7416", "8011", "8194"):
+        parse = PARSERS[code]
+        got = parse(SALES_HTML, as_of="2026-05-31")
         if got.get("months") != [4, 5, 6] or got.get("rows") != want:
-            _fail(f"{mod.__name__}: {got}")
+            _fail(f"{code}: {got}")
         try:
-            mod.parse("<p>no table</p>")
+            parse("<p>no table</p>")
         except ValueError:
             pass
         else:
-            _fail(f"{mod.__name__} empty page")
+            _fail(f"{code} empty page")
 
 
 def test_prior_year_absolute_store_rows() -> None:
