@@ -42,7 +42,7 @@ from jobs.ops.backup_db import (
 )
 from app.share_paths import share_path
 
-KINDS = ("xbrl", "monthly", "edinet")
+KINDS = ("xbrl", "monthly", "xbrl_taxonomy", "edinet")
 # VPS 側を消す（送って確かめたものだけ）。EDINET の ZIP は EDINET から取り直せる間は
 # 取り直し、閲覧期間を過ぎたら OneDrive から読む（app/edinet/archive.py）。KAB-281
 MOVE_KINDS = frozenset({"edinet"})

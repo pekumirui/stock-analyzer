@@ -21,6 +21,7 @@ pytest_plugins = ["tools.dataflow.plugin", "tools.ci.shard"]
 
 DB_PATH = Path(tempfile.mkdtemp(prefix="stock-analyzer-pytest-")) / "stock.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{DB_PATH}"
+os.environ["XBRL_TAXONOMY_DOWNLOAD"] = "0"
 
 
 @pytest.fixture(autouse=True, scope="module")

@@ -1,35 +1,17 @@
-"""Scan TDnet filing ZIPs for taxonomy URLs and sync/check the local bundle.
+"""Scan filing ZIPs for taxonomy URLs and check/fill the local taxonomy directory.
 
-Parse never downloads. The bundle (XBRL_CACHE_DIR, default data/xbrl_taxonomy)
-must contain every http(s) file the parser actually reads, including past years.
+Parse reads XBRL_CACHE_DIR (default data/xbrl_taxonomy, untracked) and downloads
+a missing file once from the taxonomy host (KAB-628). This tool looks at the same
+closure as parse: schemaRef → xsd:import, plus the label linkbases `load_labels`
+fetches. Generic labels, definition linkbases, and comment-only URLs are ignored.
 
-`check` / `sync` count the same closure as parse: schemaRef → xsd:import, plus
-the label linkbases `load_labels` fetches. Generic labels, definition linkbases,
-and comment-only URLs are ignored.
+  python tools/xbrl/taxonomy_bundle.py check --zips data/xbrl
+  python tools/xbrl/taxonomy_bundle.py fetch --zips data/xbrl
 
-Typical maintainer flow after the ZIP tree is on disk:
-
-  python tools/xbrl/taxonomy_bundle.py scan \\
-      --zips data/xbrl --out /tmp/taxonomy-urls.txt
-
-  python tools/xbrl/taxonomy_bundle.py sync \\
-      --zips data/xbrl \\
-      --from-cache data/xbrl/_cache \\
-      --to data/xbrl_taxonomy
-
-  python tools/xbrl/taxonomy_bundle.py check \\
-      --zips data/xbrl --bundle data/xbrl_taxonomy
-
-`sync` copies only files the parser would read. `--all-from-cache` copies the
-whole cache instead (larger). `--prune` deletes bundle files the parser would
-not read.
-
-`fetch` downloads what `check` reports MISSING straight from the taxonomy host
-(EDINET publishes its taxonomies at the schemaRef URLs) and repeats until the
-closure is complete. Only this maintainer tool goes online; parse never does.
-
-  python tools/edinet/sample_zips.py --sample-years 10 --out /tmp/edinet-zips
-  python tools/xbrl/taxonomy_bundle.py fetch --zips /tmp/edinet-zips
+`check` lists files the ZIPs need that are not on disk. `fetch` downloads them
+ahead of parse and repeats until the closure is complete. `scan` / `sync` copy
+the closure from another cache directory (`--prune` deletes files the parser
+would not read).
 """
 from __future__ import annotations
 
@@ -47,6 +29,7 @@ from app.config import XBRL_CACHE_DIR, XBRL_DEST
 from app.xbrl.parser import (
     RecordingFileLoader,
     collect_parser_taxonomy_urls,
+    download_taxonomy,
     extract_zip,
 )
 from app.xbrlp.file_loader import FileLoader
@@ -177,31 +160,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
     return 0
 
 
-FETCH_HOSTS = ("disclosure.edinet-fsa.go.jp", "www.xbrl.org", "www.xbrl.tdnet.info")
 FETCH_MAX_ROUNDS = 12
 
 
 def download_url(url: str, dest: Path) -> bool:
-    """One taxonomy file into the bundle. Only FETCH_HOSTS; http is upgraded to https first."""
-    import httpx
-
-    from urllib.parse import urlparse
-
-    host = urlparse(url).hostname or ""
-    if host not in FETCH_HOSTS:
-        print(f"  SKIP host {url}", flush=True)
-        return False
-    path = cache_path_for(dest, url)
-    tries = [url.replace("http://", "https://", 1), url] if url.startswith("http://") else [url]
-    for candidate in tries:
-        try:
-            res = httpx.get(candidate, follow_redirects=True, timeout=60.0)
-        except httpx.HTTPError:
-            continue
-        if res.status_code == 200 and res.content:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(res.content)
-            return True
+    if download_taxonomy(url, cache_path_for(dest, url)):
+        return True
     print(f"  FAILED {url}", flush=True)
     return False
 

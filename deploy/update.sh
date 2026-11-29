@@ -172,8 +172,19 @@ if [ "$fetch_ok" -ne 1 ]; then
   fi
   exit 1
 fi
+taxonomy_dir="data/xbrl_taxonomy"
+if [ -n "$(git ls-files "$taxonomy_dir")" ] && [ -z "$(git ls-tree -r --name-only refs/remotes/origin/main -- "$taxonomy_dir")" ]; then
+  cp -al "$taxonomy_dir" "$(mktemp -d -p data xbrl_taxonomy.keep.XXXXXX)/files"
+fi
 git checkout -q main
 git merge --ff-only refs/remotes/origin/main
+for taxonomy_keep in data/xbrl_taxonomy.keep.*; do
+  [ -d "$taxonomy_keep/files" ] || continue
+  mkdir -p "$taxonomy_dir"
+  cp -aln "$taxonomy_keep/files/." "$taxonomy_dir/"
+  rm -rf "$taxonomy_keep"
+  echo "kept untracked taxonomy files in $taxonomy_dir"
+done
 flock -u 8
 
 upsert_env() {

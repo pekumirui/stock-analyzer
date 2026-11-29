@@ -222,7 +222,7 @@ ZIP を一時ディレクトリへ展開したあと、以下の順序で解析�
 
 タクソノミと並列実行・コンテキスト抽出の扱いは以下のとおりである。
 
-- タクソノミはリポジトリ同梱の `XBRL_CACHE_DIR`（既定 `data/xbrl_taxonomy`）だけを読み、`urlopen` による外部取得は一切行わない。参照先の XSD やラベル linkbase が欠けている filing は `parse_status='failed'` にして欠落パスをログに出し、`tools/xbrl/taxonomy_bundle.py`（`check`・`sync` で `schemaRef` → `xsd:import` と `load_labels` の参照先を走査し、汎用ラベル・定義リンク・コメント内 URL は数えない）で過去年版を含め同梱を補充したうえで `xbrl_parse.py --retry-failed` で復旧する。
+- タクソノミは `XBRL_CACHE_DIR`（既定 `data/xbrl_taxonomy`。git の管理外）から読む。参照先の XSD やラベル linkbase がそこに無いときだけ、タクソノミのホスト（`app/xbrl/parser.py` の `TAXONOMY_HOSTS`: `disclosure.edinet-fsa.go.jp`・`www.xbrl.org`・`www.xbrl.tdnet.info`）から一度だけ落として保存し、次からはネットワークに出ない（KAB-628）。`http://` の URL は `https://` を先に試し、つながらないホスト（`www.xbrl.tdnet.info`）はそのプロセスの間 `http://` だけで取る。保存するのはルート要素が `schema` か `linkbase` の XML だけで、一時ファイルに書いてから置き換えるので、並列のワーカーが同じファイルを同時に落としても壊れない。ほかのホストの URL と、ホストに無い版は落とせず、その filing は `parse_status='failed'` にして欠けた URL をログに出す（同じプロセスでは同じ URL を二度は取りに行かない）。ホストの障害が原因なら `xbrl_parse.py --retry-failed` で戻る。`XBRL_TAXONOMY_DOWNLOAD=0` でダウンロードを止められる（テストはこの設定で走る）。1 ファイルの待ち時間は `XBRL_XSD_TIMEOUT` 秒。`tools/xbrl/taxonomy_bundle.py` の `check` は ZIP が参照するファイル（`schemaRef` → `xsd:import` と `load_labels` の参照先。汎用ラベル・定義リンク・コメント内 URL は数えない）のうち保存先に無いものを出し、`fetch` は先にまとめて落とす。EDINET の 2014-03-31 の `jpcrp`／`jppfs`、2016-02-29 の `jpsps`、2018-03-31 より前の `jpigp` はホストに無い（その版は存在しない。KAB-324）。本番の `data/xbrl_taxonomy` には、リポジトリに同梱していた頃（KAB-60）のファイルをそのまま残してあり、`backup_data.py` が OneDrive へ写す。
 - プロセス内ではリモート XSD とラベル linkbase を共有キャッシュに載せる（`parse_package`）。ラベル linkbase は href ごとに `(prefix, local)` → 最初の日本語・英語ラベルへ縮約し（標準ロール `http://www.xbrl.org/2003/role/label` のラベルを、ファイルをまたいで他のロールより先に使う。タクソノミで説明文 `documentation` が標準ラベルより前に並ぶ要素は、説明文が `xbrl_elements.label_ja` に入って業績詳細の CF の行名に出ていた。KAB-614）、filing ごとに fact に出現する要素と次元メンバーだけを引く（KAB-63）。DB 書き込み時は要素を filing 単位で一括 `SELECT`・`INSERT`・差分 `UPDATE` し、コンテキストと fact は bulk insert する。
 - `xbrl_parse.py` は DB に触らない ZIP 展開・解析（`parse_zip`）を `XBRL_PARSE_WORKERS` 個（既定 `2`、`1` で直列、DB 書き込みが 1 件約 `30ms` で律速するため `3` 以上にしてもほぼ速くならない）のプロセスで先読みし、DB 書き込みは親プロセス 1 本が `manifest` 順に直列で行う（KAB-63）。順序が保たれるため直近 filing からの会計基準引き継ぎは直列と一致し、書き込み順が来た時点で skip 判定を再確認し、ワーカークラッシュ時は親で再パースする。
 - コンテキスト抽出は iXBRL から `xbrli:context` ブロックだけを切り出してパースし、コメント・CDATA・ENTITY がある場合や開始タグ数とブロック数が合わない場合、パース失敗時は全体の `iterparse` にフォールバックする（`contextRef` だけを持つ添付本表はコンテキスト 0 件になる）。
@@ -759,7 +759,9 @@ LIMIT 50;
 
 ```ini
 XBRL_DEST={repo}/data/xbrl
-XBRL_CACHE_DIR=data/xbrl_taxonomy
+XBRL_CACHE_DIR={repo}/data/xbrl_taxonomy
+XBRL_TAXONOMY_DOWNLOAD=1
+XBRL_XSD_TIMEOUT=60
 XBRL_TEXT_MAX_CHARS=1000
 XBRL_PARSE_WORKERS=2
 XBRL_DOCUMENTS_FILL_LIMIT=3000
@@ -775,7 +777,7 @@ XBRL_DOCUMENTS_FILL_LIMIT=3000
 | トランザクション | filing 単位でコミット・ロールバックし、部分的な fact を残さない |
 | ログ出力 | 既存バッチと同様に標準出力へ出し、`doc_id` と `code` を含める（JSON 形式は必須としない） |
 | 依存ライブラリ | XML 解析は標準ライブラリベースの `app/xbrlp/`、YAML は `pyyaml`、PDF 変換は `pypdfium2` を使い、`Arelle` などの大型外部パーサは追加しない |
-| 実行環境 | 本番は VPS の `.venv` 上で `data/xbrl` と同梱タクソノミ（`XBRL_CACHE_DIR`）を参照し、ローカルでは `--dest` で ZIP ディレクトリを指定する |
+| 実行環境 | 本番は VPS の `.venv` 上で `data/xbrl` とタクソノミの保存先（`XBRL_CACHE_DIR`）を参照し、ローカルでは `--dest` で ZIP ディレクトリを指定する |
 
 ### テスト
 

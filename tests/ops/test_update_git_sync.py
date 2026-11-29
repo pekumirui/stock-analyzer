@@ -196,6 +196,44 @@ def test_update_head_matches_origin_main(tmp_path: Path) -> None:
     _assert_fast_forward(_run(env, timeout=180), app, env, target)
 
 
+def test_taxonomy_files_survive_the_deploy_that_untracks_them(tmp_path: Path) -> None:
+    env, app, _ = _world(tmp_path)
+    pusher = tmp_path / "pusher"
+    kept = app / "data" / "xbrl_taxonomy" / "www.xbrl.org" / "2003" / "xbrl-instance-2003-12-31.xsd"
+    bundled = pusher / kept.relative_to(app)
+    bundled.parent.mkdir(parents=True)
+    bundled.write_bytes(b"<xsd:schema/>\r\n")
+    (pusher / ".gitignore").write_text("data/*\n!data/xbrl_taxonomy/\n", encoding="utf-8")
+    _git(pusher, env, "add", ".gitignore", "data")
+    _git(pusher, env, "commit", "-m", "bundled taxonomy")
+    _git(pusher, env, "push", "origin", "main")
+    _assert_fast_forward(_run(env, timeout=180), app, env, _rev(pusher, env, "HEAD"))
+    if not kept.is_file():
+        raise AssertionError("bundled taxonomy was not checked out")
+
+    _git(pusher, env, "rm", "-r", "-q", "data/xbrl_taxonomy")
+    (pusher / ".gitignore").write_text("data/*\n", encoding="utf-8")
+    _git(pusher, env, "commit", "-am", "untrack taxonomy")
+    _git(pusher, env, "push", "origin", "main")
+    target = _rev(pusher, env, "HEAD")
+
+    _assert_fast_forward(_run(env, timeout=180), app, env, target)
+    if _git(app, env, "ls-files", "data"):
+        raise AssertionError("taxonomy is still tracked")
+    if not kept.is_file() or kept.read_bytes() != b"<xsd:schema/>\r\n":
+        raise AssertionError("taxonomy file was deleted by the deploy")
+    if list((app / "data").glob("xbrl_taxonomy.keep.*")):
+        raise AssertionError("temporary copy left behind")
+    if _git(app, env, "status", "--porcelain", "--untracked-files=no"):
+        raise AssertionError("worktree is dirty after the deploy")
+
+    downloaded = kept.with_name("downloaded-later.xsd")
+    downloaded.write_bytes(b"<xsd:schema/>")
+    proc = _run(env, timeout=180)
+    if proc.returncode != 0 or not kept.is_file() or not downloaded.is_file():
+        raise AssertionError(f"next deploy must leave the files alone: rc={proc.returncode}\n{proc.stderr}")
+
+
 def test_update_head_matches_origin_main_while_full_fetch_runs(tmp_path: Path) -> None:
     env, app, target = _world(tmp_path)
     count = tmp_path / "fetches"
