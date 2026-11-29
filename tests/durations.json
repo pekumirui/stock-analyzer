@@ -1,5 +1,4 @@
 {
- "tests/analyzer/test_momentum_backtest.py": 0.5,
  "tests/edinet/test_edinet.py": 0.6,
  "tests/edinet/test_edinet_annual_items.py": 2.2,
  "tests/edinet/test_edinet_archive.py": 0.6,
