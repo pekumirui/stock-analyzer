@@ -1,208 +1,21 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<!--https://yamazawa.co.jp/ir/term-month.html-->
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-<meta http-equiv="Content-Style-Type" content="text/css">
-<meta http-equiv="Content-Script-Type" content="text/javascript">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="https://yamazawa.co.jp/favicon.ico">
-
 <title>月次業績推移｜IR情報</title>
-<meta property="og:title" content="月次業績推移｜IR情報">
-<meta property="og:type" content="article">
-<meta property="og:url" content="https://yamazawa.co.jp/ir/term-month.html">
-<meta property="og:image" content="https://yamazawa.co.jp/common/img/noimg.jpg">
-<meta property="og:site_name" content="IR情報">
-
-<meta name="twitter:title" content="月次業績推移｜IR情報" />
-<meta name="twitter:image" content="https://yamazawa.co.jp/common/img/noimg.jpg" />
-
-
-
-<meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:site" content="@yamazawa_co_jp" />
-
-
-<!-- Google Tag Manager -->
-<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','GTM-NRPZ83XF');</script>
-<!-- End Google Tag Manager -->
-
-
-
-
 <title>月次業績推移 - ヤマザワ | 山形・宮城のスーパーマーケット</title>
-<meta name="keywords" content="月次業績推移,ヤマザワ,スーパーマーケット,食料品,生鮮食品,惣菜,日用品,山形県,宮城県,ヤマザワ薬品,サンコー食品,軽食ひまわり,サンロード">
-<meta name="description" content="月次業績推移ページです。山形県、宮城県に店舗を展開するスーパーマーケットです。">
-
-
-
-<!-- Noto+Sans+JP - GoogleFont -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&display=swap" rel="stylesheet">
-<!-- Montserrat - AdobeFont -->
-<link rel="stylesheet" href="https://use.typekit.net/vod8wvm.css">
-<!-- Bootstrap -->
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous">
-<!-- Swiper -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css"/>
-<!-- scroll-hint -->
-<link rel="stylesheet" type="text/css"  href="https://yamazawa.co.jp/common/css/scroll-hint.css">
-<!-- Font Awesome 6 -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-<!-- Stylesheet -->
-<link rel="stylesheet" type="text/css"  href="https://yamazawa.co.jp/common/css/style.css?ver=1.2.3">
-<link rel="stylesheet" type="text/css"  href="https://yamazawa.co.jp/common/css/style-nav.css?ver=1.1.2">
-
 </head>
 <body id="cpage">
-<!-- Google Tag Manager (noscript) -->
-<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NRPZ83XF"
-height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-<!-- End Google Tag Manager (noscript) -->
 <a name="top" id="top"></a>
-<nav id="nav01" class="sec-inline">
-    <div class="hd-logo navbar-brand">
-        <a href="https://yamazawa.co.jp/"><img src="https://yamazawa.co.jp/common/img/logo-bk.png" alt="ヤマザワ | 山形・宮城のスーパーマーケット" class="img-fluid"></a>
-    </div>
-    <input id="drawer-checkbox" type="checkbox">
-    <label id="drawer-icon" for="drawer-checkbox"><span></span></label>
-    <label id="drawer-close" for="drawer-checkbox"></label>
-    <div id="drawer-content">
-        <div class="nav-box">
-            <ul class="nav-list">
-                <li><a href="https://yamazawa.co.jp/shop/">
-                    <div class="nav-icon icon46 icon-color01"><img src="https://yamazawa.co.jp/common/img/icon-shop.svg" alt="" class="img-fluid" /></div>
-                    <div class="nav-txt">店舗・チラシ一覧</div>
-                </a></li>
-                <li><a href="https://yamazawa.co.jp/topics/">
-                    <div class="nav-icon icon46 icon-color02"><img src="https://yamazawa.co.jp/common/img/icon-topics.svg" alt="" class="img-fluid" /></div>
-                    <div class="nav-txt">トピックス</div>
-                </a></li>
-                <li class="dropdown">
-                    <button id="btnOpenMenu01" class="btn btn-secondary dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <div class="nav-icon icon46 icon-color03"><img src="https://yamazawa.co.jp/common/img/icon-sustainer.svg" alt="" class="img-fluid" /></div>
-                        <div class="nav-txt">サステナビリティ</div>
-                    </button>
-                    <div class="dropdown-menu" aria-labelledby="btnOpenMenu01">
-                        <div class="menu-wrap sec-inline">
-                            <div class="menu-tit sizeh4">
-                            	<div class="txt-wrap">サステナビリティ</div>
-                            	<div class="txt-btn"><div class="btn00"><a href="https://yamazawa.co.jp/sustainability/"><span>一覧を見る</span></a></div></div>
-                            </div>
-                            <div class="menu-txt">
-                                <ul class="menu-list">
-<li class="d-block d-lg-none"><a href="https://yamazawa.co.jp/sustainability/">一覧を見る</a></li>
-                                    <li><a href="https://yamazawa.co.jp/sustainability/food.html">食に関する取り組み</a></li>
-                                    <li><a href="https://yamazawa.co.jp/sustainability/environmental.html">環境保全への取り組み</a></li>
-                                    <li><a href="https://yamazawa.co.jp/sustainability/workplace.html">働きやすい職場環境づくり</a></li>
-                                    <li><a href="https://yamazawa.co.jp/sustainability/city.html">住み続けられる街づくり</a></li>
-                                    <li><a href="https://yamazawa.co.jp/sustainability/education.html">地域の教育・スポーツの振興支援</a></li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </li>
-                <li><a href="/recruit/" target="_blank">
-                    <div class="nav-icon icon46 icon-color01"><img src="https://yamazawa.co.jp/common/img/icon-recruit.svg" alt="" class="img-fluid" /></div>
-                    <div class="nav-txt">採用情報</div>
-                </a></li>
-                <!-- <li class="dropdown">
-                    <button id="btnOpenMenu02" class="btn btn-secondary dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <div class="nav-icon icon46 icon-color04"><img src="https://yamazawa.co.jp/common/img/icon-recruit.svg" alt="" class="img-fluid" /></div>
-                        <div class="nav-txt">採用情報</div>
-                    </button>
-                    <div class="dropdown-menu" aria-labelledby="btnOpenMenu02">
-                        <div class="menu-wrap sec-inline">
-                            <div class="menu-tit sizeh4">
-                            	<div class="txt-wrap">採用情報</div>
-                            	<div class="txt-btn"><div class="btn00"><a href="https://yamazawa.co.jp/recruit/"><span>一覧を見る</span></a></div></div>
-                            </div>
-                            <div class="menu-txt">
-                                <ul class="menu-list">
-<li class="d-block d-lg-none"><a href="https://yamazawa.co.jp/recruit/">一覧を見る</a></li>
-                                    <li><a href="https://www.yamazawa-saiyo.jp/" target="_blank">新卒採用</a></li>
-                                    <li><a href="https://yamazawa-recruit.jp/" target="_blank">パート・アルバイト採用</a></li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </li> -->
-                <li class="dropdown">
-                    <button id="btnOpenMenu03" class="btn btn-secondary dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <div class="nav-icon icon46 icon-color05"><img src="https://yamazawa.co.jp/common/img/icon-company.svg" alt="" class="img-fluid" /></div>
-                        <div class="nav-txt">会社案内</div>
-                    </button>
-                    <div class="dropdown-menu" aria-labelledby="btnOpenMenu03">
-                        <div class="menu-wrap sec-inline">
-                            <div class="menu-tit sizeh4">
-                            	<div class="txt-wrap">会社案内</div>
-                            	<div class="txt-btn"><div class="btn00"><a href="https://yamazawa.co.jp/company/"><span>一覧を見る</span></a></div></div>
-                            </div>
-                            <div class="menu-txt">
-                                <ul class="menu-list">
-<li class="d-block d-lg-none"><a href="https://yamazawa.co.jp/company/">一覧を見る</a></li>
-                                    <li><a href="https://yamazawa.co.jp/company/aboutus.html">会社概要</a></li>
-                                    <li><a href="https://yamazawa.co.jp/company/history.html">沿革</a></li>
-                                    <li><a href="https://yamazawa.co.jp/activity/">ヤマザワ’sアクティビティ</a></li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </li>
-                <li class="dropdown">
-                    <button id="btnOpenMenu04" class="btn btn-secondary dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <div class="nav-icon icon46 icon-color06"><img src="https://yamazawa.co.jp/common/img/icon-ir.svg" alt="" class="img-fluid" /></div>
-                        <div class="nav-txt">IR情報</div>
-                    </button>
-                    <div class="dropdown-menu" aria-labelledby="btnOpenMenu04">
-                        <div class="menu-wrap sec-inline">
-                            <div class="menu-tit sizeh4">
-                            	<div class="txt-wrap">IR情報</div>
-                            	<div class="txt-btn"><div class="btn00"><a href="https://yamazawa.co.jp/ir/"><span>一覧を見る</span></a></div></div>
-                            </div>
-                            <div class="menu-txt">
-                                <ul class="menu-list">
-<li class="d-block d-lg-none"><a href="https://yamazawa.co.jp/ir/">一覧を見る</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/ir-info/">IRのお知らせ</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/ir-report/">決算情報</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/term.html">業績の推移　</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/term-month.html">月次業績推移</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/management.html">中期経営計画　</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/governance.html">コーポレート・ガバナンス　</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/register.html">株式事務案内</a></li>
-                                    <li><a href="https://yamazawa.co.jp/ir/preferential.html">株主優待制度</a></li>
-                                    <li><a href="http://www.pronexus.co.jp/koukoku/9993/9993.html" target="_blank">電子公告</a></li>
-                                    <li><a href="http://stocks.finance.yahoo.co.jp/stocks/detail/?code=9993.T" target="_blank">株価情報</a></li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </li>
-            </div>
-        </div>
-    </div>
-</nav>
 <div id="content-main" class="other-content">
-
-<header id="titbar">
-    <h1>月次業績推移</h1>
-</header>
 <section class="breadcrumb sec-inline bg-wh">
 <ul class="clearfix wide">
 <li><a href="https://yamazawa.co.jp/">TOP</a></li>
 <li><a href="https://yamazawa.co.jp/ir/">IR情報</a></li>
-
 <li>月次業績推移</li>
 </ul>
 </section>
 <section class="sec-inline bg-wh clearfix">
-<!------ ここからコンテンツ ------>
 <div class="content-wrap bg-wh term-month-content">
 <h2 class="tit-line"><strong>65期</strong>（2026.03.01～2027.02.28）</h2>
 <p style="text-align: right;"><strong> </strong>(単位：％)<strong>  </strong></p>
@@ -3774,7 +3587,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </div>
 </div>
 <div style="text-align: center;">【客単価はストアフロント（催事など）を除く売上で計算しています】　</div>
-<p><img loading="lazy" alt="" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"><noscript><img loading="lazy" alt="" height="40" src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"></noscript></p>
+<p><img loading="lazy" alt="" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"></p>
 <h2 class="tit-line"><strong>45期</strong>（2006.04.01～2007.03.31）</h2>
 <div align="right">(単位：％)　</div>
 <div align="center">
@@ -3953,7 +3766,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </table>
 </div>
 </div>
-<p><img loading="lazy" alt="" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"><noscript><img loading="lazy" alt="" height="40" src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"></noscript></p>
+<p><img loading="lazy" alt="" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"></p>
 <h2 class="tit-line"><strong>44期</strong>（2005.04.01～2006.03.31）</h2>
 <div align="right">(単位：％)　</div>
 <div align="center">
@@ -4132,7 +3945,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </table>
 </div>
 </div>
-<p><img loading="lazy" alt="" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"><noscript><img loading="lazy" alt="" height="40" src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"></noscript></p>
+<p><img loading="lazy" alt="" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://yamazawa.co.jp/wordpress/img/spacer.gif" width="1"></p>
 <h2 class="tit-line"><strong>43期</strong>（2004.04.01～2005.03.31）</h2>
 <div align="right">(単位：％)　</div>
 <div align="center">
@@ -4318,266 +4131,19 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 </div>
 </div>
 </div>
-<!------ ここまでコンテンツ ------>
 <div style="clear:both;"></div>
 </section>
 <section class="sec07 sec-inline bg-wh">
     <div class="ft-bnr grid-box grid4">
-<!--
-      	<a class="bnr-item" href="https://www.youtube.com/@%E3%83%A4%E3%83%9E%E3%82%B6%E3%83%AF-o2u" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link01.jpg" alt="ヤマザワYoutube" class="img-fluid" /></a>
--->
 	    <a class="bnr-item" href="https://yamazawa.co.jp/yamazawa-app.html" target=""><img src="https://yamazawa.co.jp/common/img/bnr-link-app.png" alt="アプリ" class="img-fluid" /></a>
      	<a class="bnr-item" href="/edy/" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link08.png" alt="ポイント付与について" class="img-fluid" /></a>
         <a class="bnr-item" href="https://www.youtube.com/@%E3%83%A4%E3%83%9E%E3%82%B6%E3%83%AF%E3%82%AD%E3%83%83%E3%83%81%E3%83%B3" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link02.jpg" alt="ヤマザワキッチンYoutube" class="img-fluid" /></a>
-        <a class="bnr-item" href="https://www.youtube.com/@%E3%83%A4%E3%83%9E%E3%82%B6%E3%83%AF%E7%94%9F%E7%94%A3%E8%80%85" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link03.jpg" alt="ヤマザワ生産者Youtube" class="img-fluid" /></a>    
+        <a class="bnr-item" href="https://www.youtube.com/@%E3%83%A4%E3%83%9E%E3%82%B6%E3%83%AF%E7%94%9F%E7%94%A3%E8%80%85" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link03.jpg" alt="ヤマザワ生産者Youtube" class="img-fluid" /></a>
     	<a class="bnr-item" href="https://www.tokushimaru.jp/" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link04.jpg" alt="とくし丸" class="img-fluid" /></a>
-<!--        <a class="bnr-item" href="https://www.curves.co.jp/search/hokkaido/akita/" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link05.jpg" alt="Curves" class="img-fluid" /></a>-->
         <a class="bnr-item" href="https://www.kurashi-more.com/" target="_blank"><img src="https://yamazawa.co.jp/common/img/bnr-link07.jpg" alt="くらしモア" class="img-fluid" /></a>
     </div>
 </section>
-
-
-</div><!-- /.content-main -->
-
-<div id="favoriteBtn" class="favorite-btn"></div>
-
-
-<footer id="ft01">
-    <div class="ft-wrap sec-inline">
-        <div class="ft-hd">
-            <div class="ft-logo"><a href="https://yamazawa.co.jp/"><img src="https://yamazawa.co.jp/common/img/logo-wh.png" alt="ヤマザワ" class="img-fluid"></a></div>
-            <div class="ft-btn">
-                <div class="btn-tit">
-                    <div class="tit-icon icon60 icon-color01"><img src="https://yamazawa.co.jp/common/img/icon-contact.svg" alt="" class="img-fluid" /></div>
-<!--                    <span class="color-bl">ヤマザワ<br class="d-none d-md-block">カスタマーサービス<br class="d-none d-md-block">（お客様相談室）</span>-->
-                    <span class="color-bl">ヤマザワ<br>カスタマーサービス<br>（お客様相談室）</span>
-                </div>
-                <div class="btn-txt">
-                    <div class="txt-cp"><span class="color-bl"><i class="fa-solid fa-circle"></i></span> 山形県、宮城県、秋田県の方限定</div>
-                    <a href="tel:0120-48-1111"><span>フリーダイヤル</span><span class="sizeh4">0120-48-1111</span></a>
-                    <div class="txt-cp color-bl">受付時間/午前9:30～午後5:30<br class="d-block d-sm-none">（土・日・定休日を除く）</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="ft-box">
-            <div class="ft-menu">
-<!--<div class="menu-cp color-bl txt-en">Main Menu</div>-->
-                <div class="menu-main"><a href="https://yamazawa.co.jp/shop/">店舗・チラシ一覧</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/topics/">トピックス</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/news/">ニュース</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/present/">プレゼントキャンペーン</a></div>
-                <div class="menu-main"><a href="/recruit/" target="_blank">採用情報</a></div>
-                <!-- <div class="ft-accordion">
-                    <div class="menu-main"><a href="https://yamazawa.co.jp/recruit/">採用情報</a></div>
-                    <ul class="ft-list">
-                        <li class="tit-point"><a href="https://www.yamazawa-saiyo.jp/" target="_blank">新卒採用</a></li>
-                        <li class="tit-point"><a href="https://yamazawa-recruit.jp/" target="_blank">パート・アルバイト採用</a></li>
-                    </ul>
-                </div> -->
-                <div class="ft-accordion">
-                    <div class="menu-main"><a href="https://yamazawa.co.jp/company/">会社案内</a></div>
-                    <ul class="ft-list">
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/company/aboutus.html">会社概要</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/company/history.html">沿革</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/activity/">ヤマザワ’sアクティビティ</a></li>
-                    </ul>
-<div class="d-block d-md-none">
-<!--<div class="menu-cp color-bl txt-en">Information</div>-->
-<div class="menu-main"><a href="https://yamazawa.co.jp/sustainability/">サステナビリティ</a></div>
-<!--<div class="menu-cp color-bl txt-en">Company</div>-->
-<div class="menu-main"><a href="https://yamazawa.co.jp/ir/">IR情報</a></div>
 </div>
-                </div>
-            </div>
-            <div class="ft-menu d-none d-md-block">
-<!--<div class="menu-cp color-bl txt-en">Information</div>-->
-                <div class="ft-accordion">
-                    <div class="menu-main"><a href="https://yamazawa.co.jp/sustainability/">サステナビリティ</a></div>
-                    <ul class="ft-list">
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/sustainability/food.html">食に関する取り組み</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/sustainability/environmental.html">環境保全への取り組み</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/sustainability/workplace.html">働きやすい職場環境づくり</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/sustainability/city.html">住み続けられる街づくり</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/sustainability/education.html">地域の教育・スポーツの振興支援</a></li>
-                    </ul>
-                </div>
-            </div>
-            <div class="ft-menu d-none d-md-block">
-<!--<div class="menu-cp color-bl txt-en">Company</div>-->
-                <div class="ft-accordion">
-                    <div class="menu-main"><a href="https://yamazawa.co.jp/ir/">IR情報</a></div>
-                    <ul class="ft-list">
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/ir-info/">IRのお知らせ</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/ir-report/">決算情報</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/term.html">業績の推移　</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/term-month.html">月次業績推移</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/management.html">中期経営計画　</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/governance.html">コーポレート・ガバナンス　</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/register.html">株式事務案内</a></li>
-                        <li class="tit-point"><a href="https://yamazawa.co.jp/ir/preferential.html">株主優待制度</a></li>
-                        <li class="tit-point"><a href="http://www.pronexus.co.jp/koukoku/9993/9993.html" target="_blank">電子公告</a></li>
-                        <li class="tit-point"><a href="http://stocks.finance.yahoo.co.jp/stocks/detail/?code=9993.T" target="_blank">株価情報</a></li>
-                    </ul>
-                </div>
-            </div>
-            <div class="ft-menu">
-                <div class="menu-cp color-b txt-en">Submenu</div>
-                <!--
-                <div class="menu-main"><a href="https://netsuper.rakuten.co.jp/yamazawa/?scid=we_yam_hp_top" target="_blank">店頭受取ネットショップ</a></div>
-                -->
-                <div class="menu-main"><a href="https://yamazawanetshop.com/" target="_blank">ギフト専用ネットショップ</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/takarakuji/">宝くじ夢売り場　</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/himawari/">軽食ひまわり</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/partner/">出店用地・テナント募集</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/privacy/">個人情報の取り扱いに関して</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/user-protection/">利用者資金の保全方法</a></div>
-                <div class="menu-main"><a href="https://www.nlbc.go.jp/" target="_blank">牛の個体識別番号</a></div>
-                <div class="menu-main"><a href="https://yamazawa.co.jp/abolition/">手書き領収書廃止のお知らせ</a></div>
-	            <div class="menu-main"><a href="https://yamazawa.co.jp/kasuhara.html">カスタマーハラスメントに対する基本方針</a></div>
-                <div class="menu-cp color-bl sns-tit txt-en">Follow Us</div>
-                <div class="sns-box">
-                    <a href="https://www.instagram.com/yamazawa.official/" class="sns-icon icon01" target="_blank" style="width: 35px;"><img src="https://yamazawa.co.jp/common/img/icon-instagram.png" alt=""></a>
-                	<a href="https://x.com/yamazawa_co_jp/" class="sns-icon icon02" target="_blank" style="width: 35px;"><img src="https://yamazawa.co.jp/common/img/icon-x02.png" alt=""></a>
-                　　<!--差し替え-->
-                	<!--<a href="https://www.instagram.com/yamazawa.official/" class="sns-icon icon01" target="_blank"><i class="fa-brands fa-instagram"></i></a>-->
-                	<!--<a href="https://www.facebook.com/%E6%A0%AA%E5%BC%8F%E4%BC%9A%E7%A4%BE-%E3%83%A4%E3%83%9E%E3%82%B6%E3%83%AF-847995995325556/" class="sns-icon icon02" target="_blank"><i class="fa-brands fa-facebook"></i></a>-->
-                </div>
-            </div>
-            
-        </div>
-	</div>
-	<div class="ft-cp">&copy; Yamazawa All Rights Reserved.</div>
-</footer>
-
-<!-- jQuery (necessary for Bootstrap's JavaScript plugins) --> 
-<script src="https://code.jquery.com/jquery-3.7.1.js" integrity="sha256-eKhayi8LEQwp4NKxN+CfCh+3qOVUtJn3QNZ0TciWLP4=" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.min.js" integrity="sha384-fbbOQedDUMZZ5KreZpsbe1LCZPVmfTnH7ois6mU1QK+m14rQ1l2bGBq41eYeM/fS" crossorigin="anonymous"></script>
-<script>
-// DOMのロードが完了してからイベントリスナーを設定
-document.addEventListener('DOMContentLoaded', function() {
-/* お気に入り店舗の登録有無でお気に入りボタンを切り替える */
-const favoriteData = localStorage.getItem('favoriteLinks');  // ストレージデータの取得
-var favoriteBtn = document.getElementById('favoriteBtn');
-var topUrl = "https://yamazawa.co.jp/";
-const shopObj = JSON.parse(favoriteData) || [];
-if (!favoriteData || favoriteData == '[]') {
-//console.log('中身がない');
-favoriteBtn.innerHTML = `<a href="${topUrl}shop/"><img src="${topUrl}common/img/btn-favorite0.png" alt="お気に入り店舗登録" class="img-fluid" />`;
-} else {
-//console.log('中身がある');
-    shopObj.forEach((favorite, index) => {
-        favoriteBtn.innerHTML = `<a href="${favorite.url}"><img src="${topUrl}common/img/btn-favorite.png" alt="お気に入り店舗情報" class="img-fluid" />`;
-    });
-}
-});
-
-$(window).on('scroll', function(){
-    var docHeight = $(document).innerHeight(), //ドキュメントの高さ
-        windowHeight = $(window).innerHeight(), //ウィンドウの高さ
-        pageBottom = docHeight - windowHeight - 300; //ドキュメントの高さ - ウィンドウの高さ
-    if(pageBottom <= $(window).scrollTop()) {
-      //ウィンドウの一番下までスクロールした時に実行
-      $('#favoriteBtn').addClass('bottom');
-    } else {
-      $('#favoriteBtn').removeClass('bottom');
-    };
-});
-
-//リサイズされたときの処理
-var windowWidth = $(window).width();// 画面の幅再取得
-$(window).resize(function() {
-    windowWidth = $(window).width();// 画面の幅再取得
-});
-
-/*-- PC - hoverでメニューが開く --*/
-if (992 <= windowWidth) {
-  $('.dropdown').hover(
-    function() {
-      //カーソルが重なった時
-      $(this).children('.dropdown-menu').addClass('active');
-    }, function() {
-      //カーソルが離れた時
-      $(this).children('.dropdown-menu').removeClass('active');
-    }
-  );
-} else {
-  $(".dropdown-toggle").each(function(){
-    $(this).on('click',function(){
-      $(this).next('.dropdown-menu').toggleClass('active');
-    return false;
-    });
-  });
-};
-</script>
-
-<script src="https://yamazawa.co.jp/common/js/scroll-hint.min.js"></script>
-<script type="text/javascript">
-$(function() {
-var windowWidth = $(window).width(); // 画面の幅再取得
-
-//リサイズされたときの処理
-$(window).resize(function() {
-windowWidth = $(window).width(); // 画面の幅再取得
-
-// 画面の幅に応じてスクロールヒントの表示/非表示を切り替える
-if (windowWidth < 767) {
-  showScrollHint();
-} else {
-  hideScrollHint();
-}
-});
-
-// 初回表示時にもスクロールヒントの表示/非表示を切り替える
-if (windowWidth < 767) {
-showScrollHint();
-} else {
-hideScrollHint();
-}
-
-function showScrollHint() {
-//スクロールヒントを表示
-window.addEventListener('DOMContentLoaded', function() {
-new ScrollHint('.js-scrollable', {
-//suggestiveShadow: true,
-i18n: {
-scrollable: 'スクロールできます'
-},
-//scrollHintIconAppendClass: 'scroll-hint-icon-white', // white-icon will appear
-});
-});
-}
-
-function hideScrollHint() {
-//スクロールヒントを非表示
-$('.js-scrollable').removeClass('scroll-hint');
-}
-});
-</script>
-
-
-
-<!-- User Insight PCDF Code Start -->
-<script type="text/javascript">
-var _uic = _uic ||{}; var _uih = _uih ||{};_uih['id'] = 57218;
-_uih['lg_id'] = '';
-_uih['fb_id'] = '';
-_uih['tw_id'] = '';
-_uih['uigr_1'] = ''; _uih['uigr_2'] = ''; _uih['uigr_3'] = ''; _uih['uigr_4'] = ''; _uih['uigr_5'] = '';
-_uih['uigr_6'] = ''; _uih['uigr_7'] = ''; _uih['uigr_8'] = ''; _uih['uigr_9'] = ''; _uih['uigr_10'] = '';
-_uic['uls'] = 1;
-_uic['security_type'] = -1;
-
-/* DO NOT ALTER BELOW THIS LINE */
-(function() {
-var bi = document.createElement('script');bi.type = 'text/javascript'; bi.async = true;
-bi.src = '//cs.nakanohito.jp/b3/bi.js';
-var s = document.getElementsByTagName('script')[0];s.parentNode.insertBefore(bi, s);
-})();
-</script>
-
-
-<!-- User Insight PCDF Code End -->
-
+<div id="favoriteBtn" class="favorite-btn"></div>
 </body>
 </html>
