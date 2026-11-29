@@ -13,10 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 
 _tmp = tempfile.mkdtemp(prefix="stock-analyzer-sqlite-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
@@ -484,28 +482,3 @@ def test_put_values_batch_during_writer_lock() -> None:
         _fail(f"PUT during lock: {r.status_code} {r.text[:400]}")
     if r.json().get("updated") != [1]:
         _fail(f"PUT body: {r.json()!r}")
-
-
-def main() -> None:
-    test_connect_args()
-    test_engine_pragmas()
-    test_apply_pragmas_on_raw_connection()
-    test_is_sqlite_lock()
-    test_is_already_exists()
-    test_ensure_indexes_duplicate_create_is_ok()
-    test_init_db_concurrent_new_index()
-    test_migrate_retries_then_succeeds()
-    test_migrate_gives_up_on_persistent_lock()
-    test_migrate_once_is_callable()
-    test_run_sqlite_write_retries_lock()
-    test_run_sqlite_write_gives_up()
-    test_put_values_batch_retries_sqlite_lock()
-    test_long_write_txn_exceeds_short_busy_timeout()
-    test_chunked_commits_let_other_writer_in()
-    test_delete_all_chunked_and_compute_indicators_commit()
-    test_put_values_batch_during_writer_lock()
-    print("ok: sqlite wal / migrate lock retry")
-
-
-if __name__ == "__main__":
-    main()

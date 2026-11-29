@@ -15,10 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-material-stats-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import create_engine, event, tuple_
 from sqlalchemy.exc import OperationalError
@@ -1015,38 +1012,3 @@ def test_write_rows_one_connection_at_a_time() -> None:
         eng.dispose()
     if max_live != 1:
         _fail(f"write_rows overlapped connections: max_live={max_live}")
-
-
-def main() -> None:
-    test_config_mapping()
-    test_labels()
-    test_estat_old_layout()
-    test_alternatives_and_units()
-    test_meti()
-    test_sekiyu_kakuho()
-    test_sekiyu_sokuho_and_nenpo()
-    test_meti_waf_challenge()
-    test_meti_archive()
-    test_meti_archive_open_expected_errors()
-    test_meti_archive_open_local_dest_without_fuse_line()
-    test_ingest_meti_skips_io_only()
-    test_ingest_meti_skips_broken_excel()
-    test_meti_ledger()
-    test_material_stats_waf_summary_pages_once()
-    test_material_stats_waf_file_stop()
-    test_material_stats_ok_failed_zero()
-    test_trade()
-    test_revision_guard()
-    test_country_revision_guard()
-    test_prune_and_done()
-    test_apparent_and_payload()
-    test_lookup_then_upsert_locks_when_other_writer_holds()
-    test_write_rows_seidou_then_trade_with_brief_writer()
-    test_write_rows_retries_past_one_busy_timeout()
-    test_write_rows_empty_keep_releases_transaction()
-    test_write_rows_one_connection_at_a_time()
-    print("ok: material_stats")
-
-
-if __name__ == "__main__":
-    main()

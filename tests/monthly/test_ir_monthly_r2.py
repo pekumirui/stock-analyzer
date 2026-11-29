@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import json
-import sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs._r2common import (
     BROWSER_UA,
@@ -874,36 +872,3 @@ def test_run_only_and_dry_run(tmp: Path) -> None:
         mod.http_get = orig
         mod.load_stock_product_map = orig_map
         mod.SLEEP_SEC = orig_sleep
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_parse_kura_relative()
-    test_parse_seven_skips_html_comment()
-    test_pick_latest_year_sokuho()
-    test_filter_xlsx_priority()
-    test_dest_filename_ext_and_unique_stem()
-    test_dest_title_hash_stem()
-    test_url_stem_and_magic()
-    with TemporaryDirectory() as d:
-        p = Path(d)
-        test_load_registry(p)
-        test_hash_skip_and_xlsx_priority_fetch(p)
-        test_xls_hash_skip_fetch(p)
-        test_unknown_stock_skip(p)
-        test_run_only_and_dry_run(p)
-    test_http_get_falls_back_on_403()
-    test_http_get_result_returns_redirect_url()
-    test_aia_ca_issuer_uris()
-    test_http_get_aia_on_incomplete_chain()
-    test_retry_after_seconds_and_backoff()
-    test_http_get_retries_429_then_succeeds()
-    test_http_get_honors_retry_after()
-    test_http_get_429_exhausted_raises()
-    test_http_get_404_does_not_retry()
-    print("ok: ir monthly r2")
-
-
-if __name__ == "__main__":
-    main()

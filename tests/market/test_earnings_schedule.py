@@ -2,18 +2,13 @@ from __future__ import annotations
 
 import io
 import os
-import sys
-import tempfile
 from contextlib import redirect_stdout
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-earn-date-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 os.environ.setdefault("JQUANTS_API_KEY", "test-key")
 
 from app.config import EARNINGS_DATE_LOOKBACK_DAYS
@@ -708,25 +703,3 @@ def test_routes() -> None:
         _fail(body)
     if body.get("ready") is not False or body.get("actuals") != []:
         _fail(body)
-
-
-def main() -> None:
-    test_fye_labels()
-    test_fiscal_year_end()
-    test_parse_rejects_unknown_and_keeps_tombstone()
-    test_date_move_and_tombstone()
-    test_same_pub_date_last_in_sequence_wins()
-    test_cells_and_kinds()
-    test_ingest_ledger_overwrite_and_reit_filter()
-    test_older_ingest_does_not_resurrect()
-    test_payloads_mixed_past_and_unfetched()
-    test_sync_idempotent_with_tiny_lookback()
-    test_batch_syncs_after_indicators()
-    test_scheduled_carries_latest_actual()
-    test_scheduled_latest_markup()
-    test_routes()
-    print("ok: earnings schedule")
-
-
-if __name__ == "__main__":
-    main()

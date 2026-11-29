@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import io
 import re
-import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.xbrl.codes import jq_lookup_code
 from jobs.monthly.tdnet_monthly_r2 import (
@@ -618,29 +616,3 @@ def test_run_filters_dedups_and_saves(tmp: Path) -> None:
         _fail(out)
     if "skip unknown-stock 9999" not in out or "listed=4 saved=2 skipped=1 failed=1" not in out:
         _fail(out)
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_crontab_lookback_covers_late_days()
-    test_display_code()
-    test_jq_lookup_code()
-    test_should_skip_infra_fund()
-    test_download_skip_reason()
-    test_tdnet_pdf_id()
-    test_dest_filename_gift()
-    test_dest_path_per_code_dir()
-    test_is_monthly_title()
-    test_has_list_keyword()
-    test_http_get_uses_job_ua_then_browser()
-    with TemporaryDirectory() as d:
-        test_date_window_and_skip(Path(d))
-        test_stock_product_map_sqlite(Path(d))
-        test_resolve_database_url(Path(d))
-        test_run_filters_dedups_and_saves(Path(d))
-    print("ok: tdnet monthly r2")
-
-
-if __name__ == "__main__":
-    main()

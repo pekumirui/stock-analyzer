@@ -1,16 +1,7 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
-from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-backfill-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.market.ingest import BackfillError, run_backfill
@@ -123,14 +114,3 @@ def test_backfill_day_rollback() -> None:
             _fail(f"price-only day must not stay: {dates}")
     finally:
         db.close()
-
-
-def main() -> None:
-    test_trading_days_empty_raises()
-    test_backfill_calendar_empty()
-    test_backfill_day_rollback()
-    print("ok: backfill")
-
-
-if __name__ == "__main__":
-    main()

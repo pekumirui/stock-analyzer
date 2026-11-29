@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import io
-import os
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -140,8 +139,3 @@ def main_tests() -> None:
     with TemporaryDirectory() as d:
         test_write_conf_skips_unchanged(Path(d))
     print("ok: write_rclone_conf")
-
-
-if __name__ == "__main__":
-    os.environ.setdefault("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    main_tests()

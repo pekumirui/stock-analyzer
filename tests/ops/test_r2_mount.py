@@ -12,7 +12,6 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests" / "monthly"))
 
 from app.share_paths import share_path
@@ -586,33 +585,3 @@ def test_systemd_unit_matches_job_wait() -> None:
         _fail(f"bash -n r2-share-apply.sh failed: {chk.stderr or chk.stdout}")
     if MOUNT_RETRY_WAIT_SEC != 5.0:
         _fail("job wait must match RestartSec")
-
-
-def main() -> None:
-    test_disconnect_errnos()
-    test_path_on_r2_share()
-    test_r2_mount_in_proc()
-    test_check_retries_then_raises()
-    test_check_recovers_after_wait()
-    test_check_local_missing_is_oserror()
-    test_check_r2_dest_missing_is_disconnect()
-    test_check_writer_allows_missing_dest_on_live_mount()
-    test_check_unmounted_proc()
-    test_with_mount_retry_retries_fn()
-    test_with_mount_retry_unrelated_oserror()
-    test_fail_if_mount_down_prints_one_line()
-    test_abort_if_disconnected()
-    test_sidecar_aborts_without_per_issuer_fail()
-    test_sidecar_local_dest_missing_unchanged()
-    test_sidecar_recovers_and_keeps_normal_output()
-    test_ingest_aborts_on_discover_disconnect()
-    test_r2_share_plan_branches()
-    test_apply_restart_when_mount_unit_changes()
-    test_apply_rclone_conf_change_restarts()
-    test_apply_watch_only_change_does_not_restart_mount()
-    test_systemd_unit_matches_job_wait()
-    print("ok: r2 mount")
-
-
-if __name__ == "__main__":
-    main()

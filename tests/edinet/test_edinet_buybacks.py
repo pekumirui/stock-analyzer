@@ -1,18 +1,10 @@
 from __future__ import annotations
 
 import contextlib
-import os
-import sys
-import tempfile
 from datetime import date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-buyback-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import delete, select
 
@@ -1291,69 +1283,3 @@ def test_parse_error_redacts_secrets() -> None:
     assert "failed doc_id=" not in text
     assert "parse-error doc_id=S100FAKE" in logged
     assert any("test_parse_error_redacts_secrets" in line for line in lines)
-
-
-def main() -> None:
-    init_db()
-    test_helpers()
-    test_parse_two_resolutions()
-    test_parse_period_on_next_row_and_shareholders()
-    test_parse_month_from_report_row_without_kei()
-    test_parse_month_dash_without_kei_is_zero()
-    test_parse_kei_row_not_summed_with_report_row()
-    test_parse_month_details_without_kei_is_error()
-    test_parse_month_over_cumulative_is_error()
-    test_parse_empty_kei_sums_date_rows()
-    test_parse_kei_over_cumulative_uses_report_row()
-    test_parse_kei_over_cumulative_with_details_is_error()
-    test_parse_kei_and_report_over_cumulative_is_error()
-    test_parse_zero_cum_when_progress_matches_month()
-    test_parse_zero_cum_wrong_progress_is_error()
-    test_parse_zero_cum_without_progress_is_error()
-    test_parse_untagged_honbun_s100z1hs()
-    test_run_untagged_honbun_is_parsed()
-    test_honbun_none_is_zero_resolutions()
-    test_honbun_broken_table_is_error()
-    test_honbun_ignores_disposal_chapter()
-    test_honbun_scaled_units_is_error()
-    test_honbun_no_heading_is_error()
-    test_honbun_cumulative_over_limit_is_error()
-    test_honbun_zero_cum_when_progress_matches_month()
-    test_honbun_duplicate_kind_date_is_error()
-    test_honbun_picks_file_with_acq_section()
-    test_honbun_multiple_acq_files_is_error()
-    test_amendment_without_acq_chapter_is_omitted()
-    test_run_amendment_without_acq_does_not_write_shares()
-    test_amendment_claims_acq_but_chapter_missing_is_error()
-    test_regular_report_without_acq_chapter_is_error()
-    test_amendment_items_only_in_public_html_is_omitted()
-    test_amendment_public_html_claims_acq_but_chapter_missing_is_error()
-    test_regular_report_public_html_without_acq_chapter_is_error()
-    test_real_s100ywv5_zip_is_meta()
-    test_run_real_s100ywv5_zip_is_meta()
-    test_run_truncated_dei_uses_parent_doc_id()
-    test_real_s100yuhp_zip_reads_month_from_report_row()
-    test_run_real_s100yuhp_zip_is_parsed()
-    test_real_s100ybmn_zip_sums_date_rows()
-    test_run_real_s100ybmn_zip_is_parsed()
-    test_real_s100y8wi_zip_uses_report_row_not_kei_typo()
-    test_run_real_s100y8wi_zip_is_parsed()
-    test_real_s100xz69_zip_keeps_month_when_cum_is_zero()
-    test_run_real_s100xz69_zip_is_parsed()
-    test_real_s100yvsc_zip_reads_written_cumulative()
-    test_real_ratio_cumulative_zips_are_not_read_as_counts()
-    test_run_real_ratio_cumulative_chain_sums_previous_months()
-    test_run_ratio_cumulative_without_previous_month_is_failed()
-    test_run_ratio_cumulative_rejects_broken_previous_month()
-    test_parse_ratio_cumulative_must_match_month_over_limit()
-    test_parse_percent_in_count_cell_is_error()
-    test_run_ratio_cumulative_in_first_month_is_month()
-    test_run_versions_and_rerun()
-    test_missing_and_outside_window()
-    test_parse_error_logs_to_stderr()
-    test_parse_error_redacts_secrets()
-    print("ok")
-
-
-if __name__ == "__main__":
-    main()

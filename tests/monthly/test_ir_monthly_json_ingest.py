@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.monthly.ingest import (
     apply_issuer_aliases,
@@ -369,20 +368,3 @@ def test_fail_exit_prints_failed() -> None:
         _fail(f"fetch fail summary {last}")
     if not last.endswith("failed=1"):
         _fail(f"failed=K must be last token {last}")
-
-
-def main() -> None:
-    test_calendar_year_is_html_data_year()
-    test_round_yoy_digits()
-    test_7649_fixture()
-    test_payload_rounding_and_as_of_override()
-    test_cli_dry_run()
-    test_run_uses_injected_getter()
-    test_ingest_body_omits_empty_months_and_year()
-    test_post_sends_ingest_body()
-    test_fail_exit_prints_failed()
-    print("ok")
-
-
-if __name__ == "__main__":
-    main()

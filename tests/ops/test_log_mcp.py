@@ -12,7 +12,6 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "mcp"))
 
 os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
@@ -2945,51 +2944,6 @@ def test_xbrl_compare_tools() -> None:
                 os.environ["DATABASE_URL"] = prev_url
 
 
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_redact()
-    test_since_and_grep()
-    with TemporaryDirectory() as d:
-        test_tail_grep(Path(d))
-        test_pick_log(Path(d) / "pick")
-        test_batch_logs_job_file(Path(d) / "jobs")
-        test_batch_logs_migrate_r2_share(Path(d) / "migrate")
-        test_batch_logs_window(Path(d) / "window")
-    test_http_auth_and_tools()
-    test_service_status_skips_self_mcp_curl()
-    test_service_status_live_server_does_not_timeout()
-    test_oauth()
-    test_oauth_store_persists_and_purges()
-    test_configured_token_strips_env()
-    test_parse_ingest_months_and_industry()
-    with TemporaryDirectory() as d:
-        base = Path(d)
-        test_rpc_error_and_env_flag(base)
-        logs = base / "applog"
-        logs.mkdir()
-        test_tool_app_logs_joins_file_and_journal(logs)
-        app_window = base / "appwindow"
-        app_window.mkdir()
-        test_tool_app_logs_window_reads_rotated(app_window)
-        test_tool_nginx_logs_access_timed_and_redacted(logs)
-        test_tool_nginx_logs_window_reads_rotated(logs)
-    test_db_tools()
-    test_db_stats_approx_timeout_and_stat1()
-    test_timed_fetch_progress_interrupt()
-    test_db_query_and_schema()
-    test_db_query_timeout_value_and_description()
-    test_db_query_audit_line_format()
-    test_db_query_budget_interrupts_after_timeout_s()
-    test_db_query_explain()
-    test_xbrl_compare_tools()
-    test_fx_tools()
-    test_monthly_tools()
-    test_monthly_ingest_tool()
-    test_monthly_publication_tools()
-    print("ok: log mcp")
-
-
 def test_monthly_publication_tools() -> None:
     prev_http = os.environ.get("MCP_APP_HTTP")
     try:
@@ -3085,7 +3039,3 @@ def test_monthly_publication_tools() -> None:
             os.environ.pop("MCP_APP_HTTP", None)
         else:
             os.environ["MCP_APP_HTTP"] = prev_http
-
-
-if __name__ == "__main__":
-    main()

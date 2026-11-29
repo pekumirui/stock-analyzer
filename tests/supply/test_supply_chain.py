@@ -1,15 +1,6 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-supply-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -225,20 +216,3 @@ def test_country_payload() -> None:
         _fail("unknown material must be 404")
     if client.get("/api/supply/countries/crude?flow=x").status_code != 400:
         _fail("bad flow must be 400")
-
-
-def main() -> None:
-    test_config_is_valid()
-    test_valid_minimal()
-    test_rejects()
-    test_api()
-    test_companies_config_is_valid()
-    test_companies_valid_minimal()
-    test_companies_rejects()
-    test_companies_api()
-    test_country_payload()
-    print("ok: supply_chain")
-
-
-if __name__ == "__main__":
-    main()

@@ -1,18 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
-import sys
-import tempfile
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 
 import app.monthly.ingest as monthly_ingest_mod
@@ -2976,90 +2969,3 @@ def test_auto_tree_section_company_scope() -> None:
         _fail(f"82000 auto その他店舗: {got_r['その他 店舗数']!r}")
     if got_r["リンガーハット 売上高(前年比)"] != (["全体", "リンガーハット"], "全店 売上高"):
         _fail(f"82000 auto リンガー売上: {got_r['リンガーハット 売上高(前年比)']!r}")
-
-
-def main() -> None:
-    for case in _tree_cases():
-        test_tree_rows_golden(case)
-    test_tree_99990()
-    test_tree_75320()
-    test_tree_31750()
-    test_tree_30880()
-    test_tree_31970()
-    test_tree_35470()
-    test_tree_35470_2()
-    test_tree_46660()
-    test_tree_70490()
-    test_tree_70490_2()
-    test_tree_74760()
-    test_tree_78650()
-    test_tree_96160()
-    test_tree_26540()
-    test_tree_65610()
-    test_tree_73700()
-    test_tree_82330()
-    test_tree_138A0()
-    test_tree_212A0()
-    test_tree_99410()
-    test_tree_99410_2()
-    test_tree_30380()
-    test_tree_60360()
-    test_tree_80110()
-    test_tree_78230()
-    test_tree_75220()
-    test_tree_76060()
-    test_tree_99560()
-    test_tree_82670()
-    test_tree_98320()
-    test_tree_98420()
-    test_tree_92520()
-    test_tree_92780()
-    test_tree_90070()
-    test_tree_81660()
-    test_tree_81980()
-    test_tree_39230()
-    test_tree_33580()
-    test_monthly_auto_tree()
-    test_auto_tree_76850()
-    test_auto_tree_fold_unknown_metrics()
-    test_auto_tree_scope_words_not_groups()
-    test_auto_tree_section_company_scope()
-    test_tree_76490()
-    test_tree_87050()
-    test_tree_71770()
-    test_tree_23370()
-    test_tree_31740()
-    test_tree_37330()
-    test_tree_39790()
-    test_tree_kab102()
-    test_tree_31930()
-    test_tree_30820()
-    test_tree_33290()
-    test_tree_35570()
-    test_tree_76430()
-    test_tree_76160()
-    test_tree_81630()
-    test_tree_82000()
-    test_tree_21540()
-    test_tree_27800()
-    test_tree_30100()
-    test_tree_31810()
-    test_tree_70430()
-    test_tree_74220()
-    test_tree_89140()
-    test_tree_43430()
-    test_tree_60400()
-    test_tree_65370()
-    test_tree_92450()
-    test_tree_23110()
-    test_tree_75060()
-    test_tree_82190()
-    test_tree_82550()
-    test_tree_92790()
-    test_tree_99360()
-    test_union_collapses_yoy_display_names()
-    test_segment_tail_row_order()
-
-
-if __name__ == "__main__":
-    main()

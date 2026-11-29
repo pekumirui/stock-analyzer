@@ -2,15 +2,11 @@ from __future__ import annotations
 
 import io
 import re
-import sys
 from contextlib import redirect_stdout
 from datetime import date
 from email.message import Message
-from pathlib import Path
 from urllib.error import HTTPError
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs import _tdnet as tdnet_list
 
@@ -109,13 +105,3 @@ def test_fetch_days_reads_all_pages_and_skips_gone_days() -> None:
         pass
     else:
         _fail("non-404 must raise")
-
-
-def main() -> None:
-    test_parse_list_page()
-    test_fetch_days_reads_all_pages_and_skips_gone_days()
-    print("ok: tdnet list")
-
-
-if __name__ == "__main__":
-    main()

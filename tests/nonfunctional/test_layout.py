@@ -40,7 +40,3 @@ def test_layout() -> None:
             if not (ROOT / rel).is_file():
                 raise SystemExit(f"missing {rel} (from {rel_src})")
     print("ok: layout")
-
-
-if __name__ == "__main__":
-    test_layout()

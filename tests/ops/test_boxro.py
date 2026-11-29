@@ -768,39 +768,3 @@ def test_dropin_body() -> None:
         _fail(f"dropin body rc={proc.returncode} {proc.stderr!r}")
     if proc.stdout != DROPIN:
         _fail(f"drop-in body mismatch: {proc.stdout!r}")
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_static_contracts()
-    test_dropin_body()
-    with TemporaryDirectory() as raw:
-        test_apply_idempotent_and_isolated(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_unmounted_dir_on_root_is_bind_mounted(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_already_mounted_remounts_ro(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_partial_vps_state_is_idempotent(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_drops_existing_logs_bind_without_touching_app_logs(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_already_applied_host_skips_perms_on_ro_binds(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_provision_continues_after_boxro_failure(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_key_without_restrict(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_syncs_additional_restrict_key(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_syncs_restrict_from_key_as_is(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_sshd_t_failure_restores_previous(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_sshd_t_failure_removes_new_dropin(Path(raw))
-    print("ok: boxro")
-
-
-if __name__ == "__main__":
-    main()

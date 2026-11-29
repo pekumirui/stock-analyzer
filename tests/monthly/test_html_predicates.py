@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_issuers import PARSERS, i3028
 from jobs.monthly.html_issuers._branded import (
@@ -259,22 +255,3 @@ def test_prior_year_absolute_store_rows() -> None:
         _fail("前年差 is a delta")
     if _is_prior_year_absolute("MRR前年増減率"):
         _fail("前年増減率 is a ratio")
-
-
-def main() -> None:
-    test_fy_caption_cells_are_not_labels()
-    test_count_rows_ignore_page_yoy_context()
-    test_pre_merger_reference_table_is_not_picked()
-    test_unit_mark_context()
-    test_count_header_ten_su_not_month_end()
-    test_store_event_and_count_only()
-    test_merge_companion_rows()
-    test_grid_self_dated()
-    test_caption_parser_and_plain()
-    test_page_parsers_read_sales_table()
-    test_prior_year_absolute_store_rows()
-    print("ok: html predicates")
-
-
-if __name__ == "__main__":
-    main()

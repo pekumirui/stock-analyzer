@@ -1,16 +1,9 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-kab52-')}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.models import XbrlElement, XbrlFinancial
@@ -444,25 +437,3 @@ def test_61910_salesifrs_forecast(tmp: Path) -> None:
             _fail(f"61910 profit {ni.value if ni else None}")
     finally:
         db.close()
-
-
-def main() -> None:
-    test_mapping_applies_ifrs_local_name()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_436a0_ifrs_standalone_skips_jppfs(tmp)
-        test_ifrs_consol_prefers_attributable_over_profitlossifrs(tmp)
-        test_jpgaap_still_uses_jppfs(tmp)
-        test_industry_and_ifrs_net_sales_mappings(tmp)
-        test_revenue_ifrs_beats_revenue2ifrs(tmp)
-        test_gross_operating_revenue_beats_netsales(tmp)
-        test_gross_operating_revenue_only(tmp)
-        test_forecast_revision_salesifrs_sets_ifrs(tmp)
-        test_jpgaap_flash_with_ifrs_forecast_keeps_jppfs(tmp)
-        test_inherit_accounting_standard_from_prior_ifrs(tmp)
-        test_61910_salesifrs_forecast(tmp)
-    print("ok: xbrl kab52-56")
-
-
-if __name__ == "__main__":
-    main()

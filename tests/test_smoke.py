@@ -1,17 +1,13 @@
 from __future__ import annotations
 
 import json
-import os
-import sys
 import tempfile
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 
 _tmp = tempfile.mkdtemp(prefix="stock-analyzer-ci-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -329,8 +325,3 @@ def test_api_smoke() -> None:
         f"ok: {len(rows)} search hits, "
         f"screener {len(results)}, chart {len(candles)} candles"
     )
-
-
-if __name__ == "__main__":
-    test_apply_dotenv()
-    test_api_smoke()

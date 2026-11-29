@@ -440,38 +440,3 @@ def test_rrsync_write_only_jail(tmp_path: Path) -> None:
     escaped = _rrsync("rsync --server -g -l -o -p -D -t -r . ../outside")
     if escaped.returncode == 0:
         _fail(f"rrsync must not allow ../ outside dest: {escaped.stderr!r}")
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_static_contracts()
-    with TemporaryDirectory() as raw:
-        test_apply_appends_without_touching_existing_keys(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_key_without_restrict(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_key_without_write_only_rrsync(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_dest_outside_data_monthly(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_same_blob_with_different_options(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_if_not_apply_propagates_rrsync_failure(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_missing_rrsync_fails_without_writing_keys(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_missing_data_dir_fails(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_private_key_material(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_command_metacharacters(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_provision_continues_after_monthly_push_failure(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rrsync_write_only_jail(Path(raw))
-    print("ok: monthly_push")
-
-
-if __name__ == "__main__":
-    main()

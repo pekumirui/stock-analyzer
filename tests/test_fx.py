@@ -1,17 +1,8 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-fx-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.fx import (
@@ -287,18 +278,3 @@ def test_resolve_start_and_chunks_ingest() -> None:
             _fail(fake.calls[-1])
     finally:
         db.close()
-
-
-def main() -> None:
-    test_cross_rate_pairs()
-    test_parse_pair_and_needed()
-    test_iter_date_chunks()
-    test_parse_frankfurter_payload()
-    test_client_timeseries_and_429()
-    test_ingest_upsert_is_idempotent()
-    test_resolve_start_and_chunks_ingest()
-    print("ok: fx")
-
-
-if __name__ == "__main__":
-    main()

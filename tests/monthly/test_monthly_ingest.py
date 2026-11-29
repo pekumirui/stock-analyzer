@@ -1,19 +1,13 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import sys
-import tempfile
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-ingest-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -3711,58 +3705,3 @@ def test_81980_put_values_and_ingest_keep_renamed_rows() -> None:
     names_27910 = [e["element"] for e in r.json()["elements"]]
     if names_27910 != ["一品単価(前年比)"]:
         _fail(f"27910 rows after ingest: {names_27910!r}")
-
-
-def main() -> None:
-    test_canonicalize_element_label()
-    test_total_sales_token_is_not_split()
-    test_union_orders_country_then_channel()
-    test_current_vocab_and_issuer_configs_load()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_alias_rename_takes_unit_from_names(tmp)
-        test_vocab_load_rejects_short_yoy_before_long(tmp)
-        test_vocab_load_rejects_channel_store_before_store_count(tmp)
-        test_vocab_load_rejects_short_metric_prefix(tmp)
-        test_issuer_metrics_load_rejects_common_metric(tmp)
-        test_issuer_metrics_load_allows_compound_not_exact_common(tmp)
-        test_issuer_metrics_load_rejects_bad_code(tmp)
-        test_issuer_aliases_load_rejects_bad_code(tmp)
-    test_monthly_element_label()
-    test_issuer_count_metrics()
-    test_issuer_rate_metrics_14350()
-    test_count_metric_keeps_pre534_stored_names()
-    test_profit_and_quantity_metrics_are_not_sales()
-    test_81980_renamed_labels_idempotent_with_code()
-    test_81980_put_values_and_ingest_keep_renamed_rows()
-    test_33290_closed_stores_canon_with_code()
-    test_81630_ma_ex_canon_with_code()
-    test_31740_gross_margin_renamed_idempotent_with_code()
-    test_31740_put_values_and_ingest_keep_renamed_gross_margin()
-    test_department_store_layers()
-    test_issuer_alias_cases()
-    test_mapping_examples()
-    test_fy_end_and_layout_errors()
-    test_api_gift_ingest()
-    test_api_genky_year_wrap_ingest()
-    test_tdnet_4digit_fy_end_lookup()
-    test_api_errors()
-    test_all_or_nothing_similar()
-    test_api_alnum_code()
-    test_unit_display_and_ingest()
-    test_ingest_yoy_label_and_number_separate()
-    test_uncovered_yoy_number_twins()
-    test_ingest_yoy_number_conflict()
-    test_ingest_yoy_short_and_canonical_same_row()
-    test_existing_short_yoy_renamed_on_canonical()
-    test_number_stores_not_yoy_suffix()
-    test_merge_uchiyama_like_yoy_duplicates()
-    test_rename_29260_style_cross_year_yoy()
-    test_issuer_alias_ingest_and_migrate()
-    test_reject_prior_period_element()
-    test_fail_loud_required_and_conflicts()
-    print("ok: monthly ingest")
-
-
-if __name__ == "__main__":
-    main()

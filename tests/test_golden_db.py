@@ -2,16 +2,10 @@ from __future__ import annotations
 
 import csv
 import json
-import os
-import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-golden-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -83,14 +77,3 @@ def test_load_and_serve() -> None:
     r = c.get("/api/v1/tables")
     if r.status_code != 200 or len(r.json()) != manifest["counts"]["monthly_issuers"]:
         _fail(f"monthly list must cover every issuer: {r.status_code}")
-
-
-def main() -> None:
-    test_csv_columns_match_models()
-    test_codes_are_in_master()
-    test_load_and_serve()
-    print("ok: golden db")
-
-
-if __name__ == "__main__":
-    main()

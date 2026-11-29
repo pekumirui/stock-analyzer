@@ -1,20 +1,12 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import sys
-import tempfile
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-period-fixes-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.market.ingest import (
