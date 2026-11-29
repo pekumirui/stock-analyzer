@@ -31,8 +31,6 @@ data/xbrl_golden/*
 !data/tdnet_pdf_golden/
 data/tdnet_pdf_golden/*
 !data/tdnet_pdf_golden/README.md
-# XBRL タクソノミ同梱（KAB-60）。中身はメンテがキャッシュから投入してコミットする
-!data/xbrl_taxonomy/
 *.csv.gz
 
 # --- Python ---

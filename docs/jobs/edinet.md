@@ -142,13 +142,11 @@ TDnet 由来の短信 XBRL（`source='tdnet'`）とは上書きし合わず、�
 2. 最新の決算短信が出た直後でまだ有報・半期報が提出されていない期や、短信側にしか無い項目はそのまま `tdnet` 側の値が出る。
 3. 有報でしか開示されない通期 KPI（`xbrl_financials` の研究開発費 `rd_expenses`・設備投資 `capex`・減価償却費 `depreciation`・従業員数 `employees`・平均臨時雇用人員 `average_temp_employees`・平均年齢 `average_age`・平均勤続年数 `average_tenure_years`・平均年間給与 `average_annual_salary`）と、`xbrl_segments` のセグメント別売上高・利益・資産（日本語ラベル優先の `segment_label`）を補完する。
 
-#### 同梱タクソノミの更新手順
+#### タクソノミが足りないとき
 
-金融庁の年度別タクソノミ（`jppfs`・`jpcrp`・`jpdei`・`jpigp`、2013-08-31 版〜2026 年版）は `vendor/taxonomies/edinet/` と `vendor/taxonomies/manifest.json` に同梱している。金融庁が新しい年度のタクソノミを公開して `TaxonomyMissingError` で `failed` になった filing が出たときは、次の手順でスキーマを取り込んで再パースする。
+金融庁の年度別タクソノミ（`jppfs`・`jpcrp`・`jpdei`・`jpigp`）は、パースのときに保存先（`XBRL_CACHE_DIR`）に無いファイルだけをホストから落として保存する（[XBRL](xbrl.md) の「TDnet ZIP 内の対象ファイル」）。新しい年度の版は手で足さなくてよい。ホストの障害などで `TaxonomyMissingError` の `failed` が残ったときは読み直す。
 
 ```bash
-python tools/edinet/sample_zips.py --failed --out /tmp/edinet-zips
-python tools/xbrl/taxonomy_bundle.py fetch --zips /tmp/edinet-zips
 python jobs/edinet/edinet_xbrl.py --retry-failed
 ```
 

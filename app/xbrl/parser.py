@@ -1,6 +1,9 @@
 """ZIP → facts/contexts/labels using vendored xbrlp plus context walk."""
 from __future__ import annotations
 
+import logging
+import os
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
@@ -9,7 +12,11 @@ from decimal import Decimal
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
+import httpx
+
+from app.config import XBRL_TAXONOMY_DOWNLOAD, XBRL_XSD_TIMEOUT
 from app.xbrl.context import (
     ParsedContext,
     assign_relative_periods,
@@ -22,6 +29,13 @@ from app.xbrlp.parser import LabelResourceParser, resolve_url
 
 if TYPE_CHECKING:
     from app.xbrl.presentation import PresentationRole
+
+logger = logging.getLogger(__name__)
+
+TAXONOMY_HOSTS = ("disclosure.edinet-fsa.go.jp", "www.xbrl.org", "www.xbrl.tdnet.info")
+TAXONOMY_CONNECT_TIMEOUT = 10.0
+_FAILED_TAXONOMY_DOWNLOADS: set[str] = set()
+_HOSTS_WITHOUT_HTTPS: set[str] = set()
 
 
 # 標準タクソノミの名前空間 URI はこの配下（KAB-81）。会社独自は
@@ -97,8 +111,6 @@ def looks_like_ixbrl(path: Path) -> bool:
 
 
 class TaxonomyMissingError(FileNotFoundError):
-    """Referenced taxonomy URL is not in the local bundle. Never downloads."""
-
     def __init__(self, url: str, cache_path: Path | None = None):
         self.url = url
         self.cache_path = cache_path
@@ -106,13 +118,60 @@ class TaxonomyMissingError(FileNotFoundError):
         super().__init__(f"taxonomy not in bundle: {url}{extra}")
 
     def __reduce__(self):
-        # Rebuild from url/path so the message survives the trip back from a parse worker.
         return (type(self), (self.url, self.cache_path))
 
 
-class CachedTimeoutFileLoader(FileLoader):
-    """Local taxonomy bundle only. The timeout kwarg is ignored (KAB-60, no download)."""
+TAXONOMY_ROOT_TAGS = ("schema", "linkbase")
 
+
+def _is_taxonomy_file(content: bytes) -> bool:
+    try:
+        root = ET.fromstring(content)
+    except ET.ParseError:
+        return False
+    return root.tag.rsplit("}", 1)[-1] in TAXONOMY_ROOT_TAGS
+
+
+def _write_atomically(dest: Path, content: bytes) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(content)
+        os.replace(tmp, dest)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def download_taxonomy(url: str, dest: Path, *, timeout: float = XBRL_XSD_TIMEOUT) -> bool:
+    host = urlparse(url).hostname or ""
+    if host not in TAXONOMY_HOSTS:
+        return False
+    tries = [url]
+    if url.startswith("http://") and host not in _HOSTS_WITHOUT_HTTPS:
+        tries.insert(0, url.replace("http://", "https://", 1))
+    for candidate in tries:
+        try:
+            res = httpx.get(
+                candidate,
+                follow_redirects=True,
+                timeout=httpx.Timeout(timeout, connect=TAXONOMY_CONNECT_TIMEOUT),
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if candidate.startswith("https://"):
+                _HOSTS_WITHOUT_HTTPS.add(host)
+            continue
+        except httpx.HTTPError:
+            continue
+        if res.status_code == 200 and _is_taxonomy_file(res.content):
+            _write_atomically(dest, res.content)
+            logger.info("taxonomy downloaded: %s -> %s", url, dest)
+            return True
+    return False
+
+
+class CachedTimeoutFileLoader(FileLoader):
     def __init__(
         self,
         cache_dir: Path | None = None,
@@ -121,20 +180,20 @@ class CachedTimeoutFileLoader(FileLoader):
         ignore_failure: bool = False,
     ):
         super().__init__(cache_dir=cache_dir, ignore_failure=ignore_failure)
-        self.timeout = timeout
+        self.timeout = timeout if timeout is not None else XBRL_XSD_TIMEOUT
 
     def _fetch_url(self, url: str) -> Path:
         cache_path = self._get_cache_path(url)
         if cache_path.is_file():
             return cache_path
+        if XBRL_TAXONOMY_DOWNLOAD and url not in _FAILED_TAXONOMY_DOWNLOADS:
+            if download_taxonomy(url, cache_path, timeout=self.timeout):
+                return cache_path
+            _FAILED_TAXONOMY_DOWNLOADS.add(url)
         raise TaxonomyMissingError(url, cache_path)
-
-    def _download_file(self, url: str, dest_path: Path) -> None:
-        raise TaxonomyMissingError(url, dest_path)
 
 
 class RecordingFileLoader(CachedTimeoutFileLoader):
-    """Bundle loader that records every remote URL the parser tries to fetch."""
 
     def __init__(
         self,
@@ -281,9 +340,10 @@ STANDARD_LABEL_ROLE = "http://www.xbrl.org/2003/role/label"
 
 
 def reset_taxonomy_caches() -> None:
-    """Drop in-process XSD / label-linkbase caches (tests)."""
     _SHARED_XSD_CACHE.clear()
     _SHARED_LABEL_CACHE.clear()
+    _FAILED_TAXONOMY_DOWNLOADS.clear()
+    _HOSTS_WITHOUT_HTTPS.clear()
 
 
 def _label_slots(labels: Iterable[Label]) -> tuple[LabelSlots, LabelSlots]:

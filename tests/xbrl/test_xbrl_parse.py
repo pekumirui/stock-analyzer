@@ -839,6 +839,123 @@ def test_missing_taxonomy_marks_filing_failed(tmp: Path) -> None:
         db.close()
 
 
+class _TaxonomyHost:
+    def __init__(self, files: dict[str, str], *, https: bool = True):
+        self.files = files
+        self.https = https
+        self.calls: list[str] = []
+
+    def get(self, url: str, **_kwargs):
+        import httpx
+
+        self.calls.append(url)
+        if url.startswith("https://") and not self.https:
+            raise httpx.ConnectTimeout("no https")
+        body = self.files.get(url)
+        if body is None:
+            return httpx.Response(404, content=b"not found")
+        return httpx.Response(200, content=body.encode("utf-8"))
+
+
+def _https(url: str) -> str:
+    return url.replace("http://", "https://", 1)
+
+
+def _downloading(host: _TaxonomyHost):
+    from contextlib import ExitStack
+    from unittest.mock import patch
+
+    from app.xbrl import parser as xbrl_parser
+
+    stack = ExitStack()
+    stack.enter_context(patch.object(xbrl_parser, "XBRL_TAXONOMY_DOWNLOAD", True))
+    stack.enter_context(patch.object(xbrl_parser.httpx, "get", host.get))
+    return stack
+
+
+def test_missing_taxonomy_is_downloaded_once_and_kept(tmp: Path) -> None:
+    from app.xbrl.parser import extract_zip
+
+    reset_taxonomy_caches()
+    host = _TaxonomyHost({_https(REMOTE_JPPFS_XSD): _REMOTE_XSD, _https(REMOTE_JPPFS_LAB): _REMOTE_LAB})
+    cache = tmp / "downloaded"
+    zpath = write_zip(tmp, "download-tax.zip", _taxonomy_zip())
+    with _downloading(host):
+        pkg = parse_package(extract_zip(zpath, tmp / "unpacked-dl-0"), cache_dir=cache, text_max=1000)
+        if pkg.labels.get(("jppfs_cor", "NetSales"), {}).get("label_ja") != "売上高":
+            _fail(f"label not read from downloaded taxonomy: {pkg.labels}")
+        if sorted(host.calls) != sorted([_https(REMOTE_JPPFS_XSD), _https(REMOTE_JPPFS_LAB)]):
+            _fail(f"each missing file must be fetched once: {host.calls}")
+        for url, body in ((REMOTE_JPPFS_XSD, _REMOTE_XSD), (REMOTE_JPPFS_LAB, _REMOTE_LAB)):
+            saved = FileLoader(cache_dir=cache)._get_cache_path(url)
+            if not saved.is_file() or saved.read_text(encoding="utf-8") != body:
+                _fail(f"downloaded file not kept: {saved}")
+        leftovers = [p.name for p in cache.rglob(".*") if p.is_file()]
+        if leftovers:
+            _fail(f"temporary files left behind: {leftovers}")
+        host.calls.clear()
+        reset_taxonomy_caches()
+        parse_package(extract_zip(zpath, tmp / "unpacked-dl-1"), cache_dir=cache, text_max=1000)
+        if host.calls:
+            _fail(f"second parse must not go online: {host.calls}")
+    reset_taxonomy_caches()
+
+
+def test_taxonomy_the_host_does_not_have_fails_and_is_asked_once(tmp: Path) -> None:
+    from app.xbrl.parser import extract_zip
+
+    reset_taxonomy_caches()
+    host = _TaxonomyHost({})
+    cache = tmp / "not-on-host"
+    zpath = write_zip(tmp, "not-on-host.zip", _taxonomy_zip())
+    with _downloading(host):
+        for i in range(2):
+            try:
+                parse_package(extract_zip(zpath, tmp / f"unpacked-404-{i}"), cache_dir=cache, text_max=1000)
+            except TaxonomyMissingError as exc:
+                if REMOTE_JPPFS_XSD not in str(exc):
+                    _fail(f"missing URL not in error: {exc}")
+            else:
+                _fail("expected TaxonomyMissingError")
+        if host.calls != [_https(REMOTE_JPPFS_XSD), REMOTE_JPPFS_XSD]:
+            _fail(f"https then http, once per process: {host.calls}")
+    if any(p.is_file() for p in cache.rglob("*")):
+        _fail("nothing may be saved when the host has no file")
+    reset_taxonomy_caches()
+
+
+def test_host_without_https_is_asked_over_https_once(tmp: Path) -> None:
+    from app.xbrl.parser import download_taxonomy
+
+    reset_taxonomy_caches()
+    first = "http://www.xbrl.tdnet.info/taxonomy/a.xsd"
+    second = "http://www.xbrl.tdnet.info/taxonomy/b.xsd"
+    host = _TaxonomyHost({first: _REMOTE_XSD, second: _REMOTE_XSD}, https=False)
+    with _downloading(host):
+        if not download_taxonomy(first, tmp / "a.xsd") or not download_taxonomy(second, tmp / "b.xsd"):
+            _fail("http must be used when the host does not answer https")
+    if host.calls != [_https(first), first, second]:
+        _fail(f"https must be tried once per host: {host.calls}")
+    reset_taxonomy_caches()
+
+
+def test_download_keeps_only_taxonomy_files_from_taxonomy_hosts(tmp: Path) -> None:
+    from app.xbrl.parser import download_taxonomy
+
+    other = "https://example.com/taxonomy/a.xsd"
+    page = "https://www.xbrl.org/2003/moved.xsd"
+    host = _TaxonomyHost({other: _REMOTE_XSD, page: "<html><body>moved</body></html>"})
+    with _downloading(host):
+        if download_taxonomy(other, tmp / "other.xsd"):
+            _fail("hosts outside TAXONOMY_HOSTS must not be downloaded")
+        if host.calls:
+            _fail(f"must not even ask other hosts: {host.calls}")
+        if download_taxonomy(page, tmp / "page.xsd"):
+            _fail("a page that is not a schema or linkbase must not be saved")
+    if (tmp / "other.xsd").exists() or (tmp / "page.xsd").exists():
+        _fail("rejected downloads must not be written")
+
+
 def test_label_and_xsd_cache_across_filings(tmp: Path) -> None:
     from app.xbrl.parser import extract_zip
     from app.xbrlp.parser import Parser as XbrlParser
@@ -1059,6 +1176,10 @@ def main() -> None:
         test_loader_never_downloads(tmp)
         test_missing_taxonomy_fails_without_network(tmp)
         test_missing_taxonomy_marks_filing_failed(tmp)
+        test_missing_taxonomy_is_downloaded_once_and_kept(tmp)
+        test_taxonomy_the_host_does_not_have_fails_and_is_asked_once(tmp)
+        test_host_without_https_is_asked_over_https_once(tmp)
+        test_download_keeps_only_taxonomy_files_from_taxonomy_hosts(tmp)
         test_label_and_xsd_cache_across_filings(tmp)
         test_reparse_reprocesses(tmp)
         test_parallel_parse_matches_serial(tmp)
