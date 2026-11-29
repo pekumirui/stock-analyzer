@@ -1,4 +1,3 @@
-"""カレンダー空とバックフィル1日の rollback。J-Quants には繋がない。"""
 from __future__ import annotations
 
 import os

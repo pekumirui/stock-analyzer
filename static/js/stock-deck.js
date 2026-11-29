@@ -1,17 +1,13 @@
-// 決算説明資料の中身（KAB-350。docs/screen/stock.md）。ニュースの行から開く。読み取った表・要約の復元ビュー。
-// 原本の PDF は出さない。表（列 × 行、行の of）からグラフと表を組み直す。規則は analyzer/deck_reader/view.py と同じ
 let stockDecks = null;
 let stockDeckKey = "";
 
 const DECK_SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
 const DECK_OTHER = "#a3a29c";
 const DECK_RATE_UNITS = ["%", "pts", "pt", "ポイント"];
-// 為替の行。単位「円」だけでは見ない（一株当たり利益なども円）
 const deckFxRow = r => String(r.metric || "").includes("為替");
 const deckFcst = c => ["forecast", "plan"].includes(c.kind);
 const DECK_SERIES_KINDS = ["actual", "forecast", "plan"];
 const DECK_KIND = {actual: "実績", forecast: "予想", previous_forecast: "前回予想", plan: "計画", change: "増減"};
-// 幅は描くときの画面の幅（320〜760px）。SVG を縮めずに描くので、スマホでも値の文字が小さくならない
 let DECK_W = 720;
 const DECK_H = 250, DECK_ML = 52, DECK_MR = 12, DECK_MT = 16, DECK_MB = 46;
 const DECK_DIGITS = /(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/;
@@ -219,7 +215,6 @@ function deckLineChart(cols, series, unit, title, dec, fx){
   const colors = series.map((_, i) => DECK_SERIES[i % DECK_SERIES.length]);
   const n = cols.length, band = (DECK_W - DECK_ML - DECK_MR) / n;
   const vals = series.flatMap(([, vs]) => vs.filter(v => v != null));
-  // 為替は 0 を起点にすると 150 と 160 が潰れる。率の折れ線は今までどおり 0 起点
   let ticks, y;
   if(fx){
     const span = Math.max(...vals) - Math.min(...vals) || Math.abs(Math.max(...vals)) || 1;
@@ -376,5 +371,4 @@ if(typeof document !== "undefined") $("#st-deck-back").addEventListener("click",
   writeRoute("stock", stockRoutePath());
   renderStockSub();
 });
-// node のテスト（tests/market/test_stock_decks.py）が組み立てを呼ぶ
 if(typeof module !== "undefined") module.exports = {deckCharts, deckTable, deckNum, deckDocHtml};

@@ -1,9 +1,3 @@
-"""J-Quants V2 → DB 取込 (UPSERT・冪等)。
-
-重要: 公式ベストプラクティスに従い「1銘柄ずつ×全日付」ではなく
-「日付指定で全銘柄を1リクエスト」で取得する。
-5年バックフィル = 営業日約1,220日 × (株価1 + 財務1) ≒ 2,450リクエスト。
-"""
 import json
 import time
 from datetime import date, datetime, timedelta
@@ -43,7 +37,6 @@ def _d(s):
 
 
 def _f(v):
-    """V2の数値項目は文字列で返ることがあり、欠損は空文字。"""
     if v is None:
         return None
     if isinstance(v, (int, float)):
@@ -76,7 +69,7 @@ def _flag(v) -> int | None:
 
 def _price_row(q: dict) -> dict | None:
     if q.get("C") is None and q.get("AdjC") is None:
-        return None  # 売買停止日など
+        return None
     return {
         "code": q["Code"], "date": _d(q["Date"]),
         "open": _f(q.get("O")), "high": _f(q.get("H")),
@@ -95,7 +88,6 @@ def _price_row(q: dict) -> dict | None:
 def ingest_prices_for_date(
     db: Session, jq: JQuantsClient, day: str, *, commit: bool = True,
 ) -> int:
-    """指定日の全上場銘柄の株価を1リクエストで取得。"""
     return len(_ingest_day(db, jq, day, commit=commit))
 
 
@@ -106,11 +98,6 @@ def _ingest_day(db: Session, jq: JQuantsClient, day: str, *, commit: bool = True
 
 
 def refresh_adjusted(db: Session, rows: list[dict]) -> list[str]:
-    """権利落ち日（AdjFactor ≠ 1。分割・併合・ライツイシュー）がある銘柄は、調整後の値を計算し直す。
-
-    日付指定の差分取込では DB の過去分が古いまま残る。API で取り直すとプランの期間より前が
-    取れないので、DB の中で計算する（app/market/adjust.py）。
-    """
     codes = sorted({r["code"] for r in rows if r["adj_factor"] not in (None, 1.0)})
     readjust(db, codes)
     return codes
@@ -118,7 +105,6 @@ def refresh_adjusted(db: Session, rows: list[dict]) -> list[str]:
 
 def ingest_prices_for_code(db: Session, jq: JQuantsClient, code: str,
                            from_: str | None = None, to: str | None = None) -> int:
-    """1銘柄の期間データ (個別銘柄の穴埋め用)。"""
     rows = [r for r in (_price_row(q) for q in jq.bars_daily(code=code, from_=from_, to=to)) if r]
     upsert(db, DailyPrice, rows)
     return len(rows)
@@ -150,7 +136,7 @@ def _statement_row(s: dict, fixes: dict[str, date] | None = None) -> dict:
         "fiscal_year_end": _d(s.get("CurFYEn")),
         "net_sales": _f(s.get("Sales")),
         "operating_profit": _f(s.get("OP")),
-        "ordinary_profit": _f(s.get("OdP")),   # IFRS/USGAAPは空欄
+        "ordinary_profit": _f(s.get("OdP")),
         "profit": _f(s.get("NP")),
         "eps": _f(s.get("EPS")),
         "f2_net_sales": _f(s.get("FSales2Q")),
@@ -171,7 +157,6 @@ def _statement_row(s: dict, fixes: dict[str, date] | None = None) -> dict:
 
 
 def upsert_statements(db: Session, rows: list[dict], *, commit: bool = True) -> None:
-    """XBRL から作った行（source='xbrl'）は数値を上書きしない。raw_json と空の数値だけ J-Quants で埋める。"""
     dropped = default_dropped_disclosures()
     rows = [{**r, "source": SOURCE_JQUANTS} for r in rows if r["disclosed_date"] and r["disclosure_no"] not in dropped]
     nos = [r["disclosure_no"] for r in rows]
@@ -195,7 +180,6 @@ def upsert_statements(db: Session, rows: list[dict], *, commit: bool = True) -> 
 
 
 def _jquants_seen(db: Session, nos: list[str]) -> set[str]:
-    """J-Quants の応答がもう入っている開示。XBRL から作っただけの行は含めない。"""
     out: set[str] = set()
     for i in range(0, len(nos), 500):
         out.update(no for no, raw in db.query(Statement.disclosure_no, Statement.raw_json).filter(
@@ -206,7 +190,6 @@ def _jquants_seen(db: Session, nos: list[str]) -> set[str]:
 def ingest_statements_for_date(
     db: Session, jq: JQuantsClient, day: str, *, commit: bool = True, warn: bool = False,
 ) -> int:
-    """warn は J-Quants から初めて入った開示のうち、期の日付が 1 年前の疑いがあるものを WARNING に出す（直さない）。"""
     pairs = [(s, _statement_row(s)) for s in jq.fins_summary(date=day)]
     dropped = default_dropped_disclosures()
     pairs = [(s, r) for s, r in pairs if r["disclosed_date"] and r["disclosure_no"] not in dropped]
@@ -228,7 +211,6 @@ def ingest_statements_for_code(db: Session, jq: JQuantsClient, code: str) -> int
 
 
 def _prev_trading_day(db: Session, day: str) -> date | None:
-    """day より前で株価がある最後の日。カレンダーを引かずに前営業日とみなす。"""
     return db.query(func.max(DailyPrice.date)).filter(DailyPrice.date < _d(day)).scalar()
 
 
@@ -263,12 +245,6 @@ def run_daily(
     attempts: int = DAILY_LOCK_ATTEMPTS, sleep=time.sleep,
     lock_sleep_s: float = DAILY_LOCK_SLEEP_S, lock_sleep_cap_s: float = DAILY_LOCK_SLEEP_CAP_S,
 ) -> int:
-    """当日の全銘柄株価・財務・TOPIXと前営業日の財務を取得。マスタを入れて 5 リクエスト。
-
-    前営業日の財務は 19:30 より後の開示を拾うための取り直し。
-    発表予定はここではなく jobs/market/run_batch.py が指標の後に取る。
-    返り値は株価・TOPIX・当日決算の件数と、前営業日に新しく増えた決算の件数の和。
-    """
     day = day or date.today().strftime("%Y-%m-%d")
     delay = lock_sleep_s
     for attempt in range(1, attempts + 1):
@@ -295,12 +271,6 @@ class BackfillError(RuntimeError):
 
 
 def run_backfill(db: Session, years: int = 5, progress_every: int = 20) -> None:
-    """初回バックフィル。営業日ごとに全銘柄を1リクエストで取得。
-
-    Lightプラン(60req/分)で5年分 ≒ 2,450リクエスト ≒ 45分。
-    UPSERTなので途中で止めても再実行すれば埋まる。
-    1日は株価と決算をまとめて commit する。失敗した日は rollback して中断する。
-    """
     start_d = date.today() - timedelta(days=int(365.25 * years))
     start = start_d.strftime("%Y-%m-%d")
     today = date.today().strftime("%Y-%m-%d")
@@ -351,12 +321,6 @@ def run_backfill(db: Session, years: int = 5, progress_every: int = 20) -> None:
 
 
 def run_refetch_prices(db: Session, progress_every: int = 20) -> int:
-    """DB にある日足を日付ごとに全部取り直す。返り値は取り直せなかった日数。
-
-    たまった調整後株価のずれと、UL / LL が無い過去の行を埋める。取り直した行は UL / LL が
-    0 か 1 になるので、NULL の行が残る日だけを対象にする（止めても再実行で続きから）。
-    1日ごとに commit する。失敗した日は飛ばして最後に数を返す。
-    """
     days = [d for (d,) in db.query(DailyPrice.date)
             .filter(DailyPrice.upper_limit.is_(None), DailyPrice.lower_limit.is_(None))
             .distinct().order_by(DailyPrice.date).all()]

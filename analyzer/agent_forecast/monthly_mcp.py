@@ -1,10 +1,3 @@
-"""月次 API のスナップショットを返すだけの MCP サーバー（stdio、標準ライブラリのみ）。
-
-本番の月次 MCP（monthly_list / monthly_get）と同じ形で、締切までに切ったファイルを読む。
-
-  python3 monthly_mcp.py <snapshot_dir>
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,4 +1,3 @@
-"""ランキングタブの決算発表後パフォーマンス（KAB-192 / KAB-194 / KAB-195 / KAB-198 / KAB-201）。"""
 from __future__ import annotations
 
 import os
@@ -27,10 +26,10 @@ FY = D("2027-03-31")
 def test_first_disclosures() -> None:
     got = first_disclosures([
         ("11110", D("2026-10-14"), "15:30:00", FY, "2Q", False),
-        ("11110", D("2026-11-04"), "15:30:00", FY, "2Q", False),   # 訂正。起点にしない
-        ("11110", D("2026-10-14"), "13:00:00", FY, "FY", True),    # 予想修正だけ
+        ("11110", D("2026-11-04"), "15:30:00", FY, "2Q", False),
+        ("11110", D("2026-10-14"), "13:00:00", FY, "FY", True),
         ("22220", D("2026-10-30"), "16:00:00", FY, "2Q", False),
-        ("22220", D("2026-10-30"), "13:00:00", FY, "1Q", False),   # 同じ日の別の期。早い時刻
+        ("22220", D("2026-10-30"), "13:00:00", FY, "1Q", False),
     ])
     assert got == {("11110", D("2026-10-14")): "15:30:00", ("22220", D("2026-10-30")): "13:00:00"}
 
@@ -46,9 +45,9 @@ def test_batch_marks_first_disclosure() -> None:
     try:
         upsert(db, Statement, [
             _stmt("a1", "11110", "2026-10-14", "15:30:00"),
-            _stmt("a2", "11110", "2026-10-21", "15:30:00"),            # 訂正
+            _stmt("a2", "11110", "2026-10-21", "15:30:00"),
             _stmt("a3", "11110", "2026-10-14", "13:00:00", revision=True),
-            _stmt("a4", "11110", "2026-10-22", "15:30:00", period="3Q"),  # 次の期
+            _stmt("a4", "11110", "2026-10-22", "15:30:00", period="3Q"),
         ])
         days = [D("2026-10-13") + timedelta(days=i) for i in range(12)]
         upsert(db, DailyPrice, [{"code": "11110", "date": d, "open": 100, "high": 110, "low": 90,
@@ -113,7 +112,6 @@ def test_earnings_perf_ranking() -> None:
 
 
 def test_pts_tab_moved_into_ranking() -> None:
-    """PTS はランキングの中のタブになった（KAB-265）。古い #pts は #ranking/pts へ読み替える。"""
     html = (ROOT / "static/index.html").read_text(encoding="utf-8")
     tabs = (ROOT / "static/js/tabs.js").read_text(encoding="utf-8")
     rk = (ROOT / "static/js/ranking.js").read_text(encoding="utf-8")

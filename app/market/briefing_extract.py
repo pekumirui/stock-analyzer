@@ -1,9 +1,3 @@
-"""決算説明資料（PowerPoint 由来の PDF）を 1 ページずつ Claude に読ませる部分のうち、LLM を呼ばないところ（KAB-349）。
-
-- PDF の文字データ（pypdfium2）とページの分類、プロンプト（deck-v3）、返ってきた JSON の解析
-- 照合（verified）: LLM の数字が文字データにあるか。検算: 内訳（of）を足して合計と比べる
-- PoC は analyzer/deck_reader/extract.py（OCR の照合もそこ。本番にはまだ入れない）。同じ規則を両方に置いている
-"""
 from __future__ import annotations
 
 import io
@@ -14,8 +8,6 @@ from collections import Counter
 
 PROMPT_VERSION = "deck-v3"
 
-# ---------- 数値 ----------
-# カンマは 3 桁区切りのときだけ数字の一部とみなす。ラベルが重なって「34,30734,155」となった文字データを 34,307 と 34,155 に分ける
 _DIGITS = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _NUM = re.compile(r"[△▲▼\-−+＋]?\s*" + _DIGITS)
 
@@ -25,7 +17,6 @@ def norm_text(s: str | None) -> str:
 
 
 def parse_number(s) -> float | None:
-    """'△1,026' -> -1026.0, '+3,450' -> 3450.0, '99.3%' -> 99.3。数値でなければ None。"""
     s = norm_text(str(s)).strip().replace(" ", "")
     neg = s.startswith(("△", "▲", "▼", "-", "−"))
     m = re.search(_DIGITS, s)
@@ -36,7 +27,6 @@ def parse_number(s) -> float | None:
 
 
 def numbers_in(text: str) -> set[float]:
-    """テキスト層に現れる数値（絶対値）の集合。符号は表示位置で離れることがあるので見ない。"""
     out = set()
     for m in _NUM.finditer(norm_text(text)):
         v = parse_number(m.group(0))
@@ -52,7 +42,6 @@ _SKIP_WORDS = (
 
 
 def classify(text: str, n_paths: int) -> str:
-    """LLM に回す必要があるか。divider（表紙・中扉）/ disclaimer（注意事項）は回さない。"""
     t = norm_text(text)
     body = re.sub(r"\s+", "", t)
     real = {v for v in numbers_in(t) if v > 31 and not (1990 <= v <= 2100 and v == int(v))}
@@ -72,7 +61,6 @@ def needs_llm(kind: str) -> bool:
 
 
 def load_pages(pdf_bytes: bytes, dpi: int = 110, render: bool = True) -> tuple[list[dict], dict]:
-    """[{page, kind, text, png(bytes|None)}], meta。png は LLM に回すページだけ。"""
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
 
@@ -133,13 +121,11 @@ SYSTEM = """あなたは日本の上場企業の決算説明資料を読み取�
 
 
 def page_text(page: dict) -> str:
-    """LLM に渡す文字データ（ページ番号の見出し付き）。"""
     text = re.sub(r"[ \t　]+", " ", norm_text(page["text"]))
     return f"ページ {page['page']} の文字データ:\n{text[:6000]}"
 
 
 def parse_json(s: str) -> dict:
-    """応答の JSON を 1 ページ分の dict にする。1 枚を複数に分けた [{...}, {...}] や {...}, {...} は表をつないで 1 つにする。"""
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s.strip())
     dec = json.JSONDecoder()
     if s.startswith("["):
@@ -169,8 +155,6 @@ def parse_json(s: str) -> dict:
 
 
 def expand_tables(out: dict) -> dict:
-    """v2 以降の tables を v1 と同じ facts の並びに展開する。行の of は part_of（"metric|segment"）として残す。
-    tables もそのまま残す（view.py が表の並び・列の順のままグラフと表に組み直す）。"""
     if "tables" not in out:
         return out
     facts = []
@@ -191,7 +175,6 @@ def expand_tables(out: dict) -> dict:
 
 
 def strip_unit(value, unit) -> str:
-    """value の末尾に unit が重なっていれば外す（'55.9%' + '%' -> '55.9'、'+1.6pts' + 'pts' -> '+1.6'）。"""
     v, u = norm_text(str(value)).strip(), norm_text(str(unit or "")).strip()
     if u and u not in ("null", "None") and v.endswith(u) and parse_number(v[: -len(u)]) is not None:
         return v[: -len(u)].strip()
@@ -217,12 +200,10 @@ def _paren(s) -> bool:
 
 
 def _two_breakdowns(values: list[float], total: float, tol: float) -> bool:
-    """内訳を 2 組に分けて、両方とも total に一致するか（部門別と地域別のように、同じ親に 2 通りの内訳があるとき）。
-    内訳が多いと組み合わせが増えるので 18 個まで。"""
     if len(values) < 3 or len(values) > 18 or abs(sum(values) - 2 * total) > 2 * tol:
         return False
     first, rest = values[0], values[1:]
-    for mask in range(1 << len(rest)):  # values[0] を含む組を数える（組の入れ替えを重複して数えない）
+    for mask in range(1 << len(rest)):
         s = first + sum(v for i, v in enumerate(rest) if mask >> i & 1)
         if abs(s - total) <= tol and mask.bit_count() + 1 < len(values):
             return True
@@ -230,11 +211,6 @@ def _two_breakdowns(values: list[float], total: float, tol: float) -> bool:
 
 
 def check_sums(facts: list[dict]) -> list[dict]:
-    """part_of の付いた facts を親ごと・期間ごとに足し、親の値と比べる。丸めの許容: 一番粗い表示桁の半分 × (内訳の数 + 1)。
-
-    status: ok / split（別の切り口の内訳が 2 組あり、それぞれが一致）/ paren（括弧をマイナスとみなすと一致）/ partial（内訳がすべてプラスで合計に届かない＝一部だけの内訳）/ mismatch。
-    親の fact に sum_status / sum_of を付ける。括弧の意味（マイナス・前回予想・率）は資料ごとに違うので値は書き換えない。
-    同じ行が 2 つの表に出るときは 1 つにして足す。率の列（期間に % や「率」）と率の行は検算しない。"""
     by_key = {}
     for f in facts:
         by_key.setdefault((fact_key(f), f.get("period"), f.get("period_kind")), f)
@@ -255,7 +231,6 @@ def check_sums(facts: list[dict]) -> list[dict]:
             continue
         value = parent["value_num"]
         total = sum(x["value_num"] for x in parts)
-        # 丸めの許容は一番粗い桁に合わせる（親が整数・内訳が小数 1 桁なら 0.5 単位）
         tol = 0.5 * 10 ** -min(_decimals(x["value"]) for x in [parent, *parts]) * (len(parts) + 1) + 1e-9
         if abs(total - value) <= tol:
             status = "ok"
@@ -282,7 +257,6 @@ _SCALE_PREFIXES = (("千億", 1e11), ("百億", 1e10), ("十億", 1e9), ("10億"
 
 
 def unit_scale(unit) -> tuple[str, float] | None:
-    """'十億ドル' -> ('ドル', 1e9)、'億円' -> ('円', 1e8)。倍率の接頭が無ければ None。"""
     u = norm_text(str(unit or "")).strip()
     for prefix, scale in _SCALE_PREFIXES:
         if u.startswith(prefix):
@@ -302,8 +276,6 @@ def _same_scaled(a: dict, b: dict) -> bool:
 
 
 def drop_scaled_duplicates(facts: list[dict]) -> list[dict]:
-    """同じ行名・区分・期間・種類で、単位の倍率を直すと同じ値になる行（'$4.1B / 41億ドル' の 2 行）を 1 行にする。
-    残すのはページで多く使われている単位、同数なら倍率の小さい単位。"""
     used = Counter(norm_text(str(f.get("unit") or "")).strip() for f in facts)
 
     def rank(f: dict) -> tuple[int, float]:
@@ -323,7 +295,6 @@ def drop_scaled_duplicates(facts: list[dict]) -> list[dict]:
 
 
 def recheck(page: dict) -> dict:
-    """保存済みの結果のページを、LLM を呼ばずに照合・検算し直す（スクリプトを直したあと用）。"""
     if "facts" not in page:
         return page
     facts = [{k: v for k, v in f.items() if k not in ("value_num", "verified", "verified_by", "sum_status", "sum_of", "sum_ok")}
@@ -333,8 +304,6 @@ def recheck(page: dict) -> dict:
 
 
 def verify(page: dict, out: dict) -> dict:
-    """facts に value_num・verified・verified_by（text / ocr）を付ける。表を展開し、内訳の合計を検算する。
-    page に ocr_numbers があれば、文字データに無い数字をそれで照合する（本番は OCR しない。analyzer の PoC だけ）。"""
     out = expand_tables(out)
     nums = numbers_in(page["text"])
     ocr = set(page.get("ocr_numbers") or [])

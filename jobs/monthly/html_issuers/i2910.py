@@ -1,4 +1,3 @@
-"""ロック・フィールド。既存店売上と全店売上を分けて取る。見出しの単位は指数。"""
 from __future__ import annotations
 
 import re
@@ -26,7 +25,6 @@ def _tail(section_text: str, n: int = 80) -> str:
 
 
 def _scope(section_text: str) -> str | None:
-    """表直前の「既存店売上」「全店売上」。卸計は対象外。"""
     tail = _tail(section_text)
     if "卸計" in tail:
         return None
@@ -40,7 +38,6 @@ def _scope(section_text: str) -> str | None:
 
 
 def _brand_yoy_base(element: str) -> str | None:
-    """業態名 + ページ由来の売上高前年同月比。指標行そのものは対象外。"""
     el = str(element or "").strip()
     if not el.endswith(_BRAND_YOY_SUFFIX):
         return None
@@ -51,7 +48,6 @@ def _brand_yoy_base(element: str) -> str | None:
 
 
 def _needs_brand_scope(rows: list[dict]) -> bool:
-    """業態名の行だけ。裸の売上高/来客数は別経路。"""
     if not rows:
         return False
     return all(_brand_yoy_base(str(r.get("element") or "")) is not None for r in rows)
@@ -89,7 +85,6 @@ def _month_cols(grid: list[list[str]]) -> tuple[int, list[tuple[int, int]]] | No
 
 
 def _company_total_row(grid: list[list[str]], scope: str) -> dict | None:
-    """表の最下行 `合計` は会社計。parse_grid は合計を軸と見て落とす。"""
     found = _month_cols(grid)
     if found is None:
         return None

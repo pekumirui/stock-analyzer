@@ -1,4 +1,3 @@
-"""R2 FUSE mount health: disconnect retry and one-line abort. ネットワークには出ない。"""
 from __future__ import annotations
 
 import errno

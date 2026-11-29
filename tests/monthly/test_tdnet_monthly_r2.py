@@ -1,4 +1,3 @@
-"""tdnet_monthly_r2 の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import io
@@ -37,7 +36,6 @@ _CRON_DAYS_RE = re.compile(
 
 
 def test_crontab_lookback_covers_late_days() -> None:
-    """日次 cron が当日1日だと、取りこぼした日を翌日以降拾えない（KAB-275）。"""
     crontab = (ROOT / "deploy" / "crontab").read_text(encoding="utf-8")
     days_vals: list[int] = []
     for line in crontab.splitlines():
@@ -176,7 +174,6 @@ def test_stock_product_map_sqlite(tmp: Path) -> None:
 
     before = db.read_bytes()
     m = load_stock_product_map(db_path=db)
-    # 読み取り専用で開く。DB の中身を変えない（この DB は WAL でないので -wal / -shm もできない。WAL の DB は ro でも SQLite が作る）
     if db.read_bytes() != before or any(Path(f"{db}{s}").exists() for s in ("-wal", "-shm", "-journal")):
         _fail("load_stock_product_map must not write to the db")
     cat, name = m[jq_lookup_code("9282")]

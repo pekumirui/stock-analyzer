@@ -1,4 +1,3 @@
-"""カッパ・クリエイト。既存店舗と全店舗。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

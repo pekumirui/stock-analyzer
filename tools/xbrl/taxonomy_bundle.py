@@ -55,11 +55,6 @@ def iter_zip_paths(root: Path) -> Iterable[Path]:
 
 
 def collect_from_zips(zips_root: Path, *, cache_dir: Path | None = None) -> tuple[set[str], set[str]]:
-    """Parser-needed remote taxonomy URLs across filing ZIPs.
-
-    When cache_dir is set, follow xsd:import and label linkbases stored there.
-    Missing is empty when cache_dir is None (scan without expansion).
-    """
     urls: set[str] = set()
     missing: set[str] = set()
     shared_xsd: dict = {}

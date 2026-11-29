@@ -1,13 +1,3 @@
-"""タクソノミ同梱用に、EDINET の XBRL ZIP の見本を手元に落とす（EDINET_API_KEY）。
-
-  # 過去 N 年の決算期ごとの見本（有報・四半期報・半期報。日本基準と IFRS）
-  python tools/edinet/sample_zips.py --sample-years 10 --out /tmp/edinet-zips
-  # TaxonomyMissingError で failed になった EDINET の filing の ZIP
-  python tools/edinet/sample_zips.py --failed --out /tmp/edinet-zips
-
-そのあと `python tools/xbrl/taxonomy_bundle.py fetch --zips /tmp/edinet-zips`。
-ZIP は解析しない（落とすだけ）。docs/jobs/edinet.md「有報・半期報の財務 XBRL」。
-"""
 from __future__ import annotations
 
 import argparse
@@ -21,10 +11,8 @@ sys.path.insert(0, str(ROOT))
 from app.db import SessionLocal
 from app.models import XbrlFiling
 
-# 提出が集中する日（3 月決算の有報 / 1Q / 2Q / 3Q）。土日なら前後にずらして探す
 SAMPLE_DAYS = ("06-26", "08-13", "11-13", "02-13")
 SAMPLE_TYPES = ("120", "140", "160")
-# 長く IFRS の会社（武田、ソフトバンクG、日立、ソニー G、トヨタ）。jpigp の版を拾う
 IFRS_CODES = {"45020", "99840", "65010", "67580", "72030"}
 DAY_SHIFTS = (0, 1, -1, 2, -2, 3, -3)
 

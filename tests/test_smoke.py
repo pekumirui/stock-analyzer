@@ -1,4 +1,3 @@
-"""API スモーク: 空 DB で起動し、主要 API が応答すること。データは手で組んだ最小の行だけ。"""
 from __future__ import annotations
 
 import json
@@ -11,7 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-# app.config が DATABASE_URL を読む前に一時DBへ向ける (手元の stock.db を汚さない)
 _tmp = tempfile.mkdtemp(prefix="stock-analyzer-ci-")
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
@@ -82,7 +80,6 @@ def test_apply_dotenv() -> None:
         raise SystemExit(f"apply_dotenv: {got}")
     if "NOT KEY" in got or "" in got:
         raise SystemExit(f"apply_dotenv accepted bad keys: {got}")
-
 
 
 def test_api_smoke() -> None:
@@ -216,7 +213,6 @@ def test_api_smoke() -> None:
     finally:
         db.close()
 
-    # 週足・月足はブラウザで作る（tests/market/test_chart_core_js.py）。API は日足を列ごとに返すだけ
     r = client.get(f"/api/chart/{code}")
     _expect(r, 200, f"GET /api/chart/{code} (3 days)")
     body = r.json()

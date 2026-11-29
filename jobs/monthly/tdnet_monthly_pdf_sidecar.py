@@ -1,24 +1,3 @@
-"""TDnet 月次 PDF → `.pdf-ingest.json`（前回投入分と同じ書式のときだけ）。自動 POST しない。
-
-銘柄ごとの書式は宣言しない。DB に入っている前回の PDF から学ぶ:
-
-1. 前回の PDF（DB に開示月の値がある最新のもの）を `pdftotext -tsv` で語と座標にし、
-   月見出しの行と、その列にそろう数値の行（グリッド）に分ける。月が行の縦組みも読む
-2. DB の各行（element）の値を再現する行を探す。unit は DB から。
-   DB が指数で PDF が増減率なら `yoy_pct`（+100 でそろう）
-3. 新しい PDF の書式の指紋（数値・日付を伏せた見出しと行名）が前回と同じなら、
-   同じ行を読んで sidecar を書く。重なる月は DB の値と突き合わせる
-
-指紋が違う・DB の行を全部は再現できない・重なる月が食い違う PDF は書かない（人が入れる）。
-同じ開示月の PDF がもう一枚あり、最新の方にまだ DB へ入っていない行があるときも書かない。
-理由は `manual` の行に出す（未投入の行は `手動投入が必要`）。PDF は `data/monthly` を読むだけ。DB は sqlite の mode=ro。ネットワークには出ない。
-
-  python jobs/monthly/tdnet_monthly_pdf_sidecar.py
-  python jobs/monthly/tdnet_monthly_pdf_sidecar.py --only 428A --dry-run
-  python jobs/monthly/tdnet_monthly_pdf_sidecar.py --dest /tmp/monthly --db /tmp/stock.db
-
-VPS cron (JST, after tdnet_monthly_r2.py 18:00 / 21:00): 18:20 / 21:20
-"""
 from __future__ import annotations
 
 import argparse
@@ -129,7 +108,6 @@ def _unwrap_other_metric_parens(token: str) -> str:
 
 
 def parse_number(token: str) -> tuple[bool, float | None]:
-    """(数値セルか, 値)。- 類は (True, None)。▲△ は負。"""
     t = token.strip()
     if t in _BLANK_TOKENS:
         return True, None
@@ -142,7 +120,6 @@ def parse_number(token: str) -> tuple[bool, float | None]:
 
 
 def _merge(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
-    """10 + 月 → 10月、月 + 度 → 月度、275 + 店 → 275店。near 以内の隣だけつなぐ。"""
     out: list[Tok] = []
     for t in toks:
         cur = Tok(unicodedata.normalize("NFKC", t.text), t.x0, t.x1)
@@ -160,7 +137,6 @@ def _merge(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
 
 
 def lines_from_tsv(tsv: str) -> list[Line]:
-    """`pdftotext -tsv` の語を、ページごとに縦位置で行にまとめる。"""
     words: dict[int, list[tuple[float, float, float, float, str]]] = {}
     for raw in tsv.splitlines()[1:]:
         cols = raw.split("\t")
@@ -196,7 +172,6 @@ def lines_from_tsv(tsv: str) -> list[Line]:
 
 
 def lines_from_layout(text: str) -> list[Line]:
-    """`pdftotext -layout` の等幅テキストを行にする（テスト用。1文字 = 幅 1、行の高さ 1）。"""
     lines: list[Line] = []
     for page, chunk in enumerate(text.split("\f"), 1):
         for i, raw in enumerate(chunk.split("\n")):
@@ -207,7 +182,6 @@ def lines_from_layout(text: str) -> list[Line]:
 
 
 def _gap(a: Line, b: Line) -> float:
-    """a と b の間が行の高さ何行分空いているか。ページが変われば表は終わり。"""
     if a.page != b.page:
         return GRID_GAP
     return (b.top - a.top) / max(a.height, 1e-6) - 1
@@ -223,8 +197,6 @@ class Column:
 
 @dataclass
 class Series:
-    """一つの指標。横組みなら行、縦組み（月が行）なら列。"""
-
     label: str
     key: tuple[str, int]
     cells: dict[int, float | None]
@@ -255,7 +227,6 @@ def _header_columns(line: Line) -> list[Column] | None:
 
 
 def _align(columns: Sequence[tuple[float, float]], cells: Sequence[Tok]) -> dict[int, float | None] | None:
-    """数値の語を列へ。左右の順を保ったまま、ずれの合計が一番小さくなるように置く。"""
     k, n = len(cells), len(columns)
     if k == 0 or k > n:
         return None
@@ -305,7 +276,6 @@ def _value_start_including_blanks(toks: Sequence[Tok]) -> int | None:
 
 
 def _split_label(line: Line) -> tuple[str, list[Tok]] | None:
-    """先頭の文字列を行名、残りを数値セルとする。数値でない語が混じれば None。"""
     toks = line.toks
     first = _value_start_including_blanks(toks)
     if first is None:
@@ -328,7 +298,6 @@ def _keyed(labels: Iterable[str]) -> list[tuple[str, int]]:
 
 
 def _widen(header: list[Column], band: Sequence[Line]) -> list[Column]:
-    """月見出しの上下の行にだけある列（第1四半期 / 上期累計 など）を足す。"""
     cols = list(header)
     for line in band:
         phrases: list[list[Tok]] = []
@@ -369,7 +338,6 @@ def _row_grid(ordinal: int, header: list[Column], band: Sequence[Line], body: Se
 
 
 def _col_grid(ordinal: int, run: Sequence[tuple[str, list[Tok]]]) -> Grid | None:
-    """月が行ラベルの表（縦組み）。一番セルの多い行の位置を列とする。"""
     widest = max(run, key=lambda item: len(item[1]))[1]
     columns = [(t.x0, t.x1) for t in widest]
     slots: list[int | None] = []
@@ -450,8 +418,6 @@ def _filled_month_slots(grid: Grid, series: Series) -> list[tuple[int, int]]:
 
 
 def slot_years(grid: Grid, series: Series, as_of: date) -> dict[int, tuple[int, int]]:
-    """位置 → (year, month)。見出しに年が無ければ、その行の値のある右端の月から左へ。
-    同じ表の前年の行（店舗数（前期）など）は右端が違うので行ごとに決める。"""
     month_slots = _filled_month_slots(grid, series)
     if not month_slots:
         return {}
@@ -488,7 +454,6 @@ def pdf_date_from_name(name: str) -> date | None:
 
 
 def expected_month(as_of: date) -> tuple[int, int]:
-    """開示日の前の暦月（tools/monthly/tdnet_monthly_pending.py と同じ見立て）。"""
     if as_of.month == 1:
         return as_of.year - 1, 12
     return as_of.year, as_of.month - 1
@@ -541,7 +506,6 @@ class RowRule:
     grid: int
     key: tuple[str, int]
     shift: float
-    # 同じだけ当たった別の行。新しい PDF でも全部同じ値のときだけ書く
     alts: tuple[Place, ...] = ()
 
 
@@ -555,11 +519,11 @@ class Template:
 
 
 class NoTemplate(ValueError):
-    """前回の PDF から DB の行を再現できない。"""
+    pass
 
 
 class FormatChanged(ValueError):
-    """前回と書式が違う、または読んだ値を信用できない。"""
+    pass
 
 
 def _used(rules: Iterable[RowRule]) -> dict[int, list[tuple[str, int]]]:
@@ -574,8 +538,6 @@ def fingerprint(
     grids: Sequence[Grid],
     used: Mapping[int, Iterable[tuple[str, int]]],
 ) -> tuple[tuple[str, tuple[tuple[str, int], ...] | None], ...]:
-    """書式の指紋。使う表までの見出しの骨格（数値と日付は伏せる）と、使う表の行のうち
-    使う行と同じ名前の行の並び。関係ない行（出店した店名・注記）の増減は見ない。"""
     if not used:
         return ()
     labels = {o: {k[0] for k in keys} for o, keys in used.items()}
@@ -617,8 +579,6 @@ def _row_names(grids: Sequence[Grid]) -> frozenset[RowIdentity]:
 
 
 def _new_rows(template: Template, grids: Sequence[Grid], as_of: date) -> list[str]:
-    """前回無かった表・行で、開示月（または2か月以上）に値があるもの。新しい業態・セグメント。
-    表の序数込み。同じ見出し・同じ行名のブロックが増えても素通りしない。"""
     anchor = expected_month(as_of)
     by_grid: dict[int, list[str]] = {}
     for g in grids:
@@ -644,10 +604,6 @@ def learn(
     source: str = "",
     covered_only: bool = False,
 ) -> Template:
-    """前回の PDF のどの行が DB のどの element か。開示月に値のある element を全部再現できたときだけ返す。
-
-    covered_only のときは、その PDF に無い element を除き、再現できた行だけ返す。
-    """
     anchor = expected_month(as_of)
     targets = sorted(e for e, cells in db.values.items() if anchor in cells)
     if not targets:
@@ -696,8 +652,6 @@ def learn(
 
 @dataclass(frozen=True)
 class Extracted:
-    """新しい PDF から読んだ値。cells は (year, month) → PDF の値（shift 前）。"""
-
     rule: RowRule
     cells: dict[tuple[int, int], float]
 
@@ -708,7 +662,6 @@ def apply(template: Template, grids: Sequence[Grid], as_of: date) -> list[Extrac
         raise FormatChanged(_describe_change(template.fingerprint, got))
     added = _new_rows(template, grids, as_of)
     if added:
-        # 黙って入れると、その行だけ空のまま未投入レポートでも気づかれない
         raise FormatChanged(f"新しい行 {added}")
     series = {(g.ordinal, s.key): (g, s) for g in grids for s in g.series}
 
@@ -748,7 +701,6 @@ def _describe_change(
 
 
 def _implausible(value: float, history: Sequence[float]) -> bool:
-    """件数・金額が直近の中央値から桁で外れる（累計列を読んだなど）。"""
     base = sorted(abs(v) for v in history)
     if not base:
         return False
@@ -757,8 +709,6 @@ def _implausible(value: float, history: Sequence[float]) -> bool:
 
 
 def verify(extracted: Sequence[Extracted], db: DbIssuer, anchor: tuple[int, int]) -> None:
-    """DB に既にある月が DB と合うか（速報の訂正は 5 か月に 1 つまで許す）。開示月の値が無い・
-    桁が外れる値は書かない。"""
     if not any(anchor in x.cells for x in extracted):
         raise FormatChanged(f"{anchor[0]}-{anchor[1]:02d} の値が無い")
     for x in extracted:
@@ -792,8 +742,6 @@ def build_payload(
     source: str,
     learned_from: str,
 ) -> dict[str, Any]:
-    """`POST /api/v1/tables/{code}/ingest` の形。year は送らない。`columns` は各列の暦年月
-    （ingest 側で dry_run の mapping と突き合わせる）。"""
     cols = sorted({ym for x in extracted for ym in x.cells}, key=ym_index)
     if not cols:
         raise FormatChanged("値が無い")
@@ -807,7 +755,6 @@ def build_payload(
     dup = len(set(months)) != len(months)
     rows = []
     for x in extracted:
-        # null はセルを消すので送らない。月が重複するときは列番号キー
         items = sorted(x.cells.items(), key=lambda kv: index[kv[0]])
         if dup:
             values = {str(index[ym]): _num(v) for ym, v in items}

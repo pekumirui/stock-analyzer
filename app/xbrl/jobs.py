@@ -1,4 +1,3 @@
-"""Parse / normalize batch jobs."""
 from __future__ import annotations
 
 import json
@@ -97,7 +96,6 @@ def _plan_row(
     reparse: bool,
     log: bool,
 ) -> _ParsePlan | str:
-    """Skip / missing checks of parse_manifest_row. A status string, or what to parse."""
     doc_id = str(row["xbrl_id"])
     rel = str(row.get("path") or "")
     if any(rel.startswith(p) or f"/{p}" in f"/{rel}" for p in SKIP_PREFIXES):
@@ -131,7 +129,6 @@ def _plan_row(
 def _parse_in_worker(
     zip_path: Path, title: str, submitted_at: str, cache_dir: Path, doc_id: str | None = None,
 ) -> ParsedPackage | BaseException:
-    """Pool target. Exceptions come back as values so the parent records them like a serial parse."""
     try:
         return parse_zip(
             zip_path,
@@ -185,7 +182,6 @@ def parse_manifest_row(
         print(f"failed doc_id={doc_id} code={code5} err={exc}", flush=True)
         return "error"
     if filing.parse_status == "parsed":
-        # ZIP の mark_failed に巻き込まない。PDF 側の失敗で短信 ZIP を failed にしない。
         _retire_pdf_filing(db, doc_id)
         return "parsed"
     if filing.parse_status == "skipped":
@@ -203,7 +199,6 @@ def _retire_pdf_filing(db: Session, doc_id: str) -> None:
 
 
 def _store_documents_logged(db: Session, filing: XbrlFiling, zip_path: Path) -> None:
-    """原文の HTML（KAB-161）。失敗してもパースの結果は変えない。"""
     try:
         if not store_documents(db, filing, zip_path):
             print(f"documents empty doc_id={filing.doc_id} code={filing.code}", flush=True)
@@ -214,7 +209,6 @@ def _store_documents_logged(db: Session, filing: XbrlFiling, zip_path: Path) -> 
 
 
 def _pool_context() -> multiprocessing.context.BaseContext:
-    # fork はスレッド・SQLite 接続ごと複製するので避ける。Windows は spawn しかない
     methods = multiprocessing.get_all_start_methods()
     return multiprocessing.get_context("forkserver" if "forkserver" in methods else "spawn")
 
@@ -229,12 +223,6 @@ def _iter_packages(
     reparse: bool,
     workers: int,
 ) -> Iterator[ParsedPackage | BaseException | None]:
-    """One item per row, in row order. ZIPs are parsed ahead in ``workers`` processes.
-
-    Writes stay in the parent and in manifest order, so prior-filing lookups see the same
-    DB as a serial run. parse_manifest_row re-checks each row when its turn comes; a row
-    that was not parsed ahead (or whose worker died) yields None and is parsed inline.
-    """
     if workers <= 1 or len(rows) < 2:
         yield from (None for _ in rows)
         return
@@ -321,7 +309,6 @@ def run_parse(
 
 
 def filings_pending_normalize(db: Session) -> list[XbrlFiling]:
-    """parsed のうち、未正規化か再パース後の filing だけ。"""
     latest = (
         db.query(
             XbrlFinancial.filing_id,
@@ -346,7 +333,6 @@ def filings_pending_normalize(db: Session) -> list[XbrlFiling]:
 
 
 def filings_submitted_since(db: Session, since: date, source: str | None = None) -> list[XbrlFiling]:
-    """parsed のうち since 以降に提出された filing（正規化済みも含む）。"""
     q = (
         db.query(XbrlFiling)
         .filter(XbrlFiling.parse_status == "parsed")

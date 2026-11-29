@@ -1,4 +1,3 @@
-"""ゴールデンデータの DB（tests/golden/db → jobs/golden_db.py）。手元の stock.db は触らない。"""
 from __future__ import annotations
 
 import csv
@@ -31,7 +30,6 @@ def _fail(msg: object) -> None:
 
 
 def test_csv_columns_match_models() -> None:
-    """スキーマを変えたらゴールデンデータも作り直す（python tools/golden/build_golden_db.py）。"""
     for path in sorted(GOLDEN.glob("*.csv")):
         table = Base.metadata.tables.get(path.stem)
         if table is None:

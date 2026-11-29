@@ -1,4 +1,3 @@
-"""indicators の差分書き込みが全置換と同じ中身になるか。"""
 from datetime import date
 
 import numpy as np

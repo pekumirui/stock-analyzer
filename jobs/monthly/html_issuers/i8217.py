@@ -1,4 +1,3 @@
-"""オークワ。先頭表。月は新しい順でも暦月に戻す。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

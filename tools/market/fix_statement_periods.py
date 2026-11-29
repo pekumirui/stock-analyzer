@@ -1,14 +1,3 @@
-"""config/market/statement_period_fixes.json の開示の期の日付を、DB の raw_json から作り直して直す。
-
-J-Quants は引き直さない。直すのは一覧にある開示の period_start / period_end / fiscal_year_start /
-fiscal_year_end だけ（ほかの列・ほかの行は触らない）。`"drop": true` の開示は statements の行を消し、
-同じ銘柄・同じ開示日の statements がほかに無くなれば earnings_events の行も消す。短信 PDF の本文は残す。
-既定は変わる行・消す行を出すだけ。
-
-  python tools/market/fix_statement_periods.py               # 変わる行を出す（書かない）
-  python tools/market/fix_statement_periods.py --write       # 書く
-  python tools/market/fix_statement_periods.py --candidates  # DB 全体から期の日付がずれている疑いがある開示を出す（書かない）
-"""
 from __future__ import annotations
 
 import argparse
@@ -63,8 +52,6 @@ def plan(
     db: Session, fixes: dict[str, date] | None = None, dropped: frozenset[str] | None = None,
     values: dict[str, dict[str, float]] | None = None,
 ) -> list[Planned]:
-    """日付補正の開示ごとに changed / unchanged / missing / xbrl-raw / mismatch、drop の開示ごとに drop / missing、
-    値の差し替えの開示ごとに set / unchanged / missing。"""
     table = default_period_fixes() if fixes is None else fixes
     drops = default_dropped_disclosures() if dropped is None else dropped
     out: list[Planned] = []
@@ -127,7 +114,6 @@ def write(db: Session, planned: list[Planned]) -> int:
 
 
 def scan_candidates(db: Session, fixes: dict[str, date] | None = None):
-    """提出日が期末から LATE_DAYS 日以上あとの行と、期末が提出日より後の行だけ raw_json を読んで、取込の WARNING と同じ条件で拾う。"""
     S = Statement
     late = (
         db.query(S.disclosure_no, S.raw_json)

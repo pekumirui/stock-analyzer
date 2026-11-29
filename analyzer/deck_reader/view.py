@@ -47,7 +47,6 @@ def row_label(r):
 
 
 def kid_label(c, parent):
-    """積み上げの凡例の名前。親と違う区分ならその区分、同じなら指標名の最後の段。"""
     seg, pseg = c.get("segment"), parent.get("segment")
     if seg not in (None, "null", "") and seg != pseg:
         return str(seg)
@@ -55,7 +54,6 @@ def kid_label(c, parent):
 
 
 def fmt(v, unit="", dec=None):
-    """dec があればその桁で（元の表の書き方に合わせる。17.0 を 17 にしない）。"""
     if v is None:
         return ""
     if dec is not None:
@@ -77,7 +75,7 @@ def nice_ticks(lo, hi, n=4):
             break
     start = math.floor(lo / step) * step
     ticks, t = [], start
-    while not ticks or ticks[-1] < hi:  # 一番上の目盛りは必ず最大値以上（棒が枠をはみ出さない）
+    while not ticks or ticks[-1] < hi:
         ticks.append(round(t, 10))
         t += step
     return ticks
@@ -110,7 +108,6 @@ def frame(ticks, y, unit):
 
 
 def bar_path(x, w, y0, y1, r=4):
-    """y0 が基準線、y1 が先端。先端だけ角を丸める。"""
     h = abs(y1 - y0)
     r = min(r, h / 2, w / 2)
     if y1 <= y0:
@@ -140,18 +137,15 @@ def legend(names, colors, shape="box"):
 
 
 def text_w(s, size):
-    """数字の文字の幅のおおよそ（px）。"""
     return sum(0.3 if ch in ",.:" else 0.58 for ch in s) * size
 
 
 def ink_on(color):
-    """塗りの上に置く文字の色（明るい塗りには黒、暗い塗りには白）。"""
     r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
     return "#0b0b0b" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 else "#ffffff"
 
 
 def bar_label(cx, slot, y_tip, v, unit, up, dec=None):
-    """棒の先の値。横に収まらなければ縦書き。"""
     s = fmt(v, unit, dec)
     if text_w(s, 10) <= slot:
         ty = y_tip - 5 if up else y_tip + 13
@@ -163,7 +157,6 @@ def bar_label(cx, slot, y_tip, v, unit, up, dec=None):
 
 
 def scale(lo, hi, head):
-    """値の範囲に、値ラベルの分の余白を足して目盛りを作る。"""
     span = (hi - lo) or abs(hi) or 1
     ticks = nice_ticks(lo - (span * head if lo < 0 else 0), hi + (span * head if hi > 0 else 0))
     lo, hi = min(ticks), max(ticks)
@@ -171,8 +164,6 @@ def scale(lo, hi, head):
 
 
 def bar_chart(cols, series, unit, title, total=None, total_name="合計", dec=None):
-    """series: [(name, [値…])]。total（合計の行）があり、内訳がすべてプラスなら積み上げ。
-    マイナスが混ざる内訳（キャッシュ・フローなど）は積み上げず、内訳と合計を並べた棒にする。値はすべての棒に付ける。"""
     if total is not None and any(v is not None and v < 0 for _, vs in series for v in vs):
         series, total = series + [(total_name, total)], None
     stacked = total is not None
@@ -211,7 +202,7 @@ def bar_chart(cols, series, unit, title, total=None, total_name="合計", dec=No
             t = total[i] if total[i] is not None else (up if segs else None)
             top_label = y(max(t if t is not None else up, up)) - 5
             last = None
-            for ym, s, sx, room in side:  # 下から順。重なる分は 1 段ずらし、ずらせなければ省く（表にある）
+            for ym, s, sx, room in side:
                 ty = ym if last is None else max(min(ym, last - 10), MT + 8)
                 if text_w(s, 9) <= room and (last is None or last - ty >= 10) and ty - top_label >= 10:
                     marks.append(f'<text x="{sx:.1f}" y="{ty:.1f}" class="seg side" text-anchor="start">{esc(s)}</text>')
@@ -243,7 +234,6 @@ def bar_chart(cols, series, unit, title, total=None, total_name="合計", dec=No
 
 
 def _line_paths(pts, color, fx):
-    """折れ線の path。fx のとき、右の列が予想・計画の区間だけ破線。"""
     if len(pts) < 2:
         return []
     if not fx:
@@ -274,8 +264,6 @@ def _line_paths(pts, color, fx):
 
 
 def line_chart(cols, series, unit, title, dec=None, fx=False):
-    """折れ線。値はすべての点に付ける。同じ期で重なるときは上下に振り分け、置けなければ省く（表にある）。
-    fx のとき予想・計画へ入る区間は破線で点は白抜き。縦軸は 0 を起点にしない。"""
     colors = [SERIES[i % len(SERIES)] for i in range(len(series))]
     n = len(cols)
     band = (W - ML - MR) / n
@@ -319,12 +307,10 @@ def line_chart(cols, series, unit, title, dec=None, fx=False):
 
 
 def decimals(rows):
-    """行の値の表記の小数の桁（いちばん多いもの）。"""
     return max((d._decimals(str(v)) for r in rows for v in (r.get("values") or []) if v not in (None, "")), default=0)
 
 
 def charts_for(table):
-    """表からグラフを組み立てる（無ければ空）。"""
     cols = table.get("cols") or []
     rows = table.get("rows") or []
     idx = [i for i, c in enumerate(cols) if c.get("kind") in SERIES_KINDS]
@@ -355,8 +341,6 @@ def charts_for(table):
         used.update(row_key(c) for c, _ in data if c.get("of") and (c["of"] if "|" in c["of"] else c["of"] + "|null") == key)
         if len(out) >= 3:
             return out
-    # 内訳に使っていない行を、単位と指標の根（/ の前）ごとに棒（金額）・折れ線（率・為替）。
-    # 根が 1 行ずつのものは単位ごとに 3 本までまとめる（売上高と営業利益、各利益率など）。円（為替・1 株当たり）はまとめない
     rest = [(r, v) for r, v in data if row_key(r) not in used and not r.get("of")]
     groups = {}
     for r, v in rest:
@@ -395,7 +379,7 @@ def table_html(table):
         for i, c in enumerate(cols):
             raw = vals[i] if i < len(vals) else None
             v = num(raw)
-            s = "" if v is None else d.norm_text(str(raw)).strip().replace("-", "−")  # 表は資料の表記のまま（丸めない）
+            s = "" if v is None else d.norm_text(str(raw)).strip().replace("-", "−")
             if v is not None and c.get("kind") == "change" and v > 0 and not s.startswith("+"):
                 s = "+" + s
             cells.append(f"<td class=\"n\">{esc(s)}</td>")

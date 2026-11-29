@@ -1,10 +1,3 @@
-"""素材の月次量（material_monthly）の共通部分。統計ごとの取得は app/supply/estat.py（e-Stat API）と app/supply/meti.py（経産省 Excel）。
-
-- 対応表 config/supply/material_stats.json: 統計の品名・統計品目番号 → 素材 id
-- 生産動態統計は e-Stat（年報）と経産省 Excel（速報・確報）の両方から同じ source に書く。
-  revision（速報 1 < 確報 2 < 年報 3）が下がる上書きはしない
-設計は docs/jobs/supply.md。
-"""
 from __future__ import annotations
 
 import json
@@ -25,15 +18,13 @@ from ..models import MaterialMonthly, MaterialTradeCountry
 
 METRICS = ("production", "shipment", "inventory", "import", "export", "processing", "domestic_sales")
 REVISION_SOKUHO, REVISION_KAKUHO, REVISION_NENPO = 1, 2, 3
-# revision 照会と UPSERT をこの件数で切る。1 本の executemany で busy_timeout を超えない
 WRITE_CHUNK = 500
 SEIDOU_SOURCE = "seidou:{report}"
 TRADE_SOURCE = "trade"
 SEKIYU_SOURCE = "sekiyu"
 _CODE_RE = re.compile(r"^[0-9]{4,9}$")
-# 生産動態の単位。同じ素材の品目で 本 と 千本 が混ざる（タイヤ）。kg は貿易統計と同じ t にそろえる（ダイカスト・飲料缶）
 _SEIDOU_UNITS = {"千本": ("本", 1000.0), "kg": ("t", 0.001)}
-_ZERO = {"-", "(-)", "*-", "* -", "―", "－", "‐"}  # 皆無または該当なし
+_ZERO = {"-", "(-)", "*-", "* -", "―", "－", "‐"}
 
 
 class MappingError(ValueError):
@@ -49,7 +40,6 @@ def product_name(name: Any) -> str:
 
 
 def parse_num(raw: Any) -> float | None:
-    """数値。"-" 系は 0。秘匿 "X"、不詳 "…"、得られない "***"、空欄は None"""
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         return float(raw)
     s = unicodedata.normalize("NFKC", str(raw if raw is not None else "")).strip()
@@ -62,7 +52,6 @@ def parse_num(raw: Any) -> float | None:
 
 
 def product_groups(item: dict) -> list[list[str]]:
-    """`products` は品名の並び、または候補の並び（年や速報で品目の分け方が違うとき）。正規化した候補の並びで返す"""
     products = item.get("products") or []
     groups = products if products and all(isinstance(p, list) for p in products) else [products]
     return [[product_name(p) for p in g] for g in groups]
@@ -129,7 +118,6 @@ def validate_mapping(data: dict, material_ids: Iterable[str] | None = None) -> N
                     raise MappingError(f"trade {m}.{flow}: bad code {code!r}")
     seen_country: set[str] = set()
     for it in (data.get("trade") or {}).get("country_items") or []:
-        # 国合計は書かず国別だけ取る品目（原油など、国合計は石油統計が正）
         m = it.get("material")
         if known is not None and m not in known:
             raise MappingError(f"trade.country_items: unknown material {m}")
@@ -149,7 +137,6 @@ def validate_mapping(data: dict, material_ids: Iterable[str] | None = None) -> N
 
 
 def mapped_metrics(data: dict) -> list[tuple[str, str, str]]:
-    """対応表が書く (統計, 素材, 指標)。統計は seidou / sekiyu / trade"""
     seidou = data.get("seidou") or {}
     out = [("seidou", it.get("material"), metric)
            for it in seidou.get("items") or [] for metric in sorted(set((seidou.get("metrics") or {}).values()))]
@@ -199,7 +186,6 @@ class CountryRow:
 
 
 class SeidouRecord(NamedTuple):
-    """生産動態統計の 1 セル。表の形（e-Stat / Excel）によらない"""
     report: str
     product: str
     metric: str
@@ -210,11 +196,6 @@ class SeidouRecord(NamedTuple):
 
 def seidou_rows(records: Iterable[SeidouRecord], *, items: list[dict], metrics: dict[str, str],
                 revision: int, origin: str) -> tuple[list[Row], list[str]]:
-    """品名の値を素材ごとに足す。(行, 警告)
-
-    素材ごとに、候補のうち品名が全部その表にある最初の並びを使う（無ければ警告して書かない）。
-    その並びの品名が 1 つでも欠けた月（秘匿・不詳）は書かない（過小な合計で系列が跳ねるのを避ける）。
-    """
     records = [r for r in records if r.metric in metrics]
     present: dict[str, set[str]] = defaultdict(set)
     for r in records:
@@ -257,11 +238,6 @@ def seidou_rows(records: Iterable[SeidouRecord], *, items: list[dict], metrics: 
 
 def sekiyu_rows(cells: Iterable[Any], *, items: list[dict], kind: str, revision: int,
                 origin: str) -> tuple[list[Row], list[str]]:
-    """石油統計のセル（block, column, unit, month, raw）→ 行。kind は nenpo / kakuho / sokuho。
-
-    blocks を足す（ジェット燃料油 + 灯油 など）。1 つでも欠けた月は書かない。
-    column は候補の並びでもよい（年報の表題は年で語順が違う）。月ごとに値のある最初の候補を使う。
-    """
     index: dict[tuple[str, str, str], tuple[Any, str]] = {}
     for c in cells:
         index.setdefault((product_name(c.block), product_name(c.column), c.month), (c.raw, c.unit))
@@ -296,7 +272,6 @@ def sekiyu_rows(cells: Iterable[Any], *, items: list[dict], kind: str, revision:
 
 
 def summarize_warnings(warnings: list[str]) -> list[str]:
-    """素材ごとに 1 行。秘匿などで書かなかった月の数と例"""
     by: dict[str, list[str]] = defaultdict(list)
     for w in warnings:
         by[w.split()[0]].append(w)
@@ -304,7 +279,6 @@ def summarize_warnings(warnings: list[str]) -> list[str]:
 
 
 def prune_unmapped(db: Session, data: dict) -> int:
-    """対応表から外れた (素材, 指標, 統計) の行を消す。素材の統計を付け替えたとき古い統計の行が残らないように"""
     keep = {(m, metric, section) for section, m, metric in mapped_metrics(data)}
 
     def section(source: str) -> str:
@@ -333,18 +307,12 @@ def _commit(db: Session) -> None:
 
 
 def _upsert_chunks(db: Session, model, payload: list[dict]) -> None:
-    """短いトランザクションで UPSERT。locked は run_sqlite_write が補助で再試行する。"""
     for i in range(0, len(payload), WRITE_CHUNK):
         chunk = payload[i:i + WRITE_CHUNK]
         run_sqlite_write(db, lambda chunk=chunk: upsert(db, model, chunk, commit=False))
 
 
 def write_rows(db: Session, rows: list[Row]) -> int:
-    """UPSERT。保存済みより revision が低い行は書かない（確報を速報で上書きしない）。書いた行数
-
-    revision 照会は読んですぐ commit する。SELECT のまま INSERT すると、別接続が
-    書き込みロックを持ったときに昇格待ちで busy_timeout まで database is locked になる。
-    """
     if not rows:
         return 0
     _commit(db)
@@ -362,7 +330,6 @@ def write_rows(db: Session, rows: list[Row]) -> int:
 
 
 def write_country_rows(db: Session, rows: list[CountryRow]) -> int:
-    """国別の UPSERT。write_rows と同じく revision が下がる上書きはしない。書いた行数"""
     if not rows:
         return 0
     _commit(db)

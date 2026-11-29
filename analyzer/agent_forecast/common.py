@@ -1,8 +1,3 @@
-"""対象（銘柄 × 決算期）の設定と、決算期の日付計算。
-
-設定は targets/<id>.json。作業フォルダは既定で /workspace/forecast-exp/<id>/。
-"""
-
 from __future__ import annotations
 
 import calendar

@@ -1,17 +1,3 @@
-"""決算短信の表紙を tanshin_covers に書く（KAB-325）。
-
-使い方:
-  python jobs/market/tanshin_covers.py --code 7203 --dry-run
-  python jobs/market/tanshin_covers.py --code 7203
-  python jobs/market/tanshin_covers.py --limit 20
-  python jobs/market/tanshin_covers.py --days 3
-
-表はデプロイの jobs/migrate.py が作る。ここでは作らない。
-各社の最新の決算短信を1行書く。disclosure_no が主キーなので、次の短信が来ても前の行は残る。
---days N は今日(JST)から遡る日数（当日を含む）に決算短信を出した会社。毎時の短信の取り込みのあとに 1、日次 cron は 3。
-初回は --days を 1 四半期より長くして手で一度（どの会社も最新の短信が入る）。--all は無い。
-説明資料 PDF の保存と、ホームページからの探索は別 issue。
-"""
 from __future__ import annotations
 
 import argparse

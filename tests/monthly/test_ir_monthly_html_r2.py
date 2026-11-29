@@ -1,4 +1,3 @@
-"""ir_monthly_html_r2 の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import io
@@ -242,7 +241,6 @@ def test_hash_skip_and_reparse(tmp: Path) -> None:
 
 
 def test_hash_skip_refreshes_stale_sidecar(tmp: Path) -> None:
-    """同じ HTML でも古い sidecar（上期・ブランド無し）は現行パーサで書き直す。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "stale_sidecar" / "monthly"
@@ -702,7 +700,6 @@ def test_fetch_issuer_exhausted_404_stays_failed(tmp: Path) -> None:
 
 
 def test_run_persistent_429_does_not_fail_job(tmp: Path) -> None:
-    """1 社の永続 429 は skip。他社は保存し、failed=0 / exit=0。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "partial429"
@@ -1091,7 +1088,6 @@ SEKISUI_REDIRECT_SHELL = """
 
 
 def test_follow_re_uses_redirected_page_url_without_anchors() -> None:
-    """リダイレクト後の年 URL は <a> が無くても follow_re 候補。"""
     year = "https://www.sekisuihouse.co.jp/company/financial/order/orders_2026/"
     index = "https://www.sekisuihouse.co.jp/company/financial/order/"
     shell = "<html><body><h1>2026年：受注速報</h1></body></html>"
@@ -1230,7 +1226,6 @@ def _sekisui_issuer() -> HtmlIssuer:
 
 
 def test_follow_index_redirect_shell_then_year_then_month(tmp: Path) -> None:
-    """index が年ページへ 302。ホップ後の HTML に orders_20 の <a> が無い。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "sekisui_redirect"
@@ -1289,7 +1284,6 @@ def test_follow_index_redirect_shell_then_year_then_month(tmp: Path) -> None:
 
 
 def test_follow_index_redirect_final_url_without_canonical(tmp: Path) -> None:
-    """geturl() だけが年 URL。canonical も <a> も無いホップ後ページ。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "sekisui_final"
@@ -1482,7 +1476,6 @@ def test_brand_issuers_reject_foreign_page_without_sidecar() -> None:
 
 
 def test_7522_index_follows_js_location_to_fy2026() -> None:
-    """目次の最新年度は <a> ではなく location.href。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_7522" / "index-recent.html"
     html = decode_html_bytes(path.read_bytes())
     live = {i.code: i for i in load_html_registry(ROOT / "config" / "monthly" / "ir_monthly.json")}

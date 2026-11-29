@@ -1,8 +1,3 @@
-"""スマホのメニューが iOS Safari の枠をグレーにしない（KAB-317）。
-
-Safari 26 は画面上下端の fixed の background-color を枠の色にし、閉じても残す。
-メニューはヘッダーの下に流れで開き、fixed の幕やドロワーを置かない。
-"""
 from __future__ import annotations
 
 import re

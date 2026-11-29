@@ -1,4 +1,3 @@
-"""Q単独・決算 analytics と /api/earnings。合成デモは使わず、小さな Statement フィクスチャだけ。"""
 from __future__ import annotations
 
 import json
@@ -430,7 +429,6 @@ def _seed() -> None:
         ev = db.get(EarningsEvent, (CODE, date(2025, 11, 1)))
         if ev is None or ev.return_1d is None:
             _fail(f"earnings event {ev}")
-        # 15:00 は大引け（15:30）前なので当日の終値で買い、翌営業日の終値まで
         want = round((1002 / 1001 - 1) * 100, 2)
         if ev.return_1d != want:
             _fail(f"return_1d {ev.return_1d} != {want} base={ev.base_date} {ev.base_price}")

@@ -1,21 +1,3 @@
-"""TDnet 月次 PDF の `.pdf-ingest.json` を loopback FastAPI へ POST する。producer は触らない。
-
-sidecar は jobs/monthly/tdnet_monthly_pdf_sidecar.py が書く。POST の流れ（latest-per-code・sha256
-ledger・--force --only・--months）は jobs/monthly/ir_monthly_html_ingest.py と同じ。違いは次だけ:
-
-- 対象は `*.pdf-ingest.json`。ledger は HTML と別のファイル
-- POST の前に dry_run し、サーバの mapping（列ごとの暦年）が sidecar の `columns` と
-  一致しなければ POST しない（PDF の読み取りは推定なので二重に確かめる）
-- sidecar が一つも無い日は正常終了
-
-使い方:
-  python jobs/monthly/tdnet_monthly_pdf_ingest.py --dest /tmp/r2/monthly --dry-run
-  python jobs/monthly/tdnet_monthly_pdf_ingest.py --ledger /var/log/app/pdf_ingest_ledger.json
-  python jobs/monthly/tdnet_monthly_pdf_ingest.py --ledger /var/log/app/pdf_ingest_ledger.json --force --only 428A
-
-VPS cron (JST, after tdnet_monthly_pdf_sidecar.py 18:20 / 21:20): 18:30 / 21:30 with
-  --ledger /var/log/app/pdf_ingest_ledger.json
-"""
 from __future__ import annotations
 
 import argparse
@@ -45,14 +27,12 @@ LABEL = "tdnet_monthly_pdf_ingest"
 
 
 def mapping_columns(months: tuple[int, ...], mapping: Mapping[str, int] | list[dict[str, int]]) -> list[str]:
-    """応答の mapping（一意月は {月: 年}、重複時は列順の配列）→ 列ごとの YYYY-MM。"""
     if isinstance(mapping, list):
         return [f"{int(x['year']):04d}-{int(x['month']):02d}" for x in mapping]
     return [f"{int(mapping[str(m)]):04d}-{m:02d}" for m in months]
 
 
 def check_columns(client: HttpClient, origin: str, s: Sidecar) -> str | None:
-    """dry_run の mapping が sidecar の columns と同じか。違えば理由を返す。"""
     if not s.columns or len(s.columns) != len(s.months):
         return "sidecar の columns が months と合わない"
     body: dict[str, Any] = ingest_body(s)

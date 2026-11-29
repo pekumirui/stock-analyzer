@@ -20,7 +20,7 @@ const rkElapsedTxt = r => r.next_disclosed_date
 let rkData = null;
 let rkDir = "up";
 let rkSub = "perf";
-let rkShot = null;   // X に投稿する画像（Promise<Blob>）。共有はクリックの中で呼ぶので先に作っておく
+let rkShot = null;
 let rkSeq = 0;
 
 function rankingSubRoute(){
@@ -190,7 +190,6 @@ async function rkShare(){
   const n = Math.min(view.length, RK_SHOT_ROWS);
   const text = rkPost(rkData, n);
   const file = new File([blob], `earnings-perf-${rkDir}-${rkData.month}.png`, {type: "image/png"});
-  // スマホは共有シートで画像ごと X へ。PC は画像を保存して X の投稿画面を開く（画像は手で添付）
   const touch = matchMedia("(pointer: coarse)").matches;
   if(touch && navigator.canShare && navigator.canShare({files: [file]})){
     try { await navigator.share({files: [file], text}); } catch(e) {}

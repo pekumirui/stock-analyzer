@@ -116,7 +116,7 @@ def post_webhook(url: str, payload: dict[str, str], timeout: float = 10) -> None
             "User-Agent": "stock-analyzer-cicd",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 (https のみ)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
         resp.read()
 
 
@@ -132,7 +132,6 @@ def notify(
     out=None,
     err=None,
 ) -> int:
-    """Send or print the payload. Always returns 0. Never writes webhook to out/err."""
     out = sys.stdout if out is None else out
     err = sys.stderr if err is None else err
     text = build_text(kind, sha, subject, run_url, results=results)

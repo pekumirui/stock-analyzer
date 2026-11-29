@@ -1,4 +1,3 @@
-"""イオン北海道。当年の企業計。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

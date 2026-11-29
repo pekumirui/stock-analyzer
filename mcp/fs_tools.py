@@ -1,8 +1,3 @@
-"""Read-only file tools for the stock-analyzer MCP (data/ and /var/log/app).
-
-No write/delete/exec. Roots are allowlisted aliases. Paths are realpath'd and
-must stay inside the resolved root. A denylist is applied on top.
-"""
 from __future__ import annotations
 
 import base64
@@ -118,7 +113,6 @@ def _rel_parts(raw: Any) -> tuple[str, ...]:
         raise ValueError("invalid path")
     if s.startswith("/") or s.startswith("\\"):
         raise ValueError("path must be relative")
-    # Windows drive / UNC — never a relative path under the allowlisted root
     if len(s) >= 2 and s[1] == ":":
         raise ValueError("path must be relative")
     parts: list[str] = []
@@ -167,7 +161,6 @@ def _prefix_denied(path: Path) -> bool:
 
 
 def resolve_fs_path(alias: str, rel: Any) -> Path:
-    """Resolve a user path against an allowlisted root. Rejects escapes."""
     alias = parse_root(alias)
     parts = _rel_parts(rel)
     root = root_dir(alias)
@@ -380,8 +373,6 @@ def tool_fs_list(args: dict[str, Any]) -> str:
 def _open_readonly(path: Path):
     flags = os.O_RDONLY
     nofollow = getattr(os, "O_NOFOLLOW", 0)
-    # Open the realpath'd file; O_NOFOLLOW still helps if the last component
-    # was swapped for a symlink between resolve and open.
     if nofollow:
         flags |= nofollow
     try:

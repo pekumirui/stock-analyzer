@@ -1,16 +1,3 @@
-"""EDINET 公開買付けの書類（240〜340）→ edinet_tender_offer_docs / edinet_tender_offers。
-
-EDINET_API_KEY が要る。入口は edinet_documents（先に jobs/edinet/edinet_documents.py）。
-
-使い方:
-  python jobs/edinet/edinet_tender_offers.py --limit 100               # 新しい書類から 100 件（cron）
-  python jobs/edinet/edinet_tender_offers.py --from 2026-10-01 --to 2026-10-15
-  python jobs/edinet/edinet_tender_offers.py --retry-failed --limit 100
-  python jobs/edinet/edinet_tender_offers.py --refresh-only            # 案件の表の作り直しだけ
-
-届出書・報告書・意見表明は XBRL を 1 回ダウンロード（1〜3 秒）。撤回届出書・対質問回答報告書などは
-一覧のメタデータだけ。ZIP は残す（docs/jobs/edinet.md「書類の ZIP」）。設計は docs/jobs/edinet.md「公開買付け」。
-"""
 from __future__ import annotations
 
 import argparse

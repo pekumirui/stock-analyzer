@@ -1,4 +1,3 @@
-"""Read-only MCP file tools: allowlist, denylist, traversal, truncation."""
 from __future__ import annotations
 
 import json
@@ -350,7 +349,7 @@ def test_fs_denylist_and_deny_prefixes(tmp_path: Path) -> None:
 
 def test_fs_truncation_returns_total_size(tmp_path: Path) -> None:
     data, logs = _layout(tmp_path)
-    payload = ("abcdefghij" * 20 + "\n") * 10  # 2100 bytes
+    payload = ("abcdefghij" * 20 + "\n") * 10
     (data / "big.txt").write_text(payload, encoding="utf-8")
     env = _Env(data, logs, MCP_FS_MAX_BYTES="64")
     try:

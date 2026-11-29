@@ -1,4 +1,3 @@
-"""ＷＡＳＨハウス。全店の月次。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

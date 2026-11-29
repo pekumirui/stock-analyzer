@@ -1,8 +1,3 @@
-"""決算発表予定。発表ログを畳んで、その日のカードにする。
-
-現在の予定は (code, fq) で pub_date が最新の行。未定は sch_date NULL。
-営業日ではなく暦日。土曜の PubDate も改定になる。
-"""
 from __future__ import annotations
 
 import calendar
@@ -21,12 +16,10 @@ from .jquants import JQuantsClient
 from ..models import EarningsDateFetch, EarningsDatePub, Stock
 
 _CODE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]$")
-# 2月は 0299 だけが月末。他の月は暦の最終日を月期にする。うるう年は関係ない。
 _MONTH_END = {m: calendar.monthrange(2023, m)[1] for m in range(1, 13)}
 
 
 class FQName(Enum):
-    """Wire の FQName。4Q と 5Q は短信の期で、予定の期ではない。"""
     Q1 = "1Q"
     Q2 = "2Q"
     Q3 = "3Q"
@@ -38,12 +31,10 @@ _FQ_ORDER = {FQName.Q1: 0, FQName.Q2: 1, FQName.Q3: 2, FQName.FY: 3}
 
 @dataclass(frozen=True)
 class FiscalMonthDay:
-    """発表時点の FYE。4桁。0299 は 2月末で、日付ではない。"""
     raw: str
 
     @staticmethod
     def parse(raw: str) -> FiscalMonthDay | None:
-        """0299、または月 1-12 かつ日 1-31 の MMDD。それ以外は None。"""
         if not isinstance(raw, str) or len(raw) != 4 or not raw.isdigit():
             return None
         if raw == "0299":
@@ -56,7 +47,6 @@ class FiscalMonthDay:
 
     @property
     def label(self) -> str:
-        """0299 は 2月末。2月以外の月末は N月期。それ以外は M/D。"""
         if self.raw == "0299":
             return "2月末"
         month = int(self.raw[:2])
@@ -68,7 +58,6 @@ class FiscalMonthDay:
 
 @dataclass(frozen=True)
 class Pub:
-    """発表 1 件。sch_date の None は未定であり、項目の欠測ではない。"""
     code: str
     fq: FQName
     pub_date: date
@@ -79,7 +68,6 @@ class Pub:
 
 @dataclass(frozen=True)
 class Schedule:
-    """今有効な (code, fq)。sch_date は実在する日。"""
     code: str
     fq: FQName
     fye: FiscalMonthDay
@@ -88,10 +76,6 @@ class Schedule:
 
 
 def fiscal_year_end(fq: FQName, fye: FiscalMonthDay, sch_date: date) -> date:
-    """発表対象の四半期を含む事業年度の期末。
-
-    予定の FYE は月日だけなので、sch_date より前で最後に終わった当該四半期から年を決める。
-    """
     month = int(fye.raw[:2])
     day = 31 if fye.raw == "0299" else int(fye.raw[2:])
     back = (3 - _FQ_ORDER[fq]) * 3
@@ -116,7 +100,6 @@ class PeriodView:
 
 @dataclass(frozen=True)
 class ScheduledIssuer:
-    """一覧の 1 行。periods は 1Q, 2Q, 3Q, FY の順。"""
     code: str
     name: str
     periods: tuple[PeriodView, ...]
@@ -134,7 +117,6 @@ class Cell:
 
 @dataclass(frozen=True)
 class ActualMonth:
-    """その月の短信。予定は知らない。api が組み立てる。"""
     counts: Mapping[date, int]
     codes_on_today: frozenset[str]
 
@@ -147,7 +129,6 @@ class DayBoard:
 
 
 def _as_date(raw: object) -> date | None:
-    # 3.11 以降の fromisoformat は 20260920 も日付にする。ワイヤは YYYY-MM-DD。
     if not isinstance(raw, str) or len(raw) != 10 or raw[4] != "-" or raw[7] != "-":
         return None
     try:
@@ -157,10 +138,6 @@ def _as_date(raw: object) -> date | None:
 
 
 def parse_pub(wire: dict) -> Pub | None:
-    """読めなければ None。PubDate, SchDate, FQName, FYE, Code, CoName。CoNameEn は捨てる。
-
-    SchDate が空文字なら sch_date は None。欠測や日付でない SchDate は行ごと捨てる。
-    """
     if not isinstance(wire, dict):
         return None
     pub_date = _as_date(wire.get("PubDate"))
@@ -191,11 +168,6 @@ def parse_pub(wire: dict) -> Pub | None:
 
 
 def fold_current(pubs: Sequence[Pub]) -> tuple[Schedule, ...]:
-    """(code, fq) ごとに最新の pub_date。その sch_date が None なら予定に残さない。
-
-    名前は Pub.co_name。load_current がマスタにあれば stocks.name に替える。
-    FYE は勝った発表のものだけ。同じコードの別 fq は両方残る。
-    """
     best: dict[tuple[str, FQName], Pub] = {}
     for pub in pubs:
         key = (pub.code, pub.fq)
@@ -217,11 +189,6 @@ def visible_schedules(
     schedules: Sequence[Schedule],
     actual_codes: frozenset[str],
 ) -> tuple[Schedule, ...]:
-    """過去は空。未来はその日の全部。今日は actual_codes に無いコード。
-
-    actual_codes は今日の開示銘柄だけ。他の日は空集合を渡す。
-    引き算はコード単位。(code, fq) では引かない。
-    """
     if day < today:
         return ()
     picked = tuple(s for s in schedules if s.sch_date == day)
@@ -231,11 +198,6 @@ def visible_schedules(
 
 
 def kind_of(day: date, today: date, has_actuals: bool, has_pending: bool) -> DayKind:
-    """過去は空でも actual。未来は空でも scheduled。
-
-    今日が mixed なのは両方あるときだけ。今日でどちらも無いときは scheduled。
-    画面の文言は 予定なし になる。
-    """
     if day < today:
         return "actual"
     if day > today:
@@ -248,7 +210,6 @@ def kind_of(day: date, today: date, has_actuals: bool, has_pending: bool) -> Day
 
 
 def group_issuers(rows: Sequence[Schedule]) -> tuple[ScheduledIssuer, ...]:
-    """コードごとに 1 行。期は FQName の順。銘柄はコード順。"""
     by: dict[str, list[Schedule]] = {}
     for row in rows:
         by.setdefault(row.code, []).append(row)
@@ -266,10 +227,6 @@ def cells_for_month(
     actuals: ActualMonth,
     current: Sequence[Schedule],
 ) -> dict[date, Cell]:
-    """事実がある日だけ。n も pending も 0 の日は入れない。
-
-    current はその月の sch_date に限ってあり、REIT も除いてある。
-    """
     days = set(actuals.counts) | {s.sch_date for s in current}
     out: dict[date, Cell] = {}
     for day in sorted(days):
@@ -303,11 +260,6 @@ def board_for_day(
     actual_rows: Sequence[dict],
     schedules: Sequence[Schedule],
 ) -> DayBoard:
-    """actual_rows は code を持つ。過去と今日はそのまま返す。
-
-    未来は actual_rows を捨てる。過去は予定を捨てる。
-    今日は actual_rows にいるコードの予定を落とす。
-    """
     if day > today:
         issuers = group_issuers(visible_schedules(day, today, schedules, frozenset()))
         return DayBoard("scheduled", (), issuers)
@@ -323,18 +275,12 @@ def board_for_day(
 
 
 def days_to_fetch(today: date, known: set[date], lookback_days: int) -> list[date]:
-    """台帳に無い暦日に、今日と昨日を足す。昨日は台帳にあっても取り直す。"""
     start = today - timedelta(days=lookback_days)
     window = {start + timedelta(days=i) for i in range(lookback_days + 1)}
     return sorted((window - known) | {today - timedelta(days=1), today})
 
 
 def ingest_pub_date(db: Session, jq: JQuantsClient, pub_date: date) -> int:
-    """取得して UPSERT し、台帳と一緒に commit する。書いた行数を返す。
-
-    頼んだ日と pub_date が違う行は捨てる。同じ (code, fq, pub_date) は後勝ち。
-    空の応答でも台帳に n=0 を書く。HTTP の失敗は書く前に上がる。
-    """
     wire = jq.fins_earnings_date(pub_date.isoformat())
     dedup: dict[tuple[str, FQName, date], Pub] = {}
     skipped = 0
@@ -364,7 +310,6 @@ def ingest_pub_date(db: Session, jq: JQuantsClient, pub_date: date) -> int:
 
 
 def sync(db: Session, today: date, *, lookback_days: int | None = None) -> int:
-    """fins earnings-date を叩いた回数。指標は触らない。クライアントはここで開く。"""
     span = config.EARNINGS_DATE_LOOKBACK_DAYS if lookback_days is None else lookback_days
     start = today - timedelta(days=span)
     known = {
@@ -387,13 +332,6 @@ def sync(db: Session, today: date, *, lookback_days: int | None = None) -> int:
 
 
 def load_current(db: Session, sch_from: date, sch_to: date) -> list[Schedule]:
-    """(code, fq) で最新の発表だけを取り、その sch_date が範囲内のものを残す。
-
-    移動前の日が戻らないよう、範囲内の行でも最新の発表でなければ捨てる。
-    発表ログは 5 年分あるので畳むのは SQL 側。全件を Python に載せない。
-    REIT は読むときに落とす。stocks に無いコードは残す。
-    名前はマスタにあれば stocks.name。
-    """
     newer = aliased(EarningsDatePub)
     latest = ~(select(1).where(
         newer.code == EarningsDatePub.code,
@@ -440,7 +378,6 @@ def load_current(db: Session, sch_from: date, sch_to: date) -> list[Schedule]:
 
 
 def _ledger_ready(db: Session, today: date) -> bool:
-    """[today - lookback, today] の暦日が全部 fetches にある。"""
     start = today - timedelta(days=config.EARNINGS_DATE_LOOKBACK_DAYS)
     need = (today - start).days + 1
     got = db.query(func.count(EarningsDateFetch.pub_date)).filter(
@@ -461,7 +398,6 @@ def _issuer_json(issuer: ScheduledIssuer) -> dict:
 def month_payload(
     db: Session, month: str, today: date, actuals: ActualMonth,
 ) -> dict[str, dict]:
-    """ISO 日付から {kind, n}。pending は 0 より大きいときだけ。"""
     year_s, month_s = month.split("-")
     start = date(int(year_s), int(month_s), 1)
     if start.month == 12:
@@ -479,10 +415,6 @@ def month_payload(
 
 
 def day_payload(db: Session, day: date, today: date, actual_rows: list[dict]) -> dict:
-    """{kind, actuals, scheduled}。予定を読むのは day >= today のときだけ。
-
-    台帳が lookback を埋める前の未来には ready false を付ける。画面は空なら 予定未取得。
-    """
     schedules = load_current(db, day, day) if day >= today else []
     board = board_for_day(day, today, actual_rows, schedules)
     codes = {row["code"] for row in board.actuals} | {issuer.code for issuer in board.scheduled}

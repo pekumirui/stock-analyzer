@@ -1,4 +1,3 @@
-"""ライフコーポレーション。月次の売上表。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

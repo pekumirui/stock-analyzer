@@ -1,4 +1,3 @@
-"""KAB-34: momentum backtest のヘルパ切り出しが数値結果を変えないこと。"""
 from __future__ import annotations
 
 import importlib.util
@@ -28,12 +27,10 @@ bt = load_backtest()
 
 
 def pre_q1_strong_quintiles(form_ex: pd.Series):
-    """改名前の inline qcut（labels=False + 1、強い順）。"""
     return pd.qcut(form_ex.rank(method="first", ascending=False), 5, labels=False) + 1
 
 
 def pre_newey_west_t(values: np.ndarray) -> float:
-    """改名前の stats() 内 HAC ループ。"""
     n = len(values)
     mean = values.mean()
     x = values - mean
@@ -115,7 +112,6 @@ def pre_stats(monthly: pd.DataFrame) -> dict[str, float]:
 
 
 def synthetic_market() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
-    """改名前に数値を固定した合成パネル（seed=0）。"""
     idx = pd.bdate_range("2022-01-03", "2023-10-12")
     codes = [f"{i:04d}0" for i in range(1, 11)]
     rng = np.random.default_rng(0)

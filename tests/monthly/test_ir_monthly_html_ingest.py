@@ -1,4 +1,3 @@
-"""ir_monthly_html_ingest の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import io
@@ -37,8 +36,6 @@ MARCH_FY_MONTHS = (4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3)
 
 @dataclass(frozen=True)
 class MappingCase:
-    """FakeClient が返す POST 応答の元。年の割当そのものは test_monthly_ingest で見る。"""
-
     code: str
     as_of: date
     months: tuple[int, ...]

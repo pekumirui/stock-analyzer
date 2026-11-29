@@ -1,5 +1,3 @@
-"""月次の行（element）の作成・unit 変更・削除と、値の訂正（values）。"""
-
 from fastapi import APIRouter, Body, Depends, Response
 from sqlalchemy.orm import Session
 
@@ -76,7 +74,6 @@ def put_element(code: str, year: str, payload: dict | None = Body(None),
     _require_stock(db, code)
     _get_table(db, code, year_i)
 
-    # 保存名は起動時に作り直さないので、unit を変えた行はここで新しい unit の正規名へ付け替える
     renamed = canonicalize_element_label(
         apply_issuer_aliases(
             code, canonicalize_element_label(element, unit, code), year=year_i,

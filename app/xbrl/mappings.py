@@ -1,4 +1,3 @@
-"""Load std_items / element mappings from YAML."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -40,7 +39,6 @@ def load_mapping_specs(config_dir: Path | None = None) -> list[dict]:
 
 
 def apply_mappings(db: Session, config_dir: Path | None = None) -> dict[str, int]:
-    """UPSERT YAML defs and delete mappings that disappeared from YAML."""
     std_specs = load_std_items_spec(config_dir)
     map_specs = load_mapping_specs(config_dir)
 

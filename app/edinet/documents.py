@@ -1,8 +1,3 @@
-"""EDINET 書類一覧（type=2）→ edinet_documents / edinet_list_days。
-
-設計は docs/jobs/edinet.md「書類一覧」。一意キーは (file_date, seq_number)。docID では引かない。
-ラッパーは Python 3.11+ なので型以外は関数の中で import する。
-"""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -21,10 +16,8 @@ if TYPE_CHECKING:
     from app.edinet_wrapper import DocumentEntry, DocumentList, EdinetClient
 
 JST = ZoneInfo("Asia/Tokyo")
-# EDINET の一覧は過去 10 年分まで（ラッパーの DATE_MAX_LOOKBACK_DAYS と同じ）
 MAX_LOOKBACK_DAYS = 10 * 365 + 7
 DEFAULT_WINDOW_DAYS = 7
-# 取下げで EDINET が元の行のメタデータを空にして返す。空で上書きしない列
 _KEEP_ON_NULL = (
     "code", "edinet_code", "sec_code", "jcn", "filer_name", "fund_code", "ordinance_code",
     "form_code", "doc_type_code", "period_start", "period_end", "submit_datetime",
@@ -34,7 +27,6 @@ _KEEP_ON_NULL = (
 
 
 def now_jst() -> datetime:
-    """JST の naive datetime（DB は JST naive で持つ）。"""
     return datetime.now(JST).replace(tzinfo=None)
 
 
@@ -47,8 +39,6 @@ def _naive_jst(dt: datetime | None) -> datetime | None:
 
 
 class CodeLookup:
-    """書類の提出者 → stocks.code。secCode を先に、無ければ EDINET コード経由。"""
-
     def __init__(self, stock_codes: set[str], edinet_to_sec: dict[str, str]):
         self.stock_codes = stock_codes
         self.edinet_to_sec = edinet_to_sec
@@ -109,7 +99,6 @@ def entry_row(entry: DocumentEntry, lookup: CodeLookup, fetched_at: datetime) ->
 
 
 def upsert_documents(db: Session, rows: list[dict]) -> None:
-    """UPSERT。_KEEP_ON_NULL の列は新しい値が NULL なら前の値を残す。"""
     if not rows:
         return
     table = EdinetDocument.__table__
@@ -134,14 +123,6 @@ def _is_event(row) -> bool:
 
 
 def apply_events(db: Session, doc_ids: set[str]) -> int:
-    """イベント行（取下げ・書類情報修正・不開示の開始/解除）を元の行の状態に反映する。
-
-    DB にある行から毎回決め直す（取り直しの順番に依らない）。
-    - 取下書（withdrawal=1, parentDocID=D）がある → D の元の行を withdrawal=2
-    - D の修正通知（edit=1）がある → D の元の行を edit=2
-    - D の不開示の最後のイベントが開始（1）→ 元の行を 2、解除（3）→ 0
-    NOTE(spec-gap): EDINET も元の行の状態を書き換えて返すが、元の日を取り直さないと見えない。
-    """
     if not doc_ids:
         return 0
     T = EdinetDocument
@@ -180,10 +161,6 @@ def apply_events(db: Session, doc_ids: set[str]) -> int:
 
 
 def event_targets(entries) -> set[str]:
-    """状態を決め直す docID。一覧の全書類と取下書の親。
-
-    元の日を取り直すと状態列は EDINET の値で上書きされるので、イベント行だけでなく全部見る。
-    """
     out = set()
     for e in entries:
         out.add(e.doc_id)
@@ -193,7 +170,6 @@ def event_targets(entries) -> set[str]:
 
 
 def is_finalized(day: date, process_datetime: datetime | None, fetched_at: datetime) -> bool:
-    """その日の一覧が確定か。EDINET の一覧作成時刻（無ければ取得時刻）が翌日以降なら確定。"""
     ref = _naive_jst(process_datetime) or fetched_at
     return ref.date() > day
 
@@ -225,12 +201,6 @@ def store_listing(db: Session, day: date, listing: DocumentList, lookup: CodeLoo
 
 def days_to_fetch(db: Session, today: date, start: date | None = None,
                   end: date | None = None, force: bool = False) -> list[date]:
-    """取る日。start 省略時は直近 DEFAULT_WINDOW_DAYS 日と、それより古い未確定の日。
-
-    手で取った過去の日に引っ張られないよう、既定は「最後に取った日の翌日から」にしない。
-    cron が 1 週間より長く止まったら --from で埋める。
-    force でなければ確定済みの日は飛ばす。未来日と 10 年より前は取らない。
-    """
     earliest = today - timedelta(days=MAX_LOOKBACK_DAYS)
     done = dict(db.execute(select(EdinetListDay.file_date, EdinetListDay.finalized)).all())
     if start is None:
@@ -268,7 +238,6 @@ def ingest_days(db: Session, client: EdinetClient, days: list[date], log=print) 
 
 
 def relink_codes(db: Session) -> int:
-    """code が空の行を、今の stocks / edinet_filers で付け直す（コードリスト更新の後）。"""
     n = db.execute(text(
         "UPDATE edinet_documents SET code = sec_code "
         "WHERE code IS NULL AND sec_code IN (SELECT code FROM stocks)"

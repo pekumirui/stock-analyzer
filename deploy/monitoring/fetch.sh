@@ -1,6 +1,4 @@
 #!/bin/bash
-# binaries.txt の arch に合う行を落として sha256 を照合し、DEST に取り出す。
-# 使い方: fetch.sh DEST [LIST]。一つでも照合に失敗したら DEST には何も入れずに exit 1。
 set -euo pipefail
 
 dest="${1:?usage: fetch.sh DEST [LIST]}"

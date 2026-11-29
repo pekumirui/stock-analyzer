@@ -1,4 +1,3 @@
-"""wiki.yml は GitHub ホステッドだけで、secret 未設定ならデプロイしない。"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -15,7 +14,6 @@ def _fail(msg: str) -> None:
 
 
 def _on(data: dict) -> dict:
-    """PyYAML 1.1 はキー `on` を真偽値 True にする。"""
     value = data.get("on", data.get(True))
     return value if isinstance(value, dict) else {}
 
@@ -87,7 +85,6 @@ def test_cicd_runners_and_ignores_md() -> None:
 
 
 def test_cicd_push_skips_test_but_still_deploys() -> None:
-    """push では test を省く。release / deploy は skipped の test を push のときだけ通す。"""
     jobs = yaml.safe_load(CICD.read_text(encoding="utf-8"))["jobs"]
     if jobs["test-shard"].get("if") != "github.event_name != 'push'":
         _fail("CI/CD test-shard job must be skipped on push only")
@@ -100,7 +97,6 @@ def test_cicd_push_skips_test_but_still_deploys() -> None:
             _fail(f"CI/CD {name} must accept a skipped test only on push")
         if "needs.lint.result == 'success'" not in cond:
             _fail(f"CI/CD {name} must require lint")
-        # skipped の needs があると、状態関数の無い if は評価されずに skipped になる
         if "always()" not in cond and "!cancelled()" not in cond:
             _fail(f"CI/CD {name} if needs a status function to run after a skipped test")
 

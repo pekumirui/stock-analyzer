@@ -22,8 +22,6 @@ log_line() {
   printf '%s %s\n' "$(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$log"
 }
 
-# 所要時間と終了コードを VictoriaMetrics（127.0.0.1）へ送る。送れなくてもジョブの結果は変えない。
-# CRON_METRICS_URL を空にすると送らない。
 started=$(date +%s)
 push_metrics() {
   local ec="$1"
@@ -50,7 +48,6 @@ fi
 
 cd "$APP_DIR" || { log_line "fail cron cwd exit=1"; finish 1; }
 
-# uvicorn の shebang は python3。デプロイ中に python だけ消える／無いことがある。
 py=""
 if [[ -x "$APP_DIR/.venv/bin/python3" ]]; then
   py="$APP_DIR/.venv/bin/python3"
@@ -62,9 +59,6 @@ else
   finish 127
 fi
 
-# バッチの CPU / IO を下げて API を優先する。無いコマンドは外す。
-# ionice -c3（idle）は使わない。書き込みロックを握ったまま待たされると
-# 月次 PUT などが busy_timeout に当たる。uvicorn / MCP はここでは起動しない。
 run_py=()
 if nice_bin=$(command -v nice 2>/dev/null); then
   run_py+=("$nice_bin" -n 10)

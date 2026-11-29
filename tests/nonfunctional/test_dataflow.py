@@ -1,4 +1,3 @@
-"""docs/DATA_FLOW.md を作る部品（tools/dataflow/）。SQL からテーブルを取る所、関数の参照グラフ、書き出し。"""
 from __future__ import annotations
 
 import json

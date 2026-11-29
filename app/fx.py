@@ -1,8 +1,3 @@
-"""Frankfurter ECB 日次レート（EUR ベース）とクロス換算。
-
-保存は quote 通貨の対 EUR だけ。任意ペアは 1 EUR あたりのレートの比で出す。
-休日・ECB 非公表日は指定日以前の直近営業日（as_of）を使う。
-"""
 from __future__ import annotations
 
 import re
@@ -28,7 +23,7 @@ RETRY_BACKOFF_SEC = (5, 10, 20, 40, 60, 60)
 
 
 class FxLookupError(ValueError):
-    """通貨・日付・欠損など、呼び出し側が直せる参照エラー。"""
+    pass
 
 
 def parse_ccy(raw: Any) -> str:
@@ -41,7 +36,6 @@ def parse_ccy(raw: Any) -> str:
 def parse_pair(
     pair: Any = None, base: Any = None, quote: Any = None,
 ) -> tuple[str, str]:
-    """USD/JPY 形式、または base と quote。返すのは大文字。"""
     if pair is not None and str(pair).strip():
         text = str(pair).strip().upper()
         m = PAIR_RE.fullmatch(text)
@@ -54,7 +48,6 @@ def parse_pair(
 
 
 def needed_quotes(base: str, quote: str) -> tuple[str, ...]:
-    """対EUR保存からクロスに必要な quote。EUR と同一通貨は不要。"""
     out: list[str] = []
     for ccy in (base, quote):
         if ccy != "EUR" and ccy not in out:
@@ -63,7 +56,6 @@ def needed_quotes(base: str, quote: str) -> tuple[str, ...]:
 
 
 def cross_rate(eur_rates: Mapping[str, float], base: str, quote: str) -> float:
-    """1 base = 戻り値 quote。eur_rates は 1 EUR あたりの各通貨。EUR は省略可。"""
     base_ccy = parse_ccy(base)
     quote_ccy = parse_ccy(quote)
     if base_ccy == quote_ccy:
@@ -99,7 +91,6 @@ def iter_date_chunks(start: date, end: date, chunk_days: int) -> Iterator[tuple[
 
 
 def parse_frankfurter_payload(payload: Mapping[str, Any]) -> dict[date, dict[str, float]]:
-    """単日・時系列のどちらも {date: {quote: rate}}。基準は EUR のみ。"""
     base = str(payload.get("base") or "").upper()
     if base and base != "EUR":
         raise RuntimeError(f"Frankfurter base must be EUR, got {base}")
@@ -144,8 +135,6 @@ def rows_from_series(series: Mapping[date, Mapping[str, float]]) -> list[dict]:
 
 
 class FrankfurterClient:
-    """api.frankfurter.app の時系列。キー不要。429 は指数バックオフ。"""
-
     def __init__(self, base_url: str | None = None, timeout: float = 60.0):
         if base_url is None:
             from . import config as _config
@@ -211,7 +200,6 @@ def ingest_range(
     chunk_days: int | None = None,
     commit: bool = True,
 ) -> dict[str, int]:
-    """期間を chunk して UPSERT。冪等。EUR 自身は書かない。"""
     from .db import upsert
 
     if end < start:
@@ -249,7 +237,6 @@ def resolve_start(
     start: date | None = None,
     today: date | None = None,
 ) -> date:
-    """バックフィルは 1999-01-04。差分は最終保存日（再 UPSERT のためその日を含む）。"""
     today = today or date.today()
     floor = FX_EARLIEST
     if start is not None:
@@ -271,7 +258,6 @@ def eur_rates_on(db: Session, as_of: date, quotes: Iterable[str] | None = None) 
 
 
 def as_of_date(db: Session, requested: date, quotes: tuple[str, ...]) -> date | None:
-    """requested 以前で、必要な quote が揃う最終日。quotes が空なら最終日。"""
     if not quotes:
         return db.execute(
             select(func.max(FxRate.date)).where(FxRate.date <= requested)
@@ -319,7 +305,6 @@ def pair_series(
     *,
     limit: int = 500,
 ) -> dict[str, Any]:
-    """期間内の公表日。非営業日は含めない。各点はその日のクロス。"""
     if end < start:
         raise FxLookupError("to must be on or after from")
     base_ccy, quote_ccy = parse_ccy(base), parse_ccy(quote)

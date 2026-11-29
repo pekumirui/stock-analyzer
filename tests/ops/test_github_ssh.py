@@ -1,4 +1,3 @@
-"""GitHub deploy SSH must use port 443, and VPS_DOMAIN debug must stay off bash stdin."""
 from __future__ import annotations
 
 import fcntl
@@ -690,7 +689,6 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="deploy-lock-") as raw:
         test_update_sh_busy_lock_exits_1(Path(raw))
     print("ok: github ssh port 443")
-
 
 
 if __name__ == "__main__":

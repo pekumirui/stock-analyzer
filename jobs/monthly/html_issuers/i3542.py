@@ -1,4 +1,3 @@
-"""ベガコーポレーション。当期の月次。前年期は採らない。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

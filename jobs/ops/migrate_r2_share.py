@@ -1,19 +1,3 @@
-"""FUSE の共有ツリーを data/ へコピーする。
-
-src も dest も消さない。dest にだけあるファイルは残す。
-同じサイズかつ同じ sha256 は書かない。中身が違うファイルは --force のときだけ置き換える。
-書き込みは sibling の `.part` に終えてから `Path.replace` する。途中で落ちても dest の完成ファイルは前の中身のまま。
-`.part` の sha256 が src と違うときは dest を置き換えない。
-`xbrl/_cache` は既定でコピーしない。外部コマンドは呼ばない。app は import しない。
-dest が FUSE 上、または src と同じ場所なら exit 2。src が無い・読めないときは exit 1。
-不一致は相対パスと src/dest の size・短い sha256 を 1 行ずつ出す。多いときは先頭 N 件と件数。
-`--list-mismatches` はコピーせず不一致だけ出して終わる。
-
-使い方:
-  python jobs/ops/migrate_r2_share.py
-  python jobs/ops/migrate_r2_share.py --src /home/stock/r2-share --dest /home/stock/stock-analyzer/data
-  python jobs/ops/migrate_r2_share.py --list-mismatches
-"""
 from __future__ import annotations
 
 import argparse

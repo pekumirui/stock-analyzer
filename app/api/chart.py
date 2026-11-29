@@ -1,5 +1,3 @@
-"""株価チャート /chart と /topix、決算後リターン /earnings-performance。"""
-
 import hashlib
 import json
 
@@ -21,7 +19,6 @@ def _px(v: float) -> float:
 
 
 def _etag_json(request: Request, body: dict) -> Response:
-    """中身のハッシュを ETag にして返す。合えば 304。足・移動平均はブラウザで作るので日足は一度だけ送る"""
     raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     headers = {"ETag": '"' + hashlib.sha256(raw).hexdigest()[:32] + '"',
                "Cache-Control": "private, no-cache"}

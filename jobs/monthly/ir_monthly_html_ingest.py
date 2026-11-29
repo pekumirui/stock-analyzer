@@ -1,19 +1,3 @@
-"""IR HTML の `.ingest.json` を loopback FastAPI へ POST する。producer は触らない。
-
-使い方:
-  python jobs/monthly/ir_monthly_html_ingest.py --dest /tmp/r2/monthly
-  python jobs/monthly/ir_monthly_html_ingest.py --dest /tmp/r2/monthly --only 2664
-  python jobs/monthly/ir_monthly_html_ingest.py --dest /tmp/r2/monthly --dry-run
-  python jobs/monthly/ir_monthly_html_ingest.py --ledger /var/log/app/html_ingest_ledger.json --force --only 3082 --months 2026-07,2026-08
-
---only は 4桁 (3082) でも 5桁の J-Quants コード (30820) でもよい。
---months は暦年の YYYY-MM。sidecar はそのまま送り、only_months でサーバに絞らせる。
---months の部分投入は ledger を更新しない。--force だけで sidecar 全体を送ったときは更新する。
-行の force（unit 上書き・類似名・yoy/number の別行）は --force のときだけ付ける。cron では付けない。
-
-VPS cron (JST, after ir_monthly_html_r2.py): 10:30 / 16:30 with
-  --ledger /var/log/app/html_ingest_ledger.json
-"""
 from __future__ import annotations
 
 import argparse
@@ -68,11 +52,11 @@ _FORCE_HINT_ERRORS = frozenset({
 
 
 class AsOfUnusable(ValueError):
-    """Selected sidecar as_of is still a known-bad class. Fail the run, do not skip."""
+    pass
 
 
 class MappingMismatch(ValueError):
-    """POST の mapping や GET years が sidecar・probe と食い違った。"""
+    pass
 
 
 class HttpClient(Protocol):
@@ -102,8 +86,6 @@ class LedgerEntry:
 
 
 class PostedLedger:
-    """Skip identity is sidecar bytes. Path rename with the same hash still skips."""
-
     def __init__(self, path: Path, entries: dict[str, LedgerEntry] | None = None) -> None:
         self.path = path
         self._entries = dict(entries or {})
@@ -182,7 +164,6 @@ def filename_ymd(path: Path) -> date | None:
 
 
 def rank_key(s: Sidecar) -> tuple[date, date]:
-    # Filename date first: 9948's older file has a larger (future) as_of.
     return (s.filename_date, s.as_of)
 
 
@@ -214,8 +195,6 @@ def ingest_body(
     months: frozenset[tuple[int, int]] | None = None,
     source: str = "ir_html",
 ) -> dict[str, Any]:
-    # force は reparse 後の unit 訂正（伸び率→yoy_pct 等）を人が通すときだけ。
-    # cron で常に付けると UNIT_CONFLICT / ELEMENT_SIMILAR_EXISTS / YOY_NUMBER_CONFLICT が効かない。
     rows = []
     for r in s.rows:
         if _is_prior_year_absolute(str(r.get("element") or "")):
@@ -237,7 +216,6 @@ def ingest_body(
 
 
 def parse_month_filter(tokens: Sequence[str]) -> frozenset[tuple[int, int]]:
-    """'2026-07,2026-08' やその繰り返しを (year, month) にする。"""
     raw_tokens: Sequence[str] = (tokens,) if isinstance(tokens, str) else tokens
     found: set[tuple[int, int]] = set()
     for token in raw_tokens:
@@ -322,10 +300,6 @@ def month_end(day: date) -> date:
 
 
 def assert_as_of_usable(as_of: date, today: date) -> None:
-    """Reject NEED_FY_END-class years and dates past the current JST month.
-
-    High bound is month-end(today), not today: 7416 as_of=2026-09-30 on 15 Sep is real.
-    """
     if as_of.year < 2015:
         raise AsOfUnusable(f"as_of {as_of.isoformat()} year < 2015")
     hi = month_end(today)
@@ -460,7 +434,6 @@ def assert_loopback_base(base_url: str) -> str:
 
 
 def written_years(updated: Sequence[Mapping[str, Any]]) -> set[int]:
-    """Years the API actually wrote. Mapping still names empty future months."""
     out: set[int] = set()
     for item in updated:
         y = item.get("year")
@@ -511,7 +484,6 @@ def post_ingest(
 
 
 def _check_only_months(code: str, updated: Sequence[Mapping[str, Any]], keep: frozenset[tuple[int, int]]) -> bool:
-    """False は列が一つも無い（ログ済み）。範囲外の updated は MappingMismatch。"""
     pairs = _updated_pairs(updated)
     outside = [pair for pair in pairs if pair not in keep]
     if outside:
@@ -662,8 +634,6 @@ def run(
     listdir: Callable[[str], list[str]] | None = None,
     source: str = "ir_html",
 ) -> int:
-    """pattern / label / registry / empty_ok / precheck は TDnet PDF の sidecar 用
-    （jobs/monthly/tdnet_monthly_pdf_ingest.py）。precheck が文字列を返したら POST しない。"""
     if force and not only:
         print("error: --force requires --only", flush=True)
         return 2

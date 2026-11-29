@@ -1,7 +1,3 @@
-"""tdnet_monthly_pdf_sidecar / tdnet_monthly_pdf_ingest。ネットワークにも pdftotext にも出ない。
-
-PDF の代わりに `pdftotext -layout` 相当の等幅テキストを置き、lines_from_layout で読む。
-"""
 from __future__ import annotations
 
 import io
@@ -41,7 +37,6 @@ def _pdf_text(
     extra_rows: list[str] | None = None,
     header: list[str] | None = None,
 ) -> str:
-    """428A 型: 会計年度 9〜8月、上期計と通期の列、未来の月は空。既存店は ▲ 付きの増減率。"""
     cols = header or FY_MONTHS
     lines = [
         "2026年8月期 月次売上速報",
@@ -64,7 +59,6 @@ def _pdf_text(
 
 
 def _cells(values: list[str], total: str = "") -> list[str]:
-    """9〜8月の値（足りない月は空）を上期計・通期の列込みの14列にする。"""
     months = values + [""] * (12 - len(values))
     return months[:6] + ["-" if total else ""] + months[6:] + [total]
 
@@ -335,7 +329,6 @@ UC_MONTHS = ["3月", "4月", "5月", "6月", "7月", "8月", "9月"]
 
 
 def _brand_block(title: str, sales: list[str], guests: list[str], prices: list[str], stores: list[str]) -> str:
-    """3557 型: 業態見出し + 同じ月見出し + 売上高/客数/客単価/対象店舗数。"""
     return "\n".join([
         title,
         _row("", UC_MONTHS),
@@ -382,7 +375,6 @@ def _brand_db_rows(last_month: int = 8) -> list[tuple[str, int, str, int, float]
 
 
 def test_same_skeleton_new_block_is_manual() -> None:
-    """3557: 前月と同じ見出し・行名の業態ブロックに今月の値があっても、黙って落とさず FormatChanged。"""
     prev = _brand_pdf(filled=6, extra=False)
     new = _brand_pdf(filled=7, extra=True)
     db = _db(_brand_db_rows())
@@ -408,7 +400,6 @@ def test_same_skeleton_new_block_is_manual() -> None:
 
 
 def test_blank_same_skeleton_block_stays_ready() -> None:
-    """新ブロックが全部 ー ならグリッドにならず、既存ブロックだけ投入する。"""
     n = len(UC_MONTHS)
     blank = _brand_pdf(filled=7, extra=False) + _brand_block(
         "（5）もつ焼てけ八業態",
@@ -604,7 +595,6 @@ def test_run_reports_manual() -> None:
 
 
 def test_run_reports_same_skeleton_new_block() -> None:
-    """3557 型: 同じ見出しの新ブロックは sidecar を書かず manual に理由を残す。"""
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path(raw)
         prev_name = "20260901_428A_テスト_8月度.pdf"

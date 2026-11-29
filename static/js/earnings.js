@@ -137,7 +137,7 @@ function drawEChart(ch, mark){
 }
 let earnDay="", earnToday="";
 let earnSector="", earnChipsOpen=false, earnView="cum";
-const CHIP_TOP = 5;  // 畳んだときに見せる業種の数 (「すべて」は別)
+const CHIP_TOP = 5;
 const sectorOf = r => r.sector33 || "未分類";
 const earnQs = new Set(["1Q","2Q","3Q","4Q"]);
 const q4 = q => /^(FY|4Q|5Q)$/.test(q||"") ? "4Q" : q;
@@ -402,7 +402,6 @@ async function loadDetail(row){
   renderRev($("#rev-tbl"), d && d.revisions,  d);
 }
 
-// 進捗率と修正履歴は予想で割る・予想を並べる表。短信の予想に売上総利益は無いので列を置かない
 const FC_MET = MET.filter(([k]) => k !== "gross_profit");
 function disc(iso){ if(!iso) return "–"; const [y,m,d]=iso.split("-"); return `${y.slice(2)}/${m}/${d}`; }
 function margin(v, k){

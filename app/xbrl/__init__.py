@@ -1,1 +1,1 @@
-"""TDnet XBRL parse / normalize layer."""
+pass

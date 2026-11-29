@@ -9,7 +9,6 @@ let stockDocKey = "";
 let stockAc = null;
 
 const STOCK_MAIN_DOC_TYPES = ["annual", "semiannual", "quarterly"];
-// ニュースの id。XBRL の回は x{xbrl_filings.id}、PDF から変換した回（KAB-164）は p{TDnet の docID}
 const stockNewsKey = f => f.source === "pdf" ? `p${f.disclosure_no}` : `x${f.id}`;
 const stockEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
@@ -255,7 +254,6 @@ function stockNewsAt(s){
   return m[2] ? `${m[1]} ${m[2]}` : m[1];
 }
 
-// 短信の行と説明資料の行。新しい順。説明資料のキーは d{decks の key}（x / p と重ならない）
 function stockNewsRows(filings, decks){
   const rows = [];
   for(const f of filings || []){
@@ -365,8 +363,6 @@ function showStockNewsDetail(f){
   showStockFiling(f);
 }
 
-// 原文の大きさ。fit = 画面の幅に合わせて縮める（指で拡大できる）/ mid = 0.75 倍（幅に合わせるより縮めない）/
-// actual = 原寸。はみ出す分は #st-doc が横スクロール
 const STOCK_ZOOM_KEY = "stock.zoom";
 const STOCK_ZOOMS = ["fit", "mid", "actual"];
 const STOCK_MID_SCALE = 0.75;
@@ -391,9 +387,6 @@ function fitAllStockFrames(){
   document.querySelectorAll("#st-doc iframe").forEach(fitStockFrame);
 }
 
-// 中で script は動かない（sandbox）。同じオリジンなので親から中身を測り、iframe を中身の幅と高さまで広げる。
-// iframe の中ではスクロールさせない（入れ子のスクロールは指で滑らせると引っかかる）。
-// 縮めるときは iframe を transform で縮め、外枠（.st-page）を縮めた後の大きさにする
 function fitStockFrame(frame){
   const page = frame.parentElement;
   try {
@@ -436,7 +429,6 @@ function mountFilingFrames(host, src, f){
     frame.title = doc.part === "summary" ? "サマリー" : doc.part === "pdf" ? "PDF から変換" : "添付資料";
     frame.onload = () => {
       fitStockFrame(frame);
-      // 高さ確定で縦スクロールバーが出ると #st-doc が縮む。次フレームでもう一度（KAB-175）
       requestAnimationFrame(() => fitStockFrame(frame));
     };
     frame.src = doc.url;
@@ -447,7 +439,6 @@ function mountFilingFrames(host, src, f){
   }
 }
 
-// スマホはスクロールでアドレスバーが出入りして resize が続く。高さを測り直すのは幅が変わったときだけ
 let stockFitWidth = window.innerWidth;
 let stockFitPending = false;
 window.addEventListener("resize", () => {
@@ -461,8 +452,6 @@ window.addEventListener("resize", () => {
   });
 });
 
-// 縦スクロールバーが出ると #st-doc の幅が約15px縮む。最初の onload ではまだバーが無く、
-// iframe が古い幅のまま .st-page の overflow:hidden で右端が切れる（KAB-175）
 const stDoc = $("#st-doc");
 let stockDocWidth = stDoc.clientWidth;
 let stockDocFitPending = false;
@@ -474,7 +463,6 @@ if(typeof ResizeObserver === "function"){
     requestAnimationFrame(() => {
       stockDocFitPending = false;
       const w = stDoc.clientWidth;
-      // 中のタブを切り替えて隠れた（幅 0）ときは測らない。また出たときに測る
       if(w === 0 || w === stockDocWidth) return;
       stockDocWidth = w;
       fitAllStockFrames();

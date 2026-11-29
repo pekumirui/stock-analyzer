@@ -1,9 +1,3 @@
-"""EDINET の XBRL（書類取得 API type=1）からテキストブロックの表と文を読む（KAB-79）。
-
-自己株券買付状況報告書・公開買付の書類は、数値の多くが表の形のテキストブロックにしか無い
-（CSV の type=5 では表がつぶれて 1 行の文になる）。インスタンス（XBRL/PublicDoc/*.xbrl）の
-テキストブロックを HTML として読み、行（セルの列）と文に分ける。設計は docs/jobs/edinet.md「自己株券買付状況報告書」。
-"""
 from __future__ import annotations
 
 import io
@@ -34,24 +28,20 @@ def nfkc(s: str | None) -> str:
 
 
 def squash(s: str | None) -> str:
-    """NFKC して空白を全部取る。行の見出しの比較用。"""
     return re.sub(r"\s+", "", nfkc(s))
 
 
 def edinet_doc_id(raw: str | None) -> str | None:
-    """EDINET の docID（S + 英数字 7）。空白・桁不足は None（末尾を推測しない）。"""
     s = squash(raw).upper()
     return s if _DOC_ID_RE.fullmatch(s) else None
 
 
 def is_dash(cell: str | None) -> bool:
-    """「－」「―」だけのセル（該当なし）。単位の（株）は無視する。"""
     s = re.sub(r"[（(][^）)]*[）)]", "", squash(cell))
     return bool(s) and all(ch in _DASHES for ch in s)
 
 
 def number(cell: str | None) -> Decimal | None:
-    """セルの最初の数（3,682 / 52.97 / 1,520,000（上限））。ダッシュ・空は NULL。"""
     s = nfkc(cell).replace("，", ",")
     if not s.strip() or is_dash(s):
         return None
@@ -70,7 +60,6 @@ def integer(cell: str | None) -> int | None:
 
 
 def jp_dates(s: str | None) -> list[date]:
-    """文の中の日付を順に（2026年８月６日、令和8年8月6日、2026年９月末日）。"""
     out = []
     for era, y, m, d in _DATE_RE.findall(nfkc(s)):
         year = 1 if y == "元" else int(y)
@@ -88,8 +77,6 @@ def jp_dates(s: str | None) -> list[date]:
 
 
 class _Blocks(HTMLParser):
-    """HTML → [("T", 行のリスト) | ("X", 文)]。表の中の表は外の表のセルの文字にする。"""
-
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.items: list[tuple[str, object]] = []
@@ -150,7 +137,6 @@ class _Blocks(HTMLParser):
 
 @dataclass
 class Block:
-    """1 つのテキストブロック。tables は表ごとの行、texts は表の外の文。"""
     items: list[tuple[str, object]] = field(default_factory=list)
 
     @property
@@ -162,11 +148,9 @@ class Block:
         return [v for k, v in self.items if k == "X"]
 
     def rows(self) -> list[list[str]]:
-        """全部の表の行をつなげたもの。"""
         return [r for t in self.tables for r in t]
 
     def text(self) -> str:
-        """表も含めた全文（セルは空白で区切る）。"""
         parts = []
         for k, v in self.items:
             parts.append(v if k == "X" else " ".join(" ".join(r) for r in v))
@@ -182,9 +166,8 @@ def parse_html(html: str) -> Block:
 
 @dataclass
 class Instance:
-    """XBRL インスタンス。facts はローカル名 → 最初の値（テキストブロックは HTML のまま）。"""
     facts: dict[str, str] = field(default_factory=dict)
-    name: str = ""                    # インスタンスのファイル名（jpcrp170000-sbr-001_… など）
+    name: str = ""
 
     def value(self, local: str) -> str | None:
         v = self.facts.get(local)
@@ -194,7 +177,6 @@ class Instance:
         return None if not v or is_dash(v) else v
 
     def block(self, *locals_: str) -> Block | None:
-        """最初に見つかったテキストブロック。無ければ None。"""
         for local in locals_:
             raw = self.facts.get(local)
             if raw is not None:
@@ -212,27 +194,20 @@ def _public_doc_html(content: bytes, pred, doc_id: str | None = None) -> list[st
 
 
 def honbun_html(content: bytes, doc_id: str | None = None) -> list[str]:
-    """type=1 の ZIP から本文 iXBRL（PublicDoc の honbun *_ixbrl.htm）全部。名前順。無ければ空。"""
     return _public_doc_html(
         content, lambda n: "honbun" in n and n.endswith("_ixbrl.htm"), doc_id)
 
 
 def ixbrl_html(content: bytes, doc_id: str | None = None) -> list[str]:
-    """type=1 の ZIP から PublicDoc の *_ixbrl.htm 全部（表紙含む）。名前順。無ければ空。"""
     return _public_doc_html(content, lambda n: n.endswith("_ixbrl.htm"), doc_id)
 
 
 def public_html(content: bytes, doc_id: str | None = None) -> list[str]:
-    """type=1 の ZIP から PublicDoc の HTML 全部（表紙・訂正事項・本文。iXBRL も含む）。名前順。
-
-    訂正事項は `PublicDoc/0001000_*.htm` のような非 iXBRL にだけある書類がある（S100YWV5）。
-    """
     return _public_doc_html(
         content, lambda n: n.lower().endswith((".htm", ".html")), doc_id)
 
 
 def read_instance(content: bytes, doc_id: str | None = None) -> Instance:
-    """type=1 の ZIP から XBRL/PublicDoc の .xbrl を読む。"""
     with zipfile.ZipFile(io.BytesIO(content)) as zf:
         names = [n for n in kept_names(doc_id, zf.namelist(), zf.read) if n.endswith(".xbrl") and "PublicDoc/" in n]
         if not names:
@@ -254,13 +229,11 @@ def read_instance(content: bytes, doc_id: str | None = None) -> Instance:
 
 @dataclass
 class DocMeta:
-    """docID ごとにまとめた edinet_documents。修正があれば修正の行（新しいメタデータ）を使う。"""
     doc: EdinetDocument
     gone: bool
 
 
 def doc_metas(db: Session, doc_types: tuple[str, ...]) -> dict[str, DocMeta]:
-    """書類種別の docID → DocMeta。メタデータは ope_datetime が新しい修正の行、無ければ元の行。"""
     T = EdinetDocument
     rows = db.scalars(select(T).where(T.doc_type_code.in_(doc_types))
                       .order_by(T.file_date, T.seq_number)).all()
@@ -271,7 +244,7 @@ def doc_metas(db: Session, doc_types: tuple[str, ...]) -> dict[str, DocMeta]:
         if r.withdrawal_status == "2" or r.disclosure_status == "2":
             gone.add(r.doc_id)
         if r.withdrawal_status == "1" or r.disclosure_status in ("1", "3"):
-            continue                    # 取下書・不開示の開始/解除の行はメタデータを持たない
+            continue
         cur = best.get(r.doc_id)
         if cur is None or (r.doc_info_edit_status == "1"
                            and (cur.doc_info_edit_status != "1"
@@ -289,7 +262,6 @@ def years_ago(day: date, years: int) -> date:
 
 
 def chain_root(doc_id: str, parent: dict[str, str | None]) -> str:
-    """parent をたどった大元。輪になっていたら止める。"""
     seen = {doc_id}
     cur = doc_id
     while parent.get(cur) and parent[cur] not in seen:

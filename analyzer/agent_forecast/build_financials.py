@@ -1,14 +1,3 @@
-"""短信 XBRL（IR Bank の get_disclosure の xbrl_facts）から financials.json を作る。
-
-入力: <root>/raw/xbrl/<stem>.json（設定の tanshin。stem は FY<YYYY-MM>_Q<1|2|3|FY>、YYYY-MM は決算期末）
-出力: 累計 PL・CF（開示どおり）、四半期単独（累計の差）、セグメント、期末 BS、会社予想。金額は百万円。
-
-  .venv/bin/python analyzer/agent_forecast/build_financials.py --target targets/6036_FY2026Q4.json
-
-同じ期の数字が複数の短信にあれば新しい短信（翌年の前年同期比較）を採る。
-数字が組み替えられた期は警告を出す。原価と販管費の区分変更なら設定の cost_reclass.from に境目の開示日を書く。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -51,8 +40,6 @@ def _mil(v: float) -> float:
 
 
 class Facts:
-    """1 本の短信の facts。財務諸表は非連結なら _NonConsolidatedMember、連結なら member なし。"""
-
     def __init__(self, facts: list[dict]) -> None:
         self.facts = facts
         ctxs = {f["context"] for f in facts}
@@ -126,7 +113,6 @@ def main() -> None:
         if is_fy:
             cur_ctxs, prior_ctxs, inst_ctxs = ["CurrentYearDuration"], ["Prior1YearDuration"], ["CurrentYearInstant"]
         else:
-            # 2024 年 4 月以降の中間期は半期報告の context 名（Interim…）になる
             cur_ctxs = ["CurrentYTDDuration", "InterimDuration"]
             prior_ctxs = ["Prior1YTDDuration", "Prior1InterimDuration"]
             inst_ctxs = ["CurrentQuarterInstant", "InterimInstant"]
@@ -177,7 +163,6 @@ def main() -> None:
         if len({v for _, v in versions}) > 1:
             print(f"注意: {fy_label(key[0])} {key[1]} の売上原価が組み替えられている {versions}")
 
-    # 四半期単独 = 累計の差。原価区分が違う累計どうしの差では原価・粗利・販管費を出さない
     standalone: list[dict] = []
     for fye in sorted({k[0] for k in cum}):
         prev: dict | None = None

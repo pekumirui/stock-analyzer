@@ -1,4 +1,3 @@
-"""EUR ベースのクロス換算・Frankfurter 取込・休日フォールバック。HTTP はフェイク。"""
 from __future__ import annotations
 
 import os

@@ -1,10 +1,3 @@
-"""サプライチェーンの素材マスタ（`config/supply/supply_chain.json`）の読込と検査。
-
-素材は有向グラフ。1 つの素材が複数の原料から合流する（PET 樹脂 ← エチレングリコール・テレフタル酸）。
-リサイクル資源（recycled）は flows の入力を持たず、使い終わった製品からの回収（returns）を別に持つ。
-returns は循環を作るので、flows の検査（循環なし）と画面の配置・祖先と子孫には使わない。
-画面仕様は `docs/screen/supply.md`。
-"""
 from __future__ import annotations
 
 import json
@@ -26,7 +19,6 @@ class SupplyChainError(ValueError):
 
 
 def validate_supply_chain(data: Any) -> dict[str, list]:
-    """素材と流れと回収を検査し、`{materials, flows, returns}` を返す。違反は SupplyChainError。"""
     if not isinstance(data, dict):
         raise SupplyChainError("top level must be an object")
     materials = data.get("materials")
@@ -115,7 +107,7 @@ def validate_supply_chain(data: Any) -> dict[str, list]:
 
 
 def _reject_cycles(children: dict[str, list[str]]) -> None:
-    state: dict[str, int] = {}  # 1=探索中, 2=済
+    state: dict[str, int] = {}
 
     def visit(node: str, path: list[str]) -> None:
         state[node] = 1
@@ -138,7 +130,6 @@ def load_supply_chain(path: Path = SUPPLY_CHAIN_PATH) -> dict[str, list]:
 
 @lru_cache(maxsize=1)
 def supply_graph() -> dict[str, list]:
-    """API 用。マスタは git 管理でデプロイ時に再起動するため、プロセス内で一度だけ読む。"""
     return load_supply_chain()
 
 
@@ -162,11 +153,6 @@ def _opt_str(obj: dict, key: str, where: str) -> str | None:
 
 
 def validate_companies(data: Any, material_ids: set[str]) -> dict[str, Any]:
-    """企業マスタを検査し、API の形にする。違反は SupplyChainError。
-
-    makes は明示の組と、能力表に載る組（出典は能力表の出典）の和。
-    parent は `parent_id`、無ければ 50% を超える出資者。
-    """
     if not isinstance(data, dict):
         raise SupplyChainError("top level must be an object")
     _keys(data, {"sources", "companies", "makes", "capacities", "trade"}, "top level")
@@ -200,7 +186,6 @@ def validate_companies(data: Any, material_ids: set[str]) -> dict[str, Any]:
         cid, name, status = c.get("id"), c.get("name"), c.get("status")
         if not isinstance(cid, str) or not _ID_RE.match(cid):
             raise SupplyChainError(f"bad company id: {cid!r}")
-        # ハッシュ #supply/<id> を素材と共有するので、素材の id とも重ならない
         if cid in by_id or cid in material_ids:
             raise SupplyChainError(f"duplicate id: {cid}")
         _keys(c, {"id", "name", "code", "status", "parent_id", "owners", "note", "source"}, cid)
@@ -325,7 +310,6 @@ def load_companies(path: Path = SUPPLY_COMPANIES_PATH) -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def supply_companies() -> dict[str, Any]:
-    """API 用。素材マスタと同じくプロセス内で一度だけ読む。"""
     return load_companies()
 
 
@@ -333,7 +317,6 @@ METRIC_ORDER = ("production", "shipment", "inventory", "import", "export", "proc
 
 
 def apparent_consumption(series: dict[str, dict[str, float]]) -> dict[str, float]:
-    """見掛け消費 = 生産 + 輸入 − 輸出 − 在庫の増加分。4 つと前月在庫が揃う月だけ（保存しない）"""
     need = ("production", "import", "export", "inventory")
     if not all(k in series for k in need):
         return {}
@@ -351,14 +334,6 @@ def apparent_consumption(series: dict[str, dict[str, float]]) -> dict[str, float
 
 def monthly_payload(rows: list[Any], material_id: str,
                     trade_months: dict[str, dict[str, int]] | None = None) -> dict[str, Any]:
-    """material_monthly の行 → {material_id, series: [{metric, unit, sources, points}]}。
-
-    points は [YYYY-MM, 値, revision]（1 速報 / 2 確報 / 3 年報）。見掛け消費の revision は材料の最小。
-    同じ指標に単位の違う行があれば（統計の取り方が違う）別の系列にする。
-    同じ指標・単位を複数の出典が持てば足す（ダイカスト 2560 + 鋳物 2550）。全部の出典がそろう月だけ。
-    trade_months は {指標: {公表済みの月: revision}}。貿易統計は 0 の月を保存しないので、
-    貿易だけの系列はその月を 0 で埋める（埋めないと 0 と未公表が区別できない）。
-    """
     cells: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
     sources: dict[tuple[str, str], set[str]] = {}
     for r in rows:
@@ -402,10 +377,6 @@ def _month_add(month: str, n: int) -> str:
 
 
 def country_payload(rows: list[Any], material_id: str, flow: str, months: int = 12) -> dict[str, Any]:
-    """material_trade_country の行 → 直近 months か月の相手国別の合計と割合。
-
-    期間は保存済みの最新月から遡る。単位が混ざれば最新月の単位の行だけ足す。
-    """
     out: dict[str, Any] = {"material_id": material_id, "flow": flow, "unit": None, "from": None, "to": None,
                            "sokuho": False, "total": 0.0, "countries": []}
     if not rows:

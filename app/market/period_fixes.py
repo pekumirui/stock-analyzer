@@ -1,7 +1,3 @@
-"""J-Quants の決算で期の日付がずれている開示の補正・取り込まない開示の一覧と、新しい候補の WARNING。
-
-補正・除外するのは config/market/statement_period_fixes.json に載せた開示だけ（規則で自動に直さない）。
-"""
 import calendar
 import json
 from dataclasses import dataclass
@@ -69,7 +65,6 @@ def load_statement_fixes(path: Path | None = None) -> StatementFixes:
 
 
 def load_period_fixes(path: Path | None = None) -> dict[str, date]:
-    """開示番号 → J-Quants が返す誤った期末（CurPerEn）。drop の開示は含めない。重複は drop も含めて ValueError。"""
     return load_statement_fixes(path).periods
 
 
@@ -137,8 +132,6 @@ def apply_period_fix(
     row: dict, fixes: dict[str, date], months: dict[str, int] | None = None,
     dates: dict[str, dict[str, date]] | None = None,
 ) -> dict:
-    """一覧にあり、期末が一覧の値と同じ行だけ直す。dates があればその列をその日付に、無ければ 4 列を一覧の月数（既定 12）ずらす。
-    期末が違えば WARNING を出して元のまま。"""
     recorded = fixes.get(row["disclosure_no"])
     if recorded is None:
         return row
@@ -229,11 +222,6 @@ def period_candidates(
     *,
     fixes: dict[str, date] | None = None,
 ) -> list[PeriodCandidate]:
-    """(statements の行, 応答の NxtFYSt) のうち、期の日付がずれている疑いがあるもの。一覧にある開示は除く。
-
-    決算短信の期末が提出日より後なら future。提出日が期末から LATE_DAYS 日以上あとで、通期は NxtFYSt が CurFYEn の
-    翌日でない、四半期は同じ銘柄・同じ期の前の決算短信と売上高が違う。四半期は 1 年後の出し直し（訂正）も拾う。
-    """
     table = default_period_fixes() if fixes is None else fixes
     out: list[PeriodCandidate] = []
     for row, next_fy_start in items:

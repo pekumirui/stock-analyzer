@@ -1,7 +1,3 @@
-"""KAB-229 / KAB-231 / KAB-233: 業績予想修正 PDF の列寄せ・同時配当・円銭。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import html
@@ -60,7 +56,6 @@ def _facts(pkg) -> dict[tuple[str, str], Decimal]:
 
 
 def test_kab229_header_range_keeps_shifted_op_and_np() -> None:
-    """7865 20250227584167: 営業利益・当期純利益の x1 が見出し内でずれても今回予想が残る。"""
     parts = [
         _text(40, 40, "通期業績予想の修正", 160),
         _text(400, 55, "（単位：百万円）", 80),
@@ -97,7 +92,6 @@ def test_kab229_header_range_keeps_shifted_op_and_np() -> None:
 
 
 def test_kab229_narrow_ordinary_income_stays_in_column() -> None:
-    """7865 20230519577395: 経常利益の「5」が列から落ちない。"""
     parts = [
         _text(40, 40, "第１四半期累計期間業績予想の修正", 220),
         _text(400, 55, "（単位：百万円）", 80),
@@ -135,7 +129,6 @@ def test_kab229_narrow_ordinary_income_stays_in_column() -> None:
 
 
 def test_kab231_forecast_revision_also_reads_dividend() -> None:
-    """7865 20240214537449: 業績予想修正 doc の 2 ページ目の配当予想 48 円を読む。"""
     page1 = [
         _text(40, 40, "業績予想及び配当予想の修正に関するお知らせ", 280),
         _text(40, 70, "● 業績予想の修正について", 180),
@@ -175,7 +168,6 @@ def test_kab231_forecast_revision_also_reads_dividend() -> None:
 
 
 def test_kab233_combined_yen_sen_token() -> None:
-    """8630 20231206599881: 1 語の「801円98銭」を 801.98 として読む。"""
     parts = [
         _text(40, 40, "通期業績予想（連結）の修正", 220),
         _text(400, 58, "（単位：億円）", 80),

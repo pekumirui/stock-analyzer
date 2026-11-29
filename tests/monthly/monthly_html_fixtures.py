@@ -1,4 +1,3 @@
-"""月次 HTML のテストが共有する見本と、銘柄パーサーの単位宣言の読み取り。test_ で始まらないので pytest は集めない。"""
 from __future__ import annotations
 
 
@@ -121,7 +120,6 @@ SEKISUI_MONTH_HTML = """
 
 
 def module_force_units() -> dict[str, str]:
-    """i<code>.py の単位宣言。Page.unit、または force_unit / _apply_force_unit。"""
     import importlib
     import inspect
     import pkgutil

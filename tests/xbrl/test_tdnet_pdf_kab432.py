@@ -1,7 +1,3 @@
-"""KAB-432: PL の 1 株当たりの見出しの下に続く「希薄化後」などを 1 株当たりとして読む。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import html
@@ -67,7 +63,6 @@ def _facts(page: str) -> set[tuple[str, str, str, Decimal]]:
 
 
 def test_kab432_diluted_under_per_share_heading() -> None:
-    """6857 20251028579861: 見出し「1株当たり中間利益」の下の「基本的」「希薄化後」。"""
     facts = _facts(_pl([
         ("売上収益", "389,425", "481,299"),
         ("中間利益", "69,105", "170,519"),
@@ -86,7 +81,6 @@ def test_kab432_diluted_under_per_share_heading() -> None:
 
 
 def test_kab432_continuing_rows_under_per_share() -> None:
-    """継続事業・非継続事業・合計は 1 株当たりの行の下だけ 1 株当たり。帰属の内訳の下は金額のまま。"""
     facts = _facts(_pl([
         ("中間利益の帰属", None, None),
         ("親会社の所有者継続事業", "11,495", "41,656"),
@@ -112,7 +106,6 @@ def test_kab432_continuing_rows_under_per_share() -> None:
 
 
 def test_kab432_sibling_without_per_share_heading_stays_money() -> None:
-    """1 株当たりの行が上に無い「希薄化後」は今までどおり表の単位。"""
     facts = _facts(_pl([
         ("親会社株主に帰属する当期利益", None, None),
         ("基本", "589,896", "615,724"),

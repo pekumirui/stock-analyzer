@@ -1,4 +1,3 @@
-"""やまや。既存店と全店を足す。卸計は採らない。当年は売上高、前年は落とす。"""
 from __future__ import annotations
 
 import re

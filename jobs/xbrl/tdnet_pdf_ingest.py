@@ -67,7 +67,6 @@ def _now() -> datetime:
 
 
 def targets(db: Session, codes: list[str] | None, *, retry_failed: bool = False) -> list[Statement]:
-    """原文の無い開示。新しい順。codes が None なら全銘柄。"""
     q = db.query(Statement).filter(Statement.disclosure_no.isnot(None))
     q = q.filter(exists().where(Stock.code == Statement.code))
     if codes is not None:
@@ -120,7 +119,6 @@ def fetch_pdf(client: httpx.Client, no: str) -> bytes:
         raise ValueError(f"not a pdf (content-type={r.headers.get('content-type')})")
     m = _LINEARIZED_LEN.search(r.content[:1024])
     if m and len(r.content) < int(m.group(1)):
-        # IR BANK に途中までしか無い PDF がある（20260212556420）。pdfium も pdfminer も読めない
         raise ValueError(f"truncated pdf (bytes={len(r.content)} linearized_L={m.group(1)})")
     return r.content
 

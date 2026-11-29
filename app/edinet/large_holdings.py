@@ -1,8 +1,3 @@
-"""EDINET 大量保有報告書・変更報告書・訂正（350 / 360）→ large_holding_reports / large_holdings。
-
-設計は docs/jobs/edinet.md「大量保有報告書」（KAB-74）。中身は書類取得 API type=5（XBRL→CSV）。
-入口は edinet_documents（先に jobs/edinet/edinet_documents.py）。ZIP は data/edinet に残し、毎朝 OneDrive へ退避する（app/edinet/archive.py。KAB-281）。
-"""
 from __future__ import annotations
 
 import csv
@@ -31,10 +26,10 @@ from app.models import EdinetDocument, LargeHolding, LargeHoldingReport
 if TYPE_CHECKING:
     from app.edinet_wrapper import EdinetClient
 
-DOC_TYPES = ("350", "360")       # 大量保有報告書・変更報告書 / 訂正報告書
+DOC_TYPES = ("350", "360")
 AMENDMENT = "360"
-KEEP_YEARS = 5                   # EDINET が大量保有 CSV（type=5）を持つ期間
-FUTURE_DAYS = 30                 # 義務発生日が提出日よりこれ以上先なら WARNING（KAB-269）
+KEEP_YEARS = 5
+FUTURE_DAYS = 30
 _SAMPLE_IDS = 8
 
 
@@ -45,7 +40,6 @@ class ObligationDateFix:
 
 
 def load_obligation_date_fixes(path: Path | None = None) -> dict[str, ObligationDateFix]:
-    """config/large_holding_date_fixes.json。キーは doc_id。重複は ValueError。"""
     src = LARGE_HOLDING_DATE_FIXES_PATH if path is None else path
     raw = json.loads(src.read_text(encoding="utf-8"))
     out: dict[str, ObligationDateFix] = {}
@@ -66,7 +60,6 @@ def apply_obligation_date_fix(
     *,
     fixes: dict[str, ObligationDateFix] | None = None,
 ) -> date | None:
-    """原本の値が recorded と一致したときだけ correct に差し替える。不一致は WARNING。冪等。"""
     if parsed is None:
         return None
     table = load_obligation_date_fixes() if fixes is None else fixes
@@ -101,7 +94,6 @@ def warn_late_obligation_dates(
     *,
     fixes: dict[str, ObligationDateFix] | None = None,
 ) -> int:
-    """差し替え後も義務発生日が提出日より FUTURE_DAYS 日以上先の、設定に無い書類を WARNING。"""
     table = load_obligation_date_fixes() if fixes is None else fixes
     R = LargeHoldingReport
     rows = db.execute(
@@ -128,16 +120,14 @@ def warn_late_obligation_dates(
 
 
 class OutsideEdinetWindow(Exception):
-    """大量保有 CSV が EDINET の取得可能期間（KEEP_YEARS 年）より前。"""
+    pass
 _HOLDER_RE = re.compile(r"FilerLargeVolumeHolder(\d+)Member$")
-# 「該当事項なし」「該当事項はありません。」「第３【共同保有者に関する事項】該当事項なし」
 _NONE_TEXT_RE = re.compile(r"(第3【共同保有者に関する事項】)?\s*該当(事項)?(は)?(なし|無し|ありません)[。.]?")
 _NIL = ("", "－", "-")
 
 
 @dataclass
 class ParsedReport:
-    """CSV 1 枚。facts は (要素のローカル名, 保有者番号) → 値（書類レベルは 0）。最初の値を使う。"""
     facts: dict[tuple[str, int], str] = field(default_factory=dict)
     holders: list[int] = field(default_factory=list)
 
@@ -170,7 +160,6 @@ class ParsedReport:
             return None
 
     def note(self, name: str, holder: int = 0) -> str | None:
-        """文章の欄。「該当事項なし」は NULL。"""
         v = self.text(name, holder)
         if v is None or _NONE_TEXT_RE.fullmatch(unicodedata.normalize("NFKC", v).strip()):
             return None
@@ -178,7 +167,6 @@ class ParsedReport:
 
 
 def parse_csv_zip(content: bytes) -> ParsedReport:
-    """type=5 の ZIP（XBRL_TO_CSV/jplvh*.csv。UTF-16・タブ区切り）を読む。"""
     with zipfile.ZipFile(io.BytesIO(content)) as zf:
         names = [n for n in zf.namelist() if n.endswith(".csv") and "jplvh" in n.rsplit("/", 1)[-1]]
         if not names:
@@ -204,7 +192,6 @@ def parse_csv_zip(content: bytes) -> ParsedReport:
 
 
 def sec_code5(raw: str | None) -> str | None:
-    """CSV の発行者の証券コード（4 桁。190A など）→ stocks.code と同じ 5 桁。"""
     if not raw:
         return None
     s = unicodedata.normalize("NFKC", raw).strip().upper()
@@ -216,7 +203,6 @@ def sec_code5(raw: str | None) -> str | None:
 def report_row(doc: EdinetDocument, rep: ParsedReport, lookup: CodeLookup,
                fetched_at: datetime, *,
                fixes: dict[str, ObligationDateFix] | None = None) -> dict:
-    """large_holding_reports の 1 行。合計の欄は保有者が 1 人だと書類レベルに無いので、保有者 1 の値を使う。"""
     def total(name: str, conv):
         v = conv(name)
         if v is None and len(rep.holders) == 1:
@@ -287,7 +273,6 @@ def holder_rows(doc_id: str, rep: ParsedReport) -> list[dict]:
 
 
 def keep_after(today: date | None = None) -> date:
-    """大量保有 CSV を取る file_date の下限（今日の KEEP_YEARS 年前）。"""
     day = today or now_jst().date()
     try:
         return day.replace(year=day.year - KEEP_YEARS)
@@ -312,12 +297,6 @@ def pending_documents(
     today: date | None = None,
     doc_ids: list[str] | None = None,
 ) -> list[EdinetDocument]:
-    """取り込む書類。350 / 360・CSV あり・取下げ/不開示でない元の行。新しい日から。
-
-    発行者が上場していない書類も取る（code は NULL）。parsed は reparse でなければ飛ばす。
-    failed は retry_failed のときだけ。KEEP_YEARS 年より前は一覧に出ても CSV が無いので除く
-    （先に mark_outside_window で failed に残す）。
-    """
     T = EdinetDocument
     floor = keep_after(today)
     if start and start > floor:
@@ -359,7 +338,6 @@ def store_report(db: Session, row: dict, holders: list[dict]) -> None:
 
 
 def store_failed(db: Session, doc: EdinetDocument, exc: Exception, fetched_at: datetime) -> None:
-    """パースできなかった書類。前に parsed だった値が残らないよう、全列を埋め直す。"""
     row = {c.name: None for c in LargeHoldingReport.__table__.columns}
     row.update({
         "doc_id": doc.doc_id, "file_date": doc.file_date, "submit_datetime": doc.submit_datetime,
@@ -376,7 +354,6 @@ def store_failed(db: Session, doc: EdinetDocument, exc: Exception, fetched_at: d
 
 
 def mark_outside_window(db: Session, *, today: date | None = None) -> int:
-    """KEEP_YEARS 年より前で report が無い 350/360 を failed で残す。ダウンロードしない。"""
     cutoff = keep_after(today)
     have = set(db.scalars(select(LargeHoldingReport.doc_id)))
     T = EdinetDocument
@@ -406,13 +383,6 @@ def mark_outside_window(db: Session, *, today: date | None = None) -> int:
 def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
                     lookup: CodeLookup, *, today: date | None = None,
                     fixes: dict[str, ObligationDateFix] | None = None) -> str:
-    """1 書類: CSV をダウンロード → パース → 保存。
-
-    戻り値は parsed / failed / missing / error。
-    missing は CSV が 404 か取得可能期間外。failed で保存し、次の回は飛ばす。
-    error は 5xx・タイムアウトなど一時的な失敗。行を作らない。
-    1 件ごとの失敗ログは出さない（run が集約する。Slack の failed doc_id= に引っかかるため）。
-    """
     from app.edinet_wrapper import DocumentFileType
 
     expired = doc.file_date < keep_after(today)
@@ -456,12 +426,6 @@ def _root(doc_id: str, amends: dict[str, str | None]) -> str:
 
 
 def refresh_versions(db: Session) -> int:
-    """訂正の大元（original_doc_id）・取下げ（withdrawn）・最新（is_latest）を全件から決め直す。
-
-    大元ごとに、parsed で取下げでない書類のうち提出日時が新しい 1 件を最新にする。
-    訂正の対象が DB に無い（取り込む前や 5 年より前）ときも、対象の docID を大元にする。
-    戻り値は変えた行数。
-    """
     R = LargeHoldingReport
     reports = db.execute(select(
         R.doc_id, R.amends_doc_id, R.original_doc_id, R.is_latest, R.withdrawn,
@@ -532,5 +496,4 @@ def run(db: Session, client: EdinetClient, docs: list[EdinetDocument],
 
 
 def exit_status(st: dict) -> int:
-    """cron の終了コード。パース失敗と一時的な download 失敗だけ 1。404 の missing は 0。"""
     return 0 if st["failed"] + st["errors"] == 0 else 1

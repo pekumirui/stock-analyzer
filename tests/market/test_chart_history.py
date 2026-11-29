@@ -1,4 +1,3 @@
-"""チャート API は日足を切らずに返す。初期表示が直近 1 年でも、それより前へスクロールできる。"""
 from __future__ import annotations
 
 from datetime import date, timedelta

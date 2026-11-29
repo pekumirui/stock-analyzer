@@ -1,7 +1,3 @@
-"""読み書きの観測結果を docs/DATA_FLOW.md（概要）・docs/dataflow/<機能>.md・docs/dataflow/viewer.html にする。
-
-正は観測結果だけ。3 つとも同じ入力から作り、手では直さない。
-"""
 from __future__ import annotations
 
 import json
@@ -15,7 +11,6 @@ PAGE_DIR = "docs/dataflow"
 VIEWER = f"{PAGE_DIR}/viewer.html"
 ENTRIES = f"{PAGE_DIR}/entries.json"
 
-# (キー, 見出し)。並びはページと HTML の並び
 DOMAINS: list[tuple[str, str]] = [
     ("market", "株価・決算"),
     ("monthly", "月次"),
@@ -26,7 +21,6 @@ DOMAINS: list[tuple[str, str]] = [
 ]
 _ORDER = {k: i for i, (k, _) in enumerate(DOMAINS)}
 _LABEL = dict(DOMAINS)
-# テーブル名の頭 → 機能。どれにも当たらなければ market
 TABLE_PREFIX: list[tuple[str, str]] = [
     ("monthly_", "monthly"),
     ("xbrl_", "xbrl"),
@@ -35,7 +29,6 @@ TABLE_PREFIX: list[tuple[str, str]] = [
     ("large_holding", "edinet"),
     ("material_", "supply"),
 ]
-# ほぼ全部の入口が読む表。API の機能を決めるときと、図の読む線からは外す（表には出す）
 HUB = frozenset({"stocks"})
 ELK_LAYOUT = ["---", "config:", "  layout: elk", "---"]
 
@@ -57,9 +50,9 @@ HEADER = """\
 @dataclass
 class Entry:
     name: str
-    kind: str  # "job" | "api"
+    kind: str
     domain: str
-    rw: dict[str, str]  # テーブル → "W" | "R"
+    rw: dict[str, str]
     calls: list[str]
 
     def writes(self) -> list[str]:
@@ -86,7 +79,6 @@ def _pick(tables: list[str]) -> str | None:
 
 
 def entry_domain(name: str, kind: str, rw: dict[str, str]) -> str:
-    """バッチは `jobs/<機能>/` のフォルダで、それ以外のバッチは共通。API は書く表、無ければ読む表（`stocks` 以外）の多い機能。"""
     if kind == "job":
         parts = name.split("/")
         return parts[1] if len(parts) > 2 and parts[1] in _ORDER else "common"
@@ -109,7 +101,6 @@ def _code(names) -> str:
 
 
 def _mermaid(entries: list[Entry], domain: str, kind: str) -> list[str]:
-    """機能の入口（バッチか API）とテーブルの図。左に入口、右に表の 2 列。書くは実線の矢印、読むだけは点線。"""
     def edges(e: Entry) -> list[str]:
         return [t for t in e.rw if e.rw[t] == "W" or t not in HUB]
 
@@ -262,7 +253,6 @@ def _overview(entries: list[Entry], tables: list[str], model_tables: list[str],
 
 
 def _viewer(entries: list[Entry], tables: list[str]) -> str:
-    """テンプレートの `/*DATA*/` に観測結果の JSON を埋める。差分を読めるよう 1 入口 1 行。"""
     def dump(obj) -> str:
         return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
@@ -304,7 +294,6 @@ def render(
     unknown: list[str],
     model_tables: list[str] | None = None,
 ) -> dict[str, str]:
-    """リポジトリからの相対パス → 中身。"""
     entries = _entries(jobs, job_apis, apis)
     tables = sorted({t for e in entries for t in e.rw}, key=lambda t: (_ORDER[table_domain(t)], t))
     out = {OVERVIEW: _overview(entries, tables, sorted(model_tables or []), all_jobs, all_routes, unknown)}

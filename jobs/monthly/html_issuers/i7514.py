@@ -1,4 +1,3 @@
-"""ヒマラヤ。年タブの既存店と全店。店舗表の月末は店舗数にしてから合流する。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

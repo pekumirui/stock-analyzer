@@ -1,21 +1,3 @@
-"""IR サイトの月次 HTML を data/monthly へ保存し、ingest JSON を隣に書く。
-
-使い方:
-  python jobs/monthly/ir_monthly_html_r2.py
-  python jobs/monthly/ir_monthly_html_r2.py --dest /tmp/monthly --only 2664
-  python jobs/monthly/ir_monthly_html_r2.py --dry-run
-  python jobs/monthly/ir_monthly_html_r2.py --reparse
-  python jobs/monthly/ir_monthly_html_r2.py --force --only 3082
-
---only は 4桁 (3082) でも 5桁の J-Quants コード (30820) でもよい。
-display_code が先頭 4 桁に切る。--force は --only が必須。
-
-対象は config/monthly/ir_monthly.json の html。セレクタは json。
-parse: true は jobs/monthly/html_issuers。parse: false は HTML だけ残す。
-原本は .html、派生が .ingest.json。自動 POST しない。パーサーを直したら --reparse（過去 HTML）。
-同じ HTML の再取得でも、現行パーサの JSON が保存済みと違えば sidecar を書き直す。
-ネットワークはテストから差し替える。
-"""
 from __future__ import annotations
 
 import argparse
@@ -250,7 +232,6 @@ def _issuer_fetch_host(iss: HtmlIssuer) -> str:
 
 
 def _rate_limited_host(exc: BaseException, fallback_url: str) -> str:
-    """HTTPError 429 の URL ホスト。判定できなければ fallback。"""
     url = str(getattr(exc, "filename", "") or "")
     return _url_host(url) or _url_host(fallback_url)
 
@@ -260,7 +241,6 @@ def is_rate_limited(exc: BaseException) -> bool:
 
 
 def _follow_key(url: str) -> tuple[int, int, int, str]:
-    """年 → 月 → パス深さ。`orders_2026/2026_8` は年ページより後。`2026_10` は `2026_9` より後。"""
     path = urlparse(url).path.rstrip("/")
     ms = list(_FOLLOW_YM_RE.finditer(path))
     if ms:
@@ -287,7 +267,6 @@ def _canonical_hrefs(html: str) -> list[str]:
 
 
 def _get(url: str) -> tuple[bytes, str]:
-    """(本文, 最終 URL)。テストが http_get を差し替えたときは要求 URL を最終とする。"""
     getter = http_get
     if getter is _REAL_HTTP_GET:
         return http_get_result(url)
@@ -308,11 +287,6 @@ def pick_follow_url(
     *,
     under: str | None = None,
 ) -> str | None:
-    """index から follow_re に合うリンクを集め、年・月が最大のものを返す。
-
-    リダイレクト後の base_url 自身と canonical も候補。相対 href は base_url で解決する。
-    under を付けると、その URL の子パスだけ（年一覧 → 最新月）。無ければ None。
-    """
     try:
         rx = re.compile(follow_re)
     except re.error as e:
@@ -353,7 +327,6 @@ def pick_follow_url(
 
 
 def fetch_html_bytes(iss: HtmlIssuer) -> tuple[bytes, str | None, str]:
-    """returns (html_bytes, as_of, source_url)."""
     if iss.source == "eir":
         url = eir_url(iss.eir_code, iss.eir_n)
         body = http_get(url)
@@ -386,7 +359,6 @@ def fetch_html_bytes(iss: HtmlIssuer) -> tuple[bytes, str | None, str]:
 
 
 def ingest_payload(html: str, iss: HtmlIssuer, as_of: str | None = None) -> dict:
-    """parse: true は銘柄モジュール。宣言と違うページは ValueError で sidecar を書かない。"""
     parser = PARSERS.get(iss.code)
     if parser is None:
         raise ValueError(f"{iss.code} page does not match declaration")
@@ -405,7 +377,6 @@ def _try_write_ingest(
     as_of: str | None,
     rel: object,
 ) -> int:
-    """0 ok, 1 failed. parse=false は JSON を書かず成功。"""
     if not iss.parse:
         print(f"skip parse {rel}", flush=True)
         return 0
@@ -425,7 +396,6 @@ def _refresh_ingest_if_changed(
     as_of: str | None,
     rel: object,
 ) -> int:
-    """0 unchanged, 1 rewritten, 2 failed. parse=false は触らない。"""
     if not iss.parse:
         return 0
     sidecar = ingest_path(html_path)
@@ -460,10 +430,6 @@ def fetch_issuer(
     force: bool = False,
     cooled_hosts: set[str] | None = None,
 ) -> tuple[int, int, int, int]:
-    """returns listed, saved, skipped, failed.
-
-    打ち切った 429 は failed にせず skip。cooled_hosts があれば同一ホストを残りスキップする。
-    """
     reason = download_skip_reason(iss.code, iss.name, stock_map)
     if reason:
         print(f"skip {reason}", flush=True)
@@ -511,7 +477,6 @@ def fetch_issuer(
             return 1, 1, 0, 0
         print(f"skip hash {rel} == {prev.relative_to(dest)}", flush=True)
         return 1, 0, 1, 0
-    # 同じバイトでも今日のファイルを書く。ingest はファイル名日付の新しい sidecar を選ぶ。
     if force and prev is not None:
         print(f"force {rel} (unchanged == {prev.relative_to(dest)})", flush=True)
     try:
@@ -530,7 +495,6 @@ def fetch_issuer(
 
 
 def reparse_issuer(iss: HtmlIssuer, dest: Path) -> tuple[int, int, int]:
-    """returns parsed, skipped, failed."""
     code_dir = dest / display_code(iss.code)
     if not code_dir.is_dir():
         return 0, 0, 0

@@ -1,4 +1,3 @@
-"""修正履歴 (期初予想 → 修正 → 実績)。J-Quants (statements) と XBRL (xbrl_financials) の両データ源。"""
 from __future__ import annotations
 
 import json

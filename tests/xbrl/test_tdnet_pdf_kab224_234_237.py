@@ -1,7 +1,3 @@
-"""KAB-224 / KAB-234 / KAB-237: 短信 PDF の見出し判定。<text> の座標と golden HTML で再現する。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import gzip
@@ -77,8 +73,6 @@ def _golden(no: str) -> tuple[str, PdfDisclosure]:
 
 
 def test_kab224_long_eps_header_line_is_not_prose() -> None:
-    """4502 20240508584856: EPS 見出し行が短い語の並びで 40 字を超えても列見出しのまま。"""
-    # compact は 42 字。語はどれも 8 字以下（KAB-216 の 1 語の注記は 40 字超のまま文章）。
     parts = [
         _text(40, 40, "（1）連結経営成績", 120),
         _cell(200, 60, "売上収益", 50),
@@ -114,7 +108,6 @@ def test_kab224_long_eps_header_line_is_not_prose() -> None:
 
 
 def test_kab234_circled_bs_pl_headings() -> None:
-    """8628 20240722552090: 「①四半期貸借対照表」「②四半期損益計算書」を本表として読む。"""
     parts = [
         _text(40, 16, "1.経営成績等の概況", 120),
         _text(40, 40, "①四半期貸借対照表", 120),
@@ -165,7 +158,6 @@ def test_kab234_circled_bs_pl_headings() -> None:
 
 
 def test_kab237_interim_dividend_notice() -> None:
-    """8628 20220825523972: 「中間配当（予定）について」。行名は数値の下、未定は欠け。"""
     parts = [
         _text(40, 40, "2023年3月期中間配当（予定）について", 260),
         _text(200, 70, "1株当たり配当金", 90),
@@ -219,7 +211,6 @@ def test_kab237_interim_dividend_notice() -> None:
 
 
 def test_kab237_planned_dividend_amount_heading() -> None:
-    """予定配当額について（短信の配当の状況ではない）。"""
     parts = [
         _text(40, 40, "予定配当額について", 140),
         _cell(300, 70, "中間期末", 50),
@@ -246,7 +237,6 @@ def test_kab237_planned_dividend_amount_heading() -> None:
 
 
 def test_kab224_takeda_fy_summary_eps_from_golden() -> None:
-    """20220510538507（golden）の FY EPS/DEPS が残る。"""
     html_text, d = _golden("20220510538507")
     facts = _facts(read_tdnet_pdf(html_text, d))
     if facts.get(("基本的1株当たり当期利益", "CurrentYearDuration_ResultMember")) != Decimal("147.14"):
@@ -256,7 +246,6 @@ def test_kab224_takeda_fy_summary_eps_from_golden() -> None:
 
 
 def test_kab234_matsui_bs_pl_from_golden() -> None:
-    """20240722552090（golden）: ① 付き本表から Eq/TA/OP/OdP/NP。"""
     html_text, d = _golden("20240722552090")
     facts = _facts(read_tdnet_pdf(html_text, d))
     if facts.get(("資産合計", "CurrentYearInstant_NonConsolidated")) != MILLION * 1179182:
@@ -272,7 +261,6 @@ def test_kab234_matsui_bs_pl_from_golden() -> None:
 
 
 def test_kab237_matsui_dividend_from_golden() -> None:
-    """20220825523972（golden）: 中間配当（予定）の今回予定 20 円。"""
     html_text, d = _golden("20220825523972")
     pkg = read_tdnet_pdf(html_text, d)
     q2 = [
@@ -286,7 +274,6 @@ def test_kab237_matsui_dividend_from_golden() -> None:
 
 
 def test_oku_yen_forecast_revision_not_bare_yen() -> None:
-    """8630 20231206599881: （単位：億円）は 10^8。EPS の円銭は 1 株当たりのまま。"""
     parts = [
         _text(40, 40, "通期業績予想（連結）の修正", 220),
         _text(400, 58, "（単位：億円）", 80),
@@ -319,7 +306,6 @@ def test_oku_yen_forecast_revision_not_bare_yen() -> None:
 
 
 def test_kab237_later_matsui_dividends_are_yen_per_share() -> None:
-    """20230828547005 は 20 円、20240827577162 は 22 円。億円にはしない。"""
     for no, yen, disclosed, fy_end in (
         ("20230828547005", Decimal("20"), date(2023, 8, 28), date(2024, 3, 31)),
         ("20240827577162", Decimal("22"), date(2024, 8, 27), date(2025, 3, 31)),

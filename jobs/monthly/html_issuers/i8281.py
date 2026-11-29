@@ -1,4 +1,3 @@
-"""ゼビオホールディングス。当期の単月。unit は yoy_index。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

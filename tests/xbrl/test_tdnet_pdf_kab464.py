@@ -1,7 +1,3 @@
-"""KAB-464: 本表の後ろの「…明細書」の行を本表に入れない。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import html
@@ -80,7 +76,6 @@ def _pl_names(title: str) -> list[str]:
 
 
 def test_kab464_schedule_after_income_statement_is_not_read() -> None:
-    """9206 20240426578794: 損益計算書の次の「事業費明細書」の行が PL に入っていた。"""
     statement = ["営業収入合計", "事業費合計", "営業総利益", "当期純利益"]
     assert _pl_names("事業費明細書") == statement
     assert _pl_names("製造原価明細書") == statement

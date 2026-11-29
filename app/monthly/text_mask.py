@@ -1,4 +1,3 @@
-"""数値・日付を伏せて構造だけ残す。pdfplumber に依存しない。"""
 from __future__ import annotations
 
 import re

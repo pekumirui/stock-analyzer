@@ -1,4 +1,3 @@
-"""テクニカル指標・RS・ステージ判定・決算後リターンの一括計算。"""
 import json
 from bisect import bisect_right
 from datetime import date, timedelta
@@ -19,7 +18,6 @@ from ..xbrl.gross_profit import attach_gross_profit
 
 
 def rs_universe_codes(db: Session) -> set[str] | None:
-    """RS/ステージ対象の銘柄コード。ProdCat 未取込なら None (=従来どおり全銘柄)。"""
     has = db.query(Stock.code).filter(Stock.product_category.isnot(None)).limit(1).first()
     if has is None:
         return None
@@ -28,11 +26,6 @@ def rs_universe_codes(db: Session) -> set[str] | None:
 
 
 def price_frame(db: Session) -> pd.DataFrame:
-    """全銘柄の株価を code, date 順で返す。
-
-    全行を Row で受けてから DataFrame にすると、518 万行で一時的に 3GB を超える。
-    カーソルから区切って読み、同じ code / date は 1 つのオブジェクトを共有させる。
-    """
     q = select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_close,
                DailyPrice.close, DailyPrice.adj_volume, DailyPrice.volume,
                DailyPrice.adj_open, DailyPrice.open, DailyPrice.adj_high, DailyPrice.high,
@@ -79,7 +72,6 @@ def compute_indicators(
     px: pd.DataFrame | None = None,
     chunk_size: int = WRITE_CHUNK_SIZE,
 ):
-    """全銘柄のMA/52週/RS/ステージを計算し indicators に保存。px は price_frame の結果を使い回すとき。"""
     df = price_frame(db) if px is None else px
     if df.empty:
         return
@@ -89,7 +81,7 @@ def compute_indicators(
         if df.empty:
             return
     elif px is not None:
-        df = df.copy()  # 呼び出し元の px に列を足さない
+        df = df.copy()
 
     g = df.groupby("code", group_keys=False)
     df["ma50"] = g["adj_close"].transform(lambda s: s.rolling(50).mean())
@@ -120,7 +112,6 @@ def compute_indicators(
     def per_code(s: pd.Series, f) -> pd.Series:
         return s.groupby(by).transform(f)
 
-    # 200日線が ma200_up_days 営業日つづけて前日より上（21日前と比べるだけでは途中の下げを通す）
     up = (g["ma200"].diff() > 0).astype(float)
     ma200_rising = per_code(up, lambda s: s.rolling(P["ma200_up_days"]).min()) == 1
     stage2 = (
@@ -161,7 +152,6 @@ def compute_indicators(
         (slope.abs() < P["ma200_flat_th"]) &
         (df["band_ratio"] >= P["stage1_band_ratio"])
     )
-    # 上から優先。Stage3 は Stage1 より先に見る（天井圏で200日線に沿って横ばいの銘柄を底固めにしない）
     df["stage"] = np.select([stage2, stage4, stage3, stage1], [2, 4, 3, 1], default=np.nan)
 
     cutoff = sorted(df["date"].unique())[-keep_days] if df["date"].nunique() > keep_days else df["date"].min()
@@ -177,13 +167,6 @@ _IND_VALUE_COLS = ["close", "ma50", "ma150", "ma200", "ma200_slope_1m", "high_52
 
 
 def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUNK_SIZE) -> None:
-    """indicators を out と同じ中身にする。変わった行だけ書き、out に無い行だけ消す。
-
-    全件を消して入れ直すと本番規模で削除だけで数分かかる。日々変わるのは新しい日と
-    調整し直した銘柄くらいなので、今の行と突き合わせる。値は浮動小数の完全一致で比べる。
-    """
-    # 読取スナップショットを解放してから書く。全置換を 1 トランザクションにすると
-    # 本番規模で busy_timeout(30s) を超え、月次 PUT が locked になる (#522)。
     db.commit()
     cur = pd.DataFrame(
         db.connection().exec_driver_sql(
@@ -209,7 +192,6 @@ def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUN
     for i in range(0, len(keys), chunk_size):
         db.execute(delete, keys[i:i + chunk_size])
         db.commit()
-    # 全行を一度に dict にすると 1GB 超になるので区切る。チャンクごとに commit。
     for i in range(0, len(changed), chunk_size):
         rows = changed.iloc[i:i + chunk_size].replace({np.nan: None}).to_dict("records")
         for r in rows:
@@ -219,12 +201,6 @@ def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUN
 
 
 def no_open_days(db: Session) -> set[tuple[str, date]]:
-    """寄らずのストップ高・安の日（code, date）。
-
-    比例配分の約定が引けに入るので行はあり、四本値が同じになる。
-    寄ってすぐ張り付いた日とは日足では区別できないので、同じく寄らずとみなす。
-    UL / LL があればそれで、無い過去の行は前日終値からの値幅で判定する。
-    """
     one_price = (DailyPrice.open == DailyPrice.high) & (DailyPrice.high == DailyPrice.low) \
         & (DailyPrice.low == DailyPrice.close)
     cand = db.query(DailyPrice.code, DailyPrice.date, DailyPrice.close, DailyPrice.adj_factor,
@@ -248,7 +224,6 @@ def no_open_days(db: Session) -> set[tuple[str, date]]:
             hit = bool(ul) or bool(ll)
         else:
             p = prev.get((code, d))
-            # 分割の日は前日終値を当日の株数に直してから比べる
             hit = at_limit(p * (factor or 1.0) if p else None, close)
         if hit:
             out.add((code, d))
@@ -256,7 +231,6 @@ def no_open_days(db: Session) -> set[tuple[str, date]]:
 
 
 def is_after_close(ddate: date, dtime: str | None) -> bool:
-    """大引け以降の発表か。時刻が無ければ引け後とみなす。"""
     close = EP["market_close"] if ddate >= date.fromisoformat(EP["market_close_since"]) \
         else EP["market_close_old"]
     return (dtime or "16:00")[:5] >= close
@@ -264,10 +238,6 @@ def is_after_close(ddate: date, dtime: str | None) -> bool:
 
 def limit_up_closes(db: Session, keys: set[tuple[str, date]],
                     prev_close: dict[tuple[str, date], float]) -> set[tuple[str, date]]:
-    """keys のうち、ストップ高で引けた日（引けでは張り付いていて買えない）。
-
-    終値が高値で、UL が 1。UL が無い過去の行は前日終値 prev_close から値幅いっぱいか。
-    """
     out = set()
     keys = sorted(keys)
     for i in range(0, len(keys), 500):
@@ -289,11 +259,6 @@ def limit_up_closes(db: Session, keys: set[tuple[str, date]],
 
 
 def first_disclosures(stmts) -> dict[tuple[str, date], str]:
-    """1 期（銘柄 × 決算期 × 四半期）につき最初の決算短信の (銘柄, 発表日) → 発表時刻。
-
-    stmts は (code, disclosed_date, disclosed_time, fiscal_year_end, type_of_period, is_revision)。
-    訂正は起点にしない。業績予想の修正だけの開示は入れない。
-    """
     first: dict[tuple, tuple[date, str]] = {}
     for code, d, t, fye, period, revision in stmts:
         if revision or d is None:
@@ -308,14 +273,6 @@ def first_disclosures(stmts) -> dict[tuple[str, date], str]:
 
 
 def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
-    """決算発表日からの対TOPIXリターンを earnings_events に保存。
-
-    決算後に買えた最初の値を基準にする。
-    - 15:30 以降（引け後）の発表は翌営業日の始値
-    - 場中の発表は当日の終値。ストップ高で引けた日は引けで買えないので翌営業日の始値
-    - 始値で買う日が寄らずのストップ高・安なら、寄った日まで先送りする
-    +Nd は始値で買ったなら基準日を 1 日目、終値で買ったなら翌営業日を 1 日目として N 日目の終値。
-    """
     px = price_frame(db) if px is None else px
     tp = pd.DataFrame(db.query(Topix.date, Topix.open, Topix.close).all(),
                       columns=["date", "topen", "tclose"]).sort_values("date")
@@ -341,7 +298,6 @@ def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
         k = bisect_right(days, d)
         next_first[(code, d)] = days[k] if k < len(days) else None
 
-    # px は code, date 順なので各銘柄の日付列は昇順
     px_by_code = {c: (g["date"].to_numpy(), g["adj_open"].to_numpy(), g["adj_close"].to_numpy(),
                       g["close"].to_numpy())
                   for c, g in px.groupby("code")}
@@ -415,26 +371,18 @@ def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
 
 
 def indicators_current(db: Session) -> bool:
-    """indicators が株価の最終日まで計算済みか。"""
     last_px = db.query(func.max(DailyPrice.date)).scalar()
     last_ind = db.query(func.max(Indicator.date)).scalar()
     return last_px is None or (last_ind is not None and last_ind >= last_px)
 
 
-# gross_profit は statements に無い。xbrl_financials から開示ごとに付ける（app/xbrl/gross_profit.py。KAB-278）
 METRIC_KEYS = ("net_sales", "gross_profit", "operating_profit", "ordinary_profit", "profit", "eps")
-# 予想のある指標（短信の予想に売上総利益は無い）。修正履歴はこれだけを見る
 FORECAST_KEYS = tuple(k for k in METRIC_KEYS if k != "gross_profit")
-# 再提出が実質的な訂正かを見るときに比べる指標。EPSは分割・増資で遡及修正されるだけの
-# ことがあり (損益は不変)、それを訂正扱いすると再提出が速報一覧に残ってしまうので除く。
 PL_KEYS = ("net_sales", "operating_profit", "ordinary_profit", "profit")
 
-# CurPerType は 1Q/2Q/3Q/4Q/5Q/FY。FYと4Qはどちらも通期累計扱い。
-# 5Q(決算期変更等の変則期)は前後関係が定義できないためQ単独は算出しない。
 ORDER = {"1Q": 1, "2Q": 2, "3Q": 3, "4Q": 4, "FY": 4}
 PERIODS_OF = {1: ("1Q",), 2: ("2Q",), 3: ("3Q",), 4: ("FY", "4Q")}
 
-# 売上はマイナスを取らないため黒字転換の概念がない
 SIGNED = {"net_sales": False, "gross_profit": True, "operating_profit": True, "ordinary_profit": True,
           "profit": True, "eps": True}
 
@@ -446,17 +394,14 @@ def _scale_eps(values: dict, scale: float) -> dict:
 
 
 def metrics(s: Statement) -> dict[str, float | None]:
-    """実績。EPS は align_eps が付けた係数で、比べる相手の株数にそろえる。"""
     return _scale_eps({k: getattr(s, k, None) for k in METRIC_KEYS}, getattr(s, "eps_scale", 1.0))
 
 
 def forecast_values(s: Statement, prefix: str) -> dict[str, float | None]:
-    """f2_ / fy_ の予想。売上総利益の予想は短信に無いので None。"""
     return _scale_eps({k: getattr(s, prefix + k, None) for k in METRIC_KEYS}, getattr(s, "fc_eps_scale", 1.0))
 
 
 def split_factors(db: Session, codes, since: date, upto: date) -> dict[str, list[tuple[date, float]]]:
-    """(since, upto] の分割・併合の権利落ち日と adj_factor（1 でない日だけ）。"""
     out: dict[str, list[tuple[date, float]]] = {}
     q = (select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_factor)
          .where(DailyPrice.code.in_(codes), DailyPrice.date > since, DailyPrice.date <= upto,
@@ -487,12 +432,6 @@ def _forecast_shares(s) -> float | None:
 
 
 def align_eps(stmts, splits: list[tuple[date, float]], upto: date) -> None:
-    """各開示の EPS を upto の日の株数にそろえる係数（eps_scale / fc_eps_scale）を付ける。
-
-    開示より後、upto までの権利落ちの adj_factor を掛ける。売上や利益は分割で変わらないので EPS だけ。
-    分割を発表した短信は予想 EPS を分割後の株数で出していることがあるので、予想の株数
-    （予想純利益 ÷ 予想 EPS）が実績の株数より分割後の株数に近ければ予想には掛けない。
-    """
     for s in stmts:
         f = 1.0
         for d, a in splits:
@@ -507,7 +446,6 @@ def align_eps(stmts, splits: list[tuple[date, float]], upto: date) -> None:
 
 
 def shift_year(d: date, n: int) -> date:
-    """年を n ずらす。2/29決算は 2/28 に丸める (replace が ValueError を投げるため)。"""
     try:
         return d.replace(year=d.year + n)
     except ValueError:
@@ -515,7 +453,6 @@ def shift_year(d: date, n: int) -> date:
 
 
 def is_actual(s: Statement) -> bool:
-    """実績値を含む決算短信本体か (予想修正のみの開示は実績が空なので除く)。"""
     return "FinancialStatements" in (s.type_of_document or "")
 
 
@@ -529,7 +466,6 @@ def is_quarter_flash_revision(s) -> bool:
 
 def statement_history(db: Session, code: str, upto: date, days: int,
                       with_raw_json: bool = False) -> list[Statement]:
-    """指定日から遡った開示履歴。raw_json は with_raw_json のときだけ読む。EPS は upto の株数にそろえる。"""
     since = upto - timedelta(days=days)
     query = db.query(Statement) if with_raw_json else db.query(Statement).options(defer(Statement.raw_json))
     hist = (query
@@ -551,13 +487,6 @@ def report_kind(s) -> tuple:
 
 def forecast_revision(hist: list[Statement], stmt: Statement,
                       withdrawn: Withdrawn = withdrawn_items) -> dict | None:
-    """同一事業年度の直前の時点の通期営業利益予想と比べた {direction, pct}。無ければ None。
-
-    直前の時点の予想は、同じ年度の開示を古い順に畳んだ営業利益予想。予想修正の空欄は触れていない、
-    決算短信の空欄は未定、取り下げの印（withdrawn）がある開示は予想なしにする。
-    1Q・3Q 型の業績予想修正と、同日の予想修正のみの開示は畳まない。閾値は
-    EARNINGS_PARAMS["revision_noise_th"]（±0.1%）。赤字予想は |直前| を分母にし、損失縮小を up にする。
-    """
     cur = stmt.fy_operating_profit
     if cur is None or stmt.fiscal_year_end is None or is_quarter_flash_revision(stmt):
         return None
@@ -600,13 +529,6 @@ def forecast_revision(hist: list[Statement], stmt: Statement,
 
 
 def disclosure_state(hist: list[Statement], stmt: Statement) -> str:
-    """その開示が first(初出) / restated(既出だが数値が変化) / duplicate(既出で数値も同一) か。
-
-    遅延企業は過去の期を数値そのままで再提出することがあり、そのまま速報一覧に出すと
-    1銘柄で何行も並ぶ。同一銘柄の同一期間の再提出を見るので、find_statement の
-    ±tol_days 最近傍ではなく fiscal_year_end の完全一致で引く。
-    同一期間を同じ日に2回出す銘柄があるため、前後は (日付, 開示番号) の組で比べる。
-    """
     key = (stmt.disclosed_date, stmt.disclosure_no)
     cands = [s for s in hist
              if s.fiscal_year_end == stmt.fiscal_year_end
@@ -681,11 +603,6 @@ def current_statement(hist: list[Statement], stmt: Statement):
 
 def find_statement(hist: list[Statement], fy_end: date | None, period: str | None,
                    tol_days: int) -> Statement | None:
-    """事業年度末が fy_end に最も近い(±tol_days)同一四半期の開示。
-
-    完全一致ではなく最近傍にするのは、決算期変更やうるう年で年度末がずれるため。
-    修正開示より決算短信本体を優先し、同条件なら後の開示 (訂正後の値) を採る。
-    """
     if fy_end is None or not period:
         return None
     periods = PERIODS_OF.get(ORDER.get(period, 0), (period,))
@@ -710,11 +627,6 @@ def find_statement(hist: list[Statement], fy_end: date | None, period: str | Non
 
 
 def growth_cell(cur: float | None, prev: float | None, signed: bool = True) -> dict:
-    """増減率セル。state は up/down/turn_profit(黒転)/turn_loss(赤転)/loss(赤字継続)/na。
-
-    前期が0以下だと比率に意味がないため、単純な None ではなく状態で返す
-    (営業赤字からの黒字転換が「–」に潰れるのを避ける)。
-    """
     if cur is None or prev is None:
         return {"pct": None, "state": "na"}
     if prev > 0:
@@ -734,7 +646,6 @@ def growth_map(cur: dict | None, prev: dict | None) -> dict | None:
 
 
 def prev_quarter(fy_end: date | None, period: str | None) -> tuple[date, str] | None:
-    """直前四半期の (事業年度末, 四半期)。1Qの前は前事業年度の通期。5Q・不明は None。"""
     n = ORDER.get(period or "")
     if not n or fy_end is None:
         return None
@@ -744,7 +655,6 @@ def prev_quarter(fy_end: date | None, period: str | None) -> tuple[date, str] | 
 
 
 def single_from(hist: list[Statement], stmt: Statement | None, tol_days: int) -> dict | None:
-    """Q単独 = 当該累計 - 直前四半期累計。1Q は累計そのもの。"""
     if stmt is None:
         return None
     if ORDER.get(stmt.type_of_period or "") == 1:
@@ -764,7 +674,6 @@ def single_metrics(hist: list[Statement], fy_end: date | None, period: str | Non
 
 
 def qoq_map(hist: list[Statement], stmt: Statement, tol_days: int) -> dict | None:
-    """Q単独(当四半期) vs Q単独(直前四半期)。1Q は前事業年度の4Q単独が相手になる。"""
     cur = single_from(hist, stmt, tol_days)
     pq = prev_quarter(stmt.fiscal_year_end, stmt.type_of_period)
     if cur is None or pq is None:
@@ -773,10 +682,6 @@ def qoq_map(hist: list[Statement], stmt: Statement, tol_days: int) -> dict | Non
 
 
 def period_label(fy_end: date | None, period: str | None = None, quarterly: bool = False) -> str:
-    """FY27.3 / FY27.3_2Q 形式のラベル。
-
-    通期は累計表では `FY27.3` だが、3か月決算表では第4四半期単独なので `FY27.3_4Q` と書く。
-    """
     if fy_end is None:
         return "–"
     base = f"FY{fy_end.year % 100:02d}.{fy_end.month}"
@@ -794,7 +699,6 @@ def _month_end(year: int, month: int) -> date:
 
 
 def calendar_span(fy_end: date | None, period: str | None) -> tuple[date, date] | None:
-    """当該四半期のカレンダー範囲 (月初〜月末)。5Q・不明は None。"""
     n = ORDER.get(period or "")
     if not n or fy_end is None:
         return None
@@ -811,10 +715,6 @@ def calendar_span(fy_end: date | None, period: str | None) -> tuple[date, date] 
 
 def calendar_label(fy_end: date | None, period: str | None = None,
                    quarterly: bool = False) -> str:
-    """UI向け。累計は会計期末 (`26.11`)。Q単独は当該3か月の末 (`25.08`)。
-
-    列見出しが決算期なので「期」は付けない。Q は下のバッジ。
-    """
     if fy_end is None:
         return "–"
     n = ORDER.get(period or "")
@@ -840,7 +740,6 @@ def _row(fy_end: date | None, period: str | None, kind: str,
             "values": values, "growth": growth}
 
 
-# 本決算の開示は当期予想 (FSales 等) が空で、来期予想は NxF* にだけ入る。列には保存していない
 _NEXT_FC_KEYS = {"net_sales": "NxFSales", "operating_profit": "NxFOP",
                  "ordinary_profit": "NxFOdP", "profit": "NxFNp", "eps": "NxFEPS"}
 
@@ -853,7 +752,6 @@ def next_year_end(raw: dict, fiscal_year_end: date | None) -> date | None:
 
 
 def next_year_forecast(stmt: Statement) -> tuple[date | None, dict, dict]:
-    """本決算の raw_json から (来期の年度末, 来期中間予想, 来期通期予想)。"""
     try:
         raw = json.loads(stmt.raw_json or "{}")
     except ValueError:
@@ -866,11 +764,6 @@ def next_year_forecast(stmt: Statement) -> tuple[date | None, dict, dict]:
 
 
 def cumulative_rows(hist: list[Statement], stmt: Statement, years: int, tol_days: int) -> list[dict]:
-    """累計テーブル: 過去(years-1)期の同一四半期 → 当期実績 → 中間予想 → 通期予想 → 前期通期実績。
-
-    本決算 (FY/4Q) は予想が来期のもの。前期通期は上の実績行と同じなので出さない。
-    データの無い期は行ごと省略する (バックフィル年数によって行数が変わる)。
-    """
     fy_end, period = stmt.fiscal_year_end, stmt.type_of_period
     if fy_end is None:
         return []
@@ -923,7 +816,6 @@ _MID_PERIODS = ("1Q", "2Q", "3Q")
 
 
 def progress_map(cum: dict | None, base: dict | None) -> dict | None:
-    """累計 / 通期 の進捗率 (%)。通期が 0 以下や欠けている指標は None。予想の無い売上総利益は出さない。"""
     if cum is None or base is None:
         return None
     out = {}
@@ -934,10 +826,6 @@ def progress_map(cum: dict | None, base: dict | None) -> dict | None:
 
 
 def progress_rows(hist: list[Statement], stmt: Statement, years: int, tol_days: int) -> list[dict]:
-    """進捗率テーブル: 同一四半期の累計を、過去は通期実績で、当期は通期予想で割る。
-
-    1Q〜3Q だけ。本決算は通期そのものなので行を作らない。
-    """
     fy_end, period = stmt.fiscal_year_end, stmt.type_of_period
     if fy_end is None or period not in _MID_PERIODS:
         return []
@@ -959,7 +847,6 @@ def progress_rows(hist: list[Statement], stmt: Statement, years: int, tol_days: 
 
 
 def quarterly_rows(hist: list[Statement], stmt: Statement, n: int, tol_days: int) -> list[dict]:
-    """3か月決算テーブル: 当四半期から n 個ぶん遡ったQ単独実績 (古い順)。"""
     cursor = (stmt.fiscal_year_end, stmt.type_of_period) if stmt.fiscal_year_end else None
     rows, first = [], True
     for _ in range(n):
@@ -983,10 +870,6 @@ _HALF_KEYS = ("FSales2Q", "FOP2Q", "FOdP2Q", "FNP2Q", "FEPS2Q")
 
 
 def half_forecast_status(stmt: Statement, cum: list[dict]) -> str | None:
-    """中間予想の状態。1Q は当期、本決算は来期の中間。2Q / 3Q は None。
-
-    given=あり / fy_only=通期だけ出している / none=業績予想を出していない / unknown=元データに項目が無い。
-    """
     period = stmt.type_of_period
     if period not in ("1Q", "FY", "4Q"):
         return None
@@ -1003,7 +886,6 @@ def half_forecast_status(stmt: Statement, cum: list[dict]) -> str | None:
 
 
 def earnings_detail(db: Session, stmt: Statement) -> dict:
-    """1件の開示について 累計テーブル・3か月決算テーブルを組み立てる。"""
     tol = EP["fy_match_tol_days"]
     hist = statement_history(db, stmt.code, stmt.disclosed_date,
                              366 * (EP["cum_history_years"] + 1))
@@ -1017,7 +899,6 @@ def earnings_detail(db: Session, stmt: Statement) -> dict:
         "cumulative": cum,
         "quarterly": qtr,
         "notes": {
-            # 全行で経常利益が空 = IFRS/米国基準。UI側で列を淡色化する
             "no_ordinary": all(r["values"].get("ordinary_profit") is None for r in cum + qtr),
             "single_unavailable": not qtr,
             "half_forecast": half_forecast_status(stmt, cum),
@@ -1026,10 +907,6 @@ def earnings_detail(db: Session, stmt: Statement) -> dict:
 
 
 def quarter_summary(db: Session, stmt: Statement, hist: list[Statement] | None = None) -> dict:
-    """1件の開示について 累計/Q単独/YoY/QoQ/予想/上方修正 を導出。
-
-    hist を渡すと追加クエリを発行しない (一覧APIの一括プリフェッチ用)。
-    """
     tol = EP["fy_match_tol_days"]
     if hist is None:
         hist = statement_history(db, stmt.code, stmt.disclosed_date, EP["list_history_days"])

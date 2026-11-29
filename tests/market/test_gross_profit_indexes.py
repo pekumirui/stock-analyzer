@@ -1,4 +1,3 @@
-"""決算一覧の売上総利益 SQL が xbrl_financials の covering index だけで済むこと（KAB-295）。"""
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
@@ -121,7 +120,6 @@ def test_explain_query_plan_uses_covering_index() -> None:
 
 
 def test_ensure_indexes_analyzes_so_covering_is_chosen() -> None:
-    """統計が無いと parse_status 経由になり covering を使わない。"""
     _seed()
     with engine.begin() as conn:
         conn.execute(text(f"DROP INDEX IF EXISTS {COVER}"))

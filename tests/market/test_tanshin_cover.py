@@ -1,4 +1,3 @@
-"""KAB-325: 短信1ページ目の説明資料・説明会の有無。書類ごとに残し、ETF とファンドは除く。"""
 from __future__ import annotations
 
 import gzip

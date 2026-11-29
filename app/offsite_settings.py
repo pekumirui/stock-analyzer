@@ -9,7 +9,7 @@ DEFAULT_OFFSITE_PATH = "stock-analyzer-backups"
 
 
 class BackupError(Exception):
-    """想定内の失敗（容量・破損・欠ファイル・オフサイト）。traceback ではなく fail 行にする。"""
+    pass
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,3 @@
-"""Cloud Agent monthly slice dump/replace. Isolated temp SQLite, no VPS."""
 from __future__ import annotations
 
 import sqlite3

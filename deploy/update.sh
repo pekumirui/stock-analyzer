@@ -21,8 +21,6 @@ fi
 
 echo "==> $(date -Is) deploy start $(git rev-parse --short HEAD 2>/dev/null || echo none)"
 
-# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
-# ssh.github.com は github.com と同じ鍵。port 443 は [host]:443 形式が必要。
 github_keys() {
   local key
   local keys
@@ -213,7 +211,6 @@ write_rclone_conf() {
   if [ -z "${R2_ACCESS_KEY_ID:-}" ] || [ -z "${R2_SECRET_ACCESS_KEY:-}" ]; then
     return 0
   fi
-  # [r2] だけ upsert。onedrive など他 remote は消さない（deploy/write_rclone_conf.py）。
   python3 "$APP_DIR/deploy/write_rclone_conf.py"
 }
 
@@ -221,12 +218,8 @@ umask 077
 write_rclone_conf
 
 chmod +x "$APP_DIR/deploy/provision.sh"
-# --preserve-env names not yet in live env_keep are rejected before provision
-# can install sudoers. Refresh /etc/sudoers.d with APP_DIR only (kept since
-# enable-cicd), then pass channel webhooks on the full run.
 sudo --preserve-env=APP_DIR \
   "$APP_DIR/deploy/provision.sh" --sudoers-only
-# shutdown -r +1 はヘルスチェックのあと。ここだと pip / migrate が 1 分で切れる。
 sudo --preserve-env=APP_DIR,VPS_DOMAIN,CERTBOT_EMAIL,SLACK_WEBHOOK_URL,SLACK_WEBHOOK_URL_APP,SLACK_WEBHOOK_URL_BATCH,SLACK_WEBHOOK_URL_INFRA,SLACK_WEBHOOK_URL_QUIET,TAILSCALE_AUTHKEY \
   "$APP_DIR/deploy/provision.sh" --defer-reboot
 
@@ -278,9 +271,6 @@ ensure_app_venv() {
 venv_py=""
 ensure_app_venv
 "$venv_py" -m pip install -r requirements.txt -q
-# uvicorn --workers N が同時に init_db(strict=True) / CREATE INDEX すると
-# already exists で落ちうる。migrate.py が起動前に 1 回だけ init_db する。
-# --preload は使わない（fork 前の SQLite 接続がワーカーで壊れる）。
 "$venv_py" jobs/migrate.py
 
 sudo systemctl restart stock-analyzer

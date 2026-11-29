@@ -1,4 +1,3 @@
-"""アンドエスティＨＤ。前年比の売上・客数・客単価。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

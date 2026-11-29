@@ -1,7 +1,3 @@
-"""KAB-264: IFRS 本表 PL の純利益（「…の帰属」見出し / 「親会社の所有者に帰属する当期純利益」）。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import gzip
@@ -140,7 +136,6 @@ def _rows(db, no: str) -> dict[tuple, Decimal]:
 
 
 def test_kab264_attr_heading_does_not_glue_to_owners_np() -> None:
-    """81330 20241030506170: 「中間純利益の帰属」を次の行名に付けず、7,837 を採る。"""
     parts = [
         _text(40, 40, "（２）要約中間連結包括利益計算書", 280),
         _text(40, 58, "（単位：百万円）", 100),
@@ -190,7 +185,6 @@ def test_kab264_attr_heading_does_not_glue_to_owners_np() -> None:
 
 
 def test_kab264_owners_only_row_still_concatenates() -> None:
-    """KAB-240: 次が「親会社の所有者」だけのときは見出しを残して連結する。"""
     parts = [
         _text(40, 40, "要約四半期連結損益計算書", 200),
         _text(40, 58, "（単位：百万円）", 100),
@@ -222,7 +216,6 @@ def test_kab264_owners_only_row_still_concatenates() -> None:
 
 
 def test_kab264_owners_net_income_with_jun_maps() -> None:
-    """52010 20230512568007: 「親会社の所有者に帰属する当期純利益」22,072 を採る。"""
     parts = [
         _text(40, 40, "（2）要約四半期連結純損益計算書", 260),
         _text(40, 58, "（単位：百万円）", 100),

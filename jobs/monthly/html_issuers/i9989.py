@@ -1,4 +1,3 @@
-"""サンドラッグ。グループ合計を主、DG/DS は接頭辞、総店舗数は number。"""
 from __future__ import annotations
 
 import re

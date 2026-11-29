@@ -1,8 +1,3 @@
-"""ニュース一覧に決算説明資料を混ぜる（KAB-352）。
-
-資料がある銘柄で種類が決算の行が出て、説明資料の中身を開く。短信は今までどおり。
-設定の中身（出所の優先順など）は期待値に書かない。画面は filings と decks の応答をそのまま並べる。
-"""
 from __future__ import annotations
 
 import gzip
@@ -429,10 +424,6 @@ def _drive(case: dict) -> dict:
 
 
 def test_deck_open_keeps_news_tab_and_back_returns_to_the_list(c) -> None:
-    """説明資料はニュースの行から開き、タブはニュースのまま。← ニュースで一覧へ戻る。
-
-    出所の優先や表題の文言は期待値にしない。API が返した資料の key で動くことを見る。
-    """
     _seed()
     filings = c.get(f"/api/stock/{CODE}/filings").json()["filings"]
     decks = c.get(f"/api/stock/{CODE}/decks").json()["decks"]

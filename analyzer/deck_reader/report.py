@@ -39,7 +39,6 @@ def esc(s):
 
 
 def page_images(pdf_path, page_nos, dpi=90, quality=78):
-    """{page_no: data URI}。JPEG にしてサイズを抑える (21 ページで 2〜3MB 程度)。"""
     import io
 
     import pypdfium2 as pdfium
@@ -54,7 +53,6 @@ def page_images(pdf_path, page_nos, dpi=90, quality=78):
 
 
 def fact_issues(f):
-    """1 件の fact に対する機械チェック。[(level, message)]"""
     issues = []
     if not f.get("verified"):
         issues.append(("bad", "文字データにも OCR にも無い数字" if f.get("value_num") is not None else "数値でない値"))
@@ -99,7 +97,6 @@ def sum_mismatch(f):
 
 
 def page_problems(p):
-    """ページにある問題の名前（見出しに出す）。"""
     facts = p.get("facts", [])
     out = []
     if any(not f.get("verified") for f in facts):
@@ -370,7 +367,6 @@ def find_chrome():
 
 
 def write_pdf(html_text, out):
-    """HTML を一時フォルダに書き、Chromium の --print-to-pdf で PDF にする。一時ファイルは消える。"""
     chrome = find_chrome()
     with tempfile.TemporaryDirectory() as tmp:
         src = pathlib.Path(tmp) / "report.html"
@@ -383,7 +379,6 @@ def write_pdf(html_text, out):
 
 
 def build(path, pdf, out, fmt="pdf", all_pages=False):
-    """結果 JSON（path）と元の PDF（pdf、無ければ画像なし）からレポートを out に書く。"""
     res = json.loads(pathlib.Path(path).read_text())
     want = ("ok", "warn", "error", "unread") if all_pages else ("ok", "warn", "error")
     images = page_images(str(pdf), [p["page"] for p in res["pages"] if page_status(p) in want]) if pdf else {}
@@ -398,7 +393,6 @@ def build(path, pdf, out, fmt="pdf", all_pages=False):
 
 
 def publish(files, remote):
-    """files を rclone で remote（例: onedrive:deck-reader/10decks）に上げる。失敗したら例外。"""
     rclone = shutil.which("rclone")
     if not rclone:
         raise SystemExit("rclone が無い（bash .cursor/install.sh で入る）")

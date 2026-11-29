@@ -1,4 +1,3 @@
-"""月次の木（tree）と行の並び。config の木は銘柄ごと、自動の木と和集合の並びは関数で確かめる。手元の stock.db は触らない。"""
 from __future__ import annotations
 
 import json
@@ -35,7 +34,6 @@ def _fail(msg: object) -> None:
 
 
 def test_tree_99990() -> None:
-    """rows の完全一致 → 最長 prefix。見出しは行を取らない。文字列の子は親の prefix を前置する。指標は葉で振り分ける。"""
     from app.monthly.tree import assign_tree_rows, parse_issuer_tree, tree_payload
 
     tree = parse_issuer_tree({
@@ -1283,7 +1281,6 @@ def test_tree_33580() -> None:
 
 
 def test_monthly_auto_tree() -> None:
-    """config に tree の無い発行体。group は根の子の節（ゲートしない）、内訳はその節の子、指標は葉から (前年比) を外したもの。"""
     from app.monthly.tree import auto_tree_payload, build_auto_tree
 
     y26 = [
@@ -1435,9 +1432,6 @@ def test_monthly_auto_tree() -> None:
 
 
 def test_auto_tree_71340() -> None:
-    """7134 アップガレージグループ（#580）。国の語のあとのブランドは節にする（#590）、
-    指標語の無い前年比は同じ チャネル + 範囲 の 売上高 の行に寄せる（#578）。
-    """
     from app.monthly.tree import _auto_split, auto_tree_payload, build_auto_tree
 
     months = {
@@ -1515,10 +1509,6 @@ def test_auto_tree_71340() -> None:
 
 
 def test_auto_tree_country_total_keeps_country() -> None:
-    """46800 ラウンドワン: `日本 総 売上高` は `日本 売上高`。節（ボウリング …）も `日本 売上高` なので
-    会社の `日本 ` 付きの行を国なしに寄せない。`米国 ボウリング 売上高` は同じボウリング節の `米国 売上高`。
-    `米国 総` は全体の直下。米国だけの業態は `米国` を節名に残さない。
-    """
     from app.monthly.tree import auto_tree_payload, build_auto_tree
 
     months = {2025: [
@@ -1598,11 +1588,6 @@ def test_auto_tree_26950() -> None:
 
 
 def test_auto_tree_76850() -> None:
-    """76850 B u y S e l l T e c h n o l o g i e s: `仕入高` は指標語（#581）。
-
-    `出張訪問買取 仕入高` は `出張訪問買取` の節で `出張訪問数` の隣、`店舗買取 仕入高` は
-    `店舗買取` の節。どちらも根に散らばらない。店舗数の 直営 / FC の親子はそのまま。
-    """
     from app.monthly.tree import auto_tree_payload, build_auto_tree
 
     months = {2026: [
@@ -1647,7 +1632,6 @@ def test_auto_tree_76850() -> None:
 
 
 def test_union_collapses_yoy_display_names() -> None:
-    """年Aの短い yoy 名と年Bの正規名は表示名で1行。number は分けたまま。"""
     short = "全店 売上高前期比"
     canon = "全店 売上高(前年比)"
     leftover = [
@@ -1682,7 +1666,6 @@ def test_union_collapses_yoy_display_names() -> None:
 
 
 def test_segment_tail_row_order() -> None:
-    """76830: 内アパレルは segment_tail で非 tail の後。他銘柄は初出順のまま。"""
     cfg = ROOT / "config" / "monthly" / "monthly_row_order.json"
     if not cfg.is_file():
         _fail("monthly_row_order.json missing under config/")
@@ -1741,7 +1724,6 @@ def test_segment_tail_row_order() -> None:
 
 
 def test_tree_76490() -> None:
-    """76490 スギ: スギ薬局 ▸ ドラッグストア事業 / 調剤事業（#582）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("76490", [
@@ -1776,7 +1758,6 @@ def test_tree_76490() -> None:
 
 
 def test_tree_87050() -> None:
-    """87050 日産証券: 純営業収益の内訳とリテール/ホールセール（#588）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("87050", [
@@ -1804,7 +1785,6 @@ def test_tree_87050() -> None:
 
 
 def test_tree_71770() -> None:
-    """71770 GMOFHD: 営業収益の内訳・セグメント、クリック現物/信用、コイン取引所/販売所（#586）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("71770", [
@@ -1840,7 +1820,6 @@ def test_tree_71770() -> None:
 
 
 def test_tree_23370() -> None:
-    """23370 いちご: 発電量 / CO2削減量 ▸ いちご / いちごグリーン（#836）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("23370", [
@@ -1862,7 +1841,6 @@ def test_tree_23370() -> None:
 
 
 def test_tree_31740() -> None:
-    """31740 ハピネス: 既存店前年比の各行を別指標にする（#822）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("31740", [
@@ -1909,7 +1887,6 @@ def test_tree_31740() -> None:
 
 
 def test_tree_37330() -> None:
-    """37330 ソフトウェア・サービス: 受注高の実数と前年比を同じ指標にする（#602）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     els = [
@@ -1936,7 +1913,6 @@ def test_tree_37330() -> None:
 
 
 def test_tree_39790() -> None:
-    """39790 うるる: NJSS MRR の実数と前年比を同じ指標にする（#603）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     els = ["NJSS MRR", "NJSS MRR(前年比)", "NJSS MRR前年同期比(前年比)"]
@@ -1956,12 +1932,10 @@ def test_tree_39790() -> None:
 
 
 def test_tree_kab102() -> None:
-    """月次の木の監査（#831〜#835）: 合計を会社の行、内訳を子の節にする。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     trees = load_monthly_trees()
     cases = {
-        # 9251: 前年比と金額は別の指標。金額の会社の行は合計、直営 / FC はその子（#831）
         "92510": {
             "日本 全店 売上高(前年比)": (["全体"], "全店 売上高(前年比)"),
             "国内店舗 売上高": (["全体"], "売上高"),
@@ -1972,7 +1946,6 @@ def test_tree_kab102() -> None:
             "純増 直営 店舗数": (["全体", "直営"], "純増 店舗数"),
             "日本 既存 売上高(前年比)": (["全体"], "既存 売上高"),
         },
-        # 3612: 国内小売が会社の行、店舗 / Eコマースが子（#832）
         "36120": {
             "国内小売 売上高(前年比)": (["全体"], "売上高"),
             "店舗 売上高(前年比)": (["全体", "店舗"], "売上高"),
@@ -1980,19 +1953,16 @@ def test_tree_kab102() -> None:
             "既存 売上高(前年比)": (["全体"], "既存 売上高"),
             "小売 店舗数": (["全体"], "店舗数"),
         },
-        # 7683: 内アパレルは合計のうち（#833）
         "76830": {
             "売上高": (["全体"], "売上高"),
             "店舗販売 売上高": (["全体", "店舗販売"], "売上高"),
             "内アパレル 売上高": (["全体", "内アパレル"], "売上高"),
         },
-        # 1435: 管理戸数 / 入居率 ▸ 自社施工 / 管理受託（#834）
         "14350": {
             "管理戸数 全体": (["全体"], "管理戸数"),
             "管理戸数 自社施工": (["全体", "自社施工"], "管理戸数"),
             "入居率 管理受託": (["全体", "管理受託"], "入居率"),
         },
-        # 1878: 空室数 ▸ 新築 / 既存、家賃ベース入居率 ▸ 事業用 / 居住用（#835）
         "18780": {
             "空室数": (["全体"], "空室数"),
             "新築 空室数": (["全体", "新築"], "空室数"),
@@ -2011,7 +1981,6 @@ def test_tree_kab102() -> None:
 
 
 def test_tree_31930() -> None:
-    """31930 エターナルホスピタリティ: 日本 ▸ 鳥貴族 / やきとり大吉 / その他、海外 ▸ 各国（#598）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     trees = load_monthly_trees()
@@ -2055,7 +2024,6 @@ def test_tree_31930() -> None:
 
 
 def test_tree_30820() -> None:
-    """30820 きちり: 業態の 店舗数 は会社の 全店 店舗数（#592）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("30820", [
@@ -2079,7 +2047,6 @@ def test_tree_30820() -> None:
 
 
 def test_tree_33290() -> None:
-    """33290 東和フード: 休業は店舗数の内数、数 退店 は会社の退店（#591）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     trees = load_monthly_trees()
@@ -2103,7 +2070,6 @@ def test_tree_33290() -> None:
 
 
 def test_tree_35570() -> None:
-    """35570 ユナイテッド＆コレクティブ: 全業態は会社の行（#591）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("35570", [
@@ -2127,7 +2093,6 @@ def test_tree_35570() -> None:
 
 
 def test_tree_76430() -> None:
-    """76430 ダイイチ: 部門別前年比は全社 売上高の内訳（#608）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     els = [
@@ -2161,7 +2126,6 @@ def test_tree_76430() -> None:
 
 
 def test_tree_76160() -> None:
-    """76160 コロワイド: （全業態）は会社の行（#591）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("76160", [
@@ -2180,7 +2144,6 @@ def test_tree_76160() -> None:
 
 
 def test_tree_81630() -> None:
-    """81630 SRS: ＊M&A除く は根の別指標（#591）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     trees = load_monthly_trees()
@@ -2199,7 +2162,6 @@ def test_tree_81630() -> None:
 
 
 def test_tree_82000() -> None:
-    """82000 リンガーハット: 純既存は会社の既存、ブランド店舗数は全店 店舗数（#591 / #592）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("82000", [
@@ -2225,7 +2187,6 @@ def test_tree_82000() -> None:
 
 
 def test_tree_21540() -> None:
-    """21540 オープンアップグループ: エンジニア ▸ 機電・IT ▸ 機電/IT、建設は兄弟（#840）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("21540", [
@@ -2258,7 +2219,6 @@ def test_tree_21540() -> None:
 
 
 def test_tree_27800() -> None:
-    """27800 コメ兵ホールディングス: 免税売上高比率は売上高の節にしない（#839）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("27800", [
@@ -2279,7 +2239,6 @@ def test_tree_27800() -> None:
 
 
 def test_tree_30100() -> None:
-    """30100 ポラリス・ホールディングス: 客室稼働率等 ▸ 全68ホテル会社行 + エリア（#837）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("30100", [
@@ -2314,7 +2273,6 @@ def test_tree_30100() -> None:
 
 
 def test_tree_31810() -> None:
-    """31810 買取王国: 店舗数の会社行は全店舗数。ブランドは節にしない（#841）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     els = [
@@ -2339,7 +2297,6 @@ def test_tree_31810() -> None:
 
 
 def test_tree_70430() -> None:
-    """70430 アルー: MRR / 利用企業数 / ARPU ▸ 社内利用 / ビジネス利用他（#842）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("70430", [
@@ -2371,7 +2328,6 @@ def test_tree_70430() -> None:
 
 
 def test_tree_74220() -> None:
-    """74220 東邦レマック: 売上高 ▸ シューズ ▸ 婦人靴/紳士靴/ゴム、不動産は兄弟（#844）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("74220", [
@@ -2404,7 +2360,6 @@ def test_tree_74220() -> None:
 
 
 def test_tree_89140() -> None:
-    """89140 エリアリンク: 既存稼働率は稼働率の節にしない（#838）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("89140", [
@@ -2429,7 +2384,6 @@ def test_tree_89140() -> None:
 
 
 def test_tree_43430() -> None:
-    """43430 イオンファンタジー: 国内計既存は日本 既存、総合店はアミューズメントの子（#826）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("43430", [
@@ -2481,7 +2435,6 @@ def test_tree_43430() -> None:
 
 
 def test_tree_60400() -> None:
-    """60400 日本スキー場開発: リフト券・来場者の余りを来場者数へ（#827）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("60400", [
@@ -2524,7 +2477,6 @@ def test_tree_60400() -> None:
 
 
 def test_tree_65370() -> None:
-    """65370 ＷＡＳＨハウス: 一時閉店は退店の節にしない（#829）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("65370", [
@@ -2549,7 +2501,6 @@ def test_tree_65370() -> None:
 
 
 def test_tree_92450() -> None:
-    """92450 リベロ: 転貸戸数・法人企業等の前年同期比を各実数の前年比にする（#830）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("92450", [
@@ -2578,7 +2529,6 @@ def test_tree_92450() -> None:
 
 
 def test_tree_23110() -> None:
-    """23110 エプコ: 経常利益 ▸ 連結 + 再エネ/メンテ/設計（再エネの子に TEPCO 等）（#825）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("23110", [
@@ -2621,7 +2571,6 @@ def test_tree_23110() -> None:
 
 
 def test_tree_75060() -> None:
-    """75060 ハウス オブ ローゼ: 全社/直営/既存/直営既存は兄弟の指標（#823）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees, tree_payload
 
     rows = assign_tree_rows("75060", [
@@ -2648,7 +2597,6 @@ def test_tree_75060() -> None:
 
 
 def test_tree_82190() -> None:
-    """82190 青山商事: 全店と既存はビジネスウェア、店舗数は内訳（#612）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("82190", [
@@ -2677,7 +2625,6 @@ def test_tree_82190() -> None:
 
 
 def test_tree_82550() -> None:
-    """82550 アクシアル: （従来基準）は根の別指標（#591）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     trees = load_monthly_trees()
@@ -2702,7 +2649,6 @@ def test_tree_82550() -> None:
 
 
 def test_tree_92790() -> None:
-    """92790 ギフトHD: （当期）は節にせず、改装店除くの表記揺れは同じ指標（#817）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     trees = load_monthly_trees()
@@ -2732,7 +2678,6 @@ def test_tree_92790() -> None:
 
 
 def test_tree_99360() -> None:
-    """99360 王将: 全店 店舗数 ▸ 直営 / FC。売上の直営は根のまま（#818）。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows("99360", [
@@ -2765,7 +2710,6 @@ def _tree_cases() -> list[dict]:
 
 @pytest.mark.parametrize("case", _tree_cases(), ids=lambda c: c["test"].removeprefix("test_tree_"))
 def test_tree_rows_golden(case: dict) -> None:
-    """golden/tree_rows.json: 行名の並びを config の木に割り当て、各行の path / leaf / metric を比べる。"""
     from app.monthly.tree import assign_tree_rows, load_monthly_trees
 
     rows = assign_tree_rows(case["code"], case["elements"], load_monthly_trees())
@@ -2777,7 +2721,6 @@ def test_tree_rows_golden(case: dict) -> None:
 
 
 def test_auto_tree_fold_unknown_metrics() -> None:
-    """辞書に無い指標語の焼き込みを、既知の節・合計行へ戻す（#577 / #578 / #579）。"""
     from app.monthly.tree import build_auto_tree
 
     life = build_auto_tree("71570", {2026: [
@@ -2912,7 +2855,6 @@ def test_auto_tree_fold_unknown_metrics() -> None:
 
 
 def test_auto_tree_scope_words_not_groups() -> None:
-    """合計・基準・割り残しの語は節にしない（#591）。休業は店舗数の内数の節のまま。"""
     from app.monthly.tree import build_auto_tree
 
     uc = build_auto_tree("35570", {2026: [
@@ -2996,7 +2938,6 @@ def test_auto_tree_scope_words_not_groups() -> None:
 
 
 def test_auto_tree_section_company_scope() -> None:
-    """節だけの 店舗数 / 売上高 は会社の 全店 付きへ寄せる（#592）。"""
     from app.monthly.tree import build_auto_tree
 
     kichiri = build_auto_tree("30820", {2026: [

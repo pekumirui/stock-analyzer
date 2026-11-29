@@ -1,4 +1,3 @@
-"""ソフトウェア・サービス。売上高と前年同月比。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

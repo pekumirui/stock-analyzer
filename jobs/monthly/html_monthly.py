@@ -1,4 +1,3 @@
-"""HTML 月次表のセル文法。表、月、数値、単位、期見出し、as_of。"""
 from __future__ import annotations
 
 import calendar
@@ -15,7 +14,6 @@ _MONTH_RE = re.compile(
     r"(?:(?P<y>\d{4})\s*[/-年]\s*)?(?P<m>1[0-2]|0?[1-9])\s*月"
     r"|(?P<y2>\d{4})\s*[./-]\s*(?P<m2>1[0-2]|0?[1-9])(?!\d)(?!\s*[./-]\s*\d)"
 )
-# CanDo `26.03`. Fullmatch + zero-padded MM so `97.6` (yoy) and `2026.03.01` are not months.
 _YY_MM_CELL_RE = re.compile(r"^(?P<y>\d{2})\s*[./-]\s*(?P<m>0[1-9]|1[0-2])$")
 _FY_CAPTION_RE = re.compile(r"(\d{4})\s*年\s*(1[0-2]|0?[1-9])\s*月期")
 _MIN_AS_OF_YEAR = 2015
@@ -80,7 +78,6 @@ _STORE_FLOW_RE = re.compile(r"開店|閉店|出店|退店|開設|撤退")
 _COUNT_HEAD_RE = re.compile(
     r"店舗数|店数|拠点数|営業所数|千食|お届け|テナント数|稼働店舗数|取引店舗数"
 )
-# 舖 (U+8216) vs 舗 (U+8217): NFKC does not unify; some IR HTML uses 舖.
 _COUNT_DELTA_RE = re.compile(r"(?:増加|減少)\(店\)")
 
 
@@ -227,7 +224,6 @@ def parse_as_of_text(html: str) -> str | None:
             return month_end_iso(y, mo)
         except ValueError:
             return None
-    # Vega: `2026年8月の月次業績` is a <p>, not h1-h4
     for m in _P_RE.finditer(html or ""):
         t = _plain(m.group(1))
         if "月次" not in t:
@@ -279,7 +275,6 @@ def _is_fy_period_cell(s: str, s_bare: str) -> bool:
 
 
 def parse_month_year(text: str) -> tuple[int | None, int | None]:
-    """セルから (year or None, month or None)。月期キャプションは月軸にしない。"""
     s = unicodedata.normalize("NFKC", text or "").strip()
     s_bare = re.sub(r"^※\s*", "", s)
     if not s or _is_fy_period_cell(s, s_bare):
@@ -315,7 +310,6 @@ def month_end_iso(year: int, month: int) -> str:
 
 
 def fy_end_from_text(text: str) -> tuple[int, int] | None:
-    """`2027年3月期` の最新（年, 期末月）。無ければ期間末、さらに `YYYY年度` は4月始まり（翌年3月期末）。"""
     s = unicodedata.normalize("NFKC", text or "")
     found = [
         (int(y), int(m))
@@ -342,7 +336,6 @@ def fy_end_from_text(text: str) -> tuple[int, int] | None:
 
 
 def _named_year_fy_end(year: int, months: list[int] | None) -> tuple[int, int]:
-    """`2026年(令和…)` のような年ラベル。3月始まりの月軸なら期末は翌年2月。"""
     if months and (any(m >= 3 for m in months) or (1 in months or 2 in months)):
         if any(m >= 3 for m in months):
             return year + 1, 2
@@ -358,7 +351,6 @@ def section_fy_end_from_text(
     text: str,
     months: list[int] | None = None,
 ) -> tuple[int, int] | None:
-    """表直前の期見出しから期末を取る。ページ全体の古い年は見ない。"""
     found = fy_end_from_text(text)
     if found:
         return found
@@ -394,7 +386,6 @@ _PRIOR_ABS_RE = re.compile(
 
 
 def _is_prior_year_absolute(text: str) -> bool:
-    """前年/前期の実数列。前年比・前年差・前年増減率は除外。"""
     compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text or ""))
     if not compact:
         return False
@@ -402,7 +393,6 @@ def _is_prior_year_absolute(text: str) -> bool:
 
 
 def _rewrite_period_header(text: str) -> str:
-    """当年/当期/前年比 → 売上高。unit 判定は書き換え前の見出しで行う。"""
     s = (text or "").strip()
     compact = re.sub(r"\s+", "", unicodedata.normalize("NFKC", s))
     if compact in ("当年", "当期", "前年比"):
@@ -420,7 +410,6 @@ def _fy_captions(text: str) -> list[tuple[int, int]]:
 
 
 def table_section_texts(html: str) -> list[str]:
-    """各 table 開始直前のテキスト（新しい期見出しが表の直上にある前提）。"""
     raw = _HTML_COMMENT_RE.sub(" ", html or "")
     out: list[str] = []
     for m in _TABLE_START_RE.finditer(raw):
@@ -507,7 +496,6 @@ def as_of_from_table(
     months: list[int] | None = None,
     section_fy: tuple[int, int] | None = None,
 ) -> str | None:
-    """値がある最後の月の年月。セルに年が無ければ期見出し / `YYYY年M月期` / `YYYY年度` から補う。"""
     last_m = last_filled_month(rows, months)
     if last_m is None:
         return None
@@ -535,7 +523,6 @@ def resolve_as_of(
     months: list[int] | None = None,
     section_fy: tuple[int, int] | None = None,
 ) -> str:
-    """開示日 → 表の最終値の年月 → 呼び出し側 hint（E-IR 日付）。取得日は使わない。"""
     explicit = parse_as_of_text(html)
     if explicit:
         return explicit
@@ -594,8 +581,6 @@ def json_number(v: float) -> int | float:
 
 
 class _TableParser(HTMLParser):
-    """rowspan/colspan を展開した矩形グリッド。"""
-
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.tables: list[list[list[str]]] = []
@@ -699,7 +684,6 @@ def _is_skip_axis(text: str) -> bool:
 
 
 def _strip_fy_caption(text: str) -> str:
-    """`2027年3月期 取扱高` → `取扱高`。キャプションだけのセルは空。"""
     s = unicodedata.normalize("NFKC", text or "").strip()
     s = re.sub(r"^※\s*", "", s)
     s = _FY_CAPTION_RE.sub(" ", s)
@@ -716,7 +700,6 @@ def _is_caption_cell(text: str) -> bool:
 
 
 def _label_from_cell(text: str) -> str:
-    """FY キャプションを剥がしたラベル。キャプション以外は原文のまま（NFKC しない）。"""
     raw = (text or "").strip()
     if not raw or _is_caption_cell(raw):
         return ""
@@ -728,7 +711,6 @@ def _label_from_cell(text: str) -> str:
 
 
 def _cells_fy(cells: list[str]) -> tuple[int, int] | None:
-    """ラベルセルだけの期末。値セルの年月は見ない。"""
     blob = " ".join(str(c) for c in cells)
     found = _fy_captions(blob)
     if found:
@@ -755,7 +737,6 @@ def _is_fiscal_seq(months: list[int]) -> bool:
 
 
 def _is_non_increasing(months: list[int]) -> bool:
-    """新しい月が上に来る表（ハローズ / オークワ）。1→12 の年跨ぎだけ折り返し。"""
     if len(months) < 2:
         return False
     for a, b in zip(months, months[1:]):
@@ -781,7 +762,6 @@ def normalize_month_order(months: list[int]) -> list[int]:
 
 
 _CJK_CHAR = r"[\u3040-\u30FF\u4E00-\u9FFF]"
-# `ト ラ イ ア ル` → `トライアル`. Lookahead stops at `店 売上高` so 売上高 is not eaten.
 _CJK_LETTERSPACING_RE = re.compile(rf"(?:{_CJK_CHAR} ){{2,}}{_CJK_CHAR}(?=\s|$)")
 
 
@@ -834,7 +814,6 @@ def _drop_ytd_when_monthly_pair(rows: list[dict]) -> list[dict]:
 
 
 def _is_count_metric(header: str) -> bool:
-    """店舗数・出退店・千食/営業所など。ページ見出しの前年で yoy にしない。"""
     compact = _normalize_count_text(header)
     if any(mark in compact for mark in _COUNT_METRIC_MARKS):
         return True
@@ -998,7 +977,6 @@ def _is_tangetsu_cum_row(row: list[str]) -> bool:
 
 
 def _parse_snapshot_month(grid: list[list[str]], year: int, month: int, context: str) -> dict | None:
-    """見出し `YYYY年M月` + 単月/累計列（住友林業の当月速報）。"""
     header_i = None
     for i, row in enumerate(grid[:4]):
         if _is_tangetsu_cum_row(row):
@@ -1040,7 +1018,6 @@ def _parse_snapshot_month(grid: list[list[str]], year: int, month: int, context:
 
 
 def _repeated_scope_row(row: list[str]) -> str | None:
-    """全セルが同じ 既存店/全店 の帯。数値行のスコープにする。"""
     filled = [_plain(c).strip() for c in row if str(c).strip()]
     if len(filled) < 2 or len(set(filled)) != 1:
         return None
@@ -1053,7 +1030,6 @@ def _repeated_scope_row(row: list[str]) -> str | None:
 
 
 def _label_band_end(header: list[str], month_start: int) -> int:
-    """同じ文言が横に続くスキップ軸は colspan の帯。1列だけの軸（累計）で切る。"""
     c = 0
     while c < month_start:
         cell = header[c] if c < len(header) else ""
@@ -1070,7 +1046,6 @@ def _label_band_end(header: list[str], month_start: int) -> int:
 
 
 def _month_header_cols(row: list[str]) -> list[tuple[int, int]] | None:
-    """月見出し行。上期/下期は無視し、ラベルや数値が混ざったら見出しではない。"""
     month_cols: list[tuple[int, int]] = []
     for c, cell in enumerate(row):
         text = str(cell).strip()
@@ -1104,7 +1079,6 @@ def _page_yoy_store_element(label: str, context: str) -> str:
 
 
 def _apply_sticky_metric(label: str, sticky: str | None) -> tuple[str, str | None]:
-    """指標セクションの裸 既存店/全店 に直前の指標を付ける。"""
     for metric in ("売上高", "客数", "客単価"):
         if label == metric or label.startswith(metric + " "):
             return label, metric
@@ -1200,7 +1174,6 @@ def _parse_col_months(grid: list[list[str]], header_i: int, context: str) -> dic
 
 
 def _label_col_count(grid: list[list[str]], data_i: int) -> int:
-    """month 列の右、数値前のラベル列（ハローズの 全店/既存店）。"""
     n = 0
     width = max((len(r) for r in grid), default=0)
     for c in range(1, min(3, width)):
@@ -1337,7 +1310,6 @@ def _section_pick_rank(section_text: str) -> int:
 
 
 def _sticky_section_fy(section_texts: list[str]) -> list[tuple[int, int] | None]:
-    """単月表は直前の `YYYY年M月期` を引き継ぐ。年セレクトに複数期があるときは新しい方。"""
     out: list[tuple[int, int] | None] = []
     prev: tuple[int, int] | None = None
     for text in section_texts:
@@ -1391,7 +1363,6 @@ def _parsed_score(
     table_index: int = 0,
     section_fy: tuple[int, int] | None = None,
 ) -> tuple[int, int, int, int, int, int]:
-    """期が新しい表を優先。同点なら最終値の新しい表（期末まで埋まった表は除く）。"""
     months = parsed.get("months")
     last_m = last_filled_month(parsed["rows"], months)
     derived = as_of_from_table(grid, html, parsed["rows"], months, section_fy)

@@ -1,4 +1,3 @@
-"""MCP の決算ツール: 画面の API を短い TSV にする・読み取りだけ・loopback だけ。"""
 from __future__ import annotations
 
 import json

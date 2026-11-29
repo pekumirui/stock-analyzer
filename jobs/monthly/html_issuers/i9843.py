@@ -1,4 +1,3 @@
-"""ニトリホールディングス。既存店と全店。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

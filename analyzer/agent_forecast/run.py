@@ -1,13 +1,3 @@
-"""条件ごとに claude -p を 1 回起動し、stream-json の全イベントを <root>/results/claude/<X>.jsonl に保存する。
-
-結果はベンダーごとのフォルダに置く（他のベンダーのエージェントは別の起動スクリプトで results/<vendor>/ に置く）。
-
-読めるのは cond_<X>/ の中だけ（Read の許可ルール）。道具は Read / Glob / Grep と、条件によって月次 MCP。
-全許可モードは使わない。-p では許可していない操作は自動で拒否される。
-
-  .venv/bin/python analyzer/agent_forecast/run.py --target targets/6036_FY2026Q4.json A B C
-"""
-
 from __future__ import annotations
 
 import argparse

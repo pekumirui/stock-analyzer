@@ -1,4 +1,3 @@
-"""ミニストップ。全店売上の売上高合計だけ。1店1日当りと内訳は採らない。"""
 from __future__ import annotations
 
 import re
@@ -7,7 +6,6 @@ import unicodedata
 from jobs.monthly.html_issuers._read import Candidate, emit, pick_scored, read_page
 from jobs.monthly.html_monthly import _PAREN_NOTE_RE, _is_fiscal_seq
 
-# 表セルの小数（95.3）を注番号と誤認して見出しまで消さない
 _NUMBERED_NOTE_RE = re.compile(r"(?<![\d.])\d{1,2}\.(?!\d)[^。]*。")
 _ALL_STORE_SALES_HEAD_RE = re.compile(
     r"全店売上(?:（％）|\(%\)|％|%)?(?=※|この表|$)"
@@ -77,7 +75,6 @@ def _merge_continuing_half(
     candidates: list[Candidate],
     primary_index: int,
 ) -> list[int]:
-    """選んだ全店売上表の次の表が同じ行で月が続くなら、同じ行に足す。"""
     nxt = next((c for c in candidates if c[0] == primary_index + 1), None)
     if nxt is None:
         return months

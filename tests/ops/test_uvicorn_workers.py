@@ -1,4 +1,3 @@
-"""uvicorn ワーカー数は nproc と MemAvailable（上限 MAX_WORKERS）。UVICORN_WORKERS で上書き。"""
 from __future__ import annotations
 
 import os
@@ -122,8 +121,6 @@ def test_service_and_update_contracts() -> None:
         _fail("uvicorn_workers.py must read host CPU (sched_getaffinity / nproc)")
     if "MemAvailable" not in workers_py:
         _fail("uvicorn_workers.py must look at MemAvailable")
-    if "lru_cache" not in start:
-        _fail("uvicorn-start.sh must note process-local lru_cache")
     if "init_db(strict=True)" not in migrate:
         _fail("jobs/migrate.py must finish with init_db(strict=True) before workers start")
     mig_at = update.find('"$venv_py" jobs/migrate.py')

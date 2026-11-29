@@ -1,4 +1,3 @@
-"""ir_monthly_json_ingest の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import json

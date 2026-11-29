@@ -1,4 +1,3 @@
-"""monthly_push write-only rrsync key: restrict, dest jail, append-only stock keys."""
 from __future__ import annotations
 
 import os
@@ -301,7 +300,6 @@ def test_rejects_same_blob_with_different_options(tmp_path: Path) -> None:
 
 
 def test_if_not_apply_propagates_rrsync_failure(tmp_path: Path) -> None:
-    """provision.sh uses `if ! monthly_push_apply`, which disables set -e inside."""
     app = _seed_app(tmp_path)
     env = _env(tmp_path, app)
     env["MONTHLY_PUSH_RRSYNC"] = str(tmp_path / "bin" / "no-such-rrsync")
@@ -414,7 +412,6 @@ def test_provision_continues_after_monthly_push_failure(tmp_path: Path) -> None:
 
 
 def test_rrsync_write_only_jail(tmp_path: Path) -> None:
-    """If rrsync is installed, it must refuse paths outside the dest and -wo listing."""
     rrsync = shutil.which("rrsync") or (
         "/usr/bin/rrsync" if Path("/usr/bin/rrsync").is_file() else None
     )

@@ -1,8 +1,3 @@
-"""SQLite に流れた SQL 1 文から、書くテーブルと読むテーブルを取り出す。
-
-完全な構文解析はしない。拾うのは INSERT / REPLACE / UPDATE / DELETE の対象と、FROM / JOIN の後ろの名前。
-文字列リテラル・コメント・CTE の名前は除く。DDL（CREATE / ALTER / DROP）と PRAGMA は数えない。
-"""
 from __future__ import annotations
 
 import re
@@ -21,7 +16,6 @@ _WRITE_RE = re.compile(
     re.I,
 )
 _FROM_RE = re.compile(r"\b(FROM|JOIN)\s+", re.I)
-# FROM の後ろのカンマ区切りの並びを、ここまでで切る
 _FROM_END_RE = re.compile(
     r"\b(?:WHERE|GROUP|ORDER|LIMIT|HAVING|UNION|EXCEPT|INTERSECT|JOIN|INNER|LEFT|RIGHT|FULL|CROSS|NATURAL|ON|USING|SET|RETURNING|WINDOW|VALUES|SELECT)\b|[();]",
     re.I,
@@ -50,7 +44,6 @@ def _tables_cached(sql: str) -> tuple[frozenset[str], frozenset[str]]:
     writes: set[str] = set()
     for m in _WRITE_RE.finditer(sql):
         writes.add(_unquote(m.group(1)).lower())
-    # DELETE FROM x の x を読みに数えないよう、書く句を消してから FROM を探す
     rest = _WRITE_RE.sub(" ", sql)
 
     reads: set[str] = set()
@@ -73,5 +66,4 @@ def _tables_cached(sql: str) -> tuple[frozenset[str], frozenset[str]]:
 
 
 def tables(sql: str) -> tuple[frozenset[str], frozenset[str]]:
-    """(書くテーブル, 読むテーブル)。名前は小文字。同じ表を読んで書く文は両方に入る。"""
     return _tables_cached(_strip(sql))

@@ -1,4 +1,3 @@
-"""月次の新規登録 POST /tables/{code}/ingest。PDF 列順から暦年を割り当てる。"""
 from collections import defaultdict
 
 from fastapi import APIRouter, Body, Depends

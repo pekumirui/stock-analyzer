@@ -1,11 +1,3 @@
-"""経済産業省の統計 Excel。素材の月次量（app/supply/material_stats.py）のうち e-Stat API に無い最新月を取る。
-
-生産動態統計の「統計表一覧」ページから 3 種類の Excel を拾う（シート「実数表」は縦持ちで形が同じ）:
-- 速報   sokuho/h2daaYYYYMMs.xlsx              revision 1。品目と指標が確報より少ない
-- 確報   kakuho/YYYY/h2daaYYYYMM_jikei.xlsx     revision 2。その年の 1 月から
-- 年間補正号 kakuho/YYYY/h2daaYYYY_hosei_jikei.xlsx revision 3（e-Stat の年報と同じ値）
-METI は既定の User-Agent を 403 にするので、名乗った User-Agent を付ける。
-"""
 from __future__ import annotations
 
 import io
@@ -35,14 +27,13 @@ class MetiError(RuntimeError):
 
 
 class MetiChallenged(MetiError):
-    """CloudFront の AWS WAF が bot 確認（202 と x-amzn-waf-action: challenge、本文は空）を返した。
-    続けて取ると長引くので、その回の取得はやめて次の cron に回す"""
+    pass
 
 
 class MetiFile(NamedTuple):
     url: str
     revision: int
-    final: bool = False  # もう変わらないファイル（年報・年間補正号・過去年の 12 月の確報）。取り込み済みなら落とさない
+    final: bool = False
 
     @property
     def name(self) -> str:
@@ -50,7 +41,6 @@ class MetiFile(NamedTuple):
 
 
 def seidou_files(html: str, base: str = METI_SEIDOU_URL) -> list[MetiFile]:
-    """統計表一覧の HTML → 取り込む Excel。revision の低い順（後から書くほうが勝つ）"""
     out: list[MetiFile] = []
     for pattern, revision in _LINKS:
         for href in dict.fromkeys(pattern.findall(html)):
@@ -59,8 +49,6 @@ def seidou_files(html: str, base: str = METI_SEIDOU_URL) -> list[MetiFile]:
 
 
 def seidou_december_kakuho(year: int, base: str = METI_SEIDOU_URL) -> MetiFile:
-    """過去年の 12 月の確報（その年の 1〜12 月と前年 12 月の時系列）。一覧ページには載らないが kakuho/YYYY12/ に残る。
-    年間補正号が取れなかった年の、e-Stat の年報に無い品目（銑鉄計など）を埋める"""
     return MetiFile(urljoin(base, f"resourceData/08_seidou/kakuho/{year}12/h2daa{year}12_jikei.xlsx"),
                     REVISION_KAKUHO, True)
 
@@ -98,7 +86,6 @@ class MetiClient:
 
 
 def seidou_records(data: bytes, reports: set[str]) -> list[SeidouRecord]:
-    """Excel のシート「実数表」→ セル。2 行目が見出し（調査票番号 … 単位名、月は YYYYMM）。製品の行だけ"""
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -134,10 +121,6 @@ def seidou_records(data: bytes, reports: set[str]) -> list[SeidouRecord]:
     return out
 
 
-# 確報 sekiyuka/xls/seYYYYMMkakji.xlsx: 時系列表。品目ごとのブロック（（４）ガソリン …）に直近 15 か月ほどの月の行
-# 速報 sekiyuso/result/xls/h2j5*j.xlsx: 当月だけ。シート「需給概要」（品目 × 指標）と「原油受払」
-# 年報 sekiyuka/xls/h2dhhpeYYYYk.xlsx: その年の 12 か月。横持ちの表（①原油処理 / ②原油在庫 / 石油製品月別国内向販売 …）
-
 _SEKIYU_KAKUHO = re.compile(r'href="([^"]*xls/se\d{6}kakji\.xlsx)"')
 _SEKIYU_SOKUHO = re.compile(r'href="([^"]*result/xls/h2j\w+j\.xlsx)"')
 _SEKIYU_NENPO = re.compile(r'href="([^"]*xls/h2dhhpe\d{4}k\.xlsx)"')
@@ -157,7 +140,6 @@ def _norm(x: object) -> str:
 
 
 def _block_name(raw: str) -> str:
-    """「　（４）ガソリン　Gasoline」→ ガソリン。「　　①Ａ重油　Fuel Oil A」→ A重油"""
     first = _TITLE.sub("", raw).split()[0] if _TITLE.sub("", raw).split() else ""
     return _norm(first)
 
@@ -167,11 +149,6 @@ def _reiwa(year: str) -> int:
 
 
 def sekiyu_files(kakuho_html: str, sokuho_html: str, kakuho_base: str, sokuho_base: str) -> list[MetiFile]:
-    """年報（各年の 1 月〜翌年 3 月、revision 3）、年報のある年の 12 月の確報、一覧の最新の確報、当月の速報。
-
-    確報は前年 10 月からの 15 か月の時系列。年報に製品の月別生産が無いので、年報のある年は 12 月の確報で埋める。
-    一覧には今年の確報しか載らないが、過去の 12 月の確報も同じ名前の規則で置いてある。
-    """
     nenpo = sorted(set(_SEKIYU_NENPO.findall(kakuho_html)))
     out: list[MetiFile] = [MetiFile(urljoin(kakuho_base, h), REVISION_NENPO, True) for h in nenpo]
     kakuho = sorted(set(_SEKIYU_KAKUHO.findall(kakuho_html)))
@@ -189,7 +166,6 @@ def sekiyu_files(kakuho_html: str, sokuho_html: str, kakuho_base: str, sokuho_ba
 
 
 def sekiyu_kakuho_cells(data: bytes) -> list[SekiyuCell]:
-    """確報の時系列表。ブロックは見出し行「年・期・月」ごとに左右 2 つ。見出しの無い左ブロックは上の続き（原油の在庫など）"""
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -239,7 +215,6 @@ def sekiyu_kakuho_cells(data: bytes) -> list[SekiyuCell]:
 
 
 def sekiyu_sokuho_cells(data: bytes) -> list[SekiyuCell]:
-    """速報の「需給概要」（列が品目、行が指標）と「原油受払」（行が指標、当月の数量列）"""
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -262,7 +237,7 @@ def sekiyu_sokuho_cells(data: bytes) -> list[SekiyuCell]:
                 for c, name in names.items():
                     if name and c < len(r) and r[c] not in (None, ""):
                         out.append(SekiyuCell(name, label, units[c], month, r[c]))
-        elif rows and "原油受払" in _norm(rows[0][0]):  # 4 頁目も題名に「原油受払」を含むので 1 行目で見る
+        elif rows and "原油受払" in _norm(rows[0][0]):
             h = next((i for i, r in enumerate(rows) if any(re.fullmatch(r"\d+年\d+月", _norm(v)) for v in r)), None)
             if h is None:
                 raise MetiError(f"{ws.title}: month header not found")
@@ -274,7 +249,6 @@ def sekiyu_sokuho_cells(data: bytes) -> list[SekiyuCell]:
                 head = _norm(r[0])
                 if head.startswith(("2.", "3.")) or "原油出荷内訳" in head:
                     break
-                # 内訳の行は 1 列目が空で 2 列目に名前（受入 → 輸入 は「受入輸入」）
                 sub = _norm(r[1]) if len(r) > 1 else ""
                 parent = head or parent
                 label = head or (parent + sub if sub else "")
@@ -284,14 +258,11 @@ def sekiyu_sokuho_cells(data: bytes) -> list[SekiyuCell]:
 
 
 def _cjk(x: object) -> str:
-    """見出しのセルから日本語の行だけ（英訳の行や「Total」を落とす）。改行は _x000D_ のことがある"""
     lines = re.split(r"[\r\n]+|_x000D_", str(x if x is not None else ""))
-    # 「・」(U+30FB) は英訳の行にも出る（Fuel Oil B・C）ので仮名に数えない
     return "".join(_norm(v) for v in lines if re.search(r"[\u3040-\u30fa\u30fc-\u30ff\u4e00-\u9fff]", v))
 
 
 def sekiyu_nenpo_cells(data: bytes) -> list[SekiyuCell]:
-    """年報の横持ちの表。block は列の見出し（ガソリン / 合計 …）、column は表の題（原油処理 / 石油製品月別国内向販売 …）"""
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -312,7 +283,6 @@ def sekiyu_nenpo_cells(data: bytes) -> list[SekiyuCell]:
             first = next((r for r in range(h + 1, len(rows))
                           if re.match(r"平成|令和", _norm(rows[r][0]) + _norm(rows[r][1] if len(rows[r]) > 1 else ""))),
                          len(rows))
-            # 数値が始まる列。見出しのある最初の列（原油の国別輸入は「合計」が 2 列目から、他の表は 5 列目から）
             width = max(len(r) for r in rows[h:first] or [row])
             start = min((c for c in range(1, width) for r in range(h, first)
                          if c < len(rows[r]) and _norm(rows[r][c]) not in ("", "年・期・月")), default=4)
@@ -321,7 +291,6 @@ def sekiyu_nenpo_cells(data: bytes) -> list[SekiyuCell]:
                 name = "".join(_cjk(rows[r][c]) for r in range(h, first) if c < len(rows[r]))
                 if name and not name.startswith(("年・期・月", "Year")):
                     heads[c] = name
-            # 「kl、アスファルト以降:t」: その列から右は t
             units = {c: unit for c in heads}
             if (m := re.fullmatch(r"(\w+)、(.+)以降[:：](\w+)", unit)):
                 switch = next((c for c, name in sorted(heads.items()) if name == m.group(2)), None)
@@ -330,7 +299,6 @@ def sekiyu_nenpo_cells(data: bytes) -> list[SekiyuCell]:
             for r in range(first, len(rows)):
                 label = "".join(_norm(v) for v in rows[r][:start])
                 if not label:
-                    # 輸入の表は期ごとに見出しの無い内訳の行が挟まる。全部空の行で表が終わる
                     if monthly and not any(_norm(v) for v in rows[r]):
                         break
                     continue
@@ -350,7 +318,6 @@ def sekiyu_nenpo_cells(data: bytes) -> list[SekiyuCell]:
 
 
 def sekiyu_nenpo_inventory_cells(data: bytes) -> list[SekiyuCell]:
-    """年報の「石油製品月別業態別在庫」。月ごとに 計 / 製油所 / 製造・輸入業者 の 3 行で、月は 製油所 の行にある。計 だけ取る"""
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)

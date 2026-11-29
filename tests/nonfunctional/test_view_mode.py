@@ -1,4 +1,3 @@
-"""スマホ端末だけページ末尾に PC版 / スマホ版の切り替え。PC 幅では出さない。"""
 from __future__ import annotations
 
 import json

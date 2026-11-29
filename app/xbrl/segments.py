@@ -1,8 +1,3 @@
-"""セグメント注記の fact + mappings → xbrl_segments（KAB-77。docs/jobs/xbrl.md「セグメント注記」）。
-
-対象は当期・`jpcrp_cor:OperatingSegmentsAxis` だけの次元（連結/単体の軸は付いてよい）。
-科目は std_items の statement='SEG'。xbrl_financials の正規化はこの科目を使わない。
-"""
 from __future__ import annotations
 
 import json
@@ -24,9 +19,7 @@ from app.models import (
 SEGMENT_STATEMENT = "SEG"
 SEGMENT_AXES = {"OperatingSegmentsAxis"}
 CONSOL_AXIS = "ConsolidatedOrNonConsolidatedAxis"
-# 会社独自の調整額メンバー（トヨタ CorporateExpensesAndEliminationMember など）
 RECONCILING_WORDS = ("Elimination", "Reconcil", "Adjustment", "Corporate")
-# 標準メンバーの種類。会社独自のメンバーは上の語があれば reconciling、ReportableSegment があれば segment
 STANDARD_MEMBER_KIND = {
     "ReportableSegmentsMember": "subtotal",
     "OperatingSegmentsNotIncludedInReportableSegmentsAndOtherRevenueGeneratingBusinessActivitiesMember": "other",
@@ -44,7 +37,6 @@ def _local(qname: str) -> str:
 
 
 def segment_axis_of(dimensions: dict[str, str]) -> str | None:
-    """セグメント軸が 1 つだけで、ほかは連結/単体の軸だけなら、その軸。"""
     axes = [a for a in dimensions if _local(a) != CONSOL_AXIS]
     if len(axes) != 1 or _local(axes[0]) not in SEGMENT_AXES:
         return None
@@ -52,7 +44,6 @@ def segment_axis_of(dimensions: dict[str, str]) -> str | None:
 
 
 def is_segment_context(ctx) -> bool:
-    """ParsedContext / XbrlContext どちらでも（dimensions か dimensions_json）。"""
     dims = getattr(ctx, "dimensions", None)
     if dims is None:
         dims = _dims(ctx.dimensions_json)
@@ -78,7 +69,6 @@ def _dims(raw: str | None) -> dict:
 
 
 def normalize_segments(db: Session, filing: XbrlFiling, now: datetime | None = None) -> int:
-    """filing の xbrl_segments を作り直す。戻り値は入れた行数。"""
     from app.xbrl.normalize import mapping_applies, skip_jppfs_on_ifrs_filing
 
     generated = now or datetime.now(timezone.utc).replace(tzinfo=None)
@@ -130,7 +120,6 @@ def normalize_segments(db: Session, filing: XbrlFiling, now: datetime | None = N
         mapping = min(cands, key=lambda m: m.priority)
         std = std_items[mapping.std_item_id]
         key = (std.id, axis, member, bool(ctx.is_consolidated), ctx.end_date)
-        # 四半期報告書は 3 か月と累計が同じ期末で並ぶことがある。累計（長い方）を採る
         days = (ctx.end_date - ctx.start_date).days if ctx.start_date else 0
         rank = (mapping.priority, -days)
         prev = chosen.get(key)

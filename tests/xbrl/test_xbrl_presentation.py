@@ -1,4 +1,3 @@
-"""表示リンク（*pre.xml）の区分と要素の並びの読み取りと保存（xbrl_presentation_roles。docs/jobs/xbrl.md「表示リンクの区分」）。"""
 from __future__ import annotations
 
 import json
@@ -41,7 +40,6 @@ def _href(name: str) -> str:
 
 
 def _link(role_uri: str, arcs: list[tuple]) -> str:
-    """arcs: (親, 子, order[, preferredLabel])。loc は名前の逆順に書く（表示の順と違う）。"""
     names = sorted({a[0] for a in arcs} | {a[1] for a in arcs}, reverse=True)
     locs = "\n".join(
         f'<link:loc xlink:type="locator" xlink:href="{_href(n)}" xlink:label="{n}"/>' for n in names
@@ -276,7 +274,6 @@ CONSOLIDATED_LABEL = "http://disclosure.edinet-fsa.go.jp/jppfs/Consolidated/role
 
 
 def _labels_xml(base: str, entries: list[tuple[str, str, str, str]]) -> str:
-    """entries: (要素の id, 役割, 言語, ラベル)。"""
     body = []
     for n, (el, role, lang, body_text) in enumerate(entries):
         body.append(f'<link:loc xlink:type="locator" xlink:href="{base}#{el}" xlink:label="c{n}"/>')

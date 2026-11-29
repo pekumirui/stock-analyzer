@@ -1,4 +1,3 @@
-"""住友林業。戸建注文・賃貸・リフォーム。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

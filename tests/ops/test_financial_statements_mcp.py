@@ -1,4 +1,3 @@
-"""MCP の財務3表: 銘柄の API（/api/stock/{code}/financials）を TSV にするだけ。"""
 from __future__ import annotations
 
 import os

@@ -1,4 +1,3 @@
-"""KAB-212〜220: 本番 5 銘柄で出た症状を <text> の座標で再現する。IR BANK も本番 DB も使わない。"""
 from __future__ import annotations
 
 import gzip
@@ -133,7 +132,6 @@ def _rows(db, no: str) -> dict[tuple, Decimal]:
 
 
 def test_kab212_correction_keeps_after_table_not_before() -> None:
-    """9983 20250522561281: 訂正前の予想 EPS 1,366.51 ではなく訂正後の 1,336.51。電話番号の 3 は入らない。"""
     parts = [
         _text(40, 40, "（訂正前）", 60),
         _text(40, 58, "3. 連結業績予想", 100),
@@ -172,7 +170,6 @@ def test_kab212_correction_keeps_after_table_not_before() -> None:
 
 
 def test_kab212_cf_only_correction_and_is_amendment() -> None:
-    """9983 20240703543410: 訂正後の CF。訂正前の値は入らない。is_amendment。"""
     parts = [
         _text(40, 40, "（訂正前）", 60),
         _text(40, 58, "連結キャッシュ・フロー計算書", 180),
@@ -227,7 +224,6 @@ def test_kab212_cf_only_correction_and_is_amendment() -> None:
 
 
 def test_kab213_hanging_row_label_is_forecast_not_actual() -> None:
-    """1377 20240214537240: 前回発表予想（Ａ）が数値より 5pt 上。actual にしない。"""
     parts = [
         _text(40, 40, "連結業績予想の修正", 140),
         _text(40, 58, "（単位：百万円）", 100),
@@ -300,7 +296,6 @@ def test_kab213_hanging_row_label_is_forecast_not_actual() -> None:
 
 
 def test_kab213_ifrs_revision_inherits_standard_from_statements() -> None:
-    """2502 20260605564305: 修正開示は standard=None。近い *_IFRS から基準を取る。"""
     parts = [
         _text(40, 40, "業績予想の修正", 100),
         _text(40, 58, "（単位：百万円）", 100),
@@ -368,7 +363,6 @@ def test_kab213_ifrs_revision_inherits_standard_from_statements() -> None:
 
 
 def test_kab213_flash_results_are_absent() -> None:
-    """8511 の速報値のお知らせは absent（failed に数えない）。"""
     no = "20250509537810"
     statement = SimpleNamespace(
         disclosure_no=no, code="85110", disclosed_date=date(2025, 5, 9),
@@ -391,7 +385,6 @@ def test_kab213_flash_results_are_absent() -> None:
 
 
 def test_listed_other_standard_supplement_is_absent() -> None:
-    """2130 20260427511384: IFRS の短信に日本基準の財務諸表を追加したお知らせは、一覧にあるので読まない。"""
     no = "20260427511384"
     statement = SimpleNamespace(
         disclosure_no=no, code="21300", disclosed_date=date(2026, 4, 28),
@@ -414,7 +407,6 @@ def test_listed_other_standard_supplement_is_absent() -> None:
 
 
 def test_kab213_dividend_yen_and_hanging_label() -> None:
-    """8511 20260212556179: 「40 円 40 円 80 円」。行名が数値より上。"""
     parts = [
         _text(40, 40, "配当予想の修正", 100),
         _text(40, 58, "（単位：円）", 80),
@@ -462,7 +454,6 @@ def test_kab213_dividend_yen_and_hanging_label() -> None:
 
 
 def test_kab214_note_marks_are_not_amounts() -> None:
-    """7532 FY 20260809515913: ※1 の番号が金額にならない。"""
     parts = [
         _text(40, 40, "連結損益計算書", 120),
         _text(40, 58, "（単位：百万円）", 100),
@@ -505,7 +496,6 @@ def test_kab214_note_marks_are_not_amounts() -> None:
 
 
 def test_kab215_plain_q2_is_accumulated_not_year() -> None:
-    """9983 20220413520835: 「2022年8月期第2四半期」の EPS 1,437.41 が Q2 実績。"""
     parts = [
         _text(40, 40, "（1）経営成績", 100),
         _text(40, 58, "（単位：百万円）", 100),
@@ -537,7 +527,6 @@ def test_kab215_plain_q2_is_accumulated_not_year() -> None:
 
 
 def test_kab216_prose_notes_are_not_column_headers() -> None:
-    """1377 Q1 20211012409694: 収益認識の注記が列見出しに入ると EPS が落ちる。"""
     note = "収益認識に関する会計基準を適用しており増減率は記載しておりませんのでご留意ください"
     note2 = "当第1四半期連結会計期間及び前第1四半期連結会計期間の数値は参考として掲げています"
     parts = [
@@ -569,7 +558,6 @@ def test_kab216_prose_notes_are_not_column_headers() -> None:
 
 
 def test_kab216_midword_digit_is_not_amount() -> None:
-    """7532 FY summary_fc: 注記末尾の「４」が列の左端になって予想 EPS が落ちる。"""
     parts = [
         _text(40, 40, "3. 連結業績予想", 100),
         _text(40, 58, "（単位：百万円）", 100),
@@ -606,7 +594,6 @@ def test_kab216_midword_digit_is_not_amount() -> None:
 
 
 def test_kab216_cf_class_head_does_not_glue() -> None:
-    """2502 Q2 20260813519681: 投資活動によるキャッシュ・フローが capex の行名に付かない。"""
     parts = [
         _text(40, 40, "連結キャッシュ・フロー計算書", 180),
         _text(40, 58, "（単位：百万円）", 100),
@@ -632,7 +619,6 @@ def test_kab216_cf_class_head_does_not_glue() -> None:
 
 
 def test_kab217_ifrs_depreciation_aliases() -> None:
-    """9983 / 2502: 減価償却費及び(その他の)償却費 → depreciation。"""
     if label_key("減価償却費及びその他の償却費") != "減価償却費及びその他の償却費":
         _fail(label_key("減価償却費及びその他の償却費"))
     parts = [
@@ -684,7 +670,6 @@ def test_kab217_ifrs_depreciation_aliases() -> None:
 
 
 def test_kab218_garbled_statement_pages_stay_parsed() -> None:
-    """7532: 本表ページが化けても parsed。parse_error に印。サマリーの売上は残る。"""
     garbled = "\u3e26\u3e27\u3e30" * 40
     page1 = [
         _text(40, 40, "（1）経営成績", 100),
@@ -731,7 +716,6 @@ def test_kab218_garbled_statement_pages_stay_parsed() -> None:
 
 
 def test_kab220_dash_104_is_not_a_page_number() -> None:
-    """7532 20221212577362: y=719 の「- 104」をページ番号として落とさない。cash_end と 104 が残る。"""
     parts = [
         _text(40, 40, "連結キャッシュ・フロー計算書", 180),
         _text(40, 58, "（単位：百万円）", 100),
@@ -766,7 +750,6 @@ def test_kab220_dash_104_is_not_a_page_number() -> None:
 
 
 def test_spanning_net_income_header_stays_on_amount_column() -> None:
-    """1377 の予想純利益: 見出しが金額列と％列にまたがっても金額列に載る。"""
     parts = [
         _text(40, 40, "3. 連結業績予想", 120),
         _text(40, 58, "（単位：百万円）", 100),
@@ -804,7 +787,6 @@ def test_spanning_net_income_header_stays_on_amount_column() -> None:
 
 
 def test_next_line_yosou_is_forecast_not_actual() -> None:
-    """135A 20240412570387: 数値の次の行の「(予想)」が行名に付く。実績にしない。"""
     parts = [
         _text(40, 40, "1. 配当の状況", 100),
         _text(40, 58, "（単位：円）", 80),
@@ -845,7 +827,6 @@ def test_next_line_yosou_is_forecast_not_actual() -> None:
 
 
 def test_cash_end_tail_gaku_does_not_glue() -> None:
-    """7532: 「額（△は減少）」が次の期末残高に付かない。"""
     parts = [
         _text(40, 40, "連結キャッシュ・フロー計算書", 180),
         _text(40, 58, "（単位：百万円）", 100),
@@ -876,7 +857,6 @@ def test_cash_end_tail_gaku_does_not_glue() -> None:
 
 
 def test_bs_section_heads_are_not_row_prefixes() -> None:
-    """2502: 「資産」「流動資産」が現金及び現金同等物の行名の頭に付かない。"""
     parts = [
         _text(40, 40, "連結財政状態計算書", 160),
         _text(40, 58, "（単位：百万円）", 100),
@@ -910,7 +890,6 @@ def test_bs_section_heads_are_not_row_prefixes() -> None:
 
 
 def test_formula_note_is_not_eps_header() -> None:
-    """9983 20251007569462: 「＝売上収益－売上原価－販売費…」が見出しに混ざらない。"""
     note = "＝売上収益－売上原価－販売費及び一般管理費"
     parts = [
         _text(40, 40, "（1）経営成績", 100),
@@ -943,12 +922,7 @@ def test_formula_note_is_not_eps_header() -> None:
         _fail(f"formula glued {facts}")
 
 
-# KAB-216 の残りと KAB-223。座標は実 PDF（app/xbrl/pdf/convert.py の出力）から写した。
-# #1071 は列見出しの付け直しと上段の見出しのコピーで直そうとして本表を落とした（revert #1082）。
-# 「回帰（#1071 原因 n）」のテストはその 3 つの誤りを繰り返さないためのもの。#1071 の _layout では落ちる。
-
 def _kab216_summary_parts(unit_words: list[str]) -> list[str]:
-    """9983 20251007569462 の 1 ページ目「（１）連結経営成績」の EPS の表。"""
     return [
         _text(55, 270, "（１）連結経営成績（2024年９月１日～2025年８月31日）", 280),
         _text(55, 327.8, "（注）当期より、当社の事業そのものの利益を示す指標として事業利益を記載しております。", 376),
@@ -997,7 +971,6 @@ _KAB216_EPS = {
 
 
 def test_kab216_inline_formula_line_is_not_eps_header() -> None:
-    """9983 20251007569462: 「事業利益 ＝ 売上収益 － 売上原価 －…」は ＝ で始まらなくても式。"""
     units = [
         _text(178, 376.6, "円 銭", 19),
         _text(268, 376.6, "円 銭", 18),
@@ -1012,7 +985,6 @@ def test_kab216_inline_formula_line_is_not_eps_header() -> None:
 
 
 def test_kab216_wrapped_formula_continuation_is_not_header() -> None:
-    """式が折り返して「－ 売上原価」の行が続いても、見出しに混ざらない。"""
     parts = [
         _text(40, 40, "（1）経営成績", 100),
         _cell(400, 76, "売上収益", 60),
@@ -1037,7 +1009,6 @@ def test_kab216_wrapped_formula_continuation_is_not_header() -> None:
 
 
 def _kab223_parts() -> list[str]:
-    """9983 20221215579485 の 2 ページ目「４．株式分割に伴う配当予想の修正」。単位の注記は無い。"""
     rows = []
     for y, label, sub, values in (
         (471.7, "前回予想（2023年８月期）", "（2022年10月13日発表）", ("340.00", "340.00", "680.00")),
@@ -1071,7 +1042,6 @@ def _kab223_statement(no: str) -> SimpleNamespace:
 
 
 def test_kab223_dividend_revision_reads_q2_and_annual_columns() -> None:
-    """9983 20221215579485: 「１株当たり配当金」は期末列の上だけ。2Q 115・期末 115・年間 230 を入れる。"""
     no = "20221215579485"
     db = SessionLocal()
     try:
@@ -1095,10 +1065,6 @@ def test_kab223_dividend_revision_reads_q2_and_annual_columns() -> None:
 
 
 def test_kab223_dividend_parent_header_is_not_copied_to_other_columns() -> None:
-    """回帰（#1071 原因 2）: 1 語の上段見出し「１株当たり配当金」は語の下の期末列にだけ付く。
-
-    2Q・年間の列は時点だけの列（年間配当金）として読む。上段を全列へ広げない。
-    """
     no = "20221215579485"
     pkg = read_tdnet_pdf(_pages(_kab223_parts()), PdfDisclosure.parse(_kab223_statement(no)))
     current = {
@@ -1128,7 +1094,6 @@ def _summary_pl_disclosure() -> PdfDisclosure:
 
 
 def test_single_word_parent_header_stays_over_its_column() -> None:
-    """回帰（#1071 原因 2）: 「営業利益当期純利益」「(連結)」のような名前を作らない。"""
     parts = [
         _text(40, 30, "（1）連結経営成績", 100),
         _text(40, 44, "（％表示は対前期増減率。）", 120),
@@ -1153,10 +1118,6 @@ def test_single_word_parent_header_stays_over_its_column() -> None:
 
 
 def test_two_words_per_column_period_header_keeps_columns() -> None:
-    """回帰（#1071 原因 1）: 「（自 2020年4月1日」のように 1 列に 2 語ある見出しを左から付け直さない。
-
-    付け直すと語が列より多くて余り、日付が隣の列へずれて当期・前期が入れ替わる（4502 の P/L が消えた）。
-    """
     parts = [
         _text(40, 40, "連結損益計算書", 120),
         _text(40, 58, "（単位：百万円）", 80),
@@ -1197,7 +1158,6 @@ def test_two_words_per_column_period_header_keeps_columns() -> None:
 
 
 def test_split_unit_words_stay_on_their_column() -> None:
-    """回帰（#1071 原因 1）: 「円」「銭」が 1 列に 2 語でも隣の ROE 列へずらさない（ROE が 100 万倍になる）。"""
     units = [
         _text(178, 376.6, "円", 8),
         _text(189, 376.6, "銭", 8),
@@ -1218,7 +1178,6 @@ def test_split_unit_words_stay_on_their_column() -> None:
 
 
 def test_english_led_header_line_is_not_note() -> None:
-    """回帰（#1071 原因 3）: [＝=-−] は = から − の範囲になる。英字で始まる見出し行を注記にしない。"""
     parts = [
         _text(40, 30, "（1）連結経営成績", 100),
         _text(40, 44, "（％表示は対前期増減率。）", 120),
@@ -1243,7 +1202,6 @@ def test_english_led_header_line_is_not_note() -> None:
 
 
 def _kab245_8511_parts() -> list[str]:
-    """8511 20260212556179。親見出し「年間配当金（円）」は期末列の上だけ。単位の注記は無い。"""
     rows = []
     for y, label, values in (
         (412.0, "前回予想", ((282, "40"), (388, "40"), (495, "80"))),
@@ -1276,7 +1234,6 @@ def _kab245_8511_statement() -> SimpleNamespace:
 
 
 def test_kab223_split_slot_words_keep_q2_slot() -> None:
-    """8511 20260212556179: 「第 / 2 / 四半期末」と語が分かれても 2Q の時点。年間（FY）にしない。"""
     d = PdfDisclosure.parse(_kab245_8511_statement())
     facts = _facts(read_tdnet_pdf(_pages(_kab245_8511_parts()), d))
     previous = {ref: value for (_name, ref), value in facts.items() if "PreviousMember" in ref}
@@ -1290,7 +1247,6 @@ def test_kab223_split_slot_words_keep_q2_slot() -> None:
 
 
 def test_kab245_8511_year_end_dividend_with_yen_paren() -> None:
-    """8511 20260212556179: 親見出し「年間配当金（円）」が期末列だけに付いても期末 46 / 前回 40 を読む（KAB-245）。"""
     pkg = read_tdnet_pdf(_pages(_kab245_8511_parts()), PdfDisclosure.parse(_kab245_8511_statement()))
     year_end = [
         fact for fact in pkg.facts
@@ -1309,7 +1265,6 @@ def test_kab245_8511_year_end_dividend_with_yen_paren() -> None:
 
 
 def test_kab245_8511_year_end_lands_on_dps() -> None:
-    """8511 20260212556179: 期末配当が dps に名寄せされる（yaml に「年間配当金(円)」は要らない）。"""
     no = "20260212556179"
     db = SessionLocal()
     try:

@@ -1,4 +1,3 @@
-"""カワチ薬品。先頭表の全店と既存店。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

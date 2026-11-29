@@ -1,4 +1,3 @@
-"""Deploy VPS 失敗の Slack 通知。webhook をログに出さず、失敗しても exit 0。"""
 from __future__ import annotations
 
 import io

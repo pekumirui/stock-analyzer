@@ -1,4 +1,3 @@
-"""積水ハウス。受注の単月。累計列は採らない。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

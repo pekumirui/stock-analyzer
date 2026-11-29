@@ -1,4 +1,3 @@
-"""宣言した表・行・単位で月次を読む。宣言に無いページは ValueError。"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -49,7 +48,6 @@ def _apply_element_aliases(
     parsed: dict,
     aliases: tuple[tuple[str, str], ...],
 ) -> None:
-    """行名の置換。ページ yoy 接尾辞が付いた別名（`月末 売上高前年同月比`）も元語で当て、件数にする。"""
     if not aliases:
         return
     for row in parsed.get("rows") or []:
@@ -100,7 +98,6 @@ def _merge_count_companions(
     primary_index: int,
     html: str,
 ) -> None:
-    """同じ月軸・同じ表内年の店舗数表を売上表へ足す。ページ全体の現在日は見ない。"""
     by_idx = {c[0]: c for c in candidates}
     primary_c = by_idx.get(primary_index)
     if primary_c is None:
@@ -159,8 +156,6 @@ def _force_number_unit(
 
 @dataclass(frozen=True)
 class Page:
-    """table は None なら全表。rows のいずれかが行名に含まれること。unit で yoy を上書きする。"""
-
     code: str
     table: int | None
     unit: str | None

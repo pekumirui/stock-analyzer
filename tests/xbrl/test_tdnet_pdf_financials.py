@@ -1,4 +1,3 @@
-"""短信 PDF の HTML → xbrl_financials（KAB-173）。空 DB。IR BANK にも本番 stock.db にも出ない。"""
 from __future__ import annotations
 
 import gzip
@@ -579,7 +578,6 @@ def test_limit_reports_remaining() -> None:
 
 
 def test_sync_pdf_filings_rank_skips_html_gz() -> None:
-    """KAB-257: rank 用の一括 SELECT は html_gz を読まない。limit=0 なら 1 件も処理しない。"""
     from sqlalchemy import event
 
     from app.db import engine

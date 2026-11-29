@@ -1,4 +1,3 @@
-"""Hit the SPA's /api/* and write artifacts/<feature>/."""
 from __future__ import annotations
 
 import argparse
@@ -159,7 +158,6 @@ def main() -> None:
             raise SystemExit(f"stock {code} decks status={dst}")
         req += f"GET {decks_url}\nstatus {dst}\n"
         (ART / "stock" / "request.txt").write_text(req, encoding="utf-8")
-        # xbrl_documents / briefing_documents が空の DB でも 200。件数を出して判断を任せる
         print(path, f"filings={len(filings)} documents={len(docs)} decks={len(decks)} financials={fs_n} earlier={earlier_n}")
         return
 
@@ -212,7 +210,6 @@ def main() -> None:
         path = _write("pts", "body.json", "GET", url, status, body)
         if status != 200 or not isinstance(body, dict):
             raise SystemExit(f"pts failed status={status}")
-        # 空の DB（pts_snapshots なし）でも 200。行数は表示して判断を任せる
         print(path, f"dates={len(body.get('dates') or [])} rows={len(body.get('rows') or [])}")
         return
 

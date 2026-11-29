@@ -1,8 +1,3 @@
-"""月次の後始末。デプロイごとに jobs/migrate.py が run_deploy_maintenance を呼ぶ。
-
-保存名の付け替え（apply_issuer_element_aliases / merge_yoy_duplicate_elements）は
-jobs/monthly/monthly_names.py だけが呼ぶ。
-"""
 from sqlalchemy import inspect, text
 
 from ..db import SessionLocal, engine
@@ -14,10 +9,6 @@ from .store import (
 
 
 def apply_issuer_element_aliases(verbose: bool = True, *, dry_run: bool = False) -> list[dict]:
-    """銘柄エイリアスで保存名が変わる行をリネーム。先に正規名があれば値を寄せる。冪等。
-
-    起動時には呼ばない（保存名は凍結）。jobs/monthly/monthly_names.py だけが呼ぶ。dry_run は書かずに報告だけ。
-    """
     insp = inspect(engine)
     if "monthly_elements" not in insp.get_table_names():
         return []
@@ -73,10 +64,6 @@ def apply_issuer_element_aliases(verbose: bool = True, *, dry_run: bool = False)
 
 
 def merge_yoy_duplicate_elements(verbose: bool = True, *, dry_run: bool = False) -> list[dict]:
-    """保存名を canonicalize へ。同一年に両方あれば正規名へ寄せて短い行を消す。冪等。
-
-    起動時には呼ばない（保存名は凍結）。jobs/monthly/monthly_names.py だけが呼ぶ。dry_run は書かずに報告だけ。
-    """
     insp = inspect(engine)
     if "monthly_elements" not in insp.get_table_names():
         return []
@@ -152,7 +139,6 @@ def merge_yoy_duplicate_elements(verbose: bool = True, *, dry_run: bool = False)
 
 
 def monthly_name_drift() -> list[tuple[str, int, str, str]]:
-    """今の正規化と alias で作り直すと名前が変わる保存行。(code, year, 保存名, 作り直した名前)。読むだけ。"""
     insp = inspect(engine)
     if "monthly_elements" not in insp.get_table_names():
         return []
@@ -179,7 +165,6 @@ def monthly_name_drift() -> list[tuple[str, int, str, str]]:
 
 
 def report_monthly_name_drift(verbose: bool = True) -> int:
-    """保存名は起動時に書き換えない。ずれた行の数だけログに出す。付け替えは jobs/monthly/monthly_names.py。"""
     drift = monthly_name_drift()
     if drift and verbose:
         codes = sorted({code for code, *_ in drift})
@@ -192,7 +177,6 @@ def report_monthly_name_drift(verbose: bool = True) -> int:
 
 
 def apply_known_monthly_element_units() -> int:
-    """Gift 92790 の既存行だけ unit を付ける。値は変換しない。該当が無ければ 0。"""
     insp = inspect(engine)
     if "monthly_elements" not in insp.get_table_names():
         return 0
@@ -216,12 +200,6 @@ def apply_known_monthly_element_units() -> int:
 
 
 def delete_orphan_monthly_rows(verbose: bool = True) -> dict[str, int]:
-    """stocks に無い code の月次行を子から消す。FK は付けない。何度呼んでも冪等。
-
-    順は monthly_publications → monthly_values → monthly_element_sources →
-    monthly_elements → monthly_tables → monthly_issuers。
-    本番の名証単独 (30320 / 30660) など、マスタに無い表を落とす。
-    """
     insp = inspect(engine)
     names = set(insp.get_table_names())
     deleted: dict[str, int] = {}
@@ -247,10 +225,6 @@ def delete_orphan_monthly_rows(verbose: bool = True) -> dict[str, int]:
 
 
 def backfill_legacy_element_sources(verbose: bool = True) -> int:
-    """元の行名が残っていない行に、保存名そのものを via=legacy で入れる。冪等。
-
-    元の行名を記録する前（KAB-17）に入った行。スナップショットの入力を欠かさないため。
-    """
     db = SessionLocal()
     try:
         have = {
@@ -277,7 +251,6 @@ def backfill_legacy_element_sources(verbose: bool = True) -> int:
 
 
 def run_deploy_maintenance(verbose: bool = True) -> None:
-    """unit の補正、保存名ドリフトのログ、マスタに無い銘柄の行の削除、legacy の記録。冪等。"""
     apply_known_monthly_element_units()
     report_monthly_name_drift(verbose)
     delete_orphan_monthly_rows(verbose)

@@ -74,7 +74,6 @@ def claude_cmd(page_dir: Path, model: str, prompt: str = "v1", effort: str | Non
 
 
 def run_page(page: dict, page_dir: Path, model: str, timeout: int, prompt: str = "v1", effort: str | None = None) -> dict:
-    """1 ページを読ませて {title, summary, facts, usage...} を返す。失敗は error にして続ける。"""
     page_dir.mkdir(parents=True, exist_ok=True)
     (page_dir / "slide.png").write_bytes(page["png"])
     (page_dir / "text.txt").write_text(d.page_text(page))
@@ -164,7 +163,6 @@ def run_deck(deck: dict, root: Path, model: str, pages_filter: set[int] | None, 
 
 
 def pdf_deck(src: Path, deck_id: str | None, root: Path) -> dict:
-    """decks.json に無い PDF を <root>/pdf/<id>.pdf に写し、decks.json と同じ形の dict を返す。"""
     if not src.is_file():
         raise SystemExit(f"{src} が無い")
     deck_id = deck_id or src.stem
@@ -176,7 +174,6 @@ def pdf_deck(src: Path, deck_id: str | None, root: Path) -> dict:
 
 
 def publish_deck(deck: dict, root: Path, name: str, remote: str, clean: bool) -> None:
-    """読み終わった 1 冊のレポートを作り、レポートと結果 JSON を remote に上げる。clean なら手元を消す。"""
     result = root / "results" / f"{deck['id']}_{name}.json"
     pdf = pdf_path(root, deck["id"])
     report = rp.build(result, pdf if pdf.exists() else None, root / "reports" / f"{deck['id']}_{name}.pdf", "pdf")
@@ -189,7 +186,7 @@ def publish_deck(deck: dict, root: Path, name: str, remote: str, clean: bool) ->
         for f in files[:-1]:
             f.unlink()
         result.unlink()
-        if deck.get("source"):  # --pdf で写したものだけ消す（fetch.py で取った PDF は残す）
+        if deck.get("source"):
             pdf.unlink(missing_ok=True)
 
 

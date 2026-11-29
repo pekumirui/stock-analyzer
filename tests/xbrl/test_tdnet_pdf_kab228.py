@@ -1,10 +1,3 @@
-"""KAB-228 / KAB-239 / KAB-241: 短信 PDF の期の判定。<text> の座標で再現する。IR BANK も本番 DB も使わない。
-
-- 業績予想の修正の表は、見出しの期（日付の範囲、無ければ「第2四半期（累計）」「通期」）で期を決める。
-  累計の表を通期にしない（7513・7865）。見出しにも題名にも決め手が無く、累計と通期の両方が書いてあれば入れない
-- 年をずらしても月末は月末のまま（6506 の 2023年2月期の翌期末は 2024-02-29）
-- 「令和」の無い 1〜2 桁の年は、書類の年度に近い方（6268「22年12月期」= 2022、「8年6月期」= 令和8年）
-"""
 from __future__ import annotations
 
 import html
@@ -60,7 +53,6 @@ def _ends(pkg) -> dict[str, date]:
 
 
 def _revision_table(y: float, heading: str, values: tuple[str, str]) -> list[str]:
-    """業績予想の修正の小さな表（売上高だけ）。前回・今回の 2 行。"""
     return [
         _text(40, y, heading, 420),
         _cell(300, y + 16, "売上高", 40),
@@ -73,7 +65,6 @@ def _revision_table(y: float, heading: str, values: tuple[str, str]) -> list[str
 
 
 def test_kab228_cumulative_revision_table_is_not_full_year() -> None:
-    """7513 20220406518123: 第2四半期（累計）の表と通期の表。累計の値を通期に入れない。"""
     parts = [
         _text(40, 40, "第２四半期累計期間の業績予想及び通期業績予想の修正に関するお知らせ", 380),
         *_revision_table(80, "（1）2022年8月期第2四半期（累計）業績予想数値の修正（2021年9月1日～2022年2月28日）",
@@ -98,7 +89,6 @@ def test_kab228_cumulative_revision_table_is_not_full_year() -> None:
 
 
 def test_kab228_twentieth_fiscal_year_q1_revision() -> None:
-    """7865 20230519577395: 1 月 20 日決算の第1四半期累計の修正（1月21日～4月20日）は AccumulatedQ1。"""
     parts = [
         _text(40, 40, "2024年１月期第１四半期累計期間 業績予想の修正に関するお知らせ", 320),
         *_revision_table(80, "1．2024年1月期 第１四半期累計期間 業績予想の修正等（2023年1月21日～2023年4月20日）",
@@ -119,7 +109,6 @@ def test_kab228_twentieth_fiscal_year_q1_revision() -> None:
 
 
 def test_kab228_heading_without_period_uses_title() -> None:
-    """表の見出しに期が無ければ題名の期。題名が「第２四半期累計期間 業績予想の修正」なら累計。"""
     parts = [
         _text(40, 40, "2024年１月期第２四半期累計期間 業績予想の修正に関するお知らせ", 320),
         *_revision_table(80, "１．修正の内容", ("2,361", "2,394")),
@@ -135,7 +124,6 @@ def test_kab228_heading_without_period_uses_title() -> None:
 
 
 def test_kab228_ambiguous_heading_is_not_saved() -> None:
-    """累計と通期の両方を書いた題名で、表の見出しに期が無ければ入れない（通期と決めつけない）。"""
     parts = [
         _text(40, 40, "第２四半期累計期間及び通期業績予想の修正に関するお知らせ", 320),
         *_revision_table(80, "１．修正の内容", ("131,400", "138,500")),
@@ -145,7 +133,6 @@ def test_kab228_ambiguous_heading_is_not_saved() -> None:
 
 
 def test_kab228_full_year_revision_without_period_stays_full_year() -> None:
-    """期の書いていない「業績予想の修正」は今までどおり通期。"""
     parts = [
         _text(40, 40, "業績予想の修正に関するお知らせ", 200),
         *_revision_table(80, "１．修正の内容", ("271,400", "280,700")),
@@ -173,7 +160,6 @@ def _forecast_summary(fy_start: date, fy_end: date, period_end: date, title: str
 
 
 def test_kab239_next_year_of_february_end_is_leap_day() -> None:
-    """6506 20230407543997: 2023年2月期の翌期（2024年2月期）の予想は 2024-02-29 まで。"""
     parts, d = _forecast_summary(
         date(2022, 3, 1), date(2023, 2, 28), date(2023, 2, 28), "３．2024年2月期の連結業績予想",
     )
@@ -187,7 +173,6 @@ def test_kab239_next_year_of_february_end_is_leap_day() -> None:
 
 
 def test_kab239_day_that_is_not_month_end_is_kept() -> None:
-    """月末でない決算日（20 日）は日をそのまま移す。"""
     parts, _ = _forecast_summary(
         date(2023, 1, 21), date(2024, 1, 20), date(2024, 1, 20), "３．2025年1月期の業績予想",
     )
@@ -220,7 +205,6 @@ def _q1_summary(rows: list[tuple[str, str]], fy_end: date, period_end: date) -> 
 
 
 def test_kab241_two_digit_year_is_western_year() -> None:
-    """6268 20220428530699: 「22年12月期第１四半期」は 2022 年（令和22年 = 2040 年ではない）。前期と分かれる。"""
     parts, d = _q1_summary(
         [("22年12月期第１四半期", "△36.57"), ("21年12月期第１四半期", "647.79")],
         date(2022, 12, 31), date(2022, 3, 31),
@@ -233,7 +217,6 @@ def test_kab241_two_digit_year_is_western_year() -> None:
 
 
 def test_kab241_reiwa_years_still_read_as_reiwa() -> None:
-    """「令和4年3月期」と「令和」を省いた「4年3月期」は、2022 年度の書類では令和4年 = 2022。"""
     for current, prior in (("令和4年12月期第１四半期", "令和3年12月期第１四半期"),
                            ("4年12月期第１四半期", "3年12月期第１四半期")):
         parts, d = _q1_summary([(current, "10.00"), (prior, "9.00")], date(2022, 12, 31), date(2022, 3, 31))

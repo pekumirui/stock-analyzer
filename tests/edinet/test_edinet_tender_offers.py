@@ -1,4 +1,3 @@
-"""EDINET 公開買付け（KAB-79）。ダウンロードはフェイク、XBRL は実物の表の形に合わせた合成。"""
 from __future__ import annotations
 
 import contextlib
@@ -92,7 +91,6 @@ SUPPORT = ("当社は、2026年５月12日開催の取締役会において、�
            "当社の株主の皆様に対して、本公開買付けへの応募を推奨する旨の決議をいたしました。")
 SUPPORT_NEUTRAL = ("当社は、本公開買付けに賛同する旨の意見を表明すること、また当社の株主の皆様が本公開買付けに"
                    "応募するか否かについては、中立の立場をとり、株主の皆様のご判断に委ねることを決議いたしました。")
-# S100Y50I（訂正意見表明報告書）: 要素名が違い、見出しに【】が無い
 OPPOSE_AMEND = ("当社は、2026年５月19日開催の取締役会において、公開買付者より開始された当社の普通株式に対する"
                 "公開買付けに反対することを決議いたしました。")
 
@@ -162,7 +160,6 @@ def test_opinion() -> None:
 
 
 def test_opinion_alt_textblock() -> None:
-    """S100Y50I: 別要素名・【】なし見出しでも反対意見が読める。"""
     v = parse_document("300", read_instance(_opinion_alt_block(OPPOSE_AMEND)), issuer=False)
     assert (v["opinion"], v["recommendation"]) == ("oppose", None)
     assert v["opinion_text"] == OPPOSE_AMEND
@@ -271,7 +268,6 @@ def test_withdrawal_issuer_and_doc_edit() -> None:
         _reset(db)
         db.add_all([
             _doc(1, "S100NOT2", "240", subject_edinet_code="E66666"),
-            # 書類情報修正で対象者を付け替え（新しいメタデータは修正の行）
             _doc(2, "S100NOT2", "240", doc_info_edit_status="1", file_date=date(2026, 5, 14),
                  ope_datetime=datetime(2026, 5, 14, 10, 0)),
             _doc(3, "S100WDR1", "260", parent_doc_id="S100NOT2", file_date=date(2026, 5, 20)),
@@ -296,7 +292,6 @@ def test_withdrawal_issuer_and_doc_edit() -> None:
 
 
 def test_s100y50i_alt_opinion_is_parsed() -> None:
-    """S100Y50I 相当の訂正意見表明は failed にせず parsed。cron は exit=0。"""
     init_db()
     db = SessionLocal()
     try:
@@ -315,7 +310,6 @@ def test_s100y50i_alt_opinion_is_parsed() -> None:
 
 
 def test_orphans_merge_by_parties() -> None:
-    """届出書と意見表明が取込の範囲より前: 訂正届出書（親 240）と訂正意見表明（親 290）を同じ案件にする。"""
     init_db()
     db = SessionLocal()
     try:

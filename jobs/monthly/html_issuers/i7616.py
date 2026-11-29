@@ -1,4 +1,3 @@
-"""コロワイド。先頭表。合計列は採らない。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

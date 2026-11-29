@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""
-fmtdiff.py — 月次資料PDFの「フォーマット変更」を機械的に検出する
-
-数値は毎月変わって当然なので、数値をマスクした「構造の指紋」だけを比較する。
-
-  python fmtdiff.py new.pdf                 # 指紋(structure_hash)を出す
-  python fmtdiff.py new.pdf --base old.pdf  # 前月と比較して差分を出す
-  python fmtdiff.py new.pdf --base old.pdf --json
-  python fmtdiff.py --dir DIR               # 同一発行体の連続月だけ隣接比較
-  python fmtdiff.py --dir DIR --json
-  # DIR/*.pdf と DIR/<code>/*.pdf。空で DIR/monthly があればそこを1段だけ見る
-
-終了コード: 0=変更なし / 1=フォーマット変更あり / 2=エラー
-"""
 import argparse
 import hashlib
 import json
@@ -34,12 +20,10 @@ RE_ISSUER_IN_NAME = re.compile(r"_([0-9][0-9A-Z]{3})_")
 
 
 def norm(s: str) -> str:
-    """数値・日付をマスクして構造だけ残す。'2026年7月度 売上高 1,234' -> '<D>度売上高<N>'"""
     return mask(s)
 
 
 def is_label(s: str) -> bool:
-    """マスク後に <N>/<D> と記号しか残らないものはラベルではない（＝データセル）"""
     if not s:
         return False
     stripped = s.replace("<N>", "").replace("<D>", "").replace("<Q>", "")
@@ -110,7 +94,6 @@ def fingerprint(path):
 
 
 def similarity(a, b):
-    """表どうしの近さ。ヘッダーと行ラベルの一致度"""
     if (a["header"], a["labels"], a["n_cols"]) == (b["header"], b["labels"], b["n_cols"]):
         return 1.0
     sa, sb = set(a["labels"]), set(b["labels"])
@@ -123,7 +106,6 @@ def similarity(a, b):
 
 
 def match_tables(old, new, threshold=0.35):
-    """ページ移動しても追えるように、index順ではなく類似度で対応付ける"""
     pairs, used = [], set()
     cands = sorted(
         ((similarity(o, n), oi, ni) for oi, o in enumerate(old) for ni, n in enumerate(new)),
@@ -142,7 +124,6 @@ def match_tables(old, new, threshold=0.35):
 
 
 def compare(old, new):
-    """差分の『説明』を作る。判定はしない（判定は structure_hash が担当）"""
     changes, notes = [], []
     if old["pages"] != new["pages"]:
         changes.append(
@@ -243,7 +224,6 @@ def render(changed, changes, notes, old, new):
 
 
 def discover_pdfs(root):
-    """DIR/*.pdf と DIR/<subdir>/*.pdf のみ。2段以上は見ない。"""
     root = Path(root)
     found = []
     for child in root.iterdir():
@@ -257,7 +237,6 @@ def discover_pdfs(root):
 
 
 def issuer_code(pdf_path, root):
-    """1段サブフォルダ名が銘柄コードならそれを優先。なければ basename の _CODE_。"""
     pdf_path = Path(pdf_path)
     root = Path(root)
     try:
@@ -274,11 +253,6 @@ def issuer_code(pdf_path, root):
 
 
 def scan_directory(root):
-    """発行体ごとに basename 順で隣接ペアだけ比較。全対比較はしない。
-
-    DIR 直下に PDF が無く DIR/monthly がディレクトリなら、そこをルートにする
-    （data/monthly/{code}/*.pdf。任意再帰はしない）。
-    """
     root = Path(root)
     if not discover_pdfs(root):
         monthly = root / "monthly"

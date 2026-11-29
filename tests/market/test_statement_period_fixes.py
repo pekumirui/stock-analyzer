@@ -1,4 +1,3 @@
-"""J-Quants の期の日付が 1 年前の開示の補正（一覧にある開示だけ）と、新しい候補の WARNING。"""
 from __future__ import annotations
 
 import json

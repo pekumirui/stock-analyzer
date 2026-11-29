@@ -1,4 +1,3 @@
-"""FUSE 共有ツリーを data/ へコピーする。rclone も app も使わない。"""
 from __future__ import annotations
 
 import hashlib

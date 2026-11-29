@@ -11,7 +11,6 @@ fi
 cmd="${1:-serve}"
 arg="${2:-}"
 
-# never echo .env values; do not source the file
 if [[ -f .env ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" =~ ^[[:space:]]*$ ]]; then

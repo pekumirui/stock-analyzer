@@ -1,7 +1,4 @@
 # shellcheck shell=bash
-# box からの月次 PDF 追加専用 rsync（KAB-135 / #900）。
-# provision.sh から source する。stock の authorized_keys に restrict + rrsync -wo を
-# 冪等追加するだけ。書き込み先は data/monthly。既存の admin / デプロイ鍵・boxro は触らない。
 
 monthly_push_defaults() {
   : "${APP_DIR:=/home/stock/stock-analyzer}"

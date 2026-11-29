@@ -1,4 +1,3 @@
-"""Stop only the uvicorn pid recorded by launch.py. Keep artifacts/."""
 from __future__ import annotations
 
 import json

@@ -5,8 +5,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends python3-venv poppler-utils rclone libatomic1
 
-# PATH で /usr/bin より先に立つラッパー。remote r2 を R2_* から定義する（鍵はディスクに書かない）。
-# AWS_CA_BUNDLE（プロキシ環境）があると S3 が LoadCustomCABundleError で落ちるので --ca-cert で渡し直す
 sudo tee /usr/local/bin/rclone >/dev/null <<'SH'
 #!/bin/sh
 if [ -n "${AWS_CA_BUNDLE:-}" ]; then
@@ -35,7 +33,6 @@ fi
 
 bash .cursor/setup-vps-ssh.sh || echo "setup-vps-ssh skipped"
 
-# autoMemoryDirectory はコミットする .claude/settings.json では無視されるので settings.local.json に書く
 python3 - <<'PY'
 import json, pathlib
 p = pathlib.Path(".claude/settings.local.json")

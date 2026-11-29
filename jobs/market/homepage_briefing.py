@@ -1,43 +1,3 @@
-"""TDnet に出ない決算説明資料を会社の IR ページから data/briefing へ保存する（KAB-413）。
-
-使い方:
-  python jobs/market/homepage_briefing.py --dry-run
-  python jobs/market/homepage_briefing.py --only 6728
-  python jobs/market/homepage_briefing.py --only 6728 --limit 4 --dest /tmp/briefing
-
-対象は config/market/briefing_pages.json（code / name / index_url、任意で link_re）。
-index_url は 1 本か、過去分が別ページの会社は配列。
-TDnet に資料を出す会社は載せない（同じ資料が別の番号で 2 行になる）。
-index_url が転送や meta refresh で別のページへ飛ばすときは、その先を読む。
-表題は「h2 以下の見出し + リンクの文字」。採否は app.market.briefing_title.is_material_title を
-リンクの文字に当てる。決算の資料置き場なので決算の語は補い、資料の種類はリンクの文字に要る
-（決算短信のリンクは採らない）。リンクの文字に種類の語が無い会社は link_re（リンクの文字に当てる
-正規表現）で採る。リンクの文字からは容量や「PDF」の注記を落とす。リンクの文字が「PDF」だけのときは
-直前の文字（隣の欄の資料名）を使う。リンクの中の aria-hidden と、svg / style / script の文字は読まない。
-公開日は一覧に無いので PDF の更新日時（無ければ作成日時、どちらも無ければ URL の中の
-YYYYMMDD、それも無ければ取得した時刻）。
-番号は表題と PDF のファイル名から作る。索引にある PDF は取りに行かない。
---limit は 1 社で新しく保存する件数（ページの上から）。
-表題に英文版と書いてある資料（is_english_version）は取らない。
---years N は今日から N 年前の日より前の資料を保存しない。eir-parts はフィードの日付で決める。
-会社のページは表題か URL にある年（和暦を含む）が N 年前の年より古ければ取りに行かず、
-年が読めないものは取ってから公開日で決める。--ledger PATH を付けると、取ってから古いと
-分かった資料の番号と公開日と、--pending で会社を見た時刻を JSON に残す（dest には置かない）。
---pending N は、直近 N 日に「補足説明資料 有」（読めないときも含む）の短信を出し、そのあとの資料を
-まだ会社ページから取れていない会社だけを見る。短信の直後に 1 回、見つからなければ RECHECK ごとに 1 回。
-毎時の短信の取り込みのあとに cron が動かす。--pending を付けない回（週 1 回）は全社を見て、
-直近 MISSING_DAYS 日に資料ありの短信を出したのに索引に資料が無く、設定にも無い会社を missing に出す。
-同じ回で、設定にあるのに資料ありの短信から STALE_DAYS 日たってもその決算の資料がどの出所からも
-入っていない会社を stale に出す（フィードの番号や載せる場所が変わった疑い）。初めて出た会社の数が
-stale_new で、1 以上ならアラートになる（deploy/alert_patterns.py）。出した短信は ledger に残し、毎週は鳴らさない。
-取った PDF と同じ中身（sha256）の資料が同じ会社の索引（出所を問わない）にあれば保存せず dup に数え、
---ledger の dup に残して次からは取りに行かない（同じ PDF を表題を変えて複数の分類に載せる会社がある）。
-保存の直前に --dest の空きを見て、MIN_FREE_BYTES 未満なら保存せずに止める（終了コード 0）。
-一覧を eir-parts（プロネクサスの IR サービス）で出す会社は、index_url に会社のページでなく
-フィード（https://ssl4.eir-parts.net/V4Public/EIR/<code>/ja/announcement/announcement_<N>.js）を書く。
-フィードは公開日を持つのでそれを使い、番号は PDF の URL から作る。
-索引は briefing_documents（source=homepage）。ネットワークはテストから差し替える。
-"""
 from __future__ import annotations
 
 import argparse
@@ -205,19 +165,16 @@ def http_get_page(url: str, timeout: float = HTTP_TIMEOUT) -> tuple[bytes, str]:
 
 
 def document_id(code: str, title: str, url: str) -> str:
-    """パスの途中の番号は資料が足されるとずれるので、表題とファイル名だけで決める。"""
     name = Path(unquote(urlparse(url).path)).name
     digest = hashlib.sha1(f"{code}\n{title}\n{name}".encode(), usedforsecurity=False).hexdigest()
     return f"hp{digest[:24]}"
 
 
 def clean_link_text(text: str) -> str:
-    """容量・形式の注記を落とす。容量が変わっても同じ番号になる。"""
     return _TEXT_TAIL.sub("", _TEXT_NOTE.sub("", text)).strip()
 
 
 def parse_deck_links(html: str, base_url: str, code: str, link_re: str = "") -> list[DeckLink]:
-    """ページの上から。文字の無いアイコンのリンクは飛ばし、同じ番号は最初の 1 本。"""
     extra = re.compile(link_re) if link_re else None
     parser = _LinkParser()
     parser.feed(html or "")
@@ -253,13 +210,6 @@ def is_eir_feed(url: str) -> bool:
 
 
 def parse_eir_feed(text: str, code: str, link_re: str = "") -> list[DeckLink]:
-    """eir-parts のフィード（JSONP）から PDF の IR 資料を、並びのまま。
-
-    会社のページと違って決算以外の IR 資料も並ぶので、決算の語は補わない。表題そのものが
-    is_material_title を通るか、link_re に合うものだけ。短信・適時開示は採らない。
-    同じ決算期・四半期に日本語の表題の資料があれば、表題に日本語の無い資料は英文版として採らない。
-    同じ表題・同じ日の資料が複数の分類に載っていれば最初の 1 本。
-    """
     extra = re.compile(link_re) if link_re else None
     body = text.lstrip("\ufeff")
     data = json.loads(body[body.index("(") + 1:body.rindex(")")])
@@ -308,7 +258,6 @@ def parse_eir_feed(text: str, code: str, link_re: str = "") -> list[DeckLink]:
 
 
 def year_hint(title: str, url: str) -> int | None:
-    """表題と URL から読める一番新しい年。資料の年はこれより後にはならない。"""
     years = [int(y) for y in _TITLE_YEAR.findall(title)]
     years += [_WAREKI_BASE[era] + (1 if n == "元" else int(n)) for era, n in _WAREKI_YEAR.findall(title)]
     day = url_date(url)
@@ -327,7 +276,6 @@ def years_ago(now: datetime, years: int) -> datetime:
 
 
 def disk_is_low(dest: Path, disk_usage: DiskUsage) -> bool:
-    """--dest の空きがしきい値未満、または空きを読めない。"""
     try:
         target = dest if dest.exists() else dest.parent
         free = getattr(disk_usage(target), "free", None)
@@ -339,7 +287,7 @@ def disk_is_low(dest: Path, disk_usage: DiskUsage) -> bool:
 
 
 class DiskLow(Exception):
-    """空きが足りないので、この実行ではもう保存しない。"""
+    pass
 
 
 @dataclass
@@ -360,7 +308,6 @@ class Counts:
 
 
 def parse_pdf_date(value: str | None) -> datetime | None:
-    """PDF の日時（D:YYYYMMDDHHmmSS+09'00'）を JST の naive に。時差が無ければそのまま。"""
     match = _PDF_DATE.match((value or "").strip())
     if not match:
         return None
@@ -434,10 +381,10 @@ def load_registry(path: Path) -> list[Issuer]:
 
 @dataclass
 class Ledger:
-    old: dict[str, str] = field(default_factory=dict)       # 取ってから古いと分かった資料の番号 → 公開日
-    checked: dict[str, str] = field(default_factory=dict)   # --pending で見た会社（5 桁）→ 時刻
-    dup: dict[str, str] = field(default_factory=dict)       # 中身が索引の資料と同じだった番号 → その資料の番号
-    stale: dict[str, str] = field(default_factory=dict)     # stale に出した会社（5 桁）→ その短信の時刻
+    old: dict[str, str] = field(default_factory=dict)
+    checked: dict[str, str] = field(default_factory=dict)
+    dup: dict[str, str] = field(default_factory=dict)
+    stale: dict[str, str] = field(default_factory=dict)
 
     def as_json(self) -> dict[str, dict[str, str]]:
         return {
@@ -455,7 +402,6 @@ def _str_map(raw: object) -> dict[str, str]:
 
 
 def load_ledger(path: Path) -> Ledger:
-    """無い・壊れていれば空。"""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -469,7 +415,6 @@ def load_ledger(path: Path) -> Ledger:
 
 
 def same_content(code: str, sha256: str) -> str | None:
-    """同じ会社の索引にある、中身が同じ資料の番号。出所は問わない。"""
     from sqlalchemy import select
 
     from app.db import SessionLocal
@@ -501,7 +446,6 @@ def _ts(when: datetime) -> str:
 
 
 def _latest_covers(codes: set[str] | None, start: datetime) -> dict[str, tuple[datetime, bool | None, str]]:
-    """直近の短信の表紙（code 5 桁 → 開示時刻・資料の有無・表題）。codes が None なら全社。"""
     from sqlalchemy import select
 
     from app.db import SessionLocal
@@ -524,7 +468,6 @@ def _latest_covers(codes: set[str] | None, start: datetime) -> dict[str, tuple[d
 
 
 def _has_deck_since(code: str, at: datetime, source: str | None) -> bool:
-    """短信のころ以降の資料が索引にあるか。会社ページの公開日は PDF の日付なので少し前にずれうる。"""
     from sqlalchemy import select
 
     from app.db import SessionLocal
@@ -545,7 +488,6 @@ def _has_deck_since(code: str, at: datetime, source: str | None) -> bool:
 
 
 def pending_issuers(issuers: list[Issuer], now: datetime, days: int, checked: dict[str, str]) -> list[Issuer]:
-    """短信のあとの資料をまだ会社ページから取れていない会社。見たばかりの会社は外す。"""
     by_code = {jq_lookup_code(issuer.code): issuer for issuer in issuers}
     covers = _latest_covers(set(by_code), now - timedelta(days=days))
     out: list[Issuer] = []
@@ -560,7 +502,6 @@ def pending_issuers(issuers: list[Issuer], now: datetime, days: int, checked: di
 
 
 def missing_companies(issuers: list[Issuer], now: datetime) -> list[tuple[str, datetime, str]]:
-    """資料ありの短信を出したのに、どの出所の資料も索引に無く、設定にも無い会社。"""
     configured = {jq_lookup_code(issuer.code) for issuer in issuers}
     covers = _latest_covers(None, now - timedelta(days=MISSING_DAYS))
     return [
@@ -571,7 +512,6 @@ def missing_companies(issuers: list[Issuer], now: datetime) -> list[tuple[str, d
 
 
 def stale_companies(issuers: list[Issuer], now: datetime) -> list[tuple[str, datetime, str]]:
-    """設定にあるのに、資料ありの短信から STALE_DAYS 日たってもその決算の資料がどの出所からも無い会社。"""
     configured = {jq_lookup_code(issuer.code) for issuer in issuers}
     covers = _latest_covers(configured, now - timedelta(days=STALE_LOOKBACK_DAYS))
     limit = now - timedelta(days=STALE_DAYS)
@@ -583,7 +523,6 @@ def stale_companies(issuers: list[Issuer], now: datetime) -> list[tuple[str, dat
 
 
 def fetch_index(url: str, get_page: PageGetter) -> tuple[str, str]:
-    """一覧ページの HTML と、転送と meta refresh をたどった先の URL。"""
     for _ in range(MAX_REFRESH):
         body, url = get_page(url)
         html = body.decode("utf-8", "replace")
@@ -618,7 +557,6 @@ def fetch_issuer(
     known_old: dict[str, str] | None = None,
     known_dup: dict[str, str] | None = None,
 ) -> Counts:
-    """一覧が取れなければ例外。空きが足りなければ DiskLow（counts にそこまでの件数）。"""
     counts = Counts() if counts is None else counts
     code5 = jq_lookup_code(issuer.code)
     links: list[DeckLink] = []

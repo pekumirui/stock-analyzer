@@ -275,7 +275,6 @@ def compare_period(
 
 
 def is_restated(period: Period, pair: Pair) -> bool:
-    """TDnet の訂正短信が、statements の行より後に別の開示で過去の期を出し直したもの。"""
     if pair.left is not Source.STATEMENTS or pair.right is not Source.TDNET:
         return False
     left = period.docs.get(pair.left)
@@ -476,7 +475,6 @@ def _xbrl_rows(conn: sqlite3.Connection, scope: _Scope) -> Iterator[_XbrlRow]:
 
 
 def _statement_rows(conn: sqlite3.Connection, scope: _Scope) -> Iterator[_StatementRow]:
-    """FinancialStatements rows only. EarnForecastRevision rows have NULL actuals and would shadow real ones."""
     if Source.STATEMENTS not in scope.sources:
         return
     metrics: list[str] = []

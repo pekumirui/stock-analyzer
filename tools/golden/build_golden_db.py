@@ -105,7 +105,7 @@ def _get_json(url: str) -> object:
     if not url.startswith("https://"):
         raise ValueError(f"https only: {url!r}")
     req = urllib.request.Request(url, headers={"User-Agent": "stock-analyzer build_golden_db"})
-    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 (https に限る)
+    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310
         return json.load(resp)
 
 
@@ -142,7 +142,6 @@ def _run_job(db: Path, argv: list[str]) -> None:
 
 def build_job_tables(out: Path, argv: list[str], tables: tuple[str, ...]) -> dict[str, int]:
     tmp = Path(tempfile.mkdtemp(prefix="build-golden-db-")) / "stock.db"
-    # ジョブは表がある DB を前提にする
     engine = create_engine(f"sqlite:///{tmp}")
     Base.metadata.create_all(engine)
     engine.dispose()
@@ -186,7 +185,6 @@ def main(argv: list[str] | None = None) -> int:
             job += ["--years", args.material_years]
         build_job_tables(args.out, job, MATERIAL)
         manifest["material_built"] = today
-    # 件数は途中で止まった回があっても合うように、最後に CSV を数え直す
     manifest["counts"] = {p.stem: count_rows(p) for p in sorted(args.out.glob("*.csv"))}
     manifest["codes"] = len(load_codes())
     manifest["generated_at"] = datetime.now().isoformat(timespec="seconds")

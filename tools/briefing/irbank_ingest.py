@@ -83,11 +83,9 @@ from app.share_paths import share_path
 LIST_URL = "https://irbank.net/{code}/ir"
 PDF_URL = "https://api.irbank.net/api/market-files/v1/tdnet/{no}.pdf"
 USER_AGENT = "stock-analyzer/1.0 (personal; tools/briefing)"
-# df の GiB で 25G。未満なら PDF を書かず止める（KAB-355）。
 MIN_FREE_BYTES = 25 * 1024 * 1024 * 1024
 DEFAULT_DEST = str(share_path("briefing"))
 JST = ZoneInfo("Asia/Tokyo")
-# J-Quants ProdCat。KAB-325 の tanshin_covers と同じ。011 内国株券、021 外国株券、013 REIT。
 _ORDINARY = frozenset({"011", "021"})
 _REIT = "013"
 _ETF = frozenset({"014", "023"})
@@ -139,7 +137,6 @@ class CompanyCounts:
 @dataclass
 class CompanyOutcome:
     counts: CompanyCounts = field(default_factory=CompanyCounts)
-    # ok は一覧を読み終えた。rate_limited は途中で止めたので進捗行を書かない。
     status: str = "ok"
     detail: str = ""
 
@@ -194,11 +191,6 @@ def _fundish(name: str | None) -> bool:
 
 
 def is_briefing_issuer(category: str | None, name: str | None) -> bool:
-    """普通株と REIT。ETF・ETN・ファンドは除く。区分が空のときは名称で判断する。
-
-    KAB-325（tanshin_covers）の is_cover_target と同じ商品区分。
-    REIT は名称に「ファンド」または「インフラ」がある投資法人を除く。
-    """
     cat = (category or "").strip()
     if cat in _ETF:
         return False
@@ -237,12 +229,6 @@ def _pick(group: list[Stock]) -> Stock:
 def issuers(
     db: Session, codes: list[str] | None, *, rescan: bool = False,
 ) -> tuple[list[Issuer], list[str]]:
-    """対象社。同じ 4 桁は 1 社。notes は --code で外した銘柄。
-
-    rescan でなければ briefing_irbank_scans にある 4 桁は除く。
-    読み終わったらトランザクションを閉じる。開いたまま PDF を落とすと、索引の
-    UPSERT が同じプロセスの 2 本目の接続になる（KAB-332）。
-    """
     db.rollback()
     try:
         return _issuers(db, codes, rescan=rescan)
@@ -317,7 +303,6 @@ def _title_and_pubdate(attr: str, link_text: str, before: str) -> tuple[str, str
 
 
 def parse_ir_list(page: str, code4: str) -> list[Disclosure]:
-    """開示一覧の表題と 18 桁の開示番号。採否はここではしない。"""
     want = code4.upper()
     seen: set[str] = set()
     out: list[Disclosure] = []
@@ -463,7 +448,6 @@ class _Staged:
 
 
 def _indexed_days(code: str) -> list[date]:
-    """同じ code の保存済み資料の日付。storage は問わない。"""
     db = SessionLocal()
     try:
         rows = (
@@ -482,7 +466,6 @@ def _indexed_days(code: str) -> list[date]:
 
 
 def _cutoff(issuer: Issuer, materials: list[Disclosure]) -> date | None:
-    """最新資料の 1 年前。既存索引と今回の一覧の両方を見る。"""
     days = _indexed_days(issuer.code)
     for item in materials:
         day = briefing_offsite.document_day("", item.pubdate)
@@ -501,7 +484,6 @@ def _is_old(item: Disclosure, cutoff: date | None) -> bool:
 
 
 def disk_is_low(dest: Path, disk_usage: Callable[[Path], object]) -> bool:
-    """--dest の空きが閾値未満、または空きを読めない。"""
     try:
         target = dest if dest.exists() else dest.parent
         free = getattr(disk_usage(target), "free", None)
@@ -521,7 +503,6 @@ def _ship_old(
     environ: Mapping[str, str] | None,
     log: Callable[[str], None],
 ) -> tuple[int, int]:
-    """この会社の古い PDF だけを、offsite と同じバッチで送る。"""
     saved = failed = 0
     offset = 0
     while offset < len(staged):
@@ -712,7 +693,6 @@ def run(
     finally:
         if own:
             client.close()
-    # remaining は scans が無い社数。--rescan で読み直した社は記録が残るので数えない。
     stats.remaining = len(issuers(db, codes)[0])
     return stats
 

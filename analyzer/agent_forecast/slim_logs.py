@@ -1,13 +1,3 @@
-"""実行ログ（<root>/results/<vendor>/*.jsonl）から、リポジトリに残す軽量版を作る。
-
-残すのは、エージェントの文章・ツール呼び出し（名前と引数）・ツール結果の大きさ・トークンと費用・拒否。
-ツール結果の本体（読んだ PDF や JSON の中身）は入れない。モデル名も入れない（採点表と元のログにある）。
-パスは作業フォルダからの相対にする。
-
-  .venv/bin/python analyzer/agent_forecast/slim_logs.py --target targets/6036_FY2026Q4.json --vendor claude
-  # → results/<vendor>/<id>_logs/<条件>.json
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -60,7 +50,6 @@ def slim(path: Path, root: Path) -> dict:
         "permission_denials": result.get("permission_denials") or [],
         "steps": steps,
     }
-    # 作業フォルダの場所は回によって違う（root を変える前の実行もある）ので、cond_<X>/ までを落とす
     text = re.sub(r"/[^\"\s]*?/cond_[A-Z]/", "", json.dumps(out, ensure_ascii=False))
     return json.loads(text.replace(str(root), "<root>"))
 

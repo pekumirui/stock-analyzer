@@ -1,4 +1,3 @@
-"""レントラックス。取扱高と売上高。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

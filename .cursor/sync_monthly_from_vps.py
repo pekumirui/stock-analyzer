@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Copy production monthly_* into a Cloud Agent stock.db. Read-only on src."""
 from __future__ import annotations
 
 import sqlite3
@@ -104,7 +103,6 @@ def replace_monthly(dest_path: Path, slice_path: Path) -> dict[str, int]:
         stock_common = [c for c in _cols(dst, "stocks") if c in _cols(src, "stocks")]
         dst.execute("BEGIN IMMEDIATE")
         for table in DELETE_ORDER:
-            # 本番に無い表でも手元の古い分は消す（行と食い違わないように）
             if table in tables or (table in OPTIONAL_TABLES and _has(dst, table)):
                 dst.execute(f"DELETE FROM {table}")
         if stock_common:

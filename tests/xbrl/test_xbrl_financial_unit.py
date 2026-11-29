@@ -1,4 +1,3 @@
-"""KAB-147: xbrl_financials.unit は fact が pure のときだけ std.unit。"""
 from __future__ import annotations
 
 import os

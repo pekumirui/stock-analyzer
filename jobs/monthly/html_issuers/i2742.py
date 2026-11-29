@@ -1,4 +1,3 @@
-"""ハローズ。先頭表。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

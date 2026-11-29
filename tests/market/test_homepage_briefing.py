@@ -1,4 +1,3 @@
-"""会社の IR ページから決算説明資料を拾う。ネットワークには出ない。"""
 from __future__ import annotations
 
 import hashlib
@@ -57,7 +56,6 @@ ENOUGH = _Usage(mod.MIN_FREE_BYTES)
 
 @pytest.fixture(autouse=True)
 def _host_disk_does_not_stop(monkeypatch: pytest.MonkeyPatch) -> None:
-    """渡さないテストはホストの空きを見ない。"""
     real = mod.run
 
     def run(*args, **kwargs):

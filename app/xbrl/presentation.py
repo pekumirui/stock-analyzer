@@ -1,4 +1,3 @@
-"""表示リンク（*pre.xml）の区分ごとの要素の並びと、区分名から財務3表への振り分け。"""
 from __future__ import annotations
 
 import re
@@ -92,8 +91,6 @@ def find_presentation_files(root: Path) -> list[Path]:
 
 
 class _Schemas:
-    """要素 id → (名前空間の接頭辞, local_name)。書類の中の xsd は name 属性で引く。"""
-
     def __init__(self) -> None:
         self._local: dict[Path, dict[str, str]] = {}
 
@@ -205,7 +202,6 @@ _REMOTE_LABELS: dict[Path, Labels] = {}
 
 
 def _read_labels(path: Path, schemas: _Schemas) -> Labels:
-    """ラベルリンク 1 つ → (namespace_key, local_name) → ラベルの役割（role の最後）→ 日本語のラベル。"""
     out: Labels = {}
     try:
         tree = ET.parse(path)
@@ -237,7 +233,6 @@ def _read_labels(path: Path, schemas: _Schemas) -> Labels:
 
 
 def _label_files(root: Path, cache_dir: Path | None) -> list[tuple[Path, bool]]:
-    """書類の xsd が参照するラベルリンク（会社のものが先、タクソノミのものが後ろ）。英語のラベルリンクは読まない。"""
     from app.xbrl.parser import CachedTimeoutFileLoader
 
     loader = CachedTimeoutFileLoader(cache_dir=cache_dir, ignore_failure=True) if cache_dir is not None else None
@@ -286,11 +281,6 @@ def _heading_label(item: PresentationItem, found: list[Labels]) -> str | None:
 
 
 def read_presentation(root: Path, cache_dir: Path | None = None) -> list[PresentationRole]:
-    """区分は出てきた順、要素は親子と order で辿った順と深さ。AuditDoc と読めないファイルは飛ばす。
-
-    見出しの要素（名前に Abstract を含む）には表示名を付ける。preferredLabel の役割のラベル、無ければ標準のラベル。
-    会社のラベルリンク（書類の中）を先に、タクソノミのラベルリンク（cache_dir の下）を後に見る。
-    """
     from app.config import XBRL_CACHE_DIR
 
     schemas = _Schemas()
@@ -316,7 +306,6 @@ def read_presentation(root: Path, cache_dir: Path | None = None) -> list[Present
 
 
 def statement_roles(roles: list[PresentationRole]) -> list[tuple[PresentationRole, StatementRole]]:
-    """財務3表に当たる区分だけ（出てきた順）。"""
     out = []
     for role in roles:
         kind = classify_role(role.role)

@@ -1,4 +1,3 @@
-"""Start or adopt uvicorn on VERIFY_PORT (default 8000)."""
 from __future__ import annotations
 
 import json
@@ -67,7 +66,6 @@ def _write_state(pid: int | None, port: int, url: str, adopted: bool) -> dict:
         "url": url,
         "adopted": adopted,
         "started_at": datetime.now(timezone.utc).isoformat(),
-        # adopted: the other process's DB is unknown. Started: DATABASE_URL is inherited by uvicorn
         "db": None if adopted else (os.environ.get("DATABASE_URL") or str(ROOT / "stock.db")),
     }
     (RUN / "state.json").write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -102,9 +100,9 @@ def main() -> None:
     if sys.platform == "win32":
         popen_kw["creationflags"] = (
             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            | 0x00000008  # DETACHED_PROCESS
-            | 0x01000000  # CREATE_BREAKAWAY_FROM_JOB
-            | 0x08000000  # CREATE_NO_WINDOW
+            | 0x00000008
+            | 0x01000000
+            | 0x08000000
         )
     else:
         popen_kw["start_new_session"] = True

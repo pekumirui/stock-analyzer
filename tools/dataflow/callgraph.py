@@ -1,9 +1,3 @@
-"""`app/` と `jobs/` の関数単位の参照グラフ。入口（ジョブの `__main__`、API のルート関数）から届く関数を求める。
-
-辺は「関数の本体（中の入れ子の関数・lambda を含む）が名前で参照する、別の関数・クラス」。呼び出しだけでなく
-コールバックとして渡す参照も辺にする。クラスを参照したらそのメソッド全部へ、`self.x` / `cls.x` は同じクラスのメソッドへ。
-型の分からないオブジェクトのメソッド（`obj.f()`）はたどらない。
-"""
 from __future__ import annotations
 
 import ast
@@ -12,7 +6,7 @@ from pathlib import Path
 
 VENDOR = ("app/xbrlp/", "app/edinet_wrapper/")
 
-Key = tuple[str, str]  # (モジュール名, 関数の修飾名。メソッドは "Class.method")
+Key = tuple[str, str]
 
 
 def module_name(rel: str) -> str:
@@ -28,12 +22,12 @@ def is_project_file(rel: str) -> bool:
 class _Module:
     name: str
     is_pkg: bool
-    imports: dict[str, str] = field(default_factory=dict)  # ローカル名 → 点区切りの参照先
+    imports: dict[str, str] = field(default_factory=dict)
     funcs: set[str] = field(default_factory=set)
-    classes: dict[str, set[str]] = field(default_factory=dict)  # クラス → メソッド
-    refs: dict[str, list[tuple[str, str | None]]] = field(default_factory=dict)  # 関数 → [(点区切りの名前, 自分のクラス)]
+    classes: dict[str, set[str]] = field(default_factory=dict)
+    refs: dict[str, list[tuple[str, str | None]]] = field(default_factory=dict)
     main_refs: list[tuple[str, str | None]] = field(default_factory=list)
-    api_urls: dict[str, set[tuple[str, str]]] = field(default_factory=dict)  # 関数 → {(メソッド, パス)}
+    api_urls: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
 
 
 def _dotted(node: ast.AST) -> str | None:
@@ -65,7 +59,6 @@ _HTTP_VERBS = ("post", "put", "delete", "patch")
 
 
 def _url_text(node: ast.AST) -> str | None:
-    """`/api/` を含む文字列・f-string を、差し込み部分を _PLACEHOLDER にした文字列で返す。"""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         text = node.value
     elif isinstance(node, ast.JoinedStr):
@@ -79,7 +72,6 @@ def _url_text(node: ast.AST) -> str | None:
 
 
 def _api_urls_in(nodes) -> set[tuple[str, str]]:
-    """プロセスの外の API を HTTP で呼ぶ URL。呼び出しの名前に post / put / delete / patch があればそのメソッド、無ければ GET。"""
     out: set[tuple[str, str]] = set()
     in_call: set[int] = set()
     for top in nodes:
@@ -167,7 +159,6 @@ class CallGraph:
         self._edges: dict[Key, set[Key]] = {}
 
     def _resolve(self, dotted: str, mod: _Module, cls: str | None, depth: int = 0) -> set[Key]:
-        """点区切りの名前を、それが指す関数（クラスならそのメソッド全部）にする。分からなければ空。"""
         if depth > 8:
             return set()
         head, _, rest = dotted.partition(".")
@@ -234,7 +225,6 @@ class CallGraph:
 
 
 def match_route(url: str, template: str) -> bool:
-    """`/api/v1/tables/\x00/ingest` と `/api/v1/tables/{code}/ingest` のように、差し込みと `{...}` はどの区切りとも合う。"""
     a, b = url.rstrip("/").split("/"), template.rstrip("/").split("/")
     if len(a) != len(b):
         return False

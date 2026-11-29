@@ -1,4 +1,3 @@
-"""サプライチェーンの素材マスタ (config/supply/supply_chain.json)・企業マスタ (config/supply/supply_companies.json) の検査と /api/supply/*。"""
 from __future__ import annotations
 
 import os

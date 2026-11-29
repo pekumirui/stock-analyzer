@@ -1,10 +1,3 @@
-"""本番バッチ実行前のガード。
-
-  1. DBスキーマがモデル定義と一致しているか
-  2. 旧デモ由来の 0 始まりコードが残っていないか
-
-exit 0 = 実行OK / exit 1 = 問題あり
-"""
 import sys
 from pathlib import Path
 
@@ -33,7 +26,6 @@ def main() -> int:
         print("=" * 64)
         return 1
 
-    # 実コードは 1-9 始まり。0 始まりは seed_demo 時代の合成銘柄だけ。
     db = SessionLocal()
     try:
         n_demo_stock = db.query(Stock).filter(Stock.code.like("0%")).count()

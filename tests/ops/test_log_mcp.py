@@ -1,4 +1,3 @@
-"""MCP サーバの認証・JSON-RPC・入力バリデーション。systemd は不要。"""
 from __future__ import annotations
 
 import contextlib
@@ -1025,7 +1024,6 @@ def test_db_query_and_schema() -> None:
 
 
 def test_db_query_timeout_value_and_description() -> None:
-    """上限は 180 秒。nginx の /mcp（300 秒）より内側で、ツール説明も同じ値。"""
     if m.DB_QUERY_TIMEOUT_S != 180.0:
         raise SystemExit(f"DB_QUERY_TIMEOUT_S {m.DB_QUERY_TIMEOUT_S} != 180")
     nginx = (ROOT / "deploy" / "nginx-site.sh").read_text(encoding="utf-8")
@@ -1040,8 +1038,6 @@ def test_db_query_timeout_value_and_description() -> None:
 
 
 def test_db_query_audit_line_format() -> None:
-    """監査行: 行頭に JST の日時、result、所要時間、SQL は 1 行で全文。秘密は伏せる。"""
-
     def line_of(*args) -> str:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -1070,7 +1066,6 @@ def test_db_query_audit_line_format() -> None:
     want_err = ' result=error rows=0 elapsed=0.001s truncated=false error="no such column: nope password=<redacted>" sql_chars=11 sql=SELECT nope'
     if want_err not in err:
         raise SystemExit(f"audit error line: {err!r}")
-    # fluent-bit は mcp.log の ERROR / Traceback を Slack に流す。監査行の語は小文字のまま。
     if "ERROR" in err or "Traceback" in err:
         raise SystemExit(f"audit line must not page: {err!r}")
 
@@ -1086,7 +1081,6 @@ def test_db_query_audit_line_format() -> None:
 
 
 def test_db_query_budget_interrupts_after_timeout_s() -> None:
-    """progress handler は渡した timeout_s を過ぎたときだけクエリを切る。"""
     import sqlite3
 
     sql = (
@@ -2352,7 +2346,6 @@ def test_service_status_skips_self_mcp_curl() -> None:
 
 
 def test_service_status_live_server_does_not_timeout() -> None:
-    """uvicorn workers=1 で tools/call しても自分への curl 待ちで 3 秒止まらないこと。"""
     import socket
     import threading
     import urllib.error
@@ -2371,7 +2364,6 @@ def test_service_status_live_server_does_not_timeout() -> None:
         if argv and argv[0] == "curl":
             url = next((a for a in argv if isinstance(a, str) and a.startswith("http")), "")
             if "/mcp" in url or f":{m.PORT}/mcp" in url:
-                # 回帰すると同一ワーカーへ同期 GET してデッドロックする
                 try:
                     urllib.request.urlopen(f"http://127.0.0.1:{port}/mcp", timeout=3)  # nosec B310
                 except Exception:

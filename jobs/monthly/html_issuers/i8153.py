@@ -1,4 +1,3 @@
-"""モスフードサービス。先頭表。半期計は採らない。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page

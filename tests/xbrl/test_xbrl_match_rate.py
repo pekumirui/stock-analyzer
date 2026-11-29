@@ -1,4 +1,3 @@
-"""Offline XBRL match-rate tests. Network-free, tempfile sqlite."""
 from __future__ import annotations
 
 import io
@@ -440,7 +439,6 @@ def test_fetch_builds_cumulative_from_standalone(tmp: Path) -> None:
 
 
 def test_fetch_rejects_orphan_q2_standalone(tmp: Path) -> None:
-    """Q2 standalone without Q1 cannot build H1 — nothing matchable written."""
     src = tmp / "orphan_q2.json"
     src.write_text(
         json.dumps(

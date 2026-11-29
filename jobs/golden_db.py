@@ -1,9 +1,3 @@
-"""ゴールデンデータで stock.db を作る（./run.sh golden）。tests/golden/db/*.csv を空の DB に入れ、指標を計算し直す。
-
-作り直すのは tools/golden/build_golden_db.py。中身と期間は tests/golden/db/manifest.json。
-既に行がある DB には入れない（./run.sh reset してから）。作った DB は PRAGMA user_version が
-GOLDEN_USER_VERSION になる。install.sh はこれを見て、ゴールデンデータの DB には日次 batch を回さない。
-"""
 from __future__ import annotations
 
 import csv

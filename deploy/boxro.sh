@@ -1,6 +1,4 @@
 # shellcheck shell=bash
-# box エージェント向けの読み取り専用 SFTP（KAB-64 / #769）。
-# provision.sh から source する。bind は data だけ。logs・backups・stock.db・.env・R2 FUSE は見せない。
 
 boxro_defaults() {
   : "${APP_DIR:=/home/stock/stock-analyzer}"
@@ -21,8 +19,6 @@ boxro_defaults() {
 
 boxro_root_owned() {
   local path="$1" mode="${2:-755}"
-  # Already-applied hosts have /srv/boxro/data (and leftover logs) as ro
-  # binds. install/chown/chmod on the mountpoint is "Read-only file system".
   if boxro_is_mountpoint "$path"; then
     return 0
   fi
@@ -94,9 +90,6 @@ boxro_ensure_fstab_line() {
 
 boxro_is_mountpoint() {
   local dest="$1"
-  # Do not query by path-on-filesystem: that follows the parent (often /)
-  # and treats an ordinary directory as already mounted. Check the exact
-  # mountpoint only.
   if type mountpoint >/dev/null 2>&1; then
     mountpoint -q -- "$dest"
   else
@@ -165,7 +158,6 @@ boxro_remove_exact_fstab_line() {
 }
 
 boxro_drop_logs_bind() {
-  # Idempotent cleanup of the former /logs jail. Never touch /var/log/app.
   boxro_defaults
   local dest="${BOXRO_CHROOT}/logs"
   local prod_line="/var/log/app /srv/boxro/logs none bind,ro 0 0"

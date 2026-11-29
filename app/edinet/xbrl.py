@@ -1,8 +1,3 @@
-"""EDINET 有報・半期報の XBRL（type=1）→ xbrl_filings(source='edinet') → xbrl_financials。
-
-設計は docs/jobs/edinet.md「有報・半期報の財務 XBRL」。パース・正規化は TDnet と同じ app/xbrl を使う。
-ZIP は data/edinet に残し、毎朝 OneDrive へ退避する（app/edinet/archive.py。KAB-281）。
-"""
 from __future__ import annotations
 
 import hashlib
@@ -31,21 +26,16 @@ if TYPE_CHECKING:
     from app.edinet_wrapper import EdinetClient
 
 SOURCE = "edinet"
-ANNUAL = ("120", "130")         # 有価証券報告書 / 訂正
-SEMIANNUAL = ("160", "170")     # 半期報告書 / 訂正
-QUARTERLY = ("140", "150")      # 四半期報告書 / 訂正（2024-03 まで）
+ANNUAL = ("120", "130")
+SEMIANNUAL = ("160", "170")
+QUARTERLY = ("140", "150")
 DEFAULT_DOC_TYPES = ANNUAL + SEMIANNUAL + QUARTERLY
 AMENDMENTS = ("130", "150", "170")
 DEI_KEY = "jpdei_cor"
-# 「第138期第2四半期」。classify_title は「第1」を先に探すので 第1xx期 を Q1 にしてしまう
 _QUARTER_RE = re.compile(r"第([123])四半期")
 
 
 def title_meta(doc_type_code: str, description: str | None) -> dict:
-    """xbrl_filings の doc_type / period_type / is_amendment。書類種別コードを優先する。
-
-    会計基準はタイトルに無いので None（パース後に DEI の AccountingStandardsDEI から決まる）。
-    """
     meta = classify_title(description or "")
     if doc_type_code in ANNUAL:
         meta.update(doc_type="annual", period_type="FY")
@@ -60,12 +50,6 @@ def title_meta(doc_type_code: str, description: str | None) -> dict:
 
 
 def keep_fact(fact: ParsedFact, ctx: ParsedContext | None) -> bool:
-    """DB に残す fact。正規化が使う当期・次元なし（連結/単体の軸だけは可）と DEI、
-    当期のセグメント軸だけの fact（KAB-77。連結/単体の軸は付いてよい）、
-    当期の大株主・所有者別の軸だけの fact（KAB-266。要素名で絞る）。
-
-    有報は 1 件 1,000〜2,000 fact あり、全部入れると年 800MB を超える。これで 4 分の 1 ほど。
-    """
     if ctx is None:
         return False
     if fact.namespace_key == DEI_KEY:
@@ -89,12 +73,6 @@ def pending_documents(
     reparse: bool = False,
     limit: int | None = None,
 ) -> list[EdinetDocument]:
-    """取り込む書類。上場銘柄（code あり）・XBRL あり・取下げ/不開示でない、元の行だけ。
-
-    新しい日から。cron の --limit で新着を先に取り、残りの過去分は次の回に回す。
-
-    既に parsed / skipped の docID は reparse でなければ飛ばす。failed は retry_failed のときだけ。
-    """
     T = EdinetDocument
     q = (select(T)
          .where(T.code.is_not(None), T.doc_type_code.in_(doc_types), T.xbrl_flag.is_(True),
@@ -130,7 +108,6 @@ def pending_documents(
 
 
 def withdrawn_filings(db: Session) -> list[XbrlFiling]:
-    """取り込み済みで、後から取下げ・不開示になった filing。"""
     T = EdinetDocument
     gone = set(db.scalars(
         select(T.doc_id).where((T.withdrawal_status == "2") | (T.disclosure_status == "2"))
@@ -144,7 +121,6 @@ def withdrawn_filings(db: Session) -> list[XbrlFiling]:
 
 
 def retract(db: Session, filing: XbrlFiling) -> None:
-    """取下げ・不開示の filing は正規化層から外し、skipped にする（生 fact も消す）。"""
     from app.xbrl.store import delete_filing_payload
 
     db.query(XbrlFinancial).filter_by(filing_id=filing.id).delete()
@@ -161,7 +137,6 @@ def _jst_naive(dt: datetime | None) -> str:
 
 
 def store_missing(db: Session, doc: EdinetDocument, exc: BaseException) -> None:
-    """type=1 が 404 の書類を failed で残す（KAB-388）。次の回の pending から外れる。"""
     meta = title_meta(doc.doc_type_code or "", doc.doc_description)
     filing = db.query(XbrlFiling).filter_by(source=SOURCE, doc_id=doc.doc_id).one_or_none()
     if filing is None:
@@ -170,7 +145,7 @@ def store_missing(db: Session, doc: EdinetDocument, exc: BaseException) -> None:
             submitted_at=doc.submit_datetime or datetime.combine(doc.file_date, datetime.min.time()),
             title=doc.doc_description, doc_type=meta["doc_type"] or "other",
             period_type=meta["period_type"], is_amendment=meta["is_amendment"],
-            created_at=datetime.now(timezone.utc).replace(tzinfo=None),  # xbrl/store と同じ UTC naive
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(filing)
         db.flush()
@@ -179,11 +154,6 @@ def store_missing(db: Session, doc: EdinetDocument, exc: BaseException) -> None:
 
 def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
                     cache_dir: Path | None = None) -> str:
-    """1 書類: ダウンロード → パース → 正規化。戻り値は parse_status か 'missing' / 'error'。
-
-    missing は EDINET が 404（取下げ・非公開。OneDrive にも無い）。failed で残し、次の回は飛ばす。
-    error は 5xx・タイムアウトなど一時的な失敗。filing を作らず次の回にまた取る。
-    """
     from app.edinet_wrapper import DocumentFileType
 
     with TemporaryDirectory(prefix="edinet-xbrl-") as tmp:

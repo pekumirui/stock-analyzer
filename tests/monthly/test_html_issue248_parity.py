@@ -1,4 +1,3 @@
-"""Issue 248 §A: parser output vs production monthly cells."""
 from __future__ import annotations
 
 import json

@@ -1,9 +1,3 @@
-"""修正履歴のデータ源: J-Quants の短信サマリ (statements)。
-
-予想は共通の層 (`app/market/forecasts.py` の `forecast_points`) で開示を古い順に畳み、年度ごとの
-状態にした値。年度は本決算の短信が来期 (`raw_json` の `NxtFYEn`)、それ以外の開示は `fiscal_year_end`。
-取り下げの印がある開示は withdrawn の点。実績は本決算 (FY / 4Q) の累計。
-"""
 from __future__ import annotations
 
 from datetime import date
@@ -71,7 +65,6 @@ def statement_points(hist: list[Statement], withdrawn: Withdrawn = withdrawn_ite
 
 
 def jquants_points(db: Session, stmt: Statement) -> list[RevisionPoint]:
-    """選んだ開示の日までの開示から。前期本決算の来期予想を拾うため 1 年余分に遡る。"""
     hist = statement_history(db, stmt.code, stmt.disclosed_date,
                              366 * (EP["revision_history_years"] + 1), with_raw_json=True)
     return statement_points(hist)

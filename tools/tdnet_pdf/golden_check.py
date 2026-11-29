@@ -41,13 +41,11 @@ _DATE_FIELDS = ("disclosed_date", "period_start", "period_end", "fiscal_year_sta
 STATEMENT_FIELDS = (
     "code", "disclosed_date", "disclosed_time", "type_of_period", "type_of_document", *_DATE_FIELDS[1:],
 )
-# 行の鍵。値と単位は比べる側。
 KEY_FIELDS = (
     "std", "is_consolidated", "period_type", "period_start", "period_end",
     "value_kind", "range_side", "target_period",
 )
 
-# J-Quants との突き合わせ（XBRL 検証 bot の cmp_jq.py と同じ規則）。
 _ACTUAL = {
     "net_sales": "Sales", "operating_income": "OP", "ordinary_income": "OdP", "net_income": "NP",
     "eps_basic": "EPS", "eps_diluted": "DEPS", "total_assets": "TA", "net_assets": "Eq",
@@ -60,13 +58,11 @@ _PER_SHARE = {"eps_basic", "eps_diluted", "bps", "dps"}
 _MONEY_TOL = 1e6 + 1
 
 
-
 def load_expected(path: Path = EXPECTED) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def write_expected(data: dict, path: Path = EXPECTED) -> None:
-    """1 値 1 行で書く（差分を PR で読めるように）。"""
     lines = ["{", f' "version": {json.dumps(data["version"])},', f' "note": {json.dumps(data["note"], ensure_ascii=False)},']
     lines.append(' "disclosures": {')
     nos = sorted(data["disclosures"])
@@ -99,7 +95,6 @@ def html_file(no: str, dirs: list[Path]) -> Path | None:
 
 def row_key(row: dict) -> tuple:
     return (row["no"], *(row[field] for field in KEY_FIELDS))
-
 
 
 def _seed_and_sync(db, expected: dict, html_dirs: list[Path], nos: list[str]) -> dict[str, str]:
@@ -167,7 +162,6 @@ def _rows(db) -> list[dict]:
 
 
 def dump_in_process(expected: dict, html_dirs: list[Path], nos: list[str] | None = None) -> dict:
-    """DATABASE_URL の DB（空であること）に入れて読む。pytest は conftest の一時 DB、CLI は dump が用意する。"""
     from app.db import SessionLocal
 
     nos = sorted(expected["disclosures"]) if nos is None else sorted(nos)
@@ -180,7 +174,6 @@ def dump_in_process(expected: dict, html_dirs: list[Path], nos: list[str] | None
 
 
 def dump(expected_path: Path, html_dirs: list[Path], repo: Path) -> dict:
-    """repo のチェックアウトの読み取りで、新しい一時 DB に流した結果。repo は main の worktree など。"""
     with tempfile.TemporaryDirectory(prefix="golden-check-") as tmp:
         out = Path(tmp) / "rows.json"
         env = dict(os.environ, DATABASE_URL=f"sqlite:///{Path(tmp) / 'stock.db'}")
@@ -205,15 +198,14 @@ def _dump_main(args: argparse.Namespace) -> int:
     return 0
 
 
-
 @dataclass
 class Report:
-    lost: list[dict]          # 正解の値の行が無い
-    changed: list[tuple]      # 正解の値と違う (expected, actual)
-    verified: int             # 正解の値の数（HTML がある開示だけ）
-    fixed: list[dict]         # known_gaps のうち、今は J-Quants と一致するもの
-    gaps_wrong: list[dict]    # known_gaps のうち、今は違う値が入っているもの
-    skipped_docs: list[str]   # HTML が無くて読まなかった開示
+    lost: list[dict]
+    changed: list[tuple]
+    verified: int
+    fixed: list[dict]
+    gaps_wrong: list[dict]
+    skipped_docs: list[str]
 
     @property
     def ok(self) -> bool:
@@ -233,7 +225,6 @@ def _close(item: str, a: float, b: float) -> bool:
 
 
 def candidates(rows: list[dict], spec: dict) -> list[dict]:
-    """J-Quants の 1 項目に当たる行（cmp_jq.py の cands と同じ）。"""
     pe = spec["period_end"]
     tps = tuple(spec["tps"])
     out = []
@@ -284,7 +275,6 @@ def compare(expected: dict, result: dict) -> Report:
 
 
 def row_diff(base: dict, head: dict) -> dict:
-    """正解データに無い行も含めた全行の差（base → head）。"""
     b = {row_key(row): row for row in base["rows"]}
     h = {row_key(row): row for row in head["rows"]}
     return {
@@ -348,10 +338,7 @@ def markdown(report: Report, result: dict, diff: dict | None, *, label: str) -> 
     return "\n".join(out) + "\n"
 
 
-
 def jquants_checks(raw: dict) -> list[dict]:
-    """J-Quants の 1 開示から突き合わせる項目を作る（cmp_jq.py と同じ。修正の 1Q / 3Q だけ違う。KAB-246）。"""
-
     def num(v):
         if v in (None, "", "－", "-"):
             return None
@@ -382,9 +369,6 @@ def jquants_checks(raw: dict) -> list[dict]:
                 add("actual", "dps", raw["CurFYEn"], (t,), jv, key)
     pre = "NxF" if isfy and isrep else "F"
     fyend = raw.get("NxtFYEn") if pre == "NxF" else raw.get("CurFYEn")
-    # 業績予想の修正の末尾なしの欄（FSales / FNCSales）は CurPerType の期の値（KAB-246）。
-    # 1Q / 3Q の修正は第1・第3四半期累計を入れて返す（7865 20220530563624 の FNCSales は Q1 累計 1,420）。
-    # 2Q の修正は末尾なしが通期、2Q の欄が上期（7513）。CurPerType が分からなければ末尾なしは突き合わせない。
     plain: tuple[str | None, tuple[str, ...], int | None, int | None] = (fyend, ("FY",), None, -1)
     if not isrep:
         quarter = {"1Q": "Q1", "3Q": "Q3"}.get(raw.get("CurPerType") or "")
@@ -395,7 +379,6 @@ def jquants_checks(raw: dict) -> list[dict]:
     for item, key in _FORECAST.items():
         k1 = pre + ("Np" if (pre == "NxF" and key == "NP") else key)
         for suf in ("", "2Q"):
-            # (期末, 期, F* の連結, FNC* の連結)。2Q の欄は上期。
             pe, tps, cn_f, cn_nc = plain if suf == "" else (fyend, ("H1",), None, -1)
             jv = num(raw.get(k1 + suf))
             if jv is not None and pe:
@@ -416,7 +399,6 @@ def build(
     result: dict, statements: dict[str, dict], titles: dict[str, str], evidence: dict[tuple, str],
     sets: dict[str, str], html_dirs: list[Path],
 ) -> dict:
-    """読み取りの結果のうち、J-Quants と一致し、検証 bot も match とした値だけを正解にする。"""
     by_no: dict[str, list[dict]] = defaultdict(list)
     for row in result["rows"]:
         by_no[row["no"]].append(row)
@@ -428,7 +410,7 @@ def build(
         for spec in jquants_checks(raw):
             bot = evidence.get((no, spec["jq_key"]))
             if bot is None:
-                continue  # bot が見ていない項目（ZIP のある回など）
+                continue
             cands = candidates(by_no[no], spec)
             hits = [row for row in cands if _close(spec["item"], float(row["value"]), spec["jq"])]
             if hits and bot == "match":
@@ -503,7 +485,6 @@ def _build_main(args: argparse.Namespace) -> int:
     return 0
 
 
-
 def _titles(html_dirs: list[Path]) -> dict[str, str]:
     out: dict[str, str] = {}
     for base in reversed(html_dirs):
@@ -558,7 +539,6 @@ def _fetch_main(args: argparse.Namespace) -> int:
             fetched += 1
     print(f"html_dir {out_dir} kept {done} fetched {fetched} failed {failed} sha256_mismatch {mismatched}")
     return 1 if failed or mismatched else 0
-
 
 
 def _check_main(args: argparse.Namespace) -> int:

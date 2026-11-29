@@ -1,4 +1,3 @@
-"""HTML 月次の判定分岐。parse の結果で見る。実ページが要る表選択・結合だけ内部関数を直接呼ぶ。"""
 from __future__ import annotations
 
 import sys
@@ -91,7 +90,6 @@ def test_pre_merger_reference_table_is_not_picked() -> None:
             f"<tr><td>全店 売上高</td><td>{a}%</td><td>{b}%</td><td>{c}%</td></tr></table>"
         )
 
-    # 見出しは表の直前 160 字で見る。前の表の見出しが混ざらないよう間を空ける。
     pad = "<p>" + "月次の数値は速報値です。" * 20 + "</p>"
     html = (
         f"<h3>経営統合前の参考</h3>{table('555.5', '666.6', '777.7')}{pad}"
@@ -111,7 +109,6 @@ def test_unit_mark_context() -> None:
 
 
 def test_count_header_ten_su_not_month_end() -> None:
-    """店数は件数見出し。月末は汎用語なので共通判定に入れない。"""
     if not _is_count_header("店数") or not _is_count_header("スポーツデポ・アルペン 店数"):
         _fail("店数 must be a count header")
     if _is_count_header("月末") or _is_count_header("月末 売上高前年同月比"):

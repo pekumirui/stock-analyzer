@@ -1,4 +1,3 @@
-"""ir_monthly_r2 の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import json

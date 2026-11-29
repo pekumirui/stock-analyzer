@@ -1,8 +1,3 @@
-"""共有ファイルの置き場。FUSE の `/home/stock/r2-share` とは別ルート。
-
-バケットと同じ接頭辞を `{repo}/data` の下に置く。`SHARE_ROOT` があるときだけルートを差し替える。
-FUSE 判定（`path_on_r2_share` / `check_r2_mount`）はこちらを見ない。
-"""
 from __future__ import annotations
 
 import os

@@ -1,9 +1,3 @@
-"""有報の大株主の状況・所有者別状況（KAB-266。docs/jobs/edinet.md「有報の大株主の状況・所有者別状況」）。
-
-対象は当期の MajorShareholdersAxis / MajorShareholdersVotingRightsAxis /
-ClassesOfSharesAxis（連結/単体の軸は付いてよい）。科目は標準要素名で決める。
-xbrl_financials の正規化はこの次元を使わない（classify_context が落とす）。
-"""
 from __future__ import annotations
 
 import json
@@ -106,7 +100,6 @@ def extra_axis_locals(ctx) -> set[str]:
 
 
 def keep_shareholder_fact(fact, ctx) -> bool:
-    """当期で株主関連の軸だけ、かつ大株主・所有者別の要素。"""
     if ctx is None or getattr(ctx, "relative_period", None) != "current":
         return False
     if fact.local_name not in SHAREHOLDER_FACT_NAMES:
@@ -191,7 +184,6 @@ def delete_shareholders(db: Session, filing_id: int) -> None:
 
 def normalize_shareholders(db: Session, filing: XbrlFiling,
                            now: datetime | None = None) -> int:
-    """filing の大株主・所有者別を作り直す。戻り値は大株主 + 所有者別の行数。"""
     generated = now or datetime.now(timezone.utc).replace(tzinfo=None)
     delete_shareholders(db, filing.id)
     db.flush()
@@ -354,10 +346,6 @@ def normalize_shareholders(db: Session, filing: XbrlFiling,
 
 
 def refresh_versions(db: Session) -> int:
-    """訂正の大元・取下げ・最新を全件から決め直す。
-
-    最新は (code, fiscal_year_end, doc_type) ごとに、取下げでない提出日時が新しい 1 件。
-    """
     rows = db.execute(
         select(
             XbrlShareholderFiling.filing_id, XbrlShareholderFiling.doc_id,
@@ -408,7 +396,6 @@ def refresh_versions(db: Session) -> int:
 
 
 def rebuild_shareholders(db: Session, *, code: str | None = None) -> dict[str, int]:
-    """parsed の EDINET filing から大株主・所有者別を作り直す。"""
     q = db.query(XbrlFiling).filter_by(source="edinet", parse_status="parsed")
     if code:
         q = q.filter_by(code=code)

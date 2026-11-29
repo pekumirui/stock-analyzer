@@ -1,11 +1,3 @@
-"""rclone.conf の [r2] だけ upsert する。他 remote（onedrive など）は残す。
-
-使い方:
-  python deploy/write_rclone_conf.py
-
-R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY が無ければ何もしない。
-キーは標準出力に出さない。内容が同じならファイルを触らない。
-"""
 from __future__ import annotations
 
 import os
@@ -31,7 +23,6 @@ def r2_section_body(key: str, secret: str) -> str:
 
 
 def upsert_section(text: str, name: str, body: str) -> str:
-    """[name] セクションを置き換える。無ければ末尾に足す。他セクションは残す。"""
     block = f"[{name}]\n{body.rstrip()}\n"
     src = text or ""
     matches = list(SECTION_RE.finditer(src))
@@ -55,7 +46,6 @@ def apply_r2(existing: str | None, key: str, secret: str) -> str:
 
 
 def write_conf(path: Path, key: str, secret: str) -> bool:
-    """True ならファイルを書いた。キーは返さない。"""
     old = path.read_text(encoding="utf-8") if path.is_file() else None
     new = apply_r2(old, key, secret)
     if old == new:

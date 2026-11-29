@@ -1,18 +1,3 @@
-"""IR 表計算（xls/xlsx）を monthly ingest JSON にする。
-
-使い方:
-  python jobs/monthly/ir_monthly_xls_ingest.py --xls /tmp/history_1.xls --as-of 2026-09-02
-  python jobs/monthly/ir_monthly_xls_ingest.py --dest /tmp/r2/monthly --dry-run
-  python jobs/monthly/ir_monthly_xls_ingest.py --xls history.xls --as-of 2026-09-02 --post
-  python jobs/monthly/ir_monthly_xls_ingest.py --code 7606 --xls sokuho2027.xlsx --dry-run
-  python jobs/monthly/ir_monthly_xls_ingest.py --all --post   # cron。config の全銘柄の最新ファイル
-
-対象と列・行の正本は config/monthly/ir_monthly_xls.json。取得は ir_monthly_r2.py。
-このスクリプトは JSON 化と loopback POST だけ。year は送らない。HTML ingest の cron には混ぜない。
---all は銘柄ごとに 1 行だけ出し、最終行 `ir_monthly_xls_ingest done posted= skipped= failed=`。失敗が 1 つでもあれば exit 1。
-
-VPS cron (JST, ir_monthly_r2.py の取得の後): 10:30 / 16:30
-"""
 from __future__ import annotations
 
 import argparse
@@ -180,7 +165,6 @@ def cell_number(raw: Any) -> float | None:
 
 
 def scale_occupancy(value: float) -> float:
-    """Excel percent (0.9785) -> 97.85. Already-percent stays. See issue #195."""
     if 0 <= value <= 1.5:
         return round(value * 100.0, 4)
     return value
@@ -803,7 +787,6 @@ def run_all(
     client: UrllibClient | None = None,
     config: str | None = None,
 ) -> int:
-    """config の全銘柄について dest の最新ファイルを ingest する。1 銘柄の失敗で残りを止めない。"""
     posted = skipped = failed = 0
     try:
         check_r2_mount(dest)

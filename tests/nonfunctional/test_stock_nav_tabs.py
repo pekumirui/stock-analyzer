@@ -1,4 +1,3 @@
-"""銘柄の中のタブはフォルダ型 .nav-tabs。塗りつぶしの .fin-tabs は他の切替のまま（KAB-315）。"""
 from __future__ import annotations
 
 import re
@@ -17,7 +16,6 @@ def _st_tabs_inner() -> str:
 
 
 def _st_tab_buttons(inner: str) -> list[tuple[str, str]]:
-    """#st-tabs の (data-sub, ラベル)。タブの一覧は HTML から読む。"""
     return re.findall(r'data-sub="([^"]+)"[^>]*>([^<]*)</button>', inner)
 
 
@@ -80,7 +78,6 @@ def test_nav_tabs_folder_css() -> None:
     assert mpad, mtab
     mh = int(mpad.group(2))
     labels = [label for _, label in _st_tab_buttons(_st_tabs_inner())]
-    # 390px: main 6+6 + panel 12+12 = 36。残り 354px をタブ数で割る。
     longest = max(len(label) for label in labels) * int(fs.group(1)) + 2 * mh
     slot = 354 // len(labels)
     assert longest <= slot, f"longest tab {longest}px exceeds 390px slot {slot}px"

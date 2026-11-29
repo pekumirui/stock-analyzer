@@ -1,4 +1,3 @@
-"""月次は stocks にある code だけ。手元の stock.db は触らない。"""
 from __future__ import annotations
 
 import os
@@ -225,7 +224,6 @@ def test_orphan_delete() -> None:
     )):
         _fail(f"orphan delete must be idempotent: {again!r}")
 
-    # init_db はスキーマだけ。孤立行はデプロイごとの jobs/migrate.py（run_deploy_maintenance）が消す
     _add_orphan_monthly("30320", 2024)
     init_db()
     db = SessionLocal()

@@ -1,4 +1,3 @@
-"""銘柄タブの共通ヘッダーと指標（KAB-178。docs/screen/stock.md）。"""
 from __future__ import annotations
 
 import json
@@ -29,7 +28,6 @@ def _seed() -> None:
         db.add(Stock(code="99980", name="株価なし"))
         db.add_all([
             DailyPrice(code="99990", date=date(2026, 10, 22), close=1000.0, adj_close=500.0, market_cap=24500.0),
-            # 1:2 の分割の翌日。前日比は調整後の終値で出す（+2%）
             DailyPrice(code="99990", date=date(2026, 10, 23), close=510.0, adj_close=510.0, market_cap=24990.0),
         ])
         db.add_all([
@@ -37,14 +35,12 @@ def _seed() -> None:
                 NxFEPS="40.0", NxFDivAnn="15.0", BPS="600.0", ROE="0.071", EqAR="0.45"),
             _st("2", "2026-08-05", "1QFinancialStatements_Consolidated_JP",
                 FEPS="40.0", FDivAnn="15.0", BPS="", EqAR="0.46"),
-            # 予想修正だけの開示は値があるときだけ使う
             _st("3", "2026-09-30", "EarnForecastRevision", FEPS="51.0"),
             _st("4", "2026-10-01", "DividendForecastRevision", FDivAnn="", FEPS=""),
         ])
         db.add_all([
             EarningsDatePub(code="99990", fq_name="2Q", pub_date=date(2026, 10, 1), sch_date=date(2026, 11, 10),
                             fye="0331", co_name="テスト工業"),
-            # 同じ四半期は新しい pub_date が勝つ
             EarningsDatePub(code="99990", fq_name="2Q", pub_date=date(2026, 10, 20), sch_date=date(2026, 11, 7),
                             fye="0331", co_name="テスト工業"),
             EarningsDatePub(code="99980", fq_name="2Q", pub_date=date(2026, 10, 20), sch_date=None,
@@ -100,7 +96,6 @@ def test_fy_actual_without_forecast_hides_per(c) -> None:
 
 
 def test_overview_after_split(c) -> None:
-    """本決算のあとに 1:10 の分割。BPS・予想EPS・配当予想を分割後の株数にそろえる（KAB-406）。"""
     db = SessionLocal()
     try:
         db.add(Stock(code="99970", name="分割工業"))
@@ -164,7 +159,6 @@ def test_spa_stock_sub_tabs() -> None:
 
 
 def test_chart_tab_moved_into_stock_price() -> None:
-    """チャートタブは銘柄の株価タブになった（KAB-181）。古い #chart/{code} は株価タブへ読み替える。"""
     html = (ROOT / "static/index.html").read_text(encoding="utf-8")
     tabs = (ROOT / "static/js/tabs.js").read_text(encoding="utf-8")
     js = (ROOT / "static/js/stock-price.js").read_text(encoding="utf-8")
@@ -183,7 +177,6 @@ def test_chart_tab_moved_into_stock_price() -> None:
 
 
 def test_summary_reuses_earnings_tables() -> None:
-    """概要の業績は決算速報と同じ表（KAB-179）。決算速報の .ftab[data-fin] と切り替えが混ざらない。"""
     html = (ROOT / "static/index.html").read_text(encoding="utf-8")
     js = (ROOT / "static/js/stock.js").read_text(encoding="utf-8")
     sub = html[html.index('id="st-sub-summary"'):html.index('id="st-sub-price"')]

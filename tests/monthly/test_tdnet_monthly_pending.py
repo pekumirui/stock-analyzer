@@ -1,4 +1,3 @@
-"""tdnet_monthly_pending の純関数。ネットワークには出ない。一時 sqlite + 偽 PDF 名。"""
 from __future__ import annotations
 
 import io

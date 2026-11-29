@@ -1,10 +1,3 @@
-"""TDnet の開示一覧（I_list_NNN_YYYYMMDD.html）を読む。XBRL と月次 PDF の取得で共通（KAB-294）。
-
-1 日分は 1 ページ 100 件で、ページ番号はページャーの I_list_NNN から取る。
-TDnet は約 1 か月で一覧も PDF / ZIP も消す（404）。その日は飛ばす。
-行のキーは company_code / company_name / title / pubdate（YYYY-MM-DD HH:MM:00）/
-document_url（PDF）/ url_xbrl（ZIP。無ければ ""）。
-"""
 from __future__ import annotations
 
 import html
@@ -38,7 +31,6 @@ def _href(cell: str) -> str:
 
 
 def parse_list_page(text: str, day: date) -> tuple[list[dict], set[int]]:
-    """1 ページ → (行, ページ番号)。表が無い（開示ゼロの日）なら ([], {1})。"""
     pages = {int(n) for n in _PAGE_RE.findall(text)} or {1}
     rows: list[dict] = []
     i = text.find('id="main-list-table"')
@@ -52,7 +44,6 @@ def parse_list_page(text: str, day: date) -> tuple[list[dict], set[int]]:
         rows.append({
             "company_code": _text(cells["kjCode"]),
             "company_name": _text(cells.get("kjName", "")),
-            # 表題変更の行は旧表題を <s> で並べる
             "title": _text(_STRIKE_RE.sub("", cells.get("kjTitle", ""))),
             "pubdate": f"{day.isoformat()} {hhmm}:00",
             "document_url": _href(cells.get("kjTitle", "")),
@@ -62,7 +53,6 @@ def parse_list_page(text: str, day: date) -> tuple[list[dict], set[int]]:
 
 
 def fetch_day(day: date, get: Callable[[str], bytes], sleep_sec: float = 0.4) -> list[dict]:
-    """1 日分を全ページ読む。404 などは上げる。"""
     first = get(list_url(day)).decode("utf-8", errors="replace")
     time.sleep(sleep_sec)
     rows, pages = parse_list_page(first, day)
@@ -79,7 +69,6 @@ def fetch_days(
     get: Callable[[str], bytes],
     sleep_sec: float = 0.4,
 ) -> list[dict]:
-    """start〜end を 1 日ずつ読む。TDnet が消した日（404）は warn して飛ばす。"""
     out: list[dict] = []
     cur = start
     while cur <= end:
