@@ -5,6 +5,8 @@ import pkgutil
 import re
 from collections.abc import Callable
 
+from jobs.monthly.html_issuers._pages import PAGES
+
 _MODULE_RE = re.compile(r"^i([0-9][0-9A-Z]{3})$")
 
 
@@ -16,7 +18,8 @@ def _load_parsers() -> dict[str, Callable]:
             continue
         module = importlib.import_module(f"{__name__}.{info.name}")
         out[m.group(1)] = module.parse
-    return out
+    out.update({code: page.parse for code, page in PAGES.items()})
+    return dict(sorted(out.items()))
 
 
 PARSERS: dict[str, Callable] = _load_parsers()

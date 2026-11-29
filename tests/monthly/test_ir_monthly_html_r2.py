@@ -134,10 +134,10 @@ def test_load_html_registry() -> None:
         _fail(f"follow_re {follows}")
     if "9843" in follows:
         _fail(f"9843 must not follow_re {follows}")
-    import jobs.monthly.html_issuers.i9843 as nitori_mod
+    from jobs.monthly.html_issuers._pages import PAGES
 
-    if nitori_mod.PAGE.table is not None:
-        _fail(f"9843 table {nitori_mod.PAGE.table}")
+    if PAGES["9843"].table is not None:
+        _fail(f"9843 table {PAGES['9843'].table}")
     forced = _module_force_units()
     if forced != {
         "2769": "yoy_index",
