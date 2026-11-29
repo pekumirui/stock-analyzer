@@ -126,12 +126,13 @@ def module_force_units() -> dict[str, str]:
     import re
 
     from jobs.monthly import html_issuers
+    from jobs.monthly.html_issuers._pages import PAGES
 
     decl = re.compile(
         r"""(?:force_unit\s*=\s*|_apply_force_unit\(\s*\w+\s*,\s*)"""
         r"""["'](number|yoy_index|yoy_pct)["']"""
     )
-    out: dict[str, str] = {}
+    out = {code: str(page.unit) for code, page in PAGES.items() if page.unit}
     for info in pkgutil.iter_modules(html_issuers.__path__):
         if not info.name.startswith("i"):
             continue
