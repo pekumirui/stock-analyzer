@@ -67,7 +67,6 @@ flowchart LR
   n10["jobs/supply"]:::own
   n11["jobs/xbrl"]:::own
   n12["vendor"]:::ext
-  n5 --> n1
   n5 --> n2
   n6 --> n0
   n6 --> n4
@@ -164,7 +163,7 @@ flowchart LR
 | `app/monthly` | `app` |
 | `app/supply` | `app` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
-| `jobs` | `app`, `app/market`, `app/monthly` |
+| `jobs` | `app`, `app/monthly` |
 | `jobs/edinet` | `app`, `app/edinet`, `app/xbrl`, `vendor` |
 | `jobs/market` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/monthly`, `jobs/ops` |
 | `jobs/monthly` | `app`, `app/monthly`, `app/xbrl`, `jobs` |
@@ -176,7 +175,6 @@ flowchart LR
 | `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
-| `tools/golden` | `app` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |
 | `tools/market` | `app`, `app/api`, `app/market`, `app/xbrl` |

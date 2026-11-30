@@ -9,11 +9,11 @@ Read this index, then the matching feature file, before driving the app.
 - Run `helpers/doctor.py` and require `ok: true`, non-empty screener, and a トヨタ search hit.
 - Drive the instance recorded in `.run/state.json` (adopted or launched).
 - 月次 Detail needs a non-empty `GET /api/v1/tables`. Cloud Agent builds copy production `monthly_*` when `VPS_SSH_KEY` is set; empty monthly is `verified-unreachable` (see `features/monthly.md`).
-- サプライ monthly / countries need `material_monthly` / `material_trade_country`. The golden DB (`./run.sh golden`, the `.cursor/install.sh` default) has them; a backfilled or box DB copy usually does not. Empty is `verified-unreachable` only after trying a golden side DB (see `features/supply.md`).
-- PTS rows need `pts_snapshots` (prod cron `jobs/market/pts_snapshot.py`). Neither the golden DB nor a DB copy has them; empty is 「PTS のデータがまだありません」 (see `features/pts.md`).
-- 大量保有報告書 rows need `large_holding_reports` (`parsed` and `is_latest`). Golden has none; empty is 「この日の大量保有報告書はありません。」 and `capture.py holders` prints `items=0 search=0` (see `features/holders.md`).
+- サプライ monthly / countries need `material_monthly` / `material_trade_country`. A production slice (`./run.sh prod`, the `.cursor/install.sh` default) has them; a backfilled or box DB copy usually does not. Empty is `verified-unreachable` only after trying a slice side DB (see `features/supply.md`).
+- PTS rows need `pts_snapshots` (prod cron `jobs/market/pts_snapshot.py`). A production slice has them for its codes; a backfilled DB or DB copy may not; empty is 「PTS のデータがまだありません」 (see `features/pts.md`).
+- 大量保有報告書 rows need `large_holding_reports` (`parsed` and `is_latest`). A production slice has the rows for its codes; empty is 「この日の大量保有報告書はありません。」 and `capture.py holders` prints `items=0 search=0` (see `features/holders.md`).
 - 銘柄 needs `xbrl_filings` + `xbrl_documents` (TDnet XBRL from `jobs/xbrl/xbrl_parse.py`) or `tdnet_pdf_documents`. A plain DB copy may have none; on a copy you own, `jobs/xbrl/xbrl_parse.py parse --from D --to D --dest <xbrl dir>` fills one day (see `features/stock.md`).
-- 銘柄の決算説明資料はニュースの行から開く（説明資料タブは無い）。Golden には `briefing_documents` が無く、行は出ない。`capture.py stock` は `decks=0`。中身と為替の折れ線は `verified-unreachable`（see `features/stock.md`）。
+- 銘柄の決算説明資料はニュースの行から開く（説明資料タブは無い）。本番の切り出しには、その銘柄の `briefing_documents` が入る。無い DB では行は出ず、`capture.py stock` は `decks=0`、中身と為替の折れ線は `verified-unreachable`（see `features/stock.md`）。
 - 修正履歴 with `?rev_source=xbrl` needs `xbrl_financials` rows from TDnet filings (`source='tdnet'`; EDINET rows are not read); the default `jquants` source reads `statements` only.
 
 ## Driving conventions

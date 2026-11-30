@@ -19,8 +19,6 @@ if (Test-Path ".env") {
 switch ($cmd) {
     "migrate" { & $python jobs\migrate.py }
 
-    "golden" { & $python jobs\golden_db.py }
-
     "check" {
         if ($arg) { & $python tools\market\check_api.py $arg } else { & $python tools\market\check_api.py }
     }
@@ -32,11 +30,11 @@ switch ($cmd) {
     }
 
     "reset" {
-        if (-not (Test-Path "stock.db")) { Write-Host "DBはありません。そのまま golden / backfill できます。" -ForegroundColor Green; break }
+        if (-not (Test-Path "stock.db")) { Write-Host "DBはありません。そのまま backfill できます。" -ForegroundColor Green; break }
         $ans = Read-Host "stock.db を削除します。よろしいですか? (y/N)"
         if ($ans -ne "y") { Write-Host "中止しました"; break }
         Remove-Item "stock.db", "stock.db-journal", "stock.db-wal", "stock.db-shm" -ErrorAction SilentlyContinue
-        Write-Host "削除しました。次: .\run.ps1 golden（数秒）か .\run.ps1 backfill" -ForegroundColor Green
+        Write-Host "削除しました。次: .\run.ps1 backfill" -ForegroundColor Green
     }
 
     "batch" {
@@ -71,5 +69,5 @@ switch ($cmd) {
         & $python -m bandit -c config/pyproject.toml -r app jobs tests tools analyzer deploy mcp -x app/xbrlp,.cursor,tmp,.venv
     }
 
-    default { Write-Host "使い方: .\run.ps1 [serve|check|reset|migrate|golden|batch|backfill|lint] [引数]" }
+    default { Write-Host "使い方: .\run.ps1 [serve|check|reset|migrate|batch|backfill|lint] [引数]" }
 }
