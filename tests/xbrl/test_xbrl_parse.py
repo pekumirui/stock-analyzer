@@ -1,17 +1,10 @@
 from __future__ import annotations
 
 import io
-import os
-import sys
-import tempfile
 import zipfile
 from decimal import Decimal
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-test-')}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.db import upsert
@@ -1143,36 +1136,3 @@ def test_title_fy_end_annual_only() -> None:
         _fail("quarterly title must not supply period end")
     if fiscal_year_end_from_title("2026年12月期 第2四半期(中間期)決算短信") is not None:
         _fail("semi-annual title must not supply period end")
-
-
-def main() -> None:
-    test_classify_title()
-    test_infer_accounting_standard_from_namespaces()
-    test_infer_consolidated()
-    test_title_fy_end_annual_only()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_find_ixbrl_and_parse_package(tmp)
-        test_parse_normalize_idempotent(tmp)
-        test_bank_ifrs_standalone_custom(tmp)
-        test_fullwidth_ifrs_and_namespace_fallback(tmp)
-        test_no_ixbrl_skipped(tmp)
-        test_manifest_job(tmp)
-        test_fiscal_year_end_not_disclosure_date(tmp)
-        test_fy_end_from_pl_when_dei_missing(tmp)
-        test_attachment_manifest_still_reads_summary(tmp)
-        test_loader_never_downloads(tmp)
-        test_missing_taxonomy_fails_without_network(tmp)
-        test_missing_taxonomy_marks_filing_failed(tmp)
-        test_missing_taxonomy_is_downloaded_once_and_kept(tmp)
-        test_taxonomy_the_host_does_not_have_fails_and_is_asked_once(tmp)
-        test_host_without_https_is_asked_over_https_once(tmp)
-        test_download_keeps_only_taxonomy_files_from_taxonomy_hosts(tmp)
-        test_label_and_xsd_cache_across_filings(tmp)
-        test_reparse_reprocesses(tmp)
-        test_parallel_parse_matches_serial(tmp)
-    print("ok: xbrl parse")
-
-
-if __name__ == "__main__":
-    main()

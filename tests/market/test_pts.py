@@ -1,18 +1,9 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date, datetime
-from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-pts-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.market.pts import (
@@ -117,24 +108,8 @@ def test_snapshot_dedup_and_api(c) -> None:
     assert c.get("/api/pts", params={"ranking": "x"}).status_code == 400
 
 
-def main() -> None:
-    from fastapi.testclient import TestClient
-
-    from app.main import app
-
-    test_parse_page()
-    test_session_date_for()
-    test_snapshot_dedup_and_api(TestClient(app))
-    print("ok: pts")
-
-
-if __name__ == "__main__":
-    main()
-
-
 def test_snapshot_job_does_not_create_tables() -> None:
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[2] / "jobs/market/pts_snapshot.py").read_text(encoding="utf-8")
     assert "init_db" not in src and "create_all" not in src
-

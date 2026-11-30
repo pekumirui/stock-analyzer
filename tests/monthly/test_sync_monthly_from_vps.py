@@ -257,8 +257,3 @@ def test_sync_copies_publications_and_clears_a_dest_only_table() -> None:
         if left != 0 or values != 1:
             _fail(f"dest-only publications must be cleared, values kept: {left} {values}")
     print("ok: sync publications")
-
-
-if __name__ == "__main__":
-    test_sync_monthly_from_vps()
-    test_sync_copies_publications_and_clears_a_dest_only_table()

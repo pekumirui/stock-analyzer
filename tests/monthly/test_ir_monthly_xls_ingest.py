@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.monthly.ingest import (
     canonicalize_element_label,
@@ -557,7 +556,3 @@ def main() -> None:
         test_cli_code_7606(tmp / "d")
         test_run_all(tmp / "e")
     print("ok")
-
-
-if __name__ == "__main__":
-    main()

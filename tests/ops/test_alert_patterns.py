@@ -1559,32 +1559,3 @@ def test_cron_run_skips_missing_nice_ionice(tmp_path: Path) -> None:
         _fail(f"missing nice/ionice must still page: {miss_log!r}")
     if "ni=10" in miss_log:
         _fail(f"python was niced without nice in PATH: {miss_log!r}")
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_fixtures()
-    test_conf_has_registry_regexes()
-    test_no_committed_webhook_url()
-    test_secret_contract()
-    with TemporaryDirectory() as d:
-        test_stub_sudo_channel_env_after_sudoers_refresh(Path(d))
-    test_slack_payload_jst_danger()
-    with TemporaryDirectory() as d:
-        test_cron_run_splits_and_stamps(Path(d))
-    test_crontab_chains_tdnet_xbrl()
-    with TemporaryDirectory() as d:
-        test_cron_xbrl_chain_continues_after_fetch_fail(Path(d))
-    with TemporaryDirectory() as d:
-        test_cron_run_picks_venv_python(Path(d))
-    test_cron_run_nice_ionice_source()
-    with TemporaryDirectory() as d:
-        test_cron_run_nices_python(Path(d))
-    with TemporaryDirectory() as d:
-        test_cron_run_skips_missing_nice_ionice(Path(d))
-    print("ok: alert patterns")
-
-
-if __name__ == "__main__":
-    main()

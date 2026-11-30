@@ -1,16 +1,9 @@
 from __future__ import annotations
 
-import os
 import re
-import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 
 from app.monthly.ingest import (
@@ -1566,16 +1559,3 @@ def test_monthly_year_color_stable() -> None:
         _fail(f"2025 color moved when 2026 dropped: {colors_with[2025]!r} vs {colors_without[2025]!r}")
     if colors_with[2024] != colors_without[2024]:
         _fail("2024 color must stay when the window slides")
-
-
-def main() -> None:
-    test_monthly_layout_js()
-    test_display_units_match_js()
-    test_monthly_year_window()
-    test_monthly_list_has_no_ir_chip()
-    test_monthly_year_color_stable()
-    test_monthly_tree_html_kab87()
-
-
-if __name__ == "__main__":
-    main()

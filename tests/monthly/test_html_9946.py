@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_issuers.i9946 import parse as parse_9946
 from jobs.monthly.html_monthly import decode_html_bytes
@@ -119,13 +117,3 @@ def test_9946_20261013_saved_html_fills_september() -> None:
         filled_months=[3, 4, 5, 6, 7, 8, 9],
         september=96.9,
     )
-
-
-def main() -> None:
-    test_9946_h1h2_synthetic_skips_per_store()
-    test_9946_20261013_saved_html_fills_september()
-    print("ok: html 9946 h1+h2")
-
-
-if __name__ == "__main__":
-    main()

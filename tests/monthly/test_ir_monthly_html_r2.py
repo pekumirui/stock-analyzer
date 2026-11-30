@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import io
 import json
-import sys
 from contextlib import redirect_stdout
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_monthly import (
     decode_html_bytes,
@@ -1483,45 +1481,3 @@ def test_7522_index_follows_js_location_to_fy2026() -> None:
     url = pick_follow_url(html, iss.index_url, iss.follow_re)
     if url != "https://www.watami.co.jp/ir/library/recent/fy2026/":
         _fail(url)
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_eir_jsonp_picks_latest_monthly()
-    test_dest_html_and_ingest_sidecar()
-    test_load_html_registry()
-    test_brand_issuers_reject_foreign_page_without_sidecar()
-    test_eir_same_date_picks_later_fy()
-    test_eir_skips_empty_url_same_date()
-    test_follow_re_picks_latest_year()
-    test_7522_index_follows_js_location_to_fy2026()
-    test_follow_re_picks_latest_month_not_year_folder()
-    test_follow_re_uses_redirected_page_url_without_anchors()
-    test_follow_re_resolves_relative_hrefs_against_redirected_base()
-    test_follow_re_page_url_does_not_outrank_newer_link()
-    with TemporaryDirectory() as d:
-        p = Path(d)
-        test_hash_skip_and_reparse(p)
-        test_hash_skip_refreshes_stale_sidecar(p)
-        test_force_resaves_unchanged_html(p)
-        test_run_force_requires_only_and_skips_reparse(p)
-        test_eir_fetch_saves_item_html(p)
-        test_unknown_stock_skip(p)
-        test_fetch_issuer_retries_429_then_saves(p)
-        test_fetch_issuer_exhausted_429_is_skipped(p)
-        test_fetch_issuer_exhausted_404_stays_failed(p)
-        test_run_persistent_429_does_not_fail_job(p)
-        test_run_host_cooldown_skips_same_host(p)
-        test_run_404_still_exits_1(p)
-        test_run_only_dry_run(p)
-        test_no_as_of_does_not_write_json(p)
-        test_parse_false_saves_html_without_json(p)
-        test_follow_year_then_latest_month(p)
-        test_follow_index_redirect_shell_then_year_then_month(p)
-        test_follow_index_redirect_final_url_without_canonical(p)
-    print("ok: ir monthly html r2")
-
-
-if __name__ == "__main__":
-    main()

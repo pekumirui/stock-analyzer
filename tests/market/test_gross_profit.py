@@ -1,15 +1,7 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date, datetime, time
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='stock-analyzer-gp-')}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -123,14 +115,3 @@ def test_detail_api() -> None:
         _fail(row)
     if row["yoy"]["gross_profit"]["pct"] != 23.5 or row["qoq"]["gross_profit"]["pct"] != 10.0:
         _fail(row)
-
-
-def main() -> None:
-    init_db()
-    test_pick()
-    test_detail_api()
-    print("ok: gross_profit")
-
-
-if __name__ == "__main__":
-    main()

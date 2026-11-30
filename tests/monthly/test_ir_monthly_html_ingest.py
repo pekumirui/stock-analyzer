@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import json
-import sys
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from datetime import date
@@ -10,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_monthly import decode_html_bytes, dumps_ingest
 from jobs.monthly.ir_monthly_html_ingest import (
@@ -981,7 +979,3 @@ def main_tests() -> None:
         test_months_missing_from_sidecar_does_not_post(p)
         test_fixture_3082_force_months(p)
     print("ok: ir monthly html ingest")
-
-
-if __name__ == "__main__":
-    main_tests()

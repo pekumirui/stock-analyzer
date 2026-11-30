@@ -1,16 +1,7 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -1399,13 +1390,3 @@ def _assert_known_prod_units(c) -> None:
         raw = vals.get("1", vals.get(1))
         if raw is not None and float(raw) != -7.1:
             _fail(f"262A0 value converted: {vals!r}")
-
-def main() -> None:
-    test_apply_incoming_unit_conflict_and_force()
-    test_startup_keeps_names_and_job_renames()
-    test_migrate_restores_dropped_columns()
-    test_tables_api()
-
-
-if __name__ == "__main__":
-    main()

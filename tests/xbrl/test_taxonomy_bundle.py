@@ -2,18 +2,14 @@ from __future__ import annotations
 
 import argparse
 import io
-import os
 import sys
-import tempfile
 import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "xbrl"))
 
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-bundle-')}/stock.db")
 
 import taxonomy_bundle as tb
 from app.xbrlp.file_loader import FileLoader
@@ -225,19 +221,3 @@ def test_sync_skips_unused_files(tmp: Path) -> None:
     for url in UNUSED:
         if tb.cache_path_for(dest, url).is_file():
             _fail(f"sync copied unused {url}")
-
-
-def main() -> None:
-    with tempfile.TemporaryDirectory() as d:
-        root = Path(d)
-        test_scan_sync_check(root / "scan")
-        test_check_reports_missing(root / "missing")
-        test_check_ok_without_unused_files(root / "ok")
-        test_check_fails_when_needed_xsd_missing(root / "need-xsd")
-        test_check_fails_when_needed_label_missing(root / "need-lab")
-        test_sync_skips_unused_files(root / "sync")
-    print("ok: taxonomy bundle")
-
-
-if __name__ == "__main__":
-    main()

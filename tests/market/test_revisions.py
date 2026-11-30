@@ -1,16 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
-import sys
-import tempfile
 from datetime import date, datetime, time
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='stock-analyzer-rev-')}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -345,22 +337,6 @@ def test_jquants_points_reads_raw_json_in_the_history_query() -> None:
         assert "raw_json" in seen[0] and "daily_prices" in seen[1], seen
     finally:
         db.close()
-
-
-def main() -> None:
-    init_db()
-    test_revision_cell()
-    test_rows_from_statements()
-    test_unchanged_forecast_is_not_a_revision()
-    test_first_forecast_after_start_is_not_initial()
-    test_quarter_flash_revision_is_not_a_forecast_point()
-    test_rows_from_xbrl()
-    test_detail_api_sources()
-    print("ok: revisions")
-
-
-if __name__ == "__main__":
-    main()
 
 
 def test_revision_of_the_finished_year_after_the_annual_report_stays_in_its_year() -> None:

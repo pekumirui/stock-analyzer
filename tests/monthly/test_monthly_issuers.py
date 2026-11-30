@@ -1,16 +1,7 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-issuers-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -541,20 +532,3 @@ def test_year_label_block() -> None:
             _fail("leftover 売上高 must stay in DB")
     finally:
         db.close()
-
-
-def main() -> None:
-    test_series_kind()
-    test_put_and_list()
-    test_ingest_timestamp()
-    test_ingest_touch_only_on_change()
-    test_new_window()
-    test_year_payload_unchanged()
-    test_year_label_block()
-    test_headline_yoy_prefers_company_wide()
-    test_member_count_yoy_not_headline()
-    print("ok: monthly issuers")
-
-
-if __name__ == "__main__":
-    main()

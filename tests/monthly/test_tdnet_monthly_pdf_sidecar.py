@@ -3,7 +3,6 @@ from __future__ import annotations
 import io
 import json
 import sqlite3
-import sys
 import tempfile
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
@@ -12,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.db import sqlite_readonly_engine
 import jobs.monthly.tdnet_monthly_pdf_ingest as pdf_ingest
@@ -686,7 +684,3 @@ def main_tests() -> None:
     test_run_reports_same_skeleton_new_block()
     test_ingest_checks_mapping_before_post()
     print("ok: tdnet monthly pdf sidecar")
-
-
-if __name__ == "__main__":
-    main_tests()

@@ -1,13 +1,10 @@
 from __future__ import annotations
 
 import os
-import sys
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.share_paths import share_path
 from jobs.ops.vps_packages_r2 import (
@@ -277,7 +274,3 @@ def main_tests() -> None:
     with TemporaryDirectory() as d:
         test_main_write_failure_is_nonzero(Path(d))
     print("ok: vps packages r2")
-
-
-if __name__ == "__main__":
-    main_tests()

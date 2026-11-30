@@ -2,17 +2,12 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-jquants-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 os.environ.setdefault("JQUANTS_API_KEY", "test-key")
 
 from app.config import load_dotenv
@@ -309,19 +304,3 @@ def test_load_dotenv_keeps_existing_env() -> None:
         load_dotenv(Path(d) / "missing.env", env)
         if env != {"KEEP": "1", "FOO": "bar"}:
             _fail(f"missing .env must be a no-op: {env}")
-
-
-def main() -> None:
-    test_rate_limiter_sleeps_when_full()
-    test_get_all_pages_and_429()
-    test_429_backoff_gives_up_after_six()
-    test_fins_uses_its_own_bucket()
-    test_endpoints_and_params()
-    test_ingest_writes_price_and_statement_rows()
-    test_run_daily_uses_injected_client()
-    test_load_dotenv_keeps_existing_env()
-    print("ok: jquants ingest")
-
-
-if __name__ == "__main__":
-    main()

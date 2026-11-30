@@ -16,7 +16,6 @@ from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.offsite_settings import (
     DEFAULT_OFFSITE_PATH,
@@ -1127,7 +1126,3 @@ def main_tests() -> None:
         test_offsite_timeout_uses_overall_remaining(Path(d))
     test_import_does_not_load_apsw()
     print("ok: backup_db")
-
-
-if __name__ == "__main__":
-    main_tests()

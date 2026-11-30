@@ -774,23 +774,3 @@ def test_removing_batch_glob_names_the_missing_jobs() -> None:
     text = format_gaps(gaps)
     if "run_batch" not in text or "/var/log/app/run_batch.log" not in text:
         _fail(text)
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_cron_run_log_dir_contract()
-    test_job_name_follows_cron_run()
-    test_crontab_chain_comments_and_log_dir()
-    with TemporaryDirectory() as directory:
-        test_timer_execstart_is_a_cron_definition(Path(directory))
-    test_path_glob_and_exclude_match_fluent_bit()
-    test_exclusion_list_needs_a_reason_and_a_scheduled_job()
-    test_gap_message_names_the_job()
-    test_repo_cron_logs_are_tailed()
-    test_removing_batch_glob_names_the_missing_jobs()
-    print("ok: fluent-bit cron logs")
-
-
-if __name__ == "__main__":
-    main()

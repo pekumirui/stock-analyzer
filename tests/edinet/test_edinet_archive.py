@@ -2,15 +2,8 @@ from __future__ import annotations
 
 import contextlib
 import io
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{Path(tempfile.mkdtemp()) / 'stock.db'}")
 
 import pytest
 from sqlalchemy import delete
@@ -191,4 +184,3 @@ def _add_buyback(db, doc_id: str, fetched) -> None:
         if name in cols:
             row[name] = default
     db.add(EdinetBuyback(**row))
-

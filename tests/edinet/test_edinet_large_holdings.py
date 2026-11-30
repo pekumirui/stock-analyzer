@@ -3,19 +3,14 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import os
-import sys
 import tempfile
 import zipfile
 from datetime import date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
 
 _tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-lvh-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import delete, select
 
@@ -540,29 +535,3 @@ def test_run_mismatch_keeps_parsed() -> None:
         assert "obligation-date-future" not in out
     finally:
         db.close()
-
-
-def main() -> None:
-    init_db()
-    test_sec_code5()
-    test_keep_after()
-    test_parse_joint_report()
-    test_single_holder_totals_from_holder()
-    test_run_versions_and_rerun()
-    test_download_404_is_failed_not_error()
-    test_download_5xx_stays_error()
-    test_outside_window_marked_without_download()
-    test_load_real_date_fixes()
-    test_duplicate_fix_doc_id()
-    test_apply_obligation_date_fix()
-    test_is_late_obligation()
-    test_report_row_applies_matching_fix()
-    test_pending_documents_doc_ids()
-    test_warn_late_obligation_dates()
-    test_run_applies_fix_and_warns_late()
-    test_run_mismatch_keeps_parsed()
-    print("ok")
-
-
-if __name__ == "__main__":
-    main()

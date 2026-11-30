@@ -3,12 +3,10 @@ from __future__ import annotations
 import hashlib
 import io
 import os
-import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.ops.migrate_r2_share import (
     EXIT_IO,

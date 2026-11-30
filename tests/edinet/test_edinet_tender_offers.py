@@ -1,18 +1,9 @@
 from __future__ import annotations
 
 import contextlib
-import os
-import sys
-import tempfile
 from datetime import date, datetime
 from io import StringIO
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-tob-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import delete
 
@@ -327,20 +318,3 @@ def test_orphans_merge_by_parties() -> None:
         assert db.get(EdinetTenderOfferDoc, "S100OPN9").tender_offer_id == "S100OLD0"
     finally:
         db.close()
-
-
-def main() -> None:
-    init_db()
-    test_parse_notification_and_report()
-    test_parse_issuer()
-    test_opinion()
-    test_opinion_alt_textblock()
-    test_run_case_lifecycle()
-    test_s100y50i_alt_opinion_is_parsed()
-    test_withdrawal_issuer_and_doc_edit()
-    test_orphans_merge_by_parties()
-    print("ok")
-
-
-if __name__ == "__main__":
-    main()

@@ -435,9 +435,3 @@ def test_nginx_public_routes() -> None:
         app_srv.shutdown()
         mcp_srv.shutdown()
     print("ok: nginx public routes")
-
-
-if __name__ == "__main__":
-    test_nginx_static_direct_contracts()
-    test_ensure_nginx_static_readable_chmod()
-    test_nginx_public_routes()

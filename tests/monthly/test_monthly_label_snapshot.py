@@ -1,12 +1,9 @@
 from __future__ import annotations
 
 import csv
-import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from tools.monthly import label_snapshot as snap
 
@@ -79,16 +76,3 @@ def test_known_inputs_are_in_snapshot() -> None:
            for r in snap.read_tsv(snap.GOLDEN) if r["via"] == "known"}
     if known != got:
         _fail(f"labels_known.tsv と labels.tsv の known 行が違う。collect か update をやり直す: {known ^ got!r}")
-
-
-def main() -> None:
-    test_snapshot_has_no_diff()
-    test_sales_suffix_rows_keep_stored_names()
-    test_sales_kind_has_metric()
-    test_known_inputs_are_in_snapshot()
-    test_broad_rule_is_caught()
-    print("ok: monthly label snapshot")
-
-
-if __name__ == "__main__":
-    main()

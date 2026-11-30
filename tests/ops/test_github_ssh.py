@@ -675,21 +675,3 @@ def test_update_sh_busy_lock_exits_1(tmp_path: Path) -> None:
             "busy lock reached deploy start: "
             f"stderr={proc.stderr!r} stdout={proc.stdout!r}"
         )
-
-
-def main() -> None:
-    test_static_contracts()
-    test_rewrites_existing_github_host()
-    with tempfile.TemporaryDirectory(prefix="deploy-dirty-") as raw:
-        test_tracked_dirty_stops_deploy(Path(raw))
-    test_enable_cicd_bootstrap_rewrites_host()
-    test_enable_cicd_piped_stdin_keeps_heredoc()
-    with tempfile.TemporaryDirectory(prefix="update-venv-") as raw:
-        test_update_sh_bootstrap_and_venv(Path(raw))
-    with tempfile.TemporaryDirectory(prefix="deploy-lock-") as raw:
-        test_update_sh_busy_lock_exits_1(Path(raw))
-    print("ok: github ssh port 443")
-
-
-if __name__ == "__main__":
-    main()

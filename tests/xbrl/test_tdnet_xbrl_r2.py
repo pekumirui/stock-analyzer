@@ -3,14 +3,11 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import sys
 import zipfile
 from contextlib import redirect_stdout
 from datetime import date
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.config import XBRL_DEST
 from app.xbrl.codes import to_code4
@@ -438,28 +435,3 @@ def test_run_routes_manifest_and_seen(tmp: Path) -> None:
     rc, out = run_once()
     if rc != 0 or gets != [broken["_xbrl_id"]] or "saved=1 skipped=3 failed=0" not in out:
         _fail(f"second run must fetch only the failed id rc={rc} gets={gets}\n{out}")
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_default_dest_shares_xbrl_dest()
-    test_to_code4()
-    test_unmatched_and_dest_paths()
-    test_tdnet_xbrl_id()
-    test_fetch_keeps_xbrl_rows_only()
-    test_date_window()
-    test_http_get_uses_job_ua_then_browser()
-    with TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_corrupt_zip_not_promoted(tmp)
-        test_valid_zip_promoted(tmp)
-        test_resume_leftover_part(tmp)
-        test_manifest_skip_by_xbrl_id(tmp)
-        test_non_sqlite_stock_map_warns_unmatched(tmp)
-        test_run_routes_manifest_and_seen(tmp)
-    print("ok: tdnet xbrl r2")
-
-
-if __name__ == "__main__":
-    main()

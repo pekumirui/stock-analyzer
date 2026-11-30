@@ -312,26 +312,3 @@ def test_pending_ignore_codes_not_missing(tmp: Path) -> None:
     )
     if only["rows"] or only["summary"]["scanned"] != 0:
         _fail(f"--code 7062 leaked {only}")
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_pdf_date_from_name()
-    test_expected_covered_month()
-    test_heuristic_matches_ingest_anchor()
-    test_default_dest_reuses_tdnet_job()
-    with TemporaryDirectory(prefix="tdnet-pending-") as d:
-        tmp = Path(d)
-        test_scan_picks_latest_and_skips_non_pdf(tmp / "scan")
-        test_report_statuses(tmp / "status")
-        test_only_stale_and_code_filter(tmp / "filter")
-        test_cli_json_and_filters(tmp / "cli")
-        test_sqlite_is_read_only(tmp / "ro")
-        test_missing_paths(tmp / "missing")
-        test_pending_ignore_codes_not_missing(tmp / "ignore")
-    print("ok: tdnet monthly pending report")
-
-
-if __name__ == "__main__":
-    main()

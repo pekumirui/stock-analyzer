@@ -1,16 +1,9 @@
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-sf-')}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.models import XbrlContext, XbrlElement
@@ -654,28 +647,3 @@ def test_migrate_source_layer_from_element() -> None:
     n2 = migrate_xbrl_financials_source_layer()
     if n2 != 0:
         _fail(f"second backfill should be 0, got {n2}")
-
-
-def main() -> None:
-    test_source_layer_helper()
-    test_migrate_source_layer_from_element()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_summary_fills_actual_sales_when_primary_is_custom_tag(tmp)
-        test_summary_actual_wins_over_primary(tmp)
-        test_summary_us_gaap_profits(tmp)
-        test_reit_summary_actuals(tmp)
-        test_revenue2_summary_fills_when_primary_missing(tmp)
-        test_sfrs_summary_sales_without_ifrs_standard(tmp)
-        test_insurance_without_summary_sales_stays_empty(tmp)
-        test_fallback_prefers_consolidated_summary(tmp)
-        test_fallback_prefers_consolidated_over_higher_priority_standalone(tmp)
-        test_fallback_prefers_consolidated_operating_revenues_ifrs(tmp)
-        test_summary_only_sfrs_q2_uses_result_member_period_end(tmp)
-        test_summary_only_sfrs_q1_without_ifrs_in_title(tmp)
-        test_amendment_flash_summary_only_keeps_quarter_actual(tmp)
-    print("ok: xbrl sales fallback")
-
-
-if __name__ == "__main__":
-    main()
