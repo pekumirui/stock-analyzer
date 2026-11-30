@@ -5,6 +5,7 @@ const FS_SOURCE = {edinet: "有報", tdnet: "XBRL", tdnet_pdf: "PDF"};
 const FS_SOURCE_NAME = {edinet: "有価証券報告書", tdnet: "短信", tdnet_pdf: "短信 PDF"};
 const FS_ROLE_CLASS = {subtotal: "fs-sub", total: "fs-tot", grand: "fs-grand"};
 const FS_NO_QUARTER = "3か月単独を出せない（直前の四半期の列が無い・1株当たり）";
+const FS_MIXED_QUARTER = "会計基準が変わった四半期。3か月単独が新しい基準の累計 − 古い基準の累計になるので出さない";
 const fsEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 let stockFsStatement = "BS";
@@ -35,6 +36,7 @@ function fsSourceLabel(src){
 function fsCell(cell, period, unit, mark){
   const cls = mark ? `num ${mark}` : "num";
   if(cell && cell.gap) return `<td class="${cls}" title="${fsEsc(FS_NO_QUARTER)}"></td>`;
+  if(cell && cell.mixed) return `<td class="${cls}" title="${fsEsc(FS_MIXED_QUARTER)}">–</td>`;
   if(!cell) return `<td class="${cls}"></td>`;
   const txt = fsAmount(cell.value, unit);
   if(!period || cell.source === period.source) return `<td class="${cls}">${txt}</td>`;
@@ -61,11 +63,12 @@ function fsView(d, view){
   const v = {quarter: false, ...(view || {})};
   if(!d || !(d.periods || []).length) return d;
   const quarter = v.quarter && d.statement === "PL";
-  const pick = cell => {
+  const pick = (cell, p) => {
     if(!cell || !quarter) return cell;
+    if(p.mixed_quarter && "quarter" in cell) return {mixed: true};
     return cell.quarter == null ? {gap: true} : {...cell, value: cell.quarter};
   };
-  const rows = (d.rows || []).map(r => ({...r, cells: d.periods.map((p, i) => pick((r.cells || [])[i]))}));
+  const rows = (d.rows || []).map(r => ({...r, cells: d.periods.map((p, i) => pick((r.cells || [])[i], p))}));
   return {...d, rows, quarter};
 }
 
@@ -179,7 +182,7 @@ function fsLegendHtml(d){
   for(const std of ["IFRS", "USGAAP"]){
     if(ps.some(p => p.accounting_standard === std)) items.push(`${periodMarks(std, false)} = ${fsStdName(std)}の期`);
   }
-  if(ps.some(p => p.irregular)) items.push(`${periodMarks(null, true)} = 決算期変更などで、前年同期と期間が違う期`);
+  if(ps.some(p => p.irregular)) items.push(`${periodMarks(null, true)} = 決算期変更などで、年度の長さが前後の年度と違う期`);
   return items.map(h => `<span class="fs-lg">${h}</span>`).join("");
 }
 

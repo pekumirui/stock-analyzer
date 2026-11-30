@@ -18,7 +18,7 @@ from app.config import (
     XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
 from app.xbrl.bs_summary import summary_kind, summary_rows
-from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, quarter_value
+from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, quarter_value, standard_switched
 
 __all__ = [
     "DEFAULT_PERIODS",
@@ -434,6 +434,7 @@ def _financial_table(
         units = {**other_units, **units}
     labels.update(_label_fixes().get(code, {}))
     shown = {id(c) for c in columns[-periods:]}
+    switched = {id(c) for i, c in enumerate(columns) if statement == "PL" and standard_switched(columns, i)}
     tables: list[dict[str, Any]] = []
     chart: dict[str, Any] = {"series": {}}
     for run in _standard_runs(columns):
@@ -445,6 +446,9 @@ def _financial_table(
             merged = merge_split_rows(run, statement, labels, units, excluded, _merge_fixes().get((code, statement), ()))
             tables.append(_table(run, visible, merged, statement, labels, units))
             chart = chart_series(run, visible, statement, labels)
+        if visible:
+            tables[-1]["periods"] = [{**p, "mixed_quarter": id(c) in switched}
+                                     for p, c in zip(tables[-1]["periods"], visible)]
     empty = None
     if not tables:
         tables.append(_table([], [], {}, statement, labels, units, consolidated))

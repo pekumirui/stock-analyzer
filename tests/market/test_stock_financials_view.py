@@ -32,6 +32,8 @@ console.log(JSON.stringify({
   views: Object.fromEntries(Object.entries({
     quarter: {quarter: true}, cumulative: {},
   }).map(([k, v]) => [k, fs.fsTableHtml(fs.fsView(JSON.parse(process.argv[8]), v))])),
+  switched: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[8]),
+    periods: JSON.parse(process.argv[8]).periods.map((p, i) => i === 3 ? {...p, mixed_quarter: true} : p)}, {quarter: true})),
   bsQuarter: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[8]), statement: "BS", cumulative: false}, {quarter: true})),
   plMeta: [fs.fsMeta(JSON.parse(process.argv[8]), {quarter: true}), fs.fsMeta(JSON.parse(process.argv[8]), {quarter: false})],
   scrolls: [fs.fsScrollLeft(null, 1400), fs.fsScrollLeft(600, 1500), fs.fsScrollLeft(1800, 1200)],
@@ -258,7 +260,7 @@ def test_period_headers_mark_ifrs_us_gaap_and_irregular_periods() -> None:
     legend = r["standardsLegend"]
     assert '<span class="qb qb-std" title="IFRS">I</span> = IFRSの期' in legend
     assert '<span class="qb qb-std" title="米国基準">S</span> = 米国基準の期' in legend
-    assert "変</span> = 決算期変更などで、前年同期と期間が違う期" in legend
+    assert "変</span> = 決算期変更などで、年度の長さが前後の年度と違う期" in legend
 
 
 def test_heading_rows_of_any_depth_and_indented_rows() -> None:
@@ -329,6 +331,13 @@ def test_three_months_takes_quarter_values_and_blanks_the_rest() -> None:
     assert all(c.endswith("></td>") and "3か月単独を出せない" in c for c in eps[1:])
     assert _texts(rows[1])[1:] == ["", "0", "", "", "", ""]
     assert "3か月単独を出せない" not in _cells(rows[1])[3]
+
+
+def test_three_months_of_a_standard_switch_quarter_is_a_dash() -> None:
+    rows = _rows(_run()["switched"])
+    assert _texts(rows[0])[1:] == ["", "100", "110", "–", "130", "140"]
+    assert "会計基準が変わった四半期" in _cells(rows[0])[4]
+    assert _cells(rows[3])[4].endswith("></td>") and "3か月単独を出せない" in _cells(rows[3])[4]
 
 
 def test_three_months_is_ignored_outside_pl_and_named_in_meta() -> None:

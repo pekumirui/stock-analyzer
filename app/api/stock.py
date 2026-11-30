@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..holders import stock_holders as holders_payload
-from ..market.analytics import irregular_period_ends
+from ..market.analytics import company_irregular_years
 from ..market.chart_fund import adjust_per_share, fund_steps
 from ..market.forecasts import Withdrawn, forecast_points, latest_forecast
 from ..market.reported import latest_book_value
@@ -227,9 +227,10 @@ def stock_financials(code: str, statement: str = Query("BS", pattern=r"^(BS|PL|C
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
     basis = None if consolidated == "auto" else consolidated == "true"
     table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis)
-    odd = irregular_period_ends(db, code5)
+    odd = company_irregular_years(db, code5)
     for t in (table, *table["earlier"]):
-        t["periods"] = [{**p, "irregular": date.fromisoformat(p["period_end"]) in odd} for p in t["periods"]]
+        t["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
+                        for p in t["periods"]]
     return {"code": stock.code, "name": stock.name, **table}
 
 
