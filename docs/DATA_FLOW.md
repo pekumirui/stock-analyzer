@@ -63,7 +63,6 @@
 - `jobs/market/intraday_1m.py`
 - `jobs/ops/backup_data.py`
 - `jobs/ops/backup_db.py`
-- `jobs/ops/migrate_r2_share.py`
 - `jobs/ops/vps_packages_r2.py`
 
 - `GET /api/supply/companies`

@@ -31,7 +31,6 @@
   "jobs/monthly/tdnet_monthly_r2.py",
   "jobs/ops/backup_data.py",
   "jobs/ops/backup_db.py",
-  "jobs/ops/migrate_r2_share.py",
   "jobs/ops/rebuild_daily_prices.py",
   "jobs/ops/vps_packages_r2.py",
   "jobs/supply/material_stats.py",

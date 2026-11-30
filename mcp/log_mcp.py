@@ -117,7 +117,7 @@ def crontab_job_names() -> tuple[str, ...]:
 
 
 EXTRA_BATCH_JOBS = frozenset({
-    "migrate_r2_share", "rebuild_daily_prices", "irbank_ingest",
+    "rebuild_daily_prices", "irbank_ingest",
     "briefing_extract",
 })
 BATCH_JOBS = frozenset(crontab_job_names()) | EXTRA_BATCH_JOBS

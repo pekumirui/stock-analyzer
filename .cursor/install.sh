@@ -11,13 +11,6 @@ if [ -n "${AWS_CA_BUNDLE:-}" ]; then
   set -- --ca-cert "$AWS_CA_BUNDLE" "$@"
   unset AWS_CA_BUNDLE
 fi
-if [ -n "${R2_ACCESS_KEY_ID:-}" ] && [ -n "${R2_SECRET_ACCESS_KEY:-}" ]; then
-  export RCLONE_CONFIG_R2_TYPE=s3
-  export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
-  export RCLONE_CONFIG_R2_ENDPOINT=https://39a6da16651b53d44c459c3a4f4d59f5.r2.cloudflarestorage.com
-  export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
-  export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
-fi
 exec /usr/bin/rclone "$@"
 SH
 sudo chmod 755 /usr/local/bin/rclone

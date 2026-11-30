@@ -547,7 +547,7 @@ def test_meti_archive_open_expected_errors() -> None:
             probed.append(Path(path))
             raise exc
 
-        with patch("jobs.supply.material_stats.check_r2_mount", side_effect=boom), \
+        with patch("jobs.supply.material_stats.check_mount", side_effect=boom), \
              redirect_stdout(buf):
             return MetiArchive.open(), buf.getvalue()
 
@@ -570,7 +570,7 @@ def test_meti_archive_open_expected_errors() -> None:
 
 
 def test_meti_archive_open_local_dest_without_fuse_line(tmp_path: Path) -> None:
-    from jobs._r2common import check_r2_mount as real_check
+    from jobs._r2common import check_mount as real_check
     from app.share_paths import share_path
 
     share = tmp_path / "share"
@@ -581,13 +581,11 @@ def test_meti_archive_open_local_dest_without_fuse_line(tmp_path: Path) -> None:
 
     def wrapped(path, **kwargs):
         probed.append(Path(path))
-        kwargs.setdefault("proc_mounts", lambda: "tmpfs /tmp tmpfs rw 0 0\n")
-        kwargs.setdefault("r2_root", "/home/stock/r2-share")
         kwargs.setdefault("retries", 0)
         return real_check(path, **kwargs)
 
     try:
-        with patch("jobs.supply.material_stats.check_r2_mount", side_effect=wrapped), \
+        with patch("jobs.supply.material_stats.check_mount", side_effect=wrapped), \
              redirect_stdout(buf):
             arc = MetiArchive.open()
     finally:

@@ -333,8 +333,6 @@ jobs:
       MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
       CF_ACCESS_TEAM_DOMAIN: ${{ vars.CF_ACCESS_TEAM_DOMAIN }}
       CF_ACCESS_AUD: ${{ vars.CF_ACCESS_AUD }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
       SLACK_WEBHOOK_URL_APP: ${{ secrets.SLACK_WEBHOOK_URL_APP }}
       SLACK_WEBHOOK_URL_BATCH: ${{ secrets.SLACK_WEBHOOK_URL_BATCH }}
@@ -404,8 +402,6 @@ jobs:
               "MCP_TOKEN",
               "CF_ACCESS_TEAM_DOMAIN",
               "CF_ACCESS_AUD",
-              "R2_ACCESS_KEY_ID",
-              "R2_SECRET_ACCESS_KEY",
               "SLACK_WEBHOOK_URL",
               "SLACK_WEBHOOK_URL_APP",
               "SLACK_WEBHOOK_URL_BATCH",

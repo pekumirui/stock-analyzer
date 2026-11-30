@@ -38,9 +38,6 @@ _AIA_MAX_CERT = 64 * 1024
 _AIA_CTX: dict[str, ssl.SSLContext | None] = {}
 _BAD_FILENAME_RE = re.compile(r'[\x00-\x1f\\/:*?"<>|]')
 _NON_SQLITE_SKIP = "warn stocks db not sqlite; infra skip uses company_name only"
-R2_SHARE_ROOT_DEFAULT = "/home/stock/r2-share"
-R2_SHARE_ROOT_ENV = "R2_SHARE_ROOT"
-PROC_MOUNTS = Path("/proc/mounts")
 MOUNT_RETRY_WAIT_SEC = 5.0
 MOUNT_RETRIES = 2
 _DISCONNECT_ERRNOS = frozenset(
@@ -58,22 +55,7 @@ T = TypeVar("T")
 class MountDisconnected(Exception):
     def __init__(self, detail: str = "") -> None:
         self.detail = (detail or "").strip()
-        super().__init__(
-            f"R2 マウント切断: {self.detail}" if self.detail else "R2 マウント切断"
-        )
-
-
-def r2_share_root(root: Path | str | None = None) -> Path:
-    if root is not None:
-        return Path(root)
-    env = (os.environ.get(R2_SHARE_ROOT_ENV) or "").strip()
-    return Path(env or R2_SHARE_ROOT_DEFAULT)
-
-
-def path_on_r2_share(path: Path | str, root: Path | str | None = None) -> bool:
-    path_s = os.path.normpath(os.fspath(path))
-    root_s = os.path.normpath(os.fspath(r2_share_root(root)))
-    return path_s == root_s or path_s.startswith(root_s + os.sep)
+        super().__init__(f"マウント切断: {self.detail}" if self.detail else "マウント切断")
 
 
 def is_mount_disconnect_error(exc: BaseException) -> bool:
@@ -83,17 +65,7 @@ def is_mount_disconnect_error(exc: BaseException) -> bool:
     return isinstance(err, int) and err in _DISCONNECT_ERRNOS
 
 
-def r2_mount_in_proc(root: Path | str | None = None, text: str | None = None) -> bool | None:
-    if text is None:
-        try:
-            text = PROC_MOUNTS.read_text(encoding="utf-8")
-        except OSError:
-            return None
-    needle = f" {os.path.normpath(os.fspath(r2_share_root(root)))} "
-    return needle in text
-
-
-def check_r2_mount(
+def check_mount(
     path: Path | str,
     *,
     require_existing: bool = True,
@@ -101,47 +73,23 @@ def check_r2_mount(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> None:
-    dest_s = os.fspath(path)
     list_fn = os.listdir if listdir is None else listdir
-    last_detail = ""
     attempts = max(0, retries) + 1
     for i in range(attempts):
-        if path_on_r2_share(path, r2_root):
-            mounted: bool | None
-            if proc_mounts is None:
-                mounted = r2_mount_in_proc(r2_root)
-            else:
-                try:
-                    mounted = r2_mount_in_proc(r2_root, proc_mounts())
-                except OSError:
-                    mounted = None
-            if mounted is False:
-                last_detail = f"{r2_share_root(r2_root)} is not mounted"
-                if i < attempts - 1:
-                    sleep(wait_sec)
-                    continue
-                raise MountDisconnected(last_detail)
         try:
-            list_fn(dest_s)
+            list_fn(os.fspath(path))
             return
         except OSError as e:
-            last_detail = str(e)
             missing = e.errno in (errno.ENOENT, errno.ENOTDIR)
             if missing and not require_existing and not is_mount_disconnect_error(e):
                 return
-            disconnected = is_mount_disconnect_error(e) or (
-                missing and path_on_r2_share(path, r2_root)
-            )
-            if not disconnected:
+            if not is_mount_disconnect_error(e):
                 raise
             if i < attempts - 1:
                 sleep(wait_sec)
                 continue
-            raise MountDisconnected(last_detail) from e
-    raise MountDisconnected(last_detail)
+            raise MountDisconnected(str(e)) from e
 
 
 def with_mount_retry(
@@ -153,25 +101,15 @@ def with_mount_retry(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> T:
-    kwargs = {
-        "require_existing": require_existing,
-        "retries": retries,
-        "wait_sec": wait_sec,
-        "sleep": sleep,
-        "listdir": listdir,
-        "proc_mounts": proc_mounts,
-        "r2_root": r2_root,
-    }
     try:
         return fn()
     except OSError as e:
         if not (is_mount_disconnect_error(e) or e.errno == errno.ENOENT):
             raise
         try:
-            check_r2_mount(dest, **kwargs)
+            check_mount(dest, require_existing=require_existing, retries=retries, wait_sec=wait_sec,
+                        sleep=sleep, listdir=listdir)
         except OSError as probe:
             raise MountDisconnected(str(probe)) from e
         return fn()
@@ -186,20 +124,10 @@ def fail_if_mount_down(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> int | None:
     try:
-        check_r2_mount(
-            dest,
-            require_existing=require_existing,
-            retries=retries,
-            wait_sec=wait_sec,
-            sleep=sleep,
-            listdir=listdir,
-            proc_mounts=proc_mounts,
-            r2_root=r2_root,
-        )
+        check_mount(dest, require_existing=require_existing, retries=retries, wait_sec=wait_sec,
+                    sleep=sleep, listdir=listdir)
     except MountDisconnected as e:
         print(f"{label} {e}", flush=True)
         return 1
@@ -218,25 +146,14 @@ def abort_if_disconnected(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> int | None:
     if isinstance(exc, MountDisconnected):
         print(f"{label} {exc}", flush=True)
         return 1
     if not is_mount_disconnect_error(exc):
         return None
-    return fail_if_mount_down(
-        label,
-        dest,
-        require_existing=require_existing,
-        retries=retries,
-        wait_sec=wait_sec,
-        sleep=sleep,
-        listdir=listdir,
-        proc_mounts=proc_mounts,
-        r2_root=r2_root,
-    )
+    return fail_if_mount_down(label, dest, require_existing=require_existing, retries=retries,
+                              wait_sec=wait_sec, sleep=sleep, listdir=listdir)
 
 
 def jst_today(now: datetime | None = None) -> date:

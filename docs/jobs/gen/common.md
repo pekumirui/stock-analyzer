@@ -52,22 +52,6 @@
 | `--dest` |  | `str(DEFAULT_DEST)` | backup directory |
 | `--no-offsite` | フラグ |  | skip OneDrive copy (keep the new gzip and any older local files) |
 
-## ops/migrate_r2_share
-
-`jobs/ops/migrate_r2_share.py`
-
-- 起動: cron に無い
-- 書き込み: （観測なし）
-- 読み取りだけ: （観測なし）
-
-| 引数 | 種類 | 既定 | 説明 |
-|---|---|---|---|
-| `--src` |  | `None` | source tree (default: FUSE r2_share_root()) |
-| `--dest` |  | `None` | destination tree (default: share_root()) |
-| `--include-cache` | フラグ |  | also copy xbrl/_cache |
-| `--force` | フラグ |  | replace dest files whose sha256 differs |
-| `--list-mismatches` | フラグ |  | print mismatches and exit without copying |
-
 ## ops/rebuild_daily_prices
 
 `jobs/ops/rebuild_daily_prices.py`

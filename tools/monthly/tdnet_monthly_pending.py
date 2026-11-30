@@ -15,7 +15,7 @@ JOBS = Path(__file__).resolve().parents[2] / "jobs"
 if str(JOBS.parent) not in sys.path:
     sys.path.insert(0, str(JOBS.parent))
 
-from jobs._r2common import MountDisconnected, check_r2_mount, resolve_database_url, sqlite_path_from_url
+from jobs._r2common import MountDisconnected, check_mount, resolve_database_url, sqlite_path_from_url
 from app.xbrl.codes import jq_lookup_code
 from jobs.monthly.tdnet_monthly_r2 import DEFAULT_DEST, display_code
 
@@ -391,7 +391,7 @@ def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
         print(str(e), file=sys.stderr)
         return 2
     try:
-        check_r2_mount(dest)
+        check_mount(dest)
     except MountDisconnected as e:
         print(str(e), file=sys.stderr)
         return 1

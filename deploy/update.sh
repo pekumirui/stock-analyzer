@@ -199,24 +199,13 @@ upsert_env ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-}"
 upsert_env MCP_TOKEN "${MCP_TOKEN:-}"
 upsert_env CF_ACCESS_TEAM_DOMAIN "${CF_ACCESS_TEAM_DOMAIN:-}"
 upsert_env CF_ACCESS_AUD "${CF_ACCESS_AUD:-}"
-upsert_env R2_ACCESS_KEY_ID "${R2_ACCESS_KEY_ID:-}"
-upsert_env R2_SECRET_ACCESS_KEY "${R2_SECRET_ACCESS_KEY:-}"
 
 if ! grep -qE '^MCP_TOKEN=.+' "$APP_DIR/.env" 2>/dev/null; then
   upsert_env MCP_TOKEN "$(openssl rand -hex 32)"
   echo "generated MCP_TOKEN on VPS (value not printed; set GitHub secret MCP_TOKEN to pin it)"
 fi
 
-write_rclone_conf() {
-  if [ -z "${R2_ACCESS_KEY_ID:-}" ] || [ -z "${R2_SECRET_ACCESS_KEY:-}" ]; then
-    return 0
-  fi
-  python3 "$APP_DIR/deploy/write_rclone_conf.py"
-}
-
 umask 077
-write_rclone_conf
-
 chmod +x "$APP_DIR/deploy/provision.sh"
 sudo --preserve-env=APP_DIR \
   "$APP_DIR/deploy/provision.sh" --sudoers-only

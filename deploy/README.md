@@ -38,7 +38,6 @@ sudoers を更新したあとは、既存 VPS でも **もう一度 `enable-cicd
 | `EDINET_API_KEY` | 任意 | EDINET API v2 のキー（`docs/jobs/edinet.md`）。あるときだけ `.env` の当該行を更新。無ければ `jobs/edinet/edinet_documents.py` は何もしない（コードリストはキー不要） |
 | `ANTHROPIC_API_KEY` | 任意 | Claude API のキー（従量課金。Console で利用額の上限を付ける）。あるときだけ `.env` の当該行を更新。無ければ `jobs/market/briefing_extract.py` の submit / collect は動かない（`--dry-run` と `status` は動く） |
 | `ESTAT_APP_ID` | 任意 | e-Stat API のアプリケーション ID（サプライタブの月次量）。あるときだけ `.env` の当該行を更新。無ければ `jobs/supply/material_stats.py --source estat` は何もしない（経産省 Excel はキー不要） |
-| `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | 残置 | 残置の rclone FUSE（`/home/stock/r2-share`）用。ジョブの dest は `data/`。あるときだけ `.env` と `~/.config/rclone/rclone.conf` の `[r2]` を upsert（他 remote は残す）。無ければ既存を触らない |
 | `SLACK_WEBHOOK_URL` | 推奨 | Slack Incoming Webhook（#alerts）。コミットしない。漏れたら rotate。provision が `/etc/fluent-bit/slack.env` に URL と `SLACK_WEBHOOK_URI` を書く。`.env` には入れない |
 | `SLACK_WEBHOOK_URL_APP` | 任意 | Incoming Webhook（#alerts-app、fluent-bit タグ `app`）。未設定・空なら `SLACK_WEBHOOK_URL`（#alerts）にフォールバック。`.env` には入れない |
 | `SLACK_WEBHOOK_URL_BATCH` | 任意 | Incoming Webhook（#alerts-batch、タグ `batch`）。未設定・空なら #alerts にフォールバック |
@@ -63,8 +62,8 @@ GitHub Variables（秘密ではない）:
 `update.sh`:
 
 1. GitHub SSH（deploy key）を冪等に揃えてから、同じ作業ツリーの git ロック（`git rev-parse --git-path deploy-git.lock`。`DEPLOY_GIT_LOCK` でパスを変えられる）を取り、`git fetch origin main` のあと `git merge --ff-only refs/remotes/origin/main` で `main` を合わせる。`git pull` は使わない（`FETCH_HEAD` をマージしない）。ロックが取れなければ 60 秒待つ（秒数は `DEPLOY_GIT_LOCK_WAIT`）。それでも取れなければ標準エラーに `git lock busy: waited 60s for <path>; another git operation is using this worktree` を出して終了コード 1。`git fetch` が ref のロック競合だけで落ちたときは、そのロックを持ったまま最大 8 回やり直す
-2. `JQUANTS_API_KEY` / `ESTAT_APP_ID` / `EDINET_API_KEY` / `MCP_TOKEN` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` があれば `.env` のその行だけ upsert。R2 の両方が揃っていれば `~/.config/rclone/rclone.conf` の `[r2]` だけ upsert（`onedrive` など他 remote は消さない）。`SLACK_WEBHOOK_URL` と `SLACK_WEBHOOK_URL_{APP,BATCH,INFRA,QUIET}` は `.env` に書かない
-3. `sudo provision.sh --sudoers-only`（`APP_DIR` だけ preserve。live sudoers を repo に合わせる）→ `sudo provision.sh --defer-reboot`（apt のセキュリティ更新、`linux-image-generic` と `linux-headers-generic` だけの `--only-upgrade`、CVE-2026-98432 の nftables 緩和、パッケージ、systemd、nginx、ufw 22/80/443、Let's Encrypt、crontab、sudoers、R2 user mount、fluent-bit、Tailscale。Slack webhook と `TAILSCALE_AUTHKEY` は 2 回目の `--preserve-env`。auth key が空なら参加だけ飛ばす。参加済みなら `tailscale up` しない）。Webhook が空なら fluent-bit は enable のみで start しない。この段では再起動しない
+2. `JQUANTS_API_KEY` / `ESTAT_APP_ID` / `EDINET_API_KEY` / `MCP_TOKEN` があれば `.env` のその行だけ upsert。`SLACK_WEBHOOK_URL` と `SLACK_WEBHOOK_URL_{APP,BATCH,INFRA,QUIET}` は `.env` に書かない
+3. `sudo provision.sh --sudoers-only`（`APP_DIR` だけ preserve。live sudoers を repo に合わせる）→ `sudo provision.sh --defer-reboot`（apt のセキュリティ更新、`linux-image-generic` と `linux-headers-generic` だけの `--only-upgrade`、CVE-2026-98432 の nftables 緩和、パッケージ、systemd、nginx、ufw 22/80/443、Let's Encrypt、crontab、sudoers、fluent-bit、Tailscale。Slack webhook と `TAILSCALE_AUTHKEY` は 2 回目の `--preserve-env`。auth key が空なら参加だけ飛ばす。参加済みなら `tailscale up` しない）。Webhook が空なら fluent-bit は enable のみで start しない。この段では再起動しない
 4. venv / `pip install` / `migrate.py`（`database is locked` は最大約 6 分まで再試行。19:30 の日次バッチや毎時の TDnet XBRL（parse / normalize）と重なるため）。`migrate.py` が `init_db` を 1 回やってから uvicorn を上げる（`--workers N` の同時 CREATE INDEX を避ける。`--preload` は使わない）
 5. `systemctl restart stock-analyzer` と `stock-analyzer-mcp`、localhost:8000 / :8010 のヘルスチェック。成功したあと `sudo provision.sh --kernel-reboot-only`。`/var/run/reboot-required` があり、`/home/stock/jobs/*/pid` の生きているプロセスも `deploy/cron-run.sh` も無ければ `shutdown -r +1`。ジョブが動いていれば再起動せず `reboot pending`。ヘルスチェックが失敗したデプロイは再起動しない
 
@@ -254,7 +253,7 @@ VPS 上で `mcp/log_mcp.py` が `127.0.0.1:8010` を待ち、nginx が Access �
 
 - `service_status` — プロセス（監視の `monitoring-*` も）と localhost:80 / :8000 の HTTP コード。MCP 自身（:8010）は自己 curl せず、この応答自体を ok とする
 - `app_logs` — `/var/log/app/stock-analyzer.log` と journalctl。uvicorn は `deploy/uvicorn-log.json` で行頭に JST `YYYY-MM-DD HH:MM:SS` を付ける。`since` / `until` は `batch_logs` と同じ形。省略時は journal が直近 1h、ファイルは live の末尾だけ。指定すると `.1` / `.gz` も読み、行頭の時刻で絞る。時刻の無い行（Traceback の続き）は直前の行に付く
-- `batch_logs` — `/var/log/app/<ジョブ>.log`。`job` は crontab / cron-run.sh の stem（`run_batch` / `pts_snapshot` / `fx_rates` / `tdnet_monthly_r2` / `tdnet_briefing_r2` / `tanshin_covers` / `tdnet_monthly_pdf_sidecar` / `tdnet_monthly_pdf_ingest` / `ir_monthly_r2` / `ir_monthly_html_r2` / `ir_monthly_html_ingest` / `ir_monthly_json_ingest` / `ir_monthly_xls_ingest` / `tdnet_xbrl_r2` / `xbrl_parse` / `xbrl_normalize` / `xbrl_statements` / `edinet_codes` / `edinet_documents` / `edinet_xbrl` / `edinet_large_holdings` / `edinet_tender_offers` / `edinet_buybacks` / `edinet_archive` / `vps_packages_r2` / `backup_db` / `backup_data` / `migrate_r2_share` / `irbank_ingest` / `briefing_extract` / `briefing_offsite` / `homepage_briefing`）。一覧に無い名前とパスは拒否。省略時は `stock-analyzer.log` と `mcp.log` 以外の live ファイル（古い `batch.log` を含む）。`since` / `until` は `1h` / `30m` / `today` / `yesterday` / `YYYY-MM-DD`。`until` はその時刻を含まない。昨日は `since=yesterday` と `until=today`。日時を指定したときは `.1` と `.gz` も読み、行頭の JST `YYYY-MM-DD HH:MM:SS` で絞る。`lines` は 1-500。超えた分は末尾だけ返すので範囲を狭める
+- `batch_logs` — `/var/log/app/<ジョブ>.log`。`job` は crontab / cron-run.sh の stem（`run_batch` / `pts_snapshot` / `fx_rates` / `tdnet_monthly_r2` / `tdnet_briefing_r2` / `tanshin_covers` / `tdnet_monthly_pdf_sidecar` / `tdnet_monthly_pdf_ingest` / `ir_monthly_r2` / `ir_monthly_html_r2` / `ir_monthly_html_ingest` / `ir_monthly_json_ingest` / `ir_monthly_xls_ingest` / `tdnet_xbrl_r2` / `xbrl_parse` / `xbrl_normalize` / `xbrl_statements` / `edinet_codes` / `edinet_documents` / `edinet_xbrl` / `edinet_large_holdings` / `edinet_tender_offers` / `edinet_buybacks` / `edinet_archive` / `vps_packages_r2` / `backup_db` / `backup_data` / `irbank_ingest` / `briefing_extract` / `briefing_offsite` / `homepage_briefing`）。一覧に無い名前とパスは拒否。省略時は `stock-analyzer.log` と `mcp.log` 以外の live ファイル（古い `batch.log` を含む）。`since` / `until` は `1h` / `30m` / `today` / `yesterday` / `YYYY-MM-DD`。`until` はその時刻を含まない。昨日は `since=yesterday` と `until=today`。日時を指定したときは `.1` と `.gz` も読み、行頭の JST `YYYY-MM-DD HH:MM:SS` で絞る。`lines` は 1-500。超えた分は末尾だけ返すので範囲を狭める
 - `nginx_logs` — nginx journal と error.log と `/var/log/nginx/stock-analyzer.access.log`。アクセスログの `rt=` は nginx 全体、`urt=` は uvicorn の処理秒。遅いリクエストは `grep` に `rt=[1-9]` などを渡す。`since` / `until` は `batch_logs` と同じ形。省略時は journal が直近 1h、ファイルは live の末尾だけ。指定すると logrotate 済みの `.1` / `.gz`（既定で 14 日分）も読み、行の時刻（JST）で絞る。URL の OAuth 一時値（`code` / `state` など）は伏せる
 - `fs_list` / `fs_read` / `fs_grep` — 読み取り専用。`root` は `data`（リポジトリの `data/`、`MCP_DATA_DIR`）か `logs`（`/var/log/app`、`MCP_LOG_DIR`）。それ以外・絶対パス・`..`・symlink で root の外へ出るものは拒否。`.env*` / `*.db` / `*.sqlite*` / `stock.db` / `*.pem` / `id_*` / `*.key` / `rclone.conf` と `/home/stock/backups` / `/home/stock/r2-share` は二重に拒否。`fs_read` は 1 回あたり `MCP_FS_MAX_BYTES`（既定 1MiB）、切り詰め時は `truncated` とファイル全体の `size` を返す。認証は他ツールと同じ `MCP_TOKEN` / OAuth
 - `db_stats` — stock.db の件数。固定9テーブルは日付範囲・デモ混在つき。残りは `sqlite_master` から件数（`sqlite_*` 除く）。既定は `MAX(rowid)` の概算（削除があると多め）。`exact=true` で `COUNT(*)`。`tables` で対象を絞る。`daily_prices` の codes/days は exact のときだけ。1クエリ約2秒・全体約8秒で打ち切り、超えた表は `(timeout)`
@@ -364,25 +363,7 @@ MCP 自体が死んだときの退避路は Actions の **Debug VPS**。
 
 ジョブが `--dest` を省略したときの保存先はリポジトリの `data/` である。接頭辞は `monthly`、`xbrl`、`inventory`、`stats`、`intraday`。`SHARE_ROOT` を置くとその直下になる。読むときは MCP `fs_*`（`root=data`）か box の `/mnt/vps/data`。R2 は使わない（KAB-66 以降。KPI 方針 2026-10-20）。
 
-### 残置: rclone FUSE（`/home/stock/r2-share`）
-
-VPS 上で rclone が bucket `share` を `/home/stock/r2-share` に user mount する（KAB-66 以前の保存先。ジョブの既定 dest ではない）。
-ユーザ `stock`、`loginctl enable-linger stock` でログアウト・再起動後も残る。systemd ユニットは `deploy/r2-share.service`（秘密情報は含まない）。`Restart=always` / `RestartSec=5` で rclone プロセスが落ちたら付け直す。プロセスが残ったまま FUSE だけ切れる場合は `r2-share-watch.timer`（5 分ごと）が `/proc/mounts` と `ls` を見て `r2-share.service` を restart する。デプロイ（`provision.sh` → `r2-share-apply.sh`）はユニット / `rclone.conf` / watch の内容ハッシュが変わったときだけ daemon-reload し、**マウント unit か rclone.conf が変わったときだけ** `r2-share.service` を restart する。同じなら動いているマウントには触らない。ジョブ側の打ち切りは `docs/jobs/monthly.md`「月次ファイルの取得と投入」。マウントと `r2-share-watch.timer` は残す。撤去は別 issue。
-
-### data/ へのコピー
-
-マージ後、10:30–12:00 JST（IR HTML ingest のあと、XBRL 12:00 の前）か、デプロイ直後で次の書き込みジョブの前に、ユーザ `stock` で一度だけ実行する。マウントと `r2-share-watch.timer` は上げたままにする。R2 のオブジェクトは消さない。dest が FUSE 上だと exit 2。中身が違う dest は `--force` なしでは触らず exit 1。不一致は `mismatch path=… src_size=… dest_size=… src_sha=… dest_sha=…` を 1 行ずつ出す（多いときは先頭 50 件と `mismatch_truncated`）。`--list-mismatches` はコピーせず一覧だけ。手動実行は `deploy/cron-run.sh jobs/ops/migrate_r2_share.py` なら MCP `batch_logs job=migrate_r2_share` で読める。定期 cron には載せない。
-
-```bash
-cd /home/stock/stock-analyzer
-.venv/bin/python jobs/ops/migrate_r2_share.py
-# または
-deploy/cron-run.sh jobs/ops/migrate_r2_share.py --list-mismatches
-```
-
-終了コードが 0 なら、コピー対象の src は dest にあり sha256 が一致している。コピー対象の件数は `files_src` から `skipped_cache` を引いた数で、その数が `files_dest_copied_this_run` と `files_skipped_identical` の和と一致する。2 回目は `files_dest_copied_this_run=0` で終了コード 0。`xbrl/_cache` は既定ではコピーしない。
-
-マウント上と `data/` の接頭辞:
+`data/` の接頭辞:
 
 - `monthly/{code}/YYYYMMDD_CODE_….pdf|xlsx|xls|html`（`{code}` は TDnet の発行体コードそのまま。9279 / 262A。J-Quants 5桁にはしない）
 - `briefing/{code}/YYYYMMDD_CODE_….pdf`（決算説明資料。`{code}` は月次と同じ 4 桁。索引の code は 5 桁。`docs/jobs/market.md`）
@@ -391,13 +372,7 @@ deploy/cron-run.sh jobs/ops/migrate_r2_share.py --list-mismatches
 - `intraday/1m/YYYY/YYYY-MM-DD.parquet`（yfinance 1 分足。1 日 1 ファイル・全銘柄。書いた銘柄は上書きしない。`docs/jobs/market.md`「分足」）
 - `stats/meti/{seidou,sekiyu}/<経産省のファイル名>`（素材の月次量の Excel の控え。中身が変わった版は `_YYYYMMDD` つき。`docs/jobs/supply.md`）
 
-初回設定:
-
-1. GitHub secrets に `R2_ACCESS_KEY_ID` と `R2_SECRET_ACCESS_KEY` を入れる
-2. Actions → CI/CD → Run workflow、`bump: none` で再デプロイする。
-   `.env` の当該行と `/home/stock/.config/rclone/rclone.conf`（chmod 600）が書かれ、user unit `r2-share.service` が mount する。
-   secrets が無いときは provision は落とさず、ユニットは enable のみ
-3. 月次 PDF の初回バックフィルは Actions → **TDnet monthly backfill** → Run workflow、`days=30`。
+月次 PDF の初回バックフィルは Actions → **TDnet monthly backfill** → Run workflow、`days=30`。
    SSH で `jobs/monthly/tdnet_monthly_r2.py 30` が走る（通常デプロイでは走らない）
 
 日足を全部取り直すとき（調整後株価のずれと UL / LL の空きを埋める。KAB-188）は、19:30 の日次バッチと重ならない時間にユーザ `stock` で一度だけ流す。止めても再実行で続きから。
@@ -702,4 +677,3 @@ pdftotext -layout /mnt/vps/data/monthly/9279/<file>.pdf -
 
 - リポジトリに PDF / ZIP を置かない（`*.pdf` は commit 禁止）
 - 書き込みはしない。新しいファイルは VPS の cron が `data/` に書く
-- `/home/stock/r2-share` と rclone `r2:share` は読まない（MCP は r2-share を二重拒否）
