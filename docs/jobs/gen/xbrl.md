@@ -78,7 +78,7 @@ flowchart LR
 - 起動: 毎日 12〜23 時の毎時 00 分（`2`）
 - 続けて走る順: **xbrl/tdnet_xbrl_r2** → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing
 - 書き込み: （観測なし）
-- 読み取りだけ: `stocks`
+- 読み取りだけ: （観測なし）
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

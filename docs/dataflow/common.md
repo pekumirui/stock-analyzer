@@ -32,7 +32,7 @@ flowchart LR
   n1 --> n8
   n1 --> n9
   n1 --> n10
-  n1 --> n11
+  n1 -.- n11
   n1 --> n12
   n2 --> n3
   classDef job fill:#e3ecff,stroke:#3b5bdb
@@ -44,5 +44,5 @@ flowchart LR
 | バッチ | 書き込み | 読み取りだけ |
 |---|---|---|
 | `jobs/fx_rates.py` | `fx_rates` |  |
-| `jobs/migrate.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_financials` | `stocks` |
+| `jobs/migrate.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_financials` | `stocks`, `xbrl_elements` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |
