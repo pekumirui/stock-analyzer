@@ -1,6 +1,6 @@
 import json
 from bisect import bisect_right
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from math import log
 
 import pandas as pd
@@ -12,9 +12,11 @@ from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGO
 from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock
 from ..db import WRITE_CHUNK_SIZE, upsert
 from .ingest import _f
+from .intraday import first_trades
 from .price_limit import at_limit
 from .withdrawals import Withdrawn, withdrawn_items
 from ..xbrl.gross_profit import attach_gross_profit
+from ..share_paths import share_path
 
 
 def rs_universe_codes(db: Session) -> set[str] | None:
@@ -272,6 +274,12 @@ def first_disclosures(stmts) -> dict[tuple[str, date], str]:
     return out
 
 
+def bar_target(hm: str) -> str:
+    if EP["morning_close"] <= hm <= EP["afternoon_open"]:
+        return EP["afternoon_open"]
+    return f"{datetime.strptime(hm, '%H:%M') + timedelta(minutes=1):%H:%M}"
+
+
 def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
     px = price_frame(db) if px is None else px
     tp = pd.DataFrame(db.query(Topix.date, Topix.open, Topix.close).all(),
@@ -302,7 +310,7 @@ def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
                       g["close"].to_numpy())
                   for c, g in px.groupby("code")}
 
-    intraday, prev_close = set(), {}
+    intraday, prev_close, hms = set(), {}, {}
     for code, ddate, dtime in stmts:
         arr = px_by_code.get(code)
         if arr is None or is_after_close(ddate, dtime):
@@ -310,8 +318,23 @@ def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
         i = int(np.searchsorted(arr[0], ddate))
         if i < len(arr[0]) and arr[0][i] == ddate:
             intraday.add((code, ddate))
+            hms[(code, ddate)] = dtime[:5]
             if i > 0:
                 prev_close[(code, ddate)] = arr[3][i - 1]
+    first_bars = first_trades(share_path("intraday") / "1m", {k: bar_target(hm) for k, hm in hms.items()})
+    late, minute = set(), {}
+    for key, bar in first_bars.items():
+        code, ddate = key
+        dates, _, adj_closes, raw_closes = px_by_code[code]
+        i = int(np.searchsorted(dates, ddate))
+        prev = adj_closes[i - 1] * raw_closes[i] / adj_closes[i] if i > 0 else None
+        if hms[key] >= EP["closing_auction"]:
+            late.add(key)
+        elif hms[key] <= EP["market_open"]:
+            intraday.discard(key)
+        elif bar and not at_limit(prev, bar[1]):
+            minute[key] = (bar[0], bar[1] * adj_closes[i] / raw_closes[i])
+    intraday -= late | minute.keys()
     capped = limit_up_closes(db, intraday, prev_close)
 
     horizon = {"1d": 1, "5d": 5, "20d": 20, "60d": 60}
@@ -321,21 +344,27 @@ def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
         if arr is None:
             continue
         dates, opens, closes, _ = arr
-        i0 = int(np.searchsorted(dates, ddate, side="right" if is_after_close(ddate, dtime) else "left"))
-        at_close = (code, ddate) in intraday and (code, ddate) not in stuck \
-            and (code, ddate) not in capped
-        if not at_close:
-            if (code, ddate) in intraday:
-                i0 += 1
-            while i0 < len(dates) and (code, dates[i0]) in stuck:
-                i0 += 1
-        if i0 >= len(dates):
-            continue
-        base_date = dates[i0]
-        if at_close:
-            base, tbase, first = closes[i0], tclose.get(base_date), i0 + 1
+        key = (code, ddate)
+        after = is_after_close(ddate, dtime) or key in late
+        i0 = int(np.searchsorted(dates, ddate, side="right" if after else "left"))
+        if key in minute:
+            hm, base = minute[key]
+            tbase = (topen.get(ddate) or tclose.get(ddate)) if hm < EP["afternoon_open"] else tclose.get(ddate)
+            first = i0
         else:
-            base, tbase, first = opens[i0], topen.get(base_date) or tclose.get(base_date), i0
+            at_close = key in intraday and key not in stuck and key not in capped
+            if not at_close:
+                if key in intraday:
+                    i0 += 1
+                while i0 < len(dates) and (code, dates[i0]) in stuck:
+                    i0 += 1
+            if i0 >= len(dates):
+                continue
+            if at_close:
+                base, tbase, first = closes[i0], tclose.get(dates[i0]), i0 + 1
+            else:
+                base, tbase, first = opens[i0], topen.get(dates[i0]) or tclose.get(dates[i0]), i0
+        base_date = dates[i0]
         if not base or np.isnan(base) or not tbase:
             continue
         rec = {"code": code, "disclosed_date": ddate, "base_date": base_date, "base_price": base,

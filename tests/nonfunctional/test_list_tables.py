@@ -75,9 +75,9 @@ def test_ranking_table_matches_sheet() -> None:
     assert ">パフォーマンス" not in src
     assert "パフォーマンスランキングTOP" not in src
     assert "計測方法は決算発表後初値〜" in src
-    assert "※場中決算は翌営業日初値" in src
+    assert "※場中決算は発表の次の1分足の始値（分足の無い日は当日終値）" in src
     assert 'g.fillText("計測方法は決算発表後初値〜"' not in src
-    assert 'g.fillText("※場中決算は翌営業日初値"' not in src
+    assert 'g.fillText("※場中決算は発表の次の1分足の始値（分足の無い日は当日終値）"' not in src
     assert "（次の決算の前日終値まで）" not in src
     assert "決算発表後パフォーマンス 上位" not in src
     assert "この月の${RK_DIR[rkDir]}はありません" in src
