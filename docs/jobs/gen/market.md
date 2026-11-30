@@ -13,25 +13,23 @@ config:
 ---
 flowchart LR
   n0["edinet/edinet_xbrl"]:::ext
-  n1["market/homepage_briefing"]:::own
-  n2["market/run_batch"]:::own
-  n3["market/tanshin_covers"]:::own
-  n4["monthly/ir_monthly_html_ingest"]:::ext
-  n5["monthly/ir_monthly_json_ingest"]:::ext
-  n6["monthly/ir_monthly_xls_ingest"]:::ext
-  n7["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n8["xbrl/tdnet_pdf_ingest"]:::ext
-  n9["xbrl/xbrl_parse"]:::ext
-  n0 -->|"xbrl_filings"| n3
-  n2 -->|"statements"| n4
-  n2 -->|"statements"| n5
-  n2 -->|"statements"| n6
-  n2 -->|"statements"| n7
-  n2 -->|"statements"| n8
-  n2 -->|"statements"| n9
-  n3 -->|"tanshin_covers"| n1
-  n8 -->|"tdnet_pdf_documents"| n3
-  n9 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n1["market/run_batch"]:::own
+  n2["market/tanshin_covers"]:::own
+  n3["monthly/ir_monthly_html_ingest"]:::ext
+  n4["monthly/ir_monthly_json_ingest"]:::ext
+  n5["monthly/ir_monthly_xls_ingest"]:::ext
+  n6["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n7["xbrl/tdnet_pdf_ingest"]:::ext
+  n8["xbrl/xbrl_parse"]:::ext
+  n0 -->|"xbrl_filings"| n2
+  n1 -->|"statements"| n3
+  n1 -->|"statements"| n4
+  n1 -->|"statements"| n5
+  n1 -->|"statements"| n6
+  n1 -->|"statements"| n7
+  n1 -->|"statements"| n8
+  n7 -->|"tdnet_pdf_documents"| n2
+  n8 -->|"xbrl_documents<br>xbrl_filings"| n2
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -84,7 +82,7 @@ flowchart LR
 - 起動: 毎日 12〜23 時の毎時 00 分（`--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json`）
 - 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → **market/homepage_briefing**
 - 書き込み: `briefing_documents`
-- 読み取りだけ: `tanshin_covers`
+- 読み取りだけ: （観測なし）
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
@@ -135,7 +133,7 @@ flowchart LR
 `jobs/market/pts_snapshot.py`
 
 - 起動: 火〜土曜 00:00<br>平日 15:30<br>平日 16〜23 時の毎時 00・30 分
-- 書き込み: `pts_snapshots`
+- 書き込み: （観測なし）
 - 読み取りだけ: （観測なし）
 
 引数: なし
@@ -145,7 +143,7 @@ flowchart LR
 `jobs/market/run_batch.py`
 
 - 起動: 毎日 19:30
-- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `statements`, `stocks`, `topix`
+- 書き込み: `daily_prices`, `earnings_events`, `indicators`, `statements`, `stocks`, `topix`
 - 読み取りだけ: （観測なし）
 
 | 引数 | 種類 | 既定 | 説明 |

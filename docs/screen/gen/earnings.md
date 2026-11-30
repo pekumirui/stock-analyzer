@@ -31,33 +31,31 @@ flowchart LR
   n10[("briefing_facts")]:::tbl
   n11[("briefing_pages")]:::tbl
   n12[("daily_prices")]:::tbl
-  n13[("earnings_date_fetches")]:::tbl
-  n14[("earnings_date_pubs")]:::tbl
-  n15[("pts_snapshots")]:::tbl
-  n16[("statements")]:::tbl
-  n17[("tdnet_pdf_documents")]:::tbl
-  n18[("xbrl_documents")]:::tbl
-  n19[("xbrl_filings")]:::tbl
-  n20[("xbrl_financials")]:::tbl
-  n21[("xbrl_std_items")]:::tbl
+  n13[("earnings_date_pubs")]:::tbl
+  n14[("pts_snapshots")]:::tbl
+  n15[("statements")]:::tbl
+  n16[("tdnet_pdf_documents")]:::tbl
+  n17[("xbrl_documents")]:::tbl
+  n18[("xbrl_filings")]:::tbl
+  n19[("xbrl_financials")]:::tbl
+  n20[("xbrl_std_items")]:::tbl
   n0 --> n1
   n1 -.- n12
   n1 -.- n13
   n1 -.- n14
   n1 -.- n15
-  n1 -.- n16
+  n1 -.- n18
   n1 -.- n19
   n1 -.- n20
-  n1 -.- n21
   n0 --> n2
-  n2 -.- n14
-  n2 -.- n16
+  n2 -.- n13
+  n2 -.- n15
   n0 --> n3
   n3 -.- n12
-  n3 -.- n16
+  n3 -.- n15
+  n3 -.- n18
   n3 -.- n19
   n3 -.- n20
-  n3 -.- n21
   n0 --> n4
   n4 -.- n8
   n4 -.- n9
@@ -67,9 +65,9 @@ flowchart LR
   n5 -.- n10
   n5 -.- n11
   n0 --> n6
+  n6 -.- n16
   n6 -.- n17
   n6 -.- n18
-  n6 -.- n19
   n0 --> n7
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -78,7 +76,7 @@ flowchart LR
 
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
-| `GET /api/earnings` | `earnings.js` |  | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `pts_snapshots`, `statements`, `stocks`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
+| `GET /api/earnings` | `earnings.js` |  | `daily_prices`, `earnings_date_pubs`, `pts_snapshots`, `statements`, `stocks`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `GET /api/earnings/calendar` | `earnings.js` |  | `earnings_date_pubs`, `statements`, `stocks` |
 | `GET /api/earnings/detail/{code}` | `earnings.js` |  | `daily_prices`, `statements`, `stocks`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `GET /api/stock/{code}/decks` | `earnings.js` |  | `briefing_documents`, `briefing_extracts`, `stocks` |

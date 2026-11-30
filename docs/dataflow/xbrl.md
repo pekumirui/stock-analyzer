@@ -87,7 +87,6 @@ flowchart LR
 | バッチ | 書き込み | 読み取りだけ |
 |---|---|---|
 | `jobs/xbrl/tdnet_pdf_ingest.py` | `tdnet_pdf_documents` | `statements`, `stocks`, `xbrl_documents`, `xbrl_filings` |
-| `jobs/xbrl/tdnet_xbrl_r2.py` |  | `stocks` |
 | `jobs/xbrl/xbrl_normalize.py` | `xbrl_element_mappings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items` | `edinet_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/xbrl/xbrl_parse.py` | `xbrl_contexts`, `xbrl_documents`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items` | `statements`, `stocks`, `tdnet_pdf_documents` |
 | `jobs/xbrl/xbrl_presentation.py` | `edinet_archives`, `xbrl_filings`, `xbrl_presentation_roles` | `edinet_documents` |
@@ -102,36 +101,32 @@ config:
 ---
 flowchart LR
   n0["GET /api/earnings/detail/{code}"]:::api
-  n1["GET /api/stock/filings/{filing_id}/documents/{seq}"]:::api
-  n2["GET /api/stock/pdf/{disclosure_no}"]:::api
-  n3["GET /api/stock/{code}/filings"]:::api
-  n4["GET /api/stock/{code}/financials"]:::api
-  n5[("daily_prices")]:::ext
-  n6[("statements")]:::ext
-  n7[("tdnet_pdf_documents")]:::tbl
-  n8[("xbrl_contexts")]:::tbl
-  n9[("xbrl_documents")]:::tbl
-  n10[("xbrl_elements")]:::tbl
-  n11[("xbrl_facts")]:::tbl
-  n12[("xbrl_filings")]:::tbl
-  n13[("xbrl_financials")]:::tbl
-  n14[("xbrl_presentation_roles")]:::tbl
-  n15[("xbrl_std_items")]:::tbl
+  n1["GET /api/stock/pdf/{disclosure_no}"]:::api
+  n2["GET /api/stock/{code}/filings"]:::api
+  n3["GET /api/stock/{code}/financials"]:::api
+  n4[("daily_prices")]:::ext
+  n5[("statements")]:::ext
+  n6[("tdnet_pdf_documents")]:::tbl
+  n7[("xbrl_contexts")]:::tbl
+  n8[("xbrl_documents")]:::tbl
+  n9[("xbrl_elements")]:::tbl
+  n10[("xbrl_facts")]:::tbl
+  n11[("xbrl_filings")]:::tbl
+  n12[("xbrl_financials")]:::tbl
+  n13[("xbrl_std_items")]:::tbl
+  n0 -.- n4
   n0 -.- n5
-  n0 -.- n6
+  n0 -.- n11
   n0 -.- n12
   n0 -.- n13
-  n0 -.- n15
-  n1 -.- n9
-  n2 -.- n7
+  n1 -.- n6
+  n2 -.- n6
+  n2 -.- n8
+  n2 -.- n11
   n3 -.- n7
   n3 -.- n9
-  n3 -.- n12
-  n4 -.- n8
-  n4 -.- n10
-  n4 -.- n11
-  n4 -.- n12
-  n4 -.- n14
+  n3 -.- n10
+  n3 -.- n11
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -141,10 +136,9 @@ flowchart LR
 | API | 書き込み | 読み取りだけ |
 |---|---|---|
 | `GET /api/earnings/detail/{code}` |  | `daily_prices`, `statements`, `stocks`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
-| `GET /api/stock/filings/{filing_id}/documents/{seq}` |  | `xbrl_documents` |
 | `GET /api/stock/pdf/{disclosure_no}` |  | `tdnet_pdf_documents` |
 | `GET /api/stock/{code}/filings` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
-| `GET /api/stock/{code}/financials` |  | `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
+| `GET /api/stock/{code}/financials` |  | `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 
 ## テーブル
 
@@ -163,7 +157,7 @@ flowchart LR
 ### xbrl_documents
 
 - 書き込み: `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/xbrl/tdnet_pdf_ingest.py`, `GET /api/stock/filings/{filing_id}/documents/{seq}`, `GET /api/stock/{code}/filings`
+- 読み取りだけ: `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/xbrl/tdnet_pdf_ingest.py`, `GET /api/stock/{code}/filings`
 
 ### xbrl_element_mappings
 
@@ -172,8 +166,8 @@ flowchart LR
 
 ### xbrl_elements
 
-- 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/migrate.py（共通・運用）`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/xbrl/xbrl_normalize.py`, `GET /api/stock/{code}/financials`
+- 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`
+- 読み取りだけ: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/migrate.py（共通・運用）`, `jobs/xbrl/xbrl_normalize.py`, `GET /api/stock/{code}/financials`
 
 ### xbrl_facts
 
@@ -208,7 +202,7 @@ flowchart LR
 ### xbrl_presentation_roles
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`, `jobs/xbrl/xbrl_presentation.py`
-- 読み取りだけ: `GET /api/stock/{code}/financials`
+- 読み取りだけ: （観測なし）
 
 ### xbrl_segments
 

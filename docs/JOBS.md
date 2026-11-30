@@ -16,11 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-<<<<<<< HEAD
-| [共通・運用](jobs/gen/common.md) | `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `golden_db`, `migrate`, `rebuild_daily_prices` |
-=======
-| [共通・運用](jobs/gen/common.md) | `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `migrate`, `migrate_r2_share`, `rebuild_daily_prices` |
->>>>>>> chore/KAB-641
+| [共通・運用](jobs/gen/common.md) | `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 

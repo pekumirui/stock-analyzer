@@ -58,8 +58,7 @@ flowchart LR
   n30[("xbrl_facts")]:::tbl
   n31[("xbrl_filings")]:::tbl
   n32[("xbrl_financials")]:::tbl
-  n33[("xbrl_presentation_roles")]:::tbl
-  n34[("xbrl_std_items")]:::tbl
+  n33[("xbrl_std_items")]:::tbl
   n3 --> n5
   n5 -.- n20
   n4 --> n6
@@ -67,7 +66,7 @@ flowchart LR
   n6 -.- n25
   n6 -.- n31
   n6 -.- n32
-  n6 -.- n34
+  n6 -.- n33
   n4 --> n7
   n7 -.- n14
   n7 -.- n15
@@ -85,7 +84,6 @@ flowchart LR
   n10 -.- n29
   n10 -.- n30
   n10 -.- n31
-  n10 -.- n33
   n2 --> n11
   n11 -.- n21
   n11 -.- n22
@@ -108,7 +106,7 @@ flowchart LR
 | `GET /api/stock/{code}/decks` | `stock.js` |  | `briefing_documents`, `briefing_extracts`, `stocks` |
 | `GET /api/stock/{code}/decks/{key}` | `stock-deck.js` |  | `briefing_documents`, `briefing_extracts`, `briefing_facts`, `briefing_pages` |
 | `GET /api/stock/{code}/filings` | `stock.js` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
-| `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
+| `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
 | `GET /api/stocks/search` | `stock.js` |  | `stocks` |
