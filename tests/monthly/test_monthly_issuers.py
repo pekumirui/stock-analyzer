@@ -239,13 +239,13 @@ def test_ingest_touch_only_on_change() -> None:
         r = c.post(f"/api/v1/tables/{code}/ingest", json={
             "months": [4, 5], "rows": rows, "as_of": "2026-08-05",
         })
-        _expect(r, 200, f"ingest {values!r}")
+        _expect(r, 400 if values is None else 200, f"ingest {values!r}")
 
     post(None)
     db = SessionLocal()
     try:
         if db.get(MonthlyIssuer, code) is not None:
-            _fail("rows=[] probe must not create monthly_issuers")
+            _fail("rejected rows=[] must not create monthly_issuers")
     finally:
         db.close()
 
@@ -271,7 +271,7 @@ def test_ingest_touch_only_on_change() -> None:
         _fail("changed value must be 新着")
 
     _set_ingested_at(code, old)
-    post({"5": None})
+    post({"4": 101.0, "5": None})
     if _issuer_row(c, code)["ingested_today"] is not True:
         _fail("deleted cell must be 新着")
 

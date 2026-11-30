@@ -9,6 +9,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.monthly.ingest import plan_column_years
 
 ELEMENT = "売上高"
 MAX_COLUMNS = 13
@@ -124,6 +125,22 @@ def api_mismatches(cases: list[Table]) -> list[str]:
                 got = f"{r.status_code} {r.json()['error']['code']}"
             bad.append(f"{t} {'null-tail' if null_tail else 'keyed'}: want years={t.years} got {got}")
     return _report(bad)
+
+
+def plan_mismatches(cases: list[Table]) -> list[str]:
+    bad: list[str] = []
+    for t in cases:
+        _layout, mapping = plan_column_years(t.months, t.fy_end_month, t.as_of, last_value_col=t.last_value)
+        got = [y for _m, y in mapping]
+        if got != t.years:
+            bad.append(f"{t}: want years={t.years} got {got}")
+    return _report(bad)
+
+
+def test_every_table_takes_its_years_from_the_rightmost_column_with_a_value() -> None:
+    cases = list(tables(lags=(0, 1, 2), widths=tuple(range(1, MAX_COLUMNS + 1))))
+    assert len(cases) == 12 * 3 * 2 * sum(range(1, MAX_COLUMNS + 1))
+    assert plan_mismatches(cases) == []
 
 
 def test_an_ingested_full_table_takes_its_years_from_the_rightmost_column_with_a_value() -> None:
