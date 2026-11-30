@@ -1784,7 +1784,7 @@ def test_washhouse_past_year_as_of_from_row_dates() -> None:
     sys.path.insert(0, str(ROOT))
     from app.monthly.ingest import plan_column_years
 
-    _layout, mapping = plan_column_years(got["months"], 12, date(2024, 12, 31))
+    _layout, mapping = plan_column_years(got["months"], 12, date(2024, 12, 31), last_value_col=len(got["months"]) - 1)
     years = dict(mapping)
     if years.get(1) != 2024 or years.get(12) != 2024:
         _fail(f"6537 fy2024 calendar years {mapping}")
@@ -2747,7 +2747,7 @@ def test_7522_fy2025_q4_months_map_to_2026() -> None:
     sys.path.insert(0, str(ROOT))
     from app.monthly.ingest import plan_column_years
 
-    _layout, mapping = plan_column_years(got["months"], 3, date(2026, 3, 31))
+    _layout, mapping = plan_column_years(got["months"], 3, date(2026, 3, 31), last_value_col=len(got["months"]) - 1)
     years = dict(mapping)
     if any(years[m] != 2026 for m in (1, 2, 3)):
         _fail(f"jan-mar not 2026 {mapping}")

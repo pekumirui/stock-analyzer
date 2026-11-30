@@ -177,7 +177,7 @@ def test_tiny_grid_years_and_trailing() -> None:
     names = [r["element"] for r in payload["rows"]]
     if "受注トレンド" in names:
         _fail("derived 受注トレンド must be omitted")
-    layout, mapping = plan_column_years(months, 3, date(2024, 9, 2))
+    layout, mapping = plan_column_years(months, 3, date(2024, 9, 2), last_value_col=len(months) - 1)
     if layout != "calendar":
         _fail(f"tiny 2024 Jan-Aug should be calendar, got {layout}")
     if mapping[-1] != (8, 2024) or mapping[0] != (1, 2024):
@@ -281,7 +281,7 @@ def test_fixture_spots() -> None:
         _fail(f"months start/end {months[0]} {months[-1]} n={len(months)}")
     if len(months) != 32:
         _fail(f"2024-01..2026-08 should be 32 months, got {len(months)}")
-    layout, mapping = plan_column_years(months, 3, date(2026, 9, 2))
+    layout, mapping = plan_column_years(months, 3, date(2026, 9, 2), last_value_col=len(months) - 1)
     if layout != "partial":
         _fail(f"multi-year wrap should be partial, got {layout}")
     if mapping[0] != (1, 2024) or mapping[3] != (4, 2024):
@@ -436,7 +436,7 @@ def test_7606_fixture() -> None:
         _fail("7606 全社 canonicalize")
     if canonicalize_element_label("小売＋ネット通販 既存店 客数", "yoy_index") != "小売＋ネット通販 既存 客数(前年比)":
         _fail("7606 既存 客数 canonicalize")
-    layout, mapping = plan_column_years(payload["months"], 3, date(2026, 9, 2))
+    layout, mapping = plan_column_years(payload["months"], 3, date(2026, 9, 2), last_value_col=len(payload["months"]) - 1)
     if mapping[0] != (4, 2026) or mapping[-1] != (8, 2026):
         _fail(f"7606 mapping {layout} {mapping}")
 

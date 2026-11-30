@@ -435,7 +435,7 @@ monthly_get_doc の文書を直して丸ごと返す。localhost:8000 の PUT /a
 
 `mcp/log_mcp.py` `tool_monthly_ingest`
 
-PDF月次を暦年に割り当てて登録。localhost:8000 の POST /api/v1/tables/{code}/ingest。year は渡さない（決算の事業年度末から決める）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
+PDF月次を暦年に割り当てて登録。localhost:8000 の POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
