@@ -11,6 +11,7 @@ _NODE = r"""
 global.$ = () => ({innerHTML: "", textContent: "", hidden: false});
 global.document = {querySelectorAll(){ return []; }};
 global.fmt = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("ja-JP", {maximumFractionDigits: d, minimumFractionDigits: d});
+global.periodMarks = require(require("path").join(require("path").dirname(process.argv[1]), "api.js")).periodMarks;
 const fs = require(process.argv[1]);
 const d = JSON.parse(process.argv[2]);
 console.log(JSON.stringify({
@@ -21,6 +22,7 @@ console.log(JSON.stringify({
   mixed: fs.fsTableHtml(JSON.parse(process.argv[4])),
   mixedMeta: fs.fsMeta(JSON.parse(process.argv[4])),
   standards: fs.fsTableHtml(JSON.parse(process.argv[5])),
+  standardsLegend: fs.fsLegendHtml(JSON.parse(process.argv[5])),
   deep: fs.fsTableHtml(JSON.parse(process.argv[6])),
   earlier: fs.fsEarlierHtml({...d, cumulative: true, earlier: [JSON.parse(process.argv[3])]}),
   noEarlier: fs.fsEarlierHtml(d),
@@ -85,9 +87,9 @@ MIXED = {**PAYLOAD, "consolidated": None, "basis": "連結・個別", "periods":
 ]}
 
 
-STANDARDS = {**PAYLOAD, "accounting_standards": ["IFRS", "JPGAAP"], "periods": [
+STANDARDS = {**PAYLOAD, "accounting_standards": ["IFRS", "JPGAAP", "USGAAP"], "periods": [
     PAYLOAD["periods"][0], {**PAYLOAD["periods"][1], "accounting_standard": "IFRS"},
-    {**PAYLOAD["periods"][2], "accounting_standard": "IFRS"},
+    {**PAYLOAD["periods"][2], "accounting_standard": "USGAAP", "irregular": True},
 ]}
 
 
@@ -246,12 +248,17 @@ def test_single_columns_are_marked_and_edge_is_drawn() -> None:
     assert "fs-basis" not in r["html"] and "fs-edge" not in r["html"]
 
 
-def test_standard_is_shown_in_the_header_only_when_columns_differ() -> None:
+def test_period_headers_mark_ifrs_us_gaap_and_irregular_periods() -> None:
     r = _run()
     ths = re.findall(r"<th[^>]*>.*?</th>", r["standards"].split("<tbody>", 1)[0])
-    assert '<span class="g fs-src fs-std">日本基準</span></th>' in ths[1]
-    assert '<span class="g fs-src fs-std">IFRS</span></th>' in ths[2] and "IFRS</span></th>" in ths[3]
-    assert "fs-std" not in r["html"] and "fs-std" not in r["mixed"]
+    marks = [re.findall(r'<span class="qb (qb-std|qb-irr)"[^>]*>([^<]*)</span>', th) for th in ths[1:]]
+    assert marks == [[], [("qb-std", "I")], [("qb-std", "S"), ("qb-irr", "変")]]
+    assert "qb-std" not in r["html"] and "qb-irr" not in r["html"]
+    assert "米国基準 / 変則決算" in ths[3]
+    legend = r["standardsLegend"]
+    assert '<span class="qb qb-std" title="IFRS">I</span> = IFRSの期' in legend
+    assert '<span class="qb qb-std" title="米国基準">S</span> = 米国基準の期' in legend
+    assert "変</span> = 決算期変更などで、前年同期と期間が違う期" in legend
 
 
 def test_heading_rows_of_any_depth_and_indented_rows() -> None:

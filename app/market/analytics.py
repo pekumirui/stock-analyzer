@@ -9,7 +9,7 @@ from sqlalchemy import func, select, text, tuple_
 from sqlalchemy.orm import Session, defer
 
 from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES
-from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock
+from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock, XbrlFiling
 from ..db import WRITE_CHUNK_SIZE, upsert
 from .ingest import _f
 from .intraday import first_trades
@@ -714,7 +714,9 @@ def single_span(hist: list[Statement], s: Statement, tol_days: int) -> tuple[dat
         return cumulative_span(s)
     pq = prev_quarter(s.fiscal_year_end, s.type_of_period)
     prev = find_statement(hist, pq[0], pq[1], tol_days) if pq else None
-    return (prev.period_end, s.period_end) if prev is not None and prev.period_end and s.period_end else None
+    if prev is None or prev.period_start != s.period_start or not prev.period_end or not s.period_end:
+        return None
+    return prev.period_end, s.period_end
 
 
 def spans_differ(cur: tuple[date, date] | None, prev: tuple[date, date] | None) -> bool:
@@ -726,10 +728,61 @@ def same_period_last_year(s: Statement, ly: Statement | None) -> Statement | Non
     return None if ly is None or spans_differ(cumulative_span(s), cumulative_span(ly)) else ly
 
 
+def single_spans_differ(hist: list[Statement], s: Statement, ly: Statement | None, tol_days: int) -> bool:
+    return ly is not None and spans_differ(single_span(hist, s, tol_days), single_span(hist, ly, tol_days))
+
+
 def single_last_year(hist: list[Statement], s: Statement, ly: Statement | None, tol_days: int) -> dict | None:
-    if ly is None or spans_differ(single_span(hist, s, tol_days), single_span(hist, ly, tol_days)):
+    if ly is None or single_spans_differ(hist, s, ly, tol_days):
         return None
     return single_from(hist, ly, tol_days)
+
+
+def last_year_row(hist: list[Statement], s: Statement, tol_days: int) -> Statement | None:
+    return find_statement(hist, shift_year(s.fiscal_year_end, -1), s.type_of_period, tol_days)
+
+
+def irregular(s: Statement, ly: Statement | None) -> bool:
+    return ly is not None and same_period_last_year(s, ly) is None
+
+
+STANDARD_OF_DOCUMENT = (("_IFRS", "IFRS"), ("_US", "USGAAP"), ("_JP", "JPGAAP"), ("_REIT", "JPGAAP"))
+FOREIGN_DOCUMENT = "_Foreign"
+FOREIGN_UNKNOWN = "FOREIGN"
+
+
+def accounting_standard(s: Statement) -> str | None:
+    doc = s.type_of_document or ""
+    if doc.endswith(FOREIGN_DOCUMENT):
+        return getattr(s, "foreign_standard", None) or FOREIGN_UNKNOWN
+    return next((std for suffix, std in STANDARD_OF_DOCUMENT if doc.endswith(suffix)), None)
+
+
+def attach_foreign_standards(db: Session, stmts: list[Statement]) -> None:
+    foreign = [s for s in stmts if (s.type_of_document or "").endswith(FOREIGN_DOCUMENT) and s.period_end]
+    if not foreign:
+        return
+    filings = (db.query(XbrlFiling.code, XbrlFiling.doc_id, XbrlFiling.fiscal_year_end, XbrlFiling.submitted_at,
+                        XbrlFiling.accounting_standard)
+               .filter(XbrlFiling.code.in_({s.code for s in foreign}), XbrlFiling.parse_status == "parsed",
+                       XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
+               .order_by(XbrlFiling.submitted_at.desc()).all())
+    for s in foreign:
+        own = [f for f in filings if f.code == s.code]
+        if own:
+            s.foreign_standard = min(own, key=lambda f: ((f.doc_id or "")[-14:] != s.disclosure_no,
+                                                         abs((f.fiscal_year_end - s.period_end).days))).accounting_standard
+
+
+def irregular_period_ends(db: Session, code: str) -> set[date]:
+    tol = EP["fy_match_tol_days"]
+    hist = (db.query(Statement).options(defer(Statement.raw_json))
+            .filter(Statement.code == code, Statement.type_of_document.contains("FinancialStatements"))
+            .order_by(Statement.disclosed_date, Statement.disclosure_no).all())
+    keys = {(s.fiscal_year_end, s.type_of_period) for s in hist if s.fiscal_year_end}
+    shown = [find_statement(hist, fy_end, period, tol) for fy_end, period in keys]
+    return {s.period_end for s in shown
+            if s is not None and s.period_end and irregular(s, last_year_row(hist, s, tol))}
 
 
 def qoq_map(hist: list[Statement], stmt: Statement, tol_days: int) -> dict | None:
@@ -790,12 +843,14 @@ def calendar_label(fy_end: date | None, period: str | None = None,
 
 def _row(fy_end: date | None, period: str | None, kind: str,
          values: dict, growth: dict | None, quarterly: bool = False,
-         disclosed: date | None = None) -> dict:
+         disclosed: date | None = None, of: Statement | None = None, odd: bool = False) -> dict:
     return {"label": period_label(fy_end, period, quarterly),
             "range": calendar_label(fy_end, period, quarterly), "kind": kind,
             "fiscal_year_end": fy_end.isoformat() if fy_end else None,
             "period": period,
             "disclosed_date": disclosed.isoformat() if disclosed else None,
+            "accounting_standard": accounting_standard(of) if of is not None else None,
+            "irregular": odd,
             "values": values, "growth": growth}
 
 
@@ -831,15 +886,17 @@ def cumulative_rows(hist: list[Statement], stmt: Statement, years: int, tol_days
         s = find_statement(hist, shift_year(fy_end, -back), period, tol_days)
         if s is None:
             continue
-        ly = same_period_last_year(s, find_statement(hist, shift_year(s.fiscal_year_end, -1), period, tol_days))
+        found = last_year_row(hist, s, tol_days)
+        ly = same_period_last_year(s, found)
         rows.append(_row(s.fiscal_year_end, period, "actual", metrics(s),
                          growth_map(metrics(s), metrics(ly) if ly else None),
-                         disclosed=s.disclosed_date))
+                         disclosed=s.disclosed_date, of=s, odd=irregular(s, found)))
     prev_fy_end = shift_year(fy_end, -1)
-    ly = same_period_last_year(stmt, find_statement(hist, prev_fy_end, period, tol_days))
+    found = last_year_row(hist, stmt, tol_days)
+    ly = same_period_last_year(stmt, found)
     rows.append(_row(fy_end, period, "actual_current", metrics(stmt),
                      growth_map(metrics(stmt), metrics(ly) if ly else None),
-                     disclosed=stmt.disclosed_date))
+                     disclosed=stmt.disclosed_date, of=stmt, odd=irregular(stmt, found)))
 
     if period in ("FY", "4Q"):
         nx_end, f2, fyf = next_year_forecast(stmt)
@@ -867,7 +924,8 @@ def cumulative_rows(hist: list[Statement], stmt: Statement, years: int, tol_days
                          disclosed=stmt.disclosed_date))
     if prev_fy is not None:
         rows.append(_row(prev_fy.fiscal_year_end, None, "actual_fy_prev", metrics(prev_fy), None,
-                         disclosed=prev_fy.disclosed_date))
+                         disclosed=prev_fy.disclosed_date, of=prev_fy,
+                         odd=irregular(prev_fy, last_year_row(hist, prev_fy, tol_days))))
     return rows
 
 
@@ -916,11 +974,10 @@ def quarterly_rows(hist: list[Statement], stmt: Statement, n: int, tol_days: int
         first = False
         cur = single_from(hist, s, tol_days)
         if cur is not None:
-            ly = single_last_year(hist, s, find_statement(hist, shift_year(s.fiscal_year_end, -1), period, tol_days),
-                                  tol_days)
-            disc = s.disclosed_date if s is not None else None
-            rows.append(_row(fy_end, period, "single", cur, growth_map(cur, ly),
-                             quarterly=True, disclosed=disc))
+            found = last_year_row(hist, s, tol_days)
+            rows.append(_row(fy_end, period, "single", cur, growth_map(cur, single_last_year(hist, s, found, tol_days)),
+                             quarterly=True, disclosed=s.disclosed_date, of=s,
+                             odd=single_spans_differ(hist, s, found, tol_days)))
         cursor = prev_quarter(fy_end, period)
     rows.reverse()
     return rows
@@ -950,6 +1007,7 @@ def earnings_detail(db: Session, stmt: Statement) -> dict:
     hist = statement_history(db, stmt.code, stmt.disclosed_date,
                              366 * (EP["cum_history_years"] + 1))
     attach_gross_profit(db, hist if stmt in hist else [*hist, stmt])
+    attach_foreign_standards(db, hist if stmt in hist else [*hist, stmt])
     stmt = current_statement(hist, stmt)
     cum = cumulative_rows(hist, stmt, EP["cum_history_years"], tol)
     qtr = quarterly_rows(hist, stmt, EP["single_history_quarters"], tol)

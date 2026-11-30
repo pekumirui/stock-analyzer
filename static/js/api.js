@@ -45,3 +45,12 @@ function fmtSector(sector){
   const s = String(sector || "").replace(/業$/, "");
   return Array.from(s).slice(0, 5).join("");
 }
+const PERIOD_STANDARD_MARK = {IFRS: ["I", "IFRS"], USGAAP: ["S", "米国基準"],
+  FOREIGN: ["外", "外国会社の短信（XBRL が無く会計基準が分からない）"]};
+const PERIOD_IRREGULAR_TIP = "変則決算: 前年同期の期が 1 年前の同じ期間を覆わない（決算期変更など）";
+function periodMarks(standard, irregular){
+  const std = PERIOD_STANDARD_MARK[standard];
+  return (std ? `<span class="qb qb-std" title="${std[1]}">${std[0]}</span>` : "")
+    + (irregular ? `<span class="qb qb-irr" title="${PERIOD_IRREGULAR_TIP}">変</span>` : "");
+}
+if(typeof module !== "undefined" && module.exports) module.exports = {periodMarks};

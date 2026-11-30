@@ -546,6 +546,9 @@
                        border-color:var(--border) var(--border) var(--panel); }
   .qb { display:inline-block; font-size:10px; padding:0 5px; border-radius:3px; background:var(--row); color:var(--sub); vertical-align:middle; }
   table.fin .g .qb { margin-left:0; }
+  table.fin .g .qb + .qb { margin-left:3px; }
+  .qb-std { color:#475569; background:#e2e8f0; font-weight:600; }
+  .qb-irr { color:#b45309; background:#fef3c7; font-weight:600; }
   .qb-1Q { color:#c48a00; }
   .qb-2Q { color:#1b8a5a; }
   .qb-3Q { color:#0077b6; }

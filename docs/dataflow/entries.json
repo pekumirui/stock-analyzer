@@ -726,6 +726,7 @@
    "kind": "api",
    "domain": "xbrl",
    "rw": {
+    "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",
     "xbrl_elements": "R",

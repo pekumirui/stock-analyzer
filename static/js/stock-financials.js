@@ -73,16 +73,16 @@ function fsStdName(s){
   return FS_STD[s] || s || "";
 }
 
-function fsHeadCell(p, mixed, mark, stds){
+function fsHeadCell(p, mixed, mark){
   const [pt, cls] = FS_PT[p.period_type] || [p.period_type || "", ""];
   const single = mixed && p.consolidated === false;
   const tip = [p.period_end, pt, single ? "個別" : "", `出どころ ${p.source_label || fsSourceLabel(p.source)}`,
-    p.submitted_at ? `提出 ${p.submitted_at}` : "", p.doc_id || "", fsStdName(p.accounting_standard)]
+    p.submitted_at ? `提出 ${p.submitted_at}` : "", p.doc_id || "", fsStdName(p.accounting_standard),
+    p.irregular ? "変則決算" : ""]
     .filter(Boolean).join(" / ");
   const badge = single ? `<span class="qb fs-basis">個別</span>` : "";
-  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}</span>`
-    + `<span class="g fs-src">${fsEsc(p.source_label || fsSourceLabel(p.source))}</span>`
-    + (stds ? `<span class="g fs-src fs-std">${fsEsc(fsStdName(p.accounting_standard))}</span>` : "") + `</th>`;
+  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular)}</span>`
+    + `<span class="g fs-src">${fsEsc(p.source_label || fsSourceLabel(p.source))}</span></th>`;
 }
 
 function fsMeta(d, view){
@@ -131,10 +131,9 @@ function fsTableHtml(d){
   const ps = d.periods;
   const mixed = d.consolidated == null;
   const marks = fsColMarks(ps);
-  const stds = new Set(ps.map(p => p.accounting_standard).filter(Boolean)).size > 1;
   const head = d.quarter ? "科目（3か月単独）" : d.cumulative ? "科目（累計）" : "科目";
   let h = `<thead><tr><th class="l">${head}</th>`
-    + `${ps.map((p, i) => fsHeadCell(p, mixed, marks[i], stds)).join("")}</tr></thead><tbody>`;
+    + `${ps.map((p, i) => fsHeadCell(p, mixed, marks[i])).join("")}</tr></thead><tbody>`;
   let at = [];
   for(const r of d.rows){
     const heads = r.heads || [];
@@ -176,6 +175,11 @@ function fsLegendHtml(d){
   }
   if(pdf) items.push(`<span class="qb fs-pdf">PDFのみ</span> = XBRL の科目に対応が付かなかった短信 PDF の行`);
   if(single) items.push(`<span class="qb fs-basis">個別</span> = 連結の無い期を個別で出した列（縦線が連結との境目）`);
+  const ps = tables.flatMap(t => t.periods);
+  for(const std of ["IFRS", "USGAAP"]){
+    if(ps.some(p => p.accounting_standard === std)) items.push(`${periodMarks(std, false)} = ${fsStdName(std)}の期`);
+  }
+  if(ps.some(p => p.irregular)) items.push(`${periodMarks(null, true)} = 決算期変更などで、前年同期と期間が違う期`);
   return items.map(h => `<span class="fs-lg">${h}</span>`).join("");
 }
 
