@@ -113,6 +113,44 @@ short_debt:
 lease_current:
   - LeaseObligationsCL
   - LeaseLiabilitiesCLIFRS
+income_taxes_payable:
+  - { name: IncomeTaxesPayable, parts: [income_taxes] }
+  - { name: IncomeTaxesPayableCLIFRS, parts: [ifrs_income_taxes] }
+contract_liabilities:
+  - { name: ContractLiabilities, parts: [contract] }
+  - { name: AdvancesReceived, parts: [advances] }
+  - { name: AdvancesReceivedOnUncompletedConstructionContractsCNS, parts: [construction] }
+  - { name: AdvancesReceivedOnUncompletedContracts, parts: [uncompleted] }
+  - { name: UnearnedRevenue, parts: [unearned] }
+  - { name: ContractLiabilitiesCLIFRS, parts: [ifrs_contract] }
+  - { name: AdvancesReceivedCLIFRS, parts: [ifrs_advances] }
+current_provisions:
+  - ProvisionCL
+  - ProvisionsCLIFRS
+  - { name: ProvisionForBonuses, parts: [ProvisionForBonuses] }
+  - { name: ProvisionForDirectorsBonuses, parts: [ProvisionForDirectorsBonuses] }
+  - { name: ProvisionForProductWarranties, parts: [ProvisionForProductWarranties] }
+  - { name: ProvisionForShareholderBenefitProgramCL, parts: [ProvisionForShareholderBenefitProgramCL] }
+  - { name: ProvisionForLossOnConstructionContracts, parts: [ProvisionForLossOnConstructionContracts] }
+  - { name: ProvisionForLossOnOrderReceivedCL, parts: [ProvisionForLossOnOrderReceivedCL] }
+  - { name: ProvisionForPointCardCertificatesCL, parts: [ProvisionForPointCardCertificatesCL] }
+  - { name: OtherProvisionCL, parts: [OtherProvisionCL] }
+  - { name: ProvisionForShareBasedRemunerationCL, parts: [ProvisionForShareBasedRemunerationCL] }
+  - { name: ProvisionForLossOnStoreClosing, parts: [ProvisionForLossOnStoreClosing] }
+  - { name: ProvisionForLossOnDisasterCL, parts: [ProvisionForLossOnDisasterCL] }
+  - { name: ProvisionForShareBasedRemunerationForDirectorsAndOtherOfficersCL, parts: [ProvisionForShareBasedRemunerationForDirectorsAndOtherOfficersCL] }
+  - { name: ProvisionForShareBasedPaymentsCL, parts: [ProvisionForShareBasedPaymentsCL] }
+  - { name: ProvisionForBusinessStructureImprovementCL, parts: [ProvisionForBusinessStructureImprovementCL] }
+  - { name: ProvisionForEnvironmentalMeasuresCL, parts: [ProvisionForEnvironmentalMeasuresCL] }
+  - { name: ProvisionForLossOnLiquidationOfSubsidiariesAndAffiliatesCL, parts: [ProvisionForLossOnLiquidationOfSubsidiariesAndAffiliatesCL] }
+  - { name: ProvisionForLossOnBusinessLiquidationCL, parts: [ProvisionForLossOnBusinessLiquidationCL] }
+  - { name: ProvisionForSalesPromotionExpenses, parts: [ProvisionForSalesPromotionExpenses] }
+  - { name: ProvisionForConstructionWarrantiesVES, parts: [ProvisionForConstructionWarrantiesVES] }
+  - { name: ProvisionForLossOnConstructionContractsVES, parts: [ProvisionForLossOnConstructionContractsVES] }
+  - { name: ProvisionForContingentLossCL, parts: [ProvisionForContingentLossCL] }
+  - { name: ProvisionForLossOnInterestRepaymentCL, parts: [ProvisionForLossOnInterestRepaymentCL] }
+  - { name: ProvisionForConstructionWarrantiesForVesselVES, parts: [ProvisionForConstructionWarrantiesForVesselVES] }
+  - { name: ProvisionForLossOnBusinessOfSubsidiariesAndAffiliatesCL, parts: [ProvisionForLossOnBusinessOfSubsidiariesAndAffiliatesCL] }
 current_liabilities:
   - CurrentLiabilities
   - TotalCurrentLiabilitiesIFRS
@@ -132,6 +170,16 @@ long_debt:
 lease_noncurrent:
   - LeaseObligationsNCL
   - LeaseLiabilitiesNCLIFRS
+retirement_benefits:
+  - { name: NetDefinedBenefitLiability, parts: [defined_benefit] }
+  - { name: ProvisionForRetirementBenefits, parts: [retirement_provision] }
+  - { name: RetirementBenefitLiabilityNCLIFRS, parts: [ifrs_retirement] }
+deferred_tax_liabilities:
+  - { name: DeferredTaxLiabilities, parts: [deferred_tax] }
+  - { name: DeferredTaxLiabilitiesForLandRevaluation, parts: [land_revaluation] }
+  - { name: DeferredTaxLiabilitiesIFRS, parts: [ifrs_deferred_tax] }
+asset_retirement_obligations:
+  - AssetRetirementObligationsNCL
 noncurrent_liabilities:
   - NoncurrentLiabilities
   - NonCurrentLabilitiesIFRS

@@ -38,28 +38,27 @@ is_fixed_db() {
   [[ "$(.venv/bin/python -c 'import sqlite3; print(sqlite3.connect("stock.db").execute("PRAGMA user_version").fetchone()[0])')" != "0" ]]
 }
 
-if [[ ! -f stock.db && "${STOCK_DB:-golden}" == "prod" ]]; then
-  echo "STOCK_DB=prod なので本番から ${STOCK_CODES:-（STOCK_CODES が空）} を切り出す"
-  if [[ -z "${STOCK_CODES:-}" ]] || ! ./run.sh prod "${STOCK_CODES}"; then
-    echo "本番から切り出せなかったのでゴールデンデータで作る" >&2
+STOCK_CODES="${STOCK_CODES:-60980,87660,68610,44930,29140,87250,45020,74530,86300,63230,78320,91040,52460,91010,35630,72030,83060,99840,65010,68570,83160,80350,99830,67580,285A0,84110,80010,80580,89510,30880,60360,78230,30860,27020,75320,82670,98430,26780,27820,14190,21540,26740,141A0,18780}"
+
+if [[ ! -f stock.db && "${STOCK_DB:-prod}" == "prod" ]]; then
+  echo "本番から ${STOCK_CODES} を切り出す（STOCK_DB=full で backfill）"
+  if ! ./run.sh prod "${STOCK_CODES}"; then
+    echo "本番から切り出せなかったので stock.db なしで進める（読み取りの鍵が要る。deploy/README.md「本番の読み取り」）" >&2
     rm -f stock.db
   fi
 fi
 
 if [[ ! -f stock.db ]]; then
-  if [[ "${STOCK_DB:-golden}" == "full" ]]; then
+  if [[ "${STOCK_DB:-prod}" == "full" ]]; then
     if [[ -z "${JQUANTS_API_KEY:-}" ]]; then
       echo "STOCK_DB=full には JQUANTS_API_KEY が要る" >&2
       exit 1
     fi
     echo "STOCK_DB=full なので backfill 2"
     ./run.sh backfill 2
-  else
-    echo "stock.db が無いのでゴールデンデータで作る（STOCK_DB=full で backfill）"
-    ./run.sh golden
   fi
 elif is_fixed_db; then
-  echo "ゴールデンデータか本番の切り出しの DB なので日次 batch は回さない"
+  echo "本番の切り出しの DB なので日次 batch は回さない"
 elif [[ -n "${JQUANTS_API_KEY:-}" ]]; then
   echo "stock.db があるので日次 batch だけ回す"
   ./run.sh batch || echo "batch skipped"
@@ -67,6 +66,6 @@ else
   echo "JQUANTS_API_KEY が無いので stock.db は触らない"
 fi
 
-if [[ -f stock.db && "${STOCK_DB:-golden}" != "prod" ]]; then
+if [[ -f stock.db && "${STOCK_DB:-prod}" != "prod" ]]; then
   bash .cursor/sync-monthly-from-vps.sh
 fi
