@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal, Sequence, TypedDict
 
 from app.config import ISSUER_ALIASES_PATH, ISSUER_METRICS_PATH, MONTHLY_ROW_ORDER_PATH, MONTHLY_VOCAB_PATH
-from app.monthly.calendar import anchor_year as _anchor_year
+from app.monthly.calendar import column_years
 
 MONTHLY_UNITS = ("number", "yoy_index", "yoy_pct")
 _YOY_UNITS = frozenset({"yoy_index", "yoy_pct"})
@@ -1411,104 +1411,47 @@ def _fiscal_start_month(fy_end_month: int) -> int:
     return (fy_end_month % 12) + 1
 
 
-def _current_fy_end_year(fy_end_month: int, as_of: date) -> int:
-    if as_of.month == _fiscal_start_month(fy_end_month):
-        if fy_end_month < as_of.month:
-            return as_of.year
-        return as_of.year - 1
-    return as_of.year
-
-
-def _anchor_year_for_fy(last_month: int, fy_end_month: int, as_of: date) -> int:
-    fy_end_year = _current_fy_end_year(fy_end_month, as_of)
-    if last_month <= fy_end_month:
-        return fy_end_year
-    if as_of.month > fy_end_month:
-        return fy_end_year
-    return fy_end_year - 1
-
-
-def _future_column(
-    mapping: Sequence[tuple[int, int]],
-    as_of: date,
-) -> tuple[int, int] | None:
-    future: tuple[int, int] | None = None
-    for month, year in mapping:
-        if (year, month) > (as_of.year, as_of.month):
-            future = (month, year)
-    return future
-
-
-def _reject_future_columns(
-    mapping: Sequence[tuple[int, int]],
-    as_of: date,
-    *,
-    layout: str,
-    fy_end_month: int,
-) -> None:
-    future = _future_column(mapping, as_of)
-    if future is None:
-        return
-    if layout == "fiscal" and as_of.month <= fy_end_month:
-        return
-    month, year = future
-    raise MonthlyIngestError(
-        400,
-        "FUTURE_COLUMN",
-        f"{year}年{month}月の列は as_of {as_of.isoformat()} より未来です。",
-        extra={"month": month, "year": year, "as_of": as_of.isoformat()},
-    )
-
-
 def _assign_years(
     months: Sequence[int],
     as_of: date,
-    *,
-    fy_end_month: int | None = None,
+    last_value_col: int,
 ) -> list[tuple[int, int]]:
-    if fy_end_month is None:
-        year = _anchor_year(months[-1], as_of)
-    else:
-        year = _anchor_year_for_fy(months[-1], fy_end_month, as_of)
-    years: list[int] = [0] * len(months)
-    years[-1] = year
-    for i in range(len(months) - 2, -1, -1):
-        if months[i] > months[i + 1]:
-            year -= 1
-        years[i] = year
-    return list(zip(months, years))
+    out = [(month, year) for year, month in column_years(months[: last_value_col + 1], as_of)]
+    year = out[-1][1]
+    for prev, month in zip(months[last_value_col:], months[last_value_col + 1:]):
+        if month < prev:
+            year += 1
+        out.append((month, year))
+    return out
 
 
 def plan_column_years(
     months: Sequence[int],
     fy_end_month: int,
     as_of: date,
+    *,
+    last_value_col: int,
 ) -> tuple[str, list[tuple[int, int]]]:
     if not months:
         raise MonthlyIngestError(400, "INVALID_PARAM", "months は1〜12の整数の配列です。")
-    start = months[0]
     if _is_calendar_layout(months):
         layout = "calendar"
-        mapping = _assign_years(months, as_of)
-    elif start == _fiscal_start_month(fy_end_month):
+    elif months[0] == _fiscal_start_month(fy_end_month):
         layout = "fiscal"
-        mapping = _assign_years(months, as_of, fy_end_month=fy_end_month)
     else:
         layout = "partial"
-        mapping = _assign_years(months, as_of)
-    _reject_future_columns(
-        mapping, as_of, layout=layout, fy_end_month=fy_end_month,
-    )
-    return layout, mapping
+    return layout, _assign_years(months, as_of, last_value_col)
 
 
 def map_pdf_columns(
     months: Sequence[int],
     fy_end_rows: Sequence[tuple[date | None, date | None]],
     as_of: date,
+    *,
+    last_value_col: int,
 ) -> tuple[int, str, list[tuple[int, int]]]:
     fy_end_month = resolve_fy_end_month(fy_end_rows, as_of)
-    layout, mapping = plan_column_years(months, fy_end_month, as_of)
+    layout, mapping = plan_column_years(months, fy_end_month, as_of, last_value_col=last_value_col)
     return fy_end_month, layout, mapping
 
 

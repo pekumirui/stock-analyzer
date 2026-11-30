@@ -11,9 +11,6 @@
  "app/api/monthly/elements.py": {
   "docstring": 2
  },
- "app/api/monthly/ingest.py": {
-  "docstring": 1
- },
  "app/api/ranking.py": {
   "docstring": 1
  },

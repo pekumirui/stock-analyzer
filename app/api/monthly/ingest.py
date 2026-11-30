@@ -25,10 +25,6 @@ INGEST_VIAS = frozenset({"api", "ir_html", "ir_json", "ir_xls"})
 def ingest_monthly(code: str, payload: dict | None = Body(None),
                    db: Session = Depends(get_session),
                    _: None = Depends(forbid_proxied_monthly_write)):
-    """PDF列順 + as_of 時点の最新 statements.fiscal_year_end から暦年を割り当てる。year は受け取らない。
-
-    dry_run は mapping と書くはずのセルだけ返す。only_months は mapping のあとで暦年の列を残す。
-    """
     code = _parse_code(code)
     body = _require_object(payload)
     _require_stock(db, code)
@@ -47,6 +43,9 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
     except PublicationError as exc:
         raise ApiError(400, "INVALID_PARAM", exc.message) from exc
     rows = _parse_ingest_rows(body.get("rows"), months, code, as_of=as_of)
+    value_cols = [col for _e, _f, _u, values, _s in rows for col, v in values.items() if v is not None]
+    if not value_cols:
+        raise ApiError(400, "INVALID_PARAM", "値の入った列がありません。列の暦年は値のある右端の列から決めます。")
     fy_end_rows = [
         (disclosed, fy_end)
         for disclosed, fy_end in (
@@ -56,7 +55,9 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
         )
     ]
     try:
-        fy_end_month, layout, mapping = map_pdf_columns(months, fy_end_rows, as_of)
+        fy_end_month, layout, mapping = map_pdf_columns(
+            months, fy_end_rows, as_of, last_value_col=max(value_cols),
+        )
     except MonthlyIngestError as exc:
         raise _ingest_error(exc) from exc
 

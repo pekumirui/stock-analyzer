@@ -88,12 +88,12 @@ def classify_move(ratio: float | None, prev: float | None, form_code: str | None
 _DT_MIN = datetime(1, 1, 1)
 
 
-def _report_key(file_date: date | None, submitted: datetime | None, obligation: date | None):
-    return (
-        file_date or date.min,
-        submitted or _DT_MIN,
-        obligation or date.min,
-    )
+def _filed_key(r: LargeHoldingReport):
+    return (r.file_date or date.min, r.submit_datetime or _DT_MIN, r.obligation_date or date.min)
+
+
+def _point_key(r: LargeHoldingReport):
+    return (r.obligation_date or date.min, r.file_date or date.min, r.submit_datetime or _DT_MIN)
 
 
 def today_jst() -> date:
@@ -383,7 +383,7 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
         by_issuer.setdefault(key, []).append((h, r, st))
     latest_pairs = []
     for group in by_issuer.values():
-        group.sort(key=lambda x: _report_key(x[1].file_date, x[1].submit_datetime, x[1].obligation_date))
+        group.sort(key=lambda x: _point_key(x[1]))
         latest_pairs.append(group[-1])
     latest_pairs.sort(
         key=lambda x: (
@@ -395,7 +395,7 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
     codes = [r.code for _h, r, _st in latest_pairs if r.code]
     prices = _latest_prices(db, codes)
     adj_then = _adj_asof(db, [(r.code, r.obligation_date) for _h, r, _st in latest_pairs if r.code and r.obligation_date])
-    newest = max(latest_pairs, key=lambda x: _report_key(x[1].file_date, x[1].submit_datetime, x[1].obligation_date))
+    newest = max(latest_pairs, key=lambda x: _filed_key(x[1]))
     name = newest[0].name or code
     holdings = []
     for h, r, st in latest_pairs:
@@ -415,7 +415,6 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
                 "ratio": hh.holding_ratio,
                 "file_date": rr.file_date.isoformat() if rr.file_date else None,
             })
-        hist.sort(key=lambda p: (p["date"] is None, p["date"] or "", p["file_date"] or ""))
         holdings.append({
             "code": r.code,
             "name": (st.name if st and st.name else None) or r.issuer_name,
@@ -436,7 +435,7 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
         })
     activity_rows = sorted(
         rows,
-        key=lambda x: _report_key(x[1].file_date, x[1].submit_datetime, x[1].obligation_date),
+        key=lambda x: _filed_key(x[1]),
         reverse=True,
     )
     stocks = {st.code: st for _h, _r, st in rows if st is not None}
@@ -478,7 +477,7 @@ def stock_holders(db: Session, code5: str, *, today: date | None = None) -> dict
         by_filer.setdefault(_filer_key(r), []).append(r)
     latest: list[LargeHoldingReport] = []
     for group in by_filer.values():
-        group.sort(key=lambda r: _report_key(r.file_date, r.submit_datetime, r.obligation_date))
+        group.sort(key=_point_key)
         latest.append(group[-1])
     latest.sort(key=lambda r: ((r.holding_ratio or 0) < BELOW_RATIO, -(r.holding_ratio or 0), r.filer_name or ""))
     doc_ids = {r.doc_id for r in latest}
@@ -489,14 +488,13 @@ def stock_holders(db: Session, code5: str, *, today: date | None = None) -> dict
     large = []
     for r in latest[:80]:
         hist = []
-        for rr in sorted(by_filer[_filer_key(r)], key=lambda x: x.obligation_date or date.min):
+        for rr in by_filer[_filer_key(r)]:
             if not _history_ok(rr, cutoff):
                 continue
             hist.append({
                 "date": rr.obligation_date.isoformat() if rr.obligation_date else None,
                 "ratio": rr.holding_ratio,
             })
-        hist.sort(key=lambda p: (p["date"] is None, p["date"] or ""))
         large.append({
             "filer_edinet_code": r.filer_edinet_code,
             "filer_name": r.filer_name,

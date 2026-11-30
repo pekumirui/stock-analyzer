@@ -31,8 +31,8 @@ HEURISTIC_LINES = (
         "(usual 月次売上: 2026-08-05 開示 → 2026-07)."
     ),
     (
-        "Matches ingest _anchor_year(last_month, as_of) when the PDF's rightmost "
-        "column is that previous calendar month. PDF bytes and fiscal_year_end "
+        "Matches ingest anchor_year(last_month, as_of) when the PDF's rightmost "
+        "column with a value is that previous calendar month. PDF bytes and fiscal_year_end "
         "are not read; exact column years stay ambiguous without the table."
     ),
     (

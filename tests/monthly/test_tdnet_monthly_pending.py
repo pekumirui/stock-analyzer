@@ -76,7 +76,7 @@ def test_heuristic_matches_ingest_anchor() -> None:
         "DATABASE_URL", f"sqlite:///{ROOT / 'stock.db'}"
     )
     sys.path.insert(0, str(ROOT))
-    from app.monthly.ingest import _anchor_year
+    from app.monthly.calendar import anchor_year
 
     for as_of in (
         date(2026, 8, 5),
@@ -85,9 +85,9 @@ def test_heuristic_matches_ingest_anchor() -> None:
         date(2025, 12, 15),
     ):
         year, month = pending.expected_covered_month(as_of)
-        anchored = _anchor_year(month, as_of)
+        anchored = anchor_year(month, as_of)
         if anchored != year:
-            _fail(f"_anchor_year({month}, {as_of})={anchored} != {year}")
+            _fail(f"anchor_year({month}, {as_of})={anchored} != {year}")
 
 
 def _fixture(tmp: Path) -> tuple[Path, Path]:
