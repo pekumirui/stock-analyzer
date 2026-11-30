@@ -103,48 +103,46 @@ flowchart LR
   n5["jobs/market"]:::ext
   n6["jobs/monthly"]:::ext
   n7["jobs/ops"]:::ext
-  n8["jobs/xbrl"]:::ext
-  n9["mcp"]:::own
-  n10["tools/briefing"]:::own
-  n11["tools/dataflow"]:::own
-  n12["tools/jobs"]:::own
-  n13["tools/market"]:::own
-  n14["tools/mcp"]:::own
-  n15["tools/monthly"]:::own
-  n16["tools/overview"]:::own
-  n17["tools/schema"]:::own
-  n18["tools/screen"]:::own
-  n19["tools/tdnet_pdf"]:::own
-  n20["tools/wiki"]:::own
-  n21["tools/xbrl"]:::own
-  n22["vendor"]:::ext
+  n8["mcp"]:::own
+  n9["tools/briefing"]:::own
+  n10["tools/dataflow"]:::own
+  n11["tools/jobs"]:::own
+  n12["tools/market"]:::own
+  n13["tools/mcp"]:::own
+  n14["tools/monthly"]:::own
+  n15["tools/overview"]:::own
+  n16["tools/schema"]:::own
+  n17["tools/screen"]:::own
+  n18["tools/tdnet_pdf"]:::own
+  n19["tools/wiki"]:::own
+  n20["tools/xbrl"]:::own
+  n21["vendor"]:::ext
   n0 --> n2
-  n9 --> n4
-  n10 --> n2
-  n10 --> n5
-  n10 --> n6
-  n10 --> n7
-  n11 --> n12
-  n11 --> n17
-  n11 --> n18
-  n12 --> n11
-  n12 --> n14
-  n13 --> n1
-  n13 --> n2
-  n13 --> n4
-  n15 --> n1
-  n15 --> n3
-  n15 --> n4
-  n15 --> n6
-  n16 --> n11
-  n16 --> n12
-  n17 --> n11
-  n18 --> n11
-  n19 --> n4
-  n19 --> n8
-  n20 --> n17
-  n21 --> n4
-  n21 --> n22
+  n8 --> n4
+  n9 --> n2
+  n9 --> n5
+  n9 --> n6
+  n9 --> n7
+  n10 --> n11
+  n10 --> n16
+  n10 --> n17
+  n11 --> n10
+  n11 --> n13
+  n12 --> n1
+  n12 --> n2
+  n12 --> n4
+  n14 --> n1
+  n14 --> n3
+  n14 --> n4
+  n14 --> n6
+  n15 --> n10
+  n15 --> n11
+  n16 --> n10
+  n17 --> n10
+  n18 --> n4
+  n19 --> n16
+  n20 --> n4
+  n20 --> n21
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -186,7 +184,7 @@ flowchart LR
 | `tools/schema` | `app`, `tools/dataflow` |
 | `tools/screen` | `app`, `tools/dataflow` |
 | `tools/supply` |  |
-| `tools/tdnet_pdf` | `app`, `app/xbrl`, `jobs/xbrl` |
+| `tools/tdnet_pdf` | `app`, `app/xbrl` |
 | `tools/wiki` | `tools/schema` |
 | `tools/xbrl` | `app`, `app/xbrl`, `vendor` |
 | `vendor` |  |

@@ -11,7 +11,7 @@ from typing import Literal, NewType
 
 from app.models import Statement
 from app.xbrl.context import ParsedContext, assign_relative_periods, shift_years
-from app.xbrl.normalize import ALLOWED_MEMBERS, PDF_SUMMARY_NS
+from app.xbrl.normalize import ALLOWED_MEMBERS
 from app.xbrl.parser import ParsedFact, ParsedPackage
 from app.xbrl.pdf._layout import COL_TOL, _FURNITURE_TOP, Line, Page, PdfLayoutError, Word, grid, split_amounts
 
@@ -52,17 +52,9 @@ _UNIT_TOKENS = frozenset({"百万円", "千円", "億円", "兆円", "円", "円
 _UNIT_PAREN = re.compile(
     r"^[\(（](" + "|".join(sorted(_UNIT_TOKENS, key=len, reverse=True)) + r")[\)）]$"
 )
-_DIV_YEN_PAREN = re.compile(r"^(.+?)[\(（](円銭|円)[\)）]$")
-_DIV_SLOT_SUFFIX = re.compile(r"(第[123]四半期末|中間期末|期末|(年間)?合計)$")
 _NUMERIC_ITEM = re.compile(r"\d")
 _ONE_YEAR_LEAD = re.compile(r"^1年以?内")
 _TERM_IN_LABEL = re.compile(r"\d+(?:[ヶケヵかカ箇]月|年)(?:超|以内|以上|内|未満)|第\d+条")
-_HEADER_ROLE = re.compile(
-    r"増減率|対前期|前回発表予想|今回修正予想|今回発表予想|前回予想|今回予想"
-    r"|[\(（][ABＡＢ][\)）]"
-    r"|第[123]四半期末|中間期末|^期末$|^(年間)?合計$|^年間$|下限|上限"
-    r"|第[123]四半期|中間期|上期|通期"
-)
 _CF_CLASS = re.compile(r"^(?:[IVX]+\.?|\d+\.)?(営業|投資|財務)活動によるキャッシュ・フロー(への調整)?$")
 _BS_CLASS = re.compile(
     r"^(資産|負債|純資産|資本|流動資産|固定資産|非流動資産|流動負債|固定負債|非流動負債|株主資本)$"
@@ -132,12 +124,6 @@ def parse_disclosure_no(raw: str) -> DisclosureNo:
     return DisclosureNo(raw)
 
 
-class DocKind(str, Enum):
-    EARNINGS = "earnings"
-    FORECAST_REVISION = "forecast_revision"
-    DIVIDEND_REVISION = "dividend_revision"
-
-
 Period = Literal["Q1", "Q2", "Q3", "FY"]
 Standard = Literal["JPGAAP", "IFRS", "USGAAP"]
 
@@ -151,7 +137,6 @@ class Unsupported:
 class PdfDisclosure:
     disclosure_no: DisclosureNo
     code: str
-    kind: DocKind
     period: Period
     consolidated: bool
     standard: Standard | None
@@ -167,24 +152,15 @@ class PdfDisclosure:
         doc = st.type_of_document or ""
         if "REIT" in doc:
             return Unsupported("reit")
-        kind: DocKind | None = None
         consolidated = "NonConsolidated" not in doc
         standard: Standard | None = None
         doc_period: str | None = None
         matched = _EARNINGS_DOC.fullmatch(doc)
-        if matched:
-            if matched.group(3) == "US":
-                return Unsupported("doc-type")
-            kind = DocKind.EARNINGS
-            doc_period = matched.group(1)
-            consolidated = matched.group(2) == "Consolidated"
-            standard = "IFRS" if matched.group(3) == "IFRS" else "JPGAAP"
-        elif doc == "EarnForecastRevision":
-            kind = DocKind.FORECAST_REVISION
-        elif doc == "DividendForecastRevision":
-            kind = DocKind.DIVIDEND_REVISION
-        else:
+        if matched is None or matched.group(3) == "US":
             return Unsupported("doc-type")
+        doc_period = matched.group(1)
+        consolidated = matched.group(2) == "Consolidated"
+        standard = "IFRS" if matched.group(3) == "IFRS" else "JPGAAP"
         raw_period = st.type_of_period or doc_period
         if raw_period not in _PERIODS:
             return Unsupported("irregular-period")
@@ -199,14 +175,12 @@ class PdfDisclosure:
             )
         ):
             return Unsupported("no-dates")
-        assert kind is not None
         assert st.period_start is not None and st.period_end is not None
         assert st.fiscal_year_start is not None and st.fiscal_year_end is not None
         assert st.disclosed_date is not None
         return cls(
             disclosure_no=parse_disclosure_no(st.disclosure_no),
             code=st.code,
-            kind=kind,
             period=_PERIODS[raw_period],
             consolidated=consolidated,
             standard=standard,
@@ -218,19 +192,8 @@ class PdfDisclosure:
             title=(st.type_of_document or "")[:200],
         )
 
-    @property
-    def anchor_end(self) -> date:
-        if self.kind is DocKind.EARNINGS:
-            return self.period_end
-        return self.fiscal_year_end
-
     def filing_meta(self) -> dict:
-        if self.kind is DocKind.EARNINGS:
-            doc_type, period_type = ("annual", "FY") if self.period == "FY" else ("quarterly", self.period)
-        elif self.kind is DocKind.FORECAST_REVISION:
-            doc_type, period_type = "forecast_revision", self.period
-        else:
-            doc_type, period_type = "dividend_revision", self.period
+        doc_type, period_type = ("annual", "FY") if self.period == "FY" else ("quarterly", self.period)
         return {
             "doc_type": doc_type,
             "period_type": period_type,
@@ -252,7 +215,7 @@ class Namespace:
     uri: str
 
 
-NS_SUMMARY = Namespace(PDF_SUMMARY_NS, _URI + "pdf-sum")
+NS_SUMMARY = Namespace("pdf-sum", _URI + "pdf-sum")
 NS_BS = Namespace("pdf-bs", _URI + "pdf-bs")
 NS_PL = Namespace("pdf-pl", _URI + "pdf-pl")
 NS_CF = Namespace("pdf-cf", _URI + "pdf-cf")
@@ -266,7 +229,6 @@ class Axis(Enum):
 class Shape(Enum):
     INSTANT = "instant"
     DURATION = "duration"
-    DIVIDEND = "dividend"
 
 
 @dataclass(frozen=True)
@@ -276,15 +238,6 @@ class SectionSpec:
     namespace: Namespace | None
     axis: Axis
     shape: Shape
-    kinds: frozenset[DocKind]
-    base_members: frozenset[str]
-
-
-_E = frozenset({DocKind.EARNINGS})
-_FR = frozenset({DocKind.FORECAST_REVISION})
-_DR = frozenset({DocKind.DIVIDEND_REVISION})
-_RESULT = frozenset({"ResultMember"})
-_FORECAST = frozenset({"ForecastMember"})
 
 
 def _h(pattern: str) -> re.Pattern[str]:
@@ -292,41 +245,35 @@ def _h(pattern: str) -> re.Pattern[str]:
 
 
 SECTIONS: tuple[SectionSpec, ...] = (
-    SectionSpec("summary_pl", _h(r"^\(\d\)(連結|個別)?経営成績(?!に関する)"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION, _E, _RESULT),
-    SectionSpec("summary_bs", _h(r"^\(\d\)(連結|個別)?財政状態(?!計算書|に関する)"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.INSTANT, _E, _RESULT),
+    SectionSpec("summary_pl", _h(r"^\(\d\)(連結|個別)?経営成績(?!に関する)"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION),
+    SectionSpec("summary_bs", _h(r"^\(\d\)(連結|個別)?財政状態(?!計算書|に関する)"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.INSTANT),
     SectionSpec(
         "summary_cf",
         _h(r"^\(\d\)(連結)?キャッシュ・フローの状況"),
-        NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION, _E, _RESULT,
+        NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION,
     ),
-    SectionSpec("summary_div", _h(r"^\d\.配当の状況"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DIVIDEND, _E, frozenset()),
-    SectionSpec("summary_fc", _h(r"^\d\..*(連結)?業績予想"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION, _E, _FORECAST),
-    SectionSpec("summary_solo", _h(r"^\(参考\)個別"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION, _E, _RESULT),
+    SectionSpec("summary_div", _h(r"^\d\.配当の状況"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION),
+    SectionSpec("summary_fc", _h(r"^\d\..*(連結)?業績予想"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION),
+    SectionSpec("summary_solo", _h(r"^\(参考\)個別"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION),
     SectionSpec(
         "bs",
         _h(r"^" + _STMT + r"(貸借対照表|財政状態計算書)$"),
-        NS_BS, Axis.ITEM_ROWS, Shape.INSTANT, _E, frozenset(),
+        NS_BS, Axis.ITEM_ROWS, Shape.INSTANT,
     ),
     SectionSpec(
         "pl",
         _h(r"^" + _STMT + r"(純?損益計算書|損益及び包括利益計算書|包括利益計算書)(及び" + _STMT + r"包括利益計算書)?$"),
-        NS_PL, Axis.ITEM_ROWS, Shape.DURATION, _E, frozenset(),
+        NS_PL, Axis.ITEM_ROWS, Shape.DURATION,
     ),
     SectionSpec(
         "cf",
         _h(r"^" + _STMT + r"キャッシュ・フロー計算書$"),
-        NS_CF, Axis.ITEM_ROWS, Shape.DURATION, _E, frozenset(),
+        NS_CF, Axis.ITEM_ROWS, Shape.DURATION,
     ),
-    SectionSpec("ci", _h(r"^" + _STMT + r"包括利益計算書$"), None, Axis.ITEM_ROWS, Shape.DURATION, _E, frozenset()),
-    SectionSpec("equity", _h(r"株主資本等変動計算書$|持分変動計算書$"), None, Axis.ITEM_ROWS, Shape.DURATION, _E, frozenset()),
-    SectionSpec("segment", _h(r"セグメント情報"), None, Axis.ITEM_ROWS, Shape.DURATION, _E, frozenset()),
-    SectionSpec("fc_rev", _h(r"業績予想.*修正"), NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DURATION, _FR, frozenset()),
-    SectionSpec(
-        "div_rev",
-        _h(r"配当予想.*修正|予定配当額について|(中間|期末)配当(\(予定\)|予想)?(額)?(の修正)?について"),
-        NS_SUMMARY, Axis.ITEM_COLUMNS, Shape.DIVIDEND, _FR | _DR, frozenset(),
-    ),
-    SectionSpec("other_statement", _h(r"^.{0,40}(計算書|対照表|明細書)$"), None, Axis.ITEM_ROWS, Shape.DURATION, _E, frozenset()),
+    SectionSpec("ci", _h(r"^" + _STMT + r"包括利益計算書$"), None, Axis.ITEM_ROWS, Shape.DURATION),
+    SectionSpec("equity", _h(r"株主資本等変動計算書$|持分変動計算書$"), None, Axis.ITEM_ROWS, Shape.DURATION),
+    SectionSpec("segment", _h(r"セグメント情報"), None, Axis.ITEM_ROWS, Shape.DURATION),
+    SectionSpec("other_statement", _h(r"^.{0,40}(計算書|対照表|明細書)$"), None, Axis.ITEM_ROWS, Shape.DURATION),
 )
 
 
@@ -391,8 +338,6 @@ _AXIS = {
 
 def _emitted_members() -> frozenset[str]:
     found: set[str] = set()
-    for spec in SECTIONS:
-        found |= set(spec.base_members)
     for _pattern, patch in ROLE_WORDS:
         found |= set(patch.get("add") or ())
     return frozenset(found)
@@ -550,39 +495,6 @@ def _period_from_year_month(
     return None
 
 
-def _period_from_range_end(end: date, d: PdfDisclosure) -> tuple[PeriodRef, Span] | None:
-    for period, shift in ((PeriodRef.CURRENT, 0), (PeriodRef.PRIOR, -1), (PeriodRef.NEXT, 1)):
-        start = _shift_years(d.fiscal_year_start, shift)
-        for months, span in ((3, Span.ACC_Q1), (6, Span.ACC_Q2), (9, Span.ACC_Q3), (12, Span.YEAR)):
-            if _near(end, _add_months(start, months) - timedelta(days=1)):
-                return period, span
-    return None
-
-
-@dataclass(frozen=True)
-class PeriodHint:
-    period: PeriodRef | None = None
-    span: Span | None = None
-    ambiguous: bool = False
-
-    @property
-    def empty(self) -> bool:
-        return self.span is None and not self.ambiguous
-
-
-def heading_hint(text: str, d: PdfDisclosure, spec: SectionSpec) -> PeriodHint:
-    norm = _compact(text)
-    dates = _dates_in((norm,), d)
-    if dates:
-        found = _period_from_date(dates[-1], d, spec) or _period_from_range_end(dates[-1], d)
-        if found is not None:
-            return PeriodHint(*found)
-    spans = {patch["span"] for pattern, patch in ROLE_WORDS if "span" in patch and pattern.search(norm)}
-    if len(spans) == 1:
-        return PeriodHint(span=spans.pop())
-    return PeriodHint(ambiguous=len(spans) > 1)
-
-
 def _heading_key(raw: str) -> str:
     text = _HEADING_LEAD.sub("", raw or "")
     text = _compact(text)
@@ -602,67 +514,12 @@ def _is_unit_token(raw: str) -> bool:
     return "単位" in key and len(key) <= 12
 
 
-def _strip_dividend_yen_paren(item_text: str, role_texts: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
-    match = _DIV_YEN_PAREN.fullmatch(_compact(item_text))
-    if match is None:
-        return item_text, role_texts
-    if item_text not in role_texts:
-        role_texts = (*role_texts, item_text)
-    return match.group(1), role_texts
-
-
-def _dividend_slot_item(
-    item_text: str,
-    extra: tuple[str, ...],
-    role_texts: tuple[str, ...],
-) -> tuple[str, tuple[str, ...], bool]:
-    compact = _compact(item_text)
-    if _HEADER_ROLE.search(compact):
-        if item_text not in extra:
-            role_texts = (*role_texts, item_text)
-        return "年間配当金", role_texts, True
-    if "総額" in compact or "性向" in compact:
-        return item_text, role_texts, False
-    match = _DIV_SLOT_SUFFIX.search(compact)
-    if match is None:
-        return item_text, role_texts, False
-    remainder = compact[: match.start()]
-    slot = match.group(1)
-    if not remainder:
-        if item_text not in extra:
-            role_texts = (*role_texts, item_text)
-        return "年間配当金", role_texts, True
-    if slot not in {_compact(text) for text in role_texts}:
-        role_texts = (*role_texts, slot)
-    return remainder, role_texts, True
-
-
-def _split_item_headers(headers: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
-    items: list[str] = []
-    roles: list[str] = []
-    for header in headers:
-        compact = _compact(header)
-        if not compact:
-            continue
-        if _is_unit_token(compact) or _DATE.search(compact) or _YEAR_MONTH.search(compact):
-            roles.append(header)
-            continue
-        if _HEADER_ROLE.search(compact):
-            roles.append(header)
-            continue
-        items.append(header)
-    if items:
-        return "".join(items), tuple(roles)
-    first = next((header for header in headers if _compact(header)), "")
-    return first, tuple(roles)
-
-
 def _skipped_column(norm: tuple[str, ...], spec: SectionSpec) -> bool:
     for text in norm:
         for pattern, patch in ROLE_WORDS:
             if patch.get("skip") and pattern.search(text):
                 return True
-            if patch.get("skip_rows") and spec.axis is Axis.ITEM_ROWS and pattern.search(text):
+            if patch.get("skip_rows") and pattern.search(text):
                 return True
     return False
 
@@ -673,34 +530,27 @@ def role_of(
     d: PdfDisclosure,
     *,
     rightmost: bool = False,
-    hint: PeriodHint | None = None,
 ) -> Role | None:
     norm = tuple(_compact(text) for text in texts if text and _compact(text))
     if _skipped_column(norm, spec):
         return None
-    if spec.axis is Axis.ITEM_ROWS and spec.shape is Shape.DURATION and any(_QUARTER_ONLY.search(t) for t in norm):
+    if spec.shape is Shape.DURATION and any(_QUARTER_ONLY.search(t) for t in norm):
         return None
-    members: set[str] = set(spec.base_members)
+    members: set[str] = set()
     period: PeriodRef | None = None
     span: Span | None = None
-    evidence = False
     for text in norm:
         for pattern, patch in ROLE_WORDS:
             if patch.get("skip") or patch.get("skip_rows") or not pattern.search(text):
                 continue
-            evidence = True
             if "period" in patch:
                 period = patch["period"]
             if "span" in patch:
                 span = patch["span"]
             if "add" in patch:
-                added = set(patch["add"])
-                if spec.shape is not Shape.DIVIDEND:
-                    added -= _DIVIDEND_SLOTS
-                members |= added
-    if "ResultMember" in spec.base_members and any("予想" in text for text in norm):
-        members.discard("ResultMember")
-        members.add("ForecastMember")
+                members |= set(patch["add"]) - _DIVIDEND_SLOTS
+    if "ForecastMember" in members:
+        return None
     joined = ("".join(norm),)
     dated = None
     by_month = False
@@ -717,42 +567,15 @@ def role_of(
                 if dated is not None:
                     by_month = True
                     break
-    if (
-        spec.axis is Axis.ITEM_COLUMNS
-        and "ForecastMember" not in members
-        and dated is None
-        and not evidence
-        and texts and _compact(texts[0])
-    ):
-        return None
     if dated is not None:
         if by_month and span is not None:
             period = dated[0]
         else:
             period, span = dated
-    if "ForecastMember" in members:
-        if span is None and hint is not None and not hint.empty:
-            if hint.ambiguous:
-                return None
-            span = hint.span
-            if period is None:
-                period = hint.period
-        if span is None:
-            span = Span.YEAR
-        if period is None:
-            period = (
-                PeriodRef.NEXT
-                if d.kind is DocKind.EARNINGS and d.period == "FY"
-                else PeriodRef.CURRENT
-            )
-    else:
-        if period is None:
-            if spec.axis is Axis.ITEM_ROWS:
-                period = PeriodRef.CURRENT if rightmost else PeriodRef.PRIOR
-            else:
-                period = PeriodRef.CURRENT
-        if span is None:
-            span = _span_for(d, spec)
+    if period is None:
+        period = PeriodRef.CURRENT if rightmost else PeriodRef.PRIOR
+    if span is None:
+        span = _span_for(d, spec)
     if spec.shape is Shape.INSTANT:
         span = Span.YEAR
     assert period is not None and span is not None
@@ -851,31 +674,18 @@ def scaled(value: Decimal, unit: UnitKind) -> Decimal:
 def _implausible_per_share(unit: UnitKind, value: Decimal, local_name: str, spec: SectionSpec) -> bool:
     if abs(value) < _PER_SHARE_ABS_MAX:
         return False
-    if unit is UnitKind.PER_SHARE or "1株" in local_name or "一株" in local_name:
-        return True
-    return (
-        spec.shape is Shape.DIVIDEND
-        and "総額" not in local_name
-        and "性向" not in local_name
-        and "率" not in local_name
-    )
+    return unit is UnitKind.PER_SHARE or "1株" in local_name or "一株" in local_name
 
 
 def _consolidation(text: str, d: PdfDisclosure, spec: SectionSpec | None = None) -> bool | None:
     solo = "個別" in text or "単体" in text
     cons = "連結" in text
-    if d.kind is DocKind.EARNINGS:
-        if d.consolidated and solo and not cons:
-            if spec is not None and spec.axis is Axis.ITEM_COLUMNS:
-                return False
-            return None
-        if not d.consolidated and cons and not solo:
-            return None
-        return d.consolidated
-    if solo and not cons:
-        return False
-    if cons and not solo:
-        return True
+    if d.consolidated and solo and not cons:
+        if spec is not None and spec.axis is Axis.ITEM_COLUMNS:
+            return False
+        return None
+    if not d.consolidated and cons and not solo:
+        return None
     return d.consolidated
 
 
@@ -904,7 +714,7 @@ def _repeated_running_head(
 
 
 def _blocks(pages: list[Page], d: PdfDisclosure) -> list[tuple[SectionSpec, list[Line], bool, str]]:
-    specs = tuple(spec for spec in SECTIONS if d.kind in spec.kinds)
+    specs = SECTIONS
     origin = _summary_origin(pages, specs)
     lines = [line for page in pages for line in page.lines]
     page_of = [page.index for page in pages for _line in page.lines]
@@ -951,11 +761,11 @@ def _blocks(pages: list[Page], d: PdfDisclosure) -> list[tuple[SectionSpec, list
                 continue
             if spec.name == "pl" and _ci_as_pl_heading(text) and has_income_pl:
                 continue
-            if d.kind is DocKind.EARNINGS and not _statement_matches(text, spec, d, candidates):
+            if not _statement_matches(text, spec, d, candidates):
                 continue
             taken.add(spec.name)
         blocks.append((spec, body, consolidated, text))
-    return blocks
+    return [block for block in blocks if block[0].namespace is not NS_SUMMARY]
 
 
 def _ci_as_pl_heading(text: str) -> bool:
@@ -1155,22 +965,6 @@ def _statement_roles(table, spec: SectionSpec, d: PdfDisclosure) -> list[Role | 
     return roles
 
 
-def _without_conflicts(pending: list[tuple[ParsedFact, str]]) -> list[tuple[ParsedFact, str]]:
-    values: dict[tuple, set[Decimal]] = {}
-    for fact, _label in pending:
-        key = (fact.namespace_key, fact.local_name, fact.context_ref, fact.unit)
-        values.setdefault(key, set()).add(fact.value_num)
-    kept: list[tuple[ParsedFact, str]] = []
-    done: set[tuple] = set()
-    for fact, label in pending:
-        key = (fact.namespace_key, fact.local_name, fact.context_ref, fact.unit)
-        if len(values[key]) > 1 or key in done:
-            continue
-        done.add(key)
-        kept.append((fact, label))
-    return kept
-
-
 def sides(role: Role, amount) -> list[tuple[Role, Decimal]]:
     if amount.value is None:
         return []
@@ -1212,18 +1006,9 @@ def package(pages: list[Page], d: PdfDisclosure, bs_pages: list[Page] | None = N
     blocks = _blocks(pages, d)
     if bs_pages is not None and bs_pages != pages:
         blocks = _with_bs_blocks(blocks, _blocks(bs_pages, d))
-    title_hint = next(
-        (heading_hint(text, d, spec) for spec, _lines, _cons, text in blocks if spec.name == "fc_rev"),
-        PeriodHint(),
-    )
-    for spec, lines, consolidated, heading in blocks:
+    for spec, lines, consolidated, _heading in blocks:
         if spec.namespace is None or not lines:
             continue
-        hint = None
-        if spec.name == "fc_rev":
-            hint = heading_hint(heading, d, spec)
-            if hint.empty:
-                hint = title_hint
         cf_closed = False
         for chunk in _split_grids(lines):
             if cf_closed:
@@ -1233,9 +1018,8 @@ def package(pages: list[Page], d: PdfDisclosure, bs_pages: list[Page] | None = N
             except PdfLayoutError:
                 continue
             cf_closed = spec.namespace is NS_CF and any(_CASH_CLOSING.search(label_key(row.label)) for row in table.rows)
-            pending: list[tuple[ParsedFact, str]] = []
             closed = False
-            column_roles = _statement_roles(table, spec, d) if spec.axis is Axis.ITEM_ROWS else None
+            column_roles = _statement_roles(table, spec, d)
             note_column = spec.namespace is NS_BS and any(
                 _BS_NOTE_COLUMN in _compact(header) for column in table.columns for header in column.headers
             )
@@ -1245,45 +1029,26 @@ def package(pages: list[Page], d: PdfDisclosure, bs_pages: list[Page] | None = N
                 if closed:
                     break
                 closed = spec.namespace is NS_BS and bool(_BS_GRAND_TOTAL.fullmatch(label_key(row.label)))
-                per_share_row = column_roles is not None and per_share_above and bool(
-                    _PER_SHARE_SIBLING.fullmatch(row_label)
-                )
-                per_share_above = column_roles is not None and ("株当" in row_label or per_share_row)
+                per_share_row = per_share_above and bool(_PER_SHARE_SIBLING.fullmatch(row_label))
+                per_share_above = "株当" in row_label or per_share_row
                 for index, (column, amount) in enumerate(zip(table.columns, row.cells)):
                     if amount is None or amount.value is None:
                         continue
-                    slot_only = False
-                    if column_roles is not None:
-                        item_text = _BS_NOTE_SUFFIX.sub("", row.label) if note_column else row.label
-                        role_texts = column.headers
-                        role = column_roles[index]
-                    else:
-                        if not column.headers:
-                            continue
-                        item_text, extra = _split_item_headers(column.headers)
-                        role_texts = (row.label, *extra)
-                        if spec.shape is Shape.DIVIDEND:
-                            item_text, role_texts = _strip_dividend_yen_paren(item_text, role_texts)
-                            item_text, role_texts, slot_only = _dividend_slot_item(item_text, extra, role_texts)
-                        role = role_of(role_texts, spec, d, rightmost=False, hint=hint)
+                    item_text = _BS_NOTE_SUFFIX.sub("", row.label) if note_column else row.label
+                    role_texts = column.headers
+                    role = column_roles[index]
                     if role is None or not item_text.strip() or _is_unit_token(item_text):
                         continue
                     try:
                         unit = UnitKind.PER_SHARE if per_share_row else unit_of(table.unit_note, (item_text, *role_texts))
                     except PdfLayoutError:
-                        if not slot_only:
-                            continue
-                        unit = UnitKind.PER_SHARE
+                        continue
                     base_local = label_key(item_text)
                     if spec.namespace is NS_BS:
                         base_local = _BS_NOTE_PREFIX.sub("", base_local)
                     if spec.namespace is NS_CF:
                         base_local = _CF_NOTE_LIST.sub("", base_local)
-                    if spec.namespace is NS_SUMMARY:
-                        base_local = re.sub(r"^(連結|個別)", "", base_local)
                     if not base_local:
-                        continue
-                    if spec.name in {"fc_rev", "div_rev"} and "ForecastMember" not in role.members:
                         continue
                     numeric_base = _ONE_YEAR_LEAD.sub("", base_local)
                     if spec.namespace in (NS_BS, NS_CF):
@@ -1306,7 +1071,7 @@ def package(pages: list[Page], d: PdfDisclosure, bs_pages: list[Page] | None = N
                         cash_instant = spec.namespace is NS_CF and bool(_CASH_BALANCE.search(base_local))
                         ctx = context_for(
                             side, spec, d,
-                            consolidated=consolidated and spec.shape is not Shape.DIVIDEND,
+                            consolidated=consolidated,
                             instant=True if cash_instant else None,
                         )
                         contexts.setdefault(ctx.context_ref, ctx)
@@ -1322,19 +1087,14 @@ def package(pages: list[Page], d: PdfDisclosure, bs_pages: list[Page] | None = N
                             is_nil=False,
                             is_numeric=True,
                         )
-                        if spec.axis is Axis.ITEM_COLUMNS:
-                            pending.append((fact, item_text))
-                        else:
-                            add(fact, item_text)
-            for fact, label in _without_conflicts(pending):
-                add(fact, label)
+                        add(fact, item_text)
     if not facts:
         raise PdfLayoutError("no in-scope table")
-    assign_relative_periods(list(contexts.values()), d.anchor_end)
+    assign_relative_periods(list(contexts.values()), d.period_end)
     return ParsedPackage(
         contexts=list(contexts.values()),
         facts=facts,
         labels=labels,
         ixbrl_files=[],
-        fiscal_year_end=d.anchor_end,
+        fiscal_year_end=d.period_end,
     )

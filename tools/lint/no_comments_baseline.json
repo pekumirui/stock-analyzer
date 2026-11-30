@@ -41,9 +41,6 @@
  "tools/ops/notify_cicd_failure.py": {
   "docstring": 1
  },
- "tools/tdnet_pdf/golden_check.py": {
-  "docstring": 1
- },
  "tools/xbrl/copy_stocks_for_verify.py": {
   "docstring": 1
  },

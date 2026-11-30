@@ -3,7 +3,6 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
-import re
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -31,7 +30,6 @@ from app.xbrl.pdf._layout import (
     textless_page_indexes,
 )
 from app.xbrl.pdf._tanshin import (
-    DocKind,
     PdfDisclosure,
     Unsupported,
     drop_pre_correction,
@@ -49,7 +47,6 @@ from app.xbrl.store import (
 
 __all__ = [
     "READER_VERSION",
-    "DocKind",
     "PdfDisclosure",
     "PdfLayoutError",
     "SyncOutcome",
@@ -68,9 +65,6 @@ __all__ = [
 
 SOURCE = "tdnet_pdf"
 READER_VERSION = 27
-_STD_DOC = re.compile(
-    r"^(?:1Q|2Q|3Q|FY)FinancialStatements_(Consolidated|NonConsolidated)_(IFRS|JP)$"
-)
 
 
 LOCK_RETRY_WAIT = 5.0
@@ -87,48 +81,6 @@ class SyncOutcome(str, Enum):
 def fingerprint(html_sha256: str, standard: str | None = None) -> str:
     token = standard or ""
     return hashlib.sha256(f"{html_sha256}:{READER_VERSION}:{token}".encode()).hexdigest()
-
-
-def inherit_accounting_standard_from_statements(
-    db: Session,
-    *,
-    code: str,
-    disclosed_date: date | None,
-) -> str | None:
-    if disclosed_date is None:
-        return None
-    best: str | None = None
-    best_dist: int | None = None
-    for st in db.query(Statement).filter(Statement.code == code):
-        matched = _STD_DOC.fullmatch(st.type_of_document or "")
-        if matched is None or st.disclosed_date is None:
-            continue
-        dist = abs((st.disclosed_date - disclosed_date).days)
-        if best_dist is None or dist < best_dist:
-            best_dist = dist
-            best = fixed_standard(st.disclosure_no, st.code, "IFRS" if matched.group(2) == "IFRS" else "JPGAAP")
-    return best
-
-
-def inherit_consolidated_from_statements(
-    db: Session,
-    *,
-    code: str,
-    disclosed_date: date | None,
-) -> bool | None:
-    if disclosed_date is None:
-        return None
-    best: bool | None = None
-    best_dist: int | None = None
-    for st in db.query(Statement).filter(Statement.code == code):
-        matched = _STD_DOC.fullmatch(st.type_of_document or "")
-        if matched is None or st.disclosed_date is None:
-            continue
-        dist = abs((st.disclosed_date - disclosed_date).days)
-        if best_dist is None or dist < best_dist:
-            best_dist = dist
-            best = matched.group(1) == "Consolidated"
-    return best
 
 
 def read_tdnet_pdf(html: str, disclosure: PdfDisclosure) -> ParsedPackage:
@@ -227,21 +179,8 @@ def _plan(db: Session, disclosure_no: str, zip_parsed: bool) -> _Build | _Absent
     parsed = PdfDisclosure.parse(statement)
     if isinstance(parsed, Unsupported):
         return _Absent(parsed.reason)
-    if parsed.kind is DocKind.EARNINGS:
-        parsed = replace(parsed, standard=fixed_standard(disclosure_no, parsed.code, parsed.standard))
-        _warn_standard_candidate(parsed, doc.title)
-    if parsed.standard is None:
-        inherited = inherit_accounting_standard_from_statements(
-            db, code=parsed.code, disclosed_date=statement.disclosed_date,
-        )
-        if inherited:
-            parsed = replace(parsed, standard=inherited)
-    if parsed.kind is DocKind.FORECAST_REVISION:
-        inherited_cons = inherit_consolidated_from_statements(
-            db, code=parsed.code, disclosed_date=statement.disclosed_date,
-        )
-        if inherited_cons is not None:
-            parsed = replace(parsed, consolidated=inherited_cons)
+    parsed = replace(parsed, standard=fixed_standard(disclosure_no, parsed.code, parsed.standard))
+    _warn_standard_candidate(parsed, doc.title)
     return _Build(parsed, doc, fingerprint(doc.sha256, parsed.standard))
 
 
@@ -273,7 +212,7 @@ def _upsert(db: Session, filing: XbrlFiling | None, disclosure: PdfDisclosure, f
     filing.period_type = meta["period_type"]
     filing.is_amendment = False
     filing.accounting_standard = meta["accounting_standard"]
-    filing.fiscal_year_end = disclosure.anchor_end
+    filing.fiscal_year_end = disclosure.period_end
     filing.parse_status = "pending"
     filing.parse_error = None
     db.flush()

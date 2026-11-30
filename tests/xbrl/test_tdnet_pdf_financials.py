@@ -106,6 +106,16 @@ def _ifrs_1q(kind: str = "path") -> str:
         _cell(280, 346, "当第1四半期", 100),
         _text(40, 364, "売上高", 60),
         _cell(280, 364, "1", 20),
+        _text(40, 400, "要約四半期連結損益計算書", 200),
+        _text(40, 418, "（単位：百万円）", 120),
+        _cell(400, 436, "当第1四半期連結累計期間", 160),
+        _cell(580, 436, "前第1四半期連結累計期間", 160),
+        _text(40, 454, "売上収益", 80),
+        _cell(400, 454, "11,837,973", 80),
+        _cell(580, 454, "10,000,000", 80),
+        _text(40, 472, "営業利益", 80),
+        _cell(400, 472, "1,000", 50),
+        _cell(580, 472, "900", 50),
     ]
     return _svg(parts, kind)
 
@@ -142,44 +152,6 @@ def _jp_fy(kind: str = "line") -> str:
         _cell(400, 386, "10", 30),
     ]
     return _svg(parts, kind)
-
-
-def _revision() -> str:
-    parts = [
-        _text(40, 40, "連結業績予想の修正", 180),
-        _text(40, 58, "（単位：百万円）", 120),
-        _cell(340, 76, "売上高", 60),
-        _cell(520, 76, "売上高", 60),
-        _cell(340, 94, "前回発表予想", 110),
-        _cell(520, 94, "今回修正予想", 110),
-        _text(40, 112, "通期", 40),
-        _cell(340, 112, "1,000", 50),
-        _cell(520, 112, "1,000～1,200", 100),
-        _text(40, 130, "上期", 40),
-        _cell(340, 130, "400", 40),
-        _cell(520, 130, "450", 40),
-    ]
-    return _svg(parts, "path")
-
-
-def _dividend() -> str:
-    parts = [
-        _text(40, 40, "1. 配当の状況", 120),
-        _text(40, 58, "（単位：円）", 90),
-        _text(160, 76, "年間配当金", 460),
-        _cell(300, 94, "第2四半期末", 90),
-        _cell(430, 94, "期末", 40),
-        _cell(560, 94, "合計", 40),
-        _text(40, 112, "2026年3月期（予想）", 150),
-        _cell(300, 112, "20", 30),
-        _cell(430, 112, "40", 30),
-        _cell(560, 112, "60", 30),
-        _text(40, 130, "2025年3月期", 110),
-        _cell(300, 130, "―", 20),
-        _cell(430, 130, "―", 20),
-        _cell(560, 130, "―", 20),
-    ]
-    return _svg(parts, "line")
 
 
 def _statement(**kwargs) -> SimpleNamespace:
@@ -274,10 +246,8 @@ def test_ifrs_1q_lands_like_a_zip() -> None:
             _fail(f"sales {rows.get(('net_sales', 'actual', 'point', 'Q1'))}")
         if ("ordinary_income", "actual", "point", "Q1") in rows:
             _fail("ifrs ordinary income")
-        if rows[("net_sales", "forecast", "point", "FY")][2] != "summary":
-            _fail("forecast layer")
-        if rows[("equity_ratio", "actual", "point", "Q1")][:2] != (Decimal("0.391"), "ratio"):
-            _fail(f"equity {rows.get(('equity_ratio', 'actual', 'point', 'Q1'))}")
+        if any(layer == "summary" for _value, _unit, layer in rows.values()):
+            _fail(f"summary rows {rows}")
         if ("operating_cf", "actual", "point", "Q1") in rows:
             _fail("1q cf should be absent")
         filing = db.query(XbrlFiling).filter_by(source="tdnet_pdf", doc_id=no).one()
@@ -391,8 +361,8 @@ def test_jp_fy_capex_positive_and_owners_profit() -> None:
             _fail(f"capex {rows.get(('capex', 'actual', 'point', 'FY'))}")
         if rows[("net_income", "actual", "point", "FY")][0] != Decimal("5000000000"):
             _fail(f"net income {rows.get(('net_income', 'actual', 'point', 'FY'))}")
-        if rows[("net_sales", "forecast", "point", "FY")][0] != Decimal("9000000000"):
-            _fail(f"next forecast {rows.get(('net_sales', 'forecast', 'point', 'FY'))}")
+        if ("net_sales", "forecast", "point", "FY") in rows:
+            _fail("forecasts are not read from the summary")
         filing = db.query(XbrlFiling).filter_by(source="tdnet_pdf", doc_id=no).one()
         priors = [ctx.context_ref for ctx in db.query(XbrlContext).filter_by(filing_id=filing.id) if "Prior" in ctx.context_ref]
         if priors:
@@ -407,79 +377,19 @@ def test_jp_fy_capex_positive_and_owners_profit() -> None:
         db.close()
 
 
-def test_forecast_revision_notice() -> None:
-    no = "20250601512347"
-    db = SessionLocal()
-    try:
-        _seed(db, no, _revision(), _statement(
-            disclosure_no=no,
-            type_of_period="FY",
-            type_of_document="EarnForecastRevision",
-            disclosed_date=date(2025, 6, 1),
-            period_start=date(2024, 4, 1),
-            period_end=date(2025, 3, 31),
-            fiscal_year_start=date(2024, 4, 1),
-            fiscal_year_end=date(2025, 3, 31),
-        ))
-        apply_mappings(db)
-        if sync_pdf_filing(db, no) is not SyncOutcome.PARSED:
-            _fail("revision sync")
-        rows = _rows(db, no)
-        expect = {
-            ("net_sales", "forecast_previous", "point", "FY"): Decimal("1000000000"),
-            ("net_sales", "forecast", "lower", "FY"): Decimal("1000000000"),
-            ("net_sales", "forecast", "upper", "FY"): Decimal("1200000000"),
-            ("net_sales", "forecast_previous", "point", "H1"): Decimal("400000000"),
-            ("net_sales", "forecast", "point", "H1"): Decimal("450000000"),
-        }
-        for key, value in expect.items():
-            if key not in rows or rows[key][0] != value:
-                _fail(f"{key} got {rows.get(key)}")
-    finally:
-        db.close()
-
-
-def test_dividend_table_slots() -> None:
-    no = "20250701512348"
-    db = SessionLocal()
-    try:
-        _seed(db, no, _dividend(), _statement(
-            disclosure_no=no,
-            type_of_period="FY",
-            type_of_document="FYFinancialStatements_Consolidated_JP",
-            disclosed_date=date(2025, 5, 15),
-            period_start=date(2025, 4, 1),
-            period_end=date(2026, 3, 31),
-            fiscal_year_start=date(2025, 4, 1),
-            fiscal_year_end=date(2026, 3, 31),
-        ))
-        apply_mappings(db)
-        if sync_pdf_filing(db, no) is not SyncOutcome.PARSED:
-            _fail("dividend sync")
-        rows = _rows(db, no)
-        for period, value in (("Q2", "20"), ("year_end", "40"), ("annual", "60")):
-            key = ("dps", "forecast", "point", period)
-            if key not in rows or rows[key][0] != Decimal(value):
-                _fail(f"{key} got {rows.get(key)}")
-        if any(key[0] == "dps" and key[1] == "actual" for key in rows):
-            _fail("dashed dividend row became a fact")
-    finally:
-        db.close()
-
-
 def test_reader_version_bump_reparses(monkeypatch) -> None:
     no = "20250801512349"
     db = SessionLocal()
     try:
-        _seed(db, no, _dividend(), _statement(
+        _seed(db, no, _jp_fy(), _statement(
             disclosure_no=no,
             type_of_period="FY",
             type_of_document="FYFinancialStatements_Consolidated_JP",
-            disclosed_date=date(2025, 5, 16),
-            period_start=date(2025, 4, 1),
-            period_end=date(2026, 3, 31),
-            fiscal_year_start=date(2025, 4, 1),
-            fiscal_year_end=date(2026, 3, 31),
+            disclosed_date=date(2025, 5, 15),
+            period_start=date(2024, 4, 1),
+            period_end=date(2025, 3, 31),
+            fiscal_year_start=date(2024, 4, 1),
+            fiscal_year_end=date(2025, 3, 31),
         ))
         apply_mappings(db)
         if sync_pdf_filing(db, no) is not SyncOutcome.PARSED:
@@ -784,37 +694,6 @@ def _fy_disclosure() -> PdfDisclosure:
     return parsed
 
 
-def test_wrapped_summary_header_joins_owners_profit() -> None:
-    parsed = PdfDisclosure.parse(_statement(
-        disclosure_no="20251015512361",
-        type_of_period="1Q",
-        type_of_document="1QFinancialStatements_Consolidated_JP",
-        disclosed_date=date(2026, 10, 14),
-        period_start=date(2025, 9, 1),
-        period_end=date(2025, 11, 30),
-        fiscal_year_start=date(2025, 9, 1),
-        fiscal_year_end=date(2026, 8, 31),
-    ))
-    if not isinstance(parsed, PdfDisclosure):
-        _fail(parsed)
-    parts = [
-        _text(40, 40, "（1）連結経営成績", 160),
-        _text(40, 58, "（単位：百万円）", 120),
-        _cell(360, 76, "親会社株主に帰属する", 140),
-        _cell(200, 94, "営業収益", 70),
-        _cell(360, 94, "当期純利益", 80),
-        _text(40, 112, "当第1四半期", 120),
-        _cell(200, 112, "923,592", 70),
-        _cell(360, 112, "76,422", 60),
-    ]
-    pkg = read_tdnet_pdf(_svg(parts, "path"), parsed)
-    names = {fact.local_name for fact in pkg.facts}
-    if "親会社株主に帰属する当期純利益" not in names:
-        _fail(f"wrapped header not joined {names}")
-    if "親会社株主に帰属する" in names:
-        _fail(f"partial header leaked {names}")
-
-
 def test_combined_pl_heading_and_paren_subheading() -> None:
     parts = [
         _text(40, 40, "（２）連結損益計算書及び連結包括利益計算書", 320),
@@ -834,30 +713,6 @@ def test_combined_pl_heading_and_paren_subheading() -> None:
         _fail(f"owners profit {by_name}")
 
 
-def test_summary_pl_heading_and_year_month_period() -> None:
-    parts = [
-        _text(40, 40, "（1）連結経営成績", 160),
-        _text(40, 58, "（単位：百万円）", 120),
-        _cell(280, 76, "営業利益", 70),
-        _text(40, 94, "2026年8月期", 110),
-        _cell(280, 94, "103,436", 70),
-        _text(40, 112, "2025年8月期", 110),
-        _cell(280, 112, "73,840", 60),
-    ]
-    pkg = read_tdnet_pdf(_svg(parts, "path"), _fy_disclosure())
-    ops = [
-        fact for fact in pkg.facts
-        if fact.local_name == "営業利益" and fact.namespace_key == "pdf-sum"
-    ]
-    by_ref = {fact.context_ref: fact.value_num for fact in ops}
-    current = [value for ref, value in by_ref.items() if "Prior" not in ref]
-    prior = [value for ref, value in by_ref.items() if "Prior" in ref]
-    if current != [MILLION * Decimal("103436")]:
-        _fail(f"current {by_ref}")
-    if prior != [MILLION * Decimal("73840")]:
-        _fail(f"prior not dated {by_ref}")
-
-
 def test_running_header_does_not_glue_bs_label() -> None:
     parts = [
         _text(40, 40, "連結貸借対照表", 140),
@@ -873,43 +728,6 @@ def test_running_header_does_not_glue_bs_label() -> None:
         _fail(f"running header glued {names}")
     if any("良品計画" in name or "7453" in name for name in names):
         _fail(f"ticker leaked {names}")
-
-
-def test_yen_sen_not_scaled_as_millions() -> None:
-    parts = [
-        _text(40, 40, "1. 配当の状況", 120),
-        _text(160, 58, "年間配当金", 280),
-        _cell(300, 76, "第3四半期末", 90),
-        _cell(430, 76, "期末", 40),
-        _text(250, 94, "円 銭", 50),
-        _text(400, 94, "円 銭", 50),
-        _text(40, 112, "2026年8月期", 110),
-        _cell(300, 112, "40", 30),
-        _cell(430, 112, "22", 30),
-    ]
-    no = "20251015512362"
-    db = SessionLocal()
-    try:
-        _seed(db, no, _svg(parts, "path"), _statement(
-            disclosure_no=no,
-            type_of_period="FY",
-            type_of_document="FYFinancialStatements_Consolidated_JP",
-            disclosed_date=date(2026, 10, 14),
-            period_start=date(2025, 9, 1),
-            period_end=date(2026, 8, 31),
-            fiscal_year_start=date(2025, 9, 1),
-            fiscal_year_end=date(2026, 8, 31),
-        ))
-        apply_mappings(db)
-        if sync_pdf_filing(db, no) is not SyncOutcome.PARSED:
-            _fail("dps unit sync")
-        rows = _rows(db, no)
-        if rows[("dps", "actual", "point", "Q3")][0] != Decimal("40"):
-            _fail(f"q3 dps scaled {rows.get(('dps', 'actual', 'point', 'Q3'))}")
-        if rows[("dps", "actual", "point", "year_end")][0] != Decimal("22"):
-            _fail(f"year_end dps {rows.get(('dps', 'actual', 'point', 'year_end'))}")
-    finally:
-        db.close()
 
 
 def test_ifrs_expense_triangle_matches_zip_sign() -> None:
