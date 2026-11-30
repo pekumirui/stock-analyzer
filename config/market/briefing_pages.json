@@ -234,7 +234,8 @@
     {
       "code": "6157",
       "name": "日進工具",
-      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6157/ja/announcement/announcement_10.js"
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6157/ja/announcement/announcement_10.js",
+      "link_re": "^説明会資料$|決算概要$"
     },
     {
       "code": "6239",
