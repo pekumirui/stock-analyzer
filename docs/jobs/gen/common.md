@@ -16,16 +16,6 @@
 | `--from` |  |  | YYYY-MM-DD |
 | `--to` |  |  | YYYY-MM-DD |
 
-## golden_db
-
-`jobs/golden_db.py`
-
-- 起動: cron に無い
-- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `fx_rates`, `indicators`, `material_monthly`, `material_trade_country`, `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_tables`, `monthly_values`, `statements`, `stocks`, `topix`
-- 読み取りだけ: （観測なし）
-
-引数: なし
-
 ## migrate
 
 `jobs/migrate.py`

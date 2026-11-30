@@ -92,7 +92,7 @@ def main() -> None:
         day = args.date or _pick_earnings_date(base, month, today)
         if not day:
             raise SystemExit(
-                f"no earnings days in {month} (pass --month YYYY-MM or --date YYYY-MM-DD; golden 2026-10 is 08/13/14)"
+                f"no earnings days in {month} (pass --month YYYY-MM or --date YYYY-MM-DD)"
             )
         url = f"{base}/api/earnings?date={day}&today={today}"
         status, body = _get(url)

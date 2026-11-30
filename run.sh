@@ -48,9 +48,6 @@ case "$cmd" in
   migrate)
     "$python" jobs/migrate.py
     ;;
-  golden)
-    "$python" jobs/golden_db.py
-    ;;
   prod)
     shift
     "$python" -m tools.prodslice.load "$@"
@@ -87,7 +84,7 @@ case "$cmd" in
     ;;
   reset)
     if [[ ! -f stock.db ]]; then
-      echo "DBはありません。そのまま golden / prod / backfill できます。"
+      echo "DBはありません。そのまま prod / backfill できます。"
       exit 0
     fi
     ans=""
@@ -104,7 +101,7 @@ case "$cmd" in
       exit 0
     fi
     rm -f stock.db stock.db-journal stock.db-wal stock.db-shm
-    echo "削除しました。次: ./run.sh golden（数秒）か ./run.sh backfill"
+    echo "削除しました。次: ./run.sh prod 6857 7203（本番から切り出す）か ./run.sh backfill"
     ;;
   lint)
     "$python" -m pip install -r requirements-dev.txt
@@ -112,7 +109,7 @@ case "$cmd" in
     "$python" -m bandit -c config/pyproject.toml -r app jobs tests tools analyzer deploy mcp -x app/xbrlp,.cursor,tmp,.venv
     ;;
   *)
-    echo "使い方: ./run.sh [serve|serve-prod|check|reset|migrate|golden|prod|batch|backfill|lint] [引数]"
+    echo "使い方: ./run.sh [serve|serve-prod|check|reset|migrate|prod|batch|backfill|lint] [引数]"
     exit 1
     ;;
 esac
