@@ -25,6 +25,12 @@ PDF_NO_ROW = "pdf_no_row"
 PDF_SUM_ROW = "pdf_sum_row"
 XBRL_NO_ROW = "xbrl_no_row"
 ROUNDING = "rounding"
+TOTAL_PRINTED_DIFFERS = "total_printed_differs"
+TOTAL_OTHER_ROW = "total_other_row"
+TOTAL_NO_ROW = "total_no_row"
+TOTAL_XBRL_NO_ROW = "total_xbrl_no_row"
+TOTAL_UNEXPLAINED = "total_unexplained"
+TOTAL_TAILS = ("合計", "計")
 MISMATCH_COLUMNS = (
     "code", "consolidated", "period_end", "item", "xbrl", "pdf", "class", "value", "pdf_label", "pdf_key", "truth_key",
     "truth_label",
@@ -58,6 +64,13 @@ def _pdf_label(column: fst.Column, value: float, unit: float) -> str:
 
 def _name(label: str) -> str:
     return "".join(unicodedata.normalize("NFKC", label.split("#")[0]).split())
+
+
+def _same(a: str, b: str) -> bool:
+    x, y = _name(a), _name(b)
+    for tail in TOTAL_TAILS:
+        x, y = x.removesuffix(tail), y.removesuffix(tail)
+    return bool(x) and x == y
 
 
 def _xbrl_label(column: fst.Column, key: str) -> str:
@@ -106,6 +119,28 @@ def classify(item: str, full: fst.Column, hidden: fst.Column, x: Any, p: Any) ->
     return out or [{"class": ROUNDING, "value": (x.value if x else 0) - (p.value if p else 0)}]
 
 
+def classify_total(full: fst.Column, hidden: fst.Column, x: Any, p: Any) -> list[dict[str, Any]]:
+    if x is None and p is None:
+        return []
+    if x is None:
+        return [{"class": TOTAL_XBRL_NO_ROW, "value": p.value, "pdf_key": p.keys[0]}]
+    unit = _unit(p.value) if p is not None else 1e6
+    if p is not None and _close(x.value, p.value, unit):
+        return []
+    key, label = x.keys[0], _xbrl_label(full, x.keys[0])
+    printed = [f for f in hidden.primary.by_statement.get("BS", ()) if _close(f.value, x.value, unit) and _same(f.local, label)]
+    if printed:
+        found = [k for k in _keys_with(hidden.values, x.value, unit) if k != key]
+        return [{"class": TOTAL_OTHER_ROW, "value": x.value, "pdf_label": printed[0].local,
+                 "pdf_key": found[0] if found else f"pdf:{printed[0].local}", "truth_key": key, "truth_label": label}]
+    if p is None:
+        return [{"class": TOTAL_NO_ROW, "value": x.value, "truth_key": key, "truth_label": label}]
+    row = _pdf_label(hidden, p.value, unit)
+    cls = TOTAL_PRINTED_DIFFERS if _same(row, label) else TOTAL_UNEXPLAINED
+    return [{"class": cls, "value": p.value - x.value, "pdf_label": row, "pdf_key": p.keys[0], "truth_key": key,
+             "truth_label": label}]
+
+
 def mismatches(code: str, consolidated: bool, filings: Sequence[fst.Filing]) -> Iterable[dict[str, Any]]:
     pairs = fst._pairs(filings)
     learned_all = [fst.learn_pair(p, x) for p, x in pairs]
@@ -121,16 +156,15 @@ def mismatches(code: str, consolidated: bool, filings: Sequence[fst.Filing]) -> 
             continue
         lines = LAYOUTS[summary_kind([full[end]])]
         xv, pv = column_values(full[end], lines), column_values(hidden, lines)
-        if any(
-            (xv.get(k) is None) != (pv.get(k) is None)
-            or (xv.get(k) is not None and not _close(xv[k].value, pv[k].value, _unit(pv[k].value)))
-            for k in SECTION_TOTALS
-        ):
-            continue
+        totals = {k: classify_total(full[end], hidden, xv.get(k), pv.get(k)) for k in SECTION_TOTALS}
+        split = any(totals.values())
         for line in lines:
-            if line.kind != PICK or line.role != "item":
+            if line.kind != PICK or (line.role == "item") == split:
                 continue
-            for found in classify(line.code, full[end], hidden, xv.get(line.code), pv.get(line.code)):
+            got = totals.get(line.code, []) if split else classify(
+                line.code, full[end], hidden, xv.get(line.code), pv.get(line.code),
+            )
+            for found in got:
                 x, p = xv.get(line.code), pv.get(line.code)
                 yield {"code": code, "consolidated": int(consolidated), "period_end": end.isoformat(), "item": line.code,
                        "xbrl": "" if x is None else x.value, "pdf": "" if p is None else p.value, **found}
@@ -140,7 +174,7 @@ def fixes(code: str, consolidated: bool, found: Sequence[dict[str, Any]], matche
     wrong: dict[tuple[str, str], tuple[str, str, list[str]]] = {}
     for row in found:
         label = _name(row.get("pdf_label") or "")
-        named = row["class"] == PDF_OTHER_KEY and label == _name(row.get("truth_label") or "")
+        named = row["class"] in (PDF_OTHER_KEY, TOTAL_OTHER_ROW) and _same(label, row.get("truth_label") or "")
         summed = row["class"] == PDF_SUM_ROW
         if not (named or summed) or not label or label in GENERIC_ROWS or row["truth_key"] not in _listed(row["item"]):
             continue
