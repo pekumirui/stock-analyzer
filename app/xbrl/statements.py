@@ -290,10 +290,9 @@ def merge_into(db: Session, row: dict) -> str:
     for col in NUMERIC_COLUMNS:
         if row.get(col) is not None:
             setattr(existing, col, row[col])
-    if existing.source == SOURCE_XBRL:
+    if not existing.raw_json or is_xbrl_raw(existing.raw_json):
         for col in META_COLUMNS:
             setattr(existing, col, row[col])
-    if not existing.raw_json or is_xbrl_raw(existing.raw_json):
         existing.raw_json = row["raw_json"]
     if "withdrawn_forecasts" in row:
         existing.withdrawn_forecasts = row["withdrawn_forecasts"]

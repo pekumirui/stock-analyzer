@@ -86,7 +86,7 @@ gap daily_prices date=YYYY-MM-DD count=N prior_median=M prior_days=K
 | `daily_prices` | `close` と `adj_close` が両方空の行は捨てる。生値（`open`・`high`・`low`・`close`・`volume`）と J-Quants の分割調整済み値（`adj_*`）の両方に加え、`turnover`・`adj_factor`（`AdjFactor`）・`upper_limit`（`UL`）・`lower_limit`（`LL`）を保存する |
 | `statements` | `stocks` に存在する銘柄コードだけを残し、API 応答の JSON 全文を `raw_json` にそのまま保存する。`config/market/statement_period_fixes.json` で `"drop": true` が付いた開示（`default_dropped_disclosures`。KAB-573）は J-Quants の応答から取り込まず（`upsert_statements` で落とすので日次・銘柄指定・バックフィルのどれでも同じ）、日付補正が登録された開示は 4 つの日付列を補正して UPSERT する。短信 XBRL からも作らない（`app/xbrl/statements.py` の `merge_into` が `skipped` を返す）。`values` が登録された開示は、実績の列をその値で差し替えて入れる（J-Quants の取込と `merge_into` の両方。KAB-578） |
 
-短信 XBRL から先に作られた行（`source='xbrl'`）は、後から同じ `disclosure_no` の J-Quants 行が届いたとき（`app/market/ingest.py` の `upsert_statements`）、`code` や開示日では引かず、`raw_json` の差し替えと `NULL` だった数値列（`app/xbrl/statements.py` の `NUMERIC_COLUMNS`）の補完だけを行う。4 つの日付列（`period_start`・`period_end`・`fiscal_year_start`・`fiscal_year_end`）はこの関数では書かない。詳細は [XBRL の設計](xbrl.md)「statements との関係」を参照する。
+短信 XBRL から先に作られた行（`source='xbrl'`）は、後から同じ `disclosure_no` の J-Quants 行が届いたとき（`app/market/ingest.py` の `upsert_statements`）、`code` や開示日では引かず、`raw_json` の差し替え、期と書類の列（`app/xbrl/statements.py` の `META_COLUMNS`。開示日時・`type_of_period`・`type_of_document`・4 つの日付列・`is_revision`）の J-Quants の値（日付補正を当てたもの）への書き換え、`NULL` だった数値列（`NUMERIC_COLUMNS`）の補完を行う（KAB-651）。詳細は [XBRL の設計](xbrl.md)「statements との関係」を参照する。
 
 ### 期の誤りの候補の検知と補正
 
