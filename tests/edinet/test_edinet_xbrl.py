@@ -1,20 +1,11 @@
-"""EDINET 有報・半期報 XBRL → xbrl_financials（KAB-73）。ダウンロードはフェイク、ZIP は合成。"""
 from __future__ import annotations
 
 import io
-import os
 import sys
-import tempfile
 import zipfile
 from datetime import date, datetime
 from decimal import Decimal
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-xbrl-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import delete
 
@@ -61,7 +52,6 @@ class _Got:
 
 
 class NotFound(Exception):
-    """vendor の 404（status 属性。app.edinet.client.is_not_found が見る）。"""
     status = 404
 
 
@@ -228,7 +218,6 @@ def test_ifrs_and_withdrawal_retracts() -> None:
 
 
 def test_not_found_is_stored_failed_and_not_retried() -> None:
-    """type=1 が 404 の書類は failed で残し、次の回は取らない。errors に数えない（KAB-388）。"""
     init_db()
     db = SessionLocal()
     try:
@@ -255,7 +244,6 @@ def test_not_found_is_stored_failed_and_not_retried() -> None:
 
 
 def test_job_exit_zero_on_not_found(monkeypatch, capsys) -> None:
-    """404 だけなら cron は exit=0。404 以外の失敗は exit=1 のまま（KAB-388）。"""
     import importlib
 
     import app.edinet_wrapper as wrapper

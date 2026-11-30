@@ -1,4 +1,3 @@
-"""KAB-383: 短信 XBRL から statements の行を作る。数値は XBRL、raw_json と空欄は J-Quants。"""
 from __future__ import annotations
 
 import json

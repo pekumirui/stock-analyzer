@@ -1,4 +1,3 @@
-"""公開月次 HTML / robots / sitemap。数値は IR・TDnet。J-Quants の株価・決算は出さない。"""
 from __future__ import annotations
 
 import json
@@ -66,7 +65,6 @@ def display_years(years: list[int]) -> list[int]:
 
 
 def _ld(obj: dict) -> str:
-    # script 要素に入れるので < > & は JSON の unicode escape にする
     raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
     return raw.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 

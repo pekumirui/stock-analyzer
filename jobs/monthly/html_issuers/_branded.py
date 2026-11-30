@@ -1,4 +1,3 @@
-"""事業見出しを接頭辞にする月次（7522 / 7561 / 8179）。上期∪下期は 8179 だけ。"""
 from __future__ import annotations
 
 import re
@@ -42,16 +41,12 @@ Candidate = tuple[int, list[list[str]], dict, tuple[int, int] | None]
 
 @dataclass(frozen=True)
 class Section:
-    """Heading band above a table. Sticky across unheaded continuation tables."""
-
     segment: str | None
     scope: str | None
 
 
 @dataclass(frozen=True)
 class _Series:
-    """Same-segment tables on one month axis."""
-
     indices: tuple[int, ...]
     months: tuple[int, ...]
     as_of: str | None
@@ -61,7 +56,6 @@ SeriesFn = Callable[[list[Candidate], list[Section], str], list[_Series]]
 
 
 def _is_store_event_parsed(parsed: dict) -> bool:
-    """開店/閉店/改装の店名×店舗面積リスト。月次速報ではない。"""
     rows = parsed.get("rows") or []
     if not rows:
         return False
@@ -99,7 +93,6 @@ def _section_segment(
     prefixes: tuple[tuple[str, str], ...],
     reset_marks: tuple[str, ...],
 ) -> str | None:
-    """表直前見出しの事業。右端の見出しだけ。reset がそれより右なら付けない。"""
     tail = _section_tail(section_text, _SECTION_LOOKBACK)
     last_i = -1
     last_prefix: str | None = None
@@ -116,7 +109,6 @@ def _section_segment(
 
 
 def _store_scope_from_section(section_text: str) -> str | None:
-    """表直前の見出し帯だけ。卸計は対象外。"""
     tail = _section_tail(section_text, 80)
     if "卸計" in tail:
         return None
@@ -127,7 +119,6 @@ def _store_scope_from_section(section_text: str) -> str | None:
 
 
 def _rows_need_store_scope(rows: list[dict]) -> bool:
-    """裸のスコープ層指標（売上高/来客数/客数/客単価）だけスコープを付ける。"""
     if not rows:
         return False
     for row in rows:
@@ -155,7 +146,6 @@ def _sticky_sections(
     prefixes: tuple[tuple[str, str], ...],
     reset_marks: tuple[str, ...],
 ) -> list[Section]:
-    """半年表は直前の事業見出しとスコープを引き継ぐ。reset 見出しで切る。"""
     out: list[Section] = []
     prev = Section(None, None)
     brand_marks = tuple(mark for mark, _prefix in prefixes)
@@ -220,7 +210,6 @@ def _prefer_branded(
 
 
 def _drop_all_store_sales_breakdowns(rows: list[dict], section_text: str) -> list[dict]:
-    """全店売上セクションで売上高合計があるときだけ、内訳行（CVS/FF）を落とす。"""
     if "全店売上" not in _section_tail(section_text):
         return rows
     totals = [r for r in rows if "売上高合計" in str(r.get("element") or "")]
@@ -330,7 +319,6 @@ def untiled_series(
     sections: list[Section],
     html: str,
 ) -> list[_Series]:
-    """各表は独立。重なる月やセルに年がある表は一つにしない。"""
     by_seg: dict[str, list[Candidate]] = {}
     for cand in candidates:
         idx, _grid, parsed, _fy = cand
@@ -357,7 +345,6 @@ def untiled_series(
 
 
 def _cell_month_years(grids: list[list[list[str]]]) -> dict[int, int]:
-    """月→年。同じ月に別の年があるときはその月を捨てる。"""
     found: dict[int, set[int]] = {}
     for grid in grids:
         for row in grid:
@@ -374,7 +361,6 @@ def _order_merged_months(
     grids: list[list[list[str]]],
     primary_as_of: str | None,
 ) -> list[int]:
-    """連結月。年が揃えば (年, 月) 順、無ければ as_of で終わる窓順。"""
     uniq: list[int] = []
     for m in months:
         if isinstance(m, int) and 1 <= m <= 12 and m not in uniq:
@@ -403,7 +389,6 @@ def _merge_other_section_companions(
     primary_as_of: str | None,
     series_fn: SeriesFn,
 ) -> None:
-    """同じ as_of のブランド系列を足す。"""
     have = {
         (str(r.get("element") or ""), r.get("unit")): r for r in primary.get("rows") or []
     }

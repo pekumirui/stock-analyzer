@@ -1,25 +1,14 @@
-"""権利落ちでの調整後株価の計算し直し（KAB-193）と、日足の全期間の取り直し（KAB-188）。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-refetch-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db, upsert
 from app.market.ingest import run_daily, run_refetch_prices
 from app.models import DailyPrice
 
-# キオクシアの 2026-09-29 の 1:3 分割（J-Quants の値）
 API = {
     "2026-09-25": {"C": 55780, "AdjFactor": 1.0, "AdjC": 18593.3},
     "2026-09-28": {"C": 53340, "AdjFactor": 1.0, "AdjC": 17780.0},
@@ -63,7 +52,6 @@ class JQ:
 
 
 def _stale(db) -> None:
-    """分割前に取り込んだままの行（調整後が古く、UL / LL が無い）。"""
     upsert(db, DailyPrice, [
         {"code": "285A0", "date": date.fromisoformat(d), "close": API[d]["C"],
          "adj_close": API[d]["C"], "adj_factor": 1.0}
@@ -82,7 +70,7 @@ def test_split_day_readjusts_in_db() -> None:
         JQ.calls = []
         with patch("app.market.ingest.JQuantsClient", JQ):
             run_daily(db, "2026-09-29")
-        assert "bars:285A0" not in JQ.calls  # API で取り直さない（プランの期間より前が取れないため）
+        assert "bars:285A0" not in JQ.calls
         db.expire_all()
         assert _adj(db, "2026-09-28") == 17780.0
         assert _adj(db, "2026-09-25") == 18593.3

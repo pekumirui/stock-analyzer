@@ -1,13 +1,8 @@
-"""Frankfurter ECB 日次レート（EUR ベース）とクロス換算。
-
-保存は quote 通貨の対 EUR だけ。任意ペアは 1 EUR あたりのレートの比で出す。
-休日・ECB 非公表日は指定日以前の直近営業日（as_of）を使う。
-"""
 from __future__ import annotations
 
 import re
 import time
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from datetime import date, timedelta
 from typing import Any
 
@@ -28,7 +23,7 @@ RETRY_BACKOFF_SEC = (5, 10, 20, 40, 60, 60)
 
 
 class FxLookupError(ValueError):
-    """通貨・日付・欠損など、呼び出し側が直せる参照エラー。"""
+    pass
 
 
 def parse_ccy(raw: Any) -> str:
@@ -41,7 +36,6 @@ def parse_ccy(raw: Any) -> str:
 def parse_pair(
     pair: Any = None, base: Any = None, quote: Any = None,
 ) -> tuple[str, str]:
-    """USD/JPY 形式、または base と quote。返すのは大文字。"""
     if pair is not None and str(pair).strip():
         text = str(pair).strip().upper()
         m = PAIR_RE.fullmatch(text)
@@ -54,7 +48,6 @@ def parse_pair(
 
 
 def needed_quotes(base: str, quote: str) -> tuple[str, ...]:
-    """対EUR保存からクロスに必要な quote。EUR と同一通貨は不要。"""
     out: list[str] = []
     for ccy in (base, quote):
         if ccy != "EUR" and ccy not in out:
@@ -63,7 +56,6 @@ def needed_quotes(base: str, quote: str) -> tuple[str, ...]:
 
 
 def cross_rate(eur_rates: Mapping[str, float], base: str, quote: str) -> float:
-    """1 base = 戻り値 quote。eur_rates は 1 EUR あたりの各通貨。EUR は省略可。"""
     base_ccy = parse_ccy(base)
     quote_ccy = parse_ccy(quote)
     if base_ccy == quote_ccy:
@@ -99,7 +91,6 @@ def iter_date_chunks(start: date, end: date, chunk_days: int) -> Iterator[tuple[
 
 
 def parse_frankfurter_payload(payload: Mapping[str, Any]) -> dict[date, dict[str, float]]:
-    """単日・時系列のどちらも {date: {quote: rate}}。基準は EUR のみ。"""
     base = str(payload.get("base") or "").upper()
     if base and base != "EUR":
         raise RuntimeError(f"Frankfurter base must be EUR, got {base}")
@@ -144,8 +135,6 @@ def rows_from_series(series: Mapping[date, Mapping[str, float]]) -> list[dict]:
 
 
 class FrankfurterClient:
-    """api.frankfurter.app の時系列。キー不要。429 は指数バックオフ。"""
-
     def __init__(self, base_url: str | None = None, timeout: float = 60.0):
         if base_url is None:
             from . import config as _config
@@ -211,7 +200,6 @@ def ingest_range(
     chunk_days: int | None = None,
     commit: bool = True,
 ) -> dict[str, int]:
-    """期間を chunk して UPSERT。冪等。EUR 自身は書かない。"""
     from .db import upsert
 
     if end < start:
@@ -249,7 +237,6 @@ def resolve_start(
     start: date | None = None,
     today: date | None = None,
 ) -> date:
-    """バックフィルは 1999-01-04。差分は最終保存日（再 UPSERT のためその日を含む）。"""
     today = today or date.today()
     floor = FX_EARLIEST
     if start is not None:
@@ -262,123 +249,3 @@ def resolve_start(
     return min(last, today)
 
 
-def eur_rates_on(db: Session, as_of: date, quotes: Iterable[str] | None = None) -> dict[str, float]:
-    q = db.query(FxRate).filter(FxRate.date == as_of)
-    wanted = tuple(quotes) if quotes is not None else ()
-    if wanted:
-        q = q.filter(FxRate.quote.in_(wanted))
-    return {row.quote: float(row.rate) for row in q.all()}
-
-
-def as_of_date(db: Session, requested: date, quotes: tuple[str, ...]) -> date | None:
-    """requested 以前で、必要な quote が揃う最終日。quotes が空なら最終日。"""
-    if not quotes:
-        return db.execute(
-            select(func.max(FxRate.date)).where(FxRate.date <= requested)
-        ).scalar_one()
-    stmt = (
-        select(FxRate.date)
-        .where(FxRate.date <= requested, FxRate.quote.in_(quotes))
-        .group_by(FxRate.date)
-        .having(func.count(func.distinct(FxRate.quote)) >= len(quotes))
-        .order_by(FxRate.date.desc())
-        .limit(1)
-    )
-    return db.execute(stmt).scalar_one_or_none()
-
-
-def pair_rate(db: Session, requested: date, base: str, quote: str) -> dict[str, Any]:
-    base_ccy, quote_ccy = parse_ccy(base), parse_ccy(quote)
-    need = needed_quotes(base_ccy, quote_ccy)
-    as_of = as_of_date(db, requested, need)
-    if as_of is None:
-        raise FxLookupError(
-            f"no FX rate on or before {requested.isoformat()} for {base_ccy}/{quote_ccy}"
-        )
-    rates = {"EUR": 1.0}
-    if need:
-        rates.update(eur_rates_on(db, as_of, need))
-    return {
-        "pair": f"{base_ccy}/{quote_ccy}",
-        "base": base_ccy,
-        "quote": quote_ccy,
-        "requested_date": requested.isoformat(),
-        "as_of": as_of.isoformat(),
-        "holiday_fallback": as_of != requested,
-        "rate": cross_rate(rates, base_ccy, quote_ccy),
-        "holiday_policy": HOLIDAY_NOTE,
-    }
-
-
-def pair_series(
-    db: Session,
-    start: date,
-    end: date,
-    base: str,
-    quote: str,
-    *,
-    limit: int = 500,
-) -> dict[str, Any]:
-    """期間内の公表日。非営業日は含めない。各点はその日のクロス。"""
-    if end < start:
-        raise FxLookupError("to must be on or after from")
-    base_ccy, quote_ccy = parse_ccy(base), parse_ccy(quote)
-    need = needed_quotes(base_ccy, quote_ccy)
-    observations: list[dict[str, Any]] = []
-    truncated = False
-    if not need:
-        days = [
-            row[0]
-            for row in db.query(FxRate.date)
-            .filter(FxRate.date >= start, FxRate.date <= end)
-            .distinct()
-            .order_by(FxRate.date)
-            .limit(limit + 1)
-            .all()
-        ]
-        truncated = len(days) > limit
-        for day in days[:limit]:
-            observations.append({
-                "date": day.isoformat(),
-                "as_of": day.isoformat(),
-                "holiday_fallback": False,
-                "rate": 1.0,
-            })
-    else:
-        q = (
-            db.query(FxRate)
-            .filter(FxRate.date >= start, FxRate.date <= end, FxRate.quote.in_(need))
-            .order_by(FxRate.date)
-        )
-        by_day: dict[date, dict[str, float]] = {}
-        for row in q.all():
-            by_day.setdefault(row.date, {})[row.quote] = float(row.rate)
-        for day in sorted(by_day):
-            rates = by_day[day]
-            if any(c not in rates for c in need):
-                continue
-            rates = dict(rates)
-            rates["EUR"] = 1.0
-            observations.append({
-                "date": day.isoformat(),
-                "as_of": day.isoformat(),
-                "holiday_fallback": False,
-                "rate": cross_rate(rates, base_ccy, quote_ccy),
-            })
-            if len(observations) >= limit:
-                truncated = True
-                break
-    return {
-        "pair": f"{base_ccy}/{quote_ccy}",
-        "base": base_ccy,
-        "quote": quote_ccy,
-        "from": start.isoformat(),
-        "to": end.isoformat(),
-        "count": len(observations),
-        "truncated": truncated,
-        "holiday_policy": (
-            HOLIDAY_NOTE
-            + " 期間指定では公表日だけを返す。休日を直近営業日で埋めたいときは fx_rate にその日を渡す。"
-        ),
-        "observations": observations,
-    }

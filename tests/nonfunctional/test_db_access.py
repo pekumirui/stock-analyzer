@@ -1,8 +1,3 @@
-"""DB には SQLAlchemy を通して触る。`app/` と `jobs/` で sqlite3 を直に開かず、SQLAlchemy の生の接続も取り出さない。
-
-docs/DATA_FLOW.md（tools/dataflow/）は SQLAlchemy の `before_cursor_execute` で SQL を拾うので、通さない読み書きは表から黙って抜ける。
-読み取り専用で開くなら `app.db.sqlite_readonly_engine`。
-"""
 from __future__ import annotations
 
 import ast
@@ -11,7 +6,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VENDOR = ("app/xbrlp/", "app/edinet_wrapper/")
 
-# ファイル → 許す理由
 SQLITE3_ALLOWED: dict[str, str] = {}
 RAW_ALLOWED = {
     "app/db.py": "接続ごとの PRAGMA（apply_sqlite_pragmas）。テーブルを読み書きする SQL は出さない",
@@ -56,7 +50,6 @@ def test_no_raw_dbapi_connection():
 
 
 def test_allowlists_are_current():
-    """許しているファイルがもう使っていなければ、許すのをやめる。"""
     trees = dict(_files())
     stale = [rel for rel in SQLITE3_ALLOWED if rel not in trees or not _imports_sqlite3(trees[rel])]
     stale += [rel for rel in RAW_ALLOWED if rel not in trees or not _raw_names(trees[rel])]

@@ -1,4 +1,3 @@
-"""ir_monthly_xls_ingest の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import sys
@@ -7,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.monthly.ingest import (
     canonicalize_element_label,
@@ -99,7 +97,6 @@ def _header() -> list[list[Any]]:
 
 
 def tiny_grid() -> list[list[Any]]:
-    """2023-04..2024-03 then 2024-04..2024-08 filled, rest of FY empty."""
     rows = _header()
     for m in (4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3):
         fy: Any = ""
@@ -470,7 +467,6 @@ def test_cli_code_7606(tmp: Path) -> None:
 
 
 def test_run_all(tmp: Path) -> None:
-    """cron の --all: config の全銘柄の最新ファイルを送る。1 銘柄の失敗で残りを止めない（KAB-117）。"""
     import io
     from contextlib import redirect_stdout
 
@@ -560,7 +556,3 @@ def main() -> None:
         test_cli_code_7606(tmp / "d")
         test_run_all(tmp / "e")
     print("ok")
-
-
-if __name__ == "__main__":
-    main()

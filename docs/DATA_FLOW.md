@@ -23,7 +23,7 @@
 | [XBRL・決算書類](dataflow/xbrl.md) | 6 | 5 | `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_documents`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items` |
 | [EDINET・大量保有](dataflow/edinet.md) | 8 | 4 | `edinet_archives`, `edinet_buyback_resolutions`, `edinet_buybacks`, `edinet_documents`, `edinet_filers`, `edinet_list_days`, `edinet_tender_offer_docs`, `edinet_tender_offers`, `large_holding_reports`, `large_holdings` |
 | [サプライ](dataflow/supply.md) | 1 | 2 | `material_monthly`, `material_trade_country` |
-| [共通・運用](dataflow/common.md) | 4 | 0 |  |
+| [共通・運用](dataflow/common.md) | 3 | 0 |  |
 
 ## 設計の点検
 
@@ -63,7 +63,6 @@
 - `jobs/market/intraday_1m.py`
 - `jobs/ops/backup_data.py`
 - `jobs/ops/backup_db.py`
-- `jobs/ops/migrate_r2_share.py`
 - `jobs/ops/vps_packages_r2.py`
 
 - `GET /api/supply/companies`

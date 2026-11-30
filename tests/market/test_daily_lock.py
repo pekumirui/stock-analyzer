@@ -19,11 +19,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "deploy"))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-daily-lock-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 os.environ.setdefault("JQUANTS_API_KEY", "test-key")
 
 from alert_patterns import should_page
@@ -545,24 +542,3 @@ def test_gap_line_reaches_the_batch_log_as_its_own_page(tmp_path: Path) -> None:
     fails = [line for line in log.splitlines() if "fail cron " in line]
     if len(fails) != 1 or not should_page("batch", fails[0]):
         _fail(log)
-
-
-def main() -> None:
-    test_run_daily_writes_prices_when_other_writer_outlasts_one_busy_timeout()
-    test_run_daily_leaves_zero_prices_when_lock_outlasts_retries()
-    test_run_daily_does_not_retry_a_non_lock_error()
-    test_price_gap_line_matches_a_large_hole_only()
-    test_weekday_failure_before_prices_pages_the_hole()
-    test_failure_after_a_full_day_does_not_page_a_hole()
-    test_weekend_failure_does_not_page_a_hole()
-    test_successful_empty_day_does_not_page()
-    test_successful_partial_day_pages_and_exits()
-    test_successful_full_day_exits_zero()
-    test_backfill_failure_does_not_page_a_price_hole()
-    with tempfile.TemporaryDirectory() as d:
-        test_gap_line_reaches_the_batch_log_as_its_own_page(Path(d))
-    print("ok: daily lock and price gap")
-
-
-if __name__ == "__main__":
-    main()

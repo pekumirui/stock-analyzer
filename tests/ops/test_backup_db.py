@@ -1,4 +1,3 @@
-"""backup_db は送信できたら今回のローカルだけ消し、失敗なら残す。本番 VPS には出ない。"""
 from __future__ import annotations
 
 import errno
@@ -17,7 +16,6 @@ from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from app.offsite_settings import (
     DEFAULT_OFFSITE_PATH,
@@ -121,8 +119,6 @@ def _gunzip_names(path: Path) -> list[str]:
 
 
 class MemoryOffsite:
-    """rclone の代わり。remote[kind][name] = bytes。"""
-
     def __init__(self, *, skip: str | None = None, fail: str | None = None) -> None:
         self.remote: dict[str, dict[str, bytes]] = {"daily": {}, "weekly": {}}
         self.skip = skip
@@ -527,7 +523,6 @@ def test_main_missing_is_nonzero(tmp_path: Path) -> None:
 
 
 def test_cleans_stale_tmp_sidecars(tmp_path: Path) -> None:
-    """本番初回で残った stock-*.db-wal / .db-shm を次の実行で消す。"""
     db = tmp_path / "stock.db"
     dest = tmp_path / "backups"
     _make_db(db, ["ok"])
@@ -1131,7 +1126,3 @@ def main_tests() -> None:
         test_offsite_timeout_uses_overall_remaining(Path(d))
     test_import_does_not_load_apsw()
     print("ok: backup_db")
-
-
-if __name__ == "__main__":
-    main_tests()

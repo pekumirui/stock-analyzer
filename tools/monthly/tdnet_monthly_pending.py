@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""TDnet 月次 PDF の未投入レポート（読み取り専用）。
-
-`data/monthly/{code}/YYYYMMDD_CODE_….pdf` と DB `monthly_values` の
-最新 (year, month) を銘柄ごとに突き合わせる。ディスクにも DB にも書かない。
-ネットワークには出ない。
-
-  python tools/monthly/tdnet_monthly_pending.py
-  python tools/monthly/tdnet_monthly_pending.py --only-stale
-  python tools/monthly/tdnet_monthly_pending.py --code 9279 --json
-  python tools/monthly/tdnet_monthly_pending.py --dest /tmp/monthly --db /tmp/stock.db
-"""
 from __future__ import annotations
 
 import argparse
@@ -26,15 +15,13 @@ JOBS = Path(__file__).resolve().parents[2] / "jobs"
 if str(JOBS.parent) not in sys.path:
     sys.path.insert(0, str(JOBS.parent))
 
-from jobs._r2common import MountDisconnected, check_r2_mount, resolve_database_url, sqlite_path_from_url
+from jobs._r2common import MountDisconnected, check_mount, resolve_database_url, sqlite_path_from_url
 from app.xbrl.codes import jq_lookup_code
 from jobs.monthly.tdnet_monthly_r2 import DEFAULT_DEST, display_code
 
 _ISSUER_DIR_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
 _PDF_NAME_RE = re.compile(r"^(\d{8})_.*\.pdf$", re.I)
 
-# display_code（4桁）。PDF があっても MISSING に出さない。MONTHLY_SKIP_CODES とは別。
-# 7062 G-フレアス: 2026-08-20 に月次開示終了。表がなく NO_TABLE のため投入できない。
 PENDING_IGNORE_CODES = frozenset({"7062"})
 
 HEURISTIC_LINES = (
@@ -93,7 +80,6 @@ def pdf_date_from_name(name: str) -> date | None:
 
 
 def expected_covered_month(as_of: date) -> tuple[int, int]:
-    """as_of（ファイル名の開示日）→ 右端列が前暦月のときの (year, month)。"""
     if as_of.month == 1:
         return as_of.year - 1, 12
     return as_of.year, as_of.month - 1
@@ -155,7 +141,6 @@ def resolve_db_path(
 
 
 def scan_latest_pdfs(dest: Path) -> dict[str, PdfHit]:
-    """code4 → latest dated PDF. dest は monthly/。1段だけ見る。"""
     out: dict[str, PdfHit] = {}
     if not dest.is_dir():
         raise FileNotFoundError(f"dest not a directory: {dest}")
@@ -199,7 +184,6 @@ def scan_latest_pdfs(dest: Path) -> dict[str, PdfHit]:
 
 
 def load_db_latest(conn: sqlite3.Connection) -> dict[str, tuple[int, int]]:
-    """monthly_values.code (5桁) → 値のある最大 (year, month)。"""
     try:
         rows = conn.execute(
             "SELECT code, year, month FROM monthly_values"
@@ -407,7 +391,7 @@ def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
         print(str(e), file=sys.stderr)
         return 2
     try:
-        check_r2_mount(dest)
+        check_mount(dest)
     except MountDisconnected as e:
         print(str(e), file=sys.stderr)
         return 1

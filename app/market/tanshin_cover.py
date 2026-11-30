@@ -1,8 +1,3 @@
-"""決算短信の表紙から、説明資料・説明会の有無を tanshin_covers に残す（KAB-325）。
-
-PDF は変換 HTML の1ページ目だけ。XBRL はサマリー iXBRL（表紙）。
-訂正と「決算短信の修正について」は飛ばす。1短信1行。ジョブは init_db しない。
-"""
 from __future__ import annotations
 
 import gzip
@@ -24,19 +19,16 @@ from .homepages import now_jst, ordinary_code
 SOURCE_XBRL = "xbrl_summary"
 SOURCE_PDF = "tdnet_pdf"
 _NO_TIME = datetime(1, 1, 1)
-# J-Quants ProdCat。011 内国株券、021 外国株券、013 REIT、014 ETF、023 外国ETF/ETN
 _ORDINARY = frozenset({"011", "021"})
 _REIT = "013"
 _ETF = frozenset({"014", "023"})
 
 _WS = re.compile(r"\s+")
 _AMENDMENT = re.compile(r"決算短信.*(?:の修正について|の一部修正)")
-# pdftotext はラベルと「：有」を改行で割ることがある
 _FLAG = r"\s*[:：]\s*(有|無)(?!・)(?:\s*[（(]([^）)]{0,80})[）)])?"
 _MATERIAL_RE = re.compile(r"(?:中間期|中間|四半期)?決算補足説明資料(?:の)?作成の有無" + _FLAG)
 _BRIEFING_RE = re.compile(r"(?:中間期|中間|四半期)?決算説明会開催の有無" + _FLAG)
 _UNIT_NOTE = re.compile(r"百万円|千円|億円|切捨て|切り捨て|四捨五入|未満")
-# 列順で隣の「（氏名）」などを括弧ごと拾う。対象者の注記だけ残す
 _AUDIENCE_NOTE = re.compile(r"向け|投資家|アナリスト|機関|証券|電話会議|動画|配信")
 _FUND_WORD = ("ファンド", "投資信託", "ＥＴＦ", "ＥＴＮ", "ETF", "ETN")
 
@@ -69,7 +61,6 @@ def _compact(text: str | None) -> str:
 
 
 def _cover_body(text: str | None) -> str:
-    """空白は詰める。改行は残す（次の行の注記を括弧に巻き込まない）。"""
     normalized = unicodedata.normalize("NFKC", text or "")
     return re.sub(r"[^\S\n]+", "", normalized)
 
@@ -80,7 +71,6 @@ def _fundish(name: str | None, title: str | None = None) -> bool:
 
 
 def is_cover_target(category: str | None, name: str | None, title: str | None = None) -> bool:
-    """普通株と REIT。ETF・ETN・ファンドは除く。マスタが無いときは題名で判断する。"""
     cat = (category or "").strip()
     if cat in _ETF:
         return False
@@ -95,7 +85,6 @@ def is_cover_target(category: str | None, name: str | None, title: str | None = 
 
 
 def is_cover_tanshin_title(title: str | None) -> bool:
-    """表紙を読む決算短信。訂正と修正のお知らせは除く。"""
     text = _compact(title)
     if "決算短信" not in text:
         return False
@@ -103,7 +92,6 @@ def is_cover_tanshin_title(title: str | None) -> bool:
 
 
 def parse_cover_text(text: str) -> CoverFlags:
-    """表紙の見える文字列から有無を取る。『有・無』の併記は読まない。"""
     body = _cover_body(text)
     material = _MATERIAL_RE.search(body)
     briefing = _BRIEFING_RE.search(body)
@@ -155,7 +143,6 @@ def _is_pdf_html(html: str) -> bool:
 
 
 def cover_text_from_html(html: str) -> str:
-    """PDF の変換 HTML は1ページ目だけ。iXBRL サマリーは見える文字全部。"""
     if not html:
         return ""
     if _is_pdf_html(html):
@@ -248,7 +235,6 @@ def load_html_pdf(doc: TdnetPdfDocument) -> str:
 
 
 def _pick(candidates: list[_Candidate]) -> tuple[_Candidate, CoverFlags] | None:
-    """提出が新しい日の表紙。その日に複数あれば、有無が読めたものを優先する。"""
     if not candidates:
         return None
     ordered = sorted(candidates, key=lambda item: item.at, reverse=True)
@@ -277,7 +263,6 @@ def _yn(value: bool | None) -> str:
 
 
 def _drop_same_day(db: Session, code: str, item: _Candidate) -> None:
-    """同じ発表日の別書類は残さない。別の日の行は履歴として残す。"""
     if item.at == _NO_TIME:
         return
     day = item.at.date()
@@ -297,7 +282,6 @@ def save_cover(
     *,
     dry_run: bool = False,
 ) -> None:
-    """この短信の行を書く。別の短信の行は消さない。"""
     if dry_run:
         return
     row = db.get(TanshinCover, item.disclosure_no)
@@ -337,7 +321,6 @@ def sync_covers(
     since: datetime | None = None,
     dry_run: bool = False,
 ) -> CoverReport:
-    """DB にある最新短信の表紙を読む。codes が無しなら since 以降に短信を出した会社、since も無しなら新しい順に limit 社。"""
     report = CoverReport()
     if codes is not None:
         chosen = list(codes)

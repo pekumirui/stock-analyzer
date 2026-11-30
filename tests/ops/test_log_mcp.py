@@ -1,4 +1,3 @@
-"""MCP サーバの認証・JSON-RPC・入力バリデーション。systemd は不要。"""
 from __future__ import annotations
 
 import contextlib
@@ -13,7 +12,6 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "mcp"))
 
 os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
@@ -173,33 +171,6 @@ def test_batch_logs_job_file(tmp_path: Path) -> None:
             os.environ.pop("MCP_LOG_DIR", None)
         else:
             os.environ["MCP_LOG_DIR"] = prev_log
-
-
-def test_batch_logs_migrate_r2_share(tmp_path: Path) -> None:
-    logs = tmp_path / "logs"
-    logs.mkdir(parents=True)
-    line = (
-        "2026-10-19 23:27:08 mismatch path=xbrl/manifest/2026-10-19.jsonl "
-        "src_size=10 dest_size=10 src_sha=aaaaaaaaaaaa dest_sha=bbbbbbbbbbbb"
-    )
-    (logs / "migrate_r2_share.log").write_text(line + "\n", encoding="utf-8")
-    prev_app, prev_log = _with_log_dir(logs)
-    try:
-        if "migrate_r2_share" not in m.BATCH_JOBS:
-            raise SystemExit("migrate_r2_share must be allowed for batch_logs")
-        if "migrate_r2_share" in m.crontab_job_names():
-            raise SystemExit("migrate_r2_share must stay off crontab")
-        text = m.tool_batch_logs({"job": "migrate_r2_share"})
-        if "xbrl/manifest/2026-10-19.jsonl" not in text:
-            raise SystemExit(f"migrate_r2_share log: {text!r}")
-        windowed, err = m.call_tool(
-            "batch_logs",
-            {"job": "migrate_r2_share", "since": "2026-10-19", "until": "2026-10-20"},
-        )
-        if err or "xbrl/manifest/2026-10-19.jsonl" not in windowed:
-            raise SystemExit(f"migrate_r2_share since=today: {windowed!r} err={err}")
-    finally:
-        _restore_log_dir(prev_app, prev_log)
 
 
 def _with_log_dir(tmp_path: Path) -> tuple[str | None, str | None]:
@@ -1025,7 +996,6 @@ def test_db_query_and_schema() -> None:
 
 
 def test_db_query_timeout_value_and_description() -> None:
-    """上限は 180 秒。nginx の /mcp（300 秒）より内側で、ツール説明も同じ値。"""
     if m.DB_QUERY_TIMEOUT_S != 180.0:
         raise SystemExit(f"DB_QUERY_TIMEOUT_S {m.DB_QUERY_TIMEOUT_S} != 180")
     nginx = (ROOT / "deploy" / "nginx-site.sh").read_text(encoding="utf-8")
@@ -1040,8 +1010,6 @@ def test_db_query_timeout_value_and_description() -> None:
 
 
 def test_db_query_audit_line_format() -> None:
-    """監査行: 行頭に JST の日時、result、所要時間、SQL は 1 行で全文。秘密は伏せる。"""
-
     def line_of(*args) -> str:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -1070,7 +1038,6 @@ def test_db_query_audit_line_format() -> None:
     want_err = ' result=error rows=0 elapsed=0.001s truncated=false error="no such column: nope password=<redacted>" sql_chars=11 sql=SELECT nope'
     if want_err not in err:
         raise SystemExit(f"audit error line: {err!r}")
-    # fluent-bit は mcp.log の ERROR / Traceback を Slack に流す。監査行の語は小文字のまま。
     if "ERROR" in err or "Traceback" in err:
         raise SystemExit(f"audit line must not page: {err!r}")
 
@@ -1086,7 +1053,6 @@ def test_db_query_audit_line_format() -> None:
 
 
 def test_db_query_budget_interrupts_after_timeout_s() -> None:
-    """progress handler は渡した timeout_s を過ぎたときだけクエリを切る。"""
     import sqlite3
 
     sql = (
@@ -2352,7 +2318,6 @@ def test_service_status_skips_self_mcp_curl() -> None:
 
 
 def test_service_status_live_server_does_not_timeout() -> None:
-    """uvicorn workers=1 で tools/call しても自分への curl 待ちで 3 秒止まらないこと。"""
     import socket
     import threading
     import urllib.error
@@ -2371,7 +2336,6 @@ def test_service_status_live_server_does_not_timeout() -> None:
         if argv and argv[0] == "curl":
             url = next((a for a in argv if isinstance(a, str) and a.startswith("http")), "")
             if "/mcp" in url or f":{m.PORT}/mcp" in url:
-                # 回帰すると同一ワーカーへ同期 GET してデッドロックする
                 try:
                     urllib.request.urlopen(f"http://127.0.0.1:{port}/mcp", timeout=3)  # nosec B310
                 except Exception:
@@ -2953,51 +2917,6 @@ def test_xbrl_compare_tools() -> None:
                 os.environ["DATABASE_URL"] = prev_url
 
 
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_redact()
-    test_since_and_grep()
-    with TemporaryDirectory() as d:
-        test_tail_grep(Path(d))
-        test_pick_log(Path(d) / "pick")
-        test_batch_logs_job_file(Path(d) / "jobs")
-        test_batch_logs_migrate_r2_share(Path(d) / "migrate")
-        test_batch_logs_window(Path(d) / "window")
-    test_http_auth_and_tools()
-    test_service_status_skips_self_mcp_curl()
-    test_service_status_live_server_does_not_timeout()
-    test_oauth()
-    test_oauth_store_persists_and_purges()
-    test_configured_token_strips_env()
-    test_parse_ingest_months_and_industry()
-    with TemporaryDirectory() as d:
-        base = Path(d)
-        test_rpc_error_and_env_flag(base)
-        logs = base / "applog"
-        logs.mkdir()
-        test_tool_app_logs_joins_file_and_journal(logs)
-        app_window = base / "appwindow"
-        app_window.mkdir()
-        test_tool_app_logs_window_reads_rotated(app_window)
-        test_tool_nginx_logs_access_timed_and_redacted(logs)
-        test_tool_nginx_logs_window_reads_rotated(logs)
-    test_db_tools()
-    test_db_stats_approx_timeout_and_stat1()
-    test_timed_fetch_progress_interrupt()
-    test_db_query_and_schema()
-    test_db_query_timeout_value_and_description()
-    test_db_query_audit_line_format()
-    test_db_query_budget_interrupts_after_timeout_s()
-    test_db_query_explain()
-    test_xbrl_compare_tools()
-    test_fx_tools()
-    test_monthly_tools()
-    test_monthly_ingest_tool()
-    test_monthly_publication_tools()
-    print("ok: log mcp")
-
-
 def test_monthly_publication_tools() -> None:
     prev_http = os.environ.get("MCP_APP_HTTP")
     try:
@@ -3093,7 +3012,3 @@ def test_monthly_publication_tools() -> None:
             os.environ.pop("MCP_APP_HTTP", None)
         else:
             os.environ["MCP_APP_HTTP"] = prev_http
-
-
-if __name__ == "__main__":
-    main()

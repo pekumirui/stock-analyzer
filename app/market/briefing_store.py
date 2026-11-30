@@ -1,4 +1,3 @@
-"""briefing_documents への 1 行。TDnet・IR BANK の過去分・ホームページ取得が同じ関数を使う。"""
 from __future__ import annotations
 
 import re
@@ -40,11 +39,6 @@ def record_briefing(
     storage: str = STORAGE_LOCAL,
     saved_at: datetime | None = None,
 ) -> None:
-    """保存済み PDF を索引する。同じ (source, document_id) は上書きする。
-
-    storage の既定は local。IR BANK が最初から OneDrive へ置く分は onedrive を渡す。
-    locked は run_sqlite_write が数回、待ちを伸ばして再試行する（KAB-305 と同じ）。
-    """
     if source not in SOURCES:
         names = ", ".join(sorted(SOURCES))
         raise ValueError(f"briefing source must be one of {names}: {source!r}")
@@ -104,7 +98,6 @@ def _saved_from(row: BriefingDocument) -> SavedBriefing | None:
 
 
 def has_saved(source: str, document_id: str) -> bool:
-    """保存済みか。OneDrive へ移した行も saved のまま（storage は見ない）。"""
     return get_saved(source, document_id) is not None
 
 
@@ -120,7 +113,6 @@ def get_saved(source: str, document_id: str) -> SavedBriefing | None:
 
 
 def find_saved(document_id: str) -> SavedBriefing | None:
-    """開示番号で保存済みを探す。14 桁の PDF ID は 18 桁の末尾とも合う。出所は問わない。"""
     key = (document_id or "").strip()
     if not key:
         return None
@@ -143,7 +135,6 @@ def find_saved(document_id: str) -> SavedBriefing | None:
 
 
 def mark_storage(source: str, document_id: str, storage: str) -> None:
-    """保存場所だけ変える。行・status・rel_path は残す。"""
     if storage not in STORAGES:
         raise ValueError(f"briefing storage must be one of {', '.join(sorted(STORAGES))}: {storage!r}")
     db = SessionLocal()
@@ -160,7 +151,6 @@ def mark_storage(source: str, document_id: str, storage: str) -> None:
 
 
 def fill_blank_storage() -> int:
-    """列を足した直後の空を local にする。onedrive の行は触らない。"""
     db = SessionLocal()
     try:
         def write() -> int:
@@ -179,7 +169,6 @@ def fill_blank_storage() -> int:
 
 
 def saved_document_ids(document_ids: Iterable[str]) -> set[str]:
-    """保存済みの document_id。出所と保存場所は問わない。TDnet 済みを IR BANK から取り直さないときに使う。"""
     ids = list(dict.fromkeys(i for i in document_ids if i))
     if not ids:
         return set()

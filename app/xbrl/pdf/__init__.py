@@ -1,14 +1,8 @@
-"""TDnet 短信 PDF（tdnet_pdf_documents の HTML）を XBRL の生の層に入れる（KAB-173）。
-
-ZIP と同じ ParsedPackage を作り、同じ store_package / normalize_filing を通す。
-印字の行名は pdf-* 名前空間の要素名。標準科目への対応は config/xbrl/mappings/tdnet_pdf.yaml。
-"""
 from __future__ import annotations
 
 import gzip
 import hashlib
 import json
-import re
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -36,7 +30,6 @@ from app.xbrl.pdf._layout import (
     textless_page_indexes,
 )
 from app.xbrl.pdf._tanshin import (
-    DocKind,
     PdfDisclosure,
     Unsupported,
     drop_pre_correction,
@@ -54,7 +47,6 @@ from app.xbrl.store import (
 
 __all__ = [
     "READER_VERSION",
-    "DocKind",
     "PdfDisclosure",
     "PdfLayoutError",
     "SyncOutcome",
@@ -72,14 +64,9 @@ __all__ = [
 ]
 
 SOURCE = "tdnet_pdf"
-# レイアウト・行名・label_key の結果が変わったら上げる。上げると全 PDF filing の指紋がずれる。
 READER_VERSION = 27
-_STD_DOC = re.compile(
-    r"^(?:1Q|2Q|3Q|FY)FinancialStatements_(Consolidated|NonConsolidated)_(IFRS|JP)$"
-)
 
 
-# database is locked の回を区切りでやり直すまでの待ち（秒）。KAB-435
 LOCK_RETRY_WAIT = 5.0
 
 
@@ -92,64 +79,11 @@ class SyncOutcome(str, Enum):
 
 
 def fingerprint(html_sha256: str, standard: str | None = None) -> str:
-    """xbrl_filings.raw_sha256。HTML と READER_VERSION と会計基準を 1 つの値にする。"""
     token = standard or ""
     return hashlib.sha256(f"{html_sha256}:{READER_VERSION}:{token}".encode()).hexdigest()
 
 
-def inherit_accounting_standard_from_statements(
-    db: Session,
-    *,
-    code: str,
-    disclosed_date: date | None,
-) -> str | None:
-    """修正開示など type_of_document に基準が無いとき、近い通常の短信から取る（KAB-213）。"""
-    if disclosed_date is None:
-        return None
-    best: str | None = None
-    best_dist: int | None = None
-    for st in db.query(Statement).filter(Statement.code == code):
-        matched = _STD_DOC.fullmatch(st.type_of_document or "")
-        if matched is None or st.disclosed_date is None:
-            continue
-        dist = abs((st.disclosed_date - disclosed_date).days)
-        if best_dist is None or dist < best_dist:
-            best_dist = dist
-            best = fixed_standard(st.disclosure_no, st.code, "IFRS" if matched.group(2) == "IFRS" else "JPGAAP")
-    return best
-
-
-def inherit_consolidated_from_statements(
-    db: Session,
-    *,
-    code: str,
-    disclosed_date: date | None,
-) -> bool | None:
-    """修正開示など type_of_document に連結/非連結が無いとき、近い通常の短信から取る（KAB-247）。
-
-    会計基準と同じく日付が近い 1 件。連結の短信がある会社を、古い非連結だけで単体にしない。
-    通常の短信が無ければ None（呼び出し側は従来の既定＝連結のまま）。
-    """
-    if disclosed_date is None:
-        return None
-    best: bool | None = None
-    best_dist: int | None = None
-    for st in db.query(Statement).filter(Statement.code == code):
-        matched = _STD_DOC.fullmatch(st.type_of_document or "")
-        if matched is None or st.disclosed_date is None:
-            continue
-        dist = abs((st.disclosed_date - disclosed_date).days)
-        if best_dist is None or dist < best_dist:
-            best_dist = dist
-            best = matched.group(1) == "Consolidated"
-    return best
-
-
 def read_tdnet_pdf(html: str, disclosure: PdfDisclosure) -> ParsedPackage:
-    """HTML（svg1 でも svg2 でも）→ TSE サマリーと同じメンバーの contexts と facts。
-
-    金額は円（百万円は 10^6 倍）。印字の符号のまま（△ は負）。百分率は pure。
-    """
     return _package(read_pages(html), disclosure)
 
 
@@ -174,7 +108,6 @@ class _Absent:
 
 @lru_cache(maxsize=1)
 def other_standard_disclosures() -> frozenset[str]:
-    """元の短信と別の会計基準の財務諸表を追加したお知らせ（config の一覧。規則では決めない）。"""
     raw = json.loads(PDF_OTHER_STANDARD_PATH.read_text(encoding="utf-8"))
     return frozenset(str(item["disclosure_no"]).strip() for item in raw.get("disclosures") or [])
 
@@ -246,21 +179,8 @@ def _plan(db: Session, disclosure_no: str, zip_parsed: bool) -> _Build | _Absent
     parsed = PdfDisclosure.parse(statement)
     if isinstance(parsed, Unsupported):
         return _Absent(parsed.reason)
-    if parsed.kind is DocKind.EARNINGS:
-        parsed = replace(parsed, standard=fixed_standard(disclosure_no, parsed.code, parsed.standard))
-        _warn_standard_candidate(parsed, doc.title)
-    if parsed.standard is None:
-        inherited = inherit_accounting_standard_from_statements(
-            db, code=parsed.code, disclosed_date=statement.disclosed_date,
-        )
-        if inherited:
-            parsed = replace(parsed, standard=inherited)
-    if parsed.kind is DocKind.FORECAST_REVISION:
-        inherited_cons = inherit_consolidated_from_statements(
-            db, code=parsed.code, disclosed_date=statement.disclosed_date,
-        )
-        if inherited_cons is not None:
-            parsed = replace(parsed, consolidated=inherited_cons)
+    parsed = replace(parsed, standard=fixed_standard(disclosure_no, parsed.code, parsed.standard))
+    _warn_standard_candidate(parsed, doc.title)
     return _Build(parsed, doc, fingerprint(doc.sha256, parsed.standard))
 
 
@@ -292,7 +212,7 @@ def _upsert(db: Session, filing: XbrlFiling | None, disclosure: PdfDisclosure, f
     filing.period_type = meta["period_type"]
     filing.is_amendment = False
     filing.accounting_standard = meta["accounting_standard"]
-    filing.fiscal_year_end = disclosure.anchor_end
+    filing.fiscal_year_end = disclosure.period_end
     filing.parse_status = "pending"
     filing.parse_error = None
     db.flush()
@@ -327,10 +247,6 @@ def sync_pdf_filing(
     reparse: bool = False,
     ignore_zip: bool = False,
 ) -> SyncOutcome:
-    """1 件を今あるべき状態へ寄せる。commit は 1 回。繰り返しても、途中で落ちても同じ終わりになる。
-
-    ``ignore_zip`` は ZIP があっても PDF 側を残す。ZIP との突き合わせ用。本番ジョブは渡さない。
-    """
     number = parse_disclosure_no(disclosure_no)
     zip_parsed = False if ignore_zip else _zip_parsed(db, number)
     return _sync(db, number, zip_parsed, reparse=reparse)
@@ -421,11 +337,6 @@ def sync_pdf_filings(
     retry_wait: float = LOCK_RETRY_WAIT,
     changed: set[str] | None = None,
 ) -> Counter:
-    """ok の HTML か、既存の PDF filing がある開示。新しい順。remaining は今回見なかった件数。
-
-    ``batch`` を渡すと N 件ごとに区切り、区切りごとに累計を 1 行出す（KAB-435）。database is locked で
-    落ちた回は区切りの終わりに ``retry_wait`` 秒待って 1 回やり直し、それでも落ちた回だけ failed に数える。
-    """
     docs = db.query(
         TdnetPdfDocument.disclosure_no, TdnetPdfDocument.disclosed_date, TdnetPdfDocument.code,
     ).filter(TdnetPdfDocument.status == "ok")

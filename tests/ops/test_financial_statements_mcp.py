@@ -1,4 +1,3 @@
-"""MCP の財務3表: 銘柄の API（/api/stock/{code}/financials）を TSV にするだけ。"""
 from __future__ import annotations
 
 import os
@@ -8,7 +7,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "mcp"))
 
 os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")

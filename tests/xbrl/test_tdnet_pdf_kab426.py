@@ -1,7 +1,3 @@
-"""KAB-426: BS の「1年内返済予定の長期借入金」など、先頭が「1年内」「1年以内」の行名を読む。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import html
@@ -65,7 +61,6 @@ def _bs(rows: list[tuple[str, str, str]]) -> str:
 
 
 def test_kab426_one_year_rows_are_read() -> None:
-    """9880 20260514534137: 短期借入金と未払法人税等の間の「1年内返済予定の長期借入金 600」。"""
     page = _bs([
         ("短期借入金", "3,000", "3,123"),
         ("１年内返済予定の長期借入金", "400", "600"),
@@ -87,7 +82,6 @@ def test_kab426_one_year_rows_are_read() -> None:
 
 
 def test_kab426_other_digits_in_label_still_dropped() -> None:
-    """「1年内」以外の数字（注記番号）が残る行名は今までどおり入れない。"""
     page = _bs([
         ("短期借入金", "3,000", "3,123"),
         ("その他5,7", "10", "20"),

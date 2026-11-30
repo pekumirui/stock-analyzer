@@ -1,12 +1,3 @@
-"""uvicorn のワーカー数。VPS のコアと MemAvailable から決める（決め打ちしない）。
-
-UVICORN_WORKERS があればそれを使う。無ければ:
-
-  N = max(1, min(nproc, MemAvailableMiB // PER_WORKER_MIB, MAX_WORKERS))
-
-1 ワーカーは pandas 込みで数百 MiB。SQLite はライター 1 本なので、コアより多くしても
-CPU は足りず RAM だけ食う。MCP（stock-analyzer-mcp.service）は対象外。
-"""
 from __future__ import annotations
 
 import os

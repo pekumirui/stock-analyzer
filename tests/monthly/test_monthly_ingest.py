@@ -1,20 +1,13 @@
-"""月次 ingest: PDF列順→暦年の純関数と API。手元の stock.db は触らない。"""
 from __future__ import annotations
 
 import json
-import os
 import re
-import sys
-import tempfile
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-ingest-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -56,7 +49,6 @@ GENKY_MONTHS = [6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6]
 
 
 def _map_dict(mapping: list[tuple[int, int]]) -> dict[int, int]:
-    """一意月の比較用。重複がある mapping では使わない。"""
     return {month: year for month, year in mapping}
 
 
@@ -1644,7 +1636,6 @@ def test_all_or_nothing_similar() -> None:
 
 
 def test_tdnet_4digit_fy_end_lookup() -> None:
-    """TDnet 4桁パスは J-Quants 5桁の fiscal_year_end を使い、保存キーも 5桁。"""
     c = TestClient(app)
     code = _unique_code()
     short = code[:-1]
@@ -1883,7 +1874,6 @@ def test_uncovered_yoy_number_twins() -> None:
 
 
 def test_ingest_yoy_number_conflict() -> None:
-    """unit を取り違えると行名が変わり、既存の反対側が rows に無いと 409。"""
     c = TestClient(app)
     code = _unique_code()
     _add_fy_end(code, date(2026, 5, 8), date(2025, 10, 31), f"{code}-twin-fy-1")
@@ -2013,7 +2003,6 @@ def test_existing_short_yoy_renamed_on_canonical() -> None:
     r = c.put(f"/api/v1/tables/{code}/2026/elements",
               json={"element": "カラオケ全店 売上高", "unit": "yoy_index"})
     _expect(r, 200, "PUT unit yoy on short")
-    # unit を変えた行はその場で新しい unit の正規名へ（起動時には作り直さない。#545）
     if r.json()["element"] != "カラオケ 全店 売上高(前年比)":
         _fail(f"PUT unit must rename to yoy canonical: {r.json()!r}")
     r = c.put(f"/api/v1/tables/{code}/2026/values",
@@ -2143,7 +2132,6 @@ def test_merge_uchiyama_like_yoy_duplicates() -> None:
 
 
 def test_rename_29260_style_cross_year_yoy() -> None:
-    """年Aは短い yoy 名、年Bは正規名。migrate で短い名を正規名へ。number は触らない。"""
     from app.db import SessionLocal
     from app.monthly.maintenance import merge_yoy_duplicate_elements
     from app.models import MonthlyElement, MonthlyTable, MonthlyValue
@@ -2536,7 +2524,6 @@ def test_reject_prior_period_element() -> None:
 
 
 def test_api_genky_year_wrap_ingest() -> None:
-    """Genky 20250630 型: 13列で月6が2回。配列 values で暦年分割して両年に残る。"""
     c = TestClient(app)
     code = _unique_code()
     _add_fy_end(code, date(2025, 5, 1), date(2025, 6, 30), f"{code}-genky-fy-1")
@@ -2697,7 +2684,6 @@ def test_fail_loud_required_and_conflicts() -> None:
         "rows": [{"element": "全店 売上高(前年比)", "values": {"1": 100.0}, "unit": "yoy_index"}],
         "as_of": "2026-08-05",
     })
-    # 保存名は凍結（#545）。ingest は完全一致の行にだけ書き、ずれた既存行は寄せない（付け替えは jobs/monthly/monthly_names.py）
     _expect(r, 200, "ingest leaves drifted row alone")
     db = SessionLocal()
     try:
@@ -2935,7 +2921,6 @@ def test_monthly_element_label() -> None:
 
 
 def test_department_store_layers() -> None:
-    """3086 形の行。表示名は変えず、店舗/区分の group だけ揃える。銘柄分岐は置かない。"""
     ifrs = monthly_element_label("百貨店事業 売上収益(IFRS)(前年比)", "yoy_index")
     if (
         ifrs["display"] != "百貨店事業 売上収益(IFRS)(前年比)"
@@ -3043,7 +3028,6 @@ def _issuer_count_words(code: str, words: frozenset[str]):
 
 
 def test_issuer_count_metrics() -> None:
-    """件数指標は config/monthly/issuer_metrics.json の銘柄だけ。層だけに効き、保存名は並べ替えない。"""
     cases = (
         (
             "アスモフードサービス 受託施設数",
@@ -3270,7 +3254,6 @@ def test_issuer_rate_metrics_14350() -> None:
 
 
 def test_count_metric_keeps_pre534_stored_names() -> None:
-    """#534 の件数 peel は層だけ。保存名と起動時の寄せは #534 前と同じ。"""
     stored = (
         ("直営 タイムズパーキング 件数", "number", "タイムズパーキング 件数 直営"),
         ("直営 タイムズパーキング 台数", "number", "タイムズパーキング 台数 直営"),
@@ -3471,9 +3454,7 @@ _81980_RENAMED = (
     "全店 買上点数(前年比)",
 )
 def test_profit_and_quantity_metrics_are_not_sales() -> None:
-    """KAB-126: 売上総利益・売上原価・売上個数は売上の系列にしない。保存名は変えない。"""
     cases = (
-        # 行名, unit, metric, metric_kind
         ("既存 売上総利益(前年比)", "yoy_index", "売上総利益", "other"),
         ("既存 売上個数(前年比)", "yoy_index", "売上個数", "count"),
         ("売上総利益", "number", "売上総利益", "other"),
@@ -3501,7 +3482,6 @@ _81980_OLD = {
 
 
 def test_81980_renamed_labels_idempotent_with_code() -> None:
-    """KAB-121: 改名後の行名は 81980 の code 付きで不変。code 無しは旧名のまま。"""
     for name in _81980_RENAMED:
         got = canonicalize_element_label(name, "yoy_index", "81980")
         if got != name:
@@ -3531,7 +3511,6 @@ def test_81980_renamed_labels_idempotent_with_code() -> None:
 
 
 def test_33290_closed_stores_canon_with_code() -> None:
-    """KAB-139: 33290 の PDF「休業店舗数」は 休業中 店舗数。ほかの銘柄は 休業 店舗数。"""
     dest = "休業中 店舗数"
     old = "休業 店舗数"
     pdf = "休業店舗数"
@@ -3551,7 +3530,6 @@ def test_33290_closed_stores_canon_with_code() -> None:
 
 
 def test_81630_ma_ex_canon_with_code() -> None:
-    """KAB-143: 81630 の実ラベルは 全店 売上高 M&A除く(前年比)。ほかの銘柄は旧名の語順。"""
     dest = "全店 売上高 M&A除く(前年比)"
     old = "＊M&A除く 全店 売上高(前年比)"
     raw = "全店 売上高(2) ＊M&A除く"
@@ -3574,7 +3552,6 @@ def test_81630_ma_ex_canon_with_code() -> None:
 
 
 def test_31740_gross_margin_renamed_idempotent_with_code() -> None:
-    """KAB-127: 改名先 既存 粗利率 は 31740 の code 付きで不変。code 無しは旧名の語順。"""
     dest = "既存 粗利率"
     old = "粗利率 既存"
     got = canonicalize_element_label(dest, "number", "31740")
@@ -3613,7 +3590,6 @@ def test_31740_gross_margin_renamed_idempotent_with_code() -> None:
 
 
 def test_31740_put_values_and_ingest_keep_renamed_gross_margin() -> None:
-    """改名後の 既存 粗利率 へ PUT でき、ingest の旧名も同じ行に入り、行は増えない。"""
     c = TestClient(app)
     code = "31740"
     year = 2026
@@ -3653,7 +3629,6 @@ def test_31740_put_values_and_ingest_keep_renamed_gross_margin() -> None:
 
 
 def test_81980_put_values_and_ingest_keep_renamed_rows() -> None:
-    """改名後の行へ PUT でき、ingest の見出しも同じ行に入り、行は増えない。"""
     c = TestClient(app)
     code = "81980"
     year = 2026
@@ -3730,58 +3705,3 @@ def test_81980_put_values_and_ingest_keep_renamed_rows() -> None:
     names_27910 = [e["element"] for e in r.json()["elements"]]
     if names_27910 != ["一品単価(前年比)"]:
         _fail(f"27910 rows after ingest: {names_27910!r}")
-
-
-def main() -> None:
-    test_canonicalize_element_label()
-    test_total_sales_token_is_not_split()
-    test_union_orders_country_then_channel()
-    test_current_vocab_and_issuer_configs_load()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_alias_rename_takes_unit_from_names(tmp)
-        test_vocab_load_rejects_short_yoy_before_long(tmp)
-        test_vocab_load_rejects_channel_store_before_store_count(tmp)
-        test_vocab_load_rejects_short_metric_prefix(tmp)
-        test_issuer_metrics_load_rejects_common_metric(tmp)
-        test_issuer_metrics_load_allows_compound_not_exact_common(tmp)
-        test_issuer_metrics_load_rejects_bad_code(tmp)
-        test_issuer_aliases_load_rejects_bad_code(tmp)
-    test_monthly_element_label()
-    test_issuer_count_metrics()
-    test_issuer_rate_metrics_14350()
-    test_count_metric_keeps_pre534_stored_names()
-    test_profit_and_quantity_metrics_are_not_sales()
-    test_81980_renamed_labels_idempotent_with_code()
-    test_81980_put_values_and_ingest_keep_renamed_rows()
-    test_33290_closed_stores_canon_with_code()
-    test_81630_ma_ex_canon_with_code()
-    test_31740_gross_margin_renamed_idempotent_with_code()
-    test_31740_put_values_and_ingest_keep_renamed_gross_margin()
-    test_department_store_layers()
-    test_issuer_alias_cases()
-    test_mapping_examples()
-    test_fy_end_and_layout_errors()
-    test_api_gift_ingest()
-    test_api_genky_year_wrap_ingest()
-    test_tdnet_4digit_fy_end_lookup()
-    test_api_errors()
-    test_all_or_nothing_similar()
-    test_api_alnum_code()
-    test_unit_display_and_ingest()
-    test_ingest_yoy_label_and_number_separate()
-    test_uncovered_yoy_number_twins()
-    test_ingest_yoy_number_conflict()
-    test_ingest_yoy_short_and_canonical_same_row()
-    test_existing_short_yoy_renamed_on_canonical()
-    test_number_stores_not_yoy_suffix()
-    test_merge_uchiyama_like_yoy_duplicates()
-    test_rename_29260_style_cross_year_yoy()
-    test_issuer_alias_ingest_and_migrate()
-    test_reject_prior_period_element()
-    test_fail_loud_required_and_conflicts()
-    print("ok: monthly ingest")
-
-
-if __name__ == "__main__":
-    main()

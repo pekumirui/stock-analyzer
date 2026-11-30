@@ -51,11 +51,6 @@ SHOW = 200
 
 
 def resolve(code: str, year: int, label: str, unit: str, via: str) -> str:
-    """元の行名 → 保存名。PUT doc は名前をそのまま使う。それ以外は POST elements と同じ通し方。
-
-    ingest は as_of の銘柄エイリアスのあとに列の暦年のエイリアスを掛けるが、as_of は残して
-    いないので暦年だけで通す（エイリアスは暦年で切り替わる）。
-    """
     if via == "doc":
         return label
     try:
@@ -75,7 +70,6 @@ def resolve(code: str, year: int, label: str, unit: str, via: str) -> str:
 
 
 def compute(inputs: list[dict]) -> list[dict]:
-    """入力の各行に出力列を付けて返す。並びは入力のまま。"""
     tmp = tempfile.mkdtemp(prefix="label-snapshot-")
     engine = create_engine(f"sqlite:///{tmp}/snapshot.db")
     Base.metadata.create_all(engine)
@@ -89,7 +83,6 @@ def compute(inputs: list[dict]) -> list[dict]:
             r["stored_unit"] = coerce_monthly_storage(r["unit"], None)[0]
             if r["element"].startswith("!"):
                 continue
-            # 同じ保存名に寄る行は 1 行。並びは一番前、unit は最初に来た行
             seen = tables[(code, year)]
             order = int(r["order"])
             if r["element"] not in seen:
@@ -142,7 +135,6 @@ def write_tsv(path: Path, rows: list[dict]) -> None:
 
 
 def diff(golden: list[dict], current: list[dict]) -> list[tuple[dict, list[tuple[str, str, str]]]]:
-    """出力列が変わった行と、(列, 前, 後)。"""
     changed = []
     for old, new in zip(golden, current):
         cols = [(c, old.get(c, ""), new.get(c, "")) for c in OUTPUT_COLS
@@ -175,7 +167,6 @@ def check(golden_path: Path = GOLDEN) -> list[tuple[dict, list[tuple[str, str, s
 
 
 def _known_inputs(existing: list[dict]) -> list[dict]:
-    """labels_known.tsv: 本番に残っていない元の行名（手で分かっているもの）。並びは表の末尾。"""
     if not KNOWN.is_file():
         return []
     last: dict[tuple[str, int], int] = defaultdict(int)
@@ -195,7 +186,7 @@ def _get_json(url: str) -> object:
     if not url.startswith("https://"):
         raise ValueError(f"https only: {url!r}")
     req = urllib.request.Request(url, headers={"User-Agent": "stock-analyzer label_snapshot"})
-    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 (https に限る)
+    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310
         return json.load(resp)
 
 

@@ -1,4 +1,3 @@
-"""Read-only: is the verify instance worth driving?"""
 from __future__ import annotations
 
 import json

@@ -1,4 +1,3 @@
-"""月次 API の共通部分。ApiError、入力の検査、行と値の書き込み。"""
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 import re
@@ -48,8 +47,6 @@ _DEFAULT_INDUSTRY = "その他"
 
 
 class ApiError(Exception):
-    """機械可読な error.code / error.message を返す。既存の HTTPException とは混ぜない。"""
-
     def __init__(self, status: int, code: str, message: str, extra: dict | None = None):
         self.status = status
         self.payload = {"error": {"code": code, "message": message, **(extra or {})}}
@@ -61,14 +58,11 @@ def _normalize_element(s: str) -> str:
     return s.lower()
 
 
-# 5桁正規形は先頭・末尾が数字、途中は 0-9A-Z (72030 / 262A0)。
-# 4桁 (9279 / 7203 / 262A) は末尾0。fy_end 参照と月次の保存キーは同じ 5桁。
 _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 _PUBLIC_GET_CACHE = "public, max-age=60"
 
 
 def forbid_proxied_monthly_write(request: Request) -> None:
-    """nginx 経由の書き込みを拒否する。MCP / ジョブは 127.0.0.1 直叩き。"""
     if request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip"):
         raise ApiError(403, "FORBIDDEN", "月次の更新は loopback のみです。")
 
@@ -107,7 +101,6 @@ def _canonical_element(
     raw: Any, unit: str | None, code: str,
     *, year: int | None = None, as_of: date | None = None,
 ) -> str:
-    """ingest / POST は先に正規化してから既存行を探す。銘柄エイリアスもここで掛ける。"""
     raw_name = _parse_element(raw)
     try:
         reject_prior_period_element(raw_name)
@@ -124,14 +117,12 @@ def _canonical_element(
 
 
 def _year_alias(code: str, element: str, unit: str | None, year: int) -> str:
-    """正規化済みの入ってくる名前に、列の暦年の銘柄エイリアスを掛ける。"""
     return canonicalize_element_label(
         apply_issuer_aliases(code, element, year=year), unit, code,
     )
 
 
 def _lookup_element(raw: Any, code: str, *, year: int | None = None) -> str:
-    """PUT は保存名に合わせる。トークン正規化と銘柄エイリアスを掛ける。"""
     raw_name = _parse_element(raw)
     unit = "yoy_index" if any(f in raw_name for f in ("(前年比)", "（前年比）", "前年比")) else "number"
     s = apply_issuer_aliases(
@@ -174,7 +165,6 @@ def _require_object(payload: Any) -> dict:
 
 
 def _require_stock(db: Session, code: str) -> Stock:
-    """月次の書き込みは stocks 行が先。FK は付けないのでここで見る。"""
     row = db.get(Stock, code)
     if row is None:
         raise ApiError(404, "NOT_IN_MASTER", _NOT_IN_MASTER_MSG)
@@ -218,12 +208,10 @@ def _touch_monthly_issuer(db: Session, code: str) -> None:
         row.last_ingested_at = now
 
 
-# 行名の解析は重く、同じ行名が年・銘柄をまたいで何度も出る。結果は (element, unit) だけで決まる
 _series_kind = lru_cache(maxsize=16384)(monthly_series_kind)
 
 
 def _headline_yoy_tier(el: MonthlyElement) -> int:
-    """0=会社計の売上高/連結売上高。1=客数・客単価やセグメント付き。"""
     return _headline_tier_of(el.code, el.element, el.unit)
 
 
@@ -241,10 +229,6 @@ def _headline_tier_of(code: str, element: str, unit: str | None) -> int:
 def _latest_yoy_by_kind(
     elems: list[MonthlyElement], vals: list[MonthlyValue],
 ) -> dict[str, float]:
-    """系列の種類ごとに、会社計を優先して最新月の前年比。値が無い種類は入れない。
-
-    一覧は銘柄数 × 種類ぶん呼ばれるので、行と値を 1 回ずつだけ回す。
-    """
     matched: dict[tuple[int, str], tuple[str, int, MonthlyElement]] = {}
     for e in elems:
         kind = _series_kind(e.element, e.unit)
@@ -288,7 +272,6 @@ def _get_element(db: Session, code: str, year: int, element: str) -> MonthlyElem
 
 
 def _upsert_value(db: Session, code: str, year: int, element: str, month: int, value: float | None) -> bool:
-    """セルが変わったら True。"""
     row = db.get(MonthlyValue, (code, year, element, month))
     if value is None:
         if row is None:
@@ -326,7 +309,6 @@ def _ensure_element(
     posted: Sequence[tuple[str, str]] | None = None,
 ) -> bool:
     _require_stock(db, code)
-    # 保存名は凍結。正規化した名前と完全一致する行だけを同じ行とみなし、既存行は作り直さない（#545）
     same = db.get(MonthlyElement, (code, year_i, element))
     if same is not None:
         _apply_incoming_unit(same, unit, force)
@@ -341,7 +323,6 @@ def _ensure_element(
     ]
     if similar and not force:
         raise ApiError(409, "ELEMENT_SIMILAR_EXISTS", _SIMILAR_MSG, extra={"similar": similar})
-    # ingest だけ。POST elements は posted=None。既存行の更新（fold 済み）はここまで来ない。
     if posted is not None and not force:
         twins = uncovered_yoy_number_twins(
             [(row.element, row.unit) for row in existing],
@@ -367,7 +348,6 @@ def _ensure_element(
 
 
 def _parse_months(raw: Any) -> list[int]:
-    """1〜12 の整数配列。年跨ぎの Genky 型では同じ月が2回出てよい。"""
     if not isinstance(raw, list) or len(raw) < 1:
         raise ApiError(400, "INVALID_PARAM", "months は1〜12の整数の配列です。")
     return [_parse_month(item) for item in raw]
@@ -393,7 +373,6 @@ def _parse_dry_run(raw: Any) -> bool:
 
 
 def _parse_only_months(raw: Any) -> frozenset[tuple[int, int]]:
-    """暦年の YYYY-MM。mapping のあと、この (year, month) の列だけ書く。"""
     if not isinstance(raw, list) or not raw:
         raise ApiError(400, "INVALID_PARAM", "only_months は YYYY-MM の配列です。")
     found: set[tuple[int, int]] = set()
@@ -414,7 +393,6 @@ def _parse_only_months(raw: Any) -> frozenset[tuple[int, int]]:
 def _parse_ingest_values_by_column(
     values_raw: Any, months: list[int],
 ) -> dict[int, float | None]:
-    """列インデックス → 値。重複月があるときは配列（または列番号キー）必須。"""
     n = len(months)
     has_dup = _months_have_duplicates(months)
     if isinstance(values_raw, list):
@@ -446,7 +424,6 @@ def _parse_ingest_values_by_column(
             if idx < 0 or idx >= n:
                 raise ApiError(400, "INVALID_PARAM", "values の列番号が months の範囲外です。")
             by_col[idx] = _parse_value(val)
-        # 月番号キー {"6": …} は曖昧なので拒否（0 始まりの列番号だけ許可）
         if (
             by_col
             and 0 not in by_col
@@ -475,10 +452,6 @@ IngestRow = tuple[str, bool, str, dict[int, float | None], list[tuple[str, str]]
 def _parse_ingest_rows(
     raw: Any, months: list[int], code: str, *, as_of: date | None = None,
 ) -> list[IngestRow]:
-    """各行の values は列インデックス → 値（null 可）。unit は必須。
-
-    末尾は送られてきたままの (行名, unit)。同じ保存名に寄った行の分を全部持つ。
-    """
     if not isinstance(raw, list):
         raise ApiError(400, "INVALID_PARAM", "rows は {element, values} の配列です。")
     parsed: list[IngestRow] = []
@@ -505,10 +478,6 @@ def _parse_ingest_rows(
 
 
 def _merge_same_ingest_rows(parsed: list[IngestRow]) -> list[IngestRow]:
-    """銘柄エイリアスで同じ保存名になった行（別表の同じ数字）を 1 行に寄せる。
-
-    同じ列に違う値があれば 409。後勝ちで黙って上書きしない。
-    """
     merged: dict[str, IngestRow] = {}
     for element, force, unit, values, sources in parsed:
         prev = merged.get(element)

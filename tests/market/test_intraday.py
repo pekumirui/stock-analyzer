@@ -1,20 +1,11 @@
-"""yfinance 1 分足の保存と分割調整（KAB-208）。ネットワークは使わない。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
 from yfinance.exceptions import YFRateLimitError
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-intraday-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db, upsert
 from app.market import intraday
@@ -67,12 +58,10 @@ def test_store_skips_days_before_split(tmp_path: Path) -> None:
         {"code": "11110", "date": D("2026-10-27"), "high": 1000, "adj_factor": 1 / 3},
         {"code": "22220", "date": D("2026-10-26"), "high": 500, "adj_factor": 1.0},
         {"code": "22220", "date": D("2026-10-27"), "high": 500, "adj_factor": 1.0},
-        # Yahoo だけが調整した（DB に権利落ちが無い）日は高値の比で弾く
         {"code": "33330", "date": D("2026-10-26"), "high": 900, "adj_factor": 1.0},
         {"code": "33330", "date": D("2026-10-27"), "high": 300, "adj_factor": 1.0},
     ])
     got = {
-        # 10/27 に 1:3。Yahoo は 10/26 の足を 1000 に直して返す
         "11110": pd.concat([_bars("11110", "2026-10-26", 1000), _bars("11110", "2026-10-27", 1000)]),
         "22220": pd.concat([_bars("22220", "2026-10-26", 500), _bars("22220", "2026-10-27", 500)]),
         "33330": pd.concat([_bars("33330", "2026-10-26", 300), _bars("33330", "2026-10-27", 300)]),
@@ -86,7 +75,6 @@ def test_store_skips_days_before_split(tmp_path: Path) -> None:
 def test_store_only_latest_when_db_is_behind(tmp_path: Path) -> None:
     daily = pd.DataFrame([{"code": "22220", "date": D("2026-10-26"), "high": 500, "adj_factor": 1.0}])
     got = {"22220": pd.concat([_bars("22220", "2026-10-26", 500), _bars("22220", "2026-10-27", 500)])}
-    # 10/27 の日足がまだ DB に無い。10/27 に権利落ちがあるかもしれないので 10/26 は書かない
     res = intraday.store(tmp_path, got, D("2026-10-26"), daily)
     assert res == {"days": 1, "added": 1, "skipped": 1}
 

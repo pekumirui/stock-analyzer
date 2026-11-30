@@ -1,134 +1,13 @@
 <html><body>
 <h3>2026年10月期
-			<form name="sort_form" class="select_period clearfix">
-			<select name="sort" onChange="chg_mth(this.value)" class="dropdown-menu">
-			<option value="2026">-- 期を選択 --</option>
-			<option value="2026">2026年10月期</option>
-			<option value="2025">2025年10月期</option>
-			<option value="2024">2024年10月期</option>
-			<option value="2023">2023年10月期</option>
-			<option value="2022">2022年10月期</option>
-			</select>
-			</form>
 			</h3>
-			
 <h4>単体月次業績<span>（単位：百万円）</span></h4>
 <div class="chart_container">
 <canvas id="tantaigetsujiuriage" width="320" height="130"></canvas>
 </div>
-<script>
-function thousandsSeparator(value, index, values) { 
- value = value.toString().split(/(?=(?:...)*$)/).join(',');
- return value;
-}
-var ctx = document.getElementById("tantaigetsujiuriage");
-var tantaigetsujiuriage = new Chart(ctx, {
-  type: 'bar',
-  data: {
-      labels: ["11月", "12月", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月"],
-      datasets: [
-          {
-              label: "売上高",
-              backgroundColor: "rgba(179,181,198,0.2)",
-              borderColor: "rgba(179,181,198,1)",
-              borderWidth: 1,
-              hoverBackgroundColor: "rgba(179,181,198,0.4)",
-              hoverBorderColor: "rgba(179,181,198,1)",
-              data: [47188, 52864, 43146, 44805, 49071, 52403, 49860, 47522, 50638, 48242, 48286, 0]
-          }
-      ]
-  },
-  options: {
-      scales: {
-          yAxes: [{
-              ticks: {
-                  beginAtZero:false,
-				  userCallback: thousandsSeparator
-              }
-          }]
-      },
-      tooltips: {
-          callbacks: {
-              label: function(tooltipItem, data){
-                  return tooltipItem.yLabel.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-              }
-          }
-      },
-      hover: {
-          mode: 'single'
-      }
-  }
-});
-</script>
-
 <div class="chart_container">
 <canvas id="tantaigetsuji" width="320" height="120"></canvas>
 </div>
-<script>
-function thousandsSeparator(value, index, values) { 
- value = value.toString().split(/(?=(?:...)*$)/).join(',');
- return value;
-}
-var ctx = document.getElementById("tantaigetsuji");
-var tantaigetsuji = new Chart(ctx, {
-  type: 'bar',
-  data: {
-      labels: ["11月", "12月", "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月"],
-      datasets: [
-          {
-              label: "売上総利益",
-              backgroundColor: "rgba(255,99,132,0.2)",
-              borderColor: "rgba(255,99,132,1)",
-              borderWidth: 1,
-              hoverBackgroundColor: "rgba(255,99,132,0.4)",
-              hoverBorderColor: "rgba(255,99,132,1)",
-              data: [5042, 5430, 4558, 4524, 5279, 5512, 4971, 4819, 5090, 4998, 5030, 0]
-          },
-		  {
-              label: "営業利益",
-              backgroundColor: "rgba(255,132,99,0.2)",
-              borderColor: "rgba(255,132,99,1)",
-              borderWidth: 1,
-              hoverBackgroundColor: "rgba(255,132,99,0.4)",
-              hoverBorderColor: "rgba(255,132,99,1)",
-              data: [3099, 3375, 2614, 2580, 2931, 3094, 2890, 2809, 2897, 2944, 2922, 0]
-          },
-		  {
-              label: "経常利益",
-              backgroundColor: "rgba(99,132,255,0.2)",
-              borderColor: "rgba(99,132,255,1)",
-              borderWidth: 1,
-              hoverBackgroundColor: "rgba(99,132,255,0.4)",
-              hoverBorderColor: "rgba(99,132,255,1)",
-              data: [4551, 3629, -1231, 6662, 3548, 3646, 4173, 3749, 1543, 5288, 785, 0]
-          }
-      ]
-  },
-  options: {
-      scales: {
-          yAxes: [{
-              ticks: {
-                  beginAtZero:false,
-				  userCallback: thousandsSeparator
-              }
-          }]
-      },
-      tooltips: {
-          callbacks: {
-              label: function(tooltipItem, data){
-                  return tooltipItem.yLabel.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-              }
-          }
-      },
-      hover: {
-          mode: 'single'
-      }
-  }
-});
-</script>
-
 <h5>売上高の状況<span>（単位：上段 百万円、下段 ％）</span></h5>
 <p class="scroll_text">この表はスライドできます。</p>
 <div class="scroll_wrapper">
@@ -200,7 +79,6 @@ var tantaigetsuji = new Chart(ctx, {
     </tbody>
 </table>
 </div>
-
 <h5>売上総利益の状況<span>（単位：上段 百万円、下段 ％）</span></h5>
 <div class="scroll_wrapper">
 <table class="table table-bordered">
@@ -271,7 +149,6 @@ var tantaigetsuji = new Chart(ctx, {
     </tbody>
 </table>
 </div>
-
 <h5>営業利益の状況<span>（単位：上段 百万円、下段 ％）</span></h5>
 <div class="scroll_wrapper">
 <table class="table table-bordered">
@@ -342,9 +219,7 @@ var tantaigetsuji = new Chart(ctx, {
     </tbody>
 </table>
 </div>
-
 <h5>経常利益の状況<span>（単位：上段 百万円、下段 ％）</span></h5>
-
 <div class="scroll_wrapper marbo40">
 <table class="table table-bordered">
     <tbody>
@@ -414,8 +289,6 @@ var tantaigetsuji = new Chart(ctx, {
     </tbody>
 </table>
 </div>
-<!--<hr class="marbo97">-->
-
 <h4>業務スーパー店舗数推移</h4>
 <div class="scroll_wrapper marbo40">
 <table class="table table-bordered">
@@ -638,7 +511,6 @@ var tantaigetsuji = new Chart(ctx, {
     </tbody>
 </table>
 </div>
-
 <h4>業務スーパー店舗仕入れ前年対比</h4>
 <div class="scroll_wrapper">
 <table class="table table-bordered">

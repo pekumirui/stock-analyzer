@@ -1,15 +1,12 @@
-"""ir_monthly_html_r2 の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import io
 import json
-import sys
 from contextlib import redirect_stdout
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_monthly import (
     decode_html_bytes,
@@ -135,10 +132,10 @@ def test_load_html_registry() -> None:
         _fail(f"follow_re {follows}")
     if "9843" in follows:
         _fail(f"9843 must not follow_re {follows}")
-    import jobs.monthly.html_issuers.i9843 as nitori_mod
+    from jobs.monthly.html_issuers._pages import PAGES
 
-    if nitori_mod.PAGE.table is not None:
-        _fail(f"9843 table {nitori_mod.PAGE.table}")
+    if PAGES["9843"].table is not None:
+        _fail(f"9843 table {PAGES['9843'].table}")
     forced = _module_force_units()
     if forced != {
         "2769": "yoy_index",
@@ -242,7 +239,6 @@ def test_hash_skip_and_reparse(tmp: Path) -> None:
 
 
 def test_hash_skip_refreshes_stale_sidecar(tmp: Path) -> None:
-    """同じ HTML でも古い sidecar（上期・ブランド無し）は現行パーサで書き直す。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "stale_sidecar" / "monthly"
@@ -702,7 +698,6 @@ def test_fetch_issuer_exhausted_404_stays_failed(tmp: Path) -> None:
 
 
 def test_run_persistent_429_does_not_fail_job(tmp: Path) -> None:
-    """1 社の永続 429 は skip。他社は保存し、failed=0 / exit=0。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "partial429"
@@ -1091,7 +1086,6 @@ SEKISUI_REDIRECT_SHELL = """
 
 
 def test_follow_re_uses_redirected_page_url_without_anchors() -> None:
-    """リダイレクト後の年 URL は <a> が無くても follow_re 候補。"""
     year = "https://www.sekisuihouse.co.jp/company/financial/order/orders_2026/"
     index = "https://www.sekisuihouse.co.jp/company/financial/order/"
     shell = "<html><body><h1>2026年：受注速報</h1></body></html>"
@@ -1230,7 +1224,6 @@ def _sekisui_issuer() -> HtmlIssuer:
 
 
 def test_follow_index_redirect_shell_then_year_then_month(tmp: Path) -> None:
-    """index が年ページへ 302。ホップ後の HTML に orders_20 の <a> が無い。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "sekisui_redirect"
@@ -1289,7 +1282,6 @@ def test_follow_index_redirect_shell_then_year_then_month(tmp: Path) -> None:
 
 
 def test_follow_index_redirect_final_url_without_canonical(tmp: Path) -> None:
-    """geturl() だけが年 URL。canonical も <a> も無いホップ後ページ。"""
     import jobs.monthly.ir_monthly_html_r2 as mod
 
     dest = tmp / "sekisui_final"
@@ -1482,7 +1474,6 @@ def test_brand_issuers_reject_foreign_page_without_sidecar() -> None:
 
 
 def test_7522_index_follows_js_location_to_fy2026() -> None:
-    """目次の最新年度は <a> ではなく location.href。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_7522" / "index-recent.html"
     html = decode_html_bytes(path.read_bytes())
     live = {i.code: i for i in load_html_registry(ROOT / "config" / "monthly" / "ir_monthly.json")}
@@ -1490,45 +1481,3 @@ def test_7522_index_follows_js_location_to_fy2026() -> None:
     url = pick_follow_url(html, iss.index_url, iss.follow_re)
     if url != "https://www.watami.co.jp/ir/library/recent/fy2026/":
         _fail(url)
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_eir_jsonp_picks_latest_monthly()
-    test_dest_html_and_ingest_sidecar()
-    test_load_html_registry()
-    test_brand_issuers_reject_foreign_page_without_sidecar()
-    test_eir_same_date_picks_later_fy()
-    test_eir_skips_empty_url_same_date()
-    test_follow_re_picks_latest_year()
-    test_7522_index_follows_js_location_to_fy2026()
-    test_follow_re_picks_latest_month_not_year_folder()
-    test_follow_re_uses_redirected_page_url_without_anchors()
-    test_follow_re_resolves_relative_hrefs_against_redirected_base()
-    test_follow_re_page_url_does_not_outrank_newer_link()
-    with TemporaryDirectory() as d:
-        p = Path(d)
-        test_hash_skip_and_reparse(p)
-        test_hash_skip_refreshes_stale_sidecar(p)
-        test_force_resaves_unchanged_html(p)
-        test_run_force_requires_only_and_skips_reparse(p)
-        test_eir_fetch_saves_item_html(p)
-        test_unknown_stock_skip(p)
-        test_fetch_issuer_retries_429_then_saves(p)
-        test_fetch_issuer_exhausted_429_is_skipped(p)
-        test_fetch_issuer_exhausted_404_stays_failed(p)
-        test_run_persistent_429_does_not_fail_job(p)
-        test_run_host_cooldown_skips_same_host(p)
-        test_run_404_still_exits_1(p)
-        test_run_only_dry_run(p)
-        test_no_as_of_does_not_write_json(p)
-        test_parse_false_saves_html_without_json(p)
-        test_follow_year_then_latest_month(p)
-        test_follow_index_redirect_shell_then_year_then_month(p)
-        test_follow_index_redirect_final_url_without_canonical(p)
-    print("ok: ir monthly html r2")
-
-
-if __name__ == "__main__":
-    main()

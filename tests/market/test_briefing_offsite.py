@@ -1,4 +1,3 @@
-"""1 年以上前の決算説明資料を OneDrive へ移す（KAB-345）。rclone は差し替える。"""
 from __future__ import annotations
 
 import io
@@ -97,8 +96,6 @@ def _listed(argv: list[str]) -> list[str]:
 
 
 class _Rclone:
-    """copy --files-from で受け、check --one-way の combined を書く。"""
-
     def __init__(
         self,
         root: Path,
@@ -745,7 +742,6 @@ def _active_crontab_lines() -> list[str]:
 
 
 def test_daily_run_uses_cron_runner_and_does_not_share_a_start() -> None:
-    """時刻そのものは見ない。毎日 1 回、深夜、他のジョブと同時に始まらないこと。"""
     import mcp.log_mcp as logs
 
     lines = _active_crontab_lines()

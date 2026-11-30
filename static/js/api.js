@@ -27,7 +27,6 @@ function pinCols(table, n){
   if(ths.length < n) return;
   const w = [...ths].slice(0, n).map(th => th.offsetWidth);
   if(w.some(x => x < 1)) return;
-  // 位置は表の親に持たせる。表を作り直しても残り、変わらなければ組み直しが 1 回で済む
   const host = table.parentElement.style;
   let x = 0;
   for(let i=0; i<n; i++){

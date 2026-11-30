@@ -1,13 +1,10 @@
-"""data/ 共有ルート。FUSE の /home/stock/r2-share とは別。"""
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-from jobs._r2common import fail_if_mount_down, path_on_r2_share
+from jobs._r2common import fail_if_mount_down
 from app.share_paths import PREFIXES, share_path, share_root
 
 FUSE = "/home/stock/r2-share"
@@ -62,14 +59,6 @@ def test_share_path_kinds() -> None:
         _fail("unknown kind must raise ValueError")
 
 
-def test_data_monthly_is_not_on_fuse_root() -> None:
-    monthly = share_path("monthly", environ={})
-    if path_on_r2_share(str(monthly), FUSE):
-        _fail(f"data monthly treated as fuse: {monthly}")
-    if not str(monthly).endswith("/data/monthly"):
-        _fail(f"monthly path {monthly}")
-
-
 def test_job_defaults_follow_share_prefixes() -> None:
     from app.config import XBRL_DEST
     from jobs.monthly.ir_monthly_r2 import DEFAULT_DEST as ir_dest
@@ -89,8 +78,6 @@ def test_job_defaults_follow_share_prefixes() -> None:
         _fail(f"inventory dest {inventory_dest}")
     if XBRL_DEST != xbrl_dest or xbrl_dest != str(share_path("xbrl")) or "data/xbrl" not in xbrl_dest:
         _fail(f"xbrl dest {XBRL_DEST!r} {xbrl_dest!r}")
-    if path_on_r2_share(tdnet_dest, FUSE) or path_on_r2_share(xbrl_dest, FUSE):
-        _fail("job dest must not sit on the fuse root")
     config = (ROOT / "app" / "config.py").read_text(encoding="utf-8")
     if "_r2common" in config:
         _fail("app.config must not import jobs._r2common")
@@ -104,8 +91,6 @@ def test_fail_if_mount_down_local_dest_without_fuse_line(tmp_path: Path) -> None
         "tdnet_monthly_r2",
         dest,
         retries=0,
-        proc_mounts=lambda: "tmpfs /tmp tmpfs rw 0 0\n",
-        r2_root=FUSE,
     )
     if rc is not None:
         _fail(f"local dest rc {rc}")

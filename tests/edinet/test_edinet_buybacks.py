@@ -1,19 +1,10 @@
-"""EDINET 自己株券買付状況報告書（KAB-79）。ダウンロードはフェイク、XBRL は実物の表の形に合わせた合成。"""
 from __future__ import annotations
 
 import contextlib
-import os
-import sys
-import tempfile
 from datetime import date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-buyback-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import delete, select
 
@@ -60,7 +51,6 @@ def _holding(issued="165,356,289", treasury="2,119,557") -> str:
 
 
 def _board_two() -> str:
-    """決議 2 件（終わりかけの決議と始まった決議）。取得日の行・計・累計・進捗。"""
     return para("（２）【取締役会決議による取得の状況】") + table(
         ["2026年９月30日現在"],
         ["区分", "株式数(株)", "価額の総額(円)"],
@@ -81,7 +71,6 @@ def _board_two() -> str:
 
 
 def _board_one(month_shares="189,200", cum="1,520,000") -> str:
-    """期間が決議の次の行・枠に（上限）・累積の表記・末日。"""
     return para("（２）【取締役会決議による取得の状況】", "2026年9月30日現在") + table(
         ["区分", "株式数（株）", "価額の総額（円）"],
         ["取締役会（2026年６月30日）での決議状況", "1,520,000（上限）", "7,000,000,000（上限）"],
@@ -191,7 +180,6 @@ def test_parse_period_on_next_row_and_shareholders() -> None:
 def _board_no_kei(*, month_s="6,610,000", month_a="5,003,770,000",
                   cum_s="6,610,000", cum_a="5,003,770,000",
                   extra_rows: list | None = None) -> str:
-    """S100YUHP 形。報告月の行に実数があり、計の行が無い。"""
     rows = [
         ["2026年7月31日現在"],
         ["区分", "株式数（株）", "価額の総額（円）"],
@@ -208,7 +196,6 @@ def _board_no_kei(*, month_s="6,610,000", month_a="5,003,770,000",
 
 
 def test_parse_month_from_report_row_without_kei() -> None:
-    """計が無ければ報告月の行の実数を当月にする。計がある書類は test_parse_two_resolutions。"""
     rep = parse_buyback(read_instance(_report(_board_no_kei())))
     assert len(rep.resolutions) == 1
     r = rep.resolutions[0]
@@ -228,7 +215,6 @@ def test_parse_month_dash_without_kei_is_zero() -> None:
 
 
 def test_parse_kei_row_not_summed_with_report_row() -> None:
-    """計がある通常の表は、報告月の初日の数ではなく計を使う。"""
     rep = parse_buyback(read_instance(_report(_board_two())))
     assert rep.resolutions[0].month_shares == 497400
     assert rep.resolutions[0].month_amount == 1898107305
@@ -256,7 +242,6 @@ def test_parse_month_over_cumulative_is_error() -> None:
 
 
 def _board_empty_kei_with_days() -> str:
-    """S100YBMN 形。計は空欄、日付の内訳の合計が当月。"""
     return para("（２）【取締役会決議による取得の状況】") + table(
         ["区分", "株式数(株)", "価額の総額(円)"],
         ["取締役会(2026年５月13日)での決議状況 (取得期間2026年５月14日～2026年12月31日)",
@@ -271,7 +256,6 @@ def _board_empty_kei_with_days() -> str:
 
 def _board_kei_over_cum(*, kei_a="92,096,000", month_a="92,086,000", cum_a="92,086,000",
                         extra_rows: list | None = None) -> str:
-    """S100Y8WI 形。計の金額が累計より 1 万円多い。"""
     rows = [
         ["区分", "株式数(株)", "価額の総額(円)"],
         ["取締役会(2026年５月15日)での決議状況 (取得期間2026年５月18日～2026年５月18日)",
@@ -289,7 +273,6 @@ def _board_kei_over_cum(*, kei_a="92,096,000", month_a="92,086,000", cum_a="92,0
 
 
 def test_parse_empty_kei_sums_date_rows() -> None:
-    """計が空欄なら、報告月の初日と日付の内訳を足して当月にする。"""
     rep = parse_buyback(read_instance(_report(_board_empty_kei_with_days())))
     r = rep.resolutions[0]
     assert (r.month_shares, r.month_amount) == (194500, 331710048)
@@ -298,7 +281,6 @@ def test_parse_empty_kei_sums_date_rows() -> None:
 
 
 def test_parse_kei_over_cumulative_uses_report_row() -> None:
-    """計が累計を超え、日付の内訳が無く、報告月が超えなければ報告月を当月にする。"""
     rep = parse_buyback(read_instance(_report(_board_kei_over_cum())))
     r = rep.resolutions[0]
     assert (r.month_shares, r.month_amount) == (41000, 92086000)
@@ -307,7 +289,6 @@ def test_parse_kei_over_cumulative_uses_report_row() -> None:
 
 
 def test_parse_kei_over_cumulative_with_details_is_error() -> None:
-    """計が累計を超え、日付の内訳もあるときは推測しない。"""
     try:
         parse_buyback(read_instance(_report(_board_kei_over_cum(
             extra_rows=[["", "５月19日", "1", "10"]]))))
@@ -329,7 +310,6 @@ def test_parse_kei_and_report_over_cumulative_is_error() -> None:
 
 def _board_zero_cum(*, month_s="80,000", month_a="106,640,000",
                     cum_s="0", cum_a="0", prog_s="88.89", prog_a="88.89") -> str:
-    """S100XZ69 形。当月は正、累計は 0（同月消却）。"""
     return para("（２）【取締役会決議による取得の状況】") + table(
         ["区分", "株式数(株)", "価額の総額(円)"],
         ["取締役会(2026年３月13日)での決議状況 (取得期間2026年３月14日～2026年３月31日)",
@@ -342,7 +322,6 @@ def _board_zero_cum(*, month_s="80,000", month_a="106,640,000",
 
 
 def test_parse_zero_cum_when_progress_matches_month() -> None:
-    """累計 0・当月正・進捗が当月÷枠なら、当月も累計も書類の値のまま。"""
     rep = parse_buyback(read_instance(_report(_board_zero_cum())))
     r = rep.resolutions[0]
     assert (r.month_shares, r.month_amount) == (80000, 106640000)
@@ -387,7 +366,6 @@ def _honbun_board_table(*, share_unit: str = "株", amount_unit: str = "円",
 
 def _untagged_honbun(*, board_heading: bool = True, none: bool = False, after: str = "",
                      shareholders: bool = True, **table_kw) -> str:
-    """S100Z1HS 形。none なら取得状況は該当事項のみ。"""
     body = "<h3>１【取得状況】</h3>"
     if shareholders:
         body += "<p>(1) 【株主総会決議による取得の状況】</p><p>該当事項はありません。</p>"
@@ -442,7 +420,6 @@ def test_parse_untagged_honbun_s100z1hs() -> None:
 
 
 def test_run_untagged_honbun_is_parsed() -> None:
-    """S100Z1HS 相当: 未タグの本文表でも parsed、cron は exit=0。"""
     init_db()
     db = SessionLocal()
     try:
@@ -592,7 +569,6 @@ def test_run_versions_and_rerun() -> None:
 
 def _amendment_honbun(*, items: str = "２【処理状況】</p><p>３【保有状況】",
                       acq_chapter: bool = False, cover: bool = True) -> str:
-    """S100YWV5 形。訂正事項に取得状況が無く、取得状況の章も無い（acq_chapter で章を足せる）。"""
     head = ""
     if cover:
         head += "<p>【提出書類】自己株券買付状況報告書の【訂正報告書】</p>"
@@ -630,7 +606,6 @@ def _amendment_zip(*, honbun: str | None = None, extra_facts: list | None = None
 
 
 def test_amendment_without_acq_chapter_is_omitted() -> None:
-    """S100YWV5 相当: 訂正・取得状況なし → 失敗にならず、取得値も書かない。"""
     zip_bytes = _amendment_zip()
     try:
         parse_buyback(read_instance(zip_bytes), honbun_html(zip_bytes))
@@ -648,7 +623,6 @@ def test_amendment_without_acq_chapter_is_omitted() -> None:
 
 
 def test_run_amendment_without_acq_does_not_write_shares() -> None:
-    """訂正を meta で残し、元の取得値を 0 で上書きしない。cron は exit=0。"""
     init_db()
     db = SessionLocal()
     try:
@@ -709,7 +683,6 @@ _S100XZ69_ZIP = Path(__file__).resolve().parent / "testdata" / "S100XZ69.zip"
 
 
 def _amendment_body_no_acq() -> str:
-    """実物の本文 iXBRL と同じく、処理状況と保有状況だけで取得状況の章が無い。"""
     return (
         "<p>２【処理状況】</p>"
         + table(["区分", "報告月における処分株式数(株)", "処分価額の総額(円)"],
@@ -719,7 +692,6 @@ def _amendment_body_no_acq() -> str:
 
 
 def _s100ywv5_layout_zip(*, items_html: str) -> bytes:
-    """S100YWV5 実物のファイル配置。訂正事項は PublicDoc/0001000.htm にだけある。"""
     return xbrl_zip(
         [
             (f"{SBR}:DocumentTitleCoverPage",
@@ -746,7 +718,6 @@ def _parse_like_ingest(zip_bytes: bytes, *, amendment: bool = True):
 
 
 def test_amendment_items_only_in_public_html_is_omitted() -> None:
-    """#891 の合成 ZIP は honbun/facts に訂正事項を入れていた。本番は非 iXBRL にだけある。"""
     items = (
         "<p>１ 【自己株券買付状況報告書の訂正報告書の提出理由】</p>"
         "<p>記載事項の一部に誤りがありました。</p>"
@@ -802,7 +773,6 @@ def test_regular_report_public_html_without_acq_chapter_is_error() -> None:
 
 
 def test_real_s100ywv5_zip_is_meta() -> None:
-    """本番の type=1 ZIP。訂正事項は PublicDoc/0001000、本文 iXBRL には無い。"""
     content = _S100YWV5_ZIP.read_bytes()
     inst = read_instance(content)
     honbun = honbun_html(content)
@@ -830,7 +800,6 @@ def test_real_s100ywv5_zip_is_meta() -> None:
 
 
 def test_run_real_s100ywv5_zip_is_meta() -> None:
-    """実物 ZIP をジョブと同じ入口で meta。取得値は書かない。cron は exit=0。"""
     init_db()
     db = SessionLocal()
     try:
@@ -863,7 +832,6 @@ def test_run_real_s100ywv5_zip_is_meta() -> None:
 
 
 def test_run_truncated_dei_uses_parent_doc_id() -> None:
-    """DEI が S100YQ5（7 文字）でも parentDocID の S100YQ5K に紐付ける。"""
     init_db()
     db = SessionLocal()
     try:
@@ -893,7 +861,6 @@ def test_run_truncated_dei_uses_parent_doc_id() -> None:
 
 
 def test_real_s100yuhp_zip_reads_month_from_report_row() -> None:
-    """本番の type=1 ZIP。計の行が無く、報告月の行に 6,610,000 株。"""
     content = _S100YUHP_ZIP.read_bytes()
     inst = read_instance(content)
     block = inst.block("AcquisitionsByResolutionOfBoardOfDirectorsMeetingTextBlock")
@@ -939,7 +906,6 @@ def test_run_real_s100yuhp_zip_is_parsed() -> None:
 
 
 def test_real_s100ybmn_zip_sums_date_rows() -> None:
-    """本番の type=1 ZIP。計は空欄、日付 12 日の合計 1,266,400 株。"""
     content = _S100YBMN_ZIP.read_bytes()
     inst = read_instance(content)
     block = inst.block("AcquisitionsByResolutionOfBoardOfDirectorsMeetingTextBlock")
@@ -984,7 +950,6 @@ def test_run_real_s100ybmn_zip_is_parsed() -> None:
 
 
 def test_real_s100y8wi_zip_uses_report_row_not_kei_typo() -> None:
-    """本番の type=1 ZIP。計の金額 92,096,000 は累計より 1 万円多く、報告月を使う。"""
     content = _S100Y8WI_ZIP.read_bytes()
     inst = read_instance(content)
     block = inst.block("AcquisitionsByResolutionOfBoardOfDirectorsMeetingTextBlock")
@@ -1029,7 +994,6 @@ def test_run_real_s100y8wi_zip_is_parsed() -> None:
 
 
 def test_real_s100xz69_zip_keeps_month_when_cum_is_zero() -> None:
-    """本番の type=1 ZIP。当月 80,000 株、累計 0、進捗 88.89% = 当月÷枠。"""
     content = _S100XZ69_ZIP.read_bytes()
     inst = read_instance(content)
     block = inst.block("AcquisitionsByResolutionOfBoardOfDirectorsMeetingTextBlock")
@@ -1098,7 +1062,6 @@ def _vital_run(db, *doc_ids: str):
 
 
 def test_real_s100yvsc_zip_reads_written_cumulative() -> None:
-    """本番の type=1 ZIP（3151 の 7 月分）。累計の行は株数・金額。"""
     content = _VITAL_ZIPS["S100YVSC"].read_bytes()
     rep = parse_buyback(read_instance(content), honbun_html(content))
     assert (rep.period_start, rep.period_end) == (date(2026, 7, 1), date(2026, 7, 31))
@@ -1110,7 +1073,6 @@ def test_real_s100yvsc_zip_reads_written_cumulative() -> None:
 
 
 def test_real_ratio_cumulative_zips_are_not_read_as_counts() -> None:
-    """本番の type=1 ZIP（3151 の 8〜10 月分）。累計の行が当月÷枠の割合。株数にしない。"""
     for doc_id, cells, month, progress in (
         ("S100Z275", ("9.76%", "7.93%"), (195100, 317019391), (0.4341, 0.3441)),
         ("S100Z80G", ("7.02%", "5.67%"), (140400, 226973996), (0.4576, 0.3631)),
@@ -1130,7 +1092,6 @@ def test_real_ratio_cumulative_zips_are_not_read_as_counts() -> None:
 
 
 def test_run_real_ratio_cumulative_chain_sums_previous_months() -> None:
-    """7 月の累計に当月を足していく。8 月の書類の進捗率は累計÷枠と合わないが落とさない。"""
     init_db()
     db = SessionLocal()
     try:
@@ -1178,7 +1139,6 @@ def test_run_ratio_cumulative_without_previous_month_is_failed() -> None:
 
 
 def test_run_ratio_cumulative_rejects_broken_previous_month() -> None:
-    """前月の行が「累計 7 株」（割合を株数に読んだ値）のままなら足さない。"""
     init_db()
     db = SessionLocal()
     try:
@@ -1232,7 +1192,6 @@ def test_parse_percent_in_count_cell_is_error() -> None:
 
 
 def test_run_ratio_cumulative_in_first_month_is_month() -> None:
-    """取得期間が報告月に始まる決議は、前月の行が無くても累計 = 当月。"""
     init_db()
     db = SessionLocal()
     try:
@@ -1277,7 +1236,6 @@ def test_missing_and_outside_window() -> None:
 
 
 def test_parse_error_logs_to_stderr() -> None:
-    """壊れた ZIP の parse 失敗は stderr に doc_id・型・メッセージ・短いトレース。stdout の集約行は残す。"""
     init_db()
     db = SessionLocal()
     try:
@@ -1325,69 +1283,3 @@ def test_parse_error_redacts_secrets() -> None:
     assert "failed doc_id=" not in text
     assert "parse-error doc_id=S100FAKE" in logged
     assert any("test_parse_error_redacts_secrets" in line for line in lines)
-
-
-def main() -> None:
-    init_db()
-    test_helpers()
-    test_parse_two_resolutions()
-    test_parse_period_on_next_row_and_shareholders()
-    test_parse_month_from_report_row_without_kei()
-    test_parse_month_dash_without_kei_is_zero()
-    test_parse_kei_row_not_summed_with_report_row()
-    test_parse_month_details_without_kei_is_error()
-    test_parse_month_over_cumulative_is_error()
-    test_parse_empty_kei_sums_date_rows()
-    test_parse_kei_over_cumulative_uses_report_row()
-    test_parse_kei_over_cumulative_with_details_is_error()
-    test_parse_kei_and_report_over_cumulative_is_error()
-    test_parse_zero_cum_when_progress_matches_month()
-    test_parse_zero_cum_wrong_progress_is_error()
-    test_parse_zero_cum_without_progress_is_error()
-    test_parse_untagged_honbun_s100z1hs()
-    test_run_untagged_honbun_is_parsed()
-    test_honbun_none_is_zero_resolutions()
-    test_honbun_broken_table_is_error()
-    test_honbun_ignores_disposal_chapter()
-    test_honbun_scaled_units_is_error()
-    test_honbun_no_heading_is_error()
-    test_honbun_cumulative_over_limit_is_error()
-    test_honbun_zero_cum_when_progress_matches_month()
-    test_honbun_duplicate_kind_date_is_error()
-    test_honbun_picks_file_with_acq_section()
-    test_honbun_multiple_acq_files_is_error()
-    test_amendment_without_acq_chapter_is_omitted()
-    test_run_amendment_without_acq_does_not_write_shares()
-    test_amendment_claims_acq_but_chapter_missing_is_error()
-    test_regular_report_without_acq_chapter_is_error()
-    test_amendment_items_only_in_public_html_is_omitted()
-    test_amendment_public_html_claims_acq_but_chapter_missing_is_error()
-    test_regular_report_public_html_without_acq_chapter_is_error()
-    test_real_s100ywv5_zip_is_meta()
-    test_run_real_s100ywv5_zip_is_meta()
-    test_run_truncated_dei_uses_parent_doc_id()
-    test_real_s100yuhp_zip_reads_month_from_report_row()
-    test_run_real_s100yuhp_zip_is_parsed()
-    test_real_s100ybmn_zip_sums_date_rows()
-    test_run_real_s100ybmn_zip_is_parsed()
-    test_real_s100y8wi_zip_uses_report_row_not_kei_typo()
-    test_run_real_s100y8wi_zip_is_parsed()
-    test_real_s100xz69_zip_keeps_month_when_cum_is_zero()
-    test_run_real_s100xz69_zip_is_parsed()
-    test_real_s100yvsc_zip_reads_written_cumulative()
-    test_real_ratio_cumulative_zips_are_not_read_as_counts()
-    test_run_real_ratio_cumulative_chain_sums_previous_months()
-    test_run_ratio_cumulative_without_previous_month_is_failed()
-    test_run_ratio_cumulative_rejects_broken_previous_month()
-    test_parse_ratio_cumulative_must_match_month_over_limit()
-    test_parse_percent_in_count_cell_is_error()
-    test_run_ratio_cumulative_in_first_month_is_month()
-    test_run_versions_and_rerun()
-    test_missing_and_outside_window()
-    test_parse_error_logs_to_stderr()
-    test_parse_error_redacts_secrets()
-    print("ok")
-
-
-if __name__ == "__main__":
-    main()

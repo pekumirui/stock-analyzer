@@ -1,12 +1,9 @@
-"""9946 ミニストップ: 全店売上の上期+下期を同じ行に足す (KAB-5 / #621)。"""
 from __future__ import annotations
 
-import sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_issuers.i9946 import parse as parse_9946
 from jobs.monthly.html_monthly import decode_html_bytes
@@ -110,7 +107,6 @@ def test_9946_h1h2_synthetic_skips_per_store() -> None:
 
 
 def test_9946_20261013_saved_html_fills_september() -> None:
-    """2026-10-13 保存 HTML: 値のある月は [3..9]、9月=96.9。"""
     if not FIXTURE_20261013.is_file():
         _fail(f"missing fixture {FIXTURE_20261013}")
     html = decode_html_bytes(FIXTURE_20261013.read_bytes())
@@ -121,13 +117,3 @@ def test_9946_20261013_saved_html_fills_september() -> None:
         filled_months=[3, 4, 5, 6, 7, 8, 9],
         september=96.9,
     )
-
-
-def main() -> None:
-    test_9946_h1h2_synthetic_skips_per_store()
-    test_9946_20261013_saved_html_fills_september()
-    print("ok: html 9946 h1+h2")
-
-
-if __name__ == "__main__":
-    main()

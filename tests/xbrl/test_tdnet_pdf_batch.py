@@ -1,4 +1,3 @@
-"""短信 PDF の一括取込の区切り（--batch）と database is locked のやり直し（KAB-435）。空 DB。"""
 from __future__ import annotations
 
 import gzip
@@ -31,7 +30,6 @@ from tests.xbrl.test_tdnet_pdf_financials import (
 )
 
 def _seed_reits(db, code: str, count: int) -> list[str]:
-    """読まずに absent になる開示を count 件。新しい順の開示番号を返す。DB はファイルで 1 つなので code を分ける。"""
     _stock(db, code)
     numbers = []
     for index in range(count):
@@ -63,7 +61,6 @@ def _locked() -> OperationalError:
 
 
 def _lock_first(monkeypatch, times: dict[str, int]) -> list[str]:
-    """times[開示番号] 回だけ database is locked で落とす。呼ばれた順の開示番号を返す。"""
     real = pdf._sync
     calls: list[str] = []
     left = dict(times)
@@ -194,7 +191,6 @@ def test_other_errors_are_not_retried(capsys, monkeypatch) -> None:
 
 
 def test_stopped_run_resumes_from_committed(monkeypatch) -> None:
-    """1 件ごとにコミットする。途中で止めても、流し直すと取り込み済みは unchanged で飛ばす。"""
     first, second = "20240802512345", "20240801512345"
     db = SessionLocal()
     try:

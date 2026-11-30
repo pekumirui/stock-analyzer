@@ -1,8 +1,3 @@
-"""決算説明資料の一覧と、読み取った中身（KAB-350。docs/screen/stock.md）。ニュースが一覧を使い、行から中身を開く。
-
-中身は jobs/market/briefing_extract.py（KAB-349）が書いた briefing_pages の表と要約。原本の PDF は返さない
-（VPS の容量。原本は url のリンクで開く）。画面がグラフと表に組み直す（static/js/stock-deck.js）。
-"""
 from __future__ import annotations
 
 import json
@@ -26,7 +21,6 @@ def _rank(source: str) -> int:
 
 
 def _documents(db: Session, code5: str) -> list[BriefingDocument]:
-    """銘柄の資料。同じ開示番号が複数の出所にあれば 1 つ（tdnet → irbank → homepage）。新しい開示から。"""
     rows = db.execute(select(BriefingDocument).where(BriefingDocument.code == code5,
                                                      BriefingDocument.status == "saved")).scalars().all()
     best: dict[str, BriefingDocument] = {}

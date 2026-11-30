@@ -1,20 +1,14 @@
-"""決算発表予定。発表ログの畳み込みと、カレンダーに出す日。"""
 from __future__ import annotations
 
 import io
 import os
-import sys
-import tempfile
 from contextlib import redirect_stdout
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-earn-date-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 os.environ.setdefault("JQUANTS_API_KEY", "test-key")
 
 from app.config import EARNINGS_DATE_LOOKBACK_DAYS
@@ -355,7 +349,6 @@ def test_payloads_mixed_past_and_unfetched() -> None:
         if future.get("ready") is not False:
             _fail("ledger-incomplete future empty is 予定未取得")
         quiet = day_payload(db, TODAY, TODAY, [])
-        # 67580 and 72030 are scheduled today, so this is not quiet. Use a clean day.
         db.query(EarningsDatePub).delete()
         db.commit()
         quiet = day_payload(db, TODAY, TODAY, [])
@@ -532,7 +525,6 @@ def _add_stmt(db, no: str, code: str, period: str, fy_end: date, disclosed: date
 
 
 def test_scheduled_carries_latest_actual() -> None:
-    """未発表は直近の実績を latest に載せ、発表済みの actuals は形を変えない。"""
     db = _db()
     try:
         ingest_pub_date(db, _JQ([
@@ -630,7 +622,6 @@ def test_scheduled_latest_markup() -> None:
 
 
 def test_rows_carry_latest_pts_of_the_session() -> None:
-    """その日のセッションで最後に取ったランキングの値。どのランキングにも無い銘柄と別の日は null。"""
     db = _db()
     try:
         ingest_pub_date(db, _JQ([
@@ -712,25 +703,3 @@ def test_routes() -> None:
         _fail(body)
     if body.get("ready") is not False or body.get("actuals") != []:
         _fail(body)
-
-
-def main() -> None:
-    test_fye_labels()
-    test_fiscal_year_end()
-    test_parse_rejects_unknown_and_keeps_tombstone()
-    test_date_move_and_tombstone()
-    test_same_pub_date_last_in_sequence_wins()
-    test_cells_and_kinds()
-    test_ingest_ledger_overwrite_and_reit_filter()
-    test_older_ingest_does_not_resurrect()
-    test_payloads_mixed_past_and_unfetched()
-    test_sync_idempotent_with_tiny_lookback()
-    test_batch_syncs_after_indicators()
-    test_scheduled_carries_latest_actual()
-    test_scheduled_latest_markup()
-    test_routes()
-    print("ok: earnings schedule")
-
-
-if __name__ == "__main__":
-    main()

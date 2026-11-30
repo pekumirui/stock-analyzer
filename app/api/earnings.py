@@ -1,4 +1,3 @@
-"""決算タブ。/earnings の速報一覧・カレンダー・詳細。"""
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
@@ -22,7 +21,6 @@ from ..xbrl.revisions import xbrl_points
 
 router = APIRouter()
 
-# 予想修正のみの開示は実績値を持たない (速報一覧に出すと全欄が空になる)
 _ACTUAL_DOC = Statement.type_of_document.contains("FinancialStatements")
 
 
@@ -31,7 +29,6 @@ def _pd(s: str) -> date:
 
 
 def _not_duplicate(a):
-    """既出期間を数値そのまま再提出した開示を除く条件 (analytics.disclosure_state のSQL版)。"""
     b = aliased(Statement)
     same_values = and_(*[getattr(b, k).is_not_distinct_from(getattr(a, k)) for k in PL_KEYS])
     return ~(select(1).where(
@@ -45,26 +42,23 @@ def _not_duplicate(a):
 
 
 def _not_excluded_product(code_col):
-    """決算速報から REIT 等を除外。ProdCat 未設定の行は残す (マスタ取込前)。"""
     return ~code_col.in_(
         select(Stock.code).where(Stock.product_category.in_(EARNINGS_EXCLUDE_PRODUCT_CATEGORIES))
     )
 
 
 def resolve_today(today: str | None) -> date:
-    """SPA が送った今日。省略時は date.today()。"""
     if today is None:
         return date.today()
     return _pd(today)
 
 
 def actual_month_facts(db: Session, month: str, today: date) -> ActualMonth:
-    """カレンダーの開示件数。今日が月の外なら codes_on_today は空。"""
     a = aliased(Statement)
     first = _pd(f"{month}-01")
     after = date(first.year + first.month // 12, first.month % 12 + 1, 1)
     rows = (db.query(a.disclosed_date, func.count(func.distinct(a.code)))
-            .filter(a.disclosed_date >= first, a.disclosed_date < after,  # strftime だと索引が効かない
+            .filter(a.disclosed_date >= first, a.disclosed_date < after,
                     a.type_of_document.contains("FinancialStatements"),
                     _not_duplicate(a),
                     _not_excluded_product(a.code))
@@ -86,7 +80,6 @@ _LIST_HISTORY_COLUMNS = tuple(
 
 
 def prefetch_list_history(db: Session, codes, day: date) -> dict[str, list]:
-    """指定日までの一覧用履歴を銘柄ごとにまとめて取る。売上総利益（gross_profit）を付ける。"""
     hist_by_code: dict[str, list] = defaultdict(list)
     since = day - timedelta(days=EP["list_history_days"])
     for row in db.execute(
@@ -123,7 +116,6 @@ _LATEST_KEYS = (
 
 
 def _list_row(db: Session, s, hist, code: str, name: str) -> dict:
-    """一覧 1 行。hist は同一銘柄の開示履歴。"""
     state = disclosure_state(hist, s)
     summary = quarter_summary(db, s, hist=hist)
     return {
@@ -155,13 +147,11 @@ def newest_report_key(s) -> tuple:
 
 
 def _latest_statement(hist):
-    """履歴の末尾から、重複再提出でない短信本体を 1 件。"""
     reports = [s for s in hist if is_actual(s) and disclosure_state(hist, s) != "duplicate"]
     return max(reports, key=newest_report_key, default=None)
 
 
 def latest_actuals(db: Session, codes, as_of: date) -> dict[str, dict]:
-    """未発表銘柄の、as_of 以前の直近実績。キーはコード。無ければ載らない。"""
     if not codes:
         return {}
     hist_by_code = prefetch_list_history(db, codes, as_of)
@@ -176,7 +166,6 @@ def latest_actuals(db: Session, codes, as_of: date) -> dict[str, dict]:
 
 
 def attach_latest_actuals(db: Session, payload: dict, as_of: date) -> dict:
-    """予定行に latest を足す。実績が無ければ null。actuals は触らない。"""
     scheduled = payload.get("scheduled") or []
     found = latest_actuals(db, [row["code"] for row in scheduled], as_of)
     for row in scheduled:
@@ -185,7 +174,6 @@ def attach_latest_actuals(db: Session, payload: dict, as_of: date) -> dict:
 
 
 def attach_pts(db: Session, payload: dict, day: date) -> dict:
-    """実績と予定の行に、その日のセッションの PTS を pts で足す。ランキングに無ければ null。"""
     rows = (payload.get("actuals") or []) + (payload.get("scheduled") or [])
     found = pts_by_code(db, day, {r["code"] for r in rows})
     for r in rows:
@@ -194,7 +182,6 @@ def attach_pts(db: Session, payload: dict, day: date) -> dict:
 
 
 def earnings_rows(db: Session, day: date) -> list[dict]:
-    """その日の決算速報一覧 (QoQ=Q単独の前四半期比 / YoY=累計の前年同期比)。"""
     codes = select(Statement.code).where(
         Statement.disclosed_date == day, _ACTUAL_DOC, _not_excluded_product(Statement.code))
     hist_by_code = prefetch_list_history(db, codes, day)
@@ -254,7 +241,6 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
                     .order_by(*NEWEST_IN_A_DAY).first())
             q = q.filter(Statement.disclosed_date <= day)
         if stmt is None:
-            # 同日に複数期を開示する銘柄があるので、年度末の新しい方を既定にする
             stmt = q.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY).first()
     if stmt is None:
         raise HTTPException(404, "no statement")

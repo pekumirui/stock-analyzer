@@ -44,7 +44,7 @@ onedrive:stock-analyzer-backups/daily/stock-YYYY-MM-DD.db.gz
 onedrive:stock-analyzer-backups/weekly/stock-YYYY-MM-DD.db.gz
 ```
 
-OAuth トークンは環境変数やリポジトリには置かず、ユーザー `stock` の `~/.config/rclone/rclone.conf` に保持する（`deploy/update.sh` が R2 設定を更新する際も `[r2]` セクションのみを書き換え、`onedrive` リモートは残す）。動作を切り替える環境変数は以下のとおりである。
+OAuth トークンは環境変数やリポジトリには置かず、ユーザー `stock` の `~/.config/rclone/rclone.conf` に保持する。動作を切り替える環境変数は以下のとおりである。
 
 | 変数名 | 既定値 | 用途 |
 |---|---|---|

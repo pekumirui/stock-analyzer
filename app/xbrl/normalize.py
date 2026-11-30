@@ -1,4 +1,3 @@
-"""facts + mappings → xbrl_financials（とセグメント注記の xbrl_segments。app/xbrl/segments.py）。"""
 from __future__ import annotations
 
 import json
@@ -47,7 +46,6 @@ ALLOWED_MEMBERS = (
     | set(DIVIDEND_SLOT)
 )
 
-# 第1弾の BS/PL/CF。選定は is_primary_statement + current のまま（値を変えない）。
 LEGACY_PRIMARY_CODES = {
     "cash_and_deposits",
     "current_assets",
@@ -83,8 +81,6 @@ FORECAST_ITEM_CODES = {
 }
 EPS_ITEM_CODES = {"eps_basic", "eps_diluted"}
 DPS_ITEM_CODES = {"dps"}
-# 短信サマリーの当期実績として本表以外（ResultMember）を許す科目。
-# レガシー 23 科目は下の分岐のまま。サマリーの BS/PL 実績は落とす（KAB-173）。
 SUMMARY_ACTUAL_CODES = EPS_ITEM_CODES | {"bps", "equity_ratio", "roe"}
 
 VALUE_KIND_ACTUAL = "actual"
@@ -95,18 +91,12 @@ RANGE_LOWER_SIDE = "lower"
 RANGE_UPPER_SIDE = "upper"
 SUMMARY_NS = "tse-ed-t"
 REIT_SUMMARY_NS = "tse-re-t"
-PDF_SUMMARY_NS = "pdf-sum"
 ZIP_SUMMARY_NAMESPACES = frozenset({SUMMARY_NS, REIT_SUMMARY_NS})
-# 短信サマリー（1 ページ目）。ZIP の tse-ed-t と PDF の pdf-sum は同じ扱い（KAB-173）
-SUMMARY_NAMESPACES = ZIP_SUMMARY_NAMESPACES | {PDF_SUMMARY_NS}
 SUMMARY_FIRST_CODES = frozenset({"net_sales", "operating_income", "ordinary_income", "net_income"})
 SOURCE_LAYER_PRIMARY = "primary"
 SOURCE_LAYER_SUMMARY = "summary"
-NET_SALES_CODE = "net_sales"
 MONTHS_PART = "months"
-ELEMENT_CHUNK = 900  # SQLite の IN の変数の上限より十分小さく
-# 有報の DEI「連結財務諸表の有無」。false の書類（連結子会社が無い会社）は、
-# 連結の軸が無い context（設備の状況・研究開発活動・自己株式等など）も単体として持つ（KAB-78）
+ELEMENT_CHUNK = 900
 CONSOLIDATED_DEI = ("jpdei_cor", "WhetherConsolidatedFinancialStatementsArePreparedDEI")
 
 
@@ -148,11 +138,9 @@ class ContextClass:
 
 
 def classify_context(ctx: XbrlContext) -> ContextClass | None:
-    """連結/実績予想/レンジ/配当以外の次元（セグメント等）は None。"""
     members = _members_of(ctx)
     if any(m not in ALLOWED_MEMBERS for m in members):
         return None
-    # 実データのレンジ context は ForecastMember を付けず Lower/UpperMember のみ。
     is_range = any(m in RANGE_LOWER or m in RANGE_UPPER for m in members)
     if "ForecastMember" in members or is_range:
         kind = (
@@ -219,8 +207,6 @@ def _accepts_fact(std: XbrlStdItem, ctx: XbrlContext, klass: ContextClass) -> bo
         return is_primary_statement(ctx) or "ResultMember" in members or not members
     if code in LEGACY_PRIMARY_CODES:
         return is_primary_statement(ctx) and ctx.relative_period == "current"
-    # それ以外（有報の従業員・株式数・主要な経営指標等など。KAB-78）: 当期の実績の点で、
-    # 連結/単体以外の次元が無いもの。連結と単体は別の行（キーに is_consolidated が入る）
     return (
         klass.value_kind == VALUE_KIND_ACTUAL
         and klass.range_side == RANGE_POINT
@@ -231,7 +217,6 @@ def _accepts_fact(std: XbrlStdItem, ctx: XbrlContext, klass: ContextClass) -> bo
 
 
 def is_normalizable_context(ctx: XbrlContext) -> bool:
-    """classify_context が受け、前期比較の実績ではない context。PDF の keep_fact が使う。"""
     klass = classify_context(ctx)
     if klass is None:
         return False
@@ -239,7 +224,6 @@ def is_normalizable_context(ctx: XbrlContext) -> bool:
 
 
 def _skip_non_current_actual(ctx: XbrlContext, klass: ContextClass) -> bool:
-    """前期比較の実績は捨てる。予想は期末が当期とずれてよい。"""
     if klass.value_kind != VALUE_KIND_ACTUAL:
         return False
     if ctx.relative_period == "current":
@@ -250,7 +234,6 @@ def _skip_non_current_actual(ctx: XbrlContext, klass: ContextClass) -> bool:
 
 
 def local_name_is_ifrs(el: XbrlElement | None) -> bool:
-    """tse-ed-t / jpigp などの local_name 末尾 IFRS を要素側の基準にする。"""
     if el is None:
         return False
     return (el.local_name or "").endswith("IFRS")
@@ -263,7 +246,6 @@ def is_jppfs_element(el: XbrlElement) -> bool:
 
 
 def skip_jppfs_on_ifrs_filing(filing: XbrlFiling, el: XbrlElement) -> bool:
-    """IFRS の書類では jppfs を正規化に使わない（KAB-52 案B）。"""
     if filing.accounting_standard != "IFRS":
         return False
     return is_jppfs_element(el)
@@ -279,10 +261,8 @@ def mapping_applies(
         return True
     if mapping.accounting_standard == filing.accounting_standard:
         return True
-    # 40530 型: 短信は JPGAAP でも予想が *IFRS 要素。要素側を優先。
     if mapping.accounting_standard == "IFRS" and local_name_is_ifrs(el):
         return True
-    # IFRS 連結の個別表は JPGAAP（KAB-243。6268 の個別業績予想の経常利益）。
     if (
         mapping.accounting_standard == "JPGAAP"
         and ctx is not None
@@ -295,7 +275,7 @@ def mapping_applies(
 
 
 def source_layer_of(el: XbrlElement) -> str:
-    if (el.namespace_key or "") in SUMMARY_NAMESPACES:
+    if (el.namespace_key or "") in ZIP_SUMMARY_NAMESPACES:
         return SOURCE_LAYER_SUMMARY
     return SOURCE_LAYER_PRIMARY
 
@@ -318,18 +298,7 @@ def is_summary_first_actual(
     klass: ContextClass,
     std: XbrlStdItem,
 ) -> bool:
-    """本表より優先する、ZIP の短信サマリーの当期実績。"""
     return std.code in SUMMARY_FIRST_CODES and _is_summary_result(el, ctx, klass, ZIP_SUMMARY_NAMESPACES)
-
-
-def is_summary_actual_net_sales_fallback(
-    el: XbrlElement,
-    ctx: XbrlContext,
-    klass: ContextClass,
-    std: XbrlStdItem,
-) -> bool:
-    """本表に売上がないときだけ使う、短信 PDF サマリーの当期実績売上。"""
-    return std.code == NET_SALES_CODE and _is_summary_result(el, ctx, klass, frozenset({PDF_SUMMARY_NS}))
 
 
 def _chosen_key(
@@ -356,7 +325,6 @@ def _chosen_key(
 
 
 def _add_months(chosen: dict[tuple, tuple], months: dict[tuple, tuple]) -> None:
-    """年の値に 月÷12 を足す（小数 2 桁）。年が無く月だけ（1 年未満）なら月÷12。"""
     for key, (mval, mfact, mel, mctx, mpri, mklass, mtp, mstd) in months.items():
         base = chosen.get(key)
         years = base[0] if base else Decimal(0)
@@ -368,20 +336,17 @@ def _add_months(chosen: dict[tuple, tuple], months: dict[tuple, tuple]) -> None:
 
 
 def is_pure_unit(raw: str | None) -> bool:
-    """人数・年数・比率の fact。空も科目側で単位を決める（KAB-147）。"""
     u = (raw or "").strip().lower()
     return (not u) or u == "pure" or u.endswith(":pure")
 
 
 def financial_unit(std_unit: str | None, fact_unit: str | None) -> str:
-    """fact が pure / 空のときだけ std.unit。USD 開示は fact の単位のまま。"""
     if is_pure_unit(fact_unit) and std_unit:
         return std_unit[:32]
     return ((fact_unit or "").strip() or "JPY")[:32]
 
 
 def _elements_of(db: Session, facts: list[XbrlFact]) -> dict[int, XbrlElement]:
-    """その書類の fact が使う要素だけ。全件（本番 13 万行）を書類ごとに読むと --rebuild が 1 件 20 秒かかる"""
     ids = sorted({f.element_id for f in facts})
     out: dict[int, XbrlElement] = {}
     for i in range(0, len(ids), ELEMENT_CHUNK):
@@ -391,7 +356,6 @@ def _elements_of(db: Session, facts: list[XbrlFact]) -> dict[int, XbrlElement]:
 
 
 def has_no_consolidated_statements(facts: list[XbrlFact], elements: dict[int, XbrlElement]) -> bool:
-    """DEI で「連結財務諸表を作っていない」と書いた書類。DEI が無い（TDnet）なら False。"""
     for fact in facts:
         el = elements.get(fact.element_id)
         if el is not None and (el.namespace_key, el.local_name) == CONSOLIDATED_DEI:
@@ -401,7 +365,6 @@ def has_no_consolidated_statements(facts: list[XbrlFact], elements: dict[int, Xb
 
 def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = None) -> dict:
     generated = now or datetime.now(timezone.utc).replace(tzinfo=None)
-    # セグメント科目（statement='SEG'）は xbrl_segments だけ。同じ要素（NetSales 等）を取り合わない
     std_items = {
         s.id: s for s in db.query(XbrlStdItem).all() if s.statement != SEGMENT_STATEMENT
     }
@@ -423,7 +386,6 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
 
     chosen: dict[tuple, tuple] = {}
     months: dict[tuple, tuple] = {}
-    fallback_sales: list[tuple] = []
     summary_first: dict[int, list[tuple]] = {}
     for fact in facts:
         if fact.is_nil or fact.value_num is None:
@@ -451,21 +413,16 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
         if std is None:
             continue
         if not _accepts_fact(std, ctx, klass):
-            summary = is_summary_first_actual(el, ctx, klass, std)
-            if summary or is_summary_actual_net_sales_fallback(el, ctx, klass, std):
+            if is_summary_first_actual(el, ctx, klass, std):
                 target_period = infer_target_period(ctx, filing, klass, std.code)
                 value = Decimal(str(fact.value_num))
                 if std.sign == "invert":
                     value = -value
-                cand = (
+                summary_first.setdefault(std.id, []).append((
                     0 if consolidated(ctx) else 1,
                     mapping.priority,
                     value, fact, el, ctx, mapping.priority, klass, target_period, std,
-                )
-                if summary:
-                    summary_first.setdefault(std.id, []).append(cand)
-                else:
-                    fallback_sales.append(cand)
+                ))
             continue
         target_period = infer_target_period(ctx, filing, klass, std.code)
         value = Decimal(str(fact.value_num))
@@ -481,14 +438,6 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
     for std_id, cands in summary_first.items():
         cands.sort(key=lambda t: (t[0], t[1]))
         chosen[_legacy_actual_key(std_items[std_id])] = cands[0][2:]
-
-    net_sales_std = next((s for s in std_items.values() if s.code == NET_SALES_CODE), None)
-    if net_sales_std is not None:
-        sales_key = _legacy_actual_key(net_sales_std)
-        if sales_key not in chosen and fallback_sales:
-            # 連結を先に。同じ連結区分なら mapping の priority。
-            fallback_sales.sort(key=lambda t: (t[0], t[1]))
-            chosen[sales_key] = fallback_sales[0][2:]
 
     db.query(XbrlFinancial).filter_by(filing_id=filing.id).delete(synchronize_session="fetch")
     db.flush()
@@ -537,18 +486,12 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
 
 
 def rebuild_all(db: Session, *, code: str | None = None) -> dict[str, int]:
-    """xbrl_financials / xbrl_segments / 大株主を消して parsed の filing を全部やり直す。
-
-    deleted / segments_deleted は消す前、financials / segments は作り直した後の行数（KAB-83）。
-    正規化が変わっていなければ deleted と financials は同じになる。
-    """
     def scoped(model):
         q = db.query(model)
         return q.filter_by(code=code) if code else q
 
     n = scoped(XbrlFinancial).delete(synchronize_session="fetch")
     n_seg = scoped(XbrlSegment).delete(synchronize_session="fetch")
-    # 大株主の明細表に code は無い。銘柄指定は filing_id 経由。
     if code:
         filing_ids = [fid for (fid,) in db.query(XbrlFiling.id).filter_by(code=code)]
         maj_q = db.query(XbrlMajorShareholder)

@@ -1,14 +1,3 @@
-"""取込済みで ZIP を残していない EDINET の書類を取り直して data/edinet に残す（KAB-281）。
-
-EDINET_API_KEY が要る。閲覧期間の終わりが近い順（自己株買い 1 年 → 大量保有・公開買付け 5 年 →
-有報系 10 年。同じ期間なら古い提出から）。404 は gone として記録し、次の回は飛ばす。
-新しく取り込む書類は各取込（app/edinet/archive.py download）が残すので、ここは過去分だけ。
-OneDrive へは毎朝 jobs/ops/backup_data.py が move する。設計は docs/jobs/edinet.md「ZIP の退避と過去分の取り直し」。
-
-使い方:
-  python jobs/edinet/edinet_archive.py --limit 1000     # cron（夜間）
-  python jobs/edinet/edinet_archive.py --dry-run
-"""
 from __future__ import annotations
 
 import argparse

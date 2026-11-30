@@ -1,4 +1,3 @@
-"""短信 ZIP の原文 HTML（KAB-161）: 選び方・保存・流し込み・API。"""
 from __future__ import annotations
 
 import zipfile
@@ -13,7 +12,6 @@ SUMMARY = "XBRLData/Summary/tse-scedjpsy-99990-20261020399990-ixbrl.htm"
 QUAL = "XBRLData/Attachment/qualitative.htm"
 BS = "XBRLData/Attachment/0101010-scbs15-tse-scedjpfr-99990-2026-09-20-01-2026-10-20-ixbrl.htm"
 PL = "XBRLData/Attachment/0102010-scpl15-tse-scedjpfr-99990-2026-09-20-01-2026-10-20-ixbrl.htm"
-# 業績予想・配当予想の修正（tse-rvfc）はフォルダなしの ZIP
 RVFC = "tse-rvfcjpsy-99990-20261020399990-ixbrl.htm"
 
 SUMMARY_HTML = (
@@ -151,7 +149,6 @@ def test_spa_has_stock_tab() -> None:
 
 
 def test_sanitize_stops_ios_text_autosizing() -> None:
-    """iOS Safari が目次の行だけ文字を大きくするのを止める（KAB-168）。head の直後に 1 つ。"""
     from app.xbrl.documents import TEXT_SIZE_ADJUST
 
     s = sanitize_html('<html><head><title>t</title></head><body><p>x</p></body></html>')
@@ -162,7 +159,6 @@ def test_sanitize_stops_ios_text_autosizing() -> None:
 
 
 def test_etag_changes_with_sanitize_version(monkeypatch) -> None:
-    """出力を変えたら ETag も変わる。原文の sha256 だけだと 304 が返り続けて古い HTML が残る（KAB-168）。"""
     from app.api import stock
 
     a = stock._doc_headers("ab" * 32)["ETag"]

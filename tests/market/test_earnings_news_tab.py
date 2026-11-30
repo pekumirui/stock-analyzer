@@ -1,4 +1,3 @@
-"""決算速報の決算表の枠に 業績 / ニュース のタブ（KAB-392）。"""
 from __future__ import annotations
 
 import re

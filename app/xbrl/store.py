@@ -1,4 +1,3 @@
-"""Persist a parsed XBRL package into the DB (filing-scoped, idempotent)."""
 from __future__ import annotations
 
 import json
@@ -37,7 +36,6 @@ def inherit_accounting_standard_from_prior_filings(
     doc_id: str,
     submitted_at: datetime | None,
 ) -> str | None:
-    """Title/facts が基準を決められないとき、同じ銘柄の直近の parsed filing から引き継ぐ。"""
     q = db.query(XbrlFiling).filter(
         XbrlFiling.code == code,
         XbrlFiling.doc_id != doc_id,
@@ -88,7 +86,6 @@ _IN_CHUNK = 500
 
 
 def member_labels_json(ctx, labels: dict) -> str | None:
-    """連結/単体以外の次元メンバー → その書類の日本語ラベル。無ければ None（KAB-77）。"""
     out: dict[str, str] = {}
     for member in ctx.dimensions.values():
         prefix, sep, local = member.partition(":")
@@ -101,12 +98,6 @@ def member_labels_json(ctx, labels: dict) -> str | None:
 
 
 def upsert_elements(db: Session, wanted: dict[tuple[str, str], dict]) -> dict[tuple[str, str], int]:
-    """(namespace_uri, local_name) → element id. One SELECT per chunk, one INSERT for new rows.
-
-    ``wanted`` values: key / labels / is_custom / numeric (the first fact of the element).
-    Existing rows get the same overwrite as before: namespace_key, non-empty labels,
-    item_type only when NULL, is_custom.
-    """
     table = XbrlElement.__table__
     cols = table.c
     ids: dict[tuple[str, str], int] = {}
@@ -174,12 +165,10 @@ def parse_zip(
     text_max: int | None = None,
     doc_id: str | None = None,
 ) -> ParsedPackage:
-    """ZIP → ParsedPackage. No DB, so it also runs in parse workers (KAB-63)."""
     cache = Path(cache_dir or XBRL_CACHE_DIR)
     limit = XBRL_TEXT_MAX_CHARS if text_max is None else text_max
     with TemporaryDirectory(prefix="xbrl-parse-") as tmp:
         unpacked = extract_zip(zip_path, Path(tmp) / "unpacked", doc_id=doc_id)
-        # Always resolve 本表の期末 from package contents (ignore stale column).
         return parse_package(
             unpacked,
             cache_dir=cache,
@@ -207,11 +196,6 @@ def parse_zip_into_filing(
     title_meta: dict | None = None,
     keep_fact=None,
 ) -> XbrlFiling:
-    """``package``: a parse_zip() result (or its exception) from a worker. None parses here.
-
-    ``title_meta``: classify_title の代わり（EDINET は書類種別コードから決める）。
-    ``keep_fact(fact, ctx) -> bool``: 入れる fact を絞る（EDINET は正規化に使わない次元を落とす）。
-    """
     stock = db.get(Stock, code)
     if stock is None:
         raise ValueError(f"NOT_IN_MASTER {code}")
@@ -274,10 +258,8 @@ def parse_zip_into_filing(
         db.commit()
         return filing
 
-    # Resolved 本表の期末 (never submitted_at/pubdate; see resolve_fiscal_year_end).
     filing.fiscal_year_end = pkg.fiscal_year_end
 
-    # Prefer title; if ambiguous, use fact namespaces / DEI / *IFRS, then prior filings.
     filing.accounting_standard = infer_accounting_standard_from_namespaces(
         pkg.facts,
         title_standard=filing.accounting_standard,
@@ -314,11 +296,6 @@ def parse_zip_into_filing(
 
 
 def store_package(db: Session, filing: XbrlFiling, pkg: ParsedPackage) -> None:
-    """Write elements, contexts, facts, and presentation roles for a filing whose payload is already deleted.
-
-    No commit. An empty fact list still marks the filing parsed. The ZIP path rejects
-    a package that arrived with no facts (``no-facts``) before it calls this.
-    """
     facts, contexts = pkg.facts, pkg.contexts
     wanted: dict[tuple[str, str], dict] = {}
     for fact in facts:
@@ -382,10 +359,6 @@ def store_package(db: Session, filing: XbrlFiling, pkg: ParsedPackage) -> None:
 
 
 def store_presentation(db: Session, filing_id: int, roles: list[PresentationRole] | None) -> str:
-    """財務3表に当たる表示リンクの区分で filing の行を入れ替え、presentation_status を返す。No commit.
-
-    None（表示リンクが読めなかった）は failed、3 表の区分が無ければ none、あれば ok。
-    """
     db.execute(delete(XbrlPresentationRole).where(XbrlPresentationRole.filing_id == filing_id))
     now = _now()
     rows = [
@@ -409,7 +382,6 @@ def store_presentation(db: Session, filing_id: int, roles: list[PresentationRole
 
 
 def delete_filing(db: Session, filing: XbrlFiling) -> None:
-    """Drop financials, segments, shareholders, facts, contexts, then the filing row. No commit."""
     filing_id = filing.id
     db.query(XbrlFinancial).filter_by(filing_id=filing_id).delete(synchronize_session="fetch")
     db.query(XbrlSegment).filter_by(filing_id=filing_id).delete(synchronize_session="fetch")

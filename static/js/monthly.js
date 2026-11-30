@@ -6,7 +6,6 @@ let MONTHLY_ROW_ORDER = {};
 let _monthlyRowOrderReady = null;
 const MONTHLY_SEGMENT_TAIL_BASE = 10000;
 let monthlyTlOpen = new Set();
-// セルのポップアップで同じ月を並べる最初の暦年（それより前は取込済みと未取込が混ざる）。
 const MONTHLY_POPUP_MIN_YEAR = 2024;
 let monthlyAllYears = [];
 let monthlyExtraTables = new Map();
@@ -22,7 +21,6 @@ function monthlyCode4(code){
   return String(code || "").slice(0, 4);
 }
 
-// 設定 JSON は no-store で取る。iOS Safari はメモリに残った古い中身を確かめずに使う（ベルーナの内訳の親子が消えた）。
 function loadMonthlyRowOrderConfig(){
   if(_monthlyRowOrderReady) return _monthlyRowOrderReady;
   _monthlyRowOrderReady = fetch("/static/monthly_row_order.json", {cache: "no-store"})
@@ -557,12 +555,6 @@ function monthlyTlRowAttrs(rec){
   return ` data-series="${escHtml(monthlyTlShown(rec))}"${alt ? ` data-alt="${escHtml(alt)}"` : ""} onclick="setMonthlySeries(this.dataset.series)"`;
 }
 
-// 指標 ▸ 節の木。分析は「指標を 1 つ決め、その中を組織で降りる」（既存 売上高 → 焼肉 / ラーメン …、総額売上高 → 百貨店事業 → 各店）。
-// 根が 1 つならその行が指標の行、根の子からが節。指標の行は既定で閉じ、先頭の指標（既存店売上高）だけ開く。
-// API の tree を表示する年で 1 本にする。木は全発行体で返る（config の tree、無ければ API が作る自動の木 tree_auto）。
-// 節の形は年で同じなので新しい年の tree を使い、各節の行は年の和集合。値の無い行は落とす。
-// 各行の mkey は指標（tree.metric、無ければ葉）。横持ちは指標を一番上の行にし、その下に節の木を出す。
-// tree の無い応答（古いキャッシュ）は全行を自動の根 1 つに入れる。
 function monthlyTreeModel(tables){
   const ts = (tables || []).filter(Boolean).slice().sort((a, b) => Number(b.year) - Number(a.year));
   if(!ts.length) return null;
@@ -580,7 +572,6 @@ function monthlyTreeModel(tables){
       if(!Object.keys(e.values || {}).length) continue;
       const t = e.tree || (src.tree_auto && !d.tree ? {path: [src.tree[0].name], leaf: id, metric: null} : null);
       const leaf = t ? t.leaf : id;
-      // config の木で指標に振り分けていない行は先頭の指標に入れる（パルコ テナント 既存 取扱高 は 総額売上高 の パルコ の 2 行目）
       const mkey = (t && t.metric) || (!src.tree_auto && (src.tree_metrics || [])[0]) || leaf;
       const rec = {element: id, unit: e.unit, label: e.label, leaf, mkey, saved: e.element, order: t ? t.order : undefined};
       if(!t){ loose.push(rec); continue; }
@@ -592,10 +583,8 @@ function monthlyTreeModel(tables){
   const all = [];
   const build = (nodes, path) => (nodes || []).map(n => {
     const p = [...path, n.name];
-    // 節のキーは名前を › でつなぐ（data-key 属性に載るので NUL は使えない）
     const key = p.join("\u203a");
     const pool = byPath.get(key) || [];
-    // 古い年にしか無い行は、その年の並びで直前にある行のすぐ後ろへ差し込む（末尾に回さない）。
     const order = [];
     for(const d of ts){
       const node = monthlyTreeFind(d.tree, p);
@@ -655,7 +644,6 @@ function monthlyTreeFirst(nodes, k){
   return null;
 }
 
-// 節の行の下に並べる同じ指標の 2 行目から。葉が保存名・表示名のまま（節で剥がしていない）なら表示名、剥がしたら「節名 葉」。
 function monthlyTreeOtherName(n, r){
   return (r.leaf === r.saved || r.leaf === r.element) ? r.element : `${n.name} ${r.leaf || r.element}`;
 }
@@ -665,7 +653,6 @@ function monthlyTreeSeedOpen(tm){
   monthlyTlTreeSeeded = true;
   const first = tm.keys.find(k => !tm.parent[k]);
   if(first) monthlyTlOpen.add("m:" + first);
-  // 会社の行が無い指標（トライアル: ブランド別だけ）は閉じると数字の無い行だけになるので開いておく
   const {single} = monthlyTreeTop(tm);
   for(const k of tm.keys){
     if(!tm.parent[k] && !(single && single.recs.some(r => r.mkey === k))) monthlyTlOpen.add("m:" + k);
@@ -722,7 +709,6 @@ function monthlyTreeReveal(tm, id){
 
 function monthlyTreeHtml(tm, cellsFor, cols){
   let body = "";
-  // 木は 7 段まで下がる。スマホの名前列（12em）では 1 段 1.25em だと店名が 1 文字ずつ折り返す。
   const step = monthlyIsPhone() ? 0.6 : 1.25;
   const blank = cols.map(() => `<td class="num"></td>`).join("");
   const row = (rec, text, depth, tog, rowCls) => monthlyTlRemember(rec, text)
@@ -757,9 +743,6 @@ function monthlyTreeHtml(tm, cellsFor, cols){
     const open = has && monthlyTlOpen.has(key);
     const tog = has ? {key, open} : {};
     const cls = n.part ? "tl-part" : "";
-    // 節にその指標の行が無く、子の節にだけある（ワタミの既存店は サブウェイ除く / サブウェイ だけ）なら、
-    // 数字の無い節の行は出さず子を同じ深さに並べる。兄弟の節があるときは節名が子の所属を表すので残す
-    //（フレアスの施設数は事業ごとに同じ施設名が出る）。見出し節（大丸・松坂屋）は帯として残す
     if(alone && !n.heading && !mine.length && !ch.length && kids.length){
       for(const c of kids) walk(c, k, depth, kids.length === 1);
       return;
@@ -789,8 +772,6 @@ function monthlyTreeHtml(tm, cellsFor, cols){
     const kids = top.filter(n => monthlyTreePlaceUnder(tm, n, k, home(n)(k)));
     const ms = monthlyTreeSubs(tm, k).filter(content);
     if(!pk && !mine.length && !ms.length && !monthlyTreeSubs(tm, k).length && monthlyTreeCount(top, k) === 1){
-      // config の木は「節名 葉」（直営 既存 売上高）。保存名の頭の事業名（キーパーLABO運営事業）を 1 段目に出すと、
-      // 同じ事業が他の指標では 2 段目の節に出ていて深さが食い違う。自動の木は保存名のまま
       const {n, r} = monthlyTreeFirst(top, k);
       body += row(r, tm.auto ? r.element : monthlyTreeOtherName(n, r), depth);
       return;
@@ -1040,8 +1021,6 @@ async function openMonthlyPopup(td){
     pop.innerHTML = `<div class="mpop-head"><span class="mpop-title">${escHtml(name)}</span><span class="mpop-m">${m}月</span>`
       + `<button type="button" class="mpop-x" aria-label="閉じる" onclick="closeMonthlyPopup()">×</button></div>`
       + `<table class="sheet">${head}<tbody>${rows}</tbody></table>`;
-    // PC もスマホも押したセルの近くに出す。iOS は表が横にはみ出すと layout viewport が見える幅より
-    // 広くなるので、見えている範囲（visualViewport）に収める。
     const vv = window.visualViewport;
     const vx = vv ? vv.offsetLeft : 0, vy = vv ? vv.offsetTop : 0;
     const vw = vv ? vv.width : innerWidth, vh = vv ? vv.height : innerHeight;

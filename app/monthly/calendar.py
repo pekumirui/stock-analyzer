@@ -1,4 +1,3 @@
-"""暦年レイアウトの右端月から (year, month) を割り当てる。"""
 from __future__ import annotations
 
 from collections.abc import Sequence

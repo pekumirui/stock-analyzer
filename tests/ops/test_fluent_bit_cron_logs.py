@@ -1,9 +1,3 @@
-"""cron-run.sh のログが Fluent Bit の tail に入っているか。
-
-deploy/ の crontab と、timer から起動する service の ExecStart を見る。
-ログのパスは deploy/cron-run.sh と同じ規則（既定は /var/log/app/<stem>.log）。
-Fluent Bit の Path は glibc glob（* は / を跨がない）、Exclude_Path は fnmatch(flags=0)。
-"""
 from __future__ import annotations
 
 import fnmatch
@@ -13,8 +7,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# ジョブ名（cron-run.sh がログファイル名に使う stem）→ 対象外にする理由。
-# 理由が空、または crontab / timer に無い名前はテストが失敗する。
 EXCLUDED_CRON_JOBS: dict[str, str] = {}
 
 _ENV_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
@@ -51,7 +43,6 @@ def _fail(msg: object) -> None:
 
 
 def cron_run_log_dir(path: Path) -> str:
-    """cron-run.sh の既定ログディレクトリ。命名規則が変わったら落とす。"""
     text = path.read_text(encoding="utf-8")
     match = re.search(r"^LOG_DIR=\$\{CRON_LOG_DIR:-([^}\n]+)\}", text, re.M)
     if match is None:
@@ -72,7 +63,6 @@ def cron_run_log_dir(path: Path) -> str:
 
 
 def _job_name(args: list[str]) -> tuple[str, str]:
-    """cron-run.sh と同じ。最初の *.py の stem。使えない文字は cron。"""
     script = ""
     job = "cron"
     for arg in args:
@@ -209,7 +199,6 @@ _APP_ROOT = "/home/stock/stock-analyzer/"
 
 
 def _local_shell_script(token: str, deploy: Path) -> Path | None:
-    """VPS 上の絶対パスか deploy/ 相対の .sh をリポジトリ内のファイルに戻す。"""
     repo = deploy.parent
     if token.startswith(_APP_ROOT):
         relative = token[len(_APP_ROOT) :]
@@ -439,7 +428,6 @@ def tail_inputs(conf: str) -> tuple[TailInput, ...]:
 
 
 def path_glob_matches(pattern: str, path: str) -> bool:
-    """glibc glob。* と ? は / を跨がず、先頭の . はパターン側にも . が要る。"""
     pat_parts = pattern.split("/")
     path_parts = path.split("/")
     if len(pat_parts) != len(path_parts):
@@ -453,7 +441,6 @@ def path_glob_matches(pattern: str, path: str) -> bool:
 
 
 def exclude_matches(pattern: str, path: str) -> bool:
-    """Fluent Bit の Exclude_Path。fnmatch(pattern, path, 0) なので * は / にマッチする。"""
     return fnmatch.fnmatchcase(path, pattern)
 
 
@@ -766,7 +753,6 @@ def test_repo_cron_logs_are_tailed() -> None:
 
 
 def test_removing_batch_glob_names_the_missing_jobs() -> None:
-    """設定の一括 Path を1ファイルに狭めると、外れたジョブ名で失敗する。"""
     if "run_batch" in EXCLUDED_CRON_JOBS:
         _fail("run_batch を除外したなら、このテストの対象を変えてください")
     deploy = ROOT / "deploy"
@@ -788,23 +774,3 @@ def test_removing_batch_glob_names_the_missing_jobs() -> None:
     text = format_gaps(gaps)
     if "run_batch" not in text or "/var/log/app/run_batch.log" not in text:
         _fail(text)
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_cron_run_log_dir_contract()
-    test_job_name_follows_cron_run()
-    test_crontab_chain_comments_and_log_dir()
-    with TemporaryDirectory() as directory:
-        test_timer_execstart_is_a_cron_definition(Path(directory))
-    test_path_glob_and_exclude_match_fluent_bit()
-    test_exclusion_list_needs_a_reason_and_a_scheduled_job()
-    test_gap_message_names_the_job()
-    test_repo_cron_logs_are_tailed()
-    test_removing_batch_glob_names_the_missing_jobs()
-    print("ok: fluent-bit cron logs")
-
-
-if __name__ == "__main__":
-    main()

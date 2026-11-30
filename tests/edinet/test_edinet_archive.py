@@ -1,17 +1,9 @@
-"""EDINET の ZIP を残す・閲覧期間を過ぎたら OneDrive から読む（KAB-281）。"""
 from __future__ import annotations
 
 import contextlib
 import io
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{Path(tempfile.mkdtemp()) / 'stock.db'}")
 
 import pytest
 from sqlalchemy import delete
@@ -129,7 +121,6 @@ def test_expired_skips_edinet(db) -> None:
 
 
 def test_large_holdings_outside_window_reads_archive(db, monkeypatch) -> None:
-    """閲覧期間外でも、残してあれば missing にせず OneDrive の ZIP をパースする。"""
     doc = _doc(1, "S100ORIG")
     db.add(doc)
     db.add(EdinetArchive(doc_id="S100ORIG", file_type=CSV, doc_type_code="350",
@@ -193,4 +184,3 @@ def _add_buyback(db, doc_id: str, fetched) -> None:
         if name in cols:
             row[name] = default
     db.add(EdinetBuyback(**row))
-

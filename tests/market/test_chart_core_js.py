@@ -1,4 +1,3 @@
-"""株価チャートの足と指標（KAB-300。static/js/chart-core.js）。週足・月足・移動平均はブラウザで作るので node で関数を呼ぶ。"""
 from __future__ import annotations
 
 import json

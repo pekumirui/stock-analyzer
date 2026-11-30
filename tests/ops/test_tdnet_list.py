@@ -1,17 +1,12 @@
-"""jobs/_tdnet.py（TDnet の開示一覧）。ネットワークには出ない。"""
 from __future__ import annotations
 
 import io
 import re
-import sys
 from contextlib import redirect_stdout
 from datetime import date
 from email.message import Message
-from pathlib import Path
 from urllib.error import HTTPError
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs import _tdnet as tdnet_list
 
@@ -51,7 +46,6 @@ def test_parse_list_page() -> None:
         _row("15:30", "19440", "きんでん", "2027年３月期 決算短信", "140120261028557709.pdf",
              "081220261028557709.zip"),
         _row("15:30", "19440", "きんでん", "決算補足資料", "140120261028557710.pdf", None),
-        # 表題変更の行: <tr class="hyodaiUpd"> で、旧表題を <s> で並べる
         _row("16:00", "42160", "旭有機材", "新表題 &amp; X</a><BR><s>旧表題</s>",
              "140120261027556253.pdf", "081220261027556253.zip", tr='<tr class="hyodaiUpd">'),
     ]).decode("utf-8")
@@ -111,13 +105,3 @@ def test_fetch_days_reads_all_pages_and_skips_gone_days() -> None:
         pass
     else:
         _fail("non-404 must raise")
-
-
-def main() -> None:
-    test_parse_list_page()
-    test_fetch_days_reads_all_pages_and_skips_gone_days()
-    print("ok: tdnet list")
-
-
-if __name__ == "__main__":
-    main()

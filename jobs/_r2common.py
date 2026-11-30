@@ -1,9 +1,3 @@
-"""バッチ共通処理。ネットワークはテストから差し替えられるよう引数で受ける。
-
-http_get は IR 側の実装（識別 UA が 403 ならブラウザ UA に一度だけ切替、
-中間証明書の欠落は AIA で補う）。各ジョブの識別 UA は user_agent で渡す。
-既定 dest は data/。dest が FUSE `/home/stock/r2-share` 上のときの切断プロトコルもここ。
-"""
 from __future__ import annotations
 
 import base64
@@ -34,7 +28,6 @@ HTTP_RETRY_ATTEMPTS = 6
 HTTP_RETRY_BASE_SEC = 5.0
 HTTP_RETRY_CAP_SEC = 60.0
 HTTP_RETRYABLE = frozenset({408, 429})
-# AWS ELB が識別 UA を 403 する発行体（大東建託）向け。通常は USER_AGENT を先に使う。
 BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
@@ -45,10 +38,6 @@ _AIA_MAX_CERT = 64 * 1024
 _AIA_CTX: dict[str, ssl.SSLContext | None] = {}
 _BAD_FILENAME_RE = re.compile(r'[\x00-\x1f\\/:*?"<>|]')
 _NON_SQLITE_SKIP = "warn stocks db not sqlite; infra skip uses company_name only"
-R2_SHARE_ROOT_DEFAULT = "/home/stock/r2-share"
-R2_SHARE_ROOT_ENV = "R2_SHARE_ROOT"
-PROC_MOUNTS = Path("/proc/mounts")
-# deploy/r2-share.service RestartSec. Two waits after the first probe.
 MOUNT_RETRY_WAIT_SEC = 5.0
 MOUNT_RETRIES = 2
 _DISCONNECT_ERRNOS = frozenset(
@@ -64,26 +53,9 @@ T = TypeVar("T")
 
 
 class MountDisconnected(Exception):
-    """R2 FUSE mount is down after retries. Jobs abort with this one line."""
-
     def __init__(self, detail: str = "") -> None:
         self.detail = (detail or "").strip()
-        super().__init__(
-            f"R2 マウント切断: {self.detail}" if self.detail else "R2 マウント切断"
-        )
-
-
-def r2_share_root(root: Path | str | None = None) -> Path:
-    if root is not None:
-        return Path(root)
-    env = (os.environ.get(R2_SHARE_ROOT_ENV) or "").strip()
-    return Path(env or R2_SHARE_ROOT_DEFAULT)
-
-
-def path_on_r2_share(path: Path | str, root: Path | str | None = None) -> bool:
-    path_s = os.path.normpath(os.fspath(path))
-    root_s = os.path.normpath(os.fspath(r2_share_root(root)))
-    return path_s == root_s or path_s.startswith(root_s + os.sep)
+        super().__init__(f"マウント切断: {self.detail}" if self.detail else "マウント切断")
 
 
 def is_mount_disconnect_error(exc: BaseException) -> bool:
@@ -93,18 +65,7 @@ def is_mount_disconnect_error(exc: BaseException) -> bool:
     return isinstance(err, int) and err in _DISCONNECT_ERRNOS
 
 
-def r2_mount_in_proc(root: Path | str | None = None, text: str | None = None) -> bool | None:
-    """True if root is in /proc/mounts. None if /proc/mounts is unreadable."""
-    if text is None:
-        try:
-            text = PROC_MOUNTS.read_text(encoding="utf-8")
-        except OSError:
-            return None
-    needle = f" {os.path.normpath(os.fspath(r2_share_root(root)))} "
-    return needle in text
-
-
-def check_r2_mount(
+def check_mount(
     path: Path | str,
     *,
     require_existing: bool = True,
@@ -112,52 +73,23 @@ def check_r2_mount(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> None:
-    """List path. On FUSE disconnect or R2-share dest gone, wait and retry.
-
-    Raise MountDisconnected after retries. Other OSError (local dest missing)
-    propagate. require_existing=False lets writers mkdir dest on a live mount.
-    """
-    dest_s = os.fspath(path)
     list_fn = os.listdir if listdir is None else listdir
-    last_detail = ""
     attempts = max(0, retries) + 1
     for i in range(attempts):
-        if path_on_r2_share(path, r2_root):
-            mounted: bool | None
-            if proc_mounts is None:
-                mounted = r2_mount_in_proc(r2_root)
-            else:
-                try:
-                    mounted = r2_mount_in_proc(r2_root, proc_mounts())
-                except OSError:
-                    mounted = None
-            if mounted is False:
-                last_detail = f"{r2_share_root(r2_root)} is not mounted"
-                if i < attempts - 1:
-                    sleep(wait_sec)
-                    continue
-                raise MountDisconnected(last_detail)
         try:
-            list_fn(dest_s)
+            list_fn(os.fspath(path))
             return
         except OSError as e:
-            last_detail = str(e)
             missing = e.errno in (errno.ENOENT, errno.ENOTDIR)
             if missing and not require_existing and not is_mount_disconnect_error(e):
                 return
-            disconnected = is_mount_disconnect_error(e) or (
-                missing and path_on_r2_share(path, r2_root)
-            )
-            if not disconnected:
+            if not is_mount_disconnect_error(e):
                 raise
             if i < attempts - 1:
                 sleep(wait_sec)
                 continue
-            raise MountDisconnected(last_detail) from e
-    raise MountDisconnected(last_detail)
+            raise MountDisconnected(str(e)) from e
 
 
 def with_mount_retry(
@@ -169,26 +101,15 @@ def with_mount_retry(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> T:
-    """Call fn. On FUSE abort or dest ENOENT, re-probe dest then call fn once more."""
-    kwargs = {
-        "require_existing": require_existing,
-        "retries": retries,
-        "wait_sec": wait_sec,
-        "sleep": sleep,
-        "listdir": listdir,
-        "proc_mounts": proc_mounts,
-        "r2_root": r2_root,
-    }
     try:
         return fn()
     except OSError as e:
         if not (is_mount_disconnect_error(e) or e.errno == errno.ENOENT):
             raise
         try:
-            check_r2_mount(dest, **kwargs)
+            check_mount(dest, require_existing=require_existing, retries=retries, wait_sec=wait_sec,
+                        sleep=sleep, listdir=listdir)
         except OSError as probe:
             raise MountDisconnected(str(probe)) from e
         return fn()
@@ -203,21 +124,10 @@ def fail_if_mount_down(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> int | None:
-    """Probe dest. Print `{label} R2 マウント切断…` and return 1 if down."""
     try:
-        check_r2_mount(
-            dest,
-            require_existing=require_existing,
-            retries=retries,
-            wait_sec=wait_sec,
-            sleep=sleep,
-            listdir=listdir,
-            proc_mounts=proc_mounts,
-            r2_root=r2_root,
-        )
+        check_mount(dest, require_existing=require_existing, retries=retries, wait_sec=wait_sec,
+                    sleep=sleep, listdir=listdir)
     except MountDisconnected as e:
         print(f"{label} {e}", flush=True)
         return 1
@@ -236,26 +146,14 @@ def abort_if_disconnected(
     wait_sec: float = MOUNT_RETRY_WAIT_SEC,
     sleep: Callable[[float], None] = time.sleep,
     listdir: Callable[[str], list[str]] | None = None,
-    proc_mounts: Callable[[], str] | None = None,
-    r2_root: Path | str | None = None,
 ) -> int | None:
-    """If exc is a FUSE disconnect, re-probe dest and return 1 when still down."""
     if isinstance(exc, MountDisconnected):
         print(f"{label} {exc}", flush=True)
         return 1
     if not is_mount_disconnect_error(exc):
         return None
-    return fail_if_mount_down(
-        label,
-        dest,
-        require_existing=require_existing,
-        retries=retries,
-        wait_sec=wait_sec,
-        sleep=sleep,
-        listdir=listdir,
-        proc_mounts=proc_mounts,
-        r2_root=r2_root,
-    )
+    return fail_if_mount_down(label, dest, require_existing=require_existing, retries=retries,
+                              wait_sec=wait_sec, sleep=sleep, listdir=listdir)
 
 
 def jst_today(now: datetime | None = None) -> date:
@@ -281,7 +179,6 @@ def resolve_database_url(
     dotenv_path: Path | None = None,
     repo_root: Path | None = None,
 ) -> str:
-    """DATABASE_URL env -> repo .env (setdefault) -> <repo>/stock.db. env is not overwritten."""
     env = os.environ if environ is None else environ
     root = REPO_ROOT if repo_root is None else repo_root
     url = (env.get("DATABASE_URL") or "").strip()
@@ -317,7 +214,6 @@ def load_stock_product_map(
     db_path: Path | None = None,
     non_sqlite_warn: str = _NON_SQLITE_SKIP,
 ) -> dict[str, tuple[str | None, str | None]]:
-    """code -> (product_category, name). empty dict on missing/non-sqlite/failure."""
     try:
         root = REPO_ROOT if repo_root is None else repo_root
         if db_path is None:
@@ -331,7 +227,6 @@ def load_stock_product_map(
         if not db_path.is_file():
             print(f"warn stocks db missing {db_path}", flush=True)
             return {}
-        # app.db は import 時に DATABASE_URL のエンジンを作る。sqlite でないときに読み込まないよう、ここで import
         from sqlalchemy import select
 
         from app.db import sqlite_readonly_engine
@@ -404,7 +299,6 @@ def _der_children(buf: bytes, start: int, end: int):
 
 
 def aia_ca_issuer_uris(der: bytes) -> list[str]:
-    """Leaf DER から AIA CA Issuers URI を取る。無ければ空。"""
     needle = bytes((0x06, len(_AIA_OID))) + _AIA_OID
     idx = der.find(needle)
     if idx < 0:
@@ -452,7 +346,6 @@ _INCOMPLETE_CHAIN_MARKERS = (
     "unable to get issuer certificate",
     "incomplete certificate chain",
 )
-# OpenSSL X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT / _LOCALLY
 _INCOMPLETE_VERIFY_CODES = frozenset({2, 20})
 
 
@@ -521,7 +414,6 @@ def _default_cafile() -> str | None:
 
 
 def _aia_chains_to_default_trust(cadata: bytes | str) -> bool:
-    """AIA の中身が既定トラストストアまで繋がるときだけ True。自己署名の差し替え CA は落とす。"""
     cafile = _default_cafile()
     if not cafile:
         return False
@@ -560,7 +452,6 @@ def ssl_context_with_aia(
     timeout: float = HTTP_TIMEOUT,
     user_agent: str | None = None,
 ) -> ssl.SSLContext | None:
-    """サーバーが中間を付けないとき、AIA の CA Issuers を既定ルートに繋がる場合だけ足す。"""
     from urllib.request import Request, urlopen
 
     ua = USER_AGENT if user_agent is None else user_agent
@@ -609,7 +500,6 @@ def is_retryable_http(code: int) -> bool:
 
 
 def retry_after_seconds(err: BaseException, now: float | None = None) -> float | None:
-    """HTTPError の Retry-After（秒または HTTP-date）。無ければ None。"""
     headers = getattr(err, "headers", None) or getattr(err, "hdrs", None)
     if headers is None:
         return None
@@ -644,7 +534,6 @@ def backoff_delay(
     *,
     rng: random.Random | None = None,
 ) -> float:
-    """attempt は 0始まりの失敗回数。Retry-After があればそれを優先（上限あり）。"""
     if retry_after is not None:
         return min(HTTP_RETRY_CAP_SEC, max(0.0, retry_after))
     n = max(0, attempt)
@@ -654,7 +543,6 @@ def backoff_delay(
 
 
 def _http_final_url(resp: object, requested: str) -> str:
-    """urlopen の geturl()。モックが str 以外を返すときは要求 URL のまま。"""
     geturl = getattr(resp, "geturl", None)
     if not callable(geturl):
         return requested
@@ -676,12 +564,6 @@ def http_get_result(
     *,
     user_agent: str | None = None,
 ) -> tuple[bytes, str]:
-    """識別 UA で取り、403 のときだけブラウザ UA に切り替える。検証は切らない。
-
-    戻りは (本文, リダイレクト後の URL)。429 / 408 / 5xx は Retry-After があればそれに従い、
-    無ければ指数バックオフ＋jitter。同一 UA で最大 HTTP_RETRY_ATTEMPTS 回。
-    打ち切ったら例外を上げる（UA は変えない）。
-    """
     from urllib.request import Request, urlopen
 
     primary = USER_AGENT if user_agent is None else user_agent
@@ -736,10 +618,5 @@ def http_get(
     *,
     user_agent: str | None = None,
 ) -> bytes:
-    """識別 UA で取り、403 のときだけブラウザ UA に切り替える。検証は切らない。
-
-    429 / 408 / 5xx は Retry-After があればそれに従い、無ければ指数バックオフ＋jitter。
-    同一 UA で最大 HTTP_RETRY_ATTEMPTS 回。打ち切ったら例外を上げる（UA は変えない）。
-    """
     body, _final = http_get_result(url, timeout, user_agent=user_agent)
     return body

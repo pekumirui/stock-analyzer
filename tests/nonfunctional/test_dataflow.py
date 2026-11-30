@@ -1,4 +1,3 @@
-"""docs/DATA_FLOW.md を作る部品（tools/dataflow/）。SQL からテーブルを取る所、関数の参照グラフ、書き出し。"""
 from __future__ import annotations
 
 import json
@@ -106,7 +105,7 @@ def test_domains_of_tables_and_entries():
     assert table_domain("large_holdings") == "edinet"
     assert table_domain("stocks") == "market"
     assert entry_domain("jobs/monthly/x.py", "job", {"stocks": "R"}) == "monthly"
-    assert entry_domain("jobs/golden_db.py", "job", {"monthly_values": "W"}) == "common"
+    assert entry_domain("jobs/migrate.py", "job", {"monthly_values": "W"}) == "common"
     assert entry_domain("GET /a", "api", {"stocks": "R", "xbrl_filings": "R"}) == "xbrl"
     assert entry_domain("PUT /a", "api", {"monthly_values": "W", "xbrl_filings": "R", "xbrl_facts": "R"}) == "monthly"
     assert entry_domain("GET /a", "api", {"stocks": "R"}) == "market"

@@ -1,12 +1,3 @@
-"""設定の月次・説明資料 PDF を <root>/raw/ に取得する。既にあれば取らない。
-
-月次は IR Bank。説明資料は索引（briefing_documents）にあれば
-app.market.briefing_files から読む。OneDrive へ移した PDF もここから取れる。
-索引が無い、または DB を読めないときはこれまでどおり IR Bank。
-
-  .venv/bin/python analyzer/agent_forecast/fetch_docs.py --target targets/6036_FY2026Q4.json
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -21,7 +12,6 @@ URL = "https://api.irbank.net/api/market-files/v1/tdnet/{doc_id}.pdf"
 
 
 def indexed_briefing(doc_id: str) -> bytes | None:
-    """索引の PDF。行が無ければ None。OneDrive の取得失敗はそのまま上げる。"""
     root = Path(__file__).resolve().parents[2]
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))

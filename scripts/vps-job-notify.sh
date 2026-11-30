@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# VPS 上で長いジョブを包んで動かし、終了時に状態ファイルを書いて Grok Bot の webhook に要約を POST する。
-# 使い方(VPS上): setsid nohup /home/stock/stock-analyzer/scripts/vps-job-notify.sh <job名> [--after <前のjob名|フォルダ> [--after-timeout 秒] [--after-nonzero] [--after-poll 秒]] -- <コマンド...> </dev/null >/dev/null 2>&1 &
-# 出力: ~/jobs/<job名>-<YYYYmmdd-HHMM>/{log,cmd,pid,started,exit,summary,notified}。--after の待ち中は waiting、待ち終えたら after
-# webhook 設定(秘密, chmod 600): ~/.config/grok-webhook/env に GROK_WEBHOOK_URL / GROK_WEBHOOK_KEY。無ければ通知せず summary だけ残す。
 set -uo pipefail
 usage() { echo "usage: vps-job-notify.sh <name> [--after <prev-name|dir>] [--after-timeout sec] [--after-nonzero] [--after-poll sec] -- cmd..." >&2; exit 2; }
 name="${1:?job name}"; shift

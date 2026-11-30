@@ -1,18 +1,8 @@
-"""公開月次 HTML / robots / sitemap / 書き込み 403。"""
 from __future__ import annotations
 
 import json
-import os
 import re
-import sys
-import tempfile
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-public-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -76,7 +66,6 @@ def test_public_monthly() -> None:
         _fail("GET /app is not the private SPA")
     if 'id="monthly-layout-debug"' in r.text or 'id="monthly-view-debug"' in r.text:
         _fail("private SPA must not keep the years-view / gate debug selects (timeline only)")
-    # iOS Safari はメモリの古い CSS を確かめずに使うので、/static は中身のハッシュ付き URL で出す
     m = re.search(r'href="/static/css/app\.css\?v=([0-9a-f]{12})"', r.text)
     if not m or not re.search(r'src="/static/js/monthly\.js\?v=[0-9a-f]{12}"', r.text):
         _fail("GET /app must version /static URLs with ?v=<hash>")
@@ -184,7 +173,3 @@ def test_public_monthly() -> None:
         _fail(f"loopback POST should work: {r.status_code} {r.text[:200]}")
 
     print("ok: public monthly")
-
-
-if __name__ == "__main__":
-    test_public_monthly()

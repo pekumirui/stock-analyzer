@@ -1,10 +1,3 @@
-"""表は共通の table.sheet を使う（KAB-273。static/AGENTS.md）。
-
-テンプレート・JS・CSS を読み、(a) sheet クラスの無い <table>（JS 生成も含む）、
-(b) 共通 CSS 以外で表（table / th / td 等）に font-size を指定している箇所を検出する。
-共通 CSS はグローバルな table/th/td と table.sheet（およびその子孫）だけ。
-既知の違反は table_sheet_allowlist.json。一覧に無い違反、一覧にあって実体が無い項目は落とす。
-"""
 from __future__ import annotations
 
 import json
@@ -43,7 +36,7 @@ def _screen_files() -> list[Path]:
         p
         for ext in ("html", "js", "css")
         for p in SCREEN.rglob(f"*.{ext}")
-        if p.is_file() and "vendor" not in p.relative_to(SCREEN).parts  # 配るだけの外部ライブラリ
+        if p.is_file() and "vendor" not in p.relative_to(SCREEN).parts
     )
 
 

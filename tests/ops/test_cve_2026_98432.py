@@ -1,10 +1,3 @@
-"""CVE-2026-98432 の緩和と apt のセキュリティ更新。
-
-ルールの文言（優先度・マッチ式・テーブル名）は決め打ちしない。
-netns に読み込んだ結果として、普通の TCP が通り、IP オプション付きの
-IPv4 TCP が落ち、先にあったテーブルが apply と当該 unit の停止で
-消えないことを見る。
-"""
 from __future__ import annotations
 
 import json
@@ -240,12 +233,10 @@ def test_nginx_reloads_only_for_deleted_pcre(tmp_path: Path) -> None:
         _fail(f"inactive nginx must not be reloaded: {lines!r}")
 
 
-
 def _run_netns() -> subprocess.CompletedProcess[str]:
     for tool in ("unshare", "nft", "ip", "mount"):
         if shutil.which(tool) is None:
             pytest.skip(f"{tool} is required for the netns mitigation probe")
-    # sudo に落ちた Python は pytest を持たない。プローブは stdlib だけのファイルを起動する。
     wrapped = "\n".join((
         "set -euo pipefail",
         "mount -t tmpfs tmpfs /etc",

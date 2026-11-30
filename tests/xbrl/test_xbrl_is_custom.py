@@ -1,17 +1,7 @@
-"""標準タクソノミか会社独自かの判定（KAB-81）。キーと URI は実データ（EDINET 有報・TDnet 短信）から。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import datetime
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-xbrl-custom-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db, migrate_xbrl_elements_is_custom
 from app.models import XbrlElement
@@ -25,14 +15,12 @@ STANDARD = [
     ("tse-ed-t", "http://www.xbrl.tdnet.info/taxonomy/jp/tse/tdnet/ed/t/2014-01-12"),
 ]
 CUSTOM = [
-    # EDINET 有報・半期報・四半期報の会社独自（キーにも URI にも jpcrp が入る）
     ("jpcrp030000-asr_E02144-000",
      "http://disclosure.edinet-fsa.go.jp/jpcrp030000/asr/001/E02144-000/2025-03-31/01/2025-06-18"),
     ("jpcrp040300-ssr_E01737-000",
      "http://disclosure.edinet-fsa.go.jp/jpcrp040300/ssr/001/E01737-000/2025-09-30/01/2025-11-11"),
     ("jpcrp040300-q3r_E04707-000",
      "http://disclosure.edinet-fsa.go.jp/jpcrp040300/q3r/001/E04707-000/2022-12-31/01/2023-02-14"),
-    # TDnet 短信の会社独自（今までどおり独自）
     ("tse-scediffr-47550", "http://www.xbrl.tdnet.info/jp/tse/tdnet/sc/edif/fr/47550/2026-06-30/01/2026-08-10"),
     ("tse-qcediffr-87290", "http://www.xbrl.tdnet.info/jp/tse/tdnet/qc/edif/fr/87290/2026-06-30/01/2026-08-10"),
 ]

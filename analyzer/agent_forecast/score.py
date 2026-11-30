@@ -1,15 +1,3 @@
-"""実績（<root>/answer/ の短信 zip）と各条件の予想を比べ、誤差とトークンを表にする。
-
-実行ログは <root>/results/<vendor>/<条件>.jsonl（claude の stream-json）。使ったモデルはログの init と modelUsage から取る。
-
-実績の nQ 単独 = n Q 累計（短信 iXBRL）− (n-1)Q 累計（raw/financials.json）。4Q は通期 − 3Q 累計。
-EPS は財務諸表に無いのでサマリーの累計 EPS を使い、(n-1)Q 累計は raw/xbrl/ の前の短信から取る（累計の差なので株数の変動ぶんはずれる）。
-会社予想からの逆算（4Q のみ）= 締切時点の最新の通期予想 − 3Q 累計。
-エージェントが cond_<X>/ の外を読もうとした形跡（permission_denials）も数える。
-
-  .venv/bin/python analyzer/agent_forecast/score.py --target targets/6036_FY2026Q4.json [--vendor claude] [--markdown out.md]
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -19,7 +7,7 @@ import re
 import zipfile
 from pathlib import Path
 
-from common import fy_label, load_target, root_of, target_args, target_label
+from common import PUBLISH, fy_label, load_target, publish, root_of, target_args, target_label
 
 EPS = "NetIncomePerShare"
 ITEMS = {
@@ -28,7 +16,6 @@ ITEMS = {
     "sga": (("SellingGeneralAndAdministrativeExpenses",), "販管費"),
     "operating_income": (("OperatingIncome",), "営業利益"),
     "ordinary_income": (("OrdinaryIncome",), "経常利益"),
-    # 連結は親会社株主に帰属する分。非連結は ProfitLoss
     "net_income": (("ProfitLossAttributableToOwnersOfParent", "ProfitLoss"), "純利益"),
     "eps": ((EPS,), "EPS(円)"),
 }
@@ -43,7 +30,6 @@ SUMMARY_CTX = re.compile(r"Current(?:AccumulatedQ\dDuration|YearDuration)_(?:Non
 
 
 def answer_cum(zip_path: Path, quarter: int) -> dict[str, float]:
-    """短信 iXBRL から当期累計（4Q は通期）の財務諸表の値を読む（百万円）。"""
     texts: list[str] = []
     with zipfile.ZipFile(zip_path) as z:
         for n in z.namelist():
@@ -51,7 +37,6 @@ def answer_cum(zip_path: Path, quarter: int) -> dict[str, float]:
                 texts.append(z.read(n).decode("utf-8"))
     joined = "".join(texts)
     ctxs = ["CurrentYearDuration"] if quarter == 4 else ["CurrentYTDDuration", "InterimDuration"]
-    # 連結でもサマリー（配当など）に NonConsolidatedMember が出るので、財務諸表の context で判定する
     fs = "_NonConsolidatedMember" if any(f'contextRef="{c}_NonConsolidatedMember"' in joined for c in ctxs) else ""
     out: dict[str, float] = {}
     for tag in re.finditer(r"<ix:nonFraction\b([^>]*)>([^<]*)</ix:nonFraction>", joined):
@@ -79,7 +64,6 @@ def prev_cum(financials: dict, fy: str, quarter: int) -> dict[str, float]:
 
 
 def prev_eps(root: Path, fye: str, quarter: int) -> float:
-    """(n-1)Q 累計の EPS（サマリー）。raw/xbrl/FY<fye>_Q<n-1>.json から読む。"""
     if quarter == 1:
         return 0.0
     facts = json.loads((root / "raw" / "xbrl" / f"FY{fye}_Q{quarter - 1}.json").read_text())["xbrl_facts"]
@@ -136,6 +120,7 @@ def main() -> None:
     ap.add_argument("--vendor", default=None, help="results/<vendor>/ だけ採点する（省略で全部）")
     ap.add_argument("--markdown", type=Path, default=None, help="結果を Markdown で書き出す")
     ap.add_argument("--no-model", action="store_true", help="Markdown にモデル名を書かない")
+    ap.add_argument("--publish", default=PUBLISH, help="結果を送る rclone の保存先。空文字なら送らない")
     args = ap.parse_args()
     t = load_target(args.target)
     root = root_of(t, args.root)
@@ -222,6 +207,8 @@ def main() -> None:
     (root / "results" / "score.json").write_text(
         json.dumps({"actual": actual, "guidance": guidance, "rows": rows}, ensure_ascii=False, indent=1)
     )
+    if args.publish:
+        print(f"published: {publish(t, root, args.publish)}")
 
 
 if __name__ == "__main__":

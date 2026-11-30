@@ -1,8 +1,3 @@
-"""linux-image-generic / linux-headers-generic の更新と、条件付きの再起動。
-
-apt と shutdown をスタブにして、指名したパッケージ・再起動の有無・
-nft ファイルが残ることを実行結果で見る。provision.sh の文言は見ない。
-"""
 from __future__ import annotations
 
 import hashlib
@@ -625,7 +620,6 @@ def _prepare_update(tmp_path: Path, *, health_ok: bool) -> tuple[dict[str, str],
         encoding="utf-8",
     )
     (app / "deploy" / "provision.sh").chmod(0o755)
-    shutil.copy2(ROOT / "deploy" / "write_rclone_conf.py", app / "deploy" / "write_rclone_conf.py")
     _git(app, env, "init", "-b", "main")
     _git(app, env, "config", "user.email", "deploy-test@example.com")
     _git(app, env, "config", "user.name", "deploy-test")

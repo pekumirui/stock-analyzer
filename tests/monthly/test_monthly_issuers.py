@@ -1,17 +1,7 @@
-"""monthly_issuers: 月次業種・新着・系列マップ。手元の stock.db は触らない。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-issuers-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -287,7 +277,6 @@ def test_ingest_touch_only_on_change() -> None:
 
 
 def test_new_window() -> None:
-    """JST の暦日。当日・前日・前々日は新着。3日前は新着ではない。"""
     from app.api.monthly import _common
     from app.api.monthly._common import _new_flags
     from app.api.monthly.tables import clear_list_tables_cache
@@ -300,7 +289,6 @@ def test_new_window() -> None:
     def naive_jst(y: int, m: int, d: int, hh: int, mm: int) -> datetime:
         return datetime(y, m, d, hh, mm, tzinfo=jst).replace(tzinfo=None)
 
-    # (code, naive JST timestamp, is_new, ingested_today)
     cases = (
         ("92790", naive_jst(2026, 3, 1, 0, 0), True, True),
         ("92791", naive_jst(2026, 2, 28, 23, 59), True, False),
@@ -338,7 +326,6 @@ def test_new_window() -> None:
             row = by[code]
             if row["is_new"] is not want_new or row["ingested_today"] is not want_today:
                 _fail(f"{code} {when.isoformat()} vs {today.isoformat()}: {row!r}")
-        # UTC の日付が 1 日ずれても、JST の暦日で切る。
         prev_eve_jst = _new_flags(datetime(2026, 2, 26, 15, 0, tzinfo=timezone.utc))
         if prev_eve_jst != (True, False):
             _fail(f"UTC 15:00 on Feb 26 is 前々日 JST: {prev_eve_jst!r}")
@@ -363,7 +350,6 @@ def _seed_yoy_rows(
     code: str, name: str, year: int, month: int,
     rows: list[tuple[str, int, float]],
 ) -> None:
-    """rows: (element, sort_order, value). sort_order を明示するため DB 直書き。"""
     from app.db import SessionLocal
     from app.models import MonthlyElement, MonthlyTable, MonthlyValue
 
@@ -386,7 +372,6 @@ def _seed_yoy_rows(
 
 
 def test_headline_yoy_prefers_company_wide() -> None:
-    """一覧はセグメントなしの売上高を優先。同条件なら sort_order。#336"""
     c = TestClient(app)
 
     _seed_yoy_rows("31790", "シュッピン", 2026, 8, [
@@ -435,7 +420,6 @@ def test_headline_yoy_prefers_company_wide() -> None:
 
 
 def test_member_count_yoy_not_headline() -> None:
-    """212A: 会員数の前年比は existing_store_yoy に混ざらない。#366"""
     c = TestClient(app)
     _add_fy_end("212A0", date(2026, 5, 8), date(2026, 3, 31), "iss-212a-fy")
     r = c.post("/api/v1/tables/212A0/ingest", json={
@@ -548,20 +532,3 @@ def test_year_label_block() -> None:
             _fail("leftover 売上高 must stay in DB")
     finally:
         db.close()
-
-
-def main() -> None:
-    test_series_kind()
-    test_put_and_list()
-    test_ingest_timestamp()
-    test_ingest_touch_only_on_change()
-    test_new_window()
-    test_year_payload_unchanged()
-    test_year_label_block()
-    test_headline_yoy_prefers_company_wide()
-    test_member_count_yoy_not_headline()
-    print("ok: monthly issuers")
-
-
-if __name__ == "__main__":
-    main()

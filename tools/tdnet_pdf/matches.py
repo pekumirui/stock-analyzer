@@ -1,11 +1,3 @@
-"""PDF だけの期の短信 PDF の行に XBRL の要素を付ける（xbrl_pdf_matches。docs/jobs/xbrl.md「出どころをまたいで要素名で引く」）。
-
-cron では動かさない。銘柄ごとに入れ替えるので何度流しても同じ。
-
-  python tools/tdnet_pdf/matches.py --batch 200
-  python tools/tdnet_pdf/matches.py --code 9880 --code 6857
-  python tools/tdnet_pdf/matches.py --unmatched 50   # 付かなかった行名の多い順（付け直さない）
-"""
 from __future__ import annotations
 
 import argparse

@@ -1,4 +1,3 @@
-"""boxro read-only SFTP jail: keys file, drop-in, binds, sshd reload-on-change."""
 from __future__ import annotations
 
 import os
@@ -177,8 +176,6 @@ def _write_stubs(bin_dir: Path) -> None:
         'grep -qxF "$path" "${BOXRO_TEST_MOUNTED}"\n',
         encoding="utf-8",
     )
-    # --target matches the parent filesystem (the production bug). --mountpoint
-    # is exact. OPTIONS is ro only for recorded mountpoints.
     (bin_dir / "findmnt").write_text(
         "#!/usr/bin/env bash\n"
         "set -euo pipefail\n"
@@ -472,7 +469,6 @@ def test_syncs_additional_restrict_key(tmp_path: Path) -> None:
 
 
 def test_syncs_restrict_from_key_as_is(tmp_path: Path) -> None:
-    """restrict,from= is accepted and copied byte-for-byte with existing keys."""
     _write_stubs(tmp_path / "bin")
     app = _seed_app(tmp_path)
     env = _env(tmp_path, app)
@@ -541,7 +537,6 @@ def test_sshd_t_failure_removes_new_dropin(tmp_path: Path) -> None:
 
 
 def test_unmounted_dir_on_root_is_bind_mounted(tmp_path: Path) -> None:
-    """Dir exists on / but is not a mountpoint: must bind, not remount."""
     _write_stubs(tmp_path / "bin")
     app = _seed_app(tmp_path)
     env = _env(tmp_path, app)
@@ -590,7 +585,6 @@ def test_already_mounted_remounts_ro(tmp_path: Path) -> None:
 
 
 def test_partial_vps_state_is_idempotent(tmp_path: Path) -> None:
-    """User + dirs + fstab exist, nothing mounted, no drop-in/keys."""
     _write_stubs(tmp_path / "bin")
     app = _seed_app(tmp_path)
     env = _env(tmp_path, app)
@@ -630,7 +624,6 @@ def test_partial_vps_state_is_idempotent(tmp_path: Path) -> None:
 
 
 def test_drops_existing_logs_bind_without_touching_app_logs(tmp_path: Path) -> None:
-    """Production leftover: logs mount + fstab line; /var/log/app must stay."""
     _write_stubs(tmp_path / "bin")
     app = _seed_app(tmp_path)
     env = _env(tmp_path, app)
@@ -686,7 +679,6 @@ def test_drops_existing_logs_bind_without_touching_app_logs(tmp_path: Path) -> N
 
 
 def test_already_applied_host_skips_perms_on_ro_binds(tmp_path: Path) -> None:
-    """Re-run with data+logs already ro-mounted must not install/chown/chmod them."""
     _write_stubs(tmp_path / "bin")
     app = _seed_app(tmp_path)
     env = _env(tmp_path, app)
@@ -736,7 +728,6 @@ def test_already_applied_host_skips_perms_on_ro_binds(tmp_path: Path) -> None:
 
 
 def test_provision_continues_after_boxro_failure(tmp_path: Path) -> None:
-    """The if ! boxro_apply wrapper must not trip set -e."""
     script = tmp_path / "run.sh"
     script.write_text(
         "#!/usr/bin/env bash\n"
@@ -777,39 +768,3 @@ def test_dropin_body() -> None:
         _fail(f"dropin body rc={proc.returncode} {proc.stderr!r}")
     if proc.stdout != DROPIN:
         _fail(f"drop-in body mismatch: {proc.stdout!r}")
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_static_contracts()
-    test_dropin_body()
-    with TemporaryDirectory() as raw:
-        test_apply_idempotent_and_isolated(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_unmounted_dir_on_root_is_bind_mounted(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_already_mounted_remounts_ro(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_partial_vps_state_is_idempotent(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_drops_existing_logs_bind_without_touching_app_logs(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_already_applied_host_skips_perms_on_ro_binds(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_provision_continues_after_boxro_failure(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_rejects_key_without_restrict(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_syncs_additional_restrict_key(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_syncs_restrict_from_key_as_is(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_sshd_t_failure_restores_previous(Path(raw))
-    with TemporaryDirectory() as raw:
-        test_sshd_t_failure_removes_new_dropin(Path(raw))
-    print("ok: boxro")
-
-
-if __name__ == "__main__":
-    main()

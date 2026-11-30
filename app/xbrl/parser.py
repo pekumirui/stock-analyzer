@@ -1,4 +1,3 @@
-"""ZIP → facts/contexts/labels using vendored xbrlp plus context walk."""
 from __future__ import annotations
 
 import logging
@@ -38,13 +37,10 @@ _FAILED_TAXONOMY_DOWNLOADS: set[str] = set()
 _HOSTS_WITHOUT_HTTPS: set[str] = set()
 
 
-# 標準タクソノミの名前空間 URI はこの配下（KAB-81）。会社独自は
-# EDINET が disclosure.edinet-fsa.go.jp/jpcrp030000/asr/…、TDnet が www.xbrl.tdnet.info/jp/tse/… で外れる
 STANDARD_NS_URI_ROOTS = (
     "disclosure.edinet-fsa.go.jp/taxonomy/",
     "www.xbrl.tdnet.info/taxonomy/",
 )
-# URI が無いときだけ使う標準の namespace_key（完全一致。jpcrp030000-asr_E… は外れる）
 STANDARD_NS_KEYS = frozenset({
     "jppfs_cor",
     "jpcrp_cor",
@@ -226,7 +222,6 @@ def _remote_taxonomy_url(url: str) -> str | None:
 
 
 def _scan_label_linkbase_urls(label_url: str, loader: RecordingFileLoader, parser: Parser) -> None:
-    """Record remote files load_labels() would fetch from one labelLinkbaseRef."""
     if label_url in loader.scanned_label_urls:
         return
     loader.scanned_label_urls.add(label_url)
@@ -274,11 +269,6 @@ def collect_parser_taxonomy_urls(
     shared_xsd_cache: dict | None = None,
     file_loader: RecordingFileLoader | None = None,
 ) -> tuple[set[str], set[str]]:
-    """Remote URLs parse_package() would fetch from this unpacked filing.
-
-    Closure is schemaRef → xsd:import (recursive) plus load_labels() label
-    linkbases. Presentation / definition / generic-label linkbases are omitted.
-    """
     if file_loader is None:
         cache = cache_dir if cache_dir is not None else unpacked / ".taxonomy-bundle-empty"
         file_loader = RecordingFileLoader(cache_dir=cache, ignore_failure=True)
@@ -332,7 +322,6 @@ def collect_parser_taxonomy_urls(
     return needed, missing
 
 
-# Process-level caches reused across parse_package() calls (one Parser per filing).
 _SHARED_XSD_CACHE: dict = {}
 LabelSlots = dict[tuple[str, str], dict[str, str]]
 _SHARED_LABEL_CACHE: dict[str, tuple[LabelSlots, LabelSlots]] = {}
@@ -347,7 +336,6 @@ def reset_taxonomy_caches() -> None:
 
 
 def _label_slots(labels: Iterable[Label]) -> tuple[LabelSlots, LabelSlots]:
-    """(prefix, local) → first ja / first en label, in linkbase order: standard-role labels, then the rest."""
     standard: LabelSlots = {}
     other: LabelSlots = {}
     for lab in labels:
@@ -361,11 +349,6 @@ def _label_slots(labels: Iterable[Label]) -> tuple[LabelSlots, LabelSlots]:
 
 
 def _collect_labels(parser: Parser, wanted: set[tuple[str, str]]) -> LabelSlots:
-    """Labels for ``wanted`` keys only. Remote label linkbases are reduced once per process.
-
-    Same result as walking every label of every linkbase with first-wins per slot, standard-role labels first.
-    A non-missing-taxonomy error keeps the labels found before it.
-    """
     standard: LabelSlots = {}
     other: LabelSlots = {}
     saved = None
@@ -408,7 +391,6 @@ def find_manifest(root: Path) -> Path | None:
 
 
 def union_ixbrl_files(*groups: list[Path]) -> list[Path]:
-    """Preserve first-seen order (Summary first from find_ixbrl_files)."""
     seen: set[Path] = set()
     out: list[Path] = []
     for group in groups:
@@ -532,7 +514,6 @@ def parse_package(
             manifest_files = list(parser.ixbrl_files)
         except (FileNotFoundError, ValueError):
             manifest_files = []
-    # Attachment/manifest.xml は本表だけ列挙する。短信サマリー（tse-ed-t）は必ず足す。
     parser.ixbrl_files = union_ixbrl_files(discovered, manifest_files)
     if not parser.ixbrl_files:
         raise ValueError("no-ixbrl")
@@ -559,7 +540,6 @@ def parse_package(
             contexts.append(ctx)
 
     wanted_labels = {(f.namespace_key, f.local_name) for f in facts}
-    # セグメント等の次元メンバー。会社独自のメンバーは名前をここでしか取れない（KAB-77）
     wanted_labels |= {tuple(m.split(":", 1)) for c in contexts for m in c.dimensions.values() if ":" in m}
     labels = _collect_labels(parser, wanted_labels)
     fy_end = fiscal_year_end

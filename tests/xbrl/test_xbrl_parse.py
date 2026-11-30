@@ -1,18 +1,10 @@
-"""XBRL parse / normalize tests. Uses synthetic iXBRL fixtures (no network)."""
 from __future__ import annotations
 
 import io
-import os
-import sys
-import tempfile
 import zipfile
 from decimal import Decimal
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-test-')}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.db import upsert
@@ -81,7 +73,6 @@ def _ixbrl_html(
             f'{filing_instant}</ix:nonNumeric>'
         )
     if dei_period_end:
-        # DEI period-end fact often sits on FilingDateInstant in real TDnet packages.
         dei_ctx = "FilingDateInstant" if filing_instant else "CurrentYearInstant"
         dei_bits.append(
             f'<ix:nonNumeric name="jpdei_cor:CurrentPeriodEndDateDEI" contextRef="{dei_ctx}">'
@@ -250,7 +241,6 @@ def test_classify_title() -> None:
     c = classify_title("訂正四半期決算短信")
     if not c["is_amendment"] or c["doc_type"] != "quarterly":
         _fail(f"amendment: {c}")
-    # Fullwidth IFRS / JPGAAP (TDnet titles often use ＩＦＲＳ)
     d = classify_title("2026年3月期 決算短信〔ＩＦＲＳ〕（連結）")
     if d["accounting_standard"] != "IFRS" or d["doc_type"] != "annual":
         _fail(f"fullwidth IFRS: {d}")
@@ -493,7 +483,6 @@ def test_bank_ifrs_standalone_custom(tmp: Path) -> None:
 
 
 def test_fullwidth_ifrs_and_namespace_fallback(tmp: Path) -> None:
-    """Fullwidth title and ambiguous+jpigp both set accounting_standard=IFRS."""
     init_db()
     db = SessionLocal()
     try:
@@ -605,14 +594,11 @@ def test_manifest_job(tmp: Path) -> None:
 
 
 def test_fiscal_year_end_not_disclosure_date(tmp: Path) -> None:
-    """FilingDateInstant (pubdate) must not become fiscal_year_end or relative=current."""
     init_db()
     db = SessionLocal()
     try:
         seed_stock(db, "72030", "トヨタ自動車")
         apply_mappings(db)
-        # Period end 2026-03-31; disclosure/pubdate 2026-05-15 later than period end
-        # (same trap as real TDnet Attachment FilingDateInstant).
         data = build_zip(
             MANUFACTURING,
             current_end="2026-03-31",
@@ -647,7 +633,6 @@ def test_fiscal_year_end_not_disclosure_date(tmp: Path) -> None:
         if not currents:
             _fail("no current contexts after fy_end fix")
         if any(c.context_ref == "FilingDateInstant" and c.relative_period == "current" for c in currents):
-            # FilingDateInstant may only be current if its instant equals period end (it does not here)
             bad = [c for c in currents if c.context_ref == "FilingDateInstant"]
             if bad:
                 _fail(f"FilingDateInstant marked current: {bad[0].end_date}")
@@ -670,7 +655,6 @@ def test_fiscal_year_end_not_disclosure_date(tmp: Path) -> None:
 
 
 def test_fy_end_from_pl_when_dei_missing(tmp: Path) -> None:
-    """Without DEI, duration ends used by NetSales beat FilingDateInstant max."""
     init_db()
     db = SessionLocal()
     try:
@@ -706,7 +690,6 @@ def test_fy_end_from_pl_when_dei_missing(tmp: Path) -> None:
 
 
 def test_attachment_manifest_still_reads_summary(tmp: Path) -> None:
-    """KAB-48: Attachment/manifest.xml があっても Summary の tse-ed-t を読む。"""
     from app.xbrl.parser import extract_zip
 
     att = _ixbrl_html([("NetSales", "CurrentYearDuration", "JPY", "6", "200")])
@@ -1081,7 +1064,6 @@ def test_reparse_reprocesses(tmp: Path) -> None:
 
 
 def test_parallel_parse_matches_serial(tmp: Path) -> None:
-    """Parse workers (KAB-63) give the same DB and stats as a serial run, errors included."""
     from app.models import XbrlContext, XbrlElement
     from app.xbrl.jobs import run_parse
 
@@ -1099,7 +1081,7 @@ def test_parallel_parse_matches_serial(tmp: Path) -> None:
             ("par-bank", "83160", build_zip(BANK)),
             ("par-ifrs", "99840", build_zip(IFRS_FACTS, ns_prefix="jpigp_cor", ns_uri=IFRS_NS)),
             ("par-missing", "72030", _taxonomy_zip()),
-            ("par-mfg", "72030", build_zip(MANUFACTURING)),  # 同じ doc_id がもう一度来る
+            ("par-mfg", "72030", build_zip(MANUFACTURING)),
         ]
         for i, (doc_id, code, data) in enumerate(cases):
             rel = f"{code[:4]}/2026042{i}_{doc_id}.zip"
@@ -1154,37 +1136,3 @@ def test_title_fy_end_annual_only() -> None:
         _fail("quarterly title must not supply period end")
     if fiscal_year_end_from_title("2026年12月期 第2四半期(中間期)決算短信") is not None:
         _fail("semi-annual title must not supply period end")
-
-
-
-def main() -> None:
-    test_classify_title()
-    test_infer_accounting_standard_from_namespaces()
-    test_infer_consolidated()
-    test_title_fy_end_annual_only()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_find_ixbrl_and_parse_package(tmp)
-        test_parse_normalize_idempotent(tmp)
-        test_bank_ifrs_standalone_custom(tmp)
-        test_fullwidth_ifrs_and_namespace_fallback(tmp)
-        test_no_ixbrl_skipped(tmp)
-        test_manifest_job(tmp)
-        test_fiscal_year_end_not_disclosure_date(tmp)
-        test_fy_end_from_pl_when_dei_missing(tmp)
-        test_attachment_manifest_still_reads_summary(tmp)
-        test_loader_never_downloads(tmp)
-        test_missing_taxonomy_fails_without_network(tmp)
-        test_missing_taxonomy_marks_filing_failed(tmp)
-        test_missing_taxonomy_is_downloaded_once_and_kept(tmp)
-        test_taxonomy_the_host_does_not_have_fails_and_is_asked_once(tmp)
-        test_host_without_https_is_asked_over_https_once(tmp)
-        test_download_keeps_only_taxonomy_files_from_taxonomy_hosts(tmp)
-        test_label_and_xsd_cache_across_filings(tmp)
-        test_reparse_reprocesses(tmp)
-        test_parallel_parse_matches_serial(tmp)
-    print("ok: xbrl parse")
-
-
-if __name__ == "__main__":
-    main()

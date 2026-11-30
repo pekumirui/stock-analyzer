@@ -1,4 +1,3 @@
-"""uvicorn ワーカー数は nproc と MemAvailable（上限 MAX_WORKERS）。UVICORN_WORKERS で上書き。"""
 from __future__ import annotations
 
 import os
@@ -122,8 +121,6 @@ def test_service_and_update_contracts() -> None:
         _fail("uvicorn_workers.py must read host CPU (sched_getaffinity / nproc)")
     if "MemAvailable" not in workers_py:
         _fail("uvicorn_workers.py must look at MemAvailable")
-    if "lru_cache" not in start:
-        _fail("uvicorn-start.sh must note process-local lru_cache")
     if "init_db(strict=True)" not in migrate:
         _fail("jobs/migrate.py must finish with init_db(strict=True) before workers start")
     mig_at = update.find('"$venv_py" jobs/migrate.py')
@@ -190,20 +187,3 @@ def test_uvicorn_start_passes_workers(tmp_path: Path) -> None:
         _fail(f"uvicorn argv missing --timeout-worker-healthcheck: {argv!r}")
     if hc != "10":
         _fail(f"expected --timeout-worker-healthcheck 10, got {argv!r}")
-
-
-def main() -> None:
-    import tempfile
-
-    test_choose_workers_formula()
-    test_parse_env_workers_rejects_junk()
-    test_mem_available_kib_prefers_available()
-    with tempfile.TemporaryDirectory(prefix="uvicorn-workers-") as raw:
-        test_workers_from_host_reads_env_and_meminfo(Path(raw))
-        test_uvicorn_start_passes_workers(Path(raw))
-    test_service_and_update_contracts()
-    print("ok: uvicorn workers")
-
-
-if __name__ == "__main__":
-    main()

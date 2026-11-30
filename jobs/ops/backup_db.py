@@ -1,21 +1,3 @@
-"""本番 SQLite の整合バックアップ。WAL 中の cp は不可。
-
-使い方:
-  python jobs/ops/backup_db.py
-  python jobs/ops/backup_db.py --db /path/stock.db --dest /tmp/backups
-
-sqlite3 backup API のソースと宛先はどちらも APSW。宛先は圧縮 VFS
-（非圧縮の複製は置かない）。quick_check のあと gzip 圧縮レベル 1 で保存し、
-rclone で OneDrive へ送る
-（既定 onedrive:stock-analyzer-backups/{daily,weekly}）。トークンは
-rclone のユーザ設定（リポジトリと CI には置かない）。
-今回書いた gzip を消すのは、送信・確認と OneDrive 側の世代整理が
-成功したあとだけ。失敗したときはそのファイルを残して非ゼロ終了する。
-それより前からあるローカルの世代は触らない。
-rclone が無い / remote が無いときは警告してスキップ
-（今回のファイルも古い世代も残す）。
-cron-run.sh が fail cron を書き、fluent-bit が #alerts-batch へ page する。
-"""
 from __future__ import annotations
 
 import argparse
@@ -55,7 +37,6 @@ COMPRESSLEVEL = 1
 BUSY_TIMEOUT_MS = 30_000
 BACKUP_PAGES = 100
 BACKUP_SLEEP_S = 0.25
-# 本番の gzip はソースの約 0.46。ブロック圧縮も同程度。予算はそれより上、ソース未満。
 COMPRESS_FREE_RATIO = 0.75
 MIN_FREE_MARGIN = 256 * 1024 * 1024
 COPY_TIMEOUT_S = 2 * 60 * 60
@@ -79,7 +60,7 @@ WhichFn = Callable[[str], str | None]
 
 
 class OffsiteSkip(Exception):
-    """rclone 欠如など。ローカルは成功のまま、世代は消さない。"""
+    pass
 
 
 @dataclass(frozen=True)
@@ -103,7 +84,6 @@ def default_db_path(
     environ: Mapping[str, str] | None = None,
     repo_root: Path | None = None,
 ) -> Path:
-    """DATABASE_URL が sqlite ならそのファイル。それ以外は <repo>/stock.db。"""
     env = os.environ if environ is None else environ
     root = REPO_ROOT if repo_root is None else repo_root
     url = (env.get("DATABASE_URL") or "").strip()
@@ -153,7 +133,6 @@ def source_bytes(db: Path) -> int:
 
 
 def compress_budget(src_size: int) -> int:
-    """圧縮ストアと gzip が同時に乗っても超えない量。小さい DB はヘッダ分を足す。"""
     scaled = int(src_size * COMPRESS_FREE_RATIO)
     floor = min(src_size + (1 << 20), 64 << 20)
     return max(scaled, floor)
@@ -210,7 +189,6 @@ class Deadline:
             raise BackupError(f"timeout at {self.stage}")
 
     def allow(self, cap: float) -> float:
-        """この呼び出しの上限と、全体の残り時間の短い方。"""
         self.check()
         left = self.limits.overall_s - (time.monotonic() - self.started)
         return min(cap, max(left, 0.0))
@@ -222,7 +200,6 @@ def _elapsed(started: float) -> str:
 
 @contextmanager
 def dest_lock(dest: Path) -> Iterator[bool]:
-    """取れなければ False。同じ dest の 2 本目はバックアップしない。"""
     dest.mkdir(parents=True, exist_ok=True)
     fh = (dest / _LOCK_NAME).open("a+")
     acquired = False
@@ -254,7 +231,6 @@ def list_generations(folder: Path) -> list[Path]:
 
 
 def drop_uploaded(items: list[tuple[Path, str]]) -> tuple[int, int]:
-    """今回送った gzip だけ消す。別の日のファイルは渡さない。"""
     daily = 0
     weekly = 0
     for path, kind in items:
@@ -348,11 +324,6 @@ def write_consistent_gzip(
     budget: int,
     deadline: Deadline,
 ) -> None:
-    """backup API の宛先を圧縮し、quick_check してから gzip にする。
-
-    ソースは読み取り専用。copy のあいだ読み取りトランザクションを開けたままにする。
-    閉じると別プロセスの commit のたびにページ 1 からやり直す。
-    """
     import apsw
 
     from jobs.ops.backup_store import CompressVFS, StoreError
@@ -481,7 +452,6 @@ def ensure_dest(dest: Path) -> None:
 
 
 def clean_tmp(dest: Path) -> None:
-    """`.tmp` は作業用。前回の -wal / -shm 残骸も含めて空にする。"""
     folder = tmp_dir(dest)
     if folder.is_dir():
         for path in folder.iterdir():

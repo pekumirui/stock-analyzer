@@ -1,7 +1,3 @@
-"""rel_path で決算説明資料を開く。local は data/briefing、onedrive は rclone で一時取得する。
-
-一時ファイルは読み終わったら消す。data/briefing へは戻さない（KAB-345）。
-"""
 from __future__ import annotations
 
 import os
@@ -25,7 +21,7 @@ RemoteGet = Callable[[str], bytes]
 
 
 class BriefingFileError(Exception):
-    """OneDrive から読めない。索引と手元のファイルは変えない。"""
+    pass
 
 
 def safe_rel(rel: str) -> str:
@@ -43,7 +39,6 @@ def briefing_dir(environ: Mapping[str, str] | None = None, root: Path | None = N
 
 
 def local_file(rel: str, root: Path) -> Path:
-    """root の中のパス。.. では外へ出ない。"""
     rel = safe_rel(rel)
     base = root.resolve()
     path = (base / rel).resolve()
@@ -53,7 +48,6 @@ def local_file(rel: str, root: Path) -> Path:
 
 
 def remote_path(rel: str, *, environ: Mapping[str, str] | None = None) -> str:
-    """backup と同じ remote の data/briefing/ の下へ、索引の相対パスのまま置く。"""
     settings = offsite_settings_from_env(environ)
     return f"{settings.dest('data/briefing')}/{safe_rel(rel)}"
 
@@ -88,7 +82,6 @@ def open_briefing(
     remote_get: RemoteGet | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> Iterator[Path]:
-    """PDF のパス。onedrive のときは一時ファイルで、抜けると消える。"""
     where = storage or STORAGE_LOCAL
     rel = safe_rel(rel_path)
     if where != STORAGE_ONEDRIVE:
@@ -129,7 +122,6 @@ def read_indexed(
     remote_get: RemoteGet | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> bytes | None:
-    """索引にあればバイトを返す。無ければ None。OneDrive の取得失敗は例外。"""
     found = find_saved(document_id)
     if found is None:
         return None

@@ -1,14 +1,11 @@
-"""9989 の宣言は i9989.parse。html_recipe は無い。"""
 from __future__ import annotations
 
 import importlib
 import json
-import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_issuers import PARSERS
 from jobs.monthly.html_issuers.i9989 import parse as parse_9989
@@ -55,11 +52,9 @@ def _filler() -> str:
 
 
 def sundrug_html() -> str:
-    """12 表。2026年度の 12 か月表は、見出し無しの後続部分月に負ける。2025年度も負ける。"""
     partial = [4, 5, 6, 7, 8]
     full = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]
     pad = "あ" * 1200
-    # 備考表は事業見出しより前。後に置くと直前表の見出しが section に残り未請求になる。
     parts = [
         "<html><body>",
         _filler(),
@@ -236,18 +231,3 @@ def test_config_9989_has_no_recipes() -> None:
     yamazawa = next(i for i in live if i.code == "9993")
     if yamazawa.code != "9993":
         _fail("9993")
-
-
-def main() -> None:
-    test_sundrug_prefixes_latest_and_units()
-    test_missing_drug_raises_and_writes_no_sidecar()
-    test_unclaimed_business_header_is_mismatch()
-    test_short_page_is_mismatch()
-    test_explain_and_html_recipe_are_gone()
-    test_write_ingest_sundrug_sidecar()
-    test_config_9989_has_no_recipes()
-    print("ok: html_recipe")
-
-
-if __name__ == "__main__":
-    main()

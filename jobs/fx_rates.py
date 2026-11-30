@@ -1,10 +1,3 @@
-"""Frankfurter ECB 日次レートを fx_rates へ UPSERT。
-
-使い方:
-  python jobs/fx_rates.py                # 最終保存日以降の差分（空なら 1999-01-04〜）
-  python jobs/fx_rates.py --backfill     # 1999-01-04 から今日まで（冪等）
-  python jobs/fx_rates.py --from 2024-01-01 --to 2024-12-31
-"""
 from __future__ import annotations
 
 import argparse

@@ -1,9 +1,7 @@
-// 株価チャートの部品（KAB-300。docs/screen/stock.md「株価」）。銘柄タブの株価と決算速報の #e-chart が使う。
-// 日足は銘柄ごとに一度だけ読み、週足・月足・移動平均・対TOPIX はここで作る（足を変えても通信しない）
 
-const CHART_TF_DAYS = {D: 1, W: 5, M: 20, Y: 250};  // 移動平均の日数 → 本数（週=÷5、月=÷20、年=÷250）
+const CHART_TF_DAYS = {D: 1, W: 5, M: 20, Y: 250};
 const CHART_TF_NAMES = {D: "日足", W: "週足", M: "月足", Y: "年足"};
-const CHART_BAR_PX = 6;  // 週足・月足・年足は 1 本がこの幅になるだけ最新を出す
+const CHART_BAR_PX = 6;
 
 const chartTs = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 1000;
 
@@ -81,7 +79,6 @@ function chartCompare(daily, topix, from){
   return {s, x};
 }
 
-// 次の足で値が変わる足。そこから次の足への線を透明にして、階段の縦の線を引かない
 function chartStepJumps(values){
   return values.map((v, i) => v != null && values[i + 1] != null && v !== values[i + 1]);
 }
@@ -230,7 +227,6 @@ function chartGet(url){
   return p;
 }
 
-// 読み込みは銘柄を変えても止めず（先の分はキャッシュに残す）、待つ側だけ signal で抜ける
 function chartAwait(p, signal){
   if(!signal) return p;
   const abort = () => new DOMException("aborted", "AbortError");
@@ -253,13 +249,13 @@ function chartTheme(){
           monthly: v("--monthly"), monthlyEst: v("--monthly-est")};
 }
 const CHART_VOL_COLOR = "#aab4bf";
-const CHART_VOL_SHARE = 0.2;     // 出来高の棒はローソク足の段の下からこの割合
+const CHART_VOL_SHARE = 0.2;
 const CHART_MA_COLORS = ["accent", "warn", "#8e4ec6", "down"];
 const CHART_BAND_COLOR = "#7d8792";
-const CHART_NAV_H = 44;          // 期間のバーの高さ (px)
-const CHART_NAV_MIN_DAYS = 10;   // 期間のバーで縮められる最短（営業日）
-const CHART_HL_PX = 80;          // 高安値のラベルをおよそこの幅に 1 つ
-const CHART_EXTRA_PANE_PX = 120;  // 業績の段を出すと高くする
+const CHART_NAV_H = 44;
+const CHART_NAV_MIN_DAYS = 10;
+const CHART_HL_PX = 80;
+const CHART_EXTRA_PANE_PX = 120;
 const CHART_FUND_NAMES = {op: "営業利益", per: "予想PER", mcop: "時価総額÷営業利益"};
 
 const CHART_EVT_EARNINGS = {position: "belowBar", shape: "arrowUp", text: "決"};
@@ -377,7 +373,6 @@ function createStockChart(el, opt = {}){
     localization: {locale: "ja-JP", dateFormat: "yyyy/MM/dd"},
     grid: {vertLines: {color: th.grid}, horzLines: {color: th.grid}},
     crosshair: {mode: LW.CrosshairMode.Normal},
-    // 動かすのは下の期間のバーだけ。チャートに触れても動かさない（スマホは画面のスクロールになる）
     handleScroll: false, handleScale: false,
     timeScale: {borderColor: th.border, minBarSpacing: 0.05, rightOffset: 0},
     rightPriceScale: {borderColor: th.border},
@@ -473,7 +468,6 @@ function createStockChart(el, opt = {}){
   }
   const fundAt = (key, t) => { const i = st.dIdx.get(t); return i == null ? null : st.fd[key][i]; };
 
-  // ローソク足の段に PERバンド（予想EPS × n 倍）。縦軸の伸び縮みには使わない
   function drawBand(){
     bandSeries.forEach(x => chart.removeSeries(x));
     bandSeries = [];
@@ -627,7 +621,6 @@ function createStockChart(el, opt = {}){
 
   chart.subscribeCrosshairMove(p => drawLegend(p && p.time != null ? st.idx.get(p.time) : null));
 
-  // pan-y で横の指の動きをブラウザに取られないようにする。LWC は handleScroll: false だと横に滑らせても十字カーソルを動かさない
   el.style.touchAction = "pan-y";
   function touchCrosshair(e){
     if(e.pointerType !== "touch" || !st.bars) return;
@@ -746,7 +739,6 @@ function createStockChart(el, opt = {}){
     return {draw, remove: () => box.remove()};
   })();
 
-  // 幅が変わっても期間は保つ（autoSize で幅が変わると 1 本の幅が保たれ、期間がずれるため）
   const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => requestAnimationFrame(() => {
     if(st.win && st.bars){ setRange(st.win.from, st.win.to); drawMarkers(); drawLegend(); }
     nav.draw();

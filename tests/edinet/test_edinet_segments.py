@@ -1,20 +1,10 @@
-"""EDINET のセグメント注記 → xbrl_segments（KAB-77）。ZIP は合成、ダウンロードはフェイク。"""
 from __future__ import annotations
 
 import io
-import os
-import sys
-import tempfile
 import zipfile
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-seg-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.edinet.xbrl import keep_fact, pending_documents, run

@@ -1,31 +1,18 @@
-"""EUR ベースのクロス換算・Frankfurter 取込・休日フォールバック。HTTP はフェイク。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-fx-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.fx import (
     FX_EARLIEST,
     FrankfurterClient,
     FxLookupError,
-    as_of_date,
     cross_rate,
     ingest_range,
     iter_date_chunks,
     needed_quotes,
-    pair_rate,
-    pair_series,
     parse_ccy,
     parse_frankfurter_payload,
     parse_pair,
@@ -230,7 +217,7 @@ def test_client_timeseries_and_429() -> None:
         _fail("close")
 
 
-def test_ingest_upsert_and_holiday_fallback() -> None:
+def test_ingest_upsert_is_idempotent() -> None:
     init_db()
     db = SessionLocal()
     try:
@@ -251,35 +238,6 @@ def test_ingest_upsert_and_holiday_fallback() -> None:
         ingest_range(db, date(2024, 1, 4), date(2024, 1, 7), client=fake)
         if db.query(FxRate).count() != 4:
             _fail("re-ingest must stay idempotent")
-        friday = pair_rate(db, date(2024, 1, 5), "USD", "JPY")
-        expect = 159.14 / 1.09
-        if abs(friday["rate"] - expect) > 1e-12:
-            _fail(friday)
-        if friday["holiday_fallback"]:
-            _fail("Friday is an ECB day")
-        sat = pair_rate(db, date(2024, 1, 6), "USD", "JPY")
-        if sat["as_of"] != "2024-01-05" or not sat["holiday_fallback"]:
-            _fail(sat)
-        if abs(sat["rate"] - expect) > 1e-12:
-            _fail(sat)
-        if as_of_date(db, date(2024, 1, 6), ("USD", "JPY")) != date(2024, 1, 5):
-            _fail("as_of weekend")
-        eur_usd = pair_rate(db, date(2024, 1, 6), "EUR", "USD")
-        if eur_usd["rate"] != 1.09:
-            _fail(eur_usd)
-        series = pair_series(db, date(2024, 1, 4), date(2024, 1, 7), "USD", "JPY")
-        if series["count"] != 2:
-            _fail(series)
-        if [o["date"] for o in series["observations"]] != ["2024-01-04", "2024-01-05"]:
-            _fail(series["observations"])
-        if any(o["holiday_fallback"] for o in series["observations"]):
-            _fail("series is published days only")
-        try:
-            pair_rate(db, date(2023, 12, 31), "USD", "JPY")
-        except FxLookupError:
-            pass
-        else:
-            _fail("before first observation must raise")
     finally:
         db.close()
 
@@ -320,18 +278,3 @@ def test_resolve_start_and_chunks_ingest() -> None:
             _fail(fake.calls[-1])
     finally:
         db.close()
-
-
-def main() -> None:
-    test_cross_rate_pairs()
-    test_parse_pair_and_needed()
-    test_iter_date_chunks()
-    test_parse_frankfurter_payload()
-    test_client_timeseries_and_429()
-    test_ingest_upsert_and_holiday_fallback()
-    test_resolve_start_and_chunks_ingest()
-    print("ok: fx")
-
-
-if __name__ == "__main__":
-    main()

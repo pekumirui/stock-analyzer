@@ -1,4 +1,3 @@
-"""月次 HTML のテストが共有する見本と、銘柄パーサーの単位宣言の読み取り。test_ で始まらないので pytest は集めない。"""
 from __future__ import annotations
 
 
@@ -121,19 +120,19 @@ SEKISUI_MONTH_HTML = """
 
 
 def module_force_units() -> dict[str, str]:
-    """i<code>.py の単位宣言。Page.unit、または force_unit / _apply_force_unit。"""
     import importlib
     import inspect
     import pkgutil
     import re
 
     from jobs.monthly import html_issuers
+    from jobs.monthly.html_issuers._pages import PAGES
 
     decl = re.compile(
         r"""(?:force_unit\s*=\s*|_apply_force_unit\(\s*\w+\s*,\s*)"""
         r"""["'](number|yoy_index|yoy_pct)["']"""
     )
-    out: dict[str, str] = {}
+    out = {code: str(page.unit) for code, page in PAGES.items() if page.unit}
     for info in pkgutil.iter_modules(html_issuers.__path__):
         if not info.name.startswith("i"):
             continue

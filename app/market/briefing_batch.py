@@ -1,13 +1,3 @@
-"""決算説明資料を Claude の Message Batches API で読む（KAB-349）。入口は jobs/market/briefing_extract.py。
-
-1. submit: まだ読んでいない資料（briefing_documents）の PDF をページに分け、Claude に回すページを 1 つの依頼にして
-   Batch に出す。briefing_extracts に submitted で 1 行
-2. collect: 終わった Batch の結果を受け取り、照合・検算（briefing_extract.verify）をして briefing_pages /
-   briefing_facts に書き、briefing_extracts を done / failed にする
-
-依頼は 1 ページ 1 件（入力が 10 万トークンを超えると単価が上がるので、PDF を丸ごと 1 件にしない）。
-モデルは Haiku 5.5、プロンプトは deck-v3、effort は low（analyzer/deck_reader の試験で決めた）。
-"""
 from __future__ import annotations
 
 import base64
@@ -36,10 +26,8 @@ MAX_TOKENS = 16000
 STATUS_SUBMITTED = "submitted"
 STATUS_DONE = "done"
 STATUS_FAILED = "failed"
-# 1 つの Batch の上限（API は 10 万件・256MB）より小さく切る
 BATCH_MAX_REQUESTS = 5000
 BATCH_MAX_BYTES = 150 * 1024 * 1024
-# 同じ開示番号が複数の出所にあるとき、どの PDF を読むか（前ほど優先）
 SOURCE_ORDER = ("tdnet", "irbank", "homepage")
 TASK = "上の画像（スライド）と文字データを読み、指定の形式の JSON オブジェクトだけを返してください。"
 
@@ -49,7 +37,6 @@ def _now() -> datetime:
 
 
 def request_key(document_id: str) -> str:
-    """Batch の custom_id の頭（英数字だけ。document_id はファイル名で . などを含みうる）。"""
     return "d" + hashlib.sha1(document_id.encode(), usedforsecurity=False).hexdigest()[:20]
 
 
@@ -63,7 +50,6 @@ def parse_custom_id(cid: str) -> tuple[str, int]:
 
 
 def build_params(page: dict, thinking: bool = True) -> dict:
-    """1 ページの依頼（Messages API の引数）。システムプロンプトは全依頼で同じなのでキャッシュに置く。"""
     params = {
         "model": MODEL,
         "max_tokens": MAX_TOKENS,
@@ -92,10 +78,6 @@ class Pending:
 
 def pending_documents(db: Session, codes: Iterable[str] | None = None, limit: int | None = None,
                       redo: bool = False) -> list[Pending]:
-    """読む資料。新しい開示から。redo なら読み取り済み（done / failed）も読み直す（submitted は除く）。
-
-    台本つき版（is_script_title）は読まない。
-    """
     q = select(BriefingDocument.document_id, BriefingDocument.source, BriefingDocument.code,
                BriefingDocument.rel_path, BriefingDocument.pubdate, BriefingDocument.storage,
                BriefingDocument.title).where(BriefingDocument.status == "saved")
@@ -132,10 +114,9 @@ class SubmitResult:
 
 def submit(db: Session, client, briefing_root: Path, docs: list[Pending], *, thinking: bool = True,
            dry_run: bool = False, log: Callable[[str], None] = print) -> SubmitResult:
-    """docs の Claude に回すページを Batch に出し、briefing_extracts に submitted で書く。"""
     out = SubmitResult()
     chunk: list[dict] = []
-    chunk_docs: list[tuple[Pending, int, int]] = []   # (資料, ページ数, 回すページ数)
+    chunk_docs: list[tuple[Pending, int, int]] = []
     size = 0
 
     def flush():
@@ -208,7 +189,6 @@ def _tokens(usage) -> tuple[int, int]:
 
 
 def read_results(client, batch_id: str) -> dict[str, dict[int, dict]]:
-    """Batch の結果 → {request_key: {page: {"text" | "error", "input_tokens", "output_tokens"}}}。"""
     out: dict[str, dict[int, dict]] = defaultdict(dict)
     for r in client.messages.batches.results(batch_id):
         key, page = parse_custom_id(r.custom_id)
@@ -229,7 +209,6 @@ def read_results(client, batch_id: str) -> dict[str, dict[int, dict]]:
 
 
 def _page_result(page: dict, item: dict | None) -> dict:
-    """1 ページの結果 → {title, summary, tables, facts, sum_checks} か {error}。"""
     if item is None:
         return {"error": "結果が無い"}
     if "error" in item:
@@ -243,7 +222,6 @@ def _page_result(page: dict, item: dict | None) -> dict:
 
 
 def store_document(db: Session, ext: BriefingExtract, pages: list[dict], results: dict[int, dict]) -> str:
-    """1 冊分を briefing_pages / briefing_facts に書き（前の読み取りは消す）、briefing_extracts を更新する。"""
     page_rows, fact_rows, done_pages = [], [], []
     inp = outp = 0
     for pg in pages:
@@ -296,7 +274,6 @@ def store_document(db: Session, ext: BriefingExtract, pages: list[dict], results
 
 
 def collect(db: Session, client, briefing_root: Path, *, log: Callable[[str], None] = print) -> CollectResult:
-    """submitted の Batch を見て、終わったものを書く。終わっていない Batch は次の実行で。"""
     out = CollectResult()
     batch_ids = [b for (b,) in db.execute(
         select(BriefingExtract.batch_id).where(BriefingExtract.status == STATUS_SUBMITTED).distinct()).all() if b]

@@ -1,15 +1,12 @@
-"""backup_data の rclone の呼び方。本番 VPS には出ない。"""
 from __future__ import annotations
 
 import io
-import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.ops.backup_data import (
     CHECK_LIST_ATTEMPTS,

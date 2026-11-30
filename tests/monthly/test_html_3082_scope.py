@@ -1,12 +1,9 @@
-"""きちりHD HTML: 全店と既存店全店が別キー。業態は既存へ。"""
 from __future__ import annotations
 
-import sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_monthly import decode_html_bytes
 from jobs.monthly.html_issuers import parse_issuer
@@ -94,7 +91,3 @@ def test_3082_scope() -> None:
         if g8 is None or abs(g8 - v8) > TOL:
             _fail(f"{name} month 8: {g8!r}, want {v8}")
     print("ok: html 3082 scope")
-
-
-if __name__ == "__main__":
-    test_3082_scope()

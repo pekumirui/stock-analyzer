@@ -39,10 +39,6 @@ def cache_path_for(cache_dir: Path, url: str) -> Path:
     return FileLoader(cache_dir=cache_dir)._get_cache_path(url)
 
 
-def remote_urls(urls: Iterable[str]) -> set[str]:
-    return {u for u in urls if u.startswith(("http://", "https://"))}
-
-
 def iter_zip_paths(root: Path) -> Iterable[Path]:
     if root.is_file() and root.suffix.lower() == ".zip":
         yield root
@@ -55,11 +51,6 @@ def iter_zip_paths(root: Path) -> Iterable[Path]:
 
 
 def collect_from_zips(zips_root: Path, *, cache_dir: Path | None = None) -> tuple[set[str], set[str]]:
-    """Parser-needed remote taxonomy URLs across filing ZIPs.
-
-    When cache_dir is set, follow xsd:import and label linkbases stored there.
-    Missing is empty when cache_dir is None (scan without expansion).
-    """
     urls: set[str] = set()
     missing: set[str] = set()
     shared_xsd: dict = {}

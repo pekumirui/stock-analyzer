@@ -20,8 +20,6 @@
   #sym-q { width:100%; font-size:16px; padding:8px 10px; border:1px solid var(--border); border-radius:6px; }
   #sym-suggest { left:0; right:0; top:100%; margin-top:2px; max-height:60vh; }
   #sym-suggest div { padding:10px 12px; border-bottom:1px solid var(--grid); }
-  /* スマホはヘッダーを 1 行にし、タブは左端の三本線でヘッダーの下に開く（tabs.js）。
-     fixed の幕やドロワーは使わない（iOS Safari 26 は fixed の色を画面上下の枠に使い、閉じてもグレーが残る） */
   @media (max-width:720px){
     header { flex-wrap:wrap; padding:8px 10px 8px 6px; }
     #cur-tab { display:block; flex:1 1 0; font-size:14px; font-weight:600; color:var(--accent); white-space:nowrap; min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -198,7 +196,6 @@
   .dk-tbl tbody tr:nth-child(even) th.dk-r { background:var(--row); }
   .dk-tbl tbody tr:hover th.dk-r { background:var(--row-sel); }
   .dk-tbl th.dk-r.d1 { font-weight:400; padding-left:16px; }
-  /* 短信の原文。iframe は中身の幅・高さまで広げる。幅に合わせるときは縮めて .st-page を縮めた大きさにする（stock.js）。原寸ではみ出す分は #st-doc が横スクロール */
   #st-doc { overflow-x:auto; }
   .st-page { overflow:hidden; border-top:1px solid var(--border); }
   .st-frame { display:block; width:100%; border:0; background:#fff; transform-origin:0 0; }
@@ -215,13 +212,11 @@
     .a-chart { grid-column:span 1; } .a-fin { grid-column:span 1; }
     .a-list .scroll { max-height:46vh; }
   }
-  /* スマホが長い本文セル（保有目的など）だけ字を大きくするのを止める */
   table.sheet { border-collapse:separate; border-spacing:0;
                 -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   #earn-tbl.sheet { width:100%; }
   #rk-tbl.sheet, #sc-tbl.sheet, #hd-feed.sheet, #pts-tbl.sheet, #perf-tbl.sheet,
   #hd-holdings table.sheet, #st-holders-large table.sheet, #hd-series table.sheet { width:auto; }
-  /* 幅 1% の列があると auto の表が横いっぱいに伸びる。ランキングの銘柄は順位の右だが、1% だと表が伸びるので外す */
   #rk-tbl td.name, #rk-tbl th.name, #pts-tbl td.name, #pts-tbl th.name,
   #hd-feed td.name, #hd-feed th.name,
   #hd-holdings td.name, #hd-holdings th.name, #st-holders-large td.name, #st-holders-large th.name { width:auto; }
@@ -269,7 +264,7 @@
   #earn-tbl tbody tr.sel td { background:var(--row-sel); }
   #earn-tbl tbody tr.sel td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
   table.fin td:first-child, table.fin th:first-child { position:sticky; left:0; z-index:1; background:var(--panel); width:1%; }
-  table.fin th:first-child { z-index:3; }  /* 縦スクロールで本文の決算期セルより上に出す。sheet の thead（z-index:2）より本文を下げないと見出しの決算期が本文に隠れる */
+  table.fin th:first-child { z-index:3; }
   table.fin { font-variant-numeric:tabular-nums; }
   table.fin th { letter-spacing:.02em; }
   table.fin td { padding:7px 8px; vertical-align:top; }
@@ -283,7 +278,6 @@
   table.fin tr.fc td { background:#f0f7fc !important; }
   table.fin tr.prevfy td { opacity:.78; }
   table.fin tr.sep td { border-top:1px solid var(--border); }
-  /* 修正履歴は縞を付けず、実績の行だけ地の色（株探と同じ）。決算期は年度の最初の行だけ（KAB-279） */
   table.fin.rev tbody tr:nth-child(even) td { background:none; }
   table.fin.rev tbody tr.act td { background:var(--row); }
   table.fin.rev tbody tr:hover td { background:var(--row-sel); }
@@ -578,7 +572,6 @@
   @media (max-width:640px){
     main { padding-left:6px; padding-right:6px; }
     .nav-tabs .ftab { flex:1 1 0; min-width:0; padding:6px 4px; font-size:13px; }
-    /* 株価のチャートは .panel の左右の余白まで広げる（株探と同じくらいの横幅にする） */
     #st-sub-price #chart, #st-sub-price .chart-nav { width:auto; margin-left:-12px; margin-right:-12px; }
     table.sheet th, table.sheet td { padding-left:3px; padding-right:3px; }
     table.sheet td.name, table.sheet th.name { max-width:8em; }
@@ -662,7 +655,6 @@
   #supply-map { height:calc(100vh - 174px); min-height:360px; border:1px solid var(--border); position:relative; min-width:0; }
   #supply-msg { position:absolute; left:10px; top:8px; font-size:13px; }
   #supply-grip { display:none; }
-  /* スマホは詳細を下からのシート（画面の下 45%。supply.js の SUPPLY_SHEET_H）で出す */
   @media (max-width:899px){
     #supply-map { height:calc(100dvh - 210px); min-height:300px; }
     #supply-panel { position:fixed; left:0; right:0; bottom:0; z-index:30; height:45dvh; display:flex; flex-direction:column;

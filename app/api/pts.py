@@ -1,4 +1,3 @@
-"""ランキングタブの PTS。/pts。株探の夜間 PTS ランキングと翌営業日の始値とのギャップ。"""
 from datetime import date, datetime
 from statistics import median
 
@@ -23,7 +22,6 @@ def _pct(a: float | None, b: float | None) -> float | None:
 
 
 def _next_opens(db: Session, codes: list[str], after: date) -> dict[str, tuple[date, float | None]]:
-    """コードごとに after より後の最初の日足の (日付, 始値)。"""
     if not codes:
         return {}
     first = (db.query(DailyPrice.code, func.min(DailyPrice.date).label("d"))

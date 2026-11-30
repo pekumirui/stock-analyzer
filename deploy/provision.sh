@@ -34,8 +34,6 @@ install_sudoers() {
   fi
 }
 
-# Live /etc/sudoers.d lags the repo. update.sh installs this copy before
-# --preserve-env names that the previous sudoers did not env_keep.
 if [[ "${1:-}" == "--sudoers-only" ]]; then
   install_sudoers
   echo "sudoers ok"
@@ -78,7 +76,6 @@ ACME_ROOT="/var/www/letsencrypt"
 export DEBIAN_FRONTEND=noninteractive
 
 apt_retry() {
-  # security.ubuntu.com の IPv6 ミラーが古い .deb を指して 404 になることがある。
   apt-get -o Acquire::ForceIPv4=true update -qq
   if apt-get -o Acquire::ForceIPv4=true install -y -qq "$@"; then
     return 0
@@ -88,7 +85,6 @@ apt_retry() {
   apt-get -o Acquire::ForceIPv4=true install -y -qq --fix-missing "$@"
 }
 
-# CVE-2026-109518: apt 自身を先に上げる（Acquire::Retries=0）。この関数はカーネルを指名しない。
 # shellcheck source=cve-2026-98432.sh
 # shellcheck disable=SC1091
 source "$APP_DIR/deploy/cve-2026-98432.sh"
@@ -104,7 +100,7 @@ kernel_packages_upgrade
 timedatectl set-timezone Asia/Tokyo
 
 if ! command -v rclone >/dev/null 2>&1; then
-  curl -fsSL https://rclone.org/install.sh | bash || echo "rclone install failed (R2 mount skipped)" >&2
+  curl -fsSL https://rclone.org/install.sh | bash || echo "rclone install failed" >&2
 else
   echo "rclone present: $(rclone version 2>/dev/null | head -n1)"
 fi
@@ -152,7 +148,6 @@ if [[ -f "$APP_DIR/deploy/admin_keys" ]]; then
   done < "$APP_DIR/deploy/admin_keys"
 fi
 
-# cloud-init の drop-in より後になる番号。パスワード認証は使わない。
 write_if_changed /etc/ssh/sshd_config.d/99-key-only.conf 644 <<'EOF'
 PermitRootLogin prohibit-password
 PubkeyAuthentication yes
@@ -175,7 +170,6 @@ for f in stock-analyzer.log mcp.log batch.log; do
     chmod 640 "$LOG_DIR/$f"
   fi
 done
-# cron-run.sh の出力先。先に空ファイルを作ると fluent-bit が末尾から追える。
 if [[ -f "$APP_DIR/deploy/crontab" ]]; then
   scripts="$(grep -oE 'jobs/([A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py' "$APP_DIR/deploy/crontab" | sort -u || true)"
   while IFS= read -r script; do
@@ -191,8 +185,6 @@ if [[ -f "$APP_DIR/deploy/crontab" ]]; then
     fi
   done <<< "$scripts"
 fi
-# ジョブ分割前の APP_DIR/batch.log。rotate で LOG_DIR 側が空になると
-# 再コピーして fluent-bit が古い traceback を page するので、移さず消す。
 if [[ -e "$APP_DIR/batch.log" ]]; then
   rm -f "$APP_DIR/batch.log"
   echo "removed leftover $APP_DIR/batch.log"
@@ -201,8 +193,6 @@ if [[ -f "$APP_DIR/deploy/logrotate" ]]; then
   write_if_changed /etc/logrotate.d/stock-analyzer 644 < "$APP_DIR/deploy/logrotate"
 fi
 
-# boxro: data だけを読む SFTP。既存の ssh / cron / サービスは触らない。
-# 失敗してもアプリ側の provision（systemd / nginx / crontab）は続ける。
 # shellcheck source=boxro.sh
 # shellcheck disable=SC1091
 source "$APP_DIR/deploy/boxro.sh"
@@ -210,8 +200,6 @@ if ! boxro_apply; then
   echo "boxro: apply failed (sftp jail incomplete; app deploy continues)" >&2
 fi
 
-# monthly_push: stock の authorized_keys に data/monthly 追加専用 rrsync キー。
-# 失敗してもアプリ側の provision は続ける。既存の admin / デプロイ鍵は触らない。
 # shellcheck source=monthly_push.sh
 # shellcheck disable=SC1091
 source "$APP_DIR/deploy/monthly_push.sh"
@@ -239,7 +227,6 @@ systemctl enable stock-analyzer-mcp >/dev/null
 install_sudoers
 
 ensure_nginx_static_readable() {
-  # www-data が alias した static/ を読む。Ubuntu の adduser は $HOME を 750 にすることがある。
   local static_dir="${APP_DIR}/static"
   if [[ ! -d "$static_dir" ]]; then
     echo "static dir missing: $static_dir (nginx alias は 404 になる)" >&2
@@ -279,7 +266,6 @@ ln -sfn /etc/nginx/sites-available/stock-analyzer /etc/nginx/sites-enabled/stock
 nginx -t
 systemctl enable nginx >/dev/null
 systemctl reload nginx 2>/dev/null || systemctl start nginx
-# 差し替え済みの libpcre2 をワーカーが掴んだままなら reload する（USN-8974-1）。
 nginx_reload_if_pcre_deleted
 
 ufw allow OpenSSH >/dev/null || ufw allow 22/tcp >/dev/null
@@ -289,7 +275,6 @@ if ! ufw status | grep -qi "Status: active"; then
   echo "y" | ufw --force enable >/dev/null
 fi
 
-# CVE-2026-98432。ufw を消さない。nftables.service は flush ruleset するので有効にしない。
 cve_2026_98432_apply
 
 if [[ -n "$DOMAIN" && "$DOMAIN" != "_" ]]; then
@@ -310,8 +295,6 @@ EOF
     cert_names+=(-d "$WWW")
   fi
   echo "certbot: issue ${DOMAIN}${WWW:+ + ${WWW}}"
-  # ECDSA 既定は YE1 → Root YE。Root YE はまだ OS の信頼ストアに無く、
-  # ブラウザが「セキュリティ保護なし」になる。RSA + ISRG Root X1 にする。
   certbot certonly --webroot -w "$ACME_ROOT" --expand --cert-name "$DOMAIN" \
     --key-type rsa --rsa-key-size 2048 \
     "${cert_names[@]}" "${certbot_opts[@]}"
@@ -327,40 +310,11 @@ fi
 STOCK_HOME="$(getent passwd "$STOCK_USER" | cut -d: -f6)"
 if [[ -n "$STOCK_HOME" ]]; then
   install -d -m 750 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/backups"
+  for d in .config .config/rclone .cache .cache/rclone; do
+    install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/$d"
+  done
 fi
 crontab -u "$STOCK_USER" "$APP_DIR/deploy/crontab"
-
-STOCK_HOME="$(getent passwd "$STOCK_USER" | cut -d: -f6)"
-if [[ -z "$STOCK_HOME" ]]; then
-  echo "stock home not found; skip R2 mount" >&2
-else
-  # rclone FUSE without allow_other is invisible to root via [[ -e ]]; use /proc/mounts.
-  # Spaces around the path so a prefix of another mount does not match.
-  if ! grep -F " $STOCK_HOME/r2-share " /proc/mounts >/dev/null; then
-    install -d -m 755 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/r2-share"
-  fi
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config/rclone"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config/systemd"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.config/systemd/user"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.cache"
-  install -d -m 700 -o "$STOCK_USER" -g "$STOCK_USER" "$STOCK_HOME/.cache/rclone"
-  if command -v loginctl >/dev/null 2>&1; then
-    loginctl enable-linger "$STOCK_USER" || echo "enable-linger ${STOCK_USER} failed" >&2
-  fi
-  if [[ -f "$APP_DIR/deploy/r2-share.service" ]]; then
-    if ! command -v rclone >/dev/null 2>&1; then
-      echo "rclone missing; skip r2-share.service"
-    else
-      # Restart only when unit/rclone.conf hashes change. Every-deploy restart
-      # unmounts FUSE under running jobs (#549).
-      # shellcheck source=r2-share-apply.sh
-      # shellcheck disable=SC1091
-      source "$APP_DIR/deploy/r2-share-apply.sh"
-      r2_share_apply
-    fi
-  fi
-fi
 
 install -d -m 755 /etc/fluent-bit
 install -d -m 755 /var/lib/fluent-bit
@@ -467,7 +421,6 @@ else
   echo "fluent-bit missing; skip enable"
 fi
 
-# 監視（KAB-333）。slack.env の後。失敗してもアプリの provision は続ける。
 # shellcheck source=monitoring/apply.sh
 # shellcheck disable=SC1091
 source "$APP_DIR/deploy/monitoring/apply.sh"

@@ -1,4 +1,3 @@
-"""銘柄検索の候補と大量保有タブは株（011 / 021）だけ（KAB-447）。"""
 from __future__ import annotations
 
 from datetime import date, datetime

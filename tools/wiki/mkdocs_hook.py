@@ -1,4 +1,3 @@
-"""MkDocs のビルド前に docs/ と AGENTS.md を docs_dir へ集める。"""
 from __future__ import annotations
 
 import sys
@@ -21,7 +20,6 @@ def on_config(config):
 
 
 def on_files(files, config):
-    """収集したファイルをすべてサイトに含める。テーマ由来のファイルは残す。"""
     from mkdocs.structure.files import File, Files, InclusionLevel
 
     docs_dir = Path(config["docs_dir"]).resolve()

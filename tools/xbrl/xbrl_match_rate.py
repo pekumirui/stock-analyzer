@@ -83,7 +83,7 @@ class CmpRow:
     std_item: str
     golden: float | None
     xbrl: float | None
-    status: str  # match | mismatch | missing
+    status: str
     diff: float | None = None
 
 
@@ -159,7 +159,6 @@ def unit_is_yen(unit: str | None) -> bool:
 
 
 def to_million_jpy(value: Any, unit: str | None) -> Decimal:
-    """Convert an xbrl_financials value to million JPY using unit only."""
     v = _dec(value)
     if unit_is_million(unit):
         return v
@@ -212,7 +211,6 @@ def load_goldens(golden_dir: Path) -> list[dict[str, Any]]:
 
 
 def load_xbrl_values(db_path: Path) -> dict[tuple[str, str, str], dict[str, Any]]:
-    """Map (code, period_end, std_item) → chosen financial row."""
     if not db_path.is_file():
         raise SystemExit(f"db is not a file: {db_path}")
     conn = sqlite3.connect(f"file:{db_path.resolve().as_posix()}?mode=ro", uri=True)
@@ -283,7 +281,6 @@ def _metric_num(metrics: dict[str, Any], key: str) -> Decimal | None:
 
 
 def golden_period_basis(g: dict[str, Any]) -> str | None:
-    """Normalize golden period_basis; None if missing/blank."""
     raw = g.get("period_basis")
     if raw is None:
         return None

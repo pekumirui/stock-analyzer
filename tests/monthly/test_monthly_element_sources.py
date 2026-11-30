@@ -1,23 +1,17 @@
-"""送られてきたままの行名 (monthly_element_sources) の記録。手元の stock.db は触らない。"""
 from __future__ import annotations
 
 import os
 import sqlite3
-import sys
 import tempfile
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-sources-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
-from app.db import SessionLocal, init_db
-from app.main import app
+from app.db import SessionLocal
 from app.models import MonthlyElement, MonthlyElementSource, Statement, Stock
 from app.monthly.maintenance import backfill_legacy_element_sources
 
@@ -86,7 +80,6 @@ def test_post_element_records_raw_label(c: TestClient) -> None:
 
 
 def test_ingest_records_every_raw_label(c: TestClient) -> None:
-    """表1と表2で同じ保存名に寄る行は、元の名前を両方残す。dry_run は書かない。"""
     code = "30860"
     _setup(code, date(2026, 2, 28))
     rows = [
@@ -122,7 +115,6 @@ def test_ingest_records_every_raw_label(c: TestClient) -> None:
 
 
 def test_rename_and_delete_follow_stored_name(c: TestClient) -> None:
-    """付け替えで element は付いていき、source_label は変わらない。行を消すと一緒に消える。"""
     code = "99830"
     _setup(code)
     r = c.post(f"/api/v1/tables/{code}/2026/elements",
@@ -271,19 +263,3 @@ def test_sync_copies_sources_when_present() -> None:
     got = sync.replace_monthly(dest, slice_path)
     if got.get("monthly_element_sources") != counts["monthly_element_sources"]:
         _fail(f"replace must copy sources: {got!r}")
-
-
-def main() -> None:
-    init_db()
-    c = TestClient(app)
-    test_post_element_records_raw_label(c)
-    test_ingest_records_every_raw_label(c)
-    test_rename_and_delete_follow_stored_name(c)
-    test_doc_put_swaps_rows(c)
-    test_legacy_backfill_is_idempotent()
-    test_sync_copies_sources_when_present()
-    print("ok: monthly element sources")
-
-
-if __name__ == "__main__":
-    main()

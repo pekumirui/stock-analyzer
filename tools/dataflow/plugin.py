@@ -1,15 +1,3 @@
-"""pytest プラグイン。テスト中に SQLite へ流れた SQL から docs/DATA_FLOW.md と docs/dataflow/ を作る。
-
-`--dataflow=write` で書き出し、`--dataflow=check` で今のファイルと突き合わせる（作るファイルは `render.py`）（CI）。どちらも `tests` 全体を走らせる前提。
-付けなければ何もしない。
-
-1. SQL は SQLAlchemy の `before_cursor_execute` で拾う。DB に触るのは SQLAlchemy だけという約束は
-   `tests/nonfunctional/test_db_access.py` が守る（例外は SQL を出さない `backup_db` と、`app/db.py` の PRAGMA）
-2. 1 文ごとに、呼び出しスタックでいちばん外側にある `app/`・`jobs/` の関数へ、その文が読み書きしたテーブルを付ける
-   （テストは `jobs/` を通さず `app/` を直に呼ぶことが多いので、入口のフレームは探さない）
-3. 入口（`jobs/` の `__main__`、`app/api/` のルート関数）から関数の参照グラフ（`callgraph.py`）で届く関数のテーブルを足す
-4. ジョブが HTTP で呼ぶ API（コードの中の `/api/...` の URL）は、そのルートのテーブルも足す（月次の取込は loopback の API に POST する）
-"""
 from __future__ import annotations
 
 import difflib
@@ -29,12 +17,8 @@ from tools.dataflow.render import PAGE_DIR, render
 from tools.dataflow.sql import tables
 
 ROOT = Path(__file__).resolve().parents[2]
-# 銘柄ごとの月次 HTML の読み方。入口ではない
 JOBS_SKIP_DIRS = {"html_issuers"}
-# スキーマの付け足しと、それに付く既存行の直し。どの入口も起動時に通るので、入口の読み書きに数えない
 SKIP: frozenset[Key] = frozenset({("app.db", "init_db")})
-# 書くテーブルを引数で受け取る汎用の関数。テストが下ごしらえで直に呼ぶと、ここに何でも付いて
-# これを呼ぶ入口すべてに広がる。いちばん外側がこれらの文は数えない（入口の関数から呼ばれた分は、その関数に付く）
 GENERIC: frozenset[Key] = frozenset({
     ("app.db", "upsert"),
     ("app.db", "delete_all_chunked"),
@@ -42,8 +26,8 @@ GENERIC: frozenset[Key] = frozenset({
 })
 
 _lock = threading.Lock()
-_seen: dict[Key, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))  # 関数 → テーブル → {"R", "W"}
-_modules: dict[str, str] = {}  # 絶対パス → モジュール名（app/ と jobs/ だけ）
+_seen: dict[Key, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+_modules: dict[str, str] = {}
 
 
 def pytest_addoption(parser):
@@ -91,12 +75,10 @@ def pytest_configure(config):
         rel = path.relative_to(ROOT).as_posix()
         if is_project_file(rel):
             _modules[str(path)] = module_name(rel)
-    # Engine のクラスに付けると、app.db.engine も sqlite_readonly_engine も、テストが作るエンジンも通る
     event.listen(Engine, "before_cursor_execute", _before_cursor_execute)
 
 
 def job_entries(graph: CallGraph) -> dict[str, str]:
-    """`jobs/...py` → モジュール名。`__main__` で何かを呼ぶものだけ。"""
     out = {}
     for name, mod in graph.mods.items():
         if not name.startswith("jobs.") or JOBS_SKIP_DIRS & set(name.split(".")) or not mod.main_refs:
@@ -106,7 +88,6 @@ def job_entries(graph: CallGraph) -> dict[str, str]:
 
 
 def _iter_api_routes(routes, prefix: str = ""):
-    """(パス, APIRoute)。FastAPI 0.16x は include したルーターを展開せず `original_router` で持つので、たどってつなぐ。"""
     from fastapi.routing import APIRoute
 
     for route in routes:
@@ -118,7 +99,6 @@ def _iter_api_routes(routes, prefix: str = ""):
 
 
 def api_entries() -> dict[str, Key]:
-    """`GET /api/...` → ルート関数。`app/api/` のものだけ（SPA の配信・公開ページは除く）。"""
     from app.main import app
 
     schema_paths = set(app.openapi()["paths"])
@@ -205,7 +185,6 @@ WHAT = f"docs/DATA_FLOW.md と {PAGE_DIR}/"
 
 def finish(mode: str, line) -> bool:
     files = render(*collect())
-    # 作らなくなったファイル（機能が消えたページなど）も差分に数える
     stale = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / PAGE_DIR).glob("*") if p.is_file())
     stale = [rel for rel in stale if rel not in files]
     if mode == "write":

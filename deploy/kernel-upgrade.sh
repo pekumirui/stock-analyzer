@@ -1,8 +1,4 @@
 # shellcheck shell=bash
-# provision.sh から source する。
-# linux-image-generic と linux-headers-generic だけを --only-upgrade する。
-# /var/run/reboot-required があり、~/jobs と cron-run.sh が止まっているときだけ
-# shutdown -r +1 する。/etc/cve-2026-98432.nft は読みも消しもしない。
 
 kernel_apt() {
   "${KERNEL_APT_GET:-apt-get}" "$@"

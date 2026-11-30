@@ -46,7 +46,6 @@ YEN_UNITS = {
 }
 PER_SHARE_HINTS = ("share", "pershare", "per_share", "jpy/shares", "eps")
 
-# statements column / raw_json key → (std_item, value_kind, target_period, per_share)
 PAIRS: list[tuple[str, str, str, str, bool]] = [
     ("net_sales", "net_sales", "actual", "period", False),
     ("operating_profit", "operating_income", "actual", "period", False),
@@ -101,7 +100,6 @@ NONCONS_FORECAST_FIELDS = {
 
 
 def disclosure_tail(raw: Any) -> str:
-    """doc_id / disclosure_no の末尾14桁（0812…517841 → 20260812517841）。"""
     s = str(raw or "").strip()
     if len(s) >= 14:
         return s[-14:]
@@ -150,7 +148,6 @@ def values_match(a: Decimal, b: Decimal, *, per_share: bool) -> bool:
 
 
 def values_rounding_match(stmt: Decimal, xbrl: Decimal, *, per_share: bool) -> bool:
-    """statements の百万円丸め（切捨てまたは四捨五入）と XBRL 財表値が |diff|<1e6 で一致。"""
     if per_share:
         return False
     if stmt % MILLION != 0:

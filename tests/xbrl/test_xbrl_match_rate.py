@@ -1,17 +1,14 @@
-"""Offline XBRL match-rate tests. Network-free, tempfile sqlite."""
 from __future__ import annotations
 
 import io
 import json
 import sqlite3
 import sys
-import tempfile
 from contextlib import redirect_stdout
 from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "xbrl"))
 
 import copy_stocks_for_verify as copy_mod
@@ -440,7 +437,6 @@ def test_fetch_builds_cumulative_from_standalone(tmp: Path) -> None:
 
 
 def test_fetch_rejects_orphan_q2_standalone(tmp: Path) -> None:
-    """Q2 standalone without Q1 cannot build H1 — nothing matchable written."""
     src = tmp / "orphan_q2.json"
     src.write_text(
         json.dumps(
@@ -467,24 +463,3 @@ def test_fetch_rejects_orphan_q2_standalone(tmp: Path) -> None:
         files = list(out.glob("*.json")) if out.exists() else []
         if files:
             _fail(f"orphan Q2 should not write: {files}")
-
-
-def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="xbrl-match-", ignore_cleanup_errors=True) as d:
-        tmp = Path(d)
-        test_scale_yen_to_million(tmp)
-        test_tolerance(tmp)
-        test_missing_excluded(tmp)
-        test_fixture_overall(tmp)
-        test_prefer_consolidated(tmp)
-        test_copy_stocks(tmp)
-        test_fetch_golden(tmp)
-        test_skip_single_quarter_golden(tmp)
-        test_skip_missing_period_basis(tmp)
-        test_fetch_builds_cumulative_from_standalone(tmp)
-        test_fetch_rejects_orphan_q2_standalone(tmp)
-    print("ok: xbrl match rate")
-
-
-if __name__ == "__main__":
-    main()

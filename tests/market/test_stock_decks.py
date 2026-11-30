@@ -1,4 +1,3 @@
-"""銘柄タブの「説明資料」（KAB-350）。一覧と中身の API、グラフの組み立て（node で static/js/stock-deck.js を呼ぶ）。"""
 from __future__ import annotations
 
 import json

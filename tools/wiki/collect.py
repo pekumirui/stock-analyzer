@@ -1,4 +1,3 @@
-"""docs/ の Markdown とリポジトリ内の AGENTS.md を MkDocs の docs_dir へ集める。"""
 from __future__ import annotations
 
 import os
@@ -34,7 +33,6 @@ SKIP_DIR_NAMES = frozenset(
     }
 )
 ROOT_SKIP_DIR_NAMES = frozenset({"data", "forecast-exp", "DESIGN"})
-# 画像と、1 枚で完結する HTML（自動生成の docs/dataflow/viewer.html）
 ASSET_SUFFIXES = frozenset(
     {".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp", ".html", ".js", ".css"}
 )

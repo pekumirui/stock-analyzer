@@ -1,5 +1,3 @@
-"""サプライタブ。/supply の素材グラフ・企業・月次量・国別。"""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -43,7 +41,6 @@ def supply_countries_api(material_id: str, flow: str = "import", db: Session = D
 
 
 def _trade_months(db: Session) -> dict[str, dict[str, int]]:
-    """貿易統計の公表済みの月。どれかの素材に行がある月を公表済みとみなす"""
     out: dict[str, dict[str, int]] = {}
     for metric, month, rev in (db.query(MaterialMonthly.metric, MaterialMonthly.month,
                                         func.min(MaterialMonthly.revision))

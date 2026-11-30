@@ -1,4 +1,3 @@
-"""IR BANK の過去の決算説明資料（KAB-330）。ネットワークには出ない。"""
 from __future__ import annotations
 
 import sqlite3
@@ -132,7 +131,6 @@ def test_parse_reads_title_and_uses_the_shared_gate() -> None:
     picked = mod.select_materials(items)
     assert [item.title for item in picked] == [MAT, "決算&説明資料"]
     assert CORR not in [item.title for item in picked]
-    # 実ページは <dt class="dsp">。表題属性に提出日時が無いときはリンク文字と dt から取る
     fallback = (
         '<dl><dt class="dsp">2026/08/04</dt><dd><a class="nxq" title="plain" '
         'href="/7203/140120260804507860">2027年3月期決算説明資料（14:00）</a></dd></dl>'
@@ -454,7 +452,6 @@ def test_not_scheduled_and_documented() -> None:
 def test_download_does_not_hold_a_reader_or_a_second_connection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """PDF を取っている間、一覧のトランザクションも 2 本目の接続も残さない。"""
     db = _db()
     held = {"list": None, "pdf": None}
     real_list, real_pdf = mod.fetch_list, mod.fetch_pdf
@@ -499,7 +496,6 @@ def test_download_does_not_hold_a_reader_or_a_second_connection(
 
 
 def test_record_briefing_retries_past_one_busy_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    """別接続の書き込みロックが 1 回の busy_timeout を超えても、索引の行は残る。"""
     path = Path(tempfile.mkdtemp(prefix="briefing-lock-")) / "stock.db"
     timeout_s, hold_s = 0.25, 0.45
     eng = create_engine(
@@ -587,7 +583,6 @@ def _scanned_row(db, code: str) -> None:
 
 
 def test_rescan_rereads_scanned_companies_and_skips_indexed_pdfs(tmp_path: Path) -> None:
-    """記録済みの会社は --rescan で一覧を読み直す。付けなければ飛ばす。索引済み PDF は取り直さない。"""
     db = _db()
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
@@ -709,10 +704,6 @@ def _usage(free: int, seen: list[Path] | None = None):
 
 @pytest.fixture(autouse=True)
 def _host_disk_does_not_stop_ingest(monkeypatch: pytest.MonkeyPatch) -> None:
-    """run の disk_usage 既定は定義時に shutil.disk_usage へ束縛される。
-
-    渡さないテストはホストの空きを見ない。しきい値未満の検証は呼び出し側が disk_usage を渡す。
-    """
     real = mod.run
     enough = _usage(mod.MIN_FREE_BYTES)
 
@@ -854,7 +845,6 @@ def test_dry_run_ignores_disk_and_does_not_ship(tmp_path: Path) -> None:
 def test_old_pdfs_go_to_onedrive_and_the_latest_stays_local(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """最新と、その 1 年より新しい分は手元。ちょうど 1 年前から先は OneDrive。"""
     db = _db()
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
@@ -1003,7 +993,6 @@ def test_a_failed_offsite_file_is_retried_and_the_match_is_not(tmp_path: Path) -
         }
         calls: list[str] = []
         first_ship = _Ship()
-        # differ は rel が実行まで分からないので、check のときに後から埋める。
         def marking(argv, timeout):
             result = _Ship.__call__(first_ship, argv, timeout)
             if argv[0] == "copy":

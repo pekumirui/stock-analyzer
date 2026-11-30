@@ -1,8 +1,3 @@
-"""OLE Compound File + BIFF8 sheet reader. No extra pip deps.
-
-Reads a single-sheet BIFF8 .xls (NUMBER / RK / LABELSST / LABEL / FORMULA cache).
-Optional xlrd or soffice are fallbacks if the builtin path fails.
-"""
 from __future__ import annotations
 
 import shutil
@@ -388,7 +383,6 @@ def xlsx_sheet_names(path: Path) -> list[str]:
 
 
 def read_xlsx_sheet(path: Path, sheet: str | None = None) -> list[list[Any]]:
-    """xlsx 1 シート → 行の配列。merged の左上以外は空。数式はキャッシュ値。"""
     from openpyxl import load_workbook
 
     wb = load_workbook(path, data_only=True)

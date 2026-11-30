@@ -1,16 +1,10 @@
-"""決算速報一覧の通期営利予想の上方/下方と、既出期間の訂正。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='stock-analyzer-frev-')}/stock.db")
 
 from fastapi.testclient import TestClient
 

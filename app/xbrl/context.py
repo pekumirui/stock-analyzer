@@ -1,4 +1,3 @@
-"""XBRL context interpretation. xbrlp does not expose contexts."""
 from __future__ import annotations
 
 import json
@@ -65,7 +64,6 @@ class ParsedContext:
         )
 
     def only_consol_or_result_dimensions(self) -> bool:
-        """連結/単体だけ、またはそれに ResultMember を足した短信実績。Forecast は含まない。"""
         if self.only_consol_dimensions():
             return True
         members = set(self._member_locals())
@@ -135,17 +133,11 @@ _XMLNS_ATTR = re.compile(rb"""\sxmlns(?::[A-Za-z_][\w.-]*)?\s*=\s*(?:"[^"]*"|'[^
 
 
 def _context_elements_fast(raw: bytes) -> list[ET.Element] | None:
-    """Parse only the context blocks of an iXBRL file. None → caller does the full parse.
-
-    Contexts sit in ix:resources; re-parsing the whole HTML just for them is most of the
-    cost. Comments / CDATA / entities could hide or fake a block, so those files take the
-    full parse, as does any start tag the block pattern did not pair up.
-    """
     if b"<!--" in raw or b"<![CDATA[" in raw or b"<!ENTITY" in raw:
         return None
     starts = len(_CONTEXT_START.findall(raw))
     if starts == 0:
-        return []  # Attachment 本表: contextRef only, contexts live elsewhere.
+        return []
     blocks = list(_CONTEXT_BLOCK.finditer(raw))
     if len(blocks) != starts:
         return None
@@ -188,8 +180,6 @@ def parse_contexts_from_xml(path: Path) -> list[ParsedContext]:
     return contexts
 
 
-# DEI / known local names for the report's current period end (本表の期末).
-# Prefer CurrentPeriod* over CurrentFiscalYear* (annual FY end) and FiscalYearEnd.
 DEI_CURRENT_PERIOD_END_NAMES = (
     "CurrentPeriodEndDateDEI",
     "CurrentPeriodEndDate",
@@ -197,7 +187,6 @@ DEI_CURRENT_PERIOD_END_NAMES = (
     "DocumentPeriodEndDate",
 )
 
-# Monetary PL locals often present on flash-report duration contexts.
 _PL_DURATION_HINTS = frozenset({
     "NetSales",
     "SalesIFRS",
@@ -232,11 +221,6 @@ def _parse_iso_date_text(raw: str | None) -> date | None:
 
 
 def fiscal_year_end_from_title(title: str | None) -> date | None:
-    """Annual flash-report titles only: ``YYYY年M月期`` → month-end.
-
-    Quarterly / semi-annual titles name the *annual* FY end, not the period end,
-    so they are skipped.
-    """
     if not title:
         return None
     if any(tok in title for tok in ("四半期", "半期", "中間")):
@@ -252,7 +236,6 @@ def fiscal_year_end_from_title(title: str | None) -> date | None:
 
 
 def fiscal_year_end_from_dei(facts) -> date | None:
-    """Pick CurrentPeriodEndDate* / DocumentPeriodEndDate* from parsed facts."""
     by_local: dict[str, date] = {}
     for fact in facts:
         local = getattr(fact, "local_name", None) or ""
@@ -301,11 +284,6 @@ def _pl_duration_ends(
 
 
 def fiscal_year_end_from_pl_contexts(contexts: list[ParsedContext], facts) -> date | None:
-    """Latest duration end among 本表 PL facts, else 短信実績 (ResultMember).
-
-    Forecast / 配当 / セグメントは見ない。本表（連結/単体のみ）があればその期末を使い、
-    サマリー実績の有無で本表あり書類の判定を変えない。
-    """
     primary = _pl_duration_ends(contexts, facts, allow_result_member=False)
     if primary:
         return max(primary)
@@ -314,7 +292,6 @@ def fiscal_year_end_from_pl_contexts(contexts: list[ParsedContext], facts) -> da
 
 
 def fiscal_year_end_from_duration_contexts(contexts: list[ParsedContext]) -> date | None:
-    """Fallback: max end among duration contexts only (skip filing-date instants)."""
     ends = [c.end_date for c in contexts if c.period_type == "duration"]
     return max(ends) if ends else None
 
@@ -326,13 +303,6 @@ def resolve_fiscal_year_end(
     title: str | None = None,
     exclude_dates: set[date] | None = None,
 ) -> date | None:
-    """Determine 本表の期末 for relative_period assignment.
-
-    Order: DEI CurrentPeriod/DocumentPeriod end → reliable annual title →
-    本表 PL duration ends → 本表が無ければ短信 ResultMember duration ends →
-    any duration ends.
-    Never returns a date in ``exclude_dates`` (e.g. submitted_at / pubdate day).
-    """
     excluded = exclude_dates or set()
 
     def _ok(d: date | None) -> date | None:
@@ -380,7 +350,6 @@ def assign_relative_periods(
 
 
 def classify_title(title: str) -> dict[str, Any]:
-    # NFKC so fullwidth tokens like ＩＦＲＳ / 〔ＩＦＲＳ〕 match halfwidth IFRS etc.
     t = unicodedata.normalize("NFKC", title or "")
     amendment = "訂正" in t
     period: str | None
@@ -443,13 +412,6 @@ def infer_accounting_standard_from_namespaces(
     *,
     title_standard: str | None = None,
 ) -> str | None:
-    """When title leaves accounting_standard NULL, prefer namespace evidence.
-
-    DESIGN_xbrl: DEI/namespaces with ``jpigp`` / ``ifrs`` → IFRS,
-    ``us-gaap`` → USGAAP; tse-ed-t (or any) numeric ``*IFRS`` facts → IFRS;
-    otherwise leave NULL (do not invent JPGAAP).
-    Title result wins when already set.
-    """
     if title_standard:
         return title_standard
     saw_ifrs = False
@@ -476,7 +438,6 @@ def infer_accounting_standard_from_namespaces(
             upper = raw_nfkc.upper()
             if "IFRS" in upper or "SFRS" in upper or "国際会計" in raw_nfkc:
                 return "IFRS"
-            # EDINET の jpdei_cor:AccountingStandardsDEI は "Japan GAAP" / "US GAAP" / "IFRS"
             if "US-GAAP" in upper or "USGAAP" in upper or "US GAAP" in upper or "米国" in raw_nfkc:
                 return "USGAAP"
             if "日本基準" in raw_nfkc or "JPGAAP" in upper or "JAPAN GAAP" in upper:

@@ -1,9 +1,3 @@
-"""nginx の設定（deploy/nginx-site.sh）を組み立てて nginx -t を通し、起動して振り分けを確かめる。
-
-公開は /monthly・公開 API の GET・静的ファイル、/app などは Cloudflare Access、MCP の経路は MCP へ。
-/static/ は alias で nginx 直配信。monthly_row_order.json と ir_monthly_codes.json だけ proxy。
-nginx が無い手元では飛ばす。CI（CI=true）では nginx が無ければ落とす。
-"""
 from __future__ import annotations
 
 import gzip
@@ -64,8 +58,6 @@ def _popen_resolved(exe: str, args: Sequence[str], **kwargs: Any) -> subprocess.
 
 
 def _stub(name: str) -> tuple[ThreadingHTTPServer, int]:
-    """どの経路に届いたかを本文で返すだけのアップストリーム。Access の確認は CF_GOOD だけ通す。"""
-
     class Handler(BaseHTTPRequestHandler):
         def _reply(self) -> None:
             if self.path == "/_auth/cf-access":
@@ -112,7 +104,6 @@ def _render(tmp: Path, env: dict[str, str]) -> dict[str, str]:
 
 
 def _local_listen(site: str, port: int, ssl_port: int) -> str:
-    """本番の 80 / 443 と IPv6 の listen を、テスト用の 127.0.0.1 のポートに置き換える。"""
     out = []
     for line in site.splitlines():
         s = line.strip()
@@ -444,9 +435,3 @@ def test_nginx_public_routes() -> None:
         app_srv.shutdown()
         mcp_srv.shutdown()
     print("ok: nginx public routes")
-
-
-if __name__ == "__main__":
-    test_nginx_static_direct_contracts()
-    test_ensure_nginx_static_readable_chmod()
-    test_nginx_public_routes()

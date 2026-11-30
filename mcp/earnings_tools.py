@@ -1,8 +1,3 @@
-"""Read-only earnings tools for agents: the same numbers as the 決算速報 screen, compacted to text.
-
-Rows come from the FastAPI on 127.0.0.1 (same calculation as the screen). Close / market cap /
-post-earnings returns come from stock.db read-only. No ranking or scoring here.
-"""
 from __future__ import annotations
 
 import html
@@ -47,7 +42,6 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def app_get(base: str, path: str, params: dict[str, Any] | None, timeout: int) -> tuple[int, str]:
-    """GET base+path on loopback. base is checked by the caller (app_http_base)."""
     if not PATH_RE.fullmatch(path) or ".." in path:
         raise ValueError("invalid app API path")
     url = base + path
@@ -134,7 +128,6 @@ def code4(code5: str) -> str:
 
 
 def _mn(v: Any) -> str:
-    """円 → 百万円。"""
     if v is None:
         return ""
     return f"{v / 1e6:,.0f}"
@@ -171,7 +164,6 @@ def _fye(iso: str | None) -> str:
 
 
 def next_year_eps(conn: sqlite3.Connection, disclosure_nos: list[str]) -> dict[str, float]:
-    """本決算の来期予想EPS。列に無く raw_json の NxFEPS にだけある（app/market/analytics.next_year_forecast）。"""
     out: dict[str, float] = {}
     for i in range(0, len(disclosure_nos), 500):
         chunk = disclosure_nos[i:i + 500]
@@ -189,7 +181,6 @@ def next_year_eps(conn: sqlite3.Connection, disclosure_nos: list[str]) -> dict[s
 
 
 def market_rows(conn: sqlite3.Connection, codes: list[str], day: date) -> dict[str, dict[str, Any]]:
-    """その日以前の直近の終値と時価総額（百万円）、その日の決算後騰落（earnings_events）。"""
     out: dict[str, dict[str, Any]] = {c: {} for c in codes}
     if not codes:
         return out

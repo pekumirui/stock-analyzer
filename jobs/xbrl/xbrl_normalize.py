@@ -1,11 +1,3 @@
-"""Normalize parsed XBRL facts into xbrl_financials.
-
-使い方:
-  python jobs/xbrl/xbrl_normalize.py
-  python jobs/xbrl/xbrl_normalize.py --rebuild
-  python jobs/xbrl/xbrl_normalize.py --rebuild --code 72030
-  python jobs/xbrl/xbrl_normalize.py --since 2026-08-01 --source tdnet
-"""
 from __future__ import annotations
 
 import argparse

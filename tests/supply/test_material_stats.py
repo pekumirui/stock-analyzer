@@ -1,4 +1,3 @@
-"""素材の月次量: 対応表、e-Stat / 経産省 Excel の解析、revision の上書き規則、API の形。HTTP は使わない。"""
 from __future__ import annotations
 
 import io
@@ -16,10 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-material-stats-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import create_engine, event, tuple_
 from sqlalchemy.exc import OperationalError
@@ -551,7 +547,7 @@ def test_meti_archive_open_expected_errors() -> None:
             probed.append(Path(path))
             raise exc
 
-        with patch("jobs.supply.material_stats.check_r2_mount", side_effect=boom), \
+        with patch("jobs.supply.material_stats.check_mount", side_effect=boom), \
              redirect_stdout(buf):
             return MetiArchive.open(), buf.getvalue()
 
@@ -574,7 +570,7 @@ def test_meti_archive_open_expected_errors() -> None:
 
 
 def test_meti_archive_open_local_dest_without_fuse_line(tmp_path: Path) -> None:
-    from jobs._r2common import check_r2_mount as real_check
+    from jobs._r2common import check_mount as real_check
     from app.share_paths import share_path
 
     share = tmp_path / "share"
@@ -585,13 +581,11 @@ def test_meti_archive_open_local_dest_without_fuse_line(tmp_path: Path) -> None:
 
     def wrapped(path, **kwargs):
         probed.append(Path(path))
-        kwargs.setdefault("proc_mounts", lambda: "tmpfs /tmp tmpfs rw 0 0\n")
-        kwargs.setdefault("r2_root", "/home/stock/r2-share")
         kwargs.setdefault("retries", 0)
         return real_check(path, **kwargs)
 
     try:
-        with patch("jobs.supply.material_stats.check_r2_mount", side_effect=wrapped), \
+        with patch("jobs.supply.material_stats.check_mount", side_effect=wrapped), \
              redirect_stdout(buf):
             arc = MetiArchive.open()
     finally:
@@ -750,8 +744,6 @@ def test_meti_ledger() -> None:
 
 
 class _WafClient:
-    """Every METI GET is a WAF challenge (list pages included)."""
-
     def __init__(self, *a, **k) -> None:
         pass
 
@@ -760,8 +752,6 @@ class _WafClient:
 
 
 class _ListThenWafClient:
-    """List HTML succeeds; the first Excel GET is a WAF challenge (ingest stops)."""
-
     def __init__(self, *a, **k) -> None:
         pass
 
@@ -799,7 +789,6 @@ def _run_material_stats(argv: list[str], client=None) -> tuple[int, str]:
 
 
 def test_material_stats_waf_summary_pages_once() -> None:
-    """WAF で seidou/sekiyu が止まっても、page するのは summary の failed=K 1 行だけ。"""
     init_db()
     with tempfile.TemporaryDirectory() as tmp:
         ledger = Path(tmp) / "ledger.json"
@@ -824,7 +813,6 @@ def test_material_stats_waf_summary_pages_once() -> None:
 
 
 def test_material_stats_waf_file_stop() -> None:
-    """一覧は取れて Excel で WAF なら、止まった 1 本を failed=1 にして非ゼロ終了。"""
     init_db()
     rc, out = _run_material_stats(["--source", "meti", "--only", "seidou"], _ListThenWafClient)
     if "fail meti seidou h2daa202608s.xlsx:" not in out:
@@ -892,8 +880,6 @@ def _rows(n: int, source: str, metric: str = "import") -> list[Row]:
 
 
 def test_lookup_then_upsert_locks_when_other_writer_holds() -> None:
-    """KAB-305 の再現: revision 照会のトランザクションのまま upsert すると、別接続の
-    書き込みロックで busy_timeout まで待って database is locked になる。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-old-")) / "stock.db"
     timeout_s, hold_s = 0.25, 0.9
     eng, Session = _lock_engine(path, timeout_s)
@@ -934,7 +920,6 @@ def test_lookup_then_upsert_locks_when_other_writer_holds() -> None:
 
 
 def test_write_rows_seidou_then_trade_with_brief_writer() -> None:
-    """同じセッションで seidou → trade。間に別接続が短く書き込みロックを持っても trade が書き切る。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-new-")) / "stock.db"
     timeout_s, hold_s = 0.4, 0.12
     eng, Session = _lock_engine(path, timeout_s)
@@ -964,7 +949,6 @@ def test_write_rows_seidou_then_trade_with_brief_writer() -> None:
 
 
 def test_write_rows_retries_past_one_busy_timeout() -> None:
-    """補助の再試行: 1 回分の busy_timeout を超えるロックでも、ほどけたあとに書き切る。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-retry-")) / "stock.db"
     timeout_s, hold_s = 0.25, 0.45
     eng, Session = _lock_engine(path, timeout_s)
@@ -1002,7 +986,6 @@ def test_write_rows_empty_keep_releases_transaction() -> None:
 
 
 def test_write_rows_one_connection_at_a_time() -> None:
-    """同一セッションの write_rows が接続を 2 本同時に持たない（自分自身へのロック待ちをしない）。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-conn-")) / "stock.db"
     eng, Session = _lock_engine(path, 1.0)
     live: set[int] = set()
@@ -1027,38 +1010,3 @@ def test_write_rows_one_connection_at_a_time() -> None:
         eng.dispose()
     if max_live != 1:
         _fail(f"write_rows overlapped connections: max_live={max_live}")
-
-
-def main() -> None:
-    test_config_mapping()
-    test_labels()
-    test_estat_old_layout()
-    test_alternatives_and_units()
-    test_meti()
-    test_sekiyu_kakuho()
-    test_sekiyu_sokuho_and_nenpo()
-    test_meti_waf_challenge()
-    test_meti_archive()
-    test_meti_archive_open_expected_errors()
-    test_meti_archive_open_local_dest_without_fuse_line()
-    test_ingest_meti_skips_io_only()
-    test_ingest_meti_skips_broken_excel()
-    test_meti_ledger()
-    test_material_stats_waf_summary_pages_once()
-    test_material_stats_waf_file_stop()
-    test_material_stats_ok_failed_zero()
-    test_trade()
-    test_revision_guard()
-    test_country_revision_guard()
-    test_prune_and_done()
-    test_apparent_and_payload()
-    test_lookup_then_upsert_locks_when_other_writer_holds()
-    test_write_rows_seidou_then_trade_with_brief_writer()
-    test_write_rows_retries_past_one_busy_timeout()
-    test_write_rows_empty_keep_releases_transaction()
-    test_write_rows_one_connection_at_a_time()
-    print("ok: material_stats")
-
-
-if __name__ == "__main__":
-    main()

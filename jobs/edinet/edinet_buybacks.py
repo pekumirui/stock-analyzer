@@ -1,16 +1,3 @@
-"""EDINET 自己株券買付状況報告書・訂正（220 / 230）→ edinet_buybacks / edinet_buyback_resolutions。
-
-EDINET_API_KEY が要る。入口は edinet_documents（先に jobs/edinet/edinet_documents.py）。
-
-使い方:
-  python jobs/edinet/edinet_buybacks.py --limit 500                    # 新しい書類から 500 件（cron）
-  python jobs/edinet/edinet_buybacks.py --from 2026-10-01 --to 2026-10-15
-  python jobs/edinet/edinet_buybacks.py --retry-failed --limit 100
-  python jobs/edinet/edinet_buybacks.py --refresh-only                 # 訂正・取下げ・最新の付け直しだけ
-
-1 書類 約 1 秒（XBRL を 1 回ダウンロード。ラッパーの既定で 1 秒間隔）。ZIP は残す（docs/jobs/edinet.md「書類の ZIP」）。
-設計は docs/jobs/edinet.md「自己株券買付状況報告書」。
-"""
 from __future__ import annotations
 
 import argparse

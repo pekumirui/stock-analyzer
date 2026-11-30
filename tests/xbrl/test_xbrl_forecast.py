@@ -1,22 +1,17 @@
-"""EPS / dividend / forecast normalize tests (JP-GAAP, IFRS, range, revision)."""
 from __future__ import annotations
 
 import io
 import json
-import os
 import sqlite3
 import sys
-import tempfile
 import zipfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "xbrl"))
 
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-fc-')}/stock.db")
 
 from app.db import SessionLocal, init_db, migrate_xbrl_financials_unique
 from app.db import upsert
@@ -178,7 +173,6 @@ def jpgaap_q2_contexts() -> str:
 
 
 def jpgaap_facts() -> list[tuple[str, str, str, str, str, str, str]]:
-    # ns, name, ctx, unit, scale, value, decimals
     return [
         ("jppfs_cor", "NetSales", "CurrentYTDDuration", "JPY", "6", "200", "-6"),
         ("jppfs_cor", "OperatingIncome", "CurrentYTDDuration", "JPY", "6", "50", "-6"),
@@ -505,7 +499,6 @@ def test_forecast_revision_current_and_previous(tmp: Path) -> None:
 
 
 def test_legacy_23_unchanged_with_forecast_facts(tmp: Path) -> None:
-    """既存23項目の実績は forecast があっても同じ値。"""
     init_db()
     db = SessionLocal()
     try:
@@ -972,7 +965,6 @@ def test_vs_statements_rounding_tally(tmp: Path) -> None:
 
 
 def test_vs_statements_same_day_joins_doc_id(tmp: Path) -> None:
-    """同日の訂正と短信を disclosure_no ↔ doc_id 末尾14桁で結ぶ（KAB-53）。"""
     db = tmp / "vs-sameday.db"
     conn = sqlite3.connect(db)
     try:
@@ -1158,31 +1150,3 @@ def test_migrate_unique_from_old_schema(tmp: Path) -> None:
         ]
         if "source_layer" not in cols:
             _fail("source_layer column missing after migrate_add_columns")
-
-
-def main() -> None:
-    test_classify_revision_title()
-    test_classify_context_helpers()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_jpgaap_eps_dividend_forecast_range(tmp)
-        test_ifrs_forecast_and_no_ordinary(tmp)
-        test_forecast_revision_current_and_previous(tmp)
-        test_legacy_23_unchanged_with_forecast_facts(tmp)
-        test_range_forecast_without_forecast_member(tmp)
-        test_q3_accumulated_forecast_not_fy(tmp)
-        test_ifrs_diluted_loss_eps_and_operating_revenues(tmp)
-        test_vs_statements_fixture(tmp)
-        test_vs_statements_skips_date_mismatch(tmp)
-        test_vs_statements_dps_uses_fiscal_year_end(tmp)
-        test_vs_statements_rounding_tally(tmp)
-        test_vs_statements_same_day_joins_doc_id(tmp)
-        test_vs_statements_fnc_noncons(tmp)
-        test_vs_statements_half_up_rounding(tmp)
-        test_values_rounding_match()
-        test_migrate_unique_from_old_schema(tmp)
-    print("ok: xbrl forecast")
-
-
-if __name__ == "__main__":
-    main()

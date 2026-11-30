@@ -1,8 +1,3 @@
-"""EDINET 自己株券買付状況報告書・訂正（220 / 230）→ edinet_buybacks / edinet_buyback_resolutions。
-
-設計は docs/jobs/edinet.md「自己株券買付状況報告書」（KAB-79）。中身は書類取得 API type=1（XBRL）のテキストブロックの表。
-入口は edinet_documents（先に jobs/edinet/edinet_documents.py）。ZIP は data/edinet に残し、毎朝 OneDrive へ退避する（app/edinet/archive.py。KAB-281）。
-"""
 from __future__ import annotations
 
 import re
@@ -43,11 +38,9 @@ from app.models import EdinetBuyback, EdinetBuybackResolution, EdinetDocument
 if TYPE_CHECKING:
     from app.edinet_wrapper import EdinetClient
 
-DOC_TYPES = ("220", "230")      # 自己株券買付状況報告書 / 訂正
+DOC_TYPES = ("220", "230")
 AMENDMENT = "230"
-# 縦覧期間は 1 年。過ぎると EDINET の一覧からも消え、書類も取れない
 KEEP_YEARS = 1
-# (テキストブロック, kind)。投資法人（jpsps）は役員会の決議 1 つのブロック
 _ACQ_BLOCKS = (
     ("AcquisitionsByResolutionOfShareholdersMeetingTextBlock", "shareholders"),
     ("AcquisitionsByResolutionOfBoardOfDirectorsMeetingTextBlock", "board"),
@@ -61,12 +54,11 @@ _AMENDS_HEAD_RE = re.compile(r"【\s*訂正事項\s*】")
 _COVER_AMEND_RE = re.compile(r"提出書類.{0,120}訂正報告書")
 _TRUE = frozenset({"true", "1", "t", "yes"})
 _SCALED_UNIT_RE = re.compile(r"(千|万|百万|億)(株|円)")
-_PROGRESS_TOL = 0.005   # 進捗率と累計÷枠の差（0.5 ポイント）
+_PROGRESS_TOL = 0.005
 _PCT_RE = re.compile(r"[%％]")
 _LOG = "edinet buyback"
 _TRACE_FRAMES = 6
 _MSG_MAX = 500
-# Slack の failed doc_id= に当てない。値だけ伏せる（名前は残す）
 _SECRET_ASSIGN_RE = re.compile(
     r"(?i)\b(EDINET_API_KEY|JQUANTS_API_KEY|ESTAT_APP_ID|MCP_TOKEN|"
     r"R2_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY)|VPS_SSH_KEY|"
@@ -80,11 +72,10 @@ _SECRET_QUERY_RE = re.compile(
 
 
 class OutsideEdinetWindow(Exception):
-    """縦覧期間（KEEP_YEARS 年）を過ぎた書類。EDINET から取れない。"""
+    pass
 
 
 def _redact_log(text: str) -> str:
-    """例外メッセージとトレースから鍵・トークンを除く。"""
     from app.edinet_wrapper._redact import redact_text
 
     s = redact_text(text)
@@ -102,7 +93,6 @@ def _short_path(path: str) -> str:
 
 
 def _format_parse_error(doc_id: str, exc: BaseException) -> list[str]:
-    """1 件の parse 失敗。1 行目が要約、続きが短いトレース。"""
     msg = _redact_log(str(exc)).replace("\n", " ").strip()[:_MSG_MAX]
     lines = [f"{_LOG} parse-error doc_id={doc_id} type={type(exc).__name__} msg={msg}"]
     frames = traceback.extract_tb(exc.__traceback__)[-_TRACE_FRAMES:]
@@ -113,7 +103,6 @@ def _format_parse_error(doc_id: str, exc: BaseException) -> list[str]:
 
 
 def log_parse_error(doc_id: str, exc: BaseException) -> None:
-    """parse 失敗を stderr へ。cron-run の 2>&1 で batch_logs に載る。"""
     for line in _format_parse_error(doc_id, exc):
         print(line, file=sys.stderr, flush=True)
 
@@ -137,10 +126,10 @@ class Resolution:
     _month_row: bool = False
     _month_from_report: tuple[int | None, int | None] | None = None
     _month_from_report_raw: tuple[int | None, int | None] | None = None
-    _month_details: bool = False   # 報告月のあとに日付の内訳行がある
-    _kei_row: bool = False         # 「計」の行がある（空欄・「―」も含む）
+    _month_details: bool = False
+    _kei_row: bool = False
     _month_parts: list[tuple[int | None, int | None]] = field(default_factory=list)
-    _cum_ratio: tuple[float | None, float | None] | None = None   # 累計の行が当月÷枠の割合
+    _cum_ratio: tuple[float | None, float | None] | None = None
 
 
 @dataclass
@@ -151,11 +140,10 @@ class ParsedBuyback:
     treasury_shares: int | None = None
     amends: str | None = None
     resolutions: list[Resolution] = field(default_factory=list)
-    acq_omitted: bool = False   # 訂正で取得状況が対象外のため章が無い。取得値は持たない
+    acq_omitted: bool = False
 
 
 def _values(row: list[str]) -> list[str]:
-    """見出しのセルを除いた、空でないセル。"""
     return [c for c in row[1:] if c.strip()]
 
 
@@ -197,7 +185,6 @@ def _start(label_cells: list[str], kind: str, row: list[str]) -> Resolution:
 
 
 def _period(res: Resolution, text: str) -> bool:
-    """「取得期間 A～B」「取得日 A」→ acquire_from / acquire_to。"""
     text = squash(text)
     for key in ("取得期間", "取得日"):
         at = text.find(key)
@@ -214,7 +201,6 @@ def _period(res: Resolution, text: str) -> bool:
 
 def _zero_cum_month_ok(month: int | None, cum: int | None, lim: int | None,
                        prog: float | None) -> bool:
-    """累計 0・当月正・進捗が当月÷枠と 0.5pt 以内（消却で累計が消える書類）。"""
     if month is None or cum is None or lim is None or prog is None:
         return False
     if month <= 0 or cum != 0 or lim <= 0:
@@ -233,13 +219,6 @@ def _sum_month_parts(parts: list[tuple[int | None, int | None]]) -> tuple[int | 
 
 
 def _finish_month(res: Resolution) -> None:
-    """当月は「計」優先。計が無ければ報告月の行の実数。内訳と足したりはしない。
-
-    計が空欄で日付の内訳がある書類は内訳の合計。計が累計を超え、内訳が無く、
-    報告月の行が累計を超えないときは報告月（計の誤記）。累計が 0 で当月が正、
-    進捗が当月÷枠と合う書類は当月も累計も書類の値のまま。どれも書類の行を読む。
-    累計の行が割合の書類は、割合が当月÷枠と合うことだけ確かめて累計は空のまま返す。
-    """
     if res.month_shares is None:
         if res._kei_row and res._month_details and res._month_parts:
             res.month_shares, res.month_amount = _sum_month_parts(res._month_parts)
@@ -275,7 +254,6 @@ def _finish_month(res: Resolution) -> None:
 
 
 def parse_acquisitions(block: Block, kind: str) -> list[Resolution]:
-    """取得状況の表 → 決議ごと。「決議状況」の行で新しい決議を始める。"""
     out: list[Resolution] = []
     cur: Resolution | None = None
     for row in block.rows():
@@ -289,7 +267,7 @@ def parse_acquisitions(block: Block, kind: str) -> list[Resolution]:
         elif cur is None:
             continue
         elif cur.acquire_to is None and label.startswith(("(取得期間", "取得期間", "(取得日")):
-            _period(cur, label)   # 期間が決議の行の下の行にある書類
+            _period(cur, label)
         elif "報告月における取得" in label:
             cur._month_row = True
             raw = _last2(row, _count)
@@ -347,7 +325,6 @@ def _acq_kind(text: str) -> str | None:
 
 
 def _acq_section(html: str) -> str | None:
-    """１【取得状況】から２【処理状況】の手前まで。無ければ None。訂正事項の列挙は章にしない。"""
     for m in _ACQ_HEAD_RE.finditer(html):
         rest = html[m.start():]
         after = html[m.end():]
@@ -362,7 +339,6 @@ def _acq_section(html: str) -> str | None:
 
 
 def _pick_acq_honbun(honbun: str | list[str] | None) -> str | None:
-    """取得状況の章がある本文を1つ。複数なら ValueError。該当なしはファイル1件のときだけそれを返す。"""
     if honbun is None:
         return None
     files = [honbun] if isinstance(honbun, str) else [h for h in honbun if h]
@@ -406,7 +382,6 @@ def _check_honbun_resolution(r: Resolution) -> None:
 
 
 def parse_acquisitions_honbun(html: str) -> list[Resolution]:
-    """本文 iXBRL の未タグ表（１【取得状況】のみ）。見出し必須。怪しければ ValueError。"""
     section = _acq_section(html)
     if section is None:
         raise ValueError("取得状況の章が無い")
@@ -453,7 +428,6 @@ def _truthy(raw: str | None) -> bool:
 
 def is_amendment_doc(inst: Instance, honbun: str | list[str] | None = None,
                      *, amendment: bool = False) -> bool:
-    """訂正報告書か。書類種別 230・DEI の訂正フラグ・表紙の【提出書類】を見る。"""
     if amendment:
         return True
     if _truthy(inst.value("AmendmentFlagDEI")):
@@ -465,7 +439,6 @@ def is_amendment_doc(inst: Instance, honbun: str | list[str] | None = None,
 
 
 def _amendment_items(text: str) -> str | None:
-    """【訂正事項】の直後。次の表の手前と、見出し直後の短い窓。無ければ None。"""
     m = _AMENDS_HEAD_RE.search(text) or re.search(r"訂正事項", text)
     if not m:
         return None
@@ -477,7 +450,6 @@ def _amendment_items(text: str) -> str | None:
 
 def _allow_missing_acq(inst: Instance, honbun: str | list[str] | None,
                        *, amendment: bool) -> bool:
-    """訂正で、訂正事項に取得状況が無く章も無いときだけ True。推測しない。"""
     if not is_amendment_doc(inst, honbun, amendment=amendment):
         return False
     items = _amendment_items(_doc_texts(inst, honbun))
@@ -517,7 +489,6 @@ def parse_buyback(inst: Instance, honbun: str | list[str] | None = None,
 
 
 def _prev_resolution(db: Session, doc: EdinetDocument, rep: ParsedBuyback, r: Resolution):
-    """同じ提出者・同じ決議の前月の行。訂正があれば提出の新しいほう。無ければ None。"""
     B, R = EdinetBuyback, EdinetBuybackResolution
     prev_month = (rep.period_start - timedelta(days=1)).strftime("%Y-%m")
     prev_id = db.scalar(
@@ -534,10 +505,6 @@ def _prev_resolution(db: Session, doc: EdinetDocument, rep: ParsedBuyback, r: Re
 
 
 def fill_ratio_cumulative(db: Session, doc: EdinetDocument, rep: ParsedBuyback) -> None:
-    """累計の行が割合の決議に、前月の累計 + 当月を入れる。前月が無い・使えないときは ValueError。
-
-    取得期間が報告月に始まる決議は前月を 0 とする。進捗率は検算だけに使う（合わなくても落とさない）。
-    """
     for r in rep.resolutions:
         if r._cum_ratio is None:
             continue
@@ -644,10 +611,6 @@ def pending_documents(
     limit: int | None = None,
     today: date | None = None,
 ) -> list[EdinetDocument]:
-    """取り込む書類。220 / 230・XBRL あり・取下げ/不開示でない元の行。新しい日から。
-
-    parsed / meta は飛ばす（`--reparse`）。failed は `--retry-failed`。
-    """
     T = EdinetDocument
     floor = keep_after(today)
     if start and start > floor:
@@ -698,7 +661,6 @@ def store_failed(db: Session, doc: EdinetDocument, exc: Exception, fetched_at: d
 
 
 def mark_outside_window(db: Session, *, today: date | None = None) -> int:
-    """縦覧期間より前で、まだ行の無い 220/230 を failed で残す。ダウンロードしない。"""
     cutoff = keep_after(today)
     have = set(db.scalars(select(EdinetBuyback.doc_id)))
     seen: set[str] = set()
@@ -716,7 +678,6 @@ def mark_outside_window(db: Session, *, today: date | None = None) -> int:
 
 def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
                     lookup: CodeLookup, *, today: date | None = None) -> str:
-    """1 書類: XBRL をダウンロード → パース → 保存。戻り値は parsed / meta / failed / missing / error。"""
     from app.edinet_wrapper import DocumentFileType
 
     expired = doc.file_date < keep_after(today)
@@ -736,7 +697,6 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
     try:
         inst = read_instance(got.content, doc.doc_id)
         honbun = honbun_html(got.content, doc.doc_id)
-        # 取得状況の章は本文 iXBRL。訂正事項は PublicDoc の非 iXBRL HTML にあることがある
         rep = parse_buyback(inst, honbun, amendment=doc.doc_type_code == AMENDMENT,
                             texts=public_html(got.content, doc.doc_id))
         fill_ratio_cumulative(db, doc, rep)
@@ -754,7 +714,6 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
 
 
 def refresh_versions(db: Session) -> int:
-    """訂正の大元・取下げ・最新を全件から決め直す（large_holdings.refresh_versions と同じ考え方）。"""
     R = EdinetBuyback
     reports = db.execute(select(
         R.doc_id, R.amends_doc_id, R.original_doc_id, R.is_latest, R.withdrawn,
@@ -808,5 +767,4 @@ def run(db: Session, client: EdinetClient, docs: list[EdinetDocument],
 
 
 def exit_status(st: dict) -> int:
-    """cron の終了コード。パース失敗と一時的な download 失敗だけ 1。404 の missing は 0。"""
     return 0 if st["failed"] + st["errors"] == 0 else 1

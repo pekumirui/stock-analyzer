@@ -1,19 +1,9 @@
-"""PTS ランキング。株探の表の読み取り、セッション日、保存の重複除け、/api/pts の翌始値ギャップ。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date, datetime
-from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-pts-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.market.pts import (
@@ -22,7 +12,6 @@ from app.market.pts import (
 )
 from app.models import DailyPrice, PtsSnapshot
 
-# 株探の表の形（2026-10 時点）。先頭は指数の帯、コード列で始まらない
 PAGE = """
 <ul><li>06:02現在</li></ul>
 <table><tr><th colspan="2"><div><a href="/stock/?code=0000">日経平均</a><time>15:30</time></div></th></tr></table>
@@ -119,25 +108,8 @@ def test_snapshot_dedup_and_api(c) -> None:
     assert c.get("/api/pts", params={"ranking": "x"}).status_code == 400
 
 
-def main() -> None:
-    from fastapi.testclient import TestClient
-
-    from app.main import app
-
-    test_parse_page()
-    test_session_date_for()
-    test_snapshot_dedup_and_api(TestClient(app))
-    print("ok: pts")
-
-
-if __name__ == "__main__":
-    main()
-
-
 def test_snapshot_job_does_not_create_tables() -> None:
-    """表はデプロイの migrate が作る。cron は作らず、無ければ落ちる（KAB-166）。"""
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[2] / "jobs/market/pts_snapshot.py").read_text(encoding="utf-8")
     assert "init_db" not in src and "create_all" not in src
-

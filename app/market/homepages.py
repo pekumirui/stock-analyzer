@@ -1,16 +1,3 @@
-"""上場会社のホームページ URL を homepages に残す（KAB-319、取りこぼしは KAB-322）。
-
-候補は新しい提出を優先。同じ日なら manual > xbrl_url > tanshin_html。
-XBRL は code ごとに最新 1 件だけ。短信は『URL』『ホームページ』ラベル近くの URL。
-スキーム無しのドメインはラベルの近くだけ候補にし、https:// を補う。
-URL 中の空白は除き、http://https:// のような二重スキームは内側を残す。
-末尾ラベルが ICANN の TLD でないホストは捨て、次の候補へ進む。
-訂正の題名と本文が 5KB 未満の短信は飛ばし、新しい順に最初に取れた URL を採る。
-直近でどれからも取れなければ、取れるまで古い短信へさかのぼる。
-題名の「決算短信」「FinancialStatements」、または statements の種類が FinancialStatements。
-jpx.co.jp は 86970 だけ残す。持株会社化の旧コードは PREDECESSOR_CODES。
-普通株コード（末尾 0）に畳む。HTTP はしない。ジョブは init_db しない。
-"""
 from __future__ import annotations
 
 import gzip
@@ -48,13 +35,11 @@ XBRL_URL_NAME = "URL"
 
 _CODE4_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
 _URL_RE = re.compile(r"https?://[A-Za-z0-9][A-Za-z0-9._~:/\?#@!$&'()*+,;=%\-]*", re.I)
-# 値全体がドメイン（XBRL の wize-inc.jp、www. 無しも）。パスが付いてもよい
 _SCHEMELESS_DOMAIN_RE = re.compile(
     r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}"
     r"(?:[/:?#].*)?$",
     re.I,
 )
-# 本文中。メールと、すでにスキームがある URL の途中には当たらない
 _SCHEMELESS_IN_TEXT_RE = re.compile(
     r"(?<![A-Za-z0-9@./])"
     r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+"
@@ -73,7 +58,6 @@ _TRAIL_PUNCT = ".,);]）｣」'\"、。"
 _LABEL_RE = re.compile(
     r"(?:ホームページ|ＨＰ|(?<![A-Za-z0-9])URL(?![A-Za-z0-9])|ＵＲＬ)")
 _LABEL_WINDOW = 400
-# pdfium が ToUnicode のない欧文を (cid:N) にする。N + 29 が印字 ASCII（日本トリムの表紙）
 _CID_RE = re.compile(r"\(cid:(\d+)\)")
 _CID_ASCII_DELTA = 29
 _WS_RE = re.compile(r"\s+")
@@ -81,14 +65,12 @@ _MULTI_SCHEME_RE = re.compile(r"^(?:https?://){2,}", re.I)
 
 JPX_CODE = "86970"
 SHORT_HTML_BYTES = 5_000
-# 持株会社化で書類が旧コードに残っている。新しいコードに書類が無いときだけ旧を見る
 PREDECESSOR_CODES = {
-    "641A0": "72400",  # ＮＯＫ Group ← ＮＯＫ
-    "642A0": "95080",  # キューデンホールディングス ← 九州電力
-    "590A0": "44490",  # ギフティグループ ← ギフティ
+    "641A0": "72400",
+    "642A0": "95080",
+    "590A0": "44490",
 }
 
-# 完全一致、またはドット区切りの末尾一致（examplex.com は x.com に当たらない）
 _SKIP_HOSTS = (
     "w3.org",
     "tdnet.info",
@@ -118,7 +100,6 @@ def now_jst() -> datetime:
 
 
 def ordinary_code(code: str) -> str:
-    """4 桁・優先株を含む 5 桁を、普通株の 5 桁（末尾 0）にする。"""
     s = re.sub(r"\s+", "", code or "").upper()
     if len(s) >= 5:
         s = s[:4]
@@ -161,7 +142,6 @@ def host_is_skipped(host: str, *, allow_jpx: bool = False) -> bool:
 
 
 def url_host(url: str | None) -> str | None:
-    """正規化したホスト。小文字、末尾ドット無し、先頭の www. を除く。"""
     if not url:
         return None
     host = (urlparse(url).hostname or "").lower().rstrip(".")
@@ -175,7 +155,6 @@ def _bare_file_host(host: str) -> bool:
 
 
 def _repair_url_text(raw: str) -> str:
-    """空白を除き、先頭の二重スキームは内側だけ残す。"""
     s = _WS_RE.sub("", raw)
     match = _MULTI_SCHEME_RE.match(s)
     if match is None:
@@ -184,7 +163,6 @@ def _repair_url_text(raw: str) -> str:
     return inner + s[match.end():]
 
 
-# RFC 2606。ICANN の一覧には無いが TLD ではある（テストの example を含む）
 _RESERVED_TLDS = frozenset({"example", "invalid", "localhost", "test"})
 
 
@@ -267,15 +245,10 @@ def _urls_from_text(
 
 
 def extract_urls_from_html(html: str) -> list[str]:
-    """タグを剥がした本文から会社サイトの URL を出現順で返す。スキーム無しは含めない。"""
     return _urls_from_text(_plain_text(html))
 
 
 def pick_homepage_url(html: str, *, allow_jpx: bool = False) -> str | None:
-    """『URL』『ホームページ』ラベルの直後を優先。無ければ先頭の会社 URL。
-
-    スキーム無しのドメインはラベルの近くだけ。本文のどこにでも拾うと誤検出になる。
-    """
     text = _plain_text(html)
     for match in _LABEL_RE.finditer(text):
         window = text[match.end(): match.end() + _LABEL_WINDOW]
@@ -367,7 +340,6 @@ def _codes_with_predecessors(codes: list[str]) -> list[str]:
 
 
 def _fill_predecessors(found: dict, requested: list[str]) -> dict:
-    """新しいコードに候補が無いときだけ、手で持つ旧コードの候補をコピーする。"""
     wanted = set(requested)
     for new, old in PREDECESSOR_CODES.items():
         if new in wanted and new not in found and old in found:
@@ -376,7 +348,6 @@ def _fill_predecessors(found: dict, requested: list[str]) -> dict:
 
 
 def _load_xbrl_urls(db: Session, codes: list[str]) -> dict[str, tuple[str, str, datetime]]:
-    """code -> (url, origin, submitted_at)。最新 1 件だけ。無効なら候補なし。"""
     if not codes:
         return {}
     query_codes = _codes_with_predecessors(codes)
@@ -419,14 +390,12 @@ def _load_xbrl_urls(db: Session, codes: list[str]) -> dict[str, tuple[str, str, 
 
 
 def _tanshin_rejected(title: str | None, nbytes: int | None) -> bool:
-    """訂正短信と、変換後 HTML が 5KB 未満の短信は候補にしない。"""
     if title and "訂正" in title:
         return True
     return nbytes is not None and nbytes < SHORT_HTML_BYTES
 
 
 def _load_tanshin(db: Session, codes: list[str]) -> dict[str, tuple[str, str, date]]:
-    """code -> (url, origin, disclosed_date)。新しい順に、URL が取れるまで。"""
     if not codes:
         return {}
     query_codes = _codes_with_predecessors(codes)
@@ -458,7 +427,6 @@ def _load_tanshin(db: Session, codes: list[str]) -> dict[str, tuple[str, str, da
         )
         .subquery()
     )
-    # 直近で URL が無い会社（表紙が空 SVG・パスアウトライン等）は、取れるまで古い短信を見る
     stmt = (
         select(
             ranked.c.disclosure_no,
@@ -510,7 +478,6 @@ def _same_row(existing: Homepage, chosen: Candidate) -> bool:
 
 
 def _touch_dict(existing: Homepage, checked_at: datetime) -> dict:
-    """INSERT は NOT NULL を全部載せる。ON CONFLICT で checked_at だけ進めたいときも同じ。"""
     return {
         "code": existing.code,
         "url": existing.url,
@@ -542,7 +509,6 @@ def set_manual(
     dry_run: bool = False,
     now: datetime | None = None,
 ) -> SyncReport:
-    """手入力。source=manual。ジョブの自動更新では上書きしない。"""
     fetched_at = now if now is not None else now_jst()
     key = ordinary_code(code)
     normalized = normalize_url(url)
@@ -572,7 +538,6 @@ def sync_homepages(
     dry_run: bool = False,
     now: datetime | None = None,
 ) -> SyncReport:
-    """codes が None なら stocks の普通株すべて。manual は refresh でも残す。"""
     fetched_at = now if now is not None else now_jst()
     targets = _target_codes(db, codes)
     xbrl_map = _load_xbrl_urls(db, targets)
@@ -623,7 +588,6 @@ def sync_homepages(
 
 
 def compare_hosts(db: Session, codes: list[str] | None = None) -> HostCompareReport:
-    """XBRL と短信の両方がある会社のホスト一致。書き込みしない。"""
     targets = _target_codes(db, codes)
     xbrl_map = _load_xbrl_urls(db, targets)
     tanshin_map = _load_tanshin(db, targets)

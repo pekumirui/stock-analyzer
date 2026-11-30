@@ -1,4 +1,3 @@
-"""KAB-319: homepages の抽出・順位・冪等。"""
 from __future__ import annotations
 
 import gzip
@@ -66,7 +65,6 @@ def _page(body: str) -> bytes:
 
 
 def _cid_ascii(text: str) -> str:
-    """pdfium の (cid:N)。N + 29 が ASCII。"""
     return "".join(f"(cid:{ord(ch) - 29})" for ch in text)
 
 
@@ -690,7 +688,6 @@ def test_fragment_title_needs_statement_type() -> None:
 
 
 def test_walks_back_past_five_when_newer_tanshin_have_no_url() -> None:
-    """直近に URL が無ければ 5 本で止めず、取れるまで古い短信を見る。"""
     db = SessionLocal()
     try:
         _seed_stock(db, "41250")
@@ -726,7 +723,6 @@ def test_walks_back_past_five_when_newer_tanshin_have_no_url() -> None:
 
 
 def test_empty_recent_financial_statements_falls_back_to_older_cover() -> None:
-    """ジャストシステム型。新しい FinancialStatements は空変換や URL 無し。古い決算短信の表紙を採る。"""
     db = SessionLocal()
     try:
         _seed_stock(db, "46860")

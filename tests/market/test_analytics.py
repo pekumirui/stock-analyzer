@@ -1,19 +1,9 @@
-"""Q単独・決算 analytics と /api/earnings。合成デモは使わず、小さな Statement フィクスチャだけ。"""
 from __future__ import annotations
 
 import json
-import os
-import sys
-import tempfile
 from datetime import date, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-analytics-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -430,7 +420,6 @@ def _seed() -> None:
         ev = db.get(EarningsEvent, (CODE, date(2025, 11, 1)))
         if ev is None or ev.return_1d is None:
             _fail(f"earnings event {ev}")
-        # 15:00 は大引け（15:30）前なので当日の終値で買い、翌営業日の終値まで
         want = round((1002 / 1001 - 1) * 100, 2)
         if ev.return_1d != want:
             _fail(f"return_1d {ev.return_1d} != {want} base={ev.base_date} {ev.base_price}")
@@ -540,22 +529,6 @@ def test_upsert_mixed_columns_and_freshness() -> None:
             _fail("indicators at last price date but reported stale")
     finally:
         db.close()
-
-
-def main() -> None:
-    test_shift_year_and_labels()
-    test_growth_and_metrics()
-    test_single_quarter_from_cumulative()
-    test_disclosure_and_rows()
-    test_half_forecast_status()
-    test_progress()
-    test_earnings_api()
-    test_upsert_mixed_columns_and_freshness()
-    print("ok: analytics")
-
-
-if __name__ == "__main__":
-    main()
 
 
 def _blank_correction(of: Statement, no: str, disclosed: date) -> Statement:

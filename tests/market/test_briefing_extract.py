@@ -1,4 +1,3 @@
-"""決算説明資料の読み取り（KAB-349）。照合・検算の規則と、Batch に出して書くまで。API には出ない（偽のクライアント）。"""
 from __future__ import annotations
 
 import json
@@ -32,11 +31,11 @@ def test_numbers_split_overlapping_labels() -> None:
 
 @pytest.mark.parametrize(("facts", "status"), [
     ([_fact("A", "10"), _fact("B", "4", "A"), _fact("C", "6", "A")], "ok"),
-    ([_fact("A", "10"), _fact("B", "4", "A"), _fact("C", "6", "A"), _fact("B", "4", "A")], "ok"),  # 同じ行が 2 表
-    ([_fact("A", "1250"), _fact("B", "377", "A"), _fact("C", "165", "A")], "partial"),            # 主要製品だけ
+    ([_fact("A", "10"), _fact("B", "4", "A"), _fact("C", "6", "A"), _fact("B", "4", "A")], "ok"),
+    ([_fact("A", "1250"), _fact("B", "377", "A"), _fact("C", "165", "A")], "partial"),
     ([_fact("A", "31"), _fact("B", "484", "A"), _fact("C", "277", "A"), _fact("D", "(731)", "A")], "paren"),
     ([_fact("T", "279.2"), _fact("GM", "235.7", "T"), _fact("IB", "43.5", "T"), _fact("JP", "79.0", "T"),
-      _fact("AS", "49.1", "T"), _fact("EU", "43.7", "T"), _fact("US", "107.4", "T")], "split"),  # 部門別と地域別
+      _fact("AS", "49.1", "T"), _fact("EU", "43.7", "T"), _fact("US", "107.4", "T")], "split"),
     ([_fact("A", "10"), _fact("B", "4", "A"), _fact("C", "9", "A")], "mismatch"),
 ])
 def test_check_sums(facts, status) -> None:

@@ -1,15 +1,3 @@
-"""Streamable HTTP MCP for VPS logs, SQLite stats, monthly tables, FX rates, and read-only files.
-
-No extra deps: Starlette ships with FastAPI. Listens on 127.0.0.1:8010/mcp.
-Arbitrary shell is not exposed. Arbitrary SQL is db_query's single SELECT/WITH only
-(optional EXPLAIN / EXPLAIN QUERY PLAN prefix; mode=ro, query_only, authorizer).
-journalctl units and log paths are allowlisted.
-Monthly table tools call http://127.0.0.1:8000/api/v1/tables only (not nginx, not user URLs).
-monthly_ingest POSTs /api/v1/tables/{code}/ingest and does not send year.
-FX tools read fx_rates (EUR base) and compute cross rates. They do not call Frankfurter.
-fs_list / fs_read / fs_grep are read-only over allowlisted roots (data/, /var/log/app).
-Earnings tools GET fixed read-only paths on the same loopback FastAPI (earnings, stock, chart, topix).
-"""
 from __future__ import annotations
 
 import sqlite3
@@ -99,9 +87,7 @@ CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 ITEM_NAME_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 JOB_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 BATCH_LOG_SKIP = frozenset({"stock-analyzer.log", "mcp.log"})
-# cron-run.sh の行頭。JST の "YYYY-MM-DD HH:MM:SS "。別の形は読まない。
 LINE_STAMP_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ")
-# nginx の行時刻。access は log_format timed の [$time_local]、error は VPS ローカル（JST）
 ACCESS_STAMP_RE = re.compile(r"\[(\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\]")
 ERROR_STAMP_RE = re.compile(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) ")
 JST = timezone(timedelta(hours=9))
@@ -109,7 +95,6 @@ _BOUND_HINT = "1h, 30m, today, yesterday, or YYYY-MM-DD"
 
 
 def crontab_job_names() -> tuple[str, ...]:
-    """Stems of jobs/**/*.py scheduled in deploy/crontab. Comments are not jobs."""
     path = _REPO_ROOT / "deploy" / "crontab"
     found: list[str] = []
     job_re = re.compile(r"jobs/(?:[A-Za-z0-9_-]+/)*([A-Za-z0-9_-]+)\.py")
@@ -131,14 +116,8 @@ def crontab_job_names() -> tuple[str, ...]:
     return tuple(found)
 
 
-# crontab に無いが cron-run.sh が /var/log/app/<stem>.log に書くジョブ。
-# migrate_r2_share は定期 cron に載せない（初回移行とギャップ埋めだけ）。
-# rebuild_daily_prices は daily_prices を WITHOUT ROWID にする一度きりの作り直し（KAB-289）。
-# irbank_ingest は IR BANK の決算説明資料の過去分を一度だけ取る（KAB-330）。
-# briefing_extract は決算説明資料を Claude の Batch API で読む（KAB-349。cron はまだ置かない）。
-# briefing_offsite は crontab に載る（KAB-353）。ログ名は cron-run.sh の stem。
 EXTRA_BATCH_JOBS = frozenset({
-    "migrate_r2_share", "rebuild_daily_prices", "irbank_ingest",
+    "rebuild_daily_prices", "irbank_ingest",
     "briefing_extract",
 })
 BATCH_JOBS = frozenset(crontab_job_names()) | EXTRA_BATCH_JOBS
@@ -147,26 +126,18 @@ DB_TABLES = (
     "stocks", "daily_prices", "topix", "statements", "indicators",
     "earnings_events", "fx_rates", "edinet_documents", "edinet_list_days",
 )
-# db_stats: MAX(rowid) は B-tree の端で足りる。COUNT(*) は cold cache だと数秒。
-# MCP クライアントの待ちより短く切る。xbrl_diff_summary の ~9s と同じ帯。
 DB_STATS_TOTAL_S = 8.0
 DB_STATS_QUERY_S = 2.0
 DB_STATS_PROGRESS_OPS = 10_000
-# db_query: WAL 読取はライターを止めない。progress で打ち切り、行とバイトも上限。
 DB_QUERY_DEFAULT_LIMIT = 200
 DB_QUERY_MAX_LIMIT = 2000
-# nginx の /mcp（proxy_read_timeout 300s）より内側に置く。
 DB_QUERY_TIMEOUT_S = 180.0
 DB_QUERY_PROGRESS_OPS = 10_000
 DB_QUERY_MAX_BYTES = 1024 * 1024
-# mcp.log の監査行。SQL はふつう全文が残る。極端に長いものだけ切る。
 DB_QUERY_SQL_LOG_CHARS = 10_000
 DB_QUERY_ERROR_LOG_CHARS = 300
-# 1 行に収める。tail_grep の splitlines が切る文字も空白にする。
 _LOG_BREAK_RE = re.compile(r"[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+")
 DB_QUERY_MAX_SQL_CHARS = 100_000
-# OAuth トークンは .mcp-oauth.json（DB 外）。stock.db に秘密表は今は無い。
-# 名前が token/secret/password/credential を含む表と sqlite_dbpage は拒否。
 DB_SECRET_TABLES: frozenset[str] = frozenset()
 DB_SECRET_NAME_RE = re.compile(
     r"(?:^|_)(tokens?|secrets?|passwords?|passwd|credentials?|api_keys?)(?:_|$)",
@@ -174,7 +145,6 @@ DB_SECRET_NAME_RE = re.compile(
 )
 DB_DENIED_TABLES = frozenset({"sqlite_dbpage", "sqlite_dbstat"}) | DB_SECRET_TABLES
 DB_DENIED_FUNCS = frozenset({"load_extension", "readfile", "writefile", "eval"})
-# table_info は db_schema が pragma_table_info() を読むときに SQLITE_PRAGMA になる。
 DB_READ_PRAGMAS = frozenset({
     "table_info", "table_xinfo", "table_list",
     "index_list", "index_info", "index_xinfo",
@@ -213,7 +183,6 @@ MONTHLY_URL_PATH_RE = re.compile(
 _CODE_ERR = "code must be 4-5 characters (e.g. 7203, 72030, 262A0)"
 
 
-# アクセスログの URL に載る OAuth の一時値。MCP の応答に出さない
 URL_SECRET_RE = re.compile(
     r"([?&](?:code|state|token|access_token|refresh_token|client_secret|code_verifier)=)[^&\s\"]+",
     re.I,
@@ -383,9 +352,6 @@ def tool_service_status(_args: dict[str, Any]) -> str:
         "=== curl local ===",
         "80 " + run_cmd(["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "3", "http://127.0.0.1/"]),
         "8000 " + run_cmd(["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "3", "http://127.0.0.1:8000/"]),
-        # uvicorn は workers=1。call_tool は同期でイベントループを塞ぐので、
-        # 自分の /mcp へ curl すると --max-time 3 で 000 になり故障と誤認する。
-        # この tool が応答できていること自体が MCP の生存確認。
         f"{PORT} ok (this process)",
         "",
         f"=== {log_dir()} ===",
@@ -399,7 +365,6 @@ def tool_service_status(_args: dict[str, Any]) -> str:
 
 
 def _journal_window(start: datetime | None, end: datetime | None) -> tuple[str, str | None, str]:
-    """journalctl の --since / --until と見出し。journalctl は VPS ローカル（JST）で解釈する。"""
     fmt = "%Y-%m-%d %H:%M:%S"
     since = start.strftime(fmt) if start is not None else "1970-01-01 00:00:00"
     until = end.strftime(fmt) if end is not None else None
@@ -446,7 +411,6 @@ def _jst_now() -> datetime:
 
 
 def parse_batch_bound(raw: str, label: str) -> datetime:
-    """JST instant. today / yesterday / YYYY-MM-DD are that day's 00:00."""
     s = raw.strip()
     low = s.lower()
     now = _jst_now()
@@ -484,7 +448,6 @@ def _optional_bound(raw: Any, label: str) -> datetime | None:
 
 
 def parse_batch_window(args: dict[str, Any]) -> tuple[datetime | None, datetime | None]:
-    # until is exclusive, same tokens as journalctl. yesterday's lines: since=yesterday, until=today.
     start = _optional_bound(args.get("since"), "since")
     end = _optional_bound(args.get("until"), "until")
     if start is not None and end is not None and start >= end:
@@ -493,7 +456,6 @@ def parse_batch_window(args: dict[str, Any]) -> tuple[datetime | None, datetime 
 
 
 def batch_log_files() -> list[Path]:
-    """Job logs next to batch.log. App and MCP logs stay on their own tools."""
     primary = pick_log("batch.log")
     directory = primary.parent
     found: list[Path] = []
@@ -508,14 +470,12 @@ def batch_log_files() -> list[Path]:
 
 
 def rotated_log_paths(directory: Path, stem: str) -> list[Path]:
-    """Oldest logrotate sibling first, then the live stem.log. .1 is plain, later ones .gz."""
     if JOB_NAME_RE.fullmatch(stem) is None:
         return []
     return rotated_siblings(directory / f"{stem}.log")
 
 
 def rotated_siblings(live: Path) -> list[Path]:
-    """live とその logrotate 済み (.1 / .N.gz)。古い順。live は呼び出し側が固定したパスだけ。"""
     directory = live.parent
     rx = re.compile(rf"^{re.escape(live.name)}\.([1-9][0-9]*)(?:\.gz)?$")
     numbered: list[tuple[int, str, Path]] = []
@@ -616,7 +576,6 @@ def _window_paths(
     lines: int,
     grep: str | None,
 ) -> str:
-    """JST の [start, end) に入る行。"""
     collected: list[tuple[datetime, int, str]] = []
     for path in paths:
         if start is not None:
@@ -632,7 +591,6 @@ def _window_paths(
             return f"(cannot read {path}: {exc})"
         stamp: datetime | None = None
         for line in text.splitlines():
-            # 時刻の無い行（Traceback の続きなど）は直前の行に属する。ファイル先頭のものは捨てる
             stamp = stamp_of(line) or stamp
             if stamp is None:
                 continue
@@ -717,11 +675,6 @@ def open_db() -> sqlite3.Connection:
 
 
 def parse_code(raw: Any) -> str:
-    """TDnet 4-digit (9279) and JPX display (262A) become J-Quants 5-digit.
-
-    Same function for db_lookup, monthly fy_end lookup, and monthly save key.
-    charset + explicit . / blocks path traversal in /api/v1/tables/{code}/...
-    """
     s = str(raw or "").strip().upper()
     if not CODE_RE.fullmatch(s) or "." in s or "/" in s:
         raise ValueError(_CODE_ERR)
@@ -756,7 +709,6 @@ MONTHLY_UNITS = frozenset({"number", "yoy_index", "yoy_pct"})
 
 
 def parse_monthly_unit(raw: Any) -> str:
-    """PDF heading decides unit. Do not infer from numeric magnitude."""
     if not isinstance(raw, str) or raw not in MONTHLY_UNITS:
         raise ValueError("unit must be number, yoy_index, or yoy_pct")
     return raw
@@ -769,7 +721,6 @@ def parse_monthly_values(raw: Any) -> list[dict[str, Any]]:
     for item in raw:
         if not isinstance(item, dict) or "month" not in item or "value" not in item:
             raise ValueError("values must be an array of {month, value}")
-        # value is passed through; % / comma strings are rejected by the API as INVALID_VALUE
         out.append({"month": parse_monthly_month(item.get("month")), "value": item.get("value")})
     return out
 
@@ -779,7 +730,6 @@ def _is_loopback_host(host: str | None) -> bool:
 
 
 def app_http_base() -> str:
-    """Loopback FastAPI only. MCP_APP_HTTP may override host/port for tests."""
     raw = (os.environ.get("MCP_APP_HTTP") or DEFAULT_APP_HTTP).strip()
     if not raw:
         raw = DEFAULT_APP_HTTP
@@ -828,12 +778,10 @@ def monthly_api_url(code: str | None = None, year: int | None = None, tail: str 
 
 
 def monthly_ingest_url(code: str) -> str:
-    """POST /api/v1/tables/{code}/ingest. No year in the path."""
     return monthly_api_url(code, tail=MONTHLY_INGEST_TAIL)
 
 
 def monthly_industry_url(code: str) -> str:
-    """PUT /api/v1/tables/{code}/industry. No year in the path."""
     return monthly_api_url(code, tail=MONTHLY_INDUSTRY_TAIL)
 
 
@@ -872,7 +820,6 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def _monthly_opener() -> urllib.request.OpenerDirector:
-    # No HTTP(S)_PROXY: requests must stay on 127.0.0.1. Do not follow redirects off-path.
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler)
 
 
@@ -929,13 +876,10 @@ def _scalar(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) ->
 
 
 def _quote_ident(name: str) -> str:
-    """sqlite_master 由来の識別子を二重引用符で囲む。"""
     return '"' + str(name).replace('"', '""') + '"'
 
 
 class _StatsBudget:
-    """db_stats の全体上限と 1 クエリ上限。progress_handler から見る。"""
-
     def __init__(
         self,
         total_s: float = DB_STATS_TOTAL_S,
@@ -992,7 +936,6 @@ def _timed_scalar(
 
 
 def _stat1_n(conn: sqlite3.Connection, table: str) -> int | None:
-    """ANALYZE 済みなら sqlite_stat1 の先頭が行数。未 ANALYZE なら None。"""
     try:
         row = conn.execute(
             "SELECT stat FROM sqlite_stat1 WHERE tbl = ? LIMIT 1",
@@ -1040,7 +983,6 @@ def _min_max(
     table: str,
     column: str,
 ) -> Any:
-    """MIN と MAX を別クエリにする。両方入れると SQLite はインデックスを SCAN する。"""
     quoted_t = _quote_ident(table)
     quoted_c = _quote_ident(column)
     mn = _timed_scalar(conn, budget, f"SELECT MIN({quoted_c}) FROM {quoted_t}")
@@ -1203,7 +1145,6 @@ def _query_authorizer(
     dbname: str | None,
     _source: str | None,
 ) -> int:
-    """Allow SELECT/READ/FUNCTION/RECURSIVE and read-only schema PRAGMAs."""
     if action == sqlite3.SQLITE_READ:
         if dbname and dbname != "main":
             return sqlite3.SQLITE_DENY
@@ -1225,7 +1166,6 @@ def _query_authorizer(
 
 
 def _sql_statements(sql: str) -> list[str]:
-    """Split on semicolons outside strings and comments."""
     parts: list[str] = []
     buf: list[str] = []
     i = 0
@@ -1327,8 +1267,6 @@ def _json_cell(value: Any) -> Any:
 
 
 class _QueryBudget:
-    """db_query の時間上限。progress_handler から見る。"""
-
     def __init__(
         self,
         timeout_s: float = DB_QUERY_TIMEOUT_S,
@@ -1342,7 +1280,6 @@ class _QueryBudget:
 
 
 def _log_line(text: str) -> None:
-    """mcp.log に 1 行。行頭は cron-run.sh と同じ JST の YYYY-MM-DD HH:MM:SS。"""
     print(f"{_jst_now():%Y-%m-%d %H:%M:%S} {text}", flush=True)
 
 
@@ -1359,7 +1296,6 @@ def _audit_db_query(
     result: str = "ok",
     error: str | None = None,
 ) -> None:
-    """result は ok / timeout / error。params は値を含むので書かない。sql は行末まで。"""
     fields = [
         f"db_query result={result} rows={row_count} elapsed={elapsed_s:.3f}s",
         f"truncated={str(truncated).lower()}",
@@ -1924,7 +1860,6 @@ def tool_monthly_put_doc(args: dict[str, Any]) -> str:
 
 
 def _parse_ingest_months(raw: Any) -> list[int]:
-    # Genky-style year-wrap may repeat a month (e.g. 13 cols with June twice).
     if not isinstance(raw, list) or len(raw) < 1:
         raise ValueError("months must be a non-empty array of integers 1-12")
     return [parse_monthly_month(item) for item in raw]
@@ -2149,7 +2084,6 @@ _STEP_SECONDS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
 def metrics_http_base() -> str:
-    """Loopback VictoriaMetrics only. MCP_METRICS_HTTP may override host/port for tests."""
     raw = (os.environ.get("MCP_METRICS_HTTP") or DEFAULT_METRICS_HTTP).strip() or DEFAULT_METRICS_HTTP
     parsed = urlparse(raw)
     if parsed.scheme != "http" or not _is_loopback_host(parsed.hostname) or parsed.path not in ("", "/"):
@@ -2162,7 +2096,6 @@ def metrics_http_base() -> str:
 
 
 def metrics_get(path: str, params: dict[str, str]) -> dict[str, Any]:
-    """GET only, read paths only. Returns the decoded Prometheus API JSON."""
     if path not in METRICS_READ_PATHS:
         raise ValueError("metrics path not allowed")
     base = metrics_http_base()
@@ -3123,8 +3056,6 @@ def s256(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
-# Claude.ai custom connectors POST https://claude.ai/api/mcp/auth_callback (and claude.com).
-# Muse (Meta) custom connectors POST https://agent.meta.ai/api/hatch/oauth/callback.
 REDIRECT_HTTPS_HOSTS = frozenset({
     "grok.com",
     "x.ai",

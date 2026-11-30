@@ -1,21 +1,3 @@
-"""会社ごとに最新の決算説明資料から 1 年以上前の PDF を OneDrive へ移す（KAB-345、KAB-355）。
-
-使い方:
-  python jobs/market/briefing_offsite.py --dry-run
-  python jobs/market/briefing_offsite.py --limit 20
-  deploy/cron-run.sh jobs/market/briefing_offsite.py --dry-run
-
-対象はバッチごとに取り直す。1 回の rclone は BATCH_SIZE 件を
-copy --files-from（--transfers は TRANSFERS）で送り、check --one-way で
-一致したものだけ索引を onedrive にしてから手元を消す。
-落ちたあとは同じコマンドを再実行すれば続きから揃う。
-失敗したファイルは索引も手元も変えない。行は消さない。
-手元にファイルが無い行は gone と記録して終了コードは変えない（翌日も同じログ）。
-送信そのものの失敗は今までどおり終了コード 1。
-毎日 1 回、deploy/crontab から deploy/cron-run.sh で動く。
-同じスクリプトが既に動いているときは移さず、終了コード 0 で終わる。
-rclone はテストから差し替える。
-"""
 from __future__ import annotations
 
 import argparse
@@ -59,13 +41,10 @@ from jobs.ops.backup_db import (
 )
 from app.share_paths import share_path
 
-# 1 回に送る件数。少ないと rclone の起動が支配的で、多いと落ちたときのやり直しが大きい。
 BATCH_SIZE = 100
 TRANSFERS = 4
 _COMBINED_MARKS = frozenset("= -+*!")
 _FILE_DAY = re.compile(r"^(\d{4})(\d{2})(\d{2})(?:_|\.|$)")
-# update.sh と同じく /tmp の flock。手で先に動いているプロセスはロックを持たないので、
-# それとは別にコマンド行でも見る。
 _LOCK_PATH = Path("/tmp/stock-analyzer-briefing_offsite.lock")
 _SCRIPT_NAME = "briefing_offsite.py"
 _MODULE_NAME = "jobs.market.briefing_offsite"
@@ -84,7 +63,6 @@ class Doc:
 
 
 def document_day(rel_path: str, pubdate: str) -> date | None:
-    """ファイル名先頭の YYYYMMDD。無ければ索引の pubdate。"""
     name = Path(rel_path.replace("\\", "/")).name
     match = _FILE_DAY.match(name)
     if match:
@@ -100,7 +78,6 @@ def document_day(rel_path: str, pubdate: str) -> date | None:
 
 
 def year_before(day: date) -> date:
-    """暦の 1 年前。2 月 29 日は 2 月 28 日。"""
     try:
         return day.replace(year=day.year - 1)
     except ValueError:
@@ -142,7 +119,6 @@ def load_docs() -> list[Doc]:
 
 
 def candidates(docs: Sequence[Doc], root: Path) -> list[tuple[Doc, date]]:
-    """会社の最新日から 1 年以上前の PDF。最新そのものは残る。"""
     dated: dict[str, list[tuple[Doc, date]]] = defaultdict(list)
     for doc in docs:
         if doc.status != "saved" or not doc.rel_path.lower().endswith(".pdf"):
@@ -174,7 +150,6 @@ def candidates(docs: Sequence[Doc], root: Path) -> list[tuple[Doc, date]]:
 
 
 def remote_briefing_root(environ: Mapping[str, str] | None = None) -> str:
-    """backup と同じ remote の data/briefing。ファイル名は rel_path のまま。"""
     return offsite_settings_from_env(environ).dest("data/briefing")
 
 
@@ -203,7 +178,6 @@ def _mark_of(rel: str, found: Mapping[str, str]) -> str | None:
 
 
 def _matched_rels(combined: Path, expect: set[str], returncode: int) -> set[str]:
-    """check の報告で一致した rel。報告が無く終了 0 のときは全部。失敗で報告が無ければ空。"""
     found = _parse_combined(combined)
     matched: set[str] = set()
     for rel in expect:
@@ -221,11 +195,6 @@ def deliver_matches(
     commit: Callable[[LocalPdf], None],
     environ: Mapping[str, str] | None = None,
 ) -> Delivered:
-    """copy --files-from のあと check --one-way。一致したものだけ commit してから消す。
-
-    commit が失敗したファイルは消さない。copy が非ゼロでも、check で一致した分は進める。
-    check 自体が失敗して報告が無ければ、索引も手元も変えない。
-    """
     failed: list[tuple[str, str]] = []
     missing: list[str] = []
     ready: list[LocalPdf] = []
@@ -332,11 +301,6 @@ def _is_this_job(arg: str) -> bool:
 
 
 def other_offsite_pids() -> list[int]:
-    """このプロセス以外で、同じジョブの Python が動いていればその pid。
-
-    ロック導入より前に手で始めた全件移動もここで拾う。
-    テストファイル名（test_briefing_offsite.py）は対象にしない。
-    """
     me = os.getpid()
     found: list[int] = []
     proc = Path("/proc")
@@ -365,10 +329,6 @@ def other_offsite_pids() -> list[int]:
 
 @contextmanager
 def instance_lock() -> Iterator[bool]:
-    """排他ロックを持てたら True。他が持っている、または古いプロセスがいるときは False。
-
-    False のときはロックを残さない。True のあいだは呼び出し側が移し終えるまで持つ。
-    """
     _LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
     fh = _LOCK_PATH.open("a+")
     acquired = False

@@ -1,9 +1,7 @@
-"""ir_monthly_html_ingest の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import io
 import json
-import sys
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from datetime import date
@@ -11,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 
 from jobs.monthly.html_monthly import decode_html_bytes, dumps_ingest
 from jobs.monthly.ir_monthly_html_ingest import (
@@ -37,8 +34,6 @@ MARCH_FY_MONTHS = (4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3)
 
 @dataclass(frozen=True)
 class MappingCase:
-    """FakeClient が返す POST 応答の元。年の割当そのものは test_monthly_ingest で見る。"""
-
     code: str
     as_of: date
     months: tuple[int, ...]
@@ -984,7 +979,3 @@ def main_tests() -> None:
         test_months_missing_from_sidecar_does_not_post(p)
         test_fixture_3082_force_months(p)
     print("ok: ir monthly html ingest")
-
-
-if __name__ == "__main__":
-    main_tests()

@@ -1,14 +1,3 @@
-"""Parse TDnet XBRL ZIPs from data/xbrl into xbrl_* tables.
-
-使い方:
-  python jobs/xbrl/xbrl_parse.py
-  python jobs/xbrl/xbrl_parse.py --from 2026-01-01 --to 2026-09-05
-  python jobs/xbrl/xbrl_parse.py --doc-id 081220260805509698
-  python jobs/xbrl/xbrl_parse.py --retry-failed
-  python jobs/xbrl/xbrl_parse.py --reparse
-  python jobs/xbrl/xbrl_parse.py load-mappings
-  python jobs/xbrl/xbrl_parse.py report-unmapped --limit 50
-"""
 from __future__ import annotations
 
 import argparse

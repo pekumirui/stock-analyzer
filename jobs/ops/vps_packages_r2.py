@@ -1,12 +1,3 @@
-"""VPS のパッケージ/バージョン一覧を data/inventory へ書く。
-
-使い方:
-  python jobs/ops/vps_packages_r2.py
-  python jobs/ops/vps_packages_r2.py --dest /tmp/inventory
-
-読み取り専用。秘密情報は書かない。無いコマンドは not installed。
-ネットワークと app/ は使わない。
-"""
 from __future__ import annotations
 
 import argparse

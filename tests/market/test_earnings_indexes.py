@@ -1,4 +1,3 @@
-"""決算カレンダー・一覧の SQL が索引だけで済むこと（KAB-292）。"""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -91,7 +90,6 @@ def _explain(db, stmt) -> str:
 
 
 def _month_stmt(db):
-    """app.api.earnings.actual_month_facts の件数クエリと同じ。"""
     a = aliased(Statement)
     return (db.query(a.disclosed_date, func.count(func.distinct(a.code)))
             .filter(a.disclosed_date >= MONTH_FIRST, a.disclosed_date < MONTH_AFTER,
@@ -102,13 +100,11 @@ def _month_stmt(db):
 
 
 def _codes_stmt():
-    """earnings_rows が履歴を取る銘柄のサブクエリ。"""
     return select(Statement.code).where(
         Statement.disclosed_date == DAY, _ACTUAL_DOC, _not_excluded_product(Statement.code))
 
 
 def _prefetch_stmt():
-    """app.api.earnings.prefetch_list_history と同じ SELECT（IN は当日銘柄のサブクエリ）。"""
     since = DAY - timedelta(days=EP["list_history_days"])
     return (select(*_LIST_HISTORY_COLUMNS)
             .where(Statement.code.in_(_codes_stmt()),
@@ -118,7 +114,6 @@ def _prefetch_stmt():
 
 
 def _pubs_stmt(db):
-    """app.market.earnings_schedule.load_current の pubs 取得と同じ。"""
     newer = aliased(EarningsDatePub)
     latest = ~(select(1).where(
         newer.code == EarningsDatePub.code,
@@ -177,12 +172,10 @@ def test_explain_query_plan_avoids_table_body() -> None:
     assert exists_lines, month
     assert all("COVERING INDEX" in ln and COVER in ln for ln in exists_lines), month
 
-    # 履歴本体は covering。IN サブクエリ（その日の銘柄）だけ disclosed_date 索引
     assert prefetch.splitlines()[0].startswith(
         f"SEARCH statements USING COVERING INDEX {COVER}"), prefetch
     assert "USING INDEX ix_statements_code" not in prefetch, prefetch
 
-    # 当日銘柄の抽出は disclosed_date。本体を読むのはこの 1 日分だけ
     assert "ix_statements_disclosed_date" in codes or COVER in codes, codes
 
 

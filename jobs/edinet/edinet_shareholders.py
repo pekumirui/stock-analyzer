@@ -1,16 +1,3 @@
-"""有報の大株主の状況・所有者別状況を xbrl_facts から正規化する（KAB-266）。
-
-新着は jobs/edinet/edinet_xbrl.py が keep_fact を広げて取り込み、normalize_filing が表を作る。
-このジョブは既存 fact からの作り直しと、訂正の最新フラグの付け直し。
-
-使い方:
-  python jobs/edinet/edinet_shareholders.py --rebuild
-  python jobs/edinet/edinet_shareholders.py --rebuild --code 72030
-  python jobs/edinet/edinet_shareholders.py --refresh-only
-
-本番の過去分は fact がまだ無い（次元付きを keep_fact が落としていた）ので、
-先に `python jobs/edinet/edinet_xbrl.py --reparse` が要る。設計は docs/jobs/edinet.md「有報の大株主の状況・所有者別状況」。
-"""
 from __future__ import annotations
 
 import argparse

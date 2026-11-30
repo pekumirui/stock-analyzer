@@ -1,17 +1,7 @@
-"""月次は stocks にある code だけ。手元の stock.db は触らない。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-master-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -225,7 +215,6 @@ def test_orphan_delete() -> None:
     )):
         _fail(f"orphan delete must be idempotent: {again!r}")
 
-    # init_db はスキーマだけ。孤立行はデプロイごとの jobs/migrate.py（run_deploy_maintenance）が消す
     _add_orphan_monthly("30320", 2024)
     init_db()
     db = SessionLocal()
@@ -243,16 +232,3 @@ def test_orphan_delete() -> None:
             _fail("run_deploy_maintenance must keep rows with stocks")
     finally:
         db.close()
-
-
-def main() -> None:
-    test_ingest_without_master()
-    test_ingest_with_master()
-    test_post_elements_without_and_with_master()
-    test_put_rejects_when_master_missing()
-    test_orphan_delete()
-    print("ok: monthly require stock master")
-
-
-if __name__ == "__main__":
-    main()

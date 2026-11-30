@@ -1,21 +1,8 @@
-"""月次一覧の版。書き込むと版が上がって一覧が追いつき、日付が変わると作り直す。
-
-トリガー名やキャッシュの入れ物は見ない。手元の stock.db は触らない。
-"""
 from __future__ import annotations
 
-import os
 import re
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-ver-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 from sqlalchemy import and_, func, select, text
@@ -87,7 +74,6 @@ def _seed_issuer(code: str, name: str, *, yoy: float = 110.0, industry: str = "�
 
 
 def test_hand_sql_bumps_version_and_list_follows() -> None:
-    """API を通さない SQL でも版が上がり、使い回した一覧が新しい中身になる。"""
     init_db()
     before = _version()
     _seed_issuer("72030", "AAAAA自動車", yoy=110.0)
@@ -151,7 +137,6 @@ def test_hand_sql_bumps_version_and_list_follows() -> None:
 
 
 def test_public_pages_follow_the_list() -> None:
-    """/monthly と /sitemap.xml と /api/v1/tables は同じ一覧を見る。"""
     init_db()
     _seed_issuer("73030", "CCCCC自動車")
     c = TestClient(app)
@@ -192,7 +177,6 @@ def test_public_pages_follow_the_list() -> None:
 
 
 def test_list_rebuilds_when_jst_date_changes() -> None:
-    """版が同じでも JST の今日が変われば is_new の日付フラグを作り直す。"""
     init_db()
     _seed_issuer("33820", "FFFFF物産")
     from app.api.monthly import _common
@@ -214,7 +198,6 @@ def test_list_rebuilds_when_jst_date_changes() -> None:
 
 
 def test_yoy_matches_full_element_scan() -> None:
-    """number 行を読まなくても、全行から選んだ前年比と一覧は同じ。"""
     init_db()
     code = "31790"
     _exec(
@@ -312,7 +295,6 @@ def test_list_yoy_ignores_a_unit_outside_the_stored_pair() -> None:
 
 
 def test_ensure_restores_triggers_after_they_are_dropped() -> None:
-    """トリガーが無い DB では版が動かない。ensure のあとの書き込みでまた動く。"""
     init_db()
     _seed_issuer("99890", "GGGGGドラッグ")
     with engine.begin() as conn:

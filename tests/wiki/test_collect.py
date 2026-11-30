@@ -1,4 +1,3 @@
-"""MkDocs wiki 用の Markdown 収集。対象は docs/ と AGENTS.md だけ。"""
 from __future__ import annotations
 
 from pathlib import Path

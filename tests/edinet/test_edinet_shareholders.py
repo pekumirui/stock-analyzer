@@ -1,26 +1,12 @@
-"""有報の大株主・所有者別（KAB-266）。ZIP は合成。数値は 2026 年提出の実物に合わせた。
-
-東京エレクトロン S100YEOO（日本基準）、日立 S100YGBO（IFRS）、伊藤園 S100YRK7
-（議決権ベース + 第一種優先株式）。honbun の表の表示と DB を突き合わせる。
-"""
 from __future__ import annotations
 
 import io
-import os
 import re
-import sys
-import tempfile
 import zipfile
 from datetime import date, datetime
 from decimal import Decimal
 from html.parser import HTMLParser
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-sh-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import delete
 
@@ -199,7 +185,6 @@ def _holders(db, filing_id: int, basis: str = "shares") -> list[XbrlMajorShareho
             .order_by(XbrlMajorShareholder.rank).all())
 
 
-# 東京エレクトロン S100YEOO 有報（日本基準、2026-03-31）の 1 位と所有者別
 TEL_HTML = _html(
     standard="Japan GAAP",
     extra_ctx=_ms_ctx(1) + _ms_ctx(2),
@@ -215,7 +200,6 @@ TEL_HTML = _html(
 
 
 def test_jpgaap_matches_honbun_table() -> None:
-    """日本基準・実物（東京エレクトロン S100YEOO）の表示と DB が一致する。"""
     db, doc_id = _ingest("80350", "S100YEOO", _zip(TEL_HTML),
                          doc_description="有価証券報告書－第63期(2025/04/01－2026/03/31)")
     hdr = _header(db, doc_id)
@@ -241,7 +225,6 @@ def test_jpgaap_matches_honbun_table() -> None:
     db.close()
 
 
-# 日立製作所 S100YGBO 有報（IFRS）の 1 位
 HITACHI_HTML = _html(
     standard="IFRS",
     extra_ctx=_ms_ctx(1),
@@ -255,7 +238,6 @@ HITACHI_HTML = _html(
 
 
 def test_ifrs_matches_honbun_table() -> None:
-    """IFRS・実物（日立 S100YGBO）の表示と DB が一致する。"""
     db, doc_id = _ingest("65010", "S100YGBO", _zip(HITACHI_HTML))
     hdr = _header(db, doc_id)
     row = _holders(db, hdr.filing_id)[0]
@@ -294,7 +276,6 @@ ITOEN_HTML = _html(
 
 
 def test_voting_rights_and_preferred_class() -> None:
-    """議決権ベースと種類株式（伊藤園 S100YRK7）を区別して持つ。"""
     db, doc_id = _ingest("25930", "S100YRK7", _zip(ITOEN_HTML),
                          doc_description="有価証券報告書－第61期(2025/05/01－2026/04/30)")
     hdr = _header(db, doc_id)
@@ -379,7 +360,6 @@ def test_rebuild_from_existing_facts() -> None:
 
 
 def test_rebuild_all_respects_code() -> None:
-    """xbrl_normalize --rebuild --code は他銘柄の大株主を消さない。"""
     db, tel_id = _ingest("80350", "S100YEOO", _zip(TEL_HTML))
     db.add(Stock(code="65010", name="日立", product_category="011", market="プライム"))
     db.add(_doc(2, "S100YGBO", code="65010"))

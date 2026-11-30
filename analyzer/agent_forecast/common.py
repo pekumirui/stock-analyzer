@@ -1,18 +1,15 @@
-"""対象（銘柄 × 決算期）の設定と、決算期の日付計算。
-
-設定は targets/<id>.json。作業フォルダは既定で /workspace/forecast-exp/<id>/。
-"""
-
 from __future__ import annotations
 
 import calendar
 import json
+import subprocess
 from datetime import date
 from pathlib import Path
 from string import Template
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_BASE = Path("/workspace/forecast-exp")
+PUBLISH = "onedrive:agent-bench"
 WEEKDAYS = "月火水木金土日"
 PERIOD_Q = {"Q1": 1, "Q2": 2, "Q3": 3, "FY": 4}
 
@@ -26,13 +23,23 @@ def load_target(path: Path) -> dict:
     return t
 
 
-def target_args(ap) -> None:  # noqa: ANN001
+def target_args(ap) -> None:
     ap.add_argument("--target", type=Path, required=True, help="targets/<id>.json")
     ap.add_argument("--root", type=Path, default=None, help="作業フォルダ（既定 /workspace/forecast-exp/<id>）")
 
 
 def root_of(t: dict, root: Path | None) -> Path:
     return root or DEFAULT_BASE / t["id"]
+
+
+def publish(t: dict, root: Path, base: str = PUBLISH) -> str:
+    dest = f"{base}/{t['code'][:4]}-{t['name']}/agent_forecast/{t['id']}"
+    subprocess.run(["rclone", "copy", str(root / "results"), dest], check=True)
+    financials = root / "raw" / "financials.json"
+    if financials.exists():
+        subprocess.run(["rclone", "copy", str(financials), dest], check=True)
+    subprocess.run(["rclone", "check", "--one-way", str(root / "results"), dest], check=True)
+    return dest
 
 
 def _add_months(y: int, m: int, n: int) -> tuple[int, int]:

@@ -1,17 +1,9 @@
-"""短信サマリーの当期実績（KAB-58 の売上補完、KAB-375 のサマリー優先）。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-sf-')}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.models import XbrlContext, XbrlElement
@@ -60,7 +52,6 @@ def _custom_xmlns() -> str:
 
 
 def test_summary_fills_actual_sales_when_primary_is_custom_tag(tmp: Path) -> None:
-    """71980 型: 本表は拡張タグだけ。サマリーの当期実績で補い、予想は変えない。"""
     init_db()
     db = SessionLocal()
     try:
@@ -106,7 +97,6 @@ def test_summary_fills_actual_sales_when_primary_is_custom_tag(tmp: Path) -> Non
 
 
 def test_summary_actual_wins_over_primary(tmp: Path) -> None:
-    """8267 型: 本表の売上高より、サマリーの営業収益（J-Quants と同じ値）を使う。"""
     init_db()
     db = SessionLocal()
     try:
@@ -186,7 +176,6 @@ REIT_NS = "http://www.xbrl.tdnet.info/taxonomy/jp/tse/tdnet/re/t/2014-01-12"
 
 
 def test_reit_summary_actuals(tmp: Path) -> None:
-    """89840 型: REIT のサマリーは tse-re-t。営業収益・利益・1口当たり利益を取る。"""
     init_db()
     db = SessionLocal()
     try:
@@ -229,7 +218,6 @@ def test_reit_summary_actuals(tmp: Path) -> None:
 
 
 def test_revenue2_summary_fills_when_primary_missing(tmp: Path) -> None:
-    """21560 型: サマリーの Revenue2 当期実績で補う。"""
     init_db()
     db = SessionLocal()
     try:
@@ -263,7 +251,6 @@ def test_revenue2_summary_fills_when_primary_missing(tmp: Path) -> None:
 
 
 def test_sfrs_summary_sales_without_ifrs_standard(tmp: Path) -> None:
-    """92570 型: タイトルに IFRS が無くても tse-ed-t SalesIFRS で IFRS と判定し売上を使う。"""
     init_db()
     db = SessionLocal()
     try:
@@ -294,7 +281,6 @@ def test_sfrs_summary_sales_without_ifrs_standard(tmp: Path) -> None:
 
 
 def test_insurance_without_summary_sales_stays_empty(tmp: Path) -> None:
-    """87290 型: サマリーにも売上合計が無ければ実績売上は空のまま。"""
     init_db()
     db = SessionLocal()
     try:
@@ -320,7 +306,6 @@ def test_insurance_without_summary_sales_stays_empty(tmp: Path) -> None:
 
 
 def test_fallback_prefers_consolidated_over_higher_priority_standalone(tmp: Path) -> None:
-    """65940/60300/62680 型: 単体の JGAAP 売上（priority 小）より連結の IFRS 売上を採る。"""
     init_db()
     db = SessionLocal()
     try:
@@ -373,7 +358,6 @@ def test_fallback_prefers_consolidated_over_higher_priority_standalone(tmp: Path
 
 
 def test_fallback_prefers_consolidated_operating_revenues_ifrs(tmp: Path) -> None:
-    """60300 型: 単体 OperatingRevenues より連結 RevenueIFRS。"""
     init_db()
     db = SessionLocal()
     try:
@@ -449,7 +433,6 @@ def _assert_summary_q_sales(
 
 
 def test_summary_only_sfrs_q2_uses_result_member_period_end(tmp: Path) -> None:
-    """92570 型: 本表も DEI も無く、Q2 実績の ResultMember 期末を当期末にする。"""
     init_db()
     db = SessionLocal()
     try:
@@ -493,7 +476,6 @@ def test_summary_only_sfrs_q2_uses_result_member_period_end(tmp: Path) -> None:
 
 
 def test_summary_only_sfrs_q1_without_ifrs_in_title(tmp: Path) -> None:
-    """76990 型: 〔SFRS〕は IFRS。Q1 ResultMember が relative_period=current。"""
     init_db()
     db = SessionLocal()
     try:
@@ -536,7 +518,6 @@ def test_summary_only_sfrs_q1_without_ifrs_in_title(tmp: Path) -> None:
 
 
 def test_amendment_flash_summary_only_keeps_quarter_actual(tmp: Path) -> None:
-    """訂正短信 50350/60710/75090 型: 本表無しでも四半期実績売上を残す。"""
     init_db()
     db = SessionLocal()
     try:
@@ -666,28 +647,3 @@ def test_migrate_source_layer_from_element() -> None:
     n2 = migrate_xbrl_financials_source_layer()
     if n2 != 0:
         _fail(f"second backfill should be 0, got {n2}")
-
-
-def main() -> None:
-    test_source_layer_helper()
-    test_migrate_source_layer_from_element()
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        test_summary_fills_actual_sales_when_primary_is_custom_tag(tmp)
-        test_summary_actual_wins_over_primary(tmp)
-        test_summary_us_gaap_profits(tmp)
-        test_reit_summary_actuals(tmp)
-        test_revenue2_summary_fills_when_primary_missing(tmp)
-        test_sfrs_summary_sales_without_ifrs_standard(tmp)
-        test_insurance_without_summary_sales_stays_empty(tmp)
-        test_fallback_prefers_consolidated_summary(tmp)
-        test_fallback_prefers_consolidated_over_higher_priority_standalone(tmp)
-        test_fallback_prefers_consolidated_operating_revenues_ifrs(tmp)
-        test_summary_only_sfrs_q2_uses_result_member_period_end(tmp)
-        test_summary_only_sfrs_q1_without_ifrs_in_title(tmp)
-        test_amendment_flash_summary_only_keeps_quarter_actual(tmp)
-    print("ok: xbrl sales fallback")
-
-
-if __name__ == "__main__":
-    main()

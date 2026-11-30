@@ -1,7 +1,3 @@
-"""KAB-452: BS・PL・CF の行名の「金銭」を 1 株当たりの単位にしない。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import html
@@ -44,7 +40,6 @@ def _disclosure() -> PdfDisclosure:
 
 
 def test_kab452_money_trust_rows_keep_table_unit() -> None:
-    """8304 20260730502846: 「買入金銭債権 51,312」「金銭の信託 10,262」は表の単位（百万円）。"""
     rows = [
         ("現金預け金", "900,000", "912,345"),
         ("買入金銭債権", "50,000", "51,312"),

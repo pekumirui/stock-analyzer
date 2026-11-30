@@ -1,4 +1,3 @@
-"""AlertPattern fixtures: page / do not page. fluent-bit.conf must list each regex."""
 from __future__ import annotations
 
 import os
@@ -190,7 +189,6 @@ INFRA_NGINX_PAGE: tuple[tuple[str, str], ...] = (
 )
 
 
-# nginx-site.sh limit_except GET { deny all; } (real error.log lines 2026-10/11). Not paged.
 EXPECTED_NGINX_DENY: tuple[tuple[str, str], ...] = (
     (
         "nginx",
@@ -229,8 +227,6 @@ EXPECTED_NGINX_DENY: tuple[tuple[str, str], ...] = (
     ),
 )
 
-# Must keep paging on #alerts-infra (KAB-401): auth failures, real 5xx, upstream, crit/emerg,
-# and any deny that is not the designed limit_except one.
 INFRA_NGINX_KEEP: tuple[tuple[str, str], ...] = (
     (
         "nginx",
@@ -314,7 +310,6 @@ INFRA_NGINX_KEEP: tuple[tuple[str, str], ...] = (
     ("nginx", "2026/08/05 12:00:00 [emerg] 12#12: bind() failed"),
 )
 
-# Real app access lines from the same 2026-11-09 incident must stay on #alerts-app.
 APP_KEEP: tuple[tuple[str, str], ...] = (
     ("app", 'INFO:     127.0.0.1:43721 - "GET /app HTTP/1.1" 500 Internal Server Error'),
     ("app", 'INFO:     127.0.0.1:43721 - "GET /api/screener HTTP/1.1" 500 Internal Server Error'),
@@ -358,7 +353,6 @@ def test_fixtures() -> None:
 
 
 def test_expected_nginx_deny_exclude_in_conf() -> None:
-    """Exclude lines on Match nginx equal EXPECTED_NGINX_DENY_REGEXES; nowhere else."""
     conf = (ROOT / "deploy" / "fluent-bit.conf").read_text(encoding="utf-8")
     excludes: list[tuple[str, str]] = []
     for block in _grep_blocks(conf):
@@ -389,7 +383,6 @@ def test_expected_nginx_deny_exclude_in_conf() -> None:
 
 
 def test_expected_nginx_deny_follows_limit_except() -> None:
-    """The suppressed paths are exactly the nginx-site.sh locations with limit_except GET deny all."""
     site = (ROOT / "deploy" / "nginx-site.sh").read_text(encoding="utf-8")
     denied: list[str] = []
     location = ""
@@ -751,10 +744,6 @@ def _sudo_preserve_calls(script: str) -> list[dict[str, str]]:
 
 
 def test_secret_contract() -> None:
-    """Webhook の名前が cicd.yml・update.sh の --preserve-env・sudoers の env_keep で揃っていること。
-
-    受け渡しの動きは test_stub_sudo_channel_env_after_sudoers_refresh が sudo を差し替えて見る。
-    """
     cicd = (ROOT / ".github" / "workflows" / "cicd.yml").read_text(encoding="utf-8")
     webhook_secrets = ("SLACK_WEBHOOK_URL", *CHANNEL_WEBHOOK_SECRETS)
     for name in webhook_secrets:
@@ -799,7 +788,6 @@ def test_secret_contract() -> None:
         _fail("update.sh full --preserve-env must list TAILSCALE_AUTHKEY")
     if authkey in refresh["env"].split(","):
         _fail("sudoers-only --preserve-env must not list TAILSCALE_AUTHKEY")
-    # Pre-#373 live sudoers. First preserve-env must work before /etc/sudoers.d is replaced.
     old_keep = {
         "APP_DIR",
         "VPS_DOMAIN",
@@ -866,7 +854,6 @@ def test_secret_contract() -> None:
 
 
 def test_stub_sudo_channel_env_after_sudoers_refresh(tmp_path: Path) -> None:
-    """Live sudoers rejects new --preserve-env names until --sudoers-only installs them."""
     update = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
     calls = _sudo_preserve_calls(update)
     if len(calls) < 2:
@@ -1572,32 +1559,3 @@ def test_cron_run_skips_missing_nice_ionice(tmp_path: Path) -> None:
         _fail(f"missing nice/ionice must still page: {miss_log!r}")
     if "ni=10" in miss_log:
         _fail(f"python was niced without nice in PATH: {miss_log!r}")
-
-
-def main() -> None:
-    from tempfile import TemporaryDirectory
-
-    test_fixtures()
-    test_conf_has_registry_regexes()
-    test_no_committed_webhook_url()
-    test_secret_contract()
-    with TemporaryDirectory() as d:
-        test_stub_sudo_channel_env_after_sudoers_refresh(Path(d))
-    test_slack_payload_jst_danger()
-    with TemporaryDirectory() as d:
-        test_cron_run_splits_and_stamps(Path(d))
-    test_crontab_chains_tdnet_xbrl()
-    with TemporaryDirectory() as d:
-        test_cron_xbrl_chain_continues_after_fetch_fail(Path(d))
-    with TemporaryDirectory() as d:
-        test_cron_run_picks_venv_python(Path(d))
-    test_cron_run_nice_ionice_source()
-    with TemporaryDirectory() as d:
-        test_cron_run_nices_python(Path(d))
-    with TemporaryDirectory() as d:
-        test_cron_run_skips_missing_nice_ionice(Path(d))
-    print("ok: alert patterns")
-
-
-if __name__ == "__main__":
-    main()

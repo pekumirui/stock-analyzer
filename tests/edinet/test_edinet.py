@@ -1,24 +1,12 @@
-"""EDINET コードリストと書類一覧の取込（KAB-72）。HTTP はフェイク。
-
-testdata/entry_*.json は edinet-api（ラッパー）の tests/fixtures の写し。
-"""
 from __future__ import annotations
 
 import io
 import json
-import os
-import sys
-import tempfile
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-edinet-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from sqlalchemy import delete, select
 
@@ -45,7 +33,6 @@ JST = ZoneInfo("Asia/Tokyo")
 
 
 def _jst(*args) -> datetime:
-    """DB と同じ JST naive。"""
     return datetime(*args, tzinfo=JST).replace(tzinfo=None)
 
 
@@ -182,7 +169,6 @@ def test_events_update_original_rows() -> None:
         store_listing(db, date(2023, 3, 1),
                       _listing("2023-03-01", [_entry("entry_withdrawn_child"), nd_orig]),
                       lookup, FETCHED)
-        # 取下げ: EDINET は元の行のメタデータを空にして返す。前の値は残す
         blank = _entry("entry_withdrawn_child", withdrawalStatus="2", filerName=None,
                        secCode=None, edinetCode=None, docTypeCode=None)
         notice = _entry("entry_withdrawal_notice")

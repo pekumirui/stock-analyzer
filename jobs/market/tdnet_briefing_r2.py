@@ -1,18 +1,3 @@
-"""TDnet の決算説明資料 PDF を data/briefing へ保存する（KAB-327）。
-
-使い方:
-  python jobs/market/tdnet_briefing_r2.py 30
-  python jobs/market/tdnet_briefing_r2.py 3 --dry-run
-  python jobs/market/tdnet_briefing_r2.py 7 --dest /tmp/briefing
-
-N は今日(JST)から遡る日数（当日を含む）。毎時の短信の取り込みのあとに 1、日次 cron は 7（取りこぼしの拾い直し）。
-初回の約 30 日は手で一度。デプロイでは走らない。
-一覧は jobs/_tdnet.py の fetch_days。表題は app.market.briefing_title.is_material_title。
-パスは月次 PDF と同じ {code}/YYYYMMDD_CODE_名前_表題.pdf。既存の PDF は取り直さない。
-PDF があるのに索引が無いときだけ行を足し、その件数は reindexed（saved とは別）。
-索引は briefing_documents（source=tdnet）。ホームページ分は source=homepage で同じ表。
-ネットワークはテストから差し替える。
-"""
 from __future__ import annotations
 
 import argparse
@@ -62,12 +47,10 @@ EXAMPLE_LIMIT = 20
 
 
 def http_get(url: str, timeout: float = HTTP_TIMEOUT) -> bytes:
-    """このジョブの識別 UA。403 と AIA は _r2common.http_get。"""
     return _http_get(url, timeout=timeout, user_agent=USER_AGENT)
 
 
 def read_pdf(path: Path) -> bytes | None:
-    """存在する PDF。無い・空・PDF でないときは None。"""
     try:
         if not path.is_file():
             return None
@@ -114,7 +97,6 @@ def index_saved(rec: dict, pdf_id: str, path: Path, dest: Path, data: bytes) -> 
 
 
 def _near_miss(title: str) -> bool:
-    """説明資料に似た表題。dry-run で落とした例を出すときだけ使う。"""
     text = compact_title(title)
     folded = spaced_title(title).casefold()
     return (
@@ -129,7 +111,6 @@ def select_materials(
     end: date,
     get: Callable[[str], bytes] | None = None,
 ) -> tuple[list[dict], Counter[str], dict[str, list[dict]]]:
-    """開示一覧から説明資料を PDF ID で一意にする。件数は表題の判定ごと。"""
     getter = http_get if get is None else get
     counts: Counter[str] = Counter()
     samples: dict[str, list[dict]] = {"correction": [], "notice": [], "other": []}

@@ -23,7 +23,6 @@ echo "key $KEY"
 CFG="${SSH_DIR}/config"
 touch "$CFG"
 chmod 600 "$CFG"
-# ConoHa は outbound 22 を閉じることがある。既存 Host github.com も Port 443 へ書き直す。
 tmp="$(mktemp)"
 awk '
   BEGIN { skip=0 }
@@ -48,8 +47,6 @@ echo "wrote $CFG"
 KNOWN="${SSH_DIR}/known_hosts"
 touch "$KNOWN"
 chmod 644 "$KNOWN"
-# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
-# ssh.github.com は github.com と同じ鍵。port 443 は [host]:443 形式が必要。
 github_keys() {
   local key
   local keys

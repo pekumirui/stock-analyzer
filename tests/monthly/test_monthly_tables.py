@@ -1,17 +1,7 @@
-"""月次データ登録 API (/api/v1/tables) の仕様テスト。手元の stock.db は触らない。"""
 from __future__ import annotations
 
-import os
-import sys
-import tempfile
 from datetime import date
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-_tmp = tempfile.mkdtemp(prefix="stock-analyzer-monthly-")
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/stock.db")
 
 from fastapi.testclient import TestClient
 
@@ -60,12 +50,10 @@ def test_apply_incoming_unit_conflict_and_force() -> None:
 
 
 def test_startup_keeps_names_and_job_renames() -> None:
-    """保存名は凍結（#545）。起動時は書き換えずドリフトを数えるだけ。付け替えは jobs/monthly/monthly_names.py。"""
     from app.db import SessionLocal, init_db
     from app.monthly.maintenance import merge_yoy_duplicate_elements, monthly_name_drift, report_monthly_name_drift
     from app.models import MonthlyElement, MonthlyTable, MonthlyValue
 
-    # Isolated year so later 72030/2026 API cases keep their own rows.
     code, year = "69810", 1991
     init_db()
     _ensure_stock(code, "村田製作所")
@@ -134,7 +122,6 @@ def test_migrate_restores_dropped_columns() -> None:
         _fail(f"missing_columns after drop: {got}")
     if migrate_add_columns(verbose=False) != 2 or missing_columns():
         _fail(f"migrate must add both columns back: {missing_columns()}")
-    # NOT NULL 列は server_default ごと戻らないと INSERT できない
     with engine.begin() as conn:
         conn.execute(text(
             "INSERT INTO monthly_elements (code, year, element, sort_order) "
@@ -149,7 +136,6 @@ def test_migrate_restores_dropped_columns() -> None:
 
 
 def _assert_calendar_values(vals: dict, present: dict[str, float], label: str) -> None:
-    """GET values は 1〜12。present 以外は null。"""
     keys = [str(m) for m in range(1, 13)]
     if list(vals.keys()) != keys:
         _fail(f"{label} months: {list(vals.keys())!r}")
@@ -207,7 +193,6 @@ def _add_fy_end(code: str, disclosed: date, fy_end: date, disclosure_no: str) ->
 
 
 def _assert_jfront_tree_and_merge(c) -> None:
-    """J.フロント: 表1と表2の同じ数字は 1 行に寄る。食い違いは 409。GET は木を返す。"""
     code = "30860"
     _add_fy_end(code, date(2026, 4, 10), date(2026, 2, 28), "tree-30860")
     rows = [
@@ -263,7 +248,6 @@ def _assert_jfront_tree_and_merge(c) -> None:
 
 
 def _assert_ingest_dry_run_only_months(c) -> None:
-    """dry_run は書かない。only_months は mapping 後の暦年だけ書く。"""
     from app.db import SessionLocal
     from app.models import MonthlyIssuer, MonthlyTable, MonthlyValue
 
@@ -734,7 +718,6 @@ def test_tables_api() -> None:
     if by["72030"]["years"] != [2024, 2025]:
         _fail(f"years after stock join: {by!r}")
 
-    # JPX alphanumeric (Intermestic 262A / canonical 262A0)
     if _parse_code("262A") != "262A0":
         _fail("parse 262A")
     if _parse_code("262A0") != "262A0":
@@ -1000,7 +983,6 @@ def _monthly_year_color(year: int) -> str:
 
 
 def _assert_monthly_row_order(c) -> None:
-    """全店→全社→既存店→FC店→セグメント。各塊は 売上高→客数→客単価→出店→退店→店舗数。全社は別スコープ。"""
     if monthly_row_segment("カラオケ全店 売上高(前年比)") != "カラオケ":
         _fail("segment karaoke all-store")
     if monthly_row_segment("飲食既存店 店舗数") != "飲食":
@@ -1408,13 +1390,3 @@ def _assert_known_prod_units(c) -> None:
         raw = vals.get("1", vals.get(1))
         if raw is not None and float(raw) != -7.1:
             _fail(f"262A0 value converted: {vals!r}")
-
-def main() -> None:
-    test_apply_incoming_unit_conflict_and_force()
-    test_startup_keeps_names_and_job_renames()
-    test_migrate_restores_dropped_columns()
-    test_tables_api()
-
-
-if __name__ == "__main__":
-    main()

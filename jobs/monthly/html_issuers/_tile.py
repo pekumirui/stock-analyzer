@@ -1,4 +1,3 @@
-"""8179 だけ。同じ事業の上期と下期を一つの月軸に足す。"""
 from __future__ import annotations
 
 from datetime import date
@@ -16,7 +15,6 @@ from jobs.monthly.html_monthly import _is_fiscal_seq, as_of_from_table, last_fil
 
 
 def _tileable(members: list[Candidate], html: str) -> _Series | None:
-    """Same-segment halves of one fiscal run. Self-dated year-in-cell tables never tile."""
     if len(members) < 2:
         return None
     if any(_grid_self_dated(grid) for _idx, grid, _parsed, _fy in members):

@@ -1,21 +1,3 @@
-"""共有ファイル（data/ の取り直せないもの）を OneDrive へ写す。KAB-280。
-
-使い方:
-  python jobs/ops/backup_data.py
-  python jobs/ops/backup_data.py --only xbrl
-
-data/xbrl（TDnet の ZIP は約 1 か月で消える）と data/monthly を
-onedrive:stock-analyzer-backups/data/{xbrl,monthly} へ rclone copy し、
-rclone check --one-way で確かめる。一覧取得の失敗だけ最大 3 回やり直す。
-成功は check の exit 0 だけ（0 differences found では成功にしない）。
-sync は使わない（VPS で消すと
-OneDrive からも消える）。VPS 側も消さない。
-data/edinet（EDINET の ZIP。KAB-281）だけは rclone move で、送って確かめたものから
-VPS 側を消す。1 回の量は --max-duration で区切り、打ち切りは失敗にしない
-（残りは翌日。KAB-304）。remote・パス・BACKUP_OFFSITE は backup_db と同じ。
-rclone が無い / remote が無いときは警告してスキップ（exit 0）。
-送信・確認の失敗は非ゼロ終了（cron-run.sh の fail cron が page する）。
-"""
 from __future__ import annotations
 
 import argparse
@@ -43,12 +25,8 @@ from jobs.ops.backup_db import (
 from app.share_paths import share_path
 
 KINDS = ("xbrl", "monthly", "edinet")
-# VPS 側を消す（送って確かめたものだけ）。EDINET の ZIP は EDINET から取り直せる間は
-# 取り直し、閲覧期間を過ぎたら OneDrive から読む（app/edinet/archive.py）。KAB-281
 MOVE_KINDS = frozenset({"edinet"})
-# 書きかけ（archive.save の一時ファイル）と、書いた直後のものは送らない
 MOVE_MIN_AGE = "10m"
-# Python の 3600s kill より先に rclone が自分で止まる。SOFT は送り中のファイルを完了してから止める
 RCLONE_MOVE_MAX_DURATION = "50m"
 RCLONE_LIMIT_TRANSFER_EXIT = 8
 RCLONE_LIMIT_DURATION_EXIT = 10
@@ -72,11 +50,6 @@ def _zip_count(local: Path) -> int:
 
 
 def move_limit_reason(result: CmdResult) -> str | None:
-    """rclone の計画した打ち切りなら理由。本当の失敗なら None。
-
-    v1.75 は --max-duration が 10、--max-transfer が 8。古い版は fatal (7) の
-    ことがあるので、文言でも見る。account suspended などの fatal は残す。
-    """
     blob = f"{result.stdout}\n{result.stderr}".lower()
     if result.returncode == RCLONE_LIMIT_DURATION_EXIT or "max transfer duration reached" in blob:
         return "max-duration"
@@ -127,7 +100,6 @@ def copy_dir(
 
 
 def move_dir(local: Path, kind: str, settings: OffsiteSettings, run: RcloneRunFn) -> None:
-    """rclone move は 1 ファイルずつ送って確かめてから VPS 側を消す。sync はしない。"""
     if not local.is_dir():
         print(f"offsite ok {kind} files=0 (no {local})", flush=True)
         return

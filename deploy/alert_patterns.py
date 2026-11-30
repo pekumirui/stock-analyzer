@@ -1,4 +1,3 @@
-"""Alert line registry. fluent-bit.conf Grep filters must contain each regex."""
 from __future__ import annotations
 
 import json
@@ -47,17 +46,12 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
     AlertPattern("systemd", "unit", r"Main process exited"),
 )
 
-# rewrite_tag Rule splits on spaces, so these must stay space-free.
-# Tag `quiet` (#alerts-quiet). Do not prefix with nginx — Match nginx is prefix.
 QUIET_NGINX_REGEXES: tuple[str, ...] = (
     r"limiting.connections.by.zone",
     r"connect\(\).failed.\(111:.Connection.refused\)",
 )
 QUIET_OUTPUT_TAG = "quiet"
 
-# Designed denials: nginx-site.sh `limit_except GET { deny all; }` on the public
-# /monthly and /api/v1/tables locations. Dropped (not paged) by a grep Exclude
-# on the nginx tag. GET/HEAD, other paths/methods/deny reasons still page.
 EXPECTED_NGINX_DENY_REGEXES: tuple[str, ...] = (
     (
         r'\[error\] [0-9]+.[0-9]+: \*[0-9]+ access forbidden by rule, client: [^ ,]+, server: [^ ,]+, '
@@ -84,7 +78,6 @@ GREP_FIELD: dict[str, str] = {
 }
 
 JST = timezone(timedelta(hours=9), name="JST")
-# Named "danger" is ignored on Block Kit attachments (bar falls back to app blue).
 SLACK_COLOR_DANGER = "#E01E5A"
 SLACK_HEADER_MAX = 150
 SLACK_SECTION_MAX = 2900
@@ -104,11 +97,6 @@ def _clip(text: str, limit: int) -> str:
 
 
 def slack_payload(source: str, line: str, epoch: float) -> dict[str, object]:
-    """Incoming Webhook body: JST clock + hex-red attachment bar.
-
-    Attachment may only have color + blocks. Mixing fallback/ts/title with
-    blocks makes Slack return HTTP 400 invalid_attachments.
-    """
     src = (source or "log").strip() or "log"
     text = (line or "").replace("\r\n", "\n").rstrip("\n")
     jst = format_jst(epoch)
@@ -147,7 +135,6 @@ def is_quiet_alert(source: str, line: str) -> bool:
 
 
 def alert_output_tag(source: str, line: str) -> str:
-    """fluent-bit OUTPUT Match after quiet rewrite_tag."""
     if is_quiet_alert(source, line):
         return QUIET_OUTPUT_TAG
     return source

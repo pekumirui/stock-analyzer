@@ -1,12 +1,3 @@
-"""日次バッチ / 初回バックフィル。
-
-使い方:
-  python jobs/market/run_batch.py                # 当日取込+指標再計算
-  python jobs/market/run_batch.py --date 2026-08-14
-  python jobs/market/run_batch.py --backfill 5   # 初回: 5年分。失敗したら非ゼロ終了
-  python jobs/market/run_batch.py --refetch-prices  # DB にある日足を全部取り直す（再開可）
-  python jobs/market/run_batch.py --readjust-prices # 調整後株価を DB の中で全銘柄計算し直す
-"""
 import argparse
 import sys
 from datetime import date

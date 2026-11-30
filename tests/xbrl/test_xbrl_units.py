@@ -1,19 +1,13 @@
-"""XBRL context / parser / job helpers. ネットワークなし。"""
 from __future__ import annotations
 
-import os
 import sys
-import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "xbrl"))
 
-# 直接走らせたときは自分の空 DB。pytest では conftest がファイルごとに DB を空にする
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-units-')}/stock.db")
 
 from app.db import SessionLocal, init_db
 from app.models import XbrlFiling, XbrlJobRun
@@ -131,7 +125,6 @@ def test_fy_end_fallback_order() -> None:
 
 
 def test_fy_end_from_summary_result_member() -> None:
-    """本表も DEI も無いとき ResultMember の期末を使い、Forecast の通期末は採らない。"""
     result = _ctx(
         "CurrentAccumulatedQ2Duration_ConsolidatedMember_ResultMember",
         start=date(2026, 1, 1),
@@ -312,7 +305,6 @@ _IXBRL_TAIL = '</ix:resources></ix:header><p><ix:nonFraction contextRef="Current
 
 
 def test_context_fast_path(tmp: Path) -> None:
-    """Context-block-only parse == full iterparse; odd files take the full parse."""
     import xml.etree.ElementTree as ET
 
     from app.xbrl.context import (
@@ -363,20 +355,3 @@ def test_context_fast_path(tmp: Path) -> None:
         _fail("unpaired context tag must fall back to the full parse")
     if parse_contexts_from_xml(self_closing) != full(self_closing):
         _fail("fallback differs from full parse")
-
-
-def main() -> None:
-    test_parsed_context_dimensions()
-    test_fy_end_fallback_order()
-    test_fy_end_from_summary_result_member()
-    with tempfile.TemporaryDirectory() as d:
-        test_parser_helpers(Path(d))
-    with tempfile.TemporaryDirectory() as d:
-        test_context_fast_path(Path(d))
-    test_jobs_store_and_normalize()
-    test_match_rate_and_golden_helpers()
-    print("ok: xbrl units")
-
-
-if __name__ == "__main__":
-    main()

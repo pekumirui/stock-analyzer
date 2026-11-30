@@ -1,8 +1,4 @@
 #!/bin/bash
-# 監視（VictoriaMetrics / vmalert / Alertmanager / node_exporter / process-exporter）を入れる。
-# provision.sh が source して monitoring_apply を呼ぶ。失敗してもアプリの provision は続ける。
-# 中身（ユニット・設定・実行ファイル・Webhook）が変わったサービスだけ restart する。
-# テスト用: MON_PREFIX（/ の代わり）、MON_SYSTEMCTL、MON_BIN_SRC（fetch の代わりにコピー）。
 
 MON_SERVICES=(victoria-metrics vmalert alertmanager node-exporter process-exporter)
 
@@ -96,8 +92,6 @@ mon_configs() {
   done
 }
 
-# slack.env の SLACK_WEBHOOK_URI_INFRA（#alerts-infra。未設定なら provision が #alerts を入れる）。
-# 値は出力しない。
 mon_slack_url() {
   local out="$MON_ETC/slack_infra_url" uri=""
   if [[ -f "$MON_SLACK_ENV" ]]; then

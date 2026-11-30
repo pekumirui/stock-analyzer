@@ -113,7 +113,6 @@ def _world(tmp_path: Path) -> tuple[dict[str, str], Path, str]:
     (app / "jobs" / "migrate.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
     (app / "deploy" / "provision.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
     (app / "deploy" / "provision.sh").chmod(0o755)
-    shutil.copy2(ROOT / "deploy" / "write_rclone_conf.py", app / "deploy" / "write_rclone_conf.py")
     _git(app, env, "init", "-b", "main")
     _git(app, env, "config", "user.email", "deploy-test@example.com")
     _git(app, env, "config", "user.name", "deploy-test")
