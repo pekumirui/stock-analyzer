@@ -48,8 +48,7 @@ disable-model-invocation: true
 - [ ] 月次がある銘柄だけ build_monthly_snapshot
 - [ ] build_conditions（cond_A〜F と mcp/）
 - [ ] ベンダーごとに隔離して回す（まず A）
-- [ ] score.py → slim_logs.py → 結論を md に書く
-- [ ] results の要約・軽量ログ・financials.json だけコミット（PDF 禁止）
+- [ ] slim_logs.py → score.py（結果を OneDrive に送る）→ README の結果表に 1 行
 ```
 
 ## フェーズ 1 設定
@@ -96,7 +95,7 @@ python3 build_conditions.py --target $T
 python3 -c "from pathlib import Path; from common import load_target, render_prompt, root_of; t=load_target(Path('$T')); r=root_of(t,None); r.joinpath('results').mkdir(parents=True, exist_ok=True); r.joinpath('results/prompt.md').write_text(render_prompt(t))"
 ```
 
-ログの置き場は `$R/results/<vendor>/`。リポジトリ側の写しは `analyzer/agent_forecast/results/<vendor>/`。
+ログの置き場は `$R/results/<vendor>/`。リポジトリには写さない（`score.py` が OneDrive に送る）。
 
 ### Claude（`claude -p`）
 
@@ -169,23 +168,16 @@ python3 pack_cursor_log.py --target $T --cond $C --text-file $R/results/grok/${C
 
 `--tag _2` のときは `--tag _2` を足す。`--cond-dir` を省略すると `/tmp/grok-forecast/<条件>`。
 
-## フェーズ 4 採点とコミット
+## フェーズ 4 採点
 
 ```bash
-python3 score.py --target $T --vendor <claude|grok> --markdown results/<vendor>/<id>.md
 python3 slim_logs.py --target $T --vendor <claude|grok>
+python3 score.py --target $T --vendor <claude|grok> --markdown $R/results/<vendor>/<id>.md
 ```
 
-`results/<vendor>/<id>.md` に結論を書き足す（売上/利益に月次と説明資料が効いたか、PDF vs API のトークン、何回回したか）。表は `score.py` が出す。
+`score.py` が `$R/results/` と `$R/raw/financials.json` を `onedrive:agent-bench/<code4>-<name>/agent_forecast/<id>/` に送り、届いたかを確かめる。送れなければ失敗で止まる。表は `score.py` が出す。
 
-リポジトリへ写すもの（PDF・zip・jsonl 全文は不可）:
-
-- `analyzer/agent_forecast/results/<vendor>/<id>.md`
-- `analyzer/agent_forecast/results/<vendor>/<id>_logs/`（`slim_logs.py` の出力）
-- `$R/raw/financials.json` → `analyzer/agent_forecast/results/<id>_financials.json`
-- 新しい `targets/<id>.json`
-
-README の結果表に 1 行足す。数字は実行時点のもの。
+リポジトリにコミットするのは、新しい `targets/<id>.json` と、README の結果表の 1 行（数字は実行時点のもの）だけ。
 
 ## 対象外
 

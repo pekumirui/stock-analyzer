@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from common import HERE, load_target, root_of, target_args
+from common import load_target, root_of, target_args
 
 
 def slim(path: Path, root: Path) -> dict:
@@ -58,11 +58,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     target_args(ap)
     ap.add_argument("--vendor", default="claude")
-    ap.add_argument("--out", type=Path, default=None, help="既定 results/<vendor>/<id>_logs")
+    ap.add_argument("--out", type=Path, default=None, help="既定 <root>/results/<vendor>/<id>_logs")
     args = ap.parse_args()
     t = load_target(args.target)
     root = root_of(t, args.root)
-    out = args.out or HERE / "results" / args.vendor / f"{t['id']}_logs"
+    out = args.out or root / "results" / args.vendor / f"{t['id']}_logs"
     out.mkdir(parents=True, exist_ok=True)
     for path in sorted((root / "results" / args.vendor).glob("*.jsonl")):
         data = slim(path, root)

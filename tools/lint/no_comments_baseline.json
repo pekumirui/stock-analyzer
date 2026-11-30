@@ -1,22 +1,4 @@
 {
- "analyzer/deck_reader/compare.py": {
-  "docstring": 1
- },
- "analyzer/deck_reader/recheck.py": {
-  "docstring": 1
- },
- "analyzer/deck_reader/report.py": {
-  "docstring": 1
- },
- "analyzer/deck_reader/run.py": {
-  "docstring": 1
- },
- "analyzer/deck_reader/view.py": {
-  "docstring": 1
- },
- "analyzer/momentum/backtest.py": {
-  "docstring": 1
- },
  "app/api/chart.py": {
   "docstring": 2
  },

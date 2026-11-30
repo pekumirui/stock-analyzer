@@ -7,7 +7,7 @@ import re
 import zipfile
 from pathlib import Path
 
-from common import fy_label, load_target, root_of, target_args, target_label
+from common import PUBLISH, fy_label, load_target, publish, root_of, target_args, target_label
 
 EPS = "NetIncomePerShare"
 ITEMS = {
@@ -120,6 +120,7 @@ def main() -> None:
     ap.add_argument("--vendor", default=None, help="results/<vendor>/ だけ採点する（省略で全部）")
     ap.add_argument("--markdown", type=Path, default=None, help="結果を Markdown で書き出す")
     ap.add_argument("--no-model", action="store_true", help="Markdown にモデル名を書かない")
+    ap.add_argument("--publish", default=PUBLISH, help="結果を送る rclone の保存先。空文字なら送らない")
     args = ap.parse_args()
     t = load_target(args.target)
     root = root_of(t, args.root)
@@ -206,6 +207,8 @@ def main() -> None:
     (root / "results" / "score.json").write_text(
         json.dumps({"actual": actual, "guidance": guidance, "rows": rows}, ensure_ascii=False, indent=1)
     )
+    if args.publish:
+        print(f"published: {publish(t, root, args.publish)}")
 
 
 if __name__ == "__main__":
