@@ -128,7 +128,7 @@ def test_7649_fixture() -> None:
             _fail(f"not 1 decimal {row['element']} {row['values']}")
         if len(row["values"]) != len(payload["months"]):
             _fail(f"values length {row['element']}")
-    layout, mapping = plan_column_years(payload["months"], 2, date(2026, 10, 15))
+    layout, mapping = plan_column_years(payload["months"], 2, date(2026, 10, 15), last_value_col=len(payload["months"]) - 1)
     if layout != "fiscal":
         _fail(f"layout {layout}")
     if mapping[0] != (3, 2026) or mapping[-1] != (9, 2026):

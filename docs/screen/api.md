@@ -97,7 +97,6 @@ FastAPI が公開する REST エンドポイントの応答構造・エラー規
 |---|---|---|
 | `400` | `UNIT_REQUIRED` / `INVALID_PARAM` | `unit` の省略・不正値、月や数値の型不正、正規化後 50 文字超の行名 |
 | `400` | `PRIOR_PERIOD_ELEMENT` | 前期・前年同月などの実数行を登録しようとしたとき |
-| `400` | `FUTURE_COLUMN` | `POST /ingest` で割り当てた年月が `as_of` より未来になるとき |
 | `403` | `FORBIDDEN` | プロキシ経由（loopback 以外）から書き込み API を呼んだとき |
 | `404` | `NOT_IN_MASTER` / `TABLE_NOT_FOUND` | `stocks` マスタに銘柄が無いとき、または対象の月次表・行が存在しないとき |
 | `409` | `SIMILAR_ELEMENT` / `UNIT_CONFLICT` | 類似行が既にあるとき、または既存行と `unit` が異なるとき（`force: true` で上書き可） |
