@@ -1,4 +1,3 @@
-"""backup_data の rclone の呼び方。本番 VPS には出ない。"""
 from __future__ import annotations
 
 import io

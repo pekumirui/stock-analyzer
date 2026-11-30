@@ -14,14 +14,12 @@ from .models import Base
 
 
 def sqlite_connect_args(url: str) -> dict[str, float]:
-    """sqlite3 の busy timeout（秒）。未設定だと 5s で database is locked になる。"""
     if not str(url).startswith("sqlite"):
         return {}
     return {"timeout": 30.0}
 
 
 def sqlite_engine_kwargs(url: str) -> dict:
-    """ファイル SQLite は NullPool。SQLAlchemy 2.1 の QueuePool 既定は接続が残り locked になる。"""
     if not str(url).startswith("sqlite"):
         return {}
     kwargs: dict = {"connect_args": sqlite_connect_args(url)}
@@ -31,7 +29,6 @@ def sqlite_engine_kwargs(url: str) -> dict:
 
 
 def apply_sqlite_pragmas(dbapi_connection, connection_record=None) -> None:
-    """本番は app + cron が同じ stock.db を触る。WAL が無いと読取も locked になる。"""
     cursor = dbapi_connection.cursor()
     try:
         cursor.execute("PRAGMA journal_mode=WAL")
@@ -49,10 +46,6 @@ if str(DATABASE_URL).startswith("sqlite"):
 
 
 def sqlite_readonly_engine(path: Path | str, timeout: float = 8.0):
-    """SQLite ファイルを読み取り専用で開くエンジン。ファイルが無くても作らない（`mode=ro`）。
-
-    WAL などの PRAGMA は掛けない（書き込みになる）。使い終わったら `dispose()`。
-    """
     url = f"sqlite:///file:{Path(path).resolve().as_posix()}?mode=ro&uri=true"
     return create_engine(url, future=True, poolclass=NullPool, connect_args={"timeout": timeout})
 
@@ -74,7 +67,6 @@ def is_sqlite_lock(exc: BaseException) -> bool:
 
 
 def is_already_exists(exc: BaseException) -> bool:
-    """CREATE TABLE / INDEX の競合。WAL の待ち合わせでは消えない。"""
     msg = str(exc).lower()
     orig = getattr(exc, "orig", None)
     if orig is not None:
@@ -83,12 +75,6 @@ def is_already_exists(exc: BaseException) -> bool:
 
 
 def run_sqlite_write(db, fn, *, attempts: int = WRITE_LOCK_ATTEMPTS):
-    """短いライターロックの隙間を待つ。fn のあと commit。失敗時は rollback して再実行。
-
-    busy_timeout は接続あたり最大 30s。それを超えるロック（旧 compute_indicators の
-    全置換 1 トランザクションなど）はチャンク commit 側で短くするのが本筋。
-    ここはチャンクとチャンクの間に入れなかったとき用。
-    """
     delay = WRITE_LOCK_SLEEP_S
     for attempt in range(1, attempts + 1):
         try:
@@ -107,7 +93,7 @@ def run_sqlite_write(db, fn, *, attempts: int = WRITE_LOCK_ATTEMPTS):
 
 
 class SchemaMismatch(RuntimeError):
-    """既存DBのテーブル定義がモデル定義と食い違っている。"""
+    pass
 
 
 WRITE_CHUNK_SIZE = 50_000
@@ -119,8 +105,6 @@ def upsert(db: Session, model, rows: list[dict], *, commit: bool = True) -> None
         return
     table = model.__table__
     keys = [c.name for c in table.primary_key.columns]
-    # 行ごとに VALUES を埋めた文はコンパイルが重い (indicators 146万行で約7分)。
-    # 列の組が同じ連続区間ごとに 1 文を executemany する。順序は入力どおり。
     for cols, grp in groupby(rows, key=lambda r: tuple(sorted(r))):
         ins = sqlite_insert(table)
         upd = {c: ins.excluded[c] for c in cols if c not in keys}
@@ -134,11 +118,6 @@ def upsert(db: Session, model, rows: list[dict], *, commit: bool = True) -> None
 def delete_all_chunked(
     db: Session, model, *, chunk_size: int = WRITE_CHUNK_SIZE,
 ) -> int:
-    """全行を短いトランザクションで消す。SQLite は DB 全体でライター 1 本。
-
-    indicators の 1 トランザクション全削除は busy_timeout(30s) を超えて
-    月次 PUT が database is locked になる (#522)。
-    """
     if chunk_size < 1:
         raise ValueError("chunk_size must be >= 1")
     name = model.__table__.name
@@ -159,11 +138,6 @@ def delete_all_chunked(
 
 
 def missing_columns() -> dict[str, list[str]]:
-    """既存テーブルに不足している列を {テーブル名: [列名...]} で返す。
-
-    SQLAlchemy の create_all は既存テーブルを ALTER しないため、
-    モデルに列を追加した後に古いDBを使うと実行時エラーになる。事前に検出する。
-    """
     insp = inspect(engine)
     existing = set(insp.get_table_names())
     out: dict[str, list[str]] = {}
@@ -178,11 +152,6 @@ def missing_columns() -> dict[str, list[str]]:
 
 
 def migrate_add_columns(verbose: bool = True) -> int:
-    """不足列を ALTER TABLE ADD COLUMN で追加する (データは保持)。
-
-    追加された列の値は NULL になるため、株価・財務は再取得が必要。
-    戻り値は追加した列数。
-    """
     lacks = missing_columns()
     if not lacks:
         return 0
@@ -232,10 +201,6 @@ def _xbrl_financials_unique_indexes(conn) -> list[dict]:
 
 
 def migrate_xbrl_financials_source_layer() -> int:
-    """source_layer が空の既存行を source_element の namespace から埋める。
-
-    tse-ed-t → summary、それ以外で要素がある行 → primary。戻り値は更新行数。
-    """
     insp = inspect(engine)
     if "xbrl_financials" not in insp.get_table_names():
         return 0
@@ -262,10 +227,6 @@ def migrate_xbrl_financials_source_layer() -> int:
 
 
 def migrate_xbrl_elements_is_custom() -> dict[str, int]:
-    """xbrl_elements.is_custom を今の namespace_is_standard で付け直す（KAB-81）。
-
-    変わった行だけ UPDATE。戻り値は {"to_custom": n, "to_standard": n}。何度走らせても同じ。
-    """
     from app.xbrl.parser import namespace_is_standard
 
     out = {"to_custom": 0, "to_standard": 0}
@@ -289,12 +250,6 @@ def migrate_xbrl_elements_is_custom() -> dict[str, int]:
 
 
 def migrate_xbrl_financials_unique() -> bool:
-    """旧 UNIQUE (filing, std, consol, period_end) を予想・レンジ列込みに付け替える。
-
-    SQLite の表制約 UNIQUE は DROP INDEX できないので、そのときは表を作り直す。
-    既存23項目の value はコピーしたまま。新しい列は actual/point/period_type。
-    戻り値はユニークキーを付け替えたとき True。
-    """
     insp = inspect(engine)
     if "xbrl_financials" not in insp.get_table_names():
         return False
@@ -357,7 +312,6 @@ def _recreate_xbrl_financials_table(conn) -> None:
         r[1] for r in conn.execute(text("PRAGMA table_info(xbrl_financials)")).fetchall()
     ]
     conn.execute(text("ALTER TABLE xbrl_financials RENAME TO xbrl_financials__old"))
-    # RENAME 後も名前付き INDEX は残る。新しい CREATE と衝突するので先に外す。
     for row in conn.execute(text("PRAGMA index_list('xbrl_financials__old')")).fetchall():
         name = row[1]
         if name in (
@@ -405,7 +359,6 @@ def _server_default_sql(col) -> str | None:
     return str(arg)
 
 
-# covering に置き換えた索引。ensure_indexes が covering を作ったあと外す (KAB-295)
 _OBSOLETE_INDEXES = ("idx_xbrl_financials_lookup",)
 
 
@@ -420,12 +373,6 @@ def _sqlite_index_names(conn) -> dict[str, set[str]]:
 
 
 def ensure_indexes() -> None:
-    """create_all は既存テーブルに索引を足さない。起動と migrate で不足分を足す。
-
-    uvicorn --workers N が同時に走ると checkfirst のあと別ワーカーが CREATE INDEX
-    して already exists になる。WAL の busy_timeout では消えないので無視する。
-    新しく索引を足した表は ANALYZE する（統計が無いと covering を選ばない。KAB-295）。
-    """
     with engine.connect() as conn:
         existing = _sqlite_index_names(conn)
     created_tables: set[str] = set()
@@ -460,7 +407,6 @@ def _drop_obsolete_indexes() -> set[str]:
     return dropped
 
 
-# 月次一覧（list_tables_payload）の版。last_ingested_at では数えない。
 MONTHLY_LIST_VERSION = "monthly_list"
 _MONTHLY_LIST_TABLES = (
     "monthly_tables",
@@ -473,7 +419,6 @@ _TRIGGER_EVENTS = (("INSERT", "ai"), ("UPDATE", "au"), ("DELETE", "ad"))
 
 
 def monthly_list_version(db: Session) -> int:
-    """月次一覧の版。まだ書き込みが無ければ 0。"""
     row = db.execute(
         text("SELECT version FROM data_versions WHERE name = :name"),
         {"name": MONTHLY_LIST_VERSION},
@@ -482,11 +427,6 @@ def monthly_list_version(db: Session) -> int:
 
 
 def ensure_data_versions() -> None:
-    """data_versions と月次一覧のトリガーを足す。何度走っても同じ。
-
-    init_db と jobs/migrate.py から呼ぶ。create_all は既存 DB にトリガーを足さない。
-    API・cron・MCP・手書き SQL のどれで書いても、対象表の行ごとに版が +1 される。
-    """
     for attempt in range(1, SCHEMA_DDL_ATTEMPTS + 1):
         try:
             _ensure_data_versions_once()
@@ -494,7 +434,6 @@ def ensure_data_versions() -> None:
         except OperationalError as exc:
             if not is_already_exists(exc) or attempt >= SCHEMA_DDL_ATTEMPTS:
                 raise
-    # 表を作り直したあとのプロセスは、前の DB の一覧を持たない。
     from .monthly.list_cache import clear as clear_monthly_list_cache
     clear_monthly_list_cache()
 
@@ -544,7 +483,6 @@ def ensure_views() -> None:
 
 
 def init_db(strict: bool = False):
-    """テーブル作成。strict=True なら既存スキーマの不整合で例外を投げる。"""
     for attempt in range(1, SCHEMA_DDL_ATTEMPTS + 1):
         try:
             Base.metadata.create_all(engine)

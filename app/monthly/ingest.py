@@ -1,4 +1,3 @@
-"""PDF 月次列順と事業年度末月から暦年を割り当てる。year は呼び出し側が渡さない。"""
 from __future__ import annotations
 
 import json
@@ -57,7 +56,6 @@ def _require_short_metrics_without_prefix(metrics: Sequence[Any], *, field: str)
 
 
 def load_monthly_vocab(path: Path | None = None) -> dict[str, Any]:
-    """全銘柄に共通の行名の語彙。語順と発行体例外はここで強制する。"""
     raw = json.loads((path or MONTHLY_VOCAB_PATH).read_text(encoding="utf-8"))
     keys = (
         "yoy_words", "split", "country", "channel", "scope", "time_axis", "drop",
@@ -102,8 +100,6 @@ _require_longest_first(
 
 
 class MonthlyIngestError(Exception):
-    """API の error.code に載せる。DB には触らない。"""
-
     def __init__(
         self,
         status: int,
@@ -119,7 +115,6 @@ class MonthlyIngestError(Exception):
 
 
 def parse_monthly_unit(raw: Any, *, omitted_ok: bool = False) -> str | None:
-    """許可文字列だけ。省略時は omitted_ok なら None。大きさでは決めない。"""
     if raw is None and omitted_ok:
         return None
     if raw is None:
@@ -141,7 +136,6 @@ def coerce_monthly_storage(unit: str, value: float | None) -> tuple[str, float |
 
 
 def strip_yoy_fragments(name: str) -> str:
-    """PDF 由来の前年比語を繰り返し除去し、残り空白を畳む。"""
     s = name.strip()
     while True:
         prev = s
@@ -155,10 +149,6 @@ def strip_yoy_fragments(name: str) -> str:
 def canonicalize_element_label(
     element: str, unit: str | None, code: str | None = None,
 ) -> str:
-    """保存名・表示名。トークン順を揃え、yoy は (前年比) を1回。
-
-    code があると、その銘柄の issuer_metrics を共通語彙より先に見る。
-    """
     trimmed = element.strip()
     is_yoy = (unit or "number") in _YOY_UNITS
     if unit is None and ("(前年比)" in trimmed or "（前年比）" in trimmed):
@@ -235,10 +225,8 @@ _STATUS_STORE_RE = re.compile(_status_store_pattern())
 _FC_EMBED_RE = re.compile(r"(?<![A-Za-z])FC(?![A-Za-z])")
 _FCW_EMBED_RE = re.compile(r"ＦＣ")
 _DROP_TOKS = frozenset(_VOCAB["drop"])
-# 表の注番号（SRS の 売上高(1) / 売上高① / (2) ＊M&A除く）。(前年比) は数字だけではないので残る。
 _FOOTNOTE_NUM_RE = re.compile(r"[（(]\d+[）)]")
 _FOOTNOTE_CIRCLED_RE = re.compile(r"[①-⑳]")
-# 大黒天物産などの `2026年（令和8年）度` / `2026年度` 年度帯
 _FY_NENDO_RE = re.compile(r"\d{4}\s*年(?:\s*[（(][^）)]*[）)])?\s*度")
 _TIME_AXIS_TOKS = frozenset(_VOCAB["time_axis"])
 _COUNTRY_CANON: dict[str, str] = dict(_VOCAB["country"])
@@ -315,11 +303,9 @@ for _area_children in _AREA_CHILDREN.values():
     _BREAKDOWN_RANK.update(_area_children)
 _STORE_FLOW_CANON: dict[str, str] = dict(_VOCAB["store_flow"])
 _STATUS_STORE_STEMS = frozenset({"閉鎖", "休業"})
-# PDF の「休業店舗数」を保存名「休業中 店舗数」へ寄せる銘柄。ほかは従来どおり「休業 店舗数」。
 _ISSUER_STATUS_STORE_SEGMENT: dict[str, dict[str, str]] = {
     "33290": {"休業": "休業中"},
 }
-# leftover を指標の後ろ（内訳）へ移す銘柄。81630 の「＊M&A除く」は「全店 売上高 M&A除く」。
 _ISSUER_SEGMENT_AS_BREAKDOWN: dict[str, dict[str, str]] = {
     "81630": {"＊M&A除く": "M&A除く", "M&A除く": "M&A除く"},
 }
@@ -361,7 +347,6 @@ def _stitch_metric_shards(tokens: list[str]) -> list[str]:
 
 
 def _compact_status_store(raw: str) -> str:
-    """状態語＋店舗数を1語にする。の と空白は落とす。店数は店舗数。"""
     s = re.sub(r"[の 　]+", "", raw)
     if s.endswith("店数") and not s.endswith("店舗数"):
         s = f"{s[:-2]}店舗数"
@@ -369,7 +354,6 @@ def _compact_status_store(raw: str) -> str:
 
 
 def _glue_status_store_metric(segment: str, metric: str) -> tuple[str, str]:
-    """閉鎖 店舗数 は再パースで退店になるので、フロー語ステムは店舗数に接着する。"""
     if metric != "店舗数" or not segment:
         return segment, metric
     parts = segment.split()
@@ -414,7 +398,6 @@ def _unglue_element(text: str) -> str:
 
 
 def load_issuer_metrics(path: Path | None = None) -> dict[str, frozenset[str]]:
-    """issuer code → 件数・率指標の語。層の分解と、code 付きの保存名で共通語彙より先に見る。"""
     raw = json.loads((path or ISSUER_METRICS_PATH).read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError("issuer_metrics.json は object です")
@@ -448,12 +431,6 @@ def issuer_count_metrics(code: str | None) -> frozenset[str]:
 def _peel_metric(
     tok: str, *, count_metrics: frozenset[str] = frozenset(),
 ) -> tuple[str | None, str | None]:
-    """指標語をトークンの前後から剥がす。残りはセグメント候補。
-
-    短い接頭辞（売上/来客/単価）は前方一致しない（売上変化を売上高にしない）。
-    count_metrics は銘柄別の件数・率指標（`config/monthly/issuer_metrics.json`）。
-    完全一致を共通語彙の後ろからの一致より先に見る（一品単価を客単価に割らない）。
-    """
     if tok in _ACTIVE_STORE_BREAKDOWN_RANK:
         return None, tok
     if tok in count_metrics:
@@ -472,7 +449,6 @@ def _peel_metric(
 
 
 def _require_issuer_metrics_not_common(metrics: dict[str, frozenset[str]]) -> None:
-    """共通指標と完全に一致する語だけ禁止。一品単価のように長い複合は置ける。"""
     for code, words in metrics.items():
         for word in words:
             peeled, rest = _peel_metric(word)
@@ -490,7 +466,6 @@ def _is_flow_metric(metric: str) -> bool:
 
 
 def _stitch_store_flow(leftover: list[str], metric: str) -> tuple[list[str], str]:
-    """店数→店舗数 が 退店/開店/閉店 を割った残骸を指標へ戻す。新規は店舗の行だけ出店。"""
     if metric in ("", "店舗数"):
         if any(tok in _OPEN_SHARDS for tok in leftover):
             leftover = [tok for tok in leftover if tok not in _OPEN_SHARDS]
@@ -498,7 +473,6 @@ def _stitch_store_flow(leftover: list[str], metric: str) -> tuple[list[str], str
         elif any(tok in _CLOSE_SHARDS for tok in leftover):
             leftover = [tok for tok in leftover if tok not in _CLOSE_SHARDS]
             metric = "退店"
-    # 新規→出店は店舗の行だけ（#661）。売上・会員などの新規はセグメントに残す。
     store_open = metric == "店舗数" or (
         not metric and any(tok in _DUMMY_STORE_TOKS for tok in leftover)
     )
@@ -517,14 +491,12 @@ def _stitch_store_flow(leftover: list[str], metric: str) -> tuple[list[str], str
 
 
 def _stitch_real_store(leftover: list[str], metric: str) -> tuple[list[str], str]:
-    """店舗数 unglue が 実店舗 を 実 に割った残骸を戻す。"""
     if metric == "店舗数":
         leftover = ["実店舗" if tok == "実" else tok for tok in leftover]
     return leftover, metric
 
 
 def _stitch_active_stores(leftover: list[str], metric: str) -> tuple[list[str], str]:
-    """稼働 + 店舗数 → 稼働店舗数。セグメントに 稼働 を残さない。"""
     if metric == "店舗数" and "稼働" in leftover:
         leftover = [tok for tok in leftover if tok != "稼働"]
         return leftover, "稼働店舗数"
@@ -532,7 +504,6 @@ def _stitch_active_stores(leftover: list[str], metric: str) -> tuple[list[str], 
 
 
 def _stitch_vs_sales(leftover: list[str], metric: str) -> tuple[list[str], str]:
-    """対前年比の残り 対 を落とし、指標が空なら 売上高。"""
     had = False
     kept: list[str] = []
     for tok in leftover:
@@ -551,7 +522,6 @@ def _stitch_vs_sales(leftover: list[str], metric: str) -> tuple[list[str], str]:
 
 
 def _peel_adj_metric(leftover: list[str], metric: str) -> tuple[list[str], str]:
-    """業態転換などを指標にして 全店 が末尾に残らないようにする。名前は変えない。"""
     if metric:
         return leftover, metric
     kept: list[str] = []
@@ -598,7 +568,6 @@ def _is_store_adj(element: str, segment: str = "") -> bool:
 
 
 def _token_breakdown(tok: str) -> str:
-    """売上高の内訳語。内)/（内/うち と 店舗 を剥がしてから照合する。"""
     t = tok
     for mark in ("内)", "（内", "うち"):
         if t.startswith(mark):
@@ -612,7 +581,6 @@ def _token_breakdown(tok: str) -> str:
 
 
 def _peel_breakdown(leftover: list[str], metric: str) -> tuple[list[str], str]:
-    """売上高の leftover 末尾/内) を内訳へ。調剤事業や内アパレルは残す。"""
     if metric != "売上高":
         return leftover, ""
     kept: list[str] = []
@@ -662,7 +630,6 @@ def _peel_area_breakdown(
 def _peel_active_store_breakdown(
     leftover: list[str], metric: str, breakdown: str,
 ) -> tuple[list[str], str]:
-    """稼働店舗数の子（管理テナント数 / 取引店舗数 / 増加 / 減少）を内訳へ。"""
     if breakdown or metric != "稼働店舗数" or not leftover:
         return leftover, breakdown
     last = leftover[-1]
@@ -676,11 +643,6 @@ def _peel_active_store_breakdown(
 
 
 def parse_element_layers(element: str, *, code: str | None = None) -> dict[str, str]:
-    """国 / セグメント / 時間軸 / チャネル / スコープ / 指標 / 内訳。正規化前の名前でも読む。
-
-    code があれば、その銘柄の件数・率指標の語も指標にする。
-    国の語は最初の1つだけ。2つ目以降はセグメントに残す（`海外 米国 店舗数`）。
-    """
     count_metrics = issuer_count_metrics(code)
     country = ""
     channel = ""
@@ -765,13 +727,6 @@ def _prefer_issuer_metric_layers(
     *,
     fill_default_metric: bool,
 ) -> dict[str, str]:
-    """銘柄別の指標を共通語彙より優先する。#534 の件数語の並べ替えはしない。
-
-    使うのは (1) 共通語彙が銘柄別の語を割る（一品単価→一品+客単価）ときと
-    (2) 前年比の既定指標 売上高 を足してしまうとき（全店 買上点数）と
-    (3) leftover が銘柄別指標そのものでスコープがあるとき
-    （既存 粗利率 が number の語順で 粗利率 既存 に戻る。KAB-127）だけ。
-    """
     issuer_metric = issuer["metric"]
     if issuer_metric not in count_metrics or issuer_metric == common["metric"]:
         return common
@@ -798,11 +753,9 @@ def _prefer_issuer_metric_layers(
 def normalize_element_tokens(
     element: str, *, fill_default_metric: bool = False, code: str | None = None,
 ) -> str:
-    """空白区切り [国] [セグメント] [単月?] [チャネル] [スコープ] [指標] [内訳]。"""
     trimmed = re.sub(r"\s+", " ", element.strip())
     if not trimmed:
         return trimmed
-    # 銘柄別の件数・率指標は層が先。保存名の並べ替えは割れる語・既定売上高・leftover＝指標＋スコープだけ。
     parts = parse_element_layers(trimmed)
     count_metrics = issuer_count_metrics(code)
     if count_metrics:
@@ -810,7 +763,6 @@ def normalize_element_tokens(
             parts, parse_element_layers(trimmed, code=code), count_metrics,
             fill_default_metric=fill_default_metric,
         )
-    # leftover に会員数がある yoy は売上高を補わない（#366）。
     if (
         fill_default_metric
         and not parts["metric"]
@@ -838,7 +790,6 @@ def normalize_element_tokens(
         if dest_bd:
             parts["segment"] = ""
             parts["breakdown"] = dest_bd
-    # 拠点数は件数指標。別指標があるときの表見出しだけ落とす（#534 前の _DROP_TOKS）。
     if parts["metric"]:
         parts["segment"] = " ".join(
             tok for tok in parts["segment"].split() if tok != "拠点数"
@@ -858,8 +809,6 @@ def _alias_unit(name: str) -> str:
 
 
 class IssuerPeriodRename:
-    """until 未満の as_of、または until.year 以下の year に rename を掛ける。"""
-
     def __init__(self, until: date, rename: dict[str, str]) -> None:
         self.until = until
         self.rename = rename
@@ -911,7 +860,6 @@ _SEGMENT_TAIL_BASE = 10_000
 
 
 def load_monthly_row_order(path: Path | None = None) -> dict[str, tuple[str, ...]]:
-    """issuer code → segment_tail の表示順。無い銘柄は空。"""
     raw = json.loads((path or _ROW_ORDER_PATH).read_text(encoding="utf-8"))
     out: dict[str, tuple[str, ...]] = {}
     if not isinstance(raw, dict):
@@ -947,7 +895,6 @@ def apply_issuer_aliases(
     year: int | None = None,
     as_of: date | None = None,
 ) -> str:
-    """canonicalize 後の行名。ingest は as_of、POST/PUT/migrate は year。"""
     name = element.strip()
     for rule in ISSUER_ELEMENT_ALIASES.get(code, ()):
         active = False
@@ -961,12 +908,6 @@ def apply_issuer_aliases(
 
 
 def plan_issuer_alias_cases() -> list[tuple[str, str, str, dict[str, date | int]]]:
-    """テスト用。(code, incoming, stored, ctx)。rename 表から as_of / year を生成。
-
-    複数 until がある銘柄では、ある period の外側でも後続ルールが残る。
-    境界の「非適用」側の expected は、残りのアクティブルール適用後の名前にする。
-    dest 側の expected もアクティブルール適用後（canonicalize 後に dest が別 src になる場合がある）。
-    """
     cases: list[tuple[str, str, str, dict[str, date | int]]] = []
 
     def _apply_all(
@@ -1012,10 +953,6 @@ def same_yoy_element(
     *,
     code: str | None = None,
 ) -> bool:
-    """incoming は canonicalize 済み。正規化後に同一なら同一行。
-
-    number の `売上高` は yoy の `売上高(前年比)` とは別行。
-    """
     if stored_name == incoming_name:
         return True
     stored_u = stored_unit or "number"
@@ -1035,11 +972,6 @@ def uncovered_yoy_number_twins(
     *,
     code: str | None = None,
 ) -> list[str]:
-    """strip 後の名前が同じで yoy と number だけ違う既存行のうち、posted に無いもの。
-
-    incoming_name と posted の名前は canonicalize 済み。空に潰れた名前は比べない。
-    同じ POST に反対側があるときは空（実数と前年比の併存）。
-    """
     incoming_yoy = (incoming_unit or "number") in _YOY_UNITS
     base = strip_yoy_fragments(incoming_name)
     if not base:
@@ -1063,11 +995,6 @@ def uncovered_yoy_number_twins(
 def plan_yoy_duplicate_merges(
     rows: Sequence[tuple[str, int, str, str | None]],
 ) -> list[tuple[str, int, str, list[str]]]:
-    """保存名を canonicalize へ。同一年の重複がなくても返す。
-
-    number の `売上高` と yoy の `売上高(前年比)` は別行のまま。
-    戻りは (code, year, canonical, short_names)。
-    """
     groups: dict[tuple[str, int, str], set[str]] = {}
     for code, year, element, unit in rows:
         canonical = canonicalize_element_label(element, unit, code)
@@ -1089,14 +1016,12 @@ def monthly_element_key(name: str) -> str:
     return re.sub(r"\s+", "", s)
 
 
-# 長い語を先に。比/対比/差/増減は今期の比率。同月/同期は 前年同月比 が 前年 に食われないため。
 _PRIOR_PERIOD_RE = re.compile(
     r"(前期|前年同月|前年同期|前年)(?!(?:比|対比|差|増減|同月|同期))"
 )
 
 
 def is_prior_period_element(element: str) -> bool:
-    """前期・前年の実数行。前年比 / 前年差 / 前年増減率は False。"""
     key = monthly_element_key(element.strip())
     if not key:
         return False
@@ -1104,7 +1029,6 @@ def is_prior_period_element(element: str) -> bool:
 
 
 def reject_prior_period_element(element: str) -> None:
-    """前期・前年同月の実数行は入れない。比（前期比など）は今期の比率なので通す。"""
     label = element.strip()
     if not is_prior_period_element(label):
         return
@@ -1116,11 +1040,6 @@ def reject_prior_period_element(element: str) -> None:
 
 
 def monthly_series_kind(element: str, unit: str | None) -> str | None:
-    """TOP/チャート用。all_store / existing / stores。どれでもなければ None。
-
-    全社・全店舗は会社/全店系。既存が付いていれば既存を優先。
-    スコープ無しの yoy 売上高/連結売上高/客数/客単価は全店枠。
-    """
     key = monthly_element_key(element)
     u = unit or "number"
     if "店舗数" in key and u == "number":
@@ -1134,10 +1053,8 @@ def monthly_series_kind(element: str, unit: str | None) -> str | None:
     layers = _layers_of(element)
     if layers["breakdown"]:
         return None
-    # 会員数の前年比は既存/全店があっても売上高系列にしない (#366)。
     if "会員数" in key:
         return None
-    # 辞書で売上・客数でないと決めた指標（売上総利益・売上個数など）は既存/全店の系列にしない。
     if _METRIC_KIND.get(layers["metric"]) in {"other", "count"}:
         return None
     if "既存" in key:
@@ -1161,7 +1078,6 @@ def _layers_of(element: str, code: str | None = None) -> dict[str, str]:
 
 
 def _row_scope(key: str, code: str | None = None) -> str:
-    """既存 / 全店 / 全社。空スコープの売上高/客数/客単価は全店枠。"""
     scope = _layers_of(key, code)["scope"]
     if scope == "既存":
         return "existing"
@@ -1203,7 +1119,6 @@ def _row_metric(key: str, code: str | None = None) -> str:
 
 
 def _row_segment(key: str, code: str | None = None) -> str:
-    """ブランド。国・チャネル・スコープ・指標を除いた残り。純増・新規は塊にしない。"""
     toks = []
     for tok in _layers_of(key, code)["segment"].split():
         if tok in _OPEN_QUALIFIERS or any(mark in tok for mark in _STORE_ADJ_MARKS):
@@ -1215,29 +1130,24 @@ def _row_segment(key: str, code: str | None = None) -> str:
 
 
 def monthly_row_segment(element: str, code: str | None = None) -> str:
-    """ブランド。`カラオケ 全店 売上高(前年比)` → カラオケ。全社/全店のみなら空。"""
     return _row_segment(element, code)
 
 
 def monthly_row_slot(element: str, unit: str | None, code: str | None = None) -> int:
-    """指標枠。並びは _METRIC_RANK。"""
     _ = unit
     return _METRIC_RANK[_row_metric(element, code)]
 
 
 def monthly_row_unit_rank(unit: str | None) -> int:
-    """0=number 1=yoy。同じ指標の実数を先、前年比を後。"""
     return 1 if (unit or "number") in _YOY_UNITS else 0
 
 
 def monthly_row_breakdown_rank(element: str) -> int:
-    """売上高の親が先。内訳は ドラッグ → 調剤 → 物販。領域は木の先行順。"""
     bd = _layers_of(element)["breakdown"]
     return _BREAKDOWN_RANK.get(bd, 4)
 
 
 def monthly_breakdown_depth(element: str) -> int:
-    """0=親。1=内訳。2=領域の小枝（プロパティの下のホテル）。"""
     bd = _layers_of(element)["breakdown"]
     if not bd:
         return 0
@@ -1247,7 +1157,6 @@ def monthly_breakdown_depth(element: str) -> int:
 
 
 def monthly_row_scope_rank(element: str, code: str | None = None) -> int:
-    """0全店 1全社 2既存 3その他。スコープ無しの店舗数は 3（既存の後）。"""
     layers = _layers_of(element, code)
     if layers["scope"] == "既存":
         return _SCOPE_RANK["existing"]
@@ -1279,15 +1188,6 @@ def union_monthly_elements(
     *,
     code: str | None = None,
 ) -> list[dict[str, str]]:
-    """発行体の年をまたいだ行順。キーは表示名。
-
-    国なしのあと、語彙の国（日本 → 海外 → 米国）。セグメント無しが先、名前付きは新しい年の初出順。
-    segment_tail（monthly_row_order.json）は非 tail の後。
-    各塊は 全店 → 既存 → チャネル（直営+FC → 直営 → FC）→
-    売上高（実数の親→内訳、そのあと前年比の親→内訳）→ 客数 → 客単価 →
-    出店 → 退店 → 純増/新設/改装/業態転換 → 店舗数 → 件数 → その他。
-    スコープ無しの店舗数は既存の後。保存名は変えない。
-    """
     resolved = code
     if resolved is None:
         for t in tables:
@@ -1379,7 +1279,6 @@ def strip_monthly_display_unit(element: str | None, unit: str | None = None) -> 
 
 
 def monthly_display_label(element: str | None, unit: str | None = None) -> str:
-    """画面の項目名だけ。保存名は単位なし。"""
     name = strip_monthly_display_unit(element, unit)
     spec = monthly_display_unit(name, unit)
     if spec is None:
@@ -1412,8 +1311,6 @@ class MonthlyElementLabel(TypedDict):
 def monthly_element_label(
     element: str, unit: str | None, code: str | None = None,
 ) -> MonthlyElementLabel:
-    """code は銘柄別の件数・率指標を層と保存名に効かせる。#534 の件数語の並べ替えはしない。"""
-    # 月次の画面は行ごとに何度も呼ぶ。語彙は起動時に読むだけなので結果は入力で決まる
     return dict(_monthly_element_label(element, unit, code))
 
 
@@ -1445,7 +1342,6 @@ def format_monthly_cell(
     unit: str | None = None,
     element: str | None = None,
 ) -> str:
-    """空セルは -。前年比は保存値。number で表示単位がある行は四捨五入。単位は項目名。"""
     if value is None:
         return "-"
     n = float(value)
@@ -1487,7 +1383,6 @@ def resolve_fy_end_month(
     rows: Sequence[tuple[date | None, date | None]],
     as_of: date,
 ) -> int:
-    """as_of 以前の最新開示の事業年度末月。同日は期末の新しい方。過去の期変更は見ない。"""
     eligible: list[tuple[date, date]] = []
     for disclosed, fy_end in rows:
         if disclosed is None or fy_end is None:
@@ -1517,11 +1412,6 @@ def _fiscal_start_month(fy_end_month: int) -> int:
 
 
 def _current_fy_end_year(fy_end_month: int, as_of: date) -> int:
-    """as_of が属する会計年度の期末年。
-
-    期末月の翌月以降（新FY先頭月に限らない）は、完了した FY の期末年を返す。
-    12月期末の1月は直前FY。期末月以前は当年期末。
-    """
     if as_of.month == _fiscal_start_month(fy_end_month):
         if fy_end_month < as_of.month:
             return as_of.year
@@ -1530,11 +1420,9 @@ def _current_fy_end_year(fy_end_month: int, as_of: date) -> int:
 
 
 def _anchor_year_for_fy(last_month: int, fy_end_month: int, as_of: date) -> int:
-    """fiscal: 現行 / 完了 FY の期末年から右端列の暦年を決める。"""
     fy_end_year = _current_fy_end_year(fy_end_month, as_of)
     if last_month <= fy_end_month:
         return fy_end_year
-    # 期末より後の暦月は FY の期首側。as_of が期末後なら完了FY年＝当年。
     if as_of.month > fy_end_month:
         return fy_end_year
     return fy_end_year - 1
@@ -1544,7 +1432,6 @@ def _future_column(
     mapping: Sequence[tuple[int, int]],
     as_of: date,
 ) -> tuple[int, int] | None:
-    """mapping のうち as_of の年月より後の最後の列。(month, year)。"""
     future: tuple[int, int] | None = None
     for month, year in mapping:
         if (year, month) > (as_of.year, as_of.month):
@@ -1559,7 +1446,6 @@ def _reject_future_columns(
     layout: str,
     fy_end_month: int,
 ) -> None:
-    """as_of より未来の年月の列は書かない。当期FYの期末前は残月を許す。"""
     future = _future_column(mapping, as_of)
     if future is None:
         return
@@ -1580,8 +1466,6 @@ def _assign_years(
     *,
     fy_end_month: int | None = None,
 ) -> list[tuple[int, int]]:
-    """列ごとに暦年。右端列から左へ。同じ月番号でも列が違えば年が違ってよい。
-    fy_end_month あり → 会計年度アンカー。なし → 暦年アンカー。"""
     if fy_end_month is None:
         year = _anchor_year(months[-1], as_of)
     else:
@@ -1600,10 +1484,6 @@ def plan_column_years(
     fy_end_month: int,
     as_of: date,
 ) -> tuple[str, list[tuple[int, int]]]:
-    """列順 → 暦年。layout は calendar | fiscal | partial。並びでは拒否しない。
-    戻り mapping は列順の (month, year)。Genky 型の月重複（13列）も列インデックス単位。
-    calendar/partial は右端月+as_of。fiscal は fy_end+as_of で現行/完了 FY を決める。
-    mapping の年月が as_of より後なら FUTURE_COLUMN（当期FYの期末前は除く）。"""
     if not months:
         raise MonthlyIngestError(400, "INVALID_PARAM", "months は1〜12の整数の配列です。")
     start = months[0]
@@ -1635,7 +1515,6 @@ def map_pdf_columns(
 def serialize_column_mapping(
     mapping: Sequence[tuple[int, int]],
 ) -> dict[str, int] | list[dict[str, int]]:
-    """一意な月は {month: year}、重複があるときは列順 [{month, year}, ...]。"""
     months = [m for m, _ in mapping]
     if len(months) == len(set(months)):
         return {str(month): year for month, year in mapping}

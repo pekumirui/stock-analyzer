@@ -1,4 +1,3 @@
-"""銘柄の財務3表 API（docs/screen/stock.md の API）。"""
 from __future__ import annotations
 
 import pytest

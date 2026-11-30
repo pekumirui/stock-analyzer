@@ -1,4 +1,3 @@
-"""Cloudflare Access の JWT 検証（app/cf_access.py）。署名・aud・iss・期限のどれが違っても通さない。"""
 from __future__ import annotations
 
 import os

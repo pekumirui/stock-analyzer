@@ -1,4 +1,3 @@
-"""月次 HTML の銘柄ごとの読み取り（jobs/monthly/html_issuers と html_monthly）。取得ジョブは test_ir_monthly_html_r2.py。"""
 from __future__ import annotations
 
 import json
@@ -20,15 +19,13 @@ from jobs.monthly.html_monthly import (
     parse_number,
     parse_tables,
 )
-from jobs.monthly.html_issuers import parse_issuer
+from jobs.monthly.html_issuers import PARSERS, parse_issuer
 from jobs.monthly.html_issuers.i3148 import parse as parse_3148
 from jobs.monthly.html_issuers.i7522 import parse as parse_7522
 from jobs.monthly.html_issuers.i7561 import parse as parse_7561
 from jobs.monthly.html_issuers.i8179 import parse as parse_8179
 from jobs.monthly.html_issuers.i8278 import parse as parse_8278
 from jobs.monthly.html_issuers.i9946 import parse as parse_9946
-from jobs.monthly.html_issuers.i9948 import parse as parse_9948
-from jobs.monthly.html_issuers.i9993 import parse as parse_9993
 from jobs.monthly.html_issuers.i9994 import parse as parse_9994
 from monthly_html_fixtures import (
     CAWACHI_HTML,
@@ -38,6 +35,9 @@ from monthly_html_fixtures import (
     SEKISUI_MONTH_HTML,
 )
 from monthly_html_fixtures import module_force_units as _module_force_units
+
+parse_9948 = PARSERS["9948"]
+parse_9993 = PARSERS["9993"]
 
 
 HALOWS_HTML = """
@@ -295,8 +295,6 @@ AEON_HOKKAIDO_HTML = """
 """
 
 
-# Archive table is complete; current FY caption is next year. Page-global FY + n_val
-# used to stamp 2027-05-31 / 2027-03-31. table=None must keep last filled month.
 VILLAGE_HTML = """
 <html><body>
 <h2>2026年5月期</h2>
@@ -1228,7 +1226,6 @@ def test_decode_shift_jis() -> None:
 
 
 def test_kobebussan_purchase_segment_is_shiire() -> None:
-    """仕入れ前年対比を足す。脚注の出荷はセグメントにしない。"""
     html = (ROOT / "tests" / "monthly" / "testdata" / "html_issue248" / "3038.html").read_text(
         encoding="utf-8"
     )
@@ -1253,7 +1250,6 @@ def test_kobebussan_purchase_segment_is_shiire() -> None:
 
 
 def test_kobebussan_second_half_stays_on_sales() -> None:
-    """1表の下期見出しを別の月にする。全店は付けない。"""
     got = parse_issuer(KOBEBUSSAN_HALF_HTML, "3038", table=None)
     if got["months"] != [11, 12, 1, 2, 3, 4, 5, 6, 7, 8]:
         _fail(f"months {got['months']}")
@@ -1283,7 +1279,6 @@ def test_section_unit_percent_is_yoy_index() -> None:
 
 
 def test_rockfield_existing_and_all_store_stay_separate() -> None:
-    """既存店売上と全店売上は別行。既存の数値を裸の売上高(前年比)にしない。"""
     sys.path.insert(0, str(ROOT))
     from app.monthly.ingest import canonicalize_element_label
 
@@ -1326,7 +1321,6 @@ def test_rockfield_existing_and_all_store_stay_separate() -> None:
 
 
 def test_rockfield_live_html_company_total() -> None:
-    """本番の月次 HTML の合計行（既存 8月 103.2 / 全店 8月 103.0）。"""
     sys.path.insert(0, str(ROOT))
     from app.monthly.ingest import canonicalize_element_label
 
@@ -1349,7 +1343,6 @@ def test_rockfield_live_html_company_total() -> None:
 
 
 def test_rockfield_fy2026_html_full_year_total() -> None:
-    """2026年4月期アーカイブの合計は 12 か月（既存 5月 100.9 / 4月 100.3）。"""
     html = (ROOT / "tests" / "monthly" / "testdata" / "html_2910" / "fy2026.html").read_text(
         encoding="utf-8",
     )
@@ -1386,7 +1379,6 @@ def test_force_unit_overrides_yoy_keeps_number() -> None:
 
 
 def test_create_sd_nobiritsu_force_yoy_index() -> None:
-    """3148: 見出しは伸び率だがセルは100基準。モジュールは yoy_index のまま出す。"""
     declared = _module_force_units().get("3148")
     if declared != "yoy_index":
         _fail(f"3148 force_unit {declared}")
@@ -1402,7 +1394,6 @@ def test_create_sd_nobiritsu_force_yoy_index() -> None:
 
 
 def test_3148_real_page_drops_english_label() -> None:
-    """実ページの日英併記を落とし、正規化後は既存の行名になる。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_3148" / "2026.html"
     got = parse_3148(decode_html_bytes(path.read_bytes()))
     if got["as_of"] != "2026-08-31":
@@ -1439,7 +1430,6 @@ def test_3148_real_page_drops_english_label() -> None:
 
 
 def test_3549_sticky_metric_on_bare_kizon() -> None:
-    """prompts/3549-2026.html を 2026-10-01 に投入した R2 HTML と同じバイト列。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_3549" / "2026.html"
     got = parse_issuer(decode_html_bytes(path.read_bytes()), "3549")
     if got["as_of"] != "2026-09-30":
@@ -1472,7 +1462,6 @@ def test_3549_sticky_metric_on_bare_kizon() -> None:
 
 
 def test_3549_store_status_prefix_strips_to_open_close() -> None:
-    """［出退店］出店数 は接頭辞を落とし、サーバ正規化後は 出店 / 退店。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_3549" / "2026.html"
     got = parse_issuer(decode_html_bytes(path.read_bytes()), "3549")
     if got["as_of"] != "2026-09-30":
@@ -1724,7 +1713,6 @@ def test_calendar_ytd_drops_trailing_empty_months() -> None:
 
 
 def test_washhouse_merges_store_and_sales_latest_pair() -> None:
-    """6537: 最新の店舗数+売上ペアを同一 payload に。2024 は混ぜない。"""
     got = parse_issuer(WASHHOUSE_PAIR_HTML, "6537")
     if got["as_of"] != "2026-08-31":
         _fail(f"6537 as_of {got['as_of']}")
@@ -1769,7 +1757,6 @@ def test_washhouse_merges_store_and_sales_latest_pair() -> None:
 
 
 def test_washhouse_past_year_as_of_from_row_dates() -> None:
-    """6537: 過去年ペアは行の YYYY年M月 から as_of。ページの 2026-08-31 現在で毒さない。"""
     got = parse_issuer(WASHHOUSE_FY2024_HTML, "6537")
     if got["as_of"] != "2024-12-31":
         _fail(f"6537 fy2024 as_of {got['as_of']}")
@@ -2236,7 +2223,6 @@ def test_nendo_and_fullwidth_fy_as_of() -> None:
 
 
 def test_sagami_zougenhi_is_yoy_pct() -> None:
-    """前年同月増減比:% は変化率。単位:% だけで指数にしない。"""
     html = """
     <html><body>
     <h2>2026年度 和食麺処サガミ部門 (前年同月増減比:%)</h2>
@@ -2320,7 +2306,6 @@ def test_himalaya_year_tab_as_of() -> None:
 
 
 def test_alpen_merges_total_store_counts() -> None:
-    """3028: 出退店数の合計だけ 出店/退店/店舗数。業態別は落とす。売上は不変。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_3028" / "2026.html"
     got = parse_issuer(decode_html_bytes(path.read_bytes()), "3028")
     if got["as_of"] != "2026-09-30":
@@ -2353,7 +2338,6 @@ def test_alpen_merges_total_store_counts() -> None:
 
 
 def test_himalaya_merges_month_end_store_counts() -> None:
-    """7514: 店舗表の 月末 を 店舗数 にして売上表へ足す。売上は不変。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_7514" / "2026.html"
     got = parse_issuer(decode_html_bytes(path.read_bytes()), "7514")
     if got["as_of"] != "2026-09-30":
@@ -2407,7 +2391,6 @@ def test_drop_ytd_row_when_monthly_pair() -> None:
 
 
 def test_xevo_prefers_current_fy_drops_ytd() -> None:
-    """ゼビオ: 現行FYの単月のみ。月期キャプションと注記月度で年をずらさない。"""
     got = parse_issuer(XEVO_HTML, "8281", table=None, force_unit="yoy_index")
     if got["as_of"] != "2026-08-31":
         _fail(f"xevo as_of {got['as_of']}")
@@ -2429,7 +2412,6 @@ def test_xevo_prefers_current_fy_drops_ytd() -> None:
 
 
 def test_fuji_skips_renovation_merges_total_stores() -> None:
-    """改装の店舗面積リストを選ばず、営業速報+総店舗数を取る。"""
     got = parse_8278(FUJI_HTML)
     labels = [r["element"] for r in got["rows"]]
     if any("店舗面積" in el for el in labels):
@@ -2448,7 +2430,6 @@ def test_fuji_skips_renovation_merges_total_stores() -> None:
 
 
 def test_yamaya_scopes_skip_prior_and_wholesale() -> None:
-    """やまや: 既存+全店をマージ。当年→売上高、前年・累計・卸計は落とす。"""
     got = parse_9994(YAMAYA_HTML)
     if got["months"] != [4, 5, 6, 7]:
         _fail(f"yamaya months {got['months']}")
@@ -2478,7 +2459,6 @@ def test_yamaya_scopes_skip_prior_and_wholesale() -> None:
 
 
 def test_daikokuten_drops_nendo_keeps_newest_month() -> None:
-    """年度帯は行名に入れず、同月の古い年で上書きしない。既存の空欄はソースどおり。"""
     got = parse_issuer(DAIKOKUTEN_HTML, "2791", table=None)
     labels = [r["element"] for r in got["rows"]]
     if any("令和" in el or "年度" in el or "2026年" in el for el in labels):
@@ -2494,7 +2474,6 @@ def test_daikokuten_drops_nendo_keeps_newest_month() -> None:
 
 
 def test_ministop_genzai_as_of() -> None:
-    """1店1日当りより全店売上を選び、売上高合計だけ残す。"""
     got = parse_9946(MINISTOP_HTML)
     if got["as_of"] != "2026-08-31":
         _fail(f"ministop as_of {got['as_of']}")
@@ -2515,7 +2494,6 @@ def test_ministop_genzai_as_of() -> None:
 
 
 def test_9946_all_store_sales_total() -> None:
-    """実ページの全店売上合計は行名に全店を付け、正規化後は全店 売上高(前年比)になる。"""
     html = (ROOT / "tests" / "monthly" / "testdata" / "html_9946" / "2026.html").read_text(
         encoding="utf-8"
     )
@@ -2678,7 +2656,6 @@ def test_6045_prior_fy_rows_not_merged() -> None:
 
 
 def test_6045_second_half_band_read() -> None:
-    """6045.html（2026-09-25 取得の実ページ）から 2027年3月期の tr 4行だけ除いた実HTML。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_year_drift" / "6045_fy2026_only.html"
     got = parse_issuer(decode_html_bytes(path.read_bytes()), "6045")
     if got["as_of"] != "2026-03-31":
@@ -2762,7 +2739,6 @@ def test_row_months_drops_prior_fy_columns() -> None:
 
 
 def test_7522_fy2025_q4_months_map_to_2026() -> None:
-    """fy2025 の Q4 と宅食を連結しても 1〜3月は 2026、10〜12月は 2025。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_7522" / "fy2025.html"
     got = parse_7522(decode_html_bytes(path.read_bytes()))
     if got["as_of"] != "2026-03-31":
@@ -2784,7 +2760,6 @@ def test_7522_fy2025_q4_months_map_to_2026() -> None:
 
 
 def test_9948_customers_are_yoy_index() -> None:
-    """客数・客単価は100基準の指数。値は変えず、店舗数は実数のまま。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_9948" / "2026.html"
     got = parse_9948(decode_html_bytes(path.read_bytes()))
     if got["as_of"] != "2026-08-31":
@@ -2818,7 +2793,6 @@ def test_9948_customers_are_yoy_index() -> None:
 
 
 def test_9993_customers_are_yoy_index() -> None:
-    """客数・客単価は売上と同じ前年比指数。値は変えない。"""
     path = ROOT / "tests" / "monthly" / "testdata" / "html_9993" / "2026.html"
     got = parse_9993(decode_html_bytes(path.read_bytes()))
     if got["as_of"] != "2026-08-31":

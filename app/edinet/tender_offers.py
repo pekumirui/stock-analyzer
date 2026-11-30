@@ -1,9 +1,3 @@
-"""EDINET 公開買付けの書類（240〜340）→ edinet_tender_offer_docs / edinet_tender_offers。
-
-設計は docs/jobs/edinet.md「公開買付け」（KAB-79）。中身は書類取得 API type=1（XBRL）のテキストブロック。
-書類は parent_doc_id をたどって大元（公開買付届出書）に束ね、案件の行は取込のたびに全件から決め直す。
-入口は edinet_documents（先に jobs/edinet/edinet_documents.py）。ZIP は data/edinet に残し、毎朝 OneDrive へ退避する（app/edinet/archive.py。KAB-281）。
-"""
 from __future__ import annotations
 
 import re
@@ -37,22 +31,20 @@ from app.models import EdinetDocument, EdinetTenderOffer, EdinetTenderOfferDoc
 if TYPE_CHECKING:
     from app.edinet_wrapper import EdinetClient
 
-NOTIFICATION = ("240", "250")        # 公開買付届出書 / 訂正届出書
-WITHDRAWAL = ("260",)                # 公開買付撤回届出書
-REPORT = ("270", "280")              # 公開買付報告書 / 訂正報告書
-OPINION = ("290", "300")             # 意見表明報告書 / 訂正
-OTHER = ("310", "320", "330", "340")  # 対質問回答報告書・別途買付け禁止の特例を受けるための申出書（と訂正）
+NOTIFICATION = ("240", "250")
+WITHDRAWAL = ("260",)
+REPORT = ("270", "280")
+OPINION = ("290", "300")
+OTHER = ("310", "320", "330", "340")
 DOC_TYPES = NOTIFICATION + WITHDRAWAL + REPORT + OPINION + OTHER
-# 訂正（S100Y50I など）は別のローカル名。見出しに【】が無いこともある
 OPINION_BLOCKS = (
     "OpinionRegardingSaidTenderOfferAndBasisAndReasonsEtcTextBlock",
     "OpinionAndBasisAndReasonOfOpinionRegardingSaidTenderOfferTextBlock",
 )
 _OPINION_HEADING_RE = re.compile(r"[\(（][1１]")
-# 中身を読む書類。ほかは一覧のメタデータだけ持つ（parse_status='meta'）
 PARSED_TYPES = NOTIFICATION + REPORT + OPINION
-ISSUER_ORDINANCE = "050"             # 発行者による上場株券等の公開買付けの開示に関する内閣府令
-KEEP_YEARS = 5                       # 縦覧期間。過ぎると EDINET の一覧からも消え、書類も取れない
+ISSUER_ORDINANCE = "050"
+KEEP_YEARS = 5
 _LOG = "edinet tob"
 _PERIOD_RE = re.compile(r"から.*?まで")
 _NOT_SHARES = ("新株予約権", "新投資口予約権", "社債", "信託受益", "預託", "算定")
@@ -60,7 +52,7 @@ _PRICE_RE = re.compile(r"金\s*([\d,]+(?:\.\d+)?)\s*円")
 
 
 class OutsideEdinetWindow(Exception):
-    """縦覧期間（KEEP_YEARS 年）を過ぎた書類。EDINET から取れない。"""
+    pass
 
 
 def _label(row: list[str]) -> str:
@@ -68,7 +60,6 @@ def _label(row: list[str]) -> str:
 
 
 def parse_period(block: Block | None) -> tuple[date | None, date | None]:
-    """買付け等の期間。表の「買付け等の期間」の行、無ければ文の最初の「A から B まで」。"""
     if block is None:
         return None, None
     for row in block.rows():
@@ -85,10 +76,6 @@ def parse_period(block: Block | None) -> tuple[date | None, date | None]:
 
 
 def parse_price(block: Block | None) -> float | None:
-    """普通株式 1 株（投資法人は 1 口）の価格（円）。株券・普通株式・投資証券の行の最初の「金 X 円」。
-
-    新株予約権・社債・信託受益証券・預託証券の行は見ない。無ければ文の「１株につき金 X 円」。
-    """
     if block is None:
         return None
     for row in block.rows():
@@ -116,7 +103,6 @@ def _header_index(header: list[str]) -> dict[str, int]:
 
 
 def parse_planned(block: Block | None, *, issuer: bool) -> tuple[int | None, int | None, int | None]:
-    """(買付予定数, 下限, 上限)。合計の行（無ければ最初の行）。発行者の TOB は上限 = 計（予定数＋超過予定数）。"""
     if block is None:
         return None, None, None
     for table in block.tables:
@@ -137,7 +123,6 @@ def parse_planned(block: Block | None, *, issuer: bool) -> tuple[int | None, int
 
 
 def parse_result(block: Block | None) -> tuple[int | None, int | None]:
-    """(応募数, 買付数)。列の見出しに応募数・買付数がある表（合計の行）か、行の見出しにある表（発行者）。"""
     if block is None:
         return None, None
     for table in block.tables:
@@ -168,7 +153,6 @@ def parse_result(block: Block | None) -> tuple[int | None, int | None]:
 
 
 def parse_success(block: Block | None) -> bool | None:
-    """公開買付けの成否。不成立・「全部の買付け等を行いません」を先に見る。"""
     if block is None:
         return None
     text = squash(" ".join(t for t in block.texts if "成否" not in t) or block.text())
@@ -180,7 +164,6 @@ def parse_success(block: Block | None) -> bool | None:
 
 
 def opinion_text(block: Block | None) -> str | None:
-    """意見の内容（「（１）意見の内容」と「（２）意見の根拠」の間の文）。"""
     if block is None:
         return None
     out: list[str] = []
@@ -201,11 +184,9 @@ def opinion_text(block: Block | None) -> str | None:
 
 
 def classify_opinion(text: str | None) -> tuple[str | None, str | None]:
-    """意見の内容 → (opinion, recommendation)。"""
     if not text:
         return None, None
     s = squash(text)
-    # 「中立」はふつう応募についての立場（賛同しつつ応募は株主の判断に委ねる）。賛同を先に見る
     agree = s.replace("賛同するか否か", "")
     if re.search(r"賛同(しない|できない|いたしかね)|反対", agree):
         opinion = "oppose"
@@ -241,7 +222,6 @@ def _ratio(inst: Instance) -> float | None:
 
 
 def parse_document(doc_type: str, inst: Instance, *, issuer: bool) -> dict:
-    """書類種別ごとに読む値。読めない欄は NULL。"""
     out: dict = {}
     if doc_type in NOTIFICATION:
         out["period_start"], out["period_end"] = parse_period(inst.block("PeriodOfPurchaseEtcTextBlock"))
@@ -261,9 +241,9 @@ def parse_document(doc_type: str, inst: Instance, *, issuer: bool) -> dict:
                        "NumberOfListedShareCertificatesEtcAcquiredByPurchaseEtcTextBlock"))
         out["success"] = parse_success(inst.block("SuccessOrFailureOfTenderOfferTextBlock"))
         if out["success"] is False and out["purchased_shares"] is None:
-            out["purchased_shares"] = 0                    # 不成立の買付数は「―」
+            out["purchased_shares"] = 0
         if out["success"] is None and issuer and out["purchased_shares"] is not None:
-            out["success"] = out["purchased_shares"] > 0   # 発行者の TOB は下限が無い
+            out["success"] = out["purchased_shares"] > 0
         out["holding_ratio_after"] = _ratio(inst)
         out["target_name"] = _target_name(inst.block("NameOfSubjectCompanyTextBlock"))
         if out["tendered_shares"] is None and out["success"] is None:
@@ -315,7 +295,6 @@ def pending_documents(
     limit: int | None = None,
     today: date | None = None,
 ) -> list[EdinetDocument]:
-    """取り込む書類（240〜340）。取下げ/不開示でない元の行。新しい日から。"""
     T = EdinetDocument
     floor = keep_after(today)
     if start and start > floor:
@@ -351,7 +330,6 @@ def store_failed(db: Session, doc: EdinetDocument, exc: Exception, fetched_at: d
 
 
 def mark_outside_window(db: Session, *, today: date | None = None) -> int:
-    """縦覧期間より前で、まだ行の無い書類を残す。中身を読む書類は failed、ほかは meta。"""
     cutoff = keep_after(today)
     have = set(db.scalars(select(EdinetTenderOfferDoc.doc_id)))
     seen: set[str] = set()
@@ -372,7 +350,6 @@ def mark_outside_window(db: Session, *, today: date | None = None) -> int:
 
 def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
                     *, today: date | None = None) -> str:
-    """1 書類。戻り値は parsed / meta / failed / missing / error。"""
     from app.edinet_wrapper import DocumentFileType
 
     if doc.doc_type_code not in PARSED_TYPES:
@@ -413,13 +390,11 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
 
 
 def _newest(docs: list[EdinetTenderOfferDoc], types: tuple[str, ...]) -> list[EdinetTenderOfferDoc]:
-    """その種別の parsed の書類を新しい順に。"""
     got = [d for d in docs if d.doc_type_code in types and d.parse_status == "parsed" and not d.withdrawn]
     return sorted(got, key=lambda d: (d.submit_datetime or datetime.min, d.doc_id), reverse=True)
 
 
 def _first(docs: list[EdinetTenderOfferDoc], attr: str):
-    """新しい順の書類で最初に値がある欄（訂正届出書が欄を持たなければ前の書類の値）。"""
     for d in docs:
         v = getattr(d, attr)
         if v is not None:
@@ -429,7 +404,6 @@ def _first(docs: list[EdinetTenderOfferDoc], attr: str):
 
 def offer_row(case_id: str, docs: list[EdinetTenderOfferDoc], metas: dict[str, DocMeta],
               lookup: CodeLookup, names: dict[str, str], updated_at: datetime) -> dict:
-    """1 案件の行。届出書・訂正は新しい方の値、意見・結果はいちばん新しい書類。"""
     alive = [d for d in docs if not d.withdrawn]
     notif = _newest(docs, NOTIFICATION)
     first_notif = sorted((d for d in alive if d.doc_type_code == "240"),
@@ -509,7 +483,6 @@ def offer_row(case_id: str, docs: list[EdinetTenderOfferDoc], metas: dict[str, D
 
 
 def _parties(docs: list[EdinetTenderOfferDoc]) -> tuple[str | None, str | None]:
-    """(買付者, 対象者)。意見表明は提出者が対象者。"""
     for d in docs:
         if d.doc_type_code in OPINION:
             return d.subject_edinet_code, d.filer_edinet_code
@@ -520,11 +493,6 @@ def _parties(docs: list[EdinetTenderOfferDoc]) -> tuple[str | None, str | None]:
 
 def _merge_orphans(groups: dict[str, list[EdinetTenderOfferDoc]],
                    metas: dict[str, DocMeta]) -> dict[str, list[EdinetTenderOfferDoc]]:
-    """大元が DB に無い案件（届出書が取込の範囲より前）を、買付者・対象者が同じもの同士で束ねる。
-
-    訂正意見表明（300）の親は意見表明（290）なので、290 も 240 も無いと届出書の系統と別の大元になる。
-    大元は届出書・報告書の系統（親が届出書）の方にする。
-    """
     orphans: dict[tuple, list[str]] = {}
     for root, docs in groups.items():
         if root in metas or any(d.doc_id == root for d in docs):
@@ -543,11 +511,6 @@ def _merge_orphans(groups: dict[str, list[EdinetTenderOfferDoc]],
 
 
 def refresh_offers(db: Session) -> int:
-    """書類の大元・取下げを付け直し、案件の表を全件から作り直す。戻り値は案件の数。
-
-    大元は parent_doc_id を届出書（240）までたどる。親が DB に無ければ親の docID を大元にする
-    （同じ親を持つ書類は同じ案件にまとまる）。
-    """
     from app.models import EdinetFiler
 
     metas = doc_metas(db, DOC_TYPES)
@@ -608,5 +571,4 @@ def run(db: Session, client: EdinetClient, docs: list[EdinetDocument],
 
 
 def exit_status(st: dict) -> int:
-    """cron の終了コード。パース失敗と一時的な download 失敗だけ 1。404 の missing は 0。"""
     return 0 if st["failed"] + st["errors"] == 0 else 1

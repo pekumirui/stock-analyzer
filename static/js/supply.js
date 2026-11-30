@@ -10,11 +10,10 @@ const SUPPLY_COLOR = {
   recycled: {fill: "#efe9f8", line: "#6f4fb0"},
 };
 const SUPPLY_NODE_H = 28;
-// 回収される素材の印（循環の矢印）。箱の右端に描く。凡例も同じ形（app.css の .k-ret）
 const SUPPLY_REC_ICON = "data:image/svg+xml;utf8," + encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='#6f4fb0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>"
   + "<path d='M10 6a4 4 0 0 1-6.8 2.8'/><path d='M2 6a4 4 0 0 1 6.8-2.8'/><path d='M8.8 1.2v2h-2'/><path d='M3.2 10.8v-2h2'/></svg>");
-const SUPPLY_REC_W = 14;  // 印のぶん箱を広げる
+const SUPPLY_REC_W = 14;
 const SUPPLY_FIT_PAD = 16;
 let supplyInit = null;
 let supply = null;
@@ -73,8 +72,6 @@ async function supplySetup(){
   const byId = {}, parents = {}, kids = {}, retFrom = {}, retTo = {};
   graph.materials.forEach(m => { byId[m.id] = m; parents[m.id] = []; kids[m.id] = []; retFrom[m.id] = []; retTo[m.id] = []; });
   graph.flows.forEach(([a, b]) => { kids[a].push(b); parents[b].push(a); });
-  // 回収（使い終わった製品 → リサイクル資源）。循環になるので線にせず、配置と祖先・子孫にも使わない。
-  // 回収される素材の箱に印を付け、選んだときに相手の箱を紫の枠で示す
   (graph.returns || []).forEach(([a, b]) => { retTo[a].push(b); retFrom[b].push(a); });
 
   const font = `600 12px ${getComputedStyle(document.body).fontFamily}`;
@@ -86,7 +83,6 @@ async function supplySetup(){
   const cy = cytoscape({
     container: $("#supply-map"),
     elements: [
-      // 箱から指を動かしてもマップを動かす（既定では箱の上で始めたドラッグは何もしない）。押せば選ぶのは変わらない
       ...graph.materials.map(m => ({data: {id: m.id, label: m.name, kind: m.kind, w: m.w, rec: retTo[m.id].length > 0},
                                     pannable: true})),
       ...graph.flows.map(([a, b]) => ({data: {id: `${a}>${b}`, source: a, target: b}})),
@@ -102,8 +98,6 @@ async function supplySetup(){
   new ResizeObserver(supplySyncMap).observe($("#supply-map"));
   supplySyncMap();
 
-  // ページがピンチで拡大されているとマップが画面を埋め、2 本指をマップが取ってページを縮小できなくなる。
-  // 拡大中はマップの拡大・移動を止め、ピンチとスクロールをブラウザに渡す
   const vv = window.visualViewport;
   if(vv){
     const sync = () => {
@@ -161,7 +155,6 @@ function supplyStyle(font){
       "target-arrow-shape": "triangle", "arrow-scale": 0.8,
       "curve-style": "straight",
       "z-index-compare": "manual", "z-index": 1,
-      // 強調した線は箱より手前に描くので、端のタップを線が取ってしまう。線は押させない
       events: "no",
     }},
     {selector: "edge[?routed]", style: {
@@ -216,7 +209,6 @@ async function supplyLayout(){
       const el = cy.getElementById(e.id);
       const s = sec.startPoint, t = sec.endPoint;
       const sc = center[el.source().id()], tc = center[el.target().id()];
-      // Cytoscape の segments は始点→終点の線分に対する (比率, 垂直距離) で曲がり角を持つ
       const dx = t.x - s.x, dy = t.y - s.y, len2 = dx * dx + dy * dy || 1, len = Math.sqrt(len2);
       const sw = [], sd = [];
       (sec.bendPoints || []).forEach(b => {
@@ -251,7 +243,6 @@ function supplySelect(id, fly){
       const a = e.source().id(), b = e.target().id();
       e.addClass((up.has(a) && onUp(b)) || (onDown(a) && down.has(b)) ? "hl" : "dim");
     });
-    // 回収の相手は経路の外でも薄くせず紫の枠で残す（回収をたどって広げない。たどると輪を一周して系統全部が残る）
     [...retFrom[id], ...retTo[id]].forEach(n => cy.getElementById(n).removeClass("dim").addClass("ret"));
     cy.getElementById(id).addClass("sel");
   });
@@ -286,10 +277,8 @@ function supplyClear(){
   writeRoute("supply", "");
 }
 
-// ---- スマホの詳細シート ----
-// 900px 未満は詳細パネルを下から出すシート（画面の下 45%）にする。中身はタブで短いので広げる状態は持たない
 const SUPPLY_SHEET_MQ = matchMedia("(max-width:899px)");
-const SUPPLY_SHEET_H = 0.45;  // app.css の --supply-sheet と同じ
+const SUPPLY_SHEET_H = 0.45;
 
 function supplySheet(open){
   $("#supply-panel").classList.toggle("open", open);
@@ -332,8 +321,6 @@ function supplyMapView(){
   return y1 - Math.max(0, -top) < 120 ? [0, h] : [Math.max(0, -top), y1];
 }
 
-// eles が見える範囲に収まるよう寄る。経路が短いと寄りすぎるので拡大は 1.2 まで。
-// スマホは見える範囲が狭く、長い経路だと箱が読めないので 0.6 より引かず、focus（選んだ素材）を真ん中に置く
 function supplyFly(eles, duration, focus){
   const {cy} = supply, [y0, y1] = supplyMapView(), pad = 24, bb = eles.boundingBox();
   const fit = Math.min(1.2, (cy.width() - 2 * pad) / Math.max(bb.w, 1), (y1 - y0 - 2 * pad) / Math.max(bb.h, 1));
@@ -733,7 +720,6 @@ function supplyDrawChart(){
   supplyLegend(lines);
   $("#supply-tip").hidden = true;
   if(!window.LightweightCharts) return;
-  // グラフを作り直すと一瞬高さが 0 になり、スマホでページが上へ跳ぶ。系列だけ差し替える
   const chart = supplyEnsureChart();
   supplySeries.forEach(s => chart.removeSeries(s));
   supplySeries = lines.map(x => {

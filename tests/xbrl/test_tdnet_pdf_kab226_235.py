@@ -1,7 +1,3 @@
-"""KAB-226 / KAB-235: 訂正短信の判定と、訂正理由書のあとのサマリー。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。対象開示は golden HTML。
-"""
 from __future__ import annotations
 
 import gzip
@@ -27,9 +23,9 @@ OKU = Decimal(10) ** 8
 GOLDEN_HTML = Path(__file__).resolve().parents[1] / "golden" / "tdnet_pdf" / "html"
 EXPECTED = Path(__file__).resolve().parents[1] / "golden" / "tdnet_pdf" / "expected.json"
 
-KAB226 = "20260605563772"  # 4502 「…決算短信…」の修正について
-KAB235_NABTESCO = "20260814521255"  # 6268 訂正・数値データ訂正
-KAB235_TEPCO = "20260212557842"  # 9501 開示事項の変更
+KAB226 = "20260605563772"
+KAB235_NABTESCO = "20260814521255"
+KAB235_TEPCO = "20260212557842"
 TARGETS = (KAB226, KAB235_NABTESCO, KAB235_TEPCO)
 
 
@@ -105,7 +101,6 @@ def _facts(pkg) -> dict[tuple[str, str], object]:
 
 
 def test_kab226_tanshin_revision_title_is_amendment() -> None:
-    """「…決算短信…の修正について」は訂正。業績予想・配当の修正や通常の短信は違う。"""
     pages = _empty_pages()
     if not is_amendment_notice("「2026年３月期決算短信〔IFRS〕（連結）」の修正について", pages):
         _fail("4502 title")
@@ -122,7 +117,6 @@ def test_kab226_tanshin_revision_title_is_amendment() -> None:
 
 
 def test_kab235_change_and_teiseiban_markers_are_amendment() -> None:
-    """題名に「訂正」が無くても、<変更前>/<変更後> や（訂正版）なら訂正。"""
     henkou = read_pages(_pages(
         [_text(40, 40, "2026年３月期第３四半期決算短信〔日本基準〕（連結）", 280), _text(40, 80, "＜変更前＞", 60)],
         [_text(40, 40, "＜変更後＞", 60)],
@@ -135,7 +129,6 @@ def test_kab235_change_and_teiseiban_markers_are_amendment() -> None:
 
 
 def test_kab226_summary_after_two_cover_pages() -> None:
-    """訂正理由の 2 ページのあと、3 ページ目のサマリー（百万円）を読む。"""
     html_text = _pages(
         [_text(40, 40, "「2026年3月期決算短信〔日本基準〕（連結）」の修正について", 320)],
         [_text(40, 40, "以上", 40)],
@@ -160,7 +153,6 @@ def test_kab226_summary_after_two_cover_pages() -> None:
 
 
 def test_regular_tanshin_still_drops_summary_on_page_three() -> None:
-    """通常の短信は 1〜2 ページ目だけ。3 ページ目のサマリー見出しは読まない。"""
     html_text = _pages(
         _summary_sales("2026年3月期決算短信〔日本基準〕（連結）", "1,000"),
         [_text(40, 40, "注記", 40)],
@@ -181,7 +173,6 @@ def test_regular_tanshin_still_drops_summary_on_page_three() -> None:
 
 
 def test_kab226_235_target_html_is_amendment_and_reads_summary() -> None:
-    """対象 3 開示: 訂正扱い。サマリーの百万円・円銭・% が J-Quants と一致する。"""
     cases = (
         (
             KAB226,
@@ -216,7 +207,6 @@ def test_kab226_235_target_html_is_amendment_and_reads_summary() -> None:
 
 
 def test_kab226_235_jquants_gaps_and_is_amendment() -> None:
-    """golden HTML を sync し、J-Quants の欠けが埋まり、単位付きで一致する。訂正フラグ。"""
     data = load_expected()
     result = dump_in_process(data, [MINI_HTML], list(TARGETS))
     if any(result["outcomes"].get(no) != "parsed" for no in TARGETS):
@@ -268,7 +258,6 @@ def test_kab226_235_jquants_gaps_and_is_amendment() -> None:
 
 
 def test_kab212_correction_markers_still_amendment() -> None:
-    """KAB-212 の（訂正前）（訂正後）はこれまでどおり訂正。"""
     pages = read_pages(_pages([
         _text(40, 40, "（訂正前）", 60),
         _text(40, 80, "（訂正後）", 60),

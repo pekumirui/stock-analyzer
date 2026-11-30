@@ -1,4 +1,3 @@
-"""表を読んで候補にするだけ。銘柄の照合は各 i<code>.py。"""
 from __future__ import annotations
 
 from jobs.monthly.html_monthly import (

@@ -1,14 +1,3 @@
-"""IR サイトの月次 PDF/xlsx/xls を data/monthly へ保存する。
-
-使い方:
-  python jobs/monthly/ir_monthly_r2.py
-  python jobs/monthly/ir_monthly_r2.py --dest /tmp/monthly --only 3382
-  python jobs/monthly/ir_monthly_r2.py --dry-run
-
-対象は config/monthly/ir_monthly.json。表計算と pdf が両方あるページは表計算だけ取る。
-xlsx があれば xlsx、なければ xls。JSON 化は ir_monthly_xls_ingest.py（このスクリプトは取得だけ）。
-ネットワークはテストから差し替える。
-"""
 from __future__ import annotations
 
 import argparse
@@ -115,7 +104,6 @@ def url_stem(url: str) -> str:
 
 
 def parse_file_links(html: str, base_url: str) -> list[FileLink]:
-    """<a href> の pdf/xlsx/xls だけ。コメント内のリンクは HTMLParser が無視する。"""
     parser = _AParser()
     parser.feed(html or "")
     parser.close()
@@ -182,7 +170,6 @@ def filter_links(
 
 
 def dest_title(link: FileLink, issuer_title: str, text_counts: Mapping[str, int]) -> str:
-    """URL stem を基本にする。CMS ハッシュ名だけ、一意なリンクテキストを使う。"""
     if _HASH_STEM_RE.fullmatch(link.stem):
         text = re.sub(r"\s+", " ", link.text or "").strip()
         if text and text_counts.get(text, 0) == 1:
@@ -319,7 +306,6 @@ def fetch_issuer(
     *,
     dry_run: bool,
 ) -> tuple[int, int, int, int]:
-    """returns listed, saved, skipped, failed."""
     reason = download_skip_reason(iss.code, iss.name, stock_map)
     if reason:
         print(f"skip {reason}", flush=True)

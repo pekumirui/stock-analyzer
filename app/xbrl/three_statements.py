@@ -122,7 +122,6 @@ STANDARD_OTHER = "その他"
 STANDARD_ABOVE_SUBTOTAL = ":小計まで"
 STANDARD_SUBTOTAL_NAME = "小計"
 STANDARD_SUBTOTAL_RE = re.compile(r"^(?:ext:)?Subtotal")
-STANDARD_OPERATING_RE = re.compile(r"Operating")
 NET_TAIL = "(純額)"
 STANDARD_BEFORE_ACCUMULATED = ":累計額の前"
 ACCUMULATED_NAMES = frozenset({"減価償却累計額", "減損損失累計額", "減価償却累計額及び減損損失累計額"})
@@ -846,10 +845,6 @@ def merge_split_rows(
     columns: Sequence[Column], statement: str, labels: Mapping[str, str], units: Mapping[str, str | None],
     excluded: Iterable[frozenset[str]] = (), listed: Iterable[Sequence[str]] = (),
 ) -> dict[str, list[str]]:
-    """同じ区分・同じ行名・同じ単位で値の期が 1 つも重ならない XBRL の行を 1 行にまとめる（columns を書き換える）。
-
-    残すのはいちばん新しい期に値がある行。返り値は 残した行 → まとめた行（新しい順）。
-    """
     skip = set(excluded)
     out = _merge_groups(columns, statement, labels, units, skip, _by_label)
     out.update(_merge_groups(columns, statement, labels, units, skip, _between_gross_and_net))
@@ -1184,12 +1179,6 @@ def _item_key(item: Sequence[Any]) -> str:
 def statement_layouts(
     roles: Sequence[tuple[int, str, str, bool, bool, list]], standard: str | None,
 ) -> dict[bool, dict[str, Layout]]:
-    """表示リンクの区分（seq, 区分名, statement, 連結か, IFRS か, 要素）→ 連結/個別 × 表の並び。
-
-    同じ表・同じ連結区分に IFRS と日本基準の区分が両方あれば、書類の会計基準に合う方。
-    区分は seq の順につなぐ。包括利益計算書だけの区分は損益計算書の区分の後ろ。
-    parts は要素 → 見出しの要素から決めた区分（_role_parts）。
-    """
     grouped: dict[tuple[bool, str], list[tuple[tuple[bool, int], bool, list]]] = defaultdict(list)
     for seq, role, statement, consolidated, ifrs, items in roles:
         rank = (CI_ONLY_ROLE_RE.search(role) is not None, seq)
@@ -1224,11 +1213,6 @@ def _depth(item: Sequence[Any]) -> int | None:
 
 
 def _role_parts(items: Sequence[Sequence[Any]], statement: str, ifrs: bool) -> dict[str, Part]:
-    """表示リンクの 1 区分の並び → 要素の区分。
-
-    大区分・区分（group / section。行をまとめる判定と、深さの無い書類の見出し）は、深さの有無にかかわらず並びから（_flat_parts）。
-    要素すべてに深さがあれば、宣言どおりの見出しの道筋と字下げ（_tree_heads）を足す。
-    """
     flat = _flat_parts([item[:4] for item in items], statement, ifrs)
     if not items or any(_depth(item) is None for item in items):
         return flat
@@ -1249,15 +1233,6 @@ def _head_name(item: Sequence[Any]) -> str:
 def _tree_heads(
     items: Sequence[Sequence[Any]], statement: str,
 ) -> dict[str, tuple[tuple[Head, ...], int, str | None]]:
-    """深さのある並び → 値の要素ごとの、見出しの道筋（外側から。(要素, 表示名)）と字下げ（値のある親の数）。
-
-    見出しは祖先の見出しの要素（名前に Abstract を含む）を全部、宣言どおり使う。値のある要素の子は親の行の下に字下げする。
-    次の見出しは出さない（中の要素は親の見出しの下）: 親の見出しの合計の要素より後ろに来る、子のある見出し（TDnet の書類で、会社が足した
-    科目がタクソノミの雛形の見出しごと合計の後ろに並ぶ。印字にこの見出しは無い）。子の無い見出しは、同じ段で後ろに続く要素を、
-    その見出しの合計の要素まで（次の見出しか、親が閉じるまで）の見出しにする。OUTSIDE_SECTIONS の要素は、表にある区分の見出し
-    （HEAD_SECTIONS）の中にあれば、その見出しの外に出す。小計の要素（名前が Subtotal で始まる）の子は字下げしない（TDnet の書類で、
-    小計の前に印字する科目が小計の子として後ろに並ぶ）。
-    """
     sections = HEAD_SECTIONS[statement]
     outside = OUTSIDE_SECTIONS.get(statement)
     out: dict[str, tuple[tuple[Head, ...], int, str | None]] = {}
@@ -1305,12 +1280,6 @@ def _tree_heads(
 
 
 def _flat_parts(items: Sequence[Sequence[Any]], statement: str, ifrs: bool) -> dict[str, Part]:
-    """深さの無い並び → 要素の区分。見出しの要素（…Abstract）のうち HEAD_GROUPS / HEAD_SECTIONS にあるものだけを見る。
-
-    区分は親でない次の見出しか、親の区分・大区分の合計で閉じる。区分の合計でも閉じるが、OPEN_AFTER_TOTAL の区分は
-    合計の後ろに科目が続く書類があるので、後ろにまだ見出しがある間は閉じない。知らない見出しは飛ばす。LONE_SECTIONS の合計が見出し無しで出たら、
-    その 1 行がその区分。大区分の見出しが無いまま大区分の合計が出たら、前の大区分の後ろからその合計までをその大区分にする。
-    """
     heads = HEAD_SECTIONS[statement]
     out: dict[str, Part] = {}
     group: str | None = None
@@ -1372,14 +1341,6 @@ def _layouts(db: Session, ids: Sequence[int], standards: Mapping[int, str | None
 
 
 def split_by_layout(seq: Sequence[Fact], layouts: Mapping[str, Layout]) -> dict[str, list[Fact]]:
-    """表示リンクの区分に載っている fact を表に分ける。並びは印字順（seq の順）。
-
-    印字順と表示リンクの順が合う fact のいちばん長い並びを本体にする。本体の範囲の中で順が合わない fact は
-    印字順のまま（会社の表示リンクで合計が内訳より前にある、同じ要素が見出しの位置にも出る）。範囲の外に
-    ある fact（株主資本等変動計算書で先に印字された純資産、PL で先に印字された税引前利益）と、PL・CF の
-    時点の fact（期末の現金）は、表示リンクの位置で本体の間に入れる。時点の fact の位置は periodEndLabel、
-    無ければ periodStartLabel でない最後の出現。
-    """
     out: dict[str, list[Fact]] = {}
     for statement, layout in layouts.items():
         balance = statement != "BS"
@@ -1910,14 +1871,6 @@ def _lookup_all(ranked: Sequence[Learned], statement: str, name: str) -> list[Ma
             seen.add(m.key)
             out.append(m)
     return out
-
-
-def _lookup(ranked: Sequence[Learned], statement: str, name: str) -> Mapped | None:
-    for item in ranked:
-        m = item.maps.get(statement, {}).get(name)
-        if m is not None:
-            return m
-    return None
 
 
 def _lookup_section(ranked: Sequence[Learned], statement: str, key: tuple[str, str]) -> Mapped | None:
@@ -2776,11 +2729,6 @@ def _key_by_section(columns: Sequence[Column], slots: Sequence[Sequence[tuple[st
 
 
 def row_parts(columns: Sequence[Column], keys: Sequence[str]) -> list[Part | None]:
-    """行の区分。その行に値があるいちばん新しい列の、書類の表示リンクの区分。
-
-    表示リンクの区分が無い行（対応の付かない PDF の行、表示リンクの無い書類だけの行）は、上で最初に区分のある行と同じ。
-    その行が区分か大区分の合計なら、下で最初に区分のある行と同じ。
-    """
     declared: dict[str, Part] = {}
     for column in columns:
         declared.update(column.parts)
@@ -2950,11 +2898,6 @@ def _same_part(a: Part | None, b: Part | None) -> bool:
 def _shown(
     keys: Sequence[str], parts: Sequence[Part | None], statement: str, labels: Mapping[str, str],
 ) -> list[tuple[list[dict[str, str]], int]]:
-    """画面に出す見出しの道筋（外側から {key, name}）と字下げ。
-
-    深さのある書類の行は、表示リンクの宣言どおり（Part.heads / indent）。深さの無い書類の行は、表の中に同じ大区分・区分の
-    合計の要素の行があって深さのある書類のものなら、その行の見出しを借りる。無ければ 大区分・区分 の 2 段（PL は出さない）。
-    """
     declared = {k: p for k, p in zip(keys, parts) if p is not None and p.heads is not None}
     known: dict[tuple[tuple[Head, ...], str], Head] = {}
     for p in declared.values():

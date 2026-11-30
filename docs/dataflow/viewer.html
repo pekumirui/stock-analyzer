@@ -134,7 +134,7 @@
 {"name":"jobs/monthly/ir_monthly_xls_ingest.py","kind":"job","domain":"monthly","rw":{"monthly_element_sources":"W","monthly_elements":"W","monthly_issuers":"W","monthly_publications":"W","monthly_tables":"W","monthly_values":"W","statements":"R","stocks":"R"},"calls":["GET /api/v1/tables/{code}/{year}","POST /api/v1/tables/{code}/ingest"]},
 {"name":"jobs/monthly/monthly_names.py","kind":"job","domain":"monthly","rw":{"monthly_element_sources":"W","monthly_elements":"W","monthly_values":"W"},"calls":[]},
 {"name":"jobs/monthly/tdnet_monthly_pdf_ingest.py","kind":"job","domain":"monthly","rw":{"monthly_element_sources":"W","monthly_elements":"W","monthly_issuers":"W","monthly_publications":"W","monthly_tables":"W","monthly_values":"W","statements":"R","stocks":"R"},"calls":["GET /api/v1/tables/{code}","POST /api/v1/tables/{code}/ingest"]},
-{"name":"jobs/monthly/tdnet_monthly_pdf_sidecar.py","kind":"job","domain":"monthly","rw":{"monthly_elements":"R","monthly_tables":"R","monthly_values":"R"},"calls":["GET /api/v1/tables/{code}/{year}"]},
+{"name":"jobs/monthly/tdnet_monthly_pdf_sidecar.py","kind":"job","domain":"monthly","rw":{"monthly_elements":"R","monthly_values":"R"},"calls":[]},
 {"name":"jobs/monthly/tdnet_monthly_r2.py","kind":"job","domain":"monthly","rw":{"stocks":"R"},"calls":[]},
 {"name":"jobs/ops/rebuild_daily_prices.py","kind":"job","domain":"common","rw":{"daily_prices":"W"},"calls":[]},
 {"name":"jobs/supply/material_stats.py","kind":"job","domain":"supply","rw":{"material_monthly":"W","material_trade_country":"W"},"calls":[]},

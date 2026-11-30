@@ -1,21 +1,3 @@
-"""取り込み済みの有報・半期報・四半期報・短信 XBRL の表示リンクを ZIP から埋める（KAB-463）。
-
-cron には載せない（過去分を 1 回流すだけ。新しい書類は取り込みが書く）。設計は docs/jobs/xbrl.md「過去の書類の表示リンクを埋める」。
-新しい提出から 1 件ずつ commit するので、止めても続きから進む。
-EDINET の ZIP は app/edinet/archive.py download。手元に無く退避の記録があれば OneDrive、記録が無ければ EDINET。
-EDINET から取った ZIP は data/edinet に残り、翌朝 backup_data が OneDrive へ移す。
-
-使い方:
-  python jobs/xbrl/xbrl_presentation.py --dry-run
-  python jobs/xbrl/xbrl_presentation.py --source tdnet --batch 500
-  python jobs/xbrl/xbrl_presentation.py --source edinet --limit 3000 --batch 200 --sleep 1
-  python jobs/xbrl/xbrl_presentation.py --source edinet --local-only --batch 500
-  python jobs/xbrl/xbrl_presentation.py --archived-only --limit 50 --batch 10
-  python jobs/xbrl/xbrl_presentation.py --archived-only --offsite-chunk 2000 --batch 500
-  python jobs/xbrl/xbrl_presentation.py --code 7203 --code 6758
-  python jobs/xbrl/xbrl_presentation.py --redo-flat --dry-run
-  python jobs/xbrl/xbrl_presentation.py --redo-flat --source edinet --local-only --batch 500
-"""
 from __future__ import annotations
 
 import argparse

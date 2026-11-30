@@ -1,11 +1,3 @@
-"""条件ごとの作業フォルダ（<root>/cond_<X>/）を作る。中身はコピー（シンボリックリンクは外を指すので使わない）。
-
-  .venv/bin/python analyzer/agent_forecast/build_conditions.py --target targets/6036_FY2026Q4.json
-
-<root>/raw/ の financials.json・monthly_pdf/・briefing_pdf/・monthly_api/ を先に作っておく。
-月次 API のスナップショットは <root>/mcp/ に置き、cond_<X>/ の外から MCP サーバーが読む。
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -14,7 +6,6 @@ import shutil
 
 from common import HERE, jp_date, load_target, root_of, target_args
 
-# 条件 -> 渡すもの。financials は全条件に入れる
 CONDITIONS: dict[str, dict[str, bool]] = {
     "A": {"monthly_pdf": False, "monthly_api": False, "briefing": False},
     "B": {"monthly_pdf": True, "monthly_api": False, "briefing": False},
@@ -85,7 +76,6 @@ def main() -> None:
             shutil.copytree(raw / "briefing_pdf", data / "briefing_pdf")
         (cond / "README.md").write_text(readme(t, spec, fin_source))
 
-        # MCP の設定は作業フォルダの外に置く（エージェントに読ませる必要がない）
         servers = {}
         if spec["monthly_api"]:
             servers["monthly"] = {"command": "python3", "args": [str(mcp_dir / "monthly_mcp.py"), str(mcp_dir / "snapshot")]}

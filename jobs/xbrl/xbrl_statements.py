@@ -1,9 +1,3 @@
-"""短信 XBRL から statements の行を作る（KAB-383。app/xbrl/statements.py）。
-
-使い方:
-  python jobs/xbrl/xbrl_statements.py
-  python jobs/xbrl/xbrl_statements.py --since 2026-08-01
-"""
 from __future__ import annotations
 
 import argparse

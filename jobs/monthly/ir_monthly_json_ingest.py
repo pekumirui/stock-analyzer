@@ -1,16 +1,3 @@
-"""IR の公開 JSON を monthly ingest して loopback POST する。
-
-使い方:
-  python jobs/monthly/ir_monthly_json_ingest.py --json tests/monthly/testdata/7649_monthlyreport.json --dry-run
-  python jobs/monthly/ir_monthly_json_ingest.py --code 7649 --dry-run
-  python jobs/monthly/ir_monthly_json_ingest.py --code 7649
-
-対象とフィールドの正本は config/monthly/ir_monthly_json.json。
-year は送らない。値の無い月は送らない（null で既存セルを消さない）。
-銘柄クラスは作らない。HTML ingest のレジストリには混ぜない。
-
-VPS cron (JST, with ir_monthly_html_ingest.py): 10:30 / 16:30
-"""
 from __future__ import annotations
 
 import argparse
@@ -171,7 +158,6 @@ def spec_for(code: str, path: str | None = None) -> IssuerJsonSpec:
 
 
 def calendar_year(year: int, month: int) -> int:
-    """JSON year は HTML data-year（暦年）。2027年2月期の3月は year=2026 month=3。"""
     if not 1 <= month <= 12:
         raise ValueError(f"invalid month: {month}")
     if not 1900 <= year <= 2100:
@@ -184,7 +170,6 @@ def fiscal_start_month(fy_end_month: int) -> int:
 
 
 def fy_start_year(year: int, month: int, fy_end_month: int) -> int:
-    """暦年月が属する会計年度の期首年（2月期末なら3月の年）。"""
     start = fiscal_start_month(fy_end_month)
     if month >= start:
         return year
@@ -376,7 +361,6 @@ def fetch_payload(url: str, *, getter: Callable[[str], bytes] = http_get) -> dic
 
 
 def _row_values_without_nulls(months: Sequence[int], values_raw: Any) -> dict[str, float]:
-    """null は既存セルを消すので送らない。months に重複が無いとき {月: 値}。"""
     if isinstance(values_raw, dict):
         out: dict[str, float] = {}
         for key, val in values_raw.items():

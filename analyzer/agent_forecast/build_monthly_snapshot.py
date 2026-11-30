@@ -1,8 +1,3 @@
-"""月次 API（/api/v1/tables）の応答を、設定の monthly_api_range の月だけに切って保存する。範囲外の月は null。
-
-  .venv/bin/python analyzer/agent_forecast/build_monthly_snapshot.py --target targets/6036_FY2026Q4.json
-"""
-
 from __future__ import annotations
 
 import argparse

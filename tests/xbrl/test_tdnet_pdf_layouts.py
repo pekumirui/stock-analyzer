@@ -1,7 +1,3 @@
-"""短信 PDF の HTML の読み取りで、実データで間違えた並び（KAB-173）。空 DB も IR BANK も使わない。
-
-どれも ZIP / J-Quants と突き合わせて値が違った（または取れなかった）回の形を、<text> の座標だけで作り直したもの。
-"""
 from __future__ import annotations
 
 import html
@@ -61,7 +57,6 @@ def _values(pkg) -> set[Decimal]:
 
 
 def test_current_first_bs_with_change_column() -> None:
-    """伊藤忠: 当期が左、前期末が中、増減額が右。見出しは数値の中央にあり、右端に重ならない。"""
     parts = [
         _text(55, 69, "（２）要約四半期連結財政状態計算書", 180),
         _text(55, 96, "（単位：百万円）", 80),
@@ -81,7 +76,6 @@ def test_current_first_bs_with_change_column() -> None:
 
 
 def test_two_line_running_head_and_page_number_are_not_headers() -> None:
-    """香陵住販: 2 行の柱（銘柄名(コード) / 期 題名）とページ番号が、続きのページの列見出しに入る。"""
     def head(page: int) -> list[str]:
         return [
             _text(424, 25, "香陵住販株式会社(3495)", 99),
@@ -89,7 +83,6 @@ def test_two_line_running_head_and_page_number_are_not_headers() -> None:
             _text(280, 800, f"- {page} -", 20),
         ]
 
-    # 見出しは列の中央（前期 353–398、当期 478–523）。
     cols = [
         _text(341, 104, "前連結会計年度", 70), _text(450, 104, "当第３四半期連結会計期間", 100),
         _text(335, 116, "(2025年９月30日)", 80), _text(460, 116, "(2026年６月30日)", 80),
@@ -118,7 +111,6 @@ def test_two_line_running_head_and_page_number_are_not_headers() -> None:
 
 
 def test_segment_pl_is_not_the_pl() -> None:
-    """トヨタ: 「自動車等セグメントと金融セグメントを区分した連結損益計算書」を本表と取り違えない。"""
     cols = [_text(330, 110, "前連結会計年度", 70), _text(440, 110, "当連結会計年度", 70)]
     pl = [
         _text(60, 66, "２．連結損益計算書及び連結包括利益計算書", 220),
@@ -148,7 +140,6 @@ def test_segment_pl_is_not_the_pl() -> None:
 
 
 def test_forecast_and_quarter_only_columns_are_not_statement_values() -> None:
-    """東京海上・トレンドマイクロ: 本表の後ろの「業績予想の修正」表と、3 か月だけの表を本表の値にしない。"""
     parts = [
         _text(56, 66, "（２）中間連結損益計算書", 120),
         _text(450, 78, "（単位：百万円）", 70),
@@ -203,7 +194,6 @@ def _forecast_page(rows: list[str]) -> list[str]:
 
 
 def test_range_forecast_three_line_layouts() -> None:
-    """レンジ予想は 3 行。「下限 / ～ / 上限」「下限～ / ダッシュ / 上限」「下限 / 行名 / ～上限」の 3 通り。"""
     layouts = {
         "tilde-line": [
             _cell(170, 707, "57,823", 30), _cell(260, 707, "11,500", 30),
@@ -235,10 +225,6 @@ def test_range_forecast_three_line_layouts() -> None:
 
 
 def test_kab245_dividend_yen_paren_year_end_is_per_share() -> None:
-    """KAB-245: 親見出し「年間配当金（円）」が期末列だけに付き、単位の注記が無い。
-
-    期末 46 / 前回期末 40 は 1 株当たり。隣の「配当金総額（百万円）」は百万円のまま。
-    """
     parts = [
         _text(184, 40, "配当予想の修正（増配）に関するお知らせ", 228),
         _text(71, 70, "１．修正の内容", 77),
@@ -287,8 +273,6 @@ def test_kab245_dividend_yen_paren_year_end_is_per_share() -> None:
 
 
 def test_dividends_are_solo_and_keep_their_slots() -> None:
-    """配当は単体の値（ZIP と同じ）。ダッシュだけの「第１四半期末」の列も残し、見出しが隣へ寄らない。
-    単体の配当の context が、連結の本表の context を奪わない。"""
     parts = [
         _text(55, 518, "２．配当の状況", 60),
         _text(323, 531, "年間配当金", 50),
@@ -320,7 +304,6 @@ def test_dividends_are_solo_and_keep_their_slots() -> None:
 
 
 def test_toc_page_numbers_are_not_summary_values() -> None:
-    """業績予想の表の下（次のページ）の目次のページ番号を、予想の列の値にしない。"""
     page1 = _forecast_page([
         _text(88, 707, "通期", 20), _cell(170, 707, "4,500", 30), _cell(260, 707, "450", 30),
     ])
@@ -335,7 +318,6 @@ def test_toc_page_numbers_are_not_summary_values() -> None:
 
 
 def test_negative_numbers_shifted_right_stay_in_one_column() -> None:
-    """JT: △ の数値だけ右端が 4pt ずれる。1 列を 2 列に割ると前期・当期が 2 つずつになり、表ごと捨てていた。"""
     parts = [
         _text(56, 66, "（２）要約中間連結損益計算書", 140),
         _text(450, 78, "（単位：百万円）", 70),
@@ -354,6 +336,5 @@ def test_negative_numbers_shifted_right_stay_in_one_column() -> None:
     )
     facts = _facts(read_tdnet_pdf(_pages(parts), d))
     assert facts[("売上収益", "CurrentAccumulatedQ2Duration")] == MILLION * 1986070
-    # IFRS の費用の △ は ZIP に合わせて正
     assert facts[("売上原価", "CurrentAccumulatedQ2Duration")] == MILLION * 816081
     assert facts[("売上総利益", "CurrentAccumulatedQ2Duration")] == MILLION * 1169988

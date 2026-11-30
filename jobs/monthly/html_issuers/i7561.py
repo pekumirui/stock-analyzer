@@ -1,4 +1,3 @@
-"""ハークスレイ。ほっかほっか亭と店舗流通ネットの両方に接頭辞を付ける。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._branded import parse_branded

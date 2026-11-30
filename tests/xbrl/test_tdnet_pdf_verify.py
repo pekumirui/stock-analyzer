@@ -1,4 +1,3 @@
-"""ZIP と PDF の突き合わせヘルパ（KAB-173）。IR BANK も本番 stock.db も呼ばない。"""
 from __future__ import annotations
 
 from datetime import date
@@ -87,7 +86,6 @@ def test_fy_start_from_twentieth() -> None:
 
 
 def test_submitted_at_prefers_statement_not_disclosure_no(tmp_path: Path) -> None:
-    """KAB-219: 135A の ZIP 名は 20261014、開示番号の先頭は 20260831。"""
     zip_path = tmp_path / "20261014_135A_第2四半期決算短信_081220260831528808.zip"
     zip_path.write_bytes(b"x")
     st = SimpleNamespace(disclosed_date=date(2026, 10, 14), disclosed_time="16:15:00")
@@ -102,7 +100,6 @@ def test_submitted_at_prefers_statement_not_disclosure_no(tmp_path: Path) -> Non
 
 
 def test_has_complete_dates_skips_zip_overwrite() -> None:
-    """KAB-219: J-Quants の日付がある statements は ZIP の誤った期末で上書きしない。"""
     complete = SimpleNamespace(
         period_start=date(2026, 3, 1),
         period_end=date(2026, 8, 31),

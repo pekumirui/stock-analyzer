@@ -1,4 +1,3 @@
-"""一覧表（決算速報・スクリーナー・ランキング・大量保有報告書）が table.sheet を共有し、スマホ幅に収まる（KAB-196 / KAB-197 / KAB-270）。"""
 from __future__ import annotations
 
 import re
@@ -107,7 +106,6 @@ def test_screener_table_matches_sheet() -> None:
 
 
 def test_fin_perf_news_use_sheet() -> None:
-    """決算表・銘柄パフォーマンス・銘柄ニュースは table.sheet（KAB-274）。"""
     html = (ROOT / "static/index.html").read_text(encoding="utf-8")
     css = (ROOT / "static/css/app.css").read_text(encoding="utf-8")
     for tid in ("cum-tbl", "q-tbl", "prog-tbl", "rev-tbl",

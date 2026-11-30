@@ -1,7 +1,3 @@
-"""ICANN の TLD（publicsuffix.org の単一ラベル。2026-11-02 取得）。
-
-ホストの末尾ラベルがここに無い URL は途中で切れているものとして捨てる。
-"""
 TLDS = frozenset({
     "aaa", "aarp", "abb", "abbott", "abbvie", "abc", "able", "abogado", "abudhabi", "ac",
     "academy", "accenture", "accountant", "accountants", "aco", "actor", "ad", "ads",

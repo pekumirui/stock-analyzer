@@ -1,4 +1,3 @@
-"""ＮＳＤ。当期の単月。前期の埋まった表は採らない。"""
 from __future__ import annotations
 
 import re
@@ -21,7 +20,6 @@ def _compact(text: str) -> str:
 
 
 def _keep_rows(rows: list[dict]) -> list[dict]:
-    """売上高(百万円)はそのまま。増減率は売上高(前期比)。前期比(百万円)は落とす。"""
     out: list[dict] = []
     for row in rows:
         el = str(row.get('element') or '')

@@ -1,4 +1,3 @@
-// スマホ端末だけページ末尾に「PC版を表示」。viewport を width=1280 にして PC レイアウトにする。
 const VIEW_MODE_KEY = "ui.pcView";
 const VIEW_MODE_PC = "width=1280";
 const VIEW_MODE_PHONE = "width=device-width, initial-scale=1.0";

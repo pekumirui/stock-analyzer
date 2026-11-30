@@ -1,17 +1,3 @@
-"""決算説明資料を Claude の Message Batches API で読み、briefing_pages / briefing_facts に書く（KAB-349）。
-
-使い方:
-  python jobs/market/briefing_extract.py submit --code 6857 --dry-run   # 出す依頼の数だけ見る
-  python jobs/market/briefing_extract.py submit --code 6857
-  python jobs/market/briefing_extract.py submit --limit 50              # 新しい開示から 50 冊
-  python jobs/market/briefing_extract.py collect                       # 終わった Batch を書く（何度でも）
-  python jobs/market/briefing_extract.py status
-
-ANTHROPIC_API_KEY が要る（従量課金）。Batch は通常の半額で、終わるまで最長 24 時間（多くは 1 時間以内）。
-submit と collect は別に回す（cron はまだ置かない）。表はデプロイの jobs/migrate.py が作る。
-PDF は open_briefing で開く。手元は data/briefing（SHARE_ROOT があればその下）。
-storage=onedrive は rclone で一時ファイルにして読み、data/briefing には戻さない。
-"""
 from __future__ import annotations
 
 import argparse
@@ -50,7 +36,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def make_client():
-    import anthropic  # 本番の依存。テストは偽のクライアントを渡すので import しない
+    import anthropic
 
     return anthropic.Anthropic()
 

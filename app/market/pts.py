@@ -1,9 +1,3 @@
-"""株探の PTS ナイトタイムセッション ランキングを取って pts_snapshots に残す。
-
-株価は 15 分ディレイ。ランキングは通常取引の終値との比較で、見出しの「通常取引 16日終値」が
-比べている営業日。夕方の開始前や休日は前のセッションのまま出るので、取得日ではなく見出しの日で
-session_date を決める。同じセッション・同じ「HH:MM現在」をもう持っていれば書かない。
-"""
 from __future__ import annotations
 
 import re
@@ -23,7 +17,7 @@ RANKINGS = {
     "night_down": "pts_night_price_decrease",
     "night_volume": "pts_night_volume_ranking",
 }
-MAX_PAGES = 5      # 1 ページ 15 銘柄。1 ランキング 75 銘柄まで
+MAX_PAGES = 5
 PAUSE_S = 3.0
 JST = timezone(timedelta(hours=9))
 USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -35,8 +29,6 @@ _AS_OF_RE = re.compile(r"<li>\s*(\d{1,2}:\d{2})現在\s*</li>")
 
 
 class _Rows(HTMLParser):
-    """<tr> ごとにセルの文字と、行の最初の /stock/?code= を集める。"""
-
     def __init__(self):
         super().__init__()
         self.rows: list[tuple[str | None, list[str]]] = []
@@ -76,13 +68,12 @@ def _num(text: str) -> float | None:
 
 
 def parse_page(html: str) -> list[dict]:
-    """ランキング表の行。列は コード, 銘柄名, 市場, (アイコン2), 終値, PTS株価, 前日比, 前日比%, 出来高, PER, PBR, 利回り。"""
     p = _Rows()
     p.feed(html)
     out = []
     for code4, cells in p.rows:
         if not code4 or not cells or cells[0] != code4:
-            continue  # 指数の帯など、コード列で始まらない行
+            continue
         vals = [c for c in cells[1:] if c]
         if len(vals) < 7:
             continue
@@ -109,7 +100,6 @@ def page_as_of(html: str) -> str | None:
 
 
 def session_date_for(day: int, today: date) -> date:
-    """見出しの「D日終値」の D を、today 以前で一番近いその日付にする。"""
     y, m = today.year, today.month
     for _ in range(3):
         try:
@@ -130,7 +120,6 @@ def fetch_page(http: httpx.Client, slug: str, page: int) -> str:
 
 def fetch_ranking(http: httpx.Client, slug: str, first: str, *, max_pages: int = MAX_PAGES,
                   pause: float = PAUSE_S) -> list[dict]:
-    """1 ページ目の HTML から始めて、ページを送って行を集める。"""
     out: list[dict] = []
     seen: set[str] = set()
     for page in range(1, max_pages + 1):
@@ -139,7 +128,7 @@ def fetch_ranking(http: httpx.Client, slug: str, first: str, *, max_pages: int =
         html = first if page == 1 else fetch_page(http, slug, page)
         rows = [x for x in parse_page(html) if x["code"] not in seen]
         if not rows:
-            break  # 最終ページの先、またはページ送りが効かず同じ中身
+            break
         seen.update(x["code"] for x in rows)
         out.extend(rows)
     return out
@@ -153,7 +142,6 @@ def has_snapshot(db: Session, ranking: str, session_date: date, as_of: str | Non
 
 def save_snapshot(db: Session, ranking: str, rows: list[dict], *, fetched_at: datetime,
                   session_date: date, as_of: str | None) -> int:
-    """同じセッションで同じ as_of を持っていれば書かず 0 を返す。"""
     if has_snapshot(db, ranking, session_date, as_of):
         return 0
     recs = [{"fetched_at": fetched_at, "ranking": ranking, "code": x["code"],
@@ -168,7 +156,6 @@ def save_snapshot(db: Session, ranking: str, rows: list[dict], *, fetched_at: da
 
 def snapshot_all(db: Session, http: httpx.Client, *, now: datetime | None = None,
                  pause: float = PAUSE_S) -> dict[str, int]:
-    """3 ランキングを取って書く。戻り値はランキングごとの書いた行数（-1 は取得失敗）。"""
     now = (now or datetime.now(JST)).astimezone(JST)
     fetched_at = now.replace(tzinfo=None, microsecond=0)
     stats: dict[str, int] = {}
@@ -205,7 +192,6 @@ def client() -> httpx.Client:
 
 
 def latest_by_code(db: Session, session_date: date, codes) -> dict[str, dict]:
-    """そのセッションで、どれかのランキングに載った銘柄の最新の取得。載らない銘柄はキーが無い。"""
     codes = list(codes)
     if not codes:
         return {}

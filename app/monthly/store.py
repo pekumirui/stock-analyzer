@@ -1,4 +1,3 @@
-"""月次の行（element）の付け替え・削除・統合。API の書き込みと付け替えジョブが使う。"""
 import re
 import unicodedata
 from datetime import datetime
@@ -15,7 +14,6 @@ SOURCE_VIAS = frozenset({"api", "doc", "ir_html", "ir_json", "ir_xls", "legacy"}
 def record_element_source(
     db, code: str, year: int, source_label: str, unit: str, element: str, via: str,
 ) -> None:
-    """送られてきたままの行名と、それが当たった保存名を残す。既にあれば保存名と最終受信だけ更新。"""
     if via not in SOURCE_VIAS:
         raise ValueError(f"unknown via: {via!r}")
     now = datetime.now(_JST).replace(tzinfo=None)
@@ -43,7 +41,6 @@ def _norm_element_name(element: str) -> str:
 
 
 def remap_monthly_elements(db, code: str, year: int, mapping: dict[str, str]) -> None:
-    """複合PKの element 名を対応表で付け替える。入れ替え・循環もそのまま。"""
     if not mapping:
         return
     olds = list(mapping)
@@ -82,7 +79,6 @@ def remap_monthly_elements(db, code: str, year: int, mapping: dict[str, str]) ->
 def rename_monthly_element(
     db, code: str, year: int, old: str, new: str, *, strict: bool = False,
 ) -> None:
-    """複合PKの element 名を変える。先に values、無い正規名はコピーしてから短い行を消す。"""
     if old == new:
         return
     src = db.get(MonthlyElement, (code, year, old))
@@ -108,7 +104,6 @@ def rename_monthly_element(
 
 
 def delete_monthly_element(db, code: str, year: int, element: str) -> None:
-    """行と値を消す。表自体は残す。"""
     src = db.get(MonthlyElement, (code, year, element))
     if src is None:
         return
@@ -124,11 +119,6 @@ def delete_monthly_element(db, code: str, year: int, element: str) -> None:
 def merge_monthly_element_into(
     db, src: MonthlyElement, dst: MonthlyElement, *, strict: bool = False,
 ) -> list[dict]:
-    """短い行の値を正規名へ。欠損は埋める。両方非NULLで不一致なら正規名を残して報告。
-
-    strict=True は書き込み経路。衝突があれば src を消さず 409。
-    strict=False は init_db の既存重複掃除。衝突を返して dst を残す。
-    """
     if src is dst or (
         src.code == dst.code and src.year == dst.year and src.element == dst.element
     ):

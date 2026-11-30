@@ -21,14 +21,13 @@ from report import CSS, esc, page_images, render_facts
 
 
 def load_side(template, deck, page, text):
-    """1 ページ分の結果 {title, summary, facts, error?} を返す。ファイルが無ければ None。"""
     path = pathlib.Path(template.format(deck=deck, page=page))
     if not path.exists():
         return None
     obj = json.loads(path.read_text())
-    if "pages" in obj:  # app.py の 1 冊分の出力
+    if "pages" in obj:
         return next((p for p in obj["pages"] if p["page"] == page), None)
-    try:  # 1 ページ分の生 JSON
+    try:
         return d.verify({"text": text}, obj)
     except Exception as e:
         return {"error": f"{type(e).__name__}: {e}"}

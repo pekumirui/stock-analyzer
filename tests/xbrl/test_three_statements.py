@@ -1,4 +1,3 @@
-"""財務3表: 有報・短信 XBRL・短信 PDF を要素でそろえて 1 枚の表にする（docs/jobs/xbrl.md「財務3表」）。"""
 from __future__ import annotations
 
 import json
@@ -1419,7 +1418,6 @@ def test_parts_cf_and_pl() -> None:
 
 
 def _tree_items(text: str, ifrs: bool = False) -> list[list]:
-    """1 行 1 要素。字下げ 2 つで 1 段。見出しは `要素=表示名` で表示名を付ける。"""
     out = []
     for line in text.strip("\n").splitlines():
         name, _, label = line.strip().partition("=")
@@ -1435,7 +1433,6 @@ def nested(text: str, statement: str = "BS", ifrs: bool = False) -> dict[str, tu
 
 
 def shown(text: str, statement: str = "BS") -> dict[str, tuple]:
-    """要素 → (見出しの表示名の道筋, 字下げ)。"""
     return {k: (tuple(n for _, n in p.heads), p.indent) for k, p in fst._role_parts(_tree_items(text), statement, False).items()}
 
 

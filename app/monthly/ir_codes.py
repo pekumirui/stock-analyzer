@@ -1,4 +1,3 @@
-"""config/monthly/ir_monthly.json の銘柄コード。URL は出さない。"""
 from __future__ import annotations
 
 import json
@@ -11,7 +10,6 @@ _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}$")
 
 
 def load_ir_monthly_codes(path: Path | None = None) -> list[str]:
-    """issuers と html の code を 4 桁のまま、ファイル順で重複なく返す。"""
     src = IR_MONTHLY_PATH if path is None else path
     raw = json.loads(src.read_text(encoding="utf-8"))
     blocks: list = []

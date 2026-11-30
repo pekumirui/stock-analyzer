@@ -1,16 +1,3 @@
-"""TDnet の XBRL ZIP を data/xbrl へ保存する。
-
-使い方:
-  python jobs/xbrl/tdnet_xbrl_r2.py 1
-  python jobs/xbrl/tdnet_xbrl_r2.py 30 --dest /tmp/xbrl
-
-N は今日(JST)から遡る日数（当日を含む）。ネットワークはテストから差し替える。
-
-skip の正本は dest/manifest/{YYYY-MM-DD}.jsonl の xbrl_id。ファイル名や .part は skip に使わない。
-マスタ無し・インフラは落とさず _unmatched/ へ置く（TDnet の約30日保持）。
-一覧は TDnet の開示一覧の XBRL 列（jobs/_tdnet.py。KAB-294）。
-ZIP URL は list の url_xbrl、または .zip の document_url。取れなければその開示は skip する。
-"""
 from __future__ import annotations
 
 import argparse
@@ -61,7 +48,6 @@ _INBS_ZIP_RE = re.compile(r"/inbs/([0-9A-Za-z]+)\.zip", re.I)
 _ZIP_NAME_RE = re.compile(r"([0-9A-Za-z]+)\.zip(?:\?|$)", re.I)
 _NON_SQLITE_UNMATCHED = "warn stocks db not sqlite; infra unmatched uses company_name only"
 
-# Infra funds share ProdCat 013/022 with REITs; J-Quants has no dedicated category.
 INFRA_FUND_PRODUCT_CATEGORIES = ("013", "022")
 INFRA_FUND_NAME_NEEDLE = "インフラ"
 INFRA_FUND_FALLBACK_NEEDLE = "インフラ投資法人"
@@ -92,7 +78,6 @@ def should_skip_infra_fund(
     stock_name: str | None,
     company_name: str | None = None,
 ) -> bool:
-    """インフラファンドか。REIT 全除外や 011 は対象外。"""
     cat = (product_category or "").strip()
     names = (stock_name or "", company_name or "")
     has_infra = any(INFRA_FUND_NAME_NEEDLE in n for n in names)
@@ -108,12 +93,6 @@ def unmatched_reason(
     company_name: str | None,
     stock_map: Mapping[str, tuple[str | None, str | None]],
 ) -> str | None:
-    """保存先を _unmatched にする理由。None なら通常の {code4}/。
-
-    戻りは "unknown-stock" | "infra-fund" | None。ダウンロードはどちらでも行う。
-    stock_map が空なら unknown-stock 判定はしない。インフラは空 map でも
-    company_name フォールバックする。
-    """
     jq = jq_lookup_code(company_code)
     if stock_map and jq not in stock_map:
         return "unknown-stock"
@@ -152,7 +131,6 @@ def load_stock_product_map(
     repo_root: Path | None = None,
     db_path: Path | None = None,
 ) -> dict[str, tuple[str | None, str | None]]:
-    """XBRL の非 sqlite 警告だけ月次と違う。中身は _r2common。"""
     return _load_stock_product_map(
         environ=environ,
         dotenv_path=dotenv_path,
@@ -220,7 +198,6 @@ def part_path(final: Path) -> Path:
 
 
 def tdnet_xbrl_id(url: str) -> str | None:
-    """TDnet の inbs ZIP ID。"""
     if not url:
         return None
     m = _INBS_ZIP_RE.search(url)
@@ -241,7 +218,6 @@ def xbrl_id_from_record(rec: Mapping[str, object]) -> str | None:
 
 
 def http_get(url: str, timeout: float = HTTP_TIMEOUT) -> bytes:
-    """このジョブの識別 UA。403 と AIA は _r2common.http_get。"""
     return _http_get(url, timeout=timeout, user_agent=USER_AGENT)
 
 
@@ -250,7 +226,6 @@ def fetch_xbrl_records(
     end: date,
     get: Callable[[str], bytes] | None = None,
 ) -> list[dict]:
-    """TDnet の開示一覧から XBRL 列のある行を取る（jobs/_tdnet.py。404 の日は飛ばす）。"""
     getter = http_get if get is None else get
     out = [r for r in tdnet_list.fetch_days(start, end, getter, SLEEP_SEC) if r.get("url_xbrl")]
     rows: list[dict] = []
@@ -273,7 +248,6 @@ def fetch_xbrl_records(
 
 
 def validate_zip(path: Path) -> None:
-    """ZipFile.testzip() が None なら OK。壊れていれば ValueError。"""
     try:
         with zipfile.ZipFile(path) as zf:
             bad = zf.testzip()
@@ -284,10 +258,6 @@ def validate_zip(path: Path) -> None:
 
 
 def save_zip_bytes(data: bytes, dest: Path) -> int:
-    """bytes を dest.name.zip.part に書き、testzip 成功後に dest へ replace。
-
-    壊れていれば .part を消し、最終名には置かない。
-    """
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = part_path(dest)
     try:

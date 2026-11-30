@@ -1,4 +1,3 @@
-"""IR BANK の TDnet PDF → HTML → tdnet_pdf_documents（KAB-164）: 変換・対象の選び方・取込・API。"""
 from __future__ import annotations
 
 import gzip
@@ -15,7 +14,6 @@ from app.xbrl.pdf.convert import CONVERTER, convert_pdf, utf8_safe
 
 
 def make_pdf(title: str = "Financial Results FY2025", value: str = "1,234") -> bytes:
-    """Helvetica の文字 2 行と、網掛けの四角 1 つだけの PDF。"""
     content = (
         f"0.8 g 50 700 200 20 re f 0 g 0.5 w 50 650 m 250 650 l S "
         f"BT /F1 14 Tf 50 750 Td ({title}) Tj ET BT /F1 10 Tf 60 705 Td ({value}) Tj ET"
@@ -89,7 +87,6 @@ def test_tiny_text_flags_text_squashed_by_the_old_font_size() -> None:
 
 
 def test_convert_pdf_joins_surrogate_pairs() -> None:
-    """ToUnicode が BMP の外（𠮷）なら pdfium はサロゲート 2 つで返す。1 字に戻し、組にならないものは U+FFFD（KAB-169）。"""
     cmap = (
         b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def "
         b"1 begincodespacerange <00> <FF> endcodespacerange "
@@ -111,7 +108,6 @@ def test_convert_pdf_joins_surrogate_pairs() -> None:
 
 
 def test_utf8_safe_replaces_only_surrogates() -> None:
-    """strict の encode は落ち、replace は ASCII '?' になる。U+FFFD 1 字にして本文と補助面は残す（KAB-210）。"""
     body = "配当予想の修正" + "\ud800" + "に関するお知らせ" + "\U00020bb7" + ("本文" * 400)
     try:
         body.encode("utf-8")
@@ -135,7 +131,6 @@ def test_utf8_safe_replaces_only_surrogates() -> None:
 
 
 def test_ingest_one_saves_html_with_lone_surrogates(monkeypatch) -> None:
-    """抽出漏れのサロゲートが本文に残っても、保存時に U+FFFD にして UTF-8 で書ける（KAB-210）。"""
     db = SessionLocal()
     try:
         db.add(Stock(code="77770", name="サロゲート工業", market="プライム", sector33="情報・通信業"))
@@ -177,14 +172,13 @@ def test_ingest_one_saves_html_with_lone_surrogates(monkeypatch) -> None:
 
 
 def test_remaining_is_unprocessed_not_failed() -> None:
-    """remaining は実行後の targets()。failed にした回は含まない（KAB-210）。"""
     db = SessionLocal()
     try:
         db.add(Stock(code="88880", name="残件工業", market="プライム", sector33="情報・通信業"))
         for no, d in [
-            ("20260101000011", date(2026, 1, 1)),  # ok
-            ("20250101000012", date(2025, 1, 1)),  # 壊れた PDF → failed
-            ("20240101000013", date(2024, 1, 1)),  # limit で未着手
+            ("20260101000011", date(2026, 1, 1)),
+            ("20250101000012", date(2025, 1, 1)),
+            ("20240101000013", date(2024, 1, 1)),
         ]:
             db.add(Statement(
                 disclosure_no=no, code="88880", disclosed_date=d, disclosed_time="15:30:00",
@@ -213,7 +207,6 @@ def test_remaining_is_unprocessed_not_failed() -> None:
 
 
 def test_fetch_pdf_rejects_truncated_linearized() -> None:
-    """IR BANK の PDF が途中で切れている（/Linearized の /L より短い）なら failed にする（KAB-169。20260212556420）。"""
     head = b"%PDF-1.4\r%\xe2\xe3\xcf\xd3\r\n92 0 obj\r\n<</Linearized 1/L 277188/H [ 1066 307]/O 94/E 106362/N 11/T 275228>>\r\nendobj\r\n"
     body = head + b"x" * 1000
 
@@ -227,7 +220,6 @@ def test_fetch_pdf_rejects_truncated_linearized() -> None:
             assert "truncated" in str(exc) and "277188" in str(exc)
         else:
             raise AssertionError("truncated pdf was accepted")
-    # 長さが /L 以上なら通す（後ろに追記された PDF もある）
     full = head + b"x" * (277188 - len(head))
     with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=full))) as client:
         assert ingest.fetch_pdf(client, "20260212556420") == full
@@ -236,11 +228,11 @@ def test_fetch_pdf_rejects_truncated_linearized() -> None:
 def _seed(db) -> None:
     db.add(Stock(code="99990", name="テスト工業", market="プライム", sector33="金属製品"))
     for no, d in [
-        ("20260101000001", date(2026, 1, 1)),   # XBRL の HTML がある → 飛ばす
-        ("20250101000002", date(2025, 1, 1)),   # 取る
-        ("20240101000003", date(2024, 1, 1)),   # 404 → missing
-        ("20230101000004", date(2023, 1, 1)),   # 429 → ここで止まる
-        ("20220101000005", date(2022, 1, 1)),   # failed 済み → 既定では飛ばす
+        ("20260101000001", date(2026, 1, 1)),
+        ("20250101000002", date(2025, 1, 1)),
+        ("20240101000003", date(2024, 1, 1)),
+        ("20230101000004", date(2023, 1, 1)),
+        ("20220101000005", date(2022, 1, 1)),
     ]:
         db.add(Statement(disclosure_no=no, code="99990", disclosed_date=d, disclosed_time="15:30:00",
                          type_of_document="FYFinancialStatements_Consolidated_JP"))
@@ -350,7 +342,6 @@ def test_cli_requires_code_or_all(capsys) -> None:
 
 
 def test_cli_does_not_create_tables() -> None:
-    """表はデプロイの migrate が作る。ツールは作らず、無ければ落ちる（KAB-165）。"""
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[2] / "jobs/xbrl/tdnet_pdf_ingest.py").read_text(encoding="utf-8")

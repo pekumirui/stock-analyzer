@@ -1,14 +1,3 @@
-"""EDINET 書類一覧（type=2）→ edinet_documents。EDINET_API_KEY が要る。
-
-使い方:
-  python jobs/edinet/edinet_documents.py                         # 直近 7 日の未確定の日（cron）
-  python jobs/edinet/edinet_documents.py --from 2025-06-01 --to 2025-06-30
-  python jobs/edinet/edinet_documents.py --backfill-years 5      # 5 年前〜今日。確定済みの日は飛ばす
-  python jobs/edinet/edinet_documents.py --from 2025-06-27 --to 2025-06-27 --force
-
-1 日 1 リクエスト（ラッパーの既定で 1 秒間隔）。確定済みの日は取り直さないので、途中で止めても続きから。
-設計は docs/jobs/edinet.md「書類一覧」。
-"""
 from __future__ import annotations
 
 import argparse

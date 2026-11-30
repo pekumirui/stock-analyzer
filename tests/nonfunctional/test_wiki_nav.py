@@ -1,4 +1,3 @@
-"""/app ナビの wiki リンク。公開 HTML には URL を出さない。"""
 from __future__ import annotations
 
 import os

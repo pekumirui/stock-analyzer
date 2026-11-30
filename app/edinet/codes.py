@@ -1,7 +1,3 @@
-"""EDINET コードリスト → edinet_filers、証券コードで stocks.edinet_code を付ける。
-
-設計は docs/jobs/edinet.md「提出者」。ラッパーは Python 3.11+ なので関数の中で import する。
-"""
 from __future__ import annotations
 
 import re
@@ -18,7 +14,6 @@ _LIST_DATE_RE = re.compile(r"(\d{4})年(\d{1,2})月(\d{1,2})日")
 
 
 def parse_list_date(payload: bytes) -> date | None:
-    """1 行目「ダウンロード実行日,2026年10月20日現在,…」の日付。読めなければ None。"""
     from app.edinet_wrapper.codelist import _zip_csv_text
 
     head = _zip_csv_text(payload).splitlines()[:1]
@@ -61,12 +56,6 @@ def ingest_code_list(db: Session, payload: bytes, now: datetime) -> int:
 
 
 def link_stocks(db: Session) -> dict:
-    """stocks.edinet_code を edinet_filers.sec_code から付け直す。
-
-    同じ証券コードに提出者が複数あるときは「上場」の行、次に list_date が新しい行。
-    5 桁目が 0 でない銘柄（優先株式など）は普通株（5 桁目 0）の提出者を付ける。
-    リストから外れた銘柄は NULL に戻す。TOKYO PRO MARKET は EDINET に出さないので数えない。
-    """
     filers = db.execute(
         select(EdinetFiler.sec_code, EdinetFiler.edinet_code, EdinetFiler.listed,
                EdinetFiler.list_date)

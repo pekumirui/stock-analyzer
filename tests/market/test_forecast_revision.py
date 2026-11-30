@@ -1,4 +1,3 @@
-"""決算速報一覧の通期営利予想の上方/下方と、既出期間の訂正。"""
 from __future__ import annotations
 
 import os

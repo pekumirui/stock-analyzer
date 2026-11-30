@@ -1,8 +1,3 @@
-"""KAB-238: 2 列にまたがる 1 語の見出しを金額列ごとに分ける。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。対象開示は golden HTML。
-表の左から伸びる期の見出し（7865 の第1四半期/第2四半期業績予想）は分割しない。
-"""
 from __future__ import annotations
 
 import gzip
@@ -79,7 +74,6 @@ def _golden(no: str) -> tuple[str, PdfDisclosure]:
 
 
 def _spanning_forecast_parts() -> list[str]:
-    """6268 20260430514688 の通期・中間予想。上段見出しが NP と EPS の 1 語。"""
     return [
         _text(55.7, 40.0, "3. 連結業績予想", 120.0),
         _text(379.7, 76.0, "親会社の所有者に基本的１株当たり", 144.0),
@@ -122,7 +116,6 @@ def _spanning_forecast_parts() -> list[str]:
 
 
 def test_kab238_parent_header_on_adjacent_columns_is_not_split() -> None:
-    """隣り合う配当列にまたがる「年間配当金」は分割せず、各列の親見出しのまま。"""
     parts = [
         _text(40.0, 40.0, "1. 配当の状況", 120.0),
         _text(160.0, 58.0, "年間配当金", 280.0),
@@ -152,7 +145,6 @@ def test_kab238_parent_header_on_adjacent_columns_is_not_split() -> None:
 
 
 def test_kab238_spanning_np_eps_header_splits_to_columns() -> None:
-    """％ 列を挟んだ 1 語の「親会社の所有者に基本的１株当たり」を NP 列と EPS 列に分ける。"""
     facts = _facts(read_tdnet_pdf(_pages(_spanning_forecast_parts()), _disclosure()))
     names = {name for name, _ref in facts}
     if "親会社の所有者に帰属する当期利益" not in names:
@@ -178,7 +170,6 @@ def test_kab238_spanning_np_eps_header_splits_to_columns() -> None:
 
 
 def test_kab238_nabtesco_1q_forecast_from_golden() -> None:
-    """20260430514688: 通期・中間の FNP / FEPS が J-Quants と一致する。"""
     html_text, d = _golden(KAB238)
     facts = _facts(read_tdnet_pdf(html_text, d))
     want = (
@@ -202,7 +193,6 @@ def _7865_forecast_table(
     *,
     heading: str,
 ) -> list[str]:
-    """7865 の予想表。行名側から ％ 列をまたいで伸びる期の見出し（座標は 20240229545849）。"""
     y0, y1, y2, y3, y4, y5 = 40.0, 52.0, 67.0, 72.0, 88.0, 100.0
     return [
         _text(55.7, y0, heading, 300.0),
@@ -246,7 +236,6 @@ def _forecast_op(facts: dict[tuple[str, str], object], *tokens: str):
 
 
 def test_kab238_quarter_forecast_caption_is_not_split() -> None:
-    """7865 FY: 「第１四半期業績予想（日付）」を列に割らず、営業利益の予想は Q1 のまま。"""
     parts = _7865_forecast_table(
         "2025年１月期第１四半期業績予想（2024年１月21日～2024年４月20日）",
         "第１四半期",
@@ -268,7 +257,6 @@ def test_kab238_quarter_forecast_caption_is_not_split() -> None:
 
 
 def test_kab238_h1_forecast_caption_is_not_split() -> None:
-    """7865 1Q: 「第２四半期業績予想（日付）」を列に割らず、営業利益の予想は H1 のまま。"""
     parts = _7865_forecast_table(
         "2024年１月期第２四半期業績予想（2023年１月21日～2023年７月20日）",
         "第２四半期(累計)",
@@ -290,7 +278,6 @@ def test_kab238_h1_forecast_caption_is_not_split() -> None:
 
 
 def test_kab238_7865_q1_forecast_stays_q1_from_golden() -> None:
-    """20240229545849: 単体の第1四半期営業利益予想は FY に落ちない。"""
     html_text, d = _golden("20240229545849")
     facts = _facts(read_tdnet_pdf(html_text, d))
     ops, q1 = _forecast_op(facts, "AccumulatedQ1", "NonConsolidated")
@@ -306,7 +293,6 @@ def test_kab238_7865_q1_forecast_stays_q1_from_golden() -> None:
 
 
 def test_kab238_jquants_fnp_feps_match() -> None:
-    """golden HTML を sync し、FNP / FEPS / FNP2Q / FEPS2Q が J-Quants と一致する。"""
     data = load_expected()
     result = dump_in_process(data, [MINI_HTML], [KAB238])
     if result["outcomes"].get(KAB238) != "parsed":

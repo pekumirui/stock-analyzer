@@ -1,10 +1,3 @@
-"""KAB-247: 業績予想の修正の連結/単体。IR BANK も本番 DB も使わない。
-
-EarnForecastRevision の書類種別には Consolidated / NonConsolidated が無い。見出しに
-「個別」「単体」も「連結」も無いときの既定は、同じ銘柄の通常の短信のうち日付が近い 1 件
-（会計基準の引き継ぎと同じ）。近い短信が非連結なら単体。連結なら連結のまま。
-見出しに「個別」だけあれば単体、「連結」だけあれば連結（従来どおり）。
-"""
 from __future__ import annotations
 
 import gzip
@@ -52,7 +45,6 @@ def _pages(*pages: list[str]) -> str:
 
 
 def _revision_html(heading: str) -> str:
-    """7865 20240522503651 型。表の見出しに連結/個別が無い。"""
     return _pages([
         _text(40, 40, heading, 420),
         _cell(300, 56, "売上高", 40),
@@ -129,7 +121,6 @@ def _sales(db, no: str) -> Decimal:
 
 
 def test_inherit_consolidated_uses_nearest_earnings() -> None:
-    """日付が近い 1 件。遠い非連結より近い連結が勝つ（連結会社を単体にしない）。"""
     db = SessionLocal()
     try:
         _stock(db, "28090")
@@ -147,7 +138,6 @@ def test_inherit_consolidated_uses_nearest_earnings() -> None:
 
 
 def test_kab247_nonconsolidated_earnings_make_silent_revision_standalone() -> None:
-    """7865 20240522503651: 見出しに個別が無く、近い短信が非連結なら単体。"""
     no = "20240522503651"
     db = SessionLocal()
     try:
@@ -170,7 +160,6 @@ def test_kab247_nonconsolidated_earnings_make_silent_revision_standalone() -> No
 
 
 def test_kab247_consolidated_earnings_keep_silent_revision_consolidated() -> None:
-    """近い短信が連結なら、見出しに連結が無くても連結のまま。"""
     no = "20211210450418"
     db = SessionLocal()
     try:
@@ -191,7 +180,6 @@ def test_kab247_consolidated_earnings_keep_silent_revision_consolidated() -> Non
 
 
 def test_kab247_heading_kobetsu_wins_over_consolidated_earnings() -> None:
-    """見出しに「個別」があれば、近い短信が連結でも単体。"""
     no = "20231120592700"
     db = SessionLocal()
     try:
@@ -208,7 +196,6 @@ def test_kab247_heading_kobetsu_wins_over_consolidated_earnings() -> None:
 
 
 def test_kab247_heading_renketsu_wins_over_nonconsolidated_earnings() -> None:
-    """見出しに「連結」があれば、近い短信が非連結でも連結。"""
     no = "20250601512347"
     db = SessionLocal()
     try:
@@ -225,7 +212,6 @@ def test_kab247_heading_renketsu_wins_over_nonconsolidated_earnings() -> None:
 
 
 def test_kab247_no_nearby_earnings_stays_consolidated() -> None:
-    """通常の短信が無い修正は、従来どおり連結。"""
     no = "20250601512348"
     db = SessionLocal()
     try:

@@ -1,4 +1,3 @@
-"""クリエイトSD。見出しは伸び率、セルは100基準。unit は yoy_index。"""
 from __future__ import annotations
 
 import re

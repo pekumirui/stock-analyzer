@@ -1,11 +1,3 @@
-"""EDINET コードリスト → edinet_filers、stocks.edinet_code を付け直す。API キー不要。
-
-使い方:
-  python jobs/edinet/edinet_codes.py              # ダウンロードして取り込む
-  python jobs/edinet/edinet_codes.py --zip Edinetcode.zip   # 手元の ZIP から
-
-設計は docs/jobs/edinet.md「提出者」。取り込んだあと edinet_documents.code の空きも付け直す。
-"""
 from __future__ import annotations
 
 import argparse

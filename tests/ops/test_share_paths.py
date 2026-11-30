@@ -1,4 +1,3 @@
-"""data/ 共有ルート。FUSE の /home/stock/r2-share とは別。"""
 from __future__ import annotations
 
 import sys

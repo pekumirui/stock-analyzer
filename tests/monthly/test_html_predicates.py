@@ -1,4 +1,3 @@
-"""HTML 月次の判定分岐。parse の結果で見る。実ページが要る表選択・結合だけ内部関数を直接呼ぶ。"""
 from __future__ import annotations
 
 import sys
@@ -7,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from jobs.monthly.html_issuers import i3028, i3222, i7416, i8011, i8194
+from jobs.monthly.html_issuers import PARSERS, i3028
 from jobs.monthly.html_issuers._branded import (
     Section,
     _grid_self_dated,
@@ -91,7 +90,6 @@ def test_pre_merger_reference_table_is_not_picked() -> None:
             f"<tr><td>全店 売上高</td><td>{a}%</td><td>{b}%</td><td>{c}%</td></tr></table>"
         )
 
-    # 見出しは表の直前 160 字で見る。前の表の見出しが混ざらないよう間を空ける。
     pad = "<p>" + "月次の数値は速報値です。" * 20 + "</p>"
     html = (
         f"<h3>経営統合前の参考</h3>{table('555.5', '666.6', '777.7')}{pad}"
@@ -111,7 +109,6 @@ def test_unit_mark_context() -> None:
 
 
 def test_count_header_ten_su_not_month_end() -> None:
-    """店数は件数見出し。月末は汎用語なので共通判定に入れない。"""
     if not _is_count_header("店数") or not _is_count_header("スポーツデポ・アルペン 店数"):
         _fail("店数 must be a count header")
     if _is_count_header("月末") or _is_count_header("月末 売上高前年同月比"):
@@ -236,16 +233,17 @@ def test_page_parsers_read_sales_table() -> None:
         {"element": "全店 売上高", "unit": "yoy_index", "values": {"4": 101.2, "5": 102.3, "6": 103.4}},
         {"element": "既存店 売上高", "unit": "yoy_index", "values": {"4": 100.5, "5": 101.1, "6": 101.8}},
     ]
-    for mod in (i3028, i3222, i7416, i8011, i8194):
-        got = mod.parse(SALES_HTML, as_of="2026-05-31")
+    for code in ("3028", "3222", "7416", "8011", "8194"):
+        parse = PARSERS[code]
+        got = parse(SALES_HTML, as_of="2026-05-31")
         if got.get("months") != [4, 5, 6] or got.get("rows") != want:
-            _fail(f"{mod.__name__}: {got}")
+            _fail(f"{code}: {got}")
         try:
-            mod.parse("<p>no table</p>")
+            parse("<p>no table</p>")
         except ValueError:
             pass
         else:
-            _fail(f"{mod.__name__} empty page")
+            _fail(f"{code} empty page")
 
 
 def test_prior_year_absolute_store_rows() -> None:

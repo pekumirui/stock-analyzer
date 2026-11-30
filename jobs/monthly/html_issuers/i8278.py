@@ -1,4 +1,3 @@
-"""フジ。改装の店舗面積リストは採らず、営業速報に総店舗数だけ足す。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._read import Candidate, emit, pick_scored, read_page

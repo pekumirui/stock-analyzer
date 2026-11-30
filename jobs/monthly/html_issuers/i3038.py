@@ -1,4 +1,3 @@
-"""神戸物産。上期と下期を同じ行に足す。店舗仕入れは仕入れ。全店は付けない。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import (
@@ -25,13 +24,11 @@ def _is_sales_table(parsed: dict) -> bool:
 
 
 def _is_purchase_section(section_text: str) -> bool:
-    """表直前が見出し「…仕入れ前年対比」。脚注の商品出荷は見ない。"""
     tail = _section_heading_tail(section_text, 48)
     return tail.endswith(("仕入れ前年対比", "仕入れ前年同月比"))
 
 
 def _insert_purchase_label(element: str) -> str:
-    """エリアの直後、スコープの前に仕入れを置く。"""
     el = str(element or "").strip()
     if not el or "仕入れ" in el:
         return el
@@ -50,7 +47,6 @@ def _merge_purchases(
     primary: int,
     months: list[int],
 ) -> None:
-    """仕入れ前年対比の表を足す。セグメントは仕入れ。"""
     have = {(str(r.get("element") or ""), r.get("unit")) for r in rows}
     for idx, _grid, other, _fy in candidates:
         if idx == primary or _store_event(other):

@@ -1,4 +1,3 @@
-"""EPS / dividend / forecast normalize tests (JP-GAAP, IFRS, range, revision)."""
 from __future__ import annotations
 
 import io
@@ -178,7 +177,6 @@ def jpgaap_q2_contexts() -> str:
 
 
 def jpgaap_facts() -> list[tuple[str, str, str, str, str, str, str]]:
-    # ns, name, ctx, unit, scale, value, decimals
     return [
         ("jppfs_cor", "NetSales", "CurrentYTDDuration", "JPY", "6", "200", "-6"),
         ("jppfs_cor", "OperatingIncome", "CurrentYTDDuration", "JPY", "6", "50", "-6"),
@@ -505,7 +503,6 @@ def test_forecast_revision_current_and_previous(tmp: Path) -> None:
 
 
 def test_legacy_23_unchanged_with_forecast_facts(tmp: Path) -> None:
-    """既存23項目の実績は forecast があっても同じ値。"""
     init_db()
     db = SessionLocal()
     try:
@@ -972,7 +969,6 @@ def test_vs_statements_rounding_tally(tmp: Path) -> None:
 
 
 def test_vs_statements_same_day_joins_doc_id(tmp: Path) -> None:
-    """同日の訂正と短信を disclosure_no ↔ doc_id 末尾14桁で結ぶ（KAB-53）。"""
     db = tmp / "vs-sameday.db"
     conn = sqlite3.connect(db)
     try:

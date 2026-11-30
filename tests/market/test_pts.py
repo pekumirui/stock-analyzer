@@ -1,4 +1,3 @@
-"""PTS ランキング。株探の表の読み取り、セッション日、保存の重複除け、/api/pts の翌始値ギャップ。"""
 from __future__ import annotations
 
 import os
@@ -22,7 +21,6 @@ from app.market.pts import (
 )
 from app.models import DailyPrice, PtsSnapshot
 
-# 株探の表の形（2026-10 時点）。先頭は指数の帯、コード列で始まらない
 PAGE = """
 <ul><li>06:02現在</li></ul>
 <table><tr><th colspan="2"><div><a href="/stock/?code=0000">日経平均</a><time>15:30</time></div></th></tr></table>
@@ -135,7 +133,6 @@ if __name__ == "__main__":
 
 
 def test_snapshot_job_does_not_create_tables() -> None:
-    """表はデプロイの migrate が作る。cron は作らず、無ければ落ちる（KAB-166）。"""
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[2] / "jobs/market/pts_snapshot.py").read_text(encoding="utf-8")

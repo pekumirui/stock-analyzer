@@ -1,5 +1,3 @@
-"""スクリーナータブ。/screener。"""
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session

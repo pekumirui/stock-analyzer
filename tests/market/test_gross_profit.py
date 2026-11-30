@@ -1,4 +1,3 @@
-"""決算速報の売上総利益（KAB-278）。statements の開示ごとに xbrl_financials の gross_profit を選ぶ。"""
 from __future__ import annotations
 
 import os
@@ -38,7 +37,6 @@ def _stmt(no: str, period: str, fy_end: date, start: date, end: date, disclosed:
                      profit=sales * M / 20)
 
 
-# 前期 1Q・2Q と当期 1Q・2Q。当期 2Q には訂正短信も出た
 STATEMENTS = [
     _stmt("20240809000001", "1Q", FY25, date(2024, 4, 1), date(2024, 6, 30), date(2024, 8, 9), 100),
     _stmt("20241108000001", "2Q", FY25, date(2024, 4, 1), date(2024, 9, 30), date(2024, 11, 8), 210),
@@ -93,11 +91,11 @@ def test_pick() -> None:
     finally:
         db.close()
     want = {
-        "20240809000001": 40 * M,   # その開示の PDF
-        "20241108000001": 85 * M,   # 短信が無い → EDINET の最初の書類
-        "20250808000001": 50 * M,   # その開示の ZIP（連結・期首から）
-        "20251107000001": 105 * M,  # その開示の PDF。EDINET の 104 より先
-        "20251120000001": 105 * M,  # 訂正短信に値が無い → 同じ期の元の短信
+        "20240809000001": 40 * M,
+        "20241108000001": 85 * M,
+        "20250808000001": 50 * M,
+        "20251107000001": 105 * M,
+        "20251120000001": 105 * M,
     }
     if got != want:
         _fail(got)

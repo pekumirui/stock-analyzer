@@ -1,4 +1,3 @@
-"""EDINET のセグメント注記 → xbrl_segments（KAB-77）。ZIP は合成、ダウンロードはフェイク。"""
 from __future__ import annotations
 
 import io

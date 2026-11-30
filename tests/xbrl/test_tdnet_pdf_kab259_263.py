@@ -1,7 +1,3 @@
-"""KAB-259〜263: 短信 PDF の本表 PL 見出し・行名折り返し・売上収益・textless・cash_end。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import gzip
@@ -166,7 +162,6 @@ def _pl_cols() -> list[str]:
 
 
 def test_kab259_combined_ci_is_pl() -> None:
-    """81330 20241030506170: 「要約中間連結包括利益計算書」を PL として読む。"""
     parts = [
         _text(40, 40, "（２）要約中間連結包括利益計算書", 280),
         *_pl_cols(),
@@ -196,7 +191,6 @@ def test_kab259_combined_ci_is_pl() -> None:
 
 
 def test_kab259_net_income_statement_is_pl() -> None:
-    """52010 20230512568007: 「要約四半期連結純損益計算書」を PL として読む。"""
     parts = [
         _text(40, 40, "（2）要約四半期連結純損益計算書", 260),
         _text(40, 58, "（単位：百万円）", 100),
@@ -226,7 +220,6 @@ def test_kab259_net_income_statement_is_pl() -> None:
 
 
 def test_kab259_separate_ci_is_not_pl_even_if_first() -> None:
-    """損益計算書がある書類では、先に出る包括利益計算書を PL にしない。"""
     ci = [
         _text(40, 40, "連結包括利益計算書", 140),
         _text(40, 58, "（単位：百万円）", 100),
@@ -255,7 +248,6 @@ def test_kab259_separate_ci_is_not_pl_even_if_first() -> None:
 
 
 def test_kab260_wrapped_parent_np_beats_total_np() -> None:
-    """78440 20250508534523: 折り返した親会社株主に帰属する純利益 818 を採る。"""
     if label_key("（内訳）親会社株主に帰属する当期純利益") != "親会社株主に帰属する当期純利益":
         _fail(label_key("（内訳）親会社株主に帰属する当期純利益"))
     parts = [
@@ -304,7 +296,6 @@ def test_kab260_wrapped_parent_np_beats_total_np() -> None:
 
 
 def test_kab261_sales_revenue_beats_total_revenue() -> None:
-    """61410 20230510563374: 「売上収益」を採り、「収益合計」は採らない。"""
     parts = [
         _text(40, 40, "要約四半期連結損益計算書", 200),
         _text(40, 58, "（単位：百万円）", 100),
@@ -355,7 +346,6 @@ def test_kab261_sales_revenue_beats_total_revenue() -> None:
 
 
 def test_kab261_revenue_only_stays_net_sales() -> None:
-    """「収益」だけの本表（三菱商事型）は今までどおり売上高にする。"""
     parts = [
         _text(40, 40, "要約四半期連結損益計算書", 200),
         _text(40, 58, "（単位：百万円）", 100),
@@ -384,7 +374,6 @@ def _header(page_no: str, code: str = "3358") -> list[str]:
 
 
 def test_kab262_textless_pages_are_marked() -> None:
-    """33580: 2 ページ目以降の文字無しを textless とし、サマリーの売上は残す。"""
     summary = _header("1") + [
         _text(40, 80, "（1）経営成績", 80),
         _text(40, 98, "（単位：百万円）", 100),
@@ -426,7 +415,6 @@ def test_kab262_textless_pages_are_marked() -> None:
 
 
 def test_kab262_first_page_empty_is_not_textless() -> None:
-    """1 ページ目だけの空は印を付けない（2 ページ目以降が対象）。"""
     html_text = _pages(
         [],
         _header("2") + [
@@ -443,7 +431,6 @@ def test_kab262_first_page_empty_is_not_textless() -> None:
 
 
 def test_kab262_outlined_stays_garbled_not_textless() -> None:
-    """アウトライン化（KAB-227）は garbled のまま。textless と二重にしない。"""
     html_text = _pages(
         [*_header("1"), *_paths()],
         [*_header("2"), *_paths()],
@@ -468,7 +455,6 @@ def test_kab262_outlined_stays_garbled_not_textless() -> None:
 
 
 def test_kab263_cash_end_is_instant() -> None:
-    """75510: CF の期末残高・期首残高は時点。営業 CF は期間のまま。"""
     parts = [
         _text(40, 40, "連結キャッシュ・フロー計算書", 180),
         _text(40, 58, "（単位：百万円）", 100),

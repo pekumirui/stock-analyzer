@@ -1,4 +1,3 @@
-"""大量保有の保有者画面と銘柄の株主タブ（KAB-267 / KAB-272）。読み取りのみ。"""
 from __future__ import annotations
 
 import re
@@ -132,7 +131,6 @@ def is_activity_search(q: str) -> bool:
 
 
 def _activity_search_filter(raw: str):
-    """保有者名・EDINET・発行者名・銘柄コードの OR。日付は掛けない。"""
     conds: list[Any] = []
     folded_upper = unicodedata.normalize("NFKC", raw).strip().upper()
     edinet = parse_edinet(raw)
@@ -167,7 +165,6 @@ def _codes_union_sql(codes: list[str], params: dict[str, str], *, prefix: str = 
 
 
 def _latest_prices(db: Session, codes: list[str]) -> dict[str, tuple[date, float, float | None]]:
-    """銘柄ごとの最新終値。(code, date) PK への相関 MAX。IN + GROUP BY は日足全件を読む。"""
     codes = [c for c in dict.fromkeys(codes) if c]
     out: dict[str, tuple[date, float, float | None]] = {}
     if not codes:
@@ -222,7 +219,6 @@ def _estimates(
     adj_now: float | None,
     adj_then: float | None,
 ) -> tuple[float | None, float | None, float | None]:
-    """時価、平均取得単価、評価損益。出せないものは None。"""
     mv = close * shares if close and close > 0 and shares and shares > 0 else None
     if not shares or shares <= 0 or not total_funds or total_funds <= 0:
         return mv, None, None
@@ -274,7 +270,6 @@ def search_holders(db: Session, q: str) -> dict[str, Any]:
 
 
 def _activity_move_sql():
-    """割合が変わらない変更報告（住所変更など）を SQL で落とす。classify_move と同じ条件。"""
     return (
         LargeHolding.holding_ratio.isnot(None),
         or_(
@@ -328,7 +323,6 @@ def activity_feed(
         fetch_n = min(DAY_FETCH_CAP, (n + off) * 4 + 1)
     else:
         day = file_date or today_jst()
-        # ix_large_holding_reports_file_date / ix_large_holding_reports_latest_file
         filters.append(LargeHoldingReport.file_date == day)
         fetch_n = DAY_FETCH_CAP
     rows = (

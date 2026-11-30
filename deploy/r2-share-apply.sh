@@ -1,5 +1,4 @@
 #!/bin/bash
-# Restart/stop of r2-share.service unmounts FUSE and kills in-flight jobs (#549).
 
 r2_file_hash() {
   local f="$1"

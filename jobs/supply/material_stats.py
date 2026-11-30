@@ -1,17 +1,3 @@
-"""素材の月次量（material_monthly）を統計から UPSERT。対応表は config/supply/material_stats.json。
-
-使い方:
-  python jobs/supply/material_stats.py                    # 経産省 Excel（生産動態・石油統計の速報・確報）+ e-Stat（前年と今年）
-  python jobs/supply/material_stats.py --years 2021-2026  # e-Stat の年を指定（初回）
-  python jobs/supply/material_stats.py --source meti      # meti / estat の片方だけ
-  python jobs/supply/material_stats.py --source meti --refetch  # 取り込み済みの年報も経産省から落とし直す（正誤訂正のとき）
-  python jobs/supply/material_stats.py --source meti --reread   # 取り込み済みの年報も data/stats/meti の控えから読み直す（対応表を変えたとき）
-  python jobs/supply/material_stats.py --only trade       # seidou（生産動態）/ sekiyu（石油統計）/ trade（貿易）のどれかだけ
-
-経産省の Excel は data/stats/meti/{seidou,sekiyu}/ に控えを残し、変わらないファイルは控えから読む。
-
-e-Stat は ESTAT_APP_ID が無ければ飛ばす。経産省 Excel はキー不要。設計は docs/jobs/supply.md。
-"""
 from __future__ import annotations
 
 import argparse
@@ -56,7 +42,6 @@ def parse_years(raw: str | None, today: date) -> list[int]:
 
 
 def _filter(dim: str) -> str:
-    """分類 id → getStatsData の絞り込み引数名（cat01 → cdCat01、time → cdTime）"""
     return "cd" + dim[:1].upper() + dim[1:]
 
 
@@ -66,19 +51,14 @@ def _report_warnings(prefix: str, warnings: list[str]) -> None:
 
 
 def ingested_origins(db) -> set[str]:
-    """取り込み済みのファイル名（生産動態の年間補正号）。変わらないので毎回は落とさない"""
     return {o for (o,) in db.query(MaterialMonthly.origin).distinct() if o}
 
 
 def meti_targets(files: list, done: set[str], refetch: bool) -> list:
-    """final のファイルは done（取り込み済み）なら飛ばす"""
     return [f for f in files if refetch or not f.final or f.name not in done]
 
 
 def sekiyu_done(db, items: list[dict], files: list) -> set[str]:
-    """石油統計の final のファイルのうち、対応表の項目がそのファイル名の行で全部そろっているもの。
-    項目を足した後は、そのファイルを落とし直す。12 月の確報は年報に無い項目（製品の生産）だけ見る
-    （ほかの項目は年報の行で上書きされ、確報のファイル名では残らない）"""
     have = {(o, m, metric) for o, m, metric in db.query(
         MaterialMonthly.origin, MaterialMonthly.material_id, MaterialMonthly.metric,
     ).filter(MaterialMonthly.source == SEKIYU_SOURCE).distinct()}
@@ -96,12 +76,6 @@ def sekiyu_done(db, items: list[dict], files: list) -> set[str]:
 
 
 class MetiArchive:
-    """経産省 Excel の控え（data/stats/meti/<kind>/<ファイル名>）。検証と再投入に使い、変わらないファイルは落とし直さない。
-
-    中身が同じなら書かない。同じ名前で中身が変わったら（正誤訂正）<名前>_YYYYMMDD で別に残し、前のものは消さない。
-    控えのディレクトリが使えなければ控えなしで取り込む（取り込みは止めない）。
-    """
-
     def __init__(self, root: Path | None) -> None:
         self.root = root
 
@@ -117,7 +91,6 @@ class MetiArchive:
         return cls(root)
 
     def _versions(self, kind: str, name: str) -> list[Path]:
-        """控えの版。元の名前が先、日付つきは古い順"""
         if self.root is None:
             return []
         stem, suffix = name.rsplit(".", 1)
@@ -127,7 +100,6 @@ class MetiArchive:
         return ([plain] if plain.exists() else []) + dated
 
     def missing(self, kind: str, names: set[str]) -> set[str]:
-        """控えの無いファイル名。控え先が使えなければ空（控えのために落とし直さない）"""
         if self.root is None:
             return set()
         try:
@@ -136,7 +108,6 @@ class MetiArchive:
             return set()
 
     def get(self, client: MetiClient, f, kind: str, refetch: bool) -> tuple[bytes, str]:
-        """(中身, 取得元 meti / 控え)。戻り値の控えラベルは歴史的に r2。final は控えがあれば最新の版を読む。--refetch は必ず落とす"""
         if f.final and not refetch:
             try:
                 versions = self._versions(kind, f.name)
@@ -168,12 +139,6 @@ class MetiArchive:
 
 
 class MetiLedger:
-    """経産省 Excel の取得の台帳（{kind: {"ok": 最後に全部取れた日, "fail_since": 取れなくなった日}}）。
-
-    行単位の `fail meti …` は page しない。page はジョブ最終行の failed=K。台帳は続けて取れない日数の診断用で、
-    METI_FAIL_PAGE_DAYS 日たっても取れなければ `not fetched for N days` を出す（failed= は付けない）。
-    """
-
     def __init__(self, path: Path | None) -> None:
         self.path = path
         self.data: dict[str, dict[str, str]] = {}
@@ -184,7 +149,6 @@ class MetiLedger:
                 print(f"warn meti ledger {path}: {e}")
 
     def record(self, kind: str, fails: list[str], today: date, page_days: int = METI_FAIL_PAGE_DAYS) -> str | None:
-        """今回の結果を記録し、page する行（無ければ None）を返す"""
         st = self.data.setdefault(kind, {})
         if not fails:
             st["ok"] = today.isoformat()
@@ -215,7 +179,6 @@ def _nenpo_cells(data: bytes) -> list:
 def ingest_meti_seidou(db, mapping: dict, refetch: bool = False, december: list[int] | None = None,
                        archive: MetiArchive | None = None, reread: bool = False,
                        fails: list[str] | None = None) -> int:
-    """fails に取れなかったファイル名（一覧ページは list）を足す"""
     fails = [] if fails is None else fails
     conf = mapping["seidou"]
     reports = {it["report"] for it in conf["items"]}
@@ -227,7 +190,7 @@ def ingest_meti_seidou(db, mapping: dict, refetch: bool = False, december: list[
         print(f"fail meti seidou list: {e}. stop and retry next run")
         fails.append("list")
         return 0
-    files[:0] = [seidou_december_kakuho(y) for y in december or []]  # 確報なので年間補正号より前に書く
+    files[:0] = [seidou_december_kakuho(y) for y in december or []]
     if not files:
         print("meti seidou: no Excel link on the list page")
         fails.append("list")
@@ -260,7 +223,6 @@ def ingest_meti_seidou(db, mapping: dict, refetch: bool = False, december: list[
 
 def ingest_meti_sekiyu(db, mapping: dict, refetch: bool = False, archive: MetiArchive | None = None,
                        reread: bool = False, fails: list[str] | None = None) -> int:
-    """fails に取れなかったファイル名（一覧ページは list）を足す"""
     fails = [] if fails is None else fails
     items = mapping["sekiyu"]["items"]
     client = MetiClient()
@@ -404,7 +366,6 @@ def main() -> int:
                     n += ingest_estat_seidou(client, db, mapping, years)
                 if args.only in (None, "trade"):
                     n += ingest_estat_trade(client, db, mapping, years)
-        # Excel は e-Stat の後。同じ revision なら後から書いたほうが残る
         archive = MetiArchive.open() if args.source in (None, "meti") and args.only != "trade" else None
         ledger = MetiLedger(Path(args.ledger) if args.ledger else None)
         fails: dict[str, list[str]] = {}

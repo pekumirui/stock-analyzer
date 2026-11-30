@@ -184,7 +184,6 @@ def period_end_iso(raw: Any) -> str:
 
 
 def parse_fiscal_year_end(raw: Any) -> date:
-    """Parse IRBANK fiscal_year like '2026/03' or '2026-03' → FY end date."""
     s = str(raw).strip().replace(".", "/").replace("-", "/")
     parts = s.split("/")
     if len(parts) != 2:
@@ -220,10 +219,6 @@ def normalize_quarter_label(raw: Any) -> str | None:
 
 
 def period_end_for_quarter(fy_end: date, quarter: str | None) -> date:
-    """Map FY-end + Q1/Q2/Q3/H1/FY → period_end.
-
-    March FY (fy_end=2026-03-31): Q1→2025-06-30, Q2/H1→2025-09-30, Q3→2025-12-31, FY→2026-03-31.
-    """
     q = normalize_quarter_label(quarter)
     if q is None or q in {"FY", "FULL_YEAR", "ANNUAL", "Q4"}:
         return fy_end
@@ -295,7 +290,6 @@ def _expand_irbank_map(obj: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _expand_irbank_results(obj: dict[str, Any]) -> list[dict[str, Any]]:
-    """Flatten IRBANK Connect get_financials: results[].periods[]."""
     results = obj.get("results")
     if not isinstance(results, list):
         return []
@@ -587,7 +581,6 @@ def merge_goldens(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def build_cumulative_goldens(raw_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Convert intermediate rows to cumulative-only goldens."""
     by_fy: dict[tuple[str, str], list[dict[str, Any]]] = {}
     passthrough: list[dict[str, Any]] = []
     skipped: list[str] = []
@@ -707,7 +700,6 @@ def build_cumulative_goldens(raw_rows: list[dict[str, Any]]) -> list[dict[str, A
     return merge_goldens(out)
 
 
-
 def load_json_path(path: Path) -> Any:
     text = path.read_text(encoding="utf-8-sig")
     if path.suffix.lower() == ".jsonl":
@@ -768,7 +760,6 @@ def write_goldens(rows: list[dict[str, Any]], out_dir: Path) -> list[Path]:
         )
         written.append(dest)
     return written
-
 
 
 def live_get_json(url: str) -> Any:

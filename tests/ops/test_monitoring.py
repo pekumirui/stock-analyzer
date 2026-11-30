@@ -1,8 +1,3 @@
-"""監視（deploy/monitoring/）の振る舞い。設定の値（しきい値・時間・保持期間）は決め打ちしない。
-
-実行ファイルが要るテストは MONITORING_BIN_DIR（deploy/monitoring/fetch.sh の出力先）か
-/opt/monitoring/bin に無ければ skip する。CI は fetch.sh で用意する。
-"""
 from __future__ import annotations
 
 import hashlib
@@ -62,7 +57,7 @@ def _wait_http(url: str, timeout: float = 20.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=1):  # nosec B310 (loopback test server)
+            with urllib.request.urlopen(url, timeout=1):  # nosec B310
                 return
         except OSError:
             time.sleep(0.2)
@@ -70,8 +65,6 @@ def _wait_http(url: str, timeout: float = 20.0) -> None:
 
 
 class _Recorder(http.server.BaseHTTPRequestHandler):
-    """Records requests; answers what the class-level `reply` says."""
-
     calls: ClassVar[list[tuple[str, str, bytes]]] = []
     reply: bytes = b"ok"
     content_type = "application/json"
@@ -98,7 +91,6 @@ def _serve(handler: type[_Recorder]) -> tuple[http.server.ThreadingHTTPServer, s
     return server, f"http://127.0.0.1:{server.server_address[1]}"
 
 
-
 def test_no_webhook_in_repo_files() -> None:
     for path in MON.rglob("*"):
         if path.is_file():
@@ -114,7 +106,6 @@ def test_services_listen_on_loopback_only() -> None:
         addrs = re.findall(r"-+[A-Za-z.]*listen[A-Za-z.-]*=(\S*)", text, re.I)
         assert addrs, f"{unit.name}: no listen flag"
         for addr in addrs:
-            # 空は「待ち受けない」（Alertmanager の cluster）
             assert addr == "" or addr.startswith("127.0.0.1:"), f"{unit.name}: {addr}"
     scrape = yaml.safe_load((MON / "scrape.yml").read_text(encoding="utf-8"))
     for job in scrape["scrape_configs"]:
@@ -133,9 +124,7 @@ def test_fluent_bit_watches_every_monitoring_unit() -> None:
 def test_provision_applies_monitoring() -> None:
     text = (ROOT / "deploy" / "provision.sh").read_text(encoding="utf-8")
     assert "monitoring/apply.sh" in text and "monitoring_apply" in text
-    # slack.env を書いた後で呼ぶ
     assert text.index("monitoring_apply") > text.index("write_slack_env \"$SLACK_WEBHOOK_URL\"")
-
 
 
 def _fake_release(tmp: Path, members: dict[str, bytes]) -> tuple[Path, str]:
@@ -231,7 +220,6 @@ class _Apply:
         fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
         self.slack_env = self.prefix / "etc" / "fluent-bit" / "slack.env"
         self.slack_env.parent.mkdir(parents=True)
-        # repo の deploy/monitoring を写して使う（テストで書き換える）
         self.app = tmp / "app"
         self.src = self.app / "deploy" / "monitoring"
         shutil.copytree(MON, self.src)
@@ -334,7 +322,6 @@ def test_apply_without_webhook_skips_alertmanager(tmp_path: Path) -> None:
     assert "START monitoring-alertmanager.service" not in log
 
 
-
 def _fake_app(tmp: Path, exit_code: int, sleep_s: float = 0) -> Path:
     app = tmp / "app"
     bindir = app / ".venv" / "bin"
@@ -418,7 +405,6 @@ def test_cron_run_metrics_can_be_disabled(tmp_path: Path) -> None:
     assert Handler.calls == []
 
 
-
 def _vector_reply() -> bytes:
     return json.dumps({
         "status": "success",
@@ -498,7 +484,6 @@ def test_metrics_query_is_listed() -> None:
     assert "metrics_query" in names
 
 
-
 def test_rules_behave() -> None:
     tool = _need_bin("vmalert-tool")
     tests = sorted((MON / "tests").glob("*_test.yml"))
@@ -536,9 +521,8 @@ def test_cron_metrics_land_in_victoria_and_mcp_reads_them(
     proc = _cron_run(_fake_app(tmp_path, exit_code=2), tmp_path / "logs",
                      victoria + "/api/v1/import/prometheus", "jobs/xbrl/xbrl_parse.py")
     assert proc.returncode == 2
-    urllib.request.urlopen(victoria + "/internal/force_flush", timeout=5).read()  # nosec B310 (loopback test server)
+    urllib.request.urlopen(victoria + "/internal/force_flush", timeout=5).read()  # nosec B310
     monkeypatch.setenv("MCP_METRICS_HTTP", victoria)
-    # 取り込みから検索できるまで少しかかる
     deadline = time.monotonic() + 15
     names = text = ""
     while time.monotonic() < deadline:
@@ -557,7 +541,6 @@ def test_cron_metrics_land_in_victoria_and_mcp_reads_them(
 
 
 def _am_config(tmp: Path, slack_url: str) -> Path:
-    """repo の設定を使い、待ち時間だけ縮める。URL はテストの受け口。"""
     cfg = yaml.safe_load((MON / "alertmanager.yml").read_text(encoding="utf-8"))
     route = cfg["route"]
     route["group_wait"] = "1s"
@@ -577,7 +560,7 @@ def _post_alerts(base: str, alerts: list[dict]) -> None:
         base + "/api/v2/alerts", data=json.dumps(alerts).encode(),
         headers={"Content-Type": "application/json"}, method="POST",
     )
-    urllib.request.urlopen(req, timeout=5).read()  # nosec B310 (loopback test server)
+    urllib.request.urlopen(req, timeout=5).read()  # nosec B310
 
 
 def _alert(severity: str, summary: str, ends: str | None = None) -> dict:
@@ -600,7 +583,6 @@ def test_alertmanager_notifies_once_inhibits_and_resolves(tmp_path: Path) -> Non
     exe = _need_bin("alertmanager")
 
     class Slack(_Recorder):
-        # Slack の Incoming Webhook は text/plain の ok を返す
         calls: ClassVar[list[tuple[str, str, bytes]]] = []
         content_type = "text/plain"
 

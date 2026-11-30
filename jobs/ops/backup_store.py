@@ -1,9 +1,3 @@
-"""バックアップ先だけの圧縮ストア。論理オフセットは SQLite のまま、ディスクは zlib。
-
-標準ライブラリの sqlite3 は VFS を差し替えられないので、宛先接続だけ APSW で開く。
-継承した実ファイルは空のままにする。mmap するとその空ファイルを読むので止める。
-punch はファイルシステムブロック境界が要るので、圧縮片は 4KiB に揃えて書く。
-"""
 from __future__ import annotations
 
 import ctypes
@@ -15,13 +9,12 @@ import apsw
 
 BLOCK = 64 * 1024
 ALIGN = 4096
-_PUNCH = 1 | 2  # FALLOC_FL_KEEP_SIZE | FALLOC_FL_PUNCH_HOLE
+_PUNCH = 1 | 2
 _libc = None
 _libc_tried = False
 
 
 def _fallocate(fd: int, offset: int, length: int) -> int:
-    """無ければ -1。Windows など fallocate が無い環境でも import では落ちない。"""
     global _libc, _libc_tried
     if not _libc_tried:
         _libc_tried = True
@@ -38,12 +31,10 @@ def _fallocate(fd: int, offset: int, length: int) -> int:
 
 
 class StoreError(Exception):
-    """圧縮先が予算を超えた、または読み戻せない。"""
+    pass
 
 
 class BlockStore:
-    """64KiB ブロックを zlib レベル 1 で足していく。書き直し分は punch で返す。"""
-
     def __init__(self, path: Path, budget: int) -> None:
         self.path = path
         self.budget = budget
@@ -123,7 +114,6 @@ class BlockStore:
                 self._punch(_off, span)
 
     def discard_through(self, logical_end: int) -> None:
-        """logical_end より前のブロックを空きに返す。そこはもう読み戻さない。"""
         self.flush()
         last = logical_end // BLOCK
         for i in range(min(last, len(self.idx))):

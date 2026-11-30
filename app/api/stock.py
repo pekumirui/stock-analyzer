@@ -1,8 +1,3 @@
-"""銘柄タブ（KAB-161 / KAB-177。docs/screen/stock.md）。共通ヘッダーと指標、短信一覧と原文 HTML。
-
-原文は 2 通り: TDnet XBRL ZIP の HTML（xbrl_documents）と、それが無い過去の回を IR BANK の PDF から
-変換した HTML（tdnet_pdf_documents。KAB-164）。
-"""
 from __future__ import annotations
 
 import gzip
@@ -29,8 +24,6 @@ from .monthly._common import ApiError, _parse_code
 router = APIRouter()
 
 FILINGS_LIMIT = 200
-# 会社が作った HTML。script・外への通信・フォーム・ポップアップを止める。
-# allow-same-origin は親が高さを測るため（script は動かないので中から親には触れない）
 DOC_CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
     "frame-ancestors 'self'; sandbox allow-same-origin"
@@ -40,7 +33,6 @@ _QUARTER_TITLE = re.compile(r"第\s*[1-3１-３]\s*四半期|中間")
 
 
 def _pdf_doc_type(title: str | None) -> str:
-    """変換した回の題名 → xbrl_filings.doc_type と同じ語（既定の書類を選ぶため）。"""
     t = title or ""
     if "決算短信" not in t and "Financial" not in t:
         return "other"
@@ -109,7 +101,6 @@ def _latest(stmts: list[tuple[Statement, dict]], key: str, *, fy_only: bool = Fa
 
 def _per_share_now(value: float | None, disclosed: date | None, days: list[date],
                    factors: list[float]) -> float | None:
-    """開示時点の 1 株あたりの値を、その後の分割・併合で今の株数にそろえる。"""
     if value is None or disclosed is None:
         return value
     return adjust_per_share(value, disclosed, days, factors, None)
@@ -145,7 +136,6 @@ def _quote(db: Session, code5: str) -> dict | None:
     change = change_pct = None
     if len(rows) == 2:
         prev = rows[1]
-        # 分割の日も前日比がずれないよう、率は調整後の終値で出す
         if cur.adj_close and prev.adj_close:
             change_pct = cur.adj_close / prev.adj_close - 1
             change = round(cur.close - cur.close / (1 + change_pct), 4)
@@ -162,7 +152,6 @@ def _quote(db: Session, code5: str) -> dict | None:
 
 
 def _next_earnings(db: Session, code5: str, today: date) -> dict | None:
-    """四半期ごとに最新の pub_date の行を取り、今日以降の予定日のうち一番近いもの。"""
     latest: dict[str, EarningsDatePub] = {}
     for r in db.query(EarningsDatePub).filter(EarningsDatePub.code == code5).all():
         cur = latest.get(r.fq_name)

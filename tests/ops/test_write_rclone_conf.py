@@ -1,4 +1,3 @@
-"""rclone.conf の [r2] upsert。他 remote を消さない。キーは出さない。"""
 from __future__ import annotations
 
 import io

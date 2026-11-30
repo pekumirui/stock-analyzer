@@ -1,4 +1,3 @@
-"""ランキングタブ。/ranking/earnings-perf。決算月ごとの決算発表後パフォーマンス（次の決算の前日終値まで）。"""
 from bisect import bisect_right
 from datetime import date
 

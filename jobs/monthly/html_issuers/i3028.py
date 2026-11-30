@@ -1,4 +1,3 @@
-"""アルペン。月次の売上表に、合計の出退店・店舗数だけ足す。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._page import Page
@@ -22,7 +21,6 @@ _TOTAL_STORE = {
 
 
 def _keep_sales_and_total_stores(rows: list[dict]) -> list[dict]:
-    """業態別の開店/閉店/店数は落とし、合計だけ 出店/退店/店舗数 にする。"""
     out: list[dict] = []
     seen: set[tuple[str, object]] = set()
     for row in rows:

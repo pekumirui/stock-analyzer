@@ -1,8 +1,3 @@
-"""HTML の /static URL に中身のハッシュを付ける（`?v=`）。
-
-iOS Safari はメモリに残った CSS を、no-cache でも再読込でもサーバーに確かめずに使い続ける。
-URL を中身ごとに変えれば、古いものは使われない。
-"""
 from __future__ import annotations
 
 import hashlib
@@ -16,7 +11,6 @@ _versions: dict[str, tuple[float, str]] = {}
 
 
 def asset_version(url_path: str) -> str | None:
-    """/static/... の中身の短いハッシュ。static の外や無いファイルは None。"""
     path = (STATIC / url_path.removeprefix("/static/")).resolve()
     if STATIC not in path.parents or not path.is_file():
         return None
@@ -42,7 +36,6 @@ def html_etag(html: str) -> str:
 
 
 def inject_wiki_nav(html: str, url: str) -> str:
-    """#app-nav の末尾に wiki リンクを足す。テンプレートは触らない。"""
     if not url:
         return html
     start = html.find('<nav id="app-nav">')

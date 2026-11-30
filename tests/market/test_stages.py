@@ -1,4 +1,3 @@
-"""ミネルヴィニのステージ判定（docs/OVERVIEW.md 4.2）。作った株価の並びで最終日のステージを見る。"""
 from datetime import date, timedelta
 
 from app.db import SessionLocal, upsert
@@ -9,7 +8,6 @@ CODE = "11110"
 
 
 def _stages(closes: list[float], volumes: list[float] | None = None) -> list:
-    """closes を 1 銘柄の日足として入れ、日ごとのステージを返す。銘柄が 1 つなので RS は 99。"""
     db = SessionLocal()
     try:
         db.query(DailyPrice).delete()
@@ -55,11 +53,6 @@ def test_stage1_base_far_above_low():
 
 
 def _topping(signal: str) -> tuple[list[float], list[float]]:
-    """上昇のあと高値圏で 100 日もみ合い、200 日線の傾きが最大の半分を割る。
-
-    signal が wide なら最後の 20 日だけ値幅を広げ、heavy なら最後の 20 日の下げに出来高 3 倍、
-    none ならどちらも無い。最終日は下げの日（50 日線の下）。
-    """
     up = _uptrend(260)
     top = up[-1]
     n = 100

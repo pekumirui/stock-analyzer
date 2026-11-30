@@ -1,7 +1,3 @@
-"""KAB-236 / 240 / 242 / 243: 短信 PDF の行名・単位・個別 JPGAAP。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。対象開示は golden HTML。
-"""
 from __future__ import annotations
 
 import gzip
@@ -138,7 +134,6 @@ def _rows(db, no: str) -> dict[tuple, Decimal]:
 
 
 def test_kab240_owners_profit_keeps_attribution_after_or_loss() -> None:
-    """「又は損失(△)の帰属 親会社の所有者」を _ALTERNATIVE で落とさない。単純な又は損失は従来どおり。"""
     if label_key("四半期利益又は損失(△)の帰属親会社の所有者") != "親会社の所有者に帰属する当期利益":
         _fail(label_key("四半期利益又は損失(△)の帰属親会社の所有者"))
     if label_key("四半期利益又は損失(△)の帰属 親会社の所有者") != "親会社の所有者に帰属する当期利益":
@@ -156,7 +151,6 @@ def test_kab240_owners_profit_keeps_attribution_after_or_loss() -> None:
 
 
 def test_kab240_nabtesco_pl_owners_profit_from_golden() -> None:
-    """20220428530699: PL の親会社帰属利益 △4,388 百万円。"""
     html_text, d = _golden(KAB240)
     facts = _facts(read_tdnet_pdf(html_text, d))
     name = "親会社の所有者に帰属する当期利益"
@@ -166,7 +160,6 @@ def test_kab240_nabtesco_pl_owners_profit_from_golden() -> None:
 
 
 def test_kab242_paren_unit_row_not_joined_to_item() -> None:
-    """列見出し ('売上収益','(百万円)') は売上収益のまま。"""
     parts = [
         _text(40, 40, "通期連結業績予想の修正", 180),
         _text(150, 58, "売上収益", 40),
@@ -197,7 +190,6 @@ def test_kab242_paren_unit_row_not_joined_to_item() -> None:
 
 
 def test_kab242_terumo_forecast_from_golden() -> None:
-    """20261008548015: FY 予想 4 件。括弧付き単位が科目名に残らない。"""
     html_text, d = _golden(KAB242)
     facts = _facts(read_tdnet_pdf(html_text, d))
     ctx = "CurrentYearDuration_CurrentMember_ForecastMember"
@@ -215,7 +207,6 @@ def test_kab242_terumo_forecast_from_golden() -> None:
 
 
 def test_kab236_dash_previous_row_is_kept_and_not_joined() -> None:
-    """前回が「－」だけの行は点線として捨てず、今回行へ名前を連結しない。"""
     parts = [
         _text(40, 40, "通期連結業績予想の修正", 180),
         _text(40, 58, "（単位：百万円）", 80),
@@ -257,7 +248,6 @@ def test_kab236_dash_previous_row_is_kept_and_not_joined() -> None:
 
 
 def test_kab236_tepco_forecast_from_golden() -> None:
-    """20230120591941: 今回修正予想 5 項目。前回は未定なので Previous が付かない。"""
     html_text, d = _golden(KAB236)
     facts = _facts(read_tdnet_pdf(html_text, d))
     current = [
@@ -281,7 +271,6 @@ def test_kab236_tepco_forecast_from_golden() -> None:
 
 
 def test_kab243_revision_row_label_not_column_header() -> None:
-    """「前回発表予想（Ａ）　円銭」の（Ａ）を売上高列に入れない。"""
     parts = [
         _text(40, 40, "2022年12月期通期個別業績予想値の修正について", 280),
         _text(464, 58, "（単位：百万円）", 80),
@@ -334,7 +323,6 @@ def test_kab243_revision_row_label_not_column_header() -> None:
 
 
 def test_kab243_nabtesco_solo_from_golden() -> None:
-    """20221115567382: 今回の個別売上・経常利益が CurrentMember。"""
     html_text, d = _golden(KAB243)
     facts = _facts(read_tdnet_pdf(html_text, d))
     current = "CurrentYearDuration_CurrentMember_ForecastMember_NonConsolidated"
@@ -352,7 +340,6 @@ def test_kab243_nabtesco_solo_from_golden() -> None:
 
 
 def test_kab243_ifrs_filing_maps_nc_ordinary_income() -> None:
-    """IFRS 提出会社の個別修正でも経常利益を採る。連結の経常利益は採らない。"""
     html_text, _d = _golden(KAB243)
     no = KAB243
     db = SessionLocal()
@@ -399,7 +386,6 @@ def _forecast_with_gap_percent(
     h1: tuple[str, str, str, str],
     fy: tuple[str, str, str, str],
 ) -> list[str]:
-    """％ が dash 列の右の隙間に落ちるサマリー予想（7513 / 9501 / 7865）。"""
     return [
         _text(40, 40, "3. 2022年8月期の業績予想（2021年9月1日～2022年8月31日）", 300),
         _text(40, 58, "（単位：百万円）", 80),
@@ -437,7 +423,6 @@ def _forecast_with_gap_percent(
 
 
 def test_forecast_percent_unit_char_stays_on_percent_column() -> None:
-    """列の隙間の ％ を右隣の金額列へ付けない。営業・経常・純利益の H1/FY 予想が残る。"""
     parts = _forecast_with_gap_percent(
         op_name="営業利益", odp_name="経常利益", np_name="当期純利益",
         h1=("131,400", "1,700", "1,700", "1,100"),
@@ -467,7 +452,6 @@ def test_forecast_percent_unit_char_stays_on_percent_column() -> None:
 
 
 def test_forecast_loss_headers_keep_negative_ordinary_and_net() -> None:
-    """営業損益・経常損益の見出しと隙間の ％ でも、負の経常・純利益予想を落とさない。"""
     parts = _forecast_with_gap_percent(
         op_name="営業損益", odp_name="経常損益", np_name="親会社株主に帰属する当期純損益",
         h1=("7,000,000", "100,000", "△8,000", "△20,000"),
@@ -491,7 +475,6 @@ def test_forecast_loss_headers_keep_negative_ordinary_and_net() -> None:
 
 
 def test_cash_end_not_glued_to_scope_change_zougengaku() -> None:
-    """連結範囲変更の折り返し「増減額（△は減少）」を期末残高に付けない。"""
     parts = [
         _text(40, 40, "連結キャッシュ・フロー計算書", 180),
         _text(40, 58, "（単位：百万円）", 100),
@@ -527,7 +510,6 @@ def test_cash_end_not_glued_to_scope_change_zougengaku() -> None:
 
 
 def test_yen_sen_unit_char_does_not_steal_roe() -> None:
-    """希薄化後 EPS 列の右の隙間の円銭を ROE 列へ付けない（ROE が 100 万倍にならない）。"""
     parts = [
         _text(40, 40, "（1）経営成績", 80),
         _text(40, 58, "（％表示は対前期増減率。）", 120),

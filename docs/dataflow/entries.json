@@ -401,12 +401,9 @@
    "domain": "monthly",
    "rw": {
     "monthly_elements": "R",
-    "monthly_tables": "R",
     "monthly_values": "R"
    },
-   "calls": [
-    "GET /api/v1/tables/{code}/{year}"
-   ]
+   "calls": []
   },
   {
    "name": "jobs/monthly/tdnet_monthly_r2.py",

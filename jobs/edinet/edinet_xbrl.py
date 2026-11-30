@@ -1,16 +1,3 @@
-"""EDINET 有報・半期報・四半期報の XBRL → xbrl_filings(source='edinet') / xbrl_facts / xbrl_financials。
-
-EDINET_API_KEY が要る。入口は edinet_documents（先に jobs/edinet/edinet_documents.py）。
-
-使い方:
-  python jobs/edinet/edinet_xbrl.py --limit 300                      # 新しい書類から 300 件（cron）
-  python jobs/edinet/edinet_xbrl.py --from 2025-06-01 --to 2025-06-30
-  python jobs/edinet/edinet_xbrl.py --code 72030 --reparse
-  python jobs/edinet/edinet_xbrl.py --doc-id S100W2KO --reparse       # 1 書類だけ読み直す
-  python jobs/edinet/edinet_xbrl.py --retry-failed --limit 100
-
-1 書類 2〜3 秒（ダウンロード 1 秒間隔 + パース）。ZIP は残す（docs/jobs/edinet.md「書類の ZIP」）。設計は docs/jobs/edinet.md「有報・半期報の財務 XBRL」。
-"""
 from __future__ import annotations
 
 import argparse
@@ -72,7 +59,6 @@ def main() -> int:
         finish_run(db, job, "success" if errors == 0 else "failed",
                    st["parsed"], errors,
                    f"skipped={st['skipped']} missing={st['missing']} retracted={st['retracted']}")
-        # missing（type=1 が 404）は failed で残したので exit=1 にしない（KAB-388）
         print(
             f"edinet xbrl done parsed={st['parsed']} skipped={st['skipped']} "
             f"failed={st['failed']} missing={st['missing']} errors={st['errors']} "

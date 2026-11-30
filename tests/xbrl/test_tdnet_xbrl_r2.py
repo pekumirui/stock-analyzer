@@ -1,4 +1,3 @@
-"""tdnet_xbrl_r2 の純関数。ネットワークには出ない。"""
 from __future__ import annotations
 
 import hashlib
@@ -167,7 +166,6 @@ def _no_sleep(*_a: object, **_k: object) -> None:
 
 
 def test_fetch_keeps_xbrl_rows_only() -> None:
-    """一覧は jobs/_tdnet.py。XBRL 列のある行だけ、ZIP ID で重複を落として時刻順。"""
     def row(t: str, code: str, zip_name: str) -> dict:
         return {"company_code": code, "company_name": "x", "title": "t",
                 "pubdate": f"2026-10-30 {t}:00",

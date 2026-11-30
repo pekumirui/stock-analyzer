@@ -1,4 +1,3 @@
-"""vps_packages_r2 の出力形。ネットワークと本番 mount には出ない。"""
 from __future__ import annotations
 
 import os

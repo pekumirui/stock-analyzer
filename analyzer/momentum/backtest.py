@@ -85,7 +85,6 @@ def load_prices(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame, pd
     close = px.pivot(index="date", columns="code", values="close").sort_index()
     factor = px.pivot(index="date", columns="code", values="adj_factor").reindex(close.index).fillna(1.0)
     turnover = px.pivot(index="date", columns="code", values="turnover").reindex(close.index).fillna(0.0)
-    # adj_factor は効力発生日の行に載る。t の価格には t より後の係数の積を掛ける
     later = np.exp(np.log(factor).iloc[::-1].cumsum().iloc[::-1].shift(-1).fillna(0.0))
     adj = close * later
     topix = pd.read_sql("select date, close from topix", con, parse_dates=["date"]).set_index("date")["close"]
@@ -93,7 +92,6 @@ def load_prices(con: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame, pd
 
 
 def check_adjustment(con: sqlite3.Connection, adj: pd.DataFrame) -> str:
-    """分割・併合の効力日に、自前調整と DB の adj_close で日次 ±40% 超の飛びが残る件数を比べる。"""
     ev = pd.read_sql(
         "select code, date from daily_prices where adj_factor != 1", con, parse_dates=["date"]
     )

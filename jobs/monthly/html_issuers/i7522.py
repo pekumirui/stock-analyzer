@@ -1,4 +1,3 @@
-"""ワタミ。海外事業→海外、宅食事業→宅食。国内外食は接頭辞にしない。"""
 from __future__ import annotations
 
 import re

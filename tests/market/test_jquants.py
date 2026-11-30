@@ -1,4 +1,3 @@
-"""J-Quants V2 クライアントと日次取込。HTTP はフェイク。sleep は注入する。"""
 from __future__ import annotations
 
 import json

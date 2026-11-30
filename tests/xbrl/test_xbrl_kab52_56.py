@@ -1,4 +1,3 @@
-"""KAB-52〜56: IFRS 単体の jppfs 除外、業種別売上、会計基準、営業総収入。"""
 from __future__ import annotations
 
 import os
@@ -92,7 +91,6 @@ def test_mapping_applies_ifrs_local_name() -> None:
 
 
 def test_436a0_ifrs_standalone_skips_jppfs(tmp: Path) -> None:
-    """436A0: ProfitLossIFRS を採り、jppfs 由来の行を残さない。"""
     init_db()
     db = SessionLocal()
     try:
@@ -316,7 +314,6 @@ def test_gross_operating_revenue_only(tmp: Path) -> None:
 
 
 def test_forecast_revision_salesifrs_sets_ifrs(tmp: Path) -> None:
-    """40510 型: タイトルに基準が無く *IFRS 予想があれば IFRS。"""
     init_db()
     db = SessionLocal()
     try:
@@ -353,7 +350,6 @@ def test_forecast_revision_salesifrs_sets_ifrs(tmp: Path) -> None:
 
 
 def test_jpgaap_flash_with_ifrs_forecast_keeps_jppfs(tmp: Path) -> None:
-    """40530 型: 短信は JPGAAP のまま、*IFRS 予想だけ採る。"""
     init_db()
     db = SessionLocal()
     try:

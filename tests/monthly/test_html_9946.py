@@ -1,4 +1,3 @@
-"""9946 ミニストップ: 全店売上の上期+下期を同じ行に足す (KAB-5 / #621)。"""
 from __future__ import annotations
 
 import sys
@@ -110,7 +109,6 @@ def test_9946_h1h2_synthetic_skips_per_store() -> None:
 
 
 def test_9946_20261013_saved_html_fills_september() -> None:
-    """2026-10-13 保存 HTML: 値のある月は [3..9]、9月=96.9。"""
     if not FIXTURE_20261013.is_file():
         _fail(f"missing fixture {FIXTURE_20261013}")
     html = decode_html_bytes(FIXTURE_20261013.read_bytes())

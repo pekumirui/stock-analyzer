@@ -1,8 +1,3 @@
-"""KAB-244: 短信 PDF の正解データ（tests/golden/tdnet_pdf）で読み取りの回帰を見る。IR BANK も本番 DB も使わない。
-
-expected.json は J-Quants と一致を確かめた値だけ。html/ の小さな組（原因の種類ごと）を毎回読み、
-正解の値が 1 つも消えたり変わったりしていないことを確かめる。全件は tools/tdnet_pdf/golden_check.py check。
-"""
 from __future__ import annotations
 
 import gzip
@@ -62,7 +57,6 @@ def test_mini_html_is_the_verified_html() -> None:
 
 
 def test_mini_set_keeps_every_verified_value() -> None:
-    """原因の種類ごとの小さな組を読み、J-Quants と一致した値が消えていない・変わっていない。"""
     data = load_expected()
     nos = _mini_nos()
     result = dump_in_process(data, [MINI_HTML], nos)
@@ -111,11 +105,9 @@ def test_compare_reports_lost_changed_and_fixed() -> None:
         _fail(report.changed)
     if [g["jq_key"] for g in report.fixed] != ["NP"] or report.ok:
         _fail(report)
-    # 値の書き方（1E+9 / 1000000000.0000）は比べない
     same = compare(_expected([sales]), {"outcomes": {no: "parsed"}, "rows": [_row(no, "net_sales", "1E+9")]})
     if not same.ok:
         _fail(same)
-    # HTML が無く読まなかった開示は消えた扱いにしない
     skipped = compare(_expected([sales]), {"outcomes": {}, "rows": []})
     if not skipped.ok or skipped.skipped_docs != [no]:
         _fail(skipped)
@@ -135,7 +127,6 @@ def test_row_diff_lists_every_row() -> None:
 
 
 def test_jquants_checks_follow_cmp_jq() -> None:
-    """検証 bot の cmp_jq.py と同じ項目を作る。FY 短信は次期予想（NxF）、修正は単体予想（FNC）も見る。"""
     fy = {
         "DocType": "FYFinancialStatements_Consolidated_JP", "CurPerType": "FY", "CurPerEn": "2025-03-31",
         "CurFYEn": "2025-03-31", "NxtFYEn": "2026-03-31", "Sales": "1000", "EPS": "", "DivAnn": "50",
@@ -185,10 +176,7 @@ def test_write_expected_round_trips(tmp_path) -> None:
         _fail(EXPECTED)
 
 
-# KAB-246: J-Quants の業績予想の修正は、CurPerType=1Q / 3Q のとき第1・第3四半期累計を
-# 末尾なしの欄（FSales / FNCSales）に入れて返す。通期として突き合わせない。
 _QUARTER_REVISIONS = {
-    # 7865 の J-Quants の生データ（必要な欄だけ）
     "20220530563624": {
         "DocType": "EarnForecastRevision", "CurPerType": "1Q", "CurPerSt": "2022-01-21",
         "CurPerEn": "2022-04-20", "CurFYSt": "2022-01-21", "CurFYEn": "2023-01-20",
@@ -208,7 +196,6 @@ def _checks(raw: dict) -> set[tuple]:
 
 
 def test_kab246_quarter_revisions_are_cumulative() -> None:
-    """1Q / 3Q の修正の末尾なしの欄は、期末 CurPerEn の Q1 / Q3 累計（FNC* は単体、F* は連結）。"""
     q1 = _checks(_QUARTER_REVISIONS["20220530563624"])
     if q1 != {("FNCSales#nc", "2022-04-20", ("Q1",), 0, 1.42e9), ("FNCEPS#nc", "2022-04-20", ("Q1",), 0, 18.55)}:
         _fail(q1)
@@ -222,7 +209,6 @@ def test_kab246_quarter_revisions_are_cumulative() -> None:
 
 
 def test_kab246_half_year_and_full_year_revisions_unchanged() -> None:
-    """2Q の修正は末尾なしが通期・2Q の欄が上期（7513）。通期の修正は通期。期が分からなければ末尾なしは見ない。"""
     h1 = {
         "DocType": "EarnForecastRevision", "CurPerType": "2Q", "CurPerEn": "2022-02-28", "CurFYEn": "2022-08-31",
         "FNCSales": "280700000000", "FNCSales2Q": "138500000000",
@@ -240,8 +226,6 @@ def test_kab246_half_year_and_full_year_revisions_unchanged() -> None:
 
 
 def test_kab246_expected_has_no_full_year_keys_for_quarter_revisions() -> None:
-    """7865 の 1Q / 3Q 修正の累計の値を、通期の正解にも既知の欠けにも入れない。累計の突き合わせは残す。"""
-
     def full_year(key: str, tps: list[str]) -> bool:
         base = key.split("#")[0]
         return tps == ["FY"] and base.startswith("F") and not base.endswith("2Q")
@@ -265,7 +249,6 @@ def test_kab246_expected_has_no_full_year_keys_for_quarter_revisions() -> None:
 
 
 def test_kab246_cumulative_relabelled_as_full_year_is_caught() -> None:
-    """後退の検知: 7865 の Q3 累計（20231120592700）を通期に付け直すと、消えた値として出る。"""
     data = load_expected()
     no = "20231120592700"
     doc = data["disclosures"][no]

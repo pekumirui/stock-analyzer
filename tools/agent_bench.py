@@ -1,10 +1,3 @@
-"""kabukpi MCP のあり・なしで同じプロンプトを claude -p に渡し、ツール呼び出しとトークンを集計する。
-
-  python tools/agent_bench.py run --code 9880 --company イノテック --period "2027年3月期 第2四半期"
-  python tools/agent_bench.py report <フォルダ> --date 2026-11-10
-
-<保存先>/<コード>-<会社名>/<日付>_report.md と <日付>_mcp.jsonl などを OneDrive に上げ、手元の作業フォルダは消す。
-"""
 from __future__ import annotations
 
 import argparse

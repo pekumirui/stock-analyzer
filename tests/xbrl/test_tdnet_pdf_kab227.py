@@ -1,9 +1,3 @@
-"""KAB-227: アウトライン化されたページを garbled と判定する。
-
-文字化け（KAB-218）は今の扱いのまま（印を付け、取れた値は残す）。
-テキストが無い・柱だけ残るページは、図形が多ければ同じ印を付ける。
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import gzip
@@ -31,7 +25,6 @@ from app.xbrl.pdf import (
 
 MILLION = Decimal(10) ** 6
 GOLDEN_HTML = Path(__file__).resolve().parents[1] / "golden" / "tdnet_pdf" / "html"
-# 7865 20210818487561: サマリー 0–1 ページがアウトライン。合成 HTML で再現する。
 KAB227 = "20210818487561"
 _OUTLINE_PATHS = 100
 
@@ -177,7 +170,6 @@ def _statement(**kwargs) -> SimpleNamespace:
 
 
 def test_kab227_outlined_summary_pages_are_garbled() -> None:
-    """20210818487561: サマリー 0–1 が path だけ。garbled の印。本表の売上は残る。"""
     html_text = _pages(
         [*_header("1"), *_paths()],
         [*_header("2"), *_paths()],
@@ -210,7 +202,6 @@ def test_kab227_outlined_summary_pages_are_garbled() -> None:
 
 
 def test_kab227_all_outlined_pages_stay_failed() -> None:
-    """7865 2021–2022 / 20260310578954: 表が 1 つも無い。failed のまま。"""
     html_text = _pages(_paths(), _paths())
     pages = read_pages(html_text)
     if garbled_page_indexes(pages) != [0, 1]:
@@ -245,7 +236,6 @@ def test_kab227_all_outlined_pages_stay_failed() -> None:
 
 
 def test_kab227_blank_or_sparse_text_is_not_garbled() -> None:
-    """図形の無い空ページ・字の少ない説明ページは garbled にしない（prev5 の 8 件を増やさない）。"""
     sparse = [_text(40, 200, "該当事項はありません。", 140)]
     html_text = _pages([], sparse, _pl_page())
     pages = read_pages(html_text)
@@ -263,7 +253,6 @@ def test_kab227_blank_or_sparse_text_is_not_garbled() -> None:
 
 
 def test_kab227_garbled_text_pages_unchanged() -> None:
-    """KAB-218 の文字化けページは今までどおり garbled。アウトライン判定は足さない。"""
     garbled = "\u3e26\u3e27\u3e30" * 40
     html_text = _pages(
         [
@@ -285,7 +274,6 @@ def test_kab227_garbled_text_pages_unchanged() -> None:
 
 
 def test_kab227_mini_html_is_not_outlined() -> None:
-    """原因ごとの小さな組に、アウトライン判定の誤検出が無い。"""
     nos = sorted(path.name.split(".")[0] for path in GOLDEN_HTML.glob("*.html.gz"))
     if len(nos) < 25:
         _fail(f"mini set {len(nos)}")

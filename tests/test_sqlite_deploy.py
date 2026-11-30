@@ -1,4 +1,3 @@
-"""SQLite WAL / busy_timeout と migrate の locked 再試行。手元の stock.db は触らない。"""
 from __future__ import annotations
 
 import importlib.util
@@ -118,7 +117,6 @@ def test_is_already_exists() -> None:
 
 
 def test_ensure_indexes_duplicate_create_is_ok() -> None:
-    """checkfirst を外した CREATE INDEX は already exists。ensure_indexes は落とさない。"""
     from app.db import ensure_indexes, init_db
     from app.models import DailyPrice
 
@@ -135,7 +133,6 @@ def test_ensure_indexes_duplicate_create_is_ok() -> None:
 
 
 def test_init_db_concurrent_new_index() -> None:
-    """N 本が同時に不足インデックスを足しても落ちない（uvicorn --workers N 相当）。"""
     import subprocess
 
     from app.db import init_db
@@ -275,11 +272,6 @@ def _connect_short_timeout(path: Path, timeout_s: float) -> sqlite3.Connection:
 
 
 def test_long_write_txn_exceeds_short_busy_timeout() -> None:
-    """#522 の再現: 1 本の長い書き込みトランザクションは busy_timeout を超えると locked。
-
-    本番は timeout=30s。CI では 0.25s に縮めて同じ大小関係（保持 > timeout）を見る。
-    WAL / busy_timeout 自体は効いている（旧既定 5s ではなく pragma の値で待つ）。
-    """
     path = Path(_tmp) / "lock_long.db"
     timeout_s = 0.25
     hold_s = 0.9
@@ -335,7 +327,6 @@ def test_long_write_txn_exceeds_short_busy_timeout() -> None:
 
 
 def test_chunked_commits_let_other_writer_in() -> None:
-    """#522 の修正側: チャンクごとに commit すれば他ライターが busy_timeout 内で入れる。"""
     path = Path(_tmp) / "lock_chunk.db"
     timeout_s = 0.3
     setup = sqlite3.connect(path)
@@ -437,7 +428,6 @@ def test_delete_all_chunked_and_compute_indicators_commit() -> None:
 
 
 def test_put_values_batch_during_writer_lock() -> None:
-    """月次 PUT は他ライターの短いロックを待ち、500 にしない。"""
     from fastapi.testclient import TestClient
 
     from app.db import SessionLocal, init_db

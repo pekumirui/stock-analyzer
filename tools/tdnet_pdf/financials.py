@@ -1,16 +1,3 @@
-"""短信 PDF の HTML（tdnet_pdf_documents）→ xbrl_filings(source='tdnet_pdf') → xbrl_financials（KAB-173）。
-
-cron では動かさない。jobs/xbrl/tdnet_pdf_ingest.py で過去の短信 PDF を入れたあとに手で流す（新しい短信は
-TDnet の ZIP があり、ingest は PDF を取らない）。取り込み済みの回は飛ばすので何度流してもよい。
-
-  python tools/tdnet_pdf/financials.py --limit 100000
-  python tools/tdnet_pdf/financials.py --limit 100000 --batch 500   # 500 件ごとに進み具合を 1 行出す
-  python tools/tdnet_pdf/financials.py --code 7203
-  python tools/tdnet_pdf/financials.py --reparse
-  python tools/tdnet_pdf/financials.py --code 7203 --no-matches   # PDF 行と XBRL 要素の対応を付け直さない
-
-最後に、読み直した（parsed / retired / failed）銘柄の xbrl_pdf_matches を付け直す（tools/tdnet_pdf/matches.py と同じ）。
-"""
 from __future__ import annotations
 
 import argparse

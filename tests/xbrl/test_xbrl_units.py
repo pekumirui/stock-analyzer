@@ -1,4 +1,3 @@
-"""XBRL context / parser / job helpers. ネットワークなし。"""
 from __future__ import annotations
 
 import os
@@ -12,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "xbrl"))
 
-# 直接走らせたときは自分の空 DB。pytest では conftest がファイルごとに DB を空にする
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp(prefix='xbrl-units-')}/stock.db")
 
 from app.db import SessionLocal, init_db
@@ -131,7 +129,6 @@ def test_fy_end_fallback_order() -> None:
 
 
 def test_fy_end_from_summary_result_member() -> None:
-    """本表も DEI も無いとき ResultMember の期末を使い、Forecast の通期末は採らない。"""
     result = _ctx(
         "CurrentAccumulatedQ2Duration_ConsolidatedMember_ResultMember",
         start=date(2026, 1, 1),
@@ -312,7 +309,6 @@ _IXBRL_TAIL = '</ix:resources></ix:header><p><ix:nonFraction contextRef="Current
 
 
 def test_context_fast_path(tmp: Path) -> None:
-    """Context-block-only parse == full iterparse; odd files take the full parse."""
     import xml.etree.ElementTree as ET
 
     from app.xbrl.context import (

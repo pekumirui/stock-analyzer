@@ -1,4 +1,3 @@
-"""年の表を 1 枚の文書として読み書きする（MCP の monthly_get_doc / monthly_put_doc）。"""
 from collections import defaultdict
 import hashlib
 import json
@@ -26,7 +25,6 @@ _DOC_UNITS = ("number", "yoy_index")
 
 
 def _doc_state(db: Session, code: str, year_i: int) -> list[tuple[MonthlyElement, dict[int, float]]]:
-    """空の行も含めて sort_order 順。"""
     elems = (db.query(MonthlyElement)
              .filter(MonthlyElement.code == code, MonthlyElement.year == year_i)
              .order_by(MonthlyElement.sort_order, MonthlyElement.element)
@@ -99,7 +97,6 @@ def _doc_values(raw: Any, element: str) -> dict[int, float | None]:
 
 
 def _doc_plan(db: Session, code: str, year_i: int, body: dict) -> dict:
-    """PUT /doc の差分。書かない。version が合わなければ 409。"""
     version = body.get("version")
     if not isinstance(version, str) or not version:
         raise ApiError(400, "INVALID_PARAM", "version は GET /doc の version です。")

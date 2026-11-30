@@ -1,4 +1,3 @@
-"""EDINET 大量保有報告書（KAB-74）。ダウンロードはフェイク、CSV は実物の形に合わせた合成。"""
 from __future__ import annotations
 
 import contextlib
@@ -62,7 +61,6 @@ def _ctx(no: int) -> str:
 
 
 def _csv_zip(facts: list[tuple[str, int, str]], name: str = "jplvh010000-lvh-001_E99999-000_2026-10-07_01_2026-10-15.csv") -> bytes:
-    """facts は (要素ID, 保有者番号, 値)。EDINET の type=5 と同じ UTF-16（BOM 付き）・タブ区切り・全列クォート。"""
     lines = ["\t".join(f'"{h}"' for h in HEAD)]
     for el, no, val in facts:
         lines.append("\t".join(f'"{v}"' for v in (el, "", _ctx(no), "提出日時点", "その他", "時点", "", "", val)))
@@ -107,7 +105,6 @@ def _holder(no: int, edinet: str, name: str, shares: str, ratio: str, prev: str 
         ("jplvh_cor:BaseDate", no, "2026-10-07"),
         ("jplvh_cor:AmountOfOwnFund", no, "5914000"),
         ("jplvh_cor:TotalAmountOfFundingForAcquisition", no, "5914000"),
-        # 提出者ごとの集計表にも同じ要素がもう一度出る（最初の値を使う）
         ("jplvh_cor:Name", no, name),
     ]
 
@@ -190,7 +187,6 @@ def test_parse_joint_report() -> None:
 
 
 def test_single_holder_totals_from_holder() -> None:
-    """保有者が 1 人だと書類レベルの合計が無い。保有者 1 の値を使う。"""
     rep = parse_csv_zip(_single_report())
     lookup = CodeLookup({"65160"}, {})
     row = report_row(_doc(1, "S100AAA2", issuer_edinet_code="E22222"), rep, lookup, FETCHED)
@@ -276,8 +272,6 @@ def test_run_versions_and_rerun() -> None:
 
 
 class _ErrClient(FakeClient):
-    """payloads に Exception を置ける。"""
-
     def download(self, doc_id, file_type):
         got = self.payloads.get(doc_id)
         if isinstance(got, BaseException):
@@ -298,7 +292,6 @@ def _run(db, client, docs, *, today: date | None = None):
 
 
 def test_download_404_is_failed_not_error() -> None:
-    """CSV が 404 なら failed で保存し、次の pending に出ない。cron は exit=0。ログは集約。"""
     init_db()
     db = SessionLocal()
     try:
@@ -327,7 +320,6 @@ def test_download_404_is_failed_not_error() -> None:
 
 
 def test_download_5xx_stays_error() -> None:
-    """5xx・タイムアウトは行を作らず errors。次の回も取り直し、cron は exit=1。ログは集約。"""
     init_db()
     db = SessionLocal()
     try:
@@ -351,12 +343,10 @@ def test_download_5xx_stays_error() -> None:
 
 
 def test_outside_window_marked_without_download() -> None:
-    """5 年より前はダウンロードせず failed。pending から外れ、次回も選ばれない。"""
     init_db()
     db = SessionLocal()
     try:
         _reset(db)
-        # 実行日とずらす。run() にも同じ today を渡さないと ingest が now_jst() を使う。
         today = date(2025, 6, 15)
         floor = keep_after(today)
         old_day = floor - timedelta(days=1)

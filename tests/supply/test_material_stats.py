@@ -1,4 +1,3 @@
-"""素材の月次量: 対応表、e-Stat / 経産省 Excel の解析、revision の上書き規則、API の形。HTTP は使わない。"""
 from __future__ import annotations
 
 import io
@@ -750,8 +749,6 @@ def test_meti_ledger() -> None:
 
 
 class _WafClient:
-    """Every METI GET is a WAF challenge (list pages included)."""
-
     def __init__(self, *a, **k) -> None:
         pass
 
@@ -760,8 +757,6 @@ class _WafClient:
 
 
 class _ListThenWafClient:
-    """List HTML succeeds; the first Excel GET is a WAF challenge (ingest stops)."""
-
     def __init__(self, *a, **k) -> None:
         pass
 
@@ -799,7 +794,6 @@ def _run_material_stats(argv: list[str], client=None) -> tuple[int, str]:
 
 
 def test_material_stats_waf_summary_pages_once() -> None:
-    """WAF で seidou/sekiyu が止まっても、page するのは summary の failed=K 1 行だけ。"""
     init_db()
     with tempfile.TemporaryDirectory() as tmp:
         ledger = Path(tmp) / "ledger.json"
@@ -824,7 +818,6 @@ def test_material_stats_waf_summary_pages_once() -> None:
 
 
 def test_material_stats_waf_file_stop() -> None:
-    """一覧は取れて Excel で WAF なら、止まった 1 本を failed=1 にして非ゼロ終了。"""
     init_db()
     rc, out = _run_material_stats(["--source", "meti", "--only", "seidou"], _ListThenWafClient)
     if "fail meti seidou h2daa202608s.xlsx:" not in out:
@@ -892,8 +885,6 @@ def _rows(n: int, source: str, metric: str = "import") -> list[Row]:
 
 
 def test_lookup_then_upsert_locks_when_other_writer_holds() -> None:
-    """KAB-305 の再現: revision 照会のトランザクションのまま upsert すると、別接続の
-    書き込みロックで busy_timeout まで待って database is locked になる。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-old-")) / "stock.db"
     timeout_s, hold_s = 0.25, 0.9
     eng, Session = _lock_engine(path, timeout_s)
@@ -934,7 +925,6 @@ def test_lookup_then_upsert_locks_when_other_writer_holds() -> None:
 
 
 def test_write_rows_seidou_then_trade_with_brief_writer() -> None:
-    """同じセッションで seidou → trade。間に別接続が短く書き込みロックを持っても trade が書き切る。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-new-")) / "stock.db"
     timeout_s, hold_s = 0.4, 0.12
     eng, Session = _lock_engine(path, timeout_s)
@@ -964,7 +954,6 @@ def test_write_rows_seidou_then_trade_with_brief_writer() -> None:
 
 
 def test_write_rows_retries_past_one_busy_timeout() -> None:
-    """補助の再試行: 1 回分の busy_timeout を超えるロックでも、ほどけたあとに書き切る。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-retry-")) / "stock.db"
     timeout_s, hold_s = 0.25, 0.45
     eng, Session = _lock_engine(path, timeout_s)
@@ -1002,7 +991,6 @@ def test_write_rows_empty_keep_releases_transaction() -> None:
 
 
 def test_write_rows_one_connection_at_a_time() -> None:
-    """同一セッションの write_rows が接続を 2 本同時に持たない（自分自身へのロック待ちをしない）。"""
     path = Path(tempfile.mkdtemp(prefix="material-lock-conn-")) / "stock.db"
     eng, Session = _lock_engine(path, 1.0)
     live: set[int] = set()

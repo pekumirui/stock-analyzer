@@ -1,8 +1,3 @@
-"""Netns probe for the CVE-2026-98432 mitigation.
-
-Started as a script inside a fresh network namespace. Stdlib only: CI falls
-back to sudo, and that Python does not have pytest installed.
-"""
 from __future__ import annotations
 
 import json

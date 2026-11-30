@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""同じ開示の TDnet ZIP と短信 PDF をスクラッチ SQLite で突き合わせる（KAB-173）。
-
-本番 stock.db も IR BANK も、フラグ無しでは呼ばない。ZIP / HTML（または PDF）は
-作業ディレクトリに置く。テストは tests/xbrl/test_tdnet_pdf_verify.py が合成ペアだけ使う。
-
-  python tools/tdnet_pdf/verify_financials.py --work DIR --scratch PATH --source-db stock.db
-  python tools/tdnet_pdf/verify_financials.py --work DIR --scratch PATH --source-db stock.db --fetch-pdf
-  python tools/tdnet_pdf/verify_financials.py --work DIR --scratch PATH --source-db stock.db --convert
-
-DIR の ``*.zip`` の名前の後ろ 14 桁が開示番号。同じ番号の ``.html`` / ``.pdf`` を探す。
-比較キーは (std_item, is_consolidated, period_end, value_kind, range_side, target_period)。
-1Q / 3Q の CF が ZIP にだけあるのは expected_zip_only。
-"""
 from __future__ import annotations
 
 import argparse
@@ -46,7 +33,6 @@ _TITLE_PERIOD = (
 
 
 def period_from_title(title: str, period: str | None) -> str | None:
-    """ZIP の filing に期が無い（period_type が空）ときは題名の「第1四半期」「中間期」から。"""
     if period:
         return period
     text = unicodedata.normalize("NFKC", title or "")
@@ -106,7 +92,6 @@ def fy_start(end: date) -> date:
 
 
 def has_complete_dates(st) -> bool:
-    """J-Quants の期日がそろっている。そろっているときは ZIP の期末で上書きしない（KAB-219）。"""
     return (
         st is not None
         and getattr(st, "period_start", None) is not None
@@ -117,7 +102,6 @@ def has_complete_dates(st) -> bool:
 
 
 def align_statement_from_zip(st, filing) -> None:
-    """ZIP の本表期末を statements に写す。題名の月末推定（20 日決算など）を上書きする。"""
     period_end = filing.fiscal_year_end
     if period_end is None:
         return
@@ -197,7 +181,6 @@ _ZIP_DATE = re.compile(r"^(\d{8})_")
 
 
 def submitted_at_of(*, statement, zip_path: Path) -> str:
-    """提出日は statements を優先し、無ければ ZIP 名の先頭 8 桁。開示番号からは作らない（KAB-219）。"""
     if statement is not None and getattr(statement, "disclosed_date", None) is not None:
         clock = (statement.disclosed_time or "15:00:00").strip()
         if len(clock) == 5:

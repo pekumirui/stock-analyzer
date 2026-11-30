@@ -1,10 +1,3 @@
-"""月次表の親子関係（発行体ごと）。正本は config/monthly/monthly_row_order.json の `tree` と `metrics`。
-自動の木の寄せは同じファイルの `group_metric` / `company_metric`。
-
-木の節は事業・会社・店・品目。指標（総額売上高 / 売上収益(IFRS) / 入店客数 …）は節の子にしない。
-同じ節を別の物差しで測った行は、葉の名前で `metrics` のどれかに振り分ける。
-DB と行名は変えない。year GET が各行に `tree` を付け、表に `tree` / `tree_metrics` を足すだけ。
-"""
 from __future__ import annotations
 
 import json
@@ -41,7 +34,6 @@ class IssuerTree:
 
 
 def _parse_node(raw: Any, parent_prefix: str) -> TreeNode | None:
-    # 文字列の子は「親の prefix + 空白 + 名前」を prefix にする（大丸 → 心斎橋店 = `大丸 心斎橋店`）
     if isinstance(raw, str):
         name = raw.strip()
         if not name:
@@ -90,7 +82,6 @@ def parse_issuer_tree(cfg: Any) -> IssuerTree | None:
 
 
 def load_monthly_trees(path: Path | None = None) -> dict[str, IssuerTree]:
-    """issuer code → 木。tree の無い銘柄は含めない。"""
     raw = json.loads((path or MONTHLY_ROW_ORDER_PATH).read_text(encoding="utf-8"))
     out: dict[str, IssuerTree] = {}
     if not isinstance(raw, dict):
@@ -119,12 +110,10 @@ def _issuer_str_map(key: str, path: Path | None = None) -> dict[str, dict[str, s
 
 
 def load_group_metrics(path: Path | None = None) -> dict[str, dict[str, str]]:
-    """issuer code → `group_metric`（自動の木で節の行の指標を寄せる。指標 → 寄せ先の指標）。"""
     return _issuer_str_map("group_metric", path)
 
 
 def load_company_metrics(path: Path | None = None) -> dict[str, dict[str, str]]:
-    """issuer code → `company_metric`（自動の木で会社の行の指標を寄せる。指標 → 寄せ先の指標）。"""
     return _issuer_str_map("company_metric", path)
 
 
@@ -146,11 +135,6 @@ def _tree(code: str, trees: dict[str, IssuerTree] | None) -> IssuerTree | None:
 def assign_tree_rows(code: str, elements: Sequence[str],
                      trees: dict[str, IssuerTree] | None = None,
                      ) -> dict[str, dict[str, Any]]:
-    """element → `{path, leaf, metric}`。どの節にも当たらない行は含めない。
-
-    節は `rows` の完全一致が先。無ければ `prefix` が空白区切りで前方一致する節のうち最長。見出し節は行を持たない。
-    leaf は節の prefix を剥がした残り（剥がせなければ element のまま）。metric は leaf が載っている `metrics` の名前、無ければ None。
-    """
     tree = _tree(code, trees)
     if tree is None:
         return {}
@@ -180,11 +164,6 @@ def assign_tree_rows(code: str, elements: Sequence[str],
 
 def tree_payload(code: str, elements: Sequence[str],
                  trees: dict[str, IssuerTree] | None = None) -> dict[str, Any] | None:
-    """year GET に足す `{tree, tree_metrics}`。節の形は config のまま（年で変えない）、`elements` はその年の行だけ。
-
-    各節 `{name, heading, part, elements, children}`。`elements` は `rows` の順、残りは引数の順（登録順）。
-    `tree_metrics` は指標名の並び（先頭が既定）。tree の無い銘柄は None。
-    """
     tree = _tree(code, trees)
     if tree is None:
         return None
@@ -243,19 +222,11 @@ _AUTO_PART_CHANNELS = frozenset({"直営", "FC"})
 
 
 def monthly_display_years(years: Sequence[int]) -> list[int]:
-    """最新とその前 2 年（データのある年）。SPA の monthlyDisplayYears と同じ。"""
     ys = sorted({int(y) for y in years}, reverse=True)
     return [y for y in ys if y >= ys[0] - 2] if ys else []
 
 
 def _auto_split(label: Mapping[str, Any]) -> tuple[str, str]:
-    """(節にする group, 葉)。行名全体が group（指標の無い行）と会社全体の合計は節にしない。
-    group の中の合計の語は節からも葉からも外し、指標の語とチャネルの語は節から外して葉の頭に残す。内訳はこのあと葉から外す。
-    国の語（語彙の `日本` / `海外` / `米国`）が group の前に出る行（31930 `日本 鳥貴族 店舗数`、
-    7134 `海外 アップガレージ 店舗数`、46800 `米国 ボウリング 売上高`）は
-    国の語を剥がして group に当て、国の語は葉の頭に残す（#590）。括弧で始まる group（43430 `(曜日調整前)`、
-    82550 `（従来基準）`）は節にしない（#590 / #591）
-    """
     s = str(label["display"])
     g = str(label["group"] or "")
     country = next((c for c in _COUNTRY_PREFIXES if s.startswith(c + " ")), "")
@@ -301,7 +272,6 @@ class AutoTree:
 
 
 def _metric_parts(metric: str) -> tuple[str, str, tuple[str, ...]]:
-    """指標を (国, チャネル, 残り) に分ける。行名は 国 → チャネル → スコープ → 指標 の順"""
     toks = metric.split(" ")
     country = toks[0] if toks and toks[0] in _AUTO_COUNTRIES else ""
     rest = toks[1:] if country else toks
@@ -310,10 +280,6 @@ def _metric_parts(metric: str) -> tuple[str, str, tuple[str, ...]]:
 
 
 def auto_metric_parents(metrics: Sequence[str], domestic: Iterable[str] = ()) -> dict[str, str]:
-    """直営 / FC の指標は 直営+FC（無ければ無印）の子、語彙の国（日本 / 海外 / 米国）の指標は国なしの子。
-    国付きの 直営 / FC は、同じ国の合計が無ければ国なしの同じチャネルの子。
-    domestic は国内の 直営+FC を先に探す指標。
-    """
     have = set(metrics)
     dom = set(domestic)
     join = lambda *parts: " ".join(p for p in parts if p)
@@ -344,7 +310,6 @@ def _auto_inner_name(rest: str) -> str:
 
 
 def _glued_inner(leaf: str, metrics: Sequence[str]) -> tuple[str, str] | None:
-    """`一日平均売買代金現物` → (`一日平均売買代金`, `現物`)。親の指標が既にあるときだけ。"""
     for m in metrics:
         if not m or leaf == m:
             continue
@@ -355,23 +320,18 @@ def _glued_inner(leaf: str, metrics: Sequence[str]) -> tuple[str, str] | None:
 
 
 def _fold_skip_section(name: str) -> bool:
-    """合計・チャネル・範囲・国・指標の語を含む名前は節にしない（`日本 総` / `増減`）。"""
     if not name:
         return True
     return any(t in _FOLD_SKIP_GROUPS or t in _METRIC_TOKENS for t in name.split())
 
 
 def _auto_is_baked(row: Mapping[str, Any], element: str) -> bool:
-    """指標語が無く行名全体が group / 指標になった行。既に節へ割れている行は触らない。
-    `既存 売上高` のように辞書の指標語がある会社行は寄せない（#822 の 既存 を指標にしない）。
-    """
     if len(row["path"]) != 1 or row.get("has_scope_or_channel") or not row.get("unknown_metric"):
         return False
     return row["metric"] == strip_yoy_fragments(element) or row["metric"] == strip_yoy_fragments(row["leaf"])
 
 
 def _fold_yoy_rate_metrics(rows: dict[str, dict[str, Any]]) -> None:
-    """指標語の無い `増減率` 前年比を実数の指標へ寄せる（#578。21240 `従業員数増減率` → `従業員数`）。"""
     have = {r["metric"] for r in rows.values()}
     for r in rows.values():
         m = r["metric"]
@@ -382,7 +342,6 @@ def _fold_yoy_rate_metrics(rows: dict[str, dict[str, Any]]) -> None:
 
 
 def _fold_consolidated_metrics(rows: dict[str, dict[str, Any]]) -> None:
-    """会社の `連結X` を、節に `X` があるとき `X` へ寄せる（#577。71850 `連結営業収益` / `単体 営業収益`）。"""
     have = {r["metric"] for r in rows.values()}
     for r in rows.values():
         if len(r["path"]) != 1:
@@ -395,11 +354,6 @@ def _fold_consolidated_metrics(rows: dict[str, dict[str, Any]]) -> None:
 
 
 def _fold_section_scope_metrics(rows: dict[str, dict[str, Any]]) -> None:
-    """節にだけある指標を、会社の `全店` / `全社` 付きの同じ指標へ寄せる（#592）。
-
-    30820 `都市型ダイニング業態 店舗数` → 会社の `全店 店舗数`。82000 ブランドの `店舗数` も同じ。
-    全店が無く既存だけのときは寄せない（既存は別系列）。会社の行が無い指標はそのまま。
-    """
     company = {r["metric"] for r in rows.values() if len(r["path"]) == 1}
     node_only = {r["metric"] for r in rows.values() if len(r["path"]) > 1} - company
     mapping: dict[str, str] = {}
@@ -415,13 +369,6 @@ def _fold_section_scope_metrics(rows: dict[str, dict[str, Any]]) -> None:
 
 
 def _fold_baked_auto_rows(rows: dict[str, dict[str, Any]]) -> None:
-    """辞書に無い指標語で根にばらけた行を、既知の指標・節へ戻す（#577 / #579）。
-
-    - 行名が既知の指標で始まる（`保有契約年換算保険料 個人保険`）→ その指標の節（内訳）
-    - 行名が既知の節で始まる（`単体 営業収益`）→ その節の葉
-    - 行名が既知の指標で終わる（`リテール事業 預かり資産`）→ その指標の節
-    既に group + 葉に割れている行は触らない。
-    """
     changed = True
     while changed:
         changed = False
@@ -435,7 +382,6 @@ def _fold_baked_auto_rows(rows: dict[str, dict[str, Any]]) -> None:
                 continue
             base = strip_yoy_fragments(element)
             yoy = element[len(base):] if element.startswith(base) else ""
-            # #577: 既知の節名で始まる（膠着の現物/信用より先。クリック 一日平均売買代金現物）
             hit_g = next((g for g in groups if g and not _fold_skip_section(g) and base.startswith(g + " ")), None)
             if hit_g:
                 leaf = base[len(hit_g) + 1:]
@@ -452,7 +398,6 @@ def _fold_baked_auto_rows(rows: dict[str, dict[str, Any]]) -> None:
                         r["leaf"] = leaf + yoy
                     changed = True
                     continue
-            # #579: 合計行のあとに内訳が続く（自分自身の指標名は除く）
             hit_m = next((m for m in metrics if m and base != m and (
                 base.startswith(m + " ") or (base.startswith(m) and base[len(m):] in _GLUED_INNERS)
             )), None)
@@ -477,7 +422,6 @@ def _fold_baked_auto_rows(rows: dict[str, dict[str, Any]]) -> None:
 
 
 def _fold_glued_inners(rows: dict[str, dict[str, Any]]) -> bool:
-    """節に入ったあとの `現物` / `信用` 膠着を 3 段目にする（#579。71770 `クリック 一日平均売買代金現物`）。"""
     metrics = sorted({r["metric"] for r in rows.values()}, key=len, reverse=True)
     changed = False
     for r in rows.values():
@@ -522,9 +466,6 @@ def _rebuild_metric_key(rows: Mapping[str, Mapping[str, Any]],
 
 
 def _yoy_sales_parent(L: Mapping[str, Any], cands: Sequence[tuple[str, str, str, str]]) -> str | None:
-    """指標語の無い前年比の親の 売上高。(channel, scope, country, metric) が同じ 売上高 が 1 つだけのとき寄せる。
-    チャネル `直営+FC` は同じ 範囲 のチャネル無しの 売上高（全店）に寄せる。0 か 2 以上は決められない。
-    """
     ch, sc, co = str(L["channel"]), str(L["scope"]), str(L["country"])
     metrics = {c[3] for c in cands if c[0] == ch and c[1] == sc and c[2] == co}
     if len(metrics) == 1:
@@ -539,11 +480,6 @@ def _yoy_sales_parent(L: Mapping[str, Any], cands: Sequence[tuple[str, str, str,
 def build_auto_tree(code: str, years: Mapping[int, Sequence[tuple[str, str]]],
                     group_metric: Mapping[str, str] | None = None,
                     company_metric: Mapping[str, str] | None = None) -> AutoTree:
-    """years は 暦年 → [(保存名, unit)]（値のある行だけ、sort_order 順）。節の形と並びは渡した年すべてで決める。
-
-    group_metric は節の行の指標を寄せる（既定は config の `group_metric`）。
-    company_metric は会社の行の指標を寄せる（既定は config の `company_metric`）。
-    """
     gmap = MONTHLY_GROUP_METRICS.get(str(code), {}) if group_metric is None else dict(group_metric)
     cmap = MONTHLY_COMPANY_METRICS.get(str(code), {}) if company_metric is None else dict(company_metric)
     newest = sorted(years, reverse=True)
@@ -591,12 +527,7 @@ def build_auto_tree(code: str, years: Mapping[int, Sequence[tuple[str, str]]],
         if metric not in metric_key or (len(path) == 1 and metric_key[metric][0]):
             metric_key[metric] = (len(path) > 1, key)
 
-    # 指標の語の無い前年比（アスモ `アスモトレーディング(前年比)`、`合計(前年比)`）は、その節の金額の売上高の行が
-    # 1 つに決まればその指標の前年比にする（決まらなければ行名のまま根）。節の金額の行を先に見てから置く。
     bare: list[tuple[str, str, Mapping[str, Any], str, str, str, str]] = []
-    # 指標の語が無くて チャネル / 範囲 だけの前年比（7134 `直営 全店(前年比)`、`FC 既存(前年比)`）は、
-    # 同じ節の 同じ チャネル + 範囲 の 売上高 の行に寄せる（#578 / #580）。直営+FC はチャネル無しの売上高へ。
-    # 売上高が 複数で決まらなければ行名のまま根。節の売上高の行を先に見てから寄せるので、いったん持ち送り。
     pending: list[tuple[str, str, Mapping[str, Any], str, str, str]] = []
     deferred: set[str] = set()
     for y in newest:
@@ -667,7 +598,6 @@ def build_auto_tree(code: str, years: Mapping[int, Sequence[tuple[str, str]]],
 
 
 def auto_tree_payload(auto: AutoTree, elements: Sequence[str]) -> dict[str, Any]:
-    """year GET に足す `{tree, tree_metrics, tree_auto}`。節の形は表示する 3 年で同じ、`elements` はその年の行だけ。"""
     by_path: dict[tuple[str, ...], list[str]] = {}
     for el in elements:
         r = auto.rows.get(el)

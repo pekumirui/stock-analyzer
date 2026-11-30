@@ -1,4 +1,3 @@
-"""決算発表予定。発表ログの畳み込みと、カレンダーに出す日。"""
 from __future__ import annotations
 
 import io
@@ -355,7 +354,6 @@ def test_payloads_mixed_past_and_unfetched() -> None:
         if future.get("ready") is not False:
             _fail("ledger-incomplete future empty is 予定未取得")
         quiet = day_payload(db, TODAY, TODAY, [])
-        # 67580 and 72030 are scheduled today, so this is not quiet. Use a clean day.
         db.query(EarningsDatePub).delete()
         db.commit()
         quiet = day_payload(db, TODAY, TODAY, [])
@@ -532,7 +530,6 @@ def _add_stmt(db, no: str, code: str, period: str, fy_end: date, disclosed: date
 
 
 def test_scheduled_carries_latest_actual() -> None:
-    """未発表は直近の実績を latest に載せ、発表済みの actuals は形を変えない。"""
     db = _db()
     try:
         ingest_pub_date(db, _JQ([
@@ -630,7 +627,6 @@ def test_scheduled_latest_markup() -> None:
 
 
 def test_rows_carry_latest_pts_of_the_session() -> None:
-    """その日のセッションで最後に取ったランキングの値。どのランキングにも無い銘柄と別の日は null。"""
     db = _db()
     try:
         ingest_pub_date(db, _JQ([

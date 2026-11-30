@@ -1,4 +1,3 @@
-"""月次の読み出し（一覧・年・年の一覧）と業種の設定。"""
 from collections import defaultdict
 from typing import Any
 
@@ -50,12 +49,6 @@ def clear_list_tables_cache() -> None:
 
 
 def list_tables_payload(db: Session, only_code: str | None = None) -> list[dict]:
-    """月次表がある銘柄。名前は stocks を LEFT JOIN。無いときは null。only_code で 1 銘柄に絞る。
-
-    全銘柄の結果は (版, JST の今日) でこのプロセスに置く。is_new / ingested_today は日付で変わる。
-    呼び元は返したリストを書き換えない。only_code は、全銘柄の結果が既にあればそこから取る。
-    公表日は版の対象外なので、キャッシュの外で銘柄分を 1 回読んで載せる。
-    """
     if only_code is None:
         rows = _cached_tables(db)
     else:
@@ -117,15 +110,12 @@ def _build_tables(db: Session, only_code: str | None) -> list[dict]:
         issuers = {
             r.code: r for r in db.query(MonthlyIssuer).filter(MonthlyIssuer.code.in_(codes))
         }
-        # 一覧の前年比は all_store / existing だけ。monthly_series_kind がそれを返すのは
-        # yoy の unit だけなので、number（店舗数を含む）は読まない。
         for e in db.execute(select(
                 MonthlyElement.code, MonthlyElement.year, MonthlyElement.element,
                 MonthlyElement.unit, MonthlyElement.sort_order)
                 .where(MonthlyElement.code.in_(codes),
                        MonthlyElement.unit == "yoy_index")):
             elems_by[e.code].append(e)
-        # 値は行ごとの最新月しか順位に効かないのでそれだけ引く。
         elem = MonthlyElement
         last = (select(MonthlyValue.code, MonthlyValue.year, MonthlyValue.element,
                        func.max(MonthlyValue.month).label("month"))
@@ -170,13 +160,11 @@ def list_tables(db: Session = Depends(get_session),
 
 
 def _calendar_month_values(stored: dict[str, float]) -> dict[str, float | None]:
-    """GET の values。1〜12 を必ず出し、無い月は null（0 は実ゼロ）。"""
     return {str(m): stored.get(str(m)) for m in range(1, 13)}
 
 
 def _auto_tree_years(db: Session, code: str, year_i: int,
                      current: list[tuple[str, str]]) -> dict[int, list[tuple[str, str]]]:
-    """自動の木に使う年: 表示する 3 年と要求の年。各年は値のある行の (保存名, unit) を sort_order 順。"""
     all_years = [y for (y,) in db.query(MonthlyTable.year).filter(MonthlyTable.code == code).all()]
     want = set(monthly_display_years(all_years)) - {year_i}
     out: dict[int, list[tuple[str, str]]] = {year_i: current}

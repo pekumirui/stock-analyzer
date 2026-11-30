@@ -41,7 +41,6 @@ def is_without_rowid(conn) -> bool:
 
 
 def table_bytes(conn) -> int:
-    """表と索引の大きさ。dbstat が無い SQLite では行数からの概算。"""
     try:
         n = conn.execute(text(
             "SELECT SUM(pgsize) FROM dbstat WHERE name = :t "
@@ -63,10 +62,8 @@ def db_path() -> Path:
 
 
 def rebuild(conn) -> int:
-    """rowid 表を WITHOUT ROWID にコピーし直す。コピーした行数を返す。"""
     old_cols = [r[1] for r in conn.execute(text(f"PRAGMA table_info({TABLE})")).fetchall()]
     conn.execute(text(f"ALTER TABLE {TABLE} RENAME TO {OLD}"))
-    # RENAME 後も名前付き INDEX は残る。新しい CREATE と衝突するので先に外す
     for row in conn.execute(text(f"PRAGMA index_list('{OLD}')")).fetchall():
         if row[3] == "c":
             conn.execute(text(f'DROP INDEX IF EXISTS "{row[1]}"'))

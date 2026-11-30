@@ -1,4 +1,3 @@
-"""大量保有の保有者画面と銘柄の株主タブ（KAB-267 / KAB-272）。"""
 from __future__ import annotations
 
 from datetime import date, datetime

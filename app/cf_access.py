@@ -30,7 +30,6 @@ def verify(token: str, team_domain: str = CF_ACCESS_TEAM_DOMAIN, aud: str = CF_A
     return True
 
 
-# nginx の auth_request から呼ぶ。401 に WWW-Authenticate を付けると Basic 認証のダイアログを上書きする
 @router.get("/_auth/cf-access", include_in_schema=False)
 def cf_access(request: Request) -> Response:
     ok = verify(request.headers.get(HEADER, ""))

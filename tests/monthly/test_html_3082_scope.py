@@ -1,4 +1,3 @@
-"""きちりHD HTML: 全店と既存店全店が別キー。業態は既存へ。"""
 from __future__ import annotations
 
 import sys

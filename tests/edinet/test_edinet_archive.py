@@ -1,4 +1,3 @@
-"""EDINET の ZIP を残す・閲覧期間を過ぎたら OneDrive から読む（KAB-281）。"""
 from __future__ import annotations
 
 import contextlib
@@ -129,7 +128,6 @@ def test_expired_skips_edinet(db) -> None:
 
 
 def test_large_holdings_outside_window_reads_archive(db, monkeypatch) -> None:
-    """閲覧期間外でも、残してあれば missing にせず OneDrive の ZIP をパースする。"""
     doc = _doc(1, "S100ORIG")
     db.add(doc)
     db.add(EdinetArchive(doc_id="S100ORIG", file_type=CSV, doc_type_code="350",

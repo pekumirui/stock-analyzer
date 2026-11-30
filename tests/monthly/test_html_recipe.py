@@ -1,4 +1,3 @@
-"""9989 の宣言は i9989.parse。html_recipe は無い。"""
 from __future__ import annotations
 
 import importlib
@@ -55,11 +54,9 @@ def _filler() -> str:
 
 
 def sundrug_html() -> str:
-    """12 表。2026年度の 12 か月表は、見出し無しの後続部分月に負ける。2025年度も負ける。"""
     partial = [4, 5, 6, 7, 8]
     full = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]
     pad = "あ" * 1200
-    # 備考表は事業見出しより前。後に置くと直前表の見出しが section に残り未請求になる。
     parts = [
         "<html><body>",
         _filler(),

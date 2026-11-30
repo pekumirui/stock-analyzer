@@ -1,4 +1,3 @@
-"""daily_prices を WITHOUT ROWID に作り直すジョブ（KAB-289）。"""
 from __future__ import annotations
 
 import sys
@@ -24,7 +23,6 @@ def _ddl() -> str:
 
 
 def _make_rowid_table() -> None:
-    """今の本番と同じ rowid 表（ix_prices_date 付き）に戻す。"""
     with engine.begin() as conn:
         ddl = conn.execute(text(
             "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'daily_prices'"

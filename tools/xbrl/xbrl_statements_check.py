@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""XBRL から作る statements の行（app/xbrl/statements.py）を J-Quants の行と列ごとに比べる。読み取り専用。
-
-  python tools/xbrl/xbrl_statements_check.py --db stock.db --since 2026-10-01 [--limit 30]
-
-J-Quants の行（source が xbrl でないもの）と開示番号で突き合わせる。金額は 1e6 未満、
-1 株あたりは 0.05 未満の差を一致とする（J-Quants は百万円単位）。
-"""
 from __future__ import annotations
 
 import argparse

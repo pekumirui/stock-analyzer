@@ -1,10 +1,3 @@
-"""decks.json の説明資料 PDF を IR Bank から <root>/pdf/<id>.pdf に取得する。既にあれば取らない。
-
-doc_id が無い資料（TDnet に出ていないもの）は note に従って手で置く。
-
-  .venv/bin/python analyzer/deck_reader/fetch.py [--root /workspace/deck-reader] [id ...]
-"""
-
 from __future__ import annotations
 
 import argparse

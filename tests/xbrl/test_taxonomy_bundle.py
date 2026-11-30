@@ -1,4 +1,3 @@
-"""taxonomy_bundle scan / sync / check. ネットワークなし。"""
 from __future__ import annotations
 
 import argparse

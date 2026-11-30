@@ -1,7 +1,3 @@
-"""有報の主要な経営指標等・従業員・株式数・研究開発費・設備投資額（KAB-78）。ZIP は合成。
-
-要素名と context は 2025-06 提出の実物（スバル・日立など）に合わせた。
-"""
 from __future__ import annotations
 
 import io
@@ -72,10 +68,8 @@ CONTEXTS = "".join([
     _ctx("FilingDateInstant", instant="2025-06-27"),
 ])
 
-# (prefix:name, contextRef, unitRef, scale, decimals, 表示値, sign)
 JPGAAP = [
     ("jppfs_cor:NetSales", "CurrentYearDuration", "JPY", "6", "-6", "200", ""),
-    # 主要な経営指標等（連結・単体）。前期は入れない
     ("jpcrp_cor:NetAssetsPerShareSummaryOfBusinessResults", "CurrentYearInstant", "JPYPerShares", "0", "2", "2,120.08", ""),
     ("jpcrp_cor:NetAssetsPerShareSummaryOfBusinessResults", "Prior1YearInstant", "JPYPerShares", "0", "2", "1,900.00", ""),
     ("jpcrp_cor:NetAssetsPerShareSummaryOfBusinessResults", "CurrentYearInstant_NonConsolidatedMember",
@@ -90,11 +84,9 @@ JPGAAP = [
     ("jpcrp_cor:RateOfReturnOnEquitySummaryOfBusinessResults", "CurrentYearDuration", "pure", "-2", "3", "22.0", ""),
     ("jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults", "CurrentYearInstant_NonConsolidatedMember",
      "shares", "3", "-3", "733,057", ""),
-    # 自己株式等の表: 所有者ごとの行（Row1Member）は入れず、計だけ
     ("jpcrp_cor:TotalNumberOfSharesHeldTreasurySharesEtc", "CurrentYearInstant_Row1Member", "shares", "0", "0",
      "1,623,400", ""),
     ("jpcrp_cor:TotalNumberOfSharesHeldTreasurySharesEtc", "CurrentYearInstant", "shares", "0", "0", "2,023,400", ""),
-    # 従業員の状況: 連結・単体・セグメント別（セグメント別は入れない）
     ("jpcrp_cor:NumberOfEmployees", "CurrentYearInstant", "pure", "0", "0", "37,866", ""),
     ("jpcrp_cor:NumberOfEmployees", "CurrentYearInstant_NonConsolidatedMember", "pure", "0", "0", "17,885", ""),
     ("jpcrp_cor:NumberOfEmployees", "CurrentYearInstant_AutoMember", "pure", "0", "0", "30,000", ""),
@@ -105,7 +97,6 @@ JPGAAP = [
      "CurrentYearInstant_NonConsolidatedMember", "pure", "0", "1", "15.9", ""),
     ("jpcrp_cor:AverageAnnualSalaryInformationAboutReportingCompanyInformationAboutEmployees",
      "CurrentYearInstant_NonConsolidatedMember", "JPY", "0", "0", "7,307,644", ""),
-    # 研究開発費: 研究開発活動の節が PL 注記より先
     ("jpcrp_cor:ResearchAndDevelopmentExpensesResearchAndDevelopmentActivities", "CurrentYearDuration",
      "JPY", "8", "-8", "1,600", ""),
     ("jppfs_cor:ResearchAndDevelopmentExpensesSGA", "CurrentYearDuration", "JPY", "6", "-6", "150,000", ""),
@@ -204,14 +195,12 @@ IFRS = [
     ("jpigp_cor:BasicEarningsLossPerShareIFRS", "CurrentYearDuration", "JPYPerShares", "0", "2", "133.85", ""),
     ("jpcrp_cor:BasicEarningsLossPerShareIFRSSummaryOfBusinessResults", "CurrentYearDuration", "JPYPerShares",
      "0", "2", "133.85", ""),
-    # 名前は EquityToAssetRatio だが 1株当たり親会社所有者帰属持分
     ("jpcrp_cor:EquityToAssetRatioIFRSSummaryOfBusinessResults", "CurrentYearInstant", "JPYPerShares", "0", "2",
      "1,277.25", ""),
     ("jpcrp_cor:RatioOfOwnersEquityToGrossAssetsIFRSSummaryOfBusinessResults", "CurrentYearInstant", "pure", "-2",
      "3", "44.0", ""),
     ("jpcrp_cor:RateOfReturnOnEquityIFRSSummaryOfBusinessResults", "CurrentYearDuration", "pure", "-2", "3",
      "10.7", ""),
-    # 単体は日本基準の要素。jppfs は IFRS の書類では使わない（PL 注記の研究開発費も）
     ("jpcrp_cor:NetAssetsPerShareSummaryOfBusinessResults", "CurrentYearInstant_NonConsolidatedMember",
      "JPYPerShares", "0", "2", "783.48", ""),
     ("jppfs_cor:ResearchAndDevelopmentExpensesSGA", "CurrentYearDuration_NonConsolidatedMember", "JPY", "6", "-6",
@@ -234,7 +223,6 @@ def test_ifrs_annual_items() -> None:
 
 
 def test_years_and_months() -> None:
-    """「43歳10ヶ月」は年と月が別の要素。年に 月÷12 を足す。月だけ（1 年未満）も入る"""
     age = "jpcrp_cor:AverageAge{}InformationAboutReportingCompanyInformationAboutEmployees"
     tenure = "jpcrp_cor:AverageLengthOfService{}InformationAboutReportingCompanyInformationAboutEmployees"
     ncons = "CurrentYearInstant_NonConsolidatedMember"
@@ -250,7 +238,6 @@ def test_years_and_months() -> None:
 
 
 def test_single_entity_rows_are_non_consolidated() -> None:
-    """連結財務諸表の無い会社（DEI が false）は、連結の軸が無い context の値も単体"""
     facts = [
         ("jppfs_cor:NetSales", "CurrentYearDuration_NonConsolidatedMember", "JPY", "6", "-6", "200", ""),
         ("jpcrp_cor:ResearchAndDevelopmentExpensesResearchAndDevelopmentActivities", "CurrentYearDuration",
@@ -269,10 +256,6 @@ def test_single_entity_rows_are_non_consolidated() -> None:
 
 
 def test_usd_facts_keep_usd_unit() -> None:
-    """62690 型: std.unit が JPY* でも fact が USD なら financials も USD（KAB-147）。
-
-    単体の bps と pure の科目は今までどおり。
-    """
     facts = [
         ("jpcrp_cor:NetAssetsPerShareSummaryOfBusinessResults", "CurrentYearInstant",
          "USDPerShares", "0", "2", "21.26", ""),

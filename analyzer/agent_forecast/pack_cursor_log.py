@@ -1,11 +1,3 @@
-"""Cursor サブエージェントの予想テキストを、score.py が読める JSONL に変換する。
-
-claude -p の stream-json と同じイベント型（init / assistant tool_use / result）にする。
-トークンは API 値が無いので、読んだファイルと出力の文字数から推定する（費用は 0）。
-
-  python3 pack_cursor_log.py --cond A --model cursor-grok-4.6-high --text-file /tmp/out.txt
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -67,7 +59,6 @@ def pack(
             if p.exists():
                 input_chars += _chars(p)
     output_chars = len(text)
-    # 日本語混じり JSON の粗い換算。API の実測ではない。
     input_tokens = max(1, input_chars // 2)
     output_tokens = max(1, output_chars // 2)
 

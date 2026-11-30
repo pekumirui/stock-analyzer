@@ -1,16 +1,3 @@
-"""TDnet の開示 PDF → ページごとの SVG を並べた HTML（KAB-164 / KAB-169。docs/jobs/xbrl.md「過去の短信を PDF から HTML にする」）。
-
-pdfium（pypdfium2）で文字と図形を読み、同じ位置に描く。文字は <text>（検索・コピーできる）、
-罫線・網掛け・枠・曲線は <path>。語の幅は textLength で PDF に合わせるので、ブラウザのフォントが
-違っても表の桁がずれない。画像（ロゴ・グラフの画像）は出さない。
-
-- 文字: textpage の 1 文字ずつの原点（ベースライン）・ゆるい字の枠・大きさ。pdfium は UTF-16 の 1 単位ずつ返すので、
-  サロゲートの組（𠮷 など）は 1 字に戻し、組にならないものは U+FFFD にする。返す HTML は utf8_safe で
-  残りを U+FFFD にする（encode の errors='replace' は ASCII '?' になる。KAB-210）。フォント名・太さ・色は
-  文字が属するテキストのオブジェクトごとに 1 回だけ取る。pdfium が足した空白・改行（generated）は捨てる。
-  ベースラインが 1pt 以内の文字を 1 行にまとめ、左から並べ、隙間が 1.2pt を超えるか書式が変われば語を切る
-- 図形: ページのオブジェクトの path。Form XObject の入れ子を辿り、行列を掛け合わせてページの座標にする
-"""
 from __future__ import annotations
 
 import ctypes
@@ -27,11 +14,6 @@ CONVERTER = "svg3"
 
 
 def utf8_safe(s: str) -> str:
-    """UTF-8 に書けないサロゲートを U+FFFD 1 字に置き換える。それ以外の文字は触らない。
-
-    ``encode('utf-8')``（strict）は ``UnicodeEncodeError: surrogates not allowed``。
-    ``errors='replace'`` は ASCII ``?`` になるので使わない。組の復元は ``_chars``。ここは漏れの止め。
-    """
     try:
         s.encode("utf-8")
     except UnicodeEncodeError:
@@ -49,9 +31,9 @@ STYLE = (
     "text{white-space:pre}"
 )
 
-LINE_TOL = 1.0   # 同じ行とみなすベースラインの差（pt）
-GAP_TOL = 1.2    # 語を切る字間（pt）
-_MAX_DEPTH = 8   # Form XObject の入れ子
+LINE_TOL = 1.0
+GAP_TOL = 1.2
+_MAX_DEPTH = 8
 _IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
 
@@ -66,7 +48,7 @@ class Converted:
 class _Style:
     family: str
     bold: bool
-    fill: str | None   # 黒なら None
+    fill: str | None
 
 
 @dataclass
@@ -74,7 +56,7 @@ class _Char:
     ch: str
     x0: float
     x1: float
-    base: float        # SVG 座標（上から）のベースライン
+    base: float
     size: float
     style: _Style
 
@@ -121,7 +103,7 @@ def _chars(page, height: float) -> list[_Char]:
                     u = 0x10000 + ((u - 0xD800) << 10) + (v - 0xDC00)
                     low = True
                 else:
-                    u = 0xFFFD   # 組にならないサロゲートは UTF-8 に書けない
+                    u = 0xFFFD
             st = styles.get(key)
             if st is None:
                 n = raw.FPDFText_GetFontInfo(tp, i, buf, len(buf), flags)
@@ -181,7 +163,6 @@ def _text_svg(word: list[_Char]) -> str:
 
 
 def _mul(m, n):
-    """子の行列 m のあとに親の行列 n。(a, b, c, d, e, f)。"""
     a, b, c, d, e, f = m
     pa, pb, pc, pd, pe, pf = n
     return (a * pa + b * pc, a * pb + b * pd, c * pa + d * pc, c * pb + d * pd,
@@ -275,7 +256,6 @@ def _title(lines: list[list[_Char]]) -> str | None:
 
 
 def convert_pdf(src: Path | str | bytes) -> Converted:
-    """src は PDF のパスかバイト列。"""
     doc = pdfium.PdfDocument(src if isinstance(src, bytes) else str(src))
     try:
         pages: list[str] = []

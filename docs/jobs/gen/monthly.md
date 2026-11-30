@@ -23,10 +23,10 @@ flowchart LR
   n0 -->|"statements"| n2
   n0 -->|"statements"| n3
   n0 -->|"statements"| n4
-  n1 -->|"monthly_elements<br>monthly_tables<br>ほか 1"| n5
-  n2 -->|"monthly_elements<br>monthly_tables<br>ほか 1"| n5
-  n3 -->|"monthly_elements<br>monthly_tables<br>ほか 1"| n5
-  n4 -->|"monthly_elements<br>monthly_tables<br>ほか 1"| n5
+  n1 -->|"monthly_elements<br>monthly_values"| n5
+  n2 -->|"monthly_elements<br>monthly_values"| n5
+  n3 -->|"monthly_elements<br>monthly_values"| n5
+  n4 -->|"monthly_elements<br>monthly_values"| n5
   n6 -->|"statements"| n1
   n6 -->|"statements"| n2
   n6 -->|"statements"| n3
@@ -163,9 +163,8 @@ flowchart LR
 `jobs/monthly/tdnet_monthly_pdf_sidecar.py`
 
 - 起動: 毎日 18:20<br>毎日 21:20
-- 呼ぶ API: `GET /api/v1/tables/{code}/{year}`
 - 書き込み: （観測なし）
-- 読み取りだけ: `monthly_elements`, `monthly_tables`, `monthly_values`
+- 読み取りだけ: `monthly_elements`, `monthly_values`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

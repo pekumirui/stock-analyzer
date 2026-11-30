@@ -1,8 +1,3 @@
-"""linux-image-generic / linux-headers-generic の更新と、条件付きの再起動。
-
-apt と shutdown をスタブにして、指名したパッケージ・再起動の有無・
-nft ファイルが残ることを実行結果で見る。provision.sh の文言は見ない。
-"""
 from __future__ import annotations
 
 import hashlib

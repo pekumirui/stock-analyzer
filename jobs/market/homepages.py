@@ -1,17 +1,3 @@
-"""上場会社のホームページ URL を homepages へ（KAB-319）。
-
-使い方:
-  python jobs/market/homepages.py --code 4543 --code 9501 --dry-run
-  python jobs/market/homepages.py --code 4543 --code 9501
-  python jobs/market/homepages.py --all
-  python jobs/market/homepages.py --set 7203 https://global.toyota/jp/
-  python jobs/market/homepages.py --set-file config/market/homepage_manual.json --dry-run
-  python jobs/market/homepages.py --all --compare-hosts
-
-表 homepages はデプロイの jobs/migrate.py が作る。ここでは作らない。
-本番の一括投入は KPI 承認後。この PR では --all を本番に走らせない。
-manual は --refresh でも上書きしない。
-"""
 from __future__ import annotations
 
 import argparse
@@ -61,7 +47,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def load_manual_entries(path: Path) -> list[tuple[str, str]]:
-    """`{"entries": [{"code", "url", "reason"?}, ...]}` を (code, url) にする。"""
     data = json.loads(path.read_text(encoding="utf-8"))
     entries = data["entries"] if isinstance(data, dict) else data
     return [(str(item["code"]), str(item["url"])) for item in entries]

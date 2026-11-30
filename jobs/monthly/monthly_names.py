@@ -39,7 +39,6 @@ def run(mode: str) -> int:
     conflicts = sum(len(r.get("conflicts") or []) for r in merged)
     print(f"\n正規化 {len(merged)} 件 / エイリアス {len(aliased)} 件 / 値の衝突 {conflicts} セル")
     if dry_run:
-        # plan は 2 段を別々に見るので、正規化のあとに初めて当たるエイリアスは apply 後の plan で出る
         return 0
     return 1 if _print_drift("\n残りのずれ") else 0
 

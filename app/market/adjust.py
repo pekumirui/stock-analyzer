@@ -1,11 +1,3 @@
-"""調整後株価を DB の調整前の値と AdjFactor から計算する。
-
-J-Quants は権利落ち（分割・併合・ライツイシュー）のたびに過去の調整後の値をさかのぼって直すが、
-API は契約プランの期間より前を返さない。調整前の値（O/H/L/C/Vo）は後から変わらないので、
-その日より新しい AdjFactor を掛け合わせて自前で出す。手順は J-Quants の「調整済み株価の計算方法」:
-途中で丸めず、最後だけ小数第 2 位を四捨五入する。出来高はライツイシュー（ExRT=3）の係数を使わない。
-こうすると J-Quants の配信値と一致する。
-"""
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import text
@@ -27,7 +19,6 @@ def _r1(x: float | None) -> float | None:
 
 
 def adjusted_rows(rows: list) -> list[dict]:
-    """1 銘柄の日足（新しい順）から、調整後の値が今と違う行の更新を返す。"""
     cum = cum_vol = 1.0
     out = []
     for r in rows:
@@ -35,7 +26,6 @@ def adjusted_rows(rows: list) -> list[dict]:
                for raw, adj in _PRICE}
         new["adj_volume"] = _r1(None if r.volume is None else r.volume / cum_vol)
         if r.close is not None and any(getattr(r, k) != v for k, v in new.items()):
-            # SQLAlchemy の Date は SQLite に ISO 文字列で入っている
             out.append({"code": r.code, "date": r.date.isoformat(), **new})
         factor = r.adj_factor or 1.0
         cum *= factor
@@ -45,7 +35,6 @@ def adjusted_rows(rows: list) -> list[dict]:
 
 
 def readjust(db: Session, codes: list[str] | None = None) -> int:
-    """codes（省略で全銘柄）の調整後の値を計算し直す。返り値は書き換えた行数。銘柄ごとに commit。"""
     if codes is None:
         codes = [c for (c,) in db.query(DailyPrice.code).distinct().order_by(DailyPrice.code)]
     n = 0

@@ -1,13 +1,3 @@
-"""TDnet の月次PDFを data/monthly へ保存する。
-
-使い方:
-  python jobs/monthly/tdnet_monthly_r2.py 1
-  python jobs/monthly/tdnet_monthly_r2.py 30 --dest /tmp/monthly
-
-N は今日(JST)から遡る日数（当日を含む）。日次 cron は 7（取りこぼしの拾い直し）。
-一覧は TDnet の開示一覧（jobs/_tdnet.py。KAB-294）。表題が LIST_KEYWORDS を含み、is_monthly_title が通すものを取る。
-ネットワークはテストから差し替える。
-"""
 from __future__ import annotations
 
 import argparse
@@ -74,7 +64,6 @@ INCLUDE_EXTRA = (
     "売上高のお知らせ",
     "月次IRニュース",
 )
-# 月度 単体は人事・新株予約権まで拾う。売上/受注などの月次らしい語が要る。
 _MONTHLY_HINTS = (
     "売上",
     "受注",
@@ -101,12 +90,9 @@ EXCLUDE_UNLESS_MONTHLY = (
 )
 _INBS_PDF_RE = re.compile(r"/inbs/([0-9A-Za-z]+)\.pdf", re.I)
 
-# Infra funds share ProdCat 013/022 with REITs; J-Quants has no dedicated category.
 INFRA_FUND_PRODUCT_CATEGORIES = ("013", "022")
 INFRA_FUND_NAME_NEEDLE = "インフラ"
 INFRA_FUND_FALLBACK_NEEDLE = "インフラ投資法人"
-# 8798 アドバンスクリエイト: 月次推移がグラフ画像のみでテキスト不可
-# 8739 スパークス: 売上ではなく運用資産残高のストック表
 MONTHLY_SKIP_CODES = frozenset({"8739", "8798", "8985"})
 
 
@@ -125,7 +111,6 @@ def is_monthly_title(title: str) -> bool:
 
 
 def tdnet_pdf_id(document_url: str) -> str | None:
-    """TDnet の inbs ファイル ID。"""
     if not document_url:
         return None
     m = _INBS_PDF_RE.search(document_url)
@@ -149,7 +134,6 @@ def should_skip_infra_fund(
     stock_name: str | None,
     company_name: str | None = None,
 ) -> bool:
-    """インフラファンドの月次PDFを落とす。REIT 全除外や 011 は対象外。"""
     cat = (product_category or "").strip()
     names = (stock_name or "", company_name or "")
     has_infra = any(INFRA_FUND_NAME_NEEDLE in n for n in names)
@@ -165,12 +149,6 @@ def download_skip_reason(
     company_name: str | None,
     stock_map: Mapping[str, tuple[str | None, str | None]],
 ) -> str | None:
-    """Download 前の skip 理由。`skip {return}` でログする。None なら取得してよい。
-
-    stock_map が空（DB 欠落・非 sqlite・読取失敗）なら unknown-stock 判定はしない。
-    インフラ判定は従来どおり（空 map では company_name フォールバック）。
-    MONTHLY_SKIP_CODES は map の有無にかかわらず落とす。
-    """
     jq = jq_lookup_code(company_code)
     disp = display_code(company_code)
     if stock_map and jq not in stock_map:
@@ -200,7 +178,6 @@ def dest_filename(pubdate: str, company_code: str, company_name: str, title: str
 def dest_path(
     dest: Path, pubdate: str, company_code: str, company_name: str, title: str
 ) -> Path:
-    """monthly/{code}/YYYYMMDD_CODE_….pdf。code は display_code（TDnet as-is）。"""
     code = display_code(company_code)
     return dest / code / dest_filename(pubdate, company_code, company_name, title)
 
@@ -215,12 +192,10 @@ def already_have(path: Path) -> bool:
 
 
 def http_get(url: str, timeout: float = HTTP_TIMEOUT) -> bytes:
-    """このジョブの識別 UA。403 と AIA は _r2common.http_get。"""
     return _http_get(url, timeout=timeout, user_agent=USER_AGENT)
 
 
 def has_list_keyword(title: str) -> bool:
-    """LIST_KEYWORDS のどれかを含むか（大文字小文字は見ない）。is_monthly_title の前の絞り込み。"""
     t = (title or "").casefold()
     return any(k.casefold() in t for k in LIST_KEYWORDS)
 
@@ -230,7 +205,6 @@ def union_monthly_records(
     end: date,
     get: Callable[[str], bytes] | None = None,
 ) -> list[dict]:
-    """TDnet の開示一覧（jobs/_tdnet.py）から月次の表題の行を取る。PDF ID で重複を落とす。"""
     getter = http_get if get is None else get
     by_pdf: dict[str, dict] = {}
     for rec in tdnet_list.fetch_days(start, end, getter, SLEEP_SEC):

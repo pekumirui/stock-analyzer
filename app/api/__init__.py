@@ -1,4 +1,3 @@
-"""REST API。機能（画面のタブ）ごとのモジュールを /api と /api/v1 にまとめる。"""
 from fastapi import APIRouter
 
 from . import chart, earnings, holders, pts, ranking, screener, stock, stock_decks, stocks, supply

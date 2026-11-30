@@ -1,7 +1,3 @@
-"""KAB-251: 1 株当たりの円/銭 2 列・「1株当り」・見出しが「円」だけ。
-
-IR BANK も本番 DB も使わない。PDF はリポジトリに入れない。
-"""
 from __future__ import annotations
 
 import html
@@ -67,7 +63,6 @@ def _per_share(pkg, name: str) -> list[tuple[str, str, Decimal]]:
 
 
 def test_kab251_yen_sen_columns_eps_bps_dividend() -> None:
-    """3608 20230412545908: EPS 35円21銭、BPS 1168円69銭、配当 10 円。百万円にしない。"""
     parts = [
         _text(40, 40, "(1)連結経営成績", 140),
         _text(400, 52, "（単位：百万円）", 80),
@@ -136,7 +131,6 @@ def test_kab251_yen_sen_columns_eps_bps_dividend() -> None:
 
 
 def test_kab251_atari_yen_header_not_millions() -> None:
-    """3447 20250213572510: 「基本的1株当り当期利益」「円」。71.96 を百万円にしない。"""
     parts = [
         _text(40, 40, "業績予想の修正について", 180),
         _text(400, 55, "（単位：百万円）", 80),
@@ -169,7 +163,6 @@ def test_kab251_atari_yen_header_not_millions() -> None:
 
 
 def test_kab251_yen_sen_columns_do_not_conflict_drop() -> None:
-    """3944 20250131559503: 円列 222 と銭列 81 を 222.81 にし、両方捨てない。"""
     parts = [
         _text(40, 40, "連結業績予想の修正に関するお知らせ", 220),
         _text(40, 58, "2024年12月期通期連結業績予想の修正（2024年1月1日～2024年12月31日）", 360),
@@ -200,7 +193,6 @@ def test_kab251_yen_sen_columns_do_not_conflict_drop() -> None:
 
 
 def test_kab251_split_yen_sen_paren_headers() -> None:
-    """7590 20240223542040: 「（円」「銭）」に分かれた FEPS を -4.45 として読む。"""
     parts = [
         _text(40, 40, "業績予想の修正について", 180),
         _text(40, 58, "2024年1月期通期連結業績予想数値の修正（2023年1月21日～2024年1月20日）", 380),
@@ -230,7 +222,6 @@ def test_kab251_split_yen_sen_paren_headers() -> None:
 
 
 def test_kab251_combined_yen_sen_aligns_with_undecided() -> None:
-    """9507 20230529585548: 「15円00銭」の右端を円の数字に合わせ、未定の列と揃えて配当 15 / 15 / 30。"""
     parts = [
         _text(40, 40, "業績予想および配当予想の修正に関するお知らせ", 280),
         _text(40, 70, "●配当予想の修正", 120),
@@ -280,10 +271,6 @@ def test_kab251_combined_yen_sen_aligns_with_undecided() -> None:
 
 
 def test_kab251_split_ichi_kabu_atari_keeps_q3_feps() -> None:
-    """7865 20241126529281: 「1」「株当たり」が上段に分かれ、Q3 の EPS 予想と前回予想が残る。
-
-    前期実績 65.53 の右端が △41.80 より短いと 2 列になり、未定の無い束ねが「1」を末尾へ回す。
-    """
     parts = [
         _text(40, 40, "2025年1月期第3四半期累計期間業績予想の修正等（2024年1月21日～2024年10月20日）", 400),
         _text(484.1, 70, "1", 4.0),
@@ -341,7 +328,6 @@ def test_kab251_split_ichi_kabu_atari_keeps_q3_feps() -> None:
 
 
 def test_kab251_drops_implausible_per_share() -> None:
-    """1 株当たり 1e5 以上は入れない。"""
     parts = [
         _text(40, 40, "(1)連結経営成績", 140),
         _text(180, 70, "１株当たり当期純利益", 120),

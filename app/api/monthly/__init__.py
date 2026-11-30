@@ -1,4 +1,3 @@
-"""月次表 /api/v1/tables。書き込みは loopback のみ（forbid_proxied_monthly_write）。"""
 from fastapi import APIRouter
 
 from . import doc, elements, ingest, publications, tables

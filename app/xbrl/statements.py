@@ -1,9 +1,3 @@
-"""短信 XBRL から statements の行を作る（KAB-383）。
-
-開示番号（doc_id の後ろ 14 桁）で J-Quants の行と同じキーにする。数値は XBRL を優先し、
-XBRL に無い列は既にある値（J-Quants）を残す。raw_json は J-Quants のものがあれば残し、
-無ければ画面が読むキーだけ XBRL から作る。
-"""
 from __future__ import annotations
 
 import json
@@ -82,8 +76,6 @@ def _raw_num(value) -> str:
 
 
 class _Facts:
-    """1 書類の xbrl_financials（点のみ）。連結区分は書類で 1 つ。配当は単体の context にある。"""
-
     def __init__(self, rows):
         self.rows = rows
         consolidated = [r for r in rows if r.is_consolidated]
@@ -243,11 +235,6 @@ def withdrawn_forecasts(points, marks, *, standalone_company: bool) -> tuple[str
 
 
 def statement_row(filing: XbrlFiling, rows, *, standalone_company: bool = False) -> dict | None:
-    """1 書類から statements の 1 行（dict）。作れなければ None。
-
-    standalone_company は直近の決算短信が単体の会社。単体だけの業績予想の修正を、連結の会社なら
-    J-Quants と同じく FNC* に分け、fy_* / f2_* には入れない（個別予想を連結予想と混ぜない）。
-    """
     if _standard(filing) == "REIT":
         return None
     facts = _Facts(rows)
@@ -293,7 +280,6 @@ def is_xbrl_raw(raw_json: str | None) -> bool:
 
 
 def merge_into(db: Session, row: dict) -> str:
-    """XBRL の行を入れる。戻りは inserted / updated / skipped（取り込まない開示）。"""
     if row["disclosure_no"] in default_dropped_disclosures():
         return "skipped"
     row = {**row, **default_value_fixes().get(row["disclosure_no"], {})}
@@ -392,7 +378,6 @@ def withdrawals_by_filing(db: Session, filings: list[XbrlFiling]) -> dict[int, t
 
 
 def is_standalone_company(db: Session, code: str, before: date) -> bool:
-    """その日までの直近の決算短信が単体か。決算短信が無ければ False（連結として扱う）。"""
     doc = (db.query(Statement.type_of_document)
            .filter(Statement.code == code, Statement.disclosed_date <= before,
                    Statement.type_of_document.contains("FinancialStatements"))

@@ -1,4 +1,3 @@
-"""月次 SPA の JS（static/js/monthly.js）。node で関数を呼び、表示単位・表示年・色を Python と突き合わせる。"""
 from __future__ import annotations
 
 import os
@@ -44,7 +43,6 @@ def _monthly_year_color(year: int) -> str:
 
 
 def test_monthly_layout_js() -> None:
-    """横持ちの木・既定の系列・グラフ。Python で書き直さず SPA の関数を node で呼ぶ。"""
     import json
     import subprocess
     import tempfile
@@ -958,7 +956,6 @@ console.log(JSON.stringify({
 
 
 def test_display_units_match_js() -> None:
-    """表示単位は Python（MONTHLY_DISPLAY_UNITS）と SPA の JS の 2 か所にある。ずれたら落とす。"""
     js = (ROOT / "static" / "js" / "monthly.js").read_text(encoding="utf-8")
     js_fn = js.find("const MONTHLY_DISPLAY_UNITS")
     js_end = js.find("function monthlyDisplayUnit")
@@ -971,7 +968,6 @@ def test_display_units_match_js() -> None:
 
 
 def test_monthly_year_window() -> None:
-    """最新暦年とその前2年。2023–2026 なら 2026/2025/2024。新しい年が先。"""
     got = _monthly_display_years([2023, 2024, 2025, 2026])
     if got != [2026, 2025, 2024]:
         _fail(f"last-3-year window 2023-2026: {got!r}")
@@ -988,7 +984,6 @@ def test_monthly_year_window() -> None:
 
 
 def test_monthly_tree_html_kab87() -> None:
-    """画面の指標 ▸ 区分（#582 / #585 / #586 / #587 / #588 / #598 / #612 / #817 / #818 / #823 / #825 / #831 / #834 / #835 / #836 / #822）。"""
     import json
     import subprocess
     import tempfile
@@ -1404,7 +1399,6 @@ console.log(JSON.stringify({sugi, life, hirose, gmo, nissan, abc, robot, daito, 
 
 
 def test_monthly_list_has_no_ir_chip() -> None:
-    """IR（一時）は出さない。設定に残る銘柄は業種チップと検索に残る。"""
     import json
     import subprocess
     import tempfile
@@ -1564,7 +1558,6 @@ function resetList(){
 
 
 def test_monthly_year_color_stable() -> None:
-    """色は暦年。2025 は 2026 の有無で変わらない。"""
     if _monthly_year_color(2025) != _MONTHLY_YEAR_COLORS[2025 % 4]:
         _fail("2025 must use year % 4, not display index")
     colors_with = {y: _monthly_year_color(y) for y in _monthly_display_years([2024, 2025, 2026])}

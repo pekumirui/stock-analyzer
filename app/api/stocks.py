@@ -1,4 +1,3 @@
-"""銘柄検索 /stocks/search。チャート・決算タブが共通で使う。"""
 import unicodedata
 
 from fastapi import APIRouter, Depends

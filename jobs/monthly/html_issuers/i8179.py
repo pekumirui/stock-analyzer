@@ -1,4 +1,3 @@
-"""ロイヤルHD。ロイヤルホストとてんや。上期∪下期。yoy は yoy_index（number は触らない）。"""
 from __future__ import annotations
 
 from jobs.monthly.html_issuers._branded import parse_branded

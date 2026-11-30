@@ -1,4 +1,3 @@
-"""決算説明資料の表題判定と、TDnet 保存の冪等。ネットワークには出ない。"""
 from __future__ import annotations
 
 import hashlib
