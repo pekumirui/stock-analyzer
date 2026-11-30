@@ -317,7 +317,7 @@ EDINET の大量保有報告書・変更報告書から大株主の顔ぶれと�
 
 | 領域 ID | 表示内容 |
 |---|---|
-| `#st-holders-large` | 提出者ごとに最新の報告書を集約した大量保有者テーブル（`table.sheet`）を出す。列は `提出者`（`pin0`、`#holders/{edinet_code}` へのリンクと下段の EDINET コード）・`保有割合`（`XX.XX%`）・`差`（前回からの pt 差、正は `.pos`、負は `.neg`）・`義務発生日`（下段に提出日、`title` に詳細、異常値は `.warn`）・`保有目的`（`title` に全文、`td.purpose` の中の `span` は `max-width:16em` で `…` に切る）の 5 列とする。保有割合 5% 以上の提出者を先に並べ、最新報告が 5% 未満の提出者は区切り見出し行 `tr.below-h`（`5%未満`）の下に `tr.below` で淡色表示する |
+| `#st-holders-large` | 提出者ごとに報告義務発生日がいちばん新しい報告書（同じ日なら後の提出）を集約した大量保有者テーブル（`table.sheet`）を出す。列は `提出者`（`pin0`、`#holders/{edinet_code}` へのリンクと下段の EDINET コード）・`保有割合`（`XX.XX%`）・`差`（前回からの pt 差、正は `.pos`、負は `.neg`）・`義務発生日`（下段に提出日、`title` に詳細、異常値は `.warn`）・`保有目的`（`title` に全文、`td.purpose` の中の `span` は `max-width:16em` で `…` に切る）の 5 列とする。保有割合 5% 以上の提出者を先に並べ、最新報告が 5% 未満の提出者は区切り見出し行 `tr.below-h`（`5%未満`）の下に `tr.below` で淡色表示する |
 | `#st-holders-chart` | 上位最大 5 社の報告履歴 `history` を色分けした折れ線 SVG で描く |
 | `#st-holders-treasury` | 見出し `自己株` の下に最新の自己株券買付状況報告書から `発行済 X株 / 自己株 Y株（Z.ZZ%） YYYY-MM` を出し、進行中の取得枠（`active`）ごとに進捗バー `.hd-bar`・進捗率 `XX.X%`・`決議 YYYY-MM-DD 〜 YYYY-MM-DD　累計 A株 / 枠 B株` を並べる |
 

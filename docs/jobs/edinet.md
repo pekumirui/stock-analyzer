@@ -209,8 +209,8 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 `app/holders.py` が画面向けに引くときの規則は次のとおりである。
 
-1. 銘柄詳細の大量保有タブ（`GET /api/stock/{code}/holders`）は、`code = ? AND is_latest = 1 AND withdrawn = 0 AND parse_status = 'parsed'` の報告書を取り出し、提出者（`filer_edinet_code`、無ければ `filer_name` → `doc_id`）ごとに `(file_date, submit_datetime, obligation_date)` が最大の最新報告書を並べる。
-2. 保有者ページ（`GET /api/holders/{edinet}`）は、`large_holdings.edinet_code = ?` で有効な最新報告書を引き、発行体ごとに最新の保有状況と履歴を束ねる。
+1. 銘柄詳細の大量保有タブ（`GET /api/stock/{code}/holders`）は、`code = ? AND is_latest = 1 AND withdrawn = 0 AND parse_status = 'parsed'` の報告書を取り出し、提出者（`filer_edinet_code`、無ければ `filer_name` → `doc_id`）ごとに `(obligation_date, file_date, submit_datetime)` が最大の報告書を現在の保有として並べる。後から古い時点の報告書を訂正しても、報告義務発生日の新しい報告書が現在の保有のまま残る（`KAB-647`）。推移履歴も同じ順で古い方から並べる。
+2. 保有者ページ（`GET /api/holders/{edinet}`）は、`large_holdings.edinet_code = ?` で有効な最新報告書を引き、発行体ごとに 1. と同じ順で現在の保有と履歴を束ねる。
 3. 横断の大量保有報告書一覧（`GET /api/holders`）は、上場銘柄（`code IS NOT NULL`）に絞ったうえで、保有割合が変わらない変更報告書（`ratio_delta == 0`）と、保有目的が純投資のみ（`純投資`・`投資一任契約`・`投資信託` を含み、`重要提案`・`経営参加`・`政策保有`・`業務提携`・`支配権`・`公開買付`・`役員派遣` を含まない）で共同保有者の内訳組み替えだけを行った報告書を既定で除外する。
 
 ### 自己株券買付状況報告書
