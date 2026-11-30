@@ -23,8 +23,17 @@ flowchart LR
   n1["ranking.js"]:::js
   n2["GET /api/pts"]:::api
   n3["GET /api/ranking/earnings-perf"]:::api
+  n4[("daily_prices")]:::tbl
+  n5[("earnings_events")]:::tbl
+  n6[("pts_snapshots")]:::tbl
+  n7[("topix")]:::tbl
   n0 --> n2
+  n2 -.- n4
+  n2 -.- n6
   n1 --> n3
+  n3 -.- n4
+  n3 -.- n5
+  n3 -.- n7
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -32,8 +41,8 @@ flowchart LR
 
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
-| `GET /api/pts` | `pts.js` |  |  |
-| `GET /api/ranking/earnings-perf` | `ranking.js` |  |  |
+| `GET /api/pts` | `pts.js` |  | `daily_prices`, `pts_snapshots` |
+| `GET /api/ranking/earnings-perf` | `ranking.js` |  | `daily_prices`, `earnings_events`, `stocks`, `topix` |
 
 ## API の引数
 

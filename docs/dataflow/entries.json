@@ -207,7 +207,8 @@
    "kind": "job",
    "domain": "market",
    "rw": {
-    "briefing_documents": "W"
+    "briefing_documents": "W",
+    "tanshin_covers": "R"
    },
    "calls": []
   },
@@ -226,11 +227,22 @@
    "calls": []
   },
   {
+   "name": "jobs/market/pts_snapshot.py",
+   "kind": "job",
+   "domain": "market",
+   "rw": {
+    "pts_snapshots": "W"
+   },
+   "calls": []
+  },
+  {
    "name": "jobs/market/run_batch.py",
    "kind": "job",
    "domain": "market",
    "rw": {
     "daily_prices": "W",
+    "earnings_date_fetches": "W",
+    "earnings_date_pubs": "W",
     "earnings_events": "W",
     "indicators": "W",
     "statements": "W",
@@ -273,7 +285,7 @@
     "monthly_tables": "W",
     "monthly_values": "W",
     "stocks": "R",
-    "xbrl_elements": "R",
+    "xbrl_elements": "W",
     "xbrl_financials": "W"
    },
    "calls": []
@@ -298,6 +310,15 @@
    ]
   },
   {
+   "name": "jobs/monthly/ir_monthly_html_r2.py",
+   "kind": "job",
+   "domain": "monthly",
+   "rw": {
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "jobs/monthly/ir_monthly_json_ingest.py",
    "kind": "job",
    "domain": "monthly",
@@ -314,6 +335,15 @@
    "calls": [
     "POST /api/v1/tables/{code}/ingest"
    ]
+  },
+  {
+   "name": "jobs/monthly/ir_monthly_r2.py",
+   "kind": "job",
+   "domain": "monthly",
+   "rw": {
+    "stocks": "R"
+   },
+   "calls": []
   },
   {
    "name": "jobs/monthly/ir_monthly_xls_ingest.py",
@@ -375,6 +405,15 @@
    "calls": []
   },
   {
+   "name": "jobs/monthly/tdnet_monthly_r2.py",
+   "kind": "job",
+   "domain": "monthly",
+   "rw": {
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "jobs/ops/rebuild_daily_prices.py",
    "kind": "job",
    "domain": "common",
@@ -403,6 +442,15 @@
     "tdnet_pdf_documents": "W",
     "xbrl_documents": "R",
     "xbrl_filings": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/xbrl/tdnet_xbrl_r2.py",
+   "kind": "job",
+   "domain": "xbrl",
+   "rw": {
+    "stocks": "R"
    },
    "calls": []
   },
@@ -509,6 +557,7 @@
    "domain": "market",
    "rw": {
     "daily_prices": "R",
+    "earnings_date_fetches": "R",
     "earnings_date_pubs": "R",
     "pts_snapshots": "R",
     "statements": "R",
@@ -588,12 +637,43 @@
    "calls": []
   },
   {
+   "name": "GET /api/pts",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "pts_snapshots": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/ranking/earnings-perf",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "earnings_events": "R",
+    "stocks": "R",
+    "topix": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/screener",
    "kind": "api",
    "domain": "market",
    "rw": {
     "indicators": "R",
     "stocks": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stock/filings/{filing_id}/documents/{seq}",
+   "kind": "api",
+   "domain": "xbrl",
+   "rw": {
+    "xbrl_documents": "R"
    },
    "calls": []
   },
@@ -650,7 +730,8 @@
     "xbrl_contexts": "R",
     "xbrl_elements": "R",
     "xbrl_facts": "R",
-    "xbrl_filings": "R"
+    "xbrl_filings": "R",
+    "xbrl_presentation_roles": "R"
    },
    "calls": []
   },
