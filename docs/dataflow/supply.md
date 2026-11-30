@@ -58,10 +58,10 @@ flowchart LR
 
 ### material_monthly
 
-- 書き込み: `jobs/golden_db.py（共通・運用）`, `jobs/supply/material_stats.py`
+- 書き込み: `jobs/supply/material_stats.py`
 - 読み取りだけ: `GET /api/supply/monthly/{material_id}`
 
 ### material_trade_country
 
-- 書き込み: `jobs/golden_db.py（共通・運用）`, `jobs/supply/material_stats.py`
+- 書き込み: `jobs/supply/material_stats.py`
 - 読み取りだけ: `GET /api/supply/countries/{material_id}`
