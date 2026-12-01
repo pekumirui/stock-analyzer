@@ -26,7 +26,7 @@ while read -r name row_arch sha url members; do
   [[ "$row_arch" == "$arch" ]] || continue
   found=1
   archive="$work/$name.tar.gz"
-  if ! curl -fsSL --retry 3 --max-time 300 -o "$archive" "$url"; then
+  if ! curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 --max-time 300 -o "$archive" "$url"; then
     echo "monitoring: download failed $name" >&2
     exit 1
   fi
