@@ -324,8 +324,22 @@ def test_runner_asks_systemd_for_the_sandbox(tmp_path: Path):
     sudoers = (ROOT / "deploy" / "sudoers").read_text(encoding="utf-8")
     assert "stock ALL=(root) NOPASSWD: /home/stock/stock-analyzer/deploy/prod_ro_run.sh\n" in sudoers
     assert os.access(RUNNER, os.X_OK)
+
+
+def test_deploy_leaves_venv_and_db_group_readable_despite_its_umask(tmp_path: Path):
     update = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
-    assert 'chmod 755 "$APP_DIR/.venv"' in update.split("ensure_app_venv() {")[1].split("\n}\n")[0]
+    func = "let_group_read_for_prod_run() {" + update.split("let_group_read_for_prod_run() {")[1].split("\n}\n")[0] + "\n}\n"
+    assert update.index("umask 077") < update.index("pip install -r requirements.txt") \
+        < update.index("jobs/migrate.py") < update.index("\nlet_group_read_for_prod_run\n")
+    app = tmp_path / "app"
+    setup = (f"umask 077; mkdir -p {app}/.venv/bin {app}/.venv/lib/pkg; touch {app}/.venv/bin/python "
+             f"{app}/.venv/lib/pkg/m.py {app}/stock.db {app}/stock.db-wal {app}/.env; chmod 700 {app}/.venv/bin/python; ")
+    subprocess.run(["bash", "-c", f"set -euo pipefail; {setup}{func}APP_DIR={app} let_group_read_for_prod_run"],
+                   check=True)
+    modes = {p.relative_to(app).as_posix(): stat.S_IMODE(p.stat().st_mode) for p in [app, *app.rglob("*")]}
+    assert modes == {".": 0o750, ".venv": 0o750, ".venv/bin": 0o750, ".venv/bin/python": 0o750, ".venv/lib": 0o750,
+                     ".venv/lib/pkg": 0o750, ".venv/lib/pkg/m.py": 0o640, "stock.db": 0o640, "stock.db-wal": 0o640,
+                     ".env": 0o600}
 
 
 def _can_sandbox() -> bool:

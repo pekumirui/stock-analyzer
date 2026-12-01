@@ -255,13 +255,22 @@ ensure_app_venv() {
     echo "venv に pip が無いので入れ直します"
     "$venv_py" -m ensurepip --upgrade
   fi
-  chmod 755 "$APP_DIR/.venv"
 }
 
 venv_py=""
 ensure_app_venv
 "$venv_py" -m pip install -r requirements.txt -q
 "$venv_py" jobs/migrate.py
+
+let_group_read_for_prod_run() {
+  chmod g+rx "$APP_DIR"
+  chmod -R g+rX "$APP_DIR/.venv"
+  local f
+  for f in "$APP_DIR"/stock.db "$APP_DIR"/stock.db-wal "$APP_DIR"/stock.db-shm; do
+    [ ! -e "$f" ] || chmod g+r "$f"
+  done
+}
+let_group_read_for_prod_run
 
 sudo systemctl restart stock-analyzer
 sudo systemctl restart stock-analyzer-mcp

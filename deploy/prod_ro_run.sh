@@ -63,7 +63,7 @@ done
 finish() {
   local status=$? result
   if [[ $status -eq 203 ]]; then
-    echo "prod_ro_run: systemd could not start ${PY}: the sandbox user (group ${group}) cannot reach it (is the venv directory 755?)" >&2
+    echo "prod_ro_run: systemd could not start ${PY}: the sandbox user (group ${group}) cannot read or enter it" >&2
   fi
   result="$(systemctl show -p Result --value "$unit" 2>/dev/null || true)"
   case "$result" in
