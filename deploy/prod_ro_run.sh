@@ -21,10 +21,11 @@ db_dir="$(dirname "$DB")"
 db_name="$(basename "$DB")"
 venv="$(dirname "$(dirname "$PY")")"
 unit="prod-ro-run-$$"
+group="$(stat -c %G "$DB")"
 
 props=(
   DynamicUser=yes
-  "SupplementaryGroups=$(stat -c %G "$DB")"
+  "SupplementaryGroups=${group}"
   ProtectHome=tmpfs
   PrivateNetwork=yes
   PrivateDevices=yes
@@ -60,7 +61,10 @@ for prop in "${props[@]}"; do
 done
 
 finish() {
-  local result
+  local status=$? result
+  if [[ $status -eq 203 ]]; then
+    echo "prod_ro_run: systemd could not start ${PY}: the sandbox user (group ${group}) cannot reach it (is the venv directory 755?)" >&2
+  fi
   result="$(systemctl show -p Result --value "$unit" 2>/dev/null || true)"
   case "$result" in
     "" | success | exit-code) ;;

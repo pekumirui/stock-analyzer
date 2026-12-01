@@ -324,6 +324,8 @@ def test_runner_asks_systemd_for_the_sandbox(tmp_path: Path):
     sudoers = (ROOT / "deploy" / "sudoers").read_text(encoding="utf-8")
     assert "stock ALL=(root) NOPASSWD: /home/stock/stock-analyzer/deploy/prod_ro_run.sh\n" in sudoers
     assert os.access(RUNNER, os.X_OK)
+    update = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
+    assert 'chmod 755 "$APP_DIR/.venv"' in update.split("ensure_app_venv() {")[1].split("\n}\n")[0]
 
 
 def _can_sandbox() -> bool:

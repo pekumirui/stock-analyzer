@@ -255,6 +255,7 @@ ensure_app_venv() {
     echo "venv に pip が無いので入れ直します"
     "$venv_py" -m ensurepip --upgrade
   fi
+  chmod 755 "$APP_DIR/.venv"
 }
 
 venv_py=""
