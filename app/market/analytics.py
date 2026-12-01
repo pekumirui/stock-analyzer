@@ -17,7 +17,7 @@ from .intraday import first_trades
 from .price_limit import at_limit
 from .withdrawals import Withdrawn, withdrawn_items
 from ..xbrl.gross_profit import attach_gross_profit
-from ..xbrl.normalize import actuals_of_period
+from ..xbrl.normalize import MappingBook, actuals_of_period, mapping_book
 from ..share_paths import share_path
 
 
@@ -807,10 +807,10 @@ RESTATING_SOURCES = ("edinet", "tdnet", "tdnet_pdf")
 NAMED_STANDARDS = frozenset({"JPGAAP", "IFRS", "USGAAP"})
 
 
-def _restated_from(db: Session, f: XbrlFiling, s: Statement) -> dict[str, float | None] | None:
+def _restated_from(db: Session, f: XbrlFiling, s: Statement, book: MappingBook) -> dict[str, float | None] | None:
     consolidated = "NonConsolidated" not in (s.type_of_document or "")
     found = {RESTATED_ITEMS[code]: float(value) for code, basis, value in
-             actuals_of_period(db, f, s.period_start or s.fiscal_year_start, s.period_end)
+             actuals_of_period(db, f, s.period_start or s.fiscal_year_start, s.period_end, book)
              if code in RESTATED_ITEMS and basis == consolidated}
     if not any(found.get(k) is not None for k in PL_KEYS):
         return None
@@ -845,10 +845,11 @@ def attach_restated(db: Session, stmts, upto: date) -> None:
         return
     since = min(s.disclosed_date for s in targets)
     splits = split_factors(db, sorted({s.code for s in targets}), since, upto)
+    book = mapping_book(db)
     for s in targets:
         for f in sorted(later[s.disclosure_no], key=lambda f: (f.submitted_at, -RESTATING_SOURCES.index(f.source)),
                         reverse=True):
-            values = _restated_from(db, f, s)
+            values = _restated_from(db, f, s, book)
             if values is None:
                 continue
             if values["eps"] is not None:

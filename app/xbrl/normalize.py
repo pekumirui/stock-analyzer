@@ -365,6 +365,12 @@ def has_no_consolidated_statements(facts: list[XbrlFact], elements: dict[int, Xb
     return False
 
 
+@dataclass(frozen=True)
+class MappingBook:
+    std_items: dict[int, XbrlStdItem]
+    by_elem: dict[tuple[str, str], list[XbrlElementMapping]]
+
+
 @dataclass
 class _Inputs:
     std_items: dict[int, XbrlStdItem]
@@ -378,7 +384,7 @@ class _Inputs:
         return bool(ctx.is_consolidated) and not self.single_entity
 
 
-def _inputs(db: Session, filing: XbrlFiling) -> _Inputs:
+def mapping_book(db: Session) -> MappingBook:
     std_items = {
         s.id: s for s in db.query(XbrlStdItem).all() if s.statement != SEGMENT_STATEMENT
     }
@@ -386,13 +392,18 @@ def _inputs(db: Session, filing: XbrlFiling) -> _Inputs:
     for m in db.query(XbrlElementMapping).all():
         if m.std_item_id in std_items:
             by_elem.setdefault((m.namespace_key, m.local_name), []).append(m)
+    return MappingBook(std_items, by_elem)
+
+
+def _inputs(db: Session, filing: XbrlFiling, book: MappingBook) -> _Inputs:
     contexts = {
         c.id: c
         for c in db.query(XbrlContext).filter_by(filing_id=filing.id).all()
     }
     facts = db.query(XbrlFact).filter_by(filing_id=filing.id).all()
     elements = _elements_of(db, facts)
-    return _Inputs(std_items, by_elem, contexts, facts, elements, has_no_consolidated_statements(facts, elements))
+    return _Inputs(book.std_items, book.by_elem, contexts, facts, elements,
+                   has_no_consolidated_statements(facts, elements))
 
 
 def _choose(filing: XbrlFiling, given: _Inputs) -> list[tuple]:
@@ -462,8 +473,10 @@ def _as_of(ctx: XbrlContext, start: date, end: date) -> SimpleNamespace:
     )
 
 
-def actuals_of_period(db: Session, filing: XbrlFiling, start: date, end: date) -> list[tuple[str, bool, Decimal]]:
-    given = _inputs(db, filing)
+def actuals_of_period(
+    db: Session, filing: XbrlFiling, start: date, end: date, book: MappingBook,
+) -> list[tuple[str, bool, Decimal]]:
+    given = _inputs(db, filing, book)
     given.contexts = {i: _as_of(c, start, end) for i, c in given.contexts.items()}
     return [
         (std.code, given.consolidated(ctx), value)
@@ -475,7 +488,7 @@ def actuals_of_period(db: Session, filing: XbrlFiling, start: date, end: date) -
 
 def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = None) -> dict:
     generated = now or datetime.now(timezone.utc).replace(tzinfo=None)
-    given = _inputs(db, filing)
+    given = _inputs(db, filing, mapping_book(db))
     std_items = given.std_items
     consolidated = given.consolidated
     chosen = _choose(filing, given)
