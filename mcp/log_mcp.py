@@ -2894,14 +2894,17 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_publications,
     ),
     "monthly_set_publication": (
-        "値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、first_seen、unknown。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。",
+        "値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、first_seen、unknown。公表日が分からないと分かったら source は unknown で date は省く（既に exact の行を戻すなら override=true）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。",
         {
             "type": "object",
             "properties": {
                 "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
                 "year": {"type": "integer", "description": "4-digit calendar year of the month"},
                 "month": {"type": "integer", "description": "1-12"},
-                "date": {"type": "string", "description": "Disclosure date YYYY-MM-DD found by research."},
+                "date": {
+                    "type": "string",
+                    "description": "Disclosure date YYYY-MM-DD found by research. Required unless source is unknown; omit it then.",
+                },
                 "time": {"type": "string", "description": "Optional HH:MM or HH:MM:SS."},
                 "confidence": {
                     "type": "string",
@@ -2911,7 +2914,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "source": {
                     "type": "string",
                     "enum": ["tdnet_pdf", "tdnet", "ir_page", "ir_html", "first_seen", "unknown"],
-                    "description": "tdnet_pdf for a TDnet disclosure. ir_page for an IR page date.",
+                    "description": "tdnet_pdf for a TDnet disclosure. ir_page for an IR page date. unknown when the date cannot be found.",
                 },
                 "doc_id": {"type": "string", "description": "TDnet disclosure number."},
                 "filename": {"type": "string", "description": "PDF filename."},
@@ -2921,7 +2924,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "description": "Replace an existing exact row. Omit or false leaves exact rows unchanged.",
                 },
             },
-            "required": ["code", "year", "month", "date", "source"],
+            "required": ["code", "year", "month", "source"],
         },
         tool_monthly_set_publication,
     ),

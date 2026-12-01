@@ -44,7 +44,7 @@
 | `monthly_set_industry` | `mcp/log_mcp.py` | `tool_monthly_set_industry` | `code`, `industry` |
 | `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |
 | `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  |
-| `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `date`, `source` |
+| `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |
 
 ## fs_list
 
@@ -466,17 +466,17 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_monthly_set_publication`
 
-値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、first_seen、unknown。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。
+値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、first_seen、unknown。公表日が分からないと分かったら source は unknown で date は省く（既に exact の行を戻すなら override=true）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `year` | はい | integer | 4-digit calendar year of the month |
 | `month` | はい | integer | 1-12 |
-| `date` | はい | string | Disclosure date YYYY-MM-DD found by research. |
+| `date` |  | string | Disclosure date YYYY-MM-DD found by research. Required unless source is unknown; omit it then. |
 | `time` |  | string | Optional HH:MM or HH:MM:SS. |
 | `confidence` |  | exact / estimated / unknown | exact when the source names this month. |
-| `source` | はい | tdnet_pdf / tdnet / ir_page / ir_html / first_seen / unknown | tdnet_pdf for a TDnet disclosure. ir_page for an IR page date. |
+| `source` | はい | tdnet_pdf / tdnet / ir_page / ir_html / first_seen / unknown | tdnet_pdf for a TDnet disclosure. ir_page for an IR page date. unknown when the date cannot be found. |
 | `doc_id` |  | string | TDnet disclosure number. |
 | `filename` |  | string | PDF filename. |
 | `url` |  | string | IR BANK URL, IR archive URL, or other source page. |
