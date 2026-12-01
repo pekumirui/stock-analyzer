@@ -63,6 +63,11 @@ current_assets:
 ppe:
   - PropertyPlantAndEquipment
   - PropertyPlantAndEquipmentIFRS
+  - { name: ElectricUtilityPlantAndEquipmentAssetsELE, parts: [electric_utility] }
+  - { name: OtherNoncurrentAssetsELE, parts: [electric_other] }
+  - { name: ConstructionInProgressELE, parts: [electric_construction] }
+  - { name: PropertyPlantAndEquipmentNCATelecommunications, parts: [telecom_business] }
+  - { name: PropertyPlantAndEquipmentNCAIncidentalELC, parts: [telecom_incidental] }
 goodwill:
   - Goodwill
   - GoodwillIFRS
@@ -110,6 +115,8 @@ short_debt:
   - { name: BorrowingsCLIFRS, parts: [ifrs_borrowings] }
   - { name: BondsPayableCLIFRS, parts: [ifrs_bonds] }
   - { name: CurrentPortionOfLongTermBorrowingsCLIFRS, parts: [ifrs_current_long_borrowings] }
+  - { name: CurrentPortionOfNoncurrentLiabilitiesCLELE, parts: [electric_current_portion] }
+  - { name: CurrentPortionOfNoncurrentLiabilitiesCLGAS, parts: [gas_current_portion] }
 lease_current:
   - LeaseObligationsCL
   - LeaseLiabilitiesCLIFRS
