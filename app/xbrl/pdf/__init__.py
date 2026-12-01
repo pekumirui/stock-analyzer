@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.config import PDF_OTHER_STANDARD_PATH, PDF_STANDARD_FIXES_PATH
 from app.models import Statement, Stock, TdnetPdfDocument, XbrlFiling, XbrlFinancial
 from app.xbrl.context import classify_title
-from app.xbrl.normalize import is_normalizable_context, normalize_filing
+from app.xbrl.normalize import classify_context, is_normalizable_context, normalize_filing
 from app.xbrl.parser import ParsedPackage
 from app.xbrl.pdf._layout import (
     Page,
@@ -30,6 +30,9 @@ from app.xbrl.pdf._layout import (
     textless_page_indexes,
 )
 from app.xbrl.pdf._tanshin import (
+    NS_BS,
+    NS_CF,
+    NS_PL,
     PdfDisclosure,
     Unsupported,
     drop_pre_correction,
@@ -64,6 +67,7 @@ __all__ = [
 ]
 
 SOURCE = "tdnet_pdf"
+STATEMENT_NAMESPACES = frozenset({NS_BS.key, NS_PL.key, NS_CF.key})
 READER_VERSION = 27
 
 
@@ -219,11 +223,17 @@ def _upsert(db: Session, filing: XbrlFiling | None, disclosure: PdfDisclosure, f
     return filing
 
 
+def _stored(fact, ctx) -> bool:
+    if fact.namespace_key in STATEMENT_NAMESPACES:
+        return classify_context(ctx) is not None
+    return is_normalizable_context(ctx)
+
+
 def _kept(pkg: ParsedPackage) -> ParsedPackage:
     by_ref = {ctx.context_ref: ctx for ctx in pkg.contexts}
     facts = [
         fact for fact in pkg.facts
-        if (ctx := by_ref.get(fact.context_ref)) is not None and is_normalizable_context(ctx)
+        if (ctx := by_ref.get(fact.context_ref)) is not None and _stored(fact, ctx)
     ]
     used = {fact.context_ref for fact in facts}
     contexts = [ctx for ctx in pkg.contexts if ctx.context_ref in used]

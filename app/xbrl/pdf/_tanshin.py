@@ -585,7 +585,9 @@ def role_of(
 def _bounds(role: Role, d: PdfDisclosure, instant: bool) -> tuple[date | None, date]:
     if instant:
         end = d.period_end
-        if role.period is PeriodRef.PRIOR:
+        if role.period is PeriodRef.PRIOR and role.span is Span.YEAR:
+            end = d.fiscal_year_start - timedelta(days=1)
+        elif role.period is PeriodRef.PRIOR:
             end = _shift_years(end, -1)
         elif role.period is PeriodRef.NEXT:
             end = _shift_years(end, 1)
@@ -605,6 +607,12 @@ def _bounds(role: Role, d: PdfDisclosure, instant: bool) -> tuple[date | None, d
     return start, end
 
 
+def _instant_span(role: Role, spec: SectionSpec) -> Span:
+    if role.period is PeriodRef.PRIOR and spec.shape is not Shape.INSTANT:
+        return role.span
+    return Span.YEAR
+
+
 def context_for(
     role: Role,
     spec: SectionSpec,
@@ -614,7 +622,7 @@ def context_for(
     instant: bool | None = None,
 ) -> ParsedContext:
     use_instant = spec.shape is Shape.INSTANT if instant is None else instant
-    used = replace(role, span=Span.YEAR) if use_instant and role.span is not Span.YEAR else role
+    used = replace(role, span=_instant_span(role, spec)) if use_instant else role
     start, end = _bounds(used, d, use_instant)
     suffix = "Instant" if use_instant else "Duration"
     ref = f"{used.period.value}{used.span.value}{suffix}"

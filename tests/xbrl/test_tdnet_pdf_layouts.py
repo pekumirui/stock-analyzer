@@ -73,6 +73,9 @@ def test_current_first_bs_with_change_column() -> None:
     assert facts[("資産合計", "CurrentYearInstant")] == MILLION * 17179751
     assert facts[("資産合計", "Prior1YearInstant")] == MILLION * 16732815
     assert MILLION * 446936 not in _values(pkg)
+    ends = {ctx.context_ref: ctx.end_date for ctx in pkg.contexts}
+    assert ends["CurrentYearInstant"] == date(2026, 6, 30)
+    assert ends["Prior1YearInstant"] == date(2026, 3, 31)
 
 
 def test_two_line_running_head_and_page_number_are_not_headers() -> None:
