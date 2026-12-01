@@ -905,8 +905,7 @@ def test_pdf_only_period_uses_nearest_same_kind_pair() -> None:
     assert value(t, "OtherCA", "25.06") == 5 * M
     assert value(t, "pdf:前受金", "25.06") == 4 * M
     accrued = rows(t)["pdf:前受金"]
-    assert accrued["label"] == "前受金" and accrued["unmatched_pdf"] is True and accrued["unit"] == "money"
-    assert rows(t)["OtherIA"]["unmatched_pdf"] is False
+    assert accrued["label"] == "前受金" and accrued["unit"] == "money"
     assert [c["source"] for c in t["periods"]] == ["edinet", "edinet", "tdnet_pdf", "tdnet", "edinet"]
     assert [c["source_label"] for c in t["periods"]] == ["有報", "有報", "PDF", "XBRL", "有報"]
     jun = t["periods"][2]

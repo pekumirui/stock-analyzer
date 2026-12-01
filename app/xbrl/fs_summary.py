@@ -363,7 +363,6 @@ def summary_rows(
             "role": line.role,
             "kind": line.kind,
             "elements": used,
-            "unmatched_pdf": False,
             "heads": [{"key": k, "name": n} for k, n in line.heads],
             "indent": 0,
             "merged_keys": [],
