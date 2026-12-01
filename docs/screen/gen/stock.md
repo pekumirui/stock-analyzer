@@ -54,20 +54,25 @@ flowchart LR
   n26[("tdnet_pdf_documents")]:::tbl
   n27[("xbrl_contexts")]:::tbl
   n28[("xbrl_documents")]:::tbl
-  n29[("xbrl_elements")]:::tbl
-  n30[("xbrl_facts")]:::tbl
-  n31[("xbrl_filings")]:::tbl
-  n32[("xbrl_financials")]:::tbl
-  n33[("xbrl_presentation_roles")]:::tbl
-  n34[("xbrl_std_items")]:::tbl
+  n29[("xbrl_element_mappings")]:::tbl
+  n30[("xbrl_elements")]:::tbl
+  n31[("xbrl_facts")]:::tbl
+  n32[("xbrl_filings")]:::tbl
+  n33[("xbrl_financials")]:::tbl
+  n34[("xbrl_presentation_roles")]:::tbl
+  n35[("xbrl_std_items")]:::tbl
   n3 --> n5
   n5 -.- n20
   n4 --> n6
   n6 -.- n18
   n6 -.- n25
+  n6 -.- n27
+  n6 -.- n29
+  n6 -.- n30
   n6 -.- n31
   n6 -.- n32
-  n6 -.- n34
+  n6 -.- n33
+  n6 -.- n35
   n4 --> n7
   n7 -.- n14
   n7 -.- n15
@@ -79,14 +84,14 @@ flowchart LR
   n4 --> n9
   n9 -.- n26
   n9 -.- n28
-  n9 -.- n31
+  n9 -.- n32
   n1 --> n10
   n10 -.- n25
   n10 -.- n27
-  n10 -.- n29
   n10 -.- n30
   n10 -.- n31
-  n10 -.- n33
+  n10 -.- n32
+  n10 -.- n34
   n2 --> n11
   n11 -.- n21
   n11 -.- n22
@@ -105,7 +110,7 @@ flowchart LR
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
 | `GET /api/earnings-performance/{code}` | `stock-price.js` |  | `earnings_events` |
-| `GET /api/earnings/detail/{code}` | `stock.js` |  | `daily_prices`, `statements`, `stocks`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
+| `GET /api/earnings/detail/{code}` | `stock.js` |  | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `GET /api/stock/{code}/decks` | `stock.js` |  | `briefing_documents`, `briefing_extracts`, `stocks` |
 | `GET /api/stock/{code}/decks/{key}` | `stock-deck.js` |  | `briefing_documents`, `briefing_extracts`, `briefing_facts`, `briefing_pages` |
 | `GET /api/stock/{code}/filings` | `stock.js` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |

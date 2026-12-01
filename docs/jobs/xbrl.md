@@ -522,6 +522,7 @@ PDF から SVG ベース HTML への変換仕様は以下のとおりである�
 |---|---|
 | `source`・`doc_id`・`raw_path` | `xbrl_filings.source='tdnet_pdf'`、`doc_id` は 14 桁の開示番号、`raw_path` は `tdnet_pdf:<開示番号>` とする |
 | `raw_sha256`（指紋） | `sha256(html.sha256 + ":" + READER_VERSION + ":" + accounting_standard)` とする |
+| 前年同期欄 | 本表の前年同期欄（`Prior1…` の context）も、ZIP と同じく `xbrl_facts` に残す（KAB-654。会計基準を変えた後の短信が組み直した過去の期の値を読むため）。正規化層・財務3表の当期の列・`xbrl_pdf_matches` は当期しか読まないので変わらない。四半期の BS の前期欄は前期末（期首の前日）の時点、四半期の CF の期末残高の前年同期欄は 1 年前の四半期末の時点の別の context にする。KAB-654 より前に読んだ PDF には前年同期欄が無いので、要る銘柄は `tools/tdnet_pdf/financials.py --code <銘柄> --reparse` で読み直す |
 | 名前空間とマッピング | 本表の `pdf-bs`・`pdf-pl`・`pdf-cf`（URI は `http://stock-analyzer.local/taxonomy/tdnet-pdf/`）を使い、`config/xbrl/mappings/tdnet_pdf.yaml` で `label_key` の結果を標準科目へ結ぶ。サマリー・配当・業績予想は読まない（KAB-644。サマリーの見出しは本表の区切りにだけ使う）。それより前に入ったサマリーの `pdf-sum` の facts は財務3表が除外する |
 | 対象銘柄と対象外開示 | `stocks` に無い銘柄は新規 filing を作らないが（`absent`、KAB-526）、既存の filing は消さずに読み直す。対象 DocType は `{1Q|2Q|3Q|FY}FinancialStatements_{Consolidated|NonConsolidated}_{JP|IFRS}` とし（業績予想・配当予想の修正の PDF は取り込んで原文は見せるが、数値は読まない）、REIT・米国基準・`4Q`・`5Q`・日付欠損・1 ページ目題名に「速報値」がある開示（`absent`・`flash-results`）・`config/xbrl/pdf_other_standard.json` にある別基準財務諸表の追加開示（`2130`・`436A`、`absent`・`other-standard`）は作らない（1Q・3Q の CF 欠落は失敗にしない） |
 | 訂正・基準補正・連結判定 | 題名の「訂正」「決算短信…の修正について」「の一部修正」または本文の「（訂正前）」「（訂正後）」「（訂正版）」「<変更前>」「<変更後>」で `is_amendment=True` とし、「（訂正前）」から「（訂正後）」の手前までを捨てる（KAB-212・KAB-226）。BS の本表に限り、山括弧の「〈訂正前〉」「〈訂正後〉」「<訂正前>」も同じに扱い、一部訂正の表の「（中略）」の行は読まない（`6137` `20250910555890` で訂正前と訂正後の流動資産がどちらも入り、「(中略)資産合計」になっていた、KAB-593。サマリー・PL・CF は今の括弧のまま）。J-Quants DocType の基準誤りは `config/xbrl/pdf_standard_fixes.json` の `jquants` と一致するときだけ `standard` に直し（不一致は `WARNING tdnet_pdf standard-fix-mismatch`、未登録の題名〔IFRS〕・〔日本基準〕不一致は `WARNING tdnet_pdf standard-candidate`、KAB-516） |
@@ -593,6 +594,10 @@ TDnet ZIP との突合（2026 年 10 月 26 日、`tools/tdnet_pdf/verify_financ
 - 対象は `source` が `'edinet'`・`'tdnet'`・`'tdnet_pdf'`、`doc_type` が `'annual'`・`'semiannual'`・`'quarterly'` の `'parsed'` filing であり、当期（`relative_period='current'`）・連結または単体メンバーのみ・単位が円（`None`・`'JPY'`）または 1 株当たり円（`'JPYPerShares'`）の数値 fact を読む。`jpdei_cor`・`jpcrp_cor`・`tse-ed-t`・`tse-re-t`・`pdf-sum` は除外し、XBRL 側は `jppfs_cor`・`jpigp_cor` と会社独自要素（`is_custom`）だけを出す。
 - 同一 filing・同一連結区分・同一要素に当期の期間 fact が複数ある場合（累計と 3 か月が並ぶ報告書・短信）は、`start_date` が最も早い期首からの累計だけを使う（表の振り分け自体は捨てる前の並びで行う）。有報で DEI が「連結財務諸表を作成していない」とある書類はすべて個別とする。
 - `consolidated=auto`（既定）は、連結 fact でいずれかの表が組める filing が 1 つでもあれば連結を主にし、連結の最古期より前と最新期より後の期だけを個別の列で埋める（途中の期は個別で埋めず、PDF の対応付けも連結・個別それぞれの内部だけで行い、科目名は連結側を優先する）。
+
+#### 会計基準を変えた銘柄の過去の期（KAB-654）
+
+会計基準（`xbrl_filings.accounting_standard`）が 2 つ以上ある銘柄だけ、各書類の当期以外の fact も読み、期末日ごとに「その書類の前年同期欄」を組む（`Filing.restated`）。期の列は、その期の主の書類（有報 ＞ 短信 XBRL ＞ 短信 PDF）と基準が違う後の書類の前年同期欄があれば、提出がいちばん新しいもので表ごと（`PL`・`BS`・`CF`）に丸ごと置き換える（`_restating`）。基準が同じ書類の前年同期欄（遡及修正・組替）では置き換えない。前年同期欄にその表の当期の行の半分も無いもの（四半期の CF の期末残高だけが BS に振り分けられたものなど）は使わない。PDF の行と要素の対応は、前年同期欄を載せた書類の期で引く。列の期末・期の種類は置き換えた元の期のまま、出どころ・書類 ID・提出日時・会計基準は前年同期欄を載せた書類のものを返す。3 か月の値は置き換えた累計から引くので、基準が混ざって `mixed_quarter` だった四半期も、前後の期が組み直されれば値が出る。四半期の BS の前期欄は前期末なので、四半期末の BS は組み直されない（`6533` の 2025/3・2025/6 の BS は日本基準のまま、2024/12 は IFRS）。有報（EDINET）は当期の fact しか保存していないので、前年同期欄を持たない。
 
 #### 表の振り分け
 
