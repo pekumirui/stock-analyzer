@@ -81,6 +81,7 @@
  "tests/monthly/test_monthly_tree.py": 0.9,
  "tests/monthly/test_public_monthly.py": 0.3,
  "tests/monthly/test_publication_display.py": 0.4,
+ "tests/monthly/test_publication_newest_month.py": 12.0,
  "tests/monthly/test_sync_monthly_from_vps.py": 0.7,
  "tests/monthly/test_tdnet_monthly_pdf_sidecar.py": 1.2,
  "tests/monthly/test_tdnet_monthly_pending.py": 0.3,
