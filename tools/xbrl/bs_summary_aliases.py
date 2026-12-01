@@ -17,7 +17,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import sqlite_readonly_engine
 from app.xbrl import three_statements as fst
-from app.xbrl.bs_summary import PICK, LAYOUTS, items
+from app.xbrl.fs_summary import PICK, LAYOUTS, items
 
 MERGED = "A"
 SAME_LABEL = "B"
@@ -31,12 +31,12 @@ COLUMNS = ("tier", "code", "consolidated", "item", "key", "as", "label", "heads"
 
 
 def item_of() -> dict[str, str]:
-    lines = {line.code for layout in LAYOUTS.values() for line in layout if line.kind == PICK and line.role == "item"}
-    return {e.key: code for code, elements in items().items() if code in lines for e in elements}
+    lines = {line.code for layout in LAYOUTS["BS"].values() for line in layout if line.kind == PICK and line.role == "item"}
+    return {e.key: code for code, elements in items("BS").items() if code in lines for e in elements}
 
 
 def section_of() -> dict[str, str]:
-    return {line.code: line.heads[-1][0] for line in LAYOUTS["general"] if line.heads}
+    return {line.code: line.heads[-1][0] for line in LAYOUTS["BS"]["general"] if line.heads}
 
 
 def _in_section(item: str, heads: list[str], sections: Mapping[str, str]) -> bool:

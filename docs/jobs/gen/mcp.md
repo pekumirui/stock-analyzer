@@ -44,7 +44,7 @@
 | `monthly_set_industry` | `mcp/log_mcp.py` | `tool_monthly_set_industry` | `code`, `industry` |
 | `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |
 | `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  |
-| `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `date`, `source` |
+| `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |
 
 ## fs_list
 
@@ -194,7 +194,7 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 
 `mcp/log_mcp.py` `tool_financial_statements`
 
-1銘柄の財務3表（BS / PL / CF）を科目が行・決算期が列の TSV で。百万円（1株当たりは円）、列は古い→新しい（YY.MM）。PL・CF は期首からの累計。2 列目は XBRL の要素名（ext: は会社独自、pdf: は短信 PDF にしかない行）。BS は全科目でなく主要項目の表（流動区分のある会社は 現金・売上債権・棚卸資産・有形固定資産・のれん・投資有価証券・仕入債務・短期と長期の有利子負債・リース債務・未払法人税等・契約負債・前受金・引当金（流動）・退職給付に係る負債・繰延税金負債・資産除去債務・自己資本 と各区分の合計。値の無い項目の行は出さない。銀行は 現金預け金・貸出金・有価証券・預金。流動区分の無い会社は合計と自己資本だけ）。BS の 2 列目は足した標準の要素（+ でつなぐ）で、会社独自の要素は足さない。各「その他」は区分の合計から上の行を引いた残りで、合計の無い期は空。米国基準は空。期ごとに 有報 > 短信 XBRL > 短信 PDF の順で採り、無い科目は下位で補う（BS は主の表示リンクに載っている科目だけ）。PDF だけの期は、同じ会社で PDF と XBRL がそろった回の対応（値と印字順で突き合わせ）を近い回から当て、当たらない行は同じ表の XBRL のラベルが 1 要素だけ同じなら当てる。見出しが変わる所に `# 見出し > 見出し …` の 1 行（外側から。PL・CF の段の数は書類の表示リンクの宣言どおりで決まっていない。宣言の無い古い書類だけの行は CF が 営業・投資・財務。見出しの外は `# -`）。金額のある科目の下の内訳は、科目名の頭に全角の空白を段の数だけ付ける。最後の行が出どころ。会計基準が 2 つ以上の表は、その前に列ごとの会計基準（JPGAAP / IFRS …）の行。XBRL のタグが替わって割れた同じ科目は 1 行（2 列目は新しい期の要素）。日本基準から IFRS に移った会社は基準ごとに表を分け、新しい基準の表の後ろに `## 前の会計基準の期 …` の行と前の基準の表。読み取り専用。
+1銘柄の財務3表（BS / PL / CF）を、決算分析に使う主要項目（全銘柄で同じ定義。全科目ではない）が行・決算期が列の TSV で。百万円（1株当たりは円）、列は古い→新しい（YY.MM）。PL・CF は期首からの累計。2 列目は足した標準の要素（+ でつなぐ）で、会社独自の要素と対応の付かない PDF の行は足さない。値の無い項目の行は出さない。米国基準は空。BS は流動区分のある会社は 現金・売上債権・棚卸資産・有形固定資産・のれん・投資有価証券・仕入債務・短期と長期の有利子負債・リース債務・未払法人税等・契約負債・前受金・引当金（流動）・退職給付に係る負債・繰延税金負債・資産除去債務・自己資本 と各区分の合計。銀行は 現金預け金・貸出金・有価証券・預金。流動区分の無い会社は合計と自己資本だけ。各「その他」は区分の合計から上の行を引いた残りで、合計の無い期は空。PL は 売上高（IFRS は売上収益、銀行・保険は経常収益）・売上原価・売上総利益・販売費及び一般管理費・営業利益・営業外損益・経常利益・特別損益・税引前当期純利益・法人税等・当期純利益・非支配株主に帰属する当期純利益・親会社株主に帰属する当期純利益 と IFRS の基本的1株当たり当期利益。IFRS は 営業外損益・経常利益・特別損益 の代わりに 金融損益など（税引前利益 − 営業利益）。差の行（営業外損益・特別損益・金融損益など・非支配株主に帰属）は下の利益 − 上の利益で、どちらかの無い期は空。CF は 営業・投資・財務のキャッシュ・フロー と 減価償却費・有形固定資産の取得による支出・配当金の支払額・自己株式の取得による支出、現金及び現金同等物の期末残高。期ごとに 有報 > 短信 XBRL > 短信 PDF の順で採り、無い科目は下位で補う（BS は主の表示リンクに載っている科目だけ）。PDF だけの期は、同じ会社で PDF と XBRL がそろった回の対応（値と印字順で突き合わせ）を近い回から当て、当たらない行は同じ表の XBRL のラベルが 1 要素だけ同じなら当てる。BS・CF は見出しが変わる所に `# 見出し > 見出し` の 1 行（BS は `# 資産 > 流動資産` など、CF は `# 営業活動` など。見出しの外は `# -`）。最後の行が出どころ。会計基準が 2 つ以上の表は、その前に列ごとの会計基準（JPGAAP / IFRS …）の行。日本基準から IFRS に移った会社は基準ごとに表を分け、新しい基準の表の後ろに `## 前の会計基準の期 …` の行と前の基準の表。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -466,17 +466,17 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_monthly_set_publication`
 
-値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、first_seen、unknown。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。
+値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、first_seen、unknown。公表日が分からないと分かったら source は unknown で date は省く（既に exact の行を戻すなら override=true）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `year` | はい | integer | 4-digit calendar year of the month |
 | `month` | はい | integer | 1-12 |
-| `date` | はい | string | Disclosure date YYYY-MM-DD found by research. |
+| `date` |  | string | Disclosure date YYYY-MM-DD found by research. Required unless source is unknown; omit it then. |
 | `time` |  | string | Optional HH:MM or HH:MM:SS. |
 | `confidence` |  | exact / estimated / unknown | exact when the source names this month. |
-| `source` | はい | tdnet_pdf / tdnet / ir_page / ir_html / first_seen / unknown | tdnet_pdf for a TDnet disclosure. ir_page for an IR page date. |
+| `source` | はい | tdnet_pdf / tdnet / ir_page / ir_html / first_seen / unknown | tdnet_pdf for a TDnet disclosure. ir_page for an IR page date. unknown when the date cannot be found. |
 | `doc_id` |  | string | TDnet disclosure number. |
 | `filename` |  | string | PDF filename. |
 | `url` |  | string | IR BANK URL, IR archive URL, or other source page. |

@@ -1,0 +1,7 @@
+{
+  "_meta": {"use": "PL の主要項目で、会社独自の要素を標準の要素として扱う（会社の 5 桁コード・連結か・独自の要素 key → 標準の要素 as）。BS の bs_summary_aliases.json と同じ読み方で、同じ列に標準の要素があれば独自の要素は使わない。規則で自動に拾わない", "researched_at": "2026-12-01", "source": "tools/xbrl/pl_cf_summary_check.py --gaps が書き出した、主要項目が空の期にある会社独自の要素"},
+  "aliases": [
+    {"code": "72030", "consolidated": true, "key": "ext:TotalNetRevenuesIFRS", "as": "RevenueIFRS", "evidence": "KAB-666。営業収益合計（商品・製品売上収益＋金融事業に係る金融収益）。標準の売上の要素は使っておらず、売上収益の行が全期で空だった。2025-03〜2026-09 の 7 期で J-Quants の Sales と一致"},
+    {"code": "67580", "consolidated": true, "key": "ext:SalesAndFinancialServicesRevenueIFRS", "as": "RevenueIFRS", "evidence": "KAB-666。売上高及び金融ビジネス収入合計。標準の NetSalesIFRS は内訳の売上高（金融ビジネス収入を含まない）で、2025-03 までの期は売上収益の行が金融ビジネス収入の分だけ小さかった。金融事業を分けた 2025-06 からは独自の要素が無く NetSalesIFRS を使う。2021-09〜2025-03 の 14 期で J-Quants の Sales と一致"}
+  ]
+}

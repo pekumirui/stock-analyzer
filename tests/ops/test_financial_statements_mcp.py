@@ -193,3 +193,18 @@ def test_tsv_bs_summary_shows_the_summed_elements() -> None:
         "# 資産 > 固定資産",
         "投資有価証券\t-\t\t",
     ]
+
+
+def test_tsv_pl_summary_names_the_difference_rows() -> None:
+    rows = [
+        {**_bs_row("operating_income", "営業利益"), "kind": "pick", "elements": ["OperatingIncome"]},
+        {**_bs_row("non_operating", "営業外損益"), "kind": "rest", "elements": []},
+        {**_bs_row("ordinary_income", "経常利益"), "kind": "pick", "elements": ["OrdinaryIncome"]},
+    ]
+    lines = et.tool_financial_statements({"statement": "PL"}, _getter({**TABLE, "rows": rows}, []), "12340").splitlines()
+    assert lines[2:5] == [
+        "営業利益\tOperatingIncome\t5\t",
+        f"営業外損益\t{et.FS_REST_PL}\t5\t",
+        "経常利益\tOrdinaryIncome\t5\t",
+    ]
+    assert et.FS_REST_PL != et.FS_REST

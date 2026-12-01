@@ -17,7 +17,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import sqlite_readonly_engine
 from app.xbrl import three_statements as fst
-from app.xbrl.bs_summary import LAYOUTS, PICK, WHOLE, column_values, items, summary_kind
+from app.xbrl.fs_summary import LAYOUTS, PICK, WHOLE, column_values, items, summary_kind
 
 XBRL_EXT = "xbrl_ext"
 PDF_OTHER_KEY = "pdf_other_key"
@@ -78,11 +78,11 @@ def _xbrl_label(column: fst.Column, key: str) -> str:
 
 
 def _whole(item: str, ifrs: bool) -> str:
-    return next((e.key for e in items().get(item, ()) if WHOLE in e.parts and e.key.endswith("IFRS") == ifrs), "")
+    return next((e.key for e in items("BS").get(item, ()) if WHOLE in e.parts and e.key.endswith("IFRS") == ifrs), "")
 
 
 def _listed(item: str) -> set[str]:
-    return {e.key for e in items().get(item, ())}
+    return {e.key for e in items("BS").get(item, ())}
 
 
 def classify(item: str, full: fst.Column, hidden: fst.Column, x: Any, p: Any) -> list[dict[str, Any]]:
@@ -154,8 +154,9 @@ def mismatches(code: str, consolidated: bool, filings: Sequence[fst.Filing]) -> 
         hidden = next((c for c in fst.build_columns(view, learned, "BS") if c.period_end == end), None)
         if hidden is None or not hidden.primary.is_pdf:
             continue
-        lines = LAYOUTS[summary_kind([full[end]])]
-        xv, pv = column_values(full[end], lines), column_values(hidden, lines)
+        kind = summary_kind("BS", [full[end]])
+        lines = LAYOUTS["BS"][kind]
+        xv, pv = column_values(full[end], "BS", kind), column_values(hidden, "BS", kind)
         totals = {k: classify_total(full[end], hidden, xv.get(k), pv.get(k)) for k in SECTION_TOTALS}
         split = any(totals.values())
         for line in lines:

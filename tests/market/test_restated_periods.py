@@ -78,9 +78,8 @@ ELEMENTS = {
         "cash": ("pdf-cf", "現金及び現金同等物の期末残高"),
     },
 }
-OP_ROWS = frozenset({"OperatingIncome", "OperatingProfitLossIFRS", "pdf:営業利益"})
-CFO_ROWS = frozenset({"NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesIFRS",
-                      "pdf:営業活動によるキャッシュ・フロー"})
+OP_ROWS = frozenset({"operating_income"})
+CFO_ROWS = frozenset({"operating_cf"})
 
 
 @dataclass(frozen=True)

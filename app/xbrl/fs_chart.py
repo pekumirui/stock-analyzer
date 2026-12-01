@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Any, Mapping, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from app.xbrl.mappings import load_mapping_specs
 
@@ -89,13 +89,19 @@ def _previous_quarter(columns: Sequence[ChartColumn], i: int) -> ChartColumn | N
     return None if standard_switched(columns, i) else _quarter_before(columns, i)
 
 
-def quarter_value(columns: Sequence[ChartColumn], i: int, keys: Sequence[str]) -> float | None:
-    value = pick(columns[i], keys)
-    if value is None or columns[i].primary.period_type == "Q1":
-        return value
+def quarter_value(
+    columns: Sequence[ChartColumn], i: int, value: Callable[[ChartColumn], float | None],
+) -> float | None:
+    now = value(columns[i])
+    if now is None or columns[i].primary.period_type == "Q1":
+        return now
     prev = _previous_quarter(columns, i)
-    before = None if prev is None else pick(prev, keys)
-    return None if before is None else value - before
+    before = None if prev is None else value(prev)
+    return None if before is None else now - before
+
+
+def _picker(keys: Sequence[str]) -> Callable[[ChartColumn], float | None]:
+    return lambda column: pick(column, keys)
 
 
 def chart_series(
@@ -108,7 +114,7 @@ def chart_series(
         keys = candidate_keys(std, labels)
         series[std] = [pick(c, keys) for c in visible]
         if statement == "PL":
-            quarter[std] = [quarter_value(run, where[id(c)], keys) for c in visible]
+            quarter[std] = [quarter_value(run, where[id(c)], _picker(keys)) for c in visible]
     out: dict[str, Any] = {"series": series}
     if statement == "PL":
         out["quarter"] = quarter
