@@ -870,7 +870,7 @@ def restating_doc_ids(db: Session, source: str) -> set[str]:
     periods = defaultdict(set)
     for code, _source, _doc, end, standard in rows:
         periods[code].add((end, standard))
-    return {doc for code, src, doc, end, standard in rows if src == source and len({s for _, s in periods[code]}) > 1
+    return {doc for code, src, doc, end, standard in rows if src == source
             and any(other != standard and abs((end - shift_year(earlier, 1)).days) <= SAME_SPAN_TOL_DAYS
                     for earlier, other in periods[code])}
 
