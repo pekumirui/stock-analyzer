@@ -17,8 +17,8 @@ from sqlalchemy.orm import Session
 from app.config import (
     XBRL_BS_SUMMARY_ALIASES_PATH, XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
-from app.xbrl.bs_summary import summary_kind, summary_rows
-from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, quarter_value, standard_switched
+from app.xbrl.fs_summary import summary_kind, summary_rows
+from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, pick, quarter_value, standard_switched
 
 __all__ = [
     "DEFAULT_PERIODS",
@@ -441,7 +441,7 @@ def _financial_table(
     for run in _standard_runs(columns):
         visible = [c for c in run if id(c) in shown]
         if visible and summary:
-            tables.append(_summary_table(visible, _summary_aliases().get(code, {})))
+            tables.append(_summary_table(statement, run, visible, _summary_aliases().get(code, {})))
             chart = chart_series(run, visible, statement, labels)
         elif visible:
             merged = merge_split_rows(run, statement, labels, units, excluded, _merge_fixes().get((code, statement), ()))
@@ -681,8 +681,12 @@ def _aliased(column: Column, aliases: Mapping[str, str]) -> Column:
     return replace(column, values=values, sources=sources)
 
 
-def _summary_table(columns: Sequence[Column], aliases: Mapping[bool, Mapping[str, str]]) -> dict[str, Any]:
-    columns = [_aliased(c, aliases.get(c.consolidated, {})) for c in columns]
+def _summary_table(
+    statement: str, run: Sequence[Column], visible: Sequence[Column], aliases: Mapping[bool, Mapping[str, str]],
+) -> dict[str, Any]:
+    aliased = {id(c): _aliased(c, aliases.get(c.consolidated, {})) for c in run}
+    run = [aliased[id(c)] for c in run]
+    columns = [aliased[id(c)] for c in visible]
     bases = {c.consolidated for c in columns}
     mixed = len(bases) > 1
     consolidated = next(iter(bases))
@@ -691,8 +695,8 @@ def _summary_table(columns: Sequence[Column], aliases: Mapping[bool, Mapping[str
         "basis": "連結・個別" if mixed else "連結" if consolidated else "個別",
         "accounting_standards": sorted({c.standard for c in columns if c.standard}),
         "periods": [_period(c) for c in columns],
-        "summary": summary_kind(columns),
-        "rows": summary_rows(columns),
+        "summary": summary_kind(statement, columns),
+        "rows": summary_rows(statement, run, columns),
     }
 
 
@@ -701,7 +705,7 @@ def _cell(
 ) -> dict[str, Any]:
     cell: dict[str, Any] = {"value": column.values[key], "source": column.sources[key]}
     if quarter:
-        cell["quarter"] = quarter_value(run, where[id(column)], (key,)) if id(column) in where else None
+        cell["quarter"] = quarter_value(run, where[id(column)], lambda c: pick(c, (key,))) if id(column) in where else None
     return cell
 
 

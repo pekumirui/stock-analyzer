@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.xbrl import three_statements as fst
-from app.xbrl.bs_summary import LAYOUTS, GENERAL, column_values
+from app.xbrl.fs_summary import GENERAL, column_values
 from tools.xbrl import bs_summary_pdf_items as tool
 
 M = 1e6
@@ -20,8 +20,7 @@ def _column(source: str, values: dict[str, float], rows: list[tuple[str, str, fl
 
 
 def _classify(item: str, full: fst.Column, hidden: fst.Column) -> list[dict]:
-    lines = LAYOUTS[GENERAL]
-    xv, pv = column_values(full, lines), column_values(hidden, lines)
+    xv, pv = column_values(full, "BS", GENERAL), column_values(hidden, "BS", GENERAL)
     return tool.classify(item, full, hidden, xv.get(item), pv.get(item))
 
 

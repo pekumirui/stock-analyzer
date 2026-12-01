@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from app.db import SessionLocal
-from app.xbrl import bs_summary
+from app.xbrl import fs_summary
 from app.xbrl import three_statements as fst
 from app.xbrl.fs_chart import CHART_ITEMS
 from tests.xbrl.test_three_statements import M, Seeder, p, x
@@ -22,18 +22,18 @@ IFRS_FILER_JP_ELEMENTS = "62610"
 OWN_ELEMENT = "62611"
 
 ASSET_ROWS = {
-    bs_summary.GENERAL: ("cash", "receivables", "inventories", "other_current_assets", "ppe", "goodwill",
+    fs_summary.GENERAL: ("cash", "receivables", "inventories", "other_current_assets", "ppe", "goodwill",
                          "investment_securities", "other_noncurrent_assets", "deferred_assets"),
-    bs_summary.BANK: ("bank_cash", "loans", "securities", "other_assets"),
-    bs_summary.PLAIN: ("total_assets",),
+    fs_summary.BANK: ("bank_cash", "loans", "securities", "other_assets"),
+    fs_summary.PLAIN: ("total_assets",),
 }
 CLAIM_ROWS = {
-    bs_summary.GENERAL: ("payables", "short_debt", "lease_current", "income_taxes_payable", "contract_liabilities",
+    fs_summary.GENERAL: ("payables", "short_debt", "lease_current", "income_taxes_payable", "contract_liabilities",
                          "current_provisions", "other_current_liabilities", "long_debt", "lease_noncurrent",
                          "retirement_benefits", "deferred_tax_liabilities", "asset_retirement_obligations",
                          "other_noncurrent_liabilities", "special_reserves", "equity", "other_net_assets"),
-    bs_summary.BANK: ("deposits", "other_liabilities", "equity", "other_net_assets"),
-    bs_summary.PLAIN: ("total_liabilities", "equity", "other_net_assets"),
+    fs_summary.BANK: ("deposits", "other_liabilities", "equity", "other_net_assets"),
+    fs_summary.PLAIN: ("total_liabilities", "equity", "other_net_assets"),
 }
 
 
@@ -190,18 +190,18 @@ def _sum(got: dict[str, list[float | None]], keys: tuple[str, ...], n: int) -> f
 
 
 @pytest.mark.parametrize("code,kind", [
-    (GENERAL, bs_summary.GENERAL), (IFRS, bs_summary.GENERAL), (BANK, bs_summary.BANK),
-    (INSURER, bs_summary.PLAIN), (IFRS_PLAIN, bs_summary.PLAIN), (PDF, bs_summary.GENERAL),
+    (GENERAL, fs_summary.GENERAL), (IFRS, fs_summary.GENERAL), (BANK, fs_summary.BANK),
+    (INSURER, fs_summary.PLAIN), (IFRS_PLAIN, fs_summary.PLAIN), (PDF, fs_summary.GENERAL),
 ])
 def test_rows_add_up_to_the_grand_totals(code: str, kind: str) -> None:
     t = table(code)
     got = values(t)
     assert t["summary"] == kind
     assert [r["key"] for r in t["rows"]] == [
-        line.code for line in bs_summary.LAYOUTS[kind] if line.code in got
+        line.code for line in fs_summary.LAYOUTS["BS"][kind] if line.code in got
     ]
     for n, total in enumerate(got["total_assets"]):
-        if got["other_current_assets" if kind == bs_summary.GENERAL else "total_assets"][n] is None:
+        if got["other_current_assets" if kind == fs_summary.GENERAL else "total_assets"][n] is None:
             continue
         assert _sum(got, ASSET_ROWS[kind], n) == pytest.approx(total)
         assert _sum(got, CLAIM_ROWS[kind], n) == pytest.approx(got["liabilities_and_net_assets"][n])
@@ -295,7 +295,7 @@ def test_chart_keeps_the_bs_series() -> None:
 def test_greedy_pick_skips_overlapping_elements() -> None:
     raw = {"x": ["Whole", {"name": "AB", "parts": ["a", "b"]}, {"name": "A", "parts": ["a"]},
                  {"name": "C", "parts": ["c"]}]}
-    got = bs_summary.load_items(raw)["x"]
+    got = fs_summary.load_items(raw)["x"]
     assert [e.key for e in got] == ["Whole", "AB", "A", "C"]
     assert got[0].parts >= got[1].parts | got[3].parts
 
@@ -339,7 +339,7 @@ def test_items_without_a_value_in_any_period_are_not_rows() -> None:
 
 
 def test_new_liability_items_take_their_own_section_only() -> None:
-    items = bs_summary.items()
+    items = fs_summary.items("BS")
     current = {e.key for code in ("income_taxes_payable", "contract_liabilities", "current_provisions") for e in items[code]}
     noncurrent = {e.key for code in ("retirement_benefits", "deferred_tax_liabilities", "asset_retirement_obligations")
                   for e in items[code]}

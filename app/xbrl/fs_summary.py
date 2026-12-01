@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
-from typing import Any, Mapping, Protocol, Sequence
+from functools import cache
+from pathlib import Path
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
 import yaml
 
 from app.config import XBRL_BS_SUMMARY_PATH
+from app.xbrl.fs_chart import quarter_value
 
 __all__ = [
-    "BANK", "GENERAL", "LAYOUTS", "PICK", "PLAIN", "REST", "Line", "Picked", "column_values", "items", "load_items", "pick",
-    "summary_kind", "summary_rows",
+    "BANK", "BOOKS", "GENERAL", "LAYOUTS", "PICK", "PLAIN", "REST", "WHOLE", "Line", "Picked", "column_values", "items",
+    "load_items", "pick", "summary_kind", "summary_rows",
 ]
 
 GENERAL = "general"
@@ -36,9 +38,19 @@ NONCURRENT_LIABILITIES: Head = ("noncurrent_liabilities", "固定負債")
 class SummaryColumn(Protocol):
     values: Mapping[str, float]
     sources: Mapping[str, str]
+    consolidated: bool
 
     @property
     def source(self) -> str: ...
+
+    @property
+    def period_end(self) -> Any: ...
+
+    @property
+    def standard(self) -> str | None: ...
+
+    @property
+    def primary(self) -> Any: ...
 
 
 @dataclass(frozen=True)
@@ -57,6 +69,7 @@ class Line:
     minus: tuple[str, ...] = ()
     strict: bool = False
     ifrs_label: str | None = None
+    unit: str = "money"
 
     @property
     def kind(self) -> str:
@@ -83,7 +96,7 @@ EQUITY_LINES = (
     _line("net_assets", "純資産合計", *N, role="total"),
     _line("liabilities_and_net_assets", "負債・純資産合計", role="grand"),
 )
-LAYOUTS: dict[str, tuple[Line, ...]] = {
+BS_LAYOUTS: dict[str, tuple[Line, ...]] = {
     GENERAL: (
         _line("cash", "現金及び預金", *CA, ifrs_label="現金及び現金同等物"),
         _line("receivables", "売上債権", *CA),
@@ -159,20 +172,44 @@ def load_items(raw: Mapping[str, Any]) -> dict[str, tuple[Element, ...]]:
     return out
 
 
-@lru_cache(maxsize=1)
-def items() -> dict[str, tuple[Element, ...]]:
-    return load_items(yaml.safe_load(XBRL_BS_SUMMARY_PATH.read_text(encoding="utf-8")) or {})
+@dataclass(frozen=True)
+class Book:
+    layouts: Mapping[str, tuple[Line, ...]]
+    path: Path
+    kind: Callable[[Sequence[SummaryColumn]], str]
+    quarter: bool = False
+    keep_empty_totals: bool = False
+
+
+def _bs_kind(columns: Sequence[SummaryColumn]) -> str:
+    keys = {k for c in columns for k in c.values}
+    if keys & CURRENT_KEYS:
+        return GENERAL
+    if keys & BANK_KEYS:
+        return BANK
+    return PLAIN
+
+
+BOOKS: dict[str, Book] = {
+    "BS": Book(BS_LAYOUTS, XBRL_BS_SUMMARY_PATH, _bs_kind, keep_empty_totals=True),
+}
+LAYOUTS: dict[str, Mapping[str, tuple[Line, ...]]] = {statement: book.layouts for statement, book in BOOKS.items()}
+
+
+@cache
+def items(statement: str) -> dict[str, tuple[Element, ...]]:
+    return load_items(yaml.safe_load(BOOKS[statement].path.read_text(encoding="utf-8")) or {})
 
 
 def _source(column: SummaryColumn, keys: Sequence[str]) -> str:
     return next((column.sources[k] for k in keys if column.sources.get(k, column.source) != column.source), column.source)
 
 
-def pick(column: SummaryColumn, code: str) -> Picked | None:
+def pick(column: SummaryColumn, statement: str, code: str) -> Picked | None:
     taken: set[str] = set()
     keys: list[str] = []
     total = 0.0
-    for element in items().get(code, ()):
+    for element in items(statement).get(code, ()):
         value = column.values.get(element.key)
         if value is None or taken & element.parts:
             continue
@@ -194,21 +231,17 @@ def _rest(line: Line, found: Mapping[str, Picked | None]) -> Picked | None:
     return Picked(whole.value - sum(p.value for p in parts if p is not None), (), whole.source)
 
 
-def column_values(column: SummaryColumn, lines: Sequence[Line]) -> dict[str, Picked | None]:
-    found: dict[str, Picked | None] = {line.code: pick(column, line.code) for line in lines if line.kind == PICK}
+def column_values(column: SummaryColumn, statement: str, kind: str) -> dict[str, Picked | None]:
+    lines = LAYOUTS[statement][kind]
+    found: dict[str, Picked | None] = {line.code: pick(column, statement, line.code) for line in lines if line.kind == PICK}
     for line in lines:
         if line.kind == REST:
             found[line.code] = _rest(line, found)
     return found
 
 
-def summary_kind(columns: Sequence[SummaryColumn]) -> str:
-    keys = {k for c in columns for k in c.values}
-    if keys & CURRENT_KEYS:
-        return GENERAL
-    if keys & BANK_KEYS:
-        return BANK
-    return PLAIN
+def summary_kind(statement: str, columns: Sequence[SummaryColumn]) -> str:
+    return BOOKS[statement].kind(columns)
 
 
 def _ifrs(columns: Sequence[SummaryColumn]) -> bool:
@@ -224,26 +257,45 @@ def _cell(line: Line, picked: Picked | None) -> dict[str, Any] | None:
     return cell
 
 
-def summary_rows(columns: Sequence[SummaryColumn]) -> list[dict[str, Any]]:
+def _values_of(found: Mapping[int, Mapping[str, Picked | None]], code: str) -> Callable[[SummaryColumn], float | None]:
+    def value(column: SummaryColumn) -> float | None:
+        picked = found[id(column)][code]
+        return None if picked is None else picked.value
+    return value
+
+
+def summary_rows(
+    statement: str, run: Sequence[SummaryColumn], columns: Sequence[SummaryColumn],
+) -> list[dict[str, Any]]:
     if not columns:
         return []
-    lines = LAYOUTS[summary_kind(columns)]
+    book = BOOKS[statement]
+    kind = book.kind(columns)
+    lines = book.layouts[kind]
     ifrs = _ifrs(columns)
-    found = [column_values(c, lines) for c in columns]
+    found = {id(c): column_values(c, statement, kind) for c in run}
+    where = {id(c): i for i, c in enumerate(run)}
     rows: list[dict[str, Any]] = []
     for line in lines:
-        cells = [_cell(line, f[line.code]) for f in found]
-        if line.kind == PICK and line.role == "item" and all(c is None for c in cells):
+        cells = [_cell(line, found[id(c)][line.code]) for c in columns]
+        if book.quarter and line.unit == "money":
+            value = _values_of(found, line.code)
+            for c, cell in zip(columns, cells):
+                if cell is not None:
+                    cell["quarter"] = quarter_value(run, where[id(c)], value)
+        prunable = not book.keep_empty_totals or (line.kind == PICK and line.role == "item")
+        if prunable and all(c is None for c in cells):
             continue
         used: list[str] = []
-        for f in found:
-            for key in (f[line.code].keys if f[line.code] else ()):
+        for c in columns:
+            picked = found[id(c)][line.code]
+            for key in (picked.keys if picked else ()):
                 if key not in used:
                     used.append(key)
         rows.append({
             "key": line.code,
             "label": line.ifrs_label if ifrs and line.ifrs_label else line.label,
-            "unit": "money",
+            "unit": line.unit,
             "role": line.role,
             "kind": line.kind,
             "elements": used,
