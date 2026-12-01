@@ -240,3 +240,20 @@ def test_ir_html_does_not_date_an_older_month_it_also_lists(tmp_path: Path):
     march, july = _march_and_july()
     assert march == ("unknown", None, None, "carried_history", s.path.name, "unknown")
     assert july == ("first_seen", "2026-08-03", None, None, "july.html", "estimated")
+
+
+def test_doc_put_does_not_date_an_older_month_it_also_lists():
+    _fill_through_july_without_march()
+    c = TestClient(app)
+    doc = c.get(f"/api/v1/tables/{CODE}/{YEAR}/doc").json()
+    row = doc["elements"][0]
+    row["values"]["3"] = 30.0
+    r = c.put(f"/api/v1/tables/{CODE}/{YEAR}/doc", json={
+        "version": doc["version"],
+        "elements": [{"element": row["element"], "values": row["values"]}],
+        "publication": {"basis": "tdnet", "on": "2026-08-05", "ref": "aug.pdf"},
+    })
+    assert r.status_code == 200, r.text
+    march, july = _march_and_july()
+    assert march == ("unknown", None, None, "carried_history", "aug.pdf", "unknown")
+    assert july == ("first_seen", "2026-08-03", None, None, "july.html", "estimated")
