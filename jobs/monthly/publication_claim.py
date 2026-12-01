@@ -12,7 +12,6 @@ from pathlib import Path
 from app.monthly.publications import Pub, dated, unknown
 from jobs.monthly.html_monthly import calendar_page_date
 
-_COLUMN_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 _YEAR_MONTH_RE = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月度")
 _FY_MONTH_RE = re.compile(r"(\d{1,2})\s*月期\s*(\d{1,2})\s*月度")
 _BARE_MONTH_RE = re.compile(r"(?<!\d)(\d{1,2})\s*月度")
@@ -128,48 +127,15 @@ def estimate_month(disclosed: date) -> tuple[int, int] | None:
     return max(found)
 
 
-def latest_column(columns: object) -> tuple[int, int] | None:
-    if not isinstance(columns, (list, tuple)):
-        return None
-    found: list[tuple[int, int]] = []
-    for item in columns:
-        if not isinstance(item, str):
-            return None
-        m = _COLUMN_RE.fullmatch(item)
-        if m is None:
-            return None
-        found.append((int(m.group(1)), int(m.group(2))))
-    if not found:
-        return None
-    return max(found)
-
-
-def tdnet_release(
-    disclosed: date,
-    columns: object = None,
-    clock: str | None = None,
-    ref: str | None = None,
-) -> tuple[tuple[int, int], Pub]:
-    latest = latest_column(columns)
-    ym = latest if latest is not None else expected_month(disclosed)
-    return ym, dated("tdnet", disclosed, clock, ref)
-
-
-def ir_release(
-    as_of: date,
-    seen: date | None,
-    html: str | None,
-    ref: str | None = None,
-) -> tuple[tuple[int, int], Pub]:
+def ir_release(as_of: date, seen: date | None, html: str | None, ref: str | None = None) -> Pub:
     page = calendar_page_date(html) if html else None
     if page is not None and page.year == as_of.year:
-        return expected_month(page), dated("ir_page", page, ref=ref)
+        return dated("ir_page", page, ref=ref)
     if not is_month_end(as_of):
-        return expected_month(as_of), dated("ir_page", as_of, ref=ref)
-    ym = (as_of.year, as_of.month)
+        return dated("ir_page", as_of, ref=ref)
     if seen is not None and seen != date.min:
-        return ym, dated("first_seen", seen, ref=ref)
-    return ym, unknown("no_page_date", ref)
+        return dated("first_seen", seen, ref=ref)
+    return unknown("no_page_date", ref)
 
 
 def pdf_page_text(path: Path) -> str:
