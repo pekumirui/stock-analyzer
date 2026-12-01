@@ -118,10 +118,13 @@ function fsRowClass(r){
   return [FS_ROLE_CLASS[r.role], r.unmatched_pdf ? "pdf" : ""].filter(Boolean).join(" ");
 }
 
-const FS_REST_TIP = "区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）";
+const FS_REST_TIPS = {
+  BS: "区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）",
+  PL: "上下の利益の差（営業外損益 = 経常利益 − 営業利益 など。どちらかの無い期は空）",
+};
 
-function fsRowTip(r){
-  if(r.kind === "rest") return `${r.label}: ${FS_REST_TIP}`;
+function fsRowTip(r, statement){
+  if(r.kind === "rest") return `${r.label}: ${FS_REST_TIPS[statement] || FS_REST_TIPS.BS}`;
   if(r.kind === "pick") return `${r.label}: ${(r.elements || []).join(" + ") || "要素なし"}`;
   return r.label && r.label !== r.key ? `${r.label} (${r.key})` : r.key;
 }
@@ -150,7 +153,7 @@ function fsTableHtml(d){
     const unit = r.unit === "per_share" ? `<span class="sub">（円）</span>` : "";
     const cls = depth ? `l d${depth}` : "l";
     const trCls = fsRowClass(r);
-    const tip = fsRowTip(r);
+    const tip = fsRowTip(r, d.statement);
     h += `<tr${trCls ? ` class="${trCls}"` : ""}><td class="${cls}" title="${fsEsc(tip)}"><span class="fs-lbl">${fsEsc(r.label)}${unit}${mark}</span></td>`
       + ps.map((p, i) => fsCell((r.cells || [])[i], p, r.unit, marks[i])).join("") + `</tr>`;
   }
