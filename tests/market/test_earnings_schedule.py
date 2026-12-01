@@ -191,7 +191,7 @@ def test_cells_and_kinds() -> None:
     )
     actuals = ActualMonth(
         counts={date(2026, 10, 1): 4, today: 2},
-        codes_on_today=frozenset({"67580"}),
+        announced_today=frozenset({("67580", FQName.Q2), ("99840", FQName.Q2)}),
     )
     cells = cells_for_month(date(2026, 10, 1), today, actuals, sched)
     if cells[date(2026, 10, 1)] != _cell("actual", 4, 0):
@@ -211,10 +211,10 @@ def test_cells_and_kinds() -> None:
         _fail("quiet today is omitted from the calendar")
     if kind_of(today, today, False, False) != "scheduled":
         _fail("quiet today is scheduled so the copy is 予定なし")
-    past_board = board_for_day(date(2026, 10, 1), today, [{"code": "72030"}], sched)
+    past_board = board_for_day(date(2026, 10, 1), today, [{"code": "72030"}], sched, frozenset())
     if past_board.kind != "actual" or past_board.scheduled:
         _fail(past_board)
-    future_board = board_for_day(nov6, today, [{"code": "72030"}], sched)
+    future_board = board_for_day(nov6, today, [{"code": "72030"}], sched, frozenset())
     if future_board.actuals or [i.code for i in future_board.scheduled] != ["72030"]:
         _fail(future_board)
     if len(future_board.scheduled[0].periods) != 2:
@@ -325,7 +325,8 @@ def test_payloads_mixed_past_and_unfetched() -> None:
         ]), date(2026, 9, 20))
         upsert(db, Stock, [{"code": "72030", "name": "トヨタ自動車", "product_category": "011",
                             "sector33": "輸送用機器"}])
-        mixed = day_payload(db, TODAY, TODAY, [{"code": "67580", "disclosure_no": "D1"}])
+        mixed = day_payload(db, TODAY, TODAY, [{"code": "67580", "disclosure_no": "D1"}],
+                            frozenset({("67580", FQName.Q2)}))
         if mixed["kind"] != "mixed":
             _fail(mixed)
         if [row["code"] for row in mixed["actuals"]] != ["67580"]:
@@ -338,20 +339,20 @@ def test_payloads_mixed_past_and_unfetched() -> None:
             _fail(mixed)
         if mixed["scheduled"][0]["periods"] != [{"fq": "2Q", "fye": "0331", "label": "FY27.3"}]:
             _fail(mixed["scheduled"][0]["periods"])
-        past = day_payload(db, date(2026, 10, 1), TODAY, [{"code": "72030"}])
+        past = day_payload(db, date(2026, 10, 1), TODAY, [{"code": "72030"}], frozenset())
         if past["kind"] != "actual" or past["scheduled"] != []:
             _fail(past)
         if "ready" in past:
             _fail("past payload has no ready flag")
-        future = day_payload(db, date(2026, 11, 6), TODAY, [{"code": "72030"}])
+        future = day_payload(db, date(2026, 11, 6), TODAY, [{"code": "72030"}], frozenset())
         if future["kind"] != "scheduled" or future["actuals"] or future["scheduled"]:
             _fail(future)
         if future.get("ready") is not False:
             _fail("ledger-incomplete future empty is 予定未取得")
-        quiet = day_payload(db, TODAY, TODAY, [])
+        quiet = day_payload(db, TODAY, TODAY, [], frozenset())
         db.query(EarningsDatePub).delete()
         db.commit()
-        quiet = day_payload(db, TODAY, TODAY, [])
+        quiet = day_payload(db, TODAY, TODAY, [], frozenset())
         if quiet["kind"] != "scheduled" or quiet["scheduled"] or quiet["actuals"]:
             _fail(quiet)
         if "ready" in quiet:
@@ -361,12 +362,12 @@ def test_payloads_mixed_past_and_unfetched() -> None:
         upsert(db, EarningsDateFetch, [
             {"pub_date": start + timedelta(days=i), "n": 0} for i in range(span)
         ])
-        ready_future = day_payload(db, date(2026, 11, 6), TODAY, [])
+        ready_future = day_payload(db, date(2026, 11, 6), TODAY, [], frozenset())
         if ready_future["scheduled"] or "ready" in ready_future or ready_future["kind"] != "scheduled":
             _fail(ready_future)
         cal = month_payload(
             db, "2026-10", TODAY,
-            ActualMonth({TODAY: 1}, frozenset({"67580"})),
+            ActualMonth({TODAY: 1}, frozenset({("67580", FQName.Q2)})),
         )
         if cal != {"2026-10-02": {"kind": "actual", "n": 1}}:
             _fail(cal)

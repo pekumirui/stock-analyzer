@@ -11,7 +11,7 @@ from ..db import get_session
 from ..models import Stock, Statement
 from ..market.analytics import (ORDER, METRIC_KEYS, PL_KEYS, attach_restated, attach_standards, quarter_summary, is_actual, period_label,
                         align_eps, disclosure_state, earnings_detail as build_earnings_detail, split_factors)
-from ..market.earnings_schedule import ActualMonth, day_payload, month_payload
+from ..market.earnings_schedule import ActualMonth, Announced, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
 from ..market.revisions import jquants_points
 from ..revisions import revision_rows
@@ -63,16 +63,20 @@ def actual_month_facts(db: Session, month: str, today: date) -> ActualMonth:
                     _not_duplicate(a),
                     _not_excluded_product(a.code))
             .group_by(a.disclosed_date).all())
-    codes: frozenset[str] = frozenset()
-    if today.strftime("%Y-%m") == month:
-        code_rows = (db.query(a.code)
-                     .filter(a.disclosed_date == today,
-                             a.type_of_document.contains("FinancialStatements"),
-                             _not_duplicate(a),
-                             _not_excluded_product(a.code))
-                     .distinct().all())
-        codes = frozenset(code for (code,) in code_rows)
-    return ActualMonth({d: int(n) for d, n in rows}, codes)
+    announced = announced_on(db, today) if today.strftime("%Y-%m") == month else frozenset()
+    return ActualMonth({d: int(n) for d, n in rows}, announced)
+
+
+def announced_on(db: Session, day: date) -> Announced:
+    a = aliased(Statement)
+    rows = (db.query(a.code, a.type_of_period, a.type_of_document)
+            .filter(a.disclosed_date == day,
+                    a.type_of_document.contains("FinancialStatements"),
+                    _not_duplicate(a),
+                    _not_excluded_product(a.code))
+            .all())
+    return frozenset((code, fq) for code, period, document in rows
+                     for fq in reported_quarters(period, document))
 
 
 _LIST_HISTORY_COLUMNS = tuple(
@@ -215,7 +219,9 @@ def earnings_by_date(date_: str = Query(..., alias="date"),
                      today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                      db: Session = Depends(get_session)):
     day = _pd(date_)
-    payload = day_payload(db, day, resolve_today(today), earnings_rows(db, day))
+    today_d = resolve_today(today)
+    announced = announced_on(db, day) if day == today_d else frozenset()
+    payload = day_payload(db, day, today_d, earnings_rows(db, day), announced)
     return attach_pts(db, attach_latest_actuals(db, payload, day), day)
 
 
