@@ -67,7 +67,6 @@ Preconditions:
 - `selectDate` does not refetch the month. `/api/earnings/calendar` runs from `calOpen` / `calMove` (`renderCal`) and once at boot after the first list (`calPrefetch`). `renderCal` draws a cached month first, then redraws when the fetch for the still-shown month lands.
 - There is no `#q-chips` and no 営利率 column any more.
 - `.ftab` also matches `#earn-tabs`, the PTS ranking buttons (`#pts-ranking`), ランキング `#rk-subs` / `#rk-kind`, `#earn-view`, and 銘柄 `[data-sub]` / `#st-fin-tabs` / `#tf` / `#st-fs-tabs` / `#st-fs-periods` / `#st-fs-pq` / `#st-zoom`. Select detail tabs with `#fin-box .ftab[data-fin]` and list views with `#earn-view .ftab[data-view]`: a bare `[data-view]` also hits 銘柄 `#st-fs-pq` (`data-view="quarter"`).
-- Clicking an `#earn-view` tab also clears `.on` from both 銘柄 `#st-fs-pq` buttons until 業績詳細 is drawn again (product bug KAB-669, not a proof failure of the earnings list).
 - 修正履歴 is only as long as `statements` history. The box DB has `xbrl_financials` empty (no TDnet or EDINET filings), so `?rev_source=xbrl` returns `revisions: []` there. EDINET rows alone also give `[]`. `.qb-wd` `取下` needs a `forecast_withdrawn` revision row (KAB-551); golden October does not have one.
 - Clicking the day's first row right after `selectDate` repeats the auto-selected request; a doubled `/api/earnings/detail` in the network log is that, not a bug.
 - REIT (`product_category` 013/022) are excluded from this tab; an empty day can be real.
