@@ -32,6 +32,7 @@ QUARTERLY = ("140", "150")
 DEFAULT_DOC_TYPES = ANNUAL + SEMIANNUAL + QUARTERLY
 AMENDMENTS = ("130", "150", "170")
 DEI_KEY = "jpdei_cor"
+CRP_KEY = "jpcrp_cor"
 _QUARTER_RE = re.compile(r"第([123])四半期")
 
 
@@ -55,7 +56,7 @@ def keep_fact(fact: ParsedFact, ctx: ParsedContext | None) -> bool:
     if fact.namespace_key == DEI_KEY:
         return True
     if ctx.relative_period != "current":
-        return False
+        return not ctx.has_dimensions and fact.namespace_key != CRP_KEY and fact.value_num is not None
     if ctx.only_consol_dimensions() or is_segment_context(ctx):
         return True
     return keep_shareholder_fact(fact, ctx)
