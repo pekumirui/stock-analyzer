@@ -859,6 +859,22 @@ def attach_restated(db: Session, stmts, upto: date) -> None:
             break
 
 
+def restating_doc_ids(db: Session, source: str) -> set[str]:
+    rows = db.execute(
+        select(XbrlFiling.code, XbrlFiling.source, XbrlFiling.doc_id, XbrlFiling.fiscal_year_end,
+               XbrlFiling.accounting_standard)
+        .where(XbrlFiling.parse_status == "parsed", XbrlFiling.doc_type.in_(RESTATING_DOC_TYPES),
+               XbrlFiling.source.in_(RESTATING_SOURCES), XbrlFiling.accounting_standard.isnot(None),
+               XbrlFiling.fiscal_year_end.isnot(None))
+    ).all()
+    periods = defaultdict(set)
+    for code, _source, _doc, end, standard in rows:
+        periods[code].add((end, standard))
+    return {doc for code, src, doc, end, standard in rows if src == source and len({s for _, s in periods[code]}) > 1
+            and any(other != standard and abs((end - shift_year(earlier, 1)).days) <= SAME_SPAN_TOL_DAYS
+                    for earlier, other in periods[code])}
+
+
 def qoq_map(hist: list[Statement], stmt: Statement, tol_days: int) -> dict | None:
     cur = single_from(hist, stmt, tol_days)
     pq = prev_quarter(stmt.fiscal_year_end, stmt.type_of_period)

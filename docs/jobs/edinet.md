@@ -132,6 +132,16 @@ EDINET の書類 ZIP は縦覧期間（自己株は 1 年、その他は 5 年�
 python jobs/edinet/edinet_xbrl.py --doc-id S100W2KO --reparse
 ```
 
+#### 前年度欄を残す（KAB-662）
+
+当期以外の context（前年度・前年同期・前期末など）の fact は、次元の無い（連結の）数値で、名前空間が `jpcrp_cor` でないもの（本表の `jppfs_cor`・`jpigp_cor` と会社独自の要素）だけ残す。会計基準を変えた会社の過去の期を、後の有報・四半期報告書・半期報告書の前年度欄で組み直すため（[XBRL の取込](xbrl.md)「財務3表」、[株価・決算](market.md) の KAB-654）。`jpcrp_cor` の「主要な経営指標等の推移」は、基準を変えた年に古い基準の年度も並ぶので残さない。個別（`NonConsolidatedMember`）とセグメントなど次元の付いた前年度欄も残さない。正規化層（`xbrl_financials`）・セグメント・大株主は当期しか読まないので変わらない。
+
+KAB-662 より前に読んだ書類には前年度欄が無い。1 年前の期と会計基準が違う書類だけ読み直すには `--restating` を付ける（`--reparse` を含む。対象は `restating_doc_ids`）。IFRS の本表に詳細タグが付く前の書類（おおむね 2018 年以前）は、IFRS の値が `jpcrp_cor` の推移表にしか無いので、読み直しても前年度欄は増えない。
+
+```bash
+python jobs/edinet/edinet_xbrl.py --restating
+```
+
 #### TDnet 短信 XBRL との住み分けと読み出し優先順
 
 TDnet 由来の短信 XBRL（`source='tdnet'`）とは上書きし合わず、同じ銘柄・同じ期でも `xbrl_filings`・`xbrl_financials`・`xbrl_segments` に別々の行として保持する。また決算速報が使う `statements` は発表直後の短信と粒度・タイミングが異なるため、EDINET からは書き換えない。

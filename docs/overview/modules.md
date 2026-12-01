@@ -69,6 +69,7 @@ flowchart LR
   n12["vendor"]:::ext
   n5 --> n2
   n6 --> n0
+  n6 --> n1
   n6 --> n4
   n6 --> n12
   n7 --> n1
@@ -162,7 +163,7 @@ flowchart LR
 | `app/supply` | `app` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
 | `jobs` | `app`, `app/monthly` |
-| `jobs/edinet` | `app`, `app/edinet`, `app/xbrl`, `vendor` |
+| `jobs/edinet` | `app`, `app/edinet`, `app/market`, `app/xbrl`, `vendor` |
 | `jobs/market` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/monthly`, `jobs/ops` |
 | `jobs/monthly` | `app`, `app/monthly`, `app/xbrl`, `jobs` |
 | `jobs/ops` | `app`, `jobs` |

@@ -442,7 +442,7 @@ python jobs/xbrl/xbrl_parse.py load-mappings
 実データで確認した特徴と、生データ層・正規化層の規則は以下のとおりである。
 
 - 2025 年の有報 11 社・半期報 3 社・四半期報 3 社で確認したとおり、数値で取れる軸は `jpcrp_cor:OperatingSegmentsAxis` のみであり、地域別・主要顧客は `1000` 文字超のテキストブロック（`RevenuesFromExternalCustomersInformationForEachRegionTextBlock` 等）しか無いため対象外とする。単一セグメント会社（任天堂・武田）や米国基準（野村）はセグメント数値 fact が `0` 行で正常であり、同一軸上の従業員数等は生 fact に残るが正規化はしない。
-- 各セグメントは会社独自メンバー（`jpcrp030000-asr_E02144-000:AutomotiveReportableSegmentMember` など）であり、標準メンバー（`ReportableSegmentsMember` 等）も会社ごとにラベルが変わるため（日立の「小計」「全社及び消去」など）、パーサが書類ごとの日本語ラベルを `xbrl_contexts.member_labels_json` に保存する。EDINET の `keep_fact`（`app/edinet/xbrl.py`）は当期のセグメント軸付き fact と大株主・所有者別軸（`MajorShareholdersAxis`・`MajorShareholdersVotingRightsAxis`・`ClassesOfSharesAxis`、KAB-266）を残す（導入前の過去分は `edinet_xbrl.py --reparse` が必要）。
+- 各セグメントは会社独自メンバー（`jpcrp030000-asr_E02144-000:AutomotiveReportableSegmentMember` など）であり、標準メンバー（`ReportableSegmentsMember` 等）も会社ごとにラベルが変わるため（日立の「小計」「全社及び消去」など）、パーサが書類ごとの日本語ラベルを `xbrl_contexts.member_labels_json` に保存する。EDINET の `keep_fact`（`app/edinet/xbrl.py`）は当期のセグメント軸付き fact と大株主・所有者別軸（`MajorShareholdersAxis`・`MajorShareholdersVotingRightsAxis`・`ClassesOfSharesAxis`、KAB-266）を残す（導入前の過去分は `edinet_xbrl.py --reparse` が必要）。当期以外の context は、次元の無い本表の数値（`jpcrp_cor` 以外）だけ残す（KAB-662。[EDINET の取込](edinet.md)「前年度欄を残す」）。
 - 標準科目は `std_items.yaml` の `statement: SEG` 4 項目（`seg_net_sales` 計・`seg_external_sales` 外部顧客への売上高・`seg_profit`・`seg_assets`）である（トヨタ・ソニーのように売上を会社独自要素で出す項目はマッピングしない。セグメント利益は日本基準の `OperatingIncome` のほか、IFRS では `OperatingProfitLossIFRS`・日立の `SegmentProfitLossIFRS`・ソフトバンク G の `ProfitLossBeforeTaxIFRS`・伊藤忠の `ProfitLossAttributableToOwnersOfParentIFRS` に対応する）。
 - `normalize_filing` の末尾で `normalize_segments` を呼び、同一 `(科目, 軸, メンバー, 連結, 期末)` では `priority` 昇順、同順位なら期間が長い累計を選び、IFRS 書類では `jppfs_*` を使わない。`member_kind` は標準メンバーを `subtotal`・`total`・`other`・`reconciling` に振り分け、会社独自メンバーは名前に `Elimination`・`Reconcil`・`Adjustment`・`Corporate` があれば `reconciling`、`ReportableSegment` があれば `segment`、それ以外は `unknown` にする。
 
@@ -597,7 +597,7 @@ TDnet ZIP との突合（2026 年 10 月 26 日、`tools/tdnet_pdf/verify_financ
 
 #### 会計基準を変えた銘柄の過去の期（KAB-654）
 
-会計基準（`xbrl_filings.accounting_standard`）が 2 つ以上ある銘柄だけ、各書類の当期以外の fact も読み、期末日ごとに「その書類の前年同期欄」を組む（`Filing.restated`）。期の列は、その期の主の書類（有報 ＞ 短信 XBRL ＞ 短信 PDF）と基準が違う後の書類の前年同期欄があれば、提出がいちばん新しいもので表ごと（`PL`・`BS`・`CF`）に丸ごと置き換える（`_restating`）。基準が同じ書類の前年同期欄（遡及修正・組替）では置き換えない。前年同期欄にその表の当期の行の半分も無いもの（四半期の CF の期末残高だけが BS に振り分けられたものなど）は使わない。PDF の行と要素の対応は、前年同期欄を載せた書類の期で引く。列の期末・期の種類は置き換えた元の期のまま、出どころ・書類 ID・提出日時・会計基準は前年同期欄を載せた書類のものを返す。3 か月の値は置き換えた累計から引くので、基準が混ざって `mixed_quarter` だった四半期も、前後の期が組み直されれば値が出る。四半期の BS の前期欄は前期末なので、四半期末の BS は組み直されない（`6533` の 2025/3・2025/6 の BS は日本基準のまま、2024/12 は IFRS）。有報（EDINET）は当期の fact しか保存していないので、前年同期欄を持たない。
+会計基準（`xbrl_filings.accounting_standard`）が 2 つ以上ある銘柄だけ、各書類の当期以外の fact も読み、期末日ごとに「その書類の前年同期欄」を組む（`Filing.restated`）。期の列は、その期の主の書類（有報 ＞ 短信 XBRL ＞ 短信 PDF）と基準が違う後の書類の前年同期欄があれば、提出がいちばん新しいもので表ごと（`PL`・`BS`・`CF`）に丸ごと置き換える（`_restating`）。基準が同じ書類の前年同期欄（遡及修正・組替）では置き換えない。前年同期欄にその表の当期の行の半分も無いもの（四半期の CF の期末残高だけが BS に振り分けられたものなど）は使わない。PDF の行と要素の対応は、前年同期欄を載せた書類の期で引く。列の期末・期の種類は置き換えた元の期のまま、出どころ・書類 ID・提出日時・会計基準は前年同期欄を載せた書類のものを返す。3 か月の値は置き換えた累計から引くので、基準が混ざって `mixed_quarter` だった四半期も、前後の期が組み直されれば値が出る。四半期の BS の前期欄は前期末なので、四半期末の BS は組み直されない（`6533` の 2025/3・2025/6 の BS は日本基準のまま、2024/12 は IFRS）。有報・四半期報告書・半期報告書（EDINET）は、次元の無い本表の前年度欄だけを持つ（KAB-662）。KAB-662 より前に読んだ書類は `edinet_xbrl.py --restating` で読み直すまで前年度欄を持たない。
 
 #### 表の振り分け
 

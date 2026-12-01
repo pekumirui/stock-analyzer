@@ -176,4 +176,5 @@ flowchart LR
 | `--no-quarterly` | フラグ |  | 四半期報告書（140/150）を除く |
 | `--retry-failed` | フラグ |  |  |
 | `--reparse` | フラグ |  | 取り込み済みもダウンロードし直す |
+| `--restating` | フラグ |  | 1 年前の期と会計基準が違う書類だけ読み直す（前年度欄の BS・PL・CF を残す。--reparse を含む） |
 | `--limit` | int |  | 最大件数（0 以下は無制限） |
