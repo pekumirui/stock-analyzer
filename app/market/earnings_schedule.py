@@ -27,6 +27,7 @@ class FQName(Enum):
 
 
 _FQ_ORDER = {FQName.Q1: 0, FQName.Q2: 1, FQName.Q3: 2, FQName.FY: 3}
+_FQ_BY_NAME = {fq.value: fq for fq in FQName}
 
 
 @dataclass(frozen=True)
@@ -115,10 +116,20 @@ class Cell:
     pending: int
 
 
+Announced = frozenset[tuple[str, FQName]]
+
+
+def reported_quarters(period: str | None, document: str | None) -> frozenset[FQName]:
+    head, is_report, _ = (document or "").partition("FinancialStatements")
+    if not is_report:
+        return frozenset()
+    return frozenset(_FQ_BY_NAME[name] for name in (period, head) if name in _FQ_BY_NAME)
+
+
 @dataclass(frozen=True)
 class ActualMonth:
     counts: Mapping[date, int]
-    codes_on_today: frozenset[str]
+    announced_today: Announced
 
 
 @dataclass(frozen=True)
@@ -187,14 +198,14 @@ def visible_schedules(
     day: date,
     today: date,
     schedules: Sequence[Schedule],
-    actual_codes: frozenset[str],
+    announced: Announced,
 ) -> tuple[Schedule, ...]:
     if day < today:
         return ()
     picked = tuple(s for s in schedules if s.sch_date == day)
     if day > today:
         return picked
-    return tuple(s for s in picked if s.code not in actual_codes)
+    return tuple(s for s in picked if (s.code, s.fq) not in announced)
 
 
 def kind_of(day: date, today: date, has_actuals: bool, has_pending: bool) -> DayKind:
@@ -233,8 +244,8 @@ def cells_for_month(
         if (day.year, day.month) != (month_start.year, month_start.month):
             continue
         actual_n = int(actuals.counts.get(day, 0))
-        codes = actuals.codes_on_today if day == today else frozenset()
-        pending_n = len(group_issuers(visible_schedules(day, today, current, codes)))
+        announced = actuals.announced_today if day == today else frozenset()
+        pending_n = len(group_issuers(visible_schedules(day, today, current, announced)))
         has_actuals = actual_n > 0
         has_pending = pending_n > 0
         kind = kind_of(day, today, has_actuals, has_pending)
@@ -259,14 +270,14 @@ def board_for_day(
     today: date,
     actual_rows: Sequence[dict],
     schedules: Sequence[Schedule],
+    announced: Announced,
 ) -> DayBoard:
     if day > today:
         issuers = group_issuers(visible_schedules(day, today, schedules, frozenset()))
         return DayBoard("scheduled", (), issuers)
     if day < today:
         return DayBoard("actual", tuple(actual_rows), ())
-    codes = frozenset(str(row["code"]) for row in actual_rows)
-    issuers = group_issuers(visible_schedules(day, today, schedules, codes))
+    issuers = group_issuers(visible_schedules(day, today, schedules, announced))
     return DayBoard(
         kind_of(day, today, bool(actual_rows), bool(issuers)),
         tuple(actual_rows),
@@ -414,9 +425,11 @@ def month_payload(
     return out
 
 
-def day_payload(db: Session, day: date, today: date, actual_rows: list[dict]) -> dict:
+def day_payload(
+    db: Session, day: date, today: date, actual_rows: list[dict], announced: Announced,
+) -> dict:
     schedules = load_current(db, day, day) if day >= today else []
-    board = board_for_day(day, today, actual_rows, schedules)
+    board = board_for_day(day, today, actual_rows, schedules, announced)
     codes = {row["code"] for row in board.actuals} | {issuer.code for issuer in board.scheduled}
     sectors = dict(db.query(Stock.code, Stock.sector33).filter(Stock.code.in_(codes)).all())
     out: dict = {

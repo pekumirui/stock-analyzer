@@ -42,7 +42,7 @@
 | 訂正の判定 | 同じ期末・同じ期で前に出た決算短信があり、そのうち最も新しいものと損益（売上・営業利益・経常利益・純利益）が 1 つでも違う決算短信に `restated: true` を付ける（KAB-402）。当期短信の前期欄と過年度の実績は比べず、会計基準も見ない |
 | PTS 価格の対応づけ | `actuals` と `scheduled` の全行に、`pts_snapshots` のうち `session_date` が一覧の日付と同じ行を、銘柄ごとに `fetched_at` が最新の 1 行だけ付ける（`{price, chg_pct, base_close, as_of}`。無ければ `null`）。`pts_snapshots` は株探の夜間 PTS ランキングだけを持ち、開示時刻（引け後・場中）では分けない。基準値は株探の `base_close`（`session_date` の通常取引の終値）で、`daily_prices` は引かない |
 | 発表予定行の構造 | `scheduled` は 1 銘柄 1 行とし、`periods: [{fy_end, fq}]`（同日に本決算と来期 1Q 予定が重なる場合は複数要素）と直近実績開示の要約 `latest`（`disclosure_no`・`period`・`fiscal_year_end`・`fy_label`・`qoq`・`yoy`・`single`・`cumulative`・`forecast_fy`・`progress`）を持つ |
-| 当日の未発表突合 | 当日の `mixed` における未発表判定は `(code, fq)` 単位で突き合わせる。予定と同じ四半期の短信本体が開示された時点で `scheduled` から消え、予想修正だけでは消えない。予定表に無かった銘柄が当日開示した場合は `actuals` にそのまま加わる |
+| 当日の未発表突合 | 当日の `mixed` における未発表判定は `(code, fq)` 単位で突き合わせる。予定と同じ四半期の短信本体が開示された時点で `scheduled` から消え、予想修正だけでも、別の四半期の短信（訂正を含む）だけでも消えない。短信の四半期は `type_of_period` と書類種別 `type_of_document` の頭（`1Q`・`2Q`・`3Q`・`FY`）のどちらかが予定の `fq` と同じなら合うとする（J-Quants はどちらか片方を誤ることがある）。年度 `fiscal_year_end` は見ない（予定の決算期 `fye` が決算期変更の前のまま残ることがある）。変則決算の途中の期（`4Q`・`5Q`・`OtherPeriod`）はどの予定も消さない。カレンダーの `+N` も同じ突き合わせで数える。予定表に無かった銘柄が当日開示した場合は `actuals` にそのまま加わる |
 
 ## カレンダー
 
