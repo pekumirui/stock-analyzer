@@ -15,7 +15,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.config import (
-    XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
+    XBRL_BS_SUMMARY_ALIASES_PATH, XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
 from app.xbrl.bs_summary import summary_kind, summary_rows
 from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, quarter_value
@@ -439,7 +439,7 @@ def _financial_table(
     for run in _standard_runs(columns):
         visible = [c for c in run if id(c) in shown]
         if visible and summary:
-            tables.append(_summary_table(visible))
+            tables.append(_summary_table(visible, _summary_aliases().get(code, {})))
             chart = chart_series(run, visible, statement, labels)
         elif visible:
             merged = merge_split_rows(run, statement, labels, units, excluded, _merge_fixes().get((code, statement), ()))
@@ -668,7 +668,16 @@ def _table(
     }
 
 
-def _summary_table(columns: Sequence[Column]) -> dict[str, Any]:
+def _aliased(column: Column, aliases: Mapping[str, str]) -> Column:
+    values, sources = dict(column.values), dict(column.sources)
+    for key, target in aliases.items():
+        if key in values and target not in values:
+            values[target], sources[target] = values.pop(key), sources.pop(key, column.source)
+    return replace(column, values=values, sources=sources)
+
+
+def _summary_table(columns: Sequence[Column], aliases: Mapping[bool, Mapping[str, str]]) -> dict[str, Any]:
+    columns = [_aliased(c, aliases.get(c.consolidated, {})) for c in columns]
     bases = {c.consolidated for c in columns}
     mixed = len(bases) > 1
     consolidated = next(iter(bases))
@@ -783,6 +792,15 @@ def _merge_exclusions() -> dict[tuple[str, str], set[frozenset[str]]]:
     for item in raw.get("pairs") or []:
         out[(str(item["code"]), str(item["statement"]))].add(frozenset(str(k) for k in item["keys"]))
     return dict(out)
+
+
+@lru_cache(maxsize=1)
+def _summary_aliases() -> dict[str, dict[bool, dict[str, str]]]:
+    raw = json.loads(XBRL_BS_SUMMARY_ALIASES_PATH.read_text(encoding="utf-8"))
+    out: dict[str, dict[bool, dict[str, str]]] = defaultdict(lambda: defaultdict(dict))
+    for item in raw.get("aliases") or []:
+        out[str(item["code"])][bool(item["consolidated"])][str(item["key"])] = str(item["as"])
+    return {code: dict(by_basis) for code, by_basis in out.items()}
 
 
 @lru_cache(maxsize=1)
