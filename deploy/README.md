@@ -225,18 +225,29 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 
 ## 本番の読み取り（prod_ro）
 
-エージェントの画面確認で本番のデータを読むための鍵（KAB-598）。`stock` の `authorized_keys` に `restrict,command="…/deploy/prod_ro_command.sh"` で載せるので、この鍵でできるのは次の 2 つだけ。シェル・書き込み・ポート転送・pty は無い。
+エージェントの画面確認で本番のデータを読むための鍵（KAB-598）。`stock` の `authorized_keys` に `restrict,command="…/deploy/prod_ro_command.sh"` で載せるので、この鍵でできるのは次の 3 つだけ。シェル・書き込み・ポート転送・pty は無い。
 
 | 命令 | 動き |
 |---|---|
 | `slice 68570,72030` | `tools/prodslice/dump.py` が `stock.db` を `mode=ro` で開き、1 つの読み取りトランザクションで指定した銘柄（最大 50）の行を切り出して、gzip した SQLite を標準出力に返す。テーブルごとの扱い（全部写す・銘柄で絞る・親の行に付いてくる・参照される行だけ・写さない）は `tools/prodslice/plan.py` の `PLAN`。モデルの全テーブルが `PLAN` にあることをテストで縛っている |
 | `get /api/...` | VPS の中から `127.0.0.1:8000` のアプリに GET を 1 本投げ、1 行目に `ステータス content-type`、2 行目以降に本文を返す。パスは `/api/` で始まり、英数字と `/_.,:%=&?+~-` だけ、`..` なし、2048 文字まで |
+| `run <コミット> <スクリプト.py>` | そのコミット（40 桁）を GitHub から取り、一時フォルダに展開して、展開先のコードでスクリプトを流す。出力はそのまま返る。本番の作業ツリーと ref は変えない。スクリプトは下の「囲い」の中で動く。同時に 1 本（KAB-661） |
 
 使う側:
 
 - `./run.sh prod 6857 7203`（`tools/prodslice/load.py`）: 切り出しを受け取り、手元の `stock.db` の表をブランチのモデルで作ってから、共通の列だけ入れ直す。作った DB は `PRAGMA user_version = 2` で、`install.sh` は日次 batch を回さない
 - `./run.sh serve-prod`（`tools/prodslice/proxy.py`）: `/api/*` の GET だけ `get` で本番へ、ほかは手元のアプリ。ssh は ControlMaster で 1 本を使い回す
+- `./run.sh prod-run tools/x/check.py`（`tools/prodslice/run.py`）: HEAD（`--rev` で変えられる）のスクリプトを `run` で流し、出力を受け取る。push していないコミットは断る。引数は渡せない
 - ssh の行き先は `PROD_RO_SSH`、無ければ `stock-vps-ro`（読み取り用の鍵）、それも無ければ `stock-vps`（デプロイ鍵で `prod_ro_command.sh` を直接呼ぶ）
+
+囲い（`deploy/prod_ro_run.sh`。`stock` が sudo で呼び、`systemd-run` で動かす）:
+
+- `stock` ではない使い捨てのユーザーで動く。ファイルシステムは全部読み取り専用で、書けるのは囲いの中だけの `/tmp`
+- 見えるのは `stock.db`（`-wal` / `-shm` も）、`data/`、`.venv`、展開したコード（`/tmp/src`。ここが cwd で `PYTHONPATH`）。リポジトリ直下のほか（`.env` など）と `/home` のほかは見えない
+- ネットワークは無い。本番のアプリ（`127.0.0.1:8000`）にもつながらない
+- メモリは `MemoryMax=1G`（スワップなし）、時間は 2 時間。超えると systemd が止め、`prod_ro_run: stopped by systemd: oom-kill` のように返る
+- DB は環境変数で渡す。`PROD_RO_DB` がパス、`DATABASE_URL` が読み取り専用の URL（`from app.db import engine` はそのまま読み取り専用になる）
+- アプリが止まっていて `stock.db-shm` が無い間は DB を開けない（読み取り専用では作れない）
 
 鍵の置き方:
 
