@@ -196,7 +196,7 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 |---|---|
 | 発行体の銘柄コード `code` | 本文の `SecurityCodeOfIssuer`（4 桁または 5 桁）を `stocks` マスタと照合して 5 桁コードに揃える。空欄のときは `issuer_edinet_code` から `edinet_filers` 経由で引き、非上場銘柄などでマスタに無い場合は `raw_security_code` だけ残して `code = NULL` にする |
 | 保有割合 `holding_ratio`・`holding_ratio_prev` | CSV の `HoldingRatioOfShareCertificatesEtc` と `HoldingRatioOfShareCertificatesEtcPerLastReport` を変換せず、`0〜1` の比率のまま入れる（`0.0507` が `5.07%`）。報告書の合計が空で提出者が 1 人なら、その提出者の値を報告書にも入れる。直前の割合が無ければ `NULL` にする。増減の列は持たない |
-| 訂正連鎖と `is_latest` | `360` の `parent_doc_id` を大元の `350` までたどって `original_doc_id` に格納し、同じ `original_doc_id` の中で取下げでなく `parse_status='parsed'` の最新 1 件だけを `is_latest = True` にする |
+| 訂正連鎖と `is_latest` | 取込のときは `original_doc_id` に自分の `doc_id` を入れる。取込の後の `refresh_versions` が、`360` の `amends_doc_id` を大元の `350` までたどって `original_doc_id` を付け直す。同じ `original_doc_id` の中で、取下げ・非開示（`edinet_documents` の `withdrawal_status` か `disclosure_status` が `2`）でなく `parse_status='parsed'` のもののうち、提出日時（同じなら `doc_id`）が最新の 1 件だけを `is_latest = True` にする |
 | 期間外・`404`・`5xx` | 縦覧期間（5 年）を過ぎた未処理書類や取得時 `404` は `parse_status='failed'`（`parse_error` に `OutsideEdinetWindow: ...` または HTTP 404 例外）で記録して次回から飛ばし、終了コードは `0` にする。`5xx` やタイムアウトは行を作らずに終了コード `1` を返して次回再試行する |
 
 #### 報告義務発生日の誤記補正
