@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from ..db import get_session
+from ..market.analytics import attach_standards
 from ..market.chart_fund import fund_steps
 from ..models import Stock, DailyPrice, Topix, EarningsEvent, Statement
 from ..monthly.publications import visible_publication_marks
@@ -60,6 +61,7 @@ def chart(code: str, request: Request, db: Session = Depends(get_session)):
     events = sorted(e.disclosed_date.isoformat() for e in
                     db.query(EarningsEvent.disclosed_date).filter(EarningsEvent.code == code).all())
     stmts = db.query(Statement).filter(Statement.code == code).all()
+    attach_standards(db, stmts)
     fund = fund_steps(stmts, [r[0] for r in rows], [r[-1] for r in rows])
     return _etag_json(request, {"code": code, "name": stock.name if stock else code,
                                 "t": t, "o": o, "h": h, "l": lo, "c": c, "v": v, "tv": tv, "mc": mc,

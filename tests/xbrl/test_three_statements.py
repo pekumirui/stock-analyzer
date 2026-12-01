@@ -66,13 +66,14 @@ class Seeder:
         self._run("INSERT INTO stocks (code, name) VALUES (:c, :n)", {"c": code, "n": name})
 
     def filing(self, fid: int, source: str, period_type: str, end: str, submitted: str, *,
-               code: str = CODE, standard: str = "JPGAAP", doc_type: str | None = None) -> None:
+               code: str = CODE, standard: str = "JPGAAP", doc_type: str | None = None,
+               doc_id: str | None = None) -> None:
         kind = doc_type or ("annual" if period_type == "FY" else "quarterly")
         self._run(
             "INSERT INTO xbrl_filings (id, code, source, doc_id, doc_type, period_type, fiscal_year_end, "
             "submitted_at, accounting_standard, is_amendment, raw_path, parse_status, created_at) "
             "VALUES (:id, :code, :source, :doc, :kind, :pt, :end, :sub, :std, 0, 'x', 'parsed', '2026-01-01')",
-            {"id": fid, "code": code, "source": source, "doc": f"D{fid}", "kind": kind, "pt": period_type,
+            {"id": fid, "code": code, "source": source, "doc": doc_id or f"D{fid}", "kind": kind, "pt": period_type,
              "end": end, "sub": submitted, "std": standard},
         )
 
@@ -911,7 +912,7 @@ def test_pdf_only_period_uses_nearest_same_kind_pair() -> None:
     jun = t["periods"][2]
     assert jun == {"period_end": "2025-06-30", "label": "25.06", "period_type": "Q1", "source": "tdnet_pdf",
                    "source_label": "PDF", "doc_id": "D5", "submitted_at": "2025-08-08 15:00",
-                   "accounting_standard": "JPGAAP", "consolidated": True}
+                   "accounting_standard": "JPGAAP", "consolidated": True, "mixed_quarter": False}
 
 
 def test_pdf_only_period_matches_others_within_sections_across_kinds() -> None:
