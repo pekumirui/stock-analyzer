@@ -19,6 +19,7 @@ USGAAP = "62607"
 NO_AOCI_TOTAL = "62608"
 SWITCHED = "62609"
 IFRS_FILER_JP_ELEMENTS = "62610"
+OWN_ELEMENT = "62611"
 
 ASSET_ROWS = {
     bs_summary.GENERAL: ("cash", "receivables", "inventories", "other_current_assets", "ppe", "goodwill",
@@ -162,6 +163,13 @@ def _seeded(_fresh_db_per_file):
     s.stock(IFRS_FILER_JP_ELEMENTS, "IFRS の会社の日本基準の表")
     s.filing(9091, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=IFRS_FILER_JP_ELEMENTS, standard="IFRS")
     s.facts(9091, "2025-03-31", GENERAL_FY)
+    s.stock(OWN_ELEMENT, "期によって独自の要素")
+    s.filing(9101, "edinet", "FY", "2024-03-31", "2024-06-20 15:00:00", code=OWN_ELEMENT)
+    s.facts(9101, "2024-03-31", [x("NotesAndAccountsReceivableTrade", "i", 40), x("OtherCA", "i", 10),
+                                 x("CurrentAssets", "i", 50), x("Assets", "i", 50)])
+    s.filing(9102, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=OWN_ELEMENT)
+    s.facts(9102, "2025-03-31", [own("TradeReceivablesOwnCA", 45), x("OtherCA", "i", 12),
+                                 x("CurrentAssets", "i", 57), x("Assets", "i", 57)])
     s.close()
 
 
@@ -347,3 +355,14 @@ def test_labels_follow_the_elements_not_the_filing_standard() -> None:
     assert (labels["cash"], labels["income_taxes_payable"]) == ("現金及び預金", "未払法人税等")
     ifrs_labels = {r["key"]: r["label"] for r in table(IFRS)["rows"]}
     assert ifrs_labels["cash"] == "現金及び現金同等物"
+
+
+def test_listed_own_elements_count_as_their_standard_element(monkeypatch) -> None:
+    before = values(table(OWN_ELEMENT))
+    assert (before["receivables"], before["other_current_assets"]) == ([40, None], [10, 57])
+    general = values(table(GENERAL))["receivables"]
+    alias = {OWN_ELEMENT: {True: {"ext:TradeReceivablesOwnCA": "NotesAndAccountsReceivableTrade"}}}
+    monkeypatch.setattr(fst, "_summary_aliases", lambda: alias)
+    after = values(table(OWN_ELEMENT))
+    assert (after["receivables"], after["other_current_assets"], after["current_assets"]) == ([40, 45], [10, 12], [50, 57])
+    assert values(table(GENERAL))["receivables"] == general
