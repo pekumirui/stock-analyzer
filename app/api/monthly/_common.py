@@ -27,11 +27,13 @@ def publication_from_body(body: dict):
         raise ApiError(400, "INVALID_PARAM", exc.message) from exc
 
 
-def stamp_new_months(db: Session, code: str, before: set[tuple[int, int]], pub) -> None:
+def stamp_new_months(
+    db: Session, code: str, before: set[tuple[int, int]], pub, newest: tuple[int, int] | None,
+) -> None:
     if pub is None:
         record_manual(db, code, before)
     else:
-        record_written(db, code, before, pub)
+        record_written(db, code, before, pub, newest)
 
 
 _INVALID_VALUE_MSG = "value は数値のみ受け付けます。単位(%、円など)やカンマは除去してください。"

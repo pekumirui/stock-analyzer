@@ -17,6 +17,7 @@ from .intraday import first_trades
 from .price_limit import at_limit
 from .withdrawals import Withdrawn, withdrawn_items
 from ..xbrl.gross_profit import attach_gross_profit
+from ..xbrl.normalize import MappingBook, actuals_of_period, mapping_book
 from ..share_paths import share_path
 
 
@@ -424,7 +425,9 @@ def _scale_eps(values: dict, scale: float) -> dict:
 
 
 def metrics(s: Statement) -> dict[str, float | None]:
-    return _scale_eps({k: getattr(s, k, None) for k in METRIC_KEYS}, getattr(s, "eps_scale", 1.0))
+    restated = getattr(s, "restated", None)
+    values = dict(restated) if restated else {k: getattr(s, k, None) for k in METRIC_KEYS}
+    return _scale_eps(values, getattr(s, "eps_scale", 1.0))
 
 
 def forecast_values(s: Statement, prefix: str) -> dict[str, float | None]:
@@ -797,6 +800,65 @@ def attach_standards(db: Session, stmts) -> None:
                                                       abs((f.fiscal_year_end - s.period_end).days))).accounting_standard
 
 
+RESTATED_ITEMS = {"net_sales": "net_sales", "gross_profit": "gross_profit", "operating_income": "operating_profit",
+                  "ordinary_income": "ordinary_profit", "net_income": "profit", "eps_basic": "eps"}
+RESTATING_DOC_TYPES = ("annual", "semiannual", "quarterly")
+RESTATING_SOURCES = ("edinet", "tdnet", "tdnet_pdf")
+NAMED_STANDARDS = frozenset({"JPGAAP", "IFRS", "USGAAP"})
+
+
+def _restated_from(db: Session, f: XbrlFiling, s: Statement, book: MappingBook) -> dict[str, float | None] | None:
+    consolidated = "NonConsolidated" not in (s.type_of_document or "")
+    found = {RESTATED_ITEMS[code]: float(value) for code, basis, value in
+             actuals_of_period(db, f, s.period_start or s.fiscal_year_start, s.period_end, book)
+             if code in RESTATED_ITEMS and basis == consolidated}
+    if not any(found.get(k) is not None for k in PL_KEYS):
+        return None
+    return {k: found.get(k) for k in METRIC_KEYS}
+
+
+def _split_between(splits: list[tuple[date, float]], after: date, upto: date) -> float:
+    f = 1.0
+    for d, a in splits:
+        if after < d <= upto:
+            f *= a
+    return f
+
+
+def attach_restated(db: Session, stmts, upto: date) -> None:
+    targets = [s for s in stmts if s.period_end and s.disclosed_date and is_actual(s)
+               and accounting_standard(s) in NAMED_STANDARDS]
+    if not targets:
+        return
+    filings = defaultdict(list)
+    for f in (db.query(XbrlFiling)
+              .filter(XbrlFiling.code.in_({s.code for s in targets}), XbrlFiling.parse_status == "parsed",
+                      XbrlFiling.doc_type.in_(RESTATING_DOC_TYPES), XbrlFiling.source.in_(RESTATING_SOURCES),
+                      XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
+              .order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())):
+        filings[f.code].append(f)
+    later = {s.disclosure_no: [f for f in filings[s.code] if f.accounting_standard != accounting_standard(s)
+                               and s.disclosed_date <= f.submitted_at.date() <= upto
+                               and abs((f.fiscal_year_end - shift_year(s.period_end, 1)).days) <= SAME_SPAN_TOL_DAYS]
+             for s in targets}
+    if not any(later.values()):
+        return
+    since = min(s.disclosed_date for s in targets)
+    splits = split_factors(db, sorted({s.code for s in targets}), since, upto)
+    book = mapping_book(db)
+    for s in targets:
+        for f in sorted(later[s.disclosure_no], key=lambda f: (f.submitted_at, -RESTATING_SOURCES.index(f.source)),
+                        reverse=True):
+            values = _restated_from(db, f, s, book)
+            if values is None:
+                continue
+            if values["eps"] is not None:
+                values["eps"] /= _split_between(splits.get(s.code, []), s.disclosed_date, f.submitted_at.date())
+            s.restated = values
+            s.xbrl_standard = f.accounting_standard
+            break
+
+
 def qoq_map(hist: list[Statement], stmt: Statement, tol_days: int) -> dict | None:
     cur = single_from(hist, stmt, tol_days)
     pq = prev_quarter(stmt.fiscal_year_end, stmt.type_of_period)
@@ -1019,6 +1081,7 @@ def earnings_detail(db: Session, stmt: Statement) -> dict:
                              366 * (EP["cum_history_years"] + 1))
     attach_gross_profit(db, hist if stmt in hist else [*hist, stmt])
     attach_standards(db, hist if stmt in hist else [*hist, stmt])
+    attach_restated(db, hist if stmt in hist else [*hist, stmt], stmt.disclosed_date)
     stmt = current_statement(hist, stmt)
     odd = frozenset(end for _, end in company_irregular_years(db, stmt.code))
     cum = cumulative_rows(hist, stmt, EP["cum_history_years"], tol, odd)
@@ -1042,6 +1105,7 @@ def quarter_summary(db: Session, stmt: Statement, hist: list[Statement] | None =
         hist = statement_history(db, stmt.code, stmt.disclosed_date, EP["list_history_days"])
         attach_gross_profit(db, hist if stmt in hist else [*hist, stmt])
         attach_standards(db, hist if stmt in hist else [*hist, stmt])
+        attach_restated(db, hist if stmt in hist else [*hist, stmt], stmt.disclosed_date)
     stmt = current_statement(hist, stmt)
 
     cum = metrics(stmt)

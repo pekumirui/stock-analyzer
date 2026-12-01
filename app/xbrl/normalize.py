@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -363,34 +365,55 @@ def has_no_consolidated_statements(facts: list[XbrlFact], elements: dict[int, Xb
     return False
 
 
-def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = None) -> dict:
-    generated = now or datetime.now(timezone.utc).replace(tzinfo=None)
+@dataclass(frozen=True)
+class MappingBook:
+    std_items: dict[int, XbrlStdItem]
+    by_elem: dict[tuple[str, str], list[XbrlElementMapping]]
+
+
+@dataclass
+class _Inputs:
+    std_items: dict[int, XbrlStdItem]
+    by_elem: dict[tuple[str, str], list[XbrlElementMapping]]
+    contexts: dict[int, Any]
+    facts: list[XbrlFact]
+    elements: dict[int, XbrlElement]
+    single_entity: bool
+
+    def consolidated(self, ctx) -> bool:
+        return bool(ctx.is_consolidated) and not self.single_entity
+
+
+def mapping_book(db: Session) -> MappingBook:
     std_items = {
         s.id: s for s in db.query(XbrlStdItem).all() if s.statement != SEGMENT_STATEMENT
     }
-    mappings = [m for m in db.query(XbrlElementMapping).all() if m.std_item_id in std_items]
+    by_elem: dict[tuple[str, str], list[XbrlElementMapping]] = {}
+    for m in db.query(XbrlElementMapping).all():
+        if m.std_item_id in std_items:
+            by_elem.setdefault((m.namespace_key, m.local_name), []).append(m)
+    return MappingBook(std_items, by_elem)
+
+
+def _inputs(db: Session, filing: XbrlFiling, book: MappingBook) -> _Inputs:
     contexts = {
         c.id: c
         for c in db.query(XbrlContext).filter_by(filing_id=filing.id).all()
     }
     facts = db.query(XbrlFact).filter_by(filing_id=filing.id).all()
     elements = _elements_of(db, facts)
-    single_entity = has_no_consolidated_statements(facts, elements)
+    return _Inputs(book.std_items, book.by_elem, contexts, facts, elements,
+                   has_no_consolidated_statements(facts, elements))
 
-    def consolidated(ctx: XbrlContext) -> bool:
-        return bool(ctx.is_consolidated) and not single_entity
 
-    by_elem: dict[tuple[str, str], list[XbrlElementMapping]] = {}
-    for m in mappings:
-        by_elem.setdefault((m.namespace_key, m.local_name), []).append(m)
-
+def _choose(filing: XbrlFiling, given: _Inputs) -> list[tuple]:
     chosen: dict[tuple, tuple] = {}
     months: dict[tuple, tuple] = {}
     summary_first: dict[int, list[tuple]] = {}
-    for fact in facts:
+    for fact in given.facts:
         if fact.is_nil or fact.value_num is None:
             continue
-        ctx = contexts.get(fact.context_id)
+        ctx = given.contexts.get(fact.context_id)
         if ctx is None:
             continue
         klass = classify_context(ctx)
@@ -398,18 +421,18 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
             continue
         if _skip_non_current_actual(ctx, klass):
             continue
-        el = elements.get(fact.element_id)
+        el = given.elements.get(fact.element_id)
         if el is None:
             continue
         if skip_jppfs_on_ifrs_filing(filing, el):
             continue
-        cands = by_elem.get((el.namespace_key, el.local_name), [])
+        cands = given.by_elem.get((el.namespace_key, el.local_name), [])
         applicable = [m for m in cands if mapping_applies(m, filing, el, ctx)]
         if not applicable:
             continue
         applicable.sort(key=lambda m: m.priority)
         mapping = applicable[0]
-        std = std_items.get(mapping.std_item_id)
+        std = given.std_items.get(mapping.std_item_id)
         if std is None:
             continue
         if not _accepts_fact(std, ctx, klass):
@@ -419,7 +442,7 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
                 if std.sign == "invert":
                     value = -value
                 summary_first.setdefault(std.id, []).append((
-                    0 if consolidated(ctx) else 1,
+                    0 if given.consolidated(ctx) else 1,
                     mapping.priority,
                     value, fact, el, ctx, mapping.priority, klass, target_period, std,
                 ))
@@ -428,7 +451,7 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
         value = Decimal(str(fact.value_num))
         if std.sign == "invert":
             value = -value
-        key = _chosen_key(std, ctx, klass, target_period, consolidated(ctx))
+        key = _chosen_key(std, ctx, klass, target_period, given.consolidated(ctx))
         pick = months if mapping.part == MONTHS_PART else chosen
         prev = pick.get(key)
         if prev is None or mapping.priority < prev[4]:
@@ -437,14 +460,45 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
 
     for std_id, cands in summary_first.items():
         cands.sort(key=lambda t: (t[0], t[1]))
-        chosen[_legacy_actual_key(std_items[std_id])] = cands[0][2:]
+        chosen[_legacy_actual_key(given.std_items[std_id])] = cands[0][2:]
+    return list(chosen.values())
+
+
+def _as_of(ctx: XbrlContext, start: date, end: date) -> SimpleNamespace:
+    here = ctx.end_date == end and (ctx.period_type == "instant" or ctx.start_date == start)
+    return SimpleNamespace(
+        context_ref=ctx.context_ref, period_type=ctx.period_type, start_date=ctx.start_date, end_date=ctx.end_date,
+        is_consolidated=ctx.is_consolidated, has_dimensions=ctx.has_dimensions, dimensions_json=ctx.dimensions_json,
+        relative_period="current" if here else "prior1",
+    )
+
+
+def actuals_of_period(
+    db: Session, filing: XbrlFiling, start: date, end: date, book: MappingBook,
+) -> list[tuple[str, bool, Decimal]]:
+    given = _inputs(db, filing, book)
+    given.contexts = {i: _as_of(c, start, end) for i, c in given.contexts.items()}
+    return [
+        (std.code, given.consolidated(ctx), value)
+        for value, _fact, _el, ctx, _pri, klass, _tp, std in _choose(filing, given)
+        if klass.value_kind == VALUE_KIND_ACTUAL and klass.range_side == RANGE_POINT and klass.dividend_slot is None
+        and ctx.relative_period == "current"
+    ]
+
+
+def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = None) -> dict:
+    generated = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    given = _inputs(db, filing, mapping_book(db))
+    std_items = given.std_items
+    consolidated = given.consolidated
+    chosen = _choose(filing, given)
 
     db.query(XbrlFinancial).filter_by(filing_id=filing.id).delete(synchronize_session="fetch")
     db.flush()
 
     upserted = 0
     filled_std_ids: set[int] = set()
-    for value, fact, el, ctx, _pri, klass, target_period, std in chosen.values():
+    for value, fact, el, ctx, _pri, klass, target_period, std in chosen:
         row = XbrlFinancial(
             code=filing.code,
             filing_id=filing.id,

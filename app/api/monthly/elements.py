@@ -144,7 +144,7 @@ def put_value(code: str, year: str, payload: dict | None = Body(None),
     def _write() -> None:
         before = value_months(db, code)
         _upsert_value(db, code, year_i, element, month, value)
-        stamp_new_months(db, code, before, pub)
+        stamp_new_months(db, code, before, pub, None if value is None else (year_i, month))
 
     run_sqlite_write(db, _write)
     return {"code": code, "year": year_i, "element": element, "updated": [month]}
@@ -183,7 +183,8 @@ def put_values_batch(code: str, year: str, payload: dict | None = Body(None),
         before = value_months(db, code)
         for month, value in ops.items():
             _upsert_value(db, code, year_i, element, month, value)
-        stamp_new_months(db, code, before, pub)
+        listed = [month for month, value in ops.items() if value is not None]
+        stamp_new_months(db, code, before, pub, (year_i, max(listed)) if listed else None)
 
     run_sqlite_write(db, _write)
     return {"code": code, "year": year_i, "element": element, "updated": list(ops.keys())}

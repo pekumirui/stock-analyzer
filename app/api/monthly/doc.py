@@ -206,7 +206,8 @@ def _doc_apply(db: Session, code: str, year_i: int, plan: dict, pub) -> None:
         if r["values"] is not None:
             for m, v in r["values"].items():
                 _upsert_value(db, code, year_i, r["element"], m, v)
-    stamp_new_months(db, code, before, pub)
+    listed = [m for r in plan["rows"] if r["values"] is not None for m, v in r["values"].items() if v is not None]
+    stamp_new_months(db, code, before, pub, (year_i, max(listed)) if listed else None)
     db.flush()
 
 

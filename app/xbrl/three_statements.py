@@ -15,7 +15,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.config import (
-    XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
+    XBRL_BS_SUMMARY_ALIASES_PATH, XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
 from app.xbrl.bs_summary import summary_kind, summary_rows
 from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, quarter_value, standard_switched
@@ -296,6 +296,7 @@ class Filing:
     seq: list[Fact] = field(default_factory=list)
     parts: dict[str, dict[str, Part]] = field(default_factory=dict)
     row_fixes: dict[tuple[str, str], Mapped] = field(default_factory=dict)
+    restated: dict[date, Filing] = field(default_factory=dict)
 
     @property
     def is_pdf(self) -> bool:
@@ -440,7 +441,7 @@ def _financial_table(
     for run in _standard_runs(columns):
         visible = [c for c in run if id(c) in shown]
         if visible and summary:
-            tables.append(_summary_table(visible))
+            tables.append(_summary_table(visible, _summary_aliases().get(code, {})))
             chart = chart_series(run, visible, statement, labels)
         elif visible:
             merged = merge_split_rows(run, statement, labels, units, excluded, _merge_fixes().get((code, statement), ()))
@@ -672,7 +673,16 @@ def _table(
     }
 
 
-def _summary_table(columns: Sequence[Column]) -> dict[str, Any]:
+def _aliased(column: Column, aliases: Mapping[str, str]) -> Column:
+    values, sources = dict(column.values), dict(column.sources)
+    for key, target in aliases.items():
+        if key in values and target not in values:
+            values[target], sources[target] = values.pop(key), sources.pop(key, column.source)
+    return replace(column, values=values, sources=sources)
+
+
+def _summary_table(columns: Sequence[Column], aliases: Mapping[bool, Mapping[str, str]]) -> dict[str, Any]:
+    columns = [_aliased(c, aliases.get(c.consolidated, {})) for c in columns]
     bases = {c.consolidated for c in columns}
     mixed = len(bases) > 1
     consolidated = next(iter(bases))
@@ -787,6 +797,15 @@ def _merge_exclusions() -> dict[tuple[str, str], set[frozenset[str]]]:
     for item in raw.get("pairs") or []:
         out[(str(item["code"]), str(item["statement"]))].add(frozenset(str(k) for k in item["keys"]))
     return dict(out)
+
+
+@lru_cache(maxsize=1)
+def _summary_aliases() -> dict[str, dict[bool, dict[str, str]]]:
+    raw = json.loads(XBRL_BS_SUMMARY_ALIASES_PATH.read_text(encoding="utf-8"))
+    out: dict[str, dict[bool, dict[str, str]]] = defaultdict(lambda: defaultdict(dict))
+    for item in raw.get("aliases") or []:
+        out[str(item["code"])][bool(item["consolidated"])][str(item["key"])] = str(item["as"])
+    return {code: dict(by_basis) for code, by_basis in out.items()}
 
 
 @lru_cache(maxsize=1)
@@ -1038,20 +1057,55 @@ def load_both(db: Session, code: str) -> dict[bool, list[Filing]]:
     single = _single_entity(db, ids)
     standards = {int(r[0]): None if r[6] is None else str(r[6]) for r in rows}
     layouts = _layouts(db, [int(r[0]) for r in rows if r[7] == PRESENTATION_OK], standards)
-    picked: dict[bool, dict[int, list[Fact]]] = {True: defaultdict(list), False: defaultdict(list)}
-    starts: dict[int, str] = {}
+    current = _facts_by_filing(db, ids, single, current=True)
+    switched = len({standard for standard in standards.values() if standard}) > 1
+    earlier = _facts_by_filing(db, ids, single, current=False) if switched else {True: {}, False: {}}
+    out: dict[bool, list[Filing]] = {}
+    for basis, by_id in filings.items():
+        fixes = _place_fixes().get((code, basis), {})
+        row_fixes = _pdf_row_fixes().get((code, basis), {})
+        for fid, filing in by_id.items():
+            layout = layouts[fid].get(basis, {}) if fid in layouts else None
+            _fill(filing, current[basis].get(fid, {}).get(None, _Found()), layout)
+            for statement, key, target in fixes.get(filing.doc_id, ()):
+                _fix_place(filing, statement, key, target)
+            if filing.is_pdf:
+                filing.row_fixes = row_fixes.get(filing.doc_id, {})
+            for end, found in earlier[basis].get(fid, {}).items():
+                prior = replace(filing, by_statement={}, seq=[], restated={})
+                _fill(prior, found, layout)
+                prior.by_statement = {s: v for s, v in prior.by_statement.items()
+                                      if 2 * len(v) >= len(filing.by_statement.get(s, ()))}
+                if prior.by_statement:
+                    filing.restated[end] = prior
+        out[basis] = sorted(by_id.values(), key=lambda f: (f.period_end, f.submitted, f.id))
+    return out
+
+
+@dataclass
+class _Found:
+    pdf: dict[str, list[Fact]] = field(default_factory=dict)
+    facts: list[Fact] = field(default_factory=list)
+    starts: dict[int, str] = field(default_factory=dict)
+
+
+def _facts_by_filing(
+    db: Session, ids: Sequence[int], single: set[int], *, current: bool,
+) -> dict[bool, dict[int, dict[date | None, _Found]]]:
+    period = "c.relative_period = 'current'" if current else "(c.relative_period IS NULL OR c.relative_period != 'current')"
     sql = text(
         "SELECT f.filing_id, f.id, e.namespace_key, e.local_name, e.label_ja, e.is_custom, "
         "c.period_type, c.is_consolidated, c.has_dimensions, c.dimensions_json, f.unit, f.value_num, "
-        "c.start_date "
+        "c.start_date, c.end_date "
         "FROM xbrl_facts f "
         "JOIN xbrl_contexts c ON c.id = f.context_id "
         "JOIN xbrl_elements e ON e.id = f.element_id "
         "WHERE f.filing_id IN :ids "
-        "AND c.relative_period = 'current' AND f.value_num IS NOT NULL "
+        f"AND {period} AND f.value_num IS NOT NULL "
         "AND e.namespace_key NOT IN :excluded "
         "ORDER BY f.filing_id, f.id"
     ).bindparams(bindparam("ids", expanding=True), bindparam("excluded", expanding=True))
+    out: dict[bool, dict[int, dict[date | None, _Found]]] = {True: {}, False: {}}
     for start in range(0, len(ids), 500):
         chunk = ids[start:start + 500]
         for r in db.execute(sql, {"ids": chunk, "excluded": list(EXCLUDED_NS)}):
@@ -1077,32 +1131,27 @@ def load_both(db: Session, code: str) -> dict[bool, list[Filing]]:
                 id=int(r[1]), key=key, local=local, label=str(r[4] or ""),
                 instant=str(r[6]) == "instant", unit=unit, value=float(r[11]),
             )
+            end = None if current else date.fromisoformat(str(r[13])[:10])
+            found = out[is_consol].setdefault(fid, {}).setdefault(end, _Found())
             if is_pdf:
-                filings[is_consol][fid].by_statement.setdefault(PDF_NS[ns], []).append(fact)
+                found.pdf.setdefault(PDF_NS[ns], []).append(fact)
             else:
-                picked[is_consol][fid].append(fact)
-                starts[fact.id] = str(r[12] or "9999")
-    out: dict[bool, list[Filing]] = {}
-    for basis, by_id in filings.items():
-        for fid, facts in picked[basis].items():
-            filing = by_id[fid]
-            drop = _shorter_durations(facts, starts)
-            filing.seq = [f for f in facts if f.id not in drop]
-            if fid in layouts:
-                filing.by_statement = split_by_layout(filing.seq, layouts[fid].get(basis, {}))
-                filing.parts = {s: layout.parts for s, layout in layouts[fid].get(basis, {}).items()}
-            else:
-                filing.by_statement = {s: [f for f in v if f.id not in drop] for s, v in split_xbrl(facts).items()}
-        fixes = _place_fixes().get((code, basis), {})
-        row_fixes = _pdf_row_fixes().get((code, basis), {})
-        for filing in by_id.values():
-            filing.by_statement = {s: v for s, v in filing.by_statement.items() if v}
-            for statement, key, target in fixes.get(filing.doc_id, ()):
-                _fix_place(filing, statement, key, target)
-            if filing.is_pdf:
-                filing.row_fixes = row_fixes.get(filing.doc_id, {})
-        out[basis] = sorted(by_id.values(), key=lambda f: (f.period_end, f.submitted, f.id))
+                found.facts.append(fact)
+                found.starts[fact.id] = str(r[12] or "9999")
     return out
+
+
+def _fill(filing: Filing, found: _Found, layouts: Mapping[str, Layout] | None) -> None:
+    filing.by_statement = {s: list(v) for s, v in found.pdf.items()}
+    if found.facts:
+        drop = _shorter_durations(found.facts, found.starts)
+        filing.seq = [f for f in found.facts if f.id not in drop]
+        if layouts is not None:
+            filing.by_statement = split_by_layout(filing.seq, layouts)
+            filing.parts = {s: layout.parts for s, layout in layouts.items()}
+        else:
+            filing.by_statement = {s: [f for f in v if f.id not in drop] for s, v in split_xbrl(found.facts).items()}
+    filing.by_statement = {s: v for s, v in filing.by_statement.items() if v}
 
 
 @lru_cache(maxsize=1)
@@ -2621,7 +2670,9 @@ def build_columns(
     columns: list[Column] = []
     slots: list[list[tuple[str, str, str | None]]] = []
     for period_end in sorted(by_end):
-        group = by_end[period_end]
+        own = by_end[period_end]
+        restated = _restating(filings, own, period_end, statement)
+        group = own if restated is None else [restated]
         chosen = []
         revisions: list[Filing] = []
         for source in SOURCES:
@@ -2644,7 +2695,7 @@ def build_columns(
             seq: list[str] = []
             if filing.is_pdf:
                 cls = filing.cls
-                pairs = [x for x in learned if x.period_end == period_end]
+                pairs = [x for x in learned if x.period_end == filing.period_end]
                 raw_pool = pairs if not primary.is_pdf and pairs else learned
                 pool, scoped_names = _scoped_for_pdf(
                     filing, filings, raw_pool, statement, names, names_by_std, excluded,
@@ -2652,10 +2703,10 @@ def build_columns(
                 facts = filing.by_statement[statement]
                 by_name = scoped_names if filing is primary else None
                 copies = pdf_rows(facts, statement, printed_twice(pool, statement, by_name)).copies
-                revised, later = _revised(revisions, pool, statement, period_end, by_name)
+                revised, later = _revised(revisions, pool, statement, filing.period_end, by_name)
                 standard = filing.standard if filing is primary else None
                 applied = _with_row_fixes(
-                    filing, statement, apply_learned(facts, pool, statement, period_end, cls, by_name, standard),
+                    filing, statement, apply_learned(facts, pool, statement, filing.period_end, cls, by_name, standard),
                 )
                 homes = _section_homes([None if m is None else m.key for _, m in applied], statement)
                 for n, (fact, mapped) in enumerate(applied):
@@ -2687,11 +2738,24 @@ def build_columns(
                         if fact.key in declared:
                             parts[fact.key] = declared[fact.key]
             order = _merge_statement(order, [k for k in seq if k in values], statement)
+        if restated is not None:
+            primary = replace(primary, period_end=period_end, period_type=_first_by_source(own).period_type)
         columns.append(Column(primary, values, order, sources, parts=parts))
         slots.append(loose)
     if statement == "BS":
         _key_by_section(columns, slots)
     return columns
+
+
+def _first_by_source(group: Sequence[Filing]) -> Filing:
+    return min(group, key=lambda f: SOURCES.index(f.source))
+
+
+def _restating(filings: Sequence[Filing], own: Sequence[Filing], period_end: date, statement: str) -> Filing | None:
+    standard = _first_by_source(own).standard
+    later = [f.restated[period_end] for f in filings if period_end in f.restated]
+    found = [r for r in later if statement in r.by_statement and None not in (standard, r.standard) and r.standard != standard]
+    return max(found, key=lambda r: (r.submitted, -SOURCES.index(r.source)), default=None)
 
 
 def _printed_rows(primary: Filing, statement: str) -> frozenset[str] | None:

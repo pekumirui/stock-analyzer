@@ -26,7 +26,7 @@ from jobs._r2common import (
     jst_today,
     with_mount_retry,
 )
-from app.monthly.publications import unknown
+from app.monthly.publications import dated, unknown
 from jobs.monthly.html_monthly import _is_prior_year_absolute
 from jobs.monthly.ir_monthly_r2 import DEFAULT_CONFIG, DEFAULT_DEST, atomic_write, sha256_bytes
 from jobs.monthly.publication_claim import (
@@ -35,7 +35,6 @@ from jobs.monthly.publication_claim import (
     meta_clock,
     pdf_for_sidecar,
     read_html,
-    tdnet_release,
 )
 from jobs.monthly.tdnet_monthly_r2 import display_code
 
@@ -181,11 +180,9 @@ def publication_for(s: Sidecar, source: str = "ir_html"):
         if s.filename_date == date.min:
             return unknown("unspecified", s.path.name)
         clock = meta_clock(pdf_for_sidecar(s.path), s.filename_date)
-        _ym, pub = tdnet_release(s.filename_date, s.columns, clock, s.path.name)
-        return pub
+        return dated("tdnet", s.filename_date, clock, s.path.name)
     seen = None if s.filename_date == date.min else s.filename_date
-    _ym, pub = ir_release(s.as_of, seen, read_html(html_sibling(s.path)), s.path.name)
-    return pub
+    return ir_release(s.as_of, seen, read_html(html_sibling(s.path)), s.path.name)
 
 
 def ingest_body(
