@@ -24,6 +24,7 @@ XBRL_PDF_ROW_FIXES_PATH = CONFIG_DIR / "xbrl" / "pdf_row_fixes.json"
 XBRL_ZIP_MANIFEST_ONLY_PATH = CONFIG_DIR / "xbrl" / "zip_manifest_only.json"
 XBRL_STANDARD_LABELS_PATH = CONFIG_DIR / "xbrl" / "standard_labels.json"
 XBRL_BS_SUMMARY_PATH = CONFIG_DIR / "xbrl" / "bs_summary.yaml"
+XBRL_BS_SUMMARY_ALIASES_PATH = CONFIG_DIR / "xbrl" / "bs_summary_aliases.json"
 STATEMENT_PERIOD_FIXES_PATH = CONFIG_DIR / "market" / "statement_period_fixes.json"
 FORECAST_WITHDRAWALS_PATH = CONFIG_DIR / "market" / "forecast_withdrawals.json"
 
@@ -124,6 +125,10 @@ EARNINGS_PARAMS = {
     "market_close": "15:30",
     "market_close_old": "15:00",
     "market_close_since": "2024-11-05",
+    "market_open": "09:00",
+    "morning_close": "11:30",
+    "afternoon_open": "12:30",
+    "closing_auction": "15:25",
     "list_history_days": 800,
     "cum_history_years": 5,
     "single_history_quarters": 12,

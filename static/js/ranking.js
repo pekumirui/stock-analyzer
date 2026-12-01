@@ -110,7 +110,7 @@ function rkTitle(d, n){
   return `${rkMonth(d.month)}決算 ${RK_DIR[rkDir]}ランキングTOP${n}`;
 }
 function rkPost(d, n){
-  return `${rkTitle(d, n)}\n計測方法は決算発表後初値〜\n※場中決算は翌営業日初値`;
+  return `${rkTitle(d, n)}\n計測方法は決算発表後初値〜\n※場中決算は発表の次の1分足の始値（分足の無い日は当日終値）`;
 }
 
 function rkDrawShot(d){

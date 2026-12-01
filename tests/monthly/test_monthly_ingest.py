@@ -1238,7 +1238,7 @@ def test_issuer_alias_cases() -> None:
 
 
 def test_mapping_examples() -> None:
-    layout, mapping = plan_column_years(GIFT_MONTHS, 10, date(2026, 8, 5))
+    layout, mapping = plan_column_years(GIFT_MONTHS, 10, date(2026, 8, 5), last_value_col=8)
     if layout != "fiscal":
         _fail(f"gift layout: {layout}")
     expect = {11: 2025, 12: 2025, 1: 2026, 2: 2026, 3: 2026, 4: 2026, 5: 2026, 6: 2026, 7: 2026}
@@ -1252,11 +1252,12 @@ def test_mapping_examples() -> None:
             (date(2025, 5, 9), date(2024, 10, 31)),
         ],
         date(2026, 8, 5),
+        last_value_col=8,
     )
     if fy != 10 or layout != "fiscal" or _map_dict(mapping) != expect:
         _fail(f"gift map_pdf_columns: {fy} {layout} {mapping}")
 
-    layout, mapping = plan_column_years(MARCH_MONTHS, 3, date(2026, 4, 10))
+    layout, mapping = plan_column_years(MARCH_MONTHS, 3, date(2026, 4, 10), last_value_col=11)
     if layout != "fiscal":
         _fail(f"march layout: {layout}")
     expect = {m: 2025 for m in range(4, 13)}
@@ -1264,20 +1265,20 @@ def test_mapping_examples() -> None:
     if _map_dict(mapping) != expect:
         _fail(f"march mapping: {mapping}")
 
-    layout, mapping = plan_column_years(CAL_MONTHS, 12, date(2027, 1, 10))
+    layout, mapping = plan_column_years(CAL_MONTHS, 12, date(2027, 1, 10), last_value_col=11)
     if layout != "calendar":
         _fail(f"dec layout: {layout}")
     if _map_dict(mapping) != {m: 2026 for m in CAL_MONTHS}:
         _fail(f"dec mapping: {mapping}")
 
     as_of_aug = date(2026, 8, 5)
-    layout, mapping = plan_column_years([7], 10, as_of_aug)
+    layout, mapping = plan_column_years([7], 10, as_of_aug, last_value_col=0)
     if layout != "partial":
         _fail(f"single July layout: {layout}")
     if _map_dict(mapping) != {7: 2026}:
         _fail(f"single July mapping: {mapping}")
 
-    layout, mapping = plan_column_years([7, 8], 3, as_of_aug)
+    layout, mapping = plan_column_years([7, 8], 3, as_of_aug, last_value_col=1)
     if layout != "partial":
         _fail(f"mid-start layout: {layout}")
     if _map_dict(mapping) != {7: 2026, 8: 2026}:
@@ -1287,11 +1288,12 @@ def test_mapping_examples() -> None:
         [7],
         [(date(2026, 5, 8), date(2025, 10, 31))],
         as_of_aug,
+        last_value_col=0,
     )
     if fy != 10 or layout != "partial" or _map_dict(mapping) != {7: 2026}:
         _fail(f"single July map_pdf_columns: {fy} {layout} {mapping}")
 
-    layout, mapping = plan_column_years(GENKY_MONTHS, 6, date(2025, 6, 30))
+    layout, mapping = plan_column_years(GENKY_MONTHS, 6, date(2025, 6, 30), last_value_col=12)
     if layout != "partial":
         _fail(f"genky layout: {layout}")
     expect_years = [2024] * 7 + [2025] * 6
@@ -1302,7 +1304,7 @@ def test_mapping_examples() -> None:
         _fail(f"genky June split: {mapping[0]} {mapping[-1]}")
 
     july_months = [8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7]
-    layout, mapping = plan_column_years(july_months, 7, date(2026, 9, 11))
+    layout, mapping = plan_column_years(july_months, 7, date(2026, 9, 11), last_value_col=11)
     if layout != "fiscal":
         _fail(f"july post-end layout: {layout}")
     expect_july = {m: 2025 for m in (8, 9, 10, 11, 12)}
@@ -1310,7 +1312,7 @@ def test_mapping_examples() -> None:
     if _map_dict(mapping) != expect_july:
         _fail(f"july post-end mapping: {mapping}")
 
-    layout, mapping = plan_column_years(july_months, 7, date(2026, 6, 15))
+    layout, mapping = plan_column_years(july_months, 7, date(2026, 6, 15), last_value_col=9)
     if layout != "fiscal":
         _fail(f"july mid-fy layout: {layout}")
     expect_july_mid = {m: 2025 for m in (8, 9, 10, 11, 12)}
@@ -1319,7 +1321,7 @@ def test_mapping_examples() -> None:
         _fail(f"july mid-fy mapping: {mapping}")
 
     for months, fy_end in (([4, 5, 6, 7, 8], 3), ([3, 4, 5, 6, 7, 8], 2)):
-        layout, mapping = plan_column_years(months, fy_end, date(2026, 8, 31))
+        layout, mapping = plan_column_years(months, fy_end, date(2026, 8, 31), last_value_col=len(months) - 1)
         if layout != "fiscal" or _map_dict(mapping) != {m: 2026 for m in months}:
             _fail(f"in-progress fy={fy_end} {layout} {mapping}")
 
@@ -1327,13 +1329,13 @@ def test_mapping_examples() -> None:
     expect_aug = {m: 2025 for m in (9, 10, 11, 12)}
     expect_aug.update({m: 2026 for m in (1, 2, 3, 4, 5, 6, 7, 8)})
     for as_of in (date(2026, 9, 14), date(2026, 9, 15), date(2026, 10, 1)):
-        layout, mapping = plan_column_years(aug_months, 8, as_of)
+        layout, mapping = plan_column_years(aug_months, 8, as_of, last_value_col=11)
         if layout != "fiscal":
             _fail(f"aug post-end layout as_of={as_of}: {layout}")
         if _map_dict(mapping) != expect_aug:
             _fail(f"aug post-end mapping as_of={as_of}: {mapping}")
 
-    layout, mapping = plan_column_years(aug_months[:-1], 8, date(2026, 8, 10))
+    layout, mapping = plan_column_years(aug_months[:-1], 8, date(2026, 8, 10), last_value_col=10)
     if layout != "fiscal":
         _fail(f"aug mid-fy layout: {layout}")
     expect_aug_mid = {m: 2025 for m in (9, 10, 11, 12)}
@@ -1388,28 +1390,18 @@ def test_fy_end_and_layout_errors() -> None:
             _fail(f"{older_m}->{newer_m}: expected {newer_m}, got {got}")
 
     fy, layout, mapping = map_pdf_columns(
-        MARCH_MONTHS, changed, date(2026, 8, 5),
+        MARCH_MONTHS, changed, date(2026, 8, 5), last_value_col=3,
     )
     if fy != 3 or layout != "fiscal":
         _fail(f"changed-fy map_pdf_columns: {fy} {layout} {mapping}")
 
-    layout, mapping = plan_column_years([7, 8, 9, 10, 11, 12, 1], 10, date(2026, 8, 5))
+    layout, mapping = plan_column_years([7, 8, 9, 10, 11, 12, 1], 10, date(2026, 8, 5), last_value_col=6)
     if layout != "partial":
         _fail(f"wrap mid-start layout: {layout}")
     expect_wrap = {m: 2025 for m in (7, 8, 9, 10, 11, 12)}
     expect_wrap[1] = 2026
     if _map_dict(mapping) != expect_wrap:
         _fail(f"wrap mid-start mapping: {mapping}")
-
-    exc = _expect_ingest_error(
-        lambda: plan_column_years([9, 10, 11], 8, date(2026, 10, 1)),
-        "FUTURE_COLUMN",
-        "未来",
-    )
-    if exc.extra.get("month") != 11 or exc.extra.get("year") != 2026:
-        _fail(f"FUTURE_COLUMN extra {exc.extra}")
-    if exc.status != 400:
-        _fail(f"FUTURE_COLUMN status {exc.status}")
 
 
 def _ensure_stock(code: str, name: str | None = None) -> None:

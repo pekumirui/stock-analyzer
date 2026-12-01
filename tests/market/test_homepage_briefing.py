@@ -230,6 +230,8 @@ def test_shipped_config_loads() -> None:
     codes = [issuer.code for issuer in issuers]
     assert "6728" in codes
     assert codes == sorted(codes)
+    ns_tool = next(issuer for issuer in issuers if issuer.code == "6157")
+    assert ns_tool.link_re == "^説明会資料$|決算概要$"
 
 
 def test_link_text_drops_size_and_format_notes() -> None:
@@ -439,6 +441,42 @@ def test_eir_feed_takes_ir_material_pdfs_with_dates() -> None:
     assert len({link.document_id for link in links}) == 4
     without = mod.parse_eir_feed(_eir_feed(EIR_ITEMS), "80020")
     assert [link.title for link in without] == ["2026年3月期 決算説明会資料"]
+
+
+NS_TOOL_ITEMS = [
+    _eir_item(
+        "説明会資料",
+        "https://ssl4.eir-parts.net/doc/6157/ir_material_for_fiscal_ym3/220042/00.pdf",
+        date="2026/11/25 14:40:00",
+    ),
+    _eir_item(
+        "決算説明会質疑応答",
+        "https://ssl4.eir-parts.net/doc/6157/ir_material_for_fiscal_ym3/220207/00.pdf",
+        date="2026/11/25 14:38:00",
+    ),
+    _eir_item(
+        "2027年3月期 第2四半期決算概要",
+        "https://ssl4.eir-parts.net/doc/6157/ir_material_for_fiscal_ym/216789/00.pdf",
+        date="2026/10/30 16:03:00",
+    ),
+    _eir_item(
+        "ベル企業レポート(2027年3月期第2四半期)",
+        "https://ssl4.eir-parts.net/doc/6157/ir_material_for_fiscal_ym2/218019/00.pdf",
+        date="2026/11/11 18:36:00",
+    ),
+]
+
+
+def test_eir_feed_takes_setsumeikai_shiryo_and_kessan_gaiyo() -> None:
+    extra = "^説明会資料$|決算概要$"
+    links = mod.parse_eir_feed(_eir_feed(NS_TOOL_ITEMS), "61570", extra)
+    assert [(link.title, link.pubdate) for link in links] == [
+        ("2027年3月期 説明会資料", "2026-11-25 14:40:00"),
+        ("2027年3月期 決算説明会質疑応答", "2026-11-25 14:38:00"),
+        ("2027年3月期 第2四半期決算概要", "2026-10-30 16:03:00"),
+    ]
+    without = mod.parse_eir_feed(_eir_feed(NS_TOOL_ITEMS), "61570")
+    assert [link.title for link in without] == ["2027年3月期 決算説明会質疑応答"]
 
 
 def test_eir_issuer_saves_with_the_feed_date(tmp_path: Path) -> None:

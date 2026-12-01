@@ -18,7 +18,8 @@ from .period_fixes import (
 from ..db import is_sqlite_lock, upsert
 from ..models import Stock, DailyPrice, Topix, Statement
 from ..xbrl.statements import (
-    NUMERIC_COLUMNS as STATEMENT_NUMERIC_COLUMNS, SOURCE_JQUANTS, SOURCE_XBRL, is_xbrl_raw,
+    META_COLUMNS as STATEMENT_META_COLUMNS, NUMERIC_COLUMNS as STATEMENT_NUMERIC_COLUMNS, SOURCE_JQUANTS, SOURCE_XBRL,
+    is_xbrl_raw,
 )
 
 
@@ -171,6 +172,8 @@ def upsert_statements(db: Session, rows: list[dict], *, commit: bool = True) -> 
             plain.append(r)
             continue
         s.raw_json = r["raw_json"]
+        for col in STATEMENT_META_COLUMNS:
+            setattr(s, col, r[col])
         for col in STATEMENT_NUMERIC_COLUMNS:
             if getattr(s, col) is None and r[col] is not None:
                 setattr(s, col, r[col])

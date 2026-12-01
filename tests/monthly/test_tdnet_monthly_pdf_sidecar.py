@@ -133,16 +133,16 @@ def _capture(fn: Any) -> tuple[Any, str]:
 
 
 def test_shared_mask_calendar_identity() -> None:
-    from app.monthly.calendar import anchor_year, column_years
-    from app.monthly.ingest import _anchor_year
+    from app.monthly.calendar import column_years
+    from app.monthly import ingest
     from app.monthly.text_mask import mask as shared_mask
 
     if sc.mask is not shared_mask:
         _fail("sidecar.mask must be app.monthly.text_mask.mask")
     if sc.column_years is not column_years:
         _fail("sidecar.column_years must be app.monthly.calendar.column_years")
-    if _anchor_year is not anchor_year:
-        _fail("ingest._anchor_year must be calendar.anchor_year")
+    if ingest.column_years is not column_years:
+        _fail("ingest.column_years must be calendar.column_years")
     if shared_mask("2026年7月度 売上高 1,234") != "<D>度売上高<N>":
         _fail(f"shared mask {shared_mask('2026年7月度 売上高 1,234')!r}")
     if column_years([9, 10, 11, 12, 1], date(2026, 2, 5)) != [

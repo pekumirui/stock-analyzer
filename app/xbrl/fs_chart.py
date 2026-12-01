@@ -26,6 +26,9 @@ class ChartColumn(Protocol):
     def period_end(self) -> Any: ...
 
     @property
+    def standard(self) -> str | None: ...
+
+    @property
     def primary(self) -> Any: ...
 
 
@@ -64,7 +67,7 @@ def pick(column: ChartColumn, keys: Sequence[str]) -> float | None:
     return None
 
 
-def _previous_quarter(columns: Sequence[ChartColumn], i: int) -> ChartColumn | None:
+def _quarter_before(columns: Sequence[ChartColumn], i: int) -> ChartColumn | None:
     column = columns[i]
     want = PREVIOUS_QUARTER.get(column.primary.period_type)
     if want is None or i == 0:
@@ -74,6 +77,16 @@ def _previous_quarter(columns: Sequence[ChartColumn], i: int) -> ChartColumn | N
     if prev.primary.period_type != want or prev.consolidated != column.consolidated:
         return None
     return prev if QUARTER_GAP_DAYS[0] <= gap <= QUARTER_GAP_DAYS[1] else None
+
+
+def standard_switched(columns: Sequence[ChartColumn], i: int) -> bool:
+    prev = _quarter_before(columns, i)
+    before, after = (None, None) if prev is None else (prev.standard, columns[i].standard)
+    return None not in (before, after) and before != after
+
+
+def _previous_quarter(columns: Sequence[ChartColumn], i: int) -> ChartColumn | None:
+    return None if standard_switched(columns, i) else _quarter_before(columns, i)
 
 
 def quarter_value(columns: Sequence[ChartColumn], i: int, keys: Sequence[str]) -> float | None:

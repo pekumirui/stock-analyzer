@@ -66,6 +66,23 @@ def read_day(root: Path, d: date, codes: Iterable[str] | None = None) -> pd.Data
     return pd.read_parquet(path, filters=filters)
 
 
+def first_trades(root: Path, wanted: dict[tuple[str, date], str]
+                 ) -> dict[tuple[str, date], tuple[str, float] | None]:
+    days: dict[date, set[str]] = {}
+    for code, d in wanted:
+        days.setdefault(d, set()).add(code)
+    out: dict[tuple[str, date], tuple[str, float] | None] = {}
+    for d, codes in sorted(days.items()):
+        bars = read_day(root, d, codes)
+        if bars.empty:
+            continue
+        bars = bars.assign(hm=bars["ts"].dt.strftime("%H:%M")).sort_values(["code", "ts"])
+        for code, g in bars.groupby("code"):
+            hit = g[(g["volume"] > 0) & (g["hm"] >= wanted[(code, d)])]
+            out[(code, d)] = (hit["hm"].iloc[0], float(hit["open"].iloc[0])) if len(hit) else None
+    return out
+
+
 def write_day(root: Path, d: date, new: pd.DataFrame) -> int:
     path = day_path(root, d)
     old = read_day(root, d)

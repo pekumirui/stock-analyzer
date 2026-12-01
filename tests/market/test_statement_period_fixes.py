@@ -78,7 +78,7 @@ def db():
 
 def test_real_config() -> None:
     fixes = load_period_fixes()
-    assert len(fixes) == 28
+    assert len(fixes) == 29
     assert fixes["20240508585107"] == date(2023, 3, 31)
     assert fixes["20260513530259"] == date(2025, 3, 31)
     for no in ("20260731505749", "20231213502556", "20240215537950", "20250720517365",
@@ -332,7 +332,7 @@ def test_fix_tool(db) -> None:
     db.commit()
     before_other = {c.key: getattr(db.get(Statement, "F1"), c.key) for c in Statement.__table__.columns}
     planned = {p.disclosure_no: p for p in plan(db)}
-    assert len(planned) == 50
+    assert len(planned) == 51
     assert planned["20240508585107"].status == "changed"
     assert "period_end=2023-03-31->2024-03-31" in planned["20240508585107"].line()
     assert planned["20260513530259"].status == "mismatch"
@@ -431,7 +431,8 @@ def test_dates_config(tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             load_period_fixes(path)
     assert load_period_dates() == {"20260312580514": {"period_end": date(2026, 1, 31)},
-                                   "20260612569470": {"fiscal_year_end": date(2026, 6, 30)}}
+                                   "20260612569470": {"fiscal_year_end": date(2026, 6, 30)},
+                                   "20261105566577": {"fiscal_year_end": date(2027, 3, 31)}}
 
 
 def test_dates_fix_sets_only_listed_columns() -> None:

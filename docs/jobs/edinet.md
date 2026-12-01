@@ -195,8 +195,8 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 | 項目 | 規則 |
 |---|---|
 | 発行体の銘柄コード `code` | 本文の `SecurityCodeOfIssuer`（4 桁または 5 桁）を `stocks` マスタと照合して 5 桁コードに揃える。空欄のときは `issuer_edinet_code` から `edinet_filers` 経由で引き、非上場銘柄などでマスタに無い場合は `raw_security_code` だけ残して `code = NULL` にする |
-| 保有割合と増減 `ratio_delta` | 比率表記（`decimals >= 2` かつ絶対値 `<= 1`、または直近値との整合）を `%`（`0〜100`）に揃える。直前の保有割合 `prev_holding_ratio` が入っていれば `total_holding_ratio - prev_holding_ratio` を `ratio_delta` に入れる（新規報告などで直前値が無ければ `NULL`） |
-| 訂正連鎖と `is_latest` | `360` の `parent_doc_id` を大元の `350` までたどって `original_doc_id` に格納し、同じ `original_doc_id` の中で取下げでなく `parse_status='parsed'` の最新 1 件だけを `is_latest = True` にする |
+| 保有割合 `holding_ratio`・`holding_ratio_prev` | CSV の `HoldingRatioOfShareCertificatesEtc` と `HoldingRatioOfShareCertificatesEtcPerLastReport` を変換せず、`0〜1` の比率のまま入れる（`0.0507` が `5.07%`）。報告書の合計が空で提出者が 1 人なら、その提出者の値を報告書にも入れる。直前の割合が無ければ `NULL` にする。増減の列は持たない |
+| 訂正連鎖と `is_latest` | 取込のときは `original_doc_id` に自分の `doc_id` を入れる。取込の後の `refresh_versions` が、`360` の `amends_doc_id` を大元の `350` までたどって `original_doc_id` を付け直す。同じ `original_doc_id` の中で、取下げ・非開示（`edinet_documents` の `withdrawal_status` か `disclosure_status` が `2`）でなく `parse_status='parsed'` のもののうち、提出日時（同じなら `doc_id`）が最新の 1 件だけを `is_latest = True` にする |
 | 期間外・`404`・`5xx` | 縦覧期間（5 年）を過ぎた未処理書類や取得時 `404` は `parse_status='failed'`（`parse_error` に `OutsideEdinetWindow: ...` または HTTP 404 例外）で記録して次回から飛ばし、終了コードは `0` にする。`5xx` やタイムアウトは行を作らずに終了コード `1` を返して次回再試行する |
 
 #### 報告義務発生日の誤記補正
@@ -209,9 +209,9 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 `app/holders.py` が画面向けに引くときの規則は次のとおりである。
 
-1. 銘柄詳細の大量保有タブ（`GET /api/stock/{code}/holders`）は、`code = ? AND is_latest = 1 AND withdrawn = 0 AND parse_status = 'parsed'` の報告書を取り出し、提出者（`filer_edinet_code`、無ければ `filer_name` → `doc_id`）ごとに `(file_date, submit_datetime, obligation_date)` が最大の最新報告書を並べる。
-2. 保有者ページ（`GET /api/holders/{edinet}`）は、`large_holdings.edinet_code = ?` で有効な最新報告書を引き、発行体ごとに最新の保有状況と履歴を束ねる。
-3. 横断の大量保有報告書一覧（`GET /api/holders`）は、上場銘柄（`code IS NOT NULL`）に絞ったうえで、保有割合が変わらない変更報告書（`ratio_delta == 0`）と、保有目的が純投資のみ（`純投資`・`投資一任契約`・`投資信託` を含み、`重要提案`・`経営参加`・`政策保有`・`業務提携`・`支配権`・`公開買付`・`役員派遣` を含まない）で共同保有者の内訳組み替えだけを行った報告書を既定で除外する。
+1. 銘柄詳細の大量保有タブ（`GET /api/stock/{code}/holders`）は、`code = ? AND is_latest = 1 AND withdrawn = 0 AND parse_status = 'parsed'` の報告書を取り出し、提出者（`filer_edinet_code`、無ければ `filer_name` → `doc_id`）ごとに `(obligation_date, file_date, submit_datetime)` が最大の報告書を現在の保有として並べる。後から古い時点の報告書を訂正しても、報告義務発生日の新しい報告書が現在の保有のまま残る（`KAB-647`）。推移履歴も同じ順で古い方から並べる。
+2. 保有者ページ（`GET /api/holders/{edinet}`）は、`large_holdings.edinet_code = ?` で有効な最新報告書を引き、発行体ごとに 1. と同じ順で現在の保有と履歴を束ねる。
+3. 横断の大量保有報告書一覧（`GET /api/holders`）は、1. と同じ有効な報告書の提出者・共同保有者（`large_holdings` の 1 行）を 1 件として並べる。EDINET コードの無い保有者と、株券でない発行体は出さない。`stocks` に無い発行体は出す。保有割合が前回と変わらない行など一覧に出さない行と、動きの種類の判定は [大量保有報告書](../screen/holders.md) に書く。保有目的では絞らない。
 
 ### 自己株券買付状況報告書
 

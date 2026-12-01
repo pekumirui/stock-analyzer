@@ -527,6 +527,17 @@ deploy/cron-run.sh jobs/ops/backup_db.py
 
 短信 PDF の指紋は HTML と読み方の版と会計基準だけで、`statements` の日付を含まないので、読み直しには `--reparse` が要る（`--code` の銘柄の PDF を全部読み直し、その銘柄の `xbrl_pdf_matches` も付け直す）。決算後パフォーマンス（`earnings_events`）は次の日次バッチの再計算で付け直る。
 
+### XBRL に上書きされた期と書類の列を J-Quants の値に戻す（KAB-651）
+
+KAB-651 より前の毎時の同期は、J-Quants の後に 2 回目が走ると期と書類の列（開示日時・`type_of_period`・`type_of_document`・期の 4 列・`is_revision`）を XBRL の値で上書きしていた。次の同期や日次の回では戻らないので、1 回だけ手で戻す。J-Quants は引き直さず、DB の `raw_json` から取込と同じ関数（日付補正を含む）で作った値を書く。数値の列と `raw_json` は触らない。
+
+```bash
+cd /home/stock/stock-analyzer
+deploy/cron-run.sh jobs/ops/backup_db.py
+.venv/bin/python tools/market/restore_statement_meta.py          # 変わる行を出すだけ。最後の行の changed= が書く件数
+.venv/bin/python tools/market/restore_statement_meta.py --write  # 書く。2 回目は changed=0
+```
+
 ### 短信 PDF の行に XBRL の要素を付ける（`xbrl_pdf_matches`）
 
 デプロイの `migrate.py` が表・索引・ビュー `xbrl_statement_values` を足す（`xbrl_elements` の索引 2 本と ANALYZE。大きな表は書き換えない）。中身は入れないので、最初に一度だけ全銘柄を手で流す。短信 PDF の全件読み直し（`tools/tdnet_pdf/financials.py`）と同時には流さない（読み直しは最後に読み直した銘柄の分を自分で付ける）。そのあとは、読み直しのたび・`three_statements.py` の突き合わせを直したとき・四半期ごとに有報が出そろったあとに流す。cron には入れない。対象は `stocks` にある銘柄だけで、全銘柄で流すと `stocks` に無い銘柄の既存の行を消す。設計は `docs/jobs/xbrl.md`「出どころをまたいで要素名で引く」。
@@ -589,7 +600,7 @@ cd /home/stock/stock-analyzer
 | `status` | `ok` / `STALE` / `MISSING`。`STALE` と `MISSING` の行頭は `*` |
 | `pdf` | 最新 PDF のファイル名 |
 
-ヒューリスティック: ファイル名の日付は開示日。本文を開かず `fiscal_year_end` も見ないので、ingest の列→暦年と完全には一致しない。通常の月次売上は翌月開示（`2026-08-05` → 7月度）なので、**expected は開示日の前暦月**。これは ingest の `_anchor_year(last_month, as_of)` に「右端列 = 前暦月」を渡した値と同じ。21:00 の TDnet バッチ分は古くても残る（新しさでは落とさない）。`--only-stale` は `STALE` と `MISSING` だけ。HTML / xlsx / xls は見ない（同じ `monthly/{code}/` の PDF だけ）。`PENDING_IGNORE_CODES`（いまは 7062 のみ。月次開示終了・表なし）は MISSING に出さない。`MONTHLY_SKIP_CODES` とは別。
+ヒューリスティック: ファイル名の日付は開示日。本文を開かず `fiscal_year_end` も見ないので、ingest の列→暦年と完全には一致しない。通常の月次売上は翌月開示（`2026-08-05` → 7月度）なので、**expected は開示日の前暦月**。これは ingest が使う `app.monthly.calendar.anchor_year(last_month, as_of)` に「値のある右端の列 = 前暦月」を渡した値と同じ。21:00 の TDnet バッチ分は古くても残る（新しさでは落とさない）。`--only-stale` は `STALE` と `MISSING` だけ。HTML / xlsx / xls は見ない（同じ `monthly/{code}/` の PDF だけ）。`PENDING_IGNORE_CODES`（いまは 7062 のみ。月次開示終了・表なし）は MISSING に出さない。`MONTHLY_SKIP_CODES` とは別。
 
 ### TDnet 月次 PDF の自動投入（前回と同じ書式だけ）
 

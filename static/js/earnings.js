@@ -469,7 +469,7 @@ function renderFin(el, rows, d){
       const g = r.growth && r.growth[k];
       return `<td class="num${dc(k)}">${txt}<span class="g">${g ? gc(g) : " "}</span></td>`;
     };
-    h += `<tr class="${cls}"><td class="l" title="${finTitle(r)}">${finLabel(r)}<span class="g">${finBadge(r) || " "}</span></td>`
+    h += `<tr class="${cls}"><td class="l" title="${finTitle(r)}">${finLabel(r)}<span class="g">${(finBadge(r) + periodMarks(r.accounting_standard, r.irregular)) || " "}</span></td>`
        + MET.map(([k])=>cell(k, finAmt(r, k))).join("")
        + cell("eps", epsTxt(r.values.eps))
        + `<td class="num disc sub">${disc(r.disclosed_date)}</td></tr>`;

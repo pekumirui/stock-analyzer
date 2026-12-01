@@ -86,7 +86,7 @@ gap daily_prices date=YYYY-MM-DD count=N prior_median=M prior_days=K
 | `daily_prices` | `close` と `adj_close` が両方空の行は捨てる。生値（`open`・`high`・`low`・`close`・`volume`）と J-Quants の分割調整済み値（`adj_*`）の両方に加え、`turnover`・`adj_factor`（`AdjFactor`）・`upper_limit`（`UL`）・`lower_limit`（`LL`）を保存する |
 | `statements` | `stocks` に存在する銘柄コードだけを残し、API 応答の JSON 全文を `raw_json` にそのまま保存する。`config/market/statement_period_fixes.json` で `"drop": true` が付いた開示（`default_dropped_disclosures`。KAB-573）は J-Quants の応答から取り込まず（`upsert_statements` で落とすので日次・銘柄指定・バックフィルのどれでも同じ）、日付補正が登録された開示は 4 つの日付列を補正して UPSERT する。短信 XBRL からも作らない（`app/xbrl/statements.py` の `merge_into` が `skipped` を返す）。`values` が登録された開示は、実績の列をその値で差し替えて入れる（J-Quants の取込と `merge_into` の両方。KAB-578） |
 
-短信 XBRL から先に作られた行（`source='xbrl'`）は、後から同じ `disclosure_no` の J-Quants 行が届いたとき（`app/market/ingest.py` の `upsert_statements`）、`code` や開示日では引かず、`raw_json` の差し替えと `NULL` だった数値列（`app/xbrl/statements.py` の `NUMERIC_COLUMNS`）の補完だけを行う。4 つの日付列（`period_start`・`period_end`・`fiscal_year_start`・`fiscal_year_end`）はこの関数では書かない。詳細は [XBRL の設計](xbrl.md)「statements との関係」を参照する。
+短信 XBRL から先に作られた行（`source='xbrl'`）は、後から同じ `disclosure_no` の J-Quants 行が届いたとき（`app/market/ingest.py` の `upsert_statements`）、`code` や開示日では引かず、`raw_json` の差し替え、期と書類の列（`app/xbrl/statements.py` の `META_COLUMNS`。開示日時・`type_of_period`・`type_of_document`・4 つの日付列・`is_revision`）の J-Quants の値（日付補正を当てたもの）への書き換え、`NULL` だった数値列（`NUMERIC_COLUMNS`）の補完を行う（KAB-651）。詳細は [XBRL の設計](xbrl.md)「statements との関係」を参照する。
 
 ### 期の誤りの候補の検知と補正
 
@@ -190,11 +190,11 @@ J-Quants V2 の `/fins/summary`（`statements` テーブル）には次の仕様
 | `3Q` | `3Q` 累計値 − `2Q` 累計値 |
 | `FY` | `FY` 累計値 − `3Q` 累計値（`4Q` 単独値） |
 
-直前の四半期が欠けているときは、累計値を単独値と誤認させないため `None` を返す（画面ではハイフン表示になる）。
+直前の四半期が欠けているとき、または直前の四半期の累計の開始日（`period_start`）が違う（決算期変更で別の年度の行が当たった）ときは、累計値を単独値と誤認させないため `None` を返す（画面ではハイフン表示になる）。
 
-期の途中で会計基準を変更した銘柄（たとえば 3Q や本決算から IFRS へ移行し、新基準の 2Q・3Q が DB に無いケース）では、同一 `fiscal_year_end`・同一連結区分の旧基準の直前四半期をフォールバック候補にする。ただし無条件には引かず、新旧の基準が同じ期を両方開示している重複行が存在し、両方に値があるすべての指標の差が `±5%` 以内（`STANDARD_TOLERANCE = 0.05`）に収まるときだけ旧基準の累計値を差し引く。組替で売上計上範囲などが変わって `5%` を超えて乖離している場合は連続性なしとみなし、`None` のままにする。
+期の途中で会計基準を変えた銘柄（日本基準から IFRS など）では、直前の四半期と基準が違う四半期（`standard_switched`。基準は下の `accounting_standard`）の Q 単独値を全項目 `None` にする（KAB-650）。引くと新しい基準の累計 − 古い基準の累計になるからである。`6533` の 2025 年 7〜9 月の営業利益は IFRS の 3Q 累計 − 日本基準の 2Q 累計で 753 百万円になるが、出さない。その Q 単独値に依る QoQ・YoY（次の四半期の QoQ、翌年の同じ四半期の YoY）も出さない。前の期の基準で組み替えた比較の値で埋めることはしない。決算速報の詳細の 3 か月表、一覧の `single`・`qoq`、株価チャートの四半期営業利益が同じ `single_from` を通る。累計は届いた値のまま出す。累計・3 か月の各行に、その期の短信の会計基準 `accounting_standard` を返し、画面が期の見出しに印を付ける（[決算速報](../screen/earnings.md)「決算表」）。基準は財務3表と同じ XBRL（`xbrl_filings.accounting_standard`。`parsed` の書類）から決める（`attach_standards`）。同じ開示の書類（`doc_id` の末尾 14 桁が開示番号）を先に、無ければ期末日（`xbrl_filings.fiscal_year_end`）が短信の `period_end` と同じ書類（有報・四半期報告書・同じ期の前の短信。2 件以上なら提出の新しい方）の基準を使う。J-Quants の `type_of_document` の末尾は 1 四半期だけ違うことがあり（`28010` の 2024/3 期の通期が `_JP`、XBRL は IFRS。`26640`・`59700`・`69300`・`71870` は 1 四半期だけ `_IFRS`）、それで基準をまたいだことにはしない。XBRL が無い期だけ `type_of_document` の末尾で決める（`_IFRS` なら `IFRS`、`_US` なら `USGAAP`、`_JP`・`_REIT` なら `JPGAAP`）。J-Quants が外国会社の短信を `_Foreign` で返す期（`76990`・`92570` など）は、同じ期の XBRL も無ければ期末日がいちばん近い書類の基準を使い（`76990` の XBRL の無い古い期も、最新の XBRL の `IFRS` になる）、その銘柄の XBRL が 1 件も無ければ `FOREIGN` を返す。決算速報の詳細・一覧・株価チャートが同じ基準を使う。
 
-決算期変更などの変則決算では、単独四半期の期間日数（`period_end - period_start`、2Q 以降は直前四半期の `period_end` からの日数）が `75〜105` 日（`QUARTER_DAYS_RANGE`）から外れる期の YoY（Q 単独・累計とも）を `None` にする。通期の期間日数が `350〜380` 日から外れる期には変則月数の注記（`irregular_months`）を付ける。
+決算期変更などの変則決算では、前年同期の行が今の期のちょうど 1 年前の同じ期間を覆うときだけ YoY（Q 単独・累計とも）を出し、ほかは `None` にする（KAB-649）。累計は `period_start`〜`period_end`、Q 単独は直前四半期の `period_end`〜`period_end`（1Q は累計と同じ）を比べ、開始日と終了日の 1 年前とのずれがどちらも `15` 日以内（`SAME_SPAN_TOL_DAYS`。20 日締めと月末締めの違いは通す）なら同じ期間とみなす。一覧の前年同期の進捗率（`progress.prev`）も累計と同じ条件で出す。3 月決算から 12 月決算に変えた `175A0` では、2024/12 期（4〜12 月の 9 か月）と比べる 2025/12 期の 1Q・2Q・通期の YoY を出さない。この規則は `tests/market/test_yoy_fiscal_year_change.py` が、3 年分の年度の長さ（1〜12 か月）と締め日の組み合わせを全部流して検査している。変則決算の印は、年度の長さで決める（KAB-650）。決算短信の `fiscal_year_start`〜`fiscal_year_end` を年度末ごとに 1 つにして並べ、長さ（日数）が前後の年度のどちらとも `SAME_SPAN_TOL_DAYS` を超えて違う年度を変則決算とする（`irregular_years`）。前か後の年度しか無い年度（最初・最後の年度）は、その隣の年度が自分の隣と同じ長さのときだけ変則決算とする。年度が 2 つしか無く長さが違えば、どちらにも付けない。その年度の累計・3 か月の各行（予想行は除く）と前期通期実績の行に `irregular: true` を返し、画面は期の見出しに印を付ける。翌年度の YoY は上の KAB-649 の規則で出さないが、翌年度には印を付けない。`175A0` は 2024/3 期（12 か月）・2024/12 期（9 か月）・2025/12 期・2026/12 期と並び、2024/12 期の 1Q・2Q・通期にだけ付く。前年の行が無くても、次の年度と比べて付く（上場して最初の年度が短い期など）。半年決算の REIT は前後の期も 6 か月なので付かず、6 か月から 12 か月に移った REIT も、間に長さの違う期が無ければ付かない。財務 3 表（`GET /api/stock/{code}/financials`）の各期の `irregular` は、期末日 `period_end` が変則決算の年度（`fiscal_year_start`〜`fiscal_year_end`）に入る列で `true` にする（`company_irregular_years`）。印と 3 か月の値の組み合わせは `tests/market/test_period_marks.py` が、期ごとの基準（日本基準・IFRS・米国基準を 1Q〜通期のどこで替えるか、外国会社の短信と XBRL の有無）と年度の長さ（1〜15 か月、最初・途中・最後の年度、半年決算の REIT）を全部流して、決算速報の詳細・一覧・財務 3 表の 3 つの API で検査している。
 
 ### 予想修正の検知
 
@@ -447,6 +447,8 @@ Yahoo Finance が返す過去数日分の 1 分足は取得時点の分割比率
 | その日の Parquet に既に同じ `code` の行がある | 上書きせず既存行をそのまま残す |
 | 今回の巡回全体で取れた最新営業日 `latest` 当日のデータ | そのまま書き込む |
 | `latest` より前の営業日 `d` のデータ | DB の `daily_prices` が `latest` 当日まで入っており、`(d, latest]` の間に `adj_factor != 1.0` の日が無く、`d` 当日の日足の `high` が正で、かつ 1 分足の最高値と日足 `high` の比が `1 / 1.2` 以上 `1.2` 以下（`SPLIT_RATIO = 1.2`）のときだけ書き込む。いずれか 1 つでも満たさなければ捨てる |
+
+場中の決算の基準値（[全体像](../OVERVIEW.md) の「決算日からの相対パフォーマンス」）は、日次バッチの `compute_earnings_events` がこの Parquet から読む（`first_trades`）。分足の取得（20:30）は日次バッチ（19:30）より後なので、その日の場中の決算は、当日の日次バッチでは当日の終値で入り、次の日次バッチで分足の基準値に置き換わる。`compute_earnings_events` は毎回すべての決算を計算し直すので、既にある行も次の日次バッチで置き換わる。
 
 `YFRateLimitError` を受けたときは `60` 秒 → `300` 秒待って再試行し、3 回目も制限された時点で残りの未取得銘柄をすべて打ち切って `failed` に加算する。成功銘柄が `0` 件のとき、または `failed` が対象銘柄数の 1 割を超えたとき（`failed > len(codes) // 10`）は終了コード `1` を返す。
 

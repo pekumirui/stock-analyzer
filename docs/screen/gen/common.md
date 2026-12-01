@@ -19,11 +19,13 @@ flowchart LR
   n4[("earnings_events")]:::tbl
   n5[("monthly_publications")]:::tbl
   n6[("statements")]:::tbl
+  n7[("xbrl_filings")]:::tbl
   n0 --> n1
   n1 -.- n3
   n1 -.- n4
   n1 -.- n5
   n1 -.- n6
+  n1 -.- n7
   n0 --> n2
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -32,7 +34,7 @@ flowchart LR
 
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
-| `GET /api/chart/{code}` | `chart-core.js` |  | `daily_prices`, `earnings_events`, `monthly_publications`, `statements`, `stocks` |
+| `GET /api/chart/{code}` | `chart-core.js` |  | `daily_prices`, `earnings_events`, `monthly_publications`, `statements`, `stocks`, `xbrl_filings` |
 | `GET /api/topix` | `chart-core.js` |  |  |
 
 ## API の引数
