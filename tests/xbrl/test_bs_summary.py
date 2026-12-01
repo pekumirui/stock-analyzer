@@ -362,7 +362,7 @@ def test_listed_own_elements_count_as_their_standard_element(monkeypatch) -> Non
     assert (before["receivables"], before["other_current_assets"]) == ([40, None], [10, 57])
     general = values(table(GENERAL))["receivables"]
     alias = {OWN_ELEMENT: {True: {"ext:TradeReceivablesOwnCA": "NotesAndAccountsReceivableTrade"}}}
-    monkeypatch.setattr(fst, "_summary_aliases", lambda: alias)
+    monkeypatch.setattr(fst, "_summary_aliases", lambda statement: alias)
     after = values(table(OWN_ELEMENT))
     assert (after["receivables"], after["other_current_assets"], after["current_assets"]) == ([40, 45], [10, 12], [50, 57])
     assert values(table(GENERAL))["receivables"] == general

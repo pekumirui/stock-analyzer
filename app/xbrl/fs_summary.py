@@ -1,21 +1,26 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
 import yaml
 
-from app.config import XBRL_BS_SUMMARY_PATH
+from app.config import (
+    XBRL_BS_SUMMARY_ALIASES_PATH, XBRL_BS_SUMMARY_PATH, XBRL_CF_SUMMARY_PATH, XBRL_PL_SUMMARY_ALIASES_PATH,
+    XBRL_PL_SUMMARY_PATH,
+)
 from app.xbrl.fs_chart import quarter_value
 
 __all__ = [
-    "BANK", "BOOKS", "GENERAL", "LAYOUTS", "PICK", "PLAIN", "REST", "WHOLE", "Line", "Picked", "column_values", "items",
-    "load_items", "pick", "summary_kind", "summary_rows",
+    "BANK", "BOOKS", "FINANCIAL", "GENERAL", "IFRS", "LAYOUTS", "PICK", "PLAIN", "REST", "WHOLE", "Line", "Picked",
+    "column_values", "items", "load_items", "pick", "summary_kind", "summary_rows",
 ]
 
 GENERAL = "general"
+IFRS = "ifrs"
+FINANCIAL = "financial"
 BANK = "bank"
 PLAIN = "plain"
 WHOLE = "*"
@@ -23,6 +28,7 @@ PICK = "pick"
 REST = "rest"
 CURRENT_KEYS = frozenset({"CurrentAssets", "CurrentAssetsIFRS"})
 BANK_KEYS = frozenset({"LoansAndBillsDiscountedAssetsBNK", "DepositsLiabilitiesBNK"})
+ORDINARY_REVENUE_KEYS = frozenset({"OrdinaryIncomeBNK", "OperatingIncomeINS"})
 REQUIRED = {"equity": frozenset({"ShareholdersEquity", "EquityAttributableToOwnersOfParentIFRS"})}
 
 Head = tuple[str, str]
@@ -154,6 +160,55 @@ BS_LAYOUTS: dict[str, tuple[Line, ...]] = {
 }
 
 
+PL_TOP = (
+    _line("net_sales", "売上高", ifrs_label="売上収益"),
+    _line("cost_of_sales", "売上原価"),
+    _line("gross_profit", "売上総利益", role="subtotal"),
+    _line("sga", "販売費及び一般管理費"),
+    _line("operating_income", "営業利益", role="subtotal"),
+)
+PL_BOTTOM = (
+    _line("profit_before_tax", "税引前当期純利益", role="subtotal", ifrs_label="税引前利益"),
+    _line("income_taxes", "法人税等", ifrs_label="法人所得税費用"),
+    _line("profit", "当期純利益", role="subtotal", ifrs_label="当期利益"),
+    _line("non_controlling_profit", "非支配株主に帰属する当期純利益", rest_of="profit", minus=("net_income",), strict=True,
+          ifrs_label="非支配持分に帰属する当期利益"),
+    _line("net_income", "親会社株主に帰属する当期純利益", role="total", ifrs_label="親会社の所有者に帰属する当期利益"),
+    _line("eps", "1株当たり当期純利益", unit="per_share", ifrs_label="基本的1株当たり当期利益"),
+)
+PL_GENERAL = (
+    *PL_TOP,
+    _line("non_operating", "営業外損益", rest_of="ordinary_income", minus=("operating_income",), strict=True),
+    _line("ordinary_income", "経常利益", role="subtotal"),
+    _line("extraordinary", "特別損益", rest_of="profit_before_tax", minus=("ordinary_income",), strict=True),
+    *PL_BOTTOM,
+)
+PL_LAYOUTS: dict[str, tuple[Line, ...]] = {
+    GENERAL: PL_GENERAL,
+    FINANCIAL: tuple(replace(line, label="経常収益") if line.code == "net_sales" else line for line in PL_GENERAL),
+    IFRS: (
+        *PL_TOP,
+        _line("finance_and_other", "金融損益など", rest_of="profit_before_tax", minus=("operating_income",), strict=True),
+        *PL_BOTTOM,
+    ),
+}
+OPERATING: Head = ("operating", "営業活動")
+INVESTING: Head = ("investing", "投資活動")
+FINANCING: Head = ("financing", "財務活動")
+CF_LAYOUTS: dict[str, tuple[Line, ...]] = {
+    GENERAL: (
+        _line("depreciation", "減価償却費", OPERATING, ifrs_label="減価償却費及び償却費"),
+        _line("operating_cf", "営業活動によるキャッシュ・フロー", OPERATING, role="subtotal"),
+        _line("capex", "有形固定資産の取得による支出", INVESTING),
+        _line("investing_cf", "投資活動によるキャッシュ・フロー", INVESTING, role="subtotal"),
+        _line("dividends_paid", "配当金の支払額", FINANCING),
+        _line("treasury_purchase", "自己株式の取得による支出", FINANCING),
+        _line("financing_cf", "財務活動によるキャッシュ・フロー", FINANCING, role="subtotal"),
+        _line("cash_end", "現金及び現金同等物の期末残高", role="grand"),
+    ),
+}
+
+
 def _element(raw: Any, everything: frozenset[str]) -> Element:
     if isinstance(raw, str):
         return Element(raw, everything)
@@ -177,6 +232,7 @@ class Book:
     layouts: Mapping[str, tuple[Line, ...]]
     path: Path
     kind: Callable[[Sequence[SummaryColumn]], str]
+    aliases: Path | None = None
     quarter: bool = False
     keep_empty_totals: bool = False
 
@@ -190,8 +246,16 @@ def _bs_kind(columns: Sequence[SummaryColumn]) -> str:
     return PLAIN
 
 
+def _pl_kind(columns: Sequence[SummaryColumn]) -> str:
+    if _ifrs(columns):
+        return IFRS
+    return FINANCIAL if {k for c in columns for k in c.values} & ORDINARY_REVENUE_KEYS else GENERAL
+
+
 BOOKS: dict[str, Book] = {
-    "BS": Book(BS_LAYOUTS, XBRL_BS_SUMMARY_PATH, _bs_kind, keep_empty_totals=True),
+    "BS": Book(BS_LAYOUTS, XBRL_BS_SUMMARY_PATH, _bs_kind, XBRL_BS_SUMMARY_ALIASES_PATH, keep_empty_totals=True),
+    "PL": Book(PL_LAYOUTS, XBRL_PL_SUMMARY_PATH, _pl_kind, XBRL_PL_SUMMARY_ALIASES_PATH, quarter=True),
+    "CF": Book(CF_LAYOUTS, XBRL_CF_SUMMARY_PATH, lambda columns: GENERAL),
 }
 LAYOUTS: dict[str, Mapping[str, tuple[Line, ...]]] = {statement: book.layouts for statement, book in BOOKS.items()}
 
