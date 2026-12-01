@@ -3007,6 +3007,26 @@ def test_monthly_publication_tools() -> None:
             text, is_error = m.call_tool("monthly_set_publication", {"code": "72030", "year": 2026, "month": 3})
             if not is_error:
                 raise SystemExit(f"set without a date must fail: {text}")
+            if "date" in m.TOOLS["monthly_set_publication"][1]["required"]:
+                raise SystemExit("date must not be required: source unknown takes no date")
+            text, is_error = m.call_tool(
+                "monthly_set_publication",
+                {"code": "72030", "year": 2026, "month": 3, "source": "ir_page", "confidence": "exact"},
+            )
+            if not is_error:
+                raise SystemExit(f"a dated source without a date must fail: {text}")
+            before = len(recorded)
+            text, is_error = m.call_tool(
+                "monthly_set_publication",
+                {"code": "72030", "year": 2026, "month": 3, "source": "unknown", "confidence": "unknown",
+                 "override": True},
+            )
+            if len(recorded) != before + 1:
+                raise SystemExit(f"unknown without a date must reach the API: {text}")
+            body = json.loads(recorded[-1]["body"].decode("utf-8"))
+            if body != {"publication": {"basis": "unknown", "confidence": "unknown", "reason": "unspecified"},
+                        "override": True}:
+                raise SystemExit(f"unknown body: {body}")
     finally:
         if prev_http is None:
             os.environ.pop("MCP_APP_HTTP", None)
