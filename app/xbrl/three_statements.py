@@ -652,7 +652,6 @@ def _table(
             "label": labels.get(ordered_keys[pos], ordered_keys[pos]),
             "unit": ordered_units[pos],
             "role": roles[pos],
-            "unmatched_pdf": ordered_keys[pos].startswith("pdf:"),
             "heads": ordered_heads[pos],
             "indent": ordered_indents[pos],
             "merged_keys": merged.get(ordered_keys[pos], []),

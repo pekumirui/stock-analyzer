@@ -27,14 +27,14 @@ TABLE = {
     "accounting_standards": ["IFRS", "JPGAAP"], "cumulative": True, "unit": "JPY",
     "periods": [_period("2025-03-31", "25.03", "edinet", "有報"), _period("2025-06-30", "25.06", "tdnet_pdf", "PDF")],
     "rows": [
-        {"key": "NetSales", "label": "売上高", "unit": "money", "unmatched_pdf": False,
+        {"key": "NetSales", "label": "売上高", "unit": "money",
          "cells": [{"value": 1234567 * M, "source": "edinet"}, {"value": 120 * M, "source": "tdnet_pdf"}]},
-        {"key": "ext:Other", "label": "その他\t収益", "unit": "money", "unmatched_pdf": False,
+        {"key": "ext:Other", "label": "その他\t収益", "unit": "money",
          "cells": [None, {"value": -4.4 * M, "source": "tdnet"}]},
-        {"key": "pdf:前受金", "label": "前受金", "unit": "money", "unmatched_pdf": True,
+        {"key": "pdf:前受金", "label": "前受金", "unit": "money",
          "cells": [None, {"value": 4 * M, "source": "tdnet_pdf"}]},
         {"key": "BasicEarningsLossPerShare", "label": "1株当たり当期純利益", "unit": "per_share",
-         "unmatched_pdf": False, "cells": [{"value": 1234.5, "source": "edinet"}, None]},
+         "cells": [{"value": 1234.5, "source": "edinet"}, None]},
     ],
     "empty": None,
 }
@@ -70,7 +70,7 @@ def test_tsv_shape() -> None:
 
 
 def _bs_row(key: str, label: str, *heads: str, indent: int = 0) -> dict:
-    return {"key": key, "label": label, "unit": "money", "unmatched_pdf": False,
+    return {"key": key, "label": label, "unit": "money",
             "heads": [{"key": f"h:{h}", "name": h} for h in heads], "indent": indent,
             "cells": [{"value": 5 * M, "source": "edinet"}, None]}
 
