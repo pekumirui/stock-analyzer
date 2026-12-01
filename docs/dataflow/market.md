@@ -125,6 +125,7 @@ flowchart LR
   n0 -.- n17
   n0 -.- n19
   n0 -.- n21
+  n0 -.- n23
   n1 -.- n14
   n1 -.- n15
   n1 -.- n16
@@ -159,7 +160,7 @@ flowchart LR
 
 | API | 書き込み | 読み取りだけ |
 |---|---|---|
-| `GET /api/chart/{code}` |  | `daily_prices`, `earnings_events`, `monthly_publications`, `statements`, `stocks` |
+| `GET /api/chart/{code}` |  | `daily_prices`, `earnings_events`, `monthly_publications`, `statements`, `stocks`, `xbrl_filings` |
 | `GET /api/earnings` |  | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `pts_snapshots`, `statements`, `stocks`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `GET /api/earnings-performance/{code}` |  | `earnings_events` |
 | `GET /api/earnings/calendar` |  | `earnings_date_pubs`, `statements`, `stocks` |

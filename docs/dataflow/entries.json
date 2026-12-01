@@ -547,7 +547,8 @@
     "earnings_events": "R",
     "monthly_publications": "R",
     "statements": "R",
-    "stocks": "R"
+    "stocks": "R",
+    "xbrl_filings": "R"
    },
    "calls": []
   },
