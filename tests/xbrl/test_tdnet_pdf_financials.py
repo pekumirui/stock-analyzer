@@ -19,6 +19,8 @@ from app.models import (
     Stock,
     TdnetPdfDocument,
     XbrlContext,
+    XbrlElement,
+    XbrlFact,
     XbrlFiling,
     XbrlFinancial,
     XbrlStdItem,
@@ -251,13 +253,18 @@ def test_ifrs_1q_lands_like_a_zip() -> None:
         if ("operating_cf", "actual", "point", "Q1") in rows:
             _fail("1q cf should be absent")
         filing = db.query(XbrlFiling).filter_by(source="tdnet_pdf", doc_id=no).one()
-        priors = [
-            ctx.context_ref
-            for ctx in db.query(XbrlContext).filter_by(filing_id=filing.id)
-            if "Prior" in ctx.context_ref
-        ]
-        if priors:
-            _fail(f"prior contexts stored {priors}")
+        priors = {
+            (element.namespace_key, element.local_name, ctx.start_date, ctx.end_date, fact.value_num)
+            for fact, ctx, element in db.query(XbrlFact, XbrlContext, XbrlElement)
+            .join(XbrlContext, XbrlContext.id == XbrlFact.context_id)
+            .join(XbrlElement, XbrlElement.id == XbrlFact.element_id)
+            .filter(XbrlFact.filing_id == filing.id, XbrlContext.context_ref.startswith("Prior"))
+        }
+        if priors != {
+            ("pdf-pl", "売上収益", date(2023, 4, 1), date(2023, 6, 30), MILLION * 10000000),
+            ("pdf-pl", "営業利益", date(2023, 4, 1), date(2023, 6, 30), MILLION * 900),
+        }:
+            _fail(f"prior column of the statements {priors}")
         if sync_pdf_filing(db, no) is not SyncOutcome.UNCHANGED:
             _fail("second sync")
         rebuild_all(db)
@@ -364,8 +371,9 @@ def test_jp_fy_capex_positive_and_owners_profit() -> None:
         if ("net_sales", "forecast", "point", "FY") in rows:
             _fail("forecasts are not read from the summary")
         filing = db.query(XbrlFiling).filter_by(source="tdnet_pdf", doc_id=no).one()
-        priors = [ctx.context_ref for ctx in db.query(XbrlContext).filter_by(filing_id=filing.id) if "Prior" in ctx.context_ref]
-        if priors:
+        priors = {(ctx.start_date, ctx.end_date) for ctx in db.query(XbrlContext).filter_by(filing_id=filing.id)
+                  if "Prior" in ctx.context_ref}
+        if priors != {(date(2023, 4, 1), date(2024, 3, 31))}:
             _fail(f"prior stored {priors}")
         disclosure = PdfDisclosure.parse(statement)
         assert isinstance(disclosure, PdfDisclosure)
