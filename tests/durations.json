@@ -43,6 +43,7 @@
  "tests/market/test_ranking.py": 0.5,
  "tests/market/test_refetch_prices.py": 0.2,
  "tests/market/test_reported.py": 0.6,
+ "tests/market/test_restated_periods.py": 26.0,
  "tests/market/test_revisions.py": 0.3,
  "tests/market/test_revisions_unchanged.py": 0.8,
  "tests/market/test_stages.py": 3.7,
