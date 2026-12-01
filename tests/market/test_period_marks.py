@@ -403,7 +403,7 @@ def test_a_switch_quarter_shows_no_three_month_value_on_the_statements(hists, st
     for code, (at, tables) in statements.items():
         hist = hists[code]
         for t in filter(lambda t: t["periods"], tables):
-            sales = next(r for r in t["rows"] if r["key"] == "NetSales")
+            sales = next(r for r in t["rows"] if r["key"] == "net_sales")
             for q, cell in zip(t["periods"], sales["cells"]):
                 p = at[q["period_end"]]
                 prev = _prev_quarter(hist, p)

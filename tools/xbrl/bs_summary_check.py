@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import sqlite_readonly_engine
 from app.xbrl import three_statements as fst
-from app.xbrl.bs_summary import LAYOUTS, REST, column_values, summary_kind
+from app.xbrl.fs_summary import LAYOUTS, REST, column_values, summary_kind
 
 OTHER_COLUMNS = (
     "code", "basis", "which", "kind", "period_end", "period_type", "source", "row", "value", "total", "share", "negative",
@@ -41,7 +41,7 @@ def other_rows(code: str, basis: str, table: dict[str, Any]) -> Iterable[dict[st
         if not kind:
             continue
         rows = {r["key"]: r for r in view.get("rows") or []}
-        lines = {line.code: line for line in LAYOUTS[kind]}
+        lines = {line.code: line for line in LAYOUTS["BS"][kind]}
         for key, row in rows.items():
             line = lines.get(key)
             if line is None or line.kind != REST or line.rest_of not in rows:
@@ -122,12 +122,12 @@ def pdf_rows(code: str, both: dict[bool, list[Any]]) -> Iterable[dict[str, Any]]
             hidden = next((c for c in fst.build_columns(view, learned, "BS") if c.period_end == end), None)
             if hidden is None or not hidden.primary.is_pdf:
                 continue
-            kind = summary_kind([full[end]])
+            kind = summary_kind("BS", [full[end]])
             yield {"code": code, "consolidated": int(consolidated), "period_end": end.isoformat(), "kind": kind,
                    "row": CHECKED}
-            xbrl_values = column_values(full[end], LAYOUTS[kind])
-            pdf_values = column_values(hidden, LAYOUTS[kind])
-            for line in LAYOUTS[kind]:
+            xbrl_values = column_values(full[end], "BS", kind)
+            pdf_values = column_values(hidden, "BS", kind)
+            for line in LAYOUTS["BS"][kind]:
                 a, b = pdf_values.get(line.code), xbrl_values.get(line.code)
                 if a is None and b is None:
                     continue

@@ -1,0 +1,31 @@
+depreciation:
+  - DepreciationAndAmortizationOpeCF
+  - DepreciationAndOtherAmortizationOpeCF
+  - DepreciationAndAmortizationOpeCFIFRS
+  - DepreciationAndAmortizationOfIntangibleAssetsOpeCFIFRS
+  - DepreciationExpenseOpeCFIFRS
+operating_cf:
+  - NetCashProvidedByUsedInOperatingActivities
+  - NetCashProvidedByUsedInOperatingActivitiesIFRS
+capex:
+  - PurchaseOfPropertyPlantAndEquipmentInvCF
+  - PurchaseOfPropertyPlantAndEquipmentInvCFIFRS
+investing_cf:
+  - NetCashProvidedByUsedInInvestmentActivities
+  - NetCashProvidedByUsedInInvestingActivitiesIFRS
+dividends_paid:
+  - CashDividendsPaidFinCF
+  - DividendsPaidFinCFINV
+  - DividendsPaidFinCFIFRS
+  - DividendsPaidToOwnersOfParentFinCFIFRS
+treasury_purchase:
+  - PurchaseOfTreasuryStockFinCF
+  - PurchaseOfTreasurySharesFinCFIFRS
+  - PaymentsForPurchaseOfTreasurySharesFinCFIFRS
+financing_cf:
+  - NetCashProvidedByUsedInFinancingActivities
+  - NetCashProvidedByUsedInFinancingActivitiesIFRS
+cash_end:
+  - CashAndCashEquivalents
+  - CashAndCashEquivalentsIFRS
+  - CashAndCashEquivalentsIfDifferentFromBSBalanceIFRS

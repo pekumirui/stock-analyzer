@@ -31,6 +31,7 @@ FS_STATEMENTS = ("BS", "PL", "CF")
 FS_DEFAULT_PERIODS = 8
 FS_MAX_PERIODS = 20
 FS_REST = "残り（区分の合計から同じ区分の上の行を引いた値）"
+FS_REST_PL = "差（下の段階の利益 − 上の段階の利益。非支配株主に帰属する行は 当期純利益 − 親会社株主に帰属）"
 
 GetJson = Callable[[str, dict[str, Any] | None, int], Any]
 GetText = Callable[[str, int], str]
@@ -616,16 +617,16 @@ def _fs_cell(cell: Any, per_share: bool) -> str:
     return f"{value / 1e6:,.0f}"
 
 
-def _fs_element(row: dict[str, Any]) -> Any:
+def _fs_element(row: dict[str, Any], statement: str) -> Any:
     kind = row.get("kind")
     if kind == "rest":
-        return FS_REST
+        return FS_REST_PL if statement == "PL" else FS_REST
     if kind == "pick":
         return "+".join(row.get("elements") or []) or "-"
     return row.get("key")
 
 
-def _fs_lines(d: dict[str, Any]) -> list[str]:
+def _fs_lines(d: dict[str, Any], statement: str) -> list[str]:
     cols = d.get("periods") or []
     lines = [_tsv([["科目", "要素", *(c.get("label") for c in cols)]])]
     items = d.get("rows") or []
@@ -638,7 +639,7 @@ def _fs_lines(d: dict[str, Any]) -> list[str]:
             at = path
         per_share = r.get("unit") == "per_share"
         label = "　" * int(r.get("indent") or 0) + str(r.get("label") or "")
-        lines.append(_tsv([[label, _fs_element(r), *(_fs_cell(c, per_share) for c in r.get("cells") or [])]]))
+        lines.append(_tsv([[label, _fs_element(r, statement), *(_fs_cell(c, per_share) for c in r.get("cells") or [])]]))
     standards = [c.get("accounting_standard") for c in cols]
     if len({s for s in standards if s}) > 1:
         lines.append(_tsv([["会計基準", "", *standards]]))
@@ -669,7 +670,7 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
     ).replace("  ", " ")
     if d.get("cumulative"):
         head += " 期首からの累計"
-    lines = _fs_lines(d)
+    lines = _fs_lines(d, statement)
     for t in d.get("earlier") or []:
         cols = t.get("periods") or []
         span = f"{cols[0].get('label')}〜{cols[-1].get('label')}" if cols else ""
@@ -677,5 +678,5 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
         lines.append(
             f"## 前の会計基準の期 {span} {t.get('basis') or ''} 会計基準:{'/'.join(t.get('accounting_standards') or []) or '-'}"
         )
-        lines.extend(_fs_lines(t))
+        lines.extend(_fs_lines(t, statement))
     return head + "\n" + "\n".join(lines)

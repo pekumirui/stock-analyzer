@@ -371,3 +371,11 @@ def test_bs_summary_rows_name_their_elements_in_the_title() -> None:
         "その他の流動資産: 区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）",
         "のれん (Goodwill)",
     ]
+
+
+def test_pl_difference_rows_say_which_stages_they_subtract_in_the_title() -> None:
+    rows = [{"key": "non_operating", "label": "営業外損益", "kind": "rest", "elements": []}]
+    script = _TIPS.replace("map(fs.fsRowTip)", 'map(r => fs.fsRowTip(r, "PL"))')
+    out = subprocess.run(["node", "-e", script, str(ROOT / "static/js/stock-financials.js"), json.dumps(rows)],
+                         capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == ["営業外損益: 上下の利益の差（営業外損益 = 経常利益 − 営業利益 など。どちらかの無い期は空）"]
