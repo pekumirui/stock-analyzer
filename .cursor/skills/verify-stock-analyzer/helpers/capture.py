@@ -158,7 +158,7 @@ def main() -> None:
             raise SystemExit(f"stock {code} decks status={dst}")
         req += f"GET {decks_url}\nstatus {dst}\n"
         (ART / "stock" / "request.txt").write_text(req, encoding="utf-8")
-        print(path, f"filings={len(filings)} documents={len(docs)} decks={len(decks)} financials={fs_n} earlier={earlier_n}")
+        print(path, f"filings={len(filings)} documents={len(docs)} decks={len(decks)} financials={fs_n} earlier={earlier_n} summary={fbody.get('summary')}")
         return
 
     if args.feature == "monthly":
