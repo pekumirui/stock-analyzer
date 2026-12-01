@@ -90,7 +90,8 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
             for year_i in sorted(by_year):
                 updated.append({"year": year_i, "element": names[year_i], "months": by_year[year_i]})
         if not dry_run:
-            record_written(db, code, before, publication)
+            newest_month, newest_year = mapping[max(value_cols)]
+            record_written(db, code, before, publication, (newest_year, newest_month))
             if changed:
                 _touch_monthly_issuer(db, code)
 
