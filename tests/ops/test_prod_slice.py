@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import fcntl
 import gzip
 import json
 import os
@@ -266,19 +265,17 @@ print(json.dumps({
     "network": blocked(lambda: socket.create_connection(("127.0.0.1", LIVE_PORT), 2)),
     "source_write": blocked(lambda: open("/tmp/src/x", "w")),
     "scratch": blocked(lambda: open("/tmp/scratch", "w").write("ok")),
+    "oom_score_adj": int(open("/proc/self/oom_score_adj").read()),
 }), flush=True)
-bytearray(400 * 1024 * 1024)
-print("memory limit did not apply", flush=True)
 """
 
 
-def _run(repo: Path, original: str, runner: str, lock: Path) -> subprocess.CompletedProcess:
-    env = {**os.environ, "SSH_ORIGINAL_COMMAND": original, "PROD_RO_APP_DIR": str(repo),
-           "PROD_RO_RUNNER": runner, "PROD_RO_RUN_LOCK": str(lock)}
+def _run(repo: Path, original: str, runner: str) -> subprocess.CompletedProcess:
+    env = {**os.environ, "SSH_ORIGINAL_COMMAND": original, "PROD_RO_APP_DIR": str(repo), "PROD_RO_RUNNER": runner}
     return subprocess.run(["bash", str(COMMAND)], capture_output=True, text=True, env=env, check=False)
 
 
-def test_command_run_hands_the_committed_tree_to_the_runner_one_at_a_time(script_repo, tmp_path: Path):
+def test_command_run_hands_the_committed_tree_to_the_runner(script_repo, tmp_path: Path):
     repo, sha = script_repo
     committed = (repo / "tools" / "probe.py").read_text(encoding="utf-8")
     (repo / "tools" / "probe.py").write_text("uncommitted\n", encoding="utf-8")
@@ -286,18 +283,13 @@ def test_command_run_hands_the_committed_tree_to_the_runner_one_at_a_time(script
     seen = tmp_path / "seen"
     runner.write_text(f'#!/bin/sh\necho "$1" > {seen}\ncat "$1/$2"\nstat -c %a "$1/.."\n', encoding="utf-8")
     runner.chmod(0o755)
-    lock = tmp_path / "lock"
-    proc = _run(repo, f"run {sha} tools/probe.py", str(runner), lock)
+    proc = _run(repo, f"run {sha} tools/probe.py", str(runner))
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == committed + "755\n"
     assert not Path(seen.read_text().strip()).exists()
     assert _git(repo, "status", "--porcelain") == "M tools/probe.py"
-    missing = _run(repo, f"run {sha} tools/absent.py", str(runner), lock)
+    missing = _run(repo, f"run {sha} tools/absent.py", str(runner))
     assert missing.returncode == 2 and missing.stdout == ""
-    with lock.open("w") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
-        busy = _run(repo, f"run {sha} tools/probe.py", str(runner), lock)
-    assert busy.returncode == 2 and "another run" in busy.stderr and busy.stdout == ""
 
 
 def test_runner_asks_systemd_for_the_sandbox(tmp_path: Path):
@@ -320,10 +312,10 @@ def test_runner_asks_systemd_for_the_sandbox(tmp_path: Path):
     assert proc.returncode == 0, proc.stderr
     args = log.read_text().splitlines()
     props = {args[i + 1] for i, a in enumerate(args) if a == "-p"}
-    assert {"DynamicUser=yes", "PrivateNetwork=yes", "ProtectHome=tmpfs", "MemoryMax=1G", "MemorySwapMax=0",
+    assert {"DynamicUser=yes", "PrivateNetwork=yes", "ProtectHome=tmpfs", "OOMScoreAdjust=1000",
             "RuntimeMaxSec=2h", "CapabilityBoundingSet=", f"BindReadOnlyPaths={prod}",
             f"BindReadOnlyPaths={tmp_path / 'src'}:/tmp/src"} <= props
-    assert not any(p.startswith(("BindPaths=", "ReadWritePaths=")) for p in props)
+    assert not any(p.startswith(("BindPaths=", "ReadWritePaths=", "MemoryMax=")) for p in props)
     hidden = {p.split("=", 1)[1] for p in props if p.startswith("InaccessiblePaths=")}
     assert hidden == {str(prod / ".env"), str(prod / ".mcp-oauth.json"), str(prod / "app")}
     assert args[-3:] == [str(venv / "bin" / "python"), "-u", "/tmp/src/x.py"]
@@ -359,18 +351,22 @@ def test_sandboxed_script_reads_the_live_db_and_can_do_nothing_else(script_repo,
     db.chmod(0o664)
     for p in (tmp_path, prod, prod / "data"):
         p.chmod(0o755)
-    runner = (f"sudo -n env PROD_RO_DB={db} PROD_RO_PYTHON={PYTHON} PROD_RO_MEMORY_MAX=200M "
-              f"bash {RUNNER}")
+    runner = (f"sudo -n env PROD_RO_DB={db} PROD_RO_PYTHON={PYTHON} bash {RUNNER}")
     try:
-        proc = _run(repo, f"run {sha} tools/probe.py", runner, tmp_path / "lock")
+        procs = [subprocess.Popen(["bash", str(COMMAND)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  env={**os.environ, "SSH_ORIGINAL_COMMAND": f"run {sha} tools/probe.py",
+                                       "PROD_RO_APP_DIR": str(repo), "PROD_RO_RUNNER": runner}) for _ in range(2)]
+        outs = [p.communicate(timeout=120) for p in procs]
         rows_after = writer.execute("SELECT count(*) FROM t").fetchone()[0]
     finally:
         writer.close()
-    assert proc.returncode != 0 and "oom-kill" in proc.stderr, proc.stderr
-    assert "memory limit did not apply" not in proc.stdout
-    got = json.loads(proc.stdout.splitlines()[0])
+    assert [p.returncode for p in procs] == [0, 0], outs
+    assert outs[0][0].replace(str(json.loads(outs[0][0])["uid"]), "U") \
+        == outs[1][0].replace(str(json.loads(outs[1][0])["uid"]), "U")
+    got = json.loads(outs[0][0])
     assert got.pop("uid") not in (0, os.getuid())
     assert got == {
+        "oom_score_adj": 1000,
         "rows": 1, "engine_rows": 1, "cwd": "/tmp/src",
         "listing": [".env", "app", "data", "stock.db", "stock.db-shm", "stock.db-wal"], "data": "shared",
         "write": "OperationalError", "secret": "PermissionError", "sibling": "PermissionError",

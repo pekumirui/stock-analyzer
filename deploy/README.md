@@ -231,7 +231,7 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 |---|---|
 | `slice 68570,72030` | `tools/prodslice/dump.py` が `stock.db` を `mode=ro` で開き、1 つの読み取りトランザクションで指定した銘柄（最大 50）の行を切り出して、gzip した SQLite を標準出力に返す。テーブルごとの扱い（全部写す・銘柄で絞る・親の行に付いてくる・参照される行だけ・写さない）は `tools/prodslice/plan.py` の `PLAN`。モデルの全テーブルが `PLAN` にあることをテストで縛っている |
 | `get /api/...` | VPS の中から `127.0.0.1:8000` のアプリに GET を 1 本投げ、1 行目に `ステータス content-type`、2 行目以降に本文を返す。パスは `/api/` で始まり、英数字と `/_.,:%=&?+~-` だけ、`..` なし、2048 文字まで |
-| `run <コミット> <スクリプト.py>` | そのコミット（40 桁）を GitHub から取り、一時フォルダに展開して、展開先のコードでスクリプトを流す。出力はそのまま返る。本番の作業ツリーと ref は変えない。スクリプトは下の「囲い」の中で動く。同時に 1 本（KAB-661） |
+| `run <コミット> <スクリプト.py>` | そのコミット（40 桁）を GitHub から取り、一時フォルダに展開して、展開先のコードでスクリプトを流す。出力はそのまま返る。本番の作業ツリーと ref は変えない。スクリプトは下の「囲い」の中で動く。同時に何本でも流せる（KAB-661） |
 
 使う側:
 
@@ -245,7 +245,7 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 - `stock` ではない使い捨てのユーザーで動く。ファイルシステムは全部読み取り専用で、書けるのは囲いの中だけの `/tmp`
 - 見えるのは `stock.db`（`-wal` / `-shm` も）、`data/`、`.venv`、展開したコード（`/tmp/src`。ここが cwd で `PYTHONPATH`）。リポジトリ直下のほか（`.env` など）と `/home` のほかは見えない
 - ネットワークは無い。本番のアプリ（`127.0.0.1:8000`）にもつながらない
-- メモリは `MemoryMax=1G`（スワップなし）、時間は 2 時間。超えると systemd が止め、`prod_ro_run: stopped by systemd: oom-kill` のように返る
+- メモリの上限は無い。VPS のメモリが尽きたときは、アプリより先にこのスクリプトが止められる（`OOMScoreAdjust=1000`）。時間は 2 時間。systemd が止めると `prod_ro_run: stopped by systemd: oom-kill` のように返る
 - DB は環境変数で渡す。`PROD_RO_DB` がパス、`DATABASE_URL` が読み取り専用の URL（`from app.db import engine` はそのまま読み取り専用になる）
 - アプリが止まっていて `stock.db-shm` が無い間は DB を開けない（読み取り専用では作れない）
 

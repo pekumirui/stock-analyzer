@@ -3,7 +3,6 @@ set -euo pipefail
 
 DB="${PROD_RO_DB:-/home/stock/stock-analyzer/stock.db}"
 PY="${PROD_RO_PYTHON:-/home/stock/stock-analyzer/.venv/bin/python}"
-MEMORY_MAX="${PROD_RO_MEMORY_MAX:-1G}"
 RUNTIME_MAX="${PROD_RO_RUNTIME_MAX:-2h}"
 SANDBOX_SRC=/tmp/src
 
@@ -34,8 +33,7 @@ props=(
   ProtectControlGroups=yes
   ProtectProc=invisible
   CapabilityBoundingSet=
-  "MemoryMax=${MEMORY_MAX}"
-  MemorySwapMax=0
+  OOMScoreAdjust=1000
   TasksMax=128
   Nice=10
   CPUWeight=20
@@ -66,7 +64,7 @@ finish() {
   result="$(systemctl show -p Result --value "$unit" 2>/dev/null || true)"
   case "$result" in
     "" | success | exit-code) ;;
-    *) echo "prod_ro_run: stopped by systemd: ${result} (MemoryMax=${MEMORY_MAX} RuntimeMaxSec=${RUNTIME_MAX})" >&2 ;;
+    *) echo "prod_ro_run: stopped by systemd: ${result} (RuntimeMaxSec=${RUNTIME_MAX})" >&2 ;;
   esac
   systemctl stop "$unit" 2>/dev/null || true
   systemctl reset-failed "$unit" 2>/dev/null || true

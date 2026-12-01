@@ -10,7 +10,6 @@ PATH_RE='^/api/[A-Za-z0-9/_.,:%=&?+~-]*$'
 MAX_PATH=2048
 SHA_RE='^[0-9a-f]{40}$'
 SCRIPT_RE='^[A-Za-z0-9_][A-Za-z0-9_./-]*[.]py$'
-RUN_LOCK="${PROD_RO_RUN_LOCK:-/tmp/prod-ro-run.lock}"
 USAGE="usage: slice CODES | get /api/... | run COMMIT SCRIPT.py"
 read -r -a RUNNER <<< "${PROD_RO_RUNNER:-sudo -n ${APP_DIR}/deploy/prod_ro_run.sh}"
 
@@ -52,8 +51,6 @@ case "$verb" in
     script="${words[2]}"
     [[ "$arg" =~ $SHA_RE ]] || die "bad commit: ${arg}"
     [[ "$script" =~ $SCRIPT_RE && "$script" != *..* ]] || die "bad script: ${script}"
-    exec 8>"$RUN_LOCK"
-    flock -n 8 || die "another run is in progress"
     git -C "$APP_DIR" cat-file -e "${arg}^{commit}" 2>/dev/null \
       || git -C "$APP_DIR" fetch --quiet --no-write-fetch-head origin "$arg" >&2 \
       || die "cannot fetch commit: ${arg}"
