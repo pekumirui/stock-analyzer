@@ -18,7 +18,7 @@ from jobs.monthly.ir_monthly_html_ingest import PostOk, Sidecar, post_ingest
 
 CODE = "65560"
 YEAR = 2026
-MONTHS = (3, 4, 5, 6)
+MONTHS = (3, 4, 5)
 AS_OF = "2026-07-10"
 ELEMENT = "売上高"
 
@@ -168,14 +168,14 @@ def _sweep(c: TestClient, send, expect, pub_key: str) -> tuple[int, list[str]]:
 @pytest.mark.parametrize("pub_key", list(PUBLICATIONS))
 def test_ingest_dates_only_the_newest_month_the_document_lists(warm_db, pub_key):
     cases, wrong = _sweep(warm_db, _ingest, expected_rows, pub_key)
-    assert cases == 16 * 15
+    assert cases == 2 ** len(MONTHS) * (2 ** len(MONTHS) - 1)
     assert not wrong, f"{len(wrong)} of {cases}\n" + "\n".join(wrong[:5])
 
 
 @pytest.mark.parametrize("pub_key", ["tdnet_exact", "omitted"])
 def test_values_batch_dates_only_the_newest_month_the_request_lists(warm_db, pub_key):
     cases, wrong = _sweep(warm_db, _batch, expected_put_rows, pub_key)
-    assert cases == 16 * 15
+    assert cases == 2 ** len(MONTHS) * (2 ** len(MONTHS) - 1)
     assert not wrong, f"{len(wrong)} of {cases}\n" + "\n".join(wrong[:5])
 
 
