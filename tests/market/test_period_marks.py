@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from app.db import SessionLocal
-from app.models import Statement
+from app.models import DailyPrice, Statement
 from tests.xbrl.test_three_statements import Seeder, x
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,10 +19,11 @@ M = 1_000_000
 FIRST_END = 2021 * 12 + 2
 STANDARDS = ("JP", "IFRS", "US")
 XBRL_STANDARD = {"JP": "JPGAAP", "IFRS": "IFRS", "US": "USGAAP", "REIT": "JPGAAP"}
-EXPECTED_MARK = {"JP": "", "IFRS": "I", "US": "S", "REIT": ""}
-SCALE = {"JP": 1, "IFRS": 2, "US": 3, "REIT": 1}
 FOREIGN_UNKNOWN = "外"
+STANDARD_MARK = {"JPGAAP": "", "IFRS": "I", "USGAAP": "S", "FOREIGN": FOREIGN_UNKNOWN}
+SCALE = {"JP": 1, "IFRS": 2, "US": 3, "REIT": 1}
 FOREIGN_KINDS = (("IFRS", "all"), ("IFRS", "last"), ("JP", "all"), ("IFRS", "none"))
+MISDOC_COVERAGE = ("all", "gap", "none")
 IRREGULAR = "変"
 LABELS = ("1Q", "2Q", "3Q", "FY")
 PREV_LABEL = {"1Q": None, "2Q": "1Q", "3Q": "2Q", "FY": "3Q"}
@@ -42,6 +43,14 @@ class Period:
     standard: str
     doc: str
     xbrl: bool
+
+    @property
+    def no(self) -> str:
+        return f"{self.code}-{self.end}-{self.label}"
+
+    @property
+    def wrong(self) -> bool:
+        return self.doc not in (self.standard, "Foreign")
 
     @property
     def period_end(self) -> date:
@@ -64,6 +73,10 @@ class Case:
     reit: bool = False
     switch: tuple[str, str, str] | None = None
     foreign: tuple[str, str] | None = None
+    base: str = "JP"
+    misdoc: tuple[str, str] | None = None
+    coverage: str = "all"
+    own: bool = False
 
     @property
     def switch_year(self) -> int:
@@ -87,7 +100,7 @@ def _standard(case: Case, year: int, label: str) -> str:
     if case.foreign is not None:
         return case.foreign[0]
     if case.switch is None:
-        return "JP"
+        return case.base
     before, after, at = case.switch
     if year != case.switch_year:
         return before if year < case.switch_year else after
@@ -101,9 +114,10 @@ def _periods(case: Case) -> list[Period]:
         start, end = end + 1, end + length
         for label, months in _labels(length, case.reit):
             std = _standard(case, year, label)
-            coverage = case.foreign[1] if case.foreign else "all"
-            xbrl = coverage == "all" or coverage == "last" and year == len(case.years) - 1
-            doc = "Foreign" if case.foreign else std
+            wrong = case.misdoc is not None and (year, label) == (case.switch_year, case.misdoc[0])
+            coverage = case.foreign[1] if case.foreign else case.coverage
+            xbrl = {"all": True, "last": year == len(case.years) - 1, "gap": not wrong, "none": False}[coverage]
+            doc = "Foreign" if case.foreign else case.misdoc[1] if wrong else std
             out.append(Period(case.code, year, label, _day(end), start, start + months - 1, std, doc, xbrl))
     return out
 
@@ -125,6 +139,13 @@ def _cases() -> list[Case]:
     cases += [Case("60100", (6, 6, 6, 12, 12, 12), frozenset(), reit=True)]
     cases += [Case(f"8{n:03d}0", years, _odd(1, years[1], 12), foreign=kind)
               for n, (years, kind) in enumerate(product(((12, 12, 12, 12), (12, 9, 12, 12)), FOREIGN_KINDS))]
+    misdocs = [(base, (label, doc), coverage) for base, doc in product(STANDARDS, STANDARDS) if base != doc
+               for label in LABELS for coverage in MISDOC_COVERAGE]
+    misdocs += [(base, (label, "Foreign"), "gap") for base in ("JP", "IFRS") for label in LABELS]
+    cases += [Case(f"4{n:03d}0", (12, 12, 12, 12), frozenset(), base=base, misdoc=misdoc, coverage=coverage)
+              for n, (base, misdoc, coverage) in enumerate(misdocs)]
+    cases += [Case(f"4{n:03d}0", (12, 12, 12, 12), frozenset(), base=base, misdoc=(label, doc), own=True)
+              for n, ((base, doc), label) in enumerate(product((("JP", "IFRS"), ("IFRS", "JP")), LABELS), 500)]
     return cases
 
 
@@ -134,19 +155,26 @@ def _seed(cases: list[Case]) -> dict[str, list[Period]]:
     fid = 50_000
     for code, hist in hists.items():
         s.stock(code, "印")
+        own = BY_CODE[code].own
         for p in filter(lambda p: p.xbrl, hist):
             fid += 1
             s.filing(fid, "tdnet", XBRL_PERIOD[p.label], p.period_end.isoformat(),
-                     f"{p.disclosed.isoformat()} 15:00:00", code=code, standard=XBRL_STANDARD[p.standard])
+                     f"{p.disclosed.isoformat()} 15:00:00", code=code, standard=XBRL_STANDARD[p.standard],
+                     doc_id=p.no if own else None)
             s.facts(fid, p.period_end.isoformat(), [x("Assets", "i", 10), x("LiabilitiesAndNetAssets", "i", 10)])
             s.facts(fid, p.period_end.isoformat(), [x("NetSales", "d", p.cum)],
                     start=(_day(p.start - 1) + timedelta(days=1)).isoformat())
+        for p in filter(lambda p: own and p.wrong, hist):
+            fid += 1
+            s.filing(fid, "edinet", XBRL_PERIOD[p.label], p.period_end.isoformat(),
+                     f"{(p.disclosed + timedelta(days=5)).isoformat()} 15:00:00", code=code,
+                     standard=XBRL_STANDARD[p.doc])
     s.close()
     with SessionLocal() as db:
         for code, hist in hists.items():
             for p in hist:
                 db.add(Statement(
-                    disclosure_no=f"{code}-{p.end}-{p.label}", code=code, disclosed_date=p.disclosed,
+                    disclosure_no=p.no, code=code, disclosed_date=p.disclosed,
                     disclosed_time="15:00", type_of_period=p.label,
                     type_of_document=f"{p.label}FinancialStatements_Consolidated_{p.doc}",
                     period_start=_day(p.start - 1) + timedelta(days=1), period_end=p.period_end,
@@ -154,6 +182,8 @@ def _seed(cases: list[Case]) -> dict[str, list[Period]]:
                     net_sales=p.cum, operating_profit=p.cum, ordinary_profit=p.cum, profit=p.cum, eps=p.cum,
                     is_revision=False,
                 ))
+                for day in (p.disclosed, p.disclosed + timedelta(days=1)):
+                    db.add(DailyPrice(code=code, date=day, close=100.0, adj_close=100.0, adj_factor=1.0))
         db.commit()
     return hists
 
@@ -161,21 +191,36 @@ def _seed(cases: list[Case]) -> dict[str, list[Period]]:
 CASES = _cases()
 BY_CODE = {c.code: c for c in CASES}
 SWITCHED = {c.code for c in CASES if c.switch is not None}
+MISDOC = {c.code for c in CASES if c.misdoc is not None}
+
+
+def _xbrl_standard(hist: list[Period], p: Period) -> str:
+    return XBRL_STANDARD[p.standard]
+
+
+def _summary_standard(hist: list[Period], p: Period) -> str:
+    if p.xbrl:
+        return XBRL_STANDARD[p.standard]
+    if p.doc != "Foreign":
+        return XBRL_STANDARD[p.doc]
+    filed = [q for q in hist if q.xbrl]
+    if not filed:
+        return "FOREIGN"
+    return XBRL_STANDARD[min(filed, key=lambda q: abs((q.period_end - p.period_end).days)).standard]
 
 
 def _expected(hist: list[Period], p: Period, summary: bool = True) -> str:
-    unknown = summary and p.doc == "Foreign" and not any(q.xbrl for q in hist)
-    std = FOREIGN_UNKNOWN if unknown else EXPECTED_MARK[p.standard]
-    return std + (IRREGULAR if p.year in BY_CODE[p.code].odd else "")
+    std = (_summary_standard if summary else _xbrl_standard)(hist, p)
+    return STANDARD_MARK[std] + (IRREGULAR if p.year in BY_CODE[p.code].odd else "")
 
 
 def _prev_quarter(hist: list[Period], p: Period) -> Period | None:
     return next((q for q in hist if q.year == p.year and q.label == PREV_LABEL[p.label]), None)
 
 
-def _mixed(hist: list[Period], p: Period | None) -> bool:
+def _mixed(hist: list[Period], p: Period | None, standard=_summary_standard) -> bool:
     q = None if p is None else _prev_quarter(hist, p)
-    return q is not None and XBRL_STANDARD[q.standard] != XBRL_STANDARD[p.standard]
+    return q is not None and standard(hist, q) != standard(hist, p)
 
 
 def _single(hist: list[Period], p: Period) -> float | None:
@@ -183,6 +228,13 @@ def _single(hist: list[Period], p: Period) -> float | None:
         return p.cum
     q = _prev_quarter(hist, p)
     return None if q is None or _mixed(hist, p) else p.cum - q.cum
+
+
+def _blanked_by_a_believed_document(case: Case) -> set[tuple[str, int, str]]:
+    if case.misdoc is None or case.own or case.coverage == "all" or case.misdoc[1] == "Foreign":
+        return set()
+    at = LABELS.index(case.misdoc[0])
+    return {(case.code, case.switch_year, label) for label in LABELS[max(at, 1):at + 2]}
 
 
 def _year_ago(hist: list[Period], p: Period) -> Period | None:
@@ -228,7 +280,7 @@ def _marks(pairs: set[tuple[str | None, bool]]) -> dict[tuple[str | None, bool],
 def details(client, hists) -> dict[tuple[str, str], dict]:
     out = {}
     for code, hist in hists.items():
-        for cur in hist[-1:] if code in SWITCHED else hist[-4:]:
+        for cur in hist[-1:] if code in SWITCHED | MISDOC else hist[-4:]:
             out[(code, cur.label)] = client.get(
                 f"/api/earnings/detail/{code}", params={"disclosure_no": f"{code}-{cur.end}-{cur.label}"}).json()
     return out
@@ -237,7 +289,7 @@ def details(client, hists) -> dict[tuple[str, str], dict]:
 @pytest.fixture(scope="module")
 def statements(client, hists) -> dict[str, tuple[dict[str, Period], list[dict]]]:
     out = {}
-    for code, hist in hists.items():
+    for code, hist in filter(lambda item: not BY_CODE[item[0]].own, hists.items()):
         at = {p.period_end.isoformat(): p for p in hist if p.xbrl}
         d = client.get(f"/api/stock/{code}/financials", params={"statement": "PL", "periods": 20}).json()
         tables = [d, *d["earlier"]]
@@ -321,16 +373,17 @@ def test_a_switch_quarter_shows_no_three_month_value_on_the_summary(hists, detai
             if depends and r["growth"] and any(r["growth"][k]["state"] != "na" for k in METRICS):
                 bad.append((code, label, p.year, p.label, "yoy", r["growth"]))
     assert bad[:20] == []
-    assert blanked == {(c.code, c.switch_year, c.switch[2]) for c in CASES if c.switch and c.switch[2] != "1Q"}
+    switched = {(c.code, c.switch_year, c.switch[2]) for c in CASES if c.switch and c.switch[2] != "1Q"}
+    assert blanked == switched.union(*map(_blanked_by_a_believed_document, CASES))
 
 
 def test_a_switch_quarter_and_the_quarter_after_it_show_no_qoq_on_the_list(client, hists) -> None:
-    days = sorted({p.disclosed for code in SWITCHED for p in hists[code] if p.year >= BY_CODE[code].switch_year})
+    days = sorted({p.disclosed for code in SWITCHED | MISDOC for p in hists[code] if p.year >= BY_CODE[code].switch_year})
     bad, checked = [], 0
     for day in days:
         rows = client.get("/api/earnings", params={"date": day.isoformat(), "today": day.isoformat()}).json()
         for r in rows.get("actuals") or []:
-            if r["code"] not in SWITCHED:
+            if r["code"] not in SWITCHED | MISDOC:
                 continue
             hist = hists[r["code"]]
             p = next(q for q in hist if q.disclosed == day)
@@ -356,7 +409,7 @@ def test_a_switch_quarter_shows_no_three_month_value_on_the_statements(hists, st
                 prev = _prev_quarter(hist, p)
                 near = prev is not None and prev.xbrl and (
                     QUARTER_GAP_DAYS[0] <= (p.period_end - prev.period_end).days <= QUARTER_GAP_DAYS[1])
-                mixed = near and _mixed(hist, p)
+                mixed = near and _mixed(hist, p, _xbrl_standard)
                 if p.label == "1Q":
                     want = p.cum * M
                 else:
@@ -364,3 +417,19 @@ def test_a_switch_quarter_shows_no_three_month_value_on_the_statements(hists, st
                 if (cell["quarter"], q["mixed_quarter"]) != (want, mixed):
                     bad.append((code, p.year, p.label, cell["quarter"], want, q["mixed_quarter"]))
     assert bad[:20] == []
+
+
+def test_the_chart_quarter_operating_profit_skips_only_a_quarter_whose_standard_changed(client, hists) -> None:
+    bad, checked = [], 0
+    for code in sorted(SWITCHED | MISDOC):
+        fund = client.get(f"/api/chart/{code}").json()["fund"]
+        steps = list(zip(fund["t"], fund["op_q"]))
+        for p in hists[code]:
+            day = (p.disclosed + timedelta(days=1)).isoformat()
+            got = [q for t, q in steps if t <= day][-1]
+            checked += 1
+            if got != _single(hists[code], p):
+                bad.append((code, p.year, p.label, got, _single(hists[code], p)))
+    assert checked > 1000
+    assert bad[:20] == []
+

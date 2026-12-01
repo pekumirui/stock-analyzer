@@ -1,5 +1,6 @@
 import json
 from bisect import bisect_right
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from math import log
 
@@ -763,9 +764,12 @@ FOREIGN_UNKNOWN = "FOREIGN"
 
 
 def accounting_standard(s: Statement) -> str | None:
+    filed = getattr(s, "xbrl_standard", None)
+    if filed:
+        return filed
     doc = s.type_of_document or ""
     if doc.endswith(FOREIGN_DOCUMENT):
-        return getattr(s, "foreign_standard", None) or FOREIGN_UNKNOWN
+        return FOREIGN_UNKNOWN
     return next((std for suffix, std in STANDARD_OF_DOCUMENT if doc.endswith(suffix)), None)
 
 
@@ -774,20 +778,23 @@ def standard_switched(prev: Statement, s: Statement) -> bool:
     return None not in (before, after) and before != after
 
 
-def attach_foreign_standards(db: Session, stmts: list[Statement]) -> None:
-    foreign = [s for s in stmts if (s.type_of_document or "").endswith(FOREIGN_DOCUMENT) and s.period_end]
-    if not foreign:
+def attach_standards(db: Session, stmts) -> None:
+    targets = [s for s in stmts if s.period_end and "FinancialStatements" in (s.type_of_document or "")]
+    if not targets:
         return
-    filings = (db.query(XbrlFiling.code, XbrlFiling.doc_id, XbrlFiling.fiscal_year_end, XbrlFiling.submitted_at,
-                        XbrlFiling.accounting_standard)
-               .filter(XbrlFiling.code.in_({s.code for s in foreign}), XbrlFiling.parse_status == "parsed",
-                       XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
-               .order_by(XbrlFiling.submitted_at.desc()).all())
-    for s in foreign:
-        own = [f for f in filings if f.code == s.code]
+    filings = defaultdict(list)
+    for f in (db.query(XbrlFiling.code, XbrlFiling.doc_id, XbrlFiling.fiscal_year_end, XbrlFiling.accounting_standard)
+              .filter(XbrlFiling.code.in_({s.code for s in targets}), XbrlFiling.parse_status == "parsed",
+                      XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
+              .order_by(XbrlFiling.submitted_at.desc())):
+        filings[f.code].append(f)
+    for s in targets:
+        foreign = s.type_of_document.endswith(FOREIGN_DOCUMENT)
+        own = [f for f in filings[s.code]
+               if foreign or f.doc_id[-14:] == s.disclosure_no or f.fiscal_year_end == s.period_end]
         if own:
-            s.foreign_standard = min(own, key=lambda f: ((f.doc_id or "")[-14:] != s.disclosure_no,
-                                                         abs((f.fiscal_year_end - s.period_end).days))).accounting_standard
+            s.xbrl_standard = min(own, key=lambda f: (f.doc_id[-14:] != s.disclosure_no,
+                                                      abs((f.fiscal_year_end - s.period_end).days))).accounting_standard
 
 
 def qoq_map(hist: list[Statement], stmt: Statement, tol_days: int) -> dict | None:
@@ -1011,7 +1018,7 @@ def earnings_detail(db: Session, stmt: Statement) -> dict:
     hist = statement_history(db, stmt.code, stmt.disclosed_date,
                              366 * (EP["cum_history_years"] + 1))
     attach_gross_profit(db, hist if stmt in hist else [*hist, stmt])
-    attach_foreign_standards(db, hist if stmt in hist else [*hist, stmt])
+    attach_standards(db, hist if stmt in hist else [*hist, stmt])
     stmt = current_statement(hist, stmt)
     odd = frozenset(end for _, end in company_irregular_years(db, stmt.code))
     cum = cumulative_rows(hist, stmt, EP["cum_history_years"], tol, odd)
@@ -1034,6 +1041,7 @@ def quarter_summary(db: Session, stmt: Statement, hist: list[Statement] | None =
     if hist is None:
         hist = statement_history(db, stmt.code, stmt.disclosed_date, EP["list_history_days"])
         attach_gross_profit(db, hist if stmt in hist else [*hist, stmt])
+        attach_standards(db, hist if stmt in hist else [*hist, stmt])
     stmt = current_statement(hist, stmt)
 
     cum = metrics(stmt)
