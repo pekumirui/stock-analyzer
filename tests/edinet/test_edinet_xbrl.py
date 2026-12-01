@@ -5,6 +5,7 @@ import sys
 import zipfile
 from datetime import date, datetime
 from decimal import Decimal
+from itertools import product
 
 
 from sqlalchemy import delete
@@ -128,7 +129,6 @@ def test_keep_fact() -> None:
     assert keep_fact(fact(), ctx("current"))
     assert keep_fact(fact(), ctx("current", {"jppfs_cor:ConsolidatedOrNonConsolidatedAxis":
                                              "jppfs_cor:NonConsolidatedMember"}))
-    assert not keep_fact(fact(), ctx("prior1"))
     assert keep_fact(fact(), ctx("current", {"jpcrp_cor:OperatingSegmentsAxis": "x:AutoMember"}))
     assert not keep_fact(fact(), ctx("current", {"jppfs_cor:ComponentsOfEquityAxis": "x:CapitalStockMember"}))
     name = ParsedFact(namespace_uri="u", namespace_key="jpcrp_cor", local_name="NameMajorShareholders",
@@ -154,6 +154,28 @@ def test_keep_fact() -> None:
                                             "jpcrp_cor:OrdinaryShareMember"}))
     assert keep_fact(fact("jpdei_cor"), ctx(None))
     assert not keep_fact(fact(), None)
+
+
+def test_keep_fact_outside_the_current_period_keeps_only_consolidated_statement_numbers() -> None:
+    dims = {
+        "none": {},
+        "non_consolidated": {"jppfs_cor:ConsolidatedOrNonConsolidatedAxis": "jppfs_cor:NonConsolidatedMember"},
+        "consolidated": {"jppfs_cor:ConsolidatedOrNonConsolidatedAxis": "jppfs_cor:ConsolidatedMember"},
+        "segment": {"jpcrp_cor:OperatingSegmentsAxis": "x:AutoMember"},
+        "equity": {"jppfs_cor:ComponentsOfEquityAxis": "x:CapitalStockMember"},
+    }
+    statement_ns = {"jppfs_cor", "jpigp_cor", "jpcrp030000-asr_E00001-000"}
+    checked = 0
+    for ns, relative, dim, numeric in product([*statement_ns, "jpcrp_cor"], ("prior1", "prior2", None), dims,
+                                              (True, False)):
+        ctx = ParsedContext(context_ref="c", period_type="duration", start_date=None, end_date=date(2024, 3, 31),
+                            is_consolidated=1, relative_period=relative, dimensions=dims[dim])
+        fact = ParsedFact(namespace_uri="u", namespace_key=ns, local_name="NetSales", context_ref="c",
+                          unit="JPY" if numeric else None, scale=6, value_num=Decimal(1) if numeric else None,
+                          value_text=None if numeric else "x", is_nil=False, is_numeric=numeric)
+        assert keep_fact(fact, ctx) == (ns in statement_ns and dim == "none" and numeric), (ns, relative, dim, numeric)
+        checked += 1
+    assert checked == 4 * 3 * 5 * 2
 
 
 def test_ingest_normalize_and_skip() -> None:
@@ -182,7 +204,7 @@ def test_ingest_normalize_and_skip() -> None:
         assert _value(db, f.id, "net_sales") == Decimal("200000000")
         assert _value(db, f.id, "total_assets") == Decimal("1000000000")
         refs = {c.context_ref for c in db.query(XbrlContext).filter_by(filing_id=f.id)}
-        assert "PriorYearDuration" not in refs and "FilingDateInstant" in refs
+        assert {"PriorYearDuration", "FilingDateInstant"} <= refs
         assert [d.doc_id for d in pending_documents(db)] == ["S100FAIL"]
         assert [d.doc_id for d in pending_documents(db, reparse=True)] == ["S100AAAA", "S100FAIL"]
         assert xbrl_points(db, "72030", date(2026, 1, 1)) == []

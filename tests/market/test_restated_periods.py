@@ -1,14 +1,23 @@
 from __future__ import annotations
 
+import io
+import zipfile
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from itertools import chain, combinations, product
 
 import pytest
+from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import DailyPrice, Statement
+from app.edinet import xbrl as edinet_xbrl
+from app.market.analytics import restating_doc_ids
+from app.models import DailyPrice, EdinetDocument, Statement, XbrlFiling
+from app.xbrl import store
+from app.xbrl.context import ParsedContext, assign_relative_periods
 from app.xbrl.mappings import apply_mappings
+from app.xbrl.parser import ParsedFact, ParsedPackage
 from tests.xbrl.test_three_statements import Seeder
 
 M = 1_000_000
@@ -17,6 +26,7 @@ N = {label: n for n, label in enumerate(LABELS, 1)}
 XBRL_PERIOD = {"1Q": "Q1", "2Q": "Q2", "3Q": "Q3", "FY": "FY"}
 FIRST_YEAR = 2023
 SOURCES = ("tdnet", "tdnet_pdf")
+EDINET_LAG = timedelta(days=10)
 CF_LABELS = ("2Q", "FY")
 JP, IFRS = "JPGAAP", "IFRS"
 MARK = {JP: "J", IFRS: "I"}
@@ -30,6 +40,22 @@ ELEMENTS = {
         "cash": ("jppfs_cor", "CashAndCashEquivalents"),
     },
     ("tdnet", IFRS): {
+        "sales": ("jpigp_cor", "RevenueIFRS"), "op": ("jpigp_cor", "OperatingProfitLossIFRS"),
+        "profit": ("jpigp_cor", "ProfitLossAttributableToOwnersOfParentIFRS"),
+        "assets": ("jpigp_cor", "AssetsIFRS"), "liabilities": ("jpigp_cor", "LiabilitiesIFRS"),
+        "equity": ("jpigp_cor", "EquityIFRS"), "total": ("jpigp_cor", "LiabilitiesAndEquityIFRS"),
+        "cfo": ("jpigp_cor", "NetCashProvidedByUsedInOperatingActivitiesIFRS"),
+        "cash": ("jpigp_cor", "CashAndCashEquivalentsIFRS"),
+    },
+    ("edinet", JP): {
+        "sales": ("jppfs_cor", "NetSales"), "op": ("jppfs_cor", "OperatingIncome"),
+        "profit": ("jppfs_cor", "ProfitLossAttributableToOwnersOfParent"),
+        "assets": ("jppfs_cor", "Assets"), "liabilities": ("jppfs_cor", "Liabilities"),
+        "equity": ("jppfs_cor", "NetAssets"), "total": ("jppfs_cor", "LiabilitiesAndNetAssets"),
+        "cfo": ("jppfs_cor", "NetCashProvidedByUsedInOperatingActivities"),
+        "cash": ("jppfs_cor", "CashAndCashEquivalents"),
+    },
+    ("edinet", IFRS): {
         "sales": ("jpigp_cor", "RevenueIFRS"), "op": ("jpigp_cor", "OperatingProfitLossIFRS"),
         "profit": ("jpigp_cor", "ProfitLossAttributableToOwnersOfParentIFRS"),
         "assets": ("jpigp_cor", "AssetsIFRS"), "liabilities": ("jpigp_cor", "LiabilitiesIFRS"),
@@ -109,6 +135,9 @@ class Case:
     def exists(self, r: Report | None) -> bool:
         return r is not None and r in self.reports
 
+    def out(self, r: Report) -> date:
+        return r.disclosed + EDINET_LAG if self.source == "edinet" else r.disclosed
+
 
 def printed_prior(period: Report, by: Report) -> int:
     return 3000 + 100 * period.year + 10 * N[period.label] + N[by.label]
@@ -118,8 +147,10 @@ def _subsets() -> list[frozenset[str]]:
     return [frozenset(c) for c in chain.from_iterable(combinations(LABELS, n) for n in range(len(LABELS) + 1))]
 
 
+EDINET_LATER = (frozenset(), frozenset(LABELS))
 CASES = [Case(f"9{n:03d}0", switch, later, source)
-         for n, (switch, later, source) in enumerate(product(LABELS, _subsets(), SOURCES))]
+         for n, (switch, later, source) in enumerate([*product(LABELS, _subsets(), SOURCES),
+                                                      *product(LABELS, EDINET_LATER, ("edinet",))])]
 SPLIT = Case("80000", "1Q", frozenset({"1Q"}), "tdnet")
 SPLIT_DAY = date(FIRST_YEAR + 1, 4, 1)
 EPS = ("jpigp_cor", "BasicEarningsLossPerShareIFRS")
@@ -128,7 +159,7 @@ EPS = ("jpigp_cor", "BasicEarningsLossPerShareIFRS")
 def summary_value(case: Case, r: Report, upto: date) -> tuple[int, str]:
     restater = Report(r.year + 1, r.label)
     if (case.standard(r) == JP and case.exists(restater) and case.standard(restater) == IFRS
-            and restater.disclosed <= upto):
+            and case.out(restater) <= upto):
         return printed_prior(r, restater), IFRS
     return case.own(r), case.standard(r)
 
@@ -204,14 +235,84 @@ def _statements(s: Seeder, fid: int, names: dict[str, tuple[str, str]], r: Repor
                 relative=relative)
 
 
-def _seed() -> None:
+def _edinet_package(names: dict[str, tuple[str, str]], r: Report, own: int, standard: str, *,
+                    prior: bool) -> ParsedPackage:
+    contexts: dict[tuple[date | None, date], ParsedContext] = {}
+    facts: list[ParsedFact] = []
+
+    def add(name: tuple[str, str], start: date | None, end: date, value: float) -> None:
+        if (start, end) not in contexts:
+            contexts[(start, end)] = ParsedContext(f"C{len(contexts)}", "duration" if start else "instant", start, end,
+                                                   1, None)
+        facts.append(ParsedFact(f"uri:{name[0]}", *name, contexts[(start, end)].context_ref, "JPY", None,
+                                Decimal(str(value)), None, False, True))
+
+    columns = [(r, own)] + ([(r.year_ago, printed_prior(r.year_ago, r))] if prior else [])
+    for period, v in columns:
+        for key, scale in (("sales", 2), ("op", 1), ("profit", 0.5)):
+            add(names[key], period.start, period.end, scale * v * M)
+        if r.label in CF_LABELS:
+            add(names["cfo"], period.start, period.end, 3 * v * M)
+            add(names["cash"], None, period.end, 7 * v * M)
+    year_end = Report(r.year - 1, "FY")
+    balance = [(r.end, own)] + ([(year_end.end, printed_prior(year_end, r))] if prior else [])
+    for end, v in balance:
+        for key, scale in (("assets", 5), ("liabilities", 2), ("equity", 3), ("total", 5)):
+            add(names[key], None, end, scale * v * M)
+    filed = ParsedContext("FilingDateInstant", "instant", None, r.disclosed + EDINET_LAG, 1, None)
+    facts.append(ParsedFact("uri:jpdei_cor", "jpdei_cor", "AccountingStandardsDEI", filed.context_ref, None, None, None,
+                            "IFRS" if standard == IFRS else "Japan GAAP", False, False))
+    found = [*contexts.values(), filed]
+    assign_relative_periods(found, r.end)
+    return ParsedPackage(found, facts, {}, [], r.end, [])
+
+
+def _edinet_document(doc_id: str, code: str, r: Report, case: Case) -> EdinetDocument:
+    submitted = datetime.combine(case.out(r), datetime.min.time()).replace(hour=15)
+    quarterly = r.label != "FY"
+    return EdinetDocument(
+        file_date=submitted.date(), seq_number=1, doc_id=doc_id, code=code, doc_type_code="140" if quarterly else "120",
+        doc_description=f"四半期報告書－第1期第{N[r.label]}四半期" if quarterly else "有価証券報告書－第1期",
+        submit_datetime=submitted, withdrawal_status="0", doc_info_edit_status="0", disclosure_status="0",
+        xbrl_flag=True,
+    )
+
+
+class _Archive:
+    content = b""
+
+    def download(self, doc_id: str, file_type: int) -> _Archive:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("XBRL/PublicDoc/x.htm", doc_id)
+        self.content = buf.getvalue()
+        return self
+
+
+def _ingest_edinet(packages: dict[str, ParsedPackage], docs: list[EdinetDocument], archive) -> None:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("EDINET_ARCHIVE_DIR", str(archive))
+        patch.setattr(store, "parse_zip", lambda *a, doc_id, **k: packages[doc_id])
+        with SessionLocal() as db:
+            got = edinet_xbrl.run(db, _Archive(), docs)
+    assert got["parsed"] == len(docs)
+
+
+def _seed(archive) -> None:
     s = Seeder()
     fid = 70_000
+    packages: dict[str, ParsedPackage] = {}
+    docs: list[EdinetDocument] = []
     for case in [*CASES, SPLIT]:
         s.stock(case.code, "組替")
         for r in case.reports:
             fid += 1
             standard = case.standard(r)
+            if case.source == "edinet":
+                packages[f"E{fid}"] = _edinet_package(ELEMENTS[(case.source, standard)], r, case.own(r), standard,
+                                                      prior=r.year > 0)
+                docs.append(_edinet_document(f"E{fid}", case.code, r, case))
+                continue
             s.filing(fid, case.source, XBRL_PERIOD[r.label], r.end.isoformat(), f"{r.disclosed.isoformat()} 15:00:00",
                      code=case.code, standard=standard)
             _statements(s, fid, ELEMENTS[(case.source, standard)], r, case.own(r), prior=r.year > 0)
@@ -228,6 +329,8 @@ def _seed() -> None:
     s.close()
     with SessionLocal() as db:
         apply_mappings(db)
+    _ingest_edinet(packages, docs, archive)
+    with SessionLocal() as db:
         for case in [*CASES, SPLIT]:
             for r in case.reports:
                 value = case.own(r) * M
@@ -250,12 +353,12 @@ def _seed() -> None:
 
 
 @pytest.fixture(scope="module")
-def client(_fresh_db_per_file):
+def client(_fresh_db_per_file, tmp_path_factory):
     from fastapi.testclient import TestClient
 
     from app.main import app
 
-    _seed()
+    _seed(tmp_path_factory.mktemp("edinet-archive"))
     with TestClient(app) as c:
         yield c
 
@@ -367,3 +470,14 @@ def test_a_split_before_the_later_report_is_not_applied_twice_to_its_eps(client)
     assert first.disclosed < SPLIT_DAY < second.disclosed
     assert got[first.disclosed.isoformat()] == printed_prior(first, second) / 100
     assert got[second.disclosed.isoformat()] == SPLIT.own(second) / 100
+
+
+def test_the_reparse_picks_the_edinet_reports_a_year_after_a_period_in_another_standard(client) -> None:
+    with SessionLocal() as db:
+        doc = {(code, end): doc_id for code, end, doc_id in db.execute(
+            select(XbrlFiling.code, XbrlFiling.fiscal_year_end, XbrlFiling.doc_id).where(XbrlFiling.source == "edinet"))}
+        got = restating_doc_ids(db, "edinet")
+    want = {doc[(case.code, r.end)] for case in CASES for r in case.reports if (case.code, r.end) in doc
+            and case.exists(r.year_ago) and case.standard(r.year_ago) != case.standard(r)}
+    assert len(doc) > len(want) > 0
+    assert got == want
