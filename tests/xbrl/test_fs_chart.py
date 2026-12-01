@@ -8,10 +8,11 @@ from app.xbrl.fs_chart import chart_series
 M = 1_000_000
 
 
-def col(end: str, pt: str, values: dict[str, float], consolidated: bool = True) -> SimpleNamespace:
+def col(end: str, pt: str, values: dict[str, float], consolidated: bool = True,
+        standard: str | None = "JPGAAP") -> SimpleNamespace:
     day = date.fromisoformat(end)
     return SimpleNamespace(primary=SimpleNamespace(period_type=pt, period_end=day), period_end=day,
-                           values={k: v * M for k, v in values.items()}, consolidated=consolidated)
+                           values={k: v * M for k, v in values.items()}, consolidated=consolidated, standard=standard)
 
 
 def test_pl_quarter_is_cumulative_minus_previous_quarter():
@@ -40,6 +41,13 @@ def test_pl_quarter_is_blank_without_the_previous_quarter():
 def test_pl_quarter_is_blank_across_consolidation_change():
     run = [col("2025-06-30", "Q1", {"NetSales": 100}, consolidated=False), col("2025-09-30", "Q2", {"NetSales": 250})]
     assert chart_series(run, run, "PL", {})["quarter"]["net_sales"] == [100 * M, None]
+
+
+def test_pl_quarter_is_blank_across_standard_change():
+    run = [col("2025-03-31", "Q1", {"NetSales": 100}), col("2025-06-30", "Q2", {"NetSales": 250}),
+           col("2025-09-30", "Q3", {"NetSales": 390}, standard="IFRS"),
+           col("2025-12-31", "FY", {"NetSales": 520}, standard="IFRS")]
+    assert chart_series(run, run, "PL", {})["quarter"]["net_sales"] == [100 * M, 150 * M, None, 130 * M]
 
 
 def test_net_income_prefers_owners_of_parent_and_falls_back_to_profit_loss():

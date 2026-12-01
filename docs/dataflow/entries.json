@@ -547,7 +547,8 @@
     "earnings_events": "R",
     "monthly_publications": "R",
     "statements": "R",
-    "stocks": "R"
+    "stocks": "R",
+    "xbrl_filings": "R"
    },
    "calls": []
   },
@@ -726,6 +727,7 @@
    "kind": "api",
    "domain": "xbrl",
    "rw": {
+    "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",
     "xbrl_elements": "R",
