@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -21,6 +22,7 @@ from tools.prodslice.plan import PLAN, PROD_USER_VERSION, ByCode, ChildOf, UsedB
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMAND = ROOT / "deploy" / "prod_ro_command.sh"
+RUNNER = ROOT / "deploy" / "prod_ro_run.sh"
 PROD_RO_SH = ROOT / "deploy" / "prod_ro.sh"
 KEYS = ROOT / "deploy" / "ssh" / "prod_ro_authorized_keys"
 PYTHON = Path(sys.executable)
@@ -208,11 +210,198 @@ def test_command_get_forwards_one_api_get(src_db: Path, upstream: str):
     "", "sh", "slice", "slice 6857;id", "slice 6857 7203", "slice $(id)", "get /etc/passwd",
     "get /api/../app", "get /api/x;id", "get /api/x|id", "get http://example.com/api/x", "rm -rf /",
     "get /api/" + "a" * 2100,
+    "run", f"run {'a' * 40}", "run HEAD tools/x.py", f"run {'a' * 39} tools/x.py", f"run {'A' * 40} tools/x.py",
+    f"run {'a' * 40} ../x.py", f"run {'a' * 40} /etc/x.py", f"run {'a' * 40} tools/../../x.py",
+    f"run {'a' * 40} tools/x.sh", f"run {'a' * 40} -c.py", f"run {'a' * 40} tools/x.py extra",
+    f"run {'a' * 40} tools/x.py;id",
 ])
 def test_command_rejects_anything_else(src_db: Path, original: str):
     proc = _command(original, src_db)
     assert proc.returncode == 2, (original, proc.stdout, proc.stderr)
     assert proc.stdout == b""
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.fixture
+def script_repo(tmp_path: Path, upstream: str) -> tuple[Path, str]:
+    repo = tmp_path / "repo"
+    (repo / "tools").mkdir(parents=True)
+    _git(repo, "init", "-q")
+    (repo / "tools" / "probe.py").write_text(PROBE.replace("LIVE_PORT", upstream.rsplit(":", 1)[1]), encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "probe")
+    return repo, _git(repo, "rev-parse", "HEAD")
+
+
+PROBE = """
+import json, os, socket, sqlite3
+db = os.environ["PROD_RO_DB"]
+here = os.path.dirname(db)
+
+
+def blocked(action):
+    try:
+        action()
+    except Exception as e:
+        return type(e).__name__
+    return None
+
+
+from sqlalchemy import create_engine
+print(json.dumps({
+    "rows": sqlite3.connect(f"file:{db}?mode=ro", uri=True).execute("SELECT count(*) FROM t").fetchone()[0],
+    "engine_rows": create_engine(os.environ["DATABASE_URL"]).connect().exec_driver_sql("SELECT count(*) FROM t").scalar(),
+    "uid": os.getuid(),
+    "cwd": os.getcwd(),
+    "listing": sorted(os.listdir(here)),
+    "data": open(os.path.join(here, "data", "a.txt")).read(),
+    "write": blocked(lambda: sqlite3.connect(db).execute("INSERT INTO t VALUES (9)")),
+    "secret": blocked(lambda: open(os.path.join(here, ".env")).read()),
+    "sibling": blocked(lambda: os.listdir(os.path.join(here, "app"))),
+    "network": blocked(lambda: socket.create_connection(("127.0.0.1", LIVE_PORT), 2)),
+    "source_write": blocked(lambda: open("/tmp/src/x", "w")),
+    "scratch": blocked(lambda: open("/tmp/scratch", "w").write("ok")),
+    "oom_score_adj": int(open("/proc/self/oom_score_adj").read()),
+}), flush=True)
+"""
+
+
+def _run(repo: Path, original: str, runner: str) -> subprocess.CompletedProcess:
+    env = {**os.environ, "SSH_ORIGINAL_COMMAND": original, "PROD_RO_APP_DIR": str(repo), "PROD_RO_RUNNER": runner}
+    return subprocess.run(["bash", str(COMMAND)], capture_output=True, text=True, env=env, check=False)
+
+
+def test_command_run_hands_the_committed_tree_to_the_runner(script_repo, tmp_path: Path):
+    repo, sha = script_repo
+    committed = (repo / "tools" / "probe.py").read_text(encoding="utf-8")
+    (repo / "tools" / "probe.py").write_text("uncommitted\n", encoding="utf-8")
+    runner = tmp_path / "runner"
+    seen = tmp_path / "seen"
+    runner.write_text(f'#!/bin/sh\necho "$1" > {seen}\ncat "$1/$2"\nstat -c %a "$1/.."\n', encoding="utf-8")
+    runner.chmod(0o755)
+    proc = _run(repo, f"run {sha} tools/probe.py", str(runner))
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == committed + "755\n"
+    assert not Path(seen.read_text().strip()).exists()
+    assert _git(repo, "status", "--porcelain") == "M tools/probe.py"
+    missing = _run(repo, f"run {sha} tools/absent.py", str(runner))
+    assert missing.returncode == 2 and missing.stdout == ""
+
+
+def test_runner_asks_systemd_for_the_sandbox(tmp_path: Path):
+    prod = tmp_path / "prod"
+    venv = prod / ".venv"
+    for d in (prod / "data", prod / "app", venv / "bin", tmp_path / "src"):
+        d.mkdir(parents=True)
+    for name in ("stock.db", "stock.db-wal", "stock.db-shm", ".env", ".mcp-oauth.json"):
+        (prod / name).write_text("")
+    (tmp_path / "src" / "x.py").write_text("")
+    log = tmp_path / "args"
+    for tool, body in (("systemd-run", f'printf "%s\\n" "$@" > {log}\n'), ("systemctl", "")):
+        fake = tmp_path / tool
+        fake.write_text("#!/bin/sh\n" + body)
+        fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "PROD_RO_DB": str(prod / "stock.db"),
+           "PROD_RO_PYTHON": str(venv / "bin" / "python")}
+    proc = subprocess.run(["bash", str(RUNNER), str(tmp_path / "src"), "x.py"], capture_output=True, text=True,
+                          env=env, check=False)
+    assert proc.returncode == 0, proc.stderr
+    args = log.read_text().splitlines()
+    props = {args[i + 1] for i, a in enumerate(args) if a == "-p"}
+    assert {"DynamicUser=yes", "PrivateNetwork=yes", "ProtectHome=tmpfs", "OOMScoreAdjust=1000",
+            "RuntimeMaxSec=2h", "CapabilityBoundingSet=", f"BindReadOnlyPaths={prod}",
+            f"BindReadOnlyPaths={tmp_path / 'src'}:/tmp/src"} <= props
+    assert not any(p.startswith(("BindPaths=", "ReadWritePaths=", "MemoryMax=")) for p in props)
+    hidden = {p.split("=", 1)[1] for p in props if p.startswith("InaccessiblePaths=")}
+    assert hidden == {str(prod / ".env"), str(prod / ".mcp-oauth.json"), str(prod / "app")}
+    assert args[-3:] == [str(venv / "bin" / "python"), "-u", "/tmp/src/x.py"]
+    assert subprocess.run(["bash", str(RUNNER), str(tmp_path / "src"), "absent.py"], capture_output=True,
+                          env=env, check=False).returncode == 2
+    sudoers = (ROOT / "deploy" / "sudoers").read_text(encoding="utf-8")
+    assert "stock ALL=(root) NOPASSWD: /home/stock/stock-analyzer/deploy/prod_ro_run.sh\n" in sudoers
+    assert os.access(RUNNER, os.X_OK)
+
+
+def test_deploy_leaves_venv_and_db_group_readable_despite_its_umask(tmp_path: Path):
+    update = (ROOT / "deploy" / "update.sh").read_text(encoding="utf-8")
+    func = "let_group_read_for_prod_run() {" + update.split("let_group_read_for_prod_run() {")[1].split("\n}\n")[0] + "\n}\n"
+    assert update.index("umask 077") < update.index("pip install -r requirements.txt") \
+        < update.index("jobs/migrate.py") < update.index("\nlet_group_read_for_prod_run\n")
+    app = tmp_path / "app"
+    setup = (f"umask 077; mkdir -p {app}/.venv/bin {app}/.venv/lib/pkg; touch {app}/.venv/bin/python "
+             f"{app}/.venv/lib/pkg/m.py {app}/stock.db {app}/stock.db-wal {app}/.env; chmod 700 {app}/.venv/bin/python; ")
+    subprocess.run(["bash", "-c", f"set -euo pipefail; {setup}{func}APP_DIR={app} let_group_read_for_prod_run"],
+                   check=True)
+    modes = {p.relative_to(app).as_posix(): stat.S_IMODE(p.stat().st_mode) for p in [app, *app.rglob("*")]}
+    assert modes == {".": 0o750, ".venv": 0o750, ".venv/bin": 0o750, ".venv/bin/python": 0o750, ".venv/lib": 0o750,
+                     ".venv/lib/pkg": 0o750, ".venv/lib/pkg/m.py": 0o640, "stock.db": 0o640, "stock.db-wal": 0o640,
+                     ".env": 0o600}
+
+
+def _can_sandbox() -> bool:
+    if not (shutil.which("sudo") and shutil.which("systemd-run")):
+        return False
+    probe = ["sudo", "-n", "systemd-run", "--quiet", "--wait", "--pipe", "-p", "DynamicUser=yes", "true"]
+    return subprocess.run(probe, capture_output=True, check=False).returncode == 0
+
+
+@pytest.mark.skipif(not _can_sandbox(), reason="sudo と systemd-run が要る")
+def test_sandboxed_script_reads_the_live_db_and_can_do_nothing_else(script_repo, tmp_path: Path):
+    repo, sha = script_repo
+    prod = tmp_path / "prod"
+    (prod / "data").mkdir(parents=True)
+    (prod / "app").mkdir()
+    (prod / "data" / "a.txt").write_text("shared")
+    (prod / ".env").write_text("SECRET=1\n")
+    (prod / ".env").chmod(0o664)
+    db = prod / "stock.db"
+    writer = sqlite3.connect(db)
+    writer.execute("PRAGMA journal_mode=WAL")
+    writer.execute("CREATE TABLE t (x)")
+    writer.execute("INSERT INTO t VALUES (1)")
+    writer.commit()
+    db.chmod(0o664)
+    for p in (tmp_path, prod, prod / "data"):
+        p.chmod(0o755)
+    runner = (f"sudo -n env PROD_RO_DB={db} PROD_RO_PYTHON={PYTHON} bash {RUNNER}")
+    try:
+        procs = [subprocess.Popen(["bash", str(COMMAND)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  env={**os.environ, "SSH_ORIGINAL_COMMAND": f"run {sha} tools/probe.py",
+                                       "PROD_RO_APP_DIR": str(repo), "PROD_RO_RUNNER": runner}) for _ in range(2)]
+        outs = [p.communicate(timeout=120) for p in procs]
+        rows_after = writer.execute("SELECT count(*) FROM t").fetchone()[0]
+    finally:
+        writer.close()
+    assert [p.returncode for p in procs] == [0, 0], outs
+    assert outs[0][0].replace(str(json.loads(outs[0][0])["uid"]), "U") \
+        == outs[1][0].replace(str(json.loads(outs[1][0])["uid"]), "U")
+    got = json.loads(outs[0][0])
+    assert got.pop("uid") not in (0, os.getuid())
+    assert got == {
+        "oom_score_adj": 1000,
+        "rows": 1, "engine_rows": 1, "cwd": "/tmp/src",
+        "listing": [".env", "app", "data", "stock.db", "stock.db-shm", "stock.db-wal"], "data": "shared",
+        "write": "OperationalError", "secret": "PermissionError", "sibling": "PermissionError",
+        "network": "ConnectionRefusedError", "source_write": "OSError", "scratch": None,
+    }
+    assert rows_after == 1
+
+
+def test_client_refuses_commits_the_server_cannot_fetch(script_repo, monkeypatch):
+    from tools.prodslice import run as runner
+
+    repo, sha = script_repo
+    monkeypatch.chdir(repo)
+    with pytest.raises(SystemExit, match="push"):
+        runner.resolve_pushed_commit("HEAD", "tools/probe.py")
+    with pytest.raises(SystemExit, match="absent.py"):
+        runner.resolve_pushed_commit("HEAD", "tools/absent.py")
+    _git(repo, "update-ref", "refs/remotes/origin/x", sha)
+    assert runner.resolve_pushed_commit("HEAD", "tools/probe.py") == sha
 
 
 def _prod_ro(func: str, env: dict) -> subprocess.CompletedProcess:

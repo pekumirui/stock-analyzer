@@ -98,7 +98,9 @@ jobs:
 
       # tests/ops/test_monitoring.py が実物の vmalert-tool / Alertmanager / VictoriaMetrics を動かす。
       # 永続ランナーなので binaries.txt のハッシュごとに一度だけ落とす。GitHub ホストでは cache に置く。
-      - uses: actions/cache@v4
+      # 保存は取得の直後。ジョブの成否を待つと、ほかの shard が落ちたときに保存されない。
+      - id: monitoring-cache
+        uses: actions/cache/restore@v4
         if: runner.environment == 'github-hosted'
         with:
           path: ~/.cache/stock-analyzer-monitoring
@@ -113,6 +115,12 @@ jobs:
             bash deploy/monitoring/fetch.sh "$dir"
           fi
           echo "MONITORING_BIN_DIR=$dir" >> "$GITHUB_ENV"
+
+      - uses: actions/cache/save@v4
+        if: runner.environment == 'github-hosted' && steps.monitoring-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/stock-analyzer-monitoring
+          key: ${{ steps.monitoring-cache.outputs.cache-primary-key }}
 
       - name: Test
         env:
