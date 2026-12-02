@@ -1,3 +1,4 @@
+import gc
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
@@ -118,3 +119,6 @@ def public_monthly_detail(code: str, request: Request, db: Session = Depends(get
         except ApiError:
             continue
     return HTMLResponse(version_static_urls(detail_html(request, issuer, tables)))
+
+
+gc.freeze()
