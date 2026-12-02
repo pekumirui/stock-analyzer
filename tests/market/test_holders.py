@@ -269,6 +269,24 @@ def test_holder_page_query_count_is_bounded(c) -> None:
     assert n["q"] < 20
 
 
+def test_holder_page_shows_commit_after_previous_request(c) -> None:
+    _seed()
+    url = "/api/holders/E09096?today=2026-10-29"
+    before = c.get(url)
+    assert c.get(url).content == before.content
+    assert "77770" not in [x["code"] for x in before.json()["holdings"]]
+    db = SessionLocal()
+    try:
+        db.add(Stock(code="77770", name="後から工業", market="プライム", sector33="機械"))
+        db.add(_rep("S100LATE", filer_edinet_code="E09096", filer_name="ブラックロック・ジャパン株式会社",
+                    code="77770", issuer_name="後から工業", obligation_date=D("2026-10-27"),
+                    file_date=D("2026-10-28"), holding_ratio=0.07, shares_held=500))
+        db.add(_h("S100LATE", shares_held=500, holding_ratio=0.07))
+        db.commit()
+    finally:
+        db.close()
+    assert "77770" in [x["code"] for x in c.get(url).json()["holdings"]]
+
 def test_spa_holders_tab() -> None:
     html = (ROOT / "static/index.html").read_text(encoding="utf-8")
     tabs = (ROOT / "static/js/tabs.js").read_text(encoding="utf-8")
