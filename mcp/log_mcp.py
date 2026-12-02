@@ -2072,6 +2072,15 @@ def tool_financial_statements(args: dict[str, Any]) -> str:
     return earnings_tools.tool_financial_statements(args, get_json, parse_code(args.get("code")))
 
 
+def tool_segments(args: dict[str, Any]) -> str:
+    code5 = parse_code(args.get("code"))
+    conn = open_db()
+    try:
+        return earnings_tools.tool_segments(args, conn, code5)
+    finally:
+        conn.close()
+
+
 DEFAULT_METRICS_HTTP = "http://127.0.0.1:8428"
 METRICS_HTTP_TIMEOUT = 15
 METRICS_MAX_QUERY_CHARS = 4000
@@ -2421,25 +2430,15 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "db_query": (
         (
-            "stock.db に SELECT / WITH を 1 文だけ実行。"
-            "先頭の EXPLAIN / EXPLAIN QUERY PLAN も可。読み取り専用"
-            "（mode=ro / query_only / authorizer）。"
-            "INSERT / UPDATE / DELETE / DROP / ATTACH / PRAGMA 書き込み / 複数文 / CTE 内の書き込みは拒否。"
-            "EXPLAIN の後ろも SELECT / WITH 以外は拒否。"
-            "limit は 1-2000（既定 200）。超えた行と出力バイトは truncated。"
-            f"{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。params は ? の配列か :name のオブジェクト。"
+            "stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN 可）。書き込み・複数文は拒否。"
+            f"{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。"
         ),
         {
             "type": "object",
             "properties": {
-                "sql": {
-                    "type": "string",
-                    "description": "single SELECT or WITH statement, optional EXPLAIN / EXPLAIN QUERY PLAN prefix",
-                },
-                "params": {
-                    "description": "bound parameters: array for ? placeholders, or object for :name",
-                },
-                "limit": {"type": "integer", "description": "max rows, 1-2000, default 200"},
+                "sql": {"type": "string", "description": "SELECT / WITH 1 文。EXPLAIN 前置可"},
+                "params": {"description": "? なら配列、:name ならオブジェクト"},
+                "limit": {"type": "integer", "description": "最大行数 1-2000、既定 200"},
             },
             "required": ["sql"],
         },
@@ -2484,39 +2483,43 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "financial_statements": (
         (
-            "1銘柄の財務3表（BS / PL / CF）を、決算分析に使う主要項目（全銘柄で同じ定義。全科目ではない）が行・決算期が列の TSV で。"
-            "百万円（1株当たりは円）、列は古い→新しい（YY.MM）。PL・CF は期首からの累計。"
-            "2 列目は足した標準の要素（+ でつなぐ）で、会社独自の要素と対応の付かない PDF の行は足さない。値の無い項目の行は出さない。米国基準は空。"
-            "BS は流動区分のある会社は 現金・売上債権・棚卸資産・有形固定資産・のれん・投資有価証券・仕入債務・"
-            "短期と長期の有利子負債・リース債務・未払法人税等・契約負債・前受金・引当金（流動）・退職給付に係る負債・繰延税金負債・資産除去債務・自己資本 と各区分の合計。"
-            "銀行は 現金預け金・貸出金・有価証券・預金。流動区分の無い会社は合計と自己資本だけ。各「その他」は区分の合計から上の行を引いた残りで、合計の無い期は空。"
-            "PL は 売上高（IFRS は売上収益、銀行・保険は経常収益）・売上原価・売上総利益・販売費及び一般管理費・営業利益・営業外損益・経常利益・特別損益・"
-            "税引前当期純利益・法人税等・当期純利益・非支配株主に帰属する当期純利益・親会社株主に帰属する当期純利益 と IFRS の基本的1株当たり当期利益。"
-            "IFRS は 営業外損益・経常利益・特別損益 の代わりに 金融損益など（税引前利益 − 営業利益）。"
-            "差の行（営業外損益・特別損益・金融損益など・非支配株主に帰属）は下の利益 − 上の利益で、どちらかの無い期は空。"
-            "CF は 営業・投資・財務のキャッシュ・フロー と 減価償却費・有形固定資産の取得による支出・配当金の支払額・自己株式の取得による支出、"
-            "現金及び現金同等物の期末残高。"
-            "期ごとに 有報 > 短信 XBRL > 短信 PDF の順で採り、無い科目は下位で補う（BS は主の表示リンクに載っている科目だけ）。PDF だけの期は、同じ会社で PDF と XBRL が"
-            "そろった回の対応（値と印字順で突き合わせ）を近い回から当て、当たらない行は同じ表の XBRL のラベルが 1 要素だけ同じなら当てる。"
-            "BS・CF は見出しが変わる所に `# 見出し > 見出し` の 1 行（BS は `# 資産 > 流動資産` など、CF は `# 営業活動` など。見出しの外は `# -`）。"
-            "最後の行が出どころ。会計基準が 2 つ以上の表は、その前に列ごとの会計基準（JPGAAP / IFRS …）の行。"
-            "日本基準から IFRS に移った会社は基準ごとに表を分け、新しい基準の表の後ろに `## 前の会計基準の期 …` の行と前の基準の表。"
-            "読み取り専用。"
+            "1銘柄の BS / PL / CF の主要項目（全科目ではない）を TSV で。"
+            "列は四半期末（古い→新しい、YY.MM。決算月の列が通期）。"
+            "百万円（1株当たりは円）。PL・CF は期首からの累計。米国基準は無し。"
+            "BS・CF は見出しの変わる所に `# 資産 > 流動資産` 形の行。"
+            "最後の行は出どころ、会計基準が混ざる表はその前に列ごとの会計基準の行。"
+            "基準を移った会社は後ろに `## 前の会計基準の期` と前の基準の表。"
         ),
         {
             "type": "object",
             "properties": {
-                "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
-                "statement": {"type": "string", "enum": list(earnings_tools.FS_STATEMENTS), "description": "default BS"},
+                "code": {"type": "string"},
+                "statement": {"type": "string", "enum": list(earnings_tools.FS_STATEMENTS), "description": "既定 BS"},
                 "periods": {
                     "type": "integer",
-                    "description": f"newest periods, 1-{earnings_tools.FS_MAX_PERIODS}, default {earnings_tools.FS_DEFAULT_PERIODS}",
+                    "description": f"新しい方からの列数 1-{earnings_tools.FS_MAX_PERIODS}、既定 {earnings_tools.FS_DEFAULT_PERIODS}",
                 },
-                "consolidated": {"type": "boolean", "description": "false = 個別（単体）。default true"},
+                "consolidated": {"type": "boolean", "description": "false で個別。既定 true"},
             },
             "required": ["code"],
         },
         tool_financial_statements,
+    ),
+    "segments": (
+        (
+            "1銘柄のセグメント別の 売上高・外部顧客への売上高・セグメント利益・資産。百万円。"
+            "列は period_end の期と、同じ長さの 1〜years-1 年前の期（YY.MM）。増減% は先頭列の前年同期比。項目名は書類の表記。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string"},
+                "period_end": {"type": "string", "description": "YYYY-MM-DD。既定はセグメントのある最新期"},
+                "years": {"type": "integer", "description": f"列数 1-{earnings_tools.SEG_MAX_YEARS}、既定 {earnings_tools.SEG_DEFAULT_YEARS}"},
+            },
+            "required": ["code"],
+        },
+        tool_segments,
     ),
     "xbrl_diff_summary": (
         (
@@ -2536,64 +2539,64 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_day": (
         (
-            "決算速報の 1 日分（決算速報画面と同じ計算）。開示 1 件 1 行と未発表の銘柄を TSV で。"
-            "列は業種・発表時刻・Q・通期営利予想の上方/下方・訂正・PTS 終値比（株探 PTS ランキング各75位以内だけ）・終値・時価総額・予想PER・"
-            "売上/営利/経利/純利の累計と YoY・3か月と QoQ（百万円）・営利進捗率と前年同期・決算翌日の騰落。"
-            "集中日は 700 行を超えるので offset / limit で読む。date 省略は今日。"
+            "決算速報の 1 日分。開示 1 件 1 行と未発表の銘柄。"
+            "列は業種・時刻・Q・通期営利予想修正・PTS 終値比・終値・時価総額・予想PER・"
+            "売上〜純利の累計/YoY・3か月/QoQ（百万円）・営利進捗率・翌日騰落。"
+            "700 行を超える日は offset / limit で読む。"
         ),
         {
             "type": "object",
             "properties": {
-                "date": {"type": "string", "description": "YYYY-MM-DD. Default today"},
-                "today": {"type": "string", "description": "YYYY-MM-DD the caller treats as today (splits disclosed / not yet). Default server today"},
-                "sort": {"type": "string", "enum": list(earnings_tools.SORTS), "description": "time = screen order (default). pts_* by PTS change, rows without PTS last"},
-                "sectors": {"type": "array", "items": {"type": "string"}, "description": "33-sector names as in the rows (e.g. 電気機器). 未分類 for none"},
-                "quarters": {"type": "array", "items": {"type": "string", "enum": list(earnings_tools.QUARTERS)}, "description": "FY and 5Q count as 4Q"},
-                "codes": {"type": "array", "items": {"type": "string"}, "description": "only these codes (4 or 5 chars)"},
-                "offset": {"type": "integer", "description": "rows to skip, default 0"},
-                "limit": {"type": "integer", "description": f"rows, 1-{earnings_tools.MAX_DAY_LIMIT}, default {earnings_tools.DEFAULT_DAY_LIMIT}"},
+                "date": {"type": "string", "description": "YYYY-MM-DD。既定 今日"},
+                "today": {"type": "string", "description": "未発表の判定日。既定 今日"},
+                "sort": {"type": "string", "enum": list(earnings_tools.SORTS), "description": "既定 time（画面順）。pts_* は PTS 騰落順"},
+                "sectors": {"type": "array", "items": {"type": "string"}, "description": "33業種名（電気機器）。未分類も可"},
+                "quarters": {"type": "array", "items": {"type": "string", "enum": list(earnings_tools.QUARTERS)}, "description": "FY・5Q は 4Q"},
+                "codes": {"type": "array", "items": {"type": "string"}},
+                "offset": {"type": "integer"},
+                "limit": {"type": "integer", "description": f"1-{earnings_tools.MAX_DAY_LIMIT}、既定 {earnings_tools.DEFAULT_DAY_LIMIT}"},
             },
         },
         tool_earnings_day,
     ),
     "earnings_detail": (
         (
-            "1 銘柄の決算表（決算速報の業績と同じ）。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴（直近 4 年度）。"
-            "disclosure_no 省略は最新の実績開示。金額は百万円。"
+            "1銘柄の決算表。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴。years=表示年数。百万円。"
         ),
         {
             "type": "object",
             "properties": {
-                "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
-                "disclosure_no": {"type": "string", "description": "disclosure_no column of earnings_day. Omit for the latest actual disclosure"},
+                "code": {"type": "string"},
+                "disclosure_no": {"type": "string", "description": "earnings_day の disclosure_no。既定は最新の実績開示"},
+                "years": {"type": "integer", "description": f"1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS}"},
             },
             "required": ["code"],
         },
         tool_earnings_detail,
     ),
     "earnings_docs": (
-        "1 銘柄の短信・開示（TDnet の XBRL 原文と IR BANK の PDF）と決算説明資料の一覧。本文は earnings_doc_read。",
+        "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。",
         {
             "type": "object",
-            "properties": {"code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"}},
+            "properties": {"code": {"type": "string"}},
             "required": ["code"],
         },
         tool_earnings_docs,
     ),
     "earnings_doc_read": (
         (
-            "earnings_docs の 1 件の本文をテキストで。kind=filing は短信の原文（id と seq）、pdf は PDF から変換した原文（id=開示番号。崩れることがある）、"
-            "deck は決算説明資料の読み取り結果（id=key。ページごとのタイトル・要約・表）。長いので offset / length で読む。"
+            "earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、"
+            "deck は説明資料のページごとのタイトル・要約・表。"
         ),
         {
             "type": "object",
             "properties": {
-                "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
+                "code": {"type": "string"},
                 "kind": {"type": "string", "enum": ["filing", "pdf", "deck"]},
-                "id": {"type": "string", "description": "filing id / disclosure_no / deck key from earnings_docs"},
-                "seq": {"type": "integer", "description": "filing document seq from earnings_docs (kind=filing)"},
-                "offset": {"type": "integer", "description": "character offset, default 0"},
-                "length": {"type": "integer", "description": f"characters, 1000-{earnings_tools.MAX_DOC_LENGTH}, default {earnings_tools.DEFAULT_DOC_LENGTH}"},
+                "id": {"type": "string", "description": "earnings_docs の filing id / 開示番号 / deck key"},
+                "seq": {"type": "integer", "description": "filing の seq（既定 1）"},
+                "offset": {"type": "integer", "description": "文字位置、既定 0"},
+                "length": {"type": "integer", "description": f"文字数 1000-{earnings_tools.MAX_DOC_LENGTH}、既定 {earnings_tools.DEFAULT_DOC_LENGTH}"},
             },
             "required": ["code", "kind", "id"],
         },
@@ -2601,14 +2604,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "stock_overview": (
         (
-            "1 銘柄のバリュエーションと株価の位置。予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
-            "today 時点の騰落（5〜240日）と 1 年高値・安値からの距離、出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
+            "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
+            "today 時点の騰落（5〜240日）・1年高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
         ),
         {
             "type": "object",
             "properties": {
-                "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
-                "today": {"type": "string", "description": "YYYY-MM-DD as-of for price stats and next earnings. Default today"},
+                "code": {"type": "string"},
+                "today": {"type": "string", "description": "YYYY-MM-DD。既定 今日"},
             },
             "required": ["code"],
         },

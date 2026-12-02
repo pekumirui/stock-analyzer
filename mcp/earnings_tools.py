@@ -349,22 +349,33 @@ def tool_earnings_day(args: dict[str, Any], get_json: GetJson, open_db: Callable
 
 
 def _detail_rows(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...], progress: bool = False) -> str:
-    head = ["期", "Q", "種類", "発表日"]
-    for _, label in metrics:
-        head += [f"{label}進捗%", f"{label}累計", f"{label}分母"] if progress else [label, f"{label}増減%"]
-    out = [head]
-    for r in rows:
-        v, g = r.get("values") or {}, r.get("growth")
-        base, prog = r.get("base") or {}, r.get("progress") or {}
-        line = [r.get("range"), r.get("period") or "", r.get("kind"), r.get("disclosed_date")]
-        for key, _ in metrics:
-            fmt = (lambda x: _num(x, 2)) if key == "eps" else _mn
-            if progress:
-                line += [_num(prog.get(key)), fmt(v.get(key)), fmt(base.get(key))]
-            else:
-                line += [fmt(v.get(key)), _pct(_growth(g, key))]
-        out.append(line)
+    cols: list[tuple[list[str], list[list[str]]]] = []
+    for key, label in metrics:
+        fmt = (lambda x: _num(x, 2)) if key == "eps" else _mn
+        if progress:
+            head, cells = [f"{label}進捗%"], [[_num((r.get("progress") or {}).get(key))] for r in rows]
+        else:
+            head = [label, f"{label}増減%"]
+            cells = [[fmt((r.get("values") or {}).get(key)), _pct(_growth(r.get("growth"), key))] for r in rows]
+        if any(any(c) for c in cells):
+            cols.append((head, cells))
+    out = [["期", "Q", "種類", "発表日", *(h for head, _ in cols for h in head)]]
+    for i, r in enumerate(rows):
+        out.append([r.get("range"), r.get("period") or "", r.get("kind"), r.get("disclosed_date"),
+                    *(c for _, cells in cols for c in cells[i])])
     return _tsv(out)
+
+
+ACTUAL_KINDS = frozenset({"actual", "actual_current"})
+MAX_DETAIL_YEARS = 5
+DEFAULT_DETAIL_YEARS = 2
+
+
+def _latest_years(rows: list[dict[str, Any]], years: int, kinds: frozenset[str] | None = None) -> list[dict[str, Any]]:
+    def scoped(r: dict[str, Any]) -> bool:
+        return kinds is None or r.get("kind") in kinds
+    keep = set(list(dict.fromkeys(r.get("range") for r in rows if scoped(r)))[-years:])
+    return [r for r in rows if not scoped(r) or r.get("range") in keep]
 
 
 HALF_FORECAST_NOTE = {
@@ -381,6 +392,7 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
         if not DISCLOSURE_RE.fullmatch(str(no)):
             raise ValueError("disclosure_no must be alphanumeric")
         params["disclosure_no"] = str(no)
+    years = _clamp(args.get("years"), DEFAULT_DETAIL_YEARS, 1, MAX_DETAIL_YEARS, "years")
     d = get_json(f"/api/earnings/detail/{quote(code5, safe='')}", params or None, APP_TIMEOUT)
     notes = d.get("notes") or {}
     note = []
@@ -396,20 +408,19 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     parts = [
         (f"{code4(d.get('code') or code5)} {d.get('name')} {d.get('label')} 発表 {d.get('disclosed_date')} "
         f"{(d.get('disclosed_time') or '')[:5]} disclosure_no={d.get('disclosure_no')} 予想の出所={d.get('revision_source')}"),
-        ("金額は百万円、EPS は円。増減% は累計が前年同期比、3か月が前年同期の 3か月比、修正履歴が前の行からの修正率。"
-        "種類: actual=過去の同じ四半期, actual_current=この開示, forecast_h=中間予想, forecast_fy=通期予想, "
-        "actual_fy_prev=前期通期, single=Q単独, forecast_initial=期初予想, forecast=予想（期初が取れない年度の最初）, "
-        "forecast_revised=修正, forecast_withdrawn=予想の取り下げ（取り下げた項目は空、増減は出さない）, "
-        "actual_fy=通期実績。"),
+        ("百万円、EPS は円。増減%: 累計・3か月は前年同期比、修正履歴は前行比。"
+        "種類: actual=過去同Q, actual_current=今回, forecast_h=中間予想, forecast_fy=通期予想, actual_fy_prev=前期通期, "
+        "single=Q単独, forecast_initial=期初予想, forecast=期初不明の初回予想, forecast_revised=修正, "
+        "forecast_withdrawn=取下げ（空欄）, actual_fy=通期実績"),
     ]
     if note:
         parts.append("注: " + " / ".join(note))
-    parts += ["", "## 累計", _detail_rows(d.get("cumulative") or [], DETAIL_METRICS)]
-    parts += ["", "## 3か月", _detail_rows(d.get("quarterly") or [], DETAIL_METRICS)]
+    parts += ["", "## 累計", _detail_rows(_latest_years(d.get("cumulative") or [], years, ACTUAL_KINDS), DETAIL_METRICS)]
+    parts += ["", "## 3か月", _detail_rows((d.get("quarterly") or [])[-years * 4:], DETAIL_METRICS)]
     if d.get("progress"):
-        parts += ["", "## 進捗率（累計 ÷ 分母。分母は過去の年度が通期実績、actual_current が当期の通期予想）",
-                  _detail_rows(d.get("progress") or [], prog_metrics, progress=True)]
-    parts += ["", "## 通期予想の修正履歴", _detail_rows(d.get("revisions") or [], prog_metrics)]
+        parts += ["", "## 進捗率（分母: 過去は通期実績、actual_current は当期の通期予想）",
+                  _detail_rows(_latest_years(d.get("progress") or [], years), prog_metrics, progress=True)]
+    parts += ["", "## 通期予想の修正履歴", _detail_rows(_latest_years(d.get("revisions") or [], years), prog_metrics)]
     return "\n".join(parts)
 
 
@@ -679,3 +690,136 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
         )
         lines.extend(_fs_lines(t, statement))
     return head + "\n" + "\n".join(lines)
+
+
+SEG_DEFAULT_YEARS = 2
+SEG_MAX_YEARS = 6
+SEG_MATCH_DAYS = 20
+SEG_DOC_KIND = {("edinet", "annual"): "有報", ("edinet", "semiannual"): "半期報", ("edinet", "quarterly"): "四半期報"}
+SEG_STANDARD_MEMBER = {
+    "ReportableSegmentsMember": "報告セグメント",
+    "OperatingSegmentsNotIncludedInReportableSegmentsAndOtherRevenueGeneratingBusinessActivitiesMember": "その他",
+    "TotalOfReportableSegmentsAndOthersMember": "合計",
+    "ReconcilingItemsMember": "調整額",
+    "UnallocatedAmountsAndEliminationMember": "消去又は全社",
+    "CorporateSharedMember": "全社",
+}
+SEG_BOTTOM_KINDS = {"subtotal", "other", "total", "reconciling"}
+SEG_BOTTOM_RE = re.compile(r"調整|全社|消去|合計|小計|^計$|その他")
+SEG_MEMBER_SUFFIX_RE = re.compile(r"(、報告セグメント)?\s*\[メンバー\]$|、報告セグメント$")
+SEG_ITEM_SUFFIX_RE = re.compile(r"又は.*$|（[^）]*△[^）]*）$")
+SEG_SQL = (
+    "SELECT s.filing_id, f.source, f.doc_id, f.doc_type, f.submitted_at, s.period_start, s.period_end, "
+    "s.std_item_id, i.label_ja, i.display_order, s.member, s.member_label_ja, s.member_kind, s.value, "
+    "e.label_ja, s.source_fact_id FROM xbrl_segments s JOIN xbrl_filings f ON f.id = s.filing_id "
+    "JOIN xbrl_std_items i ON i.id = s.std_item_id LEFT JOIN xbrl_elements e ON e.id = s.source_element_id "
+    "WHERE s.code = ? AND s.is_consolidated = ?"
+)
+
+
+def _seg_member_label(raw: str | None) -> str:
+    return SEG_MEMBER_SUFFIX_RE.sub("", (raw or "").strip()).strip()
+
+
+def _seg_item_label(element: str | None, std: str) -> str:
+    return SEG_ITEM_SUFFIX_RE.sub("", (element or "").strip()) or std
+
+
+def _years_back(d: date, k: int) -> date:
+    try:
+        return d.replace(year=d.year - k)
+    except ValueError:
+        return d.replace(year=d.year - k, day=28)
+
+
+def _seg_span(p: tuple[date | None, date]) -> int:
+    return (p[1] - p[0]).days if p[0] else 0
+
+
+def _seg_columns(periods: list[tuple[date | None, date]], end: date, years: int) -> list[tuple[int, tuple[date | None, date]]]:
+    at_end = [p for p in periods if p[1] == end]
+    base = max(at_end, key=_seg_span)
+    cols = [(0, base)]
+    for k in range(1, years):
+        want = _years_back(end, k)
+        near = [p for p in periods if abs((p[1] - want).days) <= SEG_MATCH_DAYS
+                and abs(_seg_span(p) - _seg_span(base)) <= SEG_MATCH_DAYS]
+        if near:
+            cols.append((k, min(near, key=lambda p: (abs((p[1] - want).days), abs(_seg_span(p) - _seg_span(base))))))
+    return cols
+
+
+def _seg_yoy(cur: float | None, prev: float | None) -> float | None:
+    if cur is None or prev is None or cur <= 0 or prev <= 0:
+        return None
+    return (cur / prev - 1) * 100
+
+
+def tool_segments(args: dict[str, Any], conn: sqlite3.Connection, code5: str) -> str:
+    want_end = parse_date(args["period_end"], "period_end") if args.get("period_end") not in (None, "") else None
+    years = _clamp(args.get("years"), SEG_DEFAULT_YEARS, 1, SEG_MAX_YEARS, "years")
+    stock = conn.execute("SELECT name FROM stocks WHERE code = ?", (code5,)).fetchone()
+    consol = conn.execute("SELECT MAX(is_consolidated) FROM xbrl_segments WHERE code = ?", (code5,)).fetchone()[0]
+    if stock is None and consol is None:
+        raise ValueError(f"{code4(code5)}: 銘柄が無い")
+    if consol is None:
+        return f"{code4(code5)}: セグメントの値が無い（有報・半期報・短信の XBRL にセグメント注記が無い）"
+    rows = conn.execute(SEG_SQL, (code5, consol)).fetchall()
+
+    filings: dict[tuple[date | None, date], tuple] = {}
+    labels: dict[str, tuple[str, str]] = {}
+    for r in rows:
+        period = (date.fromisoformat(r[5][:10]) if r[5] else None, date.fromisoformat(r[6][:10]))
+        filing = (r[4], r[0], r[1], r[2], r[3])
+        if filing > filings.get(period, ("",)):
+            filings[period] = filing
+        local = r[10].split(":", 1)[-1]
+        if r[11] and (r[4], r[11]) > labels.get(local, ("", "")):
+            labels[local] = (r[4], _seg_member_label(r[11]))
+    ends = sorted({p[1] for p in filings})
+    end = want_end or ends[-1]
+    if end not in ends:
+        return f"{code4(code5)}: period_end={end} のセグメントが無い（ある期末: {', '.join(str(e) for e in ends[-8:])}）"
+    cols = _seg_columns(list(filings), end, years)
+    col_of = {filings[p][1]: (i, p) for i, (_, p) in enumerate(cols)}
+
+    cells: dict[tuple[str, int], dict[int, float]] = {}
+    meta: dict[str, tuple] = {}
+    items: dict[tuple[str, int], tuple[int, str]] = {}
+    for r in sorted(rows, key=lambda r: r[15] or 0):
+        hit = col_of.get(r[0])
+        if hit is None or (date.fromisoformat(r[5][:10]) if r[5] else None, date.fromisoformat(r[6][:10])) != hit[1]:
+            continue
+        i = hit[0]
+        local = r[10].split(":", 1)[-1]
+        name = labels.get(local, ("", ""))[1] or SEG_STANDARD_MEMBER.get(local) or local.removesuffix("Member")
+        key = (name, r[7])
+        if i in cells.setdefault(key, {}):
+            continue
+        cells[key][i] = float(r[13])
+        items.setdefault(key, (r[9], _seg_item_label(r[14], r[8])))
+        bottom = r[12] in SEG_BOTTOM_KINDS or bool(SEG_BOTTOM_RE.search(name))
+        if name not in meta or (i, r[15] is None, r[15] or 0) < meta[name][1:4]:
+            meta[name] = (bottom, i, r[15] is None, r[15] or 0)
+    first = {}
+    for key in sorted(cells, key=lambda k: items[k][0]):
+        first.setdefault(key[0], cells[key].get(0) or 0)
+    order = sorted(meta, key=lambda n: (*meta[n], -first[n]))
+
+    yoy = len(cols) > 1 and cols[1][0] == 1
+    labels_row = [f"{p[1]:%y.%m}" for _, p in cols]
+    def src(p: tuple[date | None, date]) -> str:
+        _, _, source, doc_id, doc_type = filings[p]
+        return f"{p[0] or ''}〜{p[1]} {source} {doc_id} {SEG_DOC_KIND.get((source, doc_type), '短信')}"
+    head = f"{code4(code5)} {stock[0] if stock else ''} セグメント 百万円{'' if consol else ' 個別'}".replace("  ", " ")
+    out = [head, "列: " + " / ".join(f"{lab}={src(p)}" for lab, (_, p) in zip(labels_row, cols))]
+    table = [["セグメント", "項目", *labels_row, *(["増減%"] if yoy else [])]]
+    for name in order:
+        for key in sorted((k for k in cells if k[0] == name), key=lambda k: items[k][0]):
+            v = cells[key]
+            line = [name, items[key][1], *(_mn(v[i]) if i in v else "" for i in range(len(cols)))]
+            if yoy:
+                line.append(_pct(_seg_yoy(v.get(0), v.get(1))))
+            table.append(line)
+    out.append(_tsv(table))
+    return "\n".join(out)
