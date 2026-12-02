@@ -9,7 +9,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, Sequence, TypedDict
 
-from app.config import ISSUER_ALIASES_PATH, ISSUER_METRICS_PATH, MONTHLY_ROW_ORDER_PATH, MONTHLY_VOCAB_PATH
+from app.config import (
+    HTML_INGEST_HOLDS_PATH, ISSUER_ALIASES_PATH, ISSUER_METRICS_PATH,
+    MONTHLY_ROW_ORDER_PATH, MONTHLY_VOCAB_PATH,
+)
 from app.monthly.calendar import column_years
 
 MONTHLY_UNITS = ("number", "yoy_index", "yoy_pct")
@@ -854,6 +857,55 @@ def load_issuer_aliases(path: Path | None = None) -> dict[str, tuple[IssuerPerio
 
 
 ISSUER_ELEMENT_ALIASES = load_issuer_aliases()
+
+_HOLD_FIELDS = frozenset({"code", "year", "month", "element"})
+_HOLD_PATH = HTML_INGEST_HOLDS_PATH
+
+
+def _hold_int(raw: object, label: str, lo: int, hi: int) -> int:
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < lo or raw > hi:
+        raise ValueError(f"html_ingest_holds.json の {label} が範囲外です: {raw!r}")
+    return raw
+
+
+def load_html_ingest_holds(path: Path | None = None) -> frozenset[tuple[str, int, int, str]]:
+    raw = json.loads((path or _HOLD_PATH).read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or set(raw) != {"cells"}:
+        raise ValueError("html_ingest_holds.json は cells だけの object です")
+    cells = raw["cells"]
+    if not isinstance(cells, list):
+        raise ValueError("html_ingest_holds.json の cells は配列です")
+    found: set[tuple[str, int, int, str]] = set()
+    for item in cells:
+        if not isinstance(item, dict) or set(item) != _HOLD_FIELDS:
+            raise ValueError(f"html_ingest_holds.json のセルのキーが違います: {item!r}")
+        code = item.get("code")
+        if not isinstance(code, str) or not _ISSUER_CODE_RE.fullmatch(code):
+            raise ValueError(f"html_ingest_holds.json の code は5桁です: {code!r}")
+        element = item.get("element")
+        if not isinstance(element, str):
+            raise ValueError(f"html_ingest_holds.json の element は文字列です: {element!r}")
+        element = element.strip()
+        if not element or len(element) > 50:
+            raise ValueError(f"html_ingest_holds.json の element は1〜50文字です: {element!r}")
+        key = (
+            code,
+            _hold_int(item.get("year"), "year", 1900, 9999),
+            _hold_int(item.get("month"), "month", 1, 12),
+            element,
+        )
+        if key in found:
+            raise ValueError(f"html_ingest_holds.json に同じセルが2つあります: {key!r}")
+        found.add(key)
+    return frozenset(found)
+
+
+HTML_INGEST_HOLDS = load_html_ingest_holds()
+
+
+def is_html_ingest_held(code: str, year: int, month: int, element: str) -> bool:
+    return (code, year, month, element) in HTML_INGEST_HOLDS
+
 
 _ROW_ORDER_PATH = MONTHLY_ROW_ORDER_PATH
 _SEGMENT_TAIL_BASE = 10_000

@@ -8,6 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_DIR = BASE_DIR / "config"
 ISSUER_ALIASES_PATH = CONFIG_DIR / "monthly" / "issuer_aliases.json"
 ISSUER_METRICS_PATH = CONFIG_DIR / "monthly" / "issuer_metrics.json"
+HTML_INGEST_HOLDS_PATH = CONFIG_DIR / "monthly" / "html_ingest_holds.json"
 MONTHLY_VOCAB_PATH = CONFIG_DIR / "monthly" / "monthly_vocab.json"
 MONTHLY_ROW_ORDER_PATH = CONFIG_DIR / "monthly" / "monthly_row_order.json"
 IR_MONTHLY_PATH = CONFIG_DIR / "monthly" / "ir_monthly.json"

@@ -306,6 +306,7 @@ HTTP 失敗時のログと終了コードの扱いは以下のとおりである
 - 台帳は `dest` 配下ではなく `/var/log/app/html_ingest_ledger.json` に置き、ファイルの `sha256` が前回成功分と同じなら POST をスキップする。
 - 自動投入では各行に `force` を付けない。同名で `unit` が異なる行や類似行名がある場合は `409` で止め、人が内容を確認したうえで `--force --only <code>` を付けて手動投入する。
 - `--months YYYY-MM,...` を指定したときは `only_months` 付きの 1 回の POST として送り、部分投入であるため台帳は更新しない。
+- `config/monthly/html_ingest_holds.json` のセル（5桁コード・暦年・月・保存後の行名）は `via=ir_html` では書かない。値が入っていても空でも、そのセルは変えず消さない。同じ行のほかの月、ほかの行、ほかの銘柄は従来どおり書く。`force` を付けてもこのセルは書かない。訂正は `PUT /api/v1/tables/{code}/{year}/values`。`via` が `ir_html` 以外の投入は対象外。
 
 #### `unit` と `as_of` の決定規則
 

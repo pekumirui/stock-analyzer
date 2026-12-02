@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from ...db import get_session, run_sqlite_write
 from ...models import Statement
 from ...monthly.ingest import (
-    MonthlyIngestError, map_pdf_columns, parse_as_of, serialize_column_mapping,
+    MonthlyIngestError, is_html_ingest_held, map_pdf_columns, parse_as_of,
+    serialize_column_mapping,
 )
 from ...monthly.publications import PublicationError, parse_publication, record_written, value_months
 from ...monthly.store import record_element_source
@@ -79,6 +80,8 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
                 if only_months is not None and (year_i, month) not in only_months:
                     continue
                 name = names.setdefault(year_i, _year_alias(code, element, unit, year_i))
+                if via == "ir_html" and is_html_ingest_held(code, year_i, month, name):
+                    continue
                 if not dry_run:
                     if year_i not in by_year:
                         _ensure_element(db, code, year_i, name, force, unit, posted=posted)
