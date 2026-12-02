@@ -30,6 +30,7 @@ CURRENT_KEYS = frozenset({"CurrentAssets", "CurrentAssetsIFRS"})
 BANK_KEYS = frozenset({"LoansAndBillsDiscountedAssetsBNK", "DepositsLiabilitiesBNK"})
 ORDINARY_REVENUE_KEYS = frozenset({"OrdinaryIncomeBNK", "OperatingIncomeINS"})
 REQUIRED = {"equity": frozenset({"ShareholdersEquity", "EquityAttributableToOwnersOfParentIFRS"})}
+LAST_PRINTED = frozenset({"cash_end"})
 
 Head = tuple[str, str]
 ASSETS: Head = ("assets", "資産")
@@ -44,6 +45,7 @@ NONCURRENT_LIABILITIES: Head = ("noncurrent_liabilities", "固定負債")
 class SummaryColumn(Protocol):
     values: Mapping[str, float]
     sources: Mapping[str, str]
+    order: Sequence[str]
     consolidated: bool
 
     @property
@@ -269,11 +271,19 @@ def _source(column: SummaryColumn, keys: Sequence[str]) -> str:
     return next((column.sources[k] for k in keys if column.sources.get(k, column.source) != column.source), column.source)
 
 
+def _in_pick_order(column: SummaryColumn, statement: str, code: str) -> tuple[Element, ...]:
+    elements = items(statement).get(code, ())
+    if code not in LAST_PRINTED:
+        return elements
+    at = {key: n for n, key in enumerate(column.order)}
+    return tuple(sorted(elements, key=lambda e: -at.get(e.key, -1)))
+
+
 def pick(column: SummaryColumn, statement: str, code: str) -> Picked | None:
     taken: set[str] = set()
     keys: list[str] = []
     total = 0.0
-    for element in items(statement).get(code, ()):
+    for element in _in_pick_order(column, statement, code):
         value = column.values.get(element.key)
         if value is None or taken & element.parts:
             continue
