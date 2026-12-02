@@ -355,3 +355,16 @@ def test_context_fast_path(tmp: Path) -> None:
         _fail("unpaired context tag must fall back to the full parse")
     if parse_contexts_from_xml(self_closing) != full(self_closing):
         _fail("fallback differs from full parse")
+
+
+def test_a_prior_context_dated_like_the_current_period_stays_prior() -> None:
+    from app.xbrl.context import assign_relative_periods
+
+    def ctx(ref: str, start: date, end: date) -> ParsedContext:
+        return ParsedContext(ref, "duration", start, end, 1, None)
+
+    current = ctx("InterimDuration", date(2025, 7, 1), date(2025, 12, 31))
+    misdated = ctx("Prior1InterimDuration", date(2025, 7, 1), date(2025, 12, 31))
+    prior = ctx("Prior1InterimDuration_x", date(2024, 7, 1), date(2024, 12, 31))
+    assign_relative_periods([current, misdated, prior], date(2025, 12, 31))
+    assert [current.relative_period, misdated.relative_period, prior.relative_period] == ["current", "prior1", "prior1"]
