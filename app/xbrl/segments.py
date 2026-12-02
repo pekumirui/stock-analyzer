@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
 from decimal import Decimal
+from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Stock,
     XbrlContext,
     XbrlElement,
     XbrlElementMapping,
@@ -152,3 +156,184 @@ def normalize_segments(db: Session, filing: XbrlFiling, now: datetime | None = N
         ))
         n += 1
     return n
+
+
+SEGMENT_VIEWS = ("annual", "quarterly")
+SEGMENT_ITEMS = ("seg_net_sales", "seg_external_sales", "seg_profit", "seg_assets")
+SEGMENT_YOY_ITEMS = ("seg_net_sales", "seg_profit")
+SEGMENT_MATCH_DAYS = 20
+SEGMENT_DOC_KIND = {("edinet", "annual"): "有報", ("edinet", "semiannual"): "半期報", ("edinet", "quarterly"): "四半期報"}
+STANDARD_MEMBER_LABEL = {
+    "ReportableSegmentsMember": "報告セグメント",
+    "OperatingSegmentsNotIncludedInReportableSegmentsAndOtherRevenueGeneratingBusinessActivitiesMember": "その他",
+    "TotalOfReportableSegmentsAndOthersMember": "合計",
+    "ReconcilingItemsMember": "調整額",
+    "UnallocatedAmountsAndEliminationMember": "消去又は全社",
+    "CorporateSharedMember": "全社",
+}
+BOTTOM_KINDS = frozenset({"subtotal", "other", "total", "reconciling"})
+BOTTOM_LABEL_RE = re.compile(r"調整|全社|消去|合計|小計|^計$|その他")
+MEMBER_SUFFIX_RE = re.compile(r"(、報告セグメント)?\s*\[メンバー\]$|、報告セグメント$")
+ITEM_SUFFIX_RE = re.compile(r"又は.*$|（[^）]*△[^）]*）$")
+OLDEST = (datetime.min, 0)
+
+Period = tuple[date, date]
+
+
+def segment_member_label(raw: str | None) -> str:
+    return MEMBER_SUFFIX_RE.sub("", (raw or "").strip()).strip()
+
+
+def segment_item_label(element_label: str | None, std_label: str) -> str:
+    return ITEM_SUFFIX_RE.sub("", (element_label or "").strip()) or std_label
+
+
+def _years_back(d: date, k: int) -> date:
+    try:
+        return d.replace(year=d.year - k)
+    except ValueError:
+        return d.replace(year=d.year - k, day=28)
+
+
+def _span(p: Period) -> int:
+    return (p[1] - p[0]).days
+
+
+def _prior_year(cols: list[Period], i: int) -> int | None:
+    want = _years_back(cols[i][1], 1)
+    near = [j for j, p in enumerate(cols)
+            if abs((p[1] - want).days) <= SEGMENT_MATCH_DAYS and abs(_span(p) - _span(cols[i])) <= SEGMENT_MATCH_DAYS]
+    return min(near, key=lambda j: (abs((cols[j][1] - want).days), abs(_span(cols[j]) - _span(cols[i]))), default=None)
+
+
+def _pct(num: float | None, den: float | None) -> float | None:
+    if num is None or den is None or den <= 0:
+        return None
+    return round(num / den * 100, 1)
+
+
+def _growth(cur: float | None, prev: float | None) -> float | None:
+    if cur is None or prev is None or cur <= 0 or prev <= 0:
+        return None
+    return round((cur / prev - 1) * 100, 1)
+
+
+def _value(got: dict[int, Any], i: int | None) -> float | None:
+    return float(got[i].value) if i is not None and i in got else None
+
+
+def _segment_rows(db: Session, code5: str, consolidated: bool) -> list[Any]:
+    return (
+        db.query(
+            XbrlSegment.filing_id, XbrlSegment.period_type, XbrlSegment.period_start, XbrlSegment.period_end,
+            XbrlSegment.member, XbrlSegment.member_label_ja, XbrlSegment.member_kind, XbrlSegment.value,
+            XbrlSegment.source_fact_id, XbrlStdItem.code.label("item"), XbrlStdItem.label_ja.label("std_label"),
+            XbrlElement.label_ja.label("element_label"), XbrlFiling.source,
+            XbrlFiling.doc_id, XbrlFiling.doc_type, XbrlFiling.submitted_at, XbrlFiling.accounting_standard,
+        )
+        .join(XbrlFiling, XbrlFiling.id == XbrlSegment.filing_id)
+        .join(XbrlStdItem, XbrlStdItem.id == XbrlSegment.std_item_id)
+        .outerjoin(XbrlElement, XbrlElement.id == XbrlSegment.source_element_id)
+        .filter(XbrlSegment.code == code5, XbrlSegment.is_consolidated == consolidated)
+        .order_by(XbrlSegment.source_fact_id.is_(None), XbrlSegment.source_fact_id)
+        .all()
+    )
+
+
+def _columns(rows: list[Any], view: str) -> tuple[list[Period], dict[Period, Any]]:
+    newest: dict[Period, Any] = {}
+    for r in rows:
+        p = (r.period_start, r.period_end)
+        if r.period_start is not None and (r.submitted_at, r.filing_id) > _stamp(newest.get(p)):
+            newest[p] = r
+    longest: dict[date, Period] = {}
+    for p, r in newest.items():
+        if (view == "quarterly" or r.period_type == "FY") and (p[1] not in longest or _span(p) > _span(longest[p[1]])):
+            longest[p[1]] = p
+    cols = sorted(longest.values(), key=lambda p: p[1])
+    return cols, {p: newest[p] for p in cols}
+
+
+def _stamp(r: Any) -> tuple:
+    return (r.submitted_at, r.filing_id) if r is not None else OLDEST
+
+
+def _member_names(rows: list[Any]) -> dict[str, str]:
+    best: dict[str, tuple] = {}
+    for r in rows:
+        local = r.member.split(":", 1)[-1]
+        if r.member_label_ja and (r.submitted_at, r.filing_id) > best.get(local, (OLDEST, ""))[0]:
+            best[local] = ((r.submitted_at, r.filing_id), segment_member_label(r.member_label_ja))
+    names = {}
+    for r in rows:
+        local = r.member.split(":", 1)[-1]
+        names[r.member] = (best.get(local, (None, ""))[1] or STANDARD_MEMBER_LABEL.get(local)
+                           or local.removesuffix("Member"))
+    return names
+
+
+def _period_dict(p: Period, r: Any) -> dict[str, Any]:
+    return {
+        "period_start": p[0].isoformat(), "period_end": p[1].isoformat(),
+        "label": f"{p[1].year % 100:02d}.{p[1].month:02d}", "period_type": r.period_type,
+        "source": r.source, "source_label": SEGMENT_DOC_KIND.get((r.source, r.doc_type), "短信"),
+        "doc_id": r.doc_id, "submitted_at": f"{r.submitted_at:%Y-%m-%d %H:%M}" if r.submitted_at else None,
+        "accounting_standard": r.accounting_standard,
+    }
+
+
+def segment_table(db: Session, code5: str, view: str, periods: int) -> dict[str, Any]:
+    stock = db.get(Stock, code5)
+    basis = db.query(func.max(XbrlSegment.is_consolidated)).filter(XbrlSegment.code == code5).scalar()
+    out: dict[str, Any] = {
+        "code": code5, "name": stock.name if stock else None, "view": view,
+        "consolidated": basis is None or bool(basis), "other_view_available": False,
+        "item_labels": {}, "periods": [], "segments": [],
+    }
+    if basis is None:
+        return out
+    rows = _segment_rows(db, code5, bool(basis))
+    cols, chosen = _columns(rows, view)
+    out["other_view_available"] = bool(_columns(rows, next(v for v in SEGMENT_VIEWS if v != view))[0])
+    names = _member_names(rows)
+    col_of = {(chosen[p].filing_id, p[1]): i for i, p in enumerate(cols)}
+    cells: dict[str, dict[str, dict[int, Any]]] = {}
+    for r in rows:
+        i = col_of.get((r.filing_id, r.period_end))
+        if i is not None and r.period_start in (None, cols[i][0]):
+            cells.setdefault(names[r.member], {}).setdefault(r.item, {}).setdefault(i, r)
+
+    keep = range(max(0, len(cols) - periods), len(cols))
+    prior = {i: _prior_year(cols, i) for i in keep}
+    label_rows: dict[str, Any] = {}
+    ranked = []
+    for name, by_item in cells.items():
+        present = [(i, r) for got in by_item.values() for i, r in got.items() if i in keep]
+        if not present:
+            continue
+        values = {item: [_value(by_item[item], i) for i in keep] for item in SEGMENT_ITEMS
+                  if any(i in keep for i in by_item.get(item, {}))}
+        for item in values:
+            i, r = max(((i, r) for i, r in by_item[item].items() if i in keep), key=lambda x: x[0])
+            if i > label_rows.get(item, (-1, None))[0]:
+                label_rows[item] = (i, r)
+        last = max(i for i, _ in present)
+        facts = sorted(r.source_fact_id for i, r in present if i == last and r.source_fact_id is not None)
+        bottom = any(r.member_kind in BOTTOM_KINDS for _, r in present) or bool(BOTTOM_LABEL_RE.search(name))
+        none = [None] * len(keep)
+        sales, profit, assets = (values.get(k, none) for k in ("seg_net_sales", "seg_profit", "seg_assets"))
+        lead = next(iter(values.values()))[-1] or 0
+        ranked.append(((bottom, -last, not facts, facts[0] if facts else 0, -lead), {
+            "key": name, "label": name, "kind": "bottom" if bottom else "segment", "values": values,
+            "margin": [_pct(p, s) for p, s in zip(profit, sales)],
+            "yoy": {item: [_growth(_value(by_item[item], i), _value(by_item[item], prior[i])) for i in keep]
+                    for item in SEGMENT_YOY_ITEMS if item in values},
+            "roa": [_pct(p, a) for p, a in zip(profit, assets)],
+        }))
+    if not ranked:
+        return out
+    out["segments"] = [seg for _, seg in sorted(ranked, key=lambda x: x[0])]
+    out["item_labels"] = {item: segment_item_label(label_rows[item][1].element_label, label_rows[item][1].std_label)
+                          for item in SEGMENT_ITEMS if item in label_rows}
+    out["periods"] = [_period_dict(cols[i], chosen[cols[i]]) for i in keep]
+    return out
