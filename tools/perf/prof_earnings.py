@@ -8,6 +8,7 @@ import time
 from collections import defaultdict
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 
@@ -20,6 +21,7 @@ RUNS = 5
 
 app = FastAPI()
 app.include_router(router)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 client = TestClient(app)
 
 stmt_time: dict[str, float] = defaultdict(float)
@@ -41,9 +43,10 @@ def _after(conn, cursor, statement, params, context, executemany):
 
 def call(day: str) -> tuple[float, bytes]:
     t0 = time.perf_counter()
-    r = client.get("/earnings", params={"date": day, "today": TODAY})
+    r = client.get("/earnings", params={"date": day, "today": TODAY}, headers={"Accept-Encoding": "gzip"})
     dt = time.perf_counter() - t0
     assert r.status_code == 200, (r.status_code, r.text[:300])
+    assert r.headers.get("content-encoding") == "gzip" or len(r.content) < 1024
     return dt, r.content
 
 
