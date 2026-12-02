@@ -24,6 +24,7 @@
 | `db_schema` | `mcp/log_mcp.py` | `tool_db_schema` |  |
 | `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` |
 | `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` |
+| `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` |
 | `xbrl_diff_summary` | `mcp/log_mcp.py` | `tool_xbrl_diff_summary` |  |
 | `earnings_day` | `mcp/log_mcp.py` | `tool_earnings_day` |  |
 | `earnings_detail` | `mcp/log_mcp.py` | `tool_earnings_detail` | `code` |
@@ -202,6 +203,18 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 | `statement` |  | earnings_tools.FS_STATEMENTS | default BS |
 | `periods` |  | integer | newest periods, 1-{earnings_tools.FS_MAX_PERIODS}, default {earnings_tools.FS_DEFAULT_PERIODS} |
 | `consolidated` |  | boolean | false = 個別（単体）。default true |
+
+## segments
+
+`mcp/log_mcp.py` `tool_segments`
+
+1銘柄のセグメント別の値（有報・半期報・短信 XBRL のセグメント注記）を TSV で。行はセグメント×項目（売上高・外部顧客への売上高・セグメント利益・資産）、列は period_end の期と、同じ長さの 1〜years-1 年前の期（YY.MM）。項目名は書類の表記（営業利益・経常利益など）。百万円。期ごとに最後に提出された書類を採る（有報が短信に勝つ）。増減% は先頭列の前年同期比。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `period_end` |  | string | YYYY-MM-DD. Default the latest period with segments |
+| `years` |  | integer | columns, 1-{earnings_tools.SEG_MAX_YEARS}, default {earnings_tools.SEG_DEFAULT_YEARS} |
 
 ## xbrl_diff_summary
 

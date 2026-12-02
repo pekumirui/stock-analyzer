@@ -2072,6 +2072,15 @@ def tool_financial_statements(args: dict[str, Any]) -> str:
     return earnings_tools.tool_financial_statements(args, get_json, parse_code(args.get("code")))
 
 
+def tool_segments(args: dict[str, Any]) -> str:
+    code5 = parse_code(args.get("code"))
+    conn = open_db()
+    try:
+        return earnings_tools.tool_segments(args, conn, code5)
+    finally:
+        conn.close()
+
+
 DEFAULT_METRICS_HTTP = "http://127.0.0.1:8428"
 METRICS_HTTP_TIMEOUT = 15
 METRICS_MAX_QUERY_CHARS = 4000
@@ -2517,6 +2526,24 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_financial_statements,
+    ),
+    "segments": (
+        (
+            "1銘柄のセグメント別の値（有報・半期報・短信 XBRL のセグメント注記）を TSV で。"
+            "行はセグメント×項目（売上高・外部顧客への売上高・セグメント利益・資産）、列は period_end の期と、同じ長さの 1〜years-1 年前の期（YY.MM）。"
+            "項目名は書類の表記（営業利益・経常利益など）。百万円。期ごとに最後に提出された書類を採る（有報が短信に勝つ）。"
+            "増減% は先頭列の前年同期比。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
+                "period_end": {"type": "string", "description": "YYYY-MM-DD. Default the latest period with segments"},
+                "years": {"type": "integer", "description": f"columns, 1-{earnings_tools.SEG_MAX_YEARS}, default {earnings_tools.SEG_DEFAULT_YEARS}"},
+            },
+            "required": ["code"],
+        },
+        tool_segments,
     ),
     "xbrl_diff_summary": (
         (
