@@ -297,11 +297,18 @@ def test_runner_asks_systemd_for_the_sandbox(tmp_path: Path):
     venv = prod / ".venv"
     for d in (prod / "data", prod / "app", venv / "bin", tmp_path / "src"):
         d.mkdir(parents=True)
-    for name in ("stock.db", "stock.db-wal", "stock.db-shm", ".env", ".mcp-oauth.json"):
+    for name in (".env", ".mcp-oauth.json"):
         (prod / name).write_text("")
+    con = sqlite3.connect(prod / "stock.db")
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("CREATE TABLE t (x)")
+    con.close()
+    assert not (prod / "stock.db-shm").exists()
+    (venv / "bin" / "python").symlink_to(sys.executable)
     (tmp_path / "src" / "x.py").write_text("")
     log = tmp_path / "args"
-    for tool, body in (("systemd-run", f'printf "%s\\n" "$@" > {log}\n'), ("systemctl", "")):
+    beside = tmp_path / "beside"
+    for tool, body in (("systemd-run", f'printf "%s\\n" "$@" > {log}\nls {prod} > {beside}\n'), ("systemctl", "")):
         fake = tmp_path / tool
         fake.write_text("#!/bin/sh\n" + body)
         fake.chmod(0o755)
@@ -313,9 +320,11 @@ def test_runner_asks_systemd_for_the_sandbox(tmp_path: Path):
     args = log.read_text().splitlines()
     props = {args[i + 1] for i, a in enumerate(args) if a == "-p"}
     assert {"DynamicUser=yes", "PrivateNetwork=yes", "ProtectHome=tmpfs", "OOMScoreAdjust=1000",
-            "RuntimeMaxSec=2h", "CapabilityBoundingSet=", f"BindReadOnlyPaths={prod}",
+            "CapabilityBoundingSet=", f"BindReadOnlyPaths={prod}",
             f"BindReadOnlyPaths={tmp_path / 'src'}:/tmp/src"} <= props
-    assert not any(p.startswith(("BindPaths=", "ReadWritePaths=", "MemoryMax=")) for p in props)
+    assert not any(p.startswith(("BindPaths=", "ReadWritePaths=", "MemoryMax=", "RuntimeMaxSec=")) for p in props)
+    assert "stock.db-shm" in beside.read_text().split() and proc.stderr == ""
+    assert not (prod / "stock.db-shm").exists()
     hidden = {p.split("=", 1)[1] for p in props if p.startswith("InaccessiblePaths=")}
     assert hidden == {str(prod / ".env"), str(prod / ".mcp-oauth.json"), str(prod / "app")}
     assert args[-3:] == [str(venv / "bin" / "python"), "-u", "/tmp/src/x.py"]

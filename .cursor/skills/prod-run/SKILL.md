@@ -18,7 +18,7 @@ git push -u origin <ブランチ>
 
 - 流れるのは HEAD のコミット。別のコミットは `--rev <コミット>`。push していないコミットは断られる
 - 本番はコミットまるごとを展開して動かすので、`app/` も `tools/` もそのコミットのもの。本番の main のコードは混ざらない
-- 長いもの（全銘柄で 30〜40 分）はバックグラウンドで流し、出力はファイルに受ける。同時に何本でも流せる。2 時間で打ち切られる
+- 長いもの（全銘柄で 30〜40 分）はバックグラウンドで流し、出力はファイルに受ける。同時に何本でも流せる。時間の上限は無い
 - 終了コードはスクリプトのもの。systemd が止めたときは標準エラーに `prod_ro_run: stopped by systemd: <理由>` が出る
 - `.venv` が無い worktree では `python -m tools.prodslice.run <スクリプト>`（どの python でもよい。標準ライブラリだけで動く）
 
@@ -43,5 +43,4 @@ git push -u origin <ブランチ>
 |---|---|
 | `本番につなぐ ssh の設定が無い` | 読み取り用の鍵が無い。`deploy/README.md`「本番の読み取り」の「鍵の置き方」 |
 | `prod_ro: cannot fetch commit` | そのコミットが GitHub に無い。push する |
-| `unable to open database file` | 本番のアプリが再起動中で `stock.db-shm` が無い。少し待って流し直す |
 | `PermissionError`・`Read-only file system` | 囲いの外を読もうとした・書こうとした。上の「スクリプトの書き方」 |

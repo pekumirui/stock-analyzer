@@ -245,9 +245,9 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 - `stock` ではない使い捨てのユーザーで動く。ファイルシステムは全部読み取り専用で、書けるのは囲いの中だけの `/tmp`
 - 見えるのは `stock.db`（`-wal` / `-shm` も）、`data/`、`.venv`、展開したコード（`/tmp/src`。ここが cwd で `PYTHONPATH`）。リポジトリ直下のほか（`.env` など）と `/home` のほかは見えない
 - ネットワークは無い。本番のアプリ（`127.0.0.1:8000`）にもつながらない
-- メモリの上限は無い。VPS のメモリが尽きたときは、アプリより先にこのスクリプトが止められる（`OOMScoreAdjust=1000`）。時間は 2 時間。systemd が止めると `prod_ro_run: stopped by systemd: oom-kill` のように返る
+- メモリの上限は無い。VPS のメモリが尽きたときは、アプリより先にこのスクリプトが止められる（`OOMScoreAdjust=1000`）。時間の上限も無い（ssh が切れると囲いも止まる）。systemd が止めると `prod_ro_run: stopped by systemd: oom-kill` のように返る
 - DB は環境変数で渡す。`PROD_RO_DB` がパス、`DATABASE_URL` が読み取り専用の URL（`from app.db import engine` はそのまま読み取り専用になる）
-- アプリが止まっていて `stock.db-shm` が無い間は DB を開けない（読み取り専用では作れない）
+- 囲いが動く間、囲いの外で DB の持ち主（`stock`）として接続を 1 本開いたままにする。読み取り専用の囲いからは `stock.db-shm` を作れず、アプリの接続が 1 本も無い間は SQLite が `-wal`・`-shm` を消すため。開けなかったときは標準エラーに `prod_ro_run: could not keep stock.db-shm open` を出して先へ進む
 
 鍵の置き方:
 
