@@ -252,6 +252,39 @@ def test_earnings_detail(app_env):
     assert err
 
 
+def _detail_years(years):
+    def row(rng, kind, period="2Q"):
+        return {"range": rng, "period": period, "kind": kind, "disclosed_date": "2026-11-05", "values": {"net_sales": 1e6},
+                "progress": {"net_sales": 50.0}}
+    fys = ["23.3", "24.3", "25.3", "26.3", "27.3"]
+    payload = {**DETAIL,
+               "cumulative": [row(fy, "actual") for fy in fys[:-1]] + [row("27.3", "actual_current"), row("27.3", "forecast_h", None),
+                                                                       row("27.3", "forecast_fy", None), row("26.3", "actual_fy_prev", None)],
+               "quarterly": [row(f"q{i}", "single") for i in range(12)],
+               "progress": [row(fy, "actual") for fy in fys[:-1]] + [row("27.3", "actual_current")],
+               "revisions": [row(fy, k, None) for fy in fys[1:] for k in ("forecast_initial", "actual_fy")]}
+    args = {} if years is None else {"years": years}
+    text = et.tool_earnings_detail(args, lambda *_a: payload, "26740")
+    return {s: [(r["期"], r["種類"]) for r in _table(text, s)]
+            for s in ("累計", "3か月", "進捗率（分母: 過去は通期実績、actual_current は当期の通期予想）", "通期予想の修正履歴")}
+
+
+def test_earnings_detail_years():
+    cum, single, prog, rev = _detail_years(None).values()
+    assert cum == [("26.3", "actual"), ("27.3", "actual_current"), ("27.3", "forecast_h"),
+                   ("27.3", "forecast_fy"), ("26.3", "actual_fy_prev")]
+    assert [r[0] for r in single] == [f"q{i}" for i in range(4, 12)]
+    assert prog == [("26.3", "actual"), ("27.3", "actual_current")]
+    assert [r[0] for r in rev] == ["26.3", "26.3", "27.3", "27.3"]
+    cum, single, prog, rev = _detail_years(5).values()
+    assert (len(cum), len(single), len(prog), len(rev)) == (8, 12, 5, 8)
+    cum, single, prog, rev = _detail_years(1).values()
+    assert [r[1] for r in cum] == ["actual_current", "forecast_h", "forecast_fy", "actual_fy_prev"]
+    assert (len(single), prog, [r[0] for r in rev]) == (4, [("27.3", "actual_current")], ["27.3", "27.3"])
+    text, err = m.call_tool("earnings_detail", {"code": "2674", "years": 0})
+    assert err and "years must be an integer 1-5" in text
+
+
 def test_earnings_docs_and_read(app_env):
     text = _call("earnings_docs", {"code": "2674"})
     docs = _table(text, "短信・開示")

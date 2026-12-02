@@ -366,6 +366,18 @@ def _detail_rows(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...
     return _tsv(out)
 
 
+ACTUAL_KINDS = frozenset({"actual", "actual_current"})
+MAX_DETAIL_YEARS = 5
+DEFAULT_DETAIL_YEARS = 2
+
+
+def _latest_years(rows: list[dict[str, Any]], years: int, kinds: frozenset[str] | None = None) -> list[dict[str, Any]]:
+    def scoped(r: dict[str, Any]) -> bool:
+        return kinds is None or r.get("kind") in kinds
+    keep = set(list(dict.fromkeys(r.get("range") for r in rows if scoped(r)))[-years:])
+    return [r for r in rows if not scoped(r) or r.get("range") in keep]
+
+
 HALF_FORECAST_NOTE = {
     "fy_only": "中間予想は会社が出していない（通期予想だけ）",
     "none": "中間予想は会社が出していない（通期予想も無い）",
@@ -380,6 +392,7 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
         if not DISCLOSURE_RE.fullmatch(str(no)):
             raise ValueError("disclosure_no must be alphanumeric")
         params["disclosure_no"] = str(no)
+    years = _clamp(args.get("years"), DEFAULT_DETAIL_YEARS, 1, MAX_DETAIL_YEARS, "years")
     d = get_json(f"/api/earnings/detail/{quote(code5, safe='')}", params or None, APP_TIMEOUT)
     notes = d.get("notes") or {}
     note = []
@@ -402,12 +415,12 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     ]
     if note:
         parts.append("注: " + " / ".join(note))
-    parts += ["", "## 累計", _detail_rows(d.get("cumulative") or [], DETAIL_METRICS)]
-    parts += ["", "## 3か月", _detail_rows(d.get("quarterly") or [], DETAIL_METRICS)]
+    parts += ["", "## 累計", _detail_rows(_latest_years(d.get("cumulative") or [], years, ACTUAL_KINDS), DETAIL_METRICS)]
+    parts += ["", "## 3か月", _detail_rows((d.get("quarterly") or [])[-years * 4:], DETAIL_METRICS)]
     if d.get("progress"):
         parts += ["", "## 進捗率（分母: 過去は通期実績、actual_current は当期の通期予想）",
-                  _detail_rows(d.get("progress") or [], prog_metrics, progress=True)]
-    parts += ["", "## 通期予想の修正履歴", _detail_rows(d.get("revisions") or [], prog_metrics)]
+                  _detail_rows(_latest_years(d.get("progress") or [], years), prog_metrics, progress=True)]
+    parts += ["", "## 通期予想の修正履歴", _detail_rows(_latest_years(d.get("revisions") or [], years), prog_metrics)]
     return "\n".join(parts)
 
 

@@ -2561,13 +2561,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_detail": (
         (
-            "1銘柄の決算表。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴（直近 4 年度）。百万円。"
+            "1銘柄の決算表。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴。years=表示年数。百万円。"
         ),
         {
             "type": "object",
             "properties": {
                 "code": {"type": "string"},
                 "disclosure_no": {"type": "string", "description": "earnings_day の disclosure_no。既定は最新の実績開示"},
+                "years": {"type": "integer", "description": f"1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS}"},
             },
             "required": ["code"],
         },

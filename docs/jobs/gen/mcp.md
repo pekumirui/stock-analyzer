@@ -249,12 +249,13 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 
 `mcp/log_mcp.py` `tool_earnings_detail`
 
-1銘柄の決算表。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴（直近 4 年度）。百万円。
+1銘柄の決算表。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴。years=表示年数。百万円。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
 | `disclosure_no` |  | string | earnings_day の disclosure_no。既定は最新の実績開示 |
+| `years` |  | integer | 1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS} |
 
 ## earnings_docs
 
