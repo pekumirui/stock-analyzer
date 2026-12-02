@@ -3,11 +3,11 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date, datetime
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, text
-from sqlalchemy.orm import Bundle, Session
+from sqlalchemy.orm import Session
 
 from .config import STOCK_PRODUCT_CATEGORIES
 from .models import (
@@ -362,26 +362,46 @@ def _history_ok(r: LargeHoldingReport, cutoff: date) -> bool:
     return bool(r.file_date and r.file_date >= cutoff)
 
 
-_HOLDER_PAGE_H = Bundle(
-    "h",
+class _HolderSide(NamedTuple):
+    edinet_code: str | None
+    name: str | None
+    shares_held: int | None
+    holding_ratio: float | None
+    holding_ratio_prev: float | None
+    purpose: str | None
+    total_funds: int | None
+
+
+class _ReportSide(NamedTuple):
+    doc_id: str
+    code: str | None
+    issuer_edinet_code: str | None
+    issuer_name: str | None
+    obligation_date: date | None
+    file_date: date | None
+    submit_datetime: datetime | None
+    form_code: str | None
+
+
+_HOLDER_COLS = (
     LargeHolding.edinet_code, LargeHolding.name, LargeHolding.shares_held,
     LargeHolding.holding_ratio, LargeHolding.holding_ratio_prev, LargeHolding.purpose,
     LargeHolding.total_funds,
-)
-_HOLDER_PAGE_R = Bundle(
-    "r",
     LargeHoldingReport.doc_id, LargeHoldingReport.code, LargeHoldingReport.issuer_edinet_code,
     LargeHoldingReport.issuer_name, LargeHoldingReport.obligation_date, LargeHoldingReport.file_date,
     LargeHoldingReport.submit_datetime, LargeHoldingReport.form_code,
 )
-def _holder_rows(db: Session, code: str) -> list[tuple[Any, Any, Any]]:
-    pairs = (
-        db.query(_HOLDER_PAGE_H, _HOLDER_PAGE_R)
+_H_LEN = len(_HolderSide._fields)
+
+
+def _holder_rows(db: Session, code: str) -> list[tuple[_HolderSide, _ReportSide, Any]]:
+    pairs = [
+        (_HolderSide._make(row[:_H_LEN]), _ReportSide._make(row[_H_LEN:]))
+        for row in db.query(*_HOLDER_COLS)
         .select_from(LargeHolding)
         .join(LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
         .filter(*_ok_report(), LargeHolding.edinet_code == code)
-        .all()
-    )
+    ]
     codes = {r.code for _h, r in pairs if r.code}
     stocks = {
         st.code: st
@@ -407,7 +427,7 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
     rows = _holder_rows(db, code)
     if not rows:
         return None
-    by_issuer: dict[str, list[tuple[LargeHolding, LargeHoldingReport, Stock | None]]] = {}
+    by_issuer: dict[str, list[tuple[_HolderSide, _ReportSide, Any]]] = {}
     for h, r, st in rows:
         key = r.code or r.issuer_edinet_code or r.issuer_name or r.doc_id
         by_issuer.setdefault(key, []).append((h, r, st))
