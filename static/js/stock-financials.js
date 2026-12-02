@@ -115,13 +115,16 @@ function fsSecRow(name, level, span){
 }
 
 function fsRowClass(r){
-  return [FS_ROLE_CLASS[r.role], r.unmatched_pdf ? "pdf" : ""].filter(Boolean).join(" ");
+  return FS_ROLE_CLASS[r.role] || "";
 }
 
-const FS_REST_TIP = "区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）";
+const FS_REST_TIPS = {
+  BS: "区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）",
+  PL: "上下の利益の差（営業外損益 = 経常利益 − 営業利益 など。どちらかの無い期は空）",
+};
 
-function fsRowTip(r){
-  if(r.kind === "rest") return `${r.label}: ${FS_REST_TIP}`;
+function fsRowTip(r, statement){
+  if(r.kind === "rest") return `${r.label}: ${FS_REST_TIPS[statement] || FS_REST_TIPS.BS}`;
   if(r.kind === "pick") return `${r.label}: ${(r.elements || []).join(" + ") || "要素なし"}`;
   return r.label && r.label !== r.key ? `${r.label} (${r.key})` : r.key;
 }
@@ -145,13 +148,11 @@ function fsTableHtml(d){
     for(let i = same; i < heads.length; i++) h += fsSecRow(heads[i].name, i, ps.length);
     at = heads;
     const depth = Math.min(heads.length + (r.indent || 0), FS_MAX_DEPTH);
-    const mark = r.unmatched_pdf
-      ? `<span class="qb fs-pdf" title="XBRL の科目に対応が付かなかった短信 PDF の行">PDFのみ</span>` : "";
     const unit = r.unit === "per_share" ? `<span class="sub">（円）</span>` : "";
     const cls = depth ? `l d${depth}` : "l";
     const trCls = fsRowClass(r);
-    const tip = fsRowTip(r);
-    h += `<tr${trCls ? ` class="${trCls}"` : ""}><td class="${cls}" title="${fsEsc(tip)}"><span class="fs-lbl">${fsEsc(r.label)}${unit}${mark}</span></td>`
+    const tip = fsRowTip(r, d.statement);
+    h += `<tr${trCls ? ` class="${trCls}"` : ""}><td class="${cls}" title="${fsEsc(tip)}"><span class="fs-lbl">${fsEsc(r.label)}${unit}</span></td>`
       + ps.map((p, i) => fsCell((r.cells || [])[i], p, r.unit, marks[i])).join("") + `</tr>`;
   }
   return h + `</tbody>`;
@@ -160,12 +161,11 @@ function fsTableHtml(d){
 function fsLegendHtml(d){
   const tables = [d, ...((d && d.earlier) || [])].filter(t => t && (t.periods || []).length && (t.rows || []).length);
   const fills = new Set();
-  let pdf = false, single = false;
+  let single = false;
   for(const t of tables){
     const ps = t.periods;
     if(t.consolidated == null && ps.some(p => p.consolidated === false)) single = true;
     for(const r of t.rows){
-      if(r.unmatched_pdf) pdf = true;
       (r.cells || []).forEach((c, i) => { if(c && !c.gap && c.source && ps[i] && c.source !== ps[i].source) fills.add(c.source); });
     }
   }
@@ -176,7 +176,6 @@ function fsLegendHtml(d){
     items.push(srcs.map(s => `<span class="qb fs-fill">${fsEsc(fsSourceLabel(s))}</span>`).join("")
       + ` = 列の出どころ（見出しの下）に無く、その書類から補った値${names ? `（${fsEsc(names)}）` : ""}`);
   }
-  if(pdf) items.push(`<span class="qb fs-pdf">PDFのみ</span> = XBRL の科目に対応が付かなかった短信 PDF の行`);
   if(single) items.push(`<span class="qb fs-basis">個別</span> = 連結の無い期を個別で出した列（縦線が連結との境目）`);
   const ps = tables.flatMap(t => t.periods);
   for(const std of ["IFRS", "USGAAP"]){

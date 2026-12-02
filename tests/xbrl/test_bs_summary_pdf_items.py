@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.xbrl import three_statements as fst
-from app.xbrl.bs_summary import LAYOUTS, GENERAL, column_values
+from app.xbrl.fs_summary import GENERAL, column_values
 from tools.xbrl import bs_summary_pdf_items as tool
 
 M = 1e6
@@ -20,8 +20,7 @@ def _column(source: str, values: dict[str, float], rows: list[tuple[str, str, fl
 
 
 def _classify(item: str, full: fst.Column, hidden: fst.Column) -> list[dict]:
-    lines = LAYOUTS[GENERAL]
-    xv, pv = column_values(full, lines), column_values(hidden, lines)
+    xv, pv = column_values(full, "BS", GENERAL), column_values(hidden, "BS", GENERAL)
     return tool.classify(item, full, hidden, xv.get(item), pv.get(item))
 
 
@@ -84,3 +83,22 @@ def test_fixes_only_for_named_or_summed_rows_seen_again_in_pdf_only_periods() ->
     ]
     got = {(r["doc_id"], r["row"], r["key"]) for r in tool.fixes("12345", True, found, matches)}
     assert got == {("D11", "売掛金", "AccountsReceivableTrade"), ("D15", "棚卸資産", "Inventories")}
+
+
+def _total(full: fst.Column, hidden: fst.Column, code: str) -> list[dict]:
+    xv, pv = column_values(full, "BS", GENERAL), column_values(hidden, "BS", GENERAL)
+    return tool.classify_total(full, hidden, xv.get(code), pv.get(code))
+
+
+def test_section_totals_printed_differently_or_taken_from_another_row() -> None:
+    full = _column("edinet", {"CurrentLiabilities": 120}, [("CurrentLiabilities", "流動負債", 120)])
+    printed = _column("tdnet_pdf", {"CurrentLiabilities": 110}, [("x", "流動負債合計", 110)])
+    (got,) = _total(full, printed, "current_liabilities")
+    assert (got["class"], got["value"]) == (tool.TOTAL_PRINTED_DIFFERS, -10 * M)
+    wrong = _column("tdnet_pdf", {"CurrentLiabilities": 90, "pdf:流動負債合計": 120},
+                    [("a", "固定負債合計", 90), ("b", "流動負債合計", 120)])
+    (other,) = _total(full, wrong, "current_liabilities")
+    assert (other["class"], other["pdf_label"], other["pdf_key"]) == (tool.TOTAL_OTHER_ROW, "流動負債合計", "pdf:流動負債合計")
+    assert _total(full, _column("tdnet_pdf", {"CurrentLiabilities": 120}, []), "current_liabilities") == []
+    (missing,) = _total(full, _column("tdnet_pdf", {}, []), "current_liabilities")
+    assert missing["class"] == tool.TOTAL_NO_ROW

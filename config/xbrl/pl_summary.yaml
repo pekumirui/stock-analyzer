@@ -1,0 +1,50 @@
+net_sales:
+  - GrossOperatingRevenue
+  - OperatingRevenue1
+  - NetSales
+  - Revenue
+  - OrdinaryIncomeBNK
+  - OperatingRevenueINV
+  - OperatingIncomeINS
+  - OperatingRevenue2
+  - RevenueIFRS
+  - NetSalesIFRS
+  - Revenue2IFRS
+  - { name: ShippingBusinessRevenueWAT, parts: [shipping] }
+  - { name: OtherBusinessRevenueWAT, parts: [other_business] }
+cost_of_sales:
+  - CostOfSales
+  - OperatingCost
+  - CostOfGoodsSold
+  - CostOfSalesIFRS
+gross_profit:
+  - GrossProfit
+  - OperatingGrossProfit
+  - OperatingGrossProfitWAT
+  - GrossProfitIFRS
+sga:
+  - SellingGeneralAndAdministrativeExpenses
+  - GeneralAndAdministrativeExpensesSGA
+  - SellingGeneralAndAdministrativeExpensesIFRS
+operating_income:
+  - OperatingIncome
+  - OperatingProfitLossIFRS
+ordinary_income:
+  - OrdinaryIncome
+profit_before_tax:
+  - IncomeBeforeIncomeTaxes
+  - ProfitLossBeforeTaxIFRS
+income_taxes:
+  - IncomeTaxes
+  - { name: IncomeTaxesCurrent, parts: [current] }
+  - { name: IncomeTaxesDeferred, parts: [deferred] }
+  - IncomeTaxExpenseIFRS
+profit:
+  - ProfitLoss
+  - ProfitLossIFRS
+net_income:
+  - ProfitLossAttributableToOwnersOfParent
+  - ProfitLossAttributableToOwnersOfParentIFRS
+eps:
+  - BasicEarningsLossPerShareIFRS
+  - BasicAndDilutedEarningsLossPerShareIFRS

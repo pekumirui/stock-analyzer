@@ -54,11 +54,11 @@ PAYLOAD = {
          "doc_id": "S100B", "submitted_at": "2026-02-12 15:00", "accounting_standard": "JPGAAP"},
     ],
     "rows": [
-        {"key": "Goodwill", "label": "のれん", "unit": "money", "unmatched_pdf": False,
+        {"key": "Goodwill", "label": "のれん", "unit": "money",
          "cells": [{"value": 5_000_000, "source": "edinet"}, None, {"value": 6_400_000, "source": "tdnet"}]},
-        {"key": "pdf:前受金", "label": "前受金", "unit": "money", "unmatched_pdf": True,
+        {"key": "pdf:前受金", "label": "前受金", "unit": "money",
          "cells": [None, {"value": 4_000_000, "source": "tdnet_pdf"}, None]},
-        {"key": "EPS", "label": "1株当たり当期純利益", "unit": "per_share", "unmatched_pdf": False,
+        {"key": "EPS", "label": "1株当たり当期純利益", "unit": "per_share",
          "cells": [{"value": -12.5, "source": "edinet"}, None, None]},
     ],
     "empty": None,
@@ -66,7 +66,7 @@ PAYLOAD = {
 
 
 def _row(key: str, label: str, *heads: str, indent: int = 0) -> dict:
-    return {"key": key, "label": label, "unit": "money", "unmatched_pdf": False,
+    return {"key": key, "label": label, "unit": "money",
             "heads": [{"key": f"h:{h}", "name": h} for h in heads], "indent": indent,
             "cells": [{"value": 1_000_000, "source": "edinet"}, None, None]}
 
@@ -109,7 +109,7 @@ ROLED = {**PAYLOAD, "rows": [
     {**_row("GrossProfit", "売上総利益"), "role": "subtotal"},
     {**_row("OperatingIncome", "営業利益"), "role": "total"},
     {**_row("ProfitLossAttributableToOwnersOfParent", "親会社株主に帰属する当期純利益"), "role": "grand"},
-    {**_row("pdf:小計", "小計"), "role": "subtotal", "unmatched_pdf": True},
+    {**_row("pdf:小計", "小計"), "role": "subtotal"},
 ]}
 
 
@@ -121,7 +121,7 @@ def _pl_period(end: str, ptype: str) -> dict:
 def _pl_row(key: str, label: str, role: str, values: list, quarters: list, unit: str = "money") -> dict:
     cells = [None if v is None else {"value": v, "source": "edinet", **({} if q == "-" else {"quarter": q})}
              for v, q in zip(values, quarters)]
-    return {"key": key, "label": label, "unit": unit, "role": role, "unmatched_pdf": False, "heads": [], "indent": 0,
+    return {"key": key, "label": label, "unit": unit, "role": role, "heads": [], "indent": 0,
             "cells": cells}
 
 
@@ -190,15 +190,6 @@ def test_filled_cell_is_marked_with_its_source() -> None:
     assert '<span class="qb fs-fill">XBRL</span>6</td>' in goodwill[3]
     assert "有報 に無く、XBRL から補った値" in goodwill[3]
     assert goodwill[3].startswith('<td class="num fill"') and ">6<" in goodwill[3]
-
-
-def test_unmatched_pdf_row_is_marked() -> None:
-    rows = _rows(_run()["html"])
-    pdf = _cells(rows[1])
-    assert rows[1].startswith(' class="pdf"')
-    assert "前受金" in pdf[0] and "fs-pdf" in pdf[0] and "PDFのみ" in pdf[0]
-    assert "fs-fill" not in rows[1]
-    assert "fs-pdf" not in rows[0] and "fs-pdf" not in rows[2]
 
 
 def test_per_share_row_and_null_cells() -> None:
@@ -290,16 +281,16 @@ def test_role_classes_and_scroll_targets() -> None:
     assert rows[1].startswith(' class="fs-sub">')
     assert rows[2].startswith(' class="fs-tot">')
     assert rows[3].startswith(' class="fs-grand">')
-    assert rows[4].startswith(' class="fs-sub pdf">')
+    assert rows[4].startswith(' class="fs-sub">')
     assert r["scrolls"] == [1400, 900, 0]
 
 
 def test_legend_explains_only_the_marks_in_the_tables() -> None:
     plain, mixed, none, earlier, empty = _run()["legends"]
-    assert plain.count('class="fs-lg"') == 2
+    assert plain.count('class="fs-lg"') == 1
     assert '<span class="qb fs-fill">XBRL</span> = 列の出どころ（見出しの下）に無く、その書類から補った値（XBRL = 短信）' in plain
-    assert "PDFのみ" in plain and "個別" not in plain and ">PDF<" not in plain
-    assert mixed.count('class="fs-lg"') == 3 and '<span class="qb fs-basis">個別</span>' in mixed
+    assert "個別" not in plain and ">PDF<" not in plain
+    assert mixed.count('class="fs-lg"') == 2 and '<span class="qb fs-basis">個別</span>' in mixed
     assert none == "" and empty == ""
     assert earlier == plain
 
@@ -371,3 +362,11 @@ def test_bs_summary_rows_name_their_elements_in_the_title() -> None:
         "その他の流動資産: 区分の合計から同じ区分の上の行を引いた残り（合計の無い期は空）",
         "のれん (Goodwill)",
     ]
+
+
+def test_pl_difference_rows_say_which_stages_they_subtract_in_the_title() -> None:
+    rows = [{"key": "non_operating", "label": "営業外損益", "kind": "rest", "elements": []}]
+    script = _TIPS.replace("map(fs.fsRowTip)", 'map(r => fs.fsRowTip(r, "PL"))')
+    out = subprocess.run(["node", "-e", script, str(ROOT / "static/js/stock-financials.js"), json.dumps(rows)],
+                         capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == ["営業外損益: 上下の利益の差（営業外損益 = 経常利益 − 営業利益 など。どちらかの無い期は空）"]

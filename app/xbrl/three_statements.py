@@ -15,10 +15,10 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.config import (
-    XBRL_BS_SUMMARY_ALIASES_PATH, XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
+    XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
-from app.xbrl.bs_summary import summary_kind, summary_rows
-from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, quarter_value, standard_switched
+from app.xbrl.fs_summary import BOOKS, summary_kind, summary_rows
+from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, pick, quarter_value, standard_switched
 
 __all__ = [
     "DEFAULT_PERIODS",
@@ -403,7 +403,7 @@ def financial_table(
     periods: int = DEFAULT_PERIODS,
     consolidated: bool | None = None,
 ) -> dict[str, Any]:
-    return _financial_table(db, code, statement, periods, consolidated, summary=statement == "BS")
+    return _financial_table(db, code, statement, periods, consolidated, summary=True)
 
 
 def statement_table(
@@ -441,7 +441,7 @@ def _financial_table(
     for run in _standard_runs(columns):
         visible = [c for c in run if id(c) in shown]
         if visible and summary:
-            tables.append(_summary_table(visible, _summary_aliases().get(code, {})))
+            tables.append(_summary_table(statement, run, visible, _summary_aliases(statement).get(code, {})))
             chart = chart_series(run, visible, statement, labels)
         elif visible:
             merged = merge_split_rows(run, statement, labels, units, excluded, _merge_fixes().get((code, statement), ()))
@@ -652,7 +652,6 @@ def _table(
             "label": labels.get(ordered_keys[pos], ordered_keys[pos]),
             "unit": ordered_units[pos],
             "role": roles[pos],
-            "unmatched_pdf": ordered_keys[pos].startswith("pdf:"),
             "heads": ordered_heads[pos],
             "indent": ordered_indents[pos],
             "merged_keys": merged.get(ordered_keys[pos], []),
@@ -681,8 +680,12 @@ def _aliased(column: Column, aliases: Mapping[str, str]) -> Column:
     return replace(column, values=values, sources=sources)
 
 
-def _summary_table(columns: Sequence[Column], aliases: Mapping[bool, Mapping[str, str]]) -> dict[str, Any]:
-    columns = [_aliased(c, aliases.get(c.consolidated, {})) for c in columns]
+def _summary_table(
+    statement: str, run: Sequence[Column], visible: Sequence[Column], aliases: Mapping[bool, Mapping[str, str]],
+) -> dict[str, Any]:
+    aliased = {id(c): _aliased(c, aliases.get(c.consolidated, {})) for c in run}
+    run = [aliased[id(c)] for c in run]
+    columns = [aliased[id(c)] for c in visible]
     bases = {c.consolidated for c in columns}
     mixed = len(bases) > 1
     consolidated = next(iter(bases))
@@ -691,8 +694,8 @@ def _summary_table(columns: Sequence[Column], aliases: Mapping[bool, Mapping[str
         "basis": "連結・個別" if mixed else "連結" if consolidated else "個別",
         "accounting_standards": sorted({c.standard for c in columns if c.standard}),
         "periods": [_period(c) for c in columns],
-        "summary": summary_kind(columns),
-        "rows": summary_rows(columns),
+        "summary": summary_kind(statement, columns),
+        "rows": summary_rows(statement, run, columns),
     }
 
 
@@ -701,7 +704,7 @@ def _cell(
 ) -> dict[str, Any]:
     cell: dict[str, Any] = {"value": column.values[key], "source": column.sources[key]}
     if quarter:
-        cell["quarter"] = quarter_value(run, where[id(column)], (key,)) if id(column) in where else None
+        cell["quarter"] = quarter_value(run, where[id(column)], lambda c: pick(c, (key,))) if id(column) in where else None
     return cell
 
 
@@ -799,9 +802,12 @@ def _merge_exclusions() -> dict[tuple[str, str], set[frozenset[str]]]:
     return dict(out)
 
 
-@lru_cache(maxsize=1)
-def _summary_aliases() -> dict[str, dict[bool, dict[str, str]]]:
-    raw = json.loads(XBRL_BS_SUMMARY_ALIASES_PATH.read_text(encoding="utf-8"))
+@lru_cache(maxsize=len(STATEMENTS))
+def _summary_aliases(statement: str) -> dict[str, dict[bool, dict[str, str]]]:
+    path = BOOKS[statement].aliases
+    if path is None:
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
     out: dict[str, dict[bool, dict[str, str]]] = defaultdict(lambda: defaultdict(dict))
     for item in raw.get("aliases") or []:
         out[str(item["code"])][bool(item["consolidated"])][str(item["key"])] = str(item["as"])
