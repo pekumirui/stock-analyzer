@@ -63,6 +63,7 @@ current_assets:
 ppe:
   - PropertyPlantAndEquipment
   - PropertyPlantAndEquipmentIFRS
+  - { name: PlantAndEquipmentAndIntangibleAssetsELE, parts: [electric_utility, electric_other, electric_construction] }
   - { name: ElectricUtilityPlantAndEquipmentAssetsELE, parts: [electric_utility] }
   - { name: OtherNoncurrentAssetsELE, parts: [electric_other] }
   - { name: ConstructionInProgressELE, parts: [electric_construction] }

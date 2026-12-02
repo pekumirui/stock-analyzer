@@ -19,6 +19,7 @@ USGAAP = "62607"
 NO_AOCI_TOTAL = "62608"
 SWITCHED = "62609"
 ELECTRIC = "62612"
+ELECTRIC_TOTAL = "62614"
 TELECOM = "62613"
 IFRS_FILER_JP_ELEMENTS = "62610"
 OWN_ELEMENT = "62611"
@@ -182,6 +183,15 @@ def _seeded(_fresh_db_per_file):
         x("CurrentPortionOfNoncurrentLiabilitiesCLELE", "i", 30), x("ShortTermLoansPayable", "i", 200),
         x("AccruedTaxes", "i", 10), x("OtherCL", "i", 60), x("CurrentLiabilities", "i", 300), x("Liabilities", "i", 700),
         x("ShareholdersEquity", "i", 400), x("NetAssets", "i", 400), x("LiabilitiesAndNetAssets", "i", 1100),
+    ])
+    s.stock(ELECTRIC_TOTAL, "有形及び無形固定資産の合計で載せる電力")
+    s.filing(9131, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=ELECTRIC_TOTAL)
+    s.facts(9131, "2025-03-31", [
+        x("PlantAndEquipmentAndIntangibleAssetsELE", "i", 700), x("OtherNoncurrentAssetsELE", "i", 60),
+        x("ConstructionAndRetirementInProgressNCAInProcessELE", "i", 40), x("NuclearFuelNCAELE", "i", 80),
+        x("InvestmentsAndOtherAssets", "i", 120), x("NoncurrentAssets", "i", 900), x("CurrentAssets", "i", 100),
+        x("Assets", "i", 1000), x("Liabilities", "i", 600), x("ShareholdersEquity", "i", 400), x("NetAssets", "i", 400),
+        x("LiabilitiesAndNetAssets", "i", 1000),
     ])
     s.stock(TELECOM, "電気通信事業会計規則の様式")
     s.filing(9121, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=TELECOM)
@@ -394,5 +404,7 @@ def test_electric_utility_and_telecom_formats_fill_ppe_and_short_debt() -> None:
     got = {k: v[0] for k, v in values(table(ELECTRIC)).items()}
     assert (got["ppe"], got["other_noncurrent_assets"], got["noncurrent_assets"]) == (740, 260, 1000)
     assert (got["short_debt"], got["other_current_liabilities"], got["current_liabilities"]) == (230, 70, 300)
+    whole = {k: v[0] for k, v in values(table(ELECTRIC_TOTAL)).items()}
+    assert (whole["ppe"], whole["other_noncurrent_assets"]) == (700, 200)
     tel = {k: v[0] for k, v in values(table(TELECOM)).items()}
     assert (tel["ppe"], tel["other_noncurrent_assets"]) == (320, 30)
