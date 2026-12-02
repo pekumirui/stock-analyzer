@@ -88,12 +88,8 @@ function fsHeadCell(p, mixed, mark){
     + `<span class="g fs-src">${fsEsc(p.source_label || fsSourceLabel(p.source))}</span></th>`;
 }
 
-function fsMeta(d, view){
-  const std = (d.accounting_standards || []).map(fsStdName).join("・");
-  const parts = [d.basis, std, "単位: 百万円（1株当たりは円）"];
-  if(d.statement === "PL" && view && view.quarter) parts.push("3か月単独（累計の差）");
-  else if(d.cumulative) parts.push("期首からの累計");
-  return parts.filter(Boolean).join(" / ");
+function fsMeta(d){
+  return [d.basis === "連結" ? "" : d.basis, "単位: 百万円"].filter(Boolean).join(" / ");
 }
 
 function fsEarlierHtml(d, view){
@@ -233,7 +229,7 @@ async function renderStockFs(){
   const scrollKey = `${code}|${n}`;
   const keepOffset = wrap && stockFsScrollKey === scrollKey && tbl.rows && tbl.rows.length > 0
     ? Math.max(0, wrap.scrollWidth - wrap.scrollLeft) : null;
-  $("#st-fs-meta").textContent = has ? fsMeta(d, stockFsView) : "";
+  $("#st-fs-meta").textContent = has ? fsMeta(d) : "";
   const shown = fsView(d, stockFsView);
   const legend = has ? fsLegendHtml({...shown, earlier: (d.earlier || []).map(t => fsView({...t, statement: d.statement}, stockFsView))}) : "";
   $("#st-fs-legend").innerHTML = legend;
@@ -251,7 +247,7 @@ async function renderStockFs(){
     };
     if(typeof requestAnimationFrame === "function") requestAnimationFrame(applyScroll);
   }
-  renderFsChart(d);
+  renderFsChart(d, stockFsView.quarter);
 }
 
 document.querySelectorAll("#st-fs-tabs .ftab").forEach(b => b.onclick = () => {
