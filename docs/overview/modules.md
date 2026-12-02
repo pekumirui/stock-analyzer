@@ -110,14 +110,15 @@ flowchart LR
   n11["tools/jobs"]:::own
   n12["tools/market"]:::own
   n13["tools/mcp"]:::own
-  n14["tools/monthly"]:::own
-  n15["tools/overview"]:::own
-  n16["tools/schema"]:::own
-  n17["tools/screen"]:::own
-  n18["tools/tdnet_pdf"]:::own
-  n19["tools/wiki"]:::own
-  n20["tools/xbrl"]:::own
-  n21["vendor"]:::ext
+  n14["tools/mcp_bench"]:::own
+  n15["tools/monthly"]:::own
+  n16["tools/overview"]:::own
+  n17["tools/schema"]:::own
+  n18["tools/screen"]:::own
+  n19["tools/tdnet_pdf"]:::own
+  n20["tools/wiki"]:::own
+  n21["tools/xbrl"]:::own
+  n22["vendor"]:::ext
   n0 --> n2
   n8 --> n4
   n9 --> n2
@@ -125,25 +126,26 @@ flowchart LR
   n9 --> n6
   n9 --> n7
   n10 --> n11
-  n10 --> n16
   n10 --> n17
+  n10 --> n18
   n11 --> n10
   n11 --> n13
   n12 --> n1
   n12 --> n2
   n12 --> n4
-  n14 --> n1
-  n14 --> n3
-  n14 --> n4
-  n14 --> n6
-  n15 --> n10
-  n15 --> n11
+  n14 --> n2
+  n15 --> n1
+  n15 --> n3
+  n15 --> n4
+  n15 --> n6
   n16 --> n10
+  n16 --> n11
   n17 --> n10
-  n18 --> n4
-  n19 --> n16
-  n20 --> n4
-  n20 --> n21
+  n18 --> n10
+  n19 --> n4
+  n20 --> n17
+  n21 --> n4
+  n21 --> n22
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -178,6 +180,7 @@ flowchart LR
 | `tools/lint` |  |
 | `tools/market` | `app`, `app/api`, `app/market`, `app/xbrl` |
 | `tools/mcp` |  |
+| `tools/mcp_bench` | `app/market` |
 | `tools/monthly` | `app`, `app/api`, `app/monthly`, `app/xbrl`, `jobs`, `jobs/monthly` |
 | `tools/ops` |  |
 | `tools/overview` | `tools/dataflow`, `tools/jobs` |
