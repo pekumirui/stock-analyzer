@@ -1079,12 +1079,16 @@ def learn_pair(pdf: Filing, xbrl: Filing) -> Learned:
         in_rule = {f.key for f in target}
         row_bases = [_base(f, statement) for f in rows]
         row_stems = [_total_stem(b) for b in row_bases]
-        tgt_labels = [_clean_label(f.label) for f in target]
+        by_label: dict[str, list[int]] = defaultdict(list)
+        by_canon: dict[str, list[int]] = defaultdict(list)
+        for j, f in enumerate(target):
+            if tl := _clean_label(f.label):
+                by_label[tl].append(j)
+                by_canon[_canon_name(tl)].append(j)
         prefer = {
             (i, j)
             for i, (b, stem) in enumerate(zip(row_bases, row_stems))
-            for j, tl in enumerate(tgt_labels)
-            if tl and (b == tl or stem == tl or _canon_name(b) == _canon_name(tl))
+            for j in (*by_label.get(b, ()), *by_label.get(stem, ()), *by_canon.get(_canon_name(b), ()))
         }
         pairs = _lcs([f.value for f in rows], [f.value for f in target], tol, prefer)
         hit: dict[int, Fact] = {i: target[j] for i, j in pairs}
@@ -1300,6 +1304,7 @@ def _ranks(
     return ranks
 
 
+@lru_cache(maxsize=1 << 16)
 def strip_heads(name: str, statement: str) -> str:
     if statement == "PL":
         norm = unicodedata.normalize("NFKC", name)
@@ -2279,6 +2284,7 @@ def _same_part(a: Part | None, b: Part | None) -> bool:
     return a.coarse == b.coarse
 
 
+@lru_cache(maxsize=1 << 16)
 def _clean_label(raw: str) -> str:
     out = unicodedata.normalize("NFKC", raw)
     for rx in LABEL_NOISE_RES:
@@ -2286,6 +2292,7 @@ def _clean_label(raw: str) -> str:
     return out.strip()
 
 
+@lru_cache(maxsize=1 << 16)
 def _canon_name(name: str) -> str:
     out = CANON_NOISE_RE.sub("", name).strip()
     out = CANON_PERIOD_RE.sub(r"当期\1", out)
@@ -2295,6 +2302,7 @@ def _canon_name(name: str) -> str:
     return out
 
 
+@lru_cache(maxsize=1 << 16)
 def _pdf_label(local: str, xbrl_label: str = "") -> str:
     name = TRAIL_BAR_RE.sub("", SUFFIX_RE.sub("", local))
     if (
