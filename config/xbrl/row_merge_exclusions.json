@@ -42,17 +42,6 @@
     {"code": "81650", "statement": "CF", "keys": ["ext:PaymentsForBusinessStructureReformExpensesOpeCF", "ext:PaymentsForBusinessStructureReformExpensesOpeCF#PreSubtotal"], "evidence": "KAB-613。ext:PaymentsForBusinessStructureReformExpensesOpeCF の小計の前の行（1 通）と小計の後ろの行。別の行"},
     {"code": "94250", "statement": "CF", "keys": ["ext:CompensationForDamageIncomeOpeCF", "ext:CompensationForDamageIncomeOpeCF#PreSubtotal"], "evidence": "KAB-613。ext:CompensationForDamageIncomeOpeCF の小計の前の行（7 通）と小計の後ろの行。別の行"},
     {"code": "94490", "statement": "CF", "keys": ["ext:PaymentsInformationSecurityControlExpenseOpeCF", "ext:PaymentsInformationSecurityControlExpenseOpeCF#PostSubtotal"], "evidence": "KAB-613。ext:PaymentsInformationSecurityControlExpenseOpeCF の小計の後ろの行（2 通）と小計の前の行。別の行"},
-    {"code": "97020", "statement": "CF", "keys": ["CompensationIncomeOpeCF", "CompensationIncomeOpeCF#PostSubtotal"], "evidence": "KAB-613。CompensationIncomeOpeCF の小計の後ろの行（1 通）と小計の前の行。別の行"},
-    {"code": "21700", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "25790", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "34020", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "42930", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "49020", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "60300", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "64640", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "65010", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "67240", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "72670", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"},
-    {"code": "86980", "statement": "CF", "keys": ["CashAndCashEquivalentsIFRS", "CashAndCashEquivalentsIFRS#BSBalance"], "evidence": "KAB-670。CF の期末残高と BS の現金の違う期の BS の現金の行。期末残高の行にまとめない"}
+    {"code": "97020", "statement": "CF", "keys": ["CompensationIncomeOpeCF", "CompensationIncomeOpeCF#PostSubtotal"], "evidence": "KAB-613。CompensationIncomeOpeCF の小計の後ろの行（1 通）と小計の前の行。別の行"}
   ]
 }
