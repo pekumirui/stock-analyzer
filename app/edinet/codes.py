@@ -35,6 +35,7 @@ def filer_rows(payload: bytes, now: datetime) -> list[dict]:
             "sec_code": e.sec_code or None,
             "filer_name": e.filer_name,
             "filer_name_en": x.get("提出者名（英字）") or None,
+            "filer_name_kana": x.get("提出者名（ヨミ）") or None,
             "filer_type": x.get("提出者種別") or None,
             "listed": x.get("上場区分") or None,
             "is_consolidated": x.get("連結の有無") or None,
