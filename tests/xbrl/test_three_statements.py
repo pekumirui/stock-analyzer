@@ -2147,8 +2147,6 @@ def test_name_index_collapses_disjoint_split_elements_within_same_section() -> N
     names = fst.name_index([old_f, new_f], "BS")
     assert names.keys["繰延税金負債"] == "DeferredTaxLiabilities"
     assert "貸倒引当金" not in names.keys
-    excluded = fst.name_index([old_f, new_f], "BS", {frozenset({"DeferredTaxLiabilitiesNCL", "DeferredTaxLiabilities"})})
-    assert "繰延税金負債" not in excluded.keys
 
 
 def test_pdf_matching_scopes_learned_and_names_to_accounting_standard() -> None:

@@ -186,7 +186,6 @@
  "tests/xbrl/test_tdnet_xbrl_r2.py": 0.2,
  "tests/xbrl/test_three_statements.py": 0.9,
  "tests/xbrl/test_three_statements_kab591.py": 0.3,
- "tests/xbrl/test_three_statements_kab622.py": 0.2,
  "tests/xbrl/test_xbrl_documents.py": 0.3,
  "tests/xbrl/test_xbrl_financial_unit.py": 0.1,
  "tests/xbrl/test_xbrl_forecast.py": 4.5,

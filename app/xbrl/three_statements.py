@@ -14,7 +14,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.config import (
-    XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
+    XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
 from app.xbrl.fs_summary import BOOKS, summary_kind, summary_rows
 from app.xbrl.fs_chart import chart_series, standard_switched
@@ -392,13 +392,11 @@ def statement_runs(
     stitched = consolidated is None and _has_material(both[True]) and _has_material(both[False])
     if consolidated is None:
         consolidated = _has_material(both[True]) or not _has_material(both[False])
-    excluded = _merge_exclusions().get((code, statement), set())
-    columns, labels = _basis_columns(both[consolidated], consolidated, statement, excluded)
+    columns, labels = _basis_columns(both[consolidated], consolidated, statement)
     if stitched:
-        other, other_labels = _basis_columns(both[False], False, statement, excluded)
+        other, other_labels = _basis_columns(both[False], False, statement)
         columns = _stitch(columns, other)
         labels = {**other_labels, **labels}
-    labels.update(_label_fixes().get(code, {}))
     shown = {id(c) for c in columns[-periods:]}
     runs = [(run, [c for c in run if id(c) in shown]) for run in _standard_runs(columns)]
     return StatementRuns(
@@ -504,14 +502,6 @@ def _summary_table(
 
 
 @lru_cache(maxsize=1)
-def _merge_exclusions() -> dict[tuple[str, str], set[frozenset[str]]]:
-    raw = json.loads(XBRL_ROW_MERGE_EXCLUSIONS_PATH.read_text(encoding="utf-8"))
-    out: dict[tuple[str, str], set[frozenset[str]]] = defaultdict(set)
-    for item in raw.get("pairs") or []:
-        out[(str(item["code"]), str(item["statement"]))].add(frozenset(str(k) for k in item["keys"]))
-    return dict(out)
-
-
 @lru_cache(maxsize=len(STATEMENTS))
 def _summary_aliases(statement: str) -> dict[str, dict[bool, dict[str, str]]]:
     path = BOOKS[statement].aliases
@@ -575,10 +565,10 @@ def _period(column: Column) -> dict[str, Any]:
 
 
 def _basis_columns(
-    filings: Sequence[Filing], consolidated: bool, statement: str, excluded: Iterable[frozenset[str]] = (),
+    filings: Sequence[Filing], consolidated: bool, statement: str,
 ) -> tuple[list[Column], dict[str, str]]:
     learned = [learn_pair(pdf, xbrl) for pdf, xbrl in _pairs(filings)]
-    columns = build_columns(filings, learned, statement, excluded)
+    columns = build_columns(filings, learned, statement)
     labels = _labels(filings, learned)
     for column in columns:
         column.consolidated = consolidated
@@ -728,13 +718,12 @@ def _fill(filing: Filing, found: _Found, layouts: Mapping[str, Layout] | None) -
 
 
 @lru_cache(maxsize=1)
-def _place_fixes() -> dict[tuple[str, bool], dict[str, list[tuple[str, str, str | None]]]]:
+def _place_fixes() -> dict[tuple[str, bool], dict[str, list[tuple[str, str, str]]]]:
     raw = json.loads(XBRL_ROW_PLACE_FIXES_PATH.read_text(encoding="utf-8"))
-    out: dict[tuple[str, bool], dict[str, list[tuple[str, str, str | None]]]] = defaultdict(lambda: defaultdict(list))
+    out: dict[tuple[str, bool], dict[str, list[tuple[str, str, str]]]] = defaultdict(lambda: defaultdict(list))
     for item in raw.get("fixes") or []:
-        target = item.get("as")
         out[(str(item["code"]), bool(item["consolidated"]))][str(item["doc_id"])].append(
-            (str(item["statement"]), str(item["key"]), None if target is None else str(target)),
+            (str(item["statement"]), str(item["key"]), str(item["as"])),
         )
     return {basis: dict(by_doc) for basis, by_doc in out.items()}
 
@@ -753,13 +742,6 @@ def _pdf_row_fixes() -> dict[tuple[str, bool], dict[str, dict[tuple[str, str], M
     return {basis: dict(by_doc) for basis, by_doc in out.items()}
 
 
-def _label_fixes() -> dict[str, dict[str, str]]:
-    out: dict[str, dict[str, str]] = defaultdict(dict)
-    for item in _pdf_row_fixes_raw().get("labels") or []:
-        out[str(item["code"])][str(item["key"])] = str(item["label"])
-    return dict(out)
-
-
 def _with_row_fixes(
     filing: Filing, statement: str, applied: Sequence[tuple[Fact, Mapped | None]],
 ) -> list[tuple[Fact, Mapped | None]]:
@@ -774,18 +756,17 @@ def _with_row_fixes(
     ]
 
 
-def _fix_place(filing: Filing, statement: str, key: str, target: str | None) -> None:
+def _fix_place(filing: Filing, statement: str, key: str, target: str) -> None:
     parts = dict(filing.parts.get(statement, {}))
     declared = parts.pop(key, None)
-    if target is not None:
-        if declared is not None:
-            parts[target] = declared
-        renamed = {f.id for f in filing.by_statement.get(statement, []) if f.key == key}
-        filing.seq = [replace(f, key=target) if f.id in renamed else f for f in filing.seq]
-        if statement in filing.by_statement:
-            filing.by_statement[statement] = [
-                replace(f, key=target) if f.id in renamed else f for f in filing.by_statement[statement]
-            ]
+    if declared is not None:
+        parts[target] = declared
+    renamed = {f.id for f in filing.by_statement.get(statement, []) if f.key == key}
+    filing.seq = [replace(f, key=target) if f.id in renamed else f for f in filing.seq]
+    if statement in filing.by_statement:
+        filing.by_statement[statement] = [
+            replace(f, key=target) if f.id in renamed else f for f in filing.by_statement[statement]
+        ]
     if statement in filing.parts:
         filing.parts[statement] = parts
 
@@ -1839,12 +1820,11 @@ def _matched(
     return [proposals[n] if n in keep else None for n in range(len(keys))]
 
 
-def name_index(filings: Sequence[Filing], statement: str, excluded: Iterable[frozenset[str]] = ()) -> Names:
+def name_index(filings: Sequence[Filing], statement: str) -> Names:
     xbrls = [
         f for f in sorted(filings, key=lambda f: (f.period_end, f.submitted), reverse=True)
         if not f.is_pdf
     ]
-    skip = set(excluded)
     found: dict[str, list[str]] = defaultdict(list)
     within: dict[tuple[str, str], list[str]] = defaultdict(list)
     canon_found: dict[str, list[str]] = defaultdict(list)
@@ -1921,9 +1901,6 @@ def name_index(filings: Sequence[Filing], statement: str, excluded: Iterable[fro
         if any((k in per_share) != ps for k in uniq):
             return None
         if len({k.endswith("IFRS") for k in uniq}) > 1:
-            return None
-        key_set = set(uniq)
-        if any(pair <= key_set for pair in skip):
             return None
         if sum(len(periods[k]) for k in uniq) != len(set().union(*(periods[k] for k in uniq))):
             return None
@@ -2115,7 +2092,6 @@ def _scoped_for_pdf(
     statement: str,
     default_names: Names,
     names_by_std: dict[str, Names],
-    excluded: Iterable[frozenset[str]] = (),
 ) -> tuple[Sequence[Learned], Names]:
     std = filing.standard
     if not std:
@@ -2130,7 +2106,7 @@ def _scoped_for_pdf(
     scoped_pool = [x for x in pool if x.standard in (None, std)]
     if std not in names_by_std:
         names_by_std[std] = name_index(
-            [f for f in filings if f.is_pdf or f.standard in (None, std)], statement, excluded,
+            [f for f in filings if f.is_pdf or f.standard in (None, std)], statement,
         )
     return scoped_pool, names_by_std[std]
 
@@ -2141,15 +2117,14 @@ def pdf_only_matches(db: Session, code: str) -> list[PdfMatch]:
         learned = [learn_pair(pdf, xbrl) for pdf, xbrl in _pairs(filings)]
         xbrl_ends = {f.period_end for f in filings if not f.is_pdf and f.by_statement}
         for statement in STATEMENTS:
-            excluded = _merge_exclusions().get((code, statement), set())
-            names = name_index(filings, statement, excluded)
+            names = name_index(filings, statement)
             names_by_std: dict[str, Names] = {}
             for filing in filings:
                 if not filing.is_pdf or filing.period_end in xbrl_ends or statement not in filing.by_statement:
                     continue
                 facts = filing.by_statement[statement]
                 pool, scoped_names = _scoped_for_pdf(
-                    filing, filings, learned, statement, names, names_by_std, excluded,
+                    filing, filings, learned, statement, names, names_by_std,
                 )
                 for fact, mapped in _with_row_fixes(filing, statement, apply_learned(
                     facts, pool, statement, filing.period_end, filing.cls, scoped_names, filing.standard,
@@ -2161,9 +2136,9 @@ def pdf_only_matches(db: Session, code: str) -> list[PdfMatch]:
 
 
 def build_columns(
-    filings: Sequence[Filing], learned: Sequence[Learned], statement: str, excluded: Iterable[frozenset[str]] = (),
+    filings: Sequence[Filing], learned: Sequence[Learned], statement: str,
 ) -> list[Column]:
-    names = name_index(filings, statement, excluded)
+    names = name_index(filings, statement)
     names_by_std: dict[str, Names] = {}
     by_end: dict[date, list[Filing]] = defaultdict(list)
     for f in filings:
@@ -2200,7 +2175,7 @@ def build_columns(
                 pairs = [x for x in learned if x.period_end == filing.period_end]
                 raw_pool = pairs if not primary.is_pdf and pairs else learned
                 pool, scoped_names = _scoped_for_pdf(
-                    filing, filings, raw_pool, statement, names, names_by_std, excluded,
+                    filing, filings, raw_pool, statement, names, names_by_std,
                 )
                 facts = filing.by_statement[statement]
                 by_name = scoped_names if filing is primary else None
