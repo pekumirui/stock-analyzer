@@ -1,0 +1,130 @@
+import cProfile
+import gzip
+import hashlib
+import io
+import os
+import pstats
+import statistics
+import sys
+import time
+from datetime import date
+
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from sqlalchemy import event, text
+
+from app import holders as new_mod
+from app.db import SessionLocal, engine
+from tools.perf import holders_old as old_mod
+
+TODAY = date(2026, 12, 2)
+WARM = int(os.environ.get("WARM", "10"))
+PROFILE = os.environ.get("PROFILE", "1") == "1"
+
+
+def render(fn, db, code):
+    t0 = time.perf_counter()
+    data = fn(db, code, today=TODAY)
+    t1 = time.perf_counter()
+    enc = jsonable_encoder(data)
+    t2 = time.perf_counter()
+    body = JSONResponse(enc).body
+    t3 = time.perf_counter()
+    gz = gzip.compress(body, compresslevel=9)
+    t4 = time.perf_counter()
+    return body, len(gz), (t1 - t0, t2 - t1, t3 - t2, t4 - t3)
+
+
+def once(fn, code):
+    t0 = time.perf_counter()
+    db = SessionLocal()
+    db.execute(text("SELECT 1")).all()
+    t1 = time.perf_counter()
+    try:
+        body, gz, parts = render(fn, db, code)
+    finally:
+        db.close()
+    return body, gz, (t1 - t0, *parts)
+
+
+def fmt(xs):
+    xs = [x * 1000 for x in xs]
+    return f"min={min(xs):.1f} med={statistics.median(xs):.1f} max={max(xs):.1f}ms"
+
+
+stmts = []
+
+
+@event.listens_for(engine, "before_cursor_execute")
+def _before(conn, cursor, statement, params, context, executemany):
+    stmts.append((statement, params))
+
+
+def main():
+    with engine.connect() as c:
+        top = c.execute(text(
+            "SELECT edinet_code, COUNT(*) n FROM large_holdings WHERE edinet_code IS NOT NULL "
+            "GROUP BY edinet_code ORDER BY n DESC LIMIT 5"
+        )).all()
+        print("top filers by rows:", top)
+        print("large_holdings rows:", c.execute(text("SELECT COUNT(*) FROM large_holdings")).scalar())
+        print("large_holding_reports rows:", c.execute(text("SELECT COUNT(*) FROM large_holding_reports")).scalar())
+        print("max file_date:", c.execute(text("SELECT MAX(file_date) FROM large_holding_reports")).scalar())
+        small = c.execute(text(
+            "SELECT edinet_code FROM large_holdings WHERE edinet_code IS NOT NULL "
+            "GROUP BY edinet_code HAVING COUNT(*) BETWEEN 5 AND 20 ORDER BY edinet_code LIMIT 1"
+        )).scalar()
+    other = [r[0] for r in top if r[0] != "E03810"]
+    filers = ["E03810", other[0], small]
+    impls = [("old", old_mod.holder_page), ("new", new_mod.holder_page)]
+    if os.environ.get("ONLY_OLD") == "1":
+        impls = impls[:1]
+    for code in filers:
+        hashes = {}
+        for label, fn in impls:
+            stmts.clear()
+            body, gz, parts = once(fn, code)
+            nq = len(stmts)
+            first = parts
+            runs = [once(fn, code)[2] for _ in range(WARM)]
+            hashes[label] = hashlib.sha256(body).hexdigest()
+            tot = [sum(p) for p in runs]
+            print(f"\n== {code} {label} bytes={len(body)} gzip9={gz} sha256={hashes[label][:16]} queries={nq}")
+            print(f"  first call total={sum(first)*1000:.1f}ms parts(conn,build,encode,dumps,gzip)="
+                  + ",".join(f"{p*1000:.1f}" for p in first))
+            print(f"  warm n={WARM} total {fmt(tot)}")
+            for i, name in enumerate(["conn", "build", "encode", "dumps", "gzip"]):
+                print(f"    {name:7s} {fmt([p[i] for p in runs])}")
+        if len(hashes) == 2:
+            print(f"  IDENTICAL={hashes['old'] == hashes['new']}")
+    if PROFILE:
+        for label, fn in impls:
+            stmts.clear()
+            pr = cProfile.Profile()
+            db = SessionLocal()
+            pr.enable()
+            render(fn, db, "E03810")
+            pr.disable()
+            db.close()
+            s = io.StringIO()
+            pstats.Stats(pr, stream=s).sort_stats("cumulative").print_stats(30)
+            print(f"\n== cProfile {label} E03810 (cumulative)\n" + s.getvalue())
+            s = io.StringIO()
+            pstats.Stats(pr, stream=s).sort_stats("tottime").print_stats(20)
+            print(f"\n== cProfile {label} E03810 (tottime)\n" + s.getvalue())
+            with engine.connect() as c:
+                for st, params in stmts:
+                    t0 = time.perf_counter()
+                    plan = c.exec_driver_sql("EXPLAIN QUERY PLAN " + st, params).all()
+                    print("\nSQL:", st[:400].replace("\n", " "), "...")
+                    for row in plan[:12]:
+                        print("   ", row)
+                    t0 = time.perf_counter()
+                    n = len(c.exec_driver_sql(st, params).all())
+                    print(f"   rows={n} exec={1000*(time.perf_counter()-t0):.1f}ms")
+                    if "UNION ALL" in st:
+                        break
+
+
+if __name__ == "__main__":
+    sys.exit(main())
