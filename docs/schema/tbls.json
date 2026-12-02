@@ -2070,6 +2070,13 @@
      "default": null
     },
     {
+     "name": "filer_name_kana",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "提出者名（ヨミ）。全角カタカナ"
+    },
+    {
      "name": "filer_type",
      "type": "VARCHAR",
      "nullable": true,

@@ -1012,6 +1012,7 @@ class EdinetFiler(Base):
     sec_code = Column(String(5), index=True, info={"ref": "stocks.code"}, comment="証券コード 5 桁")
     filer_name = Column(String)
     filer_name_en = Column(String)
+    filer_name_kana = Column(String, comment="提出者名（ヨミ）。全角カタカナ")
     filer_type = Column(String, comment="提出者種別（内国法人・組合 / 外国法人・組合 / 個人 など）")
     listed = Column(String, comment="上場区分（上場 / 非上場）")
     is_consolidated = Column(String, comment="連結の有無（有 / 無）")

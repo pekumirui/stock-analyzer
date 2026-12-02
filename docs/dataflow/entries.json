@@ -773,8 +773,9 @@
   {
    "name": "GET /api/stocks/search",
    "kind": "api",
-   "domain": "market",
+   "domain": "edinet",
    "rw": {
+    "edinet_filers": "R",
     "stocks": "R"
    },
    "calls": []
