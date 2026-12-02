@@ -411,8 +411,7 @@ def test_electric_utility_and_telecom_formats_fill_ppe_and_short_debt() -> None:
 
 
 def test_ifrs_investment_securities_only_from_the_same_named_element() -> None:
-    from app.xbrl.bs_summary import items
-    keys = [e.key for e in items()["investment_securities"]]
+    keys = [e.key for e in fs_summary.items("BS")["investment_securities"]]
     assert "InvestmentSecuritiesNCAIFRS" in keys
     assert not {"OtherFinancialAssetsNCAIFRS", "InvestmentsAccountedForUsingEquityMethodIFRS", "OtherInvestmentsIFRS"} & set(keys)
     assert values(table(IFRS))["other_noncurrent_assets"] == [12]
