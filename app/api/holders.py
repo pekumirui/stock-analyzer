@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ..db import get_session
@@ -41,4 +42,4 @@ def holders_page(
     data = holder_page(db, edinet, today=day)
     if data is None:
         raise ApiError(404, "NOT_FOUND", "保有者がありません。")
-    return data
+    return JSONResponse(data)

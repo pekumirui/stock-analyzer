@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from datetime import date, datetime
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from .config import STOCK_PRODUCT_CATEGORIES
@@ -155,34 +156,22 @@ def _like_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _codes_union_sql(codes: list[str], params: dict[str, str], *, prefix: str = "c") -> str:
-    selects = []
-    for j, code in enumerate(codes):
-        key = f"{prefix}{j}"
-        selects.append(f"SELECT :{key} AS code")
-        params[key] = code
-    return " UNION ALL ".join(selects)
-
-
 def _latest_prices(db: Session, codes: list[str]) -> dict[str, tuple[date, float, float | None]]:
     codes = [c for c in dict.fromkeys(codes) if c]
     out: dict[str, tuple[date, float, float | None]] = {}
     if not codes:
         return out
-    for i in range(0, len(codes), 80):
-        chunk = codes[i:i + 80]
-        params: dict[str, str] = {}
-        sql = text(
-            "SELECT a.code, p.date, p.close, p.adj_factor FROM ("
-            + _codes_union_sql(chunk, params)
-            + ") a JOIN daily_prices p ON p.code = a.code AND p.date = ("
-            "SELECT MAX(p2.date) FROM daily_prices p2 "
-            "WHERE p2.code = a.code AND p2.close IS NOT NULL)"
-        )
-        for code, d, close, adj in db.execute(sql, params):
-            if isinstance(d, str):
-                d = date.fromisoformat(d[:10])
-            out[code] = (d, close, adj)
+    sql = text(
+        "WITH a AS (SELECT value AS code FROM json_each(:codes)) "
+        "SELECT a.code, p.date, p.close, p.adj_factor FROM a "
+        "JOIN daily_prices p ON p.code = a.code AND p.date = ("
+        "SELECT MAX(p2.date) FROM daily_prices p2 "
+        "WHERE p2.code = a.code AND p2.close IS NOT NULL)"
+    )
+    for code, d, close, adj in db.execute(sql, {"codes": json.dumps(codes)}):
+        if isinstance(d, str):
+            d = date.fromisoformat(d[:10])
+        out[code] = (d, close, adj)
     return out
 
 
@@ -191,24 +180,19 @@ def _adj_asof(db: Session, pairs: list[tuple[str, date]]) -> dict[tuple[str, dat
     out: dict[tuple[str, date], float | None] = dict.fromkeys(uniq)
     if not uniq:
         return out
-    for i in range(0, len(uniq), 80):
-        chunk = uniq[i:i + 80]
-        selects = []
-        params: dict[str, str] = {}
-        for j, (code, asof) in enumerate(chunk):
-            selects.append(f"SELECT :c{j} AS code, date(:d{j}) AS asof")
-            params[f"c{j}"] = code
-            params[f"d{j}"] = asof.isoformat()
-        sql = text(
-            "SELECT a.code, a.asof, p.adj_factor FROM (" + " UNION ALL ".join(selects) + ") a "
-            "LEFT JOIN daily_prices p ON p.code = a.code AND p.date = ("
-            "SELECT MAX(p2.date) FROM daily_prices p2 "
-            "WHERE p2.code = a.code AND p2.date <= a.asof)"
-        )
-        for code, asof, adj in db.execute(sql, params):
-            if isinstance(asof, str):
-                asof = date.fromisoformat(asof[:10])
-            out[(code, asof)] = adj
+    sql = text(
+        "WITH a AS (SELECT json_extract(value, '$[0]') AS code, date(json_extract(value, '$[1]')) AS asof "
+        "FROM json_each(:pairs)) "
+        "SELECT a.code, a.asof, p.adj_factor FROM a "
+        "LEFT JOIN daily_prices p ON p.code = a.code AND p.date = ("
+        "SELECT MAX(p2.date) FROM daily_prices p2 "
+        "WHERE p2.code = a.code AND p2.date <= a.asof)"
+    )
+    pairs_json = json.dumps([[c, d.isoformat()] for c, d in uniq])
+    for code, asof, adj in db.execute(sql, {"pairs": pairs_json}):
+        if isinstance(asof, str):
+            asof = date.fromisoformat(asof[:10])
+        out[(code, asof)] = adj
     return out
 
 
@@ -362,22 +346,73 @@ def _history_ok(r: LargeHoldingReport, cutoff: date) -> bool:
     return bool(r.file_date and r.file_date >= cutoff)
 
 
+class _HolderSide(NamedTuple):
+    edinet_code: str | None
+    name: str | None
+    shares_held: int | None
+    holding_ratio: float | None
+    holding_ratio_prev: float | None
+    purpose: str | None
+    total_funds: int | None
+
+
+class _ReportSide(NamedTuple):
+    doc_id: str
+    code: str | None
+    issuer_edinet_code: str | None
+    issuer_name: str | None
+    obligation_date: date | None
+    file_date: date | None
+    submit_datetime: datetime | None
+    form_code: str | None
+
+
+_HOLDER_COLS = (
+    LargeHolding.edinet_code, LargeHolding.name, LargeHolding.shares_held,
+    LargeHolding.holding_ratio, LargeHolding.holding_ratio_prev, LargeHolding.purpose,
+    LargeHolding.total_funds,
+    LargeHoldingReport.doc_id, LargeHoldingReport.code, LargeHoldingReport.issuer_edinet_code,
+    LargeHoldingReport.issuer_name, LargeHoldingReport.obligation_date, LargeHoldingReport.file_date,
+    LargeHoldingReport.submit_datetime, LargeHoldingReport.form_code,
+)
+_H_LEN = len(_HolderSide._fields)
+
+
+def _holder_rows(db: Session, code: str) -> list[tuple[_HolderSide, _ReportSide, Any]]:
+    pairs = [
+        (_HolderSide._make(row[:_H_LEN]), _ReportSide._make(row[_H_LEN:]))
+        for row in db.connection().execute(
+            select(*_HOLDER_COLS)
+            .join_from(LargeHolding, LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
+            .where(*_ok_report(), LargeHolding.edinet_code == code)
+        )
+    ]
+    codes = {r.code for _h, r in pairs if r.code}
+    stocks = {
+        st.code: st
+        for st in db.query(Stock.code, Stock.name, Stock.market, Stock.sector33, Stock.product_category)
+        .filter(Stock.code.in_(codes))
+    } if codes else {}
+    only_stock_issuers = bool(_stock_issuer(db))
+    rows = []
+    for h, r in pairs:
+        st = stocks.get(r.code) if r.code else None
+        if only_stock_issuers and st is not None and st.product_category not in STOCK_PRODUCT_CATEGORIES:
+            continue
+        rows.append((h, r, st))
+    return rows
+
+
 def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[str, Any] | None:
     code = parse_edinet(edinet)
     if code is None:
         return None
     day = today or today_jst()
     cutoff = _cutoff(day)
-    rows = (
-        db.query(LargeHolding, LargeHoldingReport, Stock)
-        .join(LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
-        .outerjoin(Stock, Stock.code == LargeHoldingReport.code)
-        .filter(*_ok_report(), *_stock_issuer(db), LargeHolding.edinet_code == code)
-        .all()
-    )
+    rows = _holder_rows(db, code)
     if not rows:
         return None
-    by_issuer: dict[str, list[tuple[LargeHolding, LargeHoldingReport, Stock | None]]] = {}
+    by_issuer: dict[str, list[tuple[_HolderSide, _ReportSide, Any]]] = {}
     for h, r, st in rows:
         key = r.code or r.issuer_edinet_code or r.issuer_name or r.doc_id
         by_issuer.setdefault(key, []).append((h, r, st))
