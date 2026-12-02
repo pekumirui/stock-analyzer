@@ -66,6 +66,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'stock.db'}")
 PUBLIC_SITE_NAME = os.getenv("PUBLIC_SITE_NAME", "株KPI")
 PUBLIC_ORIGIN = os.getenv("PUBLIC_ORIGIN", "").rstrip("/")
 WIKI_URL = "https://stock-analyzer-wiki.pages.dev"
+GZIP_MINIMUM_SIZE = 1024
 
 CF_ACCESS_TEAM_DOMAIN = os.getenv("CF_ACCESS_TEAM_DOMAIN", "").strip().removeprefix("https://").rstrip("/")
 CF_ACCESS_AUD = os.getenv("CF_ACCESS_AUD", "").strip()
