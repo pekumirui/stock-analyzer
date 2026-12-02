@@ -7,7 +7,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Bundle, Session
 
 from .config import STOCK_PRODUCT_CATEGORIES
 from .models import (
@@ -362,6 +362,21 @@ def _history_ok(r: LargeHoldingReport, cutoff: date) -> bool:
     return bool(r.file_date and r.file_date >= cutoff)
 
 
+_HOLDER_PAGE_H = Bundle(
+    "h",
+    LargeHolding.edinet_code, LargeHolding.name, LargeHolding.shares_held,
+    LargeHolding.holding_ratio, LargeHolding.holding_ratio_prev, LargeHolding.purpose,
+    LargeHolding.total_funds,
+)
+_HOLDER_PAGE_R = Bundle(
+    "r",
+    LargeHoldingReport.doc_id, LargeHoldingReport.code, LargeHoldingReport.issuer_edinet_code,
+    LargeHoldingReport.issuer_name, LargeHoldingReport.obligation_date, LargeHoldingReport.file_date,
+    LargeHoldingReport.submit_datetime, LargeHoldingReport.form_code,
+)
+_HOLDER_PAGE_ST = Bundle("st", Stock.code, Stock.name, Stock.market, Stock.sector33)
+
+
 def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[str, Any] | None:
     code = parse_edinet(edinet)
     if code is None:
@@ -369,7 +384,8 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
     day = today or today_jst()
     cutoff = _cutoff(day)
     rows = (
-        db.query(LargeHolding, LargeHoldingReport, Stock)
+        db.query(_HOLDER_PAGE_H, _HOLDER_PAGE_R, _HOLDER_PAGE_ST)
+        .select_from(LargeHolding)
         .join(LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
         .outerjoin(Stock, Stock.code == LargeHoldingReport.code)
         .filter(*_ok_report(), *_stock_issuer(db), LargeHolding.edinet_code == code)
