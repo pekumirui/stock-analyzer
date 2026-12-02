@@ -91,13 +91,13 @@ def stages():
     tot = []
     gcs = []
     for _ in range(15):
-        before = sum(s["collections"] for s in gc.get_stats())
+        before = [s["collections"] for s in gc.get_stats()]
         db = SessionLocal()
         t0 = time.perf_counter()
         holders_page("E03810", TODAY.isoformat(), db)
         tot.append(time.perf_counter() - t0)
         db.close()
-        gcs.append(sum(s["collections"] for s in gc.get_stats()) - before)
+        gcs.append(tuple(s["collections"] - b for s, b in zip(gc.get_stats(), before)))
     for n, o in origs.items():
         setattr(mod, n, o)
     print(f"\n== stages new E03810 n=15 handler {fmt(tot)} gc_collections/run={gcs}")
@@ -113,6 +113,21 @@ def stages():
         db.close()
     gc.enable()
     print(f"    handler with gc disabled {fmt(tot)}")
+    print(f"    objects tracked by gc: {len(gc.get_objects())}")
+    gc.collect()
+    t0 = time.perf_counter()
+    gc.collect()
+    print(f"    one full gc.collect: {(time.perf_counter() - t0) * 1000:.1f}ms")
+    gc.freeze()
+    tot = []
+    for _ in range(15):
+        db = SessionLocal()
+        t0 = time.perf_counter()
+        holders_page("E03810", TODAY.isoformat(), db)
+        tot.append(time.perf_counter() - t0)
+        db.close()
+    gc.unfreeze()
+    print(f"    handler after gc.freeze() {fmt(tot)}")
 
 
 def main():
