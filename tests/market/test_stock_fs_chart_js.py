@@ -21,6 +21,7 @@ console.log(JSON.stringify({
   bsr: pick(model("BS", {rate: true})),
   bank: pick(c.fsChartModel({...d.BANK, statement: "BS"}, {})),
   cf: pick(model("CF", {})),
+  legends: [pl, model("CF", {})].map(m => m.series.map(s => s.legend || s.name)),
   none: model("PL", {}) === null ? null : "x",
   empty: c.fsChartModel({statement: "PL", periods: [], chart: {series: {}}}),
   axes: c.fsChartAxes([[-30, 100]]),
@@ -85,6 +86,11 @@ def test_pl_quarter_bars_sales_left_and_profit_lines_right_without_empty_items()
     assert r["series"]["net_sales"] == {"values": [100 * M, 150 * M, None], "axis": "left", "unit": "money", "kind": "bar"}
     assert r["series"]["operating_income"]["axis"] == "right"
     assert r["series"]["operating_income"]["values"] == [10 * M, 20 * M, -10 * M]
+
+
+def test_legend_names_the_left_axis_and_the_free_cf_formula():
+    assert _run()["legends"] == [["売上高（左軸）", "営業利益", "純利益"],
+                                 ["営業CF", "投資CF", "財務CF", "現金・現金同等物", "フリーCF（営業CF＋投資CF）"]]
 
 
 def test_pl_cumulative_rate_divides_each_profit_by_sales():

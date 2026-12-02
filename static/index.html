@@ -182,24 +182,27 @@
       <div class="tbl-wrap"><table id="perf-tbl" class="sheet"></table></div>
     </div>
     <div id="st-sub-financials" class="st-sub" hidden>
-      <div class="row">
-        <div class="fin-tabs" id="st-fs-tabs" role="group" aria-label="財務3表">
-          <button type="button" class="ftab on" data-fs="BS">貸借対照表</button>
-          <button type="button" class="ftab" data-fs="PL">損益計算書</button>
-          <button type="button" class="ftab" data-fs="CF">CF計算書</button>
-        </div>
-        <div class="fin-tabs" id="st-fs-periods" role="group" aria-label="期数">
-          <button type="button" class="ftab on" data-periods="8">8期</button>
-          <button type="button" class="ftab" data-periods="20">20期</button>
-        </div>
+      <div class="fin-tabs fs-stmt" id="st-fs-tabs" role="group" aria-label="財務3表">
+        <button type="button" class="ftab on" data-fs="BS">貸借対照表</button>
+        <button type="button" class="ftab" data-fs="PL">損益計算書</button>
+        <button type="button" class="ftab" data-fs="CF">CF計算書</button>
+      </div>
+      <div class="row fs-opts">
         <div class="fin-tabs fs-view" id="st-fs-pq" role="group" aria-label="期間" hidden>
           <button type="button" class="ftab on" data-view="quarter" data-value="false">累計</button>
           <button type="button" class="ftab" data-view="quarter" data-value="true">3か月単独</button>
         </div>
-        <span id="st-fs-meta" class="sub"></span>
+        <div id="st-fs-chart-ctl" class="fs-chart-ctl"></div>
+        <div class="fin-tabs fs-periods" id="st-fs-periods" role="group" aria-label="期数">
+          <button type="button" class="ftab on" data-periods="8">8期</button>
+          <button type="button" class="ftab" data-periods="20">20期</button>
+        </div>
       </div>
       <div id="st-fs-chart" class="fs-chart" hidden></div>
-      <p id="st-fs-legend" class="sub" hidden></p>
+      <div class="fs-cap">
+        <p id="st-fs-legend" class="sub" hidden></p>
+        <span id="st-fs-meta" class="sub"></span>
+      </div>
       <div class="tbl-wrap"><table id="st-fs-tbl" class="sheet fin fs"></table></div>
       <div id="st-fs-earlier"></div>
     </div>

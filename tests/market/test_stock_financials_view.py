@@ -34,7 +34,6 @@ console.log(JSON.stringify({
   switched: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[7]),
     periods: JSON.parse(process.argv[7]).periods.map((p, i) => i === 3 ? {...p, mixed_quarter: true} : p)}, {quarter: true})),
   bsQuarter: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[7]), statement: "BS", cumulative: false}, {quarter: true})),
-  plMeta: [fs.fsMeta(JSON.parse(process.argv[7]), {quarter: true}), fs.fsMeta(JSON.parse(process.argv[7]), {quarter: false})],
   scrolls: [fs.fsScrollLeft(null, 1400), fs.fsScrollLeft(600, 1500), fs.fsScrollLeft(1800, 1200)],
   amounts: [fs.fsAmount(1234567890, "money"), fs.fsAmount(-2500000, "money"), fs.fsAmount(-400000, "money"),
             fs.fsAmount(41.666, "per_share"), fs.fsAmount(null, "money")],
@@ -190,7 +189,7 @@ def test_per_share_row_and_null_cells() -> None:
 
 def test_meta_and_empty() -> None:
     r = _run()
-    assert r["meta"] == "連結 / 日本基準 / 単位: 百万円（1株当たりは円）"
+    assert r["meta"] == "単位: 百万円"
     assert r["empty"] == '<tr><td class="l sub" title="本表が無い">データなし</td></tr>'
 
 
@@ -219,7 +218,7 @@ def test_flat_table_without_sections() -> None:
 
 def test_single_columns_are_marked_and_edge_is_drawn() -> None:
     r = _run()
-    assert r["mixedMeta"] == "連結・個別 / 日本基準 / 単位: 百万円（1株当たりは円）"
+    assert r["mixedMeta"] == "連結・個別 / 単位: 百万円"
     ths = re.findall(r"<th[^>]*>.*?</th>", r["mixed"].split("<tbody>", 1)[0])
     assert "fs-basis" in ths[1] and "個別" in ths[1] and 'class="fs-edge"' not in ths[1]
     assert "fs-basis" not in ths[2] and ths[2].startswith('<th class="fs-yb fs-edge"')
@@ -308,11 +307,9 @@ def test_three_months_of_a_standard_switch_quarter_is_a_dash() -> None:
     assert _cells(rows[3])[4].endswith("></td>") and "3か月単独を出せない" in _cells(rows[3])[4]
 
 
-def test_three_months_is_ignored_outside_pl_and_named_in_meta() -> None:
+def test_three_months_is_ignored_outside_pl() -> None:
     r = _run()
     assert "科目（3か月単独）" not in r["bsQuarter"] and "3か月単独を出せない" not in r["bsQuarter"]
-    assert r["plMeta"] == ["連結 / 日本基準 / 単位: 百万円（1株当たりは円） / 3か月単独（累計の差）",
-                           "連結 / 日本基準 / 単位: 百万円（1株当たりは円） / 期首からの累計"]
 
 
 _TIPS = r"""
