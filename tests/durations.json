@@ -152,7 +152,6 @@
  "tests/xbrl/test_pdf_match_check.py": 0.6,
  "tests/xbrl/test_pdf_matches.py": 3.9,
  "tests/xbrl/test_pdf_row_fixes.py": 0.1,
- "tests/xbrl/test_split_rows.py": 0.1,
  "tests/xbrl/test_standard_labels.py": 0.2,
  "tests/xbrl/test_taxonomy_bundle.py": 5.6,
  "tests/xbrl/test_tdnet_pdf.py": 0.5,
