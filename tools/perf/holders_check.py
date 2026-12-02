@@ -10,10 +10,10 @@ import time
 from datetime import date
 
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import event, text
 
-from app import holders as new_mod
+from app.api.holders import holders_page
 from app.db import SessionLocal, engine
 from tools.perf import holders_old as old_mod
 
@@ -22,13 +22,20 @@ WARM = int(os.environ.get("WARM", "10"))
 PROFILE = os.environ.get("PROFILE", "1") == "1"
 
 
+def old_handler(db, code):
+    return jsonable_encoder(old_mod.holder_page(db, code, today=TODAY))
+
+
+def new_handler(db, code):
+    return holders_page(code, TODAY.isoformat(), db)
+
+
 def render(fn, db, code):
     t0 = time.perf_counter()
-    data = fn(db, code, today=TODAY)
+    data = fn(db, code)
     t1 = time.perf_counter()
-    enc = jsonable_encoder(data)
-    t2 = time.perf_counter()
-    body = JSONResponse(enc).body
+    t2 = t1
+    body = data.body if isinstance(data, Response) else JSONResponse(data).body
     t3 = time.perf_counter()
     gz = gzip.compress(body, compresslevel=9)
     t4 = time.perf_counter()
@@ -76,7 +83,7 @@ def main():
         )).scalar()
     other = [r[0] for r in top if r[0] != "E03810"]
     filers = ["E03810", other[0], small]
-    impls = [("old", old_mod.holder_page), ("new", new_mod.holder_page)]
+    impls = [("old", old_handler), ("new", new_handler)]
     if os.environ.get("ONLY_OLD") == "1":
         impls = impls[:1]
     for code in filers:
@@ -90,13 +97,21 @@ def main():
             hashes[label] = hashlib.sha256(body).hexdigest()
             tot = [sum(p) for p in runs]
             print(f"\n== {code} {label} bytes={len(body)} gzip9={gz} sha256={hashes[label][:16]} queries={nq}")
-            print(f"  first call total={sum(first)*1000:.1f}ms parts(conn,build,encode,dumps,gzip)="
+            print(f"  first call total={sum(first)*1000:.1f}ms parts(conn,handler,-,dumps,gzip)="
                   + ",".join(f"{p*1000:.1f}" for p in first))
             print(f"  warm n={WARM} total {fmt(tot)}")
-            for i, name in enumerate(["conn", "build", "encode", "dumps", "gzip"]):
+            for i, name in enumerate(["conn", "handler", "-", "dumps", "gzip"]):
                 print(f"    {name:7s} {fmt([p[i] for p in runs])}")
         if len(hashes) == 2:
             print(f"  IDENTICAL={hashes['old'] == hashes['new']}")
+        if code == "E03810":
+            for lvl in (1, 4, 6, 9):
+                ts = []
+                for _ in range(5):
+                    t0 = time.perf_counter()
+                    n = len(gzip.compress(body, compresslevel=lvl))
+                    ts.append(time.perf_counter() - t0)
+                print(f"  gzip level={lvl} bytes={n} {fmt(ts)}")
     if PROFILE:
         for label, fn in impls:
             stmts.clear()
