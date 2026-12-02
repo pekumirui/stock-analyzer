@@ -705,7 +705,7 @@ DB は要素名のまま残し、表の組み立て時（`periods` で切る前�
   - 減価償却費は `DepreciationAndAmortizationOpeCF`・減価償却費及びその他の償却費と、IFRS の 減価償却費及び償却費・減価償却費及び無形資産償却費・減価償却費。
   - 有形固定資産の取得による支出は有形だけ。有形と無形をまとめた要素（`PurchaseOfPropertyPlantAndEquipmentAndIntangibleAssetsInvCF`・同 `IFRS`）と 固定資産の取得による支出（`PurchaseOfNoncurrentAssetsInvCF`）は無形を含むので取らず、それしか無い会社（`6758`・`7203`・`8267`・`9101`・`9104`・`9984` など）は行が空。
   - 配当金の支払額は親会社の株主への配当（IFRS の 親会社の所有者への配当金の支払額、投資法人の分配金の支払額を含む）。非支配株主への配当は含めない。自己株式の取得による支出は取得だけで、取得と処分の純額の要素（自己株式の増減額）は取らない。
-  - 期末残高は 現金及び現金同等物（IFRS で BS の残高と違うときの `CashAndCashEquivalentsIfDifferentFromBSBalanceIFRS` を含む）。
+  - 期末残高は 現金及び現金同等物（IFRS で BS の残高と違うときの `CashAndCashEquivalentsIfDifferentFromBSBalanceIFRS` を含む）。一覧の上から値のある最初の要素を取るので、両方ある期は BS の現金になる。CF の期末残高が前年度末の期末残高 + 増減額 とつながらない書類は、`row_place_fixes.json` で BS の現金を `CashAndCashEquivalentsIFRS#BSBalance` の行に移し、CF の値を出す（`6501` の 2022-12 Q3 など 11 社 20 通。KAB-670）。一律に `IfDifferent` を先にすると、`IfDifferent` を調整の行に使う `6376` などの 20 通が逆につながらなくなる。
 - **会社独自の要素**は `config/xbrl/pl_summary_aliases.json`（パスは `XBRL_PL_SUMMARY_ALIASES_PATH`）に BS の `bs_summary_aliases.json` と同じ形で載せたものだけ、その列に標準の要素が無いとき標準の要素として扱う。今は売上が独自の要素の `7203`（営業収益合計）と `6758`（売上高及び金融ビジネス収入合計。金融事業を分けた 2025-06 からは標準の要素）。CF には一覧が無い。
 - **3 か月の値**: PL の金額のセルには `quarter`（この列の主要項目の値 − 前の四半期の列の同じ項目の値）を付ける。前の四半期の決め方は推移図と同じ `fs_chart` の規則（`1Q` はそのまま、連結と個別が変わる・会計基準が変わる四半期は空）。差の行も同じ規則で、EPS には付けない。
 - **短信 PDF が主の期**は、PDF の行に付いた要素で同じ規則を使う。推移図（`chart`）は今のまま、列の値から `CHART_ITEMS` の系列を出す。
