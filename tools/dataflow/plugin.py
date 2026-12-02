@@ -21,6 +21,7 @@ JOBS_SKIP_DIRS = {"html_issuers"}
 SKIP: frozenset[Key] = frozenset({("app.db", "init_db")})
 GENERIC: frozenset[Key] = frozenset({
     ("app.db", "upsert"),
+    ("app.db", "insert_absent"),
     ("app.db", "delete_all_chunked"),
     ("app.db", "run_sqlite_write"),
 })
