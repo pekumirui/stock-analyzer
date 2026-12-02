@@ -67,7 +67,57 @@ def _before(conn, cursor, statement, params, context, executemany):
     stmts.append((statement, params))
 
 
+def stages():
+    import gc
+
+    from app import holders as mod
+
+    spent = {}
+
+    def wrap(name):
+        orig = getattr(mod, name)
+
+        def inner(*a, **k):
+            t0 = time.perf_counter()
+            try:
+                return orig(*a, **k)
+            finally:
+                spent.setdefault(name, []).append(time.perf_counter() - t0)
+        setattr(mod, name, inner)
+        return orig
+
+    names = [n for n in ("_holder_rows", "_latest_prices", "_adj_asof") if hasattr(mod, n)]
+    origs = {n: wrap(n) for n in names}
+    tot = []
+    gcs = []
+    for _ in range(15):
+        before = sum(s["collections"] for s in gc.get_stats())
+        db = SessionLocal()
+        t0 = time.perf_counter()
+        holders_page("E03810", TODAY.isoformat(), db)
+        tot.append(time.perf_counter() - t0)
+        db.close()
+        gcs.append(sum(s["collections"] for s in gc.get_stats()) - before)
+    for n, o in origs.items():
+        setattr(mod, n, o)
+    print(f"\n== stages new E03810 n=15 handler {fmt(tot)} gc_collections/run={gcs}")
+    for n in names:
+        print(f"    {n:15s} {fmt(spent[n])}")
+    gc.disable()
+    tot = []
+    for _ in range(15):
+        db = SessionLocal()
+        t0 = time.perf_counter()
+        holders_page("E03810", TODAY.isoformat(), db)
+        tot.append(time.perf_counter() - t0)
+        db.close()
+    gc.enable()
+    print(f"    handler with gc disabled {fmt(tot)}")
+
+
 def main():
+    if os.environ.get("STAGES_ONLY", "1") == "1":
+        stages()
     with engine.connect() as c:
         top = c.execute(text(
             "SELECT edinet_code, COUNT(*) n FROM large_holdings WHERE edinet_code IS NOT NULL "
