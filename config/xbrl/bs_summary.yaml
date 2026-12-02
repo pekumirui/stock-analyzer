@@ -74,6 +74,7 @@ goodwill:
   - GoodwillIFRS
 investment_securities:
   - InvestmentSecurities
+  - InvestmentSecuritiesNCAIFRS
 noncurrent_assets:
   - NoncurrentAssets
   - NonCurrentAssetsIFRS
