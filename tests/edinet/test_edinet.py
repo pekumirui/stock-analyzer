@@ -116,8 +116,8 @@ def test_code_list_links_stocks() -> None:
         assert parse_list_date(payload) == date(2023, 4, 3)
         assert ingest_code_list(db, payload, FETCHED) == 4
         f = db.get(EdinetFiler, "E10001")
-        assert (f.sec_code, f.listed, f.industry, f.list_date) == (
-            "72030", "上場", "電気機器", date(2023, 4, 3))
+        assert (f.sec_code, f.listed, f.industry, f.list_date, f.filer_name_kana) == (
+            "72030", "上場", "電気機器", date(2023, 4, 3), "エディネット")
         st = link_stocks(db)
         codes = dict(db.execute(select(Stock.code, Stock.edinet_code)).all())
         assert codes["72030"] == "E10001"

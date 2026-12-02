@@ -638,8 +638,7 @@ def _fs_lines(d: dict[str, Any], statement: str) -> list[str]:
             lines.append("# " + (" > ".join(str(name) for _, name in path) or "-"))
             at = path
         per_share = r.get("unit") == "per_share"
-        label = "　" * int(r.get("indent") or 0) + str(r.get("label") or "")
-        lines.append(_tsv([[label, _fs_element(r, statement), *(_fs_cell(c, per_share) for c in r.get("cells") or [])]]))
+        lines.append(_tsv([[str(r.get("label") or ""), _fs_element(r, statement), *(_fs_cell(c, per_share) for c in r.get("cells") or [])]]))
     standards = [c.get("accounting_standard") for c in cols]
     if len({s for s in standards if s}) > 1:
         lines.append(_tsv([["会計基準", "", *standards]]))

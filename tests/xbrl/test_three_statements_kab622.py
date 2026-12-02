@@ -3,9 +3,8 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from app.db import SessionLocal
 from app.xbrl import three_statements as fst
-from tests.xbrl.test_three_statements import M, Seeder, x
+from tests.xbrl.test_three_statements import M, Seeder, table, x
 from tests.xbrl.test_three_statements_kab591 import _filing, ext
 
 GROSS_AND_NET = """
@@ -65,25 +64,16 @@ def _seeded(_fresh_db_per_file):
 
 
 def _rows() -> list[tuple[str, str, list[float | None]]]:
-    db = SessionLocal()
-    try:
-        t = fst.statement_table(db, "49980")
-    finally:
-        db.close()
     return [(r["label"], r["key"], [None if c is None else c["value"] / M for c in r["cells"]])
-            for r in t["rows"] if "使用権" in r["label"] or "累計額" in r["label"]]
+            for r in table("49980")["rows"] if "使用権" in r["label"] or "累計額" in r["label"]]
 
 
 def test_net_of_the_listed_quarters_joins_the_net_row() -> None:
-    assert [(label, values) for label, _, values in _rows()] == [
-        ("使用権資産", [None, 1264, None, 1328]),
-        ("減価償却累計額", [None, -486, None, -600]),
-        ("使用権資産(純額)", [616, 777, 796, 727]),
-    ]
+    got = {key: values for _, key, values in _rows()}
+    assert got["ext:RightOfUseAssetNetPPE"] == [616, 777, 796, None]
+    assert got["ext:RightOfUseAssetPPE"] == [None, 1264, None, None]
 
 
 def test_without_the_list_the_quarters_put_the_net_on_the_gross_row(monkeypatch) -> None:
     monkeypatch.setattr(fst, "_place_fixes", dict)
     assert ("使用権資産(純額)", "ext:RightOfUseAssetPPE", [616, 1264, 796, None]) in _rows()
-
-

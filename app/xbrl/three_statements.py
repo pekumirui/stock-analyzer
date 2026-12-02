@@ -8,17 +8,16 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import lru_cache
-from itertools import combinations
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.config import (
-    XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_MERGE_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
+    XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_MERGE_EXCLUSIONS_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
 from app.xbrl.fs_summary import BOOKS, summary_kind, summary_rows
-from app.xbrl.fs_chart import NET_SALES_LABELS, chart_series, element_priorities, pick, quarter_value, standard_switched
+from app.xbrl.fs_chart import chart_series, standard_switched
 
 __all__ = [
     "DEFAULT_PERIODS",
@@ -32,12 +31,10 @@ __all__ = [
     "PdfRows",
     "StandardBook",
     "StandardLabel",
+    "StatementRuns",
     "apply_learned",
     "financial_table",
-    "gather_heads",
     "learn_pair",
-    "load_filings",
-    "merge_split_rows",
     "name_index",
     "pdf_only_matches",
     "pdf_rows",
@@ -45,7 +42,7 @@ __all__ = [
     "split_by_layout",
     "standard_book",
     "statement_layouts",
-    "statement_table",
+    "statement_runs",
     "strip_heads",
 ]
 
@@ -146,19 +143,6 @@ BS_SECTIONS = {
     "TotalCurrentLiabilitiesIFRS": "LiabilitiesIFRS", "NonCurrentLabilitiesIFRS": "LiabilitiesIFRS",
     "EquityAttributableToOwnersOfParentIFRS": "EquityIFRS",
 }
-SECTION_NAMES = {
-    "CurrentAssets": "流動資産", "PropertyPlantAndEquipment": "有形固定資産", "IntangibleAssets": "無形固定資産",
-    "InvestmentsAndOtherAssets": "投資その他の資産", "NoncurrentAssets": "固定資産", "DeferredAssets": "繰延資産",
-    "CurrentLiabilities": "流動負債", "NoncurrentLiabilities": "固定負債", "ShareholdersEquity": "株主資本",
-    "ReservesUnderTheSpecialLaws1": "特別法上の準備金",
-    "ValuationAndTranslationAdjustments": "その他の包括利益累計額",
-    "CurrentAssetsIFRS": "流動資産", "NonCurrentAssetsIFRS": "非流動資産", "TotalCurrentLiabilitiesIFRS": "流動負債",
-    "NonCurrentLabilitiesIFRS": "非流動負債", "EquityAttributableToOwnersOfParentIFRS": "親会社の所有者に帰属する持分",
-    "NetCashProvidedByUsedInOperatingActivities": "営業活動によるキャッシュ・フロー",
-    "NetCashProvidedByUsedInInvestmentActivities": "投資活動によるキャッシュ・フロー",
-    "NetCashProvidedByUsedInFinancingActivities": "財務活動によるキャッシュ・フロー",
-    "NetCashProvidedByUsedInInvestingActivitiesIFRS": "投資活動によるキャッシュ・フロー",
-}
 CF_SECTION_RE = re.compile(r"^NetCashProvidedByUsedIn(Operating|Investment|Investing|Financing)Activities(IFRS)?$")
 HEAD_GROUPS = {
     "AssetsAbstract": "Assets", "LiabilitiesAbstract": "Liabilities", "NetAssetsAbstract": "NetAssets",
@@ -211,10 +195,6 @@ OPEN_AFTER_TOTAL = frozenset({
     "NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInInvestmentActivities",
     "NetCashProvidedByUsedInOperatingActivitiesIFRS", "NetCashProvidedByUsedInInvestingActivitiesIFRS",
 })
-OUTSIDE_SECTIONS = {
-    "BS": re.compile(r"^(SubscriptionRightsToShares|NonControllingInterests)(IFRS)?$"),
-    "CF": re.compile(r"^(EffectOfExchangeRateChange|NetIncreaseDecreaseInCashAndCashEquivalents|CashAndCashEquivalents)|CCE$"),
-}
 TOTAL_TAIL_RE = re.compile(r"(合計|計)$")
 
 PL_MARKERS = frozenset({
@@ -266,17 +246,11 @@ class Fact:
     value: float
 
 
-Head = tuple[str, str]
-
-
 @dataclass(frozen=True)
 class Part:
     group: str | None
     section: str | None
     ifrs: bool
-    heads: tuple[Head, ...] | None = None
-    indent: int = 0
-    under: str | None = None
 
     @property
     def coarse(self) -> tuple[str | None, str | None, bool]:
@@ -395,6 +369,43 @@ class Column:
         return self.primary.standard
 
 
+@dataclass
+class StatementRuns:
+    consolidated: bool
+    other_basis_available: bool
+    labels: dict[str, str]
+    columns: list[Column]
+    runs: list[tuple[list[Column], list[Column]]]
+
+
+def statement_runs(
+    db: Session,
+    code: str,
+    *,
+    statement: str = "BS",
+    periods: int = DEFAULT_PERIODS,
+    consolidated: bool | None = None,
+) -> StatementRuns:
+    if statement not in STATEMENTS:
+        raise ValueError(f"statement must be one of {', '.join(STATEMENTS)}")
+    both = load_both(db, code)
+    stitched = consolidated is None and _has_material(both[True]) and _has_material(both[False])
+    if consolidated is None:
+        consolidated = _has_material(both[True]) or not _has_material(both[False])
+    excluded = _merge_exclusions().get((code, statement), set())
+    columns, labels = _basis_columns(both[consolidated], consolidated, statement, excluded)
+    if stitched:
+        other, other_labels = _basis_columns(both[False], False, statement, excluded)
+        columns = _stitch(columns, other)
+        labels = {**other_labels, **labels}
+    labels.update(_label_fixes().get(code, {}))
+    shown = {id(c) for c in columns[-periods:]}
+    runs = [(run, [c for c in run if id(c) in shown]) for run in _standard_runs(columns)]
+    return StatementRuns(
+        consolidated, _has_material(both[not consolidated]), labels, columns, [(run, visible) for run, visible in runs if visible],
+    )
+
+
 def financial_table(
     db: Session,
     code: str,
@@ -403,62 +414,30 @@ def financial_table(
     periods: int = DEFAULT_PERIODS,
     consolidated: bool | None = None,
 ) -> dict[str, Any]:
-    return _financial_table(db, code, statement, periods, consolidated, summary=True)
-
-
-def statement_table(
-    db: Session,
-    code: str,
-    *,
-    statement: str = "BS",
-    periods: int = DEFAULT_PERIODS,
-    consolidated: bool | None = None,
-) -> dict[str, Any]:
-    return _financial_table(db, code, statement, periods, consolidated, summary=False)
-
-
-def _financial_table(
-    db: Session, code: str, statement: str, periods: int, consolidated: bool | None, *, summary: bool,
-) -> dict[str, Any]:
-    if statement not in STATEMENTS:
-        raise ValueError(f"statement must be one of {', '.join(STATEMENTS)}")
-    both = load_both(db, code)
-    stitched = consolidated is None and _has_material(both[True]) and _has_material(both[False])
-    if consolidated is None:
-        consolidated = _has_material(both[True]) or not _has_material(both[False])
-    excluded = _merge_exclusions().get((code, statement), set())
-    columns, labels, units = _basis_columns(both[consolidated], consolidated, statement, excluded)
-    if stitched:
-        other, other_labels, other_units = _basis_columns(both[False], False, statement, excluded)
-        columns = _stitch(columns, other)
-        labels = {**other_labels, **labels}
-        units = {**other_units, **units}
-    labels.update(_label_fixes().get(code, {}))
-    shown = {id(c) for c in columns[-periods:]}
+    found = statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated)
+    columns, labels, consolidated = found.columns, found.labels, found.consolidated
     switched = {id(c) for i, c in enumerate(columns) if statement == "PL" and standard_switched(columns, i)}
     tables: list[dict[str, Any]] = []
     chart: dict[str, Any] = {"series": {}}
-    for run in _standard_runs(columns):
-        visible = [c for c in run if id(c) in shown]
-        if visible and summary:
-            tables.append(_summary_table(statement, run, visible, _summary_aliases(statement).get(code, {})))
-            chart = chart_series(run, visible, statement, labels)
-        elif visible:
-            merged = merge_split_rows(run, statement, labels, units, excluded, _merge_fixes().get((code, statement), ()))
-            tables.append(_table(run, visible, merged, statement, labels, units))
-            chart = chart_series(run, visible, statement, labels)
-        if visible:
-            tables[-1]["periods"] = [{**p, "mixed_quarter": id(c) in switched}
-                                     for p, c in zip(tables[-1]["periods"], visible)]
+    for run, visible in found.runs:
+        tables.append(_summary_table(statement, run, visible, _summary_aliases(statement).get(code, {})))
+        chart = chart_series(run, visible, statement, labels)
+        tables[-1]["periods"] = [{**p, "mixed_quarter": id(c) in switched}
+                                 for p, c in zip(tables[-1]["periods"], visible)]
     empty = None
     if not tables:
-        tables.append(_table([], [], {}, statement, labels, units, consolidated))
-        if summary:
-            tables[-1]["summary"] = None
+        tables.append({
+            "consolidated": consolidated,
+            "basis": "連結" if consolidated else "個別",
+            "accounting_standards": [],
+            "periods": [],
+            "rows": [],
+            "summary": None,
+        })
         empty = {
             "reason": "no_material",
             "message": "有報・短信 XBRL・短信 PDF の本表が無い。米国基準は PDF を読んでいない",
-            "other_basis_available": _has_material(both[not consolidated]),
+            "other_basis_available": found.other_basis_available,
         }
     return {
         "statement": statement,
@@ -497,181 +476,6 @@ def _standard_runs(columns: Sequence[Column]) -> list[list[Column]]:
     return [run for _, run in runs]
 
 
-ROLE_TOTAL_LABEL_RE = re.compile(
-    r"(?:合計|小計|総計|(?:資産|負債|資本|純資産|利益|損失|収益|費用|原価|キャッシュ・フロー|持分|剰余金|差額等|累計額|税金|法人税等)計)$"
-    r"|^[（(]?小計[）)]?$"
-)
-BS_GRAND_KEYS = frozenset({
-    "Assets", "AssetsIFRS", "TotalAssets", "LiabilitiesAndNetAssets", "LiabilitiesAndEquityIFRS",
-})
-BS_GRAND_LABELS = frozenset({
-    "資産合計", "資産の部合計", "負債純資産合計", "負債及び純資産合計", "負債・純資産合計", "負債及び資本合計", "負債および資本合計",
-})
-BS_TOTAL_KEYS = frozenset({
-    "CurrentAssets", "CurrentAssetsIFRS", "NoncurrentAssets", "NonCurrentAssetsIFRS",
-    "CurrentLiabilities", "TotalCurrentLiabilitiesIFRS", "CurrentLiabilitiesIFRS",
-    "NoncurrentLiabilities", "NonCurrentLabilitiesIFRS", "NonCurrentLiabilitiesIFRS",
-    "Liabilities", "LiabilitiesIFRS", "TotalLiabilities", "NetAssets", "EquityIFRS",
-})
-BS_SUBTOTAL_SECTION_KEYS = frozenset({
-    "PropertyPlantAndEquipment", "IntangibleAssets", "InvestmentsAndOtherAssets", "ValuationAndTranslationAdjustments",
-})
-BS_SUBTOTAL_KEYS = frozenset({"ShareholdersEquity", "EquityAttributableToOwnersOfParentIFRS"})
-PL_OWNER_NET_INCOME_KEYS = frozenset({
-    "ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToOwnersOfParentIFRS", "NetIncome",
-})
-PL_GRAND_LABELS = frozenset({
-    "親会社株主に帰属する当期純利益", "親会社株主に帰属する中間純利益", "親会社株主に帰属する四半期純利益",
-    "親会社株主に帰属する当期純損失", "親会社株主に帰属する中間純損失", "親会社株主に帰属する四半期純損失",
-})
-PL_STAGE_TOTAL_KEYS = frozenset({
-    "OperatingIncome", "OperatingProfitLossIFRS", "OperatingIncomeLoss", "OrdinaryIncome",
-    "ProfitLoss", "ProfitLossIFRS", "ComprehensiveIncome", "ComprehensiveIncomeIFRS",
-})
-PL_STAGE_TOTAL_LABELS = frozenset({
-    "営業利益", "営業損失", "事業利益", "経常利益", "経常損失",
-    "当期純利益", "当期純損失", "当期利益", "当期損失", "中間純利益", "四半期純利益",
-    "包括利益", "当期包括利益", "中間包括利益", "四半期包括利益",
-})
-PL_SUBTOTAL_KEYS = frozenset({
-    "GrossProfit", "GrossProfitIFRS", "GrossProfitOnCompletedConstructionContractsCNS", "OperatingGrossProfit",
-    "IncomeBeforeIncomeTaxes", "IncomeBeforeMinorityInterests", "ProfitLossBeforeTaxIFRS",
-    "ProfitLossFromContinuingOperationsBeforeTaxIFRS",
-    "NonOperatingIncome", "NonOperatingExpenses", "ExtraordinaryIncome", "ExtraordinaryLoss",
-    "IncomeTaxes", "OtherComprehensiveIncome", "OtherComprehensiveIncomeIFRS",
-})
-PL_SUBTOTAL_PREFIXES = ("売上総利益", "売上総損失", "完成工事総利益", "完成工事総損失", "営業総利益", "税金等調整前", "税引前")
-CF_TOTAL_LABELS = frozenset({
-    "営業活動によるキャッシュ・フロー", "投資活動によるキャッシュ・フロー", "財務活動によるキャッシュ・フロー",
-})
-
-
-def _row_roles(
-    statement: str,
-    keys: Sequence[str],
-    labels: Mapping[str, str],
-    units: Sequence[str],
-    heads_list: Sequence[list[dict[str, str]]],
-    indents: Sequence[int],
-) -> list[str]:
-    revenue_keys = frozenset(element_priorities().get("net_sales", ())) if statement == "PL" else frozenset()
-    has_top_owner_ni = statement == "PL" and any(
-        keys[j] in PL_OWNER_NET_INCOME_KEYS and not heads_list[j] and units[j] == "money"
-        for j in range(len(keys))
-    )
-    out: list[str] = []
-    for idx, key in enumerate(keys):
-        if units[idx] != "money":
-            out.append("item")
-            continue
-        label = labels.get(key, key).strip()
-        heads = heads_list[idx]
-        if statement == "BS":
-            has_child = idx + 1 < len(indents) and indents[idx + 1] > indents[idx]
-            if key in BS_GRAND_KEYS or label in BS_GRAND_LABELS:
-                out.append("grand")
-            elif key in BS_TOTAL_KEYS or (key == "DeferredAssets" and ROLE_TOTAL_LABEL_RE.search(label)):
-                out.append("total")
-            elif (
-                key in BS_SUBTOTAL_KEYS
-                or (key in BS_SUBTOTAL_SECTION_KEYS and (bool(ROLE_TOTAL_LABEL_RE.search(label)) or has_child))
-                or STANDARD_SUBTOTAL_RE.match(key)
-                or ROLE_TOTAL_LABEL_RE.search(label)
-            ):
-                out.append("subtotal")
-            else:
-                out.append("item")
-        elif statement == "PL":
-            if not heads and (
-                key in PL_OWNER_NET_INCOME_KEYS
-                or (not has_top_owner_ni and key in {"ProfitLoss", "ProfitLossIFRS"})
-                or label in PL_GRAND_LABELS
-            ):
-                out.append("grand")
-            elif not heads and (
-                key in revenue_keys
-                or label in NET_SALES_LABELS
-                or key in PL_STAGE_TOTAL_KEYS
-                or label in PL_STAGE_TOTAL_LABELS
-            ):
-                out.append("total")
-            elif (
-                key in PL_SUBTOTAL_KEYS
-                or (not heads and label.startswith(PL_SUBTOTAL_PREFIXES))
-                or STANDARD_SUBTOTAL_RE.match(key)
-                or ROLE_TOTAL_LABEL_RE.search(label)
-            ):
-                out.append("subtotal")
-            else:
-                out.append("item")
-        elif statement == "CF":
-            if (
-                not heads
-                and (CF_CASH_RE.match(key) or CLOSING_CASH_RE.match(label))
-                and not OPENING_CASH_RE.match(label)
-            ):
-                out.append("grand")
-            elif CF_SECTION_RE.match(key) or CF_TOTAL_RE.match(key) or label in CF_TOTAL_LABELS:
-                out.append("total")
-            elif (
-                key.startswith("NetIncreaseDecreaseInCashAndCashEquivalents")
-                or STANDARD_SUBTOTAL_RE.match(key)
-                or ROLE_TOTAL_LABEL_RE.search(label)
-            ):
-                out.append("subtotal")
-            else:
-                out.append("item")
-        else:
-            out.append("item")
-    return out
-
-
-def _table(
-    run: Sequence[Column], columns: Sequence[Column], merged: Mapping[str, list[str]], statement: str,
-    labels: Mapping[str, str], units: Mapping[str, str | None], consolidated: bool = True,
-) -> dict[str, Any]:
-    bases = {c.consolidated for c in columns}
-    mixed = len(bases) > 1
-    if bases and not mixed:
-        consolidated = bases.pop()
-    keys = _row_keys(columns, statement)
-    parts = _shown(keys, row_parts(run, keys), statement, labels)
-    alias = _heading_alias(run, parts)
-    order = gather_heads(
-        keys, [tuple((h["key"], h["name"]) for h in heads) for heads, _ in parts], labels, alias,
-    )
-    ordered_keys = [keys[i] for i in order]
-    ordered_units = [_unit_kind(units, key) for key in ordered_keys]
-    ordered_heads = [_apply_heading_alias(parts[i][0], alias) for i in order]
-    ordered_indents = [parts[i][1] for i in order]
-    roles = _row_roles(statement, ordered_keys, labels, ordered_units, ordered_heads, ordered_indents)
-    where = {id(c): i for i, c in enumerate(run)}
-    rows = [
-        {
-            "key": ordered_keys[pos],
-            "label": labels.get(ordered_keys[pos], ordered_keys[pos]),
-            "unit": ordered_units[pos],
-            "role": roles[pos],
-            "heads": ordered_heads[pos],
-            "indent": ordered_indents[pos],
-            "merged_keys": merged.get(ordered_keys[pos], []),
-            "cells": [
-                None if ordered_keys[pos] not in column.values
-                else _cell(run, where, column, ordered_keys[pos], statement == "PL" and ordered_units[pos] == "money")
-                for column in columns
-            ],
-        }
-        for pos in range(len(order))
-    ]
-    return {
-        "consolidated": None if mixed else consolidated,
-        "basis": "連結・個別" if mixed else "連結" if consolidated else "個別",
-        "accounting_standards": sorted({c.standard for c in columns if c.standard}),
-        "periods": [_period(c) for c in columns],
-        "rows": rows,
-    }
-
-
 def _aliased(column: Column, aliases: Mapping[str, str]) -> Column:
     values, sources = dict(column.values), dict(column.sources)
     for key, target in aliases.items():
@@ -699,100 +503,6 @@ def _summary_table(
     }
 
 
-def _cell(
-    run: Sequence[Column], where: Mapping[int, int], column: Column, key: str, quarter: bool,
-) -> dict[str, Any]:
-    cell: dict[str, Any] = {"value": column.values[key], "source": column.sources[key]}
-    if quarter:
-        cell["quarter"] = quarter_value(run, where[id(column)], lambda c: pick(c, (key,))) if id(column) in where else None
-    return cell
-
-
-def _unit_kind(units: Mapping[str, str | None], key: str) -> str:
-    return "per_share" if units.get(key) in PER_SHARE_UNITS else "money"
-
-
-def _row_keys(columns: Sequence[Column], statement: str) -> list[str]:
-    keys: list[str] = []
-    for column in reversed(columns):
-        keys = _merge(keys, column.order)
-    if statement == "CF":
-        keys = [k for k in keys if not _opening_cash(k)]
-        keys = _keep_subtotal_sides(_keep_sections(keys, columns), columns)
-    return keys
-
-
-CF_SECTION_RANK = {"Operating": 0, "Investment": 1, "Investing": 1, "Financing": 2}
-
-
-def _section_ranks(order: Sequence[str]) -> dict[str, float]:
-    totals = [(i, CF_SECTION_RANK[m.group(1)]) for i, k in enumerate(order)
-              if (m := CF_SECTION_RE.match(k.removeprefix("ext:")))]
-    ranks: dict[str, float] = {}
-    for i, key in enumerate(order):
-        here = next((r for at, r in totals if at == i), None)
-        if here is not None:
-            ranks[key] = here + 0.5
-            continue
-        ranks[key] = next((r for at, r in totals if at > i), len(CF_SECTION_RANK))
-    return ranks if totals else {}
-
-
-def _keep_sections(keys: list[str], columns: Sequence[Column]) -> list[str]:
-    votes: dict[str, Counter] = defaultdict(Counter)
-    for column in reversed(columns):
-        for key, rank in _section_ranks(column.order).items():
-            votes[key][rank] += 1
-    if not votes:
-        return keys
-    ranks: list[float] = []
-    for key in keys:
-        found = votes.get(key)
-        ranks.append(found.most_common(1)[0][0] if found else (ranks[-1] if ranks else 0))
-    if all(a <= b for a, b in zip(ranks, ranks[1:])):
-        return keys
-    return [key for _, key in sorted(zip(ranks, keys), key=lambda t: t[0])]
-
-
-def _operating_span(order: Sequence[str]) -> tuple[int | None, int]:
-    end = next((i for i, k in enumerate(order) if CF_SECTION_RE.match(k.removeprefix("ext:"))), len(order))
-    sub = next((i for i, k in enumerate(order[:end]) if STANDARD_SUBTOTAL_RE.match(k)), None)
-    return sub, end
-
-
-def _keep_subtotal_sides(keys: list[str], columns: Sequence[Column]) -> list[str]:
-    sides: dict[str, set[bool]] = defaultdict(set)
-    homes: dict[str, list[str]] = {}
-    for column in reversed(columns):
-        sub, end = _operating_span(column.order)
-        if sub is None:
-            continue
-        for i, key in enumerate(column.order[:end]):
-            if i != sub:
-                sides[key].add(i > sub)
-                homes.setdefault(key, column.order[:end])
-    sub, end = _operating_span(keys)
-    if sub is None:
-        return keys
-    stray = [k for i, k in enumerate(keys[:end]) if len(sides.get(k, ())) == 1 and (i > sub) not in sides[k]]
-    if not stray:
-        return keys
-    out = [k for k in keys if k not in stray]
-    for key in stray:
-        after = next(iter(sides[key]))
-        home = homes[key]
-        prev = home[:home.index(key)]
-        sub_at = next(i for i, k in enumerate(out) if STANDARD_SUBTOTAL_RE.match(k))
-        anchor = next((out.index(k) for k in reversed(prev) if k in out and (out.index(k) >= sub_at) == after
-                       and out.index(k) < _operating_span(out)[1]), sub_at if after else None)
-        if anchor is None:
-            first = next((out.index(k) for k in home[home.index(key) + 1:] if k in out and out.index(k) < sub_at), sub_at)
-            out.insert(first, key)
-        else:
-            out.insert(anchor + 1, key)
-    return out
-
-
 @lru_cache(maxsize=1)
 def _merge_exclusions() -> dict[tuple[str, str], set[frozenset[str]]]:
     raw = json.loads(XBRL_ROW_MERGE_EXCLUSIONS_PATH.read_text(encoding="utf-8"))
@@ -812,15 +522,6 @@ def _summary_aliases(statement: str) -> dict[str, dict[bool, dict[str, str]]]:
     for item in raw.get("aliases") or []:
         out[str(item["code"])][bool(item["consolidated"])][str(item["key"])] = str(item["as"])
     return {code: dict(by_basis) for code, by_basis in out.items()}
-
-
-@lru_cache(maxsize=1)
-def _merge_fixes() -> dict[tuple[str, str], tuple[tuple[str, ...], ...]]:
-    raw = json.loads(XBRL_ROW_MERGE_FIXES_PATH.read_text(encoding="utf-8"))
-    out: dict[tuple[str, str], list[tuple[str, ...]]] = defaultdict(list)
-    for item in raw.get("groups") or []:
-        out[(str(item["code"]), str(item["statement"]))].append(tuple(str(k) for k in item["keys"]))
-    return {k: tuple(v) for k, v in out.items()}
 
 
 def standard_book(raw: Mapping[str, Any]) -> StandardBook:
@@ -858,136 +559,6 @@ def _never_merged(label: str) -> bool:
     return name in NEVER_MERGED_LABELS or name.startswith(NEVER_MERGED_PREFIXES)
 
 
-def _accumulated(label: str) -> bool:
-    return label.removesuffix("(純額)").startswith(NEVER_MERGED_PREFIXES)
-
-
-def _by_label(label: str, around: tuple[str, str] | None) -> tuple[str, ...] | None:
-    return None if _never_merged(label) else ()
-
-
-def _between_gross_and_net(label: str, around: tuple[str, str] | None) -> tuple[str, ...] | None:
-    return around if around is not None and _accumulated(label) else None
-
-
-def merge_split_rows(
-    columns: Sequence[Column], statement: str, labels: Mapping[str, str], units: Mapping[str, str | None],
-    excluded: Iterable[frozenset[str]] = (), listed: Iterable[Sequence[str]] = (),
-) -> dict[str, list[str]]:
-    skip = set(excluded)
-    out = _merge_groups(columns, statement, labels, units, skip, _by_label)
-    out.update(_merge_groups(columns, statement, labels, units, skip, _between_gross_and_net))
-    for group in listed:
-        for keep, rest in _merge_listed(columns, statement, units, group, out).items():
-            folded = [r for k in rest for r in out.pop(k, [])]
-            out[keep] = [*out.get(keep, []), *rest, *folded]
-    return out
-
-
-def _merge_listed(
-    columns: Sequence[Column], statement: str, units: Mapping[str, str | None], group: Sequence[str],
-    merged: Mapping[str, list[str]],
-) -> dict[str, list[str]]:
-    home = {r: k for k, rest in merged.items() for r in rest}
-    members = list(dict.fromkeys(home.get(k, k) for k in group))
-    seen = {k: frozenset(i for i, c in enumerate(columns) if k in c.values) for k in members}
-    keys = set(_row_keys(columns, statement))
-    present = [k for k in members if seen[k] and k in keys]
-    if len(present) < 2 or len({_unit_kind(units, k) for k in present}) > 1:
-        return {}
-    if any(seen[a] & seen[b] for a, b in combinations(present, 2)):
-        return {}
-    ranked = sorted(present, key=lambda k: max(seen[k]), reverse=True)
-    _fold(columns, ranked[0], ranked[1:])
-    return {ranked[0]: ranked[1:]}
-
-
-def _fold(columns: Sequence[Column], keep: str, rest: Sequence[str]) -> None:
-    for column in columns:
-        for key in rest:
-            if key in column.values:
-                column.values[keep] = column.values.pop(key)
-                column.sources[keep] = column.sources.pop(key)
-                if key in column.parts:
-                    column.parts[keep] = column.parts.pop(key)
-                column.order = [keep if k == key else k for k in column.order]
-
-
-def _merge_groups(
-    columns: Sequence[Column], statement: str, labels: Mapping[str, str], units: Mapping[str, str | None],
-    skip: set[frozenset[str]], grouping: Callable[[str, tuple[str, str] | None], tuple[str, ...] | None],
-) -> dict[str, list[str]]:
-    keys = _row_keys(columns, statement)
-    seen = {k: frozenset(i for i, c in enumerate(columns) if k in c.values) for k in keys}
-    parts = dict(zip(keys, row_parts(columns, keys)))
-    groups: dict[tuple[str, ...], list[str]] = defaultdict(list)
-    around = _gross_and_net(columns, labels)
-    for key in keys:
-        label = labels.get(key, key)
-        if key.startswith("pdf:") or not seen[key]:
-            continue
-        extra = grouping(label, around.get(key))
-        if extra is not None:
-            groups[(label, _unit_kind(units, key), *extra)].append(key)
-    out: dict[str, list[str]] = {}
-    for members in groups.values():
-        if len(members) < 2:
-            continue
-        apart = {
-            (a, b) for a in members for b in members
-            if a != b and not seen[a] & seen[b] and frozenset((a, b)) not in skip and _same_part(parts[a], parts[b])
-        }
-        for part in _components(members, apart):
-            if len(part) < 2 or any((a, b) not in apart for a in part for b in part if a != b):
-                continue
-            ranked = sorted(part, key=lambda k: max(seen[k]), reverse=True)
-            keep, rest = ranked[0], ranked[1:]
-            _fold(columns, keep, rest)
-            out[keep] = rest
-    return out
-
-
-def _gross_and_net(columns: Sequence[Column], labels: Mapping[str, str]) -> dict[str, tuple[str, str]]:
-    found: dict[str, set[tuple[str, str] | None]] = defaultdict(set)
-    for column in columns:
-        order = [k for k in column.order if k in column.values]
-        gross: str | None = None
-        run: list[str] = []
-        for key in [*order, None]:
-            label = labels.get(key, key) if key is not None else ""
-            if key is not None and _accumulated(label):
-                run.append(key)
-                continue
-            pair = (gross, key) if gross is not None and key is not None and _net_of(labels.get(gross, gross), label) else None
-            for k in run:
-                found[k].add(pair)
-            gross, run = key, []
-    return {k: next(iter(pairs)) for k, pairs in found.items() if len(pairs) == 1 and None not in pairs}
-
-
-def _net_of(gross: str, label: str) -> bool:
-    return label.endswith(NET_TAIL) or label == gross
-
-
-def _components(members: Sequence[str], edges: set[tuple[str, str]]) -> list[list[str]]:
-    out: list[list[str]] = []
-    done: set[str] = set()
-    for start in members:
-        if start in done:
-            continue
-        part, todo = [], [start]
-        done.add(start)
-        while todo:
-            key = todo.pop()
-            part.append(key)
-            for other in members:
-                if other not in done and (key, other) in edges:
-                    done.add(other)
-                    todo.append(other)
-        out.append(part)
-    return out
-
-
 def _period(column: Column) -> dict[str, Any]:
     f = column.primary
     return {
@@ -1005,7 +576,7 @@ def _period(column: Column) -> dict[str, Any]:
 
 def _basis_columns(
     filings: Sequence[Filing], consolidated: bool, statement: str, excluded: Iterable[frozenset[str]] = (),
-) -> tuple[list[Column], dict[str, str], dict[str, str | None]]:
+) -> tuple[list[Column], dict[str, str]]:
     learned = [learn_pair(pdf, xbrl) for pdf, xbrl in _pairs(filings)]
     columns = build_columns(filings, learned, statement, excluded)
     labels = _labels(filings, learned)
@@ -1014,7 +585,7 @@ def _basis_columns(
         for key in column.values:
             if key.startswith("pdf:") and key not in labels:
                 labels[key] = _pdf_label(key[4:])
-    return columns, labels, _units(filings)
+    return columns, labels
 
 
 def _stitch(main: list[Column], other: list[Column]) -> list[Column]:
@@ -1027,10 +598,6 @@ def _stitch(main: list[Column], other: list[Column]) -> list[Column]:
 
 def _has_material(filings: Sequence[Filing]) -> bool:
     return any(f.by_statement for f in filings)
-
-
-def load_filings(db: Session, code: str, consolidated: bool) -> list[Filing]:
-    return load_both(db, code)[consolidated]
 
 
 def load_both(db: Session, code: str) -> dict[bool, list[Filing]]:
@@ -1253,7 +820,7 @@ def statement_layouts(
         declared: dict[str, Part] = {}
         n = 0
         for _, ifrs, items in sorted(parts, key=lambda p: p[0]):
-            for key, part in _role_parts(items, statement, ifrs).items():
+            for key, part in _flat_parts([item[:4] for item in items], statement, ifrs).items():
                 declared.setdefault(key, part)
             for item in items:
                 key = _item_key(item)
@@ -1264,77 +831,6 @@ def statement_layouts(
                     closing[key] = n
                 n += 1
         out[consolidated][statement] = Layout(first, period_end, closing, declared)
-    return out
-
-
-def _depth(item: Sequence[Any]) -> int | None:
-    return item[4] if len(item) > 4 else None
-
-
-def _role_parts(items: Sequence[Sequence[Any]], statement: str, ifrs: bool) -> dict[str, Part]:
-    flat = _flat_parts([item[:4] for item in items], statement, ifrs)
-    if not items or any(_depth(item) is None for item in items):
-        return flat
-    heads = _tree_heads(items, statement)
-    return {key: replace(part, heads=heads[key][0], indent=heads[key][1], under=heads[key][2]) if key in heads else part
-            for key, part in flat.items()}
-
-
-def _depth(item: Sequence[Any]) -> int | None:
-    return item[4] if len(item) > 4 else None
-
-
-def _head_name(item: Sequence[Any]) -> str:
-    label = item[5] if len(item) > 5 else None
-    return str(label or item[1])
-
-
-def _tree_heads(
-    items: Sequence[Sequence[Any]], statement: str,
-) -> dict[str, tuple[tuple[Head, ...], int, str | None]]:
-    sections = HEAD_SECTIONS[statement]
-    outside = OUTSIDE_SECTIONS.get(statement)
-    out: dict[str, tuple[tuple[Head, ...], int, str | None]] = {}
-    path: list[dict[str, Any]] = []
-    for i, item in enumerate(items):
-        depth = int(item[4])
-        name = str(item[1])
-        head = "Abstract" in name
-        kids = i + 1 < len(items) and int(items[i + 1][4]) > depth
-        while path and (path[-1]["depth"] >= depth or (head and path[-1]["depth"] == depth - 0.5)):
-            path.pop()
-        up = path[-1] if path else None
-        if head and (name in sections or (statement == "BS" and name in HEAD_GROUPS)):
-            while up is not None and up["kind"] == "head" and up["closed"]:
-                path.pop()
-                up = path[-1] if path else None
-        if head:
-            hidden = kids and up is not None and up["kind"] == "head" and up["closed"]
-            path.append({
-                "depth": depth if kids else depth - 0.5, "kind": "hidden" if hidden else "head",
-                "head": (_item_key(item), _head_name(item)), "total": name.replace("Abstract", "", 1),
-                "local": name, "closed": False,
-            })
-            continue
-        key = _item_key(item)
-        shown = [e for e in path if e["kind"] == "head"]
-        last = max((n for n, e in enumerate(path) if e["kind"] == "head"), default=-1)
-        parents = [e["key"] for e in path[last + 1:] if e["kind"] == "value"]
-        indent = len(parents)
-        if outside is not None and outside.search(key):
-            while shown and shown[-1]["local"] in sections:
-                shown.pop()
-            indent = 0
-        if key not in out:
-            out[key] = (tuple(e["head"] for e in shown), indent, parents[0] if indent else None)
-        for entry in reversed(path):
-            if entry["kind"] in ("head", "hidden"):
-                if not item[2] and name == entry["total"]:
-                    entry["closed"] = True
-                break
-        if path and path[-1]["depth"] == depth - 0.5 and not item[2] and name == path[-1]["total"]:
-            path.pop()
-        path.append({"depth": depth, "kind": "value" if not name.startswith("Subtotal") else "subtotal", "key": key})
     return out
 
 
@@ -2802,213 +2298,10 @@ def _key_by_section(columns: Sequence[Column], slots: Sequence[Sequence[tuple[st
         column.order = [renamed.get(k, k) for k in column.order]
 
 
-def row_parts(columns: Sequence[Column], keys: Sequence[str]) -> list[Part | None]:
-    declared: dict[str, Part] = {}
-    for column in columns:
-        declared.update(column.parts)
-    out = [declared.get(k) for k in keys]
-    below: Part | None = None
-    after: list[Part | None] = []
-    for part in reversed(out):
-        after.append(below)
-        below = part or below
-    after.reverse()
-    above: Part | None = None
-    closed = True
-    for i, key in enumerate(keys):
-        if out[i] is not None:
-            above = out[i]
-            closed = key in (above.group, above.section)
-        else:
-            out[i] = after[i] if closed else above
-    return out
-
-
-def _norm_head_name(name: str) -> str:
-    return unicodedata.normalize("NFKC", name).strip().replace("および", "及び").replace("または", "又は")
-
-
-def _heading_alias(
-    columns: Sequence[Column], shown: Sequence[tuple[list[dict[str, str]], int]],
-) -> dict[tuple[str, str], tuple[str, str]]:
-    by_norm: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    together: dict[str, list[set[tuple[str, str]]]] = defaultdict(list)
-    last_seen: dict[tuple[str, str], int] = {}
-    for col_idx, column in enumerate(columns):
-        grouped: dict[str, set[tuple[str, str]]] = defaultdict(set)
-        for part in column.parts.values():
-            if not part.heads:
-                continue
-            for key, name in part.heads:
-                if not name:
-                    continue
-                norm = _norm_head_name(name)
-                pair = (key, name)
-                grouped[norm].add(pair)
-                by_norm[norm].add(pair)
-                last_seen[pair] = col_idx
-        for norm, group in grouped.items():
-            if len(group) > 1:
-                together[norm].append(group)
-    counts: dict[tuple[str, str], int] = defaultdict(int)
-    for heads, _indent in shown:
-        for head in heads:
-            counts[(head["key"], head["name"])] += 1
-    alias: dict[tuple[str, str], tuple[str, str]] = {}
-    for norm, pairs in by_norm.items():
-        root = {pair: pair for pair in pairs}
-
-        def find(pair: tuple[str, str], root: dict[tuple[str, str], tuple[str, str]] = root) -> tuple[str, str]:
-            while root[pair] != pair:
-                root[pair] = root[root[pair]]
-                pair = root[pair]
-            return pair
-
-        def union(
-            left: tuple[str, str], right: tuple[str, str], root: dict[tuple[str, str], tuple[str, str]] = root,
-        ) -> None:
-            left, right = find(left), find(right)
-            if left != right:
-                root[right] = left
-
-        for group in together.get(norm, ()):
-            first = next(iter(group))
-            for pair in group:
-                union(first, pair)
-        alone = [
-            members[0] for members in _components_of(pairs, find).values() if len(members) == 1
-        ]
-        if len(alone) < 2:
-            continue
-        canon = min(alone, key=lambda pair: (-last_seen.get(pair, -1), -counts[pair], pair))
-        for pair in alone:
-            if pair != canon:
-                alias[pair] = canon
-    return alias
-
-
-def _components_of(keys: set[Any], find) -> dict[Any, list[Any]]:
-    components: dict[Any, list[Any]] = defaultdict(list)
-    for key in keys:
-        components[find(key)].append(key)
-    return components
-
-
-def _apply_heading_alias(
-    heads: list[dict[str, str]], alias: Mapping[tuple[str, str], str | tuple[str, str]],
-) -> list[dict[str, str]]:
-    if not alias or not any((head["key"], head["name"]) in alias for head in heads):
-        return heads
-    out: list[dict[str, str]] = []
-    for head in heads:
-        target = alias.get((head["key"], head["name"]))
-        if target is None:
-            out.append(head)
-        elif isinstance(target, tuple):
-            out.append({**head, "key": target[0], "name": target[1]})
-        else:
-            out.append({**head, "key": target})
-    return out
-
-
-def gather_heads(
-    keys: Sequence[str], paths: Sequence[tuple], labels: Mapping[str, str],
-    alias: Mapping[tuple, str | tuple[str, str]] | None = None,
-) -> list[int]:
-    renamed = alias or {}
-
-    def canon(head: tuple | None) -> tuple | None:
-        if head is None:
-            return None
-        target = renamed.get(head)
-        if target is None:
-            return head
-        return target if isinstance(target, tuple) else (target, head[1])
-
-    def total(i: int, head: tuple, depth: int) -> bool:
-        if len(paths[i]) != depth + 1:
-            return False
-        return keys[i] == str(head[0]).replace("Abstract", "", 1) or bool(TOTAL_TAIL_RE.search(labels.get(keys[i], "")))
-
-    def gather(rows: list[int], depth: int) -> list[int]:
-        segments: list[tuple[tuple | None, list[int]]] = []
-        for i in rows:
-            head = paths[i][depth] if len(paths[i]) > depth else None
-            if segments and segments[-1][0] == head:
-                segments[-1][1].append(i)
-            else:
-                segments.append((head, [i]))
-        found: dict[tuple, list[int]] = defaultdict(list)
-        for n, (head, _) in enumerate(segments):
-            grouped = canon(head)
-            if grouped is not None:
-                found[grouped].append(n)
-        for at in found.values():
-            if len(at) < 2:
-                continue
-            keep = max(at, key=lambda n: (len(segments[n][1]), -n))
-            body = segments[keep][1]
-            keep_head = segments[keep][0]
-            before = [i for n in at if n < keep for i in segments[n][1]]
-            after = [i for n in at if n > keep for i in segments[n][1]]
-            tail = [body[-1]] if after and keep_head is not None and total(body[-1], keep_head, depth) else []
-            merged = before + body[: len(body) - len(tail)] + after + tail
-            for n in at:
-                segments[n] = (segments[n][0], merged if n == keep else [])
-        out: list[int] = []
-        for head, members in segments:
-            out.extend(members if head is None else gather(members, depth + 1))
-        return out
-
-    return gather(list(range(len(keys))), 0)
-
-
 def _same_part(a: Part | None, b: Part | None) -> bool:
     if a is None or b is None:
         return a is b
     return a.coarse == b.coarse
-
-
-def _shown(
-    keys: Sequence[str], parts: Sequence[Part | None], statement: str, labels: Mapping[str, str],
-) -> list[tuple[list[dict[str, str]], int]]:
-    declared = {k: p for k, p in zip(keys, parts) if p is not None and p.heads is not None}
-    known: dict[tuple[tuple[Head, ...], str], Head] = {}
-    for p in declared.values():
-        for n, head in enumerate(p.heads or ()):
-            known.setdefault((tuple(p.heads or ())[:n], head[0]), head)
-    out: list[tuple[list[dict[str, str]], int]] = []
-    for part in parts:
-        if part is None:
-            out.append(([], 0))
-            continue
-        if part.heads is not None:
-            path, indent = part.heads, part.indent
-            head = known.get((path, f"{part.under}Abstract")) if part.under else None
-            if head is not None:
-                path, indent = (*path, head), indent - 1
-            out.append(([{"key": k, "name": n} for k, n in path], indent))
-            continue
-        group, section = part.group, part.section
-        anchor = declared.get(section or group or "")
-        if anchor is not None and (anchor.group, anchor.section) == (group, section):
-            out.append(([{"key": k, "name": n} for k, n in anchor.heads or ()], 0))
-        elif statement == "PL":
-            out.append(([], 0))
-        else:
-            out.append(([
-                {"key": key, "name": _heading(key, labels, names)}
-                for key, names in ((group, BS_GROUPS), (section, SECTION_NAMES)) if key is not None
-            ], 0))
-    return out
-
-
-def _heading(key: str, labels: Mapping[str, str], fallback: Mapping[str, str]) -> str:
-    label = labels.get(key, "")
-    name = "" if label == key else TOTAL_TAIL_RE.sub("", label)
-    if name == label and key in BS_GROUPS:
-        name = ""
-    return name or fallback.get(key) or fallback.get(key.removesuffix("IFRS")) or key
 
 
 def _clean_label(raw: str) -> str:
@@ -3062,17 +2355,6 @@ def _labels(filings: Sequence[Filing], learned: Sequence[Learned]) -> dict[str, 
         for key, local in item.pdf_names.items():
             labels[key] = _pdf_label(local, xbrl_labels.get(key, ""))
     return labels
-
-
-def _units(filings: Sequence[Filing]) -> dict[str, str | None]:
-    units: dict[str, str | None] = {}
-    for filing in filings:
-        for f in filing.seq:
-            units[f.key] = f.unit
-        for facts in filing.by_statement.values():
-            for f in facts:
-                units.setdefault(f.key, f.unit)
-    return units
 
 
 def _yymm(d: date) -> str:

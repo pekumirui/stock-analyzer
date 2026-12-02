@@ -8,7 +8,7 @@ import json
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any, Iterable, Mapping, TextIO
+from typing import Any, Iterable, Mapping, Sequence, TextIO
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -23,7 +23,7 @@ from app.xbrl.fs_summary import LAYOUTS, PICK, items
 
 STATEMENTS = ("PL", "CF")
 BASES = (("auto", None), ("separate", False))
-ELEMENT_COLUMNS = ("statement", "key", "label", "unit", "codes", "periods", "item", "std_item")
+ELEMENT_COLUMNS = ("statement", "key", "label", "codes", "periods", "item", "std_item")
 GAP_COLUMNS = (
     "code", "basis", "statement", "which", "kind", "period_end", "period_type", "source", "row", "unlisted",
 )
@@ -52,9 +52,19 @@ def _views(table: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return [table, *(table.get("earlier") or [])]
 
 
-def gaps(code: str, basis: str, statement: str, summary: Mapping[str, Any], full: Mapping[str, Any],
+def element_views(found: fst.StatementRuns) -> list[dict[str, Any]]:
+    return [
+        {"rows": [
+            {"key": key, "label": found.labels.get(key, key), "cells": [c.values.get(key) for c in visible]}
+            for key in dict.fromkeys(k for c in visible for k in c.values)
+        ]}
+        for _, visible in reversed(found.runs)
+    ]
+
+
+def gaps(code: str, basis: str, statement: str, summary: Mapping[str, Any], full: Sequence[Mapping[str, Any]],
          known: Mapping[str, str]) -> Iterable[dict[str, Any]]:
-    for which, (view, whole) in enumerate(zip(_views(summary), _views(full))):
+    for which, (view, whole) in enumerate(zip(_views(summary), full)):
         kind = view.get("summary")
         if not kind:
             continue
@@ -152,16 +162,15 @@ def _writer(stack: contextlib.ExitStack, path: str | None, columns: tuple[str, .
 
 
 def _count_elements(seen: dict[tuple[str, str], dict[str, Any]], code: str, statement: str,
-                    full: Mapping[str, Any]) -> None:
-    for view in _views(full):
+                    full: Sequence[Mapping[str, Any]]) -> None:
+    for view in full:
         for row in view.get("rows") or []:
             if not _standard(row["key"]):
                 continue
             filled = sum(1 for c in row["cells"] if c is not None)
             if not filled:
                 continue
-            got = seen.setdefault((statement, row["key"]), {"labels": Counter(), "codes": set(), "periods": 0,
-                                                           "unit": row["unit"]})
+            got = seen.setdefault((statement, row["key"]), {"labels": Counter(), "codes": set(), "periods": 0})
             got["labels"][row["label"]] += filled
             got["codes"].add(code)
             got["periods"] += filled
@@ -172,7 +181,7 @@ def _elements(out: csv.DictWriter, seen: Mapping[tuple[str, str], Mapping[str, A
     std = std_items()
     for (statement, key), got in sorted(seen.items(), key=lambda kv: (kv[0][0], -len(kv[1]["codes"]), kv[0][1])):
         out.writerow({
-            "statement": statement, "key": key, "label": got["labels"].most_common(1)[0][0], "unit": got["unit"],
+            "statement": statement, "key": key, "label": got["labels"].most_common(1)[0][0],
             "codes": len(got["codes"]), "periods": got["periods"], "item": known[statement].get(key, ""),
             "std_item": std.get(key, ""),
         })
@@ -200,7 +209,7 @@ def scan(args: argparse.Namespace) -> int:
                     for basis, consolidated in BASES:
                         kw = {"statement": statement, "periods": args.periods, "consolidated": consolidated}
                         summary = fst.financial_table(db, code, **kw)
-                        full = fst.statement_table(db, code, **kw)
+                        full = element_views(fst.statement_runs(db, code, **kw))
                         for view in _views(summary):
                             if view.get("summary"):
                                 stat[f"{statement}_{basis}_{view['summary']}_periods"] += len(view.get("periods") or [])
