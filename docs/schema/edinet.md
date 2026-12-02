@@ -263,6 +263,7 @@ EDINET コードリスト（提出者）の写し。上場していない提出�
 | `sec_code` | VARCHAR(5) | 可 | → `stocks.code`（制約なし） |  |  | 証券コード 5 桁 |
 | `filer_name` | VARCHAR | 可 |  |  |  |  |
 | `filer_name_en` | VARCHAR | 可 |  |  |  |  |
+| `filer_name_kana` | VARCHAR | 可 |  |  |  | 提出者名（ヨミ）。全角カタカナ |
 | `filer_type` | VARCHAR | 可 |  |  |  | 提出者種別（内国法人・組合 / 外国法人・組合 / 個人 など） |
 | `listed` | VARCHAR | 可 |  |  |  | 上場区分（上場 / 非上場） |
 | `is_consolidated` | VARCHAR | 可 |  |  |  | 連結の有無（有 / 無） |
