@@ -374,7 +374,28 @@ _HOLDER_PAGE_R = Bundle(
     LargeHoldingReport.issuer_name, LargeHoldingReport.obligation_date, LargeHoldingReport.file_date,
     LargeHoldingReport.submit_datetime, LargeHoldingReport.form_code,
 )
-_HOLDER_PAGE_ST = Bundle("st", Stock.code, Stock.name, Stock.market, Stock.sector33)
+def _holder_rows(db: Session, code: str) -> list[tuple[Any, Any, Any]]:
+    pairs = (
+        db.query(_HOLDER_PAGE_H, _HOLDER_PAGE_R)
+        .select_from(LargeHolding)
+        .join(LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
+        .filter(*_ok_report(), LargeHolding.edinet_code == code)
+        .all()
+    )
+    codes = {r.code for _h, r in pairs if r.code}
+    stocks = {
+        st.code: st
+        for st in db.query(Stock.code, Stock.name, Stock.market, Stock.sector33, Stock.product_category)
+        .filter(Stock.code.in_(codes))
+    } if codes else {}
+    only_stock_issuers = bool(_stock_issuer(db))
+    rows = []
+    for h, r in pairs:
+        st = stocks.get(r.code) if r.code else None
+        if only_stock_issuers and st is not None and st.product_category not in STOCK_PRODUCT_CATEGORIES:
+            continue
+        rows.append((h, r, st))
+    return rows
 
 
 def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[str, Any] | None:
@@ -383,14 +404,7 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
         return None
     day = today or today_jst()
     cutoff = _cutoff(day)
-    rows = (
-        db.query(_HOLDER_PAGE_H, _HOLDER_PAGE_R, _HOLDER_PAGE_ST)
-        .select_from(LargeHolding)
-        .join(LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
-        .outerjoin(Stock, Stock.code == LargeHoldingReport.code)
-        .filter(*_ok_report(), *_stock_issuer(db), LargeHolding.edinet_code == code)
-        .all()
-    )
+    rows = _holder_rows(db, code)
     if not rows:
         return None
     by_issuer: dict[str, list[tuple[LargeHolding, LargeHoldingReport, Stock | None]]] = {}
