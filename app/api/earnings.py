@@ -1,23 +1,22 @@
-import gzip
-import threading
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from ..config import EARNINGS_PARAMS as EP, EARNINGS_EXCLUDE_PRODUCT_CATEGORIES, GZIP_MINIMUM_SIZE
-from ..db import data_version, get_session
+from ..config import EARNINGS_PARAMS as EP, EARNINGS_EXCLUDE_PRODUCT_CATEGORIES
+from ..db import get_session
 from ..models import Stock, Statement
 from ..market.analytics import (ORDER, METRIC_KEYS, PL_KEYS, attach_restated, attach_standards, quarter_summary, is_actual, period_label,
                         align_eps, disclosure_state, earnings_detail as build_earnings_detail, split_factors)
 from ..market.earnings_schedule import ActualMonth, Announced, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
 from ..market.revisions import jquants_points
+from ..response_cache import ResponseCache
 from ..revisions import revision_rows
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.revisions import xbrl_points
@@ -218,40 +217,23 @@ def earnings_calendar(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
     return month_payload(db, month, today_d, actual_month_facts(db, month, today_d))
 
 
-_DAY_BODIES_MAX = 8
-_day_lock = threading.Lock()
-_day_bodies: dict[tuple[date, date], tuple[tuple[int, int], bytes, bytes | None]] = {}
-
-
-def _day_body(db: Session, day: date, today_d: date) -> tuple[bytes, bytes | None]:
-    version = data_version()
-    hit = _day_bodies.get((day, today_d))
-    if version is not None and hit is not None and hit[0] == version:
-        return hit[1], hit[2]
-    announced = announced_on(db, day) if day == today_d else frozenset()
-    payload = day_payload(db, day, today_d, earnings_rows(db, day), announced)
-    payload = attach_pts(db, attach_latest_actuals(db, payload, day), day)
-    body = JSONResponse(jsonable_encoder(payload)).body
-    packed = gzip.compress(body, compresslevel=9) if len(body) >= GZIP_MINIMUM_SIZE else None
-    if version is not None:
-        with _day_lock:
-            for key in [k for k, v in _day_bodies.items() if v[0] != version]:
-                del _day_bodies[key]
-            _day_bodies[(day, today_d)] = (version, body, packed)
-            while len(_day_bodies) > _DAY_BODIES_MAX:
-                del _day_bodies[next(iter(_day_bodies))]
-    return body, packed
+_day_cache = ResponseCache(max_entries=8)
 
 
 @router.get("/earnings")
 def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
                      today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                      db: Session = Depends(get_session)):
-    body, packed = _day_body(db, _pd(date_), resolve_today(today))
-    if packed is not None and "gzip" in request.headers.get("Accept-Encoding", ""):
-        return Response(packed, media_type="application/json",
-                        headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
-    return Response(body, media_type="application/json")
+    day = _pd(date_)
+    today_d = resolve_today(today)
+
+    def build() -> bytes:
+        announced = announced_on(db, day) if day == today_d else frozenset()
+        payload = day_payload(db, day, today_d, earnings_rows(db, day), announced)
+        payload = attach_pts(db, attach_latest_actuals(db, payload, day), day)
+        return JSONResponse(jsonable_encoder(payload)).body
+
+    return _day_cache.response(request, (day, today_d), build)
 
 
 @router.get("/earnings/detail/{code}")
