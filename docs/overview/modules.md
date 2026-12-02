@@ -176,6 +176,7 @@ flowchart LR
 | `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
+| `tools/geo_regions` |  |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |
 | `tools/market` | `app`, `app/api`, `app/market`, `app/xbrl` |
