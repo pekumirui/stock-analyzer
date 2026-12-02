@@ -100,6 +100,16 @@ WRITE_CHUNK_SIZE = 50_000
 _TABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+def insert_absent(db: Session, model, row: dict) -> bool:
+    table = model.__table__
+    keys = [c.name for c in table.primary_key.columns]
+    result = db.execute(
+        sqlite_insert(table).on_conflict_do_nothing(index_elements=keys),
+        [row],
+    )
+    return (result.rowcount or 0) > 0
+
+
 def upsert(db: Session, model, rows: list[dict], *, commit: bool = True) -> None:
     if not rows:
         return

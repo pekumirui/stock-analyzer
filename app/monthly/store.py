@@ -3,6 +3,7 @@ import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from ..db import insert_absent
 from ..models import MonthlyElement, MonthlyElementSource, MonthlyValue
 from .ingest import MonthlyIngestError
 
@@ -19,11 +20,13 @@ def record_element_source(
     now = datetime.now(_JST).replace(tzinfo=None)
     row = db.get(MonthlyElementSource, (code, year, source_label, unit))
     if row is None:
-        db.add(MonthlyElementSource(
-            code=code, year=year, source_label=source_label, unit=unit,
-            element=element, via=via, first_seen_at=now, last_seen_at=now,
-        ))
-    else:
+        insert_absent(db, MonthlyElementSource, {
+            "code": code, "year": year, "source_label": source_label, "unit": unit,
+            "element": element, "via": via, "first_seen_at": now, "last_seen_at": now,
+        })
+        db.flush()
+        row = db.get(MonthlyElementSource, (code, year, source_label, unit))
+    if row is not None:
         row.element = element
         row.last_seen_at = now
     db.flush()
