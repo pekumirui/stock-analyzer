@@ -108,52 +108,54 @@ flowchart LR
   n4["GET /api/stock/{code}/filings"]:::api
   n5["GET /api/stock/{code}/financials"]:::api
   n6[("daily_prices")]:::ext
-  n7[("earnings_date_fetches")]:::ext
-  n8[("earnings_date_pubs")]:::ext
-  n9[("pts_snapshots")]:::ext
-  n10[("statements")]:::ext
-  n11[("tdnet_pdf_documents")]:::tbl
-  n12[("xbrl_contexts")]:::tbl
-  n13[("xbrl_documents")]:::tbl
-  n14[("xbrl_element_mappings")]:::tbl
-  n15[("xbrl_elements")]:::tbl
-  n16[("xbrl_facts")]:::tbl
-  n17[("xbrl_filings")]:::tbl
-  n18[("xbrl_financials")]:::tbl
-  n19[("xbrl_presentation_roles")]:::tbl
-  n20[("xbrl_std_items")]:::tbl
+  n7[("data_versions")]:::ext
+  n8[("earnings_date_fetches")]:::ext
+  n9[("earnings_date_pubs")]:::ext
+  n10[("pts_snapshots")]:::ext
+  n11[("statements")]:::ext
+  n12[("tdnet_pdf_documents")]:::tbl
+  n13[("xbrl_contexts")]:::tbl
+  n14[("xbrl_documents")]:::tbl
+  n15[("xbrl_element_mappings")]:::tbl
+  n16[("xbrl_elements")]:::tbl
+  n17[("xbrl_facts")]:::tbl
+  n18[("xbrl_filings")]:::tbl
+  n19[("xbrl_financials")]:::tbl
+  n20[("xbrl_presentation_roles")]:::tbl
+  n21[("xbrl_std_items")]:::tbl
   n0 -.- n6
-  n0 -.- n7
   n0 -.- n8
   n0 -.- n9
   n0 -.- n10
-  n0 -.- n12
-  n0 -.- n14
+  n0 -.- n11
+  n0 -.- n13
   n0 -.- n15
   n0 -.- n16
   n0 -.- n17
   n0 -.- n18
-  n0 -.- n20
+  n0 -.- n19
+  n0 -.- n21
   n1 -.- n6
-  n1 -.- n10
-  n1 -.- n12
-  n1 -.- n14
+  n1 -.- n11
+  n1 -.- n13
   n1 -.- n15
   n1 -.- n16
   n1 -.- n17
   n1 -.- n18
-  n1 -.- n20
-  n2 -.- n13
-  n3 -.- n11
-  n4 -.- n11
-  n4 -.- n13
-  n4 -.- n17
-  n5 -.- n10
-  n5 -.- n12
-  n5 -.- n15
+  n1 -.- n19
+  n1 -.- n21
+  n2 -.- n14
+  n3 -.- n12
+  n4 -.- n12
+  n4 -.- n14
+  n4 -.- n18
+  n5 -.- n7
+  n5 -.- n11
+  n5 -.- n13
   n5 -.- n16
   n5 -.- n17
-  n5 -.- n19
+  n5 -.- n18
+  n5 -.- n20
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -167,7 +169,7 @@ flowchart LR
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  | `xbrl_documents` |
 | `GET /api/stock/pdf/{disclosure_no}` |  | `tdnet_pdf_documents` |
 | `GET /api/stock/{code}/filings` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
-| `GET /api/stock/{code}/financials` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
+| `GET /api/stock/{code}/financials` |  | `data_versions`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 
 ## テーブル
 

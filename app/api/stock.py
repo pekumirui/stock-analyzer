@@ -6,10 +6,11 @@ import re
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from ..db import get_session
+from ..db import FINANCIAL_TABLE_VERSION, data_version, get_session
 from ..holders import stock_holders as holders_payload
 from ..market.analytics import company_irregular_years
 from ..market.chart_fund import adjust_per_share, fund_steps
@@ -17,6 +18,7 @@ from ..market.forecasts import Withdrawn, forecast_points, latest_forecast
 from ..market.reported import latest_book_value
 from ..market.withdrawals import withdrawn_items
 from ..models import DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from ..xbrl import table_cache
 from ..xbrl.documents import SANITIZE_VERSION, load_html, sanitize_html
 from ..xbrl.three_statements import DEFAULT_PERIODS, MAX_PERIODS, financial_table
 from .earnings import NEWEST_IN_A_DAY
@@ -225,13 +227,19 @@ def stock_financials(code: str, statement: str = Query("BS", pattern=r"^(BS|PL|C
     stock = db.get(Stock, code5)
     if stock is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
-    basis = None if consolidated == "auto" else consolidated == "true"
-    table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis)
+    version = data_version(db, FINANCIAL_TABLE_VERSION)
     odd = company_irregular_years(db, code5)
-    for t in (table, *table["earlier"]):
-        t["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
-                        for p in t["periods"]]
-    return {"code": stock.code, "name": stock.name, **table}
+    key = (code5, statement, periods, consolidated, stock.name, tuple(odd))
+    body = table_cache.get(version, key)
+    if body is None:
+        basis = None if consolidated == "auto" else consolidated == "true"
+        table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis)
+        for t in (table, *table["earlier"]):
+            t["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
+                            for p in t["periods"]]
+        body = JSONResponse(jsonable_encoder({"code": stock.code, "name": stock.name, **table})).body
+        table_cache.put(version, key, body)
+    return Response(body, media_type=JSONResponse.media_type)
 
 
 @router.get("/stock/{code}/filings")

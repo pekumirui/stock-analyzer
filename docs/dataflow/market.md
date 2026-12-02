@@ -190,7 +190,7 @@ flowchart LR
 ### data_versions
 
 - 書き込み: （観測なし）
-- 読み取りだけ: `GET /api/v1/tables（月次）`
+- 読み取りだけ: `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/v1/tables（月次）`
 
 ### earnings_date_fetches
 

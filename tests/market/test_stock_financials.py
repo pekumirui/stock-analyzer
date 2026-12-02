@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import text
 
+from app.db import FINANCIAL_TABLE_VERSION, SessionLocal, data_version
 from app.xbrl import three_statements as fst
+from app.xbrl.store import delete_filing_payload
 from tests.xbrl.test_three_statements import (
     CODE, NONCONSOL, SINGLE, M, Seeder, _presentation, seed, x,
 )
@@ -94,3 +97,33 @@ def test_financials_errors(c) -> None:
     assert c.get("/api/stock/xx/financials").status_code == 400
     for q in ("statement=SS", "periods=0", "periods=21", "consolidated=yes"):
         assert c.get(f"/api/stock/{CODE}/financials?{q}").status_code == 422
+
+
+def _version() -> int:
+    with SessionLocal() as db:
+        return data_version(db, FINANCIAL_TABLE_VERSION)
+
+
+def test_financials_follows_reparse(c) -> None:
+    before = c.get(f"/api/stock/{CODE}/financials")
+    assert c.get(f"/api/stock/{CODE}/financials").content == before.content
+    assert before.json()["periods"][-1]["doc_id"] == "D8"
+    with SessionLocal() as db:
+        delete_filing_payload(db, 8)
+        db.commit()
+    after = c.get(f"/api/stock/{CODE}/financials").json()
+    assert after["periods"][-1]["doc_id"] != "D8"
+
+
+@pytest.mark.parametrize("sql", [
+    "UPDATE xbrl_filings SET title = 'x' WHERE id = 1",
+    "UPDATE xbrl_elements SET label_ja = label_ja || 'x' WHERE id = (SELECT min(id) FROM xbrl_elements)",
+    ("INSERT INTO xbrl_presentation_roles (filing_id, role, seq, statement, is_consolidated, is_ifrs, items_json, "
+     "generated_at) VALUES (1, 'rol_x', 99, 'BS', 1, 0, '[]', '2026-01-01')"),
+])
+def test_financial_inputs_bump_version(sql: str) -> None:
+    before = _version()
+    with SessionLocal() as db:
+        db.execute(text(sql))
+        db.commit()
+    assert _version() > before

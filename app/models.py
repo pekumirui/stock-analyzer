@@ -526,7 +526,8 @@ class DataVersion(Base):
     __table_args__ = ({"comment": "読み取り結果を使い回すための版。対象表のトリガーが version を +1 する"},)
     name = Column(
         String, primary_key=True,
-        comment="使い回す結果の名前。monthly_list は月次一覧（/monthly、/api/v1/tables、/sitemap.xml）",
+        comment="使い回す結果の名前。monthly_list は月次一覧（/monthly、/api/v1/tables、/sitemap.xml）、"
+        "financial_table は財務3表（/api/stock/{code}/financials）",
     )
     version = Column(Integer, nullable=False, default=0, server_default="0")
 

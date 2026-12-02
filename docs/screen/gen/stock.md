@@ -44,36 +44,37 @@ flowchart LR
   n16[("briefing_facts")]:::tbl
   n17[("briefing_pages")]:::tbl
   n18[("daily_prices")]:::tbl
-  n19[("earnings_date_pubs")]:::tbl
-  n20[("earnings_events")]:::tbl
-  n21[("edinet_buyback_resolutions")]:::tbl
-  n22[("edinet_buybacks")]:::tbl
-  n23[("edinet_filers")]:::tbl
-  n24[("large_holding_reports")]:::tbl
-  n25[("large_holdings")]:::tbl
-  n26[("statements")]:::tbl
-  n27[("tdnet_pdf_documents")]:::tbl
-  n28[("xbrl_contexts")]:::tbl
-  n29[("xbrl_documents")]:::tbl
-  n30[("xbrl_element_mappings")]:::tbl
-  n31[("xbrl_elements")]:::tbl
-  n32[("xbrl_facts")]:::tbl
-  n33[("xbrl_filings")]:::tbl
-  n34[("xbrl_financials")]:::tbl
-  n35[("xbrl_presentation_roles")]:::tbl
-  n36[("xbrl_std_items")]:::tbl
+  n19[("data_versions")]:::tbl
+  n20[("earnings_date_pubs")]:::tbl
+  n21[("earnings_events")]:::tbl
+  n22[("edinet_buyback_resolutions")]:::tbl
+  n23[("edinet_buybacks")]:::tbl
+  n24[("edinet_filers")]:::tbl
+  n25[("large_holding_reports")]:::tbl
+  n26[("large_holdings")]:::tbl
+  n27[("statements")]:::tbl
+  n28[("tdnet_pdf_documents")]:::tbl
+  n29[("xbrl_contexts")]:::tbl
+  n30[("xbrl_documents")]:::tbl
+  n31[("xbrl_element_mappings")]:::tbl
+  n32[("xbrl_elements")]:::tbl
+  n33[("xbrl_facts")]:::tbl
+  n34[("xbrl_filings")]:::tbl
+  n35[("xbrl_financials")]:::tbl
+  n36[("xbrl_presentation_roles")]:::tbl
+  n37[("xbrl_std_items")]:::tbl
   n3 --> n5
-  n5 -.- n20
+  n5 -.- n21
   n4 --> n6
   n6 -.- n18
-  n6 -.- n26
-  n6 -.- n28
-  n6 -.- n30
+  n6 -.- n27
+  n6 -.- n29
   n6 -.- n31
   n6 -.- n32
   n6 -.- n33
   n6 -.- n34
-  n6 -.- n36
+  n6 -.- n35
+  n6 -.- n37
   n4 --> n7
   n7 -.- n14
   n7 -.- n15
@@ -83,27 +84,28 @@ flowchart LR
   n8 -.- n16
   n8 -.- n17
   n4 --> n9
-  n9 -.- n27
-  n9 -.- n29
-  n9 -.- n33
+  n9 -.- n28
+  n9 -.- n30
+  n9 -.- n34
   n1 --> n10
-  n10 -.- n26
-  n10 -.- n28
-  n10 -.- n31
+  n10 -.- n19
+  n10 -.- n27
+  n10 -.- n29
   n10 -.- n32
   n10 -.- n33
-  n10 -.- n35
+  n10 -.- n34
+  n10 -.- n36
   n2 --> n11
-  n11 -.- n21
   n11 -.- n22
-  n11 -.- n24
+  n11 -.- n23
   n11 -.- n25
+  n11 -.- n26
   n4 --> n12
   n12 -.- n18
-  n12 -.- n19
-  n12 -.- n26
+  n12 -.- n20
+  n12 -.- n27
   n4 --> n13
-  n13 -.- n23
+  n13 -.- n24
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -116,7 +118,7 @@ flowchart LR
 | `GET /api/stock/{code}/decks` | `stock.js` |  | `briefing_documents`, `briefing_extracts`, `stocks` |
 | `GET /api/stock/{code}/decks/{key}` | `stock-deck.js` |  | `briefing_documents`, `briefing_extracts`, `briefing_facts`, `briefing_pages` |
 | `GET /api/stock/{code}/filings` | `stock.js` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
-| `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
+| `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `data_versions`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
 | `GET /api/stocks/search` | `stock.js` |  | `edinet_filers`, `stocks` |

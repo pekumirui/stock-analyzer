@@ -418,22 +418,21 @@ def _drop_obsolete_indexes() -> set[str]:
 
 
 MONTHLY_LIST_VERSION = "monthly_list"
-_MONTHLY_LIST_TABLES = (
-    "monthly_tables",
-    "monthly_elements",
-    "monthly_values",
-    "monthly_issuers",
-    "stocks",
-)
+FINANCIAL_TABLE_VERSION = "financial_table"
+_VERSIONED_TABLES = {
+    MONTHLY_LIST_VERSION: ("monthly_tables", "monthly_elements", "monthly_values", "monthly_issuers", "stocks"),
+    FINANCIAL_TABLE_VERSION: ("xbrl_filings", "xbrl_elements", "xbrl_presentation_roles"),
+}
 _TRIGGER_EVENTS = (("INSERT", "ai"), ("UPDATE", "au"), ("DELETE", "ad"))
 
 
-def monthly_list_version(db: Session) -> int:
-    row = db.execute(
-        text("SELECT version FROM data_versions WHERE name = :name"),
-        {"name": MONTHLY_LIST_VERSION},
-    ).scalar()
+def data_version(db: Session, name: str) -> int:
+    row = db.execute(text("SELECT version FROM data_versions WHERE name = :name"), {"name": name}).scalar()
     return int(row or 0)
+
+
+def monthly_list_version(db: Session) -> int:
+    return data_version(db, MONTHLY_LIST_VERSION)
 
 
 def ensure_data_versions() -> None:
@@ -445,31 +444,34 @@ def ensure_data_versions() -> None:
             if not is_already_exists(exc) or attempt >= SCHEMA_DDL_ATTEMPTS:
                 raise
     from .monthly.list_cache import clear as clear_monthly_list_cache
+    from .xbrl.table_cache import clear as clear_financial_table_cache
     clear_monthly_list_cache()
+    clear_financial_table_cache()
 
 
 def _ensure_data_versions_once() -> None:
-    for table in _MONTHLY_LIST_TABLES:
+    for table in (t for tables in _VERSIONED_TABLES.values() for t in tables):
         if not _TABLE_NAME_RE.fullmatch(table):
             raise ValueError(f"unsafe table name: {table!r}")
-    bump = (
-        "INSERT INTO data_versions (name, version) VALUES "
-        f"('{MONTHLY_LIST_VERSION}', 1) "
-        "ON CONFLICT(name) DO UPDATE SET version = version + 1"
-    )
     with engine.begin() as conn:
         conn.execute(text(
             "CREATE TABLE IF NOT EXISTS data_versions ("
             "name TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0)"
         ))
-        for table in _MONTHLY_LIST_TABLES:
-            for event, suffix in _TRIGGER_EVENTS:
-                name = f"trg_{table}_{suffix}_monthly_list"
-                conn.execute(text(
-                    f"CREATE TRIGGER IF NOT EXISTS {name} "
-                    f"AFTER {event} ON {table} "
-                    f"BEGIN {bump}; END"
-                ))
+        for version, tables in _VERSIONED_TABLES.items():
+            bump = (
+                "INSERT INTO data_versions (name, version) VALUES "
+                f"('{version}', 1) "
+                "ON CONFLICT(name) DO UPDATE SET version = version + 1"
+            )
+            for table in tables:
+                for event, suffix in _TRIGGER_EVENTS:
+                    name = f"trg_{table}_{suffix}_{version}"
+                    conn.execute(text(
+                        f"CREATE TRIGGER IF NOT EXISTS {name} "
+                        f"AFTER {event} ON {table} "
+                        f"BEGIN {bump}; END"
+                    ))
 
 
 def ensure_views() -> None:

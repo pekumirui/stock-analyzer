@@ -278,7 +278,7 @@ IR BANK の開示一覧を読み終えた銘柄
 
 | 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
 |---|---|---|---|---|---|---|
-| `name` | VARCHAR |  | PK |  |  | 使い回す結果の名前。monthly_list は月次一覧（/monthly、/api/v1/tables、/sitemap.xml） |
+| `name` | VARCHAR |  | PK |  |  | 使い回す結果の名前。monthly_list は月次一覧（/monthly、/api/v1/tables、/sitemap.xml）、financial_table は財務3表（/api/stock/{code}/financials） |
 | `version` | INTEGER |  |  |  | `0`（DB） |  |
 
 ### earnings_date_fetches

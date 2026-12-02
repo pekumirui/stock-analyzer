@@ -801,7 +801,7 @@
      "type": "VARCHAR",
      "nullable": false,
      "default": null,
-     "comment": "使い回す結果の名前。monthly_list は月次一覧（/monthly、/api/v1/tables、/sitemap.xml）"
+     "comment": "使い回す結果の名前。monthly_list は月次一覧（/monthly、/api/v1/tables、/sitemap.xml）、financial_table は財務3表（/api/stock/{code}/financials）"
     },
     {
      "name": "version",

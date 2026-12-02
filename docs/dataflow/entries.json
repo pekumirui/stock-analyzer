@@ -735,6 +735,7 @@
    "kind": "api",
    "domain": "xbrl",
    "rw": {
+    "data_versions": "R",
     "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",
