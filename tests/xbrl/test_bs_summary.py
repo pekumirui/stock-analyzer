@@ -18,6 +18,9 @@ PDF = "62606"
 USGAAP = "62607"
 NO_AOCI_TOTAL = "62608"
 SWITCHED = "62609"
+ELECTRIC = "62612"
+ELECTRIC_TOTAL = "62614"
+TELECOM = "62613"
 IFRS_FILER_JP_ELEMENTS = "62610"
 OWN_ELEMENT = "62611"
 
@@ -170,6 +173,35 @@ def _seeded(_fresh_db_per_file):
     s.filing(9102, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=OWN_ELEMENT)
     s.facts(9102, "2025-03-31", [own("TradeReceivablesOwnCA", 45), x("OtherCA", "i", 12),
                                  x("CurrentAssets", "i", 57), x("Assets", "i", 57)])
+    s.stock(ELECTRIC, "電気事業会計規則の様式")
+    s.filing(9111, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=ELECTRIC)
+    s.facts(9111, "2025-03-31", [
+        x("ElectricUtilityPlantAndEquipmentAssetsELE", "i", 500), x("OtherNoncurrentAssetsELE", "i", 40),
+        x("ConstructionInProgressELE", "i", 200), x("NuclearFuelNCAELE", "i", 50), x("InvestmentsAndOtherAssets", "i", 210),
+        x("NoncurrentAssets", "i", 1000), x("CashAndDeposits", "i", 90), x("OtherCA", "i", 10), x("CurrentAssets", "i", 100),
+        x("Assets", "i", 1100), x("BondsPayable", "i", 300), x("OtherNCL", "i", 100), x("NoncurrentLiabilities", "i", 400),
+        x("CurrentPortionOfNoncurrentLiabilitiesCLELE", "i", 30), x("ShortTermLoansPayable", "i", 200),
+        x("AccruedTaxes", "i", 10), x("OtherCL", "i", 60), x("CurrentLiabilities", "i", 300), x("Liabilities", "i", 700),
+        x("ShareholdersEquity", "i", 400), x("NetAssets", "i", 400), x("LiabilitiesAndNetAssets", "i", 1100),
+    ])
+    s.stock(ELECTRIC_TOTAL, "有形及び無形固定資産の合計で載せる電力")
+    s.filing(9131, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=ELECTRIC_TOTAL)
+    s.facts(9131, "2025-03-31", [
+        x("PlantAndEquipmentAndIntangibleAssetsELE", "i", 700), x("OtherNoncurrentAssetsELE", "i", 60),
+        x("ConstructionAndRetirementInProgressNCAInProcessELE", "i", 40), x("NuclearFuelNCAELE", "i", 80),
+        x("InvestmentsAndOtherAssets", "i", 120), x("NoncurrentAssets", "i", 900), x("CurrentAssets", "i", 100),
+        x("Assets", "i", 1000), x("Liabilities", "i", 600), x("ShareholdersEquity", "i", 400), x("NetAssets", "i", 400),
+        x("LiabilitiesAndNetAssets", "i", 1000),
+    ])
+    s.stock(TELECOM, "電気通信事業会計規則の様式")
+    s.filing(9121, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=TELECOM)
+    s.facts(9121, "2025-03-31", [
+        x("PropertyPlantAndEquipmentNCATelecommunications", "i", 300), x("PropertyPlantAndEquipmentNCAIncidentalELC", "i", 20),
+        x("PropertyPlantAndEquipmentGrossNCAIncidentalELC", "i", 35), x("IntangibleAssetsNCATelecommunications", "i", 30),
+        x("NoncurrentAssets", "i", 350), x("CashAndDeposits", "i", 50), x("CurrentAssets", "i", 50), x("Assets", "i", 400),
+        x("Liabilities", "i", 100), x("ShareholdersEquity", "i", 300), x("NetAssets", "i", 300),
+        x("LiabilitiesAndNetAssets", "i", 400),
+    ])
     s.close()
 
 
@@ -366,3 +398,13 @@ def test_listed_own_elements_count_as_their_standard_element(monkeypatch) -> Non
     after = values(table(OWN_ELEMENT))
     assert (after["receivables"], after["other_current_assets"], after["current_assets"]) == ([40, 45], [10, 12], [50, 57])
     assert values(table(GENERAL))["receivables"] == general
+
+
+def test_electric_utility_and_telecom_formats_fill_ppe_and_short_debt() -> None:
+    got = {k: v[0] for k, v in values(table(ELECTRIC)).items()}
+    assert (got["ppe"], got["other_noncurrent_assets"], got["noncurrent_assets"]) == (740, 260, 1000)
+    assert (got["short_debt"], got["other_current_liabilities"], got["current_liabilities"]) == (230, 70, 300)
+    whole = {k: v[0] for k, v in values(table(ELECTRIC_TOTAL)).items()}
+    assert (whole["ppe"], whole["other_noncurrent_assets"]) == (700, 200)
+    tel = {k: v[0] for k, v in values(table(TELECOM)).items()}
+    assert (tel["ppe"], tel["other_noncurrent_assets"]) == (320, 30)
