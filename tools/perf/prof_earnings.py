@@ -72,10 +72,15 @@ def main() -> None:
     for k, v in sorted(stmt_time.items(), key=lambda kv: -kv[1])[:15]:
         print(f"  {v*1000:8.1f}ms n={stmt_count[k]:5d} {k}")
     s = io.StringIO()
-    pstats.Stats(prof, stream=s).sort_stats("cumulative").print_stats(45)
+    pstats.Stats(prof, stream=s).sort_stats("cumulative").print_stats(12)
     print(s.getvalue())
     s = io.StringIO()
     pstats.Stats(prof, stream=s).sort_stats("tottime").print_stats(25)
+    print(s.getvalue())
+    s = io.StringIO()
+    st = pstats.Stats(prof, stream=s).sort_stats("cumulative")
+    st.print_stats("/tmp/src/app/", 60)
+    st.print_callers("_instance|encoders.py.*jsonable_encoder|fetchall")
     print(s.getvalue())
 
 
