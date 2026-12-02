@@ -1,6 +1,6 @@
 # 銘柄
 
-1 つの銘柄について、株価・バリュエーション指標・決算サマリー・財務 3 表・短信原文・決算説明資料・大量保有と自己株買いを横断して調べるタブ（`#tab-stock`）の仕様を定める。
+1 つの銘柄について、株価・バリュエーション指標・決算サマリー・財務 3 表・事業セグメント・短信原文・決算説明資料・大量保有と自己株買いを横断して調べるタブ（`#tab-stock`）の仕様を定める。
 
 関連する設計と取込規則は [株価・決算の取込規則](../jobs/market.md)、[XBRL の設計](../jobs/xbrl.md)、[EDINET の取込](../jobs/edinet.md)、[画面設計: 銘柄](gen/stock.md)、[画面仕様の共通規則](SPEC.md)、および [API 仕様](api.md) を参照する。
 
@@ -20,6 +20,7 @@
 | `#stock/{code}`、`#stock/{code}/summary` | `stock-summary` | 概要サブタブ（5 指標カード + 決算表）を表示する |
 | `#stock/{code}/price` | `stock-price` | 株価サブタブを表示する。決算速報・スクリーナー・ランキング・PTS・サプライ・大量保有報告書からは `gotoChart` で入る |
 | `#stock/{code}/financials` | `stock-financials` | 業績詳細サブタブ（財務 3 表 `BS`・`PL`・`CF`）を表示する |
+| `#stock/{code}/segments` | `stock-segments` | 事業別サブタブ（セグメントの構成・推移・表）を表示する |
 | `#stock/{code}/news` | `stock-news` | ニュースサブタブ（決算短信・予想修正・決算説明資料の一覧）を表示する |
 | `#stock/{code}/news/{id}` | `stock-news-detail` | ニュースの詳細を表示する。`id` は XBRL 短信が `x{filing_id}`、PDF 変換短信が `p{disclosure_no}` である。サブタブの選択は `ニュース` のまま保ち、`#st-back` で `ニュース` 一覧へ戻れる |
 | `#stock/{code}/decks/{key}` | `stock-deck-detail` | 決算説明資料の中身を表示する。`key` は `briefing_documents` のキー（`d` + 20 桁 16 進）である。サブタブの選択は `ニュース` のまま保ち、`#st-deck-back` で `ニュース` 一覧へ戻れる |
@@ -82,7 +83,7 @@ PC・スマホともヘッダーの下段全幅（`flex: 1 0 100%`）に `#sym-p
 
 ### 要素
 
-`#st-head` 内に銘柄属性ブロック `#st-title`、株価ブロック `#st-quote`、およびサブタブ帯 `#st-tabs`（`.nav-tabs`、`概要`・`株価`・`業績詳細`・`ニュース`・`株主` の 5 タブ）を置く。
+`#st-head` 内に銘柄属性ブロック `#st-title`、株価ブロック `#st-quote`、およびサブタブ帯 `#st-tabs`（`.nav-tabs`、`概要`・`株価`・`業績詳細`・`事業別`・`ニュース`・`株主` の 6 タブ）を置く。
 
 | ブロック | 表示要素 |
 |---|---|
@@ -250,6 +251,51 @@ PC では `#st-metrics` を 5 列均等幅で横に並べ、スマホ（`640px` 
 
 推移図は枠の幅に合わせて描き直す（スマホは高さ `260px`、PC は `300px`）。PC は `:hover` でも行を薄く塗るが、スマホは行を押して固定するハイライトで行を追う。表は `.tbl-wrap` で横スクロールし、左端の科目名列は PC・スマホとも `sticky` で固定する。科目列の幅は PC が `15.5em`、スマホ（`640px` 以下）が `9.5em`（字下げ幅も段階的に圧縮）とする。
 
+## 事業別
+
+### 目的
+
+どの事業セグメントが稼いでいて、どれが伸びているかを見る。有価証券報告書・半期報告書・四半期報告書・決算短信 XBRL のセグメント注記（`xbrl_segments`）から、最新期の構成と、期ごとの売上・利益・利益率・前年同期比を並べる。
+
+### 要素
+
+1 段目に期間の切替 `#st-seg-view`（`.fs-stmt`。`通期` 既定・`四半期`）を幅いっぱいに等分して置く。2 段目の `.row.fs-opts` には右端に期数選択 `#st-seg-periods`（`8期` 既定・`20期`）を 1 段目より小さいボタンで置く。`通期` は通期の期だけ、`四半期` は期首からの累計の期すべて（`1Q`・`2Q`・`3Q`・`通期`）を並べる。
+
+その下の `#st-seg-donuts` に、最新期の `売上構成` と `利益構成` のドーナツを横に 2 つ（スマホは縦に 1 列）並べる。見出しは `26.08 通期 売上構成` の形で期と期の印を書き、後ろに書類の項目名（`売上収益`・`営業利益` など）を添える。ドーナツの中央に合計（百万円）、右の表に各セグメントの色・名前・値・構成比を出す。ドーナツに入れるのは各セグメント（API の `kind` が `segment`）だけで、調整額・合計などの下の行は入れない。利益が負のセグメントはドーナツから外し、表に `赤字` と値を出す。最新期に値が無い項目（売上を開示しない会社など）は、ドーナツの代わりに `セグメント別の売上がありません。` を出す。黒字のセグメントが無いときは `黒字のセグメントがありません。` を出す。
+
+その下に推移図 `#st-seg-chart`（業績詳細と同じ自前の SVG）を置く。図の上の小さい切替 `#st-seg-item`（`売上` 既定・`利益`）で、各セグメントの値を積み上げた棒の期ごとの推移を描く。値の無い項目のボタンは押せず、選んだ項目に値が無いときは値のある方を描く。凡例は図の下に並べ、チェックを外すとそのセグメントを図と目盛りから外す。期にタップ（PC はマウスを乗せる）すると、セグメントごとの値（百万円）を浮き札 `.fsc-tip` に出す。
+
+その下の `.fs-cap` に右寄せで `#st-seg-meta`（`単位: 百万円`。個別の表は前に `個別 / `）を置き、表 `#st-seg-tbl`（`table.sheet.fin.fs`、`.tbl-wrap` で横・縦スクロール、高さは業績詳細と同じ）を出す。列の見出しと縦線・通期の塗りは業績詳細「期の並びと見出し」と同じで、出どころは `有報`・`半期報`・`四半期報`・`短信` と書く。各セグメントは色の印付きの見出し帯 `tr.fs-sec` の下に、`売上`（書類の項目名）・`利益`（同）・`利益率%`・`売上前年比%`・`利益前年比%` と、資産のある会社だけ `資産`・`資産利益率%` の行を置く。値のある期が 1 つも無い行は出さない。最後に見出し帯 `調整・合計` の下へ、報告セグメント計・その他・合計・調整額などの下の行を `その他 営業利益` の形で値だけ並べる。セグメントの色はドーナツ・図・表で同じにする（下の「グラフの色」）。
+
+#### グラフの色
+
+セグメントの色は `CHART_COLORS`（`static/js/api.js`。サプライのシェアの色と同じ 8 色）を応答のセグメントの順に割り当て、9 つ目からは灰色 `CHART_OTHER` にする。
+
+#### 数字の作り方
+
+| 項目 | 規則 |
+|---|---|
+| 期と書類 | 期（期首〜期末）ごとに、提出の新しい書類の値を採る。同じ期末に長さの違う期があるときは長い方を採る。連結の値がある会社は連結だけ、無い会社は個別を使う |
+| セグメント | 書類のラベルから `、報告セグメント` と ` [メンバー]` を外した名前でまとめる（書類ごとに要素名が変わっても同じ行になる）。ラベルが無い書類（短信）は同じ要素名の別の書類のラベルを使い、それも無ければ標準の名前（`調整額` など）か要素名を使う |
+| 下の行 | 報告セグメント計・その他・合計・調整額の要素と、名前に `調整`・`全社`・`消去`・`合計`・`小計`・`その他` を含む行は下の行にする |
+| 並び | 各セグメントを先に、下の行を後に置く。その中では、最新期に値のある行を先に、書類の中の順に並べる |
+| 項目名 | 最新期の書類の項目名から `又は…` と `（△…）` を外して使う |
+| 利益率% | 利益 ÷ 売上 × 100（小数第 1 位）。売上が 0 以下か無い期は空 |
+| 前年比% | 期末が 1 年前（±20 日）で長さが同じ期と比べる。両方が正のときだけ出す |
+| 資産利益率% | 利益 ÷ 資産 × 100。資産は期末の値で、四半期の累計の利益も年に直さない |
+
+### 操作
+
+`通期`・`四半期` と期数を変えると `GET /api/stock/{code}/segments` を取得して描き直す。描くたびに表を右端（最新期）へスクロールする。`売上`・`利益` の切替と凡例のチェックは取得し直さず描き直す。表のデータ行を押すと業績詳細と同じく選択行ハイライトを固定する。同一銘柄・同一期間・同一期数の応答はメモリにキャッシュし、銘柄を切り替えるとキャッシュと凡例の状態を捨てる。
+
+### 空とエラー
+
+セグメントの値が無い銘柄は `#st-seg-msg` に `セグメント情報がありません（単一セグメントの会社など）。` を出し、ドーナツ・図・表を隠す。選んだ期間に値が無く、もう一方の期間にはあるとき（API の `other_view_available`）は `通期のセグメント情報がありません。四半期を見てください。`（四半期なら逆）を出す。API 失敗時は `読み込めませんでした。` を出して同じく隠す。
+
+### スマホと PC
+
+ドーナツは PC で横に 2 つ、`640px` 以下で縦に 1 列に並べる。推移図と表は業績詳細と同じく枠の幅に合わせて描き、表は横スクロールで左端の列を `sticky` で固定する。カード表示や列を隠す切替は置かない。
+
 ## ニュース
 
 ### 目的
@@ -386,6 +432,7 @@ EDINET の大量保有報告書・変更報告書から大株主の顔ぶれと�
 | `GET /api/stock/{code}/overview` | 共通ヘッダーと概要の指標を `{code, name, market, sector33, quote, metrics, next_earnings}` で返す（任意の `today` 対応）。決算期未定時は `next_earnings` が `{"date": null, "fq": null}` になる |
 | `GET /api/stock/{code}/holders` | 大量保有者一覧 `large_holders`（`filer_edinet_code`・`filer_name`・`holding_ratio`・`holding_ratio_prev`・`obligation_date`・`file_date`・`purpose`・`history`）と自己株状況 `treasury`（`report_month`・`issued_shares`・`treasury_shares`・`treasury_ratio`・`active`）を返す（任意の `today` 対応） |
 | `GET /api/stock/{code}/financials` | 財務 3 表を `{code, name, statement, consolidated, basis, unit, accounting_standards, cumulative, periods, rows, earlier, empty, chart}` で返す。3 表とも主要項目の表で、表の型 `summary`（`BS` は `general`・`bank`・`plain`、`PL` は `general`・`financial`・`ifrs`、`CF` は `general`）を持つ。各期（`periods` と `earlier` の `periods`）は会計基準 `accounting_standard`、変則決算の真偽値 `irregular`、直前の四半期と基準が違う真偽値 `mixed_quarter`（`PL` だけ `true` になりうる）を持つ。各行は `{key, label, unit, role, kind, elements, heads, cells}` を持つ（`key` は項目コード、`kind` は要素の値の `pick` か差し引きの `rest`）。`pick` の行のセルは `{value, source, elements}`、`rest` の行のセルは `{value, source}` で、`PL` の金額行のセルはさらに `quarter`（3 か月単独の値。出せない期と `mixed_quarter` の期は `null`）を持つ。クエリは `statement`（`BS` 既定・`PL`・`CF`）、`periods`（`1`〜`20`、既定 `8`）、`consolidated`（`auto` 既定・`true`・`false`）を受け取る |
+| `GET /api/stock/{code}/segments` | セグメント別の表を `{code, name, view, consolidated, other_view_available, item_labels, periods, segments}` で返す。`periods` は古い順で、各期は `{period_start, period_end, label, period_type, source, source_label, doc_id, submitted_at, accounting_standard, irregular}`（`source_label` は `有報`・`半期報`・`四半期報`・`短信`）。`segments` は並べる順で、各行は `{key, label, kind, values, margin, yoy, roa}`（`kind` は `segment` か `bottom`、`values` は `seg_net_sales`・`seg_external_sales`・`seg_profit`・`seg_assets` のうち値のある項目ごとの円の配列、`yoy` は `seg_net_sales`・`seg_profit` の前年同期比 %、値の無い期は `null`）。`item_labels` は項目ごとの書類の項目名。クエリは `view`（`annual` 既定・`quarterly`）と `periods`（`1`〜`20`、既定 `8`）。セグメントの無い銘柄は `200` で `periods`・`segments` が空 |
 | `GET /api/stock/{code}/filings` | 短信・予想修正の一覧（最大 200 件）を `{code, name, market, sector33, filings}` で返す。各要素は `source`（`"xbrl"` または `"pdf"`）と `documents` を持つ |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` | サニタイズ済み iXBRL 原文 HTML（`text/html`、CSP ヘッダー付き）を返す |
 | `GET /api/stock/pdf/{disclosure_no}` | PDF 変換短信 HTML（`tdnet_pdf_documents.status == "ok"` のみ、CSP ヘッダー付き）を返す |
@@ -404,3 +451,4 @@ EDINET の大量保有報告書・変更報告書から大株主の顔ぶれと�
 4. 適時開示のうち、決算短信・業績予想修正・決算説明資料以外の一般リリースは扱わない。
 5. 決算説明資料の原本 PDF ファイルの自前配信およびスライド画像表示は行わない（外部 URL があるときのリンクのみ置く）。
 6. 有価証券報告書の「大株主の状況」（半期ごとの名簿）は扱わず、EDINET の大量保有報告書と自己株券買付状況報告書のみを対象とする。
+7. 事業別サブタブは事業セグメントだけを扱い、地域別（海外売上高）は取り込んでいないので出さない（次の issue で扱う）。

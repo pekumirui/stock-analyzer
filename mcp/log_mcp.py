@@ -2073,12 +2073,8 @@ def tool_financial_statements(args: dict[str, Any]) -> str:
 
 
 def tool_segments(args: dict[str, Any]) -> str:
-    code5 = parse_code(args.get("code"))
-    conn = open_db()
-    try:
-        return earnings_tools.tool_segments(args, conn, code5)
-    finally:
-        conn.close()
+    get_json, _ = _earnings_get()
+    return earnings_tools.tool_segments(args, get_json, parse_code(args.get("code")))
 
 
 DEFAULT_METRICS_HTTP = "http://127.0.0.1:8428"
