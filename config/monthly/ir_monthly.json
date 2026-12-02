@@ -262,7 +262,10 @@
       "code": "7564",
       "name": "ワークマン",
       "index_url": "https://www.workman.co.jp/ir%E6%83%85%E5%A0%B1/%E6%9C%88%E6%AC%A1%E5%A0%B1%E5%91%8A",
-      "title": "月次"
+      "title": "月次",
+      "exclude_cells": [
+        {"year": 2026, "month": 4, "element": "全店 客数(前年比)"}
+      ]
     },
     {
       "code": "7616",

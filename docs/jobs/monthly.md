@@ -91,6 +91,7 @@
 | `as_of` | `YYYY-MM-DD` 形式の必須文字列である。省略または `null` は `400 AS_OF_REQUIRED`、形式不正は `400 INVALID_PARAM` になり、サーバの現在日付で補完しない |
 | `dry_run` | `true` のときは `fy_end_month`・`layout`・`mapping` と更新予定の `updated` だけを返し、DB への書き込みも新着更新も行わない |
 | `only_months` | `YYYY-MM` 形式の配列である。全列で `mapping` を確定したあと、指定した暦年月の列だけを DB に書き込む。省略時は全列を書き込み、`mapping` に当たらない指定月は無視する |
+| `exclude_cells` | `{year, month, element}` の配列である。`element` は保存名。省略時は全セルを書く。指定した暦年・月・保存名は、列の暦年を決める値には残し、`monthly_values` には書かない（既存値の上書きも、`null` による削除もしない）。空のセルもこの指定では埋まらない |
 | `via` | 取込経路を表す文字列で、`api`・`ir_html`・`ir_xls`・`ir_json` のいずれかを受け付ける。省略時は `api` とし、それ以外の値は `400 INVALID_PARAM` にする。本登録時は送られてきた元の行名と保存名の対応を `monthly_element_sources` に記録する（`dry_run: true` では記録しない） |
 
 バリデーションや既存行との競合で返る主なエラーステータスは以下のとおりである。
@@ -306,6 +307,7 @@ HTTP 失敗時のログと終了コードの扱いは以下のとおりである
 - 台帳は `dest` 配下ではなく `/var/log/app/html_ingest_ledger.json` に置き、ファイルの `sha256` が前回成功分と同じなら POST をスキップする。
 - 自動投入では各行に `force` を付けない。同名で `unit` が異なる行や類似行名がある場合は `409` で止め、人が内容を確認したうえで `--force --only <code>` を付けて手動投入する。
 - `--months YYYY-MM,...` を指定したときは `only_months` 付きの 1 回の POST として送り、部分投入であるため台帳は更新しない。
+- html 発行体の `exclude_cells`（`year`・`month`・保存名 `element`）は、同じ POST の `exclude_cells` として付ける。列の暦年は除外セルの値も含めて決め、そのセルだけ書かない。TDnet PDF・表計算・JSON・`exclude_cells` を付けない POST は同じセルを今までどおり書く。ワークマン（`7564`）の 2026 年 4 月「全店 客数(前年比)」は、会社 IR の HTML が 112.0 のままなのに TDnet の PDF は 122.0 なので、この一覧に入れる。
 
 #### `unit` と `as_of` の決定規則
 

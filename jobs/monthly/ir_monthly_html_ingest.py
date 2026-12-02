@@ -191,6 +191,7 @@ def ingest_body(
     force: bool = False,
     months: frozenset[tuple[int, int]] | None = None,
     source: str = "ir_html",
+    exclude_cells: Sequence[tuple[int, int, str]] | None = None,
 ) -> dict[str, Any]:
     rows = []
     for r in s.rows:
@@ -209,6 +210,11 @@ def ingest_body(
     }
     if months:
         body["only_months"] = [f"{year:04d}-{month:02d}" for year, month in sorted(months)]
+    if source == "ir_html" and exclude_cells:
+        body["exclude_cells"] = [
+            {"year": year, "month": month, "element": element}
+            for year, month, element in exclude_cells
+        ]
     return body
 
 
@@ -396,6 +402,69 @@ def discover_sidecars(
     return found, failed
 
 
+def load_html_exclude_cells(path: Path) -> dict[str, tuple[tuple[int, int, str], ...]]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    items = raw.get("html") if isinstance(raw, dict) else raw
+    if not isinstance(items, list):
+        raise ValueError(f"{path} has no html issuers")
+    out: dict[str, tuple[tuple[int, int, str], ...]] = {}
+    for item in items:
+        if not isinstance(item, dict) or "exclude_cells" not in item:
+            continue
+        code = display_code(str(item.get("code") or "").strip().upper())
+        if not _CODE_DIR_RE.fullmatch(code):
+            raise ValueError(f"{path} exclude_cells issuer code {item.get('code')!r}")
+        cells = _parse_exclude_cell_list(item.get("exclude_cells"), code)
+        if code in out:
+            raise ValueError(f"{path} duplicate exclude_cells for {code}")
+        out[code] = cells
+    return out
+
+
+def _parse_exclude_cell_list(raw: object, code: str) -> tuple[tuple[int, int, str], ...]:
+    if not isinstance(raw, list):
+        raise ValueError(f"{code} exclude_cells must be a list")
+    found: list[tuple[int, int, str]] = []
+    seen: set[tuple[int, int, str]] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError(f"{code} exclude_cells item must be an object")
+        extra = set(item) - {"year", "month", "element"}
+        if extra:
+            raise ValueError(f"{code} exclude_cells unknown keys {sorted(extra)}")
+        year = item.get("year")
+        month = item.get("month")
+        element = item.get("element")
+        if isinstance(year, bool) or not isinstance(year, int) or year < 1000 or year > 9999:
+            raise ValueError(f"{code} exclude_cells year must be a 4-digit int")
+        if isinstance(month, bool) or not isinstance(month, int) or not 1 <= month <= 12:
+            raise ValueError(f"{code} exclude_cells month must be 1..12")
+        if not isinstance(element, str) or not element.strip() or element != element.strip():
+            raise ValueError(f"{code} exclude_cells element must be a stored name")
+        key = (year, month, element)
+        if key in seen:
+            raise ValueError(f"{code} exclude_cells duplicate {year}-{month:02d} {element}")
+        seen.add(key)
+        found.append(key)
+    return tuple(found)
+
+
+def _print_excludes(code: str, cells: Sequence[tuple[int, int, str]]) -> None:
+    for year, month, element in cells:
+        print(f"exclude {code} {year:04d}-{month:02d} {element}", flush=True)
+
+
+def _html_excludes(
+    source: str, config_path: Path | None,
+) -> dict[str, tuple[tuple[int, int, str], ...]]:
+    if source != "ir_html":
+        return {}
+    cfg = config_path or DEFAULT_CONFIG
+    if not cfg.is_file():
+        return {}
+    return load_html_exclude_cells(cfg)
+
+
 def parse_true_codes(config_path: Path) -> list[str]:
     raw = json.loads(config_path.read_text(encoding="utf-8"))
     items = raw.get("html") if isinstance(raw, dict) else raw
@@ -473,10 +542,13 @@ def post_ingest(
     force: bool = False,
     months: frozenset[tuple[int, int]] | None = None,
     source: str = "ir_html",
+    exclude_cells: Sequence[tuple[int, int, str]] | None = None,
 ) -> PostOk | PostErr:
     return post_body(
         client, origin, s.code,
-        ingest_body(s, force=force, months=months, source=source),
+        ingest_body(
+            s, force=force, months=months, source=source, exclude_cells=exclude_cells,
+        ),
     )
 
 
@@ -644,6 +716,11 @@ def run(
         return 2
     if not month_filter:
         month_filter = None
+    try:
+        excludes = _html_excludes(source, config_path)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        print(f"fail exclude_cells {config_path or DEFAULT_CONFIG}: {e}", flush=True)
+        return 1
     rc = fail_if_mount_down(label, dest, sleep=sleep, listdir=listdir)
     if rc is not None:
         return rc
@@ -710,6 +787,7 @@ def run(
     if dry_run:
         for s in ordered:
             print(f"plan {s.code} {s.path} as_of={s.as_of.isoformat()} sha256={s.sha256}", flush=True)
+            _print_excludes(s.code, excludes.get(s.code, ()))
             if month_filter:
                 print(f"plan-months {s.code} {_fmt_ym(month_filter)}", flush=True)
             _append_report(report_path, _with_force({
@@ -774,9 +852,12 @@ def run(
                     "error": problem,
                 }, force=force, months=month_filter))
                 continue
+        cells = excludes.get(s.code, ())
+        _print_excludes(s.code, cells)
         try:
             result = post_ingest(
                 http, origin, s, force=force, months=month_filter, source=source,
+                exclude_cells=cells,
             )
         except MappingMismatch as e:
             failed += 1
