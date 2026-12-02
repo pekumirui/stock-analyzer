@@ -18,8 +18,8 @@ const SUPPLY_FIT_PAD = 16;
 let supplyInit = null;
 let supply = null;
 let supplyFitted = false;
-const SUPPLY_SHARE_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"];
-const SUPPLY_SHARE_OTHER = "#b7c0bd";
+const SUPPLY_SHARE_COLORS = CHART_COLORS.slice(0, 5);
+const SUPPLY_SHARE_OTHER = CHART_OTHER;
 const SUPPLY_STATUS = {listed: "上場", private: "非上場", foreign: "海外"};
 let supplyGroup = false;
 
@@ -432,7 +432,7 @@ async function supplyCountries(id){
   const v = d.total;
   const sum = v >= 1e8 ? `${fmt(v / 1e8, 1)}億` : v >= 1e6 ? `${fmt(v / 1e4)}万` : v >= 1e4 ? `${fmt(v / 1e4, 1)}万` : fmt(v);
   box.innerHTML = `<h3>輸入元の国</h3>
-    <div class="supply-pie">${supplyDonut(segs, d.unit, sum, `${d.unit}・12か月計`, "国別の輸入シェア")}
+    <div class="supply-pie">${donutSvg(segs, d.unit, sum, `${d.unit}・12か月計`, "国別の輸入シェア")}
       <table class="sheet supply-tbl supply-share-tbl">${segs.map(s => `<tr title="${fmt(s.v)} ${d.unit}">
         <td class="l"><i style="background:${s.color}"></i>${s.name}</td><td class="num">${(s.share * 100).toFixed(1)}%</td></tr>`).join("")}</table></div>
     <div class="sub supply-src">${d.from}〜${d.to}${d.sokuho ? "（最新月は速報）" : ""}の輸入量 ${fmt(v)} ${d.unit}・普通貿易統計（品別国別表）</div>`;
@@ -498,24 +498,6 @@ function supplyShareRows(t){
     .map(([id, v], i) => ({id, v, share: v / total, color: SUPPLY_SHARE_COLORS[i] || SUPPLY_SHARE_OTHER}))};
 }
 
-function supplyDonut(segs, unit, label, sub, aria){
-  const R = 56, r0 = 34, C = 64;
-  let a0 = -Math.PI / 2;
-  const pt = (rad, a) => `${(C + rad * Math.cos(a)).toFixed(2)} ${(C + rad * Math.sin(a)).toFixed(2)}`;
-  const paths = segs.map(s => {
-    const a1 = a0 + s.share * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0;
-    const d = s.share >= 0.9999
-      ? `M${pt(R, 0)}A${R} ${R} 0 1 1 ${pt(R, Math.PI)}A${R} ${R} 0 1 1 ${pt(R, 0)}M${pt(r0, 0)}A${r0} ${r0} 0 1 0 ${pt(r0, Math.PI)}A${r0} ${r0} 0 1 0 ${pt(r0, 0)}Z`
-      : `M${pt(R, a0)}A${R} ${R} 0 ${big} 1 ${pt(R, a1)}L${pt(r0, a1)}A${r0} ${r0} 0 ${big} 0 ${pt(r0, a0)}Z`;
-    const co = s.id ? ` data-co="${s.id}"` : "";
-    a0 = a1;
-    return `<path d="${d}" fill="${s.color}"${co}><title>${s.name} ${fmt(s.v)} ${unit}（${(s.share * 100).toFixed(1)}%）</title></path>`;
-  }).join("");
-  return `<svg class="supply-donut" viewBox="0 0 128 128" role="img" aria-label="${aria}">${paths}
-    <text x="64" y="62" text-anchor="middle" class="t1">${label}</text>
-    <text x="64" y="76" text-anchor="middle" class="t2">${sub}</text></svg>`;
-}
-
 function supplyShareSegs(rows){
   const segs = rows.slice(0, SUPPLY_SHARE_COLORS.length).map(r => ({...r, name: supply.co.byId[r.id].name}));
   const rest = rows.slice(SUPPLY_SHARE_COLORS.length);
@@ -530,7 +512,7 @@ function supplyShare(t){
   return `<div class="supply-share" data-cap="${t.id}">
     <h3>${t.label}のシェア</h3>
     ${t.note ? `<div class="sub supply-hint">${t.note}</div>` : ""}
-    <div class="supply-share-body">${supplyDonut(supplyShareSegs(rows), t.unit, fmt(total), t.unit, "会社別シェア")}
+    <div class="supply-share-body">${donutSvg(supplyShareSegs(rows), t.unit, fmt(total), t.unit, "会社別シェア")}
       <table class="sheet supply-tbl supply-share-tbl"><tr><th class="l">${supplyGroup ? "グループ" : "会社"}</th><th>能力</th><th>シェア</th></tr>
       ${rows.map(r => `<tr class="supply-row" data-co="${r.id}"><td class="l"><i style="background:${r.color}"></i>${supply.co.byId[r.id].name}</td>
         <td class="num">${fmt(r.v)}</td><td class="num">${(r.share * 100).toFixed(1)}%</td></tr>`).join("")}</table></div>

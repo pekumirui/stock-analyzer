@@ -11,7 +11,7 @@
 | タブ | 画面 | JS | 呼ぶ API |
 |---|---|---|---|
 | [決算速報](screen/gen/earnings.md) | 決算速報 | `earnings.js` | 7 |
-| [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、ニュース、ニュース詳細、株主、説明資料の中身 | `stock-deck.js`, `stock-financials.js`, `stock-holders.js`, `stock-price.js`, `stock.js` | 9 |
+| [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、ニュース、ニュース詳細、株主、説明資料の中身 | `stock-deck.js`, `stock-financials.js`, `stock-holders.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 10 |
 | [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 1 |
 | [月次](screen/gen/monthly.md) | 月次、月次詳細 | `monthly.js` | 3 |
 | [サプライ](screen/gen/supply.md) | サプライ | `supply.js` | 4 |
@@ -37,39 +37,40 @@ flowchart LR
     s2["概要<br>#stock/:code/summary"]
     s3["株価<br>#stock/:code/price"]
     s4["業績詳細<br>#stock/:code/financials"]
-    s5["ニュース<br>#stock/:code/news"]
-    s6["ニュース詳細<br>#stock/:code/news/:newsId"]
-    s7["株主<br>#stock/:code/holders"]
-    s8["説明資料の中身<br>#stock/:code/decks/:deckKey"]
+    s5["事業別<br>#stock/:code/segments"]
+    s6["ニュース<br>#stock/:code/news"]
+    s7["ニュース詳細<br>#stock/:code/news/:newsId"]
+    s8["株主<br>#stock/:code/holders"]
+    s9["説明資料の中身<br>#stock/:code/decks/:deckKey"]
   end
   subgraph screener["スクリーナー"]
-    s9["スクリーナー<br>#screener"]
+    s10["スクリーナー<br>#screener"]
   end
   subgraph monthly["月次"]
-    s10["月次<br>#monthly"]
-    s11["月次詳細<br>#monthly/:code"]
+    s11["月次<br>#monthly"]
+    s12["月次詳細<br>#monthly/:code"]
   end
   subgraph supply["サプライ"]
-    s12["サプライ<br>#supply/:id?"]
+    s13["サプライ<br>#supply/:id?"]
   end
   subgraph ranking["ランキング"]
-    s13["ランキング<br>#ranking"]
-    s14["PTS<br>#ranking/pts"]
+    s14["ランキング<br>#ranking"]
+    s15["PTS<br>#ranking/pts"]
   end
   subgraph holders["大量保有報告書"]
-    s15["大量保有報告書<br>#holders"]
-    s16["保有者<br>#holders/:edinet"]
+    s16["大量保有報告書<br>#holders"]
+    s17["保有者<br>#holders/:edinet"]
   end
   s0 --> s3
-  s15 --> s16
-  s15 --> s3
-  s10 --> s11
-  s13 --> s3
+  s16 --> s17
+  s16 --> s3
+  s11 --> s12
   s14 --> s3
-  s9 --> s3
-  s1 --> s8
-  s7 --> s16
-  s12 --> s3
+  s15 --> s3
+  s10 --> s3
+  s1 --> s9
+  s8 --> s17
+  s13 --> s3
 ```
 
 | 元 | 先 | 呼び出しのある JS |
@@ -94,6 +95,7 @@ flowchart LR
 | 概要 | `stock-summary` | 銘柄 | `#stock/:code`<br>`#stock/:code/summary` |
 | 株価 | `stock-price` | 銘柄 | `#stock/:code/price` |
 | 業績詳細 | `stock-financials` | 銘柄 | `#stock/:code/financials` |
+| 事業別 | `stock-segments` | 銘柄 | `#stock/:code/segments` |
 | ニュース | `stock-news` | 銘柄 | `#stock/:code/news` |
 | ニュース詳細 | `stock-news-detail` | 銘柄 | `#stock/:code/news/:newsId` |
 | 株主 | `stock-holders` | 銘柄 | `#stock/:code/holders` |
@@ -116,7 +118,6 @@ flowchart LR
 | `DELETE /api/v1/tables/{code}/{year}/elements` |  |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  |
 | `GET /api/stock/pdf/{disclosure_no}` |  |
-| `GET /api/stock/{code}/segments` |  |
 | `GET /api/v1/tables/publications` |  |
 | `GET /api/v1/tables/{code}/{year}/doc` |  |
 | `POST /api/v1/tables/{code}/ingest` | `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py` |

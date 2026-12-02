@@ -251,17 +251,21 @@ function drawFsChart(){
   const d = fscLast;
   const m = fsChartModel(d, {quarter: fscPlQuarter, rate: d.statement === "PL" ? fscPlRate : fscBsRate});
   if(!m){ clearFsChart(); return; }
-  host.hidden = false;
   if(ctlHost) ctlHost.innerHTML = fscControls(m.statement);
+  fsChartMount(host, m, fscOff);
+}
+
+function fsChartMount(host, m, off){
+  host.hidden = false;
   const legend = m.series.filter(s => fscHas(s.values)).map(s =>
-    `<label><input type="checkbox" data-k="${s.key}"${fscOff.has(s.key) ? "" : " checked"}><i style="background:${s.color}"></i>${fscEsc(s.legend || s.name)}</label>`).join("");
+    `<label><input type="checkbox" data-k="${fscEsc(s.key)}"${off.has(s.key) ? "" : " checked"}><i style="background:${s.color}"></i>${fscEsc(s.legend || s.name)}</label>`).join("");
   host.innerHTML = `<div class="fsc-plot"></div><div class="fsc-legend">${legend}</div>`;
   const plot = host.querySelector(".fsc-plot");
-  plot.innerHTML = fsChartSvg(m, plot.clientWidth || 720, fscOff) + `<div class="fsc-tip" hidden></div>`;
+  plot.innerHTML = fsChartSvg(m, plot.clientWidth || 720, off) + `<div class="fsc-tip" hidden></div>`;
   const tip = plot.querySelector(".fsc-tip"), band = plot.querySelector(".fsc-band");
   const show = el => {
     const i = Number(el.dataset.i);
-    tip.innerHTML = fsChartTip(m, i, fscOff);
+    tip.innerHTML = fsChartTip(m, i, off);
     tip.hidden = false;
     band.setAttribute("x", el.getAttribute("x"));
     band.setAttribute("visibility", "visible");
