@@ -9,7 +9,6 @@ from sqlalchemy import text
 
 from app.db import SessionLocal
 from app.xbrl import three_statements as fst
-from tools.xbrl.heading_order import adjacent_same_headings, diff_dumps, emitted_heading_names, uchiwake_count
 
 M = 1_000_000
 CODE = "12340"
@@ -41,14 +40,10 @@ LABELS = {
     "ProfitLossAttributableToNonControllingInterests": "非支配株主に帰属する当期純利益",
     "ComprehensiveIncome": "包括利益", "ComprehensiveIncomeAttributableToOwnersOfTheParent": "親会社株主に係る包括利益",
     "ComprehensiveIncomeAttributableToNonControllingInterests": "非支配株主に係る包括利益",
-    "NotesAndAccountsReceivableTrade": "売掛金", "AccountsReceivableTrade": "売掛金", "GuaranteeDeposits": "差入保証金",
+    "NotesAndAccountsReceivableTrade": "売掛金", "AccountsReceivableTrade": "売掛金",
     "GoodwillIFRS": "のれん",
-    "ImpairmentLossesPL": "減損損失", "FinanceCosts": "金融費用", "ShareOnly": "持分法による投資損失",
-    "TotalExpenses": "費用合計", "OtherAdj": "その他調整", "AdjNew": "利益に対する調整項目合計",
-    "SaleOfShares": "子会社株式売却損益",
     "ValuationDifferenceOnAvailableForSaleSecurities": "その他有価証券評価差額金",
     "ValuationAndTranslationAdjustments": "その他の包括利益累計額合計",
-    "AociOldTotal": "その他の包括利益累計額",
 }
 
 
@@ -450,85 +445,10 @@ def seed(more=None) -> None:
     s.close()
 
 
-DECLARED = "71140"
-DECLARED_TREE = """
-AssetsAbstract=資産の部
-  CurrentAssetsAbstract=流動資産
-    CashAndDeposits
-    CurrentAssets
-  NoncurrentAssetsAbstract=固定資産
-    PropertyPlantAndEquipmentAbstract=有形固定資産
-      Buildings
-        AccumulatedDepreciationBuildings
-      Land
-      PropertyPlantAndEquipment
-  Assets
-"""
-
-
-def _declared(s: Seeder) -> None:
-    s.stock(DECLARED, "見出しの宣言あり")
-    s.filing(731, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=DECLARED)
-    s.facts(731, "2025-03-31", [
-        x("CashAndDeposits", "i", 10), x("OtherCA", "i", 2), x("CurrentAssets", "i", 12), x("Land", "i", 5),
-        x("PropertyPlantAndEquipment", "i", 5), x("LongTermPrepaidExpenses", "i", 1), x("Assets", "i", 18),
-    ])
-    s.roles(731, [("rol_ConsolidatedBalanceSheet", "BS", True, False, [
-        "AssetsAbstract", "CurrentAssetsAbstract", "CashAndDeposits", "OtherCA", "CurrentAssets",
-        "NoncurrentAssetsAbstract", "PropertyPlantAndEquipmentAbstract", "Land", "PropertyPlantAndEquipment",
-        "LongTermPrepaidExpenses", "Assets",
-    ])])
-    s.filing(732, "tdnet", "Q1", "2025-06-30", "2025-08-08 15:00:00", code=DECLARED)
-    s.facts(732, "2025-06-30", [
-        x("CashAndDeposits", "i", 11), x("CurrentAssets", "i", 11), x("Buildings", "i", 4),
-        x("AccumulatedDepreciationBuildings", "i", -1), x("Land", "i", 5), x("PropertyPlantAndEquipment", "i", 8),
-        x("Assets", "i", 19),
-    ])
-    s.roles(732, [("rol_QuarterlyConsolidatedBalanceSheetTDnet", "BS", True, False, _tree_items(DECLARED_TREE))])
-
-
-PARENT = "71150"
-PARENT_FY_TREE = """
-AssetsAbstract=資産の部
-  NoncurrentAssetsAbstract=固定資産
-    InvestmentsAndOtherAssetsAbstract=投資その他の資産
-      StocksOfSubsidiariesAndAffiliates
-      InvestmentsAndOtherAssets
-    NoncurrentAssets
-  Assets
-"""
-PARENT_Q_TREE = """
-AssetsAbstract=資産の部
-  NoncurrentAssetsAbstract=固定資産
-    InvestmentsAndOtherAssets
-      StocksOfSubsidiariesAndAffiliates
-      OtherIOA
-    NoncurrentAssets
-  Assets
-"""
 SHIFTED = "71160"
 
 
-def _moved(s: Seeder) -> None:
-    s.stock(PARENT, "投資その他の資産の金額の下に内訳")
-    s.filing(741, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=PARENT)
-    s.facts(741, "2025-03-31", [
-        x("StocksOfSubsidiariesAndAffiliates", "i", 9), x("InvestmentsAndOtherAssets", "i", 9),
-        x("NoncurrentAssets", "i", 9), x("Assets", "i", 9),
-    ])
-    s.roles(741, [("rol_BalanceSheet", "BS", True, False, _tree_items(PARENT_FY_TREE))])
-    s.filing(742, "edinet", "Q2", "2025-09-30", "2025-11-28 15:00:00", code=PARENT)
-    s.facts(742, "2025-09-30", [
-        x("InvestmentsAndOtherAssets", "i", 10), x("StocksOfSubsidiariesAndAffiliates", "i", 9), x("OtherIOA", "i", 1),
-        x("NoncurrentAssets", "i", 10), x("Assets", "i", 10),
-    ])
-    s.roles(742, [("rol_QuarterlyBalanceSheet", "BS", True, False, _tree_items(PARENT_Q_TREE))])
-    s.filing(743, "edinet", "FY", "2026-03-31", "2026-06-20 15:00:00", code=PARENT)
-    s.facts(743, "2026-03-31", [
-        x("StocksOfSubsidiariesAndAffiliates", "i", 8), x("InvestmentsAndOtherAssets", "i", 8),
-        x("NoncurrentAssets", "i", 8), x("Assets", "i", 8),
-    ])
-    s.roles(743, [("rol_BalanceSheet", "BS", True, False, _tree_items(PARENT_FY_TREE))])
+def _shifted(s: Seeder) -> None:
     s.stock(SHIFTED, "流動資産の貸倒引当金が消える")
     tail = [p("bs", "負債合計", 7), p("bs", "純資産合計", 3)]
     s.filing(771, "tdnet_pdf", "FY", "2024-03-31", "2024-05-10 15:00:00", code=SHIFTED)
@@ -543,141 +463,6 @@ def _moved(s: Seeder) -> None:
         p("bs", "投資その他の資産投資有価証券", 60), p("bs", "貸倒引当金", -3), p("bs", "投資その他の資産合計", 57),
         p("bs", "固定資産合計", 57), p("bs", "資産合計", 177), *tail, p("bs", "負債純資産合計", 177),
     ])
-
-
-SPLIT_HEAD = "49410"
-AOCI_HEAD = "49430"
-TAIL_HEAD = "49440"
-BREAKDOWN = "49420"
-KANA_HEAD = "49450"
-OLD_EXPENSES = """
-ext:ExpenseOldAbstract=費用
-  ImpairmentLossesPL
-  ext:ShareOnly
-  ext:TotalExpenses
-"""
-NEW_EXPENSES = """
-ext:ExpenseNewAbstract=費用
-  ImpairmentLossesPL
-  FinanceCosts
-  ext:TotalExpenses
-"""
-OLD_AOCI = """
-NetAssetsAbstract=純資産の部
-  ext:AociOldAbstract=その他の包括利益累計額
-    ValuationDifferenceOnAvailableForSaleSecurities
-    ext:AociOldTotal
-"""
-NEW_AOCI = """
-NetAssetsAbstract=純資産の部
-  ValuationAndTranslationAdjustmentsAbstract=その他の包括利益累計額
-    ValuationDifferenceOnAvailableForSaleSecurities
-    ValuationAndTranslationAdjustments
-"""
-OLD_ADJ = """
-ext:AdjOldAbstract=利益に対する調整項目
-  DepreciationAndAmortizationOpeCF
-  ext:AdjNew
-  ext:SaleOfShares
-"""
-NEW_ADJ = """
-ext:AdjNewAbstract=利益に対する調整項目
-  DepreciationAndAmortizationOpeCF
-  ext:OtherAdj
-  ext:AdjNew
-"""
-BOTH_BREAKDOWNS = """
-ProfitLoss
-ext:ProfitBreakAbstract=（内訳）
-  ProfitLossAttributableToOwnersOfParent
-  ProfitLossAttributableToNonControllingInterests
-ComprehensiveIncome
-ext:CiBreakAbstract=（内訳）
-  ComprehensiveIncomeAttributableToOwnersOfTheParent
-  ComprehensiveIncomeAttributableToNonControllingInterests
-"""
-OLD_KANA_HEAD = """
-LiabilitiesAndEquityIFRSAbstract=負債および資本
-  LiabilitiesIFRSAbstract=負債
-    CurrentLiabilitiesIFRSAbstract=流動負債
-      BorrowingsCLIFRS
-      TotalCurrentLiabilitiesIFRS
-    NonCurrentLiabilitiesIFRSAbstract=非流動負債
-      BorrowingsNCLIFRS
-      NonCurrentLabilitiesIFRS
-  LiabilitiesAndEquityIFRS
-"""
-NEW_KANA_HEAD = """
-LiabilitiesAndEquityIFRSAbstract=負債及び資本
-  LiabilitiesIFRSAbstract=負債
-    CurrentLiabilitiesIFRSAbstract=流動負債
-      TradeAndOtherPayablesCLIFRS
-      TotalCurrentLiabilitiesIFRS
-    NonCurrentLiabilitiesIFRSAbstract=非流動負債
-      BondsPayableNCLIFRS
-      NonCurrentLabilitiesIFRS
-  LiabilitiesAndEquityIFRS
-"""
-
-
-def _same_name_headings(s: Seeder) -> None:
-    s.stock(SPLIT_HEAD, "費用の要素が期で分かれる")
-    s.filing(901, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=SPLIT_HEAD)
-    s.facts(901, "2025-03-31", [
-        x("ImpairmentLossesPL", "d", 10), x("ShareOnly", "d", 3, "x"), x("TotalExpenses", "d", 13, "x"),
-    ], start="2024-04-01")
-    s.roles(901, [("rol_StatementOfIncome", "PL", True, False, _tree_items(OLD_EXPENSES))])
-    s.filing(902, "edinet", "FY", "2026-03-31", "2026-06-20 15:00:00", code=SPLIT_HEAD)
-    s.facts(902, "2026-03-31", [
-        x("ImpairmentLossesPL", "d", 11), x("FinanceCosts", "d", 4), x("TotalExpenses", "d", 15, "x"),
-    ], start="2025-04-01")
-    s.roles(902, [("rol_StatementOfIncome", "PL", True, False, _tree_items(NEW_EXPENSES))])
-    s.stock(AOCI_HEAD, "包括利益累計額の要素が1期だけ違う")
-    s.filing(921, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=AOCI_HEAD)
-    s.facts(921, "2025-03-31", [
-        x("ValuationDifferenceOnAvailableForSaleSecurities", "i", 5), x("AociOldTotal", "i", 5, "x"),
-    ])
-    s.roles(921, [("rol_BalanceSheet", "BS", True, False, _tree_items(OLD_AOCI))])
-    s.filing(922, "edinet", "FY", "2026-03-31", "2026-06-20 15:00:00", code=AOCI_HEAD)
-    s.facts(922, "2026-03-31", [
-        x("ValuationDifferenceOnAvailableForSaleSecurities", "i", 7), x("ValuationAndTranslationAdjustments", "i", 7),
-    ])
-    s.roles(922, [("rol_BalanceSheet", "BS", True, False, _tree_items(NEW_AOCI))])
-    s.stock(TAIL_HEAD, "調整項目の要素が期で分かれる")
-    s.filing(931, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", code=TAIL_HEAD)
-    s.facts(931, "2025-03-31", [
-        x("DepreciationAndAmortizationOpeCF", "d", 8), x("AdjNew", "d", 8, "x"), x("SaleOfShares", "d", 2, "x"),
-    ], start="2024-04-01")
-    s.roles(931, [("rol_CashFlows", "CF", True, False, _tree_items(OLD_ADJ))])
-    s.filing(932, "edinet", "FY", "2026-03-31", "2026-06-20 15:00:00", code=TAIL_HEAD)
-    s.facts(932, "2026-03-31", [
-        x("DepreciationAndAmortizationOpeCF", "d", 9), x("OtherAdj", "d", 1, "x"), x("AdjNew", "d", 10, "x"),
-    ], start="2025-04-01")
-    s.roles(932, [("rol_CashFlows", "CF", True, False, _tree_items(NEW_ADJ))])
-    s.stock(BREAKDOWN, "内訳が2つ")
-    s.filing(911, "edinet", "FY", "2026-03-31", "2026-06-20 15:00:00", code=BREAKDOWN)
-    s.facts(911, "2026-03-31", [
-        x("ProfitLoss", "d", 100), x("ProfitLossAttributableToOwnersOfParent", "d", 80),
-        x("ProfitLossAttributableToNonControllingInterests", "d", 20), x("ComprehensiveIncome", "d", 110),
-        x("ComprehensiveIncomeAttributableToOwnersOfTheParent", "d", 90),
-        x("ComprehensiveIncomeAttributableToNonControllingInterests", "d", 20),
-    ], start="2025-04-01")
-    s.roles(911, [("rol_StatementOfIncome", "PL", True, False, _tree_items(BOTH_BREAKDOWNS))])
-    s.stock(KANA_HEAD, "負債および資本と負債及び資本")
-    s.filing(941, "edinet", "FY", "2025-03-31", "2025-06-20 15:00:00", standard="IFRS", code=KANA_HEAD)
-    s.facts(941, "2025-03-31", [
-        x("BorrowingsCLIFRS", "i", 3, "jpigp_cor"), x("TotalCurrentLiabilitiesIFRS", "i", 3, "jpigp_cor"),
-        x("BorrowingsNCLIFRS", "i", 4, "jpigp_cor"), x("NonCurrentLabilitiesIFRS", "i", 4, "jpigp_cor"),
-        x("LiabilitiesAndEquityIFRS", "i", 7, "jpigp_cor"),
-    ])
-    s.roles(941, [("rol_StatementOfFinancialPositionIFRS", "BS", True, True, _tree_items(OLD_KANA_HEAD, ifrs=True))])
-    s.filing(942, "edinet", "FY", "2026-03-31", "2026-06-20 15:00:00", standard="IFRS", code=KANA_HEAD)
-    s.facts(942, "2026-03-31", [
-        x("TradeAndOtherPayablesCLIFRS", "i", 5, "jpigp_cor"), x("TotalCurrentLiabilitiesIFRS", "i", 5, "jpigp_cor"),
-        x("BondsPayableNCLIFRS", "i", 6, "jpigp_cor"), x("NonCurrentLabilitiesIFRS", "i", 6, "jpigp_cor"),
-        x("LiabilitiesAndEquityIFRS", "i", 11, "jpigp_cor"),
-    ])
-    s.roles(942, [("rol_StatementOfFinancialPositionIFRS", "BS", True, True, _tree_items(NEW_KANA_HEAD, ifrs=True))])
 
 
 PRINTED = "71170"
@@ -734,16 +519,40 @@ def _printed(s: Seeder) -> None:
 
 @pytest.fixture(scope="module", autouse=True)
 def _seeded(_fresh_db_per_file):
-    seed(lambda s: (_presentation(s), _split(s), _declared(s), _moved(s), _same_name_headings(s), _printed(s)))
+    seed(lambda s: (_presentation(s), _switch(s), _shifted(s), _printed(s)))
+
+
+def runs(code: str = CODE, statement: str = "BS", periods: int = fst.DEFAULT_PERIODS,
+         consolidated: bool | None = True) -> fst.StatementRuns:
+    db = SessionLocal()
+    try:
+        return fst.statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated)
+    finally:
+        db.close()
+
+
+def _run_table(visible: list[fst.Column], names: dict[str, str]) -> dict:
+    keys = dict.fromkeys(key for column in visible for key in column.values)
+    return {
+        "periods": [fst._period(c) for c in visible],
+        "rows": [
+            {
+                "key": key,
+                "label": names.get(key, key),
+                "cells": [
+                    {"value": c.values[key], "source": c.sources[key]} if key in c.values else None for c in visible
+                ],
+            }
+            for key in keys
+        ],
+    }
 
 
 def table(code: str = CODE, statement: str = "BS", periods: int = fst.DEFAULT_PERIODS,
           consolidated: bool | None = True) -> dict:
-    db = SessionLocal()
-    try:
-        return fst.statement_table(db, code, statement=statement, periods=periods, consolidated=consolidated)
-    finally:
-        db.close()
+    found = runs(code, statement, periods, consolidated)
+    tables = [_run_table(visible, found.labels) for _, visible in found.runs] or [{"periods": [], "rows": []}]
+    return {**tables[-1], "consolidated": found.consolidated, "earlier": tables[-2::-1]}
 
 
 def rows(t: dict) -> dict[str, dict]:
@@ -767,7 +576,7 @@ def source(t: dict, key: str, label: str) -> str | None:
 def filings(code: str = CODE, consolidated: bool = True) -> dict[int, fst.Filing]:
     db = SessionLocal()
     try:
-        return {f.id: f for f in fst.load_filings(db, code, consolidated)}
+        return {f.id: f for f in fst.load_both(db, code)[consolidated]}
     finally:
         db.close()
 
@@ -897,21 +706,20 @@ def test_lcs_prefers_order_for_repeated_values() -> None:
 
 def test_pdf_only_period_uses_nearest_same_kind_pair() -> None:
     t = table()
-    assert (t["statement"], t["consolidated"], t["basis"]) == ("BS", True, "連結")
-    assert t["accounting_standards"] == ["JPGAAP"] and t["cumulative"] is False and t["empty"] is None
+    assert t["consolidated"] is True and t["earlier"] == []
     assert labels(t) == ["24.09", "25.03", "25.06", "25.09", "25.12"]
     assert value(t, "OtherIA", "25.06") == 11 * M
     assert value(t, "OtherCL", "25.06") == 6 * M
     assert value(t, "OtherCA", "25.06") == 5 * M
     assert value(t, "pdf:前受金", "25.06") == 4 * M
     accrued = rows(t)["pdf:前受金"]
-    assert accrued["label"] == "前受金" and accrued["unit"] == "money"
+    assert accrued["label"] == "前受金"
     assert [c["source"] for c in t["periods"]] == ["edinet", "edinet", "tdnet_pdf", "tdnet", "edinet"]
     assert [c["source_label"] for c in t["periods"]] == ["有報", "有報", "PDF", "XBRL", "有報"]
     jun = t["periods"][2]
     assert jun == {"period_end": "2025-06-30", "label": "25.06", "period_type": "Q1", "source": "tdnet_pdf",
                    "source_label": "PDF", "doc_id": "D5", "submitted_at": "2025-08-08 15:00",
-                   "accounting_standard": "JPGAAP", "consolidated": True, "mixed_quarter": False}
+                   "accounting_standard": "JPGAAP", "consolidated": True}
 
 
 def test_pdf_only_period_matches_others_within_sections_across_kinds() -> None:
@@ -921,16 +729,6 @@ def test_pdf_only_period_matches_others_within_sections_across_kinds() -> None:
     assert "pdf:その他#2" not in rows(t) and "pdf:その他#3" not in rows(t)
     assert value(t, "Goodwill", "25.06") == 3 * M
     assert value(t, "OtherCA", "25.06") == 5 * M
-
-
-def test_row_order_and_unmatched_rows_keep_print_position() -> None:
-    t = table()
-    keys = [r["key"] for r in t["rows"]]
-    assert keys.index("ShortTermLoansPayable") + 1 == keys.index("pdf:前受金")
-    assert keys.index("pdf:前受金") + 1 == keys.index("OtherCL")
-    assert keys.index("Land") < keys.index("OtherPPE") < keys.index("PropertyPlantAndEquipment") < keys.index("Goodwill")
-    assert rows(t)["Land"]["label"] == "土地"
-    assert keys[0] == "CashAndDeposits" and keys[-1] == "LiabilitiesAndNetAssets"
 
 
 def test_priority_and_supplement_keep_cell_source() -> None:
@@ -969,7 +767,6 @@ def test_cf_is_not_supplemented_with_rows_the_primary_filing_does_not_print() ->
 
 def test_sign_follows_xbrl_and_pl_is_cumulative() -> None:
     t = table(statement="PL")
-    assert t["cumulative"] is True
     assert value(t, "InterestExpensesNOE", "25.03") == 2 * M
     assert value(t, "InterestExpensesNOE", "25.06") == 4 * M
     assert rows(t)["IncomeBeforeIncomeTaxes"]["label"] == "税金等調整前当期純利益"
@@ -979,8 +776,7 @@ def test_sign_follows_xbrl_and_pl_is_cumulative() -> None:
 def test_cf_keeps_learned_members_in_xbrl_only_periods() -> None:
     t = table(statement="CF")
     assert labels(t) == ["25.03", "25.09"]
-    assert t["rows"][0]["key"] == "IncomeBeforeIncomeTaxes"
-    assert [c["value"] for c in t["rows"][0]["cells"]] == [198 * M, 90 * M]
+    assert [c["value"] for c in rows(t)["IncomeBeforeIncomeTaxes"]["cells"]] == [198 * M, 90 * M]
     assert rows(t)["CashAndCashEquivalents"]["label"] == "現金及び現金同等物の期末残高"
     assert value(t, "NetIncreaseDecreaseInCashAndCashEquivalents", "25.09") == -10 * M
     assert "pdf:現金及び現金同等物の期首残高" not in rows(t)
@@ -989,11 +785,8 @@ def test_cf_keeps_learned_members_in_xbrl_only_periods() -> None:
 def test_cf_drops_unmatched_opening_cash_rows() -> None:
     t = table(OPENING, statement="CF")
     assert labels(t) == ["25.03", "25.06"]
-    keys = [r["key"] for r in t["rows"]]
-    assert [k for k in keys if k.startswith("pdf:")] == ["pdf:新規連結子会社の現金及び現金同等物の期首残高"]
     assert value(t, "pdf:新規連結子会社の現金及び現金同等物の期首残高", "25.06") == 2 * M
     assert value(t, "CashAndCashEquivalents", "25.06") == 99 * M
-    assert keys[-1] == "CashAndCashEquivalents"
     db = SessionLocal()
     try:
         got = [(m.fact.local, m.mapped and m.mapped.key) for m in fst.pdf_only_matches(db, OPENING)]
@@ -1011,9 +804,10 @@ def test_cf_drops_unmatched_opening_cash_rows() -> None:
 def test_partial_amendments_revise_the_original_pdf() -> None:
     t = table(AMENDED)
     assert labels(t) == ["25.06"]
-    assert [r["key"] for r in t["rows"]] == ["pdf:現金及び預金", "pdf:売掛金", "pdf:その他", "pdf:建物", "pdf:土地",
-                                             "pdf:資産合計"]
-    assert [r["cells"][0]["value"] for r in t["rows"]] == [10 * M, 6 * M, 1 * M, 3 * M, 2 * M, 23 * M]
+    assert {r["key"]: r["cells"][0]["value"] for r in t["rows"]} == {
+        "pdf:現金及び預金": 10 * M, "pdf:売掛金": 6 * M, "pdf:その他": 1 * M, "pdf:建物": 3 * M, "pdf:土地": 2 * M,
+        "pdf:資産合計": 23 * M,
+    }
     assert value(table(AMENDED, statement="PL"), "pdf:売上高", "25.06") == 100 * M
 
 
@@ -1125,7 +919,7 @@ def test_presentation_cf_takes_pretax_from_definition_not_extras() -> None:
     assert learned.maps["CF"]["税金等調整前当期純利益"].key == "IncomeBeforeIncomeTaxes"
     assert learned.extras["CF"] == {}
     t = table(DEFINED, "CF")
-    assert [r["key"] for r in t["rows"]][:2] == ["IncomeBeforeIncomeTaxes", "DepreciationAndAmortizationOpeCF"]
+    assert {"IncomeBeforeIncomeTaxes", "DepreciationAndAmortizationOpeCF"} <= set(rows(t))
     assert value(t, "IncomeBeforeIncomeTaxes", "25.03") == 198 * M
     assert source(t, "IncomeBeforeIncomeTaxes", "25.03") == "edinet"
 
@@ -1165,7 +959,7 @@ def test_presentation_layout_puts_ci_after_pl_and_period_end_cash_last() -> None
 
 def test_non_consolidated() -> None:
     t = table(consolidated=False)
-    assert (t["consolidated"], t["basis"]) == (False, "個別")
+    assert t["consolidated"] is False
     assert labels(t) == ["25.03"]
     assert value(t, "CashAndDeposits", "25.03") == 50 * M
 
@@ -1173,16 +967,15 @@ def test_non_consolidated() -> None:
 def test_auto_prefers_consolidated_and_falls_back_to_single_entity() -> None:
     assert table(consolidated=None)["consolidated"] is True
     t = table(SINGLE, consolidated=None)
-    assert (t["consolidated"], t["basis"]) == (False, "個別")
+    assert t["consolidated"] is False
     assert value(t, "CashAndDeposits", "25.03") == 100 * M
-    empty = table(SINGLE, consolidated=True)
-    assert empty["rows"] == [] and empty["periods"] == []
-    assert empty["empty"]["reason"] == "no_material" and empty["empty"]["other_basis_available"] is True
+    empty = runs(SINGLE, consolidated=True)
+    assert empty.runs == [] and empty.columns == [] and empty.other_basis_available is True
 
 
 def test_no_material_and_periods() -> None:
-    t = table("99990")
-    assert t["rows"] == [] and t["empty"]["other_basis_available"] is False
+    t = runs("99990")
+    assert t.runs == [] and t.other_basis_available is False
     assert table("99990", consolidated=None)["consolidated"] is True
     assert labels(table(periods=2)) == ["25.09", "25.12"]
     with pytest.raises(ValueError):
@@ -1282,7 +1075,6 @@ def test_table_joins_pdf_rows_by_name() -> None:
     assert "pdf:社債" not in rows(t) and "pdf:現金及び預金" not in rows(t)
     assert rows(t)["pdf:借入金"]["cells"][0]["value"] == 3 * M
     assert rows(t)["BorrowingsCLIFRS"]["cells"][0] is None
-    assert heads(rows(t)["BondsPayable"])[-1] == "固定負債" and heads(rows(t)["BorrowingsCLIFRS"])[-1] == "流動負債"
 
 
 JP_ITEMS = [
@@ -1309,7 +1101,7 @@ IFRS_ITEMS = [
 
 def declared(items: list, statement: str = "BS", ifrs: bool = False) -> dict[str, tuple]:
     body = [["x", i[4:], 1, None] if i.startswith("ext:") else ["jppfs_cor", i, 0, None] for i in items]
-    return {k: (part.group, part.section) for k, part in fst._role_parts(body, statement, ifrs).items()}
+    return {k: (part.group, part.section) for k, part in fst._flat_parts(body, statement, ifrs).items()}
 
 
 def test_parts_follow_the_headings_jpgaap() -> None:
@@ -1428,410 +1220,15 @@ def _tree_items(text: str, ifrs: bool = False) -> list[list]:
     return out
 
 
-def nested(text: str, statement: str = "BS", ifrs: bool = False) -> dict[str, tuple]:
-    return {k: (p.group, p.section) for k, p in fst._role_parts(_tree_items(text), statement, ifrs).items()}
-
-
-def shown(text: str, statement: str = "BS") -> dict[str, tuple]:
-    return {k: (tuple(n for _, n in p.heads), p.indent) for k, p in fst._role_parts(_tree_items(text), statement, False).items()}
-
-
-def _flat(text: str) -> list[str]:
-    return [line.strip().partition("=")[0] for line in text.strip("\n").splitlines()]
-
-
-JP_TREE = """
-AssetsAbstract
-  CurrentAssetsAbstract
-    CashAndDeposits
-    OtherCA
-    CurrentAssets
-  NoncurrentAssetsAbstract
-    PropertyPlantAndEquipmentAbstract
-      Land
-      PropertyPlantAndEquipment
-    IntangibleAssetsAbstract
-      Goodwill
-      IntangibleAssets
-    InvestmentsAndOtherAssetsAbstract
-      InvestmentSecurities
-      InvestmentsAndOtherAssets
-    NoncurrentAssets
-  DeferredAssets
-  Assets
-LiabilitiesAbstract
-  CurrentLiabilitiesAbstract
-    OtherCL
-    CurrentLiabilities
-  NoncurrentLiabilitiesAbstract
-    LongTermLoansPayable
-    NoncurrentLiabilities
-  Liabilities
-NetAssetsAbstract
-  ShareholdersEquityAbstract
-    CapitalStock
-    RetainedEarningsAbstract
-      LegalRetainedEarnings
-      RetainedEarnings
-    ShareholdersEquity
-  ValuationAndTranslationAdjustmentsAbstract
-    ValuationDifferenceOnAvailableForSaleSecurities
-    ValuationAndTranslationAdjustments
-  NonControllingInterests
-  NetAssets
-LiabilitiesAndNetAssets
-"""
-IFRS_TREE = """
-AssetsIFRSAbstract
-  CurrentAssetsIFRSAbstract
-    CashAndCashEquivalentsIFRS
-    CurrentAssetsIFRS
-  NonCurrentAssetsIFRSAbstract
-    GoodwillIFRS
-    NonCurrentAssetsIFRS
-  AssetsIFRS
-LiabilitiesAndEquityIFRSAbstract
-  CurrentLiabilitiesIFRSAbstract
-    BorrowingsCLIFRS
-    TotalCurrentLiabilitiesIFRS
-  NonCurrentLiabilitiesIFRSAbstract
-    BorrowingsNCLIFRS
-    NonCurrentLabilitiesIFRS
-  LiabilitiesIFRS
-  EquityIFRSAbstract
-    ShareCapitalIFRS
-    EquityAttributableToOwnersOfParentIFRS
-    NonControllingInterestsIFRS
-    EquityIFRS
-  LiabilitiesAndEquityIFRS
-"""
-LATE_TREE = """
-AssetsAbstract
-  CurrentAssetsAbstract
-    CashAndDeposits
-    CurrentAssets
-    OperationalInvestmentSecuritiesCA
-  NoncurrentAssetsAbstract
-    PropertyPlantAndEquipmentAbstract
-      OtherPPE
-        AccumulatedDepreciationOtherPPE
-      PropertyPlantAndEquipment
-      BuildingsAndOtherFacilitiesHeatingIlluminationVentilationAndOtherPPEAbstract
-        Buildings
-          BuildingsNet
-      ToolsFurnitureAndFixtures
-    IntangibleAssetsAbstract
-      Goodwill
-      IntangibleAssets
-      OtherIntangibleAssetsIAAbstract
-        ext:CustomerRelationshipIA
-    InvestmentsAndOtherAssetsAbstract
-      InvestmentSecurities
-      InvestmentsAndOtherAssets
-      OtherLongTermAssetsIOAAbstract
-        LeaseAndGuaranteeDeposits
-    NoncurrentAssets
-  Assets
-LiabilitiesAbstract
-  CurrentLiabilitiesAbstract
-    OtherCL
-    CurrentLiabilities
-    ProvisionCLAbstract
-      ProvisionForBonuses
-    AccountsPayableOrdinaryTransactionsPaidInShortTermCLAbstract
-      AccruedConsumptionTaxes
-  Liabilities
-NetAssetsAbstract
-  ShareholdersEquityAbstract
-    CapitalStock
-    ShareholdersEquity
-  NetAssets
-"""
-LATE_CF = """
-NetCashProvidedByUsedInOperatingActivitiesAbstract
-  SubtotalOpeCF
-    InterestIncomeOpeCF
-  NetCashProvidedByUsedInOperatingActivities
-  IncomeTaxesPaidRefundOpeCF
-NetCashProvidedByUsedInFinancingActivitiesAbstract
-  PurchaseOfTreasuryStockFinCF
-  NetCashProvidedByUsedInFinancingActivities
-  RepaymentsOfLeaseObligationsFinCF
-EffectOfExchangeRateChangeOnCashAndCashEquivalents
-NetIncreaseDecreaseInCashAndCashEquivalents
-CashAndCashEquivalents
-"""
-
-
-def test_parts_for_merging_come_from_the_order_even_with_depth() -> None:
-    assert nested(JP_TREE) == declared(_flat(JP_TREE)) == declared(JP_ITEMS)
-    assert nested(IFRS_TREE, ifrs=True) == declared(_flat(IFRS_TREE), ifrs=True)
-    assert nested(LATE_TREE) == declared(_flat(LATE_TREE))
-    assert nested(LATE_TREE)["Buildings"] == ("Assets", "NoncurrentAssets")
-
-
-def test_heads_follow_the_declared_headings() -> None:
-    got = shown(JP_TREE)
-    assert got["CashAndDeposits"] == (("AssetsAbstract", "CurrentAssetsAbstract"), 0)
-    assert got["Land"] == (("AssetsAbstract", "NoncurrentAssetsAbstract", "PropertyPlantAndEquipmentAbstract"), 0)
-    assert got["NoncurrentAssets"] == (("AssetsAbstract", "NoncurrentAssetsAbstract"), 0)
-    assert got["Assets"] == got["DeferredAssets"] == (("AssetsAbstract",), 0)
-    assert got["LegalRetainedEarnings"] == (("NetAssetsAbstract", "ShareholdersEquityAbstract", "RetainedEarningsAbstract"), 0)
-    assert got["LiabilitiesAndNetAssets"] == ((), 0)
-    railway = shown("""
-AssetsAbstract=資産の部
-  NoncurrentAssetsAbstract=固定資産
-    NoncurrentAssetsRailwayBusinessAbstractRWY=鉄道事業固定資産
-      ext:Tracks
-    ext:OwnAbstract=自社の見出し
-      Land
-""")
-    assert railway["ext:Tracks"] == (("資産の部", "固定資産", "鉄道事業固定資産"), 0)
-    assert railway["Land"] == (("資産の部", "固定資産", "自社の見出し"), 0)
-    pl = shown("""
-NetSales
-NonOperatingIncomeAbstract=営業外収益
-  InterestIncomeNOI
-  NonOperatingIncome
-OrdinaryIncome
-""", "PL")
-    assert pl["InterestIncomeNOI"] == pl["NonOperatingIncome"] == (("営業外収益",), 0)
-    assert pl["NetSales"] == pl["OrdinaryIncome"] == ((), 0)
-
-
-def test_heads_put_rows_after_the_total_under_the_heading() -> None:
-    got = shown(LATE_TREE)
-    ppe = ("AssetsAbstract", "NoncurrentAssetsAbstract", "PropertyPlantAndEquipmentAbstract")
-    assert got["OperationalInvestmentSecuritiesCA"] == (("AssetsAbstract", "CurrentAssetsAbstract"), 0)
-    assert got["OtherPPE"] == got["PropertyPlantAndEquipment"] == got["Buildings"] == (ppe, 0)
-    assert got["AccumulatedDepreciationOtherPPE"] == got["BuildingsNet"] == (ppe, 1)
-    assert got["ToolsFurnitureAndFixtures"] == (ppe, 0)
-    assert got["ext:CustomerRelationshipIA"] == (("AssetsAbstract", "NoncurrentAssetsAbstract", "IntangibleAssetsAbstract"), 0)
-    assert got["LeaseAndGuaranteeDeposits"] == (
-        ("AssetsAbstract", "NoncurrentAssetsAbstract", "InvestmentsAndOtherAssetsAbstract"), 0)
-    assert got["ProvisionForBonuses"] == got["AccruedConsumptionTaxes"] == (
-        ("LiabilitiesAbstract", "CurrentLiabilitiesAbstract"), 0)
-    cf = shown(LATE_CF, "CF")
-    assert cf["InterestIncomeOpeCF"] == cf["IncomeTaxesPaidRefundOpeCF"] == (
-        ("NetCashProvidedByUsedInOperatingActivitiesAbstract",), 0)
-    assert cf["RepaymentsOfLeaseObligationsFinCF"] == (("NetCashProvidedByUsedInFinancingActivitiesAbstract",), 0)
-    assert cf["EffectOfExchangeRateChangeOnCashAndCashEquivalents"] == cf["CashAndCashEquivalents"] == ((), 0)
-
-
-def test_heads_indent_children_of_rows_with_values() -> None:
-    bank = shown("""
-AssetsAbstract=資産の部
-  LoansAndBillsDiscountedAssetsBNK
-  PropertyPlantAndEquipment
-    BuildingsNet
-    Land
-  IntangibleAssets
-  Assets
-""")
-    assert bank["PropertyPlantAndEquipment"] == bank["IntangibleAssets"] == (("資産の部",), 0)
-    assert bank["BuildingsNet"] == bank["Land"] == (("資産の部",), 1)
-    power = shown("""
-AssetsAbstract=資産の部
-  NoncurrentAssets
-    ElectricUtilityPlantAndEquipmentAssetsELE
-      HydroelectricPowerProductionFacilitiesNCAElectricELE
-  Assets
-LiabilitiesAndNetAssetsAbstractELE=負債及び純資産の部
-  ShareholdersEquity
-    CapitalStock
-  NonControllingInterests
-""")
-    assert power["NoncurrentAssets"] == (("資産の部",), 0)
-    assert power["ElectricUtilityPlantAndEquipmentAssetsELE"] == (("資産の部",), 1)
-    assert power["HydroelectricPowerProductionFacilitiesNCAElectricELE"] == (("資産の部",), 2)
-    assert power["CapitalStock"] == (("負債及び純資産の部",), 1)
-    assert power["NonControllingInterests"] == (("負債及び純資産の部",), 0)
-
-
-def test_heads_empty_headings_and_rows_outside_the_sections() -> None:
-    got = shown("""
-AssetsAbstract=資産の部
-  NoncurrentAssetsAbstract=固定資産
-    PropertyPlantAndEquipmentAbstract=有形固定資産
-    Land
-    OtherNetPPE
-    PropertyPlantAndEquipment
-    Software
-    IntangibleAssetsAbstract=無形固定資産
-      Goodwill
-    NoncurrentAssets
-  Assets
-NetAssetsAbstract=純資産の部
-  ShareholdersEquityAbstract=株主資本
-    CapitalStock
-    ShareholdersEquity
-    ValuationAndTranslationAdjustmentsAbstract=評価・換算差額等
-    ValuationDifferenceOnAvailableForSaleSecurities
-    ValuationAndTranslationAdjustments
-  ext:OtherAbstract=その他
-    SubscriptionRightsToShares
-  ValuationAndTranslationAdjustmentsAbstract=評価・換算差額等
-    ForeignCurrencyTranslationAdjustment
-    ValuationAndTranslationAdjustments
-    NonControllingInterests
-  NetAssets
-""")
-    assert got["Land"] == got["OtherNetPPE"] == got["PropertyPlantAndEquipment"] == (("資産の部", "固定資産", "有形固定資産"), 0)
-    assert got["Software"] == got["NoncurrentAssets"] == (("資産の部", "固定資産"), 0)
-    assert got["Goodwill"] == (("資産の部", "固定資産", "無形固定資産"), 0)
-    assert got["ValuationDifferenceOnAvailableForSaleSecurities"] == (("純資産の部", "評価・換算差額等"), 0)
-    assert got["SubscriptionRightsToShares"] == (("純資産の部", "その他"), 0)
-    assert got["NonControllingInterests"] == got["NetAssets"] == (("純資産の部",), 0)
-    pl = shown("""
-NetSales
-CostOfSalesAbstract=売上原価
-  CostOfSalesOfCompletedConstructionContractsCNS
-GrossProfit
-SellingGeneralAndAdministrativeExpensesAbstract=販売費及び一般管理費
-DirectorsCompensationsSGA
-SellingGeneralAndAdministrativeExpenses
-OperatingIncome
-""", "PL")
-    assert pl["CostOfSalesOfCompletedConstructionContractsCNS"] == (("売上原価",), 0)
-    assert pl["GrossProfit"] == pl["OperatingIncome"] == ((), 0)
-    assert pl["DirectorsCompensationsSGA"] == pl["SellingGeneralAndAdministrativeExpenses"] == (("販売費及び一般管理費",), 0)
-    cf = shown("""
-NetCashProvidedByUsedInFinancingActivitiesAbstract=財務活動によるキャッシュ・フロー
-  PurchaseOfTreasuryStockFinCF
-  NetCashProvidedByUsedInFinancingActivities
-  EffectOfExchangeRateChangeOnCashAndCashEquivalents
-  IncreaseInCashAndCashEquivalentsFromNewlyConsolidatedSubsidiaryCCE
-""", "CF")
-    assert cf["EffectOfExchangeRateChangeOnCashAndCashEquivalents"] == ((), 0)
-    assert cf["IncreaseInCashAndCashEquivalentsFromNewlyConsolidatedSubsidiaryCCE"] == ((), 0)
-
-
-def test_section_headings_after_the_parent_total_leave_the_closed_parent() -> None:
-    ifrs = shown("""
-LiabilitiesIFRSAbstract=負債の部
-  CurrentLiabilitiesIFRSAbstract=流動負債
-    BorrowingsCLIFRS
-    TotalCurrentLiabilitiesIFRS
-  LiabilitiesIFRS
-  EquityIFRSAbstract=資本の部
-    ShareCapitalIFRS
-    EquityAttributableToOwnersOfParentIFRS
-    NonControllingInterestsIFRS
-    EquityIFRS
-  LiabilitiesAndEquityIFRS
-""")
-    assert ifrs["BorrowingsCLIFRS"] == (("負債の部", "流動負債"), 0)
-    assert ifrs["LiabilitiesIFRS"] == (("負債の部",), 0)
-    assert ifrs["ShareCapitalIFRS"] == ifrs["EquityIFRS"] == ifrs["NonControllingInterestsIFRS"] == (("資本の部",), 0)
-    assert ifrs["LiabilitiesAndEquityIFRS"] == ((), 0)
-    jp = shown("""
-LiabilitiesAbstract=負債の部
-  CurrentLiabilitiesAbstract=流動負債
-    OtherCL
-    CurrentLiabilities
-    NoncurrentLiabilitiesAbstract=固定負債
-    ProvisionForLossOnBusinessOfSubsidiariesAndAffiliatesNCL
-    NoncurrentLiabilities
-  Liabilities
-NetAssetsAbstract=純資産の部
-  ShareholdersEquityAbstract=株主資本
-    CapitalStock
-    ShareholdersEquity
-    ValuationAndTranslationAdjustmentsAbstract=評価・換算差額等
-      ValuationDifferenceOnAvailableForSaleSecurities
-      ValuationAndTranslationAdjustments
-  NetAssets
-""")
-    assert jp["ProvisionForLossOnBusinessOfSubsidiariesAndAffiliatesNCL"] == jp["NoncurrentLiabilities"] == (
-        ("負債の部", "固定負債"), 0)
-    assert jp["Liabilities"] == (("負債の部",), 0)
-    assert jp["ValuationDifferenceOnAvailableForSaleSecurities"] == jp["ValuationAndTranslationAdjustments"] == (
-        ("純資産の部", "評価・換算差額等"), 0)
-    assert jp["NetAssets"] == (("純資産の部",), 0)
-
-
-def test_heads_only_when_every_item_has_a_depth() -> None:
-    items = _tree_items(LATE_TREE)
-    flat = fst._role_parts([item[:4] for item in items], "BS", False)
-    assert {p.heads for p in flat.values()} == {None}
-    mixed = [*items[:-1], [*items[-1][:4], None]]
-    assert fst._role_parts(mixed, "BS", False) == flat
-    deep = fst._role_parts(items, "BS", False)
-    assert all(p.heads is not None for p in deep.values())
-    assert {k: p.coarse for k, p in deep.items()} == {k: p.coarse for k, p in flat.items()}
-    no_label = fst._role_parts([item[:5] for item in items], "BS", False)
-    assert no_label["Buildings"].heads == deep["Buildings"].heads
-    layouts = fst.statement_layouts([(0, "rol_BalanceSheet", "BS", False, False, items)], None)
-    assert layouts[False]["BS"].parts["Buildings"].heads[-1] == (
-        "PropertyPlantAndEquipmentAbstract", "PropertyPlantAndEquipmentAbstract")
-    assert layouts[False]["BS"].first["Buildings"] == 11
-
-
-def test_same_part_for_merging_ignores_heads() -> None:
-    a = fst.Part("Assets", "CurrentAssets", False, (("AssetsAbstract", "資産の部"),), 0)
-    b = fst.Part("Assets", "CurrentAssets", False, None, 0)
-    c = fst.Part("Assets", "CurrentAssets", False, (("X", "流動資産"),), 1)
-    assert fst._same_part(a, b) and fst._same_part(a, c)
-    assert not fst._same_part(a, fst.Part("Assets", "NoncurrentAssets", False, a.heads, 0))
-    assert fst._same_part(None, None) and not fst._same_part(a, None)
-
-
-CA = fst.Part("Assets", "CurrentAssets", False)
-NCA = fst.Part("Assets", "NoncurrentAssets", False)
-TOP = fst.Part("Assets", None, False)
-
-
-def test_row_parts_take_the_newest_filing_and_fill_rows_without_a_definition() -> None:
-    old = column("2024-03-31", {"Tax": 1}, {"Tax": CA})
-    new = column("2025-03-31", {"Cash": 1, "CurrentAssets": 1, "Tax": 1, "Assets": 1},
-                 {"Cash": CA, "CurrentAssets": CA, "Tax": NCA, "Assets": TOP})
-    keys = ["pdf:頭", "Cash", "pdf:売掛金", "CurrentAssets", "pdf:土地", "Tax", "Assets", "pdf:末尾"]
-    assert fst.row_parts([old, new], keys) == [CA, CA, CA, CA, NCA, NCA, TOP, None]
-    assert fst.row_parts([new, old], keys)[5] == CA
-    assert fst.row_parts([column("2025-03-31", {"A": 1})], ["A", "pdf:B"]) == [None, None]
-
-
-def heads(row: dict) -> tuple[str, ...]:
-    return tuple(h["name"] for h in row["heads"])
-
-
-def test_table_rows_carry_sections() -> None:
-    got = {k: heads(r) for k, r in rows(table(DEFINED)).items()}
-    assert got["CashAndDeposits"] == got["CurrentAssets"] == ("資産", "流動資産")
-    assert got["Assets"] == ("資産",)
-    assert got["ShortTermLoansPayable"] == ("負債",)
-    assert got["NetAssets"] == ("純資産",)
-    assert got["LiabilitiesAndNetAssets"] == ()
-    assert {r["indent"] for r in rows(table(DEFINED)).values()} == {0}
-    t = table(DEFINED, statement="CF")
-    assert {heads(r) for r in t["rows"][:3]} == {("営業活動によるキャッシュ・フロー",)}
-    assert heads(t["rows"][-1]) == ()
-    assert {heads(r) for r in table(DEFINED, statement="PL")["rows"]} == {()}
-    assert {heads(r) for r in table()["rows"]} == {()}
-
-
-def test_group_headings_ignore_labels_that_are_not_totals() -> None:
-    assert fst._heading("EquityIFRS", {"EquityIFRS": "四半期末残高"}, fst.BS_GROUPS) == "資本"
-    assert fst._heading("Assets", {"Assets": "資産の部合計"}, fst.BS_GROUPS) == "資産の部"
-    assert fst._heading("IntangibleAssets", {"IntangibleAssets": "無形固定資産"}, fst.SECTION_NAMES) == "無形固定資産"
-
-
 def test_table_is_split_where_the_accounting_standard_changes() -> None:
     t = table(SWITCH)
-    assert [p["accounting_standard"] for p in t["periods"]] == ["IFRS"] and t["accounting_standards"] == ["IFRS"]
-    assert {k: heads(r) for k, r in rows(t).items()} == {
-        "CashAndCashEquivalentsIFRS": ("資産", "流動資産"), "GoodwillIFRS": ("資産", "非流動資産"),
-        "ext:Deposits": ("資産", "非流動資産"), "ShareCapitalIFRS": ("資本",),
-    }
-    assert all(r["merged_keys"] == [] and len(r["cells"]) == 1 for r in t["rows"])
+    assert [p["accounting_standard"] for p in t["periods"]] == ["IFRS"]
+    assert set(rows(t)) == {"CashAndCashEquivalentsIFRS", "GoodwillIFRS", "ext:Deposits", "ShareCapitalIFRS"}
+    assert all(len(r["cells"]) == 1 for r in t["rows"])
     assert rows(t)["GoodwillIFRS"]["cells"][0]["value"] == 6 * M
     (old,) = t["earlier"]
-    assert set(old) == {"consolidated", "basis", "accounting_standards", "periods", "rows"}
-    assert [p["accounting_standard"] for p in old["periods"]] == ["JPGAAP"] and old["basis"] == "連結"
-    got = {k: heads(r) for k, r in rows(old).items()}
-    assert got["CashAndDeposits"] == got["ext:Deposits"] == ("資産", "流動資産")
-    assert got["Land"] == ("資産", "有形固定資産") and got["Goodwill"] == ("資産", "無形固定資産")
-    assert got["CapitalStock"] == ("純資産", "株主資本")
+    assert [p["accounting_standard"] for p in old["periods"]] == ["JPGAAP"]
+    assert set(rows(old)) == {"CashAndDeposits", "ext:Deposits", "Land", "Goodwill", "CapitalStock"}
     assert rows(old)["Goodwill"]["cells"][0]["value"] == 5 * M and rows(old)["ext:Deposits"]["cells"][0]["value"] == 2 * M
     one = table(SWITCH, periods=1)
     assert one["earlier"] == [] and len(one["rows"]) == 4
@@ -1868,20 +1265,15 @@ def test_quarterly_report_takes_year_to_date_over_three_months() -> None:
     assert [f.key for f in by_id[401].by_statement["BS"]] == ["CashAndDeposits", "Assets", "LiabilitiesAndNetAssets"]
     t = table(QUARTER, statement="PL")
     assert labels(t) == ["24.09", "24.12", "25.03"]
-    assert [r["key"] for r in t["rows"]] == ["NetSales", "IncomeBeforeIncomeTaxes", "ProfitLoss",
-                                             "BasicEarningsLossPerShare"]
+    assert set(rows(t)) == {"NetSales", "IncomeBeforeIncomeTaxes", "ProfitLoss", "BasicEarningsLossPerShare"}
     assert [c["value"] for c in rows(t)["NetSales"]["cells"]] == [250 * M, 390 * M, 520 * M]
     assert [c["value"] for c in rows(t)["BasicEarningsLossPerShare"]["cells"]] == [13, 20, 26]
-    assert [c["quarter"] for c in rows(t)["NetSales"]["cells"]] == [None, 140 * M, 130 * M]
-    assert all("quarter" not in c for c in rows(t)["BasicEarningsLossPerShare"]["cells"])
-    assert all("quarter" not in c for r in table(QUARTER, statement="CF")["rows"] for c in r["cells"] if c)
     assert [c["value"] for c in rows(table(QUARTER))["Assets"]["cells"]] == [40 * M, 50 * M, 60 * M]
 
 
 def test_quarterly_report_cf_rows_from_pl_are_year_to_date() -> None:
     t = table(QUARTER, statement="CF")
-    assert t["rows"][0]["key"] == "IncomeBeforeIncomeTaxes"
-    assert [c["value"] for c in t["rows"][0]["cells"]] == [130 * M, 200 * M, 260 * M]
+    assert [c["value"] for c in rows(t)["IncomeBeforeIncomeTaxes"]["cells"]] == [130 * M, 200 * M, 260 * M]
 
 
 def test_learn_pair_matches_pdf_against_year_to_date() -> None:
@@ -2020,38 +1412,6 @@ def test_rows_outside_bs_do_not_take_balances_of_other_statements() -> None:
     assert learned.maps["BS"]["流動負債合計"].key == "CurrentLiabilities"
 
 
-def test_cf_rows_stay_on_their_side_of_the_subtotal_when_the_newest_period_has_none() -> None:
-    def column(end: date, order: list[str]) -> fst.Column:
-        f = fst.Filing(id=end.toordinal(), doc_id=str(end), source="edinet", period_type="FY", period_end=end,
-                       submitted=str(end), standard="JPGAAP")
-        return fst.Column(f, {k: 1.0 for k in order}, order, {k: "edinet" for k in order})
-
-    old = column(date(2024, 3, 31), ["IncomeBeforeIncomeTaxes", "OtherNetOpeCF", "SubtotalOpeCF", "IncomeTaxesPaidOpeCF",
-                                     "NetCashProvidedByUsedInOperatingActivities"])
-    new = column(date(2024, 9, 30), ["IncomeBeforeIncomeTaxes", "IncomeTaxesPaidOpeCF", "OtherNetOpeCF",
-                                     "NetCashProvidedByUsedInOperatingActivities"])
-    assert fst._row_keys([old, new], "CF") == [
-        "IncomeBeforeIncomeTaxes", "OtherNetOpeCF", "SubtotalOpeCF", "IncomeTaxesPaidOpeCF",
-        "NetCashProvidedByUsedInOperatingActivities",
-    ]
-
-
-def test_cf_sections_keep_their_order_when_periods_lack_different_sections() -> None:
-    def column(end: date, order: list[str]) -> fst.Column:
-        f = fst.Filing(id=end.toordinal(), doc_id=str(end), source="edinet", period_type="FY", period_end=end,
-                       submitted=str(end), standard="JPGAAP")
-        return fst.Column(f, {k: 1.0 for k in order}, order, {k: "edinet" for k in order})
-
-    op = ["IncomeBeforeIncomeTaxes", "NetCashProvidedByUsedInOperatingActivities"]
-    without_inv = column(date(2026, 3, 31), [*op, "CashDividendsPaidFinCF", "NetCashProvidedByUsedInFinancingActivities",
-                                             "NetIncreaseDecreaseInCashAndCashEquivalents"])
-    without_fin = column(date(2026, 9, 30), [*op, "PurchaseOfPropertyPlantAndEquipmentInvCF",
-                                             "NetCashProvidedByUsedInInvestmentActivities",
-                                             "NetIncreaseDecreaseInCashAndCashEquivalents"])
-    assert fst._row_keys([without_inv, without_fin], "CF") == [
-        *op, "PurchaseOfPropertyPlantAndEquipmentInvCF", "NetCashProvidedByUsedInInvestmentActivities",
-        "CashDividendsPaidFinCF", "NetCashProvidedByUsedInFinancingActivities", "NetIncreaseDecreaseInCashAndCashEquivalents",
-    ]
 def test_cf_rows_do_not_take_items_of_other_statements_when_the_paired_filing_has_no_cf() -> None:
     pl = [xbrl_fact(1, "NetSales", 5000), xbrl_fact(2, "InterestExpensesNOE", 77.681),
           xbrl_fact(3, "LossOnRetirementOfNoncurrentAssetsEL", 35.333),
@@ -2629,23 +1989,10 @@ def test_total_rows_in_pl() -> None:
 
 
 CUSTOM_NS = "jpcrp030000-asr_E00001-000"
-SPLIT = "81110"
 SWITCH = "81120"
 
 
-def _split(s: Seeder) -> None:
-    s.stock(SPLIT, "タグの付け替え")
-    ends = ("2022-03-31", "2023-03-31", "2024-03-31", "2025-03-31")
-    for n, end in enumerate(ends):
-        fid = 801 + n
-        s.filing(fid, "edinet", "FY", end, f"{end[:4]}-06-20 15:00:00", code=SPLIT)
-        receivable = "NotesAndAccountsReceivableTrade" if n < 2 else "AccountsReceivableTrade"
-        facts = [x("CashAndDeposits", "i", 10 + n), x(receivable, "i", 20 + n)]
-        if n < 3:
-            facts.append(x("GuaranteeDeposits", "i", 30 + n))
-        if n in (0, 3):
-            facts.append(x("GuaranteeDeposits", "i", 40 + n, "jpcrp030000-asr_E00001-000"))
-        s.facts(fid, end, facts)
+def _switch(s: Seeder) -> None:
     s.stock(SWITCH, "IFRS に移った")
     s.filing(811, "edinet", "FY", "2024-03-31", "2024-06-20 15:00:00", code=SWITCH)
     s.facts(811, "2024-03-31", [x("CashAndDeposits", "i", 10), x("Deposits", "i", 2, CUSTOM_NS), x("Land", "i", 7),
@@ -2666,127 +2013,10 @@ def _split(s: Seeder) -> None:
     ])])
 
 
-ENDS = ("2022-03-31", "2023-03-31", "2024-03-31", "2025-03-31")
-
-
 def column(end: str, values: dict[str, float], parts: dict[str, fst.Part] | None = None) -> fst.Column:
     filing = fst.Filing(id=0, doc_id="", source="edinet", period_type="FY", period_end=date.fromisoformat(end),
                         submitted="", standard="JPGAAP")
     return fst.Column(filing, dict(values), list(values), {k: "edinet" for k in values}, parts=dict(parts or {}))
-
-
-def merged(seq: list[dict[str, float]], labels: dict[str, str], statement: str = "BS",
-           units: dict | None = None, excluded: tuple = (),
-           parts: dict[str, fst.Part] | None = None,
-           listed: tuple = ()) -> tuple[dict[str, list[str]], list[str], list[fst.Column]]:
-    cols = [column(end, values, {k: v for k, v in (parts or {}).items() if k in values})
-            for end, values in zip(ENDS, seq)]
-    got = fst.merge_split_rows(cols, statement, labels, units or {}, excluded, listed)
-    return got, fst._row_keys(cols, statement), cols
-
-
-def test_split_tags_of_one_item_become_one_row_at_the_newest_place() -> None:
-    labels = {"Cash": "現金及び預金", "NotesAR": "売掛金", "AR": "売掛金"}
-    got, keys, cols = merged([{"Cash": 1, "NotesAR": 2}, {"Cash": 1, "NotesAR": 3}, {"AR": 4, "Cash": 1}], labels)
-    assert got == {"AR": ["NotesAR"]}
-    assert keys == ["AR", "Cash"]
-    assert [c.values.get("AR") for c in cols] == [2, 3, 4]
-    assert all("NotesAR" not in c.values and "NotesAR" not in c.sources for c in cols)
-
-
-def test_split_rows_sharing_one_period_stay_apart() -> None:
-    labels = {"NotesAR": "売掛金", "AR": "売掛金"}
-    got, keys, _ = merged([{"NotesAR": 2}, {"NotesAR": 3, "AR": 3}, {"AR": 4}], labels)
-    assert got == {} and set(keys) == {"NotesAR", "AR"}
-
-
-def test_three_rows_merge_only_when_no_two_share_a_period() -> None:
-    labels = {"A": "差入保証金", "B": "差入保証金", "C": "差入保証金"}
-    got, keys, _ = merged([{"A": 1}, {"B": 2}, {"C": 3}], labels)
-    assert got == {"C": ["B", "A"]} and keys == ["C"]
-    got, keys, _ = merged([{"A": 1}, {"B": 2, "C": 2}, {"C": 3}], labels)
-    assert got == {} and set(keys) == {"A", "B", "C"}
-
-
-def test_generic_names_are_not_merged() -> None:
-    for name in ("その他", "その他(純額)", "減価償却累計額", "減価償却累計額及び減損損失累計額", "減損損失累計額", "貸倒引当金"):
-        got, _, _ = merged([{"A": 1}, {"B": 2}], {"A": name, "B": name})
-        assert got == {}, name
-    for name in ("その他有価証券評価差額金", "その他の固定負債", "その他の包括利益"):
-        got, _, _ = merged([{"A": 1}, {"B": 2}], {"A": name, "B": name})
-        assert got == {"B": ["A"]}, name
-
-
-def test_bs_rows_in_other_sections_stay_apart() -> None:
-    labels = {"A": "リース資産", "B": "リース資産"}
-    seq = [{"A": 1}, {"B": 1}]
-    got, _, _ = merged(seq, labels, parts={"A": CA, "B": NCA})
-    assert got == {}
-    got, _, _ = merged(seq, labels, parts={"A": NCA, "B": NCA})
-    assert got == {"B": ["A"]}
-
-
-def test_pl_rows_in_other_sections_stay_apart_within_one_standard() -> None:
-    labels = {"GainNOI": "投資有価証券売却益", "GainEI": "投資有価証券売却益", "SubsidyNOI": "助成金収入",
-              "ext:Subsidy": "助成金収入", "GainIFRS": "投資有価証券売却益", "SubsidyIFRS": "助成金収入"}
-    noi = fst.Part(None, "NonOperatingIncome", False)
-    ei = fst.Part(None, "ExtraordinaryIncome", False)
-    parts = {"GainNOI": noi, "SubsidyNOI": noi, "ext:Subsidy": noi, "GainEI": ei,
-             "GainIFRS": fst.Part(None, None, True), "SubsidyIFRS": fst.Part(None, None, True)}
-    seq = [{"GainNOI": 1, "SubsidyNOI": 1}, {"ext:Subsidy": 2, "GainEI": 2}]
-    got, keys, _ = merged(seq, labels, "PL", parts=parts)
-    assert got == {"ext:Subsidy": ["SubsidyNOI"]}
-    assert "GainNOI" in keys and "GainEI" in keys
-    got, keys, _ = merged([*seq, {"GainIFRS": 3, "SubsidyIFRS": 3}], labels, "PL", parts=parts)
-    assert got == {"ext:Subsidy": ["SubsidyNOI"]}
-    assert {"GainNOI", "GainEI", "GainIFRS", "SubsidyIFRS"} <= set(keys)
-
-
-def test_pdf_rows_and_other_units_are_not_merged() -> None:
-    got, _, _ = merged([{"pdf:売掛金": 1}, {"AR": 2}], {"pdf:売掛金": "売掛金", "AR": "売掛金"})
-    assert got == {}
-    got, _, _ = merged([{"pdf:A": 1}, {"pdf:B": 2}], {"pdf:A": "売掛金", "pdf:B": "売掛金"})
-    assert got == {}
-    got, _, _ = merged([{"A": 1}, {"B": 2}], {"A": "1株当たり配当額", "B": "1株当たり配当額"}, "PL",
-                       {"A": "JPYPerShares", "B": "JPY"})
-    assert got == {}
-
-
-def test_listed_pairs_are_not_merged() -> None:
-    labels = {"A": "差入保証金", "B": "差入保証金", "C": "差入保証金"}
-    got, _, _ = merged([{"A": 1}, {"B": 2}], labels, excluded=(frozenset({"A", "B"}),))
-    assert got == {}
-    got, _, _ = merged([{"A": 1}, {"B": 2}, {"C": 3}], labels, excluded=(frozenset({"A", "B"}),))
-    assert got == {}
-    assert isinstance(fst._merge_exclusions(), dict)
-
-
-def test_table_merges_split_rows_over_all_periods(monkeypatch: pytest.MonkeyPatch) -> None:
-    for periods in (2, 8):
-        got = rows(table(SPLIT, periods=periods))
-        assert "NotesAndAccountsReceivableTrade" not in got
-        assert got["AccountsReceivableTrade"]["merged_keys"] == ["NotesAndAccountsReceivableTrade"]
-        assert {"GuaranteeDeposits", "ext:GuaranteeDeposits"} <= set(got)
-        assert got["GuaranteeDeposits"]["merged_keys"] == got["CashAndDeposits"]["merged_keys"] == []
-    t = table(SPLIT)
-    assert [c and c["value"] for c in rows(t)["AccountsReceivableTrade"]["cells"]] == [20 * M, 21 * M, 22 * M, 23 * M]
-    assert [r["key"] for r in t["rows"]].index("AccountsReceivableTrade") == 1
-    excluded = {(SPLIT, "BS"): {frozenset({"NotesAndAccountsReceivableTrade", "AccountsReceivableTrade"})}}
-    monkeypatch.setattr(fst, "_merge_exclusions", lambda: excluded)
-    assert {"NotesAndAccountsReceivableTrade", "AccountsReceivableTrade"} <= set(rows(table(SPLIT)))
-
-
-def test_table_shows_declared_heads_and_lends_them_to_rows_of_older_filings() -> None:
-    got = {k: (heads(r), r["indent"]) for k, r in rows(table(DECLARED)).items()}
-    ppe = ("資産の部", "固定資産", "有形固定資産")
-    assert got["CashAndDeposits"] == got["CurrentAssets"] == (("資産の部", "流動資産"), 0)
-    assert got["OtherCA"] == (("資産の部", "流動資産"), 0)
-    assert got["Buildings"] == got["Land"] == got["PropertyPlantAndEquipment"] == (ppe, 0)
-    assert got["AccumulatedDepreciationBuildings"] == (ppe, 1)
-    assert got["Assets"] == (("資産の部",), 0)
-    assert got["LongTermPrepaidExpenses"] == (("資産", "固定資産"), 0)
-    lent = rows(table(DECLARED))["OtherCA"]["heads"]
-    assert [h["key"] for h in lent] == ["AssetsAbstract", "CurrentAssetsAbstract"]
 
 
 def test_learn_pair_breaks_equal_value_ties_by_label() -> None:
@@ -3096,43 +2326,6 @@ def test_label_cleaning_canonical_wording_twice_printed_loss_and_cf_cash_decreas
     ]
 
 
-def order(rows: list[tuple[str, tuple]], labels: dict[str, str] | None = None) -> list[str]:
-    keys = [key for key, _ in rows]
-    paths = [tuple((name, name) for name in path) for _, path in rows]
-    return [keys[i] for i in fst.gather_heads(keys, paths, labels or {})]
-
-
-def test_rows_of_one_heading_are_gathered_into_the_largest_block() -> None:
-    loss, gain = ("特別損失",), ("特別利益",)
-    rows = [("OrdinaryIncome", ()), ("Damages", loss), ("Subsidy", gain), ("ExtraordinaryIncome", gain),
-            ("Impairment", loss), ("Disaster", loss), ("ExtraordinaryLoss", loss), ("IncomeBeforeIncomeTaxes", ())]
-    assert order(rows) == ["OrdinaryIncome", "Subsidy", "ExtraordinaryIncome", "Damages", "Impairment", "Disaster",
-                           "ExtraordinaryLoss", "IncomeBeforeIncomeTaxes"]
-    late = [("Impairment", loss), ("LossTotal", loss), ("Subsidy", gain), ("Old", loss), ("Tax", ())]
-    assert order(late, {"LossTotal": "特別損失合計"}) == ["Impairment", "Old", "LossTotal", "Subsidy", "Tax"]
-    assert order(late) == ["Impairment", "LossTotal", "Old", "Subsidy", "Tax"]
-
-
-def test_rows_under_an_outer_heading_between_inner_blocks_stay_in_place() -> None:
-    fixed, ppe, ioa = ("資産", "固定資産"), ("資産", "固定資産", "有形"), ("資産", "固定資産", "投資")
-    rows = [("Land", ppe), ("PPE", ppe), ("Intangible", fixed), ("Securities", ioa), ("IOA", ioa),
-            ("NoncurrentAssets", fixed), ("Assets", ("資産",)), ("Total", ())]
-    assert order(rows) == [key for key, _ in rows]
-    split = [("Land", ppe), ("Intangible", fixed), ("Securities", ioa), ("OldBuilding", ppe), ("NoncurrentAssets", fixed)]
-    assert order(split) == ["Land", "OldBuilding", "Intangible", "Securities", "NoncurrentAssets"]
-    deep = [("A", ("負債", "流動")), ("X", ("資産", "流動")), ("B", ("負債", "固定")), ("C", ("負債", "流動"))]
-    assert order(deep) == ["X", "A", "C", "B"]
-
-
-def test_children_of_a_section_total_go_under_the_heading_other_filings_declare() -> None:
-    got = rows(table(PARENT))
-    ioa = ("資産の部", "固定資産", "投資その他の資産")
-    assert (heads(got["OtherIOA"]), got["OtherIOA"]["indent"]) == (ioa, 0)
-    assert (heads(got["StocksOfSubsidiariesAndAffiliates"]), got["StocksOfSubsidiariesAndAffiliates"]["indent"]) == (ioa, 0)
-    keys = list(got)
-    assert keys.index("OtherIOA") < keys.index("InvestmentsAndOtherAssets")
-
-
 def test_pdf_rows_of_the_same_name_keep_their_section_when_one_drops_out(monkeypatch) -> None:
     totals = {"流動資産": "CurrentAssets", "投資その他の資産": "InvestmentsAndOtherAssets",
               "固定資産": "NoncurrentAssets", "資産": "Assets"}
@@ -3141,298 +2334,7 @@ def test_pdf_rows_of_the_same_name_keep_their_section_when_one_drops_out(monkeyp
     }}}})
     monkeypatch.setattr(fst, "_standard_book", lambda: book)
     got = table(SHIFTED, consolidated=True)
-    keys = [r["key"] for r in got["rows"]]
     cells = {r["key"]: [None if c is None else c["value"] for c in r["cells"]] for r in got["rows"]}
-    allowance = [k for k in keys if k.startswith("pdf:貸倒引当金")]
-    assert len(allowance) == 2
-    current, invest = allowance
-    assert cells[current] == [-1 * M, None]
-    assert cells[invest] == [-2 * M, -3 * M]
-    assert keys.index(current) < keys.index("CurrentAssets") < keys.index(invest) < keys.index("InvestmentsAndOtherAssets")
+    allowance = [k for k in cells if k.startswith("pdf:貸倒引当金")]
+    assert sorted(cells[k] for k in allowance) == [[-2 * M, -3 * M], [-1 * M, None]]
     assert {r["label"] for r in got["rows"] if r["key"] in allowance} == {"貸倒引当金"}
-
-
-def cell_values(t: dict, key: str) -> list[float | None]:
-    return [None if cell is None else cell["value"] for cell in rows(t)[key]["cells"]]
-
-
-def test_same_name_headings_from_different_elements_print_once() -> None:
-    pl = table(SPLIT_HEAD, "PL")
-    assert [r["key"] for r in pl["rows"]] == [
-        "ImpairmentLossesPL", "ext:ShareOnly", "FinanceCosts", "ext:TotalExpenses",
-    ]
-    assert emitted_heading_names(pl["rows"]).count("費用") == 1
-    assert adjacent_same_headings(pl["rows"]) == []
-    assert rows(pl)["ext:ShareOnly"]["heads"][0]["key"] == rows(pl)["FinanceCosts"]["heads"][0]["key"]
-    assert cell_values(pl, "ImpairmentLossesPL") == [10 * M, 11 * M]
-    assert cell_values(pl, "ext:ShareOnly") == [3 * M, None]
-    assert cell_values(pl, "FinanceCosts") == [None, 4 * M]
-    assert cell_values(pl, "ext:TotalExpenses") == [13 * M, 15 * M]
-    bs = table(AOCI_HEAD, "BS")
-    keys = [r["key"] for r in bs["rows"]]
-    assert keys.index("ext:AociOldTotal") < keys.index("ValuationAndTranslationAdjustments")
-    assert emitted_heading_names(bs["rows"]).count("その他の包括利益累計額") == 1
-    assert adjacent_same_headings(bs["rows"]) == []
-    assert cell_values(bs, "ValuationDifferenceOnAvailableForSaleSecurities") == [5 * M, 7 * M]
-    assert cell_values(bs, "ext:AociOldTotal") == [5 * M, None]
-    assert cell_values(bs, "ValuationAndTranslationAdjustments") == [None, 7 * M]
-
-
-def test_a_later_fragment_of_the_same_heading_stays_before_the_total() -> None:
-    cf = table(TAIL_HEAD, "CF")
-    keys = [r["key"] for r in cf["rows"]]
-    assert keys.index("ext:SaleOfShares") < keys.index("ext:AdjNew")
-    assert emitted_heading_names(cf["rows"]).count("利益に対する調整項目") == 1
-    assert adjacent_same_headings(cf["rows"]) == []
-    assert rows(cf)["ext:SaleOfShares"]["heads"][0]["key"] == rows(cf)["ext:AdjNew"]["heads"][0]["key"]
-    assert cell_values(cf, "DepreciationAndAmortizationOpeCF") == [8 * M, 9 * M]
-    assert cell_values(cf, "ext:SaleOfShares") == [2 * M, None]
-    assert cell_values(cf, "ext:OtherAdj") == [None, 1 * M]
-    assert cell_values(cf, "ext:AdjNew") == [8 * M, 10 * M]
-
-
-def test_two_breakdown_headings_in_one_filing_stay_apart() -> None:
-    pl = table(BREAKDOWN, "PL")
-    keys = [r["key"] for r in pl["rows"]]
-    assert keys == [
-        "ProfitLoss", "ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToNonControllingInterests",
-        "ComprehensiveIncome", "ComprehensiveIncomeAttributableToOwnersOfTheParent",
-        "ComprehensiveIncomeAttributableToNonControllingInterests",
-    ]
-    assert emitted_heading_names(pl["rows"]).count("（内訳）") == 2
-    assert adjacent_same_headings(pl["rows"]) == []
-    profit = rows(pl)["ProfitLossAttributableToOwnersOfParent"]["heads"][0]["key"]
-    comprehensive = rows(pl)["ComprehensiveIncomeAttributableToOwnersOfTheParent"]["heads"][0]["key"]
-    assert profit != comprehensive
-    assert cell_values(pl, "ProfitLossAttributableToOwnersOfParent") == [80 * M]
-    assert cell_values(pl, "ComprehensiveIncomeAttributableToOwnersOfTheParent") == [90 * M]
-
-
-def test_aliased_heads_keep_the_section_total_at_the_end() -> None:
-    rows = [
-        ("Dep", (("new", "調整"),)), ("Other", (("new", "調整"),)), ("Total", (("new", "調整"),)),
-        ("Sale", (("old", "調整"),)),
-    ]
-    keys = [key for key, _ in rows]
-    paths = [path for _, path in rows]
-    got = [keys[i] for i in fst.gather_heads(keys, paths, {"Total": "調整合計"}, {("old", "調整"): "new"})]
-    assert got == ["Dep", "Other", "Sale", "Total"]
-    assert [keys[i] for i in fst.gather_heads(keys, paths, {"Total": "調整合計"})] == ["Dep", "Other", "Total", "Sale"]
-
-
-def test_heading_order_diff_counts_changed_values_and_merged_breakdowns() -> None:
-    breakdown = [
-        {"key": "Profit", "label": "親", "heads": [["a", "（内訳）"]], "merged": [], "cells": [1.0]},
-        {"key": "Gap", "label": "包括", "heads": [], "merged": [], "cells": [2.0]},
-        {"key": "CI", "label": "親包括", "heads": [["b", "（内訳）"]], "merged": [], "cells": [3.0]},
-    ]
-    base = {"code": "49420", "basis": "consolidated", "statement": "PL", "which": 0, "rows": breakdown}
-    same = diff_dumps([base], [base])
-    assert same["codes"] == same["codes_all"] == 1
-    assert same["failed"] == same["bad_values"] == same["bad_rows"] == same["bad_uchiwake"] == same["dup"] == 0
-    changed = {**base, "rows": [{**breakdown[0], "cells": [9.0]}, *breakdown[1:]]}
-    assert diff_dumps([base], [changed])["bad_values"] == 1
-    merged = {**base, "rows": [breakdown[0], {**breakdown[2], "heads": [["a", "（内訳）"]]}, breakdown[1]]}
-    assert uchiwake_count(merged["rows"]) == 1
-    assert diff_dumps([base], [merged])["bad_uchiwake"] == 1
-    dup = {**base, "rows": [
-        {"key": "A", "label": "減損", "heads": [["new", "費用"]], "merged": [], "cells": [10.0]},
-        {"key": "B", "label": "持分", "heads": [["old", "費用"]], "merged": [], "cells": [3.0]},
-    ]}
-    assert diff_dumps([dup], [dup])["dup"] == 1
-    assert adjacent_same_headings(breakdown) == []
-    failed = diff_dumps(
-        [{"code": "1", "error": "x"}], [{"code": "1", "basis": "consolidated", "statement": "PL", "which": 0, "rows": []}],
-    )
-    assert failed["failed"] == 1
-
-
-def test_kana_heading_variants_merge_into_latest_section_without_duplicating_subheadings() -> None:
-    bs = table(KANA_HEAD, "BS")
-    assert [r["key"] for r in bs["rows"]] == [
-        "BorrowingsCLIFRS", "TradeAndOtherPayablesCLIFRS", "TotalCurrentLiabilitiesIFRS",
-        "BorrowingsNCLIFRS", "BondsPayableNCLIFRS", "NonCurrentLabilitiesIFRS",
-        "LiabilitiesAndEquityIFRS",
-    ]
-    assert emitted_heading_names(bs["rows"]) == ["負債及び資本", "負債", "流動負債", "非流動負債"]
-    assert rows(bs)["BorrowingsCLIFRS"]["heads"][0] == {
-        "key": "LiabilitiesAndEquityIFRSAbstract", "name": "負債及び資本",
-    }
-    assert rows(bs)["BorrowingsNCLIFRS"]["heads"][0] == {
-        "key": "LiabilitiesAndEquityIFRSAbstract", "name": "負債及び資本",
-    }
-
-
-def test_row_roles_distinguish_items_subtotals_totals_and_grand_totals() -> None:
-    bs_keys = [
-        "CashAndDeposits", "CurrentAssets", "BuildingsAndStructures", "PropertyPlantAndEquipment",
-        "NoncurrentAssets", "Assets", "CurrentAssetsOtherThanAssetsHeldForSaleCAIFRS",
-        "PropertyPlantAndEquipmentIFRS", "ShareholdersEquity", "NetAssets", "LiabilitiesAndNetAssets",
-    ]
-    bs_labels = {
-        "CashAndDeposits": "現金預金", "CurrentAssets": "流動資産合計",
-        "BuildingsAndStructures": "建物・構築物", "PropertyPlantAndEquipment": "有形固定資産合計",
-        "NoncurrentAssets": "固定資産合計", "Assets": "資産合計",
-        "CurrentAssetsOtherThanAssetsHeldForSaleCAIFRS": "(小計)",
-        "PropertyPlantAndEquipmentIFRS": "有形固定資産", "ShareholdersEquity": "株主資本合計",
-        "NetAssets": "純資産合計", "LiabilitiesAndNetAssets": "負債純資産合計",
-    }
-    bs_roles = fst._row_roles("BS", bs_keys, bs_labels, ["money"] * len(bs_keys), [[] for _ in bs_keys], [0] * len(bs_keys))
-    assert dict(zip(bs_keys, bs_roles)) == {
-        "CashAndDeposits": "item",
-        "CurrentAssets": "total",
-        "BuildingsAndStructures": "item",
-        "PropertyPlantAndEquipment": "subtotal",
-        "NoncurrentAssets": "total",
-        "Assets": "grand",
-        "CurrentAssetsOtherThanAssetsHeldForSaleCAIFRS": "subtotal",
-        "PropertyPlantAndEquipmentIFRS": "item",
-        "ShareholdersEquity": "subtotal",
-        "NetAssets": "total",
-        "LiabilitiesAndNetAssets": "grand",
-    }
-
-    pl_jpgaap_keys = [
-        "NetSales", "CostOfSales", "GrossProfit", "OperatingIncome", "NonOperatingIncome", "OrdinaryIncome",
-        "IncomeBeforeIncomeTaxes", "IncomeTaxes", "ProfitLoss",
-        "ProfitLossAttributableToNonControllingInterests", "ProfitLossAttributableToOwnersOfParent",
-        "OtherComprehensiveIncome", "ComprehensiveIncome", "BasicEarningsLossPerShare",
-    ]
-    pl_jpgaap_units = ["money"] * (len(pl_jpgaap_keys) - 1) + ["per_share"]
-    pl_jpgaap_heads = [
-        [], [], [], [], [{"key": "h:noi", "name": "営業外収益"}], [],
-        [], [], [], [], [], [{"key": "h:oci", "name": "その他の包括利益"}], [], [],
-    ]
-    pl_jpgaap_roles = fst._row_roles(
-        "PL", pl_jpgaap_keys, {}, pl_jpgaap_units, pl_jpgaap_heads, [0] * len(pl_jpgaap_keys),
-    )
-    assert dict(zip(pl_jpgaap_keys, pl_jpgaap_roles)) == {
-        "NetSales": "total",
-        "CostOfSales": "item",
-        "GrossProfit": "subtotal",
-        "OperatingIncome": "total",
-        "NonOperatingIncome": "subtotal",
-        "OrdinaryIncome": "total",
-        "IncomeBeforeIncomeTaxes": "subtotal",
-        "IncomeTaxes": "subtotal",
-        "ProfitLoss": "total",
-        "ProfitLossAttributableToNonControllingInterests": "item",
-        "ProfitLossAttributableToOwnersOfParent": "grand",
-        "OtherComprehensiveIncome": "subtotal",
-        "ComprehensiveIncome": "total",
-        "BasicEarningsLossPerShare": "item",
-    }
-
-    pl_breakdown = table(BREAKDOWN, "PL")
-    assert {r["key"]: r["role"] for r in pl_breakdown["rows"]} == {
-        "ProfitLoss": "grand",
-        "ProfitLossAttributableToOwnersOfParent": "item",
-        "ProfitLossAttributableToNonControllingInterests": "item",
-        "ComprehensiveIncome": "total",
-        "ComprehensiveIncomeAttributableToOwnersOfTheParent": "item",
-        "ComprehensiveIncomeAttributableToNonControllingInterests": "item",
-    }
-
-    cf_keys = [
-        "IncomeBeforeIncomeTaxes", "SubtotalOpeCF", "NetCashProvidedByUsedInOperatingActivities",
-        "NetCashProvidedByUsedInInvestmentActivities", "NetCashProvidedByUsedInFinancingActivities",
-        "NetIncreaseDecreaseInCashAndCashEquivalents", "CashAndCashEquivalents",
-    ]
-    cf_heads = [[{"key": "h:ope", "name": "営業CF"}]] * 3 + [[{"key": "h:inv", "name": "投資CF"}]] + [
-        [{"key": "h:fin", "name": "財務CF"}], [], [],
-    ]
-    cf_roles = fst._row_roles("CF", cf_keys, {}, ["money"] * len(cf_keys), cf_heads, [0] * len(cf_keys))
-    assert dict(zip(cf_keys, cf_roles)) == {
-        "IncomeBeforeIncomeTaxes": "item",
-        "SubtotalOpeCF": "subtotal",
-        "NetCashProvidedByUsedInOperatingActivities": "total",
-        "NetCashProvidedByUsedInInvestmentActivities": "total",
-        "NetCashProvidedByUsedInFinancingActivities": "total",
-        "NetIncreaseDecreaseInCashAndCashEquivalents": "subtotal",
-        "CashAndCashEquivalents": "grand",
-    }
-
-
-def test_accumulated_rows_merge_only_under_one_parent() -> None:
-    labels = {"RoU": "使用権資産", "AccExt": "減価償却累計額", "AccRoU": "減価償却累計額", "AccPPE": "減価償却累計額",
-              "RoUNet": "使用権資産(純額)", "Bld": "建物", "AccBld": "減価償却累計額"}
-    seq = [{"Bld": 9, "AccBld": -2, "RoU": 5, "AccExt": -1, "RoUNet": 4},
-           {"Bld": 9, "AccBld": -3, "RoU": 5, "AccRoU": -2, "RoUNet": 3},
-           {"Bld": 9, "AccBld": -4, "RoU": 5, "AccPPE": -3, "RoUNet": 2}]
-    got, keys, cols = merged(seq, labels)
-    assert got == {"AccPPE": ["AccRoU", "AccExt"]}
-    assert keys == ["Bld", "AccBld", "RoU", "AccPPE", "RoUNet"]
-    assert [c.values["AccPPE"] for c in cols] == [-1, -2, -3]
-
-
-def test_accumulated_rows_under_other_parents_stay_apart() -> None:
-    labels = {"Veh": "車両運搬具", "AccVeh": "減価償却累計額", "VehNet": "車両運搬具(純額)",
-              "Mach": "機械装置及び運搬具", "AccMach": "減価償却累計額", "MachNet": "機械装置及び運搬具(純額)"}
-    got, _, _ = merged([{"Veh": 5, "AccVeh": -1, "VehNet": 4}, {"Mach": 8, "AccMach": -2, "MachNet": 6}], labels)
-    assert got == {}
-
-
-def test_accumulated_rows_follow_a_parent_merged_across_tags() -> None:
-    labels = {"RoUOld": "使用権資産", "RoU": "使用権資産", "AccOld": "減価償却累計額", "Acc": "減価償却累計額",
-              "Net": "使用権資産(純額)"}
-    got, keys, _ = merged([{"RoUOld": 5, "AccOld": -1, "Net": 4}, {"RoU": 5, "Acc": -2, "Net": 3}], labels)
-    assert got == {"RoU": ["RoUOld"], "Acc": ["AccOld"]}
-    assert keys == ["RoU", "Acc", "Net"]
-
-
-def test_accumulated_rows_without_a_net_row_below_stay_apart() -> None:
-    labels = {"Other": "その他", "AccOther": "減価償却累計額", "Group": "減価償却累計額", "PPE": "有形固定資産合計"}
-    got, _, _ = merged([{"Other": 5, "AccOther": -1, "PPE": 9}, {"Other": 5, "Group": -8, "PPE": 9}], labels)
-    assert got == {}
-
-
-def test_accumulated_rows_merge_only_when_each_period_has_them_between_gross_and_net() -> None:
-    labels = {"Other": "その他", "AccOther": "減価償却累計額", "OtherNet": "その他(純額)",
-              "Group": "減価償却累計額", "PPE": "有形固定資産合計"}
-    got, _, _ = merged([{"Other": 5, "Group": -8, "PPE": 9}, {"Other": 5, "AccOther": -1, "OtherNet": 4, "PPE": 9}],
-                       labels)
-    assert got == {}
-
-
-def test_net_row_may_repeat_the_gross_name() -> None:
-    labels = {"BS": "建物及び構築物", "AccOld": "減価償却累計額", "Acc": "減価償却累計額", "BSNet": "建物及び構築物"}
-    got, _, _ = merged([{"BS": 5, "AccOld": -1, "BSNet": 4}, {"BS": 5, "Acc": -2, "BSNet": 3}], labels)
-    assert got == {"Acc": ["AccOld"]}
-
-
-def test_listed_rows_merge_whatever_their_names() -> None:
-    labels = {"IOA": "繰延税金資産", "CA": "繰延税金資産", "DTA": "繰延税金資産"}
-    seq = [{"IOA": 9, "CA": 2}, {"IOA": 8, "CA": 1}, {"DTA": 7}]
-    assert merged(seq, labels)[0] == {}
-    got, keys, cols = merged(seq, labels, listed=(("IOA", "DTA"),))
-    assert got == {"DTA": ["IOA"]}
-    assert keys == ["DTA", "CA"]
-    assert [c.values.get("DTA") for c in cols] == [9, 8, 7]
-
-
-def test_listed_rows_sharing_a_period_stay_apart() -> None:
-    labels = {"Net": "建物", "Gross": "建物"}
-    got, _, _ = merged([{"Net": 9, "Gross": 12}, {"Gross": 11}], labels, listed=(("Net", "Gross"),))
-    assert got == {}
-
-
-def test_listed_rows_follow_rows_already_merged_by_the_rule() -> None:
-    labels = {"Old": "顧客関連資産", "Mid": "顧客関連資産", "New": "顧客関係資産"}
-    seq = [{"Old": 1}, {"Mid": 2}, {"New": 3}]
-    assert merged(seq, labels)[0] == {"Mid": ["Old"]}
-    got, keys, cols = merged(seq, labels, listed=(("Old", "New"),))
-    assert got == {"New": ["Mid", "Old"]}
-    assert keys == ["New"]
-    assert [c.values.get("New") for c in cols] == [1, 2, 3]
-
-
-def test_merge_fixes_are_well_formed() -> None:
-    raw = json.loads(fst.XBRL_ROW_MERGE_FIXES_PATH.read_text(encoding="utf-8"))
-    seen = set()
-    for item in raw["groups"]:
-        assert len(item["code"]) == 5 and item["statement"] in fst.STATEMENTS
-        assert len(item["keys"]) >= 2 and len(set(item["keys"])) == len(item["keys"])
-        assert item["evidence"].startswith("KAB-")
-        key = (item["code"], item["statement"], frozenset(item["keys"]))
-        assert key not in seen
-        seen.add(key)

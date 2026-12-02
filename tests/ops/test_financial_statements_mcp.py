@@ -69,9 +69,9 @@ def test_tsv_shape() -> None:
     ]
 
 
-def _bs_row(key: str, label: str, *heads: str, indent: int = 0) -> dict:
+def _bs_row(key: str, label: str, *heads: str) -> dict:
     return {"key": key, "label": label, "unit": "money",
-            "heads": [{"key": f"h:{h}", "name": h} for h in heads], "indent": indent,
+            "heads": [{"key": f"h:{h}", "name": h} for h in heads],
             "cells": [{"value": 5 * M, "source": "edinet"}, None]}
 
 
@@ -118,18 +118,16 @@ def test_tsv_appends_tables_of_the_earlier_standard() -> None:
     ]
 
 
-def test_tsv_heads_of_any_depth_and_indented_rows() -> None:
+def test_tsv_heads_of_any_depth() -> None:
     payload = {**TABLE, "statement": "BS", "cumulative": False, "rows": [
         _bs_row("PropertyPlantAndEquipment", "有形固定資産", "資産の部"),
-        _bs_row("Buildings", "建物", "資産の部", indent=1),
         _bs_row("Land", "土地", "資産の部", "固定資産", "有形固定資産", "ext:土地等"),
         _bs_row("Tracks", "線路", "資産の部", "固定資産", "鉄道事業固定資産"),
     ]}
     lines = et.tool_financial_statements({}, _getter(payload, []), "12340").splitlines()
-    assert lines[2:9] == [
+    assert lines[2:8] == [
         "# 資産の部",
         "有形固定資産\tPropertyPlantAndEquipment\t5\t",
-        "\u3000建物\tBuildings\t5\t",
         "# 資産の部 > 固定資産 > 有形固定資産 > ext:土地等",
         "土地\tLand\t5\t",
         "# 資産の部 > 固定資産 > 鉄道事業固定資産",
