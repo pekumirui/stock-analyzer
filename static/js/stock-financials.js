@@ -107,11 +107,9 @@ function fsEarlierHtml(d, view){
   }).join("");
 }
 
-const FS_MAX_DEPTH = 6;
-
 function fsSecRow(name, level, span){
   const esc = fsEsc(name);
-  return `<tr class="fs-sec fs-sec${Math.min(level, FS_MAX_DEPTH - 1)}"><td class="l" colspan="${span + 1}" title="${esc}"><span class="fs-sec-lbl">${esc}</span></td></tr>`;
+  return `<tr class="fs-sec fs-sec${level}"><td class="l" colspan="${span + 1}" title="${esc}"><span class="fs-sec-lbl">${esc}</span></td></tr>`;
 }
 
 function fsRowClass(r){
@@ -147,7 +145,7 @@ function fsTableHtml(d){
     while(same < heads.length && same < at.length && heads[same].key === at[same].key && heads[same].name === at[same].name) same++;
     for(let i = same; i < heads.length; i++) h += fsSecRow(heads[i].name, i, ps.length);
     at = heads;
-    const depth = Math.min(heads.length + (r.indent || 0), FS_MAX_DEPTH);
+    const depth = heads.length;
     const unit = r.unit === "per_share" ? `<span class="sub">（円）</span>` : "";
     const cls = depth ? `l d${depth}` : "l";
     const trCls = fsRowClass(r);

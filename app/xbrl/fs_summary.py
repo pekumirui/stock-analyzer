@@ -374,8 +374,6 @@ def summary_rows(
             "kind": line.kind,
             "elements": used,
             "heads": [{"key": k, "name": n} for k, n in line.heads],
-            "indent": 0,
-            "merged_keys": [],
             "cells": cells,
         })
     if all(c is None for row in rows for c in row["cells"]):

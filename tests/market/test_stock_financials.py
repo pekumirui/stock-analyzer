@@ -48,7 +48,7 @@ def test_financials(c) -> None:
     assert rows["goodwill"]["cells"][-1] == {"value": 6 * M, "source": "tdnet", "elements": ["Goodwill"]}
     assert rows["goodwill"]["cells"][2] == {"value": 3 * M, "source": "tdnet_pdf", "elements": ["Goodwill"]}
     assert set(rows["goodwill"]) == {
-        "key", "label", "unit", "role", "kind", "elements", "heads", "indent", "merged_keys", "cells",
+        "key", "label", "unit", "role", "kind", "elements", "heads", "cells",
     }
     assert (rows["goodwill"]["role"], rows["goodwill"]["kind"], rows["goodwill"]["elements"]) == ("item", "pick", ["Goodwill"])
     assert rows["goodwill"]["heads"] == [{"key": "assets", "name": "資産"}, {"key": "noncurrent_assets", "name": "固定資産"}]
