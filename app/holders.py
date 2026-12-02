@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from datetime import date, datetime
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from .config import STOCK_PRODUCT_CATEGORIES
@@ -155,34 +156,22 @@ def _like_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _codes_union_sql(codes: list[str], params: dict[str, str], *, prefix: str = "c") -> str:
-    selects = []
-    for j, code in enumerate(codes):
-        key = f"{prefix}{j}"
-        selects.append(f"SELECT :{key} AS code")
-        params[key] = code
-    return " UNION ALL ".join(selects)
-
-
 def _latest_prices(db: Session, codes: list[str]) -> dict[str, tuple[date, float, float | None]]:
     codes = [c for c in dict.fromkeys(codes) if c]
     out: dict[str, tuple[date, float, float | None]] = {}
     if not codes:
         return out
-    for i in range(0, len(codes), 80):
-        chunk = codes[i:i + 80]
-        params: dict[str, str] = {}
-        sql = text(
-            "SELECT a.code, p.date, p.close, p.adj_factor FROM ("
-            + _codes_union_sql(chunk, params)
-            + ") a JOIN daily_prices p ON p.code = a.code AND p.date = ("
-            "SELECT MAX(p2.date) FROM daily_prices p2 "
-            "WHERE p2.code = a.code AND p2.close IS NOT NULL)"
-        )
-        for code, d, close, adj in db.execute(sql, params):
-            if isinstance(d, str):
-                d = date.fromisoformat(d[:10])
-            out[code] = (d, close, adj)
+    sql = text(
+        "WITH a AS (SELECT value AS code FROM json_each(:codes)) "
+        "SELECT a.code, p.date, p.close, p.adj_factor FROM a "
+        "JOIN daily_prices p ON p.code = a.code AND p.date = ("
+        "SELECT MAX(p2.date) FROM daily_prices p2 "
+        "WHERE p2.code = a.code AND p2.close IS NOT NULL)"
+    )
+    for code, d, close, adj in db.execute(sql, {"codes": json.dumps(codes)}):
+        if isinstance(d, str):
+            d = date.fromisoformat(d[:10])
+        out[code] = (d, close, adj)
     return out
 
 
@@ -191,24 +180,19 @@ def _adj_asof(db: Session, pairs: list[tuple[str, date]]) -> dict[tuple[str, dat
     out: dict[tuple[str, date], float | None] = dict.fromkeys(uniq)
     if not uniq:
         return out
-    for i in range(0, len(uniq), 80):
-        chunk = uniq[i:i + 80]
-        selects = []
-        params: dict[str, str] = {}
-        for j, (code, asof) in enumerate(chunk):
-            selects.append(f"SELECT :c{j} AS code, date(:d{j}) AS asof")
-            params[f"c{j}"] = code
-            params[f"d{j}"] = asof.isoformat()
-        sql = text(
-            "SELECT a.code, a.asof, p.adj_factor FROM (" + " UNION ALL ".join(selects) + ") a "
-            "LEFT JOIN daily_prices p ON p.code = a.code AND p.date = ("
-            "SELECT MAX(p2.date) FROM daily_prices p2 "
-            "WHERE p2.code = a.code AND p2.date <= a.asof)"
-        )
-        for code, asof, adj in db.execute(sql, params):
-            if isinstance(asof, str):
-                asof = date.fromisoformat(asof[:10])
-            out[(code, asof)] = adj
+    sql = text(
+        "WITH a AS (SELECT json_extract(value, '$[0]') AS code, date(json_extract(value, '$[1]')) AS asof "
+        "FROM json_each(:pairs)) "
+        "SELECT a.code, a.asof, p.adj_factor FROM a "
+        "LEFT JOIN daily_prices p ON p.code = a.code AND p.date = ("
+        "SELECT MAX(p2.date) FROM daily_prices p2 "
+        "WHERE p2.code = a.code AND p2.date <= a.asof)"
+    )
+    pairs_json = json.dumps([[c, d.isoformat()] for c, d in uniq])
+    for code, asof, adj in db.execute(sql, {"pairs": pairs_json}):
+        if isinstance(asof, str):
+            asof = date.fromisoformat(asof[:10])
+        out[(code, asof)] = adj
     return out
 
 
@@ -397,10 +381,11 @@ _H_LEN = len(_HolderSide._fields)
 def _holder_rows(db: Session, code: str) -> list[tuple[_HolderSide, _ReportSide, Any]]:
     pairs = [
         (_HolderSide._make(row[:_H_LEN]), _ReportSide._make(row[_H_LEN:]))
-        for row in db.query(*_HOLDER_COLS)
-        .select_from(LargeHolding)
-        .join(LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
-        .filter(*_ok_report(), LargeHolding.edinet_code == code)
+        for row in db.connection().execute(
+            select(*_HOLDER_COLS)
+            .join_from(LargeHolding, LargeHoldingReport, LargeHoldingReport.doc_id == LargeHolding.doc_id)
+            .where(*_ok_report(), LargeHolding.edinet_code == code)
+        )
     ]
     codes = {r.code for _h, r in pairs if r.code}
     stocks = {
