@@ -929,24 +929,34 @@ def attach_standards(db: Session, stmts) -> None:
     targets = [s for s in stmts if s.period_end and "FinancialStatements" in (s.type_of_document or "")]
     if not targets:
         return
+    codes = sorted({s.code for s in targets})
+    foreign = sorted({s.code for s in targets if s.type_of_document.endswith(FOREIGN_DOCUMENT)})
+    ends = sorted({s.period_end.isoformat() for s in targets})
+    nos = sorted({s.disclosure_no for s in targets if s.disclosure_no})
+    marks = lambda n: ", ".join("?" * n) or "NULL"
+    rows = db.connection().exec_driver_sql(
+        "SELECT code, doc_id, fiscal_year_end, accounting_standard FROM xbrl_filings"
+        f" WHERE code IN ({marks(len(codes))}) AND parse_status = 'parsed'"
+        " AND accounting_standard IS NOT NULL AND fiscal_year_end IS NOT NULL"
+        f" AND (code IN ({marks(len(foreign))}) OR fiscal_year_end IN ({marks(len(ends))})"
+        f" OR substr(doc_id, -14) IN ({marks(len(nos))}))"
+        " ORDER BY submitted_at DESC", (*codes, *foreign, *ends, *nos))
     filings = defaultdict(list)
     by_doc = defaultdict(list)
     by_end = defaultdict(list)
-    for f in (db.query(XbrlFiling.code, XbrlFiling.doc_id, XbrlFiling.fiscal_year_end, XbrlFiling.accounting_standard)
-              .filter(XbrlFiling.code.in_({s.code for s in targets}), XbrlFiling.parse_status == "parsed",
-                      XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
-              .order_by(XbrlFiling.submitted_at.desc())):
-        filings[f.code].append(f)
-        by_doc[(f.code, f.doc_id[-14:])].append(f)
-        by_end[(f.code, f.fiscal_year_end)].append(f)
+    day_of: dict[str, date] = {}
+    for code, doc_id, fye, standard in rows:
+        f = (doc_id[-14:], day_of.get(fye) or day_of.setdefault(fye, date.fromisoformat(fye)), standard)
+        filings[code].append(f)
+        by_doc[(code, f[0])].append(f)
+        by_end[(code, f[1])].append(f)
     for s in targets:
         if s.type_of_document.endswith(FOREIGN_DOCUMENT):
             own = filings[s.code]
         else:
             own = by_doc.get((s.code, s.disclosure_no)) or by_end.get((s.code, s.period_end))
         if own:
-            s.xbrl_standard = min(own, key=lambda f: (f.doc_id[-14:] != s.disclosure_no,
-                                                      abs((f.fiscal_year_end - s.period_end).days))).accounting_standard
+            s.xbrl_standard = min(own, key=lambda f: (f[0] != s.disclosure_no, abs((f[1] - s.period_end).days)))[2]
 
 
 RESTATED_ITEMS = {"net_sales": "net_sales", "gross_profit": "gross_profit", "operating_income": "operating_profit",

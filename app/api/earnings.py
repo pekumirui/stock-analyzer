@@ -3,7 +3,6 @@ from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
@@ -231,7 +230,7 @@ def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
         announced = announced_on(db, day) if day == today_d else frozenset()
         payload = day_payload(db, day, today_d, earnings_rows(db, day), announced)
         payload = attach_pts(db, attach_latest_actuals(db, payload, day), day)
-        return JSONResponse(jsonable_encoder(payload)).body
+        return JSONResponse(payload).body
 
     return _day_cache.response(request, (day, today_d), build)
 

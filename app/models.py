@@ -571,6 +571,10 @@ class XbrlFiling(Base):
             "idx_xbrl_filings_id_cover",
             "id", "parse_status", "source", "doc_id", "submitted_at",
         ),
+        Index(
+            "idx_xbrl_filings_standard_cover",
+            "code", "parse_status", "fiscal_year_end", "accounting_standard", "doc_id", "submitted_at",
+        ),
         {"comment": "開示 1 件（1 ZIP = 1 filing）"},
     )
 

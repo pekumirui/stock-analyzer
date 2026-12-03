@@ -7,6 +7,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -353,7 +354,7 @@ def _elements_of(db: Session, facts: list[XbrlFact]) -> dict[int, XbrlElement]:
     out: dict[int, XbrlElement] = {}
     for i in range(0, len(ids), ELEMENT_CHUNK):
         chunk = ids[i:i + ELEMENT_CHUNK]
-        out.update({e.id: e for e in db.query(XbrlElement).filter(XbrlElement.id.in_(chunk))})
+        out.update({e.id: e for e in db.execute(select(XbrlElement.__table__).where(XbrlElement.id.in_(chunk)))})
     return out
 
 
@@ -398,9 +399,9 @@ def mapping_book(db: Session) -> MappingBook:
 def _inputs(db: Session, filing: XbrlFiling, book: MappingBook) -> _Inputs:
     contexts = {
         c.id: c
-        for c in db.query(XbrlContext).filter_by(filing_id=filing.id).all()
+        for c in db.execute(select(XbrlContext.__table__).where(XbrlContext.filing_id == filing.id))
     }
-    facts = db.query(XbrlFact).filter_by(filing_id=filing.id).all()
+    facts = db.execute(select(XbrlFact.__table__).where(XbrlFact.filing_id == filing.id)).all()
     elements = _elements_of(db, facts)
     return _Inputs(book.std_items, book.by_elem, contexts, facts, elements,
                    has_no_consolidated_statements(facts, elements))
