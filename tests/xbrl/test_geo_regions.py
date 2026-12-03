@@ -1,0 +1,177 @@
+from __future__ import annotations
+
+from datetime import date
+
+from app.xbrl.geo_regions import read_geo
+from tests.xbrl.geo_fixture import IFRS_GEO, JP_PPE, JP_REV, geo_zip, para, table
+
+MILLION = 1_000_000
+
+
+def _tables(content: bytes) -> dict:
+    return {t.metric: t for t in read_geo(content).tables}
+
+
+def _regions(t) -> list[tuple]:
+    return [(r.region_label, r.value, r.is_domestic, r.is_total, r.in_sum) for r in t.regions]
+
+
+def test_vertical_table_in_millions_is_parsed_and_checked_against_sales():
+    html = para("(1) 売上高", "(単位：百万円)") + table(
+        ["日本", "1,200"], ["北米", "500"], ["アジア", "300"], ["合計", "2,000"],
+    )
+    got = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 2_000 * MILLION}))
+    rev = got["revenue"]
+    assert (rev.status, rev.reason, rev.unit_yen, rev.total_yen, rev.sales_yen) == (
+        "parsed", None, MILLION, 2_000 * MILLION, 2_000 * MILLION)
+    assert (rev.period_start, rev.period_end, rev.is_consolidated) == (date(2025, 4, 1), date(2026, 3, 31), True)
+    assert _regions(rev) == [
+        ("日本", 1_200 * MILLION, True, False, True),
+        ("北米", 500 * MILLION, False, False, True),
+        ("アジア", 300 * MILLION, False, False, True),
+        ("合計", 2_000 * MILLION, None, True, False),
+    ]
+    assert (got["ppe"].status, got["ppe"].regions) == ("no_table", ())
+
+
+def test_horizontal_table_in_thousands_with_triangle_and_paren_negatives():
+    tri = table(["", "日本", "米国", "調整額", "合計"], ["(単位：千円)", "", "", "", ""],
+                ["売上高", "900", "150", "△50", "1,000"])
+    paren = table(["", "日本", "米国", "調整額", "合計"], ["(単位：千円)", "", "", "", ""],
+                  ["売上高", "900", "150", "(50)", "1,000"])
+    for html in (tri, paren):
+        rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 1_000_000}))["revenue"]
+        assert rev.status == "parsed"
+        assert rev.unit_yen == 1_000
+        assert [(r.region_label, r.value, r.in_sum) for r in rev.regions] == [
+            ("日本", 900_000, True), ("米国", 150_000, True), ("調整額", -50_000, True), ("合計", 1_000_000, False),
+        ]
+
+
+def test_domestic_over_90_percent_sentence_is_recorded_as_omitted():
+    rev_text = para("(1) 売上高", "本邦の外部顧客への売上高が連結損益計算書の売上高の90%を超えるため、記載を省略しております。")
+    ppe_text = para("(2) 有形固定資産", "本邦以外に所在している有形固定資産がないため、該当事項はありません。")
+    got = _tables(geo_zip([(JP_REV, rev_text), (JP_PPE, ppe_text)], facts={"NetSales": 10}))
+    assert got["revenue"].status == "omitted_domestic_90"
+    assert "90%を超える" in got["revenue"].reason
+    assert got["ppe"].status == "omitted_domestic_90"
+    assert got["revenue"].regions == () and got["ppe"].regions == ()
+
+
+def test_header_path_prefix_is_removed_from_the_region_name_but_kept_raw():
+    html = para("(単位：百万円)") + ('<table><tr><td rowspan="3">(1)売上高</td><td>日本</td><td>70</td></tr>'
+                                    "<tr><td>欧州</td><td>30</td></tr><tr><td>合計</td><td>100</td></tr></table>")
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 100 * MILLION}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.raw_label) for r in rev.regions] == [
+        ("日本", "(1)売上高/日本"), ("欧州", "(1)売上高/欧州"), ("合計", "(1)売上高/合計"),
+    ]
+
+
+def test_segment_by_region_matrix_takes_the_total_series():
+    html = para("① 売上収益", "(単位：百万円)") + table(
+        ["", "日本", "アジア", "欧州", "合計"],
+        ["化学品", "60", "20", "10", "90"],
+        ["触媒", "5", "3", "2", "10"],
+        ["合計", "65", "23", "12", "100"],
+    )
+    rev = _tables(geo_zip([(IFRS_GEO, html)], standard="IFRS", facts={"RevenueIFRS": 100 * MILLION}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value) for r in rev.regions] == [
+        ("日本", 65 * MILLION), ("アジア", 23 * MILLION), ("欧州", 12 * MILLION), ("合計", 100 * MILLION),
+    ]
+
+
+def test_stacked_revenue_and_non_current_assets_in_one_table_are_split():
+    html = table(
+        ["", "前連結会計年度 （百万円）", "当連結会計年度 （百万円）"],
+        ["収益", "", ""],
+        ["日本", "70", "80"], ["米国", "20", "40"], ["合計", "90", "120"],
+        ["非流動資産", "", ""],
+        ["日本", "30", "33"], ["オランダ", "10", "11"], ["合計", "40", "44"],
+    )
+    got = _tables(geo_zip([(IFRS_GEO, html)], standard="IFRS", facts={"RevenueIFRS": 120 * MILLION}))
+    assert got["revenue"].status == "parsed"
+    assert [(r.region_label, r.value) for r in got["revenue"].regions] == [
+        ("日本", 80 * MILLION), ("米国", 40 * MILLION), ("合計", 120 * MILLION),
+    ]
+    assert got["ppe"].status == "parsed"
+    assert [(r.region_label, r.value) for r in got["ppe"].regions] == [
+        ("日本", 33 * MILLION), ("オランダ", 11 * MILLION), ("合計", 44 * MILLION),
+    ]
+
+
+def test_total_that_differs_from_sales_is_a_mismatch_without_regions():
+    html = para("(単位：百万円)") + table(["日本", "60"], ["米国", "40"], ["合計", "100"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 130 * MILLION}))["revenue"]
+    assert rev.status == "mismatch"
+    assert "gap=-30000000" in rev.reason
+    assert rev.regions == () and rev.total_yen is None
+
+
+def test_regions_that_do_not_add_up_to_the_total_row_are_a_mismatch():
+    html = para("(単位：千円)") + table(["", "日本", "その他", "合計"], ["", "1,763", "130", "1,943"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 1_943_000}))["revenue"]
+    assert rev.status == "mismatch"
+    assert "gap=-50000" in rev.reason
+
+
+def test_ppe_total_is_checked_against_the_balance_sheet_for_japan_gaap():
+    html = para("(単位：百万円)") + table(["日本", "8"], ["英国", "2"], ["合計", "10"])
+    ok = _tables(geo_zip([(JP_PPE, html)], facts={"PropertyPlantAndEquipment": 10 * MILLION}))["ppe"]
+    bad = _tables(geo_zip([(JP_PPE, html)], facts={"PropertyPlantAndEquipment": 15 * MILLION}))["ppe"]
+    assert (ok.status, ok.total_yen, ok.sales_yen) == ("parsed", 10 * MILLION, None)
+    assert bad.status == "mismatch"
+
+
+def test_per_business_region_tables_are_summed_when_they_match_sales():
+    html = (para("① 小売事業", "(単位：百万円)") + table(["", "日本", "海外", "合計"], ["", "50", "10", "60"])
+            + para("② 卸売事業", "(単位：百万円)") + table(["", "日本", "海外", "合計"], ["", "30", "10", "40"]))
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 100 * MILLION}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value) for r in rev.regions] == [
+        ("日本", 80 * MILLION), ("海外", 20 * MILLION), ("合計", 100 * MILLION),
+    ]
+    short = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 150 * MILLION}))["revenue"]
+    assert short.status == "mismatch"
+
+
+def test_box_drawing_dash_is_zero():
+    html = table(["", "", "", "(単位：千円)"], ["日本", "米国", "その他アジア", "合計"], ["─", "31,384", "─", "31,384"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 31_384_000}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value) for r in rev.regions] == [
+        ("日本", 0), ("米国", 31_384_000), ("その他アジア", 0), ("合計", 31_384_000),
+    ]
+
+
+def test_instance_text_without_html_is_read_from_the_inline_xbrl_document():
+    flat = "(2) 有形固定資産 (単位：百万円) 日本 英国 合計 8,215 1,240 9,455"
+    body = para("(2) 有形固定資産", "(単位：百万円)") + table(["日本", "英国", "合計"], ["8,215", "1,240", "9,455"])
+    htm = ('<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"><body>'
+           f'<ix:nonNumeric name="jpcrp_cor:{JP_PPE}" contextRef="CurrentYearDuration" escape="true">{body}'
+           "</ix:nonNumeric></body></html>")
+    content = geo_zip([(JP_PPE, flat)], facts={"PropertyPlantAndEquipment": 9_455 * MILLION},
+                      extra={"XBRL/PublicDoc/0105000_honbun_ixbrl.htm": htm})
+    ppe = _tables(content)["ppe"]
+    assert ppe.status == "parsed"
+    assert [(r.region_label, r.value) for r in ppe.regions] == [
+        ("日本", 8_215 * MILLION), ("英国", 1_240 * MILLION), ("合計", 9_455 * MILLION),
+    ]
+
+
+def test_insurance_premiums_stay_failed():
+    html = para("(単位：百万円)") + table(
+        ["", "日本", "海外", "合計"], ["正味収入保険料", "260", "83", "343"], ["生命保険料", "105", "1", "106"],
+    )
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 1}))["revenue"]
+    assert (rev.status, rev.reason, rev.regions) == ("failed", "insurance_premiums", ())
+
+
+def test_filing_without_any_geographic_element_and_broken_zip():
+    got = _tables(geo_zip([], facts={"NetSales": 1}))
+    assert {t: (v.status, v.reason) for t, v in got.items()} == {
+        "revenue": ("no_table", "no_geo_element"), "ppe": ("no_table", "no_geo_element"),
+    }
+    broken = _tables(b"not a zip")
+    assert {v.status for v in broken.values()} == {"failed"}
