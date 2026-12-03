@@ -402,12 +402,14 @@ def price_arrays(db: Session, codes: list[str]) -> dict[str, tuple[np.ndarray, n
     return out
 
 
-def _statement_keys(db: Session) -> list[tuple[str, date | None, str | None, str | None, str | None, bool]]:
+def _statement_keys(db: Session, codes: list[str]) \
+        -> list[tuple[str, date | None, str | None, str | None, str | None, bool]]:
     dates: dict[str, date] = {}
     texts: dict[str, str] = {}
     out = []
     for code, disclosed, at, fye, period, revision in db.connection().exec_driver_sql(
-            "SELECT code, disclosed_date, disclosed_time, fiscal_year_end, type_of_period, is_revision FROM statements"):
+            "SELECT code, disclosed_date, disclosed_time, fiscal_year_end, type_of_period, is_revision FROM statements"
+            f" WHERE code IN ({', '.join('?' * len(codes))})", tuple(codes)):
         d = (dates.get(disclosed) or dates.setdefault(disclosed, date.fromisoformat(disclosed))) if disclosed else None
         out.append((texts.setdefault(code, code), d, at and texts.setdefault(at, at),
                     fye and texts.setdefault(fye, fye), period and texts.setdefault(period, period), bool(revision)))
@@ -422,7 +424,19 @@ def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_
     tclose = dict(zip(tp["date"], tp["tclose"]))
     topen = dict(zip(tp["date"], tp["topen"]))
     stuck = no_open_days(db)
-    stmts = _statement_keys(db)
+    codes = sorted(c for (c,) in db.connection().exec_driver_sql("SELECT DISTINCT code FROM statements"))
+    for i in range(0, len(codes), codes_per_chunk):
+        chunk = codes[i:i + codes_per_chunk]
+        stmts, firsts, next_first = _disclosures(db, chunk)
+        rows = _event_rows(db, stmts, price_arrays(db, chunk), firsts, next_first, stuck, tclose, topen)
+        for j in range(0, len(rows), WRITE_CHUNK_SIZE):
+            upsert(db, EarningsEvent, rows[j:j + WRITE_CHUNK_SIZE], commit=True)
+
+
+def _disclosures(db: Session, codes: list[str]) -> tuple[list[tuple[str, date, str | None]],
+                                                          dict[tuple[str, date], str],
+                                                          dict[tuple[str, date], date | None]]:
+    stmts = _statement_keys(db, codes)
     firsts = first_disclosures(stmts)
     times: dict[tuple[str, date], str | None] = {}
     for code, d, t, *_ in stmts:
@@ -437,16 +451,7 @@ def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_
         days = first_days.get(code, [])
         k = bisect_right(days, d)
         next_first[(code, d)] = days[k] if k < len(days) else None
-    by_code: dict[str, list[tuple[str, date, str | None]]] = {}
-    for s in stmts:
-        by_code.setdefault(s[0], []).append(s)
-    codes = sorted(by_code)
-    for i in range(0, len(codes), codes_per_chunk):
-        chunk = codes[i:i + codes_per_chunk]
-        rows = _event_rows(db, [s for c in chunk for s in by_code[c]], price_arrays(db, chunk),
-                           firsts, next_first, stuck, tclose, topen)
-        for j in range(0, len(rows), WRITE_CHUNK_SIZE):
-            upsert(db, EarningsEvent, rows[j:j + WRITE_CHUNK_SIZE], commit=True)
+    return stmts, firsts, next_first
 
 
 def _event_rows(db: Session, stmts: list[tuple[str, date, str | None]],
