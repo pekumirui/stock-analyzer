@@ -88,11 +88,30 @@ def _rs_raw(close: np.ndarray) -> np.ndarray:
     return (r[63] * 0.4 + r[126] * 0.2 + r[189] * 0.2 + r[252] * 0.2) * 100
 
 
-def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) \
-        -> tuple[dict[str, tuple[np.ndarray, np.ndarray]], list[date]]:
-    def rank_day(s: pd.Series) -> pd.Series:
-        pct = s.rank(pct=True, method="average")
-        return np.ceil(pct * 99).clip(1, 99)
+def _rank_by_day(day: np.ndarray, value: np.ndarray) -> np.ndarray:
+    order = np.lexsort((value, day))
+    d, v = day[order], value[order]
+    valid = ~np.isnan(v)
+    starts = np.r_[0, np.flatnonzero(d[1:] != d[:-1]) + 1]
+    sizes = np.diff(np.r_[starts, len(d)])
+    first = np.repeat(starts, sizes)
+    counts = np.repeat(np.add.reduceat(valid.astype(np.int64), starts), sizes)
+    pos = np.arange(len(d)) - first
+    tie = np.r_[True, (d[1:] != d[:-1]) | (v[1:] != v[:-1])]
+    tie_start = np.flatnonzero(tie)
+    tie_len = np.diff(np.r_[tie_start, len(d)])
+    avg = np.repeat((pos[tie_start] + pos[tie_start + tie_len - 1] + 2) / 2, tie_len)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rank = np.where(valid, np.ceil(avg / counts * 99).clip(1, 99), np.nan)
+    out = np.empty_like(rank)
+    out[order] = rank
+    return out
+
+
+RankTable = tuple[dict[str, tuple[int, int]], np.ndarray, np.ndarray]
+
+
+def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[RankTable, list[date]]:
     codes, days, raws, since, seen = [], [], [], None, set()
     for chunk in chunks:
         rows_of = db.connection().exec_driver_sql(
@@ -110,19 +129,15 @@ def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) \
             days.append(ordinals)
             raws.append(_rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close)))
     if not codes:
-        return {}, []
-    lengths = [len(x) for x in days]
-    frame = pd.DataFrame({"code": np.repeat(np.arange(len(codes), dtype=np.int32), lengths),
-                          "day": np.concatenate(days), "rs_raw": np.concatenate(raws)})
+        return ({}, np.empty(0, np.int32), np.empty(0)), []
+    cut = [int(np.searchsorted(d, since)) for d in days]
+    day = np.concatenate([d[i:] for d, i in zip(days, cut)])
+    raw = np.concatenate([r[i:] for r, i in zip(raws, cut)])
+    ends = np.cumsum([len(d) - i for d, i in zip(days, cut)])
     del days, raws
-    frame = frame[frame["day"] >= since]
-    rank = frame.groupby("day")["rs_raw"].transform(rank_day).to_numpy(copy=True)
-    rank[frame["rs_raw"].isna().to_numpy()] = np.nan
-    bounds = np.flatnonzero(np.diff(frame["code"].to_numpy())) + 1
-    day = frame["day"].to_numpy()
-    owners = frame["code"].to_numpy()[np.r_[0, bounds]]
-    ranks = {codes[i]: (d, r) for i, d, r in zip(owners, np.split(day, bounds), np.split(rank, bounds))}
-    return ranks, [date.fromordinal(d) for d in sorted(seen)]
+    spans = {code: (int(hi - n), int(hi)) for code, hi, n in
+             zip(codes, ends, np.diff(np.r_[0, ends])) if n}
+    return (spans, day, _rank_by_day(day, raw)), [date.fromordinal(d) for d in sorted(seen)]
 
 
 def compute_indicators(
@@ -161,19 +176,21 @@ def _drop_indicator_codes(db: Session, keep: set[str], chunk_size: int) -> None:
         db.commit()
 
 
-def _rank_column(df: pd.DataFrame, ranks: dict[str, tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
+def _rank_column(df: pd.DataFrame, ranks: RankTable) -> np.ndarray:
+    spans, rank_days, rank_values = ranks
     out = np.full(len(df), np.nan)
     days = np.fromiter((x.toordinal() for x in df["date"]), dtype=np.int32, count=len(df))
     codes = df["code"].to_numpy()
     bounds = np.r_[0, np.flatnonzero(codes[1:] != codes[:-1]) + 1, len(df)]
     for lo, hi in zip(bounds[:-1], bounds[1:]):
-        hit = ranks.get(codes[lo])
-        if hit is None:
+        span = spans.get(codes[lo])
+        if span is None:
             continue
-        pos = np.searchsorted(hit[0], days[lo:hi])
-        ok = pos < len(hit[0])
-        ok[ok] = hit[0][pos[ok]] == days[lo:hi][ok]
-        out[lo:hi][ok] = hit[1][pos[ok]]
+        have = rank_days[span[0]:span[1]]
+        pos = np.searchsorted(have, days[lo:hi])
+        ok = pos < len(have)
+        ok[ok] = have[pos[ok]] == days[lo:hi][ok]
+        out[lo:hi][ok] = rank_values[span[0]:span[1]][pos[ok]]
     return out
 
 

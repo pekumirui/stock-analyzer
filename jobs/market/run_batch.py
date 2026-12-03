@@ -1,4 +1,6 @@
 import argparse
+import ctypes
+import ctypes.util
 import sys
 from datetime import date
 from pathlib import Path
@@ -11,8 +13,18 @@ from app.market.adjust import readjust
 from app.market.earnings_schedule import sync
 from app.market.price_gap import report_price_gap
 
+GLIBC_M_MMAP_THRESHOLD = -3
+
+
+def map_large_arrays_outside_heap() -> None:
+    libc = ctypes.util.find_library("c")
+    mallopt = getattr(ctypes.CDLL(libc), "mallopt", None) if libc else None
+    if mallopt is not None:
+        mallopt(GLIBC_M_MMAP_THRESHOLD, 128 * 1024)
+
 
 def main():
+    map_large_arrays_outside_heap()
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", help="取得日 YYYY-MM-DD (省略時は今日)")
     ap.add_argument("--backfill", type=int, help="年数を指定して初回バックフィル")
