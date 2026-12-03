@@ -32,7 +32,7 @@ def rs_universe_codes(db: Session) -> set[str] | None:
 
 PRICE_COLUMNS = ("adj_close", "close", "adj_volume", "volume", "adj_open", "open",
                  "adj_high", "high", "adj_low", "low")
-INDICATOR_CODES_PER_CHUNK = 100
+INDICATOR_CODES_PER_CHUNK = 50
 
 
 def price_frame(db: Session, codes: list[str] | None = None) -> pd.DataFrame:
@@ -100,36 +100,51 @@ def _rank_by_day(day: np.ndarray, value: np.ndarray) -> np.ndarray:
 RankTable = tuple[dict[str, tuple[int, int]], np.ndarray, np.ndarray]
 
 
+_PRICED = "(adj_close IS NOT NULL OR close IS NOT NULL)"
+
+
+def _ranked_since(db: Session, chunks: list[list[str]], ranked_rows: int) -> int | None:
+    since = None
+    for chunk in chunks:
+        first = db.connection().exec_driver_sql(
+            "SELECT min(CAST(julianday(COALESCE("
+            f"(SELECT date FROM daily_prices p WHERE p.code = u.code AND {_PRICED} ORDER BY date DESC LIMIT 1 OFFSET ?),"
+            f" (SELECT min(date) FROM daily_prices p WHERE p.code = u.code AND {_PRICED}))) - 1721424.5 AS INTEGER))"
+            f" FROM (SELECT DISTINCT code FROM daily_prices WHERE code IN ({', '.join('?' * len(chunk))})) u",
+            (ranked_rows - 1, *chunk)).scalar()
+        if first is not None:
+            since = first if since is None else min(since, first)
+    return since
+
+
 def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[RankTable, list[date]]:
-    codes, lengths, day_parts, raw_parts, since, seen = [], [], [], [], None, set()
+    since = _ranked_since(db, chunks, ranked_rows)
+    codes, lengths, day_parts, raw_parts, seen = [], [], [], [], set()
     for chunk in chunks:
         rows_of = db.connection().exec_driver_sql(
             "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), adj_close, close FROM daily_prices"
             f" WHERE code IN ({', '.join('?' * len(chunk))})"
-            " AND (adj_close IS NOT NULL OR close IS NOT NULL) ORDER BY code, date", tuple(chunk))
+            f" AND {_PRICED} ORDER BY code, date", tuple(chunk))
         days, raws = [], []
         for code, rows in groupby(rows_of, key=lambda r: r[0]):
             _, d, adj_close, close = zip(*rows)
             ordinals = np.array(d, dtype=np.int32)
             seen.update(d)
             adj_close = np.array(adj_close, dtype=float)
-            tail = ordinals[-ranked_rows:]
-            since = tail[0] if since is None else min(since, tail[0])
+            ranked = ordinals >= since
             codes.append(code)
-            lengths.append(len(ordinals))
-            days.append(ordinals)
-            raws.append(_rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close)))
+            lengths.append(int(ranked.sum()))
+            days.append(ordinals[ranked])
+            raws.append(_rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close))[ranked])
         if days:
             day_parts.append(np.concatenate(days))
             raw_parts.append(np.concatenate(raws))
         del days, raws
     if not codes:
         return ({}, np.empty(0, np.int32), np.empty(0)), []
-    starts = np.cumsum(lengths) - lengths
-    kept = np.add.reduceat(np.concatenate([d >= since for d in day_parts]).astype(np.int64), starts)
-    day = np.concatenate([d[d >= since] for d in day_parts])
-    raw = np.concatenate([r[d >= since] for d, r in zip(day_parts, raw_parts)])
+    day, raw = np.concatenate(day_parts), np.concatenate(raw_parts)
     del day_parts, raw_parts
+    kept = np.array(lengths)
     ends = np.cumsum(kept)
     spans = {code: (int(hi - n), int(hi)) for code, hi, n in zip(codes, ends, kept) if n}
     return (spans, day, _rank_by_day(day, raw)), [date.fromordinal(d) for d in sorted(seen)]
