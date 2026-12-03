@@ -1,6 +1,7 @@
 import json
 from bisect import bisect_right
 from collections import defaultdict
+from itertools import groupby
 from datetime import date, datetime, timedelta
 from math import log
 
@@ -29,64 +30,171 @@ def rs_universe_codes(db: Session) -> set[str] | None:
         Stock.product_category.in_(RS_PRODUCT_CATEGORIES)).all()}
 
 
-def price_frame(db: Session) -> pd.DataFrame:
-    q = select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_close,
-               DailyPrice.close, DailyPrice.adj_volume, DailyPrice.volume,
-               DailyPrice.adj_open, DailyPrice.open, DailyPrice.adj_high, DailyPrice.high,
-               DailyPrice.adj_low, DailyPrice.low) \
-        .order_by(DailyPrice.code, DailyPrice.date)
-    shared: dict = {}
+PRICE_COLUMNS = ("adj_close", "close", "adj_volume", "volume", "adj_high", "high", "adj_low", "low")
+INDICATOR_CODES_PER_CHUNK = 10
+EVENT_CODES_PER_CHUNK = 500
+UNRANKED = 0
+
+
+def price_frame(db: Session, codes: list[str] | None = None) -> pd.DataFrame:
+    sql = f"SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), {', '.join(PRICE_COLUMNS)} FROM daily_prices"
+    if codes is not None:
+        sql += f" WHERE code IN ({', '.join('?' * len(codes))})"
+    cur = db.connection().exec_driver_sql(sql + " ORDER BY code, date", tuple(codes or ()))
+    names: dict[str, str] = {}
+    days: dict[int, date] = {}
     parts = []
-    for rows in db.execute(q).yield_per(200_000).partitions():
-        code, d, adj_close, close, adj_volume, volume, adj_open, open_, \
-            adj_high, high, adj_low, low = zip(*rows)
-        parts.append(pd.DataFrame({
-            "code": [shared.setdefault(x, x) for x in code],
-            "date": [shared.setdefault(x, x) for x in d],
-            "adj_close": np.array(adj_close, dtype=float),
-            "close": np.array(close, dtype=float),
-            "adj_volume": np.array(adj_volume, dtype=float),
-            "volume": np.array(volume, dtype=float),
-            "adj_open": np.array(adj_open, dtype=float),
-            "open": np.array(open_, dtype=float),
-            "adj_high": np.array(adj_high, dtype=float),
-            "high": np.array(high, dtype=float),
-            "adj_low": np.array(adj_low, dtype=float),
-            "low": np.array(low, dtype=float),
-        }))
-        del rows, code, d, adj_close, close, adj_volume, volume, adj_open, open_, \
-            adj_high, high, adj_low, low
+    while rows := cur.fetchmany(20_000):
+        cols = list(zip(*rows))
+        part = {"code": [names.setdefault(x, x) for x in cols[0]],
+                "date": [days.get(x) or days.setdefault(x, date.fromordinal(x)) for x in cols[1]]}
+        for name, col in zip(PRICE_COLUMNS, cols[2:]):
+            part[name] = np.array(col, dtype=float)
+        parts.append(pd.DataFrame(part))
+        del rows, cols, part
     if not parts:
         return pd.DataFrame(columns=["code", "date", "adj_close", "close", "adj_volume", "volume",
-                                     "adj_open", "open", "adj_high", "adj_low"])
+                                     "adj_high", "adj_low"])
     df = pd.concat(parts, ignore_index=True)
     del parts
     df["adj_close"] = df["adj_close"].fillna(df["close"])
     df["volume"] = df["adj_volume"].fillna(df["volume"])
-    df["adj_open"] = df["adj_open"].fillna(df["open"])
     df["adj_high"] = df["adj_high"].fillna(df["high"])
     df["adj_low"] = df["adj_low"].fillna(df["low"])
     df = df.drop(columns=["high", "low"])
     return df.dropna(subset=["adj_close"])
 
 
+def indicator_codes(db: Session) -> list[str]:
+    priced = sorted(c for (c,) in db.query(DailyPrice.code).distinct().all())
+    universe = rs_universe_codes(db)
+    return priced if universe is None else [c for c in priced if c in universe]
+
+
+def _rs_raw(close: np.ndarray) -> np.ndarray:
+    r = {}
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for n in (63, 126, 189, 252):
+            r[n] = np.full(len(close), np.nan)
+            r[n][n:] = close[n:] / close[:-n] - 1
+    return (r[63] * 0.4 + r[126] * 0.2 + r[189] * 0.2 + r[252] * 0.2) * 100
+
+
+def _rank_by_day(day: np.ndarray, value: np.ndarray) -> np.ndarray:
+    out = np.full(len(day), UNRANKED, dtype=np.uint8)
+    for d in np.unique(day):
+        idx = np.flatnonzero(day == d)
+        pct = pd.Series(value[idx]).rank(pct=True, method="average").to_numpy()
+        out[idx] = np.nan_to_num(np.ceil(pct * 99).clip(1, 99), nan=UNRANKED)
+    return out
+
+
+RankTable = tuple[dict[str, tuple[int, int]], np.ndarray, np.ndarray]
+
+
+_PRICED = "(adj_close IS NOT NULL OR close IS NOT NULL)"
+
+
+def _ranked_since(db: Session, chunks: list[list[str]], ranked_rows: int) -> int | None:
+    since = None
+    for chunk in chunks:
+        first = db.connection().exec_driver_sql(
+            "SELECT min(CAST(julianday(COALESCE("
+            f"(SELECT date FROM daily_prices p WHERE p.code = u.code AND {_PRICED} ORDER BY date DESC LIMIT 1 OFFSET ?),"
+            f" (SELECT min(date) FROM daily_prices p WHERE p.code = u.code AND {_PRICED}))) - 1721424.5 AS INTEGER))"
+            f" FROM (SELECT DISTINCT code FROM daily_prices WHERE code IN ({', '.join('?' * len(chunk))})) u",
+            (ranked_rows - 1, *chunk)).scalar()
+        if first is not None:
+            since = first if since is None else min(since, first)
+    return since
+
+
+def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[RankTable, list[date]]:
+    since = _ranked_since(db, chunks, ranked_rows)
+    if since is None:
+        return ({}, np.empty(0, np.int32), np.empty(0, np.uint8)), []
+    since_day = date.fromordinal(since).isoformat()
+    total = sum(db.connection().exec_driver_sql(
+        f"SELECT count(*) FROM daily_prices WHERE code IN ({', '.join('?' * len(chunk))})"
+        f" AND {_PRICED} AND date >= ?", (*chunk, since_day)).scalar() for chunk in chunks)
+    day, raw = np.empty(total, np.int32), np.empty(total)
+    spans, at, seen = {}, 0, set()
+    for chunk in chunks:
+        rows_of = db.connection().exec_driver_sql(
+            "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), adj_close, close FROM daily_prices"
+            f" WHERE code IN ({', '.join('?' * len(chunk))})"
+            f" AND {_PRICED} ORDER BY code, date", tuple(chunk))
+        for code, rows in groupby(rows_of, key=lambda r: r[0]):
+            _, d, adj_close, close = zip(*rows)
+            ordinals = np.array(d, dtype=np.int32)
+            seen.update(d)
+            adj_close = np.array(adj_close, dtype=float)
+            ranked = ordinals >= since
+            n = int(ranked.sum())
+            day[at:at + n] = ordinals[ranked]
+            raw[at:at + n] = _rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close))[ranked]
+            if n:
+                spans[code] = (at, at + n)
+            at += n
+    return (spans, day, _rank_by_day(day, raw)), [date.fromordinal(d) for d in sorted(seen)]
+
+
 def compute_indicators(
     db: Session,
     keep_days: int = 400,
-    px: pd.DataFrame | None = None,
     chunk_size: int = WRITE_CHUNK_SIZE,
+    codes_per_chunk: int = INDICATOR_CODES_PER_CHUNK,
 ):
-    df = price_frame(db) if px is None else px
-    if df.empty:
+    codes = indicator_codes(db)
+    if not codes:
         return
-    universe = rs_universe_codes(db)
-    if universe is not None:
-        df = df[df["code"].isin(universe)]
+    chunks = [codes[i:i + codes_per_chunk] for i in range(0, len(codes), codes_per_chunk)]
+    ranks, dates = _rs_ranks(db, chunks, keep_days + P["stage3_lookback"])
+    if not dates:
+        return
+    cutoff = dates[-keep_days] if len(dates) > keep_days else dates[0]
+    for chunk in chunks:
+        df = price_frame(db, chunk)
         if df.empty:
-            return
-    elif px is not None:
-        df = df.copy()
+            out = pd.DataFrame(columns=["code", "date", *_IND_VALUE_COLS])
+        else:
+            df["rs_rank"] = _rank_column(df, ranks)
+            out = _indicator_rows(df)
+            out = out[out["date"] >= cutoff].reset_index(drop=True)
+        del df
+        sync_indicators(db, out, chunk_size=chunk_size, codes=chunk)
+    del ranks
+    _drop_indicator_codes(db, set(codes), chunk_size)
 
+
+def _drop_indicator_codes(db: Session, keep: set[str], chunk_size: int) -> None:
+    stale = sorted({c for (c,) in db.query(Indicator.code).distinct().all()} - keep)
+    for i in range(0, len(stale), 500):
+        db.query(Indicator).filter(Indicator.code.in_(stale[i:i + 500])) \
+            .delete(synchronize_session=False)
+        db.commit()
+
+
+def _rank_column(df: pd.DataFrame, ranks: RankTable) -> np.ndarray:
+    spans, rank_days, rank_values = ranks
+    out = np.full(len(df), np.nan)
+    days = np.fromiter((x.toordinal() for x in df["date"]), dtype=np.int32, count=len(df))
+    codes = df["code"].to_numpy()
+    bounds = np.r_[0, np.flatnonzero(codes[1:] != codes[:-1]) + 1, len(df)]
+    for lo, hi in zip(bounds[:-1], bounds[1:]):
+        span = spans.get(codes[lo])
+        if span is None:
+            continue
+        have = rank_days[span[0]:span[1]]
+        pos = np.searchsorted(have, days[lo:hi])
+        ok = pos < len(have)
+        ok[ok] = have[pos[ok]] == days[lo:hi][ok]
+        out[lo:hi][ok] = rank_values[span[0]:span[1]][pos[ok]]
+    out[out == UNRANKED] = np.nan
+    return out
+
+
+def _indicator_rows(df: pd.DataFrame) -> pd.DataFrame:
     g = df.groupby("code", group_keys=False)
     df["ma50"] = g["adj_close"].transform(lambda s: s.rolling(50).mean())
     df["ma150"] = g["adj_close"].transform(lambda s: s.rolling(150).mean())
@@ -95,15 +203,7 @@ def compute_indicators(
     df["high_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).max())
     df["low_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).min())
     df["avg_volume_50"] = g["volume"].transform(lambda s: s.rolling(50).mean())
-    for n in (63, 126, 189, 252):
-        df[f"r{n}"] = g["adj_close"].transform(lambda s, n=n: s / s.shift(n) - 1)
-    df["rs_raw"] = (df["r63"] * 0.4 + df["r126"] * 0.2 + df["r189"] * 0.2 + df["r252"] * 0.2) * 100
-
-    def rank_day(s: pd.Series) -> pd.Series:
-        pct = s.rank(pct=True, method="average")
-        return np.ceil(pct * 99).clip(1, 99)
-    df["rs_rank"] = df.groupby("date")["rs_raw"].transform(rank_day)
-    df.loc[df["rs_raw"].isna(), "rs_rank"] = np.nan
+    df["rs_raw"] = g["adj_close"].transform(lambda s: _rs_raw(s.to_numpy()))
 
     in_band = ((df["adj_close"] >= df["ma200"] * (1 - P["stage1_band"])) &
                (df["adj_close"] <= df["ma200"] * (1 + P["stage1_band"]))).astype(float)
@@ -158,23 +258,23 @@ def compute_indicators(
     )
     df["stage"] = np.select([stage2, stage4, stage3, stage1], [2, 4, 3, 1], default=np.nan)
 
-    cutoff = sorted(df["date"].unique())[-keep_days] if df["date"].nunique() > keep_days else df["date"].min()
-    out = df[df["date"] >= cutoff]
     cols = ["code", "date", "adj_close", "ma50", "ma150", "ma200", "ma200_slope_1m",
             "high_52w", "low_52w", "rs_raw", "rs_rank", "stage", "avg_volume_50"]
-    out = out[cols].rename(columns={"adj_close": "close"})
-    sync_indicators(db, out, chunk_size=chunk_size)
+    return df[cols].rename(columns={"adj_close": "close"})
 
 
 _IND_VALUE_COLS = ["close", "ma50", "ma150", "ma200", "ma200_slope_1m", "high_52w", "low_52w",
                    "rs_raw", "rs_rank", "stage", "avg_volume_50"]
 
 
-def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUNK_SIZE) -> None:
+def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUNK_SIZE,
+                    codes: list[str] | None = None) -> None:
     db.commit()
+    sql = f"SELECT code, date, {', '.join(_IND_VALUE_COLS)} FROM indicators"
+    if codes is not None:
+        sql += f" WHERE code IN ({', '.join('?' * len(codes))})"
     cur = pd.DataFrame(
-        db.connection().exec_driver_sql(
-            f"SELECT code, date, {', '.join(_IND_VALUE_COLS)} FROM indicators").fetchall(),
+        db.connection().exec_driver_sql(sql, tuple(codes or ())).fetchall(),
         columns=["code", "date", *_IND_VALUE_COLS],
     )
     db.commit()
@@ -205,11 +305,19 @@ def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUN
 
 
 def no_open_days(db: Session) -> set[tuple[str, date]]:
-    one_price = (DailyPrice.open == DailyPrice.high) & (DailyPrice.high == DailyPrice.low) \
-        & (DailyPrice.low == DailyPrice.close)
-    cand = db.query(DailyPrice.code, DailyPrice.date, DailyPrice.close, DailyPrice.adj_factor,
-                    DailyPrice.upper_limit, DailyPrice.lower_limit).filter(one_price).all()
-    need_prev = [(c, d) for c, d, _, _, ul, ll in cand if ul is None and ll is None]
+    one_price = db.connection().exec_driver_sql(
+        "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), close, adj_factor, upper_limit, lower_limit"
+        " FROM daily_prices WHERE open = high AND high = low AND low = close")
+    by_ordinal: dict[int, date] = {}
+    out, cand = set(), []
+    for code, ordinal, close, factor, ul, ll in one_price:
+        d = by_ordinal.get(ordinal) or by_ordinal.setdefault(ordinal, date.fromordinal(ordinal))
+        if ul is not None or ll is not None:
+            if ul or ll:
+                out.add((code, d))
+        else:
+            cand.append((code, d, close, factor))
+    need_prev = [(c, d) for c, d, _, _ in cand]
     prev: dict[tuple[str, date], float] = {}
     for code in {c for c, _ in need_prev}:
         days = sorted(d for c, d in need_prev if c == code)
@@ -222,14 +330,9 @@ def no_open_days(db: Session) -> set[tuple[str, date]]:
             i = int(np.searchsorted(ds, d)) - 1
             if i >= 0:
                 prev[(code, d)] = rows[i][1]
-    out = set()
-    for code, d, close, factor, ul, ll in cand:
-        if ul is not None or ll is not None:
-            hit = bool(ul) or bool(ll)
-        else:
-            p = prev.get((code, d))
-            hit = at_limit(p * (factor or 1.0) if p else None, close)
-        if hit:
+    for code, d, close, factor in cand:
+        p = prev.get((code, d))
+        if at_limit(p * (factor or 1.0) if p else None, close):
             out.add((code, d))
     return out
 
@@ -282,17 +385,58 @@ def bar_target(hm: str) -> str:
     return f"{datetime.strptime(hm, '%H:%M') + timedelta(minutes=1):%H:%M}"
 
 
-def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
-    px = price_frame(db) if px is None else px
+def price_arrays(db: Session, codes: list[str]) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    rows_of = db.connection().exec_driver_sql(
+        "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), adj_open, open, adj_close, close"
+        f" FROM daily_prices WHERE code IN ({', '.join('?' * len(codes))}) AND {_PRICED} ORDER BY code, date",
+        tuple(codes))
+    days: dict[int, date] = {}
+    out = {}
+    for code, rows in groupby(rows_of, key=lambda r: r[0]):
+        _, ordinals, adj_open, open_, adj_close, close = zip(*rows)
+        adj_open, open_ = np.array(adj_open, dtype=float), np.array(open_, dtype=float)
+        adj_close, close = np.array(adj_close, dtype=float), np.array(close, dtype=float)
+        dates = np.array([days.get(x) or days.setdefault(x, date.fromordinal(x)) for x in ordinals], dtype=object)
+        out[code] = (dates, np.where(np.isnan(adj_open), open_, adj_open),
+                     np.where(np.isnan(adj_close), close, adj_close), close)
+    return out
+
+
+def _statement_keys(db: Session, codes: list[str]) \
+        -> list[tuple[str, date | None, str | None, str | None, str | None, bool]]:
+    dates: dict[str, date] = {}
+    texts: dict[str, str] = {}
+    out = []
+    for code, disclosed, at, fye, period, revision in db.connection().exec_driver_sql(
+            "SELECT code, disclosed_date, disclosed_time, fiscal_year_end, type_of_period, is_revision FROM statements"
+            f" WHERE code IN ({', '.join('?' * len(codes))})", tuple(codes)):
+        d = (dates.get(disclosed) or dates.setdefault(disclosed, date.fromisoformat(disclosed))) if disclosed else None
+        out.append((texts.setdefault(code, code), d, at and texts.setdefault(at, at),
+                    fye and texts.setdefault(fye, fye), period and texts.setdefault(period, period), bool(revision)))
+    return out
+
+
+def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_CHUNK):
     tp = pd.DataFrame(db.query(Topix.date, Topix.open, Topix.close).all(),
                       columns=["date", "topen", "tclose"]).sort_values("date")
-    if px.empty or tp.empty:
+    if tp.empty:
         return
     tclose = dict(zip(tp["date"], tp["tclose"]))
     topen = dict(zip(tp["date"], tp["topen"]))
     stuck = no_open_days(db)
-    stmts = db.query(Statement.code, Statement.disclosed_date, Statement.disclosed_time,
-                     Statement.fiscal_year_end, Statement.type_of_period, Statement.is_revision).all()
+    codes = sorted(c for (c,) in db.connection().exec_driver_sql("SELECT DISTINCT code FROM statements"))
+    for i in range(0, len(codes), codes_per_chunk):
+        chunk = codes[i:i + codes_per_chunk]
+        stmts, firsts, next_first = _disclosures(db, chunk)
+        rows = _event_rows(db, stmts, price_arrays(db, chunk), firsts, next_first, stuck, tclose, topen)
+        for j in range(0, len(rows), WRITE_CHUNK_SIZE):
+            upsert(db, EarningsEvent, rows[j:j + WRITE_CHUNK_SIZE], commit=True)
+
+
+def _disclosures(db: Session, codes: list[str]) -> tuple[list[tuple[str, date, str | None]],
+                                                          dict[tuple[str, date], str],
+                                                          dict[tuple[str, date], date | None]]:
+    stmts = _statement_keys(db, codes)
     firsts = first_disclosures(stmts)
     times: dict[tuple[str, date], str | None] = {}
     for code, d, t, *_ in stmts:
@@ -307,11 +451,13 @@ def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
         days = first_days.get(code, [])
         k = bisect_right(days, d)
         next_first[(code, d)] = days[k] if k < len(days) else None
+    return stmts, firsts, next_first
 
-    px_by_code = {c: (g["date"].to_numpy(), g["adj_open"].to_numpy(), g["adj_close"].to_numpy(),
-                      g["close"].to_numpy())
-                  for c, g in px.groupby("code")}
 
+def _event_rows(db: Session, stmts: list[tuple[str, date, str | None]],
+                px_by_code: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]],
+                firsts: dict[tuple[str, date], str], next_first: dict[tuple[str, date], date | None],
+                stuck: set[tuple[str, date]], tclose: dict, topen: dict) -> list[dict]:
     intraday, prev_close, hms = set(), {}, {}
     for code, ddate, dtime in stmts:
         arr = px_by_code.get(code)
@@ -396,9 +542,7 @@ def compute_earnings_events(db: Session, px: pd.DataFrame | None = None):
             rec["return_to_next"] = round(r * 100, 2)
             rec["alpha_to_next"] = round((r - tr) * 100, 2)
         rows.append(rec)
-    if rows:
-        for i in range(0, len(rows), WRITE_CHUNK_SIZE):
-            upsert(db, EarningsEvent, rows[i:i + WRITE_CHUNK_SIZE], commit=True)
+    return rows
 
 
 def indicators_current(db: Session) -> bool:
