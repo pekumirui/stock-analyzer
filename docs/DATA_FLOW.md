@@ -74,4 +74,5 @@
 
 - `daily_prices__old`
 - `dbstat`
+- `json_each`
 - `xbrl_financials__old`
