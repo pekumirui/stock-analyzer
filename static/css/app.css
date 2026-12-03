@@ -114,7 +114,7 @@
   #st-news td.t { white-space:normal; min-width:12em; }
   .st-detail-bar { justify-content:space-between; }
   #st-news-head { margin:6px 0; }
-  :is(#st-fs-meta,#st-seg-meta) { font-size:12px; margin-left:auto; white-space:nowrap; }
+  :is(#st-fs-meta,#st-seg-meta,#st-geo-meta) { font-size:12px; margin-left:auto; white-space:nowrap; }
   #st-fs-legend { font-size:12px; margin:0; }
   :is(#st-sub-financials,#st-sub-segments) .fs-stmt { margin-bottom:8px; }
   :is(#st-sub-financials,#st-sub-segments) .fs-stmt .ftab { flex:1 1 0; padding:7px 8px; font-size:14px; }
@@ -127,15 +127,15 @@
   #st-fs-legend .qb { margin-right:3px; }
   #st-fs-legend .qb.fs-fill { float:none; }
   #st-fs-legend .fs-lg { margin-right:12px; }
-  :is(#st-fs-chart,#st-seg-chart) { margin:8px 0 12px; }
-  :is(#st-fs-chart,#st-seg-chart) .fsc-plot { position:relative; width:100%; max-width:960px; }
-  :is(#st-fs-chart,#st-seg-chart) .fsc-plot svg { display:block; width:100%; height:auto; touch-action:pan-y; }
-  :is(#st-fs-chart,#st-seg-chart) .fsc-tip { position:absolute; top:8px; background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:6px 8px; font-size:12px; box-shadow:0 2px 8px rgba(0,0,0,.12); pointer-events:none; white-space:nowrap; z-index:2; }
-  :is(#st-fs-chart,#st-seg-chart) .fsc-tip-rows { display:grid; grid-template-columns:auto auto; gap:1px 10px; margin-top:3px; }
-  :is(#st-fs-chart,#st-seg-chart) .fsc-tip .num { text-align:right; font-variant-numeric:tabular-nums; }
-  :is(#st-fs-chart,#st-seg-chart) i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:middle; }
-  :is(#st-fs-chart,#st-seg-chart) .fsc-legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; margin-top:4px; }
-  :is(#st-fs-chart,#st-seg-chart) .fsc-legend label { display:inline-flex; align-items:center; gap:3px; cursor:pointer; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) { margin:8px 0 12px; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) .fsc-plot { position:relative; width:100%; max-width:960px; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) .fsc-plot svg { display:block; width:100%; height:auto; touch-action:pan-y; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) .fsc-tip { position:absolute; top:8px; background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:6px 8px; font-size:12px; box-shadow:0 2px 8px rgba(0,0,0,.12); pointer-events:none; white-space:nowrap; z-index:2; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) .fsc-tip-rows { display:grid; grid-template-columns:auto auto; gap:1px 10px; margin-top:3px; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) .fsc-tip .num { text-align:right; font-variant-numeric:tabular-nums; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:middle; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) .fsc-legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; margin-top:4px; }
+  :is(#st-fs-chart,#st-seg-chart,#st-geo-chart) .fsc-legend label { display:inline-flex; align-items:center; gap:3px; cursor:pointer; }
   :is(#st-sub-financials,#st-sub-segments) .fs { width:auto; }
   :is(#st-sub-financials,#st-sub-segments) .fs-earlier { margin:14px 0 4px; }
   :is(#st-sub-financials,#st-sub-segments) .fs th:first-child { position:sticky; left:0; z-index:3; }
@@ -169,6 +169,8 @@
   #st-sub-segments .seg-share td.l { white-space:normal; }
   #st-sub-segments .seg-c { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:middle; }
   #st-sub-segments .ftab:disabled { opacity:.4; cursor:default; }
+  #st-sub-segments .qb-geo { color:#9a3412; background:#ffedd5; font-weight:600; }
+  #st-geo-note { margin:6px 0 0; font-size:12px; }
   .qb.fs-fill { float:left; color:#c2410c; margin:1px 6px 0 0; }
   .qb.fs-basis { color:#475569; background:#e2e8f0; margin-left:3px; }
   :is(#st-sub-financials,#st-sub-segments) .fs-view[hidden] { display:none; }
