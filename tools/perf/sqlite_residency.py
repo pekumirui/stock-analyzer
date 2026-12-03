@@ -13,17 +13,19 @@ def resident(path):
     size = os.path.getsize(path)
     if not size:
         return size, 0
-    with open(path, "rb") as f:
-        m = mmap.mmap(f.fileno(), size, prot=mmap.PROT_READ)
+    libc.mmap.restype = ctypes.c_void_p
+    libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+    libc.munmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        base = libc.mmap(None, size, mmap.PROT_READ, mmap.MAP_SHARED, fd, 0)
         n = (size + PAGE - 1) // PAGE
         vec = (ctypes.c_ubyte * n)()
-        addr = ctypes.c_void_p.from_buffer(ctypes.c_char.from_buffer(m)) if False else None
-        buf = (ctypes.c_char * size).from_buffer_copy(b"") if False else None
-        base = ctypes.addressof(ctypes.c_char.from_buffer(m))
         rc = libc.mincore(ctypes.c_void_p(base), ctypes.c_size_t(size), vec)
         hit = sum(v & 1 for v in vec) if rc == 0 else -1
-        del base
-        m.close()
+        libc.munmap(ctypes.c_void_p(base), size)
+    finally:
+        os.close(fd)
     return size, hit * PAGE
 
 
