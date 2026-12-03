@@ -90,29 +90,50 @@ def _returns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[pd.Series, list[date]]:
+def _rs_raw(close: np.ndarray) -> np.ndarray:
+    r = {}
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for n in (63, 126, 189, 252):
+            r[n] = np.full(len(close), np.nan)
+            r[n][n:] = close[n:] / close[:-n] - 1
+    return (r[63] * 0.4 + r[126] * 0.2 + r[189] * 0.2 + r[252] * 0.2) * 100
+
+
+def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) \
+        -> tuple[dict[str, tuple[np.ndarray, np.ndarray]], list[date]]:
     def rank_day(s: pd.Series) -> pd.Series:
         pct = s.rank(pct=True, method="average")
         return np.ceil(pct * 99).clip(1, 99)
-    parts, since, dates = [], None, set()
-    for codes in chunks:
-        df = _returns(price_frame(db, codes))
-        if df.empty:
-            continue
-        dates.update(df["date"].unique())
-        start = df.groupby("code").tail(ranked_rows)["date"].min()
-        since = start if since is None else min(since, start)
-        parts.append(df[["code", "date", "rs_raw"]])
-        del df
-    if not parts:
-        return pd.Series(dtype=float, index=pd.MultiIndex.from_arrays([[], []])), []
-    raw = pd.concat(parts, ignore_index=True)
-    del parts
-    raw = raw[raw["date"] >= since]
-    rank = raw.groupby("date")["rs_raw"].transform(rank_day)
-    rank[raw["rs_raw"].isna()] = np.nan
-    ranks = pd.Series(rank.to_numpy(), index=pd.MultiIndex.from_arrays([raw["code"], raw["date"]]))
-    return ranks, sorted(dates)
+    codes, days, raws, since, seen = [], [], [], None, set()
+    for chunk in chunks:
+        q = select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_close, DailyPrice.close) \
+            .where(DailyPrice.code.in_(chunk)) \
+            .where((DailyPrice.adj_close.isnot(None)) | (DailyPrice.close.isnot(None))) \
+            .order_by(DailyPrice.code, DailyPrice.date)
+        for code, rows in groupby(db.execute(q), key=lambda r: r[0]):
+            _, d, adj_close, close = zip(*rows)
+            ordinals = np.fromiter((x.toordinal() for x in d), dtype=np.int32, count=len(d))
+            seen.update(d)
+            adj_close = np.array(adj_close, dtype=float)
+            tail = ordinals[-ranked_rows:]
+            since = tail[0] if since is None else min(since, tail[0])
+            codes.append(code)
+            days.append(ordinals)
+            raws.append(_rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close)))
+    if not codes:
+        return {}, []
+    lengths = [len(x) for x in days]
+    frame = pd.DataFrame({"code": np.repeat(np.arange(len(codes), dtype=np.int32), lengths),
+                          "day": np.concatenate(days), "rs_raw": np.concatenate(raws)})
+    del days, raws
+    frame = frame[frame["day"] >= since]
+    rank = frame.groupby("day")["rs_raw"].transform(rank_day).to_numpy(copy=True)
+    rank[frame["rs_raw"].isna().to_numpy()] = np.nan
+    bounds = np.flatnonzero(np.diff(frame["code"].to_numpy())) + 1
+    day = frame["day"].to_numpy()
+    owners = frame["code"].to_numpy()[np.r_[0, bounds]]
+    ranks = {codes[i]: (d, r) for i, d, r in zip(owners, np.split(day, bounds), np.split(rank, bounds))}
+    return ranks, sorted(seen)
 
 
 def compute_indicators(
@@ -134,7 +155,7 @@ def compute_indicators(
         if df.empty:
             out = pd.DataFrame(columns=["code", "date", *_IND_VALUE_COLS])
         else:
-            df["rs_rank"] = ranks.reindex(pd.MultiIndex.from_arrays([df["code"], df["date"]])).to_numpy()
+            df["rs_rank"] = _rank_column(df, ranks)
             out = _indicator_rows(df)
             out = out[out["date"] >= cutoff].reset_index(drop=True)
         del df
@@ -149,6 +170,22 @@ def _drop_indicator_codes(db: Session, keep: set[str], chunk_size: int) -> None:
         db.query(Indicator).filter(Indicator.code.in_(stale[i:i + 500])) \
             .delete(synchronize_session=False)
         db.commit()
+
+
+def _rank_column(df: pd.DataFrame, ranks: dict[str, tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
+    out = np.full(len(df), np.nan)
+    days = np.fromiter((x.toordinal() for x in df["date"]), dtype=np.int32, count=len(df))
+    codes = df["code"].to_numpy()
+    bounds = np.r_[0, np.flatnonzero(codes[1:] != codes[:-1]) + 1, len(df)]
+    for lo, hi in zip(bounds[:-1], bounds[1:]):
+        hit = ranks.get(codes[lo])
+        if hit is None:
+            continue
+        pos = np.searchsorted(hit[0], days[lo:hi])
+        ok = pos < len(hit[0])
+        ok[ok] = hit[0][pos[ok]] == days[lo:hi][ok]
+        out[lo:hi][ok] = hit[1][pos[ok]]
+    return out
 
 
 def _indicator_rows(df: pd.DataFrame) -> pd.DataFrame:
