@@ -308,7 +308,7 @@ TOPIX の date 時点の騰落（1〜240日）と 1 年高値からの距離、�
 
 `mcp/log_mcp.py` `tool_metrics_query`
 
-VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用、保持 6 か月）を PromQL / MetricsQL で引く。start が無ければ instant（end はその時刻）、あれば range（end 省略は今。step 省略は自動）。時刻は 1h, 30m, today, yesterday, YYYY-MM-DD[ HH:MM[:SS]]（JST）。結果の時刻も JST。list_metrics=true でメトリクス名の一覧（grep で絞る）。主な名前: host:cpu_usage:percent / host:memory_usage:percent / host:disk_usage:percent（mountpoint）、node_*（node_exporter）、namedprocess_namegroup_*（groupname=app / mcp / job:<ジョブ名> / nginx など）、cron_job_duration_seconds / cron_job_exit_code / cron_job_last_run_timestamp_seconds（cron_job=<ジョブ名>。ジョブの終わりに 1 点だけ入るので last_over_time(...[1d]) で引く）、ALERTS（vmalert の発火中アラート）。
+VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用、保持 6 か月）を PromQL / MetricsQL で引く。start が無ければ instant（end はその時刻）、あれば range（end 省略は今。step 省略は自動）。時刻は 1h, 30m, today, yesterday, YYYY-MM-DD[ HH:MM[:SS]]（JST）。結果の時刻も JST。list_metrics=true でメトリクス名の一覧（grep で絞る）。主な名前: host:cpu_usage:percent / host:memory_usage:percent / host:disk_usage:percent（mountpoint）、node_*（node_exporter）、namedprocess_namegroup_*（groupname=app / mcp / job:<ジョブ名> / job-pool / prod-run / nginx など）、cron_job_duration_seconds / cron_job_exit_code / cron_job_last_run_timestamp_seconds（cron_job=<ジョブ名>。ジョブの終わりに 1 点だけ入るので last_over_time(...[1d]) で引く）、ALERTS（vmalert の発火中アラート）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
