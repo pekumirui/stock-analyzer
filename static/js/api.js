@@ -53,4 +53,24 @@ function periodMarks(standard, irregular){
   return (std ? `<span class="qb qb-std" title="${std[1]}">${std[0]}</span>` : "")
     + (irregular ? `<span class="qb qb-irr" title="${PERIOD_IRREGULAR_TIP}">変</span>` : "");
 }
-if(typeof module !== "undefined" && module.exports) module.exports = {periodMarks};
+const CHART_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+const CHART_OTHER = "#b7c0bd";
+function donutSvg(segs, unit, label, sub, aria){
+  const R = 56, r0 = 34, C = 64;
+  let a0 = -Math.PI / 2;
+  const pt = (rad, a) => `${(C + rad * Math.cos(a)).toFixed(2)} ${(C + rad * Math.sin(a)).toFixed(2)}`;
+  const paths = segs.map(s => {
+    const a1 = a0 + s.share * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0;
+    const d = s.share >= 0.9999
+      ? `M${pt(R, 0)}A${R} ${R} 0 1 1 ${pt(R, Math.PI)}A${R} ${R} 0 1 1 ${pt(R, 0)}M${pt(r0, 0)}A${r0} ${r0} 0 1 0 ${pt(r0, Math.PI)}A${r0} ${r0} 0 1 0 ${pt(r0, 0)}Z`
+      : `M${pt(R, a0)}A${R} ${R} 0 ${big} 1 ${pt(R, a1)}L${pt(r0, a1)}A${r0} ${r0} 0 ${big} 0 ${pt(r0, a0)}Z`;
+    const co = s.id ? ` data-co="${s.id}"` : "";
+    a0 = a1;
+    return `<path d="${d}" fill="${s.color}"${co}><title>${s.name} ${fmt(s.v)} ${unit}（${(s.share * 100).toFixed(1)}%）</title></path>`;
+  }).join("");
+  return `<svg class="donut" viewBox="0 0 128 128" role="img" aria-label="${aria}">${paths}
+    <text x="64" y="62" text-anchor="middle" class="t1">${label}</text>
+    <text x="64" y="76" text-anchor="middle" class="t2">${sub}</text></svg>`;
+}
+if(typeof module !== "undefined" && module.exports) module.exports = {periodMarks, donutSvg, CHART_COLORS, CHART_OTHER};
+

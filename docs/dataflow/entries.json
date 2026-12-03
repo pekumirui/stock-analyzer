@@ -771,6 +771,20 @@
    "calls": []
   },
   {
+   "name": "GET /api/stock/{code}/segments",
+   "kind": "api",
+   "domain": "xbrl",
+   "rw": {
+    "statements": "R",
+    "stocks": "R",
+    "xbrl_elements": "R",
+    "xbrl_filings": "R",
+    "xbrl_segments": "R",
+    "xbrl_std_items": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stocks/search",
    "kind": "api",
    "domain": "edinet",

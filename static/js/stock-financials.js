@@ -265,13 +265,13 @@ document.querySelectorAll("#st-fs-periods .ftab").forEach(b => b.onclick = () =>
 function fsPinRow(tr){
   if(!tr || tr.classList.contains("fs-sec")) return;
   const on = !tr.classList.contains("on");
-  document.querySelectorAll("#st-sub-financials .fs tbody tr.on").forEach(r => r.classList.remove("on"));
+  tr.closest(".st-sub").querySelectorAll(".fs tbody tr.on").forEach(r => r.classList.remove("on"));
   tr.classList.toggle("on", on);
 }
 
 if(typeof document !== "undefined" && document.addEventListener){
   document.addEventListener("click", e => {
-    const tr = e.target && e.target.closest && e.target.closest("#st-sub-financials .fs tbody tr");
+    const tr = e.target && e.target.closest && e.target.closest(":is(#st-sub-financials,#st-sub-segments) .fs tbody tr");
     if(!tr) return;
     if(typeof getSelection === "function" && String(getSelection())) return;
     fsPinRow(tr);

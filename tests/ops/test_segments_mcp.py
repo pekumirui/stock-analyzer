@@ -14,7 +14,10 @@ sys.path.insert(0, str(ROOT / "mcp"))
 os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 
 import log_mcp as m
+from fastapi.testclient import TestClient
+
 from app.db import SessionLocal
+from app.main import app
 from app.models import Stock, XbrlElement, XbrlFiling, XbrlSegment, XbrlStdItem
 
 NOW = datetime(2026, 1, 1)
@@ -73,6 +76,19 @@ def seeded():
     _year(db, 4, EDINET, H1, True, (600, 60), (1700, 3), 400)
     db.commit()
     db.close()
+
+
+@pytest.fixture(autouse=True)
+def via_app(monkeypatch):
+    client = TestClient(app)
+
+    def get_json(path, params, timeout):
+        r = client.get(path, params=params)
+        if r.status_code >= 400:
+            raise ValueError(f"HTTP {r.status_code} {path}\n{r.text[:500]}")
+        return r.json()
+
+    monkeypatch.setattr(m, "_earnings_get", lambda: (get_json, None))
 
 
 def _call(args):
@@ -135,7 +151,7 @@ def test_messages():
     text, err = m.call_tool("segments", {"code": "5555"})
     assert not err and "セグメントの値が無い" in text
     text, err = m.call_tool("segments", {"code": "9999"})
-    assert err and "銘柄が無い" in text
+    assert err and "銘柄がありません" in text
     text, err = m.call_tool("segments", {"code": "1234", "period_end": "2020-03-31"})
     assert not err and "period_end=2020-03-31 のセグメントが無い" in text
     text, err = m.call_tool("segments", {"code": "1234", "period_end": "2025/03/31"})
