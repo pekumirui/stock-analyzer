@@ -101,12 +101,13 @@ RankTable = tuple[dict[str, tuple[int, int]], np.ndarray, np.ndarray]
 
 
 def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[RankTable, list[date]]:
-    codes, days, raws, since, seen = [], [], [], None, set()
+    codes, lengths, day_parts, raw_parts, since, seen = [], [], [], [], None, set()
     for chunk in chunks:
         rows_of = db.connection().exec_driver_sql(
             "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), adj_close, close FROM daily_prices"
             f" WHERE code IN ({', '.join('?' * len(chunk))})"
             " AND (adj_close IS NOT NULL OR close IS NOT NULL) ORDER BY code, date", tuple(chunk))
+        days, raws = [], []
         for code, rows in groupby(rows_of, key=lambda r: r[0]):
             _, d, adj_close, close = zip(*rows)
             ordinals = np.array(d, dtype=np.int32)
@@ -115,17 +116,23 @@ def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[R
             tail = ordinals[-ranked_rows:]
             since = tail[0] if since is None else min(since, tail[0])
             codes.append(code)
+            lengths.append(len(ordinals))
             days.append(ordinals)
             raws.append(_rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close)))
+        if days:
+            day_parts.append(np.concatenate(days))
+            raw_parts.append(np.concatenate(raws))
+        del days, raws
     if not codes:
         return ({}, np.empty(0, np.int32), np.empty(0)), []
-    cut = [int(np.searchsorted(d, since)) for d in days]
-    day = np.concatenate([d[i:] for d, i in zip(days, cut)])
-    raw = np.concatenate([r[i:] for r, i in zip(raws, cut)])
-    ends = np.cumsum([len(d) - i for d, i in zip(days, cut)])
-    del days, raws
-    spans = {code: (int(hi - n), int(hi)) for code, hi, n in
-             zip(codes, ends, np.diff(np.r_[0, ends])) if n}
+    day, raw = np.concatenate(day_parts), np.concatenate(raw_parts)
+    del day_parts, raw_parts
+    ranked = day >= since
+    starts = np.cumsum(lengths) - lengths
+    kept = np.add.reduceat(ranked.astype(np.int64), starts)
+    day, raw = day[ranked], raw[ranked]
+    ends = np.cumsum(kept)
+    spans = {code: (int(hi - n), int(hi)) for code, hi, n in zip(codes, ends, kept) if n}
     return (spans, day, _rank_by_day(day, raw)), [date.fromordinal(d) for d in sorted(seen)]
 
 
