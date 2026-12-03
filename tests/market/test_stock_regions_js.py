@@ -29,7 +29,10 @@ console.log(JSON.stringify({
   table: geoTableHtml(d, colors),
   note: geoNote(d),
   messages: [geoMessage(d), geoMessage(omitted), geoMessage({...d, periods: [], regions: []}),
-    geoMessage({...omitted, periods: [d.periods[0], {...d.periods[2]}]})],
+    geoMessage({...omitted, periods: [d.periods[0], {...d.periods[2]}]}),
+    geoMessage({...omitted, periods: omitted.periods.map(p => ({...p, status: "in_segments"}))})],
+  segmentsTable: geoTableHtml({...omitted, periods: [{...d.periods[0], status: "in_segments"}]}, {}),
+  segmentsNote: geoNote({...omitted, periods: [{...d.periods[0], status: "in_segments"}, d.periods[2]]}),
   omittedTable: geoTableHtml(omitted, {}),
   omittedNote: geoNote(omitted),
   omittedChart: geoChartModel(omitted, {}),
@@ -122,8 +125,16 @@ def test_table_rows_and_marks():
 def test_empty_states():
     r = _run()
     assert r["messages"] == ["", "本邦の売上が 90% を超えるため、地域の内訳を開示していません（海外比率 10% 未満）。",
-                             "地域ごとの情報がありません。", "この期間に、地域の内訳を読めた年がありません。"]
+                             "地域ごとの情報がありません。", "この期間に、地域の内訳を読めた年がありません。",
+                             "地域の内訳はセグメント情報と同じ区分で開示されています。セグメントを見てください。"]
     assert _heads(r["omittedTable"])[1:] == [["24.03", "通期", "有報", "省略"], ["25.03", "通期", "有報", "省略"],
                                              ["26.03", "通期", "有報", "省略"]]
     assert _rows(r["omittedTable"]) == []
     assert r["omittedNote"].startswith("省略: ") and "読めず" not in r["omittedNote"]
+
+
+def test_years_given_in_the_segments_are_marked_seg():
+    r = _run()
+    assert _heads(r["segmentsTable"])[1:] == [["24.03", "通期", "有報", "セグ"]]
+    assert r["segmentsNote"] == ("セグ: 地域の内訳はセグメント情報と同じ区分（セグメントで見る）"
+                                 "　読めず: 有報の地域の表を読み取れなかった、または合計が売上と合わなかった年")

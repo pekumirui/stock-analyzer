@@ -41,7 +41,7 @@ def _regions(db, fid, end_year, rows, metric="revenue"):
 @pytest.fixture(scope="module", autouse=True)
 def seeded(_fresh_db_per_file):
     db = SessionLocal()
-    for code, name in ((CODE, "テスト"), ("55550", "空"), ("77770", "国内")):
+    for code, name in ((CODE, "テスト"), ("55550", "空"), ("77770", "国内"), ("66660", "地域セグメント")):
         db.add(Stock(code=code, name=name))
     _filing(db, 1, 2021, datetime(2021, 6, 25, 15))
     _status(db, 1, "no_table")
@@ -66,6 +66,8 @@ def seeded(_fresh_db_per_file):
     _regions(db, 7, 2026, [("日本", True, True, 800), ("米州", False, True, 500), ("うち米国", False, False, 400)])
     _filing(db, 8, 2026, datetime(2026, 6, 25, 15), code="77770")
     _status(db, 8, "omitted_domestic_90", 2026, code="77770", consolidated=False)
+    _filing(db, 9, 2026, datetime(2026, 6, 25, 15), code="66660")
+    _status(db, 9, "in_segments", 2026, code="66660")
     db.commit()
     db.close()
 
@@ -137,3 +139,9 @@ def test_api(c):
     assert c.get("/api/stock/xx/regions").status_code == 400
     for q in ("periods=0", "periods=21"):
         assert c.get(f"/api/stock/1234/regions?{q}").status_code == 422
+
+
+def test_years_given_in_the_segments_keep_their_status():
+    d = _table("66660")
+    assert [(p["label"], p["status"]) for p in d["periods"]] == [("26.03", "in_segments")]
+    assert (d["regions"], d["total"]["values"], d["overseas"]["share"]) == ([], [None], [None])
