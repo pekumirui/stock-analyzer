@@ -32,7 +32,7 @@ def rs_universe_codes(db: Session) -> set[str] | None:
 
 PRICE_COLUMNS = ("adj_close", "close", "adj_volume", "volume", "adj_open", "open",
                  "adj_high", "high", "adj_low", "low")
-INDICATOR_CODES_PER_CHUNK = 50
+INDICATOR_CODES_PER_CHUNK = 25
 
 
 def price_frame(db: Session, codes: list[str] | None = None) -> pd.DataFrame:
@@ -119,34 +119,31 @@ def _ranked_since(db: Session, chunks: list[list[str]], ranked_rows: int) -> int
 
 def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[RankTable, list[date]]:
     since = _ranked_since(db, chunks, ranked_rows)
-    codes, lengths, day_parts, raw_parts, seen = [], [], [], [], set()
+    if since is None:
+        return ({}, np.empty(0, np.int32), np.empty(0, np.uint8)), []
+    since_day = date.fromordinal(since).isoformat()
+    total = sum(db.connection().exec_driver_sql(
+        f"SELECT count(*) FROM daily_prices WHERE code IN ({', '.join('?' * len(chunk))})"
+        f" AND {_PRICED} AND date >= ?", (*chunk, since_day)).scalar() for chunk in chunks)
+    day, raw = np.empty(total, np.int32), np.empty(total)
+    spans, at, seen = {}, 0, set()
     for chunk in chunks:
         rows_of = db.connection().exec_driver_sql(
             "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), adj_close, close FROM daily_prices"
             f" WHERE code IN ({', '.join('?' * len(chunk))})"
             f" AND {_PRICED} ORDER BY code, date", tuple(chunk))
-        days, raws = [], []
         for code, rows in groupby(rows_of, key=lambda r: r[0]):
             _, d, adj_close, close = zip(*rows)
             ordinals = np.array(d, dtype=np.int32)
             seen.update(d)
             adj_close = np.array(adj_close, dtype=float)
             ranked = ordinals >= since
-            codes.append(code)
-            lengths.append(int(ranked.sum()))
-            days.append(ordinals[ranked])
-            raws.append(_rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close))[ranked])
-        if days:
-            day_parts.append(np.concatenate(days))
-            raw_parts.append(np.concatenate(raws))
-        del days, raws
-    if not codes:
-        return ({}, np.empty(0, np.int32), np.empty(0, np.uint8)), []
-    day, raw = np.concatenate(day_parts), np.concatenate(raw_parts)
-    del day_parts, raw_parts
-    kept = np.array(lengths)
-    ends = np.cumsum(kept)
-    spans = {code: (int(hi - n), int(hi)) for code, hi, n in zip(codes, ends, kept) if n}
+            n = int(ranked.sum())
+            day[at:at + n] = ordinals[ranked]
+            raw[at:at + n] = _rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close))[ranked]
+            if n:
+                spans[code] = (at, at + n)
+            at += n
     return (spans, day, _rank_by_day(day, raw)), [date.fromordinal(d) for d in sorted(seen)]
 
 
