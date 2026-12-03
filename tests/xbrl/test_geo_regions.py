@@ -75,6 +75,8 @@ def test_all_assets_in_japan_is_omitted_with_an_all_domestic_reason():
     ppe = _tables(geo_zip([(JP_PPE, ppe_text)], facts={"NetSales": 10}))["ppe"]
     assert ppe.status == "omitted_domestic_90"
     assert ppe.reason == "all_domestic:(2)有形固定資産連結貸借対照表の有形固定資産は、すべて本邦に所在しております。"
+    every = _tables(geo_zip([(JP_PPE, para("(2) 有形固定資産", "全ての有形固定資産は本邦に所在しております。"))], facts={"NetSales": 10}))["ppe"]
+    assert (every.status, every.reason[:13]) == ("omitted_domestic_90", "all_domestic:")
     none = _tables(geo_zip([(JP_PPE, para("(2) 有形固定資産", "該当事項はありません。"))], facts={"NetSales": 10}))["ppe"]
     assert none.status == "no_table"
 
@@ -261,3 +263,45 @@ def test_a_business_table_matching_a_business_revenue_fact_stays_a_mismatch():
     rev = _tables(geo_zip([(JP_REV, html)], facts=facts))["revenue"]
     assert rev.status == "mismatch"
     assert rev.regions == ()
+
+
+def test_a_region_given_as_a_small_table_inside_a_cell_is_read_from_its_first_figure():
+    inner_head = "<table><tr><td colspan='2'><p>北米</p></td></tr><tr><td></td><td><p>うち米国</p></td></tr></table>"
+    inner_value = "<table><tr><td colspan='2'><p>16</p></td></tr><tr><td></td><td><p>14</p></td></tr></table>"
+    html = para("(1) 売上高", "(単位：百万円)") + (
+        f"<table><tr><td><p>日本</p></td><td><p>アジア</p></td><td>{inner_head}</td><td><p>合計</p></td></tr>"
+        f"<tr><td><p>46</p></td><td><p>9</p></td><td>{inner_value}</td><td><p>71</p></td></tr></table>"
+    )
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 71 * MILLION}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value // MILLION) for r in rev.regions] == [("日本", 46), ("アジア", 9), ("北米", 16), ("合計", 71)]
+
+
+def test_sub_region_names_written_in_the_figures_row_are_read_as_headers():
+    html = para("(1) 売上高 (単位：千円)") + (
+        "<table><tr><td><p>日本</p></td><td colspan='2'><p>アジア</p></td><td><p>合計</p></td></tr>"
+        "<tr><td rowspan='2'><p>500</p></td><td><p>中国</p></td><td><p>その他</p></td><td rowspan='2'><p>800</p></td></tr>"
+        "<tr><td><p>200</p></td><td><p>100</p></td></tr></table>"
+    )
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 800_000}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value // 1_000) for r in rev.regions] == [
+        ("日本", 500), ("アジア/中国", 200), ("アジア/その他", 100), ("合計", 800),
+    ]
+
+
+def test_a_revenue_element_that_only_holds_the_ppe_table_reads_its_revenue_sentence():
+    html = para("(1) 売上高", "本邦における売上高の金額が、連結損益計算書の売上高の金額の90％を超えるため、記載を省略しております。",
+                "(2) 有形固定資産", "(単位：千円)") + table(["日本", "ベトナム", "合計"], ["12,660", "11,703", "24,363"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 1}))["revenue"]
+    assert rev.status == "omitted_domestic_90"
+
+
+def test_numbered_note_heading_keeps_its_parenthesised_sub_sections():
+    html = para("5 セグメント収益", "6 地域に関する情報", "(1)外部顧客からの収益",
+                "本邦の外部顧客からの収益が当社グループの収益のほとんどを占めるため、記載を省略しております。",
+                "(2)非流動資産", "本邦に所在している非流動資産の金額が非流動資産の金額のほとんどを占めるため、記載を省略しております。",
+                "7 主要顧客", "外部顧客からの収益のうち、10%以上を占める顧客が存在しないため、記載を省略しております。")
+    note = "NotesSegmentInformationConsolidatedFinancialStatementsIFRSTextBlock"
+    got = _tables(geo_zip([(note, html)], standard="IFRS", facts={"RevenueIFRS": 1}))
+    assert (got["revenue"].status, got["ppe"].status) == ("omitted_domestic_90", "omitted_domestic_90")

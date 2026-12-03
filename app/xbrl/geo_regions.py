@@ -47,7 +47,7 @@ SALES_PRIORITY = (
     "OrdinaryIncomeINS",
 )
 BS_PPE = "PropertyPlantAndEquipment"
-UNIT_YEN = {"円": 1, "千円": 1_000, "百万円": 1_000_000, "億円": 100_000_000, "十億円": 1_000_000_000}
+UNIT_YEN = {"円": 1, "千円": 1_000, "百万円": 1_000_000, "千万円": 10_000_000, "億円": 100_000_000, "十億円": 1_000_000_000}
 COPY = "\x00"
 
 _GEO_HEADING = re.compile(r"地域(?:ごと|別)?(?:に関する|の)?情報")
@@ -97,7 +97,7 @@ _IN_SEGMENTS = re.compile(
     r"セグメント情報(?:の中)?(?:に|で)同様の情報|セグメント情報に記載して|報告セグメント(?:の区分)?と同一|"
     r"地域別(?:の)?セグメント|報告セグメントごとの売上高"
 )
-_ALL_DOMESTIC = re.compile(r"(?:すべて|全て)(?:が)?(?:本邦|日本|国内)|本邦以外.{0,40}(?:ない|ありません|ございません|おりません)")
+_ALL_DOMESTIC = re.compile(r"(?:すべて|全て)(?:の[^。]{0,30}?は)?(?:が)?(?:本邦|日本|国内)|本邦以外.{0,40}(?:ない|ありません|ございません|おりません)")
 _INSURANCE = re.compile(r"保険料")
 _SALES = re.compile(r"Sales|Revenue|OrdinaryIncome(?:BNK|INS)")
 _NOT_SALES = re.compile(r"Cost|Ratio|Per|Segment|Change|Increase|Decrease|Percent|Growth|Deferred|Unearned|Receivable|Advance|TextBlock|Reportable")
@@ -188,13 +188,15 @@ class Series:
 
 
 class _Flatten(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, nested_first: bool = False) -> None:
         super().__init__(convert_charrefs=True)
         self.items: list[str | Table] = []
         self.text: list[str] = []
         self.tables: list[list[list[tuple[str, int, int]]]] = []
         self.cell: list[str] | None = None
         self.span = (1, 1)
+        self.nested_first = nested_first
+        self.outer: list[tuple[list[str], tuple[int, int]]] = []
 
     def _flush(self) -> None:
         text = _SPACE.sub(" ", "".join(self.text)).strip()
@@ -207,6 +209,9 @@ class _Flatten(HTMLParser):
         if tag == "table":
             if self.cell is None:
                 self._flush()
+            elif self.nested_first:
+                self.outer.append((self.cell, self.span))
+                self.cell = None
             self.tables.append([])
         elif tag == "tr" and self.tables:
             self.tables[-1].append([])
@@ -228,7 +233,11 @@ class _Flatten(HTMLParser):
             self.cell = None
         elif tag == "table" and self.tables:
             rows = self.tables.pop()
-            self.items.append(Table(_expand(rows)))
+            if self.outer and len(self.outer) == len(self.tables):
+                self.cell, self.span = self.outer.pop()
+                self.cell.append(next((text for row in rows for text, _, _ in row if text), ""))
+            else:
+                self.items.append(Table(_expand(rows)))
         elif tag in _BLOCK_TAGS and self.cell is None:
             self._flush()
 
@@ -271,8 +280,8 @@ def _expand(rows: list[list[tuple[str, int, int]]]) -> list[list[str]]:
     return [[row[c] for c in keep] for row in out]
 
 
-def flatten(html: str) -> list[str | Table]:
-    parser = _Flatten()
+def flatten(html: str, nested_first: bool = False) -> list[str | Table]:
+    parser = _Flatten(nested_first)
     parser.feed(html)
     parser.close()
     return parser.items
@@ -446,6 +455,21 @@ def _strip_cell_units(grid: list[list[str]]) -> tuple[list[list[str]], str | Non
     return out, (units.pop() if len(units) == 1 else None)
 
 
+def _lift_inline_headers(grid: list[list[str]]) -> list[list[str]]:
+    for i in range(len(grid) - 1):
+        row, below = grid[i], grid[i + 1]
+        labels = {j for j, c in enumerate(row) if c and not c.startswith(COPY) and not _numeric_cell(c) and find_unit(c) is None}
+        if not labels or not any(_numeric_cell(c) for c in row):
+            continue
+        if all(_numeric_cell(below[j]) for j in labels) and all(
+            not below[j] or below[j].startswith(COPY) for j in range(len(row)) if j not in labels
+        ):
+            head = [row[j] if j in labels else "" for j in range(len(row))]
+            data = [below[j] if j in labels else row[j] for j in range(len(row))]
+            return grid[:i] + [head, data] + grid[i + 2:]
+    return grid
+
+
 def _inherit_blank_headers(grid: list[list[str]], header_rows: range, label_cols: range, data_rows: list[int]) -> list[list[str]]:
     out = [list(row) for row in grid]
     ncols = len(grid[0]) if grid else 0
@@ -467,6 +491,7 @@ def table_series(grid: list[list[str]], fallback: bool = False) -> tuple[list[Se
     cell_unit = None
     if fallback:
         grid, cell_unit = _strip_cell_units(grid)
+        grid = _lift_inline_headers(grid)
     unit = next((u for row in grid for cell in row if (u := find_unit(cell))), None) or cell_unit
     pairs = {(i, j): m for i, row in enumerate(grid) for j, cell in enumerate(row) if (m := _PAIR.match(_SPACE.sub("", _norm(cell))))}
     nums = [
@@ -763,7 +788,7 @@ def _options(chosen: list[tuple[Series, str | None, int]], loose: list[tuple[Ser
     return _Read(FAILED, "no_option", options=[read for group in groups for read in _group_reads(group)])
 
 
-def _parse_block(block: _Block, fallback: bool = False) -> dict[str, _Read]:
+def _parse_block(block: _Block, fallback: bool = False, nested_first: bool = False) -> dict[str, _Read]:
     default_kind = GEO_ELEMENTS.get(block.element)
     kinds = (default_kind,) if default_kind else METRICS
     if not block.element.endswith("TextBlock") and block.items is None:
@@ -771,7 +796,7 @@ def _parse_block(block: _Block, fallback: bool = False) -> dict[str, _Read]:
         return {k: read for k in kinds}
     if block.items is None and "<" not in block.html and re.search(r"\d,\d{3}", block.html):
         return {k: _Read(FAILED, "no_html") for k in kinds}
-    items = block.items if block.items is not None else flatten(block.html)
+    items = block.items if block.items is not None else flatten(block.html, nested_first)
     section: str | None = None
     unit: str | None = None
     heading_kind = default_kind
@@ -824,7 +849,7 @@ def _parse_block(block: _Block, fallback: bool = False) -> dict[str, _Read]:
     if mixed:
         return {k: _Read(FAILED, mixed[0]) for k in kinds}
     if not picked:
-        return {k: _Read(FAILED, "no_current_series") for k in kinds}
+        return {k: _kind_omission(text, k) or _Read(FAILED, "no_current_series") for k in kinds}
     out = {}
     for k in kinds:
         if k in picked:
@@ -924,15 +949,15 @@ def geo_section(items: list) -> list | None:
     if start is None:
         return None
     head = _norm(items[start]).strip()
-    style = next((r for r in _HEADING_STYLES if r.search(head)), _HEADING_STYLES[0])
+    style = next((r for r in _HEADING_STYLES if r.search(head)), None if _NOTE_NUMBER.match(head) else _HEADING_STYLES[0])
     out = [items[start]]
     expected = 1
     for it in items[start + 1:]:
         if isinstance(it, str) and len(it) <= 40:
             s = _norm(it).strip()
-            if style.search(s) or _ALWAYS_STOP.search(it):
+            if (style and style.search(s)) or _ALWAYS_STOP.search(it):
                 break
-            number = _NOTE_NUMBER.match(s) if style is _HEADING_STYLES[0] and not s.endswith("。") else None
+            number = _NOTE_NUMBER.match(s) if style in (None, _HEADING_STYLES[0]) and not s.endswith("。") else None
             if number:
                 if int(number.group(1)) not in (1, expected):
                     break
@@ -1019,7 +1044,8 @@ def _finish(kind: str, block: _Block, read: _Read, inst: _Instance) -> GeoTable:
     table = _gated(kind, block, read, inst, meta) if read.status == PARSED else GeoTable(kind, read.status, read.reason, **meta)
     if table.status not in (FAILED, MISMATCH, NO_TABLE):
         return table
-    for option in _parse_block(block, fallback=True)[kind].options:
+    options = [o for nested_first in (False, True) for o in _parse_block(block, True, nested_first)[kind].options]
+    for option in options:
         if _anchored(kind, option, block, inst) and (got := _gated(kind, block, option, inst, meta, strict=True)).status == PARSED:
             return got
     return table
