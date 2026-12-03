@@ -376,13 +376,14 @@ def bar_target(hm: str) -> str:
     return f"{datetime.strptime(hm, '%H:%M') + timedelta(minutes=1):%H:%M}"
 
 
-def price_arrays(db: Session) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+def price_arrays(db: Session, codes: list[str]) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
     q = select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_open, DailyPrice.open,
                DailyPrice.adj_close, DailyPrice.close) \
+        .where(DailyPrice.code.in_(codes)) \
         .where((DailyPrice.adj_close.isnot(None)) | (DailyPrice.close.isnot(None))) \
         .order_by(DailyPrice.code, DailyPrice.date)
     out = {}
-    for code, rows in groupby(db.execute(q).yield_per(200_000), key=lambda r: r[0]):
+    for code, rows in groupby(db.execute(q), key=lambda r: r[0]):
         _, dates, adj_open, open_, adj_close, close = zip(*rows)
         adj_open, open_ = np.array(adj_open, dtype=float), np.array(open_, dtype=float)
         adj_close, close = np.array(adj_close, dtype=float), np.array(close, dtype=float)
@@ -391,13 +392,10 @@ def price_arrays(db: Session) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndar
     return out
 
 
-def compute_earnings_events(db: Session):
+def compute_earnings_events(db: Session, codes_per_chunk: int = INDICATOR_CODES_PER_CHUNK):
     tp = pd.DataFrame(db.query(Topix.date, Topix.open, Topix.close).all(),
                       columns=["date", "topen", "tclose"]).sort_values("date")
     if tp.empty:
-        return
-    px_by_code = price_arrays(db)
-    if not px_by_code:
         return
     tclose = dict(zip(tp["date"], tp["tclose"]))
     topen = dict(zip(tp["date"], tp["topen"]))
@@ -418,7 +416,22 @@ def compute_earnings_events(db: Session):
         days = first_days.get(code, [])
         k = bisect_right(days, d)
         next_first[(code, d)] = days[k] if k < len(days) else None
+    by_code: dict[str, list[tuple[str, date, str | None]]] = {}
+    for s in stmts:
+        by_code.setdefault(s[0], []).append(s)
+    codes = sorted(by_code)
+    for i in range(0, len(codes), codes_per_chunk):
+        chunk = codes[i:i + codes_per_chunk]
+        rows = _event_rows(db, [s for c in chunk for s in by_code[c]], price_arrays(db, chunk),
+                           firsts, next_first, stuck, tclose, topen)
+        for j in range(0, len(rows), WRITE_CHUNK_SIZE):
+            upsert(db, EarningsEvent, rows[j:j + WRITE_CHUNK_SIZE], commit=True)
 
+
+def _event_rows(db: Session, stmts: list[tuple[str, date, str | None]],
+                px_by_code: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]],
+                firsts: dict[tuple[str, date], str], next_first: dict[tuple[str, date], date | None],
+                stuck: set[tuple[str, date]], tclose: dict, topen: dict) -> list[dict]:
     intraday, prev_close, hms = set(), {}, {}
     for code, ddate, dtime in stmts:
         arr = px_by_code.get(code)
@@ -503,9 +516,7 @@ def compute_earnings_events(db: Session):
             rec["return_to_next"] = round(r * 100, 2)
             rec["alpha_to_next"] = round((r - tr) * 100, 2)
         rows.append(rec)
-    if rows:
-        for i in range(0, len(rows), WRITE_CHUNK_SIZE):
-            upsert(db, EarningsEvent, rows[i:i + WRITE_CHUNK_SIZE], commit=True)
+    return rows
 
 
 def indicators_current(db: Session) -> bool:
