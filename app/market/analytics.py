@@ -383,17 +383,18 @@ def bar_target(hm: str) -> str:
 
 
 def price_arrays(db: Session, codes: list[str]) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
-    q = select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_open, DailyPrice.open,
-               DailyPrice.adj_close, DailyPrice.close) \
-        .where(DailyPrice.code.in_(codes)) \
-        .where((DailyPrice.adj_close.isnot(None)) | (DailyPrice.close.isnot(None))) \
-        .order_by(DailyPrice.code, DailyPrice.date)
+    rows_of = db.connection().exec_driver_sql(
+        "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), adj_open, open, adj_close, close"
+        f" FROM daily_prices WHERE code IN ({', '.join('?' * len(codes))}) AND {_PRICED} ORDER BY code, date",
+        tuple(codes))
+    days: dict[int, date] = {}
     out = {}
-    for code, rows in groupby(db.execute(q), key=lambda r: r[0]):
-        _, dates, adj_open, open_, adj_close, close = zip(*rows)
+    for code, rows in groupby(rows_of, key=lambda r: r[0]):
+        _, ordinals, adj_open, open_, adj_close, close = zip(*rows)
         adj_open, open_ = np.array(adj_open, dtype=float), np.array(open_, dtype=float)
         adj_close, close = np.array(adj_close, dtype=float), np.array(close, dtype=float)
-        out[code] = (np.array(dates, dtype=object), np.where(np.isnan(adj_open), open_, adj_open),
+        dates = np.array([days.get(x) or days.setdefault(x, date.fromordinal(x)) for x in ordinals], dtype=object)
+        out[code] = (dates, np.where(np.isnan(adj_open), open_, adj_open),
                      np.where(np.isnan(adj_close), close, adj_close), close)
     return out
 
