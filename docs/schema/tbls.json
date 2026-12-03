@@ -6266,7 +6266,7 @@
      "type": "VARCHAR(24)",
      "nullable": false,
      "default": null,
-     "comment": "値: parsed（表を読み、地域の和・合計行・書類の売上（有形固定資産は日本基準の BS）が合った）/ omitted_domestic_90（本邦が 90% を超える（または本邦以外が無い）ため記載を省略）/ no_table（地域の表も省略の文も無い）/ failed（規則で表を読めなかった）/ mismatch（読めたが、和・合計・売上のどれかが合わない）"
+     "comment": "値: parsed（表を読み、地域の和・合計行・書類の売上（有形固定資産は日本基準の BS）が合った）/ omitted_domestic_90（本邦が 90% を超える（または本邦以外が無い）ため記載を省略）/ in_segments（地域の内訳はセグメント情報と同じ区分のため記載を省略）/ no_table（地域の表も省略の文も無い）/ failed（規則で表を読めなかった）/ mismatch（読めたが、和・合計・売上のどれかが合わない）"
     },
     {
      "name": "reason",
