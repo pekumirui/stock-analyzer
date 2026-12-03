@@ -305,11 +305,19 @@ def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUN
 
 
 def no_open_days(db: Session) -> set[tuple[str, date]]:
-    one_price = (DailyPrice.open == DailyPrice.high) & (DailyPrice.high == DailyPrice.low) \
-        & (DailyPrice.low == DailyPrice.close)
-    cand = db.query(DailyPrice.code, DailyPrice.date, DailyPrice.close, DailyPrice.adj_factor,
-                    DailyPrice.upper_limit, DailyPrice.lower_limit).filter(one_price).all()
-    need_prev = [(c, d) for c, d, _, _, ul, ll in cand if ul is None and ll is None]
+    one_price = db.connection().exec_driver_sql(
+        "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), close, adj_factor, upper_limit, lower_limit"
+        " FROM daily_prices WHERE open = high AND high = low AND low = close")
+    by_ordinal: dict[int, date] = {}
+    out, cand = set(), []
+    for code, ordinal, close, factor, ul, ll in one_price:
+        d = by_ordinal.get(ordinal) or by_ordinal.setdefault(ordinal, date.fromordinal(ordinal))
+        if ul is not None or ll is not None:
+            if ul or ll:
+                out.add((code, d))
+        else:
+            cand.append((code, d, close, factor))
+    need_prev = [(c, d) for c, d, _, _ in cand]
     prev: dict[tuple[str, date], float] = {}
     for code in {c for c, _ in need_prev}:
         days = sorted(d for c, d in need_prev if c == code)
@@ -322,14 +330,9 @@ def no_open_days(db: Session) -> set[tuple[str, date]]:
             i = int(np.searchsorted(ds, d)) - 1
             if i >= 0:
                 prev[(code, d)] = rows[i][1]
-    out = set()
-    for code, d, close, factor, ul, ll in cand:
-        if ul is not None or ll is not None:
-            hit = bool(ul) or bool(ll)
-        else:
-            p = prev.get((code, d))
-            hit = at_limit(p * (factor or 1.0) if p else None, close)
-        if hit:
+    for code, d, close, factor in cand:
+        p = prev.get((code, d))
+        if at_limit(p * (factor or 1.0) if p else None, close):
             out.add((code, d))
     return out
 
