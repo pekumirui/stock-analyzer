@@ -89,22 +89,11 @@ def _rs_raw(close: np.ndarray) -> np.ndarray:
 
 
 def _rank_by_day(day: np.ndarray, value: np.ndarray) -> np.ndarray:
-    order = np.lexsort((value, day))
-    d, v = day[order], value[order]
-    valid = ~np.isnan(v)
-    starts = np.r_[0, np.flatnonzero(d[1:] != d[:-1]) + 1]
-    sizes = np.diff(np.r_[starts, len(d)])
-    first = np.repeat(starts, sizes)
-    counts = np.repeat(np.add.reduceat(valid.astype(np.int64), starts), sizes)
-    pos = np.arange(len(d)) - first
-    tie = np.r_[True, (d[1:] != d[:-1]) | (v[1:] != v[:-1])]
-    tie_start = np.flatnonzero(tie)
-    tie_len = np.diff(np.r_[tie_start, len(d)])
-    avg = np.repeat((pos[tie_start] + pos[tie_start + tie_len - 1] + 2) / 2, tie_len)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        rank = np.where(valid, np.ceil(avg / counts * 99).clip(1, 99), np.nan)
-    out = np.empty_like(rank)
-    out[order] = rank
+    order = np.argsort(day, kind="stable")
+    out = np.empty(len(day))
+    for idx in np.split(order, np.flatnonzero(np.diff(day[order])) + 1):
+        pct = pd.Series(value[idx]).rank(pct=True, method="average").to_numpy()
+        out[idx] = np.ceil(pct * 99).clip(1, 99)
     return out
 
 
