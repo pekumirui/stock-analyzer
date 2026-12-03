@@ -32,7 +32,7 @@ def rs_universe_codes(db: Session) -> set[str] | None:
 
 PRICE_COLUMNS = ("adj_close", "close", "adj_volume", "volume", "adj_open", "open",
                  "adj_high", "high", "adj_low", "low")
-INDICATOR_CODES_PER_CHUNK = 25
+INDICATOR_CODES_PER_CHUNK = 10
 
 
 def price_frame(db: Session, codes: list[str] | None = None) -> pd.DataFrame:
