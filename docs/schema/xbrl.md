@@ -321,6 +321,7 @@ XBRL の要素。名前空間 × 名前で 1 行
 | `idx_xbrl_filings_code_submitted` | code, submitted_at |  |
 | `idx_xbrl_filings_id_cover` | id, parse_status, source, doc_id, submitted_at |  |
 | `idx_xbrl_filings_parse_status` | parse_status |  |
+| `idx_xbrl_filings_standard_cover` | code, parse_status, fiscal_year_end, accounting_standard, doc_id, submitted_at |  |
 | `ix_xbrl_filings_code` | code |  |
 
 ### xbrl_financials

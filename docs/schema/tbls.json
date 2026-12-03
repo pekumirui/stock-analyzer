@@ -5778,6 +5778,19 @@
      ]
     },
     {
+     "name": "idx_xbrl_filings_standard_cover",
+     "def": "CREATE INDEX idx_xbrl_filings_standard_cover ON xbrl_filings (code, parse_status, fiscal_year_end, accounting_standard, doc_id, submitted_at)",
+     "table": "xbrl_filings",
+     "columns": [
+      "code",
+      "parse_status",
+      "fiscal_year_end",
+      "accounting_standard",
+      "doc_id",
+      "submitted_at"
+     ]
+    },
+    {
      "name": "ix_xbrl_filings_code",
      "def": "CREATE INDEX ix_xbrl_filings_code ON xbrl_filings (code)",
      "table": "xbrl_filings",
