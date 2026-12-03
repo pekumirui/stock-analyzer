@@ -30,38 +30,27 @@ def rs_universe_codes(db: Session) -> set[str] | None:
         Stock.product_category.in_(RS_PRODUCT_CATEGORIES)).all()}
 
 
-PRICE_COLUMNS = (DailyPrice.code, DailyPrice.date, DailyPrice.adj_close,
-                 DailyPrice.close, DailyPrice.adj_volume, DailyPrice.volume,
-                 DailyPrice.adj_open, DailyPrice.open, DailyPrice.adj_high, DailyPrice.high,
-                 DailyPrice.adj_low, DailyPrice.low)
+PRICE_COLUMNS = ("adj_close", "close", "adj_volume", "volume", "adj_open", "open",
+                 "adj_high", "high", "adj_low", "low")
 INDICATOR_CODES_PER_CHUNK = 500
 
 
 def price_frame(db: Session, codes: list[str] | None = None) -> pd.DataFrame:
-    q = select(*PRICE_COLUMNS).order_by(DailyPrice.code, DailyPrice.date)
+    sql = f"SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), {', '.join(PRICE_COLUMNS)} FROM daily_prices"
     if codes is not None:
-        q = q.where(DailyPrice.code.in_(codes))
-    shared: dict = {}
+        sql += f" WHERE code IN ({', '.join('?' * len(codes))})"
+    cur = db.connection().exec_driver_sql(sql + " ORDER BY code, date", tuple(codes or ()))
+    names: dict[str, str] = {}
+    days: dict[int, date] = {}
     parts = []
-    for rows in db.execute(q).yield_per(200_000).partitions():
-        code, d, adj_close, close, adj_volume, volume, adj_open, open_, \
-            adj_high, high, adj_low, low = zip(*rows)
-        parts.append(pd.DataFrame({
-            "code": [shared.setdefault(x, x) for x in code],
-            "date": [shared.setdefault(x, x) for x in d],
-            "adj_close": np.array(adj_close, dtype=float),
-            "close": np.array(close, dtype=float),
-            "adj_volume": np.array(adj_volume, dtype=float),
-            "volume": np.array(volume, dtype=float),
-            "adj_open": np.array(adj_open, dtype=float),
-            "open": np.array(open_, dtype=float),
-            "adj_high": np.array(adj_high, dtype=float),
-            "high": np.array(high, dtype=float),
-            "adj_low": np.array(adj_low, dtype=float),
-            "low": np.array(low, dtype=float),
-        }))
-        del rows, code, d, adj_close, close, adj_volume, volume, adj_open, open_, \
-            adj_high, high, adj_low, low
+    while rows := cur.fetchmany(20_000):
+        cols = list(zip(*rows))
+        part = {"code": [names.setdefault(x, x) for x in cols[0]],
+                "date": [days.get(x) or days.setdefault(x, date.fromordinal(x)) for x in cols[1]]}
+        for name, col in zip(PRICE_COLUMNS, cols[2:]):
+            part[name] = np.array(col, dtype=float)
+        parts.append(pd.DataFrame(part))
+        del rows, cols, part
     if not parts:
         return pd.DataFrame(columns=["code", "date", "adj_close", "close", "adj_volume", "volume",
                                      "adj_open", "open", "adj_high", "adj_low"])
