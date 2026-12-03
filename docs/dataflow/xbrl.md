@@ -107,60 +107,67 @@ flowchart LR
   n3["GET /api/stock/pdf/{disclosure_no}"]:::api
   n4["GET /api/stock/{code}/filings"]:::api
   n5["GET /api/stock/{code}/financials"]:::api
-  n6["GET /api/stock/{code}/segments"]:::api
-  n7[("daily_prices")]:::ext
-  n8[("earnings_date_fetches")]:::ext
-  n9[("earnings_date_pubs")]:::ext
-  n10[("pts_snapshots")]:::ext
-  n11[("statements")]:::ext
-  n12[("tdnet_pdf_documents")]:::tbl
-  n13[("xbrl_contexts")]:::tbl
-  n14[("xbrl_documents")]:::tbl
-  n15[("xbrl_element_mappings")]:::tbl
-  n16[("xbrl_elements")]:::tbl
-  n17[("xbrl_facts")]:::tbl
-  n18[("xbrl_filings")]:::tbl
-  n19[("xbrl_financials")]:::tbl
-  n20[("xbrl_presentation_roles")]:::tbl
-  n21[("xbrl_segments")]:::tbl
-  n22[("xbrl_std_items")]:::tbl
-  n0 -.- n7
+  n6["GET /api/stock/{code}/regions"]:::api
+  n7["GET /api/stock/{code}/segments"]:::api
+  n8[("daily_prices")]:::ext
+  n9[("earnings_date_fetches")]:::ext
+  n10[("earnings_date_pubs")]:::ext
+  n11[("pts_snapshots")]:::ext
+  n12[("statements")]:::ext
+  n13[("tdnet_pdf_documents")]:::tbl
+  n14[("xbrl_contexts")]:::tbl
+  n15[("xbrl_documents")]:::tbl
+  n16[("xbrl_element_mappings")]:::tbl
+  n17[("xbrl_elements")]:::tbl
+  n18[("xbrl_facts")]:::tbl
+  n19[("xbrl_filings")]:::tbl
+  n20[("xbrl_financials")]:::tbl
+  n21[("xbrl_geo_regions")]:::tbl
+  n22[("xbrl_geo_status")]:::tbl
+  n23[("xbrl_presentation_roles")]:::tbl
+  n24[("xbrl_segments")]:::tbl
+  n25[("xbrl_std_items")]:::tbl
   n0 -.- n8
   n0 -.- n9
   n0 -.- n10
   n0 -.- n11
-  n0 -.- n13
-  n0 -.- n15
+  n0 -.- n12
+  n0 -.- n14
   n0 -.- n16
   n0 -.- n17
   n0 -.- n18
   n0 -.- n19
-  n0 -.- n22
-  n1 -.- n7
-  n1 -.- n11
-  n1 -.- n13
-  n1 -.- n15
+  n0 -.- n20
+  n0 -.- n25
+  n1 -.- n8
+  n1 -.- n12
+  n1 -.- n14
   n1 -.- n16
   n1 -.- n17
   n1 -.- n18
   n1 -.- n19
-  n1 -.- n22
-  n2 -.- n14
-  n3 -.- n12
-  n4 -.- n12
-  n4 -.- n14
-  n4 -.- n18
-  n5 -.- n11
-  n5 -.- n13
-  n5 -.- n16
+  n1 -.- n20
+  n1 -.- n25
+  n2 -.- n15
+  n3 -.- n13
+  n4 -.- n13
+  n4 -.- n15
+  n4 -.- n19
+  n5 -.- n12
+  n5 -.- n14
   n5 -.- n17
   n5 -.- n18
-  n5 -.- n20
-  n6 -.- n11
-  n6 -.- n16
-  n6 -.- n18
+  n5 -.- n19
+  n5 -.- n23
+  n6 -.- n12
+  n6 -.- n19
   n6 -.- n21
   n6 -.- n22
+  n7 -.- n12
+  n7 -.- n17
+  n7 -.- n19
+  n7 -.- n24
+  n7 -.- n25
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -175,6 +182,7 @@ flowchart LR
 | `GET /api/stock/pdf/{disclosure_no}` |  | `tdnet_pdf_documents` |
 | `GET /api/stock/{code}/filings` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stock/{code}/financials` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
+| `GET /api/stock/{code}/regions` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_geo_regions`, `xbrl_geo_status` |
 | `GET /api/stock/{code}/segments` |  | `statements`, `stocks`, `xbrl_elements`, `xbrl_filings`, `xbrl_segments`, `xbrl_std_items` |
 
 ## テーブル
@@ -214,7 +222,7 @@ flowchart LR
 ### xbrl_filings
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`, `jobs/xbrl/xbrl_presentation.py`
-- 読み取りだけ: `jobs/edinet/edinet_archive.py（EDINET・大量保有）`, `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/xbrl/tdnet_pdf_ingest.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/chart/{code}（株価・決算）`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/filings`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/segments`
+- 読み取りだけ: `jobs/edinet/edinet_archive.py（EDINET・大量保有）`, `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/xbrl/tdnet_pdf_ingest.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/chart/{code}（株価・決算）`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/filings`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/regions`, `GET /api/stock/{code}/segments`
 
 ### xbrl_financials
 
@@ -224,12 +232,12 @@ flowchart LR
 ### xbrl_geo_regions
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stock/{code}/regions`
 
 ### xbrl_geo_status
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stock/{code}/regions`
 
 ### xbrl_job_runs
 

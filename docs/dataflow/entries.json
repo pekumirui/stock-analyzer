@@ -785,6 +785,19 @@
    "calls": []
   },
   {
+   "name": "GET /api/stock/{code}/regions",
+   "kind": "api",
+   "domain": "xbrl",
+   "rw": {
+    "statements": "R",
+    "stocks": "R",
+    "xbrl_filings": "R",
+    "xbrl_geo_regions": "R",
+    "xbrl_geo_status": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stock/{code}/segments",
    "kind": "api",
    "domain": "xbrl",
