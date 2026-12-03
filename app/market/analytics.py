@@ -788,9 +788,13 @@ def attach_standards(db: Session, stmts) -> None:
     filings = defaultdict(list)
     by_doc = defaultdict(list)
     by_end = defaultdict(list)
+    foreign = {s.code for s in targets if s.type_of_document.endswith(FOREIGN_DOCUMENT)}
     for f in (db.query(XbrlFiling.code, XbrlFiling.doc_id, XbrlFiling.fiscal_year_end, XbrlFiling.accounting_standard)
               .filter(XbrlFiling.code.in_({s.code for s in targets}), XbrlFiling.parse_status == "parsed",
-                      XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
+                      XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None),
+                      XbrlFiling.code.in_(foreign)
+                      | XbrlFiling.fiscal_year_end.in_({s.period_end for s in targets})
+                      | func.substr(XbrlFiling.doc_id, -14).in_({s.disclosure_no for s in targets}))
               .order_by(XbrlFiling.submitted_at.desc())):
         filings[f.code].append(f)
         by_doc[(f.code, f.doc_id[-14:])].append(f)
