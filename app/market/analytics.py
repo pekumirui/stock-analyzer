@@ -125,12 +125,11 @@ def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[R
         del days, raws
     if not codes:
         return ({}, np.empty(0, np.int32), np.empty(0)), []
-    day, raw = np.concatenate(day_parts), np.concatenate(raw_parts)
-    del day_parts, raw_parts
-    ranked = day >= since
     starts = np.cumsum(lengths) - lengths
-    kept = np.add.reduceat(ranked.astype(np.int64), starts)
-    day, raw = day[ranked], raw[ranked]
+    kept = np.add.reduceat(np.concatenate([d >= since for d in day_parts]).astype(np.int64), starts)
+    day = np.concatenate([d[d >= since] for d in day_parts])
+    raw = np.concatenate([r[d >= since] for d, r in zip(day_parts, raw_parts)])
+    del day_parts, raw_parts
     ends = np.cumsum(kept)
     spans = {code: (int(hi - n), int(hi)) for code, hi, n in zip(codes, ends, kept) if n}
     return (spans, day, _rank_by_day(day, raw)), [date.fromordinal(d) for d in sorted(seen)]
