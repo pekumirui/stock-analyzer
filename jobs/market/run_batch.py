@@ -43,12 +43,11 @@ def main():
         elif n_new == 0 and analytics.indicators_current(db):
             print("新しい株価・決算が無いので再計算をスキップ")
         else:
-            px = analytics.price_frame(db)
             db.commit()
             print("指標を再計算中 (MA/RS/ステージ)...")
-            analytics.compute_indicators(db, px=px)
+            analytics.compute_indicators(db)
             print("決算後パフォーマンスを計算中...")
-            analytics.compute_earnings_events(db, px=px)
+            analytics.compute_earnings_events(db)
         try:
             n_ed = sync(db, as_of)
         except Exception:

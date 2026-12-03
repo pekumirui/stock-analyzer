@@ -319,12 +319,11 @@ def _quiet(stack: ExitStack) -> None:
     stack.enter_context(patch(
         "jobs.market.run_batch.analytics.indicators_current", lambda db: True,
     ))
-    stack.enter_context(patch("jobs.market.run_batch.analytics.price_frame", lambda db: None))
     stack.enter_context(patch(
-        "jobs.market.run_batch.analytics.compute_indicators", lambda db, px=None: None,
+        "jobs.market.run_batch.analytics.compute_indicators", lambda db: None,
     ))
     stack.enter_context(patch(
-        "jobs.market.run_batch.analytics.compute_earnings_events", lambda db, px=None: None,
+        "jobs.market.run_batch.analytics.compute_earnings_events", lambda db: None,
     ))
     stack.enter_context(patch("jobs.market.run_batch.sync", lambda db, today: 0))
 
