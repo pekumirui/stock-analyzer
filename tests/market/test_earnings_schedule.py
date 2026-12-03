@@ -433,13 +433,10 @@ def test_batch_syncs_after_indicators() -> None:
         order.append("current")
         return True
 
-    def price_frame(db):
-        order.append("px")
-
-    def compute_indicators(db, px=None):
+    def compute_indicators(db):
         order.append("ind")
 
-    def compute_earnings_events(db, px=None):
+    def compute_earnings_events(db):
         order.append("evt")
 
     def sync_fn(db, today):
@@ -452,7 +449,6 @@ def test_batch_syncs_after_indicators() -> None:
     with patch("jobs.market.run_batch.ingest.run_daily", run_daily), \
             patch("jobs.market.run_batch.ingest.run_backfill", run_backfill), \
             patch("jobs.market.run_batch.analytics.indicators_current", indicators_current), \
-            patch("jobs.market.run_batch.analytics.price_frame", price_frame), \
             patch("jobs.market.run_batch.analytics.compute_indicators", compute_indicators), \
             patch("jobs.market.run_batch.analytics.compute_earnings_events", compute_earnings_events), \
             patch("jobs.market.run_batch.sync", sync_fn), \
@@ -472,7 +468,6 @@ def test_batch_syncs_after_indicators() -> None:
         raise RuntimeError("boom")
 
     with patch("jobs.market.run_batch.ingest.run_daily", lambda db, day=None: order.append("daily") or 1), \
-            patch("jobs.market.run_batch.analytics.price_frame", price_frame), \
             patch("jobs.market.run_batch.analytics.compute_indicators", compute_indicators), \
             patch("jobs.market.run_batch.analytics.compute_earnings_events", compute_earnings_events), \
             patch("jobs.market.run_batch.sync", sync_boom), \
@@ -485,7 +480,7 @@ def test_batch_syncs_after_indicators() -> None:
                 _fail(exc)
         else:
             _fail("schedule failure must fail the process")
-    if order != ["daily", "px", "ind", "evt", "sync"]:
+    if order != ["daily", "ind", "evt", "sync"]:
         _fail(order)
     text = buf.getvalue()
     if "決算発表予定の更新に失敗" not in text or "完了" in text:
@@ -493,14 +488,13 @@ def test_batch_syncs_after_indicators() -> None:
 
     order.clear()
     with patch("jobs.market.run_batch.ingest.run_backfill", run_backfill), \
-            patch("jobs.market.run_batch.analytics.price_frame", price_frame), \
             patch("jobs.market.run_batch.analytics.compute_indicators", compute_indicators), \
             patch("jobs.market.run_batch.analytics.compute_earnings_events", compute_earnings_events), \
             patch("jobs.market.run_batch.sync", sync_fn), \
             patch("sys.argv", ["run_batch.py", "--backfill", "1", "--date", "2026-10-03"]), \
             redirect_stdout(io.StringIO()):
         batch_main()
-    if order != ["backfill:1", "px", "ind", "evt", "sync:2026-10-03"]:
+    if order != ["backfill:1", "ind", "evt", "sync:2026-10-03"]:
         _fail(order)
 
 

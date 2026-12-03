@@ -1,4 +1,6 @@
 import argparse
+import ctypes
+import ctypes.util
 import sys
 from datetime import date
 from pathlib import Path
@@ -11,8 +13,18 @@ from app.market.adjust import readjust
 from app.market.earnings_schedule import sync
 from app.market.price_gap import report_price_gap
 
+GLIBC_M_MMAP_THRESHOLD = -3
+
+
+def map_large_arrays_outside_heap() -> None:
+    libc = ctypes.util.find_library("c")
+    mallopt = getattr(ctypes.CDLL(libc), "mallopt", None) if libc else None
+    if mallopt is not None:
+        mallopt(GLIBC_M_MMAP_THRESHOLD, 128 * 1024)
+
 
 def main():
+    map_large_arrays_outside_heap()
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", help="取得日 YYYY-MM-DD (省略時は今日)")
     ap.add_argument("--backfill", type=int, help="年数を指定して初回バックフィル")
@@ -43,12 +55,11 @@ def main():
         elif n_new == 0 and analytics.indicators_current(db):
             print("新しい株価・決算が無いので再計算をスキップ")
         else:
-            px = analytics.price_frame(db)
             db.commit()
             print("指標を再計算中 (MA/RS/ステージ)...")
-            analytics.compute_indicators(db, px=px)
+            analytics.compute_indicators(db)
             print("決算後パフォーマンスを計算中...")
-            analytics.compute_earnings_events(db, px=px)
+            analytics.compute_earnings_events(db)
         try:
             n_ed = sync(db, as_of)
         except Exception:
