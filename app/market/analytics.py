@@ -402,6 +402,18 @@ def price_arrays(db: Session, codes: list[str]) -> dict[str, tuple[np.ndarray, n
     return out
 
 
+def _statement_keys(db: Session) -> list[tuple[str, date | None, str | None, str | None, str | None, bool]]:
+    dates: dict[str, date] = {}
+    texts: dict[str, str] = {}
+    out = []
+    for code, disclosed, at, fye, period, revision in db.connection().exec_driver_sql(
+            "SELECT code, disclosed_date, disclosed_time, fiscal_year_end, type_of_period, is_revision FROM statements"):
+        d = (dates.get(disclosed) or dates.setdefault(disclosed, date.fromisoformat(disclosed))) if disclosed else None
+        out.append((texts.setdefault(code, code), d, at and texts.setdefault(at, at),
+                    fye and texts.setdefault(fye, fye), period and texts.setdefault(period, period), bool(revision)))
+    return out
+
+
 def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_CHUNK):
     tp = pd.DataFrame(db.query(Topix.date, Topix.open, Topix.close).all(),
                       columns=["date", "topen", "tclose"]).sort_values("date")
@@ -410,8 +422,7 @@ def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_
     tclose = dict(zip(tp["date"], tp["tclose"]))
     topen = dict(zip(tp["date"], tp["topen"]))
     stuck = no_open_days(db)
-    stmts = db.query(Statement.code, Statement.disclosed_date, Statement.disclosed_time,
-                     Statement.fiscal_year_end, Statement.type_of_period, Statement.is_revision).all()
+    stmts = _statement_keys(db)
     firsts = first_disclosures(stmts)
     times: dict[tuple[str, date], str | None] = {}
     for code, d, t, *_ in stmts:
