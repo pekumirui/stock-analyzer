@@ -89,11 +89,11 @@ def _rs_raw(close: np.ndarray) -> np.ndarray:
 
 
 def _rank_by_day(day: np.ndarray, value: np.ndarray) -> np.ndarray:
-    order = np.argsort(day, kind="stable")
-    out = np.empty(len(day))
-    for idx in np.split(order, np.flatnonzero(np.diff(day[order])) + 1):
+    out = np.zeros(len(day), dtype=np.uint8)
+    for d in np.unique(day):
+        idx = np.flatnonzero(day == d)
         pct = pd.Series(value[idx]).rank(pct=True, method="average").to_numpy()
-        out[idx] = np.ceil(pct * 99).clip(1, 99)
+        out[idx] = np.nan_to_num(np.ceil(pct * 99).clip(1, 99), nan=0)
     return out
 
 
@@ -141,7 +141,7 @@ def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[R
             raw_parts.append(np.concatenate(raws))
         del days, raws
     if not codes:
-        return ({}, np.empty(0, np.int32), np.empty(0)), []
+        return ({}, np.empty(0, np.int32), np.empty(0, np.uint8)), []
     day, raw = np.concatenate(day_parts), np.concatenate(raw_parts)
     del day_parts, raw_parts
     kept = np.array(lengths)
@@ -201,6 +201,7 @@ def _rank_column(df: pd.DataFrame, ranks: RankTable) -> np.ndarray:
         ok = pos < len(have)
         ok[ok] = have[pos[ok]] == days[lo:hi][ok]
         out[lo:hi][ok] = rank_values[span[0]:span[1]][pos[ok]]
+    out[out == 0] = np.nan
     return out
 
 
