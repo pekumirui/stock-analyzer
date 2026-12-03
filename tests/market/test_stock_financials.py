@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from app.db import SessionLocal
 from app.xbrl import three_statements as fst
+from app.xbrl.store import delete_filing_payload
 from tests.xbrl.test_three_statements import (
     CODE, NONCONSOL, SINGLE, M, Seeder, _presentation, seed, x,
 )
@@ -94,3 +96,14 @@ def test_financials_errors(c) -> None:
     assert c.get("/api/stock/xx/financials").status_code == 400
     for q in ("statement=SS", "periods=0", "periods=21", "consolidated=yes"):
         assert c.get(f"/api/stock/{CODE}/financials?{q}").status_code == 422
+
+
+def test_financials_shows_commit_after_previous_request(c) -> None:
+    before = c.get(f"/api/stock/{CODE}/financials")
+    assert c.get(f"/api/stock/{CODE}/financials").content == before.content
+    assert before.json()["periods"][-1]["doc_id"] == "D8"
+    with SessionLocal() as db:
+        delete_filing_payload(db, 8)
+        db.commit()
+    after = c.get(f"/api/stock/{CODE}/financials").json()
+    assert after["periods"][-1]["doc_id"] != "D8"

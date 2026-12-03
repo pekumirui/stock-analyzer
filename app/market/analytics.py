@@ -786,15 +786,20 @@ def attach_standards(db: Session, stmts) -> None:
     if not targets:
         return
     filings = defaultdict(list)
+    by_doc = defaultdict(list)
+    by_end = defaultdict(list)
     for f in (db.query(XbrlFiling.code, XbrlFiling.doc_id, XbrlFiling.fiscal_year_end, XbrlFiling.accounting_standard)
               .filter(XbrlFiling.code.in_({s.code for s in targets}), XbrlFiling.parse_status == "parsed",
                       XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
               .order_by(XbrlFiling.submitted_at.desc())):
         filings[f.code].append(f)
+        by_doc[(f.code, f.doc_id[-14:])].append(f)
+        by_end[(f.code, f.fiscal_year_end)].append(f)
     for s in targets:
-        foreign = s.type_of_document.endswith(FOREIGN_DOCUMENT)
-        own = [f for f in filings[s.code]
-               if foreign or f.doc_id[-14:] == s.disclosure_no or f.fiscal_year_end == s.period_end]
+        if s.type_of_document.endswith(FOREIGN_DOCUMENT):
+            own = filings[s.code]
+        else:
+            own = by_doc.get((s.code, s.disclosure_no)) or by_end.get((s.code, s.period_end))
         if own:
             s.xbrl_standard = min(own, key=lambda f: (f.doc_id[-14:] != s.disclosure_no,
                                                       abs((f.fiscal_year_end - s.period_end).days))).accounting_standard
@@ -830,26 +835,33 @@ def attach_restated(db: Session, stmts, upto: date) -> None:
                and accounting_standard(s) in NAMED_STANDARDS]
     if not targets:
         return
+    since = min(s.disclosed_date for s in targets)
     filings = defaultdict(list)
-    for f in (db.query(XbrlFiling)
-              .filter(XbrlFiling.code.in_({s.code for s in targets}), XbrlFiling.parse_status == "parsed",
-                      XbrlFiling.doc_type.in_(RESTATING_DOC_TYPES), XbrlFiling.source.in_(RESTATING_SOURCES),
-                      XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None))
-              .order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())):
+    for f in db.execute(
+            select(XbrlFiling.id, XbrlFiling.code, XbrlFiling.source, XbrlFiling.submitted_at,
+                   XbrlFiling.fiscal_year_end, XbrlFiling.accounting_standard)
+            .where(XbrlFiling.code.in_({s.code for s in targets}), XbrlFiling.parse_status == "parsed",
+                   XbrlFiling.doc_type.in_(RESTATING_DOC_TYPES), XbrlFiling.source.in_(RESTATING_SOURCES),
+                   XbrlFiling.accounting_standard.isnot(None), XbrlFiling.fiscal_year_end.isnot(None),
+                   XbrlFiling.submitted_at >= datetime.combine(since - timedelta(days=1), datetime.min.time()),
+                   XbrlFiling.submitted_at < datetime.combine(upto + timedelta(days=2), datetime.min.time()))
+            .order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())):
         filings[f.code].append(f)
-    later = {s.disclosure_no: [f for f in filings[s.code] if f.accounting_standard != accounting_standard(s)
-                               and s.disclosed_date <= f.submitted_at.date() <= upto
-                               and abs((f.fiscal_year_end - shift_year(s.period_end, 1)).days) <= SAME_SPAN_TOL_DAYS]
-             for s in targets}
+    later = {}
+    for s in targets:
+        standard = accounting_standard(s)
+        next_end = shift_year(s.period_end, 1)
+        later[s.disclosure_no] = [f for f in filings[s.code] if f.accounting_standard != standard
+                                  and s.disclosed_date <= f.submitted_at.date() <= upto
+                                  and abs((f.fiscal_year_end - next_end).days) <= SAME_SPAN_TOL_DAYS]
     if not any(later.values()):
         return
-    since = min(s.disclosed_date for s in targets)
     splits = split_factors(db, sorted({s.code for s in targets}), since, upto)
     book = mapping_book(db)
     for s in targets:
         for f in sorted(later[s.disclosure_no], key=lambda f: (f.submitted_at, -RESTATING_SOURCES.index(f.source)),
                         reverse=True):
-            values = _restated_from(db, f, s, book)
+            values = _restated_from(db, db.get(XbrlFiling, f.id), s, book)
             if values is None:
                 continue
             if values["eps"] is not None:

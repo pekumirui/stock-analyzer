@@ -1,13 +1,14 @@
 from itertools import groupby
 from pathlib import Path
 import re
+import threading
 import time
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from .config import DATABASE_URL
 from .models import Base
@@ -43,6 +44,31 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, future=True)
 
 if str(DATABASE_URL).startswith("sqlite"):
     event.listens_for(engine, "connect")(apply_sqlite_pragmas)
+
+
+_data_version_lock = threading.Lock()
+_data_version_watch: dict = {"engine": None, "generation": 0}
+
+
+def data_version() -> tuple[int, int] | None:
+    if engine.dialect.name != "sqlite" or engine.url.database in (None, "", ":memory:"):
+        return None
+    with _data_version_lock:
+        if _data_version_watch["engine"] is None:
+            _data_version_watch["engine"] = create_engine(
+                engine.url, future=True, poolclass=StaticPool,
+                connect_args={**sqlite_connect_args(str(engine.url)), "check_same_thread": False})
+        with _data_version_watch["engine"].connect() as conn:
+            return _data_version_watch["generation"], conn.exec_driver_sql("PRAGMA data_version").scalar()
+
+
+@event.listens_for(engine, "engine_disposed")
+def _forget_data_version(_engine) -> None:
+    with _data_version_lock:
+        if _data_version_watch["engine"] is not None:
+            _data_version_watch["engine"].dispose()
+        _data_version_watch["engine"] = None
+        _data_version_watch["generation"] += 1
 
 
 def sqlite_readonly_engine(path: Path | str, timeout: float = 8.0):

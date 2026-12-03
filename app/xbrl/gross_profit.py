@@ -36,7 +36,10 @@ def gross_profit_map(db: Session, stmts) -> dict[str, float]:
     if not targets:
         return {}
     codes = sorted({s.code for s in targets})
-    rows = gross_profit_query(db, codes).all()
+    rows = (gross_profit_query(db, codes)
+            .filter(XbrlFinancial.period_end >= min(s.period_end for s in targets),
+                    XbrlFinancial.period_end <= max(s.period_end for s in targets))
+            .all())
     by_key: dict[tuple, list] = defaultdict(list)
     for r in rows:
         by_key[(r.code, bool(r.is_consolidated), r.period_start, r.period_end)].append(r)
