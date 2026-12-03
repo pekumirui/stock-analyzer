@@ -51,7 +51,7 @@ def _member_change(db, code, first_fid):
 def seeded(_fresh_db_per_file):
     db = SessionLocal()
     apply_mappings(db)
-    for code in (LISTED, OTHER, "88880"):
+    for code in (LISTED, OTHER, "88880", "40730"):
         db.add(Stock(code=code, name=f"株{code}"))
     db.add(XbrlElement(id=1, namespace_uri="ns", namespace_key="jpigp_cor", local_name="ProfitLossAttributableToOwnersOfParentIFRS",
                        label_ja="親会社の所有者", is_custom=False, first_seen_at=NOW))
@@ -60,6 +60,9 @@ def seeded(_fresh_db_per_file):
     _filing(db, 5, "88880", FY26[1])
     _row(db, 5, "88880", FY26, "seg_profit", "x_88880:MetalsReportableSegmentMember", "金属", "segment", 50, element=1)
     _row(db, 5, "88880", FY26, "seg_profit", "jpcrp_cor:EntityTotalMember", None, "unknown", 45, element=1)
+    _filing(db, 6, "40730", FY26[1])
+    _row(db, 6, "40730", FY26, "seg_net_sales", "x_40730:LeasingReportableSegmentMember", "リース", "segment", 70)
+    _row(db, 6, "40730", FY26, "seg_net_sales", "x_40730:TotalReportableSegmentMember", "報告セグメント合計", "segment", 70)
     db.commit()
     db.close()
 
@@ -88,3 +91,10 @@ def test_profit_attributable_to_owners_is_named_and_entity_total_is_a_bottom_row
     assert d["item_labels"] == {"seg_profit": "当期利益（親会社の所有者に帰属）"}
     assert rows["連結合計又は会社合計"] == ("bottom", [45 * M])
     assert [s["label"] for s in d["segments"]] == ["金属", "連結合計又は会社合計"]
+
+
+def test_renamed_custom_total_stays_below_the_segments():
+    rows, d = _labels("40730")
+    assert rows["報告セグメント"] == ("bottom", [70 * M])
+    assert [s["label"] for s in d["segments"]] == ["リース", "報告セグメント"]
+

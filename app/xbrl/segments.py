@@ -176,7 +176,7 @@ STANDARD_MEMBER_LABEL = {
     "EntityTotalMember": "連結合計又は会社合計",
 }
 BOTTOM_KINDS = frozenset({"subtotal", "other", "total", "reconciling"})
-BOTTOM_LABEL_RE = re.compile(r"調整|全社|消去|合計|小計|^計$|その他")
+BOTTOM_LABEL_RE = re.compile(r"調整|全社|消去|合計|小計|^計$|^報告セグメント$|その他")
 MEMBER_SUFFIX_RE = re.compile(r"(、報告セグメント)?\s*\[メンバー\]$|、報告セグメント$")
 ITEM_SUFFIX_RE = re.compile(r"又は.*$|（[^）]*△[^）]*）$")
 OLDEST = (datetime.min, 0)
