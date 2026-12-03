@@ -7,20 +7,36 @@ const SEG_OTHER_VIEW = {
   annual: "通期のセグメント情報がありません。四半期を見てください。",
   quarterly: "四半期のセグメント情報がありません。通期を見てください。",
 };
+const GEO_EMPTY = "地域ごとの情報がありません。";
+const GEO_ALL_OMITTED = "本邦の売上が 90% を超えるため、地域の内訳を開示していません（海外比率 10% 未満）。";
+const GEO_NONE_READ = "この期間に、地域の内訳を読めた年がありません。";
+const GEO_MARK = {omitted_domestic_90: "省略", failed: "読めず", mismatch: "読めず", no_table: "なし"};
+const GEO_MARK_NOTE = {
+  "省略": "本邦の売上が 90% を超え、地域の内訳を開示していない年（海外比率 10% 未満）",
+  "読めず": "有報の地域の表を読み取れなかった、または合計が売上と合わなかった年",
+  "なし": "有報に地域ごとの情報が見つからなかった年",
+};
+const GEO_SHARE = {key: "overseas_share", name: "海外比率", legend: "海外比率（右軸）", color: "#334155"};
 const segEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
+let stockSegKind = "segments";
 let stockSegView = "annual";
 let stockSegPeriods = SEG_PERIODS[0];
 let stockSegItem = SEG_CHART_ITEMS[0][0];
 let stockSegCache = new Map();
 let stockSegOff = new Set();
 let stockSegLast = null;
+let stockGeoOff = new Set();
+let stockGeoLast = null;
 
 function resetStockSegments(){
   stockSegCache = new Map();
   stockSegOff = new Set();
   stockSegLast = null;
+  stockGeoOff = new Set();
+  stockGeoLast = null;
   segShow(null, "");
+  geoShow(null, "");
 }
 
 const segBusiness = d => ((d && d.segments) || []).filter(s => s.kind === "segment");
@@ -138,14 +154,21 @@ function segMeta(d){
 }
 
 function syncStockSegButtons(){
+  document.querySelectorAll("#st-seg-kind .ftab").forEach(b => b.classList.toggle("on", b.dataset.segkind === stockSegKind));
+  const regions = stockSegKind === "regions";
+  $("#st-seg-view").hidden = regions;
+  $("#st-seg-pane").hidden = regions;
+  $("#st-geo-pane").hidden = !regions;
   document.querySelectorAll("#st-seg-view .ftab").forEach(b => b.classList.toggle("on", b.dataset.segview === stockSegView));
   document.querySelectorAll("#st-seg-periods .ftab").forEach(b => b.classList.toggle("on", Number(b.dataset.periods) === stockSegPeriods));
 }
 
 function loadStockSegments(code, view, periods){
   const key = `${code}|${view}|${periods}`;
+  const url = view === "regions" ? `/api/stock/${code}/regions?periods=${periods}`
+    : `/api/stock/${code}/segments?view=${view}&periods=${periods}`;
   if(stockSegCache.has(key)) return stockSegCache.get(key);
-  const req = api(`/api/stock/${code}/segments?view=${view}&periods=${periods}`, {signal: stockAc.signal});
+  const req = api(url, {signal: stockAc.signal});
   stockSegCache.set(key, req);
   req.catch(() => { if(stockSegCache.get(key) === req) stockSegCache.delete(key); });
   return req;
@@ -195,8 +218,10 @@ function drawStockSegChart(){
 
 async function renderStockSegments(){
   syncStockSegButtons();
+  if(stockSegKind === "regions") return renderStockRegions();
   const code = stockCode, view = stockSegView, n = stockSegPeriods;
-  const current = () => code === stockCode && view === stockSegView && n === stockSegPeriods && stockSub === "segments";
+  const current = () => code === stockCode && stockSegKind === "segments" && view === stockSegView
+    && n === stockSegPeriods && stockSub === "segments";
   let d;
   try {
     d = await loadStockSegments(code, view, n);
@@ -212,7 +237,149 @@ async function renderStockSegments(){
   segShow(d, empty ? (d.other_view_available ? SEG_OTHER_VIEW[view] : SEG_EMPTY) : "");
 }
 
+const geoBars = d => ((d && d.regions) || []).filter(r => r.kind === "region");
+
+function geoColors(d){
+  return Object.fromEntries(geoBars(d).map((r, i) => [r.key, CHART_COLORS[i] || CHART_OTHER]));
+}
+
+function geoLatestParsed(d){
+  return ((d && d.periods) || []).map(p => p.status).lastIndexOf("parsed");
+}
+
+function geoDonut(d, colors){
+  const i = geoLatestParsed(d);
+  if(i < 0) return null;
+  const rows = geoBars(d).map(r => ({key: r.key, name: r.label, color: colors[r.key], v: r.values[i]})).filter(r => r.v > 0);
+  const total = rows.reduce((a, r) => a + r.v, 0);
+  if(!rows.length) return null;
+  return {period: d.periods[i], total, overseas: d.overseas.share[i], segs: rows.map(r => ({...r, share: r.v / total}))};
+}
+
+function geoDonutHtml(d, colors){
+  const m = geoDonut(d, colors);
+  if(!m) return "";
+  const title = `${m.period.label} ${segPeriodName(m.period)} 地域構成`;
+  const sub = m.overseas == null ? "" : ` <span class="sub">海外比率 ${fmt(m.overseas, 1)}%</span>`;
+  const svg = donutSvg(m.segs.map(s => ({...s, name: segEsc(s.name), v: s.v / 1e6})), "百万円", fmt(m.total / 1e6), "百万円",
+    segEsc(title));
+  const rows = m.segs.map(s => `<tr><td class="l"><i class="seg-c" style="background:${s.color}"></i>${segEsc(s.name)}</td>`
+    + `<td class="num">${fmt(s.v / 1e6)}</td><td class="num">${(s.share * 100).toFixed(1)}%</td></tr>`).join("");
+  return `<div class="seg-donut"><h4>${segEsc(title)}${sub}</h4><div class="seg-donut-body">${svg}`
+    + `<table class="sheet seg-share">${rows}</table></div></div>`;
+}
+
+function geoChartModel(d, colors){
+  if(geoLatestParsed(d) < 0) return null;
+  const series = geoBars(d).filter(r => segHas(r.values)).map(r => ({key: r.key, name: r.label, color: colors[r.key],
+    values: r.values, kind: "bar", axis: "left", unit: "money"}));
+  if(!series.length) return null;
+  const share = {...GEO_SHARE, values: d.overseas.share, kind: "line", axis: "right", unit: "pct"};
+  return {periods: d.periods.map(p => ({label: p.label, sub: GEO_MARK[p.status] || segPeriodName(p)})),
+    series: segHas(share.values) ? [...series, share] : series, stacks: [series.map(s => s.key)]};
+}
+
+function geoHeadCell(p, mark){
+  const tag = GEO_MARK[p.status];
+  const th = fsHeadCell(p, false, mark);
+  if(!tag) return th;
+  return th.replace(/<\/span><\/th>$/, ` <span class="qb qb-geo" title="${segEsc(GEO_MARK_NOTE[tag])}">${tag}</span></span></th>`);
+}
+
+function geoNote(d){
+  const tags = [...new Set(((d && d.periods) || []).map(p => GEO_MARK[p.status]).filter(Boolean))];
+  return tags.map(t => `${t}: ${GEO_MARK_NOTE[t]}`).join("　");
+}
+
+function geoTableHtml(d, colors){
+  const ps = d.periods || [];
+  if(!ps.length) return "";
+  const marks = fsColMarks(ps);
+  const money = v => fsAmount(v, "money");
+  const pct = v => segRatio(v, false);
+  const growth = v => segRatio(v, true);
+  let h = `<thead><tr><th class="l">地域</th>${ps.map((p, i) => geoHeadCell(p, marks[i])).join("")}</tr></thead><tbody>`;
+  if(geoLatestParsed(d) < 0) return h + `</tbody>`;
+  for(const r of d.regions || []){
+    h += segSecRow(r.label, colors[r.key] || "", ps.length)
+      + segRow("売上", r.values, marks, money)
+      + segRow("構成比%", r.share, marks, pct)
+      + segRow("前年比%", r.yoy, marks, growth);
+  }
+  h += segSecRow("海外・合計", "", ps.length)
+    + segRow("海外売上高", d.overseas.values, marks, money, "l")
+    + segRow("海外比率%", d.overseas.share, marks, pct, "l")
+    + segRow("合計", d.total.values, marks, money, "l");
+  return h + `</tbody>`;
+}
+
+function geoMessage(d){
+  const ps = (d && d.periods) || [];
+  if(!ps.length) return GEO_EMPTY;
+  if(geoLatestParsed(d) >= 0) return "";
+  return ps.every(p => p.status === "omitted_domestic_90") ? GEO_ALL_OMITTED : GEO_NONE_READ;
+}
+
+function geoShow(d, msg){
+  const m = $("#st-geo-msg");
+  m.textContent = msg;
+  m.hidden = !msg;
+  const cols = !!d && (d.periods || []).length > 0;
+  const read = cols && geoLatestParsed(d) >= 0;
+  const colors = cols ? geoColors(d) : {};
+  const donut = read ? geoDonutHtml(d, colors) : "";
+  const note = cols ? geoNote(d) : "";
+  $("#st-geo-donut").innerHTML = donut;
+  $("#st-geo-donut").hidden = !donut;
+  $("#st-geo-meta").textContent = cols ? segMeta(d) : "";
+  $("#st-geo-cap").hidden = !cols;
+  $("#st-geo-tbl").innerHTML = cols ? geoTableHtml(d, colors) : "";
+  $("#st-geo-wrap").hidden = !cols;
+  $("#st-geo-note").textContent = note;
+  $("#st-geo-note").hidden = !note;
+  drawStockGeoChart();
+  if(!cols) return;
+  const wrap = $("#st-geo-wrap");
+  wrap.scrollTop = 0;
+  wrap.scrollLeft = wrap.scrollWidth;
+}
+
+function drawStockGeoChart(){
+  const host = $("#st-geo-chart");
+  if(!host) return;
+  const d = stockGeoLast;
+  const m = d ? geoChartModel(d, geoColors(d)) : null;
+  if(!m){
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  fsChartMount(host, m, stockGeoOff);
+}
+
+async function renderStockRegions(){
+  const code = stockCode, n = stockSegPeriods;
+  const current = () => code === stockCode && stockSegKind === "regions" && n === stockSegPeriods && stockSub === "segments";
+  let d;
+  try {
+    d = await loadStockSegments(code, "regions", n);
+  } catch(e){
+    if(e.name === "AbortError" || !current()) return;
+    stockGeoLast = null;
+    geoShow(null, "読み込めませんでした。");
+    return;
+  }
+  if(!current()) return;
+  stockGeoLast = d;
+  geoShow(d, geoMessage(d));
+}
+
 if(typeof document !== "undefined" && document.addEventListener){
+  document.querySelectorAll("#st-seg-kind .ftab").forEach(b => b.onclick = () => {
+    if(b.dataset.segkind === stockSegKind) return;
+    stockSegKind = b.dataset.segkind;
+    renderStockSegments();
+  });
   document.querySelectorAll("#st-seg-view .ftab").forEach(b => b.onclick = () => {
     if(b.dataset.segview === stockSegView) return;
     stockSegView = b.dataset.segview;
@@ -230,18 +397,25 @@ if(typeof document !== "undefined" && document.addEventListener){
     stockSegItem = b.dataset.segitem;
     drawStockSegChart();
   });
+  const charts = [["#st-seg-chart", () => stockSegOff, () => stockSegLast, drawStockSegChart],
+    ["#st-geo-chart", () => stockGeoOff, () => stockGeoLast, drawStockGeoChart]];
   document.addEventListener("change", e => {
     const k = e.target && e.target.dataset && e.target.dataset.k;
-    const host = $("#st-seg-chart");
-    if(!k || !host || !host.contains(e.target)) return;
-    if(e.target.checked) stockSegOff.delete(k); else stockSegOff.add(k);
-    drawStockSegChart();
+    if(!k) return;
+    for(const [id, off, , draw] of charts){
+      const host = $(id);
+      if(!host || !host.contains(e.target)) continue;
+      if(e.target.checked) off().delete(k); else off().add(k);
+      draw();
+    }
   });
-  let segWidth = 0;
+  const widths = new Map();
   window.addEventListener("resize", () => {
-    const host = $("#st-seg-chart");
-    if(!host || host.hidden || !stockSegLast || host.clientWidth === segWidth) return;
-    segWidth = host.clientWidth;
-    requestAnimationFrame(drawStockSegChart);
+    for(const [id, , last, draw] of charts){
+      const host = $(id);
+      if(!host || host.hidden || !last() || host.clientWidth === widths.get(id)) continue;
+      widths.set(id, host.clientWidth);
+      requestAnimationFrame(draw);
+    }
   });
 }

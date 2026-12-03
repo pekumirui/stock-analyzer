@@ -20,6 +20,7 @@ from ..market.withdrawals import withdrawn_items
 from ..models import DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from ..response_cache import ResponseCache
 from ..xbrl.documents import SANITIZE_VERSION, load_html, sanitize_html
+from ..xbrl.regions import region_table
 from ..xbrl.segments import segment_table
 from ..xbrl.three_statements import DEFAULT_PERIODS, MAX_PERIODS, financial_table
 from .earnings import NEWEST_IN_A_DAY
@@ -249,11 +250,22 @@ def stock_segments(code: str, view: str = Query("annual", pattern=r"^(annual|qua
                    periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                    db: Session = Depends(get_session)):
     code5 = _parse_code(code)
-    stock = db.get(Stock, code5)
-    if stock is None:
+    if db.get(Stock, code5) is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
-    table = segment_table(db, code5, view, periods)
-    odd = company_irregular_years(db, code5)
+    return _with_irregular(db, segment_table(db, code5, view, periods))
+
+
+@router.get("/stock/{code}/regions")
+def stock_regions(code: str, periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
+                  db: Session = Depends(get_session)):
+    code5 = _parse_code(code)
+    if db.get(Stock, code5) is None:
+        raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
+    return _with_irregular(db, region_table(db, code5, periods))
+
+
+def _with_irregular(db: Session, table: dict) -> dict:
+    odd = company_irregular_years(db, table["code"])
     table["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
                         for p in table["periods"]]
     return table

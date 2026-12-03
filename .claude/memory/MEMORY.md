@@ -15,3 +15,4 @@
 - [短信の株数は分割を織り込み済み](tanshin-shares-restated-for-splits.md) — 公表前の分割は期首にさかのぼる。補正は開示日から。新旧比較は import 先も各コミットから
 - [網羅検査は本物のコードで](formal-check-real-code.md) — 並びを受け取る関数は TLA+ の写しでなく Python で全通り（KAB-574）。TLA+ は並行・途中の失敗と statechart
 - [短信 PDF は本表とセグメントだけ](tdnet-pdf-statements-only.md) — サマリー・予想修正の読み取りは KAB-644 で消した。セグメントは 2026-12-03 に追加。pdf-sum の除外は残す
+- [大量行は生カーソルで読む](bulk-read-memory.md) — run_batch 3.1GB→212MB。ORM の全行バッファと glibc の mmap しきい値が主因（KAB-694）

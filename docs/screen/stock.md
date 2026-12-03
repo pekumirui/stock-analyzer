@@ -1,6 +1,6 @@
 # 銘柄
 
-1 つの銘柄について、株価・バリュエーション指標・決算サマリー・財務 3 表・事業セグメント・短信原文・決算説明資料・大量保有と自己株買いを横断して調べるタブ（`#tab-stock`）の仕様を定める。
+1 つの銘柄について、株価・バリュエーション指標・決算サマリー・財務 3 表・事業セグメント・地域別の売上・短信原文・決算説明資料・大量保有と自己株買いを横断して調べるタブ（`#tab-stock`）の仕様を定める。
 
 関連する設計と取込規則は [株価・決算の取込規則](../jobs/market.md)、[XBRL の設計](../jobs/xbrl.md)、[EDINET の取込](../jobs/edinet.md)、[画面設計: 銘柄](gen/stock.md)、[画面仕様の共通規則](SPEC.md)、および [API 仕様](api.md) を参照する。
 
@@ -20,7 +20,7 @@
 | `#stock/{code}`、`#stock/{code}/summary` | `stock-summary` | 概要サブタブ（5 指標カード + 決算表）を表示する |
 | `#stock/{code}/price` | `stock-price` | 株価サブタブを表示する。決算速報・スクリーナー・ランキング・PTS・サプライ・大量保有報告書からは `gotoChart` で入る |
 | `#stock/{code}/financials` | `stock-financials` | 業績詳細サブタブ（財務 3 表 `BS`・`PL`・`CF`）を表示する |
-| `#stock/{code}/segments` | `stock-segments` | 事業別サブタブ（セグメントの構成・推移・表）を表示する |
+| `#stock/{code}/segments` | `stock-segments` | 事業別サブタブ（セグメントと地域の構成・推移・表）を表示する |
 | `#stock/{code}/news` | `stock-news` | ニュースサブタブ（決算短信・予想修正・決算説明資料の一覧）を表示する |
 | `#stock/{code}/news/{id}` | `stock-news-detail` | ニュースの詳細を表示する。`id` は XBRL 短信が `x{filing_id}`、PDF 変換短信が `p{disclosure_no}` である。サブタブの選択は `ニュース` のまま保ち、`#st-back` で `ニュース` 一覧へ戻れる |
 | `#stock/{code}/decks/{key}` | `stock-deck-detail` | 決算説明資料の中身を表示する。`key` は `briefing_documents` のキー（`d` + 20 桁 16 進）である。サブタブの選択は `ニュース` のまま保ち、`#st-deck-back` で `ニュース` 一覧へ戻れる |
@@ -255,11 +255,11 @@ PC では `#st-metrics` を 5 列均等幅で横に並べ、スマホ（`640px` 
 
 ### 目的
 
-どの事業セグメントが稼いでいて、どれが伸びているかを見る。有価証券報告書・半期報告書・四半期報告書・決算短信 XBRL のセグメント注記（`xbrl_segments`）から、最新期の構成と、期ごとの売上・利益・利益率・前年同期比を並べる。
+どの事業セグメントが稼いでいて、どれが伸びているか、海外でどれだけ売っていて、その割合がどう変わったかを見る。`セグメント` は有価証券報告書・半期報告書・四半期報告書・決算短信 XBRL のセグメント注記（`xbrl_segments`）から、最新期の構成と、期ごとの売上・利益・利益率・前年同期比を並べる。`地域` は有価証券報告書の「地域ごとの情報」（`xbrl_geo_status`・`xbrl_geo_regions`）から、地域別の売上高の構成と海外比率の推移を並べる。
 
 ### 要素
 
-1 段目に期間の切替 `#st-seg-view`（`.fs-stmt`。`通期` 既定・`四半期`）を幅いっぱいに等分して置く。2 段目の `.row.fs-opts` には右端に期数選択 `#st-seg-periods`（`8期` 既定・`20期`）を 1 段目より小さいボタンで置く。`通期` は通期の期だけ、`四半期` は期首からの累計の期すべて（`1Q`・`2Q`・`3Q`・`通期`）を並べる。
+1 段目に内訳の切替 `#st-seg-kind`（`.fs-stmt`。`セグメント` 既定・`地域`）を幅いっぱいに等分して置く。2 段目の `.row.fs-opts` には、`セグメント` のときだけ左に期間の切替 `#st-seg-view`（`通期` 既定・`四半期`）を、右端に期数選択 `#st-seg-periods`（`8期` 既定・`20期`。2 つの内訳で共通）を、どちらも 1 段目より小さいボタンで置く。`地域` は通期だけなので期間の切替を隠す。`通期` は通期の期だけ、`四半期` は期首からの累計の期すべて（`1Q`・`2Q`・`3Q`・`通期`）を並べる。`セグメント` の中身は `#st-seg-pane`、`地域` の中身は `#st-geo-pane` に置く。
 
 その下の `#st-seg-donuts` に、最新期の `売上構成` と `利益構成` のドーナツを横に 2 つ（スマホは縦に 1 列）並べる。見出しは `26.08 通期 売上構成` の形で期と期の印を書き、後ろに書類の項目名（`売上収益`・`営業利益` など）を添える。ドーナツの中央に合計（百万円）、右の表に各セグメントの色・名前・値・構成比を出す。ドーナツに入れるのは各セグメント（API の `kind` が `segment`）だけで、調整額・合計などの下の行は入れない。利益が負のセグメントはドーナツから外し、表に `赤字` と値を出す。最新期に値が無い項目（売上を開示しない会社など）は、ドーナツの代わりに `セグメント別の売上がありません。` を出す。黒字のセグメントが無いときは `黒字のセグメントがありません。` を出す。
 
@@ -269,7 +269,7 @@ PC では `#st-metrics` を 5 列均等幅で横に並べ、スマホ（`640px` 
 
 #### グラフの色
 
-セグメントの色は `CHART_COLORS`（`static/js/api.js`。サプライのシェアの色と同じ 8 色）を応答のセグメントの順に割り当て、9 つ目からは灰色 `CHART_OTHER` にする。
+セグメントの色は `CHART_COLORS`（`static/js/api.js`。サプライのシェアの色と同じ 8 色）を応答のセグメントの順に割り当て、9 つ目からは灰色 `CHART_OTHER` にする。地域も同じく、地域の和に入る行の順に `CHART_COLORS` を割り当て、ドーナツ・図・表で同じ色にする。海外比率の折れ線は濃い灰色 `#334155` にする。
 
 #### 数字の作り方
 
@@ -284,17 +284,39 @@ PC では `#st-metrics` を 5 列均等幅で横に並べ、スマホ（`640px` 
 | 前年比% | 期末が 1 年前（±20 日）で長さが同じ期と比べる。両方が正のときだけ出す |
 | 資産利益率% | 利益 ÷ 資産 × 100。資産は期末の値で、四半期の累計の利益も年に直さない |
 
+#### 地域
+
+`#st-geo-donut` に、`parsed`（下の「地域の数字の作り方」）の期のうち一番新しい期の `地域構成` のドーナツを 1 つ置く。見出しは `26.08 通期 地域構成` の形で、後ろに `海外比率 64.0%` を添える。最新期が `parsed` でないときは読めた一番新しい期を描き、見出しの期でどの年かを示す。ドーナツの中央に合計（百万円）、右の表に各地域の色・名前・値・構成比を出す。ドーナツに入れるのは地域の和に入る行（API の `kind` が `region`）だけで、`うち米国` のような内数の行と合計の行は入れない。
+
+その下の推移図 `#st-geo-chart`（業績詳細と同じ自前の SVG）は、各地域の売上を積み上げた棒（左軸）と、`海外比率（右軸）` の折れ線（%）を描く。`parsed` でない期は棒も点も描かず、期の下の小さい文字を `通期` の代わりに `省略`・`読めず`・`なし` にする。凡例は図の下に並べ、チェックを外すとその地域か海外比率を図と目盛りから外す。期にタップ（PC はマウスを乗せる）すると、地域ごとの値（百万円）と海外比率を浮き札 `.fsc-tip` に出す。
+
+その下の `.fs-cap` に右寄せで `#st-geo-meta`（`単位: 百万円`。個別の表は前に `個別 / `）を置き、表 `#st-geo-tbl`（`table.sheet.fin.fs`、高さと横・縦スクロールはセグメントの表と同じ）を出す。列は古い順の年で、見出しはセグメントの表と同じ（出どころは `有報`）。`parsed` でない年は見出しの `有報` の後ろに `.qb-geo` の印を付ける（`omitted_domestic_90` は `省略`、`failed`・`mismatch` は `読めず`、`no_table` は `なし`）。各地域は色の印付きの見出し帯 `tr.fs-sec`（内数の行は色なし）の下に `売上`・`構成比%`・`前年比%` の行を置き、最後に見出し帯 `海外・合計` の下へ `海外売上高`・`海外比率%`・`合計` を置く。値のある年が 1 つも無い行は出さない。表の下の `#st-geo-note` に、表に出た印だけの説明を 1 行で書く（`省略: 本邦の売上が 90% を超え、地域の内訳を開示していない年（海外比率 10% 未満）`、`読めず: 有報の地域の表を読み取れなかった、または合計が売上と合わなかった年`、`なし: 有報に地域ごとの情報が見つからなかった年`）。
+
+#### 地域の数字の作り方
+
+| 項目 | 規則 |
+|---|---|
+| 年と書類 | 売上高（`metric = revenue`）の読み取り結果 `xbrl_geo_status` を期末ごとにまとめ、提出の新しい書類（訂正報告書があればそちら）の結果を採る。表の無い書類（`no_table`）は期末を持たないので、書類の決算期末 `xbrl_filings.fiscal_year_end` を使う。`parsed` 以外の年も列に残し、`status` で理由を示す |
+| 地域 | 書類の地域名 `region_label` が同じ行を年をまたいで 1 行にする。名前が変わった地域は別の行になる |
+| 並び | 最新の年に値のある行を書類の中の順に先に置き、古い年にしか無い行はその後ろへ、最後に出た年の新しい順・書類の中の順に置く。本邦を先頭へ動かさない |
+| 構成比% | 地域の売上 ÷ 合計 × 100（小数第 1 位）。合計は書類の合計行、無ければ地域の和（`xbrl_geo_status.total_yen`） |
+| 前年比% | 1 つ前の列（前の年）と比べる。両方が正のときだけ出す。期数で隠れた列とも比べる |
+| 海外売上高 | 地域の和に入る行（`in_sum`）のうち本邦でない行の和 |
+| 海外比率% | 海外売上高 ÷ 合計 × 100 |
+
 ### 操作
 
-`通期`・`四半期` と期数を変えると `GET /api/stock/{code}/segments` を取得して描き直す。描くたびに表を右端（最新期）へスクロールする。`売上`・`利益` の切替と凡例のチェックは取得し直さず描き直す。表のデータ行を押すと業績詳細と同じく選択行ハイライトを固定する。同一銘柄・同一期間・同一期数の応答はメモリにキャッシュし、銘柄を切り替えるとキャッシュと凡例の状態を捨てる。
+`セグメント`・`地域` を切り替えると、それぞれの中身だけを出す。どちらを選んだかは URL に入れず、銘柄を切り替えても保つ（業績詳細の 3 表の切替と同じ）。`通期`・`四半期` と期数を変えると `GET /api/stock/{code}/segments` を、`地域` で期数を変えると `GET /api/stock/{code}/regions` を取得して描き直す。描くたびに表を右端（最新期）へスクロールする。`売上`・`利益` の切替と凡例のチェックは取得し直さず描き直す。表のデータ行を押すと業績詳細と同じく選択行ハイライトを固定する。同一銘柄・同一の内訳と期間・同一期数の応答はメモリにキャッシュし、銘柄を切り替えるとキャッシュと凡例の状態を捨てる。
 
 ### 空とエラー
 
 セグメントの値が無い銘柄は `#st-seg-msg` に `セグメント情報がありません（単一セグメントの会社など）。` を出し、ドーナツ・図・表を隠す。選んだ期間に値が無く、もう一方の期間にはあるとき（API の `other_view_available`）は `通期のセグメント情報がありません。四半期を見てください。`（四半期なら逆）を出す。API 失敗時は `読み込めませんでした。` を出して同じく隠す。
 
+`地域` は `#st-geo-msg` に出す。読み取り結果が 1 件も無い銘柄は `地域ごとの情報がありません。` を出し、ドーナツ・図・表を隠す。並べた年がすべて `omitted_domestic_90` なら `本邦の売上が 90% を超えるため、地域の内訳を開示していません（海外比率 10% 未満）。` を、`parsed` の年が無いそれ以外のときは `この期間に、地域の内訳を読めた年がありません。` を出し、ドーナツと図を隠して、表は年の見出しと印の行と `#st-geo-note` だけを出す。API 失敗時は `読み込めませんでした。` を出してドーナツ・図・表を隠す。
+
 ### スマホと PC
 
-ドーナツは PC で横に 2 つ、`640px` 以下で縦に 1 列に並べる。推移図と表は業績詳細と同じく枠の幅に合わせて描き、表は横スクロールで左端の列を `sticky` で固定する。カード表示や列を隠す切替は置かない。
+セグメントのドーナツは PC で横に 2 つ、`640px` 以下で縦に 1 列に並べる。地域のドーナツは 1 つで、PC では左半分に置く。推移図と表は業績詳細と同じく枠の幅に合わせて描き、表は横スクロールで左端の列を `sticky` で固定する。カード表示や列を隠す切替は置かない。
 
 ## ニュース
 
@@ -433,6 +455,7 @@ EDINET の大量保有報告書・変更報告書から大株主の顔ぶれと�
 | `GET /api/stock/{code}/holders` | 大量保有者一覧 `large_holders`（`filer_edinet_code`・`filer_name`・`holding_ratio`・`holding_ratio_prev`・`obligation_date`・`file_date`・`purpose`・`history`）と自己株状況 `treasury`（`report_month`・`issued_shares`・`treasury_shares`・`treasury_ratio`・`active`）を返す（任意の `today` 対応） |
 | `GET /api/stock/{code}/financials` | 財務 3 表を `{code, name, statement, consolidated, basis, unit, accounting_standards, cumulative, periods, rows, earlier, empty, chart}` で返す。3 表とも主要項目の表で、表の型 `summary`（`BS` は `general`・`bank`・`plain`、`PL` は `general`・`financial`・`ifrs`、`CF` は `general`）を持つ。各期（`periods` と `earlier` の `periods`）は会計基準 `accounting_standard`、変則決算の真偽値 `irregular`、直前の四半期と基準が違う真偽値 `mixed_quarter`（`PL` だけ `true` になりうる）を持つ。各行は `{key, label, unit, role, kind, elements, heads, cells}` を持つ（`key` は項目コード、`kind` は要素の値の `pick` か差し引きの `rest`）。`pick` の行のセルは `{value, source, elements}`、`rest` の行のセルは `{value, source}` で、`PL` の金額行のセルはさらに `quarter`（3 か月単独の値。出せない期と `mixed_quarter` の期は `null`）を持つ。クエリは `statement`（`BS` 既定・`PL`・`CF`）、`periods`（`1`〜`20`、既定 `8`）、`consolidated`（`auto` 既定・`true`・`false`）を受け取る |
 | `GET /api/stock/{code}/segments` | セグメント別の表を `{code, name, view, consolidated, other_view_available, item_labels, periods, segments}` で返す。`periods` は古い順で、各期は `{period_start, period_end, label, period_type, source, source_label, doc_id, submitted_at, accounting_standard, irregular}`（`source_label` は `有報`・`半期報`・`四半期報`・`短信`）。`segments` は並べる順で、各行は `{key, label, kind, values, margin, yoy, roa}`（`kind` は `segment` か `bottom`、`values` は `seg_net_sales`・`seg_external_sales`・`seg_profit`・`seg_assets` のうち値のある項目ごとの円の配列、`yoy` は `seg_net_sales`・`seg_profit` の前年同期比 %、値の無い期は `null`）。`item_labels` は項目ごとの書類の項目名。クエリは `view`（`annual` 既定・`quarterly`）と `periods`（`1`〜`20`、既定 `8`）。セグメントの無い銘柄は `200` で `periods`・`segments` が空 |
+| `GET /api/stock/{code}/regions` | 有報の「地域ごとの情報」の売上高を `{code, name, consolidated, periods, regions, overseas, total}` で返す（通期だけ）。`periods` は古い順で、各期は `{period_start, period_end, label, period_type, status, source_label, doc_id, submitted_at, accounting_standard, irregular}`（`status` は `parsed`・`omitted_domestic_90`・`no_table`・`failed`・`mismatch`、`source_label` は `有報`、`no_table` の期は `period_start` が `null`）。`regions` は並べる順で、各行は `{key, label, is_domestic, kind, values, share, yoy}`（`kind` は地域の和に入る `region` か内数の `subtotal`。合計の行は入れず `total` に回す。`values` は円、`share` は合計に対する %、`yoy` は前の列に対する %、値の無い期は `null`）。`overseas` は `{values, share}`（本邦でない地域の和と海外比率 %）、`total` は `{values}`。クエリは `periods`（`1`〜`20`、既定 `8`）。読み取り結果の無い銘柄は `200` で `periods`・`regions` が空 |
 | `GET /api/stock/{code}/filings` | 短信・予想修正の一覧（最大 200 件）を `{code, name, market, sector33, filings}` で返す。各要素は `source`（`"xbrl"` または `"pdf"`）と `documents` を持つ |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` | サニタイズ済み iXBRL 原文 HTML（`text/html`、CSP ヘッダー付き）を返す |
 | `GET /api/stock/pdf/{disclosure_no}` | PDF 変換短信 HTML（`tdnet_pdf_documents.status == "ok"` のみ、CSP ヘッダー付き）を返す |
@@ -451,4 +474,4 @@ EDINET の大量保有報告書・変更報告書から大株主の顔ぶれと�
 4. 適時開示のうち、決算短信・業績予想修正・決算説明資料以外の一般リリースは扱わない。
 5. 決算説明資料の原本 PDF ファイルの自前配信およびスライド画像表示は行わない（外部 URL があるときのリンクのみ置く）。
 6. 有価証券報告書の「大株主の状況」（半期ごとの名簿）は扱わず、EDINET の大量保有報告書と自己株券買付状況報告書のみを対象とする。
-7. 事業別サブタブは事業セグメントだけを扱い、地域別（海外売上高）は取り込んでいないので出さない（次の issue で扱う）。
+7. 事業別サブタブの `地域` は通期の売上高だけを出す。有報の「地域ごとの情報」の有形固定資産（`xbrl_geo_regions` の `ppe`）と、半期・四半期の地域別は出さない。
