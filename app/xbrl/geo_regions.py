@@ -81,12 +81,13 @@ _REGION_WORD = re.compile(
 )
 _DOMESTIC = re.compile(r"日本|本邦|国内|japan", re.I)
 _NOT_DOMESTIC = re.compile(r"以外|除く|海外|外国")
-_TOTAL = re.compile(r"^(?:合計|総計|計|連結|連結計|連結合計|連結財務諸表計上額|連結損益計算書計上額|合計額|全社計|総合計|(?:連結)?(?:外部顧客(?:へ|から)の)?(?:売上収益|売上高|営業収益|経常収益|収益)(?:合計|計)?)$")
+_TOTAL = re.compile(r"^(?:合計|総計|計|全体|連結|連結計|連結合計|連結財務諸表計上額|連結損益計算書計上額|合計額|全社計|総合計|(?:連結)?(?:外部顧客(?:へ|から)の)?(?:売上収益|売上高|営業収益|経常収益|収益)(?:合計|計)?)$")
 _ADJUST = re.compile(r"調整|消去|全社")
 _OVERSEAS_SUBTOTAL = re.compile(r"^海外.*(?:計|売上|収益)")
 _SUBTOTAL = re.compile(r".+(?:計|小計|合計)$")
 _BREAKDOWN = re.compile(r"^[(（]?(?:うち|内)|のうち")
 _PAIR = re.compile(r"^(?P<a>[△▲-]?[\d,]+)\s*[(（](?P<b>[\d,]+)[)）]$")
+_CELL_UNIT = re.compile(r"^([△▲-]?[\d,]+|[-‐‑–—―ー─━]+)((?:千|百万|億)?円)$")
 _PAIR_LABEL = re.compile(r"^(?P<main>.+?)[(（](?P<sub>(?:うち|内).+?)[)）]$")
 _SECTION_HEADING = re.compile(r"自.*至|^\S{0,12}[(（]\d{4}年")
 _OMIT = re.compile(r"省略|該当事項はありません|記載していません|記載しておりません|ないため|ありません")
@@ -175,6 +176,8 @@ class _Read:
     unit_yen: int | None = None
     rows: list[_Row] = field(default_factory=list)
     tables: int = 1
+    unit_guessed: bool = False
+    options: list[_Read] = field(default_factory=list)
 
 
 @dataclass
@@ -428,9 +431,43 @@ def split_stacked(grid: list[list[str]]) -> list[list[list[str]]]:
     return out
 
 
-def table_series(grid: list[list[str]]) -> tuple[list[Series], str | None, str]:
+def _strip_cell_units(grid: list[list[str]]) -> tuple[list[list[str]], str | None]:
+    units = set()
+    out = []
+    for row in grid:
+        cells = []
+        for cell in row:
+            m = _CELL_UNIT.match(_SPACE.sub("", _norm(cell))) if not cell.startswith(COPY) else None
+            if m:
+                units.add(m.group(2))
+                cell = m.group(1)
+            cells.append(cell)
+        out.append(cells)
+    return out, (units.pop() if len(units) == 1 else None)
+
+
+def _inherit_blank_headers(grid: list[list[str]], header_rows: range, label_cols: range, data_rows: list[int]) -> list[list[str]]:
+    out = [list(row) for row in grid]
+    ncols = len(grid[0]) if grid else 0
+    for i in header_rows[:-1]:
+        for j in range(label_cols.stop, ncols):
+            if not grid[i][j] and any(grid[k][j] for k in header_rows if k > i):
+                left = next((grid[i][c] for c in range(j - 1, label_cols.stop - 1, -1) if grid[i][c]), "")
+                out[i][j] = left.replace(COPY, "")
+    for j in label_cols[:-1]:
+        for n, i in enumerate(data_rows):
+            if not grid[i][j] and any(grid[i][c] for c in label_cols if c > j):
+                above = next((grid[r][j] for r in data_rows[:n][::-1] if grid[r][j]), "")
+                out[i][j] = above.replace(COPY, "")
+    return out
+
+
+def table_series(grid: list[list[str]], fallback: bool = False) -> tuple[list[Series], str | None, str]:
     grid = _join_split_parens(grid)
-    unit = next((u for row in grid for cell in row if (u := find_unit(cell))), None)
+    cell_unit = None
+    if fallback:
+        grid, cell_unit = _strip_cell_units(grid)
+    unit = next((u for row in grid for cell in row if (u := find_unit(cell))), None) or cell_unit
     pairs = {(i, j): m for i, row in enumerate(grid) for j, cell in enumerate(row) if (m := _PAIR.match(_SPACE.sub("", _norm(cell))))}
     nums = [
         [parse_number(pairs[(i, j)].group("a")) if (i, j) in pairs else parse_number(cell) if find_unit(cell) is None else None for j, cell in enumerate(row)]
@@ -451,6 +488,8 @@ def table_series(grid: list[list[str]]) -> tuple[list[Series], str | None, str]:
             cell = grid[i][j]
             if cell and not cell.startswith(COPY) and nums[i][j] is None and find_unit(cell) is None and not _is_pct(cell):
                 return [], unit, f"mixed_cell:{cell[:30]}"
+    if fallback:
+        grid = _inherit_blank_headers(grid, header_rows, label_cols, data_rows)
 
     def col_label(j: int) -> str:
         return _join([clean_label(grid[i][j]) for i in header_rows])
@@ -560,6 +599,25 @@ def _resolve_subtotals(rows: list[_Row], unit: int) -> None:
                         return
                     r.in_sum = True
                     break
+
+
+def _resolve_nested(rows: list[_Row], unit: int) -> None:
+    if not any(r.is_total for r in rows) or _sum_matches(rows, unit):
+        return
+    parts = [r for r in rows if r.in_sum]
+    parents = []
+    for idx, r in enumerate(parts):
+        acc = 0
+        for k, other in enumerate(parts[idx + 1:]):
+            acc += other.value
+            if k >= 1 and abs(acc - r.value) <= unit * (k + 1):
+                parents.append(r)
+                break
+    for r in parents:
+        r.in_sum = False
+    if not _sum_matches(rows, unit):
+        for r in parents:
+            r.in_sum = True
 
 
 def _domestic_preference(chosen: list[tuple[Series, str | None, int]]) -> list[tuple[Series, str | None, int]]:
@@ -676,7 +734,36 @@ def _build(kind: str, chosen: list[tuple[Series, str | None, int]]) -> _Read:
     return _Read(PARSED, unit_yen=unit, rows=rows, tables=len(per_table))
 
 
-def _parse_block(block: _Block) -> dict[str, _Read]:
+def _group_reads(group: list[tuple[Series, str | None, int]]) -> list[_Read]:
+    known = [UNIT_YEN.get(unit or "") for _, unit, _ in group]
+    if any(m is None and unit for (_, unit, _), m in zip(group, known)):
+        return []
+    guessed = None in known
+    out = []
+    for guess in UNIT_YEN.values() if guessed else (None,):
+        mults = [m or guess for m in known]
+        per_table = [_series_rows(s, m) for (s, _, _), m in zip(group, mults)]
+        if any(rows is None for rows in per_table):
+            continue
+        if len(per_table) > 1 and not all(any(r.is_total for r in rows) for rows in per_table):
+            continue
+        rows = per_table[0] if len(per_table) == 1 else _merge(per_table)
+        unit = max(mults)
+        _resolve_subtotals(rows, unit)
+        _resolve_nested(rows, unit)
+        out.append(_Read(PARSED, unit_yen=unit, rows=rows, tables=len(per_table), unit_guessed=guessed))
+    return out
+
+
+def _options(chosen: list[tuple[Series, str | None, int]], loose: list[tuple[Series, str | None, int]]) -> _Read:
+    if any(_INSURANCE.search(s.label) for s, _, _ in chosen):
+        return _Read(FAILED, "insurance_premiums")
+    singles = sorted(chosen, key=lambda c: (c[2], "外部顧客" not in _norm(c[0].label)))
+    groups = ([_domestic_preference(chosen)] if len(chosen) > 1 else []) + [[c] for c in singles + loose]
+    return _Read(FAILED, "no_option", options=[read for group in groups for read in _group_reads(group)])
+
+
+def _parse_block(block: _Block, fallback: bool = False) -> dict[str, _Read]:
     default_kind = GEO_ELEMENTS.get(block.element)
     kinds = (default_kind,) if default_kind else METRICS
     if not block.element.endswith("TextBlock") and block.items is None:
@@ -689,6 +776,7 @@ def _parse_block(block: _Block) -> dict[str, _Read]:
     unit: str | None = None
     heading_kind = default_kind
     picked: dict[str, list[tuple[Series, str | None, int]]] = {}
+    loose: list[tuple[Series, str | None, int]] = []
     seen_numbers = False
     mixed: list[str] = []
     texts: list[str] = []
@@ -707,7 +795,7 @@ def _parse_block(block: _Block) -> dict[str, _Read]:
             read_text(item)
             continue
         for part, grid in enumerate(split_stacked(item.grid)):
-            series, table_unit, shape = table_series(grid)
+            series, table_unit, shape = table_series(grid, fallback)
             if shape.startswith("mixed"):
                 seen_numbers = True
                 if section != "prior":
@@ -722,10 +810,14 @@ def _parse_block(block: _Block) -> dict[str, _Read]:
                 continue
             for s in _pick_current(series):
                 kind = s.kind or heading_kind or default_kind
+                if fallback and kind is None:
+                    loose.append((s, table_unit or unit, index * 100 + part))
                 if kind is None or (default_kind and kind != default_kind):
                     continue
                 picked.setdefault(kind, []).append((s, table_unit or unit, index * 100 + part))
     text = " ".join(texts)
+    if fallback:
+        return {k: _options(picked.get(k, []), loose if k == REVENUE else []) for k in kinds}
     if not seen_numbers:
         whole = _text_read(text) or _Read(NO_TABLE, text[:80] or None)
         return {k: (len(kinds) > 1 and _kind_omission(text, k)) or whole for k in kinds}
@@ -866,12 +958,15 @@ def _date(raw: str | None) -> date | None:
         return None
 
 
-def _sales_candidates(facts: dict[str, int]) -> list[tuple[str, int]]:
+def _sales_candidates(facts: dict[str, int], consolidated_only: bool = False) -> list[tuple[str, int]]:
     ordered = [(name, facts[name]) for name in SALES_PRIORITY if name in facts]
-    return ordered + [(k, v) for k, v in facts.items() if k not in SALES_PRIORITY and k != BS_PPE]
+    others = [(k, v) for k, v in facts.items() if k not in SALES_PRIORITY and k != BS_PPE]
+    if consolidated_only:
+        return ordered or sorted(others, key=lambda kv: -kv[1])[:1]
+    return ordered + others
 
 
-def _gate(kind: str, read: _Read, block: _Block, inst: _Instance) -> tuple[str, str | None, int | None, int | None]:
+def _gate(kind: str, read: _Read, block: _Block, inst: _Instance, strict: bool = False) -> tuple[str, str | None, int | None, int | None]:
     unit = read.unit_yen or 1
     parts = [r for r in read.rows if r.in_sum]
     totals = [r for r in read.rows if r.is_total]
@@ -883,7 +978,7 @@ def _gate(kind: str, read: _Read, block: _Block, inst: _Instance) -> tuple[str, 
     reference = total if total is not None else part_sum
     if kind == REVENUE:
         tol = unit * read.tables if total is not None else tol_parts
-        candidates = _sales_candidates(inst.facts.get(block.context, {}))
+        candidates = _sales_candidates(inst.facts.get(block.context, {}), strict)
         if not candidates:
             return MISMATCH, f"total={reference} no_sales_fact", None, None
         match = next(((n, v) for n, v in candidates if abs(reference - v) <= tol), None)
@@ -898,11 +993,18 @@ def _gate(kind: str, read: _Read, block: _Block, inst: _Instance) -> tuple[str, 
     return PARSED, None, reference, None
 
 
-def _finish(kind: str, block: _Block, read: _Read, inst: _Instance) -> GeoTable:
-    meta = {"period_start": _date(block.start), "period_end": _date(block.end), "is_consolidated": block.consolidated}
-    if read.status != PARSED:
-        return GeoTable(kind, read.status, read.reason, **meta)
-    status, reason, total, sales = _gate(kind, read, block, inst)
+def _anchored(kind: str, read: _Read, block: _Block, inst: _Instance) -> bool:
+    if kind == REVENUE:
+        return True
+    if "Japan" in (inst.accounting_standard or "") and BS_PPE in inst.facts.get(block.context.replace("Duration", "Instant"), {}):
+        return True
+    regions = [r for r in read.rows if not r.is_total]
+    return (not read.unit_guessed and any(r.is_total for r in read.rows)
+            and all(_REGION_WORD.search(_norm(region_label(r.label))) for r in regions))
+
+
+def _gated(kind: str, block: _Block, read: _Read, inst: _Instance, meta: dict, strict: bool = False) -> GeoTable:
+    status, reason, total, sales = _gate(kind, read, block, inst, strict)
     regions: tuple[GeoRegion, ...] = ()
     if status == PARSED:
         regions = tuple(
@@ -910,6 +1012,17 @@ def _finish(kind: str, block: _Block, read: _Read, inst: _Instance) -> GeoTable:
             for order, r in enumerate(read.rows)
         )
     return GeoTable(kind, status, reason, unit_yen=read.unit_yen, total_yen=total, sales_yen=sales, regions=regions, **meta)
+
+
+def _finish(kind: str, block: _Block, read: _Read, inst: _Instance) -> GeoTable:
+    meta = {"period_start": _date(block.start), "period_end": _date(block.end), "is_consolidated": block.consolidated}
+    table = _gated(kind, block, read, inst, meta) if read.status == PARSED else GeoTable(kind, read.status, read.reason, **meta)
+    if table.status not in (FAILED, MISMATCH, NO_TABLE):
+        return table
+    for option in _parse_block(block, fallback=True)[kind].options:
+        if _anchored(kind, option, block, inst) and (got := _gated(kind, block, option, inst, meta, strict=True)).status == PARSED:
+            return got
+    return table
 
 
 def _choose(candidates: list[tuple[_Block, _Read]]) -> tuple[_Block, _Read]:

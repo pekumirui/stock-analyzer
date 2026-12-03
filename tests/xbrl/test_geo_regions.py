@@ -196,3 +196,68 @@ def test_filing_without_any_geographic_element_and_broken_zip():
     }
     broken = _tables(b"not a zip")
     assert {v.status for v in broken.values()} == {"failed"}
+
+
+def test_table_without_a_unit_takes_the_unit_that_makes_the_total_equal_sales():
+    html = para("(1) 売上高") + table(["日本", "アジア", "合計"], ["17,431", "3,259", "20,690"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 20_690_000}))["revenue"]
+    assert (rev.status, rev.unit_yen, rev.total_yen) == ("parsed", 1_000, 20_690_000)
+    off = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 25_000_000_000}))["revenue"]
+    assert (off.status, off.reason, off.regions) == ("failed", "unit=None", ())
+    ppe = para("(2) 非流動資産") + table(["日本", "米国", "合計"], ["10", "5", "15"])
+    ifrs = _tables(geo_zip([(IFRS_GEO, ppe)], standard="IFRS", facts={"RevenueIFRS": 1}))["ppe"]
+    assert (ifrs.status, ifrs.reason) == ("failed", "unit=None")
+
+
+def test_amounts_with_the_unit_in_each_cell_are_read():
+    html = para("(1) 売上高") + table(["日本", "台湾", "合計"], ["1,363,225千円", "342,285千円", "1,705,510千円"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 1_705_510_000}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value) for r in rev.regions] == [
+        ("日本", 1_363_225_000), ("台湾", 342_285_000), ("合計", 1_705_510_000),
+    ]
+
+
+def test_the_series_whose_total_equals_sales_is_taken_from_a_location_segment_table():
+    html = para("(単位：百万円)") + table(
+        ["", "日本", "北米", "消去又は全社", "連結"],
+        ["営業収益", "", "", "", ""],
+        ["外部顧客への営業収益", "80", "20", "―", "100"],
+        ["所在地間の営業収益", "30", "5", "△35", "―"],
+        ["計", "110", "25", "△35", "100"],
+        ["営業利益", "8", "2", "0", "10"],
+    )
+    rev = _tables(geo_zip([(IFRS_GEO, html)], standard="IFRS", facts={"RevenueIFRS": 100 * MILLION}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value // MILLION, r.is_total) for r in rev.regions] == [
+        ("日本", 80, False), ("北米", 20, False), ("消去又は全社", 0, False), ("連結", 100, True),
+    ]
+
+
+def test_a_column_under_a_blank_header_is_a_breakdown_of_the_column_to_its_left():
+    html = para("(単位：百万円)") + table(
+        ["日本", "北米", "", "アジア", "合計"],
+        ["", "", "米国", "", ""],
+        ["60", "30", "25", "10", "100"],
+    )
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 100 * MILLION}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value // MILLION, r.in_sum) for r in rev.regions] == [
+        ("日本", 60, True), ("北米", 30, True), ("北米/米国", 25, False), ("アジア", 10, True), ("合計", 100, False),
+    ]
+
+
+def test_whole_column_named_zentai_is_the_total():
+    html = para("(単位：千円)") + table(["日本", "アジア", "全体"], ["9,067", "12,706", "21,773"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 21_773_000}))["revenue"]
+    assert (rev.status, rev.total_yen) == ("parsed", 21_773_000)
+    assert [r.region_label for r in rev.regions if r.is_total] == ["全体"]
+
+
+def test_a_business_table_matching_a_business_revenue_fact_stays_a_mismatch():
+    html = (para("① 小売事業", "(単位：千円)") + table(["日本", "海外", "合計"], ["300", "10", "310"])
+            + para("② 電力事業", "(単位：千円)") + table(["日本", "海外", "合計"], ["790", "1", "791"]))
+    facts = {"OperatingRevenue1": 1_500_000, "OperatingRevenueElectricityRevOA": 791_000}
+    rev = _tables(geo_zip([(JP_REV, html)], facts=facts))["revenue"]
+    assert rev.status == "mismatch"
+    assert rev.regions == ()
