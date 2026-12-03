@@ -30,9 +30,10 @@ def rs_universe_codes(db: Session) -> set[str] | None:
         Stock.product_category.in_(RS_PRODUCT_CATEGORIES)).all()}
 
 
-PRICE_COLUMNS = ("adj_close", "close", "adj_volume", "volume", "adj_open", "open",
-                 "adj_high", "high", "adj_low", "low")
+PRICE_COLUMNS = ("adj_close", "close", "adj_volume", "volume", "adj_high", "high", "adj_low", "low")
 INDICATOR_CODES_PER_CHUNK = 10
+EVENT_CODES_PER_CHUNK = 500
+UNRANKED = 0
 
 
 def price_frame(db: Session, codes: list[str] | None = None) -> pd.DataFrame:
@@ -53,12 +54,11 @@ def price_frame(db: Session, codes: list[str] | None = None) -> pd.DataFrame:
         del rows, cols, part
     if not parts:
         return pd.DataFrame(columns=["code", "date", "adj_close", "close", "adj_volume", "volume",
-                                     "adj_open", "open", "adj_high", "adj_low"])
+                                     "adj_high", "adj_low"])
     df = pd.concat(parts, ignore_index=True)
     del parts
     df["adj_close"] = df["adj_close"].fillna(df["close"])
     df["volume"] = df["adj_volume"].fillna(df["volume"])
-    df["adj_open"] = df["adj_open"].fillna(df["open"])
     df["adj_high"] = df["adj_high"].fillna(df["high"])
     df["adj_low"] = df["adj_low"].fillna(df["low"])
     df = df.drop(columns=["high", "low"])
@@ -71,14 +71,6 @@ def indicator_codes(db: Session) -> list[str]:
     return priced if universe is None else [c for c in priced if c in universe]
 
 
-def _returns(df: pd.DataFrame) -> pd.DataFrame:
-    g = df.groupby("code", group_keys=False)
-    for n in (63, 126, 189, 252):
-        df[f"r{n}"] = g["adj_close"].transform(lambda s, n=n: s / s.shift(n) - 1)
-    df["rs_raw"] = (df["r63"] * 0.4 + df["r126"] * 0.2 + df["r189"] * 0.2 + df["r252"] * 0.2) * 100
-    return df
-
-
 def _rs_raw(close: np.ndarray) -> np.ndarray:
     r = {}
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -89,11 +81,11 @@ def _rs_raw(close: np.ndarray) -> np.ndarray:
 
 
 def _rank_by_day(day: np.ndarray, value: np.ndarray) -> np.ndarray:
-    out = np.zeros(len(day), dtype=np.uint8)
+    out = np.full(len(day), UNRANKED, dtype=np.uint8)
     for d in np.unique(day):
         idx = np.flatnonzero(day == d)
         pct = pd.Series(value[idx]).rank(pct=True, method="average").to_numpy()
-        out[idx] = np.nan_to_num(np.ceil(pct * 99).clip(1, 99), nan=0)
+        out[idx] = np.nan_to_num(np.ceil(pct * 99).clip(1, 99), nan=UNRANKED)
     return out
 
 
@@ -198,7 +190,7 @@ def _rank_column(df: pd.DataFrame, ranks: RankTable) -> np.ndarray:
         ok = pos < len(have)
         ok[ok] = have[pos[ok]] == days[lo:hi][ok]
         out[lo:hi][ok] = rank_values[span[0]:span[1]][pos[ok]]
-    out[out == 0] = np.nan
+    out[out == UNRANKED] = np.nan
     return out
 
 
@@ -211,7 +203,7 @@ def _indicator_rows(df: pd.DataFrame) -> pd.DataFrame:
     df["high_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).max())
     df["low_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).min())
     df["avg_volume_50"] = g["volume"].transform(lambda s: s.rolling(50).mean())
-    _returns(df)
+    df["rs_raw"] = g["adj_close"].transform(lambda s: _rs_raw(s.to_numpy()))
 
     in_band = ((df["adj_close"] >= df["ma200"] * (1 - P["stage1_band"])) &
                (df["adj_close"] <= df["ma200"] * (1 + P["stage1_band"]))).astype(float)
@@ -406,7 +398,7 @@ def price_arrays(db: Session, codes: list[str]) -> dict[str, tuple[np.ndarray, n
     return out
 
 
-def compute_earnings_events(db: Session, codes_per_chunk: int = INDICATOR_CODES_PER_CHUNK):
+def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_CHUNK):
     tp = pd.DataFrame(db.query(Topix.date, Topix.open, Topix.close).all(),
                       columns=["date", "topen", "tclose"]).sort_values("date")
     if tp.empty:
