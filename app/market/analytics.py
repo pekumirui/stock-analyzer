@@ -106,13 +106,13 @@ def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) \
         return np.ceil(pct * 99).clip(1, 99)
     codes, days, raws, since, seen = [], [], [], None, set()
     for chunk in chunks:
-        q = select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_close, DailyPrice.close) \
-            .where(DailyPrice.code.in_(chunk)) \
-            .where((DailyPrice.adj_close.isnot(None)) | (DailyPrice.close.isnot(None))) \
-            .order_by(DailyPrice.code, DailyPrice.date)
-        for code, rows in groupby(db.execute(q), key=lambda r: r[0]):
+        rows_of = db.connection().exec_driver_sql(
+            "SELECT code, CAST(julianday(date) - 1721424.5 AS INTEGER), adj_close, close FROM daily_prices"
+            f" WHERE code IN ({', '.join('?' * len(chunk))})"
+            " AND (adj_close IS NOT NULL OR close IS NOT NULL) ORDER BY code, date", tuple(chunk))
+        for code, rows in groupby(rows_of, key=lambda r: r[0]):
             _, d, adj_close, close = zip(*rows)
-            ordinals = np.fromiter((x.toordinal() for x in d), dtype=np.int32, count=len(d))
+            ordinals = np.array(d, dtype=np.int32)
             seen.update(d)
             adj_close = np.array(adj_close, dtype=float)
             tail = ordinals[-ranked_rows:]
@@ -133,7 +133,7 @@ def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) \
     day = frame["day"].to_numpy()
     owners = frame["code"].to_numpy()[np.r_[0, bounds]]
     ranks = {codes[i]: (d, r) for i, d, r in zip(owners, np.split(day, bounds), np.split(rank, bounds))}
-    return ranks, sorted(seen)
+    return ranks, [date.fromordinal(d) for d in sorted(seen)]
 
 
 def compute_indicators(
