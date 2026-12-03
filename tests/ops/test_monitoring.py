@@ -633,3 +633,64 @@ def test_alertmanager_notifies_once_inhibits_and_resolves(tmp_path: Path) -> Non
         am.wait(timeout=10)
         server.shutdown()
         shutil.rmtree(tmp_path / "am", ignore_errors=True)
+
+
+def _process_groups(exporter: Path) -> dict[str, int]:
+    out = subprocess.run(
+        [str(exporter), "-config.path", str(MON / "process-exporter.yml"), "-threads=false",
+         "-gather-smaps=false", "-once-to-stdout-delay", "1s"],
+        capture_output=True, text=True, timeout=60, check=True,
+    ).stdout
+    return {
+        m.group(1): int(float(m.group(2)))
+        for m in re.finditer(r'^namedprocess_namegroup_num_procs\{groupname="([^"]+)"\} (\S+)$', out, re.M)
+    }
+
+
+def _group_delta(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
+    return {k: after.get(k, 0) - before.get(k, 0) for k in set(before) | set(after) if after.get(k, 0) != before.get(k, 0)}
+
+
+def test_process_groups_name_workers_prod_run_and_job_pools(tmp_path: Path) -> None:
+    exporter = _need_bin("process-exporter")
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "main.py").write_text("async def app(scope, receive, send):\n    pass\n", encoding="utf-8")
+    job = tmp_path / "jobs" / "xbrl" / "kab692_pool.py"
+    job.parent.mkdir(parents=True)
+    job.write_text(
+        "import concurrent.futures, multiprocessing, sys, time\n"
+        "if __name__ == '__main__':\n"
+        "    ctx = multiprocessing.get_context('forkserver')\n"
+        "    with concurrent.futures.ProcessPoolExecutor(2, mp_context=ctx) as pool:\n"
+        "        list(pool.map(time.sleep, [0.5, 0.5]))\n"
+        "        print('ready', flush=True)\n"
+        "        sys.stdin.read()\n",
+        encoding="utf-8",
+    )
+    sandbox = Path("/tmp/src")
+    sandbox.mkdir(exist_ok=True)
+    prod_run = sandbox / f"kab692_{os.getpid()}.py"
+    prod_run.write_text("import sys\nsys.stdin.read()\n", encoding="utf-8")
+    port = _free_port()
+    before = _process_groups(exporter)
+    procs = [
+        subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--workers", "2"],
+                         cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True),
+        subprocess.Popen([sys.executable, "-u", str(prod_run)], stdin=subprocess.PIPE, start_new_session=True),
+        subprocess.Popen([sys.executable, "-u", "jobs/xbrl/kab692_pool.py"], cwd=tmp_path,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True),
+    ]
+    try:
+        assert procs[2].stdout.readline().strip() == "ready"
+        want = {"app": 3, "prod-run": 1, "job:kab692_pool": 1, "job-pool": 3}
+        deadline = time.monotonic() + 30
+        while True:
+            delta = _group_delta(before, _process_groups(exporter))
+            if all(delta.get(k) == v for k, v in want.items()) or time.monotonic() > deadline:
+                break
+        assert {k: delta.get(k) for k in want} == want, delta
+    finally:
+        for p in procs:
+            os.killpg(p.pid, 9)
+            p.wait()
+        prod_run.unlink()

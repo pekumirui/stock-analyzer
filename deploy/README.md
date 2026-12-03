@@ -358,7 +358,7 @@ MCP 自体が死んだときの退避路は Actions の **Debug VPS**。
 | `monitoring-vmalert` | `rules/*.yml` を評価して Alertmanager へ送る。状態は VictoriaMetrics に書くので再起動しても `for` の経過は消えない | 8880 |
 | `monitoring-alertmanager` | Slack #alerts-infra へ送る（`alertmanager.yml`） | 9093 |
 | `monitoring-node-exporter` | CPU・メモリ・ディスク・ネットワーク。FUSE（rclone / sshfs）と仮想 fs は見ない | 9100 |
-| `monitoring-process-exporter` | プロセスのまとめ（`process-exporter.yml`。`app` / `mcp` / `job:<ジョブ名>` / nginx など / `other`） | 9256 |
+| `monitoring-process-exporter` | プロセスのまとめ（`process-exporter.yml`。`app`（uvicorn のワーカーも）/ `mcp` / `job:<ジョブ名>` / `job-pool`（ジョブの ProcessPool の子）/ `prod-run` / nginx など / `other`） | 9256 |
 
 - 実行ファイルは `binaries.txt`（版と sha256 を固定）を `fetch.sh` が GitHub Releases から落として `/opt/monitoring/bin` に入れる。上げるときは `binaries.txt` の行を差し替える（各リリースの checksum ファイルの値）
 - 設定は `/etc/monitoring/`。デプロイのたびに repo と同じにし、中身が変わったサービスだけ restart する。止まっていれば start する
