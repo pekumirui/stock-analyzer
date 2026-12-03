@@ -858,6 +858,67 @@ class XbrlSegment(Base):
     )
 
 
+GEO_METRICS = {
+    "revenue": "外部顧客への売上高（売上収益）",
+    "ppe": "有形固定資産（IFRS は非流動資産）",
+}
+
+
+class XbrlGeoStatus(Base):
+    __tablename__ = "xbrl_geo_status"
+    id = Column(Integer, primary_key=True)
+    code = Column(String(5), nullable=False, info={"ref": "stocks.code"})
+    filing_id = Column(Integer, ForeignKey("xbrl_filings.id"), nullable=False)
+    metric = Column(_one_of(GEO_METRICS, length=8), nullable=False)
+    status = Column(
+        _one_of({
+            "parsed": "表を読み、地域の和・合計行・書類の売上（有形固定資産は日本基準の BS）が合った",
+            "omitted_domestic_90": "本邦が 90% を超える（または本邦以外が無い）ため記載を省略",
+            "no_table": "地域の表も省略の文も無い",
+            "failed": "規則で表を読めなかった",
+            "mismatch": "読めたが、和・合計・売上のどれかが合わない",
+        }, length=24),
+        nullable=False,
+    )
+    reason = Column(Text, comment="parsed 以外の理由。省略の文、失敗の種類、不一致の差額")
+    period_start = Column(Date)
+    period_end = Column(Date)
+    is_consolidated = Column(Boolean)
+    unit_yen = Column(BigInteger, comment="表の単位（千円なら 1000）")
+    total_yen = Column(BigInteger, comment="parsed のときの合計（合計行が無ければ地域の和）")
+    sales_yen = Column(BigInteger, comment="照合に使った同じ書類の売上（revenue だけ）")
+    generated_at = Column(UtcDateTime, nullable=False)
+    __table_args__ = (
+        UniqueConstraint("filing_id", "metric", name="uq_xbrl_geo_status_key"),
+        Index("idx_xbrl_geo_status_code", "code", "metric"),
+        {"comment": "有報の「地域ごとの情報」を読んだ結果。書類と metric ごとに 1 行。ZIP から作り直せる"},
+    )
+
+
+class XbrlGeoRegion(Base):
+    __tablename__ = "xbrl_geo_regions"
+    id = Column(Integer, primary_key=True)
+    code = Column(String(5), nullable=False, info={"ref": "stocks.code"})
+    filing_id = Column(Integer, ForeignKey("xbrl_filings.id"), nullable=False)
+    metric = Column(_one_of(GEO_METRICS, length=8), nullable=False)
+    seq = Column(Integer, nullable=False, comment="表の中の並び")
+    region_label = Column(String(255), nullable=False, comment="書類の地域名（見出しの「(1)売上高/」などを外したもの）")
+    raw_label = Column(String(255), nullable=False, comment="表の行・列の見出しをつないだまま")
+    is_domestic = Column(Boolean, comment="日本・本邦・国内。合計行は NULL")
+    is_total = Column(Boolean, nullable=False)
+    in_sum = Column(Boolean, nullable=False, comment="地域の和に入れる行。合計・小計・「うち」は false")
+    value = Column(BigInteger, nullable=False, comment="円")
+    period_start = Column(Date)
+    period_end = Column(Date)
+    is_consolidated = Column(Boolean, nullable=False)
+    generated_at = Column(UtcDateTime, nullable=False)
+    __table_args__ = (
+        UniqueConstraint("filing_id", "metric", "seq", name="uq_xbrl_geo_regions_key"),
+        Index("idx_xbrl_geo_regions_lookup", "code", "metric", "period_end"),
+        {"comment": "地域ごとの売上高・有形固定資産。xbrl_geo_status が parsed の書類だけ"},
+    )
+
+
 class XbrlShareholderFiling(Base):
     __tablename__ = "xbrl_shareholder_filings"
     filing_id = Column(Integer, ForeignKey("xbrl_filings.id"), primary_key=True)

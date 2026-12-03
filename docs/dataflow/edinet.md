@@ -20,71 +20,73 @@ flowchart LR
   n5["edinet/edinet_shareholders.py"]:::job
   n6["edinet/edinet_tender_offers.py"]:::job
   n7["edinet/edinet_xbrl.py"]:::job
-  n8[("edinet_archives")]:::tbl
-  n9[("edinet_buyback_resolutions")]:::tbl
-  n10[("edinet_buybacks")]:::tbl
-  n11[("edinet_documents")]:::tbl
-  n12[("edinet_filers")]:::tbl
-  n13[("edinet_list_days")]:::tbl
-  n14[("edinet_tender_offer_docs")]:::tbl
-  n15[("edinet_tender_offers")]:::tbl
-  n16[("large_holding_reports")]:::tbl
-  n17[("large_holdings")]:::tbl
-  n18[("stocks")]:::ext
-  n19[("xbrl_contexts")]:::ext
-  n20[("xbrl_element_mappings")]:::ext
-  n21[("xbrl_elements")]:::ext
-  n22[("xbrl_facts")]:::ext
-  n23[("xbrl_filings")]:::ext
-  n24[("xbrl_financials")]:::ext
-  n25[("xbrl_job_runs")]:::ext
-  n26[("xbrl_major_shareholders")]:::ext
-  n27[("xbrl_pdf_matches")]:::ext
-  n28[("xbrl_presentation_roles")]:::ext
-  n29[("xbrl_segments")]:::ext
-  n30[("xbrl_shareholder_filings")]:::ext
-  n31[("xbrl_shareholding_by_category")]:::ext
-  n32[("xbrl_std_items")]:::ext
-  n0 --> n8
-  n0 -.- n10
+  n8["edinet/geo_regions.py"]:::job
+  n9[("edinet_archives")]:::tbl
+  n10[("edinet_buyback_resolutions")]:::tbl
+  n11[("edinet_buybacks")]:::tbl
+  n12[("edinet_documents")]:::tbl
+  n13[("edinet_filers")]:::tbl
+  n14[("edinet_list_days")]:::tbl
+  n15[("edinet_tender_offer_docs")]:::tbl
+  n16[("edinet_tender_offers")]:::tbl
+  n17[("large_holding_reports")]:::tbl
+  n18[("large_holdings")]:::tbl
+  n19[("stocks")]:::ext
+  n20[("xbrl_contexts")]:::ext
+  n21[("xbrl_element_mappings")]:::ext
+  n22[("xbrl_elements")]:::ext
+  n23[("xbrl_facts")]:::ext
+  n24[("xbrl_filings")]:::ext
+  n25[("xbrl_financials")]:::ext
+  n26[("xbrl_geo_regions")]:::ext
+  n27[("xbrl_geo_status")]:::ext
+  n28[("xbrl_job_runs")]:::ext
+  n29[("xbrl_major_shareholders")]:::ext
+  n30[("xbrl_pdf_matches")]:::ext
+  n31[("xbrl_presentation_roles")]:::ext
+  n32[("xbrl_segments")]:::ext
+  n33[("xbrl_shareholder_filings")]:::ext
+  n34[("xbrl_shareholding_by_category")]:::ext
+  n35[("xbrl_std_items")]:::ext
+  n0 --> n9
   n0 -.- n11
-  n0 -.- n14
-  n0 -.- n16
-  n0 -.- n23
-  n1 --> n8
+  n0 -.- n12
+  n0 -.- n15
+  n0 -.- n17
+  n0 -.- n24
   n1 --> n9
   n1 --> n10
-  n1 -.- n11
+  n1 --> n11
   n1 -.- n12
-  n2 --> n11
+  n1 -.- n13
   n2 --> n12
-  n2 --> n18
-  n3 --> n11
-  n3 -.- n12
-  n3 --> n13
-  n4 --> n8
-  n4 -.- n11
+  n2 --> n13
+  n2 --> n19
+  n3 --> n12
+  n3 -.- n13
+  n3 --> n14
+  n4 --> n9
   n4 -.- n12
-  n4 --> n16
+  n4 -.- n13
   n4 --> n17
-  n5 -.- n11
-  n5 -.- n19
-  n5 -.- n21
+  n4 --> n18
+  n5 -.- n12
+  n5 -.- n20
   n5 -.- n22
   n5 -.- n23
-  n5 --> n26
-  n5 --> n30
-  n5 --> n31
-  n6 --> n8
-  n6 -.- n11
+  n5 -.- n24
+  n5 --> n29
+  n5 --> n33
+  n5 --> n34
+  n6 --> n9
   n6 -.- n12
-  n6 --> n14
+  n6 -.- n13
   n6 --> n15
-  n7 --> n8
-  n7 -.- n11
-  n7 --> n19
-  n7 -.- n20
-  n7 --> n21
+  n6 --> n16
+  n7 --> n9
+  n7 -.- n12
+  n7 --> n20
+  n7 -.- n21
   n7 --> n22
   n7 --> n23
   n7 --> n24
@@ -95,7 +97,13 @@ flowchart LR
   n7 --> n29
   n7 --> n30
   n7 --> n31
-  n7 -.- n32
+  n7 --> n32
+  n7 --> n33
+  n7 --> n34
+  n7 -.- n35
+  n8 -.- n24
+  n8 --> n26
+  n8 --> n27
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -111,7 +119,8 @@ flowchart LR
 | `jobs/edinet/edinet_large_holdings.py` | `edinet_archives`, `large_holding_reports`, `large_holdings` | `edinet_documents`, `edinet_filers`, `stocks` |
 | `jobs/edinet/edinet_shareholders.py` | `xbrl_major_shareholders`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category` | `edinet_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/edinet/edinet_tender_offers.py` | `edinet_archives`, `edinet_tender_offer_docs`, `edinet_tender_offers` | `edinet_documents`, `edinet_filers`, `stocks` |
-| `jobs/edinet/edinet_xbrl.py` | `edinet_archives`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category` | `edinet_documents`, `stocks`, `xbrl_element_mappings`, `xbrl_std_items` |
+| `jobs/edinet/edinet_xbrl.py` | `edinet_archives`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_geo_regions`, `xbrl_geo_status`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category` | `edinet_documents`, `stocks`, `xbrl_element_mappings`, `xbrl_std_items` |
+| `jobs/edinet/geo_regions.py` | `xbrl_geo_regions`, `xbrl_geo_status` | `xbrl_filings` |
 
 ## API
 

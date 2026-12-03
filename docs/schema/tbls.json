@@ -6050,6 +6050,325 @@
    ]
   },
   {
+   "name": "xbrl_geo_regions",
+   "type": "table",
+   "comment": "地域ごとの売上高・有形固定資産。xbrl_geo_status が parsed の書類だけ\n機能: XBRL・決算書類",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "filing_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "FK → xbrl_filings.id"
+    },
+    {
+     "name": "metric",
+     "type": "VARCHAR(8)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: revenue（外部顧客への売上高（売上収益））/ ppe（有形固定資産（IFRS は非流動資産））"
+    },
+    {
+     "name": "seq",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "表の中の並び"
+    },
+    {
+     "name": "region_label",
+     "type": "VARCHAR(255)",
+     "nullable": false,
+     "default": null,
+     "comment": "書類の地域名（見出しの「(1)売上高/」などを外したもの）"
+    },
+    {
+     "name": "raw_label",
+     "type": "VARCHAR(255)",
+     "nullable": false,
+     "default": null,
+     "comment": "表の行・列の見出しをつないだまま"
+    },
+    {
+     "name": "is_domestic",
+     "type": "BOOLEAN",
+     "nullable": true,
+     "default": null,
+     "comment": "日本・本邦・国内。合計行は NULL"
+    },
+    {
+     "name": "is_total",
+     "type": "BOOLEAN",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "in_sum",
+     "type": "BOOLEAN",
+     "nullable": false,
+     "default": null,
+     "comment": "地域の和に入れる行。合計・小計・「うち」は false"
+    },
+    {
+     "name": "value",
+     "type": "BIGINT",
+     "nullable": false,
+     "default": null,
+     "comment": "円"
+    },
+    {
+     "name": "period_start",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "period_end",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "is_consolidated",
+     "type": "BOOLEAN",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "generated_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "UtcDateTime: UTC をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_xbrl_geo_regions_lookup",
+     "def": "CREATE INDEX idx_xbrl_geo_regions_lookup ON xbrl_geo_regions (code, metric, period_end)",
+     "table": "xbrl_geo_regions",
+     "columns": [
+      "code",
+      "metric",
+      "period_end"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_xbrl_geo_regions",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "xbrl_geo_regions",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "fk_xbrl_geo_regions_filing_id",
+     "type": "FOREIGN KEY",
+     "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)",
+     "table": "xbrl_geo_regions",
+     "referenced_table": "xbrl_filings",
+     "columns": [
+      "filing_id"
+     ],
+     "referenced_columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "ref_xbrl_geo_regions_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "xbrl_geo_regions",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    },
+    {
+     "name": "uq_xbrl_geo_regions_key",
+     "type": "UNIQUE",
+     "def": "UNIQUE (filing_id, metric, seq)",
+     "table": "xbrl_geo_regions",
+     "columns": [
+      "filing_id",
+      "metric",
+      "seq"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "xbrl_geo_status",
+   "type": "table",
+   "comment": "有報の「地域ごとの情報」を読んだ結果。書類と metric ごとに 1 行。ZIP から作り直せる\n機能: XBRL・決算書類",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "filing_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "FK → xbrl_filings.id"
+    },
+    {
+     "name": "metric",
+     "type": "VARCHAR(8)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: revenue（外部顧客への売上高（売上収益））/ ppe（有形固定資産（IFRS は非流動資産））"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR(24)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: parsed（表を読み、地域の和・合計行・書類の売上（有形固定資産は日本基準の BS）が合った）/ omitted_domestic_90（本邦が 90% を超える（または本邦以外が無い）ため記載を省略）/ no_table（地域の表も省略の文も無い）/ failed（規則で表を読めなかった）/ mismatch（読めたが、和・合計・売上のどれかが合わない）"
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "nullable": true,
+     "default": null,
+     "comment": "parsed 以外の理由。省略の文、失敗の種類、不一致の差額"
+    },
+    {
+     "name": "period_start",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "period_end",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "is_consolidated",
+     "type": "BOOLEAN",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "unit_yen",
+     "type": "BIGINT",
+     "nullable": true,
+     "default": null,
+     "comment": "表の単位（千円なら 1000）"
+    },
+    {
+     "name": "total_yen",
+     "type": "BIGINT",
+     "nullable": true,
+     "default": null,
+     "comment": "parsed のときの合計（合計行が無ければ地域の和）"
+    },
+    {
+     "name": "sales_yen",
+     "type": "BIGINT",
+     "nullable": true,
+     "default": null,
+     "comment": "照合に使った同じ書類の売上（revenue だけ）"
+    },
+    {
+     "name": "generated_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "UtcDateTime: UTC をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_xbrl_geo_status_code",
+     "def": "CREATE INDEX idx_xbrl_geo_status_code ON xbrl_geo_status (code, metric)",
+     "table": "xbrl_geo_status",
+     "columns": [
+      "code",
+      "metric"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_xbrl_geo_status",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "xbrl_geo_status",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "fk_xbrl_geo_status_filing_id",
+     "type": "FOREIGN KEY",
+     "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)",
+     "table": "xbrl_geo_status",
+     "referenced_table": "xbrl_filings",
+     "columns": [
+      "filing_id"
+     ],
+     "referenced_columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "ref_xbrl_geo_status_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "xbrl_geo_status",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    },
+    {
+     "name": "uq_xbrl_geo_status_key",
+     "type": "UNIQUE",
+     "def": "UNIQUE (filing_id, metric)",
+     "table": "xbrl_geo_status",
+     "columns": [
+      "filing_id",
+      "metric"
+     ]
+    }
+   ]
+  },
+  {
    "name": "xbrl_job_runs",
    "type": "table",
    "comment": "XBRL のバッチの実行記録\n機能: XBRL・決算書類",
@@ -7929,6 +8248,52 @@
   },
   {
    "table": "xbrl_financials",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "xbrl_geo_regions",
+   "columns": [
+    "filing_id"
+   ],
+   "parent_table": "xbrl_filings",
+   "parent_columns": [
+    "id"
+   ],
+   "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)"
+  },
+  {
+   "table": "xbrl_geo_regions",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "xbrl_geo_status",
+   "columns": [
+    "filing_id"
+   ],
+   "parent_table": "xbrl_filings",
+   "parent_columns": [
+    "id"
+   ],
+   "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)"
+  },
+  {
+   "table": "xbrl_geo_status",
    "columns": [
     "code"
    ],
