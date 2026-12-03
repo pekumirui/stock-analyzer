@@ -170,8 +170,9 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 |---|---|
 | `parsed` | 地域の和 = 合計行 = 同じ書類の連結の売上（有形固定資産は日本基準なら BS の有形固定資産）。差は表の単位で数単位まで |
 | `mismatch` | 読めたが上のどれかが合わない。差額を `reason` に書き、地域の行は入れない |
-| `omitted_domestic_90` | 「本邦が 90% を超えるため省略」「本邦以外が無いため該当なし」。海外比率が 10% 未満と分かる |
-| `no_table` | 地域の要素も省略の文も無い |
+| `omitted_domestic_90` | 「本邦が 90% を超えるため省略」「本邦以外が無いため該当なし」。海外比率が 10% 未満と分かる。「すべて本邦に所在」「本邦以外に保有しておりません」のように省略と書かずに全部が本邦と書いたものは、`reason` の頭に `all_domestic:` を付ける |
+| `in_segments` | 「セグメント情報に同様の情報を開示」「地域の区分が報告セグメントと同一」。地域の内訳はセグメント情報（地域別のセグメント）で見る |
+| `no_table` | 地域の要素も省略の文も無い（「該当事項はありません」だけの文もここ） |
 | `failed` | 規則で読めない（保険料の表、セグメントと地域が混ざった大きな表など）。`reason` に種類を書く |
 
 要素は日本基準が `RevenuesFromExternalCustomersInformationForEachRegionTextBlock`・`PropertyPlantAndEquipmentInformationForEachRegionTextBlock`（と省略理由の要素）、IFRS が `InformationAboutGeographicalAreasIFRSTextBlock`。2017〜2019 年ごろの IFRS は専用の要素が無いので、注記全体の TextBlock から「地域…情報」の見出しを切り出す。インスタンスの TextBlock に HTML が無いときは、同じ ZIP の iXBRL（`.htm`）から読む。セグメント × 地域の表は合計の列（行）を、事業ごとに分かれた表は足して（売上との照合が合うときだけ）、売上と非流動資産を 1 つの表に縦に積んだものは分けて読む。

@@ -12,6 +12,8 @@ from html.parser import HTMLParser
 REVENUE, PPE = "revenue", "ppe"
 METRICS = (REVENUE, PPE)
 PARSED, OMITTED, NO_TABLE, FAILED, MISMATCH = "parsed", "omitted_domestic_90", "no_table", "failed", "mismatch"
+IN_SEGMENTS = "in_segments"
+ALL_DOMESTIC = "all_domestic:"
 
 GEO_ELEMENTS: dict[str, str | None] = {
     "RevenuesFromExternalCustomersInformationForEachRegionTextBlock": REVENUE,
@@ -89,12 +91,17 @@ _PAIR_LABEL = re.compile(r"^(?P<main>.+?)[(（](?P<sub>(?:うち|内).+?)[)）]$
 _SECTION_HEADING = re.compile(r"自.*至|^\S{0,12}[(（]\d{4}年")
 _OMIT = re.compile(r"省略|該当事項はありません|記載していません|記載しておりません|ないため|ありません")
 _OMIT_STRICT = re.compile(r"省略|該当事項はありません|記載していません|記載しておりません|ないため")
-_DOMESTIC_OMIT = re.compile(r"90|９０|本邦|国内|単一|海外|日本|在外")
+_DOMESTIC_OMIT = re.compile(r"90|９０|本邦|国内|単一|海外|日本|在外|国外")
+_IN_SEGMENTS = re.compile(
+    r"セグメント情報(?:の中)?(?:に|で)同様の情報|セグメント情報に記載して|報告セグメント(?:の区分)?と同一|"
+    r"地域別(?:の)?セグメント|報告セグメントごとの売上高"
+)
+_ALL_DOMESTIC = re.compile(r"(?:すべて|全て)(?:が)?(?:本邦|日本|国内)|本邦以外.{0,40}(?:ない|ありません|ございません|おりません)")
 _INSURANCE = re.compile(r"保険料")
 _SALES = re.compile(r"Sales|Revenue|OrdinaryIncome(?:BNK|INS)")
 _NOT_SALES = re.compile(r"Cost|Ratio|Per|Segment|Change|Increase|Decrease|Percent|Growth|Deferred|Unearned|Receivable|Advance|TextBlock|Reportable")
 _TAG_PREFIX = re.compile(r"<(/?)[A-Za-z][\w.-]*:")
-_STATUS_RANK = {PARSED: 0, FAILED: 1, OMITTED: 2, NO_TABLE: 3}
+_STATUS_RANK = {PARSED: 0, FAILED: 1, OMITTED: 2, IN_SEGMENTS: 3, NO_TABLE: 4}
 
 
 @dataclass(frozen=True)
@@ -574,20 +581,42 @@ def omission_sentence(text: str) -> str:
     return s[start:m.end() + 10]
 
 
-def _omitted_status(text: str) -> str | None:
-    s = _norm(text)
+def _sentence(s: str, m: re.Match) -> str:
+    start = max(s.rfind("。", 0, m.start()) + 1, m.start() - 70)
+    end = s.find("。", m.end())
+    return s[start:end + 1 if end >= 0 else len(s)][:120]
+
+
+def _text_read(text: str) -> _Read | None:
+    s = _SPACE.sub("", _norm(text))
     if _OMIT.search(s):
-        return OMITTED if _DOMESTIC_OMIT.search(s) else NO_TABLE
+        sentence = omission_sentence(text)
+        if _IN_SEGMENTS.search(sentence):
+            return _Read(IN_SEGMENTS, sentence)
+        return _Read(OMITTED if _DOMESTIC_OMIT.search(s) else NO_TABLE, sentence or None)
+    if m := _IN_SEGMENTS.search(s):
+        return _Read(IN_SEGMENTS, _sentence(s, m))
+    if m := _ALL_DOMESTIC.search(s):
+        return _Read(OMITTED, ALL_DOMESTIC + _sentence(s, m))
     return None
 
 
 def _kind_omission(text: str, kind: str) -> _Read | None:
     word = _REVENUE_WORD if kind == REVENUE else _PPE_WORD
-    found = [x for x in _SPACE.sub("", _norm(text)).split("。") if _OMIT_STRICT.search(x) and word.search(x)]
+    sentences = [x for x in _SPACE.sub("", _norm(text)).split("。") if word.search(x)]
+    segments = [x for x in sentences if _IN_SEGMENTS.search(x)]
+    if segments:
+        return _Read(IN_SEGMENTS, segments[0][-120:])
+    found = [x for x in sentences if _OMIT_STRICT.search(x)]
     domestic = [x for x in found if _DOMESTIC_OMIT.search(x)]
     if domestic:
         return _Read(OMITTED, domestic[0][-120:])
-    return _Read(NO_TABLE, found[0][-120:]) if found else None
+    if found:
+        return _Read(NO_TABLE, found[0][-120:])
+    if _OMIT.search(_SPACE.sub("", _norm(text))):
+        return None
+    everywhere = [x for x in sentences if _ALL_DOMESTIC.search(x)]
+    return _Read(OMITTED, ALL_DOMESTIC + everywhere[0][-120:]) if everywhere else None
 
 
 def _series_rows(series: Series, mult: int) -> list[_Row] | None:
@@ -651,8 +680,8 @@ def _parse_block(block: _Block) -> dict[str, _Read]:
     default_kind = GEO_ELEMENTS.get(block.element)
     kinds = (default_kind,) if default_kind else METRICS
     if not block.element.endswith("TextBlock") and block.items is None:
-        status = _omitted_status(block.html) or NO_TABLE
-        return {k: _Read(status, omission_sentence(block.html) or None) for k in kinds}
+        read = _text_read(block.html) or _Read(NO_TABLE)
+        return {k: read for k in kinds}
     if block.items is None and "<" not in block.html and re.search(r"\d,\d{3}", block.html):
         return {k: _Read(FAILED, "no_html") for k in kinds}
     items = block.items if block.items is not None else flatten(block.html)
@@ -698,8 +727,7 @@ def _parse_block(block: _Block) -> dict[str, _Read]:
                 picked.setdefault(kind, []).append((s, table_unit or unit, index * 100 + part))
     text = " ".join(texts)
     if not seen_numbers:
-        status = _omitted_status(text) or NO_TABLE
-        whole = _Read(status, omission_sentence(text) or text[:80] or None)
+        whole = _text_read(text) or _Read(NO_TABLE, text[:80] or None)
         return {k: (len(kinds) > 1 and _kind_omission(text, k)) or whole for k in kinds}
     if mixed:
         return {k: _Read(FAILED, mixed[0]) for k in kinds}

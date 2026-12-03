@@ -58,6 +58,27 @@ def test_domestic_over_90_percent_sentence_is_recorded_as_omitted():
     assert got["revenue"].regions == () and got["ppe"].regions == ()
 
 
+def test_regions_given_as_the_segments_are_in_segments():
+    rev_text = para("(1) 売上高", "セグメント情報に同様の情報を開示しているため、記載を省略しております。")
+    ppe_text = para("(2) 有形固定資産", "地域の区分が報告セグメントの区分と同一のため、記載を省略しております。")
+    got = _tables(geo_zip([(JP_REV, rev_text), (JP_PPE, ppe_text)], facts={"NetSales": 10}))
+    assert (got["revenue"].status, got["ppe"].status) == ("in_segments", "in_segments")
+    assert "セグメント情報に同様" in got["revenue"].reason
+    ifrs = para("(4) 地域別に関する情報", "1 外部顧客への収益", "地域別の外部顧客への売上収益は、区分が報告セグメントと同一であるため、記載を省略しております。",
+                "2 非流動資産", "本邦に所在している非流動資産の金額が90%を超えるため、記載を省略しております。")
+    got = _tables(geo_zip([(IFRS_GEO, ifrs)], standard="IFRS", facts={"RevenueIFRS": 10}))
+    assert (got["revenue"].status, got["ppe"].status) == ("in_segments", "omitted_domestic_90")
+
+
+def test_all_assets_in_japan_is_omitted_with_an_all_domestic_reason():
+    ppe_text = para("(2) 有形固定資産", "連結貸借対照表の有形固定資産は、すべて本邦に所在しております。")
+    ppe = _tables(geo_zip([(JP_PPE, ppe_text)], facts={"NetSales": 10}))["ppe"]
+    assert ppe.status == "omitted_domestic_90"
+    assert ppe.reason == "all_domestic:(2)有形固定資産連結貸借対照表の有形固定資産は、すべて本邦に所在しております。"
+    none = _tables(geo_zip([(JP_PPE, para("(2) 有形固定資産", "該当事項はありません。"))], facts={"NetSales": 10}))["ppe"]
+    assert none.status == "no_table"
+
+
 def test_header_path_prefix_is_removed_from_the_region_name_but_kept_raw():
     html = para("(単位：百万円)") + ('<table><tr><td rowspan="3">(1)売上高</td><td>日本</td><td>70</td></tr>'
                                     "<tr><td>欧州</td><td>30</td></tr><tr><td>合計</td><td>100</td></tr></table>")
