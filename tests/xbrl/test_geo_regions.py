@@ -305,3 +305,14 @@ def test_numbered_note_heading_keeps_its_parenthesised_sub_sections():
     note = "NotesSegmentInformationConsolidatedFinancialStatementsIFRSTextBlock"
     got = _tables(geo_zip([(note, html)], standard="IFRS", facts={"RevenueIFRS": 1}))
     assert (got["revenue"].status, got["ppe"].status) == ("omitted_domestic_90", "omitted_domestic_90")
+
+
+def test_a_table_wrapped_onto_a_second_table_is_read_as_one_row():
+    html = para("(1) 売上高", "(単位：千円)") + table(
+        ["日本", "東南アジア", "東南アジア"], ["", "タイ", "その他"], ["500", "120", "80"],
+    ) + table(["その他", "合計"], ["300", "1,000"])
+    rev = _tables(geo_zip([(JP_REV, html)], facts={"NetSales": 1_000_000}))["revenue"]
+    assert rev.status == "parsed"
+    assert [(r.region_label, r.value // 1_000) for r in rev.regions] == [
+        ("日本", 500), ("東南アジア/タイ", 120), ("東南アジア/その他", 80), ("その他", 300), ("合計", 1_000),
+    ]

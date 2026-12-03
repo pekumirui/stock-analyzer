@@ -486,6 +486,35 @@ def _inherit_blank_headers(grid: list[list[str]], header_rows: range, label_cols
     return out
 
 
+def _unit_only(row: list[str]) -> bool:
+    cells = [c for c in row if c and not c.startswith(COPY)]
+    return bool(cells) and all(find_unit(c) and not clean_label(c) for c in cells)
+
+
+def _unwrap(parts: list[list[list[str]]]) -> list[list[str]] | None:
+    bodies = [[row for row in part if not _unit_only(row)] for part in parts]
+    if len(parts) < 2 or any(len(b) < 2 or _numeric_row(b[0]) for b in bodies):
+        return None
+    height = max(len(b) for b in bodies)
+    bodies = [[[COPY + c if c else "" for c in b[0]]] * (height - len(b)) + b for b in bodies]
+    rows = [[c for body in bodies for c in body[r]] for r in range(height)]
+    width = len(rows[0])
+    return [row + [""] * (width - len(row)) for row in parts[0] if _unit_only(row)] + rows
+
+
+def _with_unwrapped(items: list) -> list:
+    out = list(items)
+    run: list[list[list[str]]] = []
+    for item in items + [""]:
+        if isinstance(item, Table) and item.grid:
+            run.append(item.grid)
+            continue
+        if wide := _unwrap(run):
+            out.append(Table(wide))
+        run = []
+    return out
+
+
 def table_series(grid: list[list[str]], fallback: bool = False) -> tuple[list[Series], str | None, str]:
     grid = _join_split_parens(grid)
     cell_unit = None
@@ -797,6 +826,8 @@ def _parse_block(block: _Block, fallback: bool = False, nested_first: bool = Fal
     if block.items is None and "<" not in block.html and re.search(r"\d,\d{3}", block.html):
         return {k: _Read(FAILED, "no_html") for k in kinds}
     items = block.items if block.items is not None else flatten(block.html, nested_first)
+    if fallback:
+        items = _with_unwrapped(items)
     section: str | None = None
     unit: str | None = None
     heading_kind = default_kind
