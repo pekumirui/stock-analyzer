@@ -231,26 +231,42 @@
       <div id="st-holders-treasury"></div>
     </div>
     <div id="st-sub-segments" class="st-sub" hidden>
-      <div class="fin-tabs fs-stmt" id="st-seg-view" role="group" aria-label="期間">
-        <button type="button" class="ftab on" data-segview="annual">通期</button>
-        <button type="button" class="ftab" data-segview="quarterly">四半期</button>
+      <div class="fin-tabs fs-stmt" id="st-seg-kind" role="group" aria-label="内訳">
+        <button type="button" class="ftab on" data-segkind="segments">セグメント</button>
+        <button type="button" class="ftab" data-segkind="regions">地域</button>
       </div>
       <div class="row fs-opts">
+        <div class="fin-tabs fs-view" id="st-seg-view" role="group" aria-label="期間">
+          <button type="button" class="ftab on" data-segview="annual">通期</button>
+          <button type="button" class="ftab" data-segview="quarterly">四半期</button>
+        </div>
         <div class="fin-tabs fs-periods" id="st-seg-periods" role="group" aria-label="期数">
           <button type="button" class="ftab on" data-periods="8">8期</button>
           <button type="button" class="ftab" data-periods="20">20期</button>
         </div>
       </div>
-      <p id="st-seg-msg" class="sub" hidden></p>
-      <div id="st-seg-donuts" class="seg-donuts" hidden></div>
-      <div class="row fs-opts">
-        <div class="fin-tabs" id="st-seg-item" role="group" aria-label="グラフの値" hidden></div>
+      <div id="st-seg-pane">
+        <p id="st-seg-msg" class="sub" hidden></p>
+        <div id="st-seg-donuts" class="seg-donuts" hidden></div>
+        <div class="row fs-opts">
+          <div class="fin-tabs" id="st-seg-item" role="group" aria-label="グラフの値" hidden></div>
+        </div>
+        <div id="st-seg-chart" class="fs-chart" hidden></div>
+        <div class="fs-cap" id="st-seg-cap" hidden>
+          <span id="st-seg-meta" class="sub"></span>
+        </div>
+        <div class="tbl-wrap" id="st-seg-wrap" hidden><table id="st-seg-tbl" class="sheet fin fs"></table></div>
       </div>
-      <div id="st-seg-chart" class="fs-chart" hidden></div>
-      <div class="fs-cap" id="st-seg-cap" hidden>
-        <span id="st-seg-meta" class="sub"></span>
+      <div id="st-geo-pane" hidden>
+        <p id="st-geo-msg" class="sub" hidden></p>
+        <div id="st-geo-donut" class="seg-donuts" hidden></div>
+        <div id="st-geo-chart" class="fs-chart" hidden></div>
+        <div class="fs-cap" id="st-geo-cap" hidden>
+          <span id="st-geo-meta" class="sub"></span>
+        </div>
+        <div class="tbl-wrap" id="st-geo-wrap" hidden><table id="st-geo-tbl" class="sheet fin fs"></table></div>
+        <p id="st-geo-note" class="sub" hidden></p>
       </div>
-      <div class="tbl-wrap" id="st-seg-wrap" hidden><table id="st-seg-tbl" class="sheet fin fs"></table></div>
     </div>
     <div id="st-sub-decks" class="st-sub" hidden>
       <div id="st-deck-detail">

@@ -40,80 +40,88 @@ flowchart LR
   n11["GET /api/stock/{code}/financials"]:::api
   n12["GET /api/stock/{code}/holders"]:::api
   n13["GET /api/stock/{code}/overview"]:::api
-  n14["GET /api/stock/{code}/segments"]:::api
-  n15["GET /api/stocks/search"]:::api
-  n16[("briefing_documents")]:::tbl
-  n17[("briefing_extracts")]:::tbl
-  n18[("briefing_facts")]:::tbl
-  n19[("briefing_pages")]:::tbl
-  n20[("daily_prices")]:::tbl
-  n21[("earnings_date_pubs")]:::tbl
-  n22[("earnings_events")]:::tbl
-  n23[("edinet_buyback_resolutions")]:::tbl
-  n24[("edinet_buybacks")]:::tbl
-  n25[("edinet_filers")]:::tbl
-  n26[("large_holding_reports")]:::tbl
-  n27[("large_holdings")]:::tbl
-  n28[("statements")]:::tbl
-  n29[("tdnet_pdf_documents")]:::tbl
-  n30[("xbrl_contexts")]:::tbl
-  n31[("xbrl_documents")]:::tbl
-  n32[("xbrl_element_mappings")]:::tbl
-  n33[("xbrl_elements")]:::tbl
-  n34[("xbrl_facts")]:::tbl
-  n35[("xbrl_filings")]:::tbl
-  n36[("xbrl_financials")]:::tbl
-  n37[("xbrl_presentation_roles")]:::tbl
-  n38[("xbrl_segments")]:::tbl
-  n39[("xbrl_std_items")]:::tbl
+  n14["GET /api/stock/{code}/regions"]:::api
+  n15["GET /api/stock/{code}/segments"]:::api
+  n16["GET /api/stocks/search"]:::api
+  n17[("briefing_documents")]:::tbl
+  n18[("briefing_extracts")]:::tbl
+  n19[("briefing_facts")]:::tbl
+  n20[("briefing_pages")]:::tbl
+  n21[("daily_prices")]:::tbl
+  n22[("earnings_date_pubs")]:::tbl
+  n23[("earnings_events")]:::tbl
+  n24[("edinet_buyback_resolutions")]:::tbl
+  n25[("edinet_buybacks")]:::tbl
+  n26[("edinet_filers")]:::tbl
+  n27[("large_holding_reports")]:::tbl
+  n28[("large_holdings")]:::tbl
+  n29[("statements")]:::tbl
+  n30[("tdnet_pdf_documents")]:::tbl
+  n31[("xbrl_contexts")]:::tbl
+  n32[("xbrl_documents")]:::tbl
+  n33[("xbrl_element_mappings")]:::tbl
+  n34[("xbrl_elements")]:::tbl
+  n35[("xbrl_facts")]:::tbl
+  n36[("xbrl_filings")]:::tbl
+  n37[("xbrl_financials")]:::tbl
+  n38[("xbrl_geo_regions")]:::tbl
+  n39[("xbrl_geo_status")]:::tbl
+  n40[("xbrl_presentation_roles")]:::tbl
+  n41[("xbrl_segments")]:::tbl
+  n42[("xbrl_std_items")]:::tbl
   n3 --> n6
-  n6 -.- n22
+  n6 -.- n23
   n5 --> n7
-  n7 -.- n20
-  n7 -.- n28
-  n7 -.- n30
-  n7 -.- n32
+  n7 -.- n21
+  n7 -.- n29
+  n7 -.- n31
   n7 -.- n33
   n7 -.- n34
   n7 -.- n35
   n7 -.- n36
-  n7 -.- n39
+  n7 -.- n37
+  n7 -.- n42
   n5 --> n8
-  n8 -.- n16
   n8 -.- n17
+  n8 -.- n18
   n0 --> n9
-  n9 -.- n16
   n9 -.- n17
   n9 -.- n18
   n9 -.- n19
+  n9 -.- n20
   n5 --> n10
-  n10 -.- n29
-  n10 -.- n31
-  n10 -.- n35
+  n10 -.- n30
+  n10 -.- n32
+  n10 -.- n36
   n1 --> n11
-  n11 -.- n28
-  n11 -.- n30
-  n11 -.- n33
+  n11 -.- n29
+  n11 -.- n31
   n11 -.- n34
   n11 -.- n35
-  n11 -.- n37
+  n11 -.- n36
+  n11 -.- n40
   n2 --> n12
-  n12 -.- n23
   n12 -.- n24
-  n12 -.- n26
+  n12 -.- n25
   n12 -.- n27
+  n12 -.- n28
   n5 --> n13
-  n13 -.- n20
   n13 -.- n21
-  n13 -.- n28
+  n13 -.- n22
+  n13 -.- n29
   n4 --> n14
-  n14 -.- n28
-  n14 -.- n33
-  n14 -.- n35
+  n14 -.- n29
+  n14 -.- n36
   n14 -.- n38
   n14 -.- n39
-  n5 --> n15
-  n15 -.- n25
+  n4 --> n15
+  n15 -.- n29
+  n15 -.- n34
+  n15 -.- n36
+  n15 -.- n41
+  n15 -.- n42
+  n5 --> n16
+  n16 -.- n26
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -129,6 +137,7 @@ flowchart LR
 | `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
+| `GET /api/stock/{code}/regions` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_geo_regions`, `xbrl_geo_status` |
 | `GET /api/stock/{code}/segments` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_elements`, `xbrl_filings`, `xbrl_segments`, `xbrl_std_items` |
 | `GET /api/stocks/search` | `stock.js` |  | `edinet_filers`, `stocks` |
 
@@ -190,6 +199,13 @@ flowchart LR
 |---|---|---|---|---|
 | `code` | path | string | ○ |  |
 | `today` | query | string（`^\d{4}-\d{2}-\d{2}$`） |  |  |
+
+### GET /api/stock/{code}/regions
+
+| 引数 | 場所 | 型 | 必須 | 既定 |
+|---|---|---|---|---|
+| `code` | path | string | ○ |  |
+| `periods` | query | integer |  | `8` |
 
 ### GET /api/stock/{code}/segments
 
