@@ -10,9 +10,11 @@ const SEG_OTHER_VIEW = {
 const GEO_EMPTY = "地域ごとの情報がありません。";
 const GEO_ALL_OMITTED = "本邦の売上が 90% を超えるため、地域の内訳を開示していません（海外比率 10% 未満）。";
 const GEO_NONE_READ = "この期間に、地域の内訳を読めた年がありません。";
-const GEO_MARK = {omitted_domestic_90: "省略", failed: "読めず", mismatch: "読めず", no_table: "なし"};
+const GEO_ALL_SEGMENTS = "地域の内訳はセグメント情報と同じ区分で開示されています。セグメントを見てください。";
+const GEO_MARK = {omitted_domestic_90: "省略", in_segments: "セグ", failed: "読めず", mismatch: "読めず", no_table: "なし"};
 const GEO_MARK_NOTE = {
   "省略": "本邦の売上が 90% を超え、地域の内訳を開示していない年（海外比率 10% 未満）",
+  "セグ": "地域の内訳はセグメント情報と同じ区分（セグメントで見る）",
   "読めず": "有報の地域の表を読み取れなかった、または合計が売上と合わなかった年",
   "なし": "有報に地域ごとの情報が見つからなかった年",
 };
@@ -317,13 +319,15 @@ function geoMessage(d){
   const ps = (d && d.periods) || [];
   if(!ps.length) return GEO_EMPTY;
   if(geoLatestParsed(d) >= 0) return "";
-  return ps.every(p => p.status === "omitted_domestic_90") ? GEO_ALL_OMITTED : GEO_NONE_READ;
+  if(ps.every(p => p.status === "omitted_domestic_90")) return GEO_ALL_OMITTED;
+  return ps.every(p => p.status === "in_segments") ? GEO_ALL_SEGMENTS : GEO_NONE_READ;
 }
 
 function geoShow(d, msg){
   const m = $("#st-geo-msg");
   m.textContent = msg;
   m.hidden = !msg;
+  $("#st-geo-to-seg").hidden = msg !== GEO_ALL_SEGMENTS;
   const cols = !!d && (d.periods || []).length > 0;
   const read = cols && geoLatestParsed(d) >= 0;
   const colors = cols ? geoColors(d) : {};
@@ -380,6 +384,10 @@ if(typeof document !== "undefined" && document.addEventListener){
     stockSegKind = b.dataset.segkind;
     renderStockSegments();
   });
+  $("#st-geo-to-seg").onclick = () => {
+    stockSegKind = "segments";
+    renderStockSegments();
+  };
   document.querySelectorAll("#st-seg-view .ftab").forEach(b => b.onclick = () => {
     if(b.dataset.segview === stockSegView) return;
     stockSegView = b.dataset.segview;

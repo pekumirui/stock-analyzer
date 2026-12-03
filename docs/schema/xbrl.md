@@ -395,7 +395,7 @@ XBRL の要素。名前空間 × 名前で 1 行
 | `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
 | `filing_id` | INTEGER |  | FK → `xbrl_filings.id` |  |  |  |
 | `metric` | VARCHAR(8) |  |  | `revenue` 外部顧客への売上高（売上収益）<br>`ppe` 有形固定資産（IFRS は非流動資産） |  |  |
-| `status` | VARCHAR(24) |  |  | `parsed` 表を読み、地域の和・合計行・書類の売上（有形固定資産は日本基準の BS）が合った<br>`omitted_domestic_90` 本邦が 90% を超える（または本邦以外が無い）ため記載を省略<br>`no_table` 地域の表も省略の文も無い<br>`failed` 規則で表を読めなかった<br>`mismatch` 読めたが、和・合計・売上のどれかが合わない |  |  |
+| `status` | VARCHAR(24) |  |  | `parsed` 表を読み、地域の和・合計行・書類の売上（有形固定資産は日本基準の BS）が合った<br>`omitted_domestic_90` 本邦が 90% を超える（または本邦以外が無い）ため記載を省略<br>`in_segments` 地域の内訳はセグメント情報と同じ区分のため記載を省略<br>`no_table` 地域の表も省略の文も無い<br>`failed` 規則で表を読めなかった<br>`mismatch` 読めたが、和・合計・売上のどれかが合わない |  |  |
 | `reason` | TEXT | 可 |  |  |  | parsed 以外の理由。省略の文、失敗の種類、不一致の差額 |
 | `period_start` | DATE | 可 |  |  |  |  |
 | `period_end` | DATE | 可 |  |  |  |  |
