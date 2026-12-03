@@ -10,7 +10,7 @@ EDINET API v2（環境変数 `EDINET_API_KEY`）と金融庁の EDINET コード
 
 | `doc_type_code` | 書類種別 | EDINET 縦覧期間 | 取り出す主な内容 | 保存先テーブル |
 |---|---|---|---|---|
-| `120`・`130` | 有価証券報告書・訂正 | 5 年 | 3 表の財務諸表・研究開発費・設備投資・減価償却費・従業員情報・セグメント・大株主・所有者別状況 | `xbrl_filings`・`xbrl_financials`・`xbrl_segments`・`xbrl_shareholder_*` |
+| `120`・`130` | 有価証券報告書・訂正 | 5 年 | 3 表の財務諸表・研究開発費・設備投資・減価償却費・従業員情報・セグメント・地域ごとの情報・大株主・所有者別状況 | `xbrl_filings`・`xbrl_financials`・`xbrl_segments`・`xbrl_geo_*`・`xbrl_shareholder_*` |
 | `140`・`150` | 四半期報告書・訂正（2024 年 4 月廃止） | 5 年 | 過去分の 3 表・セグメント（大株主の表があればそれも含む） | 同上 |
 | `160`・`170` | 半期報告書・訂正 | 5 年 | 3 表・セグメント（大株主の表があればそれも含む） | 同上 |
 | `220`・`230` | 自己株券買付状況報告書・訂正 | 1 年 | 株主総会・取締役会決議枠、月次の取得株数・総額、処分、月末自己株式数 | `edinet_buybacks`・`edinet_buyback_resolutions` |
@@ -122,7 +122,7 @@ EDINET の書類 ZIP は縦覧期間（自己株は 1 年、その他は 5 年�
 | 取得時の HTTP `404` | 縦覧期間切れや非公開とみなし、`XbrlFiling` を `parse_status='failed'` で作って `missing` に数える。次回以降は飛ばし、終了コードは `0` のままにする |
 | 取得時の `5xx`・タイムアウト・アーカイブ失敗 | `XbrlFiling` を作らずに `errors` に数え、終了コード `1` を返して次回の再取得に回す |
 | パース例外・`parse_status='failed'` | `XbrlFiling` を `parse_status='failed'` で残したうえで `errors`・`failed` に数え、終了コード `1` を返す（タクソノミ不足などの異常を監視で検知する） |
-| 取下げ・不開示（`retract`） | 該当 filing の `xbrl_financials`・`xbrl_segments`・大株主 3 テーブル・`xbrl_facts` 等のペイロードをすべて削除し、`parse_status='skipped'`・`parse_error='withdrawn'` にする |
+| 取下げ・不開示（`retract`） | 該当 filing の `xbrl_financials`・`xbrl_segments`・`xbrl_geo_*`・大株主 3 テーブル・`xbrl_facts` 等のペイロードをすべて削除し、`parse_status='skipped'`・`parse_error='withdrawn'` にする |
 
 #### 1 書類だけ読み直す
 
@@ -161,6 +161,29 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 ```
 
 実データでの検証例として、トヨタ自動車（`S100YWV5`、IFRS、2025 年 3 月期有報）で 540 ファクトと 3 セグメント（自動車・金融・その他）、キーエンス（`S100Y50I`、日本基準、2025 年 3 月期有報）で単一セグメントのためセグメント 0 行、任天堂（`S100YEOO`、日本基準、2025 年 3 月期有報）で研究開発費・設備投資・減価償却費・従業員数・平均年間給与が正規化されることを確認している。
+
+### 有報の地域ごとの情報（KAB-687）
+
+セグメント情報の「地域ごとの情報」（外部顧客への売上高と有形固定資産。IFRS は非流動資産）は XBRL に数字として無く、表（HTML）の TextBlock として載っている。`app/xbrl/geo_regions.py` がこの表を規則で読み、`app/edinet/geo_regions.py` が `xbrl_geo_status`（書類と表ごとに 1 行）と `xbrl_geo_regions`（読めた表の行）に入れる。`edinet_xbrl.py` が有報（`120`・`130`）を読むとき、同じ ZIP から同じトランザクションで入れる。半期報にはほぼ載らないので読まない。同じ書類を読み直すと、その書類の 2 テーブルの行を消して入れ直す。
+
+| 状態 | 意味 |
+|---|---|
+| `parsed` | 地域の和 = 合計行 = 同じ書類の連結の売上（有形固定資産は日本基準なら BS の有形固定資産）。差は表の単位で数単位まで |
+| `mismatch` | 読めたが上のどれかが合わない。差額を `reason` に書き、地域の行は入れない |
+| `omitted_domestic_90` | 「本邦が 90% を超えるため省略」「本邦以外が無いため該当なし」。海外比率が 10% 未満と分かる |
+| `no_table` | 地域の要素も省略の文も無い |
+| `failed` | 規則で読めない（保険料の表、セグメントと地域が混ざった大きな表など）。`reason` に種類を書く |
+
+要素は日本基準が `RevenuesFromExternalCustomersInformationForEachRegionTextBlock`・`PropertyPlantAndEquipmentInformationForEachRegionTextBlock`（と省略理由の要素）、IFRS が `InformationAboutGeographicalAreasIFRSTextBlock`。2017〜2019 年ごろの IFRS は専用の要素が無いので、注記全体の TextBlock から「地域…情報」の見出しを切り出す。インスタンスの TextBlock に HTML が無いときは、同じ ZIP の iXBRL（`.htm`）から読む。セグメント × 地域の表は合計の列（行）を、事業ごとに分かれた表は足して（売上との照合が合うときだけ）、売上と非流動資産を 1 つの表に縦に積んだものは分けて読む。
+
+過去分は [`edinet/geo_regions`](gen/edinet.md#edinetgeo_regions)（`jobs/edinet/geo_regions.py`）で、手元に置いた ZIP から入れる。`xbrl_filings`（`source='edinet'`・有報）にある書類だけを `doc_id` で引き当て、自分ではダウンロードしない。`--dry-run` は書かずに状態の件数と不一致・失敗の一覧を出す。
+
+```bash
+python -m jobs.edinet.geo_regions --zips data/edinet/120 --dry-run
+python -m jobs.edinet.geo_regions --zips data/edinet/120 --codes 7203 6857
+```
+
+読み取りの規則を変えたら、ZIP の見本で `python tools/geo_regions/measure.py <ZIP のフォルダ> --out <md>` を流し、状態の件数と照合の率が下がらないことを確かめる。
 
 ### 有報の大株主の状況・所有者別状況
 

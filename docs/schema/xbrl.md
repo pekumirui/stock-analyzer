@@ -54,6 +54,16 @@ erDiagram
     Integer source_fact_id FK
     Integer source_element_id FK
   }
+  xbrl_geo_regions {
+    Integer id PK
+    String code FK
+    Integer filing_id FK
+  }
+  xbrl_geo_status {
+    Integer id PK
+    String code FK
+    Integer filing_id FK
+  }
   xbrl_job_runs {
     Integer id PK
   }
@@ -98,6 +108,8 @@ erDiagram
   stocks ||..o{ tdnet_pdf_documents : code
   stocks ||..o{ xbrl_filings : code
   stocks ||..o{ xbrl_financials : code
+  stocks ||..o{ xbrl_geo_regions : code
+  stocks ||..o{ xbrl_geo_status : code
   stocks ||..o{ xbrl_pdf_matches : code
   stocks ||..o{ xbrl_segments : code
   stocks ||..o{ xbrl_shareholder_filings : code
@@ -112,6 +124,8 @@ erDiagram
   xbrl_filings ||--o{ xbrl_documents : filing_id
   xbrl_filings ||--o{ xbrl_facts : filing_id
   xbrl_filings ||--o{ xbrl_financials : filing_id
+  xbrl_filings ||--o{ xbrl_geo_regions : filing_id
+  xbrl_filings ||--o{ xbrl_geo_status : filing_id
   xbrl_filings ||--o{ xbrl_major_shareholders : filing_id
   xbrl_filings ||--o{ xbrl_pdf_matches : filing_id
   xbrl_filings ||--o{ xbrl_presentation_roles : filing_id
@@ -339,6 +353,62 @@ XBRL の要素。名前空間 × 名前で 1 行
 |---|---|---|
 | `uq_xbrl_financials_key` | filing_id, std_item_id, is_consolidated, period_end, value_kind, range_side, target_period | 一意 |
 | `idx_xbrl_financials_gp_cover` | code, std_item_id, value_kind, is_consolidated, period_start, period_end, value, filing_id |  |
+
+### xbrl_geo_regions
+
+地域ごとの売上高・有形固定資産。xbrl_geo_status が parsed の書類だけ
+
+読み書きするバッチ・API: [データの流れ](../dataflow/xbrl.md#xbrl_geo_regions)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
+| `filing_id` | INTEGER |  | FK → `xbrl_filings.id` |  |  |  |
+| `metric` | VARCHAR(8) |  |  | `revenue` 外部顧客への売上高（売上収益）<br>`ppe` 有形固定資産（IFRS は非流動資産） |  |  |
+| `seq` | INTEGER |  |  |  |  | 表の中の並び |
+| `region_label` | VARCHAR(255) |  |  |  |  | 書類の地域名（見出しの「(1)売上高/」などを外したもの） |
+| `raw_label` | VARCHAR(255) |  |  |  |  | 表の行・列の見出しをつないだまま |
+| `is_domestic` | BOOLEAN | 可 |  |  |  | 日本・本邦・国内。合計行は NULL |
+| `is_total` | BOOLEAN |  |  |  |  |  |
+| `in_sum` | BOOLEAN |  |  |  |  | 地域の和に入れる行。合計・小計・「うち」は false |
+| `value` | BIGINT |  |  |  |  | 円 |
+| `period_start` | DATE | 可 |  |  |  |  |
+| `period_end` | DATE | 可 |  |  |  |  |
+| `is_consolidated` | BOOLEAN |  |  |  |  |  |
+| `generated_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `uq_xbrl_geo_regions_key` | filing_id, metric, seq | 一意 |
+| `idx_xbrl_geo_regions_lookup` | code, metric, period_end |  |
+
+### xbrl_geo_status
+
+有報の「地域ごとの情報」を読んだ結果。書類と metric ごとに 1 行。ZIP から作り直せる
+
+読み書きするバッチ・API: [データの流れ](../dataflow/xbrl.md#xbrl_geo_status)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
+| `filing_id` | INTEGER |  | FK → `xbrl_filings.id` |  |  |  |
+| `metric` | VARCHAR(8) |  |  | `revenue` 外部顧客への売上高（売上収益）<br>`ppe` 有形固定資産（IFRS は非流動資産） |  |  |
+| `status` | VARCHAR(24) |  |  | `parsed` 表を読み、地域の和・合計行・書類の売上（有形固定資産は日本基準の BS）が合った<br>`omitted_domestic_90` 本邦が 90% を超える（または本邦以外が無い）ため記載を省略<br>`no_table` 地域の表も省略の文も無い<br>`failed` 規則で表を読めなかった<br>`mismatch` 読めたが、和・合計・売上のどれかが合わない |  |  |
+| `reason` | TEXT | 可 |  |  |  | parsed 以外の理由。省略の文、失敗の種類、不一致の差額 |
+| `period_start` | DATE | 可 |  |  |  |  |
+| `period_end` | DATE | 可 |  |  |  |  |
+| `is_consolidated` | BOOLEAN | 可 |  |  |  |  |
+| `unit_yen` | BIGINT | 可 |  |  |  | 表の単位（千円なら 1000） |
+| `total_yen` | BIGINT | 可 |  |  |  | parsed のときの合計（合計行が無ければ地域の和） |
+| `sales_yen` | BIGINT | 可 |  |  |  | 照合に使った同じ書類の売上（revenue だけ） |
+| `generated_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `uq_xbrl_geo_status_key` | filing_id, metric | 一意 |
+| `idx_xbrl_geo_status_code` | code, metric |  |
 
 ### xbrl_job_runs
 

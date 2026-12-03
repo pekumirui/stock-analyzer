@@ -14,8 +14,10 @@ from sqlalchemy.orm import Session
 from app.config import XBRL_CACHE_DIR
 from app.edinet.archive import download
 from app.edinet.client import is_not_found, reraise
+from app.edinet.geo_regions import delete_geo, store_geo
 from app.models import EdinetDocument, XbrlFiling, XbrlFinancial, XbrlSegment
 from app.xbrl.context import ParsedContext, classify_title
+from app.xbrl.geo_regions import read_geo
 from app.xbrl.normalize import normalize_filing
 from app.xbrl.parser import ParsedFact
 from app.xbrl.segments import is_segment_context
@@ -126,6 +128,7 @@ def retract(db: Session, filing: XbrlFiling) -> None:
 
     db.query(XbrlFinancial).filter_by(filing_id=filing.id).delete()
     db.query(XbrlSegment).filter_by(filing_id=filing.id).delete()
+    delete_geo(db, filing.id)
     delete_shareholders(db, filing.id)
     delete_filing_payload(db, filing.id)
     filing.parse_status = "skipped"
@@ -160,8 +163,8 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
     with TemporaryDirectory(prefix="edinet-xbrl-") as tmp:
         zip_path = Path(tmp) / f"{doc.doc_id}.zip"
         try:
-            got = download(db, client, doc, DocumentFileType.MAIN)
-            zip_path.write_bytes(got.content)
+            content = download(db, client, doc, DocumentFileType.MAIN).content
+            zip_path.write_bytes(content)
         except Exception as exc:
             reraise(exc)
             if is_not_found(exc):
@@ -170,7 +173,7 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
                 return "missing"
             print(f"edinet xbrl download-failed doc_id={doc.doc_id} code={doc.code} err={exc}", flush=True)
             return "error"
-        sha = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+        sha = hashlib.sha256(content).hexdigest()
         try:
             filing = parse_zip_into_filing(
                 db,
@@ -198,6 +201,8 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
         return filing.parse_status
     try:
         stats = normalize_filing(db, filing)
+        if doc.doc_type_code in ANNUAL:
+            stats["geo"] = store_geo(db, filing, read_geo(content))
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -207,6 +212,7 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
     print(f"edinet xbrl parsed doc_id={doc.doc_id} code={doc.code} type={doc.doc_type_code} "
           f"std={filing.accounting_standard} items={stats.get('upserted')} segs={stats.get('segments')}"
           f" holders={stats.get('shareholders', 0)}"
+          + (f" geo={stats['geo']}" if "geo" in stats else "")
           + (f" missing={missing}" if missing else ""), flush=True)
     return "parsed"
 
