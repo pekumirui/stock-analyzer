@@ -5,11 +5,12 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCOPE = (".cursor/skills", ".claude/skills", ".claude/memory", "analyzer", "README.md", "AGENTS.md", "*/AGENTS.md")
+SCOPE = (".cursor/skills", ".claude/skills", ".claude/memory", "analyzer", "README.md", "AGENTS.md", "*/AGENTS.md", "docs", "deploy/README.md", "data/xbrl_golden/README.md")
 TOP = ("app/", "jobs/", "tools/", "static/", "docs/", "tests/", "config/", "deploy/", "analyzer/", "mcp/", ".cursor/", ".claude/", ".github/")
 PLACEHOLDER = set("<>*{}$")
 TICK = re.compile(r"`([^`\s]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+GENERATED = re.compile(r"^docs/(?:.*/gen/|dataflow/|overview/|schema/(?!states\.md)|(?:SCHEMA|JOBS|SCREENS|DATA_FLOW)\.md)")
 
 
 def _git(*args: str) -> list[str]:
@@ -18,13 +19,13 @@ def _git(*args: str) -> list[str]:
 
 
 def _docs() -> list[str]:
-    return sorted(p for p in _git("ls-files", "-z", "-co", "--exclude-standard", "--", *SCOPE) if p.endswith(".md") and (ROOT / p).is_file())
+    return sorted(p for p in _git("ls-files", "-z", "-co", "--exclude-standard", "--", *SCOPE) if p.endswith(".md") and not GENERATED.match(p) and (ROOT / p).is_file())
 
 
 def _cited(rel: str) -> list[tuple[int, str, Path]]:
     hits = []
     for n, line in enumerate((ROOT / rel).read_text(encoding="utf-8").splitlines(), 1):
-        for token in TICK.findall(line):
+        for token in (t.split("（")[0] for t in TICK.findall(line)):
             if token.startswith(TOP) and not PLACEHOLDER & set(token):
                 hits.append((n, token, ROOT / token.split(":")[0].split("#")[0].rstrip(".,")))
         for target in LINK.findall(line):
