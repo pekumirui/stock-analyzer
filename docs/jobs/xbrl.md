@@ -100,6 +100,7 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 - セグメント情報の表も読む（KAB-686。PDF しかない 1Q・3Q の事業別を埋めるため）。規則で読み、読めない残りだけを Haiku で読む。どちらも「セグメントの合計 + 調整額 = 連結の値」が合ったものだけ入れる。
 - LLM は終わった期間を一度埋めるときだけ使う。毎回の取り込みは XBRL を規則で読み、取り込みの失敗には規則の直しで対応する。
 - 本番には KAB-644 より前に読んだサマリー（`pdf-sum`）の facts が残っている。財務 3 表は `EXCLUDED_NS` で除くので、この除外は消さない。
+- その facts から作った `xbrl_financials` のサマリーの行（`source_layer='summary'`）も、正規化し直していない書類に残っている。マッピングに `pdf-sum` が無いので、正規化し直す（`--rebuild`・`--since`・`--reparse`）と消えて作り直されない。どの画面・API・MCP も読まない（KAB-698）。
 - 3 表の出どころは、本決算・2Q と 2024-03 までの 1Q・3Q が EDINET、2026-08-10 以降が TDnet ZIP、その間の 1Q・3Q が PDF。
 - KAB-654 より前に読んだ PDF には前年同期欄が無い。要る銘柄は `tools/tdnet_pdf/financials.py --code <銘柄> --reparse` で読み直す。
 - 基準の誤りと別基準の追加開示は、一覧（`config/xbrl/pdf_standard_fixes.json`・`pdf_other_standard.json`）で直す。規則で自動に直さない。
@@ -170,7 +171,7 @@ BS と同じ作り（`fs_summary.py` の `BOOKS`、要素は `config/xbrl/pl_sum
 
 順番は `deploy/crontab` と [ジョブ設計](gen/xbrl.md)。fetch が失敗しても未解析の ZIP を処理できるよう、後続を走らせる。単独の `:10`・`:20` の cron は置かない。
 
-`xbrl_normalize.py --rebuild` は最初に全行を消すので、終わるまで修正履歴と売上総利益が空になる。絞れるときは `--since` を使う。
+`xbrl_normalize.py --rebuild` は `xbrl_financials`・`xbrl_segments`・大株主の行を消し、取り込み済みの書類（短信 PDF を含む）を `xbrl_facts` から今のマッピングで作り直す。`xbrl_facts` は消さないので、財務3表は変わらない。最初に全行を消すので、終わるまで修正履歴と売上総利益が空になる。絞れるときは `--since` を使う。
 
 ### 過去の書類の表示リンクを埋める
 
