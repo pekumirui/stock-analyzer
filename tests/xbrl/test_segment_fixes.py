@@ -51,7 +51,7 @@ def _member_change(db, code, first_fid):
 def seeded(_fresh_db_per_file):
     db = SessionLocal()
     apply_mappings(db)
-    for code in (LISTED, OTHER, "88880", "40730"):
+    for code in (LISTED, OTHER, "88880", "40730", "81650", "69710"):
         db.add(Stock(code=code, name=f"株{code}"))
     db.add(XbrlElement(id=1, namespace_uri="ns", namespace_key="jpigp_cor", local_name="ProfitLossAttributableToOwnersOfParentIFRS",
                        label_ja="親会社の所有者", is_custom=False, first_seen_at=NOW))
@@ -63,6 +63,17 @@ def seeded(_fresh_db_per_file):
     _filing(db, 6, "40730", FY26[1])
     _row(db, 6, "40730", FY26, "seg_net_sales", "x_40730:LeasingReportableSegmentMember", "リース", "segment", 70)
     _row(db, 6, "40730", FY26, "seg_net_sales", "x_40730:TotalReportableSegmentMember", "報告セグメント合計", "segment", 70)
+    _filing(db, 7, "81650", FY26[1])
+    for member, label, kind, value in (
+        ("MailOrderBusinessReportableSegmentsMember", "通信販売事業", "segment", 360),
+        ("CorporatesBusinessReportableSegmentsMember", "法人事業", "reconciling", 40),
+        ("CorporateExpensesReportableSegmentsMember", "全社費用", "reconciling", -5),
+    ):
+        _row(db, 7, "81650", FY26, "seg_net_sales", f"x_81650:{member}", label, kind, value)
+    _filing(db, 8, "69710", FY26[1])
+    _row(db, 8, "69710", FY26, "seg_net_sales", "x_69710:SolutionsReportableSegmentMember", "ソリューション", "segment", 900)
+    _row(db, 8, "69710", FY26, "seg_net_sales", "x_69710:CorporateGainsAndShareOfUsingTheEquityMethodReportableSegmentMember",
+         "本社部門損益及び持分法による投資損益", "reconciling", 30)
     db.commit()
     db.close()
 
@@ -98,3 +109,16 @@ def test_renamed_custom_total_stays_below_the_segments():
     assert rows["報告セグメント"] == ("bottom", [70 * M])
     assert [s["label"] for s in d["segments"]] == ["リース", "報告セグメント"]
 
+
+
+def test_custom_segment_named_corporate_is_a_business_segment():
+    rows, d = _labels("81650")
+    assert rows["法人事業"] == ("segment", [40 * M])
+    assert rows["全社費用"] == ("bottom", [-5 * M])
+    assert [s["label"] for s in d["segments"] if s["kind"] == "segment"] == ["通信販売事業", "法人事業"]
+
+
+def test_listed_corporate_reconciling_row_stays_below_the_segments():
+    rows, d = _labels("69710")
+    assert rows["本社部門損益及び持分法による投資損益"] == ("bottom", [30 * M])
+    assert [s["label"] for s in d["segments"] if s["kind"] == "segment"] == ["ソリューション"]
