@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-PY="$ROOT/.cursor/sync_monthly_from_vps.py"
+PY="$ROOT/tools/monthly/sync_monthly_from_vps.py"
 SRC_DB="/home/stock/stock-analyzer/stock.db"
 DEST_DB="$ROOT/stock.db"
 ID="$$"
