@@ -1,16 +1,15 @@
 # analyzer
 
-`stock.db` を読むだけのオフライン分析。アプリ本体（`app/`）・バッチ・UI からは使わない。
+`stock.db` を読むだけのオフライン分析。読み取り専用で開くことと、ほかから import されないことは `tests/nonfunctional/test_analyzer_isolated.py` が確かめる。
 
 ## 約束
 
-- DB は読み取り専用で開く（`file:...?mode=ro`）。書き込まない
 - 1 つの問いに 1 フォルダ。`<テーマ>/` に実行スクリプトと結果の `README.md` を置く
 - 結果の `README.md` には、問い・データ期間・定義・結論・実行コマンドを書く。数字は実行時点のもの
 - 生成物（CSV・パネル）は `--out` で `/tmp` などリポジトリ外へ出す。コミットするのは結果の要約とグラフの PNG だけ
 - 分析期間と確認期間を分ける。分析期間だけで良く見えた結論は採らない
 - 2 つ目の分析で同じ処理（価格の調整、月末判定、Newey-West など）が要ったら `common/` に切り出す。それまでは各スクリプトに置く
-- 例外: `agent_forecast/` は開示と本番の月次 API を材料にしてベンダーごとのエージェント（Claude は `claude -p`、Grok 4.6 は Cursor の Task）を回す。説明資料の PDF は、索引にあれば `fetch_docs.py` が stock.db と（OneDrive なら一時取得）から読む。それ以外は stock.db を読まない。予想に渡した財務 JSON も結果と一緒に OneDrive に送る。Cursor では `/agent-forecast`
+- 例外: `agent_forecast/` は開示と本番の月次 API を材料にエージェントを回す。約束は [`agent_forecast/README.md`](agent_forecast/README.md)
 - 終わった問いのフォルダは `onedrive:stock-analyzer-notes/analyzer/<テーマ>/` に退避して消し、一覧の行だけ残す
 
 ## 一覧

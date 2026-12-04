@@ -49,5 +49,4 @@
 
 - [`AGENTS.md`](../AGENTS.md)
 - [`app/api/AGENTS.md`](../app/api/AGENTS.md)
-- [`static/AGENTS.md`](../static/AGENTS.md)
 - [Markdown wiki のビルドと公開](wiki-setup.md)

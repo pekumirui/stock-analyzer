@@ -121,7 +121,6 @@ def test_collect_real_repo_scope(tmp_path: Path) -> None:
     assert (dest / "OVERVIEW.md").is_file()
     assert (dest / "AGENTS.md").is_file()
     assert (dest / "app" / "api" / "AGENTS.md").is_file()
-    assert (dest / "static" / "AGENTS.md").is_file()
     assert not (dest / "app" / "api" / "index.md").exists()
     assert not (dest / "README.md").exists()
     assert not (dest / "DESIGN.md").exists()
