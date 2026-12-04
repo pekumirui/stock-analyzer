@@ -543,15 +543,15 @@ function renderRev(el, rows, d){
 }
 
 const FIN_WRAP = {cum:"#cum-wrap", q:"#q-wrap", prog:"#prog-wrap", rev:"#rev-wrap"};
-document.querySelectorAll(".ftab[data-view]").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".ftab[data-view]").forEach(x => x.classList.toggle("on", x===b));
+document.querySelectorAll("#earn-view .ftab").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#earn-view .ftab").forEach(x => x.classList.toggle("on", x===b));
   earnView = b.dataset.view;
   const sc = $("#earn-list").scrollTop;
   renderList();
   $("#earn-list").scrollTop = sc;
 });
-document.querySelectorAll(".ftab[data-fin]").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".ftab[data-fin]").forEach(x => x.classList.toggle("on", x===b));
+document.querySelectorAll("#fin-box .ftab[data-fin]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#fin-box .ftab[data-fin]").forEach(x => x.classList.toggle("on", x===b));
   for(const [k, sel] of Object.entries(FIN_WRAP)) $(sel).hidden = k !== b.dataset.fin;
 });
 document.querySelectorAll("#earn-tabs .ftab").forEach(b => b.onclick = () => {

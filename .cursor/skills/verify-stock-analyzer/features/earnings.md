@@ -17,6 +17,5 @@ Preconditions:
 
 ## Gotchas
 
-- Clicking an `#earn-view` tab also clears `.on` from the 銘柄 `#st-fs-pq` buttons until 業績詳細 is drawn again. `earnings.js` binds `.ftab[data-view]` across the whole page (KAB-669). It is a product bug, not a failure of the earnings proof.
 - Clicking the day's first row right after picking the day repeats the auto-selected request. A doubled `/api/earnings/detail/{code}` in the network log is expected.
 - REITs are left out of this tab, so an empty day can be real.

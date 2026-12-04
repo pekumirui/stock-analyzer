@@ -25,7 +25,7 @@ from app.models import (
 SEGMENT_STATEMENT = "SEG"
 SEGMENT_AXES = {"OperatingSegmentsAxis"}
 CONSOL_AXIS = "ConsolidatedOrNonConsolidatedAxis"
-RECONCILING_WORDS = ("Elimination", "Reconcil", "Adjustment", "Corporate")
+RECONCILING_WORDS = ("Elimination", "Reconcil", "Adjustment")
 STANDARD_MEMBER_KIND = {
     "ReportableSegmentsMember": "subtotal",
     "OperatingSegmentsNotIncludedInReportableSegmentsAndOtherRevenueGeneratingBusinessActivitiesMember": "other",
@@ -193,11 +193,12 @@ def segment_item_label(element_label: str | None, std_label: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def _label_fixes() -> tuple[dict[tuple[str, str], str], dict[tuple[str, str, str], str]]:
+def _label_fixes() -> tuple[dict[tuple[str, str], str], dict[tuple[str, str, str], str], frozenset[tuple[str, str]]]:
     raw = json.loads(XBRL_SEGMENT_LABEL_FIXES_PATH.read_text(encoding="utf-8"))
     members = {(str(f["code"]), str(f["shown"])): str(f["as"]) for f in raw.get("rows") or []}
     items = {(str(f["ns"]), str(f["name"]), str(f["shown"])): str(f["as"]) for f in raw.get("items") or []}
-    return members, items
+    bottom = frozenset((str(f["code"]), str(f["shown"])) for f in raw.get("bottom") or [])
+    return members, items, bottom
 
 
 def _item_label(r: Any) -> str:
@@ -243,7 +244,7 @@ def _segment_rows(db: Session, code5: str, consolidated: bool) -> list[Any]:
     return (
         db.query(
             XbrlSegment.filing_id, XbrlSegment.period_type, XbrlSegment.period_start, XbrlSegment.period_end,
-            XbrlSegment.member, XbrlSegment.member_label_ja, XbrlSegment.member_kind, XbrlSegment.value,
+            XbrlSegment.member, XbrlSegment.member_label_ja, XbrlSegment.value,
             XbrlSegment.source_fact_id, XbrlStdItem.code.label("item"), XbrlStdItem.label_ja.label("std_label"),
             XbrlElement.label_ja.label("element_label"), XbrlElement.namespace_key.label("element_ns"),
             XbrlElement.local_name.label("element_name"), XbrlFiling.source,
@@ -338,7 +339,8 @@ def segment_table(db: Session, code5: str, view: str, periods: int) -> dict[str,
                 label_rows[item] = (i, r)
         last = max(i for i, _ in present)
         facts = sorted(r.source_fact_id for i, r in present if i == last and r.source_fact_id is not None)
-        bottom = any(r.member_kind in BOTTOM_KINDS for _, r in present) or bool(BOTTOM_LABEL_RE.search(name))
+        bottom = (any(member_kind(r.member) in BOTTOM_KINDS for _, r in present) or bool(BOTTOM_LABEL_RE.search(name))
+                  or (code5, name) in _label_fixes()[2])
         none = [None] * len(keep)
         sales, profit, assets = (values.get(k, none) for k in ("seg_net_sales", "seg_profit", "seg_assets"))
         lead = next(iter(values.values()))[-1] or 0
