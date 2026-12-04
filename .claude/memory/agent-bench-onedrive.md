@@ -12,4 +12,4 @@ metadata:
 
 **Why:** ユーザーが deck-reader とは別の場所で、銘柄ごとに見たいと言った（2026-11-10、KAB-411）。最初に `deck-reader/kab-411/` に置いたら見つけられなかった。
 
-**How to apply:** `agent_bench.py run --code <コード> --company <会社名> --prompt-file <プロンプト>` の既定の保存先がそこになっている。手元は上げたあとに消える。PDF の検証レポートは従来どおり `onedrive:deck-reader/`。
+**How to apply:** `agent_bench.py run --code <コード> --company <会社名> --prompt-file <プロンプト>` の既定の保存先がそこになっている。手元は上げたあとに消える。PDF の検証レポートは従来どおり [[reports-via-onedrive]]。

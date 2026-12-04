@@ -17,3 +17,8 @@
 - [短信 PDF は本表とセグメントだけ](tdnet-pdf-statements-only.md) — サマリー・予想修正の読み取りは KAB-644 で消した。セグメントは 2026-12-03 に追加。pdf-sum の除外は残す
 - [大量行は生カーソルで読む](bulk-read-memory.md) — run_batch 3.1GB→212MB。ORM の全行バッファと glibc の mmap しきい値が主因（KAB-694）
 - [LLM は PDF の過去分だけ](llm-only-for-pdf-backfill.md) — 毎回の取り込みは XBRL を規則で。Haiku は終わった期間を一度埋めるときだけ
+- [レポートは OneDrive で見る](reports-via-onedrive.md) — 画像入りレポートは PDF にして onedrive:deck-reader/ へ。/tmp には残さない
+- [誤りは一覧で直す](fix-by-allowlist-not-rule.md) — 規則で自動に直さない。入れる前に本番で新旧を比べ、対象以外が変わらないことを示す
+- [EDINET の ZIP はほぼ OneDrive](edinet-zips-mostly-onedrive.md) — VPS の data/edinet は 30 日分だけ。過去の有報は OneDrive から取り出して持つ
+- [動作を変えずに消す](shrink-codebase-without-behavior-change.md) — 消せるなら消す。同じことを道具で示してから。用途が消えるものは聞く
+- [LLM 売買の論文調査](llm-trading-literature.md) — 開示→5〜20日の検証は先行研究が空白。カットオフ後だけ・時刻でつなぐ・事前登録
