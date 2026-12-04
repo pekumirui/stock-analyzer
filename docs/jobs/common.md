@@ -13,3 +13,7 @@ Frankfurter v1（ECB の公表値。`app/fx.py`）から取る。ECB は 16:00 C
 ## VPS パッケージ一覧（`vps_packages_r2.py`）
 
 セキュリティの照合用に、ホストのパッケージと OS の情報を `data/inventory/` に書く（`jobs/ops/vps_packages_r2.py`）。DB と外部のネットワークには触らない。
+
+## 大量の行を読むバッチ
+
+`daily_prices` のような数百万行は、ORM でなく `db.connection().exec_driver_sql` で流して読み、日付は整数で受ける。ORM は全行を Row と行ごとの `date` にしてから返し、glibc は大きな配列を解放したあとヒープの穴を OS に返さない（KAB-694）。メモリを詰めるときは、段階ごとの RSS と段階を抜けた後の常駐を並べて測る。

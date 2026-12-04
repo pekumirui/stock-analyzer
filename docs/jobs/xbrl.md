@@ -97,6 +97,10 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 `status='ok'` の HTML の座標から本表を読み、ZIP と同じ生データ層・正規化層に入れる（KAB-173、`app/xbrl/pdf/` の `sync_pdf_filing`）。座標の規則は `app/xbrl/pdf/_layout.py`・`_tanshin.py`、事例は `tests/xbrl/test_tdnet_pdf_kab*.py`。指紋に `READER_VERSION` が入るので、読み取りを変えたら上げる。
 
 - 本表だけを読む。サマリー・配当・業績予想は読まない（KAB-644）。
+- セグメント情報の表も読む（KAB-686。PDF しかない 1Q・3Q の事業別を埋めるため）。規則で読み、読めない残りだけを Haiku で読む。どちらも「セグメントの合計 + 調整額 = 連結の値」が合ったものだけ入れる。
+- LLM は終わった期間を一度埋めるときだけ使う。毎回の取り込みは XBRL を規則で読み、取り込みの失敗には規則の直しで対応する。
+- 本番には KAB-644 より前に読んだサマリー（`pdf-sum`）の facts が残っている。財務 3 表は `EXCLUDED_NS` で除くので、この除外は消さない。
+- 3 表の出どころは、本決算・2Q と 2024-03 までの 1Q・3Q が EDINET、2026-08-10 以降が TDnet ZIP、その間の 1Q・3Q が PDF。
 - KAB-654 より前に読んだ PDF には前年同期欄が無い。要る銘柄は `tools/tdnet_pdf/financials.py --code <銘柄> --reparse` で読み直す。
 - 基準の誤りと別基準の追加開示は、一覧（`config/xbrl/pdf_standard_fixes.json`・`pdf_other_standard.json`）で直す。規則で自動に直さない。
 - 短信 PDF と ZIP の本表の突合は不一致 0（KAB-219、`tools/tdnet_pdf/verify_financials.py`）。ZIP だけ・PDF だけの差は、減価償却費・設備投資・研究開発費の有無。
@@ -104,7 +108,7 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 
 ### 短信 PDF の回帰チェック
 
-`app/xbrl/pdf/` か `config/xbrl/mappings/tdnet_pdf.yaml` を変える PR は、本表の値が変わらないことを実データで確かめる。ZIP のある回は `verify_financials.py` で突き合わせる（本番は prod-run）。原因ごとの小さな組は `tests/golden/tdnet_pdf/` を pytest が回す。
+`app/xbrl/pdf/` か `config/xbrl/mappings/tdnet_pdf.yaml` を変える PR は、本表の値が変わらないことを実データで確かめる。 ZIP の無い回は、本番の共有フォルダ `data/tdnet_pdf_golden/html/` を実際の取込に通し、本表の `xbrl_financials` と facts が前後で一致するかを見る。ZIP のある回は `verify_financials.py` で突き合わせる（本番は prod-run）。原因ごとの小さな組は `tests/golden/tdnet_pdf/` を pytest が回す。
 
 ## 使う所
 
