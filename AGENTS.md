@@ -28,8 +28,7 @@
 
 ## 作業の進め方
 
-1. 作業前に Linear（チーム `Kabukpi` / キー `KAB`、プロジェクト `stock-analyzer`）で issue を起票し、自分のベンダーのラベル（`agent:claude` など）を付ける。依頼に issue ID があればそれを使う。Linear につながらなければ起票せず、止まって人に確認する
-2. `main` 上で実装しない。ブランチは `feature/<ID>`（新機能）・`improve/<ID>`（拡張）・`bug/<ID>`（不具合）・`chore/<ID>`（文書などの雑務）
+- 作業前に Linear（チーム `Kabukpi` / キー `KAB`、プロジェクト `stock-analyzer`）で issue を起票し、自分のベンダーのラベル（`agent:claude` など）を付ける。依頼に issue ID があればそれを使う。Linear につながらなければ起票せず、止まって人に確認する
 
 - 経緯は commit / PR / issue に書く。知らないと壊す制約はテストか名前で表す
 - 見た目の確認はスクリーンショットで行い、録画は作らない

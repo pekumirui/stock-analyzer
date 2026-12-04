@@ -41,3 +41,19 @@ def test_secrets_and_data_are_not_tracked() -> None:
         if Path(p).name in NEVER_TRACKED or p.startswith(".venv/") or (p.endswith(".pdf") and not p.startswith("tests/"))
     ]
     assert not bad, f"秘密・DB・仮想環境・PDF はコミットしない: {bad}"
+
+
+def test_commits_on_main_are_refused_by_the_hook(tmp_path: Path) -> None:
+    hook = ROOT / ".githooks/pre-commit"
+    for setup in ("setup.sh", "setup.ps1"):
+        assert "git config core.hooksPath .githooks" in (ROOT / setup).read_text(encoding="utf-8"), setup
+
+    def commit(branch: str) -> int:
+        repo = tmp_path / branch.replace("/", "_")
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "PATH": "/usr/bin:/bin"}
+        subprocess.run(["git", "init", "-q", "-b", branch, str(repo)], check=True)
+        subprocess.run(["git", "config", "core.hooksPath", str(hook.parent)], cwd=repo, check=True)
+        return subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, env=env, capture_output=True).returncode
+
+    assert commit("main") != 0
+    assert commit("chore/KAB-1") == 0

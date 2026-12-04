@@ -23,6 +23,7 @@ if (-not (Test-Path ".venv")) {
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip --quiet
 Write-Host "依存パッケージをインストール中..."
 & .\.venv\Scripts\python.exe -m pip install -r requirements.txt --quiet
+git config core.hooksPath .githooks
 
 if ((Test-Path "stock.db") -and ((Get-Item "stock.db").Length -eq 0)) {
     Remove-Item "stock.db", "stock.db-journal" -ErrorAction SilentlyContinue

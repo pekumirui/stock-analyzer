@@ -26,6 +26,7 @@ fi
 .venv/bin/python -m pip install --upgrade pip
 echo "依存パッケージをインストール中..."
 .venv/bin/python -m pip install -r requirements.txt
+git config core.hooksPath .githooks
 
 if [[ -f stock.db && ! -s stock.db ]]; then
   rm -f stock.db stock.db-journal
