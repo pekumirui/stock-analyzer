@@ -1,12 +1,6 @@
 # 状態遷移（行の状態を持つ列）
 
-このページは手書きの設計書であり、自動生成物ではない。各列が取り得る値の一覧と列定義は [XBRL スキーマ](xbrl.md) など機能別のスキーマページ（`app/models.py` から自動生成）を参照し、ここでは実装コード上で実際に状態値を書き換えている根拠がある遷移だけを示す。
-
-このページは以下の規則で保守する。
-
-- 状態遷移図のノード名は SQLAlchemy `Enum` の定義値と完全一致させ、行の新規作成と、列を NULL に戻す先は `[*]` で表す。NULL に戻す矢印は行を消さない。状態の過不足や根拠欄のファイル・関数名の不一致があると `tests/nonfunctional/test_state_diagrams.py` が失敗する。
-- 遷移条件は図中の短いラベルではなく直下の表を正とし、「根拠」列にはその値を書き込む（または遷移条件を判定する）ファイルと関数名を列挙する。
-- 状態遷移自体はコードから自動抽出できないため、状態を更新する実装を変更した際はこのページも手動で更新する。
+手書き。値の一覧は機能別のスキーマページ（[XBRL スキーマ](xbrl.md) など）にある。ここにはコードが実際に書き換える遷移だけを置く。`[*]` は行の新規作成か、列を NULL に戻す先。条件は図のラベルでなく表を正とする。図と Enum・表と根拠の関数のずれ、状態を持つ列の書き漏れは `tests/nonfunctional/test_state_diagrams.py` が見つける。遷移はコードから抜き出せないので、状態を書く実装を変えたら手で直す。
 
 ## xbrl_filings.parse_status
 
@@ -31,17 +25,15 @@ stateDiagram-v2
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `pending` | 新規開示の取り込みを開始する（既存行を再取り込みするときも一旦 `pending` に戻す） | `app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/pdf/__init__.py` `_upsert` |
-| `[*]` | `failed` | EDINET の書類本体（`type=1`）が `404` を返したとき、新規行を `failed` で記録する | `app/edinet/xbrl.py` `store_missing` |
-| `pending` | `parsed` | fact の保存が完了したとき（ZIP 経路も PDF 経路も同じ保存関数を通る） | `app/xbrl/store.py` `store_package` |
-| `pending` | `skipped` | ZIP 内に iXBRL ファイルが含まれないとき（`no-ixbrl`） | `app/xbrl/store.py` `parse_zip_into_filing` |
-| `pending` | `failed` | 抽出できた fact が 0 件（`no-facts`）、取り込み中に例外が発生、または PDF の版式を解釈できないとき | `app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync` |
-| `parsed` | `pending` | `--reparse` 指定時、TDnet ZIP の SHA-256 が変化したとき、または PDF の指紋変化・再パース指定時 | `app/xbrl/jobs.py` `_plan_row`<br>`app/edinet/xbrl.py` `pending_documents`<br>`app/xbrl/pdf/__init__.py` `_sync` |
-| `failed` | `pending` | `--retry-failed` または `--reparse` 指定時（PDF は指紋変化・再パース指定時） | `app/xbrl/jobs.py` `_plan_row`<br>`app/edinet/xbrl.py` `pending_documents`<br>`app/xbrl/pdf/__init__.py` `_sync` |
-| `skipped` | `pending` | `--reparse` 指定時、または ZIP の SHA-256 が変化したとき | `app/xbrl/jobs.py` `_plan_row`<br>`app/edinet/xbrl.py` `pending_documents` |
-| `parsed` | `skipped` | EDINET で取下げ・不開示になった書類を正規化層から外すとき（`parse_error` に `withdrawn` を記録） | `app/edinet/xbrl.py` `retract` |
-
-なお、同一開示の短信 ZIP が `parsed` になった後に `tdnet_pdf` 由来の行を削除する処理（`app/xbrl/pdf/__init__.py` の `_sync` が `delete_filing` を呼ぶ）は、状態遷移ではなく行の削除であるため上図には含めない。
+| `[*]` | `pending` | 取込を始める。既存行を取り込み直すときも `pending` に戻す | `app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/pdf/__init__.py` `_upsert` |
+| `[*]` | `failed` | EDINET の書類本体が 404 なら、新しい行を `failed` で作る | `app/edinet/xbrl.py` `store_missing` |
+| `pending` | `parsed` | fact を保存した（ZIP も PDF も同じ保存関数） | `app/xbrl/store.py` `store_package` |
+| `pending` | `skipped` | ZIP に iXBRL が無い | `app/xbrl/store.py` `parse_zip_into_filing` |
+| `pending` | `failed` | fact が 0 件、例外、PDF の版式を解釈できない | `app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync` |
+| `parsed` | `pending` | `--reparse`、ZIP の SHA-256 の変化、PDF の指紋の変化 | `app/xbrl/jobs.py` `_plan_row`<br>`app/edinet/xbrl.py` `pending_documents`<br>`app/xbrl/pdf/__init__.py` `_sync` |
+| `failed` | `pending` | `--retry-failed` か `--reparse`。PDF は指紋の変化 | `app/xbrl/jobs.py` `_plan_row`<br>`app/edinet/xbrl.py` `pending_documents`<br>`app/xbrl/pdf/__init__.py` `_sync` |
+| `skipped` | `pending` | `--reparse` か ZIP の SHA-256 の変化 | `app/xbrl/jobs.py` `_plan_row`<br>`app/edinet/xbrl.py` `pending_documents` |
+| `parsed` | `skipped` | EDINET で取下げ・不開示になった | `app/edinet/xbrl.py` `retract` |
 
 ## briefing_extracts.status
 
@@ -62,11 +54,11 @@ stateDiagram-v2
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `submitted` | Batch API へリクエストを送信し、`submitted` で行を作成する | `app/market/briefing_batch.py` `submit` |
-| `submitted` | `done` | バッチ結果を取得し、少なくとも 1 ページがエラーなく読み取れたとき | `app/market/briefing_batch.py` `store_document` |
-| `submitted` | `failed` | 全ページがエラーになったとき、または元の PDF を読み取れないとき | `app/market/briefing_batch.py` `store_document`<br>`app/market/briefing_batch.py` `collect` |
-| `done` | `submitted` | `redo` 指定で再抽出に回すとき（現在 `submitted` のまま結果待ちの資料は対象外） | `app/market/briefing_batch.py` `pending_documents`<br>`app/market/briefing_batch.py` `submit` |
-| `failed` | `submitted` | `redo` 指定で再抽出に回すとき | `app/market/briefing_batch.py` `pending_documents`<br>`app/market/briefing_batch.py` `submit` |
+| `[*]` | `submitted` | Batch API へ出す | `app/market/briefing_batch.py` `submit` |
+| `submitted` | `done` | 1 ページでもエラーなく読めた | `app/market/briefing_batch.py` `store_document` |
+| `submitted` | `failed` | 全ページがエラー、または元の PDF が読めない | `app/market/briefing_batch.py` `store_document`<br>`app/market/briefing_batch.py` `collect` |
+| `done` | `submitted` | `redo`。結果待ちの資料は対象外 | `app/market/briefing_batch.py` `pending_documents`<br>`app/market/briefing_batch.py` `submit` |
+| `failed` | `submitted` | `redo` | `app/market/briefing_batch.py` `pending_documents`<br>`app/market/briefing_batch.py` `submit` |
 
 ## xbrl_job_runs.status
 
@@ -86,16 +78,16 @@ stateDiagram-v2
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `running` | バッチ開始時に実行記録行を作成する | `app/xbrl/jobs.py` `start_run` |
-| `running` | `success` | エラー 0 件で最後まで完了したとき | `app/xbrl/jobs.py` `run_parse`<br>`app/xbrl/jobs.py` `run_normalize`<br>`jobs/edinet/edinet_xbrl.py` `main` |
-| `running` | `failed` | 処理中にエラーが 1 件以上発生したとき | `app/xbrl/jobs.py` `run_parse`<br>`app/xbrl/jobs.py` `run_normalize`<br>`jobs/edinet/edinet_xbrl.py` `main` |
-| `running` | `skipped` | EDINET API がメンテナンス中のため実行を見送ったとき | `jobs/edinet/edinet_xbrl.py` `main` |
+| `[*]` | `running` | バッチを始める | `app/xbrl/jobs.py` `start_run` |
+| `running` | `success` | エラー 0 件で終わった | `app/xbrl/jobs.py` `run_parse`<br>`app/xbrl/jobs.py` `run_normalize`<br>`jobs/edinet/edinet_xbrl.py` `main` |
+| `running` | `failed` | エラーが 1 件以上 | `app/xbrl/jobs.py` `run_parse`<br>`app/xbrl/jobs.py` `run_normalize`<br>`jobs/edinet/edinet_xbrl.py` `main` |
+| `running` | `skipped` | EDINET API が保守中で見送った | `jobs/edinet/edinet_xbrl.py` `main` |
 
 プロセス異常終了などで `finish_run` に到達しなかった行は `running` のまま残る（後から別状態へ進める回収処理は設けていない）。
 
 ## xbrl_filings.documents_status
 
-短信 ZIP の原文 HTML を `xbrl_documents` に入れたかを表す。行を作った時点では NULL（まだ読んでいない）。値を書く関数は `store_documents` だけで、直前の値は見ずに、HTML があれば `stored`、0 件なら `empty` にする。同じ値への上書き（`stored` のまま、`empty` のまま）は矢印にしない。例外で rollback したときは列を変えない。NULL に戻す代入は無い。
+短信 ZIP の原文 HTML を `xbrl_documents` に入れたかを表す。行を作った時点では NULL。同じ値への上書きは矢印にしない。NULL に戻す代入は無い。
 
 ```mermaid
 ---
@@ -111,16 +103,14 @@ stateDiagram-v2
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `stored` | パース直後（`parse_status` が `skipped` でも）か、原文がまだ無く `empty` でもない filing を埋め直したとき、ZIP に表示用 HTML がある | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged`<br>`app/xbrl/documents.py` `fill_missing_documents` |
-| `[*]` | `empty` | 同じ呼び出しで、表示用 HTML が 0 件（毎時の埋め直しは `empty` を対象にしない） | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged`<br>`app/xbrl/documents.py` `fill_missing_documents` |
-| `stored` | `empty` | パースをやり直して `store_documents` が再び 0 件だったとき。埋め直しは `xbrl_documents` が残っている行を選ばない | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged` |
-| `empty` | `stored` | パースをやり直して HTML が見つかったとき。埋め直しは `empty` を選ばないので、この矢印はパース経路だけ | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged` |
+| `[*]` | `stored` | パース直後か毎時の埋め直しで、表示用 HTML がある | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged`<br>`app/xbrl/documents.py` `fill_missing_documents` |
+| `[*]` | `empty` | 同じ呼び出しで HTML が 0 件。埋め直しは `empty` を選ばない | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged`<br>`app/xbrl/documents.py` `fill_missing_documents` |
+| `stored` | `empty` | パースをやり直して 0 件 | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged` |
+| `empty` | `stored` | パースをやり直して HTML がある（パース経路だけ） | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged` |
 
 ## xbrl_filings.presentation_status
 
-財務 3 表に当たる表示リンクを読めたかを表す。行を作った時点では NULL。`[*]` は「列が NULL」（行は先にある）。右向きの `[*]` は commit された NULL 戻しで、行は残る。同じ値への上書きは矢印にしない。`delete_filing_payload` は payload を消すときに列を NULL にするが、そのあと `store_package` まで同じトランザクションで commit するときは、観測できる遷移は NULL ではなく書き終えた値である。
-
-`store_presentation` の戻りは、引数が `None`（表示リンクの読み取りが例外）なら `failed`、3 表の区分があれば `ok`、リストだが区分が無ければ `none`。PDF 経路の `_kept` は `presentation` を渡さないので、成功時は空リストになり `none` だけになる。`gone` は backfill が ZIP を入手できないときに、NULL の行へだけ書く。
+財務 3 表に当たる表示リンクを読めたかを表す。行を作った時点では NULL。右向きの `[*]` は commit された NULL 戻しで、行は残る。同じ値への上書きは矢印にしない。同じトランザクションで NULL にしてから書き直したときは、commit された値だけを遷移とみなす。
 
 ```mermaid
 ---
@@ -150,29 +140,27 @@ stateDiagram-v2
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `ok` | ZIP のパース成功、または backfill が NULL の `parsed` を読んだとき、表示リンクに 3 表の区分がある。PDF の成功はここを通らない | `app/xbrl/store.py` `store_package`<br>`app/xbrl/store.py` `store_presentation`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
-| `[*]` | `none` | 表示リンクは読めたが 3 表の区分が無い。PDF の成功は `_kept` が `presentation` を落とすので常にここ。backfill が空の区分を書いたときもここ | `app/xbrl/store.py` `store_package`<br>`app/xbrl/store.py` `store_presentation`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
-| `[*]` | `failed` | ZIP の表示リンク読み取りが例外で `None` になったとき、または backfill が ZIP バイトを読めず `redo` ではないとき（`_mark` は一旦空リストで `store_presentation` してから `failed` を上書きする。commit されるのは `failed`） | `app/xbrl/store.py` `store_package`<br>`app/xbrl/store.py` `store_presentation`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/presentation_backfill.py` `_mark`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
-| `[*]` | `gone` | backfill が ZIP を入手できず（ファイルが無い、EDINET が 404 で退避も無い）、`redo` ではないとき。`ok` のやり直しでは印を変えない | `app/xbrl/presentation_backfill.py` `_mark`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
-| `ok` | `none` | ZIP を読み直し、区分が無くなった。直前の値は見ない。PDF の成功も `none` を書くが、PDF 行が `ok` になる経路は無い | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `ok` | `failed` | ZIP を読み直し、表示リンクが読めなかった | `app/xbrl/store.py` `store_package`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `ok` | `[*]` | `store_package` まで行かずに commit した。iXBRL が無い、fact が 0 件、パースが例外、PDF の版式を解釈できない、EDINET の取下げ | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/edinet/xbrl.py` `retract` |
-| `none` | `ok` | ZIP を読み直し、3 表の区分が付いた。backfill は `none` を選び直さない | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `none` | `failed` | ZIP を読み直し、表示リンクが読めなかった | `app/xbrl/store.py` `store_package`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `none` | `[*]` | `ok` と同じく、`store_package` の前で commit した | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/edinet/xbrl.py` `retract` |
-| `failed` | `ok` | ZIP を読み直し、3 表の区分が付いた。backfill は `failed` を選び直さない | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `failed` | `none` | ZIP を読み直し、区分が無い | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `failed` | `[*]` | `ok` と同じく、`store_package` の前で commit した | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/edinet/xbrl.py` `retract` |
-| `gone` | `ok` | ZIP を読み直し、3 表の区分が付いた。backfill の `redo` は `ok` だけを選び、`gone` は対象外 | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `gone` | `none` | ZIP を読み直し、区分が無い | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `gone` | `failed` | ZIP を読み直し、表示リンクが読めなかった | `app/xbrl/store.py` `store_package`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
-| `gone` | `[*]` | `ok` と同じく、`store_package` の前で commit した。PDF の `_sync` は `source='tdnet_pdf'` だけなので、backfill が `gone` にした `tdnet` / `edinet` の行は通らない | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/edinet/xbrl.py` `retract` |
-
-backfill の `redo` は `ok` のうち要素に深さが無い行だけを読む。ZIP が無い・読めない・3 表の区分が無いときは印を残す（`ok` のまま）。区分があれば `store_presentation` が再び `ok` を書く。取得の 5xx・タイムアウト・書き込み失敗は印を付けない。行の削除（`delete_filing`）は遷移ではない。
+| `[*]` | `ok` | ZIP のパースか backfill で、3 表の区分がある | `app/xbrl/store.py` `store_package`<br>`app/xbrl/store.py` `store_presentation`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
+| `[*]` | `none` | 表示リンクは読めたが区分が無い。PDF の成功は常にここ | `app/xbrl/store.py` `store_package`<br>`app/xbrl/store.py` `store_presentation`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
+| `[*]` | `failed` | 表示リンクが読めない。backfill は `redo` でないとき | `app/xbrl/store.py` `store_package`<br>`app/xbrl/store.py` `store_presentation`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/presentation_backfill.py` `_mark`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
+| `[*]` | `gone` | backfill が ZIP を入手できない（`redo` でないとき） | `app/xbrl/presentation_backfill.py` `_mark`<br>`app/xbrl/presentation_backfill.py` `fill_one` |
+| `ok` | `none` | ZIP を読み直して区分が無い | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `ok` | `failed` | ZIP を読み直して表示リンクが読めない | `app/xbrl/store.py` `store_package`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `ok` | `[*]` | `store_package` の前で commit した（iXBRL が無い、fact が 0 件、例外、PDF の版式、取下げ） | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/edinet/xbrl.py` `retract` |
+| `none` | `ok` | ZIP を読み直して区分が付いた | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `none` | `failed` | ZIP を読み直して表示リンクが読めない | `app/xbrl/store.py` `store_package`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `none` | `[*]` | `ok` と同じ | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/edinet/xbrl.py` `retract` |
+| `failed` | `ok` | ZIP を読み直して区分が付いた | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `failed` | `none` | ZIP を読み直して区分が無い | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `failed` | `[*]` | `ok` と同じ | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/xbrl/pdf/__init__.py` `_sync`<br>`app/edinet/xbrl.py` `retract` |
+| `gone` | `ok` | ZIP を読み直して区分が付いた | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `gone` | `none` | ZIP を読み直して区分が無い | `app/xbrl/store.py` `store_package`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `gone` | `failed` | ZIP を読み直して表示リンクが読めない | `app/xbrl/store.py` `store_package`<br>`app/xbrl/parser.py` `_read_presentation`<br>`app/xbrl/jobs.py` `parse_manifest_row` |
+| `gone` | `[*]` | `ok` と同じ。PDF の行は `gone` にならない | `app/xbrl/store.py` `delete_filing_payload`<br>`app/xbrl/store.py` `parse_zip_into_filing`<br>`app/xbrl/store.py` `mark_failed`<br>`app/edinet/xbrl.py` `retract` |
 
 ## tdnet_pdf_documents.status
 
-IR BANK の TDnet PDF を HTML にできたかを表す。`ok` と `missing` は取り込み（`targets`）の対象に戻らない。`failed` だけ `--retry-failed` で再び対象になる。同じ値への上書き（取り直してまた `failed`、既に `ok` の行へもう一度 `ok` を書く）は矢印にしない。429 / 503 は行を書かずに止める。
+IR BANK の TDnet PDF を HTML にできたかを表す。`ok` と `missing` は取り込みの対象に戻らない。同じ値への上書きは矢印にしない。
 
 ```mermaid
 ---
@@ -190,16 +178,16 @@ stateDiagram-v2
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `ok` | 新規の開示で PDF を HTML にできたとき。検証用の `put_html` も、行が無ければ `ok` で作る | `jobs/xbrl/tdnet_pdf_ingest.py` `ingest_one`<br>`tools/tdnet_pdf/verify_financials.py` `put_html` |
-| `[*]` | `missing` | 新規の開示で IR BANK が 404 のとき | `jobs/xbrl/tdnet_pdf_ingest.py` `_mark`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `run` |
-| `[*]` | `failed` | 新規の開示で PDF ではない、途中までの PDF、変換例外のとき | `jobs/xbrl/tdnet_pdf_ingest.py` `_mark`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `run` |
-| `failed` | `ok` | `--retry-failed` で再び取りに行き HTML にできたとき。`put_html` は、`failed` の行を `ok` で上書きする | `jobs/xbrl/tdnet_pdf_ingest.py` `ingest_one`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `targets`<br>`tools/tdnet_pdf/verify_financials.py` `put_html` |
-| `failed` | `missing` | `--retry-failed` で再び取りに行き 404 のとき | `jobs/xbrl/tdnet_pdf_ingest.py` `_mark`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `targets` |
-| `missing` | `ok` | 取り込みは `missing` を取り直さない。`put_html` だけが、既存行を `ok` で上書きする | `tools/tdnet_pdf/verify_financials.py` `put_html` |
+| `[*]` | `ok` | 新しい開示の PDF を HTML にできた。検証用の `put_html` も行が無ければ `ok` で作る | `jobs/xbrl/tdnet_pdf_ingest.py` `ingest_one`<br>`tools/tdnet_pdf/verify_financials.py` `put_html` |
+| `[*]` | `missing` | 新しい開示で IR BANK が 404 | `jobs/xbrl/tdnet_pdf_ingest.py` `_mark`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `run` |
+| `[*]` | `failed` | PDF でない、途中までの PDF、変換の例外 | `jobs/xbrl/tdnet_pdf_ingest.py` `_mark`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `run` |
+| `failed` | `ok` | `--retry-failed` で HTML にできた。`put_html` も上書きする | `jobs/xbrl/tdnet_pdf_ingest.py` `ingest_one`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `targets`<br>`tools/tdnet_pdf/verify_financials.py` `put_html` |
+| `failed` | `missing` | `--retry-failed` で 404 | `jobs/xbrl/tdnet_pdf_ingest.py` `_mark`<br>`jobs/xbrl/tdnet_pdf_ingest.py` `targets` |
+| `missing` | `ok` | `put_html` だけが上書きする。取込は `missing` を取り直さない | `tools/tdnet_pdf/verify_financials.py` `put_html` |
 
 ## monthly_publications.basis
 
-銘柄 × 暦年 × 月の最初の公表日が、どの出どころの日付かを表す。同じ月をあとから訂正しても、より遅い日付では置き換えない。日付がある行を `unknown` に戻すことはない。値が全部消えて行を消すのは状態遷移ではない（`app/monthly/publications.py` の `drop`）。
+銘柄 × 暦年 × 月の最初の公表日が、どの出どころの日付かを表す。あとから訂正しても、より遅い日付では置き換えない。日付がある行を `unknown` に戻すことはない。
 
 ```mermaid
 ---
@@ -236,7 +224,7 @@ stateDiagram-v2
 | `tdnet` | `ir_page` | 同じ確かさで、開示日より前のページ上の暦日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 | `tdnet` | `first_seen` | 同じ確かさで、開示日より前の観測日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 
-`exact` を `estimated` に戻す矢印は無い。取得日（`first_seen` は `estimated`）は、題名から特定した `exact` の開示日が後でも置き換わらない。`assign` は、既に `exact` の行を `override` が真のときだけ、渡された公表日で上書きする。
+取得日（`first_seen` は `estimated`）は、題名から特定した `exact` の開示日が後でも置き換わらない。
 
 ## monthly_publications.confidence
 
@@ -265,10 +253,135 @@ stateDiagram-v2
 | `unknown` | `estimated` | 日付の無い行に、推定か取得日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 | `estimated` | `exact` | 推定や取得日の行に、題名かページの暦日が来る。推定の方が早くても `exact` が勝つ | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 
+## briefing_documents.storage
+
+決算説明資料の PDF が VPS の `data/briefing` にあるか、OneDrive に移したかを表す。OneDrive の行は取り込みが取り直さないので、手元へ戻す矢印は無い。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> local: 手元に保存
+  [*] --> onedrive: 古い資料を直接 OneDrive へ
+  local --> onedrive: OneDrive へ移した
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `local` | TDnet・会社のページ・IR BANK から PDF を `data/briefing` に保存して索引を作る | `app/market/briefing_store.py` `record_briefing`<br>`jobs/market/tdnet_briefing_r2.py` `index_saved`<br>`jobs/market/homepage_briefing.py` `fetch_issuer` |
+| `[*]` | `onedrive` | IR BANK の古い資料を手元に置かず OneDrive へ送り、届いたものだけ索引を作る | `tools/briefing/irbank_ingest.py` `_ship_old`<br>`tools/briefing/irbank_ingest.py` `_index` |
+| `local` | `onedrive` | `briefing_offsite` が OneDrive へ移し、`rclone check` で一致したとき | `jobs/market/briefing_offsite.py` `_run_once`<br>`app/market/briefing_store.py` `mark_storage` |
+
+## edinet_archives.status
+
+EDINET の書類 ZIP を OneDrive 退避用に `data/edinet` へ保存したかを表す。退避の backfill は記録のある書類を選ばないので、`saved` から `gone` へは進まない。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> saved: ZIP を保存
+  [*] --> gone: EDINET が 404
+  gone --> saved: あとで取れた
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `saved` | 取込か backfill が EDINET から正しい ZIP を取れたとき | `app/edinet/archive.py` `download`<br>`app/edinet/archive.py` `backfill`<br>`app/edinet/archive.py` `save` |
+| `[*]` | `gone` | backfill で EDINET が 404 を返したとき | `app/edinet/archive.py` `backfill`<br>`app/edinet/archive.py` `mark_gone` |
+| `gone` | `saved` | 取込が同じ書類を取り直して ZIP が取れたとき（`download` は印を見ない） | `app/edinet/archive.py` `download`<br>`app/edinet/archive.py` `save` |
+
+## edinet_buybacks.parse_status
+
+自己株券買付状況報告書 1 件の読み取り結果。`meta` は取得状況を省いた書類。`parsed` と `meta` は `--reparse`、`failed` は `--retry-failed` か `--reparse` でだけ読み直す。保存期間を過ぎて退避も無い書類は `failed` で記録する。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> parsed: 読めた
+  [*] --> meta: 取得状況が省略
+  [*] --> failed: 読めない・取れない
+  parsed --> meta: 読み直す
+  parsed --> failed: 読み直す
+  meta --> parsed: 読み直す
+  meta --> failed: 読み直す
+  failed --> parsed: 読み直す
+  failed --> meta: 読み直す
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `parsed` | 新しい書類を読めたとき | `app/edinet/buybacks.py` `ingest_document`<br>`app/edinet/buybacks.py` `report_row` |
+| `[*]` | `meta` | 新しい書類を読めたが、取得状況が省かれていたとき | `app/edinet/buybacks.py` `ingest_document`<br>`app/edinet/buybacks.py` `report_row` |
+| `[*]` | `failed` | 読めない、404、保存期間を過ぎて退避が無いとき | `app/edinet/buybacks.py` `store_failed`<br>`app/edinet/buybacks.py` `mark_outside_window` |
+| `parsed` | `meta` | `--reparse` で読み直し、取得状況が省かれていたとき | `app/edinet/buybacks.py` `pending_documents`<br>`app/edinet/buybacks.py` `report_row` |
+| `parsed` | `failed` | `--reparse` で読み直して読めなかったとき | `app/edinet/buybacks.py` `pending_documents`<br>`app/edinet/buybacks.py` `store_failed` |
+| `meta` | `parsed` | `--reparse` で読み直し、取得状況が読めたとき | `app/edinet/buybacks.py` `pending_documents`<br>`app/edinet/buybacks.py` `report_row` |
+| `meta` | `failed` | `--reparse` で読み直して読めなかったとき | `app/edinet/buybacks.py` `pending_documents`<br>`app/edinet/buybacks.py` `store_failed` |
+| `failed` | `parsed` | `--retry-failed` か `--reparse` で読めたとき | `app/edinet/buybacks.py` `pending_documents`<br>`app/edinet/buybacks.py` `report_row` |
+| `failed` | `meta` | `--retry-failed` か `--reparse` で読め、取得状況が省かれていたとき | `app/edinet/buybacks.py` `pending_documents`<br>`app/edinet/buybacks.py` `report_row` |
+
+## edinet_tender_offer_docs.parse_status
+
+公開買付の書類 1 件の読み取り結果。`meta` は本文を読まない書類種別で、種別は変わらないので `parsed` / `failed` と行き来しない。読み直しの指定は `edinet_buybacks.parse_status` と同じ。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> parsed: 読めた
+  [*] --> meta: 本文を読まない種別
+  [*] --> failed: 読めない・取れない
+  parsed --> failed: 読み直す
+  failed --> parsed: 読み直す
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `parsed` | 本文を読む種別の書類を読めたとき | `app/edinet/tender_offers.py` `ingest_document` |
+| `[*]` | `meta` | 本文を読まない種別の書類を記録するとき（保存期間外も同じ） | `app/edinet/tender_offers.py` `ingest_document`<br>`app/edinet/tender_offers.py` `mark_outside_window` |
+| `[*]` | `failed` | XBRL が無い、読めない、404、保存期間を過ぎて退避が無いとき | `app/edinet/tender_offers.py` `store_failed`<br>`app/edinet/tender_offers.py` `mark_outside_window` |
+| `parsed` | `failed` | `--reparse` で読み直して読めなかったとき | `app/edinet/tender_offers.py` `pending_documents`<br>`app/edinet/tender_offers.py` `store_failed` |
+| `failed` | `parsed` | `--retry-failed` か `--reparse` で読めたとき | `app/edinet/tender_offers.py` `pending_documents`<br>`app/edinet/tender_offers.py` `ingest_document` |
+
+## large_holding_reports.parse_status
+
+大量保有報告書 1 件の CSV の読み取り結果。読み直しの指定は `edinet_buybacks.parse_status` と同じ。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> parsed: 読めた
+  [*] --> failed: 読めない・取れない
+  parsed --> failed: 読み直す
+  failed --> parsed: 読み直す
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `parsed` | 新しい書類の CSV を読めたとき | `app/edinet/large_holdings.py` `ingest_document` |
+| `[*]` | `failed` | 読めない、404、保存期間を過ぎて退避が無いとき | `app/edinet/large_holdings.py` `store_failed`<br>`app/edinet/large_holdings.py` `mark_outside_window` |
+| `parsed` | `failed` | `--reparse` で読み直して読めなかったとき | `app/edinet/large_holdings.py` `pending_documents`<br>`app/edinet/large_holdings.py` `store_failed` |
+| `failed` | `parsed` | `--retry-failed` か `--reparse` で読めたとき | `app/edinet/large_holdings.py` `pending_documents`<br>`app/edinet/large_holdings.py` `ingest_document` |
+
 ## 状態遷移図に含めない列
 
 以下の列は、取り込みのたびに計算し直す値で、前回の状態から遷移する列ではない。
 
 | 列 | 理由 |
 |---|---|
-| `edinet_tender_offers.status`（`open`・`succeeded`・`failed`・`withdrawn`） | 取り込みのたびに最新の提出書類から毎回再計算する値であり、前回の状態から遷移する列ではないため（`app/edinet/tender_offers.py` の `offer_row`） |
+| `edinet_tender_offers.status` | 最新の提出書類から毎回計算し直す（`app/edinet/tender_offers.py` の `offer_row`） |
+| `xbrl_geo_status.status` | 有報を読むたびに行を消して作り直す（`app/edinet/geo_regions.py` の `store_geo`） |
+| `briefing_facts.sum_status` | 抽出した数値の内訳の検算結果で、抽出のたびに作り直す（`app/market/briefing_extract.py`） |

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.wiki.collect import build_nav, collect_into, dest_rel_for
+from tools.wiki.collect import MD_LINK_RE, build_nav, collect_into, dest_rel_for
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -156,3 +156,34 @@ def test_link_to_built_file_keeps_query_and_missing_one_is_dropped(tmp_path: Pat
 
     collect_into(repo, dest)
     assert "](schema/erd/index.html" not in (dest / "SCHEMA.md").read_text(encoding="utf-8")
+
+
+def _generated_pages() -> set[str]:
+    from tools.dataflow import render as dataflow
+    from tools.jobs import render as jobs
+    from tools.mcp import render as mcp
+    from tools.overview import render as overview
+    from tools.schema import render as schema
+    from tools.screen import render as screen
+
+    out = {dataflow.OVERVIEW, *(str(p.relative_to(ROOT)) for p in (ROOT / dataflow.PAGE_DIR).iterdir())}
+    for module in (jobs, mcp, overview, schema, screen):
+        out |= set(module.render())
+    return out
+
+
+def test_home_marks_exactly_the_rendered_pages_as_generated() -> None:
+    generated = _generated_pages()
+    wrong = []
+    for line in (ROOT / "docs" / "index.md").read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 2 or cells[1] not in ("手書き", "自動生成"):
+            continue
+        for match in MD_LINK_RE.finditer(cells[0]):
+            page = f"docs/{match.group(2)}"
+            if page.endswith(".md") and (page in generated) != (cells[1] == "自動生成"):
+                wrong.append((page, cells[1]))
+    assert not wrong, (
+        f"docs/index.md の種別が生成物と合わない: {wrong}。"
+        "tools/*/render.py が書くページは「自動生成」、それ以外は「手書き」にする"
+    )

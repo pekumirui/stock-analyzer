@@ -47,10 +47,10 @@ def test_crontab_lookback_covers_late_days() -> None:
     days = days_vals[0]
     if days < 4:
         _fail(f"tdnet_monthly_r2.py cron days={days} must be >= 4 (KAB-275)")
-    readme = (ROOT / "deploy" / "README.md").read_text(encoding="utf-8")
-    needle = f"`jobs/monthly/tdnet_monthly_r2.py {days}`"
-    if needle not in readme:
-        _fail(f"deploy/README.md must document {needle}")
+    jobs_doc = (ROOT / "docs" / "JOBS.md").read_text(encoding="utf-8")
+    rows = [line for line in jobs_doc.splitlines() if line.startswith("| `monthly/tdnet_monthly_r2` |")]
+    if [line.rsplit("|", 2)[1].strip() for line in rows] != [f"`{days}`"]:
+        _fail("docs/JOBS.md is stale: run python -m tools.jobs.render")
 
 
 def test_display_code() -> None:

@@ -131,9 +131,11 @@ def test_crontab_retries_missed_days() -> None:
     assert days, "deploy/crontab has no tdnet_briefing_r2.py days"
     assert sorted(days) == [1, max(days)]
     assert max(days) >= 4
-    readme = (ROOT / "deploy" / "README.md").read_text(encoding="utf-8")
-    assert f"jobs/market/tdnet_briefing_r2.py {max(days)}" in readme
-    assert "jobs/market/tdnet_briefing_r2.py 1" in readme
+    jobs_doc = (ROOT / "docs" / "JOBS.md").read_text(encoding="utf-8")
+    rows = [line for line in jobs_doc.splitlines() if line.startswith("| `market/tdnet_briefing_r2` |")]
+    assert sorted(line.rsplit("|", 2)[1].strip() for line in rows) == ["`1`", f"`{max(days)}`"], (
+        "docs/JOBS.md is stale: run python -m tools.jobs.render"
+    )
 
 
 def _rec(code: str, name: str, title: str, pdf: str) -> dict:
