@@ -178,6 +178,32 @@ QUIET_PAGE: tuple[tuple[str, str], ...] = (
             'client: 88.216.183.179, server: kabukpi.com, request: "GET /monthly/3542 HTTP/1.1"'
         ),
     ),
+    (
+        "nginx",
+        (
+            "2026/12/04 02:07:41 [error] 12#12: *9 open() "
+            '"/home/stock/stock-analyzer/static/historypage.js" failed (2: No such file or directory), '
+            'client: 1.2.3.4, server: kabukpi.com, request: "GET /static/historypage.js HTTP/1.1"'
+        ),
+    ),
+    (
+        "nginx",
+        (
+            "2026/12/02 16:00:54 [error] 12#12: *9 open() "
+            '"/home/stock/stock-analyzer/static/admin/javascript/hetong.js" '
+            "failed (2: No such file or directory)"
+        ),
+    ),
+    (
+        "nginx",
+        (
+            "2026/12/02 07:15:50 [error] 12#12: *9 open() "
+            '"/home/stock/stock-analyzer/static/js/main.js" failed (2: No such file or directory)'
+        ),
+    ),
+    ("nginx", "2026/12/04 02:07:41 [error] 12#12: *9 open() failed (2: NO SUCH FILE OR DIRECTORY)"),
+    ("nginx", "2026/12/04 02:07:41 [error] 12#12: *9 open() failed (2: no such file)"),
+    ("nginx", "2026/12/04 02:07:41 [crit] 12#12: *9 open() failed (2: No Such File)"),
 )
 
 INFRA_NGINX_PAGE: tuple[tuple[str, str], ...] = (
@@ -186,6 +212,15 @@ INFRA_NGINX_PAGE: tuple[tuple[str, str], ...] = (
     ("nginx", "2026/08/05 12:00:00 [emerg] 12#12: bind() failed"),
     ("nginx", "2026/08/05 12:00:00 [crit] 12#12: *1 emerg-adjacent"),
     ("nginx", "2026/08/05 12:00:00 [alert] 12#12: 768 worker_connections are not enough"),
+    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 open() failed (19: No such device)"),
+    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 open() failed (2: nosuchfile)"),
+)
+
+NO_SUCH_FILE_KEEP_SOURCE: tuple[tuple[str, str], ...] = (
+    ("app", "ERROR: Exception in ASGI application: No such file or directory"),
+    ("batch", "2026-09-30 18:00:01 fail cron jobs/market/run_batch.py exit=1 No such file or directory"),
+    ("mcp", "ERROR: No such file or directory"),
+    ("systemd", "Main process exited, code=exited, status=1/FAILURE: No such file or directory"),
 )
 
 
@@ -340,6 +375,13 @@ def test_fixtures() -> None:
             _fail(f"real nginx error must stay on nginx tag: {line!r}")
         if is_quiet_alert(source, line):
             _fail(f"real nginx error must not be quiet: {line!r}")
+    for source, line in NO_SUCH_FILE_KEEP_SOURCE:
+        if not should_page(source, line):
+            _fail(f"No such file on {source} must still page: {line!r}")
+        if alert_output_tag(source, line) != source:
+            _fail(f"No such file on {source} must stay on {source}: {line!r}")
+        if is_quiet_alert(source, line):
+            _fail(f"No such file on {source} must not be quiet: {line!r}")
     if QUIET_OUTPUT_TAG.startswith("nginx"):
         _fail("quiet tag must not start with nginx (Match nginx is prefix)")
     for source, line in EXPECTED_NGINX_DENY:
@@ -648,13 +690,23 @@ def test_conf_has_registry_regexes() -> None:
             _fail(f"quiet rewrite_tag must drop the nginx copy (keep false): {rule}")
         if rule["tag"].startswith("nginx"):
             _fail("quiet tag must not start with nginx (Match nginx is prefix)")
-    compiled = [re.compile(rule["regex"]) for rule in rewrite_rules]
-    for _source, line in QUIET_PAGE:
-        if not any(rx.search(line) for rx in compiled):
+    compiled = [(rule, re.compile(rule["regex"])) for rule in rewrite_rules]
+
+    def _rewritten(source: str, line: str) -> list[dict[str, str]]:
+        return [rule for rule, rx in compiled if rule["match"] == source and rx.search(line)]
+
+    for source, line in QUIET_PAGE:
+        hits = _rewritten(source, line)
+        if not hits:
             _fail(f"rewrite_tag regexes must match quiet line: {line!r}")
-    for _source, line in INFRA_NGINX_PAGE:
-        if any(rx.search(line) for rx in compiled):
+        if any(rule["tag"] != QUIET_OUTPUT_TAG or rule["keep"] != "false" for rule in hits):
+            _fail(f"quiet line must leave {source} for {QUIET_OUTPUT_TAG} and not infra: {line!r}")
+    for source, line in INFRA_NGINX_PAGE:
+        if _rewritten(source, line):
             _fail(f"rewrite_tag must not steal real nginx errors: {line!r}")
+    for source, line in NO_SUCH_FILE_KEEP_SOURCE:
+        if _rewritten(source, line):
+            _fail(f"rewrite_tag must keep {source} on its channel: {line!r}")
     if "body_key     $body" not in conf or "headers_key  $headers" not in conf:
         _fail("fluent-bit.conf must send the Lua webhook body as-is")
     if "call    format_slack" not in conf:
