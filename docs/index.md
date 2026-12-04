@@ -49,5 +49,4 @@
 
 - [`AGENTS.md`](../AGENTS.md): リポジトリ全体のモジュール分担、環境構築、開発・禁止事項の規約
 - [`app/api/AGENTS.md`](../app/api/AGENTS.md): FastAPI エンドポイントの応答時間目標（p95 400ms 以下）
-- [`static/AGENTS.md`](../static/AGENTS.md): フロントエンド一覧表の共通クラス規約（`table.sheet`）
 - [Markdown wiki のビルドと公開](wiki-setup.md): MkDocs ビルド、Cloudflare Pages へのデプロイ、Cloudflare Access 設定手順

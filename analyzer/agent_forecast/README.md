@@ -1,6 +1,6 @@
 # agent_forecast
 
-Cursor では `/agent-forecast`（`.cursor/skills/agent-forecast/SKILL.md`）でこの手順を回す。
+Cursor では `/agent-forecast`（`.cursor/skills/agent-forecast/SKILL.md`）。Grok を Cursor の Task で回す手順はそちらにある。
 
 ## 問い
 
@@ -28,11 +28,12 @@ Cursor では `/agent-forecast`（`.cursor/skills/agent-forecast/SKILL.md`）で
 
 ## 隔離
 
-- 作業フォルダは `cond_<X>/`。道具は Read / Glob / Grep（C・F は月次 MCP も）。Bash・Web・書き込みは無い
-- 読めるのは `Read(//<root>/cond_<X>/**)` の許可ルールの中だけ。`-p` では許可外の操作は自動で拒否され、`permission_denials` に残る（採点表の「拒否」）
-- `--setting-sources ""` と `--strict-mcp-config` で、リポジトリの指示・メモリ・他の MCP を読ませない
+- 予想子が読めるのは `cond_<X>/` の中だけ。道具は Read / Glob / Grep（C・F は月次 MCP も）で、Bash・Web・書き込みは渡さない。Claude では `run.py` が `claude -p` の許可ルールで縛り、リポジトリの指示・メモリ・他の MCP も読ませない。許可外の操作は `permission_denials` に残る（採点表の「拒否」）
 - 全許可モードは使わない。ログイン情報は複製しない（元の HOME のまま動かす）
-- 正解（`answer/`）と月次スナップショット（`mcp/`）は `cond_<X>/` の外に置く
+- 正解（`answer/`）と月次スナップショット（`mcp/`）は `cond_<X>/` の外に置く。条件フォルダをシンボリックリンクで作らない（外を指す）
+- 予想を回している間、親は `answer/` と実績の数字をプロンプトに載せない。読むのは採点のときだけ
+- 予想子に本番の `monthly_*` MCP をつながない。締切後の月が混ざる。スナップショットだけ渡す
+- この実験のために `app/` や `tests/monthly/test_monthly_ingest.py` に銘柄の分岐を足さない
 - モデルの知識の期限が締切より後だと、学習データから漏れうる。結果を読むときに確認する
 
 ## 他の銘柄で回す
@@ -41,7 +42,7 @@ Cursor では `/agent-forecast`（`.cursor/skills/agent-forecast/SKILL.md`）で
 
 ### 1. 設定ファイルを作る（`targets/<code4>_FY<YYYY>Q<n>.json`）
 
-`targets/6036_FY2026Q4.json` を写して書き換える。開示の一覧は IR Bank MCP の `list_disclosures`（`edinet_code` は `get_organization` か EDINET コードリスト）で、締切までの分を拾う。
+`targets/6036_FY2026Q4.json` を写して書き換える。開示の一覧は IR Bank MCP の `list_disclosures`（`edinet_code` は `get_organization` か EDINET コードリスト）で、締切までの分を拾う。IR Bank MCP は名前空間 `IRBANK Connect` で、呼ぶ前に `GetDynamicTools` が要る。`list_disclosures` に `document_type` を付けない（TDnet の開示は種別が NULL なので落ちる）。
 
 | キー | 中身 |
 |---|---|
@@ -72,6 +73,8 @@ python3 build_monthly_snapshot.py --target $T  # 本番の月次 API を切る�
 python3 build_conditions.py --target $T        # cond_A〜F と mcp/
 ```
 
+プロンプトは `prompt.md` から `common.render_prompt` が作る。条件ごとに文面を手で変えない。
+
 ### 3. 回して採点する
 
 実行ログと結果はベンダーごとに `$R/results/<vendor>/` に分ける。`run.py` は Claude（`claude -p`）用。他のベンダーのエージェントで回すときは、同じ条件フォルダ・同じプロンプト（`$R/results/prompt.md`）・同じ隔離（作業フォルダの外を読めない、シェルと Web なし）で起動し、ログを `$R/results/<vendor>/` に置く。
@@ -92,7 +95,7 @@ python3 slim_logs.py --target $T --vendor grok
 python3 score.py --target $T --vendor grok --markdown $R/results/grok/<id>.md
 ```
 
-`score.py` は採点のあと、`$R/results/` と `$R/raw/financials.json`（材料のうち作り直しに MCP が要るのはこれだけ）を `onedrive:agent-bench/<code4>-<name>/agent_forecast/<id>/` に送り、`rclone check` で届いたかを確かめる。送れなければ失敗で止まる。送らないときは `--publish ''`。結論は下の表に 1 行足す。
+`score.py` は採点のあと、`$R/results/` と `$R/raw/financials.json`（材料のうち作り直しに MCP が要るのはこれだけ）を下の OneDrive に送る。送れなければ失敗で止まる。リポジトリにコミットするのは、新しい `targets/<id>.json` と下の表の 1 行だけ。
 
 ## 結果
 

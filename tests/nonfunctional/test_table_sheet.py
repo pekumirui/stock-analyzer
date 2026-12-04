@@ -7,7 +7,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCREEN = ROOT / "static"
 ALLOWLIST_PATH = Path(__file__).resolve().parent / "table_sheet_allowlist.json"
-AGENTS_LINE = "表は共通のtable.sheetを使い、表ごとにフォントサイズを指定しない。"
 
 TABLE_TAG_RE = re.compile(r"<table\b([^>]*)>", re.I)
 CREATE_TABLE_RE = re.compile(r"""createElement\(\s*(['"])table\1\s*\)""", re.I)
@@ -302,11 +301,6 @@ def _fmt_stale(entry: dict[str, str]) -> str:
 
 def load_allowlist() -> list[dict[str, str]]:
     return json.loads(ALLOWLIST_PATH.read_text(encoding="utf-8"))
-
-
-def test_static_agents_md_states_sheet_rule() -> None:
-    text = (SCREEN / "AGENTS.md").read_text(encoding="utf-8")
-    assert AGENTS_LINE in text
 
 
 def test_detector_catches_table_without_sheet(tmp_path: Path) -> None:

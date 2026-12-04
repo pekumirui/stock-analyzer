@@ -13,7 +13,7 @@
 | 区分 | 対象パス・ファイル | ビルド時の扱い |
 |---|---|---|
 | 収録する | `docs/` 配下の `.md` と静的アセット（画像、`docs/dataflow/viewer.html`、`docs/assets/mermaid-elk.js` など） | 先頭の `docs/` を外して `.wiki-docs/` 直下へ配置する（`docs/index.md` がトップページになる） |
-| 収録する | リポジトリ内のすべての `AGENTS.md`（ルート、`app/api/AGENTS.md`、`static/AGENTS.md` など） | リポジトリルートからの相対パスを保ったまま配置する（`docs/index.md` からの `../AGENTS.md` リンクなども配置先に合わせて書き換える） |
+| 収録する | リポジトリ内のすべての `AGENTS.md`（ルート、`app/api/AGENTS.md` など） | リポジトリルートからの相対パスを保ったまま配置する（`docs/index.md` からの `../AGENTS.md` リンクなども配置先に合わせて書き換える） |
 | 収録しない | `.cursor/`・`.claude/`（内部の `AGENTS.md` を含む）、ルートの `README.md`、`analyzer/`・`deploy/` 等の `.md`、`.venv/`・`node_modules/`・`data/` | コピーしない。収録ページからこれらへの相対リンクがある場合は、**コピー側だけ**リンクを外してインラインコード表記（`` `../deploy/README.md` `` など）に置き換えるため、`mkdocs build --strict` では Wiki 内のリンク切れだけを厳密に検出できる |
 
 あわせて `mkdocs build` の中で `tools/schema/erd.py` が走り、`docs/schema/tbls.json`（`python -m tools.schema.render` が `app/models.py` から生成）を入力に `npx --yes @liam-hq/cli@<LIAM> erd build --format tbls` を実行して `.wiki-docs/schema/erd/` に拡大・検索可能な ER 図バンドルを書き出す。Mermaid 図（ELK レイアウト含む）は `docs/assets/mermaid-elk.js` がブラウザ側で描画する。
