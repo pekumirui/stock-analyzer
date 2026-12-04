@@ -1,12 +1,39 @@
+from typing import Literal
+
 from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...db import get_session, run_sqlite_write
 from ...models import MonthlyPublication
 from ...monthly.publications import NoMonthValues, PublicationError, assign
+from ..shape import Shape, one_of
 from ._common import ApiError, _parse_code, _parse_year, _require_object, forbid_proxied_monthly_write, publication_from_body
 
 router = APIRouter()
+
+
+class MonthlyPublicationRow(Shape):
+    code: str
+    year: int
+    month: int
+    published_on: str | None
+    published_time: str | None
+    basis: one_of(MonthlyPublication.basis)
+    confidence: one_of(MonthlyPublication.confidence)
+    unknown_reason: str | None
+    source_ref: str | None
+
+
+class MonthlyPublicationPage(Shape):
+    rows: list[MonthlyPublicationRow]
+    limit: int
+    offset: int
+    total: int
+    next_offset: int | None
+
+
+class MonthlyPublicationPut(MonthlyPublicationRow):
+    status: Literal["inserted", "updated", "kept"]
 
 _PAGE = 50
 _PAGE_MAX = 200
@@ -50,7 +77,7 @@ def _row_out(row: MonthlyPublication) -> dict:
     }
 
 
-@router.get("/tables/publications")
+@router.get("/tables/publications", response_model=MonthlyPublicationPage)
 def list_open_publications(
     code: str | None = None,
     year_from: int | None = None,
@@ -92,7 +119,7 @@ def list_open_publications(
     }
 
 
-@router.put("/tables/publications/{code}/{year}/{month}")
+@router.put("/tables/publications/{code}/{year}/{month}", response_model=MonthlyPublicationPut)
 def put_publication(code: str, year: str, month: str, payload: dict | None = Body(None),
                     db: Session = Depends(get_session),
                     _: None = Depends(forbid_proxied_monthly_write)):

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.orm import Session
@@ -12,6 +12,7 @@ from ...monthly.ingest import (
 )
 from ...monthly.publications import PublicationError, parse_publication, record_written, value_months
 from ...monthly.store import record_element_source
+from ..shape import Shape
 from ._common import (
     ApiError, _canonical_element, _ensure_element, _ingest_error, _parse_code, _parse_dry_run,
     _parse_ingest_rows, _parse_month, _parse_months, _parse_only_months, _require_object,
@@ -19,6 +20,27 @@ from ._common import (
 )
 
 router = APIRouter()
+
+
+class MonthlyIngestColumn(Shape):
+    month: int
+    year: int
+
+
+class MonthlyIngestUpdated(Shape):
+    year: int
+    element: str
+    months: list[int]
+
+
+class MonthlyIngestResult(Shape):
+    code: str
+    fy_end_month: int
+    layout: Literal["calendar", "fiscal", "partial"]
+    as_of: str
+    mapping: dict[str, int] | list[MonthlyIngestColumn]
+    updated: list[MonthlyIngestUpdated]
+    dry_run: bool | None = None
 
 INGEST_VIAS = frozenset({"api", "ir_html", "ir_json", "ir_xls"})
 _YOY_NAME_MARKS = ("(前年比)", "（前年比）", "前年比")
@@ -49,7 +71,7 @@ def _parse_exclude_cells(raw: Any, code: str, as_of: date) -> frozenset[tuple[in
     return frozenset(found)
 
 
-@router.post("/tables/{code}/ingest")
+@router.post("/tables/{code}/ingest", response_model=MonthlyIngestResult, response_model_exclude_unset=True)
 def ingest_monthly(code: str, payload: dict | None = Body(None),
                    db: Session = Depends(get_session),
                    _: None = Depends(forbid_proxied_monthly_write)):

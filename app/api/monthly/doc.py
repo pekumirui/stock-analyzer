@@ -1,9 +1,10 @@
 from collections import defaultdict
 import hashlib
 import json
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends
+from pydantic import Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -12,6 +13,7 @@ from ...monthly.publications import value_months
 from ...monthly.store import delete_monthly_element, record_element_source, remap_monthly_elements
 from ...models import MonthlyElement, MonthlyValue
 from ...monthly.tree import MONTHLY_TREES, assign_tree_rows
+from ..shape import Shape, one_of
 from ._common import (
     ApiError, _element_unit, _get_element, _get_table, _parse_code, _parse_value, _parse_year,
     _require_object, _require_stock, _upsert_value, forbid_proxied_monthly_write,
@@ -22,6 +24,72 @@ from .tables import table_year_payload
 router = APIRouter()
 
 _DOC_UNITS = ("number", "yoy_index")
+
+DocUnit = one_of(MonthlyElement.unit)
+
+
+class MonthlyDocRow(Shape):
+    element: str
+    unit: DocUnit
+    values: dict[str, float | None]
+    tree: list[str] | None = None
+
+
+class MonthlyDoc(Shape):
+    code: str
+    year: int
+    version: str
+    elements: list[MonthlyDocRow]
+
+
+class MonthlyDocRenamed(Shape):
+    was: str
+    element: str
+    cells: int
+
+
+class MonthlyDocCreated(Shape):
+    element: str
+    unit: DocUnit
+
+
+class MonthlyDocDeleted(Shape):
+    element: str
+    cells: int
+
+
+class MonthlyDocUnitChanged(Shape):
+    element: str
+    from_: DocUnit = Field(alias="from")
+    to: DocUnit
+
+
+class MonthlyDocCells(Shape):
+    set: int
+    cleared: int
+
+
+class MonthlyDocChanges(Shape):
+    renamed: list[MonthlyDocRenamed]
+    created: list[MonthlyDocCreated]
+    deleted: list[MonthlyDocDeleted]
+    unit_changed: list[MonthlyDocUnitChanged]
+    cells: MonthlyDocCells
+
+
+class MonthlyDocWarning(Shape):
+    code: Literal["NOT_IN_TREE"]
+    elements: list[str]
+    message: str
+
+
+class MonthlyDocPut(Shape):
+    code: str
+    year: int
+    dry_run: bool
+    changes: MonthlyDocChanges
+    warnings: list[MonthlyDocWarning]
+    version: str | None = None
 
 
 def _doc_state(db: Session, code: str, year_i: int) -> list[tuple[MonthlyElement, dict[int, float]]]:
@@ -64,7 +132,7 @@ def table_doc_payload(db: Session, code: str, year_i: int) -> dict:
     return {"code": code, "year": year_i, "version": _doc_version(state), "elements": rows}
 
 
-@router.get("/tables/{code}/{year}/doc")
+@router.get("/tables/{code}/{year}/doc", response_model=MonthlyDoc, response_model_exclude_unset=True)
 def get_table_doc(code: str, year: str, db: Session = Depends(get_session)):
     """PUT /doc の元になる文書。空の行も返す。version は PUT にそのまま渡す。"""
     code = _parse_code(code)
@@ -211,7 +279,7 @@ def _doc_apply(db: Session, code: str, year_i: int, plan: dict, pub) -> None:
     db.flush()
 
 
-@router.put("/tables/{code}/{year}/doc")
+@router.put("/tables/{code}/{year}/doc", response_model=MonthlyDocPut, response_model_exclude_unset=True)
 def put_table_doc(code: str, year: str, payload: dict | None = Body(None),
                   db: Session = Depends(get_session),
                   _: None = Depends(forbid_proxied_monthly_write)):
