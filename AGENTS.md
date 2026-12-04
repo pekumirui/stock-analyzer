@@ -16,7 +16,7 @@
 | 利用者向けの手順 | `README.md` |
 | J-Quants API の仕様 | J-Quants の MCP。md に写さない |
 
-- テーブル・ジョブ・画面・依存図・データの流れは `docs/SCHEMA.md` `docs/JOBS.md` `docs/SCREENS.md` `docs/overview/` `docs/DATA_FLOW.md` にコードから生成する。古いと CI が落ち、作り直すコマンドを出す。`docs/dataflow/viewer.html` は読まない
+- テーブル・ジョブ・画面・依存図・データの流れは `docs/SCHEMA.md` `docs/JOBS.md` `docs/SCREENS.md` `docs/overview/` `docs/DATA_FLOW.md`、環境変数と定数は `docs/SETTINGS.md` にコードから生成する。古いと CI が落ち、作り直すコマンドを出す。`docs/dataflow/viewer.html` は読まない
 - 文書とコードが食い違うときはコードに従い、見つけた食い違いを最後の返答ですべて挙げる
 
 ## 環境
