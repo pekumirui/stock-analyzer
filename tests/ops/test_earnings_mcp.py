@@ -234,13 +234,55 @@ def test_earnings_detail(app_env):
     given = et.tool_earnings_detail({}, lambda *_a: {**DETAIL, "notes": {"half_forecast": "given"}}, "26740")
     assert "中間予想は" not in given
     cum = _table(text, "累計")
+    assert list(cum[0]) == ["期", "Q", "種類", "発表日", "売上", "売上増減%", "EPS", "EPS増減%"]
     assert cum[0]["売上"] == "11,251" and cum[0]["売上増減%"] == "+30.0" and cum[0]["EPS"] == "104.71"
-    prog = _table(text, "進捗率（累計 ÷ 分母。分母は過去の年度が通期実績、actual_current が当期の通期予想）")
-    assert prog[0]["営利進捗%"] == "26.1" and prog[0]["営利分母"] == "4,050"
+    prog = _table(text, "進捗率（分母: 過去は通期実績、actual_current は当期の通期予想）")
+    assert prog == [{"期": "27.3", "Q": "1Q", "種類": "actual_current", "発表日": "2026-08-06", "営利進捗%": "26.1"}]
+    two = et.tool_earnings_detail({}, lambda *_a: {**DETAIL, "cumulative": [
+        {"range": "26.3", "period": "1Q", "kind": "actual", "disclosed_date": "2025-08-06",
+         "values": {"net_sales": 8655e6, "ordinary_profit": 900e6}},
+        {"range": "27.3", "period": "1Q", "kind": "actual_current", "disclosed_date": "2026-08-06",
+         "values": {"net_sales": 11251e6}, "growth": {"net_sales": {"pct": 30.0}}}]}, "26740")
+    cum = _table(two, "累計")
+    assert list(cum[0]) == ["期", "Q", "種類", "発表日", "売上", "売上増減%", "経利", "経利増減%"]
+    assert [(r["売上"], r["売上増減%"], r["経利"]) for r in cum] == [("8,655", "", "900"), ("11,251", "+30.0", "")]
     text, err = m.call_tool("earnings_detail", {"code": "2674", "disclosure_no": "../x"})
     assert err
     text, err = m.call_tool("earnings_detail", {"code": "7203/../x"})
     assert err
+
+
+def _detail_years(years):
+    def row(rng, kind, period="2Q"):
+        return {"range": rng, "period": period, "kind": kind, "disclosed_date": "2026-11-05", "values": {"net_sales": 1e6},
+                "progress": {"net_sales": 50.0}}
+    fys = ["23.3", "24.3", "25.3", "26.3", "27.3"]
+    payload = {**DETAIL,
+               "cumulative": [row(fy, "actual") for fy in fys[:-1]] + [row("27.3", "actual_current"), row("27.3", "forecast_h", None),
+                                                                       row("27.3", "forecast_fy", None), row("26.3", "actual_fy_prev", None)],
+               "quarterly": [row(f"q{i}", "single") for i in range(12)],
+               "progress": [row(fy, "actual") for fy in fys[:-1]] + [row("27.3", "actual_current")],
+               "revisions": [row(fy, k, None) for fy in fys[1:] for k in ("forecast_initial", "actual_fy")]}
+    args = {} if years is None else {"years": years}
+    text = et.tool_earnings_detail(args, lambda *_a: payload, "26740")
+    return {s: [(r["期"], r["種類"]) for r in _table(text, s)]
+            for s in ("累計", "3か月", "進捗率（分母: 過去は通期実績、actual_current は当期の通期予想）", "通期予想の修正履歴")}
+
+
+def test_earnings_detail_years():
+    cum, single, prog, rev = _detail_years(None).values()
+    assert cum == [("26.3", "actual"), ("27.3", "actual_current"), ("27.3", "forecast_h"),
+                   ("27.3", "forecast_fy"), ("26.3", "actual_fy_prev")]
+    assert [r[0] for r in single] == [f"q{i}" for i in range(4, 12)]
+    assert prog == [("26.3", "actual"), ("27.3", "actual_current")]
+    assert [r[0] for r in rev] == ["26.3", "26.3", "27.3", "27.3"]
+    cum, single, prog, rev = _detail_years(5).values()
+    assert (len(cum), len(single), len(prog), len(rev)) == (8, 12, 5, 8)
+    cum, single, prog, rev = _detail_years(1).values()
+    assert [r[1] for r in cum] == ["actual_current", "forecast_h", "forecast_fy", "actual_fy_prev"]
+    assert (len(single), prog, [r[0] for r in rev]) == (4, [("27.3", "actual_current")], ["27.3", "27.3"])
+    text, err = m.call_tool("earnings_detail", {"code": "2674", "years": 0})
+    assert err and "years must be an integer 1-5" in text
 
 
 def test_earnings_docs_and_read(app_env):

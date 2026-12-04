@@ -37,7 +37,7 @@ def test_every_chart_tip_goes_through_chart_tip():
     makers = sorted(p.name for p in JS.glob("*.js") if TIP_RE.search(p.read_text(encoding="utf-8")))
     assert makers, "値の札を作る JS が見つからない"
     missing = [n for n in makers if "chartTip(" not in (JS / n).read_text(encoding="utf-8")]
-    assert not missing, f"値の札は chartTip を通す（docs/screen/SPEC.md「グラフの値の札」）: {missing}"
+    assert not missing, f"値の札は chartTip（static/js/api.js）を通し、外のタップと Esc で消す動きをそろえる: {missing}"
 
 
 def test_chart_tip_hides_on_outside_tap_escape_and_second_tap():

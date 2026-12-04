@@ -164,7 +164,7 @@ flowchart LR
 `jobs/edinet/edinet_xbrl.py`
 
 - 起動: 毎日 8〜23 時の毎時 50 分（`--limit 300`）
-- 書き込み: `edinet_archives`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
+- 書き込み: `edinet_archives`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_geo_regions`, `xbrl_geo_status`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
 - 読み取りだけ: `edinet_documents`, `stocks`, `xbrl_element_mappings`, `xbrl_std_items`
 
 | 引数 | 種類 | 既定 | 説明 |
@@ -178,3 +178,17 @@ flowchart LR
 | `--reparse` | フラグ |  | 取り込み済みもダウンロードし直す |
 | `--restating` | フラグ |  | 1 年前の期と会計基準が違う書類だけ読み直す（前年度欄の BS・PL・CF を残す。--reparse を含む） |
 | `--limit` | int |  | 最大件数（0 以下は無制限） |
+
+## edinet/geo_regions
+
+`jobs/edinet/geo_regions.py`
+
+- 起動: cron に無い
+- 書き込み: `xbrl_geo_regions`, `xbrl_geo_status`
+- 読み取りだけ: `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--zips` | Path |  | EDINET の ZIP（<doc_id>_type1.zip）を置いたフォルダ。下の階層も読む。ダウンロードはしない |
+| `--codes` | nargs=+ |  | 銘柄コード（4 桁か 5 桁）に限る |
+| `--dry-run` | フラグ |  | DB に書かず、状態の件数と不一致・失敗の一覧だけ出す |

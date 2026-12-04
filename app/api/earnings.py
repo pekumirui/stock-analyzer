@@ -2,7 +2,8 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
@@ -14,6 +15,7 @@ from ..market.analytics import (ORDER, METRIC_KEYS, PL_KEYS, attach_restated, at
 from ..market.earnings_schedule import ActualMonth, Announced, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
 from ..market.revisions import jquants_points
+from ..response_cache import ResponseCache
 from ..revisions import revision_rows
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.revisions import xbrl_points
@@ -214,15 +216,23 @@ def earnings_calendar(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
     return month_payload(db, month, today_d, actual_month_facts(db, month, today_d))
 
 
+_day_cache = ResponseCache(max_entries=8)
+
+
 @router.get("/earnings")
-def earnings_by_date(date_: str = Query(..., alias="date"),
+def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
                      today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                      db: Session = Depends(get_session)):
     day = _pd(date_)
     today_d = resolve_today(today)
-    announced = announced_on(db, day) if day == today_d else frozenset()
-    payload = day_payload(db, day, today_d, earnings_rows(db, day), announced)
-    return attach_pts(db, attach_latest_actuals(db, payload, day), day)
+
+    def build() -> bytes:
+        announced = announced_on(db, day) if day == today_d else frozenset()
+        payload = day_payload(db, day, today_d, earnings_rows(db, day), announced)
+        payload = attach_pts(db, attach_latest_actuals(db, payload, day), day)
+        return JSONResponse(payload).body
+
+    return _day_cache.response(request, (day, today_d), build)
 
 
 @router.get("/earnings/detail/{code}")

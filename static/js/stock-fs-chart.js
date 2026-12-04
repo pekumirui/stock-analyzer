@@ -18,12 +18,12 @@ const FSC_SERIES = {
   investing_cf: {name: "投資CF", color: "#9bbb59"},
   financing_cf: {name: "財務CF", color: "#6f58a6"},
   cash_end: {name: "現金・現金同等物", color: "#5b7fc4"},
-  free_cf: {name: "フリーCF", color: "#e53935"},
+  free_cf: {name: "フリーCF", legend: "フリーCF（営業CF＋投資CF）", color: "#e53935"},
 };
 const FSC_PL_LINES = ["gross_profit", "operating_income", "ordinary_income", "net_income"];
 const fscEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
-let fscPlQuarter = true;
+let fscPlQuarter = false;
 let fscPlRate = false;
 let fscBsRate = false;
 let fscOff = new Set();
@@ -51,7 +51,7 @@ function fscPlModel(d, quarter, rate){
   const periods = fscPeriods(d, () => true);
   const idx = periods.map(p => p.i);
   const sales = fscPick(src.net_sales, idx);
-  const series = [fscSeries("net_sales", sales, {kind: "bar"})];
+  const series = [fscSeries("net_sales", sales, {kind: "bar", legend: "売上高（左軸）"})];
   for(const k of FSC_PL_LINES){
     const vs = fscPick(src[k], idx);
     if(!fscHas(vs)) continue;
@@ -239,39 +239,33 @@ function fscCtl(groups){
 
 function fscControls(st){
   if(st === "PL") return fscCtl([
-    {key: "pq", label: "期間", on: fscPlQuarter ? "q" : "c", items: [["q", "4半期"], ["c", "累計"]]},
     {key: "pr", label: "表し方", on: fscPlRate ? "r" : "a", items: [["a", "金額"], ["r", "利益率"]]},
   ]);
   if(st === "BS") return fscCtl([{key: "br", label: "表し方", on: fscBsRate ? "r" : "a", items: [["a", "金額"], ["r", "構成比"]]}]);
   return "";
 }
 
-function fscNote(m){
-  if(m.statement === "PL"){
-    const span = fscPlQuarter ? "3か月ごと（累計の差）" : "期首からの累計";
-    return fscPlRate ? `${span}。棒は売上高（左軸）、線は売上高に対する利益率（右軸）` : `${span}。棒は売上高（左軸）、線は利益（右軸）`;
-  }
-  if(m.statement === "BS") return fscBsRate ? "資産合計を 100% とした構成比。左が資産、右が負債・純資産" : "左が資産、右が負債・純資産";
-  return "期首からの累計。フリーCF = 営業CF + 投資CF";
-}
-
 function drawFsChart(){
-  const host = $("#st-fs-chart");
+  const host = $("#st-fs-chart"), ctlHost = $("#st-fs-chart-ctl");
   if(!host || !fscLast) return;
   const d = fscLast;
   const m = fsChartModel(d, {quarter: fscPlQuarter, rate: d.statement === "PL" ? fscPlRate : fscBsRate});
-  if(!m){ host.hidden = true; host.innerHTML = ""; return; }
+  if(!m){ clearFsChart(); return; }
+  if(ctlHost) ctlHost.innerHTML = fscControls(m.statement);
+  fsChartMount(host, m, fscOff);
+}
+
+function fsChartMount(host, m, off){
   host.hidden = false;
   const legend = m.series.filter(s => fscHas(s.values)).map(s =>
-    `<label><input type="checkbox" data-k="${s.key}"${fscOff.has(s.key) ? "" : " checked"}><i style="background:${s.color}"></i>${fscEsc(s.name)}</label>`).join("");
-  host.innerHTML = `<div class="row fsc-ctl">${fscControls(m.statement)}<span class="sub">${fscEsc(fscNote(m))}</span></div>`
-    + `<div class="fsc-plot"></div><div class="fsc-legend">${legend}</div>`;
+    `<label><input type="checkbox" data-k="${fscEsc(s.key)}"${off.has(s.key) ? "" : " checked"}><i style="background:${s.color}"></i>${fscEsc(s.legend || s.name)}</label>`).join("");
+  host.innerHTML = `<div class="fsc-plot"></div><div class="fsc-legend">${legend}</div>`;
   const plot = host.querySelector(".fsc-plot");
-  plot.innerHTML = fsChartSvg(m, plot.clientWidth || 720, fscOff) + `<div class="fsc-tip" hidden></div>`;
+  plot.innerHTML = fsChartSvg(m, plot.clientWidth || 720, off) + `<div class="fsc-tip" hidden></div>`;
   const tip = plot.querySelector(".fsc-tip"), band = plot.querySelector(".fsc-band");
   const show = el => {
     const i = Number(el.dataset.i);
-    tip.innerHTML = fsChartTip(m, i, fscOff);
+    tip.innerHTML = fsChartTip(m, i, off);
     tip.hidden = false;
     band.setAttribute("x", el.getAttribute("x"));
     band.setAttribute("visibility", "visible");
@@ -288,25 +282,24 @@ function drawFsChart(){
   plot.addEventListener("pointerleave", e => { if(e.pointerType === "mouse") ctl.close(); });
 }
 
-function renderFsChart(d){
+function renderFsChart(d, quarter){
   fscLast = d;
+  fscPlQuarter = !!quarter;
   drawFsChart();
 }
 
 function clearFsChart(){
   fscLast = null;
-  const host = $("#st-fs-chart");
+  const host = $("#st-fs-chart"), ctlHost = $("#st-fs-chart-ctl");
   if(host){ host.hidden = true; host.innerHTML = ""; }
+  if(ctlHost) ctlHost.innerHTML = "";
 }
 
 if(typeof document !== "undefined" && document.addEventListener){
   document.addEventListener("click", e => {
-    const host = $("#st-fs-chart");
-    if(!host || !host.contains(e.target)) return;
-    const b = e.target.closest("[data-fsc]");
+    const b = e.target && e.target.closest && e.target.closest("#st-fs-chart-ctl [data-fsc]");
     if(!b) return;
     const v = b.dataset.v;
-    if(b.dataset.fsc === "pq") fscPlQuarter = v === "q";
     if(b.dataset.fsc === "pr") fscPlRate = v === "r";
     if(b.dataset.fsc === "br") fscBsRate = v === "r";
     drawFsChart();

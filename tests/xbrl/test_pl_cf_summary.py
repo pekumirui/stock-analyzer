@@ -251,5 +251,23 @@ def test_check_tool_lists_the_empty_rows_and_the_elements(tmp_path, capsys) -> N
     bank = next(r for r in rows if r[0] == BANK and r[8] == "operating_income")
     assert "OrdinaryExpensesBNK=OrdinaryExpensesBNK" in bank[9]
     listed = {r[1]: r for r in (line.split("\t") for line in elements.read_text(encoding="utf-8").splitlines())}
-    assert (listed["NetSales"][6], listed["ImpairmentLossEL"][6]) == ("net_sales", "")
+    assert (listed["NetSales"][5], listed["ImpairmentLossEL"][5]) == ("net_sales", "")
     assert [line.split("\t")[5] for line in jq.read_text(encoding="utf-8").splitlines()[1:]] == ["net_income"]
+
+
+def _cash_column(order: list[tuple[str, float]]):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(values=dict(order), sources={}, order=[k for k, _ in order], source="edinet")
+
+
+@pytest.mark.parametrize(("order", "shown"), [
+    ([("CashAndCashEquivalentsIFRS", 839608), ("CashAndCashEquivalentsIfDifferentFromBSBalanceIFRS", 959299)], 959299),
+    ([("CashAndCashEquivalentsIfDifferentFromBSBalanceIFRS", 144613),
+      ("ext:DecreaseInCashAndCashEquivalentsResultingFromTransferToAssetsHeldForSale", -1135),
+      ("CashAndCashEquivalentsIFRS", 143478)], 143478),
+])
+def test_cf_cash_end_is_the_last_cash_row_printed_in_the_statement(order, shown) -> None:
+    from app.xbrl import fs_summary
+
+    assert fs_summary.pick(_cash_column(order), "CF", "cash_end").value == shown

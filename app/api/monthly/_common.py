@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ...config import MONTHLY_NEW_DAYS
+from ...db import insert_absent
 from ...models import Stock, MonthlyIssuer, MonthlyTable, MonthlyElement, MonthlyValue
 from ...monthly.ingest import (
     MonthlyIngestError, apply_issuer_aliases, canonicalize_element_label, coerce_monthly_storage,
@@ -205,8 +206,12 @@ def _touch_monthly_issuer(db: Session, code: str) -> None:
     now = _jst_now()
     row = db.get(MonthlyIssuer, code)
     if row is None:
-        db.add(MonthlyIssuer(code=code, industry=_DEFAULT_INDUSTRY, last_ingested_at=now))
-    else:
+        insert_absent(db, MonthlyIssuer, {
+            "code": code, "industry": _DEFAULT_INDUSTRY, "last_ingested_at": now,
+        })
+        db.flush()
+        row = db.get(MonthlyIssuer, code)
+    if row is not None:
         row.last_ingested_at = now
 
 
@@ -336,17 +341,23 @@ def _ensure_element(
                 extra={"existing": twins, "incoming": element},
             )
     if db.get(MonthlyTable, (code, year_i)) is None:
-        db.add(MonthlyTable(code=code, year=year_i))
+        insert_absent(db, MonthlyTable, {"code": code, "year": year_i})
         db.flush()
     max_order = (db.query(func.max(MonthlyElement.sort_order))
                  .filter(MonthlyElement.code == code, MonthlyElement.year == year_i)
                  .scalar())
-    db.add(MonthlyElement(
-        code=code, year=year_i, element=element,
-        sort_order=(max_order or 0) + 1, unit=unit,
-    ))
+    added = insert_absent(db, MonthlyElement, {
+        "code": code, "year": year_i, "element": element,
+        "sort_order": (max_order or 0) + 1, "unit": unit,
+    })
     db.flush()
-    return True
+    if added:
+        return True
+    row = db.get(MonthlyElement, (code, year_i, element))
+    if row is None:
+        return False
+    _apply_incoming_unit(row, unit, force)
+    return False
 
 
 def _parse_months(raw: Any) -> list[int]:

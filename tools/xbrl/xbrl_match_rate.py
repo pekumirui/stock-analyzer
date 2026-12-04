@@ -5,7 +5,7 @@ No network. sqlite3 + stdlib only (do not add pdfplumber).
 
   python tools/xbrl/xbrl_match_rate.py --db PATH --golden-dir PATH [--out PATH]
 
-Scale (see docs/XBRL_VERIFY.md):
+Scale (see data/xbrl_golden/README.md):
   - Golden metrics are million JPY.
   - xbrl_financials.value with unit JPY / yen / empty / null / iso4217:JPY
     is yen → divide by 1e6 before compare.

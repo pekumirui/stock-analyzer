@@ -24,7 +24,7 @@ TDnet 短信の PL も CurrentYTD（期首〜当期末）の累計。**IRBANK `p
 ## 単位
 
 `metrics` の値は **百万円**（`unit` は `million_jpy`）。円ではない。
-`tools/xbrl/xbrl_match_rate.py` は `xbrl_financials.unit` が円なら 1e6 で割ってから比較する（`docs/XBRL_VERIFY.md`）。
+`tools/xbrl/xbrl_match_rate.py` は `xbrl_financials.unit` が円なら 1e6 で割ってから比較する。
 
 ## ファイル名
 

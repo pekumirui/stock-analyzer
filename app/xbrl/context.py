@@ -34,6 +34,9 @@ def shift_years(d: date, years: int) -> date:
         return d.replace(year=d.year + years, day=28)
 
 
+PRIOR_REF_RE = re.compile(r"^Prior(\d+)")
+
+
 @dataclass
 class ParsedContext:
     context_ref: str
@@ -336,6 +339,10 @@ def assign_relative_periods(
             or max(c.end_date for c in contexts)
         )
     for ctx in contexts:
+        named = PRIOR_REF_RE.match(ctx.context_ref)
+        if ctx.end_date == fy_end and named:
+            ctx.relative_period = f"prior{named.group(1)}" if named.group(1) in ("1", "2") else None
+            continue
         if ctx.end_date == fy_end:
             ctx.relative_period = "current"
             continue

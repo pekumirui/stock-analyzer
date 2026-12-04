@@ -65,3 +65,28 @@ def test_every_arrow_has_a_row_with_a_basis_and_the_other_way_round(table, colum
 def test_every_diagram_says_where_a_row_starts(table, column):
     edges = _edges(SECTIONS[(table, column)])
     assert any(a == "[*]" for a, _ in edges)
+
+
+def _state_columns() -> set[tuple[str, str]]:
+    return {
+        (table.name, col.name)
+        for table in Base.metadata.tables.values()
+        for col in table.columns
+        if isinstance(col.type, Enum) and (col.name in ("status", "storage") or col.name.endswith("_status"))
+    }
+
+
+def _excluded() -> set[tuple[str, str]]:
+    body = PAGE.read_text(encoding="utf-8").split("## 状態遷移図に含めない列", 1)[1]
+    return set(re.findall(r"^\| `(\w+)\.(\w+)` \|", body, re.M))
+
+
+def test_every_state_column_has_a_diagram_or_a_reason():
+    columns = _state_columns()
+    missing = sorted(columns - set(SECTIONS) - _excluded())
+    assert not missing, (
+        f"docs/schema/states.md に {missing} が無い。"
+        "遷移があれば「## table.column」の図と表を、毎回計算し直す列なら「状態遷移図に含めない列」に行を足す"
+    )
+    stale = sorted(_excluded() - columns)
+    assert not stale, f"docs/schema/states.md の「状態遷移図に含めない列」の {stale} は状態を持つ Enum 列ではない。行を消す"

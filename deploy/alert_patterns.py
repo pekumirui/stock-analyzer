@@ -49,6 +49,7 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
 QUIET_NGINX_REGEXES: tuple[str, ...] = (
     r"limiting.connections.by.zone",
     r"connect\(\).failed.\(111:.Connection.refused\)",
+    r"(?i)no.such.file",
 )
 QUIET_OUTPUT_TAG = "quiet"
 

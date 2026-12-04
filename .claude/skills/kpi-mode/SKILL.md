@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # kpi-mode
 
-`AGENTS.md` と `.claude/memory/` の約束はそのまま守る。ここにはそれに足す分だけ書く。
-
 ## 委任
 
 この節は本体が fable のときだけ当てはまる。本体が opus や sonnet のときは、委任せず自分で実装する。
@@ -15,7 +13,8 @@ disable-model-invocation: true
 - 実装を頼まれたら、本体は指揮に回る。実装は opus か sonnet のサブエージェントに任せる（`Agent` の `model` に `opus` か `sonnet`）。
 - サブエージェントが実装している間、本体は次の issue の調査やユーザーの質問への回答を進める。待つだけにしない。
 - 分割が要る作業は、分けた単位ごとに issue を切り、issue 1 本につき 1 体に任せる。
-- 2 体以上を起動する前に、体数と各自の範囲を示して了承を得る（`.claude/memory/confirm-parallel-agent-count.md`）。
+- 2 体以上を起動する前に、体数と各自の範囲を示して了承を得る。
+
 ## 検証
 
 - 数社で確かめただけでは足りない。完了条件の銘柄数が数社しかないときは、ランダムに選んだ銘柄を足して広げる。何社で確かめたかを報告に書く。

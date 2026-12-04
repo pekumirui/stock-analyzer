@@ -1,4 +1,6 @@
 from collections import defaultdict
+from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.orm import Session
@@ -11,14 +13,40 @@ from ...monthly.ingest import (
 from ...monthly.publications import PublicationError, parse_publication, record_written, value_months
 from ...monthly.store import record_element_source
 from ._common import (
-    ApiError, _ensure_element, _ingest_error, _parse_code, _parse_dry_run, _parse_ingest_rows,
-    _parse_months, _parse_only_months, _require_object, _require_stock, _touch_monthly_issuer,
-    _upsert_value, _year_alias, forbid_proxied_monthly_write,
+    ApiError, _canonical_element, _ensure_element, _ingest_error, _parse_code, _parse_dry_run,
+    _parse_ingest_rows, _parse_month, _parse_months, _parse_only_months, _require_object,
+    _require_stock, _touch_monthly_issuer, _upsert_value, _year_alias, forbid_proxied_monthly_write,
 )
 
 router = APIRouter()
 
 INGEST_VIAS = frozenset({"api", "ir_html", "ir_json", "ir_xls"})
+_YOY_NAME_MARKS = ("(前年比)", "（前年比）", "前年比")
+
+
+def _exclude_name(raw: Any, code: str, year: int, as_of: date) -> str:
+    unit = "yoy_index" if isinstance(raw, str) and any(mark in raw for mark in _YOY_NAME_MARKS) else "number"
+    return _year_alias(code, _canonical_element(raw, unit, code, as_of=as_of), unit, year)
+
+
+def _parse_exclude_cells(raw: Any, code: str, as_of: date) -> frozenset[tuple[int, int, str]]:
+    if raw is None:
+        return frozenset()
+    if not isinstance(raw, list):
+        raise ApiError(400, "INVALID_PARAM", "exclude_cells は {year, month, element} の配列です。")
+    found: set[tuple[int, int, str]] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ApiError(400, "INVALID_PARAM", "exclude_cells の各要素は {year, month, element} です。")
+        year = item.get("year")
+        if isinstance(year, bool) or not isinstance(year, int) or year < 1000 or year > 9999:
+            raise ApiError(400, "INVALID_PARAM", "exclude_cells の year は西暦4桁です。")
+        found.add((
+            year,
+            _parse_month(item.get("month")),
+            _exclude_name(item.get("element"), code, year, as_of),
+        ))
+    return frozenset(found)
 
 
 @router.post("/tables/{code}/ingest")
@@ -43,6 +71,7 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
     except PublicationError as exc:
         raise ApiError(400, "INVALID_PARAM", exc.message) from exc
     rows = _parse_ingest_rows(body.get("rows"), months, code, as_of=as_of)
+    excluded = _parse_exclude_cells(body.get("exclude_cells"), code, as_of)
     value_cols = [col for _e, _f, _u, values, _s in rows for col, v in values.items() if v is not None]
     if not value_cols:
         raise ApiError(400, "INVALID_PARAM", "値の入った列がありません。列の暦年は値のある右端の列から決めます。")
@@ -79,6 +108,8 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
                 if only_months is not None and (year_i, month) not in only_months:
                     continue
                 name = names.setdefault(year_i, _year_alias(code, element, unit, year_i))
+                if (year_i, month, name) in excluded:
+                    continue
                 if not dry_run:
                     if year_i not in by_year:
                         _ensure_element(db, code, year_i, name, force, unit, posted=posted)

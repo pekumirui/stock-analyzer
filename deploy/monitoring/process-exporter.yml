@@ -1,5 +1,8 @@
 # プロセスのまとめ方。上から順に最初に合った名前に入る。最後の other が残り全部。
 process_names:
+  - name: prod-run
+    cmdline:
+      - '\s/tmp/src/\S+\.py\b'
   # deploy/cron-run.sh が起動するジョブ（.venv/bin/python3 -u jobs/<機能>/<名前>.py）
   - name: "job:{{.Matches.job}}"
     cmdline:
@@ -7,6 +10,12 @@ process_names:
   - name: app
     cmdline:
       - '\buvicorn\b.*\bapp\.main\b'
+  - name: app
+    cmdline:
+      - '\bmultiprocessing\.spawn\b.*--multiprocessing-fork'
+  - name: job-pool
+    cmdline:
+      - '\bmultiprocessing\.forkserver\b.*/jobs/'
   - name: mcp
     cmdline:
       - '\bmcp/log_mcp\.py\b'

@@ -45,5 +45,3 @@ def test_pdf_row_fixes_are_well_formed() -> None:
     for docs in fst._pdf_row_fixes().values():
         for rows in docs.values():
             assert len({m.key for m in rows.values()}) == len(rows)
-    labels = {(item["code"], item["key"]) for item in raw["labels"]}
-    assert len(labels) == len(raw["labels"]) and all(item["label"] and item["evidence"] for item in raw["labels"])

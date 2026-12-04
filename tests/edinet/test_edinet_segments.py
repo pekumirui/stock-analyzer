@@ -141,6 +141,7 @@ def test_member_kind() -> None:
         "jpcrp_cor:OperatingSegmentsNotIncludedInReportableSegmentsAndOtherRevenueGeneratingBusinessActivitiesMember"
     ) == "other"
     assert member_kind(f"{CO}:SomethingMember") == "unknown"
+    assert member_kind(f"{CO}:CorporateBusinessReportableSegmentMember") == "segment"
 
 
 def test_ingest_segments() -> None:

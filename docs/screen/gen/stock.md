@@ -10,6 +10,7 @@
 | 概要 | `stock-summary` | `#stock/:code`<br>`#stock/:code/summary` |
 | 株価 | `stock-price` | `#stock/:code/price` |
 | 業績詳細 | `stock-financials` | `#stock/:code/financials` |
+| 事業別 | `stock-segments` | `#stock/:code/segments` |
 | ニュース | `stock-news` | `#stock/:code/news` |
 | ニュース詳細 | `stock-news-detail` | `#stock/:code/news/:newsId` |
 | 株主 | `stock-holders` | `#stock/:code/holders` |
@@ -29,79 +30,98 @@ flowchart LR
   n1["stock-financials.js"]:::js
   n2["stock-holders.js"]:::js
   n3["stock-price.js"]:::js
-  n4["stock.js"]:::js
-  n5["GET /api/earnings-performance/{code}"]:::api
-  n6["GET /api/earnings/detail/{code}"]:::api
-  n7["GET /api/stock/{code}/decks"]:::api
-  n8["GET /api/stock/{code}/decks/{key}"]:::api
-  n9["GET /api/stock/{code}/filings"]:::api
-  n10["GET /api/stock/{code}/financials"]:::api
-  n11["GET /api/stock/{code}/holders"]:::api
-  n12["GET /api/stock/{code}/overview"]:::api
-  n13["GET /api/stocks/search"]:::api
-  n14[("briefing_documents")]:::tbl
-  n15[("briefing_extracts")]:::tbl
-  n16[("briefing_facts")]:::tbl
-  n17[("briefing_pages")]:::tbl
-  n18[("daily_prices")]:::tbl
-  n19[("earnings_date_pubs")]:::tbl
-  n20[("earnings_events")]:::tbl
-  n21[("edinet_buyback_resolutions")]:::tbl
-  n22[("edinet_buybacks")]:::tbl
-  n23[("large_holding_reports")]:::tbl
-  n24[("large_holdings")]:::tbl
-  n25[("statements")]:::tbl
-  n26[("tdnet_pdf_documents")]:::tbl
-  n27[("xbrl_contexts")]:::tbl
-  n28[("xbrl_documents")]:::tbl
-  n29[("xbrl_element_mappings")]:::tbl
-  n30[("xbrl_elements")]:::tbl
-  n31[("xbrl_facts")]:::tbl
-  n32[("xbrl_filings")]:::tbl
-  n33[("xbrl_financials")]:::tbl
-  n34[("xbrl_presentation_roles")]:::tbl
-  n35[("xbrl_std_items")]:::tbl
-  n3 --> n5
-  n5 -.- n20
-  n4 --> n6
-  n6 -.- n18
-  n6 -.- n25
-  n6 -.- n27
-  n6 -.- n29
-  n6 -.- n30
-  n6 -.- n31
-  n6 -.- n32
-  n6 -.- n33
-  n6 -.- n35
-  n4 --> n7
-  n7 -.- n14
-  n7 -.- n15
-  n0 --> n8
-  n8 -.- n14
-  n8 -.- n15
-  n8 -.- n16
+  n4["stock-segments.js"]:::js
+  n5["stock.js"]:::js
+  n6["GET /api/earnings-performance/{code}"]:::api
+  n7["GET /api/earnings/detail/{code}"]:::api
+  n8["GET /api/stock/{code}/decks"]:::api
+  n9["GET /api/stock/{code}/decks/{key}"]:::api
+  n10["GET /api/stock/{code}/filings"]:::api
+  n11["GET /api/stock/{code}/financials"]:::api
+  n12["GET /api/stock/{code}/holders"]:::api
+  n13["GET /api/stock/{code}/overview"]:::api
+  n14["GET /api/stock/{code}/regions"]:::api
+  n15["GET /api/stock/{code}/segments"]:::api
+  n16["GET /api/stocks/search"]:::api
+  n17[("briefing_documents")]:::tbl
+  n18[("briefing_extracts")]:::tbl
+  n19[("briefing_facts")]:::tbl
+  n20[("briefing_pages")]:::tbl
+  n21[("daily_prices")]:::tbl
+  n22[("earnings_date_pubs")]:::tbl
+  n23[("earnings_events")]:::tbl
+  n24[("edinet_buyback_resolutions")]:::tbl
+  n25[("edinet_buybacks")]:::tbl
+  n26[("edinet_filers")]:::tbl
+  n27[("large_holding_reports")]:::tbl
+  n28[("large_holdings")]:::tbl
+  n29[("statements")]:::tbl
+  n30[("tdnet_pdf_documents")]:::tbl
+  n31[("xbrl_contexts")]:::tbl
+  n32[("xbrl_documents")]:::tbl
+  n33[("xbrl_element_mappings")]:::tbl
+  n34[("xbrl_elements")]:::tbl
+  n35[("xbrl_facts")]:::tbl
+  n36[("xbrl_filings")]:::tbl
+  n37[("xbrl_financials")]:::tbl
+  n38[("xbrl_geo_regions")]:::tbl
+  n39[("xbrl_geo_status")]:::tbl
+  n40[("xbrl_presentation_roles")]:::tbl
+  n41[("xbrl_segments")]:::tbl
+  n42[("xbrl_std_items")]:::tbl
+  n3 --> n6
+  n6 -.- n23
+  n5 --> n7
+  n7 -.- n21
+  n7 -.- n29
+  n7 -.- n31
+  n7 -.- n33
+  n7 -.- n34
+  n7 -.- n35
+  n7 -.- n36
+  n7 -.- n37
+  n7 -.- n42
+  n5 --> n8
   n8 -.- n17
-  n4 --> n9
-  n9 -.- n26
-  n9 -.- n28
-  n9 -.- n32
-  n1 --> n10
-  n10 -.- n25
-  n10 -.- n27
+  n8 -.- n18
+  n0 --> n9
+  n9 -.- n17
+  n9 -.- n18
+  n9 -.- n19
+  n9 -.- n20
+  n5 --> n10
   n10 -.- n30
-  n10 -.- n31
   n10 -.- n32
-  n10 -.- n34
-  n2 --> n11
-  n11 -.- n21
-  n11 -.- n22
-  n11 -.- n23
-  n11 -.- n24
-  n4 --> n12
-  n12 -.- n18
-  n12 -.- n19
+  n10 -.- n36
+  n1 --> n11
+  n11 -.- n29
+  n11 -.- n31
+  n11 -.- n34
+  n11 -.- n35
+  n11 -.- n36
+  n11 -.- n40
+  n2 --> n12
+  n12 -.- n24
   n12 -.- n25
-  n4 --> n13
+  n12 -.- n27
+  n12 -.- n28
+  n5 --> n13
+  n13 -.- n21
+  n13 -.- n22
+  n13 -.- n29
+  n4 --> n14
+  n14 -.- n29
+  n14 -.- n36
+  n14 -.- n38
+  n14 -.- n39
+  n4 --> n15
+  n15 -.- n29
+  n15 -.- n34
+  n15 -.- n36
+  n15 -.- n41
+  n15 -.- n42
+  n5 --> n16
+  n16 -.- n26
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -117,7 +137,9 @@ flowchart LR
 | `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
-| `GET /api/stocks/search` | `stock.js` |  | `stocks` |
+| `GET /api/stock/{code}/regions` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_geo_regions`, `xbrl_geo_status` |
+| `GET /api/stock/{code}/segments` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_elements`, `xbrl_filings`, `xbrl_segments`, `xbrl_std_items` |
+| `GET /api/stocks/search` | `stock.js` |  | `edinet_filers`, `stocks` |
 
 ## API の引数
 
@@ -177,6 +199,21 @@ flowchart LR
 |---|---|---|---|---|
 | `code` | path | string | ○ |  |
 | `today` | query | string（`^\d{4}-\d{2}-\d{2}$`） |  |  |
+
+### GET /api/stock/{code}/regions
+
+| 引数 | 場所 | 型 | 必須 | 既定 |
+|---|---|---|---|---|
+| `code` | path | string | ○ |  |
+| `periods` | query | integer |  | `8` |
+
+### GET /api/stock/{code}/segments
+
+| 引数 | 場所 | 型 | 必須 | 既定 |
+|---|---|---|---|---|
+| `code` | path | string | ○ |  |
+| `view` | query | string（`^(annual\|quarterly)$`） |  | `annual` |
+| `periods` | query | integer |  | `8` |
 
 ### GET /api/stocks/search
 

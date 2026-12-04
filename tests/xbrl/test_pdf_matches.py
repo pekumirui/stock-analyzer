@@ -253,11 +253,10 @@ def _api_cells(code: str) -> dict[tuple[str, str], tuple[float, str, str]]:
     try:
         out = {}
         for statement in fst.STATEMENTS:
-            table = fst.statement_table(db, code, statement=statement, periods=fst.MAX_PERIODS, consolidated=True)
-            for row in table["rows"]:
-                for period, cell in zip(table["periods"], row["cells"]):
-                    if cell is not None:
-                        out[(row["key"], period["period_end"])] = (cell["value"], cell["source"], period["source"])
+            found = fst.statement_runs(db, code, statement=statement, periods=fst.MAX_PERIODS, consolidated=True)
+            for column in found.runs[-1][1] if found.runs else []:
+                for key, value in column.values.items():
+                    out[(key, column.period_end.isoformat())] = (value, column.sources[key], column.source)
         return out
     finally:
         db.close()

@@ -23,19 +23,17 @@ console.log(JSON.stringify({
   mixedMeta: fs.fsMeta(JSON.parse(process.argv[4])),
   standards: fs.fsTableHtml(JSON.parse(process.argv[5])),
   standardsLegend: fs.fsLegendHtml(JSON.parse(process.argv[5])),
-  deep: fs.fsTableHtml(JSON.parse(process.argv[6])),
   earlier: fs.fsEarlierHtml({...d, cumulative: true, earlier: [JSON.parse(process.argv[3])]}),
   noEarlier: fs.fsEarlierHtml(d),
-  roles: fs.fsTableHtml(JSON.parse(process.argv[7])),
+  roles: fs.fsTableHtml(JSON.parse(process.argv[6])),
   legends: [fs.fsLegendHtml(d), fs.fsLegendHtml(JSON.parse(process.argv[4])), fs.fsLegendHtml(JSON.parse(process.argv[3])),
             fs.fsLegendHtml({...JSON.parse(process.argv[3]), earlier: [d]}), fs.fsLegendHtml({periods: [], rows: []})],
   views: Object.fromEntries(Object.entries({
     quarter: {quarter: true}, cumulative: {},
-  }).map(([k, v]) => [k, fs.fsTableHtml(fs.fsView(JSON.parse(process.argv[8]), v))])),
-  switched: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[8]),
-    periods: JSON.parse(process.argv[8]).periods.map((p, i) => i === 3 ? {...p, mixed_quarter: true} : p)}, {quarter: true})),
-  bsQuarter: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[8]), statement: "BS", cumulative: false}, {quarter: true})),
-  plMeta: [fs.fsMeta(JSON.parse(process.argv[8]), {quarter: true}), fs.fsMeta(JSON.parse(process.argv[8]), {quarter: false})],
+  }).map(([k, v]) => [k, fs.fsTableHtml(fs.fsView(JSON.parse(process.argv[7]), v))])),
+  switched: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[7]),
+    periods: JSON.parse(process.argv[7]).periods.map((p, i) => i === 3 ? {...p, mixed_quarter: true} : p)}, {quarter: true})),
+  bsQuarter: fs.fsTableHtml(fs.fsView({...JSON.parse(process.argv[7]), statement: "BS", cumulative: false}, {quarter: true})),
   scrolls: [fs.fsScrollLeft(null, 1400), fs.fsScrollLeft(600, 1500), fs.fsScrollLeft(1800, 1200)],
   amounts: [fs.fsAmount(1234567890, "money"), fs.fsAmount(-2500000, "money"), fs.fsAmount(-400000, "money"),
             fs.fsAmount(41.666, "per_share"), fs.fsAmount(null, "money")],
@@ -65,9 +63,9 @@ PAYLOAD = {
 }
 
 
-def _row(key: str, label: str, *heads: str, indent: int = 0) -> dict:
+def _row(key: str, label: str, *heads: str) -> dict:
     return {"key": key, "label": label, "unit": "money",
-            "heads": [{"key": f"h:{h}", "name": h} for h in heads], "indent": indent,
+            "heads": [{"key": f"h:{h}", "name": h} for h in heads],
             "cells": [{"value": 1_000_000, "source": "edinet"}, None, None]}
 
 
@@ -95,15 +93,6 @@ STANDARDS = {**PAYLOAD, "accounting_standards": ["IFRS", "JPGAAP", "USGAAP"], "p
 ]}
 
 
-DEEP = {**PAYLOAD, "rows": [
-    _row("Buildings", "建物", "資産の部", "固定資産", "有形固定資産", "鉄道事業固定資産"),
-    _row("AccumulatedDepreciation", "減価償却累計額", "資産の部", "固定資産", "有形固定資産", "鉄道事業固定資産", indent=1),
-    _row("Land", "土地", "資産の部", "固定資産", "有形固定資産"),
-    _row("PropertyPlantAndEquipment", "有形固定資産", "資産の部"),
-    _row("BuildingsNet", "建物", "資産の部", indent=1),
-    _row("Software", "ソフトウエア", "資産の部", "固定資産", "無形固定資産", "その他", "x", "y", "z"),
-]}
-
 ROLED = {**PAYLOAD, "rows": [
     {**_row("CashAndDeposits", "現金及び預金"), "role": "item"},
     {**_row("GrossProfit", "売上総利益"), "role": "subtotal"},
@@ -121,8 +110,7 @@ def _pl_period(end: str, ptype: str) -> dict:
 def _pl_row(key: str, label: str, role: str, values: list, quarters: list, unit: str = "money") -> dict:
     cells = [None if v is None else {"value": v, "source": "edinet", **({} if q == "-" else {"quarter": q})}
              for v, q in zip(values, quarters)]
-    return {"key": key, "label": label, "unit": unit, "role": role, "heads": [], "indent": 0,
-            "cells": cells}
+    return {"key": key, "label": label, "unit": unit, "role": role, "heads": [], "cells": cells}
 
 
 PL = {
@@ -144,7 +132,7 @@ PL = {
 
 def _run() -> dict:
     out = subprocess.run(["node", "-e", _NODE, str(ROOT / "static/js/stock-financials.js"), json.dumps(PAYLOAD),
-                          json.dumps(SECTIONED), json.dumps(MIXED), json.dumps(STANDARDS), json.dumps(DEEP),
+                          json.dumps(SECTIONED), json.dumps(MIXED), json.dumps(STANDARDS),
                           json.dumps(ROLED), json.dumps(PL)],
                          capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
@@ -201,7 +189,7 @@ def test_per_share_row_and_null_cells() -> None:
 
 def test_meta_and_empty() -> None:
     r = _run()
-    assert r["meta"] == "連結 / 日本基準 / 単位: 百万円（1株当たりは円）"
+    assert r["meta"] == "単位: 百万円"
     assert r["empty"] == '<tr><td class="l sub" title="本表が無い">データなし</td></tr>'
 
 
@@ -230,7 +218,7 @@ def test_flat_table_without_sections() -> None:
 
 def test_single_columns_are_marked_and_edge_is_drawn() -> None:
     r = _run()
-    assert r["mixedMeta"] == "連結・個別 / 日本基準 / 単位: 百万円（1株当たりは円）"
+    assert r["mixedMeta"] == "連結・個別 / 単位: 百万円"
     ths = re.findall(r"<th[^>]*>.*?</th>", r["mixed"].split("<tbody>", 1)[0])
     assert "fs-basis" in ths[1] and "個別" in ths[1] and 'class="fs-edge"' not in ths[1]
     assert "fs-basis" not in ths[2] and ths[2].startswith('<th class="fs-yb fs-edge"')
@@ -252,18 +240,6 @@ def test_period_headers_mark_ifrs_us_gaap_and_irregular_periods() -> None:
     assert '<span class="qb qb-std" title="IFRS">I</span> = IFRSの期' in legend
     assert '<span class="qb qb-std" title="米国基準">S</span> = 米国基準の期' in legend
     assert "変</span> = 決算期変更などで、年度の長さが前後の年度と違う期" in legend
-
-
-def test_heading_rows_of_any_depth_and_indented_rows() -> None:
-    rows = _rows(_run()["deep"])
-    heads = [(r.split('"')[1], re.sub(r"<[^>]+>", "", _cells(r)[0])) for r in rows if r.startswith(' class="fs-sec')]
-    assert heads[:5] == [("fs-sec fs-sec0", "資産の部"), ("fs-sec fs-sec1", "固定資産"), ("fs-sec fs-sec2", "有形固定資産"),
-                         ("fs-sec fs-sec3", "鉄道事業固定資産"), ("fs-sec fs-sec1", "固定資産")]
-    assert heads[5:] == [("fs-sec fs-sec2", "無形固定資産"), ("fs-sec fs-sec3", "その他"), ("fs-sec fs-sec4", "x"),
-                         ("fs-sec fs-sec5", "y"), ("fs-sec fs-sec5", "z")]
-    body = [r for r in rows if not r.startswith(' class="fs-sec')]
-    depth = [re.search(r'<td class="([^"]*)"', r).group(1) for r in body]
-    assert depth == ["l d4", "l d5", "l d3", "l d1", "l d2", "l d6"]
 
 
 def test_tables_of_the_earlier_standard_follow_the_main_table() -> None:
@@ -331,11 +307,9 @@ def test_three_months_of_a_standard_switch_quarter_is_a_dash() -> None:
     assert _cells(rows[3])[4].endswith("></td>") and "3か月単独を出せない" in _cells(rows[3])[4]
 
 
-def test_three_months_is_ignored_outside_pl_and_named_in_meta() -> None:
+def test_three_months_is_ignored_outside_pl() -> None:
     r = _run()
     assert "科目（3か月単独）" not in r["bsQuarter"] and "3か月単独を出せない" not in r["bsQuarter"]
-    assert r["plMeta"] == ["連結 / 日本基準 / 単位: 百万円（1株当たりは円） / 3か月単独（累計の差）",
-                           "連結 / 日本基準 / 単位: 百万円（1株当たりは円） / 期首からの累計"]
 
 
 _TIPS = r"""

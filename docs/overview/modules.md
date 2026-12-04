@@ -107,43 +107,47 @@ flowchart LR
   n8["mcp"]:::own
   n9["tools/briefing"]:::own
   n10["tools/dataflow"]:::own
-  n11["tools/jobs"]:::own
-  n12["tools/market"]:::own
-  n13["tools/mcp"]:::own
-  n14["tools/monthly"]:::own
-  n15["tools/overview"]:::own
-  n16["tools/schema"]:::own
-  n17["tools/screen"]:::own
-  n18["tools/tdnet_pdf"]:::own
-  n19["tools/wiki"]:::own
-  n20["tools/xbrl"]:::own
-  n21["vendor"]:::ext
+  n11["tools/geo_regions"]:::own
+  n12["tools/jobs"]:::own
+  n13["tools/market"]:::own
+  n14["tools/mcp"]:::own
+  n15["tools/mcp_bench"]:::own
+  n16["tools/monthly"]:::own
+  n17["tools/overview"]:::own
+  n18["tools/schema"]:::own
+  n19["tools/screen"]:::own
+  n20["tools/tdnet_pdf"]:::own
+  n21["tools/wiki"]:::own
+  n22["tools/xbrl"]:::own
+  n23["vendor"]:::ext
   n0 --> n2
   n8 --> n4
   n9 --> n2
   n9 --> n5
   n9 --> n6
   n9 --> n7
-  n10 --> n11
-  n10 --> n16
-  n10 --> n17
-  n11 --> n10
-  n11 --> n13
-  n12 --> n1
-  n12 --> n2
-  n12 --> n4
-  n14 --> n1
-  n14 --> n3
-  n14 --> n4
-  n14 --> n6
-  n15 --> n10
-  n15 --> n11
-  n16 --> n10
+  n10 --> n12
+  n10 --> n18
+  n10 --> n19
+  n11 --> n4
+  n12 --> n10
+  n12 --> n14
+  n13 --> n1
+  n13 --> n2
+  n13 --> n4
+  n15 --> n2
+  n16 --> n1
+  n16 --> n3
+  n16 --> n4
+  n16 --> n6
   n17 --> n10
-  n18 --> n4
-  n19 --> n16
+  n17 --> n12
+  n18 --> n10
+  n19 --> n10
   n20 --> n4
-  n20 --> n21
+  n21 --> n18
+  n22 --> n4
+  n22 --> n23
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -174,13 +178,16 @@ flowchart LR
 | `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
+| `tools/geo_regions` | `app/xbrl` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |
 | `tools/market` | `app`, `app/api`, `app/market`, `app/xbrl` |
 | `tools/mcp` |  |
+| `tools/mcp_bench` | `app/market` |
 | `tools/monthly` | `app`, `app/api`, `app/monthly`, `app/xbrl`, `jobs`, `jobs/monthly` |
 | `tools/ops` |  |
 | `tools/overview` | `tools/dataflow`, `tools/jobs` |
+| `tools/perf` |  |
 | `tools/prodslice` | `app` |
 | `tools/schema` | `app`, `tools/dataflow` |
 | `tools/screen` | `app`, `tools/dataflow` |

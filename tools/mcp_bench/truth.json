@@ -1,0 +1,51 @@
+{
+ "toyota_h1": {
+  "sales_mn": 26962462,
+  "op_mn": 2191124,
+  "sales_yoy_pct": 9.5,
+  "op_yoy_pct": 9.2
+ },
+ "toyota_q2_standalone": {
+  "op_jul_sep_mn": 1127651,
+  "op_jul_sep_yoy_pct": 34.3,
+  "fy_op_forecast_mn": 3900000
+ },
+ "advantest_forecast": {
+  "fy_op_forecast_initial_mn": 627500,
+  "fy_op_forecast_latest_mn": 967000,
+  "h1_op_mn": 456809,
+  "h1_op_progress_pct": 47.2
+ },
+ "advantest_qoq": {
+  "sales_jul_sep_mn": 477727,
+  "sales_apr_jun_mn": 367473,
+  "sales_qoq_pct": 30.0
+ },
+ "buysell_margin": {
+  "sales_mn": 108512,
+  "op_mn": 13212,
+  "op_margin_pct": 12.2,
+  "op_margin_prev_pct": 10.2,
+  "op_progress_pct": 84.7
+ },
+ "fastretailing_fy": {
+  "sales_mn": 3963389,
+  "op_mn": 743128,
+  "cfo_mn": 788587,
+  "cash_end_mn": 1007586,
+  "next_fy_op_forecast_mn": 830000
+ },
+ "biccamera_fy": {
+  "sales_mn": 1041165,
+  "ordinary_mn": 38911,
+  "ordinary_yoy_pct": 21.9,
+  "equity_ratio_pct": 35.4,
+  "next_fy_ordinary_forecast_mn": 39500
+ },
+ "fastretailing_segments": {
+  "domestic_uniqlo_sales_mn": 1084843,
+  "overseas_uniqlo_sales_mn": 2411135,
+  "domestic_uniqlo_profit_mn": 196652,
+  "overseas_uniqlo_profit_mn": 448124
+ }
+}

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from app.db import SessionLocal
 from app.xbrl import three_statements as fst
+from app.xbrl.store import delete_filing_payload
 from tests.xbrl.test_three_statements import (
     CODE, NONCONSOL, SINGLE, M, Seeder, _presentation, seed, x,
 )
@@ -48,7 +50,7 @@ def test_financials(c) -> None:
     assert rows["goodwill"]["cells"][-1] == {"value": 6 * M, "source": "tdnet", "elements": ["Goodwill"]}
     assert rows["goodwill"]["cells"][2] == {"value": 3 * M, "source": "tdnet_pdf", "elements": ["Goodwill"]}
     assert set(rows["goodwill"]) == {
-        "key", "label", "unit", "role", "kind", "elements", "heads", "indent", "merged_keys", "cells",
+        "key", "label", "unit", "role", "kind", "elements", "heads", "cells",
     }
     assert (rows["goodwill"]["role"], rows["goodwill"]["kind"], rows["goodwill"]["elements"]) == ("item", "pick", ["Goodwill"])
     assert rows["goodwill"]["heads"] == [{"key": "assets", "name": "資産"}, {"key": "noncurrent_assets", "name": "固定資産"}]
@@ -94,3 +96,14 @@ def test_financials_errors(c) -> None:
     assert c.get("/api/stock/xx/financials").status_code == 400
     for q in ("statement=SS", "periods=0", "periods=21", "consolidated=yes"):
         assert c.get(f"/api/stock/{CODE}/financials?{q}").status_code == 422
+
+
+def test_financials_shows_commit_after_previous_request(c) -> None:
+    before = c.get(f"/api/stock/{CODE}/financials")
+    assert c.get(f"/api/stock/{CODE}/financials").content == before.content
+    assert before.json()["periods"][-1]["doc_id"] == "D8"
+    with SessionLocal() as db:
+        delete_filing_payload(db, 8)
+        db.commit()
+    after = c.get(f"/api/stock/{CODE}/financials").json()
+    assert after["periods"][-1]["doc_id"] != "D8"

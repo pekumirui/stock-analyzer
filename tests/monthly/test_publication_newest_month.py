@@ -134,11 +134,15 @@ def _ingest(c: TestClient, listed: frozenset[int], pub_key: str):
     }, pub_key))
 
 
-def _batch(c: TestClient, listed: frozenset[int], pub_key: str):
+def _batch(c: TestClient, listed: frozenset[int], pub_key: str, *, newest_first: bool = False):
     return c.put(f"/api/v1/tables/{CODE}/{YEAR}/values/batch", json=_with_pub({
         "element": ELEMENT,
-        "values": [{"month": month, "value": float(month * 10)} for month in sorted(listed)],
+        "values": [{"month": month, "value": float(month * 10)} for month in sorted(listed, reverse=newest_first)],
     }, pub_key))
+
+
+def _batch_newest_first(c: TestClient, listed: frozenset[int], pub_key: str):
+    return _batch(c, listed, pub_key, newest_first=True)
 
 
 @pytest.fixture
@@ -173,8 +177,9 @@ def test_ingest_dates_only_the_newest_month_the_document_lists(warm_db, pub_key)
 
 
 @pytest.mark.parametrize("pub_key", ["tdnet_exact", "omitted"])
-def test_values_batch_dates_only_the_newest_month_the_request_lists(warm_db, pub_key):
-    cases, wrong = _sweep(warm_db, _batch, expected_put_rows, pub_key)
+@pytest.mark.parametrize("send", [_batch, _batch_newest_first], ids=["oldest_first", "newest_first"])
+def test_values_batch_dates_only_the_newest_month_the_request_lists(warm_db, pub_key, send):
+    cases, wrong = _sweep(warm_db, send, expected_put_rows, pub_key)
     assert cases == 2 ** len(MONTHS) * (2 ** len(MONTHS) - 1)
     assert not wrong, f"{len(wrong)} of {cases}\n" + "\n".join(wrong[:5])
 

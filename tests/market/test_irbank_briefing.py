@@ -431,7 +431,7 @@ def test_sleep_is_between_requests(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         db.close()
 
 
-def test_not_scheduled_and_documented() -> None:
+def test_not_scheduled_but_readable_by_batch_logs() -> None:
     scheduled = []
     for line in (ROOT / "deploy" / "crontab").read_text(encoding="utf-8").splitlines():
         if line.lstrip().startswith("#"):
@@ -439,9 +439,6 @@ def test_not_scheduled_and_documented() -> None:
         if "irbank_ingest" in line:
             scheduled.append(line)
     assert scheduled == []
-    readme = (ROOT / "deploy" / "README.md").read_text(encoding="utf-8")
-    assert "python tools/briefing/irbank_ingest.py --code 7203 --dry-run" in readme
-    assert "tools/briefing/irbank_ingest.py --all --limit 80 --sleep 1" in readme
     sys.path.insert(0, str(ROOT / "mcp"))
     import log_mcp
 

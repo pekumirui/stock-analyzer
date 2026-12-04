@@ -1,3 +1,4 @@
+import gc
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
@@ -10,7 +11,7 @@ from .api import router, router_v1
 from .api.monthly import ApiError, _parse_code, list_tables_payload, table_year_payload
 from .assets import html_etag, inject_wiki_nav, version_static_urls
 from .cf_access import router as cf_access_router
-from .config import MONTHLY_ROW_ORDER_PATH, WIKI_URL
+from .config import GZIP_MINIMUM_SIZE, MONTHLY_ROW_ORDER_PATH, WIKI_URL
 from .db import get_session, init_db
 from .monthly.ir_codes import load_ir_monthly_codes
 from .monthly.public import (
@@ -20,7 +21,7 @@ from .monthly.public import (
 
 app = FastAPI(title="株式分析ツール")
 init_db(strict=True)
-app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_SIZE)
 
 
 @app.middleware("http")
@@ -118,3 +119,6 @@ def public_monthly_detail(code: str, request: Request, db: Session = Depends(get
         except ApiError:
             continue
     return HTMLResponse(version_static_urls(detail_html(request, issuer, tables)))
+
+
+gc.freeze()
