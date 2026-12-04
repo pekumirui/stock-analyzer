@@ -191,6 +191,7 @@ flowchart LR
 | `tools/prodslice` | `app` |
 | `tools/schema` | `app`, `tools/dataflow` |
 | `tools/screen` | `app`, `tools/dataflow` |
+| `tools/settings` |  |
 | `tools/supply` |  |
 | `tools/tdnet_pdf` | `app`, `app/xbrl` |
 | `tools/wiki` | `tools/schema` |

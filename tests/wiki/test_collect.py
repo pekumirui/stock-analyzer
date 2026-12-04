@@ -164,9 +164,10 @@ def _generated_pages() -> set[str]:
     from tools.overview import render as overview
     from tools.schema import render as schema
     from tools.screen import render as screen
+    from tools.settings import render as settings
 
     out = {dataflow.OVERVIEW, *(str(p.relative_to(ROOT)) for p in (ROOT / dataflow.PAGE_DIR).iterdir())}
-    for module in (jobs, mcp, overview, schema, screen):
+    for module in (jobs, mcp, overview, schema, screen, settings):
         out |= set(module.render())
     return out
 
