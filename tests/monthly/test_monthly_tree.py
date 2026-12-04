@@ -2713,6 +2713,23 @@ def test_tree_rows_golden(case: dict) -> None:
         _fail(f"{case['code']} tree rows ({case['test']}):\n" + "\n".join(diff))
 
 
+def test_every_configured_tree_has_a_regression_case() -> None:
+    import csv
+
+    from app.monthly.tree import load_monthly_trees
+
+    labels = GOLDEN_TREE_ROWS.parent / "labels.tsv"
+    with labels.open(encoding="utf-8", newline="") as f:
+        snapshot = {r["code"] for r in csv.DictReader(f, delimiter="\t") if r["tree_path"]}
+    golden = {c["code"] for c in _tree_cases()}
+    missing = sorted(set(load_monthly_trees()) - snapshot - golden)
+    assert not missing, (
+        "config/monthly/monthly_row_order.json の木に回帰の例が無い。"
+        "`python tools/monthly/label_snapshot.py collect --db stock.db` で本番の行を labels.tsv に取り込むか、"
+        f"tests/monthly/golden/tree_rows.json に例を足す: {missing}"
+    )
+
+
 def test_auto_tree_fold_unknown_metrics() -> None:
     from app.monthly.tree import build_auto_tree
 
