@@ -5,12 +5,32 @@ from sqlalchemy.orm import Session
 from ..config import RS_PRODUCT_CATEGORIES
 from ..db import get_session
 from ..models import Stock, Indicator
+from .shape import Shape
 
 
 router = APIRouter()
 
 
-@router.get("/screener")
+class ScreenerRow(Shape):
+    code: str
+    name: str | None
+    sector: str | None
+    close: float | None
+    rs_rank: int | None
+    stage: int | None
+    ma50: float | None
+    ma150: float | None
+    ma200: float | None
+    pct_from_low52: float | None
+    pct_from_high52: float | None
+
+
+class Screener(Shape):
+    date: str
+    results: list[ScreenerRow]
+
+
+@router.get("/screener", response_model=Screener | tuple[()])
 def screener(stage: int | None = None, rs_min: int = 0, sort: str = "rs",
              limit: int = 100, db: Session = Depends(get_session)):
     latest = db.query(func.max(Indicator.date)).scalar()

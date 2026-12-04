@@ -8,9 +8,48 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..market.pts import RANKINGS
 from ..models import DailyPrice, PtsSnapshot
+from .shape import Shape, one_of
 
 
 router = APIRouter()
+
+
+class PtsSnapshotTime(Shape):
+    fetched_at: str
+    as_of: str | None
+
+
+class PtsRow(Shape):
+    rank: int
+    code: str
+    name: str | None
+    market: str | None
+    base_close: float | None
+    pts_price: float | None
+    pts_chg_pct: float | None
+    volume: int | None
+    next_date: str | None
+    next_open: float | None
+    open_gap_pct: float | None
+    open_vs_pts_pct: float | None
+    follow_ratio: float | None
+
+
+class PtsSummary(Shape):
+    n: int
+    avg_open_vs_pts_pct: float | None
+    median_follow_ratio: float | None
+
+
+class Pts(Shape):
+    dates: list[str]
+    ranking: one_of(PtsSnapshot.ranking)
+    date: str | None
+    snapshots: list[PtsSnapshotTime]
+    fetched_at: str | None
+    as_of: str | None
+    rows: list[PtsRow]
+    summary: PtsSummary | None
 
 DATES_LIMIT = 60
 
@@ -33,7 +72,7 @@ def _next_opens(db: Session, codes: list[str], after: date) -> dict[str, tuple[d
     return {code: (d, o) for code, d, o in rows}
 
 
-@router.get("/pts")
+@router.get("/pts", response_model=Pts)
 def pts(date: date | None = None, ranking: str = "night_up", at: datetime | None = None,
         db: Session = Depends(get_session)):
     if ranking not in RANKINGS:

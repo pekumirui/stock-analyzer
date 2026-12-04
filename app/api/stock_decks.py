@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import case, func, select
@@ -11,9 +12,64 @@ from ..db import get_session
 from ..market.briefing_batch import SOURCE_ORDER, request_key
 from ..models import BriefingDocument, BriefingExtract, BriefingFact, BriefingPage, Stock
 from .monthly._common import ApiError, _parse_code
+from .shape import Shape, one_of
 
 router = APIRouter()
 DECKS_LIMIT = 200
+
+ExtractStatus = one_of(BriefingExtract.status)
+
+
+class Deck(Shape):
+    key: str
+    pubdate: str
+    title: str
+    url: str | None
+    status: ExtractStatus | None
+    pages: int | None
+    facts: int | None
+
+
+class Decks(Shape):
+    code: str
+    decks: list[Deck]
+
+
+class DeckHead(Shape):
+    key: str
+    pubdate: str
+    title: str
+    url: str | None
+    status: ExtractStatus | None
+
+
+class DeckExtract(Shape):
+    model: str
+    prompt_version: str
+    pages: int | None
+    llm_pages: int | None
+    facts: int | None
+    verified: int | None
+    sum_checks: int | None
+    sum_mismatch: int | None
+    extracted_at: str | None
+
+
+class DeckPage(Shape):
+    page: int
+    kind: one_of(BriefingPage.kind)
+    title: str | None
+    summary: str | None
+    tables: list[dict[str, Any]]
+    error: str | None
+    unverified: int
+    mismatch: int
+
+
+class DeckDetail(Shape):
+    document: DeckHead
+    extract: DeckExtract | None
+    pages: list[DeckPage]
 
 
 def _rank(source: str) -> int:
@@ -31,7 +87,7 @@ def _documents(db: Session, code5: str) -> list[BriefingDocument]:
     return sorted(best.values(), key=lambda r: (r.pubdate, r.document_id), reverse=True)[:DECKS_LIMIT]
 
 
-@router.get("/stock/{code}/decks")
+@router.get("/stock/{code}/decks", response_model=Decks)
 def stock_decks(code: str, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     if db.get(Stock, code5) is None:
@@ -49,7 +105,7 @@ def stock_decks(code: str, db: Session = Depends(get_session)):
     return {"code": code5, "decks": out}
 
 
-@router.get("/stock/{code}/decks/{key}")
+@router.get("/stock/{code}/decks/{key}", response_model=DeckDetail)
 def stock_deck(code: str, key: str, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     doc = next((d for d in _documents(db, code5) if request_key(d.document_id) == key), None)

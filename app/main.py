@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from .api import router, router_v1
+from .api.shape import Shape
 from .api.monthly import ApiError, _parse_code, list_tables_payload, table_year_payload
 from .assets import html_etag, inject_wiki_nav, version_static_urls
 from .cf_access import router as cf_access_router
@@ -52,7 +53,11 @@ def monthly_row_order():
     return FileResponse(MONTHLY_ROW_ORDER_PATH)
 
 
-@app.get("/static/ir_monthly_codes.json")
+class IrMonthlyCodes(Shape):
+    codes: list[str]
+
+
+@app.get("/static/ir_monthly_codes.json", response_model=IrMonthlyCodes)
 def ir_monthly_codes():
     return {"codes": load_ir_monthly_codes()}
 

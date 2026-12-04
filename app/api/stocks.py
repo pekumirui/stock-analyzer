@@ -7,9 +7,16 @@ from sqlalchemy.orm import Session
 from ..config import STOCK_PRODUCT_CATEGORIES
 from ..db import get_session
 from ..models import EdinetFiler, Stock
+from .shape import Shape
 
 
 router = APIRouter()
+
+
+class StockHit(Shape):
+    code: str
+    name: str | None
+    market: str | None
 
 SUGGEST_LIMIT = 20
 SMALL_KANA = str.maketrans("ァィゥェォッャュョヮヵヶ", "アイウエオツヤユヨワカケ")
@@ -22,7 +29,7 @@ def fold(text: str | None) -> str:
     return kata.translate(SMALL_KANA)
 
 
-@router.get("/stocks/search")
+@router.get("/stocks/search", response_model=list[StockHit])
 def search(q: str, db: Session = Depends(get_session)):
     key = fold(q)
     if not key:
