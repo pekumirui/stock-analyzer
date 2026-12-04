@@ -38,6 +38,7 @@
 |---|---|
 | [ジョブの一覧・1 日の時刻表・ジョブ間の依存](JOBS.md) | 自動生成 |
 | [MCP のツール](jobs/gen/mcp.md) | 自動生成 |
+| [設定と定数（環境変数・既定値）](SETTINGS.md) | 自動生成 |
 | [株価・決算の取込規則](jobs/market.md) | 手書き |
 | [月次の取込規則](jobs/monthly.md) ・ [月次の行名](jobs/monthly_labels.md) | 手書き |
 | [サプライの取込規則](jobs/supply.md) | 手書き |
