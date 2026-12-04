@@ -115,7 +115,6 @@
  "tests/nonfunctional/test_nav_drawer.py": 0.1,
  "tests/nonfunctional/test_no_comments.py": 5.0,
  "tests/nonfunctional/test_overview_doc.py": 13.5,
- "tests/nonfunctional/test_run_batch_diagram.py": 0.1,
  "tests/nonfunctional/test_schema_doc.py": 0.7,
  "tests/nonfunctional/test_screen_routes.py": 0.1,
  "tests/nonfunctional/test_screens_doc.py": 0.3,

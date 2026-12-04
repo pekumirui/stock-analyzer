@@ -329,6 +329,8 @@ def test_crontab_runs_covers_after_tanshin_and_daily() -> None:
     daily = next(line for line in lines if "tdnet_xbrl_r2.py" not in line)
     assert "xbrl_statements.py; deploy/cron-run.sh jobs/market/tanshin_covers.py --days 1;" in hourly
     assert "deploy/cron-run.sh jobs/market/tanshin_covers.py --days 3" in daily
-    readme = (ROOT / "deploy" / "README.md").read_text(encoding="utf-8")
-    assert "jobs/market/tanshin_covers.py --days 3" in readme
-    assert "jobs/market/tanshin_covers.py --days 1" in readme
+    jobs_doc = (ROOT / "docs" / "JOBS.md").read_text(encoding="utf-8")
+    rows = [line for line in jobs_doc.splitlines() if line.startswith("| `market/tanshin_covers` |")]
+    assert sorted(line.rsplit("|", 2)[1].strip() for line in rows) == ["`--days 1`", "`--days 3`"], (
+        "docs/JOBS.md is stale: run python -m tools.jobs.render"
+    )

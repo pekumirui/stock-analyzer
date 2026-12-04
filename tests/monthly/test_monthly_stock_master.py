@@ -232,3 +232,23 @@ def test_orphan_delete() -> None:
             _fail("run_deploy_maintenance must keep rows with stocks")
     finally:
         db.close()
+
+
+def test_monthly_tables_have_no_foreign_keys_and_sqlite_does_not_enforce_them() -> None:
+    from sqlalchemy import text
+
+    from app.db import engine
+    from app.models import Base
+
+    with_fk = sorted(
+        name for name, table in Base.metadata.tables.items()
+        if name.startswith("monthly_") and table.foreign_key_constraints
+    )
+    assert not with_fk, (
+        f"月次の表に FK を張らない（既存の表に後から足せない）。stocks との対応は書き込み時の NOT_IN_MASTER と"
+        f" デプロイ時の孤立行削除で守る: {with_fk}"
+    )
+    with engine.connect() as conn:
+        assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 0, (
+            "PRAGMA foreign_keys を有効にしない。本番の表は FK 無しで作られている"
+        )
