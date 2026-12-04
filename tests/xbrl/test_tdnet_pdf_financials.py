@@ -253,6 +253,12 @@ def test_ifrs_1q_lands_like_a_zip() -> None:
         if ("operating_cf", "actual", "point", "Q1") in rows:
             _fail("1q cf should be absent")
         filing = db.query(XbrlFiling).filter_by(source="tdnet_pdf", doc_id=no).one()
+        namespaces = {
+            key for (key,) in db.query(XbrlElement.namespace_key)
+            .join(XbrlFact, XbrlFact.element_id == XbrlElement.id).filter(XbrlFact.filing_id == filing.id)
+        }
+        if namespaces != {"pdf-pl"}:
+            _fail(f"only statement tables become facts {namespaces}")
         priors = {
             (element.namespace_key, element.local_name, ctx.start_date, ctx.end_date, fact.value_num)
             for fact, ctx, element in db.query(XbrlFact, XbrlContext, XbrlElement)
