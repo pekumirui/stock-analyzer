@@ -99,8 +99,8 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 - 本表だけを読む。サマリー・配当・業績予想は読まない（KAB-644）。
 - セグメント情報の表も読む（KAB-686。PDF しかない 1Q・3Q の事業別を埋めるため）。規則で読み、読めない残りだけを Haiku で読む。どちらも「セグメントの合計 + 調整額 = 連結の値」が合ったものだけ入れる。
 - LLM は終わった期間を一度埋めるときだけ使う。毎回の取り込みは XBRL を規則で読み、取り込みの失敗には規則の直しで対応する。
-- 本番には KAB-644 より前に読んだサマリー（`pdf-sum`）の facts が残っている。財務 3 表は `EXCLUDED_NS` で除くので、この除外は消さない。
-- その facts から作った `xbrl_financials` のサマリーの行（`source_layer='summary'`）も、正規化し直していない書類に残っている。マッピングに `pdf-sum` が無いので、正規化し直す（`--rebuild`・`--since`・`--reparse`）と消えて作り直されない。どの画面・API・MCP も読まない（KAB-698）。
+- KAB-644 より前に読んだサマリー（`pdf-sum`）の facts と、そこから作った `xbrl_financials` のサマリーの行（`source_layer='summary'`）が本番に残っている。どの画面・API・MCP も読まない（KAB-698）。マッピングに `pdf-sum` が無いので、正規化し直す（`--rebuild`・`--since`・`--reparse`）と行は消えて作り直されない。
+- 残りは `jobs/xbrl/purge_pdf_summary.py` で消す（KAB-703）。既定は数えるだけで、`--yes` で消す。facts・行のほか、`pdf-sum` の facts だけが使っていた `xbrl_contexts` と、参照の無くなった `pdf-sum` の `xbrl_elements` も消す。消し終わるまで、財務 3 表の `EXCLUDED_NS` から `pdf-sum` を外さない。
 - 3 表の出どころは、本決算・2Q と 2024-03 までの 1Q・3Q が EDINET、2026-08-10 以降が TDnet ZIP、その間の 1Q・3Q が PDF。
 - KAB-654 より前に読んだ PDF には前年同期欄が無い。要る銘柄は `tools/tdnet_pdf/financials.py --code <銘柄> --reparse` で読み直す。
 - 基準の誤りと別基準の追加開示は、一覧（`config/xbrl/pdf_standard_fixes.json`・`pdf_other_standard.json`）で直す。規則で自動に直さない。

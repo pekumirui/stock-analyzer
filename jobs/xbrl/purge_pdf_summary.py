@@ -9,11 +9,18 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from app.db import SessionLocal
-from app.xbrl.pdf_summary_purge import NAMESPACE, Counts, blockers, purge
+from app.xbrl.pdf_summary_purge import FILING_CHUNK, NAMESPACE, Counts, blockers, purge
+
+PROGRESS_EVERY = 5000
 
 
 def _line(label: str, c: Counts) -> str:
     return f"{label}: " + " ".join(f"{k}={v}" for k, v in c.as_dict().items())
+
+
+def _progress(c: Counts) -> None:
+    if c.filings % PROGRESS_EVERY < FILING_CHUNK:
+        print(_line("途中", c), flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
             print("数えるだけです。消すときは --yes を付けてください。")
             return 0
         t0 = time.monotonic()
-        done = purge(db, progress=lambda c: print(_line("途中", c), flush=True))
+        done = purge(db, progress=_progress)
         print(_line("消した", done) + f"（{time.monotonic() - t0:.0f} 秒）")
         left = purge(db, write=False)
         print(_line("残り", left))
