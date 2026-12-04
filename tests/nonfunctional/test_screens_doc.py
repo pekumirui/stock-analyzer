@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from tools.screen.render import OVERVIEW, PAGE_DIR, REBUILD, ROOT, _type, edges, render, stale
+from tools.screen.render import OVERVIEW, PAGE_DIR, REBUILD, RESPONSES, ROOT, _type, edges, render, stale
 from tools.screen.sources import (
     NAV_TARGETS, SHARED, Call, Screen, calls, file_screen, file_tab, links, match, screens, sub_tabs, tabs,
 )
@@ -24,7 +24,7 @@ def test_every_api_call_in_js_resolves_to_a_route_and_appears_on_a_page():
     from tools.screen.render import api_routes
 
     routes = list(api_routes())
-    pages = "\n".join(text for p, text in render().items() if p != OVERVIEW)
+    pages = "\n".join(text for p, text in render().items() if p not in (OVERVIEW, RESPONSES))
     found = calls(ROOT)
     assert found
     for call in found:
