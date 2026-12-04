@@ -98,7 +98,7 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 ### ZIP の退避と過去分の取り直し
 
-手元のディスクを圧迫しないよう、日次の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ移す（KAB-439、[SQLite バックアップ](../DESIGN_backup.md)）。退避した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
+手元のディスクを圧迫しないよう、日次の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ移す（KAB-439、[SQLite バックアップ](../DESIGN_backup.md)）。過去の有報・半期報を読む設計は、OneDrive から一度取り出して持つ前提にする（一括の取り出しは VPS でなく box で）。退避した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
 
 ### 初回投入の手順
 

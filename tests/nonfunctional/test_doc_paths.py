@@ -50,3 +50,17 @@ def test_paths_named_in_skills_and_guides_exist() -> None:
         if not path.exists() and not _runtime_output(path)
     ]
     assert not bad, f"文書が指すパスが無い。今のパスに直すか、行を消す（.gitignore にある実行時の出力は除く）: {bad}"
+
+
+SIZE = re.compile(r"\d[\d,.]*\s?(?:[KMGT]i?B)\b")
+
+
+def test_docs_do_not_state_sizes() -> None:
+    bad = [
+        f"{rel}:{n} {m}"
+        for rel in _docs()
+        if not rel.startswith(".claude/memory/")
+        for n, line in enumerate((ROOT / rel).read_text(encoding="utf-8").splitlines(), 1)
+        for m in SIZE.findall(line)
+    ]
+    assert not bad, f"容量はすぐ古くなるので文書に書かない。要るときは本番で測る: {bad}"

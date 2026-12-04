@@ -58,7 +58,7 @@ HTTP capture writes `artifacts/<feature>/`. `capture.py --help` lists the featur
 .venv/bin/python .cursor/skills/verify-stock-analyzer/helpers/capture.py screener
 ```
 
-Screenshots use Playwright, which `install.sh` sets up. `shot.py` saves a PC and a phone shot under `artifacts/`.
+Screenshots use Playwright, which `install.sh` sets up. `shot.py` saves a PC and a phone shot under `artifacts/`. Playwright's bundled node needs `libatomic1`. Serve a check on another port (e.g. 8765) with `DATABASE_URL` pointing at your own slice (`tools.prodslice.load`); never stop 8000.
 
 ```bash
 .venv/bin/python .cursor/skills/verify-stock-analyzer/helpers/shot.py "#stock/68570/financials" --name fs-pl \
