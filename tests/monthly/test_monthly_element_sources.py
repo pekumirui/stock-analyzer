@@ -223,14 +223,7 @@ def test_legacy_backfill_is_idempotent() -> None:
 
 
 def test_sync_copies_sources_when_present() -> None:
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "sync_monthly_from_vps", ROOT / ".cursor" / "sync_monthly_from_vps.py",
-    )
-    assert spec and spec.loader
-    sync = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(sync)
+    from tools.monthly import sync_monthly_from_vps as sync
 
     src = Path(os.environ["DATABASE_URL"].removeprefix("sqlite:///"))
     work = Path(tempfile.mkdtemp(prefix="stock-analyzer-sources-sync-"))

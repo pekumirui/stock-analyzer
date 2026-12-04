@@ -237,32 +237,9 @@ jobs:
             msgs="$(git log --pretty=%s)"
           fi
 
-          bump="$BUMP_INPUT"
-          if [ "$bump" = "auto" ]; then
-            bump=patch
-            if echo "$msgs" | grep -qE 'BREAKING CHANGE|^[a-z]+(\(.+\))?!:'; then
-              bump=major
-            elif echo "$msgs" | grep -qE '^feat(\(.+\))?:'; then
-              bump=minor
-            fi
-          fi
-
-          if [ -z "$prev" ]; then
-            tag="v0.1.0"
-          else
-            ver="${prev#v}"
-            IFS=. read -r maj min pat <<< "$ver"
-            maj=${maj:-0}; min=${min:-0}; pat=${pat:-0}
-            case "$bump" in
-              major) maj=$((maj+1)); min=0; pat=0 ;;
-              minor) min=$((min+1)); pat=0 ;;
-              patch) pat=$((pat+1)) ;;
-              *) echo "unknown bump: $bump" >&2; exit 1 ;;
-            esac
-            tag="v${maj}.${min}.${pat}"
-          fi
+          tag="$(printf '%s\n' "$msgs" | python3 -m tools.ci.version "${prev:-}" "$BUMP_INPUT")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Next $tag (from ${prev:-none}, bump=$bump)"
+          echo "Next $tag (from ${prev:-none}, bump=$BUMP_INPUT)"
 
           {
             echo "## ${tag}"
