@@ -209,6 +209,15 @@ def test_parser_helpers(tmp: Path) -> None:
     man.write_text("<xml/>", encoding="utf-8")
     if find_manifest(tmp) != man:
         _fail(find_manifest(tmp))
+    audit = tmp / "XBRL" / "AuditDoc" / "manifest_AuditDoc.xml"
+    audit.parent.mkdir(parents=True)
+    audit.write_text("<xml/>", encoding="utf-8")
+    man.unlink()
+    public = tmp / "XBRL" / "PublicDoc" / "manifest_PublicDoc.xml"
+    public.parent.mkdir(parents=True)
+    public.write_text("<xml/>", encoding="utf-8")
+    if find_manifest(tmp) != public:
+        _fail(f"the audit report manifest must not be used: {find_manifest(tmp)}")
     meta = package_meta("2026年3月期 第1四半期決算短信〔日本基準〕（連結）")
     if not isinstance(meta, dict) or meta.get("doc_type") != "quarterly" or meta.get("period_type") != "Q1":
         _fail(meta)
