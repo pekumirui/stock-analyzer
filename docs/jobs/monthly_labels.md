@@ -21,6 +21,8 @@
 
 - DB の `monthly_elements.element` は凍結する（#545）。正規化とエイリアスは新しく入る行にだけ効く。起動・定期バッチ・デプロイは保存名を書き換えない
 - 正規化や `issuer_aliases.json` を変えた PR は、デプロイ後に Actions の `Monthly names` を `plan` → `apply` の順で流す。`apply` の前に次の月次を取り込むと新旧 2 行に割れるが、値は消えず、あとの `apply` でまとまる
+- 資料に無い範囲の語（9/21 以前の正規化が付けた `X 全店 売上高` など）を外すときは、本番の行名を手で付け替える（MCP の add_element → put_values → 旧行を null → delete_element）。`issuer_aliases.json` と migrate には任せない（2026-10-09 のアスモで決めた）。コード側の PR は木・docs・テストだけ
+- 付け替え先の名前は `canonicalize_element_label(apply_issuer_aliases(code, canonicalize_element_label(name)))` で変わらないものにする。ingest API は送られた名前を正規化してから完全一致で行を探すので、変わる名前は次の取込で別の行になる（KAB-116）
 
 ## 行名スナップショット
 

@@ -4,6 +4,12 @@
 
 J-Quants は過去期の訂正を持たない。MCP の `xbrl_diff_summary` が後の短信で出し直した過去期を `restated` に数えて分母から外すのはこのため。
 
+IR Bank の MCP と突き合わせるときの違い（KAB-77・KAB-78）:
+
+- `list_segments` の revenue は「外部顧客への売上高」。`xbrl_segments` の `seg_external_sales` と比べる。`fiscal_year=2025` は 2025/03 期。operating_income は会社の物差しと違うことがある（伊藤忠 8001、ソフトバンク G は null）
+- `rd_expenses` は販管費の研究開発費だけの会社がある。`capital_expenditure` は IFRS の会社で CF の有形固定資産の取得に近い。`equity_ratio_computed` は計算値で、有報と 2% ほどずれる。EPS は全社一致（一部の銀行を除く）
+- EPS 以外がずれてもすぐ誤りと決めず、有報 HTML の表示値（`ix:nonFraction`）で確かめる
+
 ## 検証手順
 
 ### 1. ZIP ツリーからのパース・正規化・一致率計測
