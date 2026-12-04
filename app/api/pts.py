@@ -72,7 +72,7 @@ def _next_opens(db: Session, codes: list[str], after: date) -> dict[str, tuple[d
     return {code: (d, o) for code, d, o in rows}
 
 
-@router.get("/pts", response_model=Pts)
+@router.get("/pts", response_model=Pts, response_model_exclude_unset=True)
 def pts(date: date | None = None, ranking: str = "night_up", at: datetime | None = None,
         db: Session = Depends(get_session)):
     if ranking not in RANKINGS:

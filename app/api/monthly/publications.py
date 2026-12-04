@@ -77,7 +77,7 @@ def _row_out(row: MonthlyPublication) -> dict:
     }
 
 
-@router.get("/tables/publications", response_model=MonthlyPublicationPage)
+@router.get("/tables/publications", response_model=MonthlyPublicationPage, response_model_exclude_unset=True)
 def list_open_publications(
     code: str | None = None,
     year_from: int | None = None,
@@ -119,7 +119,7 @@ def list_open_publications(
     }
 
 
-@router.put("/tables/publications/{code}/{year}/{month}", response_model=MonthlyPublicationPut)
+@router.put("/tables/publications/{code}/{year}/{month}", response_model=MonthlyPublicationPut, response_model_exclude_unset=True)
 def put_publication(code: str, year: str, month: str, payload: dict | None = Body(None),
                     db: Session = Depends(get_session),
                     _: None = Depends(forbid_proxied_monthly_write)):

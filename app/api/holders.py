@@ -81,12 +81,12 @@ class HolderPage(Shape):
     activity: list[HoldingMove]
 
 
-@router.get("/holders/search", response_model=HolderSearch)
+@router.get("/holders/search", response_model=HolderSearch, response_model_exclude_unset=True)
 def holders_search(q: str = "", db: Session = Depends(get_session)):
     return search_holders(db, q)
 
 
-@router.get("/holders/activity", response_model=HolderActivity)
+@router.get("/holders/activity", response_model=HolderActivity, response_model_exclude_unset=True)
 def holders_activity(
     limit: int = Query(80, ge=1, le=ACTIVITY_MAX),
     offset: int = Query(0, ge=0),
@@ -101,7 +101,7 @@ def holders_activity(
 _page_cache = ResponseCache(max_entries=16)
 
 
-@router.get("/holders/{edinet}", response_model=HolderPage)
+@router.get("/holders/{edinet}", response_model=HolderPage, response_model_exclude_unset=True)
 def holders_page(
     request: Request,
     edinet: str,

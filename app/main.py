@@ -57,7 +57,7 @@ class IrMonthlyCodes(Shape):
     codes: list[str]
 
 
-@app.get("/static/ir_monthly_codes.json", response_model=IrMonthlyCodes)
+@app.get("/static/ir_monthly_codes.json", response_model=IrMonthlyCodes, response_model_exclude_unset=True)
 def ir_monthly_codes():
     return {"codes": load_ir_monthly_codes()}
 

@@ -101,7 +101,7 @@ class MonthlyTableYears(Shape):
     years: list[int]
 
 
-@router.put("/tables/{code}/industry", response_model=MonthlyIndustry)
+@router.put("/tables/{code}/industry", response_model=MonthlyIndustry, response_model_exclude_unset=True)
 def put_industry(code: str, payload: dict | None = Body(None),
                  db: Session = Depends(get_session),
                  _: None = Depends(forbid_proxied_monthly_write)):
@@ -230,7 +230,7 @@ def _build_tables(db: Session, only_code: str | None) -> list[dict]:
     return out
 
 
-@router.get("/tables", response_model=list[MonthlyTableListItem])
+@router.get("/tables", response_model=list[MonthlyTableListItem], response_model_exclude_unset=True)
 def list_tables(db: Session = Depends(get_session),
                 _: None = Depends(_public_get_cache)):
     return list_tables_payload(db)
@@ -312,7 +312,7 @@ def list_years_payload(db: Session, code: str) -> dict:
     return {"code": code, "years": years}
 
 
-@router.get("/tables/{code}", response_model=MonthlyTableYears)
+@router.get("/tables/{code}", response_model=MonthlyTableYears, response_model_exclude_unset=True)
 def list_years(code: str, db: Session = Depends(get_session),
                _: None = Depends(_public_get_cache)):
     code = _parse_code(code)

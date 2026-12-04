@@ -29,7 +29,7 @@ def fold(text: str | None) -> str:
     return kata.translate(SMALL_KANA)
 
 
-@router.get("/stocks/search", response_model=list[StockHit])
+@router.get("/stocks/search", response_model=list[StockHit], response_model_exclude_unset=True)
 def search(q: str, db: Session = Depends(get_session)):
     key = fold(q)
     if not key:

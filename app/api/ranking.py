@@ -51,7 +51,7 @@ def _month_ok(s: str) -> bool:
     return len(y) == 4 and len(m) == 2
 
 
-@router.get("/ranking/earnings-perf", response_model=EarningsPerf)
+@router.get("/ranking/earnings-perf", response_model=EarningsPerf, response_model_exclude_unset=True)
 def earnings_perf(month: str | None = None, db: Session = Depends(get_session)):
     """その期の最初の決算短信（earnings_events.is_first。日次バッチが入れる）だけを並べる。
 

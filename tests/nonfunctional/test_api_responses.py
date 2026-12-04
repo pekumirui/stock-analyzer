@@ -53,3 +53,16 @@ def test_every_typed_route_is_on_the_response_page() -> None:
     for path, method, op in _routes():
         if op is not None and json_schema(op) is not None:
             assert f"### {method} {path}\n" in page, f"{method} {path} が {RESPONSES} に無い。`{REBUILD}` で作り直す"
+
+
+def test_typed_routes_do_not_add_keys_the_handler_left_out() -> None:
+    from app.main import app
+    from tools.dataflow.plugin import _iter_api_routes
+
+    bad = sorted(
+        path for path, route in _iter_api_routes(app.routes)
+        if route.response_model is not None and not route.response_model_exclude_unset
+    )
+    assert not bad, (
+        f"response_model_exclude_unset=True が無い: {bad}。無いと、ハンドラーが返さなかった省略可のキーを null で書き足し、応答の形が変わる"
+    )

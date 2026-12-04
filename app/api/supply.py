@@ -107,17 +107,17 @@ class MaterialCountries(Shape):
     countries: list[TradeCountry]
 
 
-@router.get("/supply/graph", response_model=SupplyGraph)
+@router.get("/supply/graph", response_model=SupplyGraph, response_model_exclude_unset=True)
 def supply_graph_api():
     return supply_graph()
 
 
-@router.get("/supply/companies", response_model=SupplyCompanies)
+@router.get("/supply/companies", response_model=SupplyCompanies, response_model_exclude_unset=True)
 def supply_companies_api():
     return supply_companies()
 
 
-@router.get("/supply/monthly/{material_id}", response_model=MaterialMonthlySeries)
+@router.get("/supply/monthly/{material_id}", response_model=MaterialMonthlySeries, response_model_exclude_unset=True)
 def supply_monthly_api(material_id: str, db: Session = Depends(get_session)):
     if material_id not in {m["id"] for m in supply_graph()["materials"]}:
         raise HTTPException(404, "unknown material")
@@ -125,7 +125,7 @@ def supply_monthly_api(material_id: str, db: Session = Depends(get_session)):
     return monthly_payload(rows, material_id, _trade_months(db))
 
 
-@router.get("/supply/countries/{material_id}", response_model=MaterialCountries)
+@router.get("/supply/countries/{material_id}", response_model=MaterialCountries, response_model_exclude_unset=True)
 def supply_countries_api(material_id: str, flow: str = "import", db: Session = Depends(get_session)):
     if material_id not in {m["id"] for m in supply_graph()["materials"]}:
         raise HTTPException(404, "unknown material")

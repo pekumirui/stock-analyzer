@@ -30,7 +30,7 @@ class Screener(Shape):
     results: list[ScreenerRow]
 
 
-@router.get("/screener", response_model=Screener | tuple[()])
+@router.get("/screener", response_model=Screener | tuple[()], response_model_exclude_unset=True)
 def screener(stage: int | None = None, rs_min: int = 0, sort: str = "rs",
              limit: int = 100, db: Session = Depends(get_session)):
     latest = db.query(func.max(Indicator.date)).scalar()

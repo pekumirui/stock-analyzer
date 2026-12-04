@@ -79,7 +79,7 @@ def _etag_json(request: Request, body: dict) -> Response:
     return Response(raw, media_type="application/json", headers=headers)
 
 
-@router.get("/chart/{code}", response_model=Chart)
+@router.get("/chart/{code}", response_model=Chart, response_model_exclude_unset=True)
 def chart(code: str, request: Request, db: Session = Depends(get_session)):
     """日足を列ごとの配列で。四本値と出来高は調整後（無い日は生の値）、売買代金は円、時価総額は百万円。
     fund は業績の階段（app/market/chart_fund.py）"""
@@ -121,14 +121,14 @@ def chart(code: str, request: Request, db: Session = Depends(get_session)):
                                 "fund": fund})
 
 
-@router.get("/topix", response_model=TopixSeries)
+@router.get("/topix", response_model=TopixSeries, response_model_exclude_unset=True)
 def topix(request: Request, db: Session = Depends(get_session)):
     """TOPIX の終値。対TOPIX 相対はブラウザで作る"""
     rows = db.query(Topix.date, Topix.close).filter(Topix.close.isnot(None)).order_by(Topix.date).all()
     return _etag_json(request, {"t": [d.isoformat() for d, _ in rows], "c": [round(x, 2) for _, x in rows]})
 
 
-@router.get("/earnings-performance/{code}", response_model=list[EarningsPerformance])
+@router.get("/earnings-performance/{code}", response_model=list[EarningsPerformance], response_model_exclude_unset=True)
 def earnings_performance(code: str, db: Session = Depends(get_session)):
     evs = (db.query(EarningsEvent).filter(EarningsEvent.code == code)
            .order_by(EarningsEvent.disclosed_date.desc()).all())

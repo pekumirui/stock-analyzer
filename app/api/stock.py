@@ -519,7 +519,7 @@ def _next_earnings(db: Session, code5: str, today: date) -> dict | None:
     return None
 
 
-@router.get("/stock/{code}/overview", response_model=StockOverview)
+@router.get("/stock/{code}/overview", response_model=StockOverview, response_model_exclude_unset=True)
 def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                    db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -555,7 +555,7 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
     }
 
 
-@router.get("/stock/{code}/holders", response_model=StockHolders)
+@router.get("/stock/{code}/holders", response_model=StockHolders, response_model_exclude_unset=True)
 def stock_holders(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                   db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -602,7 +602,7 @@ def stock_segments(code: str, view: str = Query("annual", pattern=r"^(annual|qua
     return _with_irregular(db, segment_table(db, code5, view, periods))
 
 
-@router.get("/stock/{code}/regions", response_model=StockRegions)
+@router.get("/stock/{code}/regions", response_model=StockRegions, response_model_exclude_unset=True)
 def stock_regions(code: str, periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                   db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -618,7 +618,7 @@ def _with_irregular(db: Session, table: dict) -> dict:
     return table
 
 
-@router.get("/stock/{code}/filings", response_model=StockFilings)
+@router.get("/stock/{code}/filings", response_model=StockFilings, response_model_exclude_unset=True)
 def stock_filings(code: str, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     stock = db.get(Stock, code5)

@@ -87,7 +87,7 @@ def _documents(db: Session, code5: str) -> list[BriefingDocument]:
     return sorted(best.values(), key=lambda r: (r.pubdate, r.document_id), reverse=True)[:DECKS_LIMIT]
 
 
-@router.get("/stock/{code}/decks", response_model=Decks)
+@router.get("/stock/{code}/decks", response_model=Decks, response_model_exclude_unset=True)
 def stock_decks(code: str, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     if db.get(Stock, code5) is None:
@@ -105,7 +105,7 @@ def stock_decks(code: str, db: Session = Depends(get_session)):
     return {"code": code5, "decks": out}
 
 
-@router.get("/stock/{code}/decks/{key}", response_model=DeckDetail)
+@router.get("/stock/{code}/decks/{key}", response_model=DeckDetail, response_model_exclude_unset=True)
 def stock_deck(code: str, key: str, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     doc = next((d for d in _documents(db, code5) if request_key(d.document_id) == key), None)
