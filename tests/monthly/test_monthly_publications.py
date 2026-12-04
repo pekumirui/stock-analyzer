@@ -217,6 +217,26 @@ def test_open_publications_are_paged_and_a_researched_date_does_not_downgrade_ex
     assert missing.status_code == 404, missing.text
 
 
+def test_a_dated_estimate_goes_back_to_unknown_only_with_override():
+    c = TestClient(app)
+    code = "72043"
+    _fy(code)
+    r = _ingest(c, code, [7], {"basis": "first_seen", "on": "2026-09-13"})
+    assert r.status_code == 200, r.text
+    assert _rows(code)[2026, 7][-1] == "estimated"
+    back = {"publication": {"basis": "unknown", "reason": "no_source"}}
+
+    kept = c.put(f"/api/v1/tables/publications/{code}/2026/7", json=back)
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["status"] == "kept"
+    assert _rows(code)[2026, 7][-1] == "estimated"
+
+    reverted = c.put(f"/api/v1/tables/publications/{code}/2026/7", json={**back, "override": True})
+    assert reverted.status_code == 200, reverted.text
+    assert reverted.json()["status"] == "updated"
+    assert _rows(code)[2026, 7] == ("unknown", None, None, "no_source", "unknown")
+
+
 def test_unknown_with_a_date_is_rejected():
     c = TestClient(app)
     code = "72037"
