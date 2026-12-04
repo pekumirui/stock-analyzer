@@ -17,7 +17,7 @@ def _cell(text: str) -> str:
     return text if len(text) <= MAX_VALUE else text[: MAX_VALUE - 1] + "…"
 
 
-def _env_reads(tree: ast.AST) -> list[tuple[str, str]]:
+def _env_reads(tree: ast.AST, source: str) -> list[tuple[str, str]]:
     fallback = {}
     for n in ast.walk(tree):
         if isinstance(n, ast.BoolOp) and isinstance(n.op, ast.Or):
@@ -34,7 +34,7 @@ def _env_reads(tree: ast.AST) -> list[tuple[str, str]]:
         if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
             continue
         default = n.args[1] if len(n.args) > 1 else fallback.get(id(n))
-        out.append((key.value, "" if default is None else ast.unparse(default)))
+        out.append((key.value, "" if default is None else ast.get_source_segment(source, default) or ""))
     return out
 
 
@@ -51,7 +51,8 @@ def env_table(root: Path = ROOT) -> dict[str, tuple[set[str], set[str]]]:
     table: dict[str, tuple[set[str], set[str]]] = {}
     for path in _sources(root):
         rel = path.relative_to(root).as_posix()
-        for name, default in _env_reads(ast.parse(path.read_text(encoding="utf-8"))):
+        source = path.read_text(encoding="utf-8")
+        for name, default in _env_reads(ast.parse(source), source):
             defaults, files = table.setdefault(name, (set(), set()))
             defaults.add(default)
             files.add(rel)
@@ -60,11 +61,12 @@ def env_table(root: Path = ROOT) -> dict[str, tuple[set[str], set[str]]]:
 
 def constants(path: Path) -> list[tuple[str, str]]:
     out = []
-    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+    source = path.read_text(encoding="utf-8")
+    for node in ast.parse(source).body:
         target = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else getattr(node, "target", None)
         value = getattr(node, "value", None)
         if isinstance(target, ast.Name) and target.id.isupper() and value is not None:
-            out.append((target.id, ast.unparse(value)))
+            out.append((target.id, ast.get_source_segment(source, value) or ""))
     return out
 
 
