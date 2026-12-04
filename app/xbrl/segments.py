@@ -4,11 +4,13 @@ import json
 import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.config import XBRL_SEGMENT_LABEL_FIXES_PATH
 from app.models import (
     Stock,
     XbrlContext,
@@ -170,9 +172,11 @@ STANDARD_MEMBER_LABEL = {
     "ReconcilingItemsMember": "調整額",
     "UnallocatedAmountsAndEliminationMember": "消去又は全社",
     "CorporateSharedMember": "全社",
+    "OtherReportableSegmentsMember": "その他",
+    "EntityTotalMember": "連結合計又は会社合計",
 }
 BOTTOM_KINDS = frozenset({"subtotal", "other", "total", "reconciling"})
-BOTTOM_LABEL_RE = re.compile(r"調整|全社|消去|合計|小計|^計$|その他")
+BOTTOM_LABEL_RE = re.compile(r"調整|全社|消去|合計|小計|^計$|^報告セグメント$|その他")
 MEMBER_SUFFIX_RE = re.compile(r"(、報告セグメント)?\s*\[メンバー\]$|、報告セグメント$")
 ITEM_SUFFIX_RE = re.compile(r"又は.*$|（[^）]*△[^）]*）$")
 OLDEST = (datetime.min, 0)
@@ -186,6 +190,19 @@ def segment_member_label(raw: str | None) -> str:
 
 def segment_item_label(element_label: str | None, std_label: str) -> str:
     return ITEM_SUFFIX_RE.sub("", (element_label or "").strip()) or std_label
+
+
+@lru_cache(maxsize=1)
+def _label_fixes() -> tuple[dict[tuple[str, str], str], dict[tuple[str, str, str], str]]:
+    raw = json.loads(XBRL_SEGMENT_LABEL_FIXES_PATH.read_text(encoding="utf-8"))
+    members = {(str(f["code"]), str(f["shown"])): str(f["as"]) for f in raw.get("rows") or []}
+    items = {(str(f["ns"]), str(f["name"]), str(f["shown"])): str(f["as"]) for f in raw.get("items") or []}
+    return members, items
+
+
+def _item_label(r: Any) -> str:
+    shown = segment_item_label(r.element_label, r.std_label)
+    return _label_fixes()[1].get((r.element_ns, r.element_name, shown), shown)
 
 
 def _years_back(d: date, k: int) -> date:
@@ -228,7 +245,8 @@ def _segment_rows(db: Session, code5: str, consolidated: bool) -> list[Any]:
             XbrlSegment.filing_id, XbrlSegment.period_type, XbrlSegment.period_start, XbrlSegment.period_end,
             XbrlSegment.member, XbrlSegment.member_label_ja, XbrlSegment.member_kind, XbrlSegment.value,
             XbrlSegment.source_fact_id, XbrlStdItem.code.label("item"), XbrlStdItem.label_ja.label("std_label"),
-            XbrlElement.label_ja.label("element_label"), XbrlFiling.source,
+            XbrlElement.label_ja.label("element_label"), XbrlElement.namespace_key.label("element_ns"),
+            XbrlElement.local_name.label("element_name"), XbrlFiling.source,
             XbrlFiling.doc_id, XbrlFiling.doc_type, XbrlFiling.submitted_at, XbrlFiling.accounting_standard,
         )
         .join(XbrlFiling, XbrlFiling.id == XbrlSegment.filing_id)
@@ -258,17 +276,18 @@ def _stamp(r: Any) -> tuple:
     return (r.submitted_at, r.filing_id) if r is not None else OLDEST
 
 
-def _member_names(rows: list[Any]) -> dict[str, str]:
+def _member_names(code5: str, rows: list[Any]) -> dict[str, str]:
     best: dict[str, tuple] = {}
     for r in rows:
         local = r.member.split(":", 1)[-1]
         if r.member_label_ja and (r.submitted_at, r.filing_id) > best.get(local, (OLDEST, ""))[0]:
             best[local] = ((r.submitted_at, r.filing_id), segment_member_label(r.member_label_ja))
+    fixes = _label_fixes()[0]
     names = {}
     for r in rows:
         local = r.member.split(":", 1)[-1]
-        names[r.member] = (best.get(local, (None, ""))[1] or STANDARD_MEMBER_LABEL.get(local)
-                           or local.removesuffix("Member"))
+        shown = best.get(local, (None, ""))[1] or STANDARD_MEMBER_LABEL.get(local) or local.removesuffix("Member")
+        names[r.member] = fixes.get((code5, shown), shown)
     return names
 
 
@@ -295,7 +314,7 @@ def segment_table(db: Session, code5: str, view: str, periods: int) -> dict[str,
     rows = _segment_rows(db, code5, bool(basis))
     cols, chosen = _columns(rows, view)
     out["other_view_available"] = bool(_columns(rows, next(v for v in SEGMENT_VIEWS if v != view))[0])
-    names = _member_names(rows)
+    names = _member_names(code5, rows)
     col_of = {(chosen[p].filing_id, p[1]): i for i, p in enumerate(cols)}
     cells: dict[str, dict[str, dict[int, Any]]] = {}
     for r in rows:
@@ -333,7 +352,6 @@ def segment_table(db: Session, code5: str, view: str, periods: int) -> dict[str,
     if not ranked:
         return out
     out["segments"] = [seg for _, seg in sorted(ranked, key=lambda x: x[0])]
-    out["item_labels"] = {item: segment_item_label(label_rows[item][1].element_label, label_rows[item][1].std_label)
-                          for item in SEGMENT_ITEMS if item in label_rows}
+    out["item_labels"] = {item: _item_label(label_rows[item][1]) for item in SEGMENT_ITEMS if item in label_rows}
     out["periods"] = [_period_dict(cols[i], chosen[cols[i]]) for i in keep]
     return out
