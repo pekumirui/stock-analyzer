@@ -25,7 +25,8 @@ ssh -t root@YOUR_HOST "bash -s '$(cat stock-analyzer-deploy.pub)'" < deploy/enab
 
 `deploy/update.sh` が順に揃える。理由だけ書く。
 
-- 再起動はヘルスチェックの成功を待つ。pip と migrate は 1 分を超えることがあり、provision の途中で `shutdown -r +1` するとデプロイの SSH が切れる
+- デプロイは再起動しない。`provision.sh` はカーネルのメタパッケージ（`linux-image-generic` と `linux-headers-generic`）だけを今までどおり上げる。`/var/run/reboot-required` があっても、デプロイは `shutdown -r` しない。すでに予約された再起動は、provision の最初で取り消す（デプロイの SSH が切れないようにする）
+- 再起動の判断は `stock-kernel-reboot.timer`（毎日 04:35 JST）。窓と書き込みの見方は下の「カーネル再起動の窓」
 - `migrate.py` が `init_db` を 1 回やってから uvicorn を上げる。複数のワーカーが同時に CREATE INDEX しないため
 - ワーカーのヘルスチェックは 10 秒。日次バッチ中にスワップへ出たワーカーが 5 秒で kill され 502 になった（KAB-366）
 
@@ -56,7 +57,7 @@ Cloudflare 経由では、オリジンの応答が約 100 秒止まると 524 �
 
 ## CVE-2026-98432（IPv4 TCP の緩和とカーネル）
 
-`provision.sh` が [Ubuntu の緩和](https://ubuntu.com/security/CVE-2026-98432)（`deploy/cve-2026-98432.nft`）を入れ、カーネルのメタパッケージだけを上げる。リスクは下がるが完全には防げない。distro の `nftables.service` は有効にしない。`ExecStop` と既定の `/etc/nftables.conf` が `flush ruleset` で、ufw のルールが消える。
+`provision.sh` が [Ubuntu の緩和](https://ubuntu.com/security/CVE-2026-98432)（`deploy/cve-2026-98432.nft`）を入れ、カーネルのメタパッケージだけを上げる。リスクは下がるが完全には防げない。distro の `nftables.service` は有効にしない。`ExecStop` と既定の `/etc/nftables.conf` が `flush ruleset` で、ufw のルールが消える。カーネルを上げたあとの再起動はデプロイでは行わず、`stock-kernel-reboot.timer` が窓の中だけで予約する。
 
 デプロイ後:
 
@@ -84,6 +85,37 @@ fi
 ```
 
 `disable --now` の停止処理がこのテーブルだけを消す（`flush ruleset` はしない）。
+
+## カーネル再起動の窓
+
+`provision.sh` が `stock-kernel-reboot.timer` と `stock-kernel-reboot.service` を入れて有効にする。手で cron や timer を足す作業は要らない。タイマーは毎日 04:35 JST に 1 回だけ `provision.sh --kernel-reboot-only` を root で走らせる。`/var/run/reboot-required` が無いときは何もしない。
+
+窓は **04:25 以上 04:45 未満（JST）**。04:35 はこの中なので、systemd が 1 分ほど前後しても窓の中に収まる。窓の外は再起動を予約しない。窓の中でも次のどれかがあればその日は見送り、翌日の 04:35 にやり直す。
+
+- `~/jobs` の生きている pid、`cron-run.sh`、作業ディレクトリが `~/jobs` のプロセス
+- デプロイのロック（`/tmp/stock-analyzer-deploy.lock`）
+- `stock.db` の書き込みトランザクション
+
+書き込みは、`stock` ユーザで `stock.db` に `BEGIN IMMEDIATE` を timeout 0 で張れるかで見る。張れなければ書き込み中。張れたらすぐ `ROLLBACK` する。root が `-shm` を作らないよう、タイマーは root でもこの確認だけ `stock` で開く。データベースのファイルが無いときは書き込み中とみなさない。開けないときは見送る。予約するときは stock-analyzer と MCP を enable してから `shutdown -r +1`。次に始まる cron は 05:00 の `backup_db` なので、04:45 未満に予約しても再起動は 05:00 の前に終わる。
+
+`deploy/crontab`（`CRON_TZ=Asia/Tokyo`）の毎日の並びでは、この帯に開始するジョブは無い。直前と直後は次のとおり。
+
+| 時刻 | ジョブ | この窓との関係 |
+|---|---|---|
+| 02:20 | `tdnet_pdf_ingest`（1 日 190 件） | DB に書く。04:25 にまだ動いていれば見送る |
+| 03:15 / 04:15 | `edinet_archive`（0–6 時の :15） | DB に書く。04:15 の回が残っていれば見送る |
+| 03:30 | `backup_data` | `data/edinet` の move は 50 分で打ち切る（04:20）。copy が伸びていればジョブとして見送る |
+| 05:00 | `backup_db` | 窓のあと。SQLite のスナップショットを取る |
+
+HTML 月次の投入は 10:30 と 16:30、日次バッチは 19:30、XBRL の毎時は 12:00–23:00 で、この帯には無い。移行計画の 03:40–04:50 は、03:30 の `backup_data` の途中で、04:15 の `edinet_archive` も含むので使わない。
+
+確認:
+
+```bash
+systemctl is-enabled stock-kernel-reboot.timer
+systemctl status stock-kernel-reboot.timer
+journalctl -u stock-kernel-reboot.service -n 50
+```
 
 ## このPCから SSH（鍵のみ）
 

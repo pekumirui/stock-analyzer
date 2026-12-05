@@ -85,6 +85,13 @@ def _unit(root: Path, path: Path) -> Unit:
     sec = _sections(path.read_text(encoding="utf-8"))
     unit, service, timer, install = (sec.get(k, {}) for k in ("Unit", "Service", "Timer", "Install"))
     boot, every = _first(timer, "OnBootSec"), _first(timer, "OnUnitActiveSec")
+    calendar = _first(timer, "OnCalendar")
+    if boot and every:
+        interval = f"起動 {boot} 後に 1 回目、以降 {every} ごと"
+    elif calendar:
+        interval = calendar
+    else:
+        interval = every
     return Unit(
         name=path.name,
         kind=path.suffix.removeprefix("."),
@@ -94,7 +101,7 @@ def _unit(root: Path, path: Path) -> Unit:
         wants=_words(unit, "Wants"),
         wanted_by=_words(install, "WantedBy"),
         restart=_first(service, "Restart"),
-        interval=f"起動 {boot} 後に 1 回目、以降 {every} ごと" if boot and every else every,
+        interval=interval,
         triggers=_first(timer, "Unit"),
         ports=_ports(root, service),
     )

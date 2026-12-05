@@ -31,6 +31,9 @@ flowchart LR
   n4 --> n5
   n6["jobs/ のジョブ 32 本<br>起動の定義 47 件"]:::job
   n5 --> n6
+  n7["stock-kernel-reboot.timer<br>*-*-* 04:35:00"]:::unit
+  n8["stock-kernel-reboot.service"]:::unit
+  n7 -->|"起動"| n8
   classDef proc fill:#e3ecff,stroke:#3b5bdb
   classDef unit fill:#e6f7ec,stroke:#2b8a3e
   classDef job fill:#fff4e0,stroke:#e8590c
@@ -44,6 +47,8 @@ flowchart LR
 | `cve-2026-98432.service` | CVE-2026-98432 IPv4 TCP IP-option filter | `/usr/sbin/nft -c -f /etc/cve-2026-98432.nft`<br>`/usr/sbin/nft -f /etc/cve-2026-98432.nft` | `systemd-modules-load.service` | `sysinit.target` |  |  |
 | `stock-analyzer-mcp.service` | stock-analyzer logs MCP (read-only) | `/home/stock/stock-analyzer/.venv/bin/python mcp/log_mcp.py` | `network.target` | `multi-user.target` | on-failure | 8010 |
 | `stock-analyzer.service` | stock-analyzer (FastAPI) | `/bin/bash /home/stock/stock-analyzer/deploy/uvicorn-start.sh` | `network.target` | `multi-user.target` | on-failure | 8000 |
+| `stock-kernel-reboot.service` | Reboot when a kernel update is pending and the database is idle | `/home/stock/stock-analyzer/deploy/provision.sh --kernel-reboot-only` | `network.target` |  |  |  |
+| `stock-kernel-reboot.timer` | Daily kernel reboot check | タイマー: `*-*-* 04:35:00`（起こす先 `stock-kernel-reboot.service`） |  | `timers.target` |  |  |
 
 ## nginx の location
 

@@ -56,6 +56,7 @@ if [[ "${1:-}" == "--kernel-reboot-only" ]]; then
   kernel_maybe_reboot
   exit 0
 fi
+kernel_cancel_scheduled_reboot
 
 DOMAIN="${VPS_DOMAIN:-160.251.179.50.sslip.io}"
 DOMAIN="${DOMAIN#"${DOMAIN%%[![:space:]]*}"}"
@@ -433,10 +434,11 @@ fi
 source "$APP_DIR/deploy/tailscale.sh"
 tailscale_apply
 
+kernel_install_reboot_timer
 if [[ "$defer_reboot" -eq 0 ]]; then
-  kernel_maybe_reboot
+  echo "kernel reboot is not part of provision"
 else
-  echo "reboot deferred until deploy finishes"
+  echo "reboot deferred; stock-kernel-reboot.timer owns it"
 fi
 
 echo "provision ok domain=${DOMAIN} tz=$(timedatectl show -p Timezone --value 2>/dev/null || echo Asia/Tokyo)"

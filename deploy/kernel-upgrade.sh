@@ -110,6 +110,145 @@ kernel_reboot_already_scheduled() {
   [[ -e "$marker" ]]
 }
 
+kernel_reboot_window_start_minute() {
+  echo $((4 * 60 + 25))
+}
+
+kernel_reboot_window_end_minute() {
+  echo $((4 * 60 + 45))
+}
+
+kernel_now_minute() {
+  local stamp hh mm
+  if [[ -n "${KERNEL_NOW:-}" ]]; then
+    stamp="$KERNEL_NOW"
+  else
+    stamp="$(TZ=Asia/Tokyo date +%H:%M)"
+  fi
+  hh="${stamp:0:2}"
+  mm="${stamp:3:2}"
+  if [[ ! "$hh" =~ ^[0-9]{2}$ || ! "$mm" =~ ^[0-9]{2}$ ]]; then
+    echo -1
+    return 0
+  fi
+  echo $((10#$hh * 60 + 10#$mm))
+}
+
+kernel_in_reboot_window() {
+  local now start end
+  now="$(kernel_now_minute)"
+  start="$(kernel_reboot_window_start_minute)"
+  end="$(kernel_reboot_window_end_minute)"
+  [[ "$now" -ge "$start" && "$now" -lt "$end" ]]
+}
+
+kernel_reboot_window_examples() {
+  local start end in_h in_m out_min out_h out_m
+  start="$(kernel_reboot_window_start_minute)"
+  end="$(kernel_reboot_window_end_minute)"
+  in_h=$((start / 60))
+  in_m=$((start % 60))
+  out_min=$(((end + 60) % (24 * 60)))
+  out_h=$((out_min / 60))
+  out_m=$((out_min % 60))
+  printf 'in %02d:%02d\nout %02d:%02d\n' "$in_h" "$in_m" "$out_h" "$out_m"
+}
+
+kernel_deploy_in_progress() {
+  local lock="${KERNEL_DEPLOY_LOCK:-${DEPLOY_LOCK:-/tmp/stock-analyzer-deploy.lock}}"
+  if [[ ! -e "$lock" ]]; then
+    return 1
+  fi
+  if flock -n "$lock" true; then
+    return 1
+  fi
+  return 0
+}
+
+kernel_db_probe_print() {
+  local py="$1" db="$2" user src
+  src="$(cat <<'PY'
+import sqlite3, sys
+path = sys.argv[1]
+try:
+    conn = sqlite3.connect(path, timeout=0)
+except sqlite3.OperationalError as exc:
+    low = str(exc).lower()
+    if "locked" in low or "busy" in low:
+        print("busy")
+    else:
+        print("error")
+    raise SystemExit(0)
+try:
+    conn.execute("BEGIN IMMEDIATE")
+except sqlite3.OperationalError as exc:
+    low = str(exc).lower()
+    if "locked" in low or "busy" in low:
+        print("busy")
+    else:
+        print("error")
+    raise SystemExit(0)
+conn.rollback()
+conn.close()
+print("clear")
+PY
+)"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    user="${STOCK_USER:-stock}"
+    if ! id -u "$user" >/dev/null 2>&1 || ! command -v runuser >/dev/null 2>&1; then
+      printf '%s\n' error
+      return 0
+    fi
+    runuser -u "$user" -- "$py" -c "$src" "$db"
+    return
+  fi
+  "$py" -c "$src" "$db"
+}
+
+kernel_db_block_reason() {
+  local db py verdict
+  db="${KERNEL_DB_PATH:-${APP_DIR:-/home/stock/stock-analyzer}/stock.db}"
+  if [[ ! -f "$db" ]]; then
+    printf '%s\n' clear
+    return 0
+  fi
+  py="${KERNEL_PYTHON:-python3}"
+  if ! verdict="$(kernel_db_probe_print "$py" "$db")"; then
+    printf '%s\n' error
+    return 0
+  fi
+  case "$verdict" in
+    clear|busy|error) printf '%s\n' "$verdict" ;;
+    *) printf '%s\n' error ;;
+  esac
+}
+
+kernel_cancel_scheduled_reboot() {
+  if ! kernel_reboot_already_scheduled; then
+    return 0
+  fi
+  kernel_shutdown -c || true
+  echo "cancelled scheduled reboot"
+}
+
+kernel_install_reboot_timer() {
+  local unit_dir app svc tmr
+  unit_dir="${KERNEL_SYSTEMD_DIR:-/etc/systemd/system}"
+  app="${APP_DIR:-/home/stock/stock-analyzer}"
+  svc="$app/deploy/stock-kernel-reboot.service"
+  tmr="$app/deploy/stock-kernel-reboot.timer"
+  if [[ ! -f "$svc" || ! -f "$tmr" ]]; then
+    echo "kernel reboot timer unit missing" >&2
+    return 1
+  fi
+  install -d -m 755 "$unit_dir"
+  install -m 644 "$svc" "$unit_dir/stock-kernel-reboot.service"
+  install -m 644 "$tmr" "$unit_dir/stock-kernel-reboot.timer"
+  kernel_systemctl daemon-reload
+  kernel_systemctl enable --now stock-kernel-reboot.timer >/dev/null
+  echo "kernel reboot timer enabled"
+}
+
 kernel_ensure_services() {
   local unit cve_unit
   for unit in stock-analyzer stock-analyzer-mcp; do
@@ -127,15 +266,36 @@ kernel_ensure_services() {
 }
 
 kernel_maybe_reboot() {
-  local required="${KERNEL_REBOOT_REQUIRED:-/var/run/reboot-required}"
+  local required reason
+  required="${KERNEL_REBOOT_REQUIRED:-/var/run/reboot-required}"
   if [[ ! -f "$required" ]]; then
     echo "reboot not required"
+    return 0
+  fi
+  if ! kernel_in_reboot_window; then
+    echo "reboot outside window"
     return 0
   fi
   if kernel_reboot_blocked; then
     echo "reboot pending"
     return 0
   fi
+  if kernel_deploy_in_progress; then
+    echo "reboot pending: deploy"
+    return 0
+  fi
+  reason="$(kernel_db_block_reason)"
+  case "$reason" in
+    clear) ;;
+    busy)
+      echo "reboot pending: database write"
+      return 0
+      ;;
+    *)
+      echo "reboot pending: database probe failed"
+      return 0
+      ;;
+  esac
   if kernel_reboot_already_scheduled; then
     echo "reboot already scheduled"
     return 0

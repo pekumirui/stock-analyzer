@@ -196,7 +196,10 @@ def system_page(root: Path) -> str:
         "|---|---|---|---|---|---|---|",
     ]
     for u in unit_list:
-        start = "<br>".join(f"`{_cell(c)}`" for c in u.start) or (f"タイマー: {u.interval}（起こす先 `{u.triggers}`）" if u.interval else "")
+        shown = f"`{u.interval}`" if "*" in u.interval else u.interval
+        start = "<br>".join(f"`{_cell(c)}`" for c in u.start) or (
+            f"タイマー: {shown}（起こす先 `{u.triggers}`）" if u.interval else ""
+        )
         ports = ", ".join(str(p) for p in u.ports)
         lines.append(
             f"| `{u.name}` | {_cell(u.description)} | {start} | {_code(u.after)} | {_code(u.wanted_by)} | {u.restart} | {ports} |"
