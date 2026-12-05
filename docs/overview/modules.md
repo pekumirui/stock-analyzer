@@ -21,25 +21,27 @@ flowchart LR
   n0["app"]:::own
   n1["app/api"]:::own
   n2["app/edinet"]:::own
-  n3["app/market"]:::own
-  n4["app/monthly"]:::own
-  n5["app/supply"]:::own
-  n6["app/xbrl"]:::own
-  n7["vendor"]:::own
+  n3["app/lake"]:::own
+  n4["app/market"]:::own
+  n5["app/monthly"]:::own
+  n6["app/supply"]:::own
+  n7["app/xbrl"]:::own
+  n8["vendor"]:::own
   n0 --> n1
-  n0 --> n3
   n0 --> n4
-  n0 --> n6
-  n1 --> n3
+  n0 --> n5
+  n0 --> n7
   n1 --> n4
   n1 --> n5
   n1 --> n6
-  n2 --> n6
+  n1 --> n7
   n2 --> n7
-  n3 --> n6
-  n6 --> n2
-  n6 --> n3
-  n6 --> n7
+  n2 --> n8
+  n3 --> n7
+  n4 --> n7
+  n7 --> n2
+  n7 --> n4
+  n7 --> n8
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -55,33 +57,36 @@ config:
 ---
 flowchart LR
   n0["app/edinet"]:::ext
-  n1["app/market"]:::ext
-  n2["app/monthly"]:::ext
-  n3["app/supply"]:::ext
-  n4["app/xbrl"]:::ext
-  n5["jobs"]:::own
-  n6["jobs/edinet"]:::own
-  n7["jobs/market"]:::own
-  n8["jobs/monthly"]:::own
-  n9["jobs/ops"]:::own
-  n10["jobs/supply"]:::own
-  n11["jobs/xbrl"]:::own
-  n12["vendor"]:::ext
-  n5 --> n2
-  n6 --> n0
-  n6 --> n1
-  n6 --> n4
-  n6 --> n12
-  n7 --> n1
-  n7 --> n4
-  n7 --> n8
-  n7 --> n9
-  n8 --> n2
-  n8 --> n4
+  n1["app/lake"]:::ext
+  n2["app/market"]:::ext
+  n3["app/monthly"]:::ext
+  n4["app/supply"]:::ext
+  n5["app/xbrl"]:::ext
+  n6["jobs"]:::own
+  n7["jobs/edinet"]:::own
+  n8["jobs/lake"]:::own
+  n9["jobs/market"]:::own
+  n10["jobs/monthly"]:::own
+  n11["jobs/ops"]:::own
+  n12["jobs/supply"]:::own
+  n13["jobs/xbrl"]:::own
+  n14["vendor"]:::ext
+  n6 --> n3
+  n7 --> n0
+  n7 --> n2
+  n7 --> n5
+  n7 --> n14
+  n8 --> n1
+  n9 --> n2
+  n9 --> n5
+  n9 --> n10
+  n9 --> n11
   n10 --> n3
-  n11 --> n0
-  n11 --> n4
-  n11 --> n12
+  n10 --> n5
+  n12 --> n4
+  n13 --> n0
+  n13 --> n5
+  n13 --> n14
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -162,12 +167,14 @@ flowchart LR
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
 | `app/api` | `app`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
+| `app/lake` | `app`, `app/xbrl` |
 | `app/market` | `app`, `app/xbrl` |
 | `app/monthly` | `app` |
 | `app/supply` | `app` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
 | `jobs` | `app`, `app/monthly` |
 | `jobs/edinet` | `app`, `app/edinet`, `app/market`, `app/xbrl`, `vendor` |
+| `jobs/lake` | `app`, `app/lake` |
 | `jobs/market` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/monthly`, `jobs/ops` |
 | `jobs/monthly` | `app`, `app/monthly`, `app/xbrl`, `jobs` |
 | `jobs/ops` | `app`, `jobs` |

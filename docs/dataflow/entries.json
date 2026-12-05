@@ -10,6 +10,7 @@
   "jobs/edinet/edinet_xbrl.py",
   "jobs/edinet/geo_regions.py",
   "jobs/fx_rates.py",
+  "jobs/lake/tanshin_decisions.py",
   "jobs/market/briefing_extract.py",
   "jobs/market/briefing_offsite.py",
   "jobs/market/check_demo.py",
@@ -182,6 +183,16 @@
    "domain": "common",
    "rw": {
     "fx_rates": "W"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/lake/tanshin_decisions.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "xbrl_documents": "R",
+    "xbrl_filings": "R"
    },
    "calls": []
   },

@@ -1,0 +1,35 @@
+# 取込と保存の規則: オルタナティブデータのレイク
+
+手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `lake/tanshin_decisions`。書き込みと読み出しは `app/lake/__init__.py`、短信の採点は `app/lake/tanshin.py`。ここにはコードから読めない理由だけを書く（KAB-711）。
+
+## なぜ stock.db に入れないか
+
+- バックテストの特徴量の置き場で、画面の表ではない。行は「いつ知り得たか」で切って読むもので、最新の値で上書きする表と使い方が違う
+- 採点のやり直し（質問やモデルを変えたとき）は古い行を消さずに新しい行を足す。同じ書類に版の違う値が並ぶので、`stock.db` の 1 行 1 値の表に合わない
+- LLM のスコアは開示に無い値なので、画面にも `stock.db` にも出さない。開示や XBRL に無い値を表や画面に足さない約束の例外は、このレイクの中に閉じる
+
+## 置き場の形
+
+- `data/lake/<source>/dt=YYYY-MM-DD/part-<scored_at UTC>-<uuid 8 桁>.parquet`（zstd）。`SHARE_ROOT` があればその下
+- 列と型は `app/lake/__init__.py` の `SCHEMA` だけで決める。`write` は合わない行を 1 行も書かずに落とす
+- 縦持ち。1 行が 1 つの書類の 1 つの質問の値
+
+## available_at
+
+- その値を作るのに使った元データが、市場で読めるようになった時刻（JST）。短信は `xbrl_filings.submitted_at`
+- 採点した時刻（`scored_at`）ではない。過去の短信を今日採点しても、`available_at` は短信が出た時刻のまま
+- `dt` は `available_at` の JST の日付
+- `read(source, as_of)` は `available_at <= as_of` の行だけを返す。それより新しい行を読む口は無い。`as_of` は時刻帯の付いた時刻で渡す
+
+## 追記だけ
+
+- 書いたファイルは書き換えない・消さない。`write` は一時ファイルに書いてから、同じ名前が無いときだけ置く
+- `key`・`model`・`question_set`・`question` が同じ行が既にあれば書かない。同じジョブを何度流しても行は増えない
+- `question_set` は質問の定義（キー・文言・段階）のハッシュ。文言を 1 字でも変えると別の版になり、全書類が未採点に戻る
+
+## 短信の採点（`tanshin_decisions`）
+
+- 入力は `xbrl_documents` の `part='qualitative'`（添付資料まるごと）から表・スクリプト・`ix:header` を落とした文章
+- 質問は `app/lake/tanshin.py` の `QUESTIONS`。どれも 5 段階の score で、値は 0〜4（段階の番号を確率で重み付けした平均）。`confidence` は 0〜1
+- API が 400 で断った書類（安全フィルタなど）は書かずに飛ばし、`rejected key=... reason=...` の行を出す。書かないので次の実行でまた試す
+- 鍵は `GEMINI_API_KEY`。無ければ理由を出して終わる。cron には入れていない
