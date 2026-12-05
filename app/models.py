@@ -786,7 +786,7 @@ class XbrlFinancial(Base):
     )
     source_fact_id = Column(Integer, ForeignKey("xbrl_facts.id"))
     source_element_id = Column(Integer, ForeignKey("xbrl_elements.id"))
-    source_layer = Column(_one_of({"primary": "本表", "summary": "短信サマリー（tse-ed-t / tse-re-t / pdf-sum）"}, length=16))
+    source_layer = Column(_one_of({"primary": "本表", "summary": "短信サマリー（tse-ed-t / tse-re-t）"}, length=16))
     generated_at = Column(UtcDateTime, nullable=False)
     __table_args__ = (
         UniqueConstraint(

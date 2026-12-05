@@ -347,7 +347,7 @@ XBRL の要素。名前空間 × 名前で 1 行
 | `target_period` | VARCHAR(16) |  |  | `FY` / `H1` / `Q1` / `Q2` / `Q3` / `year_end` / `annual` | `FY`（DB） | 数値が指す期間 |
 | `source_fact_id` | INTEGER | 可 | FK → `xbrl_facts.id` |  |  |  |
 | `source_element_id` | INTEGER | 可 | FK → `xbrl_elements.id` |  |  |  |
-| `source_layer` | VARCHAR(16) | 可 |  | `primary` 本表<br>`summary` 短信サマリー（tse-ed-t / tse-re-t / pdf-sum） |  |  |
+| `source_layer` | VARCHAR(16) | 可 |  | `primary` 本表<br>`summary` 短信サマリー（tse-ed-t / tse-re-t） |  |  |
 | `generated_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
 
 | 索引・一意 | 列 | 一意 |

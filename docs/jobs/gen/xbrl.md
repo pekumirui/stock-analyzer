@@ -53,18 +53,6 @@ flowchart LR
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
 
-## xbrl/purge_pdf_summary
-
-`jobs/xbrl/purge_pdf_summary.py`
-
-- 起動: cron に無い
-- 書き込み: `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_financials`
-- 読み取りだけ: `xbrl_element_mappings`, `xbrl_filings`, `xbrl_pdf_matches`, `xbrl_segments`
-
-| 引数 | 種類 | 既定 | 説明 |
-|---|---|---|---|
-| `--yes` | フラグ |  | 消す（無ければ数えるだけ） |
-
 ## xbrl/tdnet_pdf_ingest
 
 `jobs/xbrl/tdnet_pdf_ingest.py`

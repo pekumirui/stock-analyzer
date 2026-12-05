@@ -5943,7 +5943,7 @@
      "type": "VARCHAR(16)",
      "nullable": true,
      "default": null,
-     "comment": "値: primary（本表）/ summary（短信サマリー（tse-ed-t / tse-re-t / pdf-sum））"
+     "comment": "値: primary（本表）/ summary（短信サマリー（tse-ed-t / tse-re-t））"
     },
     {
      "name": "generated_at",
