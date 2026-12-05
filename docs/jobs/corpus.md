@@ -1,6 +1,6 @@
 # 取込と保存の規則: 開示の文章のコーパス
 
-手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
+手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin` と `corpus/edinet`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
 
 ## なぜ stock.db と別のファイルか
 
@@ -19,5 +19,15 @@
 
 ## available_at
 
-- その文章が市場で読めるようになった時刻（JST）。短信は `xbrl_filings.submitted_at`
+- その文章が市場で読めるようになった時刻（JST）。短信は `xbrl_filings.submitted_at`、有報は `edinet_documents.submit_datetime`（EDINET の提出日時）
+- 有報で提出日時が無い書類は入れない。`file_date` の 0 時で埋めると、実際より前に読めたことになる
 - 抽出した時刻（`created_at`）ではない。文章は開示のあと変わらないので、検索の `as_of` は `available_at` だけで切る
+
+## 有報の章
+
+- 対象の章は `app/corpus/edinet.py` の `SECTIONS`（第一部 企業情報の文章の章と配当政策）。財務諸表と注記は入れない。様式の改正で名前が変わった章は、古い名前も別の行として並べる
+- 章の HTML は ZIP の XBRL インスタンス（`XBRL/PublicDoc/*.xbrl`）の TextBlock から取る。iXBRL の HTML は読まない
+- 表は落とす。ただし行のどれかのセルが文章（30 字以上で数字が 2 割未満）なら、その行のセルをつないで 1 行として残す。事業等のリスクを「リスク / 内容 / 対策」の表で書く会社が多く、表をすべて落とすと本文の大半が消えるため
+- `(注)` で始まる行は落とす
+- ZIP は `data/edinet` を先に見て、無ければ `edinet_archives` が `saved` の書類だけ OneDrive から `--chunk` 件ずつまとめて取り出す。1 件ずつの `rclone cat` は OneDrive の大きなフォルダで 1 件に数分かかる
+- EDINET の API は呼ばない。ZIP は `edinet_xbrl` が取ったときに残っている
