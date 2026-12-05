@@ -13,28 +13,33 @@ config:
 ---
 flowchart LR
   n0["fx_rates.py"]:::job
-  n1["migrate.py"]:::job
-  n2["ops/rebuild_daily_prices.py"]:::job
-  n3[("daily_prices")]:::ext
-  n4[("fx_rates")]:::ext
-  n5[("monthly_element_sources")]:::ext
-  n6[("monthly_elements")]:::ext
-  n7[("monthly_issuers")]:::ext
-  n8[("monthly_publications")]:::ext
-  n9[("monthly_tables")]:::ext
-  n10[("monthly_values")]:::ext
-  n11[("xbrl_elements")]:::ext
-  n12[("xbrl_financials")]:::ext
-  n0 --> n4
-  n1 --> n5
-  n1 --> n6
-  n1 --> n7
-  n1 --> n8
-  n1 --> n9
-  n1 --> n10
-  n1 --> n11
-  n1 --> n12
-  n2 --> n3
+  n1["lake/tanshin_decisions.py"]:::job
+  n2["migrate.py"]:::job
+  n3["ops/rebuild_daily_prices.py"]:::job
+  n4[("daily_prices")]:::ext
+  n5[("fx_rates")]:::ext
+  n6[("monthly_element_sources")]:::ext
+  n7[("monthly_elements")]:::ext
+  n8[("monthly_issuers")]:::ext
+  n9[("monthly_publications")]:::ext
+  n10[("monthly_tables")]:::ext
+  n11[("monthly_values")]:::ext
+  n12[("xbrl_documents")]:::ext
+  n13[("xbrl_elements")]:::ext
+  n14[("xbrl_filings")]:::ext
+  n15[("xbrl_financials")]:::ext
+  n0 --> n5
+  n1 -.- n12
+  n1 -.- n14
+  n2 --> n6
+  n2 --> n7
+  n2 --> n8
+  n2 --> n9
+  n2 --> n10
+  n2 --> n11
+  n2 --> n13
+  n2 --> n15
+  n3 --> n4
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -44,5 +49,6 @@ flowchart LR
 | バッチ | 書き込み | 読み取りだけ |
 |---|---|---|
 | `jobs/fx_rates.py` | `fx_rates` |  |
+| `jobs/lake/tanshin_decisions.py` |  | `xbrl_documents`, `xbrl_filings` |
 | `jobs/migrate.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_financials` | `stocks` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |

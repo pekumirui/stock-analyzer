@@ -14,6 +14,7 @@ PREFIXES = {
     "intraday": "intraday",
     "edinet": "edinet",
     "briefing": "briefing",
+    "lake": "lake",
 }
 
 
