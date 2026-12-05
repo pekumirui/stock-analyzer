@@ -20,28 +20,30 @@ config:
 flowchart LR
   n0["app"]:::own
   n1["app/api"]:::own
-  n2["app/edinet"]:::own
-  n3["app/lake"]:::own
-  n4["app/market"]:::own
-  n5["app/monthly"]:::own
-  n6["app/supply"]:::own
-  n7["app/xbrl"]:::own
-  n8["vendor"]:::own
+  n2["app/corpus"]:::own
+  n3["app/edinet"]:::own
+  n4["app/lake"]:::own
+  n5["app/market"]:::own
+  n6["app/monthly"]:::own
+  n7["app/supply"]:::own
+  n8["app/xbrl"]:::own
+  n9["vendor"]:::own
   n0 --> n1
-  n0 --> n4
   n0 --> n5
-  n0 --> n7
-  n1 --> n4
+  n0 --> n6
+  n0 --> n8
   n1 --> n5
   n1 --> n6
   n1 --> n7
-  n2 --> n7
+  n1 --> n8
   n2 --> n8
-  n3 --> n7
-  n4 --> n7
-  n7 --> n2
-  n7 --> n4
-  n7 --> n8
+  n3 --> n8
+  n3 --> n9
+  n4 --> n2
+  n5 --> n8
+  n8 --> n3
+  n8 --> n5
+  n8 --> n9
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -56,37 +58,41 @@ config:
   layout: elk
 ---
 flowchart LR
-  n0["app/edinet"]:::ext
-  n1["app/lake"]:::ext
-  n2["app/market"]:::ext
-  n3["app/monthly"]:::ext
-  n4["app/supply"]:::ext
-  n5["app/xbrl"]:::ext
-  n6["jobs"]:::own
-  n7["jobs/edinet"]:::own
-  n8["jobs/lake"]:::own
-  n9["jobs/market"]:::own
-  n10["jobs/monthly"]:::own
-  n11["jobs/ops"]:::own
-  n12["jobs/supply"]:::own
-  n13["jobs/xbrl"]:::own
-  n14["vendor"]:::ext
-  n6 --> n3
-  n7 --> n0
-  n7 --> n2
-  n7 --> n5
-  n7 --> n14
-  n8 --> n1
-  n9 --> n2
-  n9 --> n5
-  n9 --> n10
-  n9 --> n11
-  n10 --> n3
-  n10 --> n5
+  n0["app/corpus"]:::ext
+  n1["app/edinet"]:::ext
+  n2["app/lake"]:::ext
+  n3["app/market"]:::ext
+  n4["app/monthly"]:::ext
+  n5["app/supply"]:::ext
+  n6["app/xbrl"]:::ext
+  n7["jobs"]:::own
+  n8["jobs/corpus"]:::own
+  n9["jobs/edinet"]:::own
+  n10["jobs/lake"]:::own
+  n11["jobs/market"]:::own
+  n12["jobs/monthly"]:::own
+  n13["jobs/ops"]:::own
+  n14["jobs/supply"]:::own
+  n15["jobs/xbrl"]:::own
+  n16["vendor"]:::ext
+  n7 --> n4
+  n8 --> n0
+  n9 --> n1
+  n9 --> n3
+  n9 --> n6
+  n9 --> n16
+  n10 --> n0
+  n10 --> n2
+  n11 --> n3
+  n11 --> n6
+  n11 --> n12
+  n11 --> n13
   n12 --> n4
-  n13 --> n0
-  n13 --> n5
-  n13 --> n14
+  n12 --> n6
+  n14 --> n5
+  n15 --> n1
+  n15 --> n6
+  n15 --> n16
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -166,15 +172,17 @@ flowchart LR
 | `analyzer` | `app`, `app/market` |
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
 | `app/api` | `app`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
+| `app/corpus` | `app`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
-| `app/lake` | `app`, `app/xbrl` |
+| `app/lake` | `app`, `app/corpus` |
 | `app/market` | `app`, `app/xbrl` |
 | `app/monthly` | `app` |
 | `app/supply` | `app` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
 | `jobs` | `app`, `app/monthly` |
+| `jobs/corpus` | `app`, `app/corpus` |
 | `jobs/edinet` | `app`, `app/edinet`, `app/market`, `app/xbrl`, `vendor` |
-| `jobs/lake` | `app`, `app/lake` |
+| `jobs/lake` | `app/corpus`, `app/lake` |
 | `jobs/market` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/monthly`, `jobs/ops` |
 | `jobs/monthly` | `app`, `app/monthly`, `app/xbrl`, `jobs` |
 | `jobs/ops` | `app`, `jobs` |

@@ -1,20 +1,15 @@
 from __future__ import annotations
 
-import html
-import re
-from dataclasses import dataclass
 from datetime import date, datetime
-from html.parser import HTMLParser
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.engine import Engine
 
-from app import lake
+from app import corpus, lake
+from app.corpus import Entry, Source
+from app.corpus import tanshin as corpus_tanshin
 from app.lake.decisions import MODEL, Question, Score, question_set
-from app.models import XbrlDocument, XbrlFiling
-from app.xbrl.documents import load_html
 
 SOURCE = "tanshin_decisions"
 PREAMBLE = "入力は日本の上場会社の決算短信の添付資料（経営成績の概況、今後の見通しなど。表は除いてある）。"
@@ -57,54 +52,9 @@ QUESTION_SET = question_set(QUESTIONS)
 QUESTION_CHARS = sum(len(q.instructions) + sum(map(len, q.criteria)) for q in QUESTIONS)
 
 
-class _Prose(HTMLParser):
-    SKIP = frozenset({"script", "style", "head", "table", "ix:header"})
-    BLOCK = frozenset({"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "section"})
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self._skip = 0
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self.SKIP:
-            self._skip += 1
-        elif tag in self.BLOCK:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in self.SKIP:
-            self._skip = max(0, self._skip - 1)
-        elif tag in self.BLOCK:
-            self.parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        if not self._skip:
-            self.parts.append(data)
-
-
-def prose(raw_html: str) -> str:
-    p = _Prose()
-    p.feed(raw_html)
-    p.close()
-    text = html.unescape("".join(p.parts)).replace("　", " ").replace("\xa0", " ")
-    lines = (re.sub(r"\s+", " ", ln).strip() for ln in text.split("\n"))
-    return "\n".join(ln for ln in lines if ln)
-
-
-@dataclass(frozen=True)
-class Pending:
-    filing_id: int
-    seq: int
-    code: str
-    submitted_at: datetime
-
-    @property
-    def key(self) -> str:
-        return str(self.filing_id)
-
-    def text(self, db: Session) -> str:
-        return prose(load_html(db.get(XbrlDocument, (self.filing_id, self.seq))))
+def pending(engine: Engine, done: set[str], *, since: date | None, limit: int) -> list[Entry]:
+    out = [e for e in corpus.latest(engine, Source.TDNET, corpus_tanshin.SECTION, since=since) if e.doc_id not in done]
+    return out[:limit] if limit else out
 
 
 def scored_keys(now: datetime, root: Path | None = None) -> set[str]:
@@ -113,32 +63,20 @@ def scored_keys(now: datetime, root: Path | None = None) -> set[str]:
     return set(mine["key"])
 
 
-def pending(db: Session, done: set[str], *, since: date | None, limit: int) -> list[Pending]:
-    q = (
-        select(XbrlFiling.id, XbrlDocument.seq, XbrlFiling.code, XbrlFiling.submitted_at)
-        .join(XbrlDocument, XbrlDocument.filing_id == XbrlFiling.id)
-        .where(XbrlDocument.part == "qualitative")
-        .order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())
-    )
-    if since is not None:
-        q = q.where(XbrlFiling.submitted_at >= datetime.combine(since, datetime.min.time()))
-    out = [Pending(*row) for row in db.execute(q) if str(row[0]) not in done]
-    return out[:limit] if limit else out
-
-
-def rows(doc: Pending, scores: dict[str, Score], scored_at: datetime) -> list[dict]:
-    available_at = pd.Timestamp(doc.submitted_at).tz_localize(lake.JST)
+def rows(doc: Entry, scores: dict[str, Score], scored_at: datetime) -> list[dict]:
     return [
         {
             "code": doc.code,
-            "key": doc.key,
-            "available_at": available_at,
+            "key": doc.doc_id,
+            "available_at": pd.Timestamp(doc.available_at),
             "scored_at": pd.Timestamp(scored_at),
             "model": MODEL,
             "question_set": QUESTION_SET,
             "question": q.key,
             "value": scores[q.key].value,
             "confidence": scores[q.key].confidence,
+            "probabilities": list(scores[q.key].probabilities),
+            "input_sha256": doc.sha256,
         }
         for q in QUESTIONS
     ]
