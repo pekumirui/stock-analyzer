@@ -1,5 +1,6 @@
 from bisect import bisect_right
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
@@ -8,9 +9,35 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..market.analytics import is_after_close
 from ..models import DailyPrice, EarningsEvent, Stock, Topix
+from .shape import Shape
 
 
 router = APIRouter()
+
+
+class EarningsPerfRow(Shape):
+    code: str
+    name: str
+    market: str | None
+    sector33: str | None
+    disclosed_date: str
+    disclosed_time: str | None
+    session: Literal["after", "intraday"]
+    base_date: str | None
+    base_price: float | None
+    return_to_next: float | None
+    alpha_to_next: float | None
+    next_disclosed_date: str | None
+    end_date: str | None
+    bdays: int | None
+    rank: int
+
+
+class EarningsPerf(Shape):
+    months: list[str]
+    month: str | None
+    as_of: str | None
+    rows: list[EarningsPerfRow]
 
 MONTHS_LIMIT = 36
 
@@ -24,7 +51,7 @@ def _month_ok(s: str) -> bool:
     return len(y) == 4 and len(m) == 2
 
 
-@router.get("/ranking/earnings-perf")
+@router.get("/ranking/earnings-perf", response_model=EarningsPerf, response_model_exclude_unset=True)
 def earnings_perf(month: str | None = None, db: Session = Depends(get_session)):
     """その期の最初の決算短信（earnings_events.is_first。日次バッチが入れる）だけを並べる。
 

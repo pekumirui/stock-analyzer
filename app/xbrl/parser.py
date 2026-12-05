@@ -385,8 +385,16 @@ def _collect_labels(parser: Parser, wanted: set[tuple[str, str]]) -> LabelSlots:
     return labels
 
 
+AUDIT_PARTS = {"auditdoc", "audit"}
+
+
+def _is_audit(path: Path) -> bool:
+    return bool({p.lower() for p in path.parts} & AUDIT_PARTS)
+
+
 def find_manifest(root: Path) -> Path | None:
     hits = list(root.rglob("*manifest*.xml")) + list(root.rglob("*Manifest*.xml"))
+    hits = [p for p in hits if not _is_audit(p.relative_to(root))]
     return hits[0] if hits else None
 
 
@@ -404,14 +412,13 @@ def union_ixbrl_files(*groups: list[Path]) -> list[Path]:
 
 
 def find_ixbrl_files(root: Path) -> list[Path]:
-    skipped_parts = {"auditdoc", "audit"}
     found: list[Path] = []
     summary_first: list[Path] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
         parts = {p.lower() for p in path.parts}
-        if parts & skipped_parts:
+        if parts & AUDIT_PARTS:
             continue
         if not looks_like_ixbrl(path):
             continue

@@ -17,6 +17,7 @@
 | [画面の一覧・画面が呼ぶ API](SCREENS.md) | 自動生成 |
 | [画面仕様の共通規則](screen/SPEC.md) | 手書き |
 | [API の応答と規約](screen/api.md) | 手書き |
+| [API の応答の形](screen/gen/api.md) | 自動生成 |
 | [決算速報](screen/earnings.md) | 手書き |
 | [銘柄](screen/stock.md) | 手書き |
 | [ランキング](screen/ranking.md) ・ [PTS](screen/pts.md) | 手書き |
@@ -38,6 +39,7 @@
 |---|---|
 | [ジョブの一覧・1 日の時刻表・ジョブ間の依存](JOBS.md) | 自動生成 |
 | [MCP のツール](jobs/gen/mcp.md) | 自動生成 |
+| [設定と定数（環境変数・既定値）](SETTINGS.md) | 自動生成 |
 | [株価・決算の取込規則](jobs/market.md) | 手書き |
 | [月次の取込規則](jobs/monthly.md) ・ [月次の行名](jobs/monthly_labels.md) | 手書き |
 | [サプライの取込規則](jobs/supply.md) | 手書き |

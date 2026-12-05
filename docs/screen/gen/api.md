@@ -1,0 +1,1892 @@
+# API の応答
+
+各 API が 200 で返す JSON の形。FastAPI の OpenAPI（ルートの `response_model`）から `python -m tools.screen.render` が作る。応答の型が無い JSON のルートは `tests/nonfunctional/test_api_responses.py` が落とす。
+
+- null: 値が null になりうる。省略: キーそのものが無いことがある
+- API ごとに応答の一番外の型の表を載せる。型の欄の名前は下の「型」の表へのリンク
+- 決算速報の一覧・大量保有の保有者・財務 3 表・株価・TOPIX は、作った本文をそのまま返す。型は形を書くだけで、FastAPI は確かめない
+
+## API
+
+### GET /api/chart/{code}
+
+応答: [Chart](#chart)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `t` | string の配列 |  |  |
+| `o` | number の配列 |  |  |
+| `h` | number の配列 |  |  |
+| `l` | number の配列 |  |  |
+| `c` | number の配列 |  |  |
+| `v` | integer の配列 |  |  |
+| `tv` | integer の配列 |  |  |
+| `mc` | integer / null の配列 |  |  |
+| `earnings_dates` | string の配列 |  |  |
+| `monthly_publications` | [PublicationMark](#publicationmark) の配列 |  |  |
+| `fund` | [ChartFund](#chartfund) |  |  |
+
+### GET /api/earnings
+
+応答: [EarningsDay](#earningsday)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `actual` / `scheduled` / `mixed` |  |  |
+| `actuals` | [EarningsDayActual](#earningsdayactual) の配列 |  |  |
+| `scheduled` | [EarningsDayScheduled](#earningsdayscheduled) の配列 |  |  |
+| `ready` | `false` |  | ○ |
+
+### GET /api/earnings-performance/{code}
+
+応答: [EarningsPerformance](#earningsperformance) の配列
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `disclosed_date` | string |  |  |
+| `return_1d` | number | ○ |  |
+| `alpha_1d` | number | ○ |  |
+| `return_5d` | number | ○ |  |
+| `alpha_5d` | number | ○ |  |
+| `return_20d` | number | ○ |  |
+| `alpha_20d` | number | ○ |  |
+| `return_60d` | number | ○ |  |
+| `alpha_60d` | number | ○ |  |
+| `return_to_date` | number | ○ |  |
+| `alpha_to_date` | number | ○ |  |
+
+### GET /api/earnings/calendar
+
+応答: [EarningsCalendarDay](#earningscalendarday) の辞書
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `actual` / `scheduled` / `mixed` |  |  |
+| `n` | integer |  |  |
+| `pending` | integer |  | ○ |
+
+### GET /api/earnings/detail/{code}
+
+応答: [EarningsDetail](#earningsdetail)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `disclosure_no` | string |  |  |
+| `disclosed_date` | string |  |  |
+| `disclosed_time` | string | ○ |  |
+| `period` | string | ○ |  |
+| `fiscal_year_end` | string | ○ |  |
+| `unit` | `yen` |  |  |
+| `metrics` | `net_sales` / `gross_profit` / `operating_profit` / `ordinary_profit` / `profit` / `eps` の配列 |  |  |
+| `progress` | [EarningsProgressRow](#earningsprogressrow) の配列 |  |  |
+| `label` | string |  |  |
+| `cumulative` | [EarningsCumulativeRow](#earningscumulativerow) の配列 |  |  |
+| `quarterly` | [EarningsQuarterlyRow](#earningsquarterlyrow) の配列 |  |  |
+| `notes` | [EarningsDetailNotes](#earningsdetailnotes) |  |  |
+| `revisions` | [EarningsRevisionRow](#earningsrevisionrow) の配列 |  |  |
+| `revision_source` | `jquants` / `xbrl` |  |  |
+
+### GET /api/holders/activity
+
+応答: [HolderActivity](#holderactivity)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `items` | [HoldingMove](#holdingmove) の配列 |  |  |
+| `file_date` | string | ○ |  |
+| `q` | string |  |  |
+| `has_more` | boolean |  |  |
+
+### GET /api/holders/search
+
+応答: [HolderSearch](#holdersearch)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `q` | string |  |  |
+| `results` | [HolderHit](#holderhit) の配列 |  |  |
+
+### GET /api/holders/{edinet}
+
+応答: [HolderPage](#holderpage)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `edinet_code` | string |  |  |
+| `name` | string |  |  |
+| `holdings` | [Holding](#holding) の配列 |  |  |
+| `activity` | [HoldingMove](#holdingmove) の配列 |  |  |
+
+### GET /api/pts
+
+応答: [Pts](#pts)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `ranking` | `night_up` / `night_down` / `night_volume` |  |  |
+| `date` | string | ○ |  |
+| `snapshots` | [PtsSnapshotTime](#ptssnapshottime) の配列 |  |  |
+| `fetched_at` | string | ○ |  |
+| `as_of` | string | ○ |  |
+| `rows` | [PtsRow](#ptsrow) の配列 |  |  |
+| `summary` | [PtsSummary](#ptssummary) | ○ |  |
+
+### GET /api/ranking/earnings-perf
+
+応答: [EarningsPerf](#earningsperf)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `months` | string の配列 |  |  |
+| `month` | string | ○ |  |
+| `as_of` | string | ○ |  |
+| `rows` | [EarningsPerfRow](#earningsperfrow) の配列 |  |  |
+
+### GET /api/screener
+
+応答: [Screener](#screener) / 空の配列
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string |  |  |
+| `results` | [ScreenerRow](#screenerrow) の配列 |  |  |
+
+### GET /api/stock/{code}/decks
+
+応答: [Decks](#decks)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `decks` | [Deck](#deck) の配列 |  |  |
+
+### GET /api/stock/{code}/decks/{key}
+
+応答: [DeckDetail](#deckdetail)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `document` | [DeckHead](#deckhead) |  |  |
+| `extract` | [DeckExtract](#deckextract) | ○ |  |
+| `pages` | [DeckPage](#deckpage) の配列 |  |  |
+
+### GET /api/stock/{code}/filings
+
+応答: [StockFilings](#stockfilings)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `filings` | [StockFilingXbrl](#stockfilingxbrl) / [StockFilingPdf](#stockfilingpdf) の配列 |  |  |
+
+### GET /api/stock/{code}/financials
+
+応答: [StockFinancials](#stockfinancials) / [StockFinancialsNone](#stockfinancialsnone)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `statement` | `BS` / `PL` / `CF` |  |  |
+| `cumulative` | boolean |  |  |
+| `unit` | `JPY` |  |  |
+| `consolidated` | boolean | ○ |  |
+| `basis` | `連結` / `個別` / `連結・個別` |  |  |
+| `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
+| `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
+| `earlier` | [StockFinancialTable](#stockfinancialtable) の配列 |  |  |
+| `empty` | null | ○ |  |
+| `chart` | [StockFinancialChart](#stockfinancialchart) |  |  |
+
+### GET /api/stock/{code}/holders
+
+応答: [StockHolders](#stockholders)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `large_holders` | [StockLargeHolder](#stocklargeholder) の配列 |  |  |
+| `treasury` | [StockTreasury](#stocktreasury) | ○ |  |
+
+### GET /api/stock/{code}/overview
+
+応答: [StockOverview](#stockoverview)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `quote` | [StockQuote](#stockquote) | ○ |  |
+| `next_earnings` | [StockNextEarnings](#stocknextearnings) | ○ |  |
+| `metrics` | [StockMetrics](#stockmetrics) |  |  |
+
+### GET /api/stock/{code}/regions
+
+応答: [StockRegions](#stockregions)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `consolidated` | boolean |  |  |
+| `periods` | [StockRegionPeriod](#stockregionperiod) の配列 |  |  |
+| `regions` | [StockRegion](#stockregion) の配列 |  |  |
+| `overseas` | [StockRegionOverseas](#stockregionoverseas) |  |  |
+| `total` | [StockRegionTotal](#stockregiontotal) |  |  |
+
+### GET /api/stock/{code}/segments
+
+応答: [StockSegments](#stocksegments)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `view` | `annual` / `quarterly` |  |  |
+| `consolidated` | boolean |  |  |
+| `other_view_available` | boolean |  |  |
+| `item_labels` | [StockSegmentItemLabels](#stocksegmentitemlabels) |  |  |
+| `periods` | [StockSegmentPeriod](#stocksegmentperiod) の配列 |  |  |
+| `segments` | [StockSegment](#stocksegment) の配列 |  |  |
+
+### GET /api/stocks/search
+
+応答: [StockHit](#stockhit) の配列
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+
+### GET /api/supply/companies
+
+応答: [SupplyCompanies](#supplycompanies)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `sources` | [SupplySource](#supplysource) の辞書 |  |  |
+| `companies` | [SupplyCompany](#supplycompany) の配列 |  |  |
+| `makes` | [SupplyMake](#supplymake) の配列 |  |  |
+| `capacities` | [SupplyCapacity](#supplycapacity) の配列 |  |  |
+| `trade` | [SupplyTrade](#supplytrade) の配列 |  |  |
+
+### GET /api/supply/countries/{material_id}
+
+応答: [MaterialCountries](#materialcountries)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `material_id` | string |  |  |
+| `flow` | `import` / `export` |  |  |
+| `unit` | string | ○ |  |
+| `from` | string | ○ |  |
+| `to` | string | ○ |  |
+| `sokuho` | boolean |  |  |
+| `total` | number |  |  |
+| `countries` | [TradeCountry](#tradecountry) の配列 |  |  |
+
+### GET /api/supply/graph
+
+応答: [SupplyGraph](#supplygraph)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `materials` | [Material](#material) の配列 |  |  |
+| `flows` | [string, string] の配列 |  |  |
+| `returns` | [string, string] の配列 |  |  |
+
+### GET /api/supply/monthly/{material_id}
+
+応答: [MaterialMonthlySeries](#materialmonthlyseries)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `material_id` | string |  |  |
+| `series` | [MaterialSeries](#materialseries) の配列 |  |  |
+
+### GET /api/topix
+
+応答: [TopixSeries](#topixseries)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `t` | string の配列 |  |  |
+| `c` | number の配列 |  |  |
+
+### GET /api/v1/tables
+
+応答: [MonthlyTableListItem](#monthlytablelistitem) の配列
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `years` | integer の配列 |  |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `industry` | string |  |  |
+| `last_ingested_at` | string | ○ |  |
+| `is_new` | boolean |  |  |
+| `ingested_today` | boolean |  |  |
+| `all_store_yoy` | number | ○ |  |
+| `existing_store_yoy` | number | ○ |  |
+| `latest_publication` | [PublicationMark](#publicationmark) | ○ |  |
+
+### GET /api/v1/tables/publications
+
+応答: [MonthlyPublicationPage](#monthlypublicationpage)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rows` | [MonthlyPublicationRow](#monthlypublicationrow) の配列 |  |  |
+| `limit` | integer |  |  |
+| `offset` | integer |  |  |
+| `total` | integer |  |  |
+| `next_offset` | integer | ○ |  |
+
+### PUT /api/v1/tables/publications/{code}/{year}/{month}
+
+応答: [MonthlyPublicationPut](#monthlypublicationput)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `month` | integer |  |  |
+| `published_on` | string | ○ |  |
+| `published_time` | string | ○ |  |
+| `basis` | `tdnet` / `ir_page` / `first_seen` / `unknown` |  |  |
+| `confidence` | `exact` / `estimated` / `unknown` |  |  |
+| `unknown_reason` | string | ○ |  |
+| `source_ref` | string | ○ |  |
+| `status` | `inserted` / `updated` / `kept` |  |  |
+
+### GET /api/v1/tables/{code}
+
+応答: [MonthlyTableYears](#monthlytableyears)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `years` | integer の配列 |  |  |
+
+### PUT /api/v1/tables/{code}/industry
+
+応答: [MonthlyIndustry](#monthlyindustry)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `industry` | string |  |  |
+
+### POST /api/v1/tables/{code}/ingest
+
+応答: [MonthlyIngestResult](#monthlyingestresult)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `fy_end_month` | integer |  |  |
+| `layout` | `calendar` / `fiscal` / `partial` |  |  |
+| `as_of` | string |  |  |
+| `mapping` | integer の辞書 / [MonthlyIngestColumn](#monthlyingestcolumn) の配列 |  |  |
+| `updated` | [MonthlyIngestUpdated](#monthlyingestupdated) の配列 |  |  |
+| `dry_run` | boolean | ○ | ○ |
+
+### GET /api/v1/tables/{code}/{year}
+
+応答: [MonthlyTableYear](#monthlytableyear)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `elements` | [MonthlyTableRow](#monthlytablerow) の配列 |  |  |
+| `tree` | [MonthlyTreeNode](#monthlytreenode) の配列 |  |  |
+| `tree_metrics` | string の配列 |  |  |
+| `tree_metric_parent` | string の辞書 | ○ | ○ |
+| `tree_auto` | boolean | ○ | ○ |
+
+### GET /api/v1/tables/{code}/{year}/doc
+
+応答: [MonthlyDoc](#monthlydoc)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `version` | string |  |  |
+| `elements` | [MonthlyDocRow](#monthlydocrow) の配列 |  |  |
+
+### PUT /api/v1/tables/{code}/{year}/doc
+
+応答: [MonthlyDocPut](#monthlydocput)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `dry_run` | boolean |  |  |
+| `changes` | [MonthlyDocChanges](#monthlydocchanges) |  |  |
+| `warnings` | [MonthlyDocWarning](#monthlydocwarning) の配列 |  |  |
+| `version` | string | ○ | ○ |
+
+### DELETE /api/v1/tables/{code}/{year}/elements
+
+応答: [MonthlyElementDeleted](#monthlyelementdeleted)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `deleted` | boolean |  |  |
+
+### POST /api/v1/tables/{code}/{year}/elements
+
+応答: [MonthlyElementPost](#monthlyelementpost)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `unit` | `number` / `yoy_index` |  |  |
+| `created` | boolean |  |  |
+
+### PUT /api/v1/tables/{code}/{year}/elements
+
+応答: [MonthlyElementPut](#monthlyelementput)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `unit` | `number` / `yoy_index` |  |  |
+
+### PUT /api/v1/tables/{code}/{year}/values
+
+応答: [MonthlyValuesUpdated](#monthlyvaluesupdated)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `updated` | integer の配列 |  |  |
+
+### PUT /api/v1/tables/{code}/{year}/values/batch
+
+応答: [MonthlyValuesUpdated](#monthlyvaluesupdated)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `updated` | integer の配列 |  |  |
+
+### GET /static/ir_monthly_codes.json
+
+応答: [IrMonthlyCodes](#irmonthlycodes)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `codes` | string の配列 |  |  |
+
+## 型
+
+### Chart
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `t` | string の配列 |  |  |
+| `o` | number の配列 |  |  |
+| `h` | number の配列 |  |  |
+| `l` | number の配列 |  |  |
+| `c` | number の配列 |  |  |
+| `v` | integer の配列 |  |  |
+| `tv` | integer の配列 |  |  |
+| `mc` | integer / null の配列 |  |  |
+| `earnings_dates` | string の配列 |  |  |
+| `monthly_publications` | [PublicationMark](#publicationmark) の配列 |  |  |
+| `fund` | [ChartFund](#chartfund) |  |  |
+
+### ChartFund
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `t` | string の配列 |  |  |
+| `eps` | number / null の配列 |  |  |
+| `op_q` | number / null の配列 |  |  |
+| `op_ttm` | number / null の配列 |  |  |
+
+### Deck
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `pubdate` | string |  |  |
+| `title` | string |  |  |
+| `url` | string | ○ |  |
+| `status` | `submitted` / `done` / `failed` | ○ |  |
+| `pages` | integer | ○ |  |
+| `facts` | integer | ○ |  |
+
+### DeckDetail
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `document` | [DeckHead](#deckhead) |  |  |
+| `extract` | [DeckExtract](#deckextract) | ○ |  |
+| `pages` | [DeckPage](#deckpage) の配列 |  |  |
+
+### DeckExtract
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `model` | string |  |  |
+| `prompt_version` | string |  |  |
+| `pages` | integer | ○ |  |
+| `llm_pages` | integer | ○ |  |
+| `facts` | integer | ○ |  |
+| `verified` | integer | ○ |  |
+| `sum_checks` | integer | ○ |  |
+| `sum_mismatch` | integer | ○ |  |
+| `extracted_at` | string | ○ |  |
+
+### DeckHead
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `pubdate` | string |  |  |
+| `title` | string |  |  |
+| `url` | string | ○ |  |
+| `status` | `submitted` / `done` / `failed` | ○ |  |
+
+### DeckPage
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `page` | integer |  |  |
+| `kind` | `divider` / `disclaimer` / `chart_or_table` / `table_or_text` / `text` |  |  |
+| `title` | string | ○ |  |
+| `summary` | string | ○ |  |
+| `tables` | オブジェクト の配列 |  |  |
+| `error` | string | ○ |  |
+| `unverified` | integer |  |  |
+| `mismatch` | integer |  |  |
+
+### Decks
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `decks` | [Deck](#deck) の配列 |  |  |
+
+### EarningsCalendarDay
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `actual` / `scheduled` / `mixed` |  |  |
+| `n` | integer |  |  |
+| `pending` | integer |  | ○ |
+
+### EarningsCumulativeRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `label` | string |  |  |
+| `range` | string |  |  |
+| `kind` | `actual` / `actual_current` / `forecast_h` / `forecast_fy` / `actual_fy_prev` |  |  |
+| `fiscal_year_end` | string |  |  |
+| `period` | string | ○ |  |
+| `disclosed_date` | string |  |  |
+| `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` / `FOREIGN` | ○ |  |
+| `irregular` | boolean |  |  |
+| `values` | [EarningsCumulativeValues](#earningscumulativevalues) |  |  |
+| `growth` | [EarningsGrowth](#earningsgrowth) | ○ |  |
+
+### EarningsCumulativeValues
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | number | ○ |  |
+| `gross_profit` | number | ○ | ○ |
+| `operating_profit` | number | ○ |  |
+| `ordinary_profit` | number | ○ |  |
+| `profit` | number | ○ |  |
+| `eps` | number | ○ |  |
+
+### EarningsDay
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `actual` / `scheduled` / `mixed` |  |  |
+| `actuals` | [EarningsDayActual](#earningsdayactual) の配列 |  |  |
+| `scheduled` | [EarningsDayScheduled](#earningsdayscheduled) の配列 |  |  |
+| `ready` | `false` |  | ○ |
+
+### EarningsDayActual
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `restated` | boolean |  |  |
+| `forecast_revision` | [EarningsForecastRevision](#earningsforecastrevision) | ○ |  |
+| `disclosure_no` | string |  |  |
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `disclosed_time` | string | ○ |  |
+| `period` | string | ○ |  |
+| `fiscal_year_end` | string | ○ |  |
+| `fy_label` | string |  |  |
+| `qoq` | [EarningsGrowth](#earningsgrowth) | ○ |  |
+| `yoy` | [EarningsGrowth](#earningsgrowth) | ○ |  |
+| `single` | [EarningsMetrics](#earningsmetrics) | ○ |  |
+| `cumulative` | [EarningsMetrics](#earningsmetrics) |  |  |
+| `forecast_fy` | [EarningsForecastFy](#earningsforecastfy) |  |  |
+| `progress` | [EarningsListProgress](#earningslistprogress) | ○ |  |
+| `sector33` | string | ○ |  |
+| `pts` | [EarningsPts](#earningspts) | ○ |  |
+
+### EarningsDayScheduled
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string |  |  |
+| `periods` | [EarningsSchedulePeriod](#earningsscheduleperiod) の配列 |  |  |
+| `sector33` | string | ○ |  |
+| `latest` | [EarningsLatest](#earningslatest) | ○ |  |
+| `pts` | [EarningsPts](#earningspts) | ○ |  |
+
+### EarningsDetail
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `disclosure_no` | string |  |  |
+| `disclosed_date` | string |  |  |
+| `disclosed_time` | string | ○ |  |
+| `period` | string | ○ |  |
+| `fiscal_year_end` | string | ○ |  |
+| `unit` | `yen` |  |  |
+| `metrics` | `net_sales` / `gross_profit` / `operating_profit` / `ordinary_profit` / `profit` / `eps` の配列 |  |  |
+| `progress` | [EarningsProgressRow](#earningsprogressrow) の配列 |  |  |
+| `label` | string |  |  |
+| `cumulative` | [EarningsCumulativeRow](#earningscumulativerow) の配列 |  |  |
+| `quarterly` | [EarningsQuarterlyRow](#earningsquarterlyrow) の配列 |  |  |
+| `notes` | [EarningsDetailNotes](#earningsdetailnotes) |  |  |
+| `revisions` | [EarningsRevisionRow](#earningsrevisionrow) の配列 |  |  |
+| `revision_source` | `jquants` / `xbrl` |  |  |
+
+### EarningsDetailNotes
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `no_ordinary` | boolean |  |  |
+| `single_unavailable` | boolean |  |  |
+| `half_forecast` | `given` / `unknown` / `fy_only` / `none` | ○ |  |
+
+### EarningsForecastFy
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | number | ○ |  |
+| `gross_profit` | null | ○ |  |
+| `operating_profit` | number | ○ |  |
+| `ordinary_profit` | number | ○ |  |
+| `profit` | number | ○ |  |
+| `eps` | number | ○ |  |
+
+### EarningsForecastRevision
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `direction` | `up` / `down` |  |  |
+| `pct` | number |  |  |
+
+### EarningsForecastValues
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | number | ○ |  |
+| `operating_profit` | number | ○ |  |
+| `ordinary_profit` | number | ○ |  |
+| `profit` | number | ○ |  |
+| `eps` | number | ○ |  |
+
+### EarningsGrowth
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | [EarningsGrowthCell](#earningsgrowthcell) |  |  |
+| `gross_profit` | [EarningsGrowthCell](#earningsgrowthcell) |  |  |
+| `operating_profit` | [EarningsGrowthCell](#earningsgrowthcell) |  |  |
+| `ordinary_profit` | [EarningsGrowthCell](#earningsgrowthcell) |  |  |
+| `profit` | [EarningsGrowthCell](#earningsgrowthcell) |  |  |
+| `eps` | [EarningsGrowthCell](#earningsgrowthcell) |  |  |
+
+### EarningsGrowthCell
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `pct` | number | ○ |  |
+| `state` | `up` / `down` / `turn_loss` / `turn_profit` / `loss` / `na` |  |  |
+
+### EarningsLatest
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `disclosure_no` | string |  |  |
+| `period` | string | ○ |  |
+| `fiscal_year_end` | string | ○ |  |
+| `fy_label` | string |  |  |
+| `qoq` | [EarningsGrowth](#earningsgrowth) | ○ |  |
+| `yoy` | [EarningsGrowth](#earningsgrowth) | ○ |  |
+| `single` | [EarningsMetrics](#earningsmetrics) | ○ |  |
+| `cumulative` | [EarningsMetrics](#earningsmetrics) |  |  |
+| `forecast_fy` | [EarningsForecastFy](#earningsforecastfy) |  |  |
+| `progress` | [EarningsListProgress](#earningslistprogress) | ○ |  |
+
+### EarningsListProgress
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `cur` | [EarningsProgressPct](#earningsprogresspct) |  |  |
+| `prev` | [EarningsProgressPct](#earningsprogresspct) | ○ |  |
+
+### EarningsMetrics
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | number | ○ |  |
+| `gross_profit` | number | ○ |  |
+| `operating_profit` | number | ○ |  |
+| `ordinary_profit` | number | ○ |  |
+| `profit` | number | ○ |  |
+| `eps` | number | ○ |  |
+
+### EarningsPerf
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `months` | string の配列 |  |  |
+| `month` | string | ○ |  |
+| `as_of` | string | ○ |  |
+| `rows` | [EarningsPerfRow](#earningsperfrow) の配列 |  |  |
+
+### EarningsPerfRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string |  |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `disclosed_date` | string |  |  |
+| `disclosed_time` | string | ○ |  |
+| `session` | `after` / `intraday` |  |  |
+| `base_date` | string | ○ |  |
+| `base_price` | number | ○ |  |
+| `return_to_next` | number | ○ |  |
+| `alpha_to_next` | number | ○ |  |
+| `next_disclosed_date` | string | ○ |  |
+| `end_date` | string | ○ |  |
+| `bdays` | integer | ○ |  |
+| `rank` | integer |  |  |
+
+### EarningsPerformance
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `disclosed_date` | string |  |  |
+| `return_1d` | number | ○ |  |
+| `alpha_1d` | number | ○ |  |
+| `return_5d` | number | ○ |  |
+| `alpha_5d` | number | ○ |  |
+| `return_20d` | number | ○ |  |
+| `alpha_20d` | number | ○ |  |
+| `return_60d` | number | ○ |  |
+| `alpha_60d` | number | ○ |  |
+| `return_to_date` | number | ○ |  |
+| `alpha_to_date` | number | ○ |  |
+
+### EarningsProgressPct
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | number | ○ |  |
+| `operating_profit` | number | ○ |  |
+| `ordinary_profit` | number | ○ |  |
+| `profit` | number | ○ |  |
+| `eps` | number | ○ |  |
+
+### EarningsProgressRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `label` | string |  |  |
+| `range` | string |  |  |
+| `kind` | `actual` / `actual_current` |  |  |
+| `fiscal_year_end` | string |  |  |
+| `period` | `1Q` / `2Q` / `3Q` |  |  |
+| `disclosed_date` | string |  |  |
+| `accounting_standard` | null | ○ |  |
+| `irregular` | `false` |  |  |
+| `values` | [EarningsMetrics](#earningsmetrics) |  |  |
+| `growth` | null | ○ |  |
+| `base` | [EarningsMetrics](#earningsmetrics) | ○ |  |
+| `progress` | [EarningsProgressPct](#earningsprogresspct) | ○ |  |
+
+### EarningsPts
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `price` | number | ○ |  |
+| `chg_pct` | number | ○ |  |
+| `base_close` | number | ○ |  |
+| `as_of` | string | ○ |  |
+
+### EarningsQuarterlyRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `label` | string |  |  |
+| `range` | string |  |  |
+| `kind` | `single` |  |  |
+| `fiscal_year_end` | string |  |  |
+| `period` | `1Q` / `2Q` / `3Q` / `4Q` / `FY` |  |  |
+| `disclosed_date` | string |  |  |
+| `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` / `FOREIGN` | ○ |  |
+| `irregular` | boolean |  |  |
+| `values` | [EarningsMetrics](#earningsmetrics) |  |  |
+| `growth` | [EarningsGrowth](#earningsgrowth) | ○ |  |
+
+### EarningsRevisionCell
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `pct` | number | ○ |  |
+| `state` | `up` / `down` / `flat` / `turn_loss` / `turn_profit` / `loss` / `na` |  |  |
+
+### EarningsRevisionGrowth
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | [EarningsRevisionCell](#earningsrevisioncell) |  |  |
+| `operating_profit` | [EarningsRevisionCell](#earningsrevisioncell) |  |  |
+| `ordinary_profit` | [EarningsRevisionCell](#earningsrevisioncell) |  |  |
+| `profit` | [EarningsRevisionCell](#earningsrevisioncell) |  |  |
+| `eps` | [EarningsRevisionCell](#earningsrevisioncell) |  |  |
+
+### EarningsRevisionRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `label` | string |  |  |
+| `range` | string |  |  |
+| `kind` | `forecast_withdrawn` / `forecast_initial` / `forecast` / `forecast_revised` / `actual_fy` |  |  |
+| `fiscal_year_end` | string |  |  |
+| `period` | null | ○ |  |
+| `disclosed_date` | string |  |  |
+| `values` | [EarningsForecastValues](#earningsforecastvalues) |  |  |
+| `growth` | [EarningsRevisionGrowth](#earningsrevisiongrowth) | ○ |  |
+
+### EarningsSchedulePeriod
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `fq` | `1Q` / `2Q` / `3Q` / `FY` |  |  |
+| `fye` | string |  |  |
+| `label` | string |  |  |
+
+### HolderActivity
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `items` | [HoldingMove](#holdingmove) の配列 |  |  |
+| `file_date` | string | ○ |  |
+| `q` | string |  |  |
+| `has_more` | boolean |  |  |
+
+### HolderHit
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `edinet_code` | string |  |  |
+| `name` | string |  |  |
+
+### HolderPage
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `edinet_code` | string |  |  |
+| `name` | string |  |  |
+| `holdings` | [Holding](#holding) の配列 |  |  |
+| `activity` | [HoldingMove](#holdingmove) の配列 |  |  |
+
+### HolderSearch
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `q` | string |  |  |
+| `results` | [HolderHit](#holderhit) の配列 |  |  |
+
+### Holding
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string | ○ |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `shares_held` | integer | ○ |  |
+| `holding_ratio` | number | ○ |  |
+| `holding_ratio_prev` | number | ○ |  |
+| `obligation_date` | string | ○ |  |
+| `file_date` | string | ○ |  |
+| `purpose` | string | ○ |  |
+| `price` | number | ○ |  |
+| `price_date` | string | ○ |  |
+| `market_value` | number | ○ |  |
+| `avg_cost` | number | ○ |  |
+| `unrealized` | number | ○ |  |
+| `history` | [HoldingPoint](#holdingpoint) の配列 |  |  |
+
+### HoldingMove
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `below` / `new` / `buy` / `sell` |  |  |
+| `edinet_code` | string | ○ |  |
+| `holder_name` | string | ○ |  |
+| `code` | string | ○ |  |
+| `issuer_name` | string | ○ |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `obligation_date` | string | ○ |  |
+| `file_date` | string | ○ |  |
+| `holding_ratio` | number | ○ |  |
+| `holding_ratio_prev` | number | ○ |  |
+| `shares_held` | integer | ○ |  |
+
+### HoldingPoint
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string | ○ |  |
+| `shares` | integer | ○ |  |
+| `ratio` | number | ○ |  |
+| `file_date` | string | ○ |  |
+
+### IrMonthlyCodes
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `codes` | string の配列 |  |  |
+
+### Material
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `name` | string |  |  |
+| `kind` | `raw` / `mid` / `prod` / `recycled` |  |  |
+| `note` | string | ○ |  |
+
+### MaterialCountries
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `material_id` | string |  |  |
+| `flow` | `import` / `export` |  |  |
+| `unit` | string | ○ |  |
+| `from` | string | ○ |  |
+| `to` | string | ○ |  |
+| `sokuho` | boolean |  |  |
+| `total` | number |  |  |
+| `countries` | [TradeCountry](#tradecountry) の配列 |  |  |
+
+### MaterialMonthlySeries
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `material_id` | string |  |  |
+| `series` | [MaterialSeries](#materialseries) の配列 |  |  |
+
+### MaterialSeries
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `metric` | string |  |  |
+| `unit` | string |  |  |
+| `sources` | string の配列 |  |  |
+| `points` | [string, number, integer] の配列 |  |  |
+
+### MonthlyDoc
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `version` | string |  |  |
+| `elements` | [MonthlyDocRow](#monthlydocrow) の配列 |  |  |
+
+### MonthlyDocCells
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `set` | integer |  |  |
+| `cleared` | integer |  |  |
+
+### MonthlyDocChanges
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `renamed` | [MonthlyDocRenamed](#monthlydocrenamed) の配列 |  |  |
+| `created` | [MonthlyDocCreated](#monthlydoccreated) の配列 |  |  |
+| `deleted` | [MonthlyDocDeleted](#monthlydocdeleted) の配列 |  |  |
+| `unit_changed` | [MonthlyDocUnitChanged](#monthlydocunitchanged) の配列 |  |  |
+| `cells` | [MonthlyDocCells](#monthlydoccells) |  |  |
+
+### MonthlyDocCreated
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `element` | string |  |  |
+| `unit` | `number` / `yoy_index` |  |  |
+
+### MonthlyDocDeleted
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `element` | string |  |  |
+| `cells` | integer |  |  |
+
+### MonthlyDocPut
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `dry_run` | boolean |  |  |
+| `changes` | [MonthlyDocChanges](#monthlydocchanges) |  |  |
+| `warnings` | [MonthlyDocWarning](#monthlydocwarning) の配列 |  |  |
+| `version` | string | ○ | ○ |
+
+### MonthlyDocRenamed
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `was` | string |  |  |
+| `element` | string |  |  |
+| `cells` | integer |  |  |
+
+### MonthlyDocRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `element` | string |  |  |
+| `unit` | `number` / `yoy_index` |  |  |
+| `values` | number / null の辞書 |  |  |
+| `tree` | string の配列 | ○ | ○ |
+
+### MonthlyDocUnitChanged
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `element` | string |  |  |
+| `from` | `number` / `yoy_index` |  |  |
+| `to` | `number` / `yoy_index` |  |  |
+
+### MonthlyDocWarning
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | `NOT_IN_TREE` |  |  |
+| `elements` | string の配列 |  |  |
+| `message` | string |  |  |
+
+### MonthlyElementDeleted
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `deleted` | boolean |  |  |
+
+### MonthlyElementPost
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `unit` | `number` / `yoy_index` |  |  |
+| `created` | boolean |  |  |
+
+### MonthlyElementPut
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `unit` | `number` / `yoy_index` |  |  |
+
+### MonthlyIndustry
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `industry` | string |  |  |
+
+### MonthlyIngestColumn
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `month` | integer |  |  |
+| `year` | integer |  |  |
+
+### MonthlyIngestResult
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `fy_end_month` | integer |  |  |
+| `layout` | `calendar` / `fiscal` / `partial` |  |  |
+| `as_of` | string |  |  |
+| `mapping` | integer の辞書 / [MonthlyIngestColumn](#monthlyingestcolumn) の配列 |  |  |
+| `updated` | [MonthlyIngestUpdated](#monthlyingestupdated) の配列 |  |  |
+| `dry_run` | boolean | ○ | ○ |
+
+### MonthlyIngestUpdated
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `months` | integer の配列 |  |  |
+
+### MonthlyPublicationPage
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rows` | [MonthlyPublicationRow](#monthlypublicationrow) の配列 |  |  |
+| `limit` | integer |  |  |
+| `offset` | integer |  |  |
+| `total` | integer |  |  |
+| `next_offset` | integer | ○ |  |
+
+### MonthlyPublicationPut
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `month` | integer |  |  |
+| `published_on` | string | ○ |  |
+| `published_time` | string | ○ |  |
+| `basis` | `tdnet` / `ir_page` / `first_seen` / `unknown` |  |  |
+| `confidence` | `exact` / `estimated` / `unknown` |  |  |
+| `unknown_reason` | string | ○ |  |
+| `source_ref` | string | ○ |  |
+| `status` | `inserted` / `updated` / `kept` |  |  |
+
+### MonthlyPublicationRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `month` | integer |  |  |
+| `published_on` | string | ○ |  |
+| `published_time` | string | ○ |  |
+| `basis` | `tdnet` / `ir_page` / `first_seen` / `unknown` |  |  |
+| `confidence` | `exact` / `estimated` / `unknown` |  |  |
+| `unknown_reason` | string | ○ |  |
+| `source_ref` | string | ○ |  |
+
+### MonthlyRowLabel
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `display` | string |  |  |
+| `group` | string |  |  |
+| `metric_kind` | `sales` / `customers` / `spend` / `open` / `close` / `adj` / `stores` / `count` / `rate` / `other` |  |  |
+| `series_kind` | `all_store` / `existing` / `stores` | ○ |  |
+| `country` | string |  |  |
+| `segment` | string |  |  |
+| `time_axis` | `` / `単月` |  |  |
+| `channel` | string |  |  |
+| `scope` | string |  |  |
+| `metric` | string |  |  |
+| `breakdown` | string |  |  |
+| `breakdown_depth` | integer |  |  |
+
+### MonthlyRowTree
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `path` | string の配列 |  |  |
+| `leaf` | string |  |  |
+| `metric` | string | ○ |  |
+| `order` | integer | ○ | ○ |
+| `unknown_metric` | boolean | ○ | ○ |
+| `has_scope_or_channel` | boolean | ○ | ○ |
+
+### MonthlyTableListItem
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `years` | integer の配列 |  |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `industry` | string |  |  |
+| `last_ingested_at` | string | ○ |  |
+| `is_new` | boolean |  |  |
+| `ingested_today` | boolean |  |  |
+| `all_store_yoy` | number | ○ |  |
+| `existing_store_yoy` | number | ○ |  |
+| `latest_publication` | [PublicationMark](#publicationmark) | ○ |  |
+
+### MonthlyTableRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `element` | string |  |  |
+| `unit` | `number` / `yoy_index` |  |  |
+| `label` | [MonthlyRowLabel](#monthlyrowlabel) |  |  |
+| `values` | number / null の辞書 |  |  |
+| `tree` | [MonthlyRowTree](#monthlyrowtree) | ○ | ○ |
+
+### MonthlyTableYear
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `elements` | [MonthlyTableRow](#monthlytablerow) の配列 |  |  |
+| `tree` | [MonthlyTreeNode](#monthlytreenode) の配列 |  |  |
+| `tree_metrics` | string の配列 |  |  |
+| `tree_metric_parent` | string の辞書 | ○ | ○ |
+| `tree_auto` | boolean | ○ | ○ |
+
+### MonthlyTableYears
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `years` | integer の配列 |  |  |
+
+### MonthlyTreeNode
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `name` | string |  |  |
+| `heading` | boolean |  |  |
+| `part` | boolean |  |  |
+| `elements` | string の配列 |  |  |
+| `children` | [MonthlyTreeNode](#monthlytreenode) の配列 |  |  |
+
+### MonthlyValuesUpdated
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `year` | integer |  |  |
+| `element` | string |  |  |
+| `updated` | integer の配列 |  |  |
+
+### Pts
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `ranking` | `night_up` / `night_down` / `night_volume` |  |  |
+| `date` | string | ○ |  |
+| `snapshots` | [PtsSnapshotTime](#ptssnapshottime) の配列 |  |  |
+| `fetched_at` | string | ○ |  |
+| `as_of` | string | ○ |  |
+| `rows` | [PtsRow](#ptsrow) の配列 |  |  |
+| `summary` | [PtsSummary](#ptssummary) | ○ |  |
+
+### PtsRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rank` | integer |  |  |
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+| `base_close` | number | ○ |  |
+| `pts_price` | number | ○ |  |
+| `pts_chg_pct` | number | ○ |  |
+| `volume` | integer | ○ |  |
+| `next_date` | string | ○ |  |
+| `next_open` | number | ○ |  |
+| `open_gap_pct` | number | ○ |  |
+| `open_vs_pts_pct` | number | ○ |  |
+| `follow_ratio` | number | ○ |  |
+
+### PtsSnapshotTime
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `fetched_at` | string |  |  |
+| `as_of` | string | ○ |  |
+
+### PtsSummary
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `n` | integer |  |  |
+| `avg_open_vs_pts_pct` | number | ○ |  |
+| `median_follow_ratio` | number | ○ |  |
+
+### PublicationMark
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string |  |  |
+| `confidence` | `exact` / `estimated` / `unknown` |  |  |
+| `year` | integer |  |  |
+| `month` | integer |  |  |
+
+### Screener
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string |  |  |
+| `results` | [ScreenerRow](#screenerrow) の配列 |  |  |
+
+### ScreenerRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `sector` | string | ○ |  |
+| `close` | number | ○ |  |
+| `rs_rank` | integer | ○ |  |
+| `stage` | integer | ○ |  |
+| `ma50` | number | ○ |  |
+| `ma150` | number | ○ |  |
+| `ma200` | number | ○ |  |
+| `pct_from_low52` | number | ○ |  |
+| `pct_from_high52` | number | ○ |  |
+
+### StockBuybackResolution
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `resolution_date` | string | ○ |  |
+| `acquire_to` | string |  |  |
+| `limit_shares` | integer | ○ |  |
+| `cumulative_shares` | integer | ○ |  |
+| `progress_shares` | number | ○ |  |
+
+### StockFilingDocument
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seq` | integer |  |  |
+| `part` | `summary` / `qualitative` / `attachment` |  |  |
+| `file_name` | string |  |  |
+| `url` | string |  |  |
+
+### StockFilingPdf
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | null | ○ |  |
+| `source` | `pdf` |  |  |
+| `disclosure_no` | string |  |  |
+| `submitted_at` | string | ○ |  |
+| `title` | string | ○ |  |
+| `doc_type` | `other` / `quarterly` / `annual` |  |  |
+| `period_type` | null | ○ |  |
+| `is_amendment` | boolean |  |  |
+| `attribution` | `IR BANK（TDnet）` |  |  |
+| `documents` | [StockFilingPdfDocument](#stockfilingpdfdocument) の配列 |  |  |
+
+### StockFilingPdfDocument
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seq` | `0` |  |  |
+| `part` | `pdf` |  |  |
+| `pages` | integer | ○ |  |
+| `url` | string |  |  |
+
+### StockFilingXbrl
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `source` | `xbrl` |  |  |
+| `submitted_at` | string | ○ |  |
+| `title` | string | ○ |  |
+| `doc_type` | `annual` / `quarterly` / `semiannual` / `forecast_revision` / `dividend_revision` / `other` |  |  |
+| `period_type` | `FY` / `Q1` / `Q2` / `Q3` | ○ |  |
+| `is_amendment` | boolean |  |  |
+| `documents` | [StockFilingDocument](#stockfilingdocument) の配列 |  |  |
+
+### StockFilings
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `filings` | [StockFilingXbrl](#stockfilingxbrl) / [StockFilingPdf](#stockfilingpdf) の配列 |  |  |
+
+### StockFinancialCell
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `value` | number |  |  |
+| `source` | `tdnet` / `edinet` / `tdnet_pdf` |  |  |
+| `elements` | string の配列 | ○ | ○ |
+| `quarter` | number | ○ | ○ |
+
+### StockFinancialChart
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `series` | [StockFinancialSeries](#stockfinancialseries) |  |  |
+| `quarter` | [StockFinancialQuarter](#stockfinancialquarter) | ○ | ○ |
+
+### StockFinancialEmpty
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `reason` | `no_material` |  |  |
+| `message` | string |  |  |
+| `other_basis_available` | boolean |  |  |
+
+### StockFinancialHead
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `name` | string |  |  |
+
+### StockFinancialPeriod
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `period_end` | string |  |  |
+| `label` | string |  |  |
+| `period_type` | `FY` / `Q1` / `Q2` / `Q3` | ○ |  |
+| `source` | `tdnet` / `edinet` / `tdnet_pdf` |  |  |
+| `source_label` | `有報` / `XBRL` / `PDF` |  |  |
+| `doc_id` | string |  |  |
+| `submitted_at` | string | ○ |  |
+| `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` | ○ |  |
+| `consolidated` | boolean |  |  |
+| `mixed_quarter` | boolean |  |  |
+| `irregular` | boolean |  |  |
+
+### StockFinancialQuarter
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | number / null の配列 |  |  |
+| `gross_profit` | number / null の配列 |  |  |
+| `operating_income` | number / null の配列 |  |  |
+| `ordinary_income` | number / null の配列 |  |  |
+| `net_income` | number / null の配列 |  |  |
+
+### StockFinancialRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `label` | string |  |  |
+| `unit` | `money` / `per_share` |  |  |
+| `role` | `item` / `subtotal` / `total` / `grand` |  |  |
+| `kind` | `pick` / `rest` |  |  |
+| `elements` | string の配列 |  |  |
+| `heads` | [StockFinancialHead](#stockfinancialhead) の配列 |  |  |
+| `cells` | [StockFinancialCell](#stockfinancialcell) / null の配列 |  |  |
+
+### StockFinancialSeries
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | number / null の配列 | ○ | ○ |
+| `gross_profit` | number / null の配列 | ○ | ○ |
+| `operating_income` | number / null の配列 | ○ | ○ |
+| `ordinary_income` | number / null の配列 | ○ | ○ |
+| `net_income` | number / null の配列 | ○ | ○ |
+| `current_assets` | number / null の配列 | ○ | ○ |
+| `noncurrent_assets` | number / null の配列 | ○ | ○ |
+| `total_assets` | number / null の配列 | ○ | ○ |
+| `current_liabilities` | number / null の配列 | ○ | ○ |
+| `noncurrent_liabilities` | number / null の配列 | ○ | ○ |
+| `total_liabilities` | number / null の配列 | ○ | ○ |
+| `net_assets` | number / null の配列 | ○ | ○ |
+| `operating_cf` | number / null の配列 | ○ | ○ |
+| `investing_cf` | number / null の配列 | ○ | ○ |
+| `financing_cf` | number / null の配列 | ○ | ○ |
+| `cash_end` | number / null の配列 | ○ | ○ |
+
+### StockFinancialTable
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `consolidated` | boolean | ○ |  |
+| `basis` | `連結` / `個別` / `連結・個別` |  |  |
+| `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
+| `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
+
+### StockFinancials
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `statement` | `BS` / `PL` / `CF` |  |  |
+| `cumulative` | boolean |  |  |
+| `unit` | `JPY` |  |  |
+| `consolidated` | boolean | ○ |  |
+| `basis` | `連結` / `個別` / `連結・個別` |  |  |
+| `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
+| `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
+| `earlier` | [StockFinancialTable](#stockfinancialtable) の配列 |  |  |
+| `empty` | null | ○ |  |
+| `chart` | [StockFinancialChart](#stockfinancialchart) |  |  |
+
+### StockFinancialsNone
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `statement` | `BS` / `PL` / `CF` |  |  |
+| `cumulative` | boolean |  |  |
+| `unit` | `JPY` |  |  |
+| `consolidated` | boolean |  |  |
+| `basis` | `連結` / `個別` |  |  |
+| `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
+| `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
+| `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
+| `summary` | null | ○ |  |
+| `earlier` | [StockFinancialTable](#stockfinancialtable) の配列 |  |  |
+| `empty` | [StockFinancialEmpty](#stockfinancialempty) |  |  |
+| `chart` | [StockFinancialChart](#stockfinancialchart) |  |  |
+
+### StockHit
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+
+### StockHolderPoint
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string | ○ |  |
+| `ratio` | number | ○ |  |
+
+### StockHolders
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `large_holders` | [StockLargeHolder](#stocklargeholder) の配列 |  |  |
+| `treasury` | [StockTreasury](#stocktreasury) | ○ |  |
+
+### StockLargeHolder
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `filer_edinet_code` | string | ○ |  |
+| `filer_name` | string | ○ |  |
+| `holding_ratio` | number | ○ |  |
+| `holding_ratio_prev` | number | ○ |  |
+| `obligation_date` | string | ○ |  |
+| `file_date` | string |  |  |
+| `purpose` | string | ○ |  |
+| `history` | [StockHolderPoint](#stockholderpoint) の配列 |  |  |
+
+### StockMetrics
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `per` | number | ○ |  |
+| `pbr` | number | ○ |  |
+| `dividend_yield` | number | ○ |  |
+| `roe` | number | ○ |  |
+| `equity_ratio` | number | ○ |  |
+
+### StockNextEarnings
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string | ○ |  |
+| `fq` | string | ○ |  |
+
+### StockOverview
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `quote` | [StockQuote](#stockquote) | ○ |  |
+| `next_earnings` | [StockNextEarnings](#stocknextearnings) | ○ |  |
+| `metrics` | [StockMetrics](#stockmetrics) |  |  |
+
+### StockQuote
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string |  |  |
+| `close` | number |  |  |
+| `change` | number | ○ |  |
+| `change_pct` | number | ○ |  |
+| `market_cap` | number | ○ |  |
+
+### StockRegion
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `label` | string |  |  |
+| `is_domestic` | boolean | ○ |  |
+| `kind` | `region` / `subtotal` |  |  |
+| `values` | integer / null の配列 |  |  |
+| `share` | number / null の配列 |  |  |
+| `yoy` | number / null の配列 |  |  |
+
+### StockRegionOverseas
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `values` | integer / null の配列 |  |  |
+| `share` | number / null の配列 |  |  |
+
+### StockRegionPeriod
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `period_start` | string | ○ |  |
+| `period_end` | string |  |  |
+| `label` | string |  |  |
+| `period_type` | `FY` / `Q1` / `Q2` / `Q3` |  |  |
+| `status` | `parsed` / `omitted_domestic_90` / `in_segments` / `no_table` / `failed` / `mismatch` |  |  |
+| `source_label` | `有報` |  |  |
+| `doc_id` | string |  |  |
+| `submitted_at` | string | ○ |  |
+| `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` | ○ |  |
+| `irregular` | boolean |  |  |
+
+### StockRegionTotal
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `values` | integer / null の配列 |  |  |
+
+### StockRegions
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `consolidated` | boolean |  |  |
+| `periods` | [StockRegionPeriod](#stockregionperiod) の配列 |  |  |
+| `regions` | [StockRegion](#stockregion) の配列 |  |  |
+| `overseas` | [StockRegionOverseas](#stockregionoverseas) |  |  |
+| `total` | [StockRegionTotal](#stockregiontotal) |  |  |
+
+### StockSegment
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `label` | string |  |  |
+| `kind` | `bottom` / `segment` |  |  |
+| `values` | [StockSegmentValues](#stocksegmentvalues) |  |  |
+| `margin` | number / null の配列 |  |  |
+| `yoy` | [StockSegmentYoy](#stocksegmentyoy) |  |  |
+| `roa` | number / null の配列 |  |  |
+
+### StockSegmentItemLabels
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seg_net_sales` | string | ○ | ○ |
+| `seg_external_sales` | string | ○ | ○ |
+| `seg_profit` | string | ○ | ○ |
+| `seg_assets` | string | ○ | ○ |
+
+### StockSegmentPeriod
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `period_start` | string |  |  |
+| `period_end` | string |  |  |
+| `label` | string |  |  |
+| `period_type` | `FY` / `Q1` / `Q2` / `Q3` |  |  |
+| `source` | `tdnet` / `edinet` / `tdnet_pdf` |  |  |
+| `source_label` | `有報` / `半期報` / `四半期報` / `短信` |  |  |
+| `doc_id` | string |  |  |
+| `submitted_at` | string | ○ |  |
+| `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` | ○ |  |
+| `irregular` | boolean |  |  |
+
+### StockSegmentValues
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seg_net_sales` | number / null の配列 | ○ | ○ |
+| `seg_external_sales` | number / null の配列 | ○ | ○ |
+| `seg_profit` | number / null の配列 | ○ | ○ |
+| `seg_assets` | number / null の配列 | ○ | ○ |
+
+### StockSegmentYoy
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seg_net_sales` | number / null の配列 | ○ | ○ |
+| `seg_profit` | number / null の配列 | ○ | ○ |
+
+### StockSegments
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `view` | `annual` / `quarterly` |  |  |
+| `consolidated` | boolean |  |  |
+| `other_view_available` | boolean |  |  |
+| `item_labels` | [StockSegmentItemLabels](#stocksegmentitemlabels) |  |  |
+| `periods` | [StockSegmentPeriod](#stocksegmentperiod) の配列 |  |  |
+| `segments` | [StockSegment](#stocksegment) の配列 |  |  |
+
+### StockTreasury
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `report_month` | string | ○ |  |
+| `issued_shares` | integer | ○ |  |
+| `treasury_shares` | integer | ○ |  |
+| `treasury_ratio` | number | ○ |  |
+| `active` | [StockBuybackResolution](#stockbuybackresolution) の配列 |  |  |
+
+### SupplyCapacity
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `materials` | string の配列 |  |  |
+| `label` | string |  |  |
+| `unit` | string |  |  |
+| `as_of` | string |  |  |
+| `source` | string |  |  |
+| `url` | string | ○ |  |
+| `note` | string | ○ |  |
+| `rows` | [string, number] の配列 |  |  |
+
+### SupplyCompanies
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `sources` | [SupplySource](#supplysource) の辞書 |  |  |
+| `companies` | [SupplyCompany](#supplycompany) の配列 |  |  |
+| `makes` | [SupplyMake](#supplymake) の配列 |  |  |
+| `capacities` | [SupplyCapacity](#supplycapacity) の配列 |  |  |
+| `trade` | [SupplyTrade](#supplytrade) の配列 |  |  |
+
+### SupplyCompany
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `name` | string |  |  |
+| `code` | string | ○ |  |
+| `status` | `listed` / `private` / `foreign` |  |  |
+| `parent_id` | string | ○ |  |
+| `owners` | [string, number] の配列 |  |  |
+| `note` | string | ○ |  |
+| `source` | string | ○ |  |
+
+### SupplyGraph
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `materials` | [Material](#material) の配列 |  |  |
+| `flows` | [string, string] の配列 |  |  |
+| `returns` | [string, string] の配列 |  |  |
+
+### SupplyMake
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `company` | string |  |  |
+| `material` | string |  |  |
+| `source` | string | ○ |  |
+
+### SupplySource
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `title` | string |  |  |
+| `url` | string | ○ |  |
+| `checked` | string |  |  |
+
+### SupplyTrade
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seller` | string |  |  |
+| `buyer` | string |  |  |
+| `source` | string | ○ |  |
+
+### TopixSeries
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `t` | string の配列 |  |  |
+| `c` | number の配列 |  |  |
+
+### TradeCountry
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string |  |  |
+| `value` | number |  |  |
+| `share` | number |  |  |

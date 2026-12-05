@@ -1,6 +1,6 @@
 # 画面設計: 共通
 
-読み方と作り方は [SCREENS.md](../../SCREENS.md)。
+読み方と作り方は [SCREENS.md](../../SCREENS.md)。API の応答の形は [API の応答](api.md)。
 
 ## 呼ぶ API と表
 

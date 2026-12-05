@@ -9,9 +9,60 @@ from ..market.analytics import attach_standards
 from ..market.chart_fund import fund_steps
 from ..models import Stock, DailyPrice, Topix, EarningsEvent, Statement
 from ..monthly.publications import visible_publication_marks
+from ..models import MonthlyPublication
+from .shape import Shape, one_of
 
 
 router = APIRouter()
+
+
+class PublicationMark(Shape):
+    date: str
+    confidence: one_of(MonthlyPublication.confidence)
+    year: int
+    month: int
+
+
+class ChartFund(Shape):
+    t: list[str]
+    eps: list[float | None]
+    op_q: list[float | None]
+    op_ttm: list[float | None]
+
+
+class Chart(Shape):
+    code: str
+    name: str | None
+    t: list[str]
+    o: list[int | float]
+    h: list[int | float]
+    l: list[int | float]
+    c: list[int | float]
+    v: list[int]
+    tv: list[int]
+    mc: list[int | None]
+    earnings_dates: list[str]
+    monthly_publications: list[PublicationMark]
+    fund: ChartFund
+
+
+class TopixSeries(Shape):
+    t: list[str]
+    c: list[float]
+
+
+class EarningsPerformance(Shape):
+    disclosed_date: str
+    return_1d: float | None
+    alpha_1d: float | None
+    return_5d: float | None
+    alpha_5d: float | None
+    return_20d: float | None
+    alpha_20d: float | None
+    return_60d: float | None
+    alpha_60d: float | None
+    return_to_date: float | None
+    alpha_to_date: float | None
 
 
 def _px(v: float) -> float:
@@ -28,7 +79,7 @@ def _etag_json(request: Request, body: dict) -> Response:
     return Response(raw, media_type="application/json", headers=headers)
 
 
-@router.get("/chart/{code}")
+@router.get("/chart/{code}", response_model=Chart, response_model_exclude_unset=True)
 def chart(code: str, request: Request, db: Session = Depends(get_session)):
     """日足を列ごとの配列で。四本値と出来高は調整後（無い日は生の値）、売買代金は円、時価総額は百万円。
     fund は業績の階段（app/market/chart_fund.py）"""
@@ -70,14 +121,14 @@ def chart(code: str, request: Request, db: Session = Depends(get_session)):
                                 "fund": fund})
 
 
-@router.get("/topix")
+@router.get("/topix", response_model=TopixSeries, response_model_exclude_unset=True)
 def topix(request: Request, db: Session = Depends(get_session)):
     """TOPIX の終値。対TOPIX 相対はブラウザで作る"""
     rows = db.query(Topix.date, Topix.close).filter(Topix.close.isnot(None)).order_by(Topix.date).all()
     return _etag_json(request, {"t": [d.isoformat() for d, _ in rows], "c": [round(x, 2) for _, x in rows]})
 
 
-@router.get("/earnings-performance/{code}")
+@router.get("/earnings-performance/{code}", response_model=list[EarningsPerformance], response_model_exclude_unset=True)
 def earnings_performance(code: str, db: Session = Depends(get_session)):
     evs = (db.query(EarningsEvent).filter(EarningsEvent.code == code)
            .order_by(EarningsEvent.disclosed_date.desc()).all())

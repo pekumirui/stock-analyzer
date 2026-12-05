@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -9,19 +10,248 @@ from sqlalchemy.orm import Session, aliased
 
 from ..config import EARNINGS_PARAMS as EP, EARNINGS_EXCLUDE_PRODUCT_CATEGORIES
 from ..db import get_session
-from ..models import Stock, Statement
-from ..market.analytics import (ORDER, METRIC_KEYS, PL_KEYS, attach_restated, attach_standards, quarter_summary, is_actual, period_label,
+from ..models import Stock, Statement, XbrlFiling
+from ..market.analytics import (FOREIGN_UNKNOWN, ORDER, METRIC_KEYS, PL_KEYS, attach_restated, attach_standards, quarter_summary, is_actual, period_label,
                         align_eps, disclosure_state, earnings_detail as build_earnings_detail, split_factors)
-from ..market.earnings_schedule import ActualMonth, Announced, day_payload, month_payload, reported_quarters
+from ..market.earnings_schedule import ActualMonth, Announced, DayKind, FQName, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
 from ..market.revisions import jquants_points
 from ..response_cache import ResponseCache
 from ..revisions import revision_rows
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.revisions import xbrl_points
+from .shape import Shape, one_of
 
 
 router = APIRouter()
+
+
+class EarningsMetrics(Shape):
+    net_sales: float | None
+    gross_profit: float | None
+    operating_profit: float | None
+    ordinary_profit: float | None
+    profit: float | None
+    eps: float | None
+
+
+class EarningsForecastFy(Shape):
+    net_sales: float | None
+    gross_profit: None
+    operating_profit: float | None
+    ordinary_profit: float | None
+    profit: float | None
+    eps: float | None
+
+
+class EarningsCumulativeValues(Shape):
+    net_sales: float | None
+    gross_profit: float | None = None
+    operating_profit: float | None
+    ordinary_profit: float | None
+    profit: float | None
+    eps: float | None
+
+
+class EarningsForecastValues(Shape):
+    net_sales: float | None
+    operating_profit: float | None
+    ordinary_profit: float | None
+    profit: float | None
+    eps: float | None
+
+
+class EarningsProgressPct(Shape):
+    net_sales: float | None
+    operating_profit: float | None
+    ordinary_profit: float | None
+    profit: float | None
+    eps: float | None
+
+
+class EarningsGrowthCell(Shape):
+    pct: float | None
+    state: Literal["up", "down", "turn_loss", "turn_profit", "loss", "na"]
+
+
+class EarningsGrowth(Shape):
+    net_sales: EarningsGrowthCell
+    gross_profit: EarningsGrowthCell
+    operating_profit: EarningsGrowthCell
+    ordinary_profit: EarningsGrowthCell
+    profit: EarningsGrowthCell
+    eps: EarningsGrowthCell
+
+
+class EarningsRevisionCell(Shape):
+    pct: float | None
+    state: Literal["up", "down", "flat", "turn_loss", "turn_profit", "loss", "na"]
+
+
+class EarningsRevisionGrowth(Shape):
+    net_sales: EarningsRevisionCell
+    operating_profit: EarningsRevisionCell
+    ordinary_profit: EarningsRevisionCell
+    profit: EarningsRevisionCell
+    eps: EarningsRevisionCell
+
+
+class EarningsForecastRevision(Shape):
+    direction: Literal["up", "down"]
+    pct: float
+
+
+class EarningsListProgress(Shape):
+    cur: EarningsProgressPct
+    prev: EarningsProgressPct | None
+
+
+class EarningsPts(Shape):
+    price: float | None
+    chg_pct: float | None
+    base_close: float | None
+    as_of: str | None
+
+
+class EarningsDayActual(Shape):
+    restated: bool
+    forecast_revision: EarningsForecastRevision | None
+    disclosure_no: str
+    code: str
+    name: str | None
+    disclosed_time: str | None
+    period: str | None
+    fiscal_year_end: str | None
+    fy_label: str
+    qoq: EarningsGrowth | None
+    yoy: EarningsGrowth | None
+    single: EarningsMetrics | None
+    cumulative: EarningsMetrics
+    forecast_fy: EarningsForecastFy
+    progress: EarningsListProgress | None
+    sector33: str | None
+    pts: EarningsPts | None
+
+
+class EarningsLatest(Shape):
+    disclosure_no: str
+    period: str | None
+    fiscal_year_end: str | None
+    fy_label: str
+    qoq: EarningsGrowth | None
+    yoy: EarningsGrowth | None
+    single: EarningsMetrics | None
+    cumulative: EarningsMetrics
+    forecast_fy: EarningsForecastFy
+    progress: EarningsListProgress | None
+
+
+class EarningsSchedulePeriod(Shape):
+    fq: Literal[tuple(fq.value for fq in FQName)]
+    fye: str
+    label: str
+
+
+class EarningsDayScheduled(Shape):
+    code: str
+    name: str
+    periods: list[EarningsSchedulePeriod]
+    sector33: str | None
+    latest: EarningsLatest | None
+    pts: EarningsPts | None
+
+
+class EarningsDay(Shape):
+    kind: DayKind
+    actuals: list[EarningsDayActual]
+    scheduled: list[EarningsDayScheduled]
+    ready: Literal[False] = None
+
+
+class EarningsCalendarDay(Shape):
+    kind: DayKind
+    n: int
+    pending: int = None
+
+
+EarningsAccountingStandard = one_of(XbrlFiling.accounting_standard) | Literal[FOREIGN_UNKNOWN] | None
+
+
+class EarningsProgressRow(Shape):
+    label: str
+    range: str
+    kind: Literal["actual", "actual_current"]
+    fiscal_year_end: str
+    period: Literal["1Q", "2Q", "3Q"]
+    disclosed_date: str
+    accounting_standard: None
+    irregular: Literal[False]
+    values: EarningsMetrics
+    growth: None
+    base: EarningsMetrics | None
+    progress: EarningsProgressPct | None
+
+
+class EarningsCumulativeRow(Shape):
+    label: str
+    range: str
+    kind: Literal["actual", "actual_current", "forecast_h", "forecast_fy", "actual_fy_prev"]
+    fiscal_year_end: str
+    period: str | None
+    disclosed_date: str
+    accounting_standard: EarningsAccountingStandard
+    irregular: bool
+    values: EarningsCumulativeValues
+    growth: EarningsGrowth | None
+
+
+class EarningsQuarterlyRow(Shape):
+    label: str
+    range: str
+    kind: Literal["single"]
+    fiscal_year_end: str
+    period: Literal[tuple(ORDER)]
+    disclosed_date: str
+    accounting_standard: EarningsAccountingStandard
+    irregular: bool
+    values: EarningsMetrics
+    growth: EarningsGrowth | None
+
+
+class EarningsDetailNotes(Shape):
+    no_ordinary: bool
+    single_unavailable: bool
+    half_forecast: Literal["given", "unknown", "fy_only", "none"] | None
+
+
+class EarningsRevisionRow(Shape):
+    label: str
+    range: str
+    kind: Literal["forecast_withdrawn", "forecast_initial", "forecast", "forecast_revised", "actual_fy"]
+    fiscal_year_end: str
+    period: None
+    disclosed_date: str
+    values: EarningsForecastValues
+    growth: EarningsRevisionGrowth | None
+
+
+class EarningsDetail(Shape):
+    code: str
+    name: str | None
+    disclosure_no: str
+    disclosed_date: str
+    disclosed_time: str | None
+    period: str | None
+    fiscal_year_end: str | None
+    unit: Literal["yen"]
+    metrics: list[Literal[METRIC_KEYS]]
+    progress: list[EarningsProgressRow]
+    label: str
+    cumulative: list[EarningsCumulativeRow]
+    quarterly: list[EarningsQuarterlyRow]
+    notes: EarningsDetailNotes
+    revisions: list[EarningsRevisionRow]
+    revision_source: Literal["jquants", "xbrl"]
 
 _ACTUAL_DOC = Statement.type_of_document.contains("FinancialStatements")
 
@@ -208,7 +438,8 @@ def earnings_rows(db: Session, day: date) -> list[dict]:
     return out
 
 
-@router.get("/earnings/calendar")
+@router.get("/earnings/calendar", response_model=dict[str, EarningsCalendarDay],
+            response_model_exclude_unset=True)
 def earnings_calendar(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
                       today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                       db: Session = Depends(get_session)):
@@ -219,7 +450,7 @@ def earnings_calendar(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
 _day_cache = ResponseCache(max_entries=8)
 
 
-@router.get("/earnings")
+@router.get("/earnings", response_model=EarningsDay, response_model_exclude_unset=True)
 def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
                      today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                      db: Session = Depends(get_session)):
@@ -235,7 +466,8 @@ def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
     return _day_cache.response(request, (day, today_d), build)
 
 
-@router.get("/earnings/detail/{code}")
+@router.get("/earnings/detail/{code}", response_model=EarningsDetail,
+            response_model_exclude_unset=True)
 def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
                     disclosure_no: str | None = None,
                     rev_source: str | None = Query(None, pattern=r"^(jquants|xbrl)$"),

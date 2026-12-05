@@ -10,7 +10,7 @@ TOP = ("app/", "jobs/", "tools/", "static/", "docs/", "tests/", "config/", "depl
 PLACEHOLDER = set("<>*{}$")
 TICK = re.compile(r"`([^`\s]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
-GENERATED = re.compile(r"^docs/(?:.*/gen/|dataflow/|overview/|schema/(?!states\.md)|(?:SCHEMA|JOBS|SCREENS|DATA_FLOW)\.md)")
+GENERATED = re.compile(r"^docs/(?:.*/gen/|dataflow/|overview/|schema/(?!states\.md)|(?:SCHEMA|JOBS|SCREENS|DATA_FLOW|SETTINGS)\.md)")
 
 
 def _git(*args: str) -> list[str]:
