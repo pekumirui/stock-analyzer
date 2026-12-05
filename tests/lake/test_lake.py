@@ -98,3 +98,8 @@ def test_unknown_source_is_refused(tmp_path: Path) -> None:
         lake.write("nope", _rows(*PAST), root=tmp_path)
     with pytest.raises(ValueError):
         lake.read("nope", _as_of(), root=tmp_path)
+
+
+def test_writing_no_rows_writes_no_file(tmp_path: Path) -> None:
+    assert lake.write(SOURCE, _rows(*PAST).iloc[:0], root=tmp_path) == []
+    assert not any(tmp_path.rglob("*.parquet"))

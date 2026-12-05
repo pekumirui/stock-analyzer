@@ -57,7 +57,7 @@ def _table(df: pd.DataFrame) -> pa.Table:
         table = pa.Table.from_pandas(pd.DataFrame(cols), schema=SCHEMA, preserve_index=False)
     except (pa.ArrowException, ValueError) as e:
         raise ValueError(f"lake rows do not match the schema: {e}") from e
-    if not pc.all(pc.equal(pc.utf8_length(table["code"]), CODE_LENGTH)).as_py():
+    if pc.any(pc.not_equal(pc.utf8_length(table["code"]), CODE_LENGTH)).as_py():
         raise ValueError(f"code must be {CODE_LENGTH} characters")
     return table
 
