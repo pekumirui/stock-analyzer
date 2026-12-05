@@ -16,7 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `edinet`, `tanshin`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -140,6 +140,8 @@ gantt
 | `xbrl/xbrl_presentation` | XBRL・決算書類 |  |
 | `edinet/edinet_shareholders` | EDINET・大量保有 |  |
 | `edinet/geo_regions` | EDINET・大量保有 |  |
+| `corpus/edinet` | 共通・運用 |  |
+| `corpus/tanshin` | 共通・運用 |  |
 | `lake/tanshin_decisions` | 共通・運用 |  |
 | `migrate` | 共通・運用 |  |
 | `ops/rebuild_daily_prices` | 共通・運用 |  |

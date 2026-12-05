@@ -1640,6 +1640,49 @@ def _fx_thin(rows: list[tuple[str, float]], interval: str) -> list[tuple[str, fl
     return [last[k] for k in sorted(last)]
 
 
+CORPUS_DEFAULT_LIMIT = 20
+CORPUS_MAX_LIMIT = 50
+
+
+def _corpus_as_of(raw: Any) -> datetime | None:
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    try:
+        value = datetime.fromisoformat(s)
+    except ValueError as exc:
+        raise ValueError("as_of must be YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]") from exc
+    return value if value.tzinfo else value.replace(tzinfo=JST)
+
+
+def tool_corpus_search(args: dict[str, Any]) -> str:
+    from app import corpus
+
+    query = str(args.get("query") or "").strip()
+    if not query:
+        raise ValueError("query is required")
+    try:
+        engine = corpus.read_engine()
+    except FileNotFoundError as exc:
+        raise ValueError(f"{exc}。jobs/corpus/tanshin.py と jobs/corpus/edinet.py で作る") from exc
+    hits = corpus.search(
+        query,
+        code=parse_code(args.get("code")) if args.get("code") else None,
+        section=str(args.get("section") or "").strip() or None,
+        since=parse_iso_date(args.get("since"), "since") if args.get("since") else None,
+        until=parse_iso_date(args.get("until"), "until") if args.get("until") else None,
+        as_of=_corpus_as_of(args.get("as_of")),
+        limit=fs_tools.clamp_int(args.get("limit"), CORPUS_DEFAULT_LIMIT, 1, CORPUS_MAX_LIMIT, "limit"),
+        engine=engine,
+    )
+    body = [
+        {"source": h.source.value, "doc_id": h.doc_id, "code": h.code, "doc_type": h.doc_type, "section": h.section,
+         "available_at": h.available_at.isoformat(), "snippet": h.snippet}
+        for h in hits
+    ]
+    return json.dumps({"count": len(body), "hits": body}, ensure_ascii=False, indent=2)
+
+
 def tool_fx_rates(args: dict[str, Any]) -> str:
     fx = _fx_mod()
     earliest, _note, err, cross_rate, needed_quotes, _parse = fx
@@ -2647,6 +2690,30 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             },
         },
         tool_metrics_query,
+    ),
+    "corpus_search": (
+        (
+            "開示の文章（短信の添付資料・有報の章）の全文検索。corpus.db の各章の最新版から、新しい順に抜粋を返す。"
+            "空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。"
+            "section は tdnet が qualitative、edinet は TextBlock の名前（BusinessRisksTextBlock、"
+            "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、"
+            "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。"
+            "as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "語。空白区切りで AND"},
+                "code": {"type": "string", "description": "4-5 character stock code"},
+                "section": {"type": "string", "description": "qualitative or an EDINET TextBlock local name"},
+                "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
+                "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
+                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "limit": {"type": "integer", "description": f"1-{CORPUS_MAX_LIMIT}、既定 {CORPUS_DEFAULT_LIMIT}"},
+            },
+            "required": ["query"],
+        },
+        tool_corpus_search,
     ),
     "fx_rate": (
         (

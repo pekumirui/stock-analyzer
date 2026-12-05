@@ -2,6 +2,36 @@
 
 読み方と作り方は [JOBS.md](../../JOBS.md)。表との線は [データの流れ](../../dataflow/common.md)。
 
+## corpus/edinet
+
+`jobs/corpus/edinet.py`
+
+- 起動: cron に無い
+- 書き込み: （観測なし）
+- 読み取りだけ: `edinet_archives`, `edinet_documents`, `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD、file_date）以降に出た有報だけ |
+| `--doc-id` |  |  | EDINET の docID（S100…）。この 1 件だけ |
+| `--limit` | int | `0` | 読む書類の数。新しい順。0 で全部 |
+| `--chunk` | int | `200` | data/edinet に無い ZIP を OneDrive からまとめて取り出す数 |
+| `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+
+## corpus/tanshin
+
+`jobs/corpus/tanshin.py`
+
+- 起動: cron に無い
+- 書き込み: （観測なし）
+- 読み取りだけ: `xbrl_documents`, `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD）以降に出た短信だけ |
+| `--limit` | int | `0` | 入れる書類の数。新しい順。0 で全部 |
+| `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+
 ## fx_rates
 
 `jobs/fx_rates.py`
@@ -22,7 +52,7 @@
 
 - 起動: cron に無い
 - 書き込み: （観測なし）
-- 読み取りだけ: `xbrl_documents`, `xbrl_filings`
+- 読み取りだけ: （観測なし）
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
