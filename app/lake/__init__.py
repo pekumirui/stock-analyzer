@@ -81,10 +81,13 @@ def _frame(table: pa.Table) -> pd.DataFrame:
     return df.sort_values(["available_at", "key", "question"], kind="stable").reset_index(drop=True)
 
 
-def read(source: str, as_of: datetime, *, root: Path | None = None) -> pd.DataFrame:
+def read(source: str, as_of: datetime, *, root: Path | None = None, backfill: bool = False) -> pd.DataFrame:
     cutoff = _aware(as_of)
     table = _load(_files(source, root, last_day=cutoff.tz_convert(JST).date().isoformat()))
-    return _frame(table.filter(pc.less_equal(table["available_at"], pa.scalar(cutoff, SCHEMA.field("available_at").type))))
+    known = pc.less_equal(table["available_at"], pa.scalar(cutoff, SCHEMA.field("available_at").type))
+    if not backfill:
+        known = pc.and_(known, pc.less_equal(table["scored_at"], pa.scalar(cutoff, SCHEMA.field("scored_at").type)))
+    return _frame(table.filter(known))
 
 
 def _put(path: Path, table: pa.Table) -> None:

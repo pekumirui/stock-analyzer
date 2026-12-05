@@ -19,7 +19,9 @@
 - その値を作るのに使った元データが、市場で読めるようになった時刻（JST）。短信は `xbrl_filings.submitted_at`
 - 採点した時刻（`scored_at`）ではない。過去の短信を今日採点しても、`available_at` は短信が出た時刻のまま
 - `dt` は `available_at` の JST の日付
-- `read(source, as_of)` は `available_at <= as_of` の行だけを返す。それより新しい行を読む口は無い。`as_of` は時刻帯の付いた時刻で渡す
+- `read(source, as_of)` は `available_at <= as_of` かつ `scored_at <= as_of` の行だけを返す。`as_of` は時刻帯の付いた時刻で渡す
+- `scored_at` でも切るのは、過去の短信を後から採点した値にモデルの記憶（その後の株価や業績）が混ざるため。後から埋めた値は、その時点では手に入らなかった値として扱う
+- `backfill=True` は `scored_at` の条件を外す。仕組みが動くかの確認と、記憶がどれだけ効くかを測るときだけに使い、成績の根拠にしない
 
 ## 追記だけ
 

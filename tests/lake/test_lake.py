@@ -39,12 +39,22 @@ def test_read_as_of_returns_only_rows_available_by_then_whatever_the_future_hold
     lake.write(SOURCE, _rows(*PAST), root=with_future)
     lake.write(SOURCE, _rows(*FUTURE), root=with_future)
 
-    got = lake.read(SOURCE, _as_of(), root=with_future)
+    got = lake.read(SOURCE, _as_of(), root=with_future, backfill=True)
 
     assert list(got["key"]) == ["1", "2"]
     assert list(got["value"]) == [1.0, 2.0]
-    pd.testing.assert_frame_equal(got, lake.read(SOURCE, _as_of(), root=only_past))
-    assert list(lake.read(SOURCE, pd.Timestamp("2026-11-05 06:31", tz="UTC"), root=with_future)["key"]) == ["1", "2", "3"]
+    pd.testing.assert_frame_equal(got, lake.read(SOURCE, _as_of(), root=only_past, backfill=True))
+    assert list(lake.read(SOURCE, pd.Timestamp("2026-11-05 06:31", tz="UTC"), root=with_future, backfill=True)["key"]) == ["1", "2", "3"]
+
+
+def test_read_hides_scores_made_after_as_of_unless_backfill_is_asked(tmp_path: Path) -> None:
+    rows = _rows(*PAST)
+    rows["scored_at"] = pd.Timestamp("2026-12-01 00:00", tz="UTC")
+    lake.write(SOURCE, rows, root=tmp_path)
+
+    assert lake.read(SOURCE, _as_of(), root=tmp_path).empty
+    assert list(lake.read(SOURCE, _as_of(), root=tmp_path, backfill=True)["key"]) == ["1", "2"]
+    assert list(lake.read(SOURCE, pd.Timestamp("2026-12-01 09:00", tz="Asia/Tokyo"), root=tmp_path)["key"]) == ["1", "2"]
 
 
 def test_read_needs_a_time_zone(tmp_path: Path) -> None:
