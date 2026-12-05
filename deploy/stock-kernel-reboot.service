@@ -1,0 +1,9 @@
+[Unit]
+Description=Reboot when a kernel update is pending and the database is idle
+After=network.target
+
+[Service]
+Type=oneshot
+Environment=APP_DIR=/home/stock/stock-analyzer
+Environment=STOCK_USER=stock
+ExecStart=/home/stock/stock-analyzer/deploy/provision.sh --kernel-reboot-only

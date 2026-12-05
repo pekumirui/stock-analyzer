@@ -321,5 +321,4 @@ sudo systemctl is-active stock-analyzer
 sudo systemctl is-active stock-analyzer-mcp
 git log -1 --oneline
 echo "==> $(date -Is) deploy done"
-sudo --preserve-env=APP_DIR \
-  "$APP_DIR/deploy/provision.sh" --kernel-reboot-only
+echo "kernel reboot is not part of deploy"

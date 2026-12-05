@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily kernel reboot check
+
+[Timer]
+OnCalendar=*-*-* 04:35:00
+Timezone=Asia/Tokyo
+AccuracySec=1min
+RandomizedDelaySec=0
+Persistent=false
+Unit=stock-kernel-reboot.service
+
+[Install]
+WantedBy=timers.target

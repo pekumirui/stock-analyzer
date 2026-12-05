@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import shutil
+import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,6 +16,57 @@ HELPER = ROOT / "deploy" / "kernel-upgrade.sh"
 PROVISION = ROOT / "deploy" / "provision.sh"
 UPDATE = ROOT / "deploy" / "update.sh"
 PACKAGES = ("linux-image-generic", "linux-headers-generic")
+
+
+def _window_examples() -> dict[str, str]:
+    proc = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source "$APP_DIR/deploy/kernel-upgrade.sh"\nkernel_reboot_window_examples\n',
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "APP_DIR": str(ROOT)},
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr or proc.stdout)
+    found: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        kind, _, stamp = line.partition(" ")
+        if kind in {"in", "out"} and stamp:
+            found[kind] = stamp
+    if not {"in", "out"} <= found.keys():
+        raise RuntimeError(proc.stdout)
+    return found
+
+
+_WINDOW = _window_examples()
+
+
+def _window_holds(stamp: str) -> bool:
+    proc = subprocess.run(
+        [
+            "bash",
+            "-c",
+            "source \"$APP_DIR/deploy/kernel-upgrade.sh\"\nif kernel_in_reboot_window; then echo in; else echo out; fi\n",
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "APP_DIR": str(ROOT), "KERNEL_NOW": stamp},
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr or proc.stdout)
+    return proc.stdout.strip() == "in"
+
+
+def _timer_clock() -> str:
+    for line in (ROOT / "deploy" / "stock-kernel-reboot.timer").read_text(encoding="utf-8").splitlines():
+        if line.startswith("OnCalendar="):
+            return line.split()[-1][:5]
+    raise AssertionError("timer has no OnCalendar")
 
 
 def _fail(msg: str) -> None:
@@ -45,6 +99,8 @@ class _World:
         self.proc.mkdir()
         self.required = root / "reboot-required"
         self.state = root / "scheduled"
+        self.db = root / "stock.db"
+        self.deploy_lock = root / "deploy.lock"
         self.cve_unit = root / "no-cve-unit.service"
         self.nft_hash = _sha(self.nft)
         self._apt(
@@ -114,6 +170,9 @@ class _World:
                 "KERNEL_REBOOT_REQUIRED": str(self.required),
                 "KERNEL_SHUTDOWN_STATE": str(self.state),
                 "KERNEL_CVE_UNIT": str(self.cve_unit),
+                "KERNEL_NOW": _WINDOW["in"],
+                "KERNEL_DB_PATH": str(self.db),
+                "KERNEL_DEPLOY_LOCK": str(self.deploy_lock),
                 "DEBIAN_FRONTEND": "noninteractive",
                 "KERNEL_TEST_APT_RC": "0",
             }
@@ -673,20 +732,24 @@ def _trace_indexes(trace: Path) -> dict[str, int]:
     return found
 
 
-def test_update_reboots_only_after_health(tmp_path: Path) -> None:
+def test_update_does_not_reboot(tmp_path: Path) -> None:
     env, trace = _prepare_update(tmp_path, health_ok=True)
     proc = _run_update(env)
     if proc.returncode != 0:
         _fail(f"update.sh failed: rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}")
     found = _trace_indexes(trace)
-    for key in ("sudoers", "defer", "migrate", "restart", "reboot"):
+    for key in ("sudoers", "defer", "migrate", "restart"):
         if key not in found:
             _fail(f"trace missing {key}: {trace.read_text()!r}")
-    if not (found["sudoers"] < found["defer"] < found["migrate"] < found["restart"] < found["reboot"]):
-        _fail(f"reboot was not after health: {found} {trace.read_text()!r}")
+    if "reboot" in found:
+        _fail(f"deploy scheduled a reboot: {trace.read_text()!r}")
+    if not (found["sudoers"] < found["defer"] < found["migrate"] < found["restart"]):
+        _fail(f"deploy order changed: {found} {trace.read_text()!r}")
     text = trace.read_text(encoding="utf-8")
-    if "--kernel-reboot-only" in text.split("--defer-reboot", 1)[0]:
-        _fail(f"reboot-only ran before the deferred provision:\n{text}")
+    if "--kernel-reboot-only" in text or "shutdown -r" in text:
+        _fail(f"deploy scheduled a reboot:\n{text}")
+    if "kernel reboot is not part of deploy" not in proc.stdout:
+        _fail(f"deploy did not finish the no-reboot path:\n{proc.stdout}")
 
 
 def test_update_skips_reboot_when_health_fails(tmp_path: Path) -> None:
@@ -701,3 +764,181 @@ def test_update_skips_reboot_when_health_fails(tmp_path: Path) -> None:
         _fail(f"failed health still scheduled a reboot:\n{text}")
     if "migrate" not in text.splitlines():
         _fail(f"health failed before migrate, so this did not reach the reboot decision:\n{text}")
+    if "kernel reboot is not part of deploy" in proc.stdout:
+        _fail("failed health reached the success path")
+
+
+_HOLD_WRITE = """\
+import sqlite3, sys, time
+conn = sqlite3.connect(sys.argv[1])
+conn.execute("PRAGMA journal_mode=WAL")
+conn.execute("BEGIN IMMEDIATE")
+print("held", flush=True)
+time.sleep(60)
+"""
+
+
+def test_outside_window_does_not_reboot(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.required.write_text("*** System restart required ***\n", encoding="utf-8")
+    proc = world.run(UPGRADE_AND_REBOOT, KERNEL_NOW=_WINDOW["out"])
+    if proc.returncode != 0:
+        _fail(f"outside window failed:\n{proc.stdout}\n{proc.stderr}")
+    _assert_only_kernel_packages(world.lines())
+    if any(ln.startswith("shutdown ") for ln in world.lines()):
+        _fail(f"reboot ran outside the window: {world.lines()}")
+    if "reboot outside window" not in proc.stdout.splitlines():
+        _fail(f"missing outside-window log:\n{proc.stdout}")
+    world.assert_nft()
+
+
+def test_database_write_blocks_reboot(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.required.write_text("*** System restart required ***\n", encoding="utf-8")
+    db = tmp_path / "writer.db"
+    holder = subprocess.Popen(
+        [sys.executable, "-c", _HOLD_WRITE, str(db)],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        line = holder.stdout.readline() if holder.stdout is not None else ""
+        if line.strip() != "held":
+            _fail(f"writer did not take the lock: {line!r}")
+        proc = world.run(UPGRADE_AND_REBOOT, KERNEL_DB_PATH=str(db))
+    finally:
+        holder.kill()
+        holder.wait(timeout=5)
+    if proc.returncode != 0:
+        _fail(f"write path failed:\n{proc.stdout}\n{proc.stderr}")
+    _assert_only_kernel_packages(world.lines())
+    if any(ln.startswith("shutdown ") for ln in world.lines()):
+        _fail(f"reboot ran during a database write: {world.lines()}")
+    if "reboot pending: database write" not in proc.stdout.splitlines():
+        _fail(f"missing database-write log:\n{proc.stdout}")
+    world.assert_nft()
+
+
+def test_idle_database_reboots_inside_window(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.required.write_text("*** System restart required ***\n", encoding="utf-8")
+    db = tmp_path / "idle.db"
+    conn = sqlite3.connect(db)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE t(x)")
+    conn.commit()
+    conn.close()
+    proc = world.run(UPGRADE_AND_REBOOT, KERNEL_DB_PATH=str(db))
+    if proc.returncode != 0:
+        _fail(f"idle database path failed:\n{proc.stdout}\n{proc.stderr}\n{world.lines()}")
+    if world.lines().count("shutdown -r +1") != 1:
+        _fail(f"idle database must still reboot inside the window: {world.lines()}")
+    if "reboot scheduled: shutdown -r +1" not in proc.stdout.splitlines():
+        _fail(f"missing schedule log:\n{proc.stdout}")
+    world.assert_nft()
+
+
+def test_deploy_lock_blocks_reboot(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.required.write_text("*** System restart required ***\n", encoding="utf-8")
+    lock = tmp_path / "held.lock"
+    fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        proc = world.run(
+            "set -euo pipefail\n"
+            "source \"$APP_DIR/deploy/kernel-upgrade.sh\"\n"
+            "kernel_maybe_reboot\n",
+            KERNEL_DEPLOY_LOCK=str(lock),
+        )
+    finally:
+        os.close(fd)
+    if proc.returncode != 0:
+        _fail(f"deploy lock path failed:\n{proc.stdout}\n{proc.stderr}")
+    if any(ln.startswith("shutdown ") for ln in world.lines()):
+        _fail(f"reboot ran during deploy: {world.lines()}")
+    if "reboot pending: deploy" not in proc.stdout.splitlines():
+        _fail(f"missing deploy log:\n{proc.stdout}")
+    world.assert_nft()
+
+
+def test_timer_fires_inside_the_window() -> None:
+    stamp = _timer_clock()
+    if not _window_holds(stamp):
+        _fail(f"timer {stamp} is outside the reboot window")
+    if not _window_holds(_WINDOW["in"]):
+        _fail(f"inside example {_WINDOW['in']} is outside the window")
+    if _window_holds(_WINDOW["out"]):
+        _fail(f"outside example {_WINDOW['out']} is inside the window")
+
+
+def test_timer_install_does_not_reboot(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.required.write_text("*** System restart required ***\n", encoding="utf-8")
+    world._tool(
+        "systemctl",
+        "#!/bin/sh\n"
+        "printf 'systemctl %s\\n' \"$*\" >> \"$KERNEL_TEST_LOG\"\n"
+        "case \"$1\" in\n"
+        "  daemon-reload|enable|is-enabled) exit 0 ;;\n"
+        "  *) echo \"rejected systemctl: $*\" >&2; exit 99 ;;\n"
+        "esac\n",
+    )
+    unit = tmp_path / "systemd"
+    proc = world.run(
+        "set -euo pipefail\n"
+        "source \"$APP_DIR/deploy/kernel-upgrade.sh\"\n"
+        "kernel_install_reboot_timer\n",
+        KERNEL_SYSTEMD_DIR=str(unit),
+    )
+    if proc.returncode != 0:
+        _fail(f"timer install failed:\n{proc.stdout}\n{proc.stderr}\n{world.lines()}")
+    if "systemctl enable --now stock-kernel-reboot.timer" not in world.lines():
+        _fail(f"timer was not enabled: {world.lines()}")
+    if any(ln.startswith("shutdown ") for ln in world.lines()):
+        _fail(f"installing the timer rebooted: {world.lines()}")
+    if not (unit / "stock-kernel-reboot.timer").is_file():
+        _fail("timer unit was not installed")
+    if not (unit / "stock-kernel-reboot.service").is_file():
+        _fail("reboot service was not installed")
+    world.assert_nft()
+
+
+def test_cancel_drops_a_scheduled_reboot(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.state.write_text("scheduled\n", encoding="utf-8")
+    world._tool(
+        "shutdown",
+        "#!/bin/sh\n"
+        "printf 'shutdown %s\\n' \"$*\" >> \"$KERNEL_TEST_LOG\"\n"
+        "case \"$*\" in\n"
+        "  -c) exit 0 ;;\n"
+        "  *) echo \"rejected shutdown: $*\" >&2; exit 99 ;;\n"
+        "esac\n",
+    )
+    proc = world.run(
+        "set -euo pipefail\n"
+        "source \"$APP_DIR/deploy/kernel-upgrade.sh\"\n"
+        "kernel_cancel_scheduled_reboot\n",
+    )
+    if proc.returncode != 0:
+        _fail(f"cancel failed:\n{proc.stdout}\n{proc.stderr}\n{world.lines()}")
+    if world.lines() != ["shutdown -c"]:
+        _fail(f"cancel did not only run shutdown -c: {world.lines()}")
+    if "cancelled scheduled reboot" not in proc.stdout.splitlines():
+        _fail(f"missing cancel log:\n{proc.stdout}")
+    world.assert_nft()
+
+
+def test_provision_deploy_path_does_not_call_reboot() -> None:
+    text = PROVISION.read_text(encoding="utf-8")
+    early = text.find('if [[ "${1:-}" == "--kernel-reboot-only" ]]; then')
+    exit_at = text.find("\n  exit 0\n", early)
+    cancel_at = text.find("\nkernel_cancel_scheduled_reboot\n")
+    install_at = text.find("\nkernel_install_reboot_timer\n")
+    if early < 0 or exit_at < 0 or cancel_at < 0 or install_at < 0:
+        _fail("provision lost the reboot-only exit, the cancel, or the timer install")
+    if not (early < exit_at < cancel_at < install_at):
+        _fail("timer install must run on the full provision path, after cancelling a pending reboot")
+    if text.count("kernel_maybe_reboot") != 1:
+        _fail("provision must reboot only from the --kernel-reboot-only entry")
