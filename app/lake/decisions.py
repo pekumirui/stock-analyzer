@@ -22,6 +22,7 @@ class Question:
 class Score:
     value: float
     confidence: float | None
+    probabilities: tuple[float, ...]
 
 
 class Rejected(Exception):
@@ -64,5 +65,9 @@ def ask(client: httpx.Client, api_key: str, text: str, questions: tuple[Question
     for q in questions:
         a = answers[q.key]
         conf = a.get("confidence")
-        out[q.key] = Score(float(a["score"]), None if conf is None else float(conf))
+        probs = a["probabilities"]
+        out[q.key] = Score(
+            float(a["score"]), None if conf is None else float(conf),
+            tuple(float(probs[str(i)]) for i in range(len(q.criteria))),
+        )
     return out

@@ -30,6 +30,7 @@
 | `--limit` | int | `20` | 採点する書類の数。新しい順。0 で全部 |
 | `--dry-run` | フラグ |  | API を呼ばず、件数と推定トークンだけ出す |
 | `--dest` | Path | `None` | 既定は data/lake |
+| `--corpus` | Path | `None` | 読む corpus.db。既定は data/corpus/corpus.db |
 
 ## migrate
 
