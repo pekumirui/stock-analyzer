@@ -17,6 +17,7 @@
 | [画面の一覧・画面が呼ぶ API](SCREENS.md) | 自動生成 |
 | [画面仕様の共通規則](screen/SPEC.md) | 手書き |
 | [API の応答と規約](screen/api.md) | 手書き |
+| [API の応答の形](screen/gen/api.md) | 自動生成 |
 | [決算速報](screen/earnings.md) | 手書き |
 | [銘柄](screen/stock.md) | 手書き |
 | [ランキング](screen/ranking.md) ・ [PTS](screen/pts.md) | 手書き |

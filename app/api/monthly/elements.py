@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from ...db import get_session, run_sqlite_write
 from ...monthly.publications import value_months
 from ...monthly.store import delete_monthly_element, record_element_source, rename_monthly_element
-from ...models import MonthlyValue
+from ...models import MonthlyElement, MonthlyValue
 from ...monthly.ingest import (
     MonthlyIngestError, apply_issuer_aliases, canonicalize_element_label, coerce_monthly_storage,
 )
@@ -14,11 +14,37 @@ from ._common import (
     _parse_value, _parse_year, _require_object, _require_stock, _upsert_value,
     forbid_proxied_monthly_write, publication_from_body, stamp_new_months,
 )
+from ..shape import Shape, one_of
 
 router = APIRouter()
 
 
-@router.post("/tables/{code}/{year}/elements")
+class MonthlyElementPut(Shape):
+    code: str
+    year: int
+    element: str
+    unit: one_of(MonthlyElement.unit)
+
+
+class MonthlyElementPost(MonthlyElementPut):
+    created: bool
+
+
+class MonthlyElementDeleted(Shape):
+    code: str
+    year: int
+    element: str
+    deleted: bool
+
+
+class MonthlyValuesUpdated(Shape):
+    code: str
+    year: int
+    element: str
+    updated: list[int]
+
+
+@router.post("/tables/{code}/{year}/elements", response_model=MonthlyElementPost, response_model_exclude_unset=True)
 def post_element(code: str, year: str, response: Response,
                  payload: dict | None = Body(None), db: Session = Depends(get_session),
                  _: None = Depends(forbid_proxied_monthly_write)):
@@ -56,7 +82,7 @@ def post_element(code: str, year: str, response: Response,
     return payload_out
 
 
-@router.put("/tables/{code}/{year}/elements")
+@router.put("/tables/{code}/{year}/elements", response_model=MonthlyElementPut, response_model_exclude_unset=True)
 def put_element(code: str, year: str, payload: dict | None = Body(None),
                 db: Session = Depends(get_session),
                 _: None = Depends(forbid_proxied_monthly_write)):
@@ -95,7 +121,7 @@ def put_element(code: str, year: str, payload: dict | None = Body(None),
     return {"code": code, "year": year_i, "element": renamed, "unit": unit}
 
 
-@router.delete("/tables/{code}/{year}/elements")
+@router.delete("/tables/{code}/{year}/elements", response_model=MonthlyElementDeleted, response_model_exclude_unset=True)
 def delete_element(code: str, year: str, payload: dict | None = Body(None),
                    db: Session = Depends(get_session),
                    _: None = Depends(forbid_proxied_monthly_write)):
@@ -122,7 +148,7 @@ def delete_element(code: str, year: str, payload: dict | None = Body(None),
     return {"code": code, "year": year_i, "element": element, "deleted": True}
 
 
-@router.put("/tables/{code}/{year}/values")
+@router.put("/tables/{code}/{year}/values", response_model=MonthlyValuesUpdated, response_model_exclude_unset=True)
 def put_value(code: str, year: str, payload: dict | None = Body(None),
               db: Session = Depends(get_session),
               _: None = Depends(forbid_proxied_monthly_write)):
@@ -150,7 +176,7 @@ def put_value(code: str, year: str, payload: dict | None = Body(None),
     return {"code": code, "year": year_i, "element": element, "updated": [month]}
 
 
-@router.put("/tables/{code}/{year}/values/batch")
+@router.put("/tables/{code}/{year}/values/batch", response_model=MonthlyValuesUpdated, response_model_exclude_unset=True)
 def put_values_batch(code: str, year: str, payload: dict | None = Body(None),
                      db: Session = Depends(get_session),
                      _: None = Depends(forbid_proxied_monthly_write)):

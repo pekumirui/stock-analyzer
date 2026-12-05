@@ -1,7 +1,7 @@
 # 画面設計
 
 - 画面は `static/js/screens.js` の `ROUTES` と `SCREEN_LABELS`、画面遷移は `static/js/*.js` の画面を移る関数の呼び出しとリンクの `href`、画面が呼ぶ API は `static/js/*.js` の `/api/…` の文字列、API の引数は FastAPI の OpenAPI、読み書きする表は `docs/dataflow/entries.json` から拾う
-- API の応答の形は載らない（ルートが応答の型を宣言していない）。形は各タブの手書きの画面仕様にある
+- API の応答の形はルートの `response_model` から [API の応答](screen/gen/api.md) に作る
 - 読み書きする表はテストが通った道だけなので下限。読み方は [DATA_FLOW.md](DATA_FLOW.md)
 
 ## タブごとのページ

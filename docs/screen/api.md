@@ -1,6 +1,6 @@
 # API の応答と規約
 
-REST API の、コードからは読めない約束だけを書く。各 API の引数はタブごとの `gen/<tab>.md`「API の引数」（[画面設計](../SCREENS.md) から辿る）、応答の形は `app/api/` とそのテスト、月次の書き込み API の動きは MCP のツール説明（[MCP のツール](../jobs/gen/mcp.md)）にある。
+REST API の、コードからは読めない約束だけを書く。各 API の引数はタブごとの `gen/<tab>.md`「API の引数」（[画面設計](../SCREENS.md) から辿る）、応答の形は [API の応答](gen/api.md)（ルートの `response_model` から生成）、月次の書き込み API の動きは MCP のツール説明（[MCP のツール](../jobs/gen/mcp.md)）にある。
 
 ## 公開範囲
 

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy import and_, func, select
@@ -13,7 +13,9 @@ from ...monthly.tree import (
     MONTHLY_TREES, assign_tree_rows, auto_tree_payload, build_auto_tree, monthly_display_years,
     tree_payload,
 )
-from ...monthly.ingest import monthly_element_label
+from ...monthly.ingest import MetricKind, SeriesKind, monthly_element_label
+from ..chart import PublicationMark
+from ..shape import Shape, one_of
 from . import _common
 from ._common import (
     _DEFAULT_INDUSTRY, _element_unit, _get_table, _latest_yoy_by_kind, _new_flags, _parse_code,
@@ -24,7 +26,82 @@ from ._common import (
 router = APIRouter()
 
 
-@router.put("/tables/{code}/industry")
+class MonthlyIndustry(Shape):
+    code: str
+    industry: str
+
+
+class MonthlyTableListItem(Shape):
+    code: str
+    name: str | None
+    years: list[int]
+    market: str | None
+    sector33: str | None
+    industry: str
+    last_ingested_at: str | None
+    is_new: bool
+    ingested_today: bool
+    all_store_yoy: float | None
+    existing_store_yoy: float | None
+    latest_publication: PublicationMark | None
+
+
+class MonthlyRowLabel(Shape):
+    display: str
+    group: str
+    metric_kind: MetricKind
+    series_kind: SeriesKind | None
+    country: str
+    segment: str
+    time_axis: Literal["", "単月"]
+    channel: str
+    scope: str
+    metric: str
+    breakdown: str
+    breakdown_depth: int
+
+
+class MonthlyRowTree(Shape):
+    path: list[str]
+    leaf: str
+    metric: str | None
+    order: int | None = None
+    unknown_metric: bool | None = None
+    has_scope_or_channel: bool | None = None
+
+
+class MonthlyTableRow(Shape):
+    element: str
+    unit: one_of(MonthlyElement.unit)
+    label: MonthlyRowLabel
+    values: dict[str, float | None]
+    tree: MonthlyRowTree | None = None
+
+
+class MonthlyTreeNode(Shape):
+    name: str
+    heading: bool
+    part: bool
+    elements: list[str]
+    children: list["MonthlyTreeNode"]
+
+
+class MonthlyTableYear(Shape):
+    code: str
+    year: int
+    elements: list[MonthlyTableRow]
+    tree: list[MonthlyTreeNode]
+    tree_metrics: list[str]
+    tree_metric_parent: dict[str, str] | None = None
+    tree_auto: bool | None = None
+
+
+class MonthlyTableYears(Shape):
+    code: str
+    years: list[int]
+
+
+@router.put("/tables/{code}/industry", response_model=MonthlyIndustry, response_model_exclude_unset=True)
 def put_industry(code: str, payload: dict | None = Body(None),
                  db: Session = Depends(get_session),
                  _: None = Depends(forbid_proxied_monthly_write)):
@@ -153,7 +230,7 @@ def _build_tables(db: Session, only_code: str | None) -> list[dict]:
     return out
 
 
-@router.get("/tables")
+@router.get("/tables", response_model=list[MonthlyTableListItem], response_model_exclude_unset=True)
 def list_tables(db: Session = Depends(get_session),
                 _: None = Depends(_public_get_cache)):
     return list_tables_payload(db)
@@ -219,7 +296,7 @@ def table_year_payload(db: Session, code: str, year_i: int) -> dict:
     return out
 
 
-@router.get("/tables/{code}/{year}")
+@router.get("/tables/{code}/{year}", response_model=MonthlyTableYear, response_model_exclude_unset=True)
 def get_table(code: str, year: str, db: Session = Depends(get_session),
               _: None = Depends(_public_get_cache)):
     code = _parse_code(code)
@@ -235,7 +312,7 @@ def list_years_payload(db: Session, code: str) -> dict:
     return {"code": code, "years": years}
 
 
-@router.get("/tables/{code}")
+@router.get("/tables/{code}", response_model=MonthlyTableYears, response_model_exclude_unset=True)
 def list_years(code: str, db: Session = Depends(get_session),
                _: None = Depends(_public_get_cache)):
     code = _parse_code(code)

@@ -4,6 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from tools.dataflow.render import ELK_LAYOUT, ENTRIES, HUB, Entry, load_entries
+from tools.screen import responses
 from tools.screen.sources import (
     JS_DIR, NAV_TARGETS, SCREENS_JS, SHARED, Call, Link, Screen, calls, file_tab, links, match, screens, sub_tabs, tabs,
 )
@@ -11,6 +12,7 @@ from tools.screen.sources import (
 ROOT = Path(__file__).resolve().parents[2]
 OVERVIEW = "docs/SCREENS.md"
 PAGE_DIR = "docs/screen/gen"
+RESPONSES = f"{PAGE_DIR}/api.md"
 REBUILD = "python -m tools.screen.render"
 SHARED_LABEL = "共通"
 
@@ -27,11 +29,16 @@ def _hash(screen: Screen, path: str) -> str:
     return f"#{screen.tab}/{path}" if path else f"#{screen.tab}"
 
 
-def api_routes() -> dict[str, dict]:
+def _openapi() -> dict:
     from app.main import app
+
+    return app.openapi()
+
+
+def api_routes() -> dict[str, dict]:
     from tools.dataflow.plugin import api_entries
 
-    paths = app.openapi()["paths"]
+    paths = _openapi()["paths"]
     out = {}
     for label in api_entries():
         method, path = label.split(" ", 1)
@@ -105,7 +112,7 @@ def _overview(all_screens: list[Screen], tab_names: list[str], labels: dict[str,
             f"- 画面は `{SCREENS_JS}` の `ROUTES` と `SCREEN_LABELS`、画面遷移は `{JS_DIR}/*.js` の画面を移る関数の呼び出しとリンクの `href`、画面が呼ぶ API は `{JS_DIR}/*.js` の `/api/…` の文字列、"
             f"API の引数は FastAPI の OpenAPI、読み書きする表は `{ENTRIES}` から拾う"
         ),
-        "- API の応答の形は載らない（ルートが応答の型を宣言していない）。形は各タブの手書きの画面仕様にある",
+        "- API の応答の形はルートの `response_model` から [API の応答](screen/gen/api.md) に作る",
         "- 読み書きする表はテストが通った道だけなので下限。読み方は [DATA_FLOW.md](DATA_FLOW.md)",
         "",
         "## タブごとのページ",
@@ -196,7 +203,7 @@ def _tab_page(tab: str, labels: dict[str, str], all_screens: list[Screen], found
     lines = [
         f"# 画面設計: {labels[tab]}",
         "",
-        "読み方と作り方は [SCREENS.md](../../SCREENS.md)。",
+        "読み方と作り方は [SCREENS.md](../../SCREENS.md)。API の応答の形は [API の応答](api.md)。",
         "",
     ]
     own = [s for s in all_screens if s.tab == tab]
@@ -252,6 +259,7 @@ def render(root: Path = ROOT) -> dict[str, str]:
     out = {OVERVIEW: _overview(all_screens, tab_names, labels, by_tab, sorted(set(ops) - used), callers, moves)}
     for tab in [*tab_names, SHARED]:
         out[f"{PAGE_DIR}/{tab}.md"] = _tab_page(tab, labels, all_screens, by_tab[tab], by_name, ops)
+    out[RESPONSES] = responses.page(_openapi(), REBUILD)
     return out
 
 

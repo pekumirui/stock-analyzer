@@ -4,10 +4,12 @@ import gzip
 import json
 import re
 from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from ..db import get_session
@@ -17,7 +19,10 @@ from ..market.chart_fund import adjust_per_share, fund_steps
 from ..market.forecasts import Withdrawn, forecast_points, latest_forecast
 from ..market.reported import latest_book_value
 from ..market.withdrawals import withdrawn_items
-from ..models import DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from ..models import (
+    DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
+    XbrlSegment,
+)
 from ..response_cache import ResponseCache
 from ..xbrl.documents import SANITIZE_VERSION, load_html, sanitize_html
 from ..xbrl.regions import region_table
@@ -25,6 +30,7 @@ from ..xbrl.segments import segment_table
 from ..xbrl.three_statements import DEFAULT_PERIODS, MAX_PERIODS, financial_table
 from .earnings import NEWEST_IN_A_DAY
 from .monthly._common import ApiError, _parse_code
+from .shape import Shape, one_of
 
 router = APIRouter()
 
@@ -35,6 +41,346 @@ DOC_CSP = (
 )
 PDF_SOURCE = "IR BANK（TDnet）"
 _QUARTER_TITLE = re.compile(r"第\s*[1-3１-３]\s*四半期|中間")
+
+
+FilingSource = one_of(XbrlFiling.source)
+FilingDocType = one_of(XbrlFiling.doc_type)
+FilingPeriodType = one_of(XbrlFiling.period_type)
+AccountingStandard = one_of(XbrlFiling.accounting_standard)
+FilingDocumentPart = one_of(XbrlDocument.part)
+SegmentPeriodType = one_of(XbrlSegment.period_type)
+GeoStatus = one_of(XbrlGeoStatus.status)
+
+
+class StockQuote(Shape):
+    date: str
+    close: float
+    change: float | None
+    change_pct: float | None
+    market_cap: float | None
+
+
+class StockNextEarnings(Shape):
+    date: str | None
+    fq: str | None
+
+
+class StockMetrics(Shape):
+    per: float | None
+    pbr: float | None
+    dividend_yield: float | None
+    roe: float | None
+    equity_ratio: float | None
+
+
+class StockOverview(Shape):
+    code: str
+    name: str | None
+    market: str | None
+    sector33: str | None
+    quote: StockQuote | None
+    next_earnings: StockNextEarnings | None
+    metrics: StockMetrics
+
+
+class StockHolderPoint(Shape):
+    date: str | None
+    ratio: float | None
+
+
+class StockLargeHolder(Shape):
+    filer_edinet_code: str | None
+    filer_name: str | None
+    holding_ratio: float | None
+    holding_ratio_prev: float | None
+    obligation_date: str | None
+    file_date: str
+    purpose: str | None
+    history: list[StockHolderPoint]
+
+
+class StockBuybackResolution(Shape):
+    resolution_date: str | None
+    acquire_to: str
+    limit_shares: int | None
+    cumulative_shares: int | None
+    progress_shares: float | None
+
+
+class StockTreasury(Shape):
+    report_month: str | None
+    issued_shares: int | None
+    treasury_shares: int | None
+    treasury_ratio: float | None
+    active: list[StockBuybackResolution]
+
+
+class StockHolders(Shape):
+    code: str
+    large_holders: list[StockLargeHolder]
+    treasury: StockTreasury | None
+
+
+class StockFinancialPeriod(Shape):
+    period_end: str
+    label: str
+    period_type: FilingPeriodType | None
+    source: FilingSource
+    source_label: Literal["有報", "XBRL", "PDF"]
+    doc_id: str
+    submitted_at: str | None
+    accounting_standard: AccountingStandard | None
+    consolidated: bool
+    mixed_quarter: bool
+    irregular: bool
+
+
+class StockFinancialHead(Shape):
+    key: str
+    name: str
+
+
+class StockFinancialCell(Shape):
+    value: float
+    source: FilingSource
+    elements: list[str] | None = None
+    quarter: float | None = None
+
+
+class StockFinancialRow(Shape):
+    key: str
+    label: str
+    unit: Literal["money", "per_share"]
+    role: Literal["item", "subtotal", "total", "grand"]
+    kind: Literal["pick", "rest"]
+    elements: list[str]
+    heads: list[StockFinancialHead]
+    cells: list[StockFinancialCell | None]
+
+
+StockFinancialSummary = Literal["general", "ifrs", "financial", "bank", "plain"]
+
+
+class StockFinancialTable(Shape):
+    consolidated: bool | None
+    basis: Literal["連結", "個別", "連結・個別"]
+    accounting_standards: list[AccountingStandard]
+    periods: list[StockFinancialPeriod]
+    summary: StockFinancialSummary
+    rows: list[StockFinancialRow]
+
+
+class StockFinancialEmpty(Shape):
+    reason: Literal["no_material"]
+    message: str
+    other_basis_available: bool
+
+
+class StockFinancialSeries(Shape):
+    net_sales: list[float | None] | None = None
+    gross_profit: list[float | None] | None = None
+    operating_income: list[float | None] | None = None
+    ordinary_income: list[float | None] | None = None
+    net_income: list[float | None] | None = None
+    current_assets: list[float | None] | None = None
+    noncurrent_assets: list[float | None] | None = None
+    total_assets: list[float | None] | None = None
+    current_liabilities: list[float | None] | None = None
+    noncurrent_liabilities: list[float | None] | None = None
+    total_liabilities: list[float | None] | None = None
+    net_assets: list[float | None] | None = None
+    operating_cf: list[float | None] | None = None
+    investing_cf: list[float | None] | None = None
+    financing_cf: list[float | None] | None = None
+    cash_end: list[float | None] | None = None
+
+
+class StockFinancialQuarter(Shape):
+    net_sales: list[float | None]
+    gross_profit: list[float | None]
+    operating_income: list[float | None]
+    ordinary_income: list[float | None]
+    net_income: list[float | None]
+
+
+class StockFinancialChart(Shape):
+    series: StockFinancialSeries
+    quarter: StockFinancialQuarter | None = None
+
+
+class StockFinancials(Shape):
+    code: str
+    name: str | None
+    statement: Literal["BS", "PL", "CF"]
+    cumulative: bool
+    unit: Literal["JPY"]
+    consolidated: bool | None
+    basis: Literal["連結", "個別", "連結・個別"]
+    accounting_standards: list[AccountingStandard]
+    periods: list[StockFinancialPeriod]
+    summary: StockFinancialSummary
+    rows: list[StockFinancialRow]
+    earlier: list[StockFinancialTable]
+    empty: None
+    chart: StockFinancialChart
+
+
+class StockFinancialsNone(Shape):
+    code: str
+    name: str | None
+    statement: Literal["BS", "PL", "CF"]
+    cumulative: bool
+    unit: Literal["JPY"]
+    consolidated: bool
+    basis: Literal["連結", "個別"]
+    accounting_standards: list[AccountingStandard]
+    periods: list[StockFinancialPeriod]
+    rows: list[StockFinancialRow]
+    summary: None
+    earlier: list[StockFinancialTable]
+    empty: StockFinancialEmpty
+    chart: StockFinancialChart
+
+
+class StockSegmentItemLabels(Shape):
+    seg_net_sales: str | None = None
+    seg_external_sales: str | None = None
+    seg_profit: str | None = None
+    seg_assets: str | None = None
+
+
+class StockSegmentPeriod(Shape):
+    period_start: str
+    period_end: str
+    label: str
+    period_type: SegmentPeriodType
+    source: FilingSource
+    source_label: Literal["有報", "半期報", "四半期報", "短信"]
+    doc_id: str
+    submitted_at: str | None
+    accounting_standard: AccountingStandard | None
+    irregular: bool
+
+
+class StockSegmentValues(Shape):
+    seg_net_sales: list[float | None] | None = None
+    seg_external_sales: list[float | None] | None = None
+    seg_profit: list[float | None] | None = None
+    seg_assets: list[float | None] | None = None
+
+
+class StockSegmentYoy(Shape):
+    seg_net_sales: list[float | None] | None = None
+    seg_profit: list[float | None] | None = None
+
+
+class StockSegment(Shape):
+    key: str
+    label: str
+    kind: Literal["bottom", "segment"]
+    values: StockSegmentValues
+    margin: list[float | None]
+    yoy: StockSegmentYoy
+    roa: list[float | None]
+
+
+class StockSegments(Shape):
+    code: str
+    name: str | None
+    view: Literal["annual", "quarterly"]
+    consolidated: bool
+    other_view_available: bool
+    item_labels: StockSegmentItemLabels
+    periods: list[StockSegmentPeriod]
+    segments: list[StockSegment]
+
+
+class StockRegionPeriod(Shape):
+    period_start: str | None
+    period_end: str
+    label: str
+    period_type: FilingPeriodType
+    status: GeoStatus
+    source_label: Literal["有報"]
+    doc_id: str
+    submitted_at: str | None
+    accounting_standard: AccountingStandard | None
+    irregular: bool
+
+
+class StockRegion(Shape):
+    key: str
+    label: str
+    is_domestic: bool | None
+    kind: Literal["region", "subtotal"]
+    values: list[int | None]
+    share: list[float | None]
+    yoy: list[float | None]
+
+
+class StockRegionOverseas(Shape):
+    values: list[int | None]
+    share: list[float | None]
+
+
+class StockRegionTotal(Shape):
+    values: list[int | None]
+
+
+class StockRegions(Shape):
+    code: str
+    name: str | None
+    consolidated: bool
+    periods: list[StockRegionPeriod]
+    regions: list[StockRegion]
+    overseas: StockRegionOverseas
+    total: StockRegionTotal
+
+
+class StockFilingDocument(Shape):
+    seq: int
+    part: FilingDocumentPart
+    file_name: str
+    url: str
+
+
+class StockFilingXbrl(Shape):
+    id: int
+    source: Literal["xbrl"]
+    submitted_at: str | None
+    title: str | None
+    doc_type: FilingDocType
+    period_type: FilingPeriodType | None
+    is_amendment: bool
+    documents: list[StockFilingDocument]
+
+
+class StockFilingPdfDocument(Shape):
+    seq: Literal[0]
+    part: Literal["pdf"]
+    pages: int | None
+    url: str
+
+
+class StockFilingPdf(Shape):
+    id: None
+    source: Literal["pdf"]
+    disclosure_no: str
+    submitted_at: str | None
+    title: str | None
+    doc_type: Literal["other", "quarterly", "annual"]
+    period_type: None
+    is_amendment: bool
+    attribution: Literal["IR BANK（TDnet）"]
+    documents: list[StockFilingPdfDocument]
+
+
+class StockFilings(Shape):
+    code: str
+    name: str | None
+    market: str | None
+    sector33: str | None
+    filings: list[Annotated[StockFilingXbrl | StockFilingPdf, Field(discriminator="source")]]
 
 
 def _pdf_doc_type(title: str | None) -> str:
@@ -173,7 +519,7 @@ def _next_earnings(db: Session, code5: str, today: date) -> dict | None:
     return None
 
 
-@router.get("/stock/{code}/overview")
+@router.get("/stock/{code}/overview", response_model=StockOverview, response_model_exclude_unset=True)
 def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                    db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -209,7 +555,7 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
     }
 
 
-@router.get("/stock/{code}/holders")
+@router.get("/stock/{code}/holders", response_model=StockHolders, response_model_exclude_unset=True)
 def stock_holders(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                   db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -223,7 +569,8 @@ def stock_holders(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\d
 _financials_cache = ResponseCache(max_entries=256)
 
 
-@router.get("/stock/{code}/financials")
+@router.get("/stock/{code}/financials", response_model=StockFinancials | StockFinancialsNone,
+            response_model_exclude_unset=True)
 def stock_financials(request: Request, code: str, statement: str = Query("BS", pattern=r"^(BS|PL|CF)$"),
                      periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                      consolidated: str = Query("auto", pattern=r"^(auto|true|false)$"),
@@ -245,7 +592,7 @@ def stock_financials(request: Request, code: str, statement: str = Query("BS", p
     return _financials_cache.response(request, (code5, statement, periods, consolidated), build)
 
 
-@router.get("/stock/{code}/segments")
+@router.get("/stock/{code}/segments", response_model=StockSegments, response_model_exclude_unset=True)
 def stock_segments(code: str, view: str = Query("annual", pattern=r"^(annual|quarterly)$"),
                    periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                    db: Session = Depends(get_session)):
@@ -255,7 +602,7 @@ def stock_segments(code: str, view: str = Query("annual", pattern=r"^(annual|qua
     return _with_irregular(db, segment_table(db, code5, view, periods))
 
 
-@router.get("/stock/{code}/regions")
+@router.get("/stock/{code}/regions", response_model=StockRegions, response_model_exclude_unset=True)
 def stock_regions(code: str, periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                   db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -271,7 +618,7 @@ def _with_irregular(db: Session, table: dict) -> dict:
     return table
 
 
-@router.get("/stock/{code}/filings")
+@router.get("/stock/{code}/filings", response_model=StockFilings, response_model_exclude_unset=True)
 def stock_filings(code: str, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     stock = db.get(Stock, code5)
