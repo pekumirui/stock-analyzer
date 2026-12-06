@@ -9,6 +9,8 @@ from app.xbrl.pdf._tanshin import UnitKind
 from app.xbrl.segments import _label_fixes, segment_member_label
 from tools.segments_pdf.parse import Reading, SegmentRow
 
+EXPENSE = re.compile(r"費用|償却費|損失|コスト|減損")
+INCOME = re.compile(r"収益|利益|益$")
 PROFIT_MEASURES = ("operating_income", "ordinary_income", "profit_before_tax", "net_income", "gross_profit")
 
 
@@ -54,6 +56,10 @@ def _chain(rows: list[SegmentRow], unit: Decimal) -> tuple[Decimal | None, str]:
     return running + group, ""
 
 
+def _signed(row: SegmentRow) -> Decimal:
+    return -row.value if row.value > 0 and EXPENSE.search(row.label) and not INCOME.search(row.label) else row.value
+
+
 def _bridged(
     rows: list[SegmentRow], chained: Decimal, bridge: tuple[SegmentRow, ...], unit: Decimal,
 ) -> tuple[Decimal | None, str]:
@@ -64,7 +70,7 @@ def _bridged(
     n = len(rows)
     if not any(abs(bridge[0].value - s) <= n * unit for s in starts):
         return None, f"bridge start {bridge[0].value} not in {starts}"
-    body = sum((r.value for r in bridge[:-1]), Decimal(0))
+    body = bridge[0].value + sum((_signed(r) for r in bridge[1:-1]), Decimal(0))
     if abs(body - bridge[-1].value) > len(bridge) * unit:
         return None, f"bridge sum {body} != {bridge[-1].value}"
     return bridge[-1].value, ""
