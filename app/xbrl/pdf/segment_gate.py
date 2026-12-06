@@ -126,7 +126,9 @@ def check(reading: Reading, fin: dict, stmt: dict) -> Verdict:
     if not targets:
         return Verdict(False, "no-consolidated-sales")
     if not any(_near(sales, t, unit) for t in targets):
-        return Verdict(False, "consolidated-sales", f"table {sales} vs {targets}")
+        bridged = _bridged(sales_side, sales, reading.sales_bridge, unit)[0] if reading.sales_bridge else None
+        if bridged is None or not any(_near(bridged, t, unit) for t in targets):
+            return Verdict(False, "consolidated-sales", f"table {sales} vs {targets}")
     measures = [(k, fin.get(k)) for k in PROFIT_MEASURES] + [("jq_operating", stmt.get("operating_profit")),
                                                               ("jq_ordinary", stmt.get("ordinary_profit"))]
     found = _measure(profit, measures, unit)

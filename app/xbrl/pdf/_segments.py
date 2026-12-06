@@ -54,6 +54,7 @@ NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+TRAILING_NOTE = re.compile(r"(.+?)[0-9]{1,2}")
 HEADER_WORD_MAX = 12
 SENTENCE = re.compile(r"[。、はをにがで]")
 MAX_TABLES = 6
@@ -63,6 +64,9 @@ BRIDGE_HEAD = re.compile(r"差異調整|差額及び|合計額と.*(計上額|�
 BRIDGE_START = re.compile(r"報告セグメント(の)?(計|合計)|^(計|合計|小計)$|セグメント(利益|損失|損益)(の)?(計|合計)|^セグメント(利益|損失)")
 BRIDGE_END = re.compile(r"損益計算書|計上額|財務諸表|^(四半期連結)?(営業|経常)(利益|損失|損益)|税引前|事業利益")
 BRIDGE_SALES = re.compile(r"売上|収益")
+BRIDGE_NEXT = re.compile(r"報告セグメントの(利益|損失|損益).*(合計|計上額)")
+BRIDGE_TABLES = 2
+BRIDGE_LOOKAHEAD = 5
 HEADER_NOISE = re.compile(r"ごとの|に関する情報|^[0-9][.．]|^[(（][0-9][)）]")
 
 
@@ -84,6 +88,7 @@ class Reading:
     page: int | None = None
     labels: tuple[str, ...] = ()
     bridge: tuple[SegmentRow, ...] = ()
+    sales_bridge: tuple[SegmentRow, ...] = ()
 
 
 def _compact(raw: str) -> str:
@@ -217,8 +222,11 @@ def _label(headers: tuple[str, ...]) -> str:
     text = LABEL_NOISE.sub("", "".join(p for p in parts if p))
     if text.count("(") != text.count(")"):
         text = text.replace("(", "").replace(")", "")
-    stripped = CAPTION.sub("", text)
-    return stripped or text
+    stripped = CAPTION.sub("", text) or text
+    marked = TRAILING_NOTE.fullmatch(stripped)
+    if marked and _kind(marked.group(1)) != "segment":
+        return marked.group(1)
+    return stripped
 
 
 def _kind(label: str) -> Kind:
@@ -326,25 +334,24 @@ def _bridge_column(g: Grid) -> int:
     return len(g.columns) - 1
 
 
-def _bridge(rest: list[tuple[int, Line]], unit: UnitKind) -> tuple[SegmentRow, ...]:
-    start = next((i for i, (_, line) in enumerate(rest) if BRIDGE_HEAD.search(_compact(line.text))), None)
-    if start is None:
-        return ()
-    table, _ = _table_lines(rest[start + 1:], min_columns=1)
+Bridge = tuple[tuple[SegmentRow, ...], tuple[SegmentRow, ...]]
+
+
+def _bridge_groups(table: list[tuple[int, Line]], unit: UnitKind) -> list[list[tuple[str, Decimal]]]:
     if not any(split_amounts(line)[1] for _, line in table):
-        return ()
+        return []
     try:
         g = grid([line for _, line in table])
         unit = _unit(g, [line for _, line in table]) if g.unit_note else unit
     except PdfLayoutError:
-        return ()
+        return []
     col = _bridge_column(g)
     groups: list[list[tuple[str, Decimal]]] = []
     current: list[tuple[str, Decimal]] | None = None
     for r in g.rows:
         label = LABEL_NOISE.sub("", _compact(r.label))
         cell = r.cells[col] if col < len(r.cells) else None
-        value = cell.value if cell is not None and cell.value is not None else Decimal(0)
+        value = scaled(cell.value, unit) if cell is not None and cell.value is not None else Decimal(0)
         if BRIDGE_START.search(label):
             current = [(label, value)]
             continue
@@ -354,15 +361,38 @@ def _bridge(rest: list[tuple[int, Line]], unit: UnitKind) -> tuple[SegmentRow, .
         if BRIDGE_END.search(label):
             groups.append(current)
             current = None
+    return groups
+
+
+def _bridge(rest: list[tuple[int, Line]], unit: UnitKind) -> Bridge:
+    start = next((i for i, (_, line) in enumerate(rest) if BRIDGE_HEAD.search(_compact(line.text))), None)
+    if start is None:
+        return (), ()
+    groups: list[list[tuple[str, Decimal]]] = []
+    pos = start + 1
+    for _ in range(BRIDGE_TABLES):
+        table, end = _table_lines(rest[pos:], min_columns=1)
+        groups += _bridge_groups(table, unit)
+        pos += end
+        follow = next((i for i in range(pos, min(pos + BRIDGE_LOOKAHEAD, len(rest)))
+                       if BRIDGE_NEXT.search(_compact(rest[i][1].text))), None)
+        if follow is None:
+            break
+        pos = follow + 1
     profit = [g for g in groups if not BRIDGE_SALES.search(g[-1][0])]
-    if not profit:
+    sales = [g for g in groups if BRIDGE_SALES.search(g[-1][0])]
+    return _bridge_rows(profit, "profit"), _bridge_rows(sales, "sales")
+
+
+def _bridge_rows(groups: list[list[tuple[str, Decimal]]], item: Item) -> tuple[SegmentRow, ...]:
+    if not groups:
         return ()
-    chosen = profit[-1]
+    chosen = groups[-1]
     out = []
     for n, (label, value) in enumerate(chosen):
         kind: Kind = "subtotal" if n == 0 else "consolidated" if n == len(chosen) - 1 else (
-            "other" if "その他" in label and "利益" in label else "reconciling")
-        out.append(SegmentRow(label, kind, "profit", scaled(value, unit)))
+            "other" if "その他" in label and ("利益" in label or item == "sales") else "reconciling")
+        out.append(SegmentRow(label, kind, item, value))
     return tuple(out)
 
 
@@ -414,8 +444,8 @@ def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], re
         if head is not None and head.unit == unit.name and not _terminal(head.rows):
             rows = head.rows + tuple(replace(r, col=r.col + len(head.labels)) for r in rows)
             labels = list(head.labels) + labels
-        bridge = tail or _bridge(rest, unit)
-        reading = Reading("parsed", "", unit.name, rows, table[0][0], tuple(labels), bridge)
+        bridge, sales_bridge = _bridge(rest, unit)
+        reading = Reading("parsed", "", unit.name, rows, table[0][0], tuple(labels), tail or bridge, sales_bridge)
         if _complete(rows) and (_terminal(rows) or head is not None):
             return reading
         head = reading
