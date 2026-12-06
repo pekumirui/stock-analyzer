@@ -43,6 +43,7 @@
 | [株価・決算の取込規則](jobs/market.md) | 手書き |
 | [月次の取込規則](jobs/monthly.md) ・ [月次の行名](jobs/monthly_labels.md) | 手書き |
 | [サプライの取込規則](jobs/supply.md) | 手書き |
+| [オルタナティブデータのレイク](jobs/lake.md) | 手書き |
 | [XBRL の設計](jobs/xbrl.md) ・ [XBRL 検証 DB とゴールデン一致率](XBRL_VERIFY.md) | 手書き |
 | [EDINET の取込](jobs/edinet.md) | 手書き |
 | [共通・運用ジョブ](jobs/common.md) ・ [本番 SQLite バックアップ](DESIGN_backup.md) | 手書き |

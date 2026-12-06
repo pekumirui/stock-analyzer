@@ -16,6 +16,21 @@
 | `--from` |  |  | YYYY-MM-DD |
 | `--to` |  |  | YYYY-MM-DD |
 
+## lake/tanshin_decisions
+
+`jobs/lake/tanshin_decisions.py`
+
+- 起動: cron に無い
+- 書き込み: （観測なし）
+- 読み取りだけ: `xbrl_documents`, `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD）以降に出た短信だけ |
+| `--limit` | int | `20` | 採点する書類の数。新しい順。0 で全部 |
+| `--dry-run` | フラグ |  | API を呼ばず、件数と推定トークンだけ出す |
+| `--dest` | Path | `None` | 既定は data/lake |
+
 ## migrate
 
 `jobs/migrate.py`

@@ -10,6 +10,8 @@
  "tests/edinet/test_edinet_shareholders.py": 3.6,
  "tests/edinet/test_edinet_tender_offers.py": 1.5,
  "tests/edinet/test_edinet_xbrl.py": 1.9,
+ "tests/lake/test_lake.py": 0.4,
+ "tests/lake/test_tanshin_decisions.py": 0.3,
  "tests/market/test_adjust.py": 0.2,
  "tests/market/test_analytics.py": 0.5,
  "tests/market/test_backfill.py": 0.3,

@@ -17,6 +17,7 @@
 | `FRANKFURTER_BASE` | `"https://api.frankfurter.dev/v1"` | `app/config.py` |
 | `FX_CHUNK_DAYS` | `"366"` | `app/config.py` |
 | `FX_SERIES_START` | `"1999-01-04"` | `app/config.py` |
+| `GEMINI_API_KEY` | なし | `jobs/lake/tanshin_decisions.py` |
 | `JQUANTS_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_BASE` | `"https://api.jquants.com/v2"` | `app/config.py` |
 | `JQUANTS_RATE_LIMIT` | `"60"` | `app/config.py` |
