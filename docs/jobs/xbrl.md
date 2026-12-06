@@ -97,13 +97,25 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 `status='ok'` の HTML の座標から本表を読み、ZIP と同じ生データ層・正規化層に入れる（KAB-173、`app/xbrl/pdf/` の `sync_pdf_filing`）。座標の規則は `app/xbrl/pdf/_layout.py`・`_tanshin.py`、事例は `tests/xbrl/test_tdnet_pdf_kab*.py`。指紋に `READER_VERSION` が入るので、読み取りを変えたら上げる。
 
 - 本表だけを読む。サマリー・配当・業績予想は読まない（KAB-644）。
-- セグメント情報の表も読む（KAB-686。PDF しかない 1Q・3Q の事業別を埋めるため）。規則で読み、読めない残りだけを Haiku で読む。どちらも「セグメントの合計 + 調整額 = 連結の値」が合ったものだけ入れる。
+- 1Q・3Q はセグメント情報の表も読む（下の「短信 PDF のセグメント表」）。
 - LLM は終わった期間を一度埋めるときだけ使う。毎回の取り込みは XBRL を規則で読み、取り込みの失敗には規則の直しで対応する。
 - 3 表の出どころは、本決算・2Q と 2024-03 までの 1Q・3Q が EDINET、2026-08-10 以降が TDnet ZIP、その間の 1Q・3Q が PDF。
 - KAB-654 より前に読んだ PDF には前年同期欄が無い。要る銘柄は `tools/tdnet_pdf/financials.py --code <銘柄> --reparse` で読み直す。
 - 基準の誤りと別基準の追加開示は、一覧（`config/xbrl/pdf_standard_fixes.json`・`pdf_other_standard.json`）で直す。規則で自動に直さない。
 - 短信 PDF と ZIP の本表の突合は不一致 0（KAB-219、`tools/tdnet_pdf/verify_financials.py`）。ZIP だけ・PDF だけの差は、減価償却費・設備投資・研究開発費の有無。
 - 全件の読み直し `tools/tdnet_pdf/financials.py` は手で流す。cron に載せない。
+
+### 短信 PDF のセグメント表
+
+PDF しかない 1Q・3Q（2024-06〜2026-07 の開示）の事業別を埋める（KAB-688）。
+
+- 1Q・3Q の短信 PDF の filing を正規化するとき（`normalize_segments`）、セグメント情報の表を規則で読み（`app/xbrl/pdf/_segments.py`）、照合（`app/xbrl/pdf/segment_gate.py`）を通ったものだけを `xbrl_segments` に入れる（`app/xbrl/pdf/segments.py`）。照合は、表の中でセグメント・計・その他・合計・調整額・計上額が積み上がり、売上の計上額がその filing の連結売上か J-Quants の売上に合い、利益の計上額（表の中か、すぐ後の差異調整表を足した値）が営業利益・経常利益・税引前利益などのどれかに合うこと。
+- `xbrl_segments` は作り直す層なので、規則の読みは毎回 HTML から作る。規則で通らない書類は、一度だけ Haiku で読んだ値（`tools/segments_pdf/haiku.py`）を `config/xbrl/pdf_segment_readings.json` に置き、同じ照合にかける。毎回の取込で LLM は呼ばない。
+- PDF に要素名は無いので、member は `pdf:<行名>`。計・その他・合計・調整額が一列ずつなら標準の名前（`pdf:ReportableSegmentsMember` など）にして、会社の XBRL の行に重ねる。`source_fact_id` は NULL。
+- 同じ期に XBRL（EDINET・TDnet ZIP）の filing があれば、画面（`segment_table`）はそちらを採る。行名・科目名・並びも XBRL の行を先に使う。
+- PDF の行名を会社の XBRL の名前に揃えるのは、確かめた一覧 `config/xbrl/segment_label_fixes.json` の `rows`（why が「短信 PDF の行名」）。候補は `tools/segments_pdf/align.py`（並び・同じ年度の XBRL の値との連続・表記の近さ）。名前が変わった行・組み替えた行は揃えない（KAB-719）。
+- 既にある filing は `jobs/xbrl/pdf_segments.py` で読み直す（`--dry-run` は数えるだけ、`--from-json` は別の読みのファイルで試す）。単一セグメントの会社とセグメント情報の無い書類は対象外。
+- 計測は `tools/segments_pdf/`（`full_run.py` が対象の全書類、`crosscheck.py` が 2Q の短信と半期報 XBRL の突き合わせ）。どちらも prod-run で流す。
 
 ### 短信 PDF の回帰チェック
 

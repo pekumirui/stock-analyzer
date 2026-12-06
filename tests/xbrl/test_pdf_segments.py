@@ -18,8 +18,8 @@ from app.models import (
     XbrlSegment,
     XbrlStdItem,
 )
-from app.xbrl.pdf._segments import read_segments
-from app.xbrl.pdf.segments import load_readings, read_pdf_segments
+from app.xbrl.pdf._segments import Reading, SegmentRow, read_segments
+from app.xbrl.pdf.segments import load_readings, read_pdf_segments, segment_values
 from app.xbrl.segments import normalize_segments, segment_table
 
 NOW = datetime(2026, 1, 1)
@@ -204,3 +204,23 @@ def test_job_dry_run_counts_without_writing_and_run_writes(capsys):
     assert main(["--codes", CODE]) == 0
     with SessionLocal() as db:
         assert db.query(XbrlSegment).filter_by(filing_id=2).count() == 11
+
+
+def _reading(columns: list[tuple[str, str]], sales: list[int]) -> Reading:
+    rows = tuple(SegmentRow(label, kind, "sales", Decimal(v) * M, col)
+                 for col, ((label, kind), v) in enumerate(zip(columns, sales)))
+    return Reading("parsed", "", "YEN_MILLIONS", rows, None, tuple(label for label, _ in columns))
+
+
+def test_group_subtotals_keep_only_the_reportable_total():
+    values = segment_values(_reading(
+        [("食品", "segment"), ("外食", "segment"), ("計", "subtotal"), ("物流", "segment"), ("計", "subtotal"),
+         ("調整額", "reconciling")],
+        [100, 50, 150, 30, 180, -10]))
+    assert {v.member: (v.kind, v.value / M) for v in values} == {
+        "pdf:食品": ("segment", 100), "pdf:外食": ("segment", 50), "pdf:物流": ("segment", 30),
+        "pdf:ReportableSegmentsMember": ("subtotal", 180), "pdf:ReconcilingItemsMember": ("reconciling", -10)}
+
+
+def test_same_segment_name_twice_cannot_be_stored():
+    assert segment_values(_reading([("日本", "segment"), ("日本", "segment"), ("計", "subtotal")], [1, 2, 3])) is None
