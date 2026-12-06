@@ -172,7 +172,30 @@ def propose(con: sqlite3.Connection, docs: list[tuple[dict, tuple]]) -> tuple[li
     return accepted, counts, notes
 
 
+WHY = "短信 PDF の行名を会社の XBRL の名前に揃える（KAB-688。並び・同じ年度の XBRL の値との連続・表記の近さで確かめた）"
+
+
+def write_fixes(accepted: list[dict], path: Path) -> int:
+    lines = path.read_text(encoding="utf-8").split("\n")
+    start = lines.index('  "rows": [') + 1
+    end = lines.index("  ],", start)
+    rows = [line.rstrip(",") for line in lines[start:end]]
+    have = {(json.loads(r)["code"], json.loads(r)["shown"]) for r in rows}
+    added = [json.dumps({"code": a["code"], "shown": a["shown"], "as": a["as"], "why": WHY}, ensure_ascii=False)
+             for a in accepted if (a["code"], a["shown"]) not in have]
+    merged = sorted(rows + added, key=lambda r: json.loads(r)["code"])
+    lines[start:end] = [f"    {r}," for r in merged[:-1]] + [f"    {merged[-1]}"]
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return len(added)
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["--write"]:
+        from app.config import XBRL_SEGMENT_LABEL_FIXES_PATH
+
+        accepted = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["accepted"]
+        print(f"added={write_fixes(accepted, XBRL_SEGMENT_LABEL_FIXES_PATH)}")
+        return 0
     con = connect()
     _, scope = scope_of(con)
     readings = stored_readings()

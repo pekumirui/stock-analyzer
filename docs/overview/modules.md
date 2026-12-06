@@ -130,10 +130,11 @@ flowchart LR
   n18["tools/overview"]:::own
   n19["tools/schema"]:::own
   n20["tools/screen"]:::own
-  n21["tools/tdnet_pdf"]:::own
-  n22["tools/wiki"]:::own
-  n23["tools/xbrl"]:::own
-  n24["vendor"]:::ext
+  n21["tools/segments_pdf"]:::own
+  n22["tools/tdnet_pdf"]:::own
+  n23["tools/wiki"]:::own
+  n24["tools/xbrl"]:::own
+  n25["vendor"]:::ext
   n0 --> n3
   n9 --> n2
   n9 --> n5
@@ -160,9 +161,10 @@ flowchart LR
   n19 --> n11
   n20 --> n11
   n21 --> n5
-  n22 --> n19
-  n23 --> n5
-  n23 --> n24
+  n22 --> n5
+  n23 --> n19
+  n24 --> n5
+  n24 --> n25
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -210,6 +212,7 @@ flowchart LR
 | `tools/prodslice` | `app` |
 | `tools/schema` | `app`, `tools/dataflow` |
 | `tools/screen` | `app`, `tools/dataflow` |
+| `tools/segments_pdf` | `app`, `app/xbrl` |
 | `tools/settings` |  |
 | `tools/supply` |  |
 | `tools/tdnet_pdf` | `app`, `app/xbrl` |
