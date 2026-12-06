@@ -16,7 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `edinet`, `tanshin`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `edinet`, `tanshin`, `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -77,6 +77,8 @@ gantt
   material_stats :milestone, 07:15, 0m
   material_stats :milestone, 07:45, 0m
   section 共通・運用
+  tanshin 続き 1/2 :milestone, 00:30, 0m
+  edinet 続き 2/2 :milestone, 00:30, 0m
   backup_data :milestone, 03:30, 0m
   backup_db :milestone, 05:00, 0m
   vps_packages_r2 :milestone, 06:40, 0m
@@ -122,6 +124,8 @@ gantt
 | `supply/material_stats` | サプライ | 月曜 07:10 | `--source estat` |
 | `supply/material_stats` | サプライ | 毎日 07:15 | `--source meti --only seidou --ledger /var/log/app/material_stats_ledger.json` |
 | `supply/material_stats` | サプライ | 毎日 07:45 | `--source meti --only sekiyu --ledger /var/log/app/material_stats_ledger.json` |
+| `corpus/edinet` | 共通・運用 | 毎日 00:30 | `--limit 0` |
+| `corpus/tanshin` | 共通・運用 | 毎日 00:30 | `--limit 0` |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `ops/backup_data` | 共通・運用 | 毎日 03:30 |  |
 | `ops/backup_db` | 共通・運用 | 毎日 05:00 |  |
@@ -141,8 +145,6 @@ gantt
 | `xbrl/xbrl_presentation` | XBRL・決算書類 |  |
 | `edinet/edinet_shareholders` | EDINET・大量保有 |  |
 | `edinet/geo_regions` | EDINET・大量保有 |  |
-| `corpus/edinet` | 共通・運用 |  |
-| `corpus/tanshin` | 共通・運用 |  |
 | `lake/tanshin_decisions` | 共通・運用 |  |
 | `migrate` | 共通・運用 |  |
 | `ops/rebuild_daily_prices` | 共通・運用 |  |
