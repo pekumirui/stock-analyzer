@@ -3068,6 +3068,8 @@ REDIRECT_HTTPS_HOSTS = frozenset({
     "claude.com",
     "anthropic.com",
     "meta.ai",
+    "antigravity.google",
+    "antigravity.google.com",
 })
 REDIRECT_CUSTOM_SCHEMES = frozenset({"grok", "x-grok", "grok-app", "cursor"})
 
