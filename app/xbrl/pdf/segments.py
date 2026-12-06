@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+import gzip
+import json
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.config import XBRL_PDF_SEGMENT_READINGS_PATH
+from app.models import Statement, TdnetPdfDocument, XbrlFiling, XbrlFinancial, XbrlSegment, XbrlStdItem
+from app.xbrl.pdf._segments import Item, Kind, Reading, SegmentRow, read_segments
+from app.xbrl.pdf._tanshin import UnitKind, scaled
+from app.xbrl.pdf.segment_gate import check, sales_rows
+
+SOURCE = "tdnet_pdf"
+PERIODS = frozenset({"Q1", "Q3"})
+AXIS = "jpcrp_cor:OperatingSegmentsAxis"
+MEMBER_PREFIX = "pdf:"
+BOTTOM_MEMBER: dict[Kind, str] = {
+    "subtotal": "ReportableSegmentsMember",
+    "other": "OperatingSegmentsNotIncludedInReportableSegmentsAndOtherRevenueGeneratingBusinessActivitiesMember",
+    "total": "TotalOfReportableSegmentsAndOthersMember",
+    "reconciling": "ReconcilingItemsMember",
+}
+STD_ITEM: dict[Item, str] = {"sales": "seg_net_sales", "external": "seg_external_sales", "profit": "seg_profit"}
+FROM_RULES = "rules"
+FROM_READINGS = "readings"
+
+
+@dataclass(frozen=True)
+class SegmentValue:
+    member: str
+    label: str | None
+    kind: Kind
+    std_item: str
+    value: Decimal
+
+
+@dataclass(frozen=True)
+class PdfSegments:
+    cause: str
+    values: tuple[SegmentValue, ...] = ()
+    profit_measure: str | None = None
+    reading: Reading | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.cause in (FROM_RULES, FROM_READINGS)
+
+
+def _members(rows: list[SegmentRow]) -> dict[int, tuple[str, str | None]] | None:
+    cols: dict[int, SegmentRow] = {}
+    for r in rows:
+        if r.kind != "consolidated":
+            cols.setdefault(r.col, r)
+    per_kind = Counter(r.kind for r in cols.values())
+    out: dict[int, tuple[str, str | None]] = {}
+    for col, r in cols.items():
+        if r.kind in BOTTOM_MEMBER and per_kind[r.kind] == 1:
+            out[col] = (MEMBER_PREFIX + BOTTOM_MEMBER[r.kind], None)
+        else:
+            out[col] = (MEMBER_PREFIX + r.label, r.label)
+    if len({m for m, _ in out.values()}) != len(out):
+        return None
+    return out
+
+
+def segment_values(reading: Reading) -> tuple[SegmentValue, ...] | None:
+    picked = sales_rows(reading.rows) + [r for r in reading.rows if r.item in ("external", "profit")]
+    picked = [r for r in picked if r.kind != "consolidated"]
+    members = _members(picked)
+    if members is None:
+        return None
+    out: dict[tuple[str, str], SegmentValue] = {}
+    for r in picked:
+        member, label = members[r.col]
+        out.setdefault((STD_ITEM[r.item], member), SegmentValue(member, label, r.kind, STD_ITEM[r.item], r.value))
+    return tuple(out.values())
+
+
+def evaluate(reading: Reading, fin: dict, stmt: dict, source: str = FROM_RULES) -> PdfSegments:
+    if reading.status != "parsed":
+        return PdfSegments(f"{reading.status}:{reading.reason.split(':')[0]}", reading=reading)
+    verdict = check(reading, fin, stmt)
+    if not verdict.ok:
+        return PdfSegments(f"gate:{verdict.cause}", reading=reading)
+    values = segment_values(reading)
+    if values is None:
+        return PdfSegments("gate:duplicate-label", reading=reading)
+    return PdfSegments(source, values, verdict.profit_measure, reading)
+
+
+def reading_from_json(raw: dict[str, Any]) -> Reading:
+    unit = UnitKind[raw["unit"]]
+    columns = raw["columns"]
+    rows = tuple(
+        SegmentRow(columns[col]["label"], columns[col]["kind"], item, scaled(Decimal(str(value)), unit), col)
+        for item, values in raw["rows"].items()
+        for col, value in enumerate(values)
+        if value is not None
+    )
+    bridge = tuple(
+        SegmentRow(b["label"], b["kind"], "profit", scaled(Decimal(str(b["value"])), unit))
+        for b in raw.get("bridge") or []
+    )
+    return Reading("parsed", "", unit.name, rows, None, tuple(c["label"] for c in columns), bridge)
+
+
+def load_readings(path: Path | None = None) -> dict[str, Reading]:
+    src = XBRL_PDF_SEGMENT_READINGS_PATH if path is None else path
+    if not src.exists():
+        return {}
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    out: dict[str, Reading] = {}
+    for item in raw.get("readings") or []:
+        no = str(item["disclosure_no"])
+        if no in out:
+            raise ValueError(f"duplicate disclosure_no in pdf segment readings: {no}")
+        out[no] = reading_from_json(item)
+    return out
+
+
+@lru_cache(maxsize=1)
+def stored_readings() -> dict[str, Reading]:
+    return load_readings()
+
+
+def gate_inputs(db: Session, filing: XbrlFiling, statement: Statement) -> tuple[dict, dict]:
+    fin: dict[str, float] = {}
+    rows = (
+        db.query(XbrlStdItem.code, XbrlFinancial.value)
+        .join(XbrlStdItem, XbrlStdItem.id == XbrlFinancial.std_item_id)
+        .filter(
+            XbrlFinancial.filing_id == filing.id, XbrlFinancial.period_end == statement.period_end,
+            XbrlFinancial.value_kind == "actual", XbrlStdItem.statement == "PL",
+        )
+        .order_by(XbrlFinancial.period_start)
+    )
+    for code, value in rows:
+        fin.setdefault(code, float(value))
+    stmt = {"net_sales": statement.net_sales, "operating_profit": statement.operating_profit,
+            "ordinary_profit": statement.ordinary_profit}
+    return fin, stmt
+
+
+def _period(statement: Statement) -> tuple[date, date] | None:
+    if statement.fiscal_year_start is None or statement.period_end is None:
+        return None
+    return statement.fiscal_year_start, statement.period_end
+
+
+def read_pdf_segments(db: Session, filing: XbrlFiling, readings: dict[str, Reading] | None = None) -> PdfSegments:
+    if filing.source != SOURCE or filing.period_type not in PERIODS:
+        return PdfSegments("skip:period")
+    statement = db.get(Statement, filing.doc_id)
+    doc = db.get(TdnetPdfDocument, filing.doc_id)
+    period = _period(statement) if statement is not None else None
+    if period is None or doc is None or not doc.html_gz:
+        return PdfSegments("skip:no-source")
+    db.flush()
+    fin, stmt = gate_inputs(db, filing, statement)
+    html = gzip.decompress(doc.html_gz).decode("utf-8", "replace")
+    found = evaluate(read_segments(html, *period), fin, stmt)
+    if found.ok:
+        return found
+    stored = (stored_readings() if readings is None else readings).get(filing.doc_id)
+    if stored is None:
+        return found
+    second = evaluate(stored, fin, stmt, FROM_READINGS)
+    return second if second.ok else PdfSegments(f"readings-{second.cause}", reading=stored)
+
+
+def store_pdf_segments(
+    db: Session, filing: XbrlFiling, now: datetime, readings: dict[str, Reading] | None = None,
+) -> PdfSegments:
+    found = read_pdf_segments(db, filing, readings)
+    if not found.ok:
+        return found
+    statement = db.get(Statement, filing.doc_id)
+    start, end = _period(statement)
+    consolidated = "NonConsolidated" not in (statement.type_of_document or "")
+    std_ids = dict(db.query(XbrlStdItem.code, XbrlStdItem.id).filter(XbrlStdItem.code.in_(list(STD_ITEM.values()))))
+    for v in found.values:
+        if v.std_item not in std_ids:
+            continue
+        db.add(XbrlSegment(
+            code=filing.code,
+            filing_id=filing.id,
+            std_item_id=std_ids[v.std_item],
+            axis=AXIS,
+            member=v.member,
+            member_label_ja=v.label,
+            member_kind=v.kind,
+            is_consolidated=consolidated,
+            period_type=filing.period_type,
+            period_start=start,
+            period_end=end,
+            value=v.value,
+            unit="JPY",
+            source_fact_id=None,
+            source_element_id=None,
+            generated_at=now,
+        ))
+    return found

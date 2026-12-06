@@ -1,0 +1,7 @@
+{
+  "_meta": {
+    "use": "短信 PDF のセグメント表で、ルールでは読めず照合（app/xbrl/pdf/segment_gate.py）を通らなかった 1Q・3Q を、一度だけ Haiku で読んだもの（KAB-688）。tdnet_pdf の filing を正規化するたびに、ルールで通らなければここの読みを同じ照合にかけ、通れば xbrl_segments に入れる。値は表の単位のまま（unit は UnitKind の名前）。columns は表の列の順、rows は sales（セグメント売上高）・external（外部顧客）・profit（セグメント利益）ごとに列の順の値。bridge は差異調整表（利益の計から計上額まで）",
+    "source": "tools/segments_pdf/haiku.py"
+  },
+  "readings": []
+}

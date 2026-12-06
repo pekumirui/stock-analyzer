@@ -23,6 +23,7 @@ from app.models import (
 )
 
 SEGMENT_STATEMENT = "SEG"
+PDF_SOURCE = "tdnet_pdf"
 SEGMENT_AXES = {"OperatingSegmentsAxis"}
 CONSOL_AXIS = "ConsolidatedOrNonConsolidatedAxis"
 RECONCILING_WORDS = ("Elimination", "Reconcil", "Adjustment")
@@ -85,6 +86,10 @@ def normalize_segments(db: Session, filing: XbrlFiling, now: datetime | None = N
     db.flush()
     if not std_items:
         return 0
+    if filing.source == PDF_SOURCE:
+        from app.xbrl.pdf.segments import store_pdf_segments
+
+        return len(store_pdf_segments(db, filing, generated).values)
     by_elem: dict[tuple[str, str], list[XbrlElementMapping]] = {}
     for m in db.query(XbrlElementMapping).filter(
         XbrlElementMapping.std_item_id.in_(list(std_items))
@@ -179,7 +184,7 @@ BOTTOM_KINDS = frozenset({"subtotal", "other", "total", "reconciling"})
 BOTTOM_LABEL_RE = re.compile(r"調整|全社|消去|合計|小計|^計$|^報告セグメント$|その他")
 MEMBER_SUFFIX_RE = re.compile(r"(、報告セグメント)?\s*\[メンバー\]$|、報告セグメント$")
 ITEM_SUFFIX_RE = re.compile(r"又は.*$|（[^）]*△[^）]*）$")
-OLDEST = (datetime.min, 0)
+OLDEST = (False, datetime.min, 0)
 
 Period = tuple[date, date]
 
@@ -263,7 +268,7 @@ def _columns(rows: list[Any], view: str) -> tuple[list[Period], dict[Period, Any
     newest: dict[Period, Any] = {}
     for r in rows:
         p = (r.period_start, r.period_end)
-        if r.period_start is not None and (r.submitted_at, r.filing_id) > _stamp(newest.get(p)):
+        if r.period_start is not None and _stamp(r) > _stamp(newest.get(p)):
             newest[p] = r
     longest: dict[date, Period] = {}
     for p, r in newest.items():
@@ -274,15 +279,15 @@ def _columns(rows: list[Any], view: str) -> tuple[list[Period], dict[Period, Any
 
 
 def _stamp(r: Any) -> tuple:
-    return (r.submitted_at, r.filing_id) if r is not None else OLDEST
+    return (r.source != PDF_SOURCE, r.submitted_at, r.filing_id) if r is not None else OLDEST
 
 
 def _member_names(code5: str, rows: list[Any]) -> dict[str, str]:
     best: dict[str, tuple] = {}
     for r in rows:
         local = r.member.split(":", 1)[-1]
-        if r.member_label_ja and (r.submitted_at, r.filing_id) > best.get(local, (OLDEST, ""))[0]:
-            best[local] = ((r.submitted_at, r.filing_id), segment_member_label(r.member_label_ja))
+        if r.member_label_ja and _stamp(r) > best.get(local, (OLDEST, ""))[0]:
+            best[local] = (_stamp(r), segment_member_label(r.member_label_ja))
     fixes = _label_fixes()[0]
     names = {}
     for r in rows:
@@ -334,11 +339,13 @@ def segment_table(db: Session, code5: str, view: str, periods: int) -> dict[str,
         values = {item: [_value(by_item[item], i) for i in keep] for item in SEGMENT_ITEMS
                   if any(i in keep for i in by_item.get(item, {}))}
         for item in values:
-            i, r = max(((i, r) for i, r in by_item[item].items() if i in keep), key=lambda x: x[0])
-            if i > label_rows.get(item, (-1, None))[0]:
-                label_rows[item] = (i, r)
+            rank, r = max((((r.source_fact_id is not None, i), r) for i, r in by_item[item].items() if i in keep),
+                          key=lambda x: x[0])
+            if rank > label_rows.get(item, ((False, -1), None))[0]:
+                label_rows[item] = (rank, r)
         last = max(i for i, _ in present)
-        facts = sorted(r.source_fact_id for i, r in present if i == last and r.source_fact_id is not None)
+        cited = max((i for i, r in present if r.source_fact_id is not None), default=None)
+        facts = sorted(r.source_fact_id for i, r in present if i == cited and r.source_fact_id is not None)
         bottom = (any(member_kind(r.member) in BOTTOM_KINDS for _, r in present) or bool(BOTTOM_LABEL_RE.search(name))
                   or (code5, name) in _label_fixes()[2])
         none = [None] * len(keep)

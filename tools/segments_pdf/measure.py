@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 
 from app.xbrl.pdf._segments import Reading, read_segments
 from app.xbrl.pdf.segment_gate import check
+from app.xbrl.pdf.segments import segment_values
 from app.xbrl.segments import _label_fixes, segment_member_label
 
 EXAMPLES = 10
@@ -61,6 +62,8 @@ def judge(d: dict, html_gz: bytes) -> Result:
     labels = None
     if verdict is None:
         key, detail = f"{reading.status}:{reading.reason.split(':')[0]}", reading.reason
+    elif verdict.ok and segment_values(reading) is None:
+        key, detail = "gate:duplicate-label", ""
     elif verdict.ok:
         key, detail = PASSED, ""
         extra, missing = label_diff(d["code"], reading, [m[0] for m in d["neighbour"]["members"] if m[1] == "segment"])

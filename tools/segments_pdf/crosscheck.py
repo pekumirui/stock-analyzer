@@ -16,7 +16,7 @@ from app.xbrl.pdf._tanshin import UnitKind
 from app.xbrl.segments import _label_fixes, segment_member_label
 from tools.segments_pdf.export import FROM, TO, _h, connect, financials, html_of
 from app.xbrl.pdf._segments import read_segments
-from app.xbrl.pdf.segment_gate import _sales_rows, check
+from app.xbrl.pdf.segment_gate import sales_rows, check
 from tools.segments_pdf.measure import _norm
 
 SAMPLE = 800
@@ -69,7 +69,7 @@ def main() -> int:
         counts["doc:passed"] += 1
         truth = _xbrl(con, r["code"], r["period_end"])
         unit = Decimal(10) ** UnitKind[reading.unit].value[1]
-        rows = [x for x in _sales_rows(reading.rows) if x.kind == "segment"]
+        rows = [x for x in sales_rows(reading.rows) if x.kind == "segment"]
         rows += [x for x in reading.rows if x.item == "profit" and x.kind == "segment"]
         doc_bad = False
         for x in rows:

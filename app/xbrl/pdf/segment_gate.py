@@ -78,7 +78,7 @@ def _bridged(
     return bridge[-1].value, ""
 
 
-def _sales_rows(rows: tuple[SegmentRow, ...]) -> list[SegmentRow]:
+def sales_rows(rows: tuple[SegmentRow, ...]) -> list[SegmentRow]:
     sales = [r for r in rows if r.item == "sales"]
     if sales:
         return sales
@@ -105,16 +105,16 @@ def check(reading: Reading, fin: dict, stmt: dict) -> Verdict:
     unit = Decimal(10) ** UnitKind[reading.unit].value[1]
     if not any(r.item == "profit" for r in reading.rows):
         return Verdict(False, "no-profit-row")
-    if not _sales_rows(reading.rows):
+    sales_side = sales_rows(reading.rows)
+    if not sales_side:
         return Verdict(False, "no-sales-row")
     if any(not r.label for r in reading.rows if r.kind == "segment"):
         return Verdict(False, "empty-label")
-    sales_rows = _sales_rows(reading.rows)
-    sales, why = _chain(sales_rows, unit)
+    sales, why = _chain(sales_side, unit)
     if sales is None:
         return Verdict(False, "internal-sales", why)
     external = [r for r in reading.rows if r.item == "external"]
-    if external and not any(r.kind in ("reconciling", "consolidated") for r in sales_rows):
+    if external and not any(r.kind in ("reconciling", "consolidated") for r in sales_side):
         sales, why = _chain(external, unit)
         if sales is None:
             return Verdict(False, "internal-sales", "external: " + why)
