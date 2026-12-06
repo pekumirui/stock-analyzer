@@ -21,12 +21,15 @@ from app.offsite_settings import BackupError
 from jobs.ops.backup_db import CmdResult
 
 
-def _share(tmp_path: Path) -> dict[str, str]:
+def _share(tmp_path: Path, *, move: bool = True) -> dict[str, str]:
     for kind in KINDS:
         folder = tmp_path / kind / "1234"
         folder.mkdir(parents=True)
-        (folder / "a.zip").write_bytes(b"zip")
-    return {"SHARE_ROOT": str(tmp_path)}
+        (folder / ("a.pdf" if kind == "briefing" else "a.zip")).write_bytes(b"file")
+    env = {"SHARE_ROOT": str(tmp_path)}
+    if move:
+        env["BACKUP_OFFSITE_MOVE"] = "1"
+    return env
 
 
 def _fake(calls: list[list[str]], *, remotes: str = "onedrive:\n", fail: str | None = None):
@@ -72,6 +75,50 @@ def test_copy_then_check_each_kind_never_sync(tmp_path: Path) -> None:
     assert all("--one-way" in c for c in checks)
     assert "offsite ok xbrl files=1" in out and "offsite ok monthly files=1" in out
     assert "offsite ok edinet moved=" in out
+
+
+def test_default_copies_edinet_and_briefing_and_keeps_local_files(tmp_path: Path) -> None:
+    env = _share(tmp_path, move=False)
+    kept = sorted(p for p in tmp_path.rglob("*") if p.is_file())
+    calls: list[list[str]] = []
+    rc, out = _run_out(environ=env, which=lambda _n: "/usr/bin/rclone", rclone=_fake(calls))
+    assert rc == 0
+    assert [c[0] for c in calls] == ["listremotes", "copy", "check", "copy", "check", "copy", "copy"]
+    assert all(c[0] not in ("move", "sync", "delete", "deletefile", "purge") for c in calls)
+    assert all("--delete-empty-src-dirs" not in c for c in calls)
+    edinet, briefing = calls[-2], calls[-1]
+    assert edinet[1:3] == [str(tmp_path / "edinet"), "onedrive:stock-analyzer-backups/data/edinet"]
+    assert edinet[edinet.index("--include") + 1] == "*.zip"
+    assert briefing[1:3] == [str(tmp_path / "briefing"), "onedrive:stock-analyzer-backups/data/briefing"]
+    assert briefing[briefing.index("--include") + 1] == "*.pdf"
+    for argv in (edinet, briefing):
+        assert "--min-age" in argv
+        assert argv[argv.index("--max-duration") + 1] == RCLONE_MOVE_MAX_DURATION
+    assert "offsite ok edinet copied files=1" in out and "offsite ok briefing copied files=1" in out
+    assert sorted(p for p in tmp_path.rglob("*") if p.is_file()) == kept
+
+
+def test_move_leaves_briefing_to_briefing_offsite(tmp_path: Path) -> None:
+    env = _share(tmp_path)
+    calls: list[list[str]] = []
+    rc, out = _run_out(kinds=["briefing"], environ=env, which=lambda _n: "/usr/bin/rclone",
+                       rclone=_fake(calls))
+    assert rc == 0 and [c[0] for c in calls] == ["listremotes"]
+    assert "offsite skip briefing moved by briefing_offsite" in out
+
+
+def test_default_copy_cap_is_ok_and_failure_raises(tmp_path: Path) -> None:
+    env = _share(tmp_path, move=False)
+
+    def capped(argv, timeout):
+        if argv[0] == "listremotes":
+            return CmdResult(0, "onedrive:\n", "")
+        return CmdResult(10, "", "max transfer duration reached as set by --max-duration")
+
+    rc, out = _run_out(kinds=["edinet"], environ=env, which=lambda _n: "/usr/bin/rclone", rclone=capped)
+    assert rc == 0 and "offsite ok edinet copied files=1" in out and "capped=max-duration" in out
+    with pytest.raises(BackupError, match="rclone copy edinet exit=1"):
+        run(["edinet"], environ=env, which=lambda _n: "/usr/bin/rclone", rclone=_fake([], fail="copy"))
 
 
 def test_move_only_edinet(tmp_path: Path) -> None:

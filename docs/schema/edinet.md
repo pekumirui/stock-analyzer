@@ -131,7 +131,7 @@ EDINET の書類取得 API の ZIP を残した記録。中身は data/edinet �
 | `file_type` | INTEGER |  | PK |  |  | 書類取得 API の type（1 / 5） |
 | `doc_type_code` | VARCHAR(3) | 可 |  |  |  |  |
 | `rel_path` | TEXT |  |  |  |  | data/edinet からの相対パス |
-| `status` | VARCHAR(8) |  |  | `saved` data/edinet に書いた。翌朝 backup_data が OneDrive へ move する<br>`gone` 取り直しのとき EDINET が 404。残っていない |  |  |
+| `status` | VARCHAR(8) |  |  | `saved` data/edinet に書いた。翌朝 backup_data が OneDrive へ写す（BACKUP_OFFSITE_MOVE=1 なら移す）<br>`gone` 取り直しのとき EDINET が 404。残っていない |  |  |
 | `bytes` | INTEGER | 可 |  |  |  |  |
 | `sha256` | VARCHAR(64) | 可 |  |  |  |  |
 | `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |

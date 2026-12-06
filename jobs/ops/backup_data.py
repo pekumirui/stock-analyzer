@@ -24,8 +24,10 @@ from jobs.ops.backup_db import (
 )
 from app.share_paths import share_path
 
-KINDS = ("xbrl", "monthly", "edinet")
+KINDS = ("xbrl", "monthly", "edinet", "briefing")
+ARCHIVE_INCLUDE = {"edinet": "*.zip", "briefing": "*.pdf"}
 MOVE_KINDS = frozenset({"edinet"})
+MOVED_BY_JOB = {"briefing": "briefing_offsite"}
 MOVE_MIN_AGE = "10m"
 RCLONE_MOVE_MAX_DURATION = "50m"
 RCLONE_LIMIT_TRANSFER_EXIT = 8
@@ -45,8 +47,8 @@ def remote_kind(kind: str) -> str:
     return f"data/{kind}"
 
 
-def _zip_count(local: Path) -> int:
-    return sum(1 for p in local.rglob("*.zip") if p.is_file())
+def _count(local: Path, pattern: str) -> int:
+    return sum(1 for p in local.rglob(pattern) if p.is_file())
 
 
 def move_limit_reason(result: CmdResult) -> str | None:
@@ -99,22 +101,24 @@ def copy_dir(
     print(f"offsite ok {kind} files={files} dest={dest}", flush=True)
 
 
-def move_dir(local: Path, kind: str, settings: OffsiteSettings, run: RcloneRunFn) -> None:
+def send_archive(local: Path, kind: str, settings: OffsiteSettings, run: RcloneRunFn, *, move: bool) -> None:
     if not local.is_dir():
         print(f"offsite ok {kind} files=0 (no {local})", flush=True)
         return
-    files = _zip_count(local)
+    pattern = ARCHIVE_INCLUDE[kind]
+    verb = "move" if move else "copy"
+    files = _count(local, pattern)
     dest = settings.dest(remote_kind(kind))
-    moved = run(
+    sent = run(
         [
-            "move",
+            verb,
             str(local),
             dest,
             "--include",
-            "*.zip",
+            pattern,
             "--min-age",
             MOVE_MIN_AGE,
-            "--delete-empty-src-dirs",
+            *(["--delete-empty-src-dirs"] if move else []),
             "--max-duration",
             RCLONE_MOVE_MAX_DURATION,
             "--cutoff-mode",
@@ -123,19 +127,22 @@ def move_dir(local: Path, kind: str, settings: OffsiteSettings, run: RcloneRunFn
         ],
         RCLONE_COPY_TIMEOUT_S,
     )
-    capped = move_limit_reason(moved)
-    if moved.returncode != 0 and capped is None:
+    capped = move_limit_reason(sent)
+    if sent.returncode != 0 and capped is None:
         raise BackupError(
-            f"rclone move {kind} exit={moved.returncode} {clip_cmd_output(moved.stderr)}"
-        )
-    left = _zip_count(local)
-    sent = files - left
-    if capped and sent == 0 and left > 0:
-        raise BackupError(
-            f"rclone move {kind} {capped} moved=0 left={left} {clip_cmd_output(moved.stderr)}"
+            f"rclone {verb} {kind} exit={sent.returncode} {clip_cmd_output(sent.stderr)}"
         )
     extra = f" capped={capped}" if capped else ""
-    print(f"offsite ok {kind} moved={sent} left={left} dest={dest}{extra}", flush=True)
+    if not move:
+        print(f"offsite ok {kind} copied files={files} dest={dest}{extra}", flush=True)
+        return
+    left = _count(local, pattern)
+    moved = files - left
+    if capped and moved == 0 and left > 0:
+        raise BackupError(
+            f"rclone move {kind} {capped} moved=0 left={left} {clip_cmd_output(sent.stderr)}"
+        )
+    print(f"offsite ok {kind} moved={moved} left={left} dest={dest}{extra}", flush=True)
 
 
 def run(
@@ -155,15 +162,17 @@ def run(
         return 0
     for kind in kinds:
         local = share_path(kind, environ=environ)
-        if kind in MOVE_KINDS:
-            move_dir(local, kind, settings, runner)
+        if settings.move and kind in MOVED_BY_JOB:
+            print(f"offsite skip {kind} moved by {MOVED_BY_JOB[kind]}", flush=True)
+        elif kind in ARCHIVE_INCLUDE:
+            send_archive(local, kind, settings, runner, move=settings.move and kind in MOVE_KINDS)
         else:
             copy_dir(local, kind, settings, runner, sleep=sleep)
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Copy data/xbrl and data/monthly, move data/edinet to OneDrive")
+    ap = argparse.ArgumentParser(description="Copy data/ to OneDrive. BACKUP_OFFSITE_MOVE=1 moves data/edinet and leaves data/briefing to briefing_offsite")
     ap.add_argument("--only", choices=KINDS, action="append", help="copy only this kind")
     args = ap.parse_args(argv)
     try:

@@ -247,7 +247,7 @@ deploy/cron-run.sh jobs/market/briefing_extract.py collect
 python jobs/market/briefing_extract.py status
 ```
 
-会社の IR ページの説明資料（KAB-413）を 1 社だけ試すとき、初回の一括（KAB-429。空きが足りず `stopped=disk_low` で止まったら、翌日の `briefing_offsite` のあとに同じコマンドで続きから）:
+会社の IR ページの説明資料（KAB-413）を 1 社だけ試すとき、初回の一括（KAB-429。空きが足りず `stopped=disk_low` で止まったら、空きを作ってから同じコマンドで続きから。`BACKUP_OFFSITE_MOVE=1` なら翌日の `briefing_offsite` が空ける）:
 
 ```bash
 deploy/cron-run.sh jobs/market/homepage_briefing.py --only 6728 --dry-run
@@ -256,7 +256,7 @@ deploy/cron-run.sh jobs/market/homepage_briefing.py --years 5 --dry-run
 deploy/cron-run.sh jobs/market/homepage_briefing.py --years 5
 ```
 
-短信の表紙（KAB-416）は初回だけ長めに入れる。どの会社も 1 四半期に 1 回は短信を出すので、`--days 100` で各社の最新の短信が入る。説明資料を OneDrive へ移す分（KAB-345）を手で試すときは `briefing_offsite`。
+短信の表紙（KAB-416）は初回だけ長めに入れる。どの会社も 1 四半期に 1 回は短信を出すので、`--days 100` で各社の最新の短信が入る。説明資料を OneDrive へ移す分（KAB-345）を手で試すときは `briefing_offsite`。`BACKUP_OFFSITE_MOVE=1` のときだけ動き、既定は何もせずに抜ける。
 
 ```bash
 deploy/cron-run.sh jobs/market/tanshin_covers.py --days 100 --dry-run

@@ -22,7 +22,7 @@ EDINET API v2（`EDINET_API_KEY`）と金融庁の EDINET コードリスト（�
 
 ### 書類の ZIP
 
-ZIP は `app/edinet/archive.py` の `download` が探す。手元の `data/edinet` に無く、縦覧期間切れか EDINET が 404 で、退避の記録があれば OneDrive から読む。OneDrive から読んだ ZIP は手元に戻さない。
+ZIP は `app/edinet/archive.py` の `download` が探す。手元の `data/edinet` にあればそれを読む。手元に無く（移動の設定で OneDrive へ移したなど）、縦覧期間切れか EDINET が 404 で、退避の記録があれば OneDrive から読む。OneDrive から読んだ ZIP は手元に戻さない。
 
 ## 書類種別ごとの取込規則
 
@@ -98,7 +98,7 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 ### ZIP の退避と過去分の取り直し
 
-手元のディスクを圧迫しないよう、日次の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ移す（KAB-439、[SQLite バックアップ](../DESIGN_backup.md)）。過去の有報・半期報を読む設計は、OneDrive から一度取り出して持つ前提にする（一括の取り出しは VPS でなく box で）。退避した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
+日次の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ写す。手元からは消さない（KAB-717）。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で OneDrive へ移す動き（KAB-439）に戻す（[SQLite バックアップ](../DESIGN_backup.md)）。移した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
 
 ### 初回投入の手順
 

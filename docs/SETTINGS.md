@@ -162,8 +162,10 @@
 
 | 名前 | 値 |
 |---|---|
-| `KINDS` | `("xbrl", "monthly", "edinet")` |
+| `KINDS` | `("xbrl", "monthly", "edinet", "briefing")` |
+| `ARCHIVE_INCLUDE` | `{"edinet": "*.zip", "briefing": "*.pdf"}` |
 | `MOVE_KINDS` | `frozenset({"edinet"})` |
+| `MOVED_BY_JOB` | `{"briefing": "briefing_offsite"}` |
 | `MOVE_MIN_AGE` | `"10m"` |
 | `RCLONE_MOVE_MAX_DURATION` | `"50m"` |
 | `RCLONE_LIMIT_TRANSFER_EXIT` | `8` |
