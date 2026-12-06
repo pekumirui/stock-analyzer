@@ -281,10 +281,6 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
     return tuple(rows), ()
 
 
-def _has_bridge(rows: tuple[SegmentRow, ...]) -> bool:
-    return any(r.item == "profit" and r.kind in ("reconciling", "consolidated") for r in rows)
-
-
 def _bridge_column(g: Grid) -> int:
     for i, c in enumerate(g.columns):
         if any("当" in _compact(h) for h in c.headers):
@@ -380,7 +376,7 @@ def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], re
         if head is not None and head.unit == unit.name and not _terminal(head.rows):
             rows = head.rows + tuple(replace(r, col=r.col + len(head.labels)) for r in rows)
             labels = list(head.labels) + labels
-        bridge = tail or (_bridge(rest, unit) if not _has_bridge(rows) else ())
+        bridge = tail or _bridge(rest, unit)
         reading = Reading("parsed", "", unit.name, rows, table[0][0], tuple(labels), bridge)
         if _complete(rows) and (_terminal(rows) or head is not None):
             return reading
