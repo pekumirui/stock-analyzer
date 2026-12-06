@@ -692,6 +692,28 @@ def test_pdf_retire_error_does_not_fail_the_zip(tmp_path: Path, monkeypatch) -> 
         db.close()
 
 
+def test_tdnet_zip_of_code_not_in_stocks_is_skipped(tmp_path: Path) -> None:
+    from app.xbrl.jobs import parse_manifest_row
+
+    db = SessionLocal()
+    try:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("XBRLData/Summary/summary.htm", _ixbrl_bps())
+            zf.writestr("XBRLData/Summary/manifest.xml", "<manifest><ixbrl>summary.htm</ixbrl></manifest>")
+        path = tmp_path / "9997" / "bps.zip"
+        path.parent.mkdir()
+        path.write_bytes(buf.getvalue())
+        row = {"xbrl_id": "081220250801599970", "path": "9997/bps.zip", "code": "9997", "sha256": "abc",
+               "pubdate": "2025-08-01 15:00:00", "title": "2026年3月期 第1四半期決算短信〔日本基準〕（連結）"}
+        status = parse_manifest_row(db, tmp_path, row, cache_dir=tmp_path / "cache")
+        if status != "skipped":
+            _fail(status)
+        if db.query(XbrlFiling).filter_by(doc_id="081220250801599970").count():
+            _fail("filing stored for a code not in stocks")
+    finally:
+        db.close()
+
 def _fy_disclosure() -> PdfDisclosure:
     parsed = PdfDisclosure.parse(_statement(
         disclosure_no="20251015512360",
