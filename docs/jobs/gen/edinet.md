@@ -19,11 +19,12 @@ flowchart LR
   n4["edinet/edinet_large_holdings"]:::own
   n5["edinet/edinet_tender_offers"]:::own
   n6["edinet/edinet_xbrl"]:::own
-  n7["market/tanshin_covers"]:::ext
-  n8["xbrl/tdnet_pdf_ingest"]:::ext
-  n9["xbrl/xbrl_normalize"]:::ext
-  n10["xbrl/xbrl_parse"]:::ext
-  n11["xbrl/xbrl_statements"]:::ext
+  n7["market/run_batch"]:::ext
+  n8["market/tanshin_covers"]:::ext
+  n9["xbrl/tdnet_pdf_ingest"]:::ext
+  n10["xbrl/xbrl_normalize"]:::ext
+  n11["xbrl/xbrl_parse"]:::ext
+  n12["xbrl/xbrl_statements"]:::ext
   n1 -->|"edinet_buybacks"| n0
   n2 -->|"edinet_documents"| n0
   n2 -->|"edinet_documents<br>edinet_filers"| n1
@@ -31,23 +32,26 @@ flowchart LR
   n2 -->|"edinet_documents<br>edinet_filers"| n4
   n2 -->|"edinet_documents<br>edinet_filers"| n5
   n2 -->|"edinet_documents"| n6
-  n2 -->|"edinet_documents"| n9
+  n2 -->|"edinet_documents"| n10
   n3 -->|"edinet_documents"| n0
   n3 -->|"edinet_documents"| n1
   n3 -->|"edinet_documents"| n4
   n3 -->|"edinet_documents"| n5
   n3 -->|"edinet_documents"| n6
-  n3 -->|"edinet_documents"| n9
+  n3 -->|"edinet_documents"| n10
   n4 -->|"large_holding_reports"| n0
   n5 -->|"edinet_tender_offer_docs"| n0
   n6 -->|"xbrl_filings"| n0
-  n6 -->|"xbrl_filings"| n7
   n6 -->|"xbrl_filings"| n8
-  n6 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n9
-  n6 -->|"xbrl_filings<br>xbrl_financials"| n11
-  n9 -->|"xbrl_element_mappings<br>xbrl_std_items"| n6
-  n10 -->|"xbrl_filings"| n0
+  n6 -->|"xbrl_filings"| n9
+  n6 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n10
+  n6 -->|"xbrl_filings<br>xbrl_financials"| n12
+  n7 -->|"statements"| n6
+  n9 -->|"tdnet_pdf_documents"| n6
   n10 -->|"xbrl_element_mappings<br>xbrl_std_items"| n6
+  n11 -->|"xbrl_filings"| n0
+  n11 -->|"xbrl_element_mappings<br>xbrl_std_items"| n6
+  n12 -->|"statements"| n6
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -165,7 +169,7 @@ flowchart LR
 
 - 起動: 毎日 8〜23 時の毎時 50 分（`--limit 300`）
 - 書き込み: `edinet_archives`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_geo_regions`, `xbrl_geo_status`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
-- 読み取りだけ: `edinet_documents`, `stocks`, `xbrl_element_mappings`, `xbrl_std_items`
+- 読み取りだけ: `edinet_documents`, `statements`, `stocks`, `tdnet_pdf_documents`, `xbrl_element_mappings`, `xbrl_std_items`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 from decimal import Decimal
 from itertools import count
 
 import pytest
 
+from app.config import XBRL_PDF_SEGMENT_LABEL_FIXES_PATH, XBRL_SEGMENT_LABEL_FIXES_PATH
 from app.db import SessionLocal
 from app.models import Stock, XbrlElement, XbrlFiling, XbrlSegment, XbrlStdItem
 from app.xbrl.mappings import apply_mappings
@@ -122,3 +124,11 @@ def test_listed_corporate_reconciling_row_stays_below_the_segments():
     rows, d = _labels("69710")
     assert rows["本社部門損益及び持分法による投資損益"] == ("bottom", [30 * M])
     assert [s["label"] for s in d["segments"] if s["kind"] == "segment"] == ["ソリューション"]
+
+
+def test_listed_names_are_unique_and_already_final():
+    rows = [r for path in (XBRL_SEGMENT_LABEL_FIXES_PATH, XBRL_PDF_SEGMENT_LABEL_FIXES_PATH)
+            for r in json.loads(path.read_text(encoding="utf-8"))["rows"]]
+    keys = [(r["code"], r["shown"]) for r in rows]
+    assert len(keys) == len(set(keys))
+    assert not [r for r in rows if (r["code"], r["as"]) in set(keys)]

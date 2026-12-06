@@ -32,8 +32,11 @@ flowchart LR
   n3 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n11
   n3 -->|"xbrl_filings<br>xbrl_financials"| n13
   n4 -->|"statements"| n10
+  n4 -->|"statements"| n11
   n4 -->|"statements"| n12
+  n10 -->|"tdnet_pdf_documents"| n3
   n10 -->|"tdnet_pdf_documents"| n5
+  n10 -->|"tdnet_pdf_documents"| n11
   n10 -->|"tdnet_pdf_documents"| n12
   n11 -->|"xbrl_element_mappings<br>xbrl_std_items"| n3
   n11 -->|"xbrl_financials<br>xbrl_std_items"| n13
@@ -43,15 +46,33 @@ flowchart LR
   n12 -->|"xbrl_documents<br>xbrl_filings"| n10
   n12 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n11
   n12 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n13
+  n13 -->|"statements"| n3
   n13 -->|"statements"| n6
   n13 -->|"statements"| n7
   n13 -->|"statements"| n8
   n13 -->|"statements"| n9
   n13 -->|"statements"| n10
+  n13 -->|"statements"| n11
   n13 -->|"statements"| n12
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
+
+## xbrl/pdf_segments
+
+`jobs/xbrl/pdf_segments.py`
+
+- 起動: cron に無い
+- 書き込み: `xbrl_segments`
+- 読み取りだけ: `statements`, `tdnet_pdf_documents`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--since` | date.fromisoformat |  | この日以降に開示された filing（YYYY-MM-DD） |
+| `--until` | date.fromisoformat |  | この日までに開示された filing（YYYY-MM-DD） |
+| `--codes` | nargs=+ | `[]` | 銘柄コード（4 桁か 5 桁） |
+| `--dry-run` | フラグ |  | 数えるだけで書かない |
+| `--from-json` | Path |  | ルールで通らない書類に使う読み（既定は config/xbrl/pdf_segment_readings.json）。同じ照合にかける |
 
 ## xbrl/tdnet_pdf_ingest
 
@@ -92,7 +113,7 @@ flowchart LR
 - 起動: 毎日 12〜23 時の毎時 00 分
 - 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → **xbrl/xbrl_normalize** → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing
 - 書き込み: `xbrl_element_mappings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items`
-- 読み取りだけ: `edinet_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`
+- 読み取りだけ: `edinet_documents`, `statements`, `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
