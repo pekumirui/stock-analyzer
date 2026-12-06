@@ -3,11 +3,16 @@ from __future__ import annotations
 import gzip
 import re
 import unicodedata
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from app.corpus import tanshin_pdf
+from app import corpus
+from app.corpus import JST, Source, tanshin, tanshin_pdf
+from app.db import SessionLocal
+from app.models import TdnetPdfDocument, XbrlDocument, XbrlFiling
+from jobs.corpus import tanshin_pdf as job
 
 GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "corpus" / "tanshin_pdf"
 FORECAST = Path(__file__).resolve().parents[1] / "golden" / "tdnet_pdf" / "html" / "20211215452790.html.gz"
@@ -48,3 +53,60 @@ def test_svg1_text_starts_at_the_attachment_and_drops_furniture_and_tables() -> 
 def test_a_notice_without_an_attachment_gives_no_text() -> None:
     assert tanshin_pdf.text(_html(FORECAST)) == ""
 
+
+SVG3 = "20261013549981"
+
+
+def _seed() -> None:
+    html = (GOLDEN / f"{SVG3}.html.gz").read_bytes()
+    db = SessionLocal()
+    try:
+        for no, doc_type, status in [
+            (SVG3, "quarterly", "ok"),
+            ("20310101000002", "annual", "ok"),
+            ("20310101000003", "forecast_revision", "ok"),
+            ("20310101000004", "quarterly", "failed"),
+        ]:
+            db.add(XbrlFiling(
+                code="22110", source="tdnet_pdf", doc_id=no, doc_type=doc_type, period_type="Q3",
+                submitted_at=datetime(2026, 10, 26, 15, 30), title="短信", raw_path=f"tdnet_pdf:{no}",
+                parse_status="parsed", created_at=datetime(2026, 10, 26),
+            ))
+            db.add(TdnetPdfDocument(
+                disclosure_no=no, code="22110", status=status, html_gz=html if status == "ok" else None,
+                created_at=datetime(2026, 10, 26),
+            ))
+        z = XbrlFiling(
+            code="22110", source="tdnet", doc_id="081220310101000002", doc_type="annual", period_type="FY",
+            submitted_at=datetime(2026, 10, 26, 15, 30), title="短信", raw_path="z.zip",
+            parse_status="parsed", created_at=datetime(2026, 10, 26),
+        )
+        db.add(z)
+        db.flush()
+        db.add(XbrlDocument(filing_id=z.id, seq=1, part="qualitative", file_name="qualitative.htm",
+                            html_gz=gzip.compress(b"<p>zip</p>"), bytes=10, sha256="0" * 64,
+                            created_at=datetime(2026, 10, 26)))
+        db.commit()
+    finally:
+        db.close()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _seeded() -> None:
+    _seed()
+
+
+def test_job_puts_tanshin_pdfs_beside_zip_sections_keyed_by_the_disclosure_no(tmp_path: Path, capsys) -> None:
+    path = tmp_path / "corpus.db"
+
+    assert job.main(["--corpus", str(path)]) == 0
+    job.main(["--corpus", str(path)])
+
+    engine = corpus.read_engine(path)
+    got = corpus.latest(engine, Source.TDNET, tanshin.SECTION)
+    assert [(e.doc_id, e.code, e.doc_type, e.extractor) for e in got] == [(SVG3, "22110", "quarterly", tanshin_pdf.EXTRACTOR)]
+    assert got[0].available_at == datetime(2026, 10, 26, 15, 30, tzinfo=JST)
+    assert corpus.text_of(engine, got[0]) == tanshin_pdf.text(_html(GOLDEN / f"{SVG3}.html.gz"))
+    assert corpus.sizes(engine) == {"sections": 1, "indexed": 1}
+    out = capsys.readouterr().out
+    assert "docs=1 sections=1" in out and "docs=0 sections=0" in out

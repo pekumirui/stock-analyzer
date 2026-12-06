@@ -1,13 +1,23 @@
 from __future__ import annotations
 
+import gzip
 import re
 import unicodedata
 from dataclasses import dataclass, replace
+from datetime import date, datetime
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.corpus import JST, Document, Source
 from app.corpus.plain import FOOTNOTE, squash
+from app.corpus.tanshin import SECTION
+from app.models import TdnetPdfDocument, XbrlDocument, XbrlFiling
 from app.xbrl.pdf._layout import Line, garbled_page_indexes, read_pages
 
 EXTRACTOR = "tanshin-pdf-1"
+DOC_TYPES = ("annual", "quarterly")
+DISCLOSURE_NO = 14
 ATTACHMENT = re.compile(r"[○◯●■□◆◇・]?(添付資料の?)?目次")
 TOC_ENTRY = re.compile(r"[…‥・.･]{3,}\s*(?:[PpＰｐ][.．]?)?[\d\-－―‐−—\s]*$")
 UNIT = re.compile(r"^[(（]\s*単位\s*[:：]?[^)）]*[)）]$")
@@ -194,3 +204,31 @@ def text(raw_html: str) -> str:
     paras = _paragraphs(_mark_labels(_drop_superscripts(_attachment(_strip_bands(pages)))))
     return "\n".join(p for p in paras if p and not FOOTNOTE.match(p))
 
+
+def _zip_disclosures(db: Session) -> set[str]:
+    q = select(XbrlFiling.doc_id).where(
+        XbrlFiling.source == Source.TDNET.value,
+        XbrlFiling.id.in_(select(XbrlDocument.filing_id).where(XbrlDocument.part == SECTION)),
+    )
+    return {doc_id[-DISCLOSURE_NO:] for doc_id in db.scalars(q)}
+
+
+def pending(db: Session, done: set[str], *, since: date | None, limit: int) -> list[XbrlFiling]:
+    q = (
+        select(XbrlFiling)
+        .join(TdnetPdfDocument, TdnetPdfDocument.disclosure_no == XbrlFiling.doc_id)
+        .where(XbrlFiling.source == "tdnet_pdf", XbrlFiling.doc_type.in_(DOC_TYPES), TdnetPdfDocument.status == "ok")
+        .order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())
+    )
+    if since is not None:
+        q = q.where(XbrlFiling.submitted_at >= datetime.combine(since, datetime.min.time()))
+    skip = done | _zip_disclosures(db)
+    out = [f for f in db.scalars(q) if f.doc_id not in skip]
+    return out[:limit] if limit else out
+
+
+def document(db: Session, filing: XbrlFiling) -> Document:
+    blob = db.scalar(select(TdnetPdfDocument.html_gz).where(TdnetPdfDocument.disclosure_no == filing.doc_id))
+    body = text(gzip.decompress(blob).decode("utf-8", "replace"))
+    return Document(Source.TDNET, filing.doc_id, filing.code, filing.doc_type,
+                    filing.submitted_at.replace(tzinfo=JST), EXTRACTOR, {SECTION: body})
