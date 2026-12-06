@@ -41,7 +41,7 @@ ITEM_RULES: tuple[tuple[Item, re.Pattern[str]], ...] = (
 )
 SKIP_ROW = re.compile(r"資産|負債|減価償却|償却費|のれん|持分法|投資|設備|減損|金融収益|金融費用|利息|顧客との契約|移転|その他の収益")
 KIND_RULES: tuple[tuple[Kind, re.Pattern[str]], ...] = (
-    ("consolidated", re.compile(r"計上額|財務諸表|損益計算書|連結$|^連結|四半期連結")),
+    ("consolidated", re.compile(r"計上額|財務諸表|損益計算書|包括利益計算書|連結$|^連結|四半期連結")),
     ("reconciling", re.compile(r"調整|消去|全社|配分|振替")),
     ("other", re.compile(r"^その他")),
     ("total", re.compile(r"^(総?合計|総計|計合計)$")),
@@ -64,7 +64,7 @@ SINGLE = re.compile(r"単一(の)?(報告)?セグメント|セグメントは単
 SINGLE_REACH = 6
 BRIDGE_HEAD = re.compile(r"差異調整|差額及び|合計額と.*(計上額|との差額)")
 BRIDGE_START = re.compile(r"報告セグメント(の)?(計|合計)|^(計|合計|小計)$|セグメント(利益|損失|損益)(の)?(計|合計)|^セグメント(利益|損失)")
-BRIDGE_END = re.compile(r"損益計算書|計上額|財務諸表|^(四半期連結)?(営業|経常)(利益|損失|損益)|税引前|事業利益")
+BRIDGE_END = re.compile(r"損益計算書|包括利益計算書|計上額|財務諸表|^(四半期連結)?(営業|経常)(利益|損失|損益)|税引前|事業利益")
 BRIDGE_SALES = re.compile(r"売上|収益")
 BRIDGE_NEXT = re.compile(r"報告セグメントの(利益|損失|損益).*(合計|計上額)")
 BRIDGE_TABLES = 2
@@ -433,6 +433,33 @@ def read_segments(html: str, start: date, period_end: date) -> Reading:
     return Reading("no_table", ",".join(dict.fromkeys(reasons)) or "empty")
 
 
+Parsed = tuple[tuple[SegmentRow, ...], list[str], UnitKind, tuple[SegmentRow, ...]]
+
+
+def _parse(table: list[tuple[int, Line]], body: list[tuple[int, Line]]) -> Parsed | str:
+    if not any(len(split_amounts(line)[1]) >= MIN_COLUMNS for _, line in table):
+        return "no-numbers"
+    try:
+        g = grid([line for _, line in table])
+        unit = _unit(g, [line for _, line in body])
+    except PdfLayoutError as exc:
+        return f"layout:{exc}"
+    labels = _header_labels(g, [line for _, line in table])
+    rows, tail = _wide(g, unit, labels)
+    if not rows:
+        return "no-item-rows"
+    return rows, labels, unit, tail
+
+
+def _joined(rows: tuple[SegmentRow, ...], labels: list[str], more: Parsed) -> tuple[tuple[SegmentRow, ...], list[str]]:
+    return rows + tuple(replace(r, col=r.col + len(labels)) for r in more[0]), labels + more[1]
+
+
+def _bottom_only(parsed: Parsed | str, unit: UnitKind) -> bool:
+    return not isinstance(parsed, str) and parsed[2] == unit and all(
+        r.kind in ("reconciling", "consolidated") and not PERIOD_MARK.match(r.label) for r in parsed[0])
+
+
 def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], reasons: list[str]) -> Reading | None:
     pos = 0
     fallback: Reading | None = None
@@ -443,23 +470,20 @@ def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], re
         table, end = _table_lines(current[pos:])
         rest = current[pos + end:]
         pos += max(end, 1)
-        if not any(len(split_amounts(line)[1]) >= MIN_COLUMNS for _, line in table):
-            reasons.append("no-numbers")
+        parsed = _parse(table, body)
+        if isinstance(parsed, str):
+            reasons.append(parsed)
             continue
-        try:
-            g = grid([line for _, line in table])
-            unit = _unit(g, [line for _, line in body])
-        except PdfLayoutError as exc:
-            reasons.append(f"layout:{exc}")
-            continue
-        labels = _header_labels(g, [line for _, line in table])
-        rows, tail = _wide(g, unit, labels)
-        if not rows:
-            reasons.append("no-item-rows")
-            continue
+        rows, labels, unit, tail = parsed
         if head is not None and head.unit == unit.name and not _terminal(head.rows):
-            rows = head.rows + tuple(replace(r, col=r.col + len(head.labels)) for r in rows)
-            labels = list(head.labels) + labels
+            rows, labels = _joined(head.rows, list(head.labels), parsed)
+        if _complete(rows) and not any(r.kind in ("reconciling", "consolidated") for r in rows) and rest:
+            follow, follow_end = _table_lines(rest)
+            more = _parse(follow, body)
+            if _bottom_only(more, unit) and not any(BRIDGE_HEAD.search(_compact(x.text)) for _, x in follow):
+                rows, labels = _joined(rows, labels, more)
+                tail = tail or more[3]
+                rest = rest[follow_end:]
         bridge, sales_bridge = _bridge(rest, unit)
         reading = Reading("parsed", "", unit.name, rows, table[0][0], tuple(labels), tail or bridge, sales_bridge)
         if _complete(rows) and (_terminal(rows) or head is not None):
