@@ -71,9 +71,27 @@ def _members(rows: list[SegmentRow]) -> dict[int, tuple[str, str | None]] | None
     return out
 
 
+def _reportable_total(rows: list[SegmentRow], unit: Decimal) -> int | None:
+    subtotals = sorted({r.col for r in rows if r.kind == "subtotal"})
+    if len(subtotals) <= 1:
+        return subtotals[0] if subtotals else None
+    last = subtotals[-1]
+    for item in {r.item for r in rows}:
+        mine = [r for r in rows if r.item == item]
+        segments = [r.value for r in mine if r.kind == "segment" and r.col < last]
+        total = next((r.value for r in mine if r.col == last), None)
+        if total is not None and abs(sum(segments, Decimal(0)) - total) > len(segments) * unit:
+            return None
+    return last
+
+
 def segment_values(reading: Reading) -> tuple[SegmentValue, ...] | None:
     picked = sales_rows(reading.rows) + [r for r in reading.rows if r.item in ("external", "profit")]
     picked = [r for r in picked if r.kind != "consolidated"]
+    kept = _reportable_total(picked, Decimal(10) ** UnitKind[reading.unit].value[1])
+    picked = [r for r in picked if r.kind != "subtotal" or r.col == kept]
+    last = {r.label: r.col for r in sorted(picked, key=lambda r: r.col) if r.kind != "segment"}
+    picked = [r for r in picked if r.kind == "segment" or last[r.label] == r.col]
     members = _members(picked)
     if members is None:
         return None
@@ -105,11 +123,11 @@ def reading_from_json(raw: dict[str, Any]) -> Reading:
         for col, value in enumerate(values)
         if value is not None
     )
-    bridge = tuple(
-        SegmentRow(b["label"], b["kind"], "profit", scaled(Decimal(str(b["value"])), unit))
-        for b in raw.get("bridge") or []
-    )
-    return Reading("parsed", "", unit.name, rows, None, tuple(c["label"] for c in columns), bridge)
+    bridge, sales_bridge = (tuple(
+        SegmentRow(b["label"], b["kind"], item, scaled(Decimal(str(b["value"])), unit))
+        for b in raw.get(key) or []
+    ) for key, item in (("bridge", "profit"), ("sales_bridge", "sales")))
+    return Reading("parsed", "", unit.name, rows, None, tuple(c["label"] for c in columns), bridge, sales_bridge)
 
 
 def load_readings(path: Path | None = None) -> dict[str, Reading]:

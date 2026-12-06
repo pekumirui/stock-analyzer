@@ -30,6 +30,10 @@ TIMEOUT = 240
 UNITS = ["YEN", "YEN_THOUSANDS", "YEN_MILLIONS", "YEN_HUNDRED_MILLIONS"]
 KINDS = ["segment", "subtotal", "other", "total", "reconciling", "consolidated"]
 NUMBERS = {"type": "array", "items": {"type": ["number", "null"]}}
+BRIDGE = {"type": "array", "items": {
+    "type": "object",
+    "properties": {"label": {"type": "string"}, "kind": {"type": "string", "enum": KINDS}, "value": {"type": "number"}},
+    "required": ["label", "kind", "value"]}}
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -40,11 +44,8 @@ SCHEMA = {
             "required": ["label", "kind"]}},
         "rows": {"type": "object", "properties": {"sales": NUMBERS, "external": NUMBERS, "profit": NUMBERS},
                  "required": ["profit"]},
-        "bridge": {"type": "array", "items": {
-            "type": "object",
-            "properties": {"label": {"type": "string"}, "kind": {"type": "string", "enum": KINDS},
-                           "value": {"type": "number"}},
-            "required": ["label", "kind", "value"]}},
+        "bridge": BRIDGE,
+        "sales_bridge": BRIDGE,
     },
     "required": ["found"],
 }
@@ -61,6 +62,8 @@ PROMPT = """以下は日本の決算短信（PDF）から、セグメント情�
   - external: 外部顧客への売上高の行（無ければ省く）
   - profit: セグメント利益（又は損失）の行
 - bridge: 表のセグメント利益の合計が連結の利益（営業利益・経常利益・税引前利益など）と同じ表で突き合わない時だけ、すぐ後の差異調整の表（対象期間の列）を上から順に。最初の行（報告セグメント計など）は kind=subtotal、最後の連結損益計算書の利益の行は kind=consolidated、間は reconciling（その他の区分の利益は other）。value は表の数字そのまま
+
+- sales_bridge: 表の売上高の合計（計上額）が連結の売上高（経常収益など）と一致しない時だけ、差異調整の表の売上高（収益）側を bridge と同じ形で
 
 読み取れない数字を推測で埋めない。
 
@@ -131,8 +134,9 @@ def _reading_json(no: str, code: str, answer: dict) -> dict | None:
     if any(len(v) != len(columns) for v in rows.values()):
         return None
     out = {"disclosure_no": no, "code": code, "unit": answer["unit"], "columns": columns, "rows": rows}
-    if answer.get("bridge"):
-        out["bridge"] = answer["bridge"]
+    for key in ("bridge", "sales_bridge"):
+        if answer.get(key):
+            out[key] = answer[key]
     return out
 
 

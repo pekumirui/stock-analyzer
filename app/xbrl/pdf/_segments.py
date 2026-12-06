@@ -13,6 +13,7 @@ from app.xbrl.pdf._tanshin import UnitKind, drop_pre_correction, scaled, unit_of
 
 Item = Literal["external", "intersegment", "sales", "profit"]
 Kind = Literal["segment", "subtotal", "other", "total", "reconciling", "consolidated"]
+Grouping = Literal["drop", "spread", "keep"]
 Status = Literal["parsed", "not_found", "no_table"]
 
 SECTION_HEAD = re.compile(r"セグメント情報|^[(（【〔]事業セグメント[)）】〕]$")
@@ -55,6 +56,8 @@ NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+SUBHEAD_WORD = re.compile(r"に関する|注記|変動|情報|事項|及び")
+GROUPINGS: tuple[Grouping, ...] = ("drop", "spread", "keep")
 TRAILING_NUMBER = re.compile(r"[0-9]{1,2}$")
 GROSS_PROFIT = re.compile(r"売上総利益")
 SEGMENT_PROFIT = re.compile(r"^セグメント(利益|損失|損益)")
@@ -210,7 +213,8 @@ def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[li
         ):
             end = n
             break
-        if seen and SUBHEAD.fullmatch(raw_text) and not UNIT_HINT.search(raw_text) and not ROWISH.search(raw_text):
+        if (seen and SUBHEAD.fullmatch(raw_text) and SUBHEAD_WORD.search(raw_text) and not UNIT_HINT.search(raw_text)
+                and not ROWISH.search(raw_text)):
             end = n
             break
         words = tuple(
@@ -279,10 +283,29 @@ def _unit(g: Grid, lines: list[Line]) -> UnitKind:
     raise PdfLayoutError("no unit")
 
 
+def _overlapped(g: Grid, labels: list[str]) -> list[str]:
+    out = list(labels)
+    cols = g.columns
+    for i in range(1, len(cols)):
+        if cols[i - 1].x1 > cols[i].x0 and bool(out[i - 1]) != bool(out[i]):
+            out[i - 1] = out[i] = out[i - 1] or out[i]
+    return out
+
+
 def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
+    for groups in GROUPINGS:
+        labels = _overlapped(g, _placed_labels(g, lines, groups))
+        named = [label for label, kind in zip(labels, _with_positions(labels)) if kind == "segment" and label]
+        if len(set(named)) == len(named):
+            return labels
+    return labels
+
+
+def _placed_labels(g: Grid, lines: list[Line], groups: Grouping) -> list[str]:
     first = next(i for i, line in enumerate(lines) if len(split_amounts(line)[1]) >= MIN_COLUMNS)
     cols = g.columns
-    ghost = {i for i, c in enumerate(cols) if any(
+    filled = {i for r in g.rows for i, cell in enumerate(r.cells) if cell is not None}
+    ghost = {i for i, c in enumerate(cols) if i not in filled or any(
         o.x0 <= c.x0 and c.x1 <= o.x1 and o.x1 - o.x0 > c.x1 - c.x0 for o in cols)}
     live = [i for i in range(len(cols)) if i not in ghost]
     lefts = [cols[live[n - 1]].x1 + 1 if n else min(cols[i].x0, cols[i].x1 - FIRST_COL_REACH) for n, i in enumerate(live)]
@@ -320,8 +343,12 @@ def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
         return sum(mine) / len(mine) if mine else (cols[i].x0 + cols[i].x1) / 2
 
     for line in heads:
-        zone = [w for w in line.words if column_of((w.x0 + w.x1) / 2) is not None and not grouping(w)]
+        zone = [w for w in line.words if column_of((w.x0 + w.x1) / 2) is not None]
         for w in zone:
+            if groups != "keep" and grouping(w):
+                for i in under(w) if groups == "spread" else ():
+                    words[i].append(w)
+                continue
             spanned = [i for i, (left, right) in enumerate(bounds) if w.x0 <= (left + right) / 2 <= w.x1]
             if len(spanned) <= 1:
                 words[column_of((w.x0 + w.x1) / 2)].append(w)
