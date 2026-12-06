@@ -4,9 +4,11 @@ import argparse
 import base64
 import gzip
 import json
+import re
 import statistics
 import sys
 import time
+import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
@@ -16,11 +18,24 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.segments_pdf.gate import check, label_diff
-from tools.segments_pdf.parse import read_segments
+from app.xbrl.pdf._segments import Reading, read_segments
+from app.xbrl.pdf.segment_gate import check
+from app.xbrl.segments import _label_fixes, segment_member_label
 
 EXAMPLES = 10
 PASSED = "passed"
+
+
+def _norm(code: str, label: str) -> str:
+    shown = segment_member_label(label)
+    shown = _label_fixes()[0].get((code, shown), shown)
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", shown))
+
+
+def label_diff(code: str, reading: Reading, neighbour: list[str]) -> tuple[list[str], list[str]]:
+    mine = {_norm(code, r.label) for r in reading.rows if r.kind == "segment"}
+    theirs = {_norm(code, x) for x in neighbour}
+    return sorted(mine - theirs), sorted(theirs - mine)
 
 
 @dataclass(frozen=True)

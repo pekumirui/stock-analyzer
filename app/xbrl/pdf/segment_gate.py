@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app.xbrl.pdf._tanshin import UnitKind
-from app.xbrl.segments import _label_fixes, segment_member_label
-from tools.segments_pdf.parse import Reading, SegmentRow
+from app.xbrl.pdf._segments import Reading, SegmentRow
 
 EXPENSE = re.compile(r"費用|償却費|損失|コスト|減損")
 INCOME = re.compile(r"収益|利益|益$")
@@ -154,14 +152,3 @@ def _measure(value: Decimal, measures: list, unit: Decimal) -> str | None:
             return name
     return None
 
-
-def _norm(code: str, label: str) -> str:
-    shown = segment_member_label(label)
-    shown = _label_fixes()[0].get((code, shown), shown)
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", shown))
-
-
-def label_diff(code: str, reading: Reading, neighbour: list[str]) -> tuple[list[str], list[str]]:
-    mine = {_norm(code, r.label) for r in reading.rows if r.kind == "segment"}
-    theirs = {_norm(code, x) for x in neighbour}
-    return sorted(mine - theirs), sorted(theirs - mine)

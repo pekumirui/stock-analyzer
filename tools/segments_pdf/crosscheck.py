@@ -15,8 +15,9 @@ if str(ROOT) not in sys.path:
 from app.xbrl.pdf._tanshin import UnitKind
 from app.xbrl.segments import _label_fixes, segment_member_label
 from tools.segments_pdf.export import FROM, TO, _h, connect, financials, html_of
-from tools.segments_pdf.gate import _norm, _sales_rows, check
-from tools.segments_pdf.parse import read_segments
+from app.xbrl.pdf._segments import read_segments
+from app.xbrl.pdf.segment_gate import _sales_rows, check
+from tools.segments_pdf.measure import _norm
 
 SAMPLE = 800
 EXAMPLES = 15
