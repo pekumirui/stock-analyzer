@@ -2,11 +2,46 @@
 
 読み方と作り方は [JOBS.md](../../JOBS.md)。表との線は [データの流れ](../../dataflow/common.md)。
 
+## ジョブ間の依存
+
+矢印の元が書き込んだ表を、先が読み取るだけで使う（cron のジョブ同士。線の字はその表）。灰色の点線の枠はほかの機能のジョブ。`stocks` と、両方が書き込む表、ファイル（`data/`）の受け渡しは出ない。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+flowchart LR
+  n0["corpus/edinet"]:::own
+  n1["corpus/tanshin"]:::own
+  n2["edinet/edinet_archive"]:::ext
+  n3["edinet/edinet_buybacks"]:::ext
+  n4["edinet/edinet_codes"]:::ext
+  n5["edinet/edinet_documents"]:::ext
+  n6["edinet/edinet_large_holdings"]:::ext
+  n7["edinet/edinet_tender_offers"]:::ext
+  n8["edinet/edinet_xbrl"]:::ext
+  n9["xbrl/xbrl_parse"]:::ext
+  n2 -->|"edinet_archives"| n0
+  n3 -->|"edinet_archives"| n0
+  n4 -->|"edinet_documents"| n0
+  n5 -->|"edinet_documents"| n0
+  n6 -->|"edinet_archives"| n0
+  n7 -->|"edinet_archives"| n0
+  n8 -->|"edinet_archives<br>xbrl_filings"| n0
+  n8 -->|"xbrl_filings"| n1
+  n9 -->|"xbrl_filings"| n0
+  n9 -->|"xbrl_documents<br>xbrl_filings"| n1
+  classDef own fill:#e3ecff,stroke:#3b5bdb
+  classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
+```
+
 ## corpus/edinet
 
 `jobs/corpus/edinet.py`
 
-- 起動: cron に無い
+- 起動: 毎日 00:30（`--limit 0`）
+- 続けて走る順: corpus/tanshin → **corpus/edinet**
 - 書き込み: （観測なし）
 - 読み取りだけ: `edinet_archives`, `edinet_documents`, `xbrl_filings`
 
@@ -22,7 +57,8 @@
 
 `jobs/corpus/tanshin.py`
 
-- 起動: cron に無い
+- 起動: 毎日 00:30（`--limit 0`）
+- 続けて走る順: **corpus/tanshin** → corpus/edinet
 - 書き込み: （観測なし）
 - 読み取りだけ: `xbrl_documents`, `xbrl_filings`
 
