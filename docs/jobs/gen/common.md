@@ -68,6 +68,20 @@ flowchart LR
 | `--limit` | int | `0` | 入れる書類の数。新しい順。0 で全部 |
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
 
+## corpus/tanshin_pdf
+
+`jobs/corpus/tanshin_pdf.py`
+
+- 起動: cron に無い
+- 書き込み: （観測なし）
+- 読み取りだけ: `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD）以降に出た短信だけ |
+| `--limit` | int | `0` | 読む書類の数。新しい順。0 で全部 |
+| `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+
 ## fx_rates
 
 `jobs/fx_rates.py`
