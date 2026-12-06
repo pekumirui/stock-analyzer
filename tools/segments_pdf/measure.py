@@ -8,6 +8,7 @@ import statistics
 import sys
 import time
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
@@ -19,6 +20,75 @@ from tools.segments_pdf.gate import check, label_diff
 from tools.segments_pdf.parse import read_segments
 
 EXAMPLES = 10
+PASSED = "passed"
+
+
+@dataclass(frozen=True)
+class Result:
+    disclosure_no: str
+    code: str
+    std: str
+    stratum: str
+    key: str
+    detail: str
+    measure: str | None
+    labels: str | None
+    seconds: float
+
+
+def judge(d: dict, html_gz: bytes) -> Result:
+    t0 = time.perf_counter()
+    html = gzip.decompress(html_gz).decode("utf-8", "replace")
+    reading = read_segments(html, date.fromisoformat(d["fiscal_year_start"]), date.fromisoformat(d["period_end"]))
+    verdict = check(reading, d["fin"], d["stmt"]) if reading.status == "parsed" else None
+    seconds = time.perf_counter() - t0
+    labels = None
+    if verdict is None:
+        key, detail = f"{reading.status}:{reading.reason.split(':')[0]}", reading.reason
+    elif verdict.ok:
+        key, detail = PASSED, ""
+        extra, missing = label_diff(d["code"], reading, [m[0] for m in d["neighbour"]["members"] if m[1] == "segment"])
+        labels = "labels-match" if not extra and not missing else f"labels-differ pdf-only={extra} xbrl-only={missing}"
+    else:
+        key, detail = f"gate:{verdict.cause}", verdict.detail
+    return Result(d["disclosure_no"], d["code"], d["std"], d["stratum"], key, detail,
+                  verdict.profit_measure if verdict else None, labels, seconds)
+
+
+def report(results: list[Result], title: str) -> str:
+    outcome = Counter(r.key for r in results)
+    total = len(results)
+    lines = [f"# {title} n={total}", ""]
+    lines += [f"- {k}: {v} ({100 * v / total:.1f}%)" for k, v in outcome.most_common()]
+    passed = [r for r in results if r.key == PASSED]
+    lines += ["", "## profit measure (passed)", ""]
+    lines += [f"- {k}: {v}" for k, v in Counter(r.measure for r in passed).most_common()]
+    differ = [r for r in passed if r.labels != "labels-match"]
+    lines += ["", "## labels vs neighbouring XBRL (passed)", "",
+              f"- labels-match: {len(passed) - len(differ)}", f"- labels-differ: {len(differ)}"]
+    lines += [f"  - {r.disclosure_no} {r.code} {r.labels}" for r in differ[:EXAMPLES * 2]]
+    for name, key_of in (("standard", lambda r: r.std), ("stratum", lambda r: r.stratum)):
+        groups: dict[str, list[Result]] = defaultdict(list)
+        for r in results:
+            groups[key_of(r)].append(r)
+        lines += ["", f"## by {name} (passed/total)", ""]
+        lines += [f"- {k}: {sum(r.key == PASSED for r in v)}/{len(v)}" for k, v in sorted(groups.items())]
+    examples: dict[str, list[Result]] = defaultdict(list)
+    for r in results:
+        if r.key != PASSED:
+            examples[r.key].append(r)
+    lines += ["", "## failure examples", ""]
+    for key, items in sorted(examples.items(), key=lambda kv: -len(kv[1])):
+        lines.append(f"### {key} ({len(items)})")
+        lines += [f"- {r.disclosure_no} {r.code} {r.std}: {r.detail[:160]}" for r in items[:EXAMPLES]]
+    if results:
+        q = sorted(r.seconds for r in results)
+        summary = (
+            f"- n={len(q)} mean {statistics.mean(q) * 1000:.0f} ms / median {statistics.median(q) * 1000:.0f} ms / "
+            f"p95 {q[max(0, int(len(q) * 0.95) - 1)] * 1000:.0f} ms / max {q[-1] * 1000:.0f} ms / total {sum(q):.0f} s"
+        )
+        lines += ["", "## time per document (decompress + parse + gate)", "", summary]
+    return "\n".join(lines) + "\n"
 
 
 def _docs(path: Path, split: str):
@@ -34,70 +104,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("export", type=Path)
     ap.add_argument("--split", default="dev")
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--only")
     ap.add_argument("--log", type=Path)
     args = ap.parse_args(argv)
-    outcome: Counter = Counter()
-    by_stratum: dict[str, Counter] = defaultdict(Counter)
-    examples: dict[str, list[str]] = defaultdict(list)
-    measures: Counter = Counter()
-    label_rows: list[str] = []
-    label_status: Counter = Counter()
-    timings: list[float] = []
-    log: list[str] = []
-    for d in _docs(args.export, args.split):
-        if args.only and d["disclosure_no"] != args.only:
-            continue
-        t0 = time.perf_counter()
-        html = gzip.decompress(base64.b64decode(d["html_gz"])).decode("utf-8", "replace")
-        reading = read_segments(html, date.fromisoformat(d["fiscal_year_start"]), date.fromisoformat(d["period_end"]))
-        verdict = check(reading, d["fin"], d["stmt"]) if reading.status == "parsed" else None
-        timings.append(time.perf_counter() - t0)
-        if verdict is None:
-            key = f"{reading.status}:{reading.reason.split(':')[0]}"
-        elif verdict.ok:
-            key = "passed"
-            measures[verdict.profit_measure] += 1
-            extra, missing = label_diff(d["code"], reading, [m[0] for m in d["neighbour"]["members"] if m[1] == "segment"])
-            status = "labels-match" if not extra and not missing else "labels-differ"
-            label_status[status] += 1
-            if status == "labels-differ":
-                label_rows.append(f"{d['disclosure_no']} {d['code']} pdf-only={extra} xbrl-only={missing}")
-        else:
-            key = f"gate:{verdict.cause}"
-        outcome[key] += 1
-        log.append(f"{d['disclosure_no']}\t{d['code']}\t{d['std']}\t{d['stratum']}\t{key}")
-        by_stratum[d["stratum"]][key == "passed"] += 1
-        if key != "passed":
-            detail = reading.reason if verdict is None else verdict.detail
-            examples[key].append(f"{d['disclosure_no']} {d['code']} {d['std']} p{reading.page}: {detail[:160]}")
-        if args.only:
-            print(reading)
-            print(verdict)
-    total = sum(outcome.values())
-    lines = [f"# split={args.split} n={total}", ""]
-    lines += [f"- {k}: {v} ({100 * v / total:.1f}%)" for k, v in outcome.most_common()]
-    lines += ["", "## profit measure (passed)", ""] + [f"- {k}: {v}" for k, v in measures.most_common()]
-    lines += ["", "## labels vs neighbouring XBRL (passed)", ""] + [f"- {k}: {v}" for k, v in label_status.most_common()]
-    lines += [f"  - {x}" for x in label_rows[:EXAMPLES * 2]]
-    lines += ["", "## by stratum (passed/total)", ""]
-    lines += [f"- {s}: {c[True]}/{c[True] + c[False]}" for s, c in sorted(by_stratum.items())]
-    lines += ["", "## failure examples", ""]
-    for key, items in sorted(examples.items(), key=lambda kv: -len(kv[1])):
-        lines.append(f"### {key} ({len(items)})")
-        lines += [f"- {x}" for x in items[:EXAMPLES]]
-    if timings:
-        q = sorted(timings)
-        summary = (
-            f"- n={len(q)} mean {statistics.mean(q) * 1000:.0f} ms / median {statistics.median(q) * 1000:.0f} ms / "
-            f"p95 {q[max(0, int(len(q) * 0.95) - 1)] * 1000:.0f} ms / max {q[-1] * 1000:.0f} ms"
-        )
-        lines += ["", "## time per document (decompress + parse + gate)", "", summary]
-    text = "\n".join(lines) + "\n"
+    results = [judge(d, base64.b64decode(d["html_gz"])) for d in _docs(args.export, args.split)]
+    text = report(results, f"split={args.split}")
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     if args.log:
-        args.log.write_text("\n".join(log) + "\n", encoding="utf-8")
+        args.log.write_text("".join(f"{r.disclosure_no}\t{r.code}\t{r.std}\t{r.stratum}\t{r.key}\n" for r in results),
+                            encoding="utf-8")
     print(text)
     return 0
 
