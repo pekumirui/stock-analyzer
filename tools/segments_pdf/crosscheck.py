@@ -19,7 +19,7 @@ from app.xbrl.pdf.segment_gate import check, sales_rows, unit_size
 from tools.segments_pdf.measure import _norm
 
 SAMPLE = 800
-EXAMPLES = 15
+EXAMPLES = 500
 ITEMS = {"seg_net_sales": "sales", "seg_profit": "profit"}
 
 
