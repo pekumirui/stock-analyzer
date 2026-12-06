@@ -1,5 +1,7 @@
 {
  "jobs": [
+  "jobs/corpus/edinet.py",
+  "jobs/corpus/tanshin.py",
   "jobs/edinet/edinet_archive.py",
   "jobs/edinet/edinet_buybacks.py",
   "jobs/edinet/edinet_codes.py",
@@ -44,6 +46,27 @@
   "jobs/xbrl/xbrl_statements.py"
  ],
  "entries": [
+  {
+   "name": "jobs/corpus/edinet.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "edinet_archives": "R",
+    "edinet_documents": "R",
+    "xbrl_filings": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/corpus/tanshin.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "xbrl_documents": "R",
+    "xbrl_filings": "R"
+   },
+   "calls": []
+  },
   {
    "name": "jobs/edinet/edinet_archive.py",
    "kind": "job",
@@ -183,16 +206,6 @@
    "domain": "common",
    "rw": {
     "fx_rates": "W"
-   },
-   "calls": []
-  },
-  {
-   "name": "jobs/lake/tanshin_decisions.py",
-   "kind": "job",
-   "domain": "common",
-   "rw": {
-    "xbrl_documents": "R",
-    "xbrl_filings": "R"
    },
    "calls": []
   },

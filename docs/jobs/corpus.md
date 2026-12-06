@@ -31,3 +31,11 @@
 - `(注)` で始まる行は落とす
 - ZIP は `data/edinet` を先に見て、無ければ `edinet_archives` が `saved` の書類だけ OneDrive から `--chunk` 件ずつまとめて取り出す。1 件ずつの `rclone cat` は OneDrive の大きなフォルダで 1 件に数分かかる
 - EDINET の API は呼ばない。ZIP は `edinet_xbrl` が取ったときに残っている
+
+## 全文検索
+
+- `sections_fts` は FTS5（`tokenize='trigram'`）の外部コンテンツ表で、本文は `sections` から読む。日本語は語の切れ目が無いので、3 字ずつに切る trigram にした
+- 索引に入れるのは各章の最新版だけ。`sections` に行を足すトリガーが、同じ章の 1 つ前の版を索引から消してから新しい行を入れる。`'rebuild'` を流すと古い版まで索引に入るので使わない
+- `search` は空白で区切った語をすべて含む章を、`available_at` の新しい順に返す。3 字以上の語は索引で引き、2 字以下の語（「為替」など）は索引が使えないので本文を全部読む
+- どちらの道でも最新版の条件を付けるので、結果に古い版は出ない
+- `as_of` は `available_at <= as_of` だけで切る。MCP の `corpus_search` が同じ関数を読み取り専用で呼ぶ

@@ -33,6 +33,7 @@
 | `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` |
 | `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  |
 | `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |
+| `corpus_search` | `mcp/log_mcp.py` | `tool_corpus_search` | `query` |
 | `fx_rate` | `mcp/log_mcp.py` | `tool_fx_rate` | `date` |
 | `fx_rates` | `mcp/log_mcp.py` | `tool_fx_rates` | `from`, `to` |
 | `monthly_list` | `mcp/log_mcp.py` | `tool_monthly_list` |  |
@@ -318,6 +319,22 @@ VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用
 | `step` |  | string | range step like 30s, 5m, 1h. Default: auto (max 1100 points) |
 | `list_metrics` |  | boolean | list metric names instead of querying |
 | `grep` |  | string | with list_metrics: regex or substring, max 120 chars |
+
+## corpus_search
+
+`mcp/log_mcp.py` `tool_corpus_search`
+
+開示の文章（短信の添付資料・有報の章）の全文検索。corpus.db の各章の最新版から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が qualitative、edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `query` | はい | string | 語。空白区切りで AND |
+| `code` |  | string | 4-5 character stock code |
+| `section` |  | string | qualitative or an EDINET TextBlock local name |
+| `since` |  | string | YYYY-MM-DD。開示日の下限 |
+| `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `limit` |  | integer | 1-{CORPUS_MAX_LIMIT}、既定 {CORPUS_DEFAULT_LIMIT} |
 
 ## fx_rate
 
