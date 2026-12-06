@@ -13,7 +13,7 @@
 |---|---|---|
 | [株価・決算](jobs/gen/market.md) | `briefing_offsite`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `briefing_extract`, `check_demo`, `homepages` |
 | [月次](jobs/gen/monthly.md) | `ir_monthly_html_ingest`, `ir_monthly_html_r2`, `ir_monthly_json_ingest`, `ir_monthly_r2`, `ir_monthly_xls_ingest`, `tdnet_monthly_pdf_ingest`, `tdnet_monthly_pdf_sidecar`, `tdnet_monthly_r2` | `monthly_names` |
-| [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `xbrl_presentation` |
+| [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
 | [共通・運用](jobs/gen/common.md) | `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `edinet`, `tanshin`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
@@ -137,6 +137,7 @@ gantt
 | `market/check_demo` | 株価・決算 |  |
 | `market/homepages` | 株価・決算 |  |
 | `monthly/monthly_names` | 月次 | `monthly-names.yml` |
+| `xbrl/pdf_segments` | XBRL・決算書類 |  |
 | `xbrl/xbrl_presentation` | XBRL・決算書類 |  |
 | `edinet/edinet_shareholders` | EDINET・大量保有 |  |
 | `edinet/geo_regions` | EDINET・大量保有 |  |
