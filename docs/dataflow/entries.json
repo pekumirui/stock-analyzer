@@ -171,7 +171,6 @@
     "edinet_archives": "W",
     "edinet_documents": "R",
     "statements": "R",
-    "stocks": "R",
     "tdnet_pdf_documents": "R",
     "xbrl_contexts": "W",
     "xbrl_element_mappings": "R",

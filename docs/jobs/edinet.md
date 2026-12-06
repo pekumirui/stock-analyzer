@@ -20,6 +20,19 @@ EDINET API v2（`EDINET_API_KEY`）と金融庁の EDINET コードリスト（�
 - 大量保有（`350`・`360`）と公開買付け（`240`〜`340`）の一覧の `sec_code` は、対象銘柄でなく提出者のもの。対象銘柄は各パーサが本文から取る。
 - 取り直す日と確定の判定は `app/edinet/documents.py`、事後の事象を各表へ伝える規則は同じファイルの `apply_events`。
 
+### 証券コードの紐付け（KAB-80）
+
+上場廃止の会社の書類も分析に使えるよう（生存者バイアスを避ける）、`edinet_documents.code` には開示時点の証券コードを入れ、`stocks` にあるかは問わない。決め方は `app/edinet/documents.py` の `link_codes` だけにある。一覧を取ったあとと、コードリストを取り込んだあとに流れる。
+
+1. すでに `code` が付いた行は、4 の再使用のときを除いて書き換えない。
+2. 書類の `sec_code` が `stocks` にあればそれ。無ければ提出者の今の `sec_code`（`stocks` にあるとき）。上場前の書類はこれで今のコードに付く。
+3. どちらも無ければ書類の `sec_code`。上場廃止の会社、名証・札証だけに上場の会社がここで付く。`00000` は上場前の仮の値なので使わない。
+4. 1 つのコードを 2 つ以上の EDINET コードが使ったら（コードの再使用）、そのコードの書類はすべて `NULL` にし、`WARNING edinet code-reused` を出す（Slack に届く）。どちらの会社の書類かを規則で決めない。すでに `xbrl_filings` に入った分は残るので、出たら人が見て持ち方を決めてから直す。
+
+会社の同一性は EDINET コード、時期は書類の日付で分かるので、`stocks` と二重のマスタや期間の表は作らない。`stocks` に廃止銘柄の行を足す案（案A）は取らなかった。`stocks` の主キーが `code` なので再使用を持てない、`stocks` を一覧に使う画面・ジョブをすべて直す必要がある、`daily_prices`・`statements` はすでに `stocks` に無いコードを持っており、XBRL もそれに揃う、の 3 つが理由。
+
+`xbrl_filings.code`（`source='edinet'`）も同じコードになる。TDnet の短信は今までどおり `stocks` にあるコードだけ読む（`app/xbrl/jobs.py` の `_plan_row`）。銘柄ごとの API（`/api/stock/{code}/…` など）は、`stocks` に無いコードには XBRL があっても何も無いコードと同じ応答を返す（`tests/edinet/test_edinet_xbrl.py`）。銘柄をまたいで読むのは MCP（`xbrl_diff_summary`・`corpus_search`・`db_query`）、本文コーパス（`jobs/corpus/edinet.py`）と検証の道具で、廃止銘柄も対象にする。
+
 ### 書類の ZIP
 
 ZIP は `app/edinet/archive.py` の `download` が探す。手元の `data/edinet` にあればそれを読む。手元に無く（移動の設定で OneDrive へ移したなど）、縦覧期間切れか EDINET が 404 で、退避の記録があれば OneDrive から読む。OneDrive から読んだ ZIP は手元に戻さない。
@@ -99,6 +112,18 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 ### ZIP の退避と過去分の取り直し
 
 日次の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ写す。手元からは消さない（KAB-717）。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で OneDrive へ移す動き（KAB-439）に戻す（[SQLite バックアップ](../DESIGN_backup.md)）。移した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
+
+### 上場廃止の会社の過去分（KAB-80）
+
+紐付けを変えた直後は、上場廃止などで `code` が空だった書類に一度に `code` が付き、有報・四半期報などの財務 XBRL が取込待ちになる。EDINET からは提出から約 10 年で取れなくなるので、古い日付から先に読む。毎時の `edinet_xbrl.py` は新しい書類から読むので、古い分は `--from`・`--to` で区切って手で流す。
+
+```bash
+python jobs/edinet/edinet_codes.py
+python jobs/edinet/edinet_xbrl.py --to 2016-12-31 --limit 0
+python jobs/edinet/edinet_xbrl.py --from 2017-01-01 --to 2017-12-31 --limit 0
+```
+
+毎時の回（`:50`）と同じ書類を同時に読まないよう、手で流すのは夜間にする。残りは毎時の回が消化する。読んだ ZIP は `data/edinet` に残る。
 
 ### 初回投入の手順
 

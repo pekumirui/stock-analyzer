@@ -1437,7 +1437,7 @@
      "type": "VARCHAR(5)",
      "nullable": true,
      "default": null,
-     "comment": "上場していなければ NULL\n→ stocks.code（宣言だけ。DB の制約なし）"
+     "comment": "書類一覧の code。stocks に無いこともある\n→ stocks.code（宣言だけ。DB の制約なし）"
     },
     {
      "name": "edinet_code",
@@ -1694,7 +1694,7 @@
      "type": "VARCHAR(5)",
      "nullable": true,
      "default": null,
-     "comment": "secCode か edinet_filers から引く\n→ stocks.code（宣言だけ。DB の制約なし）"
+     "comment": "開示時点の証券コード。上場廃止で stocks に無いこともある。2 つ以上の EDINET コードが使ったコードは NULL\n→ stocks.code（宣言だけ。DB の制約なし）"
     },
     {
      "name": "edinet_code",
@@ -5629,7 +5629,7 @@
      "type": "VARCHAR(5)",
      "nullable": false,
      "default": null,
-     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+     "comment": "edinet は書類一覧の code。上場廃止で stocks に無いこともある\n→ stocks.code（宣言だけ。DB の制約なし）"
     },
     {
      "name": "source",

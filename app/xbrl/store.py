@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 
 from app.config import XBRL_CACHE_DIR, XBRL_TEXT_MAX_CHARS
 from app.models import (
-    Stock,
     XbrlContext,
     XbrlElement,
     XbrlFact,
@@ -196,9 +195,6 @@ def parse_zip_into_filing(
     title_meta: dict | None = None,
     keep_fact=None,
 ) -> XbrlFiling:
-    stock = db.get(Stock, code)
-    if stock is None:
-        raise ValueError(f"NOT_IN_MASTER {code}")
     meta = title_meta or classify_title(title)
     filing = (
         db.query(XbrlFiling)

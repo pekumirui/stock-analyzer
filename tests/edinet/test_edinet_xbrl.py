@@ -305,3 +305,33 @@ def test_job_exit_zero_on_not_found(monkeypatch, capsys) -> None:
         db.close()
     monkeypatch.setattr(wrapper, "EdinetClient", lambda: Client({}))
     assert job.main() == 1
+
+
+def test_delisted_filing_is_ingested_but_no_code_api_serves_it(c) -> None:
+    from app.main import app
+
+    init_db()
+    db = SessionLocal()
+    try:
+        _reset(db)
+        db.add(_doc(1, "S100DLST", code="99980", sec_code="99980", edinet_code="E99998"))
+        db.commit()
+        st = run(db, FakeClient({"S100DLST": _zip()}), pending_documents(db))
+        assert st["parsed"] == 1
+        f = db.query(XbrlFiling).filter_by(source="edinet", doc_id="S100DLST").one()
+        assert (f.code, f.parse_status) == ("99980", "parsed")
+        assert _value(db, f.id, "net_sales") == Decimal("200000000")
+    finally:
+        db.close()
+    paths = [p for p, ops in app.openapi()["paths"].items()
+             if p.startswith("/api/") and p.count("{") == 1 and "{code}" in p and "get" in ops]
+    assert "/api/stock/{code}/financials" in paths
+
+    def seen(code: str) -> list[tuple[int, str]]:
+        out = []
+        for p in paths:
+            r = c.get(p.replace("{code}", code))
+            out.append((r.status_code, r.text.replace(code, "CODE")))
+        return out
+
+    assert seen("99980") == seen("99970")

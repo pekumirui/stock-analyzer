@@ -169,7 +169,7 @@ flowchart LR
 
 - 起動: 毎日 8〜23 時の毎時 50 分（`--limit 300`）
 - 書き込み: `edinet_archives`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_geo_regions`, `xbrl_geo_status`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
-- 読み取りだけ: `edinet_documents`, `statements`, `stocks`, `tdnet_pdf_documents`, `xbrl_element_mappings`, `xbrl_std_items`
+- 読み取りだけ: `edinet_documents`, `statements`, `tdnet_pdf_documents`, `xbrl_element_mappings`, `xbrl_std_items`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

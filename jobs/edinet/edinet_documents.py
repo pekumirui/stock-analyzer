@@ -52,7 +52,7 @@ def main() -> int:
             raise
         print(
             f"edinet done days={st['days']} rows={st['rows']} "
-            f"linked={st['linked']} events={st['events']}"
+            f"events={st['events']} linked={st['linked']} unlinked={st['unlinked']} reused={st['reused']}"
         )
         return 0
     finally:
