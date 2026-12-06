@@ -56,6 +56,10 @@ def _chain(rows: list[SegmentRow], unit: Decimal) -> tuple[Decimal | None, str]:
     return running + group, ""
 
 
+def _plain(row: SegmentRow) -> Decimal:
+    return row.value
+
+
 def _signed(row: SegmentRow) -> Decimal:
     return -row.value if row.value > 0 and EXPENSE.search(row.label) and not INCOME.search(row.label) else row.value
 
@@ -70,9 +74,9 @@ def _bridged(
     n = len(rows)
     if not any(abs(bridge[0].value - s) <= n * unit for s in starts):
         return None, f"bridge start {bridge[0].value} not in {starts}"
-    body = bridge[0].value + sum((_signed(r) for r in bridge[1:-1]), Decimal(0))
-    if abs(body - bridge[-1].value) > len(bridge) * unit:
-        return None, f"bridge sum {body} != {bridge[-1].value}"
+    sums = [bridge[0].value + sum((pick(r) for r in bridge[1:-1]), Decimal(0)) for pick in (_plain, _signed)]
+    if all(abs(body - bridge[-1].value) > len(bridge) * unit for body in sums):
+        return None, f"bridge sum {sums} != {bridge[-1].value}"
     return bridge[-1].value, ""
 
 
