@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--split", default="dev")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--only")
+    ap.add_argument("--log", type=Path)
     args = ap.parse_args(argv)
     outcome: Counter = Counter()
     by_stratum: dict[str, Counter] = defaultdict(Counter)
@@ -43,12 +44,13 @@ def main(argv: list[str] | None = None) -> int:
     label_rows: list[str] = []
     label_status: Counter = Counter()
     timings: list[float] = []
+    log: list[str] = []
     for d in _docs(args.export, args.split):
         if args.only and d["disclosure_no"] != args.only:
             continue
         t0 = time.perf_counter()
         html = gzip.decompress(base64.b64decode(d["html_gz"])).decode("utf-8", "replace")
-        reading = read_segments(html, date.fromisoformat(d["period_end"]))
+        reading = read_segments(html, date.fromisoformat(d["fiscal_year_start"]), date.fromisoformat(d["period_end"]))
         verdict = check(reading, d["fin"], d["stmt"]) if reading.status == "parsed" else None
         timings.append(time.perf_counter() - t0)
         if verdict is None:
@@ -64,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             key = f"gate:{verdict.cause}"
         outcome[key] += 1
+        log.append(f"{d['disclosure_no']}\t{d['code']}\t{d['std']}\t{d['stratum']}\t{key}")
         by_stratum[d["stratum"]][key == "passed"] += 1
         if key != "passed":
             detail = reading.reason if verdict is None else verdict.detail
@@ -93,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
     text = "\n".join(lines) + "\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")
+    if args.log:
+        args.log.write_text("\n".join(log) + "\n", encoding="utf-8")
     print(text)
     return 0
 

@@ -34,26 +34,35 @@ def _by_kind(rows: list[SegmentRow]) -> dict[str, list[Decimal]]:
 
 
 def _chain(rows: list[SegmentRow], unit: Decimal) -> tuple[Decimal | None, str]:
-    kinds = _by_kind(rows)
-    seg = kinds.get("segment", [])
-    if not seg:
+    if not any(r.kind == "segment" for r in rows):
         return None, "no-segment-values"
-    base = sum(seg, Decimal(0))
-    n = len(seg)
-    for sub in kinds.get("subtotal", [])[:1]:
-        if abs(base - sub) > n * unit:
-            return None, f"segments {base} != subtotal {sub}"
-    other = kinds.get("other", [])
-    base += sum(other, Decimal(0))
-    n += len(other)
-    for tot in kinds.get("total", [])[:1]:
+    base = Decimal(0)
+    n = 0
+    group = Decimal(0)
+    group_n = 0
+    for r in rows:
+        if r.kind == "segment":
+            group += r.value
+            group_n += 1
+        elif r.kind == "subtotal":
+            if abs(group - r.value) > group_n * unit:
+                return None, f"segments {group} != subtotal {r.value}"
+            base += r.value
+            n += 1
+            group, group_n = Decimal(0), 0
+        elif r.kind == "other":
+            base += r.value
+            n += 1
+    base += group
+    n += group_n
+    for tot in [r.value for r in rows if r.kind == "total"][:1]:
         if abs(base - tot) > n * unit:
             return None, f"segments+other {base} != total {tot}"
         base, n = tot, 1
-    rec = kinds.get("reconciling", [])
+    rec = [r.value for r in rows if r.kind == "reconciling"]
     base += sum(rec, Decimal(0))
     n += len(rec)
-    for con in kinds.get("consolidated", [])[:1]:
+    for con in [r.value for r in rows if r.kind == "consolidated"][:1]:
         if abs(base - con) > n * unit:
             return None, f"total+reconciling {base} != consolidated {con}"
         base = con
@@ -112,6 +121,8 @@ def check(reading: Reading, fin: dict, stmt: dict) -> Verdict:
         return Verdict(False, "no-profit-row")
     if not _sales_rows(reading.rows):
         return Verdict(False, "no-sales-row")
+    if any(not r.label for r in reading.rows if r.kind == "segment"):
+        return Verdict(False, "empty-label")
     sales_rows = _sales_rows(reading.rows)
     sales, why = _chain(sales_rows, unit)
     if sales is None:
