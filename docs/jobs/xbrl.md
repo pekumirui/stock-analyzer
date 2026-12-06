@@ -9,7 +9,7 @@
 ### 決めたこと
 
 1. TDnet の短信 iXBRL（`source='tdnet'`）と EDINET の有報・半期報・四半期報（`source='edinet'`、KAB-73）は、同じパーサ・正規化・マッピングを使う。EDINET 側の取得と fact の絞り込みは [EDINET の取込](edinet.md)「有報・半期報の財務 XBRL」。
-2. XBRL 層の企業キーは 5 桁の `stocks.code` だけ。`stocks.edinet_code` は結合に使わない（[EDINET の取込](edinet.md)「提出者」）。
+2. XBRL 層の企業キーは 5 桁の証券コードだけ。`stocks.edinet_code` は結合に使わない（[EDINET の取込](edinet.md)「提出者」）。短信は `stocks` にあるコードだけ、EDINET は開示時点のコードで、上場廃止で `stocks` に無いこともある（[EDINET の取込](edinet.md)「証券コードの紐付け」、KAB-80）。
 3. 生データ層と正規化層は本 DB に同居させる。別ファイルに分けるのは行数が問題になってから。
 4. 決算速報の正本は `statements`。短信 XBRL からは同じ開示番号の行を足すか、値のある数値列だけを上書きする。J-Quants の行をまとめて消さず、突合で削除もしない（「statements との関係」）。決算表の修正履歴だけは `rev_source=xbrl` で `xbrl_financials` を直接読める。
 5. 対象は短信（通期・四半期・中間・訂正）と業績・配当予想修正の iXBRL。正規化するのは BS・PL・CF の標準科目、EPS・配当・予想（KAB-47）、有報の指標（KAB-78）、セグメント（KAB-77）。インフラファンド専用の勘定科目は持たない。
