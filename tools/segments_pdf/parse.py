@@ -178,6 +178,8 @@ def _label(headers: tuple[str, ...]) -> str:
         if not UNIT_HINT.search(_compact(h)) and not HEADER_NOISE.search(_compact(h))
     ]
     text = LABEL_NOISE.sub("", "".join(p for p in parts if p))
+    if text.count("(") != text.count(")"):
+        text = text.replace("(", "").replace(")", "")
     stripped = CAPTION.sub("", text)
     return stripped or text
 
@@ -236,7 +238,9 @@ def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
 def _with_positions(labels: list[str]) -> list[Kind]:
     kinds = [_kind(label) for label in labels]
     for i, kind in enumerate(kinds):
-        if kind == "subtotal" and "other" in kinds[:i]:
+        if kind in ("subtotal", "total") and "reconciling" in kinds[:i]:
+            kinds[i] = "consolidated"
+        elif kind == "subtotal" and "other" in kinds[:i]:
             kinds[i] = "total"
     return kinds
 
@@ -351,6 +355,7 @@ def read_segments(html: str, start: date, period_end: date) -> Reading:
 def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], reasons: list[str]) -> Reading | None:
     pos = 0
     fallback: Reading | None = None
+    head: Reading | None = None
     for _ in range(MAX_TABLES):
         if pos >= len(current):
             break
@@ -371,12 +376,20 @@ def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], re
         if not rows:
             reasons.append("no-item-rows")
             continue
+        if head is not None and head.unit == unit.name and not _terminal(head.rows):
+            rows = head.rows + rows
+            labels = list(head.labels) + labels
         bridge = tail or (_bridge(rest, unit) if not _has_bridge(rows) else ())
         reading = Reading("parsed", "", unit.name, rows, table[0][0], tuple(labels), bridge)
-        if _complete(rows):
+        if _complete(rows) and (_terminal(rows) or head is not None):
             return reading
+        head = reading
         fallback = fallback or reading
     return fallback
+
+
+def _terminal(rows: tuple[SegmentRow, ...]) -> bool:
+    return any(r.kind in ("total", "reconciling", "consolidated") for r in rows)
 
 
 def _complete(rows: tuple[SegmentRow, ...]) -> bool:
