@@ -22,10 +22,6 @@ def failing_or_sampled(d: dict, r: Result) -> bool:
     return r.key != PASSED or _h(d["disclosure_no"]) % PASSED_SAMPLE == 0
 
 
-def labels_differ(d: dict, r: Result) -> bool:
-    return r.key == PASSED and r.labels != "labels-match"
-
-
 def dump(keep: Callable[[dict, Result], bool]) -> int:
     con = connect()
     _, scope = scope_of(con)
