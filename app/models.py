@@ -1143,7 +1143,7 @@ class EdinetArchive(Base):
     rel_path = Column(Text, nullable=False, comment="data/edinet からの相対パス")
     status = Column(
         _one_of({
-            "saved": "data/edinet に書いた。翌朝 backup_data が OneDrive へ move する",
+            "saved": "data/edinet に書いた。翌朝 backup_data が OneDrive へ写す（BACKUP_OFFSITE_MOVE=1 なら移す）",
             "gone": "取り直しのとき EDINET が 404。残っていない",
         }, length=8),
         nullable=False,

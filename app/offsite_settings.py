@@ -18,6 +18,7 @@ class OffsiteSettings:
     root: str = DEFAULT_OFFSITE_PATH
     rclone_bin: str = "rclone"
     enabled: bool = True
+    move: bool = False
 
     def dest(self, kind: str) -> str:
         return f"{self.remote}:{self.root}/{kind}"
@@ -50,4 +51,5 @@ def offsite_settings_from_env(environ: Mapping[str, str] | None = None) -> Offsi
         root=root,
         rclone_bin=bin_name,
         enabled=env_flag(env, "BACKUP_OFFSITE", True),
+        move=env_flag(env, "BACKUP_OFFSITE_MOVE", False),
     )

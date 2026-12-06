@@ -255,7 +255,7 @@ stateDiagram-v2
 
 ## briefing_documents.storage
 
-決算説明資料の PDF が VPS の `data/briefing` にあるか、OneDrive に移したかを表す。OneDrive の行は取り込みが取り直さないので、手元へ戻す矢印は無い。
+決算説明資料の PDF が VPS の `data/briefing` にあるか、OneDrive に移したかを表す。OneDrive の行は取り込みが取り直さないので、手元へ戻す矢印は無い。`local` から `onedrive` へ移るのは `BACKUP_OFFSITE_MOVE=1` のときだけ。既定は `backup_data` が手元に残したまま写すので、置き場は変わらない。
 
 ```mermaid
 ---
@@ -272,7 +272,7 @@ stateDiagram-v2
 |---|---|---|---|
 | `[*]` | `local` | TDnet・会社のページ・IR BANK から PDF を `data/briefing` に保存して索引を作る | `app/market/briefing_store.py` `record_briefing`<br>`jobs/market/tdnet_briefing_r2.py` `index_saved`<br>`jobs/market/homepage_briefing.py` `fetch_issuer` |
 | `[*]` | `onedrive` | IR BANK の古い資料を手元に置かず OneDrive へ送り、届いたものだけ索引を作る | `tools/briefing/irbank_ingest.py` `_ship_old`<br>`tools/briefing/irbank_ingest.py` `_index` |
-| `local` | `onedrive` | `briefing_offsite` が OneDrive へ移し、`rclone check` で一致したとき | `jobs/market/briefing_offsite.py` `_run_once`<br>`app/market/briefing_store.py` `mark_storage` |
+| `local` | `onedrive` | `BACKUP_OFFSITE_MOVE=1` で `briefing_offsite` が OneDrive へ移し、`rclone check` で一致したとき | `jobs/market/briefing_offsite.py` `_run_once`<br>`app/market/briefing_store.py` `mark_storage` |
 
 ## edinet_archives.status
 

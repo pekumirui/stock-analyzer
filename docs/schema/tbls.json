@@ -1203,7 +1203,7 @@
      "type": "VARCHAR(8)",
      "nullable": false,
      "default": null,
-     "comment": "値: saved（data/edinet に書いた。翌朝 backup_data が OneDrive へ move する）/ gone（取り直しのとき EDINET が 404。残っていない）"
+     "comment": "値: saved（data/edinet に書いた。翌朝 backup_data が OneDrive へ写す（BACKUP_OFFSITE_MOVE=1 なら移す））/ gone（取り直しのとき EDINET が 404。残っていない）"
     },
     {
      "name": "bytes",

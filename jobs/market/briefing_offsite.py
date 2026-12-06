@@ -360,6 +360,9 @@ def run(
     which: WhichFn = shutil.which,
     rclone: RcloneRunFn | None = None,
 ) -> int:
+    if not offsite_settings_from_env(environ).move:
+        print("briefing_offsite skip BACKUP_OFFSITE_MOVE=0 (backup_data copies data/briefing)", flush=True)
+        return 0
     with instance_lock() as acquired:
         if not acquired:
             others = other_offsite_pids()
@@ -479,7 +482,7 @@ def _run_once(
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Move briefing PDFs older than one year to OneDrive")
+    ap = argparse.ArgumentParser(description="With BACKUP_OFFSITE_MOVE=1, move briefing PDFs older than one year to OneDrive")
     ap.add_argument("--dest", default=None, help="data/briefing の代わり")
     ap.add_argument("--dry-run", action="store_true", help="対象を出すだけ。コピーも索引も削除もしない")
     ap.add_argument("--limit", type=int, default=None, help="この実行で手を付ける最大件数")

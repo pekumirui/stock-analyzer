@@ -175,7 +175,7 @@ BS と同じ作り（`fs_summary.py` の `BOOKS`、要素は `config/xbrl/pl_sum
 
 `jobs/xbrl/xbrl_presentation.py` は cron に載せず手で流す。
 
-- EDINET から取った ZIP は `data/edinet` に溜まり、翌朝の `backup_data.py` が OneDrive へ移す。だから `--limit` で 1 日の件数を区切る。
+- EDINET から取った ZIP は `data/edinet` に溜まり、翌朝の `backup_data.py` が OneDrive へ送る（1 晩 50 分まで）。だから `--limit` で 1 日の件数を区切る。
 - `gone`・`failed` をやり直すときは、その filing の `presentation_status` を `NULL` に戻してから流す。
 
 ### 設定と非機能

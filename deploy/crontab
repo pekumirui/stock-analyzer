@@ -92,7 +92,7 @@ SHELL=/bin/bash
 # e-Stat（生産動態の年報、貿易統計）。ESTAT_APP_ID が無ければ何もしない
 10 7 * * 1 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/supply/material_stats.py --source estat
 
-# 1 年以上前の決算説明資料 → OneDrive（KAB-345）。毎日 1 回（KAB-353）。
+# 1 年以上前の決算説明資料 → OneDrive へ移動（KAB-345）。BACKUP_OFFSITE_MOVE=1 のときだけ動き、既定では何もしない（KAB-717）。毎日 1 回（KAB-353）。
 # 01:40 は 00:00 の PTS、0–6 時 :15 の edinet_archive、03:30 の backup_data、05:00 の backup_db と開始がずれている。
 # 二重起動はジョブが止める。手の全件移動が先に動いていても、こちらは始めない。
 40 1 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/briefing_offsite.py
@@ -100,9 +100,9 @@ SHELL=/bin/bash
 # 字が横線になった短信 PDF の HTML を IR BANK から取り直す（KAB-572。一覧 7,181 件、1 日 190 件で約 38 日。IR BANK は 1 日 200 件まで）。終わったら外す
 20 2 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/xbrl/tdnet_pdf_ingest.py --redo config/xbrl/tdnet_pdf_redo.txt --limit 190
 
-# data/xbrl と data/monthly を OneDrive へ copy、data/edinet は move（sync はしない。手順は docs/DESIGN_backup.md）
+# data/xbrl・data/monthly・data/edinet・data/briefing を OneDrive へ copy。BACKUP_OFFSITE_MOVE=1 なら data/edinet は move、data/briefing は briefing_offsite に任せる（KAB-717。sync はしない。手順は docs/DESIGN_backup.md）
 # 03:30 は data/xbrl と data/monthly に書くジョブ（10〜23 時）と backup_db（05:00）の間。data/edinet は edinet_archive（0〜6 時）と重なる（10 分より古い ZIP だけ送る）。
-# edinet の move は 50 分で区切る（残りは翌日。打ち切りは fail にしない）。
+# edinet と briefing の送り出しは 50 分で区切る（残りは翌日。打ち切りは fail にしない）。
 30 3 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/ops/backup_data.py
 
 # SQLite 整合バックアップ。OneDrive へ送れて確認できたら、今回の gzip は VPS から消す。

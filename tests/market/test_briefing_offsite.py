@@ -34,6 +34,11 @@ ROOT = Path(__file__).resolve().parents[2]
 PDF = b"%PDF-1.4 briefing"
 
 
+@pytest.fixture(autouse=True)
+def _move_on(monkeypatch) -> None:
+    monkeypatch.setenv("BACKUP_OFFSITE_MOVE", "1")
+
+
 def _clear() -> None:
     db = SessionLocal()
     try:
@@ -234,6 +239,22 @@ def test_only_files_a_year_older_than_the_companys_latest_move(tmp_path: Path) -
     assert rc2 == 0, out2
     assert again.calls == []
     assert "moved=0" in out2
+
+
+def test_default_keeps_local_file_and_index(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("BACKUP_OFFSITE_MOVE")
+    _clear()
+    _IDS.clear()
+    root = tmp_path / "briefing"
+    rel = _pair(root, "keep")
+    body = (root / rel).read_bytes()
+    rclone = _Rclone(root)
+    rc, out = _run(root, rclone)
+    assert rc == 0, out
+    assert "skip BACKUP_OFFSITE_MOVE=0" in out
+    assert rclone.calls == []
+    assert (root / rel).read_bytes() == body
+    assert get_saved(SOURCE_TDNET, "keep").storage == STORAGE_LOCAL
 
 
 def test_dry_run_changes_nothing(tmp_path: Path) -> None:
