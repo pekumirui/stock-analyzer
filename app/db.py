@@ -100,8 +100,18 @@ def is_already_exists(exc: BaseException) -> bool:
     return any(marker in msg for marker in ALREADY_EXISTS_MARKERS)
 
 
-def run_sqlite_write(db, fn, *, attempts: int = WRITE_LOCK_ATTEMPTS):
-    delay = WRITE_LOCK_SLEEP_S
+def run_sqlite_write(
+    db,
+    fn,
+    *,
+    attempts: int = WRITE_LOCK_ATTEMPTS,
+    sleep=None,
+    lock_sleep_s: float = WRITE_LOCK_SLEEP_S,
+    lock_sleep_cap_s: float = WRITE_LOCK_SLEEP_CAP_S,
+    label: str | None = None,
+):
+    wait = time.sleep if sleep is None else sleep
+    delay = lock_sleep_s
     for attempt in range(1, attempts + 1):
         try:
             result = fn()
@@ -111,8 +121,13 @@ def run_sqlite_write(db, fn, *, attempts: int = WRITE_LOCK_ATTEMPTS):
             db.rollback()
             if not is_sqlite_lock(exc) or attempt >= attempts:
                 raise
-            time.sleep(delay)
-            delay = min(delay * 2, WRITE_LOCK_SLEEP_CAP_S)
+            if label:
+                print(
+                    f"{label} locked (attempt {attempt}/{attempts}); retry in {delay:g}s",
+                    flush=True,
+                )
+            wait(delay)
+            delay = min(delay * 2, lock_sleep_cap_s)
         except Exception:
             db.rollback()
             raise

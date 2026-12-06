@@ -254,6 +254,57 @@ def test_run_sqlite_write_gives_up() -> None:
             _fail("persistent lock must raise")
 
 
+def test_run_sqlite_write_custom_backoff_and_label() -> None:
+    import io
+    from contextlib import redirect_stdout
+
+    class Fake:
+        def __init__(self) -> None:
+            self.commits = 0
+            self.rollbacks = 0
+
+        def commit(self) -> None:
+            self.commits += 1
+
+        def rollback(self) -> None:
+            self.rollbacks += 1
+
+    db = Fake()
+    sleeps: list[float] = []
+    n = {"i": 0}
+
+    def boom_then_ok() -> str:
+        n["i"] += 1
+        if n["i"] < 4:
+            raise OperationalError(
+                "COMMIT", {}, sqlite3.OperationalError("database is locked"),
+            )
+        return "ok"
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        got = run_sqlite_write(
+            db,
+            boom_then_ok,
+            attempts=5,
+            sleep=sleeps.append,
+            lock_sleep_s=5.0,
+            lock_sleep_cap_s=15.0,
+            label="sync_indicators",
+        )
+    if got != "ok" or db.commits != 1 or db.rollbacks != 3:
+        _fail(f"got={got} c={db.commits} r={db.rollbacks}")
+    if sleeps != [5.0, 10.0, 15.0]:
+        _fail(f"unexpected backoff sleeps: {sleeps}")
+    lines = buf.getvalue().splitlines()
+    if lines != [
+        "sync_indicators locked (attempt 1/5); retry in 5s",
+        "sync_indicators locked (attempt 2/5); retry in 10s",
+        "sync_indicators locked (attempt 3/5); retry in 15s",
+    ]:
+        _fail(f"unexpected logs: {lines!r}")
+
+
 def test_put_values_batch_retries_sqlite_lock() -> None:
     from app.api.monthly.elements import put_values_batch
 

@@ -6,7 +6,7 @@
 
 手順は `jobs/market/run_batch.py` の `main`。
 
-- 平日 19:30 は `run_batch` と `pts_snapshot` が同じ分に始まる。`run_daily` が SQLite のロックでやり直すのはこのため（KAB-583。`app/market/ingest.py` の `DAILY_LOCK_*`）
+- 平日 19:30 は `run_batch` と `pts_snapshot` が同じ分に始まる。`run_daily`（KAB-583）と、指標（`compute_indicators`・`sync_indicators`）・決算後パフォーマンス（`compute_earnings_events`）の書き込み（KAB-658）が SQLite のロックでやり直すのはこのため（`app/market/ingest.py` の `DAILY_LOCK_*`）
 - 当日の株価が足りないときの `gap daily_prices` の行は、`fail cron` の行と別に page する。ロックの失敗を静観しても、株価の欠けは埋もれない（KAB-584。`app/market/price_gap.py`）
 - J-Quants の `adj_*` は取得した日の係数でしか調整されていない。後から分割した銘柄は過去分を計算し直す（`app/market/adjust.py`）
 

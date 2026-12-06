@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session, defer
 
 from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES
 from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock, XbrlFiling
-from ..db import WRITE_CHUNK_SIZE, upsert
-from .ingest import _f
+from ..db import WRITE_CHUNK_SIZE, run_sqlite_write, upsert
+from .ingest import DAILY_LOCK_ATTEMPTS, DAILY_LOCK_SLEEP_CAP_S, DAILY_LOCK_SLEEP_S, _f
 from .intraday import first_trades
 from .price_limit import at_limit
 from .withdrawals import Withdrawn, withdrawn_items
@@ -144,6 +144,11 @@ def compute_indicators(
     keep_days: int = 400,
     chunk_size: int = WRITE_CHUNK_SIZE,
     codes_per_chunk: int = INDICATOR_CODES_PER_CHUNK,
+    *,
+    attempts: int = DAILY_LOCK_ATTEMPTS,
+    sleep=None,
+    lock_sleep_s: float = DAILY_LOCK_SLEEP_S,
+    lock_sleep_cap_s: float = DAILY_LOCK_SLEEP_CAP_S,
 ):
     codes = indicator_codes(db)
     if not codes:
@@ -162,17 +167,42 @@ def compute_indicators(
             out = _indicator_rows(df)
             out = out[out["date"] >= cutoff].reset_index(drop=True)
         del df
-        sync_indicators(db, out, chunk_size=chunk_size, codes=chunk)
+        sync_indicators(
+            db, out, chunk_size=chunk_size, codes=chunk,
+            attempts=attempts, sleep=sleep,
+            lock_sleep_s=lock_sleep_s, lock_sleep_cap_s=lock_sleep_cap_s,
+        )
     del ranks
-    _drop_indicator_codes(db, set(codes), chunk_size)
+    _drop_indicator_codes(
+        db, set(codes), chunk_size,
+        attempts=attempts, sleep=sleep,
+        lock_sleep_s=lock_sleep_s, lock_sleep_cap_s=lock_sleep_cap_s,
+    )
 
 
-def _drop_indicator_codes(db: Session, keep: set[str], chunk_size: int) -> None:
+def _drop_indicator_codes(
+    db: Session,
+    keep: set[str],
+    chunk_size: int,
+    *,
+    attempts: int = DAILY_LOCK_ATTEMPTS,
+    sleep=None,
+    lock_sleep_s: float = DAILY_LOCK_SLEEP_S,
+    lock_sleep_cap_s: float = DAILY_LOCK_SLEEP_CAP_S,
+) -> None:
     stale = sorted({c for (c,) in db.query(Indicator.code).distinct().all()} - keep)
+    db.commit()
     for i in range(0, len(stale), 500):
-        db.query(Indicator).filter(Indicator.code.in_(stale[i:i + 500])) \
-            .delete(synchronize_session=False)
-        db.commit()
+        batch = stale[i:i + 500]
+        run_sqlite_write(
+            db,
+            lambda batch=batch: db.query(Indicator)
+            .filter(Indicator.code.in_(batch))
+            .delete(synchronize_session=False),
+            attempts=attempts, sleep=sleep,
+            lock_sleep_s=lock_sleep_s, lock_sleep_cap_s=lock_sleep_cap_s,
+            label="compute_indicators",
+        )
 
 
 def _rank_column(df: pd.DataFrame, ranks: RankTable) -> np.ndarray:
@@ -267,8 +297,17 @@ _IND_VALUE_COLS = ["close", "ma50", "ma150", "ma200", "ma200_slope_1m", "high_52
                    "rs_raw", "rs_rank", "stage", "avg_volume_50"]
 
 
-def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUNK_SIZE,
-                    codes: list[str] | None = None) -> None:
+def sync_indicators(
+    db: Session,
+    out: pd.DataFrame,
+    chunk_size: int = WRITE_CHUNK_SIZE,
+    codes: list[str] | None = None,
+    *,
+    attempts: int = DAILY_LOCK_ATTEMPTS,
+    sleep=None,
+    lock_sleep_s: float = DAILY_LOCK_SLEEP_S,
+    lock_sleep_cap_s: float = DAILY_LOCK_SLEEP_CAP_S,
+) -> None:
     db.commit()
     sql = f"SELECT code, date, {', '.join(_IND_VALUE_COLS)} FROM indicators"
     if codes is not None:
@@ -294,14 +333,26 @@ def sync_indicators(db: Session, out: pd.DataFrame, chunk_size: int = WRITE_CHUN
     delete = text("DELETE FROM indicators WHERE code = :code AND date = :date")
     keys = [{"code": c, "date": d} for c, d in gone]
     for i in range(0, len(keys), chunk_size):
-        db.execute(delete, keys[i:i + chunk_size])
-        db.commit()
+        batch = keys[i:i + chunk_size]
+        run_sqlite_write(
+            db,
+            lambda batch=batch: db.execute(delete, batch),
+            attempts=attempts, sleep=sleep,
+            lock_sleep_s=lock_sleep_s, lock_sleep_cap_s=lock_sleep_cap_s,
+            label="sync_indicators",
+        )
     for i in range(0, len(changed), chunk_size):
         rows = changed.iloc[i:i + chunk_size].replace({np.nan: None}).to_dict("records")
         for r in rows:
             r["rs_rank"] = int(r["rs_rank"]) if r["rs_rank"] is not None else None
             r["stage"] = int(r["stage"]) if r["stage"] is not None else None
-        upsert(db, Indicator, rows, commit=True)
+        run_sqlite_write(
+            db,
+            lambda rows=rows: upsert(db, Indicator, rows, commit=False),
+            attempts=attempts, sleep=sleep,
+            lock_sleep_s=lock_sleep_s, lock_sleep_cap_s=lock_sleep_cap_s,
+            label="sync_indicators",
+        )
 
 
 def no_open_days(db: Session) -> set[tuple[str, date]]:
@@ -416,7 +467,16 @@ def _statement_keys(db: Session, codes: list[str]) \
     return out
 
 
-def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_CHUNK):
+def compute_earnings_events(
+    db: Session,
+    codes_per_chunk: int = EVENT_CODES_PER_CHUNK,
+    *,
+    chunk_size: int = WRITE_CHUNK_SIZE,
+    attempts: int = DAILY_LOCK_ATTEMPTS,
+    sleep=None,
+    lock_sleep_s: float = DAILY_LOCK_SLEEP_S,
+    lock_sleep_cap_s: float = DAILY_LOCK_SLEEP_CAP_S,
+):
     tp = pd.DataFrame(db.query(Topix.date, Topix.open, Topix.close).all(),
                       columns=["date", "topen", "tclose"]).sort_values("date")
     if tp.empty:
@@ -429,8 +489,16 @@ def compute_earnings_events(db: Session, codes_per_chunk: int = EVENT_CODES_PER_
         chunk = codes[i:i + codes_per_chunk]
         stmts, firsts, next_first = _disclosures(db, chunk)
         rows = _event_rows(db, stmts, price_arrays(db, chunk), firsts, next_first, stuck, tclose, topen)
-        for j in range(0, len(rows), WRITE_CHUNK_SIZE):
-            upsert(db, EarningsEvent, rows[j:j + WRITE_CHUNK_SIZE], commit=True)
+        db.commit()
+        for j in range(0, len(rows), chunk_size):
+            batch = rows[j:j + chunk_size]
+            run_sqlite_write(
+                db,
+                lambda batch=batch: upsert(db, EarningsEvent, batch, commit=False),
+                attempts=attempts, sleep=sleep,
+                lock_sleep_s=lock_sleep_s, lock_sleep_cap_s=lock_sleep_cap_s,
+                label="compute_earnings_events",
+            )
 
 
 def _disclosures(db: Session, codes: list[str]) -> tuple[list[tuple[str, date, str | None]],
