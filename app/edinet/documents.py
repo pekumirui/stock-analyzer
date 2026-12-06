@@ -18,8 +18,9 @@ if TYPE_CHECKING:
 JST = ZoneInfo("Asia/Tokyo")
 MAX_LOOKBACK_DAYS = 10 * 365 + 7
 DEFAULT_WINDOW_DAYS = 7
+PLACEHOLDER_SEC_CODE = "00000"
 _KEEP_ON_NULL = (
-    "code", "edinet_code", "sec_code", "jcn", "filer_name", "fund_code", "ordinance_code",
+    "edinet_code", "sec_code", "jcn", "filer_name", "fund_code", "ordinance_code",
     "form_code", "doc_type_code", "period_start", "period_end", "submit_datetime",
     "doc_description", "issuer_edinet_code", "subject_edinet_code",
     "subsidiary_edinet_codes", "current_report_reasons", "parent_doc_id", "ope_datetime",
@@ -61,12 +62,11 @@ class CodeLookup:
         return None
 
 
-def entry_row(entry: DocumentEntry, lookup: CodeLookup, fetched_at: datetime) -> dict:
+def entry_row(entry: DocumentEntry, fetched_at: datetime) -> dict:
     return {
         "file_date": entry.file_date,
         "seq_number": entry.seq_number,
         "doc_id": entry.doc_id,
-        "code": lookup.code_for(entry.sec_code, entry.edinet_code),
         "edinet_code": entry.edinet_code,
         "sec_code": entry.sec_code,
         "jcn": entry.jcn,
@@ -105,13 +105,13 @@ def upsert_documents(db: Session, rows: list[dict]) -> None:
     ins = sqlite_insert(table)
     keys = {"file_date", "seq_number"}
     set_ = {}
-    for col in table.columns:
-        if col.name in keys:
+    for name in rows[0]:
+        if name in keys:
             continue
-        if col.name in _KEEP_ON_NULL:
-            set_[col.name] = func.coalesce(ins.excluded[col.name], table.c[col.name])
+        if name in _KEEP_ON_NULL:
+            set_[name] = func.coalesce(ins.excluded[name], table.c[name])
         else:
-            set_[col.name] = ins.excluded[col.name]
+            set_[name] = ins.excluded[name]
     stmt = ins.on_conflict_do_update(index_elements=sorted(keys), set_=set_)
     for i in range(0, len(rows), 1000):
         db.execute(stmt, rows[i:i + 1000])
@@ -174,10 +174,9 @@ def is_finalized(day: date, process_datetime: datetime | None, fetched_at: datet
     return ref.date() > day
 
 
-def store_listing(db: Session, day: date, listing: DocumentList, lookup: CodeLookup,
-                  fetched_at: datetime) -> dict:
+def store_listing(db: Session, day: date, listing: DocumentList, fetched_at: datetime) -> dict:
     entries = list(listing.results)
-    rows = [entry_row(e, lookup, fetched_at) for e in entries]
+    rows = [entry_row(e, fetched_at) for e in entries]
     meta = listing.metadata
 
     def write():
@@ -195,8 +194,7 @@ def store_listing(db: Session, day: date, listing: DocumentList, lookup: CodeLoo
         return n_events
 
     n_events = run_sqlite_write(db, write)
-    return {"rows": len(rows), "events": n_events,
-            "linked": sum(1 for r in rows if r["code"])}
+    return {"rows": len(rows), "events": n_events}
 
 
 def days_to_fetch(db: Session, today: date, start: date | None = None,
@@ -220,35 +218,55 @@ def days_to_fetch(db: Session, today: date, start: date | None = None,
 
 
 def ingest_days(db: Session, client: EdinetClient, days: list[date], log=print) -> dict:
-    lookup = CodeLookup.load(db)
-    total = {"days": 0, "rows": 0, "events": 0, "linked": 0}
+    total = {"days": 0, "rows": 0, "events": 0}
     for day in days:
         try:
             listing = client.list_documents(day)
         except Exception as exc:
             reraise(exc)
             raise
-        st = store_listing(db, day, listing, lookup, now_jst())
+        st = store_listing(db, day, listing, now_jst())
         log(f"edinet list {day.isoformat()} count={listing.metadata.count} "
-            f"rows={st['rows']} linked={st['linked']} events={st['events']}")
+            f"rows={st['rows']} events={st['events']}")
         total["days"] += 1
-        for k in ("rows", "events", "linked"):
+        for k in ("rows", "events"):
             total[k] += st[k]
-    return total
+    return {**total, **link_codes(db, log)}
 
 
-def relink_codes(db: Session) -> int:
-    n = db.execute(text(
-        "UPDATE edinet_documents SET code = sec_code "
-        "WHERE code IS NULL AND sec_code IN (SELECT code FROM stocks)"
-    )).rowcount or 0
-    n += db.execute(text(
-        "UPDATE edinet_documents SET code = ("
-        "  SELECT f.sec_code FROM edinet_filers f"
-        "  WHERE f.edinet_code = edinet_documents.edinet_code) "
-        "WHERE code IS NULL AND edinet_code IN ("
-        "  SELECT f.edinet_code FROM edinet_filers f"
-        "  JOIN stocks s ON s.code = f.sec_code)"
-    )).rowcount or 0
-    db.commit()
-    return n
+_CODES = """
+WITH cand AS (
+  SELECT d.file_date, d.seq_number, d.edinet_code, d.code AS old,
+         COALESCE(d.code, CASE
+           WHEN d.sec_code IN (SELECT code FROM stocks) THEN d.sec_code
+           WHEN f.sec_code IN (SELECT code FROM stocks) THEN f.sec_code
+           WHEN d.sec_code <> :placeholder THEN d.sec_code
+         END) AS code
+  FROM edinet_documents d LEFT JOIN edinet_filers f ON f.edinet_code = d.edinet_code
+), reused AS (
+  SELECT code, GROUP_CONCAT(DISTINCT edinet_code) AS edinet_codes, COUNT(*) AS docs
+  FROM cand WHERE code IS NOT NULL GROUP BY code HAVING COUNT(DISTINCT edinet_code) > 1
+)
+"""
+
+
+def link_codes(db: Session, log=print) -> dict:
+    params = {"placeholder": PLACEHOLDER_SEC_CODE}
+    reused = db.execute(text(_CODES + "SELECT code, edinet_codes, docs FROM reused ORDER BY code"), params).all()
+    changes = [dict(r._mapping) for r in db.execute(text(_CODES + """
+        SELECT file_date, seq_number, new AS code FROM (
+          SELECT file_date, seq_number, old,
+                 CASE WHEN code IN (SELECT code FROM reused) THEN NULL ELSE code END AS new
+          FROM cand
+        ) WHERE new IS NOT old"""), params)]
+
+    def write():
+        if changes:
+            db.execute(text("UPDATE edinet_documents SET code = :code "
+                            "WHERE file_date = :file_date AND seq_number = :seq_number"), changes)
+
+    run_sqlite_write(db, write)
+    for r in reused:
+        log(f"WARNING edinet code-reused code={r.code} edinet_codes={r.edinet_codes} docs={r.docs}")
+    return {"linked": sum(c["code"] is not None for c in changes),
+            "unlinked": sum(c["code"] is None for c in changes), "reused": len(reused)}

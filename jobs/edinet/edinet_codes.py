@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from app.db import SessionLocal
 from app.edinet.codes import ingest_code_list, link_stocks
-from app.edinet.documents import now_jst, relink_codes
+from app.edinet.documents import link_codes, now_jst
 
 UNMATCHED_SHOW = 20
 
@@ -34,14 +34,15 @@ def main() -> int:
     try:
         n = ingest_code_list(db, payload, now_jst())
         st = link_stocks(db)
-        relinked = relink_codes(db)
+        linked = link_codes(db)
     finally:
         db.close()
     miss = st["unmatched_equity"]
     print(
         f"edinet codes filers={n} stocks={st['stocks']} linked={st['linked']} "
         f"changed={st['changed']} unmatched_equity={len(miss)} "
-        f"duplicate_sec={len(st['duplicate_sec_codes'])} relinked_docs={relinked}"
+        f"duplicate_sec={len(st['duplicate_sec_codes'])} linked_docs={linked['linked']} "
+        f"unlinked_docs={linked['unlinked']} reused_codes={linked['reused']}"
     )
     if miss:
         more = " …" if len(miss) > UNMATCHED_SHOW else ""

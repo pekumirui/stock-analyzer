@@ -534,7 +534,8 @@ class DataVersion(Base):
 class XbrlFiling(Base):
     __tablename__ = "xbrl_filings"
     id = Column(Integer, primary_key=True)
-    code = Column(String(5), nullable=False, index=True, info={"ref": "stocks.code"})
+    code = Column(String(5), nullable=False, index=True, info={"ref": "stocks.code"},
+                  comment="edinet は書類一覧の code。上場廃止で stocks に無いこともある")
     source = Column(_one_of("tdnet", "edinet", "tdnet_pdf", length=16), nullable=False, default="tdnet")
     doc_id = Column(
         String(64), nullable=False,
@@ -1095,7 +1096,10 @@ class EdinetDocument(Base):
     file_date = Column(Date, primary_key=True, info={"ref": "edinet_list_days.file_date"})
     seq_number = Column(Integer, primary_key=True)
     doc_id = Column(String(8), nullable=False, index=True)
-    code = Column(String(5), index=True, info={"ref": "stocks.code"}, comment="secCode か edinet_filers から引く")
+    code = Column(
+        String(5), index=True, info={"ref": "stocks.code"},
+        comment="開示時点の証券コード。上場廃止で stocks に無いこともある。2 つ以上の EDINET コードが使ったコードは NULL",
+    )
     edinet_code = Column(String(6), index=True, info={"ref": "edinet_filers.edinet_code"})
     sec_code = Column(String(5), info={"ref": "stocks.code"})
     jcn = Column(String(13))
@@ -1247,7 +1251,7 @@ class EdinetBuyback(Base):
     submit_datetime = Column(JstDateTime)
     doc_type_code = Column(String(3), nullable=False, comment="220 報告書 / 230 訂正")
     form_code = Column(String(6), comment="170000 株式会社 / 253000 投資法人")
-    code = Column(String(5), info={"ref": "stocks.code"}, comment="上場していなければ NULL")
+    code = Column(String(5), info={"ref": "stocks.code"}, comment="書類一覧の code。stocks に無いこともある")
     edinet_code = Column(String(6), index=True, info={"ref": "edinet_filers.edinet_code"})
     filer_name = Column(String)
     report_month = Column(String(7), comment="報告月 YYYY-MM（報告期間の末日の月）")

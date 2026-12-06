@@ -174,7 +174,7 @@ EDINET の書類取得 API の ZIP を残した記録。中身は data/edinet �
 | `submit_datetime` | DATETIME（`JstDateTime`） | 可 |  |  |  |  |
 | `doc_type_code` | VARCHAR(3) |  |  |  |  | 220 報告書 / 230 訂正 |
 | `form_code` | VARCHAR(6) | 可 |  |  |  | 170000 株式会社 / 253000 投資法人 |
-| `code` | VARCHAR(5) | 可 | → `stocks.code`（制約なし） |  |  | 上場していなければ NULL |
+| `code` | VARCHAR(5) | 可 | → `stocks.code`（制約なし） |  |  | 書類一覧の code。stocks に無いこともある |
 | `edinet_code` | VARCHAR(6) | 可 | → `edinet_filers.edinet_code`（制約なし） |  |  |  |
 | `filer_name` | VARCHAR | 可 |  |  |  |  |
 | `report_month` | VARCHAR(7) | 可 |  |  |  | 報告月 YYYY-MM（報告期間の末日の月） |
@@ -211,7 +211,7 @@ EDINET 書類一覧 API（type=2）の 1 行。docID は一意でない（修正
 | `file_date` | DATE |  | PK / → `edinet_list_days.file_date`（制約なし） |  |  |  |
 | `seq_number` | INTEGER |  | PK |  |  |  |
 | `doc_id` | VARCHAR(8) |  |  |  |  |  |
-| `code` | VARCHAR(5) | 可 | → `stocks.code`（制約なし） |  |  | secCode か edinet_filers から引く |
+| `code` | VARCHAR(5) | 可 | → `stocks.code`（制約なし） |  |  | 開示時点の証券コード。上場廃止で stocks に無いこともある。2 つ以上の EDINET コードが使ったコードは NULL |
 | `edinet_code` | VARCHAR(6) | 可 | → `edinet_filers.edinet_code`（制約なし） |  |  |  |
 | `sec_code` | VARCHAR(5) | 可 | → `stocks.code`（制約なし） |  |  |  |
 | `jcn` | VARCHAR(13) | 可 |  |  |  |  |

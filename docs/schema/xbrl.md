@@ -296,7 +296,7 @@ XBRL の要素。名前空間 × 名前で 1 行
 | 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
 |---|---|---|---|---|---|---|
 | `id` | INTEGER |  | PK |  |  |  |
-| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  | edinet は書類一覧の code。上場廃止で stocks に無いこともある |
 | `source` | VARCHAR(16) |  |  | `tdnet` / `edinet` / `tdnet_pdf` | `'tdnet'` |  |
 | `doc_id` | VARCHAR(64) |  |  |  |  | tdnet は TDnet xbrl_id（ZIP 名）、edinet は EDINET の docID、tdnet_pdf は開示番号 14 桁 |
 | `doc_type` | VARCHAR(32) |  |  | `annual` / `quarterly` / `semiannual` / `forecast_revision` / `dividend_revision` / `other` | `'other'` |  |
