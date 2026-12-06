@@ -67,6 +67,7 @@ class SegmentRow:
     kind: Kind
     item: Item
     value: Decimal
+    col: int = 0
 
 
 @dataclass(frozen=True)
@@ -238,7 +239,7 @@ def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
 def _with_positions(labels: list[str]) -> list[Kind]:
     kinds = [_kind(label) for label in labels]
     for i, kind in enumerate(kinds):
-        if kind in ("subtotal", "total") and "reconciling" in kinds[:i]:
+        if kind in ("subtotal", "total") and "reconciling" in kinds[:i] and "consolidated" not in kinds[i:]:
             kinds[i] = "consolidated"
         elif kind == "subtotal" and "other" in kinds[:i]:
             kinds[i] = "total"
@@ -270,10 +271,10 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
             continue
         seen.add(item)
         last = item
-        for lab, kind, cell in zip(labels, kinds, r.cells):
+        for col, (lab, kind, cell) in enumerate(zip(labels, kinds, r.cells)):
             if cell is None or cell.value is None:
                 continue
-            rows.append(SegmentRow(lab, kind, item, scaled(cell.value, unit)))
+            rows.append(SegmentRow(lab, kind, item, scaled(cell.value, unit), col))
         if item == "profit":
             start = next((x.value for x in reversed(rows) if x.item == "profit" and x.kind == "consolidated"), None)
             tail = [SegmentRow(label, "subtotal", "profit", start)] if start is not None else None
@@ -377,7 +378,7 @@ def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], re
             reasons.append("no-item-rows")
             continue
         if head is not None and head.unit == unit.name and not _terminal(head.rows):
-            rows = head.rows + rows
+            rows = head.rows + tuple(replace(r, col=r.col + len(head.labels)) for r in rows)
             labels = list(head.labels) + labels
         bridge = tail or (_bridge(rest, unit) if not _has_bridge(rows) else ())
         reading = Reading("parsed", "", unit.name, rows, table[0][0], tuple(labels), bridge)

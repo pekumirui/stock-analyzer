@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app.xbrl.pdf._tanshin import UnitKind
@@ -20,12 +20,6 @@ class Verdict:
     profit_measure: str | None = None
 
 
-@dataclass(frozen=True)
-class Totals:
-    sales: Decimal | None
-    profit: Decimal | None
-
-
 def _by_kind(rows: list[SegmentRow]) -> dict[str, list[Decimal]]:
     out: dict[str, list[Decimal]] = {}
     for r in rows:
@@ -36,37 +30,28 @@ def _by_kind(rows: list[SegmentRow]) -> dict[str, list[Decimal]]:
 def _chain(rows: list[SegmentRow], unit: Decimal) -> tuple[Decimal | None, str]:
     if not any(r.kind == "segment" for r in rows):
         return None, "no-segment-values"
-    base = Decimal(0)
-    n = 0
-    group = Decimal(0)
-    group_n = 0
+    running, n = Decimal(0), 0
+    group, group_n = Decimal(0), 0
     for r in rows:
         if r.kind == "segment":
             group += r.value
             group_n += 1
-        elif r.kind == "subtotal":
+            continue
+        if r.kind == "subtotal":
             if abs(group - r.value) > group_n * unit:
                 return None, f"segments {group} != subtotal {r.value}"
-            base += r.value
-            n += 1
+            running, n = running + r.value, n + 1
             group, group_n = Decimal(0), 0
-        elif r.kind == "other":
-            base += r.value
-            n += 1
-    base += group
-    n += group_n
-    for tot in [r.value for r in rows if r.kind == "total"][:1]:
-        if abs(base - tot) > n * unit:
-            return None, f"segments+other {base} != total {tot}"
-        base, n = tot, 1
-    rec = [r.value for r in rows if r.kind == "reconciling"]
-    base += sum(rec, Decimal(0))
-    n += len(rec)
-    for con in [r.value for r in rows if r.kind == "consolidated"][:1]:
-        if abs(base - con) > n * unit:
-            return None, f"total+reconciling {base} != consolidated {con}"
-        base = con
-    return base, ""
+            continue
+        running, n = running + group, n + group_n
+        group, group_n = Decimal(0), 0
+        if r.kind in ("other", "reconciling"):
+            running, n = running + r.value, n + 1
+            continue
+        if abs(running - r.value) > n * unit:
+            return None, f"running {running} != {r.kind} {r.value} ({r.label})"
+        running, n = r.value, 1
+    return running + group, ""
 
 
 def _bridged(
@@ -89,19 +74,12 @@ def _sales_rows(rows: tuple[SegmentRow, ...]) -> list[SegmentRow]:
     sales = [r for r in rows if r.item == "sales"]
     if sales:
         return sales
-    by_label: dict[str, SegmentRow] = {}
+    by_col: dict[int, SegmentRow] = {}
     for r in rows:
         if r.item in ("external", "intersegment"):
-            prev = by_label.get(r.label)
-            by_label[r.label] = r if prev is None else SegmentRow(r.label, r.kind, "sales", prev.value + r.value)
-    return list(by_label.values())
-
-
-def totals(reading: Reading) -> tuple[Totals, str]:
-    unit = Decimal(10) ** UnitKind[reading.unit].value[1]
-    sales, why_s = _chain(_sales_rows(reading.rows), unit)
-    profit, why_p = _chain([r for r in reading.rows if r.item == "profit"], unit)
-    return Totals(sales, profit), why_s or why_p
+            prev = by_col.get(r.col)
+            by_col[r.col] = replace(r, item="sales", value=r.value + (prev.value if prev else Decimal(0)))
+    return [by_col[c] for c in sorted(by_col)]
 
 
 def _fin_unit(value: Decimal) -> Decimal:
