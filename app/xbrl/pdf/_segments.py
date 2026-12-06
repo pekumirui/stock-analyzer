@@ -28,6 +28,8 @@ COL_SLACK = 3.0
 PERIOD_MARK = re.compile(
     r"^(?:[IⅠⅡ]+|[0-9]+[.．]?|[(（][0-9]+[)）]|[①②])?[.．、]?(前|当)(?:第[0-9])?(?:四半期|中間)?(?:連結)?(?:累計|会計)?期間"
 )
+DATED_MARK = re.compile(r"^(?:[IⅠⅡ]+|[0-9]+[.．]?|[(（][0-9]+[)）]|[①②])?[.．、]?[^(（。]{0,30}期間[(（]?自.{0,20}至")
+DATED_MAX = 80
 MARK_END = re.compile(r"至\s*(令和)?(\d{1,4})年(\d{1,2})月(\d{1,2})日")
 MARK_START = re.compile(r"自\s*(令和)?(\d{1,4})年(\d{1,2})月(\d{1,2})日")
 TABLE_STOP = re.compile(r"^(\(注|注[0-9]|※|[0-9][.．]報告セグメント|[(（]?[0-9]+[)）]?[.．]?報告セグメントの(利益|変更)|[(（]?差異調整|[0-9][.．].*(差額|変更|減損|のれん))")
@@ -51,6 +53,9 @@ UNIT_HINT = re.compile(r"単位|百万円|千円")
 NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-9]*$")
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
+REPEAT_MIN = 2
+HEADER_WORD_MAX = 12
+SENTENCE = re.compile(r"[。、はをにがで]")
 MAX_TABLES = 6
 SINGLE = re.compile(r"単一(の)?(報告)?セグメント|セグメントは単一")
 SINGLE_REACH = 6
@@ -127,6 +132,8 @@ def _current(body: list[tuple[int, Line]], start: date, period_end: date) -> lis
         found = PERIOD_MARK.match(text)
         if found:
             marks.append((i, found.group(1), _mark_date(MARK_START, text), _mark_date(MARK_END, text)))
+        elif len(text) <= DATED_MAX and DATED_MARK.match(text) and _mark_date(MARK_END, text):
+            marks.append((i, None, _mark_date(MARK_START, text), _mark_date(MARK_END, text)))
     if not marks:
         return [body]
     ranked = []
@@ -139,15 +146,35 @@ def _current(body: list[tuple[int, Line]], start: date, period_end: date) -> lis
     return [part for _, _, part in sorted(ranked, key=lambda x: x[:2])]
 
 
+def _row_label(line: Line) -> str:
+    amounts = split_amounts(line)[1]
+    left = min((a.x0 for a in amounts), default=None)
+    words = [w for w in line.words if left is None or w.x1 <= left]
+    return LABEL_NOISE.sub("", _compact("".join(w.text for w in words)))
+
+
+def _note_header(line: Line) -> bool:
+    texts = [_compact(w.text) for w in line.words]
+    notes = [bool(NOTE_WORD.match(t)) for t in texts]
+    return len(texts) >= MIN_COLUMNS and any(notes) and all(
+        note or len(t) <= HEADER_WORD_MAX and not SENTENCE.search(t) for note, t in zip(notes, texts))
+
+
+def _repeats(label: str, seen: set[str]) -> bool:
+    return label in seen and len(label) >= REPEAT_MIN and _item(label) in ("sales", "external", "intersegment", "profit")
+
+
 def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[list[tuple[int, Line]], int]:
     seen = False
-    out = []
+    out: list[tuple[int, Line]] = []
     end = len(body)
+    labels: set[str] = set()
+    gap: tuple[int, int] | None = None
     for n, (page, raw) in enumerate(body):
         raw_text = _compact(raw.text)
         if all(NOTE_WORD.match(_compact(w.text)) for w in raw.words):
             continue
-        if seen and TABLE_STOP.match(raw_text) and (
+        if seen and TABLE_STOP.match(raw_text) and not _note_header(raw) and (
             raw_text.startswith(("(注", "注", "※")) or len(split_amounts(raw)[1]) < min_columns
         ):
             end = n
@@ -158,8 +185,17 @@ def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[li
         line = Line(raw.base, tuple(w for w in words if w.text.strip()))
         if not line.words:
             continue
+        numeric = len(split_amounts(line)[1]) >= min_columns
+        label = _row_label(line)
+        if seen and gap is not None and min_columns >= MIN_COLUMNS and _repeats(label, labels):
+            return out[:gap[1]], gap[0]
+        if seen and not numeric and gap is None:
+            gap = (n, len(out))
+        elif numeric:
+            gap = None
+        labels.add(label)
         out.append((page, line))
-        seen = seen or len(split_amounts(line)[1]) >= min_columns
+        seen = seen or numeric
     return out, end
 
 
@@ -218,7 +254,7 @@ def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
 
     for line in lines[:first]:
         text = _compact(line.text)
-        if PERIOD_MARK.match(text) or HEADER_NOISE.search(text) and len(line.words) == 1:
+        if PERIOD_MARK.match(text) or DATED_MARK.match(text) or HEADER_NOISE.search(text) and len(line.words) == 1:
             continue
         zone = [w for w in line.words if column_of((w.x0 + w.x1) / 2) is not None]
         for w in zone:
@@ -243,6 +279,8 @@ def _with_positions(labels: list[str]) -> list[Kind]:
             kinds[i] = "consolidated"
         elif kind == "subtotal" and "other" in kinds[:i]:
             kinds[i] = "total"
+        elif kind == "total" and "other" in kinds[i + 1:] and "other" not in kinds[:i]:
+            kinds[i] = "subtotal"
     return kinds
 
 
