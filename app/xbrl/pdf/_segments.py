@@ -50,11 +50,14 @@ KIND_RULES: tuple[tuple[Kind, re.Pattern[str]], ...] = (
 )
 LABEL_NOISE = re.compile(r"[(（][)）]|[(（]単位[^)）]*[)）]|[(（]注[0-9]*[)）][0-9]*|注[0-9]+|※[0-9]*|\*[0-9]*|[(（][0-9][)）]")
 CAPTION = re.compile(r"^報告セグメント")
-UNIT_HINT = re.compile(r"単位|百万円|千円")
+UNIT_HINT = re.compile(r"単位|百万円|千円|億円")
 NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-9]*$")
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+TRAILING_NUMBER = re.compile(r"[0-9]{1,2}$")
+GROSS_PROFIT = re.compile(r"売上総利益")
+SEGMENT_PROFIT = re.compile(r"^セグメント(利益|損失|損益)")
 NOTE_NUMBER = re.compile(r"[0-9]{1,2}")
 NOTE_GAP = 8.0
 UNIT_PART = re.compile(r"[(（](単位[:：])?(百万円|千円|億円|円)[)）]")
@@ -235,7 +238,7 @@ def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[li
 
 
 def _item(label: str) -> Item | None:
-    text = LABEL_NOISE.sub("", _compact(label))
+    text = TRAILING_NUMBER.sub("", LABEL_NOISE.sub("", _compact(label)))
     if SKIP_ROW.search(text):
         return None
     for item, rule in ITEM_RULES:
@@ -268,14 +271,12 @@ def _kind(label: str) -> Kind:
 
 
 def _unit(g: Grid, lines: list[Line]) -> UnitKind:
-    try:
-        return unit_of(g.unit_note, ())
-    except PdfLayoutError:
-        for line in lines:
-            text = _compact(line.text)
-            if UNIT_HINT.search(text):
-                return unit_of(text, ())
-        raise
+    for note in [g.unit_note] + [_compact(line.text) for line in lines if UNIT_HINT.search(_compact(line.text))]:
+        try:
+            return unit_of(note, ())
+        except PdfLayoutError:
+            continue
+    raise PdfLayoutError("no unit")
 
 
 def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
@@ -382,6 +383,7 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
     seen: set[Item] = set()
     last: Item | None = None
     early_sales = False
+    segment_profit = any(SEGMENT_PROFIT.match(_compact(r.label)) for r in g.rows)
     tail: list[SegmentRow] | None = None
     con = max((i for i, k in enumerate(kinds) if k == "consolidated"), default=len(kinds) - 1)
     for r in g.rows:
@@ -396,6 +398,8 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
             continue
         name = WRAPPED_TOTAL.sub("", _compact(r.label))
         item = _item(name)
+        if item == "profit" and GROSS_PROFIT.search(name) and not SEGMENT_PROFIT.match(name) and segment_profit:
+            item = None
         guessed = item == "sales" and name in ("計", "合計", "小計") and last not in ("external", "intersegment")
         if guessed and (seen & {"sales", "external", "profit"}):
             item = None
@@ -517,7 +521,7 @@ def _parse(table: list[tuple[int, Line]], body: list[tuple[int, Line]]) -> Parse
         return "no-numbers"
     try:
         g = grid([line for _, line in table])
-        unit = _unit(g, [line for _, line in body])
+        unit = _unit(g, [line for _, line in table + body])
     except PdfLayoutError as exc:
         return f"layout:{exc}"
     labels = _header_labels(g, [line for _, line in table])
