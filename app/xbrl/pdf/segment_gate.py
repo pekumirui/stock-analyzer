@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app.xbrl.pdf._tanshin import UnitKind
-from app.xbrl.pdf._segments import Reading, SegmentRow
+from app.xbrl.pdf.segment_reader import Reading, SegmentRow
 
 EXPENSE = re.compile(r"費用|償却費|損失|コスト|減損")
 INCOME = re.compile(r"収益|利益|益$")
@@ -116,8 +116,12 @@ def _near(a: Decimal, b: Decimal, unit: Decimal) -> bool:
     return abs(a - b) <= unit + _fin_unit(b)
 
 
+def unit_size(reading: Reading) -> Decimal:
+    return Decimal(10) ** UnitKind[reading.unit].value[1]
+
+
 def check(reading: Reading, fin: dict, stmt: dict) -> Verdict:
-    unit = Decimal(10) ** UnitKind[reading.unit].value[1]
+    unit = unit_size(reading)
     if not any(r.item == "profit" for r in reading.rows):
         return Verdict(False, "no-profit-row")
     sales_side = sales_rows(reading.rows)

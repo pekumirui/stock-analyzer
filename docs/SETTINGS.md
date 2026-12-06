@@ -65,6 +65,7 @@
 | `XBRL_ROW_PLACE_FIXES_PATH` | `CONFIG_DIR / "xbrl" / "row_place_fixes.json"` |
 | `XBRL_PDF_ROW_FIXES_PATH` | `CONFIG_DIR / "xbrl" / "pdf_row_fixes.json"` |
 | `XBRL_SEGMENT_LABEL_FIXES_PATH` | `CONFIG_DIR / "xbrl" / "segment_label_fixes.json"` |
+| `XBRL_PDF_SEGMENT_READINGS_PATH` | `CONFIG_DIR / "xbrl" / "pdf_segment_readings.json"` |
 | `XBRL_ZIP_MANIFEST_ONLY_PATH` | `CONFIG_DIR / "xbrl" / "zip_manifest_only.json"` |
 | `XBRL_STANDARD_LABELS_PATH` | `CONFIG_DIR / "xbrl" / "standard_labels.json"` |
 | `XBRL_BS_SUMMARY_PATH` | `CONFIG_DIR / "xbrl" / "bs_summary.yaml"` |

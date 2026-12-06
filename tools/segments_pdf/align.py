@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.xbrl.pdf._segments import read_segments
+from app.xbrl.pdf.segment_reader import read_segments
 from app.xbrl.pdf.segments import FROM_READINGS, FROM_RULES, evaluate, stored_readings
 from app.xbrl.segments import STANDARD_MEMBER_LABEL, _label_fixes, member_kind, segment_member_label
 from tools.segments_pdf.export import connect, financials, html_of, scope_of

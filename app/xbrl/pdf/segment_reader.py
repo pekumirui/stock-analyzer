@@ -522,9 +522,16 @@ def _bridge_rows(groups: list[list[tuple[str, Decimal]]], item: Item) -> tuple[S
     return tuple(out)
 
 
+def section_blocks(html: str) -> list[list[Line]]:
+    return [[line for _, line in body] for body in _blocks(_lines(html))]
+
+
+def _lines(html: str) -> list[tuple[int, Line]]:
+    return [(p.index, line) for p in drop_pre_correction(read_pages(html)) for line in p.lines]
+
+
 def read_segments(html: str, start: date, period_end: date) -> Reading:
-    pages = drop_pre_correction(read_pages(html))
-    lines = [(p.index, line) for p in pages for line in p.lines]
+    lines = _lines(html)
     blocks = _blocks(lines)
     if not blocks:
         return Reading("not_found", "no-heading")

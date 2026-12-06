@@ -109,7 +109,7 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 
 PDF しかない 1Q・3Q（2024-06〜2026-07 の開示）の事業別を埋める（KAB-688）。
 
-- 1Q・3Q の短信 PDF の filing を正規化するとき（`normalize_segments`）、セグメント情報の表を規則で読み（`app/xbrl/pdf/_segments.py`）、照合（`app/xbrl/pdf/segment_gate.py`）を通ったものだけを `xbrl_segments` に入れる（`app/xbrl/pdf/segments.py`）。照合は、表の中でセグメント・計・その他・合計・調整額・計上額が積み上がり、売上の計上額がその filing の連結売上か J-Quants の売上に合い、利益の計上額（表の中か、すぐ後の差異調整表を足した値）が営業利益・経常利益・税引前利益などのどれかに合うこと。
+- 1Q・3Q の短信 PDF の filing を正規化するとき（`normalize_segments`）、セグメント情報の表を規則で読み（`app/xbrl/pdf/segment_reader.py`）、照合（`app/xbrl/pdf/segment_gate.py`）を通ったものだけを `xbrl_segments` に入れる（`app/xbrl/pdf/segments.py`）。照合は、表の中でセグメント・計・その他・合計・調整額・計上額が積み上がり、売上の計上額がその filing の連結売上か J-Quants の売上に合い、利益の計上額（表の中か、すぐ後の差異調整表を足した値）が営業利益・経常利益・税引前利益などのどれかに合うこと。
 - `xbrl_segments` は作り直す層なので、規則の読みは毎回 HTML から作る。規則で通らない書類は、一度だけ Haiku で読んだ値（`tools/segments_pdf/haiku.py`）を `config/xbrl/pdf_segment_readings.json` に置き、同じ照合にかける。毎回の取込で LLM は呼ばない。
 - PDF に要素名は無いので、member は `pdf:<行名>`。計・その他・合計・調整額が一列ずつなら標準の名前（`pdf:ReportableSegmentsMember` など）にして、会社の XBRL の行に重ねる。`source_fact_id` は NULL。
 - 同じ期に XBRL（EDINET・TDnet ZIP）の filing があれば、画面（`segment_table`）はそちらを採る。行名・科目名・並びも XBRL の行を先に使う。

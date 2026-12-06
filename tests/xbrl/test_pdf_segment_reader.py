@@ -5,7 +5,7 @@ import unicodedata
 from datetime import date
 from decimal import Decimal
 
-from app.xbrl.pdf._segments import read_segments
+from app.xbrl.pdf.segment_reader import read_segments
 from app.xbrl.pdf.segment_gate import check
 
 M = Decimal(1_000_000)

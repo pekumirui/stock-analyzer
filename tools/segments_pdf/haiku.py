@@ -17,9 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.config import XBRL_PDF_SEGMENT_READINGS_PATH
-from app.xbrl.pdf._layout import read_pages
-from app.xbrl.pdf._segments import _blocks
-from app.xbrl.pdf._tanshin import drop_pre_correction
+from app.xbrl.pdf.segment_reader import section_blocks
 from app.xbrl.pdf.segments import FROM_READINGS, evaluate, reading_from_json
 from tools.segments_pdf.measure import OUT_OF_SCOPE, PASSED, judge
 
@@ -73,11 +71,9 @@ PROMPT = """以下は日本の決算短信（PDF）から、セグメント情�
 
 
 def section_text(html: str) -> str:
-    pages = drop_pre_correction(read_pages(html))
-    lines = [(p.index, line) for p in pages for line in p.lines]
     out: list[str] = []
-    for body in _blocks(lines):
-        for _, line in body:
+    for body in section_blocks(html):
+        for line in body:
             words = sorted(line.words, key=lambda w: w.x0)
             text = words[0].text if words else ""
             for left, right in zip(words, words[1:]):

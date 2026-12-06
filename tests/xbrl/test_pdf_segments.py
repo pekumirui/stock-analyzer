@@ -18,7 +18,7 @@ from app.models import (
     XbrlSegment,
     XbrlStdItem,
 )
-from app.xbrl.pdf._segments import Reading, SegmentRow, read_segments
+from app.xbrl.pdf.segment_reader import Reading, SegmentRow, read_segments
 from app.xbrl.pdf.segments import load_readings, read_pdf_segments, segment_values
 from app.xbrl.segments import normalize_segments, segment_table
 

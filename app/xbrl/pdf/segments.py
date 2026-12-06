@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 
 from app.config import XBRL_PDF_SEGMENT_READINGS_PATH
 from app.models import Statement, TdnetPdfDocument, XbrlFiling, XbrlFinancial, XbrlSegment, XbrlStdItem
-from app.xbrl.pdf._segments import Item, Kind, Reading, SegmentRow, read_segments
+from app.xbrl.pdf.segment_reader import Item, Kind, Reading, SegmentRow, read_segments
 from app.xbrl.pdf._tanshin import UnitKind, scaled
-from app.xbrl.pdf.segment_gate import check, sales_rows
+from app.xbrl.pdf.segment_gate import check, sales_rows, unit_size
 
 SOURCE = "tdnet_pdf"
 PERIODS = frozenset({"Q1", "Q3"})
@@ -88,7 +88,7 @@ def _reportable_total(rows: list[SegmentRow], unit: Decimal) -> int | None:
 def segment_values(reading: Reading) -> tuple[SegmentValue, ...] | None:
     picked = sales_rows(reading.rows) + [r for r in reading.rows if r.item in ("external", "profit")]
     picked = [r for r in picked if r.kind != "consolidated"]
-    kept = _reportable_total(picked, Decimal(10) ** UnitKind[reading.unit].value[1])
+    kept = _reportable_total(picked, unit_size(reading))
     picked = [r for r in picked if r.kind != "subtotal" or r.col == kept]
     last = {r.label: r.col for r in sorted(picked, key=lambda r: r.col) if r.kind != "segment"}
     picked = [r for r in picked if r.kind == "segment" or last[r.label] == r.col]
