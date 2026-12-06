@@ -54,6 +54,7 @@ NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+EMPTY_CELL = re.compile(r"^\s*[─━‐]+\s*$")
 TRAILING_NOTE = re.compile(r"(.+?)[0-9]{1,2}")
 HEADER_WORD_MAX = 12
 SENTENCE = re.compile(r"[。、はをにがで]")
@@ -166,7 +167,8 @@ def _note_header(line: Line) -> bool:
 
 
 def _repeats(label: str, seen: set[str]) -> bool:
-    return label in seen and len(label) >= REPEAT_MIN and _item(label) in ("sales", "external", "intersegment", "profit")
+    return (label in seen and len(label) >= REPEAT_MIN and _kind(label) == "segment"
+            and _item(label) in ("sales", "external", "intersegment", "profit"))
 
 
 def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[list[tuple[int, Line]], int]:
@@ -174,7 +176,8 @@ def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[li
     out: list[tuple[int, Line]] = []
     end = len(body)
     labels: set[str] = set()
-    gap: tuple[int, int] | None = None
+    gap: tuple[int, int, bool] | None = None
+    columns_left = float("inf")
     for n, (page, raw) in enumerate(body):
         raw_text = _compact(raw.text)
         if all(NOTE_WORD.match(_compact(w.text)) for w in raw.words):
@@ -185,19 +188,23 @@ def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[li
             end = n
             break
         words = tuple(
-            replace(w, text=NOTE_IN_WORD.sub("", w.text)) for w in raw.words if not NOTE_WORD.match(_compact(w.text))
+            replace(w, text=EMPTY_CELL.sub("－", NOTE_IN_WORD.sub("", w.text)))
+            for w in raw.words if not NOTE_WORD.match(_compact(w.text))
         )
         line = Line(raw.base, tuple(w for w in words if w.text.strip()))
         if not line.words:
             continue
-        numeric = len(split_amounts(line)[1]) >= min_columns
+        amounts = split_amounts(line)[1]
+        numeric = len(amounts) >= min_columns
         label = _row_label(line)
-        if seen and gap is not None and min_columns >= MIN_COLUMNS and _repeats(label, labels):
+        if seen and gap is not None and gap[2] and min_columns >= MIN_COLUMNS and _repeats(label, labels):
             return out[:gap[1]], gap[0]
-        if seen and not numeric and gap is None:
-            gap = (n, len(out))
+        in_columns = any(w.x0 >= columns_left for w in line.words)
+        if seen and not numeric:
+            gap = (n, len(out), in_columns) if gap is None else (gap[0], gap[1], gap[2] or in_columns)
         elif numeric:
             gap = None
+            columns_left = min(columns_left, *(a.x0 for a in amounts))
         labels.add(label)
         out.append((page, line))
         seen = seen or numeric
