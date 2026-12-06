@@ -413,10 +413,13 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
     seen: set[Item] = set()
     last: Item | None = None
     early_sales = False
-    segment_profit = any(SEGMENT_PROFIT.match(_compact(r.label)) for r in g.rows)
+    names = [WRAPPED_TOTAL.sub("", _compact(r.label)) for r in g.rows]
+    wide_profit = [n for n, (name, r) in enumerate(zip(names, g.rows))
+                   if _item(name) == "profit" and not GROSS_PROFIT.search(name)
+                   and sum(c is not None and c.value is not None for c in r.cells) > MIN_COLUMNS]
     tail: list[SegmentRow] | None = None
     con = max((i for i, k in enumerate(kinds) if k == "consolidated"), default=len(kinds) - 1)
-    for r in g.rows:
+    for n, r in enumerate(g.rows):
         label = LABEL_NOISE.sub("", _compact(r.label))
         if tail is not None:
             cell = r.cells[con] if con < len(r.cells) else None
@@ -426,9 +429,10 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
                 return tuple(rows), tuple(tail)
             tail.append(SegmentRow(label, "reconciling", "profit", value))
             continue
-        name = WRAPPED_TOTAL.sub("", _compact(r.label))
+        name = names[n]
         item = _item(name)
-        if item == "profit" and GROSS_PROFIT.search(name) and not SEGMENT_PROFIT.match(name) and segment_profit:
+        if item == "profit" and GROSS_PROFIT.search(name) and not SEGMENT_PROFIT.match(name) and any(
+                m > n for m in wide_profit):
             item = None
         guessed = item == "sales" and name in ("計", "合計", "小計") and last not in ("external", "intersegment")
         if guessed and (seen & {"sales", "external", "profit"}):
