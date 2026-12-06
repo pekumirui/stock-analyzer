@@ -548,12 +548,32 @@ def _test_oauth_inner(token: str) -> None:
     )
     if r.status_code != 201 or not r.json().get("client_id"):
         raise SystemExit(f"dcr claude.com: {r.status_code} {r.text}")
+    for name, uri in (
+        ("antigravity.google", "https://antigravity.google/oauth-callback"),
+        ("antigravity.google.com", "https://antigravity.google.com/oauth/callback"),
+    ):
+        r = client.post(
+            "/oauth/register",
+            json={"client_name": "Google Antigravity", "redirect_uris": [uri], "token_endpoint_auth_method": "none"},
+        )
+        if r.status_code != 201 or not r.json().get("client_id"):
+            raise SystemExit(f"dcr {name}: {r.status_code} {r.text}")
+        page = client.get("/oauth/authorize", params={**q, "redirect_uri": uri})
+        if page.status_code != 200 or "MCP_TOKEN" not in page.text:
+            raise SystemExit(f"authorize {name}: {page.status_code} {page.text[:200]}")
     r = client.post(
         "/oauth/register",
         json={"redirect_uris": ["https://evil.example/cb"]},
     )
     if r.status_code != 400 or r.json().get("error") != "invalid_redirect_uri":
         raise SystemExit(f"dcr evil: {r.status_code} {r.text}")
+    for uri in (
+        "https://antigravity.google.evil.example/oauth-callback",
+        "https://notantigravity.google/oauth-callback",
+    ):
+        r = client.post("/oauth/register", json={"redirect_uris": [uri]})
+        if r.status_code != 400 or r.json().get("error") != "invalid_redirect_uri":
+            raise SystemExit(f"dcr rejected host {uri}: {r.status_code} {r.text}")
 
     if m.redirect_ok("https://evil.example/cb"):
         raise SystemExit("redirect_ok allowed evil host")
