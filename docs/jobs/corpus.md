@@ -23,6 +23,30 @@
 - 有報で提出日時が無い書類は入れない。`file_date` の 0 時で埋めると、実際より前に読めたことになる
 - 抽出した時刻（`created_at`）ではない。文章は開示のあと変わらないので、検索の `as_of` は `available_at` だけで切る
 
+## 株価と結ぶ営業日
+
+- 文章を読んでから取引できる最初の営業日は `app/market/trading_days.py` の `first_trading_day(available_at, trading_days)` で引く（KAB-725）
+- 営業日の表は `load_trading_days(db)` で `stock.db` の `daily_prices.date` から読む。祝日を計算で作らない
+- 東証現物の取引終了時刻は `CLOSE_TIMES` に日付ごとの表で持つ。`2024-11-04` 以前は `15:00`、`2024-11-05` 以降は `15:30`（東証の取引時間延伸）。大納会・大発会の半日立会は 2009-12-30・2010-01-04 で廃止済みのため、対象期間に半日取引の例外日は無い
+- 開示時刻が終了時刻ちょうど・それ以降のときは翌営業日を返す（終了時刻ちょうどは当日の終値に間に合わない）。休場日の開示は休場明けの最初の営業日、`daily_prices` の日付範囲外（最古日より前、または翌営業日がまだ未取得）は `None` を返す
+
+```python
+from sqlalchemy import select
+from app import corpus
+from app.corpus import Source
+from app.db import SessionLocal
+from app.market.trading_days import first_trading_day, load_trading_days
+from app.models import DailyPrice
+
+with SessionLocal() as db:
+    days = load_trading_days(db)
+    for entry in corpus.latest(corpus.read_engine(), Source.TDNET, "qualitative"):
+        trade_day = first_trading_day(entry.available_at, days)
+        if trade_day is None:
+            continue
+        price = db.scalar(select(DailyPrice).where(DailyPrice.code == entry.code, DailyPrice.date == trade_day))
+```
+
 ## 有報の章
 
 - 対象の章は `app/corpus/edinet.py` の `SECTIONS`（第一部 企業情報の文章の章と配当政策）。財務諸表と注記は入れない。様式の改正で名前が変わった章は、古い名前も別の行として並べる
