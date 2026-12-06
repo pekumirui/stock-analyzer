@@ -36,6 +36,18 @@ flowchart LR
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
 
+## corpus/documents
+
+`jobs/corpus/documents.py`
+
+- 起動: cron に無い
+- 書き込み: （観測なし）
+- 読み取りだけ: `edinet_documents`, `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+
 ## corpus/edinet
 
 `jobs/corpus/edinet.py`
