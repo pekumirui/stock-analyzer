@@ -55,6 +55,9 @@ NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+NOTE_NUMBER = re.compile(r"[0-9]{1,2}")
+NOTE_GAP = 8.0
+UNIT_PART = re.compile(r"[(（](単位[:：])?(百万円|千円|億円|円)[)）]")
 ROWISH = re.compile(r"利益|損失|損益|調整|売上|収益合計")
 SUBHEAD = re.compile(r"[(（][^)）(（0-9]{6,40}[)）]")
 NARROW = 0.5
@@ -159,6 +162,16 @@ def _current(body: list[tuple[int, Line]], start: date, period_end: date) -> lis
     return [part for _, _, part in sorted(ranked, key=lambda x: x[:2])]
 
 
+def _without_note_numbers(words: tuple[Word, ...]) -> list[Word]:
+    out: list[Word] = []
+    for w in words:
+        if out and NOTE_NUMBER.fullmatch(_compact(w.text)) and NOTE_WORD.match(_compact(out[-1].text)) \
+                and w.x0 - out[-1].x1 <= NOTE_GAP:
+            continue
+        out.append(w)
+    return out
+
+
 def _row_label(line: Line) -> str:
     amounts = split_amounts(line)[1]
     left = min((a.x0 for a in amounts), default=None)
@@ -199,7 +212,7 @@ def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[li
             break
         words = tuple(
             replace(w, text=EMPTY_CELL.sub("－", NOTE_IN_WORD.sub("", w.text)))
-            for w in raw.words if not NOTE_WORD.match(_compact(w.text))
+            for w in _without_note_numbers(raw.words) if not NOTE_WORD.match(_compact(w.text))
         )
         line = Line(raw.base, tuple(w for w in words if w.text.strip()))
         if not line.words:
@@ -232,9 +245,10 @@ def _item(label: str) -> Item | None:
 
 
 def _label(headers: tuple[str, ...]) -> str:
+    texts = [UNIT_PART.sub("", _compact(h)) for h in headers]
     parts = [
-        LABEL_NOISE.sub("", _compact(h)) for h in headers
-        if not UNIT_HINT.search(_compact(h)) and not HEADER_NOISE.search(_compact(h))
+        LABEL_NOISE.sub("", t) for t in texts
+        if t and not UNIT_HINT.search(t) and not HEADER_NOISE.search(t)
     ]
     text = LABEL_NOISE.sub("", "".join(p for p in parts if p))
     if text.count("(") != text.count(")"):
