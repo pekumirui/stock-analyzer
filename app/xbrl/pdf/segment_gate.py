@@ -9,6 +9,8 @@ from app.xbrl.pdf._segments import Reading, SegmentRow
 
 EXPENSE = re.compile(r"費用|償却費|損失|コスト|減損")
 INCOME = re.compile(r"収益|利益|益$")
+SUBTOTAL = re.compile(r"^(計|合計|小計|総合計)$")
+SIGN_NOTE = re.compile(r"[(（][^)）]*△[^)）]*[)）]")
 PROFIT_MEASURES = ("operating_income", "ordinary_income", "profit_before_tax", "net_income", "gross_profit")
 
 
@@ -59,7 +61,17 @@ def _plain(row: SegmentRow) -> Decimal:
 
 
 def _signed(row: SegmentRow) -> Decimal:
-    return -row.value if row.value > 0 and EXPENSE.search(row.label) and not INCOME.search(row.label) else row.value
+    label = SIGN_NOTE.sub("", row.label)
+    return -row.value if row.value > 0 and EXPENSE.search(label) and not INCOME.search(label) else row.value
+
+
+def _walk(bridge: tuple[SegmentRow, ...], pick, unit: Decimal) -> Decimal:
+    running = bridge[0].value
+    for n, r in enumerate(bridge[1:-1], start=2):
+        if SUBTOTAL.match(r.label) and abs(running - r.value) <= n * unit:
+            continue
+        running += pick(r)
+    return running
 
 
 def _bridged(
@@ -72,7 +84,7 @@ def _bridged(
     n = len(rows)
     if not any(abs(bridge[0].value - s) <= n * unit for s in starts):
         return None, f"bridge start {bridge[0].value} not in {starts}"
-    sums = [bridge[0].value + sum((pick(r) for r in bridge[1:-1]), Decimal(0)) for pick in (_plain, _signed)]
+    sums = [_walk(bridge, pick, unit) for pick in (_plain, _signed)]
     if all(abs(body - bridge[-1].value) > len(bridge) * unit for body in sums):
         return None, f"bridge sum {sums} != {bridge[-1].value}"
     return bridge[-1].value, ""
