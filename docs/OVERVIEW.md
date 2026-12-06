@@ -18,6 +18,8 @@
 | e-Stat・経済産業省 | 生産動態統計、石油統計、貿易統計 | `jobs/supply/material_stats.py` |
 | 株探・Yahoo Finance・Frankfurter（ECB） | 夜間 PTS ランキング、1 分足（直近 7 日）、EUR 基準の為替レート | `jobs/market/pts_snapshot.py`, `jobs/market/intraday_1m.py`, `jobs/fx_rates.py` |
 
+開示の文章（短信の添付資料、有報の章）は `stock.db` とは別の `data/corpus/corpus.db` に章ごとに置き、採点と全文検索の入力にする（[コーパス](jobs/corpus.md)）。
+
 ## J-Quants V2 の取込方針
 
 調整後株価は API で取り直さず、DB の調整前四本値と `adj_factor` から計算し直す（`app/market/adjust.py`）。取り直すと契約プランの取得期間より前の日足を失うため。

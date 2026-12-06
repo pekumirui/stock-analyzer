@@ -22,6 +22,8 @@ def _rows(*items: tuple[str, str, float]) -> pd.DataFrame:
         "question": "outlook",
         "value": [v for _, _, v in items],
         "confidence": 0.9,
+        "probabilities": [[0.1, 0.2, 0.7]] * len(items),
+        "input_sha256": "0" * 64,
     })
 
 
@@ -96,6 +98,8 @@ def test_write_partitions_by_the_jst_day_it_became_available(tmp_path: Path) -> 
     lambda df: df.assign(value=None),
     lambda df: df.assign(available_at=df["available_at"].dt.tz_localize(None)),
     lambda df: df.assign(scored_at=pd.Timestamp("2026-12-01")),
+    lambda df: df.assign(probabilities=[["high"]] * len(df)),
+    lambda df: df.assign(input_sha256=None),
 ])
 def test_write_rejects_rows_off_the_schema(tmp_path: Path, broken) -> None:
     with pytest.raises(ValueError):

@@ -1,4 +1,7 @@
 {
+ "tests/corpus/test_corpus.py": 0.9,
+ "tests/corpus/test_corpus_edinet.py": 0.4,
+ "tests/corpus/test_corpus_tanshin.py": 0.3,
  "tests/edinet/test_edinet.py": 0.6,
  "tests/edinet/test_edinet_annual_items.py": 2.4,
  "tests/edinet/test_edinet_archive.py": 0.6,
@@ -148,6 +151,7 @@
  "tests/ops/test_backup_db.py": 11.2,
  "tests/ops/test_boxro.py": 1.6,
  "tests/ops/test_cf_access.py": 0.2,
+ "tests/ops/test_corpus_mcp.py": 0.3,
  "tests/ops/test_cve_2026_98432.py": 0.3,
  "tests/ops/test_earnings_mcp.py": 6.6,
  "tests/ops/test_financial_statements_mcp.py": 0.1,

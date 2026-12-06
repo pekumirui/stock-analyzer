@@ -13,6 +13,8 @@
 - `data/lake/<source>/dt=YYYY-MM-DD/part-<scored_at UTC>-<uuid 8 桁>.parquet`（zstd）。`SHARE_ROOT` があればその下
 - 列と型は `app/lake/__init__.py` の `SCHEMA` だけで決める。`write` は合わない行を 1 行も書かずに落とす
 - 縦持ち。1 行が 1 つの書類の 1 つの質問の値
+- `probabilities` は段階ごとの確率。API は段階の番号（`"0"`〜`"4"`）をキーにした辞書で返すので、`criteria` の順の配列に並べ直して持つ。`value` はこの配列の番号を重みにした平均と一致する
+- `input_sha256` は読ませた文章の sha256。`corpus.db` の `sections.sha256` と同じ値で、どの版の文章を採点したかを指す
 
 ## available_at
 
@@ -31,7 +33,8 @@
 
 ## 短信の採点（`tanshin_decisions`）
 
-- 入力は `xbrl_documents` の `part='qualitative'`（添付資料まるごと）から表・スクリプト・`ix:header` を落とした文章
+- 入力は `corpus.db` の `sections`（`source='tdnet'`・`section='qualitative'`）の最新版（[コーパス](corpus.md)）。`key` は TDnet の書類 ID（`xbrl_filings.doc_id`）
+- 抽出器を直して文章の版が上がっても、採点済みの書類は採点し直さない。どの版を読んだかは `input_sha256` で分かる
 - 質問は `app/lake/tanshin.py` の `QUESTIONS`。どれも 5 段階の score で、値は 0〜4（段階の番号を確率で重み付けした平均）。`confidence` は 0〜1
 - API が 400 で断った書類（安全フィルタなど）は書かずに飛ばし、`rejected key=... reason=...` の行を出す。書かないので次の実行でまた試す
 - 鍵は `GEMINI_API_KEY`。無ければ理由を出して終わる。cron には入れていない

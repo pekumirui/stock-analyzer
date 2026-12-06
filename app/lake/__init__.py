@@ -24,6 +24,8 @@ SCHEMA = pa.schema([
     pa.field("question", pa.string(), nullable=False),
     pa.field("value", pa.float64(), nullable=False),
     pa.field("confidence", pa.float64(), nullable=True),
+    pa.field("probabilities", pa.list_(pa.float64()), nullable=False),
+    pa.field("input_sha256", pa.string(), nullable=False),
 ])
 IDENTITY = ["key", "model", "question_set", "question"]
 CODE_LENGTH = 5

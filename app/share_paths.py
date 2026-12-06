@@ -15,6 +15,7 @@ PREFIXES = {
     "edinet": "edinet",
     "briefing": "briefing",
     "lake": "lake",
+    "corpus": "corpus",
 }
 
 

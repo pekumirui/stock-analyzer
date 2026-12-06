@@ -174,7 +174,7 @@ flowchart LR
 ### edinet_archives
 
 - 書き込み: `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `jobs/corpus/edinet.py（共通・運用）`
 
 ### edinet_buyback_resolutions
 
@@ -189,7 +189,7 @@ flowchart LR
 ### edinet_documents
 
 - 書き込み: `jobs/edinet/edinet_codes.py`, `jobs/edinet/edinet_documents.py`
-- 読み取りだけ: `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_shareholders.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_normalize.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`
+- 読み取りだけ: `jobs/corpus/edinet.py（共通・運用）`, `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_shareholders.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_normalize.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`
 
 ### edinet_filers
 
