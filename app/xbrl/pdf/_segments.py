@@ -304,6 +304,7 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
     rows: list[SegmentRow] = []
     seen: set[Item] = set()
     last: Item | None = None
+    early_sales = False
     tail: list[SegmentRow] | None = None
     con = max((i for i, k in enumerate(kinds) if k == "consolidated"), default=len(kinds) - 1)
     for r in g.rows:
@@ -317,13 +318,19 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
             tail.append(SegmentRow(label, "reconciling", "profit", value))
             continue
         item = _item(r.label)
-        if item == "sales" and _compact(r.label) in ("計", "合計", "小計") and last not in ("external", "intersegment"):
+        guessed = item == "sales" and _compact(r.label) in ("計", "合計", "小計") and last not in ("external", "intersegment")
+        if guessed and (seen & {"sales", "external", "profit"}):
             item = None
+        if item in ("external", "intersegment") and early_sales:
+            rows = [x for x in rows if x.item != "sales"]
+            seen.discard("sales")
+            early_sales = False
         if item is None or item in seen:
             last = item if item else last
             continue
         seen.add(item)
         last = item
+        early_sales = early_sales or guessed
         for col, (lab, kind, cell) in enumerate(zip(labels, kinds, r.cells)):
             if cell is None or cell.value is None:
                 continue
