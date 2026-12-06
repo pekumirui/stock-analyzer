@@ -9,7 +9,7 @@ PROSE_CELL_CHARS = 30
 PROSE_CELL_MAX_DIGITS = 0.2
 
 
-def _squash(text: str) -> str:
+def squash(text: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(text).replace("　", " ").replace("\xa0", " ")).strip()
 
 
@@ -49,7 +49,7 @@ class _Prose(HTMLParser):
         elif tag == "table":
             self._table = max(0, self._table - 1)
         elif self._table and tag == "tr":
-            cells = [c for c in (_squash("".join(cell)) for cell in self._row) if c]
+            cells = [c for c in (squash("".join(cell)) for cell in self._row) if c]
             if self.table_rows and any(_prose_cell(c) for c in cells):
                 self.parts.append("\n" + " ".join(cells) + "\n")
             self._row = []
@@ -69,5 +69,5 @@ def prose(raw_html: str, *, table_rows: bool = False) -> str:
     p = _Prose(table_rows)
     p.feed(raw_html)
     p.close()
-    lines = (_squash(ln) for ln in "".join(p.parts).split("\n"))
+    lines = (squash(ln) for ln in "".join(p.parts).split("\n"))
     return "\n".join(ln for ln in lines if ln and not FOOTNOTE.match(ln))
