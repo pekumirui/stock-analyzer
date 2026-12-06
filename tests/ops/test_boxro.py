@@ -26,7 +26,12 @@ AZURE_KEY_LINE = (
     "AAAAC3NzaC1lZDI1NTE5AAAAIB+iB6mk3ya69NHb4G4GFiS9NUNv/8iXMXu1UKKbHh0N "
     "azure-vm-vps-data-ro"
 )
-KEY_LINES = (KEY_LINE, CURSOR_KEY_LINE, AZURE_KEY_LINE)
+AZURE_TAILSCALE_KEY_LINE = (
+    "restrict ssh-ed25519 "
+    "AAAAC3NzaC1lZDI1NTE5AAAAIB+iB6mk3ya69NHb4G4GFiS9NUNv/8iXMXu1UKKbHh0N "
+    "azure-vm-vps-data-ro"
+)
+KEY_LINES = (KEY_LINE, CURSOR_KEY_LINE, AZURE_KEY_LINE, AZURE_TAILSCALE_KEY_LINE)
 DROPIN = """\
 Match User boxro
     AuthorizedKeysFile /etc/ssh/authorized_keys/boxro
