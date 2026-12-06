@@ -58,7 +58,7 @@ if [[ "${1:-}" == "--kernel-reboot-only" ]]; then
 fi
 kernel_cancel_scheduled_reboot
 
-DOMAIN="${VPS_DOMAIN:-160.251.179.50.sslip.io}"
+DOMAIN="${VPS_DOMAIN:-133.18.154.227.sslip.io}"
 DOMAIN="${DOMAIN#"${DOMAIN%%[![:space:]]*}"}"
 DOMAIN="${DOMAIN%"${DOMAIN##*[![:space:]]}"}"
 DOMAIN="${DOMAIN#http://}"

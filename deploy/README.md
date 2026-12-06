@@ -124,13 +124,13 @@ sshd はパスワードを受け付けない。手元の公開鍵は `deploy/adm
 ```
 # 手元 ~/.ssh/config の例
 Host stock-vps
-  HostName 160.251.179.50
+  HostName 133.18.154.227
   User stock
   IdentityFile ~/.ssh/id_ed25519
   IdentitiesOnly yes
 
 Host stock-vps-root
-  HostName 160.251.179.50
+  HostName 133.18.154.227
   User root
   IdentityFile ~/.ssh/id_ed25519
   IdentitiesOnly yes
@@ -159,7 +159,7 @@ TDnet に無い古い月次 PDF を box から `data/monthly/<code>/` に置く�
 
 ```bash
 rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=yes' \
-  ./YYYYMMDD_CODE_….pdf stock@160.251.179.50:CODE/
+  ./YYYYMMDD_CODE_….pdf stock@133.18.154.227:CODE/
 ```
 
 `CODE/` は `data/monthly` からの相対。外すときは root で stock の `authorized_keys` から box-monthly-push の 1 行だけ消す（provision は消さない）。

@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KNOWN_HOSTS="${ROOT}/deploy/known_hosts"
-HOST="${VPS_HOST:-160.251.179.50}"
+HOST="${VPS_HOST:-133.18.154.227}"
 USER="${VPS_USER:-stock}"
 PORT="${VPS_PORT:-22}"
 
