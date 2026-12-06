@@ -20,7 +20,7 @@ jobs:
       - name: Setup GitHub SSH on VPS
         run: |
           set -euo pipefail
-          HOST="${VPS_HOST:-160.251.179.50}"
+          HOST="${VPS_HOST:-133.18.154.227}"
           USER="${VPS_USER:-stock}"
           PORT="${VPS_PORT:-22}"
           python3 - <<'PY'
@@ -53,7 +53,7 @@ jobs:
       - name: Dump nginx / app status
         run: |
           set -euo pipefail
-          HOST="${VPS_HOST:-160.251.179.50}"
+          HOST="${VPS_HOST:-133.18.154.227}"
           USER="${VPS_USER:-stock}"
           PORT="${VPS_PORT:-22}"
           python3 - <<'PY'

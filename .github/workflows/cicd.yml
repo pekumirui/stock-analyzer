@@ -338,7 +338,7 @@ jobs:
         if: env.VPS_SSH_KEY != ''
         run: |
           set -euo pipefail
-          HOST="${VPS_HOST:-160.251.179.50}"
+          HOST="${VPS_HOST:-133.18.154.227}"
           USER="${VPS_USER:-stock}"
           PORT="${VPS_PORT:-22}"
           APP_DIR="/home/stock/stock-analyzer"
@@ -374,7 +374,7 @@ jobs:
           raw = (os.environ.get("VPS_DOMAIN") or "").strip().strip("\"'")
           raw = re.sub(r"^https?://", "", raw, flags=re.I)
           raw = raw.split("/")[0].strip()
-          os.environ["VPS_DOMAIN"] = raw or "160.251.179.50.sslip.io"
+          os.environ["VPS_DOMAIN"] = raw or "133.18.154.227.sslip.io"
           print(f"VPS_DOMAIN len={len(os.environ['VPS_DOMAIN'])}", file=sys.stderr)
           keys = [
               "APP_DIR",
