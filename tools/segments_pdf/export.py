@@ -28,7 +28,7 @@ LARGE = frozenset({"TOPIX Core30", "TOPIX Large70", "TOPIX Mid400"})
 SMALL = frozenset({"TOPIX Small 1", "TOPIX Small 2"})
 
 
-def _db() -> sqlite3.Connection:
+def connect() -> sqlite3.Connection:
     path = os.environ.get("PROD_RO_DB") or str(ROOT / "stock.db")
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
@@ -94,7 +94,7 @@ def _covered(filings: list[dict], end: str) -> bool:
     )
 
 
-def _financials(con: sqlite3.Connection, disclosure_no: str, end: str) -> dict:
+def financials(con: sqlite3.Connection, disclosure_no: str, end: str) -> dict:
     out: dict[str, float] = {}
     for r in con.execute(
         "SELECT i.code, x.value, x.period_start FROM xbrl_filings f JOIN xbrl_financials x ON x.filing_id = f.id "
@@ -106,8 +106,7 @@ def _financials(con: sqlite3.Connection, disclosure_no: str, end: str) -> dict:
     return out
 
 
-def main() -> int:
-    con = _db()
+def scope_of(con: sqlite3.Connection) -> tuple[Counter, list[dict]]:
     neighbours = _neighbours(con)
     scale = {r["code"]: r["scale_category"] for r in con.execute("SELECT code, scale_category FROM stocks")}
     docs = con.execute(
@@ -162,9 +161,19 @@ def main() -> int:
             },
         })
     counts["target_companies"] = len(companies)
+    return counts, scope
+
+
+def html_of(con: sqlite3.Connection, disclosure_no: str) -> bytes:
+    return con.execute("SELECT html_gz FROM tdnet_pdf_documents WHERE disclosure_no = ?", (disclosure_no,)).fetchone()[0]
+
+
+def main() -> int:
+    con = connect()
+    counts, scope = scope_of(con)
     section_hits = 0
     for item in scope:
-        raw = con.execute("SELECT html_gz FROM tdnet_pdf_documents WHERE disclosure_no = ?", (item["disclosure_no"],)).fetchone()[0]
+        raw = html_of(con, item["disclosure_no"])
         html = gzip.decompress(raw).decode("utf-8", "replace")
         item["has_section"] = bool(SECTION.search(TAG.sub("", html)))
         section_hits += item["has_section"]
@@ -178,9 +187,9 @@ def main() -> int:
         picked += sorted(items, key=lambda x: _h(x["disclosure_no"]))[:quota]
     print(json.dumps({"kind": "scope", "counts": dict(sorted(counts.items())), "sampled": len(picked)}, ensure_ascii=False))
     for item in picked:
-        raw = con.execute("SELECT html_gz FROM tdnet_pdf_documents WHERE disclosure_no = ?", (item["disclosure_no"],)).fetchone()[0]
+        raw = html_of(con, item["disclosure_no"])
         item["split"] = "dev" if _h(item["code"]) % 2 == 0 else "holdout"
-        item["fin"] = _financials(con, item["disclosure_no"], item["period_end"])
+        item["fin"] = financials(con, item["disclosure_no"], item["period_end"])
         item["html_gz"] = base64.b64encode(raw).decode()
         print(json.dumps({"kind": "doc", **item}, ensure_ascii=False))
     return 0
