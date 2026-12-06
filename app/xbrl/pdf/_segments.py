@@ -56,6 +56,7 @@ NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+PLAIN_OTHER = re.compile(r"その他(の)?(事業)?")
 SUBHEAD_WORD = re.compile(r"に関する|注記|変動|情報|事項|及び")
 GROUPINGS: tuple[Grouping, ...] = ("drop", "spread", "keep")
 TRAILING_NUMBER = re.compile(r"[0-9]{1,2}$")
@@ -395,6 +396,8 @@ def _split_glued(w: Word, targets: list[tuple[int, float]]) -> list[tuple[int, W
 def _with_positions(labels: list[str]) -> list[Kind]:
     kinds = [_kind(label) for label in labels]
     for i, kind in enumerate(kinds):
+        if kind == "other" and "subtotal" in kinds[i + 1:] and not PLAIN_OTHER.fullmatch(labels[i]):
+            kinds[i] = kind = "segment"
         if kind in ("subtotal", "total") and "reconciling" in kinds[:i] and "consolidated" not in kinds[i:]:
             kinds[i] = "consolidated"
         elif kind == "subtotal" and "other" in kinds[:i]:
