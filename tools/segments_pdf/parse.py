@@ -1,0 +1,351 @@
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from app.xbrl.pdf._layout import Grid, Line, PdfLayoutError, Word, grid, read_pages, split_amounts
+from app.xbrl.pdf._tanshin import UnitKind, drop_pre_correction, scaled, unit_of
+
+Item = Literal["external", "intersegment", "sales", "profit"]
+Kind = Literal["segment", "subtotal", "other", "total", "reconciling", "consolidated"]
+Status = Literal["parsed", "not_found", "no_table", "failed"]
+
+SECTION_HEAD = re.compile(r"セグメント情報")
+HEAD_MAX = 40
+LEADER = re.compile(r"[…‥]{2,}|\.{4,}|・{4,}|･{4,}")
+NEXT_HEAD = re.compile(
+    r"^[(（【〔<＜]?[^)）】〕>＞]{0,20}(後発事象|継続企業|株主資本|会計方針|キャッシュ・フロー計算書|収益認識|企業結合|会計上の見積り|追加情報|作成に特有|1株当たり|一株当たり|表示方法の変更|会計基準等の改正)"
+    r"|^\d[.．]\s*(その他|補足)"
+)
+HEAD_EXEMPT = re.compile(r"セグメント|単位|注|円|自|至|期間|[0-9]{4}年|ご参考|参考")
+BLOCK_PAGES = 3
+FIRST_COL_REACH = 60.0
+COL_SLACK = 3.0
+PERIOD_MARK = re.compile(
+    r"^(?:[IⅠⅡ]+|[0-9]+[.．]|[(（][0-9]+[)）]|[①②])?[.．、]?(前|当)(?:第[0-9])?(?:四半期|中間)?(?:連結)?(?:累計|会計)?期間"
+)
+MARK_END = re.compile(r"至\s*(令和)?(\d{1,4})年(\d{1,2})月(\d{1,2})日")
+TABLE_STOP = re.compile(r"^(\(注|注[0-9]|※|[0-9][.．]報告セグメント|[(（]?[0-9]+[)）]?[.．]?報告セグメントの(利益|変更)|[(（]?差異調整|[0-9][.．].*(差額|変更|減損|のれん))")
+ITEM_RULES: tuple[tuple[Item, re.Pattern[str]], ...] = (
+    ("external", re.compile(r"外部顧客|外部収益|外部売上|外部への")),
+    ("intersegment", re.compile(r"セグメント間|内部売上|内部収益|振替高|内部営業収益")),
+    ("profit", re.compile(r"(利益|損失|損益)")),
+    ("sales", re.compile(r"^(計|合計|小計|売上高|売上収益|営業収益|収益|売上高計|売上収益計|収益計|売上収益合計|売上高合計|営業収益計|経常収益)$")),
+)
+SKIP_ROW = re.compile(r"資産|負債|減価償却|償却費|のれん|持分法|投資|設備|減損|金融収益|金融費用|利息|顧客との契約|移転|その他の収益")
+KIND_RULES: tuple[tuple[Kind, re.Pattern[str]], ...] = (
+    ("consolidated", re.compile(r"計上額|財務諸表|損益計算書|連結$|^連結|四半期連結")),
+    ("reconciling", re.compile(r"調整|消去|全社|配分|振替")),
+    ("other", re.compile(r"^その他")),
+    ("total", re.compile(r"^(合計|総計)$")),
+    ("subtotal", re.compile(r"^(計|小計|報告セグメント計|セグメント計)$")),
+)
+LABEL_NOISE = re.compile(r"[(（]単位[^)）]*[)）]|[(（]注[0-9]*[)）][0-9]*|注[0-9]+|※[0-9]*|\*[0-9]*|[(（][0-9][)）]")
+CAPTION = re.compile(r"^報告セグメント")
+UNIT_HINT = re.compile(r"単位|百万円|千円")
+NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-9]*$")
+NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
+MIN_COLUMNS = 2
+BRIDGE_HEAD = re.compile(r"差異調整|差額及び|合計額と.*(計上額|との差額)")
+BRIDGE_START = re.compile(r"報告セグメント(の)?(計|合計)|^(計|合計|小計)$|セグメント(利益|損失|損益)(の)?(計|合計)|^セグメント(利益|損失)")
+BRIDGE_END = re.compile(r"損益計算書|計上額|財務諸表|^(四半期連結)?(営業|経常)(利益|損失)|税引前|事業利益")
+BRIDGE_SALES = re.compile(r"売上|収益")
+HEADER_NOISE = re.compile(r"ごとの|に関する情報|^[0-9][.．]|^[(（][0-9][)）]")
+
+
+@dataclass(frozen=True)
+class SegmentRow:
+    label: str
+    kind: Kind
+    item: Item
+    value: Decimal
+
+
+@dataclass(frozen=True)
+class Reading:
+    status: Status
+    reason: str
+    unit: str | None = None
+    rows: tuple[SegmentRow, ...] = ()
+    page: int | None = None
+    labels: tuple[str, ...] = ()
+    bridge: tuple[SegmentRow, ...] = ()
+
+
+def _compact(raw: str) -> str:
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", raw or ""))
+
+
+def _is_heading(text: str) -> bool:
+    return bool(SECTION_HEAD.search(text)) and len(text) <= HEAD_MAX and "。" not in text and not LEADER.search(text)
+
+
+def _blocks(lines: list[tuple[int, Line]]) -> list[list[tuple[int, Line]]]:
+    out = []
+    starts = [i for i, (_, line) in enumerate(lines) if _is_heading(_compact(line.text))]
+    for nth, start in enumerate(starts):
+        end = starts[nth + 1] if nth + 1 < len(starts) else len(lines)
+        page0 = lines[start][0]
+        body = []
+        for page, line in lines[start + 1:end]:
+            text = _compact(line.text)
+            if page - page0 >= BLOCK_PAGES or (
+                NEXT_HEAD.match(text) and len(text) <= HEAD_MAX and "。" not in text and not HEAD_EXEMPT.search(text)
+            ):
+                break
+            body.append((page, line))
+        out.append(body)
+    return out
+
+
+def _mark_end(text: str) -> date | None:
+    found = MARK_END.search(text)
+    if not found:
+        return None
+    year = int(found.group(2))
+    if found.group(1) or year < 100:
+        year += 2018
+    try:
+        return date(year, int(found.group(3)), int(found.group(4)))
+    except ValueError:
+        return None
+
+
+def _current(body: list[tuple[int, Line]], period_end: date) -> list[list[tuple[int, Line]]]:
+    marks = []
+    for i, (_, line) in enumerate(body):
+        text = _compact(line.text)
+        found = PERIOD_MARK.match(text)
+        if found:
+            marks.append((i, found.group(1), _mark_end(text)))
+    if not marks:
+        return [body]
+    dated, undated = [], []
+    for nth, (i, side, end) in enumerate(marks):
+        stop = marks[nth + 1][0] if nth + 1 < len(marks) else len(body)
+        if end == period_end:
+            dated.append(body[i + 1:stop])
+        elif end is None and side == "当":
+            undated.append(body[i + 1:stop])
+    return dated + undated
+
+
+def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[list[tuple[int, Line]], int]:
+    seen = False
+    out = []
+    end = len(body)
+    for n, (page, raw) in enumerate(body):
+        raw_text = _compact(raw.text)
+        if seen and TABLE_STOP.match(raw_text) and (
+            raw_text.startswith(("(注", "注", "※")) or len(split_amounts(raw)[1]) < min_columns
+        ):
+            end = n
+            break
+        words = tuple(
+            replace(w, text=NOTE_IN_WORD.sub("", w.text)) for w in raw.words if not NOTE_WORD.match(_compact(w.text))
+        )
+        line = Line(raw.base, tuple(w for w in words if w.text.strip()))
+        if not line.words:
+            continue
+        out.append((page, line))
+        seen = seen or len(split_amounts(line)[1]) >= min_columns
+    return out, end
+
+
+def _item(label: str) -> Item | None:
+    text = LABEL_NOISE.sub("", _compact(label))
+    if SKIP_ROW.search(text):
+        return None
+    for item, rule in ITEM_RULES:
+        if rule.search(text):
+            return item
+    return None
+
+
+def _label(headers: tuple[str, ...]) -> str:
+    parts = [
+        LABEL_NOISE.sub("", _compact(h)) for h in headers
+        if not UNIT_HINT.search(_compact(h)) and not HEADER_NOISE.search(_compact(h))
+    ]
+    text = "".join(p for p in parts if p)
+    stripped = CAPTION.sub("", text)
+    return stripped or text
+
+
+def _kind(label: str) -> Kind:
+    for kind, rule in KIND_RULES:
+        if rule.search(label):
+            return kind
+    return "segment"
+
+
+def _unit(g: Grid, lines: list[Line]) -> UnitKind:
+    try:
+        return unit_of(g.unit_note, ())
+    except PdfLayoutError:
+        for line in lines:
+            text = _compact(line.text)
+            if UNIT_HINT.search(text):
+                return unit_of(text, ())
+        raise
+
+
+def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
+    first = next(i for i, line in enumerate(lines) if len(split_amounts(line)[1]) >= MIN_COLUMNS)
+    cols = g.columns
+    bounds = []
+    for i, c in enumerate(cols):
+        left = cols[i - 1].x1 + 1 if i else min(c.x0, c.x1 - FIRST_COL_REACH)
+        bounds.append((left, c.x1 + COL_SLACK))
+    words: list[list[Word]] = [[] for _ in cols]
+    for line in lines[:first]:
+        text = _compact(line.text)
+        if PERIOD_MARK.match(text) or HEADER_NOISE.search(text) and len(line.words) == 1:
+            continue
+        for w in line.words:
+            centre = (w.x0 + w.x1) / 2
+            spans = sum(1 for c in cols if w.x0 < c.x1 - 1 and w.x1 > c.x1 - 1)
+            if spans > 1:
+                continue
+            for i, (left, right) in enumerate(bounds):
+                if left < centre <= right:
+                    words[i].append(w)
+                    break
+    return [_label(tuple(w.text for w in sorted(ws, key=lambda w: (w.base, w.x0)))) for ws in words]
+
+
+def _with_positions(labels: list[str]) -> list[Kind]:
+    kinds = [_kind(label) for label in labels]
+    for i, kind in enumerate(kinds):
+        if kind == "subtotal" and "other" in kinds[:i]:
+            kinds[i] = "total"
+    return kinds
+
+
+def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow, ...], tuple[SegmentRow, ...]]:
+    kinds = _with_positions(labels)
+    rows: list[SegmentRow] = []
+    seen: set[Item] = set()
+    last: Item | None = None
+    tail: list[SegmentRow] | None = None
+    con = max((i for i, k in enumerate(kinds) if k == "consolidated"), default=len(kinds) - 1)
+    for r in g.rows:
+        label = LABEL_NOISE.sub("", _compact(r.label))
+        if tail is not None:
+            cell = r.cells[con] if con < len(r.cells) else None
+            value = scaled(cell.value, unit) if cell is not None and cell.value is not None else Decimal(0)
+            if BRIDGE_END.search(label):
+                tail.append(SegmentRow(label, "consolidated", "profit", value))
+                return tuple(rows), tuple(tail)
+            tail.append(SegmentRow(label, "reconciling", "profit", value))
+            continue
+        item = _item(r.label)
+        if item == "sales" and _compact(r.label) in ("計", "合計", "小計") and last not in ("external", "intersegment"):
+            item = None
+        if item is None or item in seen:
+            last = item if item else last
+            continue
+        seen.add(item)
+        last = item
+        for lab, kind, cell in zip(labels, kinds, r.cells):
+            if cell is None or cell.value is None:
+                continue
+            rows.append(SegmentRow(lab, kind, item, scaled(cell.value, unit)))
+        if item == "profit":
+            start = next((x.value for x in reversed(rows) if x.item == "profit" and x.kind == "consolidated"), None)
+            tail = [SegmentRow(label, "subtotal", "profit", start)] if start is not None else None
+    return tuple(rows), ()
+
+
+def _has_bridge(rows: tuple[SegmentRow, ...]) -> bool:
+    return any(r.item == "profit" and r.kind in ("reconciling", "consolidated") for r in rows)
+
+
+def _bridge_column(g: Grid, period_end: date | None = None) -> int:
+    for i, c in enumerate(g.columns):
+        if any("当" in _compact(h) for h in c.headers):
+            return i
+    return len(g.columns) - 1
+
+
+def _bridge(rest: list[tuple[int, Line]], unit: UnitKind) -> tuple[SegmentRow, ...]:
+    start = next((i for i, (_, line) in enumerate(rest) if BRIDGE_HEAD.search(_compact(line.text))), None)
+    if start is None:
+        return ()
+    table, _ = _table_lines(rest[start + 1:], min_columns=1)
+    if not any(split_amounts(line)[1] for _, line in table):
+        return ()
+    try:
+        g = grid([line for _, line in table])
+        unit = _unit(g, [line for _, line in table]) if g.unit_note else unit
+    except PdfLayoutError:
+        return ()
+    col = _bridge_column(g)
+    groups: list[list[tuple[str, Decimal]]] = []
+    current: list[tuple[str, Decimal]] | None = None
+    for r in g.rows:
+        label = LABEL_NOISE.sub("", _compact(r.label))
+        cell = r.cells[col] if col < len(r.cells) else None
+        value = cell.value if cell is not None and cell.value is not None else Decimal(0)
+        if BRIDGE_START.search(label):
+            current = [(label, value)]
+            continue
+        if current is None:
+            continue
+        current.append((label, value))
+        if BRIDGE_END.search(label):
+            groups.append(current)
+            current = None
+    profit = [g for g in groups if not BRIDGE_SALES.search(g[-1][0])]
+    if not profit:
+        return ()
+    chosen = profit[-1]
+    out = []
+    for n, (label, value) in enumerate(chosen):
+        kind: Kind = "subtotal" if n == 0 else "consolidated" if n == len(chosen) - 1 else (
+            "other" if "その他" in label and "利益" in label else "reconciling")
+        out.append(SegmentRow(label, kind, "profit", scaled(value, unit)))
+    return tuple(out)
+
+
+def read_segments(html: str, period_end: date) -> Reading:
+    pages = drop_pre_correction(read_pages(html))
+    lines = [(p.index, line) for p in pages for line in p.lines]
+    blocks = _blocks(lines)
+    if not blocks:
+        return Reading("not_found", "no-heading")
+    reasons = []
+    for body in blocks:
+        parts = _current(body, period_end)
+        if not parts:
+            reasons.append("no-current-period")
+            continue
+        for current in parts:
+            found = _read_part(current, body, reasons)
+            if found is not None:
+                return found
+    return Reading("no_table", ",".join(dict.fromkeys(reasons)) or "empty")
+
+
+def _read_part(current: list[tuple[int, Line]], body: list[tuple[int, Line]], reasons: list[str]) -> Reading | None:
+    table, end = _table_lines(current)
+    if not any(split_amounts(line)[1] for _, line in table):
+        reasons.append("no-numbers")
+        return None
+    try:
+        g = grid([line for _, line in table])
+        unit = _unit(g, [line for _, line in body])
+    except PdfLayoutError as exc:
+        reasons.append(f"layout:{exc}")
+        return None
+    labels = _header_labels(g, [line for _, line in table])
+    rows, tail = _wide(g, unit, labels)
+    if not rows:
+        reasons.append("no-item-rows")
+        return None
+    bridge = tail or (_bridge(current[end:], unit) if not _has_bridge(rows) else ())
+    return Reading("parsed", "", unit.name, rows, table[0][0], tuple(labels), bridge)
