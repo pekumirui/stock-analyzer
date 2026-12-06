@@ -48,7 +48,7 @@ def _size(scale: str | None) -> str:
 
 
 def _h(text: str) -> int:
-    return int(hashlib.sha1(text.encode()).hexdigest()[:8], 16)
+    return int(hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()[:8], 16)
 
 
 def _neighbours(con: sqlite3.Connection) -> dict[str, list[dict]]:
