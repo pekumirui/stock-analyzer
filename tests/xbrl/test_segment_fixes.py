@@ -7,7 +7,7 @@ from itertools import count
 
 import pytest
 
-from app.config import XBRL_SEGMENT_LABEL_FIXES_PATH
+from app.config import XBRL_PDF_SEGMENT_LABEL_FIXES_PATH, XBRL_SEGMENT_LABEL_FIXES_PATH
 from app.db import SessionLocal
 from app.models import Stock, XbrlElement, XbrlFiling, XbrlSegment, XbrlStdItem
 from app.xbrl.mappings import apply_mappings
@@ -127,7 +127,8 @@ def test_listed_corporate_reconciling_row_stays_below_the_segments():
 
 
 def test_listed_names_are_unique_and_already_final():
-    raw = json.loads(XBRL_SEGMENT_LABEL_FIXES_PATH.read_text(encoding="utf-8"))
-    keys = [(r["code"], r["shown"]) for r in raw["rows"]]
+    rows = [r for path in (XBRL_SEGMENT_LABEL_FIXES_PATH, XBRL_PDF_SEGMENT_LABEL_FIXES_PATH)
+            for r in json.loads(path.read_text(encoding="utf-8"))["rows"]]
+    keys = [(r["code"], r["shown"]) for r in rows]
     assert len(keys) == len(set(keys))
-    assert not [r for r in raw["rows"] if (r["code"], r["as"]) in set(keys)]
+    assert not [r for r in rows if (r["code"], r["as"]) in set(keys)]

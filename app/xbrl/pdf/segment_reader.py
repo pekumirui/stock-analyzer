@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from itertools import combinations, groupby
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
+from itertools import combinations, groupby
 from typing import Literal
 
 from app.xbrl.pdf._layout import Grid, Line, PdfLayoutError, Word, grid, read_pages, split_amounts

@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.config import XBRL_SEGMENT_LABEL_FIXES_PATH
+from app.config import XBRL_PDF_SEGMENT_LABEL_FIXES_PATH, XBRL_SEGMENT_LABEL_FIXES_PATH
 from app.models import (
     Stock,
     XbrlContext,
@@ -200,7 +200,9 @@ def segment_item_label(element_label: str | None, std_label: str) -> str:
 @lru_cache(maxsize=1)
 def _label_fixes() -> tuple[dict[tuple[str, str], str], dict[tuple[str, str, str], str], frozenset[tuple[str, str]]]:
     raw = json.loads(XBRL_SEGMENT_LABEL_FIXES_PATH.read_text(encoding="utf-8"))
-    members = {(str(f["code"]), str(f["shown"])): str(f["as"]) for f in raw.get("rows") or []}
+    pdf = json.loads(XBRL_PDF_SEGMENT_LABEL_FIXES_PATH.read_text(encoding="utf-8"))
+    rows = (raw.get("rows") or []) + (pdf.get("rows") or [])
+    members = {(str(f["code"]), str(f["shown"])): str(f["as"]) for f in rows}
     items = {(str(f["ns"]), str(f["name"]), str(f["shown"])): str(f["as"]) for f in raw.get("items") or []}
     bottom = frozenset((str(f["code"]), str(f["shown"])) for f in raw.get("bottom") or [])
     return members, items, bottom

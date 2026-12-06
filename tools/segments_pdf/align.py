@@ -176,25 +176,23 @@ WHY = "短信 PDF の行名を会社の XBRL の名前に揃える（KAB-688。�
 
 
 def write_fixes(accepted: list[dict], path: Path) -> int:
-    lines = path.read_text(encoding="utf-8").split("\n")
-    start = lines.index('  "rows": [') + 1
-    end = lines.index("  ],", start)
-    rows = [line.rstrip(",") for line in lines[start:end]]
-    have = {(json.loads(r)["code"], json.loads(r)["shown"]) for r in rows}
-    added = [json.dumps({"code": a["code"], "shown": a["shown"], "as": a["as"], "why": WHY}, ensure_ascii=False)
-             for a in accepted if (a["code"], a["shown"]) not in have]
-    merged = sorted(rows + added, key=lambda r: json.loads(r)["code"])
-    lines[start:end] = [f"    {r}," for r in merged[:-1]] + [f"    {merged[-1]}"]
-    path.write_text("\n".join(lines), encoding="utf-8")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    rows = {(r["code"], r["shown"]): r for r in raw["rows"]}
+    added = [a for a in accepted if (a["code"], a["shown"]) not in rows]
+    for a in added:
+        rows[(a["code"], a["shown"])] = {"code": a["code"], "shown": a["shown"], "as": a["as"], "why": WHY}
+    meta = json.dumps(raw["_meta"], ensure_ascii=False, indent=2).replace("\n", "\n  ")
+    body = ",\n".join("    " + json.dumps(rows[k], ensure_ascii=False) for k in sorted(rows))
+    path.write_text("{\n  \"_meta\": " + meta + ",\n  \"rows\": [\n" + body + "\n  ]\n}\n", encoding="utf-8")
     return len(added)
 
 
 def main() -> int:
     if sys.argv[1:2] == ["--write"]:
-        from app.config import XBRL_SEGMENT_LABEL_FIXES_PATH
+        from app.config import XBRL_PDF_SEGMENT_LABEL_FIXES_PATH
 
         accepted = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))["accepted"]
-        print(f"added={write_fixes(accepted, XBRL_SEGMENT_LABEL_FIXES_PATH)}")
+        print(f"added={write_fixes(accepted, XBRL_PDF_SEGMENT_LABEL_FIXES_PATH)}")
         return 0
     con = connect()
     _, scope = scope_of(con)
