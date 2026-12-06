@@ -54,6 +54,7 @@ NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+WRAPPED_TOTAL = re.compile(r"^(又は)?振替高(?=(計|合計|小計)$)")
 EMPTY_CELL = re.compile(r"^\s*[─━‐]+\s*$")
 TRAILING_NOTE = re.compile(r"(.+?)[0-9]{1,2}")
 HEADER_WORD_MAX = 12
@@ -317,8 +318,9 @@ def _wide(g: Grid, unit: UnitKind, labels: list[str]) -> tuple[tuple[SegmentRow,
                 return tuple(rows), tuple(tail)
             tail.append(SegmentRow(label, "reconciling", "profit", value))
             continue
-        item = _item(r.label)
-        guessed = item == "sales" and _compact(r.label) in ("計", "合計", "小計") and last not in ("external", "intersegment")
+        name = WRAPPED_TOTAL.sub("", _compact(r.label))
+        item = _item(name)
+        guessed = item == "sales" and name in ("計", "合計", "小計") and last not in ("external", "intersegment")
         if guessed and (seen & {"sales", "external", "profit"}):
             item = None
         if item in ("external", "intersegment") and early_sales:
