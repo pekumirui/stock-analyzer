@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from itertools import combinations, groupby
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -54,15 +55,18 @@ NOTE_WORD = re.compile(r"^[(（]注[0-9]*[)）][0-9,、・]*$|^※[0-9]*$|^\*[0-
 NOTE_IN_WORD = re.compile(r"[(（]注[0-9]*[)）][0-9,、・]*|※[0-9]+")
 MIN_COLUMNS = 2
 REPEAT_MIN = 2
+ROWISH = re.compile(r"利益|損失|損益|調整|売上|収益合計")
+SUBHEAD = re.compile(r"[(（][^)）(（0-9]{6,40}[)）]")
+NARROW = 0.5
 WRAPPED_TOTAL = re.compile(r"^(又は)?振替高(?=(計|合計|小計)$)")
 EMPTY_CELL = re.compile(r"^\s*[─━‐]+\s*$")
-TRAILING_NOTE = re.compile(r"(.+?)[0-9]{1,2}")
+TRAILING_NOTE = re.compile(r"(.+?)[0-9][0-9・,、]{0,7}")
 HEADER_WORD_MAX = 12
 SENTENCE = re.compile(r"[。、はをにがで]")
 MAX_TABLES = 6
 SINGLE = re.compile(r"単一(の)?(報告)?セグメント|セグメントは単一")
 SINGLE_REACH = 6
-BRIDGE_HEAD = re.compile(r"差異調整|差額及び|合計額と.*(計上額|との差額)")
+BRIDGE_HEAD = re.compile(r"差異調整|差額及び|合計額と.*(計上額|との差額)|(利益|損益)から.{0,30}への調整")
 BRIDGE_START = re.compile(r"報告セグメント(の)?(計|合計)|^(計|合計|小計)$|セグメント(利益|損失|損益)(の)?(計|合計)|^セグメント(利益|損失)")
 BRIDGE_END = re.compile(r"損益計算書|包括利益計算書|計上額|財務諸表|^(四半期連結)?(営業|経常)(利益|損失|損益)|税引前|事業利益")
 BRIDGE_SALES = re.compile(r"売上|収益")
@@ -137,6 +141,8 @@ def _current(body: list[tuple[int, Line]], start: date, period_end: date) -> lis
     for i, (_, line) in enumerate(body):
         text = _compact(line.text)
         found = PERIOD_MARK.match(text)
+        if text.count("期間") > 1:
+            continue
         if found:
             marks.append((i, found.group(1), _mark_date(MARK_START, text), _mark_date(MARK_END, text)))
         elif len(text) <= DATED_MAX and DATED_MARK.match(text) and _mark_date(MARK_END, text):
@@ -186,6 +192,9 @@ def _table_lines(body: list[tuple[int, Line]], min_columns: int = 2) -> tuple[li
         if seen and TABLE_STOP.match(raw_text) and not _note_header(raw) and (
             raw_text.startswith(("(注", "注", "※")) or len(split_amounts(raw)[1]) < min_columns
         ):
+            end = n
+            break
+        if seen and SUBHEAD.fullmatch(raw_text) and not UNIT_HINT.search(raw_text) and not ROWISH.search(raw_text):
             end = n
             break
         words = tuple(
@@ -258,34 +267,87 @@ def _unit(g: Grid, lines: list[Line]) -> UnitKind:
 def _header_labels(g: Grid, lines: list[Line]) -> list[str]:
     first = next(i for i, line in enumerate(lines) if len(split_amounts(line)[1]) >= MIN_COLUMNS)
     cols = g.columns
-    bounds = []
-    for i, c in enumerate(cols):
-        left = cols[i - 1].x1 + 1 if i else min(c.x0, c.x1 - FIRST_COL_REACH)
-        bounds.append(left)
-    bounds = [(left, bounds[i + 1] if i + 1 < len(bounds) else cols[-1].x1 + COL_SLACK) for i, left in enumerate(bounds)]
+    ghost = {i for i, c in enumerate(cols) if any(
+        o.x0 <= c.x0 and c.x1 <= o.x1 and o.x1 - o.x0 > c.x1 - c.x0 for o in cols)}
+    live = [i for i in range(len(cols)) if i not in ghost]
+    lefts = [cols[live[n - 1]].x1 + 1 if n else min(cols[i].x0, cols[i].x1 - FIRST_COL_REACH) for n, i in enumerate(live)]
+    rights = lefts[1:] + [cols[-1].x1 + COL_SLACK]
+    spans = dict(zip(live, zip(lefts, rights)))
+    bounds = [spans.get(i, (float("inf"), float("-inf"))) for i in range(len(cols))]
     words: list[list[Word]] = [[] for _ in cols]
 
     def column_of(x: float) -> int | None:
         return next((i for i, (left, right) in enumerate(bounds) if left < x <= right), None)
 
-    for line in lines[:first]:
-        text = _compact(line.text)
-        if PERIOD_MARK.match(text) or DATED_MARK.match(text) or HEADER_NOISE.search(text) and len(line.words) == 1:
-            continue
-        zone = [w for w in line.words if column_of((w.x0 + w.x1) / 2) is not None]
+
+    heads = [
+        line for line in lines[:first]
+        if not (PERIOD_MARK.match(_compact(line.text)) or DATED_MARK.match(_compact(line.text))
+                or HEADER_NOISE.search(_compact(line.text)) and len(line.words) == 1)
+    ]
+    placed = [(w, column_of((w.x0 + w.x1) / 2)) for line in heads for w in line.words]
+
+    def under(w: Word) -> list[int]:
+        return [i for i, c in enumerate(cols) if w.x0 < c.x1 and w.x1 > c.x0]
+
+    def below(w: Word, i: int) -> str:
+        return "".join(_compact(v.text) for v, col in sorted(placed, key=lambda x: (x[0].base, x[0].x0))
+                       if col == i and v.base > w.base)
+
+    def grouping(w: Word) -> bool:
+        spread = under(w)
+        names = [below(w, i) for i in spread]
+        return len(spread) >= MIN_COLUMNS and all(names) and len(set(names)) == len(names) and not any(
+            v.base < w.base and col in spread and len(under(v)) < MIN_COLUMNS for v, col in placed)
+
+    def center(i: int) -> float:
+        mine = [(v.x0 + v.x1) / 2 for v, col in placed if col == i and len(under(v)) < MIN_COLUMNS]
+        return sum(mine) / len(mine) if mine else (cols[i].x0 + cols[i].x1) / 2
+
+    for line in heads:
+        zone = [w for w in line.words if column_of((w.x0 + w.x1) / 2) is not None and not grouping(w)]
         for w in zone:
-            spans = sum(1 for left, right in bounds if w.x0 <= (left + right) / 2 <= w.x1)
-            if spans <= 1:
+            spanned = [i for i, (left, right) in enumerate(bounds) if w.x0 <= (left + right) / 2 <= w.x1]
+            if len(spanned) <= 1:
                 words[column_of((w.x0 + w.x1) / 2)].append(w)
                 continue
             if CAPTION.match(_compact(w.text)) or len(zone) == 1:
                 continue
-            step = (w.x1 - w.x0) / len(w.text)
-            for k, ch in enumerate(w.text):
-                i = column_of(w.x0 + step * (k + 0.5))
-                if i is not None:
-                    words[i].append(replace(w, text=ch, x0=w.x0 + step * k, x1=w.x0 + step * (k + 1)))
+            for i, piece in _split_glued(w, [(i, center(i)) for i in spanned]):
+                words[i].append(piece)
     return [_label(tuple(w.text for w in sorted(ws, key=lambda w: (w.base, w.x0)))) for ws in words]
+
+
+def _glyphs(w: Word) -> list[Word]:
+    widths = [NARROW if unicodedata.east_asian_width(ch) in "NaH" else 1.0 for ch in w.text]
+    step = (w.x1 - w.x0) / sum(widths)
+    out = []
+    left = w.x0
+    for ch, width in zip(w.text, widths):
+        out.append(replace(w, text=ch, x0=left, x1=left + step * width))
+        left += step * width
+    return out
+
+
+def _glued(units: list[list[Word]]) -> Word:
+    chars = [c for unit in units for c in unit]
+    return replace(chars[0], text="".join(c.text for c in chars), x1=chars[-1].x1)
+
+
+def _split_glued(w: Word, targets: list[tuple[int, float]]) -> list[tuple[int, Word]]:
+    glyphs = _glyphs(w)
+    tokens = [list(g) for blank, g in groupby(glyphs, key=lambda c: c.text.isspace()) if not blank]
+    units = tokens if len(tokens) >= len(targets) else [[c] for c in glyphs if not c.text.isspace()]
+    if len(units) < len(targets):
+        return []
+    best: tuple[float, list[Word]] | None = None
+    for cuts in combinations(range(1, len(units)), len(targets) - 1):
+        edges = (0, *cuts, len(units))
+        pieces = [_glued(units[a:b]) for a, b in zip(edges, edges[1:])]
+        cost = sum(abs((p.x0 + p.x1) / 2 - center) for p, (_, center) in zip(pieces, targets))
+        if best is None or cost < best[0]:
+            best = (cost, pieces)
+    return [(i, piece) for (i, _), piece in zip(targets, best[1])] if best else []
 
 
 def _with_positions(labels: list[str]) -> list[Kind]:
