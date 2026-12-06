@@ -1642,6 +1642,8 @@ def _fx_thin(rows: list[tuple[str, float]], interval: str) -> list[tuple[str, fl
 
 CORPUS_DEFAULT_LIMIT = 20
 CORPUS_MAX_LIMIT = 50
+CORPUS_READ_DEFAULT_CHARS = 20000
+CORPUS_READ_MAX_CHARS = 60000
 
 
 def _corpus_as_of(raw: Any) -> datetime | None:
@@ -1681,6 +1683,37 @@ def tool_corpus_search(args: dict[str, Any]) -> str:
         for h in hits
     ]
     return json.dumps({"count": len(body), "hits": body}, ensure_ascii=False, indent=2)
+
+
+def tool_corpus_read(args: dict[str, Any]) -> str:
+    from app import corpus
+
+    doc_id = str(args.get("doc_id") or "").strip()
+    if not doc_id:
+        raise ValueError("doc_id is required")
+    try:
+        engine = corpus.read_engine()
+    except FileNotFoundError as exc:
+        raise ValueError(f"{exc}。jobs/corpus/tanshin.py と jobs/corpus/edinet.py で作る") from exc
+    entries = corpus.document(doc_id, engine=engine)
+    if not entries:
+        raise ValueError(f"doc_id {doc_id} は corpus.db に無い。corpus_search の doc_id を渡す")
+    head = entries[0]
+    meta = {"source": head.source.value, "doc_id": head.doc_id, "code": head.code, "doc_type": head.doc_type,
+            "available_at": head.available_at.isoformat()}
+    section = str(args.get("section") or "").strip()
+    if not section and len(entries) > 1:
+        return json.dumps({**meta, "sections": [{"section": e.section, "chars": e.chars} for e in entries]},
+                          ensure_ascii=False, indent=2)
+    entry = next((e for e in entries if e.section == section), None) if section else head
+    if entry is None:
+        raise ValueError(f"section {section} は {doc_id} に無い。ある章: {', '.join(e.section for e in entries)}")
+    offset = fs_tools.clamp_int(args.get("offset"), 0, 0, entry.chars, "offset")
+    size = fs_tools.clamp_int(args.get("max_chars"), CORPUS_READ_DEFAULT_CHARS, 1, CORPUS_READ_MAX_CHARS, "max_chars")
+    body = corpus.text_of(engine, entry)[offset:offset + size]
+    end = offset + len(body)
+    return json.dumps({**meta, "section": entry.section, "chars": entry.chars, "offset": offset,
+                       "next_offset": end if end < entry.chars else None, "text": body}, ensure_ascii=False, indent=2)
 
 
 def tool_fx_rates(args: dict[str, Any]) -> str:
@@ -2714,6 +2747,24 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["query"],
         },
         tool_corpus_search,
+    ),
+    "corpus_read": (
+        (
+            "corpus.db の 1 つの書類の章の全文。doc_id は corpus_search の doc_id。"
+            "section を省くと、章が 1 つならその本文、2 つ以上なら章の名前と字数の一覧を返す。"
+            "長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "doc_id": {"type": "string", "description": "TDnet の書類 ID か EDINET の docID（S100…）"},
+                "section": {"type": "string", "description": "qualitative or an EDINET TextBlock local name"},
+                "offset": {"type": "integer", "description": "読み始める字の位置。既定 0"},
+                "max_chars": {"type": "integer", "description": f"1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS}"},
+            },
+            "required": ["doc_id"],
+        },
+        tool_corpus_read,
     ),
     "fx_rate": (
         (

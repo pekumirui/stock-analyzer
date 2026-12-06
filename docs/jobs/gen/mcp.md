@@ -34,6 +34,7 @@
 | `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  |
 | `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |
 | `corpus_search` | `mcp/log_mcp.py` | `tool_corpus_search` | `query` |
+| `corpus_read` | `mcp/log_mcp.py` | `tool_corpus_read` | `doc_id` |
 | `fx_rate` | `mcp/log_mcp.py` | `tool_fx_rate` | `date` |
 | `fx_rates` | `mcp/log_mcp.py` | `tool_fx_rates` | `from`, `to` |
 | `monthly_list` | `mcp/log_mcp.py` | `tool_monthly_list` |  |
@@ -335,6 +336,19 @@ VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用
 | `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
 | `limit` |  | integer | 1-{CORPUS_MAX_LIMIT}、既定 {CORPUS_DEFAULT_LIMIT} |
+
+## corpus_read
+
+`mcp/log_mcp.py` `tool_corpus_read`
+
+corpus.db の 1 つの書類の章の全文。doc_id は corpus_search の doc_id。section を省くと、章が 1 つならその本文、2 つ以上なら章の名前と字数の一覧を返す。長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `doc_id` | はい | string | TDnet の書類 ID か EDINET の docID（S100…） |
+| `section` |  | string | qualitative or an EDINET TextBlock local name |
+| `offset` |  | integer | 読み始める字の位置。既定 0 |
+| `max_chars` |  | integer | 1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS} |
 
 ## fx_rate
 

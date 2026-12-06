@@ -327,6 +327,7 @@ def test_http_auth_and_tools() -> None:
         "financial_statements",
         "metrics_query",
         "corpus_search",
+        "corpus_read",
         "fx_rate",
         "fx_rates",
         "monthly_list",
