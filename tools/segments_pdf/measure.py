@@ -24,6 +24,7 @@ from app.xbrl.segments import _label_fixes, segment_member_label
 
 EXAMPLES = 10
 PASSED = "passed"
+OUT_OF_SCOPE = frozenset({"not_found:no-heading", "not_found:single-segment"})
 
 
 def _norm(code: str, label: str) -> str:

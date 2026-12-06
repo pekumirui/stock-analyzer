@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import base64
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.segments_pdf.export import _h, connect, financials, html_of, scope_of
+from tools.segments_pdf.measure import OUT_OF_SCOPE, PASSED, judge
+
+PASSED_SAMPLE = 20
+
+
+def main() -> int:
+    con = connect()
+    _, scope = scope_of(con)
+    for d in scope:
+        d["fin"] = financials(con, d["disclosure_no"], d["period_end"])
+        raw = html_of(con, d["disclosure_no"])
+        try:
+            key = judge(d, raw).key
+        except Exception as exc:
+            key = f"error:{type(exc).__name__}"
+        if key in OUT_OF_SCOPE or key == PASSED and _h(d["disclosure_no"]) % PASSED_SAMPLE:
+            continue
+        print(json.dumps({"kind": "doc", "split": "all", "key": key, **d,
+                          "html_gz": base64.b64encode(raw).decode()}, ensure_ascii=False), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
