@@ -189,3 +189,18 @@ def test_xbrl_filing_for_the_same_period_wins_over_the_pdf():
     d = _quarterly()
     assert [(p["label"], p["source_label"]) for p in d["periods"]] == [("25.06", "四半期報"), ("25.09", "半期報")]
     assert next(s for s in d["segments"] if s["label"] == "食品事業")["values"]["seg_net_sales"] == [721 * M, 1450 * M]
+
+
+def test_job_dry_run_counts_without_writing_and_run_writes(capsys):
+    from jobs.xbrl.pdf_segments import main
+
+    with SessionLocal() as db:
+        db.query(XbrlSegment).filter(XbrlSegment.filing_id.in_([2, 3])).delete()
+        db.commit()
+    assert main(["--codes", CODE[:4], "--since", "2025-08-01", "--until", "2025-08-05", "--dry-run"]) == 0
+    assert "filings=2 dry_run=True gate:internal-sales=1 rows=11 rules=1" in capsys.readouterr().out
+    with SessionLocal() as db:
+        assert db.query(XbrlSegment).filter(XbrlSegment.filing_id.in_([2, 3])).count() == 0
+    assert main(["--codes", CODE]) == 0
+    with SessionLocal() as db:
+        assert db.query(XbrlSegment).filter_by(filing_id=2).count() == 11

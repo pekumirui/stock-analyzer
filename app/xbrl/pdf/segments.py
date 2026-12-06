@@ -4,7 +4,7 @@ import gzip
 import json
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -208,3 +208,25 @@ def store_pdf_segments(
             generated_at=now,
         ))
     return found
+
+
+def replace_pdf_segments(
+    db: Session, filing: XbrlFiling, now: datetime, readings: dict[str, Reading] | None = None,
+) -> PdfSegments:
+    db.query(XbrlSegment).filter_by(filing_id=filing.id).delete(synchronize_session="fetch")
+    return store_pdf_segments(db, filing, now, readings)
+
+
+def pdf_segment_filings(
+    db: Session, since: date | None = None, until: date | None = None, codes: list[str] | None = None,
+) -> list[XbrlFiling]:
+    q = db.query(XbrlFiling).filter(
+        XbrlFiling.source == SOURCE, XbrlFiling.parse_status == "parsed", XbrlFiling.period_type.in_(sorted(PERIODS)),
+    )
+    if since is not None:
+        q = q.filter(XbrlFiling.submitted_at >= datetime.combine(since, datetime.min.time()))
+    if until is not None:
+        q = q.filter(XbrlFiling.submitted_at < datetime.combine(until, datetime.min.time()) + timedelta(days=1))
+    if codes:
+        q = q.filter(XbrlFiling.code.in_(codes))
+    return q.order_by(XbrlFiling.submitted_at, XbrlFiling.id).all()
