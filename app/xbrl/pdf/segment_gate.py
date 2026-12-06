@@ -40,9 +40,12 @@ def _chain(rows: list[SegmentRow], unit: Decimal) -> tuple[Decimal | None, str]:
             group_n += 1
             continue
         if r.kind == "subtotal":
-            if abs(group - r.value) > group_n * unit:
+            if abs(group - r.value) <= group_n * unit:
+                running, n = running + r.value, n + 1
+            elif n and abs(running + group - r.value) <= (n + group_n) * unit:
+                running, n = r.value, 1
+            else:
                 return None, f"segments {group} != subtotal {r.value}"
-            running, n = running + r.value, n + 1
             group, group_n = Decimal(0), 0
             continue
         running, n = running + group, n + group_n
