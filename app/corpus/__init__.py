@@ -205,6 +205,16 @@ def latest(engine: Engine, source: Source, section: str, *, since: date | None =
                       r.chars, r.sha256, r.extractor) for r in conn.execute(q)]
 
 
+def document(doc_id: str, *, engine: Engine | None = None) -> list[Entry]:
+    S = SectionRow
+    q = (select(S.id, S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.chars, S.sha256, S.extractor)
+         .where(S.doc_id == doc_id, _latest()).order_by(S.id))
+    engine = engine or read_engine()
+    with engine.connect() as conn:
+        return [Entry(r.id, Source(r.source), r.doc_id, r.code, r.doc_type, r.section, _aware(r.available_at),
+                      r.chars, r.sha256, r.extractor) for r in conn.execute(q)]
+
+
 def text_of(engine: Engine, entry: Entry) -> str:
     with engine.connect() as conn:
         return conn.scalar(select(SectionRow.text).where(SectionRow.id == entry.id))

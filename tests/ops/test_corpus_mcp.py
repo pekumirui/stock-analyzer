@@ -62,3 +62,42 @@ def test_corpus_search_without_a_corpus_says_how_to_make_one(share) -> None:
     text, is_error = m.call_tool("corpus_search", {"query": "価格転嫁"})
     assert is_error and "jobs/corpus/tanshin.py" in text
     assert not (share / "corpus").exists()
+
+
+def test_corpus_read_lists_sections_then_reads_one_in_pieces(share) -> None:
+    _seed()
+    engine = corpus.open_engine()
+    corpus.add(engine, Document(Source.EDINET, "S100XS22", "27020", "annual", datetime(2026, 3, 19, 16, 10, tzinfo=JST),
+                                "e-1", {"BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock": "店舗を増やす。"}))
+
+    text, is_error = m.call_tool("corpus_read", {"doc_id": "S100XS22"})
+    assert not is_error
+    body = json.loads(text)
+    assert body["code"] == "27020" and body["available_at"] == "2026-03-19T16:10:00+09:00"
+    assert body["sections"] == [{"section": "BusinessRisksTextBlock", "chars": 19},
+                                {"section": "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock", "chars": 7}]
+
+    text, _ = m.call_tool("corpus_read", {"doc_id": "S100XS22", "section": "BusinessRisksTextBlock", "max_chars": 8})
+    first = json.loads(text)
+    assert (first["text"], first["offset"], first["next_offset"]) == ("原材料の価格転嫁", 0, 8)
+    text, _ = m.call_tool("corpus_read", {"doc_id": "S100XS22", "section": "BusinessRisksTextBlock",
+                                          "offset": first["next_offset"], "max_chars": 100})
+    rest = json.loads(text)
+    assert first["text"] + rest["text"] == "原材料の価格転嫁が遅れると利益が減る。"
+    assert rest["next_offset"] is None
+
+
+def test_corpus_read_of_a_one_section_document_returns_its_text(share) -> None:
+    _seed()
+    text, is_error = m.call_tool("corpus_read", {"doc_id": "081220261110570970"})
+    assert not is_error
+    body = json.loads(text)
+    assert (body["section"], body["text"], body["next_offset"]) == ("qualitative", "値上げで価格転嫁が進んだ。", None)
+
+
+@pytest.mark.parametrize("args", [{}, {"doc_id": "S999"}, {"doc_id": "S100XS22", "section": "NoSuchTextBlock"},
+                                  {"doc_id": "S100XS22", "section": "BusinessRisksTextBlock", "max_chars": 0}])
+def test_corpus_read_refuses_bad_arguments(share, args) -> None:
+    _seed()
+    text, is_error = m.call_tool("corpus_read", args)
+    assert is_error and "tool failed" not in text
