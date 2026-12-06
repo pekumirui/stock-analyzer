@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+from collections import Counter
 import re
 import unicodedata
 from dataclasses import dataclass, replace
@@ -13,18 +14,18 @@ from app.corpus import JST, Document, Source
 from app.corpus.plain import FOOTNOTE, squash
 from app.corpus.tanshin import SECTION
 from app.models import TdnetPdfDocument, XbrlDocument, XbrlFiling
-from app.xbrl.pdf._layout import Line, garbled_page_indexes, read_pages
+from app.xbrl.pdf import Page, garbled_page_indexes, read_pages
 
 EXTRACTOR = "tanshin-pdf-1"
 DOC_TYPES = ("annual", "quarterly")
 DISCLOSURE_NO = 14
 ATTACHMENT = re.compile(r"[○◯●■□◆◇・]?(添付資料の?)?目次")
-TOC_ENTRY = re.compile(r"[…‥・.･]{3,}\s*(?:[PpＰｐ][.．]?)?[\d\-－―‐−—\s]*$")
+TOC_ENTRY = re.compile(r"[…‥・.･·⋯]{3,}\s*(?:[PpＰｐ][.．]?)?[\d\-－―‐−—\s]*$")
 UNIT = re.compile(r"^[(（]\s*単位\s*[:：]?[^)）]*[)）]$")
 PARAGRAPH_HEAD = re.compile(
     r"^[①-⑳⑴-⒇❶-❿■□●○◆◇・※【〔\[＜<]"
-    r"|^[(（]\s*[0-9０-９a-zA-Zａ-ｚア-ンｱ-ﾝ一-十イロハニホヘト]{1,3}\s*[)）]"
-    r"|^[0-9０-９一-十]{1,2}[.．、](?![0-9０-９])"
+    r"|^[(（]\s*[0-9０-９a-zA-Zａ-ｚア-ンｱ-ﾝ一二三四五六七八九十イロハニホヘト]{1,3}\s*[)）]"
+    r"|^[0-9０-９一二三四五六七八九十]{1,2}[.．、](?![0-9０-９])"
     r"|^[(（][^)）]*[)）]$"
 )
 PAGE_NUMBER = re.compile(r"[-－―‐−—ー]*[(（]?[PpＰｐ]?[.．]?\d{1,4}[)）]?[-－―‐−—ー]*")
@@ -34,7 +35,7 @@ CELL_GAP = 2.0
 SPACE_GAP = 0.25
 FULL_LINE = 2.0
 INDENT = 0.5
-RIGHT_EDGE_QUANTILE = 0.9
+LONG_ROW = 20
 NARROW_BLOCK = 0.92
 SAME_EDGE = 0.3
 SUPERSCRIPT = 0.6
@@ -73,7 +74,11 @@ class _Box:
                 and row.x0 >= self.x0 - row.size and row.x1 <= self.x1 + row.size)
 
 
-def _row(line: Line) -> _Row | None:
+def _rows(page: Page) -> list[_Row]:
+    return [r for r in map(_row, page.lines) if r is not None]
+
+
+def _row(line) -> _Row | None:
     words = [w for w in line.words if w.text.strip()]
     if not words:
         return None
@@ -86,8 +91,10 @@ def _row(line: Line) -> _Row | None:
     size = max(w.size for w in words)
     text = "".join(parts).strip()
     table = widest > CELL_GAP * size or bool(TOC_ENTRY.search(text) or UNIT.match(text) or NUMBERS.fullmatch(_compact(text)))
-    head = words[0].text[0].isspace() or bool(PARAGRAPH_HEAD.match(text))
-    return _Row(text, words[0].x0, words[-1].x1, line.base, size, table, head)
+    first = words[0].text
+    lead = first[:len(first) - len(first.lstrip())]
+    x0 = words[0].x0 + sum(1.0 if ch == "　" else 0.5 for ch in lead) * words[0].size
+    return _Row(text, x0, words[-1].x1, line.base, size, table, bool(PARAGRAPH_HEAD.match(text)))
 
 
 def _boxes(svg: str) -> list[_Box]:
@@ -157,8 +164,8 @@ def _drop_superscripts(rows: list[_Row]) -> list[_Row]:
 
 
 def _right_edge(rows: list[_Row]) -> float:
-    ends = sorted(r.x1 for r in rows if not r.table)
-    return ends[int(RIGHT_EDGE_QUANTILE * (len(ends) - 1))] if ends else 0.0
+    ends = Counter(round(r.x1) for r in rows if not r.table and len(r.text) >= LONG_ROW)
+    return float(ends.most_common(1)[0][0]) if ends else 0.0
 
 
 def _paragraphs(rows: list[_Row]) -> list[str]:
@@ -199,7 +206,7 @@ def _attachment(rows: list[_Row]) -> list[_Row]:
 def text(raw_html: str) -> str:
     read = read_pages(raw_html)
     garbled = set(garbled_page_indexes(read))
-    pages = [_mark_tables([r for r in map(_row, page.lines) if r is not None], _boxes(svg))
+    pages = [_mark_tables(_rows(page), _boxes(svg))
              for page, svg in zip(read, _SVG.findall(raw_html)) if page.index not in garbled]
     paras = _paragraphs(_mark_labels(_drop_superscripts(_attachment(_strip_bands(pages)))))
     return "\n".join(p for p in paras if p and not FOOTNOTE.match(p))

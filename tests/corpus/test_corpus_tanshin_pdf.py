@@ -50,6 +50,20 @@ def test_svg1_text_starts_at_the_attachment_and_drops_furniture_and_tables() -> 
     assert not any(tanshin_pdf.NUMBERS.fullmatch(re.sub(r"\s+", "", ln)) for ln in lines)
 
 
+def test_lines_indented_with_spaces_join_into_one_paragraph() -> None:
+    lines = tanshin_pdf.text(_html(GOLDEN / "20260406599085.html.gz")).split("\n")
+
+    assert lines[3].startswith("当第１四半期連結累計期間における当社グループの経営環境は、各国の政策動向や地政学リスクのさらなる高まりに")
+    assert lines[3].endswith("継続的な需給環境のひっ迫などにより高水準で推移しました。")
+
+
+def test_middle_dot_toc_is_dropped_and_a_line_starting_with_kanji_continues() -> None:
+    lines = tanshin_pdf.text(_html(GOLDEN / "20220203579393.html.gz")).split("\n")
+
+    assert not any("···" in ln for ln in lines)
+    assert any(ln.endswith("資本剰余金が134,971百万円、自己株式が11,612百万円となっております。") for ln in lines)
+
+
 def test_a_notice_without_an_attachment_gives_no_text() -> None:
     assert tanshin_pdf.text(_html(FORECAST)) == ""
 
