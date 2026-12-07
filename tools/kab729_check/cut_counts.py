@@ -21,7 +21,7 @@ def tanshin(corp, code: str, as_of) -> set[str]:
 
 def main() -> None:
     con = pit.connect(DB)
-    corp = pit.connect(DATA / "corpus" / "corpus.db")
+    corp = pit.connect(DATA / "corpus" / "corpus.db", immutable=True)
     targets = pit.find_targets(con, pit.parse_as_of(FROM), until=pit.parse_as_of(UNTIL))
     totals = Counter()
     shapes = Counter()
