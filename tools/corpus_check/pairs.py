@@ -40,9 +40,8 @@ def main() -> int:
         ))}
     pdfs = db.scalars(select(TdnetPdfDocument.disclosure_no).where(
         TdnetPdfDocument.status == "ok", TdnetPdfDocument.disclosure_no.in_(list(zips)))).all()
-    pdf_filings = {f.doc_id for f in db.scalars(select(XbrlFiling).where(
-        XbrlFiling.source == "tdnet_pdf", XbrlFiling.doc_id.in_(pdfs), XbrlFiling.doc_type.in_(tanshin_pdf.DOC_TYPES)))}
-    print(f"ZIP {len(zips)} 通、同じ開示の PDF(ok) {len(pdfs)} 通、うち本決算・四半期 {len(pdf_filings)} 通")
+    pdf_filings = [no for no in pdfs if zips[no].doc_type in tanshin_pdf.DOC_TYPES]
+    print(f"ZIP {len(zips)} 通、同じ開示の PDF(ok) {len(pdfs)} 通、うち ZIP が本決算・四半期 {len(pdf_filings)} 通")
     presence = {name: collections.Counter() for name in SECTIONS}
     matched = collections.Counter()
     same = collections.Counter()
