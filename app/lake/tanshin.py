@@ -7,8 +7,7 @@ import pandas as pd
 from sqlalchemy.engine import Engine
 
 from app import corpus, lake
-from app.corpus import Entry, Source
-from app.corpus import tanshin as corpus_tanshin
+from app.corpus import LatestDocument, Source
 from app.lake.decisions import MODEL, Question, Score, question_set
 
 SOURCE = "tanshin_decisions"
@@ -52,8 +51,8 @@ QUESTION_SET = question_set(QUESTIONS)
 QUESTION_CHARS = sum(len(q.instructions) + sum(map(len, q.criteria)) for q in QUESTIONS)
 
 
-def pending(engine: Engine, done: set[str], *, since: date | None, limit: int) -> list[Entry]:
-    out = [e for e in corpus.latest(engine, Source.TDNET, corpus_tanshin.SECTION, since=since) if e.doc_id not in done]
+def pending(engine: Engine, done: set[str], *, since: date | None, limit: int) -> list[LatestDocument]:
+    out = [d for d in corpus.latest_documents(engine, Source.TDNET, since=since) if d.doc_id not in done]
     return out[:limit] if limit else out
 
 
@@ -63,7 +62,7 @@ def scored_keys(now: datetime, root: Path | None = None) -> set[str]:
     return set(mine["key"])
 
 
-def rows(doc: Entry, scores: dict[str, Score], scored_at: datetime) -> list[dict]:
+def rows(doc: LatestDocument, body: str, scores: dict[str, Score], scored_at: datetime) -> list[dict]:
     return [
         {
             "code": doc.code,
@@ -76,7 +75,7 @@ def rows(doc: Entry, scores: dict[str, Score], scored_at: datetime) -> list[dict
             "value": scores[q.key].value,
             "confidence": scores[q.key].confidence,
             "probabilities": list(scores[q.key].probabilities),
-            "input_sha256": doc.sha256,
+            "input_sha256": corpus.sha256(body),
         }
         for q in QUESTIONS
     ]

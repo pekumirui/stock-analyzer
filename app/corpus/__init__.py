@@ -249,6 +249,16 @@ class Entry:
 
 
 @dataclass(frozen=True)
+class LatestDocument:
+    source: Source
+    doc_id: str
+    code: str
+    doc_type: str
+    available_at: datetime
+    chars: int
+
+
+@dataclass(frozen=True)
 class Hit:
     source: Source
     doc_id: str
@@ -451,6 +461,27 @@ def document(doc_id: str, *, engine: Engine | None = None) -> list[Entry]:
     with engine.connect() as conn:
         return [Entry(r.id, Source(r.source), r.doc_id, r.code, r.doc_type, r.section, _aware(r.available_at),
                       r.chars, r.sha256, r.extractor) for r in conn.execute(q)]
+
+
+def latest_documents(engine: Engine, source: Source, *, since: date | None = None) -> list[LatestDocument]:
+    S = SectionRow
+    q = (select(S.doc_id, S.code, S.doc_type, S.available_at,
+                (func.sum(S.chars) + func.count() - 1).label("chars"))
+         .where(S.source == source.value, _latest())
+         .group_by(S.doc_id)
+         .order_by(S.available_at.desc(), func.max(S.id).desc()))
+    if since is not None:
+        q = q.where(S.available_at >= datetime.combine(since, datetime.min.time()))
+    with engine.connect() as conn:
+        return [LatestDocument(source, r.doc_id, r.code, r.doc_type, _aware(r.available_at), r.chars)
+                for r in conn.execute(q)]
+
+
+def document_text(engine: Engine, doc: LatestDocument) -> str:
+    S = SectionRow
+    q = select(S.text).where(S.source == doc.source.value, S.doc_id == doc.doc_id, _latest()).order_by(S.id)
+    with engine.connect() as conn:
+        return "\n".join(conn.scalars(q))
 
 
 def text_of(engine: Engine, entry: Entry) -> str:

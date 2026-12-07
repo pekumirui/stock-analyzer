@@ -113,3 +113,24 @@ def test_dry_run_counts_without_calling_the_api(corpus_path, tmp_path: Path, mon
     assert seen == [] and not any(dest.rglob("*.parquet"))
     out = capsys.readouterr().out
     assert "未採点 2 件" in out and f"文字 {len(TEXTS['T0']) + len(TEXTS['T1'])} " in out
+
+
+def test_a_document_split_into_sections_is_scored_once_as_its_sections_joined(corpus_path, tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    dest = tmp_path / "lake"
+    _run(corpus_path, dest, "--limit", "0")
+    engine = corpus.open_engine(corpus_path)
+    split = {"results": "値上げが進んだ", "outlook": "今後の見通し 強気"}
+    corpus.add(engine, Document(Source.TDNET, "T0", "11110", "quarterly", datetime(2026, 11, 10, 15, 0, tzinfo=JST),
+                                "split-2", split))
+    corpus.add(engine, Document(Source.TDNET, "T3", "44440", "quarterly", datetime(2026, 11, 11, 15, 0, tzinfo=JST),
+                                "split-2", {"results": "増収", "notes": "該当事項はありません。"}))
+    seen: list[dict] = []
+
+    _run(corpus_path, dest, "--limit", "0", seen=seen)
+
+    assert [s["input"] for s in seen] == ["増収\n該当事項はありません。", TEXTS["T1"]]
+    got = lake.read(tanshin.SOURCE, pd.Timestamp("2027-01-01", tz="UTC"), root=dest)
+    assert set(got.loc[got["key"] == "T3", "input_sha256"]) == {corpus.sha256("増収\n該当事項はありません。")}
+    (doc,) = [d for d in corpus.latest_documents(engine, Source.TDNET) if d.doc_id == "T0"]
+    assert doc.chars == len(TEXTS["T0"]) and corpus.document_text(engine, doc) == TEXTS["T0"]
