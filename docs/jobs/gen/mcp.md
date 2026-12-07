@@ -208,6 +208,7 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 | `statement` |  | earnings_tools.FS_STATEMENTS | 既定 BS |
 | `periods` |  | integer | 新しい方からの列数 1-{earnings_tools.FS_MAX_PERIODS}、既定 {earnings_tools.FS_DEFAULT_PERIODS} |
 | `consolidated` |  | boolean | false で個別。既定 true |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## segments
 
@@ -220,6 +221,7 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 | `code` | はい | string |  |
 | `period_end` |  | string | YYYY-MM-DD。既定はセグメントのある最新期 |
 | `years` |  | integer | 列数 1-{earnings_tools.SEG_MAX_YEARS}、既定 {earnings_tools.SEG_DEFAULT_YEARS} |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## xbrl_diff_summary
 
@@ -261,6 +263,7 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 | `code` | はい | string |  |
 | `disclosure_no` |  | string | earnings_day の disclosure_no。既定は最新の実績開示 |
 | `years` |  | integer | 1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS} |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## earnings_docs
 
@@ -337,7 +340,7 @@ VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用
 | `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name |
 | `since` |  | string | YYYY-MM-DD。開示日の下限 |
 | `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
-| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 | `limit` |  | integer | 1-{CORPUS_MAX_LIMIT}、既定 {CORPUS_DEFAULT_LIMIT} |
 
 ## corpus_read
@@ -352,6 +355,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 | `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name |
 | `offset` |  | integer | 読み始める字の位置。既定 0 |
 | `max_chars` |  | integer | 1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS} |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## briefing_search
 
@@ -366,7 +370,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 | `document_id` |  | string | 1 冊の中に絞るときの document_id |
 | `since` |  | string | YYYY-MM-DD。開示日の下限 |
 | `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
-| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 | `limit` |  | integer | 1-{BRIEFING_MAX_LIMIT}、既定 {BRIEFING_DEFAULT_LIMIT} |
 
 ## briefing_toc
@@ -381,7 +385,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 | `code` |  | string | 資料一覧を見るときの 4-5 character stock code |
 | `since` |  | string | YYYY-MM-DD。開示日の下限（code 指定時） |
 | `until` |  | string | YYYY-MM-DD。開示日の上限（code 指定時） |
-| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 | `limit` |  | integer | 1-{BRIEFING_TOC_MAX_LIMIT}、既定 {BRIEFING_TOC_DEFAULT_LIMIT} |
 
 ## briefing_page
@@ -394,7 +398,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 |---|---|---|---|
 | `document_id` | はい | string | briefing_search / briefing_toc の document_id |
 | `page` | はい | integer | ページ番号（1 始まり） |
-| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 | `include_image` |  | boolean | true で原本スライドの PNG 画像を併せて返す |
 | `dpi` |  | integer | include_image=true 時の解像度 ({BRIEFING_MIN_DPI}-{BRIEFING_MAX_DPI}、既定 {BRIEFING_DEFAULT_DPI}) |
 
@@ -407,6 +411,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `date` | はい | string | YYYY-MM-DD. Weekends/holidays use the previous ECB business day. |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 | `pair` |  | string | USD/JPY. Alternative to base+quote. |
 | `base` |  | string | ISO 4217, e.g. USD. Ignored if pair is set. |
 | `quote` |  | string | ISO 4217, e.g. JPY. Ignored if pair is set. |
@@ -426,6 +431,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 | `quote` |  | string | ISO 4217, e.g. JPY. Ignored if pair is set. |
 | `interval` |  | day / week / month | default day |
 | `lines` |  | integer | max rows, 1-500, default 500 |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## monthly_list
 
@@ -433,7 +439,9 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 
 月次表がある銘柄一覧。localhost:8000 の GET /api/v1/tables（nginx は通らない）。
 
-引数: なし
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## monthly_get
 
@@ -445,6 +453,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `year` | はい | integer | 4-digit calendar year |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## monthly_add_element
 

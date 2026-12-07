@@ -17,6 +17,7 @@ from ...monthly.ingest import (
     same_yoy_element, uncovered_yoy_number_twins,
 )
 from ...monthly.publications import PublicationError, parse_publication, record_manual, record_written
+from ...point_in_time import parse_as_of
 
 
 def publication_from_body(body: dict):
@@ -89,6 +90,22 @@ def _parse_year(year: str) -> int:
     if not isinstance(year, str) or not re.fullmatch(r"\d{4}", year):
         raise ApiError(400, "INVALID_PARAM", "year は西暦4桁の整数です。")
     return int(year)
+
+
+_AS_OF_RE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)?)?")
+
+
+def _parse_as_of(raw: str | None) -> datetime | None:
+    if raw is None or not raw.strip():
+        return None
+    try:
+        if not _AS_OF_RE.fullmatch(raw.strip()):
+            raise ValueError(raw)
+        return parse_as_of(raw)
+    except ValueError as exc:
+        raise ApiError(
+            400, "INVALID_PARAM", "as_of は YYYY-MM-DD か YYYY-MM-DDTHH:MM[:SS][+09:00] です。",
+        ) from exc
 
 
 def _parse_element(raw: Any) -> str:
@@ -197,9 +214,13 @@ def _parse_industry(raw: Any) -> str:
     return s
 
 
+def _table_not_found() -> ApiError:
+    return ApiError(404, "TABLE_NOT_FOUND", "銘柄×年度の表がありません。")
+
+
 def _require_any_monthly_table(db: Session, code: str) -> None:
     if db.query(MonthlyTable.code).filter(MonthlyTable.code == code).first() is None:
-        raise ApiError(404, "TABLE_NOT_FOUND", "銘柄×年度の表がありません。")
+        raise _table_not_found()
 
 
 def _touch_monthly_issuer(db: Session, code: str) -> None:
@@ -255,11 +276,13 @@ def _latest_yoy_by_kind(
     return {kind: value for kind, (_rank, value) in best.items()}
 
 
-def _new_flags(last_ingested_at: datetime | None) -> tuple[bool, bool]:
+def _new_flags(
+    last_ingested_at: datetime | None, *, as_of: datetime | None = None,
+) -> tuple[bool, bool]:
     if last_ingested_at is None:
         return False, False
     ingested = _as_jst_date(last_ingested_at)
-    today = _jst_today()
+    today = _jst_today() if as_of is None else as_of.date()
     is_new = 0 <= (today - ingested).days < MONTHLY_NEW_DAYS
     return is_new, ingested == today
 
@@ -267,7 +290,7 @@ def _new_flags(last_ingested_at: datetime | None) -> tuple[bool, bool]:
 def _get_table(db: Session, code: str, year: int) -> MonthlyTable:
     table = db.get(MonthlyTable, (code, year))
     if table is None:
-        raise ApiError(404, "TABLE_NOT_FOUND", "銘柄×年度の表がありません。")
+        raise _table_not_found()
     return table
 
 

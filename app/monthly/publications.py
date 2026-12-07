@@ -4,7 +4,10 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import String, exists, func, type_coerce
+
 from ..models import MonthlyPublication, MonthlyValue
+from ..point_in_time import visible_sql
 
 _JST = ZoneInfo("Asia/Tokyo")
 
@@ -309,7 +312,24 @@ def _publication_payload(row) -> dict:
     }
 
 
-def _visible_publication_rows(db, *, code: str | None = None, codes: list[str] | None = None):
+def readable_by(as_of: datetime):
+    p = MonthlyPublication
+    stamp = type_coerce(p.published_on, String) + " " + func.coalesce(p.published_time, "00:00:00")
+    return visible_sql(stamp, as_of)
+
+
+def month_readable_by(as_of: datetime):
+    p = MonthlyPublication
+    return (
+        exists()
+        .where(p.code == MonthlyValue.code, p.year == MonthlyValue.year, p.month == MonthlyValue.month,
+               readable_by(as_of))
+    )
+
+
+def _visible_publication_rows(
+    db, *, code: str | None = None, codes: list[str] | None = None, as_of: datetime | None = None,
+):
     q = db.query(
         MonthlyPublication.code,
         MonthlyPublication.year,
@@ -320,6 +340,8 @@ def _visible_publication_rows(db, *, code: str | None = None, codes: list[str] |
         MonthlyPublication.confidence.in_(_VISIBLE),
         MonthlyPublication.published_on.isnot(None),
     )
+    if as_of is not None:
+        q = q.filter(readable_by(as_of))
     if code is not None:
         q = q.filter(MonthlyPublication.code == code)
     elif codes is not None:
@@ -329,9 +351,11 @@ def _visible_publication_rows(db, *, code: str | None = None, codes: list[str] |
     return q.all()
 
 
-def latest_visible_publications(db, codes: list[str]) -> dict[str, dict]:
+def latest_visible_publications(
+    db, codes: list[str], *, as_of: datetime | None = None,
+) -> dict[str, dict]:
     best = {}
-    for row in _visible_publication_rows(db, codes=codes):
+    for row in _visible_publication_rows(db, codes=codes, as_of=as_of):
         prev = best.get(row.code)
         if prev is None or (row.year, row.month) > (prev.year, prev.month):
             best[row.code] = row

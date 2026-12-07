@@ -86,6 +86,11 @@ def make_getters(base_fn: Callable[[], str]) -> tuple[GetJson, GetText]:
     return get_json, get_text
 
 
+def as_of_param(args: dict[str, Any]) -> dict[str, str]:
+    raw = str(args.get("as_of") or "").strip()
+    return {"as_of": raw} if raw else {}
+
+
 def parse_date(raw: Any, label: str = "date", default: date | None = None) -> date:
     if raw is None or raw == "":
         if default is None:
@@ -392,6 +397,7 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
         if not DISCLOSURE_RE.fullmatch(str(no)):
             raise ValueError("disclosure_no must be alphanumeric")
         params["disclosure_no"] = str(no)
+    params.update(as_of_param(args))
     years = _clamp(args.get("years"), DEFAULT_DETAIL_YEARS, 1, MAX_DETAIL_YEARS, "years")
     d = get_json(f"/api/earnings/detail/{quote(code5, safe='')}", params or None, APP_TIMEOUT)
     notes = d.get("notes") or {}
@@ -667,6 +673,7 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
         raise ValueError("consolidated must be a boolean")
     d = get_json(f"/api/stock/{quote(code5, safe='')}/financials", {
         "statement": statement, "periods": periods, "consolidated": "true" if consolidated else "false",
+        **as_of_param(args),
     }, APP_TIMEOUT)
     code = d.get("code") or code5
     basis = d.get("basis") or ("連結" if consolidated else "個別")
@@ -733,7 +740,7 @@ def _seg_yoy(cur: float | None, prev: float | None) -> float | None:
 def tool_segments(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     want_end = parse_date(args["period_end"], "period_end") if args.get("period_end") not in (None, "") else None
     years = _clamp(args.get("years"), SEG_DEFAULT_YEARS, 1, SEG_MAX_YEARS, "years")
-    d = get_json(f"/api/stock/{quote(code5, safe='')}/segments", {"view": "quarterly", "periods": SEG_PERIODS}, APP_TIMEOUT)
+    d = get_json(f"/api/stock/{quote(code5, safe='')}/segments", {"view": "quarterly", "periods": SEG_PERIODS, **as_of_param(args)}, APP_TIMEOUT)
     periods = d.get("periods") or []
     if not periods:
         return f"{code4(code5)}: セグメントの値が無い（有報・半期報・短信の XBRL にセグメント注記が無い）"

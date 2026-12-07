@@ -75,23 +75,18 @@ def _element(items: dict, candidates: tuple[str, ...]) -> str | None:
 
 
 def parse_run(path: Path) -> dict:
-    events = [json.loads(line) for line in path.read_text().splitlines() if line.strip().startswith("{")]
+    events = [e for line in path.read_text().splitlines() if line.strip().startswith("{") and (e := _loads(line)) is not None]
     result = next((e for e in events if e.get("type") == "result"), {})
     text = result.get("result") or ""
     blocks = re.findall(r"```json\s*(\{.*?\})\s*```", text, re.S)
     forecast: dict = {}
     for raw in reversed(blocks):
-        obj = json.loads(raw)
+        obj = _loads(raw)
         if isinstance(obj, dict) and isinstance(obj.get("forecast"), dict):
             forecast = obj
             break
-    tool_uses = [
-        c
-        for e in events
-        if e.get("type") == "assistant"
-        for c in e["message"].get("content", [])
-        if c.get("type") == "tool_use"
-    ]
+    content = [c for e in events if e.get("type") == "assistant" for c in e["message"].get("content", [])]
+    tool_uses = [c for c in content if c.get("type") == "tool_use"]
     u = result.get("usage") or {}
     init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
     models = sorted(result.get("modelUsage") or {}) or [init.get("model") or "?"]
@@ -107,7 +102,18 @@ def parse_run(path: Path) -> dict:
         "reads": sorted({(c["input"].get("file_path") or "").split("/cond_")[-1].split("/", 1)[-1] for c in tool_uses if c["name"] == "Read"}),
         "mcp_calls": sum(1 for c in tool_uses if c["name"].startswith("mcp__")),
         "denials": result.get("permission_denials") or [],
+        "thinking": "\n\n".join(c["thinking"] for c in content if c.get("type") == "thinking" and c.get("thinking")),
+        "has_result": bool(result),
+        "is_error": bool(result.get("is_error")),
+        "cost_usd": result.get("total_cost_usd"),
     }
+
+
+def _loads(line: str) -> dict | None:
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError:
+        return None
 
 
 def _pct(pred: float | None, actual: float) -> float | None:

@@ -166,6 +166,7 @@ flowchart LR
 | `date` | query | string |  |  |
 | `disclosure_no` | query | string |  |  |
 | `rev_source` | query | string（`^(jquants\|xbrl)$`） |  |  |
+| `as_of` | query | string |  |  |
 
 ### GET /api/stock/{code}/decks
 
@@ -227,6 +228,7 @@ flowchart LR
 | `statement` | query | string（`^(BS\|PL\|CF)$`） |  | `BS` |
 | `periods` | query | integer |  | `8` |
 | `consolidated` | query | string（`^(auto\|true\|false)$`） |  | `auto` |
+| `as_of` | query | string |  |  |
 
 ### GET /api/stock/{code}/holders
 
@@ -256,6 +258,7 @@ flowchart LR
 | `code` | path | string | ○ |  |
 | `view` | query | string（`^(annual\|quarterly)$`） |  | `annual` |
 | `periods` | query | integer |  | `8` |
+| `as_of` | query | string |  |  |
 
 ### GET /api/stocks/search
 

@@ -15,11 +15,13 @@ from ..market.analytics import (FOREIGN_UNKNOWN, ORDER, METRIC_KEYS, PL_KEYS, at
                         align_eps, disclosure_state, earnings_detail as build_earnings_detail, split_factors)
 from ..market.earnings_schedule import ActualMonth, Announced, DayKind, FQName, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
+from ..point_in_time import visible
 from ..market.revisions import jquants_points
 from ..response_cache import ResponseCache
 from ..revisions import revision_rows
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.revisions import xbrl_points
+from .monthly._common import _parse_as_of
 from .shape import Shape, one_of
 
 
@@ -466,38 +468,51 @@ def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
     return _day_cache.response(request, (day, today_d), build)
 
 
+def _newest(q, as_of: datetime | None) -> Statement | None:
+    if as_of is None:
+        return q.first()
+    return next((s for s in q if visible(as_of, s.disclosed_date, s.disclosed_time)), None)
+
+
 @router.get("/earnings/detail/{code}", response_model=EarningsDetail,
             response_model_exclude_unset=True)
 def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
                     disclosure_no: str | None = None,
                     rev_source: str | None = Query(None, pattern=r"^(jquants|xbrl)$"),
+                    as_of: str | None = None,
                     db: Session = Depends(get_session)):
     """累計テーブル・3か月決算テーブル・修正履歴。
 
     修正履歴のデータ源は既定が `EARNINGS_PARAMS["revision_source"]`。`rev_source` で上書きする。
 
     同一銘柄が同じ日に複数開示する日があるため、一覧からは disclosure_no で一意に引く。
+
+    `as_of`（JST）を渡すと、その時刻までに読めた開示と XBRL だけで組む。
     """
+    cut = _parse_as_of(as_of)
     stmt = None
     if disclosure_no:
         stmt = db.get(Statement, disclosure_no)
-        if stmt is not None and stmt.code != code:
+        if stmt is not None and (stmt.code != code or not visible(cut, stmt.disclosed_date, stmt.disclosed_time)):
             stmt = None
     if stmt is None:
         q = db.query(Statement).filter(Statement.code == code, _ACTUAL_DOC)
+        if cut is not None:
+            q = q.filter(Statement.disclosed_date <= cut.date())
         if date_:
             day = _pd(date_)
-            stmt = (q.filter(Statement.disclosed_date == day, Statement.is_revision.isnot(True))
-                    .order_by(*NEWEST_IN_A_DAY).first())
+            stmt = _newest(q.filter(Statement.disclosed_date == day, Statement.is_revision.isnot(True))
+                           .order_by(*NEWEST_IN_A_DAY), cut)
             q = q.filter(Statement.disclosed_date <= day)
         if stmt is None:
-            stmt = q.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY).first()
+            stmt = _newest(q.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY), cut)
     if stmt is None:
         raise HTTPException(404, "no statement")
 
     stock = db.get(Stock, code)
     src = rev_source or EP["revision_source"]
-    points = xbrl_points(db, code, stmt.disclosed_date) if src == "xbrl" else jquants_points(db, stmt)
+    points = (xbrl_points(db, code, stmt.disclosed_date, as_of=cut) if src == "xbrl"
+              else jquants_points(db, stmt, as_of=cut))
     return {
         "code": code, "name": stock.name if stock else code,
         "disclosure_no": stmt.disclosure_no,
@@ -506,7 +521,7 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
         "period": stmt.type_of_period,
         "fiscal_year_end": stmt.fiscal_year_end.isoformat() if stmt.fiscal_year_end else None,
         "unit": "yen", "metrics": list(METRIC_KEYS),
-        **build_earnings_detail(db, stmt),
+        **build_earnings_detail(db, stmt, as_of=cut),
         "revisions": revision_rows(points, EP["revision_history_years"]),
         "revision_source": src,
     }

@@ -16,6 +16,7 @@ from sqlalchemy.orm import aliased, declarative_base
 
 from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_engine
 from app.models import JstDateTime, UtcDateTime, _one_of
+from app.point_in_time import visible_sql
 from app.share_paths import share_path
 
 JST = timezone(timedelta(hours=9))
@@ -455,10 +456,12 @@ def latest(engine: Engine, source: Source, section: str, *, since: date | None =
                       r.chars, r.sha256, r.extractor) for r in conn.execute(q)]
 
 
-def document(doc_id: str, *, engine: Engine | None = None) -> list[Entry]:
+def document(doc_id: str, *, as_of: datetime | None = None, engine: Engine | None = None) -> list[Entry]:
     S = SectionRow
     q = (select(S.id, S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.chars, S.sha256, S.extractor)
          .where(S.doc_id == doc_id, _latest()).order_by(S.id))
+    if as_of is not None:
+        q = q.where(visible_sql(S.available_at, _jst_naive(as_of)))
     engine = engine or read_engine()
     with engine.connect() as conn:
         return [Entry(r.id, Source(r.source), r.doc_id, r.code, r.doc_type, r.section, _aware(r.available_at),
@@ -522,7 +525,7 @@ def search(query: str, *, code: str | None = None, section: str | None = None, s
     if until is not None:
         conds.append(S.available_at < datetime.combine(until + timedelta(days=1), datetime.min.time()))
     if as_of is not None:
-        conds.append(S.available_at <= _jst_naive(as_of))
+        conds.append(visible_sql(S.available_at, _jst_naive(as_of)))
     q = (select(S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.text)
          .where(and_(*conds)).order_by(S.available_at.desc(), S.id.desc()).limit(limit))
     engine = engine or read_engine()

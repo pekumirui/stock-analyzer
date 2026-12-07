@@ -15,7 +15,7 @@ REBUILD = "python -m tools.lint.no_comments --write"
 
 VENDOR = ("app/xbrlp/", "app/edinet_wrapper/", "static/vendor/")
 SKIPPED = frozenset({
-    ".md", ".mdc", ".json", ".yml", ".yaml", ".toml", ".txt", ".csv", ".tsv", ".html", ".xml", ".xsd",
+    ".md", ".mdc", ".json", ".jsonl", ".yml", ".yaml", ".toml", ".txt", ".csv", ".tsv", ".html", ".xml", ".xsd",
     ".gz", ".zip", ".png", ".svg", ".xlsx", ".xls", ".service", ".timer", ".conf", ".nft", ".lua",
     ".rhai", ".sql", ".ps1", ".example", ".gitkeep", ".gitignore", ".gitattributes", "",
 })

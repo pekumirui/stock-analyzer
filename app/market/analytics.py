@@ -20,6 +20,7 @@ from .withdrawals import Withdrawn, withdrawn_items
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.normalize import MappingBook, actuals_of_period, mapping_book
 from ..share_paths import share_path
+from ..point_in_time import visible
 
 
 def rs_universe_codes(db: Session) -> set[str] | None:
@@ -642,14 +643,15 @@ def is_quarter_flash_revision(s) -> bool:
 
 
 def statement_history(db: Session, code: str, upto: date, days: int,
-                      with_raw_json: bool = False) -> list[Statement]:
+                      with_raw_json: bool = False, as_of: datetime | None = None) -> list[Statement]:
     since = upto - timedelta(days=days)
     query = db.query(Statement) if with_raw_json else db.query(Statement).options(defer(Statement.raw_json))
-    hist = (query
-            .filter(Statement.code == code,
-                    Statement.disclosed_date <= upto,
-                    Statement.disclosed_date >= since)
-            .order_by(Statement.disclosed_date, Statement.disclosure_no).all())
+    hist = [s for s in (query
+                        .filter(Statement.code == code,
+                                Statement.disclosed_date <= upto,
+                                Statement.disclosed_date >= since)
+                        .order_by(Statement.disclosed_date, Statement.disclosure_no).all())
+            if visible(as_of, s.disclosed_date, s.disclosed_time)]
     align_eps(hist, split_factors(db, [code], since, upto).get(code, []), upto)
     return hist
 
@@ -897,12 +899,15 @@ def irregular_years(years: list[tuple[date, date]]) -> list[tuple[date, date]]:
             if alone(i) and (len(neighbours(i)) == 2 or not alone(neighbours(i)[0]))]
 
 
-def company_irregular_years(db: Session, code: str) -> list[tuple[date, date]]:
-    rows = (db.query(Statement.fiscal_year_start, Statement.fiscal_year_end)
-            .filter(Statement.code == code, Statement.type_of_document.contains("FinancialStatements"),
-                    Statement.fiscal_year_start.isnot(None), Statement.fiscal_year_end.isnot(None))
-            .order_by(Statement.disclosed_date, Statement.disclosure_no).all())
-    return irregular_years([(start, end) for start, end in rows])
+def company_irregular_years(db: Session, code: str, as_of: datetime | None = None) -> list[tuple[date, date]]:
+    q = (db.query(Statement.fiscal_year_start, Statement.fiscal_year_end,
+                  Statement.disclosed_date, Statement.disclosed_time)
+         .filter(Statement.code == code, Statement.type_of_document.contains("FinancialStatements"),
+                 Statement.fiscal_year_start.isnot(None), Statement.fiscal_year_end.isnot(None)))
+    if as_of is not None:
+        q = q.filter(Statement.disclosed_date <= as_of.date())
+    rows = q.order_by(Statement.disclosed_date, Statement.disclosure_no).all()
+    return irregular_years([(start, end) for start, end, day, clock in rows if visible(as_of, day, clock)])
 
 
 STANDARD_OF_DOCUMENT = (("_IFRS", "IFRS"), ("_US", "USGAAP"), ("_JP", "JPGAAP"), ("_REIT", "JPGAAP"))
@@ -925,7 +930,7 @@ def standard_switched(prev: Statement, s: Statement) -> bool:
     return None not in (before, after) and before != after
 
 
-def attach_standards(db: Session, stmts) -> None:
+def attach_standards(db: Session, stmts, as_of: datetime | None = None) -> None:
     targets = [s for s in stmts if s.period_end and "FinancialStatements" in (s.type_of_document or "")]
     if not targets:
         return
@@ -935,7 +940,7 @@ def attach_standards(db: Session, stmts) -> None:
     nos = sorted({s.disclosure_no for s in targets if s.disclosure_no})
     marks = lambda n: ", ".join("?" * n) or "NULL"
     rows = db.connection().exec_driver_sql(
-        "SELECT code, doc_id, fiscal_year_end, accounting_standard FROM xbrl_filings"
+        "SELECT code, doc_id, fiscal_year_end, accounting_standard, submitted_at FROM xbrl_filings"
         f" WHERE code IN ({marks(len(codes))}) AND parse_status = 'parsed'"
         " AND accounting_standard IS NOT NULL AND fiscal_year_end IS NOT NULL"
         f" AND (code IN ({marks(len(foreign))}) OR fiscal_year_end IN ({marks(len(ends))})"
@@ -945,7 +950,9 @@ def attach_standards(db: Session, stmts) -> None:
     by_doc = defaultdict(list)
     by_end = defaultdict(list)
     day_of: dict[str, date] = {}
-    for code, doc_id, fye, standard in rows:
+    for code, doc_id, fye, standard, submitted_at in rows:
+        if not visible(as_of, submitted_at):
+            continue
         f = (doc_id[-14:], day_of.get(fye) or day_of.setdefault(fye, date.fromisoformat(fye)), standard)
         filings[code].append(f)
         by_doc[(code, f[0])].append(f)
@@ -984,7 +991,7 @@ def _split_between(splits: list[tuple[date, float]], after: date, upto: date) ->
     return f
 
 
-def attach_restated(db: Session, stmts, upto: date) -> None:
+def attach_restated(db: Session, stmts, upto: date, as_of: datetime | None = None) -> None:
     targets = [s for s in stmts if s.period_end and s.disclosed_date and is_actual(s)
                and accounting_standard(s) in NAMED_STANDARDS]
     if not targets:
@@ -1007,6 +1014,7 @@ def attach_restated(db: Session, stmts, upto: date) -> None:
         next_end = shift_year(s.period_end, 1)
         later[s.disclosure_no] = [f for f in filings[s.code] if f.accounting_standard != standard
                                   and s.disclosed_date <= f.submitted_at.date() <= upto
+                                  and visible(as_of, f.submitted_at)
                                   and abs((f.fiscal_year_end - next_end).days) <= SAME_SPAN_TOL_DAYS]
     if not any(later.values()):
         return
@@ -1257,15 +1265,15 @@ def half_forecast_status(stmt: Statement, cum: list[dict]) -> str | None:
     return "fy_only" if any(r["kind"] == "forecast_fy" for r in cum) else "none"
 
 
-def earnings_detail(db: Session, stmt: Statement) -> dict:
+def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None) -> dict:
     tol = EP["fy_match_tol_days"]
     hist = statement_history(db, stmt.code, stmt.disclosed_date,
-                             366 * (EP["cum_history_years"] + 1))
-    attach_gross_profit(db, hist if stmt in hist else [*hist, stmt])
-    attach_standards(db, hist if stmt in hist else [*hist, stmt])
-    attach_restated(db, hist if stmt in hist else [*hist, stmt], stmt.disclosed_date)
+                             366 * (EP["cum_history_years"] + 1), as_of=as_of)
+    attach_gross_profit(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
+    attach_standards(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
+    attach_restated(db, hist if stmt in hist else [*hist, stmt], stmt.disclosed_date, as_of=as_of)
     stmt = current_statement(hist, stmt)
-    odd = frozenset(end for _, end in company_irregular_years(db, stmt.code))
+    odd = frozenset(end for _, end in company_irregular_years(db, stmt.code, as_of=as_of))
     cum = cumulative_rows(hist, stmt, EP["cum_history_years"], tol, odd)
     qtr = quarterly_rows(hist, stmt, EP["single_history_quarters"], tol, odd)
     return {

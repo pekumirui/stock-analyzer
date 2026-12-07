@@ -973,6 +973,7 @@
    "domain": "monthly",
    "rw": {
     "monthly_elements": "R",
+    "monthly_publications": "R",
     "monthly_tables": "R",
     "monthly_values": "R"
    },

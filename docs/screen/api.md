@@ -13,6 +13,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 会計基準を変えた銘柄の過去の期は、後の書類の前年同期欄で新しい基準に組み直して返す（KAB-654）。
 - 同じ期の 2 本目の短信（訂正）を開くと、変わっていない空欄の実績と予想を元の値で埋める（KAB-576）。
 - `forecast_revision` は、同じ年度の直前の予想から `±0.1%` 以上動いたときだけ `up`・`down` を返す。
+- `GET /api/earnings/detail/{code}` の `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`、オフセット無しは JST、日付だけは 0:00）を渡すと、その時刻までに読めた開示と XBRL だけで組んだ応答を返す（KAB-732）。読めた時刻の規則は `app/point_in_time.py`（時刻の無い開示はその日の 23:59:59 から読める）。まだ読めない `disclosure_no` は、無い番号と同じく最新の開示に落ちる。形が違えば、月次・財務 3 表・セグメントの `as_of` と同じ `400 INVALID_PARAM`（`app/api/monthly/_common.py` の `_parse_as_of`）。`as_of` が無いか空なら応答は前と同じ。
 
 ## 財務 3 表
 
@@ -21,6 +22,14 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## 月次の公表日
 
 - 書き込みで渡した `publication` は、値を載せた一番新しい月が初めて値を持つときだけ、その月の公表日になる。ほかに初めて値が付いた月は `unknown` / `carried_history` にする。`publication` が無ければ新しい月は `unknown` にする。
+
+## 月次の時点指定（`as_of`）
+
+- `GET /api/v1/tables` と `/{code}/{year}` は `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`。時差が無ければ JST）を受け取り、その時点で読めた月だけで答える（KAB-732）。時計の規則は `app/point_in_time.py`。読めない値は `400 INVALID_PARAM`。
+- 月が見えるのは、`monthly_publications` の行があり、`published_on` があり、`published_on` + `published_time` が `as_of` 以前のときだけである。時刻が無い（または `00:00:00`）月はその日の 23:59:59 から見える。`unknown` の月と行の無い月は、どの `as_of` でも見えない。
+- `/{code}/{year}`: 見えない月の値は `null`、見える値が 1 つも無い要素は出さない、自動ツリーも見える値だけで組む。見える月が 1 つも無い年は、表が無いときと同じ `404 TABLE_NOT_FOUND` にする。
+- `/tables`: 見える月の無い年と銘柄は出さない。`all_store_yoy` / `existing_store_yoy` は見える最新の月、`latest_publication` は `as_of` までに読めた公表から選ぶ。`last_ingested_at` が `as_of` より後なら `null` にし、`is_new` / `ingested_today` は `as_of` の日付で数える。プロセスのキャッシュは読みも書きもしない。
+- `as_of` を省くと、これまでと同じ応答を返す。
 
 ## エラー
 

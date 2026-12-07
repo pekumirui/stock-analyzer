@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
@@ -64,7 +64,7 @@ def statement_points(hist: list[Statement], withdrawn: Withdrawn = withdrawn_ite
     return points
 
 
-def jquants_points(db: Session, stmt: Statement) -> list[RevisionPoint]:
+def jquants_points(db: Session, stmt: Statement, as_of: datetime | None = None) -> list[RevisionPoint]:
     hist = statement_history(db, stmt.code, stmt.disclosed_date,
-                             366 * (EP["revision_history_years"] + 1), with_raw_json=True)
+                             366 * (EP["revision_history_years"] + 1), with_raw_json=True, as_of=as_of)
     return statement_points(hist)

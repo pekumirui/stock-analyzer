@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.point_in_time import visible
 from app.config import XBRL_PDF_SEGMENT_LABEL_FIXES_PATH, XBRL_SEGMENT_LABEL_FIXES_PATH
 from app.models import (
     Stock,
@@ -247,8 +248,8 @@ def _value(got: dict[int, Any], i: int | None) -> float | None:
     return float(got[i].value) if i is not None and i in got else None
 
 
-def _segment_rows(db: Session, code5: str, consolidated: bool) -> list[Any]:
-    return (
+def _segment_rows(db: Session, code5: str, consolidated: bool, as_of: datetime | None = None) -> list[Any]:
+    rows = (
         db.query(
             XbrlSegment.filing_id, XbrlSegment.period_type, XbrlSegment.period_start, XbrlSegment.period_end,
             XbrlSegment.member, XbrlSegment.member_label_ja, XbrlSegment.value,
@@ -264,6 +265,7 @@ def _segment_rows(db: Session, code5: str, consolidated: bool) -> list[Any]:
         .order_by(XbrlSegment.source_fact_id.is_(None), XbrlSegment.source_fact_id)
         .all()
     )
+    return [r for r in rows if visible(as_of, r.submitted_at)]
 
 
 def _columns(rows: list[Any], view: str) -> tuple[list[Period], dict[Period, Any]]:
@@ -309,9 +311,18 @@ def _period_dict(p: Period, r: Any) -> dict[str, Any]:
     }
 
 
-def segment_table(db: Session, code5: str, view: str, periods: int) -> dict[str, Any]:
+def _basis(db: Session, code5: str, as_of: datetime | None) -> bool | None:
+    if as_of is None:
+        return db.query(func.max(XbrlSegment.is_consolidated)).filter(XbrlSegment.code == code5).scalar()
+    seen = (db.query(XbrlSegment.is_consolidated, XbrlFiling.submitted_at)
+            .join(XbrlFiling, XbrlFiling.id == XbrlSegment.filing_id)
+            .filter(XbrlSegment.code == code5).distinct().all())
+    return max((bool(c) for c, at in seen if visible(as_of, at)), default=None)
+
+
+def segment_table(db: Session, code5: str, view: str, periods: int, as_of: datetime | None = None) -> dict[str, Any]:
     stock = db.get(Stock, code5)
-    basis = db.query(func.max(XbrlSegment.is_consolidated)).filter(XbrlSegment.code == code5).scalar()
+    basis = _basis(db, code5, as_of)
     out: dict[str, Any] = {
         "code": code5, "name": stock.name if stock else None, "view": view,
         "consolidated": basis is None or bool(basis), "other_view_available": False,
@@ -319,7 +330,7 @@ def segment_table(db: Session, code5: str, view: str, periods: int) -> dict[str,
     }
     if basis is None:
         return out
-    rows = _segment_rows(db, code5, bool(basis))
+    rows = _segment_rows(db, code5, bool(basis), as_of)
     cols, chosen = _columns(rows, view)
     out["other_view_available"] = bool(_columns(rows, next(v for v in SEGMENT_VIEWS if v != view))[0])
     names = _member_names(code5, rows)

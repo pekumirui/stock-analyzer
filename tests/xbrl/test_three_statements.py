@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from sqlalchemy import text
@@ -523,10 +523,10 @@ def _seeded(_fresh_db_per_file):
 
 
 def runs(code: str = CODE, statement: str = "BS", periods: int = fst.DEFAULT_PERIODS,
-         consolidated: bool | None = True) -> fst.StatementRuns:
+         consolidated: bool | None = True, as_of: datetime | None = None) -> fst.StatementRuns:
     db = SessionLocal()
     try:
-        return fst.statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated)
+        return fst.statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated, as_of=as_of)
     finally:
         db.close()
 
@@ -549,8 +549,8 @@ def _run_table(visible: list[fst.Column], names: dict[str, str]) -> dict:
 
 
 def table(code: str = CODE, statement: str = "BS", periods: int = fst.DEFAULT_PERIODS,
-          consolidated: bool | None = True) -> dict:
-    found = runs(code, statement, periods, consolidated)
+          consolidated: bool | None = True, as_of: datetime | None = None) -> dict:
+    found = runs(code, statement, periods, consolidated, as_of)
     tables = [_run_table(visible, found.labels) for _, visible in found.runs] or [{"periods": [], "rows": []}]
     return {**tables[-1], "consolidated": found.consolidated, "earlier": tables[-2::-1]}
 
@@ -809,6 +809,14 @@ def test_partial_amendments_revise_the_original_pdf() -> None:
         "pdf:資産合計": 23 * M,
     }
     assert value(table(AMENDED, statement="PL"), "pdf:売上高", "25.06") == 100 * M
+
+
+@pytest.mark.parametrize(("as_of", "receivables", "assets"), [
+    ("2025-09-10T14:59", 5, 21), ("2025-09-10T15:00", 6, 22), ("2025-10-01T14:59", 6, 22), ("2025-10-01T15:00", 6, 23),
+])
+def test_an_amendment_revises_the_original_only_once_it_is_out(as_of: str, receivables: int, assets: int) -> None:
+    got = rows(table(AMENDED, as_of=datetime.fromisoformat(as_of)))
+    assert (got["pdf:売掛金"]["cells"][0]["value"], got["pdf:資産合計"]["cells"][0]["value"]) == (receivables * M, assets * M)
 
 
 def test_full_reissue_stays_the_base() -> None:

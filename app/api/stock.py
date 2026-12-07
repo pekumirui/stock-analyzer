@@ -3,7 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -29,7 +29,7 @@ from ..xbrl.regions import region_table
 from ..xbrl.segments import segment_table
 from ..xbrl.three_statements import DEFAULT_PERIODS, MAX_PERIODS, financial_table
 from .earnings import NEWEST_IN_A_DAY
-from .monthly._common import ApiError, _parse_code
+from .monthly._common import ApiError, _parse_as_of, _parse_code
 from .shape import Shape, one_of
 
 router = APIRouter()
@@ -574,32 +574,36 @@ _financials_cache = ResponseCache(max_entries=256)
 def stock_financials(request: Request, code: str, statement: str = Query("BS", pattern=r"^(BS|PL|CF)$"),
                      periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                      consolidated: str = Query("auto", pattern=r"^(auto|true|false)$"),
+                     as_of: str | None = None,
                      db: Session = Depends(get_session)):
     code5 = _parse_code(code)
+    cut = _parse_as_of(as_of)
 
     def build() -> bytes:
         stock = db.get(Stock, code5)
         if stock is None:
             raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
         basis = None if consolidated == "auto" else consolidated == "true"
-        table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis)
-        odd = company_irregular_years(db, code5)
+        table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis, as_of=cut)
+        odd = company_irregular_years(db, code5, as_of=cut)
         for t in (table, *table["earlier"]):
             t["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
                             for p in t["periods"]]
         return JSONResponse(jsonable_encoder({"code": stock.code, "name": stock.name, **table})).body
 
-    return _financials_cache.response(request, (code5, statement, periods, consolidated), build)
+    return _financials_cache.response(request, (code5, statement, periods, consolidated, cut), build)
 
 
 @router.get("/stock/{code}/segments", response_model=StockSegments, response_model_exclude_unset=True)
 def stock_segments(code: str, view: str = Query("annual", pattern=r"^(annual|quarterly)$"),
                    periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
+                   as_of: str | None = None,
                    db: Session = Depends(get_session)):
     code5 = _parse_code(code)
+    cut = _parse_as_of(as_of)
     if db.get(Stock, code5) is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
-    return _with_irregular(db, segment_table(db, code5, view, periods))
+    return _with_irregular(db, segment_table(db, code5, view, periods, as_of=cut), as_of=cut)
 
 
 @router.get("/stock/{code}/regions", response_model=StockRegions, response_model_exclude_unset=True)
@@ -611,8 +615,8 @@ def stock_regions(code: str, periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_
     return _with_irregular(db, region_table(db, code5, periods))
 
 
-def _with_irregular(db: Session, table: dict) -> dict:
-    odd = company_irregular_years(db, table["code"])
+def _with_irregular(db: Session, table: dict, as_of: datetime | None = None) -> dict:
+    odd = company_irregular_years(db, table["code"], as_of=as_of)
     table["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
                         for p in table["periods"]]
     return table
