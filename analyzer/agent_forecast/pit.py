@@ -4,13 +4,16 @@ import json
 import re
 import shutil
 import sqlite3
+import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-JST = timezone(timedelta(hours=9))
-END_OF_DAY = time(23, 59, 59)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from app.point_in_time import parse_as_of, readable_on  # noqa: E402
+
 REPORT_DOC_TYPES = ("annual", "quarterly", "semiannual")
 TANSHIN_SOURCES = ("tdnet", "tdnet_pdf")
 PERIOD_TYPES = ("Q1", "Q2", "Q3", "FY")
@@ -30,24 +33,6 @@ FORECAST_KEYS = {
     "current": {"net_sales": "FSales", "operating_profit": "FOP", "ordinary_profit": "FOdP", "profit": "FNP", "eps": "FEPS"},
     "next": {"net_sales": "NxFSales", "operating_profit": "NxFOP", "ordinary_profit": "NxFOdP", "profit": "NxFNp", "eps": "NxFEPS"},
 }
-
-
-def parse_as_of(raw: str | datetime) -> datetime:
-    dt = raw if isinstance(raw, datetime) else datetime.fromisoformat(str(raw).strip())
-    if dt.tzinfo is not None:
-        dt = dt.astimezone(JST).replace(tzinfo=None)
-    return dt
-
-
-def readable_on(day: object, clock: object = None) -> datetime | None:
-    if day in (None, ""):
-        return None
-    text = str(day).strip().replace("T", " ")
-    d = date.fromisoformat(text[:10])
-    hhmmss = (str(clock).strip() if clock else text[11:19]) or ""
-    if not hhmmss or hhmmss == "00:00:00":
-        return datetime.combine(d, END_OF_DAY)
-    return datetime.combine(d, time.fromisoformat(hhmmss))
 
 
 @dataclass(frozen=True)
