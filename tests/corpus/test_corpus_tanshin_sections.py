@@ -7,11 +7,13 @@ from pathlib import Path
 import pytest
 
 from app.corpus import tanshin_pdf
+from app.corpus.plain import prose
 from app.corpus.tanshin_sections import (
     HEADINGS, NOTE_HEADINGS, PROSE, SECTIONS, STATEMENTS, TOP_LEVEL_HEADINGS, Drop, lines, split,
 )
 
 GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "corpus" / "tanshin_pdf"
+ZIP_GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "corpus" / "tanshin_zip"
 MARKERS = ("１．", "（１）", "(1)", "①", "【", "")
 
 
@@ -141,6 +143,41 @@ def test_pdf_text_of_real_tanshin_is_split_and_loses_nothing(no: str, sections: 
     text = _pdf(no)
 
     assert list(split(text)) == sections
+    _nothing_lost(text)
+
+
+def _zip(doc_id: str) -> str:
+    return prose(gzip.decompress((ZIP_GOLDEN / f"{doc_id}.qualitative.htm.gz").read_bytes()).decode("utf-8-sig"))
+
+
+def test_zip_html_of_a_real_annual_is_split_into_every_section() -> None:
+    text = _zip("081220261113579695")
+
+    parts = split(text)
+
+    assert list(parts) == ["results", "financial_position", "outlook", "dividend", "other", "notes"]
+    assert parts["financial_position"].startswith("（２）当期の財政状態の概況\n（資産）")
+    assert "（３）当期のキャッシュ・フローの概況" in parts["financial_position"]
+    assert parts["dividend"].startswith("（５）利益配分に関する基本方針及び当期・次期の配当\n")
+    assert parts["other"].startswith("２．会計基準の選択に関する基本的な考え方\n")
+    assert parts["notes"].startswith("３．連結財務諸表及び主な注記\n（５）連結財務諸表に関する注記事項\n")
+    assert "（表示方法の変更に関する注記）\n（連結損益計算書）\n前連結会計年度において" in parts["notes"]
+    assert not any("連結株主資本等変動計算書" in body for body in parts.values())
+    _nothing_lost(text)
+
+
+def test_zip_html_of_a_real_quarterly_is_split_and_drops_the_empty_statements() -> None:
+    text = _zip("081220261203591593")
+
+    parts = split(text)
+
+    assert list(parts) == ["results", "financial_position", "outlook", "notes"]
+    assert parts["outlook"].startswith("（３）連結業績予想などの将来予測情報に関する説明\n")
+    assert parts["notes"].startswith("２．四半期連結財務諸表及び主な注記\n（３）四半期連結財務諸表に関する注記事項\n")
+    assert [ln.text for ln in lines(text) if ln.drop is Drop.EMPTY_STATEMENT] == [
+        "（１）四半期連結貸借対照表", "（２）四半期連結損益計算書及び四半期連結包括利益計算書",
+        "（四半期連結損益計算書）", "（四半期連結包括利益計算書）",
+    ]
     _nothing_lost(text)
 
 
