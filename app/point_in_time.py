@@ -24,9 +24,8 @@ def readable_on(day: object, clock: object = None) -> datetime | None:
     text = str(day).strip().replace("T", " ")
     d = date.fromisoformat(text[:10])
     hhmmss = (str(clock).strip() if clock else text[11:19]) or ""
-    if not hhmmss or hhmmss == "00:00:00":
-        return datetime.combine(d, END_OF_DAY)
-    return datetime.combine(d, time.fromisoformat(hhmmss))
+    at = time.fromisoformat(hhmmss) if hhmmss else time()
+    return datetime.combine(d, END_OF_DAY if at == time() else at)
 
 
 def visible(as_of: datetime | None, day: object, clock: object = None) -> bool:

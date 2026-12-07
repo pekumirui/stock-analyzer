@@ -166,6 +166,7 @@ flowchart LR
 | `date` | query | string |  |  |
 | `disclosure_no` | query | string |  |  |
 | `rev_source` | query | string（`^(jquants\|xbrl)$`） |  |  |
+| `as_of` | query | string |  |  |
 
 ### GET /api/stock/{code}/decks
 

@@ -6,6 +6,7 @@ from datetime import datetime, time
 from sqlalchemy.orm import Session
 
 from app.models import XbrlFiling, XbrlFinancial, XbrlStdItem
+from app.point_in_time import visible
 
 _TANSHIN = ("tdnet", "tdnet_pdf")
 
@@ -30,7 +31,7 @@ def gross_profit_query(db: Session, codes):
                     XbrlFiling.parse_status == "parsed"))
 
 
-def gross_profit_map(db: Session, stmts) -> dict[str, float]:
+def gross_profit_map(db: Session, stmts, as_of: datetime | None = None) -> dict[str, float]:
     targets = [s for s in stmts
                if s.disclosure_no and s.period_end and "FinancialStatements" in (s.type_of_document or "")]
     if not targets:
@@ -42,6 +43,8 @@ def gross_profit_map(db: Session, stmts) -> dict[str, float]:
             .all())
     by_key: dict[tuple, list] = defaultdict(list)
     for r in rows:
+        if not visible(as_of, r.submitted_at):
+            continue
         by_key[(r.code, bool(r.is_consolidated), r.period_start, r.period_end)].append(r)
 
     out: dict[str, float] = {}
@@ -70,7 +73,7 @@ def _pick(cands: list, stmt):
     return None
 
 
-def attach_gross_profit(db: Session, stmts) -> None:
-    gp = gross_profit_map(db, stmts)
+def attach_gross_profit(db: Session, stmts, as_of: datetime | None = None) -> None:
+    gp = gross_profit_map(db, stmts, as_of)
     for s in stmts:
         s.gross_profit = gp.get(s.disclosure_no)
