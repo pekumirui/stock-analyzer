@@ -120,21 +120,22 @@ flowchart LR
   n8["jobs/ops"]:::ext
   n9["mcp"]:::own
   n10["tools/briefing"]:::own
-  n11["tools/dataflow"]:::own
-  n12["tools/geo_regions"]:::own
-  n13["tools/jobs"]:::own
-  n14["tools/market"]:::own
-  n15["tools/mcp"]:::own
-  n16["tools/mcp_bench"]:::own
-  n17["tools/monthly"]:::own
-  n18["tools/overview"]:::own
-  n19["tools/schema"]:::own
-  n20["tools/screen"]:::own
-  n21["tools/segments_pdf"]:::own
-  n22["tools/tdnet_pdf"]:::own
-  n23["tools/wiki"]:::own
-  n24["tools/xbrl"]:::own
-  n25["vendor"]:::ext
+  n11["tools/corpus"]:::own
+  n12["tools/dataflow"]:::own
+  n13["tools/geo_regions"]:::own
+  n14["tools/jobs"]:::own
+  n15["tools/market"]:::own
+  n16["tools/mcp"]:::own
+  n17["tools/mcp_bench"]:::own
+  n18["tools/monthly"]:::own
+  n19["tools/overview"]:::own
+  n20["tools/schema"]:::own
+  n21["tools/screen"]:::own
+  n22["tools/segments_pdf"]:::own
+  n23["tools/tdnet_pdf"]:::own
+  n24["tools/wiki"]:::own
+  n25["tools/xbrl"]:::own
+  n26["vendor"]:::ext
   n0 --> n3
   n9 --> n2
   n9 --> n3
@@ -143,29 +144,30 @@ flowchart LR
   n10 --> n6
   n10 --> n7
   n10 --> n8
-  n11 --> n13
-  n11 --> n19
-  n11 --> n20
-  n12 --> n5
-  n13 --> n11
-  n13 --> n15
-  n14 --> n1
-  n14 --> n3
-  n14 --> n5
-  n16 --> n3
-  n17 --> n1
-  n17 --> n4
-  n17 --> n5
-  n17 --> n7
-  n18 --> n11
-  n18 --> n13
-  n19 --> n11
-  n20 --> n11
-  n21 --> n5
+  n11 --> n2
+  n12 --> n14
+  n12 --> n20
+  n12 --> n21
+  n13 --> n5
+  n14 --> n12
+  n14 --> n16
+  n15 --> n1
+  n15 --> n3
+  n15 --> n5
+  n17 --> n3
+  n18 --> n1
+  n18 --> n4
+  n18 --> n5
+  n18 --> n7
+  n19 --> n12
+  n19 --> n14
+  n20 --> n12
+  n21 --> n12
   n22 --> n5
-  n23 --> n19
-  n24 --> n5
-  n24 --> n25
+  n23 --> n5
+  n24 --> n20
+  n25 --> n5
+  n25 --> n26
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -199,6 +201,7 @@ flowchart LR
 | `tools` |  |
 | `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
+| `tools/corpus` | `app/corpus` |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
 | `tools/geo_regions` | `app/xbrl` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
