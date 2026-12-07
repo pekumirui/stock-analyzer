@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import io
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from PIL import Image
 
 from app.db import SessionLocal
 from app.market import briefing_index as bi
@@ -67,10 +65,7 @@ def _build_pdf(pages_spec: list[dict]) -> bytes:
 
 
 def _image_only_pdf(pages: int = 2) -> bytes:
-    imgs = [Image.new("RGB", (400, 300), (240, 240, 250)) for _ in range(pages)]
-    buf = io.BytesIO()
-    imgs[0].save(buf, format="PDF", save_all=True, append_images=imgs[1:])
-    return buf.getvalue()
+    return _build_pdf([{"image_box": (0, 0, 800, 600)} for _ in range(pages)])
 
 
 def test_extract_pages_classifies_text_images_and_outlined() -> None:

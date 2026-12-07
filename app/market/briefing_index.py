@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import io
 import re
+import struct
 import unicodedata
+import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -416,6 +417,22 @@ def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]
         doc.close()
 
 
+def _png_chunk(tag: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+
+def _encode_rgb_png(rgb) -> bytes:
+    import numpy as np
+
+    h, w, _ = rgb.shape
+    raw = np.empty((h, w * 3 + 1), dtype=np.uint8)
+    raw[:, 0] = 0
+    raw[:, 1:] = rgb.reshape(h, w * 3)
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    idat = zlib.compress(raw.tobytes(), level=6)
+    return b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", idat) + _png_chunk(b"IEND", b"")
+
+
 def render_page_png(pdf_bytes: bytes, page: int, *, dpi: int = DEFAULT_RENDER_DPI) -> bytes:
     import pypdfium2 as pdfium
 
@@ -428,11 +445,20 @@ def render_page_png(pdf_bytes: bytes, page: int, *, dpi: int = DEFAULT_RENDER_DP
             raise IndexError(f"page {page} out of range (1..{len(doc)})")
         pdf_page = doc[page - 1]
         try:
-            bitmap = pdf_page.render(scale=clamped_dpi / 72.0)
-            pil = bitmap.to_pil()
-            buf = io.BytesIO()
-            pil.save(buf, format="PNG")
-            return buf.getvalue()
+            bitmap = pdf_page.render(scale=clamped_dpi / 72.0, rev_byteorder=True)
+            try:
+                arr = bitmap.to_numpy()
+                if bitmap.mode == "BGR":
+                    rgb = arr[:, :, ::-1]
+                elif bitmap.mode == "BGRA":
+                    rgb = arr[:, :, [2, 1, 0]]
+                elif bitmap.mode in ("RGB", "RGBA", "RGBX"):
+                    rgb = arr[:, :, :3]
+                else:
+                    rgb = arr[:, :, :3]
+                return _encode_rgb_png(rgb)
+            finally:
+                bitmap.close()
         finally:
             pdf_page.close()
     finally:
