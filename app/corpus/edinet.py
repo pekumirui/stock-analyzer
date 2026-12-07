@@ -33,6 +33,21 @@ SECTIONS = {
     "OverviewOfCapitalExpendituresEtcTextBlock": "設備投資等の概要",
     "DividendPolicyTextBlock": "配当政策",
 }
+SECTION_SERIES = {
+    "DescriptionOfBusinessTextBlock": "business",
+    "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock": "issues",
+    "IssuesToAddressTextBlock": "issues",
+    "DisclosureOfSustainabilityRelatedFinancialInformationTextBlock": "sustainability",
+    "BusinessRisksTextBlock": "risks",
+    "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock": "mda",
+    "OverviewOfBusinessResultsTextBlock": "mda",
+    "AnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock": "mda",
+    "CriticalContractsTextBlock": "contracts",
+    "CriticalContractsForOperationTextBlock": "contracts",
+    "ResearchAndDevelopmentActivitiesTextBlock": "rnd",
+    "OverviewOfCapitalExpendituresEtcTextBlock": "capex",
+    "DividendPolicyTextBlock": "dividend",
+}
 
 
 def extract(content: bytes, doc_id: str) -> dict[str, str]:
@@ -67,5 +82,9 @@ def zip_bytes(doc: EdinetDocument, staged: Path) -> bytes | None:
 
 
 def document(doc: EdinetDocument, content: bytes) -> Document:
-    return Document(Source.EDINET, doc.doc_id, doc.code, DOC_TYPE, doc.submit_datetime.replace(tzinfo=JST),
-                    EXTRACTOR, extract(content, doc.doc_id))
+    return Document(
+        Source.EDINET, doc.doc_id, doc.code, DOC_TYPE, doc.submit_datetime.replace(tzinfo=JST),
+        EXTRACTOR, extract(content, doc.doc_id),
+        period_type="FY", period_end=doc.period_end,
+        is_amendment=doc.doc_type_code == "130" or doc.parent_doc_id is not None,
+    )

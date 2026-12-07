@@ -23,6 +23,30 @@
 - 有報で提出日時が無い書類は入れない。`file_date` の 0 時で埋めると、実際より前に読めたことになる
 - 抽出した時刻（`created_at`）ではない。文章は開示のあと変わらないので、検索の `as_of` は `available_at` だけで切る
 
+## 株価と結ぶ営業日
+
+- 文章を読んでから取引できる最初の営業日は `app/market/trading_days.py` の `first_trading_day(available_at, trading_days)` で引く（KAB-725）
+- 営業日の表は `load_trading_days(db)` で `stock.db` の `daily_prices.date` から読む。祝日を計算で作らない
+- 東証現物の取引終了時刻は `CLOSE_TIMES` に日付ごとの表で持つ。`2024-11-04` 以前は `15:00`、`2024-11-05` 以降は `15:30`（東証の取引時間延伸）。大納会・大発会の半日立会は 2009-12-30・2010-01-04 で廃止済みのため、対象期間に半日取引の例外日は無い
+- 開示時刻が終了時刻ちょうど・それ以降のときは翌営業日を返す（終了時刻ちょうどは当日の終値に間に合わない）。休場日の開示は休場明けの最初の営業日、`daily_prices` の日付範囲外（最古日より前、または翌営業日がまだ未取得）は `None` を返す
+
+```python
+from sqlalchemy import select
+from app import corpus
+from app.corpus import Source
+from app.db import SessionLocal
+from app.market.trading_days import first_trading_day, load_trading_days
+from app.models import DailyPrice
+
+with SessionLocal() as db:
+    days = load_trading_days(db)
+    for entry in corpus.latest(corpus.read_engine(), Source.TDNET, "qualitative"):
+        trade_day = first_trading_day(entry.available_at, days)
+        if trade_day is None:
+            continue
+        price = db.scalar(select(DailyPrice).where(DailyPrice.code == entry.code, DailyPrice.date == trade_day))
+```
+
 ## 有報の章
 
 - 対象の章は `app/corpus/edinet.py` の `SECTIONS`（第一部 企業情報の文章の章と配当政策）。財務諸表と注記は入れない。様式の改正で名前が変わった章は、古い名前も別の行として並べる
@@ -53,3 +77,21 @@ ZIP の無い 2021-08〜2026-08 の短信は、`tdnet_pdf_documents` の HTML（
 - `search` は空白で区切った語をすべて含む章を、`available_at` の新しい順に返す。3 字以上の語は索引で引き、2 字以下の語（「為替」など）は索引が使えないので本文を全部読む
 - どちらの道でも最新版の条件を付けるので、結果に古い版は出ない
 - `as_of` は `available_at <= as_of` だけで切る。MCP の `corpus_search` が同じ関数を読み取り専用で呼ぶ
+
+## 書類ごとの期と章の系列（前年突き合わせ）
+
+- `sections` は書き換えを止めてあるので、書類ごとの期は別表 `documents` に置く（KAB-723）。列は `(source, doc_id)`（主キー）・`code`・`period_type`（`FY / Q1 / Q2 / Q3`、取れない書類は `NULL`）・`period_end`・`is_amendment`・`available_at`
+- 値は取込時に `stock.db` から写す。計算で作らない
+  - 短信（`tdnet`）: `xbrl_filings.period_type` / `fiscal_year_end`（四半期短信も対象四半期の末日が入る）/ `is_amendment` / `submitted_at`
+  - 有報（`edinet`）: `period_type = 'FY'`、`edinet_documents.period_end`、`is_amendment = (doc_type_code == '130' or parent_doc_id is not None)`、`submit_datetime`
+- 入れ済みの書類に `documents` を埋めるには `python jobs/corpus/documents.py` を流す（何度流しても同じ結果）。`tdnet` 側は `xbrl_filings.source IN ('tdnet', 'tdnet_pdf')` を引くので、過去の短信 PDF 由来の `doc_id` にも対応する
+- 有報の章名と系列の対応は `app/corpus/edinet.py` の `SECTION_SERIES` に 1 か所で置き、`open_engine` が `corpus.db` の `section_series` 表へ同期する。様式改正で名前が変わった 3 系列をまとめる
+  - `mda`: `OverviewOfBusinessResultsTextBlock`・`AnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock` → `ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock`
+  - `issues`: `IssuesToAddressTextBlock` → `BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock`
+  - `contracts`: `CriticalContractsForOperationTextBlock` → `CriticalContractsTextBlock`
+- 同じ `(source, code, period_type, period_end)` に 2 通以上あるときの代表 1 通（`canonical_documents` ビュー）は、本文が 1 章以上ある書類のうち **`is_amendment ASC, available_at ASC, doc_id ASC`（訂正でない初出を優先、本短信が無ければ最初の訂正）** を選ぶ
+  - 理由 1: 決算発表日に市場が読んだ本文と `available_at` を保つため。後から出る訂正や期中レビュー完了を採ると開示時刻が数週間ずれる
+  - 理由 2: 過去の短信 PDF の訂正には「一部訂正のお知らせ」だけで添付資料の本文が無い書類が混ざるため、訂正優先にすると本短信の本文が上書きされるのを防ぐ
+  - 訂正を含めて全通を見たいときは `documents` と `sections` を直接読む
+- MD&A の旧 2 章は、`section_yoy` ビューで `SECTIONS` の記載順（`OverviewOfBusinessResultsTextBlock` → `AnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock`）に空行（`\n\n`）で連結し、1 書類 1 系列 1 行にする。こうすることで旧 2 章同士や旧 2 章→新 1 章の突き合わせが 1 対 1 になり、行が 2 倍・4 倍に膨らまない。元の章名は `sections` 列にカンマ区切りで残る
+- 前年の同じ章は `section_yoy` ビュー（書類単位は `document_yoy` ビュー）と `app.corpus.yoy()` で引く。同じ `(source, code, series, period_type)` で、`period_end` がちょうど 1 年前の同月同日、またはどちらも月末（うるう年の `02-28` と `02-29` を含む）の組を返す
