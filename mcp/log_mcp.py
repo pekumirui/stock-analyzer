@@ -2913,9 +2913,12 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "corpus_search": (
         (
-            "開示の文章（短信の添付資料・有報の章）の全文検索。corpus.db の各章の最新版から、新しい順に抜粋を返す。"
+            "開示の文章（短信の添付資料・有報の章）の全文検索。corpus.db の書類ごとの最新版の章から、新しい順に抜粋を返す。"
             "空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。"
-            "section は tdnet が qualitative、edinet は TextBlock の名前（BusinessRisksTextBlock、"
+            "section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・"
+            "outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。"
+            "章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。"
+            "edinet は TextBlock の名前（BusinessRisksTextBlock、"
             "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、"
             "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。"
             "as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。"
@@ -2925,7 +2928,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "query": {"type": "string", "description": "語。空白区切りで AND"},
                 "code": {"type": "string", "description": "4-5 character stock code"},
-                "section": {"type": "string", "description": "qualitative or an EDINET TextBlock local name"},
+                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name"},
                 "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
                 "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
                 "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
@@ -2937,7 +2940,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "corpus_read": (
         (
-            "corpus.db の 1 つの書類の章の全文。doc_id は corpus_search の doc_id。"
+            "corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_id は corpus_search の doc_id。"
             "section を省くと、章が 1 つならその本文、2 つ以上なら章の名前と字数の一覧を返す。"
             "長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。読み取り専用。"
         ),
@@ -2945,7 +2948,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "type": "object",
             "properties": {
                 "doc_id": {"type": "string", "description": "TDnet の書類 ID か EDINET の docID（S100…）"},
-                "section": {"type": "string", "description": "qualitative or an EDINET TextBlock local name"},
+                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name"},
                 "offset": {"type": "integer", "description": "読み始める字の位置。既定 0"},
                 "max_chars": {"type": "integer", "description": f"1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS}"},
             },

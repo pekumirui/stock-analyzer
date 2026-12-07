@@ -57,19 +57,20 @@ def test_job_puts_each_tdnet_qualitative_as_one_section_keyed_by_the_tdnet_id(tm
     assert job.main(["--corpus", str(path)]) == 0
 
     engine = corpus.read_engine(path)
-    got = corpus.latest(engine, Source.TDNET, tanshin.SECTION)
-    assert [e.doc_id for e in got] == ["081220261100", "081220261101", "081220261102"]
-    assert [e.code for e in got] == ["11110", "22220", "33330"]
+    got = corpus.latest_documents(engine, Source.TDNET)
+    assert [d.doc_id for d in got] == ["081220261100", "081220261101", "081220261102"]
+    assert [d.code for d in got] == ["11110", "22220", "33330"]
     assert got[0].available_at == datetime(2026, 11, 10, 15, 0, tzinfo=JST)
-    assert {e.doc_type for e in got} == {"quarterly"} and {e.extractor for e in got} == {tanshin.EXTRACTOR}
-    assert corpus.text_of(engine, got[0]) == "値上げが進んだ\n今後の見通し 強気"
+    assert {d.doc_type for d in got} == {"quarterly"}
+    assert {e.extractor for d in got for e in corpus.document(d.doc_id, engine=engine)} == {tanshin.EXTRACTOR}
+    assert corpus.document_text(engine, got[0]) == "値上げが進んだ\n今後の見通し 強気"
     assert "docs=3 sections=3" in capsys.readouterr().out
 
 
 def test_rerun_adds_nothing_and_since_limit_narrow_the_first_run(tmp_path: Path) -> None:
     path = tmp_path / "corpus.db"
     job.main(["--corpus", str(path), "--since", "2026-11-09", "--limit", "1"])
-    assert [e.doc_id for e in corpus.latest(corpus.read_engine(path), Source.TDNET, tanshin.SECTION)] == ["081220261100"]
+    assert [d.doc_id for d in corpus.latest_documents(corpus.read_engine(path), Source.TDNET)] == ["081220261100"]
 
     job.main(["--corpus", str(path)])
     job.main(["--corpus", str(path)])
@@ -78,4 +79,4 @@ def test_rerun_adds_nothing_and_since_limit_narrow_the_first_run(tmp_path: Path)
     assert corpus.sizes(engine) == {"sections": 3, "indexed": 3}
     assert [h.code for h in corpus.search("人手不足", engine=engine)] == ["22220"]
     assert corpus.search("売上高", engine=engine) == []
-    assert corpus.latest(engine, Source.TDNET, tanshin.SECTION, since=date(2026, 11, 9))[-1].doc_id == "081220261101"
+    assert corpus.latest_documents(engine, Source.TDNET, since=date(2026, 11, 9))[-1].doc_id == "081220261101"

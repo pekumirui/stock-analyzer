@@ -33,7 +33,8 @@
 
 ## 短信の採点（`tanshin_decisions`）
 
-- 入力は `corpus.db` の `sections`（`source='tdnet'`・`section='qualitative'`）の最新版（[コーパス](corpus.md)）。`key` は TDnet の書類 ID（`xbrl_filings.doc_id`）
+- 入力は `corpus.db` の短信（`source='tdnet'`）1 通ごとの最新版の章を、足した順に改行でつないだ文章（`corpus.latest_documents` / `corpus.document_text`、[コーパス](corpus.md)）。`key` は TDnet の書類 ID（`xbrl_filings.doc_id`）
+  - 章の名前で選ばない。短信を見出しで章に分けた版（KAB-724）のあとも、古い版しか無い書類も、同じ 1 通の文章として読むため
 - 抽出器を直して文章の版が上がっても、採点済みの書類は採点し直さない。どの版を読んだかは `input_sha256` で分かる
 - 質問は `app/lake/tanshin.py` の `QUESTIONS`。どれも 5 段階の score で、値は 0〜4（段階の番号を確率で重み付けした平均）。`confidence` は 0〜1
 - API が 400 で断った書類（安全フィルタなど）は書かずに飛ばし、`rejected key=... reason=...` の行を出す。書かないので次の実行でまた試す
