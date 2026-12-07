@@ -101,7 +101,7 @@ flowchart LR
 `jobs/xbrl/tdnet_xbrl_r2.py`
 
 - 起動: 毎日 12〜23 時の毎時 00 分（`2`）
-- 続けて走る順: **xbrl/tdnet_xbrl_r2** → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing
+- 続けて走る順: **xbrl/tdnet_xbrl_r2** → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index
 - 書き込み: （観測なし）
 - 読み取りだけ: `stocks`
 
@@ -115,7 +115,7 @@ flowchart LR
 `jobs/xbrl/xbrl_normalize.py`
 
 - 起動: 毎日 12〜23 時の毎時 00 分
-- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → **xbrl/xbrl_normalize** → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing
+- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → **xbrl/xbrl_normalize** → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index
 - 書き込み: `xbrl_element_mappings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items`
 - 読み取りだけ: `edinet_documents`, `statements`, `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`
 
@@ -131,7 +131,7 @@ flowchart LR
 `jobs/xbrl/xbrl_parse.py`
 
 - 起動: 毎日 12〜23 時の毎時 00 分
-- 続けて走る順: xbrl/tdnet_xbrl_r2 → **xbrl/xbrl_parse** → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing
+- 続けて走る順: xbrl/tdnet_xbrl_r2 → **xbrl/xbrl_parse** → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index
 - 書き込み: `xbrl_contexts`, `xbrl_documents`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items`
 - 読み取りだけ: `statements`, `stocks`, `tdnet_pdf_documents`
 
@@ -173,7 +173,7 @@ flowchart LR
 `jobs/xbrl/xbrl_statements.py`
 
 - 起動: 毎日 12〜23 時の毎時 00 分
-- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → **xbrl/xbrl_statements** → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing
+- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → **xbrl/xbrl_statements** → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index
 - 書き込み: `statements`
 - 読み取りだけ: `xbrl_filings`, `xbrl_financials`, `xbrl_std_items`
 

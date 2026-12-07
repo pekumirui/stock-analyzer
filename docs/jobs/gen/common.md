@@ -53,7 +53,7 @@ flowchart LR
 `jobs/corpus/edinet.py`
 
 - 起動: 毎日 00:30（`--limit 0`）
-- 続けて走る順: corpus/tanshin → **corpus/edinet**
+- 続けて走る順: corpus/tanshin → **corpus/edinet** → market/briefing_index
 - 書き込み: （観測なし）
 - 読み取りだけ: `edinet_archives`, `edinet_documents`, `xbrl_filings`
 
@@ -70,7 +70,7 @@ flowchart LR
 `jobs/corpus/tanshin.py`
 
 - 起動: 毎日 00:30（`--limit 0`）
-- 続けて走る順: **corpus/tanshin** → corpus/edinet
+- 続けて走る順: **corpus/tanshin** → corpus/edinet → market/briefing_index
 - 書き込み: （観測なし）
 - 読み取りだけ: `xbrl_documents`, `xbrl_filings`
 

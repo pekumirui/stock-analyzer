@@ -137,6 +137,7 @@ flowchart LR
   n25["vendor"]:::ext
   n0 --> n3
   n9 --> n2
+  n9 --> n3
   n9 --> n5
   n10 --> n3
   n10 --> n6
@@ -194,7 +195,7 @@ flowchart LR
 | `jobs/ops` | `app`, `jobs` |
 | `jobs/supply` | `app`, `app/supply`, `jobs` |
 | `jobs/xbrl` | `app`, `app/edinet`, `app/xbrl`, `jobs`, `vendor` |
-| `mcp` | `app`, `app/corpus`, `app/xbrl` |
+| `mcp` | `app`, `app/corpus`, `app/market`, `app/xbrl` |
 | `tools` |  |
 | `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |

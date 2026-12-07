@@ -13,47 +13,57 @@ config:
 ---
 flowchart LR
   n0["edinet/edinet_xbrl"]:::ext
-  n1["market/homepage_briefing"]:::own
-  n2["market/run_batch"]:::own
-  n3["market/tanshin_covers"]:::own
-  n4["monthly/ir_monthly_html_ingest"]:::ext
-  n5["monthly/ir_monthly_json_ingest"]:::ext
-  n6["monthly/ir_monthly_xls_ingest"]:::ext
-  n7["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n8["xbrl/tdnet_pdf_ingest"]:::ext
-  n9["xbrl/xbrl_normalize"]:::ext
-  n10["xbrl/xbrl_parse"]:::ext
-  n0 -->|"xbrl_filings"| n3
-  n2 -->|"statements"| n0
-  n2 -->|"statements"| n4
-  n2 -->|"statements"| n5
-  n2 -->|"statements"| n6
-  n2 -->|"statements"| n7
-  n2 -->|"statements"| n8
-  n2 -->|"statements"| n9
-  n2 -->|"statements"| n10
-  n3 -->|"tanshin_covers"| n1
-  n8 -->|"tdnet_pdf_documents"| n3
-  n10 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n1["market/briefing_index"]:::own
+  n2["market/briefing_offsite"]:::own
+  n3["market/homepage_briefing"]:::own
+  n4["market/run_batch"]:::own
+  n5["market/tanshin_covers"]:::own
+  n6["market/tdnet_briefing_r2"]:::own
+  n7["monthly/ir_monthly_html_ingest"]:::ext
+  n8["monthly/ir_monthly_json_ingest"]:::ext
+  n9["monthly/ir_monthly_xls_ingest"]:::ext
+  n10["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n11["xbrl/tdnet_pdf_ingest"]:::ext
+  n12["xbrl/xbrl_normalize"]:::ext
+  n13["xbrl/xbrl_parse"]:::ext
+  n0 -->|"xbrl_filings"| n5
+  n2 -->|"briefing_documents"| n1
+  n3 -->|"briefing_documents"| n1
+  n4 -->|"statements"| n0
+  n4 -->|"statements"| n7
+  n4 -->|"statements"| n8
+  n4 -->|"statements"| n9
+  n4 -->|"statements"| n10
+  n4 -->|"statements"| n11
+  n4 -->|"statements"| n12
+  n4 -->|"statements"| n13
+  n5 -->|"tanshin_covers"| n3
+  n6 -->|"briefing_documents"| n1
+  n11 -->|"tdnet_pdf_documents"| n5
+  n13 -->|"xbrl_documents<br>xbrl_filings"| n5
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
 
-## market/briefing_extract
+## market/briefing_index
 
-`jobs/market/briefing_extract.py`
+`jobs/market/briefing_index.py`
 
-- 起動: cron に無い
-- 書き込み: `briefing_extracts`, `briefing_facts`, `briefing_pages`
+- 起動: 毎日 00:30<br>毎日 12〜23 時の毎時 00 分（`--limit 0`）
+- 続けて走る順: corpus/tanshin → corpus/edinet → **market/briefing_index**
+- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing → **market/briefing_index**
+- 書き込み: （観測なし）
 - 読み取りだけ: `briefing_documents`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
 | `--code` | append | `[]` | 4 or 5 digit code (repeatable) |
-| `--limit` | int |  | how many presentations, newest first |
-| `--redo` | フラグ |  | read again presentations already done / failed |
-| `--no-thinking` | フラグ |  | thinking を止める（出力が減る。精度は未検証） |
-| `--dry-run` | フラグ |  | PDF を読んで依頼の数を数えるだけ。API に出さない |
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD）以降に開示された資料だけ |
+| `--limit` | int | `0` | 処理する資料の上限（新しい順。0 で全件） |
+| `--redo` | フラグ |  | 索引済みの資料も読み直す |
+| `--index` | Path | `None` | 既定は data/corpus/briefings.db |
+| `--dry-run` | フラグ |  | 対象件数を数えるだけで索引を書かない |
+| `--progress` | int | `PROGRESS_EVERY` | 進捗を出す間隔（資料数。0 で出さない） |
 
 ## market/briefing_offsite
 
@@ -85,7 +95,7 @@ flowchart LR
 
 - 起動: 日曜 22:25（`--years 5 --ledger /var/log/app/homepage_briefing_ledger.json`）
 - 起動: 毎日 12〜23 時の毎時 00 分（`--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json`）
-- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → **market/homepage_briefing**
+- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → **market/homepage_briefing** → market/briefing_index
 - 書き込み: `briefing_documents`
 - 読み取りだけ: `tanshin_covers`
 
@@ -165,7 +175,7 @@ flowchart LR
 
 - 起動: 毎日 12〜23 時の毎時 00 分（`--days 1`）
 - 起動: 毎日 23:35（`--days 3`）
-- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → **market/tanshin_covers** → market/tdnet_briefing_r2 → market/homepage_briefing
+- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → **market/tanshin_covers** → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index
 - 書き込み: `tanshin_covers`
 - 読み取りだけ: `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
 
@@ -182,7 +192,7 @@ flowchart LR
 
 - 起動: 毎日 12〜23 時の毎時 00 分（`1`）
 - 起動: 毎日 22:10（`7`）
-- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → **market/tdnet_briefing_r2** → market/homepage_briefing
+- 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → **market/tdnet_briefing_r2** → market/homepage_briefing → market/briefing_index
 - 書き込み: `briefing_documents`
 - 読み取りだけ: （観測なし）
 

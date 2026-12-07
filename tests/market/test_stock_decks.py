@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -9,23 +8,16 @@ from pathlib import Path
 import pytest
 
 from app.db import SessionLocal
-from app.market.briefing_batch import JST, request_key
-from app.models import BriefingDocument, BriefingExtract, BriefingFact, BriefingPage, Stock
+from app.market import briefing_index as bi
+from app.market.briefing_store import JST, request_key
+from app.models import BriefingDocument, Stock
+from tests.market.test_briefing_index import _build_pdf, _image_only_pdf
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE = "68570"
-DONE, TODO = "140120261028512345", "140120260729500001"
-TABLE = {
-    "cols": [{"period": "FY24 Q2", "kind": "actual"}, {"period": "FY24 Q3", "kind": "actual"},
-             {"period": "FY24 Q4", "kind": "actual"}, {"period": "FY25 Q1", "kind": "forecast"}],
-    "rows": [{"metric": "売上高", "segment": "合計", "unit": "10億円", "of": None, "values": ["190.5", "218.2", "232.3", "263.8"]},
-             {"metric": "売上高", "segment": "TS", "unit": "10億円", "of": "売上高|合計", "values": ["167.3", "194.1", "204.1", "240.6"]},
-             {"metric": "売上高", "segment": "サービス", "unit": "10億円", "of": "売上高|合計", "values": ["23.2", "24.1", "28.2", "23.2"]},
-             {"metric": "営業利益率", "segment": None, "unit": "%", "of": None, "values": ["33.4", "31.8", "27.6", "47.0"]},
-             {"metric": "営業CF", "segment": None, "unit": "10億円", "of": "FCF", "values": ["65.2", "77.5", "115.6", "46.9"]},
-             {"metric": "投資CF", "segment": None, "unit": "10億円", "of": "FCF", "values": ["-3.4", "-4.6", "-25.8", "-3.4"]},
-             {"metric": "FCF", "segment": None, "unit": "10億円", "of": None, "values": ["61.8", "72.9", "89.8", "43.5"]}],
-}
+DONE = "140120261028512345"
+SCAN = "140120260729500001"
+TODO = "140120260428500002"
 
 
 def _now() -> datetime:
@@ -33,123 +25,184 @@ def _now() -> datetime:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def seed():
+def seed(tmp_path_factory):
+    share = tmp_path_factory.mktemp("briefing_share")
+    pdf_dir = share / "briefing" / "6857"
+    pdf_dir.mkdir(parents=True)
+    pdf_done = _build_pdf([
+        {"lines": ["FY26 Q2 Presentation", "Advantest Earnings Deck"]},
+        {"lines": ["Orders and FX Impact", "Order backlog surged and FX assumptions updated"]},
+    ])
+    pdf_scan = _image_only_pdf(1)
+    pdf_todo = _build_pdf([{"lines": ["Unindexed Deck"]}])
+    (pdf_dir / f"{DONE}.pdf").write_bytes(pdf_done)
+    (pdf_dir / f"{SCAN}.pdf").write_bytes(pdf_scan)
+    (pdf_dir / f"{TODO}.pdf").write_bytes(pdf_todo)
+
     db = SessionLocal()
-    db.add(Stock(code=CODE, name="アドバンテスト"))
-    for src, doc, day in (("tdnet", DONE, "2026-10-28"), ("irbank", DONE, "2026-10-28"), ("irbank", TODO, "2026-07-29")):
-        db.add(BriefingDocument(source=src, document_id=doc, code=CODE, company_name="アドバンテスト",
-                                pubdate=f"{day} 15:00:00", title=f"決算説明会資料 {day}", rel_path=f"6857/{doc}.pdf",
-                                url=f"https://example.com/{src}/{doc}.pdf", sha256="x", size=1, status="saved", saved_at=_now()))
-    db.add(BriefingExtract(document_id=DONE, source="tdnet", code=CODE, status="done", batch_id="b1",
-                           request_key=request_key(DONE), model="claude-haiku-5-5", prompt_version="deck-v3", pages=3,
-                           llm_pages=2, error_pages=1, facts=3, verified=2, sum_checks=1, sum_mismatch=0,
-                           input_tokens=1, output_tokens=1, submitted_at=_now(), extracted_at=_now()))
-    db.add_all([
-        BriefingPage(document_id=DONE, page=1, kind="divider"),
-        BriefingPage(document_id=DONE, page=2, kind="chart_or_table", title="四半期売上高", summary="増えた。",
-                     tables_json=json.dumps([TABLE], ensure_ascii=False)),
-        BriefingPage(document_id=DONE, page=3, kind="text", error="errored: api_error"),
-    ])
-    db.add_all([
-        BriefingFact(document_id=DONE, page=2, metric="売上高", segment="合計", period="FY24 Q2", period_kind="actual",
-                     value="190.5", value_num=190.5, unit="10億円", verified=True, sum_status="mismatch"),
-        BriefingFact(document_id=DONE, page=2, metric="売上高", segment="TS", period="FY24 Q2", period_kind="actual",
-                     value="167.3", value_num=167.3, unit="10億円", verified=True),
-        BriefingFact(document_id=DONE, page=2, metric="営業利益率", period="FY24 Q2", period_kind="actual",
-                     value="33.4", value_num=33.4, unit="%", verified=False),
-    ])
+    db.merge(Stock(code=CODE, name="アドバンテスト"))
+    rows = [
+        ("tdnet", DONE, "2026-10-28 15:30:00", "2027年3月期 2Q決算説明資料", f"6857/{DONE}.pdf", len(pdf_done)),
+        ("irbank", DONE, "2026-10-28 15:30:00", "2027年3月期 2Q決算説明資料", f"6857/{DONE}.pdf", len(pdf_done)),
+        ("irbank", SCAN, "2026-07-29 15:30:00", "2027年3月期 1Q決算説明資料", f"6857/{SCAN}.pdf", len(pdf_scan)),
+        ("irbank", TODO, "2026-04-28 15:30:00", "2026年3月期 通期決算説明資料", f"6857/{TODO}.pdf", len(pdf_todo)),
+    ]
+    for src, doc_id, pubdate, title, rel_path, size in rows:
+        db.merge(BriefingDocument(
+            source=src, document_id=doc_id, code=CODE, company_name="アドバンテスト",
+            pubdate=pubdate, title=title, rel_path=rel_path,
+            url=f"https://example.com/{src}/{doc_id}.pdf", sha256=doc_id, size=size, status="saved", saved_at=_now(),
+        ))
     db.commit()
     db.close()
+
+    eng = bi.open_engine(share / "corpus" / "briefings.db")
+    bi.store_document(
+        eng,
+        bi.SourceDocument(DONE, "tdnet", CODE, "2026-10-28 15:30:00", "2027年3月期 2Q決算説明資料", f"6857/{DONE}.pdf", "local", DONE),
+        [
+            bi.ExtractedPage(1, "FY26 Q2 決算説明会", "FY26 Q2 決算説明会 アドバンテスト", 18, False, 0.0, 0, bi.PAGE_KIND_SHORT_DIVIDER, False),
+            bi.ExtractedPage(2, "受注と為替の動向", "半導体テスタの受注が拡大し為替前提を150円に見直した。", 27, True, 0.35, 3, bi.PAGE_KIND_TITLE_WITH_IMAGE, False),
+        ],
+        bi.ExtractedMeta(2, 2, 0, 1, bi.TEXT_STATUS_IMAGE_CHARTS, False, None, None),
+    )
+    bi.index_document(
+        eng,
+        bi.SourceDocument(SCAN, "irbank", CODE, "2026-07-29 15:30:00", "2027年3月期 1Q決算説明資料", f"6857/{SCAN}.pdf", "local", SCAN),
+        pdf_scan,
+    )
+    return share
+
+
+@pytest.fixture(autouse=True)
+def use_share(seed: Path, monkeypatch) -> None:
+    monkeypatch.setenv("SHARE_ROOT", str(seed))
 
 
 def test_list(c) -> None:
     r = c.get("/api/stock/6857/decks")
     assert r.status_code == 200
     decks = r.json()["decks"]
-    assert [d["key"] for d in decks] == [request_key(DONE), request_key(TODO)]
+    assert [d["key"] for d in decks] == [request_key(DONE), request_key(SCAN), request_key(TODO)]
     assert decks[0]["url"].startswith("https://example.com/tdnet/")
-    assert (decks[0]["status"], decks[0]["pages"], decks[1]["status"]) == ("done", 3, None)
+    assert decks[0]["indexed"] is True and decks[0]["pages"] == 2 and decks[0]["has_no_text"] is False
+    assert decks[1]["indexed"] is True and decks[1]["has_no_text"] is True
+    assert decks[2]["indexed"] is False and decks[2]["pages"] is None
+    assert decks[0]["pdf_url"] == f"/api/stock/68570/decks/{request_key(DONE)}/pdf"
     assert c.get("/api/stock/9999/decks").status_code == 404
 
 
-def test_detail(c) -> None:
-    d = c.get(f"/api/stock/6857/decks/{request_key(DONE)}").json()
-    assert d["document"]["title"].startswith("決算説明会資料") and d["extract"]["facts"] == 3
-    p = {x["page"]: x for x in d["pages"]}
-    assert p[2]["tables"] == [TABLE] and p[2]["summary"] == "増えた。"
-    assert (p[2]["unverified"], p[2]["mismatch"]) == (1, 1)
-    assert p[3]["error"] and p[1]["tables"] == []
+def test_search_and_as_of(c) -> None:
+    r = c.get("/api/stock/6857/decks/search", params={"q": "受注"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["code"] == CODE
+    assert body["total_decks"] == 3 and body["indexed_decks"] == 2
+    assert [d["document_id"] for d in body["no_text_decks"]] == [SCAN]
+    assert len(body["hits"]) == 1
+    hit = body["hits"][0]
+    assert hit["key"] == request_key(DONE) and hit["page"] == 2
+    assert hit["pdf_url"].endswith(f"/decks/{request_key(DONE)}/pdf#page=2")
+
+    cut = c.get("/api/stock/6857/decks/search", params={"q": "受注", "as_of": "2026-10-28T15:29:00+09:00"})
+    assert cut.status_code == 200
+    assert cut.json()["hits"] == []
+    assert [d["document_id"] for d in cut.json()["no_text_decks"]] == [SCAN]
+
+    assert c.get("/api/stock/6857/decks/search", params={"q": "   "}).status_code == 400
+    assert c.get("/api/stock/6857/decks/search", params={"q": "受注", "as_of": "bad"}).status_code == 400
+
+
+def test_detail_page_text_pdf_and_image(c) -> None:
+    key = request_key(DONE)
+    r = c.get(f"/api/stock/6857/decks/{key}")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["document"]["indexed"] is True and d["document"]["pages"] == 2
+    assert [p["page"] for p in d["pages"]] == [1, 2]
+    assert d["pages"][1]["heading"] == "受注と為替の動向" and d["pages"][1]["has_large_image"] is True
+
+    pt = c.get(f"/api/stock/6857/decks/{key}/pages/2")
+    assert pt.status_code == 200
+    assert "為替前提" in pt.json()["text"]
+    assert c.get(f"/api/stock/6857/decks/{key}/pages/99").status_code == 404
+
+    pdf_r = c.get(f"/api/stock/6857/decks/{key}/pdf")
+    assert pdf_r.status_code == 200
+    assert pdf_r.headers["content-type"] == "application/pdf"
+    assert pdf_r.content.startswith(b"%PDF-")
+    assert "inline" in pdf_r.headers["content-disposition"]
+
+    img_r = c.get(f"/api/stock/6857/decks/{key}/pages/2/image", params={"dpi": 96})
+    assert img_r.status_code == 200
+    assert img_r.headers["content-type"] == "image/png"
+    assert img_r.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert c.get(f"/api/stock/6857/decks/{key}/pages/99/image").status_code == 404
+
     todo = c.get(f"/api/stock/6857/decks/{request_key(TODO)}").json()
-    assert todo["extract"] is None and todo["pages"] == []
+    assert todo["document"]["indexed"] is False and todo["pages"] == []
     assert c.get("/api/stock/6857/decks/d0000000000000000000a").status_code == 404
 
 
-def _deck(table: dict) -> dict:
+def test_deck_js_renders_toc_search_and_viewer() -> None:
+    payload = {
+        "detail": {
+            "document": {
+                "key": request_key(DONE),
+                "document_id": DONE,
+                "pubdate": "2026-10-28 15:30:00",
+                "title": "2027年3月期 2Q決算説明資料",
+                "url": "https://example.com/a.pdf",
+                "pdf_url": f"/api/stock/68570/decks/{request_key(DONE)}/pdf",
+                "indexed": True,
+                "pages": 2,
+                "text_status": "text_ok_with_image_charts",
+                "has_no_text": False,
+                "no_text_pages": 0,
+                "image_pages": 1,
+            },
+            "pages": [
+                {"page": 1, "heading": "表紙", "chars": 20, "page_kind": "short_divider", "has_large_image": False, "no_text": False, "excerpt": ""},
+                {"page": 2, "heading": "受注と為替", "chars": 80, "page_kind": "title_only_with_image", "has_large_image": True, "no_text": False, "excerpt": "受注拡大"},
+            ],
+        },
+        "search": {
+            "code": CODE,
+            "query": "受注",
+            "total_decks": 3,
+            "indexed_decks": 2,
+            "no_text_decks": [{"key": request_key(SCAN), "document_id": SCAN, "pubdate": "2026-07-29 15:30:00", "title": "1Q資料", "text_status": "all_no_text_scan_or_image"}],
+            "hits": [{
+                "key": request_key(DONE),
+                "document_id": DONE,
+                "pubdate": "2026-10-28 15:30:00",
+                "title": "2Q資料",
+                "page": 2,
+                "heading": "受注と為替",
+                "snippet": "半導体テスタの受注が拡大",
+                "page_kind": "title_only_with_image",
+                "has_large_image": True,
+                "no_text": False,
+                "pdf_url": f"/api/stock/68570/decks/{request_key(DONE)}/pdf#page=2",
+            }],
+        },
+    }
     script = (
         "const m = require(process.argv[1]);"
-        "const t = JSON.parse(process.argv[2]);"
-        "process.stdout.write(JSON.stringify({charts: m.deckCharts(t), table: m.deckTable(t),"
-        " num: [m.deckNum('△1,026'), m.deckNum('(731)'), m.deckNum('－')]}));"
+        "const p = JSON.parse(process.argv[2]);"
+        "process.stdout.write(JSON.stringify({"
+        "doc: m.deckDocHtml(p.detail, 900, 2, '68570'),"
+        "search: m.deckSearchHtml(p.search)"
+        "}));"
     )
-    out = subprocess.run(["node", "-e", script, str(ROOT / "static/js/stock-deck.js"), json.dumps(table)],
-                         capture_output=True, text=True, check=True, timeout=30)
-    return json.loads(out.stdout)
-
-
-def _caption(html: str) -> str:
-    return re.search(r"<figcaption>(.*?)</figcaption>", html).group(1)
-
-
-def test_charts_js() -> None:
-    res = _deck(TABLE)
-    charts = res["charts"]
-    titles = [re.search(r"<figcaption>([^<]*)<", h).group(1) for h in charts]
-    assert titles == ["売上高（合計）の内訳", "FCFの内訳", "営業利益率"]
-    stacked, cf, rate = charts
-    for v in ("190.5", "218.2", "232.3", "263.8", "23.2", "167.3"):
-        assert f">{v}<" in stacked
-    assert "斜線は予想・計画" in stacked and "url(#dk" in stacked
-    assert "−25.8" in cf and "<circle" not in cf and "FCF" in cf
-    assert "<circle" in rate and ">47.0<" in rate
-    assert "白抜きは予想・計画" in rate and "stroke-dasharray" not in rate
-    assert "<table class=\"sheet dk-tbl\">" in res["table"] and "−3.4" in res["table"]
-    assert res["num"] == [-1026, 731, None]
-
-
-def test_fx_rows_are_lines_and_money_stays_bars() -> None:
-    cols = [{"period": "FY24", "kind": "actual"}, {"period": "FY25", "kind": "actual"},
-            {"period": "FY26 Q1", "kind": "forecast"}, {"period": "FY26 通期", "kind": "plan"}]
-
-    def row(metric: str, unit: str, values: list[str]) -> dict:
-        return {"metric": metric, "segment": None, "unit": unit, "of": None, "values": values}
-
-    charts = _deck({"cols": cols, "rows": [
-        row("売上高", "10億円", ["100", "110", "120", "230"]),
-        row("営業利益", "10億円", ["10", "12", "14", "25"]),
-        row("基本的一株当たり利益", "円", ["500.5", "510.5", "520.5", "530.5"]),
-        row("為替レート/米ドル", "円", ["150", "152", "159", "161"]),
-        row("為替レート/ユーロ", "円", ["170", "176", "185", "188"]),
-    ]})["charts"]
-
-    def figs(name: str) -> list[str]:
-        return [h for h in charts if name in _caption(h)]
-
-    bars = figs("売上高") + figs("営業利益") + figs("一株当たり")
-    assert bars
-    for html in bars:
-        assert "<circle" not in html and "stroke-dasharray" not in html
-        assert "斜線は予想・計画" in html
-    fx = figs("為替レート")
-    assert len(fx) == 1 and "米ドル" in _caption(fx[0]) and "ユーロ" in _caption(fx[0])
-    html = fx[0]
-    assert "<circle" in html and "dk-sw line" in html
-    assert "破線・白抜きは予想・計画" in html and "斜線は予想・計画" not in html
-    paths = re.findall(r"<path\b[^>]*>", html)
-    assert any("stroke-dasharray" in p for p in paths)
-    assert any("stroke=" in p and "stroke-dasharray" not in p for p in paths)
-    circles = re.findall(r"<circle\b[^>]*>", html)
-    assert len(circles) == 8
-    assert any('fill="#fff"' in c for c in circles) and any('fill="#fff"' not in c for c in circles)
-    labels = re.findall(r'class="val"[^>]*>([^<]+)<', html)
-    for v in ("150", "152", "159", "161", "170", "176", "185", "188"):
-        assert v in labels
+    out = subprocess.run(
+        ["node", "-e", script, str(ROOT / "static/js/stock-deck.js"), json.dumps(payload)],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    res = json.loads(out.stdout)
+    assert "dk-toc-item" in res["doc"]
+    assert f"/api/stock/68570/decks/{request_key(DONE)}/pages/2/image" in res["doc"]
+    assert "原本 PDF を開く" in res["doc"]
+    assert "<mark>受注</mark>" in res["search"]
+    assert "文字抽出できない資料が 1 件" in res["search"]
+    assert 'data-page="2"' in res["search"]

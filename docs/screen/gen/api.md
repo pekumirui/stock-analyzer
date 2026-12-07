@@ -165,6 +165,19 @@
 | `code` | string |  |  |
 | `decks` | [Deck](#deck) の配列 |  |  |
 
+### GET /api/stock/{code}/decks/search
+
+応答: [DeckSearchResult](#decksearchresult)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `query` | string |  |  |
+| `total_decks` | integer |  |  |
+| `indexed_decks` | integer |  |  |
+| `no_text_decks` | [NoTextDeck](#notextdeck) の配列 |  |  |
+| `hits` | [DeckSearchHit](#decksearchhit) の配列 |  |  |
+
 ### GET /api/stock/{code}/decks/{key}
 
 応答: [DeckDetail](#deckdetail)
@@ -172,8 +185,24 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `document` | [DeckHead](#deckhead) |  |  |
-| `extract` | [DeckExtract](#deckextract) | ○ |  |
 | `pages` | [DeckPage](#deckpage) の配列 |  |  |
+
+### GET /api/stock/{code}/decks/{key}/pages/{page}
+
+応答: [DeckPageText](#deckpagetext)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `document_id` | string |  |  |
+| `key` | string |  |  |
+| `page` | integer |  |  |
+| `total_pages` | integer |  |  |
+| `heading` | string |  |  |
+| `text` | string |  |  |
+| `chars` | integer |  |  |
+| `page_kind` | `text_only` / `text_with_image` / `short_divider` / `title_only_with_image` / `no_text` |  |  |
+| `has_large_image` | boolean |  |  |
+| `no_text` | boolean |  |  |
 
 ### GET /api/stock/{code}/filings
 
@@ -542,57 +571,94 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `key` | string |  |  |
+| `document_id` | string |  |  |
 | `pubdate` | string |  |  |
 | `title` | string |  |  |
 | `url` | string | ○ |  |
-| `status` | `submitted` / `done` / `failed` | ○ |  |
+| `pdf_url` | string |  |  |
+| `indexed` | boolean |  |  |
 | `pages` | integer | ○ |  |
-| `facts` | integer | ○ |  |
+| `text_status` | `mostly_native_text` / `text_ok_with_image_charts` / `partial_no_text` / `all_no_text_scan_or_image` / `all_no_text_outlined` | ○ |  |
+| `has_no_text` | boolean |  |  |
+| `no_text_pages` | integer | ○ |  |
 
 ### DeckDetail
 
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `document` | [DeckHead](#deckhead) |  |  |
-| `extract` | [DeckExtract](#deckextract) | ○ |  |
 | `pages` | [DeckPage](#deckpage) の配列 |  |  |
-
-### DeckExtract
-
-| キー | 型 | null | 省略 |
-|---|---|---|---|
-| `model` | string |  |  |
-| `prompt_version` | string |  |  |
-| `pages` | integer | ○ |  |
-| `llm_pages` | integer | ○ |  |
-| `facts` | integer | ○ |  |
-| `verified` | integer | ○ |  |
-| `sum_checks` | integer | ○ |  |
-| `sum_mismatch` | integer | ○ |  |
-| `extracted_at` | string | ○ |  |
 
 ### DeckHead
 
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `key` | string |  |  |
+| `document_id` | string |  |  |
 | `pubdate` | string |  |  |
 | `title` | string |  |  |
 | `url` | string | ○ |  |
-| `status` | `submitted` / `done` / `failed` | ○ |  |
+| `pdf_url` | string |  |  |
+| `indexed` | boolean |  |  |
+| `pages` | integer | ○ |  |
+| `text_status` | `mostly_native_text` / `text_ok_with_image_charts` / `partial_no_text` / `all_no_text_scan_or_image` / `all_no_text_outlined` | ○ |  |
+| `has_no_text` | boolean |  |  |
+| `no_text_pages` | integer | ○ |  |
+| `image_pages` | integer | ○ |  |
 
 ### DeckPage
 
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `page` | integer |  |  |
-| `kind` | `divider` / `disclaimer` / `chart_or_table` / `table_or_text` / `text` |  |  |
-| `title` | string | ○ |  |
-| `summary` | string | ○ |  |
-| `tables` | オブジェクト の配列 |  |  |
-| `error` | string | ○ |  |
-| `unverified` | integer |  |  |
-| `mismatch` | integer |  |  |
+| `heading` | string |  |  |
+| `chars` | integer |  |  |
+| `page_kind` | `text_only` / `text_with_image` / `short_divider` / `title_only_with_image` / `no_text` |  |  |
+| `has_large_image` | boolean |  |  |
+| `no_text` | boolean |  |  |
+| `excerpt` | string |  |  |
+
+### DeckPageText
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `document_id` | string |  |  |
+| `key` | string |  |  |
+| `page` | integer |  |  |
+| `total_pages` | integer |  |  |
+| `heading` | string |  |  |
+| `text` | string |  |  |
+| `chars` | integer |  |  |
+| `page_kind` | `text_only` / `text_with_image` / `short_divider` / `title_only_with_image` / `no_text` |  |  |
+| `has_large_image` | boolean |  |  |
+| `no_text` | boolean |  |  |
+
+### DeckSearchHit
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `document_id` | string |  |  |
+| `pubdate` | string |  |  |
+| `title` | string |  |  |
+| `page` | integer |  |  |
+| `heading` | string |  |  |
+| `snippet` | string |  |  |
+| `page_kind` | `text_only` / `text_with_image` / `short_divider` / `title_only_with_image` / `no_text` |  |  |
+| `has_large_image` | boolean |  |  |
+| `no_text` | boolean |  |  |
+| `pdf_url` | string |  |  |
+
+### DeckSearchResult
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `query` | string |  |  |
+| `total_decks` | integer |  |  |
+| `indexed_decks` | integer |  |  |
+| `no_text_decks` | [NoTextDeck](#notextdeck) の配列 |  |  |
+| `hits` | [DeckSearchHit](#decksearchhit) の配列 |  |  |
 
 ### Decks
 
@@ -1319,6 +1385,16 @@
 | `year` | integer |  |  |
 | `element` | string |  |  |
 | `updated` | integer の配列 |  |  |
+
+### NoTextDeck
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `document_id` | string |  |  |
+| `pubdate` | string |  |  |
+| `title` | string |  |  |
+| `text_status` | `mostly_native_text` / `text_ok_with_image_charts` / `partial_no_text` / `all_no_text_scan_or_image` / `all_no_text_outlined` |  |  |
 
 ### Pts
 

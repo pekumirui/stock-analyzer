@@ -15,7 +15,7 @@
   "jobs/edinet/geo_regions.py",
   "jobs/fx_rates.py",
   "jobs/lake/tanshin_decisions.py",
-  "jobs/market/briefing_extract.py",
+  "jobs/market/briefing_index.py",
   "jobs/market/briefing_offsite.py",
   "jobs/market/check_demo.py",
   "jobs/market/homepage_briefing.py",
@@ -235,14 +235,11 @@
    "calls": []
   },
   {
-   "name": "jobs/market/briefing_extract.py",
+   "name": "jobs/market/briefing_index.py",
    "kind": "job",
    "domain": "market",
    "rw": {
-    "briefing_documents": "R",
-    "briefing_extracts": "W",
-    "briefing_facts": "W",
-    "briefing_pages": "W"
+    "briefing_documents": "R"
    },
    "calls": []
   },
@@ -780,7 +777,16 @@
    "domain": "market",
    "rw": {
     "briefing_documents": "R",
-    "briefing_extracts": "R",
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stock/{code}/decks/search",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "briefing_documents": "R",
     "stocks": "R"
    },
    "calls": []
@@ -790,10 +796,34 @@
    "kind": "api",
    "domain": "market",
    "rw": {
-    "briefing_documents": "R",
-    "briefing_extracts": "R",
-    "briefing_facts": "R",
-    "briefing_pages": "R"
+    "briefing_documents": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stock/{code}/decks/{key}/pages/{page}",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "briefing_documents": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stock/{code}/decks/{key}/pages/{page}/image",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "briefing_documents": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stock/{code}/decks/{key}/pdf",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "briefing_documents": "R"
    },
    "calls": []
   },

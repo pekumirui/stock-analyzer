@@ -11,7 +11,7 @@
 
 | 機能 | cron のジョブ | cron に無いジョブ |
 |---|---|---|
-| [株価・決算](jobs/gen/market.md) | `briefing_offsite`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `briefing_extract`, `check_demo`, `homepages` |
+| [株価・決算](jobs/gen/market.md) | `briefing_index`, `briefing_offsite`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `check_demo`, `homepages` |
 | [月次](jobs/gen/monthly.md) | `ir_monthly_html_ingest`, `ir_monthly_html_r2`, `ir_monthly_json_ingest`, `ir_monthly_r2`, `ir_monthly_xls_ingest`, `tdnet_monthly_pdf_ingest`, `tdnet_monthly_pdf_sidecar`, `tdnet_monthly_r2` | `monthly_names` |
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions` |
@@ -30,10 +30,12 @@ gantt
   todayMarker off
   section 株価・決算
   pts_snapshot 火〜土曜 :milestone, 00:00, 0m
+  briefing_index 続き 3/3 :milestone, 00:30, 0m
   briefing_offsite :milestone, 01:40, 0m
-  tanshin_covers 毎時 00 分 続き 5/7 :12:00, 23:00
-  tdnet_briefing_r2 毎時 00 分 続き 6/7 :12:00, 23:00
-  homepage_briefing 毎時 00 分 続き 7/7 :12:00, 23:00
+  tanshin_covers 毎時 00 分 続き 5/8 :12:00, 23:00
+  tdnet_briefing_r2 毎時 00 分 続き 6/8 :12:00, 23:00
+  homepage_briefing 毎時 00 分 続き 7/8 :12:00, 23:00
+  briefing_index 毎時 00 分 続き 8/8 :12:00, 23:00
   pts_snapshot 平日 :milestone, 15:30, 0m
   pts_snapshot 平日 毎時 00・30 分 :16:00, 23:30
   run_batch :milestone, 19:30, 0m
@@ -60,10 +62,10 @@ gantt
   tdnet_monthly_pdf_ingest :milestone, 21:30, 0m
   section XBRL・決算書類
   tdnet_pdf_ingest :milestone, 02:20, 0m
-  tdnet_xbrl_r2 毎時 00 分 続き 1/7 :12:00, 23:00
-  xbrl_parse 毎時 00 分 続き 2/7 :12:00, 23:00
-  xbrl_normalize 毎時 00 分 続き 3/7 :12:00, 23:00
-  xbrl_statements 毎時 00 分 続き 4/7 :12:00, 23:00
+  tdnet_xbrl_r2 毎時 00 分 続き 1/8 :12:00, 23:00
+  xbrl_parse 毎時 00 分 続き 2/8 :12:00, 23:00
+  xbrl_normalize 毎時 00 分 続き 3/8 :12:00, 23:00
+  xbrl_statements 毎時 00 分 続き 4/8 :12:00, 23:00
   section EDINET・大量保有
   edinet_archive 毎時 15 分 :00:15, 06:15
   edinet_codes :milestone, 07:30, 0m
@@ -77,8 +79,8 @@ gantt
   material_stats :milestone, 07:15, 0m
   material_stats :milestone, 07:45, 0m
   section 共通・運用
-  tanshin 続き 1/2 :milestone, 00:30, 0m
-  edinet 続き 2/2 :milestone, 00:30, 0m
+  tanshin 続き 1/3 :milestone, 00:30, 0m
+  edinet 続き 2/3 :milestone, 00:30, 0m
   backup_data :milestone, 03:30, 0m
   backup_db :milestone, 05:00, 0m
   vps_packages_r2 :milestone, 06:40, 0m
@@ -91,6 +93,7 @@ gantt
 
 | ジョブ | 機能 | 起動 | 引数 |
 |---|---|---|---|
+| `market/briefing_index` | 株価・決算 | 毎日 00:30<br>毎日 12〜23 時の毎時 00 分 | `--limit 0` |
 | `market/briefing_offsite` | 株価・決算 | 毎日 01:40 |  |
 | `market/homepage_briefing` | 株価・決算 | 日曜 22:25 | `--years 5 --ledger /var/log/app/homepage_briefing_ledger.json` |
 | `market/homepage_briefing` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json` |
@@ -137,7 +140,6 @@ gantt
 
 | ジョブ | 機能 | Actions |
 |---|---|---|
-| `market/briefing_extract` | 株価・決算 |  |
 | `market/check_demo` | 株価・決算 |  |
 | `market/homepages` | 株価・決算 |  |
 | `monthly/monthly_names` | 月次 | `monthly-names.yml` |

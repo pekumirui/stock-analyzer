@@ -35,6 +35,9 @@
 | `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |
 | `corpus_search` | `mcp/log_mcp.py` | `tool_corpus_search` | `query` |
 | `corpus_read` | `mcp/log_mcp.py` | `tool_corpus_read` | `doc_id` |
+| `briefing_search` | `mcp/log_mcp.py` | `tool_briefing_search` | `query` |
+| `briefing_toc` | `mcp/log_mcp.py` | `tool_briefing_toc` |  |
+| `briefing_page` | `mcp/log_mcp.py` | `tool_briefing_page` | `document_id`, `page` |
 | `fx_rate` | `mcp/log_mcp.py` | `tool_fx_rate` | `date` |
 | `fx_rates` | `mcp/log_mcp.py` | `tool_fx_rates` | `from`, `to` |
 | `monthly_list` | `mcp/log_mcp.py` | `tool_monthly_list` |  |
@@ -349,6 +352,51 @@ corpus.db の 1 つの書類の章の全文。doc_id は corpus_search の doc_i
 | `section` |  | string | qualitative or an EDINET TextBlock local name |
 | `offset` |  | integer | 読み始める字の位置。既定 0 |
 | `max_chars` |  | integer | 1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS} |
+
+## briefing_search
+
+`mcp/log_mcp.py` `tool_briefing_search`
+
+決算説明資料（briefings.db）のページ単位の全文検索。新しい順に該当ページと抜粋を返す。空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。as_of を渡すと pubdate <= as_of の資料だけ（日付だけなら 0:00 JST）。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `query` | はい | string | 検索語。空白区切りで AND |
+| `code` |  | string | 4-5 character stock code |
+| `document_id` |  | string | 1 冊の中に絞るときの document_id |
+| `since` |  | string | YYYY-MM-DD。開示日の下限 |
+| `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `limit` |  | integer | 1-{BRIEFING_MAX_LIMIT}、既定 {BRIEFING_DEFAULT_LIMIT} |
+
+## briefing_toc
+
+`mcp/log_mcp.py` `tool_briefing_toc`
+
+決算説明資料（briefings.db）の目次一覧または銘柄の資料一覧。document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。as_of を渡すと pubdate <= as_of の資料だけ。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `document_id` |  | string | 目次を見る資料の document_id |
+| `code` |  | string | 資料一覧を見るときの 4-5 character stock code |
+| `since` |  | string | YYYY-MM-DD。開示日の下限（code 指定時） |
+| `until` |  | string | YYYY-MM-DD。開示日の上限（code 指定時） |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `limit` |  | integer | 1-{BRIEFING_TOC_MAX_LIMIT}、既定 {BRIEFING_TOC_DEFAULT_LIMIT} |
+
+## briefing_page
+
+`mcp/log_mcp.py` `tool_briefing_page`
+
+決算説明資料（briefings.db）の指定ページの本文テキストと原本スライド画像。include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。as_of を渡すと pubdate <= as_of の資料だけ。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `document_id` | はい | string | briefing_search / briefing_toc の document_id |
+| `page` | はい | integer | ページ番号（1 始まり） |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST |
+| `include_image` |  | boolean | true で原本スライドの PNG 画像を併せて返す |
+| `dpi` |  | integer | include_image=true 時の解像度 ({BRIEFING_MIN_DPI}-{BRIEFING_MAX_DPI}、既定 {BRIEFING_DEFAULT_DPI}) |
 
 ## fx_rate
 
