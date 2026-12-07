@@ -35,7 +35,7 @@ class SectionRow(Base):
     __tablename__ = "sections"
     id = Column(Integer, primary_key=True)
     source = Column(_one_of(*(s.value for s in Source), length=8), nullable=False)
-    doc_id = Column(String(64), nullable=False, comment="tdnet は xbrl_filings.doc_id（TDnet の書類 ID）、edinet は docID")
+    doc_id = Column(String(64), nullable=False, comment="tdnet は xbrl_filings.doc_id（ZIP は TDnet の書類 ID、PDF は 14 桁の開示番号）、edinet は docID")
     code = Column(String(5), nullable=False)
     doc_type = Column(String(32), nullable=False, comment="xbrl_filings.doc_type と同じ語")
     section = Column(String(128), nullable=False, comment="tdnet は qualitative、edinet は TextBlock の local_name")

@@ -1,6 +1,6 @@
 # 取込と保存の規則: 開示の文章のコーパス
 
-手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin` と `corpus/edinet`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
+手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`・`corpus/tanshin_pdf`・`corpus/edinet`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
 
 ## なぜ stock.db と別のファイルか
 
@@ -55,6 +55,20 @@ with SessionLocal() as db:
 - `(注)` で始まる行は落とす
 - ZIP は `data/edinet` を先に見て、無ければ `edinet_archives` が `saved` の書類だけ OneDrive から `--chunk` 件ずつまとめて取り出す。1 件ずつの `rclone cat` は OneDrive の大きなフォルダで 1 件に数分かかる
 - EDINET の API は呼ばない。ZIP は `edinet_xbrl` が取ったときに残っている
+
+## 過去の短信 PDF
+
+ZIP の無い 2021-08〜2026-08 の短信は、`tdnet_pdf_documents` の HTML（PDF の字を座標つきで置いたもの）から文章を作る（KAB-722、`app/corpus/tanshin_pdf.py`）。
+
+- 前年の PDF と今年の ZIP を同じ SQL で比べるため、`source` は `tdnet`、章は `qualitative` にそろえ、`extractor` だけを分ける
+- `doc_id` も `xbrl_filings.doc_id`。PDF は 14 桁の開示番号、ZIP は頭に 4 字付いた 18 桁なので、`xbrl_filings` とは `doc_id` だけで結べ、期が引ける。同じ開示の ZIP と PDF は末尾 14 桁で結ぶ
+- 対象は本決算と四半期だけ。業績予想・配当予想の修正には添付資料が無く、ZIP 側も章を作らない
+- 同じ開示に ZIP の `qualitative` がある書類は入れない。同じ書類が 2 つの版で並ばないように
+- 添付資料は目次の見出し（「添付資料の目次」「〔目次〕」など）から始まるとみなす。見出しが無ければ点線の目次の最初の行から。どちらも無い書類（訂正の通知・画像だけの PDF・字が化けた PDF）は章を作らず、`extractions` に 0 章で残す
+- PDF には表の印が無い。罫線の囲みに入る行、セルの間が 2 字より広い行、表の行に間を空けずに挟まれた短い行を表とみなして落とす。ZIP の文章が表を落としているのに合わせる
+- 折り返しは、行が右端まで届き、次の行に字下げも見出しの記号も無いときだけつなぐ。右端が狭い枠や段組みの中の文は、行のまま残ることがある
+- 毎晩の cron には載せない。過去の決まった書類なので一度流すだけ。抽出を直したら `extractor` を上げて流し直す
+- `lake/tanshin_decisions` は `tdnet` の `qualitative` をすべて採点の候補にするので、PDF の約 8 万通も入る。`--limit 0` で流す前に件数を確かめる
 
 ## 全文検索
 

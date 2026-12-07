@@ -3,6 +3,7 @@
   "jobs/corpus/documents.py",
   "jobs/corpus/edinet.py",
   "jobs/corpus/tanshin.py",
+  "jobs/corpus/tanshin_pdf.py",
   "jobs/edinet/edinet_archive.py",
   "jobs/edinet/edinet_buybacks.py",
   "jobs/edinet/edinet_codes.py",
@@ -74,6 +75,17 @@
    "kind": "job",
    "domain": "common",
    "rw": {
+    "xbrl_documents": "R",
+    "xbrl_filings": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/corpus/tanshin_pdf.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "tdnet_pdf_documents": "R",
     "xbrl_documents": "R",
     "xbrl_filings": "R"
    },
