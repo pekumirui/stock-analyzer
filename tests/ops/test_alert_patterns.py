@@ -1185,6 +1185,7 @@ _TDNET_XBRL_JOBS = (
     "jobs/market/tanshin_covers.py",
     "jobs/market/tdnet_briefing_r2.py",
     "jobs/market/homepage_briefing.py",
+    "jobs/market/briefing_index.py",
 )
 
 

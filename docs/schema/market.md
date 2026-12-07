@@ -16,22 +16,8 @@ erDiagram
     String document_id PK
     String code FK
   }
-  briefing_extracts {
-    String document_id PK, FK
-    Enum source FK
-    String code FK
-  }
-  briefing_facts {
-    Integer id PK
-    String document_id FK
-    Integer page FK
-  }
   briefing_irbank_scans {
     String code PK, FK
-  }
-  briefing_pages {
-    String document_id PK, FK
-    Integer page PK
   }
   daily_prices {
     String code PK, FK
@@ -90,9 +76,6 @@ erDiagram
   topix {
     Date date PK
   }
-  briefing_documents ||..o{ briefing_extracts : "source, document_id"
-  briefing_extracts ||..o{ briefing_pages : document_id
-  briefing_pages ||..o{ briefing_facts : "document_id, page"
   daily_prices |o..o{ earnings_events : "code, base_date"
   daily_prices |o..o{ earnings_events : "code, end_date"
   daily_prices ||..o{ indicators : "code, date"
@@ -102,7 +85,6 @@ erDiagram
   statements }|..o{ earnings_events : "code, disclosed_date"
   stocks |o..o{ statements : code
   stocks ||..o{ briefing_documents : code
-  stocks ||..o{ briefing_extracts : code
   stocks ||..o{ briefing_irbank_scans : code
   stocks ||..o{ daily_prices : code
   stocks ||..o{ earnings_date_pubs : code
@@ -143,66 +125,6 @@ erDiagram
 |---|---|---|
 | `ix_briefing_documents_code_pubdate` | code, pubdate |  |
 
-### briefing_extracts
-
-決算説明資料の読み取り。資料 1 つに 1 行
-
-読み書きするバッチ・API: [データの流れ](../dataflow/market.md#briefing_extracts)
-
-| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
-|---|---|---|---|---|---|---|
-| `document_id` | VARCHAR(80) |  | PK / → `briefing_documents.(source, document_id)`（制約なし） |  |  | 出所をまたいで同じ開示番号 |
-| `source` | VARCHAR(16) |  | → `briefing_documents.(source, document_id)`（制約なし） | `tdnet` / `irbank` / `homepage` |  | どの出所の PDF を読んだか |
-| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
-| `status` | VARCHAR(16) |  |  | `submitted`<br>`done` 1 ページでも読めた<br>`failed` |  | 結果を受け取ったら done か failed |
-| `batch_id` | VARCHAR(80) | 可 |  |  |  |  |
-| `request_key` | VARCHAR(24) |  |  |  |  | Batch の custom_id の頭。document_id は custom_id に使えない文字を含みうる |
-| `model` | VARCHAR(40) |  |  |  |  |  |
-| `prompt_version` | VARCHAR(16) |  |  |  |  |  |
-| `pages` | INTEGER | 可 |  |  |  | PDF のページ数 |
-| `llm_pages` | INTEGER | 可 |  |  |  | Claude に回したページ数 |
-| `error_pages` | INTEGER | 可 |  |  |  |  |
-| `facts` | INTEGER | 可 |  |  |  |  |
-| `verified` | INTEGER | 可 |  |  |  | 文字データにある数字 |
-| `sum_checks` | INTEGER | 可 |  |  |  |  |
-| `sum_mismatch` | INTEGER | 可 |  |  |  |  |
-| `input_tokens` | INTEGER | 可 |  |  |  | キャッシュの読み書きを含む |
-| `output_tokens` | INTEGER | 可 |  |  |  |  |
-| `error` | TEXT | 可 |  |  |  |  |
-| `submitted_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
-| `extracted_at` | DATETIME（`JstDateTime`） | 可 |  |  |  |  |
-
-| 索引・一意 | 列 | 一意 |
-|---|---|---|
-| `ix_briefing_extracts_batch` | batch_id |  |
-| `ix_briefing_extracts_code` | code |  |
-
-### briefing_facts
-
-読み取った数値。briefing_pages の表を 1 セル 1 行に展開したもの
-
-読み書きするバッチ・API: [データの流れ](../dataflow/market.md#briefing_facts)
-
-| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
-|---|---|---|---|---|---|---|
-| `id` | INTEGER |  | PK |  |  |  |
-| `document_id` | VARCHAR(80) |  | → `briefing_pages.(document_id, page)`（制約なし） |  |  |  |
-| `page` | INTEGER |  | → `briefing_pages.(document_id, page)`（制約なし） |  |  |  |
-| `metric` | TEXT |  |  |  |  |  |
-| `segment` | TEXT | 可 |  |  |  |  |
-| `period` | TEXT | 可 |  |  |  |  |
-| `period_kind` | VARCHAR(24) | 可 |  |  |  | actual / forecast / previous_forecast / plan / change |
-| `value` | TEXT |  |  |  |  | 資料の表記（符号は - にそろえる） |
-| `value_num` | FLOAT | 可 |  |  |  |  |
-| `unit` | VARCHAR(24) | 可 |  |  |  |  |
-| `part_of` | TEXT | 可 |  |  |  | 内訳の親（metric\|segment） |
-| `verified` | BOOLEAN |  |  |  |  | 文字データにある |
-| `sum_status` | VARCHAR(12) | 可 |  | `ok` / `split` / `paren` / `partial` / `mismatch` |  | 親の行だけ |
-
-| 索引・一意 | 列 | 一意 |
-|---|---|---|
-| `ix_briefing_facts_doc` | document_id, page |  |
-
 ### briefing_irbank_scans
 
 IR BANK の開示一覧を読み終えた銘柄
@@ -219,23 +141,6 @@ IR BANK の開示一覧を読み終えた銘柄
 | `reindexed` | INTEGER |  |  |  |  | PDF は既にあり索引だけ足した |
 | `missing` | INTEGER |  |  |  |  | PDF が 404 |
 | `failed` | INTEGER |  |  |  |  |  |
-
-### briefing_pages
-
-読み取った説明資料のページ。表紙・注意事項など Claude に回さないページも kind だけ残す
-
-読み書きするバッチ・API: [データの流れ](../dataflow/market.md#briefing_pages)
-
-| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
-|---|---|---|---|---|---|---|
-| `document_id` | VARCHAR(80) |  | PK / → `briefing_extracts.document_id`（制約なし） |  |  |  |
-| `page` | INTEGER |  | PK |  |  |  |
-| `kind` | VARCHAR(24) |  |  | `divider` / `disclaimer` / `chart_or_table` / `table_or_text` / `text` |  |  |
-| `title` | TEXT | 可 |  |  |  |  |
-| `summary` | TEXT | 可 |  |  |  |  |
-| `tables_json` | TEXT | 可 |  |  |  | Claude が返した表（列 × 行、行の of）をそのまま |
-| `error` | TEXT | 可 |  |  |  |  |
-| `raw_text` | TEXT | 可 |  |  |  | JSON が読めなかったページだけ、Claude の応答をそのまま残す。Batch の結果は 29 日で消える |
 
 ### daily_prices
 

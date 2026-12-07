@@ -27,64 +27,57 @@ flowchart LR
   n6["GET /api/stock/{code}/filings"]:::api
   n7["GET /api/stocks/search"]:::api
   n8[("briefing_documents")]:::tbl
-  n9[("briefing_extracts")]:::tbl
-  n10[("briefing_facts")]:::tbl
-  n11[("briefing_pages")]:::tbl
-  n12[("daily_prices")]:::tbl
-  n13[("earnings_date_fetches")]:::tbl
-  n14[("earnings_date_pubs")]:::tbl
-  n15[("edinet_filers")]:::tbl
-  n16[("pts_snapshots")]:::tbl
-  n17[("statements")]:::tbl
-  n18[("tdnet_pdf_documents")]:::tbl
-  n19[("xbrl_contexts")]:::tbl
-  n20[("xbrl_documents")]:::tbl
-  n21[("xbrl_element_mappings")]:::tbl
-  n22[("xbrl_elements")]:::tbl
-  n23[("xbrl_facts")]:::tbl
-  n24[("xbrl_filings")]:::tbl
-  n25[("xbrl_financials")]:::tbl
-  n26[("xbrl_std_items")]:::tbl
+  n9[("daily_prices")]:::tbl
+  n10[("earnings_date_fetches")]:::tbl
+  n11[("earnings_date_pubs")]:::tbl
+  n12[("edinet_filers")]:::tbl
+  n13[("pts_snapshots")]:::tbl
+  n14[("statements")]:::tbl
+  n15[("tdnet_pdf_documents")]:::tbl
+  n16[("xbrl_contexts")]:::tbl
+  n17[("xbrl_documents")]:::tbl
+  n18[("xbrl_element_mappings")]:::tbl
+  n19[("xbrl_elements")]:::tbl
+  n20[("xbrl_facts")]:::tbl
+  n21[("xbrl_filings")]:::tbl
+  n22[("xbrl_financials")]:::tbl
+  n23[("xbrl_std_items")]:::tbl
   n0 --> n1
-  n1 -.- n12
+  n1 -.- n9
+  n1 -.- n10
+  n1 -.- n11
   n1 -.- n13
   n1 -.- n14
   n1 -.- n16
-  n1 -.- n17
+  n1 -.- n18
   n1 -.- n19
+  n1 -.- n20
   n1 -.- n21
   n1 -.- n22
   n1 -.- n23
-  n1 -.- n24
-  n1 -.- n25
-  n1 -.- n26
   n0 --> n2
+  n2 -.- n11
   n2 -.- n14
-  n2 -.- n17
   n0 --> n3
-  n3 -.- n12
-  n3 -.- n17
+  n3 -.- n9
+  n3 -.- n14
+  n3 -.- n16
+  n3 -.- n18
   n3 -.- n19
+  n3 -.- n20
   n3 -.- n21
   n3 -.- n22
   n3 -.- n23
-  n3 -.- n24
-  n3 -.- n25
-  n3 -.- n26
   n0 --> n4
   n4 -.- n8
-  n4 -.- n9
   n0 --> n5
   n5 -.- n8
-  n5 -.- n9
-  n5 -.- n10
-  n5 -.- n11
   n0 --> n6
-  n6 -.- n18
-  n6 -.- n20
-  n6 -.- n24
+  n6 -.- n15
+  n6 -.- n17
+  n6 -.- n21
   n0 --> n7
-  n7 -.- n15
+  n7 -.- n12
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -95,8 +88,8 @@ flowchart LR
 | `GET /api/earnings` | `earnings.js` |  | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `pts_snapshots`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `GET /api/earnings/calendar` | `earnings.js` |  | `earnings_date_pubs`, `statements`, `stocks` |
 | `GET /api/earnings/detail/{code}` | `earnings.js` |  | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
-| `GET /api/stock/{code}/decks` | `earnings.js` |  | `briefing_documents`, `briefing_extracts`, `stocks` |
-| `GET /api/stock/{code}/decks/{key}` | `earnings.js` |  | `briefing_documents`, `briefing_extracts`, `briefing_facts`, `briefing_pages` |
+| `GET /api/stock/{code}/decks` | `earnings.js` |  | `briefing_documents`, `stocks` |
+| `GET /api/stock/{code}/decks/{key}` | `earnings.js` |  | `briefing_documents` |
 | `GET /api/stock/{code}/filings` | `earnings.js` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stocks/search` | `earnings.js` |  | `edinet_filers`, `stocks` |
 

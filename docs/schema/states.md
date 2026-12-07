@@ -35,31 +35,6 @@ stateDiagram-v2
 | `skipped` | `pending` | `--reparse` か ZIP の SHA-256 の変化 | `app/xbrl/jobs.py` `_plan_row`<br>`app/edinet/xbrl.py` `pending_documents` |
 | `parsed` | `skipped` | EDINET で取下げ・不開示になった | `app/edinet/xbrl.py` `retract` |
 
-## briefing_extracts.status
-
-決算説明資料 1 冊を Anthropic Batch API に投入してページ要約・数値表を抽出する進捗を表す。
-
-```mermaid
----
-config:
-  layout: elk
----
-stateDiagram-v2
-  [*] --> submitted: Batch に出す
-  submitted --> done: 1 ページでも読めた
-  submitted --> failed: 読めなかった
-  done --> submitted: 読み直す
-  failed --> submitted: 読み直す
-```
-
-| 元 | 先 | 条件 | 根拠 |
-|---|---|---|---|
-| `[*]` | `submitted` | Batch API へ出す | `app/market/briefing_batch.py` `submit` |
-| `submitted` | `done` | 1 ページでもエラーなく読めた | `app/market/briefing_batch.py` `store_document` |
-| `submitted` | `failed` | 全ページがエラー、または元の PDF が読めない | `app/market/briefing_batch.py` `store_document`<br>`app/market/briefing_batch.py` `collect` |
-| `done` | `submitted` | `redo`。結果待ちの資料は対象外 | `app/market/briefing_batch.py` `pending_documents`<br>`app/market/briefing_batch.py` `submit` |
-| `failed` | `submitted` | `redo` | `app/market/briefing_batch.py` `pending_documents`<br>`app/market/briefing_batch.py` `submit` |
-
 ## xbrl_job_runs.status
 
 XBRL 系バッチ（`xbrl_parse`・`xbrl_normalize`・`edinet_xbrl`）の 1 回ごとの実行結果を表す。
@@ -384,4 +359,3 @@ stateDiagram-v2
 |---|---|
 | `edinet_tender_offers.status` | 最新の提出書類から毎回計算し直す（`app/edinet/tender_offers.py` の `offer_row`） |
 | `xbrl_geo_status.status` | 有報を読むたびに行を消して作り直す（`app/edinet/geo_regions.py` の `store_geo`） |
-| `briefing_facts.sum_status` | 抽出した数値の内訳の検算結果で、抽出のたびに作り直す（`app/market/briefing_extract.py`） |

@@ -1,319 +1,256 @@
 let stockDecks = null;
 let stockDeckKey = "";
+let stockDeckPage = 1;
+let stockDeckQuery = "";
 
-const DECK_SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
-const DECK_OTHER = "#a3a29c";
-const DECK_RATE_UNITS = ["%", "pts", "pt", "ポイント"];
-const deckFxRow = r => String(r.metric || "").includes("為替");
-const deckFcst = c => ["forecast", "plan"].includes(c.kind);
-const DECK_SERIES_KINDS = ["actual", "forecast", "plan"];
-const DECK_KIND = {actual: "実績", forecast: "予想", previous_forecast: "前回予想", plan: "計画", change: "増減"};
-let DECK_W = 720;
-const DECK_H = 250, DECK_ML = 52, DECK_MR = 12, DECK_MT = 16, DECK_MB = 46;
-const DECK_DIGITS = /(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/;
+const DECK_TEXT_STATUS = {
+  mostly_native_text: "文字あり",
+  text_ok_with_image_charts: "図表画像あり",
+  partial_no_text: "一部ページ文字なし",
+  all_no_text_scan_or_image: "文字なし（画像）",
+  all_no_text_outlined: "文字なし（アウトライン）",
+};
+
 const deckEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+function deckHighlight(text, query){
+  const terms = String(query || "").normalize("NFKC").trim().split(/\s+/).filter(Boolean);
+  const src = String(text ?? "");
+  if(!terms.length) return deckEsc(src);
+  const pattern = terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const re = new RegExp(`(${pattern})`, "gi");
+  return src.split(re).map((part, i) => i % 2 === 1 ? `<mark>${deckEsc(part)}</mark>` : deckEsc(part)).join("");
+}
+
+function deckCodeFromUrl(pdfUrl, fallback){
+  if(fallback) return fallback;
+  const m = String(pdfUrl || "").match(/^\/api\/stock\/([^/]+)\/decks\//);
+  return m ? m[1] : "";
+}
+
+function deckPdfUrl(code, key, page){
+  const base = `/api/stock/${code}/decks/${key}/pdf`;
+  return page && page > 1 ? `${base}#page=${page}` : base;
+}
+
+function deckPageImageUrl(code, key, page){
+  return `/api/stock/${code}/decks/${key}/pages/${page}/image`;
+}
 
 function resetStockDecks(){
   stockDecks = null;
   stockDeckKey = "";
-  $("#st-deck-body").innerHTML = "";
+  stockDeckPage = 1;
+  stockDeckQuery = "";
+  const body = $("#st-deck-body");
+  if(body) body.innerHTML = "";
+  const q = $("#st-deck-q");
+  if(q) q.value = "";
+  const clear = $("#st-deck-clear");
+  if(clear) clear.hidden = true;
+  const hits = $("#st-deck-hits");
+  if(hits){ hits.innerHTML = ""; hits.hidden = true; }
+  const wrap = $("#st-news-wrap");
+  if(wrap) wrap.hidden = false;
 }
 
-function deckNum(v){
-  if(v == null || v === "" || v === "null") return null;
-  const s = String(v).normalize("NFKC").trim().replace(/\s/g, "");
-  const m = s.match(DECK_DIGITS);
-  if(!m) return null;
-  const n = Number(m[0].replace(/,/g, ""));
-  return /^[△▲▼\-−]/.test(s) ? -n : n;
-}
-
-function deckDec(rows){
-  let d = 0;
-  for(const r of rows) for(const v of (r.values || [])){
-    const m = String(v ?? "").normalize("NFKC").match(/\.(\d+)/);
-    if(m) d = Math.max(d, m[1].length);
+function deckSearchHtml(res){
+  const q = res.query || "";
+  const hits = res.hits || [];
+  const noText = res.no_text_decks || [];
+  let h = `<div class="dk-search-meta"><span class="sub">「${deckEsc(q)}」 ${hits.length} ページ該当`
+    + `（索引済み ${res.indexed_decks} / ${res.total_decks} 資料）</span></div>`;
+  if(noText.length){
+    const items = noText.slice(0, 8).map(d =>
+      `<a href="#" class="dk-notext-link" data-deck="${deckEsc(d.key)}">${deckEsc((d.pubdate || "").slice(0, 10))} ${deckEsc(d.title)}</a>`
+    ).join("、");
+    const more = noText.length > 8 ? ` ほか ${noText.length - 8} 件` : "";
+    h += `<p class="dk-warn sub">文字抽出できない資料が ${noText.length} 件あるため検索漏れになる場合があります: ${items}${more}</p>`;
   }
-  return d;
-}
-
-function deckFmt(v, dec){
-  if(v == null) return "";
-  return v.toLocaleString("ja-JP", {minimumFractionDigits: dec, maximumFractionDigits: dec}).replace("-", "−");
-}
-
-const deckKey = r => `${r.metric}|${r.segment == null || r.segment === "null" ? "null" : r.segment}`;
-const deckOf = r => !r.of ? "" : (r.of.includes("|") ? r.of : `${r.of}|null`);
-const deckLabel = r => r.segment != null && r.segment !== "null" && r.segment !== "" ? `${r.metric}（${r.segment}）` : String(r.metric || "");
-function deckKidLabel(c, parent){
-  if(c.segment != null && c.segment !== "null" && c.segment !== "" && c.segment !== parent.segment) return String(c.segment);
-  return String(c.metric || "").split("/").pop();
-}
-const deckTextW = (s, size) => [...s].reduce((w, ch) => w + (",.:".includes(ch) ? 0.3 : 0.58), 0) * size;
-function deckInk(color){
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? "#0b0b0b" : "#ffffff";
-}
-
-function deckTicks(lo, hi, n = 4){
-  if(hi === lo) hi = lo + 1;
-  let step = Math.pow(10, Math.floor(Math.log10((hi - lo) / n)));
-  for(const m of [1, 2, 2.5, 5, 10]){ if((hi - lo) / (step * m) <= n){ step *= m; break; } }
-  const ticks = [];
-  let t = Math.floor(lo / step) * step;
-  while(!ticks.length || ticks[ticks.length - 1] < hi){ ticks.push(Math.round(t * 1e10) / 1e10); t += step; }
-  return ticks;
-}
-
-function deckScale(lo, hi, head){
-  const span = (hi - lo) || Math.abs(hi) || 1;
-  const ticks = deckTicks(lo - (lo < 0 ? span * head : 0), hi + (hi > 0 ? span * head : 0));
-  const a = Math.min(...ticks), b = Math.max(...ticks);
-  return {ticks, y: v => DECK_MT + (b - v) / (b - a) * (DECK_H - DECK_MT - DECK_MB)};
-}
-
-function deckFrame(ticks, y, dec){
-  return ticks.map(t => `<line x1="${DECK_ML}" x2="${DECK_W - DECK_MR}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="grid${t === 0 ? " zero" : ""}"/>`
-    + `<text x="${DECK_ML - 6}" y="${(y(t) + 4).toFixed(1)}" class="ax" text-anchor="end">${deckEsc(deckFmt(t, Number.isInteger(t) ? 0 : Math.min(dec, 2)))}</text>`).join("");
-}
-
-function deckXLabels(cols, band){
-  let h = "";
-  cols.forEach((c, i) => {
-    const x = DECK_ML + band * (i + 0.5);
-    const p = String(c.period || "");
-    let lines = [p];
-    if(deckTextW(p, 11) > band - 2 && p.includes(" ")){
-      const k = p.indexOf(" ");
-      lines = [p.slice(0, k), p.slice(k + 1)];
-    }
-    const room = Math.max(3, Math.floor((band - 2) / 6.5));
-    lines = lines.map(t => t.length <= room ? t : t.slice(0, room - 1) + "…");
-    if(c.kind !== "actual") lines.push(DECK_KIND[c.kind] || "");
-    lines.forEach((t, j) => { h += `<text x="${x.toFixed(1)}" y="${DECK_H - DECK_MB + 16 + j * 13}" class="ax" text-anchor="middle">${deckEsc(t)}</text>`; });
-  });
+  if(!hits.length){
+    h += `<p class="sub dk-empty">該当するページが見つかりませんでした。</p>`;
+    return h;
+  }
+  const rows = hits.map(hit => {
+    const day = (hit.pubdate || "").slice(0, 10);
+    const imgBadge = hit.has_large_image ? `<span class="dk-badge">図表</span>` : "";
+    return `<tr class="go" data-deck="${deckEsc(hit.key)}" data-page="${hit.page}">`
+      + `<td class="l dk-date">${deckEsc(day)}</td>`
+      + `<td class="l dk-hit-doc">${deckEsc(hit.title)}</td>`
+      + `<td class="r dk-hit-p">p.${hit.page}</td>`
+      + `<td class="l dk-hit-body">`
+      + `<div class="dk-hit-head">${deckHighlight(hit.heading || "(見出しなし)", q)}${imgBadge}</div>`
+      + `<div class="dk-hit-snip sub">${deckHighlight(hit.snippet || "", q)}</div>`
+      + `</td></tr>`;
+  }).join("");
+  h += `<div class="tbl-wrap"><table class="sheet dk-hits"><thead><tr>`
+    + `<th class="l">開示日</th><th class="l">資料</th><th class="r">頁</th><th class="l">該当箇所</th>`
+    + `</tr></thead><tbody>${rows}</tbody></table></div>`;
   return h;
 }
 
-function deckBar(x, w, y0, y1, r = 4){
-  const h = Math.abs(y1 - y0);
-  r = Math.min(r, h / 2, w / 2);
-  const f = n => n.toFixed(1);
-  if(y1 <= y0) return `M${f(x)},${f(y0)}V${f(y1 + r)}Q${f(x)},${f(y1)} ${f(x + r)},${f(y1)}H${f(x + w - r)}Q${f(x + w)},${f(y1)} ${f(x + w)},${f(y1 + r)}V${f(y0)}Z`;
-  return `M${f(x)},${f(y0)}V${f(y1 - r)}Q${f(x)},${f(y1)} ${f(x + r)},${f(y1)}H${f(x + w - r)}Q${f(x + w)},${f(y1)} ${f(x + w)},${f(y1 - r)}V${f(y0)}Z`;
+function deckPageBadge(p){
+  const badges = [];
+  if(p.no_text) badges.push(`<span class="dk-badge warn">文字なし</span>`);
+  else if(p.has_large_image) badges.push(`<span class="dk-badge">図表</span>`);
+  return badges.join("");
 }
 
-function deckPatterns(colors, id){
-  return colors.map((c, i) => `<pattern id="${id}h${i}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">`
-    + `<rect width="6" height="6" fill="${c}" opacity="0.18"/><rect width="2.5" height="6" fill="${c}"/></pattern>`).join("");
-}
+function deckDocHtml(d, width, initialPage = 1, code = ""){
+  const doc = d.document || {};
+  const pages = d.pages || [];
+  const useCode = deckCodeFromUrl(doc.pdf_url, code);
+  const total = doc.pages || pages.length || 0;
+  const page = Math.max(1, Math.min(total || 1, Number(initialPage) || 1));
+  const pdfLink = useCode && doc.key ? deckPdfUrl(useCode, doc.key, page) : (doc.pdf_url || "");
+  const statusLabel = doc.text_status ? (DECK_TEXT_STATUS[doc.text_status] || doc.text_status) : "";
 
-function deckLegend(names, colors, shape){
-  if(names.length < 2) return "";
-  return `<div class="dk-legend">${names.map((n, i) => `<span><i class="dk-sw ${shape}" style="background:${colors[i]}"></i>${deckEsc(n)}</span>`).join("")}</div>`;
-}
-
-function deckBarLabel(cx, slot, yTip, s, up){
-  if(deckTextW(s, 10) <= slot) return `<text x="${cx.toFixed(1)}" y="${(up ? yTip - 5 : yTip + 13).toFixed(1)}" class="val" text-anchor="middle">${deckEsc(s)}</text>`;
-  const ty = up ? yTip - 4 : yTip + 4, tx = cx + 3.5;
-  return `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" class="val" text-anchor="${up ? "start" : "end"}" transform="rotate(-90 ${tx.toFixed(1)} ${ty.toFixed(1)})">${deckEsc(s)}</text>`;
-}
-
-let deckSvgSeq = 0;
-function deckFigure(title, unit, note, legend, svg){
-  return `<figure class="dk-chart"><figcaption>${deckEsc(title)}<span class="dk-unit">（${deckEsc(unit)}）</span>`
-    + `${note ? `<span class="dk-note">${note}</span>` : ""}</figcaption>${legend}${svg}</figure>`;
-}
-
-function deckBarChart(cols, series, unit, title, dec, total, totalName){
-  if(total && series.some(([, vs]) => vs.some(v => v != null && v < 0))){ series = series.concat([[totalName, total]]); total = null; }
-  const id = `dk${++deckSvgSeq}`;
-  const colors = series.map(([n], i) => n === "その他" ? DECK_OTHER : DECK_SERIES[i % DECK_SERIES.length]);
-  const n = cols.length, band = (DECK_W - DECK_ML - DECK_MR) / n;
-  const fill = (k, c) => ["forecast", "plan"].includes(c.kind) ? `url(#${id}h${k})` : colors[k];
-  const fmt = v => deckFmt(v, dec);
-  let marks = "", sc;
-  if(total){
-    const pos = cols.map((_, i) => series.reduce((s, [, vs]) => s + Math.max(vs[i] || 0, 0), 0));
-    sc = deckScale(0, Math.max(0, ...pos, ...total.filter(v => v != null)), 0.1);
-    const {y} = sc, bw = Math.min(n <= 5 ? 48 : 28, band * 0.5);
-    cols.forEach((c, i) => {
-      const x = DECK_ML + band * (i + 0.5) - bw / 2;
-      let up = 0;
-      const segs = [];
-      series.forEach(([name, vs], k) => { const v = vs[i]; if(v){ segs.push([k, name, v, up, up + v]); up += v; } });
-      const side = [];
-      for(const [k, name, v, base, top] of segs){
-        const y0 = y(base), y1 = y(top), gap = y0 - y1 > 3 ? 1 : 0;
-        marks += `<path d="${deckBar(x, bw, y0 - gap, y1 + gap, top === up ? 4 : 0)}" fill="${fill(k, c)}"><title>${deckEsc(`${c.period} ${name} ${fmt(v)}`)}</title></path>`;
-        const s = fmt(v), ym = (y0 + y1) / 2 + 3.2;
-        if(y0 - y1 >= 13 && deckTextW(s, 9) <= bw - 4 && c.kind === "actual"){
-          marks += `<text x="${(x + bw / 2).toFixed(1)}" y="${ym.toFixed(1)}" class="seg" fill="${deckInk(colors[k])}" text-anchor="middle">${deckEsc(s)}</text>`;
-        } else if(bw >= 11 && y0 - y1 >= deckTextW(s, 9) + 4 && c.kind === "actual"){
-          const tx = x + bw / 2 + 3.2, ty = (y0 + y1) / 2;
-          marks += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" class="seg" fill="${deckInk(colors[k])}" text-anchor="middle" transform="rotate(-90 ${tx.toFixed(1)} ${ty.toFixed(1)})">${deckEsc(s)}</text>`;
-        } else side.push([ym, s, x + bw + 2, (band - bw) / 2 - 2]);
-      }
-      const t = total[i] != null ? total[i] : (segs.length ? up : null);
-      const topLabel = y(Math.max(t ?? up, up)) - 5;
-      let last = null;
-      for(const [ym, s, sx, room] of side){
-        const ty = last == null ? ym : Math.max(Math.min(ym, last - 10), DECK_MT + 8);
-        if(deckTextW(s, 9) <= room && (last == null || last - ty >= 10) && ty - topLabel >= 10){
-          marks += `<text x="${sx.toFixed(1)}" y="${ty.toFixed(1)}" class="seg side" text-anchor="start">${deckEsc(s)}</text>`;
-          last = ty;
-        }
-      }
-      if(t != null) marks += deckBarLabel(x + bw / 2, band - 4, y(Math.max(t, up)), fmt(t), true);
-    });
-  } else {
-    const vals = series.flatMap(([, vs]) => vs.filter(v => v != null));
-    sc = deckScale(Math.min(0, ...vals), Math.max(0, ...vals), 0.14);
-    const {y} = sc, kn = series.length, bw = Math.min(24, band * 0.7 / kn);
-    cols.forEach((c, i) => {
-      const x0 = DECK_ML + band * (i + 0.5) - (bw * kn + 2 * (kn - 1)) / 2;
-      series.forEach(([name, vs], k) => {
-        const v = vs[i];
-        if(v == null) return;
-        const x = x0 + k * (bw + 2);
-        marks += `<path d="${deckBar(x, bw, y(0), y(v))}" fill="${fill(k, c)}"><title>${deckEsc(`${c.period} ${name} ${fmt(v)}`)}</title></path>`;
-        marks += deckBarLabel(x + bw / 2, kn > 1 ? bw + 2 : band - 4, y(v), fmt(v), v >= 0);
-      });
-    });
+  let h = `<div class="dk-head"><b>${deckEsc(doc.title || "")}</b>`
+    + `<span class="sub">${deckEsc((doc.pubdate || "").slice(0, 10))}</span>`;
+  if(total) h += `<span class="sub">${total} ページ</span>`;
+  if(statusLabel){
+    h += `<span class="dk-badge${doc.has_no_text ? " warn" : ""}">${deckEsc(statusLabel)}</span>`;
   }
-  const svg = `<svg viewBox="0 0 ${DECK_W} ${DECK_H}" role="img" aria-label="${deckEsc(title)}"><defs>${deckPatterns(colors, id)}</defs>`
-    + `${deckFrame(sc.ticks, sc.y, dec)}${marks}${deckXLabels(cols, band)}</svg>`;
-  const note = cols.some(c => ["forecast", "plan"].includes(c.kind)) ? "斜線は予想・計画" : "";
-  return deckFigure(title, unit, note, deckLegend(series.map(([n]) => n), colors, "box"), svg);
-}
+  if(pdfLink) h += `<a class="dk-pdf-link" href="${deckEsc(pdfLink)}" target="_blank" rel="noopener noreferrer">原本 PDF を開く</a>`;
+  if(doc.url) h += `<a href="${deckEsc(doc.url)}" target="_blank" rel="noopener noreferrer">外部リンク</a>`;
+  h += `</div>`;
 
-function deckLinePaths(pts, color, fx){
-  if(pts.length < 2) return "";
-  if(!fx) return `<path d="M${pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join("L")}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  let out = "", d = "", dash = false, on = false;
-  const flush = () => {
-    if(!on) return;
-    out += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="${dash ? "butt" : "round"}"${dash ? ' stroke-dasharray="6 4"' : ""}/>`;
-    on = false;
-  };
-  for(let i = 1; i < pts.length; i++){
-    const segDash = deckFcst(pts[i][3]);
-    const bit = `${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
-    if(on && dash === segDash) d += `L${bit}`;
-    else {
-      flush();
-      dash = segDash;
-      on = true;
-      d = `M${pts[i - 1][0].toFixed(1)},${pts[i - 1][1].toFixed(1)}L${bit}`;
+  if(doc.has_no_text){
+    h += `<p class="dk-warn sub">この資料は文字データが少ない・無いページを含むため、検索でヒットしない箇所があります。原本スライドで確認してください。</p>`;
+  }
+
+  if(!doc.indexed || !pages.length){
+    h += `<p class="sub dk-meta">目次・検索索引が未作成のため、原本 PDF を表示しています。</p>`;
+    if(pdfLink){
+      h += `<div class="dk-stage"><div class="dk-view"><iframe class="dk-pdf" title="原本 PDF" src="${deckEsc(pdfLink)}"></iframe></div></div>`;
     }
+    return h;
   }
-  flush();
-  return out;
-}
 
-function deckLineChart(cols, series, unit, title, dec, fx){
-  const colors = series.map((_, i) => DECK_SERIES[i % DECK_SERIES.length]);
-  const n = cols.length, band = (DECK_W - DECK_ML - DECK_MR) / n;
-  const vals = series.flatMap(([, vs]) => vs.filter(v => v != null));
-  let ticks, y;
-  if(fx){
-    const span = Math.max(...vals) - Math.min(...vals) || Math.abs(Math.max(...vals)) || 1;
-    ({ticks, y} = deckScale(Math.min(...vals) - span * 0.18, Math.max(...vals) + span * 0.22, 0));
-  } else ({ticks, y} = deckScale(Math.min(0, ...vals), Math.max(...vals), 0.12));
-  let marks = "", labels = "";
-  series.forEach(([name, vs], k) => {
-    const pts = vs.map((v, i) => v == null ? null : [DECK_ML + band * (i + 0.5), y(v), v, cols[i]]).filter(Boolean);
-    marks += deckLinePaths(pts, colors[k], fx);
-    for(const [px, py, v, c] of pts){
-      const hollow = deckFcst(c);
-      marks += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${hollow ? "#fff" : colors[k]}" stroke="${hollow ? colors[k] : "#fff"}" stroke-width="2"><title>${deckEsc(`${c.period} ${name} ${deckFmt(v, dec)}${unit}`)}</title></circle>`;
-    }
-  });
-  for(let i = 0; i < n; i++){
-    const pts = series.map(([, vs]) => vs[i]).filter(v => v != null).map(v => [y(v), v]).sort((a, b) => a[0] - b[0]);
-    const taken = [];
-    pts.forEach(([py, v], j) => {
-      for(const ty of (j === 0 ? [py - 9, py + 17] : [py + 17, py - 9])){
-        if(DECK_MT <= ty - 10 && ty <= DECK_H - DECK_MB && taken.every(t => Math.abs(ty - t) >= 12) && pts.every(([q]) => Math.abs(ty - 3 - q) >= 8)){
-          taken.push(ty);
-          labels += `<text x="${(DECK_ML + band * (i + 0.5)).toFixed(1)}" y="${ty.toFixed(1)}" class="val" text-anchor="middle">${deckEsc(deckFmt(v, dec))}</text>`;
-          break;
-        }
-      }
-    });
-  }
-  const svg = `<svg viewBox="0 0 ${DECK_W} ${DECK_H}" role="img" aria-label="${deckEsc(title)}">${deckFrame(ticks, y, dec)}${marks}${labels}${deckXLabels(cols, band)}</svg>`;
-  const note = cols.some(deckFcst) ? (fx ? "破線・白抜きは予想・計画" : "白抜きは予想・計画") : "";
-  return deckFigure(title, unit, note, deckLegend(series.map(([nm]) => nm), colors, "line"), svg);
-}
-
-function deckCharts(table){
-  const cols = table.cols || [], rows = table.rows || [];
-  const idx = cols.map((c, i) => DECK_SERIES_KINDS.includes(c.kind) ? i : -1).filter(i => i >= 0);
-  if(idx.length < 3) return [];
-  const scols = idx.map(i => cols[i]);
-  const data = rows.map(r => [r, idx.map(i => deckNum((r.values || [])[i]))]).filter(([, vs]) => vs.filter(v => v != null).length >= 2);
-  const out = [], used = new Set();
-  for(const [r, vals] of data){
-    const key = deckKey(r), unit = String(r.unit || "");
-    const kidRows = data.filter(([c]) => deckOf(c) === key);
-    if(kidRows.length < 2 || DECK_RATE_UNITS.includes(unit)) continue;
-    let kids = kidRows.map(([c, v]) => [deckKidLabel(c, r), v]);
-    if(kids.length > 8){
-      const latest = kv => Math.abs([...kv[1]].reverse().find(v => v != null) || 0);
-      kids.sort((a, b) => latest(b) - latest(a));
-      const rest = kids.slice(7);
-      kids = kids.slice(0, 7).concat([["その他", scols.map((_, i) => rest.reduce((s, [, v]) => s + (v[i] || 0), 0))]]);
-    }
-    out.push(deckBarChart(scols, kids, unit, `${deckLabel(r)}の内訳`, deckDec([r, ...kidRows.map(([c]) => c)]), vals, deckLabel(r)));
-    used.add(key);
-    kidRows.forEach(([c]) => used.add(deckKey(c)));
-    if(out.length >= 3) return out;
-  }
-  const groups = new Map();
-  for(const [r, v] of data){
-    if(used.has(deckKey(r)) || r.of) continue;
-    const g = `${r.unit || ""}\t${String(r.metric || "").split("/")[0]}`;
-    if(!groups.has(g)) groups.set(g, []);
-    groups.get(g).push([r, v]);
-  }
-  const merged = new Map();
-  for(const [g, items] of groups){
-    const unit = g.split("\t")[0];
-    const k = items.length === 1 && unit !== "円" ? `${unit}\t*` : g;
-    if(!merged.has(k)) merged.set(k, []);
-    merged.get(k).push(...items);
-  }
-  for(const [g, items] of merged){
-    const unit = g.split("\t")[0];
-    if(items.length > 4) continue;
-    const series = items.map(([r, v]) => [deckLabel(r), v]), title = items.map(([r]) => deckLabel(r)).join("・");
-    const dec = deckDec(items.map(([r]) => r));
-    const fx = items.every(([r]) => deckFxRow(r));
-    if(DECK_RATE_UNITS.includes(unit) || fx) out.push(deckLineChart(scols, series, unit, title, dec, fx));
-    else if(items.length <= 3) out.push(deckBarChart(scols, series, unit, title, dec));
-    if(out.length >= 3) break;
-  }
-  return out;
-}
-
-function deckTable(table){
-  const cols = table.cols || [];
-  const head = cols.map(c => `<th>${deckEsc(c.period)}<span class="dk-k">${deckEsc(DECK_KIND[c.kind] || c.kind || "")}</span></th>`).join("");
-  const body = (table.rows || []).map(r => {
-    const cells = cols.map((c, i) => {
-      const raw = (r.values || [])[i];
-      const v = deckNum(raw);
-      let s = v == null ? "" : String(raw).normalize("NFKC").trim().replace("-", "−");
-      if(v != null && c.kind === "change" && v > 0 && !s.startsWith("+")) s = "+" + s;
-      return `<td class="n">${deckEsc(s)}</td>`;
-    }).join("");
-    return `<tr><th class="dk-r${r.of ? " d1" : ""}">${deckEsc(deckLabel(r))}</th><td class="u">${deckEsc(r.unit || "")}</td>${cells}</tr>`;
+  const tocItems = pages.map(p => {
+    const active = p.page === page ? " on" : "";
+    const label = p.heading || (p.no_text ? "(文字なしページ)" : "(見出しなし)");
+    const searchKey = `${p.page} ${label} ${p.excerpt || ""}`.toLowerCase();
+    return `<button type="button" class="dk-toc-item${active}" data-page="${p.page}" data-filter="${deckEsc(searchKey)}">`
+      + `<span class="dk-toc-num">p.${p.page}</span>`
+      + `<span class="dk-toc-title">${deckEsc(label)}</span>`
+      + deckPageBadge(p)
+      + `</button>`;
   }).join("");
-  return `<div class="tbl-wrap"><table class="sheet dk-tbl"><thead><tr><th></th><th class="u">単位</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+
+  const imgSrc = useCode && doc.key ? deckPageImageUrl(useCode, doc.key, page) : "";
+  const viewHtml = imgSrc
+    ? `<img class="dk-img" src="${deckEsc(imgSrc)}" alt="p.${page}">`
+    : (pdfLink ? `<iframe class="dk-pdf" title="原本 PDF" src="${deckEsc(pdfLink)}"></iframe>` : "");
+
+  h += `<div class="dk-layout">`
+    + `<aside class="dk-toc" aria-label="スライド目次">`
+    + `<input type="search" class="dk-toc-filter" placeholder="目次を絞り込み" aria-label="目次を絞り込み">`
+    + `<div class="dk-toc-list">${tocItems}</div>`
+    + `</aside>`
+    + `<div class="dk-stage">`
+    + `<div class="dk-bar">`
+    + `<div class="dk-nav">`
+    + `<button type="button" class="btn dk-prev"${page <= 1 ? " disabled" : ""}>← 前</button>`
+    + `<span class="dk-pos">p.<b class="dk-cur">${page}</b> / ${total}</span>`
+    + `<button type="button" class="btn dk-next"${page >= total ? " disabled" : ""}>次 →</button>`
+    + `</div>`
+    + `<div class="dk-modes" role="group" aria-label="表示形式">`
+    + `<button type="button" class="btn dk-mode on" data-mode="image">スライド</button>`
+    + `<button type="button" class="btn dk-mode" data-mode="pdf">PDF</button>`
+    + `<button type="button" class="btn dk-mode" data-mode="text">テキスト</button>`
+    + `</div>`
+    + `</div>`
+    + `<div class="dk-view">${viewHtml}</div>`
+    + `</div>`
+    + `</div>`;
+  return h;
 }
 
-const DECK_STATUS = {done: "読み取り済み", submitted: "読み取り中", failed: "読めなかった"};
+function bindDeckViewer(host, d, code, initialPage = 1){
+  if(host && host._deckAc){ host._deckAc.abort(); host._deckAc = null; }
+  const doc = d.document || {};
+  const pages = d.pages || [];
+  if(!doc.indexed || !pages.length || !host) return;
+  const ac = host._deckAc = new AbortController();
+  const useCode = deckCodeFromUrl(doc.pdf_url, code);
+  const key = doc.key;
+  const total = doc.pages || pages.length;
+  let curPage = Math.max(1, Math.min(total, Number(initialPage) || 1));
+  let curMode = "image";
+  let textAc = null;
+
+  const view = host.querySelector(".dk-view");
+  const curEl = host.querySelector(".dk-cur");
+  const prevBtn = host.querySelector(".dk-prev");
+  const nextBtn = host.querySelector(".dk-next");
+  const pdfLinkEl = host.querySelector(".dk-pdf-link");
+  const filterEl = host.querySelector(".dk-toc-filter");
+  const tocBtns = [...host.querySelectorAll(".dk-toc-item")];
+  const modeBtns = [...host.querySelectorAll(".dk-mode")];
+
+  async function renderStage(){
+    if(textAc){ textAc.abort(); textAc = null; }
+    if(curEl) curEl.textContent = String(curPage);
+    if(prevBtn) prevBtn.disabled = curPage <= 1;
+    if(nextBtn) nextBtn.disabled = curPage >= total;
+    if(pdfLinkEl && useCode && key) pdfLinkEl.href = deckPdfUrl(useCode, key, curPage);
+    tocBtns.forEach(b => b.classList.toggle("on", Number(b.dataset.page) === curPage));
+    modeBtns.forEach(b => b.classList.toggle("on", b.dataset.mode === curMode));
+    if(!view) return;
+    if(curMode === "image"){
+      view.innerHTML = `<img class="dk-img" src="${deckEsc(deckPageImageUrl(useCode, key, curPage))}" alt="p.${curPage}">`;
+      return;
+    }
+    if(curMode === "pdf"){
+      view.innerHTML = `<iframe class="dk-pdf" title="原本 PDF" src="${deckEsc(deckPdfUrl(useCode, key, curPage))}"></iframe>`;
+      return;
+    }
+    view.innerHTML = `<p class="sub dk-loading">読み込み中…</p>`;
+    const reqAc = textAc = new AbortController();
+    const targetPage = curPage;
+    try {
+      const res = await api(`/api/stock/${useCode}/decks/${key}/pages/${targetPage}`, {signal: reqAc.signal});
+      if(reqAc.signal.aborted || ac.signal.aborted || curMode !== "text" || curPage !== targetPage) return;
+      const body = res.text || "";
+      view.innerHTML = `<div class="dk-text-box">`
+        + `<div class="dk-text-head"><b>p.${res.page} ${deckEsc(res.heading || "")}</b> <span class="sub">${res.chars} 字</span></div>`
+        + (body ? `<pre class="dk-text">${deckEsc(body)}</pre>` : `<p class="sub">このページには抽出された文字がありません。</p>`)
+        + `</div>`;
+    } catch(e){
+      if(e.name === "AbortError" || reqAc.signal.aborted) return;
+      view.innerHTML = `<p class="sub">テキストを読み込めませんでした。</p>`;
+    }
+  }
+
+  function gotoPage(p){
+    const next = Math.max(1, Math.min(total, Number(p) || 1));
+    if(next === curPage) return;
+    curPage = next;
+    if(key === stockDeckKey) stockDeckPage = curPage;
+    renderStage();
+  }
+
+  host.addEventListener("click", e => {
+    const toc = e.target.closest(".dk-toc-item");
+    if(toc){ gotoPage(toc.dataset.page); return; }
+    const mode = e.target.closest(".dk-mode");
+    if(mode && mode.dataset.mode !== curMode){
+      curMode = mode.dataset.mode;
+      renderStage();
+      return;
+    }
+    if(e.target.closest(".dk-prev")){ gotoPage(curPage - 1); return; }
+    if(e.target.closest(".dk-next")){ gotoPage(curPage + 1); }
+  }, {signal: ac.signal});
+
+  if(filterEl){
+    filterEl.addEventListener("input", () => {
+      const q = filterEl.value.trim().toLowerCase();
+      tocBtns.forEach(b => { b.hidden = !!q && !String(b.dataset.filter || "").includes(q); });
+    }, {signal: ac.signal});
+  }
+}
 
 function renderStockDecks(){
   if(!stockDeckKey){
@@ -321,13 +258,14 @@ function renderStockDecks(){
     renderStockSub();
     return;
   }
-  showStockDeck(stockDeckKey);
+  showStockDeck(stockDeckKey, stockDeckPage);
 }
 
-async function showStockDeck(key){
+async function showStockDeck(key, page = 1){
   const body = $("#st-deck-body");
   body.innerHTML = "";
   const code = stockCode;
+  const startPage = Math.max(1, Number(page) || 1);
   let d;
   try {
     d = await api(`/api/stock/${code}/decks/${key}`, {signal: stockAc.signal});
@@ -337,38 +275,73 @@ async function showStockDeck(key){
     return;
   }
   if(code !== stockCode || key !== stockDeckKey) return;
-  body.innerHTML = deckDocHtml(d, body.clientWidth);
+  body.innerHTML = deckDocHtml(d, body.clientWidth, startPage, code);
+  bindDeckViewer(body, d, code, startPage);
 }
 
-function deckDocHtml(d, width){
-  const doc = d.document, ex = d.extract;
-  let h = `<div class="dk-head"><b>${deckEsc(doc.title)}</b><span class="sub">${deckEsc(doc.pubdate.slice(0, 10))}</span>`;
-  if(doc.url) h += `<a href="${deckEsc(doc.url)}" target="_blank" rel="noopener noreferrer">原本の PDF</a>`;
-  h += "</div>";
-  if(!ex) return h + `<p class="sub">${DECK_STATUS[doc.status] || "まだ読み取っていません"}。</p>`;
-  DECK_W = Math.max(320, Math.min(760, width || 720));
-  h += `<p class="sub dk-meta">読み取った数値と要約から組み直したもの（原本ではない）。数字 ${ex.facts} 件のうち文字データで確かめた ${ex.verified} 件、`
-    + `内訳の合計が合わない ${ex.sum_mismatch} 件。</p>`;
-  for(const p of d.pages){
-    if(!p.title && !p.summary && !p.error) continue;
-    let s = `<section class="dk-page"><h3><span class="sub">p${p.page}</span> ${deckEsc(p.title || "")}</h3>`;
-    if(p.summary) s += `<p class="dk-sum">${deckEsc(p.summary)}</p>`;
-    if(p.error) s += `<p class="sub">このページは読めませんでした。</p>`;
-    for(const t of p.tables) s += deckCharts(t).join("") + deckTable(t);
-    const notes = [];
-    if(p.unverified) notes.push(`文字データで確かめられない数字 ${p.unverified} 件`);
-    if(p.mismatch) notes.push(`内訳の合計が合わない行 ${p.mismatch} 件`);
-    if(notes.length) s += `<p class="sub dk-warn">${notes.join("・")}</p>`;
-    h += s + "</section>";
+async function runStockDeckSearch(rawQuery){
+  const code = stockCode;
+  const q = String(rawQuery || "").trim();
+  const hitsBox = $("#st-deck-hits");
+  const newsWrap = $("#st-news-wrap");
+  const clearBtn = $("#st-deck-clear");
+  stockDeckQuery = q;
+  if(!q){
+    if(hitsBox){ hitsBox.innerHTML = ""; hitsBox.hidden = true; }
+    if(newsWrap) newsWrap.hidden = false;
+    if(clearBtn) clearBtn.hidden = true;
+    return;
   }
-  return h;
+  if(clearBtn) clearBtn.hidden = false;
+  if(newsWrap) newsWrap.hidden = true;
+  if(hitsBox){
+    hitsBox.hidden = false;
+    hitsBox.innerHTML = `<p class="sub">検索中…</p>`;
+  }
+  let res;
+  try {
+    res = await api(`/api/stock/${code}/decks/search?q=${encodeURIComponent(q)}`, {signal: stockAc.signal});
+  } catch(e){
+    if(e.name === "AbortError" || code !== stockCode) return;
+    if(hitsBox) hitsBox.innerHTML = `<p class="sub">検索できませんでした。</p>`;
+    return;
+  }
+  if(code !== stockCode || stockDeckQuery !== q) return;
+  if(hitsBox) hitsBox.innerHTML = deckSearchHtml(res);
 }
 
-if(typeof document !== "undefined") $("#st-deck-back").addEventListener("click", e => {
-  e.preventDefault();
-  stockDeckKey = "";
-  stockSub = "news";
-  writeRoute("stock", stockRoutePath());
-  renderStockSub();
-});
-if(typeof module !== "undefined") module.exports = {deckCharts, deckTable, deckNum, deckDocHtml};
+if(typeof document !== "undefined"){
+  const backBtn = $("#st-deck-back");
+  if(backBtn) backBtn.addEventListener("click", e => {
+    e.preventDefault();
+    stockDeckKey = "";
+    stockDeckPage = 1;
+    stockSub = "news";
+    writeRoute("stock", stockRoutePath());
+    renderStockSub();
+  });
+  const form = $("#st-deck-search");
+  if(form) form.addEventListener("submit", e => {
+    e.preventDefault();
+    runStockDeckSearch($("#st-deck-q").value);
+  });
+  const clearBtn = $("#st-deck-clear");
+  if(clearBtn) clearBtn.addEventListener("click", () => {
+    $("#st-deck-q").value = "";
+    runStockDeckSearch("");
+  });
+  const hitsBox = $("#st-deck-hits");
+  if(hitsBox) hitsBox.addEventListener("click", e => {
+    const link = e.target.closest(".dk-notext-link");
+    if(link){
+      e.preventDefault();
+      openStockNewsDeck(link.dataset.deck, 1);
+      return;
+    }
+    const tr = e.target.closest("tr.go");
+    if(!tr || !tr.dataset.deck) return;
+    openStockNewsDeck(tr.dataset.deck, Number(tr.dataset.page) || 1);
+  });
+}
+
+if(typeof module !== "undefined") module.exports = {deckDocHtml, deckSearchHtml, deckHighlight, bindDeckViewer};

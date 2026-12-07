@@ -209,7 +209,13 @@
     </div>
     <div id="st-sub-news" class="st-sub" hidden>
       <div id="st-news-list">
-        <div class="tbl-wrap"><table id="st-news" class="sheet"></table></div>
+        <form id="st-deck-search" class="row dk-search" role="search">
+          <input type="search" id="st-deck-q" placeholder="説明資料を串刺し検索（例: 受注、為替、ARR）" aria-label="説明資料を串刺し検索">
+          <button type="submit" class="btn">検索</button>
+          <button type="button" class="btn" id="st-deck-clear" hidden>クリア</button>
+        </form>
+        <div id="st-deck-hits" hidden></div>
+        <div class="tbl-wrap" id="st-news-wrap"><table id="st-news" class="sheet"></table></div>
       </div>
       <div id="st-news-detail" hidden>
         <div class="row st-detail-bar">

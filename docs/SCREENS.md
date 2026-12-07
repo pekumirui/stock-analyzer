@@ -11,7 +11,7 @@
 | タブ | 画面 | JS | 呼ぶ API |
 |---|---|---|---|
 | [決算速報](screen/gen/earnings.md) | 決算速報 | `earnings.js` | 7 |
-| [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、ニュース、ニュース詳細、株主、説明資料の中身 | `stock-deck.js`, `stock-financials.js`, `stock-holders.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 11 |
+| [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、ニュース、ニュース詳細、株主、説明資料の中身 | `stock-deck.js`, `stock-financials.js`, `stock-holders.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 15 |
 | [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 1 |
 | [月次](screen/gen/monthly.md) | 月次、月次詳細 | `monthly.js` | 3 |
 | [サプライ](screen/gen/supply.md) | サプライ | `supply.js` | 4 |
@@ -82,7 +82,7 @@ flowchart LR
 | ランキング（`ranking`） | 株価（`stock-price`） | `ranking.js` |
 | PTS（`ranking-pts`） | 株価（`stock-price`） | `pts.js` |
 | スクリーナー（`screener`） | 株価（`stock-price`） | `screener.js` |
-| 銘柄（`stock`） | 説明資料の中身（`stock-deck-detail`） | `stock.js` |
+| 銘柄（`stock`） | 説明資料の中身（`stock-deck-detail`） | `stock-deck.js`, `stock.js` |
 | 株主（`stock-holders`） | 保有者（`holders-detail`） | `stock-holders.js` |
 | サプライ（`supply`） | 株価（`stock-price`） | `supply.js` |
 

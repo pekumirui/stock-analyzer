@@ -74,7 +74,7 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 - TDnet の開示一覧は約 1 か月しか遡れない。それより前は `tools/briefing/irbank_ingest.py` で一度だけ取る（手順は [`deploy/README.md`](../../deploy/README.md)）
 - 各社の IR ページは `config/market/briefing_pages.json` に登録する（`jobs/market/homepage_briefing.py`）。eir-parts の会社は `announcement_<N>.js` のフィードの URL を書く。`<N>` は会社ごとに違うので、ページの `<script src>` で確かめる
 - `data/briefing` の PDF は毎晩 `jobs/ops/backup_data.py` が OneDrive へ写し、手元にも残す。`BACKUP_OFFSITE_MOVE=1` のときだけ、`backup_data.py` は送らず、`jobs/market/briefing_offsite.py` が銘柄ごとに最新の資料より 1 年以上前のローカルの PDF を OneDrive へ移して置き場を `onedrive` に書き換える（[SQLite バックアップ](../DESIGN_backup.md)）
-- 資料の読み取り（`jobs/market/briefing_extract.py`）は手で流す。`ANTHROPIC_API_KEY` が要る
+- 資料のページ目次・全文検索の索引（`jobs/market/briefing_index.py`）は `pypdfium2` で差分を取り込み、`stock.db` とは別の `data/corpus/briefings.db` に保存する（LLM 不使用、KAB-730）。文字数が少ない・無いページや大判画像のあるページにフラグを付け、検索漏れになりうる資料を事前判別する
 
 ## PTS・分足
 

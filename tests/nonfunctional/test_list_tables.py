@@ -208,10 +208,8 @@ def test_pts_pins_name_and_dims_next_session() -> None:
     assert "d.rows.every(r => r.next_open == null)" in src
 
 
-def test_holder_purpose_is_clipped_and_deck_row_head_striped() -> None:
+def test_holder_purpose_is_clipped() -> None:
     css = (ROOT / "static/css/app.css").read_text(encoding="utf-8")
     assert "#hd-holdings td.purpose span, #st-holders-large td.purpose span { display:block; max-width:16em; overflow:hidden; text-overflow:ellipsis; }" in css
-    assert ".dk-tbl tbody tr:nth-child(even) th.dk-r { background:var(--row); }" in css
-    assert ".dk-tbl tbody tr:hover th.dk-r { background:var(--row-sel); }" in css
     src = (ROOT / "static/js/holders.js").read_text(encoding="utf-8")
     assert '`<td class="l purpose" title="${hdEsc(s)}"><span>' in src

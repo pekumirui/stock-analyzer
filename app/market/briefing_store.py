@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ JST = ZoneInfo("Asia/Tokyo")
 SOURCE_TDNET = "tdnet"
 SOURCE_HOMEPAGE = "homepage"
 SOURCE_IRBANK = "irbank"
+SOURCE_ORDER = (SOURCE_TDNET, SOURCE_IRBANK, SOURCE_HOMEPAGE)
 SOURCES = frozenset({SOURCE_TDNET, SOURCE_HOMEPAGE, SOURCE_IRBANK})
 STATUS_SAVED = "saved"
 STORAGE_LOCAL = "local"
@@ -22,6 +24,14 @@ STORAGE_ONEDRIVE = "onedrive"
 STORAGES = frozenset({STORAGE_LOCAL, STORAGE_ONEDRIVE})
 _ID_CHUNK = 400
 _DOC_KEY = re.compile(r"^[0-9A-Za-z]{8,}$")
+
+
+def source_rank(source: str) -> int:
+    return SOURCE_ORDER.index(source) if source in SOURCE_ORDER else len(SOURCE_ORDER)
+
+
+def request_key(document_id: str) -> str:
+    return "d" + hashlib.sha1(document_id.encode(), usedforsecurity=False).hexdigest()[:20]
 
 
 def record_briefing(

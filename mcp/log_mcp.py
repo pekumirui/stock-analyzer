@@ -118,7 +118,6 @@ def crontab_job_names() -> tuple[str, ...]:
 
 EXTRA_BATCH_JOBS = frozenset({
     "rebuild_daily_prices", "irbank_ingest",
-    "briefing_extract",
 })
 BATCH_JOBS = frozenset(crontab_job_names()) | EXTRA_BATCH_JOBS
 YEAR_RE = re.compile(r"^\d{4}$")
@@ -1644,6 +1643,13 @@ CORPUS_DEFAULT_LIMIT = 20
 CORPUS_MAX_LIMIT = 50
 CORPUS_READ_DEFAULT_CHARS = 20000
 CORPUS_READ_MAX_CHARS = 60000
+BRIEFING_DEFAULT_LIMIT = 20
+BRIEFING_MAX_LIMIT = 100
+BRIEFING_TOC_DEFAULT_LIMIT = 50
+BRIEFING_TOC_MAX_LIMIT = 200
+BRIEFING_DEFAULT_DPI = 150
+BRIEFING_MIN_DPI = 72
+BRIEFING_MAX_DPI = 250
 
 
 def _corpus_as_of(raw: Any) -> datetime | None:
@@ -1714,6 +1720,187 @@ def tool_corpus_read(args: dict[str, Any]) -> str:
     end = offset + len(body)
     return json.dumps({**meta, "section": entry.section, "chars": entry.chars, "offset": offset,
                        "next_offset": end if end < entry.chars else None, "text": body}, ensure_ascii=False, indent=2)
+
+
+def _briefing_engine():
+    from app.market import briefing_index as bi
+
+    try:
+        return bi, bi.read_engine()
+    except FileNotFoundError as exc:
+        raise ValueError(f"{exc}。jobs/market/briefing_index.py で作る") from exc
+
+
+def tool_briefing_search(args: dict[str, Any]) -> str:
+    query = str(args.get("query") or "").strip()
+    if not query:
+        raise ValueError("query is required")
+    bi, engine = _briefing_engine()
+    code5 = parse_code(args.get("code")) if args.get("code") else None
+    doc_id = str(args.get("document_id") or "").strip() or None
+    since = parse_iso_date(args.get("since"), "since") if args.get("since") else None
+    until = parse_iso_date(args.get("until"), "until") if args.get("until") else None
+    as_of = _corpus_as_of(args.get("as_of"))
+    limit = fs_tools.clamp_int(args.get("limit"), BRIEFING_DEFAULT_LIMIT, 1, BRIEFING_MAX_LIMIT, "limit")
+    hits = bi.search(
+        query,
+        code=code5,
+        document_id=doc_id,
+        since=since,
+        until=until,
+        as_of=as_of,
+        limit=limit,
+        engine=engine,
+    )
+    payload: dict[str, Any] = {
+        "count": len(hits),
+        "hits": [
+            {
+                "document_id": h.document_id,
+                "code": h.code,
+                "pubdate": h.pubdate,
+                "title": h.title,
+                "page": h.page,
+                "heading": h.heading,
+                "snippet": h.snippet,
+                "page_kind": h.page_kind,
+                "has_large_image": h.has_large_image,
+                "no_text": h.no_text,
+            }
+            for h in hits
+        ],
+    }
+    if code5 is not None:
+        docs = bi.list_documents(engine, code=code5, since=since, until=until, as_of=as_of, limit=BRIEFING_TOC_MAX_LIMIT)
+        payload["indexed_documents"] = len(docs)
+        payload["no_text_documents"] = [
+            {"document_id": d.document_id, "pubdate": d.pubdate, "title": d.title, "text_status": d.text_status}
+            for d in docs
+            if d.has_no_text
+        ]
+    return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def tool_briefing_toc(args: dict[str, Any]) -> str:
+    bi, engine = _briefing_engine()
+    doc_id = str(args.get("document_id") or "").strip()
+    code_raw = args.get("code")
+    as_of = _corpus_as_of(args.get("as_of"))
+    if doc_id:
+        doc = bi.get_document(doc_id, as_of=as_of, engine=engine)
+        if doc is None:
+            raise ValueError(f"document_id {doc_id} は briefings.db に無い（または as_of より後）")
+        toc = bi.get_toc(doc_id, as_of=as_of, engine=engine)
+        return json.dumps(
+            {
+                "document": {
+                    "document_id": doc.document_id,
+                    "source": doc.source,
+                    "code": doc.code,
+                    "pubdate": doc.pubdate,
+                    "title": doc.title,
+                    "pages": doc.pages,
+                    "text_pages": doc.text_pages,
+                    "no_text_pages": doc.no_text_pages,
+                    "image_pages": doc.image_pages,
+                    "text_status": doc.text_status,
+                    "has_no_text": doc.has_no_text,
+                },
+                "pages": [
+                    {
+                        "page": p.page,
+                        "heading": p.heading,
+                        "chars": p.chars,
+                        "page_kind": p.page_kind,
+                        "has_large_image": p.has_large_image,
+                        "no_text": p.no_text,
+                        "excerpt": p.excerpt,
+                    }
+                    for p in toc
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    if not code_raw:
+        raise ValueError("document_id or code is required")
+    code5 = parse_code(code_raw)
+    since = parse_iso_date(args.get("since"), "since") if args.get("since") else None
+    until = parse_iso_date(args.get("until"), "until") if args.get("until") else None
+    limit = fs_tools.clamp_int(args.get("limit"), BRIEFING_TOC_DEFAULT_LIMIT, 1, BRIEFING_TOC_MAX_LIMIT, "limit")
+    docs = bi.list_documents(engine, code=code5, since=since, until=until, as_of=as_of, limit=limit)
+    return json.dumps(
+        {
+            "code": code5,
+            "count": len(docs),
+            "documents": [
+                {
+                    "document_id": d.document_id,
+                    "source": d.source,
+                    "pubdate": d.pubdate,
+                    "title": d.title,
+                    "pages": d.pages,
+                    "text_pages": d.text_pages,
+                    "no_text_pages": d.no_text_pages,
+                    "image_pages": d.image_pages,
+                    "text_status": d.text_status,
+                    "has_no_text": d.has_no_text,
+                }
+                for d in docs
+            ],
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+
+
+def tool_briefing_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:
+    doc_id = str(args.get("document_id") or "").strip()
+    if not doc_id:
+        raise ValueError("document_id is required")
+    page_raw = args.get("page")
+    if page_raw is None or isinstance(page_raw, bool):
+        raise ValueError("page is required")
+    try:
+        page = int(page_raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("page must be an integer") from exc
+    if page < 1:
+        raise ValueError("page must be >= 1")
+    bi, engine = _briefing_engine()
+    as_of = _corpus_as_of(args.get("as_of"))
+    content = bi.get_page(doc_id, page, as_of=as_of, engine=engine)
+    if content is None:
+        raise ValueError(f"document_id {doc_id} のページ {page} が見つからない（または as_of より後）")
+    meta_text = json.dumps(
+        {
+            "document_id": content.document_id,
+            "code": content.code,
+            "pubdate": content.pubdate,
+            "title": content.title,
+            "page": content.page,
+            "total_pages": content.total_pages,
+            "heading": content.heading,
+            "chars": content.chars,
+            "page_kind": content.page_kind,
+            "has_large_image": content.has_large_image,
+            "no_text": content.no_text,
+            "text": content.text,
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+    if not bool(args.get("include_image")):
+        return meta_text
+    dpi = fs_tools.clamp_int(args.get("dpi"), BRIEFING_DEFAULT_DPI, BRIEFING_MIN_DPI, BRIEFING_MAX_DPI, "dpi")
+    try:
+        png = bi.render_page(doc_id, page, dpi=dpi, as_of=as_of, engine=engine)
+    except (FileNotFoundError, IndexError, ValueError) as exc:
+        raise ValueError(f"ページ画像を生成できない: {exc}") from exc
+    return [
+        {"type": "text", "text": meta_text},
+        {"type": "image", "data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"},
+    ]
 
 
 def tool_fx_rates(args: dict[str, Any]) -> str:
@@ -2766,6 +2953,67 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_corpus_read,
     ),
+    "briefing_search": (
+        (
+            "決算説明資料（briefings.db）のページ単位の全文検索。新しい順に該当ページと抜粋を返す。"
+            "空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。"
+            "code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。"
+            "as_of を渡すと pubdate <= as_of の資料だけ（日付だけなら 0:00 JST）。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "検索語。空白区切りで AND"},
+                "code": {"type": "string", "description": "4-5 character stock code"},
+                "document_id": {"type": "string", "description": "1 冊の中に絞るときの document_id"},
+                "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
+                "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
+                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "limit": {"type": "integer", "description": f"1-{BRIEFING_MAX_LIMIT}、既定 {BRIEFING_DEFAULT_LIMIT}"},
+            },
+            "required": ["query"],
+        },
+        tool_briefing_search,
+    ),
+    "briefing_toc": (
+        (
+            "決算説明資料（briefings.db）の目次一覧または銘柄の資料一覧。"
+            "document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。"
+            "document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。"
+            "as_of を渡すと pubdate <= as_of の資料だけ。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "document_id": {"type": "string", "description": "目次を見る資料の document_id"},
+                "code": {"type": "string", "description": "資料一覧を見るときの 4-5 character stock code"},
+                "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限（code 指定時）"},
+                "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（code 指定時）"},
+                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "limit": {"type": "integer", "description": f"1-{BRIEFING_TOC_MAX_LIMIT}、既定 {BRIEFING_TOC_DEFAULT_LIMIT}"},
+            },
+        },
+        tool_briefing_toc,
+    ),
+    "briefing_page": (
+        (
+            "決算説明資料（briefings.db）の指定ページの本文テキストと原本スライド画像。"
+            "include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。"
+            "as_of を渡すと pubdate <= as_of の資料だけ。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "document_id": {"type": "string", "description": "briefing_search / briefing_toc の document_id"},
+                "page": {"type": "integer", "description": "ページ番号（1 始まり）"},
+                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "include_image": {"type": "boolean", "description": "true で原本スライドの PNG 画像を併せて返す"},
+                "dpi": {"type": "integer", "description": f"include_image=true 時の解像度 ({BRIEFING_MIN_DPI}-{BRIEFING_MAX_DPI}、既定 {BRIEFING_DEFAULT_DPI})"},
+            },
+            "required": ["document_id", "page"],
+        },
+        tool_briefing_page,
+    ),
     "fx_rate": (
         (
             "指定日の為替レート。保存は EUR ベース（ECB / Frankfurter）。"
@@ -3057,17 +3305,35 @@ def tools_list() -> list[dict[str, Any]]:
     ]
 
 
-def call_tool(name: str, arguments: dict[str, Any] | None) -> tuple[str, bool]:
+def call_tool_content(name: str, arguments: dict[str, Any] | None) -> tuple[list[dict[str, Any]], bool]:
     spec = TOOLS.get(name)
     if spec is None:
-        return f"unknown tool: {name}", True
+        return [{"type": "text", "text": f"unknown tool: {name}"}], True
     try:
-        text = spec[2](arguments or {})
-        return redact_url(text), _http_status_is_error(text)
+        result = spec[2](arguments or {})
+        if isinstance(result, list):
+            blocks: list[dict[str, Any]] = []
+            is_err = False
+            for item in result:
+                if item.get("type") == "text":
+                    txt = redact_url(str(item.get("text") or ""))
+                    is_err = is_err or _http_status_is_error(txt)
+                    blocks.append({"type": "text", "text": txt})
+                else:
+                    blocks.append(item)
+            return blocks, is_err
+        text = redact_url(result)
+        return [{"type": "text", "text": text}], _http_status_is_error(text)
     except ValueError as exc:
-        return str(exc), True
+        return [{"type": "text", "text": str(exc)}], True
     except Exception as exc:
-        return f"tool failed: {type(exc).__name__}: {exc}", True
+        return [{"type": "text", "text": f"tool failed: {type(exc).__name__}: {exc}"}], True
+
+
+def call_tool(name: str, arguments: dict[str, Any] | None) -> tuple[str, bool]:
+    blocks, is_error = call_tool_content(name, arguments)
+    texts = [str(b.get("text") or "") for b in blocks if b.get("type") == "text"]
+    return "\n".join(texts), is_error
 
 
 def rpc_result(req_id: Any, result: Any) -> dict[str, Any]:
@@ -3109,10 +3375,10 @@ def handle_rpc(payload: dict[str, Any]) -> dict[str, Any] | None:
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
             arguments = {}
-        text, is_error = call_tool(name, arguments)
+        blocks, is_error = call_tool_content(name, arguments)
         return rpc_result(
             req_id,
-            {"content": [{"type": "text", "text": text}], "isError": is_error},
+            {"content": blocks, "isError": is_error},
         )
     if method == "resources/list":
         return rpc_result(req_id, {"resources": []})

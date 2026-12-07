@@ -646,7 +646,8 @@ async function openNewsDeck(key){
     return;
   }
   if(code !== newsCode || $("#en-detail").hidden) return;
-  $("#en-deck").innerHTML = deckDocHtml(d, $("#en-deck").clientWidth);
+  $("#en-deck").innerHTML = deckDocHtml(d, $("#en-deck").clientWidth, 1, code);
+  if(typeof bindDeckViewer === "function") bindDeckViewer($("#en-deck"), d, code, 1);
 }
 $("#en-news").addEventListener("click", e => {
   const tr = e.target.closest("tr.go");

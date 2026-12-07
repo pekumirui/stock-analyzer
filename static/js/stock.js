@@ -322,10 +322,11 @@ async function renderStockNews(){
   }).join("") + "</tbody>";
 }
 
-function openStockNewsDeck(key){
+function openStockNewsDeck(key, page = 1){
   stockNewsId = "";
   stockSub = "decks";
   stockDeckKey = key;
+  if(typeof stockDeckPage !== "undefined") stockDeckPage = Number(page) || 1;
   writeRoute("stock", stockRoutePath(), true);
   renderStockSub();
 }
