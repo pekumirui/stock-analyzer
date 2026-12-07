@@ -14,6 +14,7 @@ END_OF_DAY = time(23, 59, 59)
 REPORT_DOC_TYPES = ("annual", "quarterly", "semiannual")
 TANSHIN_SOURCES = ("tdnet", "tdnet_pdf")
 PERIOD_TYPES = ("Q1", "Q2", "Q3", "FY")
+SPLIT_RATIO = 1.25
 TANSHIN_NO = re.compile(r"\d{14}$")
 FILE_UNSAFE = re.compile(r"[^\w.\-]+")
 SCORED = {
@@ -478,7 +479,7 @@ def announcement(con: sqlite3.Connection, code: str, period_type: str, period_en
     ).fetchone()
 
 
-def _filing_cumulative(con: sqlite3.Connection, filing_id: int, period_end: date) -> tuple[str | None, dict[str, float]]:
+def _filing_cumulative(con: sqlite3.Connection, filing_id: int, period_end: date) -> tuple[str | None, bool, dict[str, float]]:
     rows = [
         r for r in con.execute(
             "SELECT x.is_consolidated, x.period_start, x.value, x.unit, s.code AS item FROM xbrl_financials x "
@@ -490,7 +491,8 @@ def _filing_cumulative(con: sqlite3.Connection, filing_id: int, period_end: date
     ]
     rows = _consolidated_only(rows)
     start = rows[0]["period_start"] if rows else None
-    return start, {r["item"]: v for r in rows if (v := _scaled(r["value"], r["unit"])) is not None}
+    consolidated = bool(rows[0]["is_consolidated"]) if rows else False
+    return start, consolidated, {r["item"]: v for r in rows if (v := _scaled(r["value"], r["unit"])) is not None}
 
 
 def _year_before(iso: str) -> str:
@@ -517,16 +519,35 @@ def _previous(cumulative: list[dict], start: str, end: str, sums: list[dict]) ->
     return _with_eps(max(earlier, key=lambda c: c["period_end"]), sums) if earlier else None
 
 
-def _standalone(cum: Mapping[str, float], prev: dict | None, first: bool) -> dict[str, float]:
-    out = {}
+def broken_difference(
+    prev: dict, prev_at: datetime, cur_at: datetime, cur_consolidated: bool, split_days: Iterable[date],
+    prev_shares: float | None, cur_shares: float | None,
+) -> dict[str, str]:
+    reasons = {}
+    if prev["consolidated"] != cur_consolidated:
+        reasons["all"] = "前の累計と連結・非連結が違うので、累計の差が同じ範囲の単独にならない"
+    hit = sorted(d for d in split_days if prev_at.date() < d <= cur_at.date())
+    if hit:
+        reasons["eps"] = f"株式分割・併合の権利落ち日 {hit[0]} が前の累計の開示と今回の開示の間にあり、EPS の株数がそろわない"
+    elif prev_shares and cur_shares and not 1 / SPLIT_RATIO < cur_shares / prev_shares < SPLIT_RATIO:
+        reasons["eps"] = f"期末の発行済株式数が {prev_shares:,.0f} → {cur_shares:,.0f} と {SPLIT_RATIO} 倍以上違い、EPS の株数がそろわない"
+    return reasons
+
+
+def _standalone(cum: Mapping[str, float], prev: dict | None, first: bool, breaks: Mapping[str, str]) -> dict:
+    values: dict[str, float] = {}
+    excluded: dict[str, str] = {}
     for key, item in SCORED.items():
         if item not in cum:
             continue
-        if first:
-            out[key] = cum[item]
+        reason = breaks.get("all") or (breaks.get("eps") if key == "eps" else None)
+        if reason:
+            excluded[key] = reason
+        elif first:
+            values[key] = cum[item]
         elif prev is not None and item in prev["values"]:
-            out[key] = round(cum[item] - prev["values"][item], 2 if key == "eps" else 1)
-    return out
+            values[key] = round(cum[item] - prev["values"][item], 2 if key == "eps" else 1)
+    return {"values": values, "excluded": excluded}
 
 
 def _latest_forecast(forecasts: list[dict], fiscal_year_end: str, span: str) -> dict | None:
@@ -540,32 +561,69 @@ def _latest_forecast(forecasts: list[dict], fiscal_year_end: str, span: str) -> 
     return {"disclosed_at": at, "disclosure_no": no, "values": values}
 
 
-def forecast_baseline(target: Target, start: str, prev: dict | None, forecasts: list[dict]) -> dict:
+def forecast_baseline(target: Target, start: str, prev: dict | None, forecasts: list[dict], breaks: Mapping[str, str]) -> dict:
     span = {"FY": "FY", "Q2": "H1"}.get(target.period_type)
-    if span is None or prev is None:
-        return {"reason": "会社予想は通期と第 2 四半期累計だけなので、この四半期の単独は出せない"}
+    if span is None:
+        return {"values": None, "reason": "会社予想は通期と第 2 四半期累計だけで、この四半期の単独は引き算で決まらない"}
+    if prev is None:
+        return {"values": None, "reason": "前の累計が as_of までの書類に無い"}
     fc = _latest_forecast(forecasts, _fy_end(start), span)
     if fc is None:
-        return {"reason": "as_of までに会社予想が無い"}
-    values = {}
+        return {"values": None, "reason": f"as_of までに {'通期' if span == 'FY' else '第 2 四半期累計'}の会社予想が無い"}
+    values, excluded = {}, {}
     for key, fkey in (("net_sales", "net_sales"), ("operating_income", "operating_profit"),
                       ("ordinary_income", "ordinary_profit"), ("net_income", "profit"), ("eps", "eps")):
         item = SCORED[key]
-        if fkey in fc["values"] and item in prev["values"]:
+        reason = breaks.get("all") or (breaks.get("eps") if key == "eps" else None)
+        if fkey not in fc["values"] or item not in prev["values"]:
+            continue
+        if reason:
+            excluded[key] = reason
+        else:
             values[key] = round(fc["values"][fkey] - prev["values"][item], 2 if key == "eps" else 1)
     return {"source": {k: fc[k] for k in ("disclosed_at", "disclosure_no")}, "span": span,
-            "minus_cumulative_to": prev["period_end"], "values": values}
+            "minus_cumulative_to": prev["period_end"], "values": values, "excluded": excluded}
 
 
-def prior_year_baseline(target: Target, start: str, fin: dict, sums: list[dict]) -> dict:
+def _split_days(con: sqlite3.Connection, code: str) -> list[date]:
+    return [date.fromisoformat(r[0][:10]) for r in con.execute(
+        "SELECT date FROM daily_prices WHERE code = ? AND ex_rt IN ('1', '2')", (code,),
+    )]
+
+
+def _shares(con: sqlite3.Connection, code: str, period_end: str) -> float | None:
+    for r in con.execute(
+        "SELECT raw_json FROM statements WHERE code = ? AND period_end = ? AND type_of_document NOT LIKE '%Revision%' "
+        "ORDER BY disclosed_date, disclosed_time, disclosure_no",
+        (code, period_end),
+    ):
+        shares = _num(json.loads(r["raw_json"] or "{}").get("ShOutFY"))
+        if shares:
+            return shares
+    return None
+
+
+def _first_at(entry: dict) -> datetime:
+    return datetime.fromisoformat(entry["docs"][0]["submitted_at"])
+
+
+def _breaks(con: sqlite3.Connection, code: str, prev: dict | None, cur_end: str, cur_at: datetime, consolidated: bool) -> dict[str, str]:
+    if prev is None:
+        return {}
+    return broken_difference(prev, _first_at(prev), cur_at, consolidated, _split_days(con, code),
+                             _shares(con, code, prev["period_end"]), _shares(con, code, cur_end))
+
+
+def prior_year_baseline(con: sqlite3.Connection, target: Target, start: str, fin: dict, sums: list[dict]) -> dict:
     p_start, p_end = _year_before(start), _year_before(target.period_end.isoformat())
     cur = next((c for c in fin["cumulative"] if c["period_start"] == p_start and c["period_end"] == p_end), None)
     if cur is None:
-        return {"reason": "前年同期の累計が as_of までの書類に無い"}
+        return {"values": None, "reason": "前年同期の累計が as_of までの書類に無い"}
     cur = _with_eps(cur, sums)
-    prev = _previous(fin["cumulative"], p_start, p_end, sums)
-    return {"period_start": p_start, "period_end": p_end,
-            "values": _standalone(cur["values"], prev, target.period_type == "Q1")}
+    first = target.period_type == "Q1"
+    prev = None if first else _previous(fin["cumulative"], p_start, p_end, sums)
+    breaks = _breaks(con, target.code, prev, p_end, _first_at(cur), cur["consolidated"])
+    return {"period_start": p_start, "period_end": p_end, **_standalone(cur["values"], prev, first, breaks)}
 
 
 def _announced_eps(con: sqlite3.Connection, doc_id: str) -> float | None:
@@ -577,24 +635,48 @@ def answer(con: sqlite3.Connection, target: Target, fin: dict, sums: list[dict])
     ann = announcement(con, target.code, target.period_type, target.period_end)
     if ann is None:
         return None
-    start, cum = _filing_cumulative(con, ann["filing_id"], target.period_end)
+    start, consolidated, cum = _filing_cumulative(con, ann["filing_id"], target.period_end)
     if "eps_basic" not in cum and (eps := _announced_eps(con, ann["doc_id"])) is not None:
         cum["eps_basic"] = eps
     first = target.period_type == "Q1"
     prev = None if first or not start else _previous(fin["cumulative"], start, target.period_end.isoformat(), sums)
+    announced_at = CLOCKS["financials"].readable_at(ann)
+    breaks = _breaks(con, target.code, prev, target.period_end.isoformat(), announced_at, consolidated)
+    no_start = {"values": None, "reason": "今回の書類に累計が無い"}
     return {
-        "announced_at": _stamp(CLOCKS["financials"].readable_at(ann)),
+        "announced_at": _stamp(announced_at),
         "doc": _doc(ann),
         "title": ann["title"],
         "period_start": start,
+        "consolidated": consolidated,
         "cumulative": cum,
         "previous_cumulative": {"period_end": prev["period_end"], "values": prev["values"]} if prev else None,
-        "standalone": _standalone(cum, prev, first),
+        "standalone": _standalone(cum, prev, first, breaks),
         "baselines": {
-            "company_forecast": forecast_baseline(target, start, prev, sums) if start else {"reason": "累計が無い"},
-            "prior_year": prior_year_baseline(target, start, fin, sums) if start else {"reason": "累計が無い"},
+            "company_forecast": forecast_baseline(target, start, prev, sums, breaks) if start else no_start,
+            "prior_year": prior_year_baseline(con, target, start, fin, sums) if start else no_start,
         },
     }
+
+
+def forecast_revision(con: sqlite3.Connection, target: Target) -> dict:
+    row = con.execute(
+        "SELECT MAX(first_at) FROM (SELECT MIN(submitted_at) AS first_at FROM xbrl_filings "
+        f"WHERE code = ? AND doc_type IN {REPORT_DOC_TYPES} AND source IN {TANSHIN_SOURCES} AND is_amendment = 0 "
+        "AND fiscal_year_end < ? GROUP BY period_type, fiscal_year_end)",
+        (target.code, target.period_end.isoformat()),
+    ).fetchone()
+    previous = readable_on(row[0]) if row and row[0] else None
+    revisions = []
+    for r in con.execute(
+        "SELECT disclosure_no, disclosed_date, disclosed_time FROM statements "
+        "WHERE code = ? AND type_of_document LIKE '%EarnForecastRevision%' ORDER BY disclosed_date, disclosed_time",
+        (target.code,),
+    ):
+        at = CLOCKS["statements"].readable_at(r)
+        if (previous is None or at > previous) and at <= target.as_of:
+            revisions.append({"disclosed_at": _stamp(at), "disclosure_no": r["disclosure_no"]})
+    return {"previous_announcement": _stamp(previous) if previous else None, "revisions": revisions, "revised": bool(revisions)}
 
 
 def find_targets(
@@ -707,6 +789,7 @@ def build(target: Target, src: Sources, root: Path, *, years: int = 3) -> dict:
     name = company(con, target.code)
     (base / "inputs" / "README.md").write_text(_readme(target, name, made), encoding="utf-8")
     ans = answer(con, target, fin, sums)
+    revision = forecast_revision(con, target)
     con.close()
     (base / "answer").mkdir()
     (base / "answer" / "actual.json").write_text(json.dumps(ans, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -721,6 +804,7 @@ def build(target: Target, src: Sources, root: Path, *, years: int = 3) -> dict:
         "as_of": target.as_of.isoformat(),
         "announced_at": ans["announced_at"] if ans else None,
         "consolidated": consolidated,
+        "forecast_revision": revision,
         "years": years,
         "clocks": {k: {"column": c.column, "missing": c.missing} for k, c in CLOCKS.items()},
         "included": counts.included,

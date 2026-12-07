@@ -5,6 +5,7 @@ import json
 import time
 from datetime import date, datetime
 from pathlib import Path
+from statistics import median
 
 import pit
 from common import render_prompt
@@ -13,6 +14,7 @@ from score import _pct, parse_run
 
 DEFAULT_ROOT = Path("/tmp/forecast-pit")
 SCORED = ("net_sales", "gross_profit", "sga", "operating_income", "ordinary_income", "net_income", "eps")
+PROFITS = ("gross_profit", "sga", "operating_income", "ordinary_income", "net_income")
 LABELS = {"net_sales": "売上高", "gross_profit": "粗利", "sga": "販管費", "operating_income": "営業利益",
           "ordinary_income": "経常利益", "net_income": "純利益", "eps": "EPS(円)"}
 
@@ -55,37 +57,72 @@ def forecast(base: Path, model: str | None, timeout: int) -> dict:
     return result
 
 
+def errors(rows: dict[str, dict | None], truth: dict[str, float]) -> dict:
+    sales = truth.get("net_sales")
+    out = {}
+    for name, values in rows.items():
+        values = values or {}
+        pct = {k: _pct(values.get(k), truth[k]) for k in SCORED if k in truth}
+        margin = {
+            k: round((values[k] - truth[k]) / sales * 100, 2)
+            for k in PROFITS if k in truth and isinstance(values.get(k), (int, float)) and sales
+        }
+        out[name] = {"pct": pct, "margin_pp": margin}
+    return out
+
+
 def score(base: Path) -> dict | None:
     actual = json.loads((base / "answer" / "actual.json").read_text())
     log = base / "results" / "claude.jsonl"
     if not actual or not log.exists():
         return None
+    manifest = json.loads((base / "manifest.json").read_text())
     run = parse_run(log)
-    fc = run["forecast"].get("forecast", {})
-    truth = actual["standalone"]
-    rows = {"予想": fc}
+    truth = actual["standalone"]["values"]
+    rows = {"予想": run["forecast"].get("forecast", {})}
     for name, key in (("会社予想から", "company_forecast"), ("前年同期", "prior_year")):
-        rows[name] = actual["baselines"][key].get("values", {})
-    errors = {name: {k: _pct(v.get(k), truth[k]) for k in SCORED if k in truth} for name, v in rows.items()}
-    out = {"id": base.name, "actual": truth, "rows": rows, "error_pct": errors,
+        rows[name] = actual["baselines"][key].get("values")
+    out = {"id": base.name, "revised": manifest["forecast_revision"]["revised"], "actual": truth,
+           "excluded": actual["standalone"]["excluded"], "rows": rows, "errors": errors(rows, truth),
            "cost": run["cost"], "model": run["model"], "turns": run["turns"], "reads": len(run["reads"]),
            "denials": len(run["denials"])}
     (base / "results" / "score.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
 
+def summarize(scores: list[dict]) -> list[dict]:
+    out = []
+    for revised in (False, True, None):
+        group = [s for s in scores if revised is None or s["revised"] is revised]
+        for name in ("予想", "会社予想から", "前年同期"):
+            for k in SCORED:
+                pct = [abs(v) for s in group if (v := s["errors"][name]["pct"].get(k)) is not None]
+                margin = [abs(v) for s in group if (v := s["errors"][name]["margin_pp"].get(k)) is not None]
+                if pct:
+                    out.append({"revised": revised, "row": name, "item": k, "n": len(pct),
+                                "median_abs_pct": round(median(pct), 1),
+                                "median_abs_margin_pp": round(median(margin), 2) if margin else None})
+    return out
+
+
 def table(scores: list[dict]) -> str:
-    lines = ["| 対象 | 行 | " + " | ".join(LABELS[k] for k in SCORED) + " |", "|" + "---|" * (len(SCORED) + 2)]
+    lines = ["| 対象 | 事前修正 | 行 | " + " | ".join(LABELS[k] for k in SCORED) + " |", "|" + "---|" * (len(SCORED) + 3)]
     for s in scores:
-        lines.append(f"| {s['id']} | 実績 | " + " | ".join(f"{s['actual'][k]:,}" if k in s["actual"] else "−" for k in SCORED) + " |")
+        actual = [f"{s['actual'][k]:,}" if k in s["actual"] else ("外す" if k in s["excluded"] else "−") for k in SCORED]
+        lines.append(f"| {s['id']} | {'あり' if s['revised'] else 'なし'} | 実績 | " + " | ".join(actual) + " |")
         for name, values in s["rows"].items():
+            values = values or {}
             cells = [
-                f"{values[k]:,} ({s['error_pct'][name].get(k)}%)" if k in values and k in s["actual"] else "−" for k in SCORED
+                f"{values[k]:,} ({s['errors'][name]['pct'].get(k)}%)" if k in values and k in s["actual"] else "−" for k in SCORED
             ]
-            lines.append(f"| | {name} | " + " | ".join(cells) + " |")
-    lines.append("")
-    lines.append("| 対象 | モデル | 費用$ | ターン | 読んだファイル | 拒否 |")
-    lines.append("|---|---|---|---|---|---|")
+            lines.append(f"| | | {name} | " + " | ".join(cells) + " |")
+    lines += ["", "誤差の中央値（|予想 − 実績| / |実績| の %、利益は |予想 − 実績| / 実績の売上高 の % ポイントも）", "",
+              "| 事前修正 | 行 | 項目 | 件数 | 誤差率の中央値 | 売上高比の中央値 |", "|---|---|---|---|---|---|"]
+    for r in summarize(scores):
+        group = {False: "なし", True: "あり", None: "全部"}[r["revised"]]
+        margin = "−" if r["median_abs_margin_pp"] is None else f"{r['median_abs_margin_pp']}pt"
+        lines.append(f"| {group} | {r['row']} | {LABELS[r['item']]} | {r['n']} | {r['median_abs_pct']}% | {margin} |")
+    lines += ["", "| 対象 | モデル | 費用$ | ターン | 読んだファイル | 拒否 |", "|---|---|---|---|---|---|"]
     lines += [f"| {s['id']} | {s['model']} | {s['cost']} | {s['turns']} | {s['reads']} | {s['denials']} |" for s in scores]
     return "\n".join(lines) + "\n"
 

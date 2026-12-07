@@ -13,7 +13,7 @@ from app.corpus import JST, Document, Source
 from app.db import engine as stock_engine
 from app.market import briefing_index as bi
 from app.models import (
-    BriefingDocument, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling,
+    BriefingDocument, DailyPrice, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling,
     XbrlFinancial, XbrlSegment, XbrlStdItem,
 )
 
@@ -48,10 +48,11 @@ def _value(conn, fid: int, item: int, start: str | None, end: str, yen: float, p
     ))
 
 
-def _statement(conn, no: str, day: str, clock: str, period: str, fye: str, **cols) -> None:
+def _statement(conn, no: str, day: str, clock: str, period: str, fye: str, *, document: str = "FYFinancialStatements",
+               **cols) -> None:
     conn.execute(insert(Statement).values(
         disclosure_no=no, code=CODE, disclosed_date=date.fromisoformat(day), disclosed_time=clock, type_of_period=period,
-        type_of_document="doc", fiscal_year_end=date.fromisoformat(fye), raw_json="{}", **cols,
+        type_of_document=document, fiscal_year_end=date.fromisoformat(fye), raw_json="{}", **cols,
     ))
 
 
@@ -88,7 +89,10 @@ def _seed_stock(share: Path) -> None:
         _statement(conn, "20250515500001", "2025-05-15", "15:30:00", "3Q", "2025-06-30", period_end=date(2025, 3, 31), eps=150.0)
         _statement(conn, "20260515500004", "2026-05-15", "15:30:00", "3Q", "2026-06-30", period_end=date(2026, 3, 31),
                    fy_net_sales=26500 * m, fy_operating_profit=6500 * m, eps=160.0)
-        _statement(conn, "20260810500006", "2026-08-10", "16:00:00", "FY", "2026-06-30",
+        _statement(conn, "20250814500002", "2025-08-14", "15:30:00", "FY", "2025-06-30", period_end=date(2025, 6, 30),
+                   eps=310.0)
+        conn.execute(insert(DailyPrice).values(code=CODE, date=date(2025, 7, 1), close=1000.0, ex_rt="1"))
+        _statement(conn, "20260810500006", "2026-08-10", "16:00:00", "FY", "2026-06-30", document="EarnForecastRevision",
                    fy_net_sales=26800 * m, fy_operating_profit=6600 * m, is_revision=True)
         _statement(conn, "20260814500005", "2026-08-14", "15:30:00", "FY", "2026-06-30", eps=300.0)
         conn.execute(insert(MonthlyTable).values(code=CODE, year=2026))
@@ -197,7 +201,7 @@ def test_after_close_disclosure_is_out_of_a_same_day_as_of(share: Path, tmp_path
 def test_forecast_revision_and_summaries_are_cut_by_disclosure_time(share: Path, tmp_path: Path) -> None:
     before = _fin(_build(share, tmp_path / "a", _minute_before("2026-08-10T16:00")))
     at = _fin(_build(share, tmp_path / "b", "2026-08-10T16:00"))
-    assert [s["disclosure_no"] for s in before["summaries"]] == ["20250515500001", "20260515500004"]
+    assert [s["disclosure_no"] for s in before["summaries"]] == ["20250515500001", "20250814500002", "20260515500004"]
     assert at["summaries"][-1]["revision"] is True
     assert at["summaries"][-1]["forecasts"] == [
         {"fiscal_year_end": "2026-06-30", "span": "FY", "net_sales": 26800.0, "operating_profit": 6600.0},
@@ -245,9 +249,11 @@ def test_answer_stays_outside_inputs_with_actual_and_baselines(share: Path, tmp_
     base = _build(share, tmp_path, _minute_before("2026-08-14T15:30"))
     actual = json.loads((base / "answer" / "actual.json").read_text())
     assert actual["announced_at"] == "2026-08-14 15:30"
-    assert actual["standalone"] == {"net_sales": 8000.0, "operating_income": 2500.0, "eps": 140.0}
+    assert actual["standalone"] == {"values": {"net_sales": 8000.0, "operating_income": 2500.0, "eps": 140.0}, "excluded": {}}
     assert actual["baselines"]["company_forecast"]["values"] == {"net_sales": 7800.0, "operating_income": 2100.0}
-    assert actual["baselines"]["prior_year"]["values"] == {"net_sales": 7600.0, "operating_income": 2000.0}
+    prior = actual["baselines"]["prior_year"]
+    assert prior["values"] == {"net_sales": 7600.0, "operating_income": 2000.0}
+    assert list(prior["excluded"]) == ["eps"] and "2025-07-01" in prior["excluded"]["eps"]
     assert "prices" not in actual
     inputs = "\n".join(p.read_text(errors="ignore") for p in (base / "inputs").rglob("*") if p.is_file())
     assert "27000" not in inputs and "081220260814500005" not in inputs
@@ -262,3 +268,79 @@ def test_find_targets_lists_first_tanshin_after_the_cutoff_with_as_of_one_minute
         ("Q3", "2026-03-31", "2026-05-15T15:29:00"),
         ("FY", "2026-06-30", "2026-08-14T15:29:00"),
     ]
+
+
+def test_forecast_revision_between_the_previous_quarter_and_as_of_is_flagged(share: Path, tmp_path: Path) -> None:
+    def flag(as_of: str) -> dict:
+        return json.loads((_build(share, tmp_path / as_of.replace(":", ""), as_of) / "manifest.json").read_text())["forecast_revision"]
+
+    assert flag(_minute_before("2026-08-10T16:00")) == {
+        "previous_announcement": "2026-05-15 15:30", "revisions": [], "revised": False,
+    }
+    after = flag("2026-08-14T15:29")
+    assert after["revised"] is True
+    assert after["revisions"] == [{"disclosed_at": "2026-08-10 16:00", "disclosure_no": "20260810500006"}]
+
+
+def _forecasts(*spans: tuple[str, dict]) -> list[dict]:
+    return [{"disclosed_at": f"2026-0{i + 1}-01 15:00", "disclosure_no": str(i),
+             "forecasts": [{"fiscal_year_end": "2027-03-31", "span": span, **values}]} for i, (span, values) in enumerate(spans)]
+
+
+PREV = {"period_end": "2026-06-30", "consolidated": True, "values": {"net_sales": 100.0, "operating_income": 10.0, "eps_basic": 5.0}}
+
+
+@pytest.mark.parametrize(("period_type", "spans", "expected"), [
+    ("FY", [("FY", {"net_sales": 500.0}), ("FY", {"net_sales": 520.0, "operating_profit": 50.0})],
+     {"net_sales": 420.0, "operating_income": 40.0}),
+    ("Q2", [("FY", {"net_sales": 500.0}), ("H1", {"net_sales": 230.0, "eps": 12.0})], {"net_sales": 130.0, "eps": 7.0}),
+    ("Q2", [("FY", {"net_sales": 500.0})], None),
+    ("Q1", [("FY", {"net_sales": 500.0}), ("H1", {"net_sales": 230.0})], None),
+    ("Q3", [("FY", {"net_sales": 500.0}), ("H1", {"net_sales": 230.0})], None),
+])
+def test_company_forecast_baseline_only_where_a_subtraction_decides_the_quarter(period_type, spans, expected) -> None:
+    target = pit.Target(CODE, period_type, date(2026, 9, 30), datetime(2026, 10, 30))
+    got = pit.forecast_baseline(target, "2026-04-01", PREV, _forecasts(*spans), {})
+    assert got["values"] == expected
+    assert expected is not None or got["reason"]
+
+
+@pytest.mark.parametrize(("splits", "prev_shares", "cur_shares", "prev_consolidated", "expected"), [
+    ([], 1_000_000, 1_010_000, True, set()),
+    ([date(2026, 8, 1)], None, None, True, {"eps"}),
+    ([date(2026, 5, 1), date(2026, 12, 1)], None, None, True, set()),
+    ([], 1_000_000, 2_000_000, True, {"eps"}),
+    ([], None, None, False, {"all"}),
+])
+def test_broken_difference_marks_splits_and_consolidation_changes(splits, prev_shares, cur_shares, prev_consolidated, expected) -> None:
+    prev = {**PREV, "consolidated": prev_consolidated}
+    reasons = pit.broken_difference(prev, datetime(2026, 7, 31, 15, 30), datetime(2026, 10, 30, 15, 30), True, splits,
+                                    prev_shares, cur_shares)
+    assert set(reasons) == expected
+
+
+def test_split_removes_eps_from_the_standalone_but_keeps_amounts() -> None:
+    got = pit._standalone({"net_sales": 300.0, "eps_basic": 3.0}, PREV, False, {"eps": "分割"})
+    assert got == {"values": {"net_sales": 200.0}, "excluded": {"eps": "分割"}}
+
+
+def test_summary_uses_medians_and_profit_error_against_sales() -> None:
+    import pit_run
+
+    truths = [{"net_sales": 1000.0, "operating_income": 0.5}, {"net_sales": 1000.0, "operating_income": 100.0},
+              {"net_sales": 1000.0, "operating_income": 50.0}]
+    preds = [{"net_sales": 1010.0, "operating_income": 20.5}, {"net_sales": 900.0, "operating_income": 90.0},
+             {"net_sales": 1000.0, "operating_income": 60.0}]
+    scores = [
+        {"revised": i == 2, "errors": pit_run.errors({"予想": p, "会社予想から": None, "前年同期": None}, t)}
+        for i, (t, p) in enumerate(zip(truths, preds, strict=True))
+    ]
+    assert scores[0]["errors"]["予想"]["pct"]["operating_income"] == 4000.0
+    assert scores[0]["errors"]["予想"]["margin_pp"]["operating_income"] == 2.0
+    rows = {(r["revised"], r["row"], r["item"]): r for r in pit_run.summarize(scores)}
+    assert rows[(None, "予想", "operating_income")]["median_abs_pct"] == 20.0
+    assert rows[(None, "予想", "operating_income")]["median_abs_margin_pp"] == 1.0
+    assert rows[(None, "予想", "net_sales")]["median_abs_margin_pp"] is None
+    assert rows[(False, "予想", "operating_income")]["n"] == 2
+    assert rows[(True, "予想", "operating_income")]["n"] == 1
+    assert not any(r["row"] == "前年同期" for r in rows.values())
