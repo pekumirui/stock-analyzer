@@ -97,6 +97,8 @@ _TITLE_ATTR = re.compile(r'title="([^"]*)"')
 _ATTR_TITLE = re.compile(r"\|\s*(?P<title>.*?)（(?P<date>\d{4}/\d{2}/\d{2}) (?P<time>\d{2}:\d{2})提出）\s*$")
 _TEXT_TIME = re.compile(r"（\d{2}:\d{2}）\s*$")
 _DT = re.compile(r"<dt\b[^>]*>(\d{4}/\d{2}/\d{2})</dt>")
+_TITLE_CLOCK = re.compile(r"[（(](\d{1,2}):(\d{2})[）)]\s*$")
+_MIDNIGHT = " 00:00:00"
 _LINEARIZED_LEN = re.compile(rb"/Linearized\s+[0-9.]+\s*/L\s+([0-9]+)")
 
 
@@ -302,6 +304,18 @@ def _title_and_pubdate(attr: str, link_text: str, before: str) -> tuple[str, str
     return text, f"{dates[-1].replace('/', '-')} {hhmm}:00"
 
 
+def title_clock_pubdate(pubdate: str, title: str) -> str:
+    if not pubdate.endswith(_MIDNIGHT):
+        return pubdate
+    clock = _TITLE_CLOCK.search(title)
+    if clock is None:
+        return pubdate
+    hour, minute = int(clock.group(1)), int(clock.group(2))
+    if hour > 23 or minute > 59:
+        return pubdate
+    return f"{pubdate[:10]} {hour:02d}:{minute:02d}:00"
+
+
 def parse_ir_list(page: str, code4: str) -> list[Disclosure]:
     want = code4.upper()
     seen: set[str] = set()
@@ -328,7 +342,7 @@ def parse_ir_list(page: str, code4: str) -> list[Disclosure]:
             pdf_id=document_id[-14:],
             code4=want,
             title=title,
-            pubdate=pubdate,
+            pubdate=title_clock_pubdate(pubdate, title),
         ))
     return out
 
