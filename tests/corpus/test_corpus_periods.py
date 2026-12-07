@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import text
 
 from app import corpus
-from app.corpus import JST, Document, Source, documents, edinet, tanshin
+from app.corpus import JST, Document, Source, documents, edinet, tanshin, tanshin_sections
 from app.db import SessionLocal
 from app.models import EdinetDocument, XbrlDocument, XbrlFiling
 from jobs.corpus import documents as backfill_job
@@ -244,6 +244,28 @@ def test_backfill_documents_fills_edinet_tdnet_zip_and_tdnet_pdf_from_stock_db(t
     assert [(p.doc_id, p.prev_doc_id, p.text, p.prev_text) for p in td_pairs] == [
         ("081220261110500001", "20251110500001", "26短信", "25PDF短信"),
     ]
+
+
+def test_tanshin_sections_pair_one_to_one_with_last_year_and_old_versions_drop_out(tmp_path: Path) -> None:
+    engine = corpus.open_engine(tmp_path / "corpus.db")
+    kw = {"source": Source.TDNET, "doc_type": "quarterly", "period_type": "Q2"}
+    corpus.add(engine, _doc("P25", "2025-11-10 15:30", {"qualitative": "25まるごと"}, period_end=date(2025, 9, 30),
+                            extractor="tanshin-pdf-1", **kw))
+    corpus.add(engine, _doc("P25", "2025-11-10 15:30", {"results": "25経営成績", "outlook": "25見通し"},
+                            period_end=date(2025, 9, 30), extractor="tanshin-pdf-2", **kw))
+    corpus.add(engine, _doc("Z26", "2026-11-10 15:30", {"qualitative": "26まるごと"}, period_end=date(2026, 9, 30),
+                            extractor="tanshin-qualitative-1", **kw))
+    corpus.add(engine, _doc("Z26", "2026-11-10 15:30", {"results": "26経営成績", "notes": "26注記"},
+                            period_end=date(2026, 9, 30), extractor="tanshin-qualitative-2", **kw))
+
+    pairs = corpus.yoy(engine, source=Source.TDNET, code="72030")
+
+    assert [(p.series, p.sections, p.prev_sections, p.prev_text, p.text) for p in pairs] == [
+        ("results", ("results",), ("results",), "25経営成績", "26経営成績"),
+    ]
+    assert {(r["section"], r["series"]) for r in corpus.series_rows() if r["source"] == "tdnet"} == {
+        (name, name) for name in (*tanshin_sections.SECTIONS, "qualitative")
+    }
 
 
 def test_add_rejects_unknown_period_type(tmp_path: Path) -> None:

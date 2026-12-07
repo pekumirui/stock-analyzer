@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.corpus import JST, Document, Source
 from app.corpus.plain import FOOTNOTE, squash
-from app.corpus.tanshin import SECTION
+from app.corpus.tanshin import PART
+from app.corpus.tanshin_sections import split
 from app.models import TdnetPdfDocument, XbrlDocument, XbrlFiling
 from app.xbrl.pdf import Page, garbled_page_indexes, read_pages
 
-EXTRACTOR = "tanshin-pdf-1"
+EXTRACTOR = "tanshin-pdf-2"
 DOC_TYPES = ("annual", "quarterly")
 DISCLOSURE_NO = 14
 ATTACHMENT = re.compile(r"[○◯〇●■□◆◇・]?[【〔\[(（<＜]?(添付資料の?)?目次[】〕\])）>＞]?")
@@ -218,7 +219,7 @@ def text(raw_html: str) -> str:
 def _zip_disclosures(db: Session) -> set[str]:
     q = select(XbrlFiling.doc_id).where(
         XbrlFiling.source == Source.TDNET.value,
-        XbrlFiling.id.in_(select(XbrlDocument.filing_id).where(XbrlDocument.part == SECTION)),
+        XbrlFiling.id.in_(select(XbrlDocument.filing_id).where(XbrlDocument.part == PART)),
     )
     return {doc_id[-DISCLOSURE_NO:] for doc_id in db.scalars(q)}
 
@@ -242,7 +243,7 @@ def document(db: Session, filing: XbrlFiling) -> Document:
     body = text(gzip.decompress(blob).decode("utf-8", "replace"))
     return Document(
         Source.TDNET, filing.doc_id, filing.code, filing.doc_type,
-        filing.submitted_at.replace(tzinfo=JST), EXTRACTOR, {SECTION: body},
+        filing.submitted_at.replace(tzinfo=JST), EXTRACTOR, split(body),
         period_type=filing.period_type, period_end=filing.fiscal_year_end,
         is_amendment=bool(filing.is_amendment),
     )

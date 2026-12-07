@@ -63,13 +63,14 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
     scored = rejected = files = 0
     try:
         for doc in docs:
+            body = corpus.document_text(engine, doc)
             try:
-                scores = ask(client, api_key, corpus.text_of(engine, doc), tanshin.QUESTIONS)
+                scores = ask(client, api_key, body, tanshin.QUESTIONS)
             except Rejected as e:
                 rejected += 1
                 print(f"rejected key={doc.doc_id} code={doc.code} reason={e}", flush=True)
                 continue
-            buf += tanshin.rows(doc, scores, datetime.now(timezone.utc))
+            buf += tanshin.rows(doc, body, scores, datetime.now(timezone.utc))
             scored += 1
             if scored % FLUSH == 0:
                 files += _flush(buf, args.dest)

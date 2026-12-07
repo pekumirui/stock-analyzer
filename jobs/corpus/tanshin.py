@@ -13,7 +13,7 @@ from app.db import SessionLocal
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="短信の添付資料（xbrl_documents の qualitative）を文章にして corpus.db に入れる（KAB-714）")
+    ap = argparse.ArgumentParser(description="短信の添付資料（xbrl_documents の qualitative）を文章にし、見出しで章に分けて corpus.db に入れる（KAB-714、KAB-724）")
     ap.add_argument("--since", type=date.fromisoformat, help="この日（YYYY-MM-DD）以降に出た短信だけ")
     ap.add_argument("--limit", type=int, default=0, help="入れる書類の数。新しい順。0 で全部")
     ap.add_argument("--corpus", type=Path, default=None, help="既定は data/corpus/corpus.db")

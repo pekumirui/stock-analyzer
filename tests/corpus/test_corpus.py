@@ -53,6 +53,69 @@ def test_a_new_extractor_adds_rows_and_only_the_newest_is_read_and_searched(engi
     assert "S1" not in {h.doc_id for h in corpus.search("為替", engine=engine)}
 
 
+def _latest_rows(engine) -> int:
+    with engine.connect() as conn:
+        return conn.scalar(text("SELECT count(*) FROM latest_sections"))
+
+
+def test_a_new_extractor_with_new_section_names_replaces_the_whole_document(engine) -> None:
+    corpus.add(engine, _doc("S2", "2026-06-19 15:00", {"Results": "人手不足で受注を断った。", "Outlook": "価格転嫁を進める。"},
+                            extractor="x-2"))
+
+    assert [(e.section, e.extractor) for e in corpus.document("S2", engine=engine)] == [("Results", "x-2"), ("Outlook", "x-2")]
+    assert _ids(corpus.search("人手不足", engine=engine)) == [("S2", "Results")]
+    assert corpus.latest(engine, Source.EDINET, "DescriptionOfBusinessTextBlock") == []
+    assert [e.doc_id for e in corpus.latest(engine, Source.EDINET, "BusinessRisksTextBlock")] == ["S3", "S1"]
+    assert corpus.sizes(engine) == {"sections": 6, "indexed": 4} and _latest_rows(engine) == 4
+
+
+def test_a_document_with_only_the_old_extractor_keeps_reading_it(engine) -> None:
+    corpus.add(engine, _doc("S2", "2026-06-19 15:00", {"Results": "人手不足で受注を断った。"}, extractor="x-2"))
+
+    assert [e.extractor for e in corpus.document("S1", engine=engine)] == ["x-1"]
+    assert _ids(corpus.search("為替", engine=engine)) == [("S3", "BusinessRisksTextBlock"), ("S1", "BusinessRisksTextBlock")]
+
+
+def test_a_new_extractor_with_no_sections_leaves_the_old_one_readable(engine) -> None:
+    assert corpus.add(engine, _doc("S2", "2026-06-19 15:00", {"Results": ""}, extractor="x-2")) == 0
+
+    assert "S2" in corpus.extracted(engine, Source.EDINET, "x-2")
+    assert [e.section for e in corpus.document("S2", engine=engine)] == ["BusinessRisksTextBlock", "DescriptionOfBusinessTextBlock"]
+    assert corpus.sizes(engine) == {"sections": 4, "indexed": 4} and _latest_rows(engine) == 4
+
+
+def test_going_back_to_an_older_extractor_puts_its_rows_back_in_the_index(engine) -> None:
+    corpus.add(engine, _doc("S2", "2026-06-19 15:00", {"Results": "直した版の文章。"}, extractor="x-2"))
+    corpus.add(engine, _doc("S2", "2026-06-19 15:00", {"Outlook": "古い版に足した章。"}))
+
+    assert [e.section for e in corpus.document("S2", engine=engine)] == [
+        "BusinessRisksTextBlock", "DescriptionOfBusinessTextBlock", "Outlook",
+    ]
+    assert _ids(corpus.search("人手不足", engine=engine)) == [("S2", "BusinessRisksTextBlock")]
+    assert corpus.search("直した版", engine=engine) == []
+    assert corpus.sizes(engine)["indexed"] == _latest_rows(engine) == 5
+
+
+OLD_TRIGGER = (
+    "CREATE TRIGGER sections_latest_only AFTER INSERT ON sections BEGIN "
+    "INSERT INTO sections_fts(sections_fts, rowid, text) "
+    "SELECT 'delete', s.id, s.text FROM sections s WHERE s.id = ("
+    "SELECT max(p.id) FROM sections p WHERE p.source = new.source AND p.doc_id = new.doc_id "
+    "AND p.section = new.section AND p.id < new.id); "
+    "INSERT INTO sections_fts(rowid, text) VALUES (new.id, new.text); END"
+)
+
+
+def test_reopening_a_corpus_made_with_the_per_section_trigger_replaces_it(engine) -> None:
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP TRIGGER sections_latest_only")
+        conn.exec_driver_sql(OLD_TRIGGER)
+    again = corpus.open_engine(Path(engine.url.database))
+    assert corpus.sizes(again) == {"sections": 4, "indexed": 4}
+    corpus.add(again, _doc("S1", "2025-06-20 15:00", {"Results": "新しい版。"}, extractor="x-2"))
+    assert corpus.sizes(again)["indexed"] == _latest_rows(again) == 4
+
+
 def test_latest_lists_newest_first_and_cuts_by_since(engine) -> None:
     got = corpus.latest(engine, Source.EDINET, "BusinessRisksTextBlock", since=date(2026, 1, 1))
     assert [e.doc_id for e in got] == ["S3", "S2"]
