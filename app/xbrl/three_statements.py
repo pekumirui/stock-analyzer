@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.config import (
     XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
-from app.point_in_time import visible
+from app import point_in_time
 from app.xbrl.fs_summary import BOOKS, summary_kind, summary_rows
 from app.xbrl.fs_chart import chart_series, standard_switched
 
@@ -602,7 +602,7 @@ def load_both(db: Session, code: str, *, as_of: datetime | None = None) -> dict[
         ).bindparams(bindparam("sources", expanding=True), bindparam("types", expanding=True)),
         {"code": code, "sources": list(SOURCES), "types": list(DOC_TYPES)},
     ).all()
-    rows = [r for r in rows if visible(as_of, r[5])]
+    rows = [r for r in rows if point_in_time.visible(as_of, r[5])]
     filings: dict[bool, dict[int, Filing]] = {
         basis: {
             int(r[0]): Filing(

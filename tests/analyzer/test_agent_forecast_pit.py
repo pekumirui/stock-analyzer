@@ -260,7 +260,7 @@ def test_answer_stays_outside_inputs_with_actual_and_baselines(share: Path, tmp_
     assert not any(p.is_symlink() for p in (base / "inputs").rglob("*"))
 
 
-def test_find_targets_lists_first_tanshin_after_the_cutoff_with_as_of_one_minute_before() -> None:
+def test_find_targets_lists_first_tanshin_after_the_cutoff_with_as_of_one_minute_before(share: Path) -> None:
     with pit.connect(Path(stock_engine.url.database)) as con:
         targets = pit.find_targets(con, datetime(2025, 8, 1))
     assert [(t.period_type, t.period_end.isoformat(), t.as_of.isoformat()) for t in targets] == [
