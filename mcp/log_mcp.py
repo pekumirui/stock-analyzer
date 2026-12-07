@@ -1582,6 +1582,13 @@ def _fx_pair_args(args: dict[str, Any]) -> tuple[str, str]:
         raise ValueError(str(exc)) from exc
 
 
+def _fx_last_day(args: dict[str, Any], day: date) -> date:
+    from app.point_in_time import last_whole_day, parse_as_of
+
+    as_of = _corpus_as_of(args.get("as_of"))
+    return day if as_of is None else min(day, last_whole_day(parse_as_of(as_of)))
+
+
 def tool_fx_rate(args: dict[str, Any]) -> str:
     fx = _fx_mod()
     earliest, note, err, cross_rate, needed_quotes, _parse = fx
@@ -1593,7 +1600,7 @@ def tool_fx_rate(args: dict[str, Any]) -> str:
     try:
         _fx_open(conn)
         need = needed_quotes(base, quote)
-        as_of = _fx_as_of(conn, requested.isoformat(), need)
+        as_of = _fx_as_of(conn, _fx_last_day(args, requested).isoformat(), need)
         if as_of is None:
             raise ValueError(
                 f"no FX rate on or before {requested.isoformat()} for {base}/{quote}"
@@ -1701,7 +1708,7 @@ def tool_corpus_read(args: dict[str, Any]) -> str:
         engine = corpus.read_engine()
     except FileNotFoundError as exc:
         raise ValueError(f"{exc}。jobs/corpus/tanshin.py と jobs/corpus/edinet.py で作る") from exc
-    entries = corpus.document(doc_id, engine=engine)
+    entries = corpus.document(doc_id, as_of=_corpus_as_of(args.get("as_of")), engine=engine)
     if not entries:
         raise ValueError(f"doc_id {doc_id} は corpus.db に無い。corpus_search の doc_id を渡す")
     head = entries[0]
@@ -1917,6 +1924,7 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
         raise ValueError("interval must be day, week, or month")
     base, quote = _fx_pair_args(args)
     limit = clamp_lines(args.get("lines") or FX_MAX_OBS)
+    last = _fx_last_day(args, end)
     conn = open_db()
     try:
         _fx_open(conn)
@@ -1925,7 +1933,7 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
         if not need:
             rows = conn.execute(
                 "SELECT DISTINCT date FROM fx_rates WHERE date >= ? AND date <= ? ORDER BY date",
-                (start.isoformat(), end.isoformat()),
+                (start.isoformat(), last.isoformat()),
             ).fetchall()
             daily = [(str(row["date"]), 1.0) for row in rows]
         else:
@@ -1934,7 +1942,7 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
                 "SELECT date, quote, rate FROM fx_rates "
                 f"WHERE date >= ? AND date <= ? AND quote IN ({placeholders}) "
                 "ORDER BY date, quote",
-                (start.isoformat(), end.isoformat(), *need),
+                (start.isoformat(), last.isoformat(), *need),
             ).fetchall()
             by_day: dict[str, dict[str, float]] = {}
             for row in rows:
@@ -1974,14 +1982,19 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def tool_monthly_list(_args: dict[str, Any]) -> str:
-    return call_monthly_api("GET", monthly_api_url())
+def _with_as_of(url: str, args: dict[str, Any]) -> str:
+    param = earnings_tools.as_of_param(args)
+    return f"{url}?{urlencode(param)}" if param else url
+
+
+def tool_monthly_list(args: dict[str, Any]) -> str:
+    return call_monthly_api("GET", _with_as_of(monthly_api_url(), args))
 
 
 def tool_monthly_get(args: dict[str, Any]) -> str:
     code = parse_monthly_code(args.get("code"))
     year = parse_monthly_year(args.get("year"))
-    return call_monthly_api("GET", monthly_api_url(code, year))
+    return call_monthly_api("GET", _with_as_of(monthly_api_url(code, year), args))
 
 
 def tool_monthly_add_element(args: dict[str, Any]) -> str:
@@ -2493,6 +2506,10 @@ def tool_metrics_query(args: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+AS_OF_ARG = {
+    "type": "string",
+    "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める）",
+}
 _PUBLICATION_TEXT = (
     "TDnet の月次を入れるときは publication を付ける。"
     "date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。"
@@ -2759,6 +2776,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "description": f"新しい方からの列数 1-{earnings_tools.FS_MAX_PERIODS}、既定 {earnings_tools.FS_DEFAULT_PERIODS}",
                 },
                 "consolidated": {"type": "boolean", "description": "false で個別。既定 true"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["code"],
         },
@@ -2775,6 +2793,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "code": {"type": "string"},
                 "period_end": {"type": "string", "description": "YYYY-MM-DD。既定はセグメントのある最新期"},
                 "years": {"type": "integer", "description": f"列数 1-{earnings_tools.SEG_MAX_YEARS}、既定 {earnings_tools.SEG_DEFAULT_YEARS}"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["code"],
         },
@@ -2828,6 +2847,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "code": {"type": "string"},
                 "disclosure_no": {"type": "string", "description": "earnings_day の disclosure_no。既定は最新の実績開示"},
                 "years": {"type": "integer", "description": f"1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS}"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["code"],
         },
@@ -2931,7 +2951,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name"},
                 "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
                 "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
-                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "as_of": AS_OF_ARG,
                 "limit": {"type": "integer", "description": f"1-{CORPUS_MAX_LIMIT}、既定 {CORPUS_DEFAULT_LIMIT}"},
             },
             "required": ["query"],
@@ -2951,6 +2971,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name"},
                 "offset": {"type": "integer", "description": "読み始める字の位置。既定 0"},
                 "max_chars": {"type": "integer", "description": f"1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS}"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["doc_id"],
         },
@@ -2971,7 +2992,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "document_id": {"type": "string", "description": "1 冊の中に絞るときの document_id"},
                 "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
                 "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
-                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "as_of": AS_OF_ARG,
                 "limit": {"type": "integer", "description": f"1-{BRIEFING_MAX_LIMIT}、既定 {BRIEFING_DEFAULT_LIMIT}"},
             },
             "required": ["query"],
@@ -2992,7 +3013,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "code": {"type": "string", "description": "資料一覧を見るときの 4-5 character stock code"},
                 "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限（code 指定時）"},
                 "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（code 指定時）"},
-                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "as_of": AS_OF_ARG,
                 "limit": {"type": "integer", "description": f"1-{BRIEFING_TOC_MAX_LIMIT}、既定 {BRIEFING_TOC_DEFAULT_LIMIT}"},
             },
         },
@@ -3009,7 +3030,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "document_id": {"type": "string", "description": "briefing_search / briefing_toc の document_id"},
                 "page": {"type": "integer", "description": "ページ番号（1 始まり）"},
-                "as_of": {"type": "string", "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST"},
+                "as_of": AS_OF_ARG,
                 "include_image": {"type": "boolean", "description": "true で原本スライドの PNG 画像を併せて返す"},
                 "dpi": {"type": "integer", "description": f"include_image=true 時の解像度 ({BRIEFING_MIN_DPI}-{BRIEFING_MAX_DPI}、既定 {BRIEFING_DEFAULT_DPI})"},
             },
@@ -3029,6 +3050,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "type": "object",
             "properties": {
                 "date": {"type": "string", "description": "YYYY-MM-DD. Weekends/holidays use the previous ECB business day."},
+                "as_of": AS_OF_ARG,
                 "pair": {"type": "string", "description": "USD/JPY. Alternative to base+quote."},
                 "base": {"type": "string", "description": "ISO 4217, e.g. USD. Ignored if pair is set."},
                 "quote": {"type": "string", "description": "ISO 4217, e.g. JPY. Ignored if pair is set."},
@@ -3054,6 +3076,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "quote": {"type": "string", "description": "ISO 4217, e.g. JPY. Ignored if pair is set."},
                 "interval": {"type": "string", "enum": ["day", "week", "month"], "description": "default day"},
                 "lines": {"type": "integer", "description": "max rows, 1-500, default 500"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["from", "to"],
         },
@@ -3061,7 +3084,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "monthly_list": (
         "月次表がある銘柄一覧。localhost:8000 の GET /api/v1/tables（nginx は通らない）。",
-        {"type": "object", "properties": {}},
+        {"type": "object", "properties": {"as_of": AS_OF_ARG}},
         tool_monthly_list,
     ),
     "monthly_get": (
@@ -3071,6 +3094,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
                 "year": {"type": "integer", "description": "4-digit calendar year"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["code", "year"],
         },

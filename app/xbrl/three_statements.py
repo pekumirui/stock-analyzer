@@ -6,7 +6,7 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.config import (
     XBRL_PDF_ROW_FIXES_PATH, XBRL_ROW_PLACE_FIXES_PATH, XBRL_STANDARD_LABELS_PATH,
 )
+from app.point_in_time import visible
 from app.xbrl.fs_summary import BOOKS, summary_kind, summary_rows
 from app.xbrl.fs_chart import chart_series, standard_switched
 
@@ -385,10 +386,11 @@ def statement_runs(
     statement: str = "BS",
     periods: int = DEFAULT_PERIODS,
     consolidated: bool | None = None,
+    as_of: datetime | None = None,
 ) -> StatementRuns:
     if statement not in STATEMENTS:
         raise ValueError(f"statement must be one of {', '.join(STATEMENTS)}")
-    both = load_both(db, code)
+    both = load_both(db, code, as_of=as_of)
     stitched = consolidated is None and _has_material(both[True]) and _has_material(both[False])
     if consolidated is None:
         consolidated = _has_material(both[True]) or not _has_material(both[False])
@@ -411,8 +413,9 @@ def financial_table(
     statement: str = "BS",
     periods: int = DEFAULT_PERIODS,
     consolidated: bool | None = None,
+    as_of: datetime | None = None,
 ) -> dict[str, Any]:
-    found = statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated)
+    found = statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated, as_of=as_of)
     columns, labels, consolidated = found.columns, found.labels, found.consolidated
     switched = {id(c) for i, c in enumerate(columns) if statement == "PL" and standard_switched(columns, i)}
     tables: list[dict[str, Any]] = []
@@ -590,7 +593,7 @@ def _has_material(filings: Sequence[Filing]) -> bool:
     return any(f.by_statement for f in filings)
 
 
-def load_both(db: Session, code: str) -> dict[bool, list[Filing]]:
+def load_both(db: Session, code: str, *, as_of: datetime | None = None) -> dict[bool, list[Filing]]:
     rows = db.execute(
         text(
             "SELECT id, doc_id, source, period_type, fiscal_year_end, submitted_at, accounting_standard, "
@@ -599,6 +602,7 @@ def load_both(db: Session, code: str) -> dict[bool, list[Filing]]:
         ).bindparams(bindparam("sources", expanding=True), bindparam("types", expanding=True)),
         {"code": code, "sources": list(SOURCES), "types": list(DOC_TYPES)},
     ).all()
+    rows = [r for r in rows if visible(as_of, r[5])]
     filings: dict[bool, dict[int, Filing]] = {
         basis: {
             int(r[0]): Filing(
