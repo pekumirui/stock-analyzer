@@ -9,6 +9,7 @@ app.market.briefing_title.is_material_title。PDF は
 https://api.irbank.net/api/market-files/v1/tdnet/{18桁の末尾14桁}.pdf。
 保存先とファイル名は TDnet のジョブと同じ。索引は briefing_documents（source=irbank）。
 開示番号（18 桁、またはその末尾 14 桁）が索引にあれば取り直さない。TDnet 済みも同じ。
+pubdate が 0 時で題名の末尾に（H:MM）がある開示（TDnet の予約開示）は、その時刻を pubdate にする（KAB-733）。
 
 429 / 503 で止める（終了コード 0）。その銘柄は briefing_irbank_scans に書かないので、次の実行が続きから。
 PDF の取得に失敗した銘柄も書かない（404 だけなら書く）。成功した PDF は索引にあるので取り直さない。
