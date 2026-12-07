@@ -33,7 +33,7 @@ def dump_docs(path: str):
 def shape_ok(line: ts.Line) -> bool:
     key = ts.heading_key(line.text)
     if line.drop is ts.Drop.UNIT:
-        return bool(ts.UNIT.match(ts._compact(line.text)))
+        return bool(ts.UNIT.match(ts.compact(line.text)))
     if line.drop is ts.Drop.EMPTY_HEADING:
         return key in ts.HEADINGS or key in ts.TOP_LEVEL_HEADINGS
     return ts.PROSE not in line.text
