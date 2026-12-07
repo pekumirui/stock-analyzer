@@ -87,18 +87,31 @@ class SectionSeriesRow(Base):
     )
 
 
+_PREVIOUS_EXTRACTOR = (
+    "(SELECT p.extractor FROM sections p WHERE p.source = new.source AND p.doc_id = new.doc_id "
+    "AND p.id < new.id ORDER BY p.id DESC LIMIT 1)"
+)
+_LATEST_SQL = (
+    "s.extractor = (SELECT p.extractor FROM sections p "
+    "WHERE p.source = s.source AND p.doc_id = s.doc_id ORDER BY p.id DESC LIMIT 1)"
+)
+
 FTS_DDL = (
     (
         "CREATE VIRTUAL TABLE IF NOT EXISTS sections_fts USING fts5("
         "text, content='sections', content_rowid='id', tokenize='trigram')"
     ),
+    "DROP TRIGGER IF EXISTS sections_latest_only",
     (
-        "CREATE TRIGGER IF NOT EXISTS sections_latest_only AFTER INSERT ON sections BEGIN "
+        "CREATE TRIGGER sections_latest_only AFTER INSERT ON sections BEGIN "
         "INSERT INTO sections_fts(sections_fts, rowid, text) "
-        "SELECT 'delete', s.id, s.text FROM sections s WHERE s.id = ("
-        "SELECT max(p.id) FROM sections p WHERE p.source = new.source AND p.doc_id = new.doc_id "
-        "AND p.section = new.section AND p.id < new.id); "
-        "INSERT INTO sections_fts(rowid, text) VALUES (new.id, new.text); "
+        "SELECT 'delete', s.id, s.text FROM sections s "
+        "WHERE s.source = new.source AND s.doc_id = new.doc_id AND s.id < new.id "
+        f"AND s.extractor = {_PREVIOUS_EXTRACTOR} AND s.extractor <> new.extractor; "
+        "INSERT INTO sections_fts(rowid, text) "
+        "SELECT s.id, s.text FROM sections s "
+        "WHERE s.source = new.source AND s.doc_id = new.doc_id AND s.extractor = new.extractor "
+        f"AND (s.id = new.id OR (s.id < new.id AND new.extractor <> {_PREVIOUS_EXTRACTOR})); "
         "END"
     ),
     (
@@ -122,10 +135,7 @@ VIEWS_DDL = (
         "SELECT s.id, s.source, s.doc_id, s.code, s.doc_type, s.section, s.available_at, "
         "s.text, s.chars, s.sha256, s.extractor, s.created_at "
         "FROM sections s "
-        "WHERE NOT EXISTS ("
-        "SELECT 1 FROM sections p "
-        "WHERE p.source = s.source AND p.doc_id = s.doc_id "
-        "AND p.section = s.section AND p.id > s.id)"
+        f"WHERE {_LATEST_SQL}"
     ),
     (
         "CREATE VIEW canonical_documents AS "
@@ -167,10 +177,8 @@ VIEWS_DDL = (
         "SELECT dy.source, dy.code, sr.series, dy.period_type, "
         "dy.period_end, dy.doc_id, "
         "(SELECT group_concat(s.section, ',' ORDER BY ss.part_order, s.section) "
-        "FROM sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
-        "WHERE s.source = dy.source AND s.doc_id = dy.doc_id AND ss.series = sr.series "
-        "AND NOT EXISTS (SELECT 1 FROM sections p "
-        "WHERE p.source = s.source AND p.doc_id = s.doc_id AND p.section = s.section AND p.id > s.id)) AS sections, "
+        "FROM latest_sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
+        "WHERE s.source = dy.source AND s.doc_id = dy.doc_id AND ss.series = sr.series) AS sections, "
         "dy.available_at, dy.is_amendment, "
         "(SELECT group_concat(s.text, char(10) || char(10) ORDER BY ss.part_order, s.section) "
         "FROM latest_sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
@@ -180,10 +188,8 @@ VIEWS_DDL = (
         "WHERE s.source = dy.source AND s.doc_id = dy.doc_id AND ss.series = sr.series) AS chars, "
         "dy.prev_period_end, dy.prev_doc_id, "
         "(SELECT group_concat(s.section, ',' ORDER BY ss.part_order, s.section) "
-        "FROM sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
-        "WHERE s.source = dy.source AND s.doc_id = dy.prev_doc_id AND ss.series = sr.series "
-        "AND NOT EXISTS (SELECT 1 FROM sections p "
-        "WHERE p.source = s.source AND p.doc_id = s.doc_id AND p.section = s.section AND p.id > s.id)) AS prev_sections, "
+        "FROM latest_sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
+        "WHERE s.source = dy.source AND s.doc_id = dy.prev_doc_id AND ss.series = sr.series) AS prev_sections, "
         "dy.prev_available_at, dy.prev_is_amendment, "
         "(SELECT group_concat(s.text, char(10) || char(10) ORDER BY ss.part_order, s.section) "
         "FROM latest_sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
@@ -194,10 +200,10 @@ VIEWS_DDL = (
         "FROM document_yoy dy "
         "JOIN (SELECT DISTINCT source, series FROM section_series) sr ON sr.source = dy.source "
         "WHERE EXISTS ("
-        "SELECT 1 FROM sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
+        "SELECT 1 FROM latest_sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
         "WHERE s.source = dy.source AND s.doc_id = dy.doc_id AND ss.series = sr.series) "
         "AND EXISTS ("
-        "SELECT 1 FROM sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
+        "SELECT 1 FROM latest_sections s JOIN section_series ss ON ss.source = s.source AND ss.section = s.section "
         "WHERE s.source = dy.source AND s.doc_id = dy.prev_doc_id AND ss.series = sr.series)"
     ),
 )
@@ -417,11 +423,12 @@ def extracted(engine: Engine, source: Source, extractor: str) -> set[str]:
 
 
 def _latest():
-    newer = aliased(SectionRow)
-    return ~select(newer.id).where(
-        newer.source == SectionRow.source, newer.doc_id == SectionRow.doc_id,
-        newer.section == SectionRow.section, newer.id > SectionRow.id,
-    ).exists()
+    newest = aliased(SectionRow)
+    return SectionRow.extractor == (
+        select(newest.extractor)
+        .where(newest.source == SectionRow.source, newest.doc_id == SectionRow.doc_id)
+        .order_by(newest.id.desc()).limit(1).scalar_subquery()
+    )
 
 
 def latest(engine: Engine, source: Source, section: str, *, since: date | None = None) -> list[Entry]:
