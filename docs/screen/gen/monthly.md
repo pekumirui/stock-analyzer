@@ -40,6 +40,7 @@ flowchart LR
   n2 -.- n8
   n0 --> n3
   n3 -.- n5
+  n3 -.- n7
   n3 -.- n8
   n3 -.- n9
   classDef js fill:#f3e8ff,stroke:#7048e8
@@ -51,7 +52,7 @@ flowchart LR
 |---|---|---|---|
 | `GET /api/v1/tables` | `monthly.js` |  | `data_versions`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `stocks` |
 | `GET /api/v1/tables/{code}` | `monthly.js` |  | `monthly_tables` |
-| `GET /api/v1/tables/{code}/{year}` | `monthly.js` |  | `monthly_elements`, `monthly_tables`, `monthly_values` |
+| `GET /api/v1/tables/{code}/{year}` | `monthly.js` |  | `monthly_elements`, `monthly_publications`, `monthly_tables`, `monthly_values` |
 
 ## API の引数
 
