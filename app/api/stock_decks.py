@@ -214,7 +214,7 @@ def stock_decks_search(
             raise ApiError(400, "INVALID_PARAM", str(exc)) from exc
     docs = _documents(db, code5)
     if as_of_str is not None:
-        docs = [d for d in docs if bi.normalize_pubdate(d.pubdate) <= as_of_str]
+        docs = [d for d in docs if bi.available_at(d.pubdate) <= as_of_str]
     eng = bi.try_read_engine()
     if eng is None:
         return {

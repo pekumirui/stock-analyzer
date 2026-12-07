@@ -208,6 +208,7 @@ def test_day_only_pubdate_waits_until_the_end_of_that_day(
     assert (bi.get_document("doc-day", as_of=as_of, engine=engine) is not None) is visible
     assert bool(bi.get_toc("doc-day", as_of=as_of, engine=engine)) is visible
     assert (bi.get_page("doc-day", 1, as_of=as_of, engine=engine) is not None) is visible
+    assert (bi.available_at(pubdate) <= bi.format_as_of(as_of)) is visible
     assert bi.get_document("doc-day", engine=engine).pubdate == "2026-10-19 00:00:00"
 
 
@@ -229,6 +230,7 @@ def test_timed_pubdate_keeps_its_own_clock(tmp_path: Path, pubdate: str, as_of: 
 
     assert [h.document_id for h in bi.search("受注", as_of=as_of, engine=engine)] == (["doc-t"] if visible else [])
     assert (bi.get_document("doc-t", as_of=as_of, engine=engine) is not None) is visible
+    assert (bi.available_at(pubdate) <= bi.format_as_of(as_of)) is visible
 
 
 def test_reindex_replaces_fts_without_duplicates_and_renders_png(tmp_path: Path) -> None:

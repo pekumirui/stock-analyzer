@@ -10,9 +10,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import (
-    Boolean, Column, Float, Index, Integer, String, Text, UniqueConstraint, and_, create_engine, delete, event, func,
-    or_, select, text,
+    Boolean, Column, Float, Index, Integer, String, Text, UniqueConstraint, and_, case, create_engine, delete, event,
+    func, literal, or_, select, text,
 )
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, declarative_base
@@ -24,6 +25,8 @@ from app.models import BriefingDocument, UtcDateTime
 from app.share_paths import share_path
 
 JST = timezone(timedelta(hours=9))
+DATE_ONLY_CLOCK = " 00:00:00"
+DATE_ONLY_VISIBLE_CLOCK = " 23:59:59"
 EXTRACTOR = "pypdfium2-v1"
 TRIGRAM = 3
 SNIPPET_CHARS = 60
@@ -280,6 +283,22 @@ def normalize_pubdate(raw: str | None) -> str:
     if len(s) == 16:
         return f"{s}:00"
     return s[:19]
+
+
+def available_at(raw: str | None) -> str:
+    pubdate = normalize_pubdate(raw)
+    if pubdate.endswith(DATE_ONLY_CLOCK):
+        return pubdate[:10] + DATE_ONLY_VISIBLE_CLOCK
+    return pubdate
+
+
+def visible_as_of(pubdate: ColumnElement, as_of: datetime | str) -> ColumnElement:
+    day = func.substr(pubdate, 1, 10, type_=String)
+    at = case(
+        (func.substr(pubdate, 11, type_=String) == DATE_ONLY_CLOCK, day.concat(literal(DATE_ONLY_VISIBLE_CLOCK))),
+        else_=pubdate,
+    )
+    return at <= format_as_of(as_of)
 
 
 def format_as_of(value: datetime | str) -> str:
@@ -627,7 +646,7 @@ def list_documents(
     if until is not None:
         conds.append(D.pubdate < f"{(until + timedelta(days=1)).isoformat()} 00:00:00")
     if as_of is not None:
-        conds.append(D.pubdate <= format_as_of(as_of))
+        conds.append(visible_as_of(D.pubdate, as_of))
     q = select(D).order_by(D.pubdate.desc(), D.document_id.desc())
     if conds:
         q = q.where(and_(*conds))
@@ -647,7 +666,7 @@ def get_document(
     D = IndexedDocumentRow
     conds = [D.document_id == document_id]
     if as_of is not None:
-        conds.append(D.pubdate <= format_as_of(as_of))
+        conds.append(visible_as_of(D.pubdate, as_of))
     eng = engine or read_engine()
     with eng.connect() as conn:
         row = conn.execute(select(D).where(and_(*conds))).first()
@@ -683,7 +702,7 @@ def get_toc(
     P = IndexedPageRow
     conds = [P.document_id == document_id, D.document_id == P.document_id]
     if as_of is not None:
-        conds.append(D.pubdate <= format_as_of(as_of))
+        conds.append(visible_as_of(D.pubdate, as_of))
     q = (
         select(P.page, P.heading, P.text, P.chars, P.page_kind, P.has_large_image, P.no_text)
         .join(D, D.document_id == P.document_id)
@@ -717,7 +736,7 @@ def get_page(
     P = IndexedPageRow
     conds = [P.document_id == document_id, P.page == page, D.document_id == P.document_id]
     if as_of is not None:
-        conds.append(D.pubdate <= format_as_of(as_of))
+        conds.append(visible_as_of(D.pubdate, as_of))
     q = (
         select(
             D.document_id, D.code, D.pubdate, D.title, D.pages,
@@ -801,7 +820,7 @@ def search(
     if until is not None:
         conds.append(D.pubdate < f"{(until + timedelta(days=1)).isoformat()} 00:00:00")
     if as_of is not None:
-        conds.append(D.pubdate <= format_as_of(as_of))
+        conds.append(visible_as_of(D.pubdate, as_of))
     q = (
         select(
             D.document_id, D.code, D.pubdate, D.title,
