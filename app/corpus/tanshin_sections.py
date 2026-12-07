@@ -146,12 +146,12 @@ class Line:
     drop: Drop | None = None
 
 
-def _compact(line: str) -> str:
+def compact(line: str) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", line))
 
 
 def heading_key(line: str) -> str:
-    key = _MARK.sub("", _TOC.sub("", _compact(line)))
+    key = _MARK.sub("", _TOC.sub("", compact(line)))
     number = _NUMBER.match(key)
     if number and number.end() < len(key):
         key = key[number.end():]
@@ -162,7 +162,7 @@ def heading_key(line: str) -> str:
 def _heading(line: str, key: str) -> str | None:
     if key in HEADINGS:
         return HEADINGS[key]
-    if key in TOP_LEVEL_HEADINGS and _TOP_LEVEL.match(_compact(line)):
+    if key in TOP_LEVEL_HEADINGS and _TOP_LEVEL.match(compact(line)):
         return TOP_LEVEL_HEADINGS[key]
     return None
 
@@ -183,7 +183,7 @@ def _contents_entries(raws: list[str], keys: list[str], drops: list[Drop | None]
                 continue
             if PROSE in raws[j]:
                 break
-            top = _TOP_LEVEL.match(_compact(raws[j]))
+            top = _TOP_LEVEL.match(compact(raws[j]))
             if top and first is not None and int(top.group(1)) <= first:
                 for k in range(c + 1, j):
                     drops[k] = drops[k] or Drop.CONTENTS
@@ -195,7 +195,7 @@ def _contents_entries(raws: list[str], keys: list[str], drops: list[Drop | None]
 def lines(text: str) -> list[Line]:
     raws = text.split("\n")
     keys = [heading_key(raw) for raw in raws]
-    drops = [_drop(_compact(raw), key) for raw, key in zip(raws, keys)]
+    drops = [_drop(compact(raw), key) for raw, key in zip(raws, keys)]
     _contents_entries(raws, keys, drops)
     headings = [None if drop else _heading(raw, key) for raw, key, drop in zip(raws, keys, drops)]
     out: list[Line] = []
