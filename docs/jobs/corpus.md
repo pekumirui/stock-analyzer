@@ -75,7 +75,7 @@ with SessionLocal() as db:
   - 単位だけの行: `（単位：百万円）` など。表を落としたあとに残る
   - 中身の無い見出し: 一覧の見出しのすぐ後ろが別の章の見出しの行。目次の残りや、本文の無い節
   - 文の無い財務諸表の区間: 貸借対照表・損益計算書などの見出し（`STATEMENTS`）から次の見出し（`HEADINGS`・`STATEMENTS`・注記の見出し `NOTE_HEADINGS`）までに `。` を含む行が 1 つも無いときは、見出しごと落とす。表を落としたあとに見出しと項目名だけが残る区間で、`。` がある区間（表示方法の変更の説明など）は残す
-- 一覧は数えた上位から入れたので、珍しい言い回しの見出しは章を変えずに前の章に入る。足すときは数え直して `HEADINGS` に足し、`extractor` を上げる
+- 一覧は数えた上位から入れたので、珍しい言い回しの見出しは章を変えずに前の章に入る。足すときは `tools/corpus/tanshin_headings.py --unmapped`（本番は `./run.sh prod-run tools/corpus/tanshin_headings.py`）で数え直して `HEADINGS` に足し、`extractor` を上げる
 - 古い版（`qualitative` の 1 章）の行は消さない。書類ごとの最新版は最後に足した版なので、新しい版が入った書類は読み出しにも索引にも章ごとの行だけが出る。`section_series` には古い `qualitative` も 1 系列として残し、新しい版がまだ無い書類どうしの前年比較に使う
 - 毎晩の `corpus/tanshin` は `extractions` を版ごとに見るので、版を上げると次の晩に ZIP の全書類を新しい版で入れ直す。過去の PDF は `jobs/corpus/tanshin_pdf.py --limit 0` を手で流すまで古い版のまま
 
