@@ -13,15 +13,8 @@ from common import load_target, render_prompt, root_of, target_args
 VENDOR = "claude"
 
 
-def run(root: Path, name: str, prompt: str, model: str | None, timeout: int, tag: str) -> Path:
-    cond = root / f"cond_{name}"
-    if not cond.exists():
-        raise SystemExit(f"{cond} が無い。build_conditions.py を先に")
-    out = root / "results" / VENDOR / f"{name}{tag}.jsonl"
+def claude(folder: Path, prompt: str, out: Path, *, mcp_config: Path, extra_tools: list[str], model: str | None, timeout: int) -> dict:
     out.parent.mkdir(parents=True, exist_ok=True)
-    allowed = [f"Read(/{cond}/**)"]
-    if CONDITIONS[name]["monthly_api"]:
-        allowed += ["mcp__monthly__monthly_list", "mcp__monthly__monthly_get"]
     cmd = [
         "claude",
         "-p",
@@ -29,9 +22,10 @@ def run(root: Path, name: str, prompt: str, model: str | None, timeout: int, tag
         "--tools",
         "Read,Glob,Grep",
         "--allowedTools",
-        *allowed,
+        f"Read(/{folder}/**)",
+        *extra_tools,
         "--mcp-config",
-        str(root / f"mcp_{name}.json"),
+        str(mcp_config),
         "--strict-mcp-config",
         "--setting-sources",
         "",
@@ -42,13 +36,22 @@ def run(root: Path, name: str, prompt: str, model: str | None, timeout: int, tag
     ]
     if model:
         cmd += ["--model", model]
-    t0 = time.time()
     with out.open("w") as f:
-        subprocess.run(cmd, cwd=cond, stdout=f, stderr=subprocess.STDOUT, timeout=timeout, check=False)  # nosec B603
-    result = next(
+        subprocess.run(cmd, cwd=folder, stdout=f, stderr=subprocess.STDOUT, timeout=timeout, check=False)  # nosec B603
+    return next(
         (e for e in map(json.loads, filter(str.strip, out.read_text().splitlines())) if e.get("type") == "result"),
         {},
     )
+
+
+def run(root: Path, name: str, prompt: str, model: str | None, timeout: int, tag: str) -> Path:
+    cond = root / f"cond_{name}"
+    if not cond.exists():
+        raise SystemExit(f"{cond} が無い。build_conditions.py を先に")
+    out = root / "results" / VENDOR / f"{name}{tag}.jsonl"
+    extra = ["mcp__monthly__monthly_list", "mcp__monthly__monthly_get"] if CONDITIONS[name]["monthly_api"] else []
+    t0 = time.time()
+    result = claude(cond, prompt, out, mcp_config=root / f"mcp_{name}.json", extra_tools=extra, model=model, timeout=timeout)
     used = ",".join(result.get("modelUsage") or {}) or "?"
     print(
         f"{VENDOR}/cond_{name}{tag} ({used}): {time.time() - t0:.0f}s turns={result.get('num_turns')} "
