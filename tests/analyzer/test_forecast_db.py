@@ -95,20 +95,18 @@ def test_conditions_and_repeats_accumulate_with_thinking_tokens_and_reads(tmp_pa
                      "ordinary_income": 112, "net_income": 77.5, "eps": 25.3}
 
 
-def test_target_keeps_as_of_apart_and_pack_hash_tracks_inputs(tmp_path: Path) -> None:
+def test_target_keeps_as_of_apart_and_pack_hash_tracks_the_target_not_the_answer(tmp_path: Path) -> None:
     con, tid = _db(tmp_path)
     later = fdb.put_target(con, {**MANIFEST, "as_of": "2026-11-12T09:00:00"}, "pack1")
     assert tid == "6036_Q1_20260930_20261113T1529" and later != tid
     assert con.execute("SELECT as_of FROM forecast_targets WHERE target_id = ?", (tid,)).fetchone()[0] == "2026-11-13 15:29:00"
 
-    base = tmp_path / "pack"
-    (base / "inputs" / "data").mkdir(parents=True)
-    (base / "manifest.json").write_text(json.dumps(MANIFEST))
-    (base / "inputs" / "data" / "financials.json").write_text("{}")
-    first = fdb.pack_sha256(base)
-    assert fdb.pack_sha256(base) == first
-    (base / "inputs" / "data" / "financials.json").write_text('{"a": 1}')
-    assert fdb.pack_sha256(base) != first
+    first = fdb.pack_sha256(MANIFEST)
+    assert fdb.pack_sha256(dict(reversed(MANIFEST.items()))) == first
+    assert fdb.pack_sha256({**MANIFEST, "announced_at": "2026-11-13 15:30"}) == first
+    assert fdb.pack_sha256({**MANIFEST, "as_of": "2026-11-12T09:00:00"}) != first
+    revised = {**MANIFEST["forecast_revision"], "revised": True}
+    assert fdb.pack_sha256({**MANIFEST, "forecast_revision": revised}) != first
 
 
 def test_crash_ends_failed_and_unfinished_run_stays_running(tmp_path: Path) -> None:

@@ -18,17 +18,6 @@ MCP_SERVER = "pit"
 VENDOR = "claude"
 
 
-def sources(args: argparse.Namespace) -> pit.Sources:
-    share = Path(args.share)
-    return pit.Sources(
-        stock_db=Path(args.db),
-        corpus_db=share / "corpus" / "corpus.db",
-        briefings_db=share / "corpus" / "briefings.db",
-        briefing_dir=share / "briefing",
-        immutable=args.immutable,
-    )
-
-
 def prompt_for(manifest: dict) -> str:
     fye = manifest["fiscal_year_end"]
     code4 = manifest["code"][:4] if manifest["code"].endswith("0") else manifest["code"]
@@ -70,7 +59,7 @@ def forecast(base: Path, args: argparse.Namespace, ledger: Path, condition: str)
     manifest = json.loads((base / "manifest.json").read_text())
     prompt = prompt_for(manifest)
     con = forecast_db.open_db(ledger)
-    target_id = forecast_db.put_target(con, manifest, forecast_db.pack_sha256(base))
+    target_id = forecast_db.put_target(con, manifest, forecast_db.pack_sha256(manifest))
     run_id = forecast_db.start_run(con, target_id, condition=condition, vendor=VENDOR, model=args.model, prompt=prompt)
     runs = base / "runs"
     runs.mkdir(exist_ok=True)
@@ -123,7 +112,6 @@ def main() -> None:
     ap.add_argument("--immutable", action="store_true", help="読み取り専用の共有フォルダ（sshfs）の SQLite を immutable で開く")
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     ap.add_argument("--forecast-db", type=Path, default=forecast_db.DEFAULT_PATH)
-    ap.add_argument("--years", type=int, default=3, help="as_of から何年前までの開示を入れるか。0 は全部")
     sub = ap.add_subparsers(dest="cmd", required=True)
     ls = sub.add_parser("list", help="cutoff_after より後に最初の短信が出た決算の一覧")
     one = sub.add_parser("build", help="1 つの決算の正解と manifest を作る（発表後に流し直すと正解が入る）")
@@ -151,7 +139,7 @@ def main() -> None:
 
     if args.cmd in ("build", "run"):
         target = target_of(args)
-        manifest = pit.build(target, sources(args), args.root, years=args.years)
+        manifest = pit.build(target, Path(args.db), args.root)
         print(json.dumps(manifest, ensure_ascii=False, indent=1))
         if args.cmd == "run":
             run_all([args.root / target.id], args)
@@ -176,8 +164,8 @@ def main() -> None:
         return
     bases = []
     for t in targets[: args.limit]:
-        manifest = pit.build(t, sources(args), args.root, years=args.years)
-        print(f"{t.id}: {manifest['included']}")
+        manifest = pit.build(t, Path(args.db), args.root)
+        print(f"{t.id}: 発表 {manifest['announced_at'] or '未発表'}")
         bases.append(args.root / t.id)
     if args.run:
         run_all(bases, args)

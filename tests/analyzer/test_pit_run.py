@@ -63,7 +63,7 @@ def test_a_run_before_the_announcement_is_scored_once_the_actual_appears(tmp_pat
     (base / "manifest.json").write_text(json.dumps(MANIFEST))
     (base / "answer" / "actual.json").write_text("null")
     con = forecast_db.open_db(ledger)
-    tid = forecast_db.put_target(con, MANIFEST, forecast_db.pack_sha256(base))
+    tid = forecast_db.put_target(con, MANIFEST, forecast_db.pack_sha256(MANIFEST))
     runs = [forecast_db.start_run(con, tid, condition=c, vendor="claude", model="sonnet", prompt="p") for c in ("mcp", "mcp", "no_monthly")]
     for run_id in runs:
         forecast_db.finish_run(con, run_id, LOG)

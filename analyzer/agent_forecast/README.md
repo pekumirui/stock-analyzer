@@ -75,32 +75,21 @@ $P report                                               # モデル・条件・�
 | `forecast_reads` | 1 回のツール呼び出し（`seq` は呼んだ順） | `tool`・`kind`・`ref_id`（doc_id など）・`sub_ref`（章・ページ・年）・`args_json`・`result_chars`・`is_error` |
 | `forecast_scores` | 実行 × 項目 | 予想・実績（未発表は NULL）・外した理由・会社予想と前年同期の基準線・誤差率・売上高比の誤差 |
 
-`<root>/<id>/` の中身。`inputs/` は時点で切った材料のファイル版で、予想子は読まない（材料の版を `pack_sha256` で残すためと、切り方を目で確かめるため）。
+`<root>/<id>/` の中身。予想子の材料は `pit_mcp.py` が締切で切って返すので、ファイルには置かない。
 
 | パス | 中身 |
 |---|---|
-| `inputs/README.md` | 締切と各ファイルの説明 |
-| `inputs/data/financials.json` | 累計の PL・CF、期末の BS、セグメント、短信サマリーの実績と会社予想（`summaries`） |
-| `inputs/data/text/` | 短信の添付資料と有報の章ごとのファイル。`index.json` に書類・章・字数と前年同期の章の対応（`section_yoy`） |
-| `inputs/data/monthly.json` | 公表済みの月だけの月次 |
-| `inputs/data/briefing/` | 説明資料の PDF とページごとの文字、`index.json` にページの見出し |
+| `manifest.json` | 対象の期・締切（`as_of`）・会社名・連結か・発表の時刻（`announced_at`、未発表は `null`）・前の短信から締切までの業績予想の修正（`forecast_revision`） |
 | `answer/actual.json` | 発表された実績（累計と単独）と、採点の基準線 2 つ（時点で切った会社予想から出す値、前年同期の単独）。未発表なら `null` |
-| `manifest.json` | 締切・規則の表・材料ごとの入った件数と外した件数 |
 | `runs/<run_id>.jsonl` / `.mcp.json` | `claude -p` の stream-json と、その実行の MCP の設定 |
 
-時点で切る規則は `pit.CLOCKS` の 1 か所にあり、時刻の読み方（日付だけ・00:00:00 はその日の 23:59:59 から読める）は `app/point_in_time.py` にある。本番のツールの `as_of` も同じ規則で切る。各材料はこの表の時刻が `as_of` 以下の行だけを使う。
+`build` を流し直しても `runs/` は消さない。`forecast_targets.pack_sha256` は `manifest.json` のうち発表で変わらない項目（`announced_at` 以外）のハッシュで、同じ対象を発表の前と後で作り直しても変わらない。
 
-| 材料 | 時刻 | 時刻が無いとき |
-|---|---|---|
-| 財務（`xbrl_financials`・`xbrl_segments`） | `xbrl_filings.submitted_at`（EDINET は `edinet_documents.submit_datetime` と同じ値） | NOT NULL |
-| 短信サマリーと会社予想（`statements`） | `disclosed_date` + `disclosed_time` | その日の 23:59:59 |
-| 文章（`corpus.db`） | `documents.available_at` | NOT NULL |
-| 月次 | `monthly_publications.published_on` + `published_time` | 時刻が無ければ 23:59:59。公表日の無い月と公表の行が無い月は入れない |
-| 説明資料 | `briefing_documents.pubdate` | `00:00:00` は日付だけとみなして 23:59:59 |
+採点の基準線も `as_of` までに読めた書類だけで出す。時刻の読み方（日付だけ・00:00:00 はその日の 23:59:59 から読める）は `app/point_in_time.py` にあり、本番のツールの `as_of` と同じ。
 
-- 財務は書類ごとの当期の値だけを使い、同じ期・同じ項目は `as_of` 以前に出た最後の書類の値にする（訂正短信を含む）。`as_of` より後の短信の前年同期欄は入らない
-- 四半期単独の値は材料に入れない（開示に無い値を作らない）。単独は採点の `answer/` だけで、累計の差で出す
-- 短信と同じ開示の PDF 由来の文章は、ZIP 由来があれば ZIP だけを使う
+- 累計（`xbrl_financials`）は `xbrl_filings.submitted_at` が `as_of` 以下の書類から取り、同じ期・同じ項目は最後の書類の値にする（訂正短信を含む）。`as_of` より後の短信の前年同期欄は使わない
+- 会社予想（`statements`）は `disclosed_date` + `disclosed_time` が `as_of` 以下の最後の予想。時刻が無ければその日の 23:59:59
+- 四半期単独の値は予想子に見せない（開示に無い値を作らない）。単独は採点の `answer/` だけで、累計の差で出す
 - 株価は扱わない（決算後の株価の反応は別の仕組みで作る）
 
 採点（`answer/actual.json` と `pit_run.py score` / `report`）:
@@ -118,9 +107,8 @@ $P report                                               # モデル・条件・�
 切れない・入らないもの:
 
 - 月次の値は訂正で上書きされた最新の値で、行（要素）も後から足したものを含む。公表の時刻で月は切れるが、値の版は切れない
-- 原価と販管費の区分変更のような組み替えは、組み替え後の前年同期欄が `as_of` 以前に出ていても、その期の元の書類の値を使う（`xbrl_financials` は当期の値だけを持つ）。区分の変更は文章の章から読む
 - 過去の短信 PDF からは本表だけを読んでいるので、PDF しかない期の EPS は短信サマリー（`statements`）の値を使う
-- コンセンサス、株価・出来高、適時開示のうち短信・説明資料・月次以外（自己株買い・M&A など）は入れていない
+- コンセンサス、株価・出来高、適時開示のうち短信・説明資料・月次以外（自己株買い・M&A など）は予想子に渡していない
 
 ## 他の銘柄で回す
 

@@ -20,6 +20,7 @@ LABELS = {"net_sales": "売上高", "gross_profit": "粗利", "sga": "販管費"
           "ordinary_income": "経常利益", "net_income": "純利益", "eps": "EPS(円)"}
 KINDS = ("financials", "monthly", "corpus", "briefing", "other")
 RATIONALE_KEYS = ("rationale", "key_assumptions", "risks", "confidence")
+ANSWER_KEYS = ("announced_at",)
 JST = timezone(timedelta(hours=9))
 STAMP = "%Y-%m-%d %H:%M:%S"
 
@@ -115,17 +116,9 @@ def _stamp(raw: str | None) -> str | None:
     return datetime.fromisoformat(raw).strftime(STAMP) if raw else None
 
 
-def pack_sha256(base: Path) -> str:
-    h = hashlib.sha256()
-    files = [("manifest.json", base / "manifest.json")]
-    inputs = base / "inputs"
-    if inputs.is_dir():
-        files += sorted((p.relative_to(inputs).as_posix(), p) for p in inputs.rglob("*") if p.is_file())
-    for name, p in files:
-        data = p.read_bytes()
-        h.update(f"{name}\0{len(data)}\0".encode())
-        h.update(data)
-    return h.hexdigest()
+def pack_sha256(manifest: dict) -> str:
+    target = {k: v for k, v in manifest.items() if k not in ANSWER_KEYS}
+    return hashlib.sha256(json.dumps(target, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
 def target_id(manifest: dict) -> str:
