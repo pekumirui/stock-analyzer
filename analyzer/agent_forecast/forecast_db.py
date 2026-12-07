@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import uuid
+from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from statistics import median
+
+from score import _pct, parse_run
+
+DEFAULT_PATH = Path("data/forecast/forecasts.db")
+METRICS = ("net_sales", "gross_profit", "sga", "operating_income", "ordinary_income", "net_income", "eps")
+MARGIN_METRICS = ("gross_profit", "sga", "operating_income", "ordinary_income", "net_income")
+LABELS = {"net_sales": "売上高", "gross_profit": "粗利", "sga": "販管費", "operating_income": "営業利益",
+          "ordinary_income": "経常利益", "net_income": "純利益", "eps": "EPS(円)"}
+KINDS = ("financials", "monthly", "corpus", "briefing", "other")
+RATIONALE_KEYS = ("rationale", "key_assumptions", "risks", "confidence")
+JST = timezone(timedelta(hours=9))
+STAMP = "%Y-%m-%d %H:%M:%S"
+
+SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS forecast_targets (
+    target_id TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    period_type TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    as_of TEXT NOT NULL,
+    announced_at TEXT,
+    has_pre_revision INTEGER NOT NULL,
+    pack_sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS forecast_runs (
+    run_id TEXT PRIMARY KEY,
+    target_id TEXT NOT NULL REFERENCES forecast_targets(target_id),
+    condition TEXT NOT NULL,
+    vendor TEXT NOT NULL,
+    model TEXT,
+    prompt_sha256 TEXT NOT NULL,
+    pack_sha256 TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+    error TEXT,
+    input_tokens INTEGER,
+    cache_creation_tokens INTEGER,
+    cache_read_tokens INTEGER,
+    output_tokens INTEGER,
+    reasoning_tokens INTEGER,
+    cost_usd REAL,
+    duration_s REAL,
+    num_turns INTEGER,
+    denials INTEGER,
+    thinking TEXT,
+    rationale_json TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS forecast_runs_target ON forecast_runs(target_id);
+CREATE TABLE IF NOT EXISTS forecast_reads (
+    run_id TEXT NOT NULL REFERENCES forecast_runs(run_id),
+    seq INTEGER NOT NULL,
+    tool TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ({", ".join(f"'{k}'" for k in KINDS)})),
+    ref_id TEXT,
+    sub_ref TEXT,
+    args_json TEXT NOT NULL,
+    result_chars INTEGER,
+    is_error INTEGER NOT NULL,
+    PRIMARY KEY (run_id, seq)
+);
+CREATE TABLE IF NOT EXISTS forecast_scores (
+    run_id TEXT NOT NULL REFERENCES forecast_runs(run_id),
+    metric TEXT NOT NULL CHECK (metric IN ({", ".join(f"'{m}'" for m in METRICS)})),
+    pred_value REAL,
+    actual_value REAL,
+    excluded_reason TEXT,
+    guidance_base REAL,
+    prior_year_base REAL,
+    error_pct REAL,
+    margin_error_pp REAL,
+    PRIMARY KEY (run_id, metric)
+);
+"""
+
+
+def open_db(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path, timeout=30, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA journal_mode = WAL")
+    con.execute("PRAGMA foreign_keys = ON")
+    con.executescript(SCHEMA)
+    return con
+
+
+@contextmanager
+def _write(con: sqlite3.Connection) -> Iterator[None]:
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    con.execute("COMMIT")
+
+
+def _now() -> str:
+    return datetime.now(JST).strftime(STAMP)
+
+
+def _stamp(raw: str | None) -> str | None:
+    return datetime.fromisoformat(raw).strftime(STAMP) if raw else None
+
+
+def pack_sha256(base: Path) -> str:
+    h = hashlib.sha256()
+    files = [("manifest.json", base / "manifest.json")]
+    inputs = base / "inputs"
+    if inputs.is_dir():
+        files += sorted((p.relative_to(inputs).as_posix(), p) for p in inputs.rglob("*") if p.is_file())
+    for name, p in files:
+        data = p.read_bytes()
+        h.update(f"{name}\0{len(data)}\0".encode())
+        h.update(data)
+    return h.hexdigest()
+
+
+def target_id(manifest: dict) -> str:
+    return f"{manifest['id']}_{datetime.fromisoformat(manifest['as_of']):%Y%m%dT%H%M}"
+
+
+def put_target(con: sqlite3.Connection, manifest: dict, pack_sha256: str) -> str:
+    tid = target_id(manifest)
+    con.execute(
+        "INSERT INTO forecast_targets VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (target_id) DO UPDATE SET "
+        "announced_at = COALESCE(excluded.announced_at, announced_at), "
+        "has_pre_revision = excluded.has_pre_revision, pack_sha256 = excluded.pack_sha256",
+        (tid, manifest["code"], manifest["period_type"], manifest["period_end"], _stamp(manifest["as_of"]),
+         _stamp(manifest.get("announced_at")), int(manifest["forecast_revision"]["revised"]), pack_sha256),
+    )
+    return tid
+
+
+def start_run(con: sqlite3.Connection, target_id: str, *, condition: str, vendor: str, model: str | None, prompt: str) -> str:
+    run_id = uuid.uuid4().hex
+    cur = con.execute(
+        "INSERT INTO forecast_runs (run_id, target_id, condition, vendor, model, prompt_sha256, pack_sha256, status, started_at) "
+        "SELECT ?, target_id, ?, ?, ?, ?, pack_sha256, 'running', ? FROM forecast_targets WHERE target_id = ?",
+        (run_id, condition, vendor, model, hashlib.sha256(prompt.encode()).hexdigest(), _now(), target_id),
+    )
+    if cur.rowcount != 1:
+        raise KeyError(f"forecast_targets に {target_id} が無い。put_target を先に")
+    return run_id
+
+
+def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error: str | None = None) -> None:
+    if log is None or not log.is_file():
+        with _write(con):
+            _finish(con, run_id, {"status": "failed", "error": error or "実行ログが無い", "finished_at": _now()})
+        return
+    r = parse_run(log)
+    fc = r["forecast"]
+    reason = error or (
+        "result イベントが無い（途中で止まった）" if not r["has_result"]
+        else "result が is_error" if r["is_error"]
+        else "予想の JSON が無い" if not isinstance(fc.get("forecast"), dict)
+        else None
+    )
+    u = r["usage"]
+    cols = {
+        "status": "failed" if reason else "done",
+        "error": reason,
+        "input_tokens": u["input_tokens"],
+        "cache_creation_tokens": u["cache_creation_input_tokens"],
+        "cache_read_tokens": u["cache_read_input_tokens"],
+        "output_tokens": u["output_tokens"],
+        "cost_usd": r["cost_usd"],
+        "duration_s": r["duration_s"] if r["has_result"] else None,
+        "num_turns": r["turns"],
+        "denials": len(r["denials"]) if r["has_result"] else None,
+        "thinking": r["thinking"] or None,
+        "rationale_json": json.dumps({k: fc.get(k) for k in RATIONALE_KEYS}, ensure_ascii=False) if fc else None,
+        "finished_at": _now(),
+    }
+    if r["model"] != "?":
+        cols["model"] = r["model"]
+    preds = {m: v for m, v in (fc.get("forecast") or {}).items() if m in METRICS and _number(v)}
+    with _write(con):
+        _finish(con, run_id, cols)
+        for m, v in preds.items():
+            con.execute(
+                "INSERT INTO forecast_scores (run_id, metric, pred_value) VALUES (?, ?, ?) "
+                "ON CONFLICT (run_id, metric) DO UPDATE SET pred_value = excluded.pred_value",
+                (run_id, m, v),
+            )
+
+
+def _finish(con: sqlite3.Connection, run_id: str, cols: dict) -> None:
+    cur = con.execute(f"UPDATE forecast_runs SET {', '.join(f'{k} = ?' for k in cols)} WHERE run_id = ?",
+                      (*cols.values(), run_id))
+    if cur.rowcount != 1:
+        raise KeyError(f"forecast_runs に {run_id} が無い")
+
+
+def _number(v: object) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def add_read(con: sqlite3.Connection, run_id: str, *, tool: str, kind: str, ref_id: str | None, sub_ref: str | None,
+             args: dict, result_chars: int, is_error: bool) -> int:
+    with _write(con):
+        seq = con.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM forecast_reads WHERE run_id = ?", (run_id,)).fetchone()[0]
+        con.execute(
+            "INSERT INTO forecast_reads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, seq, tool, kind, ref_id, sub_ref, json.dumps(args, ensure_ascii=False, sort_keys=True),
+             result_chars, int(is_error)),
+        )
+    return seq
+
+
+def score(con: sqlite3.Connection, target_id: str, actual: dict | None) -> int:
+    if actual is None:
+        return 0
+    truth = actual["standalone"]["values"]
+    excluded = actual["standalone"]["excluded"]
+    guidance = actual["baselines"]["company_forecast"].get("values") or {}
+    prior = actual["baselines"]["prior_year"].get("values") or {}
+    sales = truth.get("net_sales")
+    with _write(con):
+        con.execute("UPDATE forecast_targets SET announced_at = ? WHERE target_id = ?",
+                    (_stamp(actual["announced_at"]), target_id))
+        runs = [r[0] for r in con.execute(
+            "SELECT run_id FROM forecast_runs WHERE target_id = ? AND status != 'running' ORDER BY run_id", (target_id,))]
+        for run_id in runs:
+            preds = dict(con.execute(
+                "SELECT metric, pred_value FROM forecast_scores WHERE run_id = ? AND pred_value IS NOT NULL", (run_id,)))
+            metrics = [m for m in METRICS if m in preds or m in truth or m in excluded]
+            for m in metrics:
+                pred, act = preds.get(m), truth.get(m)
+                margin = (round((pred - act) / sales * 100, 2)
+                          if m in MARGIN_METRICS and pred is not None and act is not None and sales else None)
+                con.execute(
+                    "INSERT INTO forecast_scores VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (run_id, metric) DO UPDATE SET "
+                    "actual_value = excluded.actual_value, excluded_reason = excluded.excluded_reason, "
+                    "guidance_base = excluded.guidance_base, prior_year_base = excluded.prior_year_base, "
+                    "error_pct = excluded.error_pct, margin_error_pp = excluded.margin_error_pp",
+                    (run_id, m, pred, act, excluded.get(m), guidance.get(m), prior.get(m),
+                     _pct(pred, act) if act else None, margin),
+                )
+            con.execute(
+                f"DELETE FROM forecast_scores WHERE run_id = ? AND pred_value IS NULL "
+                f"AND metric NOT IN ({', '.join('?' * len(metrics))})",
+                (run_id, *metrics),
+            )
+    return len(runs)
+
+
+def report(con: sqlite3.Connection) -> str:
+    errors: dict[tuple, list[tuple[float, float | None]]] = defaultdict(list)
+    for r in con.execute(
+        "SELECT r.model, r.condition, t.has_pre_revision, s.metric, s.error_pct, s.margin_error_pp "
+        "FROM forecast_scores s JOIN forecast_runs r USING (run_id) JOIN forecast_targets t USING (target_id) "
+        "WHERE r.status = 'done' AND s.actual_value IS NOT NULL AND s.error_pct IS NOT NULL"
+    ):
+        errors[(r["model"], r["condition"], r["has_pre_revision"], METRICS.index(r["metric"]))].append(
+            (abs(r["error_pct"]), None if r["margin_error_pp"] is None else abs(r["margin_error_pp"])))
+    lines = ["## 誤差の中央値", "",
+             "誤差率は |予想 − 実績| / |実績| の %、売上高比は利益の |予想 − 実績| / 実績の売上高 の % ポイント。done の実行で実績のある項目だけ。", "",
+             "| モデル | 条件 | 事前修正 | 項目 | 件数 | 誤差率の中央値 | 売上高比の中央値 |", "|---|---|---|---|---|---|---|"]
+    for (model, cond, revised, i), vals in sorted(errors.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
+        margins = [m for _, m in vals if m is not None]
+        margin = f"{round(median(margins), 2)}pt" if margins else "−"
+        lines.append(f"| {model} | {cond} | {'あり' if revised else 'なし'} | {LABELS[METRICS[i]]} | {len(vals)} | "
+                     f"{round(median(p for p, _ in vals), 1)}% | {margin} |")
+
+    costs: dict[tuple, list[float]] = defaultdict(list)
+    counts: dict[tuple, dict[str, int]] = defaultdict(lambda: {"done": 0, "failed": 0})
+    for r in con.execute("SELECT model, condition, status, cost_usd FROM forecast_runs WHERE status != 'running'"):
+        key = (str(r["model"]), r["condition"])
+        counts[key][r["status"]] += 1
+        if r["cost_usd"] is not None:
+            costs[key].append(r["cost_usd"])
+    lines += ["", "## 費用", "", "失敗した実行も数える。", "",
+              "| モデル | 条件 | done | failed | 費用の合計$ | 費用の中央値$ |", "|---|---|---|---|---|---|"]
+    for key in sorted(counts):
+        c = costs.get(key, [])
+        lines.append(f"| {key[0]} | {key[1]} | {counts[key]['done']} | {counts[key]['failed']} | "
+                     f"{round(sum(c), 4) if c else '−'} | {round(median(c), 4) if c else '−'} |")
+
+    lines += ["", "## よく読まれた資料の種類", "", "| 種類 | 呼び出し | 実行 |", "|---|---|---|"]
+    lines += [f"| {r['kind']} | {r['reads']} | {r['runs']} |" for r in con.execute(
+        "SELECT kind, COUNT(*) AS reads, COUNT(DISTINCT run_id) AS runs FROM forecast_reads "
+        "GROUP BY kind ORDER BY reads DESC, kind"
+    )]
+    return "\n".join(lines) + "\n"

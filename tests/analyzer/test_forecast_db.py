@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analyzer" / "agent_forecast"))
+import forecast_db as fdb
+
+LOG = Path(__file__).parent / "fixtures" / "forecast_claude_stream.jsonl"
+SPLIT = "株式分割・併合の権利落ち日 2026-10-29 が前の累計の開示と今回の開示の間にあり、EPS の株数がそろわない"
+MANIFEST = {
+    "id": "6036_Q1_20260930", "code": "60360", "period_type": "Q1", "period_end": "2026-09-30",
+    "as_of": "2026-11-13T15:29:00", "announced_at": None,
+    "forecast_revision": {"previous_announcement": "2026-08-14 15:30", "revisions": [], "revised": False},
+}
+ACTUAL = {
+    "announced_at": "2026-11-13 15:30",
+    "standalone": {
+        "values": {"net_sales": 1000.0, "gross_profit": 400.0, "sga": 300.0, "operating_income": 100.0,
+                   "ordinary_income": 105.0, "net_income": 70.0},
+        "excluded": {"eps": SPLIT},
+    },
+    "baselines": {
+        "company_forecast": {"values": None, "reason": "会社予想は通期と第 2 四半期累計だけ"},
+        "prior_year": {"values": {"net_sales": 950.0, "operating_income": 90.0}, "excluded": {}},
+    },
+}
+
+
+def _db(tmp_path: Path) -> tuple[sqlite3.Connection, str]:
+    con = fdb.open_db(tmp_path / "forecast" / "forecasts.db")
+    return con, fdb.put_target(con, MANIFEST, "pack0")
+
+
+def _run(con: sqlite3.Connection, tid: str, cond: str, log: Path | None = LOG) -> str:
+    run_id = fdb.start_run(con, tid, condition=cond, vendor="claude", model="sonnet", prompt=f"prompt {cond}")
+    fdb.add_read(con, run_id, tool="earnings_detail", kind="financials", ref_id="6036", sub_ref=None,
+                 args={"code": "6036"}, result_chars=31, is_error=False)
+    fdb.add_read(con, run_id, tool="briefing_page", kind="briefing", ref_id="140120260814512345", sub_ref="5",
+                 args={"doc_id": "140120260814512345", "page": 5}, result_chars=24, is_error=False)
+    fdb.add_read(con, run_id, tool="corpus_read", kind="corpus", ref_id="S100ABCD", sub_ref="事業等のリスク",
+                 args={"doc_id": "S100ABCD", "section": "事業等のリスク"}, result_chars=0, is_error=True)
+    if log is not None:
+        fdb.finish_run(con, run_id, log)
+    return run_id
+
+
+def _variant(tmp_path: Path, name: str, old: str, new: str) -> Path:
+    text = LOG.read_text(encoding="utf-8")
+    assert old in text
+    path = tmp_path / name
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    return path
+
+
+def _dump(con: sqlite3.Connection) -> list[tuple]:
+    return [tuple(r) for r in con.execute("SELECT * FROM forecast_scores ORDER BY run_id, metric")]
+
+
+def test_conditions_and_repeats_accumulate_with_thinking_tokens_and_reads(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    runs = [_run(con, tid, cond) for cond in ("A", "B") for _ in range(2)]
+
+    rows = con.execute("SELECT * FROM forecast_runs WHERE target_id = ? ORDER BY condition, started_at", (tid,)).fetchall()
+    assert len(rows) == 4 and len(set(runs)) == 4
+    assert sorted(r["condition"] for r in rows) == ["A", "A", "B", "B"]
+    for r in rows:
+        assert r["status"] == "done" and r["error"] is None
+        assert r["model"] == "claude-sonnet-5-5" and r["vendor"] == "claude"
+        assert r["thinking"] == "まず前年同期の単独を見る。\n\n説明資料の 5 ページに販管費の計画がある。"
+        assert (r["input_tokens"], r["cache_creation_tokens"], r["cache_read_tokens"], r["output_tokens"]) == (25, 9000, 41000, 370)
+        assert r["reasoning_tokens"] is None
+        assert (r["cost_usd"], r["duration_s"], r["num_turns"], r["denials"]) == (0.21345, 84, 3, 1)
+        assert r["pack_sha256"] == "pack0" and r["finished_at"] >= r["started_at"]
+        rationale = json.loads(r["rationale_json"])
+        assert sorted(rationale) == ["confidence", "key_assumptions", "rationale", "risks"]
+        assert rationale["confidence"] == "中" and rationale["key_assumptions"] == ["9 月も 7・8 月と同じ伸び"]
+    prompts = {r["condition"]: r["prompt_sha256"] for r in rows}
+    assert prompts["A"] != prompts["B"]
+
+    reads = con.execute(
+        "SELECT seq, tool, kind, json_extract(args_json, '$.doc_id'), json_extract(args_json, '$.section'), "
+        "json_extract(args_json, '$.page'), is_error FROM forecast_reads WHERE run_id = ? ORDER BY seq", (runs[2],),
+    ).fetchall()
+    assert [tuple(r) for r in reads] == [
+        (1, "earnings_detail", "financials", None, None, None, 0),
+        (2, "briefing_page", "briefing", "140120260814512345", None, 5, 0),
+        (3, "corpus_read", "corpus", "S100ABCD", "事業等のリスク", None, 1),
+    ]
+    preds = dict(con.execute("SELECT metric, pred_value FROM forecast_scores WHERE run_id = ?", (runs[0],)).fetchall())
+    assert preds == {"net_sales": 1050, "gross_profit": 420, "sga": 310, "operating_income": 110,
+                     "ordinary_income": 112, "net_income": 77.5, "eps": 25.3}
+
+
+def test_target_keeps_as_of_apart_and_pack_hash_tracks_inputs(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    later = fdb.put_target(con, {**MANIFEST, "as_of": "2026-11-12T09:00:00"}, "pack1")
+    assert tid == "6036_Q1_20260930_20261113T1529" and later != tid
+    assert con.execute("SELECT as_of FROM forecast_targets WHERE target_id = ?", (tid,)).fetchone()[0] == "2026-11-13 15:29:00"
+
+    base = tmp_path / "pack"
+    (base / "inputs" / "data").mkdir(parents=True)
+    (base / "manifest.json").write_text(json.dumps(MANIFEST))
+    (base / "inputs" / "data" / "financials.json").write_text("{}")
+    first = fdb.pack_sha256(base)
+    assert fdb.pack_sha256(base) == first
+    (base / "inputs" / "data" / "financials.json").write_text('{"a": 1}')
+    assert fdb.pack_sha256(base) != first
+
+
+def test_crash_ends_failed_and_unfinished_run_stays_running(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    lines = LOG.read_text(encoding="utf-8").splitlines(keepends=True)
+    crashed = tmp_path / "crashed.jsonl"
+    crashed.write_text("".join(lines[:-1]) + '{"type": "assistant", "message": {"con', encoding="utf-8")
+    failed = _run(con, tid, "A", crashed)
+    running = _run(con, tid, "B", log=None)
+    missing = _run(con, tid, "C", tmp_path / "nothing.jsonl")
+    timed_out = _run(con, tid, "D")
+    fdb.finish_run(con, timed_out, LOG, error="timeout 1800s")
+
+    rows = {r["run_id"]: r for r in con.execute("SELECT * FROM forecast_runs")}
+    assert rows[failed]["status"] == "failed" and "result" in rows[failed]["error"]
+    assert rows[failed]["thinking"].startswith("まず前年同期") and rows[failed]["cost_usd"] is None
+    assert rows[running]["status"] == "running" and rows[running]["finished_at"] is None
+    assert rows[missing]["status"] == "failed" and rows[missing]["error"] == "実行ログが無い"
+    assert rows[timed_out]["status"] == "failed" and rows[timed_out]["error"] == "timeout 1800s"
+
+
+def test_score_fills_actuals_only_after_announcement_and_is_repeatable(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    done = _run(con, tid, "A")
+    crashed = _run(con, tid, "B", _variant(tmp_path, "crash.jsonl", '"type": "result"', '"type": "partial"'))
+    running = _run(con, tid, "C", log=None)
+
+    assert fdb.score(con, tid, None) == 0
+    assert con.execute("SELECT COUNT(*) FROM forecast_scores WHERE actual_value IS NOT NULL OR error_pct IS NOT NULL "
+                       "OR excluded_reason IS NOT NULL OR prior_year_base IS NOT NULL").fetchone()[0] == 0
+    assert con.execute("SELECT announced_at FROM forecast_targets").fetchone()[0] is None
+
+    assert fdb.score(con, tid, ACTUAL) == 2
+    first = _dump(con)
+    assert fdb.score(con, tid, ACTUAL) == 2
+    assert _dump(con) == first
+
+    got = {r["metric"]: tuple(r)[2:] for r in con.execute("SELECT * FROM forecast_scores WHERE run_id = ?", (done,))}
+    assert got == {
+        "net_sales": (1050, 1000, None, None, 950, 5.0, None),
+        "gross_profit": (420, 400, None, None, None, 5.0, 2.0),
+        "sga": (310, 300, None, None, None, 3.3, 1.0),
+        "operating_income": (110, 100, None, None, 90, 10.0, 1.0),
+        "ordinary_income": (112, 105, None, None, None, 6.7, 0.7),
+        "net_income": (77.5, 70, None, None, None, 10.7, 0.75),
+        "eps": (25.3, None, SPLIT, None, None, None, None),
+    }
+    missed = {r["metric"]: (r["pred_value"], r["actual_value"]) for r in
+              con.execute("SELECT * FROM forecast_scores WHERE run_id = ?", (crashed,))}
+    assert missed["operating_income"] == (None, 100) and missed["eps"] == (None, None) and len(missed) == 7
+    assert con.execute("SELECT COUNT(*) FROM forecast_scores WHERE run_id = ?", (running,)).fetchone()[0] == 0
+    assert con.execute("SELECT announced_at FROM forecast_targets").fetchone()[0] == "2026-11-13 15:30:00"
+
+
+def test_report_shows_medians_cost_and_read_kinds(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    _run(con, tid, "A")
+    _run(con, tid, "A", _variant(tmp_path, "a2.jsonl", 'operating_income\\": 110', 'operating_income\\": 130'))
+    _run(con, tid, "B", _variant(tmp_path, "b.jsonl", '"total_cost_usd": 0.21345', '"total_cost_usd": 0.5'))
+    _run(con, tid, "B", _variant(tmp_path, "b2.jsonl", '"type": "result"', '"type": "partial"'))
+    fdb.score(con, tid, ACTUAL)
+
+    text = fdb.report(con)
+    assert "| claude-sonnet-5-5 | A | なし | 営業利益 | 2 | 20.0% | 2.0pt |" in text
+    assert "| claude-sonnet-5-5 | A | なし | 純利益 | 2 | 10.7% | 0.75pt |" in text
+    assert "| claude-sonnet-5-5 | B | なし | 営業利益 | 1 | 10.0% | 1.0pt |" in text
+    assert "| claude-sonnet-5-5 | A | なし | 売上高 | 2 | 5.0% | − |" in text
+    assert "EPS" not in text.split("## 費用")[0]
+    assert "| claude-sonnet-5-5 | A | 2 | 0 | 0.4269 | 0.2135 |" in text
+    assert "| claude-sonnet-5-5 | B | 1 | 1 | 0.5 | 0.5 |" in text
+    assert "| briefing | 4 | 4 |" in text and "| corpus | 4 | 4 |" in text
+
+
+def test_add_read_numbers_reads_in_call_order_across_connections(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    other = fdb.open_db(tmp_path / "forecast" / "forecasts.db")
+    run_id = fdb.start_run(con, tid, condition="A", vendor="claude", model=None, prompt="p")
+
+    def read(c: sqlite3.Connection, n: int) -> int:
+        return fdb.add_read(c, run_id, tool="monthly_get", kind="monthly", ref_id=None, sub_ref=str(n),
+                            args={"n": n}, result_chars=n, is_error=False)
+
+    assert [read(con if n % 2 else other, n) for n in range(1, 7)] == [1, 2, 3, 4, 5, 6]
+
+    def worker(n: int) -> None:
+        c = fdb.open_db(tmp_path / "forecast" / "forecasts.db")
+        for i in range(20):
+            read(c, 100 * n + i)
+        c.close()
+
+    threads = [threading.Thread(target=worker, args=(n,)) for n in (1, 2, 3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    seqs = [r[0] for r in con.execute("SELECT seq FROM forecast_reads WHERE run_id = ? ORDER BY seq", (run_id,))]
+    assert seqs == list(range(1, 67))
+    order = [json.loads(r[0])["n"] for r in con.execute(
+        "SELECT args_json FROM forecast_reads WHERE run_id = ? AND result_chars >= 100 AND result_chars < 200 ORDER BY seq", (run_id,))]
+    assert order == list(range(100, 120))
