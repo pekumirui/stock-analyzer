@@ -2820,3 +2820,44 @@ def test_9993_customers_are_yoy_index() -> None:
         row = _row(got, element)
         if row["unit"] != "yoy_index":
             _fail(f"9993 {element} {row}")
+
+
+def test_9993_second_half_header_is_read() -> None:
+    path = ROOT / "tests" / "monthly" / "testdata" / "html_9993" / "20261202.html"
+    got = parse_9993(decode_html_bytes(path.read_bytes()))
+    if got["as_of"] != "2026-11-30":
+        _fail(f"9993 as_of {got['as_of']}")
+    if got["months"] != [3, 4, 5, 6, 7, 8, 9, 10, 11]:
+        _fail(f"9993 months {got['months']}")
+    want = {
+        "全店 売上": {
+            "3": 92.4, "4": 93.2, "5": 97.2, "6": 91.3, "7": 92.6, "8": 90.9,
+            "9": 92.3, "10": 93, "11": 92.2,
+        },
+        "全店 客数": {
+            "3": 93.2, "4": 92.3, "5": 94.7, "6": 92.1, "7": 91.1, "8": 91.5,
+            "9": 91.5, "10": 93.3, "11": 92.4,
+        },
+        "全店 客単価": {
+            "3": 99.2, "4": 101.3, "5": 102.3, "6": 99.5, "7": 99.8, "8": 100.2,
+            "9": 100.8, "10": 99.9, "11": 99.7,
+        },
+        "既存店 売上": {
+            "3": 100, "4": 101.1, "5": 105.6, "6": 99.2, "7": 100.7, "8": 98.9,
+            "9": 100.3, "10": 99.7, "11": 98.5,
+        },
+        "既存店 客数": {
+            "3": 102, "4": 101, "5": 103.7, "6": 101, "7": 99.7, "8": 100.2,
+            "9": 100.2, "10": 100.6, "11": 99.1,
+        },
+        "既存店 客単価": {
+            "3": 98.2, "4": 100.4, "5": 101.5, "6": 98.6, "7": 99.1, "8": 99.7,
+            "9": 99.9, "10": 99.2, "11": 99.2,
+        },
+    }
+    if [r["element"] for r in got["rows"]] != list(want):
+        _fail(f"9993 rows {got['rows']}")
+    for element, values in want.items():
+        row = _row(got, element)
+        if row["unit"] != "yoy_index" or row["values"] != values:
+            _fail(f"9993 {element} {row}")
