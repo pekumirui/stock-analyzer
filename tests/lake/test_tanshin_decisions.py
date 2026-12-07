@@ -26,10 +26,10 @@ def corpus_path(tmp_path: Path) -> Path:
     for i, (doc_id, body) in enumerate(TEXTS.items()):
         corpus.add(engine, Document(
             Source.TDNET, doc_id, f"{i + 1}" * 4 + "0", "quarterly", datetime(2026, 11, 10 - i, 15, 0, tzinfo=JST),
-            corpus_tanshin.EXTRACTOR, {corpus_tanshin.SECTION: body},
+            corpus_tanshin.EXTRACTOR, {corpus_tanshin.WHOLE: body},
         ))
     corpus.add(engine, Document(Source.EDINET, "S100", "11110", "annual", datetime(2026, 11, 10, tzinfo=JST),
-                                "e-1", {corpus_tanshin.SECTION: "有報は採点しない"}))
+                                "e-1", {corpus_tanshin.WHOLE: "有報は採点しない"}))
     return path
 
 

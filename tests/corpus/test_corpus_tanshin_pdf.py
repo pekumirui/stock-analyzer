@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from app import corpus
-from app.corpus import JST, Source, tanshin, tanshin_pdf
+from app.corpus import JST, Source, tanshin_pdf
+from app.corpus.tanshin_sections import split
 from app.db import SessionLocal
 from app.models import TdnetPdfDocument, XbrlDocument, XbrlFiling
 from jobs.corpus import tanshin_pdf as job
@@ -127,10 +128,13 @@ def test_job_puts_tanshin_pdfs_beside_zip_sections_keyed_by_the_disclosure_no(tm
     job.main(["--corpus", str(path)])
 
     engine = corpus.read_engine(path)
-    got = corpus.latest(engine, Source.TDNET, tanshin.SECTION)
-    assert [(e.doc_id, e.code, e.doc_type, e.extractor) for e in got] == [(SVG3, "22110", "quarterly", tanshin_pdf.EXTRACTOR)]
-    assert got[0].available_at == datetime(2026, 10, 26, 15, 30, tzinfo=JST)
-    assert corpus.text_of(engine, got[0]) == tanshin_pdf.text(_html(GOLDEN / f"{SVG3}.html.gz"))
-    assert corpus.sizes(engine) == {"sections": 1, "indexed": 1}
+    (doc,) = corpus.latest_documents(engine, Source.TDNET)
+    assert (doc.doc_id, doc.code, doc.doc_type) == (SVG3, "22110", "quarterly")
+    assert doc.available_at == datetime(2026, 10, 26, 15, 30, tzinfo=JST)
+    parts = split(tanshin_pdf.text(_html(GOLDEN / f"{SVG3}.html.gz")))
+    entries = corpus.document(SVG3, engine=engine)
+    assert [(e.section, e.extractor) for e in entries] == [(name, tanshin_pdf.EXTRACTOR) for name in parts]
+    assert corpus.document_text(engine, doc) == "\n".join(parts.values())
+    assert corpus.sizes(engine) == {"sections": len(parts), "indexed": len(parts)}
     out = capsys.readouterr().out
-    assert "docs=1 sections=1" in out and "docs=0 sections=0" in out
+    assert f"docs=1 sections={len(parts)}" in out and "docs=0 sections=0" in out

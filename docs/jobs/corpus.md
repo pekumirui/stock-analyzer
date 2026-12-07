@@ -10,7 +10,7 @@
 
 ## 行と版
 
-- `sections` の 1 行が 1 つの書類の 1 つの章。短信は添付資料まるごとを `qualitative` の 1 章にする
+- `sections` の 1 行が 1 つの書類の 1 つの章。短信は添付資料を見出しで章に分ける（下の「短信の章」）。`tanshin-qualitative-1`・`tanshin-pdf-1` の版は添付資料まるごとを `qualitative` の 1 章にしていた
 - `doc_id` は外の番号にする。短信は TDnet の書類 ID（`xbrl_filings.doc_id`）。`xbrl_filings.id` は DB を作り直すと変わるので使わない
 - 一意キーは `(source, doc_id, section, extractor)`。`extractor` は抽出器の版で、文章の作り方を変えたら上げる。古い行は消さずに新しい行を足す
 - 読み出しと検索は書類ごとの最新版だけを見る。最新版は、`(source, doc_id)` で最後に足した行（`id` が最大）の `extractor` と同じ `extractor` の行（KAB-724）
@@ -43,11 +43,11 @@ from app.models import DailyPrice
 
 with SessionLocal() as db:
     days = load_trading_days(db)
-    for entry in corpus.latest(corpus.read_engine(), Source.TDNET, "qualitative"):
-        trade_day = first_trading_day(entry.available_at, days)
+    for doc in corpus.latest_documents(corpus.read_engine(), Source.TDNET):
+        trade_day = first_trading_day(doc.available_at, days)
         if trade_day is None:
             continue
-        price = db.scalar(select(DailyPrice).where(DailyPrice.code == entry.code, DailyPrice.date == trade_day))
+        price = db.scalar(select(DailyPrice).where(DailyPrice.code == doc.code, DailyPrice.date == trade_day))
 ```
 
 ## 有報の章
@@ -59,14 +59,34 @@ with SessionLocal() as db:
 - ZIP は `data/edinet` を先に見て、無ければ `edinet_archives` が `saved` の書類だけ OneDrive から `--chunk` 件ずつまとめて取り出す。1 件ずつの `rclone cat` は OneDrive の大きなフォルダで 1 件に数分かかる
 - EDINET の API は呼ばない。ZIP は `edinet_xbrl` が取ったときに残っている
 
+## 短信の章
+
+短信の添付資料は経営成績・財政状態・業績予想・注記が続けて書いてあり、1 章のままでは検索にも前年との比較にも使いにくい。`app/corpus/tanshin_sections.py` の `split`（文章 → 章の dict）で見出しごとに章に分ける（KAB-724）。ZIP（`tanshin.py`）と PDF（`tanshin_pdf.py`）は同じ関数を通すので、前年の PDF と今年の ZIP が同じ章の名前で並ぶ。
+
+- 章は `results`（経営成績）・`financial_position`（財政状態。キャッシュ・フローを含む）・`outlook`（業績予想・将来予測情報）・`dividend`（利益配分）・`notes`（財務諸表と注記）・`other`（その他）。名前は英小文字の識別子にし、日本語の名前は `SECTIONS` に置く
+  - キャッシュ・フローは財政状態に入れる。四半期の短信は「財政状態に関する説明」の中にキャッシュ・フローを書き、本決算だけが別の見出しにするので、分けると四半期と本決算で章がそろわない
+- 見出しと章の対応は `HEADINGS` の一覧で持つ。本番の短信 81,788 通（2026-12-07、ZIP 4,857・PDF 76,931）で、番号や括弧を外した見出しらしい行を書類の数で数え、上位から章の名前を読んで決めた。言い回しから規則で当て推量にしない
+  - 見出しの照合は NFKC にして空白を除き、頭の記号（○ など）・番号（`１．` `（１）` `①` など）・囲みの括弧（【】〔〕（）など）を外した文字列の完全一致
+  - 「その他」「補足情報」「参考」は節の中の小見出し（セグメントの「（その他）」など）にも使われるので、`１．` の形の大見出しのときだけ `other` にする（`TOP_LEVEL_HEADINGS`）
+  - 一覧に無い見出しは章を変えず、今いる章に入れる。最初の見出しより前の文章は `other` に入れる。文章を捨てない
+  - 注記に入ったあとの経営成績・業績予想の見出しは章を変えない。後発事象などの注記の中に「今後の見通し」などの小見出しがあり、注記の文章が業績予想に混ざるため
+- 落とす行は 4 種類だけ（`Drop`）。それ以外の行はどれかの章に入る
+  - 目次: 点線とページ番号の行、「添付資料の目次」などの見出し、点線の無い目次（目次の見出しのあと、文の無い行で大見出しの番号が最初の番号以下に戻るまで）
+  - 単位だけの行: `（単位：百万円）` など。表を落としたあとに残る
+  - 中身の無い見出し: 一覧の見出しのすぐ後ろが別の章の見出しの行。目次の残りや、本文の無い節
+  - 文の無い財務諸表の区間: 貸借対照表・損益計算書などの見出し（`STATEMENTS`）から次の見出し（`HEADINGS`・`STATEMENTS`・注記の見出し `NOTE_HEADINGS`）までに `。` を含む行が 1 つも無いときは、見出しごと落とす。表を落としたあとに見出しと項目名だけが残る区間で、`。` がある区間（表示方法の変更の説明など）は残す
+- 一覧は数えた上位から入れたので、珍しい言い回しの見出しは章を変えずに前の章に入る。足すときは数え直して `HEADINGS` に足し、`extractor` を上げる
+- 古い版（`qualitative` の 1 章）の行は消さない。書類ごとの最新版は最後に足した版なので、新しい版が入った書類は読み出しにも索引にも章ごとの行だけが出る。`section_series` には古い `qualitative` も 1 系列として残し、新しい版がまだ無い書類どうしの前年比較に使う
+- 毎晩の `corpus/tanshin` は `extractions` を版ごとに見るので、版を上げると次の晩に ZIP の全書類を新しい版で入れ直す。過去の PDF は `jobs/corpus/tanshin_pdf.py --limit 0` を手で流すまで古い版のまま
+
 ## 過去の短信 PDF
 
 ZIP の無い 2021-08〜2026-08 の短信は、`tdnet_pdf_documents` の HTML（PDF の字を座標つきで置いたもの）から文章を作る（KAB-722、`app/corpus/tanshin_pdf.py`）。
 
-- 前年の PDF と今年の ZIP を同じ SQL で比べるため、`source` は `tdnet`、章は `qualitative` にそろえ、`extractor` だけを分ける
+- 前年の PDF と今年の ZIP を同じ SQL で比べるため、`source` は `tdnet`、章は ZIP と同じ関数で分けてそろえ、`extractor` だけを分ける
 - `doc_id` も `xbrl_filings.doc_id`。PDF は 14 桁の開示番号、ZIP は頭に 4 字付いた 18 桁なので、`xbrl_filings` とは `doc_id` だけで結べ、期が引ける。同じ開示の ZIP と PDF は末尾 14 桁で結ぶ
 - 対象は本決算と四半期だけ。業績予想・配当予想の修正には添付資料が無く、ZIP 側も章を作らない
-- 同じ開示に ZIP の `qualitative` がある書類は入れない。同じ書類が 2 つの版で並ばないように
+- 同じ開示に ZIP の添付資料（`xbrl_documents` の `part='qualitative'`）がある書類は入れない。同じ書類が 2 つの版で並ばないように
 - 添付資料は目次の見出し（「添付資料の目次」「〔目次〕」など）から始まるとみなす。見出しが無ければ点線の目次の最初の行から。どちらも無い書類（訂正の通知・画像だけの PDF・字が化けた PDF）は章を作らず、`extractions` に 0 章で残す
 - PDF には表の印が無い。罫線の囲みに入る行、セルの間が 2 字より広い行、表の行に間を空けずに挟まれた短い行を表とみなして落とす。ZIP の文章が表を落としているのに合わせる
 - 折り返しは、行が右端まで届き、次の行に字下げも見出しの記号も無いときだけつなぐ。右端が狭い枠や段組みの中の文は、行のまま残ることがある

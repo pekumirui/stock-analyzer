@@ -301,7 +301,8 @@ def sha256(body: str) -> str:
 
 def series_rows() -> list[dict[str, object]]:
     from app.corpus.edinet import SECTIONS, SECTION_SERIES
-    from app.corpus.tanshin import SECTION as TANSHIN_SECTION
+    from app.corpus.tanshin import WHOLE
+    from app.corpus.tanshin_sections import SECTIONS as TANSHIN_SECTIONS
 
     seen: dict[str, int] = {}
     rows: list[dict[str, object]] = []
@@ -310,7 +311,8 @@ def series_rows() -> list[dict[str, object]]:
         order = seen.get(series, 0) + 1
         seen[series] = order
         rows.append({"source": Source.EDINET.value, "section": name, "series": series, "part_order": order})
-    rows.append({"source": Source.TDNET.value, "section": TANSHIN_SECTION, "series": TANSHIN_SECTION, "part_order": 1})
+    for name in (*TANSHIN_SECTIONS, WHOLE):
+        rows.append({"source": Source.TDNET.value, "section": name, "series": name, "part_order": 1})
     return rows
 
 
