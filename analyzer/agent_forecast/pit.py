@@ -623,6 +623,9 @@ def prior_year_baseline(con: sqlite3.Connection, target: Target, start: str, fin
     first = target.period_type == "Q1"
     prev = None if first else _previous(fin["cumulative"], p_start, p_end, sums)
     breaks = _breaks(con, target.code, prev, p_end, _first_at(cur), cur["consolidated"])
+    later = sorted(d for d in _split_days(con, target.code) if _first_at(cur).date() < d <= target.as_of.date())
+    if later and "eps" not in breaks:
+        breaks = {**breaks, "eps": f"前年同期の開示のあと {later[0]} に株式分割・併合の権利落ちがあり、今期の EPS と株数がそろわない"}
     return {"period_start": p_start, "period_end": p_end, **_standalone(cur["values"], prev, first, breaks)}
 
 
@@ -771,7 +774,7 @@ def build(target: Target, src: Sources, root: Path, *, years: int = 3) -> dict:
         json.dumps({**fin, "segments": seg, "summaries": sums}, ensure_ascii=False, indent=1), encoding="utf-8",
     )
     made: dict[str, bool] = {}
-    if src.corpus_db is not None:
+    if src.corpus_db is not None and src.corpus_db.is_file():
         cc = connect(src.corpus_db, immutable=src.immutable)
         idx = texts(cc, target.code, target.as_of, since, counts, data_dir / "text")
         cc.close()

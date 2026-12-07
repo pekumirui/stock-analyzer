@@ -270,6 +270,13 @@ def test_find_targets_lists_first_tanshin_after_the_cutoff_with_as_of_one_minute
     ]
 
 
+def test_prior_year_eps_is_left_out_when_a_split_comes_after_the_prior_year_disclosure(share: Path, tmp_path: Path) -> None:
+    base = _build(share, tmp_path, _minute_before("2026-05-15T15:30"), period_type="Q3", period_end="2026-03-31")
+    prior = json.loads((base / "answer" / "actual.json").read_text())["baselines"]["prior_year"]
+    assert "2025-07-01" in prior["excluded"]["eps"]
+    assert "eps" not in prior["values"]
+
+
 def test_forecast_revision_between_the_previous_quarter_and_as_of_is_flagged(share: Path, tmp_path: Path) -> None:
     def flag(as_of: str) -> dict:
         return json.loads((_build(share, tmp_path / as_of.replace(":", ""), as_of) / "manifest.json").read_text())["forecast_revision"]
