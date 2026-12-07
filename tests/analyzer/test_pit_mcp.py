@@ -207,6 +207,17 @@ def test_future_ids_fail_like_ids_that_never_existed() -> None:
     assert detail == unknown
 
 
+@pytest.mark.parametrize(("name", "args"), [
+    ("financial_statements", {"code": "1234"}), ("segments", {"code": SEG}), ("earnings_detail", {"code": "6036"}),
+    ("monthly_list", {}), ("monthly_get", {"code": "6036", "year": 2026}),
+])
+def test_production_tools_reject_a_bad_as_of_with_the_same_error_body(name: str, args: dict) -> None:
+    text, is_error = m.call_tool(name, {**args, "as_of": "20250207"})
+    assert is_error and text.startswith("HTTP 400")
+    assert json.loads(text.split("\n", 1)[1]) == {"error": {
+        "code": "INVALID_PARAM", "message": "as_of は YYYY-MM-DD か YYYY-MM-DDTHH:MM[:SS][+09:00] です。"}}
+
+
 def test_dates_and_as_of_from_the_model_are_clamped_to_the_lock() -> None:
     lock = datetime(2026, 5, 15, 12, 0)
     args = pit_mcp.locked_args("fx_rates", {"from": "2026-05-01", "to": "2099-01-01", "as_of": "2099-01-01"}, lock)

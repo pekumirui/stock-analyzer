@@ -166,9 +166,15 @@ def test_future_disclosure_no_behaves_like_an_unknown_one(c, as_of) -> None:
     assert _get(c, disclosure_no=future, as_of=as_of).content == _get(c, disclosure_no="nope", as_of=as_of).content
 
 
-@pytest.mark.parametrize("bad", ["2025-02-07T15", "2025/02/07", "20250207", "", "2025-02-30", "yesterday"])
-def test_bad_as_of_is_400(c, bad) -> None:
-    assert c.get(f"/api/earnings/detail/{CODE}", params={"as_of": bad}).status_code == 400
+@pytest.mark.parametrize("bad", ["2025-02-07T15", "2025/02/07", "20250207", "2025-02-30", "yesterday"])
+def test_bad_as_of_is_invalid_param(c, bad) -> None:
+    r = c.get(f"/api/earnings/detail/{CODE}", params={"as_of": bad})
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "INVALID_PARAM"
+
+
+def test_blank_as_of_is_no_as_of(c) -> None:
+    assert _get(c, as_of=" ").content == _get(c).content
 
 
 def test_restated_filing_submitted_after_as_of_is_ignored(monkeypatch) -> None:

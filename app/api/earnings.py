@@ -1,4 +1,3 @@
-import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
@@ -16,12 +15,13 @@ from ..market.analytics import (FOREIGN_UNKNOWN, ORDER, METRIC_KEYS, PL_KEYS, at
                         align_eps, disclosure_state, earnings_detail as build_earnings_detail, split_factors)
 from ..market.earnings_schedule import ActualMonth, Announced, DayKind, FQName, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
-from ..point_in_time import parse_as_of, visible
+from ..point_in_time import visible
 from ..market.revisions import jquants_points
 from ..response_cache import ResponseCache
 from ..revisions import revision_rows
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.revisions import xbrl_points
+from .monthly._common import _parse_as_of
 from .shape import Shape, one_of
 
 
@@ -468,20 +468,6 @@ def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
     return _day_cache.response(request, (day, today_d), build)
 
 
-_AS_OF = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)?)?")
-
-
-def _as_of(raw: str | None) -> datetime | None:
-    if raw is None:
-        return None
-    try:
-        if not _AS_OF.fullmatch(raw):
-            raise ValueError(raw)
-        return parse_as_of(raw)
-    except ValueError:
-        raise HTTPException(400, "as_of は YYYY-MM-DD か YYYY-MM-DDTHH:MM[:SS][+09:00]") from None
-
-
 def _newest(q, as_of: datetime | None) -> Statement | None:
     if as_of is None:
         return q.first()
@@ -503,7 +489,7 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
 
     `as_of`（JST）を渡すと、その時刻までに読めた開示と XBRL だけで組む。
     """
-    cut = _as_of(as_of)
+    cut = _parse_as_of(as_of)
     stmt = None
     if disclosure_no:
         stmt = db.get(Statement, disclosure_no)

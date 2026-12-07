@@ -92,10 +92,15 @@ def _parse_year(year: str) -> int:
     return int(year)
 
 
+_AS_OF_RE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)?)?")
+
+
 def _parse_as_of(raw: str | None) -> datetime | None:
     if raw is None or not raw.strip():
         return None
     try:
+        if not _AS_OF_RE.fullmatch(raw.strip()):
+            raise ValueError(raw)
         return parse_as_of(raw)
     except ValueError as exc:
         raise ApiError(
