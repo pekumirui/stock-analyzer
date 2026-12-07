@@ -12,6 +12,23 @@ DEFAULT_BASE = Path("/workspace/forecast-exp")
 PUBLISH = "onedrive:agent-bench"
 WEEKDAYS = "月火水木金土日"
 PERIOD_Q = {"Q1": 1, "Q2": 2, "Q3": 3, "FY": 4}
+SOURCES = {
+    "files": (
+        "- この作業フォルダ（`./README.md` と `./data/` 以下）のファイル\n"
+        "- ツールとして提供されていれば、月次データのツール（`monthly_list` / `monthly_get`）\n"
+        "- 会計や業界についての一般的な知識\n\n"
+        "$today より後の出来事は、仮に知っていても使わないでください。作業フォルダの外は読めません。"
+        "まず `./README.md` を読んで、何があるかを確認してください。"
+    ),
+    "mcp": (
+        "- 提供されたツール（開示の文章 `corpus_search` / `corpus_read`、決算説明資料 `briefing_search` / "
+        "`briefing_toc` / `briefing_page`、財務 `financial_statements`・セグメント `segments`・"
+        "短信の決算表と会社予想 `earnings_detail`、月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`）\n"
+        "- 会計や業界についての一般的な知識\n\n"
+        "ツールは $today の締切までに公表された情報だけを返します。$today より後の出来事は、仮に知っていても使わないでください。"
+        "ファイルは読めません。"
+    ),
+}
 
 
 def load_target(path: Path) -> dict:
@@ -94,14 +111,16 @@ def target_label(t: dict) -> str:
     return f"{fy_label(fye)} {q}Q単独（{s.year}/{s.month}/{s.day}〜{e.month}/{e.day}）"
 
 
-def render_prompt(t: dict) -> str:
+def render_prompt(t: dict, sources: str = "files") -> str:
     fye, q = t["target"]["fiscal_year_end"], t["target"]["quarter"]
     kind = "決算短信" if q == 4 else f"第 {q} 四半期の決算短信"
     notes = "売上総利益 − 販管費 = 営業利益 になるようにしてください。"
     if t.get("cost_reclass"):
         notes += t["cost_reclass"]["note"]
+    today = jp_date(t["cutoff"], weekday=True)
     return Template((HERE / "prompt.md").read_text()).substitute(
-        today=jp_date(t["cutoff"], weekday=True),
+        sources=Template(SOURCES[sources]).substitute(today=today),
+        today=today,
         name=t["name"],
         profile=t["profile"],
         announce=jp_date(t["announce"]),

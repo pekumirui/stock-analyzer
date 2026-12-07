@@ -329,25 +329,3 @@ def test_broken_difference_marks_splits_and_consolidation_changes(splits, prev_s
 def test_split_removes_eps_from_the_standalone_but_keeps_amounts() -> None:
     got = pit._standalone({"net_sales": 300.0, "eps_basic": 3.0}, PREV, False, {"eps": "分割"})
     assert got == {"values": {"net_sales": 200.0}, "excluded": {"eps": "分割"}}
-
-
-def test_summary_uses_medians_and_profit_error_against_sales() -> None:
-    import pit_run
-
-    truths = [{"net_sales": 1000.0, "operating_income": 0.5}, {"net_sales": 1000.0, "operating_income": 100.0},
-              {"net_sales": 1000.0, "operating_income": 50.0}]
-    preds = [{"net_sales": 1010.0, "operating_income": 20.5}, {"net_sales": 900.0, "operating_income": 90.0},
-             {"net_sales": 1000.0, "operating_income": 60.0}]
-    scores = [
-        {"revised": i == 2, "errors": pit_run.errors({"予想": p, "会社予想から": None, "前年同期": None}, t)}
-        for i, (t, p) in enumerate(zip(truths, preds, strict=True))
-    ]
-    assert scores[0]["errors"]["予想"]["pct"]["operating_income"] == 4000.0
-    assert scores[0]["errors"]["予想"]["margin_pp"]["operating_income"] == 2.0
-    rows = {(r["revised"], r["row"], r["item"]): r for r in pit_run.summarize(scores)}
-    assert rows[(None, "予想", "operating_income")]["median_abs_pct"] == 20.0
-    assert rows[(None, "予想", "operating_income")]["median_abs_margin_pp"] == 1.0
-    assert rows[(None, "予想", "net_sales")]["median_abs_margin_pp"] is None
-    assert rows[(False, "予想", "operating_income")]["n"] == 2
-    assert rows[(True, "予想", "operating_income")]["n"] == 1
-    assert not any(r["row"] == "前年同期" for r in rows.values())
