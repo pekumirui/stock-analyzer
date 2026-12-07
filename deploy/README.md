@@ -245,6 +245,13 @@ python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
+入れ済みの IR BANK の資料で 0 時の公表日を題名の時刻に直す（KAB-733。`stock.db` と `briefings.db` の両方。何度流しても同じ）。先に `--dry-run` で直す行と件数を見る:
+
+```bash
+deploy/cron-run.sh tools/briefing/irbank_pubdate.py --dry-run
+deploy/cron-run.sh tools/briefing/irbank_pubdate.py
+```
+
 会社の IR ページの説明資料（KAB-413）を 1 社だけ試すとき、初回の一括（KAB-429。空きが足りず `stopped=disk_low` で止まったら、空きを作ってから同じコマンドで続きから。`BACKUP_OFFSITE_MOVE=1` なら翌日の `briefing_offsite` が空ける）:
 
 ```bash
