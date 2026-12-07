@@ -2961,7 +2961,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "決算説明資料（briefings.db）のページ単位の全文検索。新しい順に該当ページと抜粋を返す。"
             "空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。"
             "code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。"
-            "as_of を渡すと pubdate <= as_of の資料だけ（日付だけなら 0:00 JST）。読み取り専用。"
+            "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。"
         ),
         {
             "type": "object",
@@ -2983,7 +2983,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "決算説明資料（briefings.db）の目次一覧または銘柄の資料一覧。"
             "document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。"
             "document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。"
-            "as_of を渡すと pubdate <= as_of の資料だけ。読み取り専用。"
+            "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
         ),
         {
             "type": "object",
@@ -3002,7 +3002,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "決算説明資料（briefings.db）の指定ページの本文テキストと原本スライド画像。"
             "include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。"
-            "as_of を渡すと pubdate <= as_of の資料だけ。読み取り専用。"
+            "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
         ),
         {
             "type": "object",

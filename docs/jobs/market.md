@@ -74,6 +74,8 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 - TDnet の開示一覧は約 1 か月しか遡れない。それより前は `tools/briefing/irbank_ingest.py` で一度だけ取る（手順は [`deploy/README.md`](../../deploy/README.md)）
 - 各社の IR ページは `config/market/briefing_pages.json` に登録する（`jobs/market/homepage_briefing.py`）。eir-parts の会社は `announcement_<N>.js` のフィードの URL を書く。`<N>` は会社ごとに違うので、ページの `<script src>` で確かめる
 - `data/briefing` の PDF は毎晩 `jobs/ops/backup_data.py` が OneDrive へ写し、手元にも残す。`BACKUP_OFFSITE_MOVE=1` のときだけ、`backup_data.py` は送らず、`jobs/market/briefing_offsite.py` が銘柄ごとに最新の資料より 1 年以上前のローカルの PDF を OneDrive へ移して置き場を `onedrive` に書き換える（[SQLite バックアップ](../DESIGN_backup.md)）
+- IR BANK は TDnet の予約開示（朝の公開）を 0 時で出し、本当の時刻は題名の末尾の「（8:00）」にある。取込は pubdate が 00:00:00 で題名の末尾に（H:MM）があるとき、その時刻を pubdate にする。題名は変えない。入れ済みの行は `tools/briefing/irbank_pubdate.py` で直す（KAB-733）
+- 時刻の無い公表日（00:00:00）の資料は、`as_of` と比べるときだけその日の 23:59:59 に出たものとみなす（`app/market/briefing_index.py` の `visible_as_of` と `available_at`。KAB-733）。会社のホームページの資料は日付しか分からず、本当に 0 時に出た資料と見分けられない。0 時とみなすと夕方の資料が朝の `as_of` で読めてしまうので、先読みにならない側に倒す。表示する pubdate は変えない
 - 資料のページ目次・全文検索の索引（`jobs/market/briefing_index.py`）は `pypdfium2` で差分を取り込み、`stock.db` とは別の `data/corpus/briefings.db` に保存する（LLM 不使用、KAB-730）。文字数が少ない・無いページや大判画像のあるページにフラグを付け、検索漏れになりうる資料を事前判別する
 
 ## PTS・分足
