@@ -1,0 +1,1 @@
+- [本番へは ssh stock-vps-new](prod-write-via-ssh.md) — Claude から本番のジョブを直接流せる（2026-12-07）。書き込みは毎回確認を取ってから
