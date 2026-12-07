@@ -1,26 +1,28 @@
 from collections import defaultdict
+from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Body, Depends
-from sqlalchemy import and_, func, select
+from fastapi import APIRouter, Body, Depends, Query
+from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import Session
 
 from ...db import get_session, monthly_list_version, run_sqlite_write
 from ...models import Stock, MonthlyIssuer, MonthlyTable, MonthlyElement, MonthlyValue
 from ...monthly import list_cache
-from ...monthly.publications import latest_visible_publications
+from ...monthly.publications import latest_visible_publications, month_readable_by
 from ...monthly.tree import (
     MONTHLY_TREES, assign_tree_rows, auto_tree_payload, build_auto_tree, monthly_display_years,
     tree_payload,
 )
 from ...monthly.ingest import MetricKind, SeriesKind, monthly_element_label
+from ...point_in_time import parse_as_of
 from ..chart import PublicationMark
 from ..shape import Shape, one_of
 from . import _common
 from ._common import (
-    _DEFAULT_INDUSTRY, _element_unit, _get_table, _latest_yoy_by_kind, _new_flags, _parse_code,
-    _parse_industry, _parse_year, _public_get_cache, _require_any_monthly_table, _require_object,
-    _require_stock, forbid_proxied_monthly_write,
+    _DEFAULT_INDUSTRY, _element_unit, _get_table, _latest_yoy_by_kind, _new_flags, _parse_as_of,
+    _parse_code, _parse_industry, _parse_year, _public_get_cache, _require_any_monthly_table,
+    _require_object, _require_stock, _table_not_found, forbid_proxied_monthly_write,
 )
 
 router = APIRouter()
@@ -125,8 +127,12 @@ def clear_list_tables_cache() -> None:
     list_cache.clear()
 
 
-def list_tables_payload(db: Session, only_code: str | None = None) -> list[dict]:
-    if only_code is None:
+def list_tables_payload(
+    db: Session, only_code: str | None = None, *, as_of: datetime | None = None,
+) -> list[dict]:
+    if as_of is not None:
+        rows = _build_tables(db, only_code, as_of=as_of)
+    elif only_code is None:
         rows = _cached_tables(db)
     else:
         cached = _cached_tables(db, store=False)
@@ -134,12 +140,12 @@ def list_tables_payload(db: Session, only_code: str | None = None) -> list[dict]
             rows = [row for row in cached if row["code"] == only_code]
         else:
             rows = _build_tables(db, only_code)
-    _attach_latest_publications(db, rows)
+    _attach_latest_publications(db, rows, as_of=as_of)
     return rows
 
 
-def _attach_latest_publications(db: Session, rows: list[dict]) -> None:
-    pubs = latest_visible_publications(db, [row["code"] for row in rows])
+def _attach_latest_publications(db: Session, rows: list[dict], *, as_of: datetime | None = None) -> None:
+    pubs = latest_visible_publications(db, [row["code"] for row in rows], as_of=as_of)
     for row in rows:
         row["latest_publication"] = pubs.get(row["code"])
 
@@ -157,13 +163,21 @@ def _cached_tables(db: Session, *, store: bool = True) -> list[dict] | None:
     return payload
 
 
-def _build_tables(db: Session, only_code: str | None) -> list[dict]:
+def _table_has_value_by(as_of: datetime):
+    return exists().where(MonthlyValue.code == MonthlyTable.code,
+                          MonthlyValue.year == MonthlyTable.year,
+                          month_readable_by(as_of))
+
+
+def _build_tables(db: Session, only_code: str | None, *, as_of: datetime | None = None) -> list[dict]:
     q = (db.query(
              MonthlyTable.code, MonthlyTable.year,
              Stock.name, Stock.market, Stock.sector33)
          .outerjoin(Stock, Stock.code == MonthlyTable.code))
     if only_code is not None:
         q = q.filter(MonthlyTable.code == only_code)
+    if as_of is not None:
+        q = q.filter(_table_has_value_by(as_of))
     rows = q.order_by(MonthlyTable.code, MonthlyTable.year).all()
     by_code: dict[str, dict] = {}
     for code, year, name, market, sector33 in rows:
@@ -201,8 +215,10 @@ def _build_tables(db: Session, only_code: str | None) -> list[dict]:
                                  elem.element == MonthlyValue.element))
                 .where(MonthlyValue.code.in_(codes),
                        elem.unit == "yoy_index")
-                .group_by(MonthlyValue.code, MonthlyValue.year, MonthlyValue.element)
-                .subquery())
+                .group_by(MonthlyValue.code, MonthlyValue.year, MonthlyValue.element))
+        if as_of is not None:
+            last = last.where(month_readable_by(as_of))
+        last = last.subquery()
         for v in db.execute(select(
                 MonthlyValue.code, MonthlyValue.year, MonthlyValue.element,
                 MonthlyValue.month, MonthlyValue.value)
@@ -216,7 +232,9 @@ def _build_tables(db: Session, only_code: str | None) -> list[dict]:
     for code, item in by_code.items():
         issuer = issuers.get(code)
         last_at = issuer.last_ingested_at if issuer is not None else None
-        is_new, ingested_today = _new_flags(last_at)
+        if as_of is not None and last_at is not None and parse_as_of(last_at) > as_of:
+            last_at = None
+        is_new, ingested_today = _new_flags(last_at, as_of=as_of)
         elems = elems_by.get(code, [])
         vals = vals_by.get(code, [])
         item["industry"] = issuer.industry if issuer is not None else _DEFAULT_INDUSTRY
@@ -231,25 +249,31 @@ def _build_tables(db: Session, only_code: str | None) -> list[dict]:
 
 
 @router.get("/tables", response_model=list[MonthlyTableListItem], response_model_exclude_unset=True)
-def list_tables(db: Session = Depends(get_session),
+def list_tables(as_of: str | None = Query(None),
+                db: Session = Depends(get_session),
                 _: None = Depends(_public_get_cache)):
-    return list_tables_payload(db)
+    return list_tables_payload(db, as_of=_parse_as_of(as_of))
 
 
 def _calendar_month_values(stored: dict[str, float]) -> dict[str, float | None]:
     return {str(m): stored.get(str(m)) for m in range(1, 13)}
 
 
-def _auto_tree_years(db: Session, code: str, year_i: int,
-                     current: list[tuple[str, str]]) -> dict[int, list[tuple[str, str]]]:
-    all_years = [y for (y,) in db.query(MonthlyTable.year).filter(MonthlyTable.code == code).all()]
+def _auto_tree_years(db: Session, code: str, year_i: int, current: list[tuple[str, str]],
+                     *, as_of: datetime | None = None) -> dict[int, list[tuple[str, str]]]:
+    years = db.query(MonthlyTable.year).filter(MonthlyTable.code == code)
+    if as_of is not None:
+        years = years.filter(_table_has_value_by(as_of))
+    all_years = [y for (y,) in years.all()]
     want = set(monthly_display_years(all_years)) - {year_i}
     out: dict[int, list[tuple[str, str]]] = {year_i: current}
     if not want:
         return out
-    with_values = set(db.query(MonthlyValue.year, MonthlyValue.element)
-                      .filter(MonthlyValue.code == code, MonthlyValue.year.in_(want))
-                      .distinct().all())
+    values = db.query(MonthlyValue.year, MonthlyValue.element).filter(
+        MonthlyValue.code == code, MonthlyValue.year.in_(want))
+    if as_of is not None:
+        values = values.filter(month_readable_by(as_of))
+    with_values = set(values.distinct().all())
     for e in (db.query(MonthlyElement)
               .filter(MonthlyElement.code == code, MonthlyElement.year.in_(want))
               .order_by(MonthlyElement.year, MonthlyElement.sort_order)
@@ -259,15 +283,18 @@ def _auto_tree_years(db: Session, code: str, year_i: int,
     return out
 
 
-def table_year_payload(db: Session, code: str, year_i: int) -> dict:
+def table_year_payload(db: Session, code: str, year_i: int, *, as_of: datetime | None = None) -> dict:
     _get_table(db, code, year_i)
     elems = (db.query(MonthlyElement)
              .filter(MonthlyElement.code == code, MonthlyElement.year == year_i)
              .order_by(MonthlyElement.sort_order)
              .all())
-    vals = (db.query(MonthlyValue)
-            .filter(MonthlyValue.code == code, MonthlyValue.year == year_i)
-            .all())
+    vals_q = db.query(MonthlyValue).filter(MonthlyValue.code == code, MonthlyValue.year == year_i)
+    if as_of is not None:
+        vals_q = vals_q.filter(month_readable_by(as_of))
+    vals = vals_q.all()
+    if as_of is not None and not vals:
+        raise _table_not_found()
     by_el: dict[str, dict[str, float]] = defaultdict(dict)
     for v in vals:
         by_el[v.element][str(v.month)] = v.value
@@ -277,7 +304,8 @@ def table_year_payload(db: Session, code: str, year_i: int) -> dict:
         tree_rows = assign_tree_rows(code, names)
         tree_out = tree_payload(code, names) or {}
     else:
-        auto = build_auto_tree(code, _auto_tree_years(db, code, year_i, [(e.element, _element_unit(e)) for e in shown]))
+        auto = build_auto_tree(code, _auto_tree_years(
+            db, code, year_i, [(e.element, _element_unit(e)) for e in shown], as_of=as_of))
         tree_rows = {n: auto.rows[n] for n in names}
         tree_out = auto_tree_payload(auto, names)
     out_elements = []
@@ -297,11 +325,12 @@ def table_year_payload(db: Session, code: str, year_i: int) -> dict:
 
 
 @router.get("/tables/{code}/{year}", response_model=MonthlyTableYear, response_model_exclude_unset=True)
-def get_table(code: str, year: str, db: Session = Depends(get_session),
+def get_table(code: str, year: str, as_of: str | None = Query(None),
+              db: Session = Depends(get_session),
               _: None = Depends(_public_get_cache)):
     code = _parse_code(code)
     year_i = _parse_year(year)
-    return table_year_payload(db, code, year_i)
+    return table_year_payload(db, code, year_i, as_of=_parse_as_of(as_of))
 
 
 def list_years_payload(db: Session, code: str) -> dict:

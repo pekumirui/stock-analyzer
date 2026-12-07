@@ -57,7 +57,9 @@ flowchart LR
 
 ### GET /api/v1/tables
 
-引数: なし
+| 引数 | 場所 | 型 | 必須 | 既定 |
+|---|---|---|---|---|
+| `as_of` | query | string |  |  |
 
 ### GET /api/v1/tables/{code}
 
@@ -71,3 +73,4 @@ flowchart LR
 |---|---|---|---|---|
 | `code` | path | string | ○ |  |
 | `year` | path | string | ○ |  |
+| `as_of` | query | string |  |  |
