@@ -63,3 +63,21 @@ with SessionLocal() as db:
 - `search` は空白で区切った語をすべて含む章を、`available_at` の新しい順に返す。3 字以上の語は索引で引き、2 字以下の語（「為替」など）は索引が使えないので本文を全部読む
 - どちらの道でも最新版の条件を付けるので、結果に古い版は出ない
 - `as_of` は `available_at <= as_of` だけで切る。MCP の `corpus_search` が同じ関数を読み取り専用で呼ぶ
+
+## 書類ごとの期と章の系列（前年突き合わせ）
+
+- `sections` は書き換えを止めてあるので、書類ごとの期は別表 `documents` に置く（KAB-723）。列は `(source, doc_id)`（主キー）・`code`・`period_type`（`FY / Q1 / Q2 / Q3`、取れない書類は `NULL`）・`period_end`・`is_amendment`・`available_at`
+- 値は取込時に `stock.db` から写す。計算で作らない
+  - 短信（`tdnet`）: `xbrl_filings.period_type` / `fiscal_year_end`（四半期短信も対象四半期の末日が入る）/ `is_amendment` / `submitted_at`
+  - 有報（`edinet`）: `period_type = 'FY'`、`edinet_documents.period_end`、`is_amendment = (doc_type_code == '130' or parent_doc_id is not None)`、`submit_datetime`
+- 入れ済みの書類に `documents` を埋めるには `python jobs/corpus/documents.py` を流す（何度流しても同じ結果）。`tdnet` 側は `xbrl_filings.source IN ('tdnet', 'tdnet_pdf')` を引くので、過去の短信 PDF 由来の `doc_id` にも対応する
+- 有報の章名と系列の対応は `app/corpus/edinet.py` の `SECTION_SERIES` に 1 か所で置き、`open_engine` が `corpus.db` の `section_series` 表へ同期する。様式改正で名前が変わった 3 系列をまとめる
+  - `mda`: `OverviewOfBusinessResultsTextBlock`・`AnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock` → `ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock`
+  - `issues`: `IssuesToAddressTextBlock` → `BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock`
+  - `contracts`: `CriticalContractsForOperationTextBlock` → `CriticalContractsTextBlock`
+- 同じ `(source, code, period_type, period_end)` に 2 通以上あるときの代表 1 通（`canonical_documents` ビュー）は、本文が 1 章以上ある書類のうち **`is_amendment ASC, available_at ASC, doc_id ASC`（訂正でない初出を優先、本短信が無ければ最初の訂正）** を選ぶ
+  - 理由 1: 決算発表日に市場が読んだ本文と `available_at` を保つため。後から出る訂正や期中レビュー完了を採ると開示時刻が数週間ずれる
+  - 理由 2: 過去の短信 PDF の訂正には「一部訂正のお知らせ」だけで添付資料の本文が無い書類が混ざるため、訂正優先にすると本短信の本文が上書きされるのを防ぐ
+  - 訂正を含めて全通を見たいときは `documents` と `sections` を直接読む
+- MD&A の旧 2 章は、`section_yoy` ビューで `SECTIONS` の記載順（`OverviewOfBusinessResultsTextBlock` → `AnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock`）に空行（`\n\n`）で連結し、1 書類 1 系列 1 行にする。こうすることで旧 2 章同士や旧 2 章→新 1 章の突き合わせが 1 対 1 になり、行が 2 倍・4 倍に膨らまない。元の章名は `sections` 列にカンマ区切りで残る
+- 前年の同じ章は `section_yoy` ビュー（書類単位は `document_yoy` ビュー）と `app.corpus.yoy()` で引く。同じ `(source, code, series, period_type)` で、`period_end` がちょうど 1 年前の同月同日、またはどちらも月末（うるう年の `02-28` と `02-29` を含む）の組を返す

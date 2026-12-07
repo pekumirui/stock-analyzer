@@ -31,5 +31,9 @@ def document(db: Session, filing: XbrlFiling) -> Document:
     parts = db.scalars(select(XbrlDocument).where(XbrlDocument.filing_id == filing.id, XbrlDocument.part == SECTION)
                        .order_by(XbrlDocument.seq))
     body = "\n".join(prose(load_html(d)) for d in parts)
-    return Document(Source.TDNET, filing.doc_id, filing.code, filing.doc_type,
-                    filing.submitted_at.replace(tzinfo=JST), EXTRACTOR, {SECTION: body})
+    return Document(
+        Source.TDNET, filing.doc_id, filing.code, filing.doc_type,
+        filing.submitted_at.replace(tzinfo=JST), EXTRACTOR, {SECTION: body},
+        period_type=filing.period_type, period_end=filing.fiscal_year_end,
+        is_amendment=bool(filing.is_amendment),
+    )
