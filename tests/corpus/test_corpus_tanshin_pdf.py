@@ -64,6 +64,16 @@ def test_middle_dot_toc_is_dropped_and_a_line_starting_with_kanji_continues() ->
     assert any(ln.endswith("資本剰余金が134,971百万円、自己株式が11,612百万円となっております。") for ln in lines)
 
 
+@pytest.mark.parametrize(("no", "first"), [
+    ("20260713592340", ["〇添付資料の目次", "１．当四半期決算に関する定性的情報", "（１）経営成績に関する説明"]),
+    ("20250512541775", ["１．経営成績等の概況", "（１）当期の経営成績の概況"]),
+])
+def test_attachment_starts_at_the_toc_whatever_its_heading(no: str, first: list[str]) -> None:
+    lines = tanshin_pdf.text(_html(GOLDEN / f"{no}.html.gz")).split("\n")
+
+    assert lines[:len(first)] == first
+
+
 def test_a_notice_without_an_attachment_gives_no_text() -> None:
     assert tanshin_pdf.text(_html(FORECAST)) == ""
 

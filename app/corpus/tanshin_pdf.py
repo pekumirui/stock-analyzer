@@ -19,7 +19,7 @@ from app.xbrl.pdf import Page, garbled_page_indexes, read_pages
 EXTRACTOR = "tanshin-pdf-1"
 DOC_TYPES = ("annual", "quarterly")
 DISCLOSURE_NO = 14
-ATTACHMENT = re.compile(r"[○◯●■□◆◇・]?(添付資料の?)?目次")
+ATTACHMENT = re.compile(r"[○◯〇●■□◆◇・]?[【〔\[(（<＜]?(添付資料の?)?目次[】〕\])）>＞]?")
 TOC_ENTRY = re.compile(r"[…‥・.･·⋯]{3,}\s*(?:[PpＰｐ][.．]?)?[\d\-－―‐−—\s]*$")
 UNIT = re.compile(r"^[(（]\s*単位\s*[:：]?[^)）]*[)）]$")
 PARAGRAPH_HEAD = re.compile(
@@ -200,6 +200,9 @@ def _attachment(rows: list[_Row]) -> list[_Row]:
     for i, row in enumerate(rows):
         if ATTACHMENT.fullmatch(_compact(row.text)):
             return [replace(row, table=False), *rows[i + 1:]]
+    for i, row in enumerate(rows):
+        if TOC_ENTRY.search(row.text):
+            return rows[i:]
     return []
 
 
