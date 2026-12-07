@@ -136,6 +136,7 @@ flowchart LR
   n24["tools/wiki"]:::own
   n25["tools/xbrl"]:::own
   n26["vendor"]:::ext
+  n0 --> n2
   n0 --> n3
   n9 --> n2
   n9 --> n3
@@ -178,7 +179,7 @@ flowchart LR
 
 | パッケージ | 依存先 |
 |---|---|
-| `analyzer` | `app`, `app/market` |
+| `analyzer` | `app`, `app/corpus`, `app/market` |
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
 | `app/api` | `app`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
 | `app/corpus` | `app`, `app/edinet`, `app/xbrl` |
