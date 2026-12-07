@@ -179,6 +179,58 @@ def test_search_and_as_of_never_leak_future_documents(tmp_path: Path) -> None:
         bi.format_as_of(datetime(2026, 4, 28, 15, 30))
 
 
+DAY_ONLY_PUBDATES = ("2026-10-19", "2026-10-19 00:00:00", "2026-10-19T00:00:00")
+
+
+@pytest.mark.parametrize("pubdate", DAY_ONLY_PUBDATES)
+@pytest.mark.parametrize(
+    ("as_of", "visible"),
+    [
+        ("2026-10-19", False),
+        ("2026-10-19T08:00:00+09:00", False),
+        ("2026-10-19T23:59:58+09:00", False),
+        ("2026-10-19T23:59:59+09:00", True),
+        (datetime(2026, 10, 19, 14, 59, 59, tzinfo=timezone.utc), True),
+        ("2026-10-20", True),
+    ],
+)
+def test_day_only_pubdate_waits_until_the_end_of_that_day(
+    tmp_path: Path, pubdate: str, as_of: datetime | str, visible: bool,
+) -> None:
+    engine = bi.open_engine(tmp_path / "briefings.db")
+    pages = [bi.ExtractedPage(1, "受注見通し", "受注が伸びた。", 7, False, 0.0, 0, bi.PAGE_KIND_TEXT_ONLY, False)]
+    meta = bi.ExtractedMeta(1, 1, 0, 0, bi.TEXT_STATUS_NATIVE, False, None, None)
+    bi.store_document(engine, bi.SourceDocument("doc-day", "homepage", "68570", pubdate, "説明資料", "6857/day.pdf", "local", "s1"), pages, meta)
+
+    want = ["doc-day"] if visible else []
+    assert [h.document_id for h in bi.search("受注", as_of=as_of, engine=engine)] == want
+    assert [d.document_id for d in bi.list_documents(engine, as_of=as_of)] == want
+    assert (bi.get_document("doc-day", as_of=as_of, engine=engine) is not None) is visible
+    assert bool(bi.get_toc("doc-day", as_of=as_of, engine=engine)) is visible
+    assert (bi.get_page("doc-day", 1, as_of=as_of, engine=engine) is not None) is visible
+    assert bi.get_document("doc-day", engine=engine).pubdate == "2026-10-19 00:00:00"
+
+
+@pytest.mark.parametrize(
+    ("pubdate", "as_of", "visible"),
+    [
+        ("2026-10-19 08:00:00", "2026-10-19T07:59:59+09:00", False),
+        ("2026-10-19 08:00:00", "2026-10-19T08:00:00+09:00", True),
+        ("2026-10-19 00:00:01", "2026-10-19T00:00:01+09:00", True),
+        ("2026-10-19 23:59:59", "2026-10-19T23:59:58+09:00", False),
+        ("2026-10-19 15:30", "2026-10-19T15:30:00+09:00", True),
+    ],
+)
+def test_timed_pubdate_keeps_its_own_clock(tmp_path: Path, pubdate: str, as_of: str, visible: bool) -> None:
+    engine = bi.open_engine(tmp_path / "briefings.db")
+    pages = [bi.ExtractedPage(1, "受注見通し", "受注が伸びた。", 7, False, 0.0, 0, bi.PAGE_KIND_TEXT_ONLY, False)]
+    meta = bi.ExtractedMeta(1, 1, 0, 0, bi.TEXT_STATUS_NATIVE, False, None, None)
+    bi.store_document(engine, bi.SourceDocument("doc-t", "tdnet", "68570", pubdate, "説明資料", "6857/t.pdf", "local", "s1"), pages, meta)
+
+    assert [h.document_id for h in bi.search("受注", as_of=as_of, engine=engine)] == (["doc-t"] if visible else [])
+    assert (bi.get_document("doc-t", as_of=as_of, engine=engine) is not None) is visible
+
+
 def test_reindex_replaces_fts_without_duplicates_and_renders_png(tmp_path: Path) -> None:
     engine = bi.open_engine(tmp_path / "briefings.db")
     pdf1 = _build_pdf([{"lines": ["Old Heading", "Alpha beta gamma revenue details"]}])
