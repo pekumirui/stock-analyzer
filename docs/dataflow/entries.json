@@ -1,5 +1,6 @@
 {
  "jobs": [
+  "jobs/corpus/documents.py",
   "jobs/corpus/edinet.py",
   "jobs/corpus/tanshin.py",
   "jobs/edinet/edinet_archive.py",
@@ -47,6 +48,16 @@
   "jobs/xbrl/xbrl_statements.py"
  ],
  "entries": [
+  {
+   "name": "jobs/corpus/documents.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "edinet_documents": "R",
+    "xbrl_filings": "R"
+   },
+   "calls": []
+  },
   {
    "name": "jobs/corpus/edinet.py",
    "kind": "job",
