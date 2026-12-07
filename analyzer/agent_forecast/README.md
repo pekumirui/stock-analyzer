@@ -38,6 +38,65 @@ Cursor では `/agent-forecast`（`.cursor/skills/agent-forecast/SKILL.md`）。
 - この実験のために `app/` や `tests/monthly/test_monthly_ingest.py` に銘柄の分岐を足さない
 - モデルの知識の期限が締切より後だと、学習データから漏れうる。結果を読むときに確認する
 
+## 締切時刻で切る（`pit.py` / `pit_run.py`、KAB-729）
+
+`(code, 対象の期, as_of)` を渡すと、手元の `stock.db` と共有データ（`corpus/corpus.db`・`corpus/briefings.db`・`briefing/`）から、`as_of` までに市場で読めた材料だけを切り出す。設定ファイルと IR Bank の手作業は要らない。知識カットオフより後の決算をまとめて回すときに使う。
+
+```bash
+P="python analyzer/agent_forecast/pit_run.py --db stock.db --share data --root /tmp/forecast-pit"
+$P list --cutoff-after 2026-07-01                       # 最初の短信がこれより後の決算。as_of は発表の 1 分前
+$P build --code 6036 --period-type FY --period-end 2026-06-30 --as-of 2026-08-14T15:34
+$P batch --cutoff-after 2026-07-01 --codes 6036,2780 --limit 3 --run --model sonnet   # 切り出し・予想・採点
+$P score                                                # --root の下を採点し直す
+```
+
+共有データが読み取り専用の sshfs なら `--immutable` を付ける。書き込み中の SQLite は読めないので、取込が終わってから流す。
+
+`<root>/<id>/` の中身。予想子が読めるのは `inputs/` だけで、`claude -p` は `inputs/` を作業フォルダにして起動する（「隔離」の約束と同じ）。
+
+| パス | 中身 |
+|---|---|
+| `inputs/README.md` | 締切と各ファイルの説明 |
+| `inputs/data/financials.json` | 累計の PL・CF、期末の BS、セグメント、短信サマリーの実績と会社予想（`summaries`） |
+| `inputs/data/text/` | 短信の添付資料と有報の章ごとのファイル。`index.json` に書類・章・字数と前年同期の章の対応（`section_yoy`） |
+| `inputs/data/monthly.json` | 公表済みの月だけの月次 |
+| `inputs/data/briefing/` | 説明資料の PDF とページごとの文字、`index.json` にページの見出し |
+| `answer/actual.json` | 発表された実績（累計と単独）と、採点の基準線 2 つ（時点で切った会社予想から出す値、前年同期の単独） |
+| `manifest.json` | 締切・規則の表・材料ごとの入った件数と外した件数 |
+
+時点で切る規則は `pit.CLOCKS` の 1 か所にある。各材料はこの表の時刻が `as_of` 以下の行だけを使う。
+
+| 材料 | 時刻 | 時刻が無いとき |
+|---|---|---|
+| 財務（`xbrl_financials`・`xbrl_segments`） | `xbrl_filings.submitted_at`（EDINET は `edinet_documents.submit_datetime` と同じ値） | NOT NULL |
+| 短信サマリーと会社予想（`statements`） | `disclosed_date` + `disclosed_time` | その日の 23:59:59 |
+| 文章（`corpus.db`） | `documents.available_at` | NOT NULL |
+| 月次 | `monthly_publications.published_on` + `published_time` | 時刻が無ければ 23:59:59。公表日の無い月と公表の行が無い月は入れない |
+| 説明資料 | `briefing_documents.pubdate` | `00:00:00` は日付だけとみなして 23:59:59 |
+
+- 財務は書類ごとの当期の値だけを使い、同じ期・同じ項目は `as_of` 以前に出た最後の書類の値にする（訂正短信を含む）。`as_of` より後の短信の前年同期欄は入らない
+- 四半期単独の値は材料に入れない（開示に無い値を作らない）。単独は採点の `answer/` だけで、累計の差で出す
+- 短信と同じ開示の PDF 由来の文章は、ZIP 由来があれば ZIP だけを使う
+- 株価は扱わない（決算後の株価の反応は別の仕組みで作る）
+
+採点（`answer/actual.json` と `pit_run.py score`）:
+
+- 会社予想の基準線は、引き算だけで決まる期にだけ出す。4Q は「通期予想 − 3Q 累計」、2Q は第 2 四半期累計の予想を出している会社だけ「上期予想 − 1Q 累計」。どちらも `as_of` 以前に出た最後の予想。1Q・3Q と上期予想の無い会社の 2Q は `values: null`（通期 ÷ 4 などの按分は開示に無い値なので作らない）。その期の基準線は前年同期だけ
+- `manifest.json` の `forecast_revision` に、「前の四半期の短信の時刻 < 業績予想の修正（`statements` の `EarnForecastRevision`）≤ `as_of`」の修正があったかを残す。まとめの表は修正の有無で分けて出す。発表直前の修正は実質の着地見込みで、引き算の基準線の誤差がほぼ 0 になるため
+- 単独の値を累計の差で出すとき、差が壊れる期は値を直さず `excluded` に理由を書いて外す。規則は `pit.broken_difference`
+  - 前の累計と今回で連結・非連結が違う → 全項目を外す（範囲の違う累計の差になる）
+  - 前の累計の開示と今回の開示の間に株式分割・併合の権利落ち日（`daily_prices.ex_rt` が 1・2）がある → EPS を外す（前の EPS は分割前、今回の累計 EPS は遡及した分割後の株数）
+  - 権利落ち日が無くても、期末の発行済株式数（`statements` の `ShOutFY`）が 1.25 倍以上違う → EPS を外す
+  - 遡及の組み替え（原価と販管費の区分変更など）は見分けていない。前の累計は組み替え前の書類の値のまま差を取る
+- 複数の対象をまとめる表は、誤差の絶対値の中央値で出す（平均は使わない）。利益の項目は `(予想 − 実績) / |実績|` のほかに `(予想 − 実績) / 実績の売上高`（売上高利益率で何ポイント外したか）も出す。実績の利益がほぼ 0 の決算で誤差率が数千 % になっても比べられるようにするため
+
+切れない・入らないもの:
+
+- 月次の値は訂正で上書きされた最新の値で、行（要素）も後から足したものを含む。公表の時刻で月は切れるが、値の版は切れない
+- 原価と販管費の区分変更のような組み替えは、組み替え後の前年同期欄が `as_of` 以前に出ていても、その期の元の書類の値を使う（`xbrl_financials` は当期の値だけを持つ）。区分の変更は文章の章から読む
+- 過去の短信 PDF からは本表だけを読んでいるので、PDF しかない期の EPS は短信サマリー（`statements`）の値を使う
+- コンセンサス、株価・出来高、適時開示のうち短信・説明資料・月次以外（自己株買い・M&A など）は入れていない
+
 ## 他の銘柄で回す
 
 材料と結果はリポジトリの外（既定 `/workspace/forecast-exp/<id>/`、`<id>` は設定ファイル名）に置く。PDF はコミットしない。`fetch_docs.py` 以外は標準ライブラリだけ。説明資料は索引にあればそこから読み、無ければ IR Bank。
