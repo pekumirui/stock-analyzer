@@ -10,8 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import (
-    Boolean, Column, Float, Index, Integer, String, Text, UniqueConstraint, and_, case, create_engine, delete, event,
-    func, literal, or_, select, text,
+    Boolean, Column, Float, Index, Integer, String, Text, UniqueConstraint, and_, create_engine, delete, event,
+    func, or_, select, text,
 )
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -22,11 +22,10 @@ from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_e
 from app.market.briefing_files import RemoteGet, read_briefing
 from app.market.briefing_store import STORAGE_LOCAL, source_rank
 from app.models import BriefingDocument, UtcDateTime
+from app.point_in_time import SQL_STAMP, parse_as_of, readable_on, visible_sql
 from app.share_paths import share_path
 
 JST = timezone(timedelta(hours=9))
-DATE_ONLY_CLOCK = " 00:00:00"
-DATE_ONLY_VISIBLE_CLOCK = " 23:59:59"
 EXTRACTOR = "pypdfium2-v1"
 TRIGRAM = 3
 SNIPPET_CHARS = 60
@@ -286,19 +285,11 @@ def normalize_pubdate(raw: str | None) -> str:
 
 
 def available_at(raw: str | None) -> str:
-    pubdate = normalize_pubdate(raw)
-    if pubdate.endswith(DATE_ONLY_CLOCK):
-        return pubdate[:10] + DATE_ONLY_VISIBLE_CLOCK
-    return pubdate
+    return readable_on(normalize_pubdate(raw)).strftime(SQL_STAMP)
 
 
 def visible_as_of(pubdate: ColumnElement, as_of: datetime | str) -> ColumnElement:
-    day = func.substr(pubdate, 1, 10, type_=String)
-    at = case(
-        (func.substr(pubdate, 11, type_=String) == DATE_ONLY_CLOCK, day.concat(literal(DATE_ONLY_VISIBLE_CLOCK))),
-        else_=pubdate,
-    )
-    return at <= format_as_of(as_of)
+    return visible_sql(pubdate, parse_as_of(format_as_of(as_of)))
 
 
 def format_as_of(value: datetime | str) -> str:
