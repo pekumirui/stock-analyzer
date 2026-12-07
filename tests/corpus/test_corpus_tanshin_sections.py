@@ -68,6 +68,11 @@ def test_every_counted_note_heading_ends_an_empty_statement(key: str) -> None:
     assert split(text) == {"notes": f"２．四半期連結財務諸表及び主な注記\n（{key}）\n該当事項はありません。"}
 
 
+def test_a_statement_heading_inside_the_results_or_position_is_never_dropped() -> None:
+    text = "（２）財政状態に関する説明\n（資産の部）\n流動資産は10億円増加し50億円\n（負債の部）\n短期借入金が減少"
+    assert split(text) == {"financial_position": text}
+
+
 def test_a_statement_heading_followed_by_prose_is_kept() -> None:
     text = "３．連結財務諸表及び主な注記\n（表示方法の変更）\n（連結損益計算書）\n前期の受取利息を組み替えた。"
     assert split(text) == {"notes": text}
