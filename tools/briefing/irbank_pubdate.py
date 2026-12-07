@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""入れ済みの IR BANK の説明資料で、0 時の pubdate を題名の末尾の時刻に直す（KAB-733）。
-
-規則は取込と同じ tools/briefing/irbank_ingest.title_clock_pubdate。source=irbank で pubdate が
-00:00:00、題名の末尾に（H:MM）がある行だけ直す。日付と題名は変えない。
-stock.db の briefing_documents と、索引 data/corpus/briefings.db の documents の両方を直す。
-索引の取込（jobs/market/briefing_index.py）は PDF の sha256 が同じ資料を読み直さないので、
-stock.db だけ直すと索引の pubdate が 0 時のまま残る。
-
-何度流しても同じ結果になる（直したあとの行は 0 時でないので、次は対象にならない）。
---dry-run は直す行の一覧と件数だけ出し、何も書かない。
-
-  python tools/briefing/irbank_pubdate.py --dry-run
-  python tools/briefing/irbank_pubdate.py
-
-最後の 1 行: irbank_pubdate [dry_run] <db>: rows=… midnight=… fix=… keep=…（db ごと）
-rows は表の全行、midnight は source=irbank で 0 時の行、keep は rows から fix を引いた数。
-"""
 from __future__ import annotations
 
 import argparse
