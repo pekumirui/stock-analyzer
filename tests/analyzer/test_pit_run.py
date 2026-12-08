@@ -32,7 +32,7 @@ FILE_TOOLS = ("Read", "Grep", "Glob", "Bash", "Edit", "Write", "WebFetch", "WebS
 def test_claude_sees_no_built_in_tool_and_only_the_pit_mcp_on_the_vps(tmp_path: Path) -> None:
     mcp = tmp_path / "mcp.json"
     mcp.write_text(json.dumps(pit_run.mcp_config("stock-vps-pit", "r1")))
-    argv = pit_run.claude_argv("予想して", pit_run.CONDITIONS["mcp"], mcp, "sonnet")
+    argv = pit_run.claude_argv("予想して", pit_run.CONDITIONS["mcp"], mcp, "sonnet", "s1")
     assert argv[argv.index("--tools") + 1] == ""
     assert argv[argv.index("--allowedTools") + 1] == "mcp__pit__*"
     assert argv[argv.index("--mcp-config") + 1] == str(mcp)
@@ -51,7 +51,7 @@ def test_claude_sees_no_built_in_tool_and_only_the_pit_mcp_on_the_vps(tmp_path: 
 def test_web_conditions_add_only_web_search_and_fetch(tmp_path: Path, condition: str, tools: str, allowed: str,
                                                       has_mcp: bool) -> None:
     mcp = tmp_path / "mcp.json"
-    argv = pit_run.claude_argv("予想して", pit_run.CONDITIONS[condition], mcp, None)
+    argv = pit_run.claude_argv("予想して", pit_run.CONDITIONS[condition], mcp, None, "s1")
     assert argv[argv.index("--tools") + 1] == tools
     assert argv[argv.index("--allowedTools") + 1] == allowed
     assert ("--mcp-config" in argv) is has_mcp
@@ -293,6 +293,58 @@ def test_interrupted_forecast_still_finishes_the_run_on_the_vps(monkeypatch) -> 
         pit_run.forecast("stock-vps-pit", target, args, "mcp")
     assert [c[1] for c in calls] == ["start", "finish"]
     assert calls[1][2:4] == ("r99", "interrupted")
+
+
+LOG = Path(__file__).parent / "fixtures" / "forecast_claude_stream.jsonl"
+
+
+@pytest.mark.parametrize(("first", "retried"), [
+    (LOG.read_text().replace(r'\"eps\": 25.3\n }', r'\"eps\": 25.3,\n }'), True),
+    (LOG.read_text(), False),
+    (LOG.read_text().replace('"is_error": false', '"is_error": true'), False),
+])
+def test_an_unreadable_json_is_sent_back_once_in_the_same_session(monkeypatch, first: str, retried: bool) -> None:
+    calls: list[list[str]] = []
+    finished: list[bytes] = []
+    dropped: list[Path] = []
+    cwds: list[Path] = []
+
+    def fake_remote(host: str, *words: str, stdin: bytes | None = None) -> str:
+        if words[0] == "start":
+            return json.dumps({"run_id": "r99", "prompt": "予想して"})
+        finished.append(stdin)
+        return "finished"
+
+    def fake_run(argv, *, stdout, cwd, **_kw):
+        calls.append(argv)
+        cwds.append(cwd)
+        stdout.write((first if len(calls) == 1 else LOG.read_text()).encode())
+
+    monkeypatch.setattr(pit_run, "remote", fake_remote)
+    monkeypatch.setattr(pit_run.subprocess, "run", fake_run)
+    monkeypatch.setattr(pit_run, "drop_session", dropped.append)
+    target = pit_run.pit.Target("60360", "Q1", date(2026, 9, 30), datetime(2026, 11, 13, 15, 29))
+    pit_run.forecast("stock-vps-pit", target, Namespace(vendor="claude", model="sonnet", timeout=30), "mcp")
+
+    session = calls[0][calls[0].index("--session-id") + 1]
+    assert len(calls) == (2 if retried else 1) and dropped == cwds[:1] and set(cwds) == {cwds[0]}
+    if retried:
+        assert calls[1][calls[1].index("--resume") + 1] == session
+        assert "JSON の文法の誤り" in calls[1][2] and "予想して" not in calls[1][2]
+        assert calls[1][3:calls[1].index("--resume")] == calls[0][3:calls[0].index("--session-id")]
+    assert finished == [(first + (LOG.read_text() if retried else "")).encode()]
+
+
+def test_drop_session_removes_only_the_work_dirs_project(tmp_path: Path) -> None:
+    mine = tmp_path / "-tmp-pit-ab-c1"
+    (mine / "memory").mkdir(parents=True)
+    (mine / "s1.jsonl").write_text("{}")
+    other = tmp_path / "-home-me"
+    other.mkdir()
+    (other / "s2.jsonl").write_text("{}")
+    pit_run.drop_session(Path("/tmp/pit-ab_c1"), tmp_path)
+    pit_run.drop_session(Path("/tmp/pit-gone"), tmp_path)
+    assert not mine.exists() and (other / "s2.jsonl").is_file()
 
 
 def test_batch_passes_until_to_remote_list(monkeypatch) -> None:

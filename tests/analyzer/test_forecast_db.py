@@ -95,6 +95,31 @@ def test_conditions_and_repeats_accumulate_with_thinking_tokens_and_reads(tmp_pa
                      "ordinary_income": 112, "net_income": 77.5, "eps": 25.3}
 
 
+BAD_COMMA = (r'\"eps\": 25.3\n }', r'\"eps\": 25.3,\n }')
+
+
+def test_a_broken_json_is_named_and_a_retried_log_is_read_as_one_run(tmp_path: Path) -> None:
+    bad = _variant(tmp_path, "bad.jsonl", *BAD_COMMA)
+    problem = fdb.json_problem(bad)
+    assert problem is not None and problem.startswith("JSON の文法の誤り")
+    assert fdb.json_problem(LOG) is None
+    assert fdb.json_problem(_variant(tmp_path, "err.jsonl", '"is_error": false', '"is_error": true')) is None
+
+    retried = tmp_path / "retried.jsonl"
+    retried.write_bytes(bad.read_bytes() + LOG.read_bytes())
+    assert fdb.json_problem(retried) is None
+    r = fdb.parse_run(retried)
+    one = fdb.parse_run(LOG)
+    assert r["forecast"]["forecast"]["net_sales"] == 1050
+    assert r["usage"]["output_tokens"] == 2 * one["usage"]["output_tokens"]
+    assert r["turns"] == 2 * one["turns"] and r["cost_usd"] == 2 * one["cost_usd"]
+
+    con, tid = _db(tmp_path)
+    run_id = _run(con, tid, "A", retried)
+    row = con.execute("SELECT status, num_turns FROM forecast_runs WHERE run_id = ?", (run_id,)).fetchone()
+    assert tuple(row) == ("done", 6)
+
+
 def test_a_null_item_is_not_a_prediction_and_the_run_is_still_done(tmp_path: Path) -> None:
     con, tid = _db(tmp_path)
     run_id = _run(con, tid, "A", _variant(tmp_path, "null.jsonl", r'\"gross_profit\": 420', r'\"gross_profit\": null'))

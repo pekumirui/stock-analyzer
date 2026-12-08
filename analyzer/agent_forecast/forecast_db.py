@@ -202,12 +202,21 @@ def _chars(content: object) -> int:
     return len(content or "") if isinstance(content, str) else 0
 
 
+def _json_blocks(text: str) -> list[str]:
+    return re.findall(r"```json\s*(\{.*?\})\s*```", text, re.S)
+
+
+def _sum(values: list) -> int | float | None:
+    present = [v for v in values if v is not None]
+    return sum(present) if present else None
+
+
 def parse_run(path: Path) -> dict:
     events = [e for line in path.read_text().splitlines() if line.strip().startswith("{") and (e := _loads(line)) is not None]
-    result = next((e for e in events if e.get("type") == "result"), {})
-    blocks = re.findall(r"```json\s*(\{.*?\})\s*```", result.get("result") or "", re.S)
+    finals = [e for e in events if e.get("type") == "result"]
+    result = finals[-1] if finals else {}
     forecast: dict = {}
-    for raw in reversed(blocks):
+    for raw in reversed([b for r in finals for b in _json_blocks(r.get("result") or "")]):
         obj = _loads(raw)
         if isinstance(obj, dict) and isinstance(obj.get("forecast"), dict):
             forecast = obj
@@ -216,24 +225,41 @@ def parse_run(path: Path) -> dict:
     results = {c.get("tool_use_id"): c for e in events if e.get("type") == "user"
                and isinstance(e["message"].get("content"), list)
                for c in e["message"]["content"] if c.get("type") == "tool_result"}
-    u = result.get("usage") or {}
+    usages = [r.get("usage") or {} for r in finals]
     init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
     return {
-        "model": ",".join(sorted(result.get("modelUsage") or {}) or [init.get("model") or "?"]),
+        "model": ",".join(sorted({m for r in finals for m in r.get("modelUsage") or {}}) or [init.get("model") or "?"]),
         "forecast": forecast,
-        "usage": {k: u.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")},
-        "reasoning_tokens": _thinking_tokens(u),
-        "turns": result.get("num_turns"),
-        "duration_s": round((result.get("duration_ms") or 0) / 1000),
+        "usage": {k: _sum([u.get(k) for u in usages])
+                  for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")},
+        "reasoning_tokens": _sum([_thinking_tokens(u) for u in usages]),
+        "turns": _sum([r.get("num_turns") for r in finals]),
+        "duration_s": round(sum(r.get("duration_ms") or 0 for r in finals) / 1000),
         "tool_names": sorted({c["name"] for c in content if c.get("type") == "tool_use"}),
-        "denials": result.get("permission_denials") or [],
+        "denials": [d for r in finals for d in r.get("permission_denials") or []],
         "web_reads": [(c, results.get(c.get("id")) or {}) for c in content
                       if c.get("type") == "tool_use" and c.get("name") in WEB_TOOLS],
         "thinking": "\n\n".join(c["thinking"] for c in content if c.get("type") == "thinking" and c.get("thinking")),
         "has_result": bool(result),
         "is_error": bool(result.get("is_error")),
-        "cost_usd": result.get("total_cost_usd"),
+        "cost_usd": _sum([r.get("total_cost_usd") for r in finals]),
     }
+
+
+def json_problem(path: Path) -> str | None:
+    r = parse_run(path)
+    if not r["has_result"] or r["is_error"] or r["forecast"]:
+        return None
+    events = [e for line in path.read_text().splitlines() if line.strip().startswith("{") and (e := _loads(line)) is not None]
+    text = next(e for e in reversed(events) if e.get("type") == "result").get("result") or ""
+    blocks = _json_blocks(text)
+    if not blocks:
+        return "```json のコードブロックが無い"
+    try:
+        json.loads(blocks[-1])
+    except json.JSONDecodeError as e:
+        return f"JSON の文法の誤り: {e.msg}（JSON の {e.lineno} 行目 {e.colno} 文字目）"
+    return '"forecast" の項目が無い'
 
 
 def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error: str | None = None,
