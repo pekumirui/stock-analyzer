@@ -17,6 +17,9 @@ REPORT_DOC_TYPES = ("annual", "quarterly", "semiannual")
 TANSHIN_SOURCES = ("tdnet", "tdnet_pdf")
 PERIOD_TYPES = ("Q1", "Q2", "Q3", "FY")
 SPLIT_RATIO = 1.25
+GROSS_GAP_RATIO = 0.005
+GROSS_GAP_FLOOR = 2.0
+GROSS_ITEMS = ("net_sales", "gross_profit")
 SCORED = {
     "net_sales": "net_sales",
     "gross_profit": "gross_profit",
@@ -212,11 +215,24 @@ def _previous(cumulative: list[dict], start: str, end: str, sums: list[dict]) ->
     return _with_eps(max(earlier, key=lambda c: c["period_end"]), sums) if earlier else None
 
 
+def gross_gap(values: Mapping[str, float]) -> float | None:
+    sales, cost, gross = (values.get(k) for k in ("net_sales", "cost_of_sales", "gross_profit"))
+    if sales is None or cost is None or gross is None:
+        return None
+    gap = sales - cost - gross
+    return gap if abs(gap) > max(GROSS_GAP_FLOOR, abs(sales) * GROSS_GAP_RATIO) else None
+
+
 def broken_difference(
     prev: dict, prev_at: datetime, cur_at: datetime, cur_consolidated: bool, split_days: Iterable[date],
-    prev_shares: float | None, cur_shares: float | None,
+    prev_shares: float | None, cur_shares: float | None, cur_values: Mapping[str, float],
 ) -> dict[str, str]:
     reasons = {}
+    for side, values in (("前の累計", prev["values"]), ("今回の累計", cur_values)):
+        if (gap := gross_gap(values)) is not None:
+            reason = (f"{side}で売上高 − 売上原価 − 売上総利益が {gap:,.1f} 百万円合わず、"
+                      "売上高と売上総利益の定義が前後の累計でそろっていると言えない")
+            reasons.update({item: reason for item in GROSS_ITEMS if item not in reasons})
     if prev["consolidated"] != cur_consolidated:
         reasons["all"] = "前の累計と連結・非連結が違うので、累計の差が同じ範囲の単独にならない"
     hit = sorted(d for d in split_days if prev_at.date() < d <= cur_at.date())
@@ -233,7 +249,7 @@ def _standalone(cum: Mapping[str, float], prev: dict | None, first: bool, breaks
     for key, item in SCORED.items():
         if item not in cum:
             continue
-        reason = breaks.get("all") or (breaks.get("eps") if key == "eps" else None)
+        reason = breaks.get("all") or breaks.get(key)
         if reason:
             excluded[key] = reason
         elif first:
@@ -267,7 +283,7 @@ def forecast_baseline(target: Target, start: str, prev: dict | None, forecasts: 
     for key, fkey in (("net_sales", "net_sales"), ("operating_income", "operating_profit"),
                       ("ordinary_income", "ordinary_profit"), ("net_income", "profit"), ("eps", "eps")):
         item = SCORED[key]
-        reason = breaks.get("all") or (breaks.get("eps") if key == "eps" else None)
+        reason = breaks.get("all") or breaks.get(key)
         if fkey not in fc["values"] or item not in prev["values"]:
             continue
         if reason:
@@ -300,11 +316,12 @@ def _first_at(entry: dict) -> datetime:
     return datetime.fromisoformat(entry["docs"][0]["submitted_at"])
 
 
-def _breaks(con: sqlite3.Connection, code: str, prev: dict | None, cur_end: str, cur_at: datetime, consolidated: bool) -> dict[str, str]:
+def _breaks(con: sqlite3.Connection, code: str, prev: dict | None, cur_end: str, cur_at: datetime, consolidated: bool,
+            cur_values: Mapping[str, float]) -> dict[str, str]:
     if prev is None:
         return {}
     return broken_difference(prev, _first_at(prev), cur_at, consolidated, _split_days(con, code),
-                             _shares(con, code, prev["period_end"]), _shares(con, code, cur_end))
+                             _shares(con, code, prev["period_end"]), _shares(con, code, cur_end), cur_values)
 
 
 def prior_year_baseline(con: sqlite3.Connection, target: Target, start: str, cum: list[dict], sums: list[dict]) -> dict:
@@ -315,7 +332,7 @@ def prior_year_baseline(con: sqlite3.Connection, target: Target, start: str, cum
     cur = _with_eps(cur, sums)
     first = target.period_type == "Q1"
     prev = None if first else _previous(cum, p_start, p_end, sums)
-    breaks = _breaks(con, target.code, prev, p_end, _first_at(cur), cur["consolidated"])
+    breaks = _breaks(con, target.code, prev, p_end, _first_at(cur), cur["consolidated"], cur["values"])
     later = sorted(d for d in _split_days(con, target.code) if _first_at(cur).date() < d <= target.as_of.date())
     if later and "eps" not in breaks:
         breaks = {**breaks, "eps": f"前年同期の開示のあと {later[0]} に株式分割・併合の権利落ちがあり、今期の EPS と株数がそろわない"}
@@ -337,7 +354,7 @@ def answer(con: sqlite3.Connection, target: Target, cum: list[dict], sums: list[
     first = target.period_type == "Q1"
     prev = None if first or not start else _previous(cum, start, target.period_end.isoformat(), sums)
     announced_at = readable_on(ann["submitted_at"])
-    breaks = _breaks(con, target.code, prev, target.period_end.isoformat(), announced_at, consolidated)
+    breaks = _breaks(con, target.code, prev, target.period_end.isoformat(), announced_at, consolidated, values)
     no_start = {"values": None, "reason": "今回の書類に累計が無い"}
     return {
         "announced_at": _stamp(announced_at),

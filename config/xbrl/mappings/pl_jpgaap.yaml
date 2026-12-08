@@ -34,7 +34,9 @@
     - { ns: jppfs_cor, name: CostOfSales, priority: 10 }
 - std_item: gross_profit
   elements:
+    # 営業総利益は売上総利益の無い会社だけ。両方ある会社は売上総利益のまま（KAB-735）。
     - { ns: jppfs_cor, name: GrossProfit, priority: 10 }
+    - { ns: jppfs_cor, name: OperatingGrossProfit, priority: 20 }
 - std_item: sga
   elements:
     - { ns: jppfs_cor, name: SellingGeneralAndAdministrativeExpenses, priority: 10 }
