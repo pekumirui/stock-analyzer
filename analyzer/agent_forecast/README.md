@@ -42,13 +42,32 @@ ssh stock-vps-pit report                                # ベンダー・モデ�
 2. 予想プロセスに渡す MCP は stdio の `ssh -T -o BatchMode=yes stock-vps-pit mcp <run_id>` 1 つだけ。kabukpi など他の MCP、シェル、Web、ファイルは渡さない。締切は `run_id` から VPS が決めるので、予想モデル側からは変えられない。`running` でない実行の MCP は開かない
 3. 実行ログを `claude -p --output-format stream-json` と同じ形の JSONL にして `ssh stock-vps-pit finish <run_id> < log.jsonl` で送る。打ち切ったときは `finish <run_id> timeout`
 
-`finish` は、実行ログで `mcp__pit__` 以外のツールを呼んだ実行を `failed` にする（理由は `error` 列）。`report` は `done` だけを誤差集計に数える。
+`finish` は、実行ログで条件が許す以外のツールを呼んだ実行を `failed` にする（理由は `error` 列）。`report` は `done` だけを誤差集計に数える。
+
+### 条件（`pit_run.CONDITIONS`）
+
+条件は予想モデルに渡す道具の組み合わせで、`forecast_runs.condition` に入る。`start` は表に無い条件を断り、`finish` は台帳の条件から許すツールを決める。
+
+| 条件 | 道具 |
+|---|---|
+| `mcp`（既定） | 締切で切った pit の MCP |
+| `web` | Web 検索 `WebSearch`・ページ取得 `WebFetch` |
+| `mcp_web` | 両方 |
+
+Web は締切で切れない。過去の決算だと Web に実績や決算後の記事が残っていて、それを読めば当てられてしまう。そこで `web` / `mcp_web` は、まだ発表されていない決算を締切 = 今で回すときだけにする。VPS の `start` が自分の時計で確かめ、発表済みの決算（manifest の `announced_at` がある）か、締切が今より 15 分を超えて前・5 分を超えて後なら断る。発表前ならいつ回してもよく（前日、決算発表予定日が出た直後など）、締切は回した時刻になる。同じ決算を締切を変えて回すと別の対象として台帳に残る。
+
+同じ未発表の決算で 3 条件の精度とトークンを比べるときは、`--as-of now`（実行ごとに今の分に直す）で条件を並べる。発表後に `build` と `score` で正解を入れ、`report` で条件ごとに見る。Web の条件は Claude だけ（`agy` の隔離は Web を通さない作りなので、Gemini では断る）。
+
+```bash
+$P run --code 6036 --period-type Q2 --period-end 2026-12-31 --as-of now --vendor claude --model opus \
+  --condition mcp --condition web --condition mcp_web --repeat 2
+```
 
 ### 予想モデルに渡すもの（`pit_mcp.py`）
 
-予想プロセスは組み込みのツール（ファイル読み書き・シェル・Web など）を持たず、`pit_mcp.py` の MCP だけを使う。
+予想プロセスは組み込みのツール（ファイル読み書き・シェル・Web など）を持たず、`pit_mcp.py` の MCP だけを使う。Web の条件だけ、組み込みの `WebSearch` / `WebFetch` を足す。
 
-- Claude（`claude -p`）: `--tools ""`、`--strict-mcp-config`、`--allowedTools mcp__pit__*`、`--setting-sources ""`
+- Claude（`claude -p`）: `--tools ""`、`--strict-mcp-config`、`--allowedTools mcp__pit__*`、`--setting-sources ""`。Web の条件は `--tools WebSearch,WebFetch` と `--allowedTools` にその 2 つを足し、`web` では `--mcp-config` を渡さない
 - Gemini（`agy -p`）: 一時作業フォルダに `tools: []` の専用エージェント（`--agent pit-only`）、グローバル MCP を無効化して `pit` の全ツールを `eager: true` で登録した `<work>/.agents/mcp_config.json`、`mcp_pit_*` 以外を拒否する `PreToolUse` フックと `--settings` の拒否ルールを置く。出力の `stream-json` は `pit_run.py` が台帳用の JSONL（`thinking_tokens` → `reasoning_tokens` を含む）に変換する
 
 普段の本番の `kabukpi` MCP と同じツール名・引数・出力の文字で読むので、バックテストと本番の予想で道具がずれない。
@@ -68,7 +87,7 @@ ssh stock-vps-pit report                                # ベンダー・モデ�
 |---|---|---|
 | `forecast_targets` | 対象の期と締切（`target_id` は期の id と `as_of`） | `as_of`・`announced_at`・`has_pre_revision`・`pack_sha256` |
 | `forecast_runs` | 1 回の実行。上書きしない。起動前に `running` で入れ、終わると `done` / `failed` | ベンダー・条件・モデル・トークン（`reasoning_tokens` 含む）・費用・ターン・拒否・思考の全文（`thinking`）・根拠（`rationale_json`）・`error` |
-| `forecast_reads` | 1 回のツール呼び出し（`seq` は呼んだ順） | `tool`・`kind`・`ref_id`（doc_id など）・`sub_ref`（章・ページ・年）・`args_json`・`result_chars`・`is_error` |
+| `forecast_reads` | 1 回のツール呼び出し（`seq` は呼んだ順）。pit の MCP は呼ばれたときに、`WebSearch` / `WebFetch` は `finish` が実行ログから `kind = web` で入れる | `tool`・`kind`・`ref_id`（doc_id、`WebFetch` は URL など）・`sub_ref`（章・ページ・年）・`args_json`・`result_chars`・`is_error` |
 | `forecast_scores` | 実行 × 項目 | 予想・実績（未発表は NULL）・外した理由・会社予想と前年同期の基準線・誤差率・売上高比の誤差 |
 
 VPS の `data/forecast/targets/<id>/` の中身。材料は `pit_mcp.py` が締切で切って返すので、ファイルには置かない。

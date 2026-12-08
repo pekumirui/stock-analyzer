@@ -7,7 +7,8 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
-from datetime import date, datetime
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from string import Template
 
@@ -26,15 +27,42 @@ SSH = ("ssh", "-T", "-o", "BatchMode=yes")
 
 
 WEEKDAYS = "月火水木金土日"
-SOURCES = (
+PIT_SOURCE = (
     "- 提供されたツール（開示の文章 `corpus_search` / `corpus_read`、決算説明資料 `briefing_search` / "
     "`briefing_toc` / `briefing_page`、財務 `financial_statements`・セグメント `segments`・"
     "短信の決算表と会社予想 `earnings_detail`・株式数と分割 `share_actions`、"
     "月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`）\n"
-    "- 会計や業界についての一般的な知識\n\n"
-    "ツールは $today の締切までに公表された情報だけを返します。$today より後の出来事は、仮に知っていても使わないでください。"
-    "ファイルは読めません。"
 )
+WEB_SOURCE = "- Web 検索（`WebSearch`）とページ取得（`WebFetch`）\n"
+KNOWLEDGE = "- 会計や業界についての一般的な知識\n\n"
+UNANNOUNCED = "締切は今（$today）で、この決算はまだ発表されていません。"
+PIT_CUTOFF = "ツールは $today の締切までに公表された情報だけを返します。"
+WEB_TOOLS = forecast_db.WEB_TOOLS
+PIT_PREFIX = f"mcp__{MCP_SERVER}__"
+WEB_PAST = timedelta(minutes=15)
+WEB_FUTURE = timedelta(minutes=5)
+
+
+@dataclass(frozen=True)
+class Condition:
+    pit: bool
+    web: bool
+    sources: str
+
+    @property
+    def allowed_tools(self) -> tuple[str, ...]:
+        return (*((PIT_PREFIX,) if self.pit else ()), *(WEB_TOOLS if self.web else ()))
+
+
+CONDITIONS = {
+    "mcp": Condition(pit=True, web=False, sources=(
+        PIT_SOURCE + KNOWLEDGE + PIT_CUTOFF + "$today より後の出来事は、仮に知っていても使わないでください。ファイルは読めません。"
+    )),
+    "web": Condition(pit=False, web=True, sources=WEB_SOURCE + KNOWLEDGE + UNANNOUNCED + "ファイルは読めません。"),
+    "mcp_web": Condition(pit=True, web=True, sources=(
+        PIT_SOURCE + WEB_SOURCE + KNOWLEDGE + UNANNOUNCED + PIT_CUTOFF + "ファイルは読めません。"
+    )),
+}
 
 
 def _jp_date(d: date, *, weekday: bool = False) -> str:
@@ -51,7 +79,7 @@ def _quarter(fye: str, q: int) -> tuple[date, date]:
     return date(sy, sm, 1), date(ey, em, calendar.monthrange(ey, em)[1])
 
 
-def prompt_for(manifest: dict) -> str:
+def prompt_for(manifest: dict, condition: str) -> str:
     fye = manifest["fiscal_year_end"]
     q = pit.PERIOD_TYPES.index(manifest["period_type"]) + 1
     code4 = manifest["code"][:4] if manifest["code"].endswith("0") else manifest["code"]
@@ -63,7 +91,7 @@ def prompt_for(manifest: dict) -> str:
     kind = "決算短信" if q == 4 else f"第 {q} 四半期の決算短信"
     start, end = _quarter(fye, q)
     return Template((Path(__file__).resolve().parent / "prompt.md").read_text()).substitute(
-        sources=Template(SOURCES).substitute(today=today),
+        sources=Template(CONDITIONS[condition].sources).substitute(today=today),
         today=today,
         lead=f"{manifest['name']}（{profile}）の {fy} の{kind}について、締切（{today}）までに公表された情報だけで予想します。",
         fy=fy,
@@ -79,12 +107,13 @@ def mcp_config(remote: str, run_id: str) -> dict:
     return {"mcpServers": {MCP_SERVER: {"command": SSH[0], "args": [*SSH[1:], remote, "mcp", run_id]}}}
 
 
-def claude_argv(prompt: str, mcp: Path, model: str | None) -> list[str]:
+def claude_argv(prompt: str, condition: Condition, mcp: Path, model: str | None) -> list[str]:
+    allowed = [f"{t}*" if t == PIT_PREFIX else t for t in condition.allowed_tools]
     cmd = [
         "claude", "-p", prompt,
-        "--tools", "",
-        "--allowedTools", f"mcp__{MCP_SERVER}__*",
-        "--mcp-config", str(mcp),
+        "--tools", ",".join(WEB_TOOLS) if condition.web else "",
+        "--allowedTools", ",".join(allowed),
+        *(["--mcp-config", str(mcp)] if condition.pit else []),
         "--strict-mcp-config",
         "--setting-sources", "",
         "--no-session-persistence",
@@ -254,11 +283,29 @@ def remote(host: str, *words: str, stdin: bytes | None = None) -> str:
     return proc.stdout.decode()
 
 
+def now_jst() -> datetime:
+    return datetime.now(pit.point_in_time.JST).replace(tzinfo=None, second=0, microsecond=0)
+
+
+def web_refusal(target: pit.Target, now: datetime) -> str | None:
+    if target.as_of < now - WEB_PAST or target.as_of > now + WEB_FUTURE:
+        return (f"Web 検索の条件は締切を今にしたときだけ回せる（締切 {target.as_of:%Y-%m-%d %H:%M}、今 {now:%Y-%m-%d %H:%M} JST）。"
+                "過去の締切だと Web に締切より後の情報が残っている。--as-of now で回す")
+    return None
+
+
 def start(args: argparse.Namespace) -> None:
-    manifest = pit.build(target_of(args), Path(args.db), args.root)
+    condition = CONDITIONS[args.condition]
+    target = target_of(args)
+    if condition.web and (refusal := web_refusal(target, now_jst())):
+        raise SystemExit(refusal)
+    manifest = pit.build(target, Path(args.db), args.root)
+    if condition.web and manifest["announced_at"]:
+        raise SystemExit(f"Web 検索の条件はまだ発表されていない決算だけで回せる（{manifest['id']} は {manifest['announced_at']} に発表済み）。"
+                         "Web 検索で実績が見えてしまう")
     con = forecast_db.open_db(args.forecast_db)
     target_id = forecast_db.put_target(con, manifest, forecast_db.pack_sha256(manifest))
-    prompt = prompt_for(manifest)
+    prompt = prompt_for(manifest, args.condition)
     run_id = forecast_db.start_run(con, target_id, condition=args.condition, vendor=args.vendor, model=args.model,
                                    prompt=prompt)
     con.close()
@@ -273,7 +320,8 @@ def finish(args: argparse.Namespace, log_bytes: bytes) -> None:
     runs.mkdir(parents=True, exist_ok=True)
     log = runs / f"{args.run_id}.jsonl"
     log.write_bytes(log_bytes)
-    forecast_db.finish_run(con, args.run_id, log if log_bytes else None, error=args.error)
+    allowed = CONDITIONS[t["condition"]].allowed_tools
+    forecast_db.finish_run(con, args.run_id, log if log_bytes else None, error=args.error, allowed_tools=allowed)
     pit.build(target, Path(args.db), args.root)
     forecast_db.score(con, t["target_id"], json.loads((args.root / target.id / "answer" / "actual.json").read_text()))
     row = con.execute("SELECT status, error, cost_usd, num_turns FROM forecast_runs WHERE run_id = ?", (args.run_id,)).fetchone()
@@ -290,6 +338,8 @@ def _read_denials(path: Path) -> list:
 
 def forecast(host: str, target: pit.Target, args: argparse.Namespace, condition: str) -> str:
     vendor = getattr(args, "vendor", VENDOR)
+    if getattr(args, "as_of", None) == "now":
+        target = replace(target, as_of=now_jst())
     started = json.loads(remote(host, "start", target.code, target.period_type, target.period_end.isoformat(),
                                 target.as_of.isoformat(timespec="minutes"), vendor, condition,
                                 *([args.model] if args.model else [])))
@@ -309,7 +359,7 @@ def forecast(host: str, target: pit.Target, args: argparse.Namespace, condition:
                 else:
                     mcp = work / "mcp.json"
                     mcp.write_text(json.dumps(mcp_config(host, run_id)), encoding="utf-8")
-                    argv = claude_argv(started["prompt"], mcp, args.model)
+                    argv = claude_argv(started["prompt"], CONDITIONS[condition], mcp, args.model)
                 with raw_log.open("wb") as f:
                     subprocess.run(argv, cwd=work, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
                                    timeout=args.timeout, check=False)
@@ -346,7 +396,7 @@ def score(root: Path, ledger: Path) -> int:
 
 def target_of(args: argparse.Namespace) -> pit.Target:
     return pit.Target(args.code if len(args.code) == 5 else f"{args.code}0", args.period_type, args.period_end,
-                      pit.parse_as_of(args.as_of))
+                      now_jst() if args.as_of == "now" else pit.parse_as_of(args.as_of))
 
 
 def main() -> None:
@@ -366,14 +416,14 @@ def main() -> None:
         p.add_argument("--code", required=True)
         p.add_argument("--period-type", required=True, choices=pit.PERIOD_TYPES)
         p.add_argument("--period-end", required=True, type=date.fromisoformat)
-        p.add_argument("--as-of", required=True, help="締切（JST。例 2026-08-13T15:29）")
+        p.add_argument("--as-of", required=True, help="締切（JST。例 2026-08-13T15:29）。run は now も受ける（実行ごとに今の分）")
     for p in (ls, batch):
         p.add_argument("--cutoff-after", required=True, help="これより後に発表された決算（JST）")
         p.add_argument("--until", default=None)
         p.add_argument("--codes", default=None, help="カンマ区切り")
     batch.add_argument("--limit", type=int, default=None)
     st.add_argument("--vendor", required=True)
-    st.add_argument("--condition", default=DEFAULT_CONDITION)
+    st.add_argument("--condition", default=DEFAULT_CONDITION, choices=tuple(CONDITIONS))
     st.add_argument("--model", default=None)
     fin.add_argument("--run-id", required=True)
     fin.add_argument("--error", default=None, help="手元で打ち切ったときの理由")
@@ -382,13 +432,17 @@ def main() -> None:
         p.add_argument("--vendor", default=VENDOR, choices=VENDORS, help="予想を実行するベンダー（claude / gemini）")
         p.add_argument("--model", default=None)
         p.add_argument("--timeout", type=int, default=1800)
-        p.add_argument("--condition", action="append", help=f"条件の名前（forecast_runs.condition）。繰り返せる。既定 {DEFAULT_CONDITION}")
+        p.add_argument("--condition", action="append", choices=tuple(CONDITIONS),
+                       help=f"条件の名前（forecast_runs.condition）。繰り返せる。既定 {DEFAULT_CONDITION}")
         p.add_argument("--repeat", type=int, default=1, help="条件ごとに何回回すか")
     sub.add_parser("score", help="[VPS] --root の下で正解のある決算の実行を採点する（何度流しても同じ）")
     sub.add_parser("report", help="[VPS] モデル・条件・事前修正の有無ごとの誤差の中央値、費用、よく読まれた材料")
     args = ap.parse_args()
 
     if args.cmd in ("run", "batch"):
+        conditions = args.condition or [DEFAULT_CONDITION]
+        if args.vendor == "gemini" and any(CONDITIONS[c].web for c in conditions):
+            raise SystemExit("Gemini（agy）は Web 検索の条件に対応していない。pit 以外のツールを止める作りなので --vendor claude で回す")
         if args.cmd == "run":
             targets = [target_of(args)]
         else:
@@ -397,7 +451,7 @@ def main() -> None:
             targets = [pit.Target(f[1], f[2], date.fromisoformat(f[3]), pit.parse_as_of(f[4]))
                        for f in (line.split("\t") for line in lines if line.strip())][: args.limit]
         for target in targets:
-            for condition in args.condition or [DEFAULT_CONDITION]:
+            for condition in conditions:
                 for _ in range(args.repeat):
                     forecast(args.remote, target, args, condition)
         return
