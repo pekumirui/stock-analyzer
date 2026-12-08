@@ -57,8 +57,9 @@ def test_repo_key_file_is_restricted_to_the_pit_command() -> None:
     live = [ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
     assert live and all(ln.startswith('restrict,command="/home/stock/stock-analyzer/deploy/pit_command.sh" ') for ln in live)
     proc = subprocess.run(
-        ["bash", "-c", f"set -euo pipefail; source {PROD_RO_SH.as_posix()!r}; "
-                       f"PROD_RO_COMMAND=/home/stock/stock-analyzer/deploy/pit_command.sh prod_ro_validate_authorized_keys {KEYS.as_posix()!r}"],
+        ["bash", "-c", (f"set -euo pipefail; source {PROD_RO_SH.as_posix()!r}; "
+                        f"PROD_RO_COMMAND=/home/stock/stock-analyzer/deploy/pit_command.sh "
+                        f"prod_ro_validate_authorized_keys {KEYS.as_posix()!r}")],
         capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     provision = (ROOT / "deploy" / "provision.sh").read_text(encoding="utf-8")
