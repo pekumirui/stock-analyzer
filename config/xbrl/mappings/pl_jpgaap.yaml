@@ -34,7 +34,7 @@
     - { ns: jppfs_cor, name: CostOfSales, priority: 10 }
 - std_item: gross_profit
   elements:
-    # 営業総利益は売上総利益の無い会社だけ。両方ある会社は売上総利益のまま（KAB-735）。
+    # 営業総利益は売上総利益の無い会社だけ。売上に営業総収入を選んだ書類は normalize.py が営業総利益に差し替える（KAB-736）。
     - { ns: jppfs_cor, name: GrossProfit, priority: 10 }
     - { ns: jppfs_cor, name: OperatingGrossProfit, priority: 20 }
 - std_item: sga

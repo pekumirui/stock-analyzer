@@ -20,6 +20,8 @@ THREE_F = [("営業収入合計", "4,568"), ("売上高", "1,721"), ("営業総�
            ("売上総利益", "406"), ("営業総利益", "4,975"), ("営業利益", "120")]
 POPLAR = [("売上高", "5,548"), ("営業収入", "1,130"), ("営業総収入合計", "6,678"), ("売上原価", "4,384"),
           ("営業総利益", "2,294"), ("営業損失", "△892")]
+NO_TOTAL = [("売上高", "1,721"), ("売上原価", "1,314"), ("売上総利益", "406"), ("営業収入", "4,568"),
+            ("営業総利益", "4,975"), ("営業利益", "120")]
 PLAIN = [("売上高", "9,000"), ("売上原価", "6,000"), ("売上総利益", "3,000"), ("営業利益", "500")]
 OPERATING_REVENUE = [("営業収益", "8,000"), ("営業原価", "5,000"), ("営業総利益", "3,000"), ("営業利益", "400")]
 
@@ -39,10 +41,11 @@ def _pl(rows: list[tuple[str, str]]) -> str:
 
 @pytest.mark.parametrize(("no", "rows", "net_sales", "gross_profit"), [
     ("20260731504866", WORKMAN, 51812, 20837),
-    ("20260731504867", THREE_F, 6289, 406),
+    ("20260731504867", THREE_F, 6289, 4975),
     ("20260731504868", POPLAR, 6678, 2294),
     ("20260731504869", PLAIN, 9000, 3000),
     ("20260731504870", OPERATING_REVENUE, 8000, 3000),
+    ("20260731504871", NO_TOTAL, 1721, 406),
 ])
 def test_pdf_net_sales_is_the_gross_operating_revenue_total_like_the_xbrl(no, rows, net_sales, gross_profit) -> None:
     db = SessionLocal()
@@ -62,12 +65,14 @@ def test_pdf_net_sales_is_the_gross_operating_revenue_total_like_the_xbrl(no, ro
         db.close()
 
 
-@pytest.mark.parametrize(("doc_id", "with_gross_profit", "gross_profit"), [
-    ("gor-ogp-7564", False, 36240),
-    ("gor-gp-7544", True, 10967),
+@pytest.mark.parametrize(("doc_id", "with_gross_profit", "with_total", "net_sales", "gross_profit"), [
+    ("gor-ogp-7564", False, True, 93216, 36240),
+    ("gor-gp-7544", True, True, 93216, 36240),
+    ("ns-gp-8028", True, False, 67941, 10967),
+    ("ns-ogp-9201", False, False, 67941, 36240),
 ])
-def test_xbrl_operating_gross_profit_fills_gross_profit_only_without_gross_profit(
-    tmp: Path, doc_id: str, with_gross_profit: bool, gross_profit: int,
+def test_xbrl_gross_profit_is_operating_gross_profit_when_sales_is_gross_operating_revenue(
+    tmp: Path, doc_id: str, with_gross_profit: bool, with_total: bool, net_sales: int, gross_profit: int,
 ) -> None:
     init_db()
     db = SessionLocal()
@@ -81,11 +86,12 @@ def test_xbrl_operating_gross_profit_fills_gross_profit_only_without_gross_profi
         facts = [
             ("jppfs_cor", "NetSales", duration, "JPY", "6", "67941", "-6"),
             ("jppfs_cor", "OperatingRevenue2", duration, "JPY", "6", "25274", "-6"),
-            ("jppfs_cor", "GrossOperatingRevenue", duration, "JPY", "6", "93216", "-6"),
             ("jppfs_cor", "CostOfSales", duration, "JPY", "6", "56974", "-6"),
             ("jppfs_cor", "OperatingGrossProfit", duration, "JPY", "6", "36240", "-6"),
             ("jppfs_cor", "Assets", "CurrentYearInstant_NonConsolidatedMember", "JPY", "6", "1", "-6"),
         ]
+        if with_total:
+            facts.append(("jppfs_cor", "GrossOperatingRevenue", duration, "JPY", "6", "93216", "-6"))
         if with_gross_profit:
             facts.append(("jppfs_cor", "GrossProfit", duration, "JPY", "6", "10967", "-6"))
         filing = parse_and_normalize(
@@ -93,7 +99,7 @@ def test_xbrl_operating_gross_profit_fills_gross_profit_only_without_gross_profi
             title="2027年3月期 第2四半期（中間期）決算短信〔日本基準〕（非連結）",
             html=build_ixbrl(facts=facts, contexts=ctx),
         )
-        assert Decimal(str(_one(db, filing.id, "net_sales", value_kind="actual").value)) == 93216 * MILLION
+        assert Decimal(str(_one(db, filing.id, "net_sales", value_kind="actual").value)) == net_sales * MILLION
         assert Decimal(str(_one(db, filing.id, "gross_profit", value_kind="actual").value)) == gross_profit * MILLION
     finally:
         db.close()
