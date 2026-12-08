@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import calendar
 import json
+import re
 import shutil
 import subprocess  # nosec B404
 import sys
@@ -127,11 +128,9 @@ def claude_argv(prompt: str, condition: Condition, mcp: Path, model: str | None,
     return cmd + (["--model", model] if model else [])
 
 
-def drop_session(session: str, projects: Path | None = None) -> None:
-    for p in (projects or Path.home() / ".claude" / "projects").glob(f"*/{session}*"):
-        shutil.rmtree(p) if p.is_dir() else p.unlink()
-        if not any(p.parent.iterdir()):
-            p.parent.rmdir()
+def drop_session(work: Path, projects: Path | None = None) -> None:
+    shutil.rmtree((projects or Path.home() / ".claude" / "projects") / re.sub(r"[^A-Za-z0-9]", "-", str(work)),
+                  ignore_errors=True)
 
 
 def agy_binary() -> str:
@@ -385,7 +384,7 @@ def forecast(host: str, target: pit.Target, args: argparse.Namespace, condition:
             except subprocess.TimeoutExpired:
                 error = "timeout"
             finally:
-                drop_session(session)
+                drop_session(work)
             raw_bytes = raw_log.read_bytes() if raw_log.is_file() else b""
             log_bytes = (agy_stream_to_claude_jsonl(raw_bytes, args.model, _read_denials(denials_path))
                          if vendor == "gemini" and raw_bytes else raw_bytes)

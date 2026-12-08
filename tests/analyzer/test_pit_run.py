@@ -306,7 +306,8 @@ LOG = Path(__file__).parent / "fixtures" / "forecast_claude_stream.jsonl"
 def test_an_unreadable_json_is_sent_back_once_in_the_same_session(monkeypatch, first: str, retried: bool) -> None:
     calls: list[list[str]] = []
     finished: list[bytes] = []
-    dropped: list[str] = []
+    dropped: list[Path] = []
+    cwds: list[Path] = []
 
     def fake_remote(host: str, *words: str, stdin: bytes | None = None) -> str:
         if words[0] == "start":
@@ -314,8 +315,9 @@ def test_an_unreadable_json_is_sent_back_once_in_the_same_session(monkeypatch, f
         finished.append(stdin)
         return "finished"
 
-    def fake_run(argv, *, stdout, **_kw):
+    def fake_run(argv, *, stdout, cwd, **_kw):
         calls.append(argv)
+        cwds.append(cwd)
         stdout.write((first if len(calls) == 1 else LOG.read_text()).encode())
 
     monkeypatch.setattr(pit_run, "remote", fake_remote)
@@ -325,7 +327,7 @@ def test_an_unreadable_json_is_sent_back_once_in_the_same_session(monkeypatch, f
     pit_run.forecast("stock-vps-pit", target, Namespace(vendor="claude", model="sonnet", timeout=30), "mcp")
 
     session = calls[0][calls[0].index("--session-id") + 1]
-    assert len(calls) == (2 if retried else 1) and dropped == [session]
+    assert len(calls) == (2 if retried else 1) and dropped == cwds[:1] and set(cwds) == {cwds[0]}
     if retried:
         assert calls[1][calls[1].index("--resume") + 1] == session
         assert "JSON の文法の誤り" in calls[1][2] and "予想して" not in calls[1][2]
@@ -333,15 +335,15 @@ def test_an_unreadable_json_is_sent_back_once_in_the_same_session(monkeypatch, f
     assert finished == [(first + (LOG.read_text() if retried else "")).encode()]
 
 
-def test_drop_session_removes_only_that_session(tmp_path: Path) -> None:
-    mine = tmp_path / "-tmp-pit-abc"
-    mine.mkdir()
+def test_drop_session_removes_only_the_work_dirs_project(tmp_path: Path) -> None:
+    mine = tmp_path / "-tmp-pit-ab-c1"
+    (mine / "memory").mkdir(parents=True)
     (mine / "s1.jsonl").write_text("{}")
-    (mine / "s1").mkdir()
     other = tmp_path / "-home-me"
     other.mkdir()
     (other / "s2.jsonl").write_text("{}")
-    pit_run.drop_session("s1", tmp_path)
+    pit_run.drop_session(Path("/tmp/pit-ab_c1"), tmp_path)
+    pit_run.drop_session(Path("/tmp/pit-gone"), tmp_path)
     assert not mine.exists() and (other / "s2.jsonl").is_file()
 
 

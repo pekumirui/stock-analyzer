@@ -247,7 +247,6 @@ def parse_run(path: Path) -> dict:
 
 
 def json_problem(path: Path) -> str | None:
-    """予想を書き終えたのに JSON が読めないときだけ、その理由を返す。止まった・エラーの実行は None。"""
     r = parse_run(path)
     if not r["has_result"] or r["is_error"] or r["forecast"]:
         return None
