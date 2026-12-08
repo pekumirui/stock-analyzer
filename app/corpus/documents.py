@@ -27,7 +27,7 @@ def _corpus_doc_ids(engine: Engine) -> dict[Source, list[str]]:
     out: dict[Source, list[str]] = {Source.EDINET: [], Source.TDNET: []}
     with engine.connect() as conn:
         for src, doc_id in conn.execute(q):
-            out[Source(src)].append(doc_id)
+            out.setdefault(Source(src), []).append(doc_id)
     for ids in out.values():
         ids.sort()
     return out
