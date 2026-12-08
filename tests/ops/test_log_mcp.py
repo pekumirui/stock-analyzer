@@ -3058,3 +3058,26 @@ def test_monthly_publication_tools() -> None:
             os.environ.pop("MCP_APP_HTTP", None)
         else:
             os.environ["MCP_APP_HTTP"] = prev_http
+
+
+def test_db_query_reads_the_forecast_ledger_only_when_asked(tmp_path: Path, monkeypatch) -> None:
+    import sqlite3
+
+    monkeypatch.setenv("MCP_APP_DIR", str(tmp_path))
+    monkeypatch.setenv("MCP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    sqlite3.connect(tmp_path / "stock.db").executescript("CREATE TABLE stocks (code TEXT); INSERT INTO stocks VALUES ('72030');")
+    (tmp_path / "data" / "forecast").mkdir(parents=True)
+    ledger = sqlite3.connect(tmp_path / "data" / "forecast" / "forecasts.db")
+    ledger.executescript("PRAGMA journal_mode = WAL; CREATE TABLE forecast_runs (run_id TEXT); INSERT INTO forecast_runs VALUES ('r1');")
+
+    rows = json.loads(m.tool_db_query({"sql": "SELECT run_id FROM forecast_runs", "db": "forecasts"}))["rows"]
+    assert rows == [["r1"]]
+    assert json.loads(m.tool_db_query({"sql": "SELECT code FROM stocks"}))["rows"] == [["72030"]]
+    assert "forecast_runs" in m.tool_db_schema({"db": "forecasts"})
+    for sql in ("INSERT INTO forecast_runs VALUES ('r2')", "DELETE FROM forecast_runs"):
+        _, is_error = m.call_tool("db_query", {"sql": sql, "db": "forecasts"})
+        assert is_error
+    text, is_error = m.call_tool("db_query", {"sql": "SELECT 1", "db": "../stock"})
+    assert is_error and "db must be one of" in text
+    ledger.close()

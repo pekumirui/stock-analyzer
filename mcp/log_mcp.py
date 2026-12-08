@@ -656,6 +656,9 @@ def tool_nginx_logs(args: dict[str, Any]) -> str:
             f"\n\n=== {NGINX_ACCESS_LOG} (rt=nginx 全体 / urt=uvicorn、秒) ===\n{redact_url(access_out)}")
 
 
+DB_NAMES = ("stock", "forecasts")
+
+
 def db_file() -> Path:
     raw = (os.environ.get("DATABASE_URL") or "").strip()
     if raw.startswith("sqlite:///"):
@@ -663,8 +666,19 @@ def db_file() -> Path:
     return app_dir() / "stock.db"
 
 
-def open_db() -> sqlite3.Connection:
-    path = db_file()
+def forecasts_db_file() -> Path:
+    return fs_tools.data_dir() / "forecast" / "forecasts.db"
+
+
+def parse_db_name(raw: Any) -> str:
+    name = str(raw or "stock").strip()
+    if name not in DB_NAMES:
+        raise ValueError(f"db must be one of {', '.join(DB_NAMES)}")
+    return name
+
+
+def open_db(name: str = "stock") -> sqlite3.Connection:
+    path = db_file() if name == "stock" else forecasts_db_file()
     if not path.is_file():
         raise ValueError(f"missing {path}")
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=8)
@@ -1331,7 +1345,7 @@ def tool_db_query(args: dict[str, Any]) -> str:
     limit = fs_tools.clamp_int(
         args.get("limit"), DB_QUERY_DEFAULT_LIMIT, 1, DB_QUERY_MAX_LIMIT, "limit",
     )
-    conn = open_db()
+    conn = open_db(parse_db_name(args.get("db")))
     budget = _QueryBudget()
     started = time.monotonic()
     row_count = 0
@@ -1390,7 +1404,7 @@ def tool_db_schema(args: dict[str, Any]) -> str:
         for name in wanted:
             if _denied_table(name):
                 raise ValueError(f"table {name!r} is not readable")
-    conn = open_db()
+    conn = open_db(parse_db_name(args.get("db")))
     budget = _QueryBudget()
     try:
         _prepare_query_conn(conn, budget)
@@ -2707,11 +2721,13 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "db_query": (
         (
             "stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN 可）。書き込み・複数文は拒否。"
-            f"{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。"
+            f"{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。db=forecasts で決算予想の台帳を読む。"
         ),
         {
             "type": "object",
             "properties": {
+                "db": {"type": "string", "enum": ["stock", "forecasts"],
+                       "description": "stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db）"},
                 "sql": {"type": "string", "description": "SELECT / WITH 1 文。EXPLAIN 前置可"},
                 "params": {"description": "? なら配列、:name ならオブジェクト"},
                 "limit": {"type": "integer", "description": "最大行数 1-2000、既定 200"},
@@ -2723,11 +2739,13 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "db_schema": (
         (
             "stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。"
-            "sqlite_* と秘密表は出さない。tables で対象を絞る。"
+            "sqlite_* と秘密表は出さない。tables で対象を絞る。db=forecasts で決算予想の台帳。"
         ),
         {
             "type": "object",
             "properties": {
+                "db": {"type": "string", "enum": ["stock", "forecasts"],
+                       "description": "stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db）"},
                 "tables": {
                     "type": "array",
                     "items": {"type": "string"},

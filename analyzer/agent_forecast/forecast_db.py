@@ -21,6 +21,7 @@ LABELS = {"net_sales": "売上高", "gross_profit": "粗利", "sga": "販管費"
 KINDS = ("financials", "monthly", "corpus", "briefing", "other")
 RATIONALE_KEYS = ("rationale", "key_assumptions", "risks", "confidence")
 ANSWER_KEYS = ("announced_at",)
+ALLOWED_TOOLS = "mcp__pit__"
 JST = timezone(timedelta(hours=9))
 STAMP = "%Y-%m-%d %H:%M:%S"
 
@@ -149,15 +150,37 @@ def start_run(con: sqlite3.Connection, target_id: str, *, condition: str, vendor
     return run_id
 
 
-def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error: str | None = None) -> None:
+def running_as_of(con: sqlite3.Connection, run_id: str) -> str:
+    row = con.execute(
+        "SELECT t.as_of FROM forecast_runs r JOIN forecast_targets t USING (target_id) WHERE r.run_id = ? AND r.status = 'running'",
+        (run_id,),
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"running の実行 {run_id} が無い")
+    return row[0]
+
+
+def run_target(con: sqlite3.Connection, run_id: str) -> sqlite3.Row:
+    row = con.execute(
+        "SELECT t.* FROM forecast_runs r JOIN forecast_targets t USING (target_id) WHERE r.run_id = ?", (run_id,),
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"forecast_runs に {run_id} が無い")
+    return row
+
+
+def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error: str | None = None,
+               allowed_tools: str = ALLOWED_TOOLS) -> None:
     if log is None or not log.is_file():
         with _write(con):
             _finish(con, run_id, {"status": "failed", "error": error or "実行ログが無い", "finished_at": _now()})
         return
     r = parse_run(log)
     fc = r["forecast"]
+    outside = [name for name in r["tool_names"] if not name.startswith(allowed_tools)]
     reason = error or (
-        "result イベントが無い（途中で止まった）" if not r["has_result"]
+        f"{allowed_tools}* 以外のツールを呼んだ: {', '.join(outside)}" if outside
+        else "result イベントが無い（途中で止まった）" if not r["has_result"]
         else "result が is_error" if r["is_error"]
         else "予想の JSON が無い" if not isinstance(fc.get("forecast"), dict)
         else None

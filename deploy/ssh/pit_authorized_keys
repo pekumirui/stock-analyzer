@@ -1,0 +1,1 @@
+restrict,command="/home/stock/stock-analyzer/deploy/pit_command.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB3GByGEzewPz63heVBYWRjwb3K39TjTEZPkklLGSu28 azure-vm-pit

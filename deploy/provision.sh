@@ -214,6 +214,9 @@ source "$APP_DIR/deploy/prod_ro.sh"
 if ! prod_ro_apply; then
   echo "prod_ro: apply failed (read-only key not installed; app deploy continues)" >&2
 fi
+if ! pit_apply; then
+  echo "pit: apply failed (forecast ledger key not installed; app deploy continues)" >&2
+fi
 
 if write_if_changed /etc/systemd/system/stock-analyzer.service 644 < "$APP_DIR/deploy/stock-analyzer.service"; then
   systemctl daemon-reload
