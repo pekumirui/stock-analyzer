@@ -41,6 +41,7 @@ POLICIES: dict[str, ArgPolicy] = {
     "financial_statements": ArgPolicy("financials", ("code",), ("statement", "periods", "consolidated")),
     "segments": ArgPolicy("financials", ("code",), ("period_end", "years")),
     "earnings_detail": ArgPolicy("financials", ("code",), ("disclosure_no", "years")),
+    "share_actions": ArgPolicy("financials", ("code",)),
     "monthly_list": ArgPolicy("monthly"),
     "monthly_get": ArgPolicy("monthly", ("code",), ("year",)),
     "fx_rate": ArgPolicy("other", ("pair", "base"), ("date",), dates=("date",)),

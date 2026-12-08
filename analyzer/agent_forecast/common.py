@@ -3,7 +3,7 @@ from __future__ import annotations
 import calendar
 import json
 import subprocess
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from string import Template
 
@@ -23,7 +23,8 @@ SOURCES = {
     "mcp": (
         "- 提供されたツール（開示の文章 `corpus_search` / `corpus_read`、決算説明資料 `briefing_search` / "
         "`briefing_toc` / `briefing_page`、財務 `financial_statements`・セグメント `segments`・"
-        "短信の決算表と会社予想 `earnings_detail`、月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`）\n"
+        "短信の決算表と会社予想 `earnings_detail`・株式数と分割 `share_actions`、"
+        "月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`）\n"
         "- 会計や業界についての一般的な知識\n\n"
         "ツールは $today の締切までに公表された情報だけを返します。$today より後の出来事は、仮に知っていても使わないでください。"
         "ファイルは読めません。"
@@ -105,6 +106,11 @@ def jp_date(iso: str, *, weekday: bool = False) -> str:
     return f"{s}（{WEEKDAYS[d.weekday()]}）" if weekday else s
 
 
+def jp_moment(iso: str) -> str:
+    dt = datetime.fromisoformat(iso)
+    return f"{jp_date(dt.date().isoformat(), weekday=True)} {dt:%H:%M}"
+
+
 def target_label(t: dict) -> str:
     fye, q = t["target"]["fiscal_year_end"], t["target"]["quarter"]
     s, e = date.fromisoformat(quarter_start(fye, q)), date.fromisoformat(quarter_end(fye, q))
@@ -117,15 +123,17 @@ def render_prompt(t: dict, sources: str = "files") -> str:
     notes = "売上総利益 − 販管費 = 営業利益 になるようにしてください。"
     if t.get("cost_reclass"):
         notes += t["cost_reclass"]["note"]
-    today = jp_date(t["cutoff"], weekday=True)
+    today = jp_moment(t["as_of"]) if t.get("as_of") else jp_date(t["cutoff"], weekday=True)
+    fy = fy_label(fye).replace("年", " 年 ").replace("月期", " 月期")
+    if t.get("announce"):
+        lead = f"{t['name']}（{t['profile']}）は、{jp_date(t['announce'])} に {fy} の{kind}を発表します。"
+    else:
+        lead = f"{t['name']}（{t['profile']}）の {fy} の{kind}について、締切（{today}）までに公表された情報だけで予想します。"
     return Template((HERE / "prompt.md").read_text()).substitute(
         sources=Template(SOURCES[sources]).substitute(today=today),
         today=today,
-        name=t["name"],
-        profile=t["profile"],
-        announce=jp_date(t["announce"]),
-        fy=fy_label(fye).replace("年", " 年 ").replace("月期", " 月期"),
-        kind=kind,
+        lead=lead,
+        fy=fy,
         q=q,
         q_start=jp_date(quarter_start(fye, q)),
         q_end=jp_date(quarter_end(fye, q)),

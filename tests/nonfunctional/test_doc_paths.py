@@ -5,8 +5,8 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCOPE = (".cursor/skills", ".claude/skills", ".claude/memory", "analyzer", "README.md", "AGENTS.md", "*/AGENTS.md", "docs", "deploy/README.md", "data/xbrl_golden/README.md")
-TOP = ("app/", "jobs/", "tools/", "static/", "docs/", "tests/", "config/", "deploy/", "analyzer/", "mcp/", ".cursor/", ".claude/", ".github/")
+SCOPE = (".cursor/skills", ".claude/skills", ".agents/skills", ".claude/memory", "analyzer", "README.md", "AGENTS.md", "*/AGENTS.md", "docs", "deploy/README.md", "data/xbrl_golden/README.md")
+TOP = ("app/", "jobs/", "tools/", "static/", "docs/", "tests/", "config/", "deploy/", "analyzer/", "mcp/", ".cursor/", ".claude/", ".agents/", ".github/")
 PLACEHOLDER = set("<>*{}$")
 TICK = re.compile(r"`([^`\s]+)`")
 LINK = re.compile(r"\]\(([^)\s]+)\)")

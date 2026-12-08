@@ -94,6 +94,7 @@ def parse_run(path: Path) -> dict:
         "model": ",".join(models),
         "forecast": forecast,
         "usage": {k: u.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")},
+        "reasoning_tokens": u.get("reasoning_tokens") if u.get("reasoning_tokens") is not None else u.get("thinking_tokens"),
         "total_tokens": sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")),
         "cost": round(result.get("total_cost_usd") or 0, 3),
         "turns": result.get("num_turns"),

@@ -193,6 +193,7 @@ def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error:
         "cache_creation_tokens": u["cache_creation_input_tokens"],
         "cache_read_tokens": u["cache_read_input_tokens"],
         "output_tokens": u["output_tokens"],
+        "reasoning_tokens": r["reasoning_tokens"],
         "cost_usd": r["cost_usd"],
         "duration_s": r["duration_s"] if r["has_result"] else None,
         "num_turns": r["turns"],
@@ -274,37 +275,78 @@ def score(con: sqlite3.Connection, target_id: str, actual: dict | None) -> int:
     return len(runs)
 
 
+def _base_err(base: float | None, actual: float | None) -> float | None:
+    if base is None or not actual:
+        return None
+    err = _pct(base, actual)
+    return None if err is None else abs(err)
+
+
 def report(con: sqlite3.Connection) -> str:
-    errors: dict[tuple, list[tuple[float, float | None]]] = defaultdict(list)
+    errors: dict[tuple, list[tuple[float, float | None, float | None, float | None]]] = defaultdict(list)
     for r in con.execute(
-        "SELECT r.model, r.condition, t.has_pre_revision, s.metric, s.error_pct, s.margin_error_pp "
+        "SELECT r.vendor, r.model, r.condition, t.has_pre_revision, s.metric, s.actual_value, "
+        "s.guidance_base, s.prior_year_base, s.error_pct, s.margin_error_pp "
         "FROM forecast_scores s JOIN forecast_runs r USING (run_id) JOIN forecast_targets t USING (target_id) "
         "WHERE r.status = 'done' AND s.actual_value IS NOT NULL AND s.error_pct IS NOT NULL"
     ):
-        errors[(r["model"], r["condition"], r["has_pre_revision"], METRICS.index(r["metric"]))].append(
-            (abs(r["error_pct"]), None if r["margin_error_pp"] is None else abs(r["margin_error_pp"])))
-    lines = ["## 誤差の中央値", "",
-             "誤差率は |予想 − 実績| / |実績| の %、売上高比は利益の |予想 − 実績| / 実績の売上高 の % ポイント。done の実行で実績のある項目だけ。", "",
-             "| モデル | 条件 | 事前修正 | 項目 | 件数 | 誤差率の中央値 | 売上高比の中央値 |", "|---|---|---|---|---|---|---|"]
-    for (model, cond, revised, i), vals in sorted(errors.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
-        margins = [m for _, m in vals if m is not None]
+        key = (str(r["vendor"]), r["model"], r["condition"], r["has_pre_revision"], METRICS.index(r["metric"]))
+        errors[key].append((
+            abs(r["error_pct"]),
+            None if r["margin_error_pp"] is None else abs(r["margin_error_pp"]),
+            _base_err(r["guidance_base"], r["actual_value"]),
+            _base_err(r["prior_year_base"], r["actual_value"]),
+        ))
+    lines = [
+        "## 誤差の中央値", "",
+        "誤差率は |予想 − 実績| / |実績| の %、売上高比は利益の |予想 − 実績| / 実績の売上高 の % ポイント。"
+        "基準線は同じ対象集合での会社予想（引き算）・前年同期の誤差率の中央値。done の実行で実績のある項目だけ。", "",
+        "| ベンダー | モデル | 条件 | 事前修正 | 項目 | 件数 | 誤差率の中央値 | 売上高比の中央値 | 会社予想基準線 | 前年同期基準線 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for (vendor, model, cond, revised, i), vals in sorted(errors.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
+        margins = [m for _, m, _, _ in vals if m is not None]
+        guides = [g for _, _, g, _ in vals if g is not None]
+        priors = [p for _, _, _, p in vals if p is not None]
         margin = f"{round(median(margins), 2)}pt" if margins else "−"
-        lines.append(f"| {model} | {cond} | {'あり' if revised else 'なし'} | {LABELS[METRICS[i]]} | {len(vals)} | "
-                     f"{round(median(p for p, _ in vals), 1)}% | {margin} |")
+        guide = f"{round(median(guides), 1)}%" if guides else "−"
+        prior = f"{round(median(priors), 1)}%" if priors else "−"
+        lines.append(
+            f"| {vendor} | {model} | {cond} | {'あり' if revised else 'なし'} | {LABELS[METRICS[i]]} | {len(vals)} | "
+            f"{round(median(p for p, *_ in vals), 1)}% | {margin} | {guide} | {prior} |"
+        )
 
     costs: dict[tuple, list[float]] = defaultdict(list)
+    tokens: dict[tuple, list[int]] = defaultdict(list)
+    reasoning: dict[tuple, list[int]] = defaultdict(list)
     counts: dict[tuple, dict[str, int]] = defaultdict(lambda: {"done": 0, "failed": 0})
-    for r in con.execute("SELECT model, condition, status, cost_usd FROM forecast_runs WHERE status != 'running'"):
-        key = (str(r["model"]), r["condition"])
+    token_cols = ("input_tokens", "cache_creation_tokens", "cache_read_tokens", "output_tokens")
+    for r in con.execute(
+        "SELECT vendor, model, condition, status, cost_usd, input_tokens, cache_creation_tokens, "
+        "cache_read_tokens, output_tokens, reasoning_tokens FROM forecast_runs WHERE status != 'running'"
+    ):
+        key = (str(r["vendor"]), str(r["model"]), r["condition"])
         counts[key][r["status"]] += 1
         if r["cost_usd"] is not None:
             costs[key].append(r["cost_usd"])
-    lines += ["", "## 費用", "", "失敗した実行も数える。", "",
-              "| モデル | 条件 | done | failed | 費用の合計$ | 費用の中央値$ |", "|---|---|---|---|---|---|"]
+        if any(r[c] is not None for c in token_cols):
+            tokens[key].append(sum(r[c] or 0 for c in token_cols))
+        if r["reasoning_tokens"] is not None:
+            reasoning[key].append(r["reasoning_tokens"])
+    lines += [
+        "", "## 費用", "", "失敗した実行も数える。", "",
+        "| ベンダー | モデル | 条件 | done | failed | 総トークン中央値 | 思考トークン中央値 | 費用の合計$ | 費用の中央値$ |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
     for key in sorted(counts):
         c = costs.get(key, [])
-        lines.append(f"| {key[0]} | {key[1]} | {counts[key]['done']} | {counts[key]['failed']} | "
-                     f"{round(sum(c), 4) if c else '−'} | {round(median(c), 4) if c else '−'} |")
+        tok = tokens.get(key, [])
+        rtok = reasoning.get(key, [])
+        lines.append(
+            f"| {key[0]} | {key[1]} | {key[2]} | {counts[key]['done']} | {counts[key]['failed']} | "
+            f"{f'{round(median(tok)):,}' if tok else '−'} | {f'{round(median(rtok)):,}' if rtok else '−'} | "
+            f"{round(sum(c), 4) if c else '−'} | {round(median(c), 4) if c else '−'} |"
+        )
 
     lines += ["", "## よく読まれた資料の種類", "", "| 種類 | 呼び出し | 実行 |", "|---|---|---|"]
     lines += [f"| {r['kind']} | {r['reads']} | {r['runs']} |" for r in con.execute(

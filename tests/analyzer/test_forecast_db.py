@@ -170,13 +170,13 @@ def test_report_shows_medians_cost_and_read_kinds(tmp_path: Path) -> None:
     fdb.score(con, tid, ACTUAL)
 
     text = fdb.report(con)
-    assert "| claude-sonnet-5-5 | A | なし | 営業利益 | 2 | 20.0% | 2.0pt |" in text
-    assert "| claude-sonnet-5-5 | A | なし | 純利益 | 2 | 10.7% | 0.75pt |" in text
-    assert "| claude-sonnet-5-5 | B | なし | 営業利益 | 1 | 10.0% | 1.0pt |" in text
-    assert "| claude-sonnet-5-5 | A | なし | 売上高 | 2 | 5.0% | − |" in text
+    assert "| claude | claude-sonnet-5-5 | A | なし | 営業利益 | 2 | 20.0% | 2.0pt | − | 10.0% |" in text
+    assert "| claude | claude-sonnet-5-5 | A | なし | 純利益 | 2 | 10.7% | 0.75pt | − | − |" in text
+    assert "| claude | claude-sonnet-5-5 | B | なし | 営業利益 | 1 | 10.0% | 1.0pt | − | 10.0% |" in text
+    assert "| claude | claude-sonnet-5-5 | A | なし | 売上高 | 2 | 5.0% | − | − | 5.0% |" in text
     assert "EPS" not in text.split("## 費用")[0]
-    assert "| claude-sonnet-5-5 | A | 2 | 0 | 0.4269 | 0.2135 |" in text
-    assert "| claude-sonnet-5-5 | B | 1 | 1 | 0.5 | 0.5 |" in text
+    assert "| claude | claude-sonnet-5-5 | A | 2 | 0 | 50,395 | − | 0.4269 | 0.2135 |" in text
+    assert "| claude | claude-sonnet-5-5 | B | 1 | 1 | 50,395 | − | 0.5 | 0.5 |" in text
     assert "| briefing | 4 | 4 |" in text and "| corpus | 4 | 4 |" in text
 
 

@@ -10,7 +10,7 @@ DATE_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 AT_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?)?$'
 NAME_RE='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
 RUN_RE='^[0-9a-f]{32}$'
-USAGE="usage: list CUTOFF_AFTER [CODES] | build CODE PERIOD_TYPE PERIOD_END AS_OF | start CODE PERIOD_TYPE PERIOD_END AS_OF VENDOR CONDITION [MODEL] | mcp RUN_ID | finish RUN_ID [ERROR] | score | report"
+USAGE="usage: list CUTOFF_AFTER [CODES] [UNTIL] | build CODE PERIOD_TYPE PERIOD_END AS_OF | start CODE PERIOD_TYPE PERIOD_END AS_OF VENDOR CONDITION [MODEL] | mcp RUN_ID | finish RUN_ID [ERROR] | score | report"
 
 die() {
   echo "pit: $*" >&2
@@ -40,12 +40,20 @@ target() {
 args=()
 case "$verb" in
   list)
-    ((n == 2 || n == 3)) || die "$USAGE"
+    ((n >= 2 && n <= 4)) || die "$USAGE"
     check cutoff_after "${words[1]}" "$AT_RE"
     args=(list --cutoff-after "${words[1]}")
     if ((n == 3)); then
+      if [[ "${words[2]}" =~ $AT_RE ]]; then
+        args+=(--until "${words[2]}")
+      else
+        check codes "${words[2]}" "$CODES_RE"
+        args+=(--codes "${words[2]}")
+      fi
+    elif ((n == 4)); then
       check codes "${words[2]}" "$CODES_RE"
-      args+=(--codes "${words[2]}")
+      check until "${words[3]}" "$AT_RE"
+      args+=(--codes "${words[2]}" --until "${words[3]}")
     fi
     ;;
   build)
