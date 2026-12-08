@@ -77,7 +77,7 @@ $P run --code 6036 --period-type Q2 --period-end 2026-12-31 --as-of now --vendor
 - 起動時の `--as-of`（VPS では `--run-id` の実行の締切）で締切を固定する。呼び出しごとに引数の `as_of` を締切で上書きし、為替の日付は締切の日までに詰める。モデルに見せるツールの説明と引数から `as_of` は外す
 - 締切は本番のツール側の `as_of`（`app/point_in_time.py` の規則）で切る。締切より後の `doc_id` は、無い `doc_id` と同じエラーになる。まだ読めない `disclosure_no` は、無い番号と同じく締切までの最新の開示に落ちる
 - 本番の `mcp/log_mcp.py` を同じプロセスで呼び、アプリの API は TestClient で読み取り専用の `stock.db` に向ける（ネットワークに出ない）
-- 呼ばれたツールはすべて `forecasts.db` の `forecast_reads` に残る（ツール・引数・材料の種類・参照先・返した字数・エラー）。予想モデルの自己申告（`files_used`）ではない
+- 呼ばれたツールはすべて `forecasts.db` の `forecast_reads` に残る（ツール・引数・材料の種類・参照先・返した字数・エラー）。予想モデルには使った資料を申告させない
 
 ### 台帳（`forecasts.db`、`forecast_db.py`）
 

@@ -76,8 +76,8 @@ def test_conditions_and_repeats_accumulate_with_thinking_tokens_and_reads(tmp_pa
         assert (r["cost_usd"], r["duration_s"], r["num_turns"], r["denials"]) == (0.21345, 84, 3, 1)
         assert r["pack_sha256"] == "pack0" and r["finished_at"] >= r["started_at"]
         rationale = json.loads(r["rationale_json"])
-        assert sorted(rationale) == ["confidence", "key_assumptions", "rationale", "risks"]
-        assert rationale["confidence"] == "中" and rationale["key_assumptions"] == ["9 月も 7・8 月と同じ伸び"]
+        assert sorted(rationale) == ["key_assumptions", "rationale", "risks"]
+        assert rationale["key_assumptions"] == ["9 月も 7・8 月と同じ伸び"]
     prompts = {r["condition"]: r["prompt_sha256"] for r in rows}
     assert prompts["A"] != prompts["B"]
 
@@ -93,6 +93,20 @@ def test_conditions_and_repeats_accumulate_with_thinking_tokens_and_reads(tmp_pa
     preds = dict(con.execute("SELECT metric, pred_value FROM forecast_scores WHERE run_id = ?", (runs[0],)).fetchall())
     assert preds == {"net_sales": 1050, "gross_profit": 420, "sga": 310, "operating_income": 110,
                      "ordinary_income": 112, "net_income": 77.5, "eps": 25.3}
+
+
+def test_a_null_item_is_not_a_prediction_and_the_run_is_still_done(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    run_id = _run(con, tid, "A", _variant(tmp_path, "null.jsonl", r'\"gross_profit\": 420', r'\"gross_profit\": null'))
+
+    assert con.execute("SELECT status FROM forecast_runs WHERE run_id = ?", (run_id,)).fetchone()[0] == "done"
+    preds = dict(con.execute("SELECT metric, pred_value FROM forecast_scores WHERE run_id = ?", (run_id,)).fetchall())
+    assert "gross_profit" not in preds and preds["operating_income"] == 110 and len(preds) == 6
+
+    fdb.score(con, tid, ACTUAL)
+    row = con.execute("SELECT pred_value, actual_value, error_pct, margin_error_pp FROM forecast_scores "
+                      "WHERE run_id = ? AND metric = 'gross_profit'", (run_id,)).fetchone()
+    assert tuple(row) == (None, 400, None, None)
 
 
 def test_target_keeps_as_of_apart_and_pack_hash_tracks_the_target_not_the_answer(tmp_path: Path) -> None:
