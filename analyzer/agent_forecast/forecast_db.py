@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import uuid
 from collections import defaultdict
@@ -10,8 +11,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
-
-from score import _pct, parse_run
 
 DEFAULT_PATH = Path("data/forecast/forecasts.db")
 METRICS = ("net_sales", "gross_profit", "sga", "operating_income", "ordinary_income", "net_income", "eps")
@@ -167,6 +166,53 @@ def run_target(con: sqlite3.Connection, run_id: str) -> sqlite3.Row:
     if row is None:
         raise KeyError(f"forecast_runs に {run_id} が無い")
     return row
+
+
+def _loads(line: str) -> dict | None:
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError:
+        return None
+
+
+def _pct(pred: float | None, actual: float) -> float | None:
+    return round((pred - actual) / abs(actual) * 100, 1) if isinstance(pred, (int, float)) else None
+
+
+def _thinking_tokens(u: dict) -> int | None:
+    for v in (u.get("reasoning_tokens"), u.get("thinking_tokens"), (u.get("output_tokens_details") or {}).get("thinking_tokens")):
+        if v is not None:
+            return v
+    return None
+
+
+def parse_run(path: Path) -> dict:
+    events = [e for line in path.read_text().splitlines() if line.strip().startswith("{") and (e := _loads(line)) is not None]
+    result = next((e for e in events if e.get("type") == "result"), {})
+    blocks = re.findall(r"```json\s*(\{.*?\})\s*```", result.get("result") or "", re.S)
+    forecast: dict = {}
+    for raw in reversed(blocks):
+        obj = _loads(raw)
+        if isinstance(obj, dict) and isinstance(obj.get("forecast"), dict):
+            forecast = obj
+            break
+    content = [c for e in events if e.get("type") == "assistant" for c in e["message"].get("content", [])]
+    u = result.get("usage") or {}
+    init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
+    return {
+        "model": ",".join(sorted(result.get("modelUsage") or {}) or [init.get("model") or "?"]),
+        "forecast": forecast,
+        "usage": {k: u.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")},
+        "reasoning_tokens": _thinking_tokens(u),
+        "turns": result.get("num_turns"),
+        "duration_s": round((result.get("duration_ms") or 0) / 1000),
+        "tool_names": sorted({c["name"] for c in content if c.get("type") == "tool_use"}),
+        "denials": result.get("permission_denials") or [],
+        "thinking": "\n\n".join(c["thinking"] for c in content if c.get("type") == "thinking" and c.get("thinking")),
+        "has_result": bool(result),
+        "is_error": bool(result.get("is_error")),
+        "cost_usd": result.get("total_cost_usd"),
+    }
 
 
 def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error: str | None = None,

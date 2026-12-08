@@ -72,7 +72,7 @@ def test_conditions_and_repeats_accumulate_with_thinking_tokens_and_reads(tmp_pa
         assert r["model"] == "claude-sonnet-5-5" and r["vendor"] == "claude"
         assert r["thinking"] == "まず前年同期の単独を見る。\n\n説明資料の 5 ページに販管費の計画がある。"
         assert (r["input_tokens"], r["cache_creation_tokens"], r["cache_read_tokens"], r["output_tokens"]) == (25, 9000, 41000, 370)
-        assert r["reasoning_tokens"] is None
+        assert r["reasoning_tokens"] == 120
         assert (r["cost_usd"], r["duration_s"], r["num_turns"], r["denials"]) == (0.21345, 84, 3, 1)
         assert r["pack_sha256"] == "pack0" and r["finished_at"] >= r["started_at"]
         rationale = json.loads(r["rationale_json"])
@@ -175,8 +175,8 @@ def test_report_shows_medians_cost_and_read_kinds(tmp_path: Path) -> None:
     assert "| claude | claude-sonnet-5-5 | B | なし | 営業利益 | 1 | 10.0% | 1.0pt | − | 10.0% |" in text
     assert "| claude | claude-sonnet-5-5 | A | なし | 売上高 | 2 | 5.0% | − | − | 5.0% |" in text
     assert "EPS" not in text.split("## 費用")[0]
-    assert "| claude | claude-sonnet-5-5 | A | 2 | 0 | 50,395 | − | 0.4269 | 0.2135 |" in text
-    assert "| claude | claude-sonnet-5-5 | B | 1 | 1 | 50,395 | − | 0.5 | 0.5 |" in text
+    assert "| claude | claude-sonnet-5-5 | A | 2 | 0 | 50,395 | 120 | 0.4269 | 0.2135 |" in text
+    assert "| claude | claude-sonnet-5-5 | B | 1 | 1 | 50,395 | 120 | 0.5 | 0.5 |" in text
     assert "| briefing | 4 | 4 |" in text and "| corpus | 4 | 4 |" in text
 
 

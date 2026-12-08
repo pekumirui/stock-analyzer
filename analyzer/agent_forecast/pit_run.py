@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import shutil
 import subprocess  # nosec B404
@@ -8,10 +9,10 @@ import sys
 import tempfile
 from datetime import date, datetime
 from pathlib import Path
+from string import Template
 
 import forecast_db
 import pit
-from common import render_prompt
 from pit_mcp import POLICIES as PIT_POLICIES
 
 DEFAULT_ROOT = Path("data/forecast/targets")
@@ -24,18 +25,54 @@ AGY_AGENT = "pit-only"
 SSH = ("ssh", "-T", "-o", "BatchMode=yes")
 
 
+WEEKDAYS = "月火水木金土日"
+SOURCES = (
+    "- 提供されたツール（開示の文章 `corpus_search` / `corpus_read`、決算説明資料 `briefing_search` / "
+    "`briefing_toc` / `briefing_page`、財務 `financial_statements`・セグメント `segments`・"
+    "短信の決算表と会社予想 `earnings_detail`・株式数と分割 `share_actions`、"
+    "月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`）\n"
+    "- 会計や業界についての一般的な知識\n\n"
+    "ツールは $today の締切までに公表された情報だけを返します。$today より後の出来事は、仮に知っていても使わないでください。"
+    "ファイルは読めません。"
+)
+
+
+def _jp_date(d: date, *, weekday: bool = False) -> str:
+    s = f"{d.year} 年 {d.month} 月 {d.day} 日"
+    return f"{s}（{WEEKDAYS[d.weekday()]}）" if weekday else s
+
+
+def _quarter(fye: str, q: int) -> tuple[date, date]:
+    y, m = map(int, fye.split("-"))
+    k = y * 12 + m - 12 + 3 * (q - 1)
+    sy, sm = k // 12, k % 12 + 1
+    ek = k + 2
+    ey, em = ek // 12, ek % 12 + 1
+    return date(sy, sm, 1), date(ey, em, calendar.monthrange(ey, em)[1])
+
+
 def prompt_for(manifest: dict) -> str:
     fye = manifest["fiscal_year_end"]
+    q = pit.PERIOD_TYPES.index(manifest["period_type"]) + 1
     code4 = manifest["code"][:4] if manifest["code"].endswith("0") else manifest["code"]
+    profile = f"証券コード {code4}、{'連結' if manifest['consolidated'] else '非連結'}、{int(fye[5:])} 月決算"
     as_of = datetime.fromisoformat(manifest["as_of"])
-    target = {
-        "name": manifest["name"],
-        "profile": f"証券コード {code4}、{'連結' if manifest['consolidated'] else '非連結'}、{int(fye[5:])} 月決算",
-        "cutoff": as_of.date().isoformat(),
-        "as_of": as_of.isoformat(timespec="minutes"),
-        "target": {"fiscal_year_end": fye, "quarter": pit.PERIOD_TYPES.index(manifest["period_type"]) + 1},
-    }
-    return render_prompt(target, sources="mcp")
+    today = f"{_jp_date(as_of.date(), weekday=True)} {as_of:%H:%M}"
+    y, m = map(int, fye.split("-"))
+    fy = f"{y} 年 {m} 月期"
+    kind = "決算短信" if q == 4 else f"第 {q} 四半期の決算短信"
+    start, end = _quarter(fye, q)
+    return Template((Path(__file__).resolve().parent / "prompt.md").read_text()).substitute(
+        sources=Template(SOURCES).substitute(today=today),
+        today=today,
+        lead=f"{manifest['name']}（{profile}）の {fy} の{kind}について、締切（{today}）までに公表された情報だけで予想します。",
+        fy=fy,
+        q=q,
+        q_start=_jp_date(start),
+        q_end=_jp_date(end),
+        notes="売上総利益 − 販管費 = 営業利益 になるようにしてください。",
+        target_label=f"{y}年{m}月期 {q}Q単独（{start.year}/{start.month}/{start.day}〜{end.month}/{end.day}）",
+    )
 
 
 def mcp_config(remote: str, run_id: str) -> dict:

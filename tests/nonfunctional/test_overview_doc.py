@@ -35,7 +35,7 @@ def test_package_of_groups_by_feature_folder_and_boxes_vendor():
     assert modules.package_of("jobs/fx_rates.py") == "jobs"
     assert modules.package_of("jobs/ops/backup_db.py") == "jobs/ops"
     assert modules.package_of("mcp/log_mcp.py") == "mcp"
-    assert modules.package_of("analyzer/agent_forecast/run.py") == "analyzer"
+    assert modules.package_of("analyzer/agent_forecast/pit_run.py") == "analyzer"
 
 
 def test_dependencies_resolve_relative_absolute_and_package_imports(tmp_path):
