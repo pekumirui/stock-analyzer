@@ -99,6 +99,12 @@ SUMMARY_FIRST_CODES = frozenset({"net_sales", "operating_income", "ordinary_inco
 SOURCE_LAYER_PRIMARY = "primary"
 SOURCE_LAYER_SUMMARY = "summary"
 MONTHS_PART = "months"
+OPERATING_GROSS_PROFIT = {
+    ("jppfs_cor", "GrossOperatingRevenue"): ("jppfs_cor", "OperatingGrossProfit"),
+    ("tse-ed-t", "GrossOperatingRevenues"): ("jppfs_cor", "OperatingGrossProfit"),
+    ("pdf-pl", "営業総収入"): ("pdf-pl", "営業総利益"),
+    ("pdf-pl", "営業総収入合計"): ("pdf-pl", "営業総利益"),
+}
 ELEMENT_CHUNK = 900
 CONSOLIDATED_DEI = ("jpdei_cor", "WhetherConsolidatedFinancialStatementsArePreparedDEI")
 
@@ -407,10 +413,23 @@ def _inputs(db: Session, filing: XbrlFiling, book: MappingBook) -> _Inputs:
                    has_no_consolidated_statements(facts, elements))
 
 
+def _element_key(el: XbrlElement) -> tuple[str, str]:
+    return (el.namespace_key or "", el.local_name)
+
+
+def _gross_profit_after_sales(chosen: dict[tuple, tuple], operating_gross: dict[tuple, tuple], given: _Inputs) -> None:
+    for _value, _fact, el, ctx, _pri, klass, target_period, std in list(chosen.values()):
+        gross_el = OPERATING_GROSS_PROFIT.get(_element_key(el)) if std.code == "net_sales" else None
+        for (key, candidate_el), entry in operating_gross.items():
+            if candidate_el == gross_el and key == _chosen_key(entry[7], ctx, klass, target_period, given.consolidated(ctx)):
+                chosen[key] = entry
+
+
 def _choose(filing: XbrlFiling, given: _Inputs) -> list[tuple]:
     chosen: dict[tuple, tuple] = {}
     months: dict[tuple, tuple] = {}
     summary_first: dict[int, list[tuple]] = {}
+    operating_gross: dict[tuple, tuple] = {}
     for fact in given.facts:
         if fact.is_nil or fact.value_num is None:
             continue
@@ -453,6 +472,8 @@ def _choose(filing: XbrlFiling, given: _Inputs) -> list[tuple]:
         if std.sign == "invert":
             value = -value
         key = _chosen_key(std, ctx, klass, target_period, given.consolidated(ctx))
+        if std.code == "gross_profit" and _element_key(el) in OPERATING_GROSS_PROFIT.values():
+            operating_gross.setdefault((key, _element_key(el)), (value, fact, el, ctx, mapping.priority, klass, target_period, std))
         pick = months if mapping.part == MONTHS_PART else chosen
         prev = pick.get(key)
         if prev is None or mapping.priority < prev[4]:
@@ -462,6 +483,7 @@ def _choose(filing: XbrlFiling, given: _Inputs) -> list[tuple]:
     for std_id, cands in summary_first.items():
         cands.sort(key=lambda t: (t[0], t[1]))
         chosen[_legacy_actual_key(given.std_items[std_id])] = cands[0][2:]
+    _gross_profit_after_sales(chosen, operating_gross, given)
     return list(chosen.values())
 
 
