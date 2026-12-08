@@ -180,6 +180,20 @@ def test_report_shows_medians_cost_and_read_kinds(tmp_path: Path) -> None:
     assert "| briefing | 4 | 4 |" in text and "| corpus | 4 | 4 |" in text
 
 
+def test_open_db_lets_an_older_ledger_take_web_reads_and_keeps_its_rows(tmp_path: Path) -> None:
+    path = tmp_path / "forecast" / "forecasts.db"
+    path.parent.mkdir()
+    old = sqlite3.connect(path)
+    old.executescript(fdb.SCHEMA.replace("'web', ", ""))
+    old.close()
+    con, tid = _db(tmp_path)
+    run_id = _run(con, tid, "mcp", log=None)
+    other = fdb.open_db(path)
+    assert fdb.add_read(other, run_id, tool="WebSearch", kind="web", ref_id=None, sub_ref=None,
+                        args={"query": "q"}, result_chars=5, is_error=False) == 4
+    assert [r[0] for r in con.execute("SELECT kind FROM forecast_reads ORDER BY seq")] == ["financials", "briefing", "corpus", "web"]
+
+
 def test_add_read_numbers_reads_in_call_order_across_connections(tmp_path: Path) -> None:
     con, tid = _db(tmp_path)
     other = fdb.open_db(tmp_path / "forecast" / "forecasts.db")

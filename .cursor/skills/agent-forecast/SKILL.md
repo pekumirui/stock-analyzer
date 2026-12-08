@@ -15,7 +15,7 @@ description: >
 人やほかの AI から依頼を受け、対象を決め、予想を回し、台帳を集計して答える。窓口は自分で予想せず、`pit_run.py` で別プロセスの予想モデル（`claude -p` や `agy -p`）を起動して予想させる。
 
 - `pit_run.py` は窓口が自分で流す。予想を Task・Agent・サブエージェントで回さない。サブエージェントは窓口の道具（シェル・ファイル・kabukpi MCP）と文脈を引き継ぐので、締切より後の値や実績が漏れる
-- 予想モデルに渡す道具は pit の MCP 1 つだけ。プロンプトは `start` が返したものをそのまま使い、書き換えない・実績や会話を足さない
+- 予想モデルに渡す道具は条件で決まる（既定 `mcp` は pit の MCP 1 つだけ）。プロンプトは `start` が返したものをそのまま使い、書き換えない・実績や会話を足さない
 - 台帳は `pit_run.py` と `ssh stock-vps-pit` を通してだけ書く。SQL で書き換えない
 - 要るもの: `~/.ssh/config` の `Host stock-vps-pit`（pit 用の鍵）と、使うベンダーの CLI（Claude は `claude`、Gemini は `agy`）。無い環境（クラウドのエージェントなど）では回せないので、止まってそう言う
 
@@ -36,6 +36,17 @@ $P batch --cutoff-after 2026-09-01 --until 2026-12-01 --codes 7564,2780 --vendor
 ```
 
 1 回ごとに `<id> <run_id>: done|failed cost=… turns=…` が出る。`failed` は `error` 列を見て、理由を添えて答える。
+
+## MCP と Web 検索を比べる
+
+まだ発表されていない決算だけで、締切は `--as-of now`、ベンダーは Claude。発表済みの決算や過去の締切は VPS が断る（Web に実績が残っているため）。
+
+```bash
+$P run --code 6036 --period-type Q2 --period-end 2026-12-31 --as-of now --vendor claude --model opus \
+  --condition mcp --condition web --condition mcp_web
+```
+
+発表後に `build` → `score` → `report` で条件ごとの誤差とトークンを並べる。
 
 ## 回す（その他のベンダー）
 

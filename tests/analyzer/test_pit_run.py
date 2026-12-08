@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
 from argparse import Namespace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,7 @@ FILE_TOOLS = ("Read", "Grep", "Glob", "Bash", "Edit", "Write", "WebFetch", "WebS
 def test_claude_sees_no_built_in_tool_and_only_the_pit_mcp_on_the_vps(tmp_path: Path) -> None:
     mcp = tmp_path / "mcp.json"
     mcp.write_text(json.dumps(pit_run.mcp_config("stock-vps-pit", "r1")))
-    argv = pit_run.claude_argv("予想して", mcp, "sonnet")
+    argv = pit_run.claude_argv("予想して", pit_run.CONDITIONS["mcp"], mcp, "sonnet")
     assert argv[argv.index("--tools") + 1] == ""
     assert argv[argv.index("--allowedTools") + 1] == "mcp__pit__*"
     assert argv[argv.index("--mcp-config") + 1] == str(mcp)
@@ -41,6 +42,21 @@ def test_claude_sees_no_built_in_tool_and_only_the_pit_mcp_on_the_vps(tmp_path: 
     servers = json.loads(mcp.read_text())["mcpServers"]
     assert list(servers) == ["pit"]
     assert [servers["pit"]["command"], *servers["pit"]["args"]] == ["ssh", "-T", "-o", "BatchMode=yes", "stock-vps-pit", "mcp", "r1"]
+
+
+@pytest.mark.parametrize(("condition", "tools", "allowed", "has_mcp"), [
+    ("web", "WebSearch,WebFetch", "WebSearch,WebFetch", False),
+    ("mcp_web", "WebSearch,WebFetch", "mcp__pit__*,WebSearch,WebFetch", True),
+])
+def test_web_conditions_add_only_web_search_and_fetch(tmp_path: Path, condition: str, tools: str, allowed: str,
+                                                      has_mcp: bool) -> None:
+    mcp = tmp_path / "mcp.json"
+    argv = pit_run.claude_argv("予想して", pit_run.CONDITIONS[condition], mcp, None)
+    assert argv[argv.index("--tools") + 1] == tools
+    assert argv[argv.index("--allowedTools") + 1] == allowed
+    assert ("--mcp-config" in argv) is has_mcp
+    assert "--strict-mcp-config" in argv and argv[argv.index("--setting-sources") + 1] == ""
+    assert not any(tool in arg for arg in argv[3:] for tool in ("Read", "Grep", "Glob", "Bash", "Edit", "Write"))
 
 
 def _vps(tmp_path: Path) -> Namespace:
@@ -54,8 +70,86 @@ def _fake_build(actual: dict | None):
         base = root / target.id
         (base / "answer").mkdir(parents=True, exist_ok=True)
         (base / "answer" / "actual.json").write_text(json.dumps(actual))
-        return {**MANIFEST, "as_of": target.as_of.isoformat()}
+        return {**MANIFEST, "as_of": target.as_of.isoformat(), "announced_at": actual and actual["announced_at"]}
     return build
+
+
+def _now() -> datetime:
+    return datetime.now(pit_run.pit.point_in_time.JST).replace(tzinfo=None, second=0, microsecond=0)
+
+
+@pytest.mark.parametrize(("as_of", "actual"), [
+    (lambda: _now() - timedelta(hours=1), None),
+    (lambda: _now() + timedelta(minutes=30), None),
+    (_now, ACTUAL),
+])
+def test_vps_refuses_a_web_run_unless_the_target_is_unannounced_and_the_cutoff_is_now(
+        tmp_path: Path, monkeypatch, as_of, actual) -> None:
+    monkeypatch.setattr(pit_run.pit, "build", _fake_build(actual))
+    for condition in ("web", "mcp_web"):
+        with pytest.raises(SystemExit):
+            pit_run.start(Namespace(**{**vars(_vps(tmp_path)), "condition": condition,
+                                       "as_of": as_of().isoformat(timespec="minutes")}))
+    con = forecast_db.open_db(tmp_path / "forecasts.db")
+    assert con.execute("SELECT COUNT(*) FROM forecast_runs").fetchone()[0] == 0
+
+
+def test_vps_starts_a_web_run_on_an_unannounced_target_with_cutoff_now(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(pit_run.pit, "build", _fake_build(None))
+    pit_run.start(Namespace(**{**vars(_vps(tmp_path)), "condition": "web", "as_of": "now"}))
+    started = json.loads(capsys.readouterr().out)
+    assert "WebSearch" in started["prompt"] and "corpus_read" not in started["prompt"]
+    con = forecast_db.open_db(tmp_path / "forecasts.db")
+    assert con.execute("SELECT condition, status FROM forecast_runs").fetchone()[:] == ("web", "running")
+
+
+def test_unknown_condition_and_gemini_web_are_refused_before_anything_runs(monkeypatch) -> None:
+    calls: list[tuple] = []
+    monkeypatch.setattr(pit_run, "remote", lambda host, *words, stdin=None: calls.append(words) or "")
+    for argv in (["start", "--code", "6036", "--period-type", "Q1", "--period-end", "2026-09-30", "--as-of", "now",
+                  "--vendor", "claude", "--condition", "no_monthly"],
+                 ["run", "--code", "6036", "--period-type", "Q1", "--period-end", "2026-09-30", "--as-of", "now",
+                  "--vendor", "gemini", "--condition", "mcp", "--condition", "web"]):
+        monkeypatch.setattr(sys, "argv", ["pit_run.py", *argv])
+        with pytest.raises(SystemExit) as exc:
+            pit_run.main()
+        assert exc.value.code != 0
+    assert calls == []
+
+
+def _with_web_calls(tmp_path: Path) -> Path:
+    lines = LOG.read_text().splitlines()
+    calls = [
+        {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "w1", "name": "WebSearch", "input": {"query": "テスト技研 受注"}},
+            {"type": "tool_use", "id": "w2", "name": "WebFetch", "input": {"url": "https://example.com/ir", "prompt": "受注"}}]}},
+        {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "w1", "content": "検索結果 3 件"},
+            {"type": "tool_result", "tool_use_id": "w2", "content": [{"type": "text", "text": "失敗"}], "is_error": True}]}},
+    ]
+    log = tmp_path / "web.jsonl"
+    log.write_text("\n".join([lines[0], *map(json.dumps, calls), *lines[1:]]) + "\n")
+    return log
+
+
+@pytest.mark.parametrize(("condition", "outside"), [("mcp", "WebSearch"), ("web", "mcp__pit__earnings_detail"), ("mcp_web", None)])
+def test_finish_allows_only_the_tools_of_the_condition_the_run_started_with(tmp_path: Path, monkeypatch, capsys,
+                                                                            condition: str, outside: str | None) -> None:
+    args = _vps(tmp_path)
+    con = forecast_db.open_db(args.forecast_db)
+    tid = forecast_db.put_target(con, MANIFEST, forecast_db.pack_sha256(MANIFEST))
+    run_id = forecast_db.start_run(con, tid, condition=condition, vendor="claude", model=None, prompt="p")
+    monkeypatch.setattr(pit_run.pit, "build", _fake_build(None))
+    pit_run.finish(Namespace(**{**vars(args), "run_id": run_id}), _with_web_calls(tmp_path).read_bytes())
+    row = con.execute("SELECT status, error FROM forecast_runs").fetchone()
+    assert row["status"] == ("failed" if outside else "done")
+    assert outside is None and row["error"] is None or outside in row["error"]
+    reads = con.execute("SELECT seq, tool, kind, ref_id, json_extract(args_json, '$.query'), result_chars, is_error "
+                        "FROM forecast_reads ORDER BY seq").fetchall()
+    assert [tuple(r) for r in reads] == [
+        (1, "WebSearch", "web", None, "テスト技研 受注", len("検索結果 3 件"), 0),
+        (2, "WebFetch", "web", "https://example.com/ir", None, len("失敗"), 1),
+    ]
 
 
 def test_vps_start_then_finish_records_the_run_and_scores_once_announced(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -97,14 +191,16 @@ def test_a_run_that_called_anything_but_pit_fails(tmp_path: Path) -> None:
 
 
 def test_mcp_prompt_points_at_the_tools_not_files() -> None:
-    prompt = pit_run.prompt_for(MANIFEST)
+    prompt = pit_run.prompt_for(MANIFEST, "mcp")
+    assert hashlib.sha256(prompt.encode()).hexdigest() == "490cd5eed6c76fd407937ed35af7a60b457e52b6ab4feca94e8747e39900dba3"
+    assert "WebSearch" not in prompt
     assert "corpus_read" in prompt and "earnings_detail" in prompt and "share_actions" in prompt
     assert "README.md" not in prompt and "./data/" not in prompt
     assert "15:29" in prompt
     announced = {**MANIFEST, "as_of": "2026-11-01T09:00:00", "announced_at": "2026-11-13 15:30"}
     pre_announce = {**MANIFEST, "as_of": "2026-11-01T09:00:00", "announced_at": None}
-    assert pit_run.prompt_for(announced) == pit_run.prompt_for(pre_announce)
-    assert "11 月 13 日" not in pit_run.prompt_for(announced)
+    assert pit_run.prompt_for(announced, "mcp") == pit_run.prompt_for(pre_announce, "mcp")
+    assert "11 月 13 日" not in pit_run.prompt_for(announced, "mcp")
 
 
 def test_gemini_workspace_isolates_tools_and_converts_stream_json(tmp_path: Path) -> None:

@@ -17,12 +17,27 @@ METRICS = ("net_sales", "gross_profit", "sga", "operating_income", "ordinary_inc
 MARGIN_METRICS = ("gross_profit", "sga", "operating_income", "ordinary_income", "net_income")
 LABELS = {"net_sales": "売上高", "gross_profit": "粗利", "sga": "販管費", "operating_income": "営業利益",
           "ordinary_income": "経常利益", "net_income": "純利益", "eps": "EPS(円)"}
-KINDS = ("financials", "monthly", "corpus", "briefing", "other")
+KINDS = ("financials", "monthly", "corpus", "briefing", "web", "other")
 RATIONALE_KEYS = ("rationale", "key_assumptions", "risks", "confidence")
 ANSWER_KEYS = ("announced_at",)
-ALLOWED_TOOLS = "mcp__pit__"
+ALLOWED_TOOLS = ("mcp__pit__",)
+WEB_TOOLS = ("WebSearch", "WebFetch")
 JST = timezone(timedelta(hours=9))
 STAMP = "%Y-%m-%d %H:%M:%S"
+
+KIND_CHECK = "CHECK (kind IN (" + ", ".join(f"'{k}'" for k in KINDS) + "))"
+READS = f"""CREATE TABLE IF NOT EXISTS forecast_reads (
+    run_id TEXT NOT NULL REFERENCES forecast_runs(run_id),
+    seq INTEGER NOT NULL,
+    tool TEXT NOT NULL,
+    kind TEXT NOT NULL {KIND_CHECK},
+    ref_id TEXT,
+    sub_ref TEXT,
+    args_json TEXT NOT NULL,
+    result_chars INTEGER,
+    is_error INTEGER NOT NULL,
+    PRIMARY KEY (run_id, seq)
+);"""
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS forecast_targets (
@@ -60,18 +75,7 @@ CREATE TABLE IF NOT EXISTS forecast_runs (
     finished_at TEXT
 );
 CREATE INDEX IF NOT EXISTS forecast_runs_target ON forecast_runs(target_id);
-CREATE TABLE IF NOT EXISTS forecast_reads (
-    run_id TEXT NOT NULL REFERENCES forecast_runs(run_id),
-    seq INTEGER NOT NULL,
-    tool TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ({", ".join(f"'{k}'" for k in KINDS)})),
-    ref_id TEXT,
-    sub_ref TEXT,
-    args_json TEXT NOT NULL,
-    result_chars INTEGER,
-    is_error INTEGER NOT NULL,
-    PRIMARY KEY (run_id, seq)
-);
+{READS}
 CREATE TABLE IF NOT EXISTS forecast_scores (
     run_id TEXT NOT NULL REFERENCES forecast_runs(run_id),
     metric TEXT NOT NULL CHECK (metric IN ({", ".join(f"'{m}'" for m in METRICS)})),
@@ -94,6 +98,12 @@ def open_db(path: Path) -> sqlite3.Connection:
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
+    if KIND_CHECK not in con.execute("SELECT sql FROM sqlite_master WHERE name = 'forecast_reads'").fetchone()[0]:
+        with _write(con):
+            con.execute("ALTER TABLE forecast_reads RENAME TO forecast_reads_old")
+            con.execute(READS)
+            con.execute("INSERT INTO forecast_reads SELECT * FROM forecast_reads_old")
+            con.execute("DROP TABLE forecast_reads_old")
     return con
 
 
@@ -161,7 +171,7 @@ def running_as_of(con: sqlite3.Connection, run_id: str) -> str:
 
 def run_target(con: sqlite3.Connection, run_id: str) -> sqlite3.Row:
     row = con.execute(
-        "SELECT t.* FROM forecast_runs r JOIN forecast_targets t USING (target_id) WHERE r.run_id = ?", (run_id,),
+        "SELECT t.*, r.condition FROM forecast_runs r JOIN forecast_targets t USING (target_id) WHERE r.run_id = ?", (run_id,),
     ).fetchone()
     if row is None:
         raise KeyError(f"forecast_runs に {run_id} が無い")
@@ -186,6 +196,12 @@ def _thinking_tokens(u: dict) -> int | None:
     return None
 
 
+def _chars(content: object) -> int:
+    if isinstance(content, list):
+        return sum(len(c.get("text") or "") for c in content if isinstance(c, dict))
+    return len(content or "") if isinstance(content, str) else 0
+
+
 def parse_run(path: Path) -> dict:
     events = [e for line in path.read_text().splitlines() if line.strip().startswith("{") and (e := _loads(line)) is not None]
     result = next((e for e in events if e.get("type") == "result"), {})
@@ -197,6 +213,9 @@ def parse_run(path: Path) -> dict:
             forecast = obj
             break
     content = [c for e in events if e.get("type") == "assistant" for c in e["message"].get("content", [])]
+    results = {c.get("tool_use_id"): c for e in events if e.get("type") == "user"
+               and isinstance(e["message"].get("content"), list)
+               for c in e["message"]["content"] if c.get("type") == "tool_result"}
     u = result.get("usage") or {}
     init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
     return {
@@ -208,6 +227,8 @@ def parse_run(path: Path) -> dict:
         "duration_s": round((result.get("duration_ms") or 0) / 1000),
         "tool_names": sorted({c["name"] for c in content if c.get("type") == "tool_use"}),
         "denials": result.get("permission_denials") or [],
+        "web_reads": [(c, results.get(c.get("id")) or {}) for c in content
+                      if c.get("type") == "tool_use" and c.get("name") in WEB_TOOLS],
         "thinking": "\n\n".join(c["thinking"] for c in content if c.get("type") == "thinking" and c.get("thinking")),
         "has_result": bool(result),
         "is_error": bool(result.get("is_error")),
@@ -216,7 +237,7 @@ def parse_run(path: Path) -> dict:
 
 
 def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error: str | None = None,
-               allowed_tools: str = ALLOWED_TOOLS) -> None:
+               allowed_tools: tuple[str, ...] = ALLOWED_TOOLS) -> None:
     if log is None or not log.is_file():
         with _write(con):
             _finish(con, run_id, {"status": "failed", "error": error or "実行ログが無い", "finished_at": _now()})
@@ -225,7 +246,7 @@ def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error:
     fc = r["forecast"]
     outside = [name for name in r["tool_names"] if not name.startswith(allowed_tools)]
     reason = error or (
-        f"{allowed_tools}* 以外のツールを呼んだ: {', '.join(outside)}" if outside
+        f"{' / '.join(allowed_tools)} 以外のツールを呼んだ: {', '.join(outside)}" if outside
         else "result イベントが無い（途中で止まった）" if not r["has_result"]
         else "result が is_error" if r["is_error"]
         else "予想の JSON が無い" if not isinstance(fc.get("forecast"), dict)
@@ -253,6 +274,11 @@ def finish_run(con: sqlite3.Connection, run_id: str, log: Path | None, *, error:
     preds = {m: v for m, v in (fc.get("forecast") or {}).items() if m in METRICS and _number(v)}
     with _write(con):
         _finish(con, run_id, cols)
+        con.execute("DELETE FROM forecast_reads WHERE run_id = ? AND kind = 'web'", (run_id,))
+        for use, res in r["web_reads"]:
+            args = use.get("input") or {}
+            _insert_read(con, run_id, tool=use["name"], kind="web", ref_id=args.get("url") if use["name"] == "WebFetch" else None,
+                         sub_ref=None, args=args, result_chars=_chars(res.get("content")), is_error=bool(res.get("is_error")))
         for m, v in preds.items():
             con.execute(
                 "INSERT INTO forecast_scores (run_id, metric, pred_value) VALUES (?, ?, ?) "
@@ -275,12 +301,18 @@ def _number(v: object) -> bool:
 def add_read(con: sqlite3.Connection, run_id: str, *, tool: str, kind: str, ref_id: str | None, sub_ref: str | None,
              args: dict, result_chars: int, is_error: bool) -> int:
     with _write(con):
-        seq = con.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM forecast_reads WHERE run_id = ?", (run_id,)).fetchone()[0]
-        con.execute(
-            "INSERT INTO forecast_reads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (run_id, seq, tool, kind, ref_id, sub_ref, json.dumps(args, ensure_ascii=False, sort_keys=True),
-             result_chars, int(is_error)),
-        )
+        return _insert_read(con, run_id, tool=tool, kind=kind, ref_id=ref_id, sub_ref=sub_ref, args=args,
+                            result_chars=result_chars, is_error=is_error)
+
+
+def _insert_read(con: sqlite3.Connection, run_id: str, *, tool: str, kind: str, ref_id: str | None, sub_ref: str | None,
+                 args: dict, result_chars: int, is_error: bool) -> int:
+    seq = con.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM forecast_reads WHERE run_id = ?", (run_id,)).fetchone()[0]
+    con.execute(
+        "INSERT INTO forecast_reads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (run_id, seq, tool, kind, ref_id, sub_ref, json.dumps(args, ensure_ascii=False, sort_keys=True),
+         result_chars, int(is_error)),
+    )
     return seq
 
 
