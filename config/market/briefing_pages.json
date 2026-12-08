@@ -570,6 +570,12 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9036/ja/announcement/announcement_2.js"
     },
     {
+      "code": "9202",
+      "name": "ＡＮＡホールディングス",
+      "index_url": "https://www.ana.co.jp/group/investors/irdata/supplement/",
+      "link_re": "^解説$"
+    },
+    {
       "code": "9206",
       "name": "スターフライヤー",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9206/ja/announcement/announcement_10.js"

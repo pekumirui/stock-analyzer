@@ -235,6 +235,9 @@ def test_shipped_config_loads() -> None:
     samco = next(issuer for issuer in issuers if issuer.code == "6387")
     assert samco.ignore_cover
     assert sum(issuer.ignore_cover for issuer in issuers) == 1
+    ana = next(issuer for issuer in issuers if issuer.code == "9202")
+    assert ana.index_urls == ("https://www.ana.co.jp/group/investors/irdata/supplement/",)
+    assert ana.link_re == "^解説$"
 
 
 def test_link_text_drops_size_and_format_notes() -> None:
@@ -274,6 +277,54 @@ def test_link_re_takes_texts_without_a_kind_word() -> None:
     assert [link.title for link in links] == [
         "2026年度 プレゼンテーション:2027年3月期 第2四半期 連結決算の概要",
         "2026年度 決算説明会 Q&A",
+    ]
+
+
+def test_ana_table_keeps_kaisetsu_only_when_link_re_asks() -> None:
+    page = """
+    <h2>2027年3月期</h2>
+    <table>
+    <tr>
+    <th>第2四半期<br>決算説明会</th>
+    <td><a href="/ir/2027_2q_setsumei.pdf">決算説明会資料<br>（1,227KB）</a></td>
+    <td><a href="/ir/2027_2q_kaisetsu.pdf">解説<br>（1,209KB）</a></td>
+    <td><a href="/ir/2027_2q_qa.pdf">Q＆A<svg><title>icon</title></svg></a></td>
+    <td><a href="https://www.youtube.com/watch?v=abc">動画</a></td>
+    </tr>
+    <tr>
+    <th>第1四半期<br>決算説明会</th>
+    <td><a href="/ir/2027_1q_setsumei.pdf">決算説明会資料<br>（800KB）</a></td>
+    <td><a href="/ir/2027_1q_kaisetsu.pdf">解説<br>（700KB）</a></td>
+    <td><a href="/ir/2027_1q_qa.pdf">Q＆A</a></td>
+    </tr>
+    <tr>
+    <th>価値創造ロードマップ</th>
+    <td><a href="/ir/roadmap.pdf">価値創造ロードマップ<br>（500KB）</a></td>
+    <td><a href="/ir/roadmap_kaisetsu.pdf">解説<br>（400KB）</a></td>
+    </tr>
+    </table>
+    """
+    base = "https://www.ana.co.jp/group/investors/irdata/supplement/"
+
+    def shown(link_re: str = "") -> list[tuple[str, str]]:
+        links = mod.parse_deck_links(page, base, "92020", link_re)
+        assert len({link.document_id for link in links}) == len(links)
+        return [(link.title, link.url.rsplit("/", 1)[-1]) for link in links]
+
+    decks = [
+        ("2027年3月期 決算説明会資料", "2027_2q_setsumei.pdf"),
+        ("2027年3月期 Q&A", "2027_2q_qa.pdf"),
+        ("2027年3月期 決算説明会資料", "2027_1q_setsumei.pdf"),
+        ("2027年3月期 Q&A", "2027_1q_qa.pdf"),
+    ]
+    notes = [
+        ("2027年3月期 解説", "2027_2q_kaisetsu.pdf"),
+        ("2027年3月期 解説", "2027_1q_kaisetsu.pdf"),
+        ("2027年3月期 解説", "roadmap_kaisetsu.pdf"),
+    ]
+    assert shown() == decks
+    assert shown("^解説$") == [
+        decks[0], notes[0], decks[1], decks[2], notes[1], decks[3], notes[2],
     ]
 
 

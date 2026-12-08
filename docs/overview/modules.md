@@ -142,6 +142,7 @@ flowchart LR
   n9 --> n3
   n9 --> n5
   n10 --> n3
+  n10 --> n5
   n10 --> n6
   n10 --> n7
   n10 --> n8
@@ -200,7 +201,7 @@ flowchart LR
 | `jobs/xbrl` | `app`, `app/edinet`, `app/xbrl`, `jobs`, `vendor` |
 | `mcp` | `app`, `app/corpus`, `app/market`, `app/xbrl` |
 | `tools` |  |
-| `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
+| `tools/briefing` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
 | `tools/corpus` | `app/corpus` |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
