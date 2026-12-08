@@ -351,6 +351,7 @@ def test_http_auth_and_tools() -> None:
         "stock_overview",
         "market_context",
         "segments",
+        "share_actions",
     }
     if names != expect:
         raise SystemExit(f"tools {names} != {expect}")
