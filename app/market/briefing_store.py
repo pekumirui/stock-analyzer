@@ -48,6 +48,7 @@ def record_briefing(
     size: int,
     storage: str = STORAGE_LOCAL,
     saved_at: datetime | None = None,
+    visible_at: str | None = None,
 ) -> None:
     if source not in SOURCES:
         names = ", ".join(sorted(SOURCES))
@@ -72,6 +73,7 @@ def record_briefing(
         "status": STATUS_SAVED,
         "storage": storage,
         "saved_at": when,
+        "visible_at": visible_at,
     }
     db = SessionLocal()
     try:

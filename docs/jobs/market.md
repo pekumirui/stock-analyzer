@@ -76,7 +76,13 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 - 短信の表紙が「決算補足説明資料：無」の会社は、毎時の `--pending` で見に行かない。表紙は無でも IR ページに資料を載せる会社（サムコ 6387）は `"ignore_cover": true` を付け、表紙に関係なく決算のあとに見に行く（KAB-745）
 - `data/briefing` の PDF は毎晩 `jobs/ops/backup_data.py` が OneDrive へ写し、手元にも残す。`BACKUP_OFFSITE_MOVE=1` のときだけ、`backup_data.py` は送らず、`jobs/market/briefing_offsite.py` が銘柄ごとに最新の資料より 1 年以上前のローカルの PDF を OneDrive へ移して置き場を `onedrive` に書き換える（[SQLite バックアップ](../DESIGN_backup.md)）
 - IR BANK は TDnet の予約開示（朝の公開）を 0 時で出し、本当の時刻は題名の末尾の「（8:00）」にある。取込は pubdate が 00:00:00 で題名の末尾に（H:MM）があるとき、その時刻を pubdate にする。題名は変えない。入れ済みの行は `tools/briefing/irbank_pubdate.py` で直す（KAB-733）
-- 時刻の無い公表日（00:00:00）の資料は、`as_of` と比べるときだけその日の 23:59:59 に出たものとみなす（`app/market/briefing_index.py` の `visible_as_of` と `available_at`。KAB-733）。会社のホームページの資料は日付しか分からず、本当に 0 時に出た資料と見分けられない。0 時とみなすと夕方の資料が朝の `as_of` で読めてしまうので、先読みにならない側に倒す。表示する pubdate は変えない
+- 時刻の無い公表日（00:00:00）の資料は、`as_of` と比べるときだけその日の 23:59:59 に出たものとみなす（`app/market/briefing_index.py` の `visible_as_of` と `available_at`。KAB-733）。日付しか書かないページや URL の日付から取った資料は、本当に 0 時に出た資料と見分けられない。0 時とみなすと夕方の資料が朝の `as_of` で読めてしまうので、先読みにならない側に倒す。表示する pubdate は変えない
+- 会社の IR ページの資料の pubdate は、HTML のページなら PDF の中の日時（ModDate・CreationDate）から付く。会社は公開前にファイルを置くことが多く、短信より何時間〜数日早い。サーバーの Last-Modified も同じで使えない。そこで `as_of` と比べるときは `visible_at` を使う（`app/market/briefing_visible.py`。KAB-746）。表示する pubdate は変えない
+  - 下限: pubdate の前後 14 日にあるその会社の短信のうち、近いものの開示時刻。決算の資料は適時開示より先に出ない。pubdate と下限の遅いほうを推定とする
+  - 見つけた時刻（`saved_at`）が推定から 8 日以内なら、見つけた時刻を使う（定期の取込で見つけた資料。必ず実際より後）。8 日を超えるのは過去分の取込なので推定を使う
+  - 取込のときに計算して `briefing_documents.visible_at` に入れ、索引ジョブが `briefings.db` に写す。null の行（TDnet・IR BANK）は pubdate で比べる。入れ済みの行は `tools/briefing/visible_at.py --apply` で入れる
+  - 同じ URL・同じ表題で中身を差し替えられても取り直さない。持っている中身と時刻は最初の版のまま食い違わない。「訂正」を含む表題は `title_decision` が弾くので、訂正版は取り込まれない
+- 毎時の `--pending` は、短信から 7 日のあいだ、資料を見つけたあとも 20 時間に 1 回見に行く。あとから足される質疑応答などを、日曜の全件実行まで待たずに拾う（KAB-746）
 - 資料のページ目次・全文検索の索引（`jobs/market/briefing_index.py`）は `pypdfium2` で差分を取り込み、`stock.db` とは別の `data/corpus/briefings.db` に保存する（LLM 不使用、KAB-730）。文字数が少ない・無いページや大判画像のあるページにフラグを付け、検索漏れになりうる資料を事前判別する
 
 ## PTS・分足

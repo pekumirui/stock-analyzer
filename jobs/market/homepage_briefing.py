@@ -24,6 +24,7 @@ from app.market.briefing_store import (
     has_saved,
     record_briefing,
 )
+from app.market.briefing_visible import tanshin_times, visible_at
 from app.market.briefing_title import is_english_version, is_material_title, spaced_title
 from jobs._r2common import (
     abort_if_disconnected,
@@ -491,12 +492,26 @@ def _has_deck_since(code: str, at: datetime, source: str | None) -> bool:
         db.close()
 
 
+def seen_now() -> datetime:
+    return datetime.now(JST).replace(tzinfo=None)
+
+
+def _tanshin_times(code: str) -> list[datetime]:
+    from app.db import SessionLocal
+
+    db = SessionLocal()
+    try:
+        return tanshin_times(db, code)
+    finally:
+        db.close()
+
+
 def pending_issuers(issuers: list[Issuer], now: datetime, days: int, checked: dict[str, str]) -> list[Issuer]:
     by_code = {jq_lookup_code(issuer.code): issuer for issuer in issuers}
     covers = _latest_covers(set(by_code), now - timedelta(days=days))
     out: list[Issuer] = []
     for code, (at, has, _title) in sorted(covers.items()):
-        if (has is False and not by_code[code].ignore_cover) or _has_deck_since(code, at, SOURCE_HOMEPAGE):
+        if has is False and not by_code[code].ignore_cover:
             continue
         last = checked.get(code, "")
         if last >= _ts(at) and last > _ts(now - RECHECK):
@@ -628,6 +643,7 @@ def fetch_issuer(
             if path.exists():
                 path = path.with_name(f"{path.stem}_{link.document_id[-6:]}.pdf")
             save_pdf(path, data)
+            seen = seen_now()
             record_briefing(
                 source=SOURCE_HOMEPAGE,
                 document_id=link.document_id,
@@ -639,6 +655,8 @@ def fetch_issuer(
                 url=link.url,
                 sha256=digest,
                 size=len(data),
+                saved_at=seen,
+                visible_at=visible_at(pubdate, seen, _tanshin_times(code5)),
             )
             counts.saved += 1
             print(f"saved {path.relative_to(dest)} ({len(data)} bytes)", flush=True)
