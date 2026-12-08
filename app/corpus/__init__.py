@@ -459,7 +459,7 @@ def latest(engine: Engine, source: Source, section: str, *, since: date | None =
 def document(doc_id: str, *, as_of: datetime | None = None, engine: Engine | None = None) -> list[Entry]:
     S = SectionRow
     q = (select(S.id, S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.chars, S.sha256, S.extractor)
-         .where(S.doc_id == doc_id, _latest()).order_by(S.id))
+         .where(S.source.in_([s.value for s in Source]), S.doc_id == doc_id, _latest()).order_by(S.id))
     if as_of is not None:
         q = q.where(visible_sql(S.available_at, _jst_naive(as_of)))
     engine = engine or read_engine()

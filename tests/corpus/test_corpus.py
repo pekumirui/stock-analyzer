@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from app import corpus
 from app.corpus import JST, Document, Source
@@ -188,3 +188,21 @@ def test_prose_drops_tables_scripts_and_footnotes() -> None:
         "<p>(注) 金額は消費税を含まない。</p><p>（注）１．表の注記。</p><p>今後も注視する。</p></body></html>"
     )
     assert prose(html) == "１ 【事業等のリスク】\n為替の影響を受ける。\n今後も注視する。"
+
+
+def test_document_reads_through_the_source_and_doc_id_index(engine) -> None:
+    seen: list[tuple[str, tuple]] = []
+
+    def capture(conn, cursor, statement, params, context, executemany) -> None:
+        seen.append((statement, params))
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        corpus.document("S2", as_of=datetime(2026, 7, 1, tzinfo=JST), engine=engine)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    statement, params = next((s, p) for s, p in seen if "FROM sections" in s)
+    with engine.connect() as conn:
+        plan = [r[-1] for r in conn.exec_driver_sql(f"EXPLAIN QUERY PLAN {statement}", params)]
+    outer = next(p for p in plan if p.startswith(("SCAN sections ", "SEARCH sections ")) or p == "SCAN sections")
+    assert outer.startswith("SEARCH sections") and outer.endswith("sqlite_autoindex_sections_1 (source=? AND doc_id=?)"), plan
