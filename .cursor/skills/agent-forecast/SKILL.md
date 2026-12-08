@@ -1,23 +1,66 @@
 ---
 name: agent-forecast
 description: >
-  stock-analyzer の決算予想エージェント実験（analyzer/agent_forecast）を回す。銘柄×決算期の設定、材料、条件 A〜F の隔離ラン、採点まで。
-  Use when the user invokes /agent-forecast, or asks to run analyzer/agent_forecast, claude -p や Cursor Grok 4.6 の決算予想、
-  月次 PDF vs 月次 API の精度とトークン比較。
-disable-model-invocation: true
+  stock-analyzer の決算予想の窓口。締切時刻までの開示だけで決算を予想させ、本番 VPS の台帳（forecasts.db）に貯め、採点・集計して答える。
+  Use when the user or another AI invokes /agent-forecast, asks to 決算予想を回す・バックテストする・まだ出ていない決算を予想させる,
+  予想の台帳・精度・費用を見る, Gemini / Grok など別のモデルでも同じ決算を予想させたい。
 ---
 
 # agent-forecast
 
-正本は `analyzer/agent_forecast/README.md`。設定ファイル・材料・隔離・`run.py` での Claude の回し方・採点・コミットするものはそちら。ここに無い約束は作らない。このファイルは、`claude -p` が無いとき Cursor の Task で Grok 4.6 を回す手順だけ。
+正本は `analyzer/agent_forecast/README.md`（「締切時刻で切る」）。仕組み・台帳の表・採点の決まりはそちら。ここは窓口の進め方だけ。
+
+## 窓口の役割
+
+人やほかの AI から依頼を受け、対象を決め、予想を回し、台帳を集計して答える。窓口は予想しない。予想するのは `pit_run.py` が起動する別プロセスの予想子。
+
+- `pit_run.py` は窓口が自分で流す。予想子を Task・Agent・サブエージェントで回さない。サブエージェントは窓口の道具（シェル・ファイル・kabukpi MCP）と文脈を引き継ぐので、締切より後の値や実績が漏れる
+- 予想子に渡す道具は pit の MCP 1 つだけ。プロンプトは `start` が返したものをそのまま使い、書き換えない・実績や会話を足さない
+- 台帳は `pit_run.py` と `ssh stock-vps-pit` を通してだけ書く。SQL で書き換えない
+- 要るもの: `~/.ssh/config` の `Host stock-vps-pit`（pit 用の鍵）と `claude` CLI。無い環境（クラウドのエージェントなど）では回せないので、止まってそう言う
 
 ## 最初の行動
 
-1. README を読む
-2. ユーザー入力から銘柄・決算期・ベンダーを決める（例: `/agent-forecast 6036 FY2026Q4 grok`）。足りないものだけ聞く。設定ファイルがあれば材料から、材料があれば回すところから
-3. 条件の指定が無ければ、まず A を 1 回回してから B〜F
+1. 依頼から、銘柄・期（`Q1`〜`Q3` / `FY`）・期末・締切・ベンダー / モデル・回数を決める。足りないものだけ聞く
+2. 対象が決まっていなければ候補を出す: `ssh stock-vps-pit list <この日より後に発表> [<コード,コード>]`。出る `as_of` は発表の 1 分前で、バックテストの締切の既定
+3. モデルの知識の期限より後に発表された決算だけをバックテストに使う。期限が分からないモデルは、結果を答えるときにそう書く
+4. 回す前に、件数 × 回数と目安の費用（Opus で 1 回 $0.3 前後、Sonnet で $0.1 前後）を伝える。10 回を超えるときは OK をもらってから
 
-## Grok 4.6（Cursor Task）
+## 回す（Claude）
+
+```bash
+P="python analyzer/agent_forecast/pit_run.py"
+$P run --code 7564 --period-type Q2 --period-end 2026-09-30 --as-of 2026-11-09T15:29 --model opus
+$P batch --cutoff-after 2026-09-01 --codes 7564,2780 --model sonnet --repeat 2
+```
+
+1 回ごとに `<id> <run_id>: done|failed cost=… turns=…` が出る。`failed` は `error` 列を見て、理由を添えて答える。
+
+## 回す（Claude 以外）
+
+README の「Claude 以外のベンダーで回すとき」の 3 段（`start` → 予想子 → `finish`）。窓口が `start` と `finish` を流し、予想子はそのベンダーの CLI を別プロセスで起動する。
+
+- 予想子の MCP は `ssh -T -o BatchMode=yes stock-vps-pit mcp <run_id>` だけ。シェル・Web・ファイル・ほかの MCP は切る。切れないベンダーでは回さない
+- 実行ログは `claude -p --output-format stream-json` と同じ形の JSONL にして `finish` に送る。`mcp__pit__` 以外のツールを呼んだ実行は `failed` になる
+- `start` の `<vendor>` にベンダー名、`<model>` にモデル名を入れる（集計がモデルごとに分かれる）
+
+## 見る・答える
+
+- まとめ: `ssh stock-vps-pit report`（モデル・条件・事前修正の有無ごとの誤差の中央値、費用、読んだ資料の種類）
+- 発表後に正解を入れ直す: `ssh stock-vps-pit build <code> <期> <期末> <as_of>` のあと `ssh stock-vps-pit score`
+- 個別の行: kabukpi MCP の `db_query` に `db: "forecasts"`（表は `forecast_targets` / `forecast_runs` / `forecast_reads` / `forecast_scores`）
+
+```sql
+SELECT t.code, t.period_type, t.period_end, r.vendor, r.model, s.metric, s.pred_value, s.actual_value, s.error_pct
+FROM forecast_scores s JOIN forecast_runs r USING (run_id) JOIN forecast_targets t USING (target_id)
+WHERE r.status = 'done' ORDER BY t.code, s.metric, r.model
+```
+
+答えるときは、件数（1 回だけか）、モデル、締切、外れた項目と理由（`excluded_reason`）、会社予想・前年同期の基準線との比較を添える。1 回ずつの差を精度の差と言い切らない。
+
+## 旧方式: 条件 A〜F を Cursor の Grok で回す
+
+材料をファイルで渡す旧方式（`run.py`・`targets/*.json`）は README の「他の銘柄で回す」。`claude -p` が無いとき Cursor の Task で Grok 4.6 を回す手順は次のとおり。台帳には入らない。
 
 プロンプトを `$R/results/prompt.md` に出す（`run.py` も同じファイルを書く）:
 

@@ -1,6 +1,6 @@
 # agent_forecast
 
-Cursor では `/agent-forecast`（`.cursor/skills/agent-forecast/SKILL.md`）。Grok を Cursor の Task で回す手順はそちらにある。
+窓口は `/agent-forecast`（`.cursor/skills/agent-forecast/SKILL.md`、Claude は `.claude/skills/agent-forecast`）。旧方式で Grok を Cursor の Task で回す手順もそちら。
 
 ## 問い
 
