@@ -75,6 +75,7 @@ class IndexedDocumentRow(Base):
     source = Column(String(16), nullable=False)
     code = Column(String(5), nullable=False)
     pubdate = Column(String(32), nullable=False)
+    visible_at = Column(String(19))
     title = Column(Text, nullable=False)
     rel_path = Column(Text, nullable=False)
     storage = Column(String(16), nullable=False)
@@ -148,6 +149,7 @@ class SourceDocument:
     rel_path: str
     storage: str
     sha256: str | None = None
+    visible_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -250,6 +252,9 @@ def open_engine(path: Path | str | None = None) -> Engine:
     event.listen(engine, "connect", apply_sqlite_pragmas)
     Base.metadata.create_all(engine)
     with engine.begin() as conn:
+        have = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(documents)")}
+        if "visible_at" not in have:
+            conn.exec_driver_sql("ALTER TABLE documents ADD COLUMN visible_at VARCHAR(19)")
         for ddl in FTS_DDL:
             conn.exec_driver_sql(ddl)
     return engine
@@ -290,6 +295,10 @@ def available_at(raw: str | None) -> str:
 
 def visible_as_of(pubdate: ColumnElement, as_of: datetime | str) -> ColumnElement:
     return visible_sql(pubdate, parse_as_of(format_as_of(as_of)))
+
+
+def _seen(D: type[IndexedDocumentRow]) -> ColumnElement:
+    return func.coalesce(D.visible_at, D.pubdate)
 
 
 def format_as_of(value: datetime | str) -> str:
@@ -490,6 +499,7 @@ def store_document(
         "source": doc.source,
         "code": doc.code,
         "pubdate": pubdate,
+        "visible_at": doc.visible_at,
         "title": doc.title,
         "rel_path": doc.rel_path,
         "storage": doc.storage or STORAGE_LOCAL,
@@ -568,6 +578,7 @@ def pending_documents(
         BriefingDocument.rel_path,
         BriefingDocument.storage,
         BriefingDocument.sha256,
+        BriefingDocument.visible_at,
     ).where(BriefingDocument.status == "saved", BriefingDocument.rel_path != "")
     if codes:
         q = q.where(BriefingDocument.code.in_(list(codes)))
@@ -587,6 +598,7 @@ def pending_documents(
                 rel_path=r.rel_path,
                 storage=r.storage or STORAGE_LOCAL,
                 sha256=r.sha256,
+                visible_at=r.visible_at,
             )
     out: list[SourceDocument] = []
     for doc in sorted(best.values(), key=lambda d: (d.pubdate, d.document_id), reverse=True):
@@ -598,6 +610,29 @@ def pending_documents(
         if limit and len(out) >= limit:
             break
     return out
+
+
+def visible_map(db: Session) -> dict[str, str | None]:
+    q = select(BriefingDocument.document_id, BriefingDocument.source, BriefingDocument.visible_at).where(
+        BriefingDocument.status == "saved", BriefingDocument.rel_path != ""
+    )
+    best: dict[str, tuple[int, str | None]] = {}
+    for r in db.execute(q):
+        rank = source_rank(r.source)
+        if r.document_id not in best or rank < best[r.document_id][0]:
+            best[r.document_id] = (rank, r.visible_at)
+    return {doc_id: at for doc_id, (_rank, at) in best.items()}
+
+
+def sync_visible(engine: Engine, visible: Mapping[str, str | None]) -> int:
+    D = IndexedDocumentRow
+    with engine.connect() as conn:
+        have = {r.document_id: r.visible_at for r in conn.execute(select(D.document_id, D.visible_at))}
+    changed = [(doc_id, visible[doc_id]) for doc_id, at in have.items() if doc_id in visible and visible[doc_id] != at]
+    with engine.begin() as conn:
+        for doc_id, at in changed:
+            conn.execute(D.__table__.update().where(D.document_id == doc_id).values(visible_at=at))
+    return len(changed)
 
 
 def _to_indexed_doc(row) -> IndexedDocument:
@@ -637,7 +672,7 @@ def list_documents(
     if until is not None:
         conds.append(D.pubdate < f"{(until + timedelta(days=1)).isoformat()} 00:00:00")
     if as_of is not None:
-        conds.append(visible_as_of(D.pubdate, as_of))
+        conds.append(visible_as_of(_seen(D), as_of))
     q = select(D).order_by(D.pubdate.desc(), D.document_id.desc())
     if conds:
         q = q.where(and_(*conds))
@@ -657,7 +692,7 @@ def get_document(
     D = IndexedDocumentRow
     conds = [D.document_id == document_id]
     if as_of is not None:
-        conds.append(visible_as_of(D.pubdate, as_of))
+        conds.append(visible_as_of(_seen(D), as_of))
     eng = engine or read_engine()
     with eng.connect() as conn:
         row = conn.execute(select(D).where(and_(*conds))).first()
@@ -693,7 +728,7 @@ def get_toc(
     P = IndexedPageRow
     conds = [P.document_id == document_id, D.document_id == P.document_id]
     if as_of is not None:
-        conds.append(visible_as_of(D.pubdate, as_of))
+        conds.append(visible_as_of(_seen(D), as_of))
     q = (
         select(P.page, P.heading, P.text, P.chars, P.page_kind, P.has_large_image, P.no_text)
         .join(D, D.document_id == P.document_id)
@@ -727,7 +762,7 @@ def get_page(
     P = IndexedPageRow
     conds = [P.document_id == document_id, P.page == page, D.document_id == P.document_id]
     if as_of is not None:
-        conds.append(visible_as_of(D.pubdate, as_of))
+        conds.append(visible_as_of(_seen(D), as_of))
     q = (
         select(
             D.document_id, D.code, D.pubdate, D.title, D.pages,
@@ -811,7 +846,7 @@ def search(
     if until is not None:
         conds.append(D.pubdate < f"{(until + timedelta(days=1)).isoformat()} 00:00:00")
     if as_of is not None:
-        conds.append(visible_as_of(D.pubdate, as_of))
+        conds.append(visible_as_of(_seen(D), as_of))
     q = (
         select(
             D.document_id, D.code, D.pubdate, D.title,

@@ -42,6 +42,7 @@ flowchart LR
   n1 --> n9
   n2 -.- n17
   n3 --> n9
+  n3 -.- n13
   n3 -.- n19
   n4 --> n14
   n4 -.- n17
@@ -74,7 +75,7 @@ flowchart LR
 | `jobs/market/briefing_index.py` |  | `briefing_documents` |
 | `jobs/market/briefing_offsite.py` | `briefing_documents` |  |
 | `jobs/market/check_demo.py` |  | `statements`, `stocks` |
-| `jobs/market/homepage_briefing.py` | `briefing_documents` | `tanshin_covers` |
+| `jobs/market/homepage_briefing.py` | `briefing_documents` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepages.py` | `homepages` | `statements`, `tdnet_pdf_documents`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/market/pts_snapshot.py` | `pts_snapshots` |  |
 | `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `statements`, `stocks`, `topix` |  |
@@ -189,7 +190,7 @@ flowchart LR
 ### earnings_events
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `GET /api/chart/{code}`, `GET /api/earnings-performance/{code}`, `GET /api/ranking/earnings-perf`
+- 読み取りだけ: `jobs/market/homepage_briefing.py`, `GET /api/chart/{code}`, `GET /api/earnings-performance/{code}`, `GET /api/ranking/earnings-perf`
 
 ### fx_rates
 

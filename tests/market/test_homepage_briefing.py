@@ -726,7 +726,7 @@ def _issuers(*codes: str) -> list:
     return [mod.Issuer(code=c, name=c, index_urls=(f"https://ir.example.co.jp/{c}.html",)) for c in codes]
 
 
-def test_pending_takes_companies_whose_deck_is_not_in_yet() -> None:
+def test_pending_takes_companies_with_a_recent_tanshin_even_after_a_deck() -> None:
     _cover("67280", _at(2026, 11, 10, 15, 30), True)
     _cover("80010", _at(2026, 11, 9, 15, 0), True)
     _deck("80010", "2026-11-09 14:50:00")
@@ -737,7 +737,7 @@ def test_pending_takes_companies_whose_deck_is_not_in_yet() -> None:
     _deck("80580", "2026-08-03 15:00:00")
     issuers = _issuers("6728", "8001", "8031", "8053", "8058", "9999")
     got = mod.pending_issuers(issuers, NOW, 7, {})
-    assert [i.code for i in got] == ["6728", "8058"]
+    assert [i.code for i in got] == ["6728", "8001", "8058"]
 
 
 def test_pending_ignores_cover_without_material_only_when_configured() -> None:
@@ -746,7 +746,7 @@ def test_pending_ignores_cover_without_material_only_when_configured() -> None:
     issuers = [*_issuers("8031"), mod.Issuer(code="6387", name="サムコ", index_urls=(INDEX_URL,), ignore_cover=True)]
     assert [i.code for i in mod.pending_issuers(issuers, NOW, 7, {})] == ["6387"]
     _deck("63870", "2026-11-10 00:00:00")
-    assert mod.pending_issuers(issuers, NOW, 7, {}) == []
+    assert [i.code for i in mod.pending_issuers(issuers, NOW, 7, {})] == ["6387"]
 
 
 def test_ignore_cover_must_be_a_bool(tmp_path: Path) -> None:
@@ -909,3 +909,72 @@ def test_stale_alerts_once_per_tanshin(tmp_path: Path) -> None:
     assert json.loads(ledger.read_text(encoding="utf-8"))["stale"] == {}
     rc, _gets, out = _run(tmp_path, page=page, ledger=ledger, pending=7)
     assert "stale_new" not in out
+
+
+DECK_PAGE = '<html><body><h2>2027年6月期 第1四半期</h2><ul>{}</ul></body></html>'
+
+
+def _deck_page(*links: tuple[str, str]) -> str:
+    return DECK_PAGE.format("".join(f'<li><a href="/ir/{name}">{text}</a></li>' for name, text in links))
+
+
+def _flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: str, bodies: dict[str, bytes], seen: datetime) -> str:
+    monkeypatch.setattr(mod, "seen_now", lambda: seen)
+
+    def fake_get(url: str) -> bytes:
+        if url == INDEX_URL:
+            return page.encode("utf-8")
+        return bodies[url.rsplit("/", 1)[-1]]
+
+    out = io.StringIO()
+    with redirect_stdout(out):
+        assert mod.run(
+            tmp_path / "briefing", _config(tmp_path), get=fake_get,
+            read_date=lambda data: _at(2026, 11, 10, 11, 49, 21), now=seen,
+        ) == 0
+    return out.getvalue()
+
+
+def _visible() -> list[tuple[str, str, str | None]]:
+    return [(row.title, row.sha256[:8], row.visible_at) for row in _rows()]
+
+
+def test_visible_at_follows_each_update_pattern(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _cover("67280", _at(2026, 11, 10, 15, 30), True)
+    v1 = _pdf("v1")
+    first = _deck_page(("deck.pdf", "決算説明資料"))
+    _flow(tmp_path, monkeypatch, first, {"deck.pdf": v1}, _at(2026, 11, 10, 16, 5))
+    sha1 = hashlib.sha256(v1).hexdigest()[:8]
+    assert _visible() == [("2027年6月期 第1四半期 決算説明資料", sha1, "2026-11-10 16:05:00")]
+
+    out = _flow(tmp_path, monkeypatch, first, {"deck.pdf": _pdf("v2")}, _at(2026, 11, 11, 16, 5))
+    assert "skipped=1" in out
+    assert _visible() == [("2027年6月期 第1四半期 決算説明資料", sha1, "2026-11-10 16:05:00")]
+
+    renamed = _deck_page(("deck_2.pdf", "決算説明資料"))
+    out = _flow(tmp_path, monkeypatch, renamed, {"deck_2.pdf": v1}, _at(2026, 11, 12, 16, 5))
+    assert "dup " in out
+    assert len(_rows()) == 1
+
+    v3 = _pdf("v3")
+    correction = _deck_page(("deck_fix.pdf", "決算説明資料（訂正版）"))
+    _flow(tmp_path, monkeypatch, correction, {"deck_fix.pdf": v3}, _at(2026, 11, 13, 9, 0))
+    assert len(_rows()) == 1
+
+    revised = _deck_page(("deck_rev.pdf", "決算説明資料（改訂版）"))
+    _flow(tmp_path, monkeypatch, revised, {"deck_rev.pdf": v3}, _at(2026, 11, 13, 10, 0))
+    assert _visible() == [
+        ("2027年6月期 第1四半期 決算説明資料", sha1, "2026-11-10 16:05:00"),
+        ("2027年6月期 第1四半期 決算説明資料(改訂版)", hashlib.sha256(v3).hexdigest()[:8], "2026-11-13 10:00:00"),
+    ]
+
+    _flow(tmp_path, monkeypatch, _deck_page(), {}, _at(2026, 11, 14, 9, 0))
+    assert len(_rows()) == 2
+
+
+def test_backfill_takes_the_tanshin_time_not_the_file_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _cover("67280", _at(2026, 11, 10, 15, 30), True)
+    page = _deck_page(("deck.pdf", "決算説明資料"))
+    _flow(tmp_path, monkeypatch, page, {"deck.pdf": _pdf("v1")}, _at(2027, 1, 20, 22, 25))
+    [row] = _rows()
+    assert (row.pubdate, row.visible_at) == ("2026-11-10 11:49:21", "2026-11-10 15:30:00")

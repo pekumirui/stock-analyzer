@@ -54,6 +54,7 @@ def run(
             limit=args.limit,
             redo=args.redo,
         )
+        visible = bi.visible_map(db)
     finally:
         db.close()
 
@@ -80,10 +81,11 @@ def run(
             log(f"progress {pos}/{len(docs)} indexed={indexed} failed={failed} pages={added_pages} elapsed={elapsed:.1f}s")
 
     elapsed = time.monotonic() - started
+    synced = bi.sync_visible(engine, visible)
     summary = bi.stats(engine)
     log(
         f"完了 indexed={indexed} failed={failed} added_pages={added_pages} "
-        f"added_no_text_docs={added_no_text} elapsed={elapsed:.1f}s {summary}"
+        f"added_no_text_docs={added_no_text} visible_synced={synced} elapsed={elapsed:.1f}s {summary}"
     )
     return 0
 

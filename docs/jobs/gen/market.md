@@ -30,6 +30,7 @@ flowchart LR
   n2 -->|"briefing_documents"| n1
   n3 -->|"briefing_documents"| n1
   n4 -->|"statements"| n0
+  n4 -->|"earnings_events"| n3
   n4 -->|"statements"| n7
   n4 -->|"statements"| n8
   n4 -->|"statements"| n9
@@ -97,7 +98,7 @@ flowchart LR
 - 起動: 毎日 12〜23 時の毎時 00 分（`--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json`）
 - 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → **market/homepage_briefing** → market/briefing_index
 - 書き込み: `briefing_documents`
-- 読み取りだけ: `tanshin_covers`
+- 読み取りだけ: `earnings_events`, `tanshin_covers`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

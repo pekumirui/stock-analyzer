@@ -120,6 +120,7 @@ erDiagram
 | `status` | VARCHAR(16) |  |  |  |  | saved |
 | `storage` | VARCHAR(16) |  |  | `local` / `onedrive` | `local`（DB） |  |
 | `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
+| `visible_at` | VARCHAR(19) | 可 |  |  |  | as_of と比べる時刻 YYYY-MM-DD HH:MM:SS。null は pubdate を使う |
 
 | 索引・一意 | 列 | 一意 |
 |---|---|---|

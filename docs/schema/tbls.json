@@ -91,6 +91,13 @@
      "nullable": false,
      "default": null,
      "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "visible_at",
+     "type": "VARCHAR(19)",
+     "nullable": true,
+     "default": null,
+     "comment": "as_of と比べる時刻 YYYY-MM-DD HH:MM:SS。null は pubdate を使う"
     }
    ],
    "indexes": [

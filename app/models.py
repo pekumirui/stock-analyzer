@@ -108,6 +108,7 @@ class BriefingDocument(Base):
     status = Column(String(16), nullable=False, comment="saved")
     storage = Column(_one_of("local", "onedrive", length=16), nullable=False, default="local", server_default="local")
     saved_at = Column(JstDateTime, nullable=False)
+    visible_at = Column(String(19), comment="as_of と比べる時刻 YYYY-MM-DD HH:MM:SS。null は pubdate を使う")
     __table_args__ = (
         Index("ix_briefing_documents_code_pubdate", "code", "pubdate"),
         {"comment": "決算説明資料 PDF の索引"},
