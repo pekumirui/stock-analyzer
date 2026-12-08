@@ -345,13 +345,13 @@ VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用
 
 `mcp/log_mcp.py` `tool_corpus_search`
 
-開示の文章（短信の添付資料・有報の章）の全文検索。corpus.db の書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
+開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。corpus.db の書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡）で、章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale を + でつなぐ）が入る。買収した会社の業績や借入の額は timely に載る。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `query` | はい | string | 語。空白区切りで AND |
 | `code` |  | string | 4-5 character stock code |
-| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name |
+| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely) or an EDINET TextBlock local name |
 | `since` |  | string | YYYY-MM-DD。開示日の下限 |
 | `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
@@ -365,8 +365,8 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `doc_id` | はい | string | TDnet の書類 ID か EDINET の docID（S100…） |
-| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet) or an EDINET TextBlock local name |
+| `doc_id` | はい | string | TDnet の書類 ID・適時開示の 18 桁の開示番号・EDINET の docID（S100…） |
+| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely) or an EDINET TextBlock local name |
 | `offset` |  | integer | 読み始める字の位置。既定 0 |
 | `max_chars` |  | integer | 1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS} |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
