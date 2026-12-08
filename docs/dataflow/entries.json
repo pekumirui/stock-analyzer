@@ -4,6 +4,7 @@
   "jobs/corpus/edinet.py",
   "jobs/corpus/tanshin.py",
   "jobs/corpus/tanshin_pdf.py",
+  "jobs/corpus/timely.py",
   "jobs/edinet/edinet_archive.py",
   "jobs/edinet/edinet_buybacks.py",
   "jobs/edinet/edinet_codes.py",

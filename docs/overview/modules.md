@@ -37,6 +37,7 @@ flowchart LR
   n1 --> n7
   n1 --> n8
   n2 --> n3
+  n2 --> n5
   n2 --> n8
   n3 --> n8
   n3 --> n9
@@ -79,6 +80,8 @@ flowchart LR
   n7 --> n4
   n8 --> n0
   n8 --> n1
+  n8 --> n6
+  n8 --> n12
   n9 --> n1
   n9 --> n3
   n9 --> n6
@@ -147,6 +150,7 @@ flowchart LR
   n10 --> n7
   n10 --> n8
   n11 --> n2
+  n11 --> n10
   n12 --> n14
   n12 --> n20
   n12 --> n21
@@ -183,7 +187,7 @@ flowchart LR
 | `analyzer` | `app`, `app/corpus`, `app/market` |
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
 | `app/api` | `app`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
-| `app/corpus` | `app`, `app/edinet`, `app/xbrl` |
+| `app/corpus` | `app`, `app/edinet`, `app/market`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
 | `app/lake` | `app`, `app/corpus` |
 | `app/market` | `app`, `app/xbrl` |
@@ -191,7 +195,7 @@ flowchart LR
 | `app/supply` | `app` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
 | `jobs` | `app`, `app/monthly` |
-| `jobs/corpus` | `app`, `app/corpus`, `app/edinet` |
+| `jobs/corpus` | `app`, `app/corpus`, `app/edinet`, `app/xbrl`, `jobs`, `jobs/monthly` |
 | `jobs/edinet` | `app`, `app/edinet`, `app/market`, `app/xbrl`, `vendor` |
 | `jobs/lake` | `app/corpus`, `app/lake` |
 | `jobs/market` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/monthly`, `jobs/ops` |
@@ -203,7 +207,7 @@ flowchart LR
 | `tools` |  |
 | `tools/briefing` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
-| `tools/corpus` | `app/corpus` |
+| `tools/corpus` | `app`, `app/corpus`, `tools/briefing` |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
 | `tools/geo_regions` | `app/xbrl` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
