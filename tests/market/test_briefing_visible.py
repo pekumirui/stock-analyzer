@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -66,3 +67,71 @@ def test_never_before_the_tanshin_unless_seen() -> None:
         at, rule = choose(pubdate, LATER, [TANSHIN])
         assert at >= TANSHIN, pubdate
         assert rule in ("tanshin", "file")
+
+
+@pytest.fixture
+def db_rows():
+    from app.db import SessionLocal
+    from app.models import BriefingDocument, EarningsEvent, TanshinCover
+
+    db = SessionLocal()
+    for model in (BriefingDocument, EarningsEvent, TanshinCover):
+        db.query(model).delete()
+    db.commit()
+    yield db
+    for model in (BriefingDocument, EarningsEvent, TanshinCover):
+        db.query(model).delete()
+    db.commit()
+    db.close()
+
+
+def _event(db, code: str, day: date, clock: str, first: bool) -> None:
+    from app.models import EarningsEvent
+
+    db.add(EarningsEvent(code=code, disclosed_date=day, disclosed_time=clock, is_first=first))
+
+
+def test_tanshin_times_take_covers_and_first_tanshin_events(db_rows) -> None:
+    from app.market.briefing_visible import tanshin_times
+    from app.models import TanshinCover
+
+    db_rows.add(TanshinCover(
+        disclosure_no="a", code="63870", disclosed_at=datetime(2026, 12, 8, 15, 30), title="決算短信",
+        source="xbrl_summary", has_material=False, checked_at=datetime(2026, 12, 8, 15, 31),
+    ))
+    _event(db_rows, "63870", date(2026, 12, 8), "15:30:00", True)
+    _event(db_rows, "63870", date(2026, 9, 14), "15:30:00", True)
+    _event(db_rows, "63870", date(2026, 10, 1), "15:00:00", False)
+    _event(db_rows, "45020", date(2026, 10, 29), "15:30:00", True)
+    db_rows.commit()
+    assert tanshin_times(db_rows, "63870") == [datetime(2026, 9, 14, 15, 30), datetime(2026, 12, 8, 15, 30)]
+
+
+def test_tool_fills_only_homepage_rows(db_rows) -> None:
+    from app.db import engine
+    from app.market.briefing_store import record_briefing
+    from app.models import BriefingDocument
+    from tools.briefing import visible_at as tool
+
+    _event(db_rows, "45020", date(2026, 10, 29), "15:30:00", True)
+    db_rows.commit()
+    common = {"company_name": "x", "rel_path": "x.pdf", "url": None, "sha256": "x", "size": 1}
+    record_briefing(source="homepage", document_id="hp1", code="45020", pubdate="2026-10-29 11:26:22",
+                    title="決算説明資料", saved_at=datetime(2026, 11, 11, 20, 14), **common)
+    record_briefing(source="tdnet", document_id="td1", code="45020", pubdate="2026-10-29 15:30:00",
+                    title="決算説明資料", saved_at=datetime(2026, 10, 29, 16, 0), **common)
+    path = Path(engine.url.database)
+    lines: list[str] = []
+    [change] = tool.run(path, dry_run=True, log=lines.append)
+    assert (change.old, change.new, change.rule) == ("2026-10-29 11:26:22", "2026-10-29 15:30:00", "tanshin")
+    assert lines[-3:] == [
+        "visible_at dry_run: homepage=1 other_sources_untouched=1",
+        "rule seen=0 tanshin=1 file=0",
+        "shift earlier=0 same=0 later<=1h=0 later<=1d=1 later<=8d=0 later>8d=0",
+    ]
+    assert {r.document_id: r.visible_at for r in db_rows.query(BriefingDocument).all()} == {"hp1": None, "td1": None}
+    tool.run(path, dry_run=False, log=lines.append)
+    db_rows.expire_all()
+    assert {r.document_id: r.visible_at for r in db_rows.query(BriefingDocument).all()} == {
+        "hp1": "2026-10-29 15:30:00", "td1": None,
+    }

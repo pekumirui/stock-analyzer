@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.market.briefing_store import SOURCE_HOMEPAGE
-from app.market.briefing_visible import choose
+from app.market.briefing_visible import TANSHIN_SQL, choose, parse_times
 from app.point_in_time import SQL_STAMP, readable_on
 from jobs._r2common import resolve_database_url, sqlite_path_from_url
 
@@ -52,17 +52,17 @@ def shift_label(old: datetime, new: datetime) -> str:
 
 def plan(conn: sqlite3.Connection) -> tuple[list[Change], int]:
     times: dict[str, list[datetime]] = {}
-    for code, at in conn.execute("SELECT code, disclosed_at FROM tanshin_covers WHERE disclosed_at IS NOT NULL"):
-        times.setdefault(code, []).append(datetime.fromisoformat(at))
     out: list[Change] = []
     rows = conn.execute(
         "SELECT document_id, code, pubdate, saved_at, title FROM briefing_documents "
         "WHERE source = ? AND status = 'saved' ORDER BY code, pubdate, document_id",
         (SOURCE_HOMEPAGE,),
-    )
+    ).fetchall()
     for document_id, code, pubdate, saved_at, title in rows:
         old = readable_on(pubdate.strip().replace("T", " ")[:19])
-        new, rule = choose(pubdate, datetime.fromisoformat(saved_at), times.get(code, []))
+        if code not in times:
+            times[code] = parse_times(conn.execute(TANSHIN_SQL, {"code": code}).fetchall())
+        new, rule = choose(pubdate, datetime.fromisoformat(saved_at), times[code])
         out.append(Change(document_id, code, pubdate, old.strftime(SQL_STAMP), new.strftime(SQL_STAMP), rule, title))
     others = conn.execute("SELECT count(*) FROM briefing_documents WHERE source != ?", (SOURCE_HOMEPAGE,)).fetchone()[0]
     return out, others

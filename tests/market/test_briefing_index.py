@@ -316,3 +316,54 @@ def test_job_indexes_incrementally_and_reports_stats(tmp_path: Path) -> None:
     assert st["no_text_documents"] == 1
     assert bi.get_document("idx-ok", engine=eng).source == "tdnet"
     assert len(bi.search("semiconductor", code=code, engine=eng)) == 1
+
+
+def test_visible_at_decides_as_of_and_is_synced_from_stock_db(tmp_path: Path) -> None:
+    import sqlite3
+
+    old = tmp_path / "old.db"
+    conn = sqlite3.connect(old)
+    conn.execute("CREATE TABLE documents (document_id VARCHAR(80) PRIMARY KEY, pubdate VARCHAR(32))")
+    conn.close()
+    bi.open_engine(old)
+    conn = sqlite3.connect(old)
+    assert "visible_at" in {row[1] for row in conn.execute("PRAGMA table_info(documents)")}
+    conn.close()
+
+    engine = bi.open_engine(tmp_path / "briefings.db")
+    pages = [bi.ExtractedPage(1, "受注見通し", "受注が伸びた。", 7, False, 0.0, 0, bi.PAGE_KIND_TEXT_ONLY, False)]
+    meta = bi.ExtractedMeta(1, 1, 0, 0, bi.TEXT_STATUS_NATIVE, False, None, None)
+    doc = bi.SourceDocument("doc-hp", "homepage", "45020", "2026-10-29 11:26:22", "説明資料", "4502/a.pdf", "local", "s1")
+    bi.store_document(engine, doc, pages, meta)
+
+    def seen(as_of: str) -> bool:
+        return bool(bi.list_documents(engine, as_of=as_of)) and bool(bi.search("受注", as_of=as_of, engine=engine))
+
+    assert seen("2026-10-29T11:26:22+09:00")
+    assert bi.sync_visible(engine, {"doc-hp": "2026-10-29 15:30:00", "doc-gone": "2026-01-01 00:00:00"}) == 1
+    assert bi.sync_visible(engine, {"doc-hp": "2026-10-29 15:30:00"}) == 0
+    assert not seen("2026-10-29T15:29:59+09:00")
+    assert bi.get_document("doc-hp", as_of="2026-10-29T15:29:59+09:00", engine=engine) is None
+    assert bi.get_toc("doc-hp", as_of="2026-10-29T15:29:59+09:00", engine=engine) == []
+    assert bi.get_page("doc-hp", 1, as_of="2026-10-29T15:29:59+09:00", engine=engine) is None
+    assert seen("2026-10-29T15:30:00+09:00")
+    assert bi.get_document("doc-hp", engine=engine).pubdate == "2026-10-29 11:26:22"
+
+
+def test_visible_map_prefers_the_higher_ranked_source() -> None:
+    now = datetime(2026, 11, 1, 12, 0)
+    db = SessionLocal()
+    try:
+        db.query(BriefingDocument).delete()
+        common = {"code": "45020", "company_name": "x", "title": "t", "rel_path": "a.pdf", "status": "saved", "saved_at": now}
+        db.add(BriefingDocument(source="homepage", document_id="d1", pubdate="2026-10-29 11:26:22",
+                                visible_at="2026-10-29 15:30:00", **common))
+        db.add(BriefingDocument(source="homepage", document_id="d2", pubdate="2026-10-29 11:26:22",
+                                visible_at="2026-10-29 15:30:00", **common))
+        db.add(BriefingDocument(source="tdnet", document_id="d2", pubdate="2026-10-29 15:30:00", **common))
+        db.commit()
+        assert bi.visible_map(db) == {"d1": "2026-10-29 15:30:00", "d2": None}
+        db.query(BriefingDocument).delete()
+        db.commit()
+    finally:
+        db.close()

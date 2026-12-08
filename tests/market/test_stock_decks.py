@@ -141,6 +141,36 @@ def test_search_as_of_hides_a_day_only_deck_until_the_end_of_that_day(c, seed: P
     assert c.get("/api/stock/7203/decks/search", params={"q": "受注"}).json()["hits"][0]["pubdate"] == "2026-10-19 00:00:00"
 
 
+def test_search_as_of_uses_visible_at_but_shows_pubdate(c, seed: Path) -> None:
+    code, doc_id = "45020", "homepage-4502-20261029"
+    db = SessionLocal()
+    db.merge(Stock(code=code, name="武田薬品工業"))
+    db.merge(BriefingDocument(
+        source="homepage", document_id=doc_id, code=code, company_name="武田薬品工業",
+        pubdate="2026-10-29 11:26:22", visible_at="2026-10-29 15:30:00", title="決算説明資料",
+        rel_path=f"4502/{doc_id}.pdf", url="https://example.com/4502.pdf", sha256=doc_id, size=1,
+        status="saved", saved_at=_now(),
+    ))
+    db.commit()
+    db.close()
+    bi.store_document(
+        bi.open_engine(seed / "corpus" / "briefings.db"),
+        bi.SourceDocument(doc_id, "homepage", code, "2026-10-29 11:26:22", "決算説明資料", f"4502/{doc_id}.pdf",
+                          "local", doc_id, "2026-10-29 15:30:00"),
+        [bi.ExtractedPage(1, "受注", "受注が伸びた。", 7, False, 0.0, 0, bi.PAGE_KIND_TEXT_ONLY, False)],
+        bi.ExtractedMeta(1, 1, 0, 0, bi.TEXT_STATUS_NATIVE, False, None, None),
+    )
+
+    def found(as_of: str) -> tuple[int, int]:
+        body = c.get("/api/stock/4502/decks/search", params={"q": "受注", "as_of": as_of}).json()
+        return body["total_decks"], len(body["hits"])
+
+    assert found("2026-10-29T12:00:00+09:00") == (0, 0)
+    assert found("2026-10-29T15:29:59+09:00") == (0, 0)
+    assert found("2026-10-29T15:30:00+09:00") == (1, 1)
+    assert c.get("/api/stock/4502/decks/search", params={"q": "受注"}).json()["hits"][0]["pubdate"] == "2026-10-29 11:26:22"
+
+
 def test_detail_page_text_pdf_and_image(c) -> None:
     key = request_key(DONE)
     r = c.get(f"/api/stock/6857/decks/{key}")
