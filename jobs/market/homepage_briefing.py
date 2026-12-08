@@ -85,6 +85,7 @@ class Issuer:
     name: str
     index_urls: tuple[str, ...]
     link_re: str = ""
+    ignore_cover: bool = False
 
 
 @dataclass(frozen=True)
@@ -364,6 +365,9 @@ def load_registry(path: Path) -> list[Issuer]:
         raw_urls = item.get("index_url")
         index_urls = tuple(str(u).strip() for u in (raw_urls if isinstance(raw_urls, list) else [raw_urls or ""]))
         link_re = str(item.get("link_re") or "")
+        ignore_cover = item.get("ignore_cover", False)
+        if not isinstance(ignore_cover, bool):
+            raise ValueError(f"{path}: {code} ignore_cover must be true or false")
         if not _CODE_RE.fullmatch(code):
             raise ValueError(f"{path}: bad code {code!r}")
         if not name or not index_urls or any(urlparse(u).scheme not in ("http", "https") for u in index_urls):
@@ -375,7 +379,7 @@ def load_registry(path: Path) -> list[Issuer]:
         except re.error as exc:
             raise ValueError(f"{path}: {code} bad link_re: {exc}") from None
         seen.add(code)
-        out.append(Issuer(code=code, name=name, index_urls=index_urls, link_re=link_re))
+        out.append(Issuer(code=code, name=name, index_urls=index_urls, link_re=link_re, ignore_cover=ignore_cover))
     return out
 
 
@@ -492,7 +496,7 @@ def pending_issuers(issuers: list[Issuer], now: datetime, days: int, checked: di
     covers = _latest_covers(set(by_code), now - timedelta(days=days))
     out: list[Issuer] = []
     for code, (at, has, _title) in sorted(covers.items()):
-        if has is False or _has_deck_since(code, at, SOURCE_HOMEPAGE):
+        if (has is False and not by_code[code].ignore_cover) or _has_deck_since(code, at, SOURCE_HOMEPAGE):
             continue
         last = checked.get(code, "")
         if last >= _ts(at) and last > _ts(now - RECHECK):

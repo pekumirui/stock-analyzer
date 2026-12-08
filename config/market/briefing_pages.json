@@ -253,6 +253,20 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6376/ja/announcement/announcement_1.js"
     },
     {
+      "code": "6387",
+      "name": "サムコ",
+      "index_url": [
+        "https://www.samco.co.jp/ir/library/event/",
+        "https://www.samco.co.jp/ir/library/event/8747/",
+        "https://www.samco.co.jp/ir/library/event/7746-1/",
+        "https://www.samco.co.jp/ir/library/event/6745-1/",
+        "https://www.samco.co.jp/ir/library/event/5744-2/",
+        "https://www.samco.co.jp/ir/library/event/4743-1/"
+      ],
+      "link_re": "決算(概要|説明会)$",
+      "ignore_cover": true
+    },
+    {
       "code": "6425",
       "name": "ユニバーサルエンターテインメント",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6425/ja/announcement/announcement_2.js"
