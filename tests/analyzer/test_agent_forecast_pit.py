@@ -199,10 +199,31 @@ def test_company_forecast_baseline_only_where_a_subtraction_decides_the_quarter(
 def test_broken_difference_marks_splits_and_consolidation_changes(splits, prev_shares, cur_shares, prev_consolidated, expected) -> None:
     prev = {**PREV, "consolidated": prev_consolidated}
     reasons = pit.broken_difference(prev, datetime(2026, 7, 31, 15, 30), datetime(2026, 10, 30, 15, 30), True, splits,
-                                    prev_shares, cur_shares)
+                                    prev_shares, cur_shares, {})
     assert set(reasons) == expected
 
 
 def test_split_removes_eps_from_the_standalone_but_keeps_amounts() -> None:
     got = pit._standalone({"net_sales": 300.0, "eps_basic": 3.0}, PREV, False, {"eps": "分割"})
     assert got == {"values": {"net_sales": 200.0}, "excluded": {"eps": "分割"}}
+
+
+WORKMAN_Q1_GOODS = {"net_sales": 37798.0, "cost_of_sales": 30974.0, "gross_profit": 20837.0, "operating_income": 12031.0}
+WORKMAN_Q1_TOTAL = {**WORKMAN_Q1_GOODS, "net_sales": 51812.0}
+WORKMAN_H1 = {"net_sales": 93216.0, "cost_of_sales": 56976.0, "gross_profit": 36240.0, "operating_income": 21000.0}
+
+
+@pytest.mark.parametrize(("prev_values", "cur_values", "values", "excluded"), [
+    (WORKMAN_Q1_TOTAL, WORKMAN_H1, {"net_sales": 41404.0, "gross_profit": 15403.0, "operating_income": 8969.0}, set()),
+    (WORKMAN_Q1_GOODS, WORKMAN_H1, {"operating_income": 8969.0}, {"net_sales", "gross_profit"}),
+    (WORKMAN_Q1_TOTAL, {**WORKMAN_H1, "net_sales": 67941.0}, {"operating_income": 8969.0}, {"net_sales", "gross_profit"}),
+    ({"net_sales": 37798.0, "operating_income": 12031.0}, {"net_sales": 93216.0, "operating_income": 21000.0},
+     {"net_sales": 55418.0, "operating_income": 8969.0}, set()),
+])
+def test_standalone_leaves_out_sales_and_gross_profit_when_a_cumulative_does_not_add_up(prev_values, cur_values, values, excluded) -> None:
+    prev = {**PREV, "values": prev_values}
+    breaks = pit.broken_difference(prev, datetime(2026, 7, 31, 15, 30), datetime(2026, 11, 6, 15, 30), True, [],
+                                   None, None, cur_values)
+    got = pit._standalone(cur_values, prev, False, breaks)
+    assert got["values"] == values
+    assert set(got["excluded"]) == excluded
