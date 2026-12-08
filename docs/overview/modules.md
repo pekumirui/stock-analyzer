@@ -207,7 +207,7 @@ flowchart LR
 | `tools` |  |
 | `tools/briefing` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
-| `tools/corpus` | `app`, `app/corpus`, `tools/briefing` |
+| `tools/corpus` | `app`, `app/corpus`, `jobs`, `tools/briefing` |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
 | `tools/geo_regions` | `app/xbrl` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |

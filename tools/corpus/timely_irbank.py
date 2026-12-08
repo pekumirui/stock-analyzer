@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""TDnet が消した過去の適時開示（買収・借入・特別損益・固定資産の譲渡）を IR BANK から corpus.db に一度だけ入れる（KAB-749）。
-
-毎日の分は jobs/corpus/timely.py（cron）が TDnet から取る。このツールは cron に入れない。
-会社ごとの開示一覧 https://irbank.net/{4桁}/ir を読み、題名が app.corpus.timely.kinds に当たり、
-公表が --since 以降の開示の PDF を取る。入れ済み（extractions）の開示は取らないので、何度流しても同じ結果。
-429 / 503 で止める（終了コード 0）。続きは --from に最後の銘柄コードを渡す。
-
-  python tools/corpus/timely_irbank.py --code 9828 --since 2025-01-01 --dry-run
-  deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --sleep 1
-
-最後の 1 行: timely_irbank stopped=<done|limit|rate_limited> companies=… last=<code> listed=… added=… done=… failed=…
-"""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +16,8 @@ import httpx
 from app import corpus
 from app.corpus import JST, timely
 from app.db import SessionLocal
+from app.share_paths import share_path
+from jobs._r2common import fail_if_mount_down
 from tools.briefing.irbank_ingest import (
     PDF_URL,
     USER_AGENT,
@@ -41,6 +31,21 @@ from tools.briefing.irbank_ingest import (
 )
 
 
+DESCRIPTION = """TDnet が消した過去の適時開示（買収・借入・特別損益・固定資産の譲渡）を IR BANK から corpus.db に一度だけ入れる（KAB-749）。
+
+毎日の分は jobs/corpus/timely.py（cron）が TDnet から取る。このツールは cron に入れない。
+会社ごとの開示一覧 https://irbank.net/{4桁}/ir を読み、題名が app.corpus.timely.kinds に当たり、
+公表が --since 以降の開示の PDF を取る。PDF は data/timely/<4桁>/<18桁>.pdf に残し、手元にあれば取りに行かない。
+入れ済み（extractions）の開示は取らないので、何度流しても同じ結果。
+429 / 503 で止める（終了コード 0）。続きは --from に最後の銘柄コードを渡す。
+
+  python tools/corpus/timely_irbank.py --code 9828 --since 2025-01-01 --dry-run
+  deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --sleep 1
+
+最後の 1 行: timely_irbank stopped=<done|limit|rate_limited> companies=… last=<code> listed=… added=… done=… failed=…
+"""
+
+
 def notices(page: str, code: str, code4: str, since: date) -> list[timely.Notice]:
     out = []
     for d in parse_ir_list(page, code4):
@@ -51,7 +56,7 @@ def notices(page: str, code: str, code4: str, since: date) -> list[timely.Notice
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--code", action="append", default=[], help="銘柄コード（4 桁か 5 桁）。複数可")
     ap.add_argument("--all", action="store_true", help="全銘柄（ETF・ファンドを除く）")
     ap.add_argument("--since", type=date.fromisoformat, required=True, help="この日（YYYY-MM-DD）以降に公表された開示だけ")
@@ -59,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=0, help="この実行で見る社数。0 で全部")
     ap.add_argument("--sleep", type=float, default=1.0, help="IR BANK への請求間隔（秒）。既定 1")
     ap.add_argument("--corpus", type=Path, default=None, help="既定は data/corpus/corpus.db")
+    ap.add_argument("--dest", type=Path, default=None, help="PDF の置き場。既定は data/timely")
     ap.add_argument("--dry-run", action="store_true", help="一覧だけ読む。PDF も corpus.db も読まない・書かない")
     args = ap.parse_args(argv)
     if bool(args.code) == args.all:
@@ -77,6 +83,11 @@ def main(argv: list[str] | None = None) -> int:
         todo = [i for i in todo if i.code >= code5(args.start)]
     if args.limit:
         todo = todo[:args.limit]
+    dest = args.dest or share_path("timely")
+    if not args.dry_run:
+        rc = fail_if_mount_down("timely_irbank", dest, require_existing=False)
+        if rc is not None:
+            return rc
     engine = None if args.dry_run else corpus.open_engine(args.corpus)
     total = timely.Counts()
     stopped, companies, last = "done", 0, ""
@@ -106,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
                 total.listed += len(found)
             else:
                 try:
-                    got = timely.ingest(engine, found, fetch, sleep=args.sleep, log=lambda s: print(s, flush=True))
+                    got = timely.ingest(engine, found, fetch, dest, sleep=args.sleep, log=lambda s: print(s, flush=True))
                 except timely.Stop:
                     stopped = "rate_limited"
                     break

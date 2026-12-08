@@ -12,7 +12,6 @@ from jobs.corpus import timely as timely_job
 from tests.xbrl.test_tdnet_pdf import make_pdf
 from tools.corpus import timely_irbank
 
-# TDnet の 2026-11-08〜12-08 の一覧（8,035 件）から拾った題名
 TITLES = [
     ("Food Odyssey Pty.Ltd.の株式の取得(子会社化)および資金の借入に関するお知らせ", ("m_and_a", "borrowing")),
     ("連結子会社の異動（株式譲渡）に関するお知らせ", ("m_and_a",)),
@@ -80,10 +79,31 @@ def engine(tmp_path: Path):
     return corpus.open_engine(tmp_path / "corpus.db")
 
 
-def test_ingest_puts_title_and_pdf_text_and_is_seen_only_from_the_publication_time(engine) -> None:
+@pytest.fixture
+def dest(tmp_path: Path) -> Path:
+    return tmp_path / "timely"
+
+
+def test_ingest_keeps_the_pdf_and_reads_a_kept_pdf_without_fetching(tmp_path: Path, dest: Path) -> None:
+    pdf = make_pdf("kept", "1")
+    notice = _notice("140120260212558113", "2026-02-13 19:00")
+    first = corpus.open_engine(tmp_path / "first.db")
+    timely.ingest(first, [notice], lambda url: pdf, dest, log=lambda s: None)
+    assert (dest / "9828" / "140120260212558113.pdf").read_bytes() == pdf
+
+    def offline(url: str) -> bytes:
+        raise AssertionError(url)
+
+    rebuilt = corpus.open_engine(tmp_path / "rebuilt.db")
+    assert timely.ingest(rebuilt, [notice], offline, dest, log=lambda s: None).line() == "listed=1 added=1 done=0 failed=0"
+    entry, = corpus.document("140120260212558113", engine=rebuilt)
+    assert "kept" in corpus.text_of(rebuilt, entry)
+
+
+def test_ingest_puts_title_and_pdf_text_and_is_seen_only_from_the_publication_time(engine, dest) -> None:
     pdf = make_pdf("Food Odyssey revenue", "88,668,771")
     logs: list[str] = []
-    counts = timely.ingest(engine, [_notice("140120260212558113", "2026-02-13 19:00")], lambda url: pdf, log=logs.append)
+    counts = timely.ingest(engine, [_notice("140120260212558113", "2026-02-13 19:00")], lambda url: pdf, dest, log=logs.append)
     assert counts.line() == "listed=1 added=1 done=0 failed=0"
 
     def ids(as_of: str) -> list[tuple[str, str, str]]:
@@ -99,7 +119,7 @@ def test_ingest_puts_title_and_pdf_text_and_is_seen_only_from_the_publication_ti
     assert corpus.latest_documents(engine, Source.TDNET) == []
 
 
-def test_ingest_skips_done_pdfs_counts_failures_and_stops_on_stop(engine) -> None:
+def test_ingest_skips_done_pdfs_counts_failures_and_stops_on_stop(engine, dest) -> None:
     pdf = make_pdf()
     calls: list[str] = []
 
@@ -111,18 +131,19 @@ def test_ingest_skips_done_pdfs_counts_failures_and_stops_on_stop(engine) -> Non
             raise timely.Stop("http=429")
         return pdf
 
-    first = timely.ingest(engine, [_notice("A", "2026-02-13 19:00"), _notice("BAD", "2026-02-13 19:00")], fetch, log=lambda s: None)
+    first = timely.ingest(engine, [_notice("A", "2026-02-13 19:00"), _notice("BAD", "2026-02-13 19:00")], fetch, dest,
+                          log=lambda s: None)
     assert first.line() == "listed=2 added=1 done=0 failed=1"
     calls.clear()
     with pytest.raises(timely.Stop):
         timely.ingest(engine, [_notice("A", "2026-02-13 19:00"), _notice("STOP", "2026-02-13 19:00"),
-                               _notice("C", "2026-02-13 19:00")], fetch, log=lambda s: None)
+                               _notice("C", "2026-02-13 19:00")], fetch, dest, log=lambda s: None)
     assert calls == ["https://x/STOP.pdf"]
     assert corpus.extracted(engine, Source.TIMELY, timely.EXTRACTOR) == {"A"}
 
 
-def test_backfill_documents_keeps_timely_rows(engine) -> None:
-    timely.ingest(engine, [_notice("A", "2026-02-13 19:00")], lambda url: make_pdf(), log=lambda s: None)
+def test_backfill_documents_keeps_timely_rows(engine, dest) -> None:
+    timely.ingest(engine, [_notice("A", "2026-02-13 19:00")], lambda url: make_pdf(), dest, log=lambda s: None)
     with SessionLocal() as db:
         assert documents.backfill(db, engine) == {"edinet": 0, "tdnet": 0, "missing_edinet": 0, "missing_tdnet": 0}
     with engine.connect() as conn:

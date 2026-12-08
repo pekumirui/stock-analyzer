@@ -252,7 +252,7 @@ python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
-`timely_irbank`（TDnet が消した過去の適時開示を `corpus.db` へ。KAB-749）も cron に入れず手で回す。入れ済みの開示は取らないので、止まったら最後の行の `last=` を `--from` に渡して続ける:
+`timely_irbank`（TDnet が消した過去の適時開示を `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。入れ済みの開示は取らないので、止まったら最後の行の `last=` を `--from` に渡して続ける:
 
 ```bash
 python tools/corpus/timely_irbank.py --code 9828 --since 2021-08-01 --dry-run

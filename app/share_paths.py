@@ -16,6 +16,7 @@ PREFIXES = {
     "briefing": "briefing",
     "lake": "lake",
     "corpus": "corpus",
+    "timely": "timely",
 }
 
 

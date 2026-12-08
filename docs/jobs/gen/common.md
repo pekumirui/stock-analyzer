@@ -107,6 +107,7 @@ flowchart LR
 |---|---|---|---|
 | `days`（位置） | int |  | 今日（JST）から遡る日数（今日を含む）。TDnet は約 30 日しか残さない |
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+| `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
 | `--dry-run` | フラグ |  | 対象の開示を並べるだけ。PDF も corpus.db も読まない・書かない |
 
 ## fx_rates

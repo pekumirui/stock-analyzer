@@ -40,7 +40,8 @@
   - 公開買付け・吸収合併・固定資産の取得は入れない。公開買付けは自社が買われる側の開示が多く、吸収合併はほとんどがグループ内の再編のため。子会社化を伴うものは「子会社化」で当たる
 - 毎晩 0:30 に TDnet の直近 7 日を見る（`jobs/corpus/timely.py 7`）。TDnet は約 30 日しか残さない
 - それより前は `tools/corpus/timely_irbank.py --since <日>` を手で一度流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IR BANK は無料のまま、会社ごとの一覧が 2013 年まで遡れ、PDF も取れる（2026-12-08、9828 で確認）
-- PDF は `data/` に残さない。作り直すときは TDnet・IR BANK から取り直す
+- PDF は `data/timely/<4桁>/<18桁の開示番号>.pdf` に残し、`backup_data` が OneDrive へコピーする。IR BANK がいつまで無料で取らせるか分からないので、取り直せない原本として扱う。手元に PDF があれば取りに行かずに本文を作るので、`corpus.db` を作り直すときは TDnet・IR BANK を読まない
+- PDF を先に置いてから本文を作る。読めない PDF でも原本は残る
 
 ## 株価と結ぶ営業日
 

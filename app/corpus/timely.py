@@ -5,6 +5,7 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from sqlalchemy.engine import Engine
 
@@ -75,10 +76,29 @@ class Counts:
         return f"listed={self.listed} added={self.added} done={self.done} failed={self.failed}"
 
 
+def pdf_path(dest: Path, notice: Notice) -> Path:
+    return dest / notice.code[:4] / f"{notice.pdf_id}.pdf"
+
+
+def _saved(path: Path) -> bytes | None:
+    if not path.is_file():
+        return None
+    data = path.read_bytes()
+    return data if data.startswith(b"%PDF") else None
+
+
+def _save(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+
+
 def ingest(
     engine: Engine,
     notices: Iterable[Notice],
     fetch: Callable[[str], bytes],
+    dest: Path,
     *,
     sleep: float = 0.0,
     log: Callable[[str], None] = print,
@@ -90,8 +110,14 @@ def ingest(
         if notice.pdf_id in done:
             counts.done += 1
             continue
+        path = pdf_path(dest, notice)
         try:
-            doc = document(notice, fetch(notice.url))
+            data = _saved(path)
+            fetched = data is None
+            if fetched:
+                data = fetch(notice.url)
+                _save(path, data)
+            doc = document(notice, data)
         except Stop:
             raise
         except Exception as exc:
@@ -102,6 +128,6 @@ def ingest(
         done.add(notice.pdf_id)
         counts.added += 1
         log(f"added {notice.code} {notice.published_at:%Y-%m-%d %H:%M} {notice.pdf_id} {notice.title}")
-        if sleep:
+        if sleep and fetched:
             time.sleep(sleep)
     return counts
