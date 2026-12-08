@@ -101,6 +101,7 @@ def parse_run(path: Path) -> dict:
         "tool_calls": len(tool_uses),
         "reads": sorted({(c["input"].get("file_path") or "").split("/cond_")[-1].split("/", 1)[-1] for c in tool_uses if c["name"] == "Read"}),
         "mcp_calls": sum(1 for c in tool_uses if c["name"].startswith("mcp__")),
+        "tool_names": sorted({c["name"] for c in tool_uses}),
         "denials": result.get("permission_denials") or [],
         "thinking": "\n\n".join(c["thinking"] for c in content if c.get("type") == "thinking" and c.get("thinking")),
         "has_result": bool(result),

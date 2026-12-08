@@ -166,10 +166,11 @@ stock.db の件数・日付範囲・デモ混在。取込が想定通りか見�
 
 `mcp/log_mcp.py` `tool_db_query`
 
-stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN 可）。書き込み・複数文は拒否。{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。
+stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN 可）。書き込み・複数文は拒否。{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。db=forecasts で決算予想の台帳を読む。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
+| `db` |  | stock / forecasts | stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db） |
 | `sql` | はい | string | SELECT / WITH 1 文。EXPLAIN 前置可 |
 | `params` |  |  | ? なら配列、:name ならオブジェクト |
 | `limit` |  | integer | 最大行数 1-2000、既定 200 |
@@ -178,10 +179,11 @@ stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN �
 
 `mcp/log_mcp.py` `tool_db_schema`
 
-stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。sqlite_* と秘密表は出さない。tables で対象を絞る。
+stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。sqlite_* と秘密表は出さない。tables で対象を絞る。db=forecasts で決算予想の台帳。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
+| `db` |  | stock / forecasts | stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db） |
 | `tables` |  | array[string] | table names to include. Omit for all. Also accepts a comma-separated string. |
 
 ## xbrl_compare

@@ -211,16 +211,19 @@ def serve(locked: Locked, stdin=sys.stdin, stdout=sys.stdout) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="as_of より後を返さない、本番 kabukpi MCP と同じ形の読み取り専用 MCP（stdio）")
-    ap.add_argument("--as-of", required=True, help="締切（JST。例 2026-08-13T15:29）")
+    ap.add_argument("--as-of", default=None, help="締切（JST。例 2026-08-13T15:29）。省略すると --run-id の実行の締切")
     ap.add_argument("--db", type=Path, required=True, help="stock.db（読み取り専用で開く）")
     ap.add_argument("--share", type=Path, required=True, help="共有データ（corpus/corpus.db・corpus/briefings.db・briefing/）")
     ap.add_argument("--immutable", action="store_true", help="読み取り専用の共有フォルダ（sshfs）の SQLite を immutable で開く")
     ap.add_argument("--forecast-db", type=Path, default=None, help="呼んだツールを forecast_reads に書く forecasts.db")
     ap.add_argument("--run-id", default=None)
     args = ap.parse_args()
-    m = open_production(args.db, args.share, immutable=args.immutable)
     ledger = forecast_db.open_db(args.forecast_db) if args.forecast_db and args.run_id else None
-    serve(Locked(m, parse_as_of(args.as_of), ledger, args.run_id))
+    if args.as_of is None and ledger is None:
+        ap.error("--as-of か、--forecast-db と --run-id が要る")
+    as_of = args.as_of or forecast_db.running_as_of(ledger, args.run_id)
+    m = open_production(args.db, args.share, immutable=args.immutable)
+    serve(Locked(m, parse_as_of(as_of), ledger, args.run_id))
 
 
 if __name__ == "__main__":

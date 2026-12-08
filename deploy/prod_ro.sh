@@ -93,3 +93,10 @@ prod_ro_apply() {
   monthly_push_ensure_auth_file "$dest" "$PROD_RO_USER" || return 1
   restricted_keys_append "$PROD_RO_AUTH_SRC" "$dest" prod_ro
 }
+
+pit_apply() {
+  local app="${APP_DIR:-/home/stock/stock-analyzer}"
+  PROD_RO_COMMAND="${PIT_COMMAND:-${app}/deploy/pit_command.sh}" \
+    PROD_RO_AUTH_SRC="${PIT_AUTH_SRC:-${app}/deploy/ssh/pit_authorized_keys}" \
+    prod_ro_apply
+}

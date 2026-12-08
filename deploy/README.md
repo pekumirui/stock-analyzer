@@ -177,6 +177,13 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 - 鍵を足すときは使う側で `ssh-keygen -t ed25519 -f ~/.ssh/id_vps_ro`、公開鍵を上のファイルに `restrict,command="/home/stock/stock-analyzer/deploy/prod_ro_command.sh" ` を頭に付けて足し、デプロイする
 - 外すときは上のファイルから行を消し、VPS の `/home/stock/.ssh/authorized_keys` からも同じ行を手で消す（provision は消さない）
 
+## 決算予想の台帳（pit）
+
+決算予想の台帳 `data/forecast/forecasts.db` と、締切時刻で切る MCP（`analyzer/agent_forecast/pit_mcp.py`）を出すための鍵（KAB-737）。この鍵でできるのは `deploy/pit_command.sh` の命令（`list` / `build` / `start` / `mcp` / `finish` / `score` / `report`）だけ。stock として動き、`stock.db` は読み取り専用で開き、書くのは `data/forecast/` だけ。手順は `analyzer/agent_forecast/README.md`。
+
+- 公開鍵は `deploy/ssh/pit_authorized_keys`。置き方・外し方は prod_ro と同じ（provision の `pit_apply` が足すだけ。行の頭は `restrict,command="/home/stock/stock-analyzer/deploy/pit_command.sh" `）
+- 秘密鍵は使う側だけに置く。Azure VM は `~/.ssh/id_vps_pit` と `Host stock-vps-pit`
+
 ## ログ MCP
 
 `mcp/log_mcp.py`。ツールの一覧は [MCP ツール](../docs/jobs/gen/mcp.md)（生成）。任意のシェルと restart は足さない。認証は `MCP_TOKEN`（Bearer か OAuth の access token）。

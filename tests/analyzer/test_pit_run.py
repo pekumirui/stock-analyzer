@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 from argparse import Namespace
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,13 +25,9 @@ ACTUAL = {
 FILE_TOOLS = ("Read", "Grep", "Glob", "Bash", "Edit", "Write", "WebFetch", "WebSearch")
 
 
-def _args(tmp_path: Path) -> Namespace:
-    return Namespace(db=str(tmp_path / "stock.db"), share=str(tmp_path / "share"), immutable=True)
-
-
-def test_claude_sees_no_built_in_tool_and_only_the_pit_mcp(tmp_path: Path) -> None:
+def test_claude_sees_no_built_in_tool_and_only_the_pit_mcp_on_the_vps(tmp_path: Path) -> None:
     mcp = tmp_path / "mcp.json"
-    mcp.write_text(json.dumps(pit_run.mcp_config(MANIFEST, _args(tmp_path), tmp_path / "f.db", "r1")))
+    mcp.write_text(json.dumps(pit_run.mcp_config("stock-vps-pit", "r1")))
     argv = pit_run.claude_argv("予想して", mcp, "sonnet")
     assert argv[argv.index("--tools") + 1] == ""
     assert argv[argv.index("--allowedTools") + 1] == "mcp__pit__*"
@@ -40,10 +37,60 @@ def test_claude_sees_no_built_in_tool_and_only_the_pit_mcp(tmp_path: Path) -> No
     assert "--dangerously-skip-permissions" not in argv and "--add-dir" not in argv
     servers = json.loads(mcp.read_text())["mcpServers"]
     assert list(servers) == ["pit"]
-    cmd = servers["pit"]["args"]
-    assert cmd[0].endswith("analyzer/agent_forecast/pit_mcp.py")
-    assert cmd[cmd.index("--as-of") + 1] == MANIFEST["as_of"]
-    assert cmd[cmd.index("--run-id") + 1] == "r1" and "--immutable" in cmd
+    assert [servers["pit"]["command"], *servers["pit"]["args"]] == ["ssh", "-T", "-o", "BatchMode=yes", "stock-vps-pit", "mcp", "r1"]
+
+
+def _vps(tmp_path: Path) -> Namespace:
+    return Namespace(db=str(tmp_path / "stock.db"), root=tmp_path / "root", forecast_db=tmp_path / "forecasts.db",
+                     code="6036", period_type="Q1", period_end=date(2026, 9, 30), as_of="2026-11-13T15:29",
+                     vendor="claude", condition="mcp", model="sonnet", error=None)
+
+
+def _fake_build(actual: dict | None):
+    def build(target, stock_db, root):
+        base = root / target.id
+        (base / "answer").mkdir(parents=True, exist_ok=True)
+        (base / "answer" / "actual.json").write_text(json.dumps(actual))
+        return {**MANIFEST, "as_of": target.as_of.isoformat()}
+    return build
+
+
+def test_vps_start_then_finish_records_the_run_and_scores_once_announced(tmp_path: Path, monkeypatch, capsys) -> None:
+    args = _vps(tmp_path)
+    monkeypatch.setattr(pit_run.pit, "build", _fake_build(None))
+    pit_run.start(args)
+    started = json.loads(capsys.readouterr().out)
+    assert "予想" in started["prompt"]
+    con = forecast_db.open_db(args.forecast_db)
+    assert forecast_db.running_as_of(con, started["run_id"]) == "2026-11-13 15:29:00"
+
+    monkeypatch.setattr(pit_run.pit, "build", _fake_build(ACTUAL))
+    pit_run.finish(Namespace(**{**vars(args), "run_id": started["run_id"]}), LOG.read_bytes())
+    assert "done" in capsys.readouterr().out
+    row = con.execute("SELECT status, vendor, model FROM forecast_runs").fetchone()
+    assert tuple(row) == ("done", "claude", "claude-sonnet-5-5")
+    assert (args.root / MANIFEST["id"] / "runs" / f"{started['run_id']}.jsonl").read_bytes() == LOG.read_bytes()
+    assert con.execute("SELECT actual_value FROM forecast_scores WHERE metric = 'net_sales'").fetchone()[0] == 1000.0
+    try:
+        forecast_db.running_as_of(con, started["run_id"])
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("終わった実行の MCP は開けない")
+
+
+def test_a_run_that_called_anything_but_pit_fails(tmp_path: Path) -> None:
+    lines = LOG.read_text().splitlines()
+    sneaky = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "x", "name": "mcp__kabukpi__db_query",
+                                                            "input": {"sql": "SELECT 1"}}]}}
+    log = tmp_path / "run.jsonl"
+    log.write_text("\n".join([lines[0], json.dumps(sneaky), *lines[1:]]) + "\n")
+    con = forecast_db.open_db(tmp_path / "forecasts.db")
+    tid = forecast_db.put_target(con, MANIFEST, forecast_db.pack_sha256(MANIFEST))
+    run_id = forecast_db.start_run(con, tid, condition="mcp", vendor="gemini", model=None, prompt="p")
+    forecast_db.finish_run(con, run_id, log)
+    status, error = con.execute("SELECT status, error FROM forecast_runs").fetchone()
+    assert status == "failed" and "mcp__kabukpi__db_query" in error
 
 
 def test_mcp_prompt_points_at_the_tools_not_files() -> None:
