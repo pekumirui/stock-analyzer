@@ -18,6 +18,7 @@ SOURCE_HOMEPAGE = "homepage"
 SOURCE_IRBANK = "irbank"
 SOURCE_ORDER = (SOURCE_TDNET, SOURCE_IRBANK, SOURCE_HOMEPAGE)
 SOURCES = frozenset({SOURCE_TDNET, SOURCE_HOMEPAGE, SOURCE_IRBANK})
+PUBDATE_IS_PUBLIC = frozenset({SOURCE_TDNET, SOURCE_IRBANK})
 STATUS_SAVED = "saved"
 STORAGE_LOCAL = "local"
 STORAGE_ONEDRIVE = "onedrive"
@@ -58,6 +59,8 @@ def record_briefing(
         raise ValueError(f"briefing storage must be one of {names}: {storage!r}")
     if not document_id or not code or not rel_path:
         raise ValueError("document_id, code, and rel_path are required")
+    if source not in PUBDATE_IS_PUBLIC and not visible_at:
+        raise ValueError(f"{source} needs visible_at: its pubdate is not the time it became public (KAB-746)")
     when = saved_at or datetime.now(JST).replace(tzinfo=None)
     row = {
         "source": source,

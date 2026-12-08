@@ -24,7 +24,7 @@ from app.market.briefing_store import (
     has_saved,
     record_briefing,
 )
-from app.market.briefing_visible import tanshin_times, visible_at
+from app.market.briefing_visible import choose, far_floor, load_exceptions, tanshin_times
 from app.market.briefing_title import is_english_version, is_material_title, spaced_title
 from jobs._r2common import (
     abort_if_disconnected,
@@ -300,6 +300,7 @@ class Counts:
     old: int = 0
     failed: int = 0
     dup: int = 0
+    far_floor: int = 0
 
     def add(self, other: Counts) -> None:
         for f in fields(self):
@@ -575,6 +576,7 @@ def fetch_issuer(
     counts: Counts | None = None,
     known_old: dict[str, str] | None = None,
     known_dup: dict[str, str] | None = None,
+    exceptions: frozenset[tuple[str, str]] = frozenset(),
 ) -> Counts:
     counts = Counts() if counts is None else counts
     code5 = jq_lookup_code(issuer.code)
@@ -644,6 +646,11 @@ def fetch_issuer(
                 path = path.with_name(f"{path.stem}_{link.document_id[-6:]}.pdf")
             save_pdf(path, data)
             seen = seen_now()
+            floor = (link.document_id, pubdate) not in exceptions
+            at, rule = choose(pubdate, seen, _tanshin_times(code5), floor=floor)
+            if far_floor(pubdate, at, rule):
+                counts.far_floor += 1
+                print(f"far_floor {issuer.code} {link.document_id} {pubdate} -> {_ts(at)} {link.title}", flush=True)
             record_briefing(
                 source=SOURCE_HOMEPAGE,
                 document_id=link.document_id,
@@ -656,7 +663,7 @@ def fetch_issuer(
                 sha256=digest,
                 size=len(data),
                 saved_at=seen,
-                visible_at=visible_at(pubdate, seen, _tanshin_times(code5)),
+                visible_at=_ts(at),
             )
             counts.saved += 1
             print(f"saved {path.relative_to(dest)} ({len(data)} bytes)", flush=True)
@@ -687,6 +694,7 @@ def run(
     pending: int | None = None,
 ) -> int:
     issuers = load_registry(config)
+    exceptions = load_exceptions()
     if only:
         wanted = {code.strip().upper() for code in only}
         unknown = wanted - {issuer.code for issuer in issuers}
@@ -739,7 +747,7 @@ def run(
             fetch_issuer(
                 issuer, dest, get=getter, get_page=pager, read_date=reader, now=when, limit=limit,
                 dry_run=dry_run, since=since, disk_usage=disk_usage, counts=counts, known_old=known_old,
-                known_dup=known_dup,
+                known_dup=known_dup, exceptions=exceptions,
             )
         except DiskLow:
             stopped = "disk_low"

@@ -303,6 +303,7 @@ def test_homepage_uses_the_same_index() -> None:
         url="https://example.test/ir/briefing.pdf",
         sha256="abc",
         size=12,
+        visible_at="2026-10-30 15:00:00",
     )
     home = _fields(SOURCE_HOMEPAGE, "140120261030000001")
     tdnet = _fields(SOURCE_TDNET, "140120261030000001")
@@ -310,6 +311,19 @@ def test_homepage_uses_the_same_index() -> None:
     assert home["rel_path"] == "7203/from-homepage.pdf"
     assert home["status"] == "saved"
     assert tdnet is None or tdnet["source"] == SOURCE_TDNET
+    with pytest.raises(ValueError, match="needs visible_at"):
+        record_briefing(
+            source=SOURCE_HOMEPAGE,
+            document_id="no-visible-at",
+            code="72030",
+            company_name=None,
+            pubdate="2026-10-30 15:00:00",
+            title="決算説明資料",
+            rel_path="7203/y.pdf",
+            url=None,
+            sha256="abc",
+            size=1,
+        )
     with pytest.raises(ValueError):
         record_briefing(
             source="ir",

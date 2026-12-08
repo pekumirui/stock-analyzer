@@ -81,6 +81,8 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
   - 下限: pubdate の前後 14 日にあるその会社の短信のうち、近いものの開示時刻。決算の資料は適時開示より先に出ない。pubdate と下限の遅いほうを推定とする。短信の時刻は `tanshin_covers`（2026-06 から、毎時入る）と `earnings_events` の `is_first`（2021-08 から、夜のバッチで入る）を合わせて使う
   - 見つけた時刻（`saved_at`）が推定から 8 日以内なら、見つけた時刻を使う（定期の取込で見つけた資料。必ず実際より後）。8 日を超えるのは過去分の取込なので推定を使う
   - 取込のときに計算して `briefing_documents.visible_at` に入れ、索引ジョブが `briefings.db` に写す。null の行（TDnet・IR BANK）は pubdate で比べる。入れ済みの行は `tools/briefing/visible_at.py --apply` で入れる
+  - 決算と関係ない資料（決算以外の説明会の Q&A など）が短信の少し前にあると、下限で読めない期間ができる。確かめた資料は `config/market/briefing_floor_exceptions.json` に document_id と pubdate の組で書き、両方が一致したときだけ下限をかけない。過去分の取込で 1 日を超える下限がかかると `far_floor` を出してアラートにするので、確かめて一覧に足すか、そのままにする（KAB-748）
+  - pubdate をそのまま公開時刻として使える経路は TDnet と IR BANK だけ（`briefing_store.PUBDATE_IS_PUBLIC`）。ほかの経路は `visible_at` が無いと `record_briefing` が保存を拒む。新しい経路（Q&A・書き起こしなど）を足すときは、その経路の日時が早い側・遅い側のどちらにずれるかを確かめ、見つけた時刻を含めて `visible_at` の決め方を先に決める
   - 同じ URL・同じ表題で中身を差し替えられても取り直さない。持っている中身と時刻は最初の版のまま食い違わない。「訂正」を含む表題は `title_decision` が弾くので、訂正版は取り込まれない
 - 毎時の `--pending` は、短信から 7 日のあいだ、資料を見つけたあとも 20 時間に 1 回見に行く。あとから足される質疑応答などを、日曜の全件実行まで待たずに拾う（KAB-746）
 - 資料のページ目次・全文検索の索引（`jobs/market/briefing_index.py`）は `pypdfium2` で差分を取り込み、`stock.db` とは別の `data/corpus/briefings.db` に保存する（LLM 不使用、KAB-730）。文字数が少ない・無いページや大判画像のあるページにフラグを付け、検索漏れになりうる資料を事前判別する

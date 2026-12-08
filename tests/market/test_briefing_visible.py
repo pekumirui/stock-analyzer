@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from app.market.briefing_visible import FOUND_WINDOW, TANSHIN_WINDOW, choose, visible_at
+from app.market.briefing_visible import (
+    EXCEPTIONS, FOUND_WINDOW, TANSHIN_WINDOW, choose, far_floor, load_exceptions, visible_at,
+)
 
 TANSHIN = datetime(2026, 11, 10, 15, 30)
 LATER = datetime(2027, 1, 20, 22, 25)
@@ -116,22 +118,65 @@ def test_tool_fills_only_homepage_rows(db_rows) -> None:
     _event(db_rows, "45020", date(2026, 10, 29), "15:30:00", True)
     db_rows.commit()
     common = {"company_name": "x", "rel_path": "x.pdf", "url": None, "sha256": "x", "size": 1}
-    record_briefing(source="homepage", document_id="hp1", code="45020", pubdate="2026-10-29 11:26:22",
-                    title="決算説明資料", saved_at=datetime(2026, 11, 11, 20, 14), **common)
+    db_rows.add(BriefingDocument(source="homepage", document_id="hp1", code="45020", pubdate="2026-10-29 11:26:22",
+                                 title="決算説明資料", saved_at=datetime(2026, 11, 11, 20, 14), status="saved",
+                                 **common))
+    db_rows.commit()
     record_briefing(source="tdnet", document_id="td1", code="45020", pubdate="2026-10-29 15:30:00",
                     title="決算説明資料", saved_at=datetime(2026, 10, 29, 16, 0), **common)
     path = Path(engine.url.database)
     lines: list[str] = []
-    [change] = tool.run(path, dry_run=True, log=lines.append)
+    [change] = tool.run(path, dry_run=True, log=lines.append, exceptions=frozenset({("gone", "2026-01-01 00:00:00")}))
     assert (change.old, change.new, change.rule) == ("2026-10-29 11:26:22", "2026-10-29 15:30:00", "tanshin")
-    assert lines[-3:] == [
+    assert "exception_unmatched gone 2026-01-01 00:00:00" in lines
+    assert lines[-4:] == [
         "visible_at dry_run: homepage=1 other_sources_untouched=1",
+        "far_floor=0 excepted=0 exception_unmatched=1",
         "rule seen=0 tanshin=1 file=0",
         "shift earlier=0 same=0 later<=1h=0 later<=1d=1 later<=8d=0 later>8d=0",
     ]
     assert {r.document_id: r.visible_at for r in db_rows.query(BriefingDocument).all()} == {"hp1": None, "td1": None}
-    tool.run(path, dry_run=False, log=lines.append)
+    tool.run(path, dry_run=False, log=lines.append, exceptions=frozenset())
     db_rows.expire_all()
     assert {r.document_id: r.visible_at for r in db_rows.query(BriefingDocument).all()} == {
         "hp1": "2026-10-29 15:30:00", "td1": None,
     }
+
+
+def test_exception_drops_only_the_floor() -> None:
+    assert choose("2026-01-19 14:10:38", LATER, [datetime(2026, 1, 29, 15, 30)], floor=False) == (
+        datetime(2026, 1, 19, 14, 10, 38), "file",
+    )
+    assert choose("2026-01-19 14:10:38", datetime(2026, 1, 20, 9, 0), [datetime(2026, 1, 29, 15, 30)], floor=False)[1] == "seen"
+
+
+def test_far_floor_is_more_than_a_day() -> None:
+    at, rule = choose("2026-11-09 15:30:00", LATER, [TANSHIN])
+    assert not far_floor("2026-11-09 15:30:00", at, rule)
+    at, rule = choose("2026-11-09 15:29:59", LATER, [TANSHIN])
+    assert far_floor("2026-11-09 15:29:59", at, rule)
+    at, rule = choose("2026-11-09 15:29:59", datetime(2026, 11, 10, 16, 0), [TANSHIN])
+    assert not far_floor("2026-11-09 15:29:59", at, rule)
+
+
+def test_shipped_exceptions_load() -> None:
+    got = load_exceptions(EXCEPTIONS)
+    assert ("hp59c3d5d6e231a42f921439bc", "2026-01-19 14:10:38") in got
+    assert len(got) == 3
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"document_id": "hp1", "pubdate": "2026-01-19", "note": "x"},
+        {"document_id": "hp1", "pubdate": "2026-01-19 14:10:38"},
+        {"pubdate": "2026-01-19 14:10:38", "note": "x"},
+    ],
+)
+def test_bad_exceptions_are_rejected(tmp_path: Path, item: dict) -> None:
+    import json
+
+    path = tmp_path / "x.json"
+    path.write_text(json.dumps({"exceptions": [item]}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_exceptions(path)
