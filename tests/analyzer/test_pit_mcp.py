@@ -25,8 +25,8 @@ from app.corpus import JST, Document, Source
 from app.db import engine as stock_engine
 from app.market import briefing_index as bi
 from app.models import (
-    FxRate, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling, XbrlSegment,
-    XbrlStdItem,
+    DailyPrice, FxRate, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling,
+    XbrlSegment, XbrlStdItem,
 )
 from tests.xbrl.test_three_statements import _presentation, seed
 
@@ -38,10 +38,11 @@ ACME = "60360"
 M = 1_000_000
 
 
-def _statement(conn, no: str, day: str, clock: str | None, period: str, fye: str, document: str, **cols) -> None:
+def _statement(conn, no: str, day: str, clock: str | None, period: str, fye: str, document: str,
+               raw: dict | None = None, **cols) -> None:
     conn.execute(insert(Statement).values(
         disclosure_no=no, code=ACME, disclosed_date=date.fromisoformat(day), disclosed_time=clock, type_of_period=period,
-        type_of_document=document, fiscal_year_end=date.fromisoformat(fye), raw_json="{}", **cols,
+        type_of_document=document, fiscal_year_end=date.fromisoformat(fye), raw_json=json.dumps(raw or {}), **cols,
     ))
 
 
@@ -68,11 +69,15 @@ def _seed_stock() -> None:
                 generated_at=NOW,
             ))
         _statement(conn, "20260515500004", "2026-05-15", "15:30:00", "3Q", "2026-06-30", "3QFinancialStatements_Consolidated_JP",
+                   raw={"ShOutFY": "28280840", "TrShFY": "989726", "AvgSh": "27291168"},
                    period_end=date(2026, 3, 31), net_sales=19000 * M, operating_profit=4500 * M, fy_net_sales=26500 * M)
         _statement(conn, "20260810500006", "2026-08-10", "16:00:00", "FY", "2026-06-30", "EarnForecastRevision",
                    fy_net_sales=26800 * M, is_revision=True)
         _statement(conn, "20260814500005", "2026-08-14", "15:30:00", "FY", "2026-06-30", "FYFinancialStatements_Consolidated_JP",
+                   raw={"ShOutFY": "28280840", "TrShFY": "989726", "AvgSh": "27291154"},
                    period_end=date(2026, 6, 30), net_sales=27000 * M, operating_profit=7000 * M)
+        conn.execute(insert(DailyPrice).values(code=ACME, date=date(2026, 10, 29), close=3200.0, market_cap=90000.0,
+                                               adj_factor=0.5, ex_rt="1"))
         for day, jpy in ((date(2026, 5, 14), 160.0), (date(2026, 5, 15), 161.0)):
             conn.execute(insert(FxRate).values(date=day, quote="JPY", rate=jpy))
             conn.execute(insert(FxRate).values(date=day, quote="USD", rate=1.1))
@@ -140,6 +145,7 @@ PARITY = [
     ("segments", {"code": SEG, "years": 2}),
     ("earnings_detail", {"code": "6036"}),
     ("earnings_detail", {"code": "6036", "disclosure_no": "20260515500004"}),
+    ("share_actions", {"code": "6036"}),
     ("monthly_list", {}),
     ("monthly_get", {"code": "6036", "year": 2026}),
 ]
@@ -171,6 +177,8 @@ LEAKS = [
     ("segments", {"code": SEG}, "2025-11-10T15:00", "25.09"),
     ("earnings_detail", {"code": "6036"}, "2026-08-14T15:30", "20260814500005"),
     ("earnings_detail", {"code": "6036", "disclosure_no": "20260814500005"}, "2026-08-14T15:30", "20260814500005"),
+    ("share_actions", {"code": "6036"}, "2026-10-29T23:59:59", "2026-10-29\t分割・無償割当\t0.5"),
+    ("share_actions", {"code": "6036"}, "2026-08-14T15:30", "27,291,154"),
     ("monthly_list", {}, "2026-05-08T15:00", ACME),
     ("monthly_get", {"code": "6036", "year": 2026}, "2026-06-05T15:00", "102.0"),
 ]
@@ -251,6 +259,14 @@ def test_stdio_answers_initialize_list_and_call() -> None:
     assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
     body = replies[1]["result"]["content"][0]["text"]
     assert "101.0" in body and "102.0" not in body
+
+
+def test_share_actions_never_exposes_price_or_market_cap() -> None:
+    text, err = _locked("2026-11-01T15:00").call("share_actions", {"code": "6036"})
+    assert not err
+    assert "2026-10-29\t分割・無償割当\t0.5" in text
+    assert "28,280,840" in text and "27,291,154" in text
+    assert "3200" not in text and "3,200" not in text and "90000" not in text and "90,000" not in text
 
 
 def test_every_call_is_recorded_with_kind_ref_and_args(tmp_path: Path) -> None:

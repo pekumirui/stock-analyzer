@@ -227,3 +227,38 @@ def test_standalone_leaves_out_sales_and_gross_profit_when_a_cumulative_does_not
     got = pit._standalone(cur_values, prev, False, breaks)
     assert got["values"] == values
     assert set(got["excluded"]) == excluded
+
+
+def test_q1_excludes_eps_only_when_a_split_happens_after_as_of_before_announcement(tmp_path: Path) -> None:
+    q1_code = "60370"
+    m = 1_000_000
+    with stock_engine.begin() as conn:
+        conn.execute(insert(Stock).values(code=q1_code, name="分割Q1技研"))
+        conn.execute(insert(XbrlFiling).values(
+            id=9101, code=q1_code, source="tdnet", doc_id="081220261116581145", doc_type="quarterly",
+            period_type="Q1", fiscal_year_end=date(2026, 9, 30), submitted_at=_at("2026-11-16 15:30:00"),
+            is_amendment=False, raw_path="tdnet:q1", parse_status="parsed", created_at=NOW,
+        ))
+        conn.execute(insert(XbrlFinancial).values(
+            code=q1_code, filing_id=9101, std_item_id=1, is_consolidated=False, period_type="Q1",
+            period_start=date(2026, 7, 1), period_end=date(2026, 9, 30), value=5000 * m, unit="JPY",
+            value_kind="actual", range_side="point", target_period="Q1", generated_at=NOW,
+        ))
+        conn.execute(insert(XbrlFinancial).values(
+            code=q1_code, filing_id=9101, std_item_id=4, is_consolidated=False, period_type="Q1",
+            period_start=date(2026, 7, 1), period_end=date(2026, 9, 30), value=22.59, unit="JPYPerShares",
+            value_kind="actual", range_side="point", target_period="Q1", generated_at=NOW,
+        ))
+        conn.execute(insert(DailyPrice).values(code=q1_code, date=date(2026, 10, 29), close=3000.0, adj_factor=0.5, ex_rt=None))
+    db_path = Path(str(stock_engine.url).removeprefix("sqlite:///"))
+    before_split = pit.Target(q1_code, "Q1", date(2026, 9, 30), _at("2026-10-15 15:00:00"))
+    pit.build(before_split, db_path, tmp_path / "before")
+    ans_before = json.loads((tmp_path / "before" / before_split.id / "answer" / "actual.json").read_text())
+    assert "eps" not in ans_before["standalone"]["values"]
+    assert "2026-10-29" in ans_before["standalone"]["excluded"]["eps"]
+
+    after_split = pit.Target(q1_code, "Q1", date(2026, 9, 30), _at("2026-11-16 15:29:00"))
+    pit.build(after_split, db_path, tmp_path / "after")
+    ans_after = json.loads((tmp_path / "after" / after_split.id / "answer" / "actual.json").read_text())
+    assert ans_after["standalone"]["values"]["eps"] == 22.59
+    assert "eps" not in ans_after["standalone"]["excluded"]

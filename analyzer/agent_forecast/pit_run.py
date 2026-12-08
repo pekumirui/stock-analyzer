@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
@@ -11,12 +12,15 @@ from pathlib import Path
 import forecast_db
 import pit
 from common import render_prompt
+from pit_mcp import POLICIES as PIT_POLICIES
 
 DEFAULT_ROOT = Path("data/forecast/targets")
 DEFAULT_CONDITION = "mcp"
 DEFAULT_REMOTE = "stock-vps-pit"
 MCP_SERVER = "pit"
 VENDOR = "claude"
+VENDORS = ("claude", "gemini")
+AGY_AGENT = "pit-only"
 SSH = ("ssh", "-T", "-o", "BatchMode=yes")
 
 
@@ -28,7 +32,7 @@ def prompt_for(manifest: dict) -> str:
         "name": manifest["name"],
         "profile": f"証券コード {code4}、{'連結' if manifest['consolidated'] else '非連結'}、{int(fye[5:])} 月決算",
         "cutoff": as_of.date().isoformat(),
-        "announce": (manifest["announced_at"] or manifest["as_of"])[:10],
+        "as_of": as_of.isoformat(timespec="minutes"),
         "target": {"fiscal_year_end": fye, "quarter": pit.PERIOD_TYPES.index(manifest["period_type"]) + 1},
     }
     return render_prompt(target, sources="mcp")
@@ -51,6 +55,159 @@ def claude_argv(prompt: str, mcp: Path, model: str | None) -> list[str]:
         "--verbose",
     ]
     return cmd + (["--model", model] if model else [])
+
+
+def agy_binary() -> str:
+    found = shutil.which("agy")
+    if found:
+        return found
+    local = Path.home() / ".local" / "bin" / "agy"
+    return str(local) if local.is_file() else "agy"
+
+
+def agy_disabled_servers(global_mcp: Path | None = None) -> list[str]:
+    cfg = global_mcp or (Path.home() / ".gemini" / "config" / "mcp_config.json")
+    names = {"kabukpi", "linear"}
+    if cfg.is_file():
+        try:
+            names |= set((json.loads(cfg.read_text(encoding="utf-8")).get("mcpServers") or {}).keys())
+        except (OSError, json.JSONDecodeError):
+            pass
+    names.discard(MCP_SERVER)
+    return sorted(names)
+
+
+def setup_agy_workspace(work: Path, remote_host: str, run_id: str, global_mcp: Path | None = None) -> tuple[str, Path]:
+    subprocess.run(["git", "init", "-q"], cwd=work, check=True)  # nosec B603
+    agents_dir = work / ".agents" / "agents"
+    agents_dir.mkdir(parents=True, exist_ok=True)
+    disabled = agy_disabled_servers(global_mcp)
+    servers: dict[str, dict] = {name: {"disabled": True} for name in disabled}
+    servers[MCP_SERVER] = {
+        **mcp_config(remote_host, run_id)["mcpServers"][MCP_SERVER],
+        "tools": {name: {"eager": True} for name in PIT_POLICIES},
+    }
+    (work / ".agents" / "mcp_config.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+    (agents_dir / f"{AGY_AGENT}.md").write_text(
+        f"---\nname: {AGY_AGENT}\ndescription: Isolated pit forecast runner\ntools: []\ncommandExecutionPolicy: off\n---\n"
+        "提供された pit のツールだけを使って予想してください。\n",
+        encoding="utf-8",
+    )
+    denials = work / "denials.jsonl"
+    gate = work / ".agents" / "gate.py"
+    gate.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, pathlib, sys\n"
+        "payload = json.load(sys.stdin)\n"
+        "call = payload.get('toolCall') or {}\n"
+        "name = str(call.get('name') or '')\n"
+        f"if name.startswith('mcp_{MCP_SERVER}_'):\n"
+        "    print(json.dumps({'decision': 'allow'}))\n"
+        "else:\n"
+        f"    with pathlib.Path({str(denials)!r}).open('a', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps({'tool': name, 'args': call.get('args')}, ensure_ascii=False) + '\\n')\n"
+        "    print(json.dumps({'decision': 'deny', 'reason': 'pit MCP only'}))\n",
+        encoding="utf-8",
+    )
+    gate.chmod(0o755)
+    (work / ".agents" / "hooks.json").write_text(
+        json.dumps({"pit-gate": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": str(gate)}]}]}}),
+        encoding="utf-8",
+    )
+    settings = json.dumps({
+        "trustedWorkspaces": [str(work)],
+        "allowNonWorkspaceAccess": False,
+        "permissions": {
+            "allow": [f"mcp({MCP_SERVER}/*)"],
+            "deny": [
+                "command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)",
+                *(f"mcp({name}/*)" for name in disabled),
+            ],
+        },
+    })
+    return settings, denials
+
+
+def agy_argv(prompt: str, settings: str, model: str | None) -> list[str]:
+    cmd = [
+        agy_binary(), "-p", prompt,
+        "--agent", AGY_AGENT,
+        "--disable-slash-commands",
+        "--settings", settings,
+        "--output-format", "stream-json",
+    ]
+    return cmd + (["--model", model] if model else [])
+
+
+def agy_stream_to_claude_jsonl(raw: bytes, requested_model: str | None = None, denials: list | None = None) -> bytes:
+    init_model: str | None = None
+    tools_by_step: dict[int, dict] = {}
+    text_deltas: list[str] = []
+    agent_turns = 0
+    result_event: dict | None = None
+    for line in raw.decode("utf-8", errors="replace").splitlines():
+        if not line.strip().startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        kind = obj.get("event")
+        if kind == "init":
+            init_model = (obj.get("init") or {}).get("model") or init_model
+        elif kind == "step_update":
+            step = obj.get("step_update") or {}
+            stype = step.get("step_type")
+            if stype == "tool" and isinstance(step.get("step_index"), int):
+                tools_by_step[step["step_index"]] = step
+            elif stype == "agent_response":
+                if step.get("text_delta"):
+                    text_deltas.append(str(step["text_delta"]))
+                if step.get("state") == "DONE":
+                    agent_turns += 1
+        elif kind == "result":
+            result_event = obj.get("result") or {}
+    model_name = init_model or requested_model or "gemini"
+    events: list[dict] = [{"type": "system", "subtype": "init", "model": model_name, "tools": list(PIT_POLICIES)}]
+    prefix = f"mcp_{MCP_SERVER}_"
+    for idx in sorted(tools_by_step):
+        step = tools_by_step[idx]
+        info = step.get("tool_info") or {}
+        raw_name = str(step.get("tool_name") or info.get("name") or "")
+        params = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
+        norm = f"mcp__{MCP_SERVER}__{raw_name.removeprefix(prefix)}" if raw_name.startswith(prefix) else raw_name
+        events.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": norm, "input": params}]}})
+        events.append({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "content": info.get("output") or info.get("error") or "",
+                                     "is_error": bool(info.get("error"))}]},
+        })
+    response_text = (result_event or {}).get("response") or "".join(text_deltas)
+    if response_text:
+        events.append({"type": "assistant", "message": {"content": [{"type": "text", "text": response_text}]}})
+    if result_event is not None:
+        u = result_event.get("usage") or {}
+        cache_read = u.get("cache_read_tokens") or 0
+        raw_in = u.get("input_tokens") or 0
+        is_err = result_event.get("status") != "SUCCESS"
+        events.append({
+            "type": "result",
+            "is_error": is_err,
+            "result": response_text or str(result_event.get("error") or ""),
+            "modelUsage": {model_name: {}},
+            "usage": {
+                "input_tokens": max(0, raw_in - cache_read),
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": cache_read,
+                "output_tokens": u.get("output_tokens") or 0,
+                "reasoning_tokens": u.get("thinking_tokens"),
+            },
+            "num_turns": max(agent_turns, result_event.get("num_turns") or 0) or None,
+            "duration_ms": round((result_event.get("duration_seconds") or 0) * 1000),
+            "total_cost_usd": None,
+            "permission_denials": list(denials or []),
+        })
+    return "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events).encode("utf-8")
 
 
 def remote(host: str, *words: str, stdin: bytes | None = None) -> str:
@@ -88,22 +245,53 @@ def finish(args: argparse.Namespace, log_bytes: bytes) -> None:
           + (f" error={row['error']}" if row["error"] else ""))
 
 
+def _read_denials(path: Path) -> list:
+    if not path.is_file():
+        return []
+    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+
 def forecast(host: str, target: pit.Target, args: argparse.Namespace, condition: str) -> str:
+    vendor = getattr(args, "vendor", VENDOR)
     started = json.loads(remote(host, "start", target.code, target.period_type, target.period_end.isoformat(),
-                                target.as_of.isoformat(timespec="minutes"), VENDOR, condition, *([args.model] if args.model else [])))
+                                target.as_of.isoformat(timespec="minutes"), vendor, condition,
+                                *([args.model] if args.model else [])))
     run_id = started["run_id"]
-    with tempfile.TemporaryDirectory(prefix="pit-") as work:
-        mcp = Path(work) / "mcp.json"
-        mcp.write_text(json.dumps(mcp_config(host, run_id)))
-        log = Path(work) / "run.jsonl"
-        error = None
-        try:
-            with log.open("w") as f:
-                subprocess.run(claude_argv(started["prompt"], mcp, args.model), cwd=work, stdout=f,  # nosec B603
-                               stderr=subprocess.STDOUT, timeout=args.timeout, check=False)
-        except subprocess.TimeoutExpired:
-            error = "timeout"
-        print(remote(host, "finish", run_id, *([error] if error else []), stdin=log.read_bytes()).strip())
+    finished = False
+    log_bytes = b""
+    error: str | None = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="pit-") as work_str:
+            work = Path(work_str)
+            raw_log = work / "raw.jsonl"
+            denials_path = work / "denials.jsonl"
+            try:
+                if vendor == "gemini":
+                    settings, denials_path = setup_agy_workspace(work, host, run_id)
+                    argv = agy_argv(started["prompt"], settings, args.model)
+                else:
+                    mcp = work / "mcp.json"
+                    mcp.write_text(json.dumps(mcp_config(host, run_id)), encoding="utf-8")
+                    argv = claude_argv(started["prompt"], mcp, args.model)
+                with raw_log.open("wb") as f:
+                    subprocess.run(argv, cwd=work, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
+                                   timeout=args.timeout, check=False)
+            except subprocess.TimeoutExpired:
+                error = "timeout"
+            raw_bytes = raw_log.read_bytes() if raw_log.is_file() else b""
+            log_bytes = (agy_stream_to_claude_jsonl(raw_bytes, args.model, _read_denials(denials_path))
+                         if vendor == "gemini" and raw_bytes else raw_bytes)
+            print(remote(host, "finish", run_id, *([error] if error else []), stdin=log_bytes).strip())
+            finished = True
+    except KeyboardInterrupt:
+        error = error or "interrupted"
+        raise
+    except BaseException:
+        error = error or "runner_error"
+        raise
+    finally:
+        if not finished:
+            remote(host, "finish", run_id, error or "interrupted", stdin=log_bytes)
     return run_id
 
 
@@ -135,7 +323,7 @@ def main() -> None:
     one = sub.add_parser("build", help="[VPS] 1 つの決算の正解と manifest を作る（発表後に流し直すと正解が入る）")
     st = sub.add_parser("start", help="[VPS] 対象を作り、running の実行を台帳に入れて run_id とプロンプトを返す")
     fin = sub.add_parser("finish", help="[VPS] 標準入力の実行ログで実行を終え、正解を作り直して採点する")
-    run = sub.add_parser("run", help="[手元] VPS で start → 手元の claude -p → VPS で finish")
+    run = sub.add_parser("run", help="[手元] VPS で start → 手元の予想プロセス（claude / agy） → VPS で finish")
     batch = sub.add_parser("batch", help="[手元] VPS の一覧の決算を run する")
     for p in (one, st, run):
         p.add_argument("--code", required=True)
@@ -154,6 +342,7 @@ def main() -> None:
     fin.add_argument("--error", default=None, help="手元で打ち切ったときの理由")
     for p in (run, batch):
         p.add_argument("--remote", default=DEFAULT_REMOTE, help="pit 用の鍵の ssh の Host")
+        p.add_argument("--vendor", default=VENDOR, choices=VENDORS, help="予想を実行するベンダー（claude / gemini）")
         p.add_argument("--model", default=None)
         p.add_argument("--timeout", type=int, default=1800)
         p.add_argument("--condition", action="append", help=f"条件の名前（forecast_runs.condition）。繰り返せる。既定 {DEFAULT_CONDITION}")
@@ -166,7 +355,8 @@ def main() -> None:
         if args.cmd == "run":
             targets = [target_of(args)]
         else:
-            lines = remote(args.remote, "list", args.cutoff_after, *([args.codes] if args.codes else [])).splitlines()
+            extra = (*([args.codes] if args.codes else []), *([args.until] if args.until else []))
+            lines = remote(args.remote, "list", args.cutoff_after, *extra).splitlines()
             targets = [pit.Target(f[1], f[2], date.fromisoformat(f[3]), pit.parse_as_of(f[4]))
                        for f in (line.split("\t") for line in lines if line.strip())][: args.limit]
         for target in targets:

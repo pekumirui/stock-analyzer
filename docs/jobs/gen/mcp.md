@@ -28,6 +28,7 @@
 | `xbrl_diff_summary` | `mcp/log_mcp.py` | `tool_xbrl_diff_summary` |  |
 | `earnings_day` | `mcp/log_mcp.py` | `tool_earnings_day` |  |
 | `earnings_detail` | `mcp/log_mcp.py` | `tool_earnings_detail` | `code` |
+| `share_actions` | `mcp/log_mcp.py` | `tool_share_actions` | `code` |
 | `earnings_docs` | `mcp/log_mcp.py` | `tool_earnings_docs` | `code` |
 | `earnings_doc_read` | `mcp/log_mcp.py` | `tool_earnings_doc_read` | `code`, `kind`, `id` |
 | `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` |
@@ -265,6 +266,17 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 | `code` | はい | string |  |
 | `disclosure_no` |  | string | earnings_day の disclosure_no。既定は最新の実績開示 |
 | `years` |  | integer | 1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS} |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
+
+## share_actions
+
+`mcp/log_mcp.py` `tool_share_actions`
+
+1銘柄の株式分割・併合等の権利落ち履歴（daily_prices の ex_rt・adj_factor）と、直近の短信の発行済株式数・自己株式数・期中平均株式数。株価は出さない。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string |  |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## earnings_docs

@@ -24,8 +24,13 @@ def _pit(tmp_path: Path, words: str) -> subprocess.CompletedProcess:
 
 @pytest.mark.parametrize(("words", "argv"), [
     ("list 2026-09-01", ["analyzer/agent_forecast/pit_run.py", *LEDGER, "list", "--cutoff-after", "2026-09-01"]),
+    ("list 2026-09-01 2026-10-01", ["analyzer/agent_forecast/pit_run.py", *LEDGER, "list", "--cutoff-after",
+                                    "2026-09-01", "--until", "2026-10-01"]),
     ("list 2026-09-01T15:00 6036,2780", ["analyzer/agent_forecast/pit_run.py", *LEDGER, "list", "--cutoff-after",
                                          "2026-09-01T15:00", "--codes", "6036,2780"]),
+    ("list 2026-09-01T15:00 6036,2780 2026-10-01T15:00",
+     ["analyzer/agent_forecast/pit_run.py", *LEDGER, "list", "--cutoff-after", "2026-09-01T15:00",
+      "--codes", "6036,2780", "--until", "2026-10-01T15:00"]),
     ("start 7564 Q2 2026-09-30 2026-11-09T15:29 claude mcp claude-opus-5-5",
      ["analyzer/agent_forecast/pit_run.py", *LEDGER, "start", "--code", "7564", "--period-type", "Q2", "--period-end",
       "2026-09-30", "--as-of", "2026-11-09T15:29", "--vendor", "claude", "--condition", "mcp", "--model", "claude-opus-5-5"]),
@@ -44,7 +49,7 @@ def test_each_verb_runs_one_fixed_script_in_the_app_dir(tmp_path: Path, words: s
     "", "sh", "slice 6036", "report extra", "mcp ../../etc", f"mcp {RUN} --as-of 2099-01-01",
     "start 6036 Q2 2026-09-30 2026-11-09T15:29 claude", "start 6036 Q5 2026-09-30 2026-11-09T15:29 claude mcp",
     "start 6036;id Q2 2026-09-30 2026-11-09T15:29 claude mcp", "start 6036 Q2 2026-09-30 now claude mcp",
-    f"finish {RUN} $(id)", "list 2026-09-01 6036,../x", "build 6036 Q2 2026-09-30",
+    f"finish {RUN} $(id)", "list 2026-09-01 6036,../x", "list 2026-09-01 2026-10-01 6036", "build 6036 Q2 2026-09-30",
 ])
 def test_anything_else_is_refused_before_python_runs(tmp_path: Path, words: str) -> None:
     proc = _pit(tmp_path, words)

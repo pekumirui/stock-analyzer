@@ -1,6 +1,6 @@
 あなたは日本株のアナリストです。今日は $todayです。
 
-$name（$profile）は、$announce に $fy の$kindを発表します。
+$lead
 **$fy 第 $q 四半期の単独 3 か月（$q_start〜$q_end）**の業績を予想してください。
 
 ## 使ってよい情報

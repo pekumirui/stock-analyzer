@@ -296,7 +296,9 @@ def forecast_baseline(target: Target, start: str, prev: dict | None, forecasts: 
 
 def _split_days(con: sqlite3.Connection, code: str) -> list[date]:
     return [date.fromisoformat(r[0][:10]) for r in con.execute(
-        "SELECT date FROM daily_prices WHERE code = ? AND ex_rt IN ('1', '2')", (code,),
+        "SELECT date FROM daily_prices WHERE code = ? "
+        "AND (ex_rt IN ('1', '2') OR (adj_factor IS NOT NULL AND adj_factor != 1.0 AND COALESCE(ex_rt, '') != '3'))",
+        (code,),
     )]
 
 
@@ -354,7 +356,13 @@ def answer(con: sqlite3.Connection, target: Target, cum: list[dict], sums: list[
     first = target.period_type == "Q1"
     prev = None if first or not start else _previous(cum, start, target.period_end.isoformat(), sums)
     announced_at = readable_on(ann["submitted_at"])
-    breaks = _breaks(con, target.code, prev, target.period_end.isoformat(), announced_at, consolidated, values)
+    breaks = dict(_breaks(con, target.code, prev, target.period_end.isoformat(), announced_at, consolidated, values))
+    unseen = sorted(
+        d for d in _split_days(con, target.code)
+        if not point_in_time.visible(target.as_of, d.isoformat()) and d <= announced_at.date()
+    )
+    if unseen and "eps" not in breaks:
+        breaks["eps"] = f"締切のあと発表までの {unseen[0]} に株式分割・併合の権利落ちがあり、EPS の株数がそろわない"
     no_start = {"values": None, "reason": "今回の書類に累計が無い"}
     return {
         "announced_at": _stamp(announced_at),

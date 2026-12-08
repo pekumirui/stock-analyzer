@@ -2367,6 +2367,86 @@ def tool_segments(args: dict[str, Any]) -> str:
     return earnings_tools.tool_segments(args, get_json, parse_code(args.get("code")))
 
 
+EX_RT_LABELS = {"1": "分割・無償割当", "2": "併合", "3": "ライツイシュー"}
+SHARE_ACTION_LIMIT = 12
+
+
+def _share_count(raw: dict[str, Any], key: str) -> str:
+    val = raw.get(key)
+    if val in (None, ""):
+        return ""
+    try:
+        return f"{int(float(val)):,}"
+    except (TypeError, ValueError):
+        return str(val)
+
+
+def tool_share_actions(args: dict[str, Any]) -> str:
+    from app.point_in_time import parse_as_of, visible
+
+    code = parse_code(args.get("code"))
+    raw_as_of = _corpus_as_of(args.get("as_of"))
+    cut = parse_as_of(raw_as_of) if raw_as_of is not None else None
+    conn = open_db()
+    try:
+        stock = conn.execute("SELECT name FROM stocks WHERE code = ?", (code,)).fetchone()
+        if stock is None:
+            raise ValueError(f"unknown code: {code}")
+        splits = [
+            r for r in conn.execute(
+                "SELECT date, ex_rt, adj_factor FROM daily_prices "
+                "WHERE code = ? AND ((adj_factor IS NOT NULL AND adj_factor != 1.0) OR ex_rt IS NOT NULL) "
+                "ORDER BY date DESC",
+                (code,),
+            )
+            if visible(cut, r["date"])
+        ]
+        stmts = []
+        for r in conn.execute(
+            "SELECT disclosure_no, disclosed_date, disclosed_time, period_end, type_of_period, raw_json "
+            "FROM statements WHERE code = ? ORDER BY disclosed_date DESC, disclosed_time DESC, disclosure_no DESC",
+            (code,),
+        ):
+            if not visible(cut, r["disclosed_date"], r["disclosed_time"]):
+                continue
+            raw = json.loads(r["raw_json"]) if r["raw_json"] else {}
+            sh_out = _share_count(raw, "ShOutFY")
+            tr_sh = _share_count(raw, "TrShFY")
+            avg_sh = _share_count(raw, "AvgSh")
+            if sh_out or tr_sh or avg_sh:
+                stmts.append([
+                    r["disclosed_date"], (r["disclosed_time"] or "")[:5], r["period_end"] or "",
+                    r["type_of_period"] or "", sh_out, tr_sh, avg_sh, r["disclosure_no"],
+                ])
+                if len(stmts) >= SHARE_ACTION_LIMIT:
+                    break
+    finally:
+        conn.close()
+    code4 = earnings_tools.code4(code)
+    lines = [
+        f"{code4} {stock['name']} 株式分割・併合と株式数（株価は含まない）",
+        "調整係数(adj_factor): 0.5 は 1株→2株の分割、2.0 は 2株→1株の併合。株式数は株。",
+        "",
+        "## 株式分割・併合の権利落ち",
+    ]
+    if splits:
+        rows = [["権利落ち日", "区分", "調整係数"]]
+        for r in splits:
+            ex = str(r["ex_rt"] or "")
+            fac = "" if r["adj_factor"] is None else f"{float(r['adj_factor']):g}"
+            rows.append([r["date"], EX_RT_LABELS.get(ex, ex or "-"), fac])
+        lines.append(earnings_tools._tsv(rows))
+    else:
+        lines.append("記録なし")
+    lines += ["", "## 短信の株式数"]
+    if stmts:
+        head = [["発表日", "時刻", "期末", "期", "期末発行済株式数", "期末自己株式数", "期中平均株式数", "disclosure_no"]]
+        lines.append(earnings_tools._tsv(head + stmts))
+    else:
+        lines.append("記録なし")
+    return "\n".join(lines)
+
+
 DEFAULT_METRICS_HTTP = "http://127.0.0.1:8428"
 METRICS_HTTP_TIMEOUT = 15
 METRICS_MAX_QUERY_CHARS = 4000
@@ -2870,6 +2950,21 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_earnings_detail,
+    ),
+    "share_actions": (
+        (
+            "1銘柄の株式分割・併合等の権利落ち履歴（daily_prices の ex_rt・adj_factor）と、"
+            "直近の短信の発行済株式数・自己株式数・期中平均株式数。株価は出さない。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string"},
+                "as_of": AS_OF_ARG,
+            },
+            "required": ["code"],
+        },
+        tool_share_actions,
     ),
     "earnings_docs": (
         "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。",
