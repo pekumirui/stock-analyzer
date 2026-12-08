@@ -86,7 +86,7 @@ $P run --code 6036 --period-type Q2 --period-end 2026-12-31 --as-of now --vendor
 | 表 | 1 行 | 主な列 |
 |---|---|---|
 | `forecast_targets` | 対象の期と締切（`target_id` は期の id と `as_of`） | `as_of`・`announced_at`・`has_pre_revision`・`pack_sha256` |
-| `forecast_runs` | 1 回の実行。上書きしない。起動前に `running` で入れ、終わると `done` / `failed` | ベンダー・条件・モデル・トークン（`reasoning_tokens` 含む）・費用・ターン・拒否・思考の全文（`thinking`）・根拠（`rationale_json`）・`error` |
+| `forecast_runs` | 1 回の実行。上書きしない。起動前に `running` で入れ、終わると `done` / `failed` | ベンダー・条件・モデル・トークン（`reasoning_tokens` 含む）・費用・ターン・拒否・モデルが返した思考（`thinking`。本文を返さないモデルでは要約か空）・根拠（`rationale_json`）・`error` |
 | `forecast_reads` | 1 回のツール呼び出し（`seq` は呼んだ順）。pit の MCP は呼ばれたときに、`WebSearch` / `WebFetch` は `finish` が実行ログから `kind = web` で入れる | `tool`・`kind`・`ref_id`（doc_id、`WebFetch` は URL など）・`sub_ref`（章・ページ・年）・`args_json`・`result_chars`・`is_error` |
 | `forecast_scores` | 実行 × 項目 | 予想・実績（未発表は NULL）・外した理由・会社予想と前年同期の基準線・誤差率・売上高比の誤差 |
 
