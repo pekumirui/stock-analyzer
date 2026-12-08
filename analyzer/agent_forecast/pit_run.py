@@ -7,6 +7,8 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
+import time
+import uuid
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -39,6 +41,8 @@ UNANNOUNCED = "締切は今（$today）で、この決算はまだ発表され�
 PIT_CUTOFF = "ツールは $today の締切までに公表された情報だけを返します。"
 WEB_TOOLS = forecast_db.WEB_TOOLS
 PIT_PREFIX = f"mcp__{MCP_SERVER}__"
+JSON_RETRY = ("前の返答の JSON は読めませんでした（{problem}）。予想の中身は変えずに、同じ形の JSON を "
+              "```json のコードブロックで 1 つだけ出し直してください。")
 WEB_PAST = timedelta(minutes=15)
 WEB_FUTURE = timedelta(minutes=5)
 
@@ -106,7 +110,8 @@ def mcp_config(remote: str, run_id: str) -> dict:
     return {"mcpServers": {MCP_SERVER: {"command": SSH[0], "args": [*SSH[1:], remote, "mcp", run_id]}}}
 
 
-def claude_argv(prompt: str, condition: Condition, mcp: Path, model: str | None) -> list[str]:
+def claude_argv(prompt: str, condition: Condition, mcp: Path, model: str | None, session: str,
+                *, resume: bool = False) -> list[str]:
     allowed = [f"{t}*" if t == PIT_PREFIX else t for t in condition.allowed_tools]
     cmd = [
         "claude", "-p", prompt,
@@ -115,11 +120,18 @@ def claude_argv(prompt: str, condition: Condition, mcp: Path, model: str | None)
         *(["--mcp-config", str(mcp)] if condition.pit else []),
         "--strict-mcp-config",
         "--setting-sources", "",
-        "--no-session-persistence",
+        "--resume" if resume else "--session-id", session,
         "--output-format", "stream-json",
         "--verbose",
     ]
     return cmd + (["--model", model] if model else [])
+
+
+def drop_session(session: str, projects: Path | None = None) -> None:
+    for p in (projects or Path.home() / ".claude" / "projects").glob(f"*/{session}*"):
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+        if not any(p.parent.iterdir()):
+            p.parent.rmdir()
 
 
 def agy_binary() -> str:
@@ -351,6 +363,7 @@ def forecast(host: str, target: pit.Target, args: argparse.Namespace, condition:
             work = Path(work_str)
             raw_log = work / "raw.jsonl"
             denials_path = work / "denials.jsonl"
+            session = str(uuid.uuid4())
             try:
                 if vendor == "gemini":
                     settings, denials_path = setup_agy_workspace(work, host, run_id)
@@ -358,12 +371,21 @@ def forecast(host: str, target: pit.Target, args: argparse.Namespace, condition:
                 else:
                     mcp = work / "mcp.json"
                     mcp.write_text(json.dumps(mcp_config(host, run_id)), encoding="utf-8")
-                    argv = claude_argv(started["prompt"], CONDITIONS[condition], mcp, args.model)
+                    argv = claude_argv(started["prompt"], CONDITIONS[condition], mcp, args.model, session)
+                deadline = time.monotonic() + args.timeout
                 with raw_log.open("wb") as f:
                     subprocess.run(argv, cwd=work, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
                                    timeout=args.timeout, check=False)
+                if vendor != "gemini" and (problem := forecast_db.json_problem(raw_log)):
+                    retry = claude_argv(JSON_RETRY.format(problem=problem), CONDITIONS[condition], mcp, args.model,
+                                        session, resume=True)
+                    with raw_log.open("ab") as f:
+                        subprocess.run(retry, cwd=work, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
+                                       timeout=max(deadline - time.monotonic(), 1), check=False)
             except subprocess.TimeoutExpired:
                 error = "timeout"
+            finally:
+                drop_session(session)
             raw_bytes = raw_log.read_bytes() if raw_log.is_file() else b""
             log_bytes = (agy_stream_to_claude_jsonl(raw_bytes, args.model, _read_denials(denials_path))
                          if vendor == "gemini" and raw_bytes else raw_bytes)
