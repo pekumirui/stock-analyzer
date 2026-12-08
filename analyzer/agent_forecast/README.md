@@ -32,7 +32,7 @@ ssh stock-vps-pit score                                 # 正解のある決算�
 ssh stock-vps-pit report                                # ベンダー・モデル・条件・事前修正の有無ごとの誤差の中央値と基準線、費用・トークン、よく読まれた材料
 ```
 
-`run` は 1 回ごとに、VPS で `start`（対象を作り、`running` の実行を台帳に入れて `run_id` とプロンプトを返す）→ 手元で隔離した予想プロセスを起動（MCP は `ssh stock-vps-pit mcp <run_id>`）→ VPS で `finish <run_id>`（実行ログを送る。正解を作り直して採点する）と進む。途中で中断・例外が起きても `finish <run_id> interrupted`（または `runner_error`）を送って `running` を閉じ、手元には何も残さない。
+`run` は 1 回ごとに、VPS で `start`（対象を作り、`running` の実行を台帳に入れて `run_id` とプロンプトを返す）→ 手元で隔離した予想プロセスを起動（MCP は `ssh stock-vps-pit mcp <run_id>`）→ VPS で `finish <run_id>`（実行ログを送る。正解を作り直して採点する）と進む。Claude の予想が書き終えたのに JSON を読めない（文法の誤りなど）ときは、`finish` の前に同じ会話へ 1 回だけ理由を返して出し直させ、2 回分の実行ログをつないで送る（台帳はトークン・費用・ターンを足し、JSON は新しいほうを読む）。差し戻しで実績などは渡さない。会話の記録は終わったら消す。途中で中断・例外が起きても `finish <run_id> interrupted`（または `runner_error`）を送って `running` を閉じ、手元には何も残さない。
 
 プロンプトは `as_of`（日付と時刻）だけを埋め、`manifest.json` の `announced_at` は使わない。未発表の事前予想と発表後のバックテストで文面（`prompt_sha256`）が変わらず、締切より先の発表確定日も漏れない。
 
