@@ -98,7 +98,6 @@ def prompt_for(manifest: dict, condition: str) -> str:
         q=q,
         q_start=_jp_date(start),
         q_end=_jp_date(end),
-        notes="売上総利益 − 販管費 = 営業利益 になるようにしてください。",
         target_label=f"{y}年{m}月期 {q}Q単独（{start.year}/{start.month}/{start.day}〜{end.month}/{end.day}）",
     )
 

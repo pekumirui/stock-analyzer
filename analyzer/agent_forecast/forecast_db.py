@@ -18,7 +18,7 @@ MARGIN_METRICS = ("gross_profit", "sga", "operating_income", "ordinary_income", 
 LABELS = {"net_sales": "売上高", "gross_profit": "粗利", "sga": "販管費", "operating_income": "営業利益",
           "ordinary_income": "経常利益", "net_income": "純利益", "eps": "EPS(円)"}
 KINDS = ("financials", "monthly", "corpus", "briefing", "web", "other")
-RATIONALE_KEYS = ("rationale", "key_assumptions", "risks", "confidence")
+RATIONALE_KEYS = ("rationale", "key_assumptions", "risks")
 ANSWER_KEYS = ("announced_at",)
 ALLOWED_TOOLS = ("mcp__pit__",)
 WEB_TOOLS = ("WebSearch", "WebFetch")

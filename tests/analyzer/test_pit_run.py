@@ -192,7 +192,7 @@ def test_a_run_that_called_anything_but_pit_fails(tmp_path: Path) -> None:
 
 def test_mcp_prompt_points_at_the_tools_not_files() -> None:
     prompt = pit_run.prompt_for(MANIFEST, "mcp")
-    assert hashlib.sha256(prompt.encode()).hexdigest() == "490cd5eed6c76fd407937ed35af7a60b457e52b6ab4feca94e8747e39900dba3"
+    assert hashlib.sha256(prompt.encode()).hexdigest() == "d635ab5edce0df8897f1013501c65fae0380cce3cff47762ca43e85a2354cdce"
     assert "WebSearch" not in prompt
     assert "corpus_read" in prompt and "earnings_detail" in prompt and "share_actions" in prompt
     assert "README.md" not in prompt and "./data/" not in prompt
