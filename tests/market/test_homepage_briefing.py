@@ -978,3 +978,24 @@ def test_backfill_takes_the_tanshin_time_not_the_file_time(tmp_path: Path, monke
     _flow(tmp_path, monkeypatch, page, {"deck.pdf": _pdf("v1")}, _at(2027, 1, 20, 22, 25))
     [row] = _rows()
     assert (row.pubdate, row.visible_at) == ("2026-11-10 11:49:21", "2026-11-10 15:30:00")
+
+
+def test_backfill_reports_a_far_floor_and_honours_exceptions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _cover("67280", _at(2026, 11, 13, 15, 30), True)
+    page = _deck_page(("deck.pdf", "決算説明資料"))
+    out = _flow(tmp_path, monkeypatch, page, {"deck.pdf": _pdf("v1")}, _at(2027, 1, 20, 22, 25))
+    [row] = _rows()
+    assert row.visible_at == "2026-11-13 15:30:00"
+    assert f"far_floor 6728 {row.document_id} 2026-11-10 11:49:21 -> 2026-11-13 15:30:00" in out
+    assert "stopped=done listed=1 saved=1 skipped=0 old=0 failed=0 dup=0 far_floor=1" in out
+
+    db = SessionLocal()
+    db.query(BriefingDocument).delete()
+    db.commit()
+    db.close()
+    monkeypatch.setattr(mod, "load_exceptions", lambda: frozenset({(row.document_id, "2026-11-10 11:49:21")}))
+    (tmp_path / "again").mkdir()
+    out = _flow(tmp_path / "again", monkeypatch, page, {"deck.pdf": _pdf("v1")}, _at(2027, 1, 20, 22, 25))
+    [row] = _rows()
+    assert row.visible_at == "2026-11-10 11:49:21"
+    assert "far_floor=0" in out
