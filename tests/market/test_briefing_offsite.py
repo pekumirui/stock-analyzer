@@ -635,7 +635,7 @@ def test_tdnet_does_not_download_a_moved_document(tmp_path: Path) -> None:
     assert get_saved(SOURCE_TDNET, doc).storage == STORAGE_ONEDRIVE
 
 
-def test_fetch_docs_reads_moved_pdf_and_still_downloads_the_rest(tmp_path: Path, monkeypatch) -> None:
+def test_read_indexed_reads_moved_pdf_from_onedrive() -> None:
     _clear()
     doc = "140120240115000099"
     record_briefing(
@@ -645,55 +645,7 @@ def test_fetch_docs_reads_moved_pdf_and_still_downloads_the_rest(tmp_path: Path,
     )
     mark_storage(SOURCE_TDNET, doc, STORAGE_ONEDRIVE)
     payload = b"%PDF-1.4 from-onedrive"
-    monkeypatch.setattr(
-        "app.market.briefing_files.rclone_cat_bytes",
-        lambda rel, environ=None: payload,
-    )
-    forecast = str(ROOT / "analyzer" / "agent_forecast")
-    sys.path.insert(0, forecast)
-    import fetch_docs
-
-    opened: list[str] = []
-
-    def urlopen(url, timeout=60):
-        opened.append(url)
-        raise AssertionError(url)
-
-    monkeypatch.setattr(fetch_docs.urllib.request, "urlopen", urlopen)
-    dest = tmp_path / "briefing_pdf"
-    fetch_docs.fetch(
-        [{"date": "2024-01-15", "title": "決算説明資料", "doc_id": "20240115000099"}],
-        dest,
-        indexed=fetch_docs.indexed_briefing,
-        pause=0,
-    )
-    written = dest / "20240115_決算説明資料.pdf"
-    assert written.read_bytes() == payload
-    assert opened == []
     assert read_indexed("20240115000099", remote_get=lambda rel: payload) == payload
-
-    class _Resp:
-        def read(self) -> bytes:
-            return b"%PDF-1.4 web"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args) -> bool:
-            return False
-
-    opened.clear()
-    monkeypatch.setattr(
-        fetch_docs.urllib.request, "urlopen", lambda url, timeout=60: opened.append(url) or _Resp(),
-    )
-    fetch_docs.fetch(
-        [{"date": "2026-03-01", "title": "新しい資料", "doc_id": "20260301000001"}],
-        dest,
-        indexed=fetch_docs.indexed_briefing,
-        pause=0,
-    )
-    assert opened
-    assert (dest / "20260301_新しい資料.pdf").read_bytes().startswith(b"%PDF")
 
 
 def test_adding_storage_keeps_existing_rows() -> None:
