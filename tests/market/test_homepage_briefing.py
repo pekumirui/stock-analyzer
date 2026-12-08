@@ -232,6 +232,9 @@ def test_shipped_config_loads() -> None:
     assert codes == sorted(codes)
     ns_tool = next(issuer for issuer in issuers if issuer.code == "6157")
     assert ns_tool.link_re == "^説明会資料$|決算概要$"
+    samco = next(issuer for issuer in issuers if issuer.code == "6387")
+    assert samco.ignore_cover
+    assert sum(issuer.ignore_cover for issuer in issuers) == 1
 
 
 def test_link_text_drops_size_and_format_notes() -> None:
@@ -735,6 +738,25 @@ def test_pending_takes_companies_whose_deck_is_not_in_yet() -> None:
     issuers = _issuers("6728", "8001", "8031", "8053", "8058", "9999")
     got = mod.pending_issuers(issuers, NOW, 7, {})
     assert [i.code for i in got] == ["6728", "8058"]
+
+
+def test_pending_ignores_cover_without_material_only_when_configured() -> None:
+    _cover("63870", _at(2026, 11, 10, 15, 30), False)
+    _cover("80310", _at(2026, 11, 10, 15, 30), False)
+    issuers = [*_issuers("8031"), mod.Issuer(code="6387", name="サムコ", index_urls=(INDEX_URL,), ignore_cover=True)]
+    assert [i.code for i in mod.pending_issuers(issuers, NOW, 7, {})] == ["6387"]
+    _deck("63870", "2026-11-10 00:00:00")
+    assert mod.pending_issuers(issuers, NOW, 7, {}) == []
+
+
+def test_ignore_cover_must_be_a_bool(tmp_path: Path) -> None:
+    path = tmp_path / "bad.json"
+    path.write_text(
+        json.dumps({"issuers": [{"code": "6387", "name": "サムコ", "index_url": INDEX_URL, "ignore_cover": "yes"}]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="ignore_cover"):
+        mod.load_registry(path)
 
 
 def test_pending_checks_right_after_the_tanshin_then_once_a_day() -> None:
