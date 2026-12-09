@@ -28,7 +28,6 @@ from jobs._r2common import (
 from jobs.monthly.ir_monthly_r2 import (
     DEFAULT_CONFIG,
     DEFAULT_DEST,
-    EIR_URL,
     SLEEP_SEC,
     _AParser,
     _SKIP_HREF_RE,
