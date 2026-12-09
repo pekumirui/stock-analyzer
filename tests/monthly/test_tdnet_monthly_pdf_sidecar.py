@@ -637,6 +637,19 @@ def test_report_month_from_title_then_body() -> None:
     askul = Path("20261028_2678_アスクル_2027年5月期10月度月次業績のお知らせ.pdf")
     if sc.report_month_of(askul, date(2026, 10, 28), no_body) != (2026, 10):
         _fail("month-end release names its own month in the title")
+    def festaria(path: Path) -> list[sc.Line]:
+        if "8月" in path.name:
+            return sc.lines_from_layout("■月次動向(8月度)\n")
+        return sc.lines_from_layout("■月次動向(9月度)\n※一時休業しております(2026年7月度月次速報にてお知らせ)\n")
+
+    names = [
+        "20260914_2736_フェスタリアHD_国内事業月次売上速報(8月速報).pdf",
+        "20261013_2736_フェスタリアHD_国内事業月次売上速報(9月速報).pdf",
+    ]
+    pdfs = [(date(2026, 9, 14), Path(names[0])), (date(2026, 10, 13), Path(names[1]))]
+    months = [d.month for d in sc.report_docs(pdfs, festaria)]
+    if months != [(2026, 8), (2026, 9)]:
+        _fail(f"a body month older than an earlier release is a reference, not the report month: {months}")
     sales = ["677", "684", "700", "611", "656", "696", "636", "711"]
     files = {
         "20261030_2687_CVSベイ_2027年2月期月次業績(速報)に関するお知らせ.pdf": _cvs_pdf(9, sales[:7]),

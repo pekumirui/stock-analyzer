@@ -820,16 +820,28 @@ class Doc:
     month: tuple[int, int]
 
 
-def report_month_of(pdf: Path, disclosed: date, read_lines: Callable[[Path], list[Line]]) -> tuple[int, int]:
+def report_month_of(
+    pdf: Path,
+    disclosed: date,
+    read_lines: Callable[[Path], list[Line]],
+    reported: tuple[int, int] | None = None,
+) -> tuple[int, int]:
     titled = month_from_title(pdf.name, disclosed)
     if titled is not None:
         return titled
     body = "\n".join(" ".join(t.text for t in ln.toks) for ln in read_lines(pdf) if ln.page <= 2)
-    return report_month(body, disclosed) or expected_month(disclosed)
+    month = report_month(body, disclosed)
+    if month is None or (reported is not None and month < reported):
+        return expected_month(disclosed)
+    return month
 
 
 def report_docs(pdfs: Sequence[tuple[date, Path]], read_lines: Callable[[Path], list[Line]]) -> list[Doc]:
-    return [Doc(d, p, report_month_of(p, d, read_lines)) for d, p in pdfs]
+    docs: list[Doc] = []
+    for disclosed, pdf in pdfs:
+        reported = max((doc.month for doc in docs), default=None)
+        docs.append(Doc(disclosed, pdf, report_month_of(pdf, disclosed, read_lines, reported)))
+    return docs
 
 
 def sidecar_path(pdf: Path) -> Path:
