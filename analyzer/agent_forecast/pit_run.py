@@ -85,6 +85,10 @@ def _quarter(fye: str, q: int) -> tuple[date, date]:
     return date(sy, sm, 1), date(ey, em, calendar.monthrange(ey, em)[1])
 
 
+def template() -> str:
+    return (Path(__file__).resolve().parent / "prompt.md").read_text()
+
+
 def prompt_for(manifest: dict, condition: str) -> str:
     fye = manifest["fiscal_year_end"]
     q = pit.PERIOD_TYPES.index(manifest["period_type"]) + 1
@@ -96,7 +100,7 @@ def prompt_for(manifest: dict, condition: str) -> str:
     fy = f"{y} 年 {m} 月期"
     kind = "決算短信" if q == 4 else f"第 {q} 四半期の決算短信"
     start, end = _quarter(fye, q)
-    return Template((Path(__file__).resolve().parent / "prompt.md").read_text()).substitute(
+    return Template(template()).substitute(
         sources=Template(CONDITIONS[condition].sources).substitute(today=today),
         today=today,
         lead=f"{manifest['name']}（{profile}）の {fy} の{kind}について、締切（{today}）までに公表された情報だけで予想します。",
@@ -318,7 +322,7 @@ def start(args: argparse.Namespace) -> None:
     target_id = forecast_db.put_target(con, manifest, forecast_db.pack_sha256(manifest))
     prompt = prompt_for(manifest, args.condition)
     run_id = forecast_db.start_run(con, target_id, condition=args.condition, vendor=args.vendor, model=args.model,
-                                   prompt=prompt)
+                                   prompt=prompt, template=template())
     con.close()
     print(json.dumps({"run_id": run_id, "prompt": prompt}, ensure_ascii=False))
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import sys
@@ -231,6 +232,23 @@ def test_open_db_lets_an_older_ledger_take_web_reads_and_keeps_its_rows(tmp_path
     assert fdb.add_read(other, run_id, tool="WebSearch", kind="web", ref_id=None, sub_ref=None,
                         args={"query": "q"}, result_chars=5, is_error=False) == 4
     assert [r[0] for r in con.execute("SELECT kind FROM forecast_reads ORDER BY seq")] == ["financials", "briefing", "corpus", "web"]
+
+
+def test_open_db_adds_the_template_hash_to_an_older_ledger_and_leaves_old_runs_unrecorded(tmp_path: Path) -> None:
+    path = tmp_path / "forecast" / "forecasts.db"
+    path.parent.mkdir()
+    old = sqlite3.connect(path)
+    old.executescript(fdb.SCHEMA.replace(",\n    template_sha256 TEXT", ""))
+    assert "template_sha256" not in {r[1] for r in old.execute("PRAGMA table_info(forecast_runs)")}
+    old.execute("INSERT INTO forecast_targets VALUES ('t0', '60360', 'Q1', '2026-09-30', '2026-11-13 15:29:00', NULL, 0, 'p')")
+    old.execute("INSERT INTO forecast_runs (run_id, target_id, condition, vendor, prompt_sha256, pack_sha256, status, started_at) "
+                "VALUES ('old', 't0', 'mcp', 'claude', 'x', 'p', 'done', '2026-11-01 00:00:00')")
+    old.commit()
+    old.close()
+    con = fdb.open_db(path)
+    new_run = fdb.start_run(con, "t0", condition="mcp", vendor="claude", model=None, prompt="p", template="ひな形")
+    got = dict(con.execute("SELECT run_id, template_sha256 FROM forecast_runs").fetchall())
+    assert got == {"old": None, new_run: hashlib.sha256("ひな形".encode()).hexdigest()}
 
 
 def test_add_read_numbers_reads_in_call_order_across_connections(tmp_path: Path) -> None:

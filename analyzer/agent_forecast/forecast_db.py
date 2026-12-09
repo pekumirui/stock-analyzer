@@ -21,6 +21,7 @@ KINDS = ("financials", "monthly", "corpus", "briefing", "web", "other")
 RATIONALE_KEYS = ("rationale", "key_assumptions", "risks")
 ANSWER_KEYS = ("announced_at",)
 ALLOWED_TOOLS = ("mcp__pit__",)
+ADDED_COLUMNS = (("forecast_runs", "template_sha256", "TEXT"),)
 WEB_TOOLS = ("WebSearch", "WebFetch")
 JST = timezone(timedelta(hours=9))
 STAMP = "%Y-%m-%d %H:%M:%S"
@@ -72,7 +73,8 @@ CREATE TABLE IF NOT EXISTS forecast_runs (
     thinking TEXT,
     rationale_json TEXT,
     started_at TEXT NOT NULL,
-    finished_at TEXT
+    finished_at TEXT,
+    template_sha256 TEXT
 );
 CREATE INDEX IF NOT EXISTS forecast_runs_target ON forecast_runs(target_id);
 {READS}
@@ -104,7 +106,16 @@ def open_db(path: Path) -> sqlite3.Connection:
             con.execute(READS)
             con.execute("INSERT INTO forecast_reads SELECT * FROM forecast_reads_old")
             con.execute("DROP TABLE forecast_reads_old")
+    for table, column, kind in ADDED_COLUMNS:
+        if column not in _columns(con, table):
+            with _write(con):
+                if column not in _columns(con, table):
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
     return con
+
+
+def _columns(con: sqlite3.Connection, table: str) -> set[str]:
+    return {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
 
 
 @contextmanager
@@ -147,16 +158,22 @@ def put_target(con: sqlite3.Connection, manifest: dict, pack_sha256: str) -> str
     return tid
 
 
-def start_run(con: sqlite3.Connection, target_id: str, *, condition: str, vendor: str, model: str | None, prompt: str) -> str:
+def start_run(con: sqlite3.Connection, target_id: str, *, condition: str, vendor: str, model: str | None, prompt: str,
+              template: str | None = None) -> str:
     run_id = uuid.uuid4().hex
     cur = con.execute(
-        "INSERT INTO forecast_runs (run_id, target_id, condition, vendor, model, prompt_sha256, pack_sha256, status, started_at) "
-        "SELECT ?, target_id, ?, ?, ?, ?, pack_sha256, 'running', ? FROM forecast_targets WHERE target_id = ?",
-        (run_id, condition, vendor, model, hashlib.sha256(prompt.encode()).hexdigest(), _now(), target_id),
+        "INSERT INTO forecast_runs (run_id, target_id, condition, vendor, model, prompt_sha256, pack_sha256, status, "
+        "started_at, template_sha256) "
+        "SELECT ?, target_id, ?, ?, ?, ?, pack_sha256, 'running', ?, ? FROM forecast_targets WHERE target_id = ?",
+        (run_id, condition, vendor, model, _sha256(prompt), _now(), template and _sha256(template), target_id),
     )
     if cur.rowcount != 1:
         raise KeyError(f"forecast_targets に {target_id} が無い。put_target を先に")
     return run_id
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def running_as_of(con: sqlite3.Connection, run_id: str) -> str:
