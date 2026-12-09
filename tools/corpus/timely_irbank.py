@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
 
 import httpx
 
-from app import config, corpus
+from app import config, corpus, irbank_api
 from app.corpus import JST, timely
 from app.db import SessionLocal
 from app.share_paths import share_path
@@ -36,8 +36,6 @@ PDF は data/timely/<4桁>/<14桁>.pdf に残し、手元にあれば取りに�
 """
 
 PAGE = 100
-RETRIES = 5
-DAILY_REMAINING = "x-ratelimit-daily-remaining"
 
 
 class Api:
@@ -47,20 +45,16 @@ class Api:
         self.remaining: str = "?"
 
     def get(self, url: str, params: dict | None = None) -> httpx.Response:
-        for attempt in range(RETRIES):
-            time.sleep(self.sleep)
-            r = self.client.get(url, params=params)
-            self.remaining = r.headers.get(DAILY_REMAINING, self.remaining)
-            if r.status_code == 429:
-                if self.remaining == "0":
-                    raise timely.Stop("daily_limit")
-                time.sleep(int(r.headers.get("retry-after") or 60))
-                continue
-            if r.status_code >= 500:
-                time.sleep(5 * 2 ** attempt)
-                continue
-            return r
-        raise timely.Stop(f"http={r.status_code} {url}")
+        time.sleep(self.sleep)
+        try:
+            r = irbank_api.get(self.client, url, params)
+        except irbank_api.DailyLimit as exc:
+            self.remaining = "0"
+            raise timely.Stop("daily_limit") from exc
+        except irbank_api.Unavailable as exc:
+            raise timely.Stop(str(exc)) from exc
+        self.remaining = r.headers.get(irbank_api.DAILY_REMAINING, self.remaining)
+        return r
 
 
 def disclosures(api: Api, code4: str, since: date, until: date) -> list[dict]:
@@ -86,7 +80,7 @@ def notices(rows: list[dict], code: str) -> list[timely.Notice]:
             continue
         at = datetime.fromisoformat(str(d["disclosed_at"])).astimezone(JST)
         doc_id = str(d["doc_id"])
-        out.append(timely.Notice(doc_id, code, title, at, f"{config.IRBANK_API_BASE}/disclosures/{doc_id}/pdf"))
+        out.append(timely.Notice(doc_id, code, title, at, irbank_api.pdf_url(doc_id)))
     return sorted(out, key=lambda n: (n.published_at, n.pdf_id))
 
 
@@ -138,8 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     until = jst_today()
     total = timely.Counts()
     stopped, companies, last = "done", 0, ""
-    headers = {"Authorization": f"Bearer {config.IRBANK_API_KEY}"}
-    with httpx.Client(timeout=60, headers=headers, follow_redirects=True) as client:
+    with irbank_api.client() as client:
         api = Api(client, args.sleep)
         try:
             for issuer in todo:

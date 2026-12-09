@@ -103,7 +103,7 @@ SHELL=/bin/bash
 # 二重起動はジョブが止める。手の全件移動が先に動いていても、こちらは始めない。
 40 1 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/briefing_offsite.py
 
-# 字が横線になった短信 PDF の HTML を IR BANK から取り直す（KAB-572。一覧 7,181 件、1 日 190 件で約 38 日。IR BANK は 1 日 200 件まで）。終わったら外す
+# 字が横線になった短信 PDF の HTML を IRBANK の API から取り直す（KAB-572・KAB-753。一覧 7,181 件、1 日 190 件で約 38 日。上限は適時開示の過去分の取込と共有）。終わったら外す
 20 2 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/xbrl/tdnet_pdf_ingest.py --redo config/xbrl/tdnet_pdf_redo.txt --limit 190
 
 # data/xbrl・data/monthly・data/edinet・data/briefing を OneDrive へ copy。BACKUP_OFFSITE_MOVE=1 なら data/edinet は move、data/briefing は briefing_offsite に任せる（KAB-717。sync はしない。手順は docs/DESIGN_backup.md）
