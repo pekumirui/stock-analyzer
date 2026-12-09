@@ -262,3 +262,82 @@ def test_q1_excludes_eps_only_when_a_split_happens_after_as_of_before_announceme
     ans_after = json.loads((tmp_path / "after" / after_split.id / "answer" / "actual.json").read_text())
     assert ans_after["standalone"]["values"]["eps"] == 22.59
     assert "eps" not in ans_after["standalone"]["excluded"]
+
+
+SEASONAL = {
+    2022: ((70, None), (70, None), (70, None), (70, None)),
+    2023: ((100, None), (100, None), (100, None), (100, None)),
+    2024: ((110, 10), (120, 10), (130, 10), (140, 10)),
+    2025: ((110, 12), (110, 8), (130, 10), (150, None)),
+    2026: ((120, 12),),
+}
+
+
+def _seed_quarters(code: str, first_id: int, split: date | None = None) -> None:
+    m = 1_000_000
+    fid = first_id
+    with stock_engine.begin() as conn:
+        conn.execute(insert(Stock).values(code=code, name="季節技研"))
+        for year, quarters in SEASONAL.items():
+            sales, op = 0.0, 0.0
+            for q, (s, o) in enumerate(quarters):
+                end = (date(year, 6, 30), date(year, 9, 30), date(year, 12, 31), date(year + 1, 3, 31))[q]
+                at = (f"{year}-08-10", f"{year}-11-10", f"{year + 1}-02-10", f"{year + 1}-05-14")[q] + " 15:30:00"
+                period_type = pit.PERIOD_TYPES[q]
+                fid += 1
+                conn.execute(insert(XbrlFiling).values(
+                    id=fid, code=code, source="tdnet", doc_id=f"{code}{fid}", doc_type="annual" if q == 3 else "quarterly",
+                    period_type=period_type, fiscal_year_end=end, submitted_at=_at(at), is_amendment=False,
+                    raw_path=f"tdnet:{code}{fid}", parse_status="parsed", created_at=NOW,
+                ))
+                sales += s
+                op = None if op is None or o is None else op + o
+                for item, value, unit in ((1, sales * m, "JPY"), (2, op and op * m, "JPY"), (4, sales / 10, "JPYPerShares")):
+                    if value is not None:
+                        conn.execute(insert(XbrlFinancial).values(
+                            code=code, filing_id=fid, std_item_id=item, is_consolidated=False, period_type=period_type,
+                            period_start=date(year, 4, 1), period_end=end, value=value, unit=unit, value_kind="actual",
+                            range_side="point", target_period=period_type, generated_at=NOW,
+                        ))
+        if split is not None:
+            conn.execute(insert(DailyPrice).values(code=code, date=split, close=1000.0, adj_factor=0.5))
+
+
+@pytest.fixture(scope="module")
+def seasonal(db: Path) -> Path:
+    _seed_quarters("60380", 9200)
+    _seed_quarters("60390", 9300, split=date(2025, 9, 1))
+    return db
+
+
+def _scale(db: Path, tmp_path: Path, code: str, as_of: str, period_type: str = "Q1", period_end: str = "2026-06-30") -> dict:
+    target = pit.Target(code, period_type, date.fromisoformat(period_end), pit.parse_as_of(as_of))
+    pit.build(target, db, tmp_path)
+    return json.loads((tmp_path / target.id / "answer" / "actual.json").read_text())["baselines"]["seasonal_scale"]
+
+
+@pytest.mark.parametrize(("as_of", "net_sales", "eps"), [
+    ("2026-08-10T15:29", (10 + 20 + 30 + 40 + 0 + 10 + 0 + 10) / 8, 1.5),
+    ("2026-05-13T15:00", (30 + 10 + 20 + 30 + 40 + 0 + 10 + 0) / 8, 1.75),
+])
+def test_seasonal_scale_is_the_mean_gap_to_the_same_quarter_a_year_before_over_the_latest_eight_pairs_by_as_of(
+        seasonal: Path, tmp_path: Path, as_of: str, net_sales: float, eps: float) -> None:
+    got = _scale(seasonal, tmp_path, "60380", as_of)
+    assert got["values"] == {"net_sales": net_sales, "eps": eps}
+    assert got["pairs"]["net_sales"] == 8
+
+
+def test_seasonal_scale_needs_four_pairs(seasonal: Path, tmp_path: Path) -> None:
+    got = _scale(seasonal, tmp_path, "60380", "2026-08-10T15:29")
+    assert got["pairs"]["operating_income"] == 3
+    assert "operating_income" not in got["values"] and got["excluded"]["operating_income"]
+
+    early = _scale(seasonal, tmp_path, "60380", "2024-03-01T15:00", period_type="FY", period_end="2024-03-31")
+    assert early["pairs"]["net_sales"] == 3
+    assert early["values"] == {} and set(early["excluded"]) == {"net_sales", "eps"}
+
+
+def test_seasonal_scale_leaves_out_only_eps_across_a_split(seasonal: Path, tmp_path: Path) -> None:
+    got = _scale(seasonal, tmp_path, "60390", "2026-08-10T15:29")
+    assert got["values"] == {"net_sales": 15.0}
+    assert "eps" in got["excluded"]

@@ -85,6 +85,10 @@ def _quarter(fye: str, q: int) -> tuple[date, date]:
     return date(sy, sm, 1), date(ey, em, calendar.monthrange(ey, em)[1])
 
 
+def template() -> str:
+    return (Path(__file__).resolve().parent / "prompt.md").read_text()
+
+
 def prompt_for(manifest: dict, condition: str) -> str:
     fye = manifest["fiscal_year_end"]
     q = pit.PERIOD_TYPES.index(manifest["period_type"]) + 1
@@ -96,7 +100,7 @@ def prompt_for(manifest: dict, condition: str) -> str:
     fy = f"{y} 年 {m} 月期"
     kind = "決算短信" if q == 4 else f"第 {q} 四半期の決算短信"
     start, end = _quarter(fye, q)
-    return Template((Path(__file__).resolve().parent / "prompt.md").read_text()).substitute(
+    return Template(template()).substitute(
         sources=Template(CONDITIONS[condition].sources).substitute(today=today),
         today=today,
         lead=f"{manifest['name']}（{profile}）の {fy} の{kind}について、締切（{today}）までに公表された情報だけで予想します。",
@@ -318,7 +322,7 @@ def start(args: argparse.Namespace) -> None:
     target_id = forecast_db.put_target(con, manifest, forecast_db.pack_sha256(manifest))
     prompt = prompt_for(manifest, args.condition)
     run_id = forecast_db.start_run(con, target_id, condition=args.condition, vendor=args.vendor, model=args.model,
-                                   prompt=prompt)
+                                   prompt=prompt, template=template())
     con.close()
     print(json.dumps({"run_id": run_id, "prompt": prompt}, ensure_ascii=False))
 
@@ -457,7 +461,7 @@ def main() -> None:
                        help=f"条件の名前（forecast_runs.condition）。繰り返せる。既定 {DEFAULT_CONDITION}")
         p.add_argument("--repeat", type=int, default=1, help="条件ごとに何回回すか")
     sub.add_parser("score", help="[VPS] --root の下で正解のある決算の実行を採点する（何度流しても同じ）")
-    sub.add_parser("report", help="[VPS] モデル・条件・事前修正の有無ごとの誤差の中央値、費用、よく読まれた材料")
+    sub.add_parser("report", help="[VPS] 決算ごとの誤差の中央値、基準線・版どうしの対の比較、費用、よく読まれた材料")
     args = ap.parse_args()
 
     if args.cmd in ("run", "batch"):
