@@ -476,6 +476,8 @@ def parse_cells(lines: Sequence[Line]) -> Cells:
         band = _head_band(lines, rows, i) if row else []
         for label, toks in row:
             masked = mask(label)
+            if "<" in masked:
+                continue
             n = counts.get(masked, 0)
             counts[masked] = n + 1
             for j, t in enumerate(toks):
@@ -592,6 +594,7 @@ class CellRule:
     key: CellKey
     shift: float
     alts: tuple[tuple[CellKey, float], ...] = ()
+    shape: tuple[CellKey, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -758,8 +761,15 @@ def learn_cells(
             missing.append(element)
             continue
         (key, shift), *alts = sorted(found)
-        rules.append(CellRule(element, "yoy_pct" if shift else unit, key, shift, tuple(alts)))
+        labels = {key.row[0], *(k.row[0] for k, _shift in alts)}
+        rules.append(CellRule(
+            element, "yoy_pct" if shift else unit, key, shift, tuple(alts), _shape(seen[0][1], labels),
+        ))
     return rules, missing
+
+
+def _shape(cells: Iterable[CellKey], labels: set[str]) -> tuple[CellKey, ...]:
+    return tuple(sorted(k for k in cells if k.row[0] in labels))
 
 
 @dataclass(frozen=True)
@@ -797,6 +807,8 @@ def apply(template: Template, grids: Sequence[Grid], as_of: date, anchor: tuple[
 def apply_cells(rules: Iterable[CellRule], cells: Mapping[CellKey, float | None], anchor: tuple[int, int]) -> list[Extracted]:
     out: list[Extracted] = []
     for rule in rules:
+        if _shape(cells, {k.row[0] for k in rule.shape}) != rule.shape:
+            raise FormatChanged(f"{rule.element}: 前回と表の形が違う")
         value = cells.get(rule.key)
         if value is None:
             raise FormatChanged(f"{rule.element}: 前回の表の位置に値が無い")

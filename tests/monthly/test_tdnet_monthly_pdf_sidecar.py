@@ -717,6 +717,24 @@ def test_single_month_table_cells() -> None:
         _fail(f"November store counts from 当年 / 当月 and 月度末: {payload}")
 
 
+def test_single_month_cells_stop_on_new_column() -> None:
+    files = dict(STORE_PDFS)
+    nov = next(name for name in files if "11月度" in name)
+    files[nov] = files[nov].replace("   月度末", "   月度末   改装").replace("   店舗数\n", "   店舗数   店舗\n").replace(
+        "      175\n", "      175      2\n", 1,
+    )
+    out, payload = _run_one("9876", files, _store_rows())
+    if payload is not None or "manual 9876" not in out:
+        _fail(f"a new column in the store table must go to manual: {out}")
+
+
+def test_dated_rows_are_not_single_month_cells() -> None:
+    text = "  2026年8月   114.5%\n  2026年9月    98.7%\n  前年同月比(単月)   98.7%\n"
+    rows = {k.row[0] for k in sc.parse_cells(sc.lines_from_layout(text))}
+    if rows != {"前年同月比(単月)"}:
+        _fail(f"a row named by a month moves every month and cannot be a fixed cell: {rows}")
+
+
 def test_single_month_cells_need_changing_evidence() -> None:
     out, payload = _run_one("9876", STORE_PDFS, _store_rows(closed=(0.0, 0.0, 0.0)))
     if payload is not None or "再現できない行: 退店" not in out:
