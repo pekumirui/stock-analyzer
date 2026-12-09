@@ -63,7 +63,8 @@ _UNIT_SUFFIX = (
     r"(?:%|ポイント|pt|店舗|店|件|人|名|社|台|戸|室|棟|拠点|施設|ヶ所|か所|箇所|口座"
     r"|千円|百万円|億円|円|倍|日|回)"
 )
-_NUM_TOKEN_RE = re.compile(r"^([▲△\-−]?)([0-9][0-9,]*(?:\.[0-9]+)?)" + _UNIT_SUFFIX + "?$")
+_NUM_TOKEN_RE = re.compile(r"^([▲△\-−+±]?)([0-9][0-9,]*(?:\.[0-9]+)?)" + _UNIT_SUFFIX + "?$")
+_NEGATIVE_SIGNS = frozenset("▲△-−")
 _UNIT_TOKEN_RE = re.compile("^" + _UNIT_SUFFIX + "$")
 _BLANK_TOKENS = frozenset({"-", "−", "―", "—", "–", "ー", "‐", "*", "…", "n/a", "N/A"})
 
@@ -116,7 +117,9 @@ def parse_number(token: str) -> tuple[bool, float | None]:
     if m is None:
         return False, None
     value = float(m.group(2).replace(",", ""))
-    return True, (-value if m.group(1) else value)
+    if m.group(1) == "±":
+        return value == 0, 0.0 if value == 0 else None
+    return True, (-value if m.group(1) in _NEGATIVE_SIGNS else value)
 
 
 def _merge(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
@@ -128,6 +131,7 @@ def _merge(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
             if (
                 (re.fullmatch(r"\d{1,2}", prev.text) and re.fullmatch(r"月[度分]?", cur.text))
                 or (prev.text.endswith("月") and cur.text == "度")
+                or (re.fullmatch(r"\d{2}|\d{4}", prev.text) and cur.text == "年")
                 or (_UNIT_TOKEN_RE.match(cur.text) and _NUM_TOKEN_RE.match(prev.text))
             ):
                 out[-1] = Tok(prev.text + cur.text, prev.x0, cur.x1)
@@ -413,7 +417,16 @@ def parse_grids(lines: Sequence[Line]) -> list[Grid]:
 
 def _filled_month_slots(grid: Grid, series: Series) -> list[tuple[int, int]]:
     slots = [(i, month) for i, month in enumerate(grid.slots) if month is not None]
-    last = max((pos for pos, (si, _month) in enumerate(slots) if series.cells.get(si) is not None), default=-1)
+    nonzero = [pos for pos, (si, _month) in enumerate(slots) if any(s.cells.get(si) for s in grid.series)]
+    future = max(nonzero, default=len(slots))
+    last = max(
+        (
+            pos
+            for pos, (si, _month) in enumerate(slots)
+            if series.cells.get(si) is not None and (series.cells[si] != 0 or pos <= future)
+        ),
+        default=-1,
+    )
     return slots[: last + 1]
 
 
