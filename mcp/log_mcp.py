@@ -3427,7 +3427,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_list,
     ),
     "monthly_get": (
-        "銘柄×年度の月次表。localhost:8000 の GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。",
+        "銘柄×年度の月次表。localhost:8000 の GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。",
         {
             "type": "object",
             "properties": {

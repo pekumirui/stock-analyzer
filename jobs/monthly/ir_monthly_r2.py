@@ -8,7 +8,7 @@ import sys
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
@@ -27,6 +27,7 @@ from jobs._r2common import (
     sanitize_filename_part,
     yyyymmdd_from_pubdate,
 )
+from jobs.monthly.publication_claim import write_pdf_meta
 from jobs.monthly.tdnet_monthly_r2 import display_code, download_skip_reason
 from app.share_paths import share_path
 
@@ -40,6 +41,8 @@ _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 _SKIP_HREF_RE = re.compile(r"^(?:javascript:|mailto:|#)", re.I)
 _HASH_STEM_RE = re.compile(r"^[0-9a-f]{32,}$", re.I)
 _YEAR_IN_NAME_RE = re.compile(r"(?:19|20)\d{2}")
+EIR_URL = "https://ssl4.eir-parts.net/V4Public/eir/{code}/ja/announcement/announcement_{n}.js"
+_EIR_STAMP_RE = re.compile(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?")
 
 
 @dataclass(frozen=True)
@@ -50,6 +53,9 @@ class Issuer:
     link_re: str
     title: str
     latest_year: bool = False
+    source: str = "html"
+    eir_n: int = 0
+    eir_title_re: str = ""
 
 
 @dataclass(frozen=True)
@@ -133,6 +139,68 @@ def parse_file_links(html: str, base_url: str) -> list[FileLink]:
             continue
         out.append(FileLink(url=key, text=re.sub(r"\s+", " ", text or ""), ext=ext, stem=stem))
     return out
+
+
+def parse_eir_date(raw: str) -> str | None:
+    s = (raw or "").strip()
+    m = re.match(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s)
+    if not m:
+        return None
+    try:
+        return date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+    except ValueError:
+        return None
+
+
+def parse_eir_jsonp(body: str) -> dict:
+    s = (body or "").lstrip("\ufeff").strip()
+    lparen = s.find("(")
+    rparen = s.rfind(")")
+    if lparen >= 0 and rparen > lparen:
+        payload = s[lparen + 1 : rparen]
+    else:
+        payload = s
+    data = json.loads(payload)
+    if not isinstance(data, dict):
+        raise ValueError("eir jsonp is not an object")
+    return data
+
+
+def parse_eir_stamp(raw: str) -> str | None:
+    m = _EIR_STAMP_RE.match((raw or "").strip())
+    if not m:
+        return None
+    y, mo, d, hh, mm, ss = (int(g or 0) for g in m.groups())
+    try:
+        return datetime(y, mo, d, hh, mm, ss).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def eir_url(code: str, n: int) -> str:
+    return EIR_URL.format(code=display_code(code), n=int(n))
+
+
+def pick_eir_file(payload: dict, title_re: str) -> tuple[FileLink, str]:
+    items = payload.get("item")
+    if not isinstance(items, list):
+        raise ValueError("eir jsonp missing item")
+    rx = re.compile(title_re)
+    found: list[tuple[str, FileLink]] = []
+    for it in items:
+        if not isinstance(it, dict) or not rx.search(str(it.get("title") or "")):
+            continue
+        link = str(it.get("link") or "").strip()
+        m = _EXT_RE.search(urlparse(link).path)
+        stamp = parse_eir_stamp(str(it.get("date") or ""))
+        if not m or stamp is None:
+            continue
+        title = re.sub(r"\s+", " ", str(it.get("title") or "")).strip()
+        found.append((stamp, FileLink(url=link, text=title, ext=m.group(1).lower(), stem=url_stem(link))))
+    if not found:
+        raise ValueError(f"no eir file matching {title_re!r}")
+    stamp, link = max(found, key=lambda x: x[0])
+    return link, stamp
 
 
 def link_year(link: FileLink) -> int | None:
@@ -254,12 +322,23 @@ def _parse_issuer(raw: object) -> Issuer:
     index_url = str(raw.get("index_url") or "").strip()
     link_re = str(raw.get("link_re") or "").strip()
     title = str(raw.get("title") or "").strip() or "月次"
+    source = str(raw.get("source") or "html").strip().lower()
+    if source not in ("html", "eir"):
+        raise ValueError(f"issuer {code} invalid source: {source!r}")
+    eir_n = raw.get("eir_n", 0)
+    if isinstance(eir_n, bool) or not isinstance(eir_n, int) or eir_n < 0:
+        raise ValueError(f"issuer {code} invalid eir_n")
+    eir_title_re = str(raw.get("eir_title_re") or "").strip()
+    if source == "eir":
+        if not eir_title_re:
+            raise ValueError(f"issuer {code} missing eir_title_re")
+        re.compile(eir_title_re)
     parsed = urlparse(index_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError(f"invalid index_url for {code}: {index_url!r}")
     if not name:
         raise ValueError(f"issuer {code} missing name")
-    if not link_re:
+    if source == "html" and not link_re:
         raise ValueError(f"issuer {code} missing link_re")
     try:
         re.compile(link_re)
@@ -268,7 +347,7 @@ def _parse_issuer(raw: object) -> Issuer:
     latest_year = bool(raw.get("latest_year"))
     return Issuer(
         code=code, name=name, index_url=index_url, link_re=link_re, title=title,
-        latest_year=latest_year,
+        latest_year=latest_year, source=source, eir_n=eir_n, eir_title_re=eir_title_re,
     )
 
 
@@ -310,6 +389,8 @@ def fetch_issuer(
     if reason:
         print(f"skip {reason}", flush=True)
         return 0, 0, 1, 0
+    if iss.source == "eir":
+        return _fetch_eir(iss, dest, dry_run=dry_run)
     body = http_get(iss.index_url).decode("utf-8", errors="replace")
     time.sleep(SLEEP_SEC)
     links = filter_links(
@@ -359,6 +440,30 @@ def fetch_issuer(
             failed += 1
             print(f"fail {rel} url={ln.url}: {e}", flush=True)
     return listed, saved, skipped, failed
+
+
+def _fetch_eir(iss: Issuer, dest: Path, *, dry_run: bool) -> tuple[int, int, int, int]:
+    body = http_get(eir_url(iss.code, iss.eir_n))
+    time.sleep(SLEEP_SEC)
+    link, stamp = pick_eir_file(parse_eir_jsonp(body.decode("utf-8-sig", errors="replace")), iss.eir_title_re)
+    if dry_run:
+        print(f"dry-run {iss.code} {link.ext} {stamp} {link.text} {link.url}", flush=True)
+        return 1, 0, 1, 0
+    path = dest_path(dest, stamp[:10], iss.code, iss.name, link.text, link.ext)
+    rel = path.relative_to(dest)
+    data = http_get(link.url)
+    time.sleep(SLEEP_SEC)
+    if not looks_like_file(data, link.ext):
+        print(f"fail {rel} url={link.url}: not a {link.ext} ({len(data)} bytes)", flush=True)
+        return 1, 0, 0, 1
+    prev = existing_hashes(path.parent).get(sha256_bytes(data))
+    if prev is not None:
+        print(f"skip hash {rel} == {prev.relative_to(dest)}", flush=True)
+        return 1, 0, 1, 0
+    atomic_write(path, data)
+    write_pdf_meta(path, stamp, link.url)
+    print(f"saved {rel} ({len(data)} bytes) pubdate={stamp}", flush=True)
+    return 1, 1, 0, 0
 
 
 def run(

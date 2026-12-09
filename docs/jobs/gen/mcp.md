@@ -501,7 +501,7 @@ FRED のマクロ指標の、指定日以前で値のある最後の観測を JS
 
 `mcp/log_mcp.py` `tool_monthly_get`
 
-銘柄×年度の月次表。localhost:8000 の GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。
+銘柄×年度の月次表。localhost:8000 の GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

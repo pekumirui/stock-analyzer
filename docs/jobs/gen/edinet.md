@@ -23,10 +23,11 @@ flowchart LR
   n8["edinet/edinet_xbrl"]:::own
   n9["market/run_batch"]:::ext
   n10["market/tanshin_covers"]:::ext
-  n11["xbrl/tdnet_pdf_ingest"]:::ext
-  n12["xbrl/xbrl_normalize"]:::ext
-  n13["xbrl/xbrl_parse"]:::ext
-  n14["xbrl/xbrl_statements"]:::ext
+  n11["monthly/ir_monthly_xls_ingest"]:::ext
+  n12["xbrl/tdnet_pdf_ingest"]:::ext
+  n13["xbrl/xbrl_normalize"]:::ext
+  n14["xbrl/xbrl_parse"]:::ext
+  n15["xbrl/xbrl_statements"]:::ext
   n2 -->|"edinet_archives"| n0
   n3 -->|"edinet_archives"| n0
   n3 -->|"edinet_buybacks"| n2
@@ -37,14 +38,14 @@ flowchart LR
   n4 -->|"edinet_documents<br>edinet_filers"| n6
   n4 -->|"edinet_documents<br>edinet_filers"| n7
   n4 -->|"edinet_documents"| n8
-  n4 -->|"edinet_documents"| n12
+  n4 -->|"edinet_documents"| n13
   n5 -->|"edinet_documents"| n0
   n5 -->|"edinet_documents"| n2
   n5 -->|"edinet_documents"| n3
   n5 -->|"edinet_documents"| n6
   n5 -->|"edinet_documents"| n7
   n5 -->|"edinet_documents"| n8
-  n5 -->|"edinet_documents"| n12
+  n5 -->|"edinet_documents"| n13
   n6 -->|"edinet_archives"| n0
   n6 -->|"large_holding_reports"| n2
   n7 -->|"edinet_archives"| n0
@@ -54,14 +55,15 @@ flowchart LR
   n8 -->|"xbrl_filings"| n2
   n8 -->|"xbrl_filings"| n10
   n8 -->|"xbrl_filings"| n11
-  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n12
-  n8 -->|"xbrl_filings<br>xbrl_financials"| n14
+  n8 -->|"xbrl_filings"| n12
+  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n13
+  n8 -->|"xbrl_filings<br>xbrl_financials"| n15
   n9 -->|"statements"| n8
-  n11 -->|"tdnet_pdf_documents"| n8
-  n12 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n13 -->|"xbrl_filings"| n2
+  n12 -->|"tdnet_pdf_documents"| n8
   n13 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n14 -->|"statements"| n8
+  n14 -->|"xbrl_filings"| n2
+  n14 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
+  n15 -->|"statements"| n8
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
