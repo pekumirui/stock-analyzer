@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from pathlib import Path
 
+import httpx
 import pytest
 
 from app import corpus
@@ -58,20 +59,59 @@ def test_tdnet_rows_become_notices_once_per_pdf_and_only_for_the_kinds() -> None
     ]
 
 
-def test_irbank_list_becomes_notices_since_the_day() -> None:
-    page = "".join(
-        f'<dt>{ymd}</dt><dd><a class="nxq" title="9828 社 | {title}（{ymd} {hm}提出）" href="/9828/{doc}">{title}（{hm}）</a></dd>'
-        for doc, title, ymd, hm in [
-            ("140120260212558113", "Food Odyssey Pty.Ltd.の株式の取得(子会社化)および資金の借入に関するお知らせ", "2026/02/13", "19:00"),
-            ("140120260130500001", "2026年3月期第3四半期決算短信〔日本基準〕(連結)", "2026/01/30", "16:00"),
-            ("140120230508559877", "特別損失の計上に関するお知らせ", "2023/05/12", "17:00"),
-        ]
-    )
-    got = timely_irbank.notices(page, "98280", "9828", date(2025, 1, 1))
-    assert [(n.pdf_id, n.published_at, n.url) for n in got] == [
-        ("140120260212558113", datetime(2026, 2, 13, 19, 0, tzinfo=JST),
-         "https://api.irbank.net/api/market-files/v1/tdnet/20260212558113.pdf"),
+def _api_row(doc_id: str, title: str, at: str, source: str = "tdnet") -> dict:
+    return {"doc_id": doc_id, "source": source, "title": title, "disclosed_at": at,
+            "pdf_url": f"https://api.irbank.net/api/market-files/v1/tdnet/{doc_id}.pdf"}
+
+
+def test_api_rows_become_notices_for_tdnet_kinds_in_jst() -> None:
+    rows = [
+        _api_row("20260212558113", "Food Odyssey Pty. Ltd. の株式の取得（子会社化）および資金の借入に関するお知らせ",
+                 "2026-02-13T10:00:00.000Z"),
+        _api_row("20260130500001", "2026年3月期第3四半期決算短信〔日本基準〕(連結)", "2026-01-30T07:00:00.000Z"),
+        _api_row("S100ABCD", "臨時報告書（子会社の異動）", "2026-02-14T01:00:00.000Z", source="edinet"),
     ]
+    got = timely_irbank.notices(rows, "98280")
+    assert [(n.pdf_id, n.published_at, n.url) for n in got] == [
+        ("20260212558113", datetime(2026, 2, 13, 19, 0, tzinfo=JST),
+         "https://api.irbank.net/v1/disclosures/20260212558113/pdf"),
+    ]
+
+
+def _api(responses: list[httpx.Response], calls: list[str]) -> timely_irbank.Api:
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        return responses.pop(0)
+
+    return timely_irbank.Api(httpx.Client(transport=httpx.MockTransport(handler)), 0)
+
+
+def test_api_pages_with_the_cursor_and_skips_unknown_securities(monkeypatch) -> None:
+    monkeypatch.setattr(timely_irbank.time, "sleep", lambda s: None)
+    calls: list[str] = []
+    api = _api([
+        httpx.Response(200, json={"disclosures": [{"doc_id": "1"}], "next_cursor": "c1"}),
+        httpx.Response(200, json={"disclosures": [{"doc_id": "2"}], "next_cursor": None}),
+        httpx.Response(404, json={"error": "not_found"}),
+    ], calls)
+    assert [d["doc_id"] for d in timely_irbank.disclosures(api, "9828", date(2021, 8, 1), date(2026, 12, 9))] == ["1", "2"]
+    assert "cursor=c1" in calls[1]
+    assert timely_irbank.disclosures(api, "1305", date(2021, 8, 1), date(2026, 12, 9)) == []
+
+
+def test_api_waits_on_the_minute_limit_and_stops_on_the_daily_limit(monkeypatch) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(timely_irbank.time, "sleep", waits.append)
+    calls: list[str] = []
+    api = _api([
+        httpx.Response(429, headers={"retry-after": "7", "x-ratelimit-daily-remaining": "120"}),
+        httpx.Response(200, headers={"x-ratelimit-daily-remaining": "119"}, content=b"%PDF-1.4"),
+        httpx.Response(429, headers={"x-ratelimit-daily-remaining": "0"}),
+    ], calls)
+    assert timely_irbank.pdf(api, "https://api.irbank.net/v1/disclosures/1/pdf") == b"%PDF-1.4"
+    assert 7 in waits and api.remaining == "119"
+    with pytest.raises(timely.Stop, match="daily_limit"):
+        timely_irbank.pdf(api, "https://api.irbank.net/v1/disclosures/2/pdf")
 
 
 @pytest.fixture
@@ -89,7 +129,7 @@ def test_ingest_keeps_the_pdf_and_reads_a_kept_pdf_without_fetching(tmp_path: Pa
     notice = _notice("140120260212558113", "2026-02-13 19:00")
     first = corpus.open_engine(tmp_path / "first.db")
     timely.ingest(first, [notice], lambda url: pdf, dest, log=lambda s: None)
-    assert (dest / "9828" / "140120260212558113.pdf").read_bytes() == pdf
+    assert (dest / "9828" / "20260212558113.pdf").read_bytes() == pdf
 
     def offline(url: str) -> bytes:
         raise AssertionError(url)
@@ -140,6 +180,17 @@ def test_ingest_skips_done_pdfs_counts_failures_and_stops_on_stop(engine, dest) 
                                _notice("C", "2026-02-13 19:00")], fetch, dest, log=lambda s: None)
     assert calls == ["https://x/STOP.pdf"]
     assert corpus.extracted(engine, Source.TIMELY, timely.EXTRACTOR) == {"A"}
+
+
+def test_a_disclosure_in_from_tdnet_with_18_digits_is_not_taken_again_from_the_api_with_14(engine, dest) -> None:
+    timely.ingest(engine, [_notice("140120260212558113", "2026-02-13 19:00")], lambda url: make_pdf(), dest, log=lambda s: None)
+
+    def offline(url: str) -> bytes:
+        raise AssertionError(url)
+
+    again = timely.ingest(engine, [_notice("20260212558113", "2026-02-13 19:00")], offline, dest, log=lambda s: None)
+    assert again.line() == "listed=1 added=0 done=1 failed=0"
+    assert [p.name for p in dest.rglob("*.pdf")] == ["20260212558113.pdf"]
 
 
 def test_backfill_documents_keeps_timely_rows(engine, dest) -> None:

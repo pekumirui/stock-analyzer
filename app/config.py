@@ -93,6 +93,9 @@ FX_CHUNK_DAYS = int(os.getenv("FX_CHUNK_DAYS", "366"))
 FRED_API_KEY = os.getenv("FRED_API_KEY", "")
 FRED_BASE = os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")
 
+IRBANK_API_KEY = os.getenv("IRBANK_API_KEY", "")
+IRBANK_API_BASE = os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")
+
 ESTAT_APP_ID = os.getenv("ESTAT_APP_ID", "")
 ESTAT_BASE = os.getenv("ESTAT_BASE", "https://api.e-stat.go.jp/rest/3.0/app/json")
 METI_SEIDOU_URL = os.getenv(

@@ -252,11 +252,11 @@ python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
-`timely_irbank`（TDnet が消した過去の適時開示を `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。入れ済みの開示は取らないので、止まったら最後の行の `last=` を `--from` に渡して続ける:
+`timely_irbank`（TDnet が消した過去の適時開示を IRBANK の API から `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。1 日の上限で `stopped=daily_limit` になったら、翌日に最後の行の `last=` を `--from` に渡して続ける。入れ済みの開示は取らない:
 
 ```bash
 python tools/corpus/timely_irbank.py --code 9828 --since 2021-08-01 --dry-run
-deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --sleep 1
+deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
 ```
 
 入れ済みの IR BANK の資料で 0 時の公表日を題名の時刻に直す（KAB-733。`stock.db` と `briefings.db` の両方。何度流しても同じ）。先に `--dry-run` で直す行と件数を見る:

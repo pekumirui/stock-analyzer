@@ -23,7 +23,7 @@
 ## available_at
 
 - その文章が市場で読めるようになった時刻（JST）。短信は `xbrl_filings.submitted_at`、有報は `edinet_documents.submit_datetime`（EDINET の提出日時）
-- 適時開示は TDnet の一覧の時刻、IR BANK の一覧の「提出」の時刻（分まで）
+- 適時開示は TDnet の一覧の時刻、IRBANK の API の `disclosed_at`（分まで。同じ開示で TDnet の一覧と同じ時刻になる）
 - 有報で提出日時が無い書類は入れない。`file_date` の 0 時で埋めると、実際より前に読めたことになる
 - 抽出した時刻（`created_at`）ではない。文章は開示のあと変わらないので、検索の `as_of` は `available_at` だけで切る
 
@@ -32,15 +32,19 @@
 決算短信より前に出る買収・借入・特別損益の開示を、決算予想が締切時刻までに読めるようにする（KAB-749）。書き込みは `app/corpus/timely.py` の `ingest`。
 
 - `source` は `timely`。`tdnet` と分けるのは、`lake/tanshin_decisions` が `tdnet` の書類をすべて採点の候補にするのと、`documents`・前年比較が短信の期を前提にするため。`documents` の期の列は `NULL`
-- `doc_id` は TDnet の 18 桁の開示番号。TDnet の PDF の名前と IR BANK の開示のリンクが同じ番号なので、どちらから取っても 1 通になる
+- `doc_id` は取った先の開示番号のまま入れる。TDnet の PDF の名前は 18 桁、IRBANK の API は 14 桁。同じ開示かは末尾 14 桁で見る（短信の ZIP と PDF と同じ）。頭の 4 桁を決め打ちで足して 18 桁にそろえない
 - 章は `body` だけ。本文の頭に題名を置く。検索の抜粋に題名が出ないため。PDF の文字は説明資料の索引と同じ `briefing_index.extract_pages` で取る。画像だけの PDF は題名だけの章になる
 - 対象は題名で決める。種類と語の一覧は `KINDS`（`m_and_a`・`borrowing`・`extraordinary`・`asset_sale`）。`doc_type` に当たった種類を `+` でつないで入れる
   - 2026-11-08〜12-08 の TDnet の一覧 8,035 件で語を数えて決めた。当たったのは 439 件（1 日 15 件ほど）
   - 「株式の取得」の 637 件はほとんどが自己株式なので、題名から「自己株式」を外してから照合する。株式報酬制度の信託の株式取得・買収への対応方針は `m_and_a` にしない（`NOT_M_AND_A`）
   - 公開買付け・吸収合併・固定資産の取得は入れない。公開買付けは自社が買われる側の開示が多く、吸収合併はほとんどがグループ内の再編のため。子会社化を伴うものは「子会社化」で当たる
 - 毎晩 0:30 に TDnet の直近 7 日を見る（`jobs/corpus/timely.py 7`）。TDnet は約 30 日しか残さない
-- それより前は `tools/corpus/timely_irbank.py --since <日>` を手で一度流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IR BANK は無料のまま、会社ごとの一覧が 2013 年まで遡れ、PDF も取れる（2026-12-08、9828 で確認）
-- PDF は `data/timely/<4桁>/<18桁の開示番号>.pdf` に残し、`backup_data` が OneDrive へコピーする。IR BANK がいつまで無料で取らせるか分からないので、取り直せない原本として扱う。手元に PDF があれば取りに行かずに本文を作るので、`corpus.db` を作り直すときは TDnet・IR BANK を読まない
+- それより前は `tools/corpus/timely_irbank.py --since <日>` を手で流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IRBANK の API（https://docs.irbank.net）の銘柄ごとの開示一覧と PDF を、鍵 `IRBANK_API_KEY` で読む
+  - IRBANK の規約（2026-11-30 施行）は、API（IRBANK Connect）を除く自動取得を禁じている。irbank.net の一覧のページと、認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用。IP ごとに 1 日 200 件）は、プログラムから読まない
+  - 1 日の上限は一覧と PDF を合わせて Free 200・Standard 1,000・Pro 4,000 回（JST 0 時に戻る）、ほかに 1 分 60 回。使い切ったら `stopped=daily_limit` で止まり、翌日 `--from` で続ける
+  - TDnet の開示は公表から 24 時間たつまで API で取れない。直近は TDnet の毎晩の分が取る
+  - 取ったデータは私的な分析の範囲で使う。第三者への再配信はできない
+- PDF は `data/timely/<4桁>/<末尾 14 桁の開示番号>.pdf` に残し、`backup_data` が OneDrive へコピーする。IRBANK の契約がいつまで続くか分からないので、取り直せない原本として扱う。手元に PDF があれば取りに行かずに本文を作るので、`corpus.db` を作り直すときは TDnet・IRBANK を読まない。2026-12-09 に 18 桁の名前で置いた初期の PDF（179 本）は、作り直すときに API から取り直す
 - PDF を先に置いてから本文を作る。読めない PDF でも原本は残る
 
 ## 株価と結ぶ営業日

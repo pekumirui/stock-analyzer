@@ -14,6 +14,7 @@ from app.corpus import JST, Document, Source
 
 EXTRACTOR = "timely-pdf-1"
 SECTION = "body"
+DISCLOSURE_NO = 14
 
 KINDS: dict[str, tuple[str, ...]] = {
     "m_and_a": (
@@ -76,8 +77,12 @@ class Counts:
         return f"listed={self.listed} added={self.added} done={self.done} failed={self.failed}"
 
 
+def disclosure_no(pdf_id: str) -> str:
+    return pdf_id[-DISCLOSURE_NO:]
+
+
 def pdf_path(dest: Path, notice: Notice) -> Path:
-    return dest / notice.code[:4] / f"{notice.pdf_id}.pdf"
+    return dest / notice.code[:4] / f"{disclosure_no(notice.pdf_id)}.pdf"
 
 
 def _saved(path: Path) -> bytes | None:
@@ -104,10 +109,10 @@ def ingest(
     log: Callable[[str], None] = print,
 ) -> Counts:
     counts = Counts()
-    done = corpus.extracted(engine, Source.TIMELY, EXTRACTOR)
+    done = {disclosure_no(d) for d in corpus.extracted(engine, Source.TIMELY, EXTRACTOR)}
     for notice in notices:
         counts.listed += 1
-        if notice.pdf_id in done:
+        if disclosure_no(notice.pdf_id) in done:
             counts.done += 1
             continue
         path = pdf_path(dest, notice)
@@ -125,7 +130,7 @@ def ingest(
             log(f"fail {notice.code} {notice.pdf_id} {notice.title}: {exc}")
             continue
         corpus.add(engine, doc)
-        done.add(notice.pdf_id)
+        done.add(disclosure_no(notice.pdf_id))
         counts.added += 1
         log(f"added {notice.code} {notice.published_at:%Y-%m-%d %H:%M} {notice.pdf_id} {notice.title}")
         if sleep and fetched:
