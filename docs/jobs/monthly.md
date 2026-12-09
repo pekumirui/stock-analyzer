@@ -12,12 +12,12 @@
 |---|---|
 | `published_on` | JST の公表日。分からないときは `NULL`。月末や取り込み日を入れない |
 | `published_time` | `HH:MM:SS`。出どころに時刻があるときだけ。無ければ `NULL` |
-| `basis` | `tdnet`（開示日）/ `ir_page`（ページ・URL・表計算・JSON に書いてある暦日）/ `first_seen`（ページに日付が無く、バッチがその月を最初に見た日。観測の上限）/ `unknown` |
+| `basis` | `tdnet`（開示日）/ `ir_page`（ページ・URL・表計算・JSON に書いてある暦日）/ `manual`（人がニュース記事などで調べた発表日。出どころは残さない）/ `first_seen`（ページに日付が無く、バッチがその月を最初に見た日。観測の上限）/ `unknown` |
 | `unknown_reason` | `basis` が `unknown` のときだけ。`carried_history` / `manual` / `no_source` / `no_page_date` / `unspecified` |
 | `confidence` | `exact`（題名の年月かページの暦日からその月だと特定できた）/ `estimated`（題名から月が読めず、月末から 45 日以内の開示、または取得日という上限）/ `unknown`（日付なし） |
 | `source_ref` | ファイル名、開示番号、URL |
 
-同じ月に複数の候補が来たときは、`exact` が `estimated` に勝ち、`estimated` が `unknown` に勝つ。確かさが同じなら、より早い日付が勝ち、同じ日なら `tdnet`、`ir_page`、`first_seen` の順、さらに時刻がある方が勝つ。`exact` を `estimated` や `unknown` に戻さない。
+同じ月に複数の候補が来たときは、`exact` が `estimated` に勝ち、`estimated` が `unknown` に勝つ。確かさが同じなら、より早い日付が勝ち、同じ日なら `tdnet`、`ir_page`、`manual`、`first_seen` の順、さらに時刻がある方が勝つ。`exact` を `estimated` や `unknown` に戻さない。
 
 | 経路 | 記録 |
 |---|---|
@@ -41,7 +41,7 @@
 
 戻せない月は `unknown` / `no_source`。後の PDF が古い月を題名に含んでいても、その月の最初の開示より遅い日付では上書きしない。
 
-埋め戻しのあと、`exact` でない月は MCP の `monthly_publications` で読む。調べた開示日は `monthly_set_publication` で、値を再取り込みせずにその月へ書く。`date` は開示日、`source` は `tdnet_pdf` か `ir_page`、`doc_id` は開示番号、`url` は IR BANK や IR アーカイブの URL。既に `exact` の行は `override: true` のときだけ上書きする。
+埋め戻しのあと、`exact` でない月は MCP の `monthly_publications` で読む。調べた開示日は `monthly_set_publication` で、値を再取り込みせずにその月へ書く。`date` は開示日、`source` は `tdnet_pdf` か `ir_page`、ニュース記事の「○日の取引終了後に発表した○月度」などで調べた日は `manual`（時刻は入れない）、`doc_id` は開示番号、`url` は IR BANK や IR アーカイブの URL。既に `exact` の行は `override: true` のときだけ上書きする。
 
 ### 暦年と `unit`
 

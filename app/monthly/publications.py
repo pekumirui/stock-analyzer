@@ -11,10 +11,10 @@ from ..point_in_time import visible_sql
 
 _JST = ZoneInfo("Asia/Tokyo")
 
-BASIS = ("tdnet", "ir_page", "first_seen", "unknown")
+BASIS = ("tdnet", "ir_page", "manual", "first_seen", "unknown")
 REASONS = ("carried_history", "manual", "no_source", "no_page_date", "unspecified")
 CONFIDENCE = ("exact", "estimated", "unknown")
-RANK = {"unknown": 0, "first_seen": 1, "ir_page": 2, "tdnet": 3}
+RANK = {"unknown": 0, "first_seen": 1, "manual": 2, "ir_page": 3, "tdnet": 4}
 _CONF = {"unknown": 0, "estimated": 1, "exact": 2}
 _TIME_RE_LEN = (5, 8)
 

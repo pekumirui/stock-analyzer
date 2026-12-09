@@ -2209,6 +2209,7 @@ _PUBLICATION_SOURCES = {
     "tdnet": "tdnet",
     "ir_html": "ir_page",
     "ir_page": "ir_page",
+    "manual": "manual",
     "first_seen": "first_seen",
     "unknown": "unknown",
 }
@@ -2242,7 +2243,7 @@ def publication_body(raw: Any) -> dict[str, Any]:
     if not isinstance(source, str) or source not in _PUBLICATION_SOURCES:
         raise ValueError(
             "publication.source is required: tdnet_pdf for a TDnet PDF, "
-            "or ir_page, ir_html, first_seen, unknown"
+            "or ir_page, ir_html, manual, first_seen, unknown"
         )
     basis = _PUBLICATION_SOURCES[source]
     date = raw.get("date", raw.get("on"))
@@ -2799,7 +2800,7 @@ _PUBLICATION_SCHEMA = {
         },
         "source": {
             "type": "string",
-            "enum": ["tdnet_pdf", "tdnet", "ir_page", "ir_html", "first_seen", "unknown"],
+            "enum": ["tdnet_pdf", "tdnet", "ir_page", "ir_html", "manual", "first_seen", "unknown"],
             "description": "tdnet_pdf for a TDnet monthly PDF.",
         },
         "doc_id": {"type": "string", "description": "TDnet disclosure number."},
@@ -3626,7 +3627,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_publications,
     ),
     "monthly_set_publication": (
-        "値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、first_seen、unknown。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。",
+        "値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。",
         {
             "type": "object",
             "properties": {
@@ -3645,7 +3646,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 },
                 "source": {
                     "type": "string",
-                    "enum": ["tdnet_pdf", "tdnet", "ir_page", "ir_html", "first_seen", "unknown"],
+                    "enum": ["tdnet_pdf", "tdnet", "ir_page", "ir_html", "manual", "first_seen", "unknown"],
                     "description": "tdnet_pdf for a TDnet disclosure. ir_page for an IR page date. unknown when the date cannot be found.",
                 },
                 "doc_id": {"type": "string", "description": "TDnet disclosure number."},

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.db import SessionLocal
 from app.main import app
 from app.models import MonthlyPublication, Statement, Stock
-from app.monthly.publications import dated, note, unknown
+from app.monthly.publications import better, dated, note, unknown
 
 
 def _fy(code: str) -> None:
@@ -267,3 +267,18 @@ def test_note_prefers_exact_over_an_earlier_estimate_and_keeps_the_earlier_exact
         db.rollback()
     finally:
         db.close()
+
+
+def test_a_date_researched_from_news_is_manual_and_ranks_below_ir_page_on_the_same_day():
+    c = TestClient(app)
+    code = "72044"
+    _fy(code)
+    assert _ingest(c, code, [5, 6], None).status_code == 200
+    put = c.put(f"/api/v1/tables/publications/{code}/2026/5",
+                json={"publication": {"basis": "manual", "on": "2026-06-02", "confidence": "exact"}})
+    assert put.status_code == 200, put.text
+    assert _rows(code)[2026, 5] == ("manual", "2026-06-02", None, None, "exact")
+    researched = dated("manual", date(2026, 6, 2))
+    assert researched.confidence == "exact"
+    assert better(researched, dated("ir_page", date(2026, 6, 2))).basis == "ir_page"
+    assert better(researched, dated("first_seen", date(2026, 6, 1))) == researched

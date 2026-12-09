@@ -397,7 +397,7 @@
 | `month` | integer |  |  |
 | `published_on` | string | ○ |  |
 | `published_time` | string | ○ |  |
-| `basis` | `tdnet` / `ir_page` / `first_seen` / `unknown` |  |  |
+| `basis` | `tdnet` / `ir_page` / `manual` / `first_seen` / `unknown` |  |  |
 | `confidence` | `exact` / `estimated` / `unknown` |  |  |
 | `unknown_reason` | string | ○ |  |
 | `source_ref` | string | ○ |  |
@@ -1273,7 +1273,7 @@
 | `month` | integer |  |  |
 | `published_on` | string | ○ |  |
 | `published_time` | string | ○ |  |
-| `basis` | `tdnet` / `ir_page` / `first_seen` / `unknown` |  |  |
+| `basis` | `tdnet` / `ir_page` / `manual` / `first_seen` / `unknown` |  |  |
 | `confidence` | `exact` / `estimated` / `unknown` |  |  |
 | `unknown_reason` | string | ○ |  |
 | `source_ref` | string | ○ |  |
@@ -1288,7 +1288,7 @@
 | `month` | integer |  |  |
 | `published_on` | string | ○ |  |
 | `published_time` | string | ○ |  |
-| `basis` | `tdnet` / `ir_page` / `first_seen` / `unknown` |  |  |
+| `basis` | `tdnet` / `ir_page` / `manual` / `first_seen` / `unknown` |  |  |
 | `confidence` | `exact` / `estimated` / `unknown` |  |  |
 | `unknown_reason` | string | ○ |  |
 | `source_ref` | string | ○ |  |
