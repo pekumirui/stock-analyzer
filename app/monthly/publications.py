@@ -303,6 +303,7 @@ def record_manual(db, code: str, before: set[tuple[int, int]]) -> None:
 
 
 _VISIBLE = ("exact", "estimated")
+ASSUMED_MARGIN_DAYS = 3
 
 
 def _publication_payload(row) -> dict:
@@ -354,8 +355,7 @@ def assumed_months(db, as_of: datetime, codes: list[str] | None = None) -> list[
         fy_months[code].add(fy_end.month)
     lags: dict[tuple[str, bool], int] = {}
     for r in (db.query(p.code, p.year, p.month, p.published_on)
-              .filter(p.code.in_(owners), p.confidence == "exact", p.published_on.isnot(None),
-                      readable_by(as_of))):
+              .filter(p.code.in_(owners), p.confidence == "exact", p.published_on.isnot(None))):
         key = (r.code, r.month in fy_months[r.code])
         lag = (r.published_on - _month_end(r.year, r.month)).days
         lags[key] = max(lags.get(key, lag), lag)
@@ -364,7 +364,8 @@ def assumed_months(db, as_of: datetime, codes: list[str] | None = None) -> list[
         lag = lags.get((r.code, r.month in fy_months[r.code]))
         if lag is None:
             continue
-        if datetime.combine(_month_end(r.year, r.month) + timedelta(days=lag + 1), time()) <= as_of:
+        wait = lag + ASSUMED_MARGIN_DAYS + 1
+        if datetime.combine(_month_end(r.year, r.month) + timedelta(days=wait), time()) <= as_of:
             out.append((r.code, r.year, r.month))
     return out
 

@@ -121,16 +121,16 @@ def test_missing_publication_stays_masked(client: TestClient) -> None:
     assert res["elements"][0]["values"]["7"] is None
 
 
-def test_unknown_month_waits_eight_days_the_longest_known_delay(client: TestClient) -> None:
-    before = _get(client, 2026, "2026-07-08T23:59:59").json()
+def test_unknown_month_waits_the_longest_known_delay_plus_margin(client: TestClient) -> None:
+    before = _get(client, 2026, "2026-07-11T23:59:59").json()
     assert [e["element"] for e in before["elements"]] == [SALES]
     assert before["elements"][0]["values"]["6"] is None
     assert "assumed_months" not in before
-    after = _get(client, 2026, "2026-07-09T00:00").json()
+    after = _get(client, 2026, "2026-07-12T00:00").json()
     assert {e["element"] for e in after["elements"]} == {SALES, NEW_STORE}
     assert after["elements"][0]["values"]["6"] == 106.0
     assert after["assumed_months"] == [6]
-    assert _listed(client, "2026-07-09T00:00")[A]["latest_publication"]["month"] == 5
+    assert _listed(client, "2026-07-12T00:00")[A]["latest_publication"]["month"] == 5
 
 
 def test_future_year_is_not_found(client: TestClient) -> None:

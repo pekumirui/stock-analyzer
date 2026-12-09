@@ -48,19 +48,19 @@ def db():
     session.close()
 
 
-def test_september_waits_twenty_days_the_longest_delay_outside_march(db) -> None:
-    assert (FY, 2026, 9) not in assumed_months(db, datetime(2026, 10, 20, 23, 59, 59), [FY])
-    assert (FY, 2026, 9) in assumed_months(db, datetime(2026, 10, 21), [FY])
+def test_september_waits_twenty_days_the_longest_delay_outside_march_plus_margin(db) -> None:
+    assert (FY, 2026, 9) not in assumed_months(db, datetime(2026, 10, 23, 23, 59, 59), [FY])
+    assert (FY, 2026, 9) in assumed_months(db, datetime(2026, 10, 24), [FY])
     assert {(FY, 2026, 8), (FY, 2026, 9)} <= set(assumed_months(db, datetime(2026, 10, 29, 15, 29), [FY]))
 
 
-def test_march_fiscal_year_end_waits_its_own_thirty_days(db) -> None:
-    assert (FY, 2027, 3) not in assumed_months(db, datetime(2027, 4, 30, 23, 59, 59), [FY])
-    assert (FY, 2027, 3) in assumed_months(db, datetime(2027, 5, 1), [FY])
+def test_march_fiscal_year_end_waits_its_own_thirty_days_plus_margin(db) -> None:
+    assert (FY, 2027, 3) not in assumed_months(db, datetime(2027, 5, 3, 23, 59, 59), [FY])
+    assert (FY, 2027, 3) in assumed_months(db, datetime(2027, 5, 4), [FY])
 
 
-def test_only_march_2025_is_readable_in_october_2025_so_september_stays_masked(db) -> None:
-    assert assumed_months(db, datetime(2025, 10, 21), [FY]) == []
+def test_delays_published_after_as_of_still_count(db) -> None:
+    assert (FY, 2025, 9) in assumed_months(db, datetime(2025, 10, 24), [FY])
 
 
 def test_issuer_without_any_dated_month_stays_masked(db) -> None:
