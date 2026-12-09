@@ -290,6 +290,18 @@ def test_lines_from_tsv_merges_split_month() -> None:
         _fail(f"row tokens {[t.text for t in lines[1].toks]}")
 
 
+def test_lines_from_tsv_merges_split_sign() -> None:
+    head = "level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+    words = [
+        (89, "全店(%)", 68), (331, "5.0", 24), (385, "▲", 12), (397, "7.1", 16),
+        (450, "▲1.8", 31), (505, "-", 5), (560, "2.2", 19), (606, "+", 9), (618, "2.7", 19),
+    ]
+    tsv = "\n".join([head] + [f"5\t1\t0\t0\t0\t0\t{x}\t368.6\t{w}\t18\t100\t{t}" for x, t, w in words])
+    toks = [t.text for t in sc.lines_from_tsv(tsv)[0].toks]
+    if toks != ["全店(%)", "5.0", "▲7.1", "▲1.8", "-", "2.2", "+2.7"]:
+        _fail(f"split sign tokens {toks}")
+
+
 def test_transposed_grid() -> None:
     text = (
         "              月次売上高   前年同月比\n"
@@ -724,6 +736,7 @@ def main_tests() -> None:
     test_year_label_rows()
     test_row_grid_columns()
     test_lines_from_tsv_merges_split_month()
+    test_lines_from_tsv_merges_split_sign()
     test_transposed_grid()
     test_learn_apply_payload()
     test_format_change_is_manual()
