@@ -448,6 +448,7 @@
 | `tree_metrics` | string の配列 |  |  |
 | `tree_metric_parent` | string の辞書 | ○ | ○ |
 | `tree_auto` | boolean | ○ | ○ |
+| `assumed_months` | integer の配列 | ○ | ○ |
 
 ### GET /api/v1/tables/{code}/{year}/doc
 
@@ -1359,6 +1360,7 @@
 | `tree_metrics` | string の配列 |  |  |
 | `tree_metric_parent` | string の辞書 | ○ | ○ |
 | `tree_auto` | boolean | ○ | ○ |
+| `assumed_months` | integer の配列 | ○ | ○ |
 
 ### MonthlyTableYears
 

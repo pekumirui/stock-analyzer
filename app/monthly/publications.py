@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import calendar
+from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import String, exists, func, type_coerce
+from sqlalchemy import String, exists, func, or_, tuple_, type_coerce
 
-from ..models import MonthlyPublication, MonthlyValue
+from ..models import MonthlyPublication, MonthlyValue, XbrlFiling
 from ..point_in_time import visible_sql
 
 _JST = ZoneInfo("Asia/Tokyo")
@@ -318,13 +320,53 @@ def readable_by(as_of: datetime):
     return visible_sql(stamp, as_of)
 
 
-def month_readable_by(as_of: datetime):
+def month_readable_by(as_of: datetime, assumed: list[tuple[str, int, int]] | None = None):
     p = MonthlyPublication
-    return (
+    dated = (
         exists()
         .where(p.code == MonthlyValue.code, p.year == MonthlyValue.year, p.month == MonthlyValue.month,
                readable_by(as_of))
     )
+    if not assumed:
+        return dated
+    return or_(dated, tuple_(MonthlyValue.code, MonthlyValue.year, MonthlyValue.month).in_(assumed))
+
+
+def _month_end(year: int, month: int) -> date:
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def assumed_months(db, as_of: datetime, codes: list[str] | None = None) -> list[tuple[str, int, int]]:
+    p = MonthlyPublication
+    q = db.query(p.code, p.year, p.month).filter(p.published_on.is_(None))
+    if codes is not None:
+        if not codes:
+            return []
+        q = q.filter(p.code.in_(codes))
+    open_rows = q.all()
+    if not open_rows:
+        return []
+    owners = sorted({r.code for r in open_rows})
+    fy_months: dict[str, set[int]] = defaultdict(set)
+    for code, fy_end in (db.query(XbrlFiling.code, XbrlFiling.fiscal_year_end)
+                         .filter(XbrlFiling.code.in_(owners), XbrlFiling.fiscal_year_end.isnot(None))
+                         .distinct()):
+        fy_months[code].add(fy_end.month)
+    lags: dict[tuple[str, bool], int] = {}
+    for r in (db.query(p.code, p.year, p.month, p.published_on)
+              .filter(p.code.in_(owners), p.confidence == "exact", p.published_on.isnot(None),
+                      readable_by(as_of))):
+        key = (r.code, r.month in fy_months[r.code])
+        lag = (r.published_on - _month_end(r.year, r.month)).days
+        lags[key] = max(lags.get(key, lag), lag)
+    out = []
+    for r in open_rows:
+        lag = lags.get((r.code, r.month in fy_months[r.code]))
+        if lag is None:
+            continue
+        if datetime.combine(_month_end(r.year, r.month) + timedelta(days=lag + 1), time()) <= as_of:
+            out.append((r.code, r.year, r.month))
+    return out
 
 
 def _visible_publication_rows(
