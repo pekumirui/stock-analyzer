@@ -207,6 +207,59 @@ def test_tokens() -> None:
         _fail("_year_of")
 
 
+def test_signed_tokens() -> None:
+    cases = {"+6": 6.0, "+14.1%": 14.1, "±0": 0.0, "±0.0": 0.0}
+    for token, want in cases.items():
+        ok, got = sc.parse_number(token)
+        if not ok or got != want:
+            _fail(f"parse_number {token!r} -> {ok} {got}")
+    if sc.parse_number("±1")[0]:
+        _fail("±1 is not a number")
+    text = (
+        "             11月   12月    1月    2月    3月\n"
+        "店舗数          5      6      6      6      7\n"
+        "(増減)         +1     +1     ±0     ±0     +1\n"
+    )
+    g = _grids(text)[0]
+    cells = sc._series_cells(g, g.series[1], date(2026, 4, 1))
+    if cells != {(2025, 11): 1.0, (2025, 12): 1.0, (2026, 1): 0.0, (2026, 2): 0.0, (2026, 3): 1.0}:
+        _fail(f"signed row {cells}")
+
+
+def test_future_months_printed_as_zero() -> None:
+    fy = [f"{m}月" for m in (4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3)]
+    text = "\n".join([
+        _row("", fy),
+        _row("屋台屋博多劇場", ["47", "47", "47", "47", "47", "48", "48", "48"]),
+        _row("合計", ["83", "84", "85", "85", "87", "88", "88", "88", "0", "0", "0", "0"]),
+        _row("新規出店", ["1", "0", "0", "0", "1", "0", "0", "0"]),
+    ]) + "\n"
+    g = _grids(text)[0]
+    total = sc._series_cells(g, g.series[1], date(2026, 12, 7))
+    if total != {(2026, m): v for m, v in zip(range(4, 12), (83, 84, 85, 85, 87, 88, 88, 88))}:
+        _fail(f"zeros after the last filled month must not shift the year: {total}")
+    opened = sc._series_cells(g, g.series[2], date(2026, 12, 7))
+    if opened.get((2026, 11)) != 0 or len(opened) != 8:
+        _fail(f"a zero in a filled month stays: {opened}")
+
+
+def test_year_label_rows() -> None:
+    months = [f"{m}月" for m in range(1, 13)]
+    text = "\n".join([
+        _row("", months),
+        _row("2025 年", ["4,451", "4,524", "4,631", "4,683", "4,776", "4,834",
+                        "4,935", "5,025", "5,106", "5,200", "5,312", "5,450"]),
+        _row("2026 年", ["5,583", "5,682", "5,831", "5,981", "6,182", "6,316",
+                        "6,465", "6,602", "6,731", "6,846"]),
+    ]) + "\n"
+    g = _grids(text)[0]
+    if [s.label for s in g.series] != ["2025年", "2026年"]:
+        _fail(f"year rows {[s.label for s in g.series]}")
+    cells = sc._series_cells(g, g.series[1], date(2026, 11, 20))
+    if cells.get((2026, 10)) != 6846 or cells.get((2026, 1)) != 5583 or len(cells) != 10:
+        _fail(f"year row cells {cells}")
+
+
 def test_row_grid_columns() -> None:
     grids = _grids(PREV)
     if len(grids) != 2:
@@ -666,6 +719,9 @@ def main_tests() -> None:
     test_shared_mask_calendar_identity()
     test_workaround_comments_removed()
     test_tokens()
+    test_signed_tokens()
+    test_future_months_printed_as_zero()
+    test_year_label_rows()
     test_row_grid_columns()
     test_lines_from_tsv_merges_split_month()
     test_transposed_grid()
