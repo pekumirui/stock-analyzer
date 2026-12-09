@@ -286,7 +286,7 @@ def test_load_registry(tmp: Path) -> None:
     repo_cfg = ROOT / "config" / "monthly" / "ir_monthly.json"
     live = load_registry(repo_cfg)
     codes = {i.code for i in live}
-    if codes != {"1878", "2695", "3088", "3382", "3397", "7606"}:
+    if codes != {"1878", "2695", "3088", "3382", "3397", "7606", "9202"}:
         _fail(f"repo issuers: {codes}")
     kentaku = next(i for i in live if i.code == "1878")
     if "history_" not in kentaku.link_re or "xls" not in kentaku.link_re:
@@ -872,3 +872,45 @@ def test_run_only_and_dry_run(tmp: Path) -> None:
         mod.http_get = orig
         mod.load_stock_product_map = orig_map
         mod.SLEEP_SEC = orig_sleep
+
+
+def _eir_feed(items: list[tuple[str, str, str]]) -> bytes:
+    body = {"item": [{"title": t, "date": d, "link": link} for t, d, link in items]}
+    return ("﻿eolparts_announcement_27(" + json.dumps(body, ensure_ascii=False) + ");").encode("utf-8")
+
+
+def test_eir_pdf_is_named_and_stamped_with_the_feed_time(tmp: Path) -> None:
+    import jobs.monthly.ir_monthly_r2 as mod
+
+    dest = tmp / "monthly"
+    feed = "https://ssl4.eir-parts.net/V4Public/eir/9202/ja/announcement/announcement_27.js"
+    new = "https://ssl4.eir-parts.net/doc/9202/ir_material6/282221/00.pdf"
+    bodies = {
+        feed: _eir_feed([
+            ("2026年度月次輸送実績", "2026/11/16 15:32:00", new),
+            ("2026年度月次輸送実績", "2026/08/17 15:34:00", "https://ssl4.eir-parts.net/doc/9202/ir_material/278546/00.pdf"),
+            ("2025年度月次輸送実績", "2026/04/30 15:30:00", "https://ssl4.eir-parts.net/doc/9202/ir_material6/282220/00.pdf"),
+            ("2026年度 ANAグループ航空輸送事業計画", "2026/12/01 15:00:00", "https://ssl4.eir-parts.net/doc/9202/tdnet/1/00.pdf"),
+        ]),
+        new: b"%PDF-1.7 vol333",
+    }
+    orig, orig_sleep = mod.http_get, mod.SLEEP_SEC
+    mod.http_get = lambda url, timeout=30.0: bodies[url]
+    mod.SLEEP_SEC = 0
+    try:
+        iss = load_registry(ROOT / "config" / "monthly" / "ir_monthly.json")
+        ana = next(i for i in iss if i.code == "9202")
+        stock_map = {"92020": ("011", "ＡＮＡホールディングス")}
+        if fetch_issuer(ana, dest, stock_map, date(2026, 12, 9), dry_run=False) != (1, 1, 0, 0):
+            _fail("eir fetch did not save")
+        files = sorted(p.name for p in (dest / "9202").iterdir())
+        if files != ["20261116_9202_ANAホールディングス_2026年度月次輸送実績.pdf",
+                     "20261116_9202_ANAホールディングス_2026年度月次輸送実績.pdf.meta.json"]:
+            _fail(f"files: {files}")
+        meta = json.loads((dest / "9202" / files[1]).read_text(encoding="utf-8"))
+        if meta != {"pubdate": "2026-11-16 15:32:00", "pdf_id": new}:
+            _fail(f"meta: {meta}")
+        if fetch_issuer(ana, dest, stock_map, date(2026, 12, 10), dry_run=False) != (1, 0, 1, 0):
+            _fail("unchanged eir pdf was saved again")
+    finally:
+        mod.http_get, mod.SLEEP_SEC = orig, orig_sleep

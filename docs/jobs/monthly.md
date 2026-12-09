@@ -68,6 +68,14 @@
 
 表計算（`jobs/monthly/ir_monthly_xls_ingest.py`）は `config/monthly/ir_monthly_xls.json` の宣言だけで読む。汎用のパーサも銘柄別のクラスも作らない。JSON（`jobs/monthly/ir_monthly_json_ingest.py`）も同じで、HTML のパーサの一覧に混ぜない。
 
+### IR の eir フィードの PDF
+
+`config/monthly/ir_monthly.json` の `issuers` で `"source": "eir"` の銘柄は、`ir_monthly_r2` が eir-parts のフィード（`announcement_{eir_n}.js`）から、題名が `eir_title_re` に当たる PDF のうち掲載時刻が最も新しい 1 本を取る（KAB-754）。
+
+- ファイル名の日付と `.pdf.meta.json` の `pubdate` は、取得日ではなくフィードの掲載時刻。中身が同じなら保存しない
+- ANA（`9202`）の月次輸送実績は年度ごとに 1 本の PDF で、毎月同じ URL に上書きされる。フィードの時刻は最後の上書きの時刻だけで、過去の各月の公表時刻は残らない。取り逃した月の公表日は戻せないので、毎日取る
+- ANA の表（まだ来ない月の `0`・`####`、数値の横の括弧の前年比、四半期の列）は sidecar が学習できず、毎月 `manual` になる。投入は MCP の `monthly_ingest` で手で行う
+
 ### IR 月次 HTML
 
 銘柄別のパーサは `jobs/monthly/html_issuers/`。
