@@ -20,6 +20,8 @@
 | `FX_CHUNK_DAYS` | `"366"` | `app/config.py` |
 | `FX_SERIES_START` | `"1999-01-04"` | `app/config.py` |
 | `GEMINI_API_KEY` | なし | `jobs/lake/tanshin_decisions.py` |
+| `IRBANK_API_BASE` | `"https://api.irbank.net/v1"` | `app/config.py` |
+| `IRBANK_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_BASE` | `"https://api.jquants.com/v2"` | `app/config.py` |
 | `JQUANTS_RATE_LIMIT` | `"60"` | `app/config.py` |
@@ -100,6 +102,8 @@
 | `FX_CHUNK_DAYS` | `int(os.getenv("FX_CHUNK_DAYS", "366"))` |
 | `FRED_API_KEY` | `os.getenv("FRED_API_KEY", "")` |
 | `FRED_BASE` | `os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")` |
+| `IRBANK_API_KEY` | `os.getenv("IRBANK_API_KEY", "")` |
+| `IRBANK_API_BASE` | `os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")` |
 | `ESTAT_APP_ID` | `os.getenv("ESTAT_APP_ID", "")` |
 | `ESTAT_BASE` | `os.getenv("ESTAT_BASE", "https://api.e-stat.go.jp/rest/3.0/app/json")` |
 | `METI_SEIDOU_URL` | `os.getenv( "METI_SEIDOU_URL", "https://www.meti.go.jp/statistics/tyo/seidou/result/ichira…` |
