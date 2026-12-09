@@ -58,6 +58,22 @@ def main() -> None:
                 early[min((real - first).days, 31)] += 1
     print(f"exact_months_judged={judged} leaks={leaks} ({leaks / max(judged, 1):.1%})")
     print("days_early", sorted(early.items()))
+    for margin in (0, 3, 7):
+        judged = leaks = 0
+        early = Counter()
+        for code, items in rows.items():
+            for real, y, m, on in items:
+                is_fy = m in fy[code]
+                lags = [(on2 - month_end(y2, m2)).days for _, y2, m2, on2 in items
+                        if (y2, m2) != (y, m) and (m2 in fy[code]) == is_fy]
+                if not lags:
+                    continue
+                judged += 1
+                shown = datetime.combine(month_end(y, m) + timedelta(days=max(lags) + margin + 1), time())
+                if shown < real:
+                    leaks += 1
+                    early[min((real - shown).days, 31)] += 1
+        print(f"all_history margin={margin} judged={judged} leaks={leaks} ({leaks / max(judged, 1):.1%})", sorted(early.items())[:12])
 
 
 if __name__ == "__main__":
