@@ -668,6 +668,101 @@ def test_report_month_from_title_then_body() -> None:
             _fail(f"October from the 2026-12-01 release: {payload}")
 
 
+def _store_pdf(month: int, this_year: str) -> str:
+    return "\n".join([
+        f"2027年2月期 {month}月度 月次売上高前年比速報のお知らせ",
+        "",
+        "2.店舗数、新店、閉店の状況",
+        "             期首     当月           累計         月度末",
+        "           店舗数   新店   閉店   新店   閉店   店舗数",
+        f"当年    {this_year}",
+        "前年          175      1      0      6      4      177",
+    ]) + "\n"
+
+
+STORE_PDFS = {
+    "20260907_9876_コックス_2027年2月期 8月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(8, "      174      1      1      5      2      177"),
+    "20261005_9876_コックス_2027年2月期 9月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(9, "      174      0      2      5      4      175"),
+    "20261105_9876_コックス_2027年2月期 10月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(10, "      174      ０      １      ５      ５      174"),
+    "20261207_9876_コックス_2027年2月期 11月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(11, "      174      1      0      6      5      175"),
+}
+
+
+def _store_rows(closed: tuple[float, float, float] = (1.0, 2.0, 1.0)) -> list[tuple[str, int, str, int, float]]:
+    rows = []
+    for m, stores, opened, shut in zip((8, 9, 10), (177.0, 175.0, 174.0), (1.0, 0.0, 0.0), closed):
+        rows += [("98760", 2026, "店舗数", m, stores), ("98760", 2026, "出店", m, opened), ("98760", 2026, "退店", m, shut)]
+    return rows
+
+
+def _run_one(code: str, files: dict[str, str], rows: list[tuple[str, int, str, int, float]]) -> tuple[str, Any]:
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        dest = _issuer_dir(tmp, code, files)
+        _rc, out = _capture(lambda: sc.run(dest, _seed_db(tmp / "m.db", rows), read_lines=_read_layout))
+        written = list(dest.glob(f"**/*{sc.SIDECAR_SUFFIX}"))
+        return out, json.loads(written[0].read_text(encoding="utf-8")) if written else None
+
+
+def test_single_month_table_cells() -> None:
+    out, payload = _run_one("9876", STORE_PDFS, _store_rows())
+    if payload is None:
+        _fail(f"a table without month columns must be learned from earlier releases: {out}")
+    got = {row["element"]: row["values"] for row in payload["rows"]}
+    if got != {"出店": {"11": 1}, "店舗数": {"11": 175}, "退店": {"11": 0}} or payload["columns"] != ["2026-11"]:
+        _fail(f"November store counts from 当年 / 当月 and 月度末: {payload}")
+
+
+def test_single_month_cells_need_changing_evidence() -> None:
+    out, payload = _run_one("9876", STORE_PDFS, _store_rows(closed=(0.0, 0.0, 0.0)))
+    if payload is not None or "再現できない行: 退店" not in out:
+        _fail(f"a value that never changed cannot tell which cell holds it: {out}")
+
+
+def test_single_month_cells_skip_text_after_value() -> None:
+    def ginza(month: int, ginza: str, honten: str) -> str:
+        return "\n".join([
+            f"株式会社松屋 2026年{month}月売上速報",
+            "",
+            "  店名   前年比(%)",
+            f"  銀座店    {ginza}",
+            "  ※「銀座店」のみの売上高対前年増減率(%)を表記しております。",
+            f"  銀座本店  {honten}   {month}月は婦人服が前年比約16%減となりました。",
+        ]) + "\n"
+
+    files = {
+        "20260901_8237_松屋_2026年8月売上速報.pdf": ginza(8, "-11.3", "-11.0"),
+        "20261001_8237_松屋_2026年9月売上速報.pdf": ginza(9, "0.2", "-1.9"),
+        "20261102_8237_松屋_2026年10月売上速報.pdf": ginza(10, "5.5", "9.4"),
+        "20261201_8237_松屋_2026年11月売上速報.pdf": ginza(11, "-14.0", "-11.2"),
+    }
+    rows = []
+    for m, a, b in ((8, 88.7, 89.0), (9, 100.2, 98.1), (10, 105.5, 109.4)):
+        rows += [("82370", 2026, "銀座店 売上高(前年比)", m, a), ("82370", 2026, "銀座本店 売上高(前年比)", m, b)]
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        dest = _issuer_dir(tmp, "8237", files)
+        db_path = _seed_db(tmp / "m.db", rows)
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("UPDATE monthly_elements SET unit = 'yoy_index'")
+        _rc, out = _capture(lambda: sc.run(dest, db_path, read_lines=_read_layout))
+        written = list(dest.glob(f"**/*{sc.SIDECAR_SUFFIX}"))
+        if len(written) != 1:
+            _fail(f"single store percentages must be learned: {out}")
+        rows_out = json.loads(written[0].read_text(encoding="utf-8"))["rows"]
+    got = {row["element"]: (row["unit"], row["values"]) for row in rows_out}
+    want = {
+        "銀座店 売上高(前年比)": ("yoy_pct", {"11": -14}),
+        "銀座本店 売上高(前年比)": ("yoy_pct", {"11": -11.2}),
+    }
+    if got != want:
+        _fail(f"store percentages {got}")
+
+
 def test_run_writes_once() -> None:
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path(raw)

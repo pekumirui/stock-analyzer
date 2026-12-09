@@ -44,6 +44,7 @@ PDFTOTEXT_TIMEOUT = 60
 MAX_SOURCES = 3
 MIN_HEADER_MONTHS = 3
 GRID_GAP = 3.0
+HEAD_GAP = 6.0
 TOL = 0.051
 
 _PDF_NAME_RE = re.compile(r"^(\d{8})_.*\.pdf$", re.I)
@@ -424,6 +425,65 @@ def parse_grids(lines: Sequence[Line]) -> list[Grid]:
     return grids
 
 
+@dataclass(frozen=True, order=True)
+class CellKey:
+    row: tuple[str, int]
+    col: int
+    width: int
+    head: str
+
+
+Cells = dict[CellKey, float | None]
+
+
+def _segments(line: Line) -> list[tuple[str, list[Tok]]]:
+    out: list[tuple[str, list[Tok]]] = []
+    label: list[str] = []
+    nums: list[Tok] = []
+    for t in line.toks:
+        if parse_number(t.text)[0]:
+            nums.append(t)
+            continue
+        if nums:
+            out.append(("".join(label), nums))
+            label, nums = [], []
+        label.append(t.text)
+    if nums:
+        out.append(("".join(label), nums))
+    return [(label, toks) for label, toks in out if any(parse_number(t.text)[1] is not None for t in toks)]
+
+
+def _head_band(lines: Sequence[Line], rows: Sequence[list[tuple[str, list[Tok]]]], i: int) -> list[Line]:
+    while i > 0 and rows[i - 1] and _gap(lines[i - 1], lines[i]) < GRID_GAP:
+        i -= 1
+    band: list[Line] = []
+    while i > 0 and not rows[i - 1] and len(band) < 3 and _gap(lines[i - 1], lines[i]) < HEAD_GAP:
+        i -= 1
+        band.append(lines[i])
+    return band[::-1]
+
+
+def _above(head: Tok, cell: Tok) -> bool:
+    half = (cell.x1 - cell.x0) / 2
+    return cell.x0 - half <= (head.x0 + head.x1) / 2 <= cell.x1 + half
+
+
+def parse_cells(lines: Sequence[Line]) -> Cells:
+    rows = [_segments(line) for line in lines]
+    counts: dict[str, int] = {}
+    out: Cells = {}
+    for i, row in enumerate(rows):
+        band = _head_band(lines, rows, i) if row else []
+        for label, toks in row:
+            masked = mask(label)
+            n = counts.get(masked, 0)
+            counts[masked] = n + 1
+            for j, t in enumerate(toks):
+                head = "".join(h.text for line in band for h in line.toks if _above(h, t))
+                out[CellKey((masked, n), j, len(toks), mask(head))] = parse_number(t.text)[1]
+    return out
+
+
 def _filled_month_slots(grid: Grid, series: Series) -> list[tuple[int, int]]:
     slots = [(i, month) for i, month in enumerate(grid.slots) if month is not None]
     nonzero = [pos for pos, (si, _month) in enumerate(slots) if any(s.cells.get(si) for s in grid.series)]
@@ -526,12 +586,22 @@ class RowRule:
 
 
 @dataclass(frozen=True)
+class CellRule:
+    element: str
+    unit: str
+    key: CellKey
+    shift: float
+    alts: tuple[tuple[CellKey, float], ...] = ()
+
+
+@dataclass(frozen=True)
 class Template:
     source: str
     as_of: date
     rules: tuple[RowRule, ...]
     fingerprint: tuple[tuple[str, tuple[tuple[str, int], ...] | None], ...]
     known: frozenset[RowIdentity] = frozenset()
+    cell_rules: tuple[CellRule, ...] = ()
 
 
 class NoTemplate(ValueError):
@@ -619,6 +689,7 @@ def learn(
     *,
     source: str = "",
     covered_only: bool = False,
+    cell_sources: Sequence[tuple[tuple[int, int], Cells]] = (),
 ) -> Template:
     targets = sorted(e for e, cells in db.values.items() if anchor in cells)
     if not targets:
@@ -653,6 +724,7 @@ def learn(
             shift=shift,
             alts=tuple(places[1:]),
         ))
+    cell_rules, missing = learn_cells(missing, db, cell_sources)
     if missing and not (covered_only and rules):
         raise NoTemplate("再現できない行: " + ", ".join(missing))
     used = _used(rules)
@@ -662,12 +734,37 @@ def learn(
         rules=tuple(rules),
         fingerprint=fingerprint(grids, used),
         known=_row_names(grids),
+        cell_rules=tuple(cell_rules),
     )
+
+
+def learn_cells(
+    elements: Sequence[str],
+    db: DbIssuer,
+    sources: Sequence[tuple[tuple[int, int], Cells]],
+) -> tuple[list[CellRule], list[str]]:
+    rules: list[CellRule] = []
+    missing: list[str] = []
+    for element in elements:
+        values = db.values[element]
+        unit = db.units.get(element, "number")
+        shifts = (0.0, 100.0) if unit == "yoy_index" else (0.0,)
+        seen = [(values[month], cells) for month, cells in sources if month in values]
+        found: set[tuple[CellKey, float]] | None = None
+        for want, cells in seen:
+            hits = {(k, sh) for k, v in cells.items() if v is not None for sh in shifts if close(v + sh, want)}
+            found = hits if found is None else found & hits
+        if not found or len({round(want, 6) for want, _cells in seen}) < 2:
+            missing.append(element)
+            continue
+        (key, shift), *alts = sorted(found)
+        rules.append(CellRule(element, "yoy_pct" if shift else unit, key, shift, tuple(alts)))
+    return rules, missing
 
 
 @dataclass(frozen=True)
 class Extracted:
-    rule: RowRule
+    rule: RowRule | CellRule
     cells: dict[tuple[int, int], float]
 
 
@@ -694,6 +791,20 @@ def apply(template: Template, grids: Sequence[Grid], as_of: date, anchor: tuple[
             ):
                 raise FormatChanged(f"{rule.element}: 前回同じ値だった行が今回は違う")
         out.append(Extracted(rule=rule, cells=cells))
+    return out
+
+
+def apply_cells(rules: Iterable[CellRule], cells: Mapping[CellKey, float | None], anchor: tuple[int, int]) -> list[Extracted]:
+    out: list[Extracted] = []
+    for rule in rules:
+        value = cells.get(rule.key)
+        if value is None:
+            raise FormatChanged(f"{rule.element}: 前回の表の位置に値が無い")
+        for key, shift in rule.alts:
+            other = cells.get(key)
+            if other is None or not close(value + rule.shift, other + shift):
+                raise FormatChanged(f"{rule.element}: 前回同じ値だった欄が今回は違う")
+        out.append(Extracted(rule=rule, cells={anchor: value}))
     return out
 
 
@@ -993,13 +1104,19 @@ def plan_code(
         return _plan_occupied_month(code, docs, db, read_lines)
     if max(ym_index(ym) for ym in have) >= ym_index(anchor):
         return Plan(code, "current", f"{anchor[0]}-{anchor[1]:02d} 投入済み", latest.path)
-    new_grids = parse_grids(read_lines(latest.path))
+    new_lines = read_lines(latest.path)
+    new_grids = parse_grids(new_lines)
+    teachers = list(_teachers(docs, have))
+    sources = [(t.month, parse_cells(read_lines(t.path))) for t in teachers]
     reasons: list[str] = []
-    for teacher in _teachers(docs, have):
+    for teacher in teachers:
         pdf = teacher.path
         try:
-            template = learn(parse_grids(read_lines(pdf)), teacher.disclosed, teacher.month, db, source=pdf.name)
+            template = learn(
+                parse_grids(read_lines(pdf)), teacher.disclosed, teacher.month, db, source=pdf.name, cell_sources=sources,
+            )
             extracted = apply(template, new_grids, latest.disclosed, anchor)
+            extracted += apply_cells(template.cell_rules, parse_cells(new_lines), anchor)
             verify(extracted, db, anchor)
             payload = build_payload(
                 code, latest.disclosed, extracted, source=latest.path.name, learned_from=pdf.name,
