@@ -302,12 +302,21 @@ def test_job_indexes_incrementally_and_reports_stats(tmp_path: Path) -> None:
     logs.clear()
     args = job.parse_args(["--code", code, "--index", str(index_path), "--progress", "0"])
     assert job.run(args, briefing_root=briefing_root, log=logs.append) == 0
-    assert any("indexed=2 failed=1 added_pages=3 added_no_text_docs=1" in line for line in logs)
+    assert any("indexed=2 failed=1 known_broken=0 added_pages=3 added_no_text_docs=1" in line for line in logs)
 
     logs.clear()
     args2 = job.parse_args(["--code", code, "--index", str(index_path), "--progress", "0"])
     assert job.run(args2, briefing_root=briefing_root, log=logs.append) == 0
-    assert any("indexed=0 failed=1" in line for line in logs)
+    assert any("indexed=0 failed=1 known_broken=0" in line for line in logs)
+
+    logs.clear()
+    assert job.run(args2, briefing_root=briefing_root, log=logs.append, broken=frozenset({("idx-missing", "sha-other")})) == 0
+    assert any("indexed=0 failed=1 known_broken=0" in line for line in logs)
+
+    logs.clear()
+    assert job.run(args2, briefing_root=briefing_root, log=logs.append, broken=frozenset({("idx-missing", "sha-miss")})) == 0
+    assert any("indexed=0 failed=0 known_broken=1" in line for line in logs)
+    assert not any(line.startswith("skip idx-missing") for line in logs)
 
     eng = bi.read_engine(index_path)
     st = bi.stats(eng)
@@ -367,3 +376,26 @@ def test_visible_map_prefers_the_higher_ranked_source() -> None:
         db.commit()
     finally:
         db.close()
+
+
+def test_shipped_broken_list_loads() -> None:
+    got = bi.load_broken()
+    assert len(got) == 3
+    assert ("140120201005499671", "aebf67425c3145e83ab12f514c523df58cf7194598e5fd674de75bbf9d4890b7") in got
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"document_id": "x", "sha256": "abc", "note": "n"},
+        {"document_id": "x", "sha256": "a" * 64},
+        {"sha256": "a" * 64, "note": "n"},
+    ],
+)
+def test_bad_broken_entries_are_rejected(tmp_path: Path, item: dict) -> None:
+    import json
+
+    path = tmp_path / "broken.json"
+    path.write_text(json.dumps({"broken": [item]}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        bi.load_broken(path)
