@@ -21,7 +21,7 @@ KINDS = ("financials", "monthly", "corpus", "briefing", "web", "other")
 RATIONALE_KEYS = ("rationale", "key_assumptions", "risks")
 ANSWER_KEYS = ("announced_at",)
 ALLOWED_TOOLS = ("mcp__pit__",)
-ADDED_COLUMNS = (("forecast_runs", "template_sha256", "TEXT"),)
+ADDED_COLUMNS = (("forecast_runs", "template_sha256", "TEXT"), ("forecast_scores", "seasonal_scale", "REAL"))
 WEB_TOOLS = ("WebSearch", "WebFetch")
 JST = timezone(timedelta(hours=9))
 STAMP = "%Y-%m-%d %H:%M:%S"
@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS forecast_scores (
     prior_year_base REAL,
     error_pct REAL,
     margin_error_pp REAL,
+    seasonal_scale REAL,
     PRIMARY KEY (run_id, metric)
 );
 """
@@ -366,6 +367,7 @@ def score(con: sqlite3.Connection, target_id: str, actual: dict | None) -> int:
     excluded = actual["standalone"]["excluded"]
     guidance = actual["baselines"]["company_forecast"].get("values") or {}
     prior = actual["baselines"]["prior_year"].get("values") or {}
+    scale = (actual["baselines"].get("seasonal_scale") or {}).get("values") or {}
     sales = truth.get("net_sales")
     with _write(con):
         con.execute("UPDATE forecast_targets SET announced_at = ? WHERE target_id = ?",
@@ -381,12 +383,15 @@ def score(con: sqlite3.Connection, target_id: str, actual: dict | None) -> int:
                 margin = (round((pred - act) / sales * 100, 2)
                           if m in MARGIN_METRICS and pred is not None and act is not None and sales else None)
                 con.execute(
-                    "INSERT INTO forecast_scores VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (run_id, metric) DO UPDATE SET "
+                    "INSERT INTO forecast_scores (run_id, metric, pred_value, actual_value, excluded_reason, guidance_base, "
+                    "prior_year_base, error_pct, margin_error_pp, seasonal_scale) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT (run_id, metric) DO UPDATE SET "
                     "actual_value = excluded.actual_value, excluded_reason = excluded.excluded_reason, "
                     "guidance_base = excluded.guidance_base, prior_year_base = excluded.prior_year_base, "
-                    "error_pct = excluded.error_pct, margin_error_pp = excluded.margin_error_pp",
+                    "error_pct = excluded.error_pct, margin_error_pp = excluded.margin_error_pp, "
+                    "seasonal_scale = excluded.seasonal_scale",
                     (run_id, m, pred, act, excluded.get(m), guidance.get(m), prior.get(m),
-                     _pct(pred, act) if act else None, margin),
+                     _pct(pred, act) if act else None, margin, scale.get(m)),
                 )
             con.execute(
                 f"DELETE FROM forecast_scores WHERE run_id = ? AND pred_value IS NULL "

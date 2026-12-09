@@ -184,21 +184,32 @@ def test_score_fills_actuals_only_after_announcement_and_is_repeatable(tmp_path:
     assert fdb.score(con, tid, ACTUAL) == 2
     assert _dump(con) == first
 
-    got = {r["metric"]: tuple(r)[2:] for r in con.execute("SELECT * FROM forecast_scores WHERE run_id = ?", (done,))}
+    got = {r["metric"]: tuple(r)[2:] for r in con.execute(
+        "SELECT run_id, metric, pred_value, actual_value, excluded_reason, guidance_base, prior_year_base, error_pct, "
+        "margin_error_pp, seasonal_scale FROM forecast_scores WHERE run_id = ?", (done,))}
     assert got == {
-        "net_sales": (1050, 1000, None, None, 950, 5.0, None),
-        "gross_profit": (420, 400, None, None, None, 5.0, 2.0),
-        "sga": (310, 300, None, None, None, 3.3, 1.0),
-        "operating_income": (110, 100, None, None, 90, 10.0, 1.0),
-        "ordinary_income": (112, 105, None, None, None, 6.7, 0.7),
-        "net_income": (77.5, 70, None, None, None, 10.7, 0.75),
-        "eps": (25.3, None, SPLIT, None, None, None, None),
+        "net_sales": (1050, 1000, None, None, 950, 5.0, None, None),
+        "gross_profit": (420, 400, None, None, None, 5.0, 2.0, None),
+        "sga": (310, 300, None, None, None, 3.3, 1.0, None),
+        "operating_income": (110, 100, None, None, 90, 10.0, 1.0, None),
+        "ordinary_income": (112, 105, None, None, None, 6.7, 0.7, None),
+        "net_income": (77.5, 70, None, None, None, 10.7, 0.75, None),
+        "eps": (25.3, None, SPLIT, None, None, None, None, None),
     }
     missed = {r["metric"]: (r["pred_value"], r["actual_value"]) for r in
               con.execute("SELECT * FROM forecast_scores WHERE run_id = ?", (crashed,))}
     assert missed["operating_income"] == (None, 100) and missed["eps"] == (None, None) and len(missed) == 7
     assert con.execute("SELECT COUNT(*) FROM forecast_scores WHERE run_id = ?", (running,)).fetchone()[0] == 0
     assert con.execute("SELECT announced_at FROM forecast_targets").fetchone()[0] == "2026-11-13 15:30:00"
+
+    fdb.score(con, tid, _scaled({"net_sales": 40.0, "eps": 2.0}))
+    scales = dict(con.execute("SELECT metric, seasonal_scale FROM forecast_scores WHERE run_id = ?", (done,)).fetchall())
+    assert scales == {"net_sales": 40.0, "gross_profit": None, "sga": None, "operating_income": None,
+                      "ordinary_income": None, "net_income": None, "eps": 2.0}
+
+
+def _scaled(values: dict) -> dict:
+    return {**ACTUAL, "baselines": {**ACTUAL["baselines"], "seasonal_scale": {"values": values, "pairs": {}, "excluded": {}}}}
 
 
 def test_report_shows_medians_cost_and_read_kinds(tmp_path: Path) -> None:
@@ -234,12 +245,13 @@ def test_open_db_lets_an_older_ledger_take_web_reads_and_keeps_its_rows(tmp_path
     assert [r[0] for r in con.execute("SELECT kind FROM forecast_reads ORDER BY seq")] == ["financials", "briefing", "corpus", "web"]
 
 
-def test_open_db_adds_the_template_hash_to_an_older_ledger_and_leaves_old_runs_unrecorded(tmp_path: Path) -> None:
+def test_open_db_adds_the_new_columns_to_an_older_ledger_and_leaves_old_runs_unrecorded(tmp_path: Path) -> None:
     path = tmp_path / "forecast" / "forecasts.db"
     path.parent.mkdir()
     old = sqlite3.connect(path)
-    old.executescript(fdb.SCHEMA.replace(",\n    template_sha256 TEXT", ""))
+    old.executescript(fdb.SCHEMA.replace(",\n    template_sha256 TEXT", "").replace("\n    seasonal_scale REAL,", ""))
     assert "template_sha256" not in {r[1] for r in old.execute("PRAGMA table_info(forecast_runs)")}
+    assert "seasonal_scale" not in {r[1] for r in old.execute("PRAGMA table_info(forecast_scores)")}
     old.execute("INSERT INTO forecast_targets VALUES ('t0', '60360', 'Q1', '2026-09-30', '2026-11-13 15:29:00', NULL, 0, 'p')")
     old.execute("INSERT INTO forecast_runs (run_id, target_id, condition, vendor, prompt_sha256, pack_sha256, status, started_at) "
                 "VALUES ('old', 't0', 'mcp', 'claude', 'x', 'p', 'done', '2026-11-01 00:00:00')")
@@ -249,6 +261,9 @@ def test_open_db_adds_the_template_hash_to_an_older_ledger_and_leaves_old_runs_u
     new_run = fdb.start_run(con, "t0", condition="mcp", vendor="claude", model=None, prompt="p", template="ひな形")
     got = dict(con.execute("SELECT run_id, template_sha256 FROM forecast_runs").fetchall())
     assert got == {"old": None, new_run: hashlib.sha256("ひな形".encode()).hexdigest()}
+    fdb.finish_run(con, new_run, LOG)
+    fdb.score(con, "t0", _scaled({"net_sales": 40.0}))
+    assert con.execute("SELECT seasonal_scale FROM forecast_scores WHERE metric = 'net_sales'").fetchone()[0] == 40.0
 
 
 def test_add_read_numbers_reads_in_call_order_across_connections(tmp_path: Path) -> None:
