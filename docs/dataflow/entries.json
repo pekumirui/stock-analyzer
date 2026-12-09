@@ -430,7 +430,8 @@
     "monthly_tables": "W",
     "monthly_values": "W",
     "statements": "R",
-    "stocks": "R"
+    "stocks": "R",
+    "xbrl_filings": "R"
    },
    "calls": [
     "GET /api/v1/tables/{code}/{year}",
@@ -958,7 +959,8 @@
     "monthly_publications": "R",
     "monthly_tables": "R",
     "monthly_values": "R",
-    "stocks": "R"
+    "stocks": "R",
+    "xbrl_filings": "R"
    },
    "calls": []
   },
@@ -988,7 +990,8 @@
     "monthly_elements": "R",
     "monthly_publications": "R",
     "monthly_tables": "R",
-    "monthly_values": "R"
+    "monthly_values": "R",
+    "xbrl_filings": "R"
    },
    "calls": []
   },
@@ -998,8 +1001,10 @@
    "domain": "monthly",
    "rw": {
     "monthly_elements": "R",
+    "monthly_publications": "R",
     "monthly_tables": "R",
-    "monthly_values": "R"
+    "monthly_values": "R",
+    "xbrl_filings": "R"
    },
    "calls": []
   },

@@ -232,7 +232,7 @@ flowchart LR
 ### xbrl_filings
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`, `jobs/xbrl/xbrl_presentation.py`
-- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/corpus/tanshin.py（共通・運用）`, `jobs/corpus/tanshin_pdf.py（共通・運用）`, `jobs/edinet/edinet_archive.py（EDINET・大量保有）`, `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/tdnet_pdf_ingest.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/chart/{code}（株価・決算）`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/filings`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/regions`, `GET /api/stock/{code}/segments`
+- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/corpus/tanshin.py（共通・運用）`, `jobs/corpus/tanshin_pdf.py（共通・運用）`, `jobs/edinet/edinet_archive.py（EDINET・大量保有）`, `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/tdnet_pdf_ingest.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/chart/{code}（株価・決算）`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/filings`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/regions`, `GET /api/stock/{code}/segments`, `GET /api/v1/tables（月次）`, `GET /api/v1/tables/{code}/{year}（月次）`, `GET /api/v1/tables/{code}/{year}/doc（月次）`
 
 ### xbrl_financials
 

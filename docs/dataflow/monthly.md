@@ -25,6 +25,7 @@ flowchart LR
   n10[("monthly_tables")]:::tbl
   n11[("monthly_values")]:::tbl
   n12[("statements")]:::ext
+  n13[("xbrl_filings")]:::ext
   n0 --> n6
   n0 --> n7
   n0 --> n8
@@ -46,6 +47,7 @@ flowchart LR
   n2 --> n10
   n2 --> n11
   n2 -.- n12
+  n2 -.- n13
   n3 --> n6
   n3 --> n7
   n3 --> n11
@@ -70,7 +72,7 @@ flowchart LR
 | `jobs/monthly/ir_monthly_html_r2.py` |  | `stocks` |  |
 | `jobs/monthly/ir_monthly_json_ingest.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values` | `statements`, `stocks` | `POST /api/v1/tables/{code}/ingest` |
 | `jobs/monthly/ir_monthly_r2.py` |  | `stocks` |  |
-| `jobs/monthly/ir_monthly_xls_ingest.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values` | `statements`, `stocks` | `GET /api/v1/tables/{code}/{year}`<br>`POST /api/v1/tables/{code}/ingest` |
+| `jobs/monthly/ir_monthly_xls_ingest.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values` | `statements`, `stocks`, `xbrl_filings` | `GET /api/v1/tables/{code}/{year}`<br>`POST /api/v1/tables/{code}/ingest` |
 | `jobs/monthly/monthly_names.py` | `monthly_element_sources`, `monthly_elements`, `monthly_values` |  |  |
 | `jobs/monthly/tdnet_monthly_pdf_ingest.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values` | `statements`, `stocks` | `GET /api/v1/tables/{code}`<br>`POST /api/v1/tables/{code}/ingest` |
 | `jobs/monthly/tdnet_monthly_pdf_sidecar.py` |  | `monthly_elements`, `monthly_values` |  |
@@ -106,6 +108,7 @@ flowchart LR
   n19[("monthly_tables")]:::tbl
   n20[("monthly_values")]:::tbl
   n21[("statements")]:::ext
+  n22[("xbrl_filings")]:::ext
   n0 --> n15
   n0 --> n16
   n0 -.- n19
@@ -116,15 +119,19 @@ flowchart LR
   n1 -.- n18
   n1 -.- n19
   n1 -.- n20
+  n1 -.- n22
   n2 -.- n18
   n3 -.- n19
   n4 -.- n16
   n4 -.- n18
   n4 -.- n19
   n4 -.- n20
+  n4 -.- n22
   n5 -.- n16
+  n5 -.- n18
   n5 -.- n19
   n5 -.- n20
+  n5 -.- n22
   n6 --> n15
   n6 --> n16
   n6 --> n17
@@ -165,11 +172,11 @@ flowchart LR
 | API | 書き込み | 読み取りだけ |
 |---|---|---|
 | `DELETE /api/v1/tables/{code}/{year}/elements` | `monthly_element_sources`, `monthly_elements` | `monthly_tables`, `monthly_values`, `stocks` |
-| `GET /api/v1/tables` |  | `data_versions`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `stocks` |
+| `GET /api/v1/tables` |  | `data_versions`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `stocks`, `xbrl_filings` |
 | `GET /api/v1/tables/publications` |  | `monthly_publications` |
 | `GET /api/v1/tables/{code}` |  | `monthly_tables` |
-| `GET /api/v1/tables/{code}/{year}` |  | `monthly_elements`, `monthly_publications`, `monthly_tables`, `monthly_values` |
-| `GET /api/v1/tables/{code}/{year}/doc` |  | `monthly_elements`, `monthly_tables`, `monthly_values` |
+| `GET /api/v1/tables/{code}/{year}` |  | `monthly_elements`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_filings` |
+| `GET /api/v1/tables/{code}/{year}/doc` |  | `monthly_elements`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_filings` |
 | `POST /api/v1/tables/{code}/ingest` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values` | `statements`, `stocks` |
 | `POST /api/v1/tables/{code}/{year}/elements` | `monthly_element_sources`, `monthly_elements`, `monthly_tables` | `stocks` |
 | `PUT /api/v1/tables/publications/{code}/{year}/{month}` | `monthly_publications` | `monthly_values` |
@@ -201,7 +208,7 @@ flowchart LR
 ### monthly_publications
 
 - 書き込み: `jobs/migrate.py（共通・運用）`, `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py`, `POST /api/v1/tables/{code}/ingest`, `PUT /api/v1/tables/publications/{code}/{year}/{month}`, `PUT /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/values`, `PUT /api/v1/tables/{code}/{year}/values/batch`
-- 読み取りだけ: `GET /api/chart/{code}（株価・決算）`, `GET /api/v1/tables`, `GET /api/v1/tables/publications`, `GET /api/v1/tables/{code}/{year}`
+- 読み取りだけ: `GET /api/chart/{code}（株価・決算）`, `GET /api/v1/tables`, `GET /api/v1/tables/publications`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`
 
 ### monthly_tables
 

@@ -47,6 +47,7 @@ flowchart LR
   n14 -->|"xbrl_filings"| n2
   n14 -->|"xbrl_element_mappings<br>xbrl_std_items"| n5
   n14 -->|"xbrl_documents<br>xbrl_filings"| n7
+  n14 -->|"xbrl_filings"| n10
   n14 -->|"xbrl_documents<br>xbrl_filings"| n12
   n14 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n13
   n14 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n15
