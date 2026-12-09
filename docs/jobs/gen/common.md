@@ -53,7 +53,7 @@ flowchart LR
 `jobs/corpus/edinet.py`
 
 - 起動: 毎日 00:30（`--limit 0`）
-- 続けて走る順: corpus/tanshin → **corpus/edinet** → market/briefing_index
+- 続けて走る順: corpus/timely → corpus/tanshin → **corpus/edinet** → market/briefing_index
 - 書き込み: （観測なし）
 - 読み取りだけ: `edinet_archives`, `edinet_documents`, `xbrl_filings`
 
@@ -70,7 +70,7 @@ flowchart LR
 `jobs/corpus/tanshin.py`
 
 - 起動: 毎日 00:30（`--limit 0`）
-- 続けて走る順: **corpus/tanshin** → corpus/edinet → market/briefing_index
+- 続けて走る順: corpus/timely → **corpus/tanshin** → corpus/edinet → market/briefing_index
 - 書き込み: （観測なし）
 - 読み取りだけ: `xbrl_documents`, `xbrl_filings`
 
@@ -93,6 +93,22 @@ flowchart LR
 | `--since` | date.fromisoformat |  | この日（YYYY-MM-DD）以降に出た短信だけ |
 | `--limit` | int | `0` | 読む書類の数。新しい順。0 で全部 |
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+
+## corpus/timely
+
+`jobs/corpus/timely.py`
+
+- 起動: 毎日 00:30（`7`）
+- 続けて走る順: **corpus/timely** → corpus/tanshin → corpus/edinet → market/briefing_index
+- 書き込み: （観測なし）
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `days`（位置） | int |  | 今日（JST）から遡る日数（今日を含む）。TDnet は約 30 日しか残さない |
+| `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+| `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
+| `--dry-run` | フラグ |  | 対象の開示を並べるだけ。PDF も corpus.db も読まない・書かない |
 
 ## fx_rates
 

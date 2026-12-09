@@ -68,12 +68,12 @@ R2 バケット `share` は当時の複製として凍結し、新しいもの�
 
 既定は手元を消さないコピー。原本は取り直せないので、ディスクに余裕があるうちは手元と OneDrive の両方に置く。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で移動に戻す（KAB-717）。
 
-| 設定 | `data/xbrl`・`data/monthly` | `data/edinet` | `data/briefing` |
-|---|---|---|---|
-| 既定（`0`） | copy のあと `check` | `*.zip` を copy | `*.pdf` を copy |
-| `BACKUP_OFFSITE_MOVE=1` | 同じ | `*.zip` を move（手元から消す） | 送らない。`briefing_offsite` が 1 年より前の PDF を移す |
+| 設定 | `data/xbrl`・`data/monthly` | `data/edinet` | `data/briefing` | `data/timely` |
+|---|---|---|---|---|
+| 既定（`0`） | copy のあと `check` | `*.zip` を copy | `*.pdf` を copy | `*.pdf` を copy |
+| `BACKUP_OFFSITE_MOVE=1` | 同じ | `*.zip` を move（手元から消す） | 送らない。`briefing_offsite` が 1 年より前の PDF を移す | `*.pdf` を copy（手元に残す。`corpus.db` を作り直す元） |
 
-`data/edinet` と `data/briefing` は数万〜数十万ファイルあるので、`rclone check` を毎晩流さない。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 晩 50 分で区切る（残りは翌日。打ち切りは fail にしない）。
+`data/edinet`・`data/briefing`・`data/timely` は数万〜数十万ファイルあるので、`rclone check` を毎晩流さない。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 晩 50 分で区切る（残りは翌日。打ち切りは fail にしない）。
 
 `rclone` の癖:
 

@@ -369,7 +369,11 @@ def fetch_list(client: httpx.Client, code4: str) -> str:
 
 
 def fetch_pdf(client: httpx.Client, pdf_id: str) -> bytes:
-    body = _request(client, PDF_URL.format(no=pdf_id)).content
+    return fetch_pdf_url(client, PDF_URL.format(no=pdf_id))
+
+
+def fetch_pdf_url(client: httpx.Client, url: str) -> bytes:
+    body = _request(client, url).content
     if not body.startswith(b"%PDF"):
         raise ValueError("not a pdf")
     linearized = _LINEARIZED_LEN.search(body[:1024])

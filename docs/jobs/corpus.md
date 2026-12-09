@@ -1,6 +1,6 @@
 # 取込と保存の規則: 開示の文章のコーパス
 
-手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`・`corpus/tanshin_pdf`・`corpus/edinet`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
+手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`・`corpus/tanshin_pdf`・`corpus/edinet`・`corpus/timely`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
 
 ## なぜ stock.db と別のファイルか
 
@@ -23,8 +23,25 @@
 ## available_at
 
 - その文章が市場で読めるようになった時刻（JST）。短信は `xbrl_filings.submitted_at`、有報は `edinet_documents.submit_datetime`（EDINET の提出日時）
+- 適時開示は TDnet の一覧の時刻、IR BANK の一覧の「提出」の時刻（分まで）
 - 有報で提出日時が無い書類は入れない。`file_date` の 0 時で埋めると、実際より前に読めたことになる
 - 抽出した時刻（`created_at`）ではない。文章は開示のあと変わらないので、検索の `as_of` は `available_at` だけで切る
+
+## 適時開示
+
+決算短信より前に出る買収・借入・特別損益の開示を、決算予想が締切時刻までに読めるようにする（KAB-749）。書き込みは `app/corpus/timely.py` の `ingest`。
+
+- `source` は `timely`。`tdnet` と分けるのは、`lake/tanshin_decisions` が `tdnet` の書類をすべて採点の候補にするのと、`documents`・前年比較が短信の期を前提にするため。`documents` の期の列は `NULL`
+- `doc_id` は TDnet の 18 桁の開示番号。TDnet の PDF の名前と IR BANK の開示のリンクが同じ番号なので、どちらから取っても 1 通になる
+- 章は `body` だけ。本文の頭に題名を置く。検索の抜粋に題名が出ないため。PDF の文字は説明資料の索引と同じ `briefing_index.extract_pages` で取る。画像だけの PDF は題名だけの章になる
+- 対象は題名で決める。種類と語の一覧は `KINDS`（`m_and_a`・`borrowing`・`extraordinary`・`asset_sale`）。`doc_type` に当たった種類を `+` でつないで入れる
+  - 2026-11-08〜12-08 の TDnet の一覧 8,035 件で語を数えて決めた。当たったのは 439 件（1 日 15 件ほど）
+  - 「株式の取得」の 637 件はほとんどが自己株式なので、題名から「自己株式」を外してから照合する。株式報酬制度の信託の株式取得・買収への対応方針は `m_and_a` にしない（`NOT_M_AND_A`）
+  - 公開買付け・吸収合併・固定資産の取得は入れない。公開買付けは自社が買われる側の開示が多く、吸収合併はほとんどがグループ内の再編のため。子会社化を伴うものは「子会社化」で当たる
+- 毎晩 0:30 に TDnet の直近 7 日を見る（`jobs/corpus/timely.py 7`）。TDnet は約 30 日しか残さない
+- それより前は `tools/corpus/timely_irbank.py --since <日>` を手で一度流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IR BANK は無料のまま、会社ごとの一覧が 2013 年まで遡れ、PDF も取れる（2026-12-08、9828 で確認）
+- PDF は `data/timely/<4桁>/<18桁の開示番号>.pdf` に残し、`backup_data` が OneDrive へコピーする。IR BANK がいつまで無料で取らせるか分からないので、取り直せない原本として扱う。手元に PDF があれば取りに行かずに本文を作るので、`corpus.db` を作り直すときは TDnet・IR BANK を読まない
+- PDF を先に置いてから本文を作る。読めない PDF でも原本は残る
 
 ## 株価と結ぶ営業日
 
