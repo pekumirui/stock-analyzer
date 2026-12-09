@@ -23,6 +23,9 @@ SHELL=/bin/bash
 # Frankfurter / ECB 対EUR 日次レート。公表は 16:00 CET 前後なので翌朝 JST。空なら 1999-01-04〜。
 0 8 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/fx_rates.py
 
+# FRED のマクロ指標 → fred_series / fred_observations（版ごと）。米国の公表（8:30〜16:00 ET）は翌朝 JST。FRED_API_KEY が無ければ何もしない
+10 8 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/fred.py
+
 # TDnet 月次PDF → data/monthly（一覧は TDnet。直近7日分。取りこぼしの拾い直し。既存は skip）
 0 18 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_r2.py 7
 0 21 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_r2.py 7

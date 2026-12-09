@@ -34,7 +34,8 @@ PIT_SOURCE = (
     "- 提供されたツール（開示の文章 `corpus_search` / `corpus_read`、決算説明資料 `briefing_search` / "
     "`briefing_toc` / `briefing_page`、財務 `financial_statements`・セグメント `segments`・"
     "短信の決算表と会社予想 `earnings_detail`・株式数と分割 `share_actions`、"
-    "月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`）\n"
+    "月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`、"
+    "米国・日本のマクロ指標 `macro_list` / `macro_series` / `macro_value`）\n"
 )
 WEB_SOURCE = "- Web 検索（`WebSearch`）とページ取得（`WebFetch`）\n"
 KNOWLEDGE = "- 会計や業界についての一般的な知識\n\n"

@@ -1,0 +1,23 @@
+[
+  {"id": "DGS10", "label": "米10年国債利回り", "group": "米金利"},
+  {"id": "DGS2", "label": "米2年国債利回り", "group": "米金利"},
+  {"id": "T10Y2Y", "label": "米10年−2年スプレッド", "group": "米金利"},
+  {"id": "DFF", "label": "FF実効金利", "group": "米金利"},
+  {"id": "VIXCLS", "label": "VIX", "group": "市場"},
+  {"id": "NASDAQCOM", "label": "ナスダック総合", "group": "市場"},
+  {"id": "DTWEXBGS", "label": "ドル指数（広義）", "group": "市場"},
+  {"id": "DCOILWTICO", "label": "WTI原油", "group": "商品"},
+  {"id": "DCOILBRENTEU", "label": "ブレント原油", "group": "商品"},
+  {"id": "PCOPPUSDM", "label": "銅価格", "group": "商品"},
+  {"id": "CPIAUCSL", "label": "米CPI", "group": "米景気・物価"},
+  {"id": "CPILFESL", "label": "米コアCPI", "group": "米景気・物価"},
+  {"id": "UNRATE", "label": "米失業率", "group": "米景気・物価"},
+  {"id": "PAYEMS", "label": "米非農業部門雇用者数", "group": "米景気・物価"},
+  {"id": "INDPRO", "label": "米鉱工業生産", "group": "米景気・物価"},
+  {"id": "RSAFS", "label": "米小売売上高", "group": "米景気・物価"},
+  {"id": "UMCSENT", "label": "ミシガン大消費者信頼感", "group": "米景気・物価"},
+  {"id": "IPG3344S", "label": "米半導体・電子部品の生産", "group": "米景気・物価"},
+  {"id": "IRLTLT01JPM156N", "label": "日本10年国債利回り（月次）", "group": "日本"},
+  {"id": "JPNRGDPEXP", "label": "日本実質GDP", "group": "日本"},
+  {"id": "XTEXVA01JPM664S", "label": "日本の輸出額", "group": "日本"}
+]

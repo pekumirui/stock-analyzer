@@ -46,6 +46,9 @@ POLICIES: dict[str, ArgPolicy] = {
     "monthly_get": ArgPolicy("monthly", ("code",), ("year",)),
     "fx_rate": ArgPolicy("other", ("pair", "base"), ("date",), dates=("date",)),
     "fx_rates": ArgPolicy("other", ("pair", "base"), ("from", "to"), dates=("from", "to")),
+    "macro_list": ArgPolicy("other"),
+    "macro_series": ArgPolicy("other", ("series_id",), ("from", "to", "interval"), dates=("from", "to")),
+    "macro_value": ArgPolicy("other", ("series_id",), ("date",), dates=("date",)),
 }
 
 

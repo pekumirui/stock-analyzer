@@ -2420,6 +2420,155 @@
    ]
   },
   {
+   "name": "fred_observations",
+   "type": "table",
+   "comment": "FRED の観測を版ごとに持つ。前の版と同じ値の版は持たない\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "→ fred_series.series_id（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "観測の期間の始め（月次なら月初）"
+    },
+    {
+     "name": "realtime_start",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "この値が出た米国の日付（ALFRED の版）。翌日の 23:59:59 JST から見える。版の記録より前の観測は記録の始まりの日"
+    },
+    {
+     "name": "value",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "FRED の「.」（値なし）は NULL"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_fred_observations_series_realtime",
+     "def": "CREATE INDEX ix_fred_observations_series_realtime ON fred_observations (series_id, realtime_start)",
+     "table": "fred_observations",
+     "columns": [
+      "series_id",
+      "realtime_start"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_fred_observations",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id, date, realtime_start)",
+     "table": "fred_observations",
+     "columns": [
+      "series_id",
+      "date",
+      "realtime_start"
+     ]
+    },
+    {
+     "name": "ref_fred_observations_series_id",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (series_id) → fred_series (series_id)",
+     "table": "fred_observations",
+     "referenced_table": "fred_series",
+     "columns": [
+      "series_id"
+     ],
+     "referenced_columns": [
+      "series_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fred_series",
+   "type": "table",
+   "comment": "FRED の系列の説明（fred/series の今の版）。登録は config/macro/fred_series.json\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "FRED の系列 ID（例 DGS10）"
+    },
+    {
+     "name": "title",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "units",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "今の単位。古い版は別の基準年のことがある"
+    },
+    {
+     "name": "frequency",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "seasonal_adjustment",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "observation_start",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "observation_end",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "last_updated",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "FRED の表記のまま（米中部時間）"
+    },
+    {
+     "name": "fetched_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_fred_series",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id)",
+     "table": "fred_series",
+     "columns": [
+      "series_id"
+     ]
+    }
+   ]
+  },
+  {
    "name": "fx_rates",
    "type": "table",
    "comment": "ECB 対EUR 日次レート。EUR 自身は持たない\n機能: 株価・決算",
@@ -7391,6 +7540,18 @@
     "doc_id"
    ],
    "def": "宣言だけ（DB の制約なし）: (latest_doc_id) → edinet_tender_offer_docs (doc_id)",
+   "virtual": true
+  },
+  {
+   "table": "fred_observations",
+   "columns": [
+    "series_id"
+   ],
+   "parent_table": "fred_series",
+   "parent_columns": [
+    "series_id"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (series_id) → fred_series (series_id)",
    "virtual": true
   },
   {

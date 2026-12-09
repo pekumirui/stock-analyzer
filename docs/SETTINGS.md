@@ -15,6 +15,8 @@
 | `ESTAT_APP_ID` | `""` | `app/config.py` |
 | `ESTAT_BASE` | `"https://api.e-stat.go.jp/rest/3.0/app/json"` | `app/config.py` |
 | `FRANKFURTER_BASE` | `"https://api.frankfurter.dev/v1"` | `app/config.py` |
+| `FRED_API_KEY` | `""` | `app/config.py` |
+| `FRED_BASE` | `"https://api.stlouisfed.org/fred"` | `app/config.py` |
 | `FX_CHUNK_DAYS` | `"366"` | `app/config.py` |
 | `FX_SERIES_START` | `"1999-01-04"` | `app/config.py` |
 | `GEMINI_API_KEY` | なし | `jobs/lake/tanshin_decisions.py` |
@@ -76,6 +78,7 @@
 | `XBRL_CF_SUMMARY_PATH` | `CONFIG_DIR / "xbrl" / "cf_summary.yaml"` |
 | `STATEMENT_PERIOD_FIXES_PATH` | `CONFIG_DIR / "market" / "statement_period_fixes.json"` |
 | `FORECAST_WITHDRAWALS_PATH` | `CONFIG_DIR / "market" / "forecast_withdrawals.json"` |
+| `FRED_SERIES_PATH` | `CONFIG_DIR / "macro" / "fred_series.json"` |
 | `DATABASE_URL` | `os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'stock.db'}")` |
 | `PUBLIC_SITE_NAME` | `os.getenv("PUBLIC_SITE_NAME", "株KPI")` |
 | `PUBLIC_ORIGIN` | `os.getenv("PUBLIC_ORIGIN", "").rstrip("/")` |
@@ -95,6 +98,8 @@
 | `FRANKFURTER_BASE` | `os.getenv("FRANKFURTER_BASE", "https://api.frankfurter.dev/v1")` |
 | `FX_SERIES_START` | `os.getenv("FX_SERIES_START", "1999-01-04")` |
 | `FX_CHUNK_DAYS` | `int(os.getenv("FX_CHUNK_DAYS", "366"))` |
+| `FRED_API_KEY` | `os.getenv("FRED_API_KEY", "")` |
+| `FRED_BASE` | `os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")` |
 | `ESTAT_APP_ID` | `os.getenv("ESTAT_APP_ID", "")` |
 | `ESTAT_BASE` | `os.getenv("ESTAT_BASE", "https://api.e-stat.go.jp/rest/3.0/app/json")` |
 | `METI_SEIDOU_URL` | `os.getenv( "METI_SEIDOU_URL", "https://www.meti.go.jp/statistics/tyo/seidou/result/ichira…` |

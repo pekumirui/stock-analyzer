@@ -90,7 +90,7 @@ flowchart LR
 | `ops` | 3 |
 | `supply` | 3 |
 | `xbrl` | 5 |
-| `（jobs 直下）` | 1 |
+| `（jobs 直下）` | 2 |
 
 ## ここからは拾えない
 

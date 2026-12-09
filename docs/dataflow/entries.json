@@ -14,6 +14,7 @@
   "jobs/edinet/edinet_tender_offers.py",
   "jobs/edinet/edinet_xbrl.py",
   "jobs/edinet/geo_regions.py",
+  "jobs/fred.py",
   "jobs/fx_rates.py",
   "jobs/lake/tanshin_decisions.py",
   "jobs/market/briefing_index.py",
@@ -223,6 +224,16 @@
     "xbrl_filings": "R",
     "xbrl_geo_regions": "W",
     "xbrl_geo_status": "W"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/fred.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "fred_observations": "W",
+    "fred_series": "W"
    },
    "calls": []
   },

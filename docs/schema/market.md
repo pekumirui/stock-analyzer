@@ -44,6 +44,14 @@ erDiagram
   edinet_filers {
     String edinet_code PK
   }
+  fred_observations {
+    String series_id PK, FK
+    Date date PK
+    Date realtime_start PK
+  }
+  fred_series {
+    String series_id PK
+  }
   fx_rates {
     Date date PK
     String quote PK
@@ -81,6 +89,7 @@ erDiagram
   daily_prices ||..o{ indicators : "code, date"
   earnings_date_fetches ||..o{ earnings_date_pubs : pub_date
   edinet_filers |o..o{ stocks : edinet_code
+  fred_series ||..o{ fred_observations : series_id
   statements }o..o{ earnings_events : "code, next_disclosed_date"
   statements }|..o{ earnings_events : "code, disclosed_date"
   stocks |o..o{ statements : code
@@ -245,6 +254,41 @@ IR BANK の開示一覧を読み終えた銘柄
 | `end_date` | DATE | 可 | → `daily_prices.(code, date)`（制約なし） |  |  | return_to_next の終点（次の決算の前営業日。無ければ株価の最終日） |
 | `return_to_next` | FLOAT | 可 |  |  |  | 次の決算の前日終値まで（%） |
 | `alpha_to_next` | FLOAT | 可 |  |  |  | 対TOPIX超過リターン |
+
+### fred_observations
+
+FRED の観測を版ごとに持つ。前の版と同じ値の版は持たない
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#fred_observations)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `series_id` | VARCHAR |  | PK / → `fred_series.series_id`（制約なし） |  |  |  |
+| `date` | DATE |  | PK |  |  | 観測の期間の始め（月次なら月初） |
+| `realtime_start` | DATE |  | PK |  |  | この値が出た米国の日付（ALFRED の版）。翌日の 23:59:59 JST から見える。版の記録より前の観測は記録の始まりの日 |
+| `value` | FLOAT | 可 |  |  |  | FRED の「.」（値なし）は NULL |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_fred_observations_series_realtime` | series_id, realtime_start |  |
+
+### fred_series
+
+FRED の系列の説明（fred/series の今の版）。登録は config/macro/fred_series.json
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#fred_series)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `series_id` | VARCHAR |  | PK |  |  | FRED の系列 ID（例 DGS10） |
+| `title` | VARCHAR |  |  |  |  |  |
+| `units` | VARCHAR | 可 |  |  |  | 今の単位。古い版は別の基準年のことがある |
+| `frequency` | VARCHAR | 可 |  |  |  |  |
+| `seasonal_adjustment` | VARCHAR | 可 |  |  |  |  |
+| `observation_start` | DATE | 可 |  |  |  |  |
+| `observation_end` | DATE | 可 |  |  |  |  |
+| `last_updated` | VARCHAR | 可 |  |  |  | FRED の表記のまま（米中部時間） |
+| `fetched_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
 
 ### fx_rates
 
