@@ -461,7 +461,7 @@ def main() -> None:
                        help=f"条件の名前（forecast_runs.condition）。繰り返せる。既定 {DEFAULT_CONDITION}")
         p.add_argument("--repeat", type=int, default=1, help="条件ごとに何回回すか")
     sub.add_parser("score", help="[VPS] --root の下で正解のある決算の実行を採点する（何度流しても同じ）")
-    sub.add_parser("report", help="[VPS] モデル・条件・事前修正の有無ごとの誤差の中央値、費用、よく読まれた材料")
+    sub.add_parser("report", help="[VPS] 決算ごとの誤差の中央値、基準線・版どうしの対の比較、費用、よく読まれた材料")
     args = ap.parse_args()
 
     if args.cmd in ("run", "batch"):

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
+import math
+import random
 import re
 import sqlite3
 import uuid
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -23,6 +26,11 @@ ANSWER_KEYS = ("announced_at",)
 ALLOWED_TOOLS = ("mcp__pit__",)
 ADDED_COLUMNS = (("forecast_runs", "template_sha256", "TEXT"), ("forecast_scores", "seasonal_scale", "REAL"))
 WEB_TOOLS = ("WebSearch", "WebFetch")
+BASELINES = (("guidance_base", "会社予想"), ("prior_year_base", "前年同期"))
+UNRECORDED = "記録前"
+BOOTSTRAP = 2000
+BOOTSTRAP_SEED = 758
+MIN_COMPANIES = 5
 JST = timezone(timedelta(hours=9))
 STAMP = "%Y-%m-%d %H:%M:%S"
 
@@ -408,39 +416,144 @@ def _base_err(base: float | None, actual: float | None) -> float | None:
     return None if err is None else abs(err)
 
 
-def report(con: sqlite3.Connection) -> str:
-    errors: dict[tuple, list[tuple[float, float | None, float | None, float | None]]] = defaultdict(list)
+def paired(obs: Mapping[str, tuple[str, float, float]]) -> dict:
+    diffs = {tid: a - b for tid, (_, a, b) in obs.items()}
+    by_code: dict[str, list[float]] = defaultdict(list)
+    for tid, (code, _, _) in obs.items():
+        by_code[code].append(diffs[tid])
+    out = {
+        "n": len(diffs), "companies": len(by_code),
+        "wins": sum(d < 0 for d in diffs.values()), "losses": sum(d > 0 for d in diffs.values()),
+        "ties": sum(d == 0 for d in diffs.values()),
+        "median": median(diffs.values()) if diffs else None, "interval": None,
+    }
+    if len(by_code) >= MIN_COMPANIES:
+        rng = random.Random(BOOTSTRAP_SEED)  # nosec B311
+        groups = [by_code[c] for c in sorted(by_code)]
+        stats = sorted(median([d for g in rng.choices(groups, k=len(groups)) for d in g]) for _ in range(BOOTSTRAP))
+        out["interval"] = (stats[int(BOOTSTRAP * 0.025)], stats[math.ceil(BOOTSTRAP * 0.975) - 1])
+    return out
+
+
+def _version(sha: str | None) -> str:
+    return sha[:7] if sha else UNRECORDED
+
+
+def _observations(con: sqlite3.Connection) -> tuple[dict[tuple, dict[str, dict]], dict[tuple, str]]:
+    rows: dict[tuple, dict[str, list[sqlite3.Row]]] = defaultdict(lambda: defaultdict(list))
+    first: dict[tuple, str] = {}
     for r in con.execute(
-        "SELECT r.vendor, r.model, r.condition, t.has_pre_revision, s.metric, s.actual_value, "
-        "s.guidance_base, s.prior_year_base, s.error_pct, s.margin_error_pp "
-        "FROM forecast_scores s JOIN forecast_runs r USING (run_id) JOIN forecast_targets t USING (target_id) "
+        "SELECT r.vendor, r.model, r.condition, r.template_sha256, r.started_at, t.has_pre_revision, t.target_id, t.code, "
+        "s.metric, s.pred_value, s.actual_value, s.guidance_base, s.prior_year_base, s.error_pct, s.margin_error_pp, "
+        "s.seasonal_scale FROM forecast_scores s JOIN forecast_runs r USING (run_id) JOIN forecast_targets t USING (target_id) "
         "WHERE r.status = 'done' AND s.actual_value IS NOT NULL AND s.error_pct IS NOT NULL"
     ):
-        key = (str(r["vendor"]), r["model"], r["condition"], r["has_pre_revision"], METRICS.index(r["metric"]))
-        errors[key].append((
-            abs(r["error_pct"]),
-            None if r["margin_error_pp"] is None else abs(r["margin_error_pp"]),
-            _base_err(r["guidance_base"], r["actual_value"]),
-            _base_err(r["prior_year_base"], r["actual_value"]),
-        ))
+        version = _version(r["template_sha256"])
+        run_key = (str(r["vendor"]), r["model"], r["condition"], version)
+        first[run_key] = min(first.get(run_key, r["started_at"]), r["started_at"])
+        rows[(*run_key[:3], r["has_pre_revision"], version, METRICS.index(r["metric"]))][r["target_id"]].append(r)
+    return {key: {tid: _observation(runs) for tid, runs in targets.items()} for key, targets in rows.items()}, first
+
+
+def _observation(runs: list[sqlite3.Row]) -> dict:
+    r = runs[0]
+    actual, scale = r["actual_value"], r["seasonal_scale"]
+    margins = [abs(x["margin_error_pp"]) for x in runs if x["margin_error_pp"] is not None]
+    return {
+        "code": r["code"],
+        "error_pct": sum(abs(x["error_pct"]) for x in runs) / len(runs),
+        "margin": sum(margins) / len(margins) if margins else None,
+        "scaled": sum(abs(x["pred_value"] - actual) for x in runs) / len(runs) / scale if scale else None,
+        "base_pct": {col: _base_err(r[col], actual) for col, _ in BASELINES},
+        "base_scaled": {col: abs(r[col] - actual) / scale if scale and r[col] is not None else None for col, _ in BASELINES},
+        "has_base": {col: r[col] is not None for col, _ in BASELINES},
+    }
+
+
+def _med(values: Iterable[float | None], digits: int, unit: str = "") -> str:
+    present = [v for v in values if v is not None]
+    return f"{round(median(present), digits)}{unit}" if present else "−"
+
+
+def _paired_cells(obs: Mapping[str, tuple[str, float, float]], dropped: int) -> str:
+    got = paired(obs)
+    interval = "−" if got["interval"] is None else f"{got['interval'][0]:.2f} 〜 {got['interval'][1]:.2f}"
+    diff = "−" if got["median"] is None else f"{got['median']:.2f}"
+    return (f"{got['n']} | {got['companies']} | {got['wins']} | {got['losses']} | {got['ties']} | {diff} | {interval} | "
+            f"{dropped} |")
+
+
+def _sort_key(item: tuple) -> tuple:
+    return tuple(str(x) for x in item[0])
+
+
+def report(con: sqlite3.Connection) -> str:
+    observations, first_run = _observations(con)
     lines = [
         "## 誤差の中央値", "",
-        "誤差率は |予想 − 実績| / |実績| の %、売上高比は利益の |予想 − 実績| / 実績の売上高 の % ポイント。"
-        "基準線は同じ対象集合での会社予想（引き算）・前年同期の誤差率の中央値。done の実行で実績のある項目だけ。", "",
-        "| ベンダー | モデル | 条件 | 事前修正 | 項目 | 件数 | 誤差率の中央値 | 売上高比の中央値 | 会社予想基準線 | 前年同期基準線 |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        ("誤差率は |予想 − 実績| / |実績| の %、売上高比は利益の |予想 − 実績| / 実績の売上高 の % ポイント。"
+         "同じ決算を何度か回した実行は、誤差の絶対値を平均して 1 決算 1 観測にする。"
+         "基準線は同じ決算の集合での会社予想（引き算）・前年同期の誤差率の中央値。done の実行で実績のある項目だけ。"),
+        "",
+        ("尺度化誤差は |予想 − 実績| を、その会社・その項目の前年同期差の平均（締切までの書類で直近最大 8 組）で割った値。"
+         "1.0 はその会社のふだんの前年同期差と同じ大きさだけ外したということ。"), "",
+        ("| ベンダー | モデル | 条件 | 事前修正 | 版 | 項目 | 決算数 | 誤差率の中央値 | 売上高比の中央値 | 尺度化誤差の中央値 "
+         "| 会社予想基準線 | 前年同期基準線 |"),
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
-    for (vendor, model, cond, revised, i), vals in sorted(errors.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
-        margins = [m for _, m, _, _ in vals if m is not None]
-        guides = [g for _, _, g, _ in vals if g is not None]
-        priors = [p for _, _, _, p in vals if p is not None]
-        margin = f"{round(median(margins), 2)}pt" if margins else "−"
-        guide = f"{round(median(guides), 1)}%" if guides else "−"
-        prior = f"{round(median(priors), 1)}%" if priors else "−"
+    for (vendor, model, cond, revised, version, i), obs in sorted(observations.items(), key=_sort_key):
+        vals = list(obs.values())
         lines.append(
-            f"| {vendor} | {model} | {cond} | {'あり' if revised else 'なし'} | {LABELS[METRICS[i]]} | {len(vals)} | "
-            f"{round(median(p for p, *_ in vals), 1)}% | {margin} | {guide} | {prior} |"
+            f"| {vendor} | {model} | {cond} | {'あり' if revised else 'なし'} | {version} | {LABELS[METRICS[i]]} | {len(vals)} | "
+            f"{_med((v['error_pct'] for v in vals), 1, '%')} | {_med((v['margin'] for v in vals), 2, 'pt')} | "
+            f"{_med((v['scaled'] for v in vals), 2)} | {_med((v['base_pct']['guidance_base'] for v in vals), 1, '%')} | "
+            f"{_med((v['base_pct']['prior_year_base'] for v in vals), 1, '%')} |"
         )
+
+    lines += [
+        "", "## 基準線との対の比較", "",
+        ("同じ決算で LLM の尺度化誤差と基準線の尺度化誤差を比べる。差は LLM − 基準線で、負なら LLM が良い（勝ち）。"
+         f"95% の幅は会社ごとにまとめて復元抽出するブートストラップ（{BOOTSTRAP} 回）で、{MIN_COMPANIES} 社未満なら出さない。"
+         "幅が 0 をまたげば、差があるとは言えない。分母の無い決算は外し、その数を最後の列に出す。"), "",
+        ("| ベンダー | モデル | 条件 | 事前修正 | 版 | 項目 | 基準線 | 決算数 | 会社数 | 勝ち | 負け | 引き分け "
+         "| 差の中央値 | 95% の幅 | 分母なしで外した |"),
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for (vendor, model, cond, revised, version, i), obs in sorted(observations.items(), key=_sort_key):
+        for col, label in BASELINES:
+            based = {tid: v for tid, v in obs.items() if v["has_base"][col]}
+            if not based:
+                continue
+            pairs = {tid: (v["code"], v["scaled"], v["base_scaled"][col]) for tid, v in based.items() if v["scaled"] is not None}
+            lines.append(f"| {vendor} | {model} | {cond} | {'あり' if revised else 'なし'} | {version} | {LABELS[METRICS[i]]} "
+                         f"| {label} | {_paired_cells(pairs, len(based) - len(pairs))}")
+
+    by_version: dict[tuple, dict[str, dict[str, dict]]] = defaultdict(lambda: defaultdict(dict))
+    for (vendor, model, cond, _, version, i), obs in observations.items():
+        by_version[(vendor, model, cond, i)][version].update(obs)
+    rows = []
+    for (vendor, model, cond, i), versions in sorted(by_version.items(), key=_sort_key):
+        order = sorted(versions, key=lambda v: (first_run[(vendor, model, cond, v)], v))
+        for older, newer in itertools.combinations(order, 2):
+            common = versions[newer].keys() & versions[older].keys()
+            if not common:
+                continue
+            pairs = {tid: (versions[newer][tid]["code"], versions[newer][tid]["scaled"], versions[older][tid]["scaled"])
+                     for tid in sorted(common) if versions[newer][tid]["scaled"] is not None}
+            rows.append(f"| {vendor} | {model} | {cond} | {LABELS[METRICS[i]]} | {newer} | {older} | "
+                        f"{_paired_cells(pairs, len(common) - len(pairs))}")
+    lines += ["", "## 版どうしの比較", ""]
+    if rows:
+        lines += [
+            ("同じベンダー・モデル・条件で、2 つの版の両方で回した決算だけを比べる。差は 新しい版 − 古い版 の尺度化誤差で、"
+             "負なら新しい版が良い（勝ち）。幅の読み方は上と同じ。"), "",
+            ("| ベンダー | モデル | 条件 | 項目 | 新しい版 | 古い版 | 決算数 | 会社数 | 勝ち | 負け | 引き分け "
+             "| 差の中央値 | 95% の幅 | 分母なしで外した |"),
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+            *rows,
+        ]
+    else:
+        lines.append("2 つの版の両方で回した決算が無いので、版どうしは比べられない。")
 
     costs: dict[tuple, list[float]] = defaultdict(list)
     tokens: dict[tuple, list[int]] = defaultdict(list)
