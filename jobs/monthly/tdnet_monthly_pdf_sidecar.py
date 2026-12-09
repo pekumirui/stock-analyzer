@@ -65,6 +65,7 @@ _UNIT_SUFFIX = (
 )
 _NUM_TOKEN_RE = re.compile(r"^([▲△\-−+±]?)([0-9][0-9,]*(?:\.[0-9]+)?)" + _UNIT_SUFFIX + "?$")
 _NEGATIVE_SIGNS = frozenset("▲△-−")
+_SIGN_TOKENS = frozenset("▲△-−+")
 _UNIT_TOKEN_RE = re.compile("^" + _UNIT_SUFFIX + "$")
 _BLANK_TOKENS = frozenset({"-", "−", "―", "—", "–", "ー", "‐", "*", "…", "n/a", "N/A"})
 
@@ -132,6 +133,12 @@ def _merge(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
                 (re.fullmatch(r"\d{1,2}", prev.text) and re.fullmatch(r"月[度分]?", cur.text))
                 or (prev.text.endswith("月") and cur.text == "度")
                 or (re.fullmatch(r"\d{2}|\d{4}", prev.text) and cur.text == "年")
+                or (
+                    prev.text in _SIGN_TOKENS
+                    and cur.text[0].isdigit()
+                    and _NUM_TOKEN_RE.match(cur.text)
+                    and cur.x0 - prev.x1 <= near / 2
+                )
                 or (_UNIT_TOKEN_RE.match(cur.text) and _NUM_TOKEN_RE.match(prev.text))
             ):
                 out[-1] = Tok(prev.text + cur.text, prev.x0, cur.x1)
