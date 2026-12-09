@@ -8,9 +8,10 @@ import subprocess
 import sys
 import time
 import unicodedata
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from jobs._r2common import (
     with_mount_retry,
 )
 from jobs.monthly.ir_monthly_r2 import atomic_write
+from jobs.monthly.publication_claim import expected_month, month_from_title, report_month
 from app.monthly.text_mask import mask
 from app.xbrl.codes import jq_lookup_code
 from jobs.monthly.tdnet_monthly_r2 import DEFAULT_DEST, display_code
@@ -473,12 +475,6 @@ def pdf_date_from_name(name: str) -> date | None:
         return None
 
 
-def expected_month(as_of: date) -> tuple[int, int]:
-    if as_of.month == 1:
-        return as_of.year - 1, 12
-    return as_of.year, as_of.month - 1
-
-
 DbValues = dict[str, dict[tuple[int, int], float]]
 
 
@@ -598,8 +594,7 @@ def _row_names(grids: Sequence[Grid]) -> frozenset[RowIdentity]:
     return frozenset(row_identity(g, s) for g in grids for s in g.series)
 
 
-def _new_rows(template: Template, grids: Sequence[Grid], as_of: date) -> list[str]:
-    anchor = expected_month(as_of)
+def _new_rows(template: Template, grids: Sequence[Grid], as_of: date, anchor: tuple[int, int]) -> list[str]:
     by_grid: dict[int, list[str]] = {}
     for g in grids:
         for s in g.series:
@@ -619,12 +614,12 @@ def _series_cells(grid: Grid, series: Series, as_of: date) -> dict[tuple[int, in
 def learn(
     grids: Sequence[Grid],
     as_of: date,
+    anchor: tuple[int, int],
     db: DbIssuer,
     *,
     source: str = "",
     covered_only: bool = False,
 ) -> Template:
-    anchor = expected_month(as_of)
     targets = sorted(e for e, cells in db.values.items() if anchor in cells)
     if not targets:
         raise NoTemplate(f"DB に {anchor[0]}-{anchor[1]:02d} の値が無い")
@@ -676,11 +671,11 @@ class Extracted:
     cells: dict[tuple[int, int], float]
 
 
-def apply(template: Template, grids: Sequence[Grid], as_of: date) -> list[Extracted]:
+def apply(template: Template, grids: Sequence[Grid], as_of: date, anchor: tuple[int, int]) -> list[Extracted]:
     got = fingerprint(grids, _used(template.rules))
     if got != template.fingerprint:
         raise FormatChanged(_describe_change(template.fingerprint, got))
-    added = _new_rows(template, grids, as_of)
+    added = _new_rows(template, grids, as_of, anchor)
     if added:
         raise FormatChanged(f"新しい行 {added}")
     series = {(g.ordinal, s.key): (g, s) for g in grids for s in g.series}
@@ -818,6 +813,25 @@ def dated_pdfs(code_dir: Path) -> list[tuple[date, Path]]:
     return sorted(out, key=lambda item: (item[0], item[1].name))
 
 
+@dataclass(frozen=True)
+class Doc:
+    disclosed: date
+    path: Path
+    month: tuple[int, int]
+
+
+def report_month_of(pdf: Path, disclosed: date, read_lines: Callable[[Path], list[Line]]) -> tuple[int, int]:
+    titled = month_from_title(pdf.name, disclosed)
+    if titled is not None:
+        return titled
+    body = "\n".join(" ".join(t.text for t in ln.toks) for ln in read_lines(pdf) if ln.page <= 2)
+    return report_month(body, disclosed) or expected_month(disclosed)
+
+
+def report_docs(pdfs: Sequence[tuple[date, Path]], read_lines: Callable[[Path], list[Line]]) -> list[Doc]:
+    return [Doc(d, p, report_month_of(p, d, read_lines)) for d, p in pdfs]
+
+
 def sidecar_path(pdf: Path) -> Path:
     return pdf.with_name(pdf.stem + SIDECAR_SUFFIX)
 
@@ -863,8 +877,7 @@ def _series_stored(cells: Mapping[tuple[int, int], float], db: DbIssuer, anchor:
     return False
 
 
-def _unstored_labels(grids: Sequence[Grid], as_of: date, db: DbIssuer) -> list[str]:
-    anchor = expected_month(as_of)
+def _unstored_labels(grids: Sequence[Grid], as_of: date, anchor: tuple[int, int], db: DbIssuer) -> list[str]:
     labels: list[str] = []
     for grid in grids:
         for series in grid.series:
@@ -877,27 +890,26 @@ def _unstored_labels(grids: Sequence[Grid], as_of: date, db: DbIssuer) -> list[s
 
 def _teach_occupied(
     code: str,
-    teacher: Path,
-    teacher_date: date,
+    teacher: Doc,
     new_grids: Sequence[Grid],
-    latest_date: date,
-    latest: Path,
-    anchor: tuple[int, int],
+    latest: Doc,
     db: DbIssuer,
     read_lines: Callable[[Path], list[Line]],
 ) -> Plan | None:
+    anchor = latest.month
     try:
         template = learn(
-            parse_grids(read_lines(teacher)),
-            teacher_date,
+            parse_grids(read_lines(teacher.path)),
+            teacher.disclosed,
+            teacher.month,
             db,
-            source=teacher.name,
+            source=teacher.path.name,
             covered_only=True,
         )
-        extracted = apply(template, new_grids, latest_date)
+        extracted = apply(template, new_grids, latest.disclosed, anchor)
     except FormatChanged as exc:
         if str(exc).startswith("新しい行"):
-            return _manual_occupied(code, latest, anchor, str(exc))
+            return _manual_occupied(code, latest.path, anchor, str(exc))
         return None
     except NoTemplate:
         return None
@@ -907,45 +919,45 @@ def _teach_occupied(
         if anchor not in db.values.get(row.rule.element, {})
     ]
     if missing:
-        return _manual_occupied(code, latest, anchor, ", ".join(missing))
+        return _manual_occupied(code, latest.path, anchor, ", ".join(missing))
     try:
         verify(extracted, db, anchor)
     except FormatChanged as exc:
-        return _manual_occupied(code, latest, anchor, str(exc))
-    unstored = _unstored_labels(new_grids, latest_date, db)
+        return _manual_occupied(code, latest.path, anchor, str(exc))
+    unstored = _unstored_labels(new_grids, latest.disclosed, anchor, db)
     if unstored:
-        return _manual_occupied(code, latest, anchor, ", ".join(unstored))
-    return Plan(code, "current", f"{anchor[0]}-{anchor[1]:02d} 投入済み", latest)
+        return _manual_occupied(code, latest.path, anchor, ", ".join(unstored))
+    return Plan(code, "current", f"{anchor[0]}-{anchor[1]:02d} 投入済み", latest.path)
+
+
+def _teachers(docs: Sequence[Doc], have: set[tuple[int, int]]) -> Iterator[Doc]:
+    latest = docs[-1]
+    tried = 0
+    for doc in reversed(docs[:-1]):
+        if doc.month == latest.month or doc.month not in have:
+            continue
+        yield doc
+        tried += 1
+        if tried >= MAX_SOURCES:
+            return
 
 
 def _plan_occupied_month(
     code: str,
-    pdfs: Sequence[tuple[date, Path]],
-    latest_date: date,
-    latest: Path,
-    anchor: tuple[int, int],
+    docs: Sequence[Doc],
     db: DbIssuer,
     read_lines: Callable[[Path], list[Line]],
 ) -> Plan:
-    new_grids = parse_grids(read_lines(latest))
-    tried = 0
-    have = db.months()
-    for disclosed, pdf in reversed(pdfs[:-1]):
-        source_month = expected_month(disclosed)
-        if source_month == anchor or source_month not in have:
-            continue
-        tried += 1
-        plan = _teach_occupied(
-            code, pdf, disclosed, new_grids, latest_date, latest, anchor, db, read_lines,
-        )
+    latest = docs[-1]
+    new_grids = parse_grids(read_lines(latest.path))
+    for teacher in _teachers(docs, db.months()):
+        plan = _teach_occupied(code, teacher, new_grids, latest, db, read_lines)
         if plan is not None:
             return plan
-        if tried >= MAX_SOURCES:
-            break
-    missing = _unstored_labels(new_grids, latest_date, db)
+    missing = _unstored_labels(new_grids, latest.disclosed, latest.month, db)
     if missing:
-        return _manual_occupied(code, latest, anchor, ", ".join(missing))
-    return Plan(code, "current", f"{anchor[0]}-{anchor[1]:02d} 投入済み", latest)
+        return _manual_occupied(code, latest.path, latest.month, ", ".join(missing))
+    return Plan(code, "current", f"{latest.month[0]}-{latest.month[1]:02d} 投入済み", latest.path)
 
 
 def plan_code(
@@ -955,43 +967,40 @@ def plan_code(
     *,
     read_lines: Callable[[Path], list[Line]],
 ) -> Plan:
-    pdfs = dated_pdfs(code_dir)
-    if not pdfs:
+    read_lines = cache(read_lines)
+    docs = report_docs(dated_pdfs(code_dir), read_lines)
+    if not docs:
         return Plan(code, "skip", "PDF が無い")
-    latest_date, latest = pdfs[-1]
-    anchor = expected_month(latest_date)
+    latest = docs[-1]
+    anchor = latest.month
     have = db.months()
     if not have:
-        return Plan(code, "skip", "DB に値が無い（初回は人が入れる）", latest)
-    same_month = sum(1 for disclosed, _pdf in pdfs if expected_month(disclosed) == anchor)
+        return Plan(code, "skip", "DB に値が無い（初回は人が入れる）", latest.path)
+    same_month = sum(1 for doc in docs if doc.month == anchor)
     if anchor in have and same_month >= 2:
-        return _plan_occupied_month(code, pdfs, latest_date, latest, anchor, db, read_lines)
+        return _plan_occupied_month(code, docs, db, read_lines)
     if max(ym_index(ym) for ym in have) >= ym_index(anchor):
-        return Plan(code, "current", f"{anchor[0]}-{anchor[1]:02d} 投入済み", latest)
-    new_grids = parse_grids(read_lines(latest))
+        return Plan(code, "current", f"{anchor[0]}-{anchor[1]:02d} 投入済み", latest.path)
+    new_grids = parse_grids(read_lines(latest.path))
     reasons: list[str] = []
-    tried = 0
-    for d, pdf in reversed(pdfs[:-1]):
-        source_month = expected_month(d)
-        if source_month == anchor or source_month not in have:
-            continue
-        tried += 1
+    for teacher in _teachers(docs, have):
+        pdf = teacher.path
         try:
-            template = learn(parse_grids(read_lines(pdf)), d, db, source=pdf.name)
-            extracted = apply(template, new_grids, latest_date)
+            template = learn(parse_grids(read_lines(pdf)), teacher.disclosed, teacher.month, db, source=pdf.name)
+            extracted = apply(template, new_grids, latest.disclosed, anchor)
             verify(extracted, db, anchor)
-            payload = build_payload(code, latest_date, extracted, source=latest.name, learned_from=pdf.name)
+            payload = build_payload(
+                code, latest.disclosed, extracted, source=latest.path.name, learned_from=pdf.name,
+            )
         except (NoTemplate, FormatChanged) as e:
-            reasons.append(f"{d.isoformat()}: {e}")
+            reasons.append(f"{teacher.disclosed.isoformat()}: {e}")
         else:
             cols = payload["columns"]
             detail = f"rows={len(payload['rows'])} cols={cols[0]}..{cols[-1]} learned={pdf.name}"
-            return Plan(code, "ready", detail, latest, payload)
-        if tried >= MAX_SOURCES:
-            break
-    if not tried:
-        return Plan(code, "manual", "DB に入った前回の PDF が無い", latest)
-    return Plan(code, "manual", " / ".join(reasons), latest)
+            return Plan(code, "ready", detail, latest.path, payload)
+    if not reasons:
+        return Plan(code, "manual", "DB に入った前回の PDF が無い", latest.path)
+    return Plan(code, "manual", " / ".join(reasons), latest.path)
 
 
 def resolve_db_path(db_arg: str | None) -> Path:
