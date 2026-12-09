@@ -238,6 +238,23 @@ def test_shipped_config_loads() -> None:
     ana = next(issuer for issuer in issuers if issuer.code == "9202")
     assert ana.index_urls == ("https://www.ana.co.jp/group/investors/irdata/supplement/",)
     assert ana.link_re == "^解説$"
+    aisin = next(issuer for issuer in issuers if issuer.code == "7259")
+    assert aisin.index_urls == ("https://www.aisin.com/jp/investors/settlement/",)
+    yamaha = next(issuer for issuer in issuers if issuer.code == "7272")
+    assert yamaha.index_urls == ("https://global.yamaha-motor.com/jp/ir/library/report/",)
+    inabata = next(issuer for issuer in issuers if issuer.code == "8098")
+    assert inabata.index_urls == ("https://www.inabata.co.jp/investor/library/presentation/",)
+    tokyo_gas = next(issuer for issuer in issuers if issuer.code == "9531")
+    assert tokyo_gas.index_urls == ("https://www.tokyo-gas.co.jp/IR/library/document_j.html",)
+    ngk = next(issuer for issuer in issuers if issuer.code == "5333")
+    assert ngk.index_urls == (
+        "https://www.ngk.co.jp/ir/library/graph/",
+        "https://www.ngk.co.jp/ir/",
+    )
+    nintendo = next(issuer for issuer in issuers if issuer.code == "7974")
+    assert nintendo.index_urls == ("https://www.nintendo.co.jp/ir/index.html",)
+    assert "4114" in codes
+    assert "6146" in codes
 
 
 def test_link_text_drops_size_and_format_notes() -> None:
