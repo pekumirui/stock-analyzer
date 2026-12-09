@@ -28,7 +28,7 @@ from jobs.monthly.tdnet_monthly_r2 import DEFAULT_DEST
 DEFAULT_LAST = 3
 DETAIL_MAX = 300
 _RECORD_RE = re.compile(
-    r"^(?P<status>\w+) (?P<code>\S+) (?P<pdf>\S+) anchor=(?P<anchor>\S+) matched=(?P<matched>\d+)"
+    r"^(?P<status>\w+) (?P<code>\S+) (?P<pdf>.+?) anchor=(?P<anchor>\S+) matched=(?P<matched>\d+)"
     r" mismatched=(?P<mismatched>\d+) extra=(?P<extra>\d+) hash=(?P<hash>\S+)"
 )
 
