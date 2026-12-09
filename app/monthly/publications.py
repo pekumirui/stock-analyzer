@@ -350,7 +350,8 @@ def assumed_months(db, as_of: datetime, codes: list[str] | None = None) -> list[
     owners = sorted({r.code for r in open_rows})
     fy_months: dict[str, set[int]] = defaultdict(set)
     for code, fy_end in (db.query(XbrlFiling.code, XbrlFiling.fiscal_year_end)
-                         .filter(XbrlFiling.code.in_(owners), XbrlFiling.fiscal_year_end.isnot(None))
+                         .filter(XbrlFiling.code.in_(owners), XbrlFiling.period_type == "FY",
+                                 XbrlFiling.fiscal_year_end.isnot(None))
                          .distinct()):
         fy_months[code].add(fy_end.month)
     lags: dict[tuple[str, bool], int] = {}
