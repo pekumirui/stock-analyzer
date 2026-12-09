@@ -26,7 +26,7 @@ def main() -> None:
         print(f"assumed as_of={at} months={len(got)} codes={len({c for c, _, _ in got})}")
     con = db.connection().connection
     fy = defaultdict(set)
-    for code, d in con.execute("SELECT DISTINCT code, fiscal_year_end FROM xbrl_filings WHERE fiscal_year_end IS NOT NULL"):
+    for code, d in con.execute("SELECT DISTINCT code, fiscal_year_end FROM xbrl_filings WHERE fiscal_year_end IS NOT NULL AND period_type = 'FY'"):
         fy[code].add(int(str(d)[5:7]))
     rows = defaultdict(list)
     for code, y, m, on, t in con.execute(
