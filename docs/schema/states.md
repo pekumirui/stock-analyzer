@@ -177,6 +177,10 @@ stateDiagram-v2
   unknown --> tdnet: 日付が付く
   unknown --> ir_page: 日付が付く
   unknown --> first_seen: 日付が付く
+  unknown --> manual: 人が調べた日付
+  first_seen --> manual: 人が調べた日付
+  manual --> tdnet: 同じ日かより前
+  manual --> ir_page: 同じ日かより前
   first_seen --> tdnet: 同じ日かより前
   first_seen --> ir_page: 同じ日かより前
   ir_page --> tdnet: 同じ日かより前
@@ -193,6 +197,10 @@ stateDiagram-v2
 | `unknown` | `tdnet` | 日付の無い行に、TDnet の開示日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 | `unknown` | `ir_page` | 日付の無い行に、ページ上の暦日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 | `unknown` | `first_seen` | 日付の無い行に、最初に見た日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
+| `unknown` | `manual` | 日付の無い行に、人がニュース記事などで調べた発表日を書く | `app/monthly/publications.py` `assign` |
+| `first_seen` | `manual` | 取得日（`estimated`）の行に、人が調べた `exact` の発表日を書く | `app/monthly/publications.py` `assign` |
+| `manual` | `tdnet` | 同じ確かさで、同じ日かより前の TDnet 開示日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
+| `manual` | `ir_page` | 同じ確かさで、同じ日かより前のページ上の暦日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 | `first_seen` | `tdnet` | より確かな開示日、または同じ確かさで同じ日かより前の開示日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 | `first_seen` | `ir_page` | より確かなページの暦日、または同じ確かさで同じ日かより前の暦日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |
 | `ir_page` | `tdnet` | 同じ確かさで、同じ日かより前の TDnet 開示日が来る | `app/monthly/publications.py` `note`<br>`app/monthly/publications.py` `better` |

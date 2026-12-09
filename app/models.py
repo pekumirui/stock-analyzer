@@ -414,12 +414,13 @@ class MonthlyPublication(Base):
         _one_of(
             {"tdnet": "TDnet の開示日。時刻があれば published_time。いちばん確か"},
             {"ir_page": "IR のページ・表計算・JSON に書いてある暦日。時刻は無い"},
+            {"manual": "人がニュース記事などで調べた発表日。出どころは残さない"},
             {"first_seen": "ページに公表日が無く、バッチがその月を最初に見た日。観測の上限"},
             {"unknown": "公表日は分からない。published_on は NULL。unknown_reason がある"},
             length=16,
         ),
         nullable=False,
-        comment="日付の出どころ。同じ日なら tdnet、ir_page、first_seen の順に確か",
+        comment="日付の出どころ。同じ日なら tdnet、ir_page、manual、first_seen の順に確か",
     )
     confidence = Column(
         _one_of(
