@@ -87,7 +87,7 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
   - 同じ URL・同じ表題で中身を差し替えられても取り直さない。持っている中身と時刻は最初の版のまま食い違わない。「訂正」を含む表題は `title_decision` が弾くので、訂正版は取り込まれない
 - 毎時の `--pending` は、短信から 7 日のあいだ、資料を見つけたあとも 20 時間に 1 回見に行く。あとから足される質疑応答などを、日曜の全件実行まで待たずに拾う（KAB-746）
 - 資料のページ目次・全文検索の索引（`jobs/market/briefing_index.py`）は `pypdfium2` で差分を取り込み、`stock.db` とは別の `data/corpus/briefings.db` に保存する（LLM 不使用、KAB-730）。文字数が少ない・無いページや大判画像のあるページにフラグを付け、検索漏れになりうる資料を事前判別する
-  - 読めない PDF は毎回 `failed` に数えてアラートになる。元から壊れていて取り直しても直らないと確かめた資料は、`config/market/briefing_broken.json` に document_id と sha256 の組で書く。両方が一致した資料は読まずに飛ばし `known_broken` に数える。今は IR BANK のファイルが末尾で切れている 3 本（KAB-751）
+  - 読めない PDF は毎回 `failed` に数えてアラートになる。元から壊れていて取り直しても直らないと確かめた資料は、`config/market/briefing_broken.json` に document_id と sha256 の組で書く。両方が一致した資料は読まずに飛ばし `known_broken` に数える。IR BANK のファイルが末尾で切れていた 3 本のうち、2 本は eir-parts の TDnet の写しと会社のページから取り直して差し替えた。取り戻せない TSI ホールディングスの 1 本が残る（KAB-751）
 
 ## PTS・分足
 

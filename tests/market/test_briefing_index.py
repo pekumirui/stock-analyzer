@@ -380,7 +380,7 @@ def test_visible_map_prefers_the_higher_ranked_source() -> None:
 
 def test_shipped_broken_list_loads() -> None:
     got = bi.load_broken()
-    assert len(got) == 3
+    assert len(got) == 1
     assert ("140120201005499671", "aebf67425c3145e83ab12f514c523df58cf7194598e5fd674de75bbf9d4890b7") in got
 
 
