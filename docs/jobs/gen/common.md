@@ -110,6 +110,19 @@ flowchart LR
 | `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
 | `--dry-run` | フラグ |  | 対象の開示を並べるだけ。PDF も corpus.db も読まない・書かない |
 
+## fred
+
+`jobs/fred.py`
+
+- 起動: 毎日 08:10
+- 書き込み: `fred_observations`, `fred_series`
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--backfill` | フラグ |  | 全期間の版を取り直す（UPSERT・冪等） |
+| `--series` | nargs=+ |  | config/macro/fred_series.json の ID。省略で全部 |
+
 ## fx_rates
 
 `jobs/fx_rates.py`

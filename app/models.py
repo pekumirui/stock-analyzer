@@ -924,6 +924,35 @@ class FxRate(Base):
     )
 
 
+class FredSeries(Base):
+    __tablename__ = "fred_series"
+    __table_args__ = ({"comment": "FRED の系列の説明（fred/series の今の版）。登録は config/macro/fred_series.json"},)
+    series_id = Column(String, primary_key=True, comment="FRED の系列 ID（例 DGS10）")
+    title = Column(String, nullable=False)
+    units = Column(String, comment="今の単位。古い版は別の基準年のことがある")
+    frequency = Column(String)
+    seasonal_adjustment = Column(String)
+    observation_start = Column(Date)
+    observation_end = Column(Date)
+    last_updated = Column(String, comment="FRED の表記のまま（米中部時間）")
+    fetched_at = Column(JstDateTime, nullable=False)
+
+
+class FredObservation(Base):
+    __tablename__ = "fred_observations"
+    series_id = Column(String, primary_key=True, info={"ref": "fred_series.series_id"})
+    date = Column(Date, primary_key=True, comment="観測の期間の始め（月次なら月初）")
+    realtime_start = Column(
+        Date, primary_key=True,
+        comment="この値が出た米国の日付（ALFRED の版）。翌日の 23:59:59 JST から見える。版の記録より前の観測は記録の始まりの日",
+    )
+    value = Column(Float, comment="FRED の「.」（値なし）は NULL")
+    __table_args__ = (
+        Index("ix_fred_observations_series_realtime", "series_id", "realtime_start"),
+        {"comment": "FRED の観測を版ごとに持つ。前の版と同じ値の版は持たない"},
+    )
+
+
 class MaterialMonthly(Base):
     __tablename__ = "material_monthly"
     __table_args__ = ({"comment": "サプライタブの素材ごとの月次量"},)

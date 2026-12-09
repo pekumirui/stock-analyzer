@@ -314,6 +314,7 @@ jobs:
       JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
       ESTAT_APP_ID: ${{ secrets.ESTAT_APP_ID }}
       EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
       CF_ACCESS_TEAM_DOMAIN: ${{ vars.CF_ACCESS_TEAM_DOMAIN }}
@@ -382,6 +383,7 @@ jobs:
               "JQUANTS_API_KEY",
               "ESTAT_APP_ID",
               "EDINET_API_KEY",
+              "FRED_API_KEY",
               "ANTHROPIC_API_KEY",
               "CERTBOT_EMAIL",
               "MCP_TOKEN",

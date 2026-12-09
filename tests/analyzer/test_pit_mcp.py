@@ -25,7 +25,7 @@ from app.corpus import JST, Document, Source
 from app.db import engine as stock_engine
 from app.market import briefing_index as bi
 from app.models import (
-    DailyPrice, FxRate, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling,
+    DailyPrice, FredObservation, FredSeries, FxRate, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling,
     XbrlSegment, XbrlStdItem,
 )
 from tests.xbrl.test_three_statements import _presentation, seed
@@ -81,6 +81,10 @@ def _seed_stock() -> None:
         for day, jpy in ((date(2026, 5, 14), 160.0), (date(2026, 5, 15), 161.0)):
             conn.execute(insert(FxRate).values(date=day, quote="JPY", rate=jpy))
             conn.execute(insert(FxRate).values(date=day, quote="USD", rate=1.1))
+        conn.execute(insert(FredSeries).values(series_id="CPIAUCSL", title="CPI", fetched_at=NOW))
+        for month, rs, value in ((date(2026, 3, 1), date(2026, 4, 14), 330.0), (date(2026, 4, 1), date(2026, 5, 13), 331.0),
+                                 (date(2026, 3, 1), date(2026, 5, 20), 330.5)):
+            conn.execute(insert(FredObservation).values(series_id="CPIAUCSL", date=month, realtime_start=rs, value=value))
         conn.execute(insert(MonthlyTable).values(code=ACME, year=2026))
         conn.execute(insert(MonthlyElement).values(code=ACME, year=2026, element="売上高前年比", sort_order=1, unit="yoy_index"))
         for month, value, day in ((4, 101.0, date(2026, 5, 8)), (5, 102.0, date(2026, 6, 5))):
@@ -140,6 +144,9 @@ PARITY = [
     ("briefing_page", {"document_id": "b-day", "page": 1}),
     ("fx_rate", {"date": "2026-05-16", "pair": "USD/JPY"}),
     ("fx_rates", {"from": "2026-05-01", "to": "2026-05-31", "pair": "USD/JPY"}),
+    ("macro_list", {}),
+    ("macro_series", {"series_id": "CPIAUCSL", "from": "2026-01-01", "to": "2026-12-31"}),
+    ("macro_value", {"series_id": "CPIAUCSL", "date": "2026-03-01"}),
     ("financial_statements", {"code": "1234", "statement": "BS"}),
     ("financial_statements", {"code": "1234", "statement": "PL", "periods": 3}),
     ("segments", {"code": SEG, "years": 2}),
@@ -173,6 +180,10 @@ LEAKS = [
     ("briefing_page", {"document_id": "b-day", "page": 1}, "2026-08-14T23:59:59", "過去最高"),
     ("fx_rate", {"date": "2099-12-31", "pair": "USD/JPY"}, "2026-05-15T23:59:59", '"as_of": "2026-05-15"'),
     ("fx_rates", {"from": "2026-05-01", "to": "2099-12-31", "pair": "USD/JPY"}, "2026-05-15T23:59:59", "2026-05-15\t"),
+    ("macro_list", {}, "2026-05-14T23:59:59", "2026-04-01\t331"),
+    ("macro_series", {"series_id": "CPIAUCSL", "from": "2026-01-01", "to": "2099-12-31"}, "2026-05-21T23:59:59",
+     "2026-03-01\t330.5\t2026-05-20"),
+    ("macro_value", {"series_id": "CPIAUCSL", "date": "2099-12-31"}, "2026-05-14T23:59:59", '"value": 331.0'),
     ("financial_statements", {"code": "1234", "statement": "BS"}, "2026-02-10T15:00", "25.12"),
     ("segments", {"code": SEG}, "2025-11-10T15:00", "25.09"),
     ("earnings_detail", {"code": "6036"}, "2026-08-14T15:30", "20260814500005"),
@@ -232,6 +243,9 @@ def test_dates_and_as_of_from_the_model_are_clamped_to_the_lock() -> None:
     assert args == {"from": "2026-05-01", "to": "2026-05-15", "as_of": "2026-05-15T12:00:00+09:00"}
     text, _ = _locked(lock).call("fx_rate", {"date": "2026-05-15", "pair": "USD/JPY", "as_of": "2100-01-01"})
     assert json.loads(text)["as_of"] == "2026-05-14"
+    assert pit_mcp.locked_args("macro_value", {"series_id": "CPIAUCSL", "date": "2099-01-01"}, lock)["date"] == "2026-05-15"
+    text, _ = _locked(datetime(2026, 5, 20, 23, 59, 59)).call("macro_value", {"series_id": "CPIAUCSL", "date": "2026-03-01"})
+    assert json.loads(text)["value"] == 330.0
 
 
 def test_only_whitelisted_read_tools_are_listed_and_without_as_of() -> None:

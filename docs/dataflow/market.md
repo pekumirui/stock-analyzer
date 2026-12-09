@@ -192,6 +192,16 @@ flowchart LR
 - 書き込み: `jobs/market/run_batch.py`
 - 読み取りだけ: `jobs/market/homepage_briefing.py`, `GET /api/chart/{code}`, `GET /api/earnings-performance/{code}`, `GET /api/ranking/earnings-perf`
 
+### fred_observations
+
+- 書き込み: `jobs/fred.py（共通・運用）`
+- 読み取りだけ: （観測なし）
+
+### fred_series
+
+- 書き込み: `jobs/fred.py（共通・運用）`
+- 読み取りだけ: （観測なし）
+
 ### fx_rates
 
 - 書き込み: `jobs/fx_rates.py（共通・運用）`

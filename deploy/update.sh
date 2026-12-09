@@ -195,6 +195,7 @@ upsert_env() {
 upsert_env JQUANTS_API_KEY "${JQUANTS_API_KEY:-}"
 upsert_env ESTAT_APP_ID "${ESTAT_APP_ID:-}"
 upsert_env EDINET_API_KEY "${EDINET_API_KEY:-}"
+upsert_env FRED_API_KEY "${FRED_API_KEY:-}"
 upsert_env ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-}"
 upsert_env MCP_TOKEN "${MCP_TOKEN:-}"
 upsert_env CF_ACCESS_TEAM_DOMAIN "${CF_ACCESS_TEAM_DOMAIN:-}"
