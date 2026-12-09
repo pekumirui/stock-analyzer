@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import struct
 import unicodedata
@@ -633,6 +634,23 @@ def sync_visible(engine: Engine, visible: Mapping[str, str | None]) -> int:
         for doc_id, at in changed:
             conn.execute(D.__table__.update().where(D.document_id == doc_id).values(visible_at=at))
     return len(changed)
+
+
+BROKEN = Path(__file__).resolve().parents[2] / "config" / "market" / "briefing_broken.json"
+
+
+def load_broken(path: Path = BROKEN) -> frozenset[tuple[str, str]]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    items = raw.get("broken") if isinstance(raw, dict) else None
+    if not isinstance(items, list):
+        raise ValueError(f"{path}: broken must be a list")
+    out: set[tuple[str, str]] = set()
+    for item in items:
+        doc_id, sha256, note = (str(item.get(k) or "").strip() for k in ("document_id", "sha256", "note"))
+        if not doc_id or len(sha256) != 64 or not note:
+            raise ValueError(f"{path}: each entry needs document_id, sha256 (64 hex) and note")
+        out.add((doc_id, sha256))
+    return frozenset(out)
 
 
 def _to_indexed_doc(row) -> IndexedDocument:

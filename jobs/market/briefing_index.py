@@ -40,7 +40,9 @@ def run(
     *,
     briefing_root: Path | None = None,
     log: Callable[[str], None] = print,
+    broken: frozenset[tuple[str, str]] | None = None,
 ) -> int:
+    known = bi.load_broken() if broken is None else broken
     engine = bi.open_engine(args.index)
     done = bi.indexed_fingerprints(engine)
     codes = [ordinary_code(c) for c in args.code] or None
@@ -57,9 +59,11 @@ def run(
         visible = bi.visible_map(db)
     finally:
         db.close()
+    known_broken = sum((d.document_id, d.sha256) in known for d in docs)
+    docs = [d for d in docs if (d.document_id, d.sha256) not in known]
 
     if args.dry_run:
-        log(f"dry-run: pending={len(docs)} already_indexed={len(done)} {bi.stats(engine)}")
+        log(f"dry-run: pending={len(docs)} known_broken={known_broken} already_indexed={len(done)} {bi.stats(engine)}")
         return 0
 
     root = briefing_root if briefing_root is not None else share_path("briefing")
@@ -84,7 +88,7 @@ def run(
     synced = bi.sync_visible(engine, visible)
     summary = bi.stats(engine)
     log(
-        f"完了 indexed={indexed} failed={failed} added_pages={added_pages} "
+        f"完了 indexed={indexed} failed={failed} known_broken={known_broken} added_pages={added_pages} "
         f"added_no_text_docs={added_no_text} visible_synced={synced} elapsed={elapsed:.1f}s {summary}"
     )
     return 0
