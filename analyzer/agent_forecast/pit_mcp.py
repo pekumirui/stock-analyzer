@@ -6,7 +6,7 @@ import os
 import sqlite3
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -54,12 +54,48 @@ POLICIES: dict[str, ArgPolicy] = {
 }
 
 
+# KAB-771（マージしない検証）: 条件 mcp_price だけに出す、締切までの株価
+PRICE_TOOL = "stock_prices"
+PRICE_CONDITION = "mcp_price"
+MARKET_CLOSE = time(15, 30)
+PRICE_SPEC = {
+    "name": PRICE_TOOL,
+    "description": ("締切までに確定した日々の終値（株式分割・併合は締切までに効いたものだけで調整）と、"
+                    "同じ日の TOPIX の終値を、古い順に返す。"),
+    "inputSchema": {"type": "object", "properties": {
+        "code": {"type": "string", "description": "証券コード（4 桁か 5 桁）"},
+        "days": {"type": "integer", "description": "営業日の数（既定 60、最大 250）"},
+    }, "required": ["code"]},
+}
+
+
+def last_close_day(as_of: datetime) -> date:
+    """締切より前に終値が確定した最後の日。引け（15:30）より前の締切なら前日まで。"""
+    return as_of.date() if as_of.time() >= MARKET_CLOSE else as_of.date() - timedelta(days=1)
+
+
+def stock_prices(con: sqlite3.Connection, code: str, as_of: datetime, days: int = 60) -> dict[str, Any]:
+    code = code if len(code) == 5 else f"{code}0"
+    days = max(1, min(int(days), 250))
+    last = last_close_day(as_of).isoformat()
+    rows = con.execute(
+        "SELECT p.date, p.close, p.volume, COALESCE(p.adj_factor, 1.0), t.close FROM daily_prices p "
+        "LEFT JOIN topix t ON t.date = p.date WHERE p.code = ? AND p.date <= ? AND p.close IS NOT NULL "
+        "ORDER BY p.date DESC LIMIT ?", (code, last, days)).fetchall()
+    out, factor = [], 1.0
+    for day, close, volume, adj, topix in rows:
+        out.append({"date": day, "close": round(close * factor, 2), "volume": round(volume / factor) if volume else volume,
+                    "topix": topix})
+        factor *= adj
+    return {"code": code, "count": len(out), "prices": out[::-1]}
+
+
 def _description(text: str) -> str:
     return "".join(s + "。" for s in text.split("。") if s.strip() and "as_of" not in s)
 
 
-def tools(m: ModuleType) -> list[dict[str, Any]]:
-    out = []
+def tools(m: ModuleType, prices: bool = False) -> list[dict[str, Any]]:
+    out = [PRICE_SPEC] if prices else []
     for name in POLICIES:
         desc, schema, _ = m.TOOLS[name]
         props = {k: v for k, v in schema.get("properties", {}).items() if k != "as_of"}
@@ -90,6 +126,8 @@ def locked_args(name: str, args: dict[str, Any], as_of: datetime) -> dict[str, A
 
 
 def read_row(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    if name == PRICE_TOOL:
+        return {"kind": "other", "ref_id": str(args.get("code") or "") or None, "sub_ref": f"days={args.get('days') or 60}"}
     policy = POLICIES.get(name)
     if policy is None:
         return {"kind": "other", "ref_id": None, "sub_ref": None}
@@ -100,15 +138,23 @@ def read_row(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
 class Locked:
     def __init__(self, m: ModuleType, as_of: datetime, ledger: sqlite3.Connection | None = None,
-                 run_id: str | None = None) -> None:
+                 run_id: str | None = None, prices: sqlite3.Connection | None = None) -> None:
         self.m = m
         self.as_of = as_of
         self.ledger = ledger
         self.run_id = run_id
+        self.prices = prices
 
     def call_content(self, name: str, args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], bool]:
         args = args if isinstance(args, dict) else {}
-        if name in POLICIES:
+        if name == PRICE_TOOL and self.prices is not None:
+            try:
+                text, is_error = json.dumps(stock_prices(self.prices, str(args.get("code") or ""), self.as_of,
+                                                         args.get("days") or 60), ensure_ascii=False), False
+            except (TypeError, ValueError) as e:
+                text, is_error = f"tool failed: {e}", True
+            blocks = [{"type": "text", "text": text}]
+        elif name in POLICIES:
             blocks, is_error = self.m.call_tool_content(name, locked_args(name, args, self.as_of))
         else:
             blocks, is_error = [{"type": "text", "text": f"unknown tool: {name}"}], True
@@ -136,7 +182,7 @@ class Locked:
         elif method == "ping":
             result = {}
         elif method == "tools/list":
-            result = {"tools": tools(self.m)}
+            result = {"tools": tools(self.m, self.prices is not None)}
         elif method == "tools/call":
             blocks, is_error = self.call_content(str(params.get("name") or ""), params.get("arguments"))
             result = {"content": blocks, "isError": is_error}
@@ -235,7 +281,10 @@ def main() -> None:
         ap.error("--as-of か、--forecast-db と --run-id が要る")
     as_of = args.as_of or forecast_db.running_as_of(ledger, args.run_id)
     m = open_production(args.db, args.share, immutable=args.immutable)
-    serve(Locked(m, parse_as_of(as_of), ledger, args.run_id))
+    prices = None
+    if ledger is not None and forecast_db.run_condition(ledger, args.run_id) == PRICE_CONDITION:
+        prices = sqlite3.connect(f"file:{args.db.resolve().as_posix()}?mode=ro", uri=True)
+    serve(Locked(m, parse_as_of(as_of), ledger, args.run_id, prices))
 
 
 if __name__ == "__main__":

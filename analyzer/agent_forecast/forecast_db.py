@@ -185,6 +185,11 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def run_condition(con: sqlite3.Connection, run_id: str) -> str | None:
+    row = con.execute("SELECT condition FROM forecast_runs WHERE run_id = ?", (run_id,)).fetchone()
+    return row[0] if row else None
+
+
 def running_as_of(con: sqlite3.Connection, run_id: str) -> str:
     row = con.execute(
         "SELECT t.as_of FROM forecast_runs r JOIN forecast_targets t USING (target_id) WHERE r.run_id = ? AND r.status = 'running'",

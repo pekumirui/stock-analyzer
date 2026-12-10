@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import calendar
 import json
+import os
 import re
 import shutil
 import subprocess  # nosec B404
@@ -27,6 +28,22 @@ VENDOR = "claude"
 VENDORS = ("claude", "gemini")
 AGY_AGENT = "pit-only"
 SSH = ("ssh", "-T", "-o", "BatchMode=yes")
+# KAB-771（マージしない検証）: --remote local は VPS の代わりに手元の deploy/pit_command.sh を呼ぶ。
+# PIT_APP_DIR（既定はこのリポジトリ）に stock.db と data/ を置く
+LOCAL = "local"
+REPO = Path(__file__).resolve().parents[2]
+
+
+def remote_argv(host: str, *words: str) -> list[str]:
+    if host == LOCAL:
+        app = Path(os.environ.setdefault("PIT_APP_DIR", str(REPO)))
+        if words[0] == "mcp":
+            # data/ は読み取り専用の sshfs。immutable で開かないと briefings.db が開けない
+            return [str(app / ".venv/bin/python"), str(app / "analyzer/agent_forecast/pit_mcp.py"),
+                    "--db", str(app / "stock.db"), "--share", str(app / "data"), "--immutable",
+                    "--forecast-db", str(app / "data/forecast/forecasts.db"), "--run-id", words[1]]
+        return [str(REPO / "deploy" / "pit_command.sh"), *words]
+    return [*SSH, host, *words]
 
 
 WEEKDAYS = "月火水木金土日"
@@ -37,6 +54,7 @@ PIT_SOURCE = (
     "月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`、"
     "米国・日本のマクロ指標 `macro_list` / `macro_series` / `macro_value`）\n"
 )
+PRICE_SOURCE = "- 締切までに確定した株価と TOPIX の終値 `stock_prices`\n"
 WEB_SOURCE = "- Web 検索（`WebSearch`）とページ取得（`WebFetch`）\n"
 KNOWLEDGE = "- 会計や業界についての一般的な知識\n\n"
 UNANNOUNCED = "締切は今（$today）で、この決算はまだ発表されていません。"
@@ -63,6 +81,10 @@ class Condition:
 CONDITIONS = {
     "mcp": Condition(pit=True, web=False, sources=(
         PIT_SOURCE + KNOWLEDGE + PIT_CUTOFF + "$today より後の出来事は、仮に知っていても使わないでください。ファイルは読めません。"
+    )),
+    "mcp_price": Condition(pit=True, web=False, sources=(
+        PIT_SOURCE + PRICE_SOURCE + KNOWLEDGE + PIT_CUTOFF
+        + "$today より後の出来事は、仮に知っていても使わないでください。ファイルは読めません。"
     )),
     "web": Condition(pit=False, web=True, sources=WEB_SOURCE + KNOWLEDGE + UNANNOUNCED + "ファイルは読めません。"),
     "mcp_web": Condition(pit=True, web=True, sources=(
@@ -113,7 +135,8 @@ def prompt_for(manifest: dict, condition: str) -> str:
 
 
 def mcp_config(remote: str, run_id: str) -> dict:
-    return {"mcpServers": {MCP_SERVER: {"command": SSH[0], "args": [*SSH[1:], remote, "mcp", run_id]}}}
+    argv = remote_argv(remote, "mcp", run_id)
+    return {"mcpServers": {MCP_SERVER: {"command": argv[0], "args": argv[1:]}}}
 
 
 def claude_argv(prompt: str, condition: Condition, mcp: Path, model: str | None, session: str,
@@ -292,7 +315,7 @@ def agy_stream_to_claude_jsonl(raw: bytes, requested_model: str | None = None, d
 
 
 def remote(host: str, *words: str, stdin: bytes | None = None) -> str:
-    proc = subprocess.run([*SSH, host, *words], input=stdin, capture_output=True, check=False)  # nosec B603
+    proc = subprocess.run(remote_argv(host, *words), input=stdin, capture_output=True, check=False)  # nosec B603
     if proc.returncode:
         raise SystemExit(f"ssh {host} {' '.join(words)}: {proc.stderr.decode(errors='replace').strip()}")
     return proc.stdout.decode()
