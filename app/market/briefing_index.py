@@ -22,12 +22,13 @@ from sqlalchemy.orm import Session, declarative_base
 from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_engine
 from app.market.briefing_files import RemoteGet, read_briefing
 from app.market.briefing_store import STORAGE_LOCAL, source_rank
+from app.market.briefing_text import RADICALS, dropped_range_fixes
 from app.models import BriefingDocument, UtcDateTime
 from app.point_in_time import SQL_STAMP, parse_as_of, readable_on, visible_sql
 from app.share_paths import share_path
 
 JST = timezone(timedelta(hours=9))
-EXTRACTOR = "pypdfium2-v1"
+EXTRACTOR = "pypdfium2-v2"
 TRIGRAM = 3
 SNIPPET_CHARS = 60
 HEADING_MAX_CHARS = 100
@@ -276,7 +277,7 @@ def try_read_engine(path: Path | str | None = None) -> Engine | None:
 
 
 def norm_text(raw: str | None) -> str:
-    s = unicodedata.normalize("NFKC", raw or "").replace("\r\n", "\n").replace("\r", "\n")
+    s = unicodedata.normalize("NFKC", raw or "").translate(RADICALS).replace("\r\n", "\n").replace("\r", "\n")
     lines = [_HSPACE.sub(" ", line).strip() for line in s.split("\n")]
     return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
 
@@ -368,10 +369,31 @@ def classify_document(pages: list[ExtractedPage]) -> str:
     return TEXT_STATUS_NATIVE
 
 
+def _page_text(textpage, fixes: Mapping[int, str]) -> str:
+    text = textpage.get_text_range()
+    if not fixes:
+        return text
+    import pypdfium2.raw as pdfium_c
+
+    units = memoryview(text.encode("utf-16-le", "surrogatepass")).cast("H")
+    if len(units) != pdfium_c.FPDFText_CountChars(textpage.raw):
+        return text
+    out: list[str] = []
+    run_start = 0
+    for i, unit in enumerate(units):
+        if unit in fixes and pdfium_c.FPDFText_HasUnicodeMapError(textpage.raw, i) == 1:
+            out.append(units[run_start:i].tobytes().decode("utf-16-le", "surrogatepass"))
+            out.append(fixes[unit])
+            run_start = i + 1
+    out.append(units[run_start:].tobytes().decode("utf-16-le", "surrogatepass"))
+    return "".join(out)
+
+
 def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]:
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
 
+    fixes = dropped_range_fixes(pdf_bytes)
     doc = pdfium.PdfDocument(pdf_bytes)
     try:
         creator = (doc.get_metadata_value("Creator") or "").strip() or None
@@ -382,7 +404,7 @@ def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]
             try:
                 textpage = page.get_textpage()
                 try:
-                    raw_text = textpage.get_text_range()
+                    raw_text = _page_text(textpage, fixes)
                 finally:
                     textpage.close()
                 body = norm_text(raw_text)
