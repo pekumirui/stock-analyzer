@@ -3124,7 +3124,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_share_actions,
     ),
     "earnings_docs": (
-        "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。",
+        (
+            "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。"
+            "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
+        ),
         {
             "type": "object",
             "properties": {"code": {"type": "string"}},
@@ -3135,7 +3138,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "earnings_doc_read": (
         (
             "earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、"
-            "deck は説明資料のページごとのタイトル・要約・表。"
+            "deck は説明資料の目次（ページごとの見出し・文字数・抜粋）。ページの本文と画像は briefing_page。"
         ),
         {
             "type": "object",

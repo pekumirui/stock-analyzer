@@ -443,13 +443,15 @@ def tool_earnings_docs(get_json: GetJson, code5: str) -> str:
             else:
                 rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
                              x.get("title"), "filing", x.get("id"), f"{doc.get('seq')} {doc.get('part') or ''}".strip()])
-    decks = [["公開日", "題名", "kind", "key", "読み取り", "ページ数"]]
+    decks = [["公開日", "題名", "kind", "key", "document_id", "索引", "ページ数", "文字"]]
     for x in k.get("decks") or []:
-        decks.append([x.get("pubdate"), x.get("title"), "deck", x.get("key"), x.get("status") or "未", x.get("pages") or ""])
+        decks.append([x.get("pubdate"), x.get("title"), "deck", x.get("key"), x.get("document_id"),
+                      "済" if x.get("indexed") else "未", x.get("pages") or "", _deck_text_label(x)])
     out = [f"{code4(code5)} {f.get('name')} {f.get('sector33') or ''} {f.get('market') or ''}",
-           "本文は earnings_doc_read に kind と id（filing は seq も、deck は key）を渡す。"]
+           "本文は earnings_doc_read に kind と id（filing は seq も、deck は key）を渡す。",
+           f"決算説明資料は、{DECK_HOW_TO_READ}。"]
     out += ["", "## 短信・開示", _tsv(rows) if len(rows) > 1 else "なし"]
-    out += ["", "## 決算説明資料（読み取りが done のものだけ中身が読める）", _tsv(decks) if len(decks) > 1 else "なし"]
+    out += ["", "## 決算説明資料", _tsv(decks) if len(decks) > 1 else "なし"]
     return "\n".join(out)
 
 
@@ -493,27 +495,39 @@ def html_to_text(raw: str) -> str:
     return "\n".join(out).strip()
 
 
+DECK_HOW_TO_READ = (
+    "索引が済なら読める。目次は earnings_doc_read の kind=deck、"
+    "ページの本文と画像は briefing_page に document_id と page、語で探すなら briefing_search"
+)
+DECK_TEXT_LABELS = {
+    "mostly_native_text": "あり",
+    "text_ok_with_image_charts": "あり（図表は画像）",
+    "partial_no_text": "一部のページに無い",
+    "all_no_text_scan_or_image": "無い（画像で読む）",
+    "all_no_text_outlined": "無い（画像で読む）",
+}
+
+
+def _deck_text_label(head: dict[str, Any]) -> str:
+    label = DECK_TEXT_LABELS.get(str(head.get("text_status") or ""), "")
+    if label and head.get("no_text_pages"):
+        return f"{label}・文字なし {head['no_text_pages']} ページ"
+    return label
+
+
 def _deck_text(d: dict[str, Any]) -> str:
     head = d.get("document") or {}
-    out = [f"{head.get('pubdate')} {head.get('title')} 読み取り={head.get('status') or '未'}"]
-    if not d.get("pages"):
-        out.append("中身はまだ読み取られていません。")
+    out = [f"{head.get('pubdate')} {head.get('title')} document_id={head.get('document_id')}"]
+    if not head.get("indexed"):
+        out.append(f"まだ索引に入っていない。毎時の索引ジョブのあとに読める。原本: {head.get('url') or 'なし'}")
         return "\n".join(out)
-    for p in d["pages"]:
-        out += ["", f"### p{p.get('page')} [{p.get('kind')}] {p.get('title') or ''}".rstrip()]
-        if p.get("summary"):
-            out.append(p["summary"])
-        if p.get("unverified") or p.get("mismatch"):
-            out.append(f"（未検証 {p.get('unverified') or 0} / 検算不一致 {p.get('mismatch') or 0}）")
-        for t in p.get("tables") or []:
-            cols = t.get("cols") or []
-            rows = [["行", "区分", "単位"] + [f"{c.get('period')}({c.get('kind')})" for c in cols]]
-            for r in t.get("rows") or []:
-                name = r.get("metric") or ""
-                if r.get("of"):
-                    name = f"{name}（{r['of']} の内訳）"
-                rows.append([name, r.get("segment") or "", r.get("unit") or ""] + [v if v is not None else "" for v in r.get("values") or []])
-            out.append(_tsv(rows))
+    out.append(f"索引 済 {head.get('pages')} ページ 文字 {_deck_text_label(head)}")
+    out.append("これは目次。ページの本文と画像は briefing_page に document_id と page を渡す。")
+    for p in d.get("pages") or []:
+        size = "文字なし。画像で読む" if p.get("no_text") else f"{p.get('chars')} 文字"
+        out += ["", f"### p{p.get('page')} [{p.get('page_kind')}] {p.get('heading') or ''}".rstrip() + f"（{size}）"]
+        if p.get("excerpt"):
+            out.append(p["excerpt"])
     return "\n".join(out)
 
 

@@ -59,11 +59,18 @@ FILINGS = {"name": "ハードオフ", "sector33": "小売業", "market": "プラ
     {"id": None, "source": "pdf", "disclosure_no": "20240101", "submitted_at": "2024-01-01 15:00", "title": "古い短信",
      "doc_type": "決算短信", "is_amendment": False, "documents": [{"seq": 0, "part": "pdf", "pages": 12}]},
 ]}
-DECKS = {"decks": [{"key": "tdnet-abc", "pubdate": "2026-08-06", "title": "説明資料", "status": "done", "pages": 2}]}
-DECK = {"document": {"pubdate": "2026-08-06", "title": "説明資料", "status": "done"}, "pages": [
-    {"page": 3, "kind": "chart_or_table", "title": "業績", "summary": "増収増益。", "unverified": 1, "mismatch": 0,
-     "tables": [{"cols": [{"period": "FY25", "kind": "actual"}, {"period": "FY26", "kind": "forecast"}],
-                 "rows": [{"metric": "売上高", "segment": "国内", "unit": "億円", "of": "売上高", "values": ["10", None]}]}]}]}
+DECK_HEAD = {"key": "tdnet-abc", "document_id": "140120260806000001", "pubdate": "2026-08-06 15:00:00",
+             "title": "説明資料", "url": "https://example.test/a.pdf", "pdf_url": "/api/stock/26740/decks/tdnet-abc/pdf",
+             "indexed": True, "pages": 2, "text_status": "partial_no_text", "has_no_text": False, "no_text_pages": 1}
+DECK_PENDING = {**DECK_HEAD, "key": "tdnet-new", "document_id": "140120260807000002", "title": "新しい資料",
+                "indexed": False, "pages": None, "text_status": None, "no_text_pages": None}
+DECKS = {"code": "26740", "decks": [DECK_PENDING, DECK_HEAD]}
+DECK = {"document": {**DECK_HEAD, "image_pages": 1}, "pages": [
+    {"page": 1, "heading": "業績", "chars": 120, "page_kind": "text_with_image", "has_large_image": True,
+     "no_text": False, "excerpt": "増収増益。"},
+    {"page": 2, "heading": "", "chars": 0, "page_kind": "no_text", "has_large_image": True, "no_text": True,
+     "excerpt": ""}]}
+DECK_NOT_INDEXED = {"document": {**DECK_PENDING, "image_pages": None}, "pages": []}
 QUAL_HTML = ("<html><head><style>p{}</style><script>x()</script></head><body><h2>1．経営成績の概況</h2>"
              "<p>当第1四半期の売上高は&nbsp;112億円（前年同期比30.0％増）。</p>"
              "<table><tr><td>売上高</td><td>11,251</td></tr></table></body></html>")
@@ -96,6 +103,7 @@ def _app_stub():
                 "/api/stock/26740/filings": FILINGS,
                 "/api/stock/26740/decks": DECKS,
                 "/api/stock/26740/decks/tdnet-abc": DECK,
+                "/api/stock/26740/decks/tdnet-new": DECK_NOT_INDEXED,
                 "/api/stock/26740/overview": OVERVIEW,
                 "/api/chart/26740": CHART,
                 "/api/earnings-performance/26740": PERF,
@@ -285,12 +293,24 @@ def test_earnings_detail_years():
     assert err and "years must be an integer 1-5" in text
 
 
+def test_fake_deck_responses_have_the_shape_of_the_app_api():
+    from app.api.stock_decks import DeckDetail, Decks
+
+    Decks.model_validate(DECKS)
+    for deck in (DECK, DECK_NOT_INDEXED):
+        DeckDetail.model_validate(deck)
+
+
 def test_earnings_docs_and_read(app_env):
     text = _call("earnings_docs", {"code": "2674"})
     docs = _table(text, "短信・開示")
     assert docs[0]["kind"] == "filing" and docs[0]["id"] == "7" and docs[0]["seq/部分"] == "1 qualitative"
     assert docs[1]["kind"] == "pdf" and docs[1]["id"] == "20240101"
-    assert "tdnet-abc" in text
+    decks = _table(text, "決算説明資料")
+    assert [(d["key"], d["document_id"], d["索引"], d["ページ数"]) for d in decks] == [
+        ("tdnet-new", "140120260807000002", "未", ""), ("tdnet-abc", "140120260806000001", "済", "2")]
+    assert decks[1]["文字"] == "一部のページに無い・文字なし 1 ページ"
+    assert "briefing_page に document_id と page" in text
 
     text = _call("earnings_doc_read", {"code": "2674", "kind": "filing", "id": "7", "seq": 1})
     assert "1．経営成績の概況" in text and "は 112億円" in text and "売上高\t11,251" in text
@@ -302,9 +322,13 @@ def test_earnings_docs_and_read(app_env):
     assert text.startswith("経営成績")
 
     text = _call("earnings_doc_read", {"code": "2674", "kind": "deck", "id": "tdnet-abc"})
-    assert "### p3 [chart_or_table] 業績" in text and "増収増益。" in text
-    assert "売上高（売上高 の内訳）\t国内\t億円\t10\t" in text
-    assert "未検証 1" in text
+    assert "document_id=140120260806000001" in text and "索引 済 2 ページ" in text and "briefing_page" in text
+    assert "### p1 [text_with_image] 業績（120 文字）\n増収増益。" in text
+    assert "### p2 [no_text]（文字なし。画像で読む）" in text
+    assert "未" not in text
+
+    text = _call("earnings_doc_read", {"code": "2674", "kind": "deck", "id": "tdnet-new"})
+    assert "まだ索引に入っていない" in text and "https://example.test/a.pdf" in text and "###" not in text
 
     for bad in ({"kind": "filing", "id": "x"}, {"kind": "deck", "id": "../x"}, {"kind": "pdf", "id": "a/b"},
                 {"kind": "html", "id": "1"}):
