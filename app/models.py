@@ -954,6 +954,38 @@ class FredObservation(Base):
     )
 
 
+JMTBA_STAGE = {"sokuhou": "速報", "kakuhou": "確報"}
+
+
+class JmtbaRelease(Base):
+    __tablename__ = "jmtba_releases"
+    __table_args__ = ({"comment": "日本工作機械工業会の受注統計の号（速報・確報の PDF 1 つ）。見える時刻は app/jmtba.py readable_from"},)
+    month = Column(String(7), primary_key=True, comment="対象月 YYYY-MM")
+    stage = Column(_one_of(JMTBA_STAGE), primary_key=True)
+    source_url = Column(String, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    pdf_created_at = Column(JstDateTime, comment="PDF の CreationDate（JST）")
+    next_scheduled_at = Column(
+        JstDateTime,
+        comment="この号に書かれた次の号の掲示予定。「15時以降」は 15:00、日だけなら 23:59:59、「下旬」は月末の 23:59:59",
+    )
+    first_seen_at = Column(JstDateTime, nullable=False, comment="この号を初めて取り込んだ時刻。取り直しても変えない")
+    uploaded_at = Column(
+        JstDateTime, comment="この号の PDF がサイトに上がった時刻（HTTP の Last-Modified を JST に）。初めて分かった値を変えない",
+    )
+
+
+class JmtbaValue(Base):
+    __tablename__ = "jmtba_values"
+    __table_args__ = ({"comment": "受注統計の値を系列・月・号（速報・確報）ごとに持つ"},)
+    series_id = Column(String, primary_key=True, comment="config/macro/jmtba_series.json の id")
+    month = Column(String(7), primary_key=True, info={"ref": "jmtba_releases.month"})
+    stage = Column(_one_of(JMTBA_STAGE), primary_key=True)
+    value = Column(Float, nullable=False, comment="百万円。△ は負")
+    mom = Column(Float, comment="前月比（%。印字のまま。「-」は NULL）")
+    yoy = Column(Float, comment="前年同月比（%。印字のまま。「-」は NULL）")
+
+
 class MaterialMonthly(Base):
     __tablename__ = "material_monthly"
     __table_args__ = ({"comment": "サプライタブの素材ごとの月次量"},)

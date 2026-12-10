@@ -102,6 +102,7 @@ NAV_TARGETS = {
     "openHolder": "holders-detail",
     "showMonthlyDetail": "monthly-detail",
     "openStockNewsDeck": "stock-deck-detail",
+    "openStat": "stats-detail",
 }
 _NAV_CALL = re.compile(r"(?<![\w.])(" + "|".join(NAV_TARGETS) + r")\(")
 _HREF = re.compile(r"""href=["'](#[a-z]+[^"'\s]*|/monthly/[^"'\s]+)["']""")

@@ -35,6 +35,14 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - `/tables`: 見える月の無い年と銘柄は出さない。`all_store_yoy` / `existing_store_yoy` は見える最新の月、`latest_publication` は `as_of` までに読めた公表から選ぶ。`last_ingested_at` が `as_of` より後なら `null` にし、`is_new` / `ingested_today` は `as_of` の日付で数える。プロセスのキャッシュは読みも書きもしない。
 - `as_of` を省くと、これまでと同じ応答を返す。
 
+## 統計（`/api/stats`）
+
+- `GET /api/stats` は一覧の行（`rows`）と新着（`news`）を 1 回で返す。`GET /api/stats/{series_id}` は系列のページを返す。`series_id` は大文字小文字を区別しない。無い系列は `404 NOT_FOUND`。
+- 値は表示の単位に直して返す（登録の `scale` を掛けた後。小売売上高は億ドル、GDP と輸出額は兆円）。`unit`・`digits` は表示の単位と小数の桁である。
+- `change`（前回比）と `yoy`（前年比）の `published` は、出所の印字の値なら `true`、最新の版どうしから計算した値なら `false`。比べる値が無いときは `null`。
+- 一覧は系列ごとに最新の日付から 380 日分の行だけを読む（`LIST_WINDOW`）。前年比の相手に足りる幅である。全期間を読むと、本番と同じ FRED 24.8 万行で 1.6 秒かかり、窓で読むと 0.04 秒になる（2026-12-10。応答は全期間と同じ）。
+- `as_of` は受け取らない。取り込んだ全部の版から答える。
+
 ## エラー
 
 - `ApiError` は `{"error": {"code": "...", "message": "..."}}` で返す。月次のほか、銘柄と大量保有の API も使う。

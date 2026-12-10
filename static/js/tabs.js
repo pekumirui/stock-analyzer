@@ -1,7 +1,8 @@
-const TABS = ["earnings", "stock", "screener", "monthly", "supply", "ranking", "holders"];
+const TABS = ["earnings", "stock", "screener", "monthly", "supply", "stats", "ranking", "holders"];
 const UI_ROUTE_KEY = "ui.route";
 const CODE_RE = /^[0-9][0-9A-Z]{3}[0-9]$/;
 const SUPPLY_ID_RE = /^[a-z][a-z0-9_]*$/;
+const STATS_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._]*$/;
 const EDINET_RE = /^E[0-9]{5}$/;
 const STOCK_SUBS = ["summary", "price", "financials", "segments", "news", "holders"];
 const NEWS_ID_RE = /^[a-z][0-9A-Za-z]{1,40}$/;
@@ -21,6 +22,7 @@ function routeArg(tab, raw){
   if(tab === "stock") return stockRouteArg(raw);
   if(tab === "monthly") return CODE_RE.test(raw || "") ? raw : "";
   if(tab === "supply") return SUPPLY_ID_RE.test(raw || "") ? raw : "";
+  if(tab === "stats") return STATS_ID_RE.test(raw || "") ? raw : "";
   if(tab === "ranking"){
     const sub = String(raw || "").split("/")[0];
     return RANKING_SUBS.includes(sub) ? sub : "";
@@ -96,6 +98,7 @@ function selectTab(tab){
     writeRoute("supply", supplySelectedId());
     loadSupply();
   }
+  if(tab === "stats") loadStatsList();
   if(tab === "holders") loadHoldersHome();
 }
 
@@ -129,6 +132,11 @@ async function restoreRoute(opts){
     await loadMonthlyList();
     if(code) showMonthlyDetail(code);
     else writeRoute("monthly");
+    return;
+  }
+  if(tab === "stats"){
+    if(code) await openStat(code);
+    else await loadStatsList();
     return;
   }
   if(tab === "holders"){

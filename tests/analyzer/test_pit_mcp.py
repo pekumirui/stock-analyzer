@@ -25,8 +25,8 @@ from app.corpus import JST, Document, Source
 from app.db import engine as stock_engine
 from app.market import briefing_index as bi
 from app.models import (
-    DailyPrice, FredObservation, FredSeries, FxRate, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling,
-    XbrlSegment, XbrlStdItem,
+    DailyPrice, FredObservation, FredSeries, FxRate, JmtbaRelease, JmtbaValue, MonthlyElement, MonthlyPublication, MonthlyTable,
+    MonthlyValue, Statement, Stock, XbrlFiling, XbrlSegment, XbrlStdItem,
 )
 from tests.xbrl.test_three_statements import _presentation, seed
 
@@ -85,6 +85,19 @@ def _seed_stock() -> None:
         for month, rs, value in ((date(2026, 3, 1), date(2026, 4, 14), 330.0), (date(2026, 4, 1), date(2026, 5, 13), 331.0),
                                  (date(2026, 3, 1), date(2026, 5, 20), 330.5)):
             conn.execute(insert(FredObservation).values(series_id="CPIAUCSL", date=month, realtime_start=rs, value=value))
+        seen = datetime(2026, 12, 10, 16, 20)
+        for month, stage, created, nxt in (
+            ("2026-03", "sokuhou", None, datetime(2026, 5, 15, 15, 0)),
+            ("2026-04", "sokuhou", datetime(2026, 5, 15, 10, 55), None),
+            ("2026-03", "kakuhou", None, datetime(2026, 6, 2, 23, 59, 59)),
+            ("2026-04", "kakuhou", datetime(2026, 5, 25, 14, 49), None),
+        ):
+            conn.execute(insert(JmtbaRelease).values(month=month, stage=stage, source_url=f"https://x/{stage}{month}.pdf",
+                                                     sha256="0" * 64, pdf_created_at=created, next_scheduled_at=nxt,
+                                                     first_seen_at=seen))
+        for stage, value in (("sokuhou", 188000.0), ("kakuhou", 188967.0)):
+            conn.execute(insert(JmtbaValue).values(series_id="jmtba.orders.total", month="2026-04", stage=stage,
+                                                   value=value, mom=97.7, yoy=145.1))
         conn.execute(insert(MonthlyTable).values(code=ACME, year=2026))
         conn.execute(insert(MonthlyElement).values(code=ACME, year=2026, element="売上高前年比", sort_order=1, unit="yoy_index"))
         for month, value, day in ((4, 101.0, date(2026, 5, 8)), (5, 102.0, date(2026, 6, 5))):
@@ -147,6 +160,8 @@ PARITY = [
     ("macro_list", {}),
     ("macro_series", {"series_id": "CPIAUCSL", "from": "2026-01-01", "to": "2026-12-31"}),
     ("macro_value", {"series_id": "CPIAUCSL", "date": "2026-03-01"}),
+    ("macro_series", {"series_id": "jmtba.orders.total", "from": "2026-01-01", "to": "2026-12-31"}),
+    ("macro_value", {"series_id": "jmtba.orders.total", "date": "2026-04-01"}),
     ("financial_statements", {"code": "1234", "statement": "BS"}),
     ("financial_statements", {"code": "1234", "statement": "PL", "periods": 3}),
     ("segments", {"code": SEG, "years": 2}),
@@ -184,6 +199,10 @@ LEAKS = [
     ("macro_series", {"series_id": "CPIAUCSL", "from": "2026-01-01", "to": "2099-12-31"}, "2026-05-21T23:59:59",
      "2026-03-01\t330.5\t2026-05-20"),
     ("macro_value", {"series_id": "CPIAUCSL", "date": "2099-12-31"}, "2026-05-14T23:59:59", '"value": 331.0'),
+    ("macro_value", {"series_id": "jmtba.orders.total", "date": "2099-12-31"}, "2026-05-15T15:00", '"value": 188000.0'),
+    ("macro_value", {"series_id": "jmtba.orders.total", "date": "2099-12-31"}, "2026-06-02T23:59:59", '"release": "確報"'),
+    ("macro_series", {"series_id": "jmtba.orders.total", "from": "2026-01-01", "to": "2099-12-31"}, "2026-06-02T23:59:59",
+     "2026-04-01\t188967\t確報"),
     ("financial_statements", {"code": "1234", "statement": "BS"}, "2026-02-10T15:00", "25.12"),
     ("segments", {"code": SEG}, "2025-11-10T15:00", "25.09"),
     ("earnings_detail", {"code": "6036"}, "2026-08-14T15:30", "20260814500005"),
