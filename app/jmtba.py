@@ -262,16 +262,39 @@ def _previous_month(month: str) -> str:
     return f"{y - 1:04d}-12" if m == 1 else f"{y:04d}-{m - 1:02d}"
 
 
-def release_times(db) -> dict[tuple[str, str], datetime]:
+def published_on(readable: datetime, pdf_created_at: datetime | None, scheduled_at: datetime | None) -> date:
+    return (pdf_created_at or readable).date() if scheduled_at is None else readable.date()
+
+
+def release_times(db) -> dict[tuple[str, str], tuple[datetime, date]]:
     rows = db.execute(select(
         JmtbaRelease.stage, JmtbaRelease.month, JmtbaRelease.first_seen_at,
         JmtbaRelease.pdf_created_at, JmtbaRelease.next_scheduled_at,
     )).all()
     announced = {(r.stage, r.month): r.next_scheduled_at for r in rows}
-    return {
-        (r.stage, r.month): readable_from(r.first_seen_at, r.pdf_created_at, announced.get((r.stage, _previous_month(r.month))))
-        for r in rows
-    }
+    out = {}
+    for r in rows:
+        scheduled = announced.get((r.stage, _previous_month(r.month)))
+        readable = readable_from(r.first_seen_at, r.pdf_created_at, scheduled)
+        out[(r.stage, r.month)] = (readable, published_on(readable, r.pdf_created_at, scheduled))
+    return out
+
+
+def announced(db, registry: Registry, after: datetime) -> list[tuple[str, str, datetime, frozenset[str]]]:
+    latest = {}
+    for stage, month, at in db.execute(select(JmtbaRelease.stage, JmtbaRelease.month, JmtbaRelease.next_scheduled_at)
+                                       .order_by(JmtbaRelease.month)):
+        latest[stage] = (month, at)
+    out = []
+    for stage, (month, at) in latest.items():
+        if at is None or at <= after:
+            continue
+        y, m = int(month[:4]), int(month[5:7])
+        due = f"{y + 1:04d}-01" if m == 12 else f"{y:04d}-{m + 1:02d}"
+        ids = frozenset(sid for lay in registry.layouts if lay.stage == stage and lay.first <= due <= (lay.last or "9999-12")
+                        for _, sid in lay.rows)
+        out.append((stage, due, at, ids))
+    return out
 
 
 def _links(index_html: str) -> list[Link]:

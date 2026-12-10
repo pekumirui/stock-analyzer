@@ -96,46 +96,60 @@ flowchart LR
   n3["GET /api/pts"]:::api
   n4["GET /api/ranking/earnings-perf"]:::api
   n5["GET /api/screener"]:::api
-  n6["GET /api/stock/{code}/decks"]:::api
-  n7["GET /api/stock/{code}/decks/search"]:::api
-  n8["GET /api/stock/{code}/decks/{key}"]:::api
-  n9["GET /api/stock/{code}/decks/{key}/pages/{page}"]:::api
-  n10["GET /api/stock/{code}/decks/{key}/pages/{page}/image"]:::api
-  n11["GET /api/stock/{code}/decks/{key}/pdf"]:::api
-  n12["GET /api/stock/{code}/overview"]:::api
-  n13[("briefing_documents")]:::tbl
-  n14[("daily_prices")]:::tbl
-  n15[("earnings_date_pubs")]:::tbl
-  n16[("earnings_events")]:::tbl
-  n17[("indicators")]:::tbl
-  n18[("monthly_publications")]:::ext
-  n19[("pts_snapshots")]:::tbl
-  n20[("statements")]:::tbl
-  n21[("topix")]:::tbl
-  n22[("xbrl_filings")]:::ext
-  n0 -.- n14
+  n6["GET /api/stats"]:::api
+  n7["GET /api/stats/{series_id}"]:::api
+  n8["GET /api/stock/{code}/decks"]:::api
+  n9["GET /api/stock/{code}/decks/search"]:::api
+  n10["GET /api/stock/{code}/decks/{key}"]:::api
+  n11["GET /api/stock/{code}/decks/{key}/pages/{page}"]:::api
+  n12["GET /api/stock/{code}/decks/{key}/pages/{page}/image"]:::api
+  n13["GET /api/stock/{code}/decks/{key}/pdf"]:::api
+  n14["GET /api/stock/{code}/overview"]:::api
+  n15[("briefing_documents")]:::tbl
+  n16[("daily_prices")]:::tbl
+  n17[("earnings_date_pubs")]:::tbl
+  n18[("earnings_events")]:::tbl
+  n19[("fred_observations")]:::tbl
+  n20[("fred_series")]:::tbl
+  n21[("indicators")]:::tbl
+  n22[("jmtba_releases")]:::tbl
+  n23[("jmtba_values")]:::tbl
+  n24[("monthly_publications")]:::ext
+  n25[("pts_snapshots")]:::tbl
+  n26[("statements")]:::tbl
+  n27[("topix")]:::tbl
+  n28[("xbrl_filings")]:::ext
   n0 -.- n16
   n0 -.- n18
-  n0 -.- n20
-  n0 -.- n22
-  n1 -.- n16
-  n2 -.- n15
-  n2 -.- n20
-  n3 -.- n14
-  n3 -.- n19
-  n4 -.- n14
+  n0 -.- n24
+  n0 -.- n26
+  n0 -.- n28
+  n1 -.- n18
+  n2 -.- n17
+  n2 -.- n26
+  n3 -.- n16
+  n3 -.- n25
   n4 -.- n16
-  n4 -.- n21
-  n5 -.- n17
-  n6 -.- n13
-  n7 -.- n13
-  n8 -.- n13
-  n9 -.- n13
-  n10 -.- n13
-  n11 -.- n13
-  n12 -.- n14
+  n4 -.- n18
+  n4 -.- n27
+  n5 -.- n21
+  n6 -.- n19
+  n6 -.- n20
+  n6 -.- n22
+  n6 -.- n23
+  n7 -.- n19
+  n7 -.- n20
+  n7 -.- n22
+  n7 -.- n23
+  n8 -.- n15
+  n9 -.- n15
+  n10 -.- n15
+  n11 -.- n15
   n12 -.- n15
-  n12 -.- n20
+  n13 -.- n15
+  n14 -.- n16
+  n14 -.- n17
+  n14 -.- n26
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -150,6 +164,8 @@ flowchart LR
 | `GET /api/pts` |  | `daily_prices`, `pts_snapshots` |
 | `GET /api/ranking/earnings-perf` |  | `daily_prices`, `earnings_events`, `stocks`, `topix` |
 | `GET /api/screener` |  | `indicators`, `stocks` |
+| `GET /api/stats` |  | `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
+| `GET /api/stats/{series_id}` |  | `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
 | `GET /api/stock/{code}/decks` |  | `briefing_documents`, `stocks` |
 | `GET /api/stock/{code}/decks/search` |  | `briefing_documents`, `stocks` |
 | `GET /api/stock/{code}/decks/{key}` |  | `briefing_documents` |
@@ -195,12 +211,12 @@ flowchart LR
 ### fred_observations
 
 - 書き込み: `jobs/fred.py（共通・運用）`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stats`, `GET /api/stats/{series_id}`
 
 ### fred_series
 
 - 書き込み: `jobs/fred.py（共通・運用）`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stats`, `GET /api/stats/{series_id}`
 
 ### fx_rates
 
@@ -220,12 +236,12 @@ flowchart LR
 ### jmtba_releases
 
 - 書き込み: `jobs/jmtba.py（共通・運用）`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stats`, `GET /api/stats/{series_id}`
 
 ### jmtba_values
 
 - 書き込み: `jobs/jmtba.py（共通・運用）`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stats`, `GET /api/stats/{series_id}`
 
 ### pts_snapshots
 

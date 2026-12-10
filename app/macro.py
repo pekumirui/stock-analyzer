@@ -3,14 +3,33 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from functools import cache
 from itertools import groupby
 from operator import itemgetter
-from typing import Any
+from typing import Any, NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from . import fred, jmtba
 from .models import FredObservation, FredSeries, JmtbaValue
+
+
+@dataclass(frozen=True)
+class Breakdown:
+    title: str
+    series: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class View:
+    short: str
+    unit: str
+    digits: int
+    change: str
+    listed: bool
+    scale: float = 1.0
+    parts: tuple[str, ...] = ()
+    breakdowns: tuple[Breakdown, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -23,20 +42,20 @@ class Series:
     title: str
     units: str | None
     frequency: str | None
-    seasonal_adjustment: str | None = None
+    seasonal_adjustment: str | None
+    view: View
 
 
-@dataclass(frozen=True)
-class Version:
+class Version(NamedTuple):
     value: float | None
     readable_from: datetime
     release: str
+    published: date
     mom: float | None = None
     yoy: float | None = None
 
 
-@dataclass(frozen=True)
-class Period:
+class Period(NamedTuple):
     date: date
     versions: tuple[Version, ...]
 
@@ -56,11 +75,15 @@ def catalog(db: Any) -> list[Series]:
     out = []
     for e in fred.load_registry():
         m = meta.get(e["id"])
+        view = View(e["short"], e["unit"], e["digits"], e["change"], True, e.get("scale", 1.0))
         out.append(Series(e["id"], e["label"], e["group"], "fred", None, m.title if m else e["id"],
-                          m.units if m else None, m.frequency if m else None, m.seasonal_adjustment if m else None))
+                          m.units if m else None, m.frequency if m else None, m.seasonal_adjustment if m else None, view))
     for e in jmtba.load_registry().series:
+        view = View(e.get("short", e["label"]), "百万円", 0, "published", e.get("list", False),
+                    parts=tuple(e.get("parts", ())),
+                    breakdowns=tuple(Breakdown(b["title"], tuple(b["series"])) for b in e.get("breakdowns", ())))
         out.append(Series(e["id"], e["label"], e["group"], "jmtba", e["parent"],
-                          "日本工作機械工業会 受注統計", "百万円", "Monthly"))
+                          "日本工作機械工業会 受注統計", "百万円", "Monthly", None, view))
     return out
 
 
@@ -79,8 +102,13 @@ def _fred(db: Any, series_id: str, start: date | None, end: date | None) -> list
         q = q.where(FredObservation.date >= start)
     if end is not None:
         q = q.where(FredObservation.date <= end)
-    return [(day, Version(value, fred.readable_from(rs), rs.isoformat()))
+    return [(day, Version(value, *_fred_release(rs), rs))
             for day, rs, value in db.execute(q.order_by(FredObservation.date, FredObservation.realtime_start))]
+
+
+@cache
+def _fred_release(realtime_start: date) -> tuple[datetime, str]:
+    return fred.readable_from(realtime_start), realtime_start.isoformat()
 
 
 def _jmtba(db: Any, series_id: str, start: date | None, end: date | None) -> list[tuple[date, Version]]:
@@ -91,16 +119,37 @@ def _jmtba(db: Any, series_id: str, start: date | None, end: date | None) -> lis
         q = q.where(JmtbaValue.month >= f"{start.year:04d}-{start.month:02d}")
     if end is not None:
         q = q.where(JmtbaValue.month <= f"{end.year:04d}-{end.month:02d}")
-    return [
-        (date(int(month[:4]), int(month[5:7]), 1), Version(value, times[(stage, month)], jmtba.STAGES[stage], mom, yoy))
-        for month, stage, value, mom, yoy in db.execute(q.order_by(JmtbaValue.month, JmtbaValue.stage.desc()))
-    ]
+    out = []
+    for month, stage, value, mom, yoy in db.execute(q.order_by(JmtbaValue.month, JmtbaValue.stage.desc())):
+        readable, published = times[(stage, month)]
+        out.append((_month_start(month), Version(value, readable, jmtba.STAGES[stage], published, mom, yoy)))
+    return out
+
+
+def _month_start(month: str) -> date:
+    return date(int(month[:4]), int(month[5:7]), 1)
 
 
 LOADERS: dict[str, Callable[[Any, str, date | None, date | None], list[tuple[date, Version]]]] = {
     "fred": _fred,
     "jmtba": _jmtba,
 }
+
+
+def _fred_last(db: Any, series_id: str) -> date | None:
+    return db.execute(select(func.max(FredObservation.date)).where(FredObservation.series_id == series_id)).scalar()
+
+
+def _jmtba_last(db: Any, series_id: str) -> date | None:
+    month = db.execute(select(func.max(JmtbaValue.month)).where(JmtbaValue.series_id == series_id)).scalar()
+    return None if month is None else _month_start(month)
+
+
+LAST_DATES: dict[str, Callable[[Any, str], date | None]] = {"fred": _fred_last, "jmtba": _jmtba_last}
+
+
+def last_date(db: Any, series: Series) -> date | None:
+    return LAST_DATES[series.source](db, series.id)
 
 
 def history(db: Any, series: Series, *, as_of: datetime | None = None,
@@ -117,3 +166,16 @@ def history(db: Any, series: Series, *, as_of: datetime | None = None,
 
 def _readable(version: Version) -> datetime:
     return version.readable_from
+
+
+@dataclass(frozen=True)
+class Upcoming:
+    series: frozenset[str]
+    period: date
+    release: str
+    at: datetime
+
+
+def upcoming(db: Any, now: datetime) -> list[Upcoming]:
+    return [Upcoming(ids, _month_start(month), jmtba.STAGES[stage], at)
+            for stage, month, at, ids in jmtba.announced(db, jmtba.load_registry(), now)]
