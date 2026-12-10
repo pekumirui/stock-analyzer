@@ -70,6 +70,7 @@ _NUM_TOKEN_RE = re.compile(r"^([▲△\-−+±]?)([0-9][0-9,]*(?:\.[0-9]+)?)" + 
 _NEGATIVE_SIGNS = frozenset("▲△-−")
 _SIGN_TOKENS = frozenset("▲△-−+")
 _UNIT_TOKEN_RE = re.compile("^" + _UNIT_SUFFIX + "$")
+_DATED_LABEL_RE = re.compile(r"\d\s*月")
 _BLANK_TOKENS = frozenset({"-", "−", "―", "—", "–", "ー", "‐", "*", "…", "n/a", "N/A"})
 
 
@@ -475,9 +476,9 @@ def parse_cells(lines: Sequence[Line]) -> Cells:
     for i, row in enumerate(rows):
         band = _head_band(lines, rows, i) if row else []
         for label, toks in row:
-            masked = mask(label)
-            if "<" in masked:
+            if _DATED_LABEL_RE.search(label):
                 continue
+            masked = mask(label)
             n = counts.get(masked, 0)
             counts[masked] = n + 1
             for j, t in enumerate(toks):
@@ -594,7 +595,7 @@ class CellRule:
     key: CellKey
     shift: float
     alts: tuple[tuple[CellKey, float], ...] = ()
-    shape: tuple[CellKey, ...] = ()
+    shape: tuple[tuple[tuple[str, int], int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -768,8 +769,8 @@ def learn_cells(
     return rules, missing
 
 
-def _shape(cells: Iterable[CellKey], labels: set[str]) -> tuple[CellKey, ...]:
-    return tuple(sorted(k for k in cells if k.row[0] in labels))
+def _shape(cells: Iterable[CellKey], labels: set[str]) -> tuple[tuple[tuple[str, int], int], ...]:
+    return tuple(sorted({(k.row, k.width) for k in cells if k.row[0] in labels}))
 
 
 @dataclass(frozen=True)
@@ -807,7 +808,7 @@ def apply(template: Template, grids: Sequence[Grid], as_of: date, anchor: tuple[
 def apply_cells(rules: Iterable[CellRule], cells: Mapping[CellKey, float | None], anchor: tuple[int, int]) -> list[Extracted]:
     out: list[Extracted] = []
     for rule in rules:
-        if _shape(cells, {k.row[0] for k in rule.shape}) != rule.shape:
+        if _shape(cells, {row[0] for row, _width in rule.shape}) != rule.shape:
             raise FormatChanged(f"{rule.element}: 前回と表の形が違う")
         value = cells.get(rule.key)
         if value is None:
