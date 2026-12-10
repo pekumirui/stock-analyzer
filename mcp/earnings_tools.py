@@ -34,7 +34,7 @@ FS_REST = "残り（区分の合計から同じ区分の上の行を引いた値
 FS_REST_PL = "差（下の段階の利益 − 上の段階の利益。非支配株主に帰属する行は 当期純利益 − 親会社株主に帰属）"
 
 GetJson = Callable[[str, dict[str, Any] | None, int], Any]
-GetText = Callable[[str, int], str]
+GetText = Callable[[str, dict[str, Any] | None, int], str]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -80,8 +80,8 @@ def make_getters(base_fn: Callable[[], str]) -> tuple[GetJson, GetText]:
     def get_json(path: str, params: dict[str, Any] | None, timeout: int) -> Any:
         return json.loads(fetch(path, params, timeout))
 
-    def get_text(path: str, timeout: int) -> str:
-        return fetch(path, None, timeout)
+    def get_text(path: str, params: dict[str, Any] | None, timeout: int) -> str:
+        return fetch(path, params, timeout)
 
     return get_json, get_text
 
@@ -430,10 +430,10 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     return "\n".join(parts)
 
 
-def tool_earnings_docs(get_json: GetJson, code5: str) -> str:
+def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     c = quote(code5, safe="")
-    f = get_json(f"/api/stock/{c}/filings", None, APP_TIMEOUT)
-    k = get_json(f"/api/stock/{c}/decks", None, APP_TIMEOUT)
+    f = get_json(f"/api/stock/{c}/filings", as_of_param(args), APP_TIMEOUT)
+    k = get_json(f"/api/stock/{c}/decks", as_of_param(args), APP_TIMEOUT)
     rows = [["日時", "種類", "訂正", "題名", "kind", "id", "seq/部分"]]
     for x in f.get("filings") or []:
         for doc in x.get("documents") or []:
@@ -540,15 +540,15 @@ def tool_earnings_doc_read(args: dict[str, Any], get_json: GetJson, get_text: Ge
         if not ident.isdigit():
             raise ValueError("id must be the filing id (integer) from earnings_docs")
         seq = _clamp(args.get("seq"), 1, 0, 10000, "seq")
-        text = html_to_text(get_text(f"/api/stock/filings/{int(ident)}/documents/{seq}", APP_TIMEOUT))
+        text = html_to_text(get_text(f"/api/stock/filings/{int(ident)}/documents/{seq}", as_of_param(args), APP_TIMEOUT))
     elif kind == "pdf":
         if not DISCLOSURE_RE.fullmatch(ident):
             raise ValueError("id must be the disclosure_no from earnings_docs")
-        text = html_to_text(get_text(f"/api/stock/pdf/{ident}", APP_TIMEOUT))
+        text = html_to_text(get_text(f"/api/stock/pdf/{ident}", as_of_param(args), APP_TIMEOUT))
     elif kind == "deck":
         if not DECK_KEY_RE.fullmatch(ident):
             raise ValueError("id must be the deck key from earnings_docs")
-        text = _deck_text(get_json(f"/api/stock/{quote(code5, safe='')}/decks/{ident}", None, APP_TIMEOUT))
+        text = _deck_text(get_json(f"/api/stock/{quote(code5, safe='')}/decks/{ident}", as_of_param(args), APP_TIMEOUT))
     else:
         raise ValueError("kind must be filing, pdf, or deck")
     part = text[offset:offset + length]

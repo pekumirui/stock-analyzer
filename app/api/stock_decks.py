@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -13,7 +14,8 @@ from ..market import briefing_index as bi
 from ..market.briefing_files import BriefingFileError, briefing_dir, local_file, read_briefing
 from ..market.briefing_store import STORAGE_LOCAL, STORAGE_ONEDRIVE, request_key, source_rank
 from ..models import BriefingDocument, Stock
-from .monthly._common import ApiError, _parse_code
+from ..point_in_time import SQL_STAMP, parse_as_of
+from .monthly._common import ApiError, _parse_as_of, _parse_code
 from .shape import Shape
 
 router = APIRouter()
@@ -131,7 +133,7 @@ class DeckSearchResult(Shape):
     hits: list[DeckSearchHit]
 
 
-def _documents(db: Session, code5: str) -> list[BriefingDocument]:
+def _documents(db: Session, code5: str, as_of: datetime | None = None) -> list[BriefingDocument]:
     rows = db.execute(
         select(BriefingDocument).where(
             BriefingDocument.code == code5,
@@ -144,11 +146,15 @@ def _documents(db: Session, code5: str) -> list[BriefingDocument]:
         cur = best.get(r.document_id)
         if cur is None or source_rank(r.source) < source_rank(cur.source):
             best[r.document_id] = r
-    return sorted(best.values(), key=lambda r: (r.pubdate, r.document_id), reverse=True)[:DECKS_LIMIT]
+    docs = sorted(best.values(), key=lambda r: (r.pubdate, r.document_id), reverse=True)
+    if as_of is not None:
+        cut = as_of.strftime(SQL_STAMP)
+        docs = [d for d in docs if bi.available_at(d.visible_at or d.pubdate) <= cut]
+    return docs[:DECKS_LIMIT]
 
 
-def _find_document(db: Session, code5: str, key: str) -> BriefingDocument:
-    doc = next((d for d in _documents(db, code5) if request_key(d.document_id) == key), None)
+def _find_document(db: Session, code5: str, key: str, as_of: datetime | None = None) -> BriefingDocument:
+    doc = next((d for d in _documents(db, code5, as_of) if request_key(d.document_id) == key), None)
     if doc is None:
         raise ApiError(404, "NOT_FOUND", "説明資料がありません。")
     return doc
@@ -165,11 +171,12 @@ def _safe_pdf_filename(document_id: str) -> str:
 
 
 @router.get("/stock/{code}/decks", response_model=Decks, response_model_exclude_unset=True)
-def stock_decks(code: str, db: Session = Depends(get_session)):
+def stock_decks(code: str, as_of: str | None = None, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
+    cut = _parse_as_of(as_of)
     if db.get(Stock, code5) is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
-    docs = _documents(db, code5)
+    docs = _documents(db, code5, cut)
     eng = bi.try_read_engine()
     idx_map = bi.get_documents_map([d.document_id for d in docs], engine=eng) if eng is not None else {}
     out = []
@@ -212,9 +219,7 @@ def stock_decks_search(
             as_of_str = bi.format_as_of(as_of)
         except ValueError as exc:
             raise ApiError(400, "INVALID_PARAM", str(exc)) from exc
-    docs = _documents(db, code5)
-    if as_of_str is not None:
-        docs = [d for d in docs if bi.available_at(d.visible_at or d.pubdate) <= as_of_str]
+    docs = _documents(db, code5, parse_as_of(as_of_str) if as_of_str is not None else None)
     eng = bi.try_read_engine()
     if eng is None:
         return {
@@ -264,9 +269,10 @@ def stock_decks_search(
 
 
 @router.get("/stock/{code}/decks/{key}", response_model=DeckDetail, response_model_exclude_unset=True)
-def stock_deck(code: str, key: str, db: Session = Depends(get_session)):
+def stock_deck(code: str, key: str, as_of: str | None = None, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
-    doc = _find_document(db, code5, key)
+    cut = _parse_as_of(as_of)
+    doc = _find_document(db, code5, key, cut)
     eng = bi.try_read_engine()
     idx = bi.get_document(doc.document_id, engine=eng) if eng is not None else None
     toc = bi.get_toc(doc.document_id, engine=eng) if eng is not None and idx is not None else []
