@@ -362,12 +362,12 @@ def test_stdio_answers_initialize_list_and_call() -> None:
     assert "101.0" in body and "102.0" not in body
 
 
-def test_initialize_instructions_list_only_exposed_tools_and_the_deadline() -> None:
+def test_initialize_instructions_list_only_exposed_tools() -> None:
     reply = _locked(FAR).handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
     text = reply["result"]["instructions"]
     assert set(re.findall(r"[a-z][a-z0-9_]*", text)) & m.TOOLS.keys() == set(pit_mcp.POLICIES)
     assert "as_of" not in text
-    assert pit_mcp.DEADLINE in text
+    assert "締切" not in text
 
 
 def test_share_actions_never_exposes_price_or_market_cap() -> None:
