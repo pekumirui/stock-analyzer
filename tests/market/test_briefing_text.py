@@ -29,11 +29,15 @@ end
 """
 
 
-def _type0_pdf(codes: str, cmap: bytes = _GOOGLE_SLIDES_TOUNICODE, *, broken_checksum: bool = False) -> bytes:
+def _type0_pdf(
+    codes: str, cmap: bytes = _GOOGLE_SLIDES_TOUNICODE, *, broken_checksum: bool = False, next_line: str = ""
+) -> bytes:
     tounicode = zlib.compress(cmap)
     if broken_checksum:
         tounicode = tounicode[:-1] + bytes([tounicode[-1] ^ 0xFF])
     content = f"BT /F1 14 Tf 40 480 Td <{codes}> Tj ET".encode()
+    if next_line:
+        content += f" BT /F1 14 Tf 40 400 Td <{next_line}> Tj ET".encode()
     objs = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -76,6 +80,13 @@ def test_cid_whose_garbled_char_is_also_a_real_mapping_is_left_alone() -> None:
     pages, _meta = bi.extract_pages(_type0_pdf("4eba 0010", cmap))
 
     assert pages[0].text == "人人"
+
+
+def test_line_breaks_pdfium_inserts_survive_a_dropped_block() -> None:
+    cmap = _GOOGLE_SLIDES_TOUNICODE.replace(b"2 beginbfrange\n<35df>", b"3 beginbfrange\n<0009> <000d> <0028>\n<35df>")
+    pdf = _type0_pdf("0020 35ff", cmap, next_line="0010 0021")
+
+    assert bi.extract_pages(pdf)[0][0].text == "募集\n人長"
 
 
 def test_unreadable_tounicode_leaves_pdfium_text_as_is() -> None:

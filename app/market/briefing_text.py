@@ -18,6 +18,7 @@ _RANGE = re.compile(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[
 _PAIR = re.compile(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>")
 _HEX = re.compile(rb"<([0-9A-Fa-f]*)>")
 _CID_LIMIT = 0xFFFF
+_PDFIUM_INSERTS = 0x20
 
 
 def _cmaps(pdf_bytes: bytes) -> list[bytes]:
@@ -90,5 +91,5 @@ def dropped_range_fixes(pdf_bytes: bytes) -> dict[int, str]:
     return {
         c: next(iter(ts))
         for c, ts in found.items()
-        if len(ts) == 1 and not 0xD800 <= c <= 0xDFFF and chr(c) not in kept
+        if len(ts) == 1 and c > _PDFIUM_INSERTS and not 0xD800 <= c <= 0xDFFF and chr(c) not in kept
     }
