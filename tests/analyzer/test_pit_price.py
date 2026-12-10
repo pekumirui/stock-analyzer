@@ -89,3 +89,14 @@ def test_price_call_is_recorded_in_ledger(con, tmp_path) -> None:
     locked.call("stock_prices", {"code": "1234", "days": 5})
     assert [tuple(r) for r in ledger.execute("SELECT tool, kind, ref_id, sub_ref FROM forecast_reads")] == [
         ("stock_prices", "other", "1234", "days=5")]
+
+
+def test_price_block_is_cut_like_the_tool(con, tmp_path, monkeypatch) -> None:
+    import pit_run
+    db = tmp_path / "s.db"
+    con.commit()
+    con.execute(f"VACUUM INTO '{db}'")
+    block = pit_run.price_block(db, "12340", datetime.fromisoformat("2026-08-06T15:29"))
+    assert "| 2026-08-05 | 560 |  |" in block and "2026-08-06" not in block
+    assert "| 2026-08-03 | 500 | 3000 |" in block
+    assert pit_run.price_block(db, "55550", datetime.fromisoformat("2026-08-06T15:29")) == ""

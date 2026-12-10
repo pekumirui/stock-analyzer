@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess  # nosec B404
 import sys
 import tempfile
@@ -54,7 +55,24 @@ PIT_SOURCE = (
     "月次 `monthly_list` / `monthly_get`、為替 `fx_rate` / `fx_rates`、"
     "米国・日本のマクロ指標 `macro_list` / `macro_series` / `macro_value`）\n"
 )
-PRICE_SOURCE = "- 締切までに確定した株価と TOPIX の終値 `stock_prices`\n"
+PRICE_SOURCE = ("- 下に載せた、締切までに確定した直近 60 営業日の株価と TOPIX の終値"
+                "（さらに前は `stock_prices`）\n")
+PRICE_DAYS = 60
+
+
+def price_block(db: Path, code: str, as_of: datetime) -> str:
+    """KAB-771: 条件 mcp_price でプロンプトに必ず載せる株価。stock_prices と同じ締切で切る。"""
+    import pit_mcp
+    con = sqlite3.connect(f"file:{db.resolve().as_posix()}?mode=ro", uri=True)
+    try:
+        prices = pit_mcp.stock_prices(con, code, as_of, PRICE_DAYS)["prices"]
+    finally:
+        con.close()
+    if not prices:
+        return ""
+    rows = "\n".join(f"| {p['date']} | {p['close']:g} | {'' if p['topix'] is None else format(p['topix'], 'g')} |"
+                     for p in prices)
+    return f"\n### 株価（終値、分割調整済み）と TOPIX\n\n| 日付 | 終値 | TOPIX |\n|---|---|---|\n{rows}\n"
 WEB_SOURCE = "- Web 検索（`WebSearch`）とページ取得（`WebFetch`）\n"
 KNOWLEDGE = "- 会計や業界についての一般的な知識\n\n"
 UNANNOUNCED = "締切は今（$today）で、この決算はまだ発表されていません。"
@@ -111,7 +129,7 @@ def template() -> str:
     return (Path(__file__).resolve().parent / "prompt.md").read_text()
 
 
-def prompt_for(manifest: dict, condition: str) -> str:
+def prompt_for(manifest: dict, condition: str, extra: str = "") -> str:
     fye = manifest["fiscal_year_end"]
     q = pit.PERIOD_TYPES.index(manifest["period_type"]) + 1
     code4 = manifest["code"][:4] if manifest["code"].endswith("0") else manifest["code"]
@@ -123,7 +141,7 @@ def prompt_for(manifest: dict, condition: str) -> str:
     kind = "決算短信" if q == 4 else f"第 {q} 四半期の決算短信"
     start, end = _quarter(fye, q)
     return Template(template()).substitute(
-        sources=Template(CONDITIONS[condition].sources).substitute(today=today),
+        sources=Template(CONDITIONS[condition].sources).substitute(today=today) + extra,
         today=today,
         lead=f"{manifest['name']}（{profile}）の {fy} の{kind}について、締切（{today}）までに公表された情報だけで予想します。",
         fy=fy,
@@ -343,7 +361,8 @@ def start(args: argparse.Namespace) -> None:
                          "Web 検索で実績が見えてしまう")
     con = forecast_db.open_db(args.forecast_db)
     target_id = forecast_db.put_target(con, manifest, forecast_db.pack_sha256(manifest))
-    prompt = prompt_for(manifest, args.condition)
+    extra = price_block(Path(args.db), target.code, target.as_of) if args.condition == "mcp_price" else ""
+    prompt = prompt_for(manifest, args.condition, extra)
     run_id = forecast_db.start_run(con, target_id, condition=args.condition, vendor=args.vendor, model=args.model,
                                    prompt=prompt, template=template())
     con.close()
