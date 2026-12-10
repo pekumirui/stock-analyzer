@@ -72,15 +72,15 @@ def before(db: sc.DbIssuer, anchor: tuple[int, int]) -> sc.DbIssuer:
     return sc.DbIssuer(values=values, units=db.units)
 
 
-def replay_points(pdfs: Sequence[tuple[date, Path]], have: set[tuple[int, int]], last: int) -> list[int]:
+def replay_points(docs: Sequence[sc.Doc], have: set[tuple[int, int]], last: int) -> list[int]:
     first_day: dict[tuple[int, int], date] = {}
-    for disclosed, _pdf in pdfs:
-        first_day.setdefault(sc.expected_month(disclosed), disclosed)
+    for doc in docs:
+        first_day.setdefault(doc.month, doc.disclosed)
     cuts = []
     for anchor, day in sorted(first_day.items()):
         if anchor not in have:
             continue
-        cuts.append(max(i for i, (disclosed, _pdf) in enumerate(pdfs) if disclosed == day))
+        cuts.append(max(i for i, doc in enumerate(docs) if doc.disclosed == day))
     return cuts[-last:] if last > 0 else cuts
 
 
@@ -132,9 +132,13 @@ def replay_issuer(
             cache[path] = read_lines(path)
         return cache[path]
 
-    for cut in replay_points(pdfs, full.months(), last):
-        disclosed, pdf = pdfs[cut]
-        anchor = sc.expected_month(disclosed)
+    try:
+        docs = sc.report_docs(pdfs, cached)
+    except (OSError, subprocess.SubprocessError) as e:
+        yield Record(code=code, pdf="-", anchor="-", status="fail", detail=str(e)[:DETAIL_MAX])
+        return
+    for cut in replay_points(docs, full.months(), last):
+        pdf, anchor = docs[cut].path, docs[cut].month
         rec = Record(code=code, pdf=pdf.name, anchor=_fmt(anchor), status="fail")
         try:
             listing = _Listing(tuple(p for _d, p in pdfs[: cut + 1]))

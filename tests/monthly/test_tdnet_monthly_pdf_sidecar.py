@@ -158,7 +158,7 @@ def test_shared_mask_calendar_identity() -> None:
     if cells != {(2025, 9): 101.0, (2025, 10): 102.0, (2025, 11): 103.0}:
         _fail(f"header years {cells}")
     db = _db(_brand_db_rows())
-    template = sc.learn(_grids(_brand_pdf(filled=6, extra=False)), date(2026, 9, 1), db)
+    template = sc.learn(_grids(_brand_pdf(filled=6, extra=False)), date(2026, 9, 1), (2026, 8), db)
     if not template.known or not all(isinstance(k, sc.RowIdentity) for k in template.known):
         _fail("known must be RowIdentity")
     if any(k.ordinal != 0 for k in template.known):
@@ -322,7 +322,7 @@ def test_transposed_grid() -> None:
 
 def test_learn_apply_payload() -> None:
     db = _db(_db_rows())
-    template = sc.learn(_grids(PREV), date(2026, 7, 6), db, source=PREV_NAME)
+    template = sc.learn(_grids(PREV), date(2026, 7, 6), (2026, 6), db, source=PREV_NAME)
     units = {r.element: (r.unit, r.shift) for r in template.rules}
     want = {
         "全店 売上高(前年比)": ("yoy_index", 0.0),
@@ -332,7 +332,7 @@ def test_learn_apply_payload() -> None:
     if units != want:
         _fail(f"learned units {units}")
     new_as_of = date(2026, 8, 4)
-    extracted = sc.apply(template, _grids(NEW), new_as_of)
+    extracted = sc.apply(template, _grids(NEW), new_as_of, (2026, 7))
     sc.verify(extracted, db, (2026, 7))
     payload = sc.build_payload("428A", new_as_of, extracted, source=NEW_NAME, learned_from=PREV_NAME)
     if payload["months"] != [9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7]:
@@ -353,7 +353,7 @@ def test_learn_apply_payload() -> None:
 
 def test_format_change_is_manual() -> None:
     db = _db(_db_rows())
-    template = sc.learn(_grids(PREV), date(2026, 7, 6), db)
+    template = sc.learn(_grids(PREV), date(2026, 7, 6), (2026, 6), db)
     header = FY_MONTHS[:-1] + ["累計"]
     changed = _pdf_text(
         _cells(PREV_SALES + ["115.1"], "114.4"),
@@ -362,7 +362,7 @@ def test_format_change_is_manual() -> None:
         header=header,
     )
     try:
-        sc.apply(template, _grids(changed), date(2026, 8, 4))
+        sc.apply(template, _grids(changed), date(2026, 8, 4), (2026, 7))
     except sc.FormatChanged as e:
         if "見出し" not in str(e):
             _fail(f"format change reason {e}")
@@ -372,7 +372,7 @@ def test_format_change_is_manual() -> None:
 
 def test_new_row_is_manual() -> None:
     db = _db(_db_rows())
-    template = sc.learn(_grids(PREV), date(2026, 7, 6), db)
+    template = sc.learn(_grids(PREV), date(2026, 7, 6), (2026, 6), db)
     with_new = _pdf_text(
         _cells(PREV_SALES + ["115.1"], "114.4"),
         _cells(PREV_STORES + ["136"], "-"),
@@ -380,7 +380,7 @@ def test_new_row_is_manual() -> None:
         extra_rows=[_row("新業態", _cells([""] * 10 + ["25"]))],
     )
     try:
-        sc.apply(template, _grids(with_new), date(2026, 8, 4))
+        sc.apply(template, _grids(with_new), date(2026, 8, 4), (2026, 7))
     except sc.FormatChanged as e:
         if "新業態" not in str(e):
             _fail(f"new row reason {e}")
@@ -441,7 +441,7 @@ def test_same_skeleton_new_block_is_manual() -> None:
     prev = _brand_pdf(filled=6, extra=False)
     new = _brand_pdf(filled=7, extra=True)
     db = _db(_brand_db_rows())
-    template = sc.learn(_grids(prev), date(2026, 9, 1), db)
+    template = sc.learn(_grids(prev), date(2026, 9, 1), (2026, 8), db)
     prev_grids, new_grids = _grids(prev), _grids(new)
     if len(prev_grids) != 1 or len(new_grids) != 2:
         _fail(f"fixture grids prev={len(prev_grids)} new={len(new_grids)}")
@@ -450,10 +450,10 @@ def test_same_skeleton_new_block_is_manual() -> None:
     got_fp = sc.fingerprint(new_grids, sc._used(template.rules))
     if got_fp != template.fingerprint:
         _fail(f"fingerprint must stay the same so only known-keys catch the block: {got_fp}")
-    extracted = sc.apply(template, _grids(_brand_pdf(filled=7, extra=False)), date(2026, 10, 1))
+    extracted = sc.apply(template, _grids(_brand_pdf(filled=7, extra=False)), date(2026, 10, 1), (2026, 9))
     sc.verify(extracted, db, (2026, 9))
     try:
-        sc.apply(template, new_grids, date(2026, 10, 1))
+        sc.apply(template, new_grids, date(2026, 10, 1), (2026, 9))
     except sc.FormatChanged as e:
         msg = str(e)
         if "新しい行" not in msg or "表2" not in msg or "売上高" not in msg:
@@ -472,19 +472,19 @@ def test_blank_same_skeleton_block_stays_ready() -> None:
         ["-"] * n,
     )
     db = _db(_brand_db_rows())
-    template = sc.learn(_grids(_brand_pdf(filled=6, extra=False)), date(2026, 9, 1), db)
+    template = sc.learn(_grids(_brand_pdf(filled=6, extra=False)), date(2026, 9, 1), (2026, 8), db)
     if len(_grids(blank)) != 1:
         _fail(f"all-blank extra block must not parse as a grid: {len(_grids(blank))}")
-    extracted = sc.apply(template, _grids(blank), date(2026, 10, 1))
+    extracted = sc.apply(template, _grids(blank), date(2026, 10, 1), (2026, 9))
     sc.verify(extracted, db, (2026, 9))
 
 
 def test_verify_rejects_mismatch_and_jump() -> None:
     db = _db(_db_rows())
-    template = sc.learn(_grids(PREV), date(2026, 7, 6), db)
+    template = sc.learn(_grids(PREV), date(2026, 7, 6), (2026, 6), db)
     shifted = [str(float(v) + 5) for v in PREV_SALES] + ["115.1"]
     bad = _pdf_text(_cells(shifted, "114.4"), _cells(PREV_STORES + ["136"], "-"), _cells(PREV_EXIST + ["2.5"], "2.4"))
-    extracted = sc.apply(template, _grids(bad), date(2026, 8, 4))
+    extracted = sc.apply(template, _grids(bad), date(2026, 8, 4), (2026, 7))
     try:
         sc.verify(extracted, db, (2026, 7))
     except sc.FormatChanged as e:
@@ -497,7 +497,7 @@ def test_verify_rejects_mismatch_and_jump() -> None:
         _cells(PREV_STORES + ["1,360"], "-"),
         _cells(PREV_EXIST + ["2.5"], "2.4"),
     )
-    extracted = sc.apply(template, _grids(jump), date(2026, 8, 4))
+    extracted = sc.apply(template, _grids(jump), date(2026, 8, 4), (2026, 7))
     try:
         sc.verify(extracted, db, (2026, 7))
     except sc.FormatChanged as e:
@@ -510,7 +510,7 @@ def test_verify_rejects_mismatch_and_jump() -> None:
 def test_learn_needs_every_element() -> None:
     rows = _db_rows() + [("428A0", 2026, "客数(前年比)", 6, 97.0)]
     try:
-        sc.learn(_grids(PREV), date(2026, 7, 6), _db(rows))
+        sc.learn(_grids(PREV), date(2026, 7, 6), (2026, 6), _db(rows))
     except sc.NoTemplate as e:
         if "客数(前年比)" not in str(e):
             _fail(f"missing element reason {e}")
@@ -531,7 +531,7 @@ def test_duplicate_months_use_column_keys() -> None:
 def test_ambiguous_rows_must_agree() -> None:
     text = "\n".join([_row("", FY_MONTHS), _row("全店", _cells(["101.0", "102.0"])), _row("既存店", _cells(["101.0", "102.0"]))])
     rows = [("428A0", 2025, "全店 売上高(前年比)", 9, 101.0), ("428A0", 2025, "全店 売上高(前年比)", 10, 102.0)]
-    template = sc.learn(sc.parse_grids(sc.lines_from_layout(text)), date(2025, 11, 5), _db(rows))
+    template = sc.learn(sc.parse_grids(sc.lines_from_layout(text)), date(2025, 11, 5), (2025, 10), _db(rows))
     if not template.rules[0].alts:
         _fail("identical rows must be kept as alternatives")
     diverged = "\n".join([
@@ -540,7 +540,7 @@ def test_ambiguous_rows_must_agree() -> None:
         _row("既存店", _cells(["101.0", "102.0", "99.0"])),
     ])
     try:
-        sc.apply(template, sc.parse_grids(sc.lines_from_layout(diverged)), date(2025, 12, 5))
+        sc.apply(template, sc.parse_grids(sc.lines_from_layout(diverged)), date(2025, 12, 5), (2025, 11))
     except sc.FormatChanged:
         pass
     else:
@@ -616,6 +616,169 @@ def test_same_month_other_rows_are_manual_not_auto() -> None:
             _fail(f"without an older teacher the new row must still be manual: {out}")
         if list(bare.glob(f"**/*{sc.SIDECAR_SUFFIX}")):
             _fail("fallback must not write a sidecar")
+
+
+def _cvs_pdf(month: int, sales: list[str]) -> str:
+    fy = [f"{m}月" for m in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2)] + ["累計"]
+    cells = sales + ["‐"] * (12 - len(sales)) + [f"{sum(int(v) for v in sales):,}"]
+    return "\n".join([
+        "2027年2月期月次業績(速報)に関するお知らせ",
+        f"当社は、2026年{month}月度の月次業績につきまして、次のとおりご報告いたします。",
+        "",
+        _row("", fy),
+        _row("今期", cells),
+    ]) + "\n"
+
+
+def test_report_month_from_title_then_body() -> None:
+    def no_body(_path: Path) -> list[sc.Line]:
+        raise AssertionError("a month in the file name must not need the body")
+
+    askul = Path("20261028_2678_アスクル_2027年5月期10月度月次業績のお知らせ.pdf")
+    if sc.report_month_of(askul, date(2026, 10, 28), no_body) != (2026, 10):
+        _fail("month-end release names its own month in the title")
+    def festaria(path: Path) -> list[sc.Line]:
+        if "8月" in path.name:
+            return sc.lines_from_layout("■月次動向(8月度)\n")
+        return sc.lines_from_layout("■月次動向(9月度)\n※一時休業しております(2026年7月度月次速報にてお知らせ)\n")
+
+    names = [
+        "20260914_2736_フェスタリアHD_国内事業月次売上速報(8月速報).pdf",
+        "20261013_2736_フェスタリアHD_国内事業月次売上速報(9月速報).pdf",
+    ]
+    pdfs = [(date(2026, 9, 14), Path(names[0])), (date(2026, 10, 13), Path(names[1]))]
+    months = [d.month for d in sc.report_docs(pdfs, festaria)]
+    if months != [(2026, 8), (2026, 9)]:
+        _fail(f"a body month older than an earlier release is a reference, not the report month: {months}")
+    sales = ["677", "684", "700", "611", "656", "696", "636", "711"]
+    files = {
+        "20261030_2687_CVSベイ_2027年2月期月次業績(速報)に関するお知らせ.pdf": _cvs_pdf(9, sales[:7]),
+        "20261201_2687_CVSベイ_2027年2月期月次業績(速報)に関するお知らせ.pdf": _cvs_pdf(10, sales),
+    }
+    rows = [("26870", 2026, "連結売上高", m, float(v)) for m, v in zip(range(3, 10), sales)]
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        dest = _issuer_dir(tmp, "2687", files)
+        rc, out = _capture(lambda: sc.run(dest, _seed_db(tmp / "m.db", rows), read_lines=_read_layout))
+        written = list(dest.glob(f"**/*{sc.SIDECAR_SUFFIX}"))
+        if rc != 0 or len(written) != 1:
+            _fail(f"body month must anchor a two-month lag release: {out}")
+        payload = json.loads(written[0].read_text(encoding="utf-8"))
+        if payload["columns"][-1] != "2026-10" or payload["rows"][0]["values"]["10"] != 711:
+            _fail(f"October from the 2026-12-01 release: {payload}")
+
+
+def _store_pdf(month: int, this_year: str) -> str:
+    return "\n".join([
+        f"2027年2月期 {month}月度 月次売上高前年比速報のお知らせ",
+        "",
+        "2.店舗数、新店、閉店の状況",
+        "             期首     当月           累計         月度末",
+        "           店舗数   新店   閉店   新店   閉店   店舗数",
+        f"当年    {this_year}",
+        "前年          175      1      0      6      4      177",
+    ]) + "\n"
+
+
+STORE_PDFS = {
+    "20260907_9876_コックス_2027年2月期 8月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(8, "      174      1      1      5      2      177"),
+    "20261005_9876_コックス_2027年2月期 9月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(9, "      174      0      2      5      4      175"),
+    "20261105_9876_コックス_2027年2月期 10月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(10, "      174      ０      １      ５      ５      174"),
+    "20261207_9876_コックス_2027年2月期 11月度 月次売上高前年比速報のお知らせ.pdf":
+        _store_pdf(11, "      174      1      0      6      5      175"),
+}
+
+
+def _store_rows(closed: tuple[float, float, float] = (1.0, 2.0, 1.0)) -> list[tuple[str, int, str, int, float]]:
+    rows = []
+    for m, stores, opened, shut in zip((8, 9, 10), (177.0, 175.0, 174.0), (1.0, 0.0, 0.0), closed):
+        rows += [("98760", 2026, "店舗数", m, stores), ("98760", 2026, "出店", m, opened), ("98760", 2026, "退店", m, shut)]
+    return rows
+
+
+def _run_one(code: str, files: dict[str, str], rows: list[tuple[str, int, str, int, float]]) -> tuple[str, Any]:
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        dest = _issuer_dir(tmp, code, files)
+        _rc, out = _capture(lambda: sc.run(dest, _seed_db(tmp / "m.db", rows), read_lines=_read_layout))
+        written = list(dest.glob(f"**/*{sc.SIDECAR_SUFFIX}"))
+        return out, json.loads(written[0].read_text(encoding="utf-8")) if written else None
+
+
+def test_single_month_table_cells() -> None:
+    out, payload = _run_one("9876", STORE_PDFS, _store_rows())
+    if payload is None:
+        _fail(f"a table without month columns must be learned from earlier releases: {out}")
+    got = {row["element"]: row["values"] for row in payload["rows"]}
+    if got != {"出店": {"11": 1}, "店舗数": {"11": 175}, "退店": {"11": 0}} or payload["columns"] != ["2026-11"]:
+        _fail(f"November store counts from 当年 / 当月 and 月度末: {payload}")
+
+
+def test_single_month_cells_stop_on_new_column() -> None:
+    files = dict(STORE_PDFS)
+    nov = next(name for name in files if "11月度" in name)
+    files[nov] = files[nov].replace("   月度末", "   月度末   改装").replace("   店舗数\n", "   店舗数   店舗\n").replace(
+        "      175\n", "      175      2\n", 1,
+    )
+    out, payload = _run_one("9876", files, _store_rows())
+    if payload is not None or "manual 9876" not in out:
+        _fail(f"a new column in the store table must go to manual: {out}")
+
+
+def test_dated_rows_are_not_single_month_cells() -> None:
+    text = "  2026年8月   114.5%\n  2026年9月    98.7%\n  前年同月比(単月)   98.7%\n"
+    rows = {k.row[0] for k in sc.parse_cells(sc.lines_from_layout(text))}
+    if rows != {"前年同月比(単月)"}:
+        _fail(f"a row named by a month moves every month and cannot be a fixed cell: {rows}")
+
+
+def test_single_month_cells_need_changing_evidence() -> None:
+    out, payload = _run_one("9876", STORE_PDFS, _store_rows(closed=(0.0, 0.0, 0.0)))
+    if payload is not None or "再現できない行: 退店" not in out:
+        _fail(f"a value that never changed cannot tell which cell holds it: {out}")
+
+
+def test_single_month_cells_skip_text_after_value() -> None:
+    def ginza(month: int, ginza: str, honten: str) -> str:
+        return "\n".join([
+            f"株式会社松屋 2026年{month}月売上速報",
+            "",
+            "  店名   前年比(%)",
+            f"  銀座店    {ginza}",
+            "  ※「銀座店」のみの売上高対前年増減率(%)を表記しております。",
+            f"  銀座本店  {honten}   {month}月は婦人服が前年比約16%減となりました。",
+        ]) + "\n"
+
+    files = {
+        "20260901_8237_松屋_2026年8月売上速報.pdf": ginza(8, "-11.3", "-11.0"),
+        "20261001_8237_松屋_2026年9月売上速報.pdf": ginza(9, "0.2", "-1.9"),
+        "20261102_8237_松屋_2026年10月売上速報.pdf": ginza(10, "5.5", "9.4"),
+        "20261201_8237_松屋_2026年11月売上速報.pdf": ginza(11, "-14.0", "-11.2"),
+    }
+    rows = []
+    for m, a, b in ((8, 88.7, 89.0), (9, 100.2, 98.1), (10, 105.5, 109.4)):
+        rows += [("82370", 2026, "銀座店 売上高(前年比)", m, a), ("82370", 2026, "銀座本店 売上高(前年比)", m, b)]
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        dest = _issuer_dir(tmp, "8237", files)
+        db_path = _seed_db(tmp / "m.db", rows)
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("UPDATE monthly_elements SET unit = 'yoy_index'")
+        _rc, out = _capture(lambda: sc.run(dest, db_path, read_lines=_read_layout))
+        written = list(dest.glob(f"**/*{sc.SIDECAR_SUFFIX}"))
+        if len(written) != 1:
+            _fail(f"single store percentages must be learned: {out}")
+        rows_out = json.loads(written[0].read_text(encoding="utf-8"))["rows"]
+    got = {row["element"]: (row["unit"], row["values"]) for row in rows_out}
+    want = {
+        "銀座店 売上高(前年比)": ("yoy_pct", {"11": -14}),
+        "銀座本店 売上高(前年比)": ("yoy_pct", {"11": -11.2}),
+    }
+    if got != want:
+        _fail(f"store percentages {got}")
 
 
 def test_run_writes_once() -> None:
