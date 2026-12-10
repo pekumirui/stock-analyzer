@@ -67,6 +67,11 @@ def tools(m: ModuleType) -> list[dict[str, Any]]:
     return out
 
 
+def instructions(m: ModuleType) -> str:
+    lines = m.instructions(set(POLICIES)).splitlines()
+    return "\n".join(line for line in lines if "as_of" not in line)
+
+
 def _clamp_day(raw: Any, last: date) -> Any:
     try:
         day = date.fromisoformat(str(raw).strip())
@@ -126,7 +131,8 @@ class Locked:
             wanted = str(params.get("protocolVersion") or "")
             version = wanted if wanted in self.m.PROTOCOL_VERSIONS else self.m.PROTOCOL_VERSIONS[1]
             result: Any = {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
-                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION}}
+                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION},
+                           "instructions": instructions(self.m)}
         elif method == "ping":
             result = {}
         elif method == "tools/list":

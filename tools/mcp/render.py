@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tools.mcp.catalog import Tool, load_tools
+from tools.mcp.catalog import Tool, load_guide, load_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = "docs/jobs/gen/mcp.md"
@@ -28,7 +28,26 @@ def _arg_table(tool: Tool) -> list[str]:
     return lines + [""]
 
 
-def _page(tools: list[Tool]) -> str:
+def _guide(root: Path) -> list[str]:
+    rules, groups = load_guide(root)
+    if not groups:
+        return []
+    lines = [
+        "## 分類",
+        "",
+        (
+            "initialize の `instructions` に出す目次。`mcp/log_mcp.py` の `GUIDE_RULES` と `TOOL_GROUPS` から `instructions()` が作る。"
+            "入口の文は、出さないツールの名前を含む文ごと落とす。決算予想の pit MCP は自分のツールだけに絞り、`as_of` を含む行を落として先頭に締切の一文を置く。"
+        ),
+        "",
+    ]
+    lines += [f"- {rule}" for rule in rules]
+    lines += ["", "| 分類 | 入口 | ツール |", "|---|---|---|"]
+    lines += [f"| {_cell(g.heading)} | {_cell(g.guide)} | {_code(g.names)} |" for g in groups]
+    return lines + [""]
+
+
+def _page(tools: list[Tool], root: Path) -> str:
     lines = [
         "# MCP のツール",
         "",
@@ -39,6 +58,7 @@ def _page(tools: list[Tool]) -> str:
         "- 引数は schema の `properties` の直下だけ。入れ子のフィールドは引数の説明に残る",
         "- 説明の `{式}` はソースの f-string で、実行時に埋まる部分",
         "",
+        *_guide(root),
         "## 一覧",
         "",
         "| ツール | 登録 | 関数 | 必須の引数 |",
@@ -62,7 +82,7 @@ def _page(tools: list[Tool]) -> str:
 
 
 def render(root: Path = ROOT) -> dict[str, str]:
-    return {PAGE: _page(load_tools(root))}
+    return {PAGE: _page(load_tools(root), root)}
 
 
 def stale(root: Path = ROOT) -> list[str]:
