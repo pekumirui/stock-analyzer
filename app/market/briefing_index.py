@@ -370,14 +370,22 @@ def classify_document(pages: list[ExtractedPage]) -> str:
 
 
 def _page_text(textpage, fixes: Mapping[int, str]) -> str:
+    text = textpage.get_text_range()
     if not fixes:
-        return textpage.get_text_range()
+        return text
     import pypdfium2.raw as pdfium_c
 
-    out = []
-    for i in range(pdfium_c.FPDFText_CountChars(textpage.raw)):
-        ch = chr(pdfium_c.FPDFText_GetUnicode(textpage.raw, i))
-        out.append(fixes.get(ord(ch), ch) if pdfium_c.FPDFText_HasUnicodeMapError(textpage.raw, i) == 1 else ch)
+    units = memoryview(text.encode("utf-16-le", "surrogatepass")).cast("H")
+    if len(units) != pdfium_c.FPDFText_CountChars(textpage.raw):
+        return text
+    out: list[str] = []
+    run_start = 0
+    for i, unit in enumerate(units):
+        if unit in fixes and pdfium_c.FPDFText_HasUnicodeMapError(textpage.raw, i) == 1:
+            out.append(units[run_start:i].tobytes().decode("utf-16-le", "surrogatepass"))
+            out.append(fixes[unit])
+            run_start = i + 1
+    out.append(units[run_start:].tobytes().decode("utf-16-le", "surrogatepass"))
     return "".join(out)
 
 
