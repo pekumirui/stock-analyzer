@@ -217,6 +217,16 @@ flowchart LR
 - 書き込み: `jobs/market/run_batch.py`
 - 読み取りだけ: `GET /api/screener`
 
+### jmtba_releases
+
+- 書き込み: `jobs/jmtba.py（共通・運用）`
+- 読み取りだけ: （観測なし）
+
+### jmtba_values
+
+- 書き込み: `jobs/jmtba.py（共通・運用）`
+- 読み取りだけ: （観測なし）
+
 ### pts_snapshots
 
 - 書き込み: `jobs/market/pts_snapshot.py`

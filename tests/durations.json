@@ -24,6 +24,7 @@
  "tests/edinet/test_edinet_xbrl.py": 2.9,
  "tests/lake/test_lake.py": 0.6,
  "tests/lake/test_tanshin_decisions.py": 0.9,
+ "tests/macro/test_jmtba.py": 2.5,
  "tests/market/test_adjust.py": 0.3,
  "tests/market/test_analytics.py": 0.6,
  "tests/market/test_backfill.py": 0.3,

@@ -26,6 +26,9 @@ SHELL=/bin/bash
 # FRED のマクロ指標 → fred_series / fred_observations（版ごと）。米国の公表（8:30〜16:00 ET）は翌朝 JST。FRED_API_KEY が無ければ何もしない
 10 8 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/fred.py
 
+# 日本工作機械工業会の受注統計（速報・確報の PDF）→ jmtba_releases / jmtba_values（号ごと）。掲示は 15:00 JST 以降。持っていない号だけ取る
+25 16 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/jmtba.py
+
 # TDnet 月次PDF → data/monthly（一覧は TDnet。直近7日分。取りこぼしの拾い直し。既存は skip）
 0 18 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_r2.py 7
 0 21 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_r2.py 7

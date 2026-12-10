@@ -1997,96 +1997,83 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
 
 
 MACRO_INTERVAL_LABEL = {"day": "全観測", "week": "週次（週の最後の観測）", "month": "月次（月の最後の観測）"}
-MACRO_NOTE = "realtime_start はその版が出た米国の日付で、翌日 23:59:59 JST から見える。"
+MACRO_NOTE = (
+    "release は版の名前（FRED はその版が出た米国の日付 realtime_start、工作機械受注は 速報 / 確報）。"
+    "見える時刻: FRED は realtime_start の翌日 23:59:59 JST、工作機械受注は前の号に書かれた掲示予定"
+    "（速報は 15:00）。PDF が予定より後に作られていればその日の 23:59:59、予定が無い号は取り込んだ時刻。"
+)
+MACRO_TABLES = {"fred": ("fred_observations", "jobs/fred.py"), "jmtba": ("jmtba_values", "jobs/jmtba.py")}
 
 
-def _macro_open(conn: sqlite3.Connection, raw_id: Any) -> dict[str, Any]:
-    from app.fred import load_registry
+def _macro_conn():
+    from app.db import sqlite_readonly_engine
 
-    names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if "fred_observations" not in names:
-        raise ValueError("fred_observations table is missing; run python jobs/fred.py --backfill")
-    series_id = str(raw_id or "").strip().upper()
-    entry = next((e for e in load_registry() if e["id"] == series_id), None)
-    if entry is None:
-        raise ValueError("series_id must be one of macro_list")
-    meta = conn.execute(
-        "SELECT title, units, frequency, seasonal_adjustment FROM fred_series WHERE series_id = ?", (series_id,),
-    ).fetchone()
-    return {**entry, **(dict(meta) if meta else {"title": series_id})}
+    path = db_file()
+    if not path.is_file():
+        raise ValueError(f"missing {path}")
+    return sqlite_readonly_engine(path).connect()
 
 
-def _macro_cut(args: dict[str, Any]) -> str:
-    from app.fred import OPEN_END, visible_through
+def _macro_need(conn, source: str) -> None:
+    from sqlalchemy import inspect
+
+    table, job = MACRO_TABLES[source]
+    if not inspect(conn).has_table(table):
+        raise ValueError(f"{table} table is missing; run python {job} --backfill")
+
+
+def _macro_as_of(args: dict[str, Any]) -> datetime | None:
     from app.point_in_time import parse_as_of
 
     as_of = _corpus_as_of(args.get("as_of"))
-    return (OPEN_END if as_of is None else visible_through(parse_as_of(as_of))).isoformat()
+    return None if as_of is None else parse_as_of(as_of)
 
 
 def _macro_fmt(value: float) -> str:
     return f"{value:.0f}" if abs(value) >= 1e9 else format(value, ".10g")
 
 
-def _macro_latest(rows: list[sqlite3.Row]) -> list[tuple[str, float, str]]:
-    latest: dict[str, sqlite3.Row] = {}
-    for row in rows:
-        latest[str(row["date"])] = row
-    return [(day, float(r["value"]), str(r["realtime_start"])) for day, r in sorted(latest.items())
-            if r["value"] is not None]
+def _macro_ratio(value: float | None) -> str:
+    return "" if value is None else format(value, ".10g")
 
 
-def _macro_last(conn: sqlite3.Connection, series_id: str, until: str, cut: str) -> sqlite3.Row | None:
-    seen: set[str] = set()
-    for row in conn.execute(
-        "SELECT date, realtime_start, value FROM fred_observations "
-        "WHERE series_id = ? AND date <= ? AND realtime_start <= ? ORDER BY date DESC, realtime_start DESC",
-        (series_id, until, cut),
-    ):
-        day = str(row["date"])
-        if day in seen:
-            continue
-        seen.add(day)
-        if row["value"] is not None:
-            return row
-    return None
+def _macro_valued(periods: list[Any]) -> list[Any]:
+    return [p for p in periods if p.latest.value is not None]
 
 
-def _macro_head(meta: dict[str, Any]) -> str:
-    extra = " / ".join(str(meta[k]) for k in ("units", "frequency", "seasonal_adjustment") if meta.get(k))
-    return f"{meta['id']} {meta['label']}（{meta['title']}" + (f" / {extra}" if extra else "") + "）"
+def _macro_head(s: Any) -> str:
+    extra = " / ".join(str(v) for v in (s.units, s.frequency, s.seasonal_adjustment) if v)
+    return f"{s.id} {s.label}（{s.title}" + (f" / {extra}" if extra else "") + "）"
 
 
 def tool_macro_list(args: dict[str, Any]) -> str:
-    from app.fred import OPEN_END, load_registry
+    from app import macro
 
-    cut = _macro_cut(args)
-    conn = open_db()
-    try:
-        lines = ["series_id\tlabel\tgroup\tfrequency\tunits\tfirst\tlatest\tlatest_value"]
-        for entry in load_registry():
-            meta = _macro_open(conn, entry["id"])
-            first = conn.execute(
-                "SELECT MIN(date) FROM fred_observations WHERE series_id = ? AND realtime_start <= ?",
-                (entry["id"], cut),
-            ).fetchone()[0]
-            last = _macro_last(conn, entry["id"], OPEN_END.isoformat(), cut)
-            latest = (str(last["date"]), _macro_fmt(float(last["value"]))) if last else ("", "")
+    as_of = _macro_as_of(args)
+    lines = ["series_id\tlabel\tgroup\tfrequency\tunits\tfirst\tlatest\tlatest_value"]
+    with _macro_conn() as conn:
+        for source in MACRO_TABLES:
+            _macro_need(conn, source)
+        for s in macro.catalog(conn):
+            periods = macro.history(conn, s, as_of=as_of)
+            valued = _macro_valued(periods)
+            latest = (valued[-1].date.isoformat(), _macro_fmt(valued[-1].latest.value)) if valued else ("", "")
             lines.append("\t".join([
-                entry["id"], entry["label"], entry["group"], str(meta.get("frequency") or ""),
-                str(meta.get("units") or ""), str(first or ""), *latest,
+                s.id, s.label, s.group, s.frequency or "", s.units or "",
+                periods[0].date.isoformat() if periods else "", *latest,
             ]))
-    finally:
-        conn.close()
     return "\n".join([
-        "FRED のマクロ指標（config/macro/fred_series.json）。値は版（ALFRED）ごとに持つ。" + MACRO_NOTE,
-        "units は今の版の単位。指数の古い版は別の基準年のことがある。",
+        "マクロ指標の一覧。FRED（config/macro/fred_series.json）と日本工作機械工業会の工作機械受注"
+        "（config/macro/jmtba_series.json。jmtba.*、百万円、月の初日の日付）。値は版ごとに持つ。" + MACRO_NOTE,
+        "FRED の units は今の版の単位。指数の古い版は別の基準年のことがある。",
         "",
         *lines,
     ])
 
 
 def tool_macro_series(args: dict[str, Any]) -> str:
+    from app import macro
+
     start = parse_iso_date(args.get("from") or args.get("start"), "from")
     end = parse_iso_date(args.get("to") or args.get("end"), "to")
     if end < start:
@@ -2095,28 +2082,22 @@ def tool_macro_series(args: dict[str, Any]) -> str:
     if interval not in MACRO_INTERVAL_LABEL:
         raise ValueError("interval must be day, week, or month")
     limit = clamp_lines(args.get("lines") or FX_MAX_OBS)
-    cut = _macro_cut(args)
-    conn = open_db()
-    try:
-        meta = _macro_open(conn, args.get("series_id"))
-        rows = conn.execute(
-            "SELECT date, realtime_start, value FROM fred_observations "
-            "WHERE series_id = ? AND date >= ? AND date <= ? AND realtime_start <= ? "
-            "ORDER BY date, realtime_start",
-            (meta["id"], start.isoformat(), end.isoformat(), cut),
-        ).fetchall()
-    finally:
-        conn.close()
-    head = f"{_macro_head(meta)} {start.isoformat()}〜{end.isoformat()} {MACRO_INTERVAL_LABEL[interval]}"
-    values = _macro_latest(rows)
-    if not values:
+    as_of = _macro_as_of(args)
+    with _macro_conn() as conn:
+        s = macro.find(conn, args.get("series_id"))
+        _macro_need(conn, s.source)
+        periods = _macro_valued(macro.history(conn, s, as_of=as_of, start=start, end=end))
+    head = f"{_macro_head(s)} {start.isoformat()}〜{end.isoformat()} {MACRO_INTERVAL_LABEL[interval]}"
+    if not periods:
         return f"{head} 0件（この期間に見える値なし）"
-    series = _fx_thin([(day, (value, rs)) for day, value, rs in values], interval)
+    series = _fx_thin([(p.date.isoformat(), p.latest) for p in periods], interval)
     shown = series[:limit]
-    (d0, v0, _), (d1, v1, _) = values[0], values[-1]
+    values = [(p.date.isoformat(), float(p.latest.value)) for p in periods]
+    (d0, v0), (d1, v1) = values[0], values[-1]
     hi = max(values, key=lambda x: x[1])
     lo = min(values, key=lambda x: x[1])
     pct = f"（{(v1 / v0 - 1) * 100:+.1f}%）" if v0 else ""
+    ratios = s.source == "jmtba"
     return "\n".join([
         f"{head} {len(shown)}件"
         + (f"（全 {len(series)} 件のうち先頭 {limit} 件。lines か interval で調整）" if len(series) > limit else ""),
@@ -2124,47 +2105,48 @@ def tool_macro_series(args: dict[str, Any]) -> str:
             f"始め {_macro_fmt(v0)}（{d0}）→ 終わり {_macro_fmt(v1)}（{d1}） 差 {v1 - v0:+.4g}{pct}"
             f" 高値 {_macro_fmt(hi[1])}（{hi[0]}） 安値 {_macro_fmt(lo[1])}（{lo[0]}）"
         ),
-        "値は各日付で見える最新の版。値なし（.）の日は含めない。" + MACRO_NOTE,
+        "値は各日付で見える最新の版。値なし（.）の日は含めない。" + MACRO_NOTE
+        + ("mom・yoy は印字の前月比・前年同月比（%）。" if ratios else ""),
         "",
-        "date\tvalue\trealtime_start",
-        *[f"{day}\t{_macro_fmt(value)}\t{rs}" for day, (value, rs) in shown],
+        "date\tvalue\trelease" + ("\tmom\tyoy" if ratios else ""),
+        *[
+            f"{day}\t{_macro_fmt(v.value)}\t{v.release}"
+            + (f"\t{_macro_ratio(v.mom)}\t{_macro_ratio(v.yoy)}" if ratios else "")
+            for day, v in shown
+        ],
     ])
 
 
 def tool_macro_value(args: dict[str, Any]) -> str:
-    from app.fred import readable_from
+    from app import macro
 
     requested = parse_iso_date(args.get("date"), "date")
-    cut = _macro_cut(args)
-    conn = open_db()
-    try:
-        meta = _macro_open(conn, args.get("series_id"))
-        found = _macro_last(conn, meta["id"], requested.isoformat(), cut)
-        if found is None:
-            raise ValueError(f"no {meta['id']} value on or before {requested.isoformat()}")
-        first, versions = conn.execute(
-            "SELECT MIN(realtime_start), COUNT(*) FROM fred_observations "
-            "WHERE series_id = ? AND date = ? AND realtime_start <= ?",
-            (meta["id"], found["date"], cut),
-        ).fetchone()
-    finally:
-        conn.close()
-    rs = date.fromisoformat(str(found["realtime_start"]))
+    as_of = _macro_as_of(args)
+    with _macro_conn() as conn:
+        s = macro.find(conn, args.get("series_id"))
+        _macro_need(conn, s.source)
+        periods = _macro_valued(macro.history(conn, s, as_of=as_of, end=requested))
+    if not periods:
+        raise ValueError(f"no {s.id} value on or before {requested.isoformat()}")
+    found = periods[-1]
+    latest, first = found.latest, found.first
     body = {
-        "series_id": meta["id"],
-        "label": meta["label"],
-        "title": meta["title"],
-        "units": meta.get("units"),
-        "frequency": meta.get("frequency"),
+        "series_id": s.id,
+        "label": s.label,
+        "title": s.title,
+        "units": s.units,
+        "frequency": s.frequency,
         "requested_date": requested.isoformat(),
-        "date": str(found["date"]),
-        "fallback": str(found["date"]) != requested.isoformat(),
-        "value": float(found["value"]),
-        "realtime_start": rs.isoformat(),
-        "readable_from_jst": readable_from(rs).replace(tzinfo=JST).isoformat(),
-        "first_realtime_start": str(first),
-        "versions": int(versions),
-        "note": "date 以前で値のある最後の観測の、見える最新の版。" + MACRO_NOTE
+        "date": found.date.isoformat(),
+        "fallback": found.date != requested,
+        "value": float(latest.value),
+        "release": latest.release,
+        "readable_from_jst": latest.readable_from.replace(tzinfo=JST).isoformat(),
+        "first_release": first.release,
+        "first_value": first.value,
+        "versions": len(found.versions),
+        **({"mom": latest.mom, "yoy": latest.yoy} if s.source == "jmtba" else {}),
+        "note": "date 以前で値のある最後の観測の、見える最新の版。first_* は見える最初の版。" + MACRO_NOTE
         + "versions は値の変わった版の数（初出を含む）。",
     }
     return json.dumps(body, ensure_ascii=False, indent=2)
@@ -3375,8 +3357,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_list": (
         (
-            "FRED のマクロ指標（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）の一覧を TSV で。"
-            "series_id・名前・頻度・単位・最初と最後の観測日・最後の値。"
+            "マクロ指標の一覧を TSV で。FRED（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）と、"
+            "日本工作機械工業会の工作機械受注（jmtba.*。総額・内需・外需の速報と確報、内需の業種別・外需の国と地域別・販売額・受注残高の確報）。"
+            "series_id・名前・分類・頻度・単位・最初と最後の観測日・最後の値。"
             "as_of を渡すと、その時刻に見えた版だけで数える。読み取り専用。"
         ),
         {"type": "object", "properties": {"as_of": AS_OF_ARG}},
@@ -3384,15 +3367,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_series": (
         (
-            "FRED のマクロ指標の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。"
-            "値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。realtime_start はその版が出た米国の日付。"
-            "as_of を渡すと、その時刻に見えた版だけ（版の米国の日付の翌日 23:59:59 JST から見える）。as_of が無ければ最新の版。"
+            "マクロ指標（FRED・工作機械受注）の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。"
+            "値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。"
+            "release は版の名前（FRED はその版が出た米国の日付、工作機械受注は 速報 / 確報）。工作機械受注は印字の前月比・前年同月比も返す。"
+            "as_of を渡すと、その時刻に見えた版だけ（FRED は版の米国の日付の翌日 23:59:59 JST、工作機械受注は掲示の予定時刻から）。as_of が無ければ最新の版。"
             "interval は day / week / month（週・月の最後の観測）。lines は 1-500。series_id は macro_list。読み取り専用。"
         ),
         {
             "type": "object",
             "properties": {
-                "series_id": {"type": "string", "description": "FRED series id from macro_list, e.g. DGS10, CPIAUCSL"},
+                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total"},
                 "from": {"type": "string", "description": "observation date YYYY-MM-DD inclusive"},
                 "to": {"type": "string", "description": "observation date YYYY-MM-DD inclusive"},
                 "interval": {"type": "string", "enum": ["day", "week", "month"], "description": "default day"},
@@ -3405,15 +3389,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_value": (
         (
-            "FRED のマクロ指標の、指定日以前で値のある最後の観測を JSON で。"
-            "その版の realtime_start（出た米国の日付）・初出の日付・改定の回数も返す。"
-            "as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01）。"
+            "マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。"
+            "その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値・版の数も返す。"
+            "as_of を渡すと、その時刻に見えた版だけ。"
+            "月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。"
             "series_id は macro_list。読み取り専用。"
         ),
         {
             "type": "object",
             "properties": {
-                "series_id": {"type": "string", "description": "FRED series id from macro_list, e.g. DGS10, CPIAUCSL"},
+                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total"},
                 "date": {"type": "string", "description": "observation date YYYY-MM-DD. Uses the last observation on or before it."},
                 "as_of": AS_OF_ARG,
             },

@@ -454,7 +454,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 
 `mcp/log_mcp.py` `tool_macro_list`
 
-FRED のマクロ指標（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）の一覧を TSV で。series_id・名前・頻度・単位・最初と最後の観測日・最後の値。as_of を渡すと、その時刻に見えた版だけで数える。読み取り専用。
+マクロ指標の一覧を TSV で。FRED（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）と、日本工作機械工業会の工作機械受注（jmtba.*。総額・内需・外需の速報と確報、内需の業種別・外需の国と地域別・販売額・受注残高の確報）。series_id・名前・分類・頻度・単位・最初と最後の観測日・最後の値。as_of を渡すと、その時刻に見えた版だけで数える。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -464,11 +464,11 @@ FRED のマクロ指標（米金利・VIX・原油・銅・米 CPI・雇用・�
 
 `mcp/log_mcp.py` `tool_macro_series`
 
-FRED のマクロ指標の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。realtime_start はその版が出た米国の日付。as_of を渡すと、その時刻に見えた版だけ（版の米国の日付の翌日 23:59:59 JST から見える）。as_of が無ければ最新の版。interval は day / week / month（週・月の最後の観測）。lines は 1-500。series_id は macro_list。読み取り専用。
+マクロ指標（FRED・工作機械受注）の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。release は版の名前（FRED はその版が出た米国の日付、工作機械受注は 速報 / 確報）。工作機械受注は印字の前月比・前年同月比も返す。as_of を渡すと、その時刻に見えた版だけ（FRED は版の米国の日付の翌日 23:59:59 JST、工作機械受注は掲示の予定時刻から）。as_of が無ければ最新の版。interval は day / week / month（週・月の最後の観測）。lines は 1-500。series_id は macro_list。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `series_id` | はい | string | FRED series id from macro_list, e.g. DGS10, CPIAUCSL |
+| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total |
 | `from` | はい | string | observation date YYYY-MM-DD inclusive |
 | `to` | はい | string | observation date YYYY-MM-DD inclusive |
 | `interval` |  | day / week / month | default day |
@@ -479,11 +479,11 @@ FRED のマクロ指標の期間の値を TSV で。先頭に始め・終わり�
 
 `mcp/log_mcp.py` `tool_macro_value`
 
-FRED のマクロ指標の、指定日以前で値のある最後の観測を JSON で。その版の realtime_start（出た米国の日付）・初出の日付・改定の回数も返す。as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01）。series_id は macro_list。読み取り専用。
+マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値・版の数も返す。as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。series_id は macro_list。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `series_id` | はい | string | FRED series id from macro_list, e.g. DGS10, CPIAUCSL |
+| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total |
 | `date` | はい | string | observation date YYYY-MM-DD. Uses the last observation on or before it. |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 

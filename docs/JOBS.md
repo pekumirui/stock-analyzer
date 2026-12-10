@@ -16,7 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `edinet`, `tanshin`, `timely`, `fred`, `fx_rates`, `backup_data`, `backup_db`, `vps_packages_r2` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `edinet`, `tanshin`, `timely`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -87,6 +87,7 @@ gantt
   vps_packages_r2 :milestone, 06:40, 0m
   fx_rates :milestone, 08:00, 0m
   fred :milestone, 08:10, 0m
+  jmtba :milestone, 16:25, 0m
 ```
 
 ## cron のジョブ
@@ -134,6 +135,7 @@ gantt
 | `corpus/timely` | 共通・運用 | 毎日 00:30 | `7` |
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
+| `jmtba` | 共通・運用 | 毎日 16:25 |  |
 | `ops/backup_data` | 共通・運用 | 毎日 03:30 |  |
 | `ops/backup_db` | 共通・運用 | 毎日 05:00 |  |
 | `ops/vps_packages_r2` | 共通・運用 | 毎日 06:40 |  |
