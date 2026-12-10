@@ -67,6 +67,7 @@ _UNIT_SUFFIX = (
     r"|千円|百万円|億円|円|倍|日|回)"
 )
 _NUM_TOKEN_RE = re.compile(r"^([▲△\-−+±]?)([0-9][0-9,]*(?:\.[0-9]+)?)" + _UNIT_SUFFIX + "?$")
+_PAREN_TOKEN_RE = re.compile(r"^([^()]+)\(([^()]+)\)$")
 _NEGATIVE_SIGNS = frozenset("▲△-−")
 _SIGN_TOKENS = frozenset("▲△-−+")
 _UNIT_TOKEN_RE = re.compile("^" + _UNIT_SUFFIX + "$")
@@ -113,7 +114,7 @@ def _unwrap_other_metric_parens(token: str) -> str:
     return token
 
 
-def parse_number(token: str) -> tuple[bool, float | None]:
+def _parse_plain(token: str) -> tuple[bool, float | None]:
     t = token.strip()
     if t in _BLANK_TOKENS:
         return True, None
@@ -125,6 +126,30 @@ def parse_number(token: str) -> tuple[bool, float | None]:
     if m.group(1) == "±":
         return value == 0, 0.0 if value == 0 else None
     return True, (-value if m.group(1) in _NEGATIVE_SIGNS else value)
+
+
+def _with_paren(token: str) -> tuple[float | None, float] | None:
+    m = _PAREN_TOKEN_RE.match(token.strip())
+    if m is None:
+        return None
+    ok, main = _parse_plain(m.group(1))
+    inner = _parse_plain(m.group(2))[1]
+    if not ok or inner is None:
+        return None
+    return main, inner
+
+
+def parse_number(token: str) -> tuple[bool, float | None]:
+    ok, value = _parse_plain(token)
+    if ok:
+        return ok, value
+    pair = _with_paren(token)
+    return (False, None) if pair is None else (True, pair[0])
+
+
+def paren_number(token: str) -> float | None:
+    pair = _with_paren(token)
+    return None if pair is None else pair[1]
 
 
 def _merge(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
@@ -241,13 +266,21 @@ def _header_columns(line: Line) -> list[Column] | None:
     return cols
 
 
-def _align(columns: Sequence[tuple[float, float]], cells: Sequence[Tok]) -> dict[int, float | None] | None:
+def _inner_of(token: str) -> tuple[bool, float | None]:
+    return True, paren_number(token)
+
+
+def _align(
+    columns: Sequence[tuple[float, float]],
+    cells: Sequence[Tok],
+    parse: Callable[[str], tuple[bool, float | None]] = parse_number,
+) -> dict[int, float | None] | None:
     k, n = len(cells), len(columns)
     if k == 0 or k > n:
         return None
     values: list[float | None] = []
     for t in cells:
-        ok, value = parse_number(t.text)
+        ok, value = parse(t.text)
         if not ok:
             return None
         values.append(value)
@@ -341,6 +374,10 @@ def _row_grid(ordinal: int, header: list[Column], band: Sequence[Line], body: Se
             continue
         labels.append(label)
         rows.append(assigned)
+        inner = _align(columns, cells, _inner_of)
+        if inner and any(v is not None for v in inner.values()):
+            labels.append(label + "()")
+            rows.append(inner)
     if not labels:
         return None
     return Grid(
@@ -359,6 +396,7 @@ def _col_grid(ordinal: int, run: Sequence[tuple[str, list[Tok]]]) -> Grid | None
     years: list[int | None] = []
     labels: list[str] = []
     per_slot: list[dict[int, float | None]] = []
+    per_slot_inner: list[dict[int, float | None]] = []
     for label, cells in run:
         assigned = _align(columns, cells)
         if assigned is None:
@@ -367,13 +405,15 @@ def _col_grid(ordinal: int, run: Sequence[tuple[str, list[Tok]]]) -> Grid | None
         years.append(_year_of(label))
         labels.append(mask(label))
         per_slot.append(assigned)
+        per_slot_inner.append(_align(columns, cells, _inner_of) or {})
     if sum(1 for m in slots if m is not None) < MIN_HEADER_MONTHS:
         return None
     series = []
     for ci in range(len(columns)):
-        cells = {si: row[ci] for si, row in enumerate(per_slot) if ci in row}
-        if any(v is not None for v in cells.values()):
-            series.append(Series(f"col{ci}", (f"col{ci}", 0), cells))
+        for name, table in ((f"col{ci}", per_slot), (f"col{ci}()", per_slot_inner)):
+            cells = {si: row[ci] for si, row in enumerate(table) if ci in row}
+            if any(v is not None for v in cells.values()):
+                series.append(Series(name, (name, 0), cells))
     return Grid(
         ordinal=ordinal,
         slots=slots,

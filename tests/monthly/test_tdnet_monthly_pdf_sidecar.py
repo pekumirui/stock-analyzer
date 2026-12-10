@@ -320,6 +320,43 @@ def test_transposed_grid() -> None:
         _fail(f"transposed cells {cells}")
 
 
+def test_paren_number_is_a_second_series() -> None:
+    text = "\n".join([
+        _row("", ["4月", "5月", "6月", "上半期平均"], width=10),
+        _row("稼働店舗数", ["319(166)", "320（167）", "321(168)", "－"], width=10),
+        _row("店舗数(前年店舗数)", ["64(67)", "63(67)", "▲2(▲1)"], width=10),
+    ]) + "\n"
+    g = _grids(text)[0]
+    got = {s.label: sc._series_cells(g, s, date(2026, 7, 3)) for s in g.series}
+    want = {
+        "稼働店舗数": {(2026, 4): 319, (2026, 5): 320, (2026, 6): 321},
+        "稼働店舗数()": {(2026, 4): 166, (2026, 5): 167, (2026, 6): 168},
+        "店舗数(前年店舗数)": {(2026, 4): 64, (2026, 5): 63, (2026, 6): -2},
+        "店舗数(前年店舗数)()": {(2026, 4): 67, (2026, 5): 67, (2026, 6): -1},
+    }
+    if got != want:
+        _fail(f"a number with a number in parens is read as the main number and a () series: {got}")
+    rows = [("428A0", 2026, el, m, v) for el, s in (("店舗数", "稼働店舗数"), ("FC 店舗数", "稼働店舗数()"))
+            for (_y, m), v in want[s].items()]
+    rules = {r.element: r.key for r in sc.learn([g], date(2026, 7, 3), (2026, 6), _db(rows)).rules}
+    if rules != {"店舗数": ("稼働店舗数", 0), "FC 店舗数": ("稼働店舗数()", 0)}:
+        _fail(f"the DB element may hold either number: {rules}")
+
+
+def test_paren_number_in_transposed_grid() -> None:
+    text = (
+        "        3月   111.3   3   0   237(4)\n"
+        "        4月   116.9   3   0   240(4)\n"
+        "        5月   123.7   5(1)   0   255(5)\n"
+    )
+    g = _grids(text)[0]
+    got = {s.label: sc._series_cells(g, s, date(2026, 6, 7)) for s in g.series}
+    if got.get("col1") != {(2026, 3): 3, (2026, 4): 3, (2026, 5): 5} or got.get("col1()") != {(2026, 5): 1}:
+        _fail(f"store openings with FC openings in parens: {got}")
+    if got.get("col3") != {(2026, 3): 237, (2026, 4): 240, (2026, 5): 255} or len(got) != 6:
+        _fail(f"store count with FC stores in parens: {got}")
+
+
 def test_learn_apply_payload() -> None:
     db = _db(_db_rows())
     template = sc.learn(_grids(PREV), date(2026, 7, 6), (2026, 6), db, source=PREV_NAME)
@@ -901,6 +938,8 @@ def main_tests() -> None:
     test_lines_from_tsv_merges_split_month()
     test_lines_from_tsv_merges_split_sign()
     test_transposed_grid()
+    test_paren_number_is_a_second_series()
+    test_paren_number_in_transposed_grid()
     test_learn_apply_payload()
     test_format_change_is_manual()
     test_new_row_is_manual()
