@@ -29,8 +29,10 @@ end
 """
 
 
-def _type0_pdf(codes: str, cmap: bytes = _GOOGLE_SLIDES_TOUNICODE) -> bytes:
+def _type0_pdf(codes: str, cmap: bytes = _GOOGLE_SLIDES_TOUNICODE, *, broken_checksum: bool = False) -> bytes:
     tounicode = zlib.compress(cmap)
+    if broken_checksum:
+        tounicode = tounicode[:-1] + bytes([tounicode[-1] ^ 0xFF])
     content = f"BT /F1 14 Tf 40 480 Td <{codes}> Tj ET".encode()
     objs = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -74,6 +76,15 @@ def test_cid_whose_garbled_char_is_also_a_real_mapping_is_left_alone() -> None:
     pages, _meta = bi.extract_pages(_type0_pdf("4eba 0010", cmap))
 
     assert pages[0].text == "人人"
+
+
+def test_unreadable_tounicode_leaves_pdfium_text_as_is() -> None:
+    odd_hex = _GOOGLE_SLIDES_TOUNICODE.replace(b"<35ff> <3600> <96c6>", b"<35ff> <3600> <96c>")
+    huge = _GOOGLE_SLIDES_TOUNICODE.replace(b"<35ff> <3600> <96c6>", b"<35ff> <ffffffff> <96c6>")
+
+    assert bi.extract_pages(_type0_pdf("0020 0010", broken_checksum=True))[0][0].text == "募人"
+    assert bi.extract_pages(_type0_pdf("0020 35e0", odd_hex))[0][0].text == "募障"
+    assert bi.extract_pages(_type0_pdf("0020 35e0", huge))[0][0].text == "募障"
 
 
 def test_garbled_words_are_searchable_and_radical_queries_match(tmp_path: Path) -> None:

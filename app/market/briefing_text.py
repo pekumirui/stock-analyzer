@@ -17,6 +17,7 @@ _BFCHAR = re.compile(rb"beginbfchar(.*?)endbfchar", re.S)
 _RANGE = re.compile(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[^\]]*\])")
 _PAIR = re.compile(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>")
 _HEX = re.compile(rb"<([0-9A-Fa-f]*)>")
+_CID_LIMIT = 0xFFFF
 
 
 def _cmaps(pdf_bytes: bytes) -> list[bytes]:
@@ -31,7 +32,10 @@ def _cmaps(pdf_bytes: bytes) -> list[bytes]:
         if b"begincmap" not in head:
             continue
         body = pdf_bytes[start:pdf_bytes.find(b"endstream", start)]
-        out.append(zlib.decompressobj().decompress(body) if inflated else body)
+        try:
+            out.append(zlib.decompressobj().decompress(body) if inflated else body)
+        except zlib.error:
+            continue
     return out
 
 
@@ -46,29 +50,43 @@ def _shifted(hex_: bytes, by: int) -> str:
     return bytes(raw).decode("utf-16-be", "replace")
 
 
+def _range_texts(lo: int, hi: int, dst: bytes) -> list[str]:
+    dsts = _HEX.findall(dst) if dst.startswith(b"[") else None
+    last = min(hi, _CID_LIMIT, lo + len(dsts) - 1) if dsts is not None else min(hi, _CID_LIMIT)
+    return [
+        _utf16(dsts[c - lo]) if dsts is not None else _shifted(dst[1:-1], c - lo)
+        for c in range(lo, last + 1)
+    ]
+
+
 def dropped_range_fixes(pdf_bytes: bytes) -> dict[int, str]:
     found: dict[int, set[str]] = {}
     kept: set[str] = set()
     for cmap in _cmaps(pdf_bytes):
         for block in _BFRANGE.findall(cmap):
             entries = []
+            block_dropped = False
             for lo_hex, hi_hex, dst in _RANGE.findall(block):
                 lo, hi = int(lo_hex, 16), int(hi_hex, 16)
-                dsts = _HEX.findall(dst) if dst.startswith(b"[") else None
-                entries.append((lo, hi, lo & ~0xFF | hi & 0xFF, [
-                    _utf16(dsts[c - lo]) if dsts is not None else _shifted(dst[1:-1], c - lo)
-                    for c in range(lo, hi + 1)
-                    if dsts is None or c - lo < len(dsts)
-                ]))
-            block_dropped = any(lo > read_hi for lo, _hi, read_hi, _texts in entries)
-            for lo, _hi, read_hi, texts in entries:
+                read_hi = lo & ~0xFF | hi & 0xFF
+                if lo > read_hi or read_hi > _CID_LIMIT:
+                    block_dropped = True
+                try:
+                    entries.append((lo, read_hi, _range_texts(lo, hi, dst)))
+                except ValueError:
+                    continue
+            for lo, read_hi, texts in entries:
                 for c, t in zip(range(lo, lo + len(texts)), texts):
                     if block_dropped or c > read_hi:
                         found.setdefault(c, set()).add(t)
                     else:
                         kept.add(t)
         for block in _BFCHAR.findall(cmap):
-            kept.update(_utf16(dst) for _src, dst in _PAIR.findall(block))
+            for _src, dst in _PAIR.findall(block):
+                try:
+                    kept.add(_utf16(dst))
+                except ValueError:
+                    continue
     return {
         c: next(iter(ts))
         for c, ts in found.items()
