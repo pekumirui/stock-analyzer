@@ -173,6 +173,7 @@ flowchart LR
 | 引数 | 場所 | 型 | 必須 | 既定 |
 |---|---|---|---|---|
 | `code` | path | string | ○ |  |
+| `as_of` | query | string |  |  |
 
 ### GET /api/stock/{code}/decks/search
 
@@ -189,6 +190,7 @@ flowchart LR
 |---|---|---|---|---|
 | `code` | path | string | ○ |  |
 | `key` | path | string | ○ |  |
+| `as_of` | query | string |  |  |
 
 ### GET /api/stock/{code}/decks/{key}/pages/{page}
 
@@ -219,6 +221,7 @@ flowchart LR
 | 引数 | 場所 | 型 | 必須 | 既定 |
 |---|---|---|---|---|
 | `code` | path | string | ○ |  |
+| `as_of` | query | string |  |  |
 
 ### GET /api/stock/{code}/financials
 

@@ -15,6 +15,13 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - `forecast_revision` は、同じ年度の直前の予想から `±0.1%` 以上動いたときだけ `up`・`down` を返す。
 - `GET /api/earnings/detail/{code}` の `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`、オフセット無しは JST、日付だけは 0:00）を渡すと、その時刻までに読めた開示と XBRL だけで組んだ応答を返す（KAB-732）。読めた時刻の規則は `app/point_in_time.py`（時刻の無い開示はその日の 23:59:59 から読める）。まだ読めない `disclosure_no` は、無い番号と同じく最新の開示に落ちる。形が違えば、月次・財務 3 表・セグメントの `as_of` と同じ `400 INVALID_PARAM`（`app/api/monthly/_common.py` の `_parse_as_of`）。`as_of` が無いか空なら応答は前と同じ。
 
+## 短信・開示と説明資料（`as_of`）
+
+- `GET /api/stock/{code}/filings`・`/api/stock/filings/{filing_id}/documents/{seq}`・`/api/stock/pdf/{disclosure_no}`・`/api/stock/{code}/decks`・`/api/stock/{code}/decks/{key}` は `as_of` を受け取り、その時刻までに読めた書類だけを返す（KAB-768）。読める時刻は、短信 ZIP が `xbrl_filings.submitted_at`、PDF が `disclosed_date` + `disclosed_time`、説明資料が `visible_at`（無ければ `pubdate`）。規則は `app/point_in_time.py`（時刻の無い書類はその日の 23:59:59 から読める）。
+- 一覧は `as_of` で絞ってから件数の上限（`FILINGS_LIMIT`・`DECKS_LIMIT`）を掛ける。`/decks/search` も同じ絞り方（`stock_decks.py` の `_documents`）を使う。
+- 本文の 3 つは、`as_of` より後の書類を無い id と同じ `404 NOT_FOUND`・同じ文面で断る。
+- 形の違う `as_of` は `400 INVALID_PARAM`（`_parse_as_of`。`/decks/search` だけは前から `bi.format_as_of` の文面）。`as_of` が無いか空なら応答は前と同じ。
+
 ## 財務 3 表
 
 - 主要項目だけの表である。会社独自の要素と、対応の付かない PDF の行は足さない（`BS` は「その他」に入る）。
