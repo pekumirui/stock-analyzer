@@ -99,7 +99,7 @@ def collect(ledger: sqlite3.Connection, stock: sqlite3.Connection) -> list[dict]
 
 
 def report(targets: list[dict]) -> str:
-    lines = [f"決算 {len(targets)} 件（両条件そろったもの）。値は実績の売上高に対する %（ポイント）",
+    lines = [f"決算 {sum(bool(t['shift']) for t in targets)} 件（両条件そろったもの）。値は実績の売上高に対する %（ポイント）",
              "", "| 項目 | 決算数 | 予想差の中央値 | 95% の幅 | 予想差と 20 日超過リターンの順位相関 | 95% の幅 "
              "| |誤差| の差の中央値（負なら株価ありが良い） | 95% の幅 |", "|---|---|---|---|---|---|---|---|"]
     for m in METRICS:
