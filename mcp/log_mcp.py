@@ -2496,7 +2496,7 @@ def tool_earnings_detail(args: dict[str, Any]) -> str:
 
 def tool_earnings_docs(args: dict[str, Any]) -> str:
     get_json, _ = _earnings_get()
-    return earnings_tools.tool_earnings_docs(get_json, parse_code(args.get("code")))
+    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")))
 
 
 def tool_earnings_doc_read(args: dict[str, Any]) -> str:
@@ -3127,10 +3127,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。"
             "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
+            "as_of を渡すとその時刻までに出た書類だけ。"
         ),
         {
             "type": "object",
-            "properties": {"code": {"type": "string"}},
+            "properties": {"code": {"type": "string"}, "as_of": AS_OF_ARG},
             "required": ["code"],
         },
         tool_earnings_docs,
@@ -3139,6 +3140,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、"
             "deck は説明資料の目次（ページごとの見出し・文字数・抜粋）。ページの本文と画像は briefing_page。"
+            "as_of を渡すと、その時刻より後の書類は無い id と同じエラー。"
         ),
         {
             "type": "object",
@@ -3149,6 +3151,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "seq": {"type": "integer", "description": "filing の seq（既定 1）"},
                 "offset": {"type": "integer", "description": "文字位置、既定 0"},
                 "length": {"type": "integer", "description": f"文字数 1000-{earnings_tools.MAX_DOC_LENGTH}、既定 {earnings_tools.DEFAULT_DOC_LENGTH}"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["code", "kind", "id"],
         },

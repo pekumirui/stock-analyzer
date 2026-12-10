@@ -286,17 +286,18 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 
 `mcp/log_mcp.py` `tool_earnings_docs`
 
-1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。
+1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。as_of を渡すとその時刻までに出た書類だけ。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## earnings_doc_read
 
 `mcp/log_mcp.py` `tool_earnings_doc_read`
 
-earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、deck は説明資料の目次（ページごとの見出し・文字数・抜粋）。ページの本文と画像は briefing_page。
+earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、deck は説明資料の目次（ページごとの見出し・文字数・抜粋）。ページの本文と画像は briefing_page。as_of を渡すと、その時刻より後の書類は無い id と同じエラー。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -306,6 +307,7 @@ earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は 
 | `seq` |  | integer | filing の seq（既定 1） |
 | `offset` |  | integer | 文字位置、既定 0 |
 | `length` |  | integer | 文字数 1000-{earnings_tools.MAX_DOC_LENGTH}、既定 {earnings_tools.DEFAULT_DOC_LENGTH} |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## stock_overview
 

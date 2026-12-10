@@ -42,6 +42,8 @@ POLICIES: dict[str, ArgPolicy] = {
     "segments": ArgPolicy("financials", ("code",), ("period_end", "years")),
     "earnings_detail": ArgPolicy("financials", ("code",), ("disclosure_no", "years")),
     "share_actions": ArgPolicy("financials", ("code",)),
+    "earnings_docs": ArgPolicy("corpus", ("code",)),
+    "earnings_doc_read": ArgPolicy("corpus", ("id",), ("kind", "seq", "offset")),
     "monthly_list": ArgPolicy("monthly"),
     "monthly_get": ArgPolicy("monthly", ("code",), ("year",)),
     "fx_rate": ArgPolicy("other", ("pair", "base"), ("date",), dates=("date",)),
@@ -154,8 +156,8 @@ def route_in_process(m: ModuleType) -> None:
             raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
         return json.loads(text)
 
-    def get_text(path: str, timeout: int) -> str:
-        status, text = fetch(path, None)
+    def get_text(path: str, params: dict[str, Any] | None, timeout: int) -> str:
+        status, text = fetch(path, params)
         if status >= 400:
             raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
         return text
