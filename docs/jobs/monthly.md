@@ -28,7 +28,7 @@
 | API・MCP が `publication` を付けない | `unknown` / `unspecified` |
 | `PUT` の値・文書で新しい月ができる | `unknown` / `manual` |
 
-1 回の投入で複数の月が初めて値を持つときは、いちばん新しい月だけにその資料の日付を付ける。それより前の月は `unknown` / `carried_history` にする。後の資料が古い月を載せているだけでは、その古い月の日付にしない。
+1 回の投入で複数の月が初めて値を持つときは、いちばん新しい月だけに、今取り込んでいる資料の日付を付ける。それより前の月は、同じディレクトリの別の PDF が題名（題名に無ければ本文）でその月だと分かり、隣に `.pdf.meta.json` があるとき、その PDF のファイル名の `YYYYMMDD` と `pdf_id` を `exact` / `tdnet` にする。時刻は `pubdate` がその日と一致するときだけ付ける。該当する PDF が無い月は `unknown` / `carried_history` にする。今取り込んでいる資料の日付は前の月に付けない。題名からも本文からも月が読めず、45 日で推定しただけの PDF は使わない。
 
 過去分は `python tools/monthly/backfill_publications.py` が dry-run で数える。`--write` で `monthly_publications` に書く。本番の DB には向けない。`monthly_element_sources.first_seen_at` は見ない。
 
