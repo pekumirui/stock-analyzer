@@ -31,8 +31,9 @@ def _pdf(pages: list[dict], outline: list[tuple[str, int]] | None = None) -> byt
             me = first + i
             links = (f" /Prev {me - 1} 0 R" if i else "") + (f" /Next {me + 1} 0 R" if i < len(outline) - 1 else "")
             hexed = (b"\xfe\xff" + title.encode("utf-16-be")).hex()
+            target = f"{kids[page]} 0 R" if page < len(kids) else str(page)
             items.append(
-                f"<< /Title <{hexed}> /Parent {first - 1} 0 R /Dest [{kids[page]} 0 R /Fit]{links} >>".encode()
+                f"<< /Title <{hexed}> /Parent {first - 1} 0 R /Dest [{target} /Fit]{links} >>".encode()
             )
         objs.append(f"<< /Type /Outlines /First {first} 0 R /Last {first + len(items) - 1} 0 R /Count {len(items)} >>".encode())
         objs.extend(items)
@@ -95,3 +96,10 @@ def test_slide_bookmarks_name_the_page_unless_they_are_only_numbers() -> None:
     pages = [{"texts": [("Cover", 22, 40, 410), *_BODY]}, {"texts": [("Drawn Title", 22, 40, 410), *_BODY]}]
 
     assert _headings(pages, [("スライド 1: 決算ハイライト", 0), ("スライド 2", 1)]) == ["決算ハイライト", "Drawn Title"]
+
+
+def test_bookmarks_pointing_outside_the_document_do_not_count_toward_coverage() -> None:
+    pages = [{"texts": [("Drawn One", 22, 40, 410), *_BODY]}, {"texts": [("Drawn Two", 22, 40, 410), *_BODY]}]
+    outline = [("スライド 1: 決算ハイライト", 0), ("スライド 9: 範囲外", 5), ("スライド 10: 範囲外", 6)]
+
+    assert _headings(pages, outline) == ["Drawn One", "Drawn Two"]

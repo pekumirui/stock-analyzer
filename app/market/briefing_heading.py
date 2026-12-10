@@ -40,7 +40,7 @@ def bookmark_titles(doc) -> dict[int, str]:
     for bookmark in doc.get_toc():
         dest = bookmark.get_dest()
         index = dest.get_index() if dest is not None else None
-        if index is None or index in marked:
+        if index is None or not 0 <= index < len(doc) or index in marked:
             continue
         marked.add(index)
         text = _SLIDE_NUMBER.sub("", norm_text(bookmark.get_title())).strip()
