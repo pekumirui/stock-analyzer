@@ -7,6 +7,27 @@
 - 引数は schema の `properties` の直下だけ。入れ子のフィールドは引数の説明に残る
 - 説明の `{式}` はソースの f-string で、実行時に埋まる部分
 
+## 分類
+
+initialize の `instructions` に出す目次。`mcp/log_mcp.py` の `GUIDE_RULES` と `TOOL_GROUPS` から `instructions()` が作る。入口の文は、出さないツールの名前を含む文ごと落とす。決算予想の pit MCP は自分のツールだけに絞り、`as_of` を含む行を落として先頭に締切の一文を置く。
+
+- 個人用の日本株分析 stock-analyzer の MCP。下は分類ごとのツールと入口で、引数と返す形は各ツールの説明にある。
+- code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。
+- as_of（YYYY-MM-DD か YYYY-MM-DDTHH:MM、時差が無ければ JST、日付だけは 0:00）を受けるツールは、その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。
+- monthly_ingest の as_of は暦年の割当で、締切ではない。
+- 本番の月次表に書くのは monthly_ingest など「月次を書く」の分類だけで、ほかは読み取り専用。
+
+| 分類 | 入口 | ツール |
+|---|---|---|
+| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧、本文は earnings_doc_read。文章を語で探すなら corpus_search、章の全文は corpus_read。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `share_actions`, `earnings_docs`, `earnings_doc_read`, `corpus_search`, `corpus_read` |
+| 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
+| 市場 | 決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。 | `earnings_day`, `market_context` |
+| マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
+| 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
+| 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
+| DB とファイル | stock.db を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
+| 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
+
 ## 一覧
 
 | ツール | 登録 | 関数 | 必須の引数 |

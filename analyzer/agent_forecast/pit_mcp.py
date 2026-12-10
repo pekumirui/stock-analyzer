@@ -22,6 +22,7 @@ from app.point_in_time import JST, parse_as_of  # noqa: E402
 import forecast_db  # noqa: E402
 
 SERVER_NAME = "stock-analyzer-pit"
+DEADLINE = "締切は起動時に決まっていて、締切より後の情報は返らない。"
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,11 @@ def tools(m: ModuleType) -> list[dict[str, Any]]:
         props = {k: v for k, v in schema.get("properties", {}).items() if k != "as_of"}
         out.append({"name": name, "description": _description(desc), "inputSchema": {**schema, "properties": props}})
     return out
+
+
+def instructions(m: ModuleType) -> str:
+    lines = m.instructions(set(POLICIES)).splitlines()
+    return "\n".join([DEADLINE, *(line for line in lines if "as_of" not in line)])
 
 
 def _clamp_day(raw: Any, last: date) -> Any:
@@ -126,7 +132,8 @@ class Locked:
             wanted = str(params.get("protocolVersion") or "")
             version = wanted if wanted in self.m.PROTOCOL_VERSIONS else self.m.PROTOCOL_VERSIONS[1]
             result: Any = {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
-                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION}}
+                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION},
+                           "instructions": instructions(self.m)}
         elif method == "ping":
             result = {}
         elif method == "tools/list":

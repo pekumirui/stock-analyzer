@@ -48,6 +48,29 @@ def test_call_tool_redacts_query_token() -> None:
         m.TOOLS["fs_list"] = orig
 
 
+def _tool_names(text: str) -> set[str]:
+    return set(re.findall(r"[a-z][a-z0-9_]*", text)) & m.TOOLS.keys()
+
+
+def test_every_tool_is_in_exactly_one_group() -> None:
+    listed = [name for _, _, names in m.TOOL_GROUPS for name in names]
+    assert sorted(listed) == sorted(m.TOOLS)
+
+
+def test_initialize_instructions_name_every_tool() -> None:
+    reply = m.handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+    text = reply["result"]["instructions"]
+    assert _tool_names(text) == set(m.TOOLS)
+    assert "as_of" in text
+
+
+def test_instructions_drop_groups_and_sentences_naming_tools_not_shown() -> None:
+    text = m.instructions({"fx_rate", "monthly_get"})
+    assert _tool_names(text) == {"fx_rate", "monthly_get"}
+    assert "## マクロと為替" in text and "## 月次を読む" in text
+    assert "## 月次を書く" not in text and "## 運用" not in text
+
+
 def test_main_disables_access_log() -> None:
     from unittest.mock import patch
 
