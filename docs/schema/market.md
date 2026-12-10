@@ -373,6 +373,7 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `pdf_created_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | PDF の CreationDate（JST） |
 | `next_scheduled_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | この号に書かれた次の号の掲示予定。「15時以降」は 15:00、日だけなら 23:59:59、「下旬」は月末の 23:59:59 |
 | `first_seen_at` | DATETIME（`JstDateTime`） |  |  |  |  | この号を初めて取り込んだ時刻。取り直しても変えない |
+| `uploaded_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | この号の PDF がサイトに上がった時刻（HTTP の Last-Modified を JST に）。初めて分かった値を変えない |
 
 ### jmtba_values
 

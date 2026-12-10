@@ -970,6 +970,9 @@ class JmtbaRelease(Base):
         comment="この号に書かれた次の号の掲示予定。「15時以降」は 15:00、日だけなら 23:59:59、「下旬」は月末の 23:59:59",
     )
     first_seen_at = Column(JstDateTime, nullable=False, comment="この号を初めて取り込んだ時刻。取り直しても変えない")
+    uploaded_at = Column(
+        JstDateTime, comment="この号の PDF がサイトに上がった時刻（HTTP の Last-Modified を JST に）。初めて分かった値を変えない",
+    )
 
 
 class JmtbaValue(Base):

@@ -9,7 +9,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import delete, select
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, insert, select
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "mcp"))
@@ -18,7 +19,9 @@ os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 import log_mcp as m
 
 from app import jmtba
+from app.api import stats as stats_api
 from app.db import SessionLocal
+from app.main import app
 from app.models import JmtbaRelease, JmtbaValue
 from jobs import jmtba as jmtba_job
 
@@ -127,22 +130,30 @@ def test_pdfinfo_creation_date_is_read_in_jst() -> None:
 
 SEEN = datetime(2026, 12, 10, 16, 20)
 AT3 = datetime(2026, 11, 11, 15, 0)
+UP = datetime(2026, 11, 10, 11, 10)
+BULK = datetime(2024, 6, 12, 10, 0)
 
 
-@pytest.mark.parametrize(("created", "scheduled", "seen", "expected"), [
-    (datetime(2026, 11, 10, 11, 6), AT3, SEEN, AT3),
-    (datetime(2026, 11, 11, 15, 0), AT3, SEEN, AT3),
-    (datetime(2026, 11, 11, 15, 30), AT3, SEEN, datetime(2026, 11, 11, 23, 59, 59)),
-    (datetime(2026, 11, 20, 9, 0), AT3, SEEN, datetime(2026, 11, 20, 23, 59, 59)),
-    (None, AT3, SEEN, AT3),
-    (datetime(2026, 11, 10, 11, 6), None, SEEN, SEEN),
-    (datetime(2026, 11, 10, 11, 6), AT3, datetime(2026, 11, 10, 17, 0), datetime(2026, 11, 10, 17, 0)),
+@pytest.mark.parametrize(("created", "scheduled", "seen", "uploaded", "expected"), [
+    (datetime(2026, 11, 10, 11, 6), AT3, SEEN, None, AT3),
+    (datetime(2026, 11, 11, 15, 0), AT3, SEEN, None, AT3),
+    (datetime(2026, 11, 11, 15, 30), AT3, SEEN, None, datetime(2026, 11, 11, 23, 59, 59)),
+    (datetime(2026, 11, 20, 9, 0), AT3, SEEN, None, datetime(2026, 11, 20, 23, 59, 59)),
+    (None, AT3, SEEN, None, AT3),
+    (datetime(2026, 11, 10, 11, 6), None, SEEN, None, SEEN),
+    (datetime(2026, 11, 10, 11, 6), AT3, datetime(2026, 11, 10, 17, 0), None, datetime(2026, 11, 10, 17, 0)),
+    (datetime(2026, 11, 10, 11, 6), None, SEEN, UP, datetime(2026, 11, 10, 23, 59, 59)),
+    (datetime(2026, 11, 10, 11, 6), None, datetime(2026, 11, 10, 17, 0), UP, datetime(2026, 11, 10, 17, 0)),
+    (datetime(2026, 11, 12, 9, 0), None, SEEN, UP, datetime(2026, 11, 12, 23, 59, 59)),
+    (datetime(2026, 11, 10, 11, 6), AT3, SEEN, BULK, AT3),
+    (datetime(2026, 11, 10, 11, 6), AT3, SEEN, datetime(2026, 11, 10, 11, 10), AT3),
 ])
-def test_readable_from_is_never_earlier_than_the_evidence(created, scheduled, seen, expected) -> None:
-    assert jmtba.readable_from(seen, created, scheduled) == expected
+def test_readable_from_is_never_earlier_than_the_evidence(created, scheduled, seen, uploaded, expected) -> None:
+    assert jmtba.readable_from(seen, created, scheduled, uploaded) == expected
 
 
 KAKUHOU_FOLDERS = {"kakuhou2610": "2026/12", "kakuhou2609": "2026/10"}
+LAST_MODIFIED = {"kakuhou2609": "Mon, 26 Oct 2026 02:40:12 GMT", "kakuhou2610": "Tue, 01 Dec 2026 23:35:21 GMT"}
 
 
 def _url(name: str, folder: str | None = None) -> str:
@@ -153,7 +164,9 @@ class FakeSite:
     def __init__(self) -> None:
         self.listed = [_url("sokuhou2612"), *(_url(n, folder) for n, folder in KAKUHOU_FOLDERS.items())]
         self.files = {_url(n, KAKUHOU_FOLDERS.get(n)): _text(n) for n in CREATED}
+        self.modified = {_url(n, KAKUHOU_FOLDERS.get(n)): at for n, at in LAST_MODIFIED.items()}
         self.fetched: list[str] = []
+        self.heads: list[str] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -161,10 +174,12 @@ class FakeSite:
         if url == INDEX:
             body = "".join(f'<a href="{u}">x</a>' for u in self.listed)
             return httpx.Response(200, text=f'<html>{body}<a href="{BASE}/2026/12/syuyoutoukei2610.pdf">y</a></html>')
-        self.fetched.append(url)
-        if url in self.files:
-            return httpx.Response(200, content=self.files[url].encode("utf-8"))
-        return httpx.Response(404)
+        (self.heads if request.method == "HEAD" else self.fetched).append(url)
+        if url not in self.files:
+            return httpx.Response(404)
+        headers = {"Last-Modified": self.modified[url]} if url in self.modified else {}
+        return httpx.Response(200, headers=headers,
+                              content=b"" if request.method == "HEAD" else self.files[url].encode("utf-8"))
 
     def client(self) -> jmtba.JmtbaClient:
         return jmtba.JmtbaClient(INDEX, transport=httpx.MockTransport(self.handler), sleep=lambda _s: None)
@@ -212,6 +227,38 @@ def test_backfill_reads_listed_reports_and_recent_preliminaries_then_daily_run_i
     assert _run(site, backfill=True, now=datetime(2026, 12, 11, 16, 20)) == [] and _stored() == stored
     with SessionLocal() as db:
         assert db.get(JmtbaRelease, ("2026-10", "kakuhou")).first_seen_at == NOW
+
+
+def _uploaded() -> dict[tuple[str, str], datetime | None]:
+    with SessionLocal() as db:
+        return {(r.stage, r.month): r.uploaded_at for r in db.execute(select(JmtbaRelease)).scalars()}
+
+
+def test_ingest_stores_the_upload_time_from_last_modified_in_jst(site) -> None:
+    assert _run(site, backfill=False) == []
+    up = _uploaded()
+    assert up[("kakuhou", "2026-10")] == datetime(2026, 12, 2, 8, 35, 21)
+    assert up[("kakuhou", "2026-09")] == datetime(2026, 10, 26, 11, 40, 12)
+    assert up[("sokuhou", "2026-11")] is None
+
+
+def test_daily_run_fills_a_missing_upload_time_with_one_head_and_no_reread(site) -> None:
+    assert _run(site, backfill=False) == []
+    with SessionLocal() as db:
+        db.get(JmtbaRelease, ("2026-10", "kakuhou")).uploaded_at = None
+        db.commit()
+    site.fetched.clear()
+    site.heads.clear()
+    assert _run(site, backfill=False) == []
+    assert site.fetched == [] and _url("kakuhou2610", "2026/12") in site.heads
+    assert _uploaded()[("kakuhou", "2026-10")] == datetime(2026, 12, 2, 8, 35, 21)
+    site.modified[_url("sokuhou2612")] = "Wed, 09 Dec 2026 01:00:00 GMT"
+    site.heads.clear()
+    assert _run(site, backfill=False) == []
+    assert site.heads == [_url("sokuhou2612")]
+    assert _uploaded()[("sokuhou", "2026-11")] == datetime(2026, 12, 9, 10, 0)
+    site.heads.clear()
+    assert _run(site, backfill=False) == [] and site.heads == []
 
 
 def test_daily_run_takes_only_unseen_reports(site) -> None:
@@ -284,9 +331,8 @@ def test_macro_value_serves_the_version_visible_at_as_of(site, as_of, value, rel
 
 def test_before_the_scheduled_time_the_month_is_not_visible(site) -> None:
     _run(site, backfill=True)
-    text, is_error = m.call_tool("macro_value", {"series_id": "jmtba.orders.total", "date": "2026-10-31",
-                                                 "as_of": "2026-11-11T14:59:59+09:00"})
-    assert is_error and "no jmtba.orders.total value" in text
+    body = _value({"series_id": "jmtba.orders.total", "date": "2026-10-31", "as_of": "2026-11-11T14:59:59+09:00"})
+    assert (body["date"], body["value"], body["release"]) == ("2026-09-01", 223205, "確報")
 
 
 def test_macro_series_and_list_include_jmtba(site) -> None:
@@ -302,3 +348,58 @@ def test_macro_series_and_list_include_jmtba(site) -> None:
     listed, _ = m.call_tool("macro_list", {"as_of": "2026-12-09T14:59:59+09:00"})
     row = next(line for line in listed.splitlines() if line.startswith("jmtba.orders.total\t"))
     assert row.endswith("\t2026-10-01\t204378")
+
+
+MARCH_SEEN = datetime(2026, 12, 10, 14, 58, 22)
+
+
+@pytest.fixture
+def march(monkeypatch):
+    _reset()
+    monkeypatch.setattr(stats_api, "_now", lambda: datetime(2026, 6, 1, 9, 0))
+    with SessionLocal() as db:
+        db.execute(insert(JmtbaRelease), [
+            {"month": "2026-02", "stage": "kakuhou", "source_url": f"{BASE}/2026/04/kakuhou2602.pdf", "sha256": "0" * 64,
+             "pdf_created_at": datetime(2026, 4, 1, 10, 11, 59), "next_scheduled_at": None,
+             "first_seen_at": MARCH_SEEN, "uploaded_at": datetime(2026, 4, 1, 10, 16, 10)},
+            {"month": "2026-03", "stage": "kakuhou", "source_url": f"{BASE}/2026/05/kakuhou2603.pdf", "sha256": "1" * 64,
+             "pdf_created_at": datetime(2026, 4, 30, 9, 24, 26), "next_scheduled_at": datetime(2026, 6, 2, 23, 59, 59),
+             "first_seen_at": MARCH_SEEN, "uploaded_at": datetime(2026, 5, 7, 20, 4, 28)},
+        ])
+        db.execute(insert(JmtbaValue), [
+            {"series_id": "jmtba.orders.total", "month": "2026-03", "stage": "kakuhou", "value": 193470,
+             "mom": 120.0, "yoy": 110.0},
+        ])
+        db.commit()
+
+
+@pytest.mark.parametrize(("as_of", "visible"), [
+    ("2026-05-07T23:59:58+09:00", False),
+    ("2026-05-07T23:59:59+09:00", True),
+])
+def test_final_report_without_a_posted_schedule_is_visible_from_the_end_of_its_upload_day(march, as_of, visible) -> None:
+    text, is_error = m.call_tool("macro_value", {"series_id": "jmtba.orders.total", "date": "2026-03-31", "as_of": as_of})
+    if visible:
+        assert not is_error, text
+        body = json.loads(text)
+        assert (body["date"], body["value"], body["release"]) == ("2026-03-01", 193470, "確報")
+    else:
+        assert is_error and "no jmtba.orders.total value" in text
+
+
+def test_stats_page_shows_the_upload_day_as_the_published_date(march) -> None:
+    page = TestClient(app).get("/api/stats/jmtba.orders.total").json()
+    assert (page["recent"][0]["period"], page["recent"][0]["published"]) == ("2026-03-01", "2026-05-07")
+
+
+def test_without_an_upload_time_the_report_waits_for_ingest_and_shows_the_creation_day(march) -> None:
+    with SessionLocal() as db:
+        db.get(JmtbaRelease, ("2026-03", "kakuhou")).uploaded_at = None
+        db.commit()
+    text, is_error = m.call_tool("macro_value", {"series_id": "jmtba.orders.total", "date": "2026-03-31",
+                                                 "as_of": "2026-12-10T14:58:21+09:00"})
+    assert is_error and "no jmtba.orders.total value" in text
+    assert _value({"series_id": "jmtba.orders.total", "date": "2026-03-31",
+                   "as_of": "2026-12-10T14:58:22+09:00"})["value"] == 193470
+    page = TestClient(app).get("/api/stats/jmtba.orders.total").json()
+    assert page["recent"][0]["published"] == "2026-04-30"

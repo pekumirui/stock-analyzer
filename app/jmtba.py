@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time as dtime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -250,9 +251,13 @@ def parse(text: str, stage: str, registry: Registry) -> Report:
     return Report(stage, month, _scheduled(nxt, month) if nxt else None, cells)
 
 
-def readable_from(first_seen_at: datetime, pdf_created_at: datetime | None, scheduled_at: datetime | None) -> datetime:
+def readable_from(first_seen_at: datetime, pdf_created_at: datetime | None, scheduled_at: datetime | None,
+                  uploaded_at: datetime | None) -> datetime:
     if scheduled_at is None:
-        return first_seen_at
+        if uploaded_at is None:
+            return first_seen_at
+        shown = max(uploaded_at, pdf_created_at or uploaded_at)
+        return min(datetime.combine(shown.date(), END_OF_DAY), first_seen_at)
     late = pdf_created_at is not None and pdf_created_at > scheduled_at
     return min(datetime.combine(pdf_created_at.date(), END_OF_DAY) if late else scheduled_at, first_seen_at)
 
@@ -262,21 +267,22 @@ def _previous_month(month: str) -> str:
     return f"{y - 1:04d}-12" if m == 1 else f"{y:04d}-{m - 1:02d}"
 
 
-def published_on(readable: datetime, pdf_created_at: datetime | None, scheduled_at: datetime | None) -> date:
-    return (pdf_created_at or readable).date() if scheduled_at is None else readable.date()
+def published_on(readable: datetime, pdf_created_at: datetime | None, scheduled_at: datetime | None,
+                 uploaded_at: datetime | None) -> date:
+    return (pdf_created_at or readable).date() if scheduled_at is None and uploaded_at is None else readable.date()
 
 
 def release_times(db) -> dict[tuple[str, str], tuple[datetime, date]]:
     rows = db.execute(select(
         JmtbaRelease.stage, JmtbaRelease.month, JmtbaRelease.first_seen_at,
-        JmtbaRelease.pdf_created_at, JmtbaRelease.next_scheduled_at,
+        JmtbaRelease.pdf_created_at, JmtbaRelease.next_scheduled_at, JmtbaRelease.uploaded_at,
     )).all()
     announced = {(r.stage, r.month): r.next_scheduled_at for r in rows}
     out = {}
     for r in rows:
         scheduled = announced.get((r.stage, _previous_month(r.month)))
-        readable = readable_from(r.first_seen_at, r.pdf_created_at, scheduled)
-        out[(r.stage, r.month)] = (readable, published_on(readable, r.pdf_created_at, scheduled))
+        readable = readable_from(r.first_seen_at, r.pdf_created_at, scheduled, r.uploaded_at)
+        out[(r.stage, r.month)] = (readable, published_on(readable, r.pdf_created_at, scheduled, r.uploaded_at))
     return out
 
 
@@ -326,6 +332,15 @@ def pdf_created_at(info: str) -> datetime | None:
     return at.astimezone(JST).replace(tzinfo=None) if at.tzinfo else at
 
 
+def last_modified(r: httpx.Response) -> datetime | None:
+    raw = r.headers.get("Last-Modified")
+    try:
+        at = parsedate_to_datetime(raw) if raw else None
+    except (TypeError, ValueError):
+        return None
+    return at.astimezone(JST).replace(tzinfo=None) if at is not None and at.tzinfo else None
+
+
 def read_pdf(data: bytes) -> Pdf:
     if shutil.which("pdftotext") is None or shutil.which("pdfinfo") is None:
         raise OSError("pdftotext / pdfinfo が無い（apt install poppler-utils）")
@@ -362,17 +377,21 @@ class JmtbaClient:
     def index(self) -> str:
         return self._get(self.index_url).text
 
-    def pdf(self, url: str, missing_ok: bool = False) -> bytes | None:
+    def pdf(self, url: str, missing_ok: bool = False) -> tuple[bytes, datetime | None] | None:
         r = self._get(url, missing_ok=missing_ok)
-        return None if r is None else r.content
+        return None if r is None else (r.content, last_modified(r))
+
+    def uploaded_at(self, url: str) -> datetime | None:
+        r = self._get(url, missing_ok=True, method="HEAD")
+        return None if r is None else last_modified(r)
 
     def pause(self) -> None:
         self._sleep(PDF_SLEEP_SEC)
 
-    def _get(self, url: str, missing_ok: bool = False) -> httpx.Response | None:
+    def _get(self, url: str, missing_ok: bool = False, method: str = "GET") -> httpx.Response | None:
         for wait in RETRY_BACKOFF_SEC:
             try:
-                r = self._client.get(url)
+                r = self._client.request(method, url)
             except httpx.TransportError as exc:
                 print(f"  {type(exc).__name__} → {wait}秒待って再試行 ({url})")
                 self._sleep(wait)
@@ -415,7 +434,7 @@ def _stored_cells(db: Session, month: str, stage: str) -> dict[str, Cell]:
 
 
 def _write(db: Session, link: Link, report: Report, data: bytes, created_at: datetime | None,
-          now: datetime, *, backfill: bool) -> str:
+           uploaded_at: datetime | None, now: datetime, *, backfill: bool) -> str:
     sha = hashlib.sha256(data).hexdigest()
     prev = db.get(JmtbaRelease, (report.month, report.stage))
     if prev is not None and prev.sha256 != sha and not backfill and _stored_cells(db, report.month, report.stage) != report.cells:
@@ -426,6 +445,7 @@ def _write(db: Session, link: Link, report: Report, data: bytes, created_at: dat
         "month": report.month, "stage": report.stage, "source_url": link.url, "sha256": sha,
         "pdf_created_at": created_at, "next_scheduled_at": report.next_scheduled_at,
         "first_seen_at": prev.first_seen_at if prev is not None else now,
+        "uploaded_at": (prev.uploaded_at if prev is not None else None) or uploaded_at,
     }], commit=False)
     db.execute(delete(JmtbaValue).where(JmtbaValue.month == report.month, JmtbaValue.stage == report.stage))
     upsert(db, JmtbaValue, [
@@ -455,17 +475,18 @@ def ingest(db: Session, client: JmtbaClient, registry: Registry, *, backfill: bo
     failed: list[str] = []
     for link in sorted(todo, key=lambda lk: (lk.stage, lk.yymm)):
         try:
-            data = client.pdf(link.url, missing_ok=link in probed)
+            got = client.pdf(link.url, missing_ok=link in probed)
             client.pause()
-            if data is None:
+            if got is None:
                 counts["missing"] += 1
                 continue
+            data, uploaded_at = got
             _archive(archive_root, link.name, data, now.date())
             pdf = read(data)
             report = parse(pdf.text, link.stage, registry)
             if link.stage == "kakuhou" and report.month[2:4] + report.month[5:7] != link.yymm:
                 raise JmtbaError(f"見出しの月 {report.month} がファイル名と違う")
-            outcome = _write(db, link, report, data, pdf.created_at, now, backfill=backfill)
+            outcome = _write(db, link, report, data, pdf.created_at, uploaded_at, now, backfill=backfill)
             counts[outcome] += 1
             if outcome != "same":
                 print(f"  jmtba {link.name} {report.month} {STAGES[report.stage]} {outcome} {len(report.cells)} 系列")
@@ -473,7 +494,24 @@ def ingest(db: Session, client: JmtbaClient, registry: Registry, *, backfill: bo
             db.rollback()
             print(f"  jmtba {link.name} 失敗: {exc}")
             failed.append(link.name)
+    counts["uploaded"] = _fill_uploaded(db, client)
     print(f"jmtba done listed={len(listed)} todo={len(todo)} " + " ".join(f"{k}={v}" for k, v in counts.items())
           + f" failed={len(failed)}")
     return failed
+
+
+def _fill_uploaded(db: Session, client: JmtbaClient) -> int:
+    filled = 0
+    for row in db.execute(select(JmtbaRelease).where(JmtbaRelease.uploaded_at.is_(None))).scalars().all():
+        try:
+            at = client.uploaded_at(row.source_url)
+        except (JmtbaError, httpx.HTTPError) as exc:
+            print(f"  warn jmtba Last-Modified {row.source_url}: {exc}")
+            at = None
+        client.pause()
+        if at is not None:
+            row.uploaded_at = at
+            db.commit()
+            filled += 1
+    return filled
 
