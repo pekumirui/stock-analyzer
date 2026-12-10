@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import zlib
+from collections.abc import Mapping
 
 RADICALS = str.maketrans(
     "⺁⺂⺃⺄⺅⺆⺇⺈⺉⺊⺋⺌⺍⺎⺏⺐⺑⺒⺓⺔⺕⺖⺗⺘⺙⺛⺜⺝⺞⺟⺠⺡⺢⺣⺤⺥⺦⺧⺨⺩⺪⺫⺬⺭⺮⺯⺰⺱⺲⺳⺴⺵⺶⺷⺸"
@@ -10,6 +12,8 @@ RADICALS = str.maketrans(
     "𦍋耂肀聿肉𦥑艹艹艹虎衤覀西见角𧢲讠贝𧾷车辶辶辶邑钅長镸长门𨸏阝雨青韦页风飞食𩙿飠饣𩠐马骨鬼鱼鸟卤麦黄黾斉齐歯齿竜龙龜亀龟",
 )
 
+HSPACE = re.compile(r"[ \t\u3000]+")
+_BLANK_LINES = re.compile(r"\n{3,}")
 _STREAM = re.compile(rb"stream\r?\n")
 _CMAP_HEAD = 512
 _BFRANGE = re.compile(rb"beginbfrange(.*?)endbfrange", re.S)
@@ -77,3 +81,26 @@ def dropped_range_fixes(pdf_bytes: bytes) -> dict[int, str]:
                     if block_dropped or c > read_hi:
                         found.setdefault(c, set()).add(t)
     return {c: next(iter(ts)) for c, ts in found.items() if len(ts) == 1}
+
+
+def norm_text(raw: str | None) -> str:
+    s = unicodedata.normalize("NFKC", raw or "").translate(RADICALS).replace("\r\n", "\n").replace("\r", "\n")
+    lines = [HSPACE.sub(" ", line).strip() for line in s.split("\n")]
+    return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
+
+
+def page_chars(textpage, fixes: Mapping[int, str]) -> list[str] | None:
+    import pypdfium2.raw as pdfium_c
+
+    text = textpage.get_text_range()
+    units = memoryview(text.encode("utf-16-le", "surrogatepass")).cast("H")
+    if len(units) != pdfium_c.FPDFText_CountChars(textpage.raw):
+        return None
+    return [
+        fixes[u] if u in fixes and pdfium_c.FPDFText_HasUnicodeMapError(textpage.raw, i) == 1 else chr(u)
+        for i, u in enumerate(units)
+    ]
+
+
+def join_chars(chars: list[str]) -> str:
+    return "".join(chars).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
