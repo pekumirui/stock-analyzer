@@ -28,7 +28,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 ## 月次の公表日
 
-- 書き込みで渡した `publication` は、値を載せた一番新しい月が初めて値を持つときだけ、その月の公表日になる。ほかに初めて値が付いた月は `unknown` / `carried_history` にする。`publication` が無ければ新しい月は `unknown` にする。
+- 書き込みで渡した `publication` は、値を載せた一番新しい月が初めて値を持つときだけ、その月の公表日になる。`month_publications`（`{year, month, publication}` の配列で、`publication` の `confidence` は `exact`）があれば、それ以外で初めて値が付いた月にはその月の分を使う。残りの新しい月は `unknown` / `carried_history` にする。`publication` が無ければ新しい月は `unknown` にする。
 
 ## 月次の時点指定（`as_of`）
 

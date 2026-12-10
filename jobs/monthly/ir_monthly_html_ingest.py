@@ -35,6 +35,7 @@ from jobs.monthly.publication_claim import (
     meta_clock,
     pdf_for_sidecar,
     read_html,
+    sibling_exact_claims,
 )
 from jobs.monthly.tdnet_monthly_r2 import display_code
 
@@ -534,6 +535,14 @@ def post_body(client: HttpClient, origin: str, code: str, body: Mapping[str, Any
     return PostErr(code=code, status=status, error=_error_code(payload), body=_body_text(payload))
 
 
+def month_publications(s: Sidecar) -> list[dict[str, Any]]:
+    claims = sibling_exact_claims(s.path.parent, skip=pdf_for_sidecar(s.path))
+    return [
+        {"year": year, "month": month, "publication": pub.as_dict()}
+        for (year, month), pub in sorted(claims.items())
+    ]
+
+
 def post_ingest(
     client: HttpClient,
     origin: str,
@@ -544,12 +553,14 @@ def post_ingest(
     source: str = "ir_html",
     exclude_cells: Sequence[tuple[int, int, str]] | None = None,
 ) -> PostOk | PostErr:
-    return post_body(
-        client, origin, s.code,
-        ingest_body(
-            s, force=force, months=months, source=source, exclude_cells=exclude_cells,
-        ),
+    body = ingest_body(
+        s, force=force, months=months, source=source, exclude_cells=exclude_cells,
     )
+    if source == "tdnet":
+        owned = month_publications(s)
+        if owned:
+            body["month_publications"] = owned
+    return post_body(client, origin, s.code, body)
 
 
 def _check_only_months(code: str, updated: Sequence[Mapping[str, Any]], keep: frozenset[tuple[int, int]]) -> bool:
