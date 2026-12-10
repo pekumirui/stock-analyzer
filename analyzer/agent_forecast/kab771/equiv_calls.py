@@ -39,8 +39,8 @@ def main() -> None:
                   ("briefing_search", {"code": c4, "query": "売上"})]
         calls += [("financial_statements", {"code": c4, "statement": st, "periods": 8}) for st in ("PL", "BS", "CF")]
         calls += [("earnings_detail", {"code": c4, "years": 3}), ("segments", {"code": c4, "years": 3}),
-                  ("share_actions", {"code": c4}), ("monthly_get", {"code": c4}),
-                  ("fx_rate", {"pair": "USDJPY", "date": as_of[:10]})]
+                  ("share_actions", {"code": c4}), ("monthly_get", {"code": c4, "year": int(as_of[:4])}),
+                  ("fx_rate", {"pair": "USD/JPY", "date": as_of[:10]})]
         results = [locked.call(n, a) for n, a in calls]
         ids: list[str] = []
         for text, _ in results[:len(QUERIES)]:
