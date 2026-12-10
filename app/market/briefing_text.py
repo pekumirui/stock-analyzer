@@ -13,12 +13,9 @@ RADICALS = str.maketrans(
 _STREAM = re.compile(rb"stream\r?\n")
 _CMAP_HEAD = 512
 _BFRANGE = re.compile(rb"beginbfrange(.*?)endbfrange", re.S)
-_BFCHAR = re.compile(rb"beginbfchar(.*?)endbfchar", re.S)
 _RANGE = re.compile(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[^\]]*\])")
-_PAIR = re.compile(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>")
 _HEX = re.compile(rb"<([0-9A-Fa-f]*)>")
 _CID_LIMIT = 0xFFFF
-_PDFIUM_INSERTS = 0x20
 
 
 def _cmaps(pdf_bytes: bytes) -> list[bytes]:
@@ -62,7 +59,6 @@ def _range_texts(lo: int, hi: int, dst: bytes) -> list[str]:
 
 def dropped_range_fixes(pdf_bytes: bytes) -> dict[int, str]:
     found: dict[int, set[str]] = {}
-    kept: set[str] = set()
     for cmap in _cmaps(pdf_bytes):
         for block in _BFRANGE.findall(cmap):
             entries = []
@@ -80,16 +76,4 @@ def dropped_range_fixes(pdf_bytes: bytes) -> dict[int, str]:
                 for c, t in zip(range(lo, lo + len(texts)), texts):
                     if block_dropped or c > read_hi:
                         found.setdefault(c, set()).add(t)
-                    else:
-                        kept.add(t)
-        for block in _BFCHAR.findall(cmap):
-            for _src, dst in _PAIR.findall(block):
-                try:
-                    kept.add(_utf16(dst))
-                except ValueError:
-                    continue
-    return {
-        c: next(iter(ts))
-        for c, ts in found.items()
-        if len(ts) == 1 and c > _PDFIUM_INSERTS and not 0xD800 <= c <= 0xDFFF and chr(c) not in kept
-    }
+    return {c: next(iter(ts)) for c, ts in found.items() if len(ts) == 1}

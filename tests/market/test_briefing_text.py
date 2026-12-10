@@ -74,12 +74,12 @@ def test_text_from_a_block_pdfium_drops_is_read_from_tounicode() -> None:
     assert pages[0].text == "募集障雇人長"
 
 
-def test_cid_whose_garbled_char_is_also_a_real_mapping_is_left_alone() -> None:
+def test_only_chars_pdfium_could_not_map_are_rewritten() -> None:
     cmap = _GOOGLE_SLIDES_TOUNICODE.replace(b"2 beginbfrange\n<35df>", b"3 beginbfrange\n<4eba> <4eba> <96c6>\n<35df>")
 
     pages, _meta = bi.extract_pages(_type0_pdf("4eba 0010", cmap))
 
-    assert pages[0].text == "人人"
+    assert pages[0].text == "集人"
 
 
 def test_line_breaks_pdfium_inserts_survive_a_dropped_block() -> None:

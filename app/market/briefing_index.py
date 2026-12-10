@@ -369,6 +369,18 @@ def classify_document(pages: list[ExtractedPage]) -> str:
     return TEXT_STATUS_NATIVE
 
 
+def _page_text(textpage, fixes: Mapping[int, str]) -> str:
+    if not fixes:
+        return textpage.get_text_range()
+    import pypdfium2.raw as pdfium_c
+
+    out = []
+    for i in range(pdfium_c.FPDFText_CountChars(textpage.raw)):
+        ch = chr(pdfium_c.FPDFText_GetUnicode(textpage.raw, i))
+        out.append(fixes.get(ord(ch), ch) if pdfium_c.FPDFText_HasUnicodeMapError(textpage.raw, i) == 1 else ch)
+    return "".join(out)
+
+
 def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]:
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
@@ -384,10 +396,10 @@ def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]
             try:
                 textpage = page.get_textpage()
                 try:
-                    raw_text = textpage.get_text_range()
+                    raw_text = _page_text(textpage, fixes)
                 finally:
                     textpage.close()
-                body = norm_text(raw_text.translate(fixes))
+                body = norm_text(raw_text)
                 chars = len(re.sub(r"\s+", "", body))
                 heading = extract_heading(body)
                 w, h = page.get_size()
