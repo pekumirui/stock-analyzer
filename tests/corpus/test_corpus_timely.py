@@ -9,7 +9,9 @@ import pytest
 from app import corpus
 from app.corpus import JST, Source, documents, timely
 from app.db import SessionLocal
+from app.models import Statement, TdnetPdfDocument
 from jobs.corpus import timely as timely_job
+from jobs.corpus import timely_html as html_job
 from tests.xbrl.test_tdnet_pdf import make_pdf
 from tools.corpus import timely_irbank
 
@@ -20,7 +22,14 @@ TITLES = [
     ("鉄鋼ロール事業の譲渡及び非鉄ロール事業の撤退に関するお知らせ", ("m_and_a",)),
     ("IntraBio社の買収完了について", ("m_and_a",)),
     ("資金の借入れ及び借入金の返済に関するお知らせ", ("borrowing",)),
-    ("特別損失の計上及び通期業績予想の修正に関するお知らせ", ("extraordinary",)),
+    ("特別損失の計上及び通期業績予想の修正に関するお知らせ", ("extraordinary", "forecast_revision")),
+    ("2025年3月期通期連結業績予想の修正に関するお知らせ", ("forecast_revision",)),
+    ("業績予想の修正及び配当予想の修正（増配）に関するお知らせ", ("forecast_revision", "dividend_revision")),
+    ("2024年６月期の運用状況及び１口当たり分配金の予想の修正に関するお知らせ", ("dividend_revision",)),
+    ("EarnForecastRevision", ("forecast_revision",)),
+    ("DividendForecastRevision", ("dividend_revision",)),
+    ("2021年12月期（第121期）の配当予想に関するお知らせ", ()),
+    ("業績予想と実績値との差異に関するお知らせ", ()),
     ("投資有価証券売却益(特別利益)の計上に関するお知らせ", ("extraordinary",)),
     ("減損損失の計上に関するお知らせ", ("extraordinary",)),
     ("連結子会社(特定子会社)の異動(株式譲渡)及び特別損失の計上に関するお知らせ", ("m_and_a", "extraordinary")),
@@ -200,3 +209,50 @@ def test_backfill_documents_keeps_timely_rows(engine, dest) -> None:
     with engine.connect() as conn:
         rows = conn.exec_driver_sql("SELECT source, doc_id, period_type, available_at FROM documents").fetchall()
     assert rows == [("timely", "A", None, "2026-02-13 19:00:00.000000")]
+
+
+FORECAST_HTML = Path(__file__).resolve().parents[1] / "golden" / "tdnet_pdf" / "html" / "20211215452790.html.gz"
+
+
+def _pdf_row(db, no: str, title: str, clock: str | None, kind: str | None, status: str = "ok") -> None:
+    db.add(TdnetPdfDocument(disclosure_no=no, code="77510", disclosed_date=date(2021, 12, 15), disclosed_time=clock,
+                            title=title, status=status, html_gz=FORECAST_HTML.read_bytes() if status == "ok" else None,
+                            created_at=datetime(2026, 12, 1)))
+    if kind:
+        db.add(Statement(disclosure_no=no, code="77510", disclosed_date=date(2021, 12, 15), type_of_document=kind))
+
+
+def test_html_job_puts_revisions_without_a_zip_into_timely_by_title_or_jquants_kind(tmp_path: Path, dest: Path, capsys) -> None:
+    db = SessionLocal()
+    try:
+        _pdf_row(db, "20211215452790", "2021年12月期（第121期）の配当予想に関するお知らせ", "15:00:00", "DividendForecastRevision")
+        _pdf_row(db, "20211215400001", "業績予想の修正に関するお知らせ", None, None)
+        _pdf_row(db, "20211215400002", "2021年12月期 決算短信〔日本基準〕(連結)", "15:00:00", "FYFinancialStatements_Consolidated_JP")
+        _pdf_row(db, "20211215400003", "業績予想の修正に関するお知らせ", "15:00:00", "EarnForecastRevision", status="failed")
+        _pdf_row(db, "20211215400004", "特別損失の計上及び業績予想の修正に関するお知らせ", "16:00:00", "EarnForecastRevision")
+        db.commit()
+    finally:
+        db.close()
+    engine = corpus.open_engine(tmp_path / "corpus.db")
+    timely.ingest(engine, [_notice("140120211215400004", "2021-12-15 16:00", "特別損失の計上及び業績予想の修正に関するお知らせ")],
+                  lambda url: make_pdf(), dest, log=lambda s: None)
+
+    assert html_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
+    assert html_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
+    out = capsys.readouterr().out
+    assert "完了 docs=2 sections=2" in out and "完了 docs=0 sections=0" in out
+
+    docs = {d.doc_id: d for d in corpus.latest_documents(engine, Source.TIMELY)}
+    assert set(docs) == {"20211215452790", "20211215400001", "140120211215400004"}
+    assert (docs["20211215452790"].doc_type, docs["20211215452790"].available_at) == (
+        "dividend_revision", datetime(2021, 12, 15, 15, 0, tzinfo=JST))
+    assert docs["20211215400001"].doc_type == "forecast_revision"
+    (entry,) = corpus.document("20211215452790", engine=engine)
+    text = corpus.text_of(engine, entry)
+    assert text.startswith("2021年12月期（第121期）の配当予想に関するお知らせ\n\n")
+    assert "1. 配当予想修正の理由" in text and "今 回 予 想 ５５．００ １００．００" in text
+    assert corpus.document("20211215452790", as_of=datetime(2021, 12, 15, 14, 59, tzinfo=JST), engine=engine) == []
+
+    again = timely.ingest(engine, [_notice("20211215452790", "2021-12-15 15:00", "配当予想の修正")],
+                          lambda url: pytest.fail("must not fetch"), dest, log=lambda s: None)
+    assert again.line() == "listed=1 added=0 done=1 failed=0"

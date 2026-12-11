@@ -3192,8 +3192,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "edinet は TextBlock の名前（BusinessRisksTextBlock、"
             "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、"
             "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。"
-            "timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡）で、"
-            "章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale を + でつなぐ）が入る。"
+            "timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡・業績予想や配当予想の修正）で、"
+            "章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale・forecast_revision・dividend_revision を + でつなぐ）が入る。"
             "買収した会社の業績や借入の額は timely に載る。"
             "as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。"
         ),

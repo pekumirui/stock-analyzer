@@ -354,7 +354,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_corpus_search`
 
-開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡）で、章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale を + でつなぐ）が入る。買収した会社の業績や借入の額は timely に載る。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
+開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡・業績予想や配当予想の修正）で、章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale・forecast_revision・dividend_revision を + でつなぐ）が入る。買収した会社の業績や借入の額は timely に載る。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
