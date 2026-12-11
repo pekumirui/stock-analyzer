@@ -8,10 +8,12 @@ Preconditions:
 
 - Doctor reports `ok`.
 - ニュース rows need `xbrl_filings` with `xbrl_documents`, or `tdnet_pdf_documents`. A production slice has them for its codes. On a DB copy this run owns, `DATABASE_URL=sqlite:////abs/copy.db .venv/bin/python jobs/xbrl/xbrl_parse.py parse --from D --to D --dest <xbrl dir>` fills one day from the `xbrl/` folder of the shared `data/` mount. Never run it on a shared DB. Without data, report the document paths as `verified-unreachable`.
-- 決算説明資料 rows need `briefing_documents` for the code. A production slice has them. Without them `capture.py stock` prints `decks=0`, and the deck view and its FX line are `verified-unreachable`.
+- 決算説明資料 rows need `briefing_documents` for the code. A production slice has them. Without them `capture.py stock` prints `decks=0`, and the deck view is `verified-unreachable`. The contents list (`.dk-toc-item`), the スライド/PDF/テキスト modes (`.dk-mode[data-mode]`) and `#st-deck-q` search also need `corpus/briefings.db` (see Launch, `SHARE_ROOT`). Without it every deck falls back to the original PDF with 「目次・検索索引が未作成のため、原本 PDF を表示しています。」.
 - 事業別 › 地域 reads `xbrl_geo_status` and `xbrl_geo_regions`, from the 有報「地域ごとの情報」.
 
-- **Capture.** Run `capture.py stock --code CODE` for the overview, 業績詳細, ニュース and deck payloads.
+- **Capture.** Run `capture.py stock --code CODE` for the overview, 業績詳細, ニュース and deck payloads. 株主 (`/api/stock/{code}/holders`), 事業別 and deck pages are not captured; prove them in the browser or with GET.
+- **Way in.** There is no nav button. Use `#sym-btn` → `#sym-q` → Enter, or the hash `#stock/CODE/SUB`. A deck opens from a `#st-news tr.go[data-open=deck]` row as `#stock/CODE/decks/KEY`, keeps ニュース highlighted, and `#st-deck-back` returns to ニュース.
+- **事業別 › 地域.** Switch with `#st-seg-kind [data-segkind=regions]`, which calls `/api/stock/{code}/regions`.
 - **Data spot-check.** On the default slice, 99830 26.08 通期 事業別 shows 国内ユニクロ事業 売上 1,084,843 and 利益 196,652. 地域 shows 日本 1,426,468, 合計 3,963,389 and 海外比率 64.0%.
 - **Zoom and fit (KAB-175).** At 1400×1000 on a fresh reload of a news detail, the iframe `style.width` equals `#st-doc.clientWidth`, and `#st-doc.scrollWidth` equals its `clientWidth` (nothing clipped). At 390px, 幅に合わせる scales the iframe down to the width of `#st-doc`.
 

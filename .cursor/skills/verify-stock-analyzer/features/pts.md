@@ -7,10 +7,10 @@ PTS is the second inner tab of ランキング. It lists one night-session PTS r
 Preconditions:
 
 - Doctor reports `ok`.
-- Rows need `pts_snapshots`, which only the production cron fills (`jobs/market/pts_snapshot.py`). A production slice keeps only its own codes, so a day can have one or two rows. With no rows the pane reads 「PTS のデータがまだありません」. Report the rows as `verified-unreachable`, or run `jobs/market/pts_snapshot.py` against a DB copy this run owns (it fetches 株探 for about 50 s). Never run it on a shared DB.
-- 翌始値 needs `daily_prices` for the day after the session. Until the daily batch lands, every open is null and `#pts-info` ends with 未取込.
+- Rows need `pts_snapshots`, which only the production cron fills (`jobs/market/pts_snapshot.py`). A production slice keeps only its own codes, so a day can have one or two rows. With no rows at all the pane reads 「PTS のデータがまだありません」. A day or ranking with no rows reads 「この日のランキングはありません」. Report the rows as `verified-unreachable`, or run `jobs/market/pts_snapshot.py` against a DB copy this run owns (it fetches 株探 for about 50 s). Never run it on a shared DB.
+- 翌始値 needs `daily_prices` for the day after the session. `#pts-info` ends with 未取込 when no listed row has a next trading day in `daily_prices`, as before the daily batch lands.
 
-- **Capture.** Run `capture.py pts`, and add `--ranking night_down` or `--date YYYY-MM-DD` for another view.
+- **Capture.** Run `capture.py pts`, and add `--ranking night_down` or `--date YYYY-MM-DD` for another view. capture has no option for the fetch time; prove `#pts-at` (the `at` param) in the browser or with `GET /api/pts?at=`.
 - **Proof.** Keep `body.json`. With CDP, add `ui.png` of `#pts-tbl` with the header.
 
 ## Gotchas

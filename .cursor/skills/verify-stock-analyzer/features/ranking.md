@@ -7,9 +7,10 @@
 Preconditions:
 
 - Doctor reports `ok`.
-- Rows need `earnings_events` with `is_first` and the matching `daily_prices`, which a production slice has. With none, the tab reads 決算のデータがまだありません.
+- Rows need `earnings_events` with `is_first` and the `return_to_next` the daily batch writes, which a production slice has. `daily_prices` only sets the 終値まで date in `#rk-info`. With no events the tab reads 決算のデータがまだありません. A month with none reads この月の決算はありません, and a direction with none reads この月の上昇率はありません or この月の下落率はありません.
 
 - **Capture.** Run `capture.py ranking`, and add `--month YYYY-MM` for another month.
+- **Direction.** `#rk-kind [data-dir=up|down]` filters in the browser and sends no request.
 - **Proof.** With CDP, take shots of both directions at about 390px and on desktop, including the 騰落率 header.
 
 ## Gotchas
