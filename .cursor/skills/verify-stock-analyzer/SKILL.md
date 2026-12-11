@@ -1,6 +1,6 @@
 ---
 name: verify-stock-analyzer
-description: "Drive the stock-analyzer SPA (FastAPI + static/index.html + static/css/ + static/js/) the way a user does: launch uvicorn, open tabs, call the same /api/* the UI uses, capture evidence. Reach for this when proving 決算速報 / 銘柄 (概要 / 株価 / 業績詳細 / 事業別 / ニュース / 株主) / スクリーナー / 月次 / サプライ / ランキング (PTS) / 大量保有報告書 after a UI or API change."
+description: "Drive the stock-analyzer SPA (FastAPI + static/index.html + static/css/ + static/js/) the way a user does: launch uvicorn, open tabs, call the same /api/* the UI uses, capture evidence. Reach for this when proving 決算速報 / 銘柄 (概要 / 株価 / 業績詳細 / 事業別 / ニュース / 株主) / スクリーナー / 月次 / サプライ / 統計 / ランキング (PTS) / 大量保有報告書 after a UI or API change."
 ---
 
 # verify-stock-analyzer
@@ -20,6 +20,8 @@ A worktree has no `.venv` or `stock.db` of its own. Run `bash .cursor/install.sh
 When launch starts a new server, run it as a long-lived background command. It prints one JSON line when ready and keeps the child alive. When it adopts a running server, it prints the JSON and exits. State goes to `.cursor/skills/verify-stock-analyzer/.run/state.json`. Keep the server up for the whole drive.
 
 An adopted server may run another worktree's code and DB. Do not kill it, and do not stop `:8000`. Set `VERIFY_PORT` (and `DATABASE_URL`) when you need your own code or DB.
+
+The 決算説明資料 contents list, page text and search read `corpus/briefings.db` under the shared data root, not `stock.db`. A worktree has none, so every deck shows 「目次・検索索引が未作成のため、原本 PDF を表示しています。」. When a copy of production `data/` is mounted, launch with `SHARE_ROOT=<that data/ dir>`. The app only reads it.
 
 Do not run `./run.sh reset`. Do not point a second writer at the user's DB.
 
@@ -41,7 +43,7 @@ If the screener check is empty, the server is up but the DB has no `indicators` 
 
 Read the matching `features/<tab>.md` first. Cover every entry point the tab's spec lists, or report the skipped one with its unmet precondition.
 
-Browser path: open `{url}/app` from `state.json`, then click `nav button[data-tab="..."]`. Bare `{url}/` redirects to public `/monthly`, which is not the SPA. At 720px or narrower, open `#menu-btn` before clicking a tab. If Chrome remote debugging is denied, record that and finish with HTTP captures of the same routes.
+Browser path: open `{url}/app` from `state.json`, then click `nav button[data-tab="..."]`. 銘柄 has no nav button: open it from the header search (`#sym-btn`, type into `#sym-q`, Enter) or set `location.hash` to `#stock/CODE/SUB`. Bare `{url}/` redirects to public `/monthly`, which is not the SPA. At 720px or narrower, open `#menu-btn` before clicking a tab. If Chrome remote debugging is denied, record that and finish with HTTP captures of the same routes.
 
 Driving tips:
 
@@ -58,7 +60,7 @@ HTTP capture writes `artifacts/<feature>/`. `capture.py --help` lists the featur
 .venv/bin/python .cursor/skills/verify-stock-analyzer/helpers/capture.py screener
 ```
 
-Screenshots use Playwright, which `install.sh` sets up. `shot.py` saves a PC and a phone shot under `artifacts/`. Playwright's bundled node needs `libatomic1`. Serve a check on another port (e.g. 8765) with `DATABASE_URL` pointing at your own slice (`tools.prodslice.load`); never stop 8000.
+Screenshots use Playwright, which `install.sh` sets up. `shot.py` saves a PC and a phone shot as `artifacts/<name>-pc.png` and `artifacts/<name>-sp.png`. A script of your own should import `launch` from `helpers/shot.py`: the bundled Playwright browser may be missing, and `launch` falls back to the Chromium that is installed. Playwright's bundled node needs `libatomic1`. Serve a check on another port (e.g. 8765) with `DATABASE_URL` pointing at your own slice (`tools.prodslice.load`); never stop 8000.
 
 ```bash
 .venv/bin/python .cursor/skills/verify-stock-analyzer/helpers/shot.py "#stock/68570/financials" --name fs-pl \
@@ -67,7 +69,7 @@ Screenshots use Playwright, which `install.sh` sets up. `shot.py` saves a PC and
 
 ## Evidence
 
-Evidence lives in `.cursor/skills/verify-stock-analyzer/artifacts/<feature>/`. Cleanup must not delete it.
+HTTP evidence lives in `.cursor/skills/verify-stock-analyzer/artifacts/<feature>/`, screenshots directly under `artifacts/`. Cleanup must not delete it.
 
 - Exercise the real `/app` and the `/api/*` the UI calls. Do not use TestClient, test fixtures, or test-only endpoints. Do not mock.
 - Capture the action (request URL and status, or the click) and the resulting state (JSON body or screenshot), not only the final screen.
@@ -85,7 +87,7 @@ Each `features/<tab>.md` has an H1 title and one paragraph that points at the sp
 1. `Driving it with verify-stock-analyzer` opens with a `Preconditions:` line and the data each path needs, then the capture command and the driving steps only this skill knows.
 2. `Gotchas` lists traps that waste or invalidate a run.
 
-`chart.md` is 銘柄 › 株価, and `pts.md` is ランキング › PTS.
+`chart.md` is 銘柄 › 株価, `pts.md` is ランキング › PTS, and `stats.md` is 統計.
 
 ## Cleanup
 
