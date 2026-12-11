@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import re
 import struct
-import unicodedata
 import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -22,13 +21,14 @@ from sqlalchemy.orm import Session, declarative_base
 from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_engine
 from app.market.briefing_files import RemoteGet, read_briefing
 from app.market.briefing_store import STORAGE_LOCAL, source_rank
-from app.market.briefing_text import RADICALS, dropped_range_fixes
+from app.market.briefing_heading import bookmark_titles, slide_title
+from app.market.briefing_text import HSPACE, dropped_range_fixes, join_chars, norm_text, page_chars
 from app.models import BriefingDocument, UtcDateTime
 from app.point_in_time import SQL_STAMP, parse_as_of, readable_on, visible_sql
 from app.share_paths import share_path
 
 JST = timezone(timedelta(hours=9))
-EXTRACTOR = "pypdfium2-v2"
+EXTRACTOR = "pypdfium2-v3"
 TRIGRAM = 3
 SNIPPET_CHARS = 60
 HEADING_MAX_CHARS = 100
@@ -65,8 +65,6 @@ PAGE_KIND_NO_TEXT = "no_text"
 
 _PAGE_NUM_LINE = re.compile(r"^[\s\-–—・/|()\[\]pPページ頁]*\d+(?:\s*/\s*\d+)?[\s\-–—・/|()\[\]ページ頁]*$")
 _PUNCT_ONLY = re.compile(r"^[\W_]+$")
-_HSPACE = re.compile(r"[ \t\u3000]+")
-_BLANK_LINES = re.compile(r"\n{3,}")
 
 Base = declarative_base()
 
@@ -276,12 +274,6 @@ def try_read_engine(path: Path | str | None = None) -> Engine | None:
     return sqlite_readonly_engine(resolved)
 
 
-def norm_text(raw: str | None) -> str:
-    s = unicodedata.normalize("NFKC", raw or "").translate(RADICALS).replace("\r\n", "\n").replace("\r", "\n")
-    lines = [_HSPACE.sub(" ", line).strip() for line in s.split("\n")]
-    return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
-
-
 def normalize_pubdate(raw: str | None) -> str:
     s = (raw or "").strip().replace("T", " ")
     if len(s) == 10:
@@ -321,19 +313,21 @@ def format_as_of(value: datetime | str) -> str:
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _clip_heading(text: str) -> str:
+    return text[: HEADING_MAX_CHARS - 1] + "…" if len(text) > HEADING_MAX_CHARS else text
+
+
 def extract_heading(body: str) -> str:
     for line in body.split("\n"):
         cleaned = line.strip()
         if not cleaned or _PAGE_NUM_LINE.fullmatch(cleaned) or _PUNCT_ONLY.fullmatch(cleaned):
             continue
-        if len(cleaned) > HEADING_MAX_CHARS:
-            return cleaned[: HEADING_MAX_CHARS - 1] + "…"
-        return cleaned
+        return _clip_heading(cleaned)
     return ""
 
 
 def make_excerpt(body: str, heading: str) -> str:
-    flat = _HSPACE.sub(" ", body.replace("\n", " ")).strip()
+    flat = HSPACE.sub(" ", body.replace("\n", " ")).strip()
     if heading and flat.startswith(heading):
         rest = flat[len(heading):].strip()
         if rest:
@@ -369,26 +363,6 @@ def classify_document(pages: list[ExtractedPage]) -> str:
     return TEXT_STATUS_NATIVE
 
 
-def _page_text(textpage, fixes: Mapping[int, str]) -> str:
-    text = textpage.get_text_range()
-    if not fixes:
-        return text
-    import pypdfium2.raw as pdfium_c
-
-    units = memoryview(text.encode("utf-16-le", "surrogatepass")).cast("H")
-    if len(units) != pdfium_c.FPDFText_CountChars(textpage.raw):
-        return text
-    out: list[str] = []
-    run_start = 0
-    for i, unit in enumerate(units):
-        if unit in fixes and pdfium_c.FPDFText_HasUnicodeMapError(textpage.raw, i) == 1:
-            out.append(units[run_start:i].tobytes().decode("utf-16-le", "surrogatepass"))
-            out.append(fixes[unit])
-            run_start = i + 1
-    out.append(units[run_start:].tobytes().decode("utf-16-le", "surrogatepass"))
-    return "".join(out)
-
-
 def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]:
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
@@ -398,18 +372,23 @@ def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]
     try:
         creator = (doc.get_metadata_value("Creator") or "").strip() or None
         producer = (doc.get_metadata_value("Producer") or "").strip() or None
+        bookmarks = bookmark_titles(doc)
         pages: list[ExtractedPage] = []
         for idx in range(len(doc)):
             page = doc[idx]
             try:
                 textpage = page.get_textpage()
                 try:
-                    raw_text = _page_text(textpage, fixes)
+                    page_text = page_chars(textpage, fixes)
+                    raw_text = join_chars(page_text) if page_text is not None else textpage.get_text_range()
+                    title = bookmarks.get(idx) or (
+                        slide_title(page, textpage, page_text) if page_text is not None else None
+                    )
                 finally:
                     textpage.close()
                 body = norm_text(raw_text)
                 chars = len(re.sub(r"\s+", "", body))
-                heading = extract_heading(body)
+                heading = _clip_heading(title) if title else extract_heading(body)
                 w, h = page.get_size()
                 page_area = max(float(w) * float(h), 1.0)
                 max_img_ratio = 0.0
@@ -837,7 +816,7 @@ def _snippet(body: str, terms: list[str]) -> str:
     at = min((i for i in (lowered.find(t.lower()) for t in terms) if i >= 0), default=0)
     start = max(0, at - SNIPPET_CHARS)
     end = at + SNIPPET_CHARS * 2
-    chunk = _HSPACE.sub(" ", body[start:end].replace("\n", " ")).strip()
+    chunk = HSPACE.sub(" ", body[start:end].replace("\n", " ")).strip()
     return ("…" if start else "") + chunk + ("…" if end < len(body) else "")
 
 
