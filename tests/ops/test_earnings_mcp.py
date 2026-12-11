@@ -71,7 +71,12 @@ DECK = {"document": {**DECK_HEAD, "image_pages": 1}, "pages": [
     {"page": 2, "heading": "", "chars": 0, "page_kind": "no_text", "has_large_image": True, "no_text": True,
      "excerpt": ""}]}
 DECK_NOT_INDEXED = {"document": {**DECK_PENDING, "image_pages": None}, "pages": []}
-QUAL_HTML = ("<html><head><style>p{}</style><script>x()</script></head><body><h2>1．経営成績の概況</h2>"
+QUAL_HTML = ("<html><head><style>p{}</style><script>x()</script></head><body>"
+             '<div style="display:none"><ix:header><ix:hidden><ix:nonNumeric name="tse-ed-t:Q">false</ix:nonNumeric>'
+             "</ix:hidden><ix:resources><xbrli:context><xbrli:identifier>26740</xbrli:identifier>"
+             "<xbrldi:explicitMember>tse-ed-t:NonConsolidatedMember</xbrldi:explicitMember></xbrli:context>"
+             "<xbrli:unit><xbrli:measure>iso4217:JPY</xbrli:measure></xbrli:unit></ix:resources></ix:header></div>"
+             "<h2>1．経営成績の概況</h2>"
              "<p>当第1四半期の売上高は&nbsp;112億円（前年同期比30.0％増）。</p>"
              "<table><tr><td>売上高</td><td>11,251</td></tr></table></body></html>")
 OVERVIEW = {"code": "26740", "name": "ハードオフ", "market": "プライム", "sector33": "小売業",
@@ -315,6 +320,7 @@ def test_earnings_docs_and_read(app_env):
     text = _call("earnings_doc_read", {"code": "2674", "kind": "filing", "id": "7", "seq": 1})
     assert "1．経営成績の概況" in text and "は 112億円" in text and "売上高\t11,251" in text
     assert "x()" not in text and "p{}" not in text
+    assert "false" not in text and "NonConsolidatedMember" not in text and "iso4217" not in text
     assert "終わり" in text
 
     text = _call("earnings_doc_read", {"code": "2674", "kind": "filing", "id": "7", "seq": 1,
