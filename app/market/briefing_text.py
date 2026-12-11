@@ -12,6 +12,7 @@ RADICALS = str.maketrans(
     "𦍋耂肀聿肉𦥑艹艹艹虎衤覀西见角𧢲讠贝𧾷车辶辶辶邑钅長镸长门𨸏阝雨青韦页风飞食𩙿飠饣𩠐马骨鬼鱼鸟卤麦黄黾斉齐歯齿竜龙龜亀龟",
 )
 
+LOOKALIKES = str.maketrans({"\u2027": "・", "\u00b7": "・", "\u2215": "/", "\u2044": "/"})
 HSPACE = re.compile(r"[ \t\u3000]+")
 _BLANK_LINES = re.compile(r"\n{3,}")
 _STREAM = re.compile(rb"stream\r?\n")
@@ -84,7 +85,7 @@ def dropped_range_fixes(pdf_bytes: bytes) -> dict[int, str]:
 
 
 def norm_text(raw: str | None) -> str:
-    s = unicodedata.normalize("NFKC", raw or "").translate(RADICALS).replace("\r\n", "\n").replace("\r", "\n")
+    s = unicodedata.normalize("NFKC", raw or "").translate(RADICALS).translate(LOOKALIKES).replace("\r\n", "\n").replace("\r", "\n")
     lines = [HSPACE.sub(" ", line).strip() for line in s.split("\n")]
     return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
 

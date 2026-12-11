@@ -28,7 +28,7 @@ from app.point_in_time import SQL_STAMP, parse_as_of, readable_on, visible_sql
 from app.share_paths import share_path
 
 JST = timezone(timedelta(hours=9))
-EXTRACTOR = "pypdfium2-v3"
+EXTRACTOR = "pypdfium2-v4"
 TRIGRAM = 3
 SNIPPET_CHARS = 60
 HEADING_MAX_CHARS = 100
