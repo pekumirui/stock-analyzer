@@ -96,6 +96,7 @@ def test_slide_bookmarks_name_the_page_unless_they_are_only_numbers() -> None:
     pages = [{"texts": [("Cover", 22, 40, 410), *_BODY]}, {"texts": [("Drawn Title", 22, 40, 410), *_BODY]}]
 
     assert _headings(pages, [("スライド 1: 決算ハイライト", 0), ("スライド 2", 1)]) == ["決算ハイライト", "Drawn Title"]
+    assert _headings(pages, [("Slide 1: Highlights", 0), ("Slide Number 2", 1)]) == ["Highlights", "Drawn Title"]
 
 
 def test_bookmarks_pointing_outside_the_document_do_not_count_toward_coverage() -> None:
@@ -103,3 +104,9 @@ def test_bookmarks_pointing_outside_the_document_do_not_count_toward_coverage() 
     outline = [("スライド 1: 決算ハイライト", 0), ("スライド 9: 範囲外", 5), ("スライド 10: 範囲外", 6)]
 
     assert _headings(pages, outline) == ["Drawn One", "Drawn Two"]
+
+
+def test_notes_and_single_letters_at_the_top_are_not_titles() -> None:
+    page = {"texts": [("* Do not edit this template", 12, 40, 430), ("X", 40, 40, 400), ("Business Overview", 22, 40, 370), *_BODY]}
+
+    assert _headings([page]) == ["Business Overview"]

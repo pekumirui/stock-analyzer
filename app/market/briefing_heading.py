@@ -22,7 +22,8 @@ _WORD = re.compile(r"[A-Za-z぀-ヿ㐀-鿿]")
 _NOISE = re.compile(r"©|copyright|all rights reserved", re.I)
 _FOOTNOTE = re.compile(r"\s*(?:※\s*\d*\s*)+$")
 _PRIVATE_USE = re.compile(r"[-]")
-_SLIDE_NUMBER = re.compile(r"^\s*スライド(?:番号)?\s*\d+\s*[:：]?\s*")
+_SLIDE_NUMBER = re.compile(r"^\s*(?:スライド(?:番号)?|slide(?:\s*number)?)\s*\d+\s*[:：]?\s*", re.I)
+_NOTE = re.compile(r"^[※*＊]")
 
 
 @dataclass(frozen=True)
@@ -112,7 +113,7 @@ def slide_title(page, textpage, chars: list[str]) -> str | None:
     cands = [
         line for line in lines
         if line.top <= height * TOP_BAND and line.left < width * LEFT_BAND and line.size >= body
-        and _WORD.search(line.text) and not _NOISE.search(line.text)
+        and len(_WORD.findall(line.text)) >= 2 and not _NOISE.search(line.text) and not _NOTE.match(line.text)
     ]
     if not cands:
         return None
