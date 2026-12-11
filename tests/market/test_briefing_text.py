@@ -106,3 +106,15 @@ def test_garbled_words_are_searchable_and_radical_queries_match(tmp_path: Path) 
 
     assert [h.page for h in bi.search("募集人", engine=engine)] == [1]
     assert [h.page for h in bi.search("⻑", engine=engine)] == [1]
+
+
+def test_lookalike_middle_dots_and_slashes_are_searchable(tmp_path: Path) -> None:
+    engine = bi.open_engine(tmp_path / "briefings.db")
+    doc = bi.SourceDocument("doc-l", "tdnet", "215A0", "2026-12-10 15:30:00", "説明資料", "215A/l.pdf", "local", "s1")
+    text = bi.norm_text("物流‧小売 FY26∕4 知見·ノウハウ 1⁄2 • 箇条書き")
+    page = bi.ExtractedPage(1, "見出し", text, len(text), False, 0.0, 0, bi.PAGE_KIND_TEXT_ONLY, False)
+    bi.store_document(engine, doc, [page], bi.ExtractedMeta(1, 1, 0, 0, bi.TEXT_STATUS_NATIVE, False, None, None))
+
+    for query in ("物流・小売", "FY26/4", "知見・ノウハウ", "1/2", "物流‧小売"):
+        assert [h.page for h in bi.search(query, engine=engine)] == [1], query
+    assert "•" in text
