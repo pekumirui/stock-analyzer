@@ -629,6 +629,10 @@ def _test_oauth_inner(token: str) -> None:
         raise SystemExit("redirect_ok allowed claude lookalike host")
     if m.redirect_ok("https://notclaude.ai/cb"):
         raise SystemExit("redirect_ok allowed notclaude.ai")
+    if not m.redirect_ok("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-e78af24fc078e05b0d9ef94e"):
+        raise SystemExit("redirect_ok rejected Gemini oauth-redirect")
+    if m.redirect_ok("https://lh3.googleusercontent.com/cb"):
+        raise SystemExit("redirect_ok allowed googleusercontent.com outside oauth-redirect")
 
 
 def test_db_tools() -> None:
