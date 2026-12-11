@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import html
 import json
 import re
 import sqlite3
 import urllib.error
 import urllib.request
 from datetime import date
-from html.parser import HTMLParser
 from typing import Any, Callable
 from urllib.parse import quote, urlencode, urlparse
 
@@ -15,8 +13,6 @@ DAY_TIMEOUT = 60
 APP_TIMEOUT = 20
 DEFAULT_DAY_LIMIT = 150
 MAX_DAY_LIMIT = 1000
-DEFAULT_DOC_LENGTH = 20000
-MAX_DOC_LENGTH = 100000
 SORTS = ("time", "pts_up", "pts_down", "pts_abs")
 QUARTERS = ("1Q", "2Q", "3Q", "4Q")
 PERIOD_Q = {"1Q": "1Q", "2Q": "2Q", "3Q": "3Q", "4Q": "4Q", "FY": "4Q", "5Q": "4Q"}
@@ -25,7 +21,6 @@ DETAIL_METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operati
                   ("ordinary_profit", "経利"), ("profit", "純利"), ("eps", "EPS"))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DISCLOSURE_RE = re.compile(r"^[0-9A-Za-z]{1,32}$")
-DECK_KEY_RE = re.compile(r"^[0-9A-Za-z_-]{1,80}$")
 PATH_RE = re.compile(r"^/api/[A-Za-z0-9_\-/]+$")
 FS_STATEMENTS = ("BS", "PL", "CF")
 FS_DEFAULT_PERIODS = 8
@@ -34,7 +29,6 @@ FS_REST = "残り（区分の合計から同じ区分の上の行を引いた値
 FS_REST_PL = "差（下の段階の利益 − 上の段階の利益。非支配株主に帰属する行は 当期純利益 − 親会社株主に帰属）"
 
 GetJson = Callable[[str, dict[str, Any] | None, int], Any]
-GetText = Callable[[str, dict[str, Any] | None, int], str]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -70,20 +64,14 @@ def app_get(base: str, path: str, params: dict[str, Any] | None, timeout: int) -
     return status, raw.decode("utf-8", errors="replace") if raw else ""
 
 
-def make_getters(base_fn: Callable[[], str]) -> tuple[GetJson, GetText]:
-    def fetch(path: str, params: dict[str, Any] | None, timeout: int) -> str:
+def make_get_json(base_fn: Callable[[], str]) -> GetJson:
+    def get_json(path: str, params: dict[str, Any] | None, timeout: int) -> Any:
         status, text = app_get(base_fn(), path, params, timeout)
         if status >= 400:
             raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
-        return text
+        return json.loads(text)
 
-    def get_json(path: str, params: dict[str, Any] | None, timeout: int) -> Any:
-        return json.loads(fetch(path, params, timeout))
-
-    def get_text(path: str, params: dict[str, Any] | None, timeout: int) -> str:
-        return fetch(path, params, timeout)
-
-    return get_json, get_text
+    return get_json
 
 
 def as_of_param(args: dict[str, Any]) -> dict[str, str]:
@@ -434,69 +422,29 @@ def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str) -> s
     c = quote(code5, safe="")
     f = get_json(f"/api/stock/{c}/filings", as_of_param(args), APP_TIMEOUT)
     k = get_json(f"/api/stock/{c}/decks", as_of_param(args), APP_TIMEOUT)
-    rows = [["日時", "種類", "訂正", "題名", "kind", "id", "seq/部分"]]
+    rows = [["日時", "種類", "訂正", "題名", "doc_id", "部分"]]
     for x in f.get("filings") or []:
-        for doc in x.get("documents") or []:
-            if x.get("source") == "pdf":
-                rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
-                             x.get("title"), "pdf", x.get("disclosure_no"), f"{doc.get('pages') or ''}ページ"])
-            else:
-                rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
-                             x.get("title"), "filing", x.get("id"), f"{doc.get('seq')} {doc.get('part') or ''}".strip()])
-    decks = [["公開日", "題名", "kind", "key", "document_id", "索引", "ページ数", "文字"]]
+        docs = x.get("documents") or []
+        if x.get("source") == "pdf":
+            doc_id, parts = x.get("disclosure_no"), f"PDF {docs[0].get('pages') or ''}ページ" if docs else "PDF"
+        else:
+            doc_id, parts = x.get("doc_id"), " ".join(d.get("part") or "" for d in docs)
+        rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
+                     x.get("title"), doc_id, parts])
+    decks = [["公開日", "題名", "document_id", "索引", "ページ数", "文字"]]
     for x in k.get("decks") or []:
-        decks.append([x.get("pubdate"), x.get("title"), "deck", x.get("key"), x.get("document_id"),
+        decks.append([x.get("pubdate"), x.get("title"), x.get("document_id"),
                       "済" if x.get("indexed") else "未", x.get("pages") or "", _deck_text_label(x)])
     out = [f"{code4(code5)} {f.get('name')} {f.get('sector33') or ''} {f.get('market') or ''}",
-           "本文は earnings_doc_read に kind と id（filing は seq も、deck は key）を渡す。",
+           "短信・開示の本文は corpus_read に doc_id を渡す（短信は qualitative のあるものだけ。数字は earnings_detail）。",
            f"決算説明資料は、{DECK_HOW_TO_READ}。"]
     out += ["", "## 短信・開示", _tsv(rows) if len(rows) > 1 else "なし"]
     out += ["", "## 決算説明資料", _tsv(decks) if len(decks) > 1 else "なし"]
     return "\n".join(out)
 
 
-class _Text(HTMLParser):
-    BLOCK = frozenset({"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section", "text"})
-    SKIP = frozenset({"script", "style", "head", "ix:header"})
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self._skip = 0
-
-    def handle_starttag(self, tag: str, attrs: Any) -> None:
-        if tag in self.SKIP:
-            self._skip += 1
-        elif tag in ("td", "th"):
-            self.parts.append("\t")
-        elif tag in self.BLOCK:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in self.SKIP and self._skip:
-            self._skip -= 1
-        elif tag in self.BLOCK:
-            self.parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        if not self._skip:
-            self.parts.append(data)
-
-
-def html_to_text(raw: str) -> str:
-    p = _Text()
-    p.feed(raw)
-    text = html.unescape("".join(p.parts)).replace("　", " ").replace("\xa0", " ")
-    lines = [re.sub(r"[ \t]+", lambda m: "\t" if "\t" in m.group(0) else " ", ln).strip() for ln in text.split("\n")]
-    out: list[str] = []
-    for ln in lines:
-        if ln or (out and out[-1]):
-            out.append(ln)
-    return "\n".join(out).strip()
-
-
 DECK_HOW_TO_READ = (
-    "索引が済なら読める。目次は earnings_doc_read の kind=deck、"
+    "索引が済なら読める。目次は briefing_toc に document_id、"
     "ページの本文と画像は briefing_page に document_id と page、語で探すなら briefing_search"
 )
 DECK_TEXT_LABELS = {
@@ -513,48 +461,6 @@ def _deck_text_label(head: dict[str, Any]) -> str:
     if label and head.get("no_text_pages"):
         return f"{label}・文字なし {head['no_text_pages']} ページ"
     return label
-
-
-def _deck_text(d: dict[str, Any]) -> str:
-    head = d.get("document") or {}
-    out = [f"{head.get('pubdate')} {head.get('title')} document_id={head.get('document_id')}"]
-    if not head.get("indexed"):
-        out.append(f"まだ索引に入っていない。毎時の索引ジョブのあとに読める。原本: {head.get('url') or 'なし'}")
-        return "\n".join(out)
-    out.append(f"索引 済 {head.get('pages')} ページ 文字 {_deck_text_label(head)}")
-    out.append("これは目次。ページの本文と画像は briefing_page に document_id と page を渡す。")
-    for p in d.get("pages") or []:
-        size = "文字なし。画像で読む" if p.get("no_text") else f"{p.get('chars')} 文字"
-        out += ["", f"### p{p.get('page')} [{p.get('page_kind')}] {p.get('heading') or ''}".rstrip() + f"（{size}）"]
-        if p.get("excerpt"):
-            out.append(p["excerpt"])
-    return "\n".join(out)
-
-
-def tool_earnings_doc_read(args: dict[str, Any], get_json: GetJson, get_text: GetText, code5: str) -> str:
-    kind = str(args.get("kind") or "")
-    ident = str(args.get("id") or "").strip()
-    offset = _clamp(args.get("offset"), 0, 0, 10_000_000, "offset")
-    length = _clamp(args.get("length"), DEFAULT_DOC_LENGTH, 1000, MAX_DOC_LENGTH, "length")
-    if kind == "filing":
-        if not ident.isdigit():
-            raise ValueError("id must be the filing id (integer) from earnings_docs")
-        seq = _clamp(args.get("seq"), 1, 0, 10000, "seq")
-        text = html_to_text(get_text(f"/api/stock/filings/{int(ident)}/documents/{seq}", as_of_param(args), APP_TIMEOUT))
-    elif kind == "pdf":
-        if not DISCLOSURE_RE.fullmatch(ident):
-            raise ValueError("id must be the disclosure_no from earnings_docs")
-        text = html_to_text(get_text(f"/api/stock/pdf/{ident}", as_of_param(args), APP_TIMEOUT))
-    elif kind == "deck":
-        if not DECK_KEY_RE.fullmatch(ident):
-            raise ValueError("id must be the deck key from earnings_docs")
-        text = _deck_text(get_json(f"/api/stock/{quote(code5, safe='')}/decks/{ident}", as_of_param(args), APP_TIMEOUT))
-    else:
-        raise ValueError("kind must be filing, pdf, or deck")
-    part = text[offset:offset + length]
-    end = offset + len(part)
-    tail = f"\n\n[{offset}-{end} / {len(text)} 文字。続きは offset={end}]" if end < len(text) else f"\n\n[{offset}-{end} / {len(text)} 文字。終わり]"
-    return part + tail
 
 
 def _ret(c: list[Any], i: int, back: int) -> float | None:

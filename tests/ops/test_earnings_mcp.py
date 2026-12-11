@@ -54,8 +54,9 @@ DETAIL = {
                   "progress": {"operating_profit": 26.1}}],
 }
 FILINGS = {"name": "ハードオフ", "sector33": "小売業", "market": "プライム", "filings": [
-    {"id": 7, "source": "xbrl", "submitted_at": "2026-08-06 14:00", "title": "決算短信", "doc_type": "決算短信",
-     "is_amendment": False, "documents": [{"seq": 1, "part": "qualitative"}]},
+    {"id": 7, "doc_id": "081220260806511357", "source": "xbrl", "submitted_at": "2026-08-06 14:00", "title": "決算短信",
+     "doc_type": "決算短信", "is_amendment": False,
+     "documents": [{"seq": 0, "part": "summary"}, {"seq": 1, "part": "qualitative"}]},
     {"id": None, "source": "pdf", "disclosure_no": "20240101", "submitted_at": "2024-01-01 15:00", "title": "古い短信",
      "doc_type": "決算短信", "is_amendment": False, "documents": [{"seq": 0, "part": "pdf", "pages": 12}]},
 ]}
@@ -65,20 +66,6 @@ DECK_HEAD = {"key": "tdnet-abc", "document_id": "140120260806000001", "pubdate":
 DECK_PENDING = {**DECK_HEAD, "key": "tdnet-new", "document_id": "140120260807000002", "title": "新しい資料",
                 "indexed": False, "pages": None, "text_status": None, "no_text_pages": None}
 DECKS = {"code": "26740", "decks": [DECK_PENDING, DECK_HEAD]}
-DECK = {"document": {**DECK_HEAD, "image_pages": 1}, "pages": [
-    {"page": 1, "heading": "業績", "chars": 120, "page_kind": "text_with_image", "has_large_image": True,
-     "no_text": False, "excerpt": "増収増益。"},
-    {"page": 2, "heading": "", "chars": 0, "page_kind": "no_text", "has_large_image": True, "no_text": True,
-     "excerpt": ""}]}
-DECK_NOT_INDEXED = {"document": {**DECK_PENDING, "image_pages": None}, "pages": []}
-QUAL_HTML = ("<html><head><style>p{}</style><script>x()</script></head><body>"
-             '<div style="display:none"><ix:header><ix:hidden><ix:nonNumeric name="tse-ed-t:Q">false</ix:nonNumeric>'
-             "</ix:hidden><ix:resources><xbrli:context><xbrli:identifier>26740</xbrli:identifier>"
-             "<xbrldi:explicitMember>tse-ed-t:NonConsolidatedMember</xbrldi:explicitMember></xbrli:context>"
-             "<xbrli:unit><xbrli:measure>iso4217:JPY</xbrli:measure></xbrli:unit></ix:resources></ix:header></div>"
-             "<h2>1．経営成績の概況</h2>"
-             "<p>当第1四半期の売上高は&nbsp;112億円（前年同期比30.0％増）。</p>"
-             "<table><tr><td>売上高</td><td>11,251</td></tr></table></body></html>")
 OVERVIEW = {"code": "26740", "name": "ハードオフ", "market": "プライム", "sector33": "小売業",
             "quote": {"date": "2026-10-16", "close": 2000.0, "change_pct": 0.01, "market_cap": 28000.0},
             "next_earnings": {"date": "2026-11-10", "fq": "2Q"},
@@ -107,16 +94,12 @@ def _app_stub():
                 "/api/earnings/detail/26740": DETAIL,
                 "/api/stock/26740/filings": FILINGS,
                 "/api/stock/26740/decks": DECKS,
-                "/api/stock/26740/decks/tdnet-abc": DECK,
-                "/api/stock/26740/decks/tdnet-new": DECK_NOT_INDEXED,
                 "/api/stock/26740/overview": OVERVIEW,
                 "/api/chart/26740": CHART,
                 "/api/earnings-performance/26740": PERF,
                 "/api/topix": TOPIX,
             }
-            if u.path == "/api/stock/filings/7/documents/1":
-                body, ctype = QUAL_HTML.encode(), "text/html"
-            elif u.path in routes:
+            if u.path in routes:
                 if u.path == "/api/earnings" and "date" not in q:
                     self.send_response(400)
                     self.end_headers()
@@ -179,8 +162,8 @@ def _table(text: str, section: str) -> list[dict[str, str]]:
 
 def test_tools_are_listed():
     names = {t["name"] for t in m.tools_list()}
-    assert {"earnings_day", "earnings_detail", "earnings_docs", "earnings_doc_read",
-            "stock_overview", "market_context"} <= names
+    assert {"earnings_day", "earnings_detail", "earnings_docs", "stock_overview", "market_context"} <= names
+    assert "earnings_doc_read" not in names
 
 
 def test_earnings_day_rows(app_env):
@@ -299,47 +282,22 @@ def test_earnings_detail_years():
 
 
 def test_fake_deck_responses_have_the_shape_of_the_app_api():
-    from app.api.stock_decks import DeckDetail, Decks
+    from app.api.stock_decks import Decks
 
     Decks.model_validate(DECKS)
-    for deck in (DECK, DECK_NOT_INDEXED):
-        DeckDetail.model_validate(deck)
 
 
-def test_earnings_docs_and_read(app_env):
+def test_earnings_docs(app_env):
     text = _call("earnings_docs", {"code": "2674"})
     docs = _table(text, "短信・開示")
-    assert docs[0]["kind"] == "filing" and docs[0]["id"] == "7" and docs[0]["seq/部分"] == "1 qualitative"
-    assert docs[1]["kind"] == "pdf" and docs[1]["id"] == "20240101"
+    assert [(d["doc_id"], d["部分"]) for d in docs] == [
+        ("081220260806511357", "summary qualitative"), ("20240101", "PDF 12ページ")]
     decks = _table(text, "決算説明資料")
-    assert [(d["key"], d["document_id"], d["索引"], d["ページ数"]) for d in decks] == [
-        ("tdnet-new", "140120260807000002", "未", ""), ("tdnet-abc", "140120260806000001", "済", "2")]
+    assert [(d["document_id"], d["索引"], d["ページ数"]) for d in decks] == [
+        ("140120260807000002", "未", ""), ("140120260806000001", "済", "2")]
     assert decks[1]["文字"] == "一部のページに無い・文字なし 1 ページ"
     assert "briefing_page に document_id と page" in text
-
-    text = _call("earnings_doc_read", {"code": "2674", "kind": "filing", "id": "7", "seq": 1})
-    assert "1．経営成績の概況" in text and "は 112億円" in text and "売上高\t11,251" in text
-    assert "x()" not in text and "p{}" not in text
-    assert "false" not in text and "NonConsolidatedMember" not in text and "iso4217" not in text
-    assert "終わり" in text
-
-    text = _call("earnings_doc_read", {"code": "2674", "kind": "filing", "id": "7", "seq": 1,
-                                       "offset": 2, "length": 1000})
-    assert text.startswith("経営成績")
-
-    text = _call("earnings_doc_read", {"code": "2674", "kind": "deck", "id": "tdnet-abc"})
-    assert "document_id=140120260806000001" in text and "索引 済 2 ページ" in text and "briefing_page" in text
-    assert "### p1 [text_with_image] 業績（120 文字）\n増収増益。" in text
-    assert "### p2 [no_text]（文字なし。画像で読む）" in text
-    assert "未" not in text
-
-    text = _call("earnings_doc_read", {"code": "2674", "kind": "deck", "id": "tdnet-new"})
-    assert "まだ索引に入っていない" in text and "https://example.test/a.pdf" in text and "###" not in text
-
-    for bad in ({"kind": "filing", "id": "x"}, {"kind": "deck", "id": "../x"}, {"kind": "pdf", "id": "a/b"},
-                {"kind": "html", "id": "1"}):
-        text, err = m.call_tool("earnings_doc_read", {"code": "2674", **bad})
-        assert err, bad
+    assert "corpus_read" in text and "earnings_doc_read" not in text
 
 
 def test_stock_overview(app_env):

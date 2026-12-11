@@ -163,7 +163,7 @@ def test_no_material_line() -> None:
 
 def test_tool_via_log_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list = []
-    monkeypatch.setattr(m, "_earnings_get", lambda: (_getter(TABLE, seen), None))
+    monkeypatch.setattr(m, "_earnings_get", lambda: _getter(TABLE, seen))
     text, err = m.call_tool("financial_statements", {"code": "1234", "statement": "pl", "periods": 500})
     assert not err, text
     assert seen[-1][0] == "/api/stock/12340/financials" and seen[-1][1]["periods"] == 20

@@ -178,3 +178,18 @@ def test_as_of_list_leaves_process_cache_alone(client: TestClient) -> None:
     assert list_cache._cache == cached
     assert all(a is b for a, b in zip(list_cache._cache.values(), cached.values()))
     assert _listed(client) == latest
+
+
+@pytest.mark.parametrize("as_of", [None, "2026-06-05T12:00"])
+def test_code_filter_returns_the_same_row_as_the_full_list(client: TestClient, as_of: str | None) -> None:
+    full = _listed(client, as_of)
+    for code in (A, A[:4]):
+        params = {"code": code, **({"as_of": as_of} if as_of else {})}
+        for _ in range(2):
+            res = client.get("/api/v1/tables", params=params)
+            assert res.status_code == 200, res.text
+            assert res.json() == [full[A]]
+    res = client.get("/api/v1/tables", params={"code": "99970"})
+    assert res.status_code == 200 and res.json() == []
+    res = client.get("/api/v1/tables", params={"code": "99/9"})
+    assert res.status_code == 400 and res.json()["error"]["code"] == "INVALID_PARAM"

@@ -30,6 +30,10 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 - 書き込みで渡した `publication` は、値を載せた一番新しい月が初めて値を持つときだけ、その月の公表日になる。`month_publications`（`{year, month, publication}` の配列で、`publication` の `confidence` は `exact`）があれば、それ以外で初めて値が付いた月にはその月の分を使う。残りの新しい月は `unknown` / `carried_history` にする。`publication` が無ければ新しい月は `unknown` にする。
 
+## 月次の一覧の絞り込み（`code`）
+
+- `GET /api/v1/tables?code=` は、その銘柄の行だけを返す（KAB-785）。4 字は末尾に 0 を足す。表が無い銘柄は空の配列、形の合わない code は `400 INVALID_PARAM`。行の中身は絞らない一覧の同じ銘柄の行と同じ。
+
 ## 月次の時点指定（`as_of`）
 
 - `GET /api/v1/tables` と `/{code}/{year}` は `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`。時差が無ければ JST）を受け取り、その時点で読めた月だけで答える（KAB-732）。時計の規則は `app/point_in_time.py`。読めない値は `400 INVALID_PARAM`。

@@ -29,7 +29,7 @@
 
 ## 適時開示
 
-決算短信より前に出る買収・借入・特別損益の開示を、決算予想が締切時刻までに読めるようにする（KAB-749）。書き込みは `app/corpus/timely.py` の `ingest`。
+決算短信より前に出る買収・借入・特別損益・業績予想や配当予想の修正の開示を、決算予想が締切時刻までに読めるようにする（KAB-749・KAB-785）。書き込みは `app/corpus/timely.py` の `ingest`（PDF から）と `html_document`（`tdnet_pdf_documents` の HTML から）。
 
 - `source` は `timely`。`tdnet` と分けるのは、`lake/tanshin_decisions` が `tdnet` の書類をすべて採点の候補にするのと、`documents`・前年比較が短信の期を前提にするため。`documents` の期の列は `NULL`
 - `doc_id` は取った先の開示番号のまま入れる。TDnet の PDF の名前は 18 桁、IRBANK の API は 14 桁。同じ開示かは末尾 14 桁で見る（短信の ZIP と PDF と同じ）。頭の 4 桁を決め打ちで足して 18 桁にそろえない
@@ -39,7 +39,12 @@
   - この 8,035 件は、1 日の一覧を 11 ページ目までしか読まなかったころ（KAB-764 で直す前）に数えた値とみられる。そうなら 2026-11-12・13 の 12 ページ目より先が入っていない。11-13 は全 23 ページ 2,232 件のうち 1,100 件しか読めていなかった
   - 「株式の取得」の 637 件はほとんどが自己株式なので、題名から「自己株式」を外してから照合する。株式報酬制度の信託の株式取得・買収への対応方針は `m_and_a` にしない（`NOT_M_AND_A`）
   - 公開買付け・吸収合併・固定資産の取得は入れない。公開買付けは自社が買われる側の開示が多く、吸収合併はほとんどがグループ内の再編のため。子会社化を伴うものは「子会社化」で当たる
-- 毎晩 0:30 に TDnet の直近 7 日を見る（`jobs/corpus/timely.py 7`）。TDnet は約 30 日しか残さない
+- 業績予想・配当予想の修正（`forecast_revision`・`dividend_revision`）は、題名に「修正」か「Revision」があり、「業績予想」か「配当予想」「分配金」を含むもの。`REVISIONS`
+  - 修正の開示は XBRL の ZIP が無く、PDF しか無い（2026-06 以降の 305 件で ZIP の対は 0 件）。`tdnet_pdf_documents` に HTML があるので、`jobs/corpus/timely_html.py` が API を使わずに入れる。doc_id は 14 桁の開示番号で、MCP の `earnings_docs` の PDF の行と同じ
+  - HTML の経路は、題名に加えて J-Quants の `statements.type_of_document`（`EarnForecastRevision`・`DividendForecastRevision` と REIT のもの）でも選ぶ。修正の開示の約 12%（1,661 件）は題名に「修正」が無い（「配当予想に関するお知らせ」など）
+  - HTML の経路の文字は、変換した HTML のページの行をそのまま並べる（`html_text`）。表の行も残す。修正の開示は修正前後の数字の表が本文のため。文字化けしたページは落とす
+  - 二重に入れない。TIMELY に入れ済みかは、PDF と HTML の両方の経路の書類を末尾 14 桁で見る（`ingested`）
+- 毎晩 0:30 に TDnet の直近 7 日を見る（`jobs/corpus/timely.py 7`）。TDnet は約 30 日しか残さない。続けて `jobs/corpus/timely_html.py` が `tdnet_pdf_documents` に増えた分を入れる
 - それより前は `tools/corpus/timely_irbank.py --since <日>` を手で流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IRBANK の API（https://docs.irbank.net）の銘柄ごとの開示一覧と PDF を、鍵 `IRBANK_API_KEY` で読む
   - IRBANK の規約（2026-11-30 施行）は、API（IRBANK Connect）を除く自動取得を禁じている。irbank.net の一覧のページと、認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用。IP ごとに 1 日 200 件）は、プログラムから読まない
   - 1 日の上限は一覧と PDF を合わせて Free 200・Standard 1,000・Pro 4,000 回（JST 0 時に戻る）、ほかに 1 分 60 回。使い切ったら `stopped=daily_limit` で止まり、翌日 `--from` で続ける

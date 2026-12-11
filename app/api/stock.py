@@ -347,6 +347,7 @@ class StockFilingDocument(Shape):
 
 class StockFilingXbrl(Shape):
     id: int
+    doc_id: str
     source: Literal["xbrl"]
     submitted_at: str | None
     title: str | None
@@ -651,6 +652,7 @@ def stock_filings(code: str, as_of: str | None = None, db: Session = Depends(get
     out = [
         {
             "id": f.id,
+            "doc_id": f.doc_id,
             "source": "xbrl",
             "submitted_at": f.submitted_at.isoformat(sep=" ", timespec="minutes") if f.submitted_at else None,
             "title": f.title,

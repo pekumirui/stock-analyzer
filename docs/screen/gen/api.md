@@ -1695,6 +1695,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `id` | integer |  |  |
+| `doc_id` | string |  |  |
 | `source` | `xbrl` |  |  |
 | `submitted_at` | string | ○ |  |
 | `title` | string | ○ |  |

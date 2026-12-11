@@ -396,7 +396,6 @@ def test_http_auth_and_tools() -> None:
         "earnings_day",
         "earnings_detail",
         "earnings_docs",
-        "earnings_doc_read",
         "stock_overview",
         "market_context",
         "segments",
@@ -1858,6 +1857,14 @@ def test_monthly_tools() -> None:
             status, body = _http_status_body(text)
             if status != 200 or body != []:
                 raise SystemExit(f"empty list shape: {text!r}")
+
+            text, is_error = m.call_tool("monthly_list", {"code": "7203"})
+            if is_error or recorded[-1]["raw"] != "/api/v1/tables?code=72030":
+                raise SystemExit(f"monthly_list code: {text} {recorded[-1]}")
+            before = len(recorded)
+            text, is_error = m.call_tool("monthly_list", {"code": "7203/../etc"})
+            if not is_error or len(recorded) != before:
+                raise SystemExit(f"monthly_list bad code must not hit HTTP: {text}")
 
             r = _rpc(client, "tools/call", {"name": "monthly_list", "arguments": {}}, req_id=40)
             rpc_text = r.json()["result"]["content"][0]["text"]

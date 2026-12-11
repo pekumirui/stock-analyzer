@@ -44,7 +44,7 @@ def _pdf(url: str) -> bytes:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="TDnet の買収・借入・特別損益・固定資産の譲渡の適時開示の PDF を文章にし、corpus.db に入れる（KAB-749）")
+    ap = argparse.ArgumentParser(description="TDnet の買収・借入・特別損益・固定資産の譲渡・業績予想や配当予想の修正の適時開示の PDF を文章にし、corpus.db に入れる（KAB-749・KAB-785）")
     ap.add_argument("days", type=int, help="今日（JST）から遡る日数（今日を含む）。TDnet は約 30 日しか残さない")
     ap.add_argument("--corpus", type=Path, default=None, help="既定は data/corpus/corpus.db")
     ap.add_argument("--dest", type=Path, default=None, help="PDF の置き場。既定は data/timely")
