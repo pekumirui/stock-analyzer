@@ -457,7 +457,7 @@ def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str) -> s
 
 class _Text(HTMLParser):
     BLOCK = frozenset({"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section", "text"})
-    SKIP = frozenset({"script", "style", "head"})
+    SKIP = frozenset({"script", "style", "head", "ix:header"})
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
