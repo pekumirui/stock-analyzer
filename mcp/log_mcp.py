@@ -3898,6 +3898,7 @@ REDIRECT_HTTPS_HOSTS = frozenset({
     "meta.ai",
     "antigravity.google",
     "antigravity.google.com",
+    "oauth-redirect.googleusercontent.com",
 })
 REDIRECT_CUSTOM_SCHEMES = frozenset({"grok", "x-grok", "grok-app", "cursor"})
 
