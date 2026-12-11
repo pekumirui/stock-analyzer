@@ -19,7 +19,7 @@ initialize の `instructions` に出す目次。`mcp/log_mcp.py` の `GUIDE_RULE
 
 | 分類 | 入口 | ツール |
 |---|---|---|
-| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧、本文は earnings_doc_read。文章を語で探すなら corpus_search、章の全文は corpus_read。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `share_actions`, `earnings_docs`, `earnings_doc_read`, `corpus_search`, `corpus_read` |
+| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
 | 市場 | 決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。 | `earnings_day`, `market_context` |
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
@@ -51,7 +51,6 @@ initialize の `instructions` に出す目次。`mcp/log_mcp.py` の `GUIDE_RULE
 | `earnings_detail` | `mcp/log_mcp.py` | `tool_earnings_detail` | `code` |
 | `share_actions` | `mcp/log_mcp.py` | `tool_share_actions` | `code` |
 | `earnings_docs` | `mcp/log_mcp.py` | `tool_earnings_docs` | `code` |
-| `earnings_doc_read` | `mcp/log_mcp.py` | `tool_earnings_doc_read` | `code`, `kind`, `id` |
 | `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` |
 | `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  |
 | `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |
@@ -307,27 +306,11 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_earnings_docs`
 
-1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。as_of を渡すとその時刻までに出た書類だけ。
+1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。短信・開示の本文は corpus_read に doc_id を渡す。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。as_of を渡すとその時刻までに出た書類だけ。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
-| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
-
-## earnings_doc_read
-
-`mcp/log_mcp.py` `tool_earnings_doc_read`
-
-earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、deck は説明資料の目次（ページごとの見出し・文字数・抜粋）。ページの本文と画像は briefing_page。as_of を渡すと、その時刻より後の書類は無い id と同じエラー。
-
-| 引数 | 必須 | 型 | 説明 |
-|---|---|---|---|
-| `code` | はい | string |  |
-| `kind` | はい | filing / pdf / deck |  |
-| `id` | はい | string | earnings_docs の filing id / 開示番号 / deck key |
-| `seq` |  | integer | filing の seq（既定 1） |
-| `offset` |  | integer | 文字位置、既定 0 |
-| `length` |  | integer | 文字数 1000-{earnings_tools.MAX_DOC_LENGTH}、既定 {earnings_tools.DEFAULT_DOC_LENGTH} |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## stock_overview
@@ -514,10 +497,11 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_monthly_list`
 
-月次表がある銘柄一覧。GET /api/v1/tables。
+月次表がある銘柄一覧。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ空の配列）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
+| `code` |  | string | 4-5 character stock code (7203, 72030, 262A0)。省くと全銘柄 |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## monthly_get

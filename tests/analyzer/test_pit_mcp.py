@@ -28,7 +28,6 @@ from app.api import stock as stock_api
 from app.api import stock_decks
 from app.db import engine as stock_engine
 from app.market import briefing_index as bi
-from app.market.briefing_store import request_key
 from app.models import (
     BriefingDocument, DailyPrice, FredObservation, FredSeries, FxRate, JmtbaRelease, JmtbaValue, MonthlyElement, MonthlyPublication, MonthlyTable,
     MonthlyValue, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlSegment, XbrlStdItem,
@@ -41,7 +40,6 @@ MINUTE = timedelta(minutes=1)
 SEG = "77770"
 ACME = "60360"
 M = 1_000_000
-DAY_DECK = request_key("b-day")
 
 
 def _statement(conn, no: str, day: str, clock: str | None, period: str, fye: str, document: str,
@@ -196,11 +194,9 @@ PARITY = [
     ("earnings_detail", {"code": "6036", "disclosure_no": "20260515500004"}),
     ("share_actions", {"code": "6036"}),
     ("monthly_list", {}),
+    ("monthly_list", {"code": "6036"}),
     ("monthly_get", {"code": "6036", "year": 2026}),
     ("earnings_docs", {"code": "6036"}),
-    ("earnings_doc_read", {"code": "6036", "kind": "filing", "id": "9102", "seq": 1}),
-    ("earnings_doc_read", {"code": "6036", "kind": "pdf", "id": "20260812500007"}),
-    ("earnings_doc_read", {"code": "6036", "kind": "deck", "id": DAY_DECK}),
 ]
 
 
@@ -242,14 +238,10 @@ LEAKS = [
     ("share_actions", {"code": "6036"}, "2026-08-14T15:30", "27,291,154"),
     ("monthly_list", {}, "2026-05-08T15:00", ACME),
     ("monthly_get", {"code": "6036", "year": 2026}, "2026-06-05T15:00", "102.0"),
-    ("earnings_docs", {"code": "6036"}, "2026-08-14T15:30", "\tfiling\t9102\t"),
-    ("earnings_docs", {"code": "6036"}, "2026-08-10T16:00", "\tpdf\t20260810500006\t"),
-    ("earnings_docs", {"code": "6036"}, "2026-08-12T23:59:59", "\tpdf\t20260812500007\t"),
-    ("earnings_docs", {"code": "6036"}, "2026-08-14T23:59:59", f"\tdeck\t{DAY_DECK}\tb-day\t"),
-    ("earnings_doc_read", {"code": "6036", "kind": "filing", "id": "9102"}, "2026-08-14T15:30", "通期の原文"),
-    ("earnings_doc_read", {"code": "6036", "kind": "pdf", "id": "20260810500006"}, "2026-08-10T16:00", "予想修正の原文"),
-    ("earnings_doc_read", {"code": "6036", "kind": "pdf", "id": "20260812500007"}, "2026-08-12T23:59:59", "時刻なしの原文"),
-    ("earnings_doc_read", {"code": "6036", "kind": "deck", "id": DAY_DECK}, "2026-08-14T23:59:59", "document_id=b-day"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-14T15:30", "\t081220260814500005\t"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-10T16:00", "\t20260810500006\t"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-12T23:59:59", "\t20260812500007\t"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-14T23:59:59", "\tb-day\t"),
 ]
 
 
@@ -284,32 +276,23 @@ def test_future_ids_fail_like_ids_that_never_existed() -> None:
     assert detail == unknown
 
 
-@pytest.mark.parametrize(("kind", "at", "future", "missing"), [
-    ("filing", "2026-08-14T15:30", "9102", "99999"),
-    ("pdf", "2026-08-10T16:00", "20260810500006", "20991231999999"),
-    ("pdf", "2026-08-12T23:59:59", "20260812500007", "20991231999998"),
-    ("deck", "2026-08-14T23:59:59", DAY_DECK, request_key("b-none")),
-])
-def test_documents_after_the_lock_fail_like_ids_that_never_existed(kind: str, at: str, future: str, missing: str) -> None:
-    args = {"code": "6036", "kind": kind}
-    for lock in (_minute_before(at), datetime.fromisoformat(at), FAR):
-        f, f_err = _locked(lock).call("earnings_doc_read", {**args, "id": future})
-        u, u_err = _locked(lock).call("earnings_doc_read", {**args, "id": missing})
-        assert u_err and u.startswith("HTTP 404")
-        if lock < datetime.fromisoformat(at):
-            assert f_err and f.replace(future, "X") == u.replace(missing, "X")
-        else:
-            assert not f_err, f
+def test_earnings_docs_doc_id_reads_in_corpus_read() -> None:
+    listed, _ = _locked(FAR).call("earnings_docs", {"code": "6036"})
+    block = listed.split("## 短信・開示\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    head = block[0].split("\t")
+    row = next(dict(zip(head, ln.split("\t"))) for ln in block[1:] if "qualitative" in ln)
+    text, is_error = _locked(FAR).call("corpus_read", {"doc_id": row["doc_id"]})
+    assert not is_error and "通期の経営成績" in text
 
 
 def test_document_list_is_cut_before_the_limit(monkeypatch) -> None:
     monkeypatch.setattr(stock_api, "FILINGS_LIMIT", 1)
     monkeypatch.setattr(stock_decks, "DECKS_LIMIT", 1)
     newest, _ = _locked(FAR).call("earnings_docs", {"code": "6036"})
-    assert "\tfiling\t9102\t" in newest and "\tfiling\t9101\t" not in newest
-    assert f"\t{DAY_DECK}\t" in newest and "b-q3" not in newest
+    assert "\t081220260814500005\t" in newest and "\t081220260515500004\t" not in newest
+    assert "\tb-day\t" in newest and "b-q3" not in newest
     cut, _ = _locked("2026-05-15T15:30").call("earnings_docs", {"code": "6036"})
-    assert "\tfiling\t9101\t" in cut and "9102" not in cut
+    assert "\t081220260515500004\t" in cut and "081220260814500005" not in cut
     assert "b-q3" in cut and "b-day" not in cut
 
 
@@ -390,7 +373,6 @@ def test_every_call_is_recorded_with_kind_ref_and_args(tmp_path: Path) -> None:
     locked.call("monthly_get", {"code": "6036", "year": 2026})
     locked.call("corpus_read", {"doc_id": "081220260814500005"})
     locked.call("db_query", {"sql": "select 1"})
-    locked.call("earnings_doc_read", {"code": "6036", "kind": "filing", "id": "9101", "seq": 1})
     rows = ledger.execute(
         "SELECT seq, tool, kind, ref_id, sub_ref, args_json, result_chars > 0, is_error FROM forecast_reads "
         "WHERE run_id = ? ORDER BY seq", (run_id,),
@@ -402,6 +384,4 @@ def test_every_call_is_recorded_with_kind_ref_and_args(tmp_path: Path) -> None:
         (3, "monthly_get", "monthly", "6036", "year=2026", json.dumps({"code": "6036", "year": 2026}), 1, 0),
         (4, "corpus_read", "corpus", "081220260814500005", None, json.dumps({"doc_id": "081220260814500005"}), 1, 1),
         (5, "db_query", "other", None, None, json.dumps({"sql": "select 1"}), 1, 1),
-        (6, "earnings_doc_read", "corpus", "9101", "kind=filing seq=1",
-         json.dumps({"code": "6036", "id": "9101", "kind": "filing", "seq": 1}), 1, 0),
     ]

@@ -2152,13 +2152,14 @@ def tool_macro_value(args: dict[str, Any]) -> str:
     return json.dumps(body, ensure_ascii=False, indent=2)
 
 
-def _with_as_of(url: str, args: dict[str, Any]) -> str:
-    param = earnings_tools.as_of_param(args)
+def _with_as_of(url: str, args: dict[str, Any], **extra: str) -> str:
+    param = {**earnings_tools.as_of_param(args), **extra}
     return f"{url}?{urlencode(param)}" if param else url
 
 
 def tool_monthly_list(args: dict[str, Any]) -> str:
-    return call_monthly_api("GET", _with_as_of(monthly_api_url(), args))
+    extra = {} if args.get("code") in (None, "") else {"code": parse_monthly_code(args["code"])}
+    return call_monthly_api("GET", _with_as_of(monthly_api_url(), args, **extra))
 
 
 def tool_monthly_get(args: dict[str, Any]) -> str:
@@ -2481,46 +2482,41 @@ def tool_xbrl_diff_summary(args: dict[str, Any]) -> str:
 
 
 def _earnings_get():
-    return earnings_tools.make_getters(app_http_base)
+    return earnings_tools.make_get_json(app_http_base)
 
 
 def tool_earnings_day(args: dict[str, Any]) -> str:
-    get_json, _ = _earnings_get()
+    get_json = _earnings_get()
     return earnings_tools.tool_earnings_day(args, get_json, open_db)
 
 
 def tool_earnings_detail(args: dict[str, Any]) -> str:
-    get_json, _ = _earnings_get()
+    get_json = _earnings_get()
     return earnings_tools.tool_earnings_detail(args, get_json, parse_code(args.get("code")))
 
 
 def tool_earnings_docs(args: dict[str, Any]) -> str:
-    get_json, _ = _earnings_get()
+    get_json = _earnings_get()
     return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")))
 
 
-def tool_earnings_doc_read(args: dict[str, Any]) -> str:
-    get_json, get_text = _earnings_get()
-    return earnings_tools.tool_earnings_doc_read(args, get_json, get_text, parse_code(args.get("code")))
-
-
 def tool_stock_overview(args: dict[str, Any]) -> str:
-    get_json, _ = _earnings_get()
+    get_json = _earnings_get()
     return earnings_tools.tool_stock_overview(args, get_json, parse_code(args.get("code")))
 
 
 def tool_market_context(args: dict[str, Any]) -> str:
-    get_json, _ = _earnings_get()
+    get_json = _earnings_get()
     return earnings_tools.tool_market_context(args, get_json)
 
 
 def tool_financial_statements(args: dict[str, Any]) -> str:
-    get_json, _ = _earnings_get()
+    get_json = _earnings_get()
     return earnings_tools.tool_financial_statements(args, get_json, parse_code(args.get("code")))
 
 
 def tool_segments(args: dict[str, Any]) -> str:
-    get_json, _ = _earnings_get()
+    get_json = _earnings_get()
     return earnings_tools.tool_segments(args, get_json, parse_code(args.get("code")))
 
 
@@ -3125,7 +3121,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_docs": (
         (
-            "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。"
+            "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。短信・開示の本文は corpus_read に doc_id を渡す。"
             "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
             "as_of を渡すとその時刻までに出た書類だけ。"
         ),
@@ -3135,27 +3131,6 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_earnings_docs,
-    ),
-    "earnings_doc_read": (
-        (
-            "earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、"
-            "deck は説明資料の目次（ページごとの見出し・文字数・抜粋）。ページの本文と画像は briefing_page。"
-            "as_of を渡すと、その時刻より後の書類は無い id と同じエラー。"
-        ),
-        {
-            "type": "object",
-            "properties": {
-                "code": {"type": "string"},
-                "kind": {"type": "string", "enum": ["filing", "pdf", "deck"]},
-                "id": {"type": "string", "description": "earnings_docs の filing id / 開示番号 / deck key"},
-                "seq": {"type": "integer", "description": "filing の seq（既定 1）"},
-                "offset": {"type": "integer", "description": "文字位置、既定 0"},
-                "length": {"type": "integer", "description": f"文字数 1000-{earnings_tools.MAX_DOC_LENGTH}、既定 {earnings_tools.DEFAULT_DOC_LENGTH}"},
-                "as_of": AS_OF_ARG,
-            },
-            "required": ["code", "kind", "id"],
-        },
-        tool_earnings_doc_read,
     ),
     "stock_overview": (
         (
@@ -3413,8 +3388,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_macro_value,
     ),
     "monthly_list": (
-        "月次表がある銘柄一覧。GET /api/v1/tables。",
-        {"type": "object", "properties": {"as_of": AS_OF_ARG}},
+        "月次表がある銘柄一覧。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ空の配列）。",
+        {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)。省くと全銘柄"},
+                "as_of": AS_OF_ARG,
+            },
+        },
         tool_monthly_list,
     ),
     "monthly_get": (
@@ -3670,10 +3651,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "決算と開示",
         (
             "銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
-            "書類は earnings_docs で一覧、本文は earnings_doc_read。文章を語で探すなら corpus_search、章の全文は corpus_read。"
+            "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
         ),
         ("stock_overview", "earnings_detail", "financial_statements", "segments", "share_actions",
-         "earnings_docs", "earnings_doc_read", "corpus_search", "corpus_read"),
+         "earnings_docs", "corpus_search", "corpus_read"),
     ),
     (
         "説明資料",

@@ -252,10 +252,12 @@ def _build_tables(db: Session, only_code: str | None, *, as_of: datetime | None 
 
 
 @router.get("/tables", response_model=list[MonthlyTableListItem], response_model_exclude_unset=True)
-def list_tables(as_of: str | None = Query(None),
+def list_tables(code: str | None = Query(None),
+                as_of: str | None = Query(None),
                 db: Session = Depends(get_session),
                 _: None = Depends(_public_get_cache)):
-    return list_tables_payload(db, as_of=_parse_as_of(as_of))
+    only_code = None if code is None else _parse_code(code)
+    return list_tables_payload(db, only_code, as_of=_parse_as_of(as_of))
 
 
 def _calendar_month_values(stored: dict[str, float]) -> dict[str, float | None]:
