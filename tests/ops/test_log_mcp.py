@@ -71,6 +71,29 @@ def test_instructions_drop_groups_and_sentences_naming_tools_not_shown() -> None
     assert "## 月次を書く" not in text and "## 運用" not in text
 
 
+def test_every_tool_description_says_its_use_before_the_first_period() -> None:
+    cut = {name: desc.split(".", 1)[0] for name, (desc, _, _) in m.TOOLS.items() if "." in desc}
+    assert {name: head for name, head in cut.items() if "。" not in head} == {}
+
+
+def _schema_descriptions(node: object) -> list[str]:
+    if isinstance(node, dict):
+        return [s for k, v in node.items()
+                for s in ([v] if k == "description" and isinstance(v, str) else _schema_descriptions(v))]
+    if isinstance(node, list):
+        return [s for v in node for s in _schema_descriptions(v)]
+    return []
+
+
+def test_tool_texts_name_no_db_file_host_or_server_path() -> None:
+    words = ("stock.db", "corpus.db", "briefings.db", "forecasts.db", "localhost", "127.0.0.1", "/var/log", "/home/")
+    texts = {"instructions": m.instructions(set(m.TOOLS))}
+    for name, (desc, schema, _) in m.TOOLS.items():
+        texts[name] = desc
+        texts.update({f"{name} schema {i}": s for i, s in enumerate(_schema_descriptions(schema))})
+    assert {key: [w for w in words if w in text] for key, text in texts.items() if any(w in text for w in words)} == {}
+
+
 def test_main_disables_access_log() -> None:
     from unittest.mock import patch
 
