@@ -16,6 +16,7 @@
   "jobs/edinet/geo_regions.py",
   "jobs/fred.py",
   "jobs/fx_rates.py",
+  "jobs/jmtba.py",
   "jobs/lake/tanshin_decisions.py",
   "jobs/market/briefing_index.py",
   "jobs/market/briefing_offsite.py",
@@ -243,6 +244,16 @@
    "domain": "common",
    "rw": {
     "fx_rates": "W"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/jmtba.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "jmtba_releases": "W",
+    "jmtba_values": "W"
    },
    "calls": []
   },
@@ -768,11 +779,36 @@
    "calls": []
   },
   {
+   "name": "GET /api/stats",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fred_observations": "R",
+    "fred_series": "R",
+    "jmtba_releases": "R",
+    "jmtba_values": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stats/{series_id}",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fred_observations": "R",
+    "fred_series": "R",
+    "jmtba_releases": "R",
+    "jmtba_values": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stock/filings/{filing_id}/documents/{seq}",
    "kind": "api",
    "domain": "xbrl",
    "rw": {
-    "xbrl_documents": "R"
+    "xbrl_documents": "R",
+    "xbrl_filings": "R"
    },
    "calls": []
   },

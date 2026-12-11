@@ -137,6 +137,18 @@ flowchart LR
 | `--from` |  |  | YYYY-MM-DD |
 | `--to` |  |  | YYYY-MM-DD |
 
+## jmtba
+
+`jobs/jmtba.py`
+
+- 起動: 毎日 16:25
+- 書き込み: `jmtba_releases`, `jmtba_values`
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--backfill` | フラグ |  | 一覧の全 PDF と、一覧に無い直近 24 か月の速報を読み直す（UPSERT・冪等） |
+
 ## lake/tanshin_decisions
 
 `jobs/lake/tanshin_decisions.py`

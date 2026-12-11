@@ -1997,96 +1997,83 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
 
 
 MACRO_INTERVAL_LABEL = {"day": "全観測", "week": "週次（週の最後の観測）", "month": "月次（月の最後の観測）"}
-MACRO_NOTE = "realtime_start はその版が出た米国の日付で、翌日 23:59:59 JST から見える。"
+MACRO_NOTE = (
+    "release は版の名前（FRED はその版が出た米国の日付 realtime_start、工作機械受注は 速報 / 確報）。"
+    "見える時刻: FRED は realtime_start の翌日 23:59:59 JST、工作機械受注は前の号に書かれた掲示予定"
+    "（速報は 15:00）。PDF が予定より後に作られていればその日の 23:59:59、予定が無い号は取り込んだ時刻。"
+)
+MACRO_TABLES = {"fred": ("fred_observations", "jobs/fred.py"), "jmtba": ("jmtba_values", "jobs/jmtba.py")}
 
 
-def _macro_open(conn: sqlite3.Connection, raw_id: Any) -> dict[str, Any]:
-    from app.fred import load_registry
+def _macro_conn():
+    from app.db import sqlite_readonly_engine
 
-    names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if "fred_observations" not in names:
-        raise ValueError("fred_observations table is missing; run python jobs/fred.py --backfill")
-    series_id = str(raw_id or "").strip().upper()
-    entry = next((e for e in load_registry() if e["id"] == series_id), None)
-    if entry is None:
-        raise ValueError("series_id must be one of macro_list")
-    meta = conn.execute(
-        "SELECT title, units, frequency, seasonal_adjustment FROM fred_series WHERE series_id = ?", (series_id,),
-    ).fetchone()
-    return {**entry, **(dict(meta) if meta else {"title": series_id})}
+    path = db_file()
+    if not path.is_file():
+        raise ValueError(f"missing {path}")
+    return sqlite_readonly_engine(path).connect()
 
 
-def _macro_cut(args: dict[str, Any]) -> str:
-    from app.fred import OPEN_END, visible_through
+def _macro_need(conn, source: str) -> None:
+    from sqlalchemy import inspect
+
+    table, job = MACRO_TABLES[source]
+    if not inspect(conn).has_table(table):
+        raise ValueError(f"{table} table is missing; run python {job} --backfill")
+
+
+def _macro_as_of(args: dict[str, Any]) -> datetime | None:
     from app.point_in_time import parse_as_of
 
     as_of = _corpus_as_of(args.get("as_of"))
-    return (OPEN_END if as_of is None else visible_through(parse_as_of(as_of))).isoformat()
+    return None if as_of is None else parse_as_of(as_of)
 
 
 def _macro_fmt(value: float) -> str:
     return f"{value:.0f}" if abs(value) >= 1e9 else format(value, ".10g")
 
 
-def _macro_latest(rows: list[sqlite3.Row]) -> list[tuple[str, float, str]]:
-    latest: dict[str, sqlite3.Row] = {}
-    for row in rows:
-        latest[str(row["date"])] = row
-    return [(day, float(r["value"]), str(r["realtime_start"])) for day, r in sorted(latest.items())
-            if r["value"] is not None]
+def _macro_ratio(value: float | None) -> str:
+    return "" if value is None else format(value, ".10g")
 
 
-def _macro_last(conn: sqlite3.Connection, series_id: str, until: str, cut: str) -> sqlite3.Row | None:
-    seen: set[str] = set()
-    for row in conn.execute(
-        "SELECT date, realtime_start, value FROM fred_observations "
-        "WHERE series_id = ? AND date <= ? AND realtime_start <= ? ORDER BY date DESC, realtime_start DESC",
-        (series_id, until, cut),
-    ):
-        day = str(row["date"])
-        if day in seen:
-            continue
-        seen.add(day)
-        if row["value"] is not None:
-            return row
-    return None
+def _macro_valued(periods: list[Any]) -> list[Any]:
+    return [p for p in periods if p.latest.value is not None]
 
 
-def _macro_head(meta: dict[str, Any]) -> str:
-    extra = " / ".join(str(meta[k]) for k in ("units", "frequency", "seasonal_adjustment") if meta.get(k))
-    return f"{meta['id']} {meta['label']}（{meta['title']}" + (f" / {extra}" if extra else "") + "）"
+def _macro_head(s: Any) -> str:
+    extra = " / ".join(str(v) for v in (s.units, s.frequency, s.seasonal_adjustment) if v)
+    return f"{s.id} {s.label}（{s.title}" + (f" / {extra}" if extra else "") + "）"
 
 
 def tool_macro_list(args: dict[str, Any]) -> str:
-    from app.fred import OPEN_END, load_registry
+    from app import macro
 
-    cut = _macro_cut(args)
-    conn = open_db()
-    try:
-        lines = ["series_id\tlabel\tgroup\tfrequency\tunits\tfirst\tlatest\tlatest_value"]
-        for entry in load_registry():
-            meta = _macro_open(conn, entry["id"])
-            first = conn.execute(
-                "SELECT MIN(date) FROM fred_observations WHERE series_id = ? AND realtime_start <= ?",
-                (entry["id"], cut),
-            ).fetchone()[0]
-            last = _macro_last(conn, entry["id"], OPEN_END.isoformat(), cut)
-            latest = (str(last["date"]), _macro_fmt(float(last["value"]))) if last else ("", "")
+    as_of = _macro_as_of(args)
+    lines = ["series_id\tlabel\tgroup\tfrequency\tunits\tfirst\tlatest\tlatest_value"]
+    with _macro_conn() as conn:
+        for source in MACRO_TABLES:
+            _macro_need(conn, source)
+        for s in macro.catalog(conn):
+            periods = macro.history(conn, s, as_of=as_of)
+            valued = _macro_valued(periods)
+            latest = (valued[-1].date.isoformat(), _macro_fmt(valued[-1].latest.value)) if valued else ("", "")
             lines.append("\t".join([
-                entry["id"], entry["label"], entry["group"], str(meta.get("frequency") or ""),
-                str(meta.get("units") or ""), str(first or ""), *latest,
+                s.id, s.label, s.group, s.frequency or "", s.units or "",
+                periods[0].date.isoformat() if periods else "", *latest,
             ]))
-    finally:
-        conn.close()
     return "\n".join([
-        "FRED のマクロ指標（config/macro/fred_series.json）。値は版（ALFRED）ごとに持つ。" + MACRO_NOTE,
-        "units は今の版の単位。指数の古い版は別の基準年のことがある。",
+        "マクロ指標の一覧。FRED（config/macro/fred_series.json）と日本工作機械工業会の工作機械受注"
+        "（config/macro/jmtba_series.json。jmtba.*、百万円、月の初日の日付）。値は版ごとに持つ。" + MACRO_NOTE,
+        "FRED の units は今の版の単位。指数の古い版は別の基準年のことがある。",
         "",
         *lines,
     ])
 
 
 def tool_macro_series(args: dict[str, Any]) -> str:
+    from app import macro
+
     start = parse_iso_date(args.get("from") or args.get("start"), "from")
     end = parse_iso_date(args.get("to") or args.get("end"), "to")
     if end < start:
@@ -2095,28 +2082,22 @@ def tool_macro_series(args: dict[str, Any]) -> str:
     if interval not in MACRO_INTERVAL_LABEL:
         raise ValueError("interval must be day, week, or month")
     limit = clamp_lines(args.get("lines") or FX_MAX_OBS)
-    cut = _macro_cut(args)
-    conn = open_db()
-    try:
-        meta = _macro_open(conn, args.get("series_id"))
-        rows = conn.execute(
-            "SELECT date, realtime_start, value FROM fred_observations "
-            "WHERE series_id = ? AND date >= ? AND date <= ? AND realtime_start <= ? "
-            "ORDER BY date, realtime_start",
-            (meta["id"], start.isoformat(), end.isoformat(), cut),
-        ).fetchall()
-    finally:
-        conn.close()
-    head = f"{_macro_head(meta)} {start.isoformat()}〜{end.isoformat()} {MACRO_INTERVAL_LABEL[interval]}"
-    values = _macro_latest(rows)
-    if not values:
+    as_of = _macro_as_of(args)
+    with _macro_conn() as conn:
+        s = macro.find(conn, args.get("series_id"))
+        _macro_need(conn, s.source)
+        periods = _macro_valued(macro.history(conn, s, as_of=as_of, start=start, end=end))
+    head = f"{_macro_head(s)} {start.isoformat()}〜{end.isoformat()} {MACRO_INTERVAL_LABEL[interval]}"
+    if not periods:
         return f"{head} 0件（この期間に見える値なし）"
-    series = _fx_thin([(day, (value, rs)) for day, value, rs in values], interval)
+    series = _fx_thin([(p.date.isoformat(), p.latest) for p in periods], interval)
     shown = series[:limit]
-    (d0, v0, _), (d1, v1, _) = values[0], values[-1]
+    values = [(p.date.isoformat(), float(p.latest.value)) for p in periods]
+    (d0, v0), (d1, v1) = values[0], values[-1]
     hi = max(values, key=lambda x: x[1])
     lo = min(values, key=lambda x: x[1])
     pct = f"（{(v1 / v0 - 1) * 100:+.1f}%）" if v0 else ""
+    ratios = s.source == "jmtba"
     return "\n".join([
         f"{head} {len(shown)}件"
         + (f"（全 {len(series)} 件のうち先頭 {limit} 件。lines か interval で調整）" if len(series) > limit else ""),
@@ -2124,47 +2105,48 @@ def tool_macro_series(args: dict[str, Any]) -> str:
             f"始め {_macro_fmt(v0)}（{d0}）→ 終わり {_macro_fmt(v1)}（{d1}） 差 {v1 - v0:+.4g}{pct}"
             f" 高値 {_macro_fmt(hi[1])}（{hi[0]}） 安値 {_macro_fmt(lo[1])}（{lo[0]}）"
         ),
-        "値は各日付で見える最新の版。値なし（.）の日は含めない。" + MACRO_NOTE,
+        "値は各日付で見える最新の版。値なし（.）の日は含めない。" + MACRO_NOTE
+        + ("mom・yoy は印字の前月比・前年同月比（%）。" if ratios else ""),
         "",
-        "date\tvalue\trealtime_start",
-        *[f"{day}\t{_macro_fmt(value)}\t{rs}" for day, (value, rs) in shown],
+        "date\tvalue\trelease" + ("\tmom\tyoy" if ratios else ""),
+        *[
+            f"{day}\t{_macro_fmt(v.value)}\t{v.release}"
+            + (f"\t{_macro_ratio(v.mom)}\t{_macro_ratio(v.yoy)}" if ratios else "")
+            for day, v in shown
+        ],
     ])
 
 
 def tool_macro_value(args: dict[str, Any]) -> str:
-    from app.fred import readable_from
+    from app import macro
 
     requested = parse_iso_date(args.get("date"), "date")
-    cut = _macro_cut(args)
-    conn = open_db()
-    try:
-        meta = _macro_open(conn, args.get("series_id"))
-        found = _macro_last(conn, meta["id"], requested.isoformat(), cut)
-        if found is None:
-            raise ValueError(f"no {meta['id']} value on or before {requested.isoformat()}")
-        first, versions = conn.execute(
-            "SELECT MIN(realtime_start), COUNT(*) FROM fred_observations "
-            "WHERE series_id = ? AND date = ? AND realtime_start <= ?",
-            (meta["id"], found["date"], cut),
-        ).fetchone()
-    finally:
-        conn.close()
-    rs = date.fromisoformat(str(found["realtime_start"]))
+    as_of = _macro_as_of(args)
+    with _macro_conn() as conn:
+        s = macro.find(conn, args.get("series_id"))
+        _macro_need(conn, s.source)
+        periods = _macro_valued(macro.history(conn, s, as_of=as_of, end=requested))
+    if not periods:
+        raise ValueError(f"no {s.id} value on or before {requested.isoformat()}")
+    found = periods[-1]
+    latest, first = found.latest, found.first
     body = {
-        "series_id": meta["id"],
-        "label": meta["label"],
-        "title": meta["title"],
-        "units": meta.get("units"),
-        "frequency": meta.get("frequency"),
+        "series_id": s.id,
+        "label": s.label,
+        "title": s.title,
+        "units": s.units,
+        "frequency": s.frequency,
         "requested_date": requested.isoformat(),
-        "date": str(found["date"]),
-        "fallback": str(found["date"]) != requested.isoformat(),
-        "value": float(found["value"]),
-        "realtime_start": rs.isoformat(),
-        "readable_from_jst": readable_from(rs).replace(tzinfo=JST).isoformat(),
-        "first_realtime_start": str(first),
-        "versions": int(versions),
-        "note": "date 以前で値のある最後の観測の、見える最新の版。" + MACRO_NOTE
+        "date": found.date.isoformat(),
+        "fallback": found.date != requested,
+        "value": float(latest.value),
+        "release": latest.release,
+        "readable_from_jst": latest.readable_from.replace(tzinfo=JST).isoformat(),
+        "first_release": first.release,
+        "first_value": first.value,
+        "versions": len(found.versions),
+        **({"mom": latest.mom, "yoy": latest.yoy} if s.source == "jmtba" else {}),
+        "note": "date 以前で値のある最後の観測の、見える最新の版。first_* は見える最初の版。" + MACRO_NOTE
         + "versions は値の変わった版の数（初出を含む）。",
     }
     return json.dumps(body, ensure_ascii=False, indent=2)
@@ -2514,7 +2496,7 @@ def tool_earnings_detail(args: dict[str, Any]) -> str:
 
 def tool_earnings_docs(args: dict[str, Any]) -> str:
     get_json, _ = _earnings_get()
-    return earnings_tools.tool_earnings_docs(get_json, parse_code(args.get("code")))
+    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")))
 
 
 def tool_earnings_doc_read(args: dict[str, Any]) -> str:
@@ -2814,15 +2796,15 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "fs_list": (
         (
             "許可 root 内のファイル/ディレクトリ一覧（name / path / type / size / mtime）。"
-            "root は data（リポジトリ data/、MCP_DATA_DIR）か logs（/var/log/app、MCP_LOG_DIR）。"
+            "root は data（リポジトリ data/、MCP_DATA_DIR）か logs（アプリのログ置き場、MCP_LOG_DIR）。"
             "path は root からの相対。realpath で正規化し、外へ出る .. / 絶対パス / symlink は拒否。"
-            ".env* / *.db / *.sqlite* / 鍵類 / rclone.conf / /home/stock/backups / r2-share は出さない。"
+            ".env* / *.db / *.sqlite* / 鍵類 / rclone.conf / バックアップ / r2-share は出さない。"
             "読み取り専用。limit は 1-2000（既定 200）。recursive=true で配下も列挙。"
         ),
         {
             "type": "object",
             "properties": {
-                "root": {"type": "string", "enum": ["data", "logs"], "description": "data = repo data/, logs = /var/log/app"},
+                "root": {"type": "string", "enum": ["data", "logs"], "description": "data = repo data/, logs = app log directory"},
                 "path": {"type": "string", "description": "relative path under root; omit or empty for the root itself"},
                 "recursive": {"type": "boolean", "description": "list descendants; default false"},
                 "limit": {"type": "integer", "description": "max entries, 1-2000, default 200"},
@@ -2840,7 +2822,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         {
             "type": "object",
             "properties": {
-                "root": {"type": "string", "enum": ["data", "logs"], "description": "data = repo data/, logs = /var/log/app"},
+                "root": {"type": "string", "enum": ["data", "logs"], "description": "data = repo data/, logs = app log directory"},
                 "path": {"type": "string", "description": "relative file path under root"},
                 "offset": {"type": "integer", "description": "byte offset, default 0"},
                 "length": {"type": "integer", "description": "max bytes to return, default and cap ~1MiB"},
@@ -2859,7 +2841,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         {
             "type": "object",
             "properties": {
-                "root": {"type": "string", "enum": ["data", "logs"], "description": "data = repo data/, logs = /var/log/app"},
+                "root": {"type": "string", "enum": ["data", "logs"], "description": "data = repo data/, logs = app log directory"},
                 "path": {"type": "string", "description": "relative file or directory under root"},
                 "pattern": {"type": "string", "description": "regex or substring, max 120 chars"},
                 "max_matches": {"type": "integer", "description": "1-500, default 50"},
@@ -2869,12 +2851,12 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         fs_tools.tool_fs_grep,
     ),
     "service_status": (
-        "nginx / stock-analyzer / MCP / 監視（monitoring-*）の active 状態、待ち受けポート、localhost:80 / :8000 の HTTP コード。MCP 自身はこの応答自体を ok とし、自分へは curl しない。",
+        "nginx / stock-analyzer / MCP / 監視（monitoring-*）の active 状態、待ち受けポート、:80 / :8000 の HTTP コード。MCP 自身はこの応答自体を ok とし、自分へは curl しない。",
         {"type": "object", "properties": {}},
         tool_service_status,
     ),
     "app_logs": (
-        ("uvicorn (stock-analyzer) の /var/log/app/stock-analyzer.log と journalctl。"
+        ("アプリ（uvicorn）のログファイルと journalctl を読む。"
          "since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。"
          "どちらかを指定すると .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る（時刻の無い行は直前の行に付く）。"
          "until はその時刻を含まない。昨日は since=yesterday と until=today。lines は 1-500。超えた分は末尾だけ返す。"),
@@ -2894,7 +2876,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "batch_logs": (
         (
-            "cron の /var/log/app/<ジョブ>.log。"
+            "cron ジョブごとのログファイルを読む。"
             f"job は crontab / cron-run.sh のスクリプト名（{', '.join(sorted(BATCH_JOBS))}）。"
             "一覧に無い名前とパスは拒否。"
             "省略時は stock-analyzer.log と mcp.log 以外の live ファイル（古い batch.log を含む）。"
@@ -2919,7 +2901,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_batch_logs,
     ),
     "nginx_logs": (
-        ("nginx の journal・/var/log/nginx/error.log・アクセスログ（rt/urt に処理秒）。"
+        ("nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒）を読む。"
          "遅いリクエストは grep に 'rt=[1-9]' などを渡す。"
          "since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。"
          "どちらかを指定すると .1 と .gz も読み、行の時刻（JST）で絞る。until はその時刻を含まない。"
@@ -2940,7 +2922,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "db_stats": (
         (
-            "stock.db の件数・日付範囲・デモ混在。取込が想定通りか見る用。読み取り専用。"
+            "本番のデータベースの表ごとの件数・日付範囲・デモ混在。取込が想定通りか見る用。読み取り専用。"
             "既定は MAX(rowid) の概算（削除があると多め）。exact=true で COUNT(*)。"
             "tables で対象を絞る。daily_prices の codes/days は exact のときだけ。"
             "1クエリ約2秒・全体約8秒で打ち切り、超えた表は (timeout)。"
@@ -2975,14 +2957,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "db_query": (
         (
-            "stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN 可）。書き込み・複数文は拒否。"
+            "本番のデータベースに SELECT / WITH を 1 文で流す。先頭に EXPLAIN / EXPLAIN QUERY PLAN 可。書き込み・複数文は拒否。"
             f"{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。db=forecasts で決算予想の台帳を読む。"
         ),
         {
             "type": "object",
             "properties": {
                 "db": {"type": "string", "enum": ["stock", "forecasts"],
-                       "description": "stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db）"},
+                       "description": "stock（既定）か forecasts（決算予想の台帳）"},
                 "sql": {"type": "string", "description": "SELECT / WITH 1 文。EXPLAIN 前置可"},
                 "params": {"description": "? なら配列、:name ならオブジェクト"},
                 "limit": {"type": "integer", "description": "最大行数 1-2000、既定 200"},
@@ -2993,14 +2975,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "db_schema": (
         (
-            "stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。"
+            "本番のデータベースのテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。"
             "sqlite_* と秘密表は出さない。tables で対象を絞る。db=forecasts で決算予想の台帳。"
         ),
         {
             "type": "object",
             "properties": {
                 "db": {"type": "string", "enum": ["stock", "forecasts"],
-                       "description": "stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db）"},
+                       "description": "stock（既定）か forecasts（決算予想の台帳）"},
                 "tables": {
                     "type": "array",
                     "items": {"type": "string"},
@@ -3142,10 +3124,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_share_actions,
     ),
     "earnings_docs": (
-        "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。",
+        (
+            "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。"
+            "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
+            "as_of を渡すとその時刻までに出た書類だけ。"
+        ),
         {
             "type": "object",
-            "properties": {"code": {"type": "string"}},
+            "properties": {"code": {"type": "string"}, "as_of": AS_OF_ARG},
             "required": ["code"],
         },
         tool_earnings_docs,
@@ -3153,7 +3139,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "earnings_doc_read": (
         (
             "earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、"
-            "deck は説明資料のページごとのタイトル・要約・表。"
+            "deck は説明資料の目次（ページごとの見出し・文字数・抜粋）。ページの本文と画像は briefing_page。"
+            "as_of を渡すと、その時刻より後の書類は無い id と同じエラー。"
         ),
         {
             "type": "object",
@@ -3164,6 +3151,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "seq": {"type": "integer", "description": "filing の seq（既定 1）"},
                 "offset": {"type": "integer", "description": "文字位置、既定 0"},
                 "length": {"type": "integer", "description": f"文字数 1000-{earnings_tools.MAX_DOC_LENGTH}、既定 {earnings_tools.DEFAULT_DOC_LENGTH}"},
+                "as_of": AS_OF_ARG,
             },
             "required": ["code", "kind", "id"],
         },
@@ -3197,7 +3185,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "metrics_query": (
         (
-            "VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用、保持 6 か月）を PromQL / MetricsQL で引く。"
+            "VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月）を PromQL / MetricsQL で引く。"
             "start が無ければ instant（end はその時刻）、あれば range（end 省略は今。step 省略は自動）。"
             "時刻は 1h, 30m, today, yesterday, YYYY-MM-DD[ HH:MM[:SS]]（JST）。結果の時刻も JST。"
             "list_metrics=true でメトリクス名の一覧（grep で絞る）。"
@@ -3221,7 +3209,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "corpus_search": (
         (
-            "開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。corpus.db の書類ごとの最新版の章から、新しい順に抜粋を返す。"
+            "開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。"
             "空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。"
             "section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・"
             "outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。"
@@ -3251,7 +3239,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "corpus_read": (
         (
-            "corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_id は corpus_search の doc_id。"
+            "開示の 1 つの書類の章の全文（書類ごとの最新版）。doc_id は corpus_search の doc_id。"
             "section を省くと、章が 1 つならその本文、2 つ以上なら章の名前と字数の一覧を返す。"
             "長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。読み取り専用。"
         ),
@@ -3270,7 +3258,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "briefing_search": (
         (
-            "決算説明資料（briefings.db）のページ単位の全文検索。新しい順に該当ページと抜粋を返す。"
+            "決算説明資料のページ単位の全文検索。新しい順に該当ページと抜粋を返す。"
             "空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。"
             "code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。"
             "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。"
@@ -3292,7 +3280,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "briefing_toc": (
         (
-            "決算説明資料（briefings.db）の目次一覧または銘柄の資料一覧。"
+            "決算説明資料の目次一覧または銘柄の資料一覧。"
             "document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。"
             "document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。"
             "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
@@ -3312,7 +3300,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "briefing_page": (
         (
-            "決算説明資料（briefings.db）の指定ページの本文テキストと原本スライド画像。"
+            "決算説明資料の指定ページの本文テキストと原本スライド画像。"
             "include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。"
             "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
         ),
@@ -3375,8 +3363,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_list": (
         (
-            "FRED のマクロ指標（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）の一覧を TSV で。"
-            "series_id・名前・頻度・単位・最初と最後の観測日・最後の値。"
+            "マクロ指標の一覧を TSV で。FRED（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）と、"
+            "日本工作機械工業会の工作機械受注（jmtba.*。総額・内需・外需の速報と確報、内需の業種別・外需の国と地域別・販売額・受注残高の確報）。"
+            "series_id・名前・分類・頻度・単位・最初と最後の観測日・最後の値。"
             "as_of を渡すと、その時刻に見えた版だけで数える。読み取り専用。"
         ),
         {"type": "object", "properties": {"as_of": AS_OF_ARG}},
@@ -3384,15 +3373,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_series": (
         (
-            "FRED のマクロ指標の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。"
-            "値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。realtime_start はその版が出た米国の日付。"
-            "as_of を渡すと、その時刻に見えた版だけ（版の米国の日付の翌日 23:59:59 JST から見える）。as_of が無ければ最新の版。"
+            "マクロ指標（FRED・工作機械受注）の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。"
+            "値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。"
+            "release は版の名前（FRED はその版が出た米国の日付、工作機械受注は 速報 / 確報）。工作機械受注は印字の前月比・前年同月比も返す。"
+            "as_of を渡すと、その時刻に見えた版だけ（FRED は版の米国の日付の翌日 23:59:59 JST、工作機械受注は掲示の予定時刻から）。as_of が無ければ最新の版。"
             "interval は day / week / month（週・月の最後の観測）。lines は 1-500。series_id は macro_list。読み取り専用。"
         ),
         {
             "type": "object",
             "properties": {
-                "series_id": {"type": "string", "description": "FRED series id from macro_list, e.g. DGS10, CPIAUCSL"},
+                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total"},
                 "from": {"type": "string", "description": "observation date YYYY-MM-DD inclusive"},
                 "to": {"type": "string", "description": "observation date YYYY-MM-DD inclusive"},
                 "interval": {"type": "string", "enum": ["day", "week", "month"], "description": "default day"},
@@ -3405,15 +3395,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_value": (
         (
-            "FRED のマクロ指標の、指定日以前で値のある最後の観測を JSON で。"
-            "その版の realtime_start（出た米国の日付）・初出の日付・改定の回数も返す。"
-            "as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01）。"
+            "マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。"
+            "その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値・版の数も返す。"
+            "as_of を渡すと、その時刻に見えた版だけ。"
+            "月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。"
             "series_id は macro_list。読み取り専用。"
         ),
         {
             "type": "object",
             "properties": {
-                "series_id": {"type": "string", "description": "FRED series id from macro_list, e.g. DGS10, CPIAUCSL"},
+                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total"},
                 "date": {"type": "string", "description": "observation date YYYY-MM-DD. Uses the last observation on or before it."},
                 "as_of": AS_OF_ARG,
             },
@@ -3422,12 +3413,12 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_macro_value,
     ),
     "monthly_list": (
-        "月次表がある銘柄一覧。localhost:8000 の GET /api/v1/tables（nginx は通らない）。",
+        "月次表がある銘柄一覧。GET /api/v1/tables。",
         {"type": "object", "properties": {"as_of": AS_OF_ARG}},
         tool_monthly_list,
     ),
     "monthly_get": (
-        "銘柄×年度の月次表。localhost:8000 の GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。",
+        "銘柄×年度の月次表。GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。",
         {
             "type": "object",
             "properties": {
@@ -3440,7 +3431,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_get,
     ),
     "monthly_add_element": (
-        "月次表に要素を登録。localhost:8000 の POST /api/v1/tables/{code}/{year}/elements。unit は PDF 見出しから (number / yoy_index / yoy_pct)。yoy_pct の POST/PUT は保存 unit を yoy_index にする。類似は 409。force=true で強制。既存行の unit 変更は同じパスへ PUT {element, unit}。PUT unit は値を書き換えない。",
+        "月次表に要素を登録。POST /api/v1/tables/{code}/{year}/elements。unit は PDF 見出しから (number / yoy_index / yoy_pct)。yoy_pct の POST/PUT は保存 unit を yoy_index にする。類似は 409。force=true で強制。既存行の unit 変更は同じパスへ PUT {element, unit}。PUT unit は値を書き換えない。",
         {
             "type": "object",
             "properties": {
@@ -3459,7 +3450,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_add_element,
     ),
     "monthly_put_values": (
-        "月次セルを一括 upsert（訂正用）。localhost:8000 の PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。"
+        "月次セルを一括 upsert（訂正用）。PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。"
         + _PUBLICATION_TEXT,
         {
             "type": "object",
@@ -3486,7 +3477,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_put_values,
     ),
     "monthly_delete_element": (
-        "月次の空行を消す。localhost:8000 の DELETE /api/v1/tables/{code}/{year}/elements。値が残っていれば 409。表は残す。新規登録は monthly_ingest。",
+        "月次の空行を消す。DELETE /api/v1/tables/{code}/{year}/elements。値が残っていれば 409。表は残す。新規登録は monthly_ingest。",
         {
             "type": "object",
             "properties": {
@@ -3499,7 +3490,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_delete_element,
     ),
     "monthly_get_doc": (
-        "銘柄×年度の月次表を 1 枚の文書で返す。localhost:8000 の GET /api/v1/tables/{code}/{year}/doc。空の行も含む。行ごとに element / unit（保存形）/ values（\"1\"〜\"12\"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。",
+        "銘柄×年度の月次表を 1 枚の文書で返す。GET /api/v1/tables/{code}/{year}/doc。空の行も含む。行ごとに element / unit（保存形）/ values（\"1\"〜\"12\"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。",
         {
             "type": "object",
             "properties": {
@@ -3511,7 +3502,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_get_doc,
     ),
     "monthly_put_doc": (
-        "monthly_get_doc の文書を直して丸ごと返す。localhost:8000 の PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。"
+        "monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。"
         + _PUBLICATION_TEXT,
         {
             "type": "object",
@@ -3545,7 +3536,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_put_doc,
     ),
     "monthly_set_industry": (
-        "月次業種を付ける。localhost:8000 の PUT /api/v1/tables/{code}/industry。銘柄マスタの業種とは別。",
+        "月次業種を付ける。PUT /api/v1/tables/{code}/industry。銘柄マスタの業種とは別。",
         {
             "type": "object",
             "properties": {
@@ -3557,7 +3548,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_set_industry,
     ),
     "monthly_ingest": (
-        "PDF月次を暦年に割り当てて登録。localhost:8000 の POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。"
+        "PDF月次を暦年に割り当てて登録。POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。"
         + _PUBLICATION_TEXT,
         {
             "type": "object",
@@ -3608,7 +3599,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_ingest,
     ),
     "monthly_publications": (
-        "exact でない月次の公表日を code, year, month の順で返す。埋め戻しのあと、estimated と unknown を調べ、本当の開示日を monthly_set_publication で入れる。localhost:8000 の GET /api/v1/tables/publications。code / year_from / year_to / confidence（estimated か unknown。省くと両方）で絞る。limit は既定 50、最大 200。offset で次のページ。next_offset が null なら終わり。各行は published_on, published_time, basis, confidence, unknown_reason, source_ref。exact は返さない。",
+        "exact でない月次の公表日を code, year, month の順で返す。埋め戻しのあと、estimated と unknown を調べ、本当の開示日を monthly_set_publication で入れる。GET /api/v1/tables/publications。code / year_from / year_to / confidence（estimated か unknown。省くと両方）で絞る。limit は既定 50、最大 200。offset で次のページ。next_offset が null なら終わり。各行は published_on, published_time, basis, confidence, unknown_reason, source_ref。exact は返さない。",
         {
             "type": "object",
             "properties": {
@@ -3627,7 +3618,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_publications,
     ),
     "monthly_set_publication": (
-        "値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。",
+        "銘柄×暦年×月の公表日だけを書く。値は再取り込みしない。PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。",
         {
             "type": "object",
             "properties": {
@@ -3662,6 +3653,92 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_set_publication,
     ),
 }
+
+
+GUIDE_RULES: tuple[str, ...] = (
+    "個人用の日本株分析 stock-analyzer の MCP。下は分類ごとのツールと入口で、引数と返す形は各ツールの説明にある。",
+    "code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。",
+    (
+        "as_of（YYYY-MM-DD か YYYY-MM-DDTHH:MM、時差が無ければ JST、日付だけは 0:00）を受けるツールは、"
+        "その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。"
+    ),
+    "monthly_ingest の as_of は暦年の割当で、締切ではない。",
+    "本番の月次表に書くのは monthly_ingest など「月次を書く」の分類だけで、ほかは読み取り専用。",
+)
+TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "決算と開示",
+        (
+            "銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
+            "書類は earnings_docs で一覧、本文は earnings_doc_read。文章を語で探すなら corpus_search、章の全文は corpus_read。"
+        ),
+        ("stock_overview", "earnings_detail", "financial_statements", "segments", "share_actions",
+         "earnings_docs", "earnings_doc_read", "corpus_search", "corpus_read"),
+    ),
+    (
+        "説明資料",
+        "銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。",
+        ("briefing_toc", "briefing_search", "briefing_page"),
+    ),
+    (
+        "市場",
+        "決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。",
+        ("earnings_day", "market_context"),
+    ),
+    (
+        "マクロと為替",
+        (
+            "マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。"
+            "為替は 1 日が fx_rate、期間が fx_rates。"
+        ),
+        ("macro_list", "macro_series", "macro_value", "fx_rate", "fx_rates"),
+    ),
+    (
+        "月次を読む",
+        "表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。",
+        ("monthly_list", "monthly_get", "monthly_get_doc", "monthly_publications"),
+    ),
+    (
+        "月次を書く",
+        (
+            "本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。"
+            "セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。"
+        ),
+        ("monthly_ingest", "monthly_put_values", "monthly_put_doc", "monthly_add_element", "monthly_delete_element",
+         "monthly_set_industry", "monthly_set_publication"),
+    ),
+    (
+        "DB とファイル",
+        (
+            "DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。"
+            "1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。"
+        ),
+        ("db_schema", "db_query", "db_lookup", "db_stats", "fs_list", "fs_read", "fs_grep"),
+    ),
+    (
+        "運用",
+        (
+            "サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。"
+            "XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。"
+        ),
+        ("service_status", "app_logs", "batch_logs", "nginx_logs", "metrics_query", "xbrl_compare", "xbrl_diff_summary"),
+    ),
+)
+
+
+def instructions(names: set[str]) -> str:
+    def known(text: str) -> str:
+        return "".join(
+            s + "。" for s in text.split("。")
+            if s and set(re.findall(r"[a-z][a-z0-9_]*", s)) & TOOLS.keys() <= names
+        )
+
+    blocks = ["\n".join(filter(None, map(known, GUIDE_RULES)))]
+    for heading, guide, group in TOOL_GROUPS:
+        shown = [name for name in group if name in names]
+        if shown:
+            blocks.append("\n".join(filter(None, (f"## {heading}", ", ".join(shown), known(guide)))))
+    return "\n\n".join(blocks)
 
 
 def tools_list() -> list[dict[str, Any]]:
@@ -3730,6 +3807,7 @@ def handle_rpc(payload: dict[str, Any]) -> dict[str, Any] | None:
                 "protocolVersion": version,
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "instructions": instructions(set(TOOLS)),
             },
         )
     if method == "ping":
@@ -3820,6 +3898,7 @@ REDIRECT_HTTPS_HOSTS = frozenset({
     "meta.ai",
     "antigravity.google",
     "antigravity.google.com",
+    "oauth-redirect.googleusercontent.com",
 })
 REDIRECT_CUSTOM_SCHEMES = frozenset({"grok", "x-grok", "grok-app", "cursor"})
 

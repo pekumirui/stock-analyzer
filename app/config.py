@@ -32,6 +32,7 @@ XBRL_CF_SUMMARY_PATH = CONFIG_DIR / "xbrl" / "cf_summary.yaml"
 STATEMENT_PERIOD_FIXES_PATH = CONFIG_DIR / "market" / "statement_period_fixes.json"
 FORECAST_WITHDRAWALS_PATH = CONFIG_DIR / "market" / "forecast_withdrawals.json"
 FRED_SERIES_PATH = CONFIG_DIR / "macro" / "fred_series.json"
+JMTBA_SERIES_PATH = CONFIG_DIR / "macro" / "jmtba_series.json"
 
 
 def apply_dotenv(text: str, environ: MutableMapping[str, str]) -> None:
@@ -92,6 +93,7 @@ FX_CHUNK_DAYS = int(os.getenv("FX_CHUNK_DAYS", "366"))
 
 FRED_API_KEY = os.getenv("FRED_API_KEY", "")
 FRED_BASE = os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")
+JMTBA_INDEX_URL = "https://www.jmtba.or.jp/statistics/"
 
 IRBANK_API_KEY = os.getenv("IRBANK_API_KEY", "")
 IRBANK_API_BASE = os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")

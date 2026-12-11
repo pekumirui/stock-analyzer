@@ -2829,6 +2829,156 @@
    ]
   },
   {
+   "name": "jmtba_releases",
+   "type": "table",
+   "comment": "日本工作機械工業会の受注統計の号（速報・確報の PDF 1 つ）。見える時刻は app/jmtba.py readable_from\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "month",
+     "type": "VARCHAR(7)",
+     "nullable": false,
+     "default": null,
+     "comment": "対象月 YYYY-MM"
+    },
+    {
+     "name": "stage",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "値: sokuhou（速報）/ kakuhou（確報）"
+    },
+    {
+     "name": "source_url",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "sha256",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "pdf_created_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "PDF の CreationDate（JST）\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "next_scheduled_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "この号に書かれた次の号の掲示予定。「15時以降」は 15:00、日だけなら 23:59:59、「下旬」は月末の 23:59:59\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "first_seen_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "この号を初めて取り込んだ時刻。取り直しても変えない\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "uploaded_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "この号の PDF がサイトに上がった時刻（HTTP の Last-Modified を JST に）。初めて分かった値を変えない\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_jmtba_releases",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (month, stage)",
+     "table": "jmtba_releases",
+     "columns": [
+      "month",
+      "stage"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "jmtba_values",
+   "type": "table",
+   "comment": "受注統計の値を系列・月・号（速報・確報）ごとに持つ\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "config/macro/jmtba_series.json の id"
+    },
+    {
+     "name": "month",
+     "type": "VARCHAR(7)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ jmtba_releases.month（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "stage",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "値: sokuhou（速報）/ kakuhou（確報）"
+    },
+    {
+     "name": "value",
+     "type": "FLOAT",
+     "nullable": false,
+     "default": null,
+     "comment": "百万円。△ は負"
+    },
+    {
+     "name": "mom",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前月比（%。印字のまま。「-」は NULL）"
+    },
+    {
+     "name": "yoy",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前年同月比（%。印字のまま。「-」は NULL）"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_jmtba_values",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id, month, stage)",
+     "table": "jmtba_values",
+     "columns": [
+      "series_id",
+      "month",
+      "stage"
+     ]
+    },
+    {
+     "name": "ref_jmtba_values_month",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (month) → jmtba_releases (month)",
+     "table": "jmtba_values",
+     "referenced_table": "jmtba_releases",
+     "columns": [
+      "month"
+     ],
+     "referenced_columns": [
+      "month"
+     ]
+    }
+   ]
+  },
+  {
    "name": "large_holding_reports",
    "type": "table",
    "comment": "大量保有報告書・変更報告書・訂正（EDINET 書類種別 350 / 360）の 1 書類。中身は書類取得 API type=5（XBRL→CSV）\n機能: EDINET・大量保有",
@@ -7578,6 +7728,18 @@
     "date"
    ],
    "def": "宣言だけ（DB の制約なし）: (code, date) → daily_prices (code, date)",
+   "virtual": true
+  },
+  {
+   "table": "jmtba_values",
+   "columns": [
+    "month"
+   ],
+   "parent_table": "jmtba_releases",
+   "parent_columns": [
+    "month"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (month) → jmtba_releases (month)",
    "virtual": true
   },
   {

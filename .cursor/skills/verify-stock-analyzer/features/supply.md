@@ -17,5 +17,5 @@ Preconditions:
 
 ## Gotchas
 
-- Production nginx keeps `/api/supply/` behind Basic auth. Only `/api/v1/tables` and its children are public. Local uvicorn has no auth.
+- Production keeps `/api/supply/` behind Cloudflare Access (nginx `auth_request /_cf_access`). Among the APIs only `/api/v1/tables` and its children are public. Local uvicorn has no auth.
 - The server reads the supply config once per process. Restart it after editing `config/supply/`.

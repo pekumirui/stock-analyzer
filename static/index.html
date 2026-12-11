@@ -20,6 +20,7 @@
     <button data-tab="screener">スクリーナー</button>
     <button data-tab="monthly">月次</button>
     <button data-tab="supply">サプライ</button>
+    <button data-tab="stats">統計</button>
     <button data-tab="ranking">ランキング</button>
     <button data-tab="holders">大量保有報告書</button>
   </nav>
@@ -371,6 +372,20 @@
   </div>
 </section>
 
+<section id="tab-stats" style="display:none">
+  <div id="stats-top">
+    <p id="stats-msg" class="sub" hidden></p>
+    <div id="stats-news"></div>
+    <h3 class="stats-h">一覧</h3>
+    <div class="tbl-wrap"><table id="stats-tbl" class="sheet"></table></div>
+    <p id="stats-note" class="sub stats-foot"></p>
+  </div>
+  <div id="stats-page" style="display:none">
+    <div class="phead"><button type="button" id="stats-back">← 統計</button></div>
+    <div id="stats-body"></div>
+  </div>
+</section>
+
 <section id="tab-holders" style="display:none">
   <div id="hd-top">
     <div class="row" id="hd-search" style="position:relative">
@@ -415,6 +430,7 @@
 <script src="/static/js/ranking.js"></script>
 <script src="/static/js/monthly.js"></script>
 <script src="/static/js/supply.js"></script>
+<script src="/static/js/stats.js"></script>
 <script src="/static/js/boot.js"></script>
 </body>
 </html>

@@ -42,6 +42,8 @@ POLICIES: dict[str, ArgPolicy] = {
     "segments": ArgPolicy("financials", ("code",), ("period_end", "years")),
     "earnings_detail": ArgPolicy("financials", ("code",), ("disclosure_no", "years")),
     "share_actions": ArgPolicy("financials", ("code",)),
+    "earnings_docs": ArgPolicy("corpus", ("code",)),
+    "earnings_doc_read": ArgPolicy("corpus", ("id",), ("kind", "seq", "offset")),
     "monthly_list": ArgPolicy("monthly"),
     "monthly_get": ArgPolicy("monthly", ("code",), ("year",)),
     "fx_rate": ArgPolicy("other", ("pair", "base"), ("date",), dates=("date",)),
@@ -63,6 +65,11 @@ def tools(m: ModuleType) -> list[dict[str, Any]]:
         props = {k: v for k, v in schema.get("properties", {}).items() if k != "as_of"}
         out.append({"name": name, "description": _description(desc), "inputSchema": {**schema, "properties": props}})
     return out
+
+
+def instructions(m: ModuleType) -> str:
+    lines = m.instructions(set(POLICIES)).splitlines()
+    return "\n".join(line for line in lines if "as_of" not in line)
 
 
 def _clamp_day(raw: Any, last: date) -> Any:
@@ -124,7 +131,8 @@ class Locked:
             wanted = str(params.get("protocolVersion") or "")
             version = wanted if wanted in self.m.PROTOCOL_VERSIONS else self.m.PROTOCOL_VERSIONS[1]
             result: Any = {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
-                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION}}
+                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION},
+                           "instructions": instructions(self.m)}
         elif method == "ping":
             result = {}
         elif method == "tools/list":
@@ -154,8 +162,8 @@ def route_in_process(m: ModuleType) -> None:
             raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
         return json.loads(text)
 
-    def get_text(path: str, timeout: int) -> str:
-        status, text = fetch(path, None)
+    def get_text(path: str, params: dict[str, Any] | None, timeout: int) -> str:
+        status, text = fetch(path, params)
         if status >= 400:
             raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
         return text

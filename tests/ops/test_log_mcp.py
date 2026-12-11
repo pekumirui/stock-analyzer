@@ -48,6 +48,52 @@ def test_call_tool_redacts_query_token() -> None:
         m.TOOLS["fs_list"] = orig
 
 
+def _tool_names(text: str) -> set[str]:
+    return set(re.findall(r"[a-z][a-z0-9_]*", text)) & m.TOOLS.keys()
+
+
+def test_every_tool_is_in_exactly_one_group() -> None:
+    listed = [name for _, _, names in m.TOOL_GROUPS for name in names]
+    assert sorted(listed) == sorted(m.TOOLS)
+
+
+def test_initialize_instructions_name_every_tool() -> None:
+    reply = m.handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+    text = reply["result"]["instructions"]
+    assert _tool_names(text) == set(m.TOOLS)
+    assert "as_of" in text
+
+
+def test_instructions_drop_groups_and_sentences_naming_tools_not_shown() -> None:
+    text = m.instructions({"fx_rate", "monthly_get"})
+    assert _tool_names(text) == {"fx_rate", "monthly_get"}
+    assert "## マクロと為替" in text and "## 月次を読む" in text
+    assert "## 月次を書く" not in text and "## 運用" not in text
+
+
+def test_every_tool_description_says_its_use_before_the_first_period() -> None:
+    cut = {name: desc.split(".", 1)[0] for name, (desc, _, _) in m.TOOLS.items() if "." in desc}
+    assert {name: head for name, head in cut.items() if "。" not in head} == {}
+
+
+def _schema_descriptions(node: object) -> list[str]:
+    if isinstance(node, dict):
+        return [s for k, v in node.items()
+                for s in ([v] if k == "description" and isinstance(v, str) else _schema_descriptions(v))]
+    if isinstance(node, list):
+        return [s for v in node for s in _schema_descriptions(v)]
+    return []
+
+
+def test_tool_texts_name_no_db_file_host_or_server_path() -> None:
+    words = ("stock.db", "corpus.db", "briefings.db", "forecasts.db", "localhost", "127.0.0.1", "/var/log", "/home/")
+    texts = {"instructions": m.instructions(set(m.TOOLS))}
+    for name, (desc, schema, _) in m.TOOLS.items():
+        texts[name] = desc
+        texts.update({f"{name} schema {i}": s for i, s in enumerate(_schema_descriptions(schema))})
+    assert {key: [w for w in words if w in text] for key, text in texts.items() if any(w in text for w in words)} == {}
+
+
 def test_main_disables_access_log() -> None:
     from unittest.mock import patch
 
@@ -606,6 +652,10 @@ def _test_oauth_inner(token: str) -> None:
         raise SystemExit("redirect_ok allowed claude lookalike host")
     if m.redirect_ok("https://notclaude.ai/cb"):
         raise SystemExit("redirect_ok allowed notclaude.ai")
+    if not m.redirect_ok("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-e78af24fc078e05b0d9ef94e"):
+        raise SystemExit("redirect_ok rejected Gemini oauth-redirect")
+    if m.redirect_ok("https://lh3.googleusercontent.com/cb"):
+        raise SystemExit("redirect_ok allowed googleusercontent.com outside oauth-redirect")
 
 
 def test_db_tools() -> None:

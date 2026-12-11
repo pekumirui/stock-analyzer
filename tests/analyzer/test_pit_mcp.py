@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -22,11 +24,14 @@ import pit_mcp
 
 from app import corpus
 from app.corpus import JST, Document, Source
+from app.api import stock as stock_api
+from app.api import stock_decks
 from app.db import engine as stock_engine
 from app.market import briefing_index as bi
+from app.market.briefing_store import request_key
 from app.models import (
-    DailyPrice, FredObservation, FredSeries, FxRate, MonthlyElement, MonthlyPublication, MonthlyTable, MonthlyValue, Statement, Stock, XbrlFiling,
-    XbrlSegment, XbrlStdItem,
+    BriefingDocument, DailyPrice, FredObservation, FredSeries, FxRate, JmtbaRelease, JmtbaValue, MonthlyElement, MonthlyPublication, MonthlyTable,
+    MonthlyValue, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlSegment, XbrlStdItem,
 )
 from tests.xbrl.test_three_statements import _presentation, seed
 
@@ -36,6 +41,7 @@ MINUTE = timedelta(minutes=1)
 SEG = "77770"
 ACME = "60360"
 M = 1_000_000
+DAY_DECK = request_key("b-day")
 
 
 def _statement(conn, no: str, day: str, clock: str | None, period: str, fye: str, document: str,
@@ -85,6 +91,40 @@ def _seed_stock() -> None:
         for month, rs, value in ((date(2026, 3, 1), date(2026, 4, 14), 330.0), (date(2026, 4, 1), date(2026, 5, 13), 331.0),
                                  (date(2026, 3, 1), date(2026, 5, 20), 330.5)):
             conn.execute(insert(FredObservation).values(series_id="CPIAUCSL", date=month, realtime_start=rs, value=value))
+        seen = datetime(2026, 12, 10, 16, 20)
+        for month, stage, created, nxt in (
+            ("2026-03", "sokuhou", None, datetime(2026, 5, 15, 15, 0)),
+            ("2026-04", "sokuhou", datetime(2026, 5, 15, 10, 55), None),
+            ("2026-03", "kakuhou", None, datetime(2026, 6, 2, 23, 59, 59)),
+            ("2026-04", "kakuhou", datetime(2026, 5, 25, 14, 49), None),
+        ):
+            conn.execute(insert(JmtbaRelease).values(month=month, stage=stage, source_url=f"https://x/{stage}{month}.pdf",
+                                                     sha256="0" * 64, pdf_created_at=created, next_scheduled_at=nxt,
+                                                     first_seen_at=seen))
+        for stage, value in (("sokuhou", 188000.0), ("kakuhou", 188967.0)):
+            conn.execute(insert(JmtbaValue).values(series_id="jmtba.orders.total", month="2026-04", stage=stage,
+                                                   value=value, mom=97.7, yoy=145.1))
+        for fid, doc_id, at, html in ((9101, "081220260515500004", datetime(2026, 5, 15, 15, 30), "第3四半期の原文"),
+                                      (9102, "081220260814500005", datetime(2026, 8, 14, 15, 30), "通期の原文")):
+            conn.execute(insert(XbrlFiling).values(
+                id=fid, code=ACME, source="tdnet", doc_id=doc_id, doc_type="quarterly", submitted_at=at,
+                title=f"短信 {fid}", raw_path=f"t/{fid}", parse_status="parsed", created_at=NOW,
+            ))
+            body = f"<p>{html}</p>".encode()
+            conn.execute(insert(XbrlDocument).values(filing_id=fid, seq=1, part="qualitative", file_name="q.htm",
+                                                     html_gz=gzip.compress(body), bytes=len(body), sha256=f"{fid:064d}",
+                                                     created_at=NOW))
+        for no, day, clock, html in (("20260810500006", date(2026, 8, 10), "16:00:00", "予想修正の原文"),
+                                     ("20260812500007", date(2026, 8, 12), None, "時刻なしの原文")):
+            body = f"<p>{html}</p>".encode()
+            conn.execute(insert(TdnetPdfDocument).values(
+                disclosure_no=no, code=ACME, disclosed_date=day, disclosed_time=clock, title=f"PDF {no}", status="ok",
+                html_gz=gzip.compress(body), bytes=len(body), sha256=f"{no:0>64}", pages=1, created_at=NOW,
+            ))
+        for doc_id, pubdate in (("b-q3", "2026-05-15 15:30:00"), ("b-day", "2026-08-14 00:00:00")):
+            conn.execute(insert(BriefingDocument).values(source="tdnet", document_id=doc_id, code=ACME, pubdate=pubdate,
+                                                         title=f"資料 {doc_id}", rel_path=f"6036/{doc_id}.pdf",
+                                                         status="saved", saved_at=NOW))
         conn.execute(insert(MonthlyTable).values(code=ACME, year=2026))
         conn.execute(insert(MonthlyElement).values(code=ACME, year=2026, element="売上高前年比", sort_order=1, unit="yoy_index"))
         for month, value, day in ((4, 101.0, date(2026, 5, 8)), (5, 102.0, date(2026, 6, 5))):
@@ -147,6 +187,8 @@ PARITY = [
     ("macro_list", {}),
     ("macro_series", {"series_id": "CPIAUCSL", "from": "2026-01-01", "to": "2026-12-31"}),
     ("macro_value", {"series_id": "CPIAUCSL", "date": "2026-03-01"}),
+    ("macro_series", {"series_id": "jmtba.orders.total", "from": "2026-01-01", "to": "2026-12-31"}),
+    ("macro_value", {"series_id": "jmtba.orders.total", "date": "2026-04-01"}),
     ("financial_statements", {"code": "1234", "statement": "BS"}),
     ("financial_statements", {"code": "1234", "statement": "PL", "periods": 3}),
     ("segments", {"code": SEG, "years": 2}),
@@ -155,6 +197,10 @@ PARITY = [
     ("share_actions", {"code": "6036"}),
     ("monthly_list", {}),
     ("monthly_get", {"code": "6036", "year": 2026}),
+    ("earnings_docs", {"code": "6036"}),
+    ("earnings_doc_read", {"code": "6036", "kind": "filing", "id": "9102", "seq": 1}),
+    ("earnings_doc_read", {"code": "6036", "kind": "pdf", "id": "20260812500007"}),
+    ("earnings_doc_read", {"code": "6036", "kind": "deck", "id": DAY_DECK}),
 ]
 
 
@@ -184,6 +230,10 @@ LEAKS = [
     ("macro_series", {"series_id": "CPIAUCSL", "from": "2026-01-01", "to": "2099-12-31"}, "2026-05-21T23:59:59",
      "2026-03-01\t330.5\t2026-05-20"),
     ("macro_value", {"series_id": "CPIAUCSL", "date": "2099-12-31"}, "2026-05-14T23:59:59", '"value": 331.0'),
+    ("macro_value", {"series_id": "jmtba.orders.total", "date": "2099-12-31"}, "2026-05-15T15:00", '"value": 188000.0'),
+    ("macro_value", {"series_id": "jmtba.orders.total", "date": "2099-12-31"}, "2026-06-02T23:59:59", '"release": "確報"'),
+    ("macro_series", {"series_id": "jmtba.orders.total", "from": "2026-01-01", "to": "2099-12-31"}, "2026-06-02T23:59:59",
+     "2026-04-01\t188967\t確報"),
     ("financial_statements", {"code": "1234", "statement": "BS"}, "2026-02-10T15:00", "25.12"),
     ("segments", {"code": SEG}, "2025-11-10T15:00", "25.09"),
     ("earnings_detail", {"code": "6036"}, "2026-08-14T15:30", "20260814500005"),
@@ -192,6 +242,14 @@ LEAKS = [
     ("share_actions", {"code": "6036"}, "2026-08-14T15:30", "27,291,154"),
     ("monthly_list", {}, "2026-05-08T15:00", ACME),
     ("monthly_get", {"code": "6036", "year": 2026}, "2026-06-05T15:00", "102.0"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-14T15:30", "\tfiling\t9102\t"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-10T16:00", "\tpdf\t20260810500006\t"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-12T23:59:59", "\tpdf\t20260812500007\t"),
+    ("earnings_docs", {"code": "6036"}, "2026-08-14T23:59:59", f"\tdeck\t{DAY_DECK}\tb-day\t"),
+    ("earnings_doc_read", {"code": "6036", "kind": "filing", "id": "9102"}, "2026-08-14T15:30", "通期の原文"),
+    ("earnings_doc_read", {"code": "6036", "kind": "pdf", "id": "20260810500006"}, "2026-08-10T16:00", "予想修正の原文"),
+    ("earnings_doc_read", {"code": "6036", "kind": "pdf", "id": "20260812500007"}, "2026-08-12T23:59:59", "時刻なしの原文"),
+    ("earnings_doc_read", {"code": "6036", "kind": "deck", "id": DAY_DECK}, "2026-08-14T23:59:59", "document_id=b-day"),
 ]
 
 
@@ -224,6 +282,35 @@ def test_future_ids_fail_like_ids_that_never_existed() -> None:
     detail = _locked(at).call("earnings_detail", {"code": "6036", "disclosure_no": "20260814500005"})
     unknown = _locked(at).call("earnings_detail", {"code": "6036", "disclosure_no": "20991231999999"})
     assert detail == unknown
+
+
+@pytest.mark.parametrize(("kind", "at", "future", "missing"), [
+    ("filing", "2026-08-14T15:30", "9102", "99999"),
+    ("pdf", "2026-08-10T16:00", "20260810500006", "20991231999999"),
+    ("pdf", "2026-08-12T23:59:59", "20260812500007", "20991231999998"),
+    ("deck", "2026-08-14T23:59:59", DAY_DECK, request_key("b-none")),
+])
+def test_documents_after_the_lock_fail_like_ids_that_never_existed(kind: str, at: str, future: str, missing: str) -> None:
+    args = {"code": "6036", "kind": kind}
+    for lock in (_minute_before(at), datetime.fromisoformat(at), FAR):
+        f, f_err = _locked(lock).call("earnings_doc_read", {**args, "id": future})
+        u, u_err = _locked(lock).call("earnings_doc_read", {**args, "id": missing})
+        assert u_err and u.startswith("HTTP 404")
+        if lock < datetime.fromisoformat(at):
+            assert f_err and f.replace(future, "X") == u.replace(missing, "X")
+        else:
+            assert not f_err, f
+
+
+def test_document_list_is_cut_before_the_limit(monkeypatch) -> None:
+    monkeypatch.setattr(stock_api, "FILINGS_LIMIT", 1)
+    monkeypatch.setattr(stock_decks, "DECKS_LIMIT", 1)
+    newest, _ = _locked(FAR).call("earnings_docs", {"code": "6036"})
+    assert "\tfiling\t9102\t" in newest and "\tfiling\t9101\t" not in newest
+    assert f"\t{DAY_DECK}\t" in newest and "b-q3" not in newest
+    cut, _ = _locked("2026-05-15T15:30").call("earnings_docs", {"code": "6036"})
+    assert "\tfiling\t9101\t" in cut and "9102" not in cut
+    assert "b-q3" in cut and "b-day" not in cut
 
 
 @pytest.mark.parametrize(("name", "args"), [
@@ -275,6 +362,14 @@ def test_stdio_answers_initialize_list_and_call() -> None:
     assert "101.0" in body and "102.0" not in body
 
 
+def test_initialize_instructions_list_only_exposed_tools() -> None:
+    reply = _locked(FAR).handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+    text = reply["result"]["instructions"]
+    assert set(re.findall(r"[a-z][a-z0-9_]*", text)) & m.TOOLS.keys() == set(pit_mcp.POLICIES)
+    assert "as_of" not in text
+    assert "締切" not in text
+
+
 def test_share_actions_never_exposes_price_or_market_cap() -> None:
     text, err = _locked("2026-11-01T15:00").call("share_actions", {"code": "6036"})
     assert not err
@@ -295,6 +390,7 @@ def test_every_call_is_recorded_with_kind_ref_and_args(tmp_path: Path) -> None:
     locked.call("monthly_get", {"code": "6036", "year": 2026})
     locked.call("corpus_read", {"doc_id": "081220260814500005"})
     locked.call("db_query", {"sql": "select 1"})
+    locked.call("earnings_doc_read", {"code": "6036", "kind": "filing", "id": "9101", "seq": 1})
     rows = ledger.execute(
         "SELECT seq, tool, kind, ref_id, sub_ref, args_json, result_chars > 0, is_error FROM forecast_reads "
         "WHERE run_id = ? ORDER BY seq", (run_id,),
@@ -306,4 +402,6 @@ def test_every_call_is_recorded_with_kind_ref_and_args(tmp_path: Path) -> None:
         (3, "monthly_get", "monthly", "6036", "year=2026", json.dumps({"code": "6036", "year": 2026}), 1, 0),
         (4, "corpus_read", "corpus", "081220260814500005", None, json.dumps({"doc_id": "081220260814500005"}), 1, 1),
         (5, "db_query", "other", None, None, json.dumps({"sql": "select 1"}), 1, 1),
+        (6, "earnings_doc_read", "corpus", "9101", "kind=filing seq=1",
+         json.dumps({"code": "6036", "id": "9101", "kind": "filing", "seq": 1}), 1, 0),
     ]

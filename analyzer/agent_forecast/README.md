@@ -72,9 +72,9 @@ $P run --code 6036 --period-type Q2 --period-end 2026-12-31 --as-of now --vendor
 
 普段の本番の `kabukpi` MCP と同じツール名・引数・出力の文字で読むので、バックテストと本番の予想で道具がずれない。
 
-- 出すツールは `pit_mcp.POLICIES` の表だけ: `corpus_search` / `corpus_read`（短信の添付資料・有報の章・適時開示）、`briefing_search` / `briefing_toc` / `briefing_page`（説明資料）、`financial_statements` / `segments` / `earnings_detail` / `share_actions`（財務・セグメント・短信の決算表と会社予想・株式分割と株式数）、`monthly_list` / `monthly_get`、`fx_rate` / `fx_rates`、`macro_list` / `macro_series` / `macro_value`（FRED のマクロ指標）。生の SQL（`db_query`・`db_lookup`）、ファイル（`fs_*`）、書き込み、株価や決算後リターンが入る `stock_overview` / `earnings_day` / `market_context` は出さない
+- 出すツールは `pit_mcp.POLICIES` の表だけ: `corpus_search` / `corpus_read`（短信の添付資料・有報の章・適時開示）、`briefing_search` / `briefing_toc` / `briefing_page`（説明資料）、`financial_statements` / `segments` / `earnings_detail` / `share_actions`（財務・セグメント・短信の決算表と会社予想・株式分割と株式数）、`earnings_docs` / `earnings_doc_read`（短信・開示の XBRL 原文と PDF、説明資料の目次）、`monthly_list` / `monthly_get`、`fx_rate` / `fx_rates`、`macro_list` / `macro_series` / `macro_value`（FRED のマクロ指標と、日本工作機械工業会の工作機械受注）。生の SQL（`db_query`・`db_lookup`）、ファイル（`fs_*`）、書き込み、株価や決算後リターンが入る `stock_overview` / `earnings_day` / `market_context` は出さない
 - `share_actions` は株価・時価総額を一切含まず、`as_of` までに効いた株式分割・併合等の権利落ち（`daily_prices` の `ex_rt`・`adj_factor`）と、直近の短信の期末発行済株式数・自己株式数・期中平均株式数だけを返す
-- 起動時の `--as-of`（VPS では `--run-id` の実行の締切）で締切を固定する。呼び出しごとに引数の `as_of` を締切で上書きし、為替とマクロ指標の日付は締切の日までに詰める。マクロ指標は改定前の版も持ち、締切に見えた版を返す（`docs/jobs/common.md`「FRED のマクロ指標」）。モデルに見せるツールの説明と引数から `as_of` は外す
+- 起動時の `--as-of`（VPS では `--run-id` の実行の締切）で締切を固定する。呼び出しごとに引数の `as_of` を締切で上書きし、為替とマクロ指標の日付は締切の日までに詰める。マクロ指標は改定前の版（工作機械受注は速報と確報）も持ち、締切に見えた版を返す（`docs/jobs/common.md`「FRED のマクロ指標」「工作機械受注」）。モデルに見せるツールの説明と引数から `as_of` は外す
 - 締切は本番のツール側の `as_of`（`app/point_in_time.py` の規則）で切る。締切より後の `doc_id` は、無い `doc_id` と同じエラーになる。まだ読めない `disclosure_no` は、無い番号と同じく締切までの最新の開示に落ちる
 - 本番の `mcp/log_mcp.py` を同じプロセスで呼び、アプリの API は TestClient で読み取り専用の `stock.db` に向ける（ネットワークに出ない）
 - 呼ばれたツールはすべて `forecasts.db` の `forecast_reads` に残る（ツール・引数・材料の種類・参照先・返した字数・エラー）。予想モデルには使った資料を申告させない

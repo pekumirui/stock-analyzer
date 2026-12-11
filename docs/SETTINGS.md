@@ -81,6 +81,7 @@
 | `STATEMENT_PERIOD_FIXES_PATH` | `CONFIG_DIR / "market" / "statement_period_fixes.json"` |
 | `FORECAST_WITHDRAWALS_PATH` | `CONFIG_DIR / "market" / "forecast_withdrawals.json"` |
 | `FRED_SERIES_PATH` | `CONFIG_DIR / "macro" / "fred_series.json"` |
+| `JMTBA_SERIES_PATH` | `CONFIG_DIR / "macro" / "jmtba_series.json"` |
 | `DATABASE_URL` | `os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'stock.db'}")` |
 | `PUBLIC_SITE_NAME` | `os.getenv("PUBLIC_SITE_NAME", "株KPI")` |
 | `PUBLIC_ORIGIN` | `os.getenv("PUBLIC_ORIGIN", "").rstrip("/")` |
@@ -102,6 +103,7 @@
 | `FX_CHUNK_DAYS` | `int(os.getenv("FX_CHUNK_DAYS", "366"))` |
 | `FRED_API_KEY` | `os.getenv("FRED_API_KEY", "")` |
 | `FRED_BASE` | `os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")` |
+| `JMTBA_INDEX_URL` | `"https://www.jmtba.or.jp/statistics/"` |
 | `IRBANK_API_KEY` | `os.getenv("IRBANK_API_KEY", "")` |
 | `IRBANK_API_BASE` | `os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")` |
 | `ESTAT_APP_ID` | `os.getenv("ESTAT_APP_ID", "")` |

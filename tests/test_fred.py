@@ -179,7 +179,7 @@ def test_a_version_is_readable_from_the_next_day_2359_59_jst(seeded, as_of, expe
 def test_revised_value_is_the_one_known_at_as_of(seeded, as_of, value, versions) -> None:
     args = {"series_id": "CPIAUCSL", "date": "2024-01-31"} | ({"as_of": as_of} if as_of else {})
     body = _value(args)
-    assert (body["date"], body["value"], body["versions"], body["first_realtime_start"]) == (
+    assert (body["date"], body["value"], body["versions"], body["first_release"]) == (
         "2024-01-01", value, versions, "2024-02-13")
 
 
