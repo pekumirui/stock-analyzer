@@ -2522,6 +2522,57 @@ def tool_segments(args: dict[str, Any]) -> str:
     return earnings_tools.tool_segments(args, get_json, parse_code(args.get("code")))
 
 
+COMPANY_EXCEL_VERSIONS_SHOWN = 5
+
+
+def tool_company_excel(args: dict[str, Any]) -> str:
+    from sqlalchemy import inspect
+
+    from app.market import company_excel
+    from app.share_paths import share_path
+
+    code = parse_code(args.get("code"))
+    as_of = _macro_as_of(args)
+    sheet = str(args.get("sheet") or "").strip()
+    rows = company_excel.parse_span(args.get("rows"), letters=False)
+    cols = company_excel.parse_span(args.get("cols"), letters=True)
+    words = str(args.get("query") or "").split()
+    with _macro_conn() as conn:
+        if not inspect(conn).has_table("company_excel_versions"):
+            raise ValueError("company_excel_versions table is missing; run python jobs/market/company_excel.py")
+        found = company_excel.versions(conn, code, as_of)
+    if not found:
+        cut = f"（as_of {as_of:%Y-%m-%d %H:%M} までに見えた版）" if as_of else ""
+        raise ValueError(f"{code} の Excel が無い{cut}。取り込む銘柄は config/market/company_excel.json")
+    v = found[0]
+    path = share_path("company_excel") / code / v["file_name"]
+    if not path.is_file():
+        raise ValueError(f"原本が置き場に無い: company_excel/{code}/{v['file_name']}")
+    lines = [
+        f"{code} {v['file_name']}（見える時刻 {str(v['visible_at'])[:19]}、{v['visible_rule']}）",
+        f"原本 {v['source_url']}",
+    ]
+    if not sheet:
+        lines += ["", "シート\t行\t列"] + [
+            f"{s.name}\t{s.rows}\t{s.cols}" for s in company_excel.sheet_infos(path)
+        ]
+        lines += ["", "版\t見える時刻\t規則"] + [
+            f"{x['file_name']}\t{str(x['visible_at'])[:19]}\t{x['visible_rule']}"
+            for x in found[:COMPANY_EXCEL_VERSIONS_SHOWN]
+        ]
+        lines.append("sheet を渡すと、そのシートをセル番地つきの表で返す。")
+        return "\n".join(lines)
+    lines += [
+        "",
+        (
+            f"シート {sheet}。会社の Excel をそのまま並べた表（row は Excel の行番号、列は列の記号）。"
+            "期・項目・単位は表の見出しから読む。% の書式のセルは % を付けて出す。query のときも先頭の見出しの行と見出しの列は残す。"
+            "同じ項目名が何度も出るときは、rows でその上の行を読んで何の内訳かを確かめる。"
+        ),
+        company_excel.render(path, sheet, rows=rows, cols=cols, words=words),
+    ]
+    return "\n".join(lines)
+
 EX_RT_LABELS = {"1": "分割・無償割当", "2": "併合", "3": "ライツイシュー"}
 SHARE_ACTION_LIMIT = 12
 
@@ -3054,6 +3105,28 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_segments,
+    ),
+    "company_excel": (
+        (
+            "会社が IR ページに置く Excel（Dataset・ファクトブック・データブックなど）を、セル番地つきの表で読む。"
+            "短信にも XBRL にも無い業種別の取扱高・顧客数・単価・コスト内訳の実額などが入る。"
+            "形は会社ごとに違うので、期・項目・単位は表の見出しから読み、答えにはセル番地を添える。"
+            "sheet を省くとシートと版の一覧。rows・cols・query で範囲を絞る。as_of を渡すと、その時刻に見えた版だけ。"
+            "取り込む銘柄は config/market/company_excel.json に手で足す。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "description": "4-5 character stock code"},
+                "sheet": {"type": "string", "description": "シート名。省くとシートの一覧"},
+                "rows": {"type": "string", "description": "行の範囲 1-60。既定は 1-200"},
+                "cols": {"type": "string", "description": "列の範囲 A-Z"},
+                "query": {"type": "string", "description": "行に含む語。空白区切りで AND。先頭の見出しの行は残る"},
+                "as_of": AS_OF_ARG,
+            },
+            "required": ["code"],
+        },
+        tool_company_excel,
     ),
     "xbrl_diff_summary": (
         (
@@ -3657,9 +3730,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             "銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
+            "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"
         ),
         ("stock_overview", "earnings_detail", "financial_statements", "segments", "share_actions",
-         "earnings_docs", "corpus_search", "corpus_read"),
+         "earnings_docs", "corpus_search", "corpus_read", "company_excel"),
     ),
     (
         "説明資料",

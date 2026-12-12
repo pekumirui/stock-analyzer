@@ -19,6 +19,7 @@
 | 株探・Yahoo Finance・Frankfurter（ECB） | 夜間 PTS ランキング、1 分足（直近 7 日）、EUR 基準の為替レート | `jobs/market/pts_snapshot.py`, `jobs/market/intraday_1m.py`, `jobs/fx_rates.py` |
 | FRED（セントルイス連銀。ALFRED の版） | 米金利・VIX・原油・銅・米 CPI・雇用・半導体生産、日本の長期金利・GDP・輸出（改定前の版も持つ） | `jobs/fred.py` |
 | 日本工作機械工業会 | 工作機械受注の速報と確報（内需の業種別、外需の国と地域別、販売額、受注残高。号ごとに持つ） | `jobs/jmtba.py` |
+| 会社の IR ページ（Excel） | 会社が決算ごとに出す Dataset・ファクトブック（業種別の取扱高・顧客数・単価、コスト内訳の実額など）。原本を版ごとに残し、MCP がセル番地つきの表で返す。銘柄は `config/market/company_excel.json` | `jobs/market/company_excel.py` |
 
 開示の文章（短信の添付資料、有報の章、適時開示）は `stock.db` とは別の `data/corpus/corpus.db` に章ごとに置き、採点と全文検索の入力にする（[コーパス](jobs/corpus.md)）。決算説明資料 PDF のページ目次・全文検索の索引は `data/corpus/briefings.db` に置き、画面の串刺し検索・目次表示と MCP・分析ツールから読む（`jobs/market/briefing_index.py`）。
 

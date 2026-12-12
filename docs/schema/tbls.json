@@ -224,6 +224,126 @@
    ]
   },
   {
+   "name": "company_excel_versions",
+   "type": "table",
+   "comment": "会社が IR ページに置く Excel（Dataset・ファクトブックなど）の版。中身（sha256）が変わるたびに 1 行。セルは持たず、原本を読む\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "普通株の 5 桁\n→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "source_url",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "この中身を最初に取った URL"
+    },
+    {
+     "name": "file_name",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "共有置き場 company_excel/<code>/ に残した原本のファイル名"
+    },
+    {
+     "name": "sha256",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "first_seen_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "この中身を初めて取り込んだ時刻。取り直しても変えない\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "uploaded_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "HTTP の Last-Modified（JST）。会社は公表前に置くことがあるので見える時刻に使わない\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "published",
+     "type": "VARCHAR(19)",
+     "nullable": true,
+     "default": null,
+     "comment": "config/market/company_excel.json の published（人が確かめた公表日時）。無ければ NULL"
+    },
+    {
+     "name": "visible_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "as_of と比べる時刻。app/market/company_excel.py visible が決める\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "visible_rule",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "値: seen（取り込んだ時刻）/ file（config の published（人が確かめた公表日。日付だけならその日の 23:59:59））/ tanshin（published の前後 14 日にある短信の開示時刻）"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_company_excel_versions_code_visible",
+     "def": "CREATE INDEX ix_company_excel_versions_code_visible ON company_excel_versions (code, visible_at)",
+     "table": "company_excel_versions",
+     "columns": [
+      "code",
+      "visible_at"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_company_excel_versions",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "company_excel_versions",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "ref_company_excel_versions_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "company_excel_versions",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    },
+    {
+     "name": "uq_company_excel_versions_code_sha256",
+     "type": "UNIQUE",
+     "def": "UNIQUE (code, sha256)",
+     "table": "company_excel_versions",
+     "columns": [
+      "code",
+      "sha256"
+     ]
+    }
+   ]
+  },
+  {
    "name": "daily_prices",
    "type": "table",
    "comment": "日足\n機能: 株価・決算 / WITHOUT ROWID",
@@ -7278,6 +7398,18 @@
   },
   {
    "table": "briefing_irbank_scans",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "company_excel_versions",
    "columns": [
     "code"
    ],

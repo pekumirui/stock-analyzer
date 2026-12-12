@@ -19,7 +19,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 | 分類 | 入口 | ツール |
 |---|---|---|
-| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read` |
+| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
 | 市場 | 決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。 | `earnings_day`, `market_context` |
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
@@ -46,6 +46,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` |
 | `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` |
 | `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` |
+| `company_excel` | `mcp/log_mcp.py` | `tool_company_excel` | `code` |
 | `xbrl_diff_summary` | `mcp/log_mcp.py` | `tool_xbrl_diff_summary` |  |
 | `earnings_day` | `mcp/log_mcp.py` | `tool_earnings_day` |  |
 | `earnings_detail` | `mcp/log_mcp.py` | `tool_earnings_detail` | `code` |
@@ -248,6 +249,21 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | `code` | はい | string |  |
 | `period_end` |  | string | YYYY-MM-DD。既定はセグメントのある最新期 |
 | `years` |  | integer | 列数 1-{earnings_tools.SEG_MAX_YEARS}、既定 {earnings_tools.SEG_DEFAULT_YEARS} |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
+
+## company_excel
+
+`mcp/log_mcp.py` `tool_company_excel`
+
+会社が IR ページに置く Excel（Dataset・ファクトブック・データブックなど）を、セル番地つきの表で読む。短信にも XBRL にも無い業種別の取扱高・顧客数・単価・コスト内訳の実額などが入る。形は会社ごとに違うので、期・項目・単位は表の見出しから読み、答えにはセル番地を添える。sheet を省くとシートと版の一覧。rows・cols・query で範囲を絞る。as_of を渡すと、その時刻に見えた版だけ。取り込む銘柄は config/market/company_excel.json に手で足す。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string | 4-5 character stock code |
+| `sheet` |  | string | シート名。省くとシートの一覧 |
+| `rows` |  | string | 行の範囲 1-60。既定は 1-200 |
+| `cols` |  | string | 列の範囲 A-Z |
+| `query` |  | string | 行に含む語。空白区切りで AND。先頭の見出しの行は残る |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## xbrl_diff_summary

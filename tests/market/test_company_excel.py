@@ -1,0 +1,308 @@
+from __future__ import annotations
+
+import io
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import httpx
+import pytest
+from openpyxl import Workbook
+from sqlalchemy import func, select
+
+from app.db import SessionLocal
+from app.market import company_excel as m
+from app.models import CompanyExcelVersion, TanshinCover
+from jobs.market import company_excel as job
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp"))
+
+import log_mcp
+
+INDEX = "https://example.co.jp/ir/"
+URL_Q1 = "https://example.co.jp/uploads/2026/09/Dataset-for-FY2027-Q1.xlsx"
+URL_Q2 = "https://example.co.jp/uploads/2026/12/Dataset-for-FY2027-Q2.xlsx"
+
+
+def book(q2_sales: float = 11543.0) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Cover"
+    ws["A1"] = "Dataset"
+    pl = wb.create_sheet("PL・KPI")
+    pl["D2"], pl["F2"] = "FY2026/4", "FY2027/4"
+    pl.merge_cells("D2:E2")
+    pl.merge_cells("F2:G2")
+    for col, q in zip("DEFG", ("Q1", "Q2", "Q1", "Q2")):
+        pl[f"{col}3"] = q
+    pl["B4"] = "売上高 （百万円）"
+    for col, v in zip("DEFG", (10856, 10150, 10443, q2_sales)):
+        pl[f"{col}4"] = v
+    pl["B5"] = "物流"
+    for col, v in zip("DEFG", (17091, 15226, 15127, 16716)):
+        pl[f"{col}5"] = v
+    pl["B6"] = "テイクレート 物流"
+    for col, v in zip("DEFG", (0.284, 0.284, 0.281, 0.28)):
+        pl[f"{col}6"] = v
+        pl[f"{col}6"].number_format = "0.0%"
+    pl["B7"] = "(1) 数値表記は小数点切り捨て"
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def issuer(**kw) -> m.Issuer:
+    base = {"code": "215A0", "name": "タイミー", "index_url": INDEX,
+            "link_re": re.compile(r"/Dataset-for-FY\d{4}-Q[1-4]\.xlsx$"), "published": {}}
+    base.update(kw)
+    return m.Issuer(**base)
+
+
+class Site:
+    def __init__(self, files: dict[str, bytes], index: str | None = None):
+        self.files = files
+        self.index = index if index is not None else "".join(f'<a href="{u}">x</a>' for u in files) + '<a href="/a.pdf">'
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        url = str(req.url)
+        if url == INDEX:
+            return httpx.Response(200, text=self.index)
+        if url in self.files:
+            return httpx.Response(200, content=self.files[url], headers={"Last-Modified": "Thu, 10 Dec 2026 06:00:00 GMT"})
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def share(tmp_path, monkeypatch) -> Path:
+    monkeypatch.setenv("SHARE_ROOT", str(tmp_path))
+    return tmp_path / "company_excel"
+
+
+def run(site: Site, share: Path, now: datetime, **kw) -> list[str]:
+    db = SessionLocal()
+    try:
+        with m.CompanyExcelClient(transport=httpx.MockTransport(site), sleep=lambda s: None) as client:
+            return m.ingest(db, client, [issuer(**kw)], share, now=now)
+    finally:
+        db.close()
+
+
+@pytest.fixture(autouse=True)
+def _empty():
+    db = SessionLocal()
+    db.query(CompanyExcelVersion).delete()
+    db.query(TanshinCover).delete()
+    db.commit()
+    db.close()
+    yield
+
+
+def call(args: dict) -> str:
+    out, err = log_mcp.call_tool("company_excel", args)
+    assert not err, out
+    return out
+
+
+def test_sheet_infos_count_the_used_range():
+    assert m.sheet_infos(book()) == [m.SheetInfo("Cover", 1, 1), m.SheetInfo("PL・KPI", 7, 7)]
+
+
+@pytest.mark.parametrize(("data", "message"), [(b"not a workbook", "xlsx として読めない"), (None, "値の入ったシートが無い")])
+def test_sheet_infos_refuse_what_cannot_be_read(data, message):
+    if data is None:
+        out = io.BytesIO()
+        Workbook().save(out)
+        data = out.getvalue()
+    with pytest.raises(m.CompanyExcelError, match=message):
+        m.sheet_infos(data)
+
+
+def test_render_shows_cells_with_their_addresses(tmp_path):
+    path = tmp_path / "b.xlsx"
+    path.write_bytes(book())
+    assert m.render(path, "PL・KPI").splitlines() == [
+        "row\tB\tD\tE\tF\tG",
+        "2\t\tFY2026/4\t\tFY2027/4\t",
+        "3\t\tQ1\tQ2\tQ1\tQ2",
+        "4\t売上高 （百万円）\t10856\t10150\t10443\t11543",
+        "5\t物流\t17091\t15226\t15127\t16716",
+        "6\tテイクレート 物流\t28.4%\t28.4%\t28.1%\t28%",
+        "7\t(1) 数値表記は小数点切り捨て\t\t\t\t",
+    ]
+
+
+def test_render_query_keeps_the_header_rows_and_narrows_columns(tmp_path):
+    path = tmp_path / "b.xlsx"
+    path.write_bytes(book())
+    assert m.render(path, "PL・KPI", words=["物流"], cols=(6, 7)).splitlines() == [
+        "row\tB\tF\tG",
+        "2\t\tFY2027/4\t",
+        "3\t\tQ1\tQ2",
+        "5\t物流\t15127\t16716",
+        "6\tテイクレート 物流\t28.1%\t28%",
+    ]
+    assert m.render(path, "PL・KPI", rows=(4, 4)).splitlines()[1] == "4\t売上高 （百万円）\t10856\t10150\t10443\t11543"
+
+
+@pytest.mark.parametrize(
+    ("kw", "message"),
+    [
+        ({"sheet": "BS"}, "sheet 'BS' が無い"),
+        ({"sheet": "PL・KPI", "words": ["人件費"]}, "を含む行が無い"),
+    ],
+)
+def test_render_explains_what_it_cannot_show(tmp_path, kw, message):
+    path = tmp_path / "b.xlsx"
+    path.write_bytes(book())
+    sheet = kw.pop("sheet")
+    with pytest.raises(ValueError, match=message):
+        m.render(path, sheet, **kw)
+
+
+@pytest.mark.parametrize(
+    ("raw", "letters", "want"),
+    [("1-60", False, (1, 60)), ("5", False, (5, 5)), ("a-z", True, (1, 26)), ("AA:AL", True, (27, 38)), ("", False, None)],
+)
+def test_parse_span(raw, letters, want):
+    assert m.parse_span(raw, letters=letters) == want
+
+
+@pytest.mark.parametrize(("raw", "letters"), [("A-B", False), ("1-5", True), ("9-3", False), ("0-3", False)])
+def test_parse_span_rejects_bad_ranges(raw, letters):
+    with pytest.raises(ValueError):
+        m.parse_span(raw, letters=letters)
+
+
+TANSHIN = datetime(2026, 12, 10, 15, 30)
+
+
+@pytest.mark.parametrize(
+    ("published", "first_seen", "want", "rule"),
+    [
+        (None, datetime(2026, 12, 10, 16, 40), datetime(2026, 12, 10, 16, 40), "seen"),
+        (None, datetime(2027, 3, 1, 16, 40), datetime(2027, 3, 1, 16, 40), "seen"),
+        ("2026-12-10", datetime(2027, 3, 1, 16, 40), datetime(2026, 12, 10, 23, 59, 59), "file"),
+        ("2026-12-10 15:30", datetime(2027, 3, 1, 16, 40), datetime(2026, 12, 10, 15, 30), "file"),
+        ("2026-12-10 09:00", datetime(2027, 3, 1, 16, 40), TANSHIN, "tanshin"),
+        ("2026-12-10 09:00", datetime(2026, 12, 12, 16, 40), datetime(2026, 12, 12, 16, 40), "seen"),
+    ],
+)
+def test_visible_never_earlier_than_the_evidence(published, first_seen, want, rule):
+    assert m.visible(published, first_seen, [TANSHIN]) == (want, rule)
+
+
+def test_ingest_saves_a_version_per_content_and_keeps_the_file(share):
+    site = Site({URL_Q2: book()})
+    assert run(site, share, datetime(2026, 12, 10, 16, 40)) == []
+    assert run(site, share, datetime(2026, 12, 11, 16, 40)) == []
+    site.files[URL_Q2] = book(q2_sales=11600.0)
+    assert run(site, share, datetime(2026, 12, 12, 16, 40)) == []
+    db = SessionLocal()
+    rows = db.execute(select(CompanyExcelVersion).order_by(CompanyExcelVersion.id)).scalars().all()
+    db.close()
+    assert [(r.file_name, r.visible_at, r.visible_rule, r.uploaded_at) for r in rows] == [
+        ("20261210_Dataset-for-FY2027-Q2.xlsx", datetime(2026, 12, 10, 16, 40), "seen", datetime(2026, 12, 10, 15, 0)),
+        ("20261212_Dataset-for-FY2027-Q2.xlsx", datetime(2026, 12, 12, 16, 40), "seen", datetime(2026, 12, 10, 15, 0)),
+    ]
+    assert sorted(p.name for p in (share / "215A0").iterdir()) == [r.file_name for r in rows]
+
+
+def test_ingest_uses_published_and_the_tanshin_for_a_backfilled_file(share):
+    db = SessionLocal()
+    db.add(TanshinCover(disclosure_no="d1", code="215A0", disclosed_at=datetime(2026, 9, 10, 15, 30), source="tdnet_pdf",
+                        checked_at=datetime(2026, 9, 10, 15, 31)))
+    db.commit()
+    db.close()
+    assert run(Site({URL_Q1: book()}), share, datetime(2026, 12, 12, 16, 40), published={URL_Q1: "2026-09-10 09:00"}) == []
+    db = SessionLocal()
+    row = db.execute(select(CompanyExcelVersion)).scalar_one()
+    db.close()
+    assert (row.published, row.visible_at, row.visible_rule) == ("2026-09-10 09:00", datetime(2026, 9, 10, 15, 30), "tanshin")
+
+
+@pytest.mark.parametrize(
+    ("site", "failed"),
+    [
+        (Site({URL_Q2: book()}, index='<a href="/a.pdf">'), [INDEX]),
+        (Site({URL_Q2: b"old .xls bytes"}), [URL_Q2]),
+        (Site({}, index=f'<a href="{URL_Q2}">'), [URL_Q2]),
+    ],
+    ids=["no_link", "not_xlsx", "http_404"],
+)
+def test_ingest_fails_without_writing(site, failed, share, capsys):
+    assert run(site, share, datetime(2026, 12, 10, 16, 40)) == failed
+    assert f"failed={len(failed)}" in capsys.readouterr().out
+    db = SessionLocal()
+    assert db.scalar(select(func.count()).select_from(CompanyExcelVersion)) == 0
+    db.close()
+
+
+def test_mcp_reads_the_version_seen_at_as_of(share):
+    site = Site({URL_Q2: book()})
+    run(site, share, datetime(2026, 12, 10, 16, 40))
+    site.files[URL_Q2] = book(q2_sales=11600.0)
+    run(site, share, datetime(2026, 12, 12, 16, 40))
+
+    listing = call({"code": "215A"}).splitlines()
+    assert listing[0].startswith("215A0 20261212_Dataset-for-FY2027-Q2.xlsx")
+    assert listing[1] == f"原本 {URL_Q2}"
+    assert "PL・KPI\t7\t7" in listing
+
+    now = call({"code": "215A", "sheet": "PL・KPI", "query": "売上高", "cols": "G"}).splitlines()
+    assert now[-3:] == ["row\tB\tG", "3\t\tQ2", "4\t売上高 （百万円）\t11600"]
+    before = call({"code": "215A", "sheet": "PL・KPI", "query": "売上高", "cols": "G", "as_of": "2026-12-12T16:39"})
+    assert before.splitlines()[-1] == "4\t売上高 （百万円）\t11543"
+
+    out, err = log_mcp.call_tool("company_excel", {"code": "215A", "as_of": "2026-12-10T16:39"})
+    assert err and "Excel が無い" in out
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"code": "215A", "sheet": "PL"}, "sheet 'PL' が無い"),
+        ({"code": "215A", "rows": "a-b"}, "rows は 1-60 の形"),
+        ({"code": "7203"}, "72030 の Excel が無い"),
+    ],
+)
+def test_mcp_explains_bad_arguments(args, message, share):
+    run(Site({URL_Q2: book()}), share, datetime(2026, 12, 10, 16, 40))
+    out, err = log_mcp.call_tool("company_excel", args)
+    assert err and message in out
+
+
+def test_mcp_says_when_the_file_is_missing(share):
+    run(Site({URL_Q2: book()}), share, datetime(2026, 12, 10, 16, 40))
+    for p in (share / "215A0").iterdir():
+        p.unlink()
+    out, err = log_mcp.call_tool("company_excel", {"code": "215A"})
+    assert err and "原本が置き場に無い" in out
+
+
+def test_config_loads_and_rejects_bad_entries(tmp_path):
+    issuers = m.load_issuers()
+    assert issuers and all(len(i.code) == 5 for i in issuers)
+    bad = tmp_path / "bad.json"
+    for entry, message in [
+        ({"code": "215A", "index_url": "http://x", "link_re": "x"}, "index_url"),
+        ({"code": "215A", "index_url": INDEX, "link_re": ""}, "index_url"),
+        ({"code": "215A", "index_url": INDEX, "link_re": "x", "published": {URL_Q2: "2026/12/10"}}, "published"),
+    ]:
+        bad.write_text(json.dumps({"issuers": [entry]}), encoding="utf-8")
+        with pytest.raises(ValueError, match=message):
+            m.load_issuers(bad)
+
+
+def test_job_exit_code_follows_failures(share, monkeypatch):
+    site = Site({URL_Q2: book()})
+    monkeypatch.setattr(job, "load_issuers", lambda: [issuer()])
+    monkeypatch.setattr(job, "CompanyExcelClient",
+                        lambda: m.CompanyExcelClient(transport=httpx.MockTransport(site), sleep=lambda s: None))
+    assert job.main([]) == 0
+    assert (share / "215A0").is_dir()
+    assert job.main(["--only", "7203"]) == 0
+    site.files[URL_Q2] = b"broken"
+    assert job.main([]) == 1

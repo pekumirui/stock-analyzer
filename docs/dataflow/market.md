@@ -15,55 +15,60 @@ flowchart LR
   n0["market/briefing_index.py"]:::job
   n1["market/briefing_offsite.py"]:::job
   n2["market/check_demo.py"]:::job
-  n3["market/homepage_briefing.py"]:::job
-  n4["market/homepages.py"]:::job
-  n5["market/pts_snapshot.py"]:::job
-  n6["market/run_batch.py"]:::job
-  n7["market/tanshin_covers.py"]:::job
-  n8["market/tdnet_briefing_r2.py"]:::job
-  n9[("briefing_documents")]:::tbl
-  n10[("daily_prices")]:::tbl
-  n11[("earnings_date_fetches")]:::tbl
-  n12[("earnings_date_pubs")]:::tbl
-  n13[("earnings_events")]:::tbl
-  n14[("homepages")]:::tbl
-  n15[("indicators")]:::tbl
-  n16[("pts_snapshots")]:::tbl
-  n17[("statements")]:::tbl
-  n18[("stocks")]:::tbl
-  n19[("tanshin_covers")]:::tbl
-  n20[("tdnet_pdf_documents")]:::ext
-  n21[("topix")]:::tbl
-  n22[("xbrl_documents")]:::ext
-  n23[("xbrl_elements")]:::ext
-  n24[("xbrl_facts")]:::ext
-  n25[("xbrl_filings")]:::ext
-  n0 -.- n9
-  n1 --> n9
-  n2 -.- n17
-  n3 --> n9
-  n3 -.- n13
-  n3 -.- n19
-  n4 --> n14
-  n4 -.- n17
-  n4 -.- n20
-  n4 -.- n23
-  n4 -.- n24
-  n4 -.- n25
+  n3["market/company_excel.py"]:::job
+  n4["market/homepage_briefing.py"]:::job
+  n5["market/homepages.py"]:::job
+  n6["market/pts_snapshot.py"]:::job
+  n7["market/run_batch.py"]:::job
+  n8["market/tanshin_covers.py"]:::job
+  n9["market/tdnet_briefing_r2.py"]:::job
+  n10[("briefing_documents")]:::tbl
+  n11[("company_excel_versions")]:::tbl
+  n12[("daily_prices")]:::tbl
+  n13[("earnings_date_fetches")]:::tbl
+  n14[("earnings_date_pubs")]:::tbl
+  n15[("earnings_events")]:::tbl
+  n16[("homepages")]:::tbl
+  n17[("indicators")]:::tbl
+  n18[("pts_snapshots")]:::tbl
+  n19[("statements")]:::tbl
+  n20[("stocks")]:::tbl
+  n21[("tanshin_covers")]:::tbl
+  n22[("tdnet_pdf_documents")]:::ext
+  n23[("topix")]:::tbl
+  n24[("xbrl_documents")]:::ext
+  n25[("xbrl_elements")]:::ext
+  n26[("xbrl_facts")]:::ext
+  n27[("xbrl_filings")]:::ext
+  n0 -.- n10
+  n1 --> n10
+  n2 -.- n19
+  n3 --> n11
+  n3 -.- n15
+  n3 -.- n21
+  n4 --> n10
+  n4 -.- n15
+  n4 -.- n21
   n5 --> n16
-  n6 --> n10
-  n6 --> n11
-  n6 --> n12
-  n6 --> n13
-  n6 --> n15
-  n6 --> n17
+  n5 -.- n19
+  n5 -.- n22
+  n5 -.- n25
+  n5 -.- n26
+  n5 -.- n27
   n6 --> n18
-  n6 --> n21
+  n7 --> n12
+  n7 --> n13
+  n7 --> n14
+  n7 --> n15
+  n7 --> n17
   n7 --> n19
-  n7 -.- n20
-  n7 -.- n22
-  n7 -.- n25
-  n8 --> n9
+  n7 --> n20
+  n7 --> n23
+  n8 --> n21
+  n8 -.- n22
+  n8 -.- n24
+  n8 -.- n27
+  n9 --> n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -75,6 +80,7 @@ flowchart LR
 | `jobs/market/briefing_index.py` |  | `briefing_documents` |
 | `jobs/market/briefing_offsite.py` | `briefing_documents` |  |
 | `jobs/market/check_demo.py` |  | `statements`, `stocks` |
+| `jobs/market/company_excel.py` | `company_excel_versions` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepage_briefing.py` | `briefing_documents` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepages.py` | `homepages` | `statements`, `tdnet_pdf_documents`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/market/pts_snapshot.py` | `pts_snapshots` |  |
@@ -183,6 +189,11 @@ flowchart LR
 - 書き込み: `jobs/market/briefing_offsite.py`, `jobs/market/homepage_briefing.py`, `jobs/market/tdnet_briefing_r2.py`
 - 読み取りだけ: `jobs/market/briefing_index.py`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/decks/{key}`, `GET /api/stock/{code}/decks/{key}/pages/{page}`, `GET /api/stock/{code}/decks/{key}/pages/{page}/image`, `GET /api/stock/{code}/decks/{key}/pdf`
 
+### company_excel_versions
+
+- 書き込み: `jobs/market/company_excel.py`
+- 読み取りだけ: （観測なし）
+
 ### daily_prices
 
 - 書き込み: `jobs/market/run_batch.py`, `jobs/ops/rebuild_daily_prices.py（共通・運用）`
@@ -206,7 +217,7 @@ flowchart LR
 ### earnings_events
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `jobs/market/homepage_briefing.py`, `GET /api/chart/{code}`, `GET /api/earnings-performance/{code}`, `GET /api/ranking/earnings-perf`
+- 読み取りだけ: `jobs/market/company_excel.py`, `jobs/market/homepage_briefing.py`, `GET /api/chart/{code}`, `GET /api/earnings-performance/{code}`, `GET /api/ranking/earnings-perf`
 
 ### fred_observations
 
@@ -261,7 +272,7 @@ flowchart LR
 ### tanshin_covers
 
 - 書き込み: `jobs/market/tanshin_covers.py`
-- 読み取りだけ: `jobs/market/homepage_briefing.py`
+- 読み取りだけ: `jobs/market/company_excel.py`, `jobs/market/homepage_briefing.py`
 
 ### topix
 
