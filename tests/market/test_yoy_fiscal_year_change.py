@@ -151,3 +151,19 @@ def test_a_regular_year_keeps_its_yoy() -> None:
     got = quarter_summary(None, q1, stmts)
     assert _growth(got["yoy"]) == _pct(24 * 3, 17 * 3)
     assert _growth(got["yoy_single"]) == _pct(24 * 3, 17 * 3)
+
+
+def test_a_quarter_row_of_a_short_year_is_labelled_by_its_own_quarter_end() -> None:
+    from app.market.analytics import period_label
+
+    hist = _history(((6, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    by_label = {period_label(s.fiscal_year_end, s.type_of_period, True): s for s in stmts}
+    rows = quarterly_rows(stmts, stmts[-1], 12, TOL)
+    assert rows
+    for r in rows:
+        end = by_label[r["label"]].period_end
+        assert r["range"] == f"{end.year % 100:02d}.{end.month:02d}", r
+    short_q1 = next(s for s in stmts if s.disclosure_no == "1-1Q")
+    assert next(r["range"] for r in rows if r["label"] == period_label(short_q1.fiscal_year_end, "1Q", True)) == \
+        f"{short_q1.period_end.year % 100:02d}.{short_q1.period_end.month:02d}"
