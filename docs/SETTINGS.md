@@ -60,6 +60,7 @@
 | `MONTHLY_VOCAB_PATH` | `CONFIG_DIR / "monthly" / "monthly_vocab.json"` |
 | `MONTHLY_ROW_ORDER_PATH` | `CONFIG_DIR / "monthly" / "monthly_row_order.json"` |
 | `IR_MONTHLY_PATH` | `CONFIG_DIR / "monthly" / "ir_monthly.json"` |
+| `COMPANY_EXCEL_PATH` | `CONFIG_DIR / "market" / "company_excel.json"` |
 | `SUPPLY_CHAIN_PATH` | `CONFIG_DIR / "supply" / "supply_chain.json"` |
 | `SUPPLY_COMPANIES_PATH` | `CONFIG_DIR / "supply" / "supply_companies.json"` |
 | `MATERIAL_STATS_PATH` | `CONFIG_DIR / "supply" / "material_stats.json"` |
@@ -176,7 +177,7 @@
 
 | 名前 | 値 |
 |---|---|
-| `KINDS` | `("xbrl", "monthly", "edinet", "briefing", "timely")` |
+| `KINDS` | `("xbrl", "monthly", "company_excel", "edinet", "briefing", "timely")` |
 | `ARCHIVE_INCLUDE` | `{"edinet": "*.zip", "briefing": "*.pdf", "timely": "*.pdf"}` |
 | `MOVE_KINDS` | `frozenset({"edinet"})` |
 | `MOVED_BY_JOB` | `{"briefing": "briefing_offsite"}` |

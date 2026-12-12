@@ -939,6 +939,32 @@ class FredSeries(Base):
     fetched_at = Column(JstDateTime, nullable=False)
 
 
+COMPANY_EXCEL_RULE = {
+    "seen": "取り込んだ時刻",
+    "file": "config の published（人が確かめた公表日。日付だけならその日の 23:59:59）",
+    "tanshin": "published の前後 14 日にある短信の開示時刻",
+}
+
+
+class CompanyExcelVersion(Base):
+    __tablename__ = "company_excel_versions"
+    __table_args__ = (
+        UniqueConstraint("code", "sha256", name="uq_company_excel_versions_code_sha256"),
+        Index("ix_company_excel_versions_code_visible", "code", "visible_at"),
+        {"comment": "会社が IR ページに置く Excel（Dataset・ファクトブックなど）の版。中身（sha256）が変わるたびに 1 行。セルは持たず、原本を読む"},
+    )
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code = Column(String(5), nullable=False, info={"ref": "stocks.code"}, comment="普通株の 5 桁")
+    source_url = Column(String, nullable=False, comment="この中身を最初に取った URL")
+    file_name = Column(String, nullable=False, comment="共有置き場 company_excel/<code>/ に残した原本のファイル名")
+    sha256 = Column(String(64), nullable=False)
+    first_seen_at = Column(JstDateTime, nullable=False, comment="この中身を初めて取り込んだ時刻。取り直しても変えない")
+    uploaded_at = Column(JstDateTime, comment="HTTP の Last-Modified（JST）。会社は公表前に置くことがあるので見える時刻に使わない")
+    published = Column(String(19), comment="config/market/company_excel.json の published（人が確かめた公表日時）。無ければ NULL")
+    visible_at = Column(JstDateTime, nullable=False, comment="as_of と比べる時刻。app/market/company_excel.py visible が決める")
+    visible_rule = Column(_one_of(COMPANY_EXCEL_RULE), nullable=False)
+
+
 class FredObservation(Base):
     __tablename__ = "fred_observations"
     series_id = Column(String, primary_key=True, info={"ref": "fred_series.series_id"})

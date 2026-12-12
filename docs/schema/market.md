@@ -19,6 +19,10 @@ erDiagram
   briefing_irbank_scans {
     String code PK, FK
   }
+  company_excel_versions {
+    Integer id PK
+    String code FK
+  }
   daily_prices {
     String code PK, FK
     Date date PK
@@ -105,6 +109,7 @@ erDiagram
   stocks |o..o{ statements : code
   stocks ||..o{ briefing_documents : code
   stocks ||..o{ briefing_irbank_scans : code
+  stocks ||..o{ company_excel_versions : code
   stocks ||..o{ daily_prices : code
   stocks ||..o{ earnings_date_pubs : code
   stocks ||..o{ homepages : code
@@ -161,6 +166,30 @@ IR BANK の開示一覧を読み終えた銘柄
 | `reindexed` | INTEGER |  |  |  |  | PDF は既にあり索引だけ足した |
 | `missing` | INTEGER |  |  |  |  | PDF が 404 |
 | `failed` | INTEGER |  |  |  |  |  |
+
+### company_excel_versions
+
+会社が IR ページに置く Excel（Dataset・ファクトブックなど）の版。中身（sha256）が変わるたびに 1 行。セルは持たず、原本を読む
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#company_excel_versions)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  | 普通株の 5 桁 |
+| `source_url` | VARCHAR |  |  |  |  | この中身を最初に取った URL |
+| `file_name` | VARCHAR |  |  |  |  | 共有置き場 company_excel/<code>/ に残した原本のファイル名 |
+| `sha256` | VARCHAR(64) |  |  |  |  |  |
+| `first_seen_at` | DATETIME（`JstDateTime`） |  |  |  |  | この中身を初めて取り込んだ時刻。取り直しても変えない |
+| `uploaded_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | HTTP の Last-Modified（JST）。会社は公表前に置くことがあるので見える時刻に使わない |
+| `published` | VARCHAR(19) | 可 |  |  |  | config/market/company_excel.json の published（人が確かめた公表日時）。無ければ NULL |
+| `visible_at` | DATETIME（`JstDateTime`） |  |  |  |  | as_of と比べる時刻。app/market/company_excel.py visible が決める |
+| `visible_rule` | VARCHAR |  |  | `seen` 取り込んだ時刻<br>`file` config の published（人が確かめた公表日。日付だけならその日の 23:59:59）<br>`tanshin` published の前後 14 日にある短信の開示時刻 |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `uq_company_excel_versions_code_sha256` | code, sha256 | 一意 |
+| `ix_company_excel_versions_code_visible` | code, visible_at |  |
 
 ### daily_prices
 
