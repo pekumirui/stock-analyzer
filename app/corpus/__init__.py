@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import time
 from collections.abc import Sequence
@@ -8,7 +9,6 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
 from pathlib import Path
-from typing import IO
 
 from sqlalchemy import (
     Boolean, Column, Date, Index, Integer, String, Text, UniqueConstraint, and_, create_engine, event, func, select, text,
@@ -330,7 +330,7 @@ def _sync_series(conn: Connection) -> None:
     conn.execute(SectionSeriesRow.__table__.insert(), series_rows())
 
 
-_write_locks: dict[Path, IO[str]] = {}
+_write_locks: dict[Path, int] = {}
 
 
 def _hold_write_lock(path: Path) -> None:
@@ -339,7 +339,7 @@ def _hold_write_lock(path: Path) -> None:
     key = path.resolve()
     if key in _write_locks:
         return
-    lock = open(f"{path}.lock", "a")
+    lock = os.open(f"{path}.lock", os.O_CREAT | os.O_WRONLY, 0o644)
     deadline = time.monotonic() + WRITE_LOCK_WAIT_SEC
     while True:
         try:
@@ -347,7 +347,7 @@ def _hold_write_lock(path: Path) -> None:
             break
         except BlockingIOError:
             if time.monotonic() >= deadline:
-                lock.close()
+                os.close(lock)
                 print(f"busy {path} はほかのジョブが書いている。今回は書かずに終わる", flush=True)
                 raise SystemExit(0) from None
             time.sleep(WRITE_LOCK_POLL_SEC)
