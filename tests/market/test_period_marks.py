@@ -218,6 +218,12 @@ def _prev_quarter(hist: list[Period], p: Period) -> Period | None:
     return next((q for q in hist if q.year == p.year and q.label == PREV_LABEL[p.label]), None)
 
 
+def _last_quarter_before(hist: list[Period], p: Period) -> Period | None:
+    if p.label != "FY":
+        return _prev_quarter(hist, p)
+    return max((q for q in hist if q.year == p.year and q.label != "FY"), key=lambda q: q.label, default=None)
+
+
 def _mixed(hist: list[Period], p: Period | None, standard=_summary_standard) -> bool:
     q = None if p is None else _prev_quarter(hist, p)
     return q is not None and standard(hist, q) != standard(hist, p)
@@ -406,7 +412,7 @@ def test_a_switch_quarter_shows_no_three_month_value_on_the_statements(hists, st
             sales = next(r for r in t["rows"] if r["key"] == "net_sales")
             for q, cell in zip(t["periods"], sales["cells"]):
                 p = at[q["period_end"]]
-                prev = _prev_quarter(hist, p)
+                prev = _last_quarter_before(hist, p)
                 near = prev is not None and prev.xbrl and (
                     QUARTER_GAP_DAYS[0] <= (p.period_end - prev.period_end).days <= QUARTER_GAP_DAYS[1])
                 mixed = near and _mixed(hist, p, _xbrl_standard)
