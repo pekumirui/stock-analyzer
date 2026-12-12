@@ -655,6 +655,13 @@ def _test_oauth_inner(token: str) -> None:
         raise SystemExit("redirect_ok rejected Gemini oauth-redirect")
     if m.redirect_ok("https://lh3.googleusercontent.com/cb"):
         raise SystemExit("redirect_ok allowed googleusercontent.com outside oauth-redirect")
+    if not m.redirect_ok("https://chatgpt.com/connector_platform_oauth_redirect"):
+        raise SystemExit("redirect_ok rejected ChatGPT connector redirect")
+    if m.redirect_ok("https://notchatgpt.com/connector_platform_oauth_redirect"):
+        raise SystemExit("redirect_ok allowed notchatgpt.com")
+    for codex in ("http://127.0.0.1/callback", "http://127.0.0.1:41235/callback/AbCdEfGhIjKl"):
+        if not m.redirect_ok(codex):
+            raise SystemExit(f"redirect_ok rejected Codex loopback {codex}")
 
 
 def test_db_tools() -> None:

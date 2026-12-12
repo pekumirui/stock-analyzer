@@ -3876,6 +3876,7 @@ REDIRECT_HTTPS_HOSTS = frozenset({
     "claude.ai",
     "claude.com",
     "anthropic.com",
+    "chatgpt.com",
     "meta.ai",
     "antigravity.google",
     "antigravity.google.com",
