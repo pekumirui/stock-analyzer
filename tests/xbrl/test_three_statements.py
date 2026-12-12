@@ -801,6 +801,15 @@ def test_cf_drops_unmatched_opening_cash_rows() -> None:
     ]
 
 
+def test_full_cf_drops_unmatched_opening_cash_rows() -> None:
+    with SessionLocal() as db:
+        t = fst.financial_table(db, OPENING, statement="CF", detail="full", consolidated=True)
+    keys = [r["key"] for r in t["rows"]]
+    assert "pdf:新規連結子会社の現金及び現金同等物の期首残高" in keys
+    assert not [k for k in keys if fst._opening_cash(k)]
+    assert [k for k in rows(table(OPENING, statement="CF")) if fst._opening_cash(k)]
+
+
 def test_partial_amendments_revise_the_original_pdf() -> None:
     t = table(AMENDED)
     assert labels(t) == ["25.06"]

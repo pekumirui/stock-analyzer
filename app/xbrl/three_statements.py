@@ -495,7 +495,6 @@ def _aliased(column: Column, aliases: Mapping[str, str]) -> Column:
 
 
 def _cf_openings(db: Session, columns: Sequence[Column]) -> dict[tuple[int, str], float]:
-    # 同一書類の表示リンクが期首を指定し、CF の開始日前日に同じ要素がある場合だけ採用する。
     targets = {
         fact.id: (i, fact.key, c.primary.cf_start)
         for i, c in enumerate(columns) if c.primary.cf_start
@@ -530,6 +529,8 @@ def _full_rows(
     opening_keys = {key for _, key in openings}
     rows = []
     for key in order:
+        if statement == "CF" and _opening_cash(key):
+            continue
         label = labels.get(key, key)
         row = {
             "key": key, "label": label, "role": "item", "kind": "pick", "elements": [key], "heads": [],
