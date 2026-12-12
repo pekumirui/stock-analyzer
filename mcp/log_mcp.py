@@ -2488,6 +2488,10 @@ def tool_model_get(args: dict[str, Any]) -> str:
 
 
 def tool_model_compute(args: dict[str, Any]) -> str:
+    if "doc" in args:
+        return model_tools.compute_text(model_tools.unsaved_payload(args), args)
+    if "code" not in args:
+        raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す")
     text = call_model_api("GET", parse_code(args.get("code")), params=model_tools.revision_param(args))
     payload = _model_json(text)
     return text if payload is None else model_tools.compute_text(payload, args)
@@ -3780,21 +3784,26 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_get,
     ),
     "model_compute": (
-        "保存した財務モデルを計算し、行 × 期の表（TSV）と issue を返す。scenario で保存したシナリオを、overrides でその場の上書きを当てる（保存しない）。section か rows で行を絞る。",
+        (
+            "財務モデルを計算し、行 × 期の表（TSV）と issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ）。"
+            "doc は保存の前に表を見るのに使う（app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる（保存しない）。"
+            "sensitivity=true で文書の感度表を、いまのシナリオと上書きの上で計算して足す。section か rows で行を絞る。"
+        ),
         {
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
-                "revision": {"type": "integer", "description": "saved revision; omit for the latest"},
+                "revision": {"type": "integer", "description": "saved revision; omit for the latest. Only with code"},
+                "doc": {"type": "object", "description": "unsaved model document to compute instead of a saved one; give code or doc"},
                 "scenario": {"type": "string", "description": "scenario id in the model"},
                 "overrides": {
                     "type": "object",
                     "description": "{row id: number} for scalar rows, {row id: {period id: number}} for period rows; applied on top of the scenario",
                 },
+                "sensitivity": {"type": "boolean", "description": "also compute the document's sensitivity grid on top of scenario and overrides"},
                 "section": {"type": "string", "description": "only rows of this section id"},
                 "rows": {"type": "array", "items": {"type": "string"}, "description": "only these row ids"},
             },
-            "required": ["code"],
         },
         tool_model_compute,
     ),
@@ -3891,10 +3900,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "財務モデル",
         (
             "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読む。"
-            "model_put に dry_run=true で検証し、issue を直してから保存する。"
+            "model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。"
             "部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。"
         ),
-        ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
+        model_tools.TOOL_NAMES,
     ),
     (
         "DB とファイル",
@@ -3962,6 +3971,8 @@ def call_tool_content(name: str, arguments: dict[str, Any] | None) -> tuple[list
     if spec is None:
         return [{"type": "text", "text": f"unknown tool: {name}"}], True
     try:
+        if name in model_tools.TOOL_NAMES:
+            model_tools.reject_unknown_args(name, spec[1], arguments or {})
         result = spec[2](arguments or {})
         if isinstance(result, list):
             blocks: list[dict[str, Any]] = []

@@ -14,6 +14,7 @@ os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 
 import earnings_tools as et
 import log_mcp as m
+import model_tools
 
 from app.fin_model import check_model
 from tests.fin_model.sample_model import sample_doc
@@ -143,3 +144,105 @@ def test_書き込みのツールの引数の誤りは呼ぶ前に断る(_app_ov
     assert _call("model_patch", {"code": "2006"})[1]
     assert _call("model_put", {"code": "2006", "doc": {}, "dry_run": "yes"})[1]
     assert _app_over_test_client == []
+
+
+def _guide_args() -> dict[str, list[str]]:
+    import re
+
+    text = _call("model_guide", {})[0]
+    section = text.split("## ツールと引数", 1)[1].split("\n## ", 1)[0]
+    parts = re.split(r"^### (model_[a-z]+)$", section, flags=re.M)
+    return {name: re.findall(r"^\| `([a-z_]+)` \|", body, flags=re.M) for name, body in zip(parts[1::2], parts[2::2])}
+
+
+def test_手引きのツールと引数の節はツールの_inputSchema_と同じ引数を並べる():
+    listed = _guide_args()
+    schemas = {tool["name"]: tool["inputSchema"] for tool in m.tools_list() if tool["name"] in model_tools.TOOL_NAMES}
+    assert sorted(listed) == sorted(model_tools.TOOL_NAMES)
+    assert {name: sorted(args) for name, args in listed.items()} == {
+        name: sorted(schema.get("properties") or {}) for name, schema in schemas.items()}
+
+
+@pytest.mark.parametrize(("tool", "args", "named"), [
+    ("model_put", {"code": "2007", "document": {}, "dry_run": True}, "document（近い引数: doc）"),
+    ("model_compute", {"code": "2007", "sensitivty": True}, "sensitivty（近い引数: sensitivity）"),
+    ("model_patch", {"code": "2007", "deleteRows": ["x"]}, "deleteRows（近い引数: delete_rows）"),
+    ("model_get", {"code": "2007", "revison": 1, "zzz": 1}, "revison（近い引数: revision）、zzz"),
+    ("model_list", {"code": "2007"}, "code"),
+])
+def test_財務モデルのツールは知らない引数を断り_近い引数と使える引数を名指しする(_app_over_test_client, tool, args, named):
+    text, err = _call(tool, args)
+    assert err
+    assert text.startswith(f"{tool} に知らない引数がある: {named}。使える引数: ")
+    assert "model_guide の「ツールと引数」" in text
+    assert _app_over_test_client == []
+
+
+def test_財務モデル以外のツールは知らない引数をこれまでどおり無視する():
+    assert not _call("model_guide", {})[1]
+    text, _ = _call("db_stats", {"tables": ["fin_models"], "nonsense": 1})
+    assert "知らない引数" not in text
+
+
+def test_model_compute_は_doc_を保存せずに計算し_保存した版と同じ表を返す(_app_over_test_client):
+    doc = _doc("2008")
+    unsaved, err = _call("model_compute", {"doc": doc, "scenario": "bull", "sensitivity": True})
+    assert not err, unsaved
+    assert _app_over_test_client == []
+    assert unsaved.splitlines()[0].startswith("2008 見本株式会社 保存しない文書 シナリオ bull")
+    _call("model_put", {"code": "2008", "doc": doc})
+    saved = _call("model_compute", {"code": "2008", "scenario": "bull", "sensitivity": True})[0]
+    assert unsaved.splitlines()[1:] == saved.splitlines()[1:]
+    assert saved.splitlines()[0].startswith("20080 見本株式会社 版 1 シナリオ bull")
+
+
+def test_model_compute_の_doc_が検証を通らなければ表の代わりに_issue_を返す(_app_over_test_client):
+    doc = _doc("2009")
+    doc["rows"][0]["notes"] = "x"
+    text, err = _call("model_compute", {"doc": doc})
+    assert not err
+    assert text.splitlines()[:2] == ["保存しない文書", "文書が今のエンジンの検証を通らないので計算できない"]
+    assert "行 rev_growth の notes: 決まっていないキーは書けない。近いキー: note" in text
+    assert _app_over_test_client == []
+
+
+@pytest.mark.parametrize("args", [{}, {"doc": {}, "code": "2010"}, {"doc": {}, "revision": 1}, {"doc": "{}"}])
+def test_model_compute_は_code_か_doc_のどちらか_1_つを受ける(_app_over_test_client, args):
+    text, err = _call("model_compute", args)
+    assert err
+    assert "doc" in text
+    assert _app_over_test_client == []
+
+
+def test_model_compute_の感度表は画面と同じく今の上書きの上で軸の_2_行を上書きして計算する():
+    from app.fin_model import evaluate_model
+
+    doc = _doc("2011")
+    overrides = {"rev_growth": {"FY27E": 0.2}, "tax_rate": 0.25}
+    text, err = _call("model_compute", {"doc": doc, "scenario": "bull", "overrides": overrides, "sensitivity": True,
+                                        "rows": ["share_price"]})
+    assert not err, text
+    lines = text.splitlines()
+    at = lines.index(next(line for line in lines if line.startswith("## 感度表 ")))
+    grid = doc["sensitivity"]
+    header = lines[at + 2].split("\t")
+    assert header[0] == "wacc \\ terminal_growth"
+    assert [float(v) for v in header[1:]] == grid["colParam"]["values"]
+    model = check_model(doc).model
+    for i, wacc in enumerate(grid["rowParam"]["values"]):
+        cells = lines[at + 3 + i].split("\t")
+        assert float(cells[0]) == wacc
+        for j, growth in enumerate(grid["colParam"]["values"]):
+            moved = {**overrides, "wacc": wacc, "terminal_growth": growth}
+            expected = evaluate_model(model, scenario_id="bull", overrides=moved).values["share_price"]
+            assert float(cells[1 + j]) == pytest.approx(expected, rel=1e-9)
+    now = evaluate_model(model, scenario_id="bull", overrides=overrides).values["share_price"]
+    assert lines[at + 1].startswith("いま: wacc = ")
+    assert float(lines[at + 1].rsplit("→ share_price = ", 1)[1]) == pytest.approx(now, rel=1e-9)
+
+
+def test_model_compute_の感度表は文書に無ければ断る():
+    doc = _doc("2012")
+    del doc["sensitivity"]
+    text, err = _call("model_compute", {"doc": doc, "sensitivity": True})
+    assert err and "sensitivity" in text

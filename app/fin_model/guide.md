@@ -7,11 +7,72 @@
 1. 実績値は kabukpi から取る。PL・BS・CF は `financial_statements`、決算の推移と会社予想は `earnings_detail`、概観と株価は `stock_overview`。足りない値（受注高、製品別の売上など）は説明資料（`briefing_search`）や外から取り、行の `note` と `meta.sources` に出どころを書く
 2. 文書を組み、`model_put` に `dry_run: true` を付けて送る。保存せずに検証と計算だけ行う
 3. 返った issue（`level: "error"`）を全部直す。検証は 3 段で、前の段に error があると次の段は行わない。(1) キーと型（決まっていないキー、無いキー、型の違い）、(2) 参照と数式（`UNKNOWN_ROW` `UNKNOWN_PERIOD` `SYNTAX` `SCALAR_CONTEXT` `CYCLE` と、id の重複などの `SCHEMA`）、(3) 計算（`DIV_ZERO` `NOT_FINITE` `NULL_FORECAST` `CHECK_FAILED`）。同じ段の issue は全部まとめて返るので、直したらもう一度 `dry_run` で送る。warning は保存を止めないが、読んで意図どおりか確かめる
-4. `dry_run` を外して保存する。返事の `revision` が版、`summary.kpis` が KPI カードの値、`summary.checks` が check 行の最大の絶対値
-5. `model_compute` で表を見て、check 行が 0 に近いこと、KPI（理論株価など）が妥当なことを確かめる。シナリオは `scenario`、その場の試しは `overrides`、表を絞るのは `section` か `rows`
+4. 保存する前に、`model_compute` に同じ文書を `doc` で渡して表を見る（保存しない。app にも書かない）。check 行が 0 に近いこと、KPI（理論株価など）が妥当なこと、`sensitivity: true` で感度表が思った向きに動くことを確かめる。シナリオは `scenario`、その場の試しは `overrides`、表を絞るのは `section` か `rows`
+5. `dry_run` を外して `model_put` で保存する。返事の `revision` が版、`summary.kpis` が KPI カードの値、`summary.checks` が check 行の最大の絶対値。保存した後は `model_compute` に `code` を渡すと同じ表が出る
 6. 直すときは `model_get` で読み、行だけなら `model_patch`（`rows` / `delete_rows` / `set`）、全体なら `model_put`。`model_patch` に読んだ版を `revision` で渡すと、間に別の保存があったとき 409 になる
 
 金額の単位は百万円（`meta.amountUnit: "million"`）。比率は小数（10% は `0.1`）。
+
+## ツールと引数
+
+6 本のツールは、下の表に無い引数を受けると、何もせずにエラーを返す（知らない引数の名前、近い引数、使える引数の一覧が出る）。打ち間違えた引数が黙って無視されることは無い。
+
+### model_guide
+
+この手引きを返す。引数は無い。
+
+### model_list
+
+財務モデルのある銘柄の一覧（銘柄ごとに最新の版の `code` `name` `as_of_date` `revision` `saved_at`）を返す。引数は無い。
+
+### model_get
+
+保存した文書を JSON で返す。直すときの元にする。
+
+| 引数 | 型 | 省略 | 意味 |
+|---|---|---|---|
+| `code` | 文字列 | 要る | 銘柄コード 4 字か 5 字（`215A` `69200`） |
+| `revision` | 整数 | できる | 読む版。省くと最新 |
+| `section` | 文字列 | できる | この section id の行だけ返す（ほかのキーは全部返す） |
+| `rows` | 行 id の配列 | できる | この行だけ返す。`section` と一緒には渡せない |
+
+### model_compute
+
+文書を計算し、行 × 期の表（TSV）、scalar 行の値、issue を返す。何も保存しない。`code` か `doc` のどちらか 1 つを渡す。
+
+| 引数 | 型 | 省略 | 意味 |
+|---|---|---|---|
+| `code` | 文字列 | `doc` を渡すなら省く | 保存した版を計算する銘柄 |
+| `revision` | 整数 | できる | `code` と一緒に、計算する版。省くと最新 |
+| `doc` | オブジェクト | `code` を渡すなら省く | 保存しない文書をその場で計算する。保存の前に表を見るのに使う。検証を通らない文書なら、表の代わりに issue を返す |
+| `scenario` | 文字列 | できる | 当てるシナリオの id。省くと上書きなし |
+| `overrides` | オブジェクト | できる | その場の上書き `{行 id: 数値}`（scalar 行）か `{行 id: {期 id: 数値}}`（期間行）。シナリオの上に重なる。保存しない |
+| `sensitivity` | 真偽 | できる | true なら文書の `sensitivity` の格子（行の軸 × 列の軸 → 対象の行の値）も返す。シナリオと `overrides` の上で、軸の 2 行を上書きして計算する（画面の感度表と同じ値） |
+| `section` | 文字列 | できる | この section id の行だけ表に出す |
+| `rows` | 行 id の配列 | できる | この行だけ表に出す。`section` と一緒には渡せない |
+
+### model_put
+
+文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず、HTTP 422 `MODEL_INVALID` で issue を全部返す。最新の版と同じ文書なら版を足さない（`unchanged: true`）。
+
+| 引数 | 型 | 省略 | 意味 |
+|---|---|---|---|
+| `code` | 文字列 | 要る | 保存先の銘柄。`meta.code` と同じ銘柄にする |
+| `doc` | オブジェクト | 要る | 文書そのもの（下の「文書の形」）。JSON の文字列にしない |
+| `dry_run` | 真偽 | できる | true なら検証と計算だけで保存しない |
+
+### model_patch
+
+最新の版を部分的に直し、新しい版として保存する。`delete_rows` → `rows` → `set` の順に当ててから検証する（下の「model_patch」）。`rows` `delete_rows` `set` のどれか 1 つは要る。
+
+| 引数 | 型 | 省略 | 意味 |
+|---|---|---|---|
+| `code` | 文字列 | 要る | 直す銘柄 |
+| `rows` | 行の配列 | できる | 丸ごとの行。同じ id があれば置き換え、無ければ足す。行に `after` か `before`（行 id）を足すとその隣に置く |
+| `delete_rows` | 行 id の配列 | できる | 消す行 |
+| `set` | オブジェクト | できる | `meta` `periods` `sections` `scenarios` `kpiCards` `charts` `sensitivity` のうち、渡したキーを丸ごと置き換える |
+| `revision` | 整数 | できる | 直す元にした版。最新と違えば 409 `VERSION_MISMATCH` で何もしない |
+| `dry_run` | 真偽 | できる | true なら検証と計算だけで保存しない |
 
 ## 文書の形
 
