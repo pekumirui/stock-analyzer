@@ -249,10 +249,9 @@ def _reference_issues(document: Document) -> list[Issue]:
 
     for row_id in _duplicates([r.id for r in document.rows]):
         issues.append(error(SCHEMA, f"rows: 行 id {row_id} が重複している", row_id))
-    earlier: dict[str, Row] = {}
     for row in document.rows:
-        issues += _row_issues(row, earlier, rows, section_ids, period_ids)
-        earlier.setdefault(row.id, row)
+        issues += _row_issues(row, rows, section_ids, period_ids)
+    issues += _parent_loops(rows)
 
     scalar_by_row = {row_id: bool(row.is_scalar) for row_id, row in rows.items()}
     for scenario_id in _duplicates([s.id for s in document.scenarios]):
@@ -290,9 +289,24 @@ def _reference_issues(document: Document) -> list[Issue]:
     return issues
 
 
-def _row_issues(
-    row: Row, earlier: Mapping[str, Row], rows: Mapping[str, Row], section_ids: set[str], period_ids: set[str],
-) -> list[Issue]:
+def _parent_loops(rows: Mapping[str, Row]) -> list[Issue]:
+    issues = []
+    finished: set[str] = set()
+    for start in rows:
+        position: dict[str, int] = {}
+        current: str | None = start
+        while current in rows and current not in finished and current not in position:
+            position[current] = len(position)
+            current = rows[current].parent_id
+        loop = list(position)[position[current]:] if current in position else []
+        for i, row_id in enumerate(loop if len(loop) > 1 else []):
+            route = " → ".join([*loop[i:], *loop[:i], row_id])
+            issues.append(error(SCHEMA, f"行 {row_id}: parentId をたどると自分に戻る（{route}）", row_id))
+        finished.update(position)
+    return issues
+
+
+def _row_issues(row: Row, rows: Mapping[str, Row], section_ids: set[str], period_ids: set[str]) -> list[Issue]:
     issues = []
 
     def schema(message: str) -> None:
@@ -303,9 +317,11 @@ def _row_issues(
     if row.section_id not in section_ids:
         schema(f"sectionId {row.section_id} の section は無い")
     if row.parent_id is not None:
-        parent = earlier.get(row.parent_id)
+        parent = rows.get(row.parent_id)
         if parent is None:
-            schema(f"parentId {row.parent_id} は" + ("自分より後ろの行。親は前に置く" if row.parent_id in rows else "無い行"))
+            schema(f"parentId {row.parent_id} は無い行")
+        elif parent.id == row.id:
+            schema("parentId に自分自身は書けない")
         elif parent.section_id != row.section_id:
             schema(f"parentId {row.parent_id} は別の section（{parent.section_id}）の行")
     if row.is_scalar and row.values is not None:

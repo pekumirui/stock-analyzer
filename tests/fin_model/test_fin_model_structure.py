@@ -122,7 +122,7 @@ def test_schema_error_names_the_row_and_the_path():
     ("wacc", {"allowNull": False}, "allowNull は数式を持つ行にだけ書ける"),
     ("tax", {"sectionId": "nowhere"}, "sectionId nowhere の section は無い"),
     ("revenue_yoy", {"parentId": "ghost"}, "parentId ghost は無い行"),
-    ("revenue_yoy", {"parentId": "op_income"}, "parentId op_income は自分より後ろの行"),
+    ("revenue_yoy", {"parentId": "revenue_yoy"}, "parentId に自分自身は書けない"),
     ("revenue_yoy", {"parentId": "rev_growth"}, "parentId rev_growth は別の section"),
     ("rev_growth", {"slider": {"min": 1, "max": 1, "step": 0.1}}, "slider の min は max より小さくする"),
 ])
@@ -130,6 +130,33 @@ def test_row_rules_between_fields(row_id: str, change: dict[str, Any], part: str
     result = _edited(lambda d: _row(d, row_id).update(change))
     assert _found(result) == {("SCHEMA", row_id, None, None)}
     assert part in result.issues[0].message
+
+
+def test_parent_may_come_after_its_children_in_the_same_section():
+    def edit(doc: dict[str, Any]) -> None:
+        for row_id in ("cash", "nwc", "ppe"):
+            _row(doc, row_id)["parentId"] = "total_assets"
+        _row(doc, "op_income")["parentId"] = "net_income"
+
+    result = _edited(edit)
+    assert result.saveable, [i.message for i in result.issues]
+    assert result.model.doc["rows"].index(_row(result.model.doc, "cash")) < result.model.doc["rows"].index(
+        _row(result.model.doc, "total_assets"))
+
+
+def test_parent_chain_that_returns_to_the_row_is_a_schema_error_on_every_row_in_the_loop():
+    def edit(doc: dict[str, Any]) -> None:
+        _row(doc, "op_income")["parentId"] = "tax"
+        _row(doc, "tax")["parentId"] = "net_income"
+        _row(doc, "net_income")["parentId"] = "op_income"
+        _row(doc, "revenue")["parentId"] = "op_income"
+
+    result = _edited(edit)
+    assert _found(result) == {("SCHEMA", "op_income", None, None), ("SCHEMA", "tax", None, None),
+                              ("SCHEMA", "net_income", None, None)}
+    messages = {i.row_id: i.message for i in result.issues}
+    assert "op_income → tax → net_income → op_income" in messages["op_income"]
+    assert "tax → net_income → op_income → tax" in messages["tax"]
 
 
 def test_row_id_must_be_unique_and_not_a_function_name():
