@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "mcp"))
 os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 os.environ["MCP_APP_DIR"] = str(ROOT)
 
+import pytest
 from starlette.testclient import TestClient
 
 import log_mcp as m
@@ -3165,3 +3166,113 @@ def test_db_query_reads_the_forecast_ledger_only_when_asked(tmp_path: Path, monk
     text, is_error = m.call_tool("db_query", {"sql": "SELECT 1", "db": "../stock"})
     assert is_error and "db must be one of" in text
     ledger.close()
+
+
+MODERN = "2026-07-28"
+
+
+def _modern_post(client: TestClient, method: str, params: dict | None = None, *, version: str = MODERN,
+                 meta: dict | None = None, headers: dict | None = None):
+    meta = meta if meta is not None else {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    body = {"jsonrpc": "2.0", "id": 7, "method": method, "params": {**(params or {}), "_meta": meta}}
+    sent = {"Authorization": "Bearer test-token-for-ci-only", "MCP-Protocol-Version": version, "Mcp-Method": method}
+    if method == "tools/call":
+        sent["Mcp-Name"] = (params or {}).get("name", "")
+    return client.post("/mcp", json=body, headers={**sent, **(headers or {})})
+
+
+def test_2026_07_28_lists_and_calls_tools_without_a_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    desc, schema, _ = m.TOOLS["fs_list"]
+    monkeypatch.setitem(m.TOOLS, "fs_list", (desc, schema, lambda _a: "listed"))
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+
+    listed = _modern_post(client, "tools/list")
+    called = _modern_post(client, "tools/call", {"name": "fs_list", "arguments": {}})
+
+    assert listed.status_code == 200 and called.status_code == 200
+    assert "mcp-session-id" not in listed.headers and "mcp-session-id" not in called.headers
+    tools = listed.json()["result"]
+    assert [t["name"] for t in tools["tools"]] == [t["name"] for t in _rpc(client, "tools/list").json()["result"]["tools"]]
+    assert all("annotations" in t for t in tools["tools"])
+    assert tools["resultType"] == "complete" and tools["cacheScope"] == "private" and tools["ttlMs"] >= 0
+    assert tools["_meta"]["io.modelcontextprotocol/serverInfo"] == {"name": m.SERVER_NAME, "version": m.SERVER_VERSION}
+    result = called.json()["result"]
+    assert result["content"] == [{"type": "text", "text": "listed"}] and result["isError"] is False
+    assert result["resultType"] == "complete" and "ttlMs" not in result
+    assert result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == m.SERVER_NAME
+
+
+def test_2026_07_28_server_discover_names_supported_versions() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "server/discover")
+    assert r.status_code == 200
+    result = r.json()["result"]
+    assert result["supportedVersions"] == [MODERN]
+    assert "tools" in result["capabilities"]
+    assert result["resultType"] == "complete" and result["cacheScope"] == "private" and result["ttlMs"] >= 0
+    assert "mcp-session-id" not in r.headers
+
+
+@pytest.mark.parametrize("headers", [
+    {"MCP-Protocol-Version": "2025-11-25"},
+    {"Mcp-Method": "tools/list"},
+    {"Mcp-Name": "fs_read"},
+    {"Mcp-Name": "=?base64?not base64?="},
+])
+def test_2026_07_28_rejects_headers_that_disagree_with_the_body(headers: dict) -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "tools/call", {"name": "fs_list", "arguments": {}}, headers=headers)
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == -32020
+
+
+def test_2026_07_28_rejects_a_missing_method_header() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": {
+        "io.modelcontextprotocol/protocolVersion": MODERN, "io.modelcontextprotocol/clientCapabilities": {}}}}
+    r = client.post("/mcp", json=body, headers={"Authorization": "Bearer test-token-for-ci-only", "MCP-Protocol-Version": MODERN})
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == -32020
+
+
+def test_2026_07_28_accepts_a_base64_encoded_name_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    desc, schema, _ = m.TOOLS["fs_list"]
+    monkeypatch.setitem(m.TOOLS, "fs_list", (desc, schema, lambda _a: "listed"))
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "tools/call", {"name": "fs_list", "arguments": {}}, headers={"Mcp-Name": "=?base64?ZnNfbGlzdA==?="})
+    assert r.status_code == 200
+    assert r.json()["result"]["content"][0]["text"] == "listed"
+
+
+def test_2026_07_28_rejects_an_unsupported_version_with_the_supported_list() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "tools/list", version="2099-01-01")
+    assert r.status_code == 400
+    error = r.json()["error"]
+    assert error["code"] == -32022
+    assert error["data"] == {"supported": [MODERN], "requested": "2099-01-01"}
+
+
+def test_2026_07_28_rejects_missing_capabilities_unknown_methods_and_unknown_tools() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    no_caps = _modern_post(client, "tools/list", meta={"io.modelcontextprotocol/protocolVersion": MODERN})
+    ping = _modern_post(client, "ping")
+    initialize = _modern_post(client, "initialize")
+    unknown_tool = _modern_post(client, "tools/call", {"name": "no_such_tool", "arguments": {}})
+    assert (no_caps.status_code, no_caps.json()["error"]["code"]) == (400, -32602)
+    assert (ping.status_code, ping.json()["error"]["code"]) == (404, -32601)
+    assert (initialize.status_code, initialize.json()["error"]["code"]) == (404, -32601)
+    assert (unknown_tool.status_code, unknown_tool.json()["error"]["code"]) == (400, -32602)
+
+
+def test_initialize_asking_for_2026_07_28_negotiates_a_legacy_version_with_a_session() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _rpc(client, "initialize", {"protocolVersion": MODERN, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})
+    assert r.status_code == 200
+    assert r.json()["result"]["protocolVersion"] == "2025-11-25"
+    assert r.headers["mcp-session-id"]
+    assert "resultType" not in r.json()["result"]
