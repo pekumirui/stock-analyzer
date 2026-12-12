@@ -3722,9 +3722,27 @@ def instructions(names: set[str]) -> str:
     return "\n\n".join(blocks)
 
 
+WRITE_TOOLS: dict[str, dict[str, bool]] = {
+    "monthly_ingest": {"destructiveHint": True, "idempotentHint": False},
+    "monthly_add_element": {"destructiveHint": False, "idempotentHint": False},
+    "monthly_put_values": {"destructiveHint": True, "idempotentHint": True},
+    "monthly_put_doc": {"destructiveHint": True, "idempotentHint": True},
+    "monthly_delete_element": {"destructiveHint": True, "idempotentHint": True},
+    "monthly_set_industry": {"destructiveHint": True, "idempotentHint": True},
+    "monthly_set_publication": {"destructiveHint": True, "idempotentHint": True},
+}
+
+
+def tool_annotations(name: str) -> dict[str, bool]:
+    write = WRITE_TOOLS.get(name)
+    if write is None:
+        return {"readOnlyHint": True, "openWorldHint": False}
+    return {"readOnlyHint": False, **write, "openWorldHint": False}
+
+
 def tools_list() -> list[dict[str, Any]]:
     return [
-        {"name": name, "description": desc, "inputSchema": schema}
+        {"name": name, "description": desc, "inputSchema": schema, "annotations": tool_annotations(name)}
         for name, (desc, schema, _) in TOOLS.items()
     ]
 
