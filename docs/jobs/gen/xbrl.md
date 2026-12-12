@@ -14,7 +14,7 @@ config:
 flowchart LR
   n0["corpus/edinet"]:::ext
   n1["corpus/tanshin"]:::ext
-  n2["corpus/timely_html"]:::ext
+  n2["corpus/timely_db"]:::ext
   n3["edinet/edinet_archive"]:::ext
   n4["edinet/edinet_codes"]:::ext
   n5["edinet/edinet_documents"]:::ext
@@ -46,6 +46,7 @@ flowchart LR
   n14 -->|"xbrl_financials<br>xbrl_std_items"| n16
   n15 -->|"xbrl_filings"| n0
   n15 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n15 -->|"xbrl_documents<br>xbrl_filings"| n2
   n15 -->|"xbrl_filings"| n3
   n15 -->|"xbrl_element_mappings<br>xbrl_std_items"| n6
   n15 -->|"xbrl_documents<br>xbrl_filings"| n8

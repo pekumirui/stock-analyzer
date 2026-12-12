@@ -9,9 +9,11 @@ import pytest
 from app import corpus
 from app.corpus import JST, Source, documents, timely
 from app.db import SessionLocal
-from app.models import Statement, TdnetPdfDocument
+import gzip
+
+from app.models import Statement, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from jobs.corpus import timely as timely_job
-from jobs.corpus import timely_html as html_job
+from jobs.corpus import timely_db as db_job
 from tests.xbrl.test_tdnet_pdf import make_pdf
 from tools.corpus import timely_irbank
 
@@ -237,10 +239,10 @@ def test_html_job_puts_revisions_without_a_zip_into_timely_by_title_or_jquants_k
     timely.ingest(engine, [_notice("140120211215400004", "2021-12-15 16:00", "特別損失の計上及び業績予想の修正に関するお知らせ")],
                   lambda url: make_pdf(), dest, log=lambda s: None)
 
-    assert html_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
-    assert html_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
+    assert db_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
+    assert db_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
     out = capsys.readouterr().out
-    assert "完了 docs=2 sections=2" in out and "完了 docs=0 sections=0" in out
+    assert "完了 html docs=2 sections=2" in out and "完了 html docs=0 sections=0" in out
 
     docs = {d.doc_id: d for d in corpus.latest_documents(engine, Source.TIMELY)}
     assert set(docs) == {"20211215452790", "20211215400001", "140120211215400004"}
@@ -256,3 +258,54 @@ def test_html_job_puts_revisions_without_a_zip_into_timely_by_title_or_jquants_k
     again = timely.ingest(engine, [_notice("20211215452790", "2021-12-15 15:00", "配当予想の修正")],
                           lambda url: pytest.fail("must not fetch"), dest, log=lambda s: None)
     assert again.line() == "listed=1 added=0 done=1 failed=0"
+
+
+def _zip_filing(db, doc_id: str, title: str, doc_type: str, parts: tuple[str, ...], html: str = "<p>本文</p>") -> None:
+    f = XbrlFiling(code="52500", source="tdnet", doc_id=doc_id, doc_type=doc_type, title=title,
+                   submitted_at=datetime(2026, 12, 11, 15, 31), raw_path=f"{doc_id}.zip", parse_status="parsed",
+                   created_at=datetime(2026, 12, 11))
+    db.add(f)
+    db.flush()
+    for seq, part in enumerate(parts):
+        db.add(XbrlDocument(filing_id=f.id, seq=seq, part=part, file_name=f"{part}.htm", html_gz=gzip.compress(html.encode()),
+                            bytes=len(html), sha256="0" * 64, created_at=datetime(2026, 12, 11)))
+
+
+REVISION_HTML = ("<p>通期業績予想の修正に関するお知らせ</p><table><tr><td>売上高</td><td>4,000</td></tr></table>"
+                 "<p>修正の理由</p><p>先行投資を継続しつつ、コストを抑えた。</p>")
+
+
+def test_zip_summaries_of_revisions_go_to_timely_and_read_by_either_number(tmp_path: Path, dest: Path, capsys) -> None:
+    db = SessionLocal()
+    try:
+        _zip_filing(db, "081220261211595196", "通期業績予想の修正に関するお知らせ", "forecast_revision", ("summary",), REVISION_HTML)
+        _zip_filing(db, "081220261211500002", "配当予想に関するお知らせ", "other", ("summary",))
+        db.add(Statement(disclosure_no="20261211500002", code="52500", disclosed_date=date(2026, 12, 11),
+                         type_of_document="DividendForecastRevision"))
+        _zip_filing(db, "081220261211500003", "2027年3月期 第2四半期決算短信", "quarterly", ("summary", "qualitative"))
+        _zip_filing(db, "081220261211500004", "2027年3月期 第2四半期決算短信", "quarterly", ("summary",))
+        _zip_filing(db, "081220261211595483", "業績予想の修正に関するお知らせ", "forecast_revision", ("summary",))
+        db.commit()
+    finally:
+        db.close()
+    engine = corpus.open_engine(tmp_path / "corpus.db")
+    timely.ingest(engine, [_notice("140120261211595483", "2026-12-11 16:30", "業績予想の修正に関するお知らせ")],
+                  lambda url: make_pdf(), dest, log=lambda s: None)
+
+    assert db_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
+    assert db_job.main(["--corpus", str(tmp_path / "corpus.db")]) == 0
+    out = capsys.readouterr().out
+    assert "完了 zip docs=2 sections=2" in out and "完了 zip docs=0 sections=0" in out
+
+    docs = {d.doc_id: d.doc_type for d in corpus.latest_documents(engine, Source.TIMELY) if d.doc_id.startswith("0812")}
+    assert docs == {"081220261211595196": "forecast_revision", "081220261211500002": "dividend_revision"}
+    (entry,) = corpus.document("081220261211595196", engine=engine)
+    text = corpus.text_of(engine, entry)
+    assert text.startswith("通期業績予想の修正に関するお知らせ\n\n") and "修正の理由" in text and "4,000" in text
+    assert entry.available_at == datetime(2026, 12, 11, 15, 31, tzinfo=JST)
+
+    (by_zip_number,) = corpus.document("081220261211595483", engine=engine)
+    assert by_zip_number.doc_id == "140120261211595483"
+    assert corpus.document("20261211595483", engine=engine)[0].doc_id == "140120261211595483"
+    assert corpus.document("081220261211595483", as_of=datetime(2026, 12, 11, 16, 29, tzinfo=JST), engine=engine) == []
+    assert corpus.document("081299999999999999", engine=engine) == []

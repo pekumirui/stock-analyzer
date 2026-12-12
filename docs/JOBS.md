@@ -16,7 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `edinet`, `tanshin`, `timely`, `timely_html`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `edinet`, `tanshin`, `timely`, `timely_db`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -80,7 +80,7 @@ gantt
   material_stats :milestone, 07:45, 0m
   section 共通・運用
   timely 続き 1/5 :milestone, 00:30, 0m
-  timely_html 続き 2/5 :milestone, 00:30, 0m
+  timely_db 続き 2/5 :milestone, 00:30, 0m
   tanshin 続き 3/5 :milestone, 00:30, 0m
   edinet 続き 4/5 :milestone, 00:30, 0m
   backup_data :milestone, 03:30, 0m
@@ -134,7 +134,7 @@ gantt
 | `corpus/edinet` | 共通・運用 | 毎日 00:30 | `--limit 0` |
 | `corpus/tanshin` | 共通・運用 | 毎日 00:30 | `--limit 0` |
 | `corpus/timely` | 共通・運用 | 毎日 00:30 | `7` |
-| `corpus/timely_html` | 共通・運用 | 毎日 00:30 |  |
+| `corpus/timely_db` | 共通・運用 | 毎日 00:30 |  |
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |

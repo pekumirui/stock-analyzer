@@ -16,7 +16,7 @@ flowchart LR
   n1["corpus/edinet.py"]:::job
   n2["corpus/tanshin.py"]:::job
   n3["corpus/tanshin_pdf.py"]:::job
-  n4["corpus/timely_html.py"]:::job
+  n4["corpus/timely_db.py"]:::job
   n5["fred.py"]:::job
   n6["fx_rates.py"]:::job
   n7["jmtba.py"]:::job
@@ -54,6 +54,8 @@ flowchart LR
   n3 -.- n28
   n4 -.- n24
   n4 -.- n25
+  n4 -.- n26
+  n4 -.- n28
   n5 --> n13
   n5 --> n14
   n6 --> n15
@@ -80,7 +82,7 @@ flowchart LR
 | `jobs/corpus/edinet.py` |  | `edinet_archives`, `edinet_documents`, `xbrl_filings` |
 | `jobs/corpus/tanshin.py` |  | `xbrl_documents`, `xbrl_filings` |
 | `jobs/corpus/tanshin_pdf.py` |  | `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
-| `jobs/corpus/timely_html.py` |  | `statements`, `tdnet_pdf_documents` |
+| `jobs/corpus/timely_db.py` |  | `statements`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/fred.py` | `fred_observations`, `fred_series` |  |
 | `jobs/fx_rates.py` | `fx_rates` |  |
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |

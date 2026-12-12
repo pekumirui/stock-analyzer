@@ -40,11 +40,14 @@
   - 「株式の取得」の 637 件はほとんどが自己株式なので、題名から「自己株式」を外してから照合する。株式報酬制度の信託の株式取得・買収への対応方針は `m_and_a` にしない（`NOT_M_AND_A`）
   - 公開買付け・吸収合併・固定資産の取得は入れない。公開買付けは自社が買われる側の開示が多く、吸収合併はほとんどがグループ内の再編のため。子会社化を伴うものは「子会社化」で当たる
 - 業績予想・配当予想の修正（`forecast_revision`・`dividend_revision`）は、題名に「修正」か「Revision」があり、「業績予想」か「配当予想」「分配金」を含むもの。`REVISIONS`
-  - 修正の開示は XBRL の ZIP が無く、PDF しか無い（2026-06 以降の 305 件で ZIP の対は 0 件）。`tdnet_pdf_documents` に HTML があるので、`jobs/corpus/timely_html.py` が API を使わずに入れる。doc_id は 14 桁の開示番号で、MCP の `earnings_docs` の PDF の行と同じ
-  - HTML の経路は、題名に加えて J-Quants の `statements.type_of_document`（`EarnForecastRevision`・`DividendForecastRevision` と REIT のもの）でも選ぶ。修正の開示の約 12%（1,661 件）は題名に「修正」が無い（「配当予想に関するお知らせ」など）
+  - 修正の開示の原文は、2026-08-09 までは PDF だけ（`tdnet_pdf_documents` の HTML。2021〜2025 年は J-Quants の修正の開示がすべてそろう）。2026-08-10 からは TDnet の ZIP が入り、本文は `summary` だけ（`qualitative` が無いので短信の corpus に入らない）。どちらも stock.db にあるので、`jobs/corpus/timely_db.py` が API を使わずに入れる（KAB-787）
+  - doc_id は原文の番号のまま。PDF は 14 桁の開示番号、ZIP は `xbrl_filings.doc_id`。どちらも MCP の `earnings_docs` の行と同じ
+  - ZIP の本文は `summary` の HTML を `prose(whole_tables=True)` で文字にする（表の行はセルをタブでつなぐ）。修正前後の数字の表を残すため
+  - `corpus.document`（MCP の `corpus_read`）は、14〜18 桁の数字の doc_id が無ければ末尾 14 桁の同じ書類を引く。ZIP の `0812…` と TDnet の PDF の `1401…` が同じ開示のため
+  - stock.db の経路は、題名に加えて `xbrl_filings.doc_type` と J-Quants の `statements.type_of_document`（`EarnForecastRevision`・`DividendForecastRevision` と REIT のもの）でも選ぶ。修正の開示の約 12%（1,661 件）は題名に「修正」が無い（「配当予想に関するお知らせ」など）
   - HTML の経路の文字は、変換した HTML のページの行をそのまま並べる（`html_text`）。表の行も残す。修正の開示は修正前後の数字の表が本文のため。文字化けしたページは落とす
-  - 二重に入れない。TIMELY に入れ済みかは、PDF と HTML の両方の経路の書類を末尾 14 桁で見る（`ingested`）
-- 毎晩 0:30 に TDnet の直近 7 日を見る（`jobs/corpus/timely.py 7`）。TDnet は約 30 日しか残さない。続けて `jobs/corpus/timely_html.py` が `tdnet_pdf_documents` に増えた分を入れる
+  - 二重に入れない。TIMELY に入れ済みかは、PDF・HTML・ZIP のすべての経路の書類を末尾 14 桁で見る（`ingested`）
+- 毎晩 0:30 に TDnet の直近 7 日を見る（`jobs/corpus/timely.py 7`）。TDnet は約 30 日しか残さない。続けて `jobs/corpus/timely_db.py` が stock.db に増えた原文を入れる
 - それより前は `tools/corpus/timely_irbank.py --since <日>` を手で流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IRBANK の API（https://docs.irbank.net）の銘柄ごとの開示一覧と PDF を、鍵 `IRBANK_API_KEY` で読む
   - IRBANK の規約（2026-11-30 施行）は、API（IRBANK Connect）を除く自動取得を禁じている。irbank.net の一覧のページと、認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用。IP ごとに 1 日 200 件）は、プログラムから読まない
   - 1 日の上限は一覧と PDF を合わせて Free 200・Standard 1,000・Pro 4,000 回（JST 0 時に戻る）、ほかに 1 分 60 回。使い切ったら `stopped=daily_limit` で止まり、翌日 `--from` で続ける

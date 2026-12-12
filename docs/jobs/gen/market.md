@@ -12,7 +12,7 @@ config:
   layout: elk
 ---
 flowchart LR
-  n0["corpus/timely_html"]:::ext
+  n0["corpus/timely_db"]:::ext
   n1["edinet/edinet_xbrl"]:::ext
   n2["market/briefing_index"]:::own
   n3["market/briefing_offsite"]:::own
@@ -53,7 +53,7 @@ flowchart LR
 `jobs/market/briefing_index.py`
 
 - 起動: 毎日 00:30<br>毎日 12〜23 時の毎時 00 分（`--limit 0`）
-- 続けて走る順: corpus/timely → corpus/timely_html → corpus/tanshin → corpus/edinet → **market/briefing_index**
+- 続けて走る順: corpus/timely → corpus/timely_db → corpus/tanshin → corpus/edinet → **market/briefing_index**
 - 続けて走る順: xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/tdnet_briefing_r2 → market/homepage_briefing → **market/briefing_index**
 - 書き込み: （観測なし）
 - 読み取りだけ: `briefing_documents`
