@@ -57,6 +57,22 @@ def test_every_tool_is_in_exactly_one_group() -> None:
     assert sorted(listed) == sorted(m.TOOLS)
 
 
+def test_tools_list_marks_only_monthly_writers_as_not_read_only() -> None:
+    import inspect
+
+    writers = {
+        name for name, (_, _, fn) in m.TOOLS.items()
+        if re.search(r'call_monthly_api\(\s*"(POST|PUT|DELETE)"', inspect.getsource(fn))
+    }
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    tools = _rpc(client, "tools/list").json()["result"]["tools"]
+    not_read_only = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
+    assert len(writers) == 7
+    assert not_read_only == writers
+    assert all(t["annotations"]["openWorldHint"] is False for t in tools)
+    assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
+
+
 def test_initialize_instructions_name_every_tool() -> None:
     reply = m.handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
     text = reply["result"]["instructions"]

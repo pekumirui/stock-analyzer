@@ -62,7 +62,12 @@ def tools(m: ModuleType) -> list[dict[str, Any]]:
     for name in POLICIES:
         desc, schema, _ = m.TOOLS[name]
         props = {k: v for k, v in schema.get("properties", {}).items() if k != "as_of"}
-        out.append({"name": name, "description": _description(desc), "inputSchema": {**schema, "properties": props}})
+        out.append({
+            "name": name,
+            "description": _description(desc),
+            "inputSchema": {**schema, "properties": props},
+            "annotations": m.tool_annotations(name),
+        })
     return out
 
 

@@ -322,6 +322,7 @@ def test_only_whitelisted_read_tools_are_listed_and_without_as_of() -> None:
     reply = _locked(FAR).handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     listed = reply["result"]["tools"]
     assert [t["name"] for t in listed] == list(pit_mcp.POLICIES)
+    assert all(t["annotations"]["readOnlyHint"] for t in listed)
     assert not any("as_of" in t["description"] or "as_of" in t["inputSchema"].get("properties", {}) for t in listed)
     for name in ("db_query", "db_lookup", "db_schema", "fs_read", "stock_overview", "earnings_day", "market_context",
                  "monthly_put_values", "metrics_query", "app_logs"):
