@@ -332,6 +332,122 @@ def test_dest_filename_gift() -> None:
         _fail(f"nfkc dest_filename: {nfkc!r} != {expect!r}")
 
 
+_YAMAHA_NOTE = (
+    "2024年12月期(2024年1月~2024年12月) 通期(2024年1月1日~2024年12月31日) "
+    "※決算説明会プレゼンテーション資料につきまして、P9(2025年予想 営業利益変動要因)の"
+    "項目別変動数値を訂正しております。(2025/7/29)"
+)
+_YAMAHA_EXPLAIN = f"{_YAMAHA_NOTE} 決算説明会プレゼンテーション資料"
+_YAMAHA_QA = f"{_YAMAHA_NOTE} アナリスト向け説明会 質疑応答録"
+
+
+def _legacy_pdf_name(pubdate: str, company_code: str, company_name: str, title: str) -> str:
+    from jobs._r2common import sanitize_filename_part, yyyymmdd_from_pubdate
+
+    ymd = yyyymmdd_from_pubdate(pubdate)
+    code = display_code(company_code)
+    name = sanitize_filename_part(company_name)
+    text = sanitize_filename_part(title)
+    stem = f"{ymd}_{code}_{name}_{text}"
+    if len(stem) > 180:
+        stem = stem[:180].rstrip(" ._")
+    return f"{stem}.pdf"
+
+
+def _assert_pdf_siblings_fit(name: str) -> None:
+    from jobs._r2common import FILENAME_MAX_BYTES, filename_reserve
+
+    raw = name.encode("utf-8")
+    if len(raw) + filename_reserve("pdf") > FILENAME_MAX_BYTES:
+        _fail(f"pdf siblings exceed NAME_MAX: {len(raw)} {name!r}")
+    path = Path(name)
+    siblings = (
+        path.name + ".part",
+        path.name + ".meta.json.part",
+        path.stem + ".pdf-ingest.json.part",
+    )
+    for sibling in siblings:
+        if len(sibling.encode("utf-8")) > FILENAME_MAX_BYTES:
+            _fail(f"sibling {len(sibling.encode())} {sibling!r}")
+
+
+def test_dest_filename_keeps_the_180_character_name_when_it_fits() -> None:
+    title = "A" * 400
+    got = dest_filename("2026-08-05 19:00:00", "72720", "ヤマハ発動機", title)
+    expect = _legacy_pdf_name("2026-08-05 19:00:00", "72720", "ヤマハ発動機", title)
+    if len(expect.encode("utf-8")) + len(".part") > 255:
+        _fail(f"fixture no longer fits, so it cannot lock the old name: {len(expect.encode())}")
+    if got != expect:
+        _fail(f"fitting name changed: {got!r} != {expect!r}")
+
+
+def test_dest_filename_bounds_long_japanese_titles() -> None:
+    from jobs._r2common import FILENAME_MAX_BYTES, bound_filename, filename_reserve
+
+    explain = dest_filename("2025-07-28 15:00:00", "7272", "ヤマハ発動機", _YAMAHA_EXPLAIN)
+    qa = dest_filename("2025-02-13 15:00:00", "7272", "ヤマハ発動機", _YAMAHA_QA)
+    if explain == qa:
+        _fail(f"distinct titles collapsed: {explain!r}")
+    if dest_filename("2025-07-28 15:00:00", "7272", "ヤマハ発動機", _YAMAHA_EXPLAIN) != explain:
+        _fail("long name is not stable")
+    for name, prefix in (
+        (explain, "20250728_7272_ヤマハ発動機_"),
+        (qa, "20250213_7272_ヤマハ発動機_"),
+    ):
+        if not name.startswith(prefix) or not name.endswith(".pdf"):
+            _fail(f"lost the date and code: {name!r}")
+        if "/" in name or "\ufffd" in name:
+            _fail(f"broken filename: {name!r}")
+        legacy = _legacy_pdf_name(
+            "2025-07-28 15:00:00" if name is explain else "2025-02-13 15:00:00",
+            "7272",
+            "ヤマハ発動機",
+            _YAMAHA_EXPLAIN if name is explain else _YAMAHA_QA,
+        )
+        if len(legacy.encode("utf-8")) + len(".part") <= 255:
+            _fail(f"fixture is no longer too long: {len(legacy.encode())} {legacy!r}")
+        if name == legacy:
+            _fail(f"too-long legacy name was kept: {name!r}")
+        _assert_pdf_siblings_fit(name)
+        body = name[: -len(".pdf")]
+        marker = body[-11:]
+        if len(marker) != 11 or marker[0] != "_" or not all(c in "0123456789abcdef" for c in marker[1:]):
+            _fail(f"missing disambiguator: {name!r}")
+        kept = body[:-11]
+        full = legacy[: -len(".pdf")]
+        if kept and not full.startswith(kept):
+            _fail(f"cut is not a prefix of the old stem: {kept!r} {full!r}")
+
+    fitting = "a" * (250 - len(".pdf")) + ".pdf"
+    if len(fitting.encode("utf-8")) != 250:
+        _fail(f"boundary fixture {len(fitting.encode())}")
+    if bound_filename(fitting, reserve=filename_reserve("pdf"), identity="same") != fitting:
+        _fail("a name that already fits with .part must stay")
+    longer = "b" * (251 - len(".pdf")) + ".pdf"
+    clipped = bound_filename(longer, reserve=filename_reserve("pdf"), identity="one")
+    other = bound_filename(longer, reserve=filename_reserve("pdf"), identity="two")
+    if clipped == longer or clipped == other:
+        _fail(f"over-long names did not split: {clipped!r} {other!r}")
+    if len(clipped.encode("utf-8")) + filename_reserve("pdf") > FILENAME_MAX_BYTES:
+        _fail(f"clipped name still too long: {len(clipped.encode())}")
+
+
+def test_long_japanese_filename_can_be_created(tmp_path: Path) -> None:
+    name = dest_filename("2025-07-28 15:00:00", "7272", "ヤマハ発動機", _YAMAHA_EXPLAIN)
+    path = tmp_path / "7272" / name
+    path.parent.mkdir()
+    siblings = [
+        path.with_name(path.name + ".part"),
+        path.with_name(path.name + ".meta.json.part"),
+        path.with_name(path.stem + ".pdf-ingest.json.part"),
+    ]
+    path.write_bytes(b"%PDF-1.4\n")
+    for sibling in siblings:
+        sibling.write_bytes(b"x")
+    if path.read_bytes() != b"%PDF-1.4\n" or any(not item.is_file() for item in siblings):
+        _fail("kernel rejected a bounded sibling name")
+
+
 def test_dest_path_per_code_dir() -> None:
     dest = Path("/home/stock/r2-share/monthly")
     got = dest_path(

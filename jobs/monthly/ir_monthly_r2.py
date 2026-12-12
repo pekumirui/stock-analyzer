@@ -19,7 +19,9 @@ if str(SCRIPT_DIR.parents[1]) not in sys.path:
 
 from jobs._r2common import (
     abort_if_disconnected,
+    bound_filename,
     fail_if_mount_down,
+    filename_reserve,
     http_get,
     is_mount_disconnect_error,
     jst_today,
@@ -252,14 +254,18 @@ def dest_filename(
     title: str,
     ext: str = "pdf",
 ) -> str:
+    ext_name = normalize_ext(ext)
     ymd = yyyymmdd_from_pubdate(pubdate)
     code = display_code(company_code)
     name = sanitize_filename_part(company_name)
     t = sanitize_filename_part(title)
-    stem = f"{ymd}_{code}_{name}_{t}"
+    full = f"{ymd}_{code}_{name}_{t}"
+    stem = full
     if len(stem) > 180:
         stem = stem[:180].rstrip(" ._")
-    return f"{stem}.{normalize_ext(ext)}"
+    return bound_filename(
+        f"{stem}.{ext_name}", reserve=filename_reserve(ext_name), identity=full,
+    )
 
 
 def dest_path(

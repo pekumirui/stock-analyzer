@@ -15,8 +15,10 @@ if str(SCRIPT_DIR.parents[1]) not in sys.path:
 from jobs import _tdnet as tdnet_list
 from jobs._r2common import (
     abort_if_disconnected,
+    bound_filename,
     date_window,
     fail_if_mount_down,
+    filename_reserve,
     http_get as _http_get,
     is_mount_disconnect_error,
     load_stock_product_map,
@@ -169,10 +171,11 @@ def dest_filename(pubdate: str, company_code: str, company_name: str, title: str
     code = display_code(company_code)
     name = sanitize_filename_part(company_name)
     t = sanitize_filename_part(title)
-    stem = f"{ymd}_{code}_{name}_{t}"
+    full = f"{ymd}_{code}_{name}_{t}"
+    stem = full
     if len(stem) > 180:
         stem = stem[:180].rstrip(" ._")
-    return f"{stem}.pdf"
+    return bound_filename(f"{stem}.pdf", reserve=filename_reserve("pdf"), identity=full)
 
 
 def dest_path(

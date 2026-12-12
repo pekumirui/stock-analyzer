@@ -134,6 +134,33 @@ def test_unmatched_and_dest_paths() -> None:
         _fail(f"alnum filename: {alnum}")
 
 
+def test_dest_filename_long_japanese_keeps_the_xbrl_id() -> None:
+    from jobs._r2common import FILENAME_MAX_BYTES
+    from jobs.xbrl.tdnet_xbrl_r2 import STEM_MAX
+
+    xid = "081220260805509698"
+    other = "081220260805509699"
+    ascii_title = "A" * 400
+    prefix = "20260805_7203_"
+    suffix = f"_{xid}"
+    room = STEM_MAX - len(prefix) - len(suffix)
+    expect = f"{prefix}{ascii_title[:room].rstrip(' ._')}{suffix}.zip"
+    got = dest_filename("2026-08-05", "7203", ascii_title, xid)
+    if got != expect or len((got + ".part").encode("utf-8")) > FILENAME_MAX_BYTES:
+        _fail(f"ascii zip name changed: {got!r} != {expect!r}")
+    long_title = "決算短信" + ("営" * 120)
+    name = dest_filename("2026-08-05 15:00:00", "7203", long_title, xid)
+    if not name.endswith(f"_{xid}.zip"):
+        _fail(f"xbrl id dropped: {name!r}")
+    if len((name + ".part").encode("utf-8")) > FILENAME_MAX_BYTES:
+        _fail(f"zip temp exceeds NAME_MAX: {len(name.encode())} {name!r}")
+    if "\ufffd" in name or name == expect:
+        _fail(f"bad long zip name: {name!r}")
+    sibling = dest_filename("2026-08-05 15:00:00", "7203", long_title, other)
+    if sibling == name or not sibling.endswith(f"_{other}.zip"):
+        _fail(f"xbrl ids collided: {name!r} {sibling!r}")
+
+
 def test_tdnet_xbrl_id() -> None:
     zip_url = "https://www.release.tdnet.info/inbs/081220260805509698.zip"
     got = tdnet_xbrl_id(zip_url)
