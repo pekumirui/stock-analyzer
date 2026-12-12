@@ -8,9 +8,27 @@
       "link_re": "決算概要"
     },
     {
+      "code": "1934",
+      "name": "ユアテック",
+      "index_url": "https://www.yurtec.co.jp/release/2026/2027_4.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2989",
+      "name": "東海道リート投資法人",
+      "index_url": "https://www.net-presentations.com/2989/20260917/nd5whs/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "3048",
       "name": "ビックカメラ",
       "index_url": "https://www.biccamera.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7297",
+      "name": "カーメイト",
+      "index_url": "https://www.carmate.co.jp/news/ir/ir-others/202732.html",
       "require_re": "決算|四半期|中間|通期|業績"
     },
     {

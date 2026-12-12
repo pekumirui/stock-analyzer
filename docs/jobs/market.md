@@ -73,11 +73,14 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 
 - TDnet の開示一覧は約 1 か月しか遡れない。それより前は `tools/briefing/irbank_ingest.py` で一度だけ取る（手順は [`deploy/README.md`](../../deploy/README.md)）
 - 各社の IR ページは `config/market/briefing_pages.json` に登録する（`jobs/market/homepage_briefing.py`）。JavaScript で描画するページでは、公式ページが実際に読み込んだ日本語の配信 URL を確かめる。eir-parts の `V4Public/EIR` と `V4Public/eir` はどちらも対象。`announcement_<N>.js` の番号は会社やページごとに違い、0 もある。古い配信先が止まっていても、別の番号に最新の資料が入る場合がある
-- 配信先の `ir_material` 系で `type=url` のものは、`eir_url_host` に指定したホストの HTTPS の PDF に限る。IRpocket は `xml.irpocket.com/<コード>/JS/ir-*.js` の公開時刻と同じ銘柄の PDF を使う。XJ-Storage は会社 ID が一致する日本語の決算資料に限定し、公開時刻に 00:00:01 などが入るので日付だけを採用する。4265 は決算と業績予想の修正を一冊にまとめた資料に限り、同社の適時開示 PDF も対象にする。ソフトバンク（9434）は決算説明会ページの年度と各四半期の日本語 TSV から決算プレゼンテーションを読む。未発表の四半期の 404 は飛ばす。三菱地所（8802）はリンクが容量だけなので日本語の IR Presentation のパスから期と四半期を取る。東急リアル・エステート（8957）は同社の決算説明資料の配信パラメーターを照合する
-- HTML と eir の `require_re` はリンクの文字や配信タイトルを絞る。この指定がある会社では個人投資家向け、会社説明会、総会、訂正、告知などを除き、既定の表題判定と追加の `link_re` の両方に絞り込みを適用する。混在ページでは抽出した過去分も点検する
-- VPS で掲載元と PDF がともに 403 になった大和ハウス工業、ビックカメラ、しまむら、日本航空は定期処理から外している。手元で取得するときは `jobs/market/homepage_briefing.py --config config/market/briefing_pages_local.json` を使う。保存先と DB は実行環境の設定に従う。
+- 配信先の `ir_material` 系で `type=url` のものは、`eir_url_host` に指定したホストの HTTPS の PDF に限る。IRpocket は `xml.irpocket.com/<コード>/JS/ir-*.js` の公開時刻と同じ銘柄の PDF を使う。XJ-Storage は会社 ID が一致する PDF に限る。公開時刻に 00:00:01 などが入るので、日付だけを採用する。ソフトバンク（9434）は決算説明会ページの年度と各四半期の日本語 TSV から決算プレゼンテーションを読む。未発表の四半期の 404 は飛ばす
+- 会社ごとの例外は設定に書き、パーサーに銘柄コードを書かない。`eir_press_re` に合う題名なら、eir の `press` のうち同じ銘柄の eir-parts の PDF も取る（4265 の決算と業績予想の修正をまとめた資料）。`path_title_re` と `path_title` は、リンクの文字が容量だけのページで、URL 全体に合うリンクだけを取り、題名を URL から作る（三菱地所 8802）。`pdf_url_re` は `.pdf` で終わらない PDF の URL を許す（東急リアル・エステート 8957）
+- 表題の採否は、IRpocket と XJ-Storage でも `title_decision` に `link_re` を足したもので決める。XJ-Storage は「決算概要」「決算説明会」のような題名で資料を出す会社が多く、`link_re` で会社ごとに足している
+- `require_re` はすべての経路でリンクの文字や配信タイトルを絞る。この指定がある会社では、個人投資家向け、会社説明会、総会、訂正、告知なども除く。混在ページでは抽出した過去分も点検する
+- 定期処理に入れない会社は `config/market/briefing_pages_manual.json` に置く。VPS で掲載元と PDF がともに 403 になった会社（大和ハウス工業、ビックカメラ、しまむら、日本航空）と、決算ごとの個別ページにしか資料が無い会社（ユアテック、東海道リート、カーメイト）である。手で取るときは `jobs/market/homepage_briefing.py --config config/market/briefing_pages_manual.json --only <コード>` を使う。保存先と DB は実行環境の設定に従う
+- 新しく登録する定期処理の `index_url` には、年度や日付の入ったページを書かない。来期に 404 になるか、新しい資料が出なくなる。年度別のページは、最新の年度へ転送される親のページか IR のトップを書く
 - ANA（9202）の IR ページは HTML である。eir-parts のフィードではない。`link_re` に `^解説$` を書くと、リンクの文字が「解説」だけの列を取る。「決算説明会資料」と「Q&A」は `title_decision` が既定で取る
-- 短信の表紙が「補足説明資料：有」で説明資料が無い会社は、公式の掲載元から日本語版 PDF を取得し、対象期を確かめて登録する。IR トップの最新分だけを登録すると、過去の資料はそこから消えた時点で取り込めなくなる。年度固定のページでは翌期に URL の更新が必要な場合がある
+- 短信の表紙が「補足説明資料：有」で説明資料が無い会社は、公式の掲載元から日本語版 PDF を取得し、対象期を確かめて登録する。IR トップの最新分だけを登録すると、過去の資料はそこから消えた時点で取り込めなくなる
 - 短信の表紙が「決算補足説明資料：無」の会社は、毎時の `--pending` で見に行かない。表紙は無でも IR ページに資料を載せる会社（サムコ 6387）は `"ignore_cover": true` を付け、表紙に関係なく決算のあとに見に行く（KAB-745）
 - `data/briefing` の PDF は毎晩 `jobs/ops/backup_data.py` が OneDrive へ写し、手元にも残す。`BACKUP_OFFSITE_MOVE=1` のときだけ、`backup_data.py` は送らず、`jobs/market/briefing_offsite.py` が銘柄ごとに最新の資料より 1 年以上前のローカルの PDF を OneDrive へ移して置き場を `onedrive` に書き換える（[SQLite バックアップ](../DESIGN_backup.md)）
 - IR BANK は TDnet の予約開示（朝の公開）を 0 時で出し、本当の時刻は題名の末尾の「（8:00）」にある。取込は pubdate が 00:00:00 で題名の末尾に（H:MM）があるとき、その時刻を pubdate にする。題名は変えない。入れ済みの行は `tools/briefing/irbank_pubdate.py` で直す（KAB-733）

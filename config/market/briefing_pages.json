@@ -50,7 +50,8 @@
     {
       "code": "1803",
       "name": "清水建設",
-      "index_url": "https://xml.irpocket.com/1803/JS/ir-latest-all.js"
+      "index_url": "https://xml.irpocket.com/1803/JS/ir-latest-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "1820",
@@ -100,12 +101,6 @@
       "code": "1926",
       "name": "ライト工業",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1926/ja/announcement/announcement_6.js"
-    },
-    {
-      "code": "1934",
-      "name": "ユアテック",
-      "index_url": "https://www.yurtec.co.jp/release/2026/2027_4.html",
-      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "1941",
@@ -211,7 +206,8 @@
     {
       "code": "2121",
       "name": "ＭＩＸＩ",
-      "index_url": "https://xml.irpocket.com/2121/JS/ir-presen-all.js"
+      "index_url": "https://xml.irpocket.com/2121/JS/ir-presen-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "2127",
@@ -244,7 +240,8 @@
     {
       "code": "2201",
       "name": "森永製菓",
-      "index_url": "https://xml.irpocket.com/2201/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/2201/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "2207",
@@ -373,7 +370,7 @@
     {
       "code": "2607",
       "name": "不二製油",
-      "index_url": "https://www.fujioil.co.jp/ir/library/hosoku/?anchor=t1_y2026",
+      "index_url": "https://www.fujioil.co.jp/ir/library/hosoku/",
       "require_re": "決算|四半期|中間|通期|業績",
       "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
@@ -386,7 +383,8 @@
     {
       "code": "2678",
       "name": "アスクル",
-      "index_url": "https://xml.irpocket.com/2678/JS/ir-library-all.js"
+      "index_url": "https://xml.irpocket.com/2678/JS/ir-library-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "2705",
@@ -479,12 +477,6 @@
       "link_re": "決算説明(?:$|スクリプト| ※)"
     },
     {
-      "code": "2989",
-      "name": "東海道リート投資法人",
-      "index_url": "https://www.net-presentations.com/2989/20260917/nd5whs/",
-      "require_re": "決算|四半期|中間|通期|業績"
-    },
-    {
       "code": "3003",
       "name": "ヒューリック",
       "index_url": "https://ssl4.eir-parts.net/V4Public/eir/3003/ja/announcement/announcement_54.js"
@@ -550,7 +542,8 @@
     {
       "code": "3186",
       "name": "ネクステージ",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=31860&scheme=2&doctype=98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=31860&scheme=2&doctype=98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3196",
@@ -566,7 +559,8 @@
     {
       "code": "3289",
       "name": "東急不動産ホールディングス",
-      "index_url": "https://xml.irpocket.com/3289/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/3289/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3291",
@@ -597,7 +591,8 @@
     {
       "code": "3397",
       "name": "トリドールホールディングス",
-      "index_url": "https://xml.irpocket.com/3397/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/3397/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3401",
@@ -715,7 +710,8 @@
     {
       "code": "3659",
       "name": "ネクソン",
-      "index_url": "https://xml.irpocket.com/3659/JS/ir-jpmatrix-all.js"
+      "index_url": "https://xml.irpocket.com/3659/JS/ir-jpmatrix-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3765",
@@ -770,7 +766,8 @@
     {
       "code": "3858",
       "name": "ユビキタスＡＩ",
-      "index_url": "https://xml.irpocket.com/3858/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/3858/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3864",
@@ -814,7 +811,8 @@
     {
       "code": "3993",
       "name": "ＰＫＳＨＡ　Ｔｅｃｈｎｏｌｏｇｙ",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS81483&doctype=13,98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS81483&doctype=13,98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4023",
@@ -925,7 +923,8 @@
       "code": "4265",
       "name": "Ｉｎｓｔｉｔｕｔｉｏｎ　ｆｏｒ　ａ　Ｇｌｏｂａｌ　Ｓｏｃｉｅｔｙ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4265/ja/announcement/announcement_0.js",
-      "link_re": "決算及び業績予想の修正に関する資料$"
+      "link_re": "決算及び業績予想の修正に関する資料$",
+      "eir_press_re": "決算及び業績予想の修正に関する資料$"
     },
     {
       "code": "4272",
@@ -986,7 +985,8 @@
     {
       "code": "4461",
       "name": "第一工業製薬",
-      "index_url": "https://xml.irpocket.com/4461/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/4461/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4464",
@@ -1011,7 +1011,8 @@
       "code": "4516",
       "name": "日本新薬",
       "index_url": "https://xml.irpocket.com/4516/JS/ir-all-all.js",
-      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4526",
@@ -1021,7 +1022,9 @@
     {
       "code": "4527",
       "name": "ロート製薬",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS09061&doctype=13,98,13098&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS09061&doctype=13,98,13098&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "連結決算の概要|決算説明会"
     },
     {
       "code": "4534",
@@ -1083,7 +1086,9 @@
     {
       "code": "4645",
       "name": "市進ホールディングス",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS00459&doctype=13,90,92,93,95,97,98,110,111,112,113,114,115,116,117,118,119,120&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS00459&doctype=13,90,92,93,95,97,98,110,111,112,113,114,115,116,117,118,119,120&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明参考資料$"
     },
     {
       "code": "4658",
@@ -1107,7 +1112,8 @@
     {
       "code": "4694",
       "name": "ビー・エム・エル",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS07074&doctype=13,98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS07074&doctype=13,98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4719",
@@ -1150,7 +1156,8 @@
     {
       "code": "4887",
       "name": "サワイグループホールディングス",
-      "index_url": "https://xml.irpocket.com/4887/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/4887/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4901",
@@ -1176,7 +1183,8 @@
     {
       "code": "4922",
       "name": "コーセーホールディングス",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS02128&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS02128&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4956",
@@ -1262,7 +1270,8 @@
     {
       "code": "5186",
       "name": "ニッタ",
-      "index_url": "https://xml.irpocket.com/5186/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/5186/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5192",
@@ -1329,12 +1338,14 @@
     {
       "code": "5444",
       "name": "大和工業",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS08507&doctype=13,98,113,114&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS08507&doctype=13,98,113,114&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5451",
       "name": "ヨドコウ",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS08823&doctype=13,98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS08823&doctype=13,98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5464",
@@ -1405,7 +1416,9 @@
     {
       "code": "5857",
       "name": "ＡＲＥホールディングス",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS01417&doctype=13,1,2,3,4,16,17,18,19,20,21,98,111&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS01417&doctype=13,1,2,3,4,16,17,18,19,20,21,98,111&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会 書き起こし$"
     },
     {
       "code": "5909",
@@ -1421,7 +1434,8 @@
     {
       "code": "5929",
       "name": "三和ホールディングス",
-      "index_url": "https://xml.irpocket.com/5929/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/5929/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5943",
@@ -1503,7 +1517,8 @@
     {
       "code": "6103",
       "name": "オークマ",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=61030&doctype=98&scheme=2&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=61030&doctype=98&scheme=2&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6113",
@@ -1998,7 +2013,9 @@
     {
       "code": "6869",
       "name": "シスメックス",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS02553&doctype=13,98,111,112,113,10098&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS02553&doctype=13,98,111,112,113,10098&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算(?:プレゼン|説明会)"
     },
     {
       "code": "6875",
@@ -2068,7 +2085,8 @@
     {
       "code": "6996",
       "name": "ニチコン",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS70600a&doctype=98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS70600a&doctype=98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6997",
@@ -2183,12 +2201,6 @@
       "code": "7283",
       "name": "愛三工業",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7283/ja/announcement/announcement_4.js"
-    },
-    {
-      "code": "7297",
-      "name": "カーメイト",
-      "index_url": "https://www.carmate.co.jp/news/ir/ir-others/202732.html",
-      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7314",
@@ -2363,7 +2375,7 @@
     {
       "code": "7733",
       "name": "オリンパス",
-      "index_url": "https://www.olympus.co.jp/ir/data/brief/2027.html?page=ir",
+      "index_url": "https://www.olympus.co.jp/ir/data/brief/",
       "require_re": "決算|四半期|中間|通期|業績"
     },
     {
@@ -2469,7 +2481,7 @@
     {
       "code": "7947",
       "name": "エフピコ",
-      "index_url": "https://www.fpco.jp/blog/2026/11/02/822",
+      "index_url": "https://www.fpco.jp/ir/",
       "require_re": "決算|四半期|中間|通期|業績"
     },
     {
@@ -2529,7 +2541,8 @@
       "code": "7988",
       "name": "ニフコ",
       "index_url": "https://xml.irpocket.com/7988/JS/ir-all-all.js",
-      "link_re": "決算概要"
+      "link_re": "決算概要",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7995",
@@ -2651,7 +2664,7 @@
     {
       "code": "8133",
       "name": "伊藤忠エネクス",
-      "index_url": "https://www.itcenex.com:443/ja/ir/doc/financial_statements/2027/index.html",
+      "index_url": "https://www.itcenex.com/ja/ir/doc/financial_statements/",
       "require_re": "決算|四半期|中間|通期|業績",
       "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
@@ -2722,7 +2735,9 @@
     {
       "code": "8338",
       "name": "筑波銀行",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS92440&doctype=1,2,3,4,13,15,16,17,18,19,20,21,24,25,15003&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS92440&doctype=1,2,3,4,13,15,16,17,18,19,20,21,24,25,15003&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算概要$"
     },
     {
       "code": "8354",
@@ -2745,7 +2760,7 @@
     {
       "code": "8361",
       "name": "大垣共立銀行",
-      "index_url": "https://www.okb.co.jp/archive/2026/20261113-04.html",
+      "index_url": "https://www.okb.co.jp/investor/",
       "require_re": "決算|四半期|中間|通期|業績"
     },
     {
@@ -2769,7 +2784,8 @@
     {
       "code": "8377",
       "name": "ほくほくフィナンシャルグループ",
-      "index_url": "https://xml.irpocket.com/8377/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/8377/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8381",
@@ -2825,7 +2841,8 @@
     {
       "code": "8566",
       "name": "リトレス",
-      "index_url": "https://xml.irpocket.com/8566/JS/ir-all-all.js"
+      "index_url": "https://xml.irpocket.com/8566/JS/ir-all-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8572",
@@ -2869,7 +2886,8 @@
     {
       "code": "8614",
       "name": "東洋証券",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS05140a&doctype=13,98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS05140a&doctype=13,98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8622",
@@ -2922,7 +2940,9 @@
     {
       "code": "8802",
       "name": "三菱地所",
-      "index_url": "https://www.mec.co.jp/ir/library/"
+      "index_url": "https://www.mec.co.jp/ir/library/",
+      "path_title_re": "https://www\\.mec\\.co\\.jp/ir/library/(20\\d{2})/([1-4])Q/IRpresentation_20\\d{2}_\\2\\.pdf",
+      "path_title": "\\1年3月期 第\\2四半期 決算説明資料"
     },
     {
       "code": "8830",
@@ -2944,13 +2964,15 @@
     {
       "code": "8923",
       "name": "トーセイ",
-      "index_url": "https://xml.irpocket.com/8923/JS/ir-kessan3-all.js"
+      "index_url": "https://xml.irpocket.com/8923/JS/ir-kessan3-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8957",
       "name": "東急リアル・エステート投資法人",
       "index_url": "https://www.tokyu-reit.co.jp/",
-      "require_re": "決算|四半期|中間|通期|業績"
+      "require_re": "決算|四半期|中間|通期|業績",
+      "pdf_url_re": "https://www\\.tokyu-reit\\.co\\.jp/file/index\\?type=22&id=\\d+&file=\\.pdf"
     },
     {
       "code": "8999",
@@ -2960,7 +2982,9 @@
     {
       "code": "9009",
       "name": "京成電鉄",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS01810&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS01810&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会$"
     },
     {
       "code": "9010",
@@ -3028,7 +3052,8 @@
     {
       "code": "9119",
       "name": "飯野海運",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS00371&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS00371&len=150&output=json",
+      "require_re": "^(?!.*(?:動画|配信)).*(?:決算|四半期|中間|通期|業績)"
     },
     {
       "code": "9166",
@@ -3061,7 +3086,8 @@
     {
       "code": "9305",
       "name": "ヤマタネ",
-      "index_url": "https://xml.irpocket.com/9305/JS/ir-all2-all.js"
+      "index_url": "https://xml.irpocket.com/9305/JS/ir-all2-all.js",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9325",
@@ -3137,7 +3163,7 @@
     {
       "code": "9449",
       "name": "ＧＭＯインターネットグループ",
-      "index_url": "https://ir.group.gmo/roadshow/20261113/",
+      "index_url": "https://ir.group.gmo/",
       "require_re": "決算|四半期|中間|通期|業績"
     },
     {
@@ -3220,7 +3246,7 @@
     {
       "code": "9709",
       "name": "ＮＣＳ＆Ａ",
-      "index_url": "https://ncsa.jp/ir/irreportlist/2027",
+      "index_url": "https://ncsa.jp/ir/irreportlist/",
       "require_re": "決算|四半期|中間|通期|業績"
     },
     {
@@ -3247,12 +3273,15 @@
     {
       "code": "9757",
       "name": "船井総研ホールディングス",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS07408&doctype=13,98,112&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS07408&doctype=13,98,112&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算概要書$|決算説明会 ?\\(スクリプト\\)$"
     },
     {
       "code": "9759",
       "name": "ＮＳＤ",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS06235&doctype=13,98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS06235&doctype=13,98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9790",
@@ -3342,7 +3371,8 @@
     {
       "code": "9974",
       "name": "ベルク",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=AS07593&doctype=98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=AS07593&doctype=98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9983",
@@ -3366,7 +3396,8 @@
     {
       "code": "9989",
       "name": "サンドラッグ",
-      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=99890&doctype=98&len=150&output=json"
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=99890&doctype=98&len=150&output=json",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9990",

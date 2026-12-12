@@ -1242,7 +1242,7 @@ def test_softbank_uses_japanese_presentation_for_current_fiscal_year() -> None:
         raise HTTPError(url, 404, "not published", {}, None)
 
     html = '<div class="js-ir-data" data-file="fy2026" data-lang="ja"></div>'
-    links = mod.softbank_links(html, get)
+    links = mod.softbank_links(html, get, "94340")
     assert len(links) == 1
     assert links[0].url == "https://www.softbank.jp" + path + "?202611_01"
     assert links[0].pubdate == "2026-11-09 00:00:00"
@@ -1251,21 +1251,48 @@ def test_softbank_uses_japanese_presentation_for_current_fiscal_year() -> None:
         raise HTTPError(url, 503, "busy", {}, None)
 
     with pytest.raises(HTTPError):
-        mod.softbank_links(html, unavailable)
+        mod.softbank_links(html, unavailable, "94340")
 
 
-def test_mec_size_only_link_and_tokyu_reit_query_are_site_specific() -> None:
+def _registered(code: str) -> mod.Issuer:
+    return next(i for i in mod.load_registry(mod.DEFAULT_CONFIG) if i.code == code)
+
+
+def _deck_links(html: str, url: str, issuer: mod.Issuer) -> list[mod.DeckLink]:
+    return mod.parse_deck_links(html, url, issuer.code + "0", issuer.link_re, issuer.require_re,
+                                pdf_url_re=issuer.pdf_url_re, path_title_re=issuer.path_title_re,
+                                path_title=issuer.path_title)
+
+
+def test_mec_size_only_link_and_tokyu_reit_query_come_from_registry() -> None:
     html = """
     <a href="/ir/library/2027/2Q/IRpresentation_2026_2.pdf">(2004.3KB)</a>
     <a href="/ir/library/2027/2Q/IRpresentation_2026_2_en.pdf">(1322.4KB)</a>
     <a href="/ir/library/2027/2Q/databook_2026_2.pdf">(9280KB)</a>
     """
+    mec = _registered("8802")
     url = "https://www.mec.co.jp/ir/library/"
-    assert [a.title for a in mod.parse_deck_links(html, url, "88020")] == ["2027年3月期 第2四半期 決算説明資料"]
-    assert not mod.parse_deck_links(html, url, "88010")
+    assert [a.title for a in _deck_links(html, url, mec)] == ["2027年3月期 第2四半期 決算説明資料"]
+    assert not _deck_links(html, INDEX_URL, mec)
+    assert not mod.parse_deck_links(html, url, "88020")
+    reit = _registered("8957")
     anchor = '<a href="/file/index?type=22&amp;id=46&amp;file=.pdf">2026年7月期 決算説明資料</a>'
-    assert len(mod.parse_deck_links(anchor, "https://www.tokyu-reit.co.jp/", "89570")) == 1
-    assert not mod.parse_deck_links(anchor, INDEX_URL, "89570")
+    assert len(_deck_links(anchor, "https://www.tokyu-reit.co.jp/", reit)) == 1
+    assert not _deck_links(anchor, INDEX_URL, reit)
+    assert not mod.parse_deck_links(anchor, "https://www.tokyu-reit.co.jp/", "89570")
+
+
+@pytest.mark.parametrize("item", [
+    {"path_title_re": "x"},
+    {"path_title": "x"},
+    {"pdf_url_re": "("},
+    {"eir_press_re": "("},
+])
+def test_registry_rejects_half_or_broken_site_rules(tmp_path: Path, item: dict) -> None:
+    path = tmp_path / "pages.json"
+    path.write_text(json.dumps({"issuers": [dict({"code": "8802", "name": "x", "index_url": INDEX_URL}, **item)]}))
+    with pytest.raises(ValueError):
+        mod.load_registry(path)
 
 
 def test_irpocket_bad_bytes_in_another_entry_do_not_lose_valid_pdf(tmp_path: Path) -> None:
@@ -1304,12 +1331,27 @@ def test_igs_combined_results_deck_does_not_open_up_other_press_notices() -> Non
     feed = _eir_feed([_eir_item(title, url, news_type="press"),
                       _eir_item(title, url.replace("4265", "4266"), news_type="press"),
                       _eir_item("決算説明資料", url + "x.pdf", news_type="press")])
-    assert [link.url for link in mod.parse_eir_feed(feed, "42650", extra)] == [url]
+    assert not mod.parse_eir_feed(feed, "42650", extra)
+    assert [link.url for link in mod.parse_eir_feed(feed, "42650", extra, press_re=extra)] == [url]
     assert not mod.parse_eir_feed(feed, "42660", extra)
+    assert _registered("4265").eir_press_re == extra
 
 
-def test_local_only_pages_are_separate_from_cron_registry() -> None:
-    local = mod.load_registry(mod.DEFAULT_CONFIG.with_name("briefing_pages_local.json"))
-    codes = {issuer.code for issuer in local}
-    assert {"1925", "3048", "8227", "9201"} <= codes
+def test_manual_pages_are_separate_from_cron_registry() -> None:
+    manual = mod.load_registry(mod.DEFAULT_CONFIG.with_name("briefing_pages_manual.json"))
+    codes = {issuer.code for issuer in manual}
+    assert {"1925", "3048", "8227", "9201", "1934", "2989", "7297"} <= codes
     assert codes.isdisjoint(issuer.code for issuer in mod.load_registry(mod.DEFAULT_CONFIG))
+
+
+def test_required_label_also_drops_out_of_scope_titles_on_irpocket_and_xj() -> None:
+    item = {"title": "個人投資家向け 決算説明資料", "published": "2026-11-13 16:30:00", "icon": "pdf",
+            "link": "//pdf.irpocket.com/C3858/x/y.pdf"}
+    feed = "window.ir20handler(" + json.dumps({"item": [item]}) + ");"
+    assert mod.parse_irpocket(feed, "38580")
+    assert not mod.parse_irpocket(feed, "38580", require_re="決算")
+    url = "https://contents.xj-storage.jp/xcontents/AS1/a.pdf"
+    xj = json.dumps({"items": [{"publishDate": "2026/11/05 00:00:01", "title": "株主総会 決算説明資料",
+                                "files": [{"type": "PDF-GENERAL", "url": url}]}]})
+    assert mod.parse_xj_feed(xj, "11110", "AS1")
+    assert not mod.parse_xj_feed(xj, "11110", "AS1", require_re="決算")
