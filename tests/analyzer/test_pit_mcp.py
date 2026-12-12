@@ -386,3 +386,37 @@ def test_every_call_is_recorded_with_kind_ref_and_args(tmp_path: Path) -> None:
         (4, "corpus_read", "corpus", "081220260814500005", None, json.dumps({"doc_id": "081220260814500005"}), 1, 1),
         (5, "db_query", "other", None, None, json.dumps({"sql": "select 1"}), 1, 1),
     ]
+
+
+def _modern(req_id: int, method: str, params: dict | None = None, version: str = "2026-07-28") -> dict:
+    meta = {"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": {}}
+    return {"jsonrpc": "2.0", "id": req_id, "method": method, "params": {**(params or {}), "_meta": meta}}
+
+
+def test_stdio_answers_2026_07_28_requests_without_initialize() -> None:
+    lines = [
+        _modern(1, "server/discover"),
+        _modern(2, "tools/list"),
+        _modern(3, "tools/call", {"name": "monthly_get", "arguments": {"code": "6036", "year": 2026}}),
+        _modern(4, "tools/call", {"name": "db_query", "arguments": {}}),
+        _modern(5, "tools/list", version="2099-01-01"),
+    ]
+    out = io.StringIO()
+    pit_mcp.serve(_locked("2026-05-08T15:00"), io.StringIO("\n".join(json.dumps(x) for x in lines) + "\n"), out)
+    discover, listed, called, unknown, unsupported = (json.loads(x) for x in out.getvalue().splitlines())
+
+    assert discover["result"]["supportedVersions"] == ["2026-07-28"]
+    assert discover["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "stock-analyzer-pit"
+    assert [t["name"] for t in listed["result"]["tools"]] == list(pit_mcp.POLICIES)
+    assert {r["resultType"] for r in (discover["result"], listed["result"], called["result"])} == {"complete"}
+    assert listed["result"]["cacheScope"] == "private" and listed["result"]["ttlMs"] >= 0
+    body = called["result"]["content"][0]["text"]
+    assert "101.0" in body and "102.0" not in body
+    assert unknown["error"]["code"] == -32602
+    assert unsupported["error"]["code"] == -32022
+    assert unsupported["error"]["data"] == {"supported": ["2026-07-28"], "requested": "2099-01-01"}
+
+
+def test_initialize_never_negotiates_the_2026_07_28_version() -> None:
+    reply = _locked(FAR).handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2026-07-28"}})
+    assert reply["result"]["protocolVersion"] == "2025-11-25"

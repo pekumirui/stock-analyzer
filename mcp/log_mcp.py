@@ -63,13 +63,14 @@ MAX_LINES = 500
 DEFAULT_LINES = 200
 SERVER_NAME = "stock-analyzer-logs"
 SERVER_VERSION = "1.2.0"
-PROTOCOL_VERSIONS = (
-    "2024-11-05",
-    "2025-03-26",
-    "2025-06-18",
-    "2025-11-25",
-    "2026-07-28",
-)
+LEGACY_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+MODERN_VERSIONS = ("2026-07-28",)
+META_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
+META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
+HEADER_MISMATCH = -32020
+UNSUPPORTED_PROTOCOL_VERSION = -32022
+CACHE_TTL_MS = 300_000
 OAUTH_CLIENT_ID = "stock-analyzer"
 OAUTH_SCOPE = "mcp"
 ACCESS_TTL = 30 * 24 * 3600
@@ -3783,35 +3784,60 @@ def rpc_result(req_id: Any, result: Any) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def rpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+def rpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": req_id, "error": error}
+
+
+class RpcError(Exception):
+    def __init__(self, code: int, message: str, data: Any = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.data = data
 
 
 @dataclass(frozen=True)
 class Server:
-    """MCP で見せる 1 つのサーバー。ログ MCP と決算予想の MCP（pit_mcp）が同じ応答の規則を使う。"""
-
     name: str
     version: str
     tools: Callable[[], list[dict[str, Any]]]
     call: Callable[[str, Any], tuple[list[dict[str, Any]], bool]]
     instructions: Callable[[], str]
 
+    def info(self) -> dict[str, str]:
+        return {"name": self.name, "version": self.version}
+
+
+CAPABILITIES = {"tools": {"listChanged": False}}
+
 
 def _initialize(server: Server, params: dict[str, Any]) -> dict[str, Any]:
-    wanted = str(params.get("protocolVersion") or PROTOCOL_VERSIONS[1])
+    wanted = str(params.get("protocolVersion") or "")
     return {
-        "protocolVersion": wanted if wanted in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[1],
-        "capabilities": {"tools": {"listChanged": False}},
-        "serverInfo": {"name": server.name, "version": server.version},
+        "protocolVersion": wanted if wanted in LEGACY_VERSIONS else LEGACY_VERSIONS[-1],
+        "capabilities": CAPABILITIES,
+        "serverInfo": server.info(),
         "instructions": server.instructions(),
     }
+
+
+def _discover(server: Server, _params: dict[str, Any]) -> dict[str, Any]:
+    return {"supportedVersions": list(MODERN_VERSIONS), "capabilities": CAPABILITIES, "instructions": server.instructions()}
 
 
 def _tools_call(server: Server, params: dict[str, Any]) -> dict[str, Any]:
     arguments = params.get("arguments")
     blocks, is_error = server.call(str(params.get("name") or ""), arguments if isinstance(arguments, dict) else {})
     return {"content": blocks, "isError": is_error}
+
+
+def _tools_call_known(server: Server, params: dict[str, Any]) -> dict[str, Any]:
+    name = params.get("name")
+    if not isinstance(name, str) or name not in {tool["name"] for tool in server.tools()}:
+        raise RpcError(-32602, f"Unknown tool: {name}")
+    return _tools_call(server, params)
 
 
 Method = Callable[[Server, dict[str, Any]], dict[str, Any]]
@@ -3823,6 +3849,36 @@ LEGACY_METHODS: dict[str, Method] = {
     "resources/list": lambda _s, _p: {"resources": []},
     "prompts/list": lambda _s, _p: {"prompts": []},
 }
+MODERN_METHODS: dict[str, Method] = {
+    "server/discover": _discover,
+    "tools/list": LEGACY_METHODS["tools/list"],
+    "tools/call": _tools_call_known,
+    "resources/list": LEGACY_METHODS["resources/list"],
+    "prompts/list": LEGACY_METHODS["prompts/list"],
+}
+CACHEABLE_METHODS = frozenset({"server/discover", "tools/list", "resources/list", "prompts/list"})
+
+
+def modern_meta(payload: dict[str, Any]) -> dict[str, Any] | None:
+    params = payload.get("params")
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    return meta if isinstance(meta, dict) and META_VERSION in meta else None
+
+
+def _modern(server: Server, method: Any, params: dict[str, Any], meta: dict[str, Any]) -> dict[str, Any]:
+    version = meta[META_VERSION]
+    if isinstance(version, str) and version not in MODERN_VERSIONS:
+        raise RpcError(UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version",
+                       {"supported": list(MODERN_VERSIONS), "requested": version})
+    if not isinstance(version, str) or not isinstance(meta.get(META_CAPABILITIES), dict):
+        raise RpcError(-32602, f"_meta needs {META_VERSION} (string) and {META_CAPABILITIES} (object)")
+    handler = MODERN_METHODS.get(method) if isinstance(method, str) else None
+    if handler is None:
+        raise RpcError(-32601, f"Method not found: {method}")
+    result = {**handler(server, params), "resultType": "complete", "_meta": {META_SERVER_INFO: server.info()}}
+    if method in CACHEABLE_METHODS:
+        result |= {"ttlMs": CACHE_TTL_MS, "cacheScope": "private"}
+    return result
 
 
 def dispatch(server: Server, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -3835,6 +3891,12 @@ def dispatch(server: Server, payload: dict[str, Any]) -> dict[str, Any] | None:
         params = {}
     if isinstance(method, str) and method.startswith("notifications/"):
         return None
+    meta = modern_meta(payload)
+    if meta is not None:
+        try:
+            return rpc_result(req_id, _modern(server, method, params, meta))
+        except RpcError as exc:
+            return rpc_error(req_id, exc.code, str(exc), exc.data)
     handler = LEGACY_METHODS.get(method) if isinstance(method, str) else None
     if handler is None:
         return rpc_error(req_id, -32601, f"method not found: {method}")
@@ -3848,11 +3910,39 @@ def handle_rpc(payload: dict[str, Any]) -> dict[str, Any] | None:
     return dispatch(LOGS_SERVER, payload)
 
 
-def encode_mcp(request: Request, payload: dict[str, Any], session_id: str) -> Response:
-    headers = {
-        "Mcp-Session-Id": session_id,
-        "Cache-Control": "no-cache",
-    }
+NAME_SOURCES = {"tools/call": "name", "prompts/get": "name", "resources/read": "uri"}
+HEADER_SAFE_RE = re.compile(r"[\t\x20-\x7e]*")
+MODERN_ERROR_STATUS = {-32600: 400, -32601: 404, -32602: 400, HEADER_MISMATCH: 400, -32021: 400, UNSUPPORTED_PROTOCOL_VERSION: 400}
+
+
+def _header_value(raw: str, encoded_ok: bool) -> str | None:
+    if encoded_ok and raw.startswith("=?base64?") and raw.endswith("?="):
+        try:
+            return base64.b64decode(raw[9:-2], validate=True).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+    return raw if HEADER_SAFE_RE.fullmatch(raw) else None
+
+
+def header_mismatch(headers: Any, payload: dict[str, Any], meta: dict[str, Any]) -> str | None:
+    method = payload.get("method")
+    expected = {"MCP-Protocol-Version": meta[META_VERSION], "Mcp-Method": method}
+    if method in NAME_SOURCES:
+        expected["Mcp-Name"] = payload["params"].get(NAME_SOURCES[method])
+    for header, body_value in expected.items():
+        raw = headers.get(header)
+        if raw is None:
+            return f"Header mismatch: {header} header is missing"
+        got = _header_value(raw, encoded_ok=header == "Mcp-Name")
+        if got != body_value:
+            return f"Header mismatch: {header} header value {raw!r} does not match body value {body_value!r}"
+    return None
+
+
+def encode_mcp(request: Request, payload: dict[str, Any], session_id: str | None, status: int = 200) -> Response:
+    headers = {"Cache-Control": "no-cache"}
+    if session_id is not None:
+        headers["Mcp-Session-Id"] = session_id
     accept = (request.headers.get("accept") or "").lower()
     body = json.dumps(payload, ensure_ascii=False)
     if "text/event-stream" in accept:
@@ -3860,8 +3950,17 @@ def encode_mcp(request: Request, payload: dict[str, Any], session_id: str) -> Re
             f"event: message\ndata: {body}\n\n",
             media_type="text/event-stream",
             headers=headers,
+            status_code=status,
         )
-    return Response(body, media_type="application/json", headers=headers)
+    return Response(body, media_type="application/json", headers=headers, status_code=status)
+
+
+def modern_reply(request: Request, payload: dict[str, Any], meta: dict[str, Any]) -> Response:
+    mismatch = header_mismatch(request.headers, payload, meta) if "id" in payload else None
+    reply = rpc_error(payload.get("id"), HEADER_MISMATCH, mismatch) if mismatch else handle_rpc(payload)
+    if reply is None:
+        return Response(status_code=202)
+    return encode_mcp(request, reply, None, MODERN_ERROR_STATUS.get(reply.get("error", {}).get("code"), 200))
 
 
 def public_base(request: Request) -> str:
@@ -3875,7 +3974,7 @@ def public_base(request: Request) -> str:
 def cors_headers() -> dict[str, str]:
     return {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id, Mcp-Method, Mcp-Name",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Max-Age": "86400",
         "Cache-Control": "no-store",
@@ -4107,6 +4206,9 @@ def create_app(token: str) -> Starlette:
 
         if not isinstance(payload, dict):
             return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}, status_code=400)
+        meta = modern_meta(payload)
+        if meta is not None:
+            return modern_reply(request, payload, meta)
         reply = handle_rpc(payload)
         if reply is None:
             return Response(status_code=202, headers={"Mcp-Session-Id": session_id})

@@ -9,7 +9,7 @@
 
 ## 分類
 
-initialize の `instructions` に出す目次。`mcp/log_mcp.py` の `GUIDE_RULES` と `TOOL_GROUPS` から `instructions()` が作る。入口の文は、出さないツールの名前を含む文ごと落とす。決算予想の pit MCP は自分のツールだけに絞り、`as_of` を含む行を落として先頭に締切の一文を置く。
+initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp.py` の `GUIDE_RULES` と `TOOL_GROUPS` から `instructions()` が作る。入口の文は、出さないツールの名前を含む文ごと落とす。決算予想の pit MCP は自分のツールだけに絞り、`as_of` を含む行を落として先頭に締切の一文を置く。
 
 - 個人用の日本株分析 stock-analyzer の MCP。下は分類ごとのツールと入口で、引数と返す形は各ツールの説明にある。
 - code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。
