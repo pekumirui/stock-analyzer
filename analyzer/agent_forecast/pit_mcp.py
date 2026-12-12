@@ -127,26 +127,9 @@ class Locked:
         return "\n".join(str(b.get("text") or "") for b in blocks if b.get("type") == "text"), is_error
 
     def handle(self, payload: dict[str, Any]) -> dict[str, Any] | None:
-        method, req_id = payload.get("method"), payload.get("id")
-        params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
-        if not isinstance(method, str) or method.startswith("notifications/"):
-            return None
-        if method == "initialize":
-            wanted = str(params.get("protocolVersion") or "")
-            version = wanted if wanted in self.m.PROTOCOL_VERSIONS else self.m.PROTOCOL_VERSIONS[1]
-            result: Any = {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
-                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION},
-                           "instructions": instructions(self.m)}
-        elif method == "ping":
-            result = {}
-        elif method == "tools/list":
-            result = {"tools": tools(self.m)}
-        elif method == "tools/call":
-            blocks, is_error = self.call_content(str(params.get("name") or ""), params.get("arguments"))
-            result = {"content": blocks, "isError": is_error}
-        else:
-            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"unknown method: {method}"}}
-        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+        server = self.m.Server(SERVER_NAME, self.m.SERVER_VERSION, lambda: tools(self.m), self.call_content,
+                               lambda: instructions(self.m))
+        return self.m.dispatch(server, payload)
 
 
 def route_in_process(m: ModuleType) -> None:

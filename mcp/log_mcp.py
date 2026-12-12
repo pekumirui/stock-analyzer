@@ -16,6 +16,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -3786,48 +3787,65 @@ def rpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
-def handle_rpc(payload: dict[str, Any]) -> dict[str, Any] | None:
+@dataclass(frozen=True)
+class Server:
+    """MCP で見せる 1 つのサーバー。ログ MCP と決算予想の MCP（pit_mcp）が同じ応答の規則を使う。"""
+
+    name: str
+    version: str
+    tools: Callable[[], list[dict[str, Any]]]
+    call: Callable[[str, Any], tuple[list[dict[str, Any]], bool]]
+    instructions: Callable[[], str]
+
+
+def _initialize(server: Server, params: dict[str, Any]) -> dict[str, Any]:
+    wanted = str(params.get("protocolVersion") or PROTOCOL_VERSIONS[1])
+    return {
+        "protocolVersion": wanted if wanted in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[1],
+        "capabilities": {"tools": {"listChanged": False}},
+        "serverInfo": {"name": server.name, "version": server.version},
+        "instructions": server.instructions(),
+    }
+
+
+def _tools_call(server: Server, params: dict[str, Any]) -> dict[str, Any]:
+    arguments = params.get("arguments")
+    blocks, is_error = server.call(str(params.get("name") or ""), arguments if isinstance(arguments, dict) else {})
+    return {"content": blocks, "isError": is_error}
+
+
+Method = Callable[[Server, dict[str, Any]], dict[str, Any]]
+LEGACY_METHODS: dict[str, Method] = {
+    "initialize": _initialize,
+    "ping": lambda _s, _p: {},
+    "tools/list": lambda s, _p: {"tools": s.tools()},
+    "tools/call": _tools_call,
+    "resources/list": lambda _s, _p: {"resources": []},
+    "prompts/list": lambda _s, _p: {"prompts": []},
+}
+
+
+def dispatch(server: Server, payload: dict[str, Any]) -> dict[str, Any] | None:
     if payload.get("jsonrpc") != "2.0":
         return rpc_error(payload.get("id"), -32600, "invalid jsonrpc")
     method = payload.get("method")
     req_id = payload.get("id")
-    params = payload.get("params") or {}
+    params = payload.get("params")
     if not isinstance(params, dict):
         params = {}
-
-    if method == "notifications/initialized" or (isinstance(method, str) and method.startswith("notifications/")):
+    if isinstance(method, str) and method.startswith("notifications/"):
         return None
-    if method == "initialize":
-        wanted = str(params.get("protocolVersion") or PROTOCOL_VERSIONS[1])
-        version = wanted if wanted in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[1]
-        return rpc_result(
-            req_id,
-            {
-                "protocolVersion": version,
-                "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                "instructions": instructions(set(TOOLS)),
-            },
-        )
-    if method == "ping":
-        return rpc_result(req_id, {})
-    if method == "tools/list":
-        return rpc_result(req_id, {"tools": tools_list()})
-    if method == "tools/call":
-        name = str(params.get("name") or "")
-        arguments = params.get("arguments") or {}
-        if not isinstance(arguments, dict):
-            arguments = {}
-        blocks, is_error = call_tool_content(name, arguments)
-        return rpc_result(
-            req_id,
-            {"content": blocks, "isError": is_error},
-        )
-    if method == "resources/list":
-        return rpc_result(req_id, {"resources": []})
-    if method == "prompts/list":
-        return rpc_result(req_id, {"prompts": []})
-    return rpc_error(req_id, -32601, f"method not found: {method}")
+    handler = LEGACY_METHODS.get(method) if isinstance(method, str) else None
+    if handler is None:
+        return rpc_error(req_id, -32601, f"method not found: {method}")
+    return rpc_result(req_id, handler(server, params))
+
+
+LOGS_SERVER = Server(SERVER_NAME, SERVER_VERSION, tools_list, lambda n, a: call_tool_content(n, a), lambda: instructions(set(TOOLS)))
+
+
+def handle_rpc(payload: dict[str, Any]) -> dict[str, Any] | None:
+    return dispatch(LOGS_SERVER, payload)
 
 
 def encode_mcp(request: Request, payload: dict[str, Any], session_id: str) -> Response:
