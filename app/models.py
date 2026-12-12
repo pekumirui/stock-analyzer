@@ -1366,3 +1366,20 @@ class EdinetTenderOfferDoc(Base):
     parse_status = Column(_one_of("parsed", {"meta": "中身を読まない書類"}, "failed"), nullable=False)
     parse_error = Column(Text)
     fetched_at = Column(JstDateTime, nullable=False)
+
+
+class FinModel(Base):
+    __tablename__ = "fin_models"
+    __table_args__ = (
+        UniqueConstraint("code", "revision", name="uq_fin_models_code_revision"),
+        {"comment": "AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、行を書き換えない・消さない"},
+    )
+    id = Column(Integer, primary_key=True)
+    code = Column(String(5), nullable=False, comment="5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる")
+    revision = Column(Integer, nullable=False, comment="銘柄ごとに 1 から増える版")
+    doc_json = Column(
+        Text, nullable=False,
+        comment="検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る",
+    )
+    doc_hash = Column(String(64), nullable=False, comment="doc_json の SHA-256。最新の版と同じなら版を足さない")
+    saved_at = Column(JstDateTime, nullable=False)
