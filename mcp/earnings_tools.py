@@ -22,6 +22,7 @@ DETAIL_METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operati
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DISCLOSURE_RE = re.compile(r"^[0-9A-Za-z]{1,32}$")
 PATH_RE = re.compile(r"^/api/[A-Za-z0-9_\-/]+$")
+APP_METHODS = ("GET", "PUT", "PATCH")
 FS_STATEMENTS = ("BS", "PL", "CF")
 FS_DEFAULT_PERIODS = 8
 FS_MAX_PERIODS = 20
@@ -37,6 +38,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def app_get(base: str, path: str, params: dict[str, Any] | None, timeout: int) -> tuple[int, str]:
+    return app_request(base, "GET", path, params, timeout)
+
+
+def app_request(
+    base: str, method: str, path: str, params: dict[str, Any] | None, timeout: int, body: Any = None,
+) -> tuple[int, str]:
+    if method not in APP_METHODS:
+        raise ValueError("invalid app HTTP method")
     if not PATH_RE.fullmatch(path) or ".." in path:
         raise ValueError("invalid app API path")
     url = base + path
@@ -45,7 +54,12 @@ def app_get(base: str, path: str, params: dict[str, Any] | None, timeout: int) -
     if urlparse(url).path != path:
         raise ValueError("invalid app API path")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
-    req = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
+    headers = {"Accept": "application/json"}
+    data = None
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with opener.open(req, timeout=timeout) as resp:
             status = getattr(resp, "status", None) or resp.getcode()

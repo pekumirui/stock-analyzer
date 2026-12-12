@@ -1,0 +1,211 @@
+# 財務モデルの書き方
+
+銘柄ごとの財務モデルを 1 つの JSON 文書（schemaVersion `"1.0"`）で書き、`model_put` で保存する。書くのは実績値・前提・数式・根拠だけ。計算は kabukpi のエンジンが行い、画面はその結果をスライダーやシナリオで動かして見せる。保存した文書は版つきで残り、消えない。
+
+## 作る手順
+
+1. 実績値は kabukpi から取る。PL・BS・CF は `financial_statements`、決算の推移と会社予想は `earnings_detail`、概観と株価は `stock_overview`。足りない値（受注高、製品別の売上など）は説明資料（`briefing_search`）や外から取り、行の `note` と `meta.sources` に出どころを書く
+2. 文書を組み、`model_put` に `dry_run: true` を付けて送る。保存せずに検証と計算だけ行う
+3. 返った issue（`level: "error"`）を全部直す。issue は止まらずに全部集めてあるので、1 往復で全部直せる。warning は保存を止めないが、読んで意図どおりか確かめる
+4. `dry_run` を外して保存する。返事の `revision` が版、`summary.kpis` が KPI カードの値、`summary.checks` が check 行の最大の絶対値
+5. `model_compute` で表を見て、check 行が 0 に近いこと、KPI（理論株価など）が妥当なことを確かめる。シナリオは `scenario`、その場の試しは `overrides`
+6. 直すときは `model_get` で読み、行だけなら `model_patch`（`rows` / `delete_rows` / `set`）、全体なら `model_put`。`model_patch` に読んだ版を `revision` で渡すと、間に別の保存があったとき 409 になる
+
+金額の単位は百万円（`meta.amountUnit: "million"`）。比率は小数（10% は `0.1`）。
+
+## 文書の形
+
+キー名は camelCase。決まっていないキーは書けない（error）。
+
+| キー | 中身 |
+|---|---|
+| `schemaVersion` | `"1.0"` |
+| `meta` | 銘柄の情報（下表） |
+| `periods` | 期の並び。actual を先、forecast を後。forecast が 1 つ以上。40 期まで |
+| `sections` | 行のまとまり。`id` `label` `tab`（`summary` / `drivers` / `statements` / `dcf`）`order`（数値。画面の並び） |
+| `rows` | 行の並び。この順に画面に出る。1000 行まで |
+| `scenarios` | シナリオ。`id` `label` `description?` `overrides` |
+| `kpiCards` | KPI カード。`label` `rowId` `periodId?` `compareTo?`（`currentPrice` / `prevPeriod`） |
+| `charts` | グラフ。`id` `title` `type`（`bar_line` / `stacked_bar` / `line`）`periodIds` `series[]`（`rowId` `label?` `chartType`（`bar` / `line`）`yAxis`（`left` / `right`）） |
+| `sensitivity` | 感度表（省略可）。`title` `targetRowId` `rowParam` `colParam`（それぞれ `rowId` `label` `values[]`） |
+
+`meta`:
+
+| キー | 中身 |
+|---|---|
+| `code` | 4 字か 5 字（`6920` `215A` `69200`）。保存先の銘柄と同じでないと error |
+| `companyName` `market` | 社名と市場 |
+| `fiscalYearEndMonth` | 決算月 1〜12 |
+| `asOfDate` | 基準日 `YYYY-MM-DD` |
+| `currentPrice` `sharesIssued` `treasuryShares` | 株価（円）、発行済株式数、自己株式数（株） |
+| `currency` | `JPY` か `USD` |
+| `amountUnit` | `million` |
+| `sources` | 出どころ。`title` `date?` `url?` |
+
+`periods[]`: `id`（英数字で始まる 20 字まで。`FY26` `FY27E` など）`label` `type`（`actual` / `forecast`）`isGuidance?`（会社計画の期）。
+
+`rows[]`:
+
+| キー | 中身 |
+|---|---|
+| `id` | `[a-z][a-z0-9_]*` で一意。関数名（`sum` など）は使えない |
+| `label` `sectionId` | 表示名と、属する section |
+| `parentId` | 内訳の親。同じ section の別の行。前でも後ろでもよい（内訳を先、小計を後に並べられる）。親をたどって自分に戻る並びは不可 |
+| `kind` | `input`（値だけ）/ `formula` / `subtotal` / `total` / `check`。input は `formula` を持てず、ほかは `formula` が要る |
+| `unit` | `jpy_m`（百万円）/ `jpy`（円）/ `pct` / `days` / `count` / `ratio` |
+| `isScalar` | true なら期を持たない 1 つの値（WACC、理論株価など） |
+| `values` | 期間行の値 `{期 id: 数値 か null}`。scalar 行は持てない |
+| `scalarValue` | scalar 行の値。期間行は持てない |
+| `formula` | 数式（2000 字まで） |
+| `applyFormulaToActuals` | true なら actual 期でも、値の無いセルに数式を使う（成長率、合計、check など） |
+| `allowNull` | 数式を持つ行だけ。true なら forecast 期のセルが null でも NULL_FORECAST を出さない。一部の期にしか前提が無い行（受注残高など）に使う |
+| `tolerance` | check 行だけ。許す絶対値（既定 1） |
+| `slider` | 画面のスライダー。`min` `max` `step` `featured?` |
+| `note` | 根拠・出どころ |
+
+## セルの値の決まり方
+
+セルは（行, 期）。scalar 行は期を持たない 1 セル。
+
+1. 上書き（シナリオか `overrides`）があればその値
+2. `values[期]`（scalar は `scalarValue`）が null でなければその値
+3. `formula` があり、forecast 期か、`applyFormulaToActuals` か、scalar 行なら数式の値
+4. それ以外は null
+
+実績は `values` に書き、予測は数式で出す。forecast 期に値を書くとその期は数式を使わない（会社計画をそのまま置くときに使う）。
+
+## 数式
+
+- 数値、行 id、`+ - * / ^`、単項マイナス、括弧、比較 `< <= > >= == !=`（結果は 1 か 0）
+- 行 id は、期間行の数式の中では同じ期のその行の値。scalar 行の id は、その 1 つの値
+- 文字列 `"FY26"` は `val` の第 2 引数にだけ書ける
+
+| 関数 | 意味 |
+|---|---|
+| `prev(row)` | 1 期前。`lag(row, 1)` と同じ |
+| `lag(row, n)` | n 期前（n は 1 以上の整数）。最初の期より前は null |
+| `val(row, "FY26")` | その期の値 |
+| `sum(e1, e2, ...)` `min(...)` `max(...)` | 式の並びの合計・最小・最大 |
+| `abs(e)` | 絶対値 |
+| `round(e)` `round(e, digits)` | 四捨五入。0.5 は 0 から遠い側（Excel の ROUND と同じ）。digits は整数 |
+| `if(cond, a, b)` | cond が 0 以外なら a、0 なら b。選ばれた枝だけ計算する |
+| `and(...)` `or(...)` `not(e)` | 1 か 0 |
+| `coalesce(a, b)` | a が null なら b |
+| `npv(rate, row)` | forecast 期 f1..fN について Σ row[fi] / (1+rate)^i |
+| `last(row)` | 最後の forecast 期の値 |
+| `total(row)` | forecast 期の合計 |
+
+- null は伝わる。引数に null が 1 つでもあれば結果は null（`coalesce` と、`if` の選ばれなかった枝を除く）
+- scalar 行の数式は、ほかの scalar 行と `val` `last` `npv` `total` だけを参照できる。期間行をそのまま書く・`prev` `lag` を使うのは error（SCALAR_CONTEXT）。期間行の数式から scalar 行を読むのはよい
+- `cash = prev(cash) + x` は循環ではない。同じ期で互いに参照し合うと循環（CYCLE）で、message に `row@期 → ...` の経路が出る
+- 0 で割ったセルと、有限でない結果のセルは null になり、issue が出る
+
+## 検証と issue
+
+issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が行・期・原因を名指しする。
+
+| code | いつ |
+|---|---|
+| `SCHEMA` | 形が違う（無いキー、型、決まっていないキー、id の重複、並び、上限、`meta.code` と保存先の銘柄の食い違い、文書が 1,000,000 バイトを超える） |
+| `UNKNOWN_ROW` | 数式・`kpiCards`・`charts`・`sensitivity`・シナリオが無い行を指す |
+| `UNKNOWN_PERIOD` | `values` のキー・`val`・`kpiCards`・`charts`・上書きが無い期を指す |
+| `SYNTAX` | 数式が読めない（何文字目かが出る） |
+| `SCALAR_CONTEXT` | scalar 行の数式が期間行をそのまま読む、または `prev` `lag` を使う |
+| `CYCLE` | 循環参照 |
+| `DIV_ZERO` | 0 で割った。actual 期では warning |
+| `NOT_FINITE` | 結果が有限な数にならない。actual 期では warning |
+| `NULL_FORECAST` | forecast 期の数式セル、または scalar 行の数式が null になった。message に null だった参照が出る。原因のセルにだけ出る |
+| `CHECK_FAILED` | check 行の絶対値が `tolerance` を超えた（actual 期も forecast 期も） |
+
+保存できるのは、上書きなしの計算と、すべてのシナリオの計算で error が 1 つも無いとき。warning は保存を止めない。actual 期の数式セルが null になるのは許す（最初の期の成長率など）。
+
+`sensitivity` の `rowParam` / `colParam` は scalar 行（input でも数式でもよい）。数式の scalar 行も上書きで動かせる。
+
+## シナリオと上書き
+
+`overrides` は `{行 id: 数値}`（scalar 行）か `{行 id: {期 id: 数値}}`（期間行）。上書きしたセルは数式を使わない。シナリオは保存した文書の一部で、`model_compute` の `overrides` は保存しない試し。
+
+## model_patch
+
+最新の版に `delete_rows` → `rows` → `set` の順に当ててから検証する。
+
+- `rows`: 行を丸ごと書く。同じ id があれば置き換え、無ければ末尾に足す。`"after": "行 id"` か `"before": "行 id"` を足すとその隣に置く（既存の行も動く）
+- `delete_rows`: 消す行 id。その行を参照している数式は UNKNOWN_ROW になるので、一緒に直す
+- `set`: `meta` `periods` `sections` `scenarios` `kpiCards` `charts` `sensitivity` のうち渡したキーを丸ごと置き換える。`"sensitivity": null` で消す
+
+## 小さな完全な例
+
+```json
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "code": "9999", "companyName": "見本株式会社", "market": "東証プライム", "fiscalYearEndMonth": 3,
+    "asOfDate": "2026-12-11", "currentPrice": 300, "sharesIssued": 10000000, "treasuryShares": 0,
+    "currency": "JPY", "amountUnit": "million",
+    "sources": [{"title": "FY26.3 決算短信", "date": "2026-05-10"}]
+  },
+  "periods": [
+    {"id": "FY25", "label": "FY25.3", "type": "actual"},
+    {"id": "FY26", "label": "FY26.3", "type": "actual"},
+    {"id": "FY27E", "label": "FY27.3E", "type": "forecast", "isGuidance": true},
+    {"id": "FY28E", "label": "FY28.3E", "type": "forecast"}
+  ],
+  "sections": [
+    {"id": "drivers", "label": "前提", "tab": "drivers", "order": 1},
+    {"id": "pl", "label": "損益", "tab": "statements", "order": 2},
+    {"id": "bs", "label": "資産と資本", "tab": "statements", "order": 3},
+    {"id": "dcf", "label": "価値", "tab": "dcf", "order": 4}
+  ],
+  "rows": [
+    {"id": "rev_growth", "label": "売上成長率", "sectionId": "drivers", "kind": "input", "unit": "pct",
+     "values": {"FY27E": 0.1, "FY28E": 0.08}, "slider": {"min": -0.2, "max": 0.4, "step": 0.01, "featured": true},
+     "note": "FY27E は会社計画"},
+    {"id": "op_margin", "label": "営業利益率", "sectionId": "drivers", "kind": "input", "unit": "pct",
+     "values": {"FY27E": 0.2, "FY28E": 0.21}},
+    {"id": "tax_rate", "label": "税率", "sectionId": "drivers", "kind": "input", "unit": "pct", "isScalar": true, "scalarValue": 0.3},
+    {"id": "revenue", "label": "売上高", "sectionId": "pl", "kind": "formula", "unit": "jpy_m",
+     "values": {"FY25": 900, "FY26": 1000}, "formula": "prev(revenue) * (1 + rev_growth)"},
+    {"id": "revenue_yoy", "label": "前年比", "sectionId": "pl", "parentId": "revenue", "kind": "formula", "unit": "pct",
+     "formula": "revenue / prev(revenue) - 1", "applyFormulaToActuals": true},
+    {"id": "op_income", "label": "営業利益", "sectionId": "pl", "kind": "subtotal", "unit": "jpy_m",
+     "values": {"FY25": 170, "FY26": 190}, "formula": "revenue * op_margin"},
+    {"id": "net_income", "label": "純利益", "sectionId": "pl", "kind": "total", "unit": "jpy_m",
+     "values": {"FY25": 119, "FY26": 133}, "formula": "op_income * (1 - tax_rate)"},
+    {"id": "cash", "label": "現金", "sectionId": "bs", "kind": "formula", "unit": "jpy_m",
+     "values": {"FY25": 300, "FY26": 433}, "formula": "prev(cash) + net_income"},
+    {"id": "equity", "label": "純資産", "sectionId": "bs", "kind": "formula", "unit": "jpy_m",
+     "values": {"FY25": 300, "FY26": 433}, "formula": "prev(equity) + net_income"},
+    {"id": "bs_check", "label": "資産 − 資本", "sectionId": "bs", "kind": "check", "unit": "jpy_m",
+     "formula": "cash - equity", "applyFormulaToActuals": true, "tolerance": 0.001},
+    {"id": "wacc", "label": "WACC", "sectionId": "dcf", "kind": "input", "unit": "pct", "isScalar": true, "scalarValue": 0.08,
+     "slider": {"min": 0.05, "max": 0.12, "step": 0.0025}},
+    {"id": "terminal_growth", "label": "永久成長率", "sectionId": "dcf", "kind": "input", "unit": "pct", "isScalar": true,
+     "scalarValue": 0.02},
+    {"id": "pv_income", "label": "予測期の現在価値", "sectionId": "dcf", "kind": "formula", "unit": "jpy_m", "isScalar": true,
+     "formula": "npv(wacc, net_income)"},
+    {"id": "pv_terminal", "label": "継続価値の現在価値", "sectionId": "dcf", "kind": "formula", "unit": "jpy_m", "isScalar": true,
+     "formula": "last(net_income) * (1 + terminal_growth) / (wacc - terminal_growth) / (1 + wacc) ^ 2"},
+    {"id": "share_price", "label": "理論株価", "sectionId": "dcf", "kind": "total", "unit": "jpy", "isScalar": true,
+     "formula": "(pv_income + pv_terminal + val(cash, \"FY26\")) * 1000000 / 10000000"}
+  ],
+  "scenarios": [
+    {"id": "base", "label": "Base", "overrides": {}},
+    {"id": "bull", "label": "Bull", "description": "増収と資本コストの低下",
+     "overrides": {"rev_growth": {"FY27E": 0.15}, "wacc": 0.075}}
+  ],
+  "kpiCards": [
+    {"label": "理論株価", "rowId": "share_price", "compareTo": "currentPrice"},
+    {"label": "営業利益", "rowId": "op_income", "periodId": "FY27E", "compareTo": "prevPeriod"}
+  ],
+  "charts": [
+    {"id": "pl", "title": "売上と営業利益率", "type": "bar_line", "periodIds": ["FY25", "FY26", "FY27E", "FY28E"],
+     "series": [{"rowId": "revenue", "chartType": "bar", "yAxis": "left"},
+                {"rowId": "op_margin", "label": "営業利益率", "chartType": "line", "yAxis": "right"}]}
+  ],
+  "sensitivity": {
+    "title": "理論株価の感度", "targetRowId": "share_price",
+    "rowParam": {"rowId": "wacc", "label": "WACC", "values": [0.07, 0.08, 0.09]},
+    "colParam": {"rowId": "terminal_growth", "label": "永久成長率", "values": [0.01, 0.02, 0.03]}
+  }
+}
+```
