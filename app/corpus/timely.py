@@ -8,18 +8,22 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app import corpus
 from app.corpus import JST, Document, Source
+from app.corpus.plain import prose
 from app.corpus.tanshin_pdf import SPACE_GAP
-from app.models import Statement, TdnetPdfDocument
+from app.models import Statement, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from app.xbrl.documents import load_html
 from app.xbrl.pdf import garbled_page_indexes, read_pages
 
 EXTRACTOR = "timely-pdf-1"
 HTML_EXTRACTOR = "timely-html-1"
+ZIP_EXTRACTOR = "timely-zip-1"
+SUMMARY = "summary"
 SECTION = "body"
 DISCLOSURE_NO = 14
 
@@ -42,6 +46,8 @@ STATEMENT_KINDS = {
     "REITEarnForecastRevision": "forecast_revision",
     "DividendForecastRevision": "dividend_revision",
     "REITDividendForecastRevision": "dividend_revision",
+    "forecast_revision": "forecast_revision",
+    "dividend_revision": "dividend_revision",
 }
 OWN_SHARES = "自己株式"
 NOT_M_AND_A = ("株式報酬", "買収への対応", "買収防衛")
@@ -102,6 +108,13 @@ def document(notice: Notice, data: bytes) -> Document:
     return _document(notice, pdf_text(data), EXTRACTOR, kinds(notice.title))
 
 
+def _found(title: str | None, *doc_types: str | None) -> tuple[str, ...]:
+    found = kinds(title or "")
+    for kind in (STATEMENT_KINDS.get(t or "") for t in doc_types):
+        found += (kind,) if kind and kind not in found else ()
+    return found
+
+
 def html_notices(db: Session, done: set[str]) -> Iterator[tuple[Notice, tuple[str, ...]]]:
     q = (select(TdnetPdfDocument.disclosure_no, TdnetPdfDocument.code, TdnetPdfDocument.title,
                 TdnetPdfDocument.disclosed_date, TdnetPdfDocument.disclosed_time, Statement.type_of_document)
@@ -110,9 +123,7 @@ def html_notices(db: Session, done: set[str]) -> Iterator[tuple[Notice, tuple[st
                 TdnetPdfDocument.disclosed_date.is_not(None))
          .order_by(TdnetPdfDocument.disclosed_date, TdnetPdfDocument.disclosure_no))
     for no, code, title, day, clock, doc_type in db.execute(q).all():
-        found = kinds(title or "")
-        extra = STATEMENT_KINDS.get(doc_type or "")
-        found += (extra,) if extra and extra not in found else ()
+        found = _found(title, doc_type)
         if no in done or not found:
             continue
         at = datetime.fromisoformat(f"{day.isoformat()}T{clock or '00:00:00'}").replace(tzinfo=JST)
@@ -124,8 +135,32 @@ def html_document(db: Session, notice: Notice, found: tuple[str, ...]) -> Docume
     return _document(notice, html_text(gzip.decompress(blob).decode("utf-8", "replace")), HTML_EXTRACTOR, found)
 
 
+def zip_notices(db: Session, done: set[str]) -> Iterator[tuple[Notice, tuple[str, ...]]]:
+    F, D = XbrlFiling, XbrlDocument
+    q = (select(F.doc_id, F.code, F.title, F.submitted_at, F.doc_type, Statement.type_of_document)
+         .outerjoin(Statement, Statement.disclosure_no == func.substr(F.doc_id, -DISCLOSURE_NO))
+         .where(F.source == "tdnet",
+                exists().where(D.filing_id == F.id, D.part == SUMMARY),
+                ~exists().where(D.filing_id == F.id, D.part != SUMMARY))
+         .order_by(F.submitted_at, F.doc_id))
+    for doc_id, code, title, at, doc_type, jq_type in db.execute(q).all():
+        found = _found(title, doc_type, jq_type)
+        if disclosure_no(doc_id) in done or not found:
+            continue
+        yield Notice(doc_id, code, title or "", at.replace(tzinfo=JST), f"xbrl:{doc_id}"), found
+
+
+def zip_document(db: Session, notice: Notice, found: tuple[str, ...]) -> Document:
+    docs = db.scalars(select(XbrlDocument).join(XbrlFiling, XbrlFiling.id == XbrlDocument.filing_id)
+                      .where(XbrlFiling.source == "tdnet", XbrlFiling.doc_id == notice.pdf_id,
+                             XbrlDocument.part == SUMMARY)
+                      .order_by(XbrlDocument.seq))
+    body = "\n".join(prose(load_html(d), whole_tables=True) for d in docs)
+    return _document(notice, body, ZIP_EXTRACTOR, found)
+
+
 def ingested(engine: Engine) -> set[str]:
-    return {disclosure_no(d) for extractor in (EXTRACTOR, HTML_EXTRACTOR)
+    return {disclosure_no(d) for extractor in (EXTRACTOR, HTML_EXTRACTOR, ZIP_EXTRACTOR)
             for d in corpus.extracted(engine, Source.TIMELY, extractor)}
 
 
