@@ -112,6 +112,15 @@ def test_operators_and_functions(formula: str, expected: float):
     ("round(1e16)", 1e16),
     ("round(4503599627370497)", 4503599627370497),
     ("round(-0.2)", 0),
+    ("round(0.49999999999999994)", 0),
+    ("round(-0.49999999999999994)", 0),
+    ("round(1234.5, -1)", 1230),
+    ("round(-1234.5, -1)", -1230),
+    ("round(0.285, 2)", 0.29),
+    ("round(1.5e-7, 7)", 2e-7),
+    ("round(5e-324, 2)", 0),
+    ("round(5e14, -15)", 1e15),
+    ("round(4.9999999999999994e14, -15)", 0),
 ])
 def test_round_sends_halves_away_from_zero_like_excel(formula: str, expected: float):
     assert _scalar(formula) == expected

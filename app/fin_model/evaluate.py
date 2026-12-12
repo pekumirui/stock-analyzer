@@ -9,9 +9,6 @@ from app.fin_model.document import DEFAULT_TOLERANCE
 from app.fin_model.formula import BINARY, VARIADIC, Node
 from app.fin_model.issues import CHECK_FAILED, DIV_ZERO, NOT_FINITE, NULL_FORECAST, Issue, error
 
-_ROUND_NUDGE = 2.0 ** -51
-_ROUND_NUDGE_BELOW = 2.0 ** 40
-_INTEGRAL_FROM = 2.0 ** 52
 _SQRT2 = 1.4142135623730951
 _SQRT1_2 = 0.7071067811865476
 _LN2_HI = 6.93147180369123816490e-01
@@ -118,17 +115,18 @@ def _power(base: float, exponent: float) -> float:
     return _finite(_exp(exponent * _ln(base)), "^")
 
 
+def _shift(value: float, places: int) -> float:
+    mantissa, _, exponent = repr(value).partition("e")
+    return _finite(float(f"{mantissa}e{int(exponent or 0) + places}"), "round")
+
+
 def _round(value: float, digits: int) -> float:
-    scale = 1.0
-    for _ in range(abs(digits)):
-        scale = scale * 10
-    scaled = abs(value) * scale if digits >= 0 else abs(value) / scale
-    _finite(scaled, "round")
-    if scaled < _ROUND_NUDGE_BELOW:
-        scaled = scaled + scaled * _ROUND_NUDGE
-    whole = float(math.floor(scaled + 0.5)) if scaled < _INTEGRAL_FROM else scaled
-    result = whole / scale if digits >= 0 else whole * scale
-    return _finite(-result if value < 0 else result, "round")
+    scaled = _shift(abs(value), digits)
+    whole = float(math.floor(scaled))
+    if scaled - whole >= 0.5:
+        whole = whole + 1.0
+    result = _shift(whole, -digits)
+    return -result if value < 0 and result != 0 else result
 
 
 def _compare(op: str, a: float, b: float) -> float:

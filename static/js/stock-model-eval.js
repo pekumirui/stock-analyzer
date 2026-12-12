@@ -1,7 +1,4 @@
 const MODEL_EVAL_DEFAULT_TOLERANCE = 1;
-const MODEL_EVAL_ROUND_NUDGE = 2 ** -51;
-const MODEL_EVAL_ROUND_NUDGE_BELOW = 2 ** 40;
-const MODEL_EVAL_INTEGRAL_FROM = 2 ** 52;
 const MODEL_EVAL_SQRT2 = 1.4142135623730951;
 const MODEL_EVAL_SQRT1_2 = 0.7071067811865476;
 const MODEL_EVAL_LN2_HI = 6.93147180369123816490e-01;
@@ -79,15 +76,17 @@ function modelEvalPower(base, exponent){
   return modelEvalFinite(modelEvalExp(exponent * modelEvalLn(base)), "^");
 }
 
+function modelEvalShift(value, places){
+  const [mantissa, exponent] = String(value).split("e");
+  return modelEvalFinite(Number(`${mantissa}e${parseInt(exponent || "0", 10) + places}`), "round");
+}
+
 function modelEvalRound(value, digits){
-  let scale = 1;
-  for(let i = 0; i < Math.abs(digits); i++) scale = scale * 10;
-  let scaled = digits >= 0 ? Math.abs(value) * scale : Math.abs(value) / scale;
-  modelEvalFinite(scaled, "round");
-  if(scaled < MODEL_EVAL_ROUND_NUDGE_BELOW) scaled = scaled + scaled * MODEL_EVAL_ROUND_NUDGE;
-  const whole = scaled < MODEL_EVAL_INTEGRAL_FROM ? Math.floor(scaled + 0.5) : scaled;
-  const result = digits >= 0 ? whole / scale : whole * scale;
-  return modelEvalFinite(value < 0 ? -result : result, "round");
+  const scaled = modelEvalShift(Math.abs(value), digits);
+  let whole = Math.floor(scaled);
+  if(scaled - whole >= 0.5) whole = whole + 1;
+  const result = modelEvalShift(whole, -digits);
+  return value < 0 && result !== 0 ? -result : result;
 }
 
 function modelEvalFold(op, args){

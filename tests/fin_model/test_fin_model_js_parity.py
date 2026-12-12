@@ -301,6 +301,28 @@ def test_power_of_any_base_and_exponent_is_the_same_bit_in_python_and_browser():
     assert finite > 2500
 
 
+ROUND_DIGITS = range(-6, 13)
+EXCEL_ROUND = [(2.5, 0, 3), (-2.5, 0, -3), (1.005, 2, 1.01), (2.675, 2, 2.68), (0.49999999999999994, 0, 0), (1234.5, -1, 1230),
+               (-1234.5, -1, -1230), (0.285, 2, 0.29), (1.5e-7, 7, 2e-7)]
+
+
+def test_round_is_the_same_bit_in_python_and_browser_for_any_value_and_digits():
+    rows = [{"id": "x", "isScalar": True, "scalarValue": 0}]
+    rows += [{"id": f"r{i}", "isScalar": True, "formula": f"round(x, {digits})"} for i, digits in enumerate(ROUND_DIGITS)]
+    model = _model(tiny_doc(rows))
+    rng = random.Random(1005)  # nosec B311
+    values = [x for x, _, _ in EXCEL_ROUND] + [5e-324, 1.7976931348623157e308, 2.0 ** 52 + 1, 0.5, 1.5, -0.5]
+    values += [round(rng.uniform(-1e4, 1e4), rng.randint(0, 6)) + rng.choice([0, 0.5, 0.005]) for _ in range(800)]
+    values += [rng.uniform(-1, 1) * 10 ** rng.randint(-12, 18) for _ in range(800)]
+    cases: list[Case] = [(0, {"x": x}) for x in values]
+    browser = _node([model], cases)["results"]
+    for x, theirs in zip(values, browser):
+        assert _python(model, {"x": x}) == theirs, x
+    by_value = dict(zip(values, browser))
+    for x, digits, expected in EXCEL_ROUND:
+        assert by_value[x]["values"][f"r{ROUND_DIGITS.index(digits)}"] == expected, (x, digits)
+
+
 def test_numbers_in_messages_are_written_the_way_the_browser_writes_them():
     rng = random.Random(7)  # nosec B311
     numbers = [0.0, 1.0, -1.0, 1.5, 100.0, 0.1, 0.30000000000000004, 1e21, 1e22, 1.5e21, 123456789012345680000.0, 1e-6, 1e-7,
