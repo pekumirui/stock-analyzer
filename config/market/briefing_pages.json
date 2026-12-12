@@ -1,6 +1,16 @@
 {
   "issuers": [
     {
+      "code": "1420",
+      "name": "サンヨーホームズ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1420/ja/announcement/announcement_7.js"
+    },
+    {
+      "code": "1720",
+      "name": "東急建設",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1720/ja/announcement/announcement_3.js"
+    },
+    {
       "code": "1736",
       "name": "オーテック",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1736/ja/announcement/announcement_7.js"
@@ -16,6 +26,11 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1801/ja/announcement/announcement_2.js"
     },
     {
+      "code": "1802",
+      "name": "大林組",
+      "index_url": "https://ir.obayashi.co.jp/ja/ir.html"
+    },
+    {
       "code": "1828",
       "name": "田辺工業",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1828/ja/announcement/announcement_1.js"
@@ -26,9 +41,79 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1926/ja/announcement/announcement_6.js"
     },
     {
+      "code": "1946",
+      "name": "トーエネック",
+      "index_url": "https://www.toenec.co.jp/ir/report/kessan_info/index.html"
+    },
+    {
+      "code": "1968",
+      "name": "太平電業",
+      "index_url": "https://www.taihei-dengyo.co.jp/ir/news/"
+    },
+    {
+      "code": "1979",
+      "name": "大氣社",
+      "index_url": "https://www.taikisha.co.jp/ir/library/presentation/"
+    },
+    {
+      "code": "1980",
+      "name": "ダイダン",
+      "index_url": "https://www.daidan.co.jp/ir/library/presentation/"
+    },
+    {
+      "code": "208A",
+      "name": "構造計画研究所ホールディングス",
+      "index_url": "https://www.kke-hd.co.jp/ir/library/"
+    },
+    {
+      "code": "2127",
+      "name": "日本Ｍ＆Ａセンターホールディングス",
+      "index_url": "https://www.nihon-ma.co.jp/groups/ir/irnews/"
+    },
+    {
       "code": "2158",
       "name": "ＦＲＯＮＴＥＯ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2158/ja/announcement/announcement_10.js"
+    },
+    {
+      "code": "2207",
+      "name": "ｍｅｉｔｏ",
+      "index_url": "https://www.meito-abc.co.jp/ir/"
+    },
+    {
+      "code": "2226",
+      "name": "湖池屋",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2226/ja/announcement/announcement_4.js"
+    },
+    {
+      "code": "2229",
+      "name": "カルビー",
+      "index_url": "https://www.calbee.co.jp/ir/"
+    },
+    {
+      "code": "2269",
+      "name": "明治ホールディングス",
+      "index_url": "https://www.meiji.com/investor/library/"
+    },
+    {
+      "code": "2317",
+      "name": "システナ",
+      "index_url": "https://www.systena.co.jp/ir/news/"
+    },
+    {
+      "code": "2326",
+      "name": "デジタルアーツ",
+      "index_url": "https://www.daj.jp/ir/news/"
+    },
+    {
+      "code": "2327",
+      "name": "日鉄ソリューションズ",
+      "index_url": "https://www.nssol.nipponsteel.com/ir/report/"
+    },
+    {
+      "code": "2329",
+      "name": "東北新社",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2329/ja/announcement/announcement_9.js"
     },
     {
       "code": "2385",
@@ -51,14 +136,54 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2491/ja/announcement/announcement_1.js"
     },
     {
+      "code": "2498",
+      "name": "オリエンタルコンサルタンツホールディングス",
+      "index_url": "https://www.oriconhd.jp/ir/news/"
+    },
+    {
+      "code": "2533",
+      "name": "オエノンホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2533/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "2708",
+      "name": "久世",
+      "index_url": "https://www.kuze.co.jp/ir/library/briefing-report.html"
+    },
+    {
+      "code": "2749",
+      "name": "ＪＰホールディングス",
+      "index_url": "https://www.jp-holdings.co.jp/ir/financial.html"
+    },
+    {
       "code": "2762",
       "name": "ＳＡＮＫＯ　ＭＡＲＫＥＴＩＮＧ　ＦＯＯＤＳ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2762/ja/announcement/announcement_1.js"
     },
     {
+      "code": "2769",
+      "name": "ヴィレッジヴァンガードコーポレーション",
+      "index_url": "https://www.village-v.co.jp/company/ir/news/"
+    },
+    {
       "code": "2784",
       "name": "アルフレッサ　ホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2784/ja/announcement/announcement_9.js"
+    },
+    {
+      "code": "3036",
+      "name": "アルコニックス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3036/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "3038",
+      "name": "神戸物産",
+      "index_url": "https://www.kobebussan.co.jp/ir/result.php"
+    },
+    {
+      "code": "3067",
+      "name": "東京一番フーズ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3067/ja/announcement/announcement_10.js"
     },
     {
       "code": "3088",
@@ -76,6 +201,11 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3151/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3178",
+      "name": "チムニー",
+      "index_url": "https://www.chimney.co.jp/ir/statement/"
+    },
+    {
       "code": "3196",
       "name": "ホットランドホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3196/ja/announcement/announcement_7.js"
@@ -84,6 +214,11 @@
       "code": "3291",
       "name": "飯田グループホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3291/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "3295",
+      "name": "ヒューリックリート投資法人",
+      "index_url": "https://www.hulic-reit.co.jp/ja/ir/library.html"
     },
     {
       "code": "3352",
@@ -96,6 +231,11 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3401/ja/announcement/announcement_3.js"
     },
     {
+      "code": "3421",
+      "name": "稲葉製作所",
+      "index_url": "https://www.inaba-ss.co.jp/ir/siryou/"
+    },
+    {
       "code": "3475",
       "name": "グッドコムアセット",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3475/ja/announcement/announcement_1.js"
@@ -104,6 +244,11 @@
       "code": "3484",
       "name": "イノベーションホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3484/ja/announcement/announcement_5.js"
+    },
+    {
+      "code": "3537",
+      "name": "昭栄薬品",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3537/ja/announcement/announcement_1.js"
     },
     {
       "code": "3543",
@@ -121,6 +266,11 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3607/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3635",
+      "name": "コーエーテクモホールディングス",
+      "index_url": "https://www.koeitecmo.co.jp/ir/ir-news/"
+    },
+    {
       "code": "3640",
       "name": "電算",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3640/ja/announcement/announcement_1.js"
@@ -131,9 +281,19 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3641/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3656",
+      "name": "ＫＬａｂ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3656/ja/announcement/announcement_1.js"
+    },
+    {
       "code": "3765",
       "name": "ガンホー・オンライン・エンターテイメント",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3765/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "3771",
+      "name": "システムリサーチ",
+      "index_url": "https://www.sr-net.co.jp/ir/library/?id=ir-library-en"
     },
     {
       "code": "3791",
@@ -144,6 +304,16 @@
       "code": "3816",
       "name": "大和コンピューター",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3816/ja/announcement/announcement_9.js"
+    },
+    {
+      "code": "3840",
+      "name": "ヴィクトン",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3840/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "3880",
+      "name": "大王製紙",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3880/ja/announcement/announcement_4.js"
     },
     {
       "code": "3891",
@@ -161,9 +331,19 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4041/ja/announcement/announcement_1.js"
     },
     {
+      "code": "4057",
+      "name": "インターファクトリー",
+      "index_url": "https://ir.interfactory.co.jp/ja/ir/news.html"
+    },
+    {
       "code": "4063",
       "name": "信越化学工業",
       "index_url": "https://www.shinetsu.co.jp/jp/ir/ir-data/ir-briefing/"
+    },
+    {
+      "code": "4114",
+      "name": "日本触媒",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4114/ja/announcement/announcement_2.js"
     },
     {
       "code": "4189",
@@ -176,10 +356,30 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4212/ja/announcement/announcement_2.js"
     },
     {
+      "code": "4307",
+      "name": "野村総合研究所",
+      "index_url": "https://ir.nri.com/jp/ir.html"
+    },
+    {
+      "code": "4320",
+      "name": "ＣＥホールディングス",
+      "index_url": "https://www.ce-hd.co.jp/ir/irnews/"
+    },
+    {
+      "code": "4334",
+      "name": "ユークス",
+      "index_url": "https://www.yukes.co.jp/ir/release/"
+    },
+    {
       "code": "4502",
       "name": "武田薬品工業",
       "index_url": "https://www.takeda.com/jp/investors/financial-results/quarterly-results/",
       "link_re": "^プレゼンテーション$"
+    },
+    {
+      "code": "4526",
+      "name": "理研ビタミン",
+      "index_url": "https://www.rikenvitamin.jp/corporate/ir/topics/"
     },
     {
       "code": "4534",
@@ -192,9 +392,29 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4574/ja/announcement/announcement_1.js"
     },
     {
+      "code": "4620",
+      "name": "藤倉化成",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4620/ja/announcement/announcement_10.js"
+    },
+    {
+      "code": "4732",
+      "name": "ユー・エス・エス",
+      "index_url": "https://www.ussnet.co.jp/ir/library/fr/index.html"
+    },
+    {
       "code": "4733",
       "name": "オービックビジネスコンサルタント",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4733/ja/announcement/announcement_6.js"
+    },
+    {
+      "code": "4752",
+      "name": "昭和システムエンジニアリング",
+      "index_url": "https://www.showa-sys-eng.co.jp/ir_info.html"
+    },
+    {
+      "code": "4755",
+      "name": "楽天グループ",
+      "index_url": "https://corp.rakuten.co.jp/investors/documents/results/"
     },
     {
       "code": "4901",
@@ -202,14 +422,44 @@
       "index_url": "https://ir.fujifilm.com/ja/investors/ir-materials/earnings-presentations.html"
     },
     {
+      "code": "4918",
+      "name": "アイビー化粧品",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4918/ja/announcement/announcement_7.js"
+    },
+    {
       "code": "4920",
       "name": "日本色材工業研究所",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4920/ja/announcement/announcement_3.js"
     },
     {
+      "code": "4958",
+      "name": "長谷川香料",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4958/ja/announcement/announcement_7.js"
+    },
+    {
+      "code": "4967",
+      "name": "小林製薬",
+      "index_url": "https://www.kobayashi.co.jp/ir/report/explain/"
+    },
+    {
+      "code": "4970",
+      "name": "東洋合成工業",
+      "index_url": "https://www.toyogosei.co.jp/ir/news.html"
+    },
+    {
       "code": "4980",
       "name": "デクセリアルズ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4980/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "5011",
+      "name": "ニチレキグループ",
+      "index_url": "https://www.nichireki.co.jp/ir-news/"
+    },
+    {
+      "code": "5021",
+      "name": "コスモエネルギーホールディングス",
+      "index_url": "https://www.cosmo-energy.co.jp/ja/ir/news.html"
     },
     {
       "code": "505A",
@@ -222,14 +472,87 @@
       "index_url": "https://www.bridgestone.co.jp/ir/library/result/"
     },
     {
+      "code": "5110",
+      "name": "住友ゴム工業",
+      "index_url": "https://www.srigroup.co.jp/ir/"
+    },
+    {
+      "code": "5185",
+      "name": "フコク",
+      "index_url": "https://www.fukoku-rubber.co.jp/ir/library.html"
+    },
+    {
+      "code": "5192",
+      "name": "三ツ星ベルト",
+      "index_url": "https://www.mitsuboshi.com/stockholder/ir-news/"
+    },
+    {
+      "code": "5262",
+      "name": "日本ヒューム",
+      "index_url": "https://www.nipponhume.co.jp/ir/"
+    },
+    {
+      "code": "5333",
+      "name": "ＮＧＫ",
+      "index_url": [
+        "https://www.ngk.co.jp/ir/library/graph/",
+        "https://www.ngk.co.jp/ir/"
+      ]
+    },
+    {
+      "code": "5344",
+      "name": "ＭＡＲＵＷＡ",
+      "index_url": "https://www.maruwa-g.com/ir/news.html"
+    },
+    {
+      "code": "5381",
+      "name": "マイポックス",
+      "index_url": "https://www.mipox.co.jp/ir/press-release/"
+    },
+    {
+      "code": "5423",
+      "name": "東京製鐵",
+      "index_url": "https://www.tokyosteel.co.jp/ir/disclosures/"
+    },
+    {
       "code": "5480",
       "name": "日本冶金工業",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/5480/ja/announcement/announcement_3.js"
     },
     {
+      "code": "5832",
+      "name": "ちゅうぎんフィナンシャルグループ",
+      "index_url": "https://www.chugin-fg.co.jp/stockholder/ir_kikan/"
+    },
+    {
+      "code": "5911",
+      "name": "横河ブリッジホールディングス",
+      "index_url": "https://www.ybhd.co.jp/ir/results-briefing/"
+    },
+    {
+      "code": "5970",
+      "name": "ジーテクト",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/5970/ja/announcement/announcement_12.js"
+    },
+    {
+      "code": "6074",
+      "name": "ジェイエスエス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6074/ja/announcement/announcement_10.js"
+    },
+    {
       "code": "6098",
       "name": "リクルートホールディングス",
       "index_url": "https://recruit-holdings.com/ja/ir/financials/"
+    },
+    {
+      "code": "6125",
+      "name": "岡本工作機械製作所",
+      "index_url": "https://www.okamoto.co.jp/ir/results/"
+    },
+    {
+      "code": "6146",
+      "name": "ディスコ",
+      "index_url": "https://www.disco.co.jp/jp/ir/"
     },
     {
       "code": "6157",
@@ -238,14 +561,39 @@
       "link_re": "^説明会資料$|決算概要$"
     },
     {
+      "code": "6176",
+      "name": "ブランジスタ",
+      "index_url": "https://www.brangista.com/ir/presentation-materials.html"
+    },
+    {
       "code": "6239",
       "name": "ナガオカ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6239/ja/announcement/announcement_1.js"
     },
     {
+      "code": "6254",
+      "name": "野村マイクロ・サイエンス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6254/ja/announcement/announcement_11.js"
+    },
+    {
+      "code": "6315",
+      "name": "ＴＯＷＡ",
+      "index_url": "https://www.towajapan.co.jp/jp/news/?genre=ir"
+    },
+    {
+      "code": "6326",
+      "name": "クボタ",
+      "index_url": "https://www.kubota.co.jp/ir/index.html"
+    },
+    {
       "code": "6367",
       "name": "ダイキン工業",
       "index_url": "https://www.daikin.co.jp/investor/library/results_materials"
+    },
+    {
+      "code": "6369",
+      "name": "トーヨーカネツ",
+      "index_url": "https://www.toyokanetsu.co.jp/ir/presentation.html"
     },
     {
       "code": "6376",
@@ -267,9 +615,29 @@
       "ignore_cover": true
     },
     {
+      "code": "6407",
+      "name": "ＣＫＤ",
+      "index_url": "https://www.ckd.co.jp/ir/newsrelease/"
+    },
+    {
+      "code": "6418",
+      "name": "日本金銭機械",
+      "index_url": "https://www.jcm-hq.co.jp/ja/ir/news.html"
+    },
+    {
       "code": "6425",
       "name": "ユニバーサルエンターテインメント",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6425/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "6440",
+      "name": "ＪＵＫＩ",
+      "index_url": "https://www.juki.co.jp/news/ir/"
+    },
+    {
+      "code": "6473",
+      "name": "ジェイテクト",
+      "index_url": "https://www.jtekt.co.jp/ir/settlement.html"
     },
     {
       "code": "6490",
@@ -283,6 +651,11 @@
       "link_re": "^プレゼンテーション:.*決算"
     },
     {
+      "code": "6504",
+      "name": "富士電機",
+      "index_url": "https://www.fujielectric.co.jp/ir/stock/detail/index19.html"
+    },
+    {
       "code": "6547",
       "name": "グリーンズ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6547/ja/announcement/announcement_1.js"
@@ -291,6 +664,16 @@
       "code": "6619",
       "name": "ダブル・スコープ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6619/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "6626",
+      "name": "ＳＥＭＩＴＥＣ",
+      "index_url": "https://www.semitec.co.jp/ir/library4/"
+    },
+    {
+      "code": "6658",
+      "name": "シライ電子工業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6658/ja/announcement/announcement_1.js"
     },
     {
       "code": "6701",
@@ -313,9 +696,24 @@
       "index_url": "https://holdings.panasonic/jp/corporate/investors/release.html"
     },
     {
+      "code": "6757",
+      "name": "ＯＳＧコーポレーション",
+      "index_url": "https://www.osg-nandemonet.co.jp/ir/library.html"
+    },
+    {
       "code": "6762",
       "name": "ＴＤＫ",
       "index_url": "https://www.tdk.com/ja/ir/ir_library/financial/index.html"
+    },
+    {
+      "code": "6779",
+      "name": "日本電波工業",
+      "index_url": "https://www.ndk.com/jp/news/ir/"
+    },
+    {
+      "code": "6804",
+      "name": "ホシデン",
+      "index_url": "https://www.hosiden.com/ir/other.html"
     },
     {
       "code": "6810",
@@ -323,9 +721,29 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6810/ja/announcement/announcement_8.js"
     },
     {
+      "code": "6840",
+      "name": "ＡＫＩＢＡホールディングス",
+      "index_url": "https://www.akiba-holdings.co.jp/ir/news/"
+    },
+    {
+      "code": "6859",
+      "name": "エスペック",
+      "index_url": "https://www.espec.co.jp/ir/event/presentation.html"
+    },
+    {
       "code": "6861",
       "name": "キーエンス",
       "index_url": "https://www.keyence.co.jp/investor/library/results.jsp"
+    },
+    {
+      "code": "6904",
+      "name": "原田工業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6904/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "6907",
+      "name": "ジオマテック",
+      "index_url": "https://www.geomatec.co.jp/ir/news/"
     },
     {
       "code": "6919",
@@ -338,9 +756,24 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6920/ja/announcement/announcement_1.js"
     },
     {
+      "code": "6925",
+      "name": "ウシオ電機",
+      "index_url": "https://www.ushio.co.jp/jp/ir/library/"
+    },
+    {
       "code": "6932",
       "name": "遠藤照明",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6932/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "6963",
+      "name": "ローム",
+      "index_url": "https://www.rohm.co.jp/ir/library/materials-for-financial-results-briefing"
+    },
+    {
+      "code": "6965",
+      "name": "浜松ホトニクス",
+      "index_url": "https://www.hamamatsu.com/jp/ja/news/investor-relations.html"
     },
     {
       "code": "7081",
@@ -348,15 +781,40 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7081/ja/announcement/announcement_1.js"
     },
     {
+      "code": "7189",
+      "name": "西日本フィナンシャルホールディングス",
+      "index_url": "https://www.nnfh.co.jp/shareholder/ir/presentation.html"
+    },
+    {
       "code": "7198",
       "name": "ＳＢＩアルヒ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7198/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7208",
+      "name": "カネミツ",
+      "index_url": "https://kanemitsu.co.jp/ir/ir-library/"
+    },
+    {
+      "code": "7226",
+      "name": "極東開発工業",
+      "index_url": "https://www.kyokuto.com/ir/setsumei.html"
     },
     {
       "code": "7240",
       "name": "ＮＯＫ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7240/ja/announcement/announcement_10.js",
       "link_re": "^決算補足情報$"
+    },
+    {
+      "code": "7247",
+      "name": "ミクニ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7247/ja/announcement/announcement_4.js"
+    },
+    {
+      "code": "7259",
+      "name": "アイシン",
+      "index_url": "https://www.aisin.com/jp/investors/settlement/"
     },
     {
       "code": "7267",
@@ -368,6 +826,11 @@
       "name": "スズキ",
       "index_url": "https://www.suzuki.co.jp/ir/library/financialaffairs/",
       "link_re": "決算説明会$"
+    },
+    {
+      "code": "7272",
+      "name": "ヤマハ発動機",
+      "index_url": "https://global.yamaha-motor.com/jp/ir/library/report/"
     },
     {
       "code": "7282",
@@ -385,6 +848,21 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7314/ja/announcement/announcement_8.js"
     },
     {
+      "code": "7350",
+      "name": "おきなわフィナンシャルグループ",
+      "index_url": "https://www.okinawafg.co.jp/shareholder_investor/financial_results/"
+    },
+    {
+      "code": "7380",
+      "name": "十六フィナンシャルグループ",
+      "index_url": "https://www.16fg.co.jp/ir/presentation/"
+    },
+    {
+      "code": "7389",
+      "name": "あいちフィナンシャルグループ",
+      "index_url": "https://www.aichi-fg.co.jp/ir/financialreport/analyst/"
+    },
+    {
       "code": "7453",
       "name": "良品計画",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7453/ja/announcement/announcement_1.js"
@@ -400,9 +878,39 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7508/ja/announcement/announcement_2.js"
     },
     {
+      "code": "7522",
+      "name": "ワタミ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7522/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7550",
+      "name": "ゼンショーホールディングス",
+      "index_url": "https://www.zensho.co.jp/jp/ir/"
+    },
+    {
+      "code": "7630",
+      "name": "壱番屋",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7630/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7677",
+      "name": "ヤシマキザイ",
+      "index_url": "https://www.yashima-co.co.jp/ja/ir.html"
+    },
+    {
+      "code": "7701",
+      "name": "島津製作所",
+      "index_url": "https://www.shimadzu.co.jp/ir/library/finance.html"
+    },
+    {
       "code": "7716",
       "name": "ナカニシ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7716/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "7729",
+      "name": "東京精密",
+      "index_url": "https://www.accretech.com/jp/ir/news.html"
     },
     {
       "code": "7751",
@@ -410,9 +918,19 @@
       "index_url": "https://global.canon/ja/ir/library/results.html"
     },
     {
+      "code": "7762",
+      "name": "シチズン時計",
+      "index_url": "https://www.citizen.co.jp/ir/news"
+    },
+    {
       "code": "7776",
       "name": "セルシード",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7776/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7781",
+      "name": "平山ホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7781/ja/announcement/announcement_9.js"
     },
     {
       "code": "7807",
@@ -435,6 +953,11 @@
       "index_url": "https://www.bandainamco.co.jp/ir/library/financialstatements.html"
     },
     {
+      "code": "7846",
+      "name": "パイロットコーポレーション",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7846/ja/announcement/announcement_12.js"
+    },
+    {
       "code": "7867",
       "name": "タカラトミー",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7867/ja/announcement/announcement_1.js"
@@ -443,6 +966,36 @@
       "code": "7911",
       "name": "ＴＯＰＰＡＮホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7911/ja/announcement/announcement_8.js"
+    },
+    {
+      "code": "7915",
+      "name": "ＮＩＳＳＨＡ",
+      "index_url": "https://www.nissha.com/ir/library/results.html"
+    },
+    {
+      "code": "7955",
+      "name": "クリナップ",
+      "index_url": "https://cleanup.jp/ir/results.shtml"
+    },
+    {
+      "code": "7970",
+      "name": "信越ポリマー",
+      "index_url": "https://www.shinpoly.co.jp/ja/ir/release.html"
+    },
+    {
+      "code": "7974",
+      "name": "任天堂",
+      "index_url": "https://www.nintendo.co.jp/ir/index.html"
+    },
+    {
+      "code": "7976",
+      "name": "三菱鉛筆",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7976/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7980",
+      "name": "重松製作所",
+      "index_url": "https://www.sts-japan.com/ir/ir_info/"
     },
     {
       "code": "7983",
@@ -464,6 +1017,11 @@
       "name": "丸紅",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8002/ja/announcement/announcement_2.js",
       "link_re": "IR資料|^質疑応答$"
+    },
+    {
+      "code": "8013",
+      "name": "ナイガイ",
+      "index_url": "https://www.naigai.co.jp/corp/irrelease/list00000000.html"
     },
     {
       "code": "8015",
@@ -500,6 +1058,21 @@
       "index_url": "https://www.mitsubishicorp.com/jp/ja/ir/library/earnings/"
     },
     {
+      "code": "8084",
+      "name": "ＲＹＯＤＥＮ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8084/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "8097",
+      "name": "三愛オブリ",
+      "index_url": "https://www.san-ai-obbli.com/ir/result/"
+    },
+    {
+      "code": "8098",
+      "name": "稲畑産業",
+      "index_url": "https://www.inabata.co.jp/investor/library/presentation/"
+    },
+    {
       "code": "8111",
       "name": "ゴールドウイン",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8111/ja/announcement/announcement_3.js"
@@ -520,9 +1093,24 @@
       "index_url": "https://www.smtg.jp/investors/report/fs"
     },
     {
+      "code": "8354",
+      "name": "ふくおかフィナンシャルグループ",
+      "index_url": "https://www.fukuoka-fg.com/investor/library/"
+    },
+    {
       "code": "8424",
       "name": "芙蓉総合リース",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8424/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "8541",
+      "name": "愛媛銀行",
+      "index_url": "https://www.himegin.co.jp/stockholder/library/results_briefing.html"
+    },
+    {
+      "code": "8551",
+      "name": "北日本銀行",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8551/ja/announcement/announcement_1.js"
     },
     {
       "code": "8585",
@@ -540,9 +1128,29 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8595/ja/announcement/announcement_1.js"
     },
     {
+      "code": "8613",
+      "name": "丸三証券",
+      "index_url": "https://www.marusan-sec.co.jp/ir/kessan/"
+    },
+    {
+      "code": "8622",
+      "name": "水戸証券",
+      "index_url": "https://www.mito.co.jp/corporate/ir/data/"
+    },
+    {
       "code": "8630",
       "name": "ＳＯＭＰＯホールディングス",
       "index_url": "https://www.sompo-hd.com/ir/data/session/"
+    },
+    {
+      "code": "8707",
+      "name": "岩井コスモホールディングス",
+      "index_url": "https://www.iwaicosmo-hd.jp/ir/descrip.html"
+    },
+    {
+      "code": "8737",
+      "name": "あかつき本社",
+      "index_url": "https://www.akatsuki-fg.com/ir/tanshin/"
     },
     {
       "code": "8766",
@@ -555,9 +1163,24 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8772/ja/announcement/announcement_4.js"
     },
     {
+      "code": "8789",
+      "name": "フィンテック　グローバル",
+      "index_url": "https://www.fgi.co.jp/ir/library/releases/"
+    },
+    {
       "code": "8881",
       "name": "日神グループホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8881/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "8999",
+      "name": "グランディハウス",
+      "index_url": "https://www.grandy.co.jp/ir/news"
+    },
+    {
+      "code": "9010",
+      "name": "富士急行",
+      "index_url": "https://www.fujikyu.co.jp/soumu/investors/ir.html"
     },
     {
       "code": "9025",
@@ -570,6 +1193,11 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9036/ja/announcement/announcement_2.js"
     },
     {
+      "code": "9110",
+      "name": "ＮＳユナイテッド海運",
+      "index_url": "https://www.nsuship.co.jp/ja/ir/ir-news.html"
+    },
+    {
       "code": "9202",
       "name": "ＡＮＡホールディングス",
       "index_url": "https://www.ana.co.jp/group/investors/irdata/supplement/",
@@ -579,6 +1207,11 @@
       "code": "9206",
       "name": "スターフライヤー",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9206/ja/announcement/announcement_10.js"
+    },
+    {
+      "code": "9274",
+      "name": "ＫＰＰグループホールディングス",
+      "index_url": "https://www.kpp-gr.com/ja/news/irnews.html"
     },
     {
       "code": "9325",
@@ -596,9 +1229,44 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9368/ja/announcement/announcement_1.js"
     },
     {
+      "code": "9381",
+      "name": "エーアイテイー",
+      "index_url": "https://www.ait-jp.com/ir/library/"
+    },
+    {
+      "code": "9428",
+      "name": "クロップス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9428/ja/announcement/announcement_8.js"
+    },
+    {
+      "code": "9436",
+      "name": "沖縄セルラー電話",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9436/ja/announcement/announcement_11.js"
+    },
+    {
       "code": "9468",
       "name": "ＫＡＤＯＫＡＷＡ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9468/ja/announcement/announcement_8.js"
+    },
+    {
+      "code": "9470",
+      "name": "学研ホールディングス",
+      "index_url": "https://www.gakken.co.jp/ja/ir/news.html"
+    },
+    {
+      "code": "9503",
+      "name": "関西電力",
+      "index_url": "https://www.kepco.co.jp/ir/index.html"
+    },
+    {
+      "code": "9509",
+      "name": "北海道電力",
+      "index_url": "https://www.hepco.co.jp/corporate/ir/ir.html"
+    },
+    {
+      "code": "9531",
+      "name": "東京瓦斯",
+      "index_url": "https://www.tokyo-gas.co.jp/IR/library/document_j.html"
     },
     {
       "code": "9629",
@@ -606,9 +1274,44 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9629/ja/announcement/announcement_1.js"
     },
     {
+      "code": "9639",
+      "name": "三協フロンテア",
+      "index_url": "https://www.sankyofrontier.com/ir/material/results-briefing.html"
+    },
+    {
+      "code": "9706",
+      "name": "日本空港ビルデング",
+      "index_url": "https://www.tokyo-airport-bldg.co.jp/ir/library/"
+    },
+    {
+      "code": "9735",
+      "name": "セコム",
+      "index_url": "https://www.secom.co.jp/corporate/ir/"
+    },
+    {
+      "code": "9742",
+      "name": "アイネス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9742/ja/announcement/announcement_5.js"
+    },
+    {
       "code": "9755",
       "name": "応用地質",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9755/ja/announcement/announcement_4.js"
+    },
+    {
+      "code": "9790",
+      "name": "福井コンピュータホールディングス",
+      "index_url": "https://hd.fukuicompu.co.jp/ir/accounts.html"
+    },
+    {
+      "code": "9799",
+      "name": "旭情報サービス",
+      "index_url": "https://www.aiskk.co.jp/ir/news.html"
+    },
+    {
+      "code": "9869",
+      "name": "加藤産業",
+      "index_url": "https://www.katosangyo.co.jp/irinfo/library/"
     },
     {
       "code": "9880",
@@ -619,6 +1322,11 @@
       "code": "9904",
       "name": "ベリテ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9904/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "9913",
+      "name": "日邦産業",
+      "index_url": "https://www.nip.co.jp/news/irlist.html"
     },
     {
       "code": "9983",
@@ -638,6 +1346,16 @@
       "code": "9987",
       "name": "スズケン",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9987/ja/announcement/announcement_10.js"
+    },
+    {
+      "code": "9990",
+      "name": "サックスバー　ホールディングス",
+      "index_url": "https://www.sacs-bar.co.jp/ir/library/"
+    },
+    {
+      "code": "9993",
+      "name": "ヤマザワ",
+      "index_url": "https://yamazawa.co.jp/ir/ir-report/"
     }
   ]
 }
