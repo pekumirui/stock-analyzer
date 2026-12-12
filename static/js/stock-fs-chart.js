@@ -20,6 +20,7 @@ const FSC_SERIES = {
   cash_end: {name: "現金・現金同等物", color: "#5b7fc4"},
   free_cf: {name: "フリーCF", legend: "フリーCF（営業CF＋投資CF）", color: "#e53935"},
 };
+const FSC_PLAIN = {yen: "円", num: ""};
 const FSC_PL_LINES = ["gross_profit", "operating_income", "ordinary_income", "net_income"];
 const fscEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
@@ -146,6 +147,7 @@ function fscStackRange(m, on){
 function fsChartFmt(v, unit){
   if(v == null) return "–";
   if(unit === "pct") return `${v.toFixed(1)}%`;
+  if(unit in FSC_PLAIN) return `${fscNum(v, 2)}${FSC_PLAIN[unit] && ` ${FSC_PLAIN[unit]}`}`;
   return `${Math.round(v / 1e6).toLocaleString("ja-JP")} 百万円`;
 }
 
@@ -153,6 +155,7 @@ const fscNum = (x, dec) => Number(x.toFixed(dec)).toLocaleString("ja-JP", {maxim
 
 function fscTick(v, unit, step){
   if(unit === "pct") return `${fscNum(v, step < 1 ? 1 : 0)}%`;
+  if(unit in FSC_PLAIN) return `${fscNum(v, step < 1 ? 1 : 0)}${FSC_PLAIN[unit]}`;
   const m = v / 1e6, a = Math.abs(m), sa = step / 1e6;
   if(a >= 1e6 || sa >= 1e6) return `${fscNum(m / 1e6, sa >= 1e6 ? 0 : 1)}兆`;
   if(a >= 100 || sa >= 100) return `${fscNum(m / 100, sa >= 100 ? 0 : 1)}億`;
@@ -173,6 +176,7 @@ function fsChartSvg(m, width, off = new Set()){
   const yOf = (ax, v) => T + plotH * (ax.max - v) / (ax.max - ax.min);
   const xOf = i => L + slot * (i + 0.5);
   let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">`;
+  if(m.shadeFrom != null) svg += `<rect class="fsc-shade" x="${(L + slot * m.shadeFrom).toFixed(1)}" y="${T}" width="${(slot * (n - m.shadeFrom)).toFixed(1)}" height="${plotH}" fill="#5b7fc4" fill-opacity=".06"/>`;
   for(let t = 0; t <= la.n; t++){
     const v = la.min + la.step * t, y = yOf(la, v).toFixed(1);
     svg += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="${v === 0 ? "#9aa4ae" : "#e8ecf0"}"/>`;

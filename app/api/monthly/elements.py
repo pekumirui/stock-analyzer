@@ -12,7 +12,7 @@ from ._common import (
     ApiError, _canonical_element, _element_unit, _ensure_element, _get_element, _get_table,
     _ingest_error, _lookup_element, _parse_code, _parse_element, _parse_month, _parse_unit,
     _parse_value, _parse_year, _require_object, _require_stock, _upsert_value,
-    forbid_proxied_monthly_write, publication_from_body, stamp_new_months,
+    forbid_proxied_write, publication_from_body, stamp_new_months,
 )
 from ..shape import Shape, one_of
 
@@ -47,7 +47,7 @@ class MonthlyValuesUpdated(Shape):
 @router.post("/tables/{code}/{year}/elements", response_model=MonthlyElementPost, response_model_exclude_unset=True)
 def post_element(code: str, year: str, response: Response,
                  payload: dict | None = Body(None), db: Session = Depends(get_session),
-                 _: None = Depends(forbid_proxied_monthly_write)):
+                 _: None = Depends(forbid_proxied_write)):
     code = _parse_code(code)
     year_i = _parse_year(year)
     body = _require_object(payload)
@@ -85,7 +85,7 @@ def post_element(code: str, year: str, response: Response,
 @router.put("/tables/{code}/{year}/elements", response_model=MonthlyElementPut, response_model_exclude_unset=True)
 def put_element(code: str, year: str, payload: dict | None = Body(None),
                 db: Session = Depends(get_session),
-                _: None = Depends(forbid_proxied_monthly_write)):
+                _: None = Depends(forbid_proxied_write)):
     """既存行の unit だけ変える。値の再送は不要。新規作成はしない。"""
     code = _parse_code(code)
     year_i = _parse_year(year)
@@ -124,7 +124,7 @@ def put_element(code: str, year: str, payload: dict | None = Body(None),
 @router.delete("/tables/{code}/{year}/elements", response_model=MonthlyElementDeleted, response_model_exclude_unset=True)
 def delete_element(code: str, year: str, payload: dict | None = Body(None),
                    db: Session = Depends(get_session),
-                   _: None = Depends(forbid_proxied_monthly_write)):
+                   _: None = Depends(forbid_proxied_write)):
     """空の行だけ消す。値が残っていれば 409。表は残す。"""
     code = _parse_code(code)
     year_i = _parse_year(year)
@@ -151,7 +151,7 @@ def delete_element(code: str, year: str, payload: dict | None = Body(None),
 @router.put("/tables/{code}/{year}/values", response_model=MonthlyValuesUpdated, response_model_exclude_unset=True)
 def put_value(code: str, year: str, payload: dict | None = Body(None),
               db: Session = Depends(get_session),
-              _: None = Depends(forbid_proxied_monthly_write)):
+              _: None = Depends(forbid_proxied_write)):
     code = _parse_code(code)
     year_i = _parse_year(year)
     body = _require_object(payload)
@@ -179,7 +179,7 @@ def put_value(code: str, year: str, payload: dict | None = Body(None),
 @router.put("/tables/{code}/{year}/values/batch", response_model=MonthlyValuesUpdated, response_model_exclude_unset=True)
 def put_values_batch(code: str, year: str, payload: dict | None = Body(None),
                      db: Session = Depends(get_session),
-                     _: None = Depends(forbid_proxied_monthly_write)):
+                     _: None = Depends(forbid_proxied_write)):
     code = _parse_code(code)
     year_i = _parse_year(year)
     body = _require_object(payload)

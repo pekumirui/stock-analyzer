@@ -773,6 +773,16 @@
    "calls": []
   },
   {
+   "name": "GET /api/models",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fin_models": "R",
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/pts",
    "kind": "api",
    "domain": "market",
@@ -943,6 +953,15 @@
    "calls": []
   },
   {
+   "name": "GET /api/stock/{code}/model",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fin_models": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stock/{code}/overview",
    "kind": "api",
    "domain": "market",
@@ -1070,6 +1089,15 @@
    "calls": []
   },
   {
+   "name": "PATCH /api/stock/{code}/model",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fin_models": "W"
+   },
+   "calls": []
+  },
+  {
    "name": "POST /api/v1/tables/{code}/ingest",
    "kind": "api",
    "domain": "monthly",
@@ -1094,6 +1122,15 @@
     "monthly_elements": "W",
     "monthly_tables": "W",
     "stocks": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "PUT /api/stock/{code}/model",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fin_models": "W"
    },
    "calls": []
   },

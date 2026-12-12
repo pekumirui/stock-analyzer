@@ -71,6 +71,7 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("monthly_values", ByCode()),
     ("monthly_element_sources", ByCode()),
     ("monthly_publications", ByCode()),
+    ("fin_models", ByCode()),
     ("briefing_documents", ByCode()),
     ("briefing_irbank_scans", ByCode()),
     ("edinet_documents", ByCode()),

@@ -1,6 +1,6 @@
 # 銘柄
 
-銘柄 shows one issuer under a common header, over six folder tabs: 概要, 株価 (see `chart.md`), 業績詳細, 事業別, ニュース and 株主. Spec is `docs/screen/stock.md`. Screens, APIs and params are in `docs/screen/gen/stock.md`. Code is `static/js/stock.js` and the `stock-*.js` files beside it.
+銘柄 shows one issuer under a common header, over seven folder tabs: 概要, 株価 (see `chart.md`), 業績詳細, 事業別, ニュース, 株主 and モデル. Spec is `docs/screen/stock.md`. Screens, APIs and params are in `docs/screen/gen/stock.md`. Code is `static/js/stock.js` and the `stock-*.js` files beside it.
 
 ## Driving it with verify-stock-analyzer
 
@@ -15,6 +15,7 @@ Preconditions:
 - **Way in.** There is no nav button. Use `#sym-btn` → `#sym-q` → Enter, or the hash `#stock/CODE/SUB`. A deck opens from a `#st-news tr.go[data-open=deck]` row as `#stock/CODE/decks/KEY`, keeps ニュース highlighted, and `#st-deck-back` returns to ニュース.
 - **事業別 › 地域.** Switch with `#st-seg-kind [data-segkind=regions]`, which calls `/api/stock/{code}/regions`.
 - **Data spot-check.** On the default slice, 99830 26.08 通期 事業別 shows 国内ユニクロ事業 売上 1,084,843 and 利益 196,652. 地域 shows 日本 1,426,468, 合計 3,963,389 and 海外比率 64.0%.
+- **モデル (KAB-802).** `#stock/CODE/model` reads `/api/stock/{code}/model`, and `/api/models` when the code has no model. A slice has no models. On a DB copy this run owns, save one through the loopback write: `curl -X PUT http://127.0.0.1:$VERIFY_PORT/api/stock/6920/model -H 'content-type: application/json' -d "{\"doc\": $(cat tests/fin_model/lasertec_6920.json)}"`. With that sample the 理論株価 card shows 23,318 円 and 検証 shows チェック OK. Moving `#st-sub-model input[type=range]` changes the cards without any request. A request with `X-Forwarded-For` gets 403, so the write only works straight to uvicorn.
 - **Zoom and fit (KAB-175).** At 1400×1000 on a fresh reload of a news detail, the iframe `style.width` equals `#st-doc.clientWidth`, and `#st-doc.scrollWidth` equals its `clientWidth` (nothing clipped). At 390px, 幅に合わせる scales the iframe down to the width of `#st-doc`.
 
 ## Gotchas

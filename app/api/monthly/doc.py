@@ -16,7 +16,7 @@ from ...monthly.tree import MONTHLY_TREES, assign_tree_rows
 from ..shape import Shape, one_of
 from ._common import (
     ApiError, _element_unit, _get_element, _get_table, _parse_code, _parse_value, _parse_year,
-    _require_object, _require_stock, _upsert_value, forbid_proxied_monthly_write,
+    _require_object, _require_stock, _upsert_value, forbid_proxied_write,
     publication_from_body, stamp_new_months,
 )
 from .tables import table_year_payload
@@ -282,7 +282,7 @@ def _doc_apply(db: Session, code: str, year_i: int, plan: dict, pub) -> None:
 @router.put("/tables/{code}/{year}/doc", response_model=MonthlyDocPut, response_model_exclude_unset=True)
 def put_table_doc(code: str, year: str, payload: dict | None = Body(None),
                   db: Session = Depends(get_session),
-                  _: None = Depends(forbid_proxied_monthly_write)):
+                  _: None = Depends(forbid_proxied_write)):
     """GET /doc を直して丸ごと返す。行名はそのまま使う（正規化・エイリアスを掛けない）。
 
     was で改名、文書に無い行は削除、was の無い新しい名前は作成。values を省いた行は値をそのまま残す。

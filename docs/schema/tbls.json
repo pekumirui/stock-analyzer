@@ -2540,6 +2540,76 @@
    ]
   },
   {
+   "name": "fin_models",
+   "type": "table",
+   "comment": "AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、行を書き換えない・消さない\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる"
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "銘柄ごとに 1 から増える版"
+    },
+    {
+     "name": "doc_json",
+     "type": "TEXT",
+     "nullable": false,
+     "default": null,
+     "comment": "検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る"
+    },
+    {
+     "name": "doc_hash",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null,
+     "comment": "doc_json の SHA-256。最新の版と同じなら版を足さない"
+    },
+    {
+     "name": "saved_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_fin_models",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "fin_models",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "uq_fin_models_code_revision",
+     "type": "UNIQUE",
+     "def": "UNIQUE (code, revision)",
+     "table": "fin_models",
+     "columns": [
+      "code",
+      "revision"
+     ]
+    }
+   ]
+  },
+  {
    "name": "fred_observations",
    "type": "table",
    "comment": "FRED の観測を版ごとに持つ。前の版と同じ値の版は持たない\n機能: 株価・決算",

@@ -48,6 +48,9 @@ erDiagram
   edinet_filers {
     String edinet_code PK
   }
+  fin_models {
+    Integer id PK
+  }
   fred_observations {
     String series_id PK, FK
     Date date PK
@@ -293,6 +296,25 @@ IR BANK の開示一覧を読み終えた銘柄
 | `end_date` | DATE | 可 | → `daily_prices.(code, date)`（制約なし） |  |  | return_to_next の終点（次の決算の前営業日。無ければ株価の最終日） |
 | `return_to_next` | FLOAT | 可 |  |  |  | 次の決算の前日終値まで（%） |
 | `alpha_to_next` | FLOAT | 可 |  |  |  | 対TOPIX超過リターン |
+
+### fin_models
+
+AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、行を書き換えない・消さない
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#fin_models)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  |  |  |  | 5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる |
+| `revision` | INTEGER |  |  |  |  | 銘柄ごとに 1 から増える版 |
+| `doc_json` | TEXT |  |  |  |  | 検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る |
+| `doc_hash` | VARCHAR(64) |  |  |  |  | doc_json の SHA-256。最新の版と同じなら版を足さない |
+| `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `uq_fin_models_code_revision` | code, revision | 一意 |
 
 ### fred_observations
 

@@ -5,7 +5,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## 公開範囲
 
 - 認証なしで公開するのは月次の読み取り（`GET /api/v1/tables`・`/{code}`・`/{code}/{year}`）だけである（テストは `tests/ops/test_nginx_public.py`・`tests/monthly/test_public_monthly.py`）。
-- 月次の書き込みは、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403` で断る（`forbid_proxied_monthly_write`）。
+- 月次と財務モデルの書き込み（`PUT`・`POST`・`PATCH`・`DELETE`）は、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403 FORBIDDEN` で断る（`forbid_proxied_write`）。
 - 残りの `/api/*` は、本番では Cloudflare Access の背後に置く。
 
 ## 決算速報
@@ -45,6 +45,12 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - `/{code}/{year}`: 見えない月の値は `null`、見える値が 1 つも無い要素は出さない、自動ツリーも見える値だけで組む。見える月が 1 つも無い年は、表が無いときと同じ `404 TABLE_NOT_FOUND` にする。
 - `/tables`: 見える月の無い年と銘柄は出さない。`all_store_yoy` / `existing_store_yoy` は見える最新の月、`latest_publication` は `as_of` までに読めた公表から選ぶ。`last_ingested_at` が `as_of` より後なら `null` にし、`is_new` / `ingested_today` は `as_of` の日付で数える。プロセスのキャッシュは読みも書きもしない。
 - `as_of` を省くと、これまでと同じ応答を返す。
+
+## 財務モデル（`/api/models`・`/api/stock/{code}/model`）
+
+- 保存の規則は [財務モデルの保存の規則](../jobs/model.md)。書き込みは loopback だけ（上の「公開範囲」）。
+- 検証に落ちた `PUT`・`PATCH` は `422 MODEL_INVALID` で、`error.issues` に issue を全部入れる（`{level, code, message, rowId?, periodId?, scenarioId?}`）。本文の形の誤り（知らないキー、`doc` が無い、`PATCH` の無い行 id など）は `400 INVALID_PARAM`、モデルの無い銘柄と版は `404 NOT_FOUND`、`PATCH` の版の食い違いは `409 VERSION_MISMATCH`。
+- `GET /api/stock/{code}/model` の `plan` と `values` は保存せず、文書から作る。今のエンジンの検証を通らない古い版は、`plan` と `values` が `null` で `issues` に理由が入る。
 
 ## 統計（`/api/stats`）
 
