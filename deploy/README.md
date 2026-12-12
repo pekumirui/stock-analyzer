@@ -235,6 +235,15 @@ ChatGPT（設定 → コネクタ → 作成。開発者モードが要る）:
 
 ChatGPT の戻り先は `https://chatgpt.com/connector_platform_oauth_redirect`。
 
+Codex CLI / IDE 拡張（`~/.codex/config.toml`）:
+
+```toml
+[mcp_servers.kabukpi]
+url = "https://kabukpi.com/mcp"
+```
+
+`codex mcp login kabukpi` でブラウザが開くので、許可画面で `MCP_TOKEN`。戻り先は手元の `http://127.0.0.1[:port]/callback/…` で、ループバックはもとから許している。Web 版の Codex（chatgpt.com/codex）は ChatGPT と同じ `chatgpt.com` に戻る。
+
 「kabukpi のサインインサービスに登録できませんでした」は DCR が `invalid_redirect_uri` のとき。callback が `mcp/log_mcp.py` の `redirect_ok` の許可リストに無い。Client ID を足しても authorize が同じ redirect を見るので止まる。
 
 MCP 自体が死んだときの退避路は Actions の **Debug VPS**。
