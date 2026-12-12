@@ -189,6 +189,7 @@ flowchart LR
 | `app/api` | `app`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
 | `app/corpus` | `app`, `app/edinet`, `app/market`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
+| `app/fin_model` |  |
 | `app/lake` | `app`, `app/corpus` |
 | `app/market` | `app`, `app/xbrl` |
 | `app/monthly` | `app` |

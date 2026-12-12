@@ -1,0 +1,254 @@
+const MODEL_EVAL_DEFAULT_TOLERANCE = 1;
+const MODEL_EVAL_ROUND_NUDGE = 2 ** -51;
+const MODEL_EVAL_ROUND_NUDGE_BELOW = 2 ** 40;
+const MODEL_EVAL_INTEGRAL_FROM = 2 ** 52;
+const MODEL_EVAL_COMPARE = {
+  "<": (a, b) => a < b,
+  "<=": (a, b) => a <= b,
+  ">": (a, b) => a > b,
+  ">=": (a, b) => a >= b,
+  "==": (a, b) => a === b,
+  "!=": (a, b) => a !== b,
+};
+
+function modelEvalStop(code, detail){
+  return {modelEvalStop: true, code, detail};
+}
+
+function modelEvalFinite(value, what){
+  if(!Number.isFinite(value)) throw modelEvalStop("NOT_FINITE", `${what} の結果が有限な数にならない`);
+  return value;
+}
+
+function modelEvalPower(base, exponent){
+  if(exponent !== Math.floor(exponent)) return modelEvalFinite(Math.pow(base, exponent), "^");
+  let result = 1;
+  let factor = base;
+  let remaining = Math.abs(exponent);
+  while(remaining > 0){
+    if(remaining % 2 === 1) result = result * factor;
+    remaining = Math.floor(remaining / 2);
+    if(remaining > 0) factor = factor * factor;
+  }
+  if(exponent < 0){
+    if(result === 0) throw modelEvalStop("NOT_FINITE", "^ の結果が有限な数にならない");
+    result = 1 / result;
+  }
+  return modelEvalFinite(result, "^");
+}
+
+function modelEvalRound(value, digits){
+  let scale = 1;
+  for(let i = 0; i < Math.abs(digits); i++) scale = scale * 10;
+  let scaled = digits >= 0 ? Math.abs(value) * scale : Math.abs(value) / scale;
+  modelEvalFinite(scaled, "round");
+  if(scaled < MODEL_EVAL_ROUND_NUDGE_BELOW) scaled = scaled + scaled * MODEL_EVAL_ROUND_NUDGE;
+  const whole = scaled < MODEL_EVAL_INTEGRAL_FROM ? Math.floor(scaled + 0.5) : scaled;
+  const result = digits >= 0 ? whole / scale : whole * scale;
+  return modelEvalFinite(value < 0 ? -result : result, "round");
+}
+
+function modelEvalFold(op, args){
+  if(op === "sum"){
+    let total = 0;
+    for(const value of args) total = total + value;
+    return modelEvalFinite(total, "sum");
+  }
+  if(op === "min" || op === "max"){
+    let best = args[0];
+    for(const value of args) if(op === "min" ? value < best : value > best) best = value;
+    return best;
+  }
+  if(op === "and") return args.every(value => value !== 0) ? 1 : 0;
+  return args.some(value => value !== 0) ? 1 : 0;
+}
+
+function modelEvaluate(doc, plan, overrides){
+  const over = overrides || {};
+  const periodIds = doc.periods.map(p => p.id);
+  const periodIndex = new Map(periodIds.map((id, i) => [id, i]));
+  const forecast = doc.periods.filter(p => p.type === "forecast").map(p => p.id);
+  const forecastSet = new Set(forecast);
+  const values = {};
+  const issues = [];
+  const pinned = new Set();
+  const tainted = new Set();
+  const nulls = [];
+  let period = null;
+
+  const number = value => Number.isFinite(value) ? value : null;
+  const name = (rowId, periodId) => periodId === null ? rowId : `${rowId}@${periodId}`;
+  const report = (code, message, rowId, periodId) => {
+    const issue = {level: "error", code, message, rowId};
+    if(periodId !== null) issue.periodId = periodId;
+    issues.push(issue);
+  };
+
+  for(const row of doc.rows){
+    const o = over[row.id];
+    if(row.isScalar){
+      const pin = number(o);
+      if(pin !== null) pinned.add(row.id);
+      values[row.id] = pin !== null ? pin : number(row.scalarValue);
+      continue;
+    }
+    const given = row.values || {};
+    const cells = {};
+    for(const periodId of periodIds){
+      const pin = o !== null && typeof o === "object" ? number(o[periodId]) : null;
+      if(pin !== null) pinned.add(name(row.id, periodId));
+      cells[periodId] = pin !== null ? pin : number(given[periodId]);
+    }
+    values[row.id] = cells;
+  }
+
+  const read = (rowId, periodId) => {
+    const value = periodId === null ? values[rowId] : values[rowId][periodId];
+    if(value === null) nulls.push(name(rowId, periodId));
+    return value;
+  };
+  const lagged = node => {
+    const at = periodIndex.get(period) - node[2];
+    return at >= 0 ? periodIds[at] : null;
+  };
+  const denominator = node => {
+    const kind = node[0];
+    if(kind === "cell") return `分母 ${name(node[1], period)} が 0`;
+    if(kind === "scalar") return `分母 ${node[1]} が 0`;
+    if(kind === "val") return `分母 ${name(node[1], node[2])} が 0`;
+    if(kind === "lag") return `分母 ${name(node[1], lagged(node))} が 0`;
+    return "分母の式が 0";
+  };
+  const binary = (node, a, b) => {
+    const op = node[0];
+    if(op === "+") return modelEvalFinite(a + b, op);
+    if(op === "-") return modelEvalFinite(a - b, op);
+    if(op === "*") return modelEvalFinite(a * b, op);
+    if(op === "/"){
+      if(b === 0) throw modelEvalStop("DIV_ZERO", `0 で割った。${denominator(node[2])}`);
+      return modelEvalFinite(a / b, op);
+    }
+    if(op === "^") return modelEvalPower(a, b);
+    return MODEL_EVAL_COMPARE[op](a, b) ? 1 : 0;
+  };
+  const series = rowId => {
+    const cells = forecast.map(periodId => read(rowId, periodId));
+    return cells.includes(null) ? null : cells;
+  };
+  const ev = node => {
+    const op = node[0];
+    switch(op){
+      case "num": return node[1];
+      case "cell": return read(node[1], period);
+      case "scalar": return read(node[1], null);
+      case "val": return read(node[1], node[2]);
+      case "lag": {
+        const source = lagged(node);
+        if(source === null){
+          nulls.push(`${name(node[1], period)} の ${node[2]} 期前（最初の期より前）`);
+          return null;
+        }
+        return read(node[1], source);
+      }
+      case "neg": {
+        const a = ev(node[1]);
+        return a === null ? null : -a;
+      }
+      case "if": {
+        const cond = ev(node[1]);
+        return cond === null ? null : ev(cond !== 0 ? node[2] : node[3]);
+      }
+      case "coalesce": {
+        const mark = nulls.length;
+        const a = ev(node[1]);
+        if(a !== null) return a;
+        const b = ev(node[2]);
+        if(b !== null) nulls.length = mark;
+        return b;
+      }
+      case "sum": case "min": case "max": case "and": case "or": {
+        const args = node[1].map(arg => ev(arg));
+        return args.includes(null) ? null : modelEvalFold(op, args);
+      }
+      case "abs": {
+        const a = ev(node[1]);
+        return a === null ? null : Math.abs(a);
+      }
+      case "not": {
+        const a = ev(node[1]);
+        return a === null ? null : (a === 0 ? 1 : 0);
+      }
+      case "round": {
+        const a = ev(node[1]);
+        return a === null ? null : modelEvalRound(a, node[2]);
+      }
+      case "total": {
+        const cells = series(node[1]);
+        return cells === null ? null : modelEvalFold("sum", cells);
+      }
+      case "npv": {
+        const rate = ev(node[1]);
+        const cells = series(node[2]);
+        if(rate === null || cells === null) return null;
+        let discount = 1;
+        let present = 0;
+        for(const cell of cells){
+          discount = discount * (1 + rate);
+          if(discount === 0) throw modelEvalStop("DIV_ZERO", "0 で割った。npv の割引係数 (1 + rate) が 0");
+          present = present + cell / discount;
+        }
+        return modelEvalFinite(present, "npv");
+      }
+      default: {
+        const a = ev(node[1]);
+        const b = ev(node[2]);
+        return a === null || b === null ? null : binary(node, a, b);
+      }
+    }
+  };
+
+  for(const step of plan.steps){
+    period = step.period;
+    for(const rowId of step.rows){
+      const cell = name(rowId, period);
+      if(pinned.has(cell)) continue;
+      nulls.length = 0;
+      let value;
+      try{
+        value = ev(plan.formulas[rowId]);
+      }catch(stop){
+        if(!stop || !stop.modelEvalStop) throw stop;
+        report(stop.code, `${cell} の数式: ${stop.detail}`, rowId, period);
+        tainted.add(cell);
+        continue;
+      }
+      if(value === null){
+        if(nulls.some(cause => tainted.has(cause))) tainted.add(cell);
+        else if(period === null || forecastSet.has(period)){
+          report("NULL_FORECAST", `${cell} の数式が null になった。null だった参照: ${[...new Set(nulls)].join(", ")}`, rowId, period);
+          tainted.add(cell);
+        }
+        continue;
+      }
+      if(period === null) values[rowId] = value + 0;
+      else values[rowId][period] = value + 0;
+    }
+  }
+
+  for(const row of doc.rows){
+    if(row.kind !== "check") continue;
+    const given = number(row.tolerance);
+    const tolerance = given === null ? MODEL_EVAL_DEFAULT_TOLERANCE : given;
+    for(const periodId of row.isScalar ? [null] : periodIds){
+      const value = periodId === null ? values[row.id] : values[row.id][periodId];
+      if(value !== null && Math.abs(value) > tolerance){
+        report("CHECK_FAILED", `${name(row.id, periodId)} のチェックが外れた。値 ${value} の絶対値が許容 ${tolerance} を超える`, row.id, periodId);
+      }
+    }
+  }
+  return {values, issues};
+}
+
+if(typeof module !== "undefined" && module.exports){
+  module.exports = {modelEvaluate};
+}
