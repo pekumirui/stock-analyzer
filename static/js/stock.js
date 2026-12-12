@@ -104,6 +104,7 @@ async function showStock(code, sub, newsId = "", deckKey = ""){
     if(typeof resetStockHolders === "function") resetStockHolders();
     if(typeof resetStockFs === "function") resetStockFs();
     if(typeof resetStockSegments === "function") resetStockSegments();
+    if(typeof resetStockModel === "function") resetStockModel();
     stockDocKey = "";
     $("#st-doc").innerHTML = "";
     $("#st-head").hidden = true;
@@ -175,6 +176,7 @@ function renderStockSub(){
   if(stockSub === "segments") renderStockSegments();
   if(stockSub === "news") renderStockNews();
   if(stockSub === "holders") renderStockHoldersTab();
+  if(stockSub === "model") renderStockModelTab();
   if(stockSub === "decks") renderStockDecks();
 }
 

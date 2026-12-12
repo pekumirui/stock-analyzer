@@ -73,14 +73,13 @@ def test_nav_tabs_folder_css() -> None:
     assert v >= 5 and h >= 8
     mobile = CSS[CSS.index("@media (max-width:640px)"):]
     mtab = _block(mobile, ".nav-tabs .ftab")
-    assert "flex:1 1 0" in mtab
+    assert "flex:1 1 auto" in mtab
     mpad = re.search(r"padding:(\d+)px (\d+)px", mtab)
     assert mpad, mtab
     mh = int(mpad.group(2))
     labels = [label for _, label in _st_tab_buttons(_st_tabs_inner())]
-    longest = max(len(label) for label in labels) * int(fs.group(1)) + 2 * mh
-    slot = 354 // len(labels)
-    assert longest <= slot, f"longest tab {longest}px exceeds 390px slot {slot}px"
+    need = sum(len(label) * int(fs.group(1)) + 2 * mh for label in labels)
+    assert need <= 354, f"タブの文字と余白の合計 {need}px が 390px 幅の中身 354px に収まらない"
 
 
 def test_financials_sub_is_wired_like_other_subs() -> None:
