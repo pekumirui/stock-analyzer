@@ -1,6 +1,6 @@
 # 保存の規則: 財務モデル
 
-AI が MCP で書く、銘柄ごとの財務モデル（KAB-802）の保存の規則。文書の形・数式・issue の code は AI 向けの手引き `app/fin_model/guide.md`（MCP の `model_guide` が返す本文）が正本で、ここには写さない。ツールの引数は [MCP のツール](gen/mcp.md)、表の列は [テーブル](../SCHEMA.md) の `fin_models`。
+AI が MCP で書く、銘柄ごとの財務モデル（KAB-802）の保存の規則。文書の形・数式・issue の code は AI 向けの手引き `app/fin_model/guide.md`（MCP の `model_guide` が返す本文）が正本で、ここには写さない。ツールの引数は [MCP のツール](gen/mcp.md)、表の列は [テーブル](../SCHEMA.md) の `fin_models`、画面は [銘柄](../screen/stock.md) の「モデル」。
 
 ## 流れ
 

@@ -139,11 +139,10 @@ function modelCell(values, row, periodId){
 
 function modelKpis(doc, values, saved){
   const rows = new Map(doc.rows.map(r => [r.id, r]));
-  const forecast = modelForecast(doc);
   const ids = doc.periods.map(p => p.id);
   return (doc.kpiCards || []).map(card => {
     const row = rows.get(card.rowId);
-    const periodId = row.isScalar ? null : (card.periodId || forecast[forecast.length - 1]);
+    const periodId = row.isScalar ? null : card.periodId;
     const value = modelCell(values, row, periodId);
     const was = saved ? modelCell(saved, row, periodId) : value;
     let compare = null;
