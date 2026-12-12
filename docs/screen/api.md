@@ -38,9 +38,9 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 - `GET /api/v1/tables` と `/{code}/{year}` は `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`。時差が無ければ JST）を受け取り、その時点で読めた月だけで答える（KAB-732）。時計の規則は `app/point_in_time.py`。読めない値は `400 INVALID_PARAM`。
 - 月が見えるのは、`monthly_publications` の行があり、`published_on` があり、`published_on` + `published_time` が `as_of` 以前のときだけである。時刻が無い（または `00:00:00`）月はその日の 23:59:59 から見える。行の無い月は、どの `as_of` でも見えない。
-- `published_on` の無い月（`unknown`）は仮置きで見せる（KAB-754）。その銘柄の `exact` の月すべてから、月末から公表日までの日数の最大を取り、月末にその日数と余裕の 3 日（`ASSUMED_MARGIN_DAYS`）を足した日の翌日 0 時から見える。公表の遅れは値ではないので、`as_of` より後に分かった遅れも使う。年度末の月（`xbrl_filings.fiscal_year_end` の月）とそれ以外の月で、最大を別に取る。当てはまる `exact` の月が無ければ見えない。規則は `app/monthly/publications.py` の `assumed_months`
+- `published_on` の無い月（`unknown`）は仮置きで見せる（KAB-754）。その銘柄の `exact` の月すべてから、月末から公表日までの日数の最大を取り、月末にその日数と余裕の 3 日（`ASSUMED_MARGIN_DAYS`）を足した日の翌日 0 時から見える。公表の遅れは値ではないので、`as_of` より後に分かった遅れも使う。年度末の月（通期の書類 `period_type = 'FY'` の `xbrl_filings.fiscal_year_end` の月。四半期の書類の `fiscal_year_end` は四半期末なので使わない）とそれ以外の月で、最大を別に取る。当てはまる `exact` の月が無ければ見えない。規則は `app/monthly/publications.py` の `assumed_months`
   - 月の前半に決算を出す会社では、前月分が決算日に出ていないことがよくある（2026-12-09 の本番で、翌月に短信がある `exact` の 223 か月のうち 49 か月は短信の日にまだ出ていなかった）。「締切の前月末分は見える」とすると先読みになるので、銘柄ごとの実績の遅れで待つ
-  - 本番の `exact` の 4,711 か月を 1 か月ずつ unknown とみなして当てた（2026-12-09）。`as_of` までに読めた月だけで最大を取ると 29% が本当の公表より早く見え、全期間の最大では 4.5%（多くは 1 日以内）、3 日足すと 0.5%（25 か月）、7 日足すと 0.3%
+  - 本番の `exact` の 4,791 か月を 1 か月ずつ unknown とみなして当てた（2026-12-09）。`as_of` までに読めた月だけで最大を取ると 36% が本当の公表より早く見え、全期間の最大では 3.7%（多くは 1 日以内）、3 日足すと 0.6%（30 か月）、7 日足すと 0.2%
   - 仮置きで見せた月は `/{code}/{year}` の `assumed_months` に並べる。`latest_publication` は公表日のある月だけから選ぶ
 - `/{code}/{year}`: 見えない月の値は `null`、見える値が 1 つも無い要素は出さない、自動ツリーも見える値だけで組む。見える月が 1 つも無い年は、表が無いときと同じ `404 TABLE_NOT_FOUND` にする。
 - `/tables`: 見える月の無い年と銘柄は出さない。`all_store_yoy` / `existing_store_yoy` は見える最新の月、`latest_publication` は `as_of` までに読めた公表から選ぶ。`last_ingested_at` が `as_of` より後なら `null` にし、`is_new` / `ingested_today` は `as_of` の日付で数える。プロセスのキャッシュは読みも書きもしない。
