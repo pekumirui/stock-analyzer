@@ -423,6 +423,7 @@ def test_http_auth_and_tools() -> None:
         "model_compute",
         "model_put",
         "model_patch",
+        "company_excel",
     }
     if names != expect:
         raise SystemExit(f"tools {names} != {expect}")

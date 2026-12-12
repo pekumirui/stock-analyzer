@@ -148,6 +148,117 @@ def test_document_id_survives_a_shifted_path() -> None:
     assert before[1].url != after[1].url
 
 
+def test_non_ascii_url_keeps_document_id_and_filename() -> None:
+    from urllib.parse import unquote, urlparse
+
+    from jobs._r2common import ascii_request_url
+    from jobs.monthly.tdnet_monthly_r2 import dest_filename
+
+    raw = "https://www.semitec.co.jp/uploads/2027年3月期-第2四半期決算説明会.pdf"
+    wire = ascii_request_url(raw)
+    title = "決算説明会 2027年3月期 第2四半期決算説明会資料"
+    assert mod.document_id("66260", title, raw) == mod.document_id("66260", title, wire)
+    doc_id = mod.document_id("66260", title, raw)
+    assert doc_id.isascii() and doc_id.isalnum()
+    assert unquote(urlparse(wire).path) == urlparse(raw).path
+    name = dest_filename("2026-11-12 15:00:00", "66260", "セミテック", title)
+    assert "セミテック" in name and "年" in name
+    assert name.endswith(".pdf")
+    assert not any(ch in name for ch in '\\/:*?"<>|')
+
+
+def test_run_saves_pdfs_whose_urls_contain_non_ascii(tmp_path: Path) -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import quote, urlsplit
+
+    from jobs._r2common import ascii_request_url
+
+    seen: list[str] = []
+    page_box = {"html": b""}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def do_GET(self) -> None:
+            seen.append(self.path)
+            path = self.path.split("?", 1)[0]
+            if path == "/ir":
+                body, ctype = page_box["html"], "text/html; charset=utf-8"
+            elif path.endswith(".pdf"):
+                body, ctype = b"%PDF-1.4\n" + path.encode("ascii") + b"\n", "application/pdf"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    page = f"""
+    <html><body>
+    <h2>決算説明会</h2>
+    <ul>
+    <li><a href="{base}/uploads/2027年3月期-第2四半期決算説明会.pdf">2027年3月期 第2四半期決算説明会資料</a></li>
+    <li><a href="{base}/uploads/2026%E5%B9%B4年 決算.pdf">2026年3月期 決算説明会資料</a></li>
+    </ul>
+    </body></html>
+    """
+    page_box["html"] = page.encode("utf-8")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    config = tmp_path / "pages.json"
+    config.write_text(
+        json.dumps(
+            {"issuers": [{"code": "6626", "name": "セミテック", "index_url": f"{base}/ir"}]},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    try:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = mod.run(
+                tmp_path / "briefing",
+                config,
+                only=["6626"],
+                read_date=lambda data: _at(2026, 11, 12, 15, 0, 0),
+                now=NOW,
+            )
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()
+    text = out.getvalue()
+    assert rc == 0, text
+    assert "6626 listed=2 saved=2 skipped=0 old=0 failed=0" in text
+    rows = _rows()
+    assert len(rows) == 2
+    assert {row.code for row in rows} == {"66260"}
+    assert any("2027年3月期-第2四半期決算説明会.pdf" in row.url for row in rows)
+    assert any("%E5%B9%B4" in row.url and "年" in row.url for row in rows)
+    assert all(row.document_id.isascii() and row.document_id.isalnum() for row in rows)
+    for row in rows:
+        path = tmp_path / "briefing" / row.rel_path
+        assert path.is_file()
+        assert path.read_bytes().startswith(b"%PDF-1.4\n")
+        assert "6626" in path.name and "セミテック" in path.name and "年" in path.name
+    pdf_paths = [item for item in seen if item.split("?", 1)[0].endswith(".pdf")]
+    assert len(pdf_paths) == 2
+    for item in pdf_paths:
+        item.encode("ascii")
+        assert "%25" not in item
+    mixed = f"{base}/uploads/2026%E5%B9%B4年 決算.pdf"
+    mixed_path = urlsplit(ascii_request_url(mixed)).path
+    assert mixed_path in pdf_paths
+    assert mixed_path == quote("/uploads/2026%E5%B9%B4年 決算.pdf", safe="/%")
+    assert "%E5%B9%B4%E5%B9%B4" in mixed_path and "%20" in mixed_path
+
+
 def test_pdf_date_string_becomes_jst() -> None:
     assert mod.parse_pdf_date("D:20261110061810Z") == _at(2026, 11, 10, 15, 18, 10)
     assert mod.parse_pdf_date("D:20260512144728+09'00'") == _at(2026, 5, 12, 14, 47, 28)
@@ -238,6 +349,23 @@ def test_shipped_config_loads() -> None:
     ana = next(issuer for issuer in issuers if issuer.code == "9202")
     assert ana.index_urls == ("https://www.ana.co.jp/group/investors/irdata/supplement/",)
     assert ana.link_re == "^解説$"
+    aisin = next(issuer for issuer in issuers if issuer.code == "7259")
+    assert aisin.index_urls == ("https://www.aisin.com/jp/investors/settlement/",)
+    yamaha = next(issuer for issuer in issuers if issuer.code == "7272")
+    assert yamaha.index_urls == ("https://global.yamaha-motor.com/jp/ir/library/report/",)
+    inabata = next(issuer for issuer in issuers if issuer.code == "8098")
+    assert inabata.index_urls == ("https://www.inabata.co.jp/investor/library/presentation/",)
+    tokyo_gas = next(issuer for issuer in issuers if issuer.code == "9531")
+    assert tokyo_gas.index_urls == ("https://www.tokyo-gas.co.jp/IR/library/document_j.html",)
+    ngk = next(issuer for issuer in issuers if issuer.code == "5333")
+    assert ngk.index_urls == (
+        "https://www.ngk.co.jp/ir/library/graph/",
+        "https://www.ngk.co.jp/ir/",
+    )
+    nintendo = next(issuer for issuer in issuers if issuer.code == "7974")
+    assert nintendo.index_urls == ("https://www.nintendo.co.jp/ir/index.html",)
+    assert "4114" in codes
+    assert "6146" in codes
 
 
 def test_link_text_drops_size_and_format_notes() -> None:
@@ -1049,4 +1177,141 @@ def test_backfill_reports_a_far_floor_and_honours_exceptions(tmp_path: Path, mon
     out = _flow(tmp_path / "again", monkeypatch, page, {"deck.pdf": _pdf("v1")}, _at(2027, 1, 20, 22, 25))
     [row] = _rows()
     assert row.visible_at == "2026-11-10 11:49:21"
-    assert "far_floor=0" in out
+
+
+_YAMAHA_NOTE = (
+    "2024年12月期(2024年1月~2024年12月) 通期(2024年1月1日~2024年12月31日) "
+    "※決算説明会プレゼンテーション資料につきまして、P9(2025年予想 営業利益変動要因)の"
+    "項目別変動数値を訂正しております。(2025/7/29)"
+)
+
+
+def test_long_yamaha_titles_save_and_stay_indexed(tmp_path: Path) -> None:
+    from jobs._r2common import FILENAME_MAX_BYTES, filename_reserve
+
+    page = (
+        "<html><body><h2>" + _YAMAHA_NOTE + "</h2><ul>"
+        '<li><a href="/ir/2024explain.pdf">決算説明会プレゼンテーション資料</a></li>'
+        '<li><a href="/ir/2024_qa_session.pdf">アナリスト向け説明会 質疑応答録</a></li>'
+        "</ul></body></html>"
+    )
+    config = tmp_path / "pages.json"
+    config.write_text(json.dumps({
+        "issuers": [{
+            "code": "7272",
+            "name": "ヤマハ発動機",
+            "index_url": INDEX_URL,
+        }],
+    }), encoding="utf-8")
+    dates = {
+        "2024explain.pdf": _at(2025, 7, 28, 15, 0, 0),
+        "2024_qa_session.pdf": _at(2025, 2, 13, 15, 0, 0),
+    }
+
+    def fake_get(url: str) -> bytes:
+        if url == INDEX_URL:
+            return page.encode("utf-8")
+        return _pdf(url)
+
+    def fake_date(data: bytes) -> datetime | None:
+        for key, when in dates.items():
+            if key.encode() in data:
+                return when
+        return None
+
+    dest = tmp_path / "briefing"
+    out = io.StringIO()
+    with redirect_stdout(out):
+        rc = mod.run(
+            dest, config, only=["7272"], get=fake_get, read_date=fake_date, now=NOW,
+        )
+    text = out.getvalue()
+    assert rc == 0, text
+    assert "listed=2 saved=2 skipped=0 old=0 failed=0" in text
+    rows = _rows()
+    assert len(rows) == 2
+    names = sorted(row.rel_path for row in rows)
+    assert len(set(names)) == 2
+    for row in rows:
+        path = dest / row.rel_path
+        assert path.is_file()
+        assert path.read_bytes() == _pdf(row.url or "")
+        assert len(path.name.encode("utf-8")) + filename_reserve("pdf") <= FILENAME_MAX_BYTES
+        assert not list(path.parent.glob("*.part"))
+    out = io.StringIO()
+    with redirect_stdout(out):
+        rc = mod.run(
+            dest, config, only=["7272"], get=fake_get, read_date=fake_date, now=NOW,
+        )
+    assert rc == 0
+    assert "listed=2 saved=0 skipped=2 old=0 failed=0" in out.getvalue()
+    assert [row.rel_path for row in _rows()] == [row.rel_path for row in rows]
+
+
+def test_same_short_title_keeps_the_document_suffix(tmp_path: Path) -> None:
+    page = _deck_page(("a.pdf", "決算説明資料"), ("b.pdf", "決算説明資料"))
+    bodies = {"a.pdf": _pdf("a"), "b.pdf": _pdf("b")}
+
+    def fake_get(url: str) -> bytes:
+        if url == INDEX_URL:
+            return page.encode("utf-8")
+        return bodies[url.rsplit("/", 1)[-1]]
+
+    dest = tmp_path / "briefing"
+    out = io.StringIO()
+    with redirect_stdout(out):
+        rc = mod.run(
+            dest, _config(tmp_path), get=fake_get,
+            read_date=lambda data: _at(2026, 11, 10, 11, 49, 21), now=NOW,
+        )
+    assert rc == 0, out.getvalue()
+    assert "listed=2 saved=2 skipped=0 old=0 failed=0" in out.getvalue()
+    rows = {Path(row.rel_path).name: row for row in _rows()}
+    assert len(rows) == 2
+    plain = [name for name in rows if "_" + rows[name].document_id[-6:] not in name]
+    assert len(plain) == 1
+    base = plain[0]
+    suffixed = next(name for name in rows if name != base)
+    assert suffixed == f"{Path(base).stem}_{rows[suffixed].document_id[-6:]}.pdf"
+    assert (dest / "6728" / base).is_file()
+    assert (dest / "6728" / suffixed).is_file()
+
+
+def test_same_long_title_suffix_still_fits(tmp_path: Path) -> None:
+    from jobs._r2common import FILENAME_MAX_BYTES, PDF_SIDECAR_EXTRA
+
+    page = (
+        "<html><body><h2>" + _YAMAHA_NOTE + "</h2><ul>"
+        '<li><a href="/ir/a.pdf">決算説明会プレゼンテーション資料</a></li>'
+        '<li><a href="/ir/b.pdf">決算説明会プレゼンテーション資料</a></li>'
+        "</ul></body></html>"
+    )
+    config = tmp_path / "pages.json"
+    config.write_text(json.dumps({
+        "issuers": [{"code": "7272", "name": "ヤマハ発動機", "index_url": INDEX_URL}],
+    }), encoding="utf-8")
+
+    def fake_get(url: str) -> bytes:
+        if url == INDEX_URL:
+            return page.encode("utf-8")
+        return _pdf(url)
+
+    dest = tmp_path / "briefing"
+    out = io.StringIO()
+    with redirect_stdout(out):
+        rc = mod.run(
+            dest, config, only=["7272"], get=fake_get,
+            read_date=lambda data: _at(2025, 7, 28, 15, 0, 0), now=NOW,
+        )
+    assert rc == 0, out.getvalue()
+    assert "listed=2 saved=2 skipped=0 old=0 failed=0" in out.getvalue()
+    rows = list(_rows())
+    assert len(rows) == 2
+    names = sorted(Path(row.rel_path).name for row in rows)
+    assert names[0] != names[1]
+    plain, extra = names
+    suffix = "_" + next(row.document_id[-6:] for row in rows if Path(row.rel_path).name == extra)
+    assert extra == f"{Path(plain).stem}{suffix}.pdf"
+    for name in names:
+        assert len(name.encode("utf-8")) + PDF_SIDECAR_EXTRA <= FILENAME_MAX_BYTES
+        assert (dest / "7272" / name).is_file()

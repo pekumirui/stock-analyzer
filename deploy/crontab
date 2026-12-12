@@ -28,6 +28,8 @@ SHELL=/bin/bash
 
 # 日本工作機械工業会の受注統計（速報・確報の PDF）→ jmtba_releases / jmtba_values（号ごと）。掲示は 15:00 JST 以降。持っていない号だけ取る
 25 16 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/jmtba.py
+# 会社が IR ページに置く Excel（Dataset・ファクトブックなど）→ data/company_excel/ に原本、company_excel_versions に版（中身が変わったら足す）。銘柄は config/market/company_excel.json
+40 16,21 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/company_excel.py
 
 # TDnet 月次PDF → data/monthly（一覧は TDnet。直近7日分。取りこぼしの拾い直し。既存は skip）
 0 18 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_r2.py 7

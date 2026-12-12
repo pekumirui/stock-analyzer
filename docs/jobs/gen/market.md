@@ -16,34 +16,37 @@ flowchart LR
   n1["edinet/edinet_xbrl"]:::ext
   n2["market/briefing_index"]:::own
   n3["market/briefing_offsite"]:::own
-  n4["market/homepage_briefing"]:::own
-  n5["market/run_batch"]:::own
-  n6["market/tanshin_covers"]:::own
-  n7["market/tdnet_briefing_r2"]:::own
-  n8["monthly/ir_monthly_html_ingest"]:::ext
-  n9["monthly/ir_monthly_json_ingest"]:::ext
-  n10["monthly/ir_monthly_xls_ingest"]:::ext
-  n11["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n12["xbrl/tdnet_pdf_ingest"]:::ext
-  n13["xbrl/xbrl_normalize"]:::ext
-  n14["xbrl/xbrl_parse"]:::ext
-  n1 -->|"xbrl_filings"| n6
+  n4["market/company_excel"]:::own
+  n5["market/homepage_briefing"]:::own
+  n6["market/run_batch"]:::own
+  n7["market/tanshin_covers"]:::own
+  n8["market/tdnet_briefing_r2"]:::own
+  n9["monthly/ir_monthly_html_ingest"]:::ext
+  n10["monthly/ir_monthly_json_ingest"]:::ext
+  n11["monthly/ir_monthly_xls_ingest"]:::ext
+  n12["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n13["xbrl/tdnet_pdf_ingest"]:::ext
+  n14["xbrl/xbrl_normalize"]:::ext
+  n15["xbrl/xbrl_parse"]:::ext
+  n1 -->|"xbrl_filings"| n7
   n3 -->|"briefing_documents"| n2
-  n4 -->|"briefing_documents"| n2
-  n5 -->|"statements"| n0
-  n5 -->|"statements"| n1
-  n5 -->|"earnings_events"| n4
-  n5 -->|"statements"| n8
-  n5 -->|"statements"| n9
-  n5 -->|"statements"| n10
-  n5 -->|"statements"| n11
-  n5 -->|"statements"| n12
-  n5 -->|"statements"| n13
-  n5 -->|"statements"| n14
-  n6 -->|"tanshin_covers"| n4
-  n7 -->|"briefing_documents"| n2
-  n12 -->|"tdnet_pdf_documents"| n6
-  n14 -->|"xbrl_documents<br>xbrl_filings"| n6
+  n5 -->|"briefing_documents"| n2
+  n6 -->|"statements"| n0
+  n6 -->|"statements"| n1
+  n6 -->|"earnings_events"| n4
+  n6 -->|"earnings_events"| n5
+  n6 -->|"statements"| n9
+  n6 -->|"statements"| n10
+  n6 -->|"statements"| n11
+  n6 -->|"statements"| n12
+  n6 -->|"statements"| n13
+  n6 -->|"statements"| n14
+  n6 -->|"statements"| n15
+  n7 -->|"tanshin_covers"| n4
+  n7 -->|"tanshin_covers"| n5
+  n8 -->|"briefing_documents"| n2
+  n13 -->|"tdnet_pdf_documents"| n7
+  n15 -->|"xbrl_documents<br>xbrl_filings"| n7
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -91,6 +94,18 @@ flowchart LR
 - 読み取りだけ: `statements`, `stocks`
 
 引数: なし
+
+## market/company_excel
+
+`jobs/market/company_excel.py`
+
+- 起動: 毎日 16:40・21:40
+- 書き込み: `company_excel_versions`
+- 読み取りだけ: `earnings_events`, `tanshin_covers`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--only` |  |  | この銘柄だけ（4〜5 字のコード） |
 
 ## market/homepage_briefing
 

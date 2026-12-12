@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import errno
+import hashlib
 import os
 import random
 import re
@@ -17,7 +18,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import TypeVar
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -37,6 +38,12 @@ _CA_ISSUERS_OID = bytes((0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02))
 _AIA_MAX_CERT = 64 * 1024
 _AIA_CTX: dict[str, ssl.SSLContext | None] = {}
 _BAD_FILENAME_RE = re.compile(r'[\x00-\x1f\\/:*?"<>|]')
+FILENAME_MAX_BYTES = 255
+_PART_EXTRA = len(".part")
+PDF_SIDECAR_EXTRA = len(".pdf-ingest.json") + _PART_EXTRA - len(".pdf")
+PDF_COLLISION_EXTRA = len("_") + 6
+PDF_FILENAME_RESERVE = PDF_SIDECAR_EXTRA + PDF_COLLISION_EXTRA
+HTML_FILENAME_RESERVE = len(".ingest.json") + _PART_EXTRA - len(".html")
 _NON_SQLITE_SKIP = "warn stocks db not sqlite; infra skip uses company_name only"
 MOUNT_RETRY_WAIT_SEC = 5.0
 MOUNT_RETRIES = 2
@@ -259,6 +266,71 @@ def sanitize_filename_part(s: str) -> str:
     return s or "unknown"
 
 
+def filename_reserve(ext: str) -> int:
+    kind = (ext or "").lstrip(".").lower()
+    if kind == "pdf":
+        return PDF_FILENAME_RESERVE
+    if kind == "html":
+        return HTML_FILENAME_RESERVE
+    return _PART_EXTRA
+
+
+def _utf8_prefix(text: str, max_bytes: int) -> str:
+    if max_bytes <= 0 or not text:
+        return ""
+    out: list[str] = []
+    used = 0
+    for ch in text:
+        width = len(ch.encode("utf-8"))
+        if used + width > max_bytes:
+            break
+        out.append(ch)
+        used += width
+    return "".join(out)
+
+
+def _fits_saved_name(name: str) -> bool:
+    return len(name.encode("utf-8")) + _PART_EXTRA <= FILENAME_MAX_BYTES
+
+
+def bound_filename(name: str, *, reserve: int, identity: str) -> str:
+    if _fits_saved_name(name):
+        return name
+    budget = FILENAME_MAX_BYTES - max(reserve, _PART_EXTRA)
+    stem, dot, ext = name.rpartition(".")
+    if not dot or not stem:
+        stem, ext = name, ""
+    else:
+        ext = "." + ext
+    marker = "_" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:10]
+    room = budget - len(ext.encode("utf-8")) - len(marker.encode("utf-8"))
+    kept = _utf8_prefix(stem, max(room, 0)).rstrip(" ._")
+    body = f"{kept}{marker}" if kept else marker
+    fitted = f"{body}{ext}"
+    if len(fitted.encode("utf-8")) <= budget:
+        return fitted
+    ext_bytes = len(ext.encode("utf-8"))
+    body = _utf8_prefix(body, max(budget - ext_bytes, 0))
+    return f"{body}{ext}" if body else _utf8_prefix(ext, budget)
+
+
+def bound_filename_keep_tail(
+    prefix: str, middle: str, tail: str, ext: str, *, reserve: int,
+) -> str:
+    if not ext.startswith("."):
+        ext = f".{ext}"
+    name = f"{prefix}{middle}{tail}{ext}"
+    if _fits_saved_name(name):
+        return name
+    budget = FILENAME_MAX_BYTES - max(reserve, _PART_EXTRA)
+    room = budget - len((prefix + tail + ext).encode("utf-8"))
+    kept = _utf8_prefix(middle, max(room, 0)).rstrip(" ._") or "x"
+    fitted = f"{prefix}{kept}{tail}{ext}"
+    if len(fitted.encode("utf-8")) <= budget:
+        return fitted
+    return bound_filename(name, reserve=reserve, identity=name)
+
+
 def yyyymmdd_from_pubdate(pubdate: str) -> str:
     s = (pubdate or "").strip()
     if len(s) >= 10 and s[4] == "-" and s[7] == "-":
@@ -468,7 +540,7 @@ def ssl_context_with_aia(
             if urlparse(uri).scheme.lower() not in ("http", "https"):
                 continue
             try:
-                req = Request(uri, headers={"User-Agent": ua, "Accept": "*/*"})
+                req = Request(ascii_request_url(uri), headers={"User-Agent": ua, "Accept": "*/*"})
                 with urlopen(req, timeout=timeout) as resp:  # nosec B310
                     blob = resp.read(_AIA_MAX_CERT + 1)
                 if not blob or len(blob) > _AIA_MAX_CERT:
@@ -542,6 +614,92 @@ def backoff_delay(
     return base * (0.75 + 0.5 * roll)
 
 
+_HEX = frozenset("0123456789ABCDEFabcdef")
+
+
+def _needs_iri_encoding(text: str) -> bool:
+    return any(ord(ch) > 127 or ord(ch) <= 32 or ord(ch) == 127 for ch in text)
+
+
+def _pct_encode_iri(text: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if (
+            text[i] == "%"
+            and i + 2 < n
+            and text[i + 1] in _HEX
+            and text[i + 2] in _HEX
+        ):
+            out.append(text[i:i + 3])
+            i += 3
+            continue
+        if 32 < ord(text[i]) < 127:
+            out.append(text[i])
+            i += 1
+            continue
+        j = i + 1
+        while j < n and text[j] != "%" and not 32 < ord(text[j]) < 127:
+            j += 1
+        out.append(quote(text[i:j], safe=""))
+        i = j
+    return "".join(out)
+
+
+def _idna_host(host: str) -> str:
+    if not host or not _needs_iri_encoding(host):
+        return host
+    if host.isascii():
+        return _pct_encode_iri(host)
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return _pct_encode_iri(host)
+
+
+def _ascii_hostport(hostport: str) -> str:
+    if hostport.startswith("["):
+        end = hostport.find("]")
+        if end != -1:
+            rest = hostport[end + 1:]
+            if rest == "" or (rest.startswith(":") and rest[1:].isdigit()):
+                return _pct_encode_iri(hostport[: end + 1]) + rest
+    host, sep, port = hostport.rpartition(":")
+    if sep and port.isdigit():
+        return _idna_host(host) + ":" + port
+    return _idna_host(hostport)
+
+
+def _ascii_netloc(netloc: str) -> str:
+    userinfo, sep, hostport = netloc.rpartition("@")
+    if not sep:
+        return _ascii_hostport(netloc)
+    return _pct_encode_iri(userinfo) + "@" + _ascii_hostport(hostport)
+
+
+def ascii_request_url(url: str) -> str:
+    if not _needs_iri_encoding(url):
+        return url
+    url = url.replace("\t", "%09").replace("\r", "%0D").replace("\n", "%0A")
+    if not _needs_iri_encoding(url):
+        return url
+    parts = urlsplit(url)
+    return urlunsplit((
+        parts.scheme,
+        _ascii_netloc(parts.netloc),
+        _pct_encode_iri(parts.path),
+        _pct_encode_iri(parts.query),
+        _pct_encode_iri(parts.fragment),
+    ))
+
+
+def _landed_url(original: str, wire: str, final: str) -> str:
+    if final == wire:
+        return original
+    return final
+
+
 def _http_final_url(resp: object, requested: str) -> str:
     geturl = getattr(resp, "geturl", None)
     if not callable(geturl):
@@ -570,16 +728,17 @@ def http_get_result(
     scheme = urlparse(url).scheme.lower()
     if scheme not in ("http", "https"):
         raise ValueError(f"unsupported URL scheme: {scheme or 'missing'}")
+    wire = ascii_request_url(url)
     last: Exception | None = None
     aia_tried = False
     for ua in (primary, BROWSER_UA):
-        req = Request(url, headers={"User-Agent": ua, "Accept": "*/*"})
+        req = Request(wire, headers={"User-Agent": ua, "Accept": "*/*"})
         http_tries = 0
         net_tries = 0
         while True:
             try:
                 with urlopen(req, timeout=timeout) as resp:  # nosec B310
-                    return resp.read(), _http_final_url(resp, url)
+                    return resp.read(), _landed_url(url, wire, _http_final_url(resp, wire))
             except HTTPError as e:
                 last = e
                 if e.code == 403 and ua == primary:
@@ -600,7 +759,7 @@ def http_get_result(
                     if ctx is not None:
                         try:
                             with urlopen(req, timeout=timeout, context=ctx) as resp:  # nosec B310
-                                return resp.read(), _http_final_url(resp, url)
+                                return resp.read(), _landed_url(url, wire, _http_final_url(resp, wire))
                         except (HTTPError, URLError, TimeoutError, OSError) as e2:
                             last = e2
                     raise last

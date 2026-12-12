@@ -28,7 +28,9 @@ from app.market.briefing_visible import choose, far_floor, load_exceptions, tans
 from app.market.briefing_title import is_english_version, is_material_title, spaced_title
 from jobs._r2common import (
     abort_if_disconnected,
+    bound_filename,
     fail_if_mount_down,
+    filename_reserve,
     http_get as _http_get,
     http_get_result as _http_get_result,
 )
@@ -643,7 +645,12 @@ def fetch_issuer(
                 continue
             path = dest_path(dest, pubdate, issuer.code, issuer.name, link.title)
             if path.exists():
-                path = path.with_name(f"{path.stem}_{link.document_id[-6:]}.pdf")
+                alt = f"{path.stem}_{link.document_id[-6:]}.pdf"
+                path = path.with_name(bound_filename(
+                    alt,
+                    reserve=filename_reserve("pdf"),
+                    identity=f"{link.document_id}\n{alt}",
+                ))
             save_pdf(path, data)
             seen = seen_now()
             floor = (link.document_id, pubdate) not in exceptions

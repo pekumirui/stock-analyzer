@@ -74,6 +74,7 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 - TDnet の開示一覧は約 1 か月しか遡れない。それより前は `tools/briefing/irbank_ingest.py` で一度だけ取る（手順は [`deploy/README.md`](../../deploy/README.md)）
 - 各社の IR ページは `config/market/briefing_pages.json` に登録する（`jobs/market/homepage_briefing.py`）。eir-parts の会社は `announcement_<N>.js` のフィードの URL を書く。`<N>` は会社ごとに違うので、ページの `<script src>` で確かめる
 - ANA（9202）の IR ページは HTML である。eir-parts のフィードではない。`link_re` に `^解説$` を書くと、リンクの文字が「解説」だけの列を取る。「決算説明会資料」と「Q&A」は `title_decision` が既定で取る
+- 短信の表紙が「補足説明資料：有」なのに最近の説明資料が無い会社は、現行の `parse_eir_feed` / `parse_deck_links` が静的な PDF を拾えるときだけ登録する。フィードが 2023 年以前で止まっているもの、eir-parts が短信・適時開示だけの会社、JavaScript で PDF を出すページ（ソフトバンク、キオクシアの説明資料、任天堂のライブラリー）はパーサーを変えずに拾えないので載せない。任天堂とディスコは IR トップの「最新の 1 冊」だけ静的なので、それだけを見る
 - 短信の表紙が「決算補足説明資料：無」の会社は、毎時の `--pending` で見に行かない。表紙は無でも IR ページに資料を載せる会社（サムコ 6387）は `"ignore_cover": true` を付け、表紙に関係なく決算のあとに見に行く（KAB-745）
 - `data/briefing` の PDF は毎晩 `jobs/ops/backup_data.py` が OneDrive へ写し、手元にも残す。`BACKUP_OFFSITE_MOVE=1` のときだけ、`backup_data.py` は送らず、`jobs/market/briefing_offsite.py` が銘柄ごとに最新の資料より 1 年以上前のローカルの PDF を OneDrive へ移して置き場を `onedrive` に書き換える（[SQLite バックアップ](../DESIGN_backup.md)）
 - IR BANK は TDnet の予約開示（朝の公開）を 0 時で出し、本当の時刻は題名の末尾の「（8:00）」にある。取込は pubdate が 00:00:00 で題名の末尾に（H:MM）があるとき、その時刻を pubdate にする。題名は変えない。入れ済みの行は `tools/briefing/irbank_pubdate.py` で直す（KAB-733）
@@ -88,6 +89,19 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 - 毎時の `--pending` は、短信から 7 日のあいだ、資料を見つけたあとも 20 時間に 1 回見に行く。あとから足される質疑応答などを、日曜の全件実行まで待たずに拾う（KAB-746）
 - 資料のページ目次・全文検索の索引（`jobs/market/briefing_index.py`）は `pypdfium2` で差分を取り込み、`stock.db` とは別の `data/corpus/briefings.db` に保存する（LLM 不使用、KAB-730）。文字数が少ない・無いページや大判画像のあるページにフラグを付け、検索漏れになりうる資料を事前判別する
   - 読めない PDF は毎回 `failed` に数えてアラートになる。元から壊れていて取り直しても直らないと確かめた資料は、`config/market/briefing_broken.json` に document_id と sha256 の組で書く。両方が一致した資料は読まずに飛ばし `known_broken` に数える。IR BANK のファイルが末尾で切れていた 3 本のうち、2 本は eir-parts の TDnet の写しと会社のページから取り直して差し替えた。取り戻せない TSI ホールディングスの 1 本が残る（KAB-751）
+
+## 会社の Excel（Dataset・ファクトブック）
+
+会社が決算ごとに IR ページに置く Excel を取り込む（`jobs/market/company_excel.py`。KAB-800）。業種別の取扱高・顧客数・単価やコスト内訳の実額など、短信にも XBRL にも無く、説明資料ではグラフの画像にしか無い数字が入る。2026-12 に全社の IR ページを巡回した結果では、KPI まで載る Excel を出す会社は約 100 社（ほぼプライム）、決算の数字だけの Excel は約 90 社だった。
+
+- 銘柄は `config/market/company_excel.json` に手で足す。一覧のページ `index_url` から `link_re` に合うリンクを取る。会社ごとの読み方（見出しの行・期の列）は書かない
+- セルは DB に入れない。原本を `data/company_excel/<code>/<取得日>_<ファイル名>` に残し、`company_excel_versions` には版（URL・sha256・見える時刻）だけを持つ。形が会社ごとに違い、解釈しないで入れたセルは SQL で会社をまたいで使えないため。毎晩 OneDrive へ写す
+- MCP の `company_excel` が原本を開き、シートを行番号 × 列の記号の表で返す。期・項目・単位は読む側（AI）が表の見出しから読み、答えにセル番地を添える。% の書式のセルは % を付けて出す。読む範囲は rows・cols・query で絞り、query や cols のときも先頭の見出しの行と、文字だけの列（項目名）は残す
+- 一覧にあるファイルを毎回取り、中身（sha256）が持っていないものなら新しい版にする。同じ URL で中身が差し替わっても新しい版になり、前の版は消さない
+- 旧形式の `.xls` は読めない（本番に soffice が無い）。xlsx として開けないファイルは版にせず、`failed=` に数えて終了コード 1 にする。一覧に `link_re` に合うリンクが無いときも同じ
+- 見える時刻 `visible_at` は `app/market/briefing_visible.py` の `choose` で決める。会社は公開前にファイルを置くことがあり、Last-Modified（`uploaded_at`）は使わない
+  - 定期の取込では、取り込んだ時刻（`seen`）。必ず実際より後
+  - 過去の版を後から取り込むときは、人が確かめた公表日時を `published` に URL ごとに書く。日付だけならその日の 23:59:59（`file`）。前後 14 日の短信がそれより遅ければ短信の時刻（`tanshin`）。`published` の無い過去の版は取り込んだ時刻になり、バックテストでは使えない
 
 ## PTS・分足
 

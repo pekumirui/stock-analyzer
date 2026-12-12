@@ -22,6 +22,7 @@
   "jobs/market/briefing_index.py",
   "jobs/market/briefing_offsite.py",
   "jobs/market/check_demo.py",
+  "jobs/market/company_excel.py",
   "jobs/market/homepage_briefing.py",
   "jobs/market/homepages.py",
   "jobs/market/intraday_1m.py",
@@ -296,6 +297,17 @@
    "rw": {
     "statements": "R",
     "stocks": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/market/company_excel.py",
+   "kind": "job",
+   "domain": "market",
+   "rw": {
+    "company_excel_versions": "W",
+    "earnings_events": "R",
+    "tanshin_covers": "R"
    },
    "calls": []
   },

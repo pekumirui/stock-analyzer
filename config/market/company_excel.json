@@ -1,0 +1,11 @@
+{
+  "issuers": [
+    {
+      "code": "215A",
+      "name": "タイミー",
+      "index_url": "https://corp.timee.co.jp/ir/",
+      "link_re": "/Dataset-for-FY\\d{4}-Q[1-4]\\.xlsx$",
+      "published": {}
+    }
+  ]
+}

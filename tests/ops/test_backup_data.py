@@ -57,7 +57,7 @@ def test_copy_then_check_each_kind_never_sync(tmp_path: Path) -> None:
     rc, out = _run_out(environ=env, which=lambda _n: "/usr/bin/rclone", rclone=_fake(calls))
     assert rc == 0
     cmds = [c[0] for c in calls]
-    assert cmds == ["listremotes", "copy", "check", "copy", "check", "move", "copy"]
+    assert cmds == ["listremotes", "copy", "check", "copy", "check", "copy", "check", "move", "copy"]
     assert all(c[0] not in ("sync", "delete", "deletefile", "purge") for c in calls)
     move, timely = calls[-2], calls[-1]
     assert timely[1:3] == [str(tmp_path / "timely"), "onedrive:stock-analyzer-backups/data/timely"]
@@ -73,9 +73,14 @@ def test_copy_then_check_each_kind_never_sync(tmp_path: Path) -> None:
         str(tmp_path / "monthly"),
         "onedrive:stock-analyzer-backups/data/monthly",
     ]
+    assert copies[2][1:3] == [
+        str(tmp_path / "company_excel"),
+        "onedrive:stock-analyzer-backups/data/company_excel",
+    ]
     checks = [c for c in calls if c[0] == "check"]
     assert all("--one-way" in c for c in checks)
     assert "offsite ok xbrl files=1" in out and "offsite ok monthly files=1" in out
+    assert "offsite ok company_excel files=1" in out
     assert "offsite ok edinet moved=" in out
 
 
@@ -85,7 +90,7 @@ def test_default_copies_edinet_briefing_and_timely_and_keeps_local_files(tmp_pat
     calls: list[list[str]] = []
     rc, out = _run_out(environ=env, which=lambda _n: "/usr/bin/rclone", rclone=_fake(calls))
     assert rc == 0
-    assert [c[0] for c in calls] == ["listremotes", "copy", "check", "copy", "check", "copy", "copy", "copy"]
+    assert [c[0] for c in calls] == ["listremotes", "copy", "check", "copy", "check", "copy", "check", "copy", "copy", "copy"]
     assert all(c[0] not in ("move", "sync", "delete", "deletefile", "purge") for c in calls)
     assert all("--delete-empty-src-dirs" not in c for c in calls)
     edinet, briefing, timely = calls[-3], calls[-2], calls[-1]

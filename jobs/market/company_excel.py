@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from app.db import SessionLocal
+from app.market.company_excel import CompanyExcelClient, ingest, load_issuers
+from app.share_paths import share_path
+from jobs._r2common import MountDisconnected, check_mount
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="会社が IR ページに置く Excel（Dataset・ファクトブックなど）を取り、中身が変わったら原本を残して版を company_excel_versions に足す",
+    )
+    ap.add_argument("--only", help="この銘柄だけ（4〜5 字のコード）")
+    args = ap.parse_args(argv)
+
+    dest = share_path("company_excel")
+    try:
+        check_mount(dest, require_existing=False)
+    except MountDisconnected as exc:
+        print(f"company_excel: {exc}")
+        return 1
+    db = SessionLocal()
+    try:
+        with CompanyExcelClient() as client:
+            failed = ingest(db, client, load_issuers(), dest, only=args.only)
+    finally:
+        db.close()
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

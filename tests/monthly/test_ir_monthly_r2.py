@@ -196,6 +196,25 @@ def test_dest_filename_ext_and_unique_stem() -> None:
         pass
 
 
+def test_dest_filename_long_html_leaves_room_for_the_ingest_sidecar() -> None:
+    from jobs._r2common import FILENAME_MAX_BYTES, filename_reserve
+
+    short = dest_filename("2026-09-14", "2664", "カワチ薬品", "月次", "html")
+    if short != "20260914_2664_カワチ薬品_月次.html":
+        _fail(f"short html name changed: {short!r}")
+    long_name = dest_filename("2026-09-14", "2664", "カワチ薬品", "月次" + ("あ" * 200), "html")
+    if long_name == short or not long_name.endswith(".html"):
+        _fail(f"long html name: {long_name!r}")
+    sidecar = Path(long_name).stem + ".ingest.json.part"
+    if len(long_name.encode("utf-8")) + filename_reserve("html") > FILENAME_MAX_BYTES:
+        _fail(f"html reserve missed: {len(long_name.encode())}")
+    if len(sidecar.encode("utf-8")) > FILENAME_MAX_BYTES:
+        _fail(f"ingest sidecar temp is too long: {len(sidecar.encode())} {sidecar!r}")
+    other = dest_filename("2026-09-14", "2664", "カワチ薬品", "売上" + ("あ" * 200), "html")
+    if other == long_name:
+        _fail("different html titles collapsed")
+
+
 def test_dest_title_hash_stem() -> None:
     hashed = FileLink(
         url="https://example.test/ir/pdf-cms/2f90f64b7183cc1c5c878e15385bd37465fc2503.pdf",

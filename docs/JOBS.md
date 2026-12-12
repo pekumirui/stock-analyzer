@@ -11,7 +11,7 @@
 
 | 機能 | cron のジョブ | cron に無いジョブ |
 |---|---|---|
-| [株価・決算](jobs/gen/market.md) | `briefing_index`, `briefing_offsite`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `check_demo`, `homepages` |
+| [株価・決算](jobs/gen/market.md) | `briefing_index`, `briefing_offsite`, `company_excel`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `check_demo`, `homepages` |
 | [月次](jobs/gen/monthly.md) | `ir_monthly_html_ingest`, `ir_monthly_html_r2`, `ir_monthly_json_ingest`, `ir_monthly_r2`, `ir_monthly_xls_ingest`, `monthly_gap`, `tdnet_monthly_pdf_ingest`, `tdnet_monthly_pdf_sidecar`, `tdnet_monthly_r2` | `monthly_names` |
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions` |
@@ -38,6 +38,8 @@ gantt
   briefing_index 毎時 00 分 続き 8/11 :12:00, 23:00
   pts_snapshot 平日 :milestone, 15:30, 0m
   pts_snapshot 平日 毎時 00・30 分 :16:00, 23:30
+  company_excel :milestone, 16:40, 0m
+  company_excel :milestone, 21:40, 0m
   run_batch :milestone, 19:30, 0m
   intraday_1m 平日 :milestone, 20:30, 0m
   tdnet_briefing_r2 :milestone, 22:10, 0m
@@ -103,6 +105,7 @@ gantt
 |---|---|---|---|
 | `market/briefing_index` | 株価・決算 | 毎日 00:30<br>毎日 12〜23 時の毎時 00 分 | `--limit 0` |
 | `market/briefing_offsite` | 株価・決算 | 毎日 01:40 |  |
+| `market/company_excel` | 株価・決算 | 毎日 16:40・21:40 |  |
 | `market/homepage_briefing` | 株価・決算 | 日曜 22:25 | `--years 5 --ledger /var/log/app/homepage_briefing_ledger.json` |
 | `market/homepage_briefing` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json` |
 | `market/intraday_1m` | 株価・決算 | 平日 20:30 |  |

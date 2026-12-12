@@ -38,10 +38,11 @@ def db():
     _pubs(FY, {(2025, 3): "2025-04-30", (2026, 2): "2026-03-16", (2026, 3): "2026-04-30",
                (2026, 4): "2026-05-20", (2026, 7): "2026-08-17",
                (2025, 9): None, (2026, 8): None, (2026, 9): None, (2027, 3): None})
-    _exec("INSERT INTO xbrl_filings (code, source, doc_id, doc_type, fiscal_year_end, submitted_at, "
-          "is_amendment, raw_path, parse_status, created_at) VALUES (:c, 'tdnet', :d, 'annual', :fy, "
+    _exec("INSERT INTO xbrl_filings (code, source, doc_id, doc_type, period_type, fiscal_year_end, submitted_at, "
+          "is_amendment, raw_path, parse_status, created_at) VALUES (:c, 'tdnet', :d, :t, :p, :fy, "
           "'2026-05-01 15:00:00', 0, 'x', 'ok', '2026-05-01 15:00:00')",
-          [{"c": FY, "d": "assumed-fy-2026", "fy": "2026-03-31"}])
+          [{"c": FY, "d": "assumed-fy-2026", "t": "annual", "p": "FY", "fy": "2026-03-31"},
+           {"c": FY, "d": "assumed-q2-2026", "t": "quarterly", "p": "Q2", "fy": "2026-09-30"}])
     _pubs(NONE, {(2026, 9): None})
     session = SessionLocal()
     yield session
