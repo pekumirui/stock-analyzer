@@ -50,7 +50,7 @@
 |---|---|
 | `id` | `[a-z][a-z0-9_]*` で一意。関数名（`sum` など）は使えない |
 | `label` `sectionId` | 表示名と、属する section |
-| `parentId` | 内訳の親。同じ section の別の行。前でも後ろでもよい（内訳を先、小計を後に並べられる）。親をたどって自分に戻る並びは不可 |
+| `parentId` | 内訳の親。同じ section の別の行。画面は内訳として足し上げに見せるので、子の和が親になる行にだけ付ける（一部の製品だけの受注高や、営業 CF の中の減価償却費には付けない）。前でも後ろでもよい（内訳を先、小計を後に並べられる）。親をたどって自分に戻る並びは不可 |
 | `kind` | `input`（値だけ）/ `formula` / `subtotal` / `total` / `check`。input は `formula` を持てず、ほかは `formula` が要る |
 | `unit` | `jpy_m`（百万円）/ `jpy`（円）/ `pct` / `days` / `count` / `ratio` |
 | `isScalar` | true なら期を持たない 1 つの値（WACC、理論株価など） |

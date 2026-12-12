@@ -112,5 +112,20 @@ def test_statement_breakdowns_come_before_the_subtotal_they_belong_to(checked):
     rows = checked.model.doc["rows"]
     position = {row["id"]: i for i, row in enumerate(rows)}
     children = [row for row in rows if row["sectionId"] in ("bs", "cf") and "parentId" in row]
-    assert len(children) == 22
+    assert len(children) == 18
     assert [row["id"] for row in children if position[row["id"]] > position[row["parentId"]]] == []
+
+
+def test_breakdowns_add_up_to_their_parent_in_every_period(checked):
+    rows = checked.model.doc["rows"]
+    values = checked.computed
+    children: dict[str, list[str]] = {}
+    for row in rows:
+        if "parentId" in row:
+            children.setdefault(row["parentId"], []).append(row["id"])
+    assert "orders_total" not in children
+    gaps = [(parent, period["id"], values[parent][period["id"]], sum(values[c][period["id"]] for c in kids))
+            for parent, kids in children.items() for period in checked.model.doc["periods"]
+            if values[parent][period["id"]] is not None
+            and abs(values[parent][period["id"]] - sum(values[c][period["id"]] for c in kids)) > 0.5]
+    assert gaps == []

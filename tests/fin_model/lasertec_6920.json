@@ -505,7 +505,6 @@
       "id": "orders_actis",
       "label": "受注高: ACTIS",
       "sectionId": "orders",
-      "parentId": "orders_total",
       "kind": "input",
       "unit": "jpy_m",
       "values": {
@@ -517,7 +516,6 @@
       "id": "orders_matrics",
       "label": "受注高: MATRICS",
       "sectionId": "orders",
-      "parentId": "orders_total",
       "kind": "input",
       "unit": "jpy_m",
       "values": {
@@ -1235,7 +1233,6 @@
       "id": "da",
       "label": "減価償却費",
       "sectionId": "cf",
-      "parentId": "cfo",
       "kind": "formula",
       "unit": "jpy_m",
       "values": {
@@ -1266,7 +1263,6 @@
       "id": "capex",
       "label": "有形固定資産の取得による支出 (CapEx)",
       "sectionId": "cf",
-      "parentId": "cfi",
       "kind": "formula",
       "unit": "jpy_m",
       "values": {
@@ -1297,7 +1293,6 @@
       "id": "dividends_paid",
       "label": "配当金の支払額",
       "sectionId": "cf",
-      "parentId": "cff",
       "kind": "formula",
       "unit": "jpy_m",
       "values": {
@@ -1313,7 +1308,6 @@
       "id": "buyback",
       "label": "自己株式の取得による支出",
       "sectionId": "cf",
-      "parentId": "cff",
       "kind": "formula",
       "unit": "jpy_m",
       "values": {
