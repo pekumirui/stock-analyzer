@@ -29,6 +29,7 @@ LABELS = ("1Q", "2Q", "3Q", "FY")
 PREV_LABEL = {"1Q": None, "2Q": "1Q", "3Q": "2Q", "FY": "3Q"}
 XBRL_PERIOD = {"1Q": "Q1", "2Q": "Q2", "3Q": "Q3", "FY": "FY"}
 QUARTER_GAP_DAYS = (60, 120)
+SHORT_YEAR_GAP_DAYS = (80, 100)
 METRICS = ("net_sales", "operating_profit", "ordinary_profit", "profit", "eps")
 
 
@@ -219,20 +220,22 @@ def _prev_quarter(hist: list[Period], p: Period) -> Period | None:
 
 
 def _last_quarter_before(hist: list[Period], p: Period) -> Period | None:
-    if p.label != "FY":
-        return _prev_quarter(hist, p)
-    return max((q for q in hist if q.year == p.year and q.label != "FY"), key=lambda q: q.label, default=None)
+    q = _prev_quarter(hist, p)
+    if q is not None or p.label != "FY":
+        return q
+    q = max((q for q in hist if q.year == p.year and q.label != "FY"), key=lambda q: q.label, default=None)
+    return q if q is not None and SHORT_YEAR_GAP_DAYS[0] <= (p.period_end - q.period_end).days <= SHORT_YEAR_GAP_DAYS[1] else None
 
 
 def _mixed(hist: list[Period], p: Period | None, standard=_summary_standard) -> bool:
-    q = None if p is None else _prev_quarter(hist, p)
+    q = None if p is None else _last_quarter_before(hist, p)
     return q is not None and standard(hist, q) != standard(hist, p)
 
 
 def _single(hist: list[Period], p: Period) -> float | None:
     if p.label == "1Q":
         return p.cum
-    q = _prev_quarter(hist, p)
+    q = _last_quarter_before(hist, p)
     return None if q is None or _mixed(hist, p) else p.cum - q.cum
 
 
@@ -249,7 +252,7 @@ def _year_ago(hist: list[Period], p: Period) -> Period | None:
 
 def _quarter_before(hist: list[Period], p: Period) -> Period | None:
     if p.label != "1Q":
-        return _prev_quarter(hist, p)
+        return _last_quarter_before(hist, p)
     return next((q for q in hist if q.year == p.year - 1 and q.label == "FY"), None)
 
 

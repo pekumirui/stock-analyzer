@@ -14,8 +14,10 @@ CHART_ITEMS = {
 STATEMENT_NAMESPACES = {"jppfs_cor", "jpigp_cor"}
 NET_SALES_LABELS = {"売上高", "売上収益", "営業収益", "営業収益合計", "売上高合計", "収益合計", "経常収益", "売上高及び営業収益"}
 GROSS_PROFIT_LABEL = "売上総利益"
-PREVIOUS_QUARTER = {"Q2": ("Q1",), "Q3": ("Q2",), "FY": ("Q1", "Q2", "Q3")}
+PREVIOUS_QUARTER = {"Q2": "Q1", "Q3": "Q2", "FY": "Q3"}
+SHORT_YEAR_QUARTERS = ("Q2", "Q1")
 QUARTER_GAP_DAYS = (60, 120)
+SHORT_YEAR_GAP_DAYS = (80, 100)
 
 
 class ChartColumn(Protocol):
@@ -74,9 +76,15 @@ def _quarter_before(columns: Sequence[ChartColumn], i: int) -> ChartColumn | Non
         return None
     prev = columns[i - 1]
     gap = (column.period_end - prev.period_end).days
-    if prev.primary.period_type not in want or prev.consolidated != column.consolidated:
+    if prev.consolidated != column.consolidated:
         return None
-    return prev if QUARTER_GAP_DAYS[0] <= gap <= QUARTER_GAP_DAYS[1] else None
+    if prev.primary.period_type == want:
+        low, high = QUARTER_GAP_DAYS
+    elif column.primary.period_type == "FY" and prev.primary.period_type in SHORT_YEAR_QUARTERS:
+        low, high = SHORT_YEAR_GAP_DAYS
+    else:
+        return None
+    return prev if low <= gap <= high else None
 
 
 def standard_switched(columns: Sequence[ChartColumn], i: int) -> bool:
