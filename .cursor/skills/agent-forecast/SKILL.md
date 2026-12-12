@@ -58,7 +58,7 @@ README の「その他のベンダーで回すとき」の 3 段（`start` → �
 
 ## 見る・答える
 
-- まとめ: `ssh stock-vps-pit report`（ベンダー・モデル・条件・事前修正の有無ごとの誤差の中央値、同じ対象集合の会社予想・前年同期の基準線、トークンと費用、読んだ資料の種類）
+- まとめ: `ssh stock-vps-pit report`（同じ決算の再実行を 1 観測にまとめた、ベンダー・モデル・条件・事前修正の有無・プロンプトの版ごとの誤差の中央値と尺度化誤差、会社予想・前年同期の基準線との対の比較、版どうしの対の比較、トークンと費用、読んだ資料の種類）
 - 発表後に正解を入れ直す: `ssh stock-vps-pit build <code> <期> <期末> <as_of>` のあと `ssh stock-vps-pit score`
 - 個別の行: kabukpi MCP の `db_query` に `db: "forecasts"`（表は `forecast_targets` / `forecast_runs` / `forecast_reads` / `forecast_scores`）
 
@@ -68,4 +68,4 @@ FROM forecast_scores s JOIN forecast_runs r USING (run_id) JOIN forecast_targets
 WHERE r.status = 'done' ORDER BY t.code, s.metric, r.vendor, r.model
 ```
 
-答えるときは、件数（1 回だけか）、ベンダー・モデル、締切、外れた項目と理由（`excluded_reason`）、会社予想・前年同期の基準線との比較を添える。1 回ずつの差を精度の差と言い切らない。
+答えるときは、決算数と 1 決算を何回回したか、ベンダー・モデル・版、締切、外れた項目と理由（`excluded_reason`）、会社予想・前年同期の基準線との比較を添える。1 回ずつの差を精度の差と言い切らない。基準線に勝ったか・プロンプトを直して良くなったかは、`report` の対の比較の 95% の幅で言い、幅が 0 をまたぐか出ていない（5 社未満）ときは差があるとは言わない。

@@ -1,0 +1,23 @@
+[
+  {"id": "DGS10", "label": "米10年国債利回り", "group": "米金利", "short": "米10年債", "unit": "%", "digits": 2, "change": "pt"},
+  {"id": "DGS2", "label": "米2年国債利回り", "group": "米金利", "short": "米2年債", "unit": "%", "digits": 2, "change": "pt"},
+  {"id": "T10Y2Y", "label": "米10年−2年スプレッド", "group": "米金利", "short": "米10年−2年", "unit": "%", "digits": 2, "change": "pt"},
+  {"id": "DFF", "label": "FF実効金利", "group": "米金利", "short": "FF金利", "unit": "%", "digits": 2, "change": "pt"},
+  {"id": "VIXCLS", "label": "VIX", "group": "市場", "short": "VIX", "unit": "", "digits": 2, "change": "pct"},
+  {"id": "NASDAQCOM", "label": "ナスダック総合", "group": "市場", "short": "ナスダック", "unit": "", "digits": 0, "change": "pct"},
+  {"id": "DTWEXBGS", "label": "ドル指数（広義）", "group": "市場", "short": "ドル指数", "unit": "", "digits": 2, "change": "pct"},
+  {"id": "DCOILWTICO", "label": "WTI原油", "group": "商品", "short": "WTI", "unit": "ドル", "digits": 2, "change": "pct"},
+  {"id": "DCOILBRENTEU", "label": "ブレント原油", "group": "商品", "short": "ブレント", "unit": "ドル", "digits": 2, "change": "pct"},
+  {"id": "PCOPPUSDM", "label": "銅価格", "group": "商品", "short": "銅", "unit": "ドル/t", "digits": 0, "change": "pct"},
+  {"id": "CPIAUCSL", "label": "米CPI", "group": "米景気・物価", "short": "米CPI", "unit": "", "digits": 1, "change": "pct"},
+  {"id": "CPILFESL", "label": "米コアCPI", "group": "米景気・物価", "short": "米コアCPI", "unit": "", "digits": 1, "change": "pct"},
+  {"id": "UNRATE", "label": "米失業率", "group": "米景気・物価", "short": "米失業率", "unit": "%", "digits": 1, "change": "pt"},
+  {"id": "PAYEMS", "label": "米非農業部門雇用者数", "group": "米景気・物価", "short": "米雇用者数", "unit": "千人", "digits": 0, "change": "diff"},
+  {"id": "INDPRO", "label": "米鉱工業生産", "group": "米景気・物価", "short": "米鉱工業生産", "unit": "", "digits": 1, "change": "pct"},
+  {"id": "RSAFS", "label": "米小売売上高", "group": "米景気・物価", "short": "米小売売上", "unit": "億ドル", "scale": 0.01, "digits": 0, "change": "pct"},
+  {"id": "UMCSENT", "label": "ミシガン大消費者信頼感", "group": "米景気・物価", "short": "ミシガン指数", "unit": "", "digits": 1, "change": "pct"},
+  {"id": "IPG3344S", "label": "米半導体・電子部品の生産", "group": "米景気・物価", "short": "米半導体生産", "unit": "", "digits": 1, "change": "pct"},
+  {"id": "IRLTLT01JPM156N", "label": "日本10年国債利回り（月次）", "group": "日本", "short": "日本10年債", "unit": "%", "digits": 3, "change": "pt"},
+  {"id": "JPNRGDPEXP", "label": "日本実質GDP", "group": "日本", "short": "日本GDP", "unit": "兆円", "scale": 0.001, "digits": 1, "change": "pct"},
+  {"id": "XTEXVA01JPM664S", "label": "日本の輸出額", "group": "日本", "short": "日本輸出額", "unit": "兆円", "scale": 1e-12, "digits": 2, "change": "pct"}
+]

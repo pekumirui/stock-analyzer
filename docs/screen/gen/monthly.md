@@ -29,6 +29,7 @@ flowchart LR
   n7[("monthly_publications")]:::tbl
   n8[("monthly_tables")]:::tbl
   n9[("monthly_values")]:::tbl
+  n10[("xbrl_filings")]:::tbl
   n0 --> n1
   n1 -.- n4
   n1 -.- n5
@@ -36,6 +37,7 @@ flowchart LR
   n1 -.- n7
   n1 -.- n8
   n1 -.- n9
+  n1 -.- n10
   n0 --> n2
   n2 -.- n8
   n0 --> n3
@@ -43,6 +45,7 @@ flowchart LR
   n3 -.- n7
   n3 -.- n8
   n3 -.- n9
+  n3 -.- n10
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -50,9 +53,9 @@ flowchart LR
 
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
-| `GET /api/v1/tables` | `monthly.js` |  | `data_versions`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `stocks` |
+| `GET /api/v1/tables` | `monthly.js` |  | `data_versions`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `stocks`, `xbrl_filings` |
 | `GET /api/v1/tables/{code}` | `monthly.js` |  | `monthly_tables` |
-| `GET /api/v1/tables/{code}/{year}` | `monthly.js` |  | `monthly_elements`, `monthly_publications`, `monthly_tables`, `monthly_values` |
+| `GET /api/v1/tables/{code}/{year}` | `monthly.js` |  | `monthly_elements`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_filings` |
 
 ## API の引数
 
@@ -60,6 +63,7 @@ flowchart LR
 
 | 引数 | 場所 | 型 | 必須 | 既定 |
 |---|---|---|---|---|
+| `code` | query | string |  |  |
 | `as_of` | query | string |  |  |
 
 ### GET /api/v1/tables/{code}

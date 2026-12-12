@@ -88,7 +88,7 @@ def via_app(monkeypatch):
             raise ValueError(f"HTTP {r.status_code} {path}\n{r.text[:500]}")
         return r.json()
 
-    monkeypatch.setattr(m, "_earnings_get", lambda: (get_json, None))
+    monkeypatch.setattr(m, "_earnings_get", lambda: get_json)
 
 
 def _call(args):

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
@@ -35,12 +37,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+@contextmanager
+def _sole_writer(index: Path) -> Iterator[bool]:
+    index.parent.mkdir(parents=True, exist_ok=True)
+    with open(f"{index}.lock", "a+") as fh:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
 def run(
     args: argparse.Namespace,
     *,
     briefing_root: Path | None = None,
     log: Callable[[str], None] = print,
     broken: frozenset[tuple[str, str]] | None = None,
+) -> int:
+    if args.dry_run:
+        return _index(args, briefing_root=briefing_root, log=log, broken=broken)
+    index = Path(args.index) if args.index is not None else bi.default_path()
+    with _sole_writer(index) as sole:
+        if not sole:
+            log(f"skip: 別の briefing_index が {index} を書いている")
+            return 0
+        return _index(args, briefing_root=briefing_root, log=log, broken=broken)
+
+
+def _index(
+    args: argparse.Namespace,
+    *,
+    briefing_root: Path | None,
+    log: Callable[[str], None],
+    broken: frozenset[tuple[str, str]] | None,
 ) -> int:
     known = bi.load_broken() if broken is None else broken
     engine = bi.open_engine(args.index)

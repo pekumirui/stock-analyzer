@@ -12,25 +12,29 @@ config:
   layout: elk
 ---
 flowchart LR
-  n0["market/run_batch"]:::ext
-  n1["monthly/ir_monthly_html_ingest"]:::own
-  n2["monthly/ir_monthly_json_ingest"]:::own
-  n3["monthly/ir_monthly_xls_ingest"]:::own
-  n4["monthly/tdnet_monthly_pdf_ingest"]:::own
-  n5["monthly/tdnet_monthly_pdf_sidecar"]:::own
-  n6["xbrl/xbrl_statements"]:::ext
-  n0 -->|"statements"| n1
-  n0 -->|"statements"| n2
-  n0 -->|"statements"| n3
-  n0 -->|"statements"| n4
-  n1 -->|"monthly_elements<br>monthly_values"| n5
-  n2 -->|"monthly_elements<br>monthly_values"| n5
-  n3 -->|"monthly_elements<br>monthly_values"| n5
-  n4 -->|"monthly_elements<br>monthly_values"| n5
-  n6 -->|"statements"| n1
-  n6 -->|"statements"| n2
-  n6 -->|"statements"| n3
-  n6 -->|"statements"| n4
+  n0["edinet/edinet_xbrl"]:::ext
+  n1["market/run_batch"]:::ext
+  n2["monthly/ir_monthly_html_ingest"]:::own
+  n3["monthly/ir_monthly_json_ingest"]:::own
+  n4["monthly/ir_monthly_xls_ingest"]:::own
+  n5["monthly/tdnet_monthly_pdf_ingest"]:::own
+  n6["monthly/tdnet_monthly_pdf_sidecar"]:::own
+  n7["xbrl/xbrl_parse"]:::ext
+  n8["xbrl/xbrl_statements"]:::ext
+  n0 -->|"xbrl_filings"| n4
+  n1 -->|"statements"| n2
+  n1 -->|"statements"| n3
+  n1 -->|"statements"| n4
+  n1 -->|"statements"| n5
+  n2 -->|"monthly_elements<br>monthly_values"| n6
+  n3 -->|"monthly_elements<br>monthly_values"| n6
+  n4 -->|"monthly_elements<br>monthly_values"| n6
+  n5 -->|"monthly_elements<br>monthly_values"| n6
+  n7 -->|"xbrl_filings"| n4
+  n8 -->|"statements"| n2
+  n8 -->|"statements"| n3
+  n8 -->|"statements"| n4
+  n8 -->|"statements"| n5
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -111,7 +115,7 @@ flowchart LR
 - 起動: 毎日 10:40<br>毎日 16:40（`--all --post`）
 - 呼ぶ API: `GET /api/v1/tables/{code}/{year}`, `POST /api/v1/tables/{code}/ingest`
 - 書き込み: `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`
-- 読み取りだけ: `statements`, `stocks`
+- 読み取りだけ: `statements`, `stocks`, `xbrl_filings`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
@@ -125,6 +129,19 @@ flowchart LR
 | `--dry-run` | フラグ |  | print JSON, do not POST |
 | `--post` | フラグ |  | POST to loopback /api/v1/tables/{code}/ingest |
 | `--base-url` |  | `DEFAULT_BASE_URL` | loopback origin |
+
+## monthly/monthly_gap
+
+`jobs/monthly/monthly_gap.py`
+
+- 起動: 毎日 21:40
+- 書き込み: （観測なし）
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--dest` |  | `DEFAULT_DEST` |  |
+| `--today` | date.fromisoformat | `datetime.now(JST).date()` |  |
 
 ## monthly/monthly_names
 

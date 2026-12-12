@@ -6,10 +6,34 @@ from app.db import SessionLocal
 from app.xbrl import three_statements as fst
 from app.xbrl.store import delete_filing_payload
 from tests.xbrl.test_three_statements import (
-    CODE, NONCONSOL, SINGLE, M, Seeder, _presentation, seed, x,
+    CODE, NONCONSOL, SEGMENT, SINGLE, M, Seeder, _presentation, seed, x,
 )
 
 STITCH = "55550"
+FULL = "215A0"
+
+
+def _full(s: Seeder) -> None:
+    s.stock(FULL, "明細テスト")
+    cash = "CashAndCashEquivalents"
+    cf = "NetCashProvidedByUsedInOperatingActivities"
+    for fid, end, submitted in [(921, "2026-07-31", "2026-09-10"), (922, "2026-10-31", "2026-12-10")]:
+        s.filing(fid, "tdnet", "Q1" if fid == 921 else "Q2", end, submitted + " 15:30:00", code=FULL)
+        s.facts(fid, end, [x("AdvancesPaid", "i", 14181.816), x("Assets", "i", 40163.535),
+                           x("NetSales", "d", 21986.776), ("jppfs_cor", "EPS", "d", 34.37, "JPYPerShares"),
+                           x(cf, "d", 1933.9), x(cash, "i", 16780.143)], start="2026-05-01")
+        if fid == 922:
+            s.facts(fid, end, [x("RefundLiabilitiesCL", "i", 0, "company")])
+            s.facts(fid, "2026-04-30", [x(cash, "i", 16530.413)], relative=None)
+        s.facts(fid, "2026-04-30", [x(cash, "i", 8)], relative=None, dims=SEGMENT)
+        s.facts(fid, "2026-04-30", [x(cash, "i", 9)], relative=None, consolidated=False, dims=NONCONSOL)
+        s.facts(fid, "2025-10-31", [x(cash, "i", 10)], relative="prior1")
+        s.roles(fid, [
+            ("rol_BalanceSheet", "BS", True, False, ["AdvancesPaid", "Assets", ("RefundLiabilitiesCL", None, "company")]),
+            ("rol_StatementOfIncome", "PL", True, False, ["NetSales", "EPS"]),
+            ("rol_StatementOfCashFlows", "CF", True, False,
+             [cf, (cash, "periodStartLabel"), (cash, "periodEndLabel")]),
+        ])
 
 
 def _bs(cash: float, *extra: tuple) -> list[tuple]:
@@ -31,7 +55,47 @@ def _stitched(s: Seeder) -> None:
 
 @pytest.fixture(scope="module", autouse=True)
 def _seeded(_fresh_db_per_file):
-    seed(lambda s: (_stitched(s), _presentation(s)))
+    seed(lambda s: (_stitched(s), _presentation(s), _full(s)))
+
+
+def test_full_statements_keep_values_separate_from_the_summary(c) -> None:
+    url = f"/api/stock/{FULL}/financials"
+    default = c.get(url).json()
+    table = c.get(url, params={"detail": "full"}).json()
+    assert table["summary"] == "full" and default["summary"] != "full"
+    assert c.get(url + "?detail=summary").json() == default
+    assert [r["key"] for r in table["rows"]] == ["AdvancesPaid", "Assets", "ext:RefundLiabilitiesCL"]
+    assert table["rows"][0]["cells"][-1] == {"value": 14181816000, "source": "tdnet"}
+    assert table["rows"][2]["cells"] == [None, {"value": 0, "source": "tdnet"}]
+    assert all(r["kind"] == "pick" for r in table["rows"])
+    before = c.get(url + "?detail=full&as_of=2026-12-10T15:29").json()
+    assert [r["key"] for r in before["rows"]] == ["AdvancesPaid", "Assets"]
+    assert [p["doc_id"] for p in before["periods"]] == ["D921"]
+    pl = c.get(url + "?detail=full&statement=PL&periods=1").json()
+    assert pl["rows"][1]["unit"] == "per_share"
+    assert pl["rows"][1]["cells"] == [{"value": 34.37, "source": "tdnet"}]
+    assert c.get(url + "?detail=bad").status_code == 422
+
+
+def test_full_cf_opening_uses_only_disclosed_start_in_the_same_filing(c) -> None:
+    url = f"/api/stock/{FULL}/financials?statement=CF"
+    table = c.get(url + "&detail=full").json()
+    opening, closing = table["rows"][-2:]
+    assert opening["key"] == "CashAndCashEquivalents@start"
+    assert opening["cells"] == [None, {"value": 16530413000, "source": "tdnet"}]
+    assert closing["key"] == "CashAndCashEquivalents"
+    assert closing["cells"][-1]["value"] == 16780143000
+    assert not any("@start" in r["key"] for r in c.get(url).json()["rows"])
+
+
+def test_full_mixed_sources_and_bases(c) -> None:
+    table = c.get(f"/api/stock/{CODE}/financials?detail=full").json()
+    goodwill = next(r for r in table["rows"] if r["key"] == "Goodwill")
+    assert goodwill["cells"][2] == {"value": 3 * M, "source": "tdnet_pdf"}
+    assert goodwill["cells"][-1] == {"value": 6 * M, "source": "tdnet"}
+    stitched = c.get(f"/api/stock/{STITCH}/financials?detail=full").json()
+    assert stitched["basis"] == "連結・個別"
+    assert [p["consolidated"] for p in stitched["periods"]] == [False, True, True]
 
 
 def test_financials(c) -> None:

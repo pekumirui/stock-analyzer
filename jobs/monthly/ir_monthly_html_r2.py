@@ -33,7 +33,10 @@ from jobs.monthly.ir_monthly_r2 import (
     _SKIP_HREF_RE,
     atomic_write,
     dest_path,
+    eir_url,
     http_get,
+    parse_eir_date,
+    parse_eir_jsonp,
     sha256_bytes,
 )
 from jobs.monthly.tdnet_monthly_r2 import display_code, download_skip_reason
@@ -44,7 +47,6 @@ from jobs.monthly.html_monthly import (
     fy_end_from_text,
 )
 
-EIR_URL = "https://ssl4.eir-parts.net/V4Public/eir/{code}/ja/announcement/announcement_{n}.js"
 _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 
 
@@ -64,31 +66,6 @@ class HtmlIssuer:
 
 def ingest_path(html_path: Path) -> Path:
     return html_path.with_name(html_path.stem + ".ingest.json")
-
-
-def parse_eir_date(raw: str) -> str | None:
-    s = (raw or "").strip()
-    m = re.match(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s)
-    if not m:
-        return None
-    try:
-        return date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
-    except ValueError:
-        return None
-
-
-def parse_eir_jsonp(body: str) -> dict:
-    s = (body or "").lstrip("\ufeff").strip()
-    lparen = s.find("(")
-    rparen = s.rfind(")")
-    if lparen >= 0 and rparen > lparen:
-        payload = s[lparen + 1 : rparen]
-    else:
-        payload = s
-    data = json.loads(payload)
-    if not isinstance(data, dict):
-        raise ValueError("eir jsonp is not an object")
-    return data
 
 
 def pick_eir_monthly(payload: dict, title_re: str) -> tuple[str, str | None]:
@@ -121,10 +98,6 @@ def pick_eir_monthly(payload: dict, title_re: str) -> tuple[str, str | None]:
     if not html:
         raise ValueError("eir monthly text empty")
     return html, parse_eir_date(str(latest.get("date") or ""))
-
-
-def eir_url(code: str, n: int) -> str:
-    return EIR_URL.format(code=display_code(code), n=int(n))
 
 
 def existing_html_hashes(code_dir: Path) -> dict[str, Path]:

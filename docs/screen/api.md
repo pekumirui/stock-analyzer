@@ -15,21 +15,44 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - `forecast_revision` は、同じ年度の直前の予想から `±0.1%` 以上動いたときだけ `up`・`down` を返す。
 - `GET /api/earnings/detail/{code}` の `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`、オフセット無しは JST、日付だけは 0:00）を渡すと、その時刻までに読めた開示と XBRL だけで組んだ応答を返す（KAB-732）。読めた時刻の規則は `app/point_in_time.py`（時刻の無い開示はその日の 23:59:59 から読める）。まだ読めない `disclosure_no` は、無い番号と同じく最新の開示に落ちる。形が違えば、月次・財務 3 表・セグメントの `as_of` と同じ `400 INVALID_PARAM`（`app/api/monthly/_common.py` の `_parse_as_of`）。`as_of` が無いか空なら応答は前と同じ。
 
+## 短信・開示と説明資料（`as_of`）
+
+- `GET /api/stock/{code}/filings`・`/api/stock/filings/{filing_id}/documents/{seq}`・`/api/stock/pdf/{disclosure_no}`・`/api/stock/{code}/decks`・`/api/stock/{code}/decks/{key}` は `as_of` を受け取り、その時刻までに読めた書類だけを返す（KAB-768）。読める時刻は、短信 ZIP が `xbrl_filings.submitted_at`、PDF が `disclosed_date` + `disclosed_time`、説明資料が `visible_at`（無ければ `pubdate`）。規則は `app/point_in_time.py`（時刻の無い書類はその日の 23:59:59 から読める）。
+- 一覧は `as_of` で絞ってから件数の上限（`FILINGS_LIMIT`・`DECKS_LIMIT`）を掛ける。`/decks/search` も同じ絞り方（`stock_decks.py` の `_documents`）を使う。
+- 本文の 3 つは、`as_of` より後の書類を無い id と同じ `404 NOT_FOUND`・同じ文面で断る。
+- 形の違う `as_of` は `400 INVALID_PARAM`（`_parse_as_of`。`/decks/search` だけは前から `bi.format_as_of` の文面）。`as_of` が無いか空なら応答は前と同じ。
+
 ## 財務 3 表
 
 - 主要項目だけの表である。会社独自の要素と、対応の付かない PDF の行は足さない（`BS` は「その他」に入る）。
 
 ## 月次の公表日
 
-- 書き込みで渡した `publication` は、値を載せた一番新しい月が初めて値を持つときだけ、その月の公表日になる。ほかに初めて値が付いた月は `unknown` / `carried_history` にする。`publication` が無ければ新しい月は `unknown` にする。
+- 書き込みで渡した `publication` は、値を載せた一番新しい月が初めて値を持つときだけ、その月の公表日になる。`month_publications`（`{year, month, publication}` の配列で、`publication` の `confidence` は `exact`）があれば、それ以外で初めて値が付いた月にはその月の分を使う。残りの新しい月は `unknown` / `carried_history` にする。`publication` が無ければ新しい月は `unknown` にする。
+
+## 月次の一覧の絞り込み（`code`）
+
+- `GET /api/v1/tables?code=` は、その銘柄の行だけを返す（KAB-785）。4 字は末尾に 0 を足す。表が無い銘柄は空の配列、形の合わない code は `400 INVALID_PARAM`。行の中身は絞らない一覧の同じ銘柄の行と同じ。
 
 ## 月次の時点指定（`as_of`）
 
 - `GET /api/v1/tables` と `/{code}/{year}` は `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`。時差が無ければ JST）を受け取り、その時点で読めた月だけで答える（KAB-732）。時計の規則は `app/point_in_time.py`。読めない値は `400 INVALID_PARAM`。
-- 月が見えるのは、`monthly_publications` の行があり、`published_on` があり、`published_on` + `published_time` が `as_of` 以前のときだけである。時刻が無い（または `00:00:00`）月はその日の 23:59:59 から見える。`unknown` の月と行の無い月は、どの `as_of` でも見えない。
+- 月が見えるのは、`monthly_publications` の行があり、`published_on` があり、`published_on` + `published_time` が `as_of` 以前のときだけである。時刻が無い（または `00:00:00`）月はその日の 23:59:59 から見える。行の無い月は、どの `as_of` でも見えない。
+- `published_on` の無い月（`unknown`）は仮置きで見せる（KAB-754）。その銘柄の `exact` の月すべてから、月末から公表日までの日数の最大を取り、月末にその日数と余裕の 3 日（`ASSUMED_MARGIN_DAYS`）を足した日の翌日 0 時から見える。公表の遅れは値ではないので、`as_of` より後に分かった遅れも使う。年度末の月（`xbrl_filings.fiscal_year_end` の月）とそれ以外の月で、最大を別に取る。当てはまる `exact` の月が無ければ見えない。規則は `app/monthly/publications.py` の `assumed_months`
+  - 月の前半に決算を出す会社では、前月分が決算日に出ていないことがよくある（2026-12-09 の本番で、翌月に短信がある `exact` の 223 か月のうち 49 か月は短信の日にまだ出ていなかった）。「締切の前月末分は見える」とすると先読みになるので、銘柄ごとの実績の遅れで待つ
+  - 本番の `exact` の 4,711 か月を 1 か月ずつ unknown とみなして当てた（2026-12-09）。`as_of` までに読めた月だけで最大を取ると 29% が本当の公表より早く見え、全期間の最大では 4.5%（多くは 1 日以内）、3 日足すと 0.5%（25 か月）、7 日足すと 0.3%
+  - 仮置きで見せた月は `/{code}/{year}` の `assumed_months` に並べる。`latest_publication` は公表日のある月だけから選ぶ
 - `/{code}/{year}`: 見えない月の値は `null`、見える値が 1 つも無い要素は出さない、自動ツリーも見える値だけで組む。見える月が 1 つも無い年は、表が無いときと同じ `404 TABLE_NOT_FOUND` にする。
 - `/tables`: 見える月の無い年と銘柄は出さない。`all_store_yoy` / `existing_store_yoy` は見える最新の月、`latest_publication` は `as_of` までに読めた公表から選ぶ。`last_ingested_at` が `as_of` より後なら `null` にし、`is_new` / `ingested_today` は `as_of` の日付で数える。プロセスのキャッシュは読みも書きもしない。
 - `as_of` を省くと、これまでと同じ応答を返す。
+
+## 統計（`/api/stats`）
+
+- `GET /api/stats` は一覧の行（`rows`）と新着（`news`）を 1 回で返す。`GET /api/stats/{series_id}` は系列のページを返す。`series_id` は大文字小文字を区別しない。無い系列は `404 NOT_FOUND`。
+- 値は表示の単位に直して返す（登録の `scale` を掛けた後。小売売上高は億ドル、GDP と輸出額は兆円）。`unit`・`digits` は表示の単位と小数の桁である。
+- `change`（前回比）と `yoy`（前年比）の `published` は、出所の印字の値なら `true`、最新の版どうしから計算した値なら `false`。比べる値が無いときは `null`。
+- 一覧は系列ごとに最新の日付から 380 日分の行だけを読む（`LIST_WINDOW`）。前年比の相手に足りる幅である。全期間を読むと、本番と同じ FRED 24.8 万行で 1.6 秒かかり、窓で読むと 0.04 秒になる（2026-12-10。応答は全期間と同じ）。
+- `as_of` は受け取らない。取り込んだ全部の版から答える。
 
 ## エラー
 

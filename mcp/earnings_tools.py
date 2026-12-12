@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import html
 import json
 import re
 import sqlite3
 import urllib.error
 import urllib.request
 from datetime import date
-from html.parser import HTMLParser
 from typing import Any, Callable
 from urllib.parse import quote, urlencode, urlparse
 
@@ -15,8 +13,6 @@ DAY_TIMEOUT = 60
 APP_TIMEOUT = 20
 DEFAULT_DAY_LIMIT = 150
 MAX_DAY_LIMIT = 1000
-DEFAULT_DOC_LENGTH = 20000
-MAX_DOC_LENGTH = 100000
 SORTS = ("time", "pts_up", "pts_down", "pts_abs")
 QUARTERS = ("1Q", "2Q", "3Q", "4Q")
 PERIOD_Q = {"1Q": "1Q", "2Q": "2Q", "3Q": "3Q", "4Q": "4Q", "FY": "4Q", "5Q": "4Q"}
@@ -25,7 +21,6 @@ DETAIL_METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operati
                   ("ordinary_profit", "経利"), ("profit", "純利"), ("eps", "EPS"))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DISCLOSURE_RE = re.compile(r"^[0-9A-Za-z]{1,32}$")
-DECK_KEY_RE = re.compile(r"^[0-9A-Za-z_-]{1,80}$")
 PATH_RE = re.compile(r"^/api/[A-Za-z0-9_\-/]+$")
 FS_STATEMENTS = ("BS", "PL", "CF")
 FS_DEFAULT_PERIODS = 8
@@ -34,7 +29,6 @@ FS_REST = "残り（区分の合計から同じ区分の上の行を引いた値
 FS_REST_PL = "差（下の段階の利益 − 上の段階の利益。非支配株主に帰属する行は 当期純利益 − 親会社株主に帰属）"
 
 GetJson = Callable[[str, dict[str, Any] | None, int], Any]
-GetText = Callable[[str, int], str]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -70,20 +64,14 @@ def app_get(base: str, path: str, params: dict[str, Any] | None, timeout: int) -
     return status, raw.decode("utf-8", errors="replace") if raw else ""
 
 
-def make_getters(base_fn: Callable[[], str]) -> tuple[GetJson, GetText]:
-    def fetch(path: str, params: dict[str, Any] | None, timeout: int) -> str:
+def make_get_json(base_fn: Callable[[], str]) -> GetJson:
+    def get_json(path: str, params: dict[str, Any] | None, timeout: int) -> Any:
         status, text = app_get(base_fn(), path, params, timeout)
         if status >= 400:
             raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
-        return text
+        return json.loads(text)
 
-    def get_json(path: str, params: dict[str, Any] | None, timeout: int) -> Any:
-        return json.loads(fetch(path, params, timeout))
-
-    def get_text(path: str, timeout: int) -> str:
-        return fetch(path, None, timeout)
-
-    return get_json, get_text
+    return get_json
 
 
 def as_of_param(args: dict[str, Any]) -> dict[str, str]:
@@ -430,117 +418,49 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     return "\n".join(parts)
 
 
-def tool_earnings_docs(get_json: GetJson, code5: str) -> str:
+def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     c = quote(code5, safe="")
-    f = get_json(f"/api/stock/{c}/filings", None, APP_TIMEOUT)
-    k = get_json(f"/api/stock/{c}/decks", None, APP_TIMEOUT)
-    rows = [["日時", "種類", "訂正", "題名", "kind", "id", "seq/部分"]]
+    f = get_json(f"/api/stock/{c}/filings", as_of_param(args), APP_TIMEOUT)
+    k = get_json(f"/api/stock/{c}/decks", as_of_param(args), APP_TIMEOUT)
+    rows = [["日時", "種類", "訂正", "題名", "doc_id", "部分"]]
     for x in f.get("filings") or []:
-        for doc in x.get("documents") or []:
-            if x.get("source") == "pdf":
-                rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
-                             x.get("title"), "pdf", x.get("disclosure_no"), f"{doc.get('pages') or ''}ページ"])
-            else:
-                rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
-                             x.get("title"), "filing", x.get("id"), f"{doc.get('seq')} {doc.get('part') or ''}".strip()])
-    decks = [["公開日", "題名", "kind", "key", "読み取り", "ページ数"]]
+        docs = x.get("documents") or []
+        if x.get("source") == "pdf":
+            doc_id, parts = x.get("disclosure_no"), f"PDF {docs[0].get('pages') or ''}ページ" if docs else "PDF"
+        else:
+            doc_id, parts = x.get("doc_id"), " ".join(d.get("part") or "" for d in docs)
+        rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
+                     x.get("title"), doc_id, parts])
+    decks = [["公開日", "題名", "document_id", "索引", "ページ数", "文字"]]
     for x in k.get("decks") or []:
-        decks.append([x.get("pubdate"), x.get("title"), "deck", x.get("key"), x.get("status") or "未", x.get("pages") or ""])
+        decks.append([x.get("pubdate"), x.get("title"), x.get("document_id"),
+                      "済" if x.get("indexed") else "未", x.get("pages") or "", _deck_text_label(x)])
     out = [f"{code4(code5)} {f.get('name')} {f.get('sector33') or ''} {f.get('market') or ''}",
-           "本文は earnings_doc_read に kind と id（filing は seq も、deck は key）を渡す。"]
+           "短信・開示の本文は corpus_read に doc_id を渡す（短信は qualitative のあるものだけ。数字は earnings_detail）。",
+           f"決算説明資料は、{DECK_HOW_TO_READ}。"]
     out += ["", "## 短信・開示", _tsv(rows) if len(rows) > 1 else "なし"]
-    out += ["", "## 決算説明資料（読み取りが done のものだけ中身が読める）", _tsv(decks) if len(decks) > 1 else "なし"]
+    out += ["", "## 決算説明資料", _tsv(decks) if len(decks) > 1 else "なし"]
     return "\n".join(out)
 
 
-class _Text(HTMLParser):
-    BLOCK = frozenset({"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section", "text"})
-    SKIP = frozenset({"script", "style", "head"})
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self._skip = 0
-
-    def handle_starttag(self, tag: str, attrs: Any) -> None:
-        if tag in self.SKIP:
-            self._skip += 1
-        elif tag in ("td", "th"):
-            self.parts.append("\t")
-        elif tag in self.BLOCK:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in self.SKIP and self._skip:
-            self._skip -= 1
-        elif tag in self.BLOCK:
-            self.parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        if not self._skip:
-            self.parts.append(data)
+DECK_HOW_TO_READ = (
+    "索引が済なら読める。目次は briefing_toc に document_id、"
+    "ページの本文と画像は briefing_page に document_id と page、語で探すなら briefing_search"
+)
+DECK_TEXT_LABELS = {
+    "mostly_native_text": "あり",
+    "text_ok_with_image_charts": "あり（図表は画像）",
+    "partial_no_text": "一部のページに無い",
+    "all_no_text_scan_or_image": "無い（画像で読む）",
+    "all_no_text_outlined": "無い（画像で読む）",
+}
 
 
-def html_to_text(raw: str) -> str:
-    p = _Text()
-    p.feed(raw)
-    text = html.unescape("".join(p.parts)).replace("　", " ").replace("\xa0", " ")
-    lines = [re.sub(r"[ \t]+", lambda m: "\t" if "\t" in m.group(0) else " ", ln).strip() for ln in text.split("\n")]
-    out: list[str] = []
-    for ln in lines:
-        if ln or (out and out[-1]):
-            out.append(ln)
-    return "\n".join(out).strip()
-
-
-def _deck_text(d: dict[str, Any]) -> str:
-    head = d.get("document") or {}
-    out = [f"{head.get('pubdate')} {head.get('title')} 読み取り={head.get('status') or '未'}"]
-    if not d.get("pages"):
-        out.append("中身はまだ読み取られていません。")
-        return "\n".join(out)
-    for p in d["pages"]:
-        out += ["", f"### p{p.get('page')} [{p.get('kind')}] {p.get('title') or ''}".rstrip()]
-        if p.get("summary"):
-            out.append(p["summary"])
-        if p.get("unverified") or p.get("mismatch"):
-            out.append(f"（未検証 {p.get('unverified') or 0} / 検算不一致 {p.get('mismatch') or 0}）")
-        for t in p.get("tables") or []:
-            cols = t.get("cols") or []
-            rows = [["行", "区分", "単位"] + [f"{c.get('period')}({c.get('kind')})" for c in cols]]
-            for r in t.get("rows") or []:
-                name = r.get("metric") or ""
-                if r.get("of"):
-                    name = f"{name}（{r['of']} の内訳）"
-                rows.append([name, r.get("segment") or "", r.get("unit") or ""] + [v if v is not None else "" for v in r.get("values") or []])
-            out.append(_tsv(rows))
-    return "\n".join(out)
-
-
-def tool_earnings_doc_read(args: dict[str, Any], get_json: GetJson, get_text: GetText, code5: str) -> str:
-    kind = str(args.get("kind") or "")
-    ident = str(args.get("id") or "").strip()
-    offset = _clamp(args.get("offset"), 0, 0, 10_000_000, "offset")
-    length = _clamp(args.get("length"), DEFAULT_DOC_LENGTH, 1000, MAX_DOC_LENGTH, "length")
-    if kind == "filing":
-        if not ident.isdigit():
-            raise ValueError("id must be the filing id (integer) from earnings_docs")
-        seq = _clamp(args.get("seq"), 1, 0, 10000, "seq")
-        text = html_to_text(get_text(f"/api/stock/filings/{int(ident)}/documents/{seq}", APP_TIMEOUT))
-    elif kind == "pdf":
-        if not DISCLOSURE_RE.fullmatch(ident):
-            raise ValueError("id must be the disclosure_no from earnings_docs")
-        text = html_to_text(get_text(f"/api/stock/pdf/{ident}", APP_TIMEOUT))
-    elif kind == "deck":
-        if not DECK_KEY_RE.fullmatch(ident):
-            raise ValueError("id must be the deck key from earnings_docs")
-        text = _deck_text(get_json(f"/api/stock/{quote(code5, safe='')}/decks/{ident}", None, APP_TIMEOUT))
-    else:
-        raise ValueError("kind must be filing, pdf, or deck")
-    part = text[offset:offset + length]
-    end = offset + len(part)
-    tail = f"\n\n[{offset}-{end} / {len(text)} 文字。続きは offset={end}]" if end < len(text) else f"\n\n[{offset}-{end} / {len(text)} 文字。終わり]"
-    return part + tail
+def _deck_text_label(head: dict[str, Any]) -> str:
+    label = DECK_TEXT_LABELS.get(str(head.get("text_status") or ""), "")
+    if label and head.get("no_text_pages"):
+        return f"{label}・文字なし {head['no_text_pages']} ページ"
+    return label
 
 
 def _ret(c: list[Any], i: int, back: int) -> float | None:
@@ -625,10 +545,14 @@ def tool_market_context(args: dict[str, Any], get_json: GetJson) -> str:
     return "\n".join(out)
 
 
-def _fs_cell(cell: Any, per_share: bool) -> str:
+def _fs_cell(cell: Any, per_share: bool, full: bool) -> str:
     if not cell or cell.get("value") is None:
         return ""
     value = float(cell["value"])
+    if full:
+        if per_share:
+            return str(value)
+        return f"{value / 1000:.3f}".rstrip("0").rstrip(".")
     if per_share:
         return f"{value:,.2f}"
     return f"{value / 1e6:,.0f}"
@@ -644,6 +568,7 @@ def _fs_element(row: dict[str, Any], statement: str) -> Any:
 
 
 def _fs_lines(d: dict[str, Any], statement: str) -> list[str]:
+    full = d.get("summary") == "full"
     cols = d.get("periods") or []
     lines = [_tsv([["科目", "要素", *(c.get("label") for c in cols)]])]
     items = d.get("rows") or []
@@ -655,15 +580,21 @@ def _fs_lines(d: dict[str, Any], statement: str) -> list[str]:
             lines.append("# " + (" > ".join(str(name) for _, name in path) or "-"))
             at = path
         per_share = r.get("unit") == "per_share"
-        lines.append(_tsv([[str(r.get("label") or ""), _fs_element(r, statement), *(_fs_cell(c, per_share) for c in r.get("cells") or [])]]))
+        key = r["key"] if full else _fs_element(r, statement)
+        lines.append(_tsv([[str(r.get("label") or ""), key, *(_fs_cell(c, per_share, full) for c in r.get("cells") or [])]]))
     standards = [c.get("accounting_standard") for c in cols]
     if len({s for s in standards if s}) > 1:
         lines.append(_tsv([["会計基準", "", *standards]]))
+    if full:
+        lines.append(_tsv([["主書類ID", "", *(c.get("doc_id") for c in cols)]]))
     lines.append(_tsv([["出どころ", "", *(c.get("source_label") for c in cols)]]))
     return lines
 
 
 def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
+    detail = args.get("detail", "summary")
+    if detail not in ("summary", "full"):
+        raise ValueError("detail must be summary or full")
     statement = str(args.get("statement") or "BS").strip().upper()
     if statement not in FS_STATEMENTS:
         raise ValueError(f"statement must be one of {', '.join(FS_STATEMENTS)}")
@@ -673,6 +604,7 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
         raise ValueError("consolidated must be a boolean")
     d = get_json(f"/api/stock/{quote(code5, safe='')}/financials", {
         "statement": statement, "periods": periods, "consolidated": "true" if consolidated else "false",
+        **({"detail": detail} if detail == "full" else {}),
         **as_of_param(args),
     }, APP_TIMEOUT)
     code = d.get("code") or code5
@@ -681,8 +613,11 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
     if empty:
         hint = "。個別は consolidated=false" if d.get("consolidated") and empty.get("other_basis_available") else ""
         return f"{code}: {statement}（{basis}）の材料がない（{empty.get('message')}）{hint}"
+    if detail == "full" and d.get("summary") != "full":
+        raise ValueError("接続先のAPIが全科目に対応していません")
+    unit = "全科目 単位:千円" if detail == "full" else "単位:百万円"
     head = (
-        f"{code} {d.get('name') or ''} {statement} {basis} 単位:百万円（1株当たりは円） "
+        f"{code} {d.get('name') or ''} {statement} {basis} {unit}（1株当たりは円） "
         f"会計基準:{'/'.join(d.get('accounting_standards') or []) or '-'}"
     ).replace("  ", " ")
     if d.get("cumulative"):

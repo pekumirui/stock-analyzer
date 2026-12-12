@@ -17,6 +17,8 @@ REPORT_DOC_TYPES = ("annual", "quarterly", "semiannual")
 TANSHIN_SOURCES = ("tdnet", "tdnet_pdf")
 PERIOD_TYPES = ("Q1", "Q2", "Q3", "FY")
 SPLIT_RATIO = 1.25
+SCALE_PAIRS = 8
+SCALE_MIN_PAIRS = 4
 GROSS_GAP_RATIO = 0.005
 GROSS_GAP_FLOOR = 2.0
 GROSS_ITEMS = ("net_sales", "gross_profit")
@@ -210,9 +212,15 @@ def _with_eps(entry: dict | None, sums: list[dict]) -> dict | None:
     return {**entry, "values": {**entry["values"], "eps_basic": eps[-1]}} if eps else entry
 
 
+def _months(start: str, end: str) -> int:
+    s, e = date.fromisoformat(start), date.fromisoformat(end)
+    return (e.year - s.year) * 12 + e.month - s.month + 1
+
+
 def _previous(cumulative: list[dict], start: str, end: str, sums: list[dict]) -> dict | None:
-    earlier = [c for c in cumulative if c["period_start"] == start and c["period_end"] < end]
-    return _with_eps(max(earlier, key=lambda c: c["period_end"]), sums) if earlier else None
+    span = _months(start, end) - 3
+    earlier = next((c for c in cumulative if c["period_start"] == start and _months(start, c["period_end"]) == span), None)
+    return _with_eps(earlier, sums)
 
 
 def gross_gap(values: Mapping[str, float]) -> float | None:
@@ -326,19 +334,51 @@ def _breaks(con: sqlite3.Connection, code: str, prev: dict | None, cur_end: str,
                              _shares(con, code, prev["period_end"]), _shares(con, code, cur_end), cur_values)
 
 
+def quarter(con: sqlite3.Connection, code: str, start: str, end: str, as_of: datetime, cum: list[dict],
+            sums: list[dict]) -> dict | None:
+    cur = next((c for c in cum if c["period_start"] == start and c["period_end"] == end), None)
+    if cur is None:
+        return None
+    cur = _with_eps(cur, sums)
+    first = _months(start, end) == 3
+    prev = None if first else _previous(cum, start, end, sums)
+    breaks = _breaks(con, code, prev, end, _first_at(cur), cur["consolidated"], cur["values"])
+    later = sorted(d for d in _split_days(con, code) if _first_at(cur).date() < d <= as_of.date())
+    if later and "eps" not in breaks:
+        breaks = {**breaks, "eps": f"{end} の期の開示のあと {later[0]} に株式分割・併合の権利落ちがあり、締切時点の EPS と株数がそろわない"}
+    return _standalone(cur["values"], prev, first, breaks)
+
+
 def prior_year_baseline(con: sqlite3.Connection, target: Target, start: str, cum: list[dict], sums: list[dict]) -> dict:
     p_start, p_end = _year_before(start), _year_before(target.period_end.isoformat())
-    cur = next((c for c in cum if c["period_start"] == p_start and c["period_end"] == p_end), None)
-    if cur is None:
+    got = quarter(con, target.code, p_start, p_end, target.as_of, cum, sums)
+    if got is None:
         return {"values": None, "reason": "前年同期の累計が as_of までの書類に無い"}
-    cur = _with_eps(cur, sums)
-    first = target.period_type == "Q1"
-    prev = None if first else _previous(cum, p_start, p_end, sums)
-    breaks = _breaks(con, target.code, prev, p_end, _first_at(cur), cur["consolidated"], cur["values"])
-    later = sorted(d for d in _split_days(con, target.code) if _first_at(cur).date() < d <= target.as_of.date())
-    if later and "eps" not in breaks:
-        breaks = {**breaks, "eps": f"前年同期の開示のあと {later[0]} に株式分割・併合の権利落ちがあり、今期の EPS と株数がそろわない"}
-    return {"period_start": p_start, "period_end": p_end, **_standalone(cur["values"], prev, first, breaks)}
+    return {"period_start": p_start, "period_end": p_end, **got}
+
+
+def seasonal_scale(con: sqlite3.Connection, target: Target, cum: list[dict], sums: list[dict]) -> dict:
+    quarters = {
+        (c["period_start"], c["period_end"]): got for c in cum
+        if c["period_end"] < target.period_end.isoformat() and _months(c["period_start"], c["period_end"]) in (3, 6, 9, 12)
+        and (got := quarter(con, target.code, c["period_start"], c["period_end"], target.as_of, cum, sums)) is not None
+    }
+    diffs: dict[str, list[float]] = {key: [] for key in SCORED
+                                     if any(key in q["values"] or key in q["excluded"] for q in quarters.values())}
+    for start, end in sorted(quarters, key=lambda k: k[1], reverse=True):
+        now, before = quarters[start, end]["values"], quarters.get((_year_before(start), _year_before(end)), {}).get("values", {})
+        for key, found in diffs.items():
+            if key in now and key in before and len(found) < SCALE_PAIRS:
+                found.append(abs(now[key] - before[key]))
+    values, excluded = {}, {}
+    for key, found in diffs.items():
+        if len(found) < SCALE_MIN_PAIRS:
+            excluded[key] = f"as_of までの書類で前年同期との差が {len(found)} 組しか取れない（{SCALE_MIN_PAIRS} 組から出す）"
+        elif not any(found):
+            excluded[key] = "前年同期との差がすべて 0"
+        else:
+            values[key] = round(sum(found) / len(found), 2 if key == "eps" else 1)
+    return {"values": values, "pairs": {key: len(found) for key, found in diffs.items()}, "excluded": excluded}
 
 
 def _announced_eps(con: sqlite3.Connection, doc_id: str) -> float | None:
@@ -376,6 +416,7 @@ def answer(con: sqlite3.Connection, target: Target, cum: list[dict], sums: list[
         "baselines": {
             "company_forecast": forecast_baseline(target, start, prev, sums, breaks) if start else no_start,
             "prior_year": prior_year_baseline(con, target, start, cum, sums) if start else no_start,
+            "seasonal_scale": seasonal_scale(con, target, cum, sums),
         },
     }
 

@@ -176,6 +176,17 @@ def test_vps_start_then_finish_records_the_run_and_scores_once_announced(tmp_pat
         raise AssertionError("終わった実行の MCP は開けない")
 
 
+def test_start_records_the_hash_of_the_prompt_template(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(pit_run.pit, "build", _fake_build(None))
+    template = hashlib.sha256((ROOT / "analyzer" / "agent_forecast" / "prompt.md").read_bytes()).hexdigest()
+    for condition in ("mcp", "mcp"):
+        pit_run.start(Namespace(**{**vars(_vps(tmp_path)), "condition": condition}))
+    con = forecast_db.open_db(tmp_path / "forecasts.db")
+    rows = con.execute("SELECT template_sha256, prompt_sha256 FROM forecast_runs").fetchall()
+    assert [r[0] for r in rows] == [template, template]
+    assert rows[0][1] != template
+
+
 def test_a_run_that_called_anything_but_pit_fails(tmp_path: Path) -> None:
     lines = LOG.read_text().splitlines()
     sneaky = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "x", "name": "mcp__kabukpi__db_query",
@@ -192,9 +203,9 @@ def test_a_run_that_called_anything_but_pit_fails(tmp_path: Path) -> None:
 
 def test_mcp_prompt_points_at_the_tools_not_files() -> None:
     prompt = pit_run.prompt_for(MANIFEST, "mcp")
-    assert hashlib.sha256(prompt.encode()).hexdigest() == "46cd4cb4e1fb333d5dc11080b67921c4ac8cfcd565cb11884211d4ed523564fa"
+    assert hashlib.sha256(prompt.encode()).hexdigest() == "116d3c5be961a7d23e49125a6989ad2fab0ca722a6dd4e5433cae80c66ccb2f8"
     assert "WebSearch" not in prompt
-    assert "corpus_read" in prompt and "earnings_detail" in prompt and "share_actions" in prompt
+    assert "corpus_read" in prompt and "earnings_detail" in prompt and "share_actions" in prompt and "macro_series" in prompt
     assert "README.md" not in prompt and "./data/" not in prompt
     assert "15:29" in prompt
     announced = {**MANIFEST, "as_of": "2026-11-01T09:00:00", "announced_at": "2026-11-13 15:30"}

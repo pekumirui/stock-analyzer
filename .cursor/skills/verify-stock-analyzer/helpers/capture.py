@@ -44,16 +44,15 @@ def _cell_n(cell: object) -> int:
     return int(cell or 0)
 
 
-def _pick_earnings_date(base: str, month: str, today: str) -> str | None:
-    status, counts = _get(f"{base}/api/earnings/calendar?month={month}&today={today}")
-    if status != 200 or not isinstance(counts, dict) or not counts:
+def _pick_earnings_date(counts: object) -> str | None:
+    if not isinstance(counts, dict) or not counts:
         return None
     return max(counts, key=lambda d: _cell_n(counts[d]))
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("feature", choices=["screener", "earnings", "chart", "stock", "monthly", "search", "supply", "pts", "ranking", "holders"])
+    p.add_argument("feature", choices=["screener", "earnings", "chart", "stock", "monthly", "search", "supply", "pts", "ranking", "holders", "stats"])
     p.add_argument("--date", default="")
     p.add_argument("--code", default="")
     p.add_argument("--month", default="")
@@ -89,7 +88,7 @@ def main() -> None:
         cal_url = f"{base}/api/earnings/calendar?month={month}&today={today}"
         st, counts = _get(cal_url)
         _write("earnings", "calendar.json", "GET", cal_url, st, counts)
-        day = args.date or _pick_earnings_date(base, month, today)
+        day = args.date or _pick_earnings_date(counts)
         if not day:
             raise SystemExit(
                 f"no earnings days in {month} (pass --month YYYY-MM or --date YYYY-MM-DD)"
@@ -97,6 +96,8 @@ def main() -> None:
         url = f"{base}/api/earnings?date={day}&today={today}"
         status, body = _get(url)
         path = _write("earnings", "body.json", "GET", url, status, body)
+        req = f"GET {cal_url}\nstatus {st}\nGET {url}\nstatus {status}\n"
+        (ART / "earnings" / "request.txt").write_text(req, encoding="utf-8")
         rows = body.get("actuals") if isinstance(body, dict) else None
         scheduled = body.get("scheduled") if isinstance(body, dict) else None
         if status != 200 or not (rows or scheduled):
@@ -221,14 +222,31 @@ def main() -> None:
         url = f"{base}/api/holders/activity?file_date={today}&limit=1000"
         status, body = _get(url)
         path = _write("holders", "body.json", "GET", url, status, body)
-        surl = f"{base}/api/holders/search?" + urllib.parse.urlencode({"q": "ブラックロック"})
+        q = args.code or "7203"
+        surl = f"{base}/api/holders/activity?" + urllib.parse.urlencode({"q": q, "limit": 200})
         sst, sbody = _get(surl)
         _write("holders", "search.json", "GET", surl, sst, sbody)
         req = f"GET {url}\nstatus {status}\nGET {surl}\nstatus {sst}\n"
         (ART / "holders" / "request.txt").write_text(req, encoding="utf-8")
         items = body.get("items") if isinstance(body, dict) else None
-        results = sbody.get("results") if isinstance(sbody, dict) else None
-        print(path, f"items={len(items or [])} search={len(results or [])}")
+        hits = sbody.get("items") if isinstance(sbody, dict) else None
+        print(path, f"items={len(items or [])} search={len(hits or [])}")
+        return
+
+    if args.feature == "stats":
+        sid = args.id or "jmtba.orders.total"
+        url = f"{base}/api/stats"
+        status, body = _get(url)
+        path = _write("stats", "body.json", "GET", url, status, body)
+        purl = f"{base}/api/stats/{urllib.parse.quote(sid)}"
+        pst, pbody = _get(purl)
+        _write("stats", "page.json", "GET", purl, pst, pbody)
+        req = f"GET {url}\nstatus {status}\nGET {purl}\nstatus {pst}\n"
+        (ART / "stats" / "request.txt").write_text(req, encoding="utf-8")
+        rows = body.get("rows") if isinstance(body, dict) else None
+        if not rows:
+            raise SystemExit("stats has no rows")
+        print(path, f"rows={len(rows)} news={len(body.get('news') or [])} page={sid}")
         return
 
     if args.feature == "supply":

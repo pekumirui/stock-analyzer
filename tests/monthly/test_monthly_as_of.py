@@ -112,15 +112,25 @@ def test_month_without_time_waits_for_end_of_day(client: TestClient) -> None:
     assert _month(client, "2026-06-05T23:59:59", 5) == 105.0
 
 
-def test_unknown_and_missing_publication_stay_masked(client: TestClient) -> None:
+def test_missing_publication_stays_masked(client: TestClient) -> None:
     plain = _get(client, 2026).json()
     assert {e["element"] for e in plain["elements"]} == {SALES, NEW_STORE}
     assert plain["elements"][0]["values"]["6"] == 106.0 and plain["elements"][0]["values"]["7"] == 107.0
+    assert "assumed_months" not in plain
     res = _get(client, 2026, FAR).json()
-    assert [e["element"] for e in res["elements"]] == [SALES]
-    assert res["elements"][0]["values"]["6"] is None
     assert res["elements"][0]["values"]["7"] is None
-    assert NEW_STORE not in str(res["tree"])
+
+
+def test_unknown_month_waits_the_longest_known_delay_plus_margin(client: TestClient) -> None:
+    before = _get(client, 2026, "2026-07-11T23:59:59").json()
+    assert [e["element"] for e in before["elements"]] == [SALES]
+    assert before["elements"][0]["values"]["6"] is None
+    assert "assumed_months" not in before
+    after = _get(client, 2026, "2026-07-12T00:00").json()
+    assert {e["element"] for e in after["elements"]} == {SALES, NEW_STORE}
+    assert after["elements"][0]["values"]["6"] == 106.0
+    assert after["assumed_months"] == [6]
+    assert _listed(client, "2026-07-12T00:00")[A]["latest_publication"]["month"] == 5
 
 
 def test_future_year_is_not_found(client: TestClient) -> None:
@@ -168,3 +178,18 @@ def test_as_of_list_leaves_process_cache_alone(client: TestClient) -> None:
     assert list_cache._cache == cached
     assert all(a is b for a, b in zip(list_cache._cache.values(), cached.values()))
     assert _listed(client) == latest
+
+
+@pytest.mark.parametrize("as_of", [None, "2026-06-05T12:00"])
+def test_code_filter_returns_the_same_row_as_the_full_list(client: TestClient, as_of: str | None) -> None:
+    full = _listed(client, as_of)
+    for code in (A, A[:4]):
+        params = {"code": code, **({"as_of": as_of} if as_of else {})}
+        for _ in range(2):
+            res = client.get("/api/v1/tables", params=params)
+            assert res.status_code == 200, res.text
+            assert res.json() == [full[A]]
+    res = client.get("/api/v1/tables", params={"code": "99970"})
+    assert res.status_code == 200 and res.json() == []
+    res = client.get("/api/v1/tables", params={"code": "99/9"})
+    assert res.status_code == 400 and res.json()["error"]["code"] == "INVALID_PARAM"

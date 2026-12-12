@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""IR BANK が保管する TDnet の開示 PDF → HTML → tdnet_pdf_documents（KAB-164。docs/jobs/xbrl.md「過去の短信を PDF から HTML にする」）。
+"""IRBANK の API（GET /v1/disclosures/{14桁}/pdf、鍵 IRBANK_API_KEY。KAB-753）で取った TDnet の開示 PDF → HTML → tdnet_pdf_documents（KAB-164。docs/jobs/xbrl.md「過去の短信を PDF から HTML にする」）。
 
 指定した銘柄の statements（J-Quants の開示。2021-08〜）のうち、原文の無い回を新しい順に取る。
 原文がある回は飛ばす: XBRL ZIP の HTML（xbrl_documents。ZIP 名の後ろ 14 桁が disclosure_no）と、
-この表に ok / missing で入っている回。1 件ごとに --sleep 秒あける。IR BANK が 429 / 503 を返したら
-上限とみなしてそこで止める（終了コード 0）。1 件ごとに commit するので、途中で止めても続きから再開できる。
+この表に ok / missing で入っている回。1 件ごとに --sleep 秒あける。API の 1 日の上限を使い切るか、
+5xx が続いたらそこで止める（終了コード 0）。1 分の上限は retry-after だけ待つ。
+1 件ごとに commit するので、途中で止めても続きから再開できる。
 
   python jobs/xbrl/tdnet_pdf_ingest.py --code 5933 --code 7203
   python jobs/xbrl/tdnet_pdf_ingest.py --code 5933 --limit 50 --sleep 2
@@ -37,12 +38,11 @@ import httpx
 from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
+from app import irbank_api
 from app.db import SessionLocal, run_sqlite_write
 from app.models import Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from app.xbrl.pdf.convert import CONVERTER, convert_pdf, utf8_safe
 
-PDF_URL = "https://api.irbank.net/api/market-files/v1/tdnet/{no}.pdf"
-USER_AGENT = "stock-analyzer/1.0 (personal; tools/tdnet_pdf)"
 _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 _LINEARIZED_LEN = re.compile(rb"/Linearized\s+[0-9.]+\s*/L\s+([0-9]+)")
 
@@ -109,9 +109,10 @@ def redo_targets(db: Session, nos: list[str]) -> list[Statement]:
 
 
 def fetch_pdf(client: httpx.Client, no: str) -> bytes:
-    r = client.get(PDF_URL.format(no=no))
-    if r.status_code in (429, 503):
-        raise RateLimited(f"http={r.status_code}")
+    try:
+        r = irbank_api.get(client, irbank_api.pdf_url(no))
+    except (irbank_api.DailyLimit, irbank_api.Unavailable) as exc:
+        raise RateLimited(str(exc)) from exc
     if r.status_code == 404:
         raise Missing("http=404")
     r.raise_for_status()
@@ -171,7 +172,7 @@ def run(
     todo = pending()
     stats = {"ok": 0, "missing": 0, "failed": 0, "stopped": "done"}
     own = client is None
-    client = client or httpx.Client(timeout=60, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
+    client = client or irbank_api.client()
     try:
         for i, st in enumerate(todo):
             if limit is not None and i >= limit:

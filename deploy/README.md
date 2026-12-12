@@ -219,6 +219,31 @@ Claude.ai（Customize → Connectors → Add custom connector）:
 2. Advanced の OAuth Client ID / Secret は空（DCR）。手で入れるなら Client ID は `stock-analyzer`、Secret は空
 3. Connect → 許可画面で `MCP_TOKEN`
 
+Gemini アプリ（gemini.google.com → MCP サーバーに接続）:
+
+1. MCP サーバーの URL: `https://kabukpi.com/mcp`
+2. クライアント ID / シークレットは空（DCR）。聞かれたらクライアント ID は `stock-analyzer`、シークレットは空
+3. 許可画面で `MCP_TOKEN`
+
+Gemini の戻り先は `https://oauth-redirect.googleusercontent.com/r/…`。`googleusercontent.com` には利用者の中身も載るので、許すのはこのホストだけ。
+
+ChatGPT（設定 → コネクタ → 作成。開発者モードが要る）:
+
+1. MCP サーバーの URL: `https://kabukpi.com/mcp`、認証は OAuth
+2. クライアント ID / シークレットは空（DCR）。聞かれたらクライアント ID は `stock-analyzer`、シークレットは空
+3. 許可画面で `MCP_TOKEN`
+
+ChatGPT の戻り先は `https://chatgpt.com/connector_platform_oauth_redirect`。
+
+Codex CLI / IDE 拡張（`~/.codex/config.toml`）:
+
+```toml
+[mcp_servers.kabukpi]
+url = "https://kabukpi.com/mcp"
+```
+
+`codex mcp login kabukpi` でブラウザが開くので、許可画面で `MCP_TOKEN`。戻り先は手元の `http://127.0.0.1[:port]/callback/…` で、ループバックはもとから許している。Web 版の Codex（chatgpt.com/codex）は ChatGPT と同じ `chatgpt.com` に戻る。
+
 「kabukpi のサインインサービスに登録できませんでした」は DCR が `invalid_redirect_uri` のとき。callback が `mcp/log_mcp.py` の `redirect_ok` の許可リストに無い。Client ID を足しても authorize が同じ redirect を見るので止まる。
 
 MCP 自体が死んだときの退避路は Actions の **Debug VPS**。
@@ -252,11 +277,11 @@ python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
-`timely_irbank`（TDnet が消した過去の適時開示を `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。入れ済みの開示は取らないので、止まったら最後の行の `last=` を `--from` に渡して続ける:
+`timely_irbank`（TDnet が消した過去の適時開示を IRBANK の API から `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。1 日の上限で `stopped=daily_limit` になったら、翌日に最後の行の `last=` を `--from` に渡して続ける。入れ済みの開示は取らない:
 
 ```bash
 python tools/corpus/timely_irbank.py --code 9828 --since 2021-08-01 --dry-run
-deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --sleep 1
+deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
 ```
 
 入れ済みの IR BANK の資料で 0 時の公表日を題名の時刻に直す（KAB-733。`stock.db` と `briefings.db` の両方。何度流しても同じ）。先に `--dry-run` で直す行と件数を見る:

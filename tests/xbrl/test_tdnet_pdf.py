@@ -188,7 +188,7 @@ def test_remaining_is_unprocessed_not_failed() -> None:
         pdf = make_pdf("Financial Results FY2026")
 
         def handler(req: httpx.Request) -> httpx.Response:
-            no = req.url.path.rsplit("/", 1)[-1].removesuffix(".pdf")
+            no = req.url.path.split("/")[-2]
             if no == "20250101000012":
                 return httpx.Response(200, content=b"%PDF-not-a-real-document")
             return httpx.Response(200, content=pdf, headers={"content-type": "application/pdf"})
@@ -259,12 +259,12 @@ def test_targets_run_and_api(c) -> None:
         pdf = make_pdf("Financial Results FY2024")
 
         def handler(req: httpx.Request) -> httpx.Response:
-            no = req.url.path.rsplit("/", 1)[-1].removesuffix(".pdf")
+            no = req.url.path.split("/")[-2]
             if no == "20250101000002":
                 return httpx.Response(200, content=pdf, headers={"content-type": "application/pdf"})
             if no == "20240101000003":
                 return httpx.Response(404)
-            return httpx.Response(429)
+            return httpx.Response(429, headers={"x-ratelimit-daily-remaining": "0"})
 
         logs: list[str] = []
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:
@@ -318,7 +318,7 @@ def test_redo_reconverts_old_rows_and_keeps_them_on_error() -> None:
         pdf = make_pdf("Financial Results FY2024")
 
         def handler(req: httpx.Request) -> httpx.Response:
-            no = req.url.path.rsplit("/", 1)[-1].removesuffix(".pdf")
+            no = req.url.path.split("/")[-2]
             return httpx.Response(200, content=pdf) if no == "20190101000091" else httpx.Response(404)
 
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:

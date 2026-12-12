@@ -87,10 +87,11 @@
 
 ### 過去の短信を PDF から HTML にする
 
-TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 か月で消える。それ以前は IR BANK が保管する TDnet の PDF（認証なし。14 桁の番号は `statements.disclosure_no` と同じ）を HTML にして `tdnet_pdf_documents` に入れる（KAB-164・KAB-169）。取込は `jobs/xbrl/tdnet_pdf_ingest.py`、変換は `app/xbrl/pdf/convert.py`。
+TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 か月で消える。それ以前は IRBANK が保管する TDnet の PDF を、API（`GET /v1/disclosures/{14桁}/pdf`、鍵 `IRBANK_API_KEY`。KAB-753）で取って HTML にして（14 桁の番号は `statements.disclosure_no` と同じ） `tdnet_pdf_documents` に入れる（KAB-164・KAB-169）。取込は `jobs/xbrl/tdnet_pdf_ingest.py`、変換は `app/xbrl/pdf/convert.py`。
 
 - 変換は pdfium（`pypdfium2`）。poppler の `pdftotext` は日本語パックが無いと、埋め込まれていないフォントの字を落とす。
-- IR BANK の PDF は 1 日 200 件まで。超えると約 1 日 `429` が続く。
+- 1 日の上限は IRBANK のアカウントで数え、適時開示の過去分の取込（`tools/corpus/timely_irbank.py`）と共有する（Pro 4,000 回、JST 0 時に戻る）。使い切ると `stopped=rate_limited` で止まる。1 分 60 回の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
+- 認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用）は読まない。IRBANK の規約は API を除く自動取得を禁じている
 - `--redo` の取り直し（KAB-572）が終わったら、cron の行と `config/xbrl/tdnet_pdf_redo.txt` を消す。
 
 ### 短信 PDF の数値
@@ -143,7 +144,18 @@ J-Quants の取込は 19:30 の 1 回だけ。毎時入る短信 XBRL から、�
 - 書類が別の区分の要素で載せた値は `config/xbrl/row_place_fixes.json`、PDF の行の誤りは `config/xbrl/pdf_row_fixes.json` に書類ごとに載せて直す。規則で自動に直さない。載せるのは主要項目の値が変わるものだけ。
 - PDF の行の当て方の候補は `tools/xbrl/bs_summary_pdf_items.py` が出す。直すのは PDF だけの期で実際に誤っている書類だけで、載せる前に確かめる。
 - 全社の標準ラベルの辞書（`config/xbrl/standard_labels.json`、`tools/xbrl/label_dictionary.py`）は四半期に 1 回、全銘柄で作り直し、`xbrl_pdf_matches` も全銘柄で付け直す。
-- 自動で対応できないもの: 四半期に新しくできた科目、`0` の行、米国基準の PDF、推定の振り分けに合わない独自の並び、会社独自の区分合計の要素（`ext:`）。CF の期首残高の行は出さない（`xbrl_facts` には残る）。
+- 自動で対応できないもの: 四半期に新しくできた科目、`0` の行、米国基準の PDF、推定の振り分けに合わない独自の並び、会社独自の区分合計の要素（`ext:`）。主要項目では CF の期首残高の行は出さない（`xbrl_facts` には残る）。
+
+#### 開示明細（KAB-797）
+
+`GET /api/stock/215A/financials?statement=BS&detail=full&consolidated=true` または MCP の `financial_statements(code="215A", statement="BS", detail="full")` で取得する。省略時は従来の主要項目（`summary`）。
+
+- `full` は取り込んだ本表の金額と 1 株当たりの数値を要素別に並べる。注記とセグメントは対象外。PL は包括利益を含む。同一要素の重複は 1 行にまとめる。直近列の順序に過去の科目を挿入し、表示期間に数値のない行は出さない。
+- 書類選択・PDF の突合・会計基準の切替は主要項目と共通。主要項目向けの別名・合算・差引きは使わない。企業独自は `ext:`、未対応の PDF 行は `pdf:` で始まる。列の書類 ID は主書類を示し、補足したセルの出典区分は API の `cells[].source` に入る。
+- 短信 PDF の CF で要素に当たらなかった期首残高の行は出さない（KAB-458 と同じ）。
+- 要素の付け替えで同じ科目が 2 行に割れても直さない。直しの一覧（`row_place_fixes.json` など）にも載せない。見出しの行も無い。
+- CF の表示リンクに `periodStartLabel` がある場合、同じ書類・要素・単位・連単の、期首前日付の残高を `@start` 行に載せる。セグメント別の値は除く。該当値がない場合や複数の金額がある場合は埋めない。期末から逆算しない。
+- API の金額は円。MCP の金額は明細が千円（円の桁まで）、主要項目が百万円。1 株当たりはどちらも円。空欄と 0 は区別する。
 
 #### BS の主要項目（KAB-626）
 
@@ -163,7 +175,7 @@ BS と同じ作り（`fs_summary.py` の `BOOKS`、要素は `config/xbrl/pl_sum
 
 - 営業収益と売上高が両方ある会社（`8267` の連結など）は、営業収益が合計で売上高はその内訳。推移図の `net_sales` は売上高が先なので、推移図の売上高は表より小さく出る。
 - 有形固定資産の取得による支出は有形だけ。有形と無形をまとめた要素は取らず、それしか無い会社は空。
-- 期首残高とフリー CF は表に出さない（KAB-458）。
+- 主要項目の表に期首残高とフリー CF は出さない（KAB-458）。
 - CF の期末残高は、書類の CF で最後に来る現金の行。BS の値で終わる会社と `IfDifferent` で終わる会社は、要素の優先順では両方を出せない（KAB-672）。
 
 #### 当てはめの規則を変えるときの答え合わせ（`tools/xbrl/pdf_match_check.py`）

@@ -2420,6 +2420,155 @@
    ]
   },
   {
+   "name": "fred_observations",
+   "type": "table",
+   "comment": "FRED の観測を版ごとに持つ。前の版と同じ値の版は持たない\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "→ fred_series.series_id（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "観測の期間の始め（月次なら月初）"
+    },
+    {
+     "name": "realtime_start",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "この値が出た米国の日付（ALFRED の版）。翌日の 23:59:59 JST から見える。版の記録より前の観測は記録の始まりの日"
+    },
+    {
+     "name": "value",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "FRED の「.」（値なし）は NULL"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_fred_observations_series_realtime",
+     "def": "CREATE INDEX ix_fred_observations_series_realtime ON fred_observations (series_id, realtime_start)",
+     "table": "fred_observations",
+     "columns": [
+      "series_id",
+      "realtime_start"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_fred_observations",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id, date, realtime_start)",
+     "table": "fred_observations",
+     "columns": [
+      "series_id",
+      "date",
+      "realtime_start"
+     ]
+    },
+    {
+     "name": "ref_fred_observations_series_id",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (series_id) → fred_series (series_id)",
+     "table": "fred_observations",
+     "referenced_table": "fred_series",
+     "columns": [
+      "series_id"
+     ],
+     "referenced_columns": [
+      "series_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fred_series",
+   "type": "table",
+   "comment": "FRED の系列の説明（fred/series の今の版）。登録は config/macro/fred_series.json\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "FRED の系列 ID（例 DGS10）"
+    },
+    {
+     "name": "title",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "units",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "今の単位。古い版は別の基準年のことがある"
+    },
+    {
+     "name": "frequency",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "seasonal_adjustment",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "observation_start",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "observation_end",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "last_updated",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "FRED の表記のまま（米中部時間）"
+    },
+    {
+     "name": "fetched_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_fred_series",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id)",
+     "table": "fred_series",
+     "columns": [
+      "series_id"
+     ]
+    }
+   ]
+  },
+  {
    "name": "fx_rates",
    "type": "table",
    "comment": "ECB 対EUR 日次レート。EUR 自身は持たない\n機能: 株価・決算",
@@ -2675,6 +2824,156 @@
      "referenced_columns": [
       "code",
       "date"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "jmtba_releases",
+   "type": "table",
+   "comment": "日本工作機械工業会の受注統計の号（速報・確報の PDF 1 つ）。見える時刻は app/jmtba.py readable_from\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "month",
+     "type": "VARCHAR(7)",
+     "nullable": false,
+     "default": null,
+     "comment": "対象月 YYYY-MM"
+    },
+    {
+     "name": "stage",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "値: sokuhou（速報）/ kakuhou（確報）"
+    },
+    {
+     "name": "source_url",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "sha256",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "pdf_created_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "PDF の CreationDate（JST）\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "next_scheduled_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "この号に書かれた次の号の掲示予定。「15時以降」は 15:00、日だけなら 23:59:59、「下旬」は月末の 23:59:59\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "first_seen_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "この号を初めて取り込んだ時刻。取り直しても変えない\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "uploaded_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "この号の PDF がサイトに上がった時刻（HTTP の Last-Modified を JST に）。初めて分かった値を変えない\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_jmtba_releases",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (month, stage)",
+     "table": "jmtba_releases",
+     "columns": [
+      "month",
+      "stage"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "jmtba_values",
+   "type": "table",
+   "comment": "受注統計の値を系列・月・号（速報・確報）ごとに持つ\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "config/macro/jmtba_series.json の id"
+    },
+    {
+     "name": "month",
+     "type": "VARCHAR(7)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ jmtba_releases.month（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "stage",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "値: sokuhou（速報）/ kakuhou（確報）"
+    },
+    {
+     "name": "value",
+     "type": "FLOAT",
+     "nullable": false,
+     "default": null,
+     "comment": "百万円。△ は負"
+    },
+    {
+     "name": "mom",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前月比（%。印字のまま。「-」は NULL）"
+    },
+    {
+     "name": "yoy",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前年同月比（%。印字のまま。「-」は NULL）"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_jmtba_values",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id, month, stage)",
+     "table": "jmtba_values",
+     "columns": [
+      "series_id",
+      "month",
+      "stage"
+     ]
+    },
+    {
+     "name": "ref_jmtba_values_month",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (month) → jmtba_releases (month)",
+     "table": "jmtba_values",
+     "referenced_table": "jmtba_releases",
+     "columns": [
+      "month"
+     ],
+     "referenced_columns": [
+      "month"
      ]
     }
    ]
@@ -3649,7 +3948,7 @@
      "type": "VARCHAR(16)",
      "nullable": false,
      "default": null,
-     "comment": "日付の出どころ。同じ日なら tdnet、ir_page、first_seen の順に確か\n値: tdnet（TDnet の開示日。時刻があれば published_time。いちばん確か）/ ir_page（IR のページ・表計算・JSON に書いてある暦日。時刻は無い）/ first_seen（ページに公表日が無く、バッチがその月を最初に見た日。観測の上限）/ unknown（公表日は分からない。published_on は NULL。unknown_reason がある）"
+     "comment": "日付の出どころ。同じ日なら tdnet、ir_page、manual、first_seen の順に確か\n値: tdnet（TDnet の開示日。時刻があれば published_time。いちばん確か）/ ir_page（IR のページ・表計算・JSON に書いてある暦日。時刻は無い）/ manual（人がニュース記事などで調べた発表日。出どころは残さない）/ first_seen（ページに公表日が無く、バッチがその月を最初に見た日。観測の上限）/ unknown（公表日は分からない。published_on は NULL。unknown_reason がある）"
     },
     {
      "name": "confidence",
@@ -7394,6 +7693,18 @@
    "virtual": true
   },
   {
+   "table": "fred_observations",
+   "columns": [
+    "series_id"
+   ],
+   "parent_table": "fred_series",
+   "parent_columns": [
+    "series_id"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (series_id) → fred_series (series_id)",
+   "virtual": true
+  },
+  {
    "table": "homepages",
    "columns": [
     "code"
@@ -7417,6 +7728,18 @@
     "date"
    ],
    "def": "宣言だけ（DB の制約なし）: (code, date) → daily_prices (code, date)",
+   "virtual": true
+  },
+  {
+   "table": "jmtba_values",
+   "columns": [
+    "month"
+   ],
+   "parent_table": "jmtba_releases",
+   "parent_columns": [
+    "month"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (month) → jmtba_releases (month)",
    "virtual": true
   },
   {

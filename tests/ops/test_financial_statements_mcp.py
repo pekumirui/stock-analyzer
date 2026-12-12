@@ -53,6 +53,24 @@ def _getter(payload: dict, seen: list):
     return get_json
 
 
+def test_full_tsv_units_missing_values_and_documents() -> None:
+    seen = []
+    payload = {**TABLE, "summary": "full", "rows": [
+        {"key": "ext:fee", "label": "手数料", "unit": "money", "cells": [{"value": -1234567}, {"value": 0}]},
+        {"key": "EPS", "label": "一株利益", "unit": "per_share", "cells": [None, {"value": 1.235}]},
+    ]}
+    args = {"statement": "PL", "detail": "full", "as_of": "2026-12-10"}
+    lines = et.tool_financial_statements(args, _getter(payload, seen), "12340").splitlines()
+    assert seen[0][1]["detail"] == "full" and seen[0][1]["as_of"] == "2026-12-10"
+    assert "全科目 単位:千円" in lines[0]
+    assert lines[2:4] == ["手数料\text:fee\t-1234.567\t0", "一株利益\tEPS\t\t1.235"]
+    assert lines[-2] == "主書類ID\t\tD1\tD1"
+    with pytest.raises(ValueError, match="detail"):
+        et.tool_financial_statements({"detail": "invalid"}, _getter(TABLE, seen), "12340")
+    with pytest.raises(ValueError, match="全科目"):
+        et.tool_financial_statements(args, _getter(TABLE, seen), "12340")
+
+
 def test_tsv_shape() -> None:
     seen: list = []
     text = et.tool_financial_statements({"statement": "pl", "periods": 3}, _getter(TABLE, seen), "12340")
@@ -163,7 +181,7 @@ def test_no_material_line() -> None:
 
 def test_tool_via_log_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list = []
-    monkeypatch.setattr(m, "_earnings_get", lambda: (_getter(TABLE, seen), None))
+    monkeypatch.setattr(m, "_earnings_get", lambda: _getter(TABLE, seen))
     text, err = m.call_tool("financial_statements", {"code": "1234", "statement": "pl", "periods": 500})
     assert not err, text
     assert seen[-1][0] == "/api/stock/12340/financials" and seen[-1][1]["periods"] == 20

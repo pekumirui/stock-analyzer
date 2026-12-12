@@ -1,7 +1,8 @@
   :root { --bg:#ffffff; --panel:#ffffff; --border:#d8dee6; --text:#222; --sub:#66707a;
           --accent:#0077b6; --up:#d32f2f; --down:#1b8a5a; --loss:#8a3b4c; --warn:#e6a100;
           --monthly:#5b3f9a; --monthly-est:#8f7eb8;
-          --row:#f6f8fa; --row-sel:#e7f3fb; --now:#fff8e1; --grid:#e8ecf0; }
+          --row:#f6f8fa; --row-sel:#e7f3fb; --now:#fff8e1; --grid:#e8ecf0;
+          --accent-soft:#7fb6d9; --warn-soft:#f3cf7a; }
   * { box-sizing:border-box; margin:0; }
   html { color-scheme: light; background:var(--bg); }
   body { background:var(--bg); color:var(--text); font-family:-apple-system,"Hiragino Sans","Noto Sans JP",Meiryo,sans-serif; font-size:14px; }
@@ -733,3 +734,54 @@
   .supply-share-tbl td.l { white-space:nowrap; }
   .supply-src { font-size:11px; margin-top:4px; }
   .supply-share .supply-tg { font-size:12px; margin-top:2px; }
+  .qb-rev { color:var(--monthly); background:var(--row); font-weight:600; }
+  #stats-top, #stats-page { max-width:980px; }
+  .stats-h { font-size:14px; margin:12px 0 6px; }
+  .stats-feed { list-style:none; padding:0; margin:0 0 8px; border-top:1px solid var(--border); }
+  .stats-ni { padding:7px 2px; border-bottom:1px solid var(--grid); cursor:pointer; font-size:13px; line-height:1.6;
+              font-variant-numeric:tabular-nums; display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
+  .stats-ni:hover { background:var(--row-sel); }
+  .stats-ni .qb { margin-left:2px; }
+  .stats-sched { color:var(--sub); }
+  .stats-nd { color:var(--sub); font-size:12px; min-width:40px; }
+  .stats-nv { font-weight:600; }
+  .stats-nl, .stats-revs { flex:1 0 100%; display:flex; flex-wrap:wrap; column-gap:12px; padding-left:48px; }
+  .stats-revs { font-size:12px; color:var(--monthly); }
+  #stats-tbl { width:auto; }
+  #stats-tbl td.name { width:auto; }
+  #stats-tbl tr.stats-row { cursor:pointer; }
+  #stats-tbl tr.stats-row:hover td { background:var(--row-sel); }
+  #stats-tbl tr.stats-gh td { background:var(--panel); color:var(--sub); font-weight:600; padding-top:12px; }
+  #stats-tbl td.child .stats-nm { padding-left:14px; color:var(--sub); }
+  #stats-tbl td.child .stats-nm::before { content:"└ "; color:var(--border); }
+  .stats-per .qb { margin-left:4px; }
+  .stat-u { font-size:11px; color:var(--sub); margin-left:2px; font-weight:400; }
+  .stat-pub { font-size:9px; color:var(--sub); margin-left:2px; vertical-align:2px; }
+  .stats-foot { font-size:12px; line-height:1.6; margin:10px 0; }
+  #stats-back { background:none; border:0; color:var(--accent); font:inherit; padding:4px 0; cursor:pointer; }
+  .stats-title { font-size:18px; margin:4px 0 0; }
+  .stats-sub { color:var(--sub); font-size:13px; }
+  .stats-meta { display:flex; flex-wrap:wrap; column-gap:12px; font-size:12px; color:var(--sub); margin:4px 0 10px; }
+  .stats-kpis { display:flex; flex-wrap:wrap; gap:10px 22px; margin:0 0 12px; font-variant-numeric:tabular-nums; }
+  .stats-kpi { font-size:12px; text-align:left; }
+  button.stats-kpi { background:none; border:0; padding:0; font:inherit; font-size:12px; color:inherit; cursor:pointer; }
+  .stats-kv { font-size:16px; font-weight:600; }
+  .stats-big { font-size:22px; }
+  .stats-kr { font-size:12px; }
+  .stats-sec { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:18px 0 6px; }
+  .stats-sec h3 { font-size:14px; margin:0; }
+  .stats-range { margin-left:auto; }
+  .stats-range .ftab { padding:3px 10px; font-size:12px; }
+  .stats-keys { display:flex; gap:10px; font-size:12px; color:var(--sub); }
+  .stats-key { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  .stats-key.k0 { background:var(--accent); }
+  .stats-key.k1 { background:var(--accent-soft); }
+  .stats-key.kp { background:var(--warn); }
+  .stats-legend { display:flex; flex-wrap:wrap; column-gap:12px; font-size:12px; min-height:1.6em; font-variant-numeric:tabular-nums; }
+  .stats-legend .qb { margin-left:4px; }
+  #stats-chart { height:220px; }
+  table.sheet.stats-bars { width:100%; max-width:640px; }
+  .stats-barcell { width:40%; min-width:90px; }
+  .stats-bar { height:12px; background:var(--accent); border-radius:2px; }
+  .stats-bars tr.stats-row { cursor:pointer; }
+  #stats-page table.sheet.stats-tbl2 { width:auto; }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import sys
@@ -183,15 +184,17 @@ def test_score_fills_actuals_only_after_announcement_and_is_repeatable(tmp_path:
     assert fdb.score(con, tid, ACTUAL) == 2
     assert _dump(con) == first
 
-    got = {r["metric"]: tuple(r)[2:] for r in con.execute("SELECT * FROM forecast_scores WHERE run_id = ?", (done,))}
+    got = {r["metric"]: tuple(r)[2:] for r in con.execute(
+        "SELECT run_id, metric, pred_value, actual_value, excluded_reason, guidance_base, prior_year_base, error_pct, "
+        "margin_error_pp, seasonal_scale FROM forecast_scores WHERE run_id = ?", (done,))}
     assert got == {
-        "net_sales": (1050, 1000, None, None, 950, 5.0, None),
-        "gross_profit": (420, 400, None, None, None, 5.0, 2.0),
-        "sga": (310, 300, None, None, None, 3.3, 1.0),
-        "operating_income": (110, 100, None, None, 90, 10.0, 1.0),
-        "ordinary_income": (112, 105, None, None, None, 6.7, 0.7),
-        "net_income": (77.5, 70, None, None, None, 10.7, 0.75),
-        "eps": (25.3, None, SPLIT, None, None, None, None),
+        "net_sales": (1050, 1000, None, None, 950, 5.0, None, None),
+        "gross_profit": (420, 400, None, None, None, 5.0, 2.0, None),
+        "sga": (310, 300, None, None, None, 3.3, 1.0, None),
+        "operating_income": (110, 100, None, None, 90, 10.0, 1.0, None),
+        "ordinary_income": (112, 105, None, None, None, 6.7, 0.7, None),
+        "net_income": (77.5, 70, None, None, None, 10.7, 0.75, None),
+        "eps": (25.3, None, SPLIT, None, None, None, None, None),
     }
     missed = {r["metric"]: (r["pred_value"], r["actual_value"]) for r in
               con.execute("SELECT * FROM forecast_scores WHERE run_id = ?", (crashed,))}
@@ -199,8 +202,17 @@ def test_score_fills_actuals_only_after_announcement_and_is_repeatable(tmp_path:
     assert con.execute("SELECT COUNT(*) FROM forecast_scores WHERE run_id = ?", (running,)).fetchone()[0] == 0
     assert con.execute("SELECT announced_at FROM forecast_targets").fetchone()[0] == "2026-11-13 15:30:00"
 
+    fdb.score(con, tid, _scaled({"net_sales": 40.0, "eps": 2.0}))
+    scales = dict(con.execute("SELECT metric, seasonal_scale FROM forecast_scores WHERE run_id = ?", (done,)).fetchall())
+    assert scales == {"net_sales": 40.0, "gross_profit": None, "sga": None, "operating_income": None,
+                      "ordinary_income": None, "net_income": None, "eps": 2.0}
 
-def test_report_shows_medians_cost_and_read_kinds(tmp_path: Path) -> None:
+
+def _scaled(values: dict) -> dict:
+    return {**ACTUAL, "baselines": {**ACTUAL["baselines"], "seasonal_scale": {"values": values, "pairs": {}, "excluded": {}}}}
+
+
+def test_report_counts_a_target_once_however_often_it_was_run_and_works_without_a_denominator(tmp_path: Path) -> None:
     con, tid = _db(tmp_path)
     _run(con, tid, "A")
     _run(con, tid, "A", _variant(tmp_path, "a2.jsonl", 'operating_income\\": 110', 'operating_income\\": 130'))
@@ -209,14 +221,65 @@ def test_report_shows_medians_cost_and_read_kinds(tmp_path: Path) -> None:
     fdb.score(con, tid, ACTUAL)
 
     text = fdb.report(con)
-    assert "| claude | claude-sonnet-5-5 | A | なし | 営業利益 | 2 | 20.0% | 2.0pt | − | 10.0% |" in text
-    assert "| claude | claude-sonnet-5-5 | A | なし | 純利益 | 2 | 10.7% | 0.75pt | − | − |" in text
-    assert "| claude | claude-sonnet-5-5 | B | なし | 営業利益 | 1 | 10.0% | 1.0pt | − | 10.0% |" in text
-    assert "| claude | claude-sonnet-5-5 | A | なし | 売上高 | 2 | 5.0% | − | − | 5.0% |" in text
-    assert "EPS" not in text.split("## 費用")[0]
+    medians = text.split("## 基準線との対の比較")[0]
+    assert "| claude | claude-sonnet-5-5 | A | なし | 記録前 | 営業利益 | 1 | 20.0% | 2.0pt | − | − | 10.0% |" in medians
+    assert "| claude | claude-sonnet-5-5 | A | なし | 記録前 | 純利益 | 1 | 10.7% | 0.75pt | − | − | − |" in medians
+    assert "| claude | claude-sonnet-5-5 | B | なし | 記録前 | 営業利益 | 1 | 10.0% | 1.0pt | − | − | 10.0% |" in medians
+    assert "| claude | claude-sonnet-5-5 | A | なし | 記録前 | 売上高 | 1 | 5.0% | − | − | − | 5.0% |" in medians
+    assert "EPS" not in medians
+    paired_rows = text.split("## 基準線との対の比較")[1].split("## 版どうしの比較")[0]
+    assert "| claude | claude-sonnet-5-5 | A | なし | 記録前 | 営業利益 | 前年同期 | 0 | 0 | 0 | 0 | 0 | − | − | 1 |" in paired_rows
+    assert "会社予想" not in paired_rows.split("|---|")[-1]
+    assert "2 つの版の両方で回した決算が無い" in text
     assert "| claude | claude-sonnet-5-5 | A | 2 | 0 | 50,395 | 120 | 0.4269 | 0.2135 |" in text
     assert "| claude | claude-sonnet-5-5 | B | 1 | 1 | 50,395 | 120 | 0.5 | 0.5 |" in text
     assert "| briefing | 4 | 4 |" in text and "| corpus | 4 | 4 |" in text
+
+
+def test_report_compares_llm_with_baselines_and_versions_on_the_same_targets(tmp_path: Path) -> None:
+    con, tid = _db(tmp_path)
+    other = fdb.put_target(con, {**MANIFEST, "as_of": "2026-11-12T09:00:00"}, "pack1")
+    for target in (tid, other):
+        run = fdb.start_run(con, target, condition="mcp", vendor="claude", model=None, prompt="p", template="旧")
+        fdb.finish_run(con, run, LOG)
+    run = fdb.start_run(con, tid, condition="mcp", vendor="claude", model=None, prompt="p", template="新")
+    con.execute("UPDATE forecast_runs SET started_at = '2999-01-01 00:00:00' WHERE run_id = ?", (run,))
+    fdb.finish_run(con, run, _variant(tmp_path, "new.jsonl", 'operating_income\\": 110', 'operating_income\\": 95'))
+    for target in (tid, other):
+        fdb.score(con, target, _scaled({"net_sales": 40.0, "operating_income": 20.0}))
+
+    text = fdb.report(con)
+    old, new = (hashlib.sha256(t.encode()).hexdigest()[:7] for t in ("旧", "新"))
+    paired_rows = text.split("## 基準線との対の比較")[1].split("## 版どうしの比較")[0]
+    assert f"| claude | claude-sonnet-5-5 | mcp | なし | {old} | 営業利益 | 前年同期 | 2 | 1 | 0 | 0 | 2 | 0.00 | − | 0 |" in paired_rows
+    assert f"| claude | claude-sonnet-5-5 | mcp | なし | {new} | 営業利益 | 前年同期 | 1 | 1 | 1 | 0 | 0 | -0.25 | − | 0 |" in paired_rows
+    versions = text.split("## 版どうしの比較")[1].split("## 費用")[0]
+    assert f"| claude | claude-sonnet-5-5 | mcp | 営業利益 | {new} | {old} | 1 | 1 | 1 | 0 | 0 | -0.25 | − | 0 |" in versions
+    assert f"| claude | claude-sonnet-5-5 | mcp | 売上高 | {new} | {old} | 1 | 1 | 0 | 0 | 1 | 0.00 | − | 0 |" in versions
+
+
+def test_paired_counts_wins_and_losses_and_takes_the_median_difference() -> None:
+    got = fdb.paired({"t1": ("A", 1.0, 2.0), "t2": ("A", 3.0, 1.0), "t3": ("B", 0.5, 0.5), "t4": ("C", 0.2, 1.2)})
+    assert (got["n"], got["companies"], got["wins"], got["losses"], got["ties"]) == (4, 3, 2, 1, 1)
+    assert got["median"] == -0.5
+    assert got["interval"] is None
+
+
+def _companies(n: int, diff) -> dict:
+    return {f"t{i}{j}": (f"c{i}", 1.0 + diff(i, j), 1.0) for i in range(n) for j in range(2)}
+
+
+def test_paired_interval_is_repeatable_and_needs_five_companies() -> None:
+    mixed = _companies(6, lambda i, j: (i - 3) * 0.1 + j * 0.05)
+    first = fdb.paired(mixed)["interval"]
+    assert first is not None and first == fdb.paired(dict(reversed(mixed.items())))["interval"]
+    assert first[0] < 0 < first[1]
+    assert fdb.paired(_companies(4, lambda i, j: (i - 2) * 0.1))["interval"] is None
+
+
+def test_paired_interval_stays_below_zero_when_a_beats_b_on_every_target() -> None:
+    low, high = fdb.paired(_companies(7, lambda i, j: -0.1 - 0.05 * i - 0.01 * j))["interval"]
+    assert low <= high < 0
 
 
 def test_open_db_lets_an_older_ledger_take_web_reads_and_keeps_its_rows(tmp_path: Path) -> None:
@@ -231,6 +294,27 @@ def test_open_db_lets_an_older_ledger_take_web_reads_and_keeps_its_rows(tmp_path
     assert fdb.add_read(other, run_id, tool="WebSearch", kind="web", ref_id=None, sub_ref=None,
                         args={"query": "q"}, result_chars=5, is_error=False) == 4
     assert [r[0] for r in con.execute("SELECT kind FROM forecast_reads ORDER BY seq")] == ["financials", "briefing", "corpus", "web"]
+
+
+def test_open_db_adds_the_new_columns_to_an_older_ledger_and_leaves_old_runs_unrecorded(tmp_path: Path) -> None:
+    path = tmp_path / "forecast" / "forecasts.db"
+    path.parent.mkdir()
+    old = sqlite3.connect(path)
+    old.executescript(fdb.SCHEMA.replace(",\n    template_sha256 TEXT", "").replace("\n    seasonal_scale REAL,", ""))
+    assert "template_sha256" not in {r[1] for r in old.execute("PRAGMA table_info(forecast_runs)")}
+    assert "seasonal_scale" not in {r[1] for r in old.execute("PRAGMA table_info(forecast_scores)")}
+    old.execute("INSERT INTO forecast_targets VALUES ('t0', '60360', 'Q1', '2026-09-30', '2026-11-13 15:29:00', NULL, 0, 'p')")
+    old.execute("INSERT INTO forecast_runs (run_id, target_id, condition, vendor, prompt_sha256, pack_sha256, status, started_at) "
+                "VALUES ('old', 't0', 'mcp', 'claude', 'x', 'p', 'done', '2026-11-01 00:00:00')")
+    old.commit()
+    old.close()
+    con = fdb.open_db(path)
+    new_run = fdb.start_run(con, "t0", condition="mcp", vendor="claude", model=None, prompt="p", template="ひな形")
+    got = dict(con.execute("SELECT run_id, template_sha256 FROM forecast_runs").fetchall())
+    assert got == {"old": None, new_run: hashlib.sha256("ひな形".encode()).hexdigest()}
+    fdb.finish_run(con, new_run, LOG)
+    fdb.score(con, "t0", _scaled({"net_sales": 40.0}))
+    assert con.execute("SELECT seasonal_scale FROM forecast_scores WHERE metric = 'net_sales'").fetchone()[0] == 40.0
 
 
 def test_add_read_numbers_reads_in_call_order_across_connections(tmp_path: Path) -> None:

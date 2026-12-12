@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ...db import get_session, monthly_list_version, run_sqlite_write
 from ...models import Stock, MonthlyIssuer, MonthlyTable, MonthlyElement, MonthlyValue
 from ...monthly import list_cache
-from ...monthly.publications import latest_visible_publications, month_readable_by
+from ...monthly.publications import assumed_months, latest_visible_publications, month_readable_by
 from ...monthly.tree import (
     MONTHLY_TREES, assign_tree_rows, auto_tree_payload, build_auto_tree, monthly_display_years,
     tree_payload,
@@ -96,6 +96,7 @@ class MonthlyTableYear(Shape):
     tree_metrics: list[str]
     tree_metric_parent: dict[str, str] | None = None
     tree_auto: bool | None = None
+    assumed_months: list[int] | None = None
 
 
 class MonthlyTableYears(Shape):
@@ -163,10 +164,10 @@ def _cached_tables(db: Session, *, store: bool = True) -> list[dict] | None:
     return payload
 
 
-def _table_has_value_by(as_of: datetime):
+def _table_has_value_by(as_of: datetime, assumed: list[tuple[str, int, int]]):
     return exists().where(MonthlyValue.code == MonthlyTable.code,
                           MonthlyValue.year == MonthlyTable.year,
-                          month_readable_by(as_of))
+                          month_readable_by(as_of, assumed))
 
 
 def _build_tables(db: Session, only_code: str | None, *, as_of: datetime | None = None) -> list[dict]:
@@ -176,8 +177,10 @@ def _build_tables(db: Session, only_code: str | None, *, as_of: datetime | None 
          .outerjoin(Stock, Stock.code == MonthlyTable.code))
     if only_code is not None:
         q = q.filter(MonthlyTable.code == only_code)
+    assumed = []
     if as_of is not None:
-        q = q.filter(_table_has_value_by(as_of))
+        assumed = assumed_months(db, as_of, None if only_code is None else [only_code])
+        q = q.filter(_table_has_value_by(as_of, assumed))
     rows = q.order_by(MonthlyTable.code, MonthlyTable.year).all()
     by_code: dict[str, dict] = {}
     for code, year, name, market, sector33 in rows:
@@ -217,7 +220,7 @@ def _build_tables(db: Session, only_code: str | None, *, as_of: datetime | None 
                        elem.unit == "yoy_index")
                 .group_by(MonthlyValue.code, MonthlyValue.year, MonthlyValue.element))
         if as_of is not None:
-            last = last.where(month_readable_by(as_of))
+            last = last.where(month_readable_by(as_of, assumed))
         last = last.subquery()
         for v in db.execute(select(
                 MonthlyValue.code, MonthlyValue.year, MonthlyValue.element,
@@ -249,10 +252,12 @@ def _build_tables(db: Session, only_code: str | None, *, as_of: datetime | None 
 
 
 @router.get("/tables", response_model=list[MonthlyTableListItem], response_model_exclude_unset=True)
-def list_tables(as_of: str | None = Query(None),
+def list_tables(code: str | None = Query(None),
+                as_of: str | None = Query(None),
                 db: Session = Depends(get_session),
                 _: None = Depends(_public_get_cache)):
-    return list_tables_payload(db, as_of=_parse_as_of(as_of))
+    only_code = None if code is None else _parse_code(code)
+    return list_tables_payload(db, only_code, as_of=_parse_as_of(as_of))
 
 
 def _calendar_month_values(stored: dict[str, float]) -> dict[str, float | None]:
@@ -260,10 +265,11 @@ def _calendar_month_values(stored: dict[str, float]) -> dict[str, float | None]:
 
 
 def _auto_tree_years(db: Session, code: str, year_i: int, current: list[tuple[str, str]],
-                     *, as_of: datetime | None = None) -> dict[int, list[tuple[str, str]]]:
+                     *, as_of: datetime | None = None,
+                     assumed: list[tuple[str, int, int]] | None = None) -> dict[int, list[tuple[str, str]]]:
     years = db.query(MonthlyTable.year).filter(MonthlyTable.code == code)
     if as_of is not None:
-        years = years.filter(_table_has_value_by(as_of))
+        years = years.filter(_table_has_value_by(as_of, assumed or []))
     all_years = [y for (y,) in years.all()]
     want = set(monthly_display_years(all_years)) - {year_i}
     out: dict[int, list[tuple[str, str]]] = {year_i: current}
@@ -272,7 +278,7 @@ def _auto_tree_years(db: Session, code: str, year_i: int, current: list[tuple[st
     values = db.query(MonthlyValue.year, MonthlyValue.element).filter(
         MonthlyValue.code == code, MonthlyValue.year.in_(want))
     if as_of is not None:
-        values = values.filter(month_readable_by(as_of))
+        values = values.filter(month_readable_by(as_of, assumed))
     with_values = set(values.distinct().all())
     for e in (db.query(MonthlyElement)
               .filter(MonthlyElement.code == code, MonthlyElement.year.in_(want))
@@ -290,8 +296,10 @@ def table_year_payload(db: Session, code: str, year_i: int, *, as_of: datetime |
              .order_by(MonthlyElement.sort_order)
              .all())
     vals_q = db.query(MonthlyValue).filter(MonthlyValue.code == code, MonthlyValue.year == year_i)
+    assumed = []
     if as_of is not None:
-        vals_q = vals_q.filter(month_readable_by(as_of))
+        assumed = assumed_months(db, as_of, [code])
+        vals_q = vals_q.filter(month_readable_by(as_of, assumed))
     vals = vals_q.all()
     if as_of is not None and not vals:
         raise _table_not_found()
@@ -305,7 +313,7 @@ def table_year_payload(db: Session, code: str, year_i: int, *, as_of: datetime |
         tree_out = tree_payload(code, names) or {}
     else:
         auto = build_auto_tree(code, _auto_tree_years(
-            db, code, year_i, [(e.element, _element_unit(e)) for e in shown], as_of=as_of))
+            db, code, year_i, [(e.element, _element_unit(e)) for e in shown], as_of=as_of, assumed=assumed))
         tree_rows = {n: auto.rows[n] for n in names}
         tree_out = auto_tree_payload(auto, names)
     out_elements = []
@@ -320,6 +328,9 @@ def table_year_payload(db: Session, code: str, year_i: int, *, as_of: datetime |
             row["tree"] = tree_rows[e.element]
         out_elements.append(row)
     out = {"code": code, "year": year_i, "elements": out_elements}
+    months = sorted({m for c, y, m in assumed if y == year_i and any(str(m) in v for v in by_el.values())})
+    if months:
+        out["assumed_months"] = months
     out.update(tree_out)
     return out
 

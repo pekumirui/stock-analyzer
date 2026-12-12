@@ -44,6 +44,14 @@ erDiagram
   edinet_filers {
     String edinet_code PK
   }
+  fred_observations {
+    String series_id PK, FK
+    Date date PK
+    Date realtime_start PK
+  }
+  fred_series {
+    String series_id PK
+  }
   fx_rates {
     Date date PK
     String quote PK
@@ -54,6 +62,15 @@ erDiagram
   indicators {
     String code PK, FK
     Date date PK, FK
+  }
+  jmtba_releases {
+    String month PK
+    Enum stage PK
+  }
+  jmtba_values {
+    String series_id PK
+    String month PK, FK
+    Enum stage PK
   }
   pts_snapshots {
     DateTime fetched_at PK
@@ -81,6 +98,8 @@ erDiagram
   daily_prices ||..o{ indicators : "code, date"
   earnings_date_fetches ||..o{ earnings_date_pubs : pub_date
   edinet_filers |o..o{ stocks : edinet_code
+  fred_series ||..o{ fred_observations : series_id
+  jmtba_releases }|..o{ jmtba_values : month
   statements }o..o{ earnings_events : "code, next_disclosed_date"
   statements }|..o{ earnings_events : "code, disclosed_date"
   stocks |o..o{ statements : code
@@ -246,6 +265,41 @@ IR BANK の開示一覧を読み終えた銘柄
 | `return_to_next` | FLOAT | 可 |  |  |  | 次の決算の前日終値まで（%） |
 | `alpha_to_next` | FLOAT | 可 |  |  |  | 対TOPIX超過リターン |
 
+### fred_observations
+
+FRED の観測を版ごとに持つ。前の版と同じ値の版は持たない
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#fred_observations)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `series_id` | VARCHAR |  | PK / → `fred_series.series_id`（制約なし） |  |  |  |
+| `date` | DATE |  | PK |  |  | 観測の期間の始め（月次なら月初） |
+| `realtime_start` | DATE |  | PK |  |  | この値が出た米国の日付（ALFRED の版）。翌日の 23:59:59 JST から見える。版の記録より前の観測は記録の始まりの日 |
+| `value` | FLOAT | 可 |  |  |  | FRED の「.」（値なし）は NULL |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_fred_observations_series_realtime` | series_id, realtime_start |  |
+
+### fred_series
+
+FRED の系列の説明（fred/series の今の版）。登録は config/macro/fred_series.json
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#fred_series)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `series_id` | VARCHAR |  | PK |  |  | FRED の系列 ID（例 DGS10） |
+| `title` | VARCHAR |  |  |  |  |  |
+| `units` | VARCHAR | 可 |  |  |  | 今の単位。古い版は別の基準年のことがある |
+| `frequency` | VARCHAR | 可 |  |  |  |  |
+| `seasonal_adjustment` | VARCHAR | 可 |  |  |  |  |
+| `observation_start` | DATE | 可 |  |  |  |  |
+| `observation_end` | DATE | 可 |  |  |  |  |
+| `last_updated` | VARCHAR | 可 |  |  |  | FRED の表記のまま（米中部時間） |
+| `fetched_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
+
 ### fx_rates
 
 ECB 対EUR 日次レート。EUR 自身は持たない
@@ -303,6 +357,38 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | 索引・一意 | 列 | 一意 |
 |---|---|---|
 | `ix_ind_date_stage` | date, stage |  |
+
+### jmtba_releases
+
+日本工作機械工業会の受注統計の号（速報・確報の PDF 1 つ）。見える時刻は app/jmtba.py readable_from
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#jmtba_releases)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `month` | VARCHAR(7) |  | PK |  |  | 対象月 YYYY-MM |
+| `stage` | VARCHAR |  | PK | `sokuhou` 速報<br>`kakuhou` 確報 |  |  |
+| `source_url` | VARCHAR |  |  |  |  |  |
+| `sha256` | VARCHAR(64) |  |  |  |  |  |
+| `pdf_created_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | PDF の CreationDate（JST） |
+| `next_scheduled_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | この号に書かれた次の号の掲示予定。「15時以降」は 15:00、日だけなら 23:59:59、「下旬」は月末の 23:59:59 |
+| `first_seen_at` | DATETIME（`JstDateTime`） |  |  |  |  | この号を初めて取り込んだ時刻。取り直しても変えない |
+| `uploaded_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | この号の PDF がサイトに上がった時刻（HTTP の Last-Modified を JST に）。初めて分かった値を変えない |
+
+### jmtba_values
+
+受注統計の値を系列・月・号（速報・確報）ごとに持つ
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#jmtba_values)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `series_id` | VARCHAR |  | PK |  |  | config/macro/jmtba_series.json の id |
+| `month` | VARCHAR(7) |  | PK / → `jmtba_releases.month`（制約なし） |  |  |  |
+| `stage` | VARCHAR |  | PK | `sokuhou` 速報<br>`kakuhou` 確報 |  |  |
+| `value` | FLOAT |  |  |  |  | 百万円。△ は負 |
+| `mom` | FLOAT | 可 |  |  |  | 前月比（%。印字のまま。「-」は NULL） |
+| `yoy` | FLOAT | 可 |  |  |  | 前年同月比（%。印字のまま。「-」は NULL） |
 
 ### pts_snapshots
 

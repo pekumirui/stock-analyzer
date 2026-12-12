@@ -272,6 +272,8 @@ class Filing:
     parts: dict[str, dict[str, Part]] = field(default_factory=dict)
     row_fixes: dict[tuple[str, str], Mapped] = field(default_factory=dict)
     restated: dict[date, Filing] = field(default_factory=dict)
+    cf_opening_keys: frozenset[str] = frozenset()
+    cf_start: str | None = None
 
     @property
     def is_pdf(self) -> bool:
@@ -356,6 +358,7 @@ class Column:
     sources: dict[str, str]
     consolidated: bool = True
     parts: dict[str, Part] = field(default_factory=dict)
+    per_share: set[str] = field(default_factory=set)
 
     @property
     def period_end(self) -> date:
@@ -414,14 +417,20 @@ def financial_table(
     periods: int = DEFAULT_PERIODS,
     consolidated: bool | None = None,
     as_of: datetime | None = None,
+    detail: str = "summary",
 ) -> dict[str, Any]:
+    if detail not in ("summary", "full"):
+        raise ValueError("detail must be summary or full")
     found = statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated, as_of=as_of)
     columns, labels, consolidated = found.columns, found.labels, found.consolidated
     switched = {id(c) for i, c in enumerate(columns) if statement == "PL" and standard_switched(columns, i)}
     tables: list[dict[str, Any]] = []
     chart: dict[str, Any] = {"series": {}}
     for run, visible in found.runs:
-        tables.append(_summary_table(statement, run, visible, _summary_aliases(statement).get(code, {})))
+        if detail == "full":
+            tables.append(_table(visible, "full", _full_rows(db, statement, visible, labels)))
+        else:
+            tables.append(_summary_table(statement, run, visible, _summary_aliases(statement).get(code, {})))
         chart = chart_series(run, visible, statement, labels)
         tables[-1]["periods"] = [{**p, "mixed_quarter": id(c) in switched}
                                  for p, c in zip(tables[-1]["periods"], visible)]
@@ -485,12 +494,71 @@ def _aliased(column: Column, aliases: Mapping[str, str]) -> Column:
     return replace(column, values=values, sources=sources)
 
 
+def _cf_openings(db: Session, columns: Sequence[Column]) -> dict[tuple[int, str], float]:
+    targets = {
+        fact.id: (i, fact.key, c.primary.cf_start)
+        for i, c in enumerate(columns) if c.primary.cf_start
+        for fact in c.primary.by_statement.get("CF", ())
+        if fact.instant and fact.key in c.primary.cf_opening_keys
+    }
+    if not targets:
+        return {}
+    sql = text(
+        "SELECT closing.id, date(pc.end_date, '+1 day'), pc.has_dimensions, pc.dimensions_json, prior.value_num "
+        "FROM xbrl_facts closing JOIN xbrl_contexts cc ON cc.id = closing.context_id "
+        "JOIN xbrl_facts prior ON prior.filing_id = closing.filing_id AND prior.element_id = closing.element_id "
+        "JOIN xbrl_contexts pc ON pc.id = prior.context_id "
+        "WHERE closing.id IN :ids AND pc.period_type = 'instant' AND prior.value_num IS NOT NULL "
+        "AND pc.is_consolidated = cc.is_consolidated AND prior.unit IS closing.unit"
+    ).bindparams(bindparam("ids", expanding=True))
+    matches: dict[tuple[int, str], set[float]] = defaultdict(set)
+    for fid, day, dims, raw, value in db.execute(sql, {"ids": list(targets)}):
+        i, key, start = targets[fid]
+        if day == start and _primary_dims(dims, raw):
+            matches[i, key].add(value)
+    return {k: next(iter(v)) for k, v in matches.items() if len(v) == 1}
+
+
+def _full_rows(
+    db: Session, statement: str, columns: Sequence[Column], labels: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    order: list[str] = []
+    for column in reversed(columns):
+        order = _merge_statement(order, column.order, statement)
+    openings = _cf_openings(db, columns) if statement == "CF" else {}
+    opening_keys = {key for _, key in openings}
+    rows = []
+    for key in order:
+        if statement == "CF" and _opening_cash(key):
+            continue
+        label = labels.get(key, key)
+        row = {
+            "key": key, "label": label, "role": "item", "kind": "pick", "elements": [key], "heads": [],
+            "unit": "per_share" if any(key in c.per_share for c in columns) else "money",
+            "cells": [{"value": c.values[key], "source": c.sources[key]} if key in c.values else None for c in columns],
+        }
+        if key in opening_keys:
+            base = label.removesuffix("の期末残高").removesuffix("の残高")
+            rows.append({
+                **row, "key": key + "@start", "label": base + "の期首残高",
+                "cells": [{"value": openings[i, key], "source": c.source} if (i, key) in openings else None
+                          for i, c in enumerate(columns)],
+            })
+            row["label"] = base + "の期末残高"
+        rows.append(row)
+    return rows
+
+
 def _summary_table(
     statement: str, run: Sequence[Column], visible: Sequence[Column], aliases: Mapping[bool, Mapping[str, str]],
 ) -> dict[str, Any]:
     aliased = {id(c): _aliased(c, aliases.get(c.consolidated, {})) for c in run}
     run = [aliased[id(c)] for c in run]
     columns = [aliased[id(c)] for c in visible]
+    return _table(columns, summary_kind(statement, columns), summary_rows(statement, run, columns))
+
+
+def _table(columns: Sequence[Column], kind: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
     bases = {c.consolidated for c in columns}
     mixed = len(bases) > 1
     consolidated = next(iter(bases))
@@ -499,8 +567,8 @@ def _summary_table(
         "basis": "連結・個別" if mixed else "連結" if consolidated else "個別",
         "accounting_standards": sorted({c.standard for c in columns if c.standard}),
         "periods": [_period(c) for c in columns],
-        "summary": summary_kind(statement, columns),
-        "rows": summary_rows(statement, run, columns),
+        "summary": kind,
+        "rows": rows,
     }
 
 
@@ -716,6 +784,10 @@ def _fill(filing: Filing, found: _Found, layouts: Mapping[str, Layout] | None) -
         if layouts is not None:
             filing.by_statement = split_by_layout(filing.seq, layouts)
             filing.parts = {s: layout.parts for s, layout in layouts.items()}
+            if "CF" in layouts:
+                filing.cf_opening_keys = layouts["CF"].opening
+                filing.cf_start = min((found.starts[f.id] for f in filing.by_statement["CF"] if not f.instant),
+                                      default=None)
         else:
             filing.by_statement = {s: [f for f in v if f.id not in drop] for s, v in split_xbrl(found.facts).items()}
     filing.by_statement = {s: v for s, v in filing.by_statement.items() if v}
@@ -781,6 +853,7 @@ class Layout:
     period_end: dict[str, int]
     closing: dict[str, int] = field(default_factory=dict)
     parts: dict[str, Part] = field(default_factory=dict)
+    opening: frozenset[str] = frozenset()
 
 
 def _item_key(item: Sequence[Any]) -> str:
@@ -802,6 +875,7 @@ def statement_layouts(
         first: dict[str, int] = {}
         period_end: dict[str, int] = {}
         closing: dict[str, int] = {}
+        opening: set[str] = set()
         declared: dict[str, Part] = {}
         n = 0
         for _, ifrs, items in sorted(parts, key=lambda p: p[0]):
@@ -812,10 +886,12 @@ def statement_layouts(
                 first.setdefault(key, n)
                 if item[3] == PERIOD_END_LABEL:
                     period_end.setdefault(key, n)
-                if item[3] != PERIOD_START_LABEL:
+                if item[3] == PERIOD_START_LABEL:
+                    opening.add(key)
+                else:
                     closing[key] = n
                 n += 1
-        out[consolidated][statement] = Layout(first, period_end, closing, declared)
+        out[consolidated][statement] = Layout(first, period_end, closing, declared, frozenset(opening))
     return out
 
 
@@ -2175,6 +2251,7 @@ def build_columns(
         parts: dict[str, Part] = {}
         order: list[str] = []
         primary = chosen[0]
+        per_share: set[str] = set()
         printed = _printed_rows(primary, statement)
         loose: list[tuple[str, str, str | None]] = []
         for filing in chosen:
@@ -2203,12 +2280,16 @@ def build_columns(
                             loose.append((fact.key, _base(fact, statement), homes[n]))
                             values[fact.key] = revised.get(fact.key, fact.value)
                             sources[fact.key] = filing.source
+                            if fact.unit in PER_SHARE_UNITS:
+                                per_share.add(fact.key)
                             seq.append(fact.key)
                         continue
                     seq.append(mapped.key)
                     if mapped.key not in values and _fills(filing, primary, printed, mapped.key):
                         values[mapped.key] = revised.get(mapped.key, fact.value * mapped.sign)
                         sources[mapped.key] = filing.source
+                        if fact.unit in PER_SHARE_UNITS:
+                            per_share.add(mapped.key)
                 for key in later:
                     if key not in values and _fills(filing, primary, printed, key):
                         values[key] = revised[key]
@@ -2221,12 +2302,14 @@ def build_columns(
                     if fact.key not in values and _fills(filing, primary, printed, fact.key):
                         values[fact.key] = fact.value
                         sources[fact.key] = filing.source
+                        if fact.unit in PER_SHARE_UNITS:
+                            per_share.add(fact.key)
                         if fact.key in declared:
                             parts[fact.key] = declared[fact.key]
             order = _merge_statement(order, [k for k in seq if k in values], statement)
         if restated is not None:
             primary = replace(primary, period_end=period_end, period_type=_first_by_source(own).period_type)
-        columns.append(Column(primary, values, order, sources, parts=parts))
+        columns.append(Column(primary, values, order, sources, parts=parts, per_share=per_share))
         slots.append(loose)
     if statement == "BS":
         _key_by_section(columns, slots)

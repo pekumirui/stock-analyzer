@@ -12,12 +12,12 @@
 |---|---|
 | `published_on` | JST の公表日。分からないときは `NULL`。月末や取り込み日を入れない |
 | `published_time` | `HH:MM:SS`。出どころに時刻があるときだけ。無ければ `NULL` |
-| `basis` | `tdnet`（開示日）/ `ir_page`（ページ・URL・表計算・JSON に書いてある暦日）/ `first_seen`（ページに日付が無く、バッチがその月を最初に見た日。観測の上限）/ `unknown` |
+| `basis` | `tdnet`（開示日）/ `ir_page`（ページ・URL・表計算・JSON に書いてある暦日）/ `manual`（人がニュース記事などで調べた発表日。出どころは残さない）/ `first_seen`（ページに日付が無く、バッチがその月を最初に見た日。観測の上限）/ `unknown` |
 | `unknown_reason` | `basis` が `unknown` のときだけ。`carried_history` / `manual` / `no_source` / `no_page_date` / `unspecified` |
 | `confidence` | `exact`（題名の年月かページの暦日からその月だと特定できた）/ `estimated`（題名から月が読めず、月末から 45 日以内の開示、または取得日という上限）/ `unknown`（日付なし） |
 | `source_ref` | ファイル名、開示番号、URL |
 
-同じ月に複数の候補が来たときは、`exact` が `estimated` に勝ち、`estimated` が `unknown` に勝つ。確かさが同じなら、より早い日付が勝ち、同じ日なら `tdnet`、`ir_page`、`first_seen` の順、さらに時刻がある方が勝つ。`exact` を `estimated` や `unknown` に戻さない。
+同じ月に複数の候補が来たときは、`exact` が `estimated` に勝ち、`estimated` が `unknown` に勝つ。確かさが同じなら、より早い日付が勝ち、同じ日なら `tdnet`、`ir_page`、`manual`、`first_seen` の順、さらに時刻がある方が勝つ。`exact` を `estimated` や `unknown` に戻さない。
 
 | 経路 | 記録 |
 |---|---|
@@ -28,7 +28,7 @@
 | API・MCP が `publication` を付けない | `unknown` / `unspecified` |
 | `PUT` の値・文書で新しい月ができる | `unknown` / `manual` |
 
-1 回の投入で複数の月が初めて値を持つときは、いちばん新しい月だけにその資料の日付を付ける。それより前の月は `unknown` / `carried_history` にする。後の資料が古い月を載せているだけでは、その古い月の日付にしない。
+1 回の投入で複数の月が初めて値を持つときは、いちばん新しい月だけに、今取り込んでいる資料の日付を付ける。それより前の月は、同じディレクトリの別の PDF が題名（題名に無ければ本文）でその月だと分かり、隣に `.pdf.meta.json` があるとき、その PDF のファイル名の `YYYYMMDD` と `pdf_id` を `exact` / `tdnet` にする。時刻は `pubdate` がその日と一致するときだけ付ける。該当する PDF が無い月は `unknown` / `carried_history` にする。今取り込んでいる資料の日付は前の月に付けない。題名からも本文からも月が読めず、45 日で推定しただけの PDF は使わない。
 
 過去分は `python tools/monthly/backfill_publications.py` が dry-run で数える。`--write` で `monthly_publications` に書く。本番の DB には向けない。`monthly_element_sources.first_seen_at` は見ない。
 
@@ -41,7 +41,7 @@
 
 戻せない月は `unknown` / `no_source`。後の PDF が古い月を題名に含んでいても、その月の最初の開示より遅い日付では上書きしない。
 
-埋め戻しのあと、`exact` でない月は MCP の `monthly_publications` で読む。調べた開示日は `monthly_set_publication` で、値を再取り込みせずにその月へ書く。`date` は開示日、`source` は `tdnet_pdf` か `ir_page`、`doc_id` は開示番号、`url` は IR BANK や IR アーカイブの URL。既に `exact` の行は `override: true` のときだけ上書きする。
+埋め戻しのあと、`exact` でない月は MCP の `monthly_publications` で読む。調べた開示日は `monthly_set_publication` で、値を再取り込みせずにその月へ書く。`date` は開示日、`source` は `tdnet_pdf` か `ir_page`、ニュース記事の「○日の取引終了後に発表した○月度」などで調べた日は `manual`（時刻は入れない）、`doc_id` は開示番号、`url` は IR BANK や IR アーカイブの URL。既に `exact` の行は `override: true` のときだけ上書きする。
 
 ### 暦年と `unit`
 
@@ -63,10 +63,30 @@
 - 銘柄別のパーサは持たない。DB に値のある過去の PDF から行の位置を学習して sidecar を作る（`jobs/monthly/tdnet_monthly_pdf_sidecar.py`）
   - 学習は DB の値を正とするので、過去の手入力の誤りも引き継ぐ。速報値から確報値への訂正は、翌月の sidecar が全列を送り直して追いつく
   - 前回と形が違えば自動で書かず、手作業（`manual`）に回す
+  - 各 PDF が何月分かは「月の決め方」の TDnet PDF と同じ読み方（題名、無ければ本文 2 ページ）で決め、読めなければ開示日の前月とする。本文で読んだ月が、それより前の開示の月より古ければ過去の速報への言及とみなし、前月とする
+  - 月が列に並ばない当月だけの表（`当年 174 1 0 … 175` や `銀座店 -14.0`）は、行見出し・何番目の数か・数の個数・数の真上の見出しで欄を覚える。月を含む行見出し（`2026年9月` など）は月ごとに位置が動くので使わない。同じ行見出しの行の数・各行の数の個数が前回と違えば手作業に回す。DB に値のある前の開示（最大 3 本）のすべてで同じ欄が DB の値と合い、それらの月の値が 1 か月でも違うときだけ使う。同じ値の欄が複数あれば、今回も全部が同じ値のときだけ書く
+  - 括弧付きの数（`319(166)`。括弧内は FC の内数・前年の値など銘柄ごとに違う）は、本体を行の値、括弧内を行見出しに `()` を付けた別の行として読み、どちらも DB の値と照合する。括弧内の数が前回に無かった行（`出店 5(1)` が初めて出た月など）は新しい行として手作業に回す
+
+### 止まった銘柄の知らせ
+
+`jobs/monthly/monthly_gap.py` が毎日 21:40 に、直近 90 日の TDnet 月次 PDF のうち、題名か本文（先頭 2 ページ）で何月分か読めたものと、DB のその銘柄の最新の月を比べる。PDF の月のほうが新しく、開示から 3 日たっていれば `gap monthly` の行を出し、Slack に届く（KAB-791）。
+
+- 開示日から推定しただけの月では知らせない。四半期ごとの月次（`2124`）が 1 か月先と読まれて鳴るため
+- DB に一度も値の無い銘柄と `MONTHLY_SKIP_CODES` は見ない
+- 月次の表ではない PDF（開示終了のお知らせなど）は、`config/monthly/monthly_gap_ignore.json` にファイル名を書いて外す。題名の言葉で見分けない
+- 一部の行だけ空いたまま（`2687` の 2026-10 の連結営業利益(前年比)）は拾えない。PDF の多くの月が「‐」の行と見分けられないため
 
 ### IR の表計算・JSON
 
 表計算（`jobs/monthly/ir_monthly_xls_ingest.py`）は `config/monthly/ir_monthly_xls.json` の宣言だけで読む。汎用のパーサも銘柄別のクラスも作らない。JSON（`jobs/monthly/ir_monthly_json_ingest.py`）も同じで、HTML のパーサの一覧に混ぜない。
+
+### IR の eir フィードの PDF
+
+`config/monthly/ir_monthly.json` の `issuers` で `"source": "eir"` の銘柄は、`ir_monthly_r2` が eir-parts のフィード（`announcement_{eir_n}.js`）から、題名が `eir_title_re` に当たる PDF のうち掲載時刻が最も新しい 1 本を取る（KAB-754）。
+
+- ファイル名の日付と `.pdf.meta.json` の `pubdate` は、取得日ではなくフィードの掲載時刻。中身が同じなら保存しない
+- ANA（`9202`）の月次輸送実績は年度ごとに 1 本の PDF で、毎月同じ URL に上書きされる。フィードの時刻は最後の上書きの時刻だけで、過去の各月の公表時刻は残らない。取り逃した月の公表日は戻せないので、毎日取る
+- ANA の表（まだ来ない月の `0`・`####`、数値の横の括弧の前年比、四半期の列）は sidecar が学習できず、毎月 `manual` になる。投入は MCP の `monthly_ingest` で手で行う
 
 ### IR 月次 HTML
 

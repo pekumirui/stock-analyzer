@@ -414,12 +414,13 @@ class MonthlyPublication(Base):
         _one_of(
             {"tdnet": "TDnet の開示日。時刻があれば published_time。いちばん確か"},
             {"ir_page": "IR のページ・表計算・JSON に書いてある暦日。時刻は無い"},
+            {"manual": "人がニュース記事などで調べた発表日。出どころは残さない"},
             {"first_seen": "ページに公表日が無く、バッチがその月を最初に見た日。観測の上限"},
             {"unknown": "公表日は分からない。published_on は NULL。unknown_reason がある"},
             length=16,
         ),
         nullable=False,
-        comment="日付の出どころ。同じ日なら tdnet、ir_page、first_seen の順に確か",
+        comment="日付の出どころ。同じ日なら tdnet、ir_page、manual、first_seen の順に確か",
     )
     confidence = Column(
         _one_of(
@@ -922,6 +923,67 @@ class FxRate(Base):
         Index("ix_fx_rates_quote_date", "quote", "date"),
         {"comment": "ECB 対EUR 日次レート。EUR 自身は持たない"},
     )
+
+
+class FredSeries(Base):
+    __tablename__ = "fred_series"
+    __table_args__ = ({"comment": "FRED の系列の説明（fred/series の今の版）。登録は config/macro/fred_series.json"},)
+    series_id = Column(String, primary_key=True, comment="FRED の系列 ID（例 DGS10）")
+    title = Column(String, nullable=False)
+    units = Column(String, comment="今の単位。古い版は別の基準年のことがある")
+    frequency = Column(String)
+    seasonal_adjustment = Column(String)
+    observation_start = Column(Date)
+    observation_end = Column(Date)
+    last_updated = Column(String, comment="FRED の表記のまま（米中部時間）")
+    fetched_at = Column(JstDateTime, nullable=False)
+
+
+class FredObservation(Base):
+    __tablename__ = "fred_observations"
+    series_id = Column(String, primary_key=True, info={"ref": "fred_series.series_id"})
+    date = Column(Date, primary_key=True, comment="観測の期間の始め（月次なら月初）")
+    realtime_start = Column(
+        Date, primary_key=True,
+        comment="この値が出た米国の日付（ALFRED の版）。翌日の 23:59:59 JST から見える。版の記録より前の観測は記録の始まりの日",
+    )
+    value = Column(Float, comment="FRED の「.」（値なし）は NULL")
+    __table_args__ = (
+        Index("ix_fred_observations_series_realtime", "series_id", "realtime_start"),
+        {"comment": "FRED の観測を版ごとに持つ。前の版と同じ値の版は持たない"},
+    )
+
+
+JMTBA_STAGE = {"sokuhou": "速報", "kakuhou": "確報"}
+
+
+class JmtbaRelease(Base):
+    __tablename__ = "jmtba_releases"
+    __table_args__ = ({"comment": "日本工作機械工業会の受注統計の号（速報・確報の PDF 1 つ）。見える時刻は app/jmtba.py readable_from"},)
+    month = Column(String(7), primary_key=True, comment="対象月 YYYY-MM")
+    stage = Column(_one_of(JMTBA_STAGE), primary_key=True)
+    source_url = Column(String, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    pdf_created_at = Column(JstDateTime, comment="PDF の CreationDate（JST）")
+    next_scheduled_at = Column(
+        JstDateTime,
+        comment="この号に書かれた次の号の掲示予定。「15時以降」は 15:00、日だけなら 23:59:59、「下旬」は月末の 23:59:59",
+    )
+    first_seen_at = Column(JstDateTime, nullable=False, comment="この号を初めて取り込んだ時刻。取り直しても変えない")
+    uploaded_at = Column(
+        JstDateTime, comment="この号の PDF がサイトに上がった時刻（HTTP の Last-Modified を JST に）。初めて分かった値を変えない",
+    )
+
+
+class JmtbaValue(Base):
+    __tablename__ = "jmtba_values"
+    __table_args__ = ({"comment": "受注統計の値を系列・月・号（速報・確報）ごとに持つ"},)
+    series_id = Column(String, primary_key=True, comment="config/macro/jmtba_series.json の id")
+    month = Column(String(7), primary_key=True, info={"ref": "jmtba_releases.month"})
+    stage = Column(_one_of(JMTBA_STAGE), primary_key=True)
+    value = Column(Float, nullable=False, comment="百万円。△ は負")
+    mom = Column(Float, comment="前月比（%。印字のまま。「-」は NULL）")
+    yoy = Column(Float, comment="前年同月比（%。印字のまま。「-」は NULL）")
 
 
 class MaterialMonthly(Base):

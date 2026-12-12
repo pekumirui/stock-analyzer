@@ -51,6 +51,8 @@ def _history(years: tuple[tuple[int, int], ...]) -> list[Period]:
             q_end = _day(start_month + months - 1, closing)
             cum = float(rate * months)
             prev_label = {"1Q": None, "2Q": "1Q", "3Q": "2Q", "FY": "3Q"}[label]
+            if label == "FY" and "3Q" not in done:
+                prev_label = next((q for q in ("2Q", "1Q") if q in done and months - done[q] == 3), "3Q")
             if prev_label is None:
                 single_start, single = start_month, cum
             elif prev_label in done:
@@ -149,3 +151,40 @@ def test_a_regular_year_keeps_its_yoy() -> None:
     got = quarter_summary(None, q1, stmts)
     assert _growth(got["yoy"]) == _pct(24 * 3, 17 * 3)
     assert _growth(got["yoy_single"]) == _pct(24 * 3, 17 * 3)
+
+
+def test_a_quarter_row_of_a_short_year_is_labelled_by_its_own_quarter_end() -> None:
+    from app.market.analytics import period_label
+
+    hist = _history(((6, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    by_label = {period_label(s.fiscal_year_end, s.type_of_period, True): s for s in stmts}
+    rows = quarterly_rows(stmts, stmts[-1], 12, TOL)
+    assert rows
+    for r in rows:
+        end = by_label[r["label"]].period_end
+        assert r["range"] == f"{end.year % 100:02d}.{end.month:02d}", r
+    short_q1 = next(s for s in stmts if s.disclosure_no == "1-1Q")
+    assert next(r["range"] for r in rows if r["label"] == period_label(short_q1.fiscal_year_end, "1Q", True)) == \
+        f"{short_q1.period_end.year % 100:02d}.{short_q1.period_end.month:02d}"
+
+
+def test_quarter_rows_keep_going_back_across_a_changed_year_end() -> None:
+    from app.market.analytics import period_label
+
+    hist = _history(((6, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    rows = quarterly_rows(stmts, stmts[-1], 12, TOL)
+    want = [period_label(s.fiscal_year_end, s.type_of_period, True) for s in stmts]
+    assert [r["label"] for r in rows] == want[-len(rows):]
+    assert len(rows) == len(stmts)
+
+
+def test_the_first_consolidated_quarter_shows_consolidated_minus_non_consolidated() -> None:
+    hist = _history(((12, 31),))
+    stmts = [p.statement for p in hist]
+    for s in stmts[:7]:
+        s.type_of_document = s.type_of_document.replace("_Consolidated_", "_NonConsolidated_")
+    rows = quarterly_rows(stmts, stmts[-1], 12, TOL)
+    assert [r["consolidated"] for r in rows] == [False] * 7 + [True]
+    assert rows[-1]["values"]["net_sales"] == stmts[7].net_sales - stmts[6].net_sales

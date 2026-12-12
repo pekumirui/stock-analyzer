@@ -31,6 +31,8 @@ XBRL_PL_SUMMARY_ALIASES_PATH = CONFIG_DIR / "xbrl" / "pl_summary_aliases.json"
 XBRL_CF_SUMMARY_PATH = CONFIG_DIR / "xbrl" / "cf_summary.yaml"
 STATEMENT_PERIOD_FIXES_PATH = CONFIG_DIR / "market" / "statement_period_fixes.json"
 FORECAST_WITHDRAWALS_PATH = CONFIG_DIR / "market" / "forecast_withdrawals.json"
+FRED_SERIES_PATH = CONFIG_DIR / "macro" / "fred_series.json"
+JMTBA_SERIES_PATH = CONFIG_DIR / "macro" / "jmtba_series.json"
 
 
 def apply_dotenv(text: str, environ: MutableMapping[str, str]) -> None:
@@ -88,6 +90,13 @@ JQUANTS_BASE = os.getenv("JQUANTS_BASE", "https://api.jquants.com/v2")
 FRANKFURTER_BASE = os.getenv("FRANKFURTER_BASE", "https://api.frankfurter.dev/v1")
 FX_SERIES_START = os.getenv("FX_SERIES_START", "1999-01-04")
 FX_CHUNK_DAYS = int(os.getenv("FX_CHUNK_DAYS", "366"))
+
+FRED_API_KEY = os.getenv("FRED_API_KEY", "")
+FRED_BASE = os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")
+JMTBA_INDEX_URL = "https://www.jmtba.or.jp/statistics/"
+
+IRBANK_API_KEY = os.getenv("IRBANK_API_KEY", "")
+IRBANK_API_BASE = os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")
 
 ESTAT_APP_ID = os.getenv("ESTAT_APP_ID", "")
 ESTAT_BASE = os.getenv("ESTAT_BASE", "https://api.e-stat.go.jp/rest/3.0/app/json")

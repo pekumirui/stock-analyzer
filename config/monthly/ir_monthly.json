@@ -42,6 +42,15 @@
       "link_re": "sokuho.*\\.xlsx(?:$|[?#])",
       "latest_year": true,
       "title": "月次売上概況"
+    },
+    {
+      "code": "9202",
+      "name": "ANAホールディングス",
+      "index_url": "https://www.ana.co.jp/group/investors/irdata/transrecord.html",
+      "title": "月次輸送実績",
+      "source": "eir",
+      "eir_n": 27,
+      "eir_title_re": "月次輸送実績"
     }
   ],
   "html": [

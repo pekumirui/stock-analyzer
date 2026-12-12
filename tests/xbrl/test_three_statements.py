@@ -801,6 +801,15 @@ def test_cf_drops_unmatched_opening_cash_rows() -> None:
     ]
 
 
+def test_full_cf_drops_unmatched_opening_cash_rows() -> None:
+    with SessionLocal() as db:
+        t = fst.financial_table(db, OPENING, statement="CF", detail="full", consolidated=True)
+    keys = [r["key"] for r in t["rows"]]
+    assert "pdf:新規連結子会社の現金及び現金同等物の期首残高" in keys
+    assert not [k for k in keys if fst._opening_cash(k)]
+    assert [k for k in rows(table(OPENING, statement="CF")) if fst._opening_cash(k)]
+
+
 def test_partial_amendments_revise_the_original_pdf() -> None:
     t = table(AMENDED)
     assert labels(t) == ["25.06"]
@@ -1241,6 +1250,15 @@ def test_table_is_split_where_the_accounting_standard_changes() -> None:
     one = table(SWITCH, periods=1)
     assert one["earlier"] == [] and len(one["rows"]) == 4
     assert table()["earlier"] == [] and table(DEFINED)["earlier"] == []
+
+
+def test_full_rows_preserve_the_elements_in_each_standard() -> None:
+    with SessionLocal() as db:
+        actual = fst.financial_table(db, SWITCH, detail="full", consolidated=True)
+    expected = table(SWITCH)
+    for full, raw in zip([actual, *actual["earlier"]], [expected, *expected["earlier"]], strict=True):
+        assert full["summary"] == "full"
+        assert {r["key"]: r["cells"] for r in full["rows"]} == {r["key"]: r["cells"] for r in raw["rows"]}
 
 
 def test_standard_runs_follow_the_roles_then_the_filing() -> None:
