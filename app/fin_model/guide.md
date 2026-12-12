@@ -121,7 +121,7 @@
 | `applyFormulaToActuals` | true なら actual 期でも、値の無いセルに数式を使う（成長率、合計、check など） |
 | `allowNull` | 数式を持つ行だけ（check 行にも付けられる）。true ならその行の forecast 期のセルが null でも NULL_FORECAST を出さない。一部の期にしか前提が無い行（受注残高など）に使う。その null を `allowNull` でない行が読んで null になれば、読んだ行に NULL_FORECAST が出る |
 | `tolerance` | check 行だけ。許す絶対値（既定 1）。check 行は `applyFormulaToActuals` を付けないと actual 期を確かめない |
-| `slider` | 画面のスライダー。`min` `max` `step` `featured?`（true なら主要な前提として先に並ぶ）。scalar 行は値そのものを動かし、期間行は forecast 期の全部に同じ幅を足す（`min`〜`max` は結果の値の範囲）。数式の行にも付けられ、動かすと上書きとして数式に勝つ |
+| `slider` | 画面のスライダー。`min` `max` `step` `featured?`（true なら主要な前提として先に並ぶ）。数式の行にも付けられ、動かすと上書きとして数式に勝つ。動き方は下の「画面での見え方」 |
 | `note` | 根拠・出どころ |
 
 ## セルの値の決まり方
@@ -134,6 +134,8 @@
 4. それ以外は null
 
 実績は `values` に書き、予測は数式で出す。forecast 期に値を書くとその期は数式を使わない（会社計画をそのまま置くときに使う）。
+
+`values` の null は「値が無い」で、数式を止めない。`applyFormulaToActuals` の行で actual 期の 1 セルだけ数式を使いたくないときは、そのセルに実績の値を書く（値は数式に勝つ）。そのセルを空のままにしたいなら、`applyFormulaToActuals` を外し、数式を使いたい actual 期の値を `values` に書く（`applyFormulaToActuals` の無い行は、actual 期で数式を使わない）。
 
 ## 数式
 
@@ -161,6 +163,16 @@
 - scalar 行の数式は、ほかの scalar 行と `val` `last` `npv` `total` だけを参照できる。期間行をそのまま書く・`prev` `lag` を使うのは error（SCALAR_CONTEXT）。期間行の数式から scalar 行を読むのはよい
 - `cash = prev(cash) + x` は循環ではない。同じ期で互いに参照し合うと循環（CYCLE）で、message に `row@期 → ...` の経路が出る
 - 0 で割ったセルと、有限でない結果のセルは null になり、issue が出る
+- 数式から読めるのは行だけ。`meta`（`currentPrice` `sharesIssued` `treasuryShares` など）は数式から読めない（書くと UNKNOWN_ROW）。株価や株式数を数式で使うときは、同じ値を scalar 行（`share_price_now` `shares_out` など）に置き、`note` に出どころを書く
+
+### 割引の書き方
+
+`npv(rate, row)` は forecast 期の 1 期を 1 年として、i 番目の forecast 期を `(1 + rate) ^ i` で割る。基準日は最初の forecast 期の 1 年前（最後の actual 期の末）とみなす。継続価値は `last(fcf) * (1 + g) / (wacc - g) / (1 + wacc) ^ nforecast()` のように最後の forecast 期から割り引く。
+
+期の長さが 1 年でない（変則決算）か、基準日が期の途中のときは、割り引く年数を自分で書く。
+
+- 最初の forecast 期の末まで `stub` 年（scalar 行。例 0.4）で、そのあと 1 年ずつのとき: `npv(wacc, fcf) * (1 + wacc) ^ (1 - stub)`。継続価値は `/ (1 + wacc) ^ (nforecast() - 1 + stub)`
+- 期ごとに年数が違うとき: 期間行 `years`（各 forecast 期の末までの年数。例 `{"FY27E": 0.4, "FY28E": 1.4, "FY29E": 2.4}`）を置き、期間行 `pv_fcf` を `fcf / (1 + wacc) ^ years`、その和を scalar 行で `total(pv_fcf)` と書く。継続価値は `/ (1 + wacc) ^ last(years)`
 - 深さの上限。括弧・関数・単項マイナス・`^` の入れ子は 40 段まで、`a + b + …` `a * b * …` のような演算の連なりは 200 項まで。超えると SYNTAX。長い合計は `sum(a, b, …)` で書く（引数の数に上限は無い）
 
 ## 検証と issue
@@ -175,7 +187,7 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
 | `SYNTAX` | 数式が読めない（何文字目かが出る） |
 | `SCALAR_CONTEXT` | scalar 行の数式が期間行をそのまま読む、または `prev` `lag` を使う |
 | `CYCLE` | 循環参照 |
-| `DIV_ZERO` | 0 で割った。actual 期では warning |
+| `DIV_ZERO` | 0 で割った。分母が式なら、式とその中で読んだ値が出る（`分母 wacc - terminal_growth が 0（wacc = 0.03、terminal_growth = 0.03）`）。actual 期では warning |
 | `NOT_FINITE` | 結果が有限な数にならない。actual 期では warning |
 | `NULL_FORECAST` | forecast 期の数式セル、または scalar 行の数式が null になった（`allowNull` の行を除く）。message に null だった参照が出る。原因のセルにだけ出る |
 | `CHECK_FAILED` | check 行の絶対値が `tolerance` を超えた（actual 期も forecast 期も） |
@@ -183,6 +195,17 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
 保存できるのは、上書きなしの計算と、すべてのシナリオの計算で error が 1 つも無いとき。warning は保存を止めない。actual 期の数式セルが null になるのは許す（最初の期の成長率など）。
 
 `sensitivity` の `rowParam` / `colParam` は scalar 行（input でも数式でもよい）。数式の scalar 行も上書きで動かせる。
+
+## 画面での見え方
+
+銘柄の「モデル」サブタブに出る。上から、シナリオの切り替え、KPI カード（`kpiCards` の順。最後に検証の結果のカード）、その下に「前提を動かす」（スライダー）と表示が並ぶ（広い画面は左右、幅 860px 以下は上下）。
+
+- 表示のタブは「サマリー」「ドライバー」「3 表」「DCF・感度」の順で、中身のあるものだけ出る。section の `tab` がそのタブを作る。`summary` は `charts` があるときも出て、`dcf` は `sensitivity` があるときも出る
+- 「サマリー」は全部の `charts` が先、そのあとに `tab: "summary"` の section。「DCF・感度」は感度表が先、そのあとに `tab: "dcf"` の section。「ドライバー」「3 表」は section だけ
+- section は `order` の順。1 つの section の中は scalar 行の表が先、期間行の表が後。行は `rows` の並びのまま
+- スライダーは `slider` のある全部の行。`featured: true` の行が先に並び、ほかは「その他の前提」に畳まれる。幅の狭い画面（860px 以下）では「前提を動かす」は閉じて始まる
+- scalar 行のスライダーは値そのものを `min`〜`max` で動かす
+- 期間行のスライダーは、forecast 期で値のあるセル全部に同じ幅を足す（null のセルはそのまま）。幅の範囲は、いま選んでいるシナリオの値（画面で動かす前の値）で決まる。forecast 期の値が全部 `min`〜`max` に収まる幅を動かせる。値の開きが `max − min` より広くて全部は収まらないときは、最初の forecast 期の値が `min`〜`max` に収まる幅になる。どちらでも 0（動かさない）は必ず範囲に入る。横に、足した幅と、最初の forecast 期の結果の値が出る
 
 ## シナリオと上書き
 
