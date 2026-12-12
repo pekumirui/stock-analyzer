@@ -30,7 +30,7 @@ class _Part(BaseModel):
 
 class Source(_Part):
     title: str
-    date: str
+    date: str | None = None
     url: str | None = None
 
 

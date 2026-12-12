@@ -79,6 +79,16 @@ def test_shape_outside_the_contract_is_a_schema_error(edit: Callable[[dict[str, 
     assert {code for code, _, _, _ in _found(_edited(edit))} == {"SCHEMA"}
 
 
+def test_source_may_leave_out_its_date_and_comes_back_without_one():
+    def edit(doc: dict[str, Any]) -> None:
+        doc["meta"]["sources"].append({"title": "日付の分からない出どころ", "url": "https://example.com/"})
+
+    result = _edited(edit)
+    assert result.saveable
+    assert result.model.doc["meta"]["sources"][1] == {"title": "日付の分からない出どころ", "url": "https://example.com/"}
+    assert not _edited(lambda d: d["meta"]["sources"][0].update(date=20260510)).saveable
+
+
 @pytest.mark.parametrize(("code", "ok"), [("6920", True), ("215A", True), ("69200", True), ("215A0", True),
                                           ("692", False), ("692000", False), ("abcd", False), ("A920", False)])
 def test_meta_code_is_four_or_five_characters(code: str, ok: bool):
