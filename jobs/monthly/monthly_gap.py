@@ -16,7 +16,12 @@ from sqlalchemy import text
 
 from app.db import SessionLocal
 from jobs.monthly.publication_claim import month_from_title, report_month
-from jobs.monthly.tdnet_monthly_pdf_sidecar import _code_dirs, dated_pdfs, lines_from_tsv, pdftotext_tsv
+from jobs.monthly.tdnet_monthly_pdf_sidecar import (
+    _code_dirs,
+    dated_pdfs,
+    lines_from_tsv,
+    pdftotext_tsv,
+)
 from jobs.monthly.tdnet_monthly_r2 import DEFAULT_DEST, MONTHLY_SKIP_CODES
 
 IGNORE = Path(__file__).resolve().parents[2] / "config" / "monthly" / "monthly_gap_ignore.json"
