@@ -11,7 +11,7 @@
 | タブ | 画面 | JS | 呼ぶ API |
 |---|---|---|---|
 | [決算速報](screen/gen/earnings.md) | 決算速報 | `earnings.js` | 7 |
-| [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、ニュース、ニュース詳細、株主、説明資料の中身 | `stock-deck.js`, `stock-financials.js`, `stock-holders.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 15 |
+| [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、ニュース、ニュース詳細、株主、モデル、説明資料の中身 | `stock-deck.js`, `stock-financials.js`, `stock-holders.js`, `stock-model.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 17 |
 | [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 1 |
 | [月次](screen/gen/monthly.md) | 月次、月次詳細 | `monthly.js` | 3 |
 | [サプライ](screen/gen/supply.md) | サプライ | `supply.js` | 4 |
@@ -42,41 +42,42 @@ flowchart LR
     s6["ニュース<br>#stock/:code/news"]
     s7["ニュース詳細<br>#stock/:code/news/:newsId"]
     s8["株主<br>#stock/:code/holders"]
-    s9["説明資料の中身<br>#stock/:code/decks/:deckKey"]
+    s9["モデル<br>#stock/:code/model"]
+    s10["説明資料の中身<br>#stock/:code/decks/:deckKey"]
   end
   subgraph screener["スクリーナー"]
-    s10["スクリーナー<br>#screener"]
+    s11["スクリーナー<br>#screener"]
   end
   subgraph monthly["月次"]
-    s11["月次<br>#monthly"]
-    s12["月次詳細<br>#monthly/:code"]
+    s12["月次<br>#monthly"]
+    s13["月次詳細<br>#monthly/:code"]
   end
   subgraph supply["サプライ"]
-    s13["サプライ<br>#supply/:id?"]
+    s14["サプライ<br>#supply/:id?"]
   end
   subgraph stats["統計"]
-    s14["統計<br>#stats"]
-    s15["統計の詳細<br>#stats/:id"]
+    s15["統計<br>#stats"]
+    s16["統計の詳細<br>#stats/:id"]
   end
   subgraph ranking["ランキング"]
-    s16["ランキング<br>#ranking"]
-    s17["PTS<br>#ranking/pts"]
+    s17["ランキング<br>#ranking"]
+    s18["PTS<br>#ranking/pts"]
   end
   subgraph holders["大量保有報告書"]
-    s18["大量保有報告書<br>#holders"]
-    s19["保有者<br>#holders/:edinet"]
+    s19["大量保有報告書<br>#holders"]
+    s20["保有者<br>#holders/:edinet"]
   end
   s0 --> s3
-  s18 --> s19
-  s18 --> s3
-  s11 --> s12
-  s16 --> s3
+  s19 --> s20
+  s19 --> s3
+  s12 --> s13
   s17 --> s3
-  s10 --> s3
-  s14 --> s15
-  s1 --> s9
-  s8 --> s19
-  s13 --> s3
+  s18 --> s3
+  s11 --> s3
+  s15 --> s16
+  s1 --> s10
+  s8 --> s20
+  s14 --> s3
 ```
 
 | 元 | 先 | 呼び出しのある JS |
@@ -106,6 +107,7 @@ flowchart LR
 | ニュース | `stock-news` | 銘柄 | `#stock/:code/news` |
 | ニュース詳細 | `stock-news-detail` | 銘柄 | `#stock/:code/news/:newsId` |
 | 株主 | `stock-holders` | 銘柄 | `#stock/:code/holders` |
+| モデル | `stock-model` | 銘柄 | `#stock/:code/model` |
 | 説明資料の中身 | `stock-deck-detail` | 銘柄 | `#stock/:code/decks/:deckKey` |
 | スクリーナー | `screener` | スクリーナー | `#screener` |
 | 月次 | `monthly` | 月次 | `#monthly` |
@@ -125,10 +127,8 @@ flowchart LR
 | API | 呼ぶジョブ |
 |---|---|
 | `DELETE /api/v1/tables/{code}/{year}/elements` |  |
-| `GET /api/models` |  |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  |
 | `GET /api/stock/pdf/{disclosure_no}` |  |
-| `GET /api/stock/{code}/model` |  |
 | `GET /api/v1/tables/publications` |  |
 | `GET /api/v1/tables/{code}/{year}/doc` |  |
 | `PATCH /api/stock/{code}/model` |  |
