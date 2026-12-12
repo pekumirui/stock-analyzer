@@ -260,6 +260,26 @@ def test_division_by_zero_nulls_the_cell_reports_it_and_keeps_going():
     assert "分母の式が 0" in messages[("nested", "F2")]
 
 
+def test_nforecast_is_the_number_of_forecast_periods_in_scalar_and_period_formulas():
+    result = _check(_const("wacc", 0.1), _input("fcf", F1=10, F2=10, F3=10),
+                    {"id": "n", "isScalar": True, "formula": "nforecast()"},
+                    {"id": "pv_last", "isScalar": True, "formula": "last(fcf) / (1 + wacc) ^ nforecast()"},
+                    {"id": "per_period", "formula": "fcf / nforecast()"})
+    assert result.saveable, [i.message for i in result.issues]
+    assert result.computed["n"] == 3
+    assert result.computed["pv_last"] == pytest.approx(10 / 1.1 ** 3)
+    assert result.computed["per_period"]["F2"] == pytest.approx(10 / 3)
+    wider = _check({"id": "n", "isScalar": True, "formula": "nforecast()"}, periods=[("A1", "actual"), *((f"F{i}", "forecast") for i in range(1, 6))])
+    assert wider.computed["n"] == 5
+
+
+@pytest.mark.parametrize("formula", ["nforecast", "nforecast(1)", "nforecast(fcf)"])
+def test_nforecast_takes_no_arguments(formula: str):
+    result = _check(_input("fcf", F1=1), {"id": "x", "formula": formula})
+    assert _codes(result) == [("SYNTAX", "x", None)]
+    assert "nforecast()" in result.issues[0].message
+
+
 def test_division_by_zero_and_non_finite_in_actual_periods_are_warnings_and_the_model_saves():
     result = _check(_input("d", A1=0, A2=4, F1=2, F2=2, F3=2), _input("big", A2=1e300, F1=1, F2=1, F3=1),
                     {"id": "q", "formula": "10 / d", "applyFormulaToActuals": True},

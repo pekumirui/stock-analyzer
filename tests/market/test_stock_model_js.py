@@ -136,6 +136,13 @@ def test_数式は行idを行の名前に置き換えて読める形にする() 
                       {"text": " "}, {"text": "C", "row": "c"}, {"text": ")"}]
 
 
+def test_数式を読む表示はエンジンの関数を全部日本語の名前で読む() -> None:
+    from app.fin_model.formula import FUNCTIONS
+
+    named = _run(r="return Object.keys(MODEL_FUNCS);")["r"]
+    assert sorted(named) == sorted(FUNCTIONS)
+
+
 def test_行は文書の並びのままで_子が先でも親で畳める() -> None:
     got = _run(r="""
       const bs = doc.rows.filter(r => r.sectionId === "bs");

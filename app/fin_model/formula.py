@@ -24,6 +24,7 @@ USAGE = {
     "npv": "npv(rate, row)",
     "last": "last(row)",
     "total": "total(row)",
+    "nforecast": "nforecast()",
 }
 FUNCTIONS = frozenset(USAGE)
 COMPARISONS = frozenset({"<", "<=", ">", ">=", "==", "!="})
@@ -51,6 +52,7 @@ class Scope:
     period_rows: frozenset[str]
     period_ids: frozenset[str]
     last_forecast: str
+    forecast_count: int
     in_scalar_row: bool
 
 
@@ -285,6 +287,8 @@ class _Parser:
             return ["val", self.period_row(name), self.scope.last_forecast]
         if name == "total":
             return ["total", self.period_row(name)]
+        if name == "nforecast":
+            return ["num", float(self.scope.forecast_count)]
         if name == "npv":
             rate = self.comparison()
             self.comma(name)

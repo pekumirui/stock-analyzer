@@ -4,7 +4,7 @@ const MODEL_ROW_CLASS = {subtotal: "fs-sub", total: "fs-tot", check: "fm-chk"};
 const MODEL_CHART_UNIT = {jpy_m: ["money", 1e6], pct: ["pct", 100], jpy: ["yen", 1], ratio: ["num", 1], days: ["num", 1], count: ["num", 1]};
 const MODEL_FUNCS = {prev: "前期", lag: "前の期", val: "期の値", sum: "合計", min: "最小", max: "最大", abs: "絶対値",
   round: "四捨五入", if: "もし", and: "かつ", or: "または", not: "でない", coalesce: "空なら", npv: "現在価値",
-  last: "最終期", total: "予想期の合計"};
+  last: "最終期", total: "予想期の合計", nforecast: "予想期の数"};
 const MODEL_OPS = {"*": "×", "/": "÷"};
 const MODEL_TOKEN = /"[^"]*"|[A-Za-z_][A-Za-z0-9_]*|[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?|<=|>=|==|!=|\s+|\S/g;
 const MODEL_DEFAULT_TOLERANCE = 1;

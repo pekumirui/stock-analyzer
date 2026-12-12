@@ -94,6 +94,7 @@
 | `npv(rate, row)` | forecast 期 f1..fN について Σ row[fi] / (1+rate)^i |
 | `last(row)` | 最後の forecast 期の値 |
 | `total(row)` | forecast 期の合計 |
+| `nforecast()` | forecast 期の数。引数は書かない。scalar 行と期間行のどちらの数式でも使える。継続価値を最後の forecast 期から割り引く `(1 + wacc) ^ nforecast()` のように、期の数を数字で直書きしない（期を足したときに黙ってずれる） |
 
 - null は伝わる。引数に null が 1 つでもあれば結果は null（`coalesce` と、`if` の選ばれなかった枝を除く）
 - scalar 行の数式は、ほかの scalar 行と `val` `last` `npv` `total` だけを参照できる。期間行をそのまま書く・`prev` `lag` を使うのは error（SCALAR_CONTEXT）。期間行の数式から scalar 行を読むのはよい
@@ -185,7 +186,7 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
     {"id": "pv_income", "label": "予測期の現在価値", "sectionId": "dcf", "kind": "formula", "unit": "jpy_m", "isScalar": true,
      "formula": "npv(wacc, net_income)"},
     {"id": "pv_terminal", "label": "継続価値の現在価値", "sectionId": "dcf", "kind": "formula", "unit": "jpy_m", "isScalar": true,
-     "formula": "last(net_income) * (1 + terminal_growth) / (wacc - terminal_growth) / (1 + wacc) ^ 2"},
+     "formula": "last(net_income) * (1 + terminal_growth) / (wacc - terminal_growth) / (1 + wacc) ^ nforecast()"},
     {"id": "share_price", "label": "理論株価", "sectionId": "dcf", "kind": "total", "unit": "jpy", "isScalar": true,
      "formula": "(pv_income + pv_terminal + val(cash, \"FY26\")) * 1000000 / 10000000"}
   ],

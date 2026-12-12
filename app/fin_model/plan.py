@@ -32,7 +32,7 @@ def _compile_rows(document: Document) -> tuple[dict[str, Node], list[Issue]]:
         if row.formula is None or row.id in formulas:
             continue
         scope = Scope(scalar_rows, period_rows, frozenset(p.id for p in document.periods),
-                      forecast[-1] if forecast else "", bool(row.is_scalar))
+                      forecast[-1] if forecast else "", len(forecast), bool(row.is_scalar))
         node, problems = compile_formula(row.formula, scope)
         issues += [_formula_issue(row.id, problem) for problem in problems]
         if node is not None:

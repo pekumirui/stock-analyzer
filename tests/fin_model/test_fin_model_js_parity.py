@@ -180,7 +180,7 @@ def _random_formula(rng: random.Random, depth: int, earlier: list[str], scalars:
     def sub() -> str:
         return _random_formula(rng, depth - 1, earlier, scalars, in_scalar, own)
 
-    leaves = [lambda: rng.choice(NUMBERS)]
+    leaves = [lambda: rng.choice(NUMBERS), lambda: "nforecast()"]
     if scalars:
         leaves.append(lambda: rng.choice(scalars))
     if earlier:
