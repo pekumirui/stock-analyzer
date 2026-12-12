@@ -2,6 +2,13 @@ const MODEL_EVAL_DEFAULT_TOLERANCE = 1;
 const MODEL_EVAL_ROUND_NUDGE = 2 ** -51;
 const MODEL_EVAL_ROUND_NUDGE_BELOW = 2 ** 40;
 const MODEL_EVAL_INTEGRAL_FROM = 2 ** 52;
+const MODEL_EVAL_SQRT2 = 1.4142135623730951;
+const MODEL_EVAL_SQRT1_2 = 0.7071067811865476;
+const MODEL_EVAL_LN2_HI = 6.93147180369123816490e-01;
+const MODEL_EVAL_LN2_LO = 1.90821492927058770002e-10;
+const MODEL_EVAL_LN_TERMS = 13;
+const MODEL_EVAL_EXP_TERMS = 18;
+const MODEL_EVAL_EXP_MAX = 745;
 const MODEL_EVAL_COMPARE = {
   "<": (a, b) => a < b,
   "<=": (a, b) => a <= b,
@@ -20,8 +27,7 @@ function modelEvalFinite(value, what){
   return value;
 }
 
-function modelEvalPower(base, exponent){
-  if(exponent !== Math.floor(exponent)) return modelEvalFinite(Math.pow(base, exponent), "^");
+function modelEvalIntegerPower(base, exponent){
   let result = 1;
   let factor = base;
   let remaining = Math.abs(exponent);
@@ -30,11 +36,47 @@ function modelEvalPower(base, exponent){
     remaining = Math.floor(remaining / 2);
     if(remaining > 0) factor = factor * factor;
   }
-  if(exponent < 0){
-    if(result === 0) throw modelEvalStop("NOT_FINITE", "^ の結果が有限な数にならない");
-    result = 1 / result;
+  if(exponent >= 0) return result;
+  if(result === 0) throw modelEvalStop("NOT_FINITE", "^ の結果が有限な数にならない");
+  return 1 / result;
+}
+
+function modelEvalLn(value){
+  let mantissa = value;
+  let halvings = 0;
+  while(mantissa >= MODEL_EVAL_SQRT2){
+    mantissa = mantissa * 0.5;
+    halvings = halvings + 1;
   }
-  return modelEvalFinite(result, "^");
+  while(mantissa < MODEL_EVAL_SQRT1_2){
+    mantissa = mantissa * 2;
+    halvings = halvings - 1;
+  }
+  const s = (mantissa - 1) / (mantissa + 1);
+  const square = s * s;
+  let series = 0;
+  for(let j = MODEL_EVAL_LN_TERMS; j >= 0; j--) series = 1 / (2 * j + 1) + square * series;
+  return halvings * MODEL_EVAL_LN2_HI + (2 * s * series + halvings * MODEL_EVAL_LN2_LO);
+}
+
+function modelEvalExp(value){
+  if(value > MODEL_EVAL_EXP_MAX) throw modelEvalStop("NOT_FINITE", "^ の結果が有限な数にならない");
+  if(value < -MODEL_EVAL_EXP_MAX) return 0;
+  let doublings = Math.floor(value / MODEL_EVAL_LN2_HI + 0.5);
+  const rest = (value - doublings * MODEL_EVAL_LN2_HI) - doublings * MODEL_EVAL_LN2_LO;
+  let result = 1;
+  for(let i = MODEL_EVAL_EXP_TERMS; i > 0; i--) result = 1 + rest * result / i;
+  for(; doublings > 0; doublings--) result = result * 2;
+  for(; doublings < 0; doublings++) result = result * 0.5;
+  return result;
+}
+
+function modelEvalPower(base, exponent){
+  if(exponent === Math.floor(exponent)) return modelEvalFinite(modelEvalIntegerPower(base, exponent), "^");
+  if(base < 0 || (base === 0 && exponent < 0)) throw modelEvalStop("NOT_FINITE", "^ の結果が有限な数にならない");
+  if(base === 0) return 0;
+  if(exponent === 0.5) return Math.sqrt(base);
+  return modelEvalFinite(modelEvalExp(exponent * modelEvalLn(base)), "^");
 }
 
 function modelEvalRound(value, digits){

@@ -12,6 +12,13 @@ from app.fin_model.issues import CHECK_FAILED, DIV_ZERO, NOT_FINITE, NULL_FORECA
 _ROUND_NUDGE = 2.0 ** -51
 _ROUND_NUDGE_BELOW = 2.0 ** 40
 _INTEGRAL_FROM = 2.0 ** 52
+_SQRT2 = 1.4142135623730951
+_SQRT1_2 = 0.7071067811865476
+_LN2_HI = 6.93147180369123816490e-01
+_LN2_LO = 1.90821492927058770002e-10
+_LN_TERMS = 13
+_EXP_TERMS = 18
+_EXP_MAX = 745.0
 
 
 class _Stop(Exception):
@@ -46,12 +53,7 @@ def _finite(value: float, what: str) -> float:
     return value
 
 
-def _power(base: float, exponent: float) -> float:
-    if exponent != math.floor(exponent):
-        try:
-            return _finite(math.pow(base, exponent), "^")
-        except (ValueError, OverflowError):
-            raise _Stop(NOT_FINITE, "^ の結果が有限な数にならない") from None
+def _integer_power(base: float, exponent: float) -> float:
     result = 1.0
     factor = base
     remaining = abs(exponent)
@@ -61,11 +63,59 @@ def _power(base: float, exponent: float) -> float:
         remaining = float(math.floor(remaining / 2))
         if remaining > 0:
             factor = factor * factor
-    if exponent < 0:
-        if result == 0:
-            raise _Stop(NOT_FINITE, "^ の結果が有限な数にならない")
-        result = 1 / result
-    return _finite(result, "^")
+    if exponent >= 0:
+        return result
+    if result == 0:
+        raise _Stop(NOT_FINITE, "^ の結果が有限な数にならない")
+    return 1 / result
+
+
+def _ln(value: float) -> float:
+    mantissa = value
+    halvings = 0
+    while mantissa >= _SQRT2:
+        mantissa = mantissa * 0.5
+        halvings = halvings + 1
+    while mantissa < _SQRT1_2:
+        mantissa = mantissa * 2.0
+        halvings = halvings - 1
+    s = (mantissa - 1.0) / (mantissa + 1.0)
+    square = s * s
+    series = 0.0
+    for j in range(_LN_TERMS, -1, -1):
+        series = 1.0 / (2 * j + 1) + square * series
+    return halvings * _LN2_HI + (2.0 * s * series + halvings * _LN2_LO)
+
+
+def _exp(value: float) -> float:
+    if value > _EXP_MAX:
+        raise _Stop(NOT_FINITE, "^ の結果が有限な数にならない")
+    if value < -_EXP_MAX:
+        return 0.0
+    doublings = math.floor(value / _LN2_HI + 0.5)
+    rest = (value - doublings * _LN2_HI) - doublings * _LN2_LO
+    result = 1.0
+    for i in range(_EXP_TERMS, 0, -1):
+        result = 1.0 + rest * result / i
+    while doublings > 0:
+        result = result * 2.0
+        doublings = doublings - 1
+    while doublings < 0:
+        result = result * 0.5
+        doublings = doublings + 1
+    return result
+
+
+def _power(base: float, exponent: float) -> float:
+    if exponent == math.floor(exponent):
+        return _finite(_integer_power(base, exponent), "^")
+    if base < 0 or (base == 0 and exponent < 0):
+        raise _Stop(NOT_FINITE, "^ の結果が有限な数にならない")
+    if base == 0:
+        return 0.0
+    if exponent == 0.5:
+        return math.sqrt(base)
+    return _finite(_exp(exponent * _ln(base)), "^")
 
 
 def _round(value: float, digits: int) -> float:

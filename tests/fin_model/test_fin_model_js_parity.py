@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import random
 import struct
 import subprocess
@@ -167,7 +168,7 @@ def test_every_function_null_and_error_path_matches():
 
 NUMBERS = ["0", "1", "2", "3", "0.5", "10", "0.1", "100", "1e3", "2.675", "1.005", "0.07", "12345.678", "1e-4"]
 CELLS = [0, 0, 1, -1, 2, 0.5, 100, -3.25, 0.001, 12345.678, 0.1, 2.5, 1e9]
-EXPONENTS = ["2", "3", "-1", "0", "-2", "1", "4"]
+EXPONENTS = ["2", "3", "-1", "0", "-2", "1", "4", "0.5", "1.5", "-0.5", "0.3", "(1 / 3)", "2.25"]
 
 
 def _random_formula(rng: random.Random, depth: int, earlier: list[str], scalars: list[str], in_scalar: bool, own: str | None) -> str:
@@ -265,22 +266,39 @@ def _cells(values: dict[str, Any]) -> list[float | None]:
     return out
 
 
-def test_fractional_power_agrees_within_rounding_and_reports_the_same_issues():
+def test_fractional_power_matches_bit_for_bit_and_reports_the_same_issues():
     rows = [{"id": "a", "values": {"A1": 2, "A2": 10, "F1": 0.3, "F2": -8, "F3": 0}},
             {"id": "root", "formula": "a ^ 0.5", "applyFormulaToActuals": True},
             {"id": "cagr", "formula": "(a / 0.1) ^ (1 / 3) - 1", "applyFormulaToActuals": True},
             {"id": "inverse_root", "formula": "a ^ -1.5", "applyFormulaToActuals": True}]
     model = _model(tiny_doc(rows))
-    ours = _python(model, {})
-    theirs = _node([model], [(0, {})])["results"][0]
-    assert ours["issues"] == theirs["issues"]
-    assert {(i["code"], i["rowId"], i["periodId"]) for i in ours["issues"]} == {
+    results = _assert_same([model], [(0, {})])
+    assert {(i["code"], i["rowId"], i["periodId"]) for i in results[0]["issues"]} == {
         ("NOT_FINITE", "root", "F2"), ("NOT_FINITE", "cagr", "F2"), ("NOT_FINITE", "inverse_root", "F2"),
         ("NOT_FINITE", "inverse_root", "F3")}
-    for row_id in ("root", "cagr", "inverse_root"):
-        for period in TINY_PERIODS:
-            mine, yours = ours["values"][row_id][period], theirs["values"][row_id][period]
-            assert (mine is None and yours is None) or mine == pytest.approx(yours, rel=1e-12)
+    assert results[0]["values"]["cagr"]["A2"] == pytest.approx(100.0 ** (1 / 3) - 1, rel=1e-13)
+
+
+def test_power_of_any_base_and_exponent_is_the_same_bit_in_python_and_browser():
+    model = _model(tiny_doc([{"id": "b", "isScalar": True, "scalarValue": 2}, {"id": "e", "isScalar": True, "scalarValue": 0.5},
+                             {"id": "p", "isScalar": True, "formula": "b ^ e"}]))
+    rng = random.Random(1002)  # nosec B311
+    pairs = [(1.08, 1 / 3), (1.5, 0.25), (10, 1 / 12), (2, 0.1), (1e-300, 0.5), (5e-324, 0.75), (1e300, 1.01),
+             (1.7976931348623157e308, 0.999), (0.5, -1074.5), (2, 1023.9), (2, 1024.5), (0, 0.3), (0, -0.3), (-1, 0.5),
+             (1, 1e300), (2, 2.0 ** 60), (1.0000001, 1e9 + 0.5), (7, -3), (-2, 5), (3, 0)]
+    pairs += [(rng.uniform(0, 3), rng.uniform(-40, 40)) for _ in range(1500)]
+    pairs += [(10 ** rng.uniform(-300, 300), rng.uniform(-2, 2)) for _ in range(1500)]
+    cases: list[Case] = [(0, {"b": b, "e": e}) for b, e in pairs]
+    browser = _node([model], cases)["results"]
+    finite = 0
+    for (b, e), theirs in zip(pairs, browser):
+        ours = _python(model, {"b": b, "e": e})
+        assert ours == theirs, (b, e)
+        value = ours["values"]["p"]
+        if value is not None and value != 0 and math.isfinite(b ** e):
+            finite += 1
+            assert value == pytest.approx(b ** e, rel=1e-12), (b, e)
+    assert finite > 2500
 
 
 def test_numbers_in_messages_are_written_the_way_the_browser_writes_them():
