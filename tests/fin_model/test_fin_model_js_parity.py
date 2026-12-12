@@ -205,9 +205,9 @@ def _random_formula(rng: random.Random, depth: int, earlier: list[str], scalars:
     return rng.choice(shapes)()
 
 
-def _random_doc(rng: random.Random) -> dict[str, Any]:
-    rows: list[dict[str, Any]] = []
-    period_rows: list[str] = []
+def _random_doc(rng: random.Random, first: tuple[dict[str, Any], ...] = ()) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = list(first)
+    period_rows: list[str] = [row["id"] for row in first]
     scalar_rows: list[str] = []
     for i in range(rng.randint(6, 14)):
         row: dict[str, Any] = {"id": f"r{i}"}
@@ -255,8 +255,46 @@ def test_random_models_and_overrides_match_cell_for_cell():
     results = _assert_same(models, cases)
     seen = {issue["code"] for result in results for issue in result["issues"]}
     assert seen == {"DIV_ZERO", "NOT_FINITE", "NULL_FORECAST", "CHECK_FAILED"}
+    assert {issue["level"] for result in results for issue in result["issues"]} == {"error", "warning"}
     computed = sum(1 for result in results for cell in _cells(result["values"]) if cell is not None)
     assert computed > 5000
+
+
+def _null_required_cells(doc: dict[str, Any], values: dict[str, Any]) -> list[str]:
+    forecast = [p["id"] for p in doc["periods"] if p["type"] == "forecast"]
+    out = []
+    for row in doc["rows"]:
+        if "formula" not in row:
+            continue
+        if row.get("isScalar"):
+            out += [row["id"]] if values[row["id"]] is None else []
+        else:
+            out += [f"{row['id']}@{p}" for p in forecast if values[row["id"]][p] is None]
+    return out
+
+
+def test_random_models_never_leave_a_null_forecast_or_scalar_formula_without_an_error():
+    rng = random.Random(20261213)  # nosec B311
+    models = []
+    docs = []
+    cases: list[Case] = []
+    for i in range(200):
+        zeros = {"A1": rng.choice([0, 1]), "A2": 0, "F1": 2, "F2": rng.choice(CELLS), "F3": 3}
+        doc = _random_doc(rng, ({"id": "zeros", "values": zeros},
+                                {"id": "warned", "formula": rng.choice(["1 / zeros", "(0 - zeros) ^ 0.5 / zeros", "1e300 / zeros * 1e300"]),
+                                 "applyFormulaToActuals": True}))
+        docs.append(doc)
+        models.append(_model(doc))
+        cases += [(i, {}), (i, _random_overrides(rng, doc))]
+    results = _assert_same(models, cases)
+    only_warned = 0
+    for (i, _), result in zip(cases, results):
+        missing = _null_required_cells(docs[i], result["values"])
+        errors = [issue["code"] for issue in result["issues"] if issue["level"] == "error"]
+        assert not missing or errors, (docs[i], missing)
+        if missing and set(errors) == {"NULL_FORECAST"} and any(issue["level"] == "warning" for issue in result["issues"]):
+            only_warned += 1
+    assert only_warned > 30
 
 
 def _cells(values: dict[str, Any]) -> list[float | None]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 ERROR = "error"
+WARNING = "warning"
 
 SCHEMA = "SCHEMA"
 UNKNOWN_ROW = "UNKNOWN_ROW"
@@ -41,3 +42,7 @@ class Issue:
 
 def error(code: str, message: str, row_id: str | None = None, period_id: str | None = None) -> Issue:
     return Issue(ERROR, code, message, row_id, period_id)
+
+
+def warning(code: str, message: str, row_id: str | None = None, period_id: str | None = None) -> Issue:
+    return Issue(WARNING, code, message, row_id, period_id)

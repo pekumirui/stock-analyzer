@@ -119,8 +119,8 @@ function modelEvaluate(doc, plan, overrides){
 
   const number = value => Number.isFinite(value) ? value : null;
   const name = (rowId, periodId) => periodId === null ? rowId : `${rowId}@${periodId}`;
-  const report = (code, message, rowId, periodId) => {
-    const issue = {level: "error", code, message, rowId};
+  const report = (level, code, message, rowId, periodId) => {
+    const issue = {level, code, message, rowId};
     if(periodId !== null) issue.periodId = periodId;
     issues.push(issue);
   };
@@ -250,6 +250,7 @@ function modelEvaluate(doc, plan, overrides){
 
   for(const step of plan.steps){
     period = step.period;
+    const mustCompute = period === null || forecastSet.has(period);
     for(const rowId of step.rows){
       const cell = name(rowId, period);
       if(pinned.has(cell)) continue;
@@ -259,14 +260,17 @@ function modelEvaluate(doc, plan, overrides){
         value = ev(plan.formulas[rowId]);
       }catch(stop){
         if(!stop || !stop.modelEvalStop) throw stop;
-        report(stop.code, `${cell} の数式: ${stop.detail}`, rowId, period);
-        tainted.add(cell);
+        const message = `${cell} の数式: ${stop.detail}`;
+        if(mustCompute){
+          report("error", stop.code, message, rowId, period);
+          tainted.add(cell);
+        }else report("warning", stop.code, message, rowId, period);
         continue;
       }
       if(value === null){
         if(nulls.some(cause => tainted.has(cause))) tainted.add(cell);
-        else if(period === null || forecastSet.has(period)){
-          report("NULL_FORECAST", `${cell} の数式が null になった。null だった参照: ${[...new Set(nulls)].join(", ")}`, rowId, period);
+        else if(mustCompute){
+          report("error", "NULL_FORECAST", `${cell} の数式が null になった。null だった参照: ${[...new Set(nulls)].join(", ")}`, rowId, period);
           tainted.add(cell);
         }
         continue;
@@ -283,7 +287,7 @@ function modelEvaluate(doc, plan, overrides){
     for(const periodId of row.isScalar ? [null] : periodIds){
       const value = periodId === null ? values[row.id] : values[row.id][periodId];
       if(value !== null && Math.abs(value) > tolerance){
-        report("CHECK_FAILED", `${name(row.id, periodId)} のチェックが外れた。値 ${value} の絶対値が許容 ${tolerance} を超える`, row.id, periodId);
+        report("error", "CHECK_FAILED", `${name(row.id, periodId)} のチェックが外れた。値 ${value} の絶対値が許容 ${tolerance} を超える`, row.id, periodId);
       }
     }
   }

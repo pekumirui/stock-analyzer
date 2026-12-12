@@ -232,6 +232,33 @@ def test_division_by_zero_nulls_the_cell_reports_it_and_keeps_going():
     assert "分母の式が 0" in messages[("nested", "F2")]
 
 
+def test_division_by_zero_and_non_finite_in_actual_periods_are_warnings_and_the_model_saves():
+    result = _check(_input("d", A1=0, A2=4, F1=2, F2=2, F3=2), _input("big", A2=1e300, F1=1, F2=1, F3=1),
+                    {"id": "q", "formula": "10 / d", "applyFormulaToActuals": True},
+                    {"id": "huge", "formula": "big * big", "applyFormulaToActuals": True})
+    assert result.saveable, [i.message for i in result.issues]
+    assert [(i.level, i.code, i.row_id, i.period_id) for i in result.issues] == [
+        ("warning", "DIV_ZERO", "q", "A1"), ("warning", "NOT_FINITE", "huge", "A2")]
+    assert result.computed["q"] == {"A1": None, "A2": 2.5, "F1": 5, "F2": 5, "F3": 5}
+    assert result.computed["huge"]["A2"] is None
+
+
+def test_forecast_cell_fed_by_a_warned_actual_cell_is_still_a_null_forecast_error():
+    result = _check(_input("d", A1=1, A2=0, F1=2, F2=2, F3=2),
+                    {"id": "q", "formula": "10 / d", "applyFormulaToActuals": True},
+                    {"id": "relay", "formula": "q * 2", "applyFormulaToActuals": True},
+                    {"id": "growth", "formula": "prev(relay) + 1"},
+                    {"id": "terminal", "isScalar": True, "formula": 'val(q, "A2") + 1'})
+    assert not result.saveable
+    assert sorted((i.level, i.code, i.row_id, i.period_id or "") for i in result.issues) == [
+        ("error", "NULL_FORECAST", "growth", "F1"), ("error", "NULL_FORECAST", "terminal", ""),
+        ("warning", "DIV_ZERO", "q", "A2")]
+    messages = {(i.row_id, i.period_id): i.message for i in result.issues}
+    assert "relay@A2" in messages[("growth", "F1")]
+    assert "q@A2" in messages[("terminal", None)]
+    assert result.computed["growth"] == {"A1": None, "A2": None, "F1": None, "F2": 11, "F3": 11}
+
+
 def test_division_by_zero_inside_npv_and_previous_period_names_the_cause():
     result = _check(_input("x", A2=0, F1=1, F2=1, F3=1), {"id": "g", "formula": "x / prev(x)"},
                     {"id": "pv", "isScalar": True, "formula": "npv(0 - 1, x)"},

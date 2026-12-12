@@ -7,7 +7,7 @@ from typing import Any
 
 from app.fin_model.document import DEFAULT_TOLERANCE
 from app.fin_model.formula import BINARY, VARIADIC, Node
-from app.fin_model.issues import CHECK_FAILED, DIV_ZERO, NOT_FINITE, NULL_FORECAST, Issue, error
+from app.fin_model.issues import CHECK_FAILED, DIV_ZERO, NOT_FINITE, NULL_FORECAST, Issue, error, warning
 
 _SQRT2 = 1.4142135623730951
 _SQRT1_2 = 0.7071067811865476
@@ -306,6 +306,7 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
 
     for step in plan["steps"]:
         period = step["period"]
+        must_compute = period is None or period in forecast_set
         for row_id in step["rows"]:
             cell = name(row_id, period)
             if cell in pinned:
@@ -314,13 +315,17 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
             try:
                 value = ev(plan["formulas"][row_id])
             except _Stop as stop:
-                issues.append(error(stop.code, f"{cell} の数式: {stop.detail}", row_id, period))
-                tainted.add(cell)
+                message = f"{cell} の数式: {stop.detail}"
+                if must_compute:
+                    issues.append(error(stop.code, message, row_id, period))
+                    tainted.add(cell)
+                else:
+                    issues.append(warning(stop.code, message, row_id, period))
                 continue
             if value is None:
                 if any(cause in tainted for cause in nulls):
                     tainted.add(cell)
-                elif period is None or period in forecast_set:
+                elif must_compute:
                     causes = ", ".join(dict.fromkeys(nulls))
                     issues.append(error(NULL_FORECAST, f"{cell} の数式が null になった。null だった参照: {causes}", row_id, period))
                     tainted.add(cell)
