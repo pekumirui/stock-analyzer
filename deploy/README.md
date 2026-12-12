@@ -227,6 +227,14 @@ Gemini アプリ（gemini.google.com → MCP サーバーに接続）:
 
 Gemini の戻り先は `https://oauth-redirect.googleusercontent.com/r/…`。`googleusercontent.com` には利用者の中身も載るので、許すのはこのホストだけ。
 
+ChatGPT（設定 → コネクタ → 作成。開発者モードが要る）:
+
+1. MCP サーバーの URL: `https://kabukpi.com/mcp`、認証は OAuth
+2. クライアント ID / シークレットは空（DCR）。聞かれたらクライアント ID は `stock-analyzer`、シークレットは空
+3. 許可画面で `MCP_TOKEN`
+
+ChatGPT の戻り先は `https://chatgpt.com/connector_platform_oauth_redirect`。
+
 「kabukpi のサインインサービスに登録できませんでした」は DCR が `invalid_redirect_uri` のとき。callback が `mcp/log_mcp.py` の `redirect_ok` の許可リストに無い。Client ID を足しても authorize が同じ redirect を見るので止まる。
 
 MCP 自体が死んだときの退避路は Actions の **Debug VPS**。
