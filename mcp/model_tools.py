@@ -143,8 +143,6 @@ def _sensitivity_lines(model: Any, scenario: str | None, overrides: dict[str, An
     row_param, col_param = grid["rowParam"], grid["colParam"]
     head = (f"## 感度表 {grid['title']}（{target['label']} {target['id']} の値。"
             f"行は {row_param['label']} {row_param['rowId']}、列は {col_param['label']} {col_param['rowId']}。いまの上書きの上で 2 行を上書きして計算）")
-    if target.get("isScalar") is not True:
-        return [head, f"targetRowId の {target['id']} は期間行なので、値が 1 つに決まらず感度表を作れない。scalar 行を指す"]
     now = (f"いま: {row_param['rowId']} = {_number(values[row_param['rowId']])}、{col_param['rowId']} = {_number(values[col_param['rowId']])}"
            f" → {target['id']} = {_number(values[target['id']])}")
     lines = [head, now, "\t".join([f"{row_param['rowId']} \\ {col_param['rowId']}", *(_number(c) for c in col_param["values"])])]

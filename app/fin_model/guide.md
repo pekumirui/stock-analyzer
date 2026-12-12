@@ -194,7 +194,7 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
 
 保存できるのは、上書きなしの計算と、すべてのシナリオの計算で error が 1 つも無いとき。warning は保存を止めない。actual 期の数式セルが null になるのは許す（最初の期の成長率など）。
 
-`sensitivity` の `rowParam` / `colParam` は scalar 行（input でも数式でもよい）。数式の scalar 行も上書きで動かせる。
+`sensitivity` の `targetRowId` `rowParam` `colParam` は scalar 行。軸の 2 行は input でも数式でもよく、数式の scalar 行も上書きで動かせる。
 
 ## 画面での見え方
 

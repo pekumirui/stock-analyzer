@@ -255,6 +255,12 @@ def test_sensitivity_parameter_must_be_a_scalar_row(row_id: str):
     assert "scalar 行でない" in result.issues[0].message
 
 
+def test_sensitivity_target_must_be_a_scalar_row():
+    result = _edited(lambda d: d["sensitivity"].update(targetRowId="revenue"))
+    assert _found(result) == {("SCHEMA", "revenue", None, None)}
+    assert "scalar 行でない" in result.issues[0].message
+
+
 def test_scenario_overrides_must_match_the_row_shape_and_carry_the_scenario_id():
     def edit(doc: dict[str, Any]) -> None:
         doc["scenarios"][1]["overrides"] = {"ghost": 1, "wacc": {"FY27E": 0.1}, "rev_growth": 0.2,

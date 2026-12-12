@@ -398,6 +398,9 @@ def _reference_issues(document: Document) -> list[Issue]:
             need_row(f"chart {chart.id}", series.row_id)
     if document.sensitivity is not None:
         need_row("sensitivity.targetRowId", document.sensitivity.target_row_id)
+        target = rows.get(document.sensitivity.target_row_id)
+        if target is not None and not target.is_scalar:
+            issues.append(error(SCHEMA, f"sensitivity.targetRowId: 行 {target.id} は scalar 行でない（理論株価のような 1 つの値の行を指す）", target.id))
         for name, param in (("rowParam", document.sensitivity.row_param), ("colParam", document.sensitivity.col_param)):
             need_row(f"sensitivity.{name}", param.row_id)
             row = rows.get(param.row_id)
