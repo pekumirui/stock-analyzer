@@ -17,6 +17,7 @@ from .ingest import _f
 from .intraday import first_trades
 from .price_limit import at_limit
 from .withdrawals import Withdrawn, withdrawn_items
+from ..xbrl.fs_chart import SHORT_YEAR_GAP_DAYS
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.normalize import MappingBook, actuals_of_period, mapping_book
 from ..share_paths import share_path
@@ -833,13 +834,28 @@ def prev_quarter(fy_end: date | None, period: str | None) -> tuple[date, str] | 
     return (fy_end, PERIODS_OF[n - 1][0])
 
 
+SHORT_YEAR_QUARTERS = ("2Q", "1Q")
+
+
+def previous_statement(hist: list[Statement], s: Statement, tol_days: int) -> Statement | None:
+    pq = prev_quarter(s.fiscal_year_end, s.type_of_period)
+    if pq is None:
+        return None
+    prev = find_statement(hist, pq[0], pq[1], tol_days)
+    if prev is not None or ORDER.get(s.type_of_period or "") != 4:
+        return prev
+    prev = next((q for q in (find_statement(hist, s.fiscal_year_end, p, tol_days) for p in SHORT_YEAR_QUARTERS)
+                 if q is not None), None)
+    gap = None if prev is None or not prev.period_end or not s.period_end else (s.period_end - prev.period_end).days
+    return prev if gap is not None and SHORT_YEAR_GAP_DAYS[0] <= gap <= SHORT_YEAR_GAP_DAYS[1] else None
+
+
 def single_from(hist: list[Statement], stmt: Statement | None, tol_days: int) -> dict | None:
     if stmt is None:
         return None
     if ORDER.get(stmt.type_of_period or "") == 1:
         return metrics(stmt)
-    pq = prev_quarter(stmt.fiscal_year_end, stmt.type_of_period)
-    prev = find_statement(hist, pq[0], pq[1], tol_days) if pq else None
+    prev = previous_statement(hist, stmt, tol_days)
     if prev is None or prev.period_start != stmt.period_start:
         return None
     if standard_switched(prev, stmt):
@@ -864,8 +880,7 @@ def cumulative_span(s: Statement) -> tuple[date, date] | None:
 def single_span(hist: list[Statement], s: Statement, tol_days: int) -> tuple[date, date] | None:
     if ORDER.get(s.type_of_period or "") == 1:
         return cumulative_span(s)
-    pq = prev_quarter(s.fiscal_year_end, s.type_of_period)
-    prev = find_statement(hist, pq[0], pq[1], tol_days) if pq else None
+    prev = previous_statement(hist, s, tol_days)
     return (prev.period_end, s.period_end) if prev is not None and prev.period_end and s.period_end else None
 
 
@@ -1051,10 +1066,9 @@ def restating_doc_ids(db: Session, source: str) -> set[str]:
 
 def qoq_map(hist: list[Statement], stmt: Statement, tol_days: int) -> dict | None:
     cur = single_from(hist, stmt, tol_days)
-    pq = prev_quarter(stmt.fiscal_year_end, stmt.type_of_period)
-    if cur is None or pq is None:
+    if cur is None or prev_quarter(stmt.fiscal_year_end, stmt.type_of_period) is None:
         return None
-    return growth_map(cur, single_metrics(hist, pq[0], pq[1], tol_days))
+    return growth_map(cur, single_from(hist, previous_statement(hist, stmt, tol_days), tol_days))
 
 
 def period_label(fy_end: date | None, period: str | None = None, quarterly: bool = False) -> str:

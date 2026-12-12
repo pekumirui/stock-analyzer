@@ -51,6 +51,8 @@ def _history(years: tuple[tuple[int, int], ...]) -> list[Period]:
             q_end = _day(start_month + months - 1, closing)
             cum = float(rate * months)
             prev_label = {"1Q": None, "2Q": "1Q", "3Q": "2Q", "FY": "3Q"}[label]
+            if label == "FY" and "3Q" not in done:
+                prev_label = next((q for q in ("2Q", "1Q") if q in done and months - done[q] == 3), "3Q")
             if prev_label is None:
                 single_start, single = start_month, cum
             elif prev_label in done:
