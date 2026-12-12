@@ -4,17 +4,19 @@ import io
 import json
 import re
 import sys
+import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 import httpx
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from sqlalchemy import func, select
 
 from app.db import SessionLocal
 from app.market import company_excel as m
-from app.models import CompanyExcelVersion, TanshinCover
+from app.models import CompanyExcelUrl, CompanyExcelVersion, TanshinCover
 from jobs.market import company_excel as job
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,9 +67,11 @@ class Site:
     def __init__(self, files: dict[str, bytes], index: str | None = None):
         self.files = files
         self.index = index if index is not None else "".join(f'<a href="{u}">x</a>' for u in files) + '<a href="/a.pdf">'
+        self.hits: Counter = Counter()
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         url = str(req.url)
+        self.hits[url] += 1
         if url == INDEX:
             return httpx.Response(200, text=self.index)
         if url in self.files:
@@ -81,11 +85,11 @@ def share(tmp_path, monkeypatch) -> Path:
     return tmp_path / "company_excel"
 
 
-def run(site: Site, share: Path, now: datetime, **kw) -> list[str]:
+def run(site: Site, share: Path, now: datetime, pending_days: int | None = None, **kw) -> list[str]:
     db = SessionLocal()
     try:
         with m.CompanyExcelClient(transport=httpx.MockTransport(site), sleep=lambda s: None) as client:
-            return m.ingest(db, client, [issuer(**kw)], share, now=now)
+            return m.ingest(db, client, [issuer(**kw)], share, now=now, pending_days=pending_days)
     finally:
         db.close()
 
@@ -94,6 +98,7 @@ def run(site: Site, share: Path, now: datetime, **kw) -> list[str]:
 def _empty():
     db = SessionLocal()
     db.query(CompanyExcelVersion).delete()
+    db.query(CompanyExcelUrl).delete()
     db.query(TanshinCover).delete()
     db.commit()
     db.close()
@@ -108,6 +113,26 @@ def call(args: dict) -> str:
 
 def test_sheet_infos_count_the_used_range():
     assert m.sheet_infos(book()) == [m.SheetInfo("Cover", 1, 1), m.SheetInfo("PL・KPI", 7, 7)]
+
+
+def test_a_sheet_that_declares_the_whole_grid_is_read_quickly(tmp_path):
+    wb = load_workbook(io.BytesIO(book()))
+    wb["PL・KPI"].cell(row=1048576, column=16384).number_format = "0.0"
+    path = tmp_path / "whole.xlsx"
+    wb.save(path)
+    started = time.monotonic()
+    assert m.sheet_infos(path)[1] == m.SheetInfo("PL・KPI", 7, 7)
+    assert m.render(path, "PL・KPI", words=["物流"]).splitlines()[-2] == "5\t物流\t17091\t15226\t15127\t16716"
+    assert time.monotonic() - started < 5
+
+
+def test_a_sheet_name_with_trailing_spaces_opens_by_its_trimmed_name(tmp_path):
+    wb = Workbook()
+    wb.active.title = "連結貸借対照表 "
+    wb.active["A1"], wb.active["B1"] = "現金", 100
+    path = tmp_path / "space.xlsx"
+    wb.save(path)
+    assert m.render(path, "連結貸借対照表").splitlines() == ["row\tA\tB", "1\t現金\t100"]
 
 
 @pytest.mark.parametrize(("data", "message"), [(b"not a workbook", "xlsx として読めない"), (None, "値の入ったシートが無い")])
@@ -197,16 +222,17 @@ def test_visible_never_earlier_than_the_evidence(published, first_seen, want, ru
 def test_ingest_saves_a_version_per_content_and_keeps_the_file(share):
     site = Site({URL_Q2: book()})
     assert run(site, share, datetime(2026, 12, 10, 16, 40)) == []
-    assert run(site, share, datetime(2026, 12, 11, 16, 40)) == []
     site.files[URL_Q2] = book(q2_sales=11600.0)
-    assert run(site, share, datetime(2026, 12, 12, 16, 40)) == []
+    assert run(site, share, datetime(2026, 12, 17, 16, 40)) == []
+    assert run(site, share, datetime(2026, 12, 24, 16, 40)) == []
     db = SessionLocal()
     rows = db.execute(select(CompanyExcelVersion).order_by(CompanyExcelVersion.id)).scalars().all()
     db.close()
     assert [(r.file_name, r.visible_at, r.visible_rule, r.uploaded_at) for r in rows] == [
         ("20261210_Dataset-for-FY2027-Q2.xlsx", datetime(2026, 12, 10, 16, 40), "seen", datetime(2026, 12, 10, 15, 0)),
-        ("20261212_Dataset-for-FY2027-Q2.xlsx", datetime(2026, 12, 12, 16, 40), "seen", datetime(2026, 12, 10, 15, 0)),
+        ("20261217_Dataset-for-FY2027-Q2.xlsx", datetime(2026, 12, 17, 16, 40), "seen", datetime(2026, 12, 10, 15, 0)),
     ]
+    assert site.hits[URL_Q2] == 3
     assert sorted(p.name for p in (share / "215A0").iterdir()) == [r.file_name for r in rows]
 
 
@@ -244,16 +270,16 @@ def test_mcp_reads_the_version_seen_at_as_of(share):
     site = Site({URL_Q2: book()})
     run(site, share, datetime(2026, 12, 10, 16, 40))
     site.files[URL_Q2] = book(q2_sales=11600.0)
-    run(site, share, datetime(2026, 12, 12, 16, 40))
+    run(site, share, datetime(2026, 12, 17, 16, 40))
 
     listing = call({"code": "215A"}).splitlines()
-    assert listing[0].startswith("215A0 20261212_Dataset-for-FY2027-Q2.xlsx")
+    assert listing[0].startswith("215A0 20261217_Dataset-for-FY2027-Q2.xlsx")
     assert listing[1] == f"原本 {URL_Q2}"
     assert "PL・KPI\t7\t7" in listing
 
     now = call({"code": "215A", "sheet": "PL・KPI", "query": "売上高", "cols": "G"}).splitlines()
     assert now[-3:] == ["row\tB\tG", "3\t\tQ2", "4\t売上高 （百万円）\t11600"]
-    before = call({"code": "215A", "sheet": "PL・KPI", "query": "売上高", "cols": "G", "as_of": "2026-12-12T16:39"})
+    before = call({"code": "215A", "sheet": "PL・KPI", "query": "売上高", "cols": "G", "as_of": "2026-12-17T16:39"})
     assert before.splitlines()[-1] == "4\t売上高 （百万円）\t11543"
 
     out, err = log_mcp.call_tool("company_excel", {"code": "215A", "as_of": "2026-12-10T16:39"})
@@ -288,7 +314,7 @@ def test_config_loads_and_rejects_bad_entries(tmp_path):
     bad = tmp_path / "bad.json"
     for entry, message in [
         ({"code": "215A", "index_url": "http://x", "link_re": "x"}, "index_url"),
-        ({"code": "215A", "index_url": INDEX, "link_re": ""}, "index_url"),
+        ({"code": "215A", "index_url": INDEX, "link_re": ""}, "link_re or text_re"),
         ({"code": "215A", "index_url": INDEX, "link_re": "x", "published": {URL_Q2: "2026/12/10"}}, "published"),
     ]:
         bad.write_text(json.dumps({"issuers": [entry]}), encoding="utf-8")
@@ -304,5 +330,51 @@ def test_job_exit_code_follows_failures(share, monkeypatch):
     assert job.main([]) == 0
     assert (share / "215A0").is_dir()
     assert job.main(["--only", "7203"]) == 0
-    site.files[URL_Q2] = b"broken"
+    site.files[URL_Q1] = b"broken"
+    site.index += f'<a href="{URL_Q1}">x</a>'
     assert job.main([]) == 1
+
+
+def tanshin(at: datetime) -> None:
+    db = SessionLocal()
+    db.add(TanshinCover(disclosure_no=f"d{at:%Y%m%d%H%M}", code="215A0", disclosed_at=at, source="tdnet_pdf", checked_at=at))
+    db.commit()
+    db.close()
+
+
+def test_a_known_url_is_fetched_again_only_after_the_recheck_interval(share):
+    site = Site({URL_Q1: book(), URL_Q2: book(q2_sales=11600.0)})
+    run(site, share, datetime(2026, 12, 10, 16, 0))
+    run(site, share, datetime(2026, 12, 15, 16, 0))
+    assert (site.hits[URL_Q1], site.hits[URL_Q2]) == (1, 1)
+    url_q3 = URL_Q2.replace("Q2", "Q3")
+    site.files[url_q3] = book(q2_sales=12000.0)
+    site.index += f'<a href="{url_q3}">x</a>'
+    run(site, share, datetime(2026, 12, 15, 17, 0))
+    assert (site.hits[URL_Q1], site.hits[url_q3]) == (1, 1)
+    run(site, share, datetime(2026, 12, 16, 16, 0))
+    assert (site.hits[URL_Q1], site.hits[URL_Q2], site.hits[url_q3]) == (2, 2, 1)
+
+
+def test_pending_looks_only_after_a_tanshin_and_rechecks_after_20_hours(share):
+    site = Site({URL_Q2: book()})
+    assert run(site, share, datetime(2026, 12, 10, 16, 0), pending_days=7) == []
+    assert site.hits[INDEX] == 0
+    tanshin(datetime(2026, 12, 10, 15, 30))
+    run(site, share, datetime(2026, 12, 10, 16, 0), pending_days=7)
+    run(site, share, datetime(2026, 12, 11, 11, 0), pending_days=7)
+    assert (site.hits[INDEX], site.hits[URL_Q2]) == (2, 1)
+    run(site, share, datetime(2026, 12, 11, 12, 0), pending_days=7)
+    assert site.hits[URL_Q2] == 2
+    run(site, share, datetime(2026, 12, 17, 16, 0), pending_days=7)
+    run(site, share, datetime(2026, 12, 17, 16, 0))
+    assert site.hits[INDEX] == 4
+
+
+def test_text_re_picks_files_whose_names_say_nothing(share):
+    hashed = "https://example.co.jp/ir/files/docs/6623dec5129198438e837aed21043661170b71b0.xlsx"
+    other = "https://example.co.jp/ir/files/docs/0a1b2c3d4e5f60718293a4b5c6d7e8f901234567.xlsx"
+    site = Site({hashed: book(), other: book(q2_sales=1.0)},
+                index=f'<a href="{hashed}"><span>2027年3月期 第2四半期</span> 業績データシート</a><a href="{other}">株主名簿</a>')
+    assert run(site, share, datetime(2026, 12, 10, 16, 0), link_re=None, text_re=re.compile("データシート")) == []
+    assert (site.hits[hashed], site.hits[other]) == (1, 0)

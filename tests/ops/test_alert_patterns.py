@@ -862,6 +862,7 @@ _TDNET_XBRL_JOBS = (
     "jobs/xbrl/xbrl_normalize.py",
     "jobs/xbrl/xbrl_statements.py",
     "jobs/market/tanshin_covers.py",
+    "jobs/market/company_excel.py",
     "jobs/market/tdnet_briefing_r2.py",
     "jobs/market/homepage_briefing.py",
     "jobs/market/briefing_index.py",

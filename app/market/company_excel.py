@@ -7,7 +7,8 @@ import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -19,12 +20,11 @@ from sqlalchemy.orm import Session
 
 from app.jmtba import USER_AGENT, last_modified
 from app.market.briefing_visible import choose, tanshin_times
-from app.models import CompanyExcelVersion
+from app.models import CompanyExcelUrl, CompanyExcelVersion
 from app.point_in_time import JST, SQL_STAMP
 
 RETRY_BACKOFF_SEC = (5, 15, 45)
 FETCH_SLEEP_SEC = 1.0
-HREF_RE = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 SPACE_RE = re.compile(r"\s+")
 PUBLISHED_RE = re.compile(r"\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?")
 RANGE_RE = re.compile(r"^\s*([A-Za-z]+|\d+)\s*(?:[-:]\s*([A-Za-z]+|\d+))?\s*$")
@@ -32,6 +32,8 @@ MAX_ROWS = 200
 MAX_CELLS = 6000
 MAX_TEXT = 80
 MAX_HEADER_ROWS = 10
+RECHECK_PENDING = timedelta(hours=20)
+RECHECK = timedelta(days=6)
 
 
 class CompanyExcelError(RuntimeError):
@@ -43,7 +45,8 @@ class Issuer:
     code: str
     name: str
     index_url: str
-    link_re: re.Pattern[str]
+    link_re: re.Pattern[str] | None
+    text_re: re.Pattern[str] | None = None
     published: dict[str, str] = field(default_factory=dict)
 
 
@@ -73,20 +76,53 @@ def load_issuers(path: Path | None = None) -> list[Issuer]:
         if len(code) != 5 or code in seen:
             raise ValueError(f"{where}: code must be a unique 4-5 character stock code")
         seen.add(code)
-        index_url, link_re = str(item.get("index_url") or ""), str(item.get("link_re") or "")
-        if not index_url.startswith("https://") or not link_re:
-            raise ValueError(f"{where}: index_url (https) and link_re are required")
+        index_url = str(item.get("index_url") or "")
+        link_re, text_re = str(item.get("link_re") or ""), str(item.get("text_re") or "")
+        if not index_url.startswith("https://") or not (link_re or text_re):
+            raise ValueError(f"{where}: index_url (https) and link_re or text_re are required")
         published = {str(k): str(v) for k, v in (item.get("published") or {}).items()}
         for url, at in published.items():
             if not PUBLISHED_RE.fullmatch(at):
                 raise ValueError(f"{where}: published[{url}] must be YYYY-MM-DD or YYYY-MM-DD HH:MM[:SS]")
-        out.append(Issuer(code, str(item.get("name") or ""), index_url, re.compile(link_re), published))
+        out.append(Issuer(code, str(item.get("name") or ""), index_url, re.compile(link_re) if link_re else None,
+                          re.compile(text_re) if text_re else None, published))
     return out
 
 
-def links(index_html: str, base_url: str, link_re: re.Pattern[str]) -> list[str]:
-    found = {urljoin(base_url, h.strip()) for h in HREF_RE.findall(index_html)}
-    return sorted(u for u in found if link_re.search(u))
+class _Anchors(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found: list[tuple[str, list[str]]] = []
+        self._open: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            href = (dict(attrs).get("href") or "").strip()
+            self._open = [] if href else None
+            if href:
+                self.found.append((href, self._open))
+
+    def handle_data(self, data: str) -> None:
+        if self._open is not None:
+            self._open.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self._open = None
+
+
+def links(index_html: str, base_url: str, issuer: Issuer) -> list[str]:
+    parser = _Anchors()
+    parser.feed(index_html)
+    out = set()
+    for href, parts in parser.found:
+        url, label = urljoin(base_url, href), SPACE_RE.sub(" ", "".join(parts)).strip()
+        if issuer.link_re is not None and not issuer.link_re.search(url):
+            continue
+        if issuer.text_re is not None and not issuer.text_re.search(label):
+            continue
+        out.add(url)
+    return sorted(out)
 
 
 def _open(source: bytes | Path):
@@ -101,6 +137,7 @@ def sheet_infos(source: bytes | Path) -> list[SheetInfo]:
     try:
         out = []
         for ws in wb.worksheets:
+            ws.reset_dimensions()
             last_row = last_col = 0
             for r, row in enumerate(ws.iter_rows(values_only=True), 1):
                 cols = [c for c, v in enumerate(row, 1) if v not in (None, "")]
@@ -177,42 +214,57 @@ def _archive(root: Path, code: str, url: str, data: bytes, sha: str, now: dateti
     return name
 
 
+def _fetch(db: Session, client: CompanyExcelClient, issuer: Issuer, url: str, seen: CompanyExcelUrl | None,
+           archive_root: Path, now: datetime) -> str:
+    data, uploaded_at = client.file(url)
+    sha = hashlib.sha256(data).hexdigest()
+    known = db.execute(
+        select(CompanyExcelVersion.id).where(CompanyExcelVersion.code == issuer.code, CompanyExcelVersion.sha256 == sha)
+    ).first()
+    outcome = "same"
+    if known is None:
+        file_name = _archive(archive_root, issuer.code, url, data, sha, now)
+        infos = sheet_infos(data)
+        published = issuer.published.get(url)
+        at, rule = visible(published, now, tanshin_times(db, issuer.code))
+        db.add(CompanyExcelVersion(
+            code=issuer.code, source_url=url, file_name=file_name, sha256=sha, first_seen_at=now,
+            uploaded_at=uploaded_at, published=published, visible_at=at, visible_rule=rule,
+        ))
+        outcome = "saved"
+        print(f"  company_excel {issuer.code} {file_name} 新しい版 シート {len(infos)} 枚 "
+              f"visible_at={at:%Y-%m-%d %H:%M:%S}（{rule}）")
+    if seen is None:
+        db.add(CompanyExcelUrl(code=issuer.code, url=url, first_seen_at=now, checked_at=now, sha256=sha))
+    else:
+        seen.checked_at, seen.sha256 = now, sha
+    db.commit()
+    return outcome
+
+
 def ingest_issuer(db: Session, client: CompanyExcelClient, issuer: Issuer, archive_root: Path,
-                  now: datetime, counts: dict[str, int]) -> list[str]:
+                  now: datetime, recheck: timedelta, counts: dict[str, int]) -> list[str]:
     try:
-        urls = links(client.page(issuer.index_url), issuer.index_url, issuer.link_re)
+        urls = links(client.page(issuer.index_url), issuer.index_url, issuer)
     except (CompanyExcelError, httpx.HTTPError) as exc:
         print(f"  company_excel {issuer.code} 一覧の取得に失敗: {exc}")
         return [issuer.index_url]
     if not urls:
-        print(f"  company_excel {issuer.code} 一覧に link_re に合うリンクが無い: {issuer.index_url}")
+        print(f"  company_excel {issuer.code} 一覧に link_re・text_re に合うリンクが無い: {issuer.index_url}")
         return [issuer.index_url]
     counts["listed"] += len(urls)
+    seen = {u.url: u for u in db.execute(
+        select(CompanyExcelUrl).where(CompanyExcelUrl.code == issuer.code)
+    ).scalars()}
     failed: list[str] = []
     for url in urls:
+        row = seen.get(url)
+        if row is not None and now - row.checked_at < recheck:
+            counts["fresh"] += 1
+            continue
         try:
             client.pause()
-            data, uploaded_at = client.file(url)
-            sha = hashlib.sha256(data).hexdigest()
-            known = db.execute(
-                select(CompanyExcelVersion.id).where(CompanyExcelVersion.code == issuer.code,
-                                                     CompanyExcelVersion.sha256 == sha)
-            ).first()
-            if known is not None:
-                counts["same"] += 1
-                continue
-            file_name = _archive(archive_root, issuer.code, url, data, sha, now)
-            infos = sheet_infos(data)
-            published = issuer.published.get(url)
-            at, rule = visible(published, now, tanshin_times(db, issuer.code))
-            db.add(CompanyExcelVersion(
-                code=issuer.code, source_url=url, file_name=file_name, sha256=sha, first_seen_at=now,
-                uploaded_at=uploaded_at, published=published, visible_at=at, visible_rule=rule,
-            ))
-            db.commit()
-            counts["saved"] += 1
-            print(f"  company_excel {issuer.code} {file_name} 新しい版 シート {len(infos)} 枚 "
-                  f"visible_at={at:%Y-%m-%d %H:%M:%S}（{rule}）")
+            counts[_fetch(db, client, issuer, url, row, archive_root, now)] += 1
         except (CompanyExcelError, httpx.HTTPError, OSError) as exc:
             db.rollback()
             print(f"  company_excel {issuer.code} {url} 失敗: {exc}")
@@ -220,16 +272,24 @@ def ingest_issuer(db: Session, client: CompanyExcelClient, issuer: Issuer, archi
     return failed
 
 
+def pending(db: Session, issuers: Iterable[Issuer], now: datetime, days: int) -> list[Issuer]:
+    since = now - timedelta(days=days)
+    return [i for i in issuers if any(since <= t <= now for t in tanshin_times(db, i.code))]
+
+
 def ingest(db: Session, client: CompanyExcelClient, issuers: Iterable[Issuer], archive_root: Path,
-           *, only: str | None = None, now: datetime | None = None) -> list[str]:
+           *, only: str | None = None, pending_days: int | None = None, now: datetime | None = None) -> list[str]:
     now = (now or datetime.now(JST).replace(tzinfo=None)).replace(microsecond=0)
-    counts = {"issuers": 0, "listed": 0, "saved": 0, "same": 0}
+    issuers = [i for i in issuers if not only or i.code == code5(only)]
+    recheck = RECHECK
+    if pending_days is not None:
+        issuers = pending(db, issuers, now, pending_days)
+        recheck = RECHECK_PENDING
+        print(f"company_excel pending={len(issuers)} {' '.join(i.code for i in issuers)}".rstrip(), flush=True)
+    counts = {"issuers": len(issuers), "listed": 0, "fresh": 0, "saved": 0, "same": 0}
     failed: list[str] = []
     for issuer in issuers:
-        if only and issuer.code != code5(only):
-            continue
-        counts["issuers"] += 1
-        failed += ingest_issuer(db, client, issuer, archive_root, now, counts)
+        failed += ingest_issuer(db, client, issuer, archive_root, now, recheck, counts)
     print("company_excel done " + " ".join(f"{k}={v}" for k, v in counts.items()) + f" failed={len(failed)}")
     return failed
 
@@ -294,12 +354,15 @@ def render(path: Path, sheet: str, *, rows: tuple[int, int] | None = None, cols:
     words = [w.lower() for w in words]
     wb = _open(path)
     try:
-        if sheet not in wb.sheetnames:
+        name = sheet if sheet in wb.sheetnames else next((n for n in wb.sheetnames if n.strip() == sheet.strip()), None)
+        if name is None:
             raise ValueError(f"sheet {sheet!r} が無い。ある: {', '.join(wb.sheetnames)}")
         grid: list[tuple[int, list[tuple[int, str, bool]]]] = []
         header: list[int] = []
         numbers_seen = False
-        for r, row in enumerate(wb[sheet].iter_rows(), 1):
+        ws = wb[name]
+        ws.reset_dimensions()
+        for r, row in enumerate(ws.iter_rows(), 1):
             filled = [(c, cell) for c, cell in enumerate(row, 1) if cell.value not in (None, "")]
             if not filled:
                 continue
