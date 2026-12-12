@@ -976,7 +976,7 @@
 | `disclosed_date` | string |  |  |
 | `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` / `FOREIGN` | ○ |  |
 | `irregular` | boolean |  |  |
-| `basis_changed` | boolean |  |  |
+| `consolidated` | boolean | ○ |  |
 | `values` | [EarningsMetrics](#earningsmetrics) |  |  |
 | `growth` | [EarningsGrowth](#earningsgrowth) | ○ |  |
 
@@ -1760,7 +1760,6 @@
 | `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` | ○ |  |
 | `consolidated` | boolean |  |  |
 | `mixed_quarter` | boolean |  |  |
-| `basis_changed_quarter` | boolean |  |  |
 | `irregular` | boolean |  |  |
 
 ### StockFinancialQuarter

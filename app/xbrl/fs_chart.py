@@ -91,11 +91,6 @@ def standard_switched(columns: Sequence[ChartColumn], i: int) -> bool:
     return None not in (before, after) and before != after
 
 
-def basis_changed(columns: Sequence[ChartColumn], i: int) -> bool:
-    prev = _quarter_before(columns, i)
-    return prev is not None and prev.consolidated != columns[i].consolidated
-
-
 def _previous_quarter(columns: Sequence[ChartColumn], i: int) -> ChartColumn | None:
     return None if standard_switched(columns, i) else _quarter_before(columns, i)
 

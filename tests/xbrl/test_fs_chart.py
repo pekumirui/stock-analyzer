@@ -61,12 +61,9 @@ def test_pl_quarter_of_a_full_year_skips_a_missing_third_quarter():
     assert chart_series(run, run, "PL", {})["quarter"]["net_sales"] == [None, None]
 
 
-def test_pl_quarter_crosses_the_switch_to_consolidated_and_marks_it():
-    from app.xbrl.fs_chart import basis_changed
-
+def test_pl_quarter_crosses_the_switch_to_consolidated():
     run = [col("2025-06-30", "Q1", {"NetSales": 100}, consolidated=False), col("2025-09-30", "Q2", {"NetSales": 250})]
     assert chart_series(run, run, "PL", {})["quarter"]["net_sales"] == [100 * M, 150 * M]
-    assert [basis_changed(run, i) for i in range(2)] == [False, True]
 
 
 def test_pl_quarter_is_blank_across_standard_change():

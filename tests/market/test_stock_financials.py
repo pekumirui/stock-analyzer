@@ -44,7 +44,7 @@ def test_financials(c) -> None:
     assert d["periods"][-1] == {"period_end": "2025-12-31", "label": "25.12", "period_type": "Q3", "source": "edinet",
                                 "source_label": "有報", "doc_id": "D8", "submitted_at": "2026-02-12 15:00",
                                 "accounting_standard": "JPGAAP", "consolidated": True, "irregular": False,
-                                "mixed_quarter": False, "basis_changed_quarter": False}
+                                "mixed_quarter": False}
     assert d["summary"] == "general"
     rows = {row["key"]: row for row in d["rows"]}
     assert rows["goodwill"]["cells"][-1] == {"value": 6 * M, "source": "tdnet", "elements": ["Goodwill"]}

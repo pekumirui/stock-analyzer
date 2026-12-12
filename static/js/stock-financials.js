@@ -76,15 +76,15 @@ function fsStdName(s){
   return FS_STD[s] || s || "";
 }
 
-function fsHeadCell(p, mixed, mark, quarter){
+function fsHeadCell(p, mixed, mark){
   const [pt, cls] = FS_PT[p.period_type] || [p.period_type || "", ""];
   const single = mixed && p.consolidated === false;
   const tip = [p.period_end, pt, single ? "個別" : "", `出どころ ${p.source_label || fsSourceLabel(p.source)}`,
     p.submitted_at ? `提出 ${p.submitted_at}` : "", p.doc_id || "", fsStdName(p.accounting_standard),
     p.irregular ? "変則決算" : ""]
     .filter(Boolean).join(" / ");
-  const badge = single ? `<span class="qb fs-basis">個別</span>` : "";
-  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular, quarter && p.basis_changed_quarter)}</span>`
+  const badge = mixed ? `<span class="qb fs-basis">${p.consolidated === false ? "個別" : "連結"}</span>` : "";
+  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular)}</span>`
     + `<span class="g fs-src">${fsEsc(p.source_label || fsSourceLabel(p.source))}</span></th>`;
 }
 
@@ -129,11 +129,11 @@ function fsTableHtml(d){
     return `<tr><td class="l sub"${tip}>データなし</td></tr>`;
   }
   const ps = d.periods;
-  const mixed = d.consolidated == null;
+  const mixed = d.consolidated == null && ps.some(p => p.consolidated === false);
   const marks = fsColMarks(ps);
   const head = d.quarter ? "科目（3か月単独）" : d.cumulative ? "科目（累計）" : "科目";
   let h = `<thead><tr><th class="l">${head}</th>`
-    + `${ps.map((p, i) => fsHeadCell(p, mixed, marks[i], d.quarter)).join("")}</tr></thead><tbody>`;
+    + `${ps.map((p, i) => fsHeadCell(p, mixed, marks[i])).join("")}</tr></thead><tbody>`;
   let at = [];
   for(const r of d.rows){
     const heads = r.heads || [];
@@ -176,9 +176,6 @@ function fsLegendHtml(d){
     if(ps.some(p => p.accounting_standard === std)) items.push(`${periodMarks(std, false)} = ${fsStdName(std)}の期`);
   }
   if(ps.some(p => p.irregular)) items.push(`${periodMarks(null, true)} = 決算期変更などで、年度の長さが前後の年度と違う期`);
-  if(tables.some(t => t.quarter && t.periods.some(p => p.basis_changed_quarter))) {
-    items.push(`${periodMarks(null, false, true)} = 連結になった最初の四半期。3か月単独は 連結の累計 − 個別の累計`);
-  }
   return items.map(h => `<span class="fs-lg">${h}</span>`).join("");
 }
 
