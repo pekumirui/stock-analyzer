@@ -47,6 +47,8 @@ SHELL=/bin/bash
 20 21 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_pdf_sidecar.py
 30 18 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_pdf_ingest.py --ledger /var/log/app/pdf_ingest_ledger.json
 30 21 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_pdf_ingest.py --ledger /var/log/app/pdf_ingest_ledger.json
+# 月次 PDF が出て 3 日たっても DB の最新の月が古い銘柄を gap monthly の行で Slack に出す（KAB-791）
+40 21 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/monthly_gap.py
 
 # IR 月次 PDF/xlsx → data/monthly（TDnet に月次が無い発行体。config/monthly/ir_monthly.json issuers）
 0 10 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/ir_monthly_r2.py
