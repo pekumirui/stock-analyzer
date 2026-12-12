@@ -76,8 +76,6 @@ def _quarter_before(columns: Sequence[ChartColumn], i: int) -> ChartColumn | Non
         return None
     prev = columns[i - 1]
     gap = (column.period_end - prev.period_end).days
-    if prev.consolidated != column.consolidated:
-        return None
     if prev.primary.period_type == want:
         low, high = QUARTER_GAP_DAYS
     elif column.primary.period_type == "FY" and prev.primary.period_type in SHORT_YEAR_QUARTERS:
@@ -91,6 +89,11 @@ def standard_switched(columns: Sequence[ChartColumn], i: int) -> bool:
     prev = _quarter_before(columns, i)
     before, after = (None, None) if prev is None else (prev.standard, columns[i].standard)
     return None not in (before, after) and before != after
+
+
+def basis_changed(columns: Sequence[ChartColumn], i: int) -> bool:
+    prev = _quarter_before(columns, i)
+    return prev is not None and prev.consolidated != columns[i].consolidated
 
 
 def _previous_quarter(columns: Sequence[ChartColumn], i: int) -> ChartColumn | None:

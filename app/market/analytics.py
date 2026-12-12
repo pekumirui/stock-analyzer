@@ -858,11 +858,18 @@ def single_from(hist: list[Statement], stmt: Statement | None, tol_days: int) ->
     prev = previous_statement(hist, stmt, tol_days)
     if prev is None or prev.period_start != stmt.period_start:
         return None
-    if standard_switched(prev, stmt) or is_consolidated(prev) != is_consolidated(stmt):
+    if standard_switched(prev, stmt):
         return dict.fromkeys(METRIC_KEYS)
     cm, pm = metrics(stmt), metrics(prev)
     return {k: (cm[k] - pm[k]) if cm[k] is not None and pm[k] is not None else None
             for k in METRIC_KEYS}
+
+
+def basis_changed(hist: list[Statement], s: Statement | None, tol_days: int) -> bool:
+    if s is None or ORDER.get(s.type_of_period or "") == 1:
+        return False
+    prev = previous_statement(hist, s, tol_days)
+    return prev is not None and is_consolidated(prev) != is_consolidated(s)
 
 
 def single_metrics(hist: list[Statement], fy_end: date | None, period: str | None,
@@ -1125,7 +1132,8 @@ def calendar_label(fy_end: date | None, period: str | None = None,
 
 def _row(fy_end: date | None, period: str | None, kind: str,
          values: dict, growth: dict | None, quarterly: bool = False,
-         disclosed: date | None = None, of: Statement | None = None, odd: frozenset[date] = frozenset()) -> dict:
+         disclosed: date | None = None, of: Statement | None = None, odd: frozenset[date] = frozenset(),
+         rebased: bool = False) -> dict:
     end = of.period_end if quarterly and of is not None else None
     return {"label": period_label(fy_end, period, quarterly),
             "range": f"{end.year % 100:02d}.{end.month:02d}" if end else calendar_label(fy_end, period, quarterly),
@@ -1135,6 +1143,7 @@ def _row(fy_end: date | None, period: str | None, kind: str,
             "disclosed_date": disclosed.isoformat() if disclosed else None,
             "accounting_standard": accounting_standard(of) if of is not None else None,
             "irregular": of is not None and of.fiscal_year_end in odd,
+            **({"basis_changed": rebased} if quarterly else {}),
             "values": values, "growth": growth}
 
 
@@ -1281,7 +1290,8 @@ def quarterly_rows(hist: list[Statement], stmt: Statement, n: int, tol_days: int
             ly = single_last_year(hist, s, find_statement(hist, shift_year(s.fiscal_year_end, -1), period, tol_days),
                                   tol_days)
             rows.append(_row(s.fiscal_year_end, period, "single", cur, growth_map(cur, ly),
-                             quarterly=True, disclosed=s.disclosed_date, of=s, odd=odd))
+                             quarterly=True, disclosed=s.disclosed_date, of=s, odd=odd,
+                             rebased=basis_changed(hist, s, tol_days)))
     rows.reverse()
     return rows
 

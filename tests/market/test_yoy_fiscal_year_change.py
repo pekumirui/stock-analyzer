@@ -180,13 +180,11 @@ def test_quarter_rows_keep_going_back_across_a_changed_year_end() -> None:
     assert len(rows) == len(stmts)
 
 
-def test_a_quarter_after_the_switch_to_consolidated_shows_no_three_month_value() -> None:
+def test_the_first_consolidated_quarter_shows_consolidated_minus_non_consolidated_with_a_mark() -> None:
     hist = _history(((12, 31),))
     stmts = [p.statement for p in hist]
     for s in stmts[:7]:
         s.type_of_document = s.type_of_document.replace("_Consolidated_", "_NonConsolidated_")
-    rows = {r["label"]: r for r in quarterly_rows(stmts, stmts[-1], 12, TOL)}
-    first_consolidated = quarterly_rows(stmts, stmts[7], 12, TOL)[-1]
-    assert first_consolidated["values"]["net_sales"] is None
-    assert rows[first_consolidated["label"]]["values"]["net_sales"] is None
-    assert all(r["values"]["net_sales"] is not None for r in list(rows.values())[:7])
+    rows = quarterly_rows(stmts, stmts[-1], 12, TOL)
+    assert [r["basis_changed"] for r in rows] == [False] * 7 + [True]
+    assert rows[-1]["values"]["net_sales"] == stmts[7].net_sales - stmts[6].net_sales

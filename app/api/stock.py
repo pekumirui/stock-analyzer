@@ -133,6 +133,7 @@ class StockFinancialPeriod(Shape):
     accounting_standard: AccountingStandard | None
     consolidated: bool
     mixed_quarter: bool
+    basis_changed_quarter: bool
     irregular: bool
 
 

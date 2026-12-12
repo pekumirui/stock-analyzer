@@ -574,6 +574,7 @@
   table.fin .g .qb + .qb { margin-left:3px; }
   .qb-std { color:#475569; background:#e2e8f0; font-weight:600; }
   .qb-irr { color:#b45309; background:#fef3c7; font-weight:600; }
+  .qb-rebased { color:#7c3aed; background:#ede9fe; font-weight:600; }
   .qb-1Q { color:#c48a00; }
   .qb-2Q { color:#1b8a5a; }
   .qb-3Q { color:#0077b6; }

@@ -18,7 +18,7 @@ from app.config import (
 )
 from app import point_in_time
 from app.xbrl.fs_summary import BOOKS, summary_kind, summary_rows
-from app.xbrl.fs_chart import chart_series, standard_switched
+from app.xbrl.fs_chart import basis_changed, chart_series, standard_switched
 
 __all__ = [
     "DEFAULT_PERIODS",
@@ -418,12 +418,13 @@ def financial_table(
     found = statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated, as_of=as_of)
     columns, labels, consolidated = found.columns, found.labels, found.consolidated
     switched = {id(c) for i, c in enumerate(columns) if statement == "PL" and standard_switched(columns, i)}
+    rebased = {id(c) for i, c in enumerate(columns) if statement == "PL" and basis_changed(columns, i)}
     tables: list[dict[str, Any]] = []
     chart: dict[str, Any] = {"series": {}}
     for run, visible in found.runs:
         tables.append(_summary_table(statement, run, visible, _summary_aliases(statement).get(code, {})))
         chart = chart_series(run, visible, statement, labels)
-        tables[-1]["periods"] = [{**p, "mixed_quarter": id(c) in switched}
+        tables[-1]["periods"] = [{**p, "mixed_quarter": id(c) in switched, "basis_changed_quarter": id(c) in rebased}
                                  for p, c in zip(tables[-1]["periods"], visible)]
     empty = None
     if not tables:
