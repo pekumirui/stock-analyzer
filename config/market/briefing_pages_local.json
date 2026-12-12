@@ -1,0 +1,29 @@
+{
+  "issuers": [
+    {
+      "code": "1925",
+      "name": "大和ハウス工業",
+      "index_url": "https://www.daiwahouse.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算概要"
+    },
+    {
+      "code": "3048",
+      "name": "ビックカメラ",
+      "index_url": "https://www.biccamera.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8227",
+      "name": "しまむら",
+      "index_url": "https://www.shimamura.gr.jp/ir/library/result/",
+      "require_re": "^説明会資料"
+    },
+    {
+      "code": "9201",
+      "name": "日本航空",
+      "index_url": "https://www.jal.com/ja-jp/investor/library/results_briefing/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    }
+  ]
+}

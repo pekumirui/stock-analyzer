@@ -1,9 +1,26 @@
 {
   "issuers": [
     {
+      "code": "1414",
+      "name": "ショーボンドホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/1414/ja/announcement/announcement_0.js"
+    },
+    {
       "code": "1420",
       "name": "サンヨーホームズ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1420/ja/announcement/announcement_7.js"
+    },
+    {
+      "code": "1518",
+      "name": "三井松島ホールディングス",
+      "index_url": "https://www.mitsui-matsushima.co.jp/ir/new/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1719",
+      "name": "安藤・間",
+      "index_url": "https://www.ad-hzm.co.jp/ir/archives/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "1720",
@@ -31,9 +48,53 @@
       "index_url": "https://ir.obayashi.co.jp/ja/ir.html"
     },
     {
+      "code": "1803",
+      "name": "清水建設",
+      "index_url": "https://xml.irpocket.com/1803/JS/ir-latest-all.js"
+    },
+    {
+      "code": "1820",
+      "name": "西松建設",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/1820/ja/announcement/announcement_0.js"
+    },
+    {
       "code": "1828",
       "name": "田辺工業",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1828/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "1835",
+      "name": "東鉄工業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/1835/ja/announcement/announcement_17.js"
+    },
+    {
+      "code": "1844",
+      "name": "大盛工業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/1844/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "1860",
+      "name": "戸田建設",
+      "index_url": "https://www.toda.co.jp/ir/explanation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1861",
+      "name": "熊谷組",
+      "index_url": "https://www.kumagaigumi.co.jp/ir/library/summary-date/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1888",
+      "name": "若築建設",
+      "index_url": "https://www.wakachiku.co.jp/ir/financial_results.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1905",
+      "name": "テノックス",
+      "index_url": "https://www.tenox.co.jp/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "1926",
@@ -41,14 +102,80 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1926/ja/announcement/announcement_6.js"
     },
     {
+      "code": "1934",
+      "name": "ユアテック",
+      "index_url": "https://www.yurtec.co.jp/release/2026/2027_4.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1941",
+      "name": "中電工",
+      "index_url": "https://www.chudenko.co.jp/info/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1945",
+      "name": "東京エネシス",
+      "index_url": "https://www.qtes.co.jp/ir/library/others/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "1946",
       "name": "トーエネック",
       "index_url": "https://www.toenec.co.jp/ir/report/kessan_info/index.html"
     },
     {
+      "code": "1950",
+      "name": "日本電設工業",
+      "index_url": "https://www.densetsuko.co.jp/company/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1959",
+      "name": "クラフティア",
+      "index_url": "https://www.kraftia.co.jp/ir/financial/results_briefing.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1960",
+      "name": "サンテック",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/1960/ja/announcement/announcement_22.js"
+    },
+    {
+      "code": "1963",
+      "name": "日揮ホールディングス",
+      "index_url": "https://www.jgc.com/jp/ir/ir-library/financial-s-summary.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算概要"
+    },
+    {
+      "code": "1964",
+      "name": "中外炉工業",
+      "index_url": "https://www.chugai.co.jp/ir-news_category/earnings-presentation/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算概要"
+    },
+    {
+      "code": "1965",
+      "name": "テクノ菱和",
+      "index_url": "https://www.techno-ryowa.co.jp/ir-library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "1968",
       "name": "太平電業",
       "index_url": "https://www.taihei-dengyo.co.jp/ir/news/"
+    },
+    {
+      "code": "1975",
+      "name": "朝日工業社",
+      "index_url": "https://www.asahikogyosha.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "1976",
+      "name": "明星工業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/1976/ja/announcement/announcement_0.js"
     },
     {
       "code": "1979",
@@ -61,9 +188,30 @@
       "index_url": "https://www.daidan.co.jp/ir/library/presentation/"
     },
     {
+      "code": "2001",
+      "name": "ニップン",
+      "index_url": "https://www.nippn.co.jp/ir/announcement/presentation/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "208A",
       "name": "構造計画研究所ホールディングス",
       "index_url": "https://www.kke-hd.co.jp/ir/library/"
+    },
+    {
+      "code": "2109",
+      "name": "ＤＭ三井製糖",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2109/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "2117",
+      "name": "ウェルネオシュガー",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2117/ja/announcement/announcement_28.js"
+    },
+    {
+      "code": "2121",
+      "name": "ＭＩＸＩ",
+      "index_url": "https://xml.irpocket.com/2121/JS/ir-presen-all.js"
     },
     {
       "code": "2127",
@@ -71,9 +219,32 @@
       "index_url": "https://www.nihon-ma.co.jp/groups/ir/irnews/"
     },
     {
+      "code": "2154",
+      "name": "オープンアップグループ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2154/ja/announcement/announcement_39.js",
+      "require_re": "決算"
+    },
+    {
       "code": "2158",
       "name": "ＦＲＯＮＴＥＯ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2158/ja/announcement/announcement_10.js"
+    },
+    {
+      "code": "2180",
+      "name": "サニーサイドアップグループ",
+      "index_url": "https://www.ssu.co.jp/ir/meeting_material/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2186",
+      "name": "ソーバル",
+      "index_url": "https://www.sobal.co.jp/ir/irlibrary/kessan/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2201",
+      "name": "森永製菓",
+      "index_url": "https://xml.irpocket.com/2201/JS/ir-all-all.js"
     },
     {
       "code": "2207",
@@ -116,9 +287,44 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2329/ja/announcement/announcement_9.js"
     },
     {
+      "code": "2331",
+      "name": "ＡＬＳＯＫ",
+      "index_url": "https://www.alsok.co.jp/ir/library/settlement.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2342",
+      "name": "トランスジェニックグループ",
+      "index_url": "https://transgenic-group.co.jp/ir/library/description/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2353",
+      "name": "日本駐車場開発",
+      "index_url": "https://n-p-d.co.jp/ir/report/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "2385",
       "name": "総医研ホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2385/ja/announcement/announcement_9.js"
+    },
+    {
+      "code": "2415",
+      "name": "ヒューマンホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2415/ja/announcement/announcement_16.js"
+    },
+    {
+      "code": "2454",
+      "name": "オールアバウト",
+      "index_url": "https://corp.allabout.co.jp/ir/library/exposition.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2461",
+      "name": "ファンコミュニケーションズ",
+      "index_url": "https://www.fancs.com/news/967327565/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "2462",
@@ -126,9 +332,22 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2462/ja/announcement/announcement_2.js"
     },
     {
+      "code": "2464",
+      "name": "Ａｏｂａ‐ＢＢＴ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2464/ja/announcement/announcement_19.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
       "code": "2484",
       "name": "出前館",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2484/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "2485",
+      "name": "ティア",
+      "index_url": "https://www.tear.co.jp/company/ir/event/library.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
     {
       "code": "2491",
@@ -146,9 +365,50 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2533/ja/announcement/announcement_1.js"
     },
     {
+      "code": "256A",
+      "name": "飛島ホールディングス",
+      "index_url": "https://www.tobishimahd.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2607",
+      "name": "不二製油",
+      "index_url": "https://www.fujioil.co.jp/ir/library/hosoku/?anchor=t1_y2026",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "2664",
+      "name": "カワチ薬品",
+      "index_url": "https://www.cawachi.co.jp/ir/results/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2678",
+      "name": "アスクル",
+      "index_url": "https://xml.irpocket.com/2678/JS/ir-library-all.js"
+    },
+    {
+      "code": "2705",
+      "name": "大戸屋ホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2705/ja/announcement/announcement_0.js"
+    },
+    {
       "code": "2708",
       "name": "久世",
       "index_url": "https://www.kuze.co.jp/ir/library/briefing-report.html"
+    },
+    {
+      "code": "2735",
+      "name": "ワッツ",
+      "index_url": "https://ir.watts-jp.com/library/account_data/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2736",
+      "name": "フェスタリアホールディングス",
+      "index_url": "https://www.festaria.jp/company/ir/material/4/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "2749",
@@ -161,6 +421,19 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2762/ja/announcement/announcement_1.js"
     },
     {
+      "code": "2767",
+      "name": "円谷フィールズホールディングス",
+      "index_url": "https://www.tsuburaya-fields.co.jp/ir/j/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2768",
+      "name": "双日",
+      "index_url": "https://www.sojitz.com/jp/ir/reports/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算資料"
+    },
+    {
       "code": "2769",
       "name": "ヴィレッジヴァンガードコーポレーション",
       "index_url": "https://www.village-v.co.jp/company/ir/news/"
@@ -169,6 +442,52 @@
       "code": "2784",
       "name": "アルフレッサ　ホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2784/ja/announcement/announcement_9.js"
+    },
+    {
+      "code": "2804",
+      "name": "ブルドックソース",
+      "index_url": "https://ir.bulldog.co.jp/ja/ir/library/result.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2818",
+      "name": "ピエトロ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2818/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "285A",
+      "name": "キオクシアホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/285A/ja/announcement/announcement_0.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "2907",
+      "name": "あじかん",
+      "index_url": "https://www.ahjikan.co.jp/ir/ir_materials.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2922",
+      "name": "なとり",
+      "index_url": "https://www.natori.co.jp/corporate/ir/briefing.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "2931",
+      "name": "ユーグレナ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2931/ja/announcement/announcement_14.js",
+      "link_re": "決算説明(?:$|スクリプト| ※)"
+    },
+    {
+      "code": "2989",
+      "name": "東海道リート投資法人",
+      "index_url": "https://www.net-presentations.com/2989/20260917/nd5whs/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3003",
+      "name": "ヒューリック",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/3003/ja/announcement/announcement_54.js"
     },
     {
       "code": "3036",
@@ -186,9 +505,26 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3067/ja/announcement/announcement_10.js"
     },
     {
+      "code": "3076",
+      "name": "あい　ホールディングス",
+      "index_url": "https://www.aiholdings.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3087",
+      "name": "ドトール・日レスホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/3087/ja/announcement/announcement_0.js"
+    },
+    {
       "code": "3088",
       "name": "マツキヨココカラ＆カンパニー",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3088/ja/announcement/announcement_8.js"
+    },
+    {
+      "code": "3106",
+      "name": "倉敷紡績",
+      "index_url": "https://www.kurabo.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3110",
@@ -201,14 +537,36 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3151/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3156",
+      "name": "レスター",
+      "index_url": "https://www.restargp.com/corporate/ir/latest/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "3178",
       "name": "チムニー",
       "index_url": "https://www.chimney.co.jp/ir/statement/"
     },
     {
+      "code": "3186",
+      "name": "ネクステージ",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=31860&scheme=2&doctype=98&len=150&output=json"
+    },
+    {
       "code": "3196",
       "name": "ホットランドホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3196/ja/announcement/announcement_7.js"
+    },
+    {
+      "code": "3282",
+      "name": "コンフォリア・レジデンシャル投資法人",
+      "index_url": "https://www.comforia-reit.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3289",
+      "name": "東急不動産ホールディングス",
+      "index_url": "https://xml.irpocket.com/3289/JS/ir-all-all.js"
     },
     {
       "code": "3291",
@@ -221,9 +579,25 @@
       "index_url": "https://www.hulic-reit.co.jp/ja/ir/library.html"
     },
     {
+      "code": "3296",
+      "name": "日本リート投資法人",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/3296/ja/announcement/announcement_0.js"
+    },
+    {
       "code": "3352",
       "name": "バッファロー",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3352/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "3388",
+      "name": "明治電機工業",
+      "index_url": "https://www.meijidenki.co.jp/ja/ir/library/briefing.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3397",
+      "name": "トリドールホールディングス",
+      "index_url": "https://xml.irpocket.com/3397/JS/ir-all-all.js"
     },
     {
       "code": "3401",
@@ -231,9 +605,45 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3401/ja/announcement/announcement_3.js"
     },
     {
+      "code": "3418",
+      "name": "バルニバービ",
+      "index_url": "https://ir.balnibarbi.com/library/result_briefing.php",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3420",
+      "name": "ケー・エフ・シー",
+      "index_url": "https://www.kfc-net.co.jp/ir/management_plan",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "3421",
       "name": "稲葉製作所",
       "index_url": "https://www.inaba-ss.co.jp/ir/siryou/"
+    },
+    {
+      "code": "3459",
+      "name": "サムティ・レジデンシャル投資法人",
+      "index_url": "https://www.samty-residential.com/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3466",
+      "name": "ラサールロジポート投資法人",
+      "index_url": "https://finance.logmi.jp/articles/385889",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3470",
+      "name": "マリモ地方創生リート投資法人",
+      "index_url": "https://www.marimo-reit.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3471",
+      "name": "三井不動産ロジスティクスパーク投資法人",
+      "index_url": "https://www.mflp-r.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3475",
@@ -261,9 +671,20 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3560/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3591",
+      "name": "ワコールホールディングス",
+      "index_url": "https://www.wacoalholdings.jp/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "3607",
       "name": "クラウディアホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3607/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "3632",
+      "name": "グリーホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/3632/ja/announcement/announcement_24.js"
     },
     {
       "code": "3635",
@@ -281,14 +702,31 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3641/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3648",
+      "name": "ＡＧＳ",
+      "index_url": "https://www.ags.co.jp/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "3656",
       "name": "ＫＬａｂ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3656/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3659",
+      "name": "ネクソン",
+      "index_url": "https://xml.irpocket.com/3659/JS/ir-jpmatrix-all.js"
+    },
+    {
       "code": "3765",
       "name": "ガンホー・オンライン・エンターテイメント",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3765/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "3769",
+      "name": "ＧＭＯペイメントゲートウェイ",
+      "index_url": "https://www.gmo-pg.com/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3771",
@@ -301,14 +739,44 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3791/ja/announcement/announcement_5.js"
     },
     {
+      "code": "3804",
+      "name": "システム　ディ",
+      "index_url": "https://www.systemd.co.jp/ir/lib/setumei",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "3816",
       "name": "大和コンピューター",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3816/ja/announcement/announcement_9.js"
     },
     {
+      "code": "3817",
+      "name": "ＳＲＡホールディングス",
+      "index_url": "https://www.sra-hd.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
       "code": "3840",
       "name": "ヴィクトン",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3840/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "3854",
+      "name": "アイル",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3854/ja/announcement/announcement_1.js",
+      "link_re": "決算概要"
+    },
+    {
+      "code": "3858",
+      "name": "ユビキタスＡＩ",
+      "index_url": "https://xml.irpocket.com/3858/JS/ir-all-all.js"
+    },
+    {
+      "code": "3864",
+      "name": "三菱製紙",
+      "index_url": "https://www.mpm.co.jp/ir/presentation-materials.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3880",
@@ -326,9 +794,50 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/3932/ja/announcement/announcement_1.js"
     },
     {
+      "code": "3941",
+      "name": "レンゴー",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/3941/ja/announcement/announcement_0.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "3945",
+      "name": "スーパーバッグ",
+      "index_url": "https://www.superbag.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3965",
+      "name": "キャピタル・アセット・プランニング",
+      "index_url": "https://www.cap-net.co.jp/ir",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "3993",
+      "name": "ＰＫＳＨＡ　Ｔｅｃｈｎｏｌｏｇｙ",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS81483&doctype=13,98&len=150&output=json"
+    },
+    {
+      "code": "4023",
+      "name": "クレハ",
+      "index_url": "https://www.kureha.co.jp/ir/library/event.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "4041",
       "name": "日本曹達",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4041/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "4044",
+      "name": "セントラル硝子",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4044/ja/announcement/announcement_16.js"
+    },
+    {
+      "code": "4046",
+      "name": "大阪ソーダ",
+      "index_url": "https://www.osaka-soda.co.jp/ja/ir/library/results.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算および事業計画説明会$"
     },
     {
       "code": "4057",
@@ -341,9 +850,47 @@
       "index_url": "https://www.shinetsu.co.jp/jp/ir/ir-data/ir-briefing/"
     },
     {
+      "code": "4082",
+      "name": "第一稀元素化学工業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4082/ja/announcement/announcement_16.js"
+    },
+    {
+      "code": "4088",
+      "name": "エア・ウォーター",
+      "index_url": "https://www.awi.co.jp/ja/index.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明(?:$|スクリプト| ※)"
+    },
+    {
+      "code": "4093",
+      "name": "東邦アセチレン",
+      "index_url": "https://www.toho-ace.co.jp/ir/short_report/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "409A",
+      "name": "オリオンビール",
+      "index_url": "https://ir.orionbeer.co.jp/ja/ir/library/result.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4100",
+      "name": "戸田工業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4100/ja/announcement/announcement_21.js",
+      "eir_url_host": "www.todakogyo.co.jp",
+      "require_re": "決算",
+      "link_re": "決算 事業報告会資料$"
+    },
+    {
       "code": "4114",
       "name": "日本触媒",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4114/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "4188",
+      "name": "三菱ケミカルグループ",
+      "index_url": "https://www.mcgc.com/ir/library/operating_summaries.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4189",
@@ -351,9 +898,45 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4189/ja/announcement/announcement_1.js"
     },
     {
+      "code": "4204",
+      "name": "積水化学工業",
+      "index_url": "https://www.sekisuichemical.com/ir/event/results/",
+      "require_re": "^プレゼンテーション資料"
+    },
+    {
+      "code": "4205",
+      "name": "日本ゼオン",
+      "index_url": "https://www.zeon.co.jp/ir/financial/bs/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "4212",
       "name": "積水樹脂",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4212/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "4218",
+      "name": "ニチバン",
+      "index_url": "https://www.nichiban.co.jp/corp/ir/finance/financial_information/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "4265",
+      "name": "Ｉｎｓｔｉｔｕｔｉｏｎ　ｆｏｒ　ａ　Ｇｌｏｂａｌ　Ｓｏｃｉｅｔｙ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4265/ja/announcement/announcement_0.js",
+      "link_re": "決算及び業績予想の修正に関する資料$"
+    },
+    {
+      "code": "4272",
+      "name": "日本化薬",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4272/ja/announcement/announcement_40.js"
+    },
+    {
+      "code": "4293",
+      "name": "セプテーニ・ホールディングス",
+      "index_url": "https://www.septeni-holdings.co.jp/ir/library/briefing/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4307",
@@ -371,10 +954,64 @@
       "index_url": "https://www.yukes.co.jp/ir/release/"
     },
     {
+      "code": "4347",
+      "name": "ブロードメディア",
+      "index_url": "https://www.broadmedia.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4373",
+      "name": "シンプレクス・ホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4373/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "4403",
+      "name": "日油",
+      "index_url": "https://www.nof.co.jp:443/ir/library/briefing-materials",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明(?:$|スクリプト| ※)"
+    },
+    {
+      "code": "4432",
+      "name": "ウイングアーク１ｓｔ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4432/ja/announcement/announcement_0.js",
+      "link_re": "決算説明資料\\(.*開催"
+    },
+    {
+      "code": "4433",
+      "name": "ヒト・コミュニケーションズ・ホールディングス",
+      "index_url": "https://www.hitocom-hd.com/ja/ir/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4461",
+      "name": "第一工業製薬",
+      "index_url": "https://xml.irpocket.com/4461/JS/ir-all-all.js"
+    },
+    {
+      "code": "4464",
+      "name": "ソフト９９コーポレーション",
+      "index_url": "https://www.soft99.co.jp/ir/library/financial/index.php",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "4471",
+      "name": "三洋化成工業",
+      "index_url": "https://www.sanyo-chemical.co.jp/ir/library/financial_report",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "4502",
       "name": "武田薬品工業",
       "index_url": "https://www.takeda.com/jp/investors/financial-results/quarterly-results/",
       "link_re": "^プレゼンテーション$"
+    },
+    {
+      "code": "4516",
+      "name": "日本新薬",
+      "index_url": "https://xml.irpocket.com/4516/JS/ir-all-all.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
     {
       "code": "4526",
@@ -382,9 +1019,33 @@
       "index_url": "https://www.rikenvitamin.jp/corporate/ir/topics/"
     },
     {
+      "code": "4527",
+      "name": "ロート製薬",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS09061&doctype=13,98,13098&len=150&output=json"
+    },
+    {
       "code": "4534",
       "name": "持田製薬",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4534/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "4536",
+      "name": "参天製薬",
+      "index_url": "https://www.santen.com/ja/ir/document/presentation",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "4544",
+      "name": "Ｈ．Ｕ．グループホールディングス",
+      "index_url": "https://www.hugp.com/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4548",
+      "name": "生化学工業",
+      "index_url": "https://www.seikagaku.co.jp/ja/ir/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4574",
@@ -392,9 +1053,67 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4574/ja/announcement/announcement_1.js"
     },
     {
+      "code": "4578",
+      "name": "大塚ホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/4578/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "4612",
+      "name": "日本ペイントホールディングス",
+      "index_url": "https://www.nipponpaint-holdings.com/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4617",
+      "name": "中国塗料",
+      "index_url": "https://www.cmp.co.jp/ir/irlibrary/materials.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "4620",
       "name": "藤倉化成",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4620/ja/announcement/announcement_10.js"
+    },
+    {
+      "code": "4644",
+      "name": "イマジニア",
+      "index_url": "https://www.imagineer.co.jp/ir/library_add.php",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4645",
+      "name": "市進ホールディングス",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS00459&doctype=13,90,92,93,95,97,98,110,111,112,113,114,115,116,117,118,119,120&len=150&output=json"
+    },
+    {
+      "code": "4658",
+      "name": "日本空調サービス",
+      "index_url": "https://www.nikku.co.jp/ja/ir/lib/quarterly.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4684",
+      "name": "オービック",
+      "index_url": "https://www.obic.co.jp/ir/reports.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "4689",
+      "name": "ＬＩＮＥヤフー",
+      "index_url": "https://www.lycorp.co.jp/ja/ir/library/presentations.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4694",
+      "name": "ビー・エム・エル",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS07074&doctype=13,98&len=150&output=json"
+    },
+    {
+      "code": "4719",
+      "name": "アルファシステムズ",
+      "index_url": "https://www.alpha.co.jp/ir/data/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4732",
@@ -417,9 +1136,32 @@
       "index_url": "https://corp.rakuten.co.jp/investors/documents/results/"
     },
     {
+      "code": "4777",
+      "name": "ガーラ",
+      "index_url": "https://www.gala.biz/investor-relations/financials-and-fillings",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4845",
+      "name": "スカラ",
+      "index_url": "https://scalagrp.jp/ir/library/presentation",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "4887",
+      "name": "サワイグループホールディングス",
+      "index_url": "https://xml.irpocket.com/4887/JS/ir-all-all.js"
+    },
+    {
       "code": "4901",
       "name": "富士フイルムホールディングス",
       "index_url": "https://ir.fujifilm.com/ja/investors/ir-materials/earnings-presentations.html"
+    },
+    {
+      "code": "4911",
+      "name": "資生堂",
+      "index_url": "https://corp.shiseido.com/jp/ir/library/tanshin/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4918",
@@ -432,9 +1174,26 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4920/ja/announcement/announcement_3.js"
     },
     {
+      "code": "4922",
+      "name": "コーセーホールディングス",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS02128&len=150&output=json"
+    },
+    {
+      "code": "4956",
+      "name": "コニシ",
+      "index_url": "https://www.bond.co.jp/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "4958",
       "name": "長谷川香料",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/4958/ja/announcement/announcement_7.js"
+    },
+    {
+      "code": "4966",
+      "name": "上村工業",
+      "index_url": "https://www.uyemura.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4967",
@@ -442,9 +1201,22 @@
       "index_url": "https://www.kobayashi.co.jp/ir/report/explain/"
     },
     {
+      "code": "4968",
+      "name": "荒川化学工業",
+      "index_url": "https://arakawachem.co.jp/ir/ir-library/explanation",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
       "code": "4970",
       "name": "東洋合成工業",
       "index_url": "https://www.toyogosei.co.jp/ir/news.html"
+    },
+    {
+      "code": "4975",
+      "name": "ＪＣＵ",
+      "index_url": "https://www.jcu-i.com/ir/materials/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "4980",
@@ -460,6 +1232,12 @@
       "code": "5021",
       "name": "コスモエネルギーホールディングス",
       "index_url": "https://www.cosmo-energy.co.jp/ja/ir/news.html"
+    },
+    {
+      "code": "5036",
+      "name": "日本ビジネスシステムズ",
+      "index_url": "https://www.jbs.co.jp/corp/ir/library/briefing-materials",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "505A",
@@ -482,14 +1260,37 @@
       "index_url": "https://www.fukoku-rubber.co.jp/ir/library.html"
     },
     {
+      "code": "5186",
+      "name": "ニッタ",
+      "index_url": "https://xml.irpocket.com/5186/JS/ir-all-all.js"
+    },
+    {
       "code": "5192",
       "name": "三ツ星ベルト",
       "index_url": "https://www.mitsuboshi.com/stockholder/ir-news/"
     },
     {
+      "code": "5202",
+      "name": "日本板硝子",
+      "index_url": "https://www.nsg.co.jp/ja-jp/investors/ir-library/ir-presentations",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "5262",
       "name": "日本ヒューム",
       "index_url": "https://www.nipponhume.co.jp/ir/"
+    },
+    {
+      "code": "5288",
+      "name": "アジアパイルホールディングス",
+      "index_url": "https://www.asiapile-hd.com/ir/library/materials/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5331",
+      "name": "ノリタケ",
+      "index_url": "https://www.noritake.co.jp/company/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5333",
@@ -515,9 +1316,80 @@
       "index_url": "https://www.tokyosteel.co.jp/ir/disclosures/"
     },
     {
+      "code": "543A",
+      "name": "ＡＲＣＨＩＯＮ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/543A/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "5440",
+      "name": "共英製鋼",
+      "index_url": "https://www.kyoeisteel.co.jp/ja/ir/library/result.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5444",
+      "name": "大和工業",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS08507&doctype=13,98,113,114&len=150&output=json"
+    },
+    {
+      "code": "5451",
+      "name": "ヨドコウ",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS08823&doctype=13,98&len=150&output=json"
+    },
+    {
+      "code": "5464",
+      "name": "モリ工業",
+      "index_url": "https://www.mory.co.jp/content/investor/ir/earnings_reports/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5471",
+      "name": "大同特殊鋼",
+      "index_url": "https://www.daido.co.jp/ir/library/presentation/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "5480",
       "name": "日本冶金工業",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/5480/ja/announcement/announcement_3.js"
+    },
+    {
+      "code": "5602",
+      "name": "栗本鐵工所",
+      "index_url": "https://corp.kurimoto.co.jp/ir/library/financial-results/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5659",
+      "name": "日本精線",
+      "index_url": "https://www.n-seisen.co.jp/ir/library/document/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5726",
+      "name": "大阪チタニウムテクノロジーズ",
+      "index_url": "https://www.osaka-ti.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "5801",
+      "name": "古河電気工業",
+      "index_url": "https://www.furukawaelectric.com/ir/library/finalreport/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5819",
+      "name": "カナレ電気",
+      "index_url": "https://www.canare.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算ハイライト"
+    },
+    {
+      "code": "5831",
+      "name": "しずおかフィナンシャルグループ",
+      "index_url": "https://www.shizuoka-fg.co.jp/ir/latest.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5832",
@@ -525,14 +1397,98 @@
       "index_url": "https://www.chugin-fg.co.jp/stockholder/ir_kikan/"
     },
     {
+      "code": "5844",
+      "name": "京都フィナンシャルグループ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/5844/ja/announcement/announcement_0.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "5857",
+      "name": "ＡＲＥホールディングス",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS01417&doctype=13,1,2,3,4,16,17,18,19,20,21,98,111&len=150&output=json"
+    },
+    {
+      "code": "5909",
+      "name": "コロナ",
+      "index_url": "https://www.corona.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "5911",
       "name": "横河ブリッジホールディングス",
       "index_url": "https://www.ybhd.co.jp/ir/results-briefing/"
     },
     {
+      "code": "5929",
+      "name": "三和ホールディングス",
+      "index_url": "https://xml.irpocket.com/5929/JS/ir-all-all.js"
+    },
+    {
+      "code": "5943",
+      "name": "ノーリツ",
+      "index_url": "https://www.noritz.co.jp/company/ir/ir_library/document.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5947",
+      "name": "リンナイ",
+      "index_url": "https://www.rinnai.co.jp/ir/document/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5949",
+      "name": "ユニプレス",
+      "index_url": "https://www.unipres.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算報告"
+    },
+    {
+      "code": "5951",
+      "name": "ダイニチ工業",
+      "index_url": "https://www.dainichi-net.co.jp/ir/library/financial-results/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "5970",
       "name": "ジーテクト",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/5970/ja/announcement/announcement_12.js"
+    },
+    {
+      "code": "5974",
+      "name": "中国工業",
+      "index_url": "https://www.ckk-chugoku.co.jp/zaimu/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明資料\\(.*開催"
+    },
+    {
+      "code": "5975",
+      "name": "東プレ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/5975/ja/announcement/announcement_23.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "5985",
+      "name": "サンコール",
+      "index_url": "https://www.suncall.co.jp/ir/briefing/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5991",
+      "name": "日本発條",
+      "index_url": "https://www.nhkspg.co.jp/ir/library/meeting",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6042",
+      "name": "ニッキ",
+      "index_url": "https://www.nikkinet.co.jp/our-company/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6070",
+      "name": "キャリアリンク",
+      "index_url": "https://ir.careerlink.co.jp/event/earning_presentations.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6074",
@@ -545,14 +1501,48 @@
       "index_url": "https://recruit-holdings.com/ja/ir/financials/"
     },
     {
+      "code": "6103",
+      "name": "オークマ",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=61030&doctype=98&scheme=2&len=150&output=json"
+    },
+    {
+      "code": "6113",
+      "name": "アマダ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/6113/ja/announcement/announcement_20.js"
+    },
+    {
+      "code": "6118",
+      "name": "アイダエンジニアリング",
+      "index_url": "https://www.aida.co.jp/ir/event/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6125",
       "name": "岡本工作機械製作所",
       "index_url": "https://www.okamoto.co.jp/ir/results/"
     },
     {
+      "code": "6135",
+      "name": "牧野フライス製作所",
+      "index_url": "https://ir.makino.co.jp/library/explanatory/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6136",
+      "name": "オーエスジー",
+      "index_url": "https://www.osg.co.jp/about_us/ir/financial/ir-library.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6146",
       "name": "ディスコ",
       "index_url": "https://www.disco.co.jp/jp/ir/"
+    },
+    {
+      "code": "6155",
+      "name": "高松機械工業",
+      "index_url": "https://www.takamaz.co.jp/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6157",
@@ -561,9 +1551,21 @@
       "link_re": "^説明会資料$|決算概要$"
     },
     {
+      "code": "6158",
+      "name": "和井田製作所",
+      "index_url": "https://www.waida.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6176",
       "name": "ブランジスタ",
       "index_url": "https://www.brangista.com/ir/presentation-materials.html"
+    },
+    {
+      "code": "6222",
+      "name": "島精機製作所",
+      "index_url": "https://www.shimaseiki.co.jp:443/irj/library/list.php?cate=5",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6239",
@@ -576,14 +1578,74 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6254/ja/announcement/announcement_11.js"
     },
     {
+      "code": "6258",
+      "name": "平田機工",
+      "index_url": "https://www.hirata.co.jp/ir/library/index/category:information",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6289",
+      "name": "技研製作所",
+      "index_url": "https://www.giken.com/ja/ir/financial_statement/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6291",
+      "name": "日本エアーテック",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/6291/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "6302",
+      "name": "住友重機械工業",
+      "index_url": "https://www.shi.co.jp/ir/library/presentation/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6315",
       "name": "ＴＯＷＡ",
       "index_url": "https://www.towajapan.co.jp/jp/news/?genre=ir"
     },
     {
+      "code": "6317",
+      "name": "北川鉄工所",
+      "index_url": "https://www.kiw.co.jp/ir/presentation",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6325",
+      "name": "タカキタ",
+      "index_url": "https://www.takakita-net.co.jp/?page_id=53",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6326",
       "name": "クボタ",
       "index_url": "https://www.kubota.co.jp/ir/index.html"
+    },
+    {
+      "code": "6345",
+      "name": "アイチ　コーポレーション",
+      "index_url": "https://www.aichi-corp.co.jp/ir/kesan",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6351",
+      "name": "鶴見製作所",
+      "index_url": "https://www.tsurumipump.co.jp/ir/library/finance/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6358",
+      "name": "酒井重工業",
+      "index_url": "https://www.sakainet.co.jp/ir/document/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6363",
+      "name": "酉島製作所",
+      "index_url": "https://www.torishima.co.jp/ir/irlibrary/settlement/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
     {
       "code": "6367",
@@ -599,6 +1661,12 @@
       "code": "6376",
       "name": "日機装",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6376/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "6382",
+      "name": "トリニティ工業",
+      "index_url": "https://www.trinityind.co.jp/stocks/statement-archive/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6387",
@@ -630,14 +1698,56 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6425/ja/announcement/announcement_2.js"
     },
     {
+      "code": "6433",
+      "name": "ヒーハイスト",
+      "index_url": "https://www.hephaist.co.jp/ir/calendar.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6436",
+      "name": "アマノ",
+      "index_url": "https://www.amano.co.jp/ir/financial/report/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6440",
       "name": "ＪＵＫＩ",
       "index_url": "https://www.juki.co.jp/news/ir/"
     },
     {
+      "code": "6460",
+      "name": "セガサミーホールディングス",
+      "index_url": "https://www.segasammy.co.jp/ja/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算プレゼンテーション"
+    },
+    {
+      "code": "6465",
+      "name": "ホシザキ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/6465/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "6469",
+      "name": "放電精密加工研究所",
+      "index_url": "https://www.hsk.co.jp/ja/ir/library/library01.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6473",
       "name": "ジェイテクト",
       "index_url": "https://www.jtekt.co.jp/ir/settlement.html"
+    },
+    {
+      "code": "6480",
+      "name": "日本トムソン",
+      "index_url": "https://www.ikont.co.jp/ir/finance/fn04.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6482",
+      "name": "ＹＵＳＨＩＮ",
+      "index_url": "https://ir.yushincompany.jp/ja/library/results.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6490",
@@ -656,9 +1766,50 @@
       "index_url": "https://www.fujielectric.co.jp/ir/stock/detail/index19.html"
     },
     {
+      "code": "6513",
+      "name": "オリジン",
+      "index_url": "https://www.origin.co.jp/ir/library/document/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6517",
+      "name": "デンヨー",
+      "index_url": "https://www.denyo.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6526",
+      "name": "ソシオネクスト",
+      "index_url": "https://www.socionext.com/jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6547",
       "name": "グリーンズ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6547/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "6562",
+      "name": "ジーニー",
+      "index_url": "https://geniee.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6570",
+      "name": "共和コーポレーション",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/6570/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "6586",
+      "name": "マキタ",
+      "index_url": "https://www.makita.co.jp/ir/event/event_01.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6592",
+      "name": "マブチモーター",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6592/ja/announcement/announcement_6.js",
+      "link_re": "決算ブリーフィング.*プレゼンテーション資料"
     },
     {
       "code": "6619",
@@ -666,14 +1817,33 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6619/ja/announcement/announcement_1.js"
     },
     {
+      "code": "6622",
+      "name": "ダイヘン",
+      "index_url": "https://www.daihen.co.jp/ir/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
       "code": "6626",
       "name": "ＳＥＭＩＴＥＣ",
       "index_url": "https://www.semitec.co.jp/ir/library4/"
     },
     {
+      "code": "6651",
+      "name": "日東工業",
+      "index_url": "https://www.nito.co.jp/IR/library/briefing/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6658",
       "name": "シライ電子工業",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6658/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "6674",
+      "name": "ジーエス・ユアサ　コーポレーション",
+      "index_url": "https://ir.gs-yuasa.com/jp/ir/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6701",
@@ -696,6 +1866,12 @@
       "index_url": "https://holdings.panasonic/jp/corporate/investors/release.html"
     },
     {
+      "code": "6753",
+      "name": "シャープ",
+      "index_url": "https://corporate.jp.sharp/ir/library/financial/",
+      "require_re": "^プレゼンテーション資料"
+    },
+    {
       "code": "6757",
       "name": "ＯＳＧコーポレーション",
       "index_url": "https://www.osg-nandemonet.co.jp/ir/library.html"
@@ -706,9 +1882,26 @@
       "index_url": "https://www.tdk.com/ja/ir/ir_library/financial/index.html"
     },
     {
+      "code": "6768",
+      "name": "タムラ製作所",
+      "index_url": "https://www.tamuracorp.com/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6779",
       "name": "日本電波工業",
       "index_url": "https://www.ndk.com/jp/news/ir/"
+    },
+    {
+      "code": "6794",
+      "name": "フォスター電機",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/6794/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "6800",
+      "name": "ヨコオ",
+      "index_url": "https://www.yokowo.co.jp/ir/library/results.php",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6804",
@@ -716,14 +1909,69 @@
       "index_url": "https://www.hosiden.com/ir/other.html"
     },
     {
+      "code": "6809",
+      "name": "ＴＯＡ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/6809/ja/announcement/announcement_1.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
       "code": "6810",
       "name": "マクセル",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6810/ja/announcement/announcement_8.js"
     },
     {
+      "code": "6814",
+      "name": "古野電気",
+      "index_url": "https://www.furuno.co.jp/ir/library/bs.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6823",
+      "name": "リオン",
+      "index_url": "https://www.rion.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6824",
+      "name": "新コスモス電機",
+      "index_url": "https://www.new-cosmos.co.jp/ir/library/statement/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6832",
+      "name": "アオイ電子",
+      "index_url": "https://www.aoi-electronics.co.jp/ir/library/session/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6834",
+      "name": "精工技研",
+      "index_url": "https://www.seikoh-giken.co.jp/irinfo/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6840",
       "name": "ＡＫＩＢＡホールディングス",
       "index_url": "https://www.akiba-holdings.co.jp/ir/news/"
+    },
+    {
+      "code": "6845",
+      "name": "アズビル",
+      "index_url": "https://www.azbil.com/jp/ir/library/result/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6848",
+      "name": "東亜ディーケーケー",
+      "index_url": "https://www.toadkk.co.jp/ir/explanation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6855",
+      "name": "日本電子材料",
+      "index_url": "https://www.jem-net.co.jp/ir/ir-library/kessansetumeikai",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
     {
       "code": "6859",
@@ -734,6 +1982,35 @@
       "code": "6861",
       "name": "キーエンス",
       "index_url": "https://www.keyence.co.jp/investor/library/results.jsp"
+    },
+    {
+      "code": "6863",
+      "name": "ニレコ",
+      "index_url": "https://www.nireco.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6864",
+      "name": "エヌエフホールディングス",
+      "index_url": "https://nfhd.co.jp/jp/ir/library/presentations.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6869",
+      "name": "シスメックス",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS02553&doctype=13,98,111,112,113,10098&len=150&output=json"
+    },
+    {
+      "code": "6875",
+      "name": "メガチップス",
+      "index_url": "https://www.megachips.co.jp/irinfo/resource/explanatory/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6897",
+      "name": "ツインバード",
+      "index_url": "https://www.twinbird.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6904",
@@ -766,6 +2043,12 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/6932/ja/announcement/announcement_2.js"
     },
     {
+      "code": "6962",
+      "name": "大真空",
+      "index_url": "https://www.kds.info/news/ir/financial-results/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "6963",
       "name": "ローム",
       "index_url": "https://www.rohm.co.jp/ir/library/materials-for-financial-results-briefing"
@@ -776,9 +2059,39 @@
       "index_url": "https://www.hamamatsu.com/jp/ja/news/investor-relations.html"
     },
     {
+      "code": "6995",
+      "name": "東海理化電機製作所",
+      "index_url": "https://www.tokai-rika.co.jp/investors/library/setsumeikai/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "6996",
+      "name": "ニチコン",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS70600a&doctype=98&len=150&output=json"
+    },
+    {
+      "code": "6997",
+      "name": "日本ケミコン",
+      "index_url": "https://www.chemi-con.co.jp/company/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7004",
+      "name": "カナデビア",
+      "index_url": "https://www.kanadevia.com/ir/data/description.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7081",
       "name": "コーユーレンティア",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7081/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7167",
+      "name": "めぶきフィナンシャルグループ",
+      "index_url": "https://www.mebuki-fg.co.jp/shareholder/ir_library/results/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7189",
@@ -791,9 +2104,21 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7198/ja/announcement/announcement_1.js"
     },
     {
+      "code": "7202",
+      "name": "いすゞ自動車",
+      "index_url": "https://www.isuzu-global.com/ja/investor/financial/results.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7208",
       "name": "カネミツ",
       "index_url": "https://kanemitsu.co.jp/ir/ir-library/"
+    },
+    {
+      "code": "7222",
+      "name": "日産車体",
+      "index_url": "https://www.nissan-shatai.co.jp/IR/ACHIEVEMENT/PRESENTATION/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7226",
@@ -801,10 +2126,22 @@
       "index_url": "https://www.kyokuto.com/ir/setsumei.html"
     },
     {
+      "code": "7239",
+      "name": "タチエス",
+      "index_url": "https://www.tachi-s.co.jp/ir/library/results_briefing.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7240",
       "name": "ＮＯＫ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7240/ja/announcement/announcement_10.js",
       "link_re": "^決算補足情報$"
+    },
+    {
+      "code": "7242",
+      "name": "カヤバ",
+      "index_url": "https://www.kyb.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7247",
@@ -833,6 +2170,11 @@
       "index_url": "https://global.yamaha-motor.com/jp/ir/library/report/"
     },
     {
+      "code": "7276",
+      "name": "小糸製作所",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7276/ja/announcement/announcement_0.js"
+    },
+    {
       "code": "7282",
       "name": "豊田合成",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7282/ja/announcement/announcement_1.js"
@@ -843,9 +2185,39 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7283/ja/announcement/announcement_4.js"
     },
     {
+      "code": "7297",
+      "name": "カーメイト",
+      "index_url": "https://www.carmate.co.jp/news/ir/ir-others/202732.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7314",
       "name": "小田原機器",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7314/ja/announcement/announcement_8.js"
+    },
+    {
+      "code": "7326",
+      "name": "ＳＢＩインシュアランスグループ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7326/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "7327",
+      "name": "第四北越フィナンシャルグループ",
+      "index_url": "https://www.dhfg.co.jp/financial/ir/capital/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7337",
+      "name": "ひろぎんホールディングス",
+      "index_url": "https://www.hirogin-hd.co.jp/ir/library/index.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算ハイライト"
+    },
+    {
+      "code": "7347",
+      "name": "マーキュリアホールディングス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7347/ja/announcement/announcement_0.js",
+      "link_re": "決算ハイライト"
     },
     {
       "code": "7350",
@@ -858,9 +2230,28 @@
       "index_url": "https://www.16fg.co.jp/ir/presentation/"
     },
     {
+      "code": "7381",
+      "name": "ＣＣＩグループ",
+      "index_url": "https://www.ccig.co.jp/ir/ir_briefing/material/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "インベスタープレゼンテーション.*決算"
+    },
+    {
       "code": "7389",
       "name": "あいちフィナンシャルグループ",
       "index_url": "https://www.aichi-fg.co.jp/ir/financialreport/analyst/"
+    },
+    {
+      "code": "7419",
+      "name": "ノジマ",
+      "index_url": "https://www.nojima.co.jp/ir/meterial/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7421",
+      "name": "カッパ・クリエイト",
+      "index_url": "https://www.kappa-create.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7453",
@@ -873,9 +2264,21 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7459/ja/announcement/announcement_1.js"
     },
     {
+      "code": "7482",
+      "name": "シモジマ",
+      "index_url": "https://www.shimojima.co.jp/ir/library/results_briefing.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7508",
       "name": "Ｇ‐７ホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7508/ja/announcement/announcement_2.js"
+    },
+    {
+      "code": "7514",
+      "name": "ヒマラヤ",
+      "index_url": "https://www.hmry.jp/ir/library/document/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7522",
@@ -883,14 +2286,40 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7522/ja/announcement/announcement_1.js"
     },
     {
+      "code": "7545",
+      "name": "西松屋チェーン",
+      "index_url": "https://www.24028.jp/ir/library",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7550",
       "name": "ゼンショーホールディングス",
       "index_url": "https://www.zensho.co.jp/jp/ir/"
     },
     {
+      "code": "7593",
+      "name": "ＶＴホールディングス",
+      "index_url": "https://www.vt-holdings.co.jp/news/pr/index.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "7609",
+      "name": "ダイトロン",
+      "index_url": "https://www.daitron.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算資料"
+    },
+    {
       "code": "7630",
       "name": "壱番屋",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7630/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7646",
+      "name": "ＰＬＡＮＴ",
+      "index_url": "https://www.plant-co.jp/ir/account.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7677",
@@ -908,14 +2337,45 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7716/ja/announcement/announcement_2.js"
     },
     {
+      "code": "7717",
+      "name": "ブイ・テクノロジー",
+      "index_url": "https://www.vtec.co.jp/ja/ir/library/library3.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
       "code": "7729",
       "name": "東京精密",
       "index_url": "https://www.accretech.com/jp/ir/news.html"
     },
     {
+      "code": "7730",
+      "name": "マニー",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7730/ja/announcement/announcement_21.js"
+    },
+    {
+      "code": "7731",
+      "name": "ニコン",
+      "index_url": "https://www.jp.nikon.com/company/ir/ir_library/result/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算報告"
+    },
+    {
+      "code": "7733",
+      "name": "オリンパス",
+      "index_url": "https://www.olympus.co.jp/ir/data/brief/2027.html?page=ir",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7751",
       "name": "キヤノン",
       "index_url": "https://global.canon/ja/ir/library/results.html"
+    },
+    {
+      "code": "7760",
+      "name": "ＩＭＶ",
+      "index_url": "https://we-are-imv.com/about/ir/event/session/item/72375/",
+      "require_re": "^説明会資料"
     },
     {
       "code": "7762",
@@ -953,14 +2413,36 @@
       "index_url": "https://www.bandainamco.co.jp/ir/library/financialstatements.html"
     },
     {
+      "code": "7837",
+      "name": "アールシーコア",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7837/ja/announcement/announcement_15.js"
+    },
+    {
       "code": "7846",
       "name": "パイロットコーポレーション",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7846/ja/announcement/announcement_12.js"
     },
     {
+      "code": "7856",
+      "name": "萩原工業",
+      "index_url": "https://www.hagihara.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7863",
+      "name": "平賀",
+      "index_url": "https://www.pp-hiraga.co.jp",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7867",
       "name": "タカラトミー",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7867/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7893",
+      "name": "プロネクサス",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7893/ja/announcement/announcement_70.js"
     },
     {
       "code": "7911",
@@ -973,9 +2455,39 @@
       "index_url": "https://www.nissha.com/ir/library/results.html"
     },
     {
+      "code": "7921",
+      "name": "ＴＡＫＡＲＡ　＆　ＣＯＭＰＡＮＹ",
+      "index_url": "https://www.itochu.co.jp/ja/ir/financial_statements/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7942",
+      "name": "ＪＳＰ",
+      "index_url": "https://www.co-jsp.co.jp/ir/event/event_01.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7947",
+      "name": "エフピコ",
+      "index_url": "https://www.fpco.jp/blog/2026/11/02/822",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "7952",
+      "name": "河合楽器製作所",
+      "index_url": "https://www.kawai.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "7955",
       "name": "クリナップ",
       "index_url": "https://cleanup.jp/ir/results.shtml"
+    },
+    {
+      "code": "7966",
+      "name": "リンテック",
+      "index_url": "https://www.lintec.co.jp/ir/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7970",
@@ -993,6 +2505,12 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7976/ja/announcement/announcement_1.js"
     },
     {
+      "code": "7979",
+      "name": "松風",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7979/ja/announcement/announcement_0.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
       "code": "7980",
       "name": "重松製作所",
       "index_url": "https://www.sts-japan.com/ir/ir_info/"
@@ -1001,6 +2519,17 @@
       "code": "7983",
       "name": "ミロク",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7983/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "7984",
+      "name": "コクヨ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/7984/ja/announcement/announcement_25.js"
+    },
+    {
+      "code": "7988",
+      "name": "ニフコ",
+      "index_url": "https://xml.irpocket.com/7988/JS/ir-all-all.js",
+      "link_re": "決算概要"
     },
     {
       "code": "7995",
@@ -1017,6 +2546,12 @@
       "name": "丸紅",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8002/ja/announcement/announcement_2.js",
       "link_re": "IR資料|^質疑応答$"
+    },
+    {
+      "code": "8008",
+      "name": "ヨンドシーホールディングス",
+      "index_url": "https://yondoshi.co.jp/ir/library",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8013",
@@ -1036,6 +2571,12 @@
       "code": "8031",
       "name": "三井物産",
       "index_url": "https://www.mitsui.com/jp/ja/ir/library/meeting/index.html"
+    },
+    {
+      "code": "8032",
+      "name": "日本紙パルプ商事",
+      "index_url": "https://www.kamipa.co.jp/ir/final_accounts/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8035",
@@ -1058,9 +2599,28 @@
       "index_url": "https://www.mitsubishicorp.com/jp/ja/ir/library/earnings/"
     },
     {
+      "code": "8060",
+      "name": "キヤノンマーケティングジャパン",
+      "index_url": "https://corporate.jp.canon/ir/library/explanation",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "8074",
+      "name": "ＹＵＡＳＡ",
+      "index_url": "https://www.yuasa.co.jp/ir/library/financial-report/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "8084",
       "name": "ＲＹＯＤＥＮ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8084/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "8088",
+      "name": "岩谷産業",
+      "index_url": "https://www.iwatani.co.jp:443/jpn/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8097",
@@ -1073,9 +2633,64 @@
       "index_url": "https://www.inabata.co.jp/investor/library/presentation/"
     },
     {
+      "code": "8103",
+      "name": "明和産業",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/8103/ja/announcement/announcement_23.js"
+    },
+    {
       "code": "8111",
       "name": "ゴールドウイン",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8111/ja/announcement/announcement_3.js"
+    },
+    {
+      "code": "8129",
+      "name": "東邦ホールディングス",
+      "index_url": "https://ir.tohohd.co.jp/ja/irfiling/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8133",
+      "name": "伊藤忠エネクス",
+      "index_url": "https://www.itcenex.com:443/ja/ir/doc/financial_statements/2027/index.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "8194",
+      "name": "ライフコーポレーション",
+      "index_url": "https://www.lifecorp.jp/company/ir/library/materials/index.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8198",
+      "name": "マックスバリュ東海",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/8198/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "8203",
+      "name": "ＭｒＭａｘＨＤ",
+      "index_url": "https://www.mrmaxhd.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8276",
+      "name": "平和堂",
+      "index_url": "https://www.heiwado.jp/ir/result/summary",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8285",
+      "name": "三谷産業",
+      "index_url": "https://www.mitani.co.jp/ir/ir_library/financial_documents",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算ハイライト"
+    },
+    {
+      "code": "8303",
+      "name": "ＳＢＩ新生銀行",
+      "index_url": "https://corp.sbishinseibank.co.jp/ja/ir/library.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
     {
       "code": "8306",
@@ -1093,14 +2708,103 @@
       "index_url": "https://www.smtg.jp/investors/report/fs"
     },
     {
+      "code": "8334",
+      "name": "群馬銀行",
+      "index_url": "https://www.gunmabank.co.jp/ir/library/tanshin/tanshin1.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8336",
+      "name": "武蔵野銀行",
+      "index_url": "https://www.musashinobank.co.jp/ir/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8338",
+      "name": "筑波銀行",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS92440&doctype=1,2,3,4,13,15,16,17,18,19,20,21,24,25,15003&len=150&output=json"
+    },
+    {
       "code": "8354",
       "name": "ふくおかフィナンシャルグループ",
       "index_url": "https://www.fukuoka-fg.com/investor/library/"
     },
     {
+      "code": "8358",
+      "name": "スルガ銀行",
+      "index_url": "https://www.surugabank.co.jp/surugabank/investors/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8359",
+      "name": "八十二長野銀行",
+      "index_url": "https://bank.82group.jp/ir/library/tanshin/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算ハイライト"
+    },
+    {
+      "code": "8361",
+      "name": "大垣共立銀行",
+      "index_url": "https://www.okb.co.jp/archive/2026/20261113-04.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8366",
+      "name": "滋賀銀行",
+      "index_url": "https://www.shigagin.com/investor/file/infomation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8367",
+      "name": "南都銀行",
+      "index_url": "https://www.nantobank.co.jp/investor/ir_library/kessan.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8370",
+      "name": "紀陽銀行",
+      "index_url": "https://www.kiyobank.co.jp/investors/ir/ir_info/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8377",
+      "name": "ほくほくフィナンシャルグループ",
+      "index_url": "https://xml.irpocket.com/8377/JS/ir-all-all.js"
+    },
+    {
+      "code": "8381",
+      "name": "山陰合同銀行",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/8381/ja/announcement/announcement_0.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "8386",
+      "name": "百十四銀行",
+      "index_url": "https://www.114bank.co.jp/ir/financial_results/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "8424",
       "name": "芙蓉総合リース",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8424/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "8439",
+      "name": "東京センチュリー",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/8439/ja/announcement/announcement_42.js",
+      "link_re": "決算 IR資料"
+    },
+    {
+      "code": "8522",
+      "name": "名古屋銀行",
+      "index_url": "https://www.meigin.com/ir/ir-library/institutional/",
+      "require_re": "^プレゼンテーション資料"
+    },
+    {
+      "code": "8537",
+      "name": "大光銀行",
+      "index_url": "https://www.taikobank.jp:443/ir/kessan/kessan.php",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8541",
@@ -1113,6 +2817,23 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8551/ja/announcement/announcement_1.js"
     },
     {
+      "code": "8563",
+      "name": "大東銀行",
+      "index_url": "https://www.daitobank.co.jp/investor/library/zaimu/05/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8566",
+      "name": "リトレス",
+      "index_url": "https://xml.irpocket.com/8566/JS/ir-all-all.js"
+    },
+    {
+      "code": "8572",
+      "name": "アコム",
+      "index_url": "https://www.acom.co.jp/corp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "8585",
       "name": "オリエントコーポレーション",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8585/ja/announcement/announcement_1.js"
@@ -1123,9 +2844,22 @@
       "index_url": "https://www.orix.co.jp/grp/company/ir/settlement/"
     },
     {
+      "code": "8593",
+      "name": "三菱ＨＣキャピタル",
+      "index_url": "https://www.mitsubishi-hc-capital.com/investors/library/videos.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算概要"
+    },
+    {
       "code": "8595",
       "name": "ＪＡＦＣＯ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8595/ja/announcement/announcement_1.js"
+    },
+    {
+      "code": "8609",
+      "name": "岡三証券グループ",
+      "index_url": "https://www.okasan.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8613",
@@ -1133,14 +2867,32 @@
       "index_url": "https://www.marusan-sec.co.jp/ir/kessan/"
     },
     {
+      "code": "8614",
+      "name": "東洋証券",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS05140a&doctype=13,98&len=150&output=json"
+    },
+    {
       "code": "8622",
       "name": "水戸証券",
       "index_url": "https://www.mito.co.jp/corporate/ir/data/"
     },
     {
+      "code": "8628",
+      "name": "松井証券",
+      "index_url": "https://www.matsui.co.jp/company/?mnu=hd",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算報告"
+    },
+    {
       "code": "8630",
       "name": "ＳＯＭＰＯホールディングス",
       "index_url": "https://www.sompo-hd.com/ir/data/session/"
+    },
+    {
+      "code": "8699",
+      "name": "ＨＳホールディングス",
+      "index_url": "https://hs-hd.co.jp/irinfos/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8707",
@@ -1168,14 +2920,47 @@
       "index_url": "https://www.fgi.co.jp/ir/library/releases/"
     },
     {
+      "code": "8802",
+      "name": "三菱地所",
+      "index_url": "https://www.mec.co.jp/ir/library/"
+    },
+    {
+      "code": "8830",
+      "name": "住友不動産",
+      "index_url": "https://www.sumitomo-rd.co.jp/ir/fact_sheets/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "8876",
+      "name": "リログループ",
+      "index_url": "https://www.relo.jp/ir/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "8881",
       "name": "日神グループホールディングス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/8881/ja/announcement/announcement_2.js"
     },
     {
+      "code": "8923",
+      "name": "トーセイ",
+      "index_url": "https://xml.irpocket.com/8923/JS/ir-kessan3-all.js"
+    },
+    {
+      "code": "8957",
+      "name": "東急リアル・エステート投資法人",
+      "index_url": "https://www.tokyu-reit.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "8999",
       "name": "グランディハウス",
       "index_url": "https://www.grandy.co.jp/ir/news"
+    },
+    {
+      "code": "9009",
+      "name": "京成電鉄",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS01810&len=150&output=json"
     },
     {
       "code": "9010",
@@ -1188,14 +2973,68 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9025/ja/announcement/announcement_1.js"
     },
     {
+      "code": "9029",
+      "name": "ヒガシホールディングス",
+      "index_url": "https://www.e-higashi.co.jp/irinfo/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9033",
+      "name": "広島電鉄",
+      "index_url": "https://www.hiroden.co.jp/company/ir/finance/results.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9036",
       "name": "東部ネットワーク",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9036/ja/announcement/announcement_2.js"
     },
     {
+      "code": "9039",
+      "name": "サカイ引越センター",
+      "index_url": "https://www.hikkoshi-sakai.co.jp/ir/library.html",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "9064",
+      "name": "ヤマトホールディングス",
+      "index_url": "https://www.yamato-hd.co.jp/investors/library/briefing/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算説明(?:$|スクリプト| ※)"
+    },
+    {
+      "code": "9065",
+      "name": "山九",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/9065/ja/announcement/announcement_0.js"
+    },
+    {
+      "code": "9068",
+      "name": "丸全昭和運輸",
+      "index_url": "https://www.maruzenshowa.co.jp/ir/library/earnings_presentations.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9104",
+      "name": "商船三井",
+      "index_url": "https://ir.mol.co.jp/ja/ir/library/mrsfcfh.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9110",
       "name": "ＮＳユナイテッド海運",
       "index_url": "https://www.nsuship.co.jp/ja/ir/ir-news.html"
+    },
+    {
+      "code": "9119",
+      "name": "飯野海運",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS00371&len=150&output=json"
+    },
+    {
+      "code": "9166",
+      "name": "ＧＥＮＤＡ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/eir/9166/ja/announcement/announcement_0.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
     },
     {
       "code": "9202",
@@ -1212,6 +3051,17 @@
       "code": "9274",
       "name": "ＫＰＰグループホールディングス",
       "index_url": "https://www.kpp-gr.com/ja/news/irnews.html"
+    },
+    {
+      "code": "9302",
+      "name": "三井倉庫ホールディングス",
+      "index_url": "https://www.mitsui-soko.com/ir/library/information/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9305",
+      "name": "ヤマタネ",
+      "index_url": "https://xml.irpocket.com/9305/JS/ir-all2-all.js"
     },
     {
       "code": "9325",
@@ -1234,14 +3084,61 @@
       "index_url": "https://www.ait-jp.com/ir/library/"
     },
     {
+      "code": "9401",
+      "name": "ＴＢＳホールディングス",
+      "index_url": "https://www.tbsholdings.co.jp/ir/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9414",
+      "name": "日本ＢＳ放送",
+      "index_url": "https://corp.bs11.jp/ja/ir/library/results.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9421",
+      "name": "エヌジェイホールディングス",
+      "index_url": "https://www.njhd.jp/ir/library/briefmate/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9424",
+      "name": "日本通信",
+      "index_url": "https://www.j-com.co.jp/ir/ir_data.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9428",
       "name": "クロップス",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9428/ja/announcement/announcement_8.js"
     },
     {
+      "code": "9434",
+      "name": "ソフトバンク",
+      "index_url": "https://www.softbank.jp/corp/ir/documents/presentations/"
+    },
+    {
       "code": "9436",
       "name": "沖縄セルラー電話",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9436/ja/announcement/announcement_11.js"
+    },
+    {
+      "code": "9445",
+      "name": "フォーバルテレコム",
+      "index_url": "https://www.forvaltel.co.jp/ir/",
+      "require_re": "^説明会資料"
+    },
+    {
+      "code": "9446",
+      "name": "サカイホールディングス",
+      "index_url": "https://sakai-holdings.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9449",
+      "name": "ＧＭＯインターネットグループ",
+      "index_url": "https://ir.group.gmo/roadshow/20261113/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9468",
@@ -1259,14 +3156,45 @@
       "index_url": "https://www.kepco.co.jp/ir/index.html"
     },
     {
+      "code": "9505",
+      "name": "北陸電力",
+      "index_url": "https://www.rikuden.co.jp/library/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9507",
+      "name": "四国電力",
+      "index_url": "https://www.yonden.co.jp/corporate/ir/library/settle.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9509",
       "name": "北海道電力",
       "index_url": "https://www.hepco.co.jp/corporate/ir/ir.html"
     },
     {
+      "code": "9513",
+      "name": "電源開発",
+      "index_url": "https://www.jpower.co.jp/ir/library/presentation.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9531",
       "name": "東京瓦斯",
       "index_url": "https://www.tokyo-gas.co.jp/IR/library/document_j.html"
+    },
+    {
+      "code": "9534",
+      "name": "北海道瓦斯",
+      "index_url": "https://www.hokkaido-gas.co.jp/ir/irinfo/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9621",
+      "name": "建設技術研究所",
+      "index_url": "https://www.ctie.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算報告"
     },
     {
       "code": "9629",
@@ -1279,9 +3207,27 @@
       "index_url": "https://www.sankyofrontier.com/ir/material/results-briefing.html"
     },
     {
+      "code": "9640",
+      "name": "セゾンテクノロジー",
+      "index_url": "https://www.saison-technology.com/ir/library/information_briefings/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9706",
       "name": "日本空港ビルデング",
       "index_url": "https://www.tokyo-airport-bldg.co.jp/ir/library/"
+    },
+    {
+      "code": "9709",
+      "name": "ＮＣＳ＆Ａ",
+      "index_url": "https://ncsa.jp/ir/irreportlist/2027",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9715",
+      "name": "トランス・コスモス",
+      "index_url": "https://www.transcosmos.com/ja-jp/ir/library/presentation",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9735",
@@ -1299,6 +3245,16 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9755/ja/announcement/announcement_4.js"
     },
     {
+      "code": "9757",
+      "name": "船井総研ホールディングス",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS07408&doctype=13,98,112&len=150&output=json"
+    },
+    {
+      "code": "9759",
+      "name": "ＮＳＤ",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS06235&doctype=13,98&len=150&output=json"
+    },
+    {
       "code": "9790",
       "name": "福井コンピュータホールディングス",
       "index_url": "https://hd.fukuicompu.co.jp/ir/accounts.html"
@@ -1307,6 +3263,24 @@
       "code": "9799",
       "name": "旭情報サービス",
       "index_url": "https://www.aiskk.co.jp/ir/news.html"
+    },
+    {
+      "code": "9832",
+      "name": "オートバックスセブン",
+      "index_url": "https://www.autobacs.co.jp/ja/ir/library/analystmeeting.html",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9837",
+      "name": "モリト",
+      "index_url": "https://www.morito.co.jp/ir/library/financial-report/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9842",
+      "name": "アークランズ",
+      "index_url": "https://www.arclands.co.jp/ja/ir/library/result.html",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9869",
@@ -1319,14 +3293,56 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9880/ja/announcement/announcement_1.js"
     },
     {
+      "code": "9900",
+      "name": "サガミホールディングス",
+      "index_url": "https://www.sagami-holdings.co.jp/ir/settlement/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "link_re": "決算参考資料"
+    },
+    {
+      "code": "9902",
+      "name": "日伝",
+      "index_url": "https://www.nichiden.com/ir/library/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9904",
       "name": "ベリテ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9904/ja/announcement/announcement_2.js"
     },
     {
+      "code": "9908",
+      "name": "日本電計",
+      "index_url": "https://www.n-denkei.co.jp/ir/ir-event/presentation/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
       "code": "9913",
       "name": "日邦産業",
       "index_url": "https://www.nip.co.jp/news/irlist.html"
+    },
+    {
+      "code": "9946",
+      "name": "ミニストップ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9946/ja/announcement/announcement_1.js",
+      "link_re": "決算説明会(?:\\(|$| スクリプト|スクリプト|プレゼンテーション|_20|配布資料| ノート| 全データ| 議事要旨|・オンライン会議)"
+    },
+    {
+      "code": "9956",
+      "name": "バローホールディングス",
+      "index_url": "https://valorholdings.co.jp/ir_top/",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9962",
+      "name": "ミスミグループ本社",
+      "index_url": "https://www.misumi.co.jp/ir/library/financial_document",
+      "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9974",
+      "name": "ベルク",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList.aspx?company=AS07593&doctype=98&len=150&output=json"
     },
     {
       "code": "9983",
@@ -1348,6 +3364,11 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/9987/ja/announcement/announcement_10.js"
     },
     {
+      "code": "9989",
+      "name": "サンドラッグ",
+      "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=99890&doctype=98&len=150&output=json"
+    },
+    {
       "code": "9990",
       "name": "サックスバー　ホールディングス",
       "index_url": "https://www.sacs-bar.co.jp/ir/library/"
@@ -1356,6 +3377,12 @@
       "code": "9993",
       "name": "ヤマザワ",
       "index_url": "https://yamazawa.co.jp/ir/ir-report/"
+    },
+    {
+      "code": "9994",
+      "name": "やまや",
+      "index_url": "https://www.yamaya.jp/ynhp/contents/company/presen.php",
+      "require_re": "決算|四半期|中間|通期|業績"
     }
   ]
 }

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, fields
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import unquote, urljoin, urlparse
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -43,6 +44,7 @@ SLEEP_SEC = 0.4
 HTTP_TIMEOUT = 60.0
 _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 _PDF_RE = re.compile(r"\.pdf$", re.I)
+_OUT_OF_SCOPE = re.compile("個人投資家|会社説明会|株主総会|訂正|誤記|お知らせ|開催案内|開催通知")
 _HEADING = re.compile(r"^h([1-6])$")
 _TEXT_NOTE = re.compile(r"\s*[(\[][^()\[\]]*(?:\d\s*[KMG]B|PDF|新しいウィンドウ)[^()\[\]]*[)\]]", re.I)
 _TEXT_TAIL = re.compile(r"\s*PDF$", re.I)
@@ -64,7 +66,7 @@ _VOID_TAGS = frozenset({"img", "br", "hr", "input", "meta", "link", "source", "w
 _SKIP_TAGS = frozenset({"svg", "style", "script"})
 _FORMAT_ONLY = re.compile(r"^PDF$", re.I)
 MAX_LABEL = 60
-_EIR_FEED = re.compile(r"^https://[a-z0-9]+\.eir-parts\.net/V4Public/EIR/[^/]+/[a-z]+/announcement/announcement_\d+\.js$")
+_EIR_FEED = re.compile(r"^https://[a-z0-9]+\.eir-parts\.net/V4Public/(?:EIR|eir)/[^/]+/[a-z]+/announcement/announcement_\d+\.js$")
 _EIR_DATE = re.compile(r"^(\d{4})/(\d{2})/(\d{2}) (\d{2}):(\d{2}):(\d{2})$")
 _JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-龠々]")
 _EIR_FISCAL = re.compile(r"^(\d{4})(\d{2})$")
@@ -87,6 +89,8 @@ class Issuer:
     index_urls: tuple[str, ...]
     link_re: str = ""
     ignore_cover: bool = False
+    require_re: str = ""
+    eir_url_host: str = ""
 
 
 @dataclass(frozen=True)
@@ -176,7 +180,8 @@ def clean_link_text(text: str) -> str:
     return _TEXT_TAIL.sub("", _TEXT_NOTE.sub("", text)).strip()
 
 
-def parse_deck_links(html: str, base_url: str, code: str, link_re: str = "") -> list[DeckLink]:
+def parse_deck_links(html: str, base_url: str, code: str, link_re: str = "", require_re: str = "") -> list[DeckLink]:
+    required = re.compile(require_re) if require_re else None
     extra = re.compile(link_re) if link_re else None
     parser = _LinkParser()
     parser.feed(html or "")
@@ -188,11 +193,21 @@ def parse_deck_links(html: str, base_url: str, code: str, link_re: str = "") -> 
         text = clean_link_text(label)
         if not text and _FORMAT_ONLY.match(label) and len(before) <= MAX_LABEL:
             text = clean_link_text(before)
+        if code == "88020" and base_url == "https://www.mec.co.jp/ir/library/":
+            path = urlparse(urljoin(base_url, raw))
+            report = re.fullmatch(r"/ir/library/(20\d{2})/([1-4])Q/IRpresentation_20\d{2}_\2\.pdf", path.path)
+            if not report or path.netloc != "www.mec.co.jp":
+                continue
+            text = f"{report[1]}年3月期 第{report[2]}四半期 決算説明資料"
+        if required and (not required.search(text) or _OUT_OF_SCOPE.search(text)):
+            continue
         if not raw or not text:
             continue
         url = urljoin(base_url, raw).split("#", 1)[0]
         parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https") or not _PDF_RE.search(parsed.path):
+        reit_pdf = (code == "89570" and parsed.netloc == "www.tokyu-reit.co.jp" and parsed.path == "/file/index"
+                    and re.fullmatch(r"type=22&id=\d+&file=\.pdf", parsed.query))
+        if parsed.scheme not in ("http", "https") or not (_PDF_RE.search(parsed.path) or reit_pdf):
             continue
         if not is_material_title(f"決算 {text}") and not (extra and extra.search(text)):
             continue
@@ -211,7 +226,7 @@ def is_eir_feed(url: str) -> bool:
     return bool(_EIR_FEED.match(url))
 
 
-def parse_eir_feed(text: str, code: str, link_re: str = "") -> list[DeckLink]:
+def parse_eir_feed(text: str, code: str, link_re: str = "", *, url_host: str = "", require_re: str = "") -> list[DeckLink]:
     extra = re.compile(link_re) if link_re else None
     body = text.lstrip("\ufeff")
     data = json.loads(body[body.index("(") + 1:body.rindex(")")])
@@ -221,12 +236,17 @@ def parse_eir_feed(text: str, code: str, link_re: str = "") -> list[DeckLink]:
         kind = str(item.get("news_type") or "")
         url = str(item.get("link") or "").strip()
         parsed = urlparse(url)
-        if item.get("type") != "pdf" or not kind.startswith("ir_material"):
+        direct = item.get("type") == "url" and url_host and parsed.scheme == "https" and parsed.netloc == url_host
+        igs_results = (code == "42650" and kind == "press" and parsed.netloc == "ssl4.eir-parts.net"
+                       and parsed.path.startswith("/doc/4265/tdnet/")
+                       and "決算及び業績予想の修正に関する資料" in str(item.get("title")))
+        if not (item.get("type") == "pdf" or direct) or not (kind.startswith("ir_material") or igs_results):
             continue
         if parsed.scheme not in ("http", "https") or not _PDF_RE.search(parsed.path):
             continue
         text_ = spaced_title(str(item.get("title") or ""))
-        fiscal = kind.startswith("ir_material_for_fiscal_ym")
+        if require_re and (not re.search(require_re, text_) or _OUT_OF_SCOPE.search(text_)):
+            continue
         if not is_material_title(text_) and not (extra and extra.search(text_)):
             continue
         if is_english_version(text_):
@@ -257,6 +277,98 @@ def parse_eir_feed(text: str, code: str, link_re: str = "") -> list[DeckLink]:
         seen.update({doc_id, (title, pubdate)})
         out.append(DeckLink(url=url, title=title, document_id=doc_id, pubdate=pubdate))
     return out
+
+
+_IRPOCKET = re.compile(r"https://xml\.irpocket\.com/([0-9A-Z]{4})/JS/ir-[a-zA-Z0-9_-]+\.js")
+_SOFTBANK = "https://www.softbank.jp/corp/ir/documents/presentations/"
+
+
+def parse_irpocket(text: str, code: str, link_re: str = "") -> list[DeckLink]:
+    _, callback, body = text.partition("window.ir20handler(")
+    if not callback:
+        raise ValueError("missing IRpocket callback")
+    data = json.loads(body[:body.rindex(")")])
+    extra = re.compile(link_re) if link_re else None
+    links = []
+    for item in data.get("item") or []:
+        label = spaced_title(item.get("title"))
+        if not is_material_title(label) and not (extra and extra.search(label)):
+            continue
+        if "\ufffd" in label or "\ufffd" in str(item.get("link")):
+            continue
+        if item.get("icon") != "pdf" or is_english_version(label) or _OUT_OF_SCOPE.search(label):
+            continue
+        url = urljoin("https://pdf.irpocket.com/", item.get("link") or "")
+        parsed = urlparse(url)
+        if (parsed.scheme != "https" or parsed.netloc != "pdf.irpocket.com"
+                or not parsed.path.startswith(f"/C{code[:4]}/") or not _PDF_RE.search(parsed.path)):
+            continue
+        published = str(item.get("published") or "")
+        if len(published) == 10:
+            published += " 00:00:00"
+        try:
+            datetime.strptime(published, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        term = spaced_title(item.get("term_name"))
+        title = f"{term} {label}" if term and term not in label else label
+        links.append(DeckLink(url, title, document_id(code, title, url), published))
+    return links
+
+
+_XJ_FEED = re.compile(r"https://www\.xj-storage\.jp/public-list/GetList2?\.aspx\?company=([a-zA-Z0-9]+)&.+")
+_XJ_TITLE = re.compile(r"決算.*(?:説明|プレゼン|補足|概要)")
+_XJ_NOTICE = re.compile(r"案内|延期|動画|配信|掲載|中止|開催のお知らせ|英文")
+
+
+def parse_xj_feed(text: str, code: str, company: str) -> list[DeckLink]:
+    links = []
+    for item in json.loads(text.lstrip("\ufeff"))["items"]:
+        title = spaced_title(item.get("title"))
+        if not _XJ_TITLE.search(title) or _XJ_NOTICE.search(title):
+            continue
+        if _OUT_OF_SCOPE.search(title) or is_english_version(title):
+            continue
+        day = datetime.strptime(item["publishDate"][:10], "%Y/%m/%d").strftime("%Y-%m-%d 00:00:00")
+        for file in item.get("files") or []:
+            url = str(file.get("url") or "")
+            if file.get("type") != "PDF-GENERAL" or not url.startswith(f"https://contents.xj-storage.jp/xcontents/{company}/"):
+                continue
+            if _PDF_RE.search(urlparse(url).path):
+                links.append(DeckLink(url, title, document_id(code, title, url), day))
+    return links
+
+
+def softbank_links(html: str, get: Getter) -> list[DeckLink]:
+    match = re.search(r'class="js-ir-data"[^>]*data-file="(fy20\d{2})"', html)
+    if not match:
+        raise ValueError("missing SoftBank fiscal year")
+    fy = match.group(1)
+    links = []
+    for quarter in ("q4", "q3", "q2", "q1"):
+        feed = f"https://www.softbank.jp/corp/set/common/shared/json/ir/{fy}/{fy}_{quarter}.tsv"
+        try:
+            lines = get(feed).decode("utf-8-sig").splitlines()
+        except HTTPError as exc:
+            if exc.code == 404:
+                continue
+            raise
+        columns = next((i for i, line in enumerate(lines) if line.startswith("fiscal_Year\t")), None)
+        if columns is None:
+            raise ValueError(f"missing SoftBank TSV header: {feed}")
+        for line in lines[columns + 1:]:
+            row = dict(zip(lines[columns].split("\t"), line.split("\t")))
+            if row.get("fiscal_Year") != fy[2:] or row.get("quarter") != quarter:
+                continue
+            day = row["result_date"]
+            path = f"/corp/set/data/ir/documents/presentations/{fy}/results/pdf/sbkk_earnings_presentation_{day}.pdf"
+            url = urljoin(_SOFTBANK, row["result_pdf4"])
+            if url.split("?", 1)[0] != f"https://www.softbank.jp{path}":
+                continue
+            date = datetime.strptime(day, "%Y%m%d").strftime("%Y-%m-%d 00:00:00")
+            title = spaced_title(row["result_title"]) + " プレゼンテーション資料"
+            links.append(DeckLink(url, title, document_id("94340", title, url), date))
+    return links
 
 
 def year_hint(title: str, url: str) -> int | None:
@@ -367,6 +479,10 @@ def load_registry(path: Path) -> list[Issuer]:
         raw_urls = item.get("index_url")
         index_urls = tuple(str(u).strip() for u in (raw_urls if isinstance(raw_urls, list) else [raw_urls or ""]))
         link_re = str(item.get("link_re") or "")
+        require_re = str(item.get("require_re") or "")
+        url_host = str(item.get("eir_url_host") or "")
+        if url_host and not re.fullmatch(r"[a-z0-9.-]+", url_host):
+            raise ValueError(f"{path}: {code} bad eir_url_host")
         ignore_cover = item.get("ignore_cover", False)
         if not isinstance(ignore_cover, bool):
             raise ValueError(f"{path}: {code} ignore_cover must be true or false")
@@ -378,10 +494,14 @@ def load_registry(path: Path) -> list[Issuer]:
             raise ValueError(f"{path}: duplicate code {code}")
         try:
             re.compile(link_re)
+            re.compile(require_re)
         except re.error as exc:
             raise ValueError(f"{path}: {code} bad link_re: {exc}") from None
         seen.add(code)
-        out.append(Issuer(code=code, name=name, index_urls=index_urls, link_re=link_re, ignore_cover=ignore_cover))
+        if require_re and any(_IRPOCKET.fullmatch(u) or _XJ_FEED.fullmatch(u) or u == _SOFTBANK for u in index_urls):
+            raise ValueError(f"{path}: {code} require_re needs HTML or eir")
+        out.append(Issuer(code=code, name=name, index_urls=index_urls, link_re=link_re,
+                          ignore_cover=ignore_cover, require_re=require_re, eir_url_host=url_host))
     return out
 
 
@@ -584,10 +704,21 @@ def fetch_issuer(
     listed: set[str] = set()
     for page_url in issuer.index_urls:
         if is_eir_feed(page_url):
-            found = parse_eir_feed(get(page_url).decode("utf-8", "replace"), code5, issuer.link_re)
+            found = parse_eir_feed(get(page_url).decode("utf-8", "replace"), code5, issuer.link_re,
+                                   url_host=issuer.eir_url_host, require_re=issuer.require_re)
+        elif feed := _IRPOCKET.fullmatch(page_url):
+            if feed[1] != code5[:4]:
+                raise ValueError(f"IRpocket issuer mismatch: {page_url}")
+            found = parse_irpocket(get(page_url).decode("utf-8-sig", "replace"), code5, issuer.link_re)
+        elif feed := _XJ_FEED.fullmatch(page_url):
+            found = parse_xj_feed(get(page_url).decode("utf-8"), code5, feed[1])
+        elif page_url == _SOFTBANK:
+            if code5 != "94340":
+                raise ValueError("SoftBank issuer mismatch")
+            found = softbank_links(fetch_index(page_url, get_page)[0], get)
         else:
             html, index_url = fetch_index(page_url, get_page)
-            found = parse_deck_links(html, index_url, code5, issuer.link_re)
+            found = parse_deck_links(html, index_url, code5, issuer.link_re, issuer.require_re)
         for link in found:
             if link.document_id not in listed:
                 listed.add(link.document_id)
