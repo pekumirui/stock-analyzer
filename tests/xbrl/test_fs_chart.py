@@ -50,6 +50,12 @@ def test_pl_quarter_of_a_shortened_year_is_the_year_minus_its_last_quarter():
     assert out["quarter"]["net_sales"] == [None, None, 10856 * M, 10150 * M, 10443 * M]
 
 
+def test_pl_quarter_of_an_eight_month_year_is_blank_because_the_rest_is_two_months():
+    run = [col("2025-06-30", "Q1", {"NetSales": 100}), col("2025-09-30", "Q2", {"NetSales": 200}),
+           col("2025-11-30", "FY", {"NetSales": 270})]
+    assert chart_series(run, run, "PL", {})["quarter"]["net_sales"] == [100 * M, 100 * M, None]
+
+
 def test_pl_quarter_of_a_full_year_skips_a_missing_third_quarter():
     run = [col("2025-09-30", "Q2", {"NetSales": 250}), col("2026-03-31", "FY", {"NetSales": 500})]
     assert chart_series(run, run, "PL", {})["quarter"]["net_sales"] == [None, None]
