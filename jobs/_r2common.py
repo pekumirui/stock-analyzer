@@ -17,7 +17,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import TypeVar
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -468,7 +468,7 @@ def ssl_context_with_aia(
             if urlparse(uri).scheme.lower() not in ("http", "https"):
                 continue
             try:
-                req = Request(uri, headers={"User-Agent": ua, "Accept": "*/*"})
+                req = Request(ascii_request_url(uri), headers={"User-Agent": ua, "Accept": "*/*"})
                 with urlopen(req, timeout=timeout) as resp:  # nosec B310
                     blob = resp.read(_AIA_MAX_CERT + 1)
                 if not blob or len(blob) > _AIA_MAX_CERT:
@@ -542,6 +542,92 @@ def backoff_delay(
     return base * (0.75 + 0.5 * roll)
 
 
+_HEX = frozenset("0123456789ABCDEFabcdef")
+
+
+def _needs_iri_encoding(text: str) -> bool:
+    return any(ord(ch) > 127 or ord(ch) <= 32 or ord(ch) == 127 for ch in text)
+
+
+def _pct_encode_iri(text: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if (
+            text[i] == "%"
+            and i + 2 < n
+            and text[i + 1] in _HEX
+            and text[i + 2] in _HEX
+        ):
+            out.append(text[i:i + 3])
+            i += 3
+            continue
+        if 32 < ord(text[i]) < 127:
+            out.append(text[i])
+            i += 1
+            continue
+        j = i + 1
+        while j < n and text[j] != "%" and not 32 < ord(text[j]) < 127:
+            j += 1
+        out.append(quote(text[i:j], safe=""))
+        i = j
+    return "".join(out)
+
+
+def _idna_host(host: str) -> str:
+    if not host or not _needs_iri_encoding(host):
+        return host
+    if host.isascii():
+        return _pct_encode_iri(host)
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return _pct_encode_iri(host)
+
+
+def _ascii_hostport(hostport: str) -> str:
+    if hostport.startswith("["):
+        end = hostport.find("]")
+        if end != -1:
+            rest = hostport[end + 1:]
+            if rest == "" or (rest.startswith(":") and rest[1:].isdigit()):
+                return _pct_encode_iri(hostport[: end + 1]) + rest
+    host, sep, port = hostport.rpartition(":")
+    if sep and port.isdigit():
+        return _idna_host(host) + ":" + port
+    return _idna_host(hostport)
+
+
+def _ascii_netloc(netloc: str) -> str:
+    userinfo, sep, hostport = netloc.rpartition("@")
+    if not sep:
+        return _ascii_hostport(netloc)
+    return _pct_encode_iri(userinfo) + "@" + _ascii_hostport(hostport)
+
+
+def ascii_request_url(url: str) -> str:
+    if not _needs_iri_encoding(url):
+        return url
+    url = url.replace("\t", "%09").replace("\r", "%0D").replace("\n", "%0A")
+    if not _needs_iri_encoding(url):
+        return url
+    parts = urlsplit(url)
+    return urlunsplit((
+        parts.scheme,
+        _ascii_netloc(parts.netloc),
+        _pct_encode_iri(parts.path),
+        _pct_encode_iri(parts.query),
+        _pct_encode_iri(parts.fragment),
+    ))
+
+
+def _landed_url(original: str, wire: str, final: str) -> str:
+    if final == wire:
+        return original
+    return final
+
+
 def _http_final_url(resp: object, requested: str) -> str:
     geturl = getattr(resp, "geturl", None)
     if not callable(geturl):
@@ -570,16 +656,17 @@ def http_get_result(
     scheme = urlparse(url).scheme.lower()
     if scheme not in ("http", "https"):
         raise ValueError(f"unsupported URL scheme: {scheme or 'missing'}")
+    wire = ascii_request_url(url)
     last: Exception | None = None
     aia_tried = False
     for ua in (primary, BROWSER_UA):
-        req = Request(url, headers={"User-Agent": ua, "Accept": "*/*"})
+        req = Request(wire, headers={"User-Agent": ua, "Accept": "*/*"})
         http_tries = 0
         net_tries = 0
         while True:
             try:
                 with urlopen(req, timeout=timeout) as resp:  # nosec B310
-                    return resp.read(), _http_final_url(resp, url)
+                    return resp.read(), _landed_url(url, wire, _http_final_url(resp, wire))
             except HTTPError as e:
                 last = e
                 if e.code == 403 and ua == primary:
@@ -600,7 +687,7 @@ def http_get_result(
                     if ctx is not None:
                         try:
                             with urlopen(req, timeout=timeout, context=ctx) as resp:  # nosec B310
-                                return resp.read(), _http_final_url(resp, url)
+                                return resp.read(), _landed_url(url, wire, _http_final_url(resp, wire))
                         except (HTTPError, URLError, TimeoutError, OSError) as e2:
                             last = e2
                     raise last
