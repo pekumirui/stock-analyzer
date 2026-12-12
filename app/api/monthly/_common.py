@@ -66,9 +66,9 @@ _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 _PUBLIC_GET_CACHE = "public, max-age=60"
 
 
-def forbid_proxied_monthly_write(request: Request) -> None:
+def forbid_proxied_write(request: Request) -> None:
     if request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip"):
-        raise ApiError(403, "FORBIDDEN", "月次の更新は loopback のみです。")
+        raise ApiError(403, "FORBIDDEN", "書き込みは loopback のみです。")
 
 
 def _public_get_cache(response: Response) -> None:

@@ -121,6 +121,14 @@
 | `holdings` | [Holding](#holding) の配列 |  |  |
 | `activity` | [HoldingMove](#holdingmove) の配列 |  |  |
 
+### GET /api/models
+
+応答: [ModelList](#modellist)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `models` | [ModelListItem](#modellistitem) の配列 |  |  |
+
 ### GET /api/pts
 
 応答: [Pts](#pts)
@@ -277,6 +285,53 @@
 | `code` | string |  |  |
 | `large_holders` | [StockLargeHolder](#stocklargeholder) の配列 |  |  |
 | `treasury` | [StockTreasury](#stocktreasury) | ○ |  |
+
+### GET /api/stock/{code}/model
+
+応答: [ModelGet](#modelget)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `revision` | integer |  |  |
+| `saved_at` | string |  |  |
+| `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
+| `doc` | オブジェクト |  |  |
+| `plan` | オブジェクト | ○ |  |
+| `values` | オブジェクト | ○ |  |
+| `issues` | [ModelIssue](#modelissue) の配列 |  |  |
+
+### PATCH /api/stock/{code}/model
+
+応答: [ModelSaved](#modelsaved)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `revision` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `issues` | [ModelIssue](#modelissue) の配列 |  |  |
+| `summary` | [ModelSummary](#modelsummary) |  |  |
+| `changes` | [ModelChanges](#modelchanges) | ○ | ○ |
+
+### PUT /api/stock/{code}/model
+
+応答: [ModelSaved](#modelsaved)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `revision` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `issues` | [ModelIssue](#modelissue) の配列 |  |  |
+| `summary` | [ModelSummary](#modelsummary) |  |  |
+| `changes` | [ModelChanges](#modelchanges) | ○ | ○ |
 
 ### GET /api/stock/{code}/overview
 
@@ -1140,6 +1195,103 @@
 | `unit` | string |  |  |
 | `sources` | string の配列 |  |  |
 | `points` | [string, number, integer] の配列 |  |  |
+
+### ModelChanges
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `replaced` | string の配列 |  |  |
+| `added` | string の配列 |  |  |
+| `deleted` | string の配列 |  |  |
+| `set` | string の配列 |  |  |
+
+### ModelCheckRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rowId` | string |  |  |
+| `max_abs` | number | ○ |  |
+| `periodId` | string | ○ |  |
+
+### ModelGet
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `revision` | integer |  |  |
+| `saved_at` | string |  |  |
+| `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
+| `doc` | オブジェクト |  |  |
+| `plan` | オブジェクト | ○ |  |
+| `values` | オブジェクト | ○ |  |
+| `issues` | [ModelIssue](#modelissue) の配列 |  |  |
+
+### ModelIssue
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `level` | `error` / `warning` |  |  |
+| `code` | string |  |  |
+| `message` | string |  |  |
+| `rowId` | string | ○ | ○ |
+| `periodId` | string | ○ | ○ |
+| `scenarioId` | string | ○ | ○ |
+
+### ModelKpi
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `label` | string |  |  |
+| `rowId` | string |  |  |
+| `periodId` | string | ○ |  |
+| `value` | number | ○ |  |
+
+### ModelList
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `models` | [ModelListItem](#modellistitem) の配列 |  |  |
+
+### ModelListItem
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `as_of_date` | string | ○ |  |
+| `revision` | integer |  |  |
+| `saved_at` | string |  |  |
+
+### ModelRevision
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `revision` | integer |  |  |
+| `saved_at` | string |  |  |
+
+### ModelSaved
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `revision` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `issues` | [ModelIssue](#modelissue) の配列 |  |  |
+| `summary` | [ModelSummary](#modelsummary) |  |  |
+| `changes` | [ModelChanges](#modelchanges) | ○ | ○ |
+
+### ModelSummary
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rows` | integer |  |  |
+| `periods` | integer |  |  |
+| `scenarios` | integer |  |  |
+| `kpis` | [ModelKpi](#modelkpi) の配列 |  |  |
+| `checks` | [ModelCheckRow](#modelcheckrow) の配列 |  |  |
 
 ### MonthlyDoc
 

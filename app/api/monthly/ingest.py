@@ -16,7 +16,7 @@ from ..shape import Shape
 from ._common import (
     ApiError, _canonical_element, _ensure_element, _ingest_error, _parse_code, _parse_dry_run,
     _parse_ingest_rows, _parse_month, _parse_months, _parse_only_months, _require_object,
-    _require_stock, _touch_monthly_issuer, _upsert_value, _year_alias, forbid_proxied_monthly_write,
+    _require_stock, _touch_monthly_issuer, _upsert_value, _year_alias, forbid_proxied_write,
 )
 
 router = APIRouter()
@@ -102,7 +102,7 @@ def _parse_exclude_cells(raw: Any, code: str, as_of: date) -> frozenset[tuple[in
 @router.post("/tables/{code}/ingest", response_model=MonthlyIngestResult, response_model_exclude_unset=True)
 def ingest_monthly(code: str, payload: dict | None = Body(None),
                    db: Session = Depends(get_session),
-                   _: None = Depends(forbid_proxied_monthly_write)):
+                   _: None = Depends(forbid_proxied_write)):
     code = _parse_code(code)
     body = _require_object(payload)
     _require_stock(db, code)

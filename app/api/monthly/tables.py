@@ -22,7 +22,7 @@ from . import _common
 from ._common import (
     _DEFAULT_INDUSTRY, _element_unit, _get_table, _latest_yoy_by_kind, _new_flags, _parse_as_of,
     _parse_code, _parse_industry, _parse_year, _public_get_cache, _require_any_monthly_table,
-    _require_object, _require_stock, _table_not_found, forbid_proxied_monthly_write,
+    _require_object, _require_stock, _table_not_found, forbid_proxied_write,
 )
 
 router = APIRouter()
@@ -107,7 +107,7 @@ class MonthlyTableYears(Shape):
 @router.put("/tables/{code}/industry", response_model=MonthlyIndustry, response_model_exclude_unset=True)
 def put_industry(code: str, payload: dict | None = Body(None),
                  db: Session = Depends(get_session),
-                 _: None = Depends(forbid_proxied_monthly_write)):
+                 _: None = Depends(forbid_proxied_write)):
     code = _parse_code(code)
     industry = _parse_industry(_require_object(payload).get("industry"))
     _require_stock(db, code)

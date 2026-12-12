@@ -5,7 +5,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## 公開範囲
 
 - 認証なしで公開するのは月次の読み取り（`GET /api/v1/tables`・`/{code}`・`/{code}/{year}`）だけである（テストは `tests/ops/test_nginx_public.py`・`tests/monthly/test_public_monthly.py`）。
-- 月次の書き込みは、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403` で断る（`forbid_proxied_monthly_write`）。
+- 月次の書き込みは、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403` で断る（`forbid_proxied_write`）。
 - 残りの `/api/*` は、本番では Cloudflare Access の背後に置く。
 
 ## 決算速報

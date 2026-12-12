@@ -7,7 +7,7 @@ from ...db import get_session, run_sqlite_write
 from ...models import MonthlyPublication
 from ...monthly.publications import NoMonthValues, PublicationError, assign
 from ..shape import Shape, one_of
-from ._common import ApiError, _parse_code, _parse_year, _require_object, forbid_proxied_monthly_write, publication_from_body
+from ._common import ApiError, _parse_code, _parse_year, _require_object, forbid_proxied_write, publication_from_body
 
 router = APIRouter()
 
@@ -122,7 +122,7 @@ def list_open_publications(
 @router.put("/tables/publications/{code}/{year}/{month}", response_model=MonthlyPublicationPut, response_model_exclude_unset=True)
 def put_publication(code: str, year: str, month: str, payload: dict | None = Body(None),
                     db: Session = Depends(get_session),
-                    _: None = Depends(forbid_proxied_monthly_write)):
+                    _: None = Depends(forbid_proxied_write)):
     code = _parse_code(code)
     year_i = _parse_year(year)
     if not isinstance(month, str) or not month.isdigit():

@@ -22,30 +22,32 @@ flowchart LR
   n1["app/api"]:::own
   n2["app/corpus"]:::own
   n3["app/edinet"]:::own
-  n4["app/lake"]:::own
-  n5["app/market"]:::own
-  n6["app/monthly"]:::own
-  n7["app/supply"]:::own
-  n8["app/xbrl"]:::own
-  n9["vendor"]:::own
+  n4["app/fin_model"]:::own
+  n5["app/lake"]:::own
+  n6["app/market"]:::own
+  n7["app/monthly"]:::own
+  n8["app/supply"]:::own
+  n9["app/xbrl"]:::own
+  n10["vendor"]:::own
   n0 --> n1
-  n0 --> n5
   n0 --> n6
-  n0 --> n8
-  n1 --> n5
+  n0 --> n7
+  n0 --> n9
+  n1 --> n4
   n1 --> n6
   n1 --> n7
   n1 --> n8
+  n1 --> n9
   n2 --> n3
-  n2 --> n5
-  n2 --> n8
-  n3 --> n8
+  n2 --> n6
+  n2 --> n9
   n3 --> n9
-  n4 --> n2
-  n5 --> n8
-  n8 --> n3
-  n8 --> n5
-  n8 --> n9
+  n3 --> n10
+  n5 --> n2
+  n6 --> n9
+  n9 --> n3
+  n9 --> n6
+  n9 --> n10
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -186,7 +188,7 @@ flowchart LR
 |---|---|
 | `analyzer` | `app`, `app/corpus`, `app/market` |
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
-| `app/api` | `app`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
+| `app/api` | `app`, `app/fin_model`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
 | `app/corpus` | `app`, `app/edinet`, `app/market`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
 | `app/fin_model` |  |
