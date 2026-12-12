@@ -118,7 +118,37 @@ def test_row_shape_outside_the_contract_is_a_schema_error_on_that_row(edit: Call
 def test_schema_error_names_the_row_and_the_path():
     result = _edited(lambda d: _row(d, "tax").update(unit="text"))
     assert [(i.code, i.row_id) for i in result.issues] == [("SCHEMA", "tax")]
-    assert result.issues[0].message.startswith("rows.10.unit: ")
+    assert result.issues[0].message == '行 tax の unit: jpy_m / jpy / pct / days / count / ratio のどれかで書く（書いた値 "text"）'
+
+
+def _shape_messages(edit: Callable[[dict[str, Any]], Any]) -> list[str]:
+    result = _edited(edit)
+    assert {i.code for i in result.issues} == {"SCHEMA"}
+    return [i.message for i in result.issues]
+
+
+@pytest.mark.parametrize(("edit", "message"), [
+    (lambda d: _row(d, "revenue").update(notes="x"), "行 revenue の notes: 決まっていないキーは書けない。近いキー: note"),
+    (lambda d: _row(d, "revenue").update(sector_id="pl"), "行 revenue の sector_id: 決まっていないキーは書けない。近いキー: sectionId"),
+    (lambda d: d["meta"].update(sharesOutstanding=1),
+     ("meta の sharesOutstanding: 決まっていないキーは書けない。書けるキー: code, companyName, market, fiscalYearEndMonth, "
+      "asOfDate, currentPrice, sharesIssued, treasuryShares, currency, amountUnit, sources")),
+    (lambda d: d["scenarios"][0].update(override={}), "シナリオ base の override: 決まっていないキーは書けない。近いキー: overrides"),
+    (lambda d: d.update(kpicards=[]), "文書の kpicards: 決まっていないキーは書けない。近いキー: kpiCards"),
+    (lambda d: _row(d, "tax").update(unit="jpy_mn"),
+     '行 tax の unit: jpy_m / jpy / pct / days / count / ratio のどれかで書く（書いた値 "jpy_mn"）。近いもの: jpy_m, jpy'),
+    (lambda d: _row(d, "tax").pop("label"), "行 tax の label: 要るキーが無い"),
+    (lambda d: _row(d, "revenue")["values"].update(FY25="900"), '行 revenue の values.FY25: 数値で書く（書いた値 "900"）'),
+    (lambda d: _row(d, "wacc").update(isScalar="yes"), '行 wacc の isScalar: true か false で書く（書いた値 "yes"）'),
+    (lambda d: _row(d, "rev_growth")["slider"].update(step=0), "行 rev_growth の slider.step: 0 より大きくする（書いた値 0）"),
+    (lambda d: d["periods"][0].update(type="act"), '期 FY25 の type: actual / forecast のどれかで書く（書いた値 "act"）。近いもの: actual'),
+    (lambda d: d["meta"].update(asOfDate="2026-02-31"), 'meta の asOfDate: 暦に無い日付（書いた値 "2026-02-31"）'),
+    (lambda d: d["meta"].update(fiscalYearEndMonth=1.5), "meta の fiscalYearEndMonth: 整数で書く（書いた値 1.5）"),
+    (lambda d: d["sensitivity"]["rowParam"].update(values=[]), "sensitivity.rowParam の values: 1 個以上にする（いま 0 個）"),
+    (lambda d: d["kpiCards"].__setitem__(0, 3), "文書の kpiCards[0]: オブジェクト {...} で書く（書いた値 3）"),
+])
+def test_schema_errors_are_japanese_name_the_place_by_id_and_offer_near_names(edit, message):
+    assert _shape_messages(edit) == [message]
 
 
 @pytest.mark.parametrize(("row_id", "change", "part"), [

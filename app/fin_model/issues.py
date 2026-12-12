@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import difflib
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 ERROR = "error"
@@ -46,3 +48,12 @@ def error(code: str, message: str, row_id: str | None = None, period_id: str | N
 
 def warning(code: str, message: str, row_id: str | None = None, period_id: str | None = None) -> Issue:
     return Issue(WARNING, code, message, row_id, period_id)
+
+
+def close_names(word: str, choices: Iterable[str]) -> list[str]:
+    options = sorted(set(choices))
+    lowered = word.lower()
+    near = [c for c in options if c.lower().startswith(lowered) or lowered.startswith(c.lower())]
+    near += [c for c in difflib.get_close_matches(word, options, n=3, cutoff=0.6) if c not in near]
+    near.sort(key=lambda c: -difflib.SequenceMatcher(None, lowered, c.lower()).ratio())
+    return near[:3]

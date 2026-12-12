@@ -108,7 +108,7 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
 
 | code | いつ |
 |---|---|
-| `SCHEMA` | 形が違う（無いキー、型、決まっていないキー、id の重複、並び、上限、`meta.code` と保存先の銘柄の食い違い、文書が 1,000,000 バイトを超える） |
+| `SCHEMA` | 形が違う（無いキー、型、決まっていないキー、id の重複、並び、上限、`meta.code` と保存先の銘柄の食い違い、文書が 1,000,000 バイトを超える）。場所は行 id で示し、決まっていないキーには近いキーを添える（`行 revenue の notes: 決まっていないキーは書けない。近いキー: note`） |
 | `UNKNOWN_ROW` | 数式・`kpiCards`・`charts`・`sensitivity`・シナリオが無い行を指す |
 | `UNKNOWN_PERIOD` | `values` のキー・`val`・`kpiCards`・`charts`・上書きが無い期を指す |
 | `SYNTAX` | 数式が読めない（何文字目かが出る） |

@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import json
 import math
+import re
+import types
 from collections.abc import Mapping
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic.alias_generators import to_camel
 
 from app.fin_model.formula import FUNCTIONS
-from app.fin_model.issues import SCHEMA, UNKNOWN_PERIOD, UNKNOWN_ROW, Issue, error
+from app.fin_model.issues import SCHEMA, UNKNOWN_PERIOD, UNKNOWN_ROW, Issue, close_names, error
 
 MAX_ROWS = 1000
 MAX_PERIODS = 40
@@ -50,7 +53,10 @@ class Meta(_Part):
     @field_validator("as_of_date")
     @classmethod
     def _real_date(cls, value: str) -> str:
-        date.fromisoformat(value)
+        try:
+            date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("暦に無い日付") from exc
         return value
 
 
@@ -151,7 +157,7 @@ def parse_document(raw: object) -> tuple[Document | None, list[Issue]]:
     try:
         document = Document.model_validate(raw)
     except ValidationError as exc:
-        return None, [_shape_issue(raw, item) for item in exc.errors(include_url=False, include_input=False)]
+        return None, [_shape_issue(raw, item) for item in exc.errors(include_url=False)]
     return document, _reference_issues(document)
 
 
@@ -159,16 +165,121 @@ def to_json(document: Document) -> dict[str, Any]:
     return document.model_dump(mode="json", by_alias=True, exclude_unset=True)
 
 
-def _shape_issue(raw: object, item: Mapping[str, Any]) -> Issue:
-    loc = item["loc"]
-    path = ".".join(str(part) for part in loc) or "(文書全体)"
+_ITEM_NAMES = {"rows": "行", "periods": "期", "sections": "section", "scenarios": "シナリオ", "charts": "chart"}
+_TYPE_WORDS = {
+    "string_type": "文字列で書く",
+    "float_type": "数値で書く",
+    "int_type": "整数で書く",
+    "bool_type": "true か false で書く",
+    "dict_type": "オブジェクト {...} で書く",
+    "model_type": "オブジェクト {...} で書く",
+    "list_type": "配列 [...] で書く",
+    "finite_number": "有限な数で書く",
+}
+
+
+def _shown(value: object) -> str:
+    text = json.dumps(value, ensure_ascii=False, default=str)
+    return text if len(text) <= 40 else text[:39] + "…"
+
+
+def _place(raw: object, loc: tuple[Any, ...]) -> tuple[str, str | None]:
+    parts: list[str] = []
+    owner = -1
     row_id = None
-    if len(loc) >= 2 and loc[0] == "rows" and isinstance(loc[1], int):
-        rows = raw.get("rows") if isinstance(raw, Mapping) else None
-        row = rows[loc[1]] if isinstance(rows, list) and loc[1] < len(rows) else None
-        candidate = row.get("id") if isinstance(row, Mapping) else None
-        row_id = candidate if isinstance(candidate, str) else None
-    return error(SCHEMA, f"{path}: {item['msg']}", row_id)
+    node = raw
+    for i, part in enumerate(loc):
+        item_id = node[part].get("id") if isinstance(node, list) and isinstance(part, int) and part < len(node) \
+            and isinstance(node[part], Mapping) else None
+        if isinstance(item_id, str) and i == 1 and loc[0] in _ITEM_NAMES:
+            parts[-1] = f"{_ITEM_NAMES[loc[0]]} {item_id}"
+            owner = len(parts) - 1
+            row_id = item_id if loc[0] == "rows" else None
+        elif isinstance(part, int) and parts:
+            parts[-1] += f"[{part}]"
+        else:
+            parts.append(str(part))
+        if isinstance(node, Mapping):
+            node = node.get(part)
+        elif isinstance(node, list) and isinstance(part, int) and part < len(node):
+            node = node[part]
+        else:
+            node = None
+    if owner >= 0:
+        rest = ".".join(parts[owner + 1:])
+        return (f"{parts[owner]} の {rest}" if rest else parts[owner]), row_id
+    if not parts:
+        return "文書全体", None
+    if len(parts) == 1:
+        return f"文書の {parts[0]}", None
+    return f"{'.'.join(parts[:-1])} の {parts[-1]}", None
+
+
+def _unwrap(annotation: Any) -> Any:
+    while get_origin(annotation) in (Union, types.UnionType):
+        options = [arg for arg in get_args(annotation) if arg is not type(None)]
+        if len(options) != 1:
+            return None
+        annotation = options[0]
+    return annotation
+
+
+def _keys_at(loc: tuple[Any, ...]) -> list[str]:
+    current: Any = Document
+    for part in loc:
+        current = _unwrap(current)
+        if isinstance(current, type) and issubclass(current, BaseModel):
+            field = next((f for f in current.model_fields.values() if f.alias == part), None)
+            current = None if field is None else field.annotation
+        elif get_origin(current) in (list, dict):
+            current = get_args(current)[-1]
+        else:
+            return []
+    current = _unwrap(current)
+    if isinstance(current, type) and issubclass(current, BaseModel):
+        return [field.alias or name for name, field in current.model_fields.items()]
+    return []
+
+
+def _shape_message(item: Mapping[str, Any]) -> str:
+    kind = item["type"]
+    ctx = item.get("ctx") or {}
+    given = item.get("input")
+    loc = tuple(item["loc"])
+    if kind == "extra_forbidden":
+        allowed = _keys_at(loc[:-1])
+        near = close_names(str(loc[-1]), allowed)
+        hint = f"近いキー: {', '.join(near)}" if near else f"書けるキー: {', '.join(allowed)}"
+        return f"決まっていないキーは書けない。{hint}"
+    if kind == "missing":
+        return "要るキーが無い"
+    if kind == "literal_error":
+        options = re.findall(r"'([^']*)'", str(ctx.get("expected", "")))
+        near = close_names(str(given), options) if isinstance(given, str) else []
+        hint = f"。近いもの: {', '.join(near)}" if near else ""
+        return f"{' / '.join(options)} のどれかで書く（書いた値 {_shown(given)}）{hint}"
+    if kind in _TYPE_WORDS:
+        return f"{_TYPE_WORDS[kind]}（書いた値 {_shown(given)}）"
+    if kind == "string_pattern_mismatch":
+        return f"形 {ctx.get('pattern')} に合わない（書いた値 {_shown(given)}）"
+    if kind in ("greater_than", "greater_than_equal", "less_than", "less_than_equal"):
+        bound = next(ctx[key] for key in ("gt", "ge", "lt", "le") if key in ctx)
+        word = {"greater_than": "より大きく", "greater_than_equal": "以上に", "less_than": "より小さく", "less_than_equal": "以下に"}[kind]
+        return f"{bound:g} {word}する（書いた値 {_shown(given)}）"
+    if kind in ("too_short", "too_long"):
+        bound = ctx.get("min_length") if kind == "too_short" else ctx.get("max_length")
+        return f"{bound} 個{'以上' if kind == 'too_short' else 'まで'}にする（いま {ctx.get('actual_length')} 個）"
+    if kind in ("string_too_short", "string_too_long"):
+        bound = ctx.get("min_length") if kind == "string_too_short" else ctx.get("max_length")
+        return f"{bound} 字{'以上' if kind == 'string_too_short' else 'まで'}にする"
+    if kind == "value_error":
+        return f"{ctx.get('error')}（書いた値 {_shown(given)}）"
+    return f"{item['msg']}（{kind}）"
+
+
+def _shape_issue(raw: object, item: Mapping[str, Any]) -> Issue:
+    place, row_id = _place(raw, tuple(item["loc"]))
+    return error(SCHEMA, f"{place}: {_shape_message(item)}", row_id)
 
 
 def finite_number(value: object) -> float | None:
