@@ -1,0 +1,2077 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "code": "6920",
+    "companyName": "レーザーテック株式会社",
+    "market": "東証プライム",
+    "fiscalYearEndMonth": 6,
+    "asOfDate": "2026-12-11",
+    "currentPrice": 36360.0,
+    "sharesIssued": 94286400.0,
+    "treasuryShares": 4579785.0,
+    "currency": "JPY",
+    "amountUnit": "million",
+    "sources": [
+      {
+        "title": "決算短信・説明会資料・KabuKPI（Excel「前提条件」の基準日 2026年12月11日）",
+        "date": "2026-12-11"
+      },
+      {
+        "title": "KabuKPI 株価データ（2026/12/11 終値 36,360円）",
+        "date": "2026-12-11"
+      },
+      {
+        "title": "FY27.6 1Q 決算短信（2026年9月末の発行済株式数・自己株式数・現金及び預金・有利子負債）",
+        "date": "2026-09-30"
+      },
+      {
+        "title": "FY27.6 会社計画（売上高 2,900億円・営業利益 1,250億円・純利益 900億円）と通期受注高見通し 4,000〜5,000億円",
+        "date": "2026-12-11"
+      }
+    ]
+  },
+  "periods": [
+    {
+      "id": "FY22",
+      "label": "FY22.6",
+      "type": "actual"
+    },
+    {
+      "id": "FY23",
+      "label": "FY23.6",
+      "type": "actual"
+    },
+    {
+      "id": "FY24",
+      "label": "FY24.6",
+      "type": "actual"
+    },
+    {
+      "id": "FY25",
+      "label": "FY25.6",
+      "type": "actual"
+    },
+    {
+      "id": "FY26",
+      "label": "FY26.6",
+      "type": "actual"
+    },
+    {
+      "id": "FY27E",
+      "label": "FY27.6E",
+      "type": "forecast",
+      "isGuidance": true
+    },
+    {
+      "id": "FY28E",
+      "label": "FY28.6E",
+      "type": "forecast"
+    },
+    {
+      "id": "FY29E",
+      "label": "FY29.6E",
+      "type": "forecast"
+    },
+    {
+      "id": "FY30E",
+      "label": "FY30.6E",
+      "type": "forecast"
+    },
+    {
+      "id": "FY31E",
+      "label": "FY31.6E",
+      "type": "forecast"
+    }
+  ],
+  "sections": [
+    {
+      "id": "company",
+      "label": "企業・株式情報",
+      "tab": "drivers",
+      "order": 1
+    },
+    {
+      "id": "assumptions",
+      "label": "財務諸表予測パラメータ（FY27.6E〜FY31.6E）",
+      "tab": "drivers",
+      "order": 2
+    },
+    {
+      "id": "orders",
+      "label": "受注高・受注残高・製品別（四半期推移シート）",
+      "tab": "drivers",
+      "order": 3
+    },
+    {
+      "id": "capital_cost",
+      "label": "資本コスト（CAPM / WACC）と DCF パラメータ",
+      "tab": "drivers",
+      "order": 4
+    },
+    {
+      "id": "pl",
+      "label": "損益計算書（PL）",
+      "tab": "statements",
+      "order": 5
+    },
+    {
+      "id": "bs",
+      "label": "貸借対照表（BS）",
+      "tab": "statements",
+      "order": 6
+    },
+    {
+      "id": "cf",
+      "label": "キャッシュ・フロー計算書（CF）",
+      "tab": "statements",
+      "order": 7
+    },
+    {
+      "id": "metrics",
+      "label": "主要財務指標 & KPI",
+      "tab": "statements",
+      "order": 8
+    },
+    {
+      "id": "ufcf",
+      "label": "アンレバード FCF（UFCF）と現在価値",
+      "tab": "dcf",
+      "order": 9
+    },
+    {
+      "id": "valuation",
+      "label": "DCF バリュエーション（企業価値・株主価値・理論株価）",
+      "tab": "dcf",
+      "order": 10
+    },
+    {
+      "id": "summary",
+      "label": "市場バリュエーション指標",
+      "tab": "summary",
+      "order": 11
+    }
+  ],
+  "rows": [
+    {
+      "id": "current_price",
+      "label": "株価 (2026/12/11終値)",
+      "sectionId": "company",
+      "kind": "input",
+      "unit": "jpy",
+      "isScalar": true,
+      "scalarValue": 36360.0,
+      "note": "KabuKPIデータ"
+    },
+    {
+      "id": "shares_issued",
+      "label": "期末発行済株式数",
+      "sectionId": "company",
+      "kind": "input",
+      "unit": "count",
+      "isScalar": true,
+      "scalarValue": 94286400.0,
+      "note": "FY27.6 1Q末時点短信"
+    },
+    {
+      "id": "treasury_shares",
+      "label": "期末自己株式数",
+      "sectionId": "company",
+      "kind": "input",
+      "unit": "count",
+      "isScalar": true,
+      "scalarValue": 4579785.0,
+      "note": "FY27.6 1Q末時点短信"
+    },
+    {
+      "id": "shares_outstanding",
+      "label": "実質発行済株式数 (自己株控除後)",
+      "sectionId": "company",
+      "kind": "formula",
+      "unit": "count",
+      "isScalar": true,
+      "formula": "shares_issued - treasury_shares"
+    },
+    {
+      "id": "shares_forecast",
+      "label": "予想期使用株式数",
+      "sectionId": "company",
+      "kind": "formula",
+      "unit": "count",
+      "isScalar": true,
+      "formula": "shares_outstanding",
+      "note": "1株当たり指標算出用（89,706,615株）"
+    },
+    {
+      "id": "market_cap",
+      "label": "時価総額 (発行済ベース)",
+      "sectionId": "company",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "round(current_price * shares_issued / 1000000, 0)",
+      "note": "約3.43兆円 (KabuKPI: 3,428,300百万円)"
+    },
+    {
+      "id": "rev_growth",
+      "label": "売上高成長率",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.2582163698288391,
+        "FY28E": 0.18,
+        "FY29E": 0.12,
+        "FY30E": 0.08,
+        "FY31E": 0.06
+      },
+      "slider": {
+        "min": -0.2,
+        "max": 0.5,
+        "step": 0.01,
+        "featured": true
+      },
+      "note": "FY27会社計画2,900億円整合(+25.8%)、以降EUV・High-NA需要拡大（FY27.6E は Excel の式 =(290000/230485)-1 の値）"
+    },
+    {
+      "id": "gross_margin",
+      "label": "売上総利益率",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.555,
+        "FY28E": 0.58,
+        "FY29E": 0.585,
+        "FY30E": 0.585,
+        "FY31E": 0.585
+      },
+      "slider": {
+        "min": 0.45,
+        "max": 0.65,
+        "step": 0.005,
+        "featured": true
+      },
+      "note": "FY27はMATRICS改善一過性影響で低下、以降製品ミックス改善"
+    },
+    {
+      "id": "sga_ratio",
+      "label": "販管費率 (対売上高)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.12396551724137939,
+        "FY28E": 0.12,
+        "FY29E": 0.115,
+        "FY30E": 0.115,
+        "FY31E": 0.115
+      },
+      "slider": {
+        "min": 0.08,
+        "max": 0.2,
+        "step": 0.005,
+        "featured": true
+      },
+      "note": "FY27会社計画営利1,250億円(43.1%)整合、研究開発費200億円超（FY27.6E は Excel の式 =(0.555-(125000/290000)) の値）"
+    },
+    {
+      "id": "non_operating_plan",
+      "label": "営業外損益 (百万円)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY27E": 0.0,
+        "FY28E": 0.0,
+        "FY29E": 0.0,
+        "FY30E": 0.0,
+        "FY31E": 0.0
+      },
+      "note": "為替影響中立前提"
+    },
+    {
+      "id": "extraordinary_plan",
+      "label": "特別損益 (百万円)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY27E": 0.0,
+        "FY28E": 0.0,
+        "FY29E": 0.0,
+        "FY30E": 0.0,
+        "FY31E": 0.0
+      },
+      "note": "過去実績も0百万円、保守的にゼロ想定"
+    },
+    {
+      "id": "tax_rate",
+      "label": "実効税率",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.28,
+        "FY28E": 0.28,
+        "FY29E": 0.28,
+        "FY30E": 0.28,
+        "FY31E": 0.28
+      },
+      "slider": {
+        "min": 0.2,
+        "max": 0.35,
+        "step": 0.005
+      },
+      "note": "標準実効税率（過去実績約26%〜29%水準）"
+    },
+    {
+      "id": "dso",
+      "label": "売上債権回転日数 (DSO)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "days",
+      "values": {
+        "FY27E": 38.0,
+        "FY28E": 38.0,
+        "FY29E": 38.0,
+        "FY30E": 38.0,
+        "FY31E": 38.0
+      },
+      "slider": {
+        "min": 20,
+        "max": 90,
+        "step": 1
+      },
+      "note": "過去実績平均（約38日）=売上高×DSO/365"
+    },
+    {
+      "id": "dio",
+      "label": "棚卸資産回転日数 (DIO)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "days",
+      "values": {
+        "FY27E": 520.0,
+        "FY28E": 480.0,
+        "FY29E": 450.0,
+        "FY30E": 430.0,
+        "FY31E": 420.0
+      },
+      "slider": {
+        "min": 300,
+        "max": 600,
+        "step": 10,
+        "featured": true
+      },
+      "note": "長納期製品の生産効率化に伴い緩やかに改善（=売上原価×DIO/365）"
+    },
+    {
+      "id": "dpo",
+      "label": "仕入債務回転日数 (DPO)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "days",
+      "values": {
+        "FY27E": 45.0,
+        "FY28E": 45.0,
+        "FY29E": 45.0,
+        "FY30E": 45.0,
+        "FY31E": 45.0
+      },
+      "slider": {
+        "min": 20,
+        "max": 90,
+        "step": 1
+      },
+      "note": "過去実績平均（約45日）=売上原価×DPO/365"
+    },
+    {
+      "id": "contract_liability_ratio",
+      "label": "契約負債・前受金比率 (対売上高)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.25,
+        "FY28E": 0.22,
+        "FY29E": 0.22,
+        "FY30E": 0.22,
+        "FY31E": 0.22
+      },
+      "slider": {
+        "min": 0.1,
+        "max": 0.4,
+        "step": 0.01
+      },
+      "note": "FY27.6 1Q末870億円急増を反映、以降大型受注安定"
+    },
+    {
+      "id": "capex_ratio",
+      "label": "設備投資比率 (CapEx / 対売上高)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.015,
+        "FY28E": 0.015,
+        "FY29E": 0.015,
+        "FY30E": 0.015,
+        "FY31E": 0.015
+      },
+      "slider": {
+        "min": 0.005,
+        "max": 0.05,
+        "step": 0.0025
+      },
+      "note": "ファブレス体制のため低位推移（1.0%〜1.5%）"
+    },
+    {
+      "id": "da_rate",
+      "label": "減価償却率 (対期首有形固定資産)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.16,
+        "FY28E": 0.16,
+        "FY29E": 0.16,
+        "FY30E": 0.16,
+        "FY31E": 0.16
+      },
+      "slider": {
+        "min": 0.1,
+        "max": 0.25,
+        "step": 0.005
+      },
+      "note": "過去償却実績（約15%〜17%）に基づく定率モデル"
+    },
+    {
+      "id": "payout_ratio",
+      "label": "配当性向",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "pct",
+      "values": {
+        "FY27E": 0.35,
+        "FY28E": 0.35,
+        "FY29E": 0.35,
+        "FY30E": 0.35,
+        "FY31E": 0.35
+      },
+      "slider": {
+        "min": 0.2,
+        "max": 0.6,
+        "step": 0.01
+      },
+      "note": "会社基本方針（配当性向35%以上）"
+    },
+    {
+      "id": "buyback_plan",
+      "label": "自己株式取得額 (百万円)",
+      "sectionId": "assumptions",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY27E": 0.0,
+        "FY28E": 0.0,
+        "FY29E": 0.0,
+        "FY30E": 0.0,
+        "FY31E": 0.0
+      },
+      "note": "保守的に予想期間はゼロ想定"
+    },
+    {
+      "id": "orders_total",
+      "label": "年間受注高",
+      "sectionId": "orders",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY26": 237500.0
+      },
+      "note": "業界サイクル踊り場でも高水準受注を維持"
+    },
+    {
+      "id": "orders_actis",
+      "label": "受注高: ACTIS",
+      "sectionId": "orders",
+      "parentId": "orders_total",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY26": 62000.0
+      },
+      "note": "先端ファウンドリ向けリピート及び次世代露光対応"
+    },
+    {
+      "id": "orders_matrics",
+      "label": "受注高: MATRICS",
+      "sectionId": "orders",
+      "parentId": "orders_total",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY26": 77200.0
+      },
+      "note": "High-NA EUV対応先端フォトマスク検査需要が急伸"
+    },
+    {
+      "id": "backlog_end",
+      "label": "期末受注残高",
+      "sectionId": "orders",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY25": 315900.0,
+        "FY26": 322900.0
+      },
+      "note": "受注が売上を上回り、過去最高バックログを更新"
+    },
+    {
+      "id": "sales_actis",
+      "label": "製品別売上: ACTIS",
+      "sectionId": "orders",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY26": 70500.0
+      },
+      "note": "EUVマスク検査装置 ACTIS A150/A200 主力出荷"
+    },
+    {
+      "id": "sales_matrics",
+      "label": "製品別売上: MATRICS",
+      "sectionId": "orders",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY26": 51200.0
+      },
+      "note": "マスクブランクス・フォトマスク欠陥検査装置 MATRICS X800シリーズ等"
+    },
+    {
+      "id": "risk_free_rate",
+      "label": "リスクフリーレート (Rf)",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "pct",
+      "isScalar": true,
+      "scalarValue": 0.012,
+      "note": "新発10年物日本国債利回り水準 (1.20%)"
+    },
+    {
+      "id": "equity_risk_premium",
+      "label": "マーケットリスクプレミアム (ERP)",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "pct",
+      "isScalar": true,
+      "scalarValue": 0.055,
+      "note": "日本株式市場長期インプライド・プレミアム (5.50%)"
+    },
+    {
+      "id": "beta",
+      "label": "株式ベータ (β)",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "ratio",
+      "isScalar": true,
+      "scalarValue": 1.4,
+      "note": "直近2年週次ベータ（半導体関連のハイベータ特性）"
+    },
+    {
+      "id": "cost_of_equity",
+      "label": "株主資本コスト (Ke)",
+      "sectionId": "capital_cost",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "risk_free_rate + beta * equity_risk_premium",
+      "note": "CAPM公式: Rf + β × ERP (= 8.90%)"
+    },
+    {
+      "id": "debt_weight",
+      "label": "負債比率 (D / (D+E))",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "pct",
+      "isScalar": true,
+      "scalarValue": 0.0,
+      "note": "実質無借金経営（有利子負債ゼロ）"
+    },
+    {
+      "id": "equity_weight",
+      "label": "株主資本比率 (E / (D+E))",
+      "sectionId": "capital_cost",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "1 - debt_weight",
+      "note": "自己資本100%資本構成（無借金経営）"
+    },
+    {
+      "id": "cost_of_debt",
+      "label": "税引後負債コスト (Kd)",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "pct",
+      "isScalar": true,
+      "scalarValue": 0.0,
+      "note": "有利子負債ゼロのため適用外"
+    },
+    {
+      "id": "wacc_capm",
+      "label": "加重平均資本コスト (WACC)",
+      "sectionId": "capital_cost",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "equity_weight * cost_of_equity + debt_weight * cost_of_debt",
+      "note": "Ke × E/(D+E) + Kd × D/(D+E) (= 8.90%)"
+    },
+    {
+      "id": "wacc",
+      "label": "割引率 (WACC)",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "pct",
+      "isScalar": true,
+      "scalarValue": 0.089,
+      "slider": {
+        "min": 0.06,
+        "max": 0.12,
+        "step": 0.001,
+        "featured": true
+      },
+      "note": "上記WACC算出表より連動 (8.90%)。Excel では =B42（wacc_capm）。感度分析とスライダーの軸にするため値で持つ"
+    },
+    {
+      "id": "terminal_growth",
+      "label": "永久成長率 (g)",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "pct",
+      "isScalar": true,
+      "scalarValue": 0.025,
+      "slider": {
+        "min": 0.0,
+        "max": 0.04,
+        "step": 0.0025,
+        "featured": true
+      },
+      "note": "先端半導体微細化・EUV市場の中長期成長率 (2.50%)"
+    },
+    {
+      "id": "exit_multiple",
+      "label": "ターミナルEV/EBITDA倍率 (参考)",
+      "sectionId": "capital_cost",
+      "kind": "input",
+      "unit": "ratio",
+      "isScalar": true,
+      "scalarValue": 16.0,
+      "slider": {
+        "min": 8,
+        "max": 30,
+        "step": 0.5
+      },
+      "note": "競合・半導体製造装置グローバル平均 (16.0x)"
+    },
+    {
+      "id": "revenue",
+      "label": "売上高",
+      "sectionId": "pl",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 90379.0,
+        "FY23": 152832.0,
+        "FY24": 213506.0,
+        "FY25": 251477.0,
+        "FY26": 230485.0
+      },
+      "formula": "round(prev(revenue) * (1 + rev_growth), 0)"
+    },
+    {
+      "id": "cogs",
+      "label": "売上原価",
+      "sectionId": "pl",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 42591.0,
+        "FY23": 68817.0,
+        "FY24": 106026.0,
+        "FY25": 103220.0,
+        "FY26": 94005.0
+      },
+      "formula": "revenue - gross_profit"
+    },
+    {
+      "id": "gross_profit",
+      "label": "売上総利益",
+      "sectionId": "pl",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 47788.0,
+        "FY23": 84014.0,
+        "FY24": 107479.0,
+        "FY25": 148256.0,
+        "FY26": 136479.0
+      },
+      "formula": "round(revenue * gross_margin, 0)"
+    },
+    {
+      "id": "sga",
+      "label": "販売費及び一般管理費",
+      "sectionId": "pl",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 15295.0,
+        "FY23": 21726.0,
+        "FY24": 26103.0,
+        "FY25": 25413.0,
+        "FY26": 31220.0
+      },
+      "formula": "round(revenue * sga_ratio, 0)"
+    },
+    {
+      "id": "op_income",
+      "label": "営業利益",
+      "sectionId": "pl",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 32493.0,
+        "FY23": 62287.0,
+        "FY24": 81375.0,
+        "FY25": 122843.0,
+        "FY26": 105259.0
+      },
+      "formula": "gross_profit - sga"
+    },
+    {
+      "id": "non_operating",
+      "label": "営業外損益",
+      "sectionId": "pl",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 1090.0,
+        "FY23": 1381.0,
+        "FY24": 646.0,
+        "FY25": -3399.0,
+        "FY26": 2636.0
+      },
+      "formula": "non_operating_plan"
+    },
+    {
+      "id": "ordinary_income",
+      "label": "経常利益",
+      "sectionId": "pl",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 33582.0,
+        "FY23": 63668.0,
+        "FY24": 82021.0,
+        "FY25": 119444.0,
+        "FY26": 107895.0
+      },
+      "formula": "op_income + non_operating"
+    },
+    {
+      "id": "extraordinary",
+      "label": "特別損益",
+      "sectionId": "pl",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 0.0,
+        "FY23": 0.0,
+        "FY24": 0.0,
+        "FY25": 0.0,
+        "FY26": 0.0
+      },
+      "formula": "extraordinary_plan"
+    },
+    {
+      "id": "pretax_income",
+      "label": "税引前当期純利益",
+      "sectionId": "pl",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 33582.0,
+        "FY23": 63668.0,
+        "FY24": 82021.0,
+        "FY25": 119444.0,
+        "FY26": 107895.0
+      },
+      "formula": "ordinary_income + extraordinary"
+    },
+    {
+      "id": "income_tax",
+      "label": "法人税等",
+      "sectionId": "pl",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 8731.0,
+        "FY23": 17504.0,
+        "FY24": 22945.0,
+        "FY25": 34791.0,
+        "FY26": 30409.0
+      },
+      "formula": "round(pretax_income * tax_rate, 0)"
+    },
+    {
+      "id": "net_income",
+      "label": "親会社株主に帰属する当期純利益",
+      "sectionId": "pl",
+      "kind": "total",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 24851.0,
+        "FY23": 46164.0,
+        "FY24": 59076.0,
+        "FY25": 84652.0,
+        "FY26": 77485.0
+      },
+      "formula": "pretax_income - income_tax"
+    },
+    {
+      "id": "eps",
+      "label": "1株当たり当期純利益 (EPS・円)",
+      "sectionId": "pl",
+      "kind": "formula",
+      "unit": "jpy",
+      "values": {
+        "FY22": 275.56,
+        "FY23": 511.88,
+        "FY24": 655.05,
+        "FY25": 938.61,
+        "FY26": 862.99
+      },
+      "formula": "round(net_income * 1000000 / shares_forecast, 2)"
+    },
+    {
+      "id": "current_assets",
+      "label": "流動資産合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(cash, receivables, inventory, other_current_assets)",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "cash",
+      "label": "現金及び預金",
+      "sectionId": "bs",
+      "parentId": "current_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 23495.0,
+        "FY23": 29773.0,
+        "FY24": 38152.0,
+        "FY25": 86087.0,
+        "FY26": 91503.0
+      },
+      "formula": "cash_end"
+    },
+    {
+      "id": "receivables",
+      "label": "売上債権",
+      "sectionId": "bs",
+      "parentId": "current_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 10450.0,
+        "FY23": 21611.0,
+        "FY24": 22905.0,
+        "FY25": 24790.0,
+        "FY26": 26963.0
+      },
+      "formula": "round(revenue * dso / 365, 0)"
+    },
+    {
+      "id": "inventory",
+      "label": "棚卸資産",
+      "sectionId": "bs",
+      "parentId": "current_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 104083.0,
+        "FY23": 152073.0,
+        "FY24": 162401.0,
+        "FY25": 169005.0,
+        "FY26": 167791.0
+      },
+      "formula": "round(cogs * dio / 365, 0)"
+    },
+    {
+      "id": "other_current_assets",
+      "label": "その他の流動資産",
+      "sectionId": "bs",
+      "parentId": "current_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 23004.0,
+        "FY23": 27633.0,
+        "FY24": 8520.0,
+        "FY25": 6979.0,
+        "FY26": 8825.0
+      },
+      "formula": "val(other_current_assets, \"FY26\")"
+    },
+    {
+      "id": "fixed_assets",
+      "label": "固定資産合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(ppe, investment_securities, other_fixed_assets)",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "ppe",
+      "label": "有形固定資産",
+      "sectionId": "bs",
+      "parentId": "fixed_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 8912.0,
+        "FY23": 28424.0,
+        "FY24": 28168.0,
+        "FY25": 30285.0,
+        "FY26": 29255.0
+      },
+      "formula": "prev(ppe) - capex - da"
+    },
+    {
+      "id": "investment_securities",
+      "label": "投資有価証券",
+      "sectionId": "bs",
+      "parentId": "fixed_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 949.0,
+        "FY23": 1625.0,
+        "FY24": 1320.0,
+        "FY25": 1007.0,
+        "FY26": 1538.0
+      },
+      "formula": "val(investment_securities, \"FY26\")"
+    },
+    {
+      "id": "other_fixed_assets",
+      "label": "その他の固定資産",
+      "sectionId": "bs",
+      "parentId": "fixed_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 7737.0,
+        "FY23": 10435.0,
+        "FY24": 9821.0,
+        "FY25": 11448.0,
+        "FY26": 10775.0
+      },
+      "formula": "val(other_fixed_assets, \"FY26\")"
+    },
+    {
+      "id": "total_assets",
+      "label": "資産合計",
+      "sectionId": "bs",
+      "kind": "total",
+      "unit": "jpy_m",
+      "formula": "current_assets + fixed_assets",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "current_liabilities",
+      "label": "流動負債合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(payables, short_term_debt, income_taxes_payable, contract_liabilities, provisions, other_current_liabilities)",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "payables",
+      "label": "仕入債務",
+      "sectionId": "bs",
+      "parentId": "current_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 11015.0,
+        "FY23": 17034.0,
+        "FY24": 11514.0,
+        "FY25": 9606.0,
+        "FY26": 12534.0
+      },
+      "formula": "round(cogs * dpo / 365, 0)"
+    },
+    {
+      "id": "short_term_debt",
+      "label": "短期有利子負債",
+      "sectionId": "bs",
+      "parentId": "current_liabilities",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 10000.0,
+        "FY23": 5000.0,
+        "FY24": 0.0,
+        "FY25": 0.0,
+        "FY26": 0.0,
+        "FY27E": 0.0,
+        "FY28E": 0.0,
+        "FY29E": 0.0,
+        "FY30E": 0.0,
+        "FY31E": 0.0
+      }
+    },
+    {
+      "id": "income_taxes_payable",
+      "label": "未払法人税等",
+      "sectionId": "bs",
+      "parentId": "current_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 4652.0,
+        "FY23": 15867.0,
+        "FY24": 15903.0,
+        "FY25": 26119.0,
+        "FY26": 12767.0
+      },
+      "formula": "val(income_taxes_payable, \"FY26\")"
+    },
+    {
+      "id": "contract_liabilities",
+      "label": "契約負債・前受金",
+      "sectionId": "bs",
+      "parentId": "current_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 60093.0,
+        "FY23": 95155.0,
+        "FY24": 74426.0,
+        "FY25": 64388.0,
+        "FY26": 44284.0
+      },
+      "formula": "round(revenue * contract_liability_ratio, 0)"
+    },
+    {
+      "id": "provisions",
+      "label": "引当金(流動)",
+      "sectionId": "bs",
+      "parentId": "current_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 789.0,
+        "FY23": 1143.0,
+        "FY24": 1237.0,
+        "FY25": 966.0,
+        "FY26": 905.0
+      },
+      "formula": "val(provisions, \"FY26\")"
+    },
+    {
+      "id": "other_current_liabilities",
+      "label": "その他の流動負債",
+      "sectionId": "bs",
+      "parentId": "current_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 18619.0,
+        "FY23": 27239.0,
+        "FY24": 15204.0,
+        "FY25": 16840.0,
+        "FY26": 15878.0
+      },
+      "formula": "val(other_current_liabilities, \"FY26\")"
+    },
+    {
+      "id": "fixed_liabilities",
+      "label": "固定負債合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(retirement_benefit_liability, asset_retirement_obligations, other_fixed_liabilities)",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "retirement_benefit_liability",
+      "label": "退職給付に係る負債",
+      "sectionId": "bs",
+      "parentId": "fixed_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 459.0,
+        "FY23": 455.0,
+        "FY24": 492.0,
+        "FY25": 607.0,
+        "FY26": 501.0
+      },
+      "formula": "val(retirement_benefit_liability, \"FY26\")"
+    },
+    {
+      "id": "asset_retirement_obligations",
+      "label": "資産除去債務",
+      "sectionId": "bs",
+      "parentId": "fixed_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 219.0,
+        "FY23": 224.0,
+        "FY24": 248.0,
+        "FY25": 254.0,
+        "FY26": 257.0
+      },
+      "formula": "val(asset_retirement_obligations, \"FY26\")"
+    },
+    {
+      "id": "other_fixed_liabilities",
+      "label": "その他の固定負債",
+      "sectionId": "bs",
+      "parentId": "fixed_liabilities",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 36.0,
+        "FY23": 315.0,
+        "FY24": 948.0,
+        "FY25": 921.0,
+        "FY26": 2674.0
+      },
+      "formula": "val(other_fixed_liabilities, \"FY26\")"
+    },
+    {
+      "id": "total_liabilities",
+      "label": "負債合計",
+      "sectionId": "bs",
+      "kind": "total",
+      "unit": "jpy_m",
+      "formula": "current_liabilities + fixed_liabilities",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "net_assets",
+      "label": "純資産合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(shareholders_equity, other_net_assets)",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "shareholders_equity",
+      "label": "自己資本",
+      "sectionId": "bs",
+      "parentId": "net_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 72727.0,
+        "FY23": 109121.0,
+        "FY24": 151293.0,
+        "FY25": 209878.0,
+        "FY26": 246828.0
+      },
+      "formula": "prev(shareholders_equity) + net_income + dividends_paid"
+    },
+    {
+      "id": "other_net_assets",
+      "label": "その他の純資産",
+      "sectionId": "bs",
+      "parentId": "net_assets",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 21.0,
+        "FY23": 21.0,
+        "FY24": 22.0,
+        "FY25": 22.0,
+        "FY26": 22.0
+      },
+      "formula": "val(other_net_assets, \"FY26\")"
+    },
+    {
+      "id": "total_liabilities_and_net_assets",
+      "label": "負債・純資産合計",
+      "sectionId": "bs",
+      "kind": "total",
+      "unit": "jpy_m",
+      "formula": "total_liabilities + net_assets",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "bs_balance_check",
+      "label": "バランスチェック (資産合計 - 負債純資産合計)",
+      "sectionId": "bs",
+      "kind": "check",
+      "unit": "jpy_m",
+      "formula": "total_assets - total_liabilities_and_net_assets",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "cfo",
+      "label": "営業活動によるキャッシュ・フロー",
+      "sectionId": "cf",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": -3464.0,
+        "FY23": 40548.0,
+        "FY24": 33317.0,
+        "FY25": 77874.0,
+        "FY26": 48540.0
+      },
+      "formula": "net_income + da - (receivables - prev(receivables)) - (inventory - prev(inventory)) + (payables - prev(payables)) + (contract_liabilities - prev(contract_liabilities))"
+    },
+    {
+      "id": "da",
+      "label": "減価償却費",
+      "sectionId": "cf",
+      "parentId": "cfo",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 3483.0,
+        "FY23": 3486.0,
+        "FY24": 4726.0,
+        "FY25": 4676.0,
+        "FY26": 4674.0
+      },
+      "formula": "round(prev(ppe) * da_rate, 0)"
+    },
+    {
+      "id": "cfi",
+      "label": "投資活動によるキャッシュ・フロー",
+      "sectionId": "cf",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": -5388.0,
+        "FY23": -20570.0,
+        "FY24": -3571.0,
+        "FY25": -2420.0,
+        "FY26": -1883.0
+      },
+      "formula": "capex"
+    },
+    {
+      "id": "capex",
+      "label": "有形固定資産の取得による支出 (CapEx)",
+      "sectionId": "cf",
+      "parentId": "cfi",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": -760.0,
+        "FY23": -18752.0,
+        "FY24": -2970.0,
+        "FY25": -2113.0,
+        "FY26": -1492.0
+      },
+      "formula": "-round(revenue * capex_ratio, 0)"
+    },
+    {
+      "id": "cff",
+      "label": "財務活動によるキャッシュ・フロー",
+      "sectionId": "cf",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 2149.0,
+        "FY23": -15557.0,
+        "FY24": -23145.0,
+        "FY25": -24568.0,
+        "FY26": -43181.0
+      },
+      "formula": "dividends_paid + buyback"
+    },
+    {
+      "id": "dividends_paid",
+      "label": "配当金の支払額",
+      "sectionId": "cf",
+      "parentId": "cff",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": -7846.0,
+        "FY23": -10551.0,
+        "FY24": -18127.0,
+        "FY25": -24531.0,
+        "FY26": -31131.0
+      },
+      "formula": "-round(net_income * payout_ratio, 0)"
+    },
+    {
+      "id": "buyback",
+      "label": "自己株式の取得による支出",
+      "sectionId": "cf",
+      "parentId": "cff",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 0.0,
+        "FY23": 0.0,
+        "FY24": 0.0,
+        "FY25": 0.0,
+        "FY26": -12003.0
+      },
+      "formula": "-buyback_plan"
+    },
+    {
+      "id": "net_cash_change",
+      "label": "現金及び現金同等物の増減額",
+      "sectionId": "cf",
+      "kind": "total",
+      "unit": "jpy_m",
+      "formula": "cfo + cfi + cff",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "cash_end",
+      "label": "現金及び現金同等物の期末残高",
+      "sectionId": "cf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 23421.0,
+        "FY23": 29773.0,
+        "FY24": 38152.0,
+        "FY25": 86087.0,
+        "FY26": 91503.0
+      },
+      "formula": "prev(cash) + net_cash_change"
+    },
+    {
+      "id": "ebitda",
+      "label": "EBITDA (百万円)",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "op_income + da",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "gross_profit_margin",
+      "label": "売上高総利益率 (粗利率)",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "gross_profit / revenue",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "op_margin",
+      "label": "売上高営業利益率",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "op_income / revenue",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "ordinary_margin",
+      "label": "売上高経常利益率",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "ordinary_income / revenue",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "net_margin",
+      "label": "売上高当期純利益率",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "net_income / revenue",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "revenue_yoy",
+      "label": "売上高YoY成長率",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "(revenue / prev(revenue)) - 1",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "op_income_yoy",
+      "label": "営業利益YoY成長率",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "(op_income / prev(op_income)) - 1",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "net_income_yoy",
+      "label": "当期純利益YoY成長率",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "(net_income / prev(net_income)) - 1",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "dps",
+      "label": "1株当たり配当金 (DPS・円)",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "jpy",
+      "values": {
+        "FY22": 87.0,
+        "FY23": 165.0,
+        "FY24": 229.0,
+        "FY25": 329.0,
+        "FY26": 329.0
+      },
+      "formula": "round(-dividends_paid * 1000000 / shares_forecast, 0)"
+    },
+    {
+      "id": "payout_ratio_actual",
+      "label": "配当性向",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "-dividends_paid / net_income",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "fcf",
+      "label": "フリー・キャッシュ・フロー (FCF・百万円)",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "cfo + cfi",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "roe",
+      "label": "自己資本利益率 (ROE)",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "net_income / shareholders_equity",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "roa",
+      "label": "総資産利益率 (ROA)",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "net_income / total_assets",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "equity_ratio",
+      "label": "自己資本比率",
+      "sectionId": "metrics",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "shareholders_equity / total_assets",
+      "applyFormulaToActuals": true
+    },
+    {
+      "id": "dcf_revenue",
+      "label": "売上高",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "revenue",
+      "note": "「3財務諸表」売上高より参照"
+    },
+    {
+      "id": "dcf_ebit",
+      "label": "営業利益 (EBIT)",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "op_income",
+      "note": "「3財務諸表」営業利益より参照"
+    },
+    {
+      "id": "dcf_tax_rate",
+      "label": "実効税率 (t)",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "tax_rate",
+      "note": "「前提条件」実効税率 (28.0%)"
+    },
+    {
+      "id": "notional_tax",
+      "label": "(-) みなし法人税等",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "round(dcf_ebit * dcf_tax_rate, 0)",
+      "note": "EBIT × 実効税率"
+    },
+    {
+      "id": "nopat",
+      "label": "税引後営業利益 (NOPAT)",
+      "sectionId": "ufcf",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "dcf_ebit - notional_tax",
+      "note": "EBIT × (1 − 実効税率)"
+    },
+    {
+      "id": "dcf_da",
+      "label": "(+) 減価償却費",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "da",
+      "note": "「3財務諸表」有形固定資産減価償却費"
+    },
+    {
+      "id": "dcf_capex",
+      "label": "(-) 設備投資 (CapEx)",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "-capex",
+      "note": "「3財務諸表」有形固定資産取得支出 (CapEx)"
+    },
+    {
+      "id": "nwc_change",
+      "label": "(-) 正味運転資本 (NWC) 増減額",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "((receivables - prev(receivables)) + (inventory - prev(inventory))) - ((payables - prev(payables)) + (contract_liabilities - prev(contract_liabilities)))",
+      "note": "Δ(売上債権+棚卸資産) − Δ(仕入債務+契約負債)"
+    },
+    {
+      "id": "ufcf",
+      "label": "アンレバードFCF (UFCF)",
+      "sectionId": "ufcf",
+      "kind": "total",
+      "unit": "jpy_m",
+      "formula": "nopat + dcf_da - dcf_capex - nwc_change",
+      "note": "NOPAT + 減価償却費 − CapEx − ΔNWC"
+    },
+    {
+      "id": "dcf_period",
+      "label": "割引期間 (期末ベース t)",
+      "sectionId": "ufcf",
+      "kind": "input",
+      "unit": "count",
+      "values": {
+        "FY27E": 1.0,
+        "FY28E": 2.0,
+        "FY29E": 3.0,
+        "FY30E": 4.0,
+        "FY31E": 5.0
+      },
+      "note": "FY27.6末(t=1)〜FY31.6末(t=5)"
+    },
+    {
+      "id": "dcf_wacc",
+      "label": "割引率 (WACC)",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "pct",
+      "formula": "wacc",
+      "note": "「前提条件」加重平均資本コスト (8.90%)"
+    },
+    {
+      "id": "discount_factor",
+      "label": "割引係数 (Discount Factor)",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "ratio",
+      "formula": "1 / (1 + dcf_wacc) ^ dcf_period",
+      "note": "1 / (1 + WACC)^t"
+    },
+    {
+      "id": "pv_ufcf",
+      "label": "各期UFCFの現在価値 (PV)",
+      "sectionId": "ufcf",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "formula": "round(ufcf * discount_factor, 0)",
+      "note": "各期UFCF × 割引係数"
+    },
+    {
+      "id": "pv_ufcf_sum",
+      "label": "予測期間UFCF現在価値合計 (FY27-FY31E)",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "total(pv_ufcf)",
+      "note": "FY27.6E〜FY31.6E (5年間) のUFCF現在価値合計"
+    },
+    {
+      "id": "terminal_value",
+      "label": "ターミナルバリュー (TV名目額)",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "round((last(ufcf) * (1 + terminal_growth)) / (wacc - terminal_growth), 0)",
+      "note": "ゴードン: UFCF×(1+g)/(WACC-g) / マルチプル: FY31 EBITDA×16.0x"
+    },
+    {
+      "id": "pv_terminal_value",
+      "label": "ターミナルバリュー現在価値 (PV of TV)",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "round(terminal_value * last(discount_factor), 0)",
+      "note": "TV × FY31.6E割引係数 (1/(1+WACC)^5)"
+    },
+    {
+      "id": "enterprise_value",
+      "label": "理論企業価値 (Enterprise Value: EV)",
+      "sectionId": "valuation",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "pv_ufcf_sum + pv_terminal_value",
+      "note": "予測期間UFCF現在価値合計 ＋ TV現在価値"
+    },
+    {
+      "id": "tv_share",
+      "label": "TV構成比 (対理論企業価値)",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "pv_terminal_value / enterprise_value",
+      "note": "TV現在価値 ÷ 理論企業価値 (EV)"
+    },
+    {
+      "id": "cash_latest",
+      "label": "(+) 現金及び預金 (最新: FY27.6 1Q末)",
+      "sectionId": "valuation",
+      "kind": "input",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "scalarValue": 110768.0,
+      "note": "2026年9月末時点 (KabuKPI・1Q短信)"
+    },
+    {
+      "id": "debt_latest",
+      "label": "(-) 有利子負債 (最新: FY27.6 1Q末)",
+      "sectionId": "valuation",
+      "kind": "input",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "scalarValue": 0.0,
+      "note": "実質無借金経営（短期・長期借入金ゼロ）"
+    },
+    {
+      "id": "net_cash",
+      "label": "正味ネットキャッシュ",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "cash_latest - debt_latest",
+      "note": "現金及び預金 − 有利子負債"
+    },
+    {
+      "id": "equity_value",
+      "label": "理論株主価値 (Equity Value)",
+      "sectionId": "valuation",
+      "kind": "total",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "enterprise_value + net_cash",
+      "note": "理論企業価値 (EV) ＋ ネットキャッシュ"
+    },
+    {
+      "id": "share_price",
+      "label": "理論株価 (1株当たり株主価値)",
+      "sectionId": "valuation",
+      "kind": "total",
+      "unit": "jpy",
+      "isScalar": true,
+      "formula": "round(equity_value * 1000000 / shares_outstanding, 0)",
+      "note": "(理論株主価値 × 1,000,000) ÷ 実質発行済株式数"
+    },
+    {
+      "id": "upside",
+      "label": "アップサイド / (ダウンサイド)",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "(share_price / current_price) - 1",
+      "note": "(理論株価 ÷ 現在株価) − 1"
+    },
+    {
+      "id": "terminal_value_multiple",
+      "label": "ターミナルバリュー（マルチプル法: FY31 EBITDA × 倍率）",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "round(last(ebitda) * exit_multiple, 0)",
+      "note": "ゴードン: UFCF×(1+g)/(WACC-g) / マルチプル: FY31 EBITDA×16.0x"
+    },
+    {
+      "id": "pv_terminal_value_multiple",
+      "label": "ターミナルバリュー現在価値（マルチプル法）",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "round(terminal_value_multiple * last(discount_factor), 0)",
+      "note": "TV × FY31.6E割引係数 (1/(1+WACC)^5)"
+    },
+    {
+      "id": "enterprise_value_multiple",
+      "label": "理論企業価値（マルチプル法）",
+      "sectionId": "valuation",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "pv_ufcf_sum + pv_terminal_value_multiple",
+      "note": "予測期間UFCF現在価値合計 ＋ TV現在価値"
+    },
+    {
+      "id": "tv_share_multiple",
+      "label": "TV 構成比（マルチプル法）",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "pv_terminal_value_multiple / enterprise_value_multiple",
+      "note": "TV現在価値 ÷ 理論企業価値 (EV)"
+    },
+    {
+      "id": "equity_value_multiple",
+      "label": "理論株主価値（マルチプル法）",
+      "sectionId": "valuation",
+      "kind": "total",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "enterprise_value_multiple + net_cash",
+      "note": "理論企業価値 (EV) ＋ ネットキャッシュ"
+    },
+    {
+      "id": "share_price_multiple",
+      "label": "理論株価（マルチプル法）",
+      "sectionId": "valuation",
+      "kind": "total",
+      "unit": "jpy",
+      "isScalar": true,
+      "formula": "round(equity_value_multiple * 1000000 / shares_outstanding, 0)",
+      "note": "(理論株主価値 × 1,000,000) ÷ 実質発行済株式数"
+    },
+    {
+      "id": "upside_multiple",
+      "label": "アップサイド / (ダウンサイド)（マルチプル法）",
+      "sectionId": "valuation",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "(share_price_multiple / current_price) - 1",
+      "note": "(理論株価 ÷ 現在株価) − 1"
+    },
+    {
+      "id": "market_cap_net",
+      "label": "時価総額 (実質ベース)",
+      "sectionId": "summary",
+      "kind": "formula",
+      "unit": "jpy_m",
+      "isScalar": true,
+      "formula": "round(current_price * shares_outstanding / 1000000, 0)",
+      "note": "自己株控除後 (約3.26兆円)"
+    },
+    {
+      "id": "per_forward",
+      "label": "予想PER (FY27.6E)",
+      "sectionId": "summary",
+      "kind": "formula",
+      "unit": "ratio",
+      "isScalar": true,
+      "formula": "round(current_price / val(eps, \"FY27E\"), 1)",
+      "note": "株価 ÷ 予想EPS (1,003.3円)"
+    },
+    {
+      "id": "pbr_actual",
+      "label": "実績PBR (FY26.6末)",
+      "sectionId": "summary",
+      "kind": "formula",
+      "unit": "ratio",
+      "isScalar": true,
+      "formula": "round(current_price / (val(net_assets, \"FY26\") * 1000000 / shares_outstanding), 2)",
+      "note": "株価 ÷ 実績BPS (2,751.7円)"
+    },
+    {
+      "id": "ev_ebitda_forward",
+      "label": "予想EV/EBITDA",
+      "sectionId": "summary",
+      "kind": "formula",
+      "unit": "ratio",
+      "isScalar": true,
+      "formula": "round((market_cap_net - net_cash) / val(ebitda, \"FY27E\"), 1)",
+      "note": "(時価総額 − ネットキャッシュ) ÷ EBITDA"
+    },
+    {
+      "id": "dividend_yield_forward",
+      "label": "予想配当利回り",
+      "sectionId": "summary",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "val(dps, \"FY27E\") / current_price",
+      "note": "予想年間DPS (351円) ÷ 株価"
+    },
+    {
+      "id": "roe_forward",
+      "label": "予想ROE (FY27.6E)",
+      "sectionId": "summary",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "val(roe, \"FY27E\")",
+      "note": "親会社純利益 ÷ 自己資本"
+    },
+    {
+      "id": "equity_ratio_forward",
+      "label": "自己資本比率 (FY27.6E)",
+      "sectionId": "summary",
+      "kind": "formula",
+      "unit": "pct",
+      "isScalar": true,
+      "formula": "val(equity_ratio, \"FY27E\")",
+      "note": "実質無借金経営 / 潤沢な手元流動性"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "base",
+      "label": "Base",
+      "description": "Excel の前提そのまま（上書きなし）",
+      "overrides": {}
+    },
+    {
+      "id": "bull",
+      "label": "Bull",
+      "description": "画面の見本用の仮の前提（Excel には無い）。FY28E 以降の増収率と粗利率を上げ、WACC を 0.5pt 下げる",
+      "overrides": {
+        "rev_growth": {
+          "FY28E": 0.22,
+          "FY29E": 0.15,
+          "FY30E": 0.1,
+          "FY31E": 0.08
+        },
+        "gross_margin": {
+          "FY28E": 0.6,
+          "FY29E": 0.6,
+          "FY30E": 0.6,
+          "FY31E": 0.6
+        },
+        "wacc": 0.084
+      }
+    },
+    {
+      "id": "bear",
+      "label": "Bear",
+      "description": "画面の見本用の仮の前提（Excel には無い）。会社計画未達で増収率と粗利率を下げ、WACC を 0.5pt 上げる",
+      "overrides": {
+        "rev_growth": {
+          "FY27E": 0.1,
+          "FY28E": 0.05,
+          "FY29E": 0.03,
+          "FY30E": 0.02,
+          "FY31E": 0.02
+        },
+        "gross_margin": {
+          "FY27E": 0.53,
+          "FY28E": 0.55,
+          "FY29E": 0.55,
+          "FY30E": 0.55,
+          "FY31E": 0.55
+        },
+        "wacc": 0.094
+      }
+    }
+  ],
+  "kpiCards": [
+    {
+      "label": "理論株価（DCF・永久成長率法）",
+      "rowId": "share_price",
+      "compareTo": "currentPrice"
+    },
+    {
+      "label": "予想 PER（FY27.6E）",
+      "rowId": "per_forward"
+    },
+    {
+      "label": "予想営業利益（FY27.6E）",
+      "rowId": "op_income",
+      "periodId": "FY27E",
+      "compareTo": "prevPeriod"
+    },
+    {
+      "label": "予想 FCF（FY27.6E）",
+      "rowId": "fcf",
+      "periodId": "FY27E",
+      "compareTo": "prevPeriod"
+    },
+    {
+      "label": "BS バランスチェック",
+      "rowId": "bs_balance_check"
+    }
+  ],
+  "charts": [
+    {
+      "id": "performance",
+      "title": "業績推移（売上高・営業利益・営業利益率）",
+      "type": "bar_line",
+      "periodIds": [
+        "FY22",
+        "FY23",
+        "FY24",
+        "FY25",
+        "FY26",
+        "FY27E",
+        "FY28E",
+        "FY29E",
+        "FY30E",
+        "FY31E"
+      ],
+      "series": [
+        {
+          "rowId": "revenue",
+          "label": "売上高",
+          "chartType": "bar",
+          "yAxis": "left"
+        },
+        {
+          "rowId": "op_income",
+          "label": "営業利益",
+          "chartType": "bar",
+          "yAxis": "left"
+        },
+        {
+          "rowId": "op_margin",
+          "label": "営業利益率",
+          "chartType": "line",
+          "yAxis": "right"
+        }
+      ]
+    },
+    {
+      "id": "cash",
+      "title": "フリー・キャッシュ・フローと現金及び預金",
+      "type": "bar_line",
+      "periodIds": [
+        "FY22",
+        "FY23",
+        "FY24",
+        "FY25",
+        "FY26",
+        "FY27E",
+        "FY28E",
+        "FY29E",
+        "FY30E",
+        "FY31E"
+      ],
+      "series": [
+        {
+          "rowId": "fcf",
+          "label": "FCF",
+          "chartType": "bar",
+          "yAxis": "left"
+        },
+        {
+          "rowId": "cash",
+          "label": "現金及び預金",
+          "chartType": "line",
+          "yAxis": "left"
+        }
+      ]
+    },
+    {
+      "id": "per_share",
+      "title": "EPS と DPS",
+      "type": "bar_line",
+      "periodIds": [
+        "FY22",
+        "FY23",
+        "FY24",
+        "FY25",
+        "FY26",
+        "FY27E",
+        "FY28E",
+        "FY29E",
+        "FY30E",
+        "FY31E"
+      ],
+      "series": [
+        {
+          "rowId": "eps",
+          "label": "EPS",
+          "chartType": "bar",
+          "yAxis": "left"
+        },
+        {
+          "rowId": "dps",
+          "label": "DPS",
+          "chartType": "line",
+          "yAxis": "left"
+        }
+      ]
+    }
+  ],
+  "sensitivity": {
+    "title": "理論株価の感度（WACC × 永久成長率）",
+    "targetRowId": "share_price",
+    "rowParam": {
+      "rowId": "wacc",
+      "label": "WACC",
+      "values": [
+        0.074,
+        0.079,
+        0.084,
+        0.089,
+        0.094,
+        0.099,
+        0.104
+      ]
+    },
+    "colParam": {
+      "rowId": "terminal_growth",
+      "label": "永久成長率 g",
+      "values": [
+        0.015,
+        0.02,
+        0.025,
+        0.03,
+        0.035
+      ]
+    }
+  }
+}
