@@ -15,6 +15,47 @@ const MODEL_EVAL_COMPARE = {
   "!=": (a, b) => a !== b,
 };
 
+const MODEL_EVAL_TIGHTNESS = {"<": 1, "<=": 1, ">": 1, ">=": 1, "==": 1, "!=": 1, "+": 2, "-": 2, "*": 3, "/": 3, neg: 4, "^": 5};
+const MODEL_EVAL_VARIADIC = new Set(["sum", "min", "max", "and", "or"]);
+
+function modelEvalTightness(node){
+  return MODEL_EVAL_TIGHTNESS[node[0]] || 6;
+}
+
+function modelEvalChildren(node){
+  const op = node[0];
+  if(op === "if") return [node[1], node[2], node[3]];
+  if(MODEL_EVAL_VARIADIC.has(op)) return node[1];
+  if(op === "neg" || op === "abs" || op === "not" || op === "round" || op === "npv") return [node[1]];
+  if(op in MODEL_EVAL_TIGHTNESS || op === "coalesce") return [node[1], node[2]];
+  return [];
+}
+
+function modelEvalText(node){
+  const op = node[0];
+  const part = (child, loosest) => {
+    const text = modelEvalText(child);
+    return modelEvalTightness(child) < loosest ? `(${text})` : text;
+  };
+  if(op === "num") return String(node[1]);
+  if(op === "cell" || op === "scalar") return node[1];
+  if(op === "val") return `val(${node[1]}, "${node[2]}")`;
+  if(op === "lag") return node[2] === 1 ? `prev(${node[1]})` : `lag(${node[1]}, ${node[2]})`;
+  if(op === "neg") return `-${part(node[1], 4)}`;
+  if(op === "^") return `${part(node[1], 6)} ^ ${part(node[2], 4)}`;
+  if(op in MODEL_EVAL_TIGHTNESS){
+    const tight = MODEL_EVAL_TIGHTNESS[op];
+    return `${part(node[1], tight === 1 ? 2 : tight)} ${op} ${part(node[2], tight + 1)}`;
+  }
+  if(MODEL_EVAL_VARIADIC.has(op)) return `${op}(${node[1].map(modelEvalText).join(", ")})`;
+  if(op === "round") return node[2] === 0 ? `round(${modelEvalText(node[1])})` : `round(${modelEvalText(node[1])}, ${node[2]})`;
+  if(op === "total") return `total(${node[1]})`;
+  if(op === "npv") return `npv(${modelEvalText(node[1])}, ${node[2]})`;
+  if(op === "if") return `if(${modelEvalText(node[1])}, ${modelEvalText(node[2])}, ${modelEvalText(node[3])})`;
+  if(op === "coalesce") return `coalesce(${modelEvalText(node[1])}, ${modelEvalText(node[2])})`;
+  return `${op}(${modelEvalText(node[1])})`;
+}
+
 function modelEvalStop(code, detail){
   return {modelEvalStop: true, code, detail};
 }
@@ -153,13 +194,35 @@ function modelEvaluate(doc, plan, overrides){
     const at = periodIndex.get(period) - node[2];
     return at >= 0 ? periodIds[at] : null;
   };
-  const denominator = node => {
+  const cellOf = node => {
     const kind = node[0];
-    if(kind === "cell") return `分母 ${name(node[1], period)} が 0`;
-    if(kind === "scalar") return `分母 ${node[1]} が 0`;
-    if(kind === "val") return `分母 ${name(node[1], node[2])} が 0`;
-    if(kind === "lag") return `分母 ${name(node[1], lagged(node))} が 0`;
-    return "分母の式が 0";
+    if(kind === "cell") return name(node[1], period);
+    if(kind === "scalar") return node[1];
+    if(kind === "val") return name(node[1], node[2]);
+    if(kind === "lag"){
+      const source = lagged(node);
+      return source === null ? null : name(node[1], source);
+    }
+    return null;
+  };
+  const shown = cell => {
+    const [rowId, periodId] = cell.split("@");
+    const value = periodId === undefined ? values[rowId] : values[rowId][periodId];
+    return value === null ? "null" : String(value);
+  };
+  const denominator = node => {
+    const own = cellOf(node);
+    if(own !== null) return `分母 ${own} が 0`;
+    const found = [];
+    const stack = [node];
+    while(stack.length){
+      const current = stack.pop();
+      const cell = cellOf(current);
+      if(cell !== null && !found.includes(cell)) found.push(cell);
+      stack.push(...modelEvalChildren(current).slice().reverse());
+    }
+    const refs = found.length ? `（${found.map(cell => `${cell} = ${shown(cell)}`).join("、")}）` : "";
+    return `分母 ${modelEvalText(node)} が 0${refs}`;
   };
   const binary = (node, a, b) => {
     const op = node[0];

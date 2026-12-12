@@ -150,6 +150,8 @@ EVERY_FEATURE_ROWS: list[dict[str, Any]] = [
     {"id": "scaled", "formula": "a * average"},
     {"id": "band", "kind": "check", "formula": "a - 2.5", "applyFormulaToActuals": True, "tolerance": 0.3},
     {"id": "sum_check", "kind": "check", "isScalar": True, "formula": "total(a) - 9"},
+    {"id": "spread", "isScalar": True, "formula": "last(a) / (k - z * nforecast() - 0.07)"},
+    {"id": "nested_zero", "formula": "a / (-(prev(a) - lag(a, 2) ^ 2) + if(a > 3, k, 0) * nforecast())", "applyFormulaToActuals": True},
 ]
 EVERY_FEATURE_OVERRIDES: list[dict[str, Any]] = [
     {},
@@ -169,6 +171,8 @@ def test_every_function_null_and_error_path_matches():
     model = _model(tiny_doc(EVERY_FEATURE_ROWS))
     results = _assert_same([model], [(0, overrides) for overrides in EVERY_FEATURE_OVERRIDES])
     assert {issue["code"] for issue in results[0]["issues"]} == {"DIV_ZERO", "NOT_FINITE", "NULL_FORECAST", "CHECK_FAILED"}
+    spread = next(issue["message"] for issue in results[0]["issues"] if issue["rowId"] == "spread")
+    assert spread == "spread の数式: 0 で割った。分母 k - z * 3 - 0.07 が 0（k = 0.07、z = 0）"
 
 
 NUMBERS = ["0", "1", "2", "3", "0.5", "10", "0.1", "100", "1e3", "2.675", "1.005", "0.07", "12345.678", "1e-4"]

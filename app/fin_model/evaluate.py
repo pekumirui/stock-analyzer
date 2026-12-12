@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.fin_model.document import DEFAULT_TOLERANCE
-from app.fin_model.formula import BINARY, VARIADIC, Node
+from app.fin_model.formula import BINARY, COMPARISONS, VARIADIC, Node, children
 from app.fin_model.issues import CHECK_FAILED, DIV_ZERO, NOT_FINITE, NULL_FORECAST, Issue, error, warning
 
 _SQRT2 = 1.4142135623730951
@@ -42,6 +42,50 @@ def js_number(value: float) -> str:
         shown = point - 1
         body = digits[0] + ("." + digits[1:] if count > 1 else "") + "e" + ("+" if shown > 0 else "-") + str(abs(shown))
     return ("-" if value < 0 else "") + body
+
+
+_TIGHTNESS = {**dict.fromkeys(COMPARISONS, 1), "+": 2, "-": 2, "*": 3, "/": 3, "neg": 4, "^": 5}
+
+
+def _tightness(node: Node) -> int:
+    return _TIGHTNESS.get(node[0], 6)
+
+
+def formula_text(node: Node) -> str:
+    op = node[0]
+
+    def part(child: Node, loosest: int) -> str:
+        text = formula_text(child)
+        return f"({text})" if _tightness(child) < loosest else text
+
+    if op == "num":
+        return js_number(node[1])
+    if op in ("cell", "scalar"):
+        return node[1]
+    if op == "val":
+        return f'val({node[1]}, "{node[2]}")'
+    if op == "lag":
+        return f"prev({node[1]})" if node[2] == 1 else f"lag({node[1]}, {node[2]})"
+    if op == "neg":
+        return f"-{part(node[1], 4)}"
+    if op == "^":
+        return f"{part(node[1], 6)} ^ {part(node[2], 4)}"
+    if op in BINARY:
+        tight = _TIGHTNESS[op]
+        return f"{part(node[1], tight + 1 if op in COMPARISONS else tight)} {op} {part(node[2], tight + 1)}"
+    if op in VARIADIC:
+        return f"{op}({', '.join(formula_text(arg) for arg in node[1])})"
+    if op == "round":
+        return f"round({formula_text(node[1])})" if node[2] == 0 else f"round({formula_text(node[1])}, {node[2]})"
+    if op == "total":
+        return f"total({node[1]})"
+    if op == "npv":
+        return f"npv({formula_text(node[1])}, {node[2]})"
+    if op == "if":
+        return f"if({formula_text(node[1])}, {formula_text(node[2])}, {formula_text(node[3])})"
+    if op == "coalesce":
+        return f"coalesce({formula_text(node[1])}, {formula_text(node[2])})"
+    return f"{op}({formula_text(node[1])})"
 
 
 def _finite(value: float, what: str) -> float:
@@ -210,17 +254,38 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
         at = period_index[period] - node[2]
         return period_ids[at] if at >= 0 else None
 
-    def denominator(node: Node) -> str:
+    def cell_of(node: Node) -> str | None:
         kind = node[0]
         if kind == "cell":
-            return f"分母 {name(node[1], period)} が 0"
+            return name(node[1], period)
         if kind == "scalar":
-            return f"分母 {node[1]} が 0"
+            return node[1]
         if kind == "val":
-            return f"分母 {name(node[1], node[2])} が 0"
+            return name(node[1], node[2])
         if kind == "lag":
-            return f"分母 {name(node[1], lagged(node))} が 0"
-        return "分母の式が 0"
+            source = lagged(node)
+            return None if source is None else name(node[1], source)
+        return None
+
+    def shown(cell: str) -> str:
+        row_id, _, period_id = cell.partition("@")
+        value = values[row_id][period_id] if period_id else values[row_id]
+        return "null" if value is None else js_number(value)
+
+    def denominator(node: Node) -> str:
+        cell = cell_of(node)
+        if cell is not None:
+            return f"分母 {cell} が 0"
+        found: list[str] = []
+        stack = [node]
+        while stack:
+            current = stack.pop()
+            cell = cell_of(current)
+            if cell is not None and cell not in found:
+                found.append(cell)
+            stack += reversed(children(current))
+        refs = f"（{'、'.join(f'{cell} = {shown(cell)}' for cell in found)}）" if found else ""
+        return f"分母 {formula_text(node)} が 0{refs}"
 
     def binary(node: Node, a: float, b: float) -> float:
         op = node[0]

@@ -257,7 +257,33 @@ def test_division_by_zero_nulls_the_cell_reports_it_and_keeps_going():
     assert not [c for c in codes if c[1] == "after"]
     messages = {(i.row_id, i.period_id): i.message for i in result.issues}
     assert "分母 d@F1 が 0" in messages[("q", "F1")]
-    assert "分母の式が 0" in messages[("nested", "F2")]
+    assert messages[("nested", "F2")] == "nested@F2 の数式: 0 で割った。分母 d - d が 0（d@F2 = 2）"
+
+
+def test_division_by_an_expression_names_the_expression_and_the_values_it_read():
+    result = _check(_const("wacc", 0.03), _const("g", 0.03), _input("fcf", F1=1, F2=2, F3=3),
+                    {"id": "tv", "isScalar": True, "formula": "last(fcf) * (1 + g) / (wacc - g)"},
+                    {"id": "per", "formula": "fcf / (prev(fcf) - val(fcf, \"F1\") * 2 + g - 0.03)"})
+    messages = {(i.row_id, i.period_id): i.message for i in result.issues}
+    assert messages[("tv", None)] == "tv の数式: 0 で割った。分母 wacc - g が 0（wacc = 0.03、g = 0.03）"
+    assert messages[("per", "F3")] == ("per@F3 の数式: 0 で割った。分母 prev(fcf) - val(fcf, \"F1\") * 2 + g - 0.03 が 0"
+                                       "（fcf@F2 = 2、fcf@F1 = 1、g = 0.03）")
+
+
+@pytest.mark.parametrize("formula", [
+    "a - (b - c)", "(a - b) - c", "a / (b * c)", "-(a + b) ^ 2", "(-a) ^ 2", "a ^ -b", "(a ^ b) ^ c", "a ^ b ^ c",
+    "(a < b) == (b < c)", "-(-a)", "if(a > 1, sum(a, b, -c), round(a * 2, -1))", "coalesce(prev(a), lag(b, 2)) / abs(c)",
+    "npv(a / 2, b) + total(c) - not(a) * nforecast()", 'val(a, "F2") + last(b)', "1e21 * 0.000001 + 1.5",
+])
+def test_formula_text_reads_back_to_the_same_tree(formula: str):
+    from app.fin_model.evaluate import formula_text
+
+    rows = [_input("a", F1=1), _input("b", F1=2), _input("c", F1=3)]
+    first = _check(*rows, {"id": "x", "formula": formula})
+    assert first.model is not None, [i.message for i in first.issues]
+    tree = first.model.plan["formulas"]["x"]
+    again = _check(*rows, {"id": "x", "formula": formula_text(tree)})
+    assert again.model.plan["formulas"]["x"] == tree, formula_text(tree)
 
 
 def test_nforecast_is_the_number_of_forecast_periods_in_scalar_and_period_formulas():
