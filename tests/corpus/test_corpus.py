@@ -206,3 +206,34 @@ def test_document_reads_through_the_source_and_doc_id_index(engine) -> None:
         plan = [r[-1] for r in conn.exec_driver_sql(f"EXPLAIN QUERY PLAN {statement}", params)]
     outer = next(p for p in plan if p.startswith(("SCAN sections ", "SEARCH sections ")) or p == "SCAN sections")
     assert outer.startswith("SEARCH sections") and outer.endswith("sqlite_autoindex_sections_1 (source=? AND doc_id=?)"), plan
+
+
+def test_a_writer_waits_for_the_lock_and_skips_without_writing_while_another_process_holds_it(tmp_path: Path,
+                                                                                              monkeypatch, capsys) -> None:
+    import fcntl
+    import subprocess
+    import sys
+
+    path = tmp_path / "corpus.db"
+    holder = subprocess.Popen(
+        [sys.executable, "-c",
+         "import fcntl, sys, time; f = open(sys.argv[1], 'a'); fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(30)",
+         f"{path}.lock"], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        monkeypatch.setattr(corpus, "WRITE_LOCK_WAIT_SEC", 0.2)
+        monkeypatch.setattr(corpus, "WRITE_LOCK_POLL_SEC", 0.05)
+        with pytest.raises(SystemExit) as stop:
+            corpus.open_engine(path)
+        assert stop.value.code == 0
+        assert "busy" in capsys.readouterr().out
+        assert not path.exists()
+    finally:
+        holder.kill()
+        holder.wait()
+
+    first = corpus.open_engine(path)
+    assert corpus.open_engine(path) is not first
+    with open(f"{path}.lock", "a") as other:
+        with pytest.raises(BlockingIOError):
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
