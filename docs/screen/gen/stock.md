@@ -231,6 +231,7 @@ flowchart LR
 | `statement` | query | string（`^(BS\|PL\|CF)$`） |  | `BS` |
 | `periods` | query | integer |  | `8` |
 | `consolidated` | query | string（`^(auto\|true\|false)$`） |  | `auto` |
+| `detail` | query | string（`^(summary\|full)$`） |  | `summary` |
 | `as_of` | query | string |  |  |
 
 ### GET /api/stock/{code}/holders

@@ -226,12 +226,13 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_financial_statements`
 
-1銘柄の BS / PL / CF の主要項目（全科目ではない）を TSV で。列は四半期末（古い→新しい、YY.MM。決算月の列が通期）。百万円（1株当たりは円）。PL・CF は期首からの累計。米国基準は無し。BS・CF は見出しの変わる所に `# 資産 > 流動資産` 形の行。最後の行は出どころ、会計基準が混ざる表はその前に列ごとの会計基準の行。基準を移った会社は後ろに `## 前の会計基準の期` と前の基準の表。
+1銘柄の BS / PL / CF を TSV で。既定は主要項目（百万円）、detail=full は取得済み本表の全科目（千円・主書類ID付き）。列は四半期末（古い→新しい、YY.MM。決算月の列が通期）。1株当たりは円。PL・CF は期首からの累計。米国基準は無し。BS・CF は見出しの変わる所に `# 資産 > 流動資産` 形の行。最後の行は出どころ、会計基準が混ざる表はその前に列ごとの会計基準の行。基準を移った会社は後ろに `## 前の会計基準の期` と前の基準の表。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
 | `statement` |  | earnings_tools.FS_STATEMENTS | 既定 BS |
+| `detail` |  | summary / full | 既定 summary。full は開示明細。空欄は値なし。CF の @start は同じ書類の期首値。 |
 | `periods` |  | integer | 新しい方からの列数 1-{earnings_tools.FS_MAX_PERIODS}、既定 {earnings_tools.FS_DEFAULT_PERIODS} |
 | `consolidated` |  | boolean | false で個別。既定 true |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |

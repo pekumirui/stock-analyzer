@@ -262,7 +262,7 @@
 | `basis` | `連結` / `個別` / `連結・個別` |  |  |
 | `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
 | `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
-| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` / `full` |  |  |
 | `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
 | `earlier` | [StockFinancialTable](#stockfinancialtable) の配列 |  |  |
 | `empty` | null | ○ |  |
@@ -1814,7 +1814,7 @@
 | `basis` | `連結` / `個別` / `連結・個別` |  |  |
 | `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
 | `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
-| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` / `full` |  |  |
 | `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
 
 ### StockFinancials
@@ -1830,7 +1830,7 @@
 | `basis` | `連結` / `個別` / `連結・個別` |  |  |
 | `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
 | `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
-| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` / `full` |  |  |
 | `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
 | `earlier` | [StockFinancialTable](#stockfinancialtable) の配列 |  |  |
 | `empty` | null | ○ |  |

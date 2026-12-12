@@ -545,10 +545,14 @@ def tool_market_context(args: dict[str, Any], get_json: GetJson) -> str:
     return "\n".join(out)
 
 
-def _fs_cell(cell: Any, per_share: bool) -> str:
+def _fs_cell(cell: Any, per_share: bool, full: bool) -> str:
     if not cell or cell.get("value") is None:
         return ""
     value = float(cell["value"])
+    if full:
+        if per_share:
+            return str(value)
+        return f"{value / 1000:.3f}".rstrip("0").rstrip(".")
     if per_share:
         return f"{value:,.2f}"
     return f"{value / 1e6:,.0f}"
@@ -564,6 +568,7 @@ def _fs_element(row: dict[str, Any], statement: str) -> Any:
 
 
 def _fs_lines(d: dict[str, Any], statement: str) -> list[str]:
+    full = d.get("summary") == "full"
     cols = d.get("periods") or []
     lines = [_tsv([["科目", "要素", *(c.get("label") for c in cols)]])]
     items = d.get("rows") or []
@@ -575,15 +580,21 @@ def _fs_lines(d: dict[str, Any], statement: str) -> list[str]:
             lines.append("# " + (" > ".join(str(name) for _, name in path) or "-"))
             at = path
         per_share = r.get("unit") == "per_share"
-        lines.append(_tsv([[str(r.get("label") or ""), _fs_element(r, statement), *(_fs_cell(c, per_share) for c in r.get("cells") or [])]]))
+        key = r["key"] if full else _fs_element(r, statement)
+        lines.append(_tsv([[str(r.get("label") or ""), key, *(_fs_cell(c, per_share, full) for c in r.get("cells") or [])]]))
     standards = [c.get("accounting_standard") for c in cols]
     if len({s for s in standards if s}) > 1:
         lines.append(_tsv([["会計基準", "", *standards]]))
+    if full:
+        lines.append(_tsv([["主書類ID", "", *(c.get("doc_id") for c in cols)]]))
     lines.append(_tsv([["出どころ", "", *(c.get("source_label") for c in cols)]]))
     return lines
 
 
 def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
+    detail = args.get("detail", "summary")
+    if detail not in ("summary", "full"):
+        raise ValueError("detail must be summary or full")
     statement = str(args.get("statement") or "BS").strip().upper()
     if statement not in FS_STATEMENTS:
         raise ValueError(f"statement must be one of {', '.join(FS_STATEMENTS)}")
@@ -593,6 +604,7 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
         raise ValueError("consolidated must be a boolean")
     d = get_json(f"/api/stock/{quote(code5, safe='')}/financials", {
         "statement": statement, "periods": periods, "consolidated": "true" if consolidated else "false",
+        **({"detail": detail} if detail == "full" else {}),
         **as_of_param(args),
     }, APP_TIMEOUT)
     code = d.get("code") or code5
@@ -601,8 +613,11 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
     if empty:
         hint = "。個別は consolidated=false" if d.get("consolidated") and empty.get("other_basis_available") else ""
         return f"{code}: {statement}（{basis}）の材料がない（{empty.get('message')}）{hint}"
+    if detail == "full" and d.get("summary") != "full":
+        raise ValueError("接続先のAPIが全科目に対応していません")
+    unit = "全科目 単位:千円" if detail == "full" else "単位:百万円"
     head = (
-        f"{code} {d.get('name') or ''} {statement} {basis} 単位:百万円（1株当たりは円） "
+        f"{code} {d.get('name') or ''} {statement} {basis} {unit}（1株当たりは円） "
         f"会計基準:{'/'.join(d.get('accounting_standards') or []) or '-'}"
     ).replace("  ", " ")
     if d.get("cumulative"):

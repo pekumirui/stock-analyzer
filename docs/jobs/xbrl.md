@@ -144,7 +144,16 @@ J-Quants の取込は 19:30 の 1 回だけ。毎時入る短信 XBRL から、�
 - 書類が別の区分の要素で載せた値は `config/xbrl/row_place_fixes.json`、PDF の行の誤りは `config/xbrl/pdf_row_fixes.json` に書類ごとに載せて直す。規則で自動に直さない。載せるのは主要項目の値が変わるものだけ。
 - PDF の行の当て方の候補は `tools/xbrl/bs_summary_pdf_items.py` が出す。直すのは PDF だけの期で実際に誤っている書類だけで、載せる前に確かめる。
 - 全社の標準ラベルの辞書（`config/xbrl/standard_labels.json`、`tools/xbrl/label_dictionary.py`）は四半期に 1 回、全銘柄で作り直し、`xbrl_pdf_matches` も全銘柄で付け直す。
-- 自動で対応できないもの: 四半期に新しくできた科目、`0` の行、米国基準の PDF、推定の振り分けに合わない独自の並び、会社独自の区分合計の要素（`ext:`）。CF の期首残高の行は出さない（`xbrl_facts` には残る）。
+- 自動で対応できないもの: 四半期に新しくできた科目、`0` の行、米国基準の PDF、推定の振り分けに合わない独自の並び、会社独自の区分合計の要素（`ext:`）。主要項目では CF の期首残高の行は出さない（`xbrl_facts` には残る）。
+
+#### 開示明細（KAB-797）
+
+`GET /api/stock/215A/financials?statement=BS&detail=full&consolidated=true` または MCP の `financial_statements(code="215A", statement="BS", detail="full")` で取得する。省略時は従来の主要項目（`summary`）。
+
+- `full` は取り込んだ本表の金額と 1 株当たりの数値を要素別に並べる。注記とセグメントは対象外。PL は包括利益を含む。同一要素の重複は 1 行にまとめる。直近列の順序に過去の科目を挿入し、表示期間に数値のない行は出さない。
+- 書類選択・PDF の突合・会計基準の切替は主要項目と共通。主要項目向けの別名・合算・差引きは使わない。企業独自は `ext:`、未対応の PDF 行は `pdf:` で始まる。列の書類 ID は主書類を示し、補足したセルの出典区分は API の `cells[].source` に入る。
+- CF の表示リンクに `periodStartLabel` がある場合、同じ書類・要素・単位・連単の、期首前日付の残高を `@start` 行に載せる。セグメント別の値は除く。該当値がない場合や複数の金額がある場合は埋めない。期末から逆算しない。
+- API の金額は円。MCP の金額は明細が千円（円の桁まで）、主要項目が百万円。1 株当たりはどちらも円。空欄と 0 は区別する。
 
 #### BS の主要項目（KAB-626）
 

@@ -1243,6 +1243,15 @@ def test_table_is_split_where_the_accounting_standard_changes() -> None:
     assert table()["earlier"] == [] and table(DEFINED)["earlier"] == []
 
 
+def test_full_rows_preserve_the_elements_in_each_standard() -> None:
+    with SessionLocal() as db:
+        actual = fst.financial_table(db, SWITCH, detail="full", consolidated=True)
+    expected = table(SWITCH)
+    for full, raw in zip([actual, *actual["earlier"]], [expected, *expected["earlier"]], strict=True):
+        assert full["summary"] == "full"
+        assert {r["key"]: r["cells"] for r in full["rows"]} == {r["key"]: r["cells"] for r in raw["rows"]}
+
+
 def test_standard_runs_follow_the_roles_then_the_filing() -> None:
     ifrs = fst.Part(None, None, True)
     jp = fst.Part(None, None, False)
