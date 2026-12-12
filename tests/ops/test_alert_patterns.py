@@ -14,15 +14,10 @@ sys.path.insert(0, str(ROOT / "deploy"))
 
 from alert_patterns import (
     ALERT_PATTERNS,
-    EXPECTED_NGINX_DENY_REGEXES,
     GREP_FIELD,
-    QUIET_NGINX_REGEXES,
-    QUIET_OUTPUT_TAG,
     SECRET_LINE_MARKERS,
     SLACK_COLOR_DANGER,
-    alert_output_tag,
     format_jst,
-    is_quiet_alert,
     should_page,
     slack_payload,
     slack_payload_json,
@@ -39,6 +34,7 @@ PAGE: tuple[tuple[str, str], ...] = (
     ("app", "SchemaMismatch: stocks missing column"),
     ("batch", "2026-09-30 18:00:01 fail cron jobs/market/run_batch.py exit=1"),
     ("batch", "gap daily_prices date=2026-11-24 count=0 prior_median=4219 prior_days=3"),
+    ("batch", "2026-12-12 21:40:31 gap monthly code=9007 pdf_month=2026-10 db_latest=2026-09 days=22 pdf=20261120_9007_小田急.pdf"),
     (
         "batch",
         "2026-11-24 19:30:40 gap daily_prices date=2026-11-24 count=0 prior_median=4219 prior_days=3",
@@ -71,18 +67,6 @@ PAGE: tuple[tuple[str, str], ...] = (
         ),
     ),
     ("batch", "edinet lvh done parsed=0 failed=0 missing=0 errors=3 refreshed=0"),
-    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 connect() failed (111: Connection refused)"),
-    (
-        "nginx",
-        (
-            '2026/10/02 20:30:06 [error] 123#123: *456 limiting connections by zone "addr", '
-            'client: 88.216.183.179, server: kabukpi.com, request: "GET /monthly/3542 HTTP/1.1"'
-        ),
-    ),
-    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 upstream timed out (110: Connection timed out)"),
-    ("nginx", "2026/08/05 12:00:00 [crit] 12#12: *1 emerg-adjacent"),
-    ("nginx", "2026/08/05 12:00:00 [emerg] 12#12: bind() failed"),
-    ("nginx", "2026/08/05 12:00:00 [alert] 12#12: 768 worker_connections are not enough"),
     ("mcp", "ERROR: something broke"),
     ("mcp", "Traceback (most recent call last):"),
     ("mcp", "MCP_TOKEN is unset; all requests will be 401"),
@@ -165,193 +149,6 @@ NOT_PAGE: tuple[tuple[str, str], ...] = (
     ("batch", "failed=3 SLACK_WEBHOOK_URL=not-a-real-webhook"),
 )
 
-QUIET_PAGE: tuple[tuple[str, str], ...] = (
-    (
-        "nginx",
-        (
-            "2026/08/05 12:00:00 [error] 12#12: *1 connect() failed (111: Connection refused) "
-            "while connecting to upstream"
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/10/02 20:30:06 [error] 123#123: *456 limiting connections by zone "addr", '
-            'client: 88.216.183.179, server: kabukpi.com, request: "GET /monthly/3542 HTTP/1.1"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            "2026/12/04 02:07:41 [error] 12#12: *9 open() "
-            '"/home/stock/stock-analyzer/static/historypage.js" failed (2: No such file or directory), '
-            'client: 1.2.3.4, server: kabukpi.com, request: "GET /static/historypage.js HTTP/1.1"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            "2026/12/02 16:00:54 [error] 12#12: *9 open() "
-            '"/home/stock/stock-analyzer/static/admin/javascript/hetong.js" '
-            "failed (2: No such file or directory)"
-        ),
-    ),
-    (
-        "nginx",
-        (
-            "2026/12/02 07:15:50 [error] 12#12: *9 open() "
-            '"/home/stock/stock-analyzer/static/js/main.js" failed (2: No such file or directory)'
-        ),
-    ),
-    ("nginx", "2026/12/04 02:07:41 [error] 12#12: *9 open() failed (2: NO SUCH FILE OR DIRECTORY)"),
-    ("nginx", "2026/12/04 02:07:41 [error] 12#12: *9 open() failed (2: no such file)"),
-    ("nginx", "2026/12/04 02:07:41 [crit] 12#12: *9 open() failed (2: No Such File)"),
-)
-
-INFRA_NGINX_PAGE: tuple[tuple[str, str], ...] = (
-    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 upstream timed out (110: Connection timed out)"),
-    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 connect() failed (113: No route to host)"),
-    ("nginx", "2026/08/05 12:00:00 [emerg] 12#12: bind() failed"),
-    ("nginx", "2026/08/05 12:00:00 [crit] 12#12: *1 emerg-adjacent"),
-    ("nginx", "2026/08/05 12:00:00 [alert] 12#12: 768 worker_connections are not enough"),
-    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 open() failed (19: No such device)"),
-    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 open() failed (2: nosuchfile)"),
-)
-
-NO_SUCH_FILE_KEEP_SOURCE: tuple[tuple[str, str], ...] = (
-    ("app", "ERROR: Exception in ASGI application: No such file or directory"),
-    ("batch", "2026-09-30 18:00:01 fail cron jobs/market/run_batch.py exit=1 No such file or directory"),
-    ("mcp", "ERROR: No such file or directory"),
-    ("systemd", "Main process exited, code=exited, status=1/FAILURE: No such file or directory"),
-)
-
-
-EXPECTED_NGINX_DENY: tuple[tuple[str, str], ...] = (
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 59941#59941: *4841 access forbidden by rule, client: 34.32.224.183, '
-            'server: kabukpi.com, request: "POST /monthly HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/10/28 00:39:53 [error] 731395#731395: *4245 access forbidden by rule, client: 144.217.135.164, '
-            'server: kabukpi.com, request: "OPTIONS /monthly HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 2400:cb00::1, '
-            'server: kabukpi.com, request: "POST /monthly/7203?x=1 HTTP/2.0", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "DELETE /api/v1/tables HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "PUT /api/v1/tables/130A0/2025 HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-)
-
-INFRA_NGINX_KEEP: tuple[tuple[str, str], ...] = (
-    (
-        "nginx",
-        (
-            "2026/11/09 09:42:06 [error] 97863#97863: *7449 auth request unexpected status: 404 while sending to client, "
-            'client: 74.235.120.220, server: kabukpi.com, request: "GET /app HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            "2026/11/09 09:42:22 [error] 97860#97860: *7467 auth request unexpected status: 404 while sending to client, "
-            'client: 74.235.120.220, server: kabukpi.com, request: "GET /api/screener HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "GET /monthly HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "HEAD /monthly HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "POST /app HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "POST /monthlyx HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "PROPFIND /monthly HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "POST /api/v1/tables/7203/extra HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 directory index of "/x/" is forbidden, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "POST /monthly HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [error] 1#1: *2 upstream prematurely closed connection while reading response header '
-            'from upstream, client: 1.2.3.4, server: kabukpi.com, request: "POST /monthly HTTP/1.1", '
-            'upstream: "http://127.0.0.1:8000/monthly", host: "kabukpi.com"'
-        ),
-    ),
-    (
-        "nginx",
-        (
-            '2026/11/08 14:07:21 [crit] 1#1: *2 access forbidden by rule, client: 1.2.3.4, '
-            'server: kabukpi.com, request: "POST /monthly HTTP/1.1", host: "kabukpi.com"'
-        ),
-    ),
-    ("nginx", "2026/08/05 12:00:00 [error] 12#12: *1 upstream timed out (110: Connection timed out)"),
-    ("nginx", "2026/08/05 12:00:00 [emerg] 12#12: bind() failed"),
-)
-
-APP_KEEP: tuple[tuple[str, str], ...] = (
-    ("app", 'INFO:     127.0.0.1:43721 - "GET /app HTTP/1.1" 500 Internal Server Error'),
-    ("app", 'INFO:     127.0.0.1:43721 - "GET /api/screener HTTP/1.1" 500 Internal Server Error'),
-)
-
 def _fail(msg: str) -> None:
     raise SystemExit(msg)
 
@@ -363,91 +160,6 @@ def test_fixtures() -> None:
     for source, line in NOT_PAGE:
         if should_page(source, line):
             _fail(f"must not page {source}: {line!r}")
-    for source, line in QUIET_PAGE:
-        if not should_page(source, line):
-            _fail(f"quiet line must still page {source}: {line!r}")
-        if alert_output_tag(source, line) != QUIET_OUTPUT_TAG:
-            _fail(f"quiet line must route to {QUIET_OUTPUT_TAG}: {line!r}")
-        if not is_quiet_alert(source, line):
-            _fail(f"is_quiet_alert missed {line!r}")
-    for source, line in INFRA_NGINX_PAGE:
-        if not should_page(source, line):
-            _fail(f"infra nginx must page: {line!r}")
-        if alert_output_tag(source, line) != "nginx":
-            _fail(f"real nginx error must stay on nginx tag: {line!r}")
-        if is_quiet_alert(source, line):
-            _fail(f"real nginx error must not be quiet: {line!r}")
-    for source, line in NO_SUCH_FILE_KEEP_SOURCE:
-        if not should_page(source, line):
-            _fail(f"No such file on {source} must still page: {line!r}")
-        if alert_output_tag(source, line) != source:
-            _fail(f"No such file on {source} must stay on {source}: {line!r}")
-        if is_quiet_alert(source, line):
-            _fail(f"No such file on {source} must not be quiet: {line!r}")
-    if QUIET_OUTPUT_TAG.startswith("nginx"):
-        _fail("quiet tag must not start with nginx (Match nginx is prefix)")
-    for source, line in EXPECTED_NGINX_DENY:
-        if should_page(source, line):
-            _fail(f"designed nginx deny must not page: {line!r}")
-    for source, line in (*INFRA_NGINX_KEEP, *APP_KEEP):
-        if not should_page(source, line):
-            _fail(f"must keep paging {source}: {line!r}")
-        if alert_output_tag(source, line) != source:
-            _fail(f"must stay on {source} tag: {line!r}")
-
-
-def test_expected_nginx_deny_exclude_in_conf() -> None:
-    conf = (ROOT / "deploy" / "fluent-bit.conf").read_text(encoding="utf-8")
-    excludes: list[tuple[str, str]] = []
-    for block in _grep_blocks(conf):
-        lines = block["lines"]
-        assert isinstance(lines, list)
-        for line in lines:
-            assert isinstance(line, str)
-            parts = line.split(None, 2)
-            if len(parts) == 3 and parts[0].lower() == "exclude":
-                excludes.append((str(block["match"]), f"{parts[1]} {parts[2]}"))
-    nginx_excludes = sorted(val for match, val in excludes if match == "nginx")
-    want = sorted(f"log {regex}" for regex in EXPECTED_NGINX_DENY_REGEXES)
-    if nginx_excludes != want:
-        _fail(f"fluent-bit.conf nginx Exclude must equal EXPECTED_NGINX_DENY_REGEXES: {nginx_excludes!r}")
-    for regex in EXPECTED_NGINX_DENY_REGEXES:
-        if "#" in regex:
-            _fail("nginx Exclude regex must not contain # (config comment)")
-        for _match, val in excludes:
-            if val == f"log {regex}" and _match != "nginx":
-                _fail(f"designed deny Exclude must only Match nginx, got {_match}")
-    compiled = [re.compile(r) for r in EXPECTED_NGINX_DENY_REGEXES]
-    for _source, line in EXPECTED_NGINX_DENY:
-        if not any(rx.search(line) for rx in compiled):
-            _fail(f"Exclude must drop designed deny: {line!r}")
-    for _source, line in (*INFRA_NGINX_KEEP, *INFRA_NGINX_PAGE, *QUIET_PAGE):
-        if any(rx.search(line) for rx in compiled):
-            _fail(f"Exclude must not drop: {line!r}")
-
-
-def test_expected_nginx_deny_follows_limit_except() -> None:
-    site = (ROOT / "deploy" / "nginx-site.sh").read_text(encoding="utf-8")
-    denied: list[str] = []
-    location = ""
-    for raw in site.splitlines():
-        stripped = raw.strip()
-        if stripped.startswith("location "):
-            location = stripped
-        elif stripped == "limit_except GET { deny all; }":
-            denied.append(location)
-    want = [
-        "location ^~ /monthly {",
-        "location = /api/v1/tables {",
-        'location ~ "^/api/v1/tables/[0-9][0-9A-Z]{3}[0-9](?:/[0-9]{4})?\\$" {',
-    ]
-    if denied != want:
-        _fail(
-            "nginx-site.sh limit_except locations changed; update EXPECTED_NGINX_DENY_REGEXES "
-            f"and this test together: {denied!r}"
-        )
-    if "deny all;" in site.replace("limit_except GET { deny all; }", ""):
-        _fail("nginx-site.sh has another deny all; decide whether it should page before excluding it")
 
 
 def _section_body(conf: str, header: str, needle: str) -> str:
@@ -461,13 +173,11 @@ def _section_body(conf: str, header: str, needle: str) -> str:
 OUTPUT_URI_BY_MATCH = {
     "app": "${SLACK_WEBHOOK_URI_APP}",
     "batch": "${SLACK_WEBHOOK_URI_BATCH}",
-    "nginx": "${SLACK_WEBHOOK_URI_INFRA}",
     "mcp": "${SLACK_WEBHOOK_URI_INFRA}",
     "systemd": "${SLACK_WEBHOOK_URI_INFRA}",
-    "quiet": "${SLACK_WEBHOOK_URI_QUIET}",
 }
 DEFAULT_SLACK_URI = "${SLACK_WEBHOOK_URI}"
-CATCHALL_TAG_RE = r"^(?!(app|batch|nginx|mcp|systemd|quiet)$).+$"
+CATCHALL_TAG_RE = r"^(?!(app|batch|mcp|systemd)$).+$"
 CHANNEL_WEBHOOK_SECRETS = (
     "SLACK_WEBHOOK_URL_APP",
     "SLACK_WEBHOOK_URL_BATCH",
@@ -654,7 +364,7 @@ def test_conf_has_registry_regexes() -> None:
         if block["match_regex"] != CATCHALL_TAG_RE:
             _fail(
                 "fluent-bit.conf catch-all OUTPUT Match_Regex must exclude "
-                f"app/batch/nginx/mcp/systemd/quiet, got {block['match_regex']!r}"
+                f"app/batch/mcp/systemd, got {block['match_regex']!r}"
             )
         if block["uri"] != DEFAULT_SLACK_URI:
             _fail(f"fluent-bit.conf catch-all OUTPUT must use URI {DEFAULT_SLACK_URI}")
@@ -672,43 +382,10 @@ def test_conf_has_registry_regexes() -> None:
             _fail(f"catch-all Match_Regex must not match tagged source {tag}")
     if catch_re.search("other") is None:
         _fail("catch-all Match_Regex must match unclassified tags")
-    if catch_re.search(QUIET_OUTPUT_TAG):
-        _fail("catch-all Match_Regex must not match quiet (would duplicate #alerts-quiet)")
-    rewrite_rules = _rewrite_tag_rules(conf)
-    if not rewrite_rules:
-        _fail("fluent-bit.conf must rewrite_tag quiet nginx lines")
-    listed = [r["regex"] for r in rewrite_rules]
-    for regex in QUIET_NGINX_REGEXES:
-        if regex not in listed:
-            _fail(f"fluent-bit.conf rewrite_tag missing quiet regex {regex!r}")
-    for rule in rewrite_rules:
-        if rule["match"] != "nginx":
-            _fail(f"quiet rewrite_tag must Match nginx: {rule}")
-        if rule["field"] != "$log":
-            _fail(f"quiet rewrite_tag must use $log: {rule}")
-        if rule["tag"] != QUIET_OUTPUT_TAG:
-            _fail(f"quiet rewrite_tag must emit {QUIET_OUTPUT_TAG}: {rule}")
-        if rule["keep"] != "false":
-            _fail(f"quiet rewrite_tag must drop the nginx copy (keep false): {rule}")
-        if rule["tag"].startswith("nginx"):
-            _fail("quiet tag must not start with nginx (Match nginx is prefix)")
-    compiled = [(rule, re.compile(rule["regex"])) for rule in rewrite_rules]
-
-    def _rewritten(source: str, line: str) -> list[dict[str, str]]:
-        return [rule for rule, rx in compiled if rule["match"] == source and rx.search(line)]
-
-    for source, line in QUIET_PAGE:
-        hits = _rewritten(source, line)
-        if not hits:
-            _fail(f"rewrite_tag regexes must match quiet line: {line!r}")
-        if any(rule["tag"] != QUIET_OUTPUT_TAG or rule["keep"] != "false" for rule in hits):
-            _fail(f"quiet line must leave {source} for {QUIET_OUTPUT_TAG} and not infra: {line!r}")
-    for source, line in INFRA_NGINX_PAGE:
-        if _rewritten(source, line):
-            _fail(f"rewrite_tag must not steal real nginx errors: {line!r}")
-    for source, line in NO_SUCH_FILE_KEEP_SOURCE:
-        if _rewritten(source, line):
-            _fail(f"rewrite_tag must keep {source} on its channel: {line!r}")
+    if _rewrite_tag_rules(conf):
+        _fail("fluent-bit.conf must not rewrite_tag (nginx quiet routing was removed)")
+    if "/var/log/nginx/" in conf:
+        _fail("fluent-bit.conf must not tail nginx logs (nginx alerts were retired)")
     if "body_key     $body" not in conf or "headers_key  $headers" not in conf:
         _fail("fluent-bit.conf must send the Lua webhook body as-is")
     if "call    format_slack" not in conf:

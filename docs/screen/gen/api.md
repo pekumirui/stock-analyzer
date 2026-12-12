@@ -976,6 +976,7 @@
 | `disclosed_date` | string |  |  |
 | `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` / `FOREIGN` | ○ |  |
 | `irregular` | boolean |  |  |
+| `consolidated` | boolean | ○ |  |
 | `values` | [EarningsMetrics](#earningsmetrics) |  |  |
 | `growth` | [EarningsGrowth](#earningsgrowth) | ○ |  |
 

@@ -433,6 +433,10 @@ function finTitle(r){
   if(r.kind==="actual_fy_prev") return `${r.label||""} 通期`;
   return r.label||"";
 }
+function finBasis(r, rows){
+  const both = rows.some(x => x.consolidated === true) && rows.some(x => x.consolidated === false);
+  return both && r.consolidated != null ? `<span class="qb fs-basis">${r.consolidated ? "連結" : "個別"}</span>` : "";
+}
 function finBadge(r){
   if(r.kind==="forecast_fy") return `<span class="qb qb-fy">通予</span>`;
   if(r.kind==="forecast_h") return `<span class="qb qb-h">中予</span>`;
@@ -469,7 +473,7 @@ function renderFin(el, rows, d){
       const g = r.growth && r.growth[k];
       return `<td class="num${dc(k)}">${txt}<span class="g">${g ? gc(g) : " "}</span></td>`;
     };
-    h += `<tr class="${cls}"><td class="l" title="${finTitle(r)}">${finLabel(r)}<span class="g">${(finBadge(r) + periodMarks(r.accounting_standard, r.irregular)) || " "}</span></td>`
+    h += `<tr class="${cls}"><td class="l" title="${finTitle(r)}">${finLabel(r)}<span class="g">${(finBadge(r) + finBasis(r, rows) + periodMarks(r.accounting_standard, r.irregular)) || " "}</span></td>`
        + MET.map(([k])=>cell(k, finAmt(r, k))).join("")
        + cell("eps", epsTxt(r.values.eps))
        + `<td class="num disc sub">${disc(r.disclosed_date)}</td></tr>`;
