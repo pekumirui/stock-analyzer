@@ -221,8 +221,8 @@ def test_single_columns_are_marked_and_edge_is_drawn() -> None:
     assert r["mixedMeta"] == "連結・個別 / 単位: 百万円"
     ths = re.findall(r"<th[^>]*>.*?</th>", r["mixed"].split("<tbody>", 1)[0])
     assert "fs-basis" in ths[1] and "個別" in ths[1] and 'class="fs-edge"' not in ths[1]
-    assert "fs-basis" not in ths[2] and ths[2].startswith('<th class="fs-yb fs-edge"')
-    assert "fs-basis" not in ths[3] and "fs-edge" not in ths[3]
+    assert ">連結</span>" in ths[2] and ths[2].startswith('<th class="fs-yb fs-edge"')
+    assert ">連結</span>" in ths[3] and "fs-edge" not in ths[3]
     goodwill = _cells(_rows(r["mixed"])[0])
     assert goodwill[2] == '<td class="num fs-yb fs-edge"></td>'
     assert "fs-edge" not in goodwill[1] + goodwill[3]

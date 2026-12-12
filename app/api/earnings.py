@@ -216,6 +216,7 @@ class EarningsQuarterlyRow(Shape):
     disclosed_date: str
     accounting_standard: EarningsAccountingStandard
     irregular: bool
+    consolidated: bool | None
     values: EarningsMetrics
     growth: EarningsGrowth | None
 
