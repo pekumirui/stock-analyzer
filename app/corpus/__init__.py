@@ -465,8 +465,9 @@ def document(doc_id: str, *, as_of: datetime | None = None, engine: Engine | Non
     engine = engine or read_engine()
     with engine.connect() as conn:
         if DISCLOSURE_ID.fullmatch(doc_id) and conn.scalar(select(S.id).where(S.doc_id == doc_id).limit(1)) is None:
-            doc_id = conn.scalar(select(S.doc_id).where(S.doc_id.like(f"%{doc_id[-DISCLOSURE_DIGITS:]}"))
-                                 .order_by(S.doc_id).limit(1)) or doc_id
+            X = ExtractionRow
+            doc_id = conn.scalar(select(X.doc_id).where(X.doc_id.like(f"%{doc_id[-DISCLOSURE_DIGITS:]}"), X.sections > 0)
+                                 .order_by(X.doc_id).limit(1)) or doc_id
         q = (select(S.id, S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.chars, S.sha256,
                     S.extractor)
              .where(S.source.in_([s.value for s in Source]), S.doc_id == doc_id, _latest()).order_by(S.id))
