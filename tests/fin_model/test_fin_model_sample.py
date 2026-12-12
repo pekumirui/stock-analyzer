@@ -100,6 +100,29 @@ def test_sensitivity_grid_is_one_evaluation_per_pair_of_scalar_overrides():
                 _price_by_hand([0.10, 0.08, 0.05], [0.20, 0.21, 0.22], wacc, growth), rel=1e-12)
 
 
+def test_sensitivity_moves_a_scalar_row_that_has_a_formula_and_the_override_wins():
+    doc = sample_doc()
+    wacc = next(row for row in doc["rows"] if row["id"] == "wacc")
+    del wacc["scalarValue"]
+    wacc.update(kind="formula", formula="risk_free + beta * equity_premium")
+    at = doc["rows"].index(wacc)
+    doc["rows"][at:at] = [{"id": row_id, "label": row_id, "sectionId": "dcf", "kind": "input", "unit": "ratio", "isScalar": True,
+                           "scalarValue": value} for row_id, value in (("risk_free", 0.02), ("beta", 1.2), ("equity_premium", 0.05))]
+    result = check_model(doc)
+    assert result.saveable, [i.message for i in result.issues]
+    assert result.computed["wacc"] == pytest.approx(0.08, rel=1e-12)
+    grid = doc["sensitivity"]
+    assert grid["rowParam"]["rowId"] == "wacc"
+    for given in grid["rowParam"]["values"]:
+        for growth in grid["colParam"]["values"]:
+            evaluated = evaluate_model(result.model, overrides={"wacc": given, "terminal_growth": growth})
+            assert evaluated.issues == ()
+            assert evaluated.values["wacc"] == given
+            assert evaluated.values["share_price"] == pytest.approx(
+                _price_by_hand([0.10, 0.08, 0.05], [0.20, 0.21, 0.22], given, growth), rel=1e-12)
+    assert evaluate_model(result.model, overrides={"beta": 1.4}).values["wacc"] == pytest.approx(0.09, rel=1e-12)
+
+
 def test_slider_that_breaks_the_model_reports_instead_of_raising():
     model = check_model(sample_doc()).model
     evaluated = evaluate_model(model, overrides={"wacc": 0.02})

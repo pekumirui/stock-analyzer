@@ -168,10 +168,11 @@ def test_references_from_cards_charts_and_sensitivity_must_exist():
         ("UNKNOWN_ROW", "ghost_target", None, None), ("UNKNOWN_ROW", "ghost_param", None, None)}
 
 
-@pytest.mark.parametrize("row_id", ["revenue", "rev_growth", "pv_ufcf"])
-def test_sensitivity_parameter_must_be_a_scalar_input_row(row_id: str):
+@pytest.mark.parametrize("row_id", ["revenue", "rev_growth"])
+def test_sensitivity_parameter_must_be_a_scalar_row(row_id: str):
     result = _edited(lambda d: d["sensitivity"]["colParam"].update(rowId=row_id))
     assert _found(result) == {("SCHEMA", row_id, None, None)}
+    assert "scalar 行でない" in result.issues[0].message
 
 
 def test_scenario_overrides_must_match_the_row_shape_and_carry_the_scenario_id():

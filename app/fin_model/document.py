@@ -285,8 +285,8 @@ def _reference_issues(document: Document) -> list[Issue]:
         for name, param in (("rowParam", document.sensitivity.row_param), ("colParam", document.sensitivity.col_param)):
             need_row(f"sensitivity.{name}", param.row_id)
             row = rows.get(param.row_id)
-            if row is not None and not (row.is_scalar and row.kind == "input"):
-                issues.append(error(SCHEMA, f"sensitivity.{name}: 行 {row.id} は scalar の input 行でない", row.id))
+            if row is not None and not row.is_scalar:
+                issues.append(error(SCHEMA, f"sensitivity.{name}: 行 {row.id} は scalar 行でない", row.id))
     return issues
 
 
