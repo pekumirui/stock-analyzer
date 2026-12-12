@@ -87,7 +87,7 @@
 | `val(row, "FY26")` | その期の値 |
 | `sum(e1, e2, ...)` `min(...)` `max(...)` | 式の並びの合計・最小・最大 |
 | `abs(e)` | 絶対値 |
-| `round(e)` `round(e, digits)` | 四捨五入。0.5 は 0 から遠い側（Excel の ROUND と同じ）。digits は整数 |
+| `round(e)` `round(e, digits)` | 四捨五入。0.5 は 0 から遠い側（Excel の ROUND と同じ）。digits は -15 から 15 の整数 |
 | `if(cond, a, b)` | cond が 0 以外なら a、0 なら b。選ばれた枝だけ計算する |
 | `and(...)` `or(...)` `not(e)` | 1 か 0 |
 | `coalesce(a, b)` | a が null なら b |
@@ -99,6 +99,7 @@
 - scalar 行の数式は、ほかの scalar 行と `val` `last` `npv` `total` だけを参照できる。期間行をそのまま書く・`prev` `lag` を使うのは error（SCALAR_CONTEXT）。期間行の数式から scalar 行を読むのはよい
 - `cash = prev(cash) + x` は循環ではない。同じ期で互いに参照し合うと循環（CYCLE）で、message に `row@期 → ...` の経路が出る
 - 0 で割ったセルと、有限でない結果のセルは null になり、issue が出る
+- 深さの上限。括弧・関数・単項マイナス・`^` の入れ子は 40 段まで、`a + b + …` `a * b * …` のような演算の連なりは 200 項まで。超えると SYNTAX。長い合計は `sum(a, b, …)` で書く（引数の数に上限は無い）
 
 ## 検証と issue
 
