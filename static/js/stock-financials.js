@@ -83,7 +83,7 @@ function fsHeadCell(p, mixed, mark){
     p.submitted_at ? `提出 ${p.submitted_at}` : "", p.doc_id || "", fsStdName(p.accounting_standard),
     p.irregular ? "変則決算" : ""]
     .filter(Boolean).join(" / ");
-  const badge = single ? `<span class="qb fs-basis">個別</span>` : "";
+  const badge = mixed ? `<span class="qb fs-basis">${p.consolidated === false ? "個別" : "連結"}</span>` : "";
   return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular)}</span>`
     + `<span class="g fs-src">${fsEsc(p.source_label || fsSourceLabel(p.source))}</span></th>`;
 }
@@ -129,7 +129,7 @@ function fsTableHtml(d){
     return `<tr><td class="l sub"${tip}>データなし</td></tr>`;
   }
   const ps = d.periods;
-  const mixed = d.consolidated == null;
+  const mixed = d.consolidated == null && ps.some(p => p.consolidated === false);
   const marks = fsColMarks(ps);
   const head = d.quarter ? "科目（3か月単独）" : d.cumulative ? "科目（累計）" : "科目";
   let h = `<thead><tr><th class="l">${head}</th>`

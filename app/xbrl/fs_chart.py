@@ -76,8 +76,6 @@ def _quarter_before(columns: Sequence[ChartColumn], i: int) -> ChartColumn | Non
         return None
     prev = columns[i - 1]
     gap = (column.period_end - prev.period_end).days
-    if prev.consolidated != column.consolidated:
-        return None
     if prev.primary.period_type == want:
         low, high = QUARTER_GAP_DAYS
     elif column.primary.period_type == "FY" and prev.primary.period_type in SHORT_YEAR_QUARTERS:
