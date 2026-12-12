@@ -6,7 +6,7 @@
 
 1. 実績値は kabukpi から取る。PL・BS・CF は `financial_statements`、決算の推移と会社予想は `earnings_detail`、概観と株価は `stock_overview`。足りない値（受注高、製品別の売上など）は説明資料（`briefing_search`）や外から取り、行の `note` と `meta.sources` に出どころを書く
 2. 文書を組み、`model_put` に `dry_run: true` を付けて送る。保存せずに検証と計算だけ行う
-3. 返った issue（`level: "error"`）を全部直す。issue は止まらずに全部集めてあるので、1 往復で全部直せる。warning は保存を止めないが、読んで意図どおりか確かめる
+3. 返った issue（`level: "error"`）を全部直す。検証は 3 段で、前の段に error があると次の段は行わない。(1) キーと型（決まっていないキー、無いキー、型の違い）、(2) 参照と数式（`UNKNOWN_ROW` `UNKNOWN_PERIOD` `SYNTAX` `SCALAR_CONTEXT` `CYCLE` と、id の重複などの `SCHEMA`）、(3) 計算（`DIV_ZERO` `NOT_FINITE` `NULL_FORECAST` `CHECK_FAILED`）。同じ段の issue は全部まとめて返るので、直したらもう一度 `dry_run` で送る。warning は保存を止めないが、読んで意図どおりか確かめる
 4. `dry_run` を外して保存する。返事の `revision` が版、`summary.kpis` が KPI カードの値、`summary.checks` が check 行の最大の絶対値
 5. `model_compute` で表を見て、check 行が 0 に近いこと、KPI（理論株価など）が妥当なことを確かめる。シナリオは `scenario`、その場の試しは `overrides`、表を絞るのは `section` か `rows`
 6. 直すときは `model_get` で読み、行だけなら `model_patch`（`rows` / `delete_rows` / `set`）、全体なら `model_put`。`model_patch` に読んだ版を `revision` で渡すと、間に別の保存があったとき 409 になる
