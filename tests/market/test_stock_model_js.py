@@ -47,10 +47,11 @@ def test_数の書き方は単位で決まり_nullは横棒() -> None:
       modelFmt(1234567.4, "jpy_m"), modelFmt(-0.2, "jpy_m"), modelFmt(0.25821, "pct"), modelFmt(36.2, "ratio"),
       modelFmt(520, "days"), modelFmt(94286400, "count"), modelFmt(23318, "jpy"), modelFmt(1003.27, "jpy"),
       modelFmt(87.5, "jpy"), modelFmt(null, "pct"), modelFmt(-0.00001, "pct"),
+      modelFmt(1457.2560624, "jpy"), modelFmt(-150.5, "jpy"), modelFmt(99.996, "jpy"), modelFmt(12.3456, "jpy"), modelFmt(-3, "jpy"),
       modelDeltaText(0.02, "pct", 0.01), modelDeltaText(-0.005, "pct", 0.005), modelDeltaText(0, "pct", 0.0025),
       modelDeltaText(-10, "days", 10)];""")["fmt"]
-    assert got == ["1,234,567", "0", "25.8%", "36.20", "520.0", "94,286,400", "23,318", "1,003.27",
-                   "87.5", "–", "0.0%", "+2.0pt", "−0.5pt", "±0.00pt", "−10日"]
+    assert got == ["1,234,567", "0", "25.8%", "36.20", "520.0", "94,286,400", "23,318", "1,003",
+                   "87.5", "–", "0.0%", "1,457", "-151", "100", "12.35", "-3", "+2.0pt", "−0.5pt", "±0.00pt", "−10日"]
 
 
 def test_上書きはシナリオの上に利用者のずらしとセルを重ね_シナリオを替えても残る() -> None:
@@ -232,6 +233,13 @@ def test_表示の切り替えはsectionのある表示だけ() -> None:
     assert [r["id"] for r in got["drivers"]["featured"]] == ["rev_growth", "gross_margin", "sga_ratio", "dio", "wacc", "terminal_growth"]
     assert len(got["drivers"]["other"]) == 8
     assert got["dcf"] == [["ufcf", 13, 0], ["valuation", 0, 18]]
+
+
+def test_スライダーの数の入力欄はstepの桁で丸めて出し_pctは100倍の桁で丸める() -> None:
+    got = _run(r="""return [modelInputText(0.092092, "pct", 0.0025), modelInputText(0.092092, "pct", 0.001),
+      modelInputText(0.05, "pct", 0.01), modelInputText(1234.567, "jpy_m", 10), modelInputText(0.123456, "ratio", 0.05),
+      modelInputText(-0.0125, "pct", 0.0025), modelInputText(null, "pct", 0.01), modelInputText(3, "count", 1)];""")["r"]
+    assert got == ["9.21", "9.2", "5", "1235", "0.12", "-1.25", "", "3"]
 
 
 def test_入力の数を読む() -> None:

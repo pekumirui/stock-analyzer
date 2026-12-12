@@ -44,9 +44,14 @@ function modelFmt(v, unit, digits){
   if(unit === "pct") s = `${fmt(v * 100, digits ?? 1)}%`;
   else if(unit === "ratio") s = fmt(v, digits ?? 2);
   else if(unit === "days") s = fmt(v, digits ?? 1);
-  else if(unit === "jpy") s = fmt(v, digits ?? Math.min(2, modelDigits(v)));
+  else if(unit === "jpy") s = fmt(v, digits ?? (Math.round(Math.abs(v) * 100) >= 10000 ? 0 : Math.min(2, modelDigits(v))));
   else s = fmt(v, digits ?? 0);
   return s.replace(/^-(?=0(\.0+)?%?$)/, "");
+}
+
+function modelInputText(v, unit, step){
+  const shown = modelShown(v, unit);
+  return shown == null ? "" : String(Number(shown.toFixed(modelDigits(modelShown(step, unit)))));
 }
 
 function modelDeltaText(d, unit, step){
@@ -573,24 +578,22 @@ function modelDriversSync(doc, c, skip){
     if(!el) continue;
     const range = el.querySelector("[data-slider]"), num = el.querySelector("[data-num]");
     const digits = modelDigits(modelShown(row.slider.step, row.unit));
-    let pos, shownNum, text, changed;
+    let pos, text, changed;
     if(row.isScalar){
       pos = c.values[row.id];
-      shownNum = modelShown(pos, row.unit);
       text = modelFmt(pos, row.unit, Math.max(digits, row.unit === "pct" ? 1 : 0));
       changed = st.edits[row.id] !== undefined;
       if(skip !== row.id){ range.min = row.slider.min; range.max = row.slider.max; }
     } else {
       const r = modelShiftRange(row.slider, modelForecast(doc).map(p => c.base[row.id][p]));
       pos = st.shifts[row.id] || 0;
-      shownNum = modelShown(pos, row.unit);
       text = `${modelDeltaText(pos, row.unit, row.slider.step)} → ${firstLabel} ${modelFmt(c.values[row.id][first], row.unit, row.unit === "pct" ? Math.max(1, digits) : undefined)}`;
       changed = !!st.shifts[row.id] || modelIsObj(st.edits[row.id]);
       if(skip !== row.id){ range.min = r.lo; range.max = r.hi; }
     }
     if(skip !== row.id && pos != null) range.value = pos;
     range.setAttribute("aria-valuetext", text);
-    if(document.activeElement !== num) num.value = shownNum == null ? "" : String(modelTrim(shownNum));
+    if(document.activeElement !== num) num.value = modelInputText(pos, row.unit, row.slider.step);
     el.querySelector(".fm-dr-v").textContent = text;
     el.querySelector("[data-undo]").hidden = !changed;
     el.classList.toggle("moved", changed);
@@ -856,7 +859,7 @@ if(typeof document !== "undefined" && document.addEventListener){
 }
 
 if(typeof module !== "undefined" && module.exports){
-  module.exports = {modelFmt, modelDeltaText, modelOverrides, modelEditCount, modelCompute, modelShiftRange, modelFormulaParts,
+  module.exports = {modelFmt, modelInputText, modelDeltaText, modelOverrides, modelEditCount, modelCompute, modelShiftRange, modelFormulaParts,
     modelTableRows, modelKpis, modelChecks, modelSensitivity, modelMismatch, modelChartModel, modelPeriodTableHtml,
     modelScalarTableHtml, modelSensitivityHtml, modelViews, modelSections, modelDriverRows, modelParse, modelDigits};
 }
