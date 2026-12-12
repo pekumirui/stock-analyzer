@@ -38,31 +38,11 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
     AlertPattern("batch", "edinet", r"WARNING edinet lvh obligation-date"),
     AlertPattern("batch", "edinet", r"WARNING edinet code-reused"),
     AlertPattern("batch", "jquants", r"WARNING jquants statements period-"),
-    AlertPattern("nginx", "nginx", r"\[error\]"),
-    AlertPattern("nginx", "nginx", r"\[crit\]"),
-    AlertPattern("nginx", "nginx", r"\[emerg\]"),
-    AlertPattern("nginx", "nginx", r"\[alert\]"),
     AlertPattern("mcp", "fail", r"ERROR"),
     AlertPattern("mcp", "traceback", r"Traceback"),
     AlertPattern("mcp", "fail", r"MCP_TOKEN is unset"),
     AlertPattern("systemd", "unit", r"Failed with result"),
     AlertPattern("systemd", "unit", r"Main process exited"),
-)
-
-QUIET_NGINX_REGEXES: tuple[str, ...] = (
-    r"limiting.connections.by.zone",
-    r"connect\(\).failed.\(111:.Connection.refused\)",
-    r"(?i)no.such.file",
-)
-QUIET_OUTPUT_TAG = "quiet"
-
-EXPECTED_NGINX_DENY_REGEXES: tuple[str, ...] = (
-    (
-        r'\[error\] [0-9]+.[0-9]+: \*[0-9]+ access forbidden by rule, client: [^ ,]+, server: [^ ,]+, '
-        r'request: "(POST|PUT|PATCH|DELETE|OPTIONS) '
-        r'(/monthly([/?][^ "]*)?|/api/v1/tables(\?[^ "]*)?|/api/v1/tables/[0-9][0-9A-Z]{3}[0-9](/[0-9]{4})?(\?[^ "]*)?) '
-        r'HTTP/[0-9.]+"'
-    ),
 )
 
 SECRET_LINE_MARKERS: tuple[str, ...] = (
@@ -76,7 +56,6 @@ SECRET_LINE_MARKERS: tuple[str, ...] = (
 GREP_FIELD: dict[str, str] = {
     "app": "log",
     "batch": "log",
-    "nginx": "log",
     "mcp": "log",
     "systemd": "MESSAGE",
 }
@@ -132,22 +111,8 @@ def slack_payload_json(source: str, line: str, epoch: float) -> str:
     return json.dumps(slack_payload(source, line, epoch), ensure_ascii=False, separators=(",", ":"))
 
 
-def is_quiet_alert(source: str, line: str) -> bool:
-    if source != "nginx":
-        return False
-    return any(re.search(regex, line) for regex in QUIET_NGINX_REGEXES)
-
-
-def alert_output_tag(source: str, line: str) -> str:
-    if is_quiet_alert(source, line):
-        return QUIET_OUTPUT_TAG
-    return source
-
-
 def should_page(source: str, line: str) -> bool:
     if any(marker in line for marker in SECRET_LINE_MARKERS):
-        return False
-    if source == "nginx" and any(re.search(regex, line) for regex in EXPECTED_NGINX_DENY_REGEXES):
         return False
     for pattern in ALERT_PATTERNS:
         if pattern.source != source:
