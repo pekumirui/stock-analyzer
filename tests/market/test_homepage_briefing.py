@@ -148,6 +148,117 @@ def test_document_id_survives_a_shifted_path() -> None:
     assert before[1].url != after[1].url
 
 
+def test_non_ascii_url_keeps_document_id_and_filename() -> None:
+    from urllib.parse import unquote, urlparse
+
+    from jobs._r2common import ascii_request_url
+    from jobs.monthly.tdnet_monthly_r2 import dest_filename
+
+    raw = "https://www.semitec.co.jp/uploads/2027年3月期-第2四半期決算説明会.pdf"
+    wire = ascii_request_url(raw)
+    title = "決算説明会 2027年3月期 第2四半期決算説明会資料"
+    assert mod.document_id("66260", title, raw) == mod.document_id("66260", title, wire)
+    doc_id = mod.document_id("66260", title, raw)
+    assert doc_id.isascii() and doc_id.isalnum()
+    assert unquote(urlparse(wire).path) == urlparse(raw).path
+    name = dest_filename("2026-11-12 15:00:00", "66260", "セミテック", title)
+    assert "セミテック" in name and "年" in name
+    assert name.endswith(".pdf")
+    assert not any(ch in name for ch in '\\/:*?"<>|')
+
+
+def test_run_saves_pdfs_whose_urls_contain_non_ascii(tmp_path: Path) -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import quote, urlsplit
+
+    from jobs._r2common import ascii_request_url
+
+    seen: list[str] = []
+    page_box = {"html": b""}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def do_GET(self) -> None:
+            seen.append(self.path)
+            path = self.path.split("?", 1)[0]
+            if path == "/ir":
+                body, ctype = page_box["html"], "text/html; charset=utf-8"
+            elif path.endswith(".pdf"):
+                body, ctype = b"%PDF-1.4\n" + path.encode("ascii") + b"\n", "application/pdf"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    page = f"""
+    <html><body>
+    <h2>決算説明会</h2>
+    <ul>
+    <li><a href="{base}/uploads/2027年3月期-第2四半期決算説明会.pdf">2027年3月期 第2四半期決算説明会資料</a></li>
+    <li><a href="{base}/uploads/2026%E5%B9%B4年 決算.pdf">2026年3月期 決算説明会資料</a></li>
+    </ul>
+    </body></html>
+    """
+    page_box["html"] = page.encode("utf-8")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    config = tmp_path / "pages.json"
+    config.write_text(
+        json.dumps(
+            {"issuers": [{"code": "6626", "name": "セミテック", "index_url": f"{base}/ir"}]},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    try:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = mod.run(
+                tmp_path / "briefing",
+                config,
+                only=["6626"],
+                read_date=lambda data: _at(2026, 11, 12, 15, 0, 0),
+                now=NOW,
+            )
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()
+    text = out.getvalue()
+    assert rc == 0, text
+    assert "6626 listed=2 saved=2 skipped=0 old=0 failed=0" in text
+    rows = _rows()
+    assert len(rows) == 2
+    assert {row.code for row in rows} == {"66260"}
+    assert any("2027年3月期-第2四半期決算説明会.pdf" in row.url for row in rows)
+    assert any("%E5%B9%B4" in row.url and "年" in row.url for row in rows)
+    assert all(row.document_id.isascii() and row.document_id.isalnum() for row in rows)
+    for row in rows:
+        path = tmp_path / "briefing" / row.rel_path
+        assert path.is_file()
+        assert path.read_bytes().startswith(b"%PDF-1.4\n")
+        assert "6626" in path.name and "セミテック" in path.name and "年" in path.name
+    pdf_paths = [item for item in seen if item.split("?", 1)[0].endswith(".pdf")]
+    assert len(pdf_paths) == 2
+    for item in pdf_paths:
+        item.encode("ascii")
+        assert "%25" not in item
+    mixed = f"{base}/uploads/2026%E5%B9%B4年 決算.pdf"
+    mixed_path = urlsplit(ascii_request_url(mixed)).path
+    assert mixed_path in pdf_paths
+    assert mixed_path == quote("/uploads/2026%E5%B9%B4年 決算.pdf", safe="/%")
+    assert "%E5%B9%B4%E5%B9%B4" in mixed_path and "%20" in mixed_path
+
+
 def test_pdf_date_string_becomes_jst() -> None:
     assert mod.parse_pdf_date("D:20261110061810Z") == _at(2026, 11, 10, 15, 18, 10)
     assert mod.parse_pdf_date("D:20260512144728+09'00'") == _at(2026, 5, 12, 14, 47, 28)
