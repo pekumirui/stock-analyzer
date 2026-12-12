@@ -269,9 +269,15 @@ def _reference_issues(document: Document) -> list[Issue]:
             issues.append(error(UNKNOWN_PERIOD, f"{where}: 期 {period_id} は無い", period_id=period_id))
 
     for i, card in enumerate(document.kpi_cards):
-        need_row(f"kpiCards[{i}]", card.row_id)
-        if card.period_id is not None:
-            need_period(f"kpiCards[{i}]", card.period_id)
+        where = f"kpiCards[{i}]（{card.label}）"
+        need_row(where, card.row_id)
+        row = rows.get(card.row_id)
+        if row is not None and row.is_scalar and card.period_id is not None:
+            issues.append(error(SCHEMA, f"{where}: scalar 行 {row.id} を指すカードに periodId は書けない", row.id))
+        elif row is not None and not row.is_scalar and card.period_id is None:
+            issues.append(error(SCHEMA, f"{where}: 期間行 {row.id} を指すカードには periodId が要る", row.id))
+        elif card.period_id is not None:
+            need_period(where, card.period_id)
     for chart_id in _duplicates([c.id for c in document.charts]):
         issues.append(error(SCHEMA, f"charts: id {chart_id} が重複している"))
     for chart in document.charts:

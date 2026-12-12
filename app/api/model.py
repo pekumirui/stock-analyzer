@@ -136,16 +136,11 @@ def _extra_issues(raw: object, code: str, check: ModelCheck) -> list[Issue]:
 
 
 def _kpis(doc: dict[str, Any], values: dict[str, Any]) -> list[dict[str, Any]]:
-    rows = {row["id"]: row for row in doc["rows"]}
-    last = [p["id"] for p in doc["periods"] if p["type"] == "forecast"][-1]
     out = []
     for card in doc["kpiCards"]:
-        row_id = card["rowId"]
-        if rows[row_id].get("isScalar"):
-            out.append({"label": card["label"], "rowId": row_id, "periodId": None, "value": values[row_id]})
-            continue
-        period_id = card.get("periodId") or last
-        out.append({"label": card["label"], "rowId": row_id, "periodId": period_id, "value": values[row_id][period_id]})
+        row_id, period_id = card["rowId"], card.get("periodId")
+        value = values[row_id] if period_id is None else values[row_id][period_id]
+        out.append({"label": card["label"], "rowId": row_id, "periodId": period_id, "value": value})
     return out
 
 

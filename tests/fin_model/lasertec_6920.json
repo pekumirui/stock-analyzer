@@ -1943,8 +1943,9 @@
       "compareTo": "prevPeriod"
     },
     {
-      "label": "BS バランスチェック",
-      "rowId": "bs_balance_check"
+      "label": "BS バランスチェック（FY31.6E）",
+      "rowId": "bs_balance_check",
+      "periodId": "FY31E"
     }
   ],
   "charts": [

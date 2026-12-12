@@ -25,7 +25,7 @@
 | `sections` | 行のまとまり。`id` `label` `tab`（`summary` / `drivers` / `statements` / `dcf`）`order`（数値。画面の並び） |
 | `rows` | 行の並び。この順に画面に出る。1000 行まで |
 | `scenarios` | シナリオ。`id` `label` `description?` `overrides` |
-| `kpiCards` | KPI カード。`label` `rowId` `periodId?` `compareTo?`（`currentPrice` / `prevPeriod`） |
+| `kpiCards` | KPI カード。`label` `rowId` `periodId` `compareTo?`（`currentPrice` / `prevPeriod`）。期間行を指すカードは `periodId` が要り、scalar 行を指すカードは `periodId` を書けない |
 | `charts` | グラフ。`id` `title` `type`（`bar_line` / `stacked_bar` / `line`）`periodIds` `series[]`（`rowId` `label?` `chartType`（`bar` / `line`）`yAxis`（`left` / `right`）） |
 | `sensitivity` | 感度表（省略可）。`title` `targetRowId` `rowParam` `colParam`（それぞれ `rowId` `label` `values[]`） |
 

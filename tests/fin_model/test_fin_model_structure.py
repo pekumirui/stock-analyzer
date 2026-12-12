@@ -205,6 +205,19 @@ def test_references_from_cards_charts_and_sensitivity_must_exist():
         ("UNKNOWN_ROW", "ghost_target", None, None), ("UNKNOWN_ROW", "ghost_param", None, None)}
 
 
+@pytest.mark.parametrize(("card", "part"), [
+    ({"label": "営業利益", "rowId": "op_income"}, "kpiCards[1]（営業利益）: 期間行 op_income を指すカードには periodId が要る"),
+    ({"label": "理論株価", "rowId": "share_price", "periodId": "FY27E"},
+     "kpiCards[1]（理論株価）: scalar 行 share_price を指すカードに periodId は書けない"),
+    ({"label": "理論株価", "rowId": "share_price", "periodId": "FY99"},
+     "kpiCards[1]（理論株価）: scalar 行 share_price を指すカードに periodId は書けない"),
+])
+def test_kpi_card_names_its_period_exactly_when_the_row_has_periods(card: dict[str, Any], part: str):
+    result = _edited(lambda d: d["kpiCards"].__setitem__(1, card))
+    assert _found(result) == {("SCHEMA", card["rowId"], None, None)}
+    assert result.issues[0].message == part
+
+
 @pytest.mark.parametrize("row_id", ["revenue", "rev_growth"])
 def test_sensitivity_parameter_must_be_a_scalar_row(row_id: str):
     result = _edited(lambda d: d["sensitivity"]["colParam"].update(rowId=row_id))

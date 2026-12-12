@@ -101,7 +101,7 @@ _SAMPLE: dict[str, Any] = {
     "kpiCards": [
         {"label": "理論株価", "rowId": "share_price", "compareTo": "currentPrice"},
         {"label": "営業利益", "rowId": "op_income", "periodId": "FY27E", "compareTo": "prevPeriod"},
-        {"label": "BS チェック", "rowId": "bs_balance_check"},
+        {"label": "BS チェック", "rowId": "bs_balance_check", "periodId": "FY29E"},
     ],
     "charts": [
         {"id": "pl", "title": "売上と営業利益", "type": "bar_line", "periodIds": PERIODS,
