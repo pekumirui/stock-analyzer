@@ -87,6 +87,7 @@ class Row(_Part):
     scalar_value: float | None = None
     formula: str | None = Field(default=None, max_length=MAX_FORMULA_CHARS)
     apply_formula_to_actuals: bool | None = None
+    allow_null: bool | None = None
     tolerance: float | None = Field(default=None, ge=0)
     slider: Slider | None = None
     note: str | None = None
@@ -315,6 +316,8 @@ def _row_issues(
         schema("input 行は formula を持てない")
     if row.kind != "input" and row.formula is None:
         schema(f"{row.kind} 行には formula が要る")
+    if row.allow_null is not None and row.kind == "input":
+        schema("allowNull は数式を持つ行にだけ書ける")
     if row.tolerance is not None and row.kind != "check":
         schema("tolerance は check 行にだけ書ける")
     if row.slider is not None and row.slider.min >= row.slider.max:

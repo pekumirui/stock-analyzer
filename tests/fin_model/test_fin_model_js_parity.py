@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
 import struct
 import subprocess
 from pathlib import Path
@@ -131,6 +132,10 @@ EVERY_FEATURE_ROWS: list[dict[str, Any]] = [
     {"id": "windows", "formula": 'lag(a, 2) - val(a, "A1") + last(a) + total(a) + npv(k, a)'},
     {"id": "powers", "formula": "a ^ 3 - a ^ -2 + (-a) ^ 2 + 2 ^ 10 ^ 0", "applyFormulaToActuals": True},
     {"id": "with_hole", "formula": "hole + a"},
+    {"id": "maybe", "formula": "hole * 2 + prev(a)", "allowNull": True},
+    {"id": "after_maybe", "formula": "maybe + 1"},
+    {"id": "maybe_scalar", "isScalar": True, "formula": 'val(hole, "F3") * 2', "allowNull": True},
+    {"id": "after_maybe_scalar", "isScalar": True, "formula": "maybe_scalar + 1"},
     {"id": "summed_hole", "formula": "sum(hole, 1)"},
     {"id": "patched", "formula": "coalesce(hole, a) * 2 + coalesce(prev(hole), 0)"},
     {"id": "too_big", "formula": "1e200 * a * 1e200"},
@@ -217,6 +222,8 @@ def _random_doc(rng: random.Random, first: tuple[dict[str, Any], ...] = ()) -> d
         if i >= 2 and rng.random() < 0.7:
             row["formula"] = _random_formula(rng, 3, period_rows, scalar_rows, scalar, None if scalar else row["id"])
             if rng.random() < 0.2:
+                row["allowNull"] = True
+            if rng.random() < 0.2:
                 row["kind"] = "check"
                 if rng.random() < 0.5:
                     row["tolerance"] = rng.choice([0, 0.5, 10, 1000])
@@ -260,11 +267,11 @@ def test_random_models_and_overrides_match_cell_for_cell():
     assert computed > 5000
 
 
-def _null_required_cells(doc: dict[str, Any], values: dict[str, Any]) -> list[str]:
+def _null_formula_cells(doc: dict[str, Any], values: dict[str, Any], allow_null: bool) -> list[str]:
     forecast = [p["id"] for p in doc["periods"] if p["type"] == "forecast"]
     out = []
     for row in doc["rows"]:
-        if "formula" not in row:
+        if "formula" not in row or bool(row.get("allowNull")) != allow_null:
             continue
         if row.get("isScalar"):
             out += [row["id"]] if values[row["id"]] is None else []
@@ -288,13 +295,26 @@ def test_random_models_never_leave_a_null_forecast_or_scalar_formula_without_an_
         cases += [(i, {}), (i, _random_overrides(rng, doc))]
     results = _assert_same(models, cases)
     only_warned = 0
+    quiet_allowed = 0
+    caught_readers = 0
     for (i, _), result in zip(cases, results):
-        missing = _null_required_cells(docs[i], result["values"])
+        missing = _null_formula_cells(docs[i], result["values"], allow_null=False)
         errors = [issue["code"] for issue in result["issues"] if issue["level"] == "error"]
         assert not missing or errors, (docs[i], missing)
+        lenient = {row["id"] for row in docs[i]["rows"] if row.get("allowNull")}
+        assert not [issue for issue in result["issues"] if issue["code"] == "NULL_FORECAST" and issue["rowId"] in lenient]
         if missing and set(errors) == {"NULL_FORECAST"} and any(issue["level"] == "warning" for issue in result["issues"]):
             only_warned += 1
+        quiet_allowed += bool(_null_formula_cells(docs[i], result["values"], allow_null=True))
+        caught_readers += any(_null_causes(issue) & lenient for issue in result["issues"] if issue["code"] == "NULL_FORECAST")
     assert only_warned > 30
+    assert quiet_allowed > 100
+    assert caught_readers > 10
+
+
+def _null_causes(issue: dict[str, Any]) -> set[str]:
+    causes = issue["message"].split("null だった参照: ", 1)[1].split(", ")
+    return {match.group(1) for match in map(re.compile(r"^([a-z][a-z0-9_]*)(@\S+)?$").match, causes) if match}
 
 
 def _cells(values: dict[str, Any]) -> list[float | None]:

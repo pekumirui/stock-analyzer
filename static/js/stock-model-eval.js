@@ -110,6 +110,7 @@ function modelEvaluate(doc, plan, overrides){
   const periodIndex = new Map(periodIds.map((id, i) => [id, i]));
   const forecast = doc.periods.filter(p => p.type === "forecast").map(p => p.id);
   const forecastSet = new Set(forecast);
+  const nullAllowed = new Set(doc.rows.filter(row => row.allowNull).map(row => row.id));
   const values = {};
   const issues = [];
   const pinned = new Set();
@@ -269,7 +270,7 @@ function modelEvaluate(doc, plan, overrides){
       }
       if(value === null){
         if(nulls.some(cause => tainted.has(cause))) tainted.add(cell);
-        else if(mustCompute){
+        else if(mustCompute && !nullAllowed.has(rowId)){
           report("error", "NULL_FORECAST", `${cell} の数式が null になった。null だった参照: ${[...new Set(nulls)].join(", ")}`, rowId, period);
           tainted.add(cell);
         }

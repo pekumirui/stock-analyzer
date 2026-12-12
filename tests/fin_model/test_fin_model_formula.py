@@ -210,6 +210,34 @@ def test_only_the_first_null_cell_is_reported_and_cells_fed_by_it_stay_quiet():
     assert result.computed["s"] is None
 
 
+def test_allow_null_row_may_stay_null_in_forecast_but_rows_that_read_it_may_not():
+    backlog = {"id": "backlog", "formula": "prev(backlog) + orders - sales", "values": {"A2": 100}, "allowNull": True}
+    result = _check(_input("orders", A2=50, F1=80), _input("sales", A1=40, A2=60, F1=70, F2=75, F3=80), backlog,
+                    {"id": "kept", "isScalar": True, "allowNull": True, "formula": 'val(backlog, "F2")'})
+    assert result.saveable, [i.message for i in result.issues]
+    assert result.issues == ()
+    assert result.computed["backlog"] == {"A1": None, "A2": 100, "F1": 110, "F2": None, "F3": None}
+    assert result.computed["kept"] is None
+
+    readers = _check(_input("orders", F1=80), _input("sales", F1=70, F2=75, F3=80), backlog,
+                     {"id": "cover", "formula": "backlog / sales"}, {"id": "after_cover", "formula": "cover * 2"},
+                     {"id": "kept", "isScalar": True, "allowNull": True, "formula": 'val(backlog, "F3")'},
+                     {"id": "after_kept", "isScalar": True, "formula": "kept + 1"})
+    assert not readers.saveable
+    assert sorted(_codes(readers), key=str) == [("NULL_FORECAST", "after_kept", None), ("NULL_FORECAST", "cover", "F2"),
+                                                ("NULL_FORECAST", "cover", "F3")]
+    messages = {(i.row_id, i.period_id): i.message for i in readers.issues}
+    assert "backlog@F2" in messages[("cover", "F2")]
+    assert "kept" in messages[("after_kept", None)]
+    assert readers.computed["after_cover"] == {"A1": None, "A2": None, "F1": 110 / 70 * 2, "F2": None, "F3": None}
+
+
+def test_allow_null_does_not_hide_division_by_zero_or_non_finite_results():
+    result = _check(_input("d", F1=0, F2=1, F3=1e-320), {"id": "q", "formula": "1e300 / d", "allowNull": True})
+    assert _codes(result) == [("DIV_ZERO", "q", "F1"), ("NOT_FINITE", "q", "F3")]
+    assert all(i.level == "error" for i in result.issues)
+
+
 def test_lag_before_the_first_period_is_null_and_named():
     result = _check({"id": "x", "formula": "lag(x, 9) + 1"})
     assert _codes(result)[0] == ("NULL_FORECAST", "x", "F1")

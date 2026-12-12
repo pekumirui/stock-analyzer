@@ -171,6 +171,7 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
     period_index = {period_id: i for i, period_id in enumerate(period_ids)}
     forecast = [p["id"] for p in doc["periods"] if p["type"] == "forecast"]
     forecast_set = set(forecast)
+    null_allowed = {row["id"] for row in doc["rows"] if row.get("allowNull")}
     values: dict[str, Any] = {}
     pinned: set[str] = set()
     issues: list[Issue] = []
@@ -325,7 +326,7 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
             if value is None:
                 if any(cause in tainted for cause in nulls):
                     tainted.add(cell)
-                elif must_compute:
+                elif must_compute and row_id not in null_allowed:
                     causes = ", ".join(dict.fromkeys(nulls))
                     issues.append(error(NULL_FORECAST, f"{cell} の数式が null になった。null だった参照: {causes}", row_id, period))
                     tainted.add(cell)
