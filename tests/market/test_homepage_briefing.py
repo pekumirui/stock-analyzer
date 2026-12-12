@@ -1178,3 +1178,138 @@ def test_backfill_reports_a_far_floor_and_honours_exceptions(tmp_path: Path, mon
     [row] = _rows()
     assert row.visible_at == "2026-11-10 11:49:21"
     assert "far_floor=0" in out
+
+
+def test_required_label_narrows_default_and_extra_on_mixed_pages() -> None:
+    html = """
+    <a href="a.pdf">2027年3月期 決算説明会資料</a>
+    <a href="b.pdf">株主総会説明資料</a>
+    <a href="c.pdf">2027年3月期 中間個人投資家向け会社説明会資料</a>
+    <a href="d.pdf">決算概要の訂正</a>
+    <a href="e.pdf">決算概要</a>
+    <a href="f.pdf">中期経営計画説明資料</a>
+    """
+    links = mod.parse_deck_links(html, INDEX_URL, "46890", "概要", "決算|中間")
+    assert [link.title for link in links] == ["2027年3月期 決算説明会資料", "決算概要"]
+    assert len(mod.parse_deck_links(html, INDEX_URL, "46890", "概要")) > len(links)
+
+
+def test_eir_url_must_be_configured_direct_issuer_pdf() -> None:
+    assert mod.is_eir_feed("https://ssl4.eir-parts.net/V4Public/eir/285A/ja/announcement/announcement_0.js")
+    url = "https://www.todakogyo.co.jp/ir/img/presentation_JP_20261202.pdf"
+    items = [_eir_item("上期決算 事業報告会資料", u, kind="url") for u in (
+        url, url.replace("https:", "http:"), url.replace(".jp/", ".jp.example/"), url + ".html",
+    )]
+    items.append(_eir_item("決算説明資料", url, kind="url", news_type="press"))
+    feed = _eir_feed(items)
+    assert not mod.parse_eir_feed(feed, "41000", "決算 事業報告")
+    links = mod.parse_eir_feed(feed, "41000", "決算 事業報告", url_host="www.todakogyo.co.jp", require_re="決算")
+    assert [link.url for link in links] == [url]
+    assert not mod.parse_eir_feed(feed, "41000", "決算 事業報告", url_host="www.todakogyo.co.jp", require_re="通期")
+
+
+def test_irpocket_limits_issuer_language_file_and_publication_time() -> None:
+    url = "//pdf.irpocket.com/C3858/x/y.pdf"
+    item = {"title": "第2四半期 決算説明資料", "term_name": "2027年3月期",
+            "published": "2026-11-13 16:30:00", "icon": "pdf", "link": url}
+    items = [item, dict(item, link=url.replace("3858", "3859")), dict(item, icon="url"),
+             dict(item, link="https://example.org/C3858/a.pdf"), dict(item, published="未定"),
+             dict(item, title="英語版 決算説明資料"), dict(item, title="決算短信"),
+             dict(item, title="決算説明資料", published="2026-11-15", link=url.replace("y.pdf", "z.pdf"))]
+    feed = "window.ir20handler(" + json.dumps({"item": items}) + ");"
+    links = mod.parse_irpocket(feed, "38580")
+    assert [(d.title, d.pubdate) for d in links] == [
+        ("2027年3月期 第2四半期 決算説明資料", "2026-11-13 16:30:00"),
+        ("2027年3月期 決算説明資料", "2026-11-15 00:00:00"),
+    ]
+    assert links[0].url == "https:" + url
+    with pytest.raises(ValueError):
+        mod.parse_irpocket("unrelated()", "38580")
+
+
+def test_softbank_uses_japanese_presentation_for_current_fiscal_year() -> None:
+    from urllib.error import HTTPError
+
+    path = "/corp/set/data/ir/documents/presentations/fy2026/results/pdf/sbkk_earnings_presentation_20261109.pdf"
+    tsv = ("説明行\nfiscal_Year\tquarter\tresult_title\tresult_date\tresult_pdf4\n"
+           f"2026\tq2\t第2四半期 決算説明会\t20261109\t{path}?202611_01\n"
+           f"2026\tq1\t決算説明会\t20261109\t{path}\n"
+           f"2026\tq2\t決算説明会\t20261109\thttps://example.org{path}\n")
+
+    def get(url: str) -> bytes:
+        if url.endswith("/fy2026/fy2026_q2.tsv"):
+            return tsv.encode()
+        raise HTTPError(url, 404, "not published", {}, None)
+
+    html = '<div class="js-ir-data" data-file="fy2026" data-lang="ja"></div>'
+    links = mod.softbank_links(html, get)
+    assert len(links) == 1
+    assert links[0].url == "https://www.softbank.jp" + path + "?202611_01"
+    assert links[0].pubdate == "2026-11-09 00:00:00"
+
+    def unavailable(url: str) -> bytes:
+        raise HTTPError(url, 503, "busy", {}, None)
+
+    with pytest.raises(HTTPError):
+        mod.softbank_links(html, unavailable)
+
+
+def test_mec_size_only_link_and_tokyu_reit_query_are_site_specific() -> None:
+    html = """
+    <a href="/ir/library/2027/2Q/IRpresentation_2026_2.pdf">(2004.3KB)</a>
+    <a href="/ir/library/2027/2Q/IRpresentation_2026_2_en.pdf">(1322.4KB)</a>
+    <a href="/ir/library/2027/2Q/databook_2026_2.pdf">(9280KB)</a>
+    """
+    url = "https://www.mec.co.jp/ir/library/"
+    assert [a.title for a in mod.parse_deck_links(html, url, "88020")] == ["2027年3月期 第2四半期 決算説明資料"]
+    assert not mod.parse_deck_links(html, url, "88010")
+    anchor = '<a href="/file/index?type=22&amp;id=46&amp;file=.pdf">2026年7月期 決算説明資料</a>'
+    assert len(mod.parse_deck_links(anchor, "https://www.tokyu-reit.co.jp/", "89570")) == 1
+    assert not mod.parse_deck_links(anchor, INDEX_URL, "89570")
+
+
+def test_irpocket_bad_bytes_in_another_entry_do_not_lose_valid_pdf(tmp_path: Path) -> None:
+    feed_url = "https://xml.irpocket.com/4887/JS/ir-all-all.js"
+    url = "https://pdf.irpocket.com/C4887/abc/1.pdf"
+    body = json.dumps({"item": [
+        {"title": "四半期決算説明資料", "link": url, "published": "2026-11-13 16:00:00", "icon": "pdf"},
+        {"title": "broken", "link": "", "icon": "url"},
+    ]})
+    feed = f"window.ir20handler({body});".encode().replace(b"broken", b"\xe6")
+    files = {feed_url: feed, url: _pdf("4887")}
+    for _ in range(2):
+        assert mod.run(tmp_path, mod.DEFAULT_CONFIG, only=["4887"], get=files.__getitem__) == 0
+    assert [(row.code, row.url, row.pubdate) for row in _rows()] == [("48870", url, "2026-11-13 16:00:00")]
+
+
+def test_xj_storage_takes_only_matching_pdf_and_uses_day_precision(tmp_path: Path) -> None:
+    issuer = next(i for i in mod.load_registry(mod.DEFAULT_CONFIG) if i.code == "4645")
+    url = "https://contents.xj-storage.jp/xcontents/AS00459/date/one.pdf"
+    file = {"type": "PDF-GENERAL", "url": url}
+    item = {"publishDate": "2026/11/05 00:00:01", "title": "第2四半期決算説明資料", "files": [
+        file, dict(file, url=url.replace("AS00459", "AS00458")), dict(file, url=url + ".html"),
+        dict(file, type="XBRL"), dict(file, url="https://example.org/one.pdf"),
+    ]}
+    data = json.dumps({"items": [item, dict(item, title="決算説明会のご案内"),
+                                 dict(item, title="アナリストレポート"), dict(item, title="動画配信 決算説明会")]}).encode()
+    files = {issuer.index_urls[0]: data, url: _pdf("4645")}
+    assert mod.run(tmp_path, mod.DEFAULT_CONFIG, only=["4645"], get=files.__getitem__) == 0
+    assert [(r.code, r.url, r.pubdate) for r in _rows()] == [("46450", url, "2026-11-05 00:00:00")]
+
+
+def test_igs_combined_results_deck_does_not_open_up_other_press_notices() -> None:
+    extra = "決算及び業績予想の修正に関する資料$"
+    url = "https://ssl4.eir-parts.net/doc/4265/tdnet/2919698/00.pdf"
+    title = "2027年3月期 第2四半期(中間期)決算及び業績予想の修正に関する資料"
+    feed = _eir_feed([_eir_item(title, url, news_type="press"),
+                      _eir_item(title, url.replace("4265", "4266"), news_type="press"),
+                      _eir_item("決算説明資料", url + "x.pdf", news_type="press")])
+    assert [link.url for link in mod.parse_eir_feed(feed, "42650", extra)] == [url]
+    assert not mod.parse_eir_feed(feed, "42660", extra)
+
+
+def test_local_only_pages_are_separate_from_cron_registry() -> None:
+    local = mod.load_registry(mod.DEFAULT_CONFIG.with_name("briefing_pages_local.json"))
+    codes = {issuer.code for issuer in local}
+    assert {"1925", "3048", "8227", "9201"} <= codes
+    assert codes.isdisjoint(issuer.code for issuer in mod.load_registry(mod.DEFAULT_CONFIG))
