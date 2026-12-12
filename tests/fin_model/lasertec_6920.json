@@ -25,8 +25,7 @@
         "date": "2026-09-30"
       },
       {
-        "title": "FY27.6 会社計画（売上高 2,900億円・営業利益 1,250億円・純利益 900億円）と通期受注高見通し 4,000〜5,000億円",
-        "date": "2026-12-11"
+        "title": "FY27.6 会社計画（売上高 2,900億円・営業利益 1,250億円・純利益 900億円）と通期受注高見通し 4,000〜5,000億円"
       }
     ]
   },
@@ -481,15 +480,26 @@
       "note": "保守的に予想期間はゼロ想定"
     },
     {
-      "id": "orders_total",
-      "label": "年間受注高",
+      "id": "sales_actis",
+      "label": "製品別売上: ACTIS",
       "sectionId": "orders",
       "kind": "input",
       "unit": "jpy_m",
       "values": {
-        "FY26": 237500.0
+        "FY26": 70500.0
       },
-      "note": "業界サイクル踊り場でも高水準受注を維持"
+      "note": "EUVマスク検査装置 ACTIS A150/A200 主力出荷"
+    },
+    {
+      "id": "sales_matrics",
+      "label": "製品別売上: MATRICS",
+      "sectionId": "orders",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY26": 51200.0
+      },
+      "note": "マスクブランクス・フォトマスク欠陥検査装置 MATRICS X800シリーズ等"
     },
     {
       "id": "orders_actis",
@@ -516,38 +526,30 @@
       "note": "High-NA EUV対応先端フォトマスク検査需要が急伸"
     },
     {
+      "id": "orders_total",
+      "label": "年間受注高",
+      "sectionId": "orders",
+      "kind": "input",
+      "unit": "jpy_m",
+      "values": {
+        "FY26": 237500.0,
+        "FY27E": 450000.0
+      },
+      "note": "FY26.6: 業界サイクル踊り場でも高水準受注を維持。FY27.6E: 会社見通し 4,000〜5,000 億円の中央値を採用（Excel「FY27.6 通期受注高見通し」400000〜500000: 期初計画(3,000〜4,000億円)から大幅上方修正！A200HiTリピート・A300・MATRICS牽引）。FY28.6E 以降の受注高の前提は無い"
+    },
+    {
       "id": "backlog_end",
       "label": "期末受注残高",
       "sectionId": "orders",
-      "kind": "input",
+      "kind": "formula",
       "unit": "jpy_m",
       "values": {
         "FY25": 315900.0,
         "FY26": 322900.0
       },
-      "note": "受注が売上を上回り、過去最高バックログを更新"
-    },
-    {
-      "id": "sales_actis",
-      "label": "製品別売上: ACTIS",
-      "sectionId": "orders",
-      "kind": "input",
-      "unit": "jpy_m",
-      "values": {
-        "FY26": 70500.0
-      },
-      "note": "EUVマスク検査装置 ACTIS A150/A200 主力出荷"
-    },
-    {
-      "id": "sales_matrics",
-      "label": "製品別売上: MATRICS",
-      "sectionId": "orders",
-      "kind": "input",
-      "unit": "jpy_m",
-      "values": {
-        "FY26": 51200.0
-      },
-      "note": "マスクブランクス・フォトマスク欠陥検査装置 MATRICS X800シリーズ等"
+      "formula": "prev(backlog_end) + orders_total - revenue",
+      "allowNull": true,
+      "note": "受注が売上を上回り、過去最高バックログを更新。FY25.6・FY26.6 は実績値。予想期は 前期末残高 + 受注高 - 売上高 で、受注高の前提がある FY27.6E まで出す"
     },
     {
       "id": "risk_free_rate",
@@ -633,17 +635,17 @@
       "id": "wacc",
       "label": "割引率 (WACC)",
       "sectionId": "capital_cost",
-      "kind": "input",
+      "kind": "formula",
       "unit": "pct",
       "isScalar": true,
-      "scalarValue": 0.089,
+      "formula": "wacc_capm",
       "slider": {
         "min": 0.06,
         "max": 0.12,
         "step": 0.001,
         "featured": true
       },
-      "note": "上記WACC算出表より連動 (8.90%)。Excel では =B42（wacc_capm）。感度分析とスライダーの軸にするため値で持つ"
+      "note": "上記WACC算出表より連動 (8.90%)"
     },
     {
       "id": "terminal_growth",
@@ -857,15 +859,6 @@
       "formula": "round(net_income * 1000000 / shares_forecast, 2)"
     },
     {
-      "id": "current_assets",
-      "label": "流動資産合計",
-      "sectionId": "bs",
-      "kind": "subtotal",
-      "unit": "jpy_m",
-      "formula": "sum(cash, receivables, inventory, other_current_assets)",
-      "applyFormulaToActuals": true
-    },
-    {
       "id": "cash",
       "label": "現金及び預金",
       "sectionId": "bs",
@@ -930,12 +923,12 @@
       "formula": "val(other_current_assets, \"FY26\")"
     },
     {
-      "id": "fixed_assets",
-      "label": "固定資産合計",
+      "id": "current_assets",
+      "label": "流動資産合計",
       "sectionId": "bs",
       "kind": "subtotal",
       "unit": "jpy_m",
-      "formula": "sum(ppe, investment_securities, other_fixed_assets)",
+      "formula": "sum(cash, receivables, inventory, other_current_assets)",
       "applyFormulaToActuals": true
     },
     {
@@ -987,21 +980,21 @@
       "formula": "val(other_fixed_assets, \"FY26\")"
     },
     {
+      "id": "fixed_assets",
+      "label": "固定資産合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(ppe, investment_securities, other_fixed_assets)",
+      "applyFormulaToActuals": true
+    },
+    {
       "id": "total_assets",
       "label": "資産合計",
       "sectionId": "bs",
       "kind": "total",
       "unit": "jpy_m",
       "formula": "current_assets + fixed_assets",
-      "applyFormulaToActuals": true
-    },
-    {
-      "id": "current_liabilities",
-      "label": "流動負債合計",
-      "sectionId": "bs",
-      "kind": "subtotal",
-      "unit": "jpy_m",
-      "formula": "sum(payables, short_term_debt, income_taxes_payable, contract_liabilities, provisions, other_current_liabilities)",
       "applyFormulaToActuals": true
     },
     {
@@ -1105,12 +1098,12 @@
       "formula": "val(other_current_liabilities, \"FY26\")"
     },
     {
-      "id": "fixed_liabilities",
-      "label": "固定負債合計",
+      "id": "current_liabilities",
+      "label": "流動負債合計",
       "sectionId": "bs",
       "kind": "subtotal",
       "unit": "jpy_m",
-      "formula": "sum(retirement_benefit_liability, asset_retirement_obligations, other_fixed_liabilities)",
+      "formula": "sum(payables, short_term_debt, income_taxes_payable, contract_liabilities, provisions, other_current_liabilities)",
       "applyFormulaToActuals": true
     },
     {
@@ -1162,21 +1155,21 @@
       "formula": "val(other_fixed_liabilities, \"FY26\")"
     },
     {
+      "id": "fixed_liabilities",
+      "label": "固定負債合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(retirement_benefit_liability, asset_retirement_obligations, other_fixed_liabilities)",
+      "applyFormulaToActuals": true
+    },
+    {
       "id": "total_liabilities",
       "label": "負債合計",
       "sectionId": "bs",
       "kind": "total",
       "unit": "jpy_m",
       "formula": "current_liabilities + fixed_liabilities",
-      "applyFormulaToActuals": true
-    },
-    {
-      "id": "net_assets",
-      "label": "純資産合計",
-      "sectionId": "bs",
-      "kind": "subtotal",
-      "unit": "jpy_m",
-      "formula": "sum(shareholders_equity, other_net_assets)",
       "applyFormulaToActuals": true
     },
     {
@@ -1212,6 +1205,15 @@
       "formula": "val(other_net_assets, \"FY26\")"
     },
     {
+      "id": "net_assets",
+      "label": "純資産合計",
+      "sectionId": "bs",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "formula": "sum(shareholders_equity, other_net_assets)",
+      "applyFormulaToActuals": true
+    },
+    {
       "id": "total_liabilities_and_net_assets",
       "label": "負債・純資産合計",
       "sectionId": "bs",
@@ -1230,21 +1232,6 @@
       "applyFormulaToActuals": true
     },
     {
-      "id": "cfo",
-      "label": "営業活動によるキャッシュ・フロー",
-      "sectionId": "cf",
-      "kind": "subtotal",
-      "unit": "jpy_m",
-      "values": {
-        "FY22": -3464.0,
-        "FY23": 40548.0,
-        "FY24": 33317.0,
-        "FY25": 77874.0,
-        "FY26": 48540.0
-      },
-      "formula": "net_income + da - (receivables - prev(receivables)) - (inventory - prev(inventory)) + (payables - prev(payables)) + (contract_liabilities - prev(contract_liabilities))"
-    },
-    {
       "id": "da",
       "label": "減価償却費",
       "sectionId": "cf",
@@ -1261,19 +1248,19 @@
       "formula": "round(prev(ppe) * da_rate, 0)"
     },
     {
-      "id": "cfi",
-      "label": "投資活動によるキャッシュ・フロー",
+      "id": "cfo",
+      "label": "営業活動によるキャッシュ・フロー",
       "sectionId": "cf",
       "kind": "subtotal",
       "unit": "jpy_m",
       "values": {
-        "FY22": -5388.0,
-        "FY23": -20570.0,
-        "FY24": -3571.0,
-        "FY25": -2420.0,
-        "FY26": -1883.0
+        "FY22": -3464.0,
+        "FY23": 40548.0,
+        "FY24": 33317.0,
+        "FY25": 77874.0,
+        "FY26": 48540.0
       },
-      "formula": "capex"
+      "formula": "net_income + da - (receivables - prev(receivables)) - (inventory - prev(inventory)) + (payables - prev(payables)) + (contract_liabilities - prev(contract_liabilities))"
     },
     {
       "id": "capex",
@@ -1292,19 +1279,19 @@
       "formula": "-round(revenue * capex_ratio, 0)"
     },
     {
-      "id": "cff",
-      "label": "財務活動によるキャッシュ・フロー",
+      "id": "cfi",
+      "label": "投資活動によるキャッシュ・フロー",
       "sectionId": "cf",
       "kind": "subtotal",
       "unit": "jpy_m",
       "values": {
-        "FY22": 2149.0,
-        "FY23": -15557.0,
-        "FY24": -23145.0,
-        "FY25": -24568.0,
-        "FY26": -43181.0
+        "FY22": -5388.0,
+        "FY23": -20570.0,
+        "FY24": -3571.0,
+        "FY25": -2420.0,
+        "FY26": -1883.0
       },
-      "formula": "dividends_paid + buyback"
+      "formula": "capex"
     },
     {
       "id": "dividends_paid",
@@ -1337,6 +1324,21 @@
         "FY26": -12003.0
       },
       "formula": "-buyback_plan"
+    },
+    {
+      "id": "cff",
+      "label": "財務活動によるキャッシュ・フロー",
+      "sectionId": "cf",
+      "kind": "subtotal",
+      "unit": "jpy_m",
+      "values": {
+        "FY22": 2149.0,
+        "FY23": -15557.0,
+        "FY24": -23145.0,
+        "FY25": -24568.0,
+        "FY26": -43181.0
+      },
+      "formula": "dividends_paid + buyback"
     },
     {
       "id": "net_cash_change",

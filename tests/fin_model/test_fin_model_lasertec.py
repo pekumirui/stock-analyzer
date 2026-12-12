@@ -86,3 +86,31 @@ def test_scenarios_evaluate_cleanly_and_order_the_share_price(checked):
         prices[scenario] = evaluated.values["share_price"]
     assert prices["base"] == EXCEL_SHARE_PRICE
     assert prices["bear"] < prices["base"] < prices["bull"]
+
+
+def test_backlog_rolls_forward_only_while_the_order_outlook_lasts(checked):
+    backlog = checked.computed["backlog_end"]
+    orders = checked.computed["orders_total"]
+    assert orders["FY27E"] == (400000 + 500000) / 2
+    assert backlog["FY25"] == 315900 and backlog["FY26"] == 322900
+    assert backlog["FY27E"] == backlog["FY26"] + orders["FY27E"] - checked.computed["revenue"]["FY27E"]
+    assert [backlog[p] for p in ("FY28E", "FY29E", "FY30E", "FY31E")] == [None] * 4
+
+
+def test_wacc_follows_capm_and_the_sensitivity_axis_still_overrides_it(checked):
+    rows = {row["id"]: row for row in checked.model.doc["rows"]}
+    assert rows["wacc"]["formula"] == "wacc_capm" and "scalarValue" not in rows["wacc"]
+    riskier = evaluate_model(checked.model, overrides={"beta": 1.6})
+    assert riskier.issues == ()
+    assert riskier.values["wacc"] == pytest.approx(0.012 + 1.6 * 0.055, rel=1e-12)
+    assert riskier.values["share_price"] < EXCEL_SHARE_PRICE
+    pinned = evaluate_model(checked.model, overrides={"wacc": 0.1})
+    assert pinned.values["wacc"] == 0.1 and pinned.values["wacc_capm"] == checked.computed["wacc_capm"]
+
+
+def test_statement_breakdowns_come_before_the_subtotal_they_belong_to(checked):
+    rows = checked.model.doc["rows"]
+    position = {row["id"]: i for i, row in enumerate(rows)}
+    children = [row for row in rows if row["sectionId"] in ("bs", "cf") and "parentId" in row]
+    assert len(children) == 22
+    assert [row["id"] for row in children if position[row["id"]] > position[row["parentId"]]] == []
