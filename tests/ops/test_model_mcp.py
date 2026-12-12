@@ -246,3 +246,7 @@ def test_model_compute_の感度表は文書に無ければ断る():
     del doc["sensitivity"]
     text, err = _call("model_compute", {"doc": doc, "sensitivity": True})
     assert err and "sensitivity" in text
+
+
+def test_財務モデルの分類のツールは引数を厳しく見るツールと同じ():
+    assert next(group[2] for group in m.TOOL_GROUPS if group[0] == "財務モデル") == model_tools.TOOL_NAMES

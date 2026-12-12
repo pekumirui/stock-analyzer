@@ -25,7 +25,8 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 ## 書ける経路
 
 - `PUT` と `PATCH` は同じホストの MCP プロセスからだけ受ける。プロキシを通った要求（`X-Forwarded-For` か `X-Real-IP` がある）は `403 FORBIDDEN`。月次の書き込みと同じ `forbid_proxied_write`
-- MCP プロセスは DB に書かない。書き込みは loopback の HTTP で FastAPI に送る。`model_compute` は API で文書を取り、MCP プロセスの中で `app.fin_model` を呼んで計算する（計算用の API は無い）
+- MCP プロセスは DB に書かない。書き込みは loopback の HTTP で FastAPI に送る。`model_compute` は `code` なら API で文書を取り、`doc` なら渡された文書を使い、MCP プロセスの中で `app.fin_model` を呼んで計算する（計算用の API は無い。`doc` のときは app に何も送らない）
+- 財務モデルの 6 本のツールは、inputSchema に無い引数を受けると何もせずにエラーを返す。打ち間違えた引数が黙って無視され、別の結果に見えるのを防ぐ。ほかのツールは今までどおり知らない引数を無視する（`monthly_set_publication` が schema に無い引数を読むなど、全ツールに広げると振る舞いが変わる）
 
 ## 読み出しの速さ
 

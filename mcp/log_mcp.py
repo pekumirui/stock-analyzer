@@ -3903,7 +3903,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。"
             "部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。"
         ),
-        model_tools.TOOL_NAMES,
+        ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
     ),
     (
         "DB とファイル",
