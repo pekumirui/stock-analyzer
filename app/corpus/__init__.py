@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
 from pathlib import Path
+from typing import IO
 
 from sqlalchemy import (
     Boolean, Column, Date, Index, Integer, String, Text, UniqueConstraint, and_, create_engine, event, func, select, text,
@@ -26,6 +28,8 @@ TRIGRAM = 3
 SNIPPET_CHARS = 60
 PERIOD_TYPES = ("FY", "Q1", "Q2", "Q3")
 DISCLOSURE_DIGITS = 14
+WRITE_LOCK_WAIT_SEC = 600
+WRITE_LOCK_POLL_SEC = 5
 DISCLOSURE_ID = re.compile(r"\d{14,18}")
 Base = declarative_base()
 
@@ -326,9 +330,34 @@ def _sync_series(conn: Connection) -> None:
     conn.execute(SectionSeriesRow.__table__.insert(), series_rows())
 
 
+_write_locks: dict[Path, IO[str]] = {}
+
+
+def _hold_write_lock(path: Path) -> None:
+    import fcntl
+
+    key = path.resolve()
+    if key in _write_locks:
+        return
+    lock = open(f"{path}.lock", "a")
+    deadline = time.monotonic() + WRITE_LOCK_WAIT_SEC
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                lock.close()
+                print(f"busy {path} はほかのジョブが書いている。今回は書かずに終わる", flush=True)
+                raise SystemExit(0) from None
+            time.sleep(WRITE_LOCK_POLL_SEC)
+    _write_locks[key] = lock
+
+
 def open_engine(path: Path | None = None) -> Engine:
     path = Path(path) if path is not None else default_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    _hold_write_lock(path)
     url = f"sqlite:///{path}"
     engine = create_engine(url, future=True, **sqlite_engine_kwargs(url))
     event.listen(engine, "connect", apply_sqlite_pragmas)
