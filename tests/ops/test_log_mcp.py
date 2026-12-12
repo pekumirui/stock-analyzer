@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "mcp"))
 os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 os.environ["MCP_APP_DIR"] = str(ROOT)
 
+import pytest
 from starlette.testclient import TestClient
 
 import log_mcp as m
@@ -46,6 +47,68 @@ def test_call_tool_redacts_query_token() -> None:
             raise SystemExit(f"expected url redaction: {text!r}")
     finally:
         m.TOOLS["fs_list"] = orig
+
+
+def _tool_names(text: str) -> set[str]:
+    return set(re.findall(r"[a-z][a-z0-9_]*", text)) & m.TOOLS.keys()
+
+
+def test_every_tool_is_in_exactly_one_group() -> None:
+    listed = [name for _, _, names in m.TOOL_GROUPS for name in names]
+    assert sorted(listed) == sorted(m.TOOLS)
+
+
+def test_tools_list_marks_only_monthly_writers_as_not_read_only() -> None:
+    import inspect
+
+    writers = {
+        name for name, (_, _, fn) in m.TOOLS.items()
+        if re.search(r'call_monthly_api\(\s*"(POST|PUT|DELETE)"', inspect.getsource(fn))
+    }
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    tools = _rpc(client, "tools/list").json()["result"]["tools"]
+    not_read_only = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
+    assert len(writers) == 7
+    assert not_read_only == writers
+    assert all(t["annotations"]["openWorldHint"] is False for t in tools)
+    assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
+
+
+def test_initialize_instructions_name_every_tool() -> None:
+    reply = m.handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+    text = reply["result"]["instructions"]
+    assert _tool_names(text) == set(m.TOOLS)
+    assert "as_of" in text
+
+
+def test_instructions_drop_groups_and_sentences_naming_tools_not_shown() -> None:
+    text = m.instructions({"fx_rate", "monthly_get"})
+    assert _tool_names(text) == {"fx_rate", "monthly_get"}
+    assert "## マクロと為替" in text and "## 月次を読む" in text
+    assert "## 月次を書く" not in text and "## 運用" not in text
+
+
+def test_every_tool_description_says_its_use_before_the_first_period() -> None:
+    cut = {name: desc.split(".", 1)[0] for name, (desc, _, _) in m.TOOLS.items() if "." in desc}
+    assert {name: head for name, head in cut.items() if "。" not in head} == {}
+
+
+def _schema_descriptions(node: object) -> list[str]:
+    if isinstance(node, dict):
+        return [s for k, v in node.items()
+                for s in ([v] if k == "description" and isinstance(v, str) else _schema_descriptions(v))]
+    if isinstance(node, list):
+        return [s for v in node for s in _schema_descriptions(v)]
+    return []
+
+
+def test_tool_texts_name_no_db_file_host_or_server_path() -> None:
+    words = ("stock.db", "corpus.db", "briefings.db", "forecasts.db", "localhost", "127.0.0.1", "/var/log", "/home/")
+    texts = {"instructions": m.instructions(set(m.TOOLS))}
+    for name, (desc, schema, _) in m.TOOLS.items():
+        texts[name] = desc
+        texts.update({f"{name} schema {i}": s for i, s in enumerate(_schema_descriptions(schema))})
+    assert {key: [w for w in words if w in text] for key, text in texts.items() if any(w in text for w in words)} == {}
 
 
 def test_main_disables_access_log() -> None:
@@ -350,7 +413,6 @@ def test_http_auth_and_tools() -> None:
         "earnings_day",
         "earnings_detail",
         "earnings_docs",
-        "earnings_doc_read",
         "stock_overview",
         "market_context",
         "segments",
@@ -606,6 +668,17 @@ def _test_oauth_inner(token: str) -> None:
         raise SystemExit("redirect_ok allowed claude lookalike host")
     if m.redirect_ok("https://notclaude.ai/cb"):
         raise SystemExit("redirect_ok allowed notclaude.ai")
+    if not m.redirect_ok("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-e78af24fc078e05b0d9ef94e"):
+        raise SystemExit("redirect_ok rejected Gemini oauth-redirect")
+    if m.redirect_ok("https://lh3.googleusercontent.com/cb"):
+        raise SystemExit("redirect_ok allowed googleusercontent.com outside oauth-redirect")
+    if not m.redirect_ok("https://chatgpt.com/connector_platform_oauth_redirect"):
+        raise SystemExit("redirect_ok rejected ChatGPT connector redirect")
+    if m.redirect_ok("https://notchatgpt.com/connector_platform_oauth_redirect"):
+        raise SystemExit("redirect_ok allowed notchatgpt.com")
+    for codex in ("http://127.0.0.1/callback", "http://127.0.0.1:41235/callback/AbCdEfGhIjKl"):
+        if not m.redirect_ok(codex):
+            raise SystemExit(f"redirect_ok rejected Codex loopback {codex}")
 
 
 def test_db_tools() -> None:
@@ -1808,6 +1881,14 @@ def test_monthly_tools() -> None:
             status, body = _http_status_body(text)
             if status != 200 or body != []:
                 raise SystemExit(f"empty list shape: {text!r}")
+
+            text, is_error = m.call_tool("monthly_list", {"code": "7203"})
+            if is_error or recorded[-1]["raw"] != "/api/v1/tables?code=72030":
+                raise SystemExit(f"monthly_list code: {text} {recorded[-1]}")
+            before = len(recorded)
+            text, is_error = m.call_tool("monthly_list", {"code": "7203/../etc"})
+            if not is_error or len(recorded) != before:
+                raise SystemExit(f"monthly_list bad code must not hit HTTP: {text}")
 
             r = _rpc(client, "tools/call", {"name": "monthly_list", "arguments": {}}, req_id=40)
             rpc_text = r.json()["result"]["content"][0]["text"]
@@ -3085,3 +3166,113 @@ def test_db_query_reads_the_forecast_ledger_only_when_asked(tmp_path: Path, monk
     text, is_error = m.call_tool("db_query", {"sql": "SELECT 1", "db": "../stock"})
     assert is_error and "db must be one of" in text
     ledger.close()
+
+
+MODERN = "2026-07-28"
+
+
+def _modern_post(client: TestClient, method: str, params: dict | None = None, *, version: str = MODERN,
+                 meta: dict | None = None, headers: dict | None = None):
+    meta = meta if meta is not None else {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    body = {"jsonrpc": "2.0", "id": 7, "method": method, "params": {**(params or {}), "_meta": meta}}
+    sent = {"Authorization": "Bearer test-token-for-ci-only", "MCP-Protocol-Version": version, "Mcp-Method": method}
+    if method == "tools/call":
+        sent["Mcp-Name"] = (params or {}).get("name", "")
+    return client.post("/mcp", json=body, headers={**sent, **(headers or {})})
+
+
+def test_2026_07_28_lists_and_calls_tools_without_a_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    desc, schema, _ = m.TOOLS["fs_list"]
+    monkeypatch.setitem(m.TOOLS, "fs_list", (desc, schema, lambda _a: "listed"))
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+
+    listed = _modern_post(client, "tools/list")
+    called = _modern_post(client, "tools/call", {"name": "fs_list", "arguments": {}})
+
+    assert listed.status_code == 200 and called.status_code == 200
+    assert "mcp-session-id" not in listed.headers and "mcp-session-id" not in called.headers
+    tools = listed.json()["result"]
+    assert [t["name"] for t in tools["tools"]] == [t["name"] for t in _rpc(client, "tools/list").json()["result"]["tools"]]
+    assert all("annotations" in t for t in tools["tools"])
+    assert tools["resultType"] == "complete" and tools["cacheScope"] == "private" and tools["ttlMs"] >= 0
+    assert tools["_meta"]["io.modelcontextprotocol/serverInfo"] == {"name": m.SERVER_NAME, "version": m.SERVER_VERSION}
+    result = called.json()["result"]
+    assert result["content"] == [{"type": "text", "text": "listed"}] and result["isError"] is False
+    assert result["resultType"] == "complete" and "ttlMs" not in result
+    assert result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == m.SERVER_NAME
+
+
+def test_2026_07_28_server_discover_names_supported_versions() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "server/discover")
+    assert r.status_code == 200
+    result = r.json()["result"]
+    assert result["supportedVersions"] == [MODERN]
+    assert "tools" in result["capabilities"]
+    assert result["resultType"] == "complete" and result["cacheScope"] == "private" and result["ttlMs"] >= 0
+    assert "mcp-session-id" not in r.headers
+
+
+@pytest.mark.parametrize("headers", [
+    {"MCP-Protocol-Version": "2025-11-25"},
+    {"Mcp-Method": "tools/list"},
+    {"Mcp-Name": "fs_read"},
+    {"Mcp-Name": "=?base64?not base64?="},
+])
+def test_2026_07_28_rejects_headers_that_disagree_with_the_body(headers: dict) -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "tools/call", {"name": "fs_list", "arguments": {}}, headers=headers)
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == -32020
+
+
+def test_2026_07_28_rejects_a_missing_method_header() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": {
+        "io.modelcontextprotocol/protocolVersion": MODERN, "io.modelcontextprotocol/clientCapabilities": {}}}}
+    r = client.post("/mcp", json=body, headers={"Authorization": "Bearer test-token-for-ci-only", "MCP-Protocol-Version": MODERN})
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == -32020
+
+
+def test_2026_07_28_accepts_a_base64_encoded_name_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    desc, schema, _ = m.TOOLS["fs_list"]
+    monkeypatch.setitem(m.TOOLS, "fs_list", (desc, schema, lambda _a: "listed"))
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "tools/call", {"name": "fs_list", "arguments": {}}, headers={"Mcp-Name": "=?base64?ZnNfbGlzdA==?="})
+    assert r.status_code == 200
+    assert r.json()["result"]["content"][0]["text"] == "listed"
+
+
+def test_2026_07_28_rejects_an_unsupported_version_with_the_supported_list() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _modern_post(client, "tools/list", version="2099-01-01")
+    assert r.status_code == 400
+    error = r.json()["error"]
+    assert error["code"] == -32022
+    assert error["data"] == {"supported": [MODERN], "requested": "2099-01-01"}
+
+
+def test_2026_07_28_rejects_missing_capabilities_unknown_methods_and_unknown_tools() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    no_caps = _modern_post(client, "tools/list", meta={"io.modelcontextprotocol/protocolVersion": MODERN})
+    ping = _modern_post(client, "ping")
+    initialize = _modern_post(client, "initialize")
+    unknown_tool = _modern_post(client, "tools/call", {"name": "no_such_tool", "arguments": {}})
+    assert (no_caps.status_code, no_caps.json()["error"]["code"]) == (400, -32602)
+    assert (ping.status_code, ping.json()["error"]["code"]) == (404, -32601)
+    assert (initialize.status_code, initialize.json()["error"]["code"]) == (404, -32601)
+    assert (unknown_tool.status_code, unknown_tool.json()["error"]["code"]) == (400, -32602)
+
+
+def test_initialize_asking_for_2026_07_28_negotiates_a_legacy_version_with_a_session() -> None:
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+    r = _rpc(client, "initialize", {"protocolVersion": MODERN, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})
+    assert r.status_code == 200
+    assert r.json()["result"]["protocolVersion"] == "2025-11-25"
+    assert r.headers["mcp-session-id"]
+    assert "resultType" not in r.json()["result"]

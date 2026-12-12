@@ -17,9 +17,9 @@ for _path in (ROOT, ROOT / "mcp"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from app.point_in_time import JST, parse_as_of  # noqa: E402
+import forecast_db
 
-import forecast_db  # noqa: E402
+from app.point_in_time import JST, parse_as_of
 
 SERVER_NAME = "stock-analyzer-pit"
 
@@ -38,11 +38,12 @@ POLICIES: dict[str, ArgPolicy] = {
     "briefing_search": ArgPolicy("briefing", ("document_id", "code"), ("query",)),
     "briefing_toc": ArgPolicy("briefing", ("document_id", "code")),
     "briefing_page": ArgPolicy("briefing", ("document_id",), ("page",)),
-    "financial_statements": ArgPolicy("financials", ("code",), ("statement", "periods", "consolidated")),
+    "financial_statements": ArgPolicy("financials", ("code",), ("statement", "periods", "consolidated", "detail")),
     "segments": ArgPolicy("financials", ("code",), ("period_end", "years")),
     "earnings_detail": ArgPolicy("financials", ("code",), ("disclosure_no", "years")),
     "share_actions": ArgPolicy("financials", ("code",)),
-    "monthly_list": ArgPolicy("monthly"),
+    "earnings_docs": ArgPolicy("corpus", ("code",)),
+    "monthly_list": ArgPolicy("monthly", ("code",)),
     "monthly_get": ArgPolicy("monthly", ("code",), ("year",)),
     "fx_rate": ArgPolicy("other", ("pair", "base"), ("date",), dates=("date",)),
     "fx_rates": ArgPolicy("other", ("pair", "base"), ("from", "to"), dates=("from", "to")),
@@ -61,8 +62,18 @@ def tools(m: ModuleType) -> list[dict[str, Any]]:
     for name in POLICIES:
         desc, schema, _ = m.TOOLS[name]
         props = {k: v for k, v in schema.get("properties", {}).items() if k != "as_of"}
-        out.append({"name": name, "description": _description(desc), "inputSchema": {**schema, "properties": props}})
+        out.append({
+            "name": name,
+            "description": _description(desc),
+            "inputSchema": {**schema, "properties": props},
+            "annotations": m.tool_annotations(name),
+        })
     return out
+
+
+def instructions(m: ModuleType) -> str:
+    lines = m.instructions(set(POLICIES)).splitlines()
+    return "\n".join(line for line in lines if "as_of" not in line)
 
 
 def _clamp_day(raw: Any, last: date) -> Any:
@@ -116,25 +127,9 @@ class Locked:
         return "\n".join(str(b.get("text") or "") for b in blocks if b.get("type") == "text"), is_error
 
     def handle(self, payload: dict[str, Any]) -> dict[str, Any] | None:
-        method, req_id = payload.get("method"), payload.get("id")
-        params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
-        if not isinstance(method, str) or method.startswith("notifications/"):
-            return None
-        if method == "initialize":
-            wanted = str(params.get("protocolVersion") or "")
-            version = wanted if wanted in self.m.PROTOCOL_VERSIONS else self.m.PROTOCOL_VERSIONS[1]
-            result: Any = {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}},
-                           "serverInfo": {"name": SERVER_NAME, "version": self.m.SERVER_VERSION}}
-        elif method == "ping":
-            result = {}
-        elif method == "tools/list":
-            result = {"tools": tools(self.m)}
-        elif method == "tools/call":
-            blocks, is_error = self.call_content(str(params.get("name") or ""), params.get("arguments"))
-            result = {"content": blocks, "isError": is_error}
-        else:
-            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"unknown method: {method}"}}
-        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+        server = self.m.Server(SERVER_NAME, self.m.SERVER_VERSION, lambda: tools(self.m), self.call_content,
+                               lambda: instructions(self.m))
+        return self.m.dispatch(server, payload)
 
 
 def route_in_process(m: ModuleType) -> None:
@@ -154,12 +149,6 @@ def route_in_process(m: ModuleType) -> None:
             raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
         return json.loads(text)
 
-    def get_text(path: str, timeout: int) -> str:
-        status, text = fetch(path, None)
-        if status >= 400:
-            raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
-        return text
-
     def monthly(method: str, url: str, body: dict[str, Any] | None = None) -> str:
         if method != "GET":
             raise ValueError("monthly API is read-only here")
@@ -167,7 +156,7 @@ def route_in_process(m: ModuleType) -> None:
         status, text = fetch(parsed.path, dict(parse_qsl(parsed.query)))
         return f"HTTP {status}\n{text}"
 
-    m._earnings_get = lambda: (get_json, get_text)
+    m._earnings_get = lambda: get_json
     m.call_monthly_api = monthly
 
 

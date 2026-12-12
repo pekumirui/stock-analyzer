@@ -10,7 +10,7 @@ from ...models import Statement
 from ...monthly.ingest import (
     MonthlyIngestError, map_pdf_columns, parse_as_of, serialize_column_mapping,
 )
-from ...monthly.publications import PublicationError, parse_publication, record_written, value_months
+from ...monthly.publications import Pub, PublicationError, parse_publication, record_written, value_months
 from ...monthly.store import record_element_source
 from ..shape import Shape
 from ._common import (
@@ -49,6 +49,34 @@ _YOY_NAME_MARKS = ("(前年比)", "（前年比）", "前年比")
 def _exclude_name(raw: Any, code: str, year: int, as_of: date) -> str:
     unit = "yoy_index" if isinstance(raw, str) and any(mark in raw for mark in _YOY_NAME_MARKS) else "number"
     return _year_alias(code, _canonical_element(raw, unit, code, as_of=as_of), unit, year)
+
+
+def _parse_month_publications(raw: Any) -> dict[tuple[int, int], Pub]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, list):
+        raise ApiError(400, "INVALID_PARAM", "month_publications は {year, month, publication} の配列です。")
+    out: dict[tuple[int, int], Pub] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ApiError(
+                400, "INVALID_PARAM", "month_publications の各要素は {year, month, publication} です。",
+            )
+        year = item.get("year")
+        if isinstance(year, bool) or not isinstance(year, int) or year < 1000 or year > 9999:
+            raise ApiError(400, "INVALID_PARAM", "month_publications の year は西暦4桁です。")
+        month = _parse_month(item.get("month"))
+        try:
+            pub = parse_publication(item.get("publication"))
+        except PublicationError as exc:
+            raise ApiError(400, "INVALID_PARAM", exc.message) from exc
+        if pub.confidence != "exact":
+            raise ApiError(400, "INVALID_PARAM", "month_publications は exact だけです。")
+        key = (year, month)
+        if key in out:
+            raise ApiError(400, "INVALID_PARAM", "month_publications の月が重複しています。")
+        out[key] = pub
+    return out
 
 
 def _parse_exclude_cells(raw: Any, code: str, as_of: date) -> frozenset[tuple[int, int, str]]:
@@ -92,6 +120,7 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
         publication = parse_publication(body["publication"]) if "publication" in body else parse_publication(None)
     except PublicationError as exc:
         raise ApiError(400, "INVALID_PARAM", exc.message) from exc
+    month_pubs = _parse_month_publications(body.get("month_publications"))
     rows = _parse_ingest_rows(body.get("rows"), months, code, as_of=as_of)
     excluded = _parse_exclude_cells(body.get("exclude_cells"), code, as_of)
     value_cols = [col for _e, _f, _u, values, _s in rows for col, v in values.items() if v is not None]
@@ -144,7 +173,9 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
                 updated.append({"year": year_i, "element": names[year_i], "months": by_year[year_i]})
         if not dry_run:
             newest_month, newest_year = mapping[max(value_cols)]
-            record_written(db, code, before, publication, (newest_year, newest_month))
+            record_written(
+                db, code, before, publication, (newest_year, newest_month), month_pubs or None,
+            )
             if changed:
                 _touch_monthly_issuer(db, code)
 

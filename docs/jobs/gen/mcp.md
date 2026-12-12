@@ -7,6 +7,27 @@
 - 引数は schema の `properties` の直下だけ。入れ子のフィールドは引数の説明に残る
 - 説明の `{式}` はソースの f-string で、実行時に埋まる部分
 
+## 分類
+
+initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp.py` の `GUIDE_RULES` と `TOOL_GROUPS` から `instructions()` が作る。入口の文は、出さないツールの名前を含む文ごと落とす。決算予想の pit MCP は自分のツールだけに絞り、`as_of` を含む行を落として先頭に締切の一文を置く。
+
+- 個人用の日本株分析 stock-analyzer の MCP。下は分類ごとのツールと入口で、引数と返す形は各ツールの説明にある。
+- code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。
+- as_of（YYYY-MM-DD か YYYY-MM-DDTHH:MM、時差が無ければ JST、日付だけは 0:00）を受けるツールは、その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。
+- monthly_ingest の as_of は暦年の割当で、締切ではない。
+- 本番の月次表に書くのは monthly_ingest など「月次を書く」の分類だけで、ほかは読み取り専用。
+
+| 分類 | 入口 | ツール |
+|---|---|---|
+| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read` |
+| 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
+| 市場 | 決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。 | `earnings_day`, `market_context` |
+| マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
+| 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
+| 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
+| DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
+| 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
+
 ## 一覧
 
 | ツール | 登録 | 関数 | 必須の引数 |
@@ -30,7 +51,6 @@
 | `earnings_detail` | `mcp/log_mcp.py` | `tool_earnings_detail` | `code` |
 | `share_actions` | `mcp/log_mcp.py` | `tool_share_actions` | `code` |
 | `earnings_docs` | `mcp/log_mcp.py` | `tool_earnings_docs` | `code` |
-| `earnings_doc_read` | `mcp/log_mcp.py` | `tool_earnings_doc_read` | `code`, `kind`, `id` |
 | `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` |
 | `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  |
 | `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |
@@ -60,11 +80,11 @@
 
 `mcp/log_mcp.py` `fs_tools.tool_fs_list`
 
-許可 root 内のファイル/ディレクトリ一覧（name / path / type / size / mtime）。root は data（リポジトリ data/、MCP_DATA_DIR）か logs（/var/log/app、MCP_LOG_DIR）。path は root からの相対。realpath で正規化し、外へ出る .. / 絶対パス / symlink は拒否。.env* / *.db / *.sqlite* / 鍵類 / rclone.conf / /home/stock/backups / r2-share は出さない。読み取り専用。limit は 1-2000（既定 200）。recursive=true で配下も列挙。
+許可 root 内のファイル/ディレクトリ一覧（name / path / type / size / mtime）。root は data（リポジトリ data/、MCP_DATA_DIR）か logs（アプリのログ置き場、MCP_LOG_DIR）。path は root からの相対。realpath で正規化し、外へ出る .. / 絶対パス / symlink は拒否。.env* / *.db / *.sqlite* / 鍵類 / rclone.conf / バックアップ / r2-share は出さない。読み取り専用。limit は 1-2000（既定 200）。recursive=true で配下も列挙。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `root` | はい | data / logs | data = repo data/, logs = /var/log/app |
+| `root` | はい | data / logs | data = repo data/, logs = app log directory |
 | `path` |  | string | relative path under root; omit or empty for the root itself |
 | `recursive` |  | boolean | list descendants; default false |
 | `limit` |  | integer | max entries, 1-2000, default 200 |
@@ -77,7 +97,7 @@
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `root` | はい | data / logs | data = repo data/, logs = /var/log/app |
+| `root` | はい | data / logs | data = repo data/, logs = app log directory |
 | `path` | はい | string | relative file path under root |
 | `offset` |  | integer | byte offset, default 0 |
 | `length` |  | integer | max bytes to return, default and cap ~1MiB |
@@ -91,7 +111,7 @@
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `root` | はい | data / logs | data = repo data/, logs = /var/log/app |
+| `root` | はい | data / logs | data = repo data/, logs = app log directory |
 | `path` | はい | string | relative file or directory under root |
 | `pattern` | はい | string | regex or substring, max 120 chars |
 | `max_matches` |  | integer | 1-500, default 50 |
@@ -100,7 +120,7 @@
 
 `mcp/log_mcp.py` `tool_service_status`
 
-nginx / stock-analyzer / MCP / 監視（monitoring-*）の active 状態、待ち受けポート、localhost:80 / :8000 の HTTP コード。MCP 自身はこの応答自体を ok とし、自分へは curl しない。
+nginx / stock-analyzer / MCP / 監視（monitoring-*）の active 状態、待ち受けポート、:80 / :8000 の HTTP コード。MCP 自身はこの応答自体を ok とし、自分へは curl しない。
 
 引数: なし
 
@@ -108,7 +128,7 @@ nginx / stock-analyzer / MCP / 監視（monitoring-*）の active 状態、待�
 
 `mcp/log_mcp.py` `tool_app_logs`
 
-uvicorn (stock-analyzer) の /var/log/app/stock-analyzer.log と journalctl。since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。どちらかを指定すると .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る（時刻の無い行は直前の行に付く）。until はその時刻を含まない。昨日は since=yesterday と until=today。lines は 1-500。超えた分は末尾だけ返す。
+アプリ（uvicorn）のログファイルと journalctl を読む。since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。どちらかを指定すると .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る（時刻の無い行は直前の行に付く）。until はその時刻を含まない。昨日は since=yesterday と until=today。lines は 1-500。超えた分は末尾だけ返す。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -121,7 +141,7 @@ uvicorn (stock-analyzer) の /var/log/app/stock-analyzer.log と journalctl。si
 
 `mcp/log_mcp.py` `tool_batch_logs`
 
-cron の /var/log/app/<ジョブ>.log。job は crontab / cron-run.sh のスクリプト名（{', '.join(sorted(BATCH_JOBS))}）。一覧に無い名前とパスは拒否。省略時は stock-analyzer.log と mcp.log 以外の live ファイル（古い batch.log を含む）。since / until は 1h / 30m / today / yesterday / YYYY-MM-DD。until はその時刻を含まない。昨日は since=yesterday と until=today。指定時は .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る。lines は 1-500。超えた分は末尾だけ返すので since / until を狭める。
+cron ジョブごとのログファイルを読む。job は crontab / cron-run.sh のスクリプト名（{', '.join(sorted(BATCH_JOBS))}）。一覧に無い名前とパスは拒否。省略時は stock-analyzer.log と mcp.log 以外の live ファイル（古い batch.log を含む）。since / until は 1h / 30m / today / yesterday / YYYY-MM-DD。until はその時刻を含まない。昨日は since=yesterday と until=today。指定時は .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る。lines は 1-500。超えた分は末尾だけ返すので since / until を狭める。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -135,7 +155,7 @@ cron の /var/log/app/<ジョブ>.log。job は crontab / cron-run.sh のスク�
 
 `mcp/log_mcp.py` `tool_nginx_logs`
 
-nginx の journal・/var/log/nginx/error.log・アクセスログ（rt/urt に処理秒）。遅いリクエストは grep に 'rt=[1-9]' などを渡す。since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。どちらかを指定すると .1 と .gz も読み、行の時刻（JST）で絞る。until はその時刻を含まない。昨日は since=yesterday と until=today。lines は 1-500。超えた分は末尾だけ返すので範囲を狭める。
+nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒）を読む。遅いリクエストは grep に 'rt=[1-9]' などを渡す。since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。どちらかを指定すると .1 と .gz も読み、行の時刻（JST）で絞る。until はその時刻を含まない。昨日は since=yesterday と until=today。lines は 1-500。超えた分は末尾だけ返すので範囲を狭める。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -148,7 +168,7 @@ nginx の journal・/var/log/nginx/error.log・アクセスログ（rt/urt に�
 
 `mcp/log_mcp.py` `tool_db_stats`
 
-stock.db の件数・日付範囲・デモ混在。取込が想定通りか見る用。読み取り専用。既定は MAX(rowid) の概算（削除があると多め）。exact=true で COUNT(*)。tables で対象を絞る。daily_prices の codes/days は exact のときだけ。1クエリ約2秒・全体約8秒で打ち切り、超えた表は (timeout)。
+本番のデータベースの表ごとの件数・日付範囲・デモ混在。取込が想定通りか見る用。読み取り専用。既定は MAX(rowid) の概算（削除があると多め）。exact=true で COUNT(*)。tables で対象を絞る。daily_prices の codes/days は exact のときだけ。1クエリ約2秒・全体約8秒で打ち切り、超えた表は (timeout)。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -170,11 +190,11 @@ stock.db の件数・日付範囲・デモ混在。取込が想定通りか見�
 
 `mcp/log_mcp.py` `tool_db_query`
 
-stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN 可）。書き込み・複数文は拒否。{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。db=forecasts で決算予想の台帳を読む。
+本番のデータベースに SELECT / WITH を 1 文で流す。先頭に EXPLAIN / EXPLAIN QUERY PLAN 可。書き込み・複数文は拒否。{DB_QUERY_TIMEOUT_S:.0f} 秒で打ち切り。db=forecasts で決算予想の台帳を読む。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `db` |  | stock / forecasts | stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db） |
+| `db` |  | stock / forecasts | stock（既定）か forecasts（決算予想の台帳） |
 | `sql` | はい | string | SELECT / WITH 1 文。EXPLAIN 前置可 |
 | `params` |  |  | ? なら配列、:name ならオブジェクト |
 | `limit` |  | integer | 最大行数 1-2000、既定 200 |
@@ -183,11 +203,11 @@ stock.db に SELECT / WITH を 1 文（先頭に EXPLAIN / EXPLAIN QUERY PLAN �
 
 `mcp/log_mcp.py` `tool_db_schema`
 
-stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。sqlite_* と秘密表は出さない。tables で対象を絞る。db=forecasts で決算予想の台帳。
+本番のデータベースのテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。sqlite_* と秘密表は出さない。tables で対象を絞る。db=forecasts で決算予想の台帳。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `db` |  | stock / forecasts | stock（既定）か forecasts（決算予想の台帳 data/forecast/forecasts.db） |
+| `db` |  | stock / forecasts | stock（既定）か forecasts（決算予想の台帳） |
 | `tables` |  | array[string] | table names to include. Omit for all. Also accepts a comma-separated string. |
 
 ## xbrl_compare
@@ -206,12 +226,13 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 
 `mcp/log_mcp.py` `tool_financial_statements`
 
-1銘柄の BS / PL / CF の主要項目（全科目ではない）を TSV で。列は四半期末（古い→新しい、YY.MM。決算月の列が通期）。百万円（1株当たりは円）。PL・CF は期首からの累計。米国基準は無し。BS・CF は見出しの変わる所に `# 資産 > 流動資産` 形の行。最後の行は出どころ、会計基準が混ざる表はその前に列ごとの会計基準の行。基準を移った会社は後ろに `## 前の会計基準の期` と前の基準の表。
+1銘柄の BS / PL / CF を TSV で。既定は主要項目（百万円）、detail=full は取得済み本表の全科目（千円・主書類ID付き）。列は四半期末（古い→新しい、YY.MM。決算月の列が通期）。1株当たりは円。PL・CF は期首からの累計。米国基準は無し。主要項目の BS・CF は見出しの変わる所に `# 資産 > 流動資産` 形の行。full は書類の値を要素ごとに出し、見出しの行は無い。要素の付け替えで同じ科目が 2 行に割れても直さないので、要素の列で読む。最後の行は出どころ、会計基準が混ざる表はその前に列ごとの会計基準の行。基準を移った会社は後ろに `## 前の会計基準の期` と前の基準の表。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
 | `statement` |  | earnings_tools.FS_STATEMENTS | 既定 BS |
+| `detail` |  | summary / full | 既定 summary。full は開示明細。空欄は値なし。CF の @start は同じ書類の期首値。 |
 | `periods` |  | integer | 新しい方からの列数 1-{earnings_tools.FS_MAX_PERIODS}、既定 {earnings_tools.FS_DEFAULT_PERIODS} |
 | `consolidated` |  | boolean | false で個別。既定 true |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
@@ -286,26 +307,12 @@ stock.db のテーブル/ビューと列（sqlite_master と pragma_table_info�
 
 `mcp/log_mcp.py` `tool_earnings_docs`
 
-1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。本文は earnings_doc_read。
+1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。短信・開示の本文は corpus_read に doc_id を渡す。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。as_of を渡すとその時刻までに出た書類だけ。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
-
-## earnings_doc_read
-
-`mcp/log_mcp.py` `tool_earnings_doc_read`
-
-earnings_docs の 1 件の本文テキスト。filing は短信原文、pdf は PDF の変換文（崩れることあり）、deck は説明資料のページごとのタイトル・要約・表。
-
-| 引数 | 必須 | 型 | 説明 |
-|---|---|---|---|
-| `code` | はい | string |  |
-| `kind` | はい | filing / pdf / deck |  |
-| `id` | はい | string | earnings_docs の filing id / 開示番号 / deck key |
-| `seq` |  | integer | filing の seq（既定 1） |
-| `offset` |  | integer | 文字位置、既定 0 |
-| `length` |  | integer | 文字数 1000-{earnings_tools.MAX_DOC_LENGTH}、既定 {earnings_tools.DEFAULT_DOC_LENGTH} |
+| `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## stock_overview
 
@@ -333,7 +340,7 @@ TOPIX の date 時点の騰落（1〜240日）と 1 年高値からの距離、�
 
 `mcp/log_mcp.py` `tool_metrics_query`
 
-VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用、保持 6 か月）を PromQL / MetricsQL で引く。start が無ければ instant（end はその時刻）、あれば range（end 省略は今。step 省略は自動）。時刻は 1h, 30m, today, yesterday, YYYY-MM-DD[ HH:MM[:SS]]（JST）。結果の時刻も JST。list_metrics=true でメトリクス名の一覧（grep で絞る）。主な名前: host:cpu_usage:percent / host:memory_usage:percent / host:disk_usage:percent（mountpoint）、node_*（node_exporter）、namedprocess_namegroup_*（groupname=app / mcp / job:<ジョブ名> / job-pool / prod-run / nginx など）、cron_job_duration_seconds / cron_job_exit_code / cron_job_last_run_timestamp_seconds（cron_job=<ジョブ名>。ジョブの終わりに 1 点だけ入るので last_over_time(...[1d]) で引く）、ALERTS（vmalert の発火中アラート）。
+VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月）を PromQL / MetricsQL で引く。start が無ければ instant（end はその時刻）、あれば range（end 省略は今。step 省略は自動）。時刻は 1h, 30m, today, yesterday, YYYY-MM-DD[ HH:MM[:SS]]（JST）。結果の時刻も JST。list_metrics=true でメトリクス名の一覧（grep で絞る）。主な名前: host:cpu_usage:percent / host:memory_usage:percent / host:disk_usage:percent（mountpoint）、node_*（node_exporter）、namedprocess_namegroup_*（groupname=app / mcp / job:<ジョブ名> / job-pool / prod-run / nginx など）、cron_job_duration_seconds / cron_job_exit_code / cron_job_last_run_timestamp_seconds（cron_job=<ジョブ名>。ジョブの終わりに 1 点だけ入るので last_over_time(...[1d]) で引く）、ALERTS（vmalert の発火中アラート）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -348,7 +355,7 @@ VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用
 
 `mcp/log_mcp.py` `tool_corpus_search`
 
-開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。corpus.db の書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡）で、章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale を + でつなぐ）が入る。買収した会社の業績や借入の額は timely に載る。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
+開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡・業績予想や配当予想の修正）で、章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale・forecast_revision・dividend_revision を + でつなぐ）が入る。買収した会社の業績や借入の額は timely に載る。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -364,7 +371,7 @@ VPS のメトリクス（VictoriaMetrics、127.0.0.1 だけ。読み取り専用
 
 `mcp/log_mcp.py` `tool_corpus_read`
 
-corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_id は corpus_search の doc_id。section を省くと、章が 1 つならその本文、2 つ以上なら章の名前と字数の一覧を返す。長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。読み取り専用。
+開示の 1 つの書類の章の全文（書類ごとの最新版）。doc_id は corpus_search の doc_id。section を省くと、章が 1 つならその本文、2 つ以上なら章の名前と字数の一覧を返す。長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -378,7 +385,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 
 `mcp/log_mcp.py` `tool_briefing_search`
 
-決算説明資料（briefings.db）のページ単位の全文検索。新しい順に該当ページと抜粋を返す。空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。
+決算説明資料のページ単位の全文検索。新しい順に該当ページと抜粋を返す。空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -394,7 +401,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 
 `mcp/log_mcp.py` `tool_briefing_toc`
 
-決算説明資料（briefings.db）の目次一覧または銘柄の資料一覧。document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
+決算説明資料の目次一覧または銘柄の資料一覧。document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -409,7 +416,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 
 `mcp/log_mcp.py` `tool_briefing_page`
 
-決算説明資料（briefings.db）の指定ページの本文テキストと原本スライド画像。include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
+決算説明資料の指定ページの本文テキストと原本スライド画像。include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -454,7 +461,7 @@ corpus.db の 1 つの書類の章の全文（書類ごとの最新版）。doc_
 
 `mcp/log_mcp.py` `tool_macro_list`
 
-FRED のマクロ指標（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）の一覧を TSV で。series_id・名前・頻度・単位・最初と最後の観測日・最後の値。as_of を渡すと、その時刻に見えた版だけで数える。読み取り専用。
+マクロ指標の一覧を TSV で。FRED（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）と、日本工作機械工業会の工作機械受注（jmtba.*。総額・内需・外需の速報と確報、内需の業種別・外需の国と地域別・販売額・受注残高の確報）。series_id・名前・分類・頻度・単位・最初と最後の観測日・最後の値。as_of を渡すと、その時刻に見えた版だけで数える。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -464,11 +471,11 @@ FRED のマクロ指標（米金利・VIX・原油・銅・米 CPI・雇用・�
 
 `mcp/log_mcp.py` `tool_macro_series`
 
-FRED のマクロ指標の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。realtime_start はその版が出た米国の日付。as_of を渡すと、その時刻に見えた版だけ（版の米国の日付の翌日 23:59:59 JST から見える）。as_of が無ければ最新の版。interval は day / week / month（週・月の最後の観測）。lines は 1-500。series_id は macro_list。読み取り専用。
+マクロ指標（FRED・工作機械受注）の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。release は版の名前（FRED はその版が出た米国の日付、工作機械受注は 速報 / 確報）。工作機械受注は印字の前月比・前年同月比も返す。as_of を渡すと、その時刻に見えた版だけ（FRED は版の米国の日付の翌日 23:59:59 JST、工作機械受注は掲示の予定時刻から）。as_of が無ければ最新の版。interval は day / week / month（週・月の最後の観測）。lines は 1-500。series_id は macro_list。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `series_id` | はい | string | FRED series id from macro_list, e.g. DGS10, CPIAUCSL |
+| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total |
 | `from` | はい | string | observation date YYYY-MM-DD inclusive |
 | `to` | はい | string | observation date YYYY-MM-DD inclusive |
 | `interval` |  | day / week / month | default day |
@@ -479,11 +486,11 @@ FRED のマクロ指標の期間の値を TSV で。先頭に始め・終わり�
 
 `mcp/log_mcp.py` `tool_macro_value`
 
-FRED のマクロ指標の、指定日以前で値のある最後の観測を JSON で。その版の realtime_start（出た米国の日付）・初出の日付・改定の回数も返す。as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01）。series_id は macro_list。読み取り専用。
+マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値・版の数も返す。as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。series_id は macro_list。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `series_id` | はい | string | FRED series id from macro_list, e.g. DGS10, CPIAUCSL |
+| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total |
 | `date` | はい | string | observation date YYYY-MM-DD. Uses the last observation on or before it. |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
@@ -491,17 +498,18 @@ FRED のマクロ指標の、指定日以前で値のある最後の観測を JS
 
 `mcp/log_mcp.py` `tool_monthly_list`
 
-月次表がある銘柄一覧。localhost:8000 の GET /api/v1/tables（nginx は通らない）。
+月次表がある銘柄一覧。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ空の配列）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
+| `code` |  | string | 4-5 character stock code (7203, 72030, 262A0)。省くと全銘柄 |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## monthly_get
 
 `mcp/log_mcp.py` `tool_monthly_get`
 
-銘柄×年度の月次表。localhost:8000 の GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。
+銘柄×年度の月次表。GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -513,7 +521,7 @@ FRED のマクロ指標の、指定日以前で値のある最後の観測を JS
 
 `mcp/log_mcp.py` `tool_monthly_add_element`
 
-月次表に要素を登録。localhost:8000 の POST /api/v1/tables/{code}/{year}/elements。unit は PDF 見出しから (number / yoy_index / yoy_pct)。yoy_pct の POST/PUT は保存 unit を yoy_index にする。類似は 409。force=true で強制。既存行の unit 変更は同じパスへ PUT {element, unit}。PUT unit は値を書き換えない。
+月次表に要素を登録。POST /api/v1/tables/{code}/{year}/elements。unit は PDF 見出しから (number / yoy_index / yoy_pct)。yoy_pct の POST/PUT は保存 unit を yoy_index にする。類似は 409。force=true で強制。既存行の unit 変更は同じパスへ PUT {element, unit}。PUT unit は値を書き換えない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -527,7 +535,7 @@ FRED のマクロ指標の、指定日以前で値のある最後の観測を JS
 
 `mcp/log_mcp.py` `tool_monthly_put_values`
 
-月次セルを一括 upsert（訂正用）。localhost:8000 の PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
+月次セルを一括 upsert（訂正用）。PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -541,7 +549,7 @@ FRED のマクロ指標の、指定日以前で値のある最後の観測を JS
 
 `mcp/log_mcp.py` `tool_monthly_delete_element`
 
-月次の空行を消す。localhost:8000 の DELETE /api/v1/tables/{code}/{year}/elements。値が残っていれば 409。表は残す。新規登録は monthly_ingest。
+月次の空行を消す。DELETE /api/v1/tables/{code}/{year}/elements。値が残っていれば 409。表は残す。新規登録は monthly_ingest。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -553,7 +561,7 @@ FRED のマクロ指標の、指定日以前で値のある最後の観測を JS
 
 `mcp/log_mcp.py` `tool_monthly_get_doc`
 
-銘柄×年度の月次表を 1 枚の文書で返す。localhost:8000 の GET /api/v1/tables/{code}/{year}/doc。空の行も含む。行ごとに element / unit（保存形）/ values（"1"〜"12"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。
+銘柄×年度の月次表を 1 枚の文書で返す。GET /api/v1/tables/{code}/{year}/doc。空の行も含む。行ごとに element / unit（保存形）/ values（"1"〜"12"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -564,7 +572,7 @@ FRED のマクロ指標の、指定日以前で値のある最後の観測を JS
 
 `mcp/log_mcp.py` `tool_monthly_put_doc`
 
-monthly_get_doc の文書を直して丸ごと返す。localhost:8000 の PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
+monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -580,7 +588,7 @@ monthly_get_doc の文書を直して丸ごと返す。localhost:8000 の PUT /a
 
 `mcp/log_mcp.py` `tool_monthly_set_industry`
 
-月次業種を付ける。localhost:8000 の PUT /api/v1/tables/{code}/industry。銘柄マスタの業種とは別。
+月次業種を付ける。PUT /api/v1/tables/{code}/industry。銘柄マスタの業種とは別。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -591,7 +599,7 @@ monthly_get_doc の文書を直して丸ごと返す。localhost:8000 の PUT /a
 
 `mcp/log_mcp.py` `tool_monthly_ingest`
 
-PDF月次を暦年に割り当てて登録。localhost:8000 の POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
+PDF月次を暦年に割り当てて登録。POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -607,7 +615,7 @@ PDF月次を暦年に割り当てて登録。localhost:8000 の POST /api/v1/tab
 
 `mcp/log_mcp.py` `tool_monthly_publications`
 
-exact でない月次の公表日を code, year, month の順で返す。埋め戻しのあと、estimated と unknown を調べ、本当の開示日を monthly_set_publication で入れる。localhost:8000 の GET /api/v1/tables/publications。code / year_from / year_to / confidence（estimated か unknown。省くと両方）で絞る。limit は既定 50、最大 200。offset で次のページ。next_offset が null なら終わり。各行は published_on, published_time, basis, confidence, unknown_reason, source_ref。exact は返さない。
+exact でない月次の公表日を code, year, month の順で返す。埋め戻しのあと、estimated と unknown を調べ、本当の開示日を monthly_set_publication で入れる。GET /api/v1/tables/publications。code / year_from / year_to / confidence（estimated か unknown。省くと両方）で絞る。limit は既定 50、最大 200。offset で次のページ。next_offset が null なら終わり。各行は published_on, published_time, basis, confidence, unknown_reason, source_ref。exact は返さない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -622,7 +630,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_monthly_set_publication`
 
-値は再取り込みしない。銘柄×暦年×月の公表日だけを書く。localhost:8000 の PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。
+銘柄×暦年×月の公表日だけを書く。値は再取り込みしない。PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

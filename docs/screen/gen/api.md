@@ -156,6 +156,37 @@
 | `date` | string |  |  |
 | `results` | [ScreenerRow](#screenerrow) の配列 |  |  |
 
+### GET /api/stats
+
+応答: [StatsList](#statslist)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rows` | [StatsRow](#statsrow) の配列 |  |  |
+| `news` | [StatsNews](#statsnews) の配列 |  |  |
+
+### GET /api/stats/{series_id}
+
+応答: [StatsPage](#statspage)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `label` | string |  |  |
+| `name` | string |  |  |
+| `group` | string |  |  |
+| `source` | string |  |  |
+| `unit` | string |  |  |
+| `digits` | integer |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `next` | [StatsNext](#statsnext) | ○ |  |
+| `latest` | [StatsPoint](#statspoint) | ○ |  |
+| `parts` | [StatsPart](#statspart) の配列 |  |  |
+| `chart` | [StatsChartLine](#statschartline) の配列 |  |  |
+| `breakdowns` | [StatsBreakdown](#statsbreakdown) の配列 |  |  |
+| `revisions` | [StatsRevisionRow](#statsrevisionrow) の配列 |  |  |
+| `recent` | [StatsPoint](#statspoint) の配列 |  |  |
+
 ### GET /api/stock/{code}/decks
 
 応答: [Decks](#decks)
@@ -231,7 +262,7 @@
 | `basis` | `連結` / `個別` / `連結・個別` |  |  |
 | `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
 | `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
-| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` / `full` |  |  |
 | `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
 | `earlier` | [StockFinancialTable](#stockfinancialtable) の配列 |  |  |
 | `empty` | null | ○ |  |
@@ -945,6 +976,7 @@
 | `disclosed_date` | string |  |  |
 | `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` / `FOREIGN` | ○ |  |
 | `irregular` | boolean |  |  |
+| `consolidated` | boolean | ○ |  |
 | `values` | [EarningsMetrics](#earningsmetrics) |  |  |
 | `growth` | [EarningsGrowth](#earningsgrowth) | ○ |  |
 
@@ -1476,6 +1508,146 @@
 | `pct_from_low52` | number | ○ |  |
 | `pct_from_high52` | number | ○ |  |
 
+### StatsBreakdown
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `title` | string |  |  |
+| `period` | string |  |  |
+| `badge` | string | ○ |  |
+| `rows` | [StatsPart](#statspart) の配列 |  |  |
+
+### StatsChange
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `value` | number |  |  |
+| `unit` | string |  |  |
+| `published` | boolean |  |  |
+
+### StatsChartLine
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `label` | string |  |  |
+| `points` | [string, number] の配列 |  |  |
+| `provisional` | string の配列 |  |  |
+
+### StatsList
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rows` | [StatsRow](#statsrow) の配列 |  |  |
+| `news` | [StatsNews](#statsnews) の配列 |  |  |
+
+### StatsNews
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `release` / `scheduled` |  |  |
+| `date` | string |  |  |
+| `series_id` | string |  |  |
+| `label` | string |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `unit` | string |  |  |
+| `digits` | integer |  |  |
+| `period` | string |  |  |
+| `release` | string | ○ |  |
+| `at` | string | ○ |  |
+| `point` | [StatsPoint](#statspoint) | ○ |  |
+| `revisions` | [StatsRevision](#statsrevision) の配列 |  |  |
+
+### StatsNext
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `at` | string |  |  |
+| `release` | string |  |  |
+| `period` | string |  |  |
+
+### StatsPage
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `label` | string |  |  |
+| `name` | string |  |  |
+| `group` | string |  |  |
+| `source` | string |  |  |
+| `unit` | string |  |  |
+| `digits` | integer |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `next` | [StatsNext](#statsnext) | ○ |  |
+| `latest` | [StatsPoint](#statspoint) | ○ |  |
+| `parts` | [StatsPart](#statspart) の配列 |  |  |
+| `chart` | [StatsChartLine](#statschartline) の配列 |  |  |
+| `breakdowns` | [StatsBreakdown](#statsbreakdown) の配列 |  |  |
+| `revisions` | [StatsRevisionRow](#statsrevisionrow) の配列 |  |  |
+| `recent` | [StatsPoint](#statspoint) の配列 |  |  |
+
+### StatsPart
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `label` | string |  |  |
+| `point` | [StatsPoint](#statspoint) | ○ |  |
+
+### StatsPoint
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `period` | string |  |  |
+| `value` | number |  |  |
+| `badge` | string | ○ |  |
+| `published` | string |  |  |
+| `first` | [StatsRelease](#statsrelease) | ○ |  |
+| `change` | [StatsChange](#statschange) | ○ |  |
+| `yoy` | [StatsChange](#statschange) | ○ |  |
+
+### StatsRelease
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `label` | string |  |  |
+| `value` | number | ○ |  |
+| `published` | string |  |  |
+
+### StatsRevision
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `label` | string | ○ |  |
+| `period` | string |  |  |
+| `before` | number | ○ |  |
+| `after` | number | ○ |  |
+| `since` | string | ○ |  |
+
+### StatsRevisionRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `period` | string |  |  |
+| `first` | [StatsRelease](#statsrelease) |  |  |
+| `latest` | [StatsRelease](#statsrelease) |  |  |
+| `diff` | number | ○ |  |
+| `count` | integer |  |  |
+
+### StatsRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `label` | string |  |  |
+| `name` | string |  |  |
+| `group` | string |  |  |
+| `depth` | integer |  |  |
+| `unit` | string |  |  |
+| `digits` | integer |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `point` | [StatsPoint](#statspoint) | ○ |  |
+
 ### StockBuybackResolution
 
 | キー | 型 | null | 省略 |
@@ -1524,6 +1696,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `id` | integer |  |  |
+| `doc_id` | string |  |  |
 | `source` | `xbrl` |  |  |
 | `submitted_at` | string | ○ |  |
 | `title` | string | ○ |  |
@@ -1641,7 +1814,7 @@
 | `basis` | `連結` / `個別` / `連結・個別` |  |  |
 | `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
 | `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
-| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` / `full` |  |  |
 | `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
 
 ### StockFinancials
@@ -1657,7 +1830,7 @@
 | `basis` | `連結` / `個別` / `連結・個別` |  |  |
 | `accounting_standards` | `JPGAAP` / `IFRS` / `USGAAP` の配列 |  |  |
 | `periods` | [StockFinancialPeriod](#stockfinancialperiod) の配列 |  |  |
-| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` |  |  |
+| `summary` | `general` / `ifrs` / `financial` / `bank` / `plain` / `full` |  |  |
 | `rows` | [StockFinancialRow](#stockfinancialrow) の配列 |  |  |
 | `earlier` | [StockFinancialTable](#stockfinancialtable) の配列 |  |  |
 | `empty` | null | ○ |  |

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import re
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -24,6 +27,10 @@ CODE_LENGTH = 5
 TRIGRAM = 3
 SNIPPET_CHARS = 60
 PERIOD_TYPES = ("FY", "Q1", "Q2", "Q3")
+DISCLOSURE_DIGITS = 14
+WRITE_LOCK_WAIT_SEC = 600
+WRITE_LOCK_POLL_SEC = 5
+DISCLOSURE_ID = re.compile(r"\d{14,18}")
 Base = declarative_base()
 
 
@@ -323,9 +330,34 @@ def _sync_series(conn: Connection) -> None:
     conn.execute(SectionSeriesRow.__table__.insert(), series_rows())
 
 
+_write_locks: dict[Path, int] = {}
+
+
+def _hold_write_lock(path: Path) -> None:
+    import fcntl
+
+    key = path.resolve()
+    if key in _write_locks:
+        return
+    lock = os.open(f"{path}.lock", os.O_CREAT | os.O_WRONLY, 0o644)
+    deadline = time.monotonic() + WRITE_LOCK_WAIT_SEC
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                os.close(lock)
+                print(f"busy {path} はほかのジョブが書いている。今回は書かずに終わる", flush=True)
+                raise SystemExit(0) from None
+            time.sleep(WRITE_LOCK_POLL_SEC)
+    _write_locks[key] = lock
+
+
 def open_engine(path: Path | None = None) -> Engine:
     path = Path(path) if path is not None else default_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    _hold_write_lock(path)
     url = f"sqlite:///{path}"
     engine = create_engine(url, future=True, **sqlite_engine_kwargs(url))
     event.listen(engine, "connect", apply_sqlite_pragmas)
@@ -459,12 +491,17 @@ def latest(engine: Engine, source: Source, section: str, *, since: date | None =
 
 def document(doc_id: str, *, as_of: datetime | None = None, engine: Engine | None = None) -> list[Entry]:
     S = SectionRow
-    q = (select(S.id, S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.chars, S.sha256, S.extractor)
-         .where(S.source.in_([s.value for s in Source]), S.doc_id == doc_id, _latest()).order_by(S.id))
-    if as_of is not None:
-        q = q.where(visible_sql(S.available_at, _jst_naive(as_of)))
     engine = engine or read_engine()
     with engine.connect() as conn:
+        if DISCLOSURE_ID.fullmatch(doc_id) and conn.scalar(select(S.id).where(S.doc_id == doc_id).limit(1)) is None:
+            X = ExtractionRow
+            doc_id = conn.scalar(select(X.doc_id).where(X.doc_id.like(f"%{doc_id[-DISCLOSURE_DIGITS:]}"), X.sections > 0)
+                                 .order_by(X.doc_id).limit(1)) or doc_id
+        q = (select(S.id, S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.chars, S.sha256,
+                    S.extractor)
+             .where(S.source.in_([s.value for s in Source]), S.doc_id == doc_id, _latest()).order_by(S.id))
+        if as_of is not None:
+            q = q.where(visible_sql(S.available_at, _jst_naive(as_of)))
         return [Entry(r.id, Source(r.source), r.doc_id, r.code, r.doc_type, r.section, _aware(r.available_at),
                       r.chars, r.sha256, r.extractor) for r in conn.execute(q)]
 

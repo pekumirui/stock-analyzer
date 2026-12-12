@@ -63,6 +63,7 @@ flowchart LR
 
 | 引数 | 場所 | 型 | 必須 | 既定 |
 |---|---|---|---|---|
+| `code` | query | string |  |  |
 | `as_of` | query | string |  |  |
 
 ### GET /api/v1/tables/{code}

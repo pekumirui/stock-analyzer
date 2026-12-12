@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 from itertools import combinations
 from pathlib import Path
@@ -14,7 +15,9 @@ from app.models import (
     MonthlyElement, MonthlyElementSource, MonthlyIssuer, MonthlyPublication, MonthlyTable,
     MonthlyValue, Statement, Stock,
 )
+from jobs.monthly import publication_claim
 from jobs.monthly.ir_monthly_html_ingest import PostOk, Sidecar, post_ingest
+from jobs.monthly.publication_claim import sibling_exact_claims
 
 CODE = "65560"
 YEAR = 2026
@@ -245,6 +248,137 @@ def test_ir_html_does_not_date_an_older_month_it_also_lists(tmp_path: Path):
     march, july = _march_and_july()
     assert march == ("unknown", None, None, "carried_history", s.path.name, "unknown")
     assert july == ("first_seen", "2026-08-03", None, None, "july.html", "estimated")
+
+
+OCT_PDF = "20261112_6556_会社_2026年10月度売上高.pdf"
+NOV_PDF = "20261210_6556_会社_2026年11月度売上高.pdf"
+NOV_SIDE = "20261210_6556_会社_2026年11月度売上高.pdf-ingest.json"
+OCT_ID = "140120261112575503"
+NOV_ID = "140120261210575599"
+OCT_LATER_PDF = "20261120_6556_会社_2026年10月度訂正.pdf"
+OCT_LATER_ID = "140120261120575504"
+
+
+def _place_pdf(
+    folder: Path, name: str, pubdate: str | None = None, pdf_id: str | None = None,
+) -> Path:
+    path = folder / name
+    path.write_bytes(b"%PDF-1.4")
+    if pubdate is None and pdf_id is None:
+        return path
+    payload: dict[str, str] = {}
+    if pubdate is not None:
+        payload["pubdate"] = pubdate
+    if pdf_id is not None:
+        payload["pdf_id"] = pdf_id
+    path.with_name(path.name + ".meta.json").write_text(
+        json.dumps(payload, ensure_ascii=False), encoding="utf-8",
+    )
+    return path
+
+
+def _november_sidecar(path: Path) -> Sidecar:
+    return Sidecar(
+        code=CODE[:4], path=path, filename_date=date(2026, 12, 10), as_of=date(2026, 12, 10),
+        months=(10, 11),
+        rows=({"element": ELEMENT, "unit": "number", "values": {"10": 100.0, "11": 110.0}},),
+        sha256="nov", columns=("2026-10", "2026-11"),
+    )
+
+
+def _post_tdnet(s: Sidecar) -> None:
+    result = post_ingest(_Bridge(TestClient(app)), "", s, source="tdnet")
+    assert isinstance(result, PostOk), result
+
+
+def test_late_back_issue_pdf_dates_its_own_month_and_the_new_month(tmp_path: Path):
+    _setup(frozenset({9}))
+    _place_pdf(tmp_path, OCT_PDF, "2026-11-12 12:00:00", OCT_ID)
+    _place_pdf(tmp_path, OCT_LATER_PDF, "2026-11-20 09:00:00", OCT_LATER_ID)
+    _place_pdf(tmp_path, NOV_PDF, "2026-12-10 18:00:00", NOV_ID)
+    side = tmp_path / NOV_SIDE
+    _post_tdnet(_november_sidecar(side))
+    rows = _stored()
+    assert rows[9] == _old(9)
+    assert rows[10] == ("tdnet", "2026-11-12", "12:00:00", None, OCT_ID, "exact")
+    assert rows[11] == ("tdnet", "2026-12-10", "18:00:00", None, side.name, "exact")
+
+
+def test_back_issue_without_meta_stays_carried_history(tmp_path: Path):
+    _setup(frozenset())
+    _place_pdf(tmp_path, OCT_PDF)
+    _place_pdf(tmp_path, NOV_PDF, "2026-12-10 18:00:00", NOV_ID)
+    side = tmp_path / NOV_SIDE
+    _post_tdnet(_november_sidecar(side))
+    rows = _stored()
+    assert rows[10] == ("unknown", None, None, "carried_history", side.name, "unknown")
+    assert rows[11] == ("tdnet", "2026-12-10", "18:00:00", None, side.name, "exact")
+
+
+def test_titleless_pdf_is_not_an_exact_date_for_the_older_month(tmp_path: Path):
+    _setup(frozenset())
+    _place_pdf(tmp_path, "20261112_6556_会社_売上速報.pdf", "2026-11-12 12:00:00", OCT_ID)
+    _place_pdf(tmp_path, NOV_PDF, "2026-12-10 18:00:00", NOV_ID)
+    side = tmp_path / NOV_SIDE
+    _post_tdnet(_november_sidecar(side))
+    rows = _stored()
+    assert rows[10] == ("unknown", None, None, "carried_history", side.name, "unknown")
+    assert rows[11][0:3] == ("tdnet", "2026-12-10", "18:00:00")
+
+
+def test_the_document_being_ingested_does_not_date_an_older_month_from_its_body(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+):
+    _setup(frozenset())
+    current = "20261210_6556_会社_月次売上.pdf"
+    _place_pdf(tmp_path, current, "2026-12-10 18:00:00", NOV_ID)
+    monkeypatch.setattr(publication_claim, "pdf_page_text", lambda _path: "10月度の概況")
+    side = tmp_path / (current[: -len(".pdf")] + ".pdf-ingest.json")
+    _post_tdnet(_november_sidecar(side))
+    rows = _stored()
+    assert rows[10] == ("unknown", None, None, "carried_history", side.name, "unknown")
+    assert rows[11] == ("tdnet", "2026-12-10", "18:00:00", None, side.name, "exact")
+
+
+def test_gap_month_uses_its_own_pdf_not_the_later_document(tmp_path: Path):
+    _fill_through_july_without_march()
+    _place_pdf(tmp_path, "20260408_6556_会社_2026年3月度売上高.pdf", "2026-04-08 15:00:00", "march-doc")
+    s = _august_sidecar(tmp_path / "20260805_monthly.pdf-ingest.json", date(2026, 8, 5))
+    _post_tdnet(s)
+    march, july = _march_and_july()
+    assert march == ("tdnet", "2026-04-08", "15:00:00", None, "march-doc", "exact")
+    assert july == ("first_seen", "2026-08-03", None, None, "july.html", "estimated")
+
+
+def test_existing_exact_is_not_replaced_by_an_earlier_back_issue_pdf(tmp_path: Path):
+    _setup(frozenset())
+    db = SessionLocal()
+    try:
+        db.add(MonthlyValue(code=CODE, year=YEAR, element=ELEMENT, month=10, value=1.0))
+        db.add(MonthlyPublication(
+            code=CODE, year=YEAR, month=10, published_on=date(2026, 11, 20), basis="tdnet",
+            source_ref="kept.pdf", confidence="exact", recorded_at=datetime(2026, 11, 20),
+        ))
+        db.commit()
+    finally:
+        db.close()
+    _place_pdf(tmp_path, OCT_PDF, "2026-11-12 12:00:00", OCT_ID)
+    _place_pdf(tmp_path, NOV_PDF, "2026-12-10 18:00:00", NOV_ID)
+    side = tmp_path / NOV_SIDE
+    _post_tdnet(_november_sidecar(side))
+    rows = _stored()
+    assert rows[10] == ("tdnet", "2026-11-20", None, None, "kept.pdf", "exact")
+    assert rows[11] == ("tdnet", "2026-12-10", "18:00:00", None, side.name, "exact")
+
+
+def test_sibling_exact_claims_skip_the_open_pdf_and_estimated(tmp_path: Path):
+    opened = _place_pdf(tmp_path, "20261210_6556_会社_2026年10月度売上高.pdf", "2026-12-10 18:00:00", NOV_ID)
+    _place_pdf(tmp_path, "20261112_6556_会社_売上速報.pdf", "2026-11-12 12:00:00", "guess")
+    _place_pdf(tmp_path, OCT_PDF)
+    assert sibling_exact_claims(tmp_path, skip=opened) == {}
+    opened_claim = sibling_exact_claims(tmp_path)
+    assert opened_claim[2026, 10].on == date(2026, 12, 10)
+    assert opened_claim[2026, 10].ref == NOV_ID
 
 
 def test_doc_put_does_not_date_an_older_month_it_also_lists():

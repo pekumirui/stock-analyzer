@@ -6,10 +6,11 @@ import re
 import shutil
 import subprocess
 import unicodedata
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from app.monthly.publications import Pub, dated, unknown
+from app.monthly.publications import Pub, better, dated, unknown
 from jobs.monthly.html_monthly import calendar_page_date
 
 _YEAR_MONTH_RE = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月度")
@@ -18,6 +19,7 @@ _BARE_MONTH_RE = re.compile(r"(?<!\d)(\d{1,2})\s*月度")
 _CAL_MONTH_RE = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月(?!度|期|\s*\d)")
 _MONTH_WORD_RE = re.compile(r"月\s*度")
 _PDF_SIDECAR = ".pdf-ingest.json"
+_PDF_NAME_RE = re.compile(r"^(\d{8})_.*\.pdf$", re.IGNORECASE)
 CRAWLER_START = date(2026, 9, 1)
 ESTIMATE_DAYS = 45
 
@@ -230,9 +232,7 @@ def pdf_for_sidecar(path: Path) -> Path | None:
     return pdf
 
 
-def meta_clock(pdf: Path | None, disclosed: date) -> str | None:
-    if pdf is None:
-        return None
+def read_pdf_meta(pdf: Path) -> tuple[date | None, str | None, str | None] | None:
     meta = pdf.with_name(pdf.name + ".meta.json")
     if not meta.is_file():
         return None
@@ -243,9 +243,94 @@ def meta_clock(pdf: Path | None, disclosed: date) -> str | None:
     if not isinstance(raw, dict):
         return None
     day, clock = split_pubdate(str(raw.get("pubdate") or ""))
+    pdf_id = raw.get("pdf_id")
+    if not isinstance(pdf_id, str) or not pdf_id.strip():
+        ref = None
+    else:
+        ref = pdf_id.strip()
+    return day, clock, ref
+
+
+def meta_clock(pdf: Path | None, disclosed: date) -> str | None:
+    if pdf is None:
+        return None
+    got = read_pdf_meta(pdf)
+    if got is None:
+        return None
+    day, clock, _pdf_id = got
     if day != disclosed:
         return None
     return clock
+
+
+def _pdf_disclosed(name: str) -> date | None:
+    m = _PDF_NAME_RE.match(name)
+    if m is None:
+        return None
+    raw = m.group(1)
+    try:
+        return date(int(raw[0:4]), int(raw[4:6]), int(raw[6:8]))
+    except ValueError:
+        return None
+
+
+def _source_ref(pdf: Path, pdf_id: str | None) -> str | None:
+    if pdf_id is not None and len(pdf_id) <= 240:
+        return pdf_id
+    if len(pdf.name) <= 240:
+        return pdf.name
+    return None
+
+
+def _exact_pdf_claim(
+    pdf: Path,
+    disclosed: date,
+    clock: str | None,
+    ref: str | None,
+    page_text: Callable[[Path], str],
+) -> tuple[tuple[int, int], Pub] | None:
+    claim = pdf_backfill_claim(pdf.name, disclosed, clock, ref)
+    if claim is not None and claim[1].confidence == "exact":
+        return claim
+    text = page_text(pdf)
+    if not text:
+        return None
+    claim = pdf_backfill_claim(pdf.name, disclosed, clock, ref, text)
+    if claim is None or claim[1].confidence != "exact":
+        return None
+    return claim
+
+
+def sibling_exact_claims(
+    directory: Path,
+    *,
+    skip: Path | None = None,
+    page_text: Callable[[Path], str] | None = None,
+) -> dict[tuple[int, int], Pub]:
+    if not directory.is_dir():
+        return {}
+    read = page_text or pdf_page_text
+    skip_name = skip.name if skip is not None else None
+    best: dict[tuple[int, int], Pub] = {}
+    for pdf in sorted(directory.iterdir()):
+        if not pdf.is_file() or pdf.name == skip_name:
+            continue
+        disclosed = _pdf_disclosed(pdf.name)
+        if disclosed is None:
+            continue
+        meta = read_pdf_meta(pdf)
+        if meta is None:
+            continue
+        day, clock, pdf_id = meta
+        claim = _exact_pdf_claim(
+            pdf, disclosed, clock if day == disclosed else None, _source_ref(pdf, pdf_id), read,
+        )
+        if claim is None:
+            continue
+        ym, pub = claim
+        prev = best.get(ym)
+        best[ym] = pub if prev is None else better(prev, pub)
+    return best
 
 
 def write_pdf_meta(pdf: Path, pubdate: str, pdf_id: str) -> None:

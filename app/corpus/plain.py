@@ -21,10 +21,11 @@ class _Prose(HTMLParser):
     SKIP = frozenset({"script", "style", "head", "ix:header"})
     BLOCK = frozenset({"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "section"})
 
-    def __init__(self, table_rows: bool) -> None:
+    def __init__(self, table_rows: bool, whole_tables: bool) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self.table_rows = table_rows
+        self.whole_tables = whole_tables
         self._skip = 0
         self._table = 0
         self._row: list[list[str]] = []
@@ -50,7 +51,9 @@ class _Prose(HTMLParser):
             self._table = max(0, self._table - 1)
         elif self._table and tag == "tr":
             cells = [c for c in (squash("".join(cell)) for cell in self._row) if c]
-            if self.table_rows and any(_prose_cell(c) for c in cells):
+            if self.whole_tables and cells:
+                self.parts.append("\n" + "\t".join(cells) + "\n")
+            elif self.table_rows and any(_prose_cell(c) for c in cells):
                 self.parts.append("\n" + " ".join(cells) + "\n")
             self._row = []
         elif not self._table and tag in self.BLOCK:
@@ -65,9 +68,9 @@ class _Prose(HTMLParser):
             self._row[-1].append(data)
 
 
-def prose(raw_html: str, *, table_rows: bool = False) -> str:
-    p = _Prose(table_rows)
+def prose(raw_html: str, *, table_rows: bool = False, whole_tables: bool = False) -> str:
+    p = _Prose(table_rows, whole_tables)
     p.feed(raw_html)
     p.close()
-    lines = (squash(ln) for ln in "".join(p.parts).split("\n"))
+    lines = ("\t".join(map(squash, ln.split("\t"))) if whole_tables else squash(ln) for ln in "".join(p.parts).split("\n"))
     return "\n".join(ln for ln in lines if ln and not FOOTNOTE.match(ln))

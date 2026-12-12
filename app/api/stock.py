@@ -23,6 +23,7 @@ from ..models import (
     DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
     XbrlSegment,
 )
+from ..point_in_time import visible, visible_sql
 from ..response_cache import ResponseCache
 from ..xbrl.documents import SANITIZE_VERSION, load_html, sanitize_html
 from ..xbrl.regions import region_table
@@ -158,7 +159,7 @@ class StockFinancialRow(Shape):
     cells: list[StockFinancialCell | None]
 
 
-StockFinancialSummary = Literal["general", "ifrs", "financial", "bank", "plain"]
+StockFinancialSummary = Literal["general", "ifrs", "financial", "bank", "plain", "full"]
 
 
 class StockFinancialTable(Shape):
@@ -346,6 +347,7 @@ class StockFilingDocument(Shape):
 
 class StockFilingXbrl(Shape):
     id: int
+    doc_id: str
     source: Literal["xbrl"]
     submitted_at: str | None
     title: str | None
@@ -574,6 +576,7 @@ _financials_cache = ResponseCache(max_entries=256)
 def stock_financials(request: Request, code: str, statement: str = Query("BS", pattern=r"^(BS|PL|CF)$"),
                      periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                      consolidated: str = Query("auto", pattern=r"^(auto|true|false)$"),
+                     detail: str = Query("summary", pattern=r"^(summary|full)$"),
                      as_of: str | None = None,
                      db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -584,14 +587,15 @@ def stock_financials(request: Request, code: str, statement: str = Query("BS", p
         if stock is None:
             raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
         basis = None if consolidated == "auto" else consolidated == "true"
-        table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis, as_of=cut)
+        table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis, as_of=cut,
+                                detail=detail)
         odd = company_irregular_years(db, code5, as_of=cut)
         for t in (table, *table["earlier"]):
             t["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
                             for p in t["periods"]]
         return JSONResponse(jsonable_encoder({"code": stock.code, "name": stock.name, **table})).body
 
-    return _financials_cache.response(request, (code5, statement, periods, consolidated, cut), build)
+    return _financials_cache.response(request, (code5, statement, periods, consolidated, detail, cut), build)
 
 
 @router.get("/stock/{code}/segments", response_model=StockSegments, response_model_exclude_unset=True)
@@ -623,15 +627,17 @@ def _with_irregular(db: Session, table: dict, as_of: datetime | None = None) -> 
 
 
 @router.get("/stock/{code}/filings", response_model=StockFilings, response_model_exclude_unset=True)
-def stock_filings(code: str, db: Session = Depends(get_session)):
+def stock_filings(code: str, as_of: str | None = None, db: Session = Depends(get_session)):
     code5 = _parse_code(code)
+    cut = _parse_as_of(as_of)
     stock = db.get(Stock, code5)
     if stock is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
+    q = db.query(XbrlFiling).filter(XbrlFiling.code == code5, XbrlFiling.source == "tdnet")
+    if cut is not None:
+        q = q.filter(visible_sql(XbrlFiling.submitted_at, cut))
     filings = (
-        db.query(XbrlFiling)
-        .filter(XbrlFiling.code == code5, XbrlFiling.source == "tdnet")
-        .order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())
+        q.order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())
         .limit(FILINGS_LIMIT)
         .all()
     )
@@ -648,6 +654,7 @@ def stock_filings(code: str, db: Session = Depends(get_session)):
     out = [
         {
             "id": f.id,
+            "doc_id": f.doc_id,
             "source": "xbrl",
             "submitted_at": f.submitted_at.isoformat(sep=" ", timespec="minutes") if f.submitted_at else None,
             "title": f.title,
@@ -670,7 +677,7 @@ def stock_filings(code: str, db: Session = Depends(get_session)):
         .all()
     )
     for no, day, tm, title, pages in pdfs:
-        if no in have_html:
+        if no in have_html or not visible(cut, day, tm):
             continue
         at = f"{day.isoformat()} {(tm or '')[:5]}".strip() if day else None
         out.append({
@@ -696,9 +703,11 @@ def stock_filings(code: str, db: Session = Depends(get_session)):
 
 
 @router.get("/stock/filings/{filing_id}/documents/{seq}", response_class=HTMLResponse)
-def stock_document(filing_id: int, seq: int, request: Request, db: Session = Depends(get_session)):
+def stock_document(filing_id: int, seq: int, request: Request, as_of: str | None = None,
+                   db: Session = Depends(get_session)):
+    cut = _parse_as_of(as_of)
     doc = db.get(XbrlDocument, (filing_id, seq))
-    if doc is None:
+    if doc is None or (cut is not None and not visible(cut, db.get(XbrlFiling, filing_id).submitted_at)):
         raise ApiError(404, "NOT_FOUND", "原文がありません。")
     headers = _doc_headers(doc.sha256)
     if request.headers.get("if-none-match") == headers["ETag"]:
@@ -707,10 +716,12 @@ def stock_document(filing_id: int, seq: int, request: Request, db: Session = Dep
 
 
 @router.get("/stock/pdf/{disclosure_no}", response_class=HTMLResponse)
-def stock_pdf_document(disclosure_no: str, request: Request, db: Session = Depends(get_session)):
+def stock_pdf_document(disclosure_no: str, request: Request, as_of: str | None = None,
+                       db: Session = Depends(get_session)):
     """IR BANK の PDF から変換した原文（tools/tdnet_pdf）。中身は変換器が作った SVG。"""
+    cut = _parse_as_of(as_of)
     doc = db.get(TdnetPdfDocument, disclosure_no)
-    if doc is None or doc.status != "ok" or doc.html_gz is None:
+    if doc is None or doc.status != "ok" or doc.html_gz is None or not visible(cut, doc.disclosed_date, doc.disclosed_time):
         raise ApiError(404, "NOT_FOUND", "原文がありません。")
     headers = _doc_headers(doc.sha256)
     if request.headers.get("if-none-match") == headers["ETag"]:

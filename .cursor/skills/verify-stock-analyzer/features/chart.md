@@ -10,11 +10,12 @@ Preconditions:
 - The code has price rows. Without them `/api/chart/{code}` returns 404.
 
 - **Capture.** Run `capture.py chart --code CODE`. A 株価 proof needs a non-empty `t` in `body.json`.
-- **Default view.** The controls keep their values across issuers, and `localStorage` `chart.view` restores them after a reload. Clear `chart.view` before asserting the default single 440px pane. A leftover 営業利益 pane opens at 560px with two panes, which is the restore working, not a broken default.
-- **Issuer switch.** Switching in the same document to a code with no candles leaves the previous canvas in place. Do not read those leftover candles as the new code's data.
-- **Proof.** Keep `body.json`. With CDP, add a screenshot with `#chart` tall enough to show candles, plus the 銘柄 header.
+- **Default view.** The controls keep their values across issuers, and `localStorage` `chart.view` restores them after a reload. Clear `chart.view` before asserting the default single 440px pane. Any leftover `#chart-fund` value (営業利益, 予想PER or 時価総額÷営業利益) opens a second pane at 560px, which is the restore working, not a broken default.
+- **Issuer switch.** Switching in the same document to a listed code with no candles (one outside the slice, such as 13010) leaves the previous canvas in place under 「読み込めませんでした。」. Do not read those leftover candles as the new code's data. A code missing from `stocks` fails at the overview and never requests `/api/chart`.
+- **決算速報.** `#e-chart` does not keep a stale canvas. On a 404 it is cleared and shows 「株価データなし」.
+- **Proof.** Keep `body.json` and `performance.json`. With CDP, add a screenshot with `#chart` tall enough to show candles, plus the 銘柄 header.
 
 ## Gotchas
 
-- Chart prices are adjusted (`adj_*`), while `#st-quote` uses the raw close. Do not compare the raw close with the canvas.
+- Chart prices are adjusted (`adj_*`, falling back to the raw column when null), while `#st-quote` uses the raw close. Do not compare the raw close with the canvas.
 - A 404 from `/api/chart/{code}` shows 「読み込めませんでした。」 in `#chart-msg`. 「株価データなし」 in `#st-quote` is a different field, the overview quote being null.

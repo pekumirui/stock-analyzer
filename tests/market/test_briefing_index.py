@@ -399,3 +399,39 @@ def test_bad_broken_entries_are_rejected(tmp_path: Path, item: dict) -> None:
     path.write_text(json.dumps({"broken": [item]}), encoding="utf-8")
     with pytest.raises(ValueError):
         bi.load_broken(path)
+
+
+def test_second_run_waits_its_turn_while_another_holds_the_index(tmp_path: Path) -> None:
+    import fcntl
+
+    briefing_root = tmp_path / "briefing"
+    (briefing_root / "6857").mkdir(parents=True)
+    pdf = _build_pdf([{"lines": ["Locked Run", "Body text for the locked run test"]}])
+    (briefing_root / "6857" / "lock.pdf").write_bytes(pdf)
+    code = "68590"
+    db = SessionLocal()
+    try:
+        db.merge(Stock(code=code, name="ロック銘柄"))
+        db.merge(BriefingDocument(
+            source="tdnet", document_id="idx-lock", code=code, company_name="ロック銘柄",
+            pubdate="2026-10-28 15:00:00", title="決算説明資料", rel_path="6857/lock.pdf",
+            url=None, sha256="sha-lock", size=len(pdf), status="saved", saved_at=datetime(2026, 11, 1, 12, 0),
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    index_path = tmp_path / "briefings.db"
+    args = job.parse_args(["--code", code, "--index", str(index_path), "--progress", "0"])
+    logs: list[str] = []
+    with open(f"{index_path}.lock", "a+") as holder:
+        fcntl.flock(holder.fileno(), fcntl.LOCK_EX)
+        assert job.run(args, briefing_root=briefing_root, log=logs.append) == 0
+        dry = job.parse_args(["--code", code, "--index", str(index_path), "--dry-run"])
+        assert job.run(dry, briefing_root=briefing_root, log=logs.append) == 0
+    assert not any("完了" in line for line in logs)
+    assert "pending=1" in logs[-1]
+
+    logs.clear()
+    assert job.run(args, briefing_root=briefing_root, log=logs.append) == 0
+    assert any("完了 indexed=1 failed=0" in line for line in logs)

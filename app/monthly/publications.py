@@ -254,13 +254,22 @@ def _drop_gone(db, code: str, before: set[tuple[int, int]], after: set[tuple[int
 
 def record_written(
     db, code: str, before: set[tuple[int, int]], pub: Pub, newest: tuple[int, int] | None,
+    month_pubs: dict[tuple[int, int], Pub] | None = None,
 ) -> None:
     check(pub)
+    owned = {ym: check(extra) for ym, extra in (month_pubs or {}).items()}
     after = value_months(db, code)
     _drop_gone(db, code, before, after)
     history = unknown("carried_history", pub.ref)
     for year, month in after - before:
-        note(db, code, year, month, pub if (year, month) == newest else history)
+        key = (year, month)
+        if key == newest:
+            chosen = pub
+        elif key in owned:
+            chosen = owned[key]
+        else:
+            chosen = history
+        note(db, code, year, month, chosen)
 
 
 class NoMonthValues(PublicationError):

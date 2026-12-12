@@ -130,6 +130,19 @@ flowchart LR
 | `--post` | フラグ |  | POST to loopback /api/v1/tables/{code}/ingest |
 | `--base-url` |  | `DEFAULT_BASE_URL` | loopback origin |
 
+## monthly/monthly_gap
+
+`jobs/monthly/monthly_gap.py`
+
+- 起動: 毎日 21:40
+- 書き込み: （観測なし）
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--dest` |  | `DEFAULT_DEST` |  |
+| `--today` | date.fromisoformat | `datetime.now(JST).date()` |  |
+
 ## monthly/monthly_names
 
 `jobs/monthly/monthly_names.py`

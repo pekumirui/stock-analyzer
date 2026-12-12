@@ -22,6 +22,25 @@ class Tool:
     args: tuple[Arg, ...]
 
 
+@dataclass(frozen=True)
+class Group:
+    heading: str
+    guide: str
+    names: tuple[str, ...]
+
+
+def load_guide(root: Path) -> tuple[tuple[str, ...], tuple[Group, ...]]:
+    rules: tuple[str, ...] = ()
+    groups: tuple[Group, ...] = ()
+    for path in sorted((root / "mcp").glob("*.py")):
+        names = _assigned(ast.parse(path.read_text(encoding="utf-8")))
+        if "GUIDE_RULES" in names:
+            rules = ast.literal_eval(names["GUIDE_RULES"])
+        if "TOOL_GROUPS" in names:
+            groups = tuple(Group(*row) for row in ast.literal_eval(names["TOOL_GROUPS"]))
+    return rules, groups
+
+
 def load_tools(root: Path) -> list[Tool]:
     found: list[Tool] = []
     seen: set[str] = set()
