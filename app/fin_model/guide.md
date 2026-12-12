@@ -8,7 +8,7 @@
 2. 文書を組み、`model_put` に `dry_run: true` を付けて送る。保存せずに検証と計算だけ行う
 3. 返った issue（`level: "error"`）を全部直す。issue は止まらずに全部集めてあるので、1 往復で全部直せる。warning は保存を止めないが、読んで意図どおりか確かめる
 4. `dry_run` を外して保存する。返事の `revision` が版、`summary.kpis` が KPI カードの値、`summary.checks` が check 行の最大の絶対値
-5. `model_compute` で表を見て、check 行が 0 に近いこと、KPI（理論株価など）が妥当なことを確かめる。シナリオは `scenario`、その場の試しは `overrides`
+5. `model_compute` で表を見て、check 行が 0 に近いこと、KPI（理論株価など）が妥当なことを確かめる。シナリオは `scenario`、その場の試しは `overrides`、表を絞るのは `section` か `rows`
 6. 直すときは `model_get` で読み、行だけなら `model_patch`（`rows` / `delete_rows` / `set`）、全体なら `model_put`。`model_patch` に読んだ版を `revision` で渡すと、間に別の保存があったとき 409 になる
 
 金額の単位は百万円（`meta.amountUnit: "million"`）。比率は小数（10% は `0.1`）。
@@ -58,9 +58,9 @@
 | `scalarValue` | scalar 行の値。期間行は持てない |
 | `formula` | 数式（2000 字まで） |
 | `applyFormulaToActuals` | true なら actual 期でも、値の無いセルに数式を使う（成長率、合計、check など） |
-| `allowNull` | 数式を持つ行だけ。true なら forecast 期のセルが null でも NULL_FORECAST を出さない。一部の期にしか前提が無い行（受注残高など）に使う |
-| `tolerance` | check 行だけ。許す絶対値（既定 1） |
-| `slider` | 画面のスライダー。`min` `max` `step` `featured?` |
+| `allowNull` | 数式を持つ行だけ（check 行にも付けられる）。true ならその行の forecast 期のセルが null でも NULL_FORECAST を出さない。一部の期にしか前提が無い行（受注残高など）に使う。その null を `allowNull` でない行が読んで null になれば、読んだ行に NULL_FORECAST が出る |
+| `tolerance` | check 行だけ。許す絶対値（既定 1）。check 行は `applyFormulaToActuals` を付けないと actual 期を確かめない |
+| `slider` | 画面のスライダー。`min` `max` `step` `featured?`（true なら主要な前提として先に並ぶ）。scalar 行は値そのものを動かし、期間行は forecast 期の全部に同じ幅を足す（`min`〜`max` は結果の値の範囲）。数式の行にも付けられ、動かすと上書きとして数式に勝つ |
 | `note` | 根拠・出どころ |
 
 ## セルの値の決まり方
@@ -115,7 +115,7 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
 | `CYCLE` | 循環参照 |
 | `DIV_ZERO` | 0 で割った。actual 期では warning |
 | `NOT_FINITE` | 結果が有限な数にならない。actual 期では warning |
-| `NULL_FORECAST` | forecast 期の数式セル、または scalar 行の数式が null になった。message に null だった参照が出る。原因のセルにだけ出る |
+| `NULL_FORECAST` | forecast 期の数式セル、または scalar 行の数式が null になった（`allowNull` の行を除く）。message に null だった参照が出る。原因のセルにだけ出る |
 | `CHECK_FAILED` | check 行の絶対値が `tolerance` を超えた（actual 期も forecast 期も） |
 
 保存できるのは、上書きなしの計算と、すべてのシナリオの計算で error が 1 つも無いとき。warning は保存を止めない。actual 期の数式セルが null になるのは許す（最初の期の成長率など）。
