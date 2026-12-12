@@ -41,7 +41,7 @@ def _compile_rows(document: Document) -> tuple[dict[str, Node], list[Issue]]:
 
 
 def _formula_issue(row_id: str, problem: Problem) -> Issue:
-    return error(problem.code, f"行 {row_id} の数式: {problem.message}", row_id)
+    return error(problem.code, f"行 {row_id} の数式: {problem.message}", row_id, problem.period_id)
 
 
 def _references(node: Node) -> Iterator[Node]:

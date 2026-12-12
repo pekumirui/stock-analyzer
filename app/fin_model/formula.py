@@ -58,6 +58,7 @@ class Scope:
 class Problem:
     code: str
     message: str
+    period_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -156,8 +157,8 @@ class _Parser:
         shown = f"`{token.text}`" if token.kind != "end" else "式の終わり"
         raise _SyntaxProblem(f"{token.pos + 1} 文字目 {shown}: {message}")
 
-    def note(self, code: str, message: str) -> None:
-        self.problems.append(Problem(code, message))
+    def note(self, code: str, message: str, period_id: str | None = None) -> None:
+        self.problems.append(Problem(code, message, period_id))
 
     def enter(self) -> None:
         self.nesting += 1
@@ -278,7 +279,7 @@ class _Parser:
                 self.fail(token, 'val の第 2 引数は "FY26" のように期 id を引用符で囲む')
             period_id = token.text[1:-1]
             if period_id not in self.scope.period_ids:
-                self.note(UNKNOWN_PERIOD, f'val({row}, "{period_id}") の期 {period_id} は無い')
+                self.note(UNKNOWN_PERIOD, f'val({row}, "{period_id}") の期 {period_id} は無い', period_id)
             return ["val", row, period_id]
         if name == "last":
             return ["val", self.period_row(name), self.scope.last_forecast]

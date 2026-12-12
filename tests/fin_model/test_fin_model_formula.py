@@ -361,8 +361,8 @@ def test_unknown_rows_and_periods_in_formulas_are_all_named():
     result = _check(_input("x", F1=1), {"id": "a", "formula": "ghost + prev(phantom) + x"},
                     {"id": "b", "formula": 'val(x, "FY99") + last(spirit)'})
     assert result.model is None
-    assert [(i.code, i.row_id) for i in result.issues] == [
-        ("UNKNOWN_ROW", "a"), ("UNKNOWN_ROW", "a"), ("UNKNOWN_PERIOD", "b"), ("UNKNOWN_ROW", "b")]
+    assert [(i.code, i.row_id, i.period_id) for i in result.issues] == [
+        ("UNKNOWN_ROW", "a", None), ("UNKNOWN_ROW", "a", None), ("UNKNOWN_PERIOD", "b", "FY99"), ("UNKNOWN_ROW", "b", None)]
     assert "ghost" in result.issues[0].message and "phantom" in result.issues[1].message
     assert "FY99" in result.issues[2].message and "spirit" in result.issues[3].message
 
