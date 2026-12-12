@@ -1108,8 +1108,10 @@ def calendar_label(fy_end: date | None, period: str | None = None,
 def _row(fy_end: date | None, period: str | None, kind: str,
          values: dict, growth: dict | None, quarterly: bool = False,
          disclosed: date | None = None, of: Statement | None = None, odd: frozenset[date] = frozenset()) -> dict:
+    end = of.period_end if quarterly and of is not None else None
     return {"label": period_label(fy_end, period, quarterly),
-            "range": calendar_label(fy_end, period, quarterly), "kind": kind,
+            "range": f"{end.year % 100:02d}.{end.month:02d}" if end else calendar_label(fy_end, period, quarterly),
+            "kind": kind,
             "fiscal_year_end": fy_end.isoformat() if fy_end else None,
             "period": period,
             "disclosed_date": disclosed.isoformat() if disclosed else None,
