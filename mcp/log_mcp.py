@@ -3903,7 +3903,7 @@ def dispatch(server: Server, payload: dict[str, Any]) -> dict[str, Any] | None:
     return rpc_result(req_id, handler(server, params))
 
 
-LOGS_SERVER = Server(SERVER_NAME, SERVER_VERSION, tools_list, lambda n, a: call_tool_content(n, a), lambda: instructions(set(TOOLS)))
+LOGS_SERVER = Server(SERVER_NAME, SERVER_VERSION, tools_list, call_tool_content, lambda: instructions(set(TOOLS)))
 
 
 def handle_rpc(payload: dict[str, Any]) -> dict[str, Any] | None:
