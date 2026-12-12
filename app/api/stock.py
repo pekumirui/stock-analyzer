@@ -159,7 +159,7 @@ class StockFinancialRow(Shape):
     cells: list[StockFinancialCell | None]
 
 
-StockFinancialSummary = Literal["general", "ifrs", "financial", "bank", "plain"]
+StockFinancialSummary = Literal["general", "ifrs", "financial", "bank", "plain", "full"]
 
 
 class StockFinancialTable(Shape):
@@ -576,6 +576,7 @@ _financials_cache = ResponseCache(max_entries=256)
 def stock_financials(request: Request, code: str, statement: str = Query("BS", pattern=r"^(BS|PL|CF)$"),
                      periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
                      consolidated: str = Query("auto", pattern=r"^(auto|true|false)$"),
+                     detail: str = Query("summary", pattern=r"^(summary|full)$"),
                      as_of: str | None = None,
                      db: Session = Depends(get_session)):
     code5 = _parse_code(code)
@@ -586,14 +587,15 @@ def stock_financials(request: Request, code: str, statement: str = Query("BS", p
         if stock is None:
             raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
         basis = None if consolidated == "auto" else consolidated == "true"
-        table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis, as_of=cut)
+        table = financial_table(db, code5, statement=statement, periods=periods, consolidated=basis, as_of=cut,
+                                detail=detail)
         odd = company_irregular_years(db, code5, as_of=cut)
         for t in (table, *table["earlier"]):
             t["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
                             for p in t["periods"]]
         return JSONResponse(jsonable_encoder({"code": stock.code, "name": stock.name, **table})).body
 
-    return _financials_cache.response(request, (code5, statement, periods, consolidated, cut), build)
+    return _financials_cache.response(request, (code5, statement, periods, consolidated, detail, cut), build)
 
 
 @router.get("/stock/{code}/segments", response_model=StockSegments, response_model_exclude_unset=True)

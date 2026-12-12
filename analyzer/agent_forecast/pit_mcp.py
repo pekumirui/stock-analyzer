@@ -17,9 +17,9 @@ for _path in (ROOT, ROOT / "mcp"):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from app.point_in_time import JST, parse_as_of  # noqa: E402
+import forecast_db
 
-import forecast_db  # noqa: E402
+from app.point_in_time import JST, parse_as_of
 
 SERVER_NAME = "stock-analyzer-pit"
 
@@ -38,7 +38,7 @@ POLICIES: dict[str, ArgPolicy] = {
     "briefing_search": ArgPolicy("briefing", ("document_id", "code"), ("query",)),
     "briefing_toc": ArgPolicy("briefing", ("document_id", "code")),
     "briefing_page": ArgPolicy("briefing", ("document_id",), ("page",)),
-    "financial_statements": ArgPolicy("financials", ("code",), ("statement", "periods", "consolidated")),
+    "financial_statements": ArgPolicy("financials", ("code",), ("statement", "periods", "consolidated", "detail")),
     "segments": ArgPolicy("financials", ("code",), ("period_end", "years")),
     "earnings_detail": ArgPolicy("financials", ("code",), ("disclosure_no", "years")),
     "share_actions": ArgPolicy("financials", ("code",)),
