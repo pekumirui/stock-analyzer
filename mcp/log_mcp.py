@@ -3722,7 +3722,6 @@ def instructions(names: set[str]) -> str:
     return "\n\n".join(blocks)
 
 
-# 本番の月次表に書くツール。ほかは読むだけ。値は MCP 仕様の ToolAnnotations。
 WRITE_TOOLS: dict[str, dict[str, bool]] = {
     "monthly_ingest": {"destructiveHint": True, "idempotentHint": False},
     "monthly_add_element": {"destructiveHint": False, "idempotentHint": False},
