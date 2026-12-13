@@ -418,6 +418,7 @@ def test_http_auth_and_tools() -> None:
         "segments",
         "share_actions",
         "model_guide",
+        "model_snapshot",
         "model_list",
         "model_get",
         "model_compute",

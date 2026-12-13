@@ -25,8 +25,10 @@ USAGE = {
     "last": "last(row)",
     "total": "total(row)",
     "nforecast": "nforecast()",
+    "meta": 'meta("currentPrice") か meta("sharesIssued") か meta("treasuryShares")',
 }
 FUNCTIONS = frozenset(USAGE)
+RESERVED = FUNCTIONS - {"meta"}
 COMPARISONS = frozenset({"<", "<=", ">", ">=", "==", "!="})
 BINARY = frozenset({"+", "-", "*", "/", "^"}) | COMPARISONS
 VARIADIC = frozenset({"sum", "min", "max", "and", "or"})
@@ -54,6 +56,7 @@ class Scope:
     last_forecast: str
     forecast_count: int
     in_scalar_row: bool
+    meta: dict[str, float]
 
 
 @dataclass(frozen=True)
@@ -225,11 +228,11 @@ class _Parser:
         if token.kind == "id":
             if self.at("("):
                 return self.call(token)
-            if token.text in FUNCTIONS:
+            if token.text in RESERVED:
                 self.fail(token, f"関数は {USAGE[token.text]} の形で書く")
             return self.row_value(token.text)
         if token.kind == "str":
-            self.fail(token, '文字列は val(row, "期 id") の第 2 引数にだけ書ける')
+            self.fail(token, '文字列は val(row, "期 id") の第 2 引数か meta("currentPrice") の引数に書く')
         self.fail(token, "ここに数値・行 id・( のどれかが要る")
 
     def row_value(self, name: str) -> Node:
@@ -287,6 +290,12 @@ class _Parser:
             return ["val", self.period_row(name), self.scope.last_forecast]
         if name == "total":
             return ["total", self.period_row(name)]
+        if name == "meta":
+            token = self.take()
+            key = token.text[1:-1]
+            if token.kind != "str" or key not in self.scope.meta:
+                self.fail(token, f"meta は {USAGE[name]} の形で書く")
+            return ["num", self.scope.meta[key]]
         if name == "nforecast":
             return ["num", float(self.scope.forecast_count)]
         if name == "npv":
@@ -331,7 +340,7 @@ class _Parser:
 
     def period_row(self, name: str) -> str:
         token = self.take()
-        if token.kind != "id" or self.at("(") or token.text in FUNCTIONS:
+        if token.kind != "id" or self.at("(") or token.text in RESERVED:
             self.fail(token, f"{name} は {USAGE[name]} の形で書く。row には行 id をそのまま書く")
         if token.text in self.scope.scalar_rows:
             self.note(SCALAR_CONTEXT, f"{name}(...) に渡した {token.text} は scalar 行で、期を持たない")

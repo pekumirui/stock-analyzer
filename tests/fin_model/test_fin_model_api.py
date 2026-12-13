@@ -51,6 +51,7 @@ def test_保存の返事に_KPI_の値と_check_行の最大の絶対値が入�
     summary = _put(c, "1002", _doc("1002")).json()["summary"]
     values = check_model(_doc("1002")).computed
     kpis = {k["rowId"]: k for k in summary["kpis"]}
+    assert "terminalShare" not in summary
     assert kpis["share_price"]["value"] == values["share_price"]
     assert kpis["share_price"]["periodId"] is None
     assert kpis["op_income"]["value"] == values["op_income"]["FY27E"]
@@ -229,3 +230,23 @@ def test_無い版と無い銘柄は_404(c):
     _put(c, "1020", _doc("1020"))
     assert c.get("/api/stock/1020/model", params={"revision": 9}).json()["error"]["code"] == "NOT_FOUND"
     assert c.get("/api/stock/1021/model").status_code == 404
+
+
+@pytest.mark.parametrize("name", [None, 1, "", "   ", "x" * 121, "AI\nname", "AI\tname"])
+def test_作成AI名の誤りは保存前に断る(c, name):
+    r = _put(c, "2816", _doc("2816"), author_ai=name)
+    assert r.status_code == 400 and "author_ai" in r.json()["error"]["message"]
+    assert not _stored("28160")
+
+
+def test_初版の作成AIが未記録でも後続の更新者と混同しない(c):
+    doc = _doc("2817")
+    assert _put(c, "2817", doc).json()["author_ai"] is None
+    doc["meta"]["currentPrice"] += 1
+    updated = _put(c, "2817", doc, author_ai="  Codex  ").json()
+    assert updated["revision"] == 2 and updated["author_ai"] == "Codex"
+    latest = c.get("/api/stock/2817/model").json()
+    assert latest["creator_ai"] is None and latest["author_ai"] == "Codex"
+    assert [r["author_ai"] for r in latest["revisions"]] == [None, "Codex"]
+    listed = next(m for m in c.get("/api/models").json()["models"] if m["code"] == "28170")
+    assert listed["creator_ai"] is None and listed["author_ai"] == "Codex"

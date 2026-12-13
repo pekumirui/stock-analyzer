@@ -246,3 +246,41 @@ def test_入力の数を読む() -> None:
     got = _run(r="""return [modelParse("６２", "pct"), modelParse("1,250", "jpy_m"), modelParse(" ", "pct"),
       modelParse("abc", "pct"), modelParse("−3.5%", "pct")];""")["r"]
     assert got == [0.62, 1250, None, None, -0.035]
+
+
+def test_継続価値の比率は警告の有無にかかわらず変更前と現在の値を表示する():
+    result = _run(r="""
+      doc.valuation = {terminalPvRowId:"pv", enterpriseValueRowId:"ev"};
+      const base = {...values, pv:93, ev:100};
+      const card = (pv, ev) => modelKpis(doc, {...values, pv, ev}, base).at(-1);
+      return [card(75.4, 100), card(93, 100), card(null, 100), card(93, 0), card(93, -10)];
+    """)["r"]
+    current, saved, *invalid = result
+    assert current["label"] == "継続価値の比率" and current["unit"] == "pct"
+    assert current["changed"] and current["value"] == 75.4 / 100 and current["was"] == 0.93
+    assert not saved["changed"] and saved["value"] == 0.93
+    assert all(card["value"] is None for card in invalid)
+
+
+def test_警告だけのときは要確認を示し同名の行と関数を区別する():
+    result = _run(r="""
+      const warning = {level:"warning", code:"HIGH_TERMINAL_SHARE"};
+      const checks = {rows:1, failed:[]};
+      return {card:modelKpisHtml([], checks, [warning]),
+        error:modelKpisHtml([], checks, [warning, {level:"error", code:"DIV_ZERO"}]),
+        formula:modelFormulaParts('meta + meta ("currentPrice")', {meta:"入力"}).map(t=>t.text).join("")};
+    """)["r"]
+    assert "要確認 1 件" in result["card"] and "検算行は許容差内" in result["card"]
+    assert "計算の error 1 件" in result["error"]
+    assert result["formula"] == '入力 + 銘柄情報 ("currentPrice")'
+
+
+def test_モデルの見出しは初版と選択した版の作成AIを区別する():
+    first, changed, unknown = _run(r="""
+      return [modelAuthorsHtml({revision:1,creator_ai:"Opus",author_ai:"Opus"}),
+              modelAuthorsHtml({revision:2,creator_ai:"Opus",author_ai:"Codex <GPT>"}),
+              modelAuthorsHtml({revision:3,creator_ai:"Opus",author_ai:null})];
+    """)["r"]
+    assert "作成 AI" in first and first.count("Opus") == 1
+    assert "初版の AI" in changed and "Opus" in changed and "Codex &lt;GPT&gt;" in changed
+    assert "未記録" in unknown and unknown.count("Opus") == 1

@@ -4,7 +4,7 @@ const MODEL_ROW_CLASS = {subtotal: "fs-sub", total: "fs-tot", check: "fm-chk"};
 const MODEL_CHART_UNIT = {jpy_m: ["money", 1e6], pct: ["pct", 100], jpy: ["yen", 1], ratio: ["num", 1], days: ["num", 1], count: ["num", 1]};
 const MODEL_FUNCS = {prev: "前期", lag: "前の期", val: "期の値", sum: "合計", min: "最小", max: "最大", abs: "絶対値",
   round: "四捨五入", if: "もし", and: "かつ", or: "または", not: "でない", coalesce: "空なら", npv: "現在価値",
-  last: "最終期", total: "予想期の合計", nforecast: "予想期の数"};
+  last: "最終期", total: "予想期の合計", nforecast: "予想期の数", meta: "銘柄情報"};
 const MODEL_OPS = {"*": "×", "/": "÷"};
 const MODEL_TOKEN = /"[^"]*"|[A-Za-z_][A-Za-z0-9_]*|[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?|<=|>=|==|!=|\s+|\S/g;
 const MODEL_DEFAULT_TOLERANCE = 1;
@@ -114,9 +114,12 @@ function modelShiftRange(slider, cells){
 
 function modelFormulaParts(formula, labels){
   const out = [];
-  for(const tok of String(formula || "").match(MODEL_TOKEN) || []){
+  const tokens = String(formula || "").match(MODEL_TOKEN) || [];
+  for(const [index, tok] of tokens.entries()){
     if(/^\s+$/.test(tok)){
       if(out.length) out.push({text: " "});
+    } else if(tok === "meta" && tokens.slice(index + 1).find(t => t.trim()) === "("){
+      out.push({text: MODEL_FUNCS.meta, fn: tok});
     } else if(labels[tok] !== undefined) out.push({text: labels[tok], row: tok});
     else if(MODEL_FUNCS[tok]) out.push({text: MODEL_FUNCS[tok], fn: tok});
     else out.push({text: MODEL_OPS[tok] || tok});
@@ -145,7 +148,7 @@ function modelCell(values, row, periodId){
 function modelKpis(doc, values, saved){
   const rows = new Map(doc.rows.map(r => [r.id, r]));
   const ids = doc.periods.map(p => p.id);
-  return (doc.kpiCards || []).map(card => {
+  const kpis = (doc.kpiCards || []).map(card => {
     const row = rows.get(card.rowId);
     const periodId = row.isScalar ? null : card.periodId;
     const value = modelCell(values, row, periodId);
@@ -162,6 +165,12 @@ function modelKpis(doc, values, saved){
     return {label: card.label, rowId: row.id, periodId, unit: row.unit, value, was,
       changed: was !== value, compare};
   });
+  if(doc.valuation?.terminalPvRowId){
+    const value = modelTerminalShare(doc.valuation, values);
+    const was = saved ? modelTerminalShare(doc.valuation, saved) : value;
+    kpis.push({label: "継続価値の比率", unit: "pct", value, was, changed: was !== value});
+  }
+  return kpis;
 }
 
 function modelChecks(doc, values){
@@ -348,11 +357,12 @@ function modelKpisHtml(kpis, checks, issues){
   });
   const errors = issues.filter(i => i.level === "error" && i.code !== "CHECK_FAILED").length;
   const ng = checks.failed.length;
-  const state = ng || errors ? "ng" : "ok";
+  const warnings = issues.filter(i => i.level === "warning").length;
+  const state = ng || errors ? "ng" : warnings ? "warn" : "ok";
   const check = !checks.rows ? "チェック行なし" : ng ? `チェック NG ${ng} 件` : "チェック OK";
-  const head = errors ? `計算の error ${errors} 件` : check;
-  const err = errors ? `<div class="d">${check}</div>` : "";
-  const more = issues.length ? `<div class="w">${issues.length} 件を見る</div>` : "";
+  const head = errors ? `計算の error ${errors} 件` : !ng && warnings ? `要確認 ${warnings} 件` : check;
+  const err = errors || state === "warn" ? `<div class="d">${state === "warn" && checks.rows ? "検算行は許容差内" : check}</div>` : "";
+  const more = issues.length ? `<div class="w">${state === "warn" ? "警告の詳細" : issues.length + " 件を見る"}</div>` : "";
   cards.push(`<button type="button" id="fm-check" class="fm-kpi fm-check ${state}" aria-expanded="false"${issues.length ? "" : " disabled"}>`
     + `<div class="k">検証</div><div class="v">${head}</div>${err}${more}</button>`);
   return cards.join("");
@@ -441,9 +451,11 @@ async function modelShowEmpty(code){
     stockModel.list = list;
   }
   if(code !== stockCode || stockSub !== "model" || !list.length) return;
-  box.innerHTML += `<h3>モデルのある銘柄</h3><div class="tbl-wrap"><table class="sheet fm-list"><thead><tr><th class="l">銘柄</th><th class="l">基準日</th><th>版</th><th class="l">保存</th></tr></thead><tbody>`
+  box.innerHTML += `<h3>モデルのある銘柄</h3><div class="tbl-wrap"><table class="sheet fm-list"><thead><tr><th class="l">銘柄</th><th class="l">基準日</th><th>版</th><th class="l">初版の AI</th><th class="l">最新版の AI</th><th class="l">保存</th></tr></thead><tbody>`
     + list.map(m => `<tr><td class="l"><a href="#stock/${modelEsc(m.code)}/model">${modelEsc(m.code.slice(0, 4))} ${modelEsc(m.name || "")}</a></td>`
-      + `<td class="l">${modelEsc(m.as_of_date || "–")}</td><td class="num">${m.revision}</td><td class="l">${modelEsc(modelSavedAt(m.saved_at))}</td></tr>`).join("")
+      + `<td class="l">${modelEsc(m.as_of_date || "–")}</td><td class="num">${m.revision}</td>`
+      + `<td class="l">${modelEsc(m.creator_ai || "未記録")}</td><td class="l">${modelEsc(m.author_ai || "未記録")}</td>`
+      + `<td class="l">${modelEsc(modelSavedAt(m.saved_at))}</td></tr>`).join("")
     + `</tbody></table></div>`;
 }
 
@@ -472,14 +484,23 @@ function modelMount(res){
   modelRender();
 }
 
+function modelAuthorsHtml(res){
+  const first = modelEsc(res.creator_ai || "未記録");
+  const current = modelEsc(res.author_ai || "未記録");
+  const item = (label, name) => `<span class="fm-author" title="保存時の自己申告">${label}　${name}</span>`;
+  return res.revision === 1 ? item("作成 AI", current) : item("初版の AI", first) + item("この版の AI", current);
+}
+
 function modelHeadRender(res){
   const doc = res.doc, m = doc.meta;
   const revs = res.revisions || [];
   const pick = revs.length > 1
-    ? `<select id="fm-rev" aria-label="版">${revs.slice().reverse().map(r => `<option value="${r.revision}"${r.revision === res.revision ? " selected" : ""}>版 ${r.revision}（${modelEsc(modelSavedAt(r.saved_at))}）</option>`).join("")}</select>`
+    ? `<select id="fm-rev" aria-label="版">${revs.slice().reverse().map(r => `<option value="${r.revision}"${r.revision === res.revision ? " selected" : ""}>版 ${r.revision}（${modelEsc(modelSavedAt(r.saved_at))}） ${modelEsc(r.author_ai || "未記録")}</option>`).join("")}</select>`
     : `<span>版 ${res.revision}（保存 ${modelEsc(modelSavedAt(res.saved_at))}）</span>`;
   const srcs = (m.sources || []).map(s => `<li>${s.url ? `<a href="${modelEsc(s.url)}" target="_blank" rel="noopener noreferrer">${modelEsc(s.title)}</a>` : modelEsc(s.title)}${s.date ? ` <span class="sub">${modelEsc(s.date)}</span>` : ""}</li>`).join("");
   $("#fm-head").innerHTML = `<b>財務モデル</b><span>基準日 ${modelEsc(m.asOfDate)}</span><span>株価 ${modelEsc(fmt(m.currentPrice, Number.isInteger(m.currentPrice) ? 0 : 1))} 円</span>${pick}`
+    + modelAuthorsHtml(res)
+    + (doc.valuation ? `<span>評価日 ${modelEsc(doc.valuation.date)}</span><span>現金残高の時点 ${modelEsc(doc.valuation.cashDate)}</span>` : "")
     + `<span class="sub">金額は百万円</span>`
     + (srcs ? `<details class="fm-src"><summary>出どころ ${(m.sources || []).length} 件</summary><ul>${srcs}</ul></details>` : "");
 }

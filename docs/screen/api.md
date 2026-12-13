@@ -50,6 +50,8 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 - 保存の規則は [財務モデルの保存の規則](../jobs/model.md)。書き込みは loopback だけ（上の「公開範囲」）。
 - 検証に落ちた `PUT`・`PATCH` は `422 MODEL_INVALID` で、`error.issues` に issue を全部入れる（`{level, code, message, rowId?, periodId?, scenarioId?}`）。本文の形の誤り（知らないキー、`doc` が無い、`PATCH` の無い行 id など）は `400 INVALID_PARAM`、モデルの無い銘柄と版は `404 NOT_FOUND`、`PATCH` の版の食い違いは `409 VERSION_MISMATCH`。
+- `PUT` と `PATCH` の本文直下の `author_ai` は今回の版を作成した AI の自己申告名（任意、1〜120 字の 1 行）。同一文書の再送時は既存版の値を返す。一覧と詳細の `creator_ai` は初版、`author_ai` は対象版の作成 AI。詳細の `revisions` には版ごとに `author_ai` が入る。未記録は null。
+- 継続価値の現在価値と事業価値の行を指定したモデルでは、`PUT` と `PATCH` の `summary.terminalShare` に上書きなしの比率を返す（75% は 0.75）。値の欠損や事業価値が 0 以下の場合は null。行を指定しないモデルではキーを省く。
 - `GET /api/stock/{code}/model` の `plan` と `values` は保存せず、文書から作る。今のエンジンの検証を通らない古い版は、`plan` と `values` が `null` で `issues` に理由が入る。
 
 ## 統計（`/api/stats`）

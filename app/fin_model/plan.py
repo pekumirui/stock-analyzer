@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import heapq
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 from app.fin_model.document import Document
 from app.fin_model.formula import Node, Problem, Scope, children, compile_formula
-from app.fin_model.issues import CYCLE, Issue, error
+from app.fin_model.issues import CASH_DATE_MISMATCH, CYCLE, FLOW_GAP, FLOW_OVERLAP, FUTURE_BS, STALE_BS, Issue, error
 
 Cell = tuple[int, int]
 
@@ -19,20 +20,46 @@ def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
         if not steps or steps[-1]["period"] != period_id:
             steps.append({"period": period_id, "rows": []})
         steps[-1]["rows"].append(row_id)
-    return {"formulas": formulas, "steps": steps}, issues + cycles
+    plan: dict[str, Any] = {"formulas": formulas, "steps": steps}
+    if document.valuation is not None:
+        plan["dateWarnings"] = list(_date_warnings(document))
+    return plan, issues + cycles
+
+
+def _date_warnings(document: Document) -> Iterator[list[str | None]]:
+    v = document.valuation
+    if v.cash_date != v.date:
+        yield [CASH_DATE_MISMATCH, f"現金の時点 {v.cash_date} と評価日 {v.date} が違う。間の資金増減を確認する", None, None]
+    if v.latest_bs_date and v.cash_date < v.latest_bs_date:
+        yield [STALE_BS, f"現金の時点 {v.cash_date} より新しい BS（{v.latest_bs_date}）がある", None, None]
+    if max(v.cash_date, v.latest_bs_date or "") > document.meta.as_of_date:
+        yield [FUTURE_BS, f"基準日 {document.meta.as_of_date} より後の BS がある。開示時点を確認する", None, None]
+    flow = v.first_flow
+    if flow is None:
+        return
+    start = date.fromisoformat(flow.start_date)
+    cutoff = v.cash_date
+    delta = (start - date.fromisoformat(cutoff)).days
+    if delta <= 0:
+        yield [FLOW_OVERLAP, f"初回 CF の開始日 {start} が現金残高の日付 {cutoff} 以前。実績との重複を確認する",
+               flow.row_id, flow.period_id]
+    elif delta > 1:
+        yield [FLOW_GAP, f"現金残高の日付 {cutoff} の翌日から初回 CF の開始日 {start} の前日まで {delta - 1} 日分が抜けている",
+               flow.row_id, flow.period_id]
 
 
 def _compile_rows(document: Document) -> tuple[dict[str, Node], list[Issue]]:
     scalar_rows = frozenset(r.id for r in document.rows if r.is_scalar)
     period_rows = frozenset(r.id for r in document.rows if not r.is_scalar)
     forecast = [p.id for p in document.periods if p.type == "forecast"]
+    meta = document.meta.model_dump(by_alias=True, include={"current_price", "shares_issued", "treasury_shares"})
     formulas: dict[str, Node] = {}
     issues: list[Issue] = []
     for row in document.rows:
         if row.formula is None or row.id in formulas:
             continue
         scope = Scope(scalar_rows, period_rows, frozenset(p.id for p in document.periods),
-                      forecast[-1] if forecast else "", len(forecast), bool(row.is_scalar))
+                      forecast[-1] if forecast else "", len(forecast), bool(row.is_scalar), meta)
         node, problems = compile_formula(row.formula, scope)
         issues += [_formula_issue(row.id, problem) for problem in problems]
         if node is not None:

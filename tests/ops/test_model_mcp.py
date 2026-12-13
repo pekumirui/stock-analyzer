@@ -127,7 +127,7 @@ def test_model_patch_で行を直し_model_list_に最新の版が出る():
     text, err = _call("model_patch", {"code": "2005", "delete_rows": ["capex"], "revision": 1})
     assert err and text.startswith("HTTP 409")
     listed = _call("model_list", {})[0].splitlines()
-    assert listed[0] == "code\tname\tas_of_date\trevision\tsaved_at"
+    assert listed[0] == "code\tname\tas_of_date\trevision\tsaved_at\tcreator_ai\tauthor_ai"
     row = next(line for line in listed if line.startswith("20050\t")).split("\t")
     assert row[1:4] == ["見本株式会社", "2026-12-11", "2"]
 
@@ -250,3 +250,95 @@ def test_model_compute_の感度表は文書に無ければ断る():
 
 def test_財務モデルの分類のツールは引数を厳しく見るツールと同じ():
     assert next(group[2] for group in m.TOOL_GROUPS if group[0] == "財務モデル") == model_tools.TOOL_NAMES
+
+
+def test_model_snapshot_は開示時刻と連結区分で直近の一列を選ぶ(_app_over_test_client):
+    from tests.market.test_stock_financials import STITCH, _stitched
+    from tests.xbrl.test_three_statements import Seeder, x
+
+    s = Seeder()
+    _stitched(s)
+    s.facts(903, "2025-03-31", [x("CurrentAssets", "i", 30)])
+    s.close()
+    assert _call("model_snapshot", {"code": STITCH})[1]
+    assert _call("model_snapshot", {"code": STITCH, "as_of": "2025-06-20", "consolidated": "false"})[1]
+    assert not _app_over_test_client
+    assert _call("model_snapshot", {"code": STITCH, "as_of": "2024-10-01"})[1]
+
+    def read(cut, **extra):
+        text, err = _call("model_snapshot", {"code": STITCH, "as_of": cut, **extra})
+        assert not err, text
+        return json.loads(text)
+
+    before = read("2025-06-20T14:59")
+    after = read("2025-06-20T15:00")
+    assert before["latestBsDate"] == "2024-09-30" and before["rows"]["total_assets"]["value"] == 20
+    assert "cash" not in before["rows"]
+    assert after["latestBsDate"] == "2025-03-31" and after["rows"]["cash"]["value"] == 30
+    assert after["period"]["doc_id"] == "D903" and after["unit"] == "JPY million"
+    assert read("2025-06-20T15:00", consolidated=False)["rows"]["total_assets"]["value"] == 25
+    assert set(_app_over_test_client) == {("GET", f"/api/stock/{STITCH}/financials")}
+
+
+def test_継続価値の比率を保存時の集計と試算に返す():
+    doc = _doc("2814")
+    doc["valuation"] = {"date": "2026-03-31", "cashDate": "2026-03-31",
+                        "terminalPvRowId": "pv_terminal", "enterpriseValueRowId": "enterprise_value"}
+    rows = {row["id"]: row for row in doc["rows"]}
+    rows["pv_terminal"]["scalarValue"] = 75
+    rows["enterprise_value"]["scalarValue"] = 100
+    for dry_run in (True, False):
+        text, err = _call("model_put", {"code": "2814", "doc": doc, "dry_run": dry_run})
+        assert not err and _body(text)["issues"] == []
+        assert _body(text)["summary"]["terminalShare"] == 0.75
+    text, err = _call("model_compute", {"code": "2814", "overrides": {"pv_terminal": 80}, "rows": ["share_price"]})
+    assert not err and "継続価値の比率 80.0%" in text and "HIGH_TERMINAL_SHARE" not in text
+    rows["enterprise_value"]["scalarValue"] = 0
+    text, err = _call("model_put", {"code": "2814", "doc": doc, "dry_run": True})
+    assert not err and _body(text)["summary"]["terminalShare"] is None
+    text, err = _call("model_compute", {"doc": doc})
+    assert not err and "継続価値の比率 算出不可" in text
+
+
+def test_評価の警告は試算と保存と版に反映される():
+    doc = _doc("2813")
+    doc["valuation"] = {"date": "2026-09-30", "cashDate": "2026-03-31", "priceRowId": "share_price"}
+    for dry_run in (True, False):
+        text, err = _call("model_put", {"code": "2813", "doc": doc, "dry_run": dry_run})
+        assert not err, text
+        assert _body(text)["saved"] == (not dry_run)
+        assert [i["code"] for i in _body(text)["issues"]] == ["CASH_DATE_MISMATCH"]
+    text, err = _call("model_compute", {"code": "2813", "overrides": {"share_price": -50}})
+    assert not err and "NEGATIVE_PRICE" in text and "CASH_DATE_MISMATCH" in text
+    text, err = _call("model_patch", {"code": "2813", "revision": 1, "set": {"valuation": None}})
+    assert not err and _body(text)["issues"] == [] and _body(text)["revision"] == 2
+    assert "CASH_DATE_MISMATCH" in _call("model_compute", {"code": "2813", "revision": 1})[0]
+
+
+def test_初版と更新版の作成AIを区別し再送と未申告で誤帰属しない():
+    doc = _doc("2815")
+    first, second = "Claude Code / Claude Opus 4.6", "Codex / GPT-6"
+    put = {"code": "2815", "doc": doc, "author_ai": first}
+    saved = _body(_call("model_put", put)[0])
+    assert saved["author_ai"] == first and saved["revision"] == 1
+    same = _body(_call("model_put", {**put, "author_ai": second})[0])
+    assert same["unchanged"] and same["author_ai"] == first and same["revision"] == 1
+
+    patch = {"code": "2815", "revision": 1, "set": {"charts": []}, "author_ai": second}
+    preview = _body(_call("model_patch", {**patch, "dry_run": True})[0])
+    assert preview["author_ai"] == second and not preview["saved"]
+    updated = _body(_call("model_patch", patch)[0])
+    assert updated["revision"] == 2 and updated["author_ai"] == second
+    got = json.loads(_call("model_get", {"code": "2815", "rows": ["wacc"]})[0])
+    assert (got["creator_ai"], got["author_ai"]) == (first, second)
+    assert got["revisions"] == [1, 2] and got["revision_authors"] == {"1": first, "2": second}
+    assert "author_ai" not in got["doc"] and "author_ai" not in got["doc"]["meta"]
+    listed = _call("model_list", {})[0].splitlines()
+    assert next(line for line in listed if line.startswith("28150\t")).split("\t")[-2:] == [first, second]
+
+    unmarked = _body(_call("model_patch", {"code": "2815", "revision": 2, "set": {"sensitivity": None}})[0])
+    assert unmarked["revision"] == 3 and unmarked["author_ai"] is None
+    old = json.loads(_call("model_get", {"code": "2815", "revision": 1})[0])
+    assert old["creator_ai"] == old["author_ai"] == first
+    assert old["revision_authors"] == {"1": first, "2": second, "3": None}
+    assert old["doc"] == doc

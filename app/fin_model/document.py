@@ -6,12 +6,12 @@ import re
 import types
 from collections.abc import Mapping
 from datetime import date
-from typing import Any, Literal, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
 
-from app.fin_model.formula import FUNCTIONS
+from app.fin_model.formula import RESERVED
 from app.fin_model.issues import SCHEMA, UNKNOWN_PERIOD, UNKNOWN_ROW, Issue, close_names, error
 
 MAX_ROWS = 1000
@@ -37,27 +37,48 @@ class Source(_Part):
     url: str | None = None
 
 
+def _real_date(value: str) -> str:
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("暦に無い日付") from exc
+    return value
+
+
+IsoDate = Annotated[str, Field(pattern=_ISO_DATE), AfterValidator(_real_date)]
+
+
+class FirstFlow(_Part):
+    row_id: str
+    period_id: str
+    start_date: IsoDate
+    full_year_row_id: str | None = None
+    ytd_row_id: str | None = None
+
+
+class Valuation(_Part):
+    date: IsoDate
+    cash_date: IsoDate
+    latest_bs_date: IsoDate | None = None
+    first_flow: FirstFlow | None = None
+    price_row_id: str | None = None
+    cash_row_id: str | None = None
+    terminal_pv_row_id: str | None = None
+    enterprise_value_row_id: str | None = None
+
+
 class Meta(_Part):
     code: str = Field(pattern=_CODE)
     company_name: str
     market: str
     fiscal_year_end_month: int = Field(ge=1, le=12)
-    as_of_date: str = Field(pattern=_ISO_DATE)
+    as_of_date: IsoDate
     current_price: float
     shares_issued: float
     treasury_shares: float
     currency: Literal["JPY", "USD"]
     amount_unit: Literal["million"]
     sources: list[Source]
-
-    @field_validator("as_of_date")
-    @classmethod
-    def _real_date(cls, value: str) -> str:
-        try:
-            date.fromisoformat(value)
-        except ValueError as exc:
-            raise ValueError("暦に無い日付") from exc
-        return value
 
 
 class Period(_Part):
@@ -151,6 +172,7 @@ class Document(_Part):
     kpi_cards: list[KpiCard]
     charts: list[Chart]
     sensitivity: Sensitivity | None = None
+    valuation: Valuation | None = None
 
 
 def parse_document(raw: object) -> tuple[Document | None, list[Issue]]:
@@ -363,6 +385,8 @@ def _reference_issues(document: Document) -> list[Issue]:
     for row in document.rows:
         issues += _row_issues(row, rows, section_ids, period_ids)
     issues += _parent_loops(rows)
+    if document.valuation is not None:
+        issues += _valuation_issues(document.valuation, rows, {p.id: p.type for p in document.periods})
 
     scalar_by_row = {row_id: bool(row.is_scalar) for row_id, row in rows.items()}
     for scenario_id in _duplicates([s.id for s in document.scenarios]):
@@ -409,6 +433,38 @@ def _reference_issues(document: Document) -> list[Issue]:
     return issues
 
 
+def _valuation_issues(v: Valuation, rows: Mapping[str, Row], periods: Mapping[str, str]) -> list[Issue]:
+    issues = []
+
+    def check(key: str, row_id: str | None, scalar: bool, unit: str = "jpy_m") -> None:
+        if row_id is None:
+            return
+        row = rows.get(row_id)
+        if row is None:
+            issues.append(error(UNKNOWN_ROW, f"valuation.{key} の行 {row_id} は無い", row_id))
+        elif bool(row.is_scalar) != scalar or row.unit != unit:
+            kind = "scalar 行" if scalar else "期間行"
+            issues.append(error(SCHEMA, f"valuation.{key} には {unit} の {kind}を指定する", row_id))
+
+    check("priceRowId", v.price_row_id, True, "jpy")
+    check("cashRowId", v.cash_row_id, False)
+    check("terminalPvRowId", v.terminal_pv_row_id, True)
+    check("enterpriseValueRowId", v.enterprise_value_row_id, True)
+    if (v.terminal_pv_row_id is None) != (v.enterprise_value_row_id is None):
+        issues.append(error(SCHEMA, "valuation の terminalPvRowId と enterpriseValueRowId は両方指定する"))
+    flow = v.first_flow
+    if flow is not None:
+        check("firstFlow.rowId", flow.row_id, False)
+        check("firstFlow.fullYearRowId", flow.full_year_row_id, False)
+        check("firstFlow.ytdRowId", flow.ytd_row_id, True)
+        if (flow.full_year_row_id is None) != (flow.ytd_row_id is None):
+            issues.append(error(SCHEMA, "valuation.firstFlow の fullYearRowId と ytdRowId は両方指定する"))
+        if periods.get(flow.period_id) != "forecast":
+            code = UNKNOWN_PERIOD if flow.period_id not in periods else SCHEMA
+            issues.append(error(code, "valuation.firstFlow.periodId には forecast の期を指定する", flow.row_id, flow.period_id))
+    return issues
+
+
 def _parent_loops(rows: Mapping[str, Row]) -> list[Issue]:
     issues = []
     finished: set[str] = set()
@@ -432,7 +488,7 @@ def _row_issues(row: Row, rows: Mapping[str, Row], section_ids: set[str], period
     def schema(message: str) -> None:
         issues.append(error(SCHEMA, f"行 {row.id}: {message}", row.id))
 
-    if row.id in FUNCTIONS:
+    if row.id in RESERVED:
         schema("関数と同じ名前は行 id に使えない")
     if row.section_id not in section_ids:
         schema(f"sectionId {row.section_id} の section は無い")

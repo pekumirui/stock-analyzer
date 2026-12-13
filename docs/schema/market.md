@@ -328,6 +328,7 @@ AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、�
 | `id` | INTEGER |  | PK |  |  |  |
 | `code` | VARCHAR(5) |  |  |  |  | 5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる |
 | `revision` | INTEGER |  |  |  |  | 銘柄ごとに 1 から増える版 |
+| `author_ai` | VARCHAR(120) | 可 |  |  |  | この版を作成した AI の自己申告名（モデル名・版を含む）。未記録は NULL |
 | `doc_json` | TEXT |  |  |  |  | 検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る |
 | `doc_hash` | VARCHAR(64) |  |  |  |  | doc_json の SHA-256。最新の版と同じなら版を足さない |
 | `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |

@@ -90,7 +90,8 @@ def test_手引きのとおり_values_の_null_は数式を止めず_値を書�
     assert (got["no_actuals"]["A1"], got["no_actuals"]["A2"]) == (0.2, None)
 
 
-def test_手引きのとおり_meta_は数式から読めない():
+def test_meta_は関数で読み裸の名前では読めない():
     result = check_model(tiny_doc([{"id": "x", "isScalar": True, "formula": "currentPrice * 2"}]))
     assert [(issue.code, issue.row_id) for issue in result.issues] == [("UNKNOWN_ROW", "x")]
-    assert "`meta`（`currentPrice` `sharesIssued` `treasuryShares` など）は数式から読めない" in _text()
+    result = _guide_rows({"id": "x", "isScalar": True, "formula": 'meta("currentPrice") * 2'})
+    assert result["x"] == tiny_doc([])["meta"]["currentPrice"] * 2

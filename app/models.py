@@ -1415,6 +1415,7 @@ class FinModel(Base):
     id = Column(Integer, primary_key=True)
     code = Column(String(5), nullable=False, comment="5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる")
     revision = Column(Integer, nullable=False, comment="銘柄ごとに 1 から増える版")
+    author_ai = Column(String(120), comment="この版を作成した AI の自己申告名（モデル名・版を含む）。未記録は NULL")
     doc_json = Column(
         Text, nullable=False,
         comment="検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る",
