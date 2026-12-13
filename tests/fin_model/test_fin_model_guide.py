@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.api.model import MAX_DOC_BYTES, SETTABLE_KEYS
-from tests.fin_model.v2_engine import GUIDE, real_v2_engine_or_fake_while_v1, guide_example  # noqa: F401
+from tests.fin_model.sample_model import GUIDE, engine_fixture, guide_example  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "mcp"))

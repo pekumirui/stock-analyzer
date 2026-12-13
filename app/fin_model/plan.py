@@ -109,7 +109,6 @@ def _orders(
     quarters: list[Period], formulas: dict[str, Node], aggs: dict[str, str],
     values: dict[str, dict[str, float | None]],
 ) -> tuple[list[list[str]], list[str], list[Issue]]:
-    # 固定値のあるセルは数式の参照を切る。実績アンカーは検算のため常に計算する。
     ids = [q["id"] for q in quarters]
     refs = {row: list(_references(node)) for row, node in formulas.items()}
     cells = TopologicalSorter()
@@ -172,7 +171,6 @@ def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
     if issues:
         return {}, issues
 
-    # 直書きの null も通期配分に優先し、数式があれば評価に回す。
     values = {}
     for row in document.rows:
         cells = {key: value for key, value in row.values.items() if key in scope.period_ids}

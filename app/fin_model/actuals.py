@@ -28,7 +28,7 @@ from ..market.analytics import (
 from ..market.forecast_range import CURRENT_KEYS, NEXT_KEYS
 from ..market.forecasts import outstanding_shares
 from ..market.reported import latest_reported
-from ..models import DailyPrice
+from ..models import DailyPrice, Stock
 from ..point_in_time import JST, last_whole_day
 from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.three_statements import financial_table
@@ -206,6 +206,8 @@ def net_shares(db: Session, code5: str, hist: list, upto: date | None) -> float 
 
 def balance_sheet(db: Session, code5: str, *, consolidation: str | None = CONSOLIDATED,
                   as_of: datetime | None = None) -> dict[str, Any]:
+    if db.get(Stock, code5) is None:
+        return {"latestBsDate": None, "period": None, "rows": {}}
     consolidated = _consolidated(consolidation)
     table = financial_table(db, code5, statement="BS", periods=1, consolidated=consolidated, as_of=as_of)
     if not table["periods"] or table["unit"] != "JPY" or table["periods"][-1]["consolidated"] != consolidated:

@@ -7,37 +7,13 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from app.fin_model import check_model
+
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "static" / "js"
 
 
 def _sample_res() -> dict[str, Any]:
-    quarters = [
-        {"id": "2025-3Q", "fy": "FY25", "q": 3, "isActual": True},
-        {"id": "2025-4Q", "fy": "FY25", "q": 4, "isActual": True},
-        {"id": "2026-1Q", "fy": "FY26", "q": 1, "isActual": True},
-        {"id": "2026-2Q", "fy": "FY26", "q": 2, "isActual": True},
-        {"id": "2026-3Q", "fy": "FY26", "q": 3, "isActual": True},
-        {"id": "2026-4Q", "fy": "FY26", "q": 4, "isActual": True},
-        {"id": "2027-1Q", "fy": "FY27", "q": 1, "isActual": True},
-        {"id": "2027-2Q", "fy": "FY27", "q": 2, "isActual": False},
-        {"id": "2027-3Q", "fy": "FY27", "q": 3, "isActual": False},
-        {"id": "2027-4Q", "fy": "FY27", "q": 4, "isActual": False},
-        {"id": "2028-1Q", "fy": "FY28", "q": 1, "isActual": False},
-        {"id": "2028-2Q", "fy": "FY28", "q": 2, "isActual": False},
-        {"id": "2028-3Q", "fy": "FY28", "q": 3, "isActual": False},
-        {"id": "2028-4Q", "fy": "FY28", "q": 4, "isActual": False},
-        {"id": "2029-1Q", "fy": "FY29", "q": 1, "isActual": False},
-        {"id": "2029-2Q", "fy": "FY29", "q": 2, "isActual": False},
-        {"id": "2029-3Q", "fy": "FY29", "q": 3, "isActual": False},
-        {"id": "2029-4Q", "fy": "FY29", "q": 4, "isActual": False},
-    ]
-    annuals = [
-        {"id": "FY26", "quarterIds": ["2026-1Q", "2026-2Q", "2026-3Q", "2026-4Q"], "hasForecast": False},
-        {"id": "FY27", "quarterIds": ["2027-1Q", "2027-2Q", "2027-3Q", "2027-4Q"], "hasForecast": True},
-        {"id": "FY28", "quarterIds": ["2028-1Q", "2028-2Q", "2028-3Q", "2028-4Q"], "hasForecast": True},
-        {"id": "FY29", "quarterIds": ["2029-1Q", "2029-2Q", "2029-3Q", "2029-4Q"], "hasForecast": True},
-    ]
     doc = {
         "schemaVersion": "2.0",
         "meta": {
@@ -249,6 +225,8 @@ def _sample_res() -> dict[str, Any]:
         },
         "postSaveQuarters": [],
     }
+    checked = check_model(doc, market=market, actuals=actuals)
+    assert checked.model is not None, checked.issues
     return {
         "code": "95560",
         "revision": 2,
@@ -259,12 +237,12 @@ def _sample_res() -> dict[str, Any]:
             {"revision": 1, "saved_at": "2026-12-10T18:00:00+09:00", "author_ai": "Claude Opus"},
             {"revision": 2, "saved_at": "2026-12-13T09:30:00+09:00", "author_ai": "Gemini"},
         ],
-        "doc": doc,
-        "plan": {"quarters": quarters, "annuals": annuals},
+        "doc": checked.model.doc,
+        "plan": checked.model.plan,
         "market": market,
         "actuals": actuals,
-        "computed": None,
-        "issues": [],
+        "computed": checked.computed,
+        "issues": [i.to_dict() for i in checked.issues],
     }
 
 
@@ -276,170 +254,9 @@ global.document = {
   querySelectorAll(){ return []; },
 };
 global.window = {};
-for(const f of ["api.js", "stock-model.js"]){
+for(const f of ["api.js", "stock-model-eval.js", "stock-model.js"]){
   vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), "utf8"), {filename: f});
 }
-
-global.modelEvaluate = function(doc, plan, overrides, market, actuals){
-  const ov = overrides || {};
-  const mk = Object.assign({price: 1000, netShares: 1000000, marketCapM: 1000, netCashM: 0}, market || {});
-  const actQ = (actuals && actuals.quarters) || {};
-  const actOv = doc.actualOverrides || {};
-  const qs = plan.quarters || [];
-  const anns = plan.annuals || [];
-  const quarters = {};
-  const backfit = {};
-  const issues = [];
-  const allRows = doc.rows || [];
-  const anchors = doc.plAnchors || {};
-
-  function expandRow(row){
-    const vals = {};
-    const base = Object.assign({}, row.values || {});
-    for(const ann of anns){
-      if(base[ann.id] != null){
-        for(const qId of ann.quarterIds){
-          if(base[qId] === undefined) vals[qId] = row.agg === "sum" ? base[ann.id] / 4 : base[ann.id];
-        }
-      }
-    }
-    for(const q of qs){
-      if(base[q.id] !== undefined) vals[q.id] = base[q.id];
-    }
-    const rov = ov[row.id] || {};
-    for(const ann of anns){
-      if(rov[ann.id] != null){
-        const fcQs = ann.quarterIds.filter(qId => {
-          const q = qs.find(x => x.id === qId);
-          return q && !q.isActual;
-        });
-        if(row.agg === "sum"){
-          const actSum = ann.quarterIds.filter(qId => !fcQs.includes(qId)).reduce((s, qId) => s + (vals[qId] || 0), 0);
-          const remTarget = rov[ann.id] - actSum;
-          const baseSum = fcQs.reduce((s, qId) => s + (vals[qId] || 0), 0);
-          for(const qId of fcQs){
-            vals[qId] = baseSum !== 0 ? (vals[qId] || 0) / baseSum * remTarget : remTarget / (fcQs.length || 1);
-          }
-        } else {
-          for(const qId of fcQs) vals[qId] = rov[ann.id];
-        }
-      }
-    }
-    for(const q of qs){
-      if(rov[q.id] !== undefined) vals[q.id] = rov[q.id];
-    }
-    return vals;
-  }
-
-  for(const row of allRows){
-    quarters[row.id] = row.kind === "input" ? expandRow(row) : {};
-  }
-  for(const aid of Object.keys(anchors)) quarters[aid] = {};
-
-  function evalFormula(expr, qId){
-    const scope = {market: k => mk[k] ?? null};
-    for(const id of Object.keys(quarters)) scope[id] = quarters[id][qId] ?? null;
-    try {
-      const fn = new Function("s", "with(s){ return (" + expr + "); }");
-      const v = fn(scope);
-      return typeof v === "number" && Number.isFinite(v) ? v : null;
-    } catch(_e){ return null; }
-  }
-
-  for(const q of qs){
-    const qId = q.id;
-    for(const row of allRows){
-      if(row.kind !== "input" && row.id === "sga_recruiting"){
-        const h = quarters.hires && quarters.hires[qId];
-        quarters[row.id][qId] = h != null ? h * 5 : null;
-      }
-    }
-    const modeledSales = quarters.active_hc && quarters.active_hc[qId] != null
-      && quarters.utilization && quarters.utilization[qId] != null
-      && quarters.monthly_price && quarters.monthly_price[qId] != null
-      ? quarters.active_hc[qId] * quarters.utilization[qId] * quarters.monthly_price[qId] * 3 : null;
-    const setAnchor = (aid, modeled) => {
-      if(!anchors[aid]) return;
-      if(q.isActual){
-        const actual = actOv[qId] && actOv[qId][aid] ? actOv[qId][aid].value
-          : (actQ[qId] && actQ[qId][aid] != null ? actQ[qId][aid] : null);
-        quarters[aid][qId] = actual != null ? actual : modeled;
-        if(actual != null && modeled != null){
-          if(!backfit[qId]) backfit[qId] = {};
-          const actualSales = quarters.net_sales[qId];
-          const diff = modeled - actual;
-          backfit[qId][aid] = {actual, modeled, diff, salesRatioDiff: actualSales ? diff / Math.abs(actualSales) : null};
-          if(aid !== "eps" && actualSales && Math.abs(diff) > Math.max(10, Math.abs(actualSales) * 0.05)){
-            issues.push({level: "warning", code: "BACKFIT_DRIFT", rowId: aid, periodId: qId, message: "バックフィット差が大きい"});
-          }
-        }
-      } else {
-        quarters[aid][qId] = modeled;
-      }
-    };
-
-    setAnchor("net_sales", modeledSales);
-    for(const row of allRows){
-      if(row.kind !== "input" && row.id === "cogs_var"){
-        const s = quarters.net_sales[qId];
-        quarters[row.id][qId] = s != null ? s * 0.66 : null;
-      }
-    }
-    const ns = quarters.net_sales[qId];
-    const cv = quarters.cogs_var ? quarters.cogs_var[qId] : null;
-    const cf = quarters.cogs_fixed ? quarters.cogs_fixed[qId] : null;
-    setAnchor("gross_profit", ns != null && cv != null && cf != null ? ns - cv - cf : null);
-    const sf = quarters.sga_fixed ? quarters.sga_fixed[qId] : null;
-    const sr = quarters.sga_recruiting ? quarters.sga_recruiting[qId] : null;
-    setAnchor("sga", sf != null && sr != null ? sf + sr : null);
-    const gp = quarters.gross_profit ? quarters.gross_profit[qId] : null;
-    const sg = quarters.sga ? quarters.sga[qId] : null;
-    setAnchor("operating_income", gp != null && sg != null ? gp - sg : null);
-    const op = quarters.operating_income ? quarters.operating_income[qId] : null;
-    setAnchor("net_income", op != null ? op * 0.68 : null);
-    const ni = quarters.net_income ? quarters.net_income[qId] : null;
-    setAnchor("eps", ni != null && mk.netShares ? ni * 1000000 / mk.netShares : null);
-  }
-
-  const annuals = {};
-  const valuations = {};
-  const g = actuals && actuals.guidance;
-  const aggMeta = {};
-  for(const aid of Object.keys(anchors)) aggMeta[aid] = "sum";
-  for(const r of allRows) aggMeta[r.id] = r.agg;
-
-  for(const ann of anns){
-    const rowMap = {};
-    for(const [id, agg] of Object.entries(aggMeta)){
-      const vs = ann.quarterIds.map(qId => (quarters[id] || {})[qId] ?? null);
-      if(agg === "end") rowMap[id] = vs[vs.length - 1];
-      else if(vs.some(v => v == null)) rowMap[id] = null;
-      else if(agg === "avg") rowMap[id] = vs.reduce((a, b) => a + b, 0) / vs.length;
-      else rowMap[id] = vs.reduce((a, b) => a + b, 0);
-    }
-    annuals[ann.id] = rowMap;
-    const epsV = rowMap.eps;
-    const opV = rowMap.operating_income;
-    const evM = mk.marketCapM != null && mk.netCashM != null ? mk.marketCapM - mk.netCashM : null;
-    let guidanceDiff = null;
-    if(g && g.fy === ann.id){
-      guidanceDiff = {};
-      for(const aid of Object.keys(anchors)){
-        if(g[aid] != null && rowMap[aid] != null){
-          const diff = rowMap[aid] - g[aid];
-          guidanceDiff[aid] = {diff, pct: g[aid] ? diff / Math.abs(g[aid]) : null};
-        }
-      }
-    }
-    valuations[ann.id] = {
-      per: mk.price > 0 && epsV > 0 ? mk.price / epsV : null,
-      evM,
-      evEbit: evM != null && opV > 0 ? evM / opV : null,
-      guidanceDiff,
-    };
-  }
-  return {computed: {quarters, annuals, backfit, valuations}, issues};
-};
 
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const out = {};

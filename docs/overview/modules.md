@@ -44,6 +44,8 @@ flowchart LR
   n2 --> n9
   n3 --> n9
   n3 --> n10
+  n4 --> n6
+  n4 --> n9
   n5 --> n2
   n6 --> n9
   n9 --> n3
@@ -194,7 +196,7 @@ flowchart LR
 | `app/api` | `app`, `app/edinet`, `app/fin_model`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
 | `app/corpus` | `app`, `app/edinet`, `app/market`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
-| `app/fin_model` |  |
+| `app/fin_model` | `app`, `app/market`, `app/xbrl` |
 | `app/lake` | `app`, `app/corpus` |
 | `app/market` | `app`, `app/xbrl` |
 | `app/monthly` | `app` |

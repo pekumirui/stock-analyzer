@@ -259,7 +259,6 @@ class _Parser:
                 steps = self.integer(name, "n は 1 以上の整数で書く")
                 if steps < 1:
                     self.fail(self.tokens[self.i - 1], "lag の n は 1 以上の整数で書く")
-                # JS の安全な整数範囲を超えても、参照元を示すメッセージには元の桁を残す。
                 return [name, row, str(steps)]
             return [name, row, 4 if name == "yoy" else 1]
         if name == "val":

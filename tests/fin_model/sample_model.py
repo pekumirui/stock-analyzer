@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
 from typing import Any
 
+import pytest
+
+GUIDE = Path(__file__).resolve().parents[2] / "app" / "fin_model" / "guide.md"
 MARKET = {"price": 450, "netShares": 2_000_000, "marketCapM": 900, "netCashM": 100}
 ACTUALS = {
     "quarters": {"2027-1Q": {"net_sales": 180, "operating_income": 35, "net_income": 26, "eps": 13}},
@@ -51,3 +57,21 @@ def tiny_doc(rows: list[dict[str, Any]]) -> dict[str, Any]:
     doc["plAnchors"]["operating_income"]["formula"] = "net_sales - 60"
     del doc["scenarios"]
     return doc
+
+
+def guide_example() -> dict[str, Any]:
+    [block] = re.findall(r"```json\n(.*?)\n```", GUIDE.read_text(encoding="utf-8"), re.S)
+    return json.loads(block)
+
+
+def v2_doc(code: str = "9556") -> dict[str, Any]:
+    doc = guide_example()
+    doc["meta"]["code"] = code
+    return doc
+
+
+@pytest.fixture(name="engine")
+def engine_fixture():
+    import app.fin_model as fm
+
+    return fm

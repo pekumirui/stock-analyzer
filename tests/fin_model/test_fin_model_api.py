@@ -8,7 +8,7 @@ import pytest
 from app.db import SessionLocal
 from app.models import DailyPrice, FinModel, Stock
 from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
-from tests.fin_model.v2_engine import real_v2_engine_or_fake_while_v1, v2_doc  # noqa: F401
+from tests.fin_model.sample_model import engine_fixture, v2_doc  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("engine")
 

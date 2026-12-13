@@ -372,7 +372,6 @@ def _expand(plan: Data, pins: Pins, base: Grid, issues: list[Issue]) -> None:
             total = None
             if plan["aggs"][row] == "sum":
                 if len(future) < 4:
-                    # 実績分を引いた残額を予想期で等分。個別指定は最後に優先する。
                     for q in ids:
                         if q in actual:
                             target -= cells.get(q, base[q][row]) or 0.0
@@ -506,7 +505,6 @@ def evaluate(
     issues = [warning(*entry) for entry in plan["warnings"]]
     allowed = {r["id"] for r in doc["rows"] if r["allowNull"]}
     pins = _clean(overrides, plan, issues)
-    # 比率は元の数式計算を含むベースから取る。上書き前のエラーは持ち越さない。
     base = {}
     if any(plan["aggs"][row] == "sum" and year["hasForecast"] and year["id"] in cells
            for row, cells in pins.items() for year in plan["annuals"]):

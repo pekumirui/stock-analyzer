@@ -131,6 +131,7 @@ flowchart LR
 | `DELETE /api/v1/tables/{code}/{year}/elements` |  |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  |
 | `GET /api/stock/pdf/{disclosure_no}` |  |
+| `GET /api/stock/{code}/model/context` |  |
 | `GET /api/v1/tables/publications` |  |
 | `GET /api/v1/tables/{code}/{year}/doc` |  |
 | `PATCH /api/stock/{code}/model` |  |

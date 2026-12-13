@@ -25,7 +25,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で直近の BS を確認する。model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
+| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡してバックフィット残差と表を見てから保存する。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。部分の直しは model_get で読んで model_patch。保存後は model_compute で会社計画差とバリュエーションを確かめる。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -685,7 +685,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_snapshot`
 
-財務モデルの評価用に as_of 時点で読める直近 BS の主要科目を百万円で返す。決算期末・主書類・科目キーと出所を含む。保存しない。
+財務モデルを作る材料を as_of 時点で読めるものだけで 1 つの JSON にして返す。保存しない。過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -697,7 +697,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_guide`
 
-財務モデルの書き方の手引きを返す。文書の形、数式、検証の規則と issue の code、作る手順、小さな完全な例。model_put の前に読む。
+財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、DB から自動で入る market と actuals、作る手順（定規当てを避けドライバーに分解しバックフィット残差を見る）、7 ツールの引数、小さな完全な例。model_put の前に読む。
 
 引数: なし
 
@@ -713,42 +713,39 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_get`
 
-保存した財務モデルの文書と初版・指定版・各版の作成 AI を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は section か rows で行を絞る（ほかのキーは全部返す）。
+保存した財務モデルの文書と初版・指定版・各版の作成 AI を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は rows で行を絞る（ほかのキーは全部返す）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `revision` |  | integer | saved revision; omit for the latest |
-| `section` |  | string | only rows of this section id |
 | `rows` |  | array[string] | only these row ids |
 
 ## model_compute
 
 `mcp/log_mcp.py` `tool_model_compute`
 
-財務モデルを計算し、行 × 期の表（TSV）と issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ）。doc は保存の前に表を見るのに使う（app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる（保存しない）。sensitivity=true で文書の感度表を、いまのシナリオと上書きの上で計算して足す。section か rows で行を絞る。
+財務モデルを最新の株価・決算実績（DB から自動で取る market と actuals）で計算し、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バックフィット残差、バリュエーション（PER・EV/営業利益）、issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` |  | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `revision` |  | integer | saved revision; omit for the latest. Only with code |
-| `doc` |  | object | unsaved model document to compute instead of a saved one; give code or doc |
+| `doc` |  | object | unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give code or doc |
 | `scenario` |  | string | scenario id in the model |
-| `overrides` |  | object | {row id: number} for scalar rows, {row id: {period id: number}} for period rows; applied on top of the scenario |
-| `sensitivity` |  | boolean | also compute the document's sensitivity grid on top of scenario and overrides |
-| `section` |  | string | only rows of this section id |
-| `rows` |  | array[string] | only these row ids |
+| `overrides` |  | object | {row id: {quarter id (YYYY-nQ) or FY id (FY28): number}}; applied on top of the scenario |
+| `rows` |  | array[string] | only these row ids (PL anchors are always shown) |
 
 ## model_put
 
 `mcp/log_mcp.py` `tool_model_put`
 
-財務モデルの文書を丸ごと検証し、新しい版として保存する。PUT /api/stock/{code}/model。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。返事に版、warning、KPI の値、check 行の最大の絶対値。文書は 1,000,000 バイトまで。
+財務モデルの文書を丸ごと最新の market・actuals で検証し、新しい版として保存する。PUT /api/stock/{code}/model。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `doc` | はい | object | model document (schemaVersion 1.0); see model_guide |
+| `doc` | はい | object | model document (schemaVersion 2.0); see model_guide |
 | `author_ai` |  | string | この版を作成・更新する AI 名。判明しているモデル名・バージョンを含めて毎回指定する。前の版から転記しない。 |
 | `dry_run` |  | boolean | validate and compute without saving |
 
@@ -756,14 +753,14 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_patch`
 
-最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、periods、sections、scenarios、kpiCards、charts、sensitivity、valuation のうち渡したキーを丸ごと置き換える（sensitivity と valuation は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
+最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `rows` |  | array[object] | whole rows to replace or add; optional after / before: row id to place it next to |
 | `delete_rows` |  | array[string] | row ids to delete |
-| `set` |  | object | top-level keys to replace whole |
+| `set` |  | object | top-level keys to replace whole: meta, horizon, theses, plAnchors, actualOverrides, scenarios |
 | `revision` |  | integer | revision the patch was written against |
 | `author_ai` |  | string | この版を作成・更新する AI 名。判明しているモデル名・バージョンを含めて毎回指定する。前の版から転記しない。 |
 | `dry_run` |  | boolean | validate and compute without saving |
