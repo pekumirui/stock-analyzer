@@ -23,6 +23,14 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 本文の 3 つは、`as_of` より後の書類を無い id と同じ `404 NOT_FOUND`・同じ文面で断る。
 - 形の違う `as_of` は `400 INVALID_PARAM`（`_parse_as_of`。`/decks/search` だけは前から `bi.format_as_of` の文面）。`as_of` が無いか空なら応答は前と同じ。
 
+## 有報の設備（`/api/stock/{code}/facilities`）
+
+- 銘柄の最新の有報（`edinet_documents` の `doc_type_code = '120'`、取り下げ・不開示・書類情報の修正の行を除き、`submit_datetime` が一番新しいもの）の ZIP を、要求のたびに置き場（`EDINET_ARCHIVE_DIR`、無ければ共有の `edinet/`）から読む（KAB-817）。訂正有報（`130`）は見ない。表も DB の行も作らない。
+- 返すのは `MajorFacilitiesTextBlock`（主要な設備の状況）と `PlannedAdditionsRetirementsEtcOfFacilitiesTextBlock`（設備の新設、除却等の計画）だけ。中身は段落（`kind: "text"`）と表（`kind: "table"`。セルの文字と `colspan`・`rowspan`）の並びで、数には直さない。セルの中と段落の中の改行は `\n` で残し、HTML の空白だけを 1 つに詰める（全角空白は残す）。`h1`〜`h3` のうち `【` を含む節の見出し（「２【主要な設備の状況】」）は `title` と重なるので落とす。`h3` に「(2) 国内子会社」を置く会社があるので、`【` の無い見出しは段落として残す。（注）の行は単位と意味を持つので段落として残す。
+- `status` は 3 つ。`ok`、ZIP が置き場に無い `zip_missing`（rclone も EDINET も呼ばない。`sections` は空）、有報の無い `no_annual_report`（書類の欄が `null`）。インスタンスに無い TextBlock は `blocks: null`、「該当事項はありません。」は段落 1 つで返す。銘柄が無ければ `404 NOT_FOUND`。
+- 応答は ZIP の展開と XML・HTML の解析で決まる。トヨタ・日立など 10 社の有報を各 20 回読んで p95 137 ms（2026-12-13、手元のディスク）。半分強が TextBlock の HTML の解析、残りがインスタンスの XML の解析である。
+- 画面は提出者の HTML を入れず、この形から `textContent` と `colSpan`・`rowSpan` で表を組み直す。
+
 ## 財務 3 表
 
 - 主要項目だけの表である。会社独自の要素と、対応の付かない PDF の行は足さない（`BS` は「その他」に入る）。
