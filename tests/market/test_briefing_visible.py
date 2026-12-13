@@ -162,7 +162,7 @@ def test_far_floor_is_more_than_a_day() -> None:
 def test_shipped_exceptions_load() -> None:
     got = load_exceptions(EXCEPTIONS)
     assert ("hp59c3d5d6e231a42f921439bc", "2026-01-19 14:10:38") in got
-    assert len(got) == 3
+    assert len(got) == 2
 
 
 @pytest.mark.parametrize(
@@ -180,3 +180,59 @@ def test_bad_exceptions_are_rejected(tmp_path: Path, item: dict) -> None:
     path.write_text(json.dumps({"exceptions": [item]}), encoding="utf-8")
     with pytest.raises(ValueError):
         load_exceptions(path)
+
+
+@pytest.mark.parametrize(
+    ("case", "listed", "file_at", "want"),
+    [
+        ("配信の時刻のあとに差し替えた訂正版", "2023-08-17 16:30:00", datetime(2023, 8, 28, 15, 39, 46), "2023-08-28 15:39:46"),
+        ("配信の前に作ったファイル", "2023-08-17 16:30:00", datetime(2023, 8, 17, 9, 0), "2023-08-17 16:30:00"),
+        ("日付だけの配信と同じ日のファイル", "2026-05-15 00:00:00", datetime(2026, 5, 15, 18, 0), "2026-05-15 00:00:00"),
+        ("日付だけの配信の翌日のファイル", "2026-05-15 00:00:00", datetime(2026, 5, 16, 9, 0), "2026-05-16 09:00:00"),
+        ("取った時刻より後の日時は読まない", "2023-08-17 16:30:00", datetime(2030, 1, 1), "2023-08-17 16:30:00"),
+        ("日時の無いファイル", "2023-08-17 16:30:00", None, "2023-08-17 16:30:00"),
+        ("配信の時刻が無い HTML のページ", "", datetime(2026, 11, 10, 11, 49, 21), "2026-11-10 11:49:21"),
+        ("どちらも無い", "", None, ""),
+    ],
+)
+def test_file_pubdate_takes_the_later_evidence(case: str, listed: str, file_at: datetime | None, want: str) -> None:
+    from app.market.briefing_visible import file_pubdate
+
+    assert file_pubdate(listed, file_at, LATER) == want, case
+
+
+def test_file_pubdate_tool_moves_only_replaced_feed_files(db_rows, tmp_path: Path, monkeypatch) -> None:
+    from app.db import engine
+    from app.models import BriefingDocument
+    from tools.briefing import file_pubdate as tool
+
+    monkeypatch.setattr(tool, "pdf_date", lambda data: datetime.fromisoformat(data.decode()))
+    common = {"company_name": "x", "url": None, "sha256": "x", "size": 1, "status": "saved"}
+    rows = [
+        ("homepage", "replaced", "2023-08-17 16:30:00", "2023-08-17 16:30:00", b"2023-08-28 15:39:46"),
+        ("homepage", "same", "2023-08-17 16:30:00", "2023-08-17 16:30:00", b"2023-08-17 09:00:00"),
+        ("tdnet", "td", "2023-08-17 16:30:00", None, b"2023-08-28 15:39:46"),
+    ]
+    for source, doc, pubdate, visible, body in rows:
+        (tmp_path / f"{doc}.pdf").write_bytes(body)
+        db_rows.add(BriefingDocument(source=source, document_id=doc, code="32960", pubdate=pubdate, visible_at=visible,
+                                     title="決算説明資料", rel_path=f"{doc}.pdf",
+                                     saved_at=datetime(2026, 12, 13, 13, 11, 50), **common))
+    db_rows.commit()
+    path = Path(engine.url.database)
+    lines: list[str] = []
+    [change] = tool.run(path, tmp_path, dry_run=True, log=lines.append)
+    assert (change.document_id, change.new_pubdate, change.new_visible_at) == (
+        "replaced", "2023-08-28 15:39:46", "2023-08-28 15:39:46",
+    )
+    assert lines[-2] == ("file_pubdate dry_run: homepage=2 unread=0 pubdate_changed=1 visible_moved=1 "
+                         "exception_pubdate_changed=0")
+    tool.run(path, tmp_path, dry_run=False, log=lines.append)
+    db_rows.expire_all()
+    got = {r.document_id: (r.pubdate, r.visible_at) for r in db_rows.query(BriefingDocument).all()}
+    assert got == {
+        "replaced": ("2023-08-28 15:39:46", "2023-08-28 15:39:46"),
+        "same": ("2023-08-17 16:30:00", "2023-08-17 16:30:00"),
+        "td": ("2023-08-17 16:30:00", None),
+    }
+    assert tool.run(path, tmp_path, dry_run=True, log=lines.append) == []
