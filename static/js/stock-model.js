@@ -148,7 +148,7 @@ function modelCell(values, row, periodId){
 function modelKpis(doc, values, saved){
   const rows = new Map(doc.rows.map(r => [r.id, r]));
   const ids = doc.periods.map(p => p.id);
-  return (doc.kpiCards || []).map(card => {
+  const kpis = (doc.kpiCards || []).map(card => {
     const row = rows.get(card.rowId);
     const periodId = row.isScalar ? null : card.periodId;
     const value = modelCell(values, row, periodId);
@@ -165,6 +165,12 @@ function modelKpis(doc, values, saved){
     return {label: card.label, rowId: row.id, periodId, unit: row.unit, value, was,
       changed: was !== value, compare};
   });
+  if(doc.valuation?.terminalPvRowId){
+    const value = modelTerminalShare(doc.valuation, values);
+    const was = saved ? modelTerminalShare(doc.valuation, saved) : value;
+    kpis.push({label: "継続価値の比率", unit: "pct", value, was, changed: was !== value});
+  }
+  return kpis;
 }
 
 function modelChecks(doc, values){

@@ -145,6 +145,14 @@ function modelEvalFold(op, args){
   return args.some(value => value !== 0) ? 1 : 0;
 }
 
+function modelTerminalShare(v, values){
+  if(!v.terminalPvRowId) return null;
+  const pv = values[v.terminalPvRowId], ev = values[v.enterpriseValueRowId];
+  if(pv == null || !(ev > 0)) return null;
+  const share = pv / ev;
+  return Number.isFinite(share * 100) ? share : null;
+}
+
 function modelValuationWarnings(v, values, forecast, report){
   const warn = (code, message, row, period = null) => report("warning", code, message, row, period);
   const flow = v.firstFlow;
@@ -163,16 +171,17 @@ function modelValuationWarnings(v, values, forecast, report){
     }
   }
   const {terminalPvRowId: tv, priceRowId: price, cashRowId: cash} = v;
-  if(tv){
-    const pv = values[tv], ev = values[v.enterpriseValueRowId];
-    if(pv !== null && ev > 0 && pv > ev * 0.75){
-      const ratio = pv / ev * 1000;
-      const share = Number.isFinite(ratio) ? `約 ${Math.floor(ratio + 0.5) / 10}%` : "75% 超";
-      warn("HIGH_TERMINAL_SHARE", `継続価値の比率は ${share}（基準 75%）。最終期の持続性を確認する`, tv);
-    }
+  const share = modelTerminalShare(v, values);
+  if(share !== null && share > 0.9){
+    const scaled = share * 1000;
+    const shown = Number.isFinite(scaled) ? `約 ${Math.floor(scaled + 0.5) / 10}%` : "90% 超";
+    warn("HIGH_TERMINAL_SHARE", `継続価値の比率は ${shown}（90% 超）。最終期の持続性を確認する`, tv);
   }
   if(price && values[price] < 0){
-    warn("NEGATIVE_PRICE", `1株価値が ${values[price]} 円。純負債と下振れ前提を確認する`, price);
+    const amount = values[price];
+    const rounded = Number.isInteger(amount) ? amount : modelEvalRound(amount, 2);
+    const shown = rounded ? `${rounded} 円` : "負（絶対値は 0.01 円未満）";
+    warn("NEGATIVE_PRICE", `1株価値が ${shown}。純負債と下振れ前提を確認する`, price);
   }
   if(cash){
     for(const period of forecast){

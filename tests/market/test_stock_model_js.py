@@ -248,6 +248,20 @@ def test_入力の数を読む() -> None:
     assert got == [0.62, 1250, None, None, -0.035]
 
 
+def test_継続価値の比率は警告の有無にかかわらず変更前と現在の値を表示する():
+    result = _run(r="""
+      doc.valuation = {terminalPvRowId:"pv", enterpriseValueRowId:"ev"};
+      const base = {...values, pv:93, ev:100};
+      const card = (pv, ev) => modelKpis(doc, {...values, pv, ev}, base).at(-1);
+      return [card(75.4, 100), card(93, 100), card(null, 100), card(93, 0), card(93, -10)];
+    """)["r"]
+    current, saved, *invalid = result
+    assert current["label"] == "継続価値の比率" and current["unit"] == "pct"
+    assert current["changed"] and current["value"] == 75.4 / 100 and current["was"] == 0.93
+    assert not saved["changed"] and saved["value"] == 0.93
+    assert all(card["value"] is None for card in invalid)
+
+
 def test_警告だけのときは要確認を示し同名の行と関数を区別する():
     result = _run(r="""
       const warning = {level:"warning", code:"HIGH_TERMINAL_SHARE"};

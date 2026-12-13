@@ -55,6 +55,41 @@ def test_シナリオ別に警告し実績の負残高や欠損は拾わない()
                               "tv": 75, "price": 0}).issues
 
 
+@pytest.mark.parametrize(("start", "expected"), [
+    ("2026-04-01", ["FLOW_OVERLAP"]), ("2026-09-30", ["FLOW_OVERLAP"]),
+    ("2026-10-01", []), ("2026-12-12", ["FLOW_GAP"]),
+])
+def test_株価の評価日が後でも現金の翌日を基準に重複と空白を判定する(start, expected):
+    doc = _doc()
+    doc["valuation"]["date"] = "2026-12-11"
+    doc["valuation"]["firstFlow"]["startDate"] = start
+    checked = check_model(doc)
+    assert checked.saveable
+    assert [i.code for i in checked.issues] == ["CASH_DATE_MISMATCH", *expected]
+    if expected:
+        assert "2026-09-30" in checked.issues[-1].message
+    _assert_same([checked.model], [(0, {})])
+
+
+def test_継続価値は丸める前の比率が90パーセントを超えたときだけ警告する():
+    model = check_model(_doc()).model
+    cases = [{"tv": 76.5}, {"tv": 90}, {"tv": 90.001}, {"tv": 92.7}, {"ev": 0}, {"ev": -100, "price": 0}]
+    results = _assert_same([model], [(0, case) for case in cases])
+    assert [[i["code"] for i in r["issues"]] for r in results] == [
+        [], [], ["HIGH_TERMINAL_SHARE"], ["HIGH_TERMINAL_SHARE"], [], []]
+    assert "92.7%" in results[3]["issues"][0]["message"]
+
+
+def test_負の株価は警告だけを小数2桁までに丸める():
+    model = check_model(_doc()).model
+    prices = [-58.95549682686999, -1.005, -59, -0.001]
+    results = _assert_same([model], [(0, {"price": price}) for price in prices])
+    for price, result, text in zip(prices, results, ["-58.96 円", "-1.01 円", "-59 円", "負（絶対値は 0.01 円未満）"]):
+        assert result["values"]["price"] == price
+        [issue] = result["issues"]
+        assert issue["code"] == "NEGATIVE_PRICE" and text in issue["message"]
+
+
 def test_情報締切と評価日と最新の残高を区別して閏日も扱う():
     doc = _doc()
     v = doc["valuation"]
@@ -63,7 +98,7 @@ def test_情報締切と評価日と最新の残高を区別して閏日も扱�
     model = check_model(doc).model
     [result] = _assert_same([model], [(0, {})])
     assert [i["code"] for i in result["issues"]] == ["CASH_DATE_MISMATCH", "STALE_BS", "FUTURE_BS", "FLOW_GAP"]
-    assert "1 日分" in result["issues"][-1]["message"]
+    assert "60 日分" in result["issues"][-1]["message"]
     v.update(date="2024-02-29", cashDate="2024-02-29", latestBsDate="2024-02-29")
     assert not check_model(doc).issues
 

@@ -202,6 +202,8 @@
 - `firstFlow` は割引に実際に使う最初の CF の期間行・予想期・対象初日。割引年数を 0.5 に直しても金額は半期分にならない。たとえば通期 100、同じ定義の上期実績 40 なら下期は 60。`fullYearRowId`（同じ期の通期額）と `ytdRowId`（累計実績の scalar）は比較可能なときだけ両方指定する。営業 CF から設備投資を引いた額と UFCF が同じとは限らない
 - `priceRowId` は 1 株価値の scalar（jpy）、`cashRowId` は予想現金の期間行。`terminalPvRowId` は割引後の継続価値、`enterpriseValueRowId` は事業価値で、両方 scalar。1 株価値以外は jpy_m。検証は宣言した行・日付に基づく。式や出典の意味を自動判定せず、金額と割引年数も変えない
 
+`terminalPvRowId` と `enterpriseValueRowId` を指定すると、警告の有無にかかわらず、保存・検証時の `summary.terminalShare` に継続価値の現在価値を事業価値で割った比率（例 0.754）が入る。`model_compute` と画面の KPI はシナリオと上書きを反映した比率を % で表示する。値が欠けている場合や事業価値が 0 以下の場合、比率は null になる。
+
 ### 割引の書き方
 
 `npv(rate, row)` は forecast 期の 1 期を 1 年として、i 番目の forecast 期を `(1 + rate) ^ i` で割る。基準日は最初の forecast 期の 1 年前（最後の actual 期の末）とみなす。継続価値は `last(fcf) * (1 + g) / (wacc - g) / (1 + wacc) ^ nforecast()` のように最後の forecast 期から割り引く。
@@ -232,8 +234,8 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
 `valuation` の警告は保存を止めない。警告に対する判断を該当行の `note` に残す。
 
 - `CASH_DATE_MISMATCH` は評価日と現金の時点のずれ。`STALE_BS` は現金の日付が指定された直近 BS より古い。`FUTURE_BS` は基準日より後の BS
-- `FLOW_OVERLAP` と `FLOW_GAP` は現金・評価日の遅い方の翌日と初回 CF 開始日の重なり・空白。`FLOW_MISSING` は照合する値が空。`FLOW_MISMATCH` は初回 CF と通期から累計実績を引いた額の差が 1 百万円超
-- `HIGH_TERMINAL_SHARE` は正の事業価値の 75% 超を継続価値が占める。最終期利益の持続性や特許切れを確認する。`NEGATIVE_PRICE` は負の 1 株価値。`NEGATIVE_CASH` は予想現金が負になる最初の期。調達行があっても不足が残ると警告する
+- `FLOW_OVERLAP` と `FLOW_GAP` は現金残高の日付（`cashDate`）の翌日を基準に、初回 CF の重なり・空白を判定する。割引の起点とのずれは `CASH_DATE_MISMATCH` で別に確認する。`FLOW_MISSING` は照合する値が空。`FLOW_MISMATCH` は初回 CF と通期から累計実績を引いた額の差が 1 百万円超
+- `HIGH_TERMINAL_SHARE` は丸める前の継続価値の比率が 90% を超えたときだけ出る。最終期利益の持続性や特許切れを確認する。`NEGATIVE_PRICE` は負の 1 株価値。`NEGATIVE_CASH` は予想現金が負になる最初の期。調達行があっても不足が残ると警告する
 
 保存できるのは、上書きなしの計算と、すべてのシナリオの計算で error が 1 つも無いとき。warning は保存を止めない。actual 期の数式セルが null になるのは許す（最初の期の成長率など）。
 

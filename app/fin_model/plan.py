@@ -38,13 +38,13 @@ def _date_warnings(document: Document) -> Iterator[list[str | None]]:
     if flow is None:
         return
     start = date.fromisoformat(flow.start_date)
-    cutoff = max(v.cash_date, v.date)
+    cutoff = v.cash_date
     delta = (start - date.fromisoformat(cutoff)).days
     if delta <= 0:
-        yield [FLOW_OVERLAP, f"初回 CF の開始日 {start} が現金・評価の起点 {cutoff} 以前。実績との重複を確認する",
+        yield [FLOW_OVERLAP, f"初回 CF の開始日 {start} が現金残高の日付 {cutoff} 以前。実績との重複を確認する",
                flow.row_id, flow.period_id]
     elif delta > 1:
-        yield [FLOW_GAP, f"起点 {cutoff} の翌日から初回 CF の開始日 {start} まで {delta - 1} 日分が抜けている",
+        yield [FLOW_GAP, f"現金残高の日付 {cutoff} の翌日から初回 CF の開始日 {start} の前日まで {delta - 1} 日分が抜けている",
                flow.row_id, flow.period_id]
 
 

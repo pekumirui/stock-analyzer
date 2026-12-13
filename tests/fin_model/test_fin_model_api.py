@@ -51,6 +51,7 @@ def test_保存の返事に_KPI_の値と_check_行の最大の絶対値が入�
     summary = _put(c, "1002", _doc("1002")).json()["summary"]
     values = check_model(_doc("1002")).computed
     kpis = {k["rowId"]: k for k in summary["kpis"]}
+    assert "terminalShare" not in summary
     assert kpis["share_price"]["value"] == values["share_price"]
     assert kpis["share_price"]["periodId"] is None
     assert kpis["op_income"]["value"] == values["op_income"]["FY27E"]

@@ -11,7 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_session, run_sqlite_write
-from ..fin_model import Issue, ModelCheck, check_model
+from ..fin_model import Issue, ModelCheck, check_model, terminal_share
 from ..fin_model.issues import SCHEMA, error
 from ..models import FinModel, Stock
 from .monthly._common import ApiError, _jst_now, _parse_code, _parse_dry_run, _require_object, forbid_proxied_write
@@ -82,6 +82,7 @@ class ModelSummary(Shape):
     scenarios: int
     kpis: list[ModelKpi]
     checks: list[ModelCheckRow]
+    terminalShare: float | None = None
 
 
 class ModelChanges(Shape):
@@ -159,13 +160,17 @@ def _checks(doc: dict[str, Any], values: dict[str, Any]) -> list[dict[str, Any]]
 
 def _summary(check: ModelCheck) -> dict[str, Any]:
     doc = check.model.doc
-    return {
+    summary = {
         "rows": len(doc["rows"]),
         "periods": len(doc["periods"]),
         "scenarios": len(doc["scenarios"]),
         "kpis": _kpis(doc, check.computed),
         "checks": _checks(doc, check.computed),
     }
+    valuation = doc.get("valuation") or {}
+    if valuation.get("terminalPvRowId"):
+        summary["terminalShare"] = terminal_share(valuation, check.computed)
+    return summary
 
 
 def _save(db: Session, code: str, raw: object, *, dry_run: bool, base: FinModel | None,

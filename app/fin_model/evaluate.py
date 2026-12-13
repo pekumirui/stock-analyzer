@@ -424,6 +424,17 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
     return values, issues
 
 
+def terminal_share(valuation: Mapping[str, Any], values: Mapping[str, Any]) -> float | None:
+    tv = valuation.get("terminalPvRowId")
+    if not tv:
+        return None
+    pv, ev = values[tv], values[valuation["enterpriseValueRowId"]]
+    if pv is None or ev is None or ev <= 0:
+        return None
+    share = pv / ev
+    return share if math.isfinite(share * 100) else None
+
+
 def _valuation_warnings(v: dict[str, Any], values: dict[str, Any], forecast: list[str]) -> list[Issue]:
     issues = []
     flow = v.get("firstFlow")
@@ -441,16 +452,18 @@ def _valuation_warnings(v: dict[str, Any], values: dict[str, Any], forecast: lis
                 issues.append(warning(FLOW_MISMATCH, f"初回 CF {js_number(actual)} が通期 {js_number(annual)} − 累計実績 "
                                       f"{js_number(ytd)} と合わない（百万円）。定義と対象期間を確認する", row, period))
 
-    tv = v.get("terminalPvRowId")
-    if tv:
-        pv, ev = values[tv], values[v["enterpriseValueRowId"]]
-        if pv is not None and ev is not None and ev > 0 and pv > ev * 0.75:
-            ratio = pv / ev * 1000
-            share = f"約 {js_number(math.floor(ratio + 0.5) / 10)}%" if math.isfinite(ratio) else "75% 超"
-            issues.append(warning(HIGH_TERMINAL_SHARE, f"継続価値の比率は {share}（基準 75%）。最終期の持続性を確認する", tv))
+    share = terminal_share(v, values)
+    if share is not None and share > 0.9:
+        scaled = share * 1000
+        shown = f"約 {js_number(math.floor(scaled + 0.5) / 10)}%" if math.isfinite(scaled) else "90% 超"
+        issues.append(warning(HIGH_TERMINAL_SHARE, f"継続価値の比率は {shown}（90% 超）。最終期の持続性を確認する",
+                              v["terminalPvRowId"]))
     price = v.get("priceRowId")
     if price and values[price] is not None and values[price] < 0:
-        issues.append(warning(NEGATIVE_PRICE, f"1株価値が {js_number(values[price])} 円。純負債と下振れ前提を確認する", price))
+        amount = values[price]
+        rounded = amount if amount.is_integer() else _round(amount, 2)
+        shown = f"{js_number(rounded)} 円" if rounded else "負（絶対値は 0.01 円未満）"
+        issues.append(warning(NEGATIVE_PRICE, f"1株価値が {shown}。純負債と下振れ前提を確認する", price))
     cash = v.get("cashRowId")
     if cash:
         for period in forecast:

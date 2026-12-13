@@ -177,7 +177,7 @@ def _sensitivity_lines(model: Any, scenario: str | None, overrides: dict[str, An
 
 
 def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
-    from app.fin_model import check_model, evaluate_model
+    from app.fin_model import check_model, evaluate_model, terminal_share
 
     scenario = args.get("scenario")
     overrides = args.get("overrides")
@@ -210,6 +210,10 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     if scalars:
         lines += ["## scalar 行", "id\tlabel\tunit\tvalue"]
         lines += [f"{row['id']}\t{row['label']}\t{row['unit']}\t{_number(values[row['id']])}" for row in scalars]
+    valuation = doc.get("valuation") or {}
+    if valuation.get("terminalPvRowId"):
+        share = terminal_share(valuation, values)
+        lines.append("## 継続価値の比率 " + (f"{share:.1%}" if share is not None else "算出不可"))
     if sensitivity:
         lines += _sensitivity_lines(check.model, scenario, overrides, values)
     lines += ["## issues", *(_issue_line(issue) for issue in issues)] if issues else ["## issues", "なし"]

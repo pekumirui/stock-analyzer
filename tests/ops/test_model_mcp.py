@@ -280,6 +280,26 @@ def test_model_snapshot_は開示時刻と連結区分で直近の一列を選�
     assert set(_app_over_test_client) == {("GET", f"/api/stock/{STITCH}/financials")}
 
 
+def test_継続価値の比率を保存時の集計と試算に返す():
+    doc = _doc("2814")
+    doc["valuation"] = {"date": "2026-03-31", "cashDate": "2026-03-31",
+                        "terminalPvRowId": "pv_terminal", "enterpriseValueRowId": "enterprise_value"}
+    rows = {row["id"]: row for row in doc["rows"]}
+    rows["pv_terminal"]["scalarValue"] = 75
+    rows["enterprise_value"]["scalarValue"] = 100
+    for dry_run in (True, False):
+        text, err = _call("model_put", {"code": "2814", "doc": doc, "dry_run": dry_run})
+        assert not err and _body(text)["issues"] == []
+        assert _body(text)["summary"]["terminalShare"] == 0.75
+    text, err = _call("model_compute", {"code": "2814", "overrides": {"pv_terminal": 80}, "rows": ["share_price"]})
+    assert not err and "継続価値の比率 80.0%" in text and "HIGH_TERMINAL_SHARE" not in text
+    rows["enterprise_value"]["scalarValue"] = 0
+    text, err = _call("model_put", {"code": "2814", "doc": doc, "dry_run": True})
+    assert not err and _body(text)["summary"]["terminalShare"] is None
+    text, err = _call("model_compute", {"doc": doc})
+    assert not err and "継続価値の比率 算出不可" in text
+
+
 def test_評価の警告は試算と保存と版に反映される():
     doc = _doc("2813")
     doc["valuation"] = {"date": "2026-09-30", "cashDate": "2026-03-31", "priceRowId": "share_price"}

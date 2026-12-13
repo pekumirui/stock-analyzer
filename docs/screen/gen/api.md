@@ -1292,6 +1292,7 @@
 | `scenarios` | integer |  |  |
 | `kpis` | [ModelKpi](#modelkpi) の配列 |  |  |
 | `checks` | [ModelCheckRow](#modelcheckrow) の配列 |  |  |
+| `terminalShare` | number | ○ | ○ |
 
 ### MonthlyDoc
 
