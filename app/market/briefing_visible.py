@@ -25,6 +25,13 @@ def evidence_at(pubdate: str) -> datetime:
     return readable_on(pubdate.strip().replace("T", " ")[:19])
 
 
+def file_pubdate(listed: str, file_at: datetime | None, fetched_at: datetime) -> str:
+    if file_at is None or file_at > fetched_at:
+        return listed
+    stamp = file_at.replace(microsecond=0).strftime(SQL_STAMP)
+    return stamp if not listed or file_at > evidence_at(listed) else listed
+
+
 def load_exceptions(path: Path = EXCEPTIONS) -> frozenset[tuple[str, str]]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     items = raw.get("exceptions") if isinstance(raw, dict) else None
