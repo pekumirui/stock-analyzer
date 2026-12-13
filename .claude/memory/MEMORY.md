@@ -1,0 +1,1 @@
+- [prod_slice テストは worktree の下で落ちる](prod-slice-test-fails-under-worktrees.md) — main でも同じ。変更のせいと疑わない
