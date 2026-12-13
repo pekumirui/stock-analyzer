@@ -1,4 +1,3 @@
-import json
 from bisect import bisect_right
 from collections import defaultdict
 from itertools import groupby
@@ -13,6 +12,7 @@ from sqlalchemy.orm import Session, defer
 from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES
 from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock, XbrlFiling
 from ..db import WRITE_CHUNK_SIZE, upsert
+from .forecast_range import CURRENT_KEYS, NEXT_KEYS, half_keys, parse_raw
 from .ingest import _f
 from .intraday import first_trades
 from .price_limit import at_limit
@@ -600,14 +600,8 @@ def _forecast_shares(s) -> float | None:
         n = _shares(getattr(s, prefix + "profit", None), getattr(s, prefix + "eps", None))
         if n:
             return n
-    raw = getattr(s, "raw_json", None)
-    if not raw:
-        return None
-    try:
-        r = json.loads(raw)
-    except ValueError:
-        return None
-    return _shares(_f(r.get("NxFNp")), _f(r.get("NxFEPS")))
+    r = parse_raw(s)
+    return _shares(_f(r.get(NEXT_KEYS["profit"])), _f(r.get(NEXT_KEYS["eps"])))
 
 
 def align_eps(stmts, splits: list[tuple[date, float]], upto: date) -> None:
@@ -1139,10 +1133,6 @@ def _row(fy_end: date | None, period: str | None, kind: str,
             "values": values, "growth": growth}
 
 
-_NEXT_FC_KEYS = {"net_sales": "NxFSales", "operating_profit": "NxFOP",
-                 "ordinary_profit": "NxFOdP", "profit": "NxFNp", "eps": "NxFEPS"}
-
-
 def next_year_end(raw: dict, fiscal_year_end: date | None) -> date | None:
     try:
         return date.fromisoformat(raw.get("NxtFYEn") or "")
@@ -1151,14 +1141,11 @@ def next_year_end(raw: dict, fiscal_year_end: date | None) -> date | None:
 
 
 def next_year_forecast(stmt: Statement) -> tuple[date | None, dict, dict]:
-    try:
-        raw = json.loads(stmt.raw_json or "{}")
-    except ValueError:
-        raw = {}
+    raw = parse_raw(stmt)
     fy_end = next_year_end(raw, stmt.fiscal_year_end)
     scale = getattr(stmt, "fc_eps_scale", 1.0)
-    half = _scale_eps({k: _f(raw.get(v + "2Q")) for k, v in _NEXT_FC_KEYS.items()}, scale)
-    full = _scale_eps({k: _f(raw.get(v)) for k, v in _NEXT_FC_KEYS.items()}, scale)
+    half = _scale_eps({k: _f(raw.get(v)) for k, v in half_keys(NEXT_KEYS).items()}, scale)
+    full = _scale_eps({k: _f(raw.get(v)) for k, v in NEXT_KEYS.items()}, scale)
     return fy_end, half, full
 
 
@@ -1287,20 +1274,14 @@ def quarterly_rows(hist: list[Statement], stmt: Statement, n: int, tol_days: int
     return rows
 
 
-_HALF_KEYS = ("FSales2Q", "FOP2Q", "FOdP2Q", "FNP2Q", "FEPS2Q")
-
-
 def half_forecast_status(stmt: Statement, cum: list[dict]) -> str | None:
     period = stmt.type_of_period
     if period not in ("1Q", "FY", "4Q"):
         return None
     if any(r["kind"] == "forecast_h" for r in cum):
         return "given"
-    try:
-        raw = json.loads(stmt.raw_json or "{}")
-    except ValueError:
-        raw = {}
-    keys = [v + "2Q" for v in _NEXT_FC_KEYS.values()] if period in ("FY", "4Q") else _HALF_KEYS
+    raw = parse_raw(stmt)
+    keys = half_keys(NEXT_KEYS if period in ("FY", "4Q") else CURRENT_KEYS).values()
     if not any(k in raw for k in keys):
         return "unknown"
     return "fy_only" if any(r["kind"] == "forecast_fy" for r in cum) else "none"

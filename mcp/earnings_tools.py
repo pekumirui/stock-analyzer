@@ -172,17 +172,19 @@ def _fye(iso: str | None) -> str:
 
 
 def next_year_eps(conn: sqlite3.Connection, disclosure_nos: list[str]) -> dict[str, float]:
+    from app.market.forecast_range import NEXT_KEYS, raw_with_ranges
+
     out: dict[str, float] = {}
     for i in range(0, len(disclosure_nos), 500):
         chunk = disclosure_nos[i:i + 500]
         marks = ",".join("?" * len(chunk))
-        for no, raw in conn.execute(
-            f"SELECT disclosure_no, json_extract(raw_json, '$.NxFEPS') FROM statements "
-            f"WHERE disclosure_no IN ({marks}) AND json_valid(raw_json)",
+        for no, raw_json, ranges in conn.execute(
+            f"SELECT disclosure_no, raw_json, forecast_ranges FROM statements WHERE disclosure_no IN ({marks})",
             tuple(chunk),
         ):
+            raw = raw_with_ranges(raw_json, json.loads(ranges) if ranges else None)
             try:
-                out[no] = float(raw)
+                out[no] = float(raw.get(NEXT_KEYS["eps"]))
             except (TypeError, ValueError):
                 continue
     return out

@@ -137,9 +137,10 @@ def app_env(tmp_path, monkeypatch):
         ("72030", "2026-08-04", 2600.0, 4200000.0),
     ])
     conn.execute("INSERT INTO earnings_events VALUES ('26740','2026-08-06',9.1,8.0,10.0,9.0)")
-    conn.execute("CREATE TABLE statements (disclosure_no TEXT PRIMARY KEY, raw_json TEXT)")
-    conn.executemany("INSERT INTO statements VALUES (?,?)", [
-        ("X2", '{"NxFEPS": "260.0"}'), ("X3", '{"NxFEPS": ""}'), ("X4", "not json")])
+    conn.execute("CREATE TABLE statements (disclosure_no TEXT PRIMARY KEY, raw_json TEXT, forecast_ranges JSON)")
+    conn.executemany("INSERT INTO statements VALUES (?,?,?)", [
+        ("X2", '{"NxFEPS": ""}', '{"NxFEPS": [250.0, 270.0]}'), ("X3", '{"NxFEPS": ""}', None),
+        ("X4", "not json", None)])
     conn.commit()
     conn.close()
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db}")

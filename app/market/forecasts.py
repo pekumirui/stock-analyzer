@@ -7,6 +7,7 @@ from typing import Any, Iterable, Mapping
 
 from ..models import DIVIDEND_ITEM, FORECAST_ITEMS, WITHDRAWABLE_ITEMS
 from .analytics import ORDER, is_actual, is_quarter_flash_revision, report_kind, shift_year
+from .forecast_range import NEXT_KEYS, parse_raw
 from .withdrawals import Withdrawn, withdrawn_items
 
 REPORT = "report"
@@ -15,10 +16,6 @@ REVISION = "revision"
 STALE = "stale"
 IGNORED = "ignored"
 
-CURRENT_KEYS = {"net_sales": "FSales", "operating_profit": "FOP", "ordinary_profit": "FOdP",
-                "profit": "FNP", "eps": "FEPS"}
-NEXT_KEYS = {"net_sales": "NxFSales", "operating_profit": "NxFOP", "ordinary_profit": "NxFOdP",
-             "profit": "NxFNp", "eps": "NxFEPS"}
 CURRENT_DIVIDEND_KEY = "FDivAnn"
 NEXT_DIVIDEND_KEY = "NxFDivAnn"
 
@@ -109,14 +106,6 @@ def is_stale(s, held: HeldYear | None) -> bool:
 
 def newest_keys(keys: ReportKeys, latest: ReportKeys | None) -> ReportKeys:
     return keys if latest is None else (max(keys[0], latest[0]), max(keys[1], latest[1]))
-
-
-def parse_raw(s) -> dict:
-    try:
-        raw = json.loads(s.raw_json) if getattr(s, "raw_json", None) else {}
-    except ValueError:
-        return {}
-    return raw if isinstance(raw, dict) else {}
 
 
 CURRENT_COLUMN_PREFIX = "fy_"

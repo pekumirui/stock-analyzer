@@ -10,7 +10,7 @@ from sqlalchemy import event
 
 from app.db import SessionLocal, engine, init_db
 from app.main import app
-from app.market.forecasts import CURRENT_KEYS
+from app.market.forecast_range import CURRENT_KEYS
 from app.market.revisions import jquants_points, statement_points
 from app.models import Statement, Stock, XbrlFiling, XbrlFinancial, XbrlStdItem
 from app.revisions import revision_cell, revision_rows

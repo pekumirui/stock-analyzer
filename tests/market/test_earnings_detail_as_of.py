@@ -8,7 +8,7 @@ import pytest
 from app.db import SessionLocal
 from app.market import analytics
 from app.market.analytics import attach_restated, attach_standards, company_irregular_years
-from app.market.forecasts import CURRENT_KEYS, NEXT_KEYS
+from app.market.forecast_range import CURRENT_KEYS, NEXT_KEYS
 from app.models import Statement, Stock, XbrlFiling, XbrlFinancial, XbrlStdItem
 from app.xbrl.revisions import xbrl_points
 
