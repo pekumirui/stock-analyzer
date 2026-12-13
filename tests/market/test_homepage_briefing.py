@@ -888,13 +888,13 @@ def _cover(code: str, at: datetime, has: bool | None, no: str | None = None, tit
         db.close()
 
 
-def _deck(code: str, pubdate: str, source: str = "homepage", doc: str | None = None) -> None:
+def _deck(code: str, pubdate: str, source: str = "homepage", doc: str | None = None, visible_at: str | None = None) -> None:
     db = SessionLocal()
     try:
         db.add(BriefingDocument(
             source=source, document_id=doc or f"{source}{code}{pubdate[:10]}", code=code, company_name="x",
             pubdate=pubdate, title="決算説明資料", rel_path="x.pdf", url=None, sha256="x", size=1,
-            status="saved", storage="local", saved_at=NOW,
+            status="saved", storage="local", saved_at=NOW, visible_at=visible_at,
         ))
         db.commit()
     finally:
@@ -1068,6 +1068,41 @@ def test_stale_takes_configured_companies_without_a_deck_after_30_days() -> None
     _cover("94340", _at(2026, 6, 1, 15, 0), True)
     issuers = _issuers("6728", "8001", "8031", "8053", "8058", "9434")
     assert [code for code, _at_, _title in mod.stale_companies(issuers, NOW)] == ["67280"]
+
+
+def test_stale_counts_a_deck_made_days_before_the_tanshin_by_its_visible_time() -> None:
+    at = _at(2026, 10, 1, 13, 30)
+    _cover("40930", at, True)
+    _deck("40930", "2026-09-28 10:01:41", visible_at="2026-10-01 13:30:00")
+    _cover("67280", at, True)
+    _deck("67280", "2026-09-28 10:01:41")
+    issuers = _issuers("4093", "6728")
+    assert [code for code, _at_, _title in mod.stale_companies(issuers, NOW)] == ["67280"]
+
+
+def test_known_broken_response_is_skipped_but_other_non_pdfs_fail(tmp_path: Path) -> None:
+    page = '<a href="gone.pdf">2027年3月期 決算説明資料</a><a href="other.pdf">2027年3月期 第1四半期 決算説明資料</a>'
+    missing = b"<html>not found</html>"
+    links = mod.parse_deck_links(page, INDEX_URL, "67280")
+    gone = next(link for link in links if link.url.endswith("gone.pdf"))
+    broken = frozenset({(gone.document_id, hashlib.sha256(missing).hexdigest())})
+
+    def get(url: str) -> bytes:
+        return page.encode() if url == INDEX_URL else missing
+
+    counts = mod.fetch_issuer(
+        mod.Issuer("6728", "x", (INDEX_URL,)), tmp_path, get=get, get_page=lambda url: (get(url), url),
+        read_date=lambda data: None, now=NOW, limit=None, dry_run=False, broken=broken,
+        disk_usage=lambda path: _Usage(mod.MIN_FREE_BYTES + 1),
+    )
+    assert (counts.known_broken, counts.failed, counts.saved) == (1, 1, 0)
+    changed = frozenset({(gone.document_id, hashlib.sha256(b"<html>moved</html>").hexdigest())})
+    counts = mod.fetch_issuer(
+        mod.Issuer("6728", "x", (INDEX_URL,)), tmp_path, get=get, get_page=lambda url: (get(url), url),
+        read_date=lambda data: None, now=NOW, limit=None, dry_run=False, broken=changed,
+        disk_usage=lambda path: _Usage(mod.MIN_FREE_BYTES + 1),
+    )
+    assert (counts.known_broken, counts.failed) == (0, 2)
 
 
 def test_stale_alerts_once_per_tanshin(tmp_path: Path) -> None:
