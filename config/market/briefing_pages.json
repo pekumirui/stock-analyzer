@@ -103,6 +103,13 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/1926/ja/announcement/announcement_6.js"
     },
     {
+      "code": "1934",
+      "name": "ユアテック",
+      "index_url": "https://www.yurtec.co.jp/release/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "follow_re": "決算短信について$"
+    },
+    {
       "code": "1941",
       "name": "中電工",
       "index_url": "https://www.chudenko.co.jp/info/library/",
@@ -475,6 +482,12 @@
       "name": "ユーグレナ",
       "index_url": "https://ssl4.eir-parts.net/V4Public/eir/2931/ja/announcement/announcement_14.js",
       "link_re": "決算説明(?:$|スクリプト| ※)"
+    },
+    {
+      "code": "2989",
+      "name": "東海道リート投資法人",
+      "index_url": "https://www.tokaido-reit.co.jp/",
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3003",
@@ -2203,6 +2216,13 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7283/ja/announcement/announcement_4.js"
     },
     {
+      "code": "7297",
+      "name": "カーメイト",
+      "index_url": "https://www.carmate.co.jp/ir/",
+      "require_re": "決算|四半期|中間|通期|業績",
+      "follow_re": "決算説明会資料$"
+    },
+    {
       "code": "7314",
       "name": "小田原機器",
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/7314/ja/announcement/announcement_8.js"
@@ -2575,8 +2595,8 @@
       "code": "8015",
       "name": "豊田通商",
       "index_url": [
-        "https://www.toyota-tsusho.com/ir/earnings-presentations/2026.html",
-        "https://www.toyota-tsusho.com/ir/earnings-presentations/2025.html"
+        "https://www.toyota-tsusho.com/ir/earnings-presentations/",
+        "https://www.toyota-tsusho.com/ir/earnings-presentations/2026.html"
       ],
       "link_re": "IR資料"
     },

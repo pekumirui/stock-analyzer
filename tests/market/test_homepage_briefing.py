@@ -1286,6 +1286,7 @@ def test_mec_size_only_link_and_tokyu_reit_query_come_from_registry() -> None:
     {"path_title": "x"},
     {"pdf_url_re": "("},
     {"eir_press_re": "("},
+    {"follow_re": "("},
 ])
 def test_registry_rejects_half_or_broken_site_rules(tmp_path: Path, item: dict) -> None:
     path = tmp_path / "pages.json"
@@ -1336,11 +1337,51 @@ def test_igs_combined_results_deck_does_not_open_up_other_press_notices() -> Non
     assert _registered("4265").eir_press_re == extra
 
 
-def test_manual_pages_are_separate_from_cron_registry() -> None:
-    manual = mod.load_registry(mod.DEFAULT_CONFIG.with_name("briefing_pages_manual.json"))
-    codes = {issuer.code for issuer in manual}
-    assert {"1934", "2989", "7297"} <= codes
-    assert codes.isdisjoint(issuer.code for issuer in mod.load_registry(mod.DEFAULT_CONFIG))
+def test_follow_opens_matching_same_host_pages_once(tmp_path: Path) -> None:
+    detail = "https://ir.example.co.jp/news/202732.html"
+    index = f"""
+    <a href="/news/202732.html">2027年3月期第2四半期(中間期)決算説明会資料</a>
+    <a href="/news/notice.html">親会社等の決算内容に関するお知らせ</a>
+    <a href="https://other.example.org/news/1.html">決算説明会資料</a>
+    <a href="{detail}#top">決算説明会資料</a>
+    """
+    pdf_url = "https://ir.example.co.jp/news/abc.pdf"
+    pages = {INDEX_URL: index, detail: f'<h1>IR</h1><a href="{pdf_url}">2027年3月期第2四半期(中間期)決算説明会資料</a>'}
+    opened: list[str] = []
+
+    def page(url: str) -> tuple[bytes, str]:
+        opened.append(url)
+        return pages[url].encode(), url
+
+    config = tmp_path / "pages.json"
+    config.write_text(json.dumps({"issuers": [{"code": "7297", "name": "x", "index_url": INDEX_URL,
+                                               "follow_re": "決算説明会資料$"}]}))
+    for _ in range(2):
+        assert mod.run(tmp_path / "b", config, get=lambda url: _pdf(url), get_page=page,
+                       read_date=lambda data: None, now=NOW) == 0
+    assert opened == [INDEX_URL, detail] * 2
+    assert [(row.code, row.url) for row in _rows()] == [("72970", pdf_url)]
+
+
+def test_follow_takes_at_most_max_follow_pages() -> None:
+    html = "".join(f'<a href="/n/{i}.html">決算短信について</a>' for i in range(mod.MAX_FOLLOW + 3))
+    links = mod.follow_links(html, INDEX_URL, "決算短信について$")
+    assert links == [f"https://ir.example.co.jp/n/{i}.html" for i in range(mod.MAX_FOLLOW)]
+
+
+def test_follow_needs_an_html_index(tmp_path: Path) -> None:
+    path = tmp_path / "pages.json"
+    feed = "https://ssl4.eir-parts.net/V4Public/EIR/6728/ja/announcement/announcement_1.js"
+    path.write_text(json.dumps({"issuers": [{"code": "6728", "name": "x", "index_url": feed, "follow_re": "決算"}]}))
+    with pytest.raises(ValueError, match="follow_re"):
+        mod.load_registry(path)
+
+
+def test_detail_page_companies_are_in_cron_registry() -> None:
+    issuers = {i.code: i for i in mod.load_registry(mod.DEFAULT_CONFIG)}
+    assert issuers["7297"].follow_re and issuers["1934"].follow_re
+    assert issuers["2989"].index_urls == ("https://www.tokaido-reit.co.jp/",)
+    assert not mod.DEFAULT_CONFIG.with_name("briefing_pages_manual.json").exists()
 
 
 def test_required_label_also_drops_out_of_scope_titles_on_irpocket_and_xj() -> None:
