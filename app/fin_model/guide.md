@@ -144,6 +144,7 @@
 | `CYCLE` | error | 式が循環している |
 | `NULL_FORECAST` | error | 予想四半期の値が null（`allowNull` で許せる） |
 | `DIV_ZERO` | error | 0 で割った |
+| `FORECAST_JUMP` | warning | 予想の最初の四半期の売上・粗利・販管費が、直前の実績四半期の 0.5 倍未満か 2 倍超（単位や式のつなぎの誤りの目印） |
 | `RULER_FORMULA` | warning | 定規当て。売上が前年比・前期比の横引きだけ、粗利・販管費・営業利益が売上 × 一定率だけ |
 
 エンジンが返す issue はこれ以外の code もある。どれも `message` に直し方を書いている。

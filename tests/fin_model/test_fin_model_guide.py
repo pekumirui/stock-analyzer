@@ -35,7 +35,7 @@ CONTRACT_KEYS = {
 PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
 FUNCTIONS = ("prev", "yoy", "lag", "val", "sum", "min", "max", "abs", "round", "if", "and", "or", "not", "coalesce",
              "market")
-ISSUE_CODES = ("SCHEMA", "UNKNOWN_ROW", "CYCLE", "NULL_FORECAST", "DIV_ZERO", "RULER_FORMULA",
+ISSUE_CODES = ("SCHEMA", "UNKNOWN_ROW", "CYCLE", "NULL_FORECAST", "DIV_ZERO", "RULER_FORMULA", "FORECAST_JUMP",
                "MODEL_INVALID", "VERSION_MISMATCH")
 
 

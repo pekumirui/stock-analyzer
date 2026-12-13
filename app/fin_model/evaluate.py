@@ -9,6 +9,9 @@ from app.fin_model.document import finite_number
 from app.fin_model.formula import BINARY, COMPARISONS, VARIADIC, Node, children
 from app.fin_model.issues import (
     DIV_ZERO,
+    FORECAST_JUMP,
+    FORECAST_JUMP_ANCHORS,
+    FORECAST_JUMP_BOUNDS,
     NOT_FINITE,
     NULL_FORECAST,
     SCHEMA,
@@ -429,6 +432,24 @@ def _quarters(plan: Data, actual: Grid, market: Data, pins: Pins, allowed: set[s
     return grid
 
 
+def _jumps(plan: Data, grid: Grid) -> list[Issue]:
+    split = sum(1 for q in plan["quarters"] if q["isActual"])
+    before, after = plan["quarters"][split - 1]["id"], plan["quarters"][split]["id"]
+    low, high = FORECAST_JUMP_BOUNDS
+    issues = []
+    for key in FORECAST_JUMP_ANCHORS:
+        if key not in plan["anchors"]:
+            continue
+        actual, forecast = grid[before][key], grid[after][key]
+        if actual is None or forecast is None or actual <= 0 or forecast <= 0:
+            continue
+        if forecast < actual * low or forecast > actual * high:
+            message = (f"{key}@{after} の予想 {js_number(forecast)} が直前の実績 {key}@{before} = {js_number(actual)} の"
+                       f" {js_number(low)}〜{js_number(high)} 倍を外れた。単位か式のつなぎの誤りかもしれない")
+            issues.append(warning(FORECAST_JUMP, message, key, after))
+    return issues
+
+
 def _annuals(plan: Data, quarters: Grid, market: Data, issues: list[Issue]) -> Grid:
     ids = [year["id"] for year in plan["annuals"]]
     annuals = {}
@@ -494,6 +515,7 @@ def evaluate(
         base = _quarters(plan, actual, market, {}, allowed, [])
     _expand(plan, pins, base, issues)
     grid = _quarters(plan, actual, market, pins, allowed, issues)
+    issues += _jumps(plan, grid)
     annuals = _annuals(plan, grid, market, issues)
     quarters = {row: {q: cells[row] for q, cells in grid.items()} for row in plan["aggs"]}
     valuations = _valuations(annuals, plan["anchors"], market, actuals.get("guidance"))

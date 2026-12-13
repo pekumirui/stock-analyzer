@@ -196,3 +196,17 @@ def test_numbers_in_messages_are_written_the_way_the_browser_writes_them():
             numbers.append(value)
     numbers += [round(rng.uniform(-1e6, 1e6), rng.randint(0, 6)) for _ in range(300)]
     assert [js_number(n) for n in numbers] == _node([], [], numbers)["numbers"]
+
+
+def test_予想の飛びの警告は_Python_とブラウザで同じに出る():
+    doc = tiny_doc([row("x", agg="avg", values={"FY27": 900})])
+    doc["plAnchors"]["net_sales"]["formula"] = "x"
+    doc["plAnchors"]["sga"] = {"formula": "x * 0.2", "basis": "販管費"}
+    model = _model(doc)
+    actuals = {"quarters": {"2027-1Q": {"net_sales": 1000, "sga": 200}}}
+    cases = [{"model": 0, "actuals": actuals, "overrides": {"x": {"2027-2Q": value}}} for value in (100, 900, 5000)]
+    cases += [{"model": 0, "actuals": None, "overrides": {"x": {"2027-2Q": 100}}}]
+    browser = _assert_same([model], cases)
+    jumps = [[(i["rowId"], i["periodId"]) for i in result["issues"] if i["code"] == "FORECAST_JUMP"] for result in browser]
+    both = [("net_sales", "2027-2Q"), ("sga", "2027-2Q")]
+    assert jumps == [both, [], both, []]

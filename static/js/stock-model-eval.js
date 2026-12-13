@@ -16,6 +16,8 @@ const MODEL_EVAL_COMPARE = {
 
 const MODEL_EVAL_TIGHTNESS = {"<": 1, "<=": 1, ">": 1, ">=": 1, "==": 1, "!=": 1, "+": 2, "-": 2, "*": 3, "/": 3, neg: 4, "^": 5};
 const MODEL_EVAL_VARIADIC = new Set(["sum", "min", "max", "and", "or"]);
+const MODEL_EVAL_FORECAST_JUMP_ANCHORS = ["net_sales", "gross_profit", "sga"];
+const MODEL_EVAL_FORECAST_JUMP_BOUNDS = [0.5, 2];
 
 function modelEvalTightness(node){
   return MODEL_EVAL_TIGHTNESS[node[0]] || 6;
@@ -343,6 +345,20 @@ function modelEvalQuarters(plan, actual, market, pins, allowed, report){
   return grid;
 }
 
+function modelEvalJumps(plan, grid, report){
+  const split = plan.quarters.filter(q => q.isActual).length;
+  const before = plan.quarters[split - 1].id, after = plan.quarters[split].id;
+  const [low, high] = MODEL_EVAL_FORECAST_JUMP_BOUNDS;
+  for(const key of MODEL_EVAL_FORECAST_JUMP_ANCHORS){
+    if(!plan.anchors.includes(key)) continue;
+    const actual = grid[before][key], forecast = grid[after][key];
+    if(actual === null || forecast === null || actual <= 0 || forecast <= 0) continue;
+    if(forecast < actual * low || forecast > actual * high){
+      report("warning", "FORECAST_JUMP", `${key}@${after} の予想 ${forecast} が直前の実績 ${key}@${before} = ${actual} の ${low}〜${high} 倍を外れた。単位か式のつなぎの誤りかもしれない`, key, after);
+    }
+  }
+}
+
 function modelEvalAnnuals(plan, quarters, market, report){
   const ids = plan.annuals.map(y => y.id);
   const annuals = {};
@@ -427,6 +443,7 @@ function modelEvaluate(doc, plan, overrides, market, actuals){
   }
   modelEvalExpand(plan, pins, base, report);
   const grid = modelEvalQuarters(plan, actual, market, pins, allowed, report);
+  modelEvalJumps(plan, grid, report);
   const annuals = modelEvalAnnuals(plan, grid, market, report);
   const quarters = {};
   for(const row of Object.keys(plan.aggs)){
