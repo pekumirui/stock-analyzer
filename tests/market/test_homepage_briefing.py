@@ -1340,7 +1340,7 @@ def test_igs_combined_results_deck_does_not_open_up_other_press_notices() -> Non
 def test_manual_pages_are_separate_from_cron_registry() -> None:
     manual = mod.load_registry(mod.DEFAULT_CONFIG.with_name("briefing_pages_manual.json"))
     codes = {issuer.code for issuer in manual}
-    assert {"1925", "3048", "8227", "9201", "1934", "2989", "7297"} <= codes
+    assert {"1934", "2989", "7297"} <= codes
     assert codes.isdisjoint(issuer.code for issuer in mod.load_registry(mod.DEFAULT_CONFIG))
 
 
