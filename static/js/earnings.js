@@ -413,13 +413,21 @@ function amt(v){
   if(v == null) return "–";
   return `<span class="${v<0?"loss":""}">${mil(v)}</span>`;
 }
+const RANGE_TIP = "レンジで出た会社予想（増減率・進捗率は中央値で計算）";
+function rangeTxt(b, f){
+  return `<span class="${b[1]<0?"loss":""}" title="${RANGE_TIP}">${f(b[0])}〜${f(b[1])}</span>`;
+}
+function fcAmt(r, k){
+  const b = r.bounds && r.bounds[k];
+  return b ? rangeTxt(b, mil) : amt(r.values && r.values[k]);
+}
 function rateAmt(r, k){
-  const v = r.values && r.values[k];
   const m = margin(r.values, k);
   const rate = m==null ? "" : `<span class="opm${m<0?" loss":""}">(${fmt(m,1)}%)</span>`;
-  return `${amt(v)}${rate}`;
+  return `${fcAmt(r, k)}${rate}`;
 }
-const finAmt = (r, k) => k==="operating_profit" || k==="gross_profit" ? rateAmt(r, k) : amt(r.values[k]);
+const finAmt = (r, k) => k==="operating_profit" || k==="gross_profit" ? rateAmt(r, k) : fcAmt(r, k);
+const finEps = r => r.bounds && r.bounds.eps ? rangeTxt(r.bounds.eps, v => fmt(v,1)) : epsTxt(r.values.eps);
 function epsTxt(v){
   if(v == null) return "–";
   return `<span class="${v<0?"loss":""}">${fmt(v,1)}</span>`;
@@ -475,7 +483,7 @@ function renderFin(el, rows, d){
     };
     h += `<tr class="${cls}"><td class="l" title="${finTitle(r)}">${finLabel(r)}<span class="g">${(finBadge(r) + finBasis(r, rows) + periodMarks(r.accounting_standard, r.irregular)) || " "}</span></td>`
        + MET.map(([k])=>cell(k, finAmt(r, k))).join("")
-       + cell("eps", epsTxt(r.values.eps))
+       + cell("eps", finEps(r))
        + `<td class="num disc sub">${disc(r.disclosed_date)}</td></tr>`;
   });
   el.innerHTML = h + `</tbody>`;
@@ -495,9 +503,11 @@ function renderProg(el, rows, d){
     const now = r.kind==="actual_current";
     const cell = k => {
       const b = r.base && r.base[k];
-      const tip = now ? "通期予想" : "通期実績";
+      const bb = r.base_bounds && r.base_bounds[k];
+      const tip = bb ? `通期予想 ${RANGE_TIP}` : now ? "通期予想" : "通期実績";
+      const base = bb ? `${mil(bb[0])}〜${mil(bb[1])}` : b==null ? " " : mil(b);
       return `<td class="num${dc(k)}">${progTxt(r.progress && r.progress[k])}`
-           + `<span class="g"><span class="base" title="${tip}">${b==null ? " " : mil(b)}</span></span></td>`;
+           + `<span class="g"><span class="base" title="${tip}">${base}</span></span></td>`;
     };
     h += `<tr class="${now?"now":""}"><td class="l" title="${now ? "累計 / 通期予想" : "累計 / 通期実績"}">${finLabel(r)}<span class="g">${finBadge(r) || " "}</span></td>`
        + FC_MET.map(([k])=>cell(k)).join("")

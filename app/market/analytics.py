@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, defer
 from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES
 from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock, XbrlFiling
 from ..db import WRITE_CHUNK_SIZE, upsert
-from .forecast_range import CURRENT_KEYS, NEXT_KEYS, half_keys, parse_raw
+from .forecast_range import CURRENT_KEYS, NEXT_KEYS, bounds_of, half_keys, parse_raw
 from .ingest import _f
 from .intraday import first_trades
 from .price_limit import at_limit
@@ -578,6 +578,19 @@ def metrics(s: Statement) -> dict[str, float | None]:
 
 def forecast_values(s: Statement, prefix: str) -> dict[str, float | None]:
     return _scale_eps({k: getattr(s, prefix + k, None) for k in METRIC_KEYS}, getattr(s, "fc_eps_scale", 1.0))
+
+
+def forecast_bounds(s, keys: dict[str, str]) -> dict[str, list[float]]:
+    out = bounds_of(s, keys)
+    if "eps" in out:
+        scale = getattr(s, "fc_eps_scale", 1.0)
+        out["eps"] = [_scale_eps({"eps": v}, scale)["eps"] for v in out["eps"]]
+    return out
+
+
+def _with_bounds(row: dict, s, keys: dict[str, str], name: str = "bounds") -> dict:
+    bounds = forecast_bounds(s, keys)
+    return {**row, name: bounds} if bounds else row
 
 
 def split_factors(db: Session, codes, since: date, upto: date) -> dict[str, list[tuple[date, float]]]:
@@ -1173,26 +1186,26 @@ def cumulative_rows(hist: list[Statement], stmt: Statement, years: int, tol_days
         nx_end, f2, fyf = next_year_forecast(stmt)
         if any(v is not None for v in f2.values()):
             h1 = find_statement(hist, fy_end, "2Q", tol_days)
-            rows.append(_row(nx_end, None, "forecast_h", f2,
-                             growth_map(f2, metrics(h1) if h1 else None),
-                             disclosed=stmt.disclosed_date))
+            rows.append(_with_bounds(_row(nx_end, None, "forecast_h", f2,
+                                          growth_map(f2, metrics(h1) if h1 else None),
+                                          disclosed=stmt.disclosed_date), stmt, half_keys(NEXT_KEYS)))
         if any(v is not None for v in fyf.values()):
-            rows.append(_row(nx_end, None, "forecast_fy", fyf, growth_map(fyf, metrics(stmt)),
-                             disclosed=stmt.disclosed_date))
+            rows.append(_with_bounds(_row(nx_end, None, "forecast_fy", fyf, growth_map(fyf, metrics(stmt)),
+                                          disclosed=stmt.disclosed_date), stmt, NEXT_KEYS))
         return rows
 
     prev_fy = find_statement(hist, prev_fy_end, "FY", tol_days)
     f2 = forecast_values(stmt, "f2_")
     if any(v is not None for v in f2.values()):
         ly2 = find_statement(hist, prev_fy_end, "2Q", tol_days)
-        rows.append(_row(fy_end, None, "forecast_h", f2,
-                         growth_map(f2, metrics(ly2) if ly2 else None),
-                         disclosed=stmt.disclosed_date))
+        rows.append(_with_bounds(_row(fy_end, None, "forecast_h", f2,
+                                      growth_map(f2, metrics(ly2) if ly2 else None),
+                                      disclosed=stmt.disclosed_date), stmt, half_keys(CURRENT_KEYS)))
     fyf = forecast_values(stmt, "fy_")
     if any(v is not None for v in fyf.values()):
-        rows.append(_row(fy_end, None, "forecast_fy", fyf,
-                         growth_map(fyf, metrics(prev_fy) if prev_fy else None),
-                         disclosed=stmt.disclosed_date))
+        rows.append(_with_bounds(_row(fy_end, None, "forecast_fy", fyf,
+                                      growth_map(fyf, metrics(prev_fy) if prev_fy else None),
+                                      disclosed=stmt.disclosed_date), stmt, CURRENT_KEYS))
     if prev_fy is not None:
         rows.append(_row(prev_fy.fiscal_year_end, None, "actual_fy_prev", metrics(prev_fy), None,
                          disclosed=prev_fy.disclosed_date, of=prev_fy, odd=odd))
@@ -1229,7 +1242,8 @@ def progress_rows(hist: list[Statement], stmt: Statement, years: int, tol_days: 
     fyf = forecast_values(stmt, "fy_")
     row = _row(fy_end, period, "actual_current", metrics(stmt), None,
                disclosed=stmt.disclosed_date)
-    rows.append({**row, "base": fyf, "progress": progress_map(metrics(stmt), fyf)})
+    rows.append(_with_bounds({**row, "base": fyf, "progress": progress_map(metrics(stmt), fyf)},
+                             stmt, CURRENT_KEYS, "base_bounds"))
     return rows
 
 

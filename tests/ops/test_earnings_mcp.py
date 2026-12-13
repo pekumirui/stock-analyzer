@@ -243,6 +243,13 @@ def test_earnings_detail(app_env):
     cum = _table(two, "累計")
     assert list(cum[0]) == ["期", "Q", "種類", "発表日", "売上", "売上増減%", "経利", "経利増減%"]
     assert [(r["売上"], r["売上増減%"], r["経利"]) for r in cum] == [("8,655", "", "900"), ("11,251", "+30.0", "")]
+    ranged = et.tool_earnings_detail({}, lambda *_a: {**DETAIL, "cumulative": [
+        {"range": "27.3", "kind": "forecast_fy", "disclosed_date": "2026-08-06",
+         "values": {"net_sales": 49250e6, "eps": 196.0},
+         "bounds": {"net_sales": [48000e6, 50500e6], "eps": [186.0, 206.0]}}]}, "26740")
+    assert "「下限〜上限」はレンジで出た会社予想" in ranged and "レンジ" not in text
+    cum = _table(ranged, "累計")
+    assert cum[0]["売上"] == "48,000〜50,500" and cum[0]["EPS"] == "186.00〜206.00"
     text, err = m.call_tool("earnings_detail", {"code": "2674", "disclosure_no": "../x"})
     assert err
     text, err = m.call_tool("earnings_detail", {"code": "7203/../x"})

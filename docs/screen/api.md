@@ -13,6 +13,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 会計基準を変えた銘柄の過去の期は、後の書類の前年同期欄で新しい基準に組み直して返す（KAB-654）。
 - 同じ期の 2 本目の短信（訂正）を開くと、変わっていない空欄の実績と予想を元の値で埋める（KAB-576）。
 - `forecast_revision` は、同じ年度の直前の予想から `±0.1%` 以上動いたときだけ `up`・`down` を返す。
+- 会社予想がレンジで出た項目は、予想の値（`values`・`base`・一覧の `forecast_fy`）に中央値を入れ、`GET /api/earnings/detail/{code}` の予想の行（`forecast_h`・`forecast_fy`）に `bounds`、進捗率の今回の行に `base_bounds` として `[下限, 上限]` を足す。増減率と進捗率は中央値で計算する。レンジの無い項目はキーごと出さない（KAB-811）。
 - `GET /api/earnings/detail/{code}` の `as_of`（`YYYY-MM-DD` か `YYYY-MM-DDTHH:MM[:SS][+09:00]`、オフセット無しは JST、日付だけは 0:00）を渡すと、その時刻までに読めた開示と XBRL だけで組んだ応答を返す（KAB-732）。読めた時刻の規則は `app/point_in_time.py`（時刻の無い開示はその日の 23:59:59 から読める）。まだ読めない `disclosure_no` は、無い番号と同じく最新の開示に落ちる。形が違えば、月次・財務 3 表・セグメントの `as_of` と同じ `400 INVALID_PARAM`（`app/api/monthly/_common.py` の `_parse_as_of`）。`as_of` が無いか空なら応答は前と同じ。
 
 ## 短信・開示と説明資料（`as_of`）

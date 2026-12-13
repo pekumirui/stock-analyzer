@@ -357,6 +357,13 @@ def tool_earnings_day(args: dict[str, Any], get_json: GetJson, open_db: Callable
     return "\n".join(lines)
 
 
+def _value_cell(r: dict[str, Any], key: str, fmt: Callable[[Any], str]) -> str:
+    bounds = (r.get("bounds") or {}).get(key)
+    if bounds:
+        return f"{fmt(bounds[0])}〜{fmt(bounds[1])}"
+    return fmt((r.get("values") or {}).get(key))
+
+
 def _detail_rows(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...], progress: bool = False) -> str:
     cols: list[tuple[list[str], list[list[str]]]] = []
     for key, label in metrics:
@@ -365,7 +372,7 @@ def _detail_rows(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...
             head, cells = [f"{label}進捗%"], [[_num((r.get("progress") or {}).get(key))] for r in rows]
         else:
             head = [label, f"{label}増減%"]
-            cells = [[fmt((r.get("values") or {}).get(key)), _pct(_growth(r.get("growth"), key))] for r in rows]
+            cells = [[_value_cell(r, key, fmt), _pct(_growth(r.get("growth"), key))] for r in rows]
         if any(any(c) for c in cells):
             cols.append((head, cells))
     out = [["期", "Q", "種類", "発表日", *(h for head, _ in cols for h in head)]]
@@ -410,6 +417,8 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
         note.append("経常利益なし（IFRS / 米国基準）")
     if notes.get("single_unavailable"):
         note.append("3か月は算出不能（決算期変更など）")
+    if any(r.get("bounds") for r in d.get("cumulative") or []):
+        note.append("「下限〜上限」はレンジで出た会社予想。増減%と進捗率は中央値で計算")
     half = HALF_FORECAST_NOTE.get(notes.get("half_forecast") or "")
     if half:
         whose = "" if "_" in str(d.get("label") or "_") else "来期の"

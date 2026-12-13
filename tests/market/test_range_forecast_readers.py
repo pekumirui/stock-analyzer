@@ -125,3 +125,29 @@ def test_quarter_columns_hold_the_midpoint(db) -> None:
     points = forecast_points([db.get(Statement, FY_NO), q1], withdrawn=no_withdrawals)
     assert latest_forecast(points, "operating_profit").value == 4.45 * B
 
+
+def _detail(c, no: str) -> dict:
+    r = c.get(f"/api/earnings/detail/{CODE}", params={"disclosure_no": no})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _kind(rows: list[dict], kind: str) -> dict:
+    return next(r for r in rows if r["kind"] == kind)
+
+
+def test_detail_of_a_full_year_report_returns_next_year_bounds(c) -> None:
+    d = _detail(c, FY_NO)
+    fy = _kind(d["cumulative"], "forecast_fy")
+    assert fy["values"]["net_sales"] == 49.25 * B and fy["values"]["operating_profit"] is None
+    assert fy["bounds"] == {"net_sales": [48 * B, 50.5 * B], "profit": [2.8 * B, 3.1 * B], "eps": [186.0, 206.0]}
+    assert _kind(d["cumulative"], "forecast_h")["bounds"] == {"net_sales": [23 * B, 24 * B]}
+    assert "bounds" not in _kind(d["cumulative"], "actual_current")
+
+
+def test_detail_of_a_quarter_divides_progress_by_the_midpoint(c) -> None:
+    d = _detail(c, Q1_NO)
+    assert _kind(d["cumulative"], "forecast_fy")["bounds"]["operating_profit"] == [4.2 * B, 4.7 * B]
+    now = _kind(d["progress"], "actual_current")
+    assert now["base"]["net_sales"] == 49.25 * B and now["progress"]["net_sales"] == round(12 / 49.25 * 100, 1)
+    assert now["base_bounds"]["net_sales"] == [48 * B, 50.5 * B]

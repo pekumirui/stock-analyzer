@@ -63,6 +63,14 @@ class EarningsForecastValues(Shape):
     eps: float | None
 
 
+class EarningsForecastBounds(Shape):
+    net_sales: tuple[float, float] = None
+    operating_profit: tuple[float, float] = None
+    ordinary_profit: tuple[float, float] = None
+    profit: tuple[float, float] = None
+    eps: tuple[float, float] = None
+
+
 class EarningsProgressPct(Shape):
     net_sales: float | None
     operating_profit: float | None
@@ -191,6 +199,7 @@ class EarningsProgressRow(Shape):
     values: EarningsMetrics
     growth: None
     base: EarningsMetrics | None
+    base_bounds: EarningsForecastBounds = None
     progress: EarningsProgressPct | None
 
 
@@ -204,6 +213,7 @@ class EarningsCumulativeRow(Shape):
     accounting_standard: EarningsAccountingStandard
     irregular: bool
     values: EarningsCumulativeValues
+    bounds: EarningsForecastBounds = None
     growth: EarningsGrowth | None
 
 
