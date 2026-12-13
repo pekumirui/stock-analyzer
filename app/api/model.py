@@ -20,7 +20,7 @@ from .shape import Shape
 router = APIRouter()
 
 MAX_DOC_BYTES = 1_000_000
-SETTABLE_KEYS = ("meta", "periods", "sections", "scenarios", "kpiCards", "charts", "sensitivity")
+SETTABLE_KEYS = ("meta", "periods", "sections", "scenarios", "kpiCards", "charts", "sensitivity", "valuation")
 PUT_KEYS = frozenset({"doc", "dry_run"})
 PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run"})
 _ANCHORS = ("after", "before")
@@ -265,7 +265,7 @@ def _patched(doc: dict[str, Any], body: dict) -> tuple[dict[str, Any], dict[str,
         raise ApiError(400, "INVALID_PARAM", f"set で置き換えられないキー {unknown}。行は rows と delete_rows で変える。")
     out = {**doc, "rows": rows}
     for key, value in updates.items():
-        if key == "sensitivity" and value is None:
+        if key in ("sensitivity", "valuation") and value is None:
             out.pop(key, None)
         else:
             out[key] = value

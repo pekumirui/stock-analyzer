@@ -7,7 +7,7 @@ from typing import Any
 GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision")
-TOOL_NAMES = ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch")
+TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch")
 ARGS_SECTION = "model_guide の「ツールと引数」"
 
 
@@ -93,6 +93,27 @@ def _wanted_rows(doc: dict[str, Any], args: dict[str, Any]) -> list[dict[str, An
             raise ValueError(f"引数 rows の行がモデルに無い: {missing}")
         return [row for row in doc["rows"] if row["id"] in set(rows)]
     return doc["rows"]
+
+
+def snapshot_text(table: dict[str, Any], as_of: str, consolidated: bool) -> str:
+    if not table["periods"]:
+        basis = "連結" if consolidated else "個別"
+        raise ValueError(f"{as_of} 時点で読める {basis} BS が無い。開示時刻と consolidated を確認する")
+    [period] = table["periods"]
+    if period["consolidated"] != consolidated or table["unit"] != "JPY":
+        raise ValueError("BS の連結区分または通貨が要求と違う")
+    rows = {}
+    for row in table["rows"]:
+        [cell] = row["cells"]
+        value = cell.get("value") if cell else None
+        rows[row["key"]] = {
+            "label": row["label"], "value": None if value is None else value / 1_000_000,
+            "source": cell.get("source") if cell else None, "elements": row["elements"],
+        }
+    return json.dumps({
+        "code": table["code"], "as_of": as_of, "latestBsDate": period["period_end"],
+        "period": period, "unit": "JPY million", "rows": rows,
+    }, ensure_ascii=False, allow_nan=False)
 
 
 def list_text(payload: dict[str, Any]) -> str:

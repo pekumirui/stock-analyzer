@@ -7,7 +7,10 @@ from typing import Any
 
 from app.fin_model.document import DEFAULT_TOLERANCE
 from app.fin_model.formula import BINARY, COMPARISONS, VARIADIC, Node, children
-from app.fin_model.issues import CHECK_FAILED, DIV_ZERO, NOT_FINITE, NULL_FORECAST, Issue, error, warning
+from app.fin_model.issues import (
+    CHECK_FAILED, DIV_ZERO, FLOW_MISMATCH, FLOW_MISSING, HIGH_TERMINAL_SHARE, NEGATIVE_CASH, NEGATIVE_PRICE,
+    NOT_FINITE, NULL_FORECAST, Issue, error, warning,
+)
 
 _SQRT2 = 1.4142135623730951
 _SQRT1_2 = 0.7071067811865476
@@ -415,4 +418,45 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
                     f"{name(row_id, period_id)} のチェックが外れた。値 {js_number(value)} の絶対値が許容 {js_number(tolerance)} を超える",
                     row_id, period_id,
                 ))
+    if doc.get("valuation"):
+        issues.extend(warning(*args) for args in plan["dateWarnings"])
+        issues.extend(_valuation_warnings(doc["valuation"], values, forecast))
     return values, issues
+
+
+def _valuation_warnings(v: dict[str, Any], values: dict[str, Any], forecast: list[str]) -> list[Issue]:
+    issues = []
+    flow = v.get("firstFlow")
+    if flow:
+        row, period = flow["rowId"], flow["periodId"]
+        actual = values[row][period]
+        full = flow.get("fullYearRowId")
+        if actual is None:
+            issues.append(warning(FLOW_MISSING, "初回 CF が空。対象期間と参照先を確認する", row, period))
+        elif full:
+            annual, ytd = values[full][period], values[flow["ytdRowId"]]
+            if annual is None or ytd is None:
+                issues.append(warning(FLOW_MISSING, "通期 CF または累計実績が空。残期間を照合できない", row, period))
+            elif abs(actual - (annual - ytd)) > DEFAULT_TOLERANCE:
+                issues.append(warning(FLOW_MISMATCH, f"初回 CF {js_number(actual)} が通期 {js_number(annual)} − 累計実績 "
+                                      f"{js_number(ytd)} と合わない（百万円）。定義と対象期間を確認する", row, period))
+
+    tv = v.get("terminalPvRowId")
+    if tv:
+        pv, ev = values[tv], values[v["enterpriseValueRowId"]]
+        if pv is not None and ev is not None and ev > 0 and pv > ev * 0.75:
+            ratio = pv / ev * 1000
+            share = f"約 {js_number(math.floor(ratio + 0.5) / 10)}%" if math.isfinite(ratio) else "75% 超"
+            issues.append(warning(HIGH_TERMINAL_SHARE, f"継続価値の比率は {share}（基準 75%）。最終期の持続性を確認する", tv))
+    price = v.get("priceRowId")
+    if price and values[price] is not None and values[price] < 0:
+        issues.append(warning(NEGATIVE_PRICE, f"1株価値が {js_number(values[price])} 円。純負債と下振れ前提を確認する", price))
+    cash = v.get("cashRowId")
+    if cash:
+        for period in forecast:
+            balance = values[cash][period]
+            if balance is not None and balance < 0:
+                issues.append(warning(NEGATIVE_CASH, f"{period} の現金が {js_number(balance)} 百万円。資金調達と希薄化を確認する",
+                                      cash, period))
+                break
+    return issues

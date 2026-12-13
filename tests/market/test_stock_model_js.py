@@ -246,3 +246,16 @@ def test_入力の数を読む() -> None:
     got = _run(r="""return [modelParse("６２", "pct"), modelParse("1,250", "jpy_m"), modelParse(" ", "pct"),
       modelParse("abc", "pct"), modelParse("−3.5%", "pct")];""")["r"]
     assert got == [0.62, 1250, None, None, -0.035]
+
+
+def test_警告だけのときは要確認を示し同名の行と関数を区別する():
+    result = _run(r="""
+      const warning = {level:"warning", code:"HIGH_TERMINAL_SHARE"};
+      const checks = {rows:1, failed:[]};
+      return {card:modelKpisHtml([], checks, [warning]),
+        error:modelKpisHtml([], checks, [warning, {level:"error", code:"DIV_ZERO"}]),
+        formula:modelFormulaParts('meta + meta ("currentPrice")', {meta:"入力"}).map(t=>t.text).join("")};
+    """)["r"]
+    assert "要確認 1 件" in result["card"] and "検算行は許容差内" in result["card"]
+    assert "計算の error 1 件" in result["error"]
+    assert result["formula"] == '入力 + 銘柄情報 ("currentPrice")'

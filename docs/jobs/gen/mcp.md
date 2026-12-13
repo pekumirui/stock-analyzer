@@ -25,7 +25,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読む。model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。 | `model_guide`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
+| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で直近の BS を確認する。model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -77,6 +77,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |
 | `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  |
 | `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |
+| `model_snapshot` | `mcp/log_mcp.py` | `tool_model_snapshot` | `code`, `as_of` |
 | `model_guide` | `mcp/log_mcp.py` | `tool_model_guide` |  |
 | `model_list` | `mcp/log_mcp.py` | `tool_model_list` |  |
 | `model_get` | `mcp/log_mcp.py` | `tool_model_get` | `code` |
@@ -669,6 +670,18 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `url` |  | string | IR BANK URL, IR archive URL, or other source page. |
 | `override` |  | boolean | Replace the existing row as given. Needed to overwrite an exact row, and to set an exact or estimated row back to unknown. Omit or false keeps those rows. |
 
+## model_snapshot
+
+`mcp/log_mcp.py` `tool_model_snapshot`
+
+財務モデルの評価用に as_of 時点で読める直近 BS の主要科目を百万円で返す。決算期末・主書類・科目キーと出所を含む。保存しない。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `as_of` | はい | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
+| `consolidated` |  | boolean | 連結なら true（既定）、個別なら false |
+
 ## model_guide
 
 `mcp/log_mcp.py` `tool_model_guide`
@@ -731,7 +744,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_patch`
 
-最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、periods、sections、scenarios、kpiCards、charts、sensitivity のうち渡したキーを丸ごと置き換える（sensitivity は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
+最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、periods、sections、scenarios、kpiCards、charts、sensitivity、valuation のうち渡したキーを丸ごと置き換える（sensitivity と valuation は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

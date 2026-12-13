@@ -250,3 +250,46 @@ def test_model_compute_の感度表は文書に無ければ断る():
 
 def test_財務モデルの分類のツールは引数を厳しく見るツールと同じ():
     assert next(group[2] for group in m.TOOL_GROUPS if group[0] == "財務モデル") == model_tools.TOOL_NAMES
+
+
+def test_model_snapshot_は開示時刻と連結区分で直近の一列を選ぶ(_app_over_test_client):
+    from tests.market.test_stock_financials import STITCH, _stitched
+    from tests.xbrl.test_three_statements import Seeder, x
+
+    s = Seeder()
+    _stitched(s)
+    s.facts(903, "2025-03-31", [x("CurrentAssets", "i", 30)])
+    s.close()
+    assert _call("model_snapshot", {"code": STITCH})[1]
+    assert _call("model_snapshot", {"code": STITCH, "as_of": "2025-06-20", "consolidated": "false"})[1]
+    assert not _app_over_test_client
+    assert _call("model_snapshot", {"code": STITCH, "as_of": "2024-10-01"})[1]
+
+    def read(cut, **extra):
+        text, err = _call("model_snapshot", {"code": STITCH, "as_of": cut, **extra})
+        assert not err, text
+        return json.loads(text)
+
+    before = read("2025-06-20T14:59")
+    after = read("2025-06-20T15:00")
+    assert before["latestBsDate"] == "2024-09-30" and before["rows"]["total_assets"]["value"] == 20
+    assert "cash" not in before["rows"]
+    assert after["latestBsDate"] == "2025-03-31" and after["rows"]["cash"]["value"] == 30
+    assert after["period"]["doc_id"] == "D903" and after["unit"] == "JPY million"
+    assert read("2025-06-20T15:00", consolidated=False)["rows"]["total_assets"]["value"] == 25
+    assert set(_app_over_test_client) == {("GET", f"/api/stock/{STITCH}/financials")}
+
+
+def test_評価の警告は試算と保存と版に反映される():
+    doc = _doc("2813")
+    doc["valuation"] = {"date": "2026-09-30", "cashDate": "2026-03-31", "priceRowId": "share_price"}
+    for dry_run in (True, False):
+        text, err = _call("model_put", {"code": "2813", "doc": doc, "dry_run": dry_run})
+        assert not err, text
+        assert _body(text)["saved"] == (not dry_run)
+        assert [i["code"] for i in _body(text)["issues"]] == ["CASH_DATE_MISMATCH"]
+    text, err = _call("model_compute", {"code": "2813", "overrides": {"share_price": -50}})
+    assert not err and "NEGATIVE_PRICE" in text and "CASH_DATE_MISMATCH" in text
+    text, err = _call("model_patch", {"code": "2813", "revision": 1, "set": {"valuation": None}})
+    assert not err and _body(text)["issues"] == [] and _body(text)["revision"] == 2
+    assert "CASH_DATE_MISMATCH" in _call("model_compute", {"code": "2813", "revision": 1})[0]

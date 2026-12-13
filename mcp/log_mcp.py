@@ -2475,6 +2475,19 @@ def tool_model_guide(_args: dict[str, Any]) -> str:
     return model_tools.guide_text()
 
 
+def tool_model_snapshot(args: dict[str, Any]) -> str:
+    code = parse_code(args.get("code"))
+    cut = earnings_tools.as_of_param(args)
+    if not cut or not isinstance(args.get("as_of"), str):
+        raise ValueError("model_snapshot は as_of に情報の締切日時を指定する")
+    consolidated = args.get("consolidated", True)
+    if not isinstance(consolidated, bool):
+        raise ValueError("consolidated は true か false で書く")
+    params = {"statement": "BS", "periods": 1, "consolidated": "true" if consolidated else "false", **cut}
+    table = _earnings_get()(f"/api/stock/{code}/financials", params, earnings_tools.APP_TIMEOUT)
+    return model_tools.snapshot_text(table, cut["as_of"], consolidated)
+
+
 def tool_model_list(_args: dict[str, Any]) -> str:
     text = call_model_api("GET", None)
     payload = _model_json(text)
@@ -3759,6 +3772,19 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_monthly_set_publication,
     ),
+    "model_snapshot": (
+        "財務モデルの評価用に as_of 時点で読める直近 BS の主要科目を百万円で返す。決算期末・主書類・科目キーと出所を含む。保存しない。",
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "as_of": AS_OF_ARG,
+                "consolidated": {"type": "boolean", "description": "連結なら true（既定）、個別なら false"},
+            },
+            "required": ["code", "as_of"],
+        },
+        tool_model_snapshot,
+    ),
     "model_guide": (
         "財務モデルの書き方の手引きを返す。文書の形、数式、検証の規則と issue の code、作る手順、小さな完全な例。model_put の前に読む。",
         {"type": "object", "properties": {}},
@@ -3821,7 +3847,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_put,
     ),
     "model_patch": (
-        "最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、periods、sections、scenarios、kpiCards、charts、sensitivity のうち渡したキーを丸ごと置き換える（sensitivity は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。",
+        "最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、periods、sections、scenarios、kpiCards、charts、sensitivity、valuation のうち渡したキーを丸ごと置き換える（sensitivity と valuation は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。",
         {
             "type": "object",
             "properties": {
@@ -3899,11 +3925,11 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "財務モデル",
         (
-            "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読む。"
+            "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で直近の BS を確認する。"
             "model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。"
             "部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。"
         ),
-        ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
+        ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
     ),
     (
         "DB とファイル",

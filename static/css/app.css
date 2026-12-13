@@ -199,6 +199,7 @@
   #st-sub-model .fm-check { cursor:pointer; }
   #st-sub-model .fm-check:disabled { cursor:default; }
   #st-sub-model .fm-check.ok .v { color:var(--down); }
+  #st-sub-model .fm-check.warn { border-color:var(--warn); background:var(--now); }
   #st-sub-model .fm-check.ng { border-color:var(--up); }
   #st-sub-model .fm-check.ng .v { color:var(--up); }
   #st-sub-model .fm-issues { margin:0 0 12px; padding:8px 10px 8px 1.6em; border:1px solid var(--border); font-size:12px; line-height:1.6; max-height:40vh; overflow:auto; }

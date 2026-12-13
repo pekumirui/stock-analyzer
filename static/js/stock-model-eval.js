@@ -145,6 +145,46 @@ function modelEvalFold(op, args){
   return args.some(value => value !== 0) ? 1 : 0;
 }
 
+function modelValuationWarnings(v, values, forecast, report){
+  const warn = (code, message, row, period = null) => report("warning", code, message, row, period);
+  const flow = v.firstFlow;
+  if(flow){
+    const {rowId: row, periodId: period, fullYearRowId: full} = flow;
+    const actual = values[row][period];
+    if(actual === null){
+      warn("FLOW_MISSING", "初回 CF が空。対象期間と参照先を確認する", row, period);
+    }else if(full){
+      const annual = values[full][period], ytd = values[flow.ytdRowId];
+      if(annual === null || ytd === null){
+        warn("FLOW_MISSING", "通期 CF または累計実績が空。残期間を照合できない", row, period);
+      }else if(Math.abs(actual - (annual - ytd)) > MODEL_EVAL_DEFAULT_TOLERANCE){
+        warn("FLOW_MISMATCH", `初回 CF ${actual} が通期 ${annual} − 累計実績 ${ytd} と合わない（百万円）。定義と対象期間を確認する`, row, period);
+      }
+    }
+  }
+  const {terminalPvRowId: tv, priceRowId: price, cashRowId: cash} = v;
+  if(tv){
+    const pv = values[tv], ev = values[v.enterpriseValueRowId];
+    if(pv !== null && ev > 0 && pv > ev * 0.75){
+      const ratio = pv / ev * 1000;
+      const share = Number.isFinite(ratio) ? `約 ${Math.floor(ratio + 0.5) / 10}%` : "75% 超";
+      warn("HIGH_TERMINAL_SHARE", `継続価値の比率は ${share}（基準 75%）。最終期の持続性を確認する`, tv);
+    }
+  }
+  if(price && values[price] < 0){
+    warn("NEGATIVE_PRICE", `1株価値が ${values[price]} 円。純負債と下振れ前提を確認する`, price);
+  }
+  if(cash){
+    for(const period of forecast){
+      const balance = values[cash][period];
+      if(balance !== null && balance < 0){
+        warn("NEGATIVE_CASH", `${period} の現金が ${balance} 百万円。資金調達と希薄化を確認する`, cash, period);
+        break;
+      }
+    }
+  }
+}
+
 function modelEvaluate(doc, plan, overrides){
   const over = overrides || {};
   const periodIds = doc.periods.map(p => p.id);
@@ -162,7 +202,8 @@ function modelEvaluate(doc, plan, overrides){
   const number = value => Number.isFinite(value) ? value : null;
   const name = (rowId, periodId) => periodId === null ? rowId : `${rowId}@${periodId}`;
   const report = (level, code, message, rowId, periodId) => {
-    const issue = {level, code, message, rowId};
+    const issue = {level, code, message};
+    if(rowId !== null) issue.rowId = rowId;
     if(periodId !== null) issue.periodId = periodId;
     issues.push(issue);
   };
@@ -354,6 +395,10 @@ function modelEvaluate(doc, plan, overrides){
         report("error", "CHECK_FAILED", `${name(row.id, periodId)} のチェックが外れた。値 ${value} の絶対値が許容 ${tolerance} を超える`, row.id, periodId);
       }
     }
+  }
+  if(doc.valuation){
+    for(const args of plan.dateWarnings) report("warning", ...args);
+    modelValuationWarnings(doc.valuation, values, forecast, report);
   }
   return {values, issues};
 }
