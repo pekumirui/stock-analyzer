@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import calendar
 import hashlib
 import io
 import json
@@ -13,15 +14,15 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import httpx
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.utils import column_index_from_string, get_column_letter
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.jmtba import USER_AGENT, last_modified
-from app.market.briefing_visible import choose, tanshin_times
+from app.market.briefing_visible import tanshin_times
 from app.models import CompanyExcelUrl, CompanyExcelVersion
-from app.point_in_time import JST, SQL_STAMP
+from app.point_in_time import END_OF_DAY, JST, SQL_STAMP, readable_on
 
 RETRY_BACKOFF_SEC = (5, 15, 45)
 FETCH_SLEEP_SEC = 1.0
@@ -34,6 +35,11 @@ MAX_TEXT = 80
 MAX_HEADER_ROWS = 10
 RECHECK_PENDING = timedelta(hours=20)
 RECHECK = timedelta(days=6)
+OLE_MAGIC = b"\xd0\xcf\x11\xe0"
+TEXT_DATE_RE = re.compile(r"(20\d{2})\s*[./年]\s*(\d{1,2})\s*[./月]\s*(\d{1,2})(?!\d)(?![日\s]*(?:現在|時点|末))")
+URL_MONTH_RE = re.compile(r"/(20\d{2})[/-](0[1-9]|1[0-2])/")
+NAME_DATE_RE = re.compile(r"(?<!\d)(?:20)?(\d{2})(\d{2})(\d{2})(?!\d)")
+BAD_TITLE_RE = re.compile(r"[\[\]:*?/\\]")
 
 
 class CompanyExcelError(RuntimeError):
@@ -111,18 +117,90 @@ class _Anchors(HTMLParser):
             self._open = None
 
 
-def links(index_html: str, base_url: str, issuer: Issuer) -> list[str]:
+def links(index_html: str, base_url: str, issuer: Issuer) -> dict[str, str]:
     parser = _Anchors()
     parser.feed(index_html)
-    out = set()
+    out: dict[str, str] = {}
     for href, parts in parser.found:
         url, label = urljoin(base_url, href), SPACE_RE.sub(" ", "".join(parts)).strip()
         if issuer.link_re is not None and not issuer.link_re.search(url):
             continue
         if issuer.text_re is not None and not issuer.text_re.search(label):
             continue
-        out.add(url)
-    return sorted(out)
+        if len(label) >= len(out.get(url, "")):
+            out[url] = label
+    return dict(sorted(out.items()))
+
+
+def _name_dates(url: str) -> list[date]:
+    name = Path(urlparse(url).path).name
+    out = []
+    for m in NAME_DATE_RE.finditer(name):
+        try:
+            out.append(date(2000 + int(m[1]), int(m[2]), int(m[3])))
+        except ValueError:
+            continue
+    return out
+
+
+def posted_by(url: str, text: str) -> tuple[datetime, str] | None:
+    uppers: list[tuple[datetime, str]] = []
+    lowers: list[date] = _name_dates(url)
+    for m in TEXT_DATE_RE.finditer(text or ""):
+        try:
+            uppers.append((datetime.combine(date(int(m[1]), int(m[2]), int(m[3])), END_OF_DAY), "text"))
+        except ValueError:
+            continue
+    for m in URL_MONTH_RE.finditer(urlparse(url).path):
+        year, month = int(m[1]), int(m[2])
+        lowers.append(date(year, month, 1))
+        uppers.append((datetime.combine(date(year, month, calendar.monthrange(year, month)[1]), END_OF_DAY), "url"))
+    floor = max(lowers, default=date.min)
+    fits = [u for u in uppers if u[0].date() >= floor]
+    return min(fits) if fits else None
+
+
+def visible(published: str | None, first_seen_at: datetime, url: str, text: str) -> tuple[datetime, str]:
+    if published:
+        return readable_on(published), "file"
+    bound = posted_by(url, text)
+    if bound is not None and bound[0] < first_seen_at:
+        return bound
+    return first_seen_at, "seen"
+
+
+def as_xlsx(data: bytes) -> bytes:
+    import xlrd
+
+    try:
+        book = xlrd.open_workbook(file_contents=data)
+    except Exception as exc:
+        raise CompanyExcelError(f".xls として読めない: {type(exc).__name__}: {exc}") from exc
+    wb = Workbook()
+    wb.remove(wb.active)
+    used: set[str] = set()
+    for sh in book.sheets():
+        title = BAD_TITLE_RE.sub("_", sh.name)[:31] or "Sheet"
+        while title in used:
+            title = title[:28] + f"_{len(used)}"
+        used.add(title)
+        ws = wb.create_sheet(title)
+        for r in range(sh.nrows):
+            for c in range(sh.ncols):
+                cell = sh.cell(r, c)
+                if cell.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+                    continue
+                value = cell.value
+                if cell.ctype == xlrd.XL_CELL_DATE:
+                    value = xlrd.xldate_as_datetime(value, book.datemode)
+                elif cell.ctype == xlrd.XL_CELL_BOOLEAN:
+                    value = bool(value)
+                elif cell.ctype == xlrd.XL_CELL_ERROR:
+                    continue
+                ws.cell(r + 1, c + 1, value)
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
 
 
 def _open(source: bytes | Path):
@@ -149,10 +227,6 @@ def sheet_infos(source: bytes | Path) -> list[SheetInfo]:
     if not any(s.rows for s in out):
         raise CompanyExcelError("値の入ったシートが無い")
     return out
-
-
-def visible(published: str | None, first_seen_at: datetime, tanshin: Iterable[datetime]) -> tuple[datetime, str]:
-    return choose(published or first_seen_at.strftime(SQL_STAMP), first_seen_at, tanshin)
 
 
 class CompanyExcelClient:
@@ -199,6 +273,14 @@ class CompanyExcelClient:
         raise CompanyExcelError(f"リトライ上限に達した: {url}")
 
 
+def _store(folder: Path, name: str, data: bytes) -> None:
+    path = folder / name
+    if not path.exists():
+        part = path.with_name(path.name + ".part")
+        part.write_bytes(data)
+        part.replace(path)
+
+
 def _archive(root: Path, code: str, url: str, data: bytes, sha: str, now: datetime) -> str:
     folder = root / code
     folder.mkdir(parents=True, exist_ok=True)
@@ -206,16 +288,15 @@ def _archive(root: Path, code: str, url: str, data: bytes, sha: str, now: dateti
     name = f"{now:%Y%m%d}_{base}"
     if (folder / name).exists() and hashlib.sha256((folder / name).read_bytes()).hexdigest() != sha:
         name = f"{now:%Y%m%d}_{sha[:8]}_{base}"
-    path = folder / name
-    if not path.exists():
-        part = path.with_name(path.name + ".part")
-        part.write_bytes(data)
-        part.replace(path)
-    return name
+    _store(folder, name, data)
+    if data[:4] != OLE_MAGIC:
+        return name
+    _store(folder, name + ".xlsx", as_xlsx(data))
+    return name + ".xlsx"
 
 
-def _fetch(db: Session, client: CompanyExcelClient, issuer: Issuer, url: str, seen: CompanyExcelUrl | None,
-           archive_root: Path, now: datetime) -> str:
+def _fetch(db: Session, client: CompanyExcelClient, issuer: Issuer, url: str, text: str,
+           seen: CompanyExcelUrl | None, archive_root: Path, now: datetime) -> str:
     data, uploaded_at = client.file(url)
     sha = hashlib.sha256(data).hexdigest()
     known = db.execute(
@@ -224,9 +305,9 @@ def _fetch(db: Session, client: CompanyExcelClient, issuer: Issuer, url: str, se
     outcome = "same"
     if known is None:
         file_name = _archive(archive_root, issuer.code, url, data, sha, now)
-        infos = sheet_infos(data)
+        infos = sheet_infos(archive_root / issuer.code / file_name)
         published = issuer.published.get(url)
-        at, rule = visible(published, now, tanshin_times(db, issuer.code))
+        at, rule = visible(published, now, url, text)
         db.add(CompanyExcelVersion(
             code=issuer.code, source_url=url, file_name=file_name, sha256=sha, first_seen_at=now,
             uploaded_at=uploaded_at, published=published, visible_at=at, visible_rule=rule,
@@ -235,9 +316,9 @@ def _fetch(db: Session, client: CompanyExcelClient, issuer: Issuer, url: str, se
         print(f"  company_excel {issuer.code} {file_name} 新しい版 シート {len(infos)} 枚 "
               f"visible_at={at:%Y-%m-%d %H:%M:%S}（{rule}）")
     if seen is None:
-        db.add(CompanyExcelUrl(code=issuer.code, url=url, first_seen_at=now, checked_at=now, sha256=sha))
+        db.add(CompanyExcelUrl(code=issuer.code, url=url, first_seen_at=now, checked_at=now, sha256=sha, link_text=text))
     else:
-        seen.checked_at, seen.sha256 = now, sha
+        seen.checked_at, seen.sha256, seen.link_text = now, sha, text
     db.commit()
     return outcome
 
@@ -257,14 +338,14 @@ def ingest_issuer(db: Session, client: CompanyExcelClient, issuer: Issuer, archi
         select(CompanyExcelUrl).where(CompanyExcelUrl.code == issuer.code)
     ).scalars()}
     failed: list[str] = []
-    for url in urls:
+    for url, label in urls.items():
         row = seen.get(url)
         if row is not None and now - row.checked_at < recheck:
             counts["fresh"] += 1
             continue
         try:
             client.pause()
-            counts[_fetch(db, client, issuer, url, row, archive_root, now)] += 1
+            counts[_fetch(db, client, issuer, url, label, row, archive_root, now)] += 1
         except (CompanyExcelError, httpx.HTTPError, OSError) as exc:
             db.rollback()
             print(f"  company_excel {issuer.code} {url} 失敗: {exc}")
@@ -278,9 +359,9 @@ def pending(db: Session, issuers: Iterable[Issuer], now: datetime, days: int) ->
 
 
 def ingest(db: Session, client: CompanyExcelClient, issuers: Iterable[Issuer], archive_root: Path,
-           *, only: str | None = None, pending_days: int | None = None, now: datetime | None = None) -> list[str]:
+           *, pending_days: int | None = None, now: datetime | None = None) -> list[str]:
     now = (now or datetime.now(JST).replace(tzinfo=None)).replace(microsecond=0)
-    issuers = [i for i in issuers if not only or i.code == code5(only)]
+    issuers = list(issuers)
     recheck = RECHECK
     if pending_days is not None:
         issuers = pending(db, issuers, now, pending_days)
@@ -291,6 +372,45 @@ def ingest(db: Session, client: CompanyExcelClient, issuers: Iterable[Issuer], a
     for issuer in issuers:
         failed += ingest_issuer(db, client, issuer, archive_root, now, recheck, counts)
     print("company_excel done " + " ".join(f"{k}={v}" for k, v in counts.items()) + f" failed={len(failed)}")
+    return failed
+
+
+def revisit_visible(db: Session, client: CompanyExcelClient, issuers: Iterable[Issuer], *, apply: bool) -> list[str]:
+    counts = {"versions": 0, "earlier": 0, "kept": 0, "unlisted": 0}
+    failed: list[str] = []
+    for issuer in issuers:
+        try:
+            texts = links(client.page(issuer.index_url), issuer.index_url, issuer)
+        except (CompanyExcelError, httpx.HTTPError) as exc:
+            print(f"  company_excel {issuer.code} 一覧の取得に失敗: {exc}")
+            failed.append(issuer.index_url)
+            continue
+        client.pause()
+        for row in db.execute(select(CompanyExcelUrl).where(CompanyExcelUrl.code == issuer.code)).scalars():
+            if row.url in texts:
+                row.link_text = texts[row.url]
+        rows = db.execute(select(CompanyExcelVersion).where(
+            CompanyExcelVersion.code == issuer.code, CompanyExcelVersion.visible_rule == "seen",
+        )).scalars().all()
+        for v in rows:
+            counts["versions"] += 1
+            if v.source_url not in texts:
+                counts["unlisted"] += 1
+            at, rule = visible(None, v.first_seen_at, v.source_url, texts.get(v.source_url, ""))
+            if rule == "seen":
+                counts["kept"] += 1
+                continue
+            counts["earlier"] += 1
+            print(f"  company_excel {issuer.code} {v.file_name} visible_at {v.visible_at:%Y-%m-%d %H:%M} → "
+                  f"{at:%Y-%m-%d %H:%M}（{rule}）")
+            if apply:
+                v.visible_at, v.visible_rule = at, rule
+        if apply:
+            db.commit()
+        else:
+            db.rollback()
+    print("company_excel revisit " + ("apply " if apply else "dry-run ")
+          + " ".join(f"{k}={v}" for k, v in counts.items()) + f" failed={len(failed)}")
     return failed
 
 

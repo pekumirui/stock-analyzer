@@ -201,22 +201,36 @@ def test_parse_span_rejects_bad_ranges(raw, letters):
         m.parse_span(raw, letters=letters)
 
 
-TANSHIN = datetime(2026, 12, 10, 15, 30)
+SEEN = datetime(2026, 12, 12, 16, 40)
+PLAIN = "https://example.co.jp/ir/files/factbook.xlsx"
 
 
 @pytest.mark.parametrize(
-    ("published", "first_seen", "want", "rule"),
+    ("published", "url", "text", "want", "rule"),
     [
-        (None, datetime(2026, 12, 10, 16, 40), datetime(2026, 12, 10, 16, 40), "seen"),
-        (None, datetime(2027, 3, 1, 16, 40), datetime(2027, 3, 1, 16, 40), "seen"),
-        ("2026-12-10", datetime(2027, 3, 1, 16, 40), datetime(2026, 12, 10, 23, 59, 59), "file"),
-        ("2026-12-10 15:30", datetime(2027, 3, 1, 16, 40), datetime(2026, 12, 10, 15, 30), "file"),
-        ("2026-12-10 09:00", datetime(2027, 3, 1, 16, 40), TANSHIN, "tanshin"),
-        ("2026-12-10 09:00", datetime(2026, 12, 12, 16, 40), datetime(2026, 12, 12, 16, 40), "seen"),
+        (None, PLAIN, "ファクトブック", SEEN, "seen"),
+        (None, PLAIN, "2026.10.30 ファクトブック", datetime(2026, 10, 30, 23, 59, 59), "text"),
+        (None, PLAIN, "2026年07月15日 財務データ編", datetime(2026, 7, 15, 23, 59, 59), "text"),
+        (None, PLAIN, "2026/7/1 更新", datetime(2026, 7, 1, 23, 59, 59), "text"),
+        (None, "https://example.co.jp/uploads/2026/09/book.xlsx", "", datetime(2026, 9, 30, 23, 59, 59), "url"),
+        (None, "https://example.co.jp/files/2026-02/book.xlsx", "", datetime(2026, 2, 28, 23, 59, 59), "url"),
+        (None, "https://example.co.jp/uploads/2026/11/book.xlsx", "2026.11.12 Data", datetime(2026, 11, 12, 23, 59, 59), "text"),
+        (None, "https://example.co.jp/uploads/2026/12/book.xlsx", "", SEEN, "seen"),
+        (None, PLAIN, "2026年9月30日現在", SEEN, "seen"),
+        (None, PLAIN, "2026.13.40", SEEN, "seen"),
+        (None, PLAIN, "2027.01.05 次の版", SEEN, "seen"),
+        (None, "https://example.co.jp/ir/230511_dg_datasheet.xlsx", "2023.02.10 データシート", SEEN, "seen"),
+        (None, "https://example.co.jp/ir/20230511_datasheet.xlsx", "2023.05.11 データシート", datetime(2023, 5, 11, 23, 59, 59), "text"),
+        (None, "https://example.co.jp/uploads/2026/09/book.xlsx", "2026.08.20 Data", datetime(2026, 9, 30, 23, 59, 59), "url"),
+        ("2026-12-10", PLAIN, "2026.10.30", datetime(2026, 12, 10, 23, 59, 59), "file"),
+        ("2026-12-10 15:30", PLAIN, "", datetime(2026, 12, 10, 15, 30), "file"),
     ],
+    ids=["no_date", "text_dot", "text_kanji", "text_slash", "url_month", "url_dash", "text_beats_url",
+         "url_after_seen", "as_of_is_not_posting", "bad_date", "text_after_seen", "text_before_name_date",
+         "text_on_name_date", "text_before_upload_month", "published_day", "published_time"],
 )
-def test_visible_never_earlier_than_the_evidence(published, first_seen, want, rule):
-    assert m.visible(published, first_seen, [TANSHIN]) == (want, rule)
+def test_visible_uses_only_posting_dates_and_never_passes_the_ingest_time(published, url, text, want, rule):
+    assert m.visible(published, SEEN, url, text) == (want, rule)
 
 
 def test_ingest_saves_a_version_per_content_and_keeps_the_file(share):
@@ -236,17 +250,60 @@ def test_ingest_saves_a_version_per_content_and_keeps_the_file(share):
     assert sorted(p.name for p in (share / "215A0").iterdir()) == [r.file_name for r in rows]
 
 
-def test_ingest_uses_published_and_the_tanshin_for_a_backfilled_file(share):
+def test_ingest_dates_a_version_from_the_link_text_and_keeps_it(share):
+    site = Site({URL_Q2: book()}, index=f'<a href="{URL_Q2}">2026.12.10 <b>Data set</b></a>')
+    assert run(site, share, datetime(2026, 12, 12, 16, 40)) == []
     db = SessionLocal()
-    db.add(TanshinCover(disclosure_no="d1", code="215A0", disclosed_at=datetime(2026, 9, 10, 15, 30), source="tdnet_pdf",
-                        checked_at=datetime(2026, 9, 10, 15, 31)))
-    db.commit()
+    row = db.execute(select(CompanyExcelVersion)).scalar_one()
+    url = db.execute(select(CompanyExcelUrl)).scalar_one()
     db.close()
-    assert run(Site({URL_Q1: book()}), share, datetime(2026, 12, 12, 16, 40), published={URL_Q1: "2026-09-10 09:00"}) == []
+    assert (row.visible_at, row.visible_rule) == (datetime(2026, 12, 10, 23, 59, 59), "text")
+    assert url.link_text == "2026.12.10 Data set"
+
+
+def test_ingest_converts_an_old_xls_and_keeps_both_files(share):
+    old = (ROOT / "tests" / "monthly" / "testdata" / "1878_history_1.xls").read_bytes()
+    url = "https://example.co.jp/ir/data/history.xls"
+    site = Site({url: old})
+    assert run(site, share, datetime(2026, 12, 12, 16, 40), link_re=re.compile(r"\.xls$")) == []
     db = SessionLocal()
     row = db.execute(select(CompanyExcelVersion)).scalar_one()
     db.close()
-    assert (row.published, row.visible_at, row.visible_rule) == ("2026-09-10 09:00", datetime(2026, 9, 10, 15, 30), "tanshin")
+    assert row.file_name == "20261212_history.xls.xlsx"
+    assert sorted(p.name for p in (share / "215A0").iterdir()) == ["20261212_history.xls", "20261212_history.xls.xlsx"]
+    out = call({"code": "215A", "sheet": "Sheet1", "rows": "3"}).splitlines()[-1]
+    assert out.startswith("3\t月\t新規受注高\tキャンセル額")
+
+
+def test_revisit_moves_only_seen_versions_to_their_posting_date(share):
+    site = Site({URL_Q2: book()}, index=f'<a href="{URL_Q2}">Data set</a>')
+    run(site, share, datetime(2026, 12, 12, 16, 40))
+    site.index = f'<a href="{URL_Q2}">2026.12.10 Data set</a>'
+
+    def revisit(apply: bool) -> list[str]:
+        db = SessionLocal()
+        try:
+            with m.CompanyExcelClient(transport=httpx.MockTransport(site), sleep=lambda s: None) as client:
+                return m.revisit_visible(db, client, [issuer()], apply=apply)
+        finally:
+            db.close()
+
+    def state() -> tuple:
+        db = SessionLocal()
+        try:
+            v = db.execute(select(CompanyExcelVersion)).scalar_one()
+            u = db.execute(select(CompanyExcelUrl)).scalar_one()
+            return v.visible_at, v.visible_rule, u.link_text
+        finally:
+            db.close()
+
+    assert revisit(False) == []
+    assert state() == (datetime(2026, 12, 12, 16, 40), "seen", "Data set")
+    assert revisit(True) == []
+    assert state() == (datetime(2026, 12, 10, 23, 59, 59), "text", "2026.12.10 Data set")
+    site.index = f'<a href="{URL_Q2}">2026.12.01 Data set</a>'
+    assert revisit(True) == []
+    assert state()[:2] == (datetime(2026, 12, 10, 23, 59, 59), "text")
 
 
 @pytest.mark.parametrize(
@@ -254,9 +311,10 @@ def test_ingest_uses_published_and_the_tanshin_for_a_backfilled_file(share):
     [
         (Site({URL_Q2: book()}, index='<a href="/a.pdf">'), [INDEX]),
         (Site({URL_Q2: b"old .xls bytes"}), [URL_Q2]),
+        (Site({URL_Q2: b"\xd0\xcf\x11\xe0broken"}), [URL_Q2]),
         (Site({}, index=f'<a href="{URL_Q2}">'), [URL_Q2]),
     ],
-    ids=["no_link", "not_xlsx", "http_404"],
+    ids=["no_link", "not_xlsx", "broken_xls", "http_404"],
 )
 def test_ingest_fails_without_writing(site, failed, share, capsys):
     assert run(site, share, datetime(2026, 12, 10, 16, 40)) == failed
