@@ -55,6 +55,7 @@ _META_REFRESH = re.compile(
     re.I,
 )
 MAX_REFRESH = 2
+MAX_FOLLOW = 4
 MIN_FREE_BYTES = 25 * 1024 * 1024 * 1024
 RECHECK = timedelta(hours=20)
 FOUND_SLACK = timedelta(days=2)
@@ -97,6 +98,7 @@ class Issuer:
     pdf_url_re: str = ""
     path_title_re: str = ""
     path_title: str = ""
+    follow_re: str = ""
 
 
 @dataclass(frozen=True)
@@ -230,6 +232,23 @@ def parse_deck_links(
         seen.add(doc_id)
         out.append(DeckLink(url=url, title=title, document_id=doc_id))
     return out
+
+
+def follow_links(html: str, base_url: str, follow_re: str) -> list[str]:
+    parser = _LinkParser()
+    parser.feed(html or "")
+    parser.close()
+    host = urlparse(base_url).netloc
+    out: list[str] = []
+    for href, label, _heading, _before in parser.links:
+        url = urljoin(base_url, (href or "").strip()).split("#", 1)[0]
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or parsed.netloc != host or _PDF_RE.search(parsed.path):
+            continue
+        if url == base_url or url in out or not re.search(follow_re, clean_link_text(label)):
+            continue
+        out.append(url)
+    return out[:MAX_FOLLOW]
 
 
 def is_eir_feed(url: str) -> bool:
@@ -495,6 +514,7 @@ def load_registry(path: Path) -> list[Issuer]:
         pdf_url_re = str(item.get("pdf_url_re") or "")
         path_title_re = str(item.get("path_title_re") or "")
         path_title = str(item.get("path_title") or "")
+        follow_re = str(item.get("follow_re") or "")
         if bool(path_title_re) != bool(path_title):
             raise ValueError(f"{path}: {code} path_title_re and path_title go together")
         if url_host and not re.fullmatch(r"[a-z0-9.-]+", url_host):
@@ -509,16 +529,20 @@ def load_registry(path: Path) -> list[Issuer]:
         if code in seen:
             raise ValueError(f"{path}: duplicate code {code}")
         for key, pattern in (("link_re", link_re), ("require_re", require_re), ("eir_press_re", press_re),
-                             ("pdf_url_re", pdf_url_re), ("path_title_re", path_title_re)):
+                             ("pdf_url_re", pdf_url_re), ("path_title_re", path_title_re),
+                             ("follow_re", follow_re)):
             try:
                 re.compile(pattern)
             except re.error as exc:
                 raise ValueError(f"{path}: {code} bad {key}: {exc}") from None
+        if follow_re and any(is_eir_feed(u) or _IRPOCKET.fullmatch(u) or _XJ_FEED.fullmatch(u) or u == _SOFTBANK
+                             for u in index_urls):
+            raise ValueError(f"{path}: {code} follow_re needs an HTML index_url")
         seen.add(code)
         out.append(Issuer(code=code, name=name, index_urls=index_urls, link_re=link_re,
                           ignore_cover=ignore_cover, require_re=require_re, eir_url_host=url_host,
                           eir_press_re=press_re, pdf_url_re=pdf_url_re,
-                          path_title_re=path_title_re, path_title=path_title))
+                          path_title_re=path_title_re, path_title=path_title, follow_re=follow_re))
     return out
 
 
@@ -737,9 +761,14 @@ def fetch_issuer(
             found = softbank_links(fetch_index(page_url, get_page)[0], get, code5)
         else:
             html, index_url = fetch_index(page_url, get_page)
-            found = parse_deck_links(html, index_url, code5, issuer.link_re, issuer.require_re,
-                                     pdf_url_re=issuer.pdf_url_re, path_title_re=issuer.path_title_re,
-                                     path_title=issuer.path_title)
+            pages = [(html, index_url)]
+            for detail in follow_links(html, index_url, issuer.follow_re) if issuer.follow_re else []:
+                time.sleep(SLEEP_SEC)
+                pages.append(fetch_index(detail, get_page))
+            found = [link for body, url in pages
+                     for link in parse_deck_links(body, url, code5, issuer.link_re, issuer.require_re,
+                                                  pdf_url_re=issuer.pdf_url_re, path_title_re=issuer.path_title_re,
+                                                  path_title=issuer.path_title)]
         for link in found:
             if link.document_id not in listed:
                 listed.add(link.document_id)
