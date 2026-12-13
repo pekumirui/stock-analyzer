@@ -19,6 +19,10 @@ erDiagram
   briefing_irbank_scans {
     String code PK, FK
   }
+  company_excel_urls {
+    String code PK, FK
+    String url PK
+  }
   company_excel_versions {
     Integer id PK
     String code FK
@@ -112,6 +116,7 @@ erDiagram
   stocks |o..o{ statements : code
   stocks ||..o{ briefing_documents : code
   stocks ||..o{ briefing_irbank_scans : code
+  stocks ||..o{ company_excel_urls : code
   stocks ||..o{ company_excel_versions : code
   stocks ||..o{ daily_prices : code
   stocks ||..o{ earnings_date_pubs : code
@@ -169,6 +174,20 @@ IR BANK の開示一覧を読み終えた銘柄
 | `reindexed` | INTEGER |  |  |  |  | PDF は既にあり索引だけ足した |
 | `missing` | INTEGER |  |  |  |  | PDF が 404 |
 | `failed` | INTEGER |  |  |  |  |  |
+
+### company_excel_urls
+
+company_excel が取ったことのある URL。取り直す間隔を決めるのに使う
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#company_excel_urls)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  | 普通株の 5 桁 |
+| `url` | VARCHAR |  | PK |  |  |  |
+| `first_seen_at` | DATETIME（`JstDateTime`） |  |  |  |  | この URL を初めて取った時刻 |
+| `checked_at` | DATETIME（`JstDateTime`） |  |  |  |  | 最後に取って中身を確かめた時刻 |
+| `sha256` | VARCHAR(64) |  |  |  |  | 最後に取った中身 |
 
 ### company_excel_versions
 

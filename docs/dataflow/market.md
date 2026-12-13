@@ -23,51 +23,53 @@ flowchart LR
   n8["market/tanshin_covers.py"]:::job
   n9["market/tdnet_briefing_r2.py"]:::job
   n10[("briefing_documents")]:::tbl
-  n11[("company_excel_versions")]:::tbl
-  n12[("daily_prices")]:::tbl
-  n13[("earnings_date_fetches")]:::tbl
-  n14[("earnings_date_pubs")]:::tbl
-  n15[("earnings_events")]:::tbl
-  n16[("homepages")]:::tbl
-  n17[("indicators")]:::tbl
-  n18[("pts_snapshots")]:::tbl
-  n19[("statements")]:::tbl
-  n20[("stocks")]:::tbl
-  n21[("tanshin_covers")]:::tbl
-  n22[("tdnet_pdf_documents")]:::ext
-  n23[("topix")]:::tbl
-  n24[("xbrl_documents")]:::ext
-  n25[("xbrl_elements")]:::ext
-  n26[("xbrl_facts")]:::ext
-  n27[("xbrl_filings")]:::ext
+  n11[("company_excel_urls")]:::tbl
+  n12[("company_excel_versions")]:::tbl
+  n13[("daily_prices")]:::tbl
+  n14[("earnings_date_fetches")]:::tbl
+  n15[("earnings_date_pubs")]:::tbl
+  n16[("earnings_events")]:::tbl
+  n17[("homepages")]:::tbl
+  n18[("indicators")]:::tbl
+  n19[("pts_snapshots")]:::tbl
+  n20[("statements")]:::tbl
+  n21[("stocks")]:::tbl
+  n22[("tanshin_covers")]:::tbl
+  n23[("tdnet_pdf_documents")]:::ext
+  n24[("topix")]:::tbl
+  n25[("xbrl_documents")]:::ext
+  n26[("xbrl_elements")]:::ext
+  n27[("xbrl_facts")]:::ext
+  n28[("xbrl_filings")]:::ext
   n0 -.- n10
   n1 --> n10
-  n2 -.- n19
+  n2 -.- n20
   n3 --> n11
-  n3 -.- n15
-  n3 -.- n21
+  n3 --> n12
+  n3 -.- n16
+  n3 -.- n22
   n4 --> n10
-  n4 -.- n15
-  n4 -.- n21
-  n5 --> n16
-  n5 -.- n19
-  n5 -.- n22
-  n5 -.- n25
+  n4 -.- n16
+  n4 -.- n22
+  n5 --> n17
+  n5 -.- n20
+  n5 -.- n23
   n5 -.- n26
   n5 -.- n27
-  n6 --> n18
-  n7 --> n12
+  n5 -.- n28
+  n6 --> n19
   n7 --> n13
   n7 --> n14
   n7 --> n15
-  n7 --> n17
-  n7 --> n19
+  n7 --> n16
+  n7 --> n18
   n7 --> n20
-  n7 --> n23
-  n8 --> n21
-  n8 -.- n22
-  n8 -.- n24
-  n8 -.- n27
+  n7 --> n21
+  n7 --> n24
+  n8 --> n22
+  n8 -.- n23
+  n8 -.- n25
+  n8 -.- n28
   n9 --> n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -80,7 +82,7 @@ flowchart LR
 | `jobs/market/briefing_index.py` |  | `briefing_documents` |
 | `jobs/market/briefing_offsite.py` | `briefing_documents` |  |
 | `jobs/market/check_demo.py` |  | `statements`, `stocks` |
-| `jobs/market/company_excel.py` | `company_excel_versions` | `earnings_events`, `tanshin_covers` |
+| `jobs/market/company_excel.py` | `company_excel_urls`, `company_excel_versions` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepage_briefing.py` | `briefing_documents` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepages.py` | `homepages` | `statements`, `tdnet_pdf_documents`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/market/pts_snapshot.py` | `pts_snapshots` |  |
@@ -201,6 +203,11 @@ flowchart LR
 
 - 書き込み: `jobs/market/briefing_offsite.py`, `jobs/market/homepage_briefing.py`, `jobs/market/tdnet_briefing_r2.py`
 - 読み取りだけ: `jobs/market/briefing_index.py`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/decks/{key}`, `GET /api/stock/{code}/decks/{key}/pages/{page}`, `GET /api/stock/{code}/decks/{key}/pages/{page}/image`, `GET /api/stock/{code}/decks/{key}/pdf`
+
+### company_excel_urls
+
+- 書き込み: `jobs/market/company_excel.py`
+- 読み取りだけ: （観測なし）
 
 ### company_excel_versions
 

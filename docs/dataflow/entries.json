@@ -305,6 +305,7 @@
    "kind": "job",
    "domain": "market",
    "rw": {
+    "company_excel_urls": "W",
     "company_excel_versions": "W",
     "earnings_events": "R",
     "tanshin_covers": "R"

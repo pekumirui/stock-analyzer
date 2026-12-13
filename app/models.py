@@ -965,6 +965,16 @@ class CompanyExcelVersion(Base):
     visible_rule = Column(_one_of(COMPANY_EXCEL_RULE), nullable=False)
 
 
+class CompanyExcelUrl(Base):
+    __tablename__ = "company_excel_urls"
+    __table_args__ = ({"comment": "company_excel が取ったことのある URL。取り直す間隔を決めるのに使う"},)
+    code = Column(String(5), primary_key=True, info={"ref": "stocks.code"}, comment="普通株の 5 桁")
+    url = Column(String, primary_key=True)
+    first_seen_at = Column(JstDateTime, nullable=False, comment="この URL を初めて取った時刻")
+    checked_at = Column(JstDateTime, nullable=False, comment="最後に取って中身を確かめた時刻")
+    sha256 = Column(String(64), nullable=False, comment="最後に取った中身")
+
+
 class FredObservation(Base):
     __tablename__ = "fred_observations"
     series_id = Column(String, primary_key=True, info={"ref": "fred_series.series_id"})

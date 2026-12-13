@@ -224,6 +224,73 @@
    ]
   },
   {
+   "name": "company_excel_urls",
+   "type": "table",
+   "comment": "company_excel が取ったことのある URL。取り直す間隔を決めるのに使う\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "普通株の 5 桁\n→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "url",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "first_seen_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "この URL を初めて取った時刻\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "checked_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "最後に取って中身を確かめた時刻\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "sha256",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null,
+     "comment": "最後に取った中身"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_company_excel_urls",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, url)",
+     "table": "company_excel_urls",
+     "columns": [
+      "code",
+      "url"
+     ]
+    },
+    {
+     "name": "ref_company_excel_urls_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "company_excel_urls",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "company_excel_versions",
    "type": "table",
    "comment": "会社が IR ページに置く Excel（Dataset・ファクトブックなど）の版。中身（sha256）が変わるたびに 1 行。セルは持たず、原本を読む\n機能: 株価・決算",
@@ -7468,6 +7535,18 @@
   },
   {
    "table": "briefing_irbank_scans",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "company_excel_urls",
    "columns": [
     "code"
    ],
