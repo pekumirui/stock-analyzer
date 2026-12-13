@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from app.api.model import MAX_DOC_BYTES
-from app.fin_model import check_model, issues
+from app.fin_model import Facts, check_model, issues
 from app.fin_model.document import MAX_FORMULA_CHARS, MAX_PERIODS, MAX_ROWS, Document, Meta, Row
 from app.fin_model.formula import FUNCTIONS, MAX_DEPTH, MAX_NESTING, MAX_ROUND_DIGITS
 from tests.fin_model.sample_model import tiny_doc
@@ -47,7 +47,7 @@ def test_手引きの上限はエンジンの定数と同じ():
 
 
 def test_手引きの例は_issue_無しで_check_model_を通る():
-    result = check_model(_example())
+    result = check_model(_example(), Facts())
     assert result.saveable
     assert [issue.to_dict() for issue in result.issues] == []
     values = result.computed
@@ -56,7 +56,7 @@ def test_手引きの例は_issue_無しで_check_model_を通る():
 
 
 def _guide_rows(*rows: dict) -> dict:
-    result = check_model(tiny_doc(list(rows)))
+    result = check_model(tiny_doc(list(rows)), Facts())
     assert result.saveable, [issue.message for issue in result.issues]
     return result.computed
 
@@ -91,7 +91,7 @@ def test_手引きのとおり_values_の_null_は数式を止めず_値を書�
 
 
 def test_meta_は関数で読み裸の名前では読めない():
-    result = check_model(tiny_doc([{"id": "x", "isScalar": True, "formula": "currentPrice * 2"}]))
+    result = check_model(tiny_doc([{"id": "x", "isScalar": True, "formula": "currentPrice * 2"}]), Facts())
     assert [(issue.code, issue.row_id) for issue in result.issues] == [("UNKNOWN_ROW", "x")]
     result = _guide_rows({"id": "x", "isScalar": True, "formula": 'meta("currentPrice") * 2'})
     assert result["x"] == tiny_doc([])["meta"]["currentPrice"] * 2

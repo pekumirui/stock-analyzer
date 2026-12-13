@@ -36,7 +36,7 @@
 
 ### model_snapshot
 
-締切までに読める直近 1 期の BS を JSON で返す。`latestBsDate` は残高の日付。`period` に主書類・公表日時・連結区分、`rows` に主要科目ごとの名称・金額（百万円、丸めなし）・出所・要素名がある。簡略表示では現金などが省かれる場合がある。キーなし又は null は 0 に置き換えず、同じ締切・連結区分の `financial_statements` の `detail: "full"`（千円）で対象期の明細を確認する。採用した金額の行に出典を残す。新しい版を作るときに再取得する。
+締切までに読める直近 1 期の BS を JSON で返す。`latestBsDate` は残高の日付（文書には写さなくてよい。保存・計算のたびにサーバーが調べる。「期中の評価」）。`period` に主書類・公表日時・連結区分、`rows` に主要科目ごとの名称・金額（百万円、丸めなし）・出所・要素名がある。簡略表示では現金などが省かれる場合がある。キーなし又は null は 0 に置き換えず、同じ締切・連結区分の `financial_statements` の `detail: "full"`（千円）で対象期の明細を確認する。採用した金額の行に出典を残す。新しい版を作るときに再取得する。
 
 | 引数 | 型 | 省略 | 意味 |
 |---|---|---|---|
@@ -198,7 +198,7 @@
 
 ```
 "valuation": {
-  "date": "2026-09-30", "cashDate": "2026-09-30", "latestBsDate": "2026-09-30",
+  "date": "2026-09-30", "cashDate": "2026-09-30",
   "firstFlow": {"rowId": "remaining_fcf", "periodId": "FY27E", "startDate": "2026-10-01",
                 "fullYearRowId": "annual_fcf", "ytdRowId": "h1_fcf"},
   "priceRowId": "share_price", "cashRowId": "cash",
@@ -206,7 +206,8 @@
 }
 ```
 
-- 必須は `date`（割引の起点）と `cashDate`（株主価値に使った現金残高の日付）。`latestBsDate` に `model_snapshot` の同名の値を写す。株価の取得日と四半期末は分けて記録する
+- 必須は `date`（割引の起点）と `cashDate`（株主価値に使った現金残高の日付）。株価の取得日と四半期末は分けて記録する
+- 直近 BS の日付は書かなくてよい。サーバーが `meta.asOfDate` の日に読める（その日の開示を含む）BS のうち一番新しい期末日を調べる（連結が無ければ個別）。`latestBsDate` を書いた場合は、調べた日付と新しい方を使う
 - `firstFlow` は割引に実際に使う最初の CF の期間行・予想期・対象初日。割引年数を 0.5 に直しても金額は半期分にならない。たとえば通期 100、同じ定義の上期実績 40 なら下期は 60。`fullYearRowId`（同じ期の通期額）と `ytdRowId`（累計実績の scalar）は比較可能なときだけ両方指定する。営業 CF から設備投資を引いた額と UFCF が同じとは限らない
 - `priceRowId` は 1 株価値の scalar（jpy）、`cashRowId` は予想現金の期間行。`terminalPvRowId` は割引後の継続価値、`enterpriseValueRowId` は事業価値で、両方 scalar。1 株価値以外は jpy_m。検証は宣言した行・日付に基づく。式や出典の意味を自動判定せず、金額と割引年数も変えない
 
@@ -241,7 +242,8 @@ issue は `{level, code, message, rowId?, periodId?, scenarioId?}`。message が
 
 `valuation` の警告は保存を止めない。警告に対する判断を該当行の `note` に残す。
 
-- `CASH_DATE_MISMATCH` は評価日と現金の時点のずれ。`STALE_BS` は現金の日付が指定された直近 BS より古い。`FUTURE_BS` は基準日より後の BS
+- `CASH_DATE_MISMATCH` は評価日と現金の時点のずれ。`STALE_BS` は現金の日付が直近 BS（サーバーが調べた日付と `latestBsDate` の新しい方）より古い。`FUTURE_BS` は基準日より後の BS
+- `VALUATION_MISSING` は `valuation` が無く、基準日に読める BS がある。message に直近 BS の日付が出る。「期中の評価」の形で `valuation` を書く
 - `FLOW_OVERLAP` と `FLOW_GAP` は現金残高の日付（`cashDate`）の翌日を基準に、初回 CF の重なり・空白を判定する。割引の起点とのずれは `CASH_DATE_MISMATCH` で別に確認する。`FLOW_MISSING` は照合する値が空。`FLOW_MISMATCH` は初回 CF と通期から累計実績を引いた額の差が 1 百万円超
 - `HIGH_TERMINAL_SHARE` は丸める前の継続価値の比率が 90% を超えたときだけ出る。最終期利益の持続性や特許切れを確認する。`NEGATIVE_PRICE` は負の 1 株価値。`NEGATIVE_CASH` は予想現金が負になる最初の期。調達行があっても不足が残ると警告する
 

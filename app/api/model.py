@@ -11,9 +11,11 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..db import get_session, run_sqlite_write
-from ..fin_model import Issue, ModelCheck, check_model, terminal_share
+from ..fin_model import Facts, Issue, ModelCheck, check_model, read_meta, terminal_share
 from ..fin_model.issues import SCHEMA, error
 from ..models import FinModel, Stock
+from ..point_in_time import readable_on
+from ..xbrl.three_statements import statement_runs
 from .monthly._common import ApiError, _jst_now, _parse_code, _parse_dry_run, _require_object, forbid_proxied_write
 from .shape import Shape
 
@@ -114,9 +116,17 @@ def _dump(doc: dict[str, Any]) -> str:
     return json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
+def _facts(db: Session, code: str, raw: object) -> Facts:
+    meta = read_meta(raw)
+    if meta is None:
+        return Facts()
+    columns = statement_runs(db, code, statement="BS", periods=1, as_of=readable_on(meta.as_of_date)).columns
+    return Facts(latest_bs_date=columns[-1].period_end.isoformat() if columns else None)
+
+
 @lru_cache(maxsize=8)
-def _check_stored(doc_json: str) -> ModelCheck:
-    return check_model(json.loads(doc_json))
+def _check_stored(doc_json: str, facts: Facts) -> ModelCheck:
+    return check_model(json.loads(doc_json), facts)
 
 
 def _latest(db: Session, code: str) -> FinModel | None:
@@ -190,7 +200,7 @@ def _author_ai(body: dict) -> str | None:
 
 def _save(db: Session, code: str, raw: object, *, dry_run: bool, base: FinModel | None, author_ai: str | None,
           changes: dict[str, list[str]] | None = None) -> dict[str, Any]:
-    check = check_model(raw)
+    check = check_model(raw, _facts(db, code, raw))
     doc_json = _dump(check.model.doc) if check.model is not None else None
     issues = [*check.issues, *_extra_issues(raw, code, check)]
     errors = sum(issue.level == "error" for issue in issues)
@@ -324,13 +334,14 @@ def get_model(code: str, revision: int | None = Query(None, ge=1), db: Session =
     row = db.query(FinModel).filter(FinModel.code == code5, FinModel.revision == chosen).one_or_none()
     if row is None:
         raise ApiError(404, "NOT_FOUND", f"版 {chosen} はありません。")
-    check = _check_stored(row.doc_json)
+    doc = json.loads(row.doc_json)
+    check = _check_stored(row.doc_json, _facts(db, code5, doc))
     return {
         "code": code5, "revision": row.revision, "saved_at": row.saved_at,
         "creator_ai": revisions[0].author_ai if revisions[0].revision == 1 else None,
         "author_ai": row.author_ai,
         "revisions": [{"revision": r.revision, "saved_at": r.saved_at, "author_ai": r.author_ai} for r in revisions],
-        "doc": json.loads(row.doc_json),
+        "doc": doc,
         "plan": check.model.plan if check.model is not None else None,
         "values": check.computed,
         "issues": [issue.to_dict() for issue in check.issues],

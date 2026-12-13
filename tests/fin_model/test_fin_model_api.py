@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from app.db import SessionLocal
-from app.fin_model import check_model
+from app.fin_model import Facts, check_model
 from app.models import FinModel, Stock
 from tests.fin_model.sample_model import sample_doc
 
@@ -37,7 +37,7 @@ def test_保存した文書を読み戻すと_plan_と_values_が_check_model_�
     assert (saved["saved"], saved["unchanged"], saved["revision"], saved["dry_run"]) == (True, False, 1, False)
 
     got = c.get("/api/stock/1001/model").json()
-    expected = check_model(_doc("1001"))
+    expected = check_model(_doc("1001"), Facts())
     assert got["code"] == "10010"
     assert got["revision"] == 1
     assert [v["revision"] for v in got["revisions"]] == [1]
@@ -49,7 +49,7 @@ def test_保存した文書を読み戻すと_plan_と_values_が_check_model_�
 
 def test_保存の返事に_KPI_の値と_check_行の最大の絶対値が入る(c):
     summary = _put(c, "1002", _doc("1002")).json()["summary"]
-    values = check_model(_doc("1002")).computed
+    values = check_model(_doc("1002"), Facts()).computed
     kpis = {k["rowId"]: k for k in summary["kpis"]}
     assert "terminalShare" not in summary
     assert kpis["share_price"]["value"] == values["share_price"]

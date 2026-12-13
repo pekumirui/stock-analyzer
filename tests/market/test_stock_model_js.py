@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from app.fin_model import Model, check_model, evaluate_model
+from app.fin_model import Model, Facts, check_model, evaluate_model
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "static" / "js"
@@ -29,7 +29,7 @@ console.log(JSON.stringify(out));
 
 @lru_cache(maxsize=1)
 def _lasertec() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    check = check_model(json.loads(LASERTEC.read_text(encoding="utf-8")))
+    check = check_model(json.loads(LASERTEC.read_text(encoding="utf-8")), Facts())
     assert check.model is not None
     return check.model.doc, check.model.plan, check.computed
 

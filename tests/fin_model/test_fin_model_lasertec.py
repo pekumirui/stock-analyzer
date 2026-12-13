@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.fin_model import check_model, evaluate_model
+from app.fin_model import Facts, check_model, evaluate_model
 
 HERE = Path(__file__).parent
 EXCEL_SHARE_PRICE = 23318
@@ -18,7 +18,7 @@ def _load(name: str) -> dict:
 
 @pytest.fixture(scope="module")
 def checked():
-    return check_model(_load("lasertec_6920.json"))
+    return check_model(_load("lasertec_6920.json"), Facts())
 
 
 @pytest.fixture(scope="module")

@@ -5,14 +5,14 @@ from typing import Any
 
 import pytest
 
-from app.fin_model import ModelCheck, check_model, evaluate_model
+from app.fin_model import ModelCheck, Facts, check_model, evaluate_model
 from tests.fin_model.sample_model import tiny_doc
 
 FORECAST = ["F1", "F2", "F3"]
 
 
 def _check(*rows: dict[str, Any], **extra: Any) -> ModelCheck:
-    return check_model(tiny_doc(list(rows), **extra))
+    return check_model(tiny_doc(list(rows), **extra), Facts())
 
 
 def _codes(result: ModelCheck) -> list[tuple[str, str | None, str | None]]:
@@ -540,7 +540,8 @@ def test_plan_holds_one_tree_per_formula_row_and_every_computed_cell_once_in_ord
     result = _check(*SCENARIO_ROWS, {"id": "late", "formula": "scaled + inverse", "applyFormulaToActuals": True,
                                      "values": {"F2": 0}})
     plan = result.model.plan
-    assert set(plan) == {"formulas", "steps"}
+    assert set(plan) == {"formulas", "steps", "dateWarnings"}
+    assert plan["dateWarnings"] == []
     assert set(plan["formulas"]) == {"sales", "scaled", "inverse", "late"}
     assert plan["formulas"]["sales"] == ["*", ["lag", "sales", 1], ["+", ["num", 1.0], ["cell", "growth"]]]
     assert plan["steps"] == [

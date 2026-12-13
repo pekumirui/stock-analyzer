@@ -418,8 +418,8 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
                     f"{name(row_id, period_id)} のチェックが外れた。値 {js_number(value)} の絶対値が許容 {js_number(tolerance)} を超える",
                     row_id, period_id,
                 ))
+    issues.extend(warning(*args) for args in plan["dateWarnings"])
     if doc.get("valuation"):
-        issues.extend(warning(*args) for args in plan["dateWarnings"])
         issues.extend(_valuation_warnings(doc["valuation"], values, forecast))
     return values, issues
 

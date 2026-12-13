@@ -5,14 +5,24 @@ from collections.abc import Iterator
 from datetime import date
 from typing import Any
 
-from app.fin_model.document import Document
+from app.fin_model.document import Document, Facts
 from app.fin_model.formula import Node, Problem, Scope, children, compile_formula
-from app.fin_model.issues import CASH_DATE_MISMATCH, CYCLE, FLOW_GAP, FLOW_OVERLAP, FUTURE_BS, STALE_BS, Issue, error
+from app.fin_model.issues import (
+    CASH_DATE_MISMATCH,
+    CYCLE,
+    FLOW_GAP,
+    FLOW_OVERLAP,
+    FUTURE_BS,
+    STALE_BS,
+    VALUATION_MISSING,
+    Issue,
+    error,
+)
 
 Cell = tuple[int, int]
 
 
-def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
+def build_plan(document: Document, facts: Facts) -> tuple[dict[str, Any], list[Issue]]:
     formulas, issues = _compile_rows(document)
     order, cycles = _order(document, formulas)
     steps: list[dict[str, Any]] = []
@@ -20,19 +30,24 @@ def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
         if not steps or steps[-1]["period"] != period_id:
             steps.append({"period": period_id, "rows": []})
         steps[-1]["rows"].append(row_id)
-    plan: dict[str, Any] = {"formulas": formulas, "steps": steps}
-    if document.valuation is not None:
-        plan["dateWarnings"] = list(_date_warnings(document))
-    return plan, issues + cycles
+    return {"formulas": formulas, "steps": steps, "dateWarnings": list(_date_warnings(document, facts))}, issues + cycles
 
 
-def _date_warnings(document: Document) -> Iterator[list[str | None]]:
+def _date_warnings(document: Document, facts: Facts) -> Iterator[list[str | None]]:
     v = document.valuation
+    as_of = document.meta.as_of_date
+    if v is None:
+        if facts.latest_bs_date:
+            message = (f"valuation が無く、評価日と株主価値に使った現金の時点が分からない。基準日 {as_of} に読める直近 BS は"
+                       f" {facts.latest_bs_date}。手引きの「期中の評価」の形で valuation を書く")
+            yield [VALUATION_MISSING, message, None, None]
+        return
+    latest = max(filter(None, (v.latest_bs_date, facts.latest_bs_date)), default=None)
     if v.cash_date != v.date:
         yield [CASH_DATE_MISMATCH, f"現金の時点 {v.cash_date} と評価日 {v.date} が違う。間の資金増減を確認する", None, None]
-    if v.latest_bs_date and v.cash_date < v.latest_bs_date:
-        yield [STALE_BS, f"現金の時点 {v.cash_date} より新しい BS（{v.latest_bs_date}）がある", None, None]
-    if max(v.cash_date, v.latest_bs_date or "") > document.meta.as_of_date:
+    if latest and v.cash_date < latest:
+        yield [STALE_BS, f"現金の時点 {v.cash_date} より新しい BS（{latest}）がある", None, None]
+    if max(v.cash_date, latest or "") > as_of:
         yield [FUTURE_BS, f"基準日 {document.meta.as_of_date} より後の BS がある。開示時点を確認する", None, None]
     flow = v.first_flow
     if flow is None:
