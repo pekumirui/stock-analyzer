@@ -14,7 +14,7 @@ from app.models import XbrlFiling, XbrlFinancial
 from app.xbrl import statements as new
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = "7b3f58d7"
+BASE = "552c1ceb"
 OLD_PATH = Path(__file__).with_name("check_range_forecast_old.py")
 RANGES = "forecast_ranges"
 
