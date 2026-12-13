@@ -873,3 +873,11 @@
   .stats-bar { height:12px; background:var(--accent); border-radius:2px; }
   .stats-bars tr.stats-row { cursor:pointer; }
   #stats-page table.sheet.stats-tbl2 { width:auto; }
+  #st-sub-facilities .fac-sec { margin:12px 0 20px; }
+  #st-sub-facilities .fac-sec h3 { color:var(--text); font-size:14px; font-weight:600; margin:4px 0 8px; }
+  #st-sub-facilities .fac-text { font-size:13px; line-height:1.6; margin:4px 0; white-space:pre-line; }
+  #st-sub-facilities .tbl-wrap { margin:6px 0 10px; }
+  table.sheet.fac { border-collapse:collapse; width:max-content; }
+  table.sheet.fac td { border:1px solid var(--border); padding:4px 6px; text-align:left; vertical-align:middle; white-space:pre-line; line-height:1.4; max-width:16em; }
+  table.sheet.fac tbody tr td { background:var(--panel); }
+  table.sheet.fac td.num { text-align:right; font-variant-numeric:tabular-nums; }

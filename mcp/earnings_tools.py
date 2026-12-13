@@ -727,3 +727,36 @@ def tool_segments(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
             table.append(line)
     out.append(_tsv(table))
     return "\n".join(out)
+
+
+def _grid(rows: list[list[dict[str, Any]]]) -> list[list[str]]:
+    taken: dict[tuple[int, int], str] = {}
+    for r, row in enumerate(rows):
+        col = 0
+        for cell in row:
+            while (r, col) in taken:
+                col += 1
+            for dr in range(cell["rowspan"]):
+                for dc in range(cell["colspan"]):
+                    taken[(r + dr, col + dc)] = cell["text"] if dr == dc == 0 else ""
+            col += cell["colspan"]
+    width = max((c for _, c in taken), default=-1) + 1
+    return [[taken.get((r, c), "") for c in range(width)] for r in range(len(rows))]
+
+
+def tool_facilities(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
+    d = get_json(f"/api/stock/{quote(code5, safe='')}/facilities", None, APP_TIMEOUT)
+    if d["status"] == "no_annual_report":
+        return f"{code4(code5)}: 有報（XBRL つき）が無い"
+    head = f"{code4(code5)} 有報 {d['doc_id']} 期末 {d['period_end'] or '?'} 提出 {d['submitted_at'] or '?'}"
+    if d["status"] == "zip_missing":
+        return f"{head}: ZIP が手元に無い（取りに行かない）"
+    out = [head, "表はタブ区切り。結合セルは左上のマスに文字を置き、ほかのマスは空。セルの中の改行は空白にした"]
+    for s in d["sections"]:
+        out.append(f"## {s['title']}")
+        if s["blocks"] is None:
+            out.append("（この有報に TextBlock が無い）")
+            continue
+        for b in s["blocks"]:
+            out.append(b["text"] if b["kind"] == "text" else _tsv(_grid(b["rows"])))
+    return "\n".join(out)

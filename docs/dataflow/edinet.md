@@ -137,26 +137,29 @@ flowchart LR
   n0["GET /api/holders/activity"]:::api
   n1["GET /api/holders/search"]:::api
   n2["GET /api/holders/{edinet}"]:::api
-  n3["GET /api/stock/{code}/holders"]:::api
-  n4["GET /api/stocks/search"]:::api
-  n5[("daily_prices")]:::ext
-  n6[("edinet_buyback_resolutions")]:::tbl
-  n7[("edinet_buybacks")]:::tbl
-  n8[("edinet_filers")]:::tbl
-  n9[("large_holding_reports")]:::tbl
-  n10[("large_holdings")]:::tbl
-  n0 -.- n9
-  n0 -.- n10
-  n1 -.- n9
-  n1 -.- n10
-  n2 -.- n5
-  n2 -.- n9
-  n2 -.- n10
-  n3 -.- n6
-  n3 -.- n7
+  n3["GET /api/stock/{code}/facilities"]:::api
+  n4["GET /api/stock/{code}/holders"]:::api
+  n5["GET /api/stocks/search"]:::api
+  n6[("daily_prices")]:::ext
+  n7[("edinet_buyback_resolutions")]:::tbl
+  n8[("edinet_buybacks")]:::tbl
+  n9[("edinet_documents")]:::tbl
+  n10[("edinet_filers")]:::tbl
+  n11[("large_holding_reports")]:::tbl
+  n12[("large_holdings")]:::tbl
+  n0 -.- n11
+  n0 -.- n12
+  n1 -.- n11
+  n1 -.- n12
+  n2 -.- n6
+  n2 -.- n11
+  n2 -.- n12
   n3 -.- n9
-  n3 -.- n10
+  n4 -.- n7
   n4 -.- n8
+  n4 -.- n11
+  n4 -.- n12
+  n5 -.- n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -168,6 +171,7 @@ flowchart LR
 | `GET /api/holders/activity` |  | `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/holders/search` |  | `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/holders/{edinet}` |  | `daily_prices`, `large_holding_reports`, `large_holdings`, `stocks` |
+| `GET /api/stock/{code}/facilities` |  | `edinet_documents`, `stocks` |
 | `GET /api/stock/{code}/holders` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stocks/search` |  | `edinet_filers`, `stocks` |
 
@@ -193,7 +197,7 @@ flowchart LR
 ### edinet_documents
 
 - 書き込み: `jobs/edinet/edinet_codes.py`, `jobs/edinet/edinet_documents.py`
-- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_shareholders.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_normalize.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`
+- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_shareholders.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_normalize.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`, `GET /api/stock/{code}/facilities`
 
 ### edinet_filers
 

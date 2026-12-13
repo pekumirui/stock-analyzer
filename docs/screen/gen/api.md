@@ -243,6 +243,19 @@
 | `has_large_image` | boolean |  |  |
 | `no_text` | boolean |  |  |
 
+### GET /api/stock/{code}/facilities
+
+応答: [StockFacilities](#stockfacilities)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `status` | `ok` / `zip_missing` / `no_annual_report` |  |  |
+| `doc_id` | string | ○ |  |
+| `period_end` | string | ○ |  |
+| `submitted_at` | string | ○ |  |
+| `sections` | [FacilitySection](#facilitysection) の配列 |  |  |
+
 ### GET /api/stock/{code}/filings
 
 応答: [StockFilings](#stockfilings)
@@ -1089,6 +1102,36 @@
 | `fye` | string |  |  |
 | `label` | string |  |  |
 
+### FacilityCell
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `text` | string |  |  |
+| `colspan` | integer |  |  |
+| `rowspan` | integer |  |  |
+
+### FacilitySection
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | `major` / `plan` |  |  |
+| `title` | string |  |  |
+| `blocks` | [FacilityText](#facilitytext) / [FacilityTable](#facilitytable) の配列 | ○ |  |
+
+### FacilityTable
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `table` |  |  |
+| `rows` | [FacilityCell](#facilitycell) の配列 の配列 |  |  |
+
+### FacilityText
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `text` |  |  |
+| `text` | string |  |  |
+
 ### HolderActivity
 
 | キー | 型 | null | 省略 |
@@ -1832,6 +1875,17 @@
 | `limit_shares` | integer | ○ |  |
 | `cumulative_shares` | integer | ○ |  |
 | `progress_shares` | number | ○ |  |
+
+### StockFacilities
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `status` | `ok` / `zip_missing` / `no_annual_report` |  |  |
+| `doc_id` | string | ○ |  |
+| `period_end` | string | ○ |  |
+| `submitted_at` | string | ○ |  |
+| `sections` | [FacilitySection](#facilitysection) の配列 |  |  |
 
 ### StockFilingDocument
 

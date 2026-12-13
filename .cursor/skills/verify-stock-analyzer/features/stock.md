@@ -1,6 +1,6 @@
 # 銘柄
 
-銘柄 shows one issuer under a common header, over seven folder tabs: 概要, 株価 (see `chart.md`), 業績詳細, 事業別, ニュース, 株主 and モデル. Spec is `docs/screen/stock.md`. Screens, APIs and params are in `docs/screen/gen/stock.md`. Code is `static/js/stock.js` and the `stock-*.js` files beside it.
+銘柄 shows one issuer under a common header, over eight folder tabs: 概要, 株価 (see `chart.md`), 業績詳細, 事業別, 設備, ニュース, 株主 and モデル. Spec is `docs/screen/stock.md`. Screens, APIs and params are in `docs/screen/gen/stock.md`. Code is `static/js/stock.js` and the `stock-*.js` files beside it.
 
 ## Driving it with verify-stock-analyzer
 
@@ -10,9 +10,11 @@ Preconditions:
 - ニュース rows need `xbrl_filings` with `xbrl_documents`, or `tdnet_pdf_documents`. A production slice has them for its codes. On a DB copy this run owns, `DATABASE_URL=sqlite:////abs/copy.db .venv/bin/python jobs/xbrl/xbrl_parse.py parse --from D --to D --dest <xbrl dir>` fills one day from the `xbrl/` folder of the shared `data/` mount. Never run it on a shared DB. Without data, report the document paths as `verified-unreachable`.
 - 決算説明資料 rows need `briefing_documents` for the code. A production slice has them. Without them `capture.py stock` prints `decks=0`, and the deck view is `verified-unreachable`. The contents list (`.dk-toc-item`), the スライド/PDF/テキスト modes (`.dk-mode[data-mode]`) and `#st-deck-q` search also need `corpus/briefings.db` (see Launch, `SHARE_ROOT`). Without it every deck falls back to the original PDF with 「目次・検索索引が未作成のため、原本 PDF を表示しています。」.
 - 事業別 › 地域 reads `xbrl_geo_status` and `xbrl_geo_regions`, from the 有報「地域ごとの情報」.
+- 設備 (KAB-817) reads the latest 有報 ZIP from `EDINET_ARCHIVE_DIR` on every request. A worktree has no ZIPs, so every code shows 「この書類の ZIP が手元にありません。」. Serve on your own port with `EDINET_ARCHIVE_DIR` pointing at a directory holding `120/<doc_id>_type1.zip` (copy them from the shared `data/edinet/120/` mount; reading the mount directly works but is slower than production's local disk).
 
 - **Capture.** Run `capture.py stock --code CODE` for the overview, 業績詳細, ニュース and deck payloads. 株主 (`/api/stock/{code}/holders`), 事業別 and deck pages are not captured; prove them in the browser or with GET.
 - **Way in.** There is no nav button. Use `#sym-btn` → `#sym-q` → Enter, or the hash `#stock/CODE/SUB`. A deck opens from a `#st-news tr.go[data-open=deck]` row as `#stock/CODE/decks/KEY`, keeps ニュース highlighted, and `#st-deck-back` returns to ニュース.
+- **設備.** `#stock/CODE/facilities` calls `/api/stock/{code}/facilities`. Spot-check 62840 (S100ZMZX): the 提出会社 table has 本社 with 土地 `783` over `(158)` spanning two rows, and 合計 `1,803` spanning two rows.
 - **事業別 › 地域.** Switch with `#st-seg-kind [data-segkind=regions]`, which calls `/api/stock/{code}/regions`.
 - **Data spot-check.** On the default slice, 99830 26.08 通期 事業別 shows 国内ユニクロ事業 売上 1,084,843 and 利益 196,652. 地域 shows 日本 1,426,468, 合計 3,963,389 and 海外比率 64.0%.
 - **モデル (KAB-802).** `#stock/CODE/model` reads `/api/stock/{code}/model`, and `/api/models` when the code has no model. A slice has no models. On a DB copy this run owns, save one through the loopback write: `curl -X PUT http://127.0.0.1:$VERIFY_PORT/api/stock/6920/model -H 'content-type: application/json' -d "{\"doc\": $(cat tests/fin_model/lasertec_6920.json)}"`. With that sample the 理論株価 card shows 23,318 円 and 検証 shows チェック OK. Moving `#st-sub-model input[type=range]` changes the cards without any request. A request with `X-Forwarded-For` gets 403, so the write only works straight to uvicorn.

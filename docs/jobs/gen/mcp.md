@@ -19,7 +19,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 | 分類 | 入口 | ツール |
 |---|---|---|
-| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
+| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
 | 市場 | 決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。 | `earnings_day`, `market_context` |
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
@@ -47,6 +47,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` |
 | `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` |
 | `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` |
+| `facilities` | `mcp/log_mcp.py` | `tool_facilities` | `code` |
 | `company_excel` | `mcp/log_mcp.py` | `tool_company_excel` | `code` |
 | `xbrl_diff_summary` | `mcp/log_mcp.py` | `tool_xbrl_diff_summary` |  |
 | `earnings_day` | `mcp/log_mcp.py` | `tool_earnings_day` |  |
@@ -258,6 +259,16 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | `period_end` |  | string | YYYY-MM-DD。既定はセグメントのある最新期 |
 | `years` |  | integer | 列数 1-{earnings_tools.SEG_MAX_YEARS}、既定 {earnings_tools.SEG_DEFAULT_YEARS} |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
+
+## facilities
+
+`mcp/log_mcp.py` `tool_facilities`
+
+1銘柄の最新の有報（訂正を除く）の「主要な設備の状況」と「設備の新設、除却等の計画」を、書類の段落と表のまま返す。工場・事業所の所在地・土地の面積・帳簿価額・従業員数と、新設計画の総額・既支払額・着手と完了の年月・増加能力が入る。数には直さず、単位は表の見出しと（注）から読む。ZIP が手元に無ければ書類の番号だけ返す。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string |  |
 
 ## company_excel
 

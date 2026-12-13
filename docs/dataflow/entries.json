@@ -914,6 +914,16 @@
    "calls": []
   },
   {
+   "name": "GET /api/stock/{code}/facilities",
+   "kind": "api",
+   "domain": "edinet",
+   "rw": {
+    "edinet_documents": "R",
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stock/{code}/filings",
    "kind": "api",
    "domain": "xbrl",
