@@ -1,17 +1,20 @@
 from __future__ import annotations
 
+import copy
+from datetime import date
+
 import pytest
 
 from app.db import SessionLocal
-from app.fin_model import check_model
-from app.models import FinModel, Stock
-from tests.fin_model.sample_model import sample_doc
+from app.models import DailyPrice, FinModel, Stock
+from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
+from tests.fin_model.v2_engine import real_v2_engine_or_fake_while_v1, v2_doc  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("engine")
 
 
 def _doc(code: str) -> dict:
-    doc = sample_doc()
-    doc["meta"]["code"] = code
-    return doc
+    return v2_doc(code)
 
 
 def _put(c, code: str, doc: dict, **extra):
@@ -30,36 +33,37 @@ def _row_ids(c, code: str) -> list[str]:
     return [row["id"] for row in c.get(f"/api/stock/{code}/model").json()["doc"]["rows"]]
 
 
-def test_保存した文書を読み戻すと_plan_と_values_が_check_model_と一致する(c):
+def _row(doc: dict, row_id: str) -> dict:
+    return next(row for row in doc["rows"] if row["id"] == row_id)
+
+
+def test_DB_に何も無い銘柄は_market_actuals_が_None_で_読み戻した_plan_computed_は_check_model_と一致する(c, engine):
     r = _put(c, "1001", _doc("1001"))
     assert r.status_code == 200, r.text
     saved = r.json()
     assert (saved["saved"], saved["unchanged"], saved["revision"], saved["dry_run"]) == (True, False, 1, False)
 
     got = c.get("/api/stock/1001/model").json()
-    expected = check_model(_doc("1001"))
+    assert set(got) == {"code", "revision", "saved_at", "creator_ai", "author_ai", "revisions", "doc", "plan",
+                        "market", "actuals", "computed", "issues"}
+    assert (got["market"], got["actuals"]) == (None, None)
+    expected = engine.check_model(_doc("1001"), market=None, actuals=None)
     assert got["code"] == "10010"
     assert got["revision"] == 1
     assert [v["revision"] for v in got["revisions"]] == [1]
     assert got["doc"] == expected.model.doc
     assert got["plan"] == expected.model.plan
-    assert got["values"] == expected.computed
-    assert got["issues"] == []
+    assert got["computed"] == expected.computed
+    assert set(got["computed"]) >= {"quarters", "annuals", "backfit", "valuations"}
+    assert got["issues"] == [issue.to_dict() for issue in expected.issues]
 
 
-def test_保存の返事に_KPI_の値と_check_行の最大の絶対値が入る(c):
+def test_保存の返事に行数_四半期数_シナリオ数_今期_バリュエーションが入る(c, engine):
     summary = _put(c, "1002", _doc("1002")).json()["summary"]
-    values = check_model(_doc("1002")).computed
-    kpis = {k["rowId"]: k for k in summary["kpis"]}
-    assert "terminalShare" not in summary
-    assert kpis["share_price"]["value"] == values["share_price"]
-    assert kpis["share_price"]["periodId"] is None
-    assert kpis["op_income"]["value"] == values["op_income"]["FY27E"]
-    assert kpis["bs_balance_check"]["periodId"] == "FY29E"
-    [check] = summary["checks"]
-    assert check["rowId"] == "bs_balance_check"
-    assert check["max_abs"] == max(abs(v) for v in values["bs_balance_check"].values() if v is not None)
-    assert (summary["rows"], summary["periods"], summary["scenarios"]) == (len(sample_doc()["rows"]), 5, 3)
+    expected = engine.check_model(_doc("1002"), market=None, actuals=None)
+    assert summary == {"rows": len(_doc("1002")["rows"]), "quarters": len(expected.model.plan["quarters"]),
+                       "scenarios": 1, "currentFy": "FY27", "valuations": expected.computed["valuations"]}
+    assert summary["quarters"] == 12
 
 
 def test_同じ文書を保存し直しても版は増えない(c):
@@ -70,25 +74,24 @@ def test_同じ文書を保存し直しても版は増えない(c):
     assert _stored("10030") == [1]
 
 
-def test_検証に落ちた文書は保存せず_issue_を全部返す(c):
+def test_検証に落ちた文書は保存せず_issue_を全部返す(c, engine):
     doc = _doc("1004")
-    doc["rows"][7]["formula"] = "prev(revenue) * (1 + no_such_row)"
-    doc["rows"][0]["values"]["FY99"] = 0.1
-    doc["kpiCards"].append({"label": "x", "rowId": "ghost"})
+    doc["theses"][0]["rowIds"] = ["ghost"]
     r = _put(c, "1004", doc)
     assert r.status_code == 422
     body = r.json()["error"]
     assert body["code"] == "MODEL_INVALID"
-    found = {(i["code"], i.get("rowId"), i.get("periodId")) for i in body["issues"]}
-    assert {("UNKNOWN_ROW", "revenue", None), ("UNKNOWN_PERIOD", "rev_growth", "FY99"), ("UNKNOWN_ROW", "ghost", None)} <= found
+    expected = engine.check_model(doc, market=None, actuals=None)
+    assert body["issues"] == [issue.to_dict() for issue in expected.issues]
+    assert any(i["level"] == "error" for i in body["issues"])
     assert _stored("10040") == []
     assert c.get("/api/stock/1004/model").status_code == 404
 
 
-def test_形の崩れた文書も_SCHEMA_の_issue_で返す(c):
+def test_旧版の文書は_SCHEMA_の_issue_で返す(c):
     r = _put(c, "1005", {"schemaVersion": "1.0", "meta": {"code": "1005"}})
     assert r.status_code == 422
-    assert {i["code"] for i in r.json()["error"]["issues"]} == {"SCHEMA"}
+    assert "SCHEMA" in {i["code"] for i in r.json()["error"]["issues"]}
 
 
 def test_meta_code_がパスの銘柄と違えば保存しない(c):
@@ -103,7 +106,7 @@ def test_dry_run_は検証と計算だけで保存しない(c):
     assert r.status_code == 200
     body = r.json()
     assert (body["saved"], body["revision"], body["dry_run"]) == (False, None, True)
-    assert body["summary"]["kpis"]
+    assert body["summary"]["currentFy"] == "FY27"
     assert _stored("10080") == []
 
 
@@ -122,77 +125,89 @@ def test_X_Forwarded_For_付きの書き込みは_403(c):
     assert _stored("10100") == [1]
 
 
-def test_PATCH_で行を置き換えると新しい版になり値が変わる(c):
+def test_PATCH_で行を置き換えると新しい版になり計算が変わる(c, engine):
     _put(c, "1011", _doc("1011"))
     before = c.get("/api/stock/1011/model").json()
-    growth = next(row for row in before["doc"]["rows"] if row["id"] == "rev_growth")
-    r = c.patch("/api/stock/1011/model", json={"rows": [{**growth, "values": {"FY27E": 0.3, "FY28E": 0.08, "FY29E": 0.05}}]})
+    headcount = {**_row(before["doc"], "headcount"), "values": {"FY26": 800, "FY27": 850, "FY28": 1000}}
+    r = c.patch("/api/stock/1011/model", json={"rows": [headcount]})
     assert r.status_code == 200, r.text
-    assert (r.json()["revision"], r.json()["changes"]["replaced"]) == (2, ["rev_growth"])
+    assert (r.json()["revision"], r.json()["changes"]["replaced"]) == (2, ["headcount"])
     after = c.get("/api/stock/1011/model").json()
     assert [v["revision"] for v in after["revisions"]] == [1, 2]
-    assert after["values"]["revenue"]["FY27E"] == pytest.approx(1300)
+    assert _row(after["doc"], "headcount")["values"]["FY28"] == 1000
+    assert after["computed"] == engine.check_model(after["doc"], market=None, actuals=None).computed
     assert _row_ids(c, "1011") == [row["id"] for row in before["doc"]["rows"]]
     old = c.get("/api/stock/1011/model", params={"revision": 1}).json()
-    assert old["values"]["revenue"]["FY27E"] == pytest.approx(1100)
+    assert old["computed"] == before["computed"]
 
 
 def test_PATCH_の_after_と_before_で途中に足し_無ければ末尾に足す(c):
     _put(c, "1012", _doc("1012"))
-    note = {"id": "gross_note", "label": "メモ", "sectionId": "pl", "kind": "input", "unit": "jpy_m"}
+    note = {"id": "orders", "label": "受注", "block": "kpi", "kind": "input", "unit": "jpy_m", "agg": "sum",
+            "values": {"FY26": 10, "FY27": 10, "FY28": 10}, "basis": "受注残"}
     r = c.patch("/api/stock/1012/model", json={"rows": [
-        {**note, "after": "revenue"},
-        {**note, "id": "top", "sectionId": "drivers", "before": "rev_growth"},
+        {**note, "after": "headcount"},
+        {**note, "id": "top", "before": "headcount"},
         {**note, "id": "tail"},
     ]})
     assert r.status_code == 200, r.text
-    assert r.json()["changes"]["added"] == ["gross_note", "top", "tail"]
+    assert r.json()["changes"]["added"] == ["orders", "top", "tail"]
     ids = _row_ids(c, "1012")
     assert ids[0] == "top"
-    assert ids[ids.index("revenue") + 1] == "gross_note"
+    assert ids[ids.index("headcount") + 1] == "orders"
     assert ids[-1] == "tail"
 
 
 def test_PATCH_で既存の行を_after_で動かす(c):
     _put(c, "1013", _doc("1013"))
     rows = c.get("/api/stock/1013/model").json()["doc"]["rows"]
-    tax_rate = next(row for row in rows if row["id"] == "tax_rate")
-    c.patch("/api/stock/1013/model", json={"rows": [{**tax_rate, "after": "payout"}]})
+    c.patch("/api/stock/1013/model", json={"rows": [{**_row({"rows": rows}, "tax_rate"), "after": "recruiting"}]})
     ids = _row_ids(c, "1013")
-    assert ids.index("tax_rate") == ids.index("payout") + 1
+    assert ids.index("tax_rate") == ids.index("recruiting") + 1
     assert ids.count("tax_rate") == 1
 
 
 def test_PATCH_で行を消し_上位のキーを置き換える(c):
     _put(c, "1014", _doc("1014"))
+    theses = copy.deepcopy(_doc("1014")["theses"])
+    theses[1]["title"] = "外注比率だけを見る"
     r = c.patch("/api/stock/1014/model", json={
-        "delete_rows": ["revenue_yoy"],
-        "set": {"scenarios": [{"id": "base", "label": "Base", "overrides": {}}], "sensitivity": None},
+        "delete_rows": ["cogs_fixed"],
+        "set": {
+            "scenarios": [],
+            "theses": [theses[0], {**theses[1], "rowIds": ["var_rate"]}],
+            "plAnchors": {**_doc("1014")["plAnchors"],
+                          "gross_profit": {"formula": "net_sales - cogs_var", "basis": "売上 − 外注原価"}},
+            "actualOverrides": {"2026-2Q": {"net_sales": {"value": 2500.0, "reason": "組替値（説明資料 p.30）"}}},
+        },
     })
     assert r.status_code == 200, r.text
-    assert r.json()["changes"] == {"replaced": [], "added": [], "deleted": ["revenue_yoy"], "set": ["scenarios", "sensitivity"]}
+    assert r.json()["changes"] == {"replaced": [], "added": [], "deleted": ["cogs_fixed"],
+                                   "set": ["scenarios", "theses", "plAnchors", "actualOverrides"]}
     doc = c.get("/api/stock/1014/model").json()["doc"]
-    assert "revenue_yoy" not in [row["id"] for row in doc["rows"]]
-    assert [s["id"] for s in doc["scenarios"]] == ["base"]
-    assert "sensitivity" not in doc
+    assert "cogs_fixed" not in [row["id"] for row in doc["rows"]]
+    assert doc["scenarios"] == []
+    assert doc["theses"][1]["title"] == "外注比率だけを見る"
+    assert doc["actualOverrides"]["2026-2Q"]["net_sales"]["value"] == 2500.0
 
 
 def test_PATCH_の結果が検証に落ちれば保存しない(c):
     _put(c, "1015", _doc("1015"))
-    r = c.patch("/api/stock/1015/model", json={"delete_rows": ["revenue"]})
+    r = c.patch("/api/stock/1015/model", json={"delete_rows": ["headcount"]})
     assert r.status_code == 422
-    rows = {i.get("rowId") for i in r.json()["error"]["issues"] if i["code"] == "UNKNOWN_ROW"}
-    assert {"revenue", "revenue_yoy", "op_income"} <= rows
+    assert r.json()["error"]["code"] == "MODEL_INVALID"
+    assert any(i["level"] == "error" for i in r.json()["error"]["issues"])
     assert _stored("10150") == [1]
 
 
 def test_PATCH_の版が最新と違えば_409(c):
     _put(c, "1016", _doc("1016"))
-    c.patch("/api/stock/1016/model", json={"delete_rows": ["revenue_yoy"]})
-    r = c.patch("/api/stock/1016/model", json={"revision": 1, "delete_rows": ["capex"]})
+    c.patch("/api/stock/1016/model", json={"delete_rows": ["recruiting"], "set": {"plAnchors": {
+        **_doc("1016")["plAnchors"], "sga": {"formula": "sga_fixed", "basis": "固定販管費"}}}})
+    r = c.patch("/api/stock/1016/model", json={"revision": 1, "set": {"scenarios": []}})
     assert r.status_code == 409
     assert r.json()["error"] == {"code": "VERSION_MISMATCH", "message": r.json()["error"]["message"], "revision": 2}
-    assert c.patch("/api/stock/1016/model", json={"revision": 2, "set": {"charts": []}}).json()["revision"] == 3
+    assert c.patch("/api/stock/1016/model", json={"revision": 2, "set": {"scenarios": []}}).json()["revision"] == 3
 
 
 def test_PATCH_の誤った指定は_400_でモデルが無ければ_404(c):
@@ -200,9 +215,11 @@ def test_PATCH_の誤った指定は_400_でモデルが無ければ_404(c):
     _put(c, "1017", _doc("1017"))
     bad = [
         {"delete_rows": ["ghost"]},
-        {"rows": [{"id": "x", "label": "x", "sectionId": "pl", "kind": "input", "unit": "jpy_m", "after": "ghost"}]},
-        {"rows": [{"id": "x", "after": "revenue", "before": "revenue"}]},
+        {"rows": [{"id": "x", "label": "x", "block": "kpi", "kind": "input", "unit": "jpy_m", "after": "ghost"}]},
+        {"rows": [{"id": "x", "after": "headcount", "before": "headcount"}]},
         {"set": {"rows": []}},
+        {"set": {"sensitivity": None}},
+        {"set": {"periods": []}},
         {"revision": "1"},
     ]
     for body in bad:
@@ -220,7 +237,7 @@ def test_一覧は銘柄ごとに最新の版だけで_名前は銘柄マスタ�
         db.close()
     _put(c, "1018", _doc("1018"))
     _put(c, "1019", _doc("1019"))
-    c.patch("/api/stock/1019/model", json={"delete_rows": ["revenue_yoy"]})
+    c.patch("/api/stock/1019/model", json={"set": {"scenarios": []}})
     models = {m["code"]: m for m in c.get("/api/models").json()["models"]}
     assert models["10180"]["name"] == "マスタの名前"
     assert (models["10190"]["name"], models["10190"]["revision"], models["10190"]["as_of_date"]) == ("見本株式会社", 2, "2026-12-11")
@@ -242,7 +259,7 @@ def test_作成AI名の誤りは保存前に断る(c, name):
 def test_初版の作成AIが未記録でも後続の更新者と混同しない(c):
     doc = _doc("2817")
     assert _put(c, "2817", doc).json()["author_ai"] is None
-    doc["meta"]["currentPrice"] += 1
+    doc["meta"]["companyName"] += "（新）"
     updated = _put(c, "2817", doc, author_ai="  Codex  ").json()
     assert updated["revision"] == 2 and updated["author_ai"] == "Codex"
     latest = c.get("/api/stock/2817/model").json()
@@ -250,3 +267,83 @@ def test_初版の作成AIが未記録でも後続の更新者と混同しない
     assert [r["author_ai"] for r in latest["revisions"]] == [None, "Codex"]
     listed = next(m for m in c.get("/api/models").json()["models"] if m["code"] == "28170")
     assert listed["creator_ai"] is None and listed["author_ai"] == "Codex"
+
+
+
+
+def _july_doc() -> dict:
+    doc = _doc(JULY)
+    doc["meta"].update({"fiscalYearEndMonth": 7, "asOfDate": "2026-12-10"})
+    doc["horizon"] = {"startQuarter": "2026-1Q", "actualThrough": "2026-4Q", "endQuarter": "2028-4Q", "currentFy": "FY27"}
+    return doc
+
+
+@pytest.fixture
+def july(c):
+    seed_company(with_revision=False)
+    assert _put(c, JULY, _july_doc()).status_code == 200
+    return c
+
+
+def test_GET_は読むたびに_DB_の最新の株価と決算で計算し直す(july, engine, monkeypatch):
+    import app.api.model as api
+
+    seen = []
+    real = api.check_model
+
+    def spy(raw, *, market=None, actuals=None):
+        seen.append((market, actuals))
+        return real(raw, market=market, actuals=actuals)
+
+    monkeypatch.setattr(api, "check_model", spy)
+    first = july.get(f"/api/stock/{JULY}/model").json()
+    market, actuals = first["market"], first["actuals"]
+    assert seen == [(market, actuals)]
+    assert market["price"] == 510.0 and market["asOfPrice"] == 1000.0
+    assert market["netShares"] == pytest.approx(19_200_000)
+    assert set(market) == {"price", "asOfPrice", "netShares", "marketCapM", "cashM", "debtM", "netCashM", "latestBsDate"}
+    assert list(actuals["quarters"])[-1] == "2027-1Q"
+    assert actuals["guidance"]["fy"] == "FY27" and actuals["guidance"]["net_sales"] == pytest.approx(520)
+    assert actuals["postSaveQuarters"] == ["2027-1Q"]
+    assert first["computed"] == engine.check_model(first["doc"], market=market, actuals=actuals).computed
+
+    db = SessionLocal()
+    try:
+        db.add(DailyPrice(code=JULY, date=date(2026, 12, 14), close=600.0, adj_factor=1.0))
+        db.commit()
+    finally:
+        db.close()
+    second = july.get(f"/api/stock/{JULY}/model").json()
+    assert second["market"]["price"] == 600.0
+    assert second["market"]["marketCapM"] == pytest.approx(600 * 19_200_000 / 1_000_000)
+    assert second["computed"] == engine.check_model(second["doc"], market=second["market"],
+                                                       actuals=second["actuals"]).computed
+
+
+def test_保存と_dry_run_も同じ_market_と_actuals_で検証する(july, monkeypatch):
+    import app.api.model as api
+
+    seen = []
+    real = api.check_model
+    monkeypatch.setattr(api, "check_model", lambda raw, *, market=None, actuals=None: (
+        seen.append((market, actuals)), real(raw, market=market, actuals=actuals))[1])
+    july.put(f"/api/stock/{JULY}/model", json={"doc": _july_doc(), "dry_run": True})
+    july.patch(f"/api/stock/{JULY}/model", json={"set": {"scenarios": []}, "dry_run": True})
+    got = july.get(f"/api/stock/{JULY}/model").json()
+    assert len(seen) == 3
+    assert all(item == (got["market"], got["actuals"]) for item in seen)
+
+
+def test_context_は_GET_と同じ_market_と_actuals_を返す(july):
+    got = july.get(f"/api/stock/{JULY}/model").json()
+    ctx = july.get(f"/api/stock/{JULY}/model/context",
+                   params={"as_of_date": "2026-12-10", "actual_through": "2026-4Q"}).json()
+    assert (ctx["market"], ctx["actuals"]) == (got["market"], got["actuals"])
+    assert ctx["consolidation"] == "consolidated" and ctx["as_of"] is None and "bs" not in ctx
+    cut = july.get(f"/api/stock/{JULY}/model/context", params={"as_of": "2026-12-10T23:00", "bs": "true"}).json()
+    assert cut["market"]["price"] == 980.0 and cut["as_of"] == "2026-12-10T23:00:00"
+    assert cut["bs"] == {"latestBsDate": None, "period": None, "rows": {}}
+    empty = july.get("/api/stock/9999/model/context").json()
+    assert (empty["market"], empty["actuals"]) == (None, None)
+    for bad in ({"actual_through": "2026Q4"}, {"consolidation": "both"}, {"as_of": "昨日"}):
+        assert july.get(f"/api/stock/{JULY}/model/context", params=bad).status_code in (400, 422), bad

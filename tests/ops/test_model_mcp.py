@@ -16,8 +16,10 @@ import earnings_tools as et
 import log_mcp as m
 import model_tools
 
-from app.fin_model import check_model
-from tests.fin_model.sample_model import sample_doc
+from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
+from tests.fin_model.v2_engine import real_v2_engine_or_fake_while_v1, v2_doc  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("engine")
 
 
 @pytest.fixture(autouse=True)
@@ -39,9 +41,7 @@ def _app_over_test_client(monkeypatch):
 
 
 def _doc(code: str) -> dict:
-    doc = sample_doc()
-    doc["meta"]["code"] = code
-    return doc
+    return v2_doc(code)
 
 
 def _call(name: str, args: dict) -> tuple[str, bool]:
@@ -54,7 +54,14 @@ def _body(text: str) -> dict:
     return json.loads(body)
 
 
-def test_model_put_で保存して_model_get_で読み戻す(_app_over_test_client):
+def _section(text: str, title: str) -> list[str]:
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith(f"## {title}"))
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return lines[start + 1:end]
+
+
+def test_model_put_で保存して_model_get_で読み戻す(_app_over_test_client, engine):
     text, err = _call("model_put", {"code": "2001", "doc": _doc("2001")})
     assert not err, text
     assert _body(text)["revision"] == 1
@@ -63,25 +70,23 @@ def test_model_put_で保存して_model_get_で読み戻す(_app_over_test_clie
     text, err = _call("model_get", {"code": "2001"})
     assert not err, text
     got = json.loads(text)
-    assert got["doc"] == check_model(_doc("2001")).model.doc
-    assert (got["revision"], got["revisions"], got["rows_shown"]) == (1, [1], len(sample_doc()["rows"]))
+    assert got["doc"] == engine.check_model(_doc("2001"), market=None, actuals=None).model.doc
+    assert (got["revision"], got["revisions"], got["rows_shown"]) == (1, [1], len(_doc("2001")["rows"]))
 
-    got = json.loads(_call("model_get", {"code": "2001", "section": "dcf"})[0])
-    assert {row["sectionId"] for row in got["doc"]["rows"]} == {"dcf"}
-    assert got["rows_total"] == len(sample_doc()["rows"])
-    got = json.loads(_call("model_get", {"code": "2001", "rows": ["wacc", "revenue"]})[0])
-    assert [row["id"] for row in got["doc"]["rows"]] == ["revenue", "wacc"]
+    got = json.loads(_call("model_get", {"code": "2001", "rows": ["tax_rate", "headcount"]})[0])
+    assert [row["id"] for row in got["doc"]["rows"]] == ["headcount", "tax_rate"]
+    assert got["rows_total"] == len(_doc("2001")["rows"])
+    assert got["doc"]["plAnchors"] == _doc("2001")["plAnchors"]
+    assert _call("model_get", {"code": "2001", "rows": ["ghost"]})[1]
 
 
 def test_model_put_の検証落ちは_isError_で_issue_を全部返す():
     doc = _doc("2002")
-    doc["rows"][7]["formula"] = "prev(revenue) * (1 + nothing)"
-    doc["kpiCards"][0]["rowId"] = "ghost"
+    doc["theses"][0]["rowIds"] = ["ghost"]
     text, err = _call("model_put", {"code": "2002", "doc": doc})
     assert err
     assert text.startswith("HTTP 422")
-    rows = {i.get("rowId") for i in _body(text)["error"]["issues"]}
-    assert {"revenue", "ghost"} <= rows
+    assert any(i["level"] == "error" for i in _body(text)["error"]["issues"])
     assert _call("model_get", {"code": "2002"})[1]
 
 
@@ -89,42 +94,82 @@ def test_model_put_の_dry_run_は保存しない():
     text, err = _call("model_put", {"code": "2003", "doc": _doc("2003"), "dry_run": True})
     assert not err
     assert (_body(text)["saved"], _body(text)["revision"]) == (False, None)
+    assert _body(text)["summary"]["currentFy"] == "FY27"
     text, err = _call("model_get", {"code": "2003"})
     assert err and text.startswith("HTTP 404")
 
 
-def test_model_compute_は行と期の表と_scenario_と_overrides_を返す():
+def _cells(text: str, title: str, row_id: str) -> list[str]:
+    return next(line for line in _section(text, title) if line.strip().split("\t")[0] == row_id).split("\t")
+
+
+def test_model_compute_は論点_PLアンカー_四半期と通期の表_バリュエーションを返す(engine):
     _call("model_put", {"code": "2004", "doc": _doc("2004")})
-    base = check_model(_doc("2004")).computed
-    text, err = _call("model_compute", {"code": "2004", "rows": ["revenue", "share_price"]})
+    text, err = _call("model_compute", {"code": "2004"})
     assert not err, text
-    lines = text.splitlines()
-    assert lines[2].split("\t") == ["id", "label", "unit", "FY25", "FY26", "FY27E", "FY28E", "FY29E"]
-    revenue = next(line for line in lines if line.startswith("revenue\t")).split("\t")
-    assert float(revenue[5]) == pytest.approx(base["revenue"]["FY27E"])
-    price = next(line for line in lines if line.startswith("share_price\t")).split("\t")
-    assert float(price[3]) == pytest.approx(base["share_price"])
-    assert lines[-1] == "なし"
+    check = engine.check_model(_doc("2004"), market=None, actuals=None)
+    plan, computed = check.model.plan, engine.evaluate_model(check.model, market=None, actuals=None).computed
+    assert text.splitlines()[0].startswith("20040 見本株式会社 版 1 シナリオ 上書きなし 金額は百万円（eps は円）")
+    assert [line.split("\t")[0] for line in _section(text, "論点")[1:]] == ["hiring", "outsourcing"]
+    assert [line.split("\t")[0] for line in _section(text, "PL アンカー")[1:]] == list(engine.PL_ANCHOR_ORDER)
 
-    bull = _call("model_compute", {"code": "2004", "rows": ["revenue"], "scenario": "bull"})[0]
-    assert "シナリオ bull" in bull
-    assert float(next(line for line in bull.splitlines() if line.startswith("revenue\t")).split("\t")[5]) == pytest.approx(1150)
+    quarters = _section(text, "四半期")
+    assert quarters[0].split("\t") == ["id", "label", "unit", *(q["id"] for q in plan["quarters"])]
+    assert quarters[1].split("\t")[3:] == ["A" if q["isActual"] else "E" for q in plan["quarters"]]
+    ids = [line.split("\t")[0] for line in quarters[2:]]
+    assert ids[:4] == ["net_sales", "gross_profit", "  cogs_var", "  cogs_fixed"]
+    assert ids.index("sga") < ids.index("  sga_fixed") < ids.index("operating_income") < ids.index("eps") < ids.index("headcount")
+    last = plan["quarters"][-1]["id"]
+    sales = _cells(text, "四半期", "net_sales")
+    assert float(sales[-1]) == pytest.approx(computed["quarters"]["net_sales"][last])
 
-    pinned = _call("model_compute", {"code": "2004", "rows": ["revenue"], "overrides": {"revenue": {"FY27E": 5000}}})[0]
-    assert next(line for line in pinned.splitlines() if line.startswith("revenue\t")).split("\t")[5] == "5000"
+    annual = _section(text, "通期")
+    assert annual[0].split("\t")[3:] == [a["id"] for a in plan["annuals"]]
+    fy = plan["annuals"][-1]["id"]
+    assert float(_cells(text, "通期", "net_sales")[-1]) == pytest.approx(computed["annuals"][fy]["net_sales"])
+    assert _section(text, "会社計画差") == ["会社の通期予想が DB に無い"]
+    assert [line.split("\t")[0] for line in _section(text, "バリュエーション")[1:]] == list(computed["valuations"])
+    assert "## バックフィット残差" in text
+    assert _section(text, "issues") in (["なし"], [*map(model_tools._issue_line, (i.to_dict() for i in check.issues))])
 
-    text, err = _call("model_compute", {"code": "2004", "overrides": {"ghost": 1}})
-    assert not err
-    assert "UNKNOWN_ROW\tghost" in text
+    slow = _call("model_compute", {"code": "2004", "scenario": "slow"})[0]
+    assert "シナリオ slow" in slow
+    assert _cells(slow, "四半期", "net_sales") != sales
+    pinned = _call("model_compute", {"code": "2004", "overrides": {"headcount": {"2028-4Q": 2000}}})[0]
+    assert "+ overrides" in pinned.splitlines()[0]
+    assert _cells(pinned, "四半期", "net_sales")[-1] != sales[-1]
+    narrowed = _call("model_compute", {"code": "2004", "rows": ["headcount"]})[0]
+    assert [line.split("\t")[0] for line in _section(narrowed, "四半期")[2:]] == [*engine.PL_ANCHOR_ORDER, "headcount"]
+
     assert _call("model_compute", {"code": "2004", "scenario": "nope"})[1]
+    assert _call("model_compute", {"code": "2004", "overrides": {"headcount": 5}})[1]
+
+
+def test_model_compute_は_DB_の会社計画との差と保存後に入った実績を出す(engine):
+    seed_company(with_revision=False)
+    doc = _doc(JULY)
+    doc["meta"].update({"fiscalYearEndMonth": 7, "asOfDate": "2026-12-10"})
+    doc["horizon"] = {"startQuarter": "2026-1Q", "actualThrough": "2026-4Q", "endQuarter": "2028-4Q", "currentFy": "FY27"}
+    _call("model_put", {"code": JULY, "doc": doc})
+    saved = _call("model_compute", {"code": JULY})[0]
+    unsaved = _call("model_compute", {"doc": doc})[0]
+    assert unsaved.splitlines()[1:] == saved.splitlines()[1:]
+    assert "保存後に決算実績が入った四半期: 2027-1Q" in saved
+    market = _section(saved, "市場")
+    assert market[0].split("\t")[:3] == ["price", "asOfPrice", "netShares"]
+    assert market[1].split("\t")[:3] == ["510", "1000", "19200000"]
+    plan = _section(saved, "会社計画差 FY27")
+    assert plan[0] == "id\tmodel\tguidance\trange\tdiff\tpct"
+    sales = next(line for line in plan if line.startswith("net_sales\t")).split("\t")
+    assert (sales[2], sales[3]) == ("520", "500〜540")
 
 
 def test_model_patch_で行を直し_model_list_に最新の版が出る():
     _call("model_put", {"code": "2005", "doc": _doc("2005")})
-    text, err = _call("model_patch", {"code": "2005", "delete_rows": ["revenue_yoy"], "revision": 1})
+    text, err = _call("model_patch", {"code": "2005", "set": {"scenarios": []}, "revision": 1})
     assert not err, text
-    assert (_body(text)["revision"], _body(text)["changes"]["deleted"]) == (2, ["revenue_yoy"])
-    text, err = _call("model_patch", {"code": "2005", "delete_rows": ["capex"], "revision": 1})
+    assert (_body(text)["revision"], _body(text)["changes"]["set"]) == (2, ["scenarios"])
+    text, err = _call("model_patch", {"code": "2005", "set": {"scenarios": []}, "revision": 1})
     assert err and text.startswith("HTTP 409")
     listed = _call("model_list", {})[0].splitlines()
     assert listed[0] == "code\tname\tas_of_date\trevision\tsaved_at\tcreator_ai\tauthor_ai"
@@ -136,7 +181,7 @@ def test_model_guide_は手引きの本文を返す():
     text, err = _call("model_guide", {})
     assert not err
     assert text.startswith("# 財務モデルの書き方")
-    assert "NULL_FORECAST" in text
+    assert "schemaVersion" in text and "BACKFIT_DRIFT" in text
 
 
 def test_書き込みのツールの引数の誤りは呼ぶ前に断る(_app_over_test_client):
@@ -165,15 +210,18 @@ def test_手引きのツールと引数の節はツールの_inputSchema_と同�
 
 @pytest.mark.parametrize(("tool", "args", "named"), [
     ("model_put", {"code": "2007", "document": {}, "dry_run": True}, "document（近い引数: doc）"),
-    ("model_compute", {"code": "2007", "sensitivty": True}, "sensitivty（近い引数: sensitivity）"),
+    ("model_compute", {"code": "2007", "senario": "slow"}, "senario（近い引数: scenario）"),
+    ("model_compute", {"code": "2007", "sensitivity": True}, "sensitivity"),
     ("model_patch", {"code": "2007", "deleteRows": ["x"]}, "deleteRows（近い引数: delete_rows）"),
     ("model_get", {"code": "2007", "revison": 1, "zzz": 1}, "revison（近い引数: revision）、zzz"),
+    ("model_get", {"code": "2007", "section": "pl"}, "section"),
     ("model_list", {"code": "2007"}, "code"),
 ])
 def test_財務モデルのツールは知らない引数を断り_近い引数と使える引数を名指しする(_app_over_test_client, tool, args, named):
     text, err = _call(tool, args)
     assert err
-    assert text.startswith(f"{tool} に知らない引数がある: {named}。使える引数: ")
+    assert text.startswith(f"{tool} に知らない引数がある: {named}")
+    assert "使える引数: " in text
     assert "model_guide の「ツールと引数」" in text
     assert _app_over_test_client == []
 
@@ -186,73 +234,60 @@ def test_財務モデル以外のツールは知らない引数をこれまで�
 
 def test_model_compute_は_doc_を保存せずに計算し_保存した版と同じ表を返す(_app_over_test_client):
     doc = _doc("2008")
-    unsaved, err = _call("model_compute", {"doc": doc, "scenario": "bull", "sensitivity": True})
+    unsaved, err = _call("model_compute", {"doc": doc, "scenario": "slow"})
     assert not err, unsaved
-    assert _app_over_test_client == []
-    assert unsaved.splitlines()[0].startswith("2008 見本株式会社 保存しない文書 シナリオ bull")
+    assert _app_over_test_client == [("GET", "/api/stock/20080/model/context")]
+    assert unsaved.splitlines()[0].startswith("2008 見本株式会社 保存しない文書 シナリオ slow")
     _call("model_put", {"code": "2008", "doc": doc})
-    saved = _call("model_compute", {"code": "2008", "scenario": "bull", "sensitivity": True})[0]
+    saved = _call("model_compute", {"code": "2008", "scenario": "slow"})[0]
     assert unsaved.splitlines()[1:] == saved.splitlines()[1:]
-    assert saved.splitlines()[0].startswith("20080 見本株式会社 版 1 シナリオ bull")
+    assert saved.splitlines()[0].startswith("20080 見本株式会社 版 1 シナリオ slow")
 
 
 def test_model_compute_の_doc_が検証を通らなければ表の代わりに_issue_を返す(_app_over_test_client):
     doc = _doc("2009")
-    doc["rows"][0]["notes"] = "x"
+    doc["schemaVersion"] = "1.0"
     text, err = _call("model_compute", {"doc": doc})
     assert not err
     assert text.splitlines()[:2] == ["保存しない文書", "文書が今のエンジンの検証を通らないので計算できない"]
-    assert "行 rev_growth の notes: 決まっていないキーは書けない。近いキー: note" in text
-    assert _app_over_test_client == []
+    assert "\tSCHEMA\t" in text
 
 
-@pytest.mark.parametrize("args", [{}, {"doc": {}, "code": "2010"}, {"doc": {}, "revision": 1}, {"doc": "{}"}])
+@pytest.mark.parametrize("args", [{}, {"doc": {}, "code": "2010"}, {"doc": {}, "revision": 1}, {"doc": "x"}])
 def test_model_compute_は_code_か_doc_のどちらか_1_つを受ける(_app_over_test_client, args):
-    text, err = _call("model_compute", args)
-    assert err
-    assert "doc" in text
+    assert _call("model_compute", args)[1]
     assert _app_over_test_client == []
-
-
-def test_model_compute_の感度表は画面と同じく今の上書きの上で軸の_2_行を上書きして計算する():
-    from app.fin_model import evaluate_model
-
-    doc = _doc("2011")
-    overrides = {"rev_growth": {"FY27E": 0.2}, "tax_rate": 0.25}
-    text, err = _call("model_compute", {"doc": doc, "scenario": "bull", "overrides": overrides, "sensitivity": True,
-                                        "rows": ["share_price"]})
-    assert not err, text
-    lines = text.splitlines()
-    at = lines.index(next(line for line in lines if line.startswith("## 感度表 ")))
-    grid = doc["sensitivity"]
-    header = lines[at + 2].split("\t")
-    assert header[0] == "wacc \\ terminal_growth"
-    assert [float(v) for v in header[1:]] == grid["colParam"]["values"]
-    model = check_model(doc).model
-    for i, wacc in enumerate(grid["rowParam"]["values"]):
-        cells = lines[at + 3 + i].split("\t")
-        assert float(cells[0]) == wacc
-        for j, growth in enumerate(grid["colParam"]["values"]):
-            moved = {**overrides, "wacc": wacc, "terminal_growth": growth}
-            expected = evaluate_model(model, scenario_id="bull", overrides=moved).values["share_price"]
-            assert float(cells[1 + j]) == pytest.approx(expected, rel=1e-9)
-    now = evaluate_model(model, scenario_id="bull", overrides=overrides).values["share_price"]
-    assert lines[at + 1].startswith("いま: wacc = ")
-    assert float(lines[at + 1].rsplit("→ share_price = ", 1)[1]) == pytest.approx(now, rel=1e-9)
-
-
-def test_model_compute_の感度表は文書に無ければ断る():
-    doc = _doc("2012")
-    del doc["sensitivity"]
-    text, err = _call("model_compute", {"doc": doc, "sensitivity": True})
-    assert err and "sensitivity" in text
 
 
 def test_財務モデルの分類のツールは引数を厳しく見るツールと同じ():
     assert next(group[2] for group in m.TOOL_GROUPS if group[0] == "財務モデル") == model_tools.TOOL_NAMES
 
 
-def test_model_snapshot_は開示時刻と連結区分で直近の一列を選ぶ(_app_over_test_client):
+def test_model_snapshot_は_as_of_時点の四半期単独_PL_会社計画_BS_株価を一度に返す(_app_over_test_client):
+    seed_company(with_revision=False)
+    assert _call("model_snapshot", {"code": JULY})[1]
+    assert _call("model_snapshot", {"code": JULY, "as_of": "2026-12-10", "consolidated": "false"})[1]
+    assert not _app_over_test_client
+
+    def read(cut, **extra):
+        text, err = _call("model_snapshot", {"code": JULY, "as_of": cut, **extra})
+        assert not err, text
+        return json.loads(text)
+
+    before = read("2026-12-10T15:29")
+    after = read("2026-12-10T23:00")
+    assert list(before["quarters"])[-1] == "2026-4Q" and list(after["quarters"])[-1] == "2027-1Q"
+    assert len(after["quarters"]) <= model_tools.SNAPSHOT_QUARTERS
+    assert after["quarters"]["2027-1Q"]["net_sales"] == pytest.approx(150)
+    assert after["guidance"]["ranges"] == {"net_sales": [500.0, 540.0]}
+    assert after["market"]["price"] == 980.0 and after["market"]["netShares"] == pytest.approx(9_600_000)
+    assert (after["unit"], after["consolidation"], after["as_of"]) == ("JPY million", "consolidated", "2026-12-10T23:00")
+    assert set(after) >= {"latestBsDate", "period", "rows"}
+    assert read("2026-12-10T23:00", consolidated=False)["quarters"] == {}
+    assert set(_app_over_test_client) == {("GET", f"/api/stock/{JULY}/model/context")}
+
+
+def test_model_snapshot_の_BS_は開示時刻と連結区分で直近の一列を選ぶ():
     from tests.market.test_stock_financials import STITCH, _stitched
     from tests.xbrl.test_three_statements import Seeder, x
 
@@ -260,10 +295,6 @@ def test_model_snapshot_は開示時刻と連結区分で直近の一列を選�
     _stitched(s)
     s.facts(903, "2025-03-31", [x("CurrentAssets", "i", 30)])
     s.close()
-    assert _call("model_snapshot", {"code": STITCH})[1]
-    assert _call("model_snapshot", {"code": STITCH, "as_of": "2025-06-20", "consolidated": "false"})[1]
-    assert not _app_over_test_client
-    assert _call("model_snapshot", {"code": STITCH, "as_of": "2024-10-01"})[1]
 
     def read(cut, **extra):
         text, err = _call("model_snapshot", {"code": STITCH, "as_of": cut, **extra})
@@ -275,44 +306,9 @@ def test_model_snapshot_は開示時刻と連結区分で直近の一列を選�
     assert before["latestBsDate"] == "2024-09-30" and before["rows"]["total_assets"]["value"] == 20
     assert "cash" not in before["rows"]
     assert after["latestBsDate"] == "2025-03-31" and after["rows"]["cash"]["value"] == 30
-    assert after["period"]["doc_id"] == "D903" and after["unit"] == "JPY million"
+    assert after["period"]["doc_id"] == "D903" and after["market"]["cashM"] == 30
     assert read("2025-06-20T15:00", consolidated=False)["rows"]["total_assets"]["value"] == 25
-    assert set(_app_over_test_client) == {("GET", f"/api/stock/{STITCH}/financials")}
-
-
-def test_継続価値の比率を保存時の集計と試算に返す():
-    doc = _doc("2814")
-    doc["valuation"] = {"date": "2026-03-31", "cashDate": "2026-03-31",
-                        "terminalPvRowId": "pv_terminal", "enterpriseValueRowId": "enterprise_value"}
-    rows = {row["id"]: row for row in doc["rows"]}
-    rows["pv_terminal"]["scalarValue"] = 75
-    rows["enterprise_value"]["scalarValue"] = 100
-    for dry_run in (True, False):
-        text, err = _call("model_put", {"code": "2814", "doc": doc, "dry_run": dry_run})
-        assert not err and _body(text)["issues"] == []
-        assert _body(text)["summary"]["terminalShare"] == 0.75
-    text, err = _call("model_compute", {"code": "2814", "overrides": {"pv_terminal": 80}, "rows": ["share_price"]})
-    assert not err and "継続価値の比率 80.0%" in text and "HIGH_TERMINAL_SHARE" not in text
-    rows["enterprise_value"]["scalarValue"] = 0
-    text, err = _call("model_put", {"code": "2814", "doc": doc, "dry_run": True})
-    assert not err and _body(text)["summary"]["terminalShare"] is None
-    text, err = _call("model_compute", {"doc": doc})
-    assert not err and "継続価値の比率 算出不可" in text
-
-
-def test_評価の警告は試算と保存と版に反映される():
-    doc = _doc("2813")
-    doc["valuation"] = {"date": "2026-09-30", "cashDate": "2026-03-31", "priceRowId": "share_price"}
-    for dry_run in (True, False):
-        text, err = _call("model_put", {"code": "2813", "doc": doc, "dry_run": dry_run})
-        assert not err, text
-        assert _body(text)["saved"] == (not dry_run)
-        assert [i["code"] for i in _body(text)["issues"]] == ["CASH_DATE_MISMATCH"]
-    text, err = _call("model_compute", {"code": "2813", "overrides": {"share_price": -50}})
-    assert not err and "NEGATIVE_PRICE" in text and "CASH_DATE_MISMATCH" in text
-    text, err = _call("model_patch", {"code": "2813", "revision": 1, "set": {"valuation": None}})
-    assert not err and _body(text)["issues"] == [] and _body(text)["revision"] == 2
-    assert "CASH_DATE_MISMATCH" in _call("model_compute", {"code": "2813", "revision": 1})[0]
+    assert read("2024-10-01")["latestBsDate"] is None
 
 
 def test_初版と更新版の作成AIを区別し再送と未申告で誤帰属しない():
@@ -324,21 +320,21 @@ def test_初版と更新版の作成AIを区別し再送と未申告で誤帰属
     same = _body(_call("model_put", {**put, "author_ai": second})[0])
     assert same["unchanged"] and same["author_ai"] == first and same["revision"] == 1
 
-    patch = {"code": "2815", "revision": 1, "set": {"charts": []}, "author_ai": second}
+    patch = {"code": "2815", "revision": 1, "set": {"scenarios": []}, "author_ai": second}
     preview = _body(_call("model_patch", {**patch, "dry_run": True})[0])
     assert preview["author_ai"] == second and not preview["saved"]
     updated = _body(_call("model_patch", patch)[0])
     assert updated["revision"] == 2 and updated["author_ai"] == second
-    got = json.loads(_call("model_get", {"code": "2815", "rows": ["wacc"]})[0])
+    got = json.loads(_call("model_get", {"code": "2815", "rows": ["tax_rate"]})[0])
     assert (got["creator_ai"], got["author_ai"]) == (first, second)
     assert got["revisions"] == [1, 2] and got["revision_authors"] == {"1": first, "2": second}
     assert "author_ai" not in got["doc"] and "author_ai" not in got["doc"]["meta"]
     listed = _call("model_list", {})[0].splitlines()
     assert next(line for line in listed if line.startswith("28150\t")).split("\t")[-2:] == [first, second]
 
-    unmarked = _body(_call("model_patch", {"code": "2815", "revision": 2, "set": {"sensitivity": None}})[0])
+    unmarked = _body(_call("model_patch", {"code": "2815", "revision": 2,
+                                          "set": {"meta": {**doc["meta"], "companyName": "見本（改）"}}})[0])
     assert unmarked["revision"] == 3 and unmarked["author_ai"] is None
     old = json.loads(_call("model_get", {"code": "2815", "revision": 1})[0])
     assert old["creator_ai"] == old["author_ai"] == first
     assert old["revision_authors"] == {"1": first, "2": second, "3": None}
-    assert old["doc"] == doc
