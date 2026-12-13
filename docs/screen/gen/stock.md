@@ -125,6 +125,11 @@ flowchart LR
   n20 -.- n36
   n4 --> n21
   n21 -.- n34
+  n21 -.- n39
+  n21 -.- n42
+  n21 -.- n43
+  n21 -.- n44
+  n21 -.- n48
   n7 --> n22
   n22 -.- n27
   n22 -.- n28
@@ -162,7 +167,7 @@ flowchart LR
 | `GET /api/stock/{code}/filings` | `stock.js` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
-| `GET /api/stock/{code}/model` | `stock-model.js` |  | `fin_models` |
+| `GET /api/stock/{code}/model` | `stock-model.js` |  | `fin_models`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
 | `GET /api/stock/{code}/regions` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_geo_regions`, `xbrl_geo_status` |
 | `GET /api/stock/{code}/segments` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_elements`, `xbrl_filings`, `xbrl_segments`, `xbrl_std_items` |

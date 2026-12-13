@@ -966,9 +966,14 @@
   {
    "name": "GET /api/stock/{code}/model",
    "kind": "api",
-   "domain": "market",
+   "domain": "xbrl",
    "rw": {
-    "fin_models": "R"
+    "fin_models": "R",
+    "xbrl_contexts": "R",
+    "xbrl_elements": "R",
+    "xbrl_facts": "R",
+    "xbrl_filings": "R",
+    "xbrl_presentation_roles": "R"
    },
    "calls": []
   },
@@ -1104,7 +1109,12 @@
    "kind": "api",
    "domain": "market",
    "rw": {
-    "fin_models": "W"
+    "fin_models": "W",
+    "xbrl_contexts": "R",
+    "xbrl_elements": "R",
+    "xbrl_facts": "R",
+    "xbrl_filings": "R",
+    "xbrl_presentation_roles": "R"
    },
    "calls": []
   },
@@ -1141,7 +1151,12 @@
    "kind": "api",
    "domain": "market",
    "rw": {
-    "fin_models": "W"
+    "fin_models": "W",
+    "xbrl_contexts": "R",
+    "xbrl_elements": "R",
+    "xbrl_facts": "R",
+    "xbrl_filings": "R",
+    "xbrl_presentation_roles": "R"
    },
    "calls": []
   },
