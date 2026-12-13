@@ -93,7 +93,8 @@ def test_midyear_override_deducts_computed_actual_quarters():
     doc = sample_doc()
     doc["horizon"]["actualThrough"] = "2027-2Q"
     doc["rows"].append(row("fees", "net_sales * 0.1"))
-    model = check_model(doc, actuals=ACTUALS).model
-    result = evaluate_model(model, actuals=ACTUALS, overrides={"fees": {"FY27": 100}})
+    actuals = {**ACTUALS, "quarters": {**ACTUALS["quarters"], "2027-2Q": {"net_sales": 200}}}
+    model = check_model(doc, actuals=actuals).model
+    result = evaluate_model(model, actuals=actuals, overrides={"fees": {"FY27": 100}})
     assert _four(result.computed, "fees", 2027) == [18, 20, 31, 31]
     assert result.computed["annuals"]["FY27"]["fees"] == 100

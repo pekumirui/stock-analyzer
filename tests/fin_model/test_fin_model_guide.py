@@ -30,13 +30,12 @@ CONTRACT_KEYS = {
               "pct", "count", "days", "ratio", "sum", "end", "avg"),
     "market": ("price", "asOfPrice", "netShares", "marketCapM", "cashM", "debtM", "netCashM", "latestBsDate"),
     "actuals": ("quarters", "guidance", "postSaveQuarters", "ranges"),
-    "computed": ("annuals", "backfit", "valuations", "isActual", "quarterIds", "hasForecast", "modeled", "diff",
-                 "salesRatioDiff", "per", "evM", "evEbit", "guidanceDiff"),
+    "computed": ("annuals", "valuations", "isActual", "quarterIds", "hasForecast", "per", "evM", "evEbit", "guidanceDiff"),
 }
 PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
 FUNCTIONS = ("prev", "yoy", "lag", "val", "sum", "min", "max", "abs", "round", "if", "and", "or", "not", "coalesce",
              "market")
-ISSUE_CODES = ("SCHEMA", "UNKNOWN_ROW", "CYCLE", "NULL_FORECAST", "DIV_ZERO", "BACKFIT_DRIFT", "RULER_FORMULA",
+ISSUE_CODES = ("SCHEMA", "UNKNOWN_ROW", "CYCLE", "NULL_FORECAST", "DIV_ZERO", "RULER_FORMULA",
                "MODEL_INVALID", "VERSION_MISMATCH")
 
 
@@ -79,9 +78,9 @@ def test_手引きに_7_ツールの全引数が出てくる():
     assert "sensitivity" not in text
 
 
-def test_手引きは定規当てを避けドライバー分解とバックフィットと外部の根拠を求める():
+def test_手引きは定規当てを避けドライバー分解と外部の根拠を求める():
     text = _text()
-    phrases = ["定規当て", "前年比", "一定の利益率", "発生", "認識", "固定費", "変動費", "限界利益", "バックフィット残差",
+    phrases = ["定規当て", "前年比", "一定の利益率", "発生", "認識", "固定費", "変動費", "限界利益",
                "同業他社", "外部", "nextQuarterCheck"]
     assert [phrase for phrase in phrases if phrase not in text] == []
 

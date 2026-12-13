@@ -12,10 +12,10 @@
    - **定規当てをしない。** 前年比・前期比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` の warning になる。
    - 売上は「数量 × 単価 × 期間」や「受注残 × 消化率」のように、発生（受注・稼働・出荷）と認識（検収・進行基準・期ずれ）のタイミングが分かる形に分ける。
    - 費用は固定費（人件費・家賃・償却）と変動費（外注・材料・送料）に分け、売上 − 変動費 = 限界利益を出してから固定費を引く。こうすると売上が振れたときの営業利益の振れ（営業レバレッジ）がモデルに出る。
-6. 実績四半期にもドライバーの値を入れ、`author_ai` に今回の AI 名を入れて `model_put` で保存する。文書を丸ごと送るのはこの 1 回だけ。検証に error があれば保存せず 422 `MODEL_INVALID` で issue を全部返すので、そのときだけ直して送り直す。
-7. `model_compute` に `code` を渡してバックフィット残差（式で作った実績期の値 − DB の実績）を見る。残差が売上比 5% を超える期は `BACKFIT_DRIFT` になる。残差が一方向に続くなら構造が欠けている（費目の漏れ・期ずれ・一過性）。一過性なら `actualOverrides` ではなくドライバーの値で説明できないかをまず考える。表と会社計画差・PER・EV/営業利益も確かめる。要る節だけ `sections` で出す（シナリオを見比べるなら `["annuals", "guidance", "valuation"]`）。直すときは文書を送り直さず `model_patch` で直す。
+6. `author_ai` に今回の AI 名を入れて `model_put` で保存する。文書を丸ごと送るのはこの 1 回だけ。検証に error があれば保存せず 422 `MODEL_INVALID` で issue を全部返すので、そのときだけ直して送り直す。
+7. `model_compute` に `code` を渡して表と会社計画差・PER・EV/営業利益を確かめる。要る節だけ `sections` で出す（シナリオを見比べるなら `["annuals", "guidance", "valuation"]`）。直すときは文書を送り直さず `model_patch` で直す。
    - 保存したくない試算だけ、`model_put` の `dry_run=true` か `model_compute` の `doc` を使う。どちらも文書を丸ごと送る。
-8. 決算のあと、`model_compute` の先頭に「保存後に決算実績が入った四半期」（`postSaveQuarters`）が出たら、`horizon.actualThrough` を進め、論点の `nextQuarterCheck` を答え合わせし、残差を見て直す（`model_get` → `model_patch`）。
+8. 決算のあと、`model_compute` の先頭に「保存後に決算実績が入った四半期」（`postSaveQuarters`）が出たら、`horizon.actualThrough` を進め、論点の `nextQuarterCheck` を答え合わせし、外れた予想を直す（`model_get` → `model_patch`）。
 
 ## 識別子
 
@@ -64,7 +64,7 @@
 
 ### plAnchors
 
-キーは PL アンカー名、値は `formula`（数式）と `basis`（根拠の要点）。実績四半期では DB の実績が表示され、式の値はバックフィット残差の検算に使う。予想四半期では式の値がそのまま PL になる（`null` は `NULL_FORECAST` の error）。
+キーは PL アンカー名、値は `formula`（数式）と `basis`（根拠の要点）。実績四半期では `actualOverrides` か DB の実績が入り、式は評価しない（どちらも無ければ `null`）。予想四半期では式の値がそのまま PL になる（`null` は `NULL_FORECAST` の error）。
 
 ### actualOverrides（既定 `{}`）
 
@@ -106,7 +106,7 @@
 
 ## DB から自動で入る値
 
-保存した文書の `GET /api/stock/{code}/model`、`model_put`・`model_patch` の検証、`model_compute` はいつも、その銘柄の最新の `market` と `actuals` を DB から組んで計算に渡す。株価が動けば PER が、新しい決算が入れば実績とバックフィット残差が、保存し直さなくても変わる。DB に何も無い銘柄では両方 `null` になり、エンジンは `market` の既定値（株価 1000 円・株式数 100 万株・ネット現金 0）で計算する。
+保存した文書の `GET /api/stock/{code}/model`、`model_put`・`model_patch` の検証、`model_compute` はいつも、その銘柄の最新の `market` と `actuals` を DB から組んで計算に渡す。株価が動けば PER が、新しい決算が入れば実績が、保存し直さなくても変わる。DB に何も無い銘柄では両方 `null` になり、エンジンは `market` の既定値（株価 1000 円・株式数 100 万株・ネット現金 0）で計算する。
 
 `market`:
 
@@ -133,7 +133,6 @@
 
 - `plan.quarters`（`id`, `fy`, `q`, `isActual`）と `plan.annuals`（`id`, `quarterIds`, `hasForecast`）
 - `computed.quarters[行 id][四半期 id]`、`computed.annuals[通期 id][行 id]`
-- `computed.backfit[四半期 id][アンカー]` = `actual`, `modeled`, `diff`（modeled − actual）, `salesRatioDiff`（diff ÷ 実績売上）
 - `computed.valuations[通期 id]` = `per`（`price` ÷ 通期 EPS）, `evM`（`marketCapM` − `netCashM`）, `evEbit`（`evM` ÷ 通期営業利益）, `guidanceDiff`（会社計画の年度だけ、科目ごとの `diff` と `pct`）
 
 ## issue の code
@@ -145,7 +144,6 @@
 | `CYCLE` | error | 式が循環している |
 | `NULL_FORECAST` | error | 予想四半期の値が null（`allowNull` で許せる） |
 | `DIV_ZERO` | error | 0 で割った |
-| `BACKFIT_DRIFT` | warning | 実績期で式の値と実績の差が売上比 5% かつ 10 百万円を超えた（eps は 10% かつ 1 円） |
 | `RULER_FORMULA` | warning | 定規当て。売上が前年比・前期比の横引きだけ、粗利・販管費・営業利益が売上 × 一定率だけ |
 
 エンジンが返す issue はこれ以外の code もある。どれも `message` に直し方を書いている。
@@ -190,7 +188,7 @@
 | `rows` | 内訳・KPI の表に出す行 id（PL アンカーはいつも出る） |
 | `sections` | 出す節の名前の配列。省くと全部出す。先頭行と issues はいつも出る |
 
-返す表: 市場（`market`）、論点（`theses`）、PL アンカーの式と根拠（`anchors`）、四半期表（`quarters`、A は実績、E は予想）、通期表（`annuals`）、会社計画差（`guidance`）、バックフィット残差（`backfit`）、バリュエーション（`valuation`）、issues。かっこの中が `sections` に書く名前で、並びはいつもこの順。
+返す表: 市場（`market`）、論点（`theses`）、PL アンカーの式と根拠（`anchors`）、四半期表（`quarters`、A は実績、E は予想）、通期表（`annuals`）、会社計画差（`guidance`）、バリュエーション（`valuation`）、issues。かっこの中が `sections` に書く名前で、並びはいつもこの順。
 
 ### model_put
 
@@ -217,7 +215,7 @@
 
 ## 小さな完全な例
 
-人材サービス（3 月決算）。売上は 稼働人員 × 月単価 × 3 か月、原価は外注（売上連動の変動費）と固定原価、販管費は固定販管費と採用費に分けている。実績四半期にもドライバーを入れているので、`model_compute` でバックフィット残差が出る。
+人材サービス（3 月決算）。売上は 稼働人員 × 月単価 × 3 か月、原価は外注（売上連動の変動費）と固定原価、販管費は固定販管費と採用費に分けている。
 
 ```json
 {

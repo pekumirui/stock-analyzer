@@ -54,7 +54,7 @@ def test_DB_に何も無い銘柄は_market_actuals_が_None_で_読み戻した
     assert got["doc"] == expected.model.doc
     assert got["plan"] == expected.model.plan
     assert got["computed"] == expected.computed
-    assert set(got["computed"]) >= {"quarters", "annuals", "backfit", "valuations"}
+    assert set(got["computed"]) == {"quarters", "annuals", "valuations"}
     assert got["issues"] == [issue.to_dict() for issue in expected.issues]
 
 

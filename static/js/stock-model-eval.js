@@ -319,8 +319,11 @@ function modelEvalQuarters(plan, actual, market, pins, allowed, report){
   const ids = plan.quarters.map(q => q.id);
   const index = new Map(ids.map((q, i) => [q, i]));
   const grid = Object.fromEntries(ids.map(q => [q, {}]));
-  const backfit = {};
   for(const [row, q] of plan.steps){
+    if(actual[q] && Object.hasOwn(actual[q], row)){
+      grid[q][row] = actual[q][row];
+      continue;
+    }
     let value = pins[row]?.[q] ?? plan.values[row]?.[q] ?? null;
     if(value === null && Object.hasOwn(plan.formulas, row)){
       const nulls = [];
@@ -335,24 +338,9 @@ function modelEvalQuarters(plan, actual, market, pins, allowed, report){
         report(actual[q] ? "warning" : "error", exc.code, `${row}@${q} の数式: ${exc.detail}`, row, q);
       }
     }
-    const reported = modelEvalNumber(actual[q]?.[row]);
-    grid[q][row] = reported ?? value;
-    if(reported === null || value === null) continue;
-    const diff = value - reported;
-    const sales = Math.abs(actual[q].net_sales ?? 0);
-    if(!Number.isFinite(diff)){
-      report("warning", "NOT_FINITE", `${row}@${q} の実績差が有限な数にならない`, row, q);
-      continue;
-    }
-    backfit[q] ??= {};
-    backfit[q][row] = {actual: reported, modeled: value, diff, salesRatioDiff: sales ? modelEvalNumber(diff / sales) : null};
-    const limit = row === "eps" ? Math.max(1, Math.abs(reported) * 0.10) : Math.max(10, sales * 0.05);
-    if(Math.abs(diff) > limit){
-      const message = `${row}@${q} の数式値 ${value} と実績 ${reported} の差が許容幅 ${limit} を超える`;
-      report("warning", "BACKFIT_DRIFT", message, row, q);
-    }
+    grid[q][row] = value;
   }
-  return {grid, backfit};
+  return grid;
 }
 
 function modelEvalAnnuals(plan, quarters, market, report){
@@ -435,17 +423,17 @@ function modelEvaluate(doc, plan, overrides, market, actuals){
   let base = {};
   if(Object.entries(pins).some(([row, cells]) =>
     plan.aggs[row] === "sum" && plan.annuals.some(y => y.hasForecast && y.id in cells))){
-    base = modelEvalQuarters(plan, actual, market, Object.create(null), allowed, () => {}).grid;
+    base = modelEvalQuarters(plan, actual, market, Object.create(null), allowed, () => {});
   }
   modelEvalExpand(plan, pins, base, report);
-  const {grid, backfit} = modelEvalQuarters(plan, actual, market, pins, allowed, report);
+  const grid = modelEvalQuarters(plan, actual, market, pins, allowed, report);
   const annuals = modelEvalAnnuals(plan, grid, market, report);
   const quarters = {};
   for(const row of Object.keys(plan.aggs)){
     quarters[row] = Object.fromEntries(plan.quarters.map(q => [q.id, grid[q.id][row]]));
   }
   const valuations = modelEvalValuations(annuals, plan.anchors, market, actuals?.guidance);
-  return {computed: {quarters, annuals, backfit, valuations}, issues};
+  return {computed: {quarters, annuals, valuations}, issues};
 }
 
 if(typeof module !== "undefined" && module.exports){

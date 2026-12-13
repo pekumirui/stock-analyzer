@@ -3877,7 +3877,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "model_guide": (
         (
             "財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、"
-            "DB から自動で入る market と actuals、作る手順（定規当てを避けドライバーに分解しバックフィット残差を見る）、7 ツールの引数、小さな完全な例。model_put の前に読む。"
+            "DB から自動で入る market と actuals、作る手順（定規当てを避けドライバーに分解し、実績期には開示値だけを書く）、7 ツールの引数、小さな完全な例。model_put の前に読む。"
         ),
         {"type": "object", "properties": {}},
         tool_model_guide,
@@ -3903,7 +3903,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "model_compute": (
         (
             "財務モデルを最新の株価・決算実績（DB から自動で取る market と actuals）で計算し、論点、PL アンカーの式、"
-            "PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バックフィット残差、バリュエーション（PER・EV/営業利益）、issue を返す。"
+            "PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バリュエーション（PER・EV/営業利益）、issue を返す。"
             "code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。"
             "scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。"
             f"sections で出す節を絞る（{'・'.join(model_tools.SECTION_NAMES)}。先頭行と issue はいつも出る）。"
@@ -4026,7 +4026,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
             "文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。"
-            "保存したら model_compute に code を渡してバックフィット残差・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
+            "保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
             "直しは model_get で読んで model_patch。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。"
             "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
         ),

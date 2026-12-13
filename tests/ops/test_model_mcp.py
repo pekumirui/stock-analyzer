@@ -129,7 +129,7 @@ def test_model_compute_は論点_PLアンカー_四半期と通期の表_バリ�
     assert float(_cells(text, "通期", "net_sales")[-1]) == pytest.approx(computed["annuals"][fy]["net_sales"])
     assert _section(text, "会社計画差") == ["会社の通期予想が DB に無い"]
     assert [line.split("\t")[0] for line in _section(text, "バリュエーション")[1:]] == list(computed["valuations"])
-    assert "## バックフィット残差" in text
+    assert "残差" not in text
     assert _section(text, "issues") in (["なし"], [*map(model_tools._issue_line, (i.to_dict() for i in check.issues))])
 
     slow = _call("model_compute", {"code": "2004", "scenario": "slow"})[0]
@@ -152,7 +152,7 @@ def _headings(text: str) -> list[str]:
 def test_model_compute_の_sections_は指定した節だけを決まった順で出し_issues_はいつも出す():
     _call("model_put", {"code": "2011", "doc": _doc("2011")})
     full = _call("model_compute", {"code": "2011"})[0]
-    assert _headings(full) == ["市場", "論点", "PL", "四半期", "通期", "会社計画差", "バックフィット残差", "バリュエーション", "issues"]
+    assert _headings(full) == ["市場", "論点", "PL", "四半期", "通期", "会社計画差", "バリュエーション", "issues"]
 
     text, err = _call("model_compute", {"code": "2011", "sections": ["valuation", "annuals"]})
     assert not err, text
@@ -175,7 +175,7 @@ def test_model_compute_の_sections_の誤りは名指しして使える名前�
     text, err = _call("model_compute", {"code": "2012", "sections": sections})
     assert err
     assert named in text
-    assert "market, theses, anchors, quarters, annuals, guidance, backfit, valuation" in text
+    assert "market, theses, anchors, quarters, annuals, guidance, valuation" in text
 
 
 def test_model_compute_は_DB_の会社計画との差と保存後に入った実績を出す(engine):
@@ -214,7 +214,7 @@ def test_model_guide_は手引きの本文を返す():
     text, err = _call("model_guide", {})
     assert not err
     assert text.startswith("# 財務モデルの書き方")
-    assert "schemaVersion" in text and "BACKFIT_DRIFT" in text
+    assert "schemaVersion" in text and "RULER_FORMULA" in text
 
 
 def test_書き込みのツールの引数の誤りは呼ぶ前に断る(_app_over_test_client):

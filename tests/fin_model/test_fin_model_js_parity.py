@@ -60,7 +60,7 @@ def test_reference_names_and_division_details_in_messages():
     assert any("large@FY27 = 123456789012345670000" in message for message in messages)
 
 
-def test_scenarios_overrides_backfit_and_valuations():
+def test_scenarios_overrides_actual_quarters_and_valuations():
     doc = sample_doc()
     doc["actualOverrides"] = {"2027-1Q": {"net_sales": {"value": 220, "reason": "組替"}}}
     doc["plAnchors"]["sga"] = {"formula": "net_sales * 0.2", "basis": "売上比"}
@@ -85,7 +85,7 @@ def test_scenarios_overrides_backfit_and_valuations():
     scenario = evaluate_model(model, scenario_id="slow", market=MARKET, actuals=ACTUALS)
     assert browser[1] == {"computed": scenario.computed, "issues": [i.to_dict() for i in scenario.issues]}
     assert {i["code"] for case in browser for i in case["issues"]} >= {
-        "RULER_FORMULA", "BACKFIT_DRIFT", "DIV_ZERO", "NOT_FINITE", "NULL_FORECAST", "UNKNOWN_ROW", "UNKNOWN_PERIOD", "SCHEMA",
+        "RULER_FORMULA", "DIV_ZERO", "NOT_FINITE", "NULL_FORECAST", "UNKNOWN_ROW", "UNKNOWN_PERIOD", "SCHEMA",
     }
 
 
@@ -144,7 +144,7 @@ def test_random_models_and_overrides_match_cell_for_cell():
             cases.append({"model": i, "overrides": pins, "actuals": ACTUALS, "market": market})
     browser = _assert_same(models, cases)
     seen = {issue["code"] for result in browser for issue in result["issues"]}
-    assert seen >= {"DIV_ZERO", "NOT_FINITE", "NULL_FORECAST", "BACKFIT_DRIFT"}
+    assert seen >= {"DIV_ZERO", "NOT_FINITE", "NULL_FORECAST"}
 
 
 def test_power_of_any_base_and_exponent_is_the_same_bit_in_python_and_browser():
