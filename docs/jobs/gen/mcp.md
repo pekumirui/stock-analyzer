@@ -25,7 +25,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡してバックフィット残差と表を見てから保存する。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。部分の直しは model_get で読んで model_patch。保存後は model_compute で会社計画差とバリュエーションを確かめる。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
+| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。保存したら model_compute に code を渡してバックフィット残差・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。直しは model_get で読んで model_patch。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -61,7 +61,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `corpus_read` | `mcp/log_mcp.py` | `tool_corpus_read` | `doc_id` |
 | `briefing_search` | `mcp/log_mcp.py` | `tool_briefing_search` | `query` |
 | `briefing_toc` | `mcp/log_mcp.py` | `tool_briefing_toc` |  |
-| `briefing_page` | `mcp/log_mcp.py` | `tool_briefing_page` | `document_id`, `page` |
+| `briefing_page` | `mcp/log_mcp.py` | `tool_briefing_page` | `document_id` |
 | `fx_rate` | `mcp/log_mcp.py` | `tool_fx_rate` | `date` |
 | `fx_rates` | `mcp/log_mcp.py` | `tool_fx_rates` | `from`, `to` |
 | `macro_list` | `mcp/log_mcp.py` | `tool_macro_list` |  |
@@ -451,12 +451,13 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_briefing_page`
 
-決算説明資料の指定ページの本文テキストと原本スライド画像。include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
+決算説明資料の指定ページの本文テキストと原本スライド画像。pages で複数ページ（{BRIEFING_MAX_PAGES} ページまで、番号順にそろえる）を 1 回で読み、文書の項目を 1 度だけ返す。page か pages のどちらか 1 つを渡す。include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `document_id` | はい | string | briefing_search / briefing_toc の document_id |
-| `page` | はい | integer | ページ番号（1 始まり） |
+| `page` |  | integer | ページ番号（1 始まり）。pages とどちらか 1 つ |
+| `pages` |  | array[integer] | 複数のページ番号（1 始まり、{BRIEFING_MAX_PAGES} 個まで）。page とどちらか 1 つ |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 | `include_image` |  | boolean | true で原本スライドの PNG 画像を併せて返す |
 | `dpi` |  | integer | include_image=true 時の解像度 ({BRIEFING_MIN_DPI}-{BRIEFING_MAX_DPI}、既定 {BRIEFING_DEFAULT_DPI}) |
@@ -725,7 +726,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_compute`
 
-財務モデルを最新の株価・決算実績（DB から自動で取る market と actuals）で計算し、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バックフィット残差、バリュエーション（PER・EV/営業利益）、issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。
+財務モデルを最新の株価・決算実績（DB から自動で取る market と actuals）で計算し、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バックフィット残差、バリュエーション（PER・EV/営業利益）、issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。sections で出す節を絞る（{'・'.join(model_tools.SECTION_NAMES)}。先頭行と issue はいつも出る）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -735,6 +736,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `scenario` |  | string | scenario id in the model |
 | `overrides` |  | object | {row id: {quarter id (YYYY-nQ) or FY id (FY28): number}}; applied on top of the scenario |
 | `rows` |  | array[string] | only these row ids (PL anchors are always shown) |
+| `sections` |  | array[model_tools.SECTION_NAMES] | only these sections, in the fixed order; omit for all. The head line and issues are always shown |
 
 ## model_put
 

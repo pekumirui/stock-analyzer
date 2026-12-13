@@ -1674,6 +1674,7 @@ BRIEFING_TOC_MAX_LIMIT = 200
 BRIEFING_DEFAULT_DPI = 150
 BRIEFING_MIN_DPI = 72
 BRIEFING_MAX_DPI = 250
+BRIEFING_MAX_PAGES = 20
 
 
 def _corpus_as_of(raw: Any) -> datetime | None:
@@ -1878,13 +1879,74 @@ def tool_briefing_toc(args: dict[str, Any]) -> str:
     )
 
 
+def _briefing_page_fields(content: Any) -> dict[str, Any]:
+    return {
+        "heading": content.heading,
+        "chars": content.chars,
+        "page_kind": content.page_kind,
+        "has_large_image": content.has_large_image,
+        "no_text": content.no_text,
+        "text": content.text,
+    }
+
+
+def _png_block(png: bytes) -> dict[str, Any]:
+    return {"type": "image", "data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"}
+
+
+def _briefing_page_numbers(raw: Any) -> list[int]:
+    if not isinstance(raw, list) or not 1 <= len(raw) <= BRIEFING_MAX_PAGES:
+        raise ValueError(f"pages must be an array of 1-{BRIEFING_MAX_PAGES} page numbers")
+    if not all(isinstance(p, int) and not isinstance(p, bool) and p >= 1 for p in raw):
+        raise ValueError("pages must be integers >= 1")
+    return sorted(set(raw))
+
+
+def _briefing_pages(doc_id: str, pages: list[int], args: dict[str, Any]) -> str | list[dict[str, Any]]:
+    bi, engine = _briefing_engine()
+    as_of = _corpus_as_of(args.get("as_of"))
+    contents = [bi.get_page(doc_id, page, as_of=as_of, engine=engine) for page in pages]
+    missing = [page for page, content in zip(pages, contents) if content is None]
+    if missing:
+        raise ValueError(f"document_id {doc_id} のページ {', '.join(map(str, missing))} が見つからない（または as_of より後）")
+    head = contents[0]
+    meta_text = json.dumps(
+        {
+            "document_id": head.document_id,
+            "code": head.code,
+            "pubdate": head.pubdate,
+            "title": head.title,
+            "total_pages": head.total_pages,
+            "pages": [{"page": c.page, **_briefing_page_fields(c)} for c in contents],
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+    if not bool(args.get("include_image")):
+        return meta_text
+    dpi = fs_tools.clamp_int(args.get("dpi"), BRIEFING_DEFAULT_DPI, BRIEFING_MIN_DPI, BRIEFING_MAX_DPI, "dpi")
+    try:
+        pdf = bi.read_pdf(doc_id, as_of=as_of, engine=engine)
+        pngs = [bi.render_page_png(pdf, page, dpi=dpi) for page in pages]
+    except (FileNotFoundError, IndexError, ValueError) as exc:
+        raise ValueError(f"ページ画像を生成できない: {exc}") from exc
+    blocks: list[dict[str, Any]] = [{"type": "text", "text": meta_text}]
+    for page, png in zip(pages, pngs):
+        blocks += [{"type": "text", "text": f"page {page}"}, _png_block(png)]
+    return blocks
+
+
 def tool_briefing_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:
     doc_id = str(args.get("document_id") or "").strip()
     if not doc_id:
         raise ValueError("document_id is required")
     page_raw = args.get("page")
+    if args.get("pages") is not None:
+        if page_raw is not None:
+            raise ValueError("give page or pages, not both")
+        return _briefing_pages(doc_id, _briefing_page_numbers(args["pages"]), args)
     if page_raw is None or isinstance(page_raw, bool):
-        raise ValueError("page is required")
+        raise ValueError("page or pages is required")
     try:
         page = int(page_raw)
     except (TypeError, ValueError) as exc:
@@ -1904,12 +1966,7 @@ def tool_briefing_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:
             "title": content.title,
             "page": content.page,
             "total_pages": content.total_pages,
-            "heading": content.heading,
-            "chars": content.chars,
-            "page_kind": content.page_kind,
-            "has_large_image": content.has_large_image,
-            "no_text": content.no_text,
-            "text": content.text,
+            **_briefing_page_fields(content),
         },
         ensure_ascii=False,
         indent=2,
@@ -1921,10 +1978,7 @@ def tool_briefing_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:
         png = bi.render_page(doc_id, page, dpi=dpi, as_of=as_of, engine=engine)
     except (FileNotFoundError, IndexError, ValueError) as exc:
         raise ValueError(f"ページ画像を生成できない: {exc}") from exc
-    return [
-        {"type": "text", "text": meta_text},
-        {"type": "image", "data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"},
-    ]
+    return [{"type": "text", "text": meta_text}, _png_block(png)]
 
 
 def tool_fx_rates(args: dict[str, Any]) -> str:
@@ -3439,19 +3493,25 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "briefing_page": (
         (
             "決算説明資料の指定ページの本文テキストと原本スライド画像。"
-            "include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。"
+            f"pages で複数ページ（{BRIEFING_MAX_PAGES} ページまで、番号順にそろえる）を 1 回で読み、文書の項目を 1 度だけ返す。page か pages のどちらか 1 つを渡す。"
+            "include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。"
             "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
         ),
         {
             "type": "object",
             "properties": {
                 "document_id": {"type": "string", "description": "briefing_search / briefing_toc の document_id"},
-                "page": {"type": "integer", "description": "ページ番号（1 始まり）"},
+                "page": {"type": "integer", "description": "ページ番号（1 始まり）。pages とどちらか 1 つ"},
+                "pages": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": f"複数のページ番号（1 始まり、{BRIEFING_MAX_PAGES} 個まで）。page とどちらか 1 つ",
+                },
                 "as_of": AS_OF_ARG,
                 "include_image": {"type": "boolean", "description": "true で原本スライドの PNG 画像を併せて返す"},
                 "dpi": {"type": "integer", "description": f"include_image=true 時の解像度 ({BRIEFING_MIN_DPI}-{BRIEFING_MAX_DPI}、既定 {BRIEFING_DEFAULT_DPI})"},
             },
-            "required": ["document_id", "page"],
+            "required": ["document_id"],
         },
         tool_briefing_page,
     ),
@@ -3846,6 +3906,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バックフィット残差、バリュエーション（PER・EV/営業利益）、issue を返す。"
             "code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。"
             "scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。"
+            f"sections で出す節を絞る（{'・'.join(model_tools.SECTION_NAMES)}。先頭行と issue はいつも出る）。"
         ),
         {
             "type": "object",
@@ -3859,6 +3920,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "description": "{row id: {quarter id (YYYY-nQ) or FY id (FY28): number}}; applied on top of the scenario",
                 },
                 "rows": {"type": "array", "items": {"type": "string"}, "description": "only these row ids (PL anchors are always shown)"},
+                "sections": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(model_tools.SECTION_NAMES)},
+                    "description": "only these sections, in the fixed order; omit for all. The head line and issues are always shown",
+                },
             },
         },
         tool_model_compute,
@@ -3959,8 +4025,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "財務モデル",
         (
             "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
-            "model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡してバックフィット残差と表を見てから保存する。"
-            "model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。部分の直しは model_get で読んで model_patch。保存後は model_compute で会社計画差とバリュエーションを確かめる。一覧は model_list。"
+            "文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。"
+            "保存したら model_compute に code を渡してバックフィット残差・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
+            "直しは model_get で読んで model_patch。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。"
+            "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
         ),
         ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
     ),
