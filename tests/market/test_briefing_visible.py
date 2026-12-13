@@ -162,7 +162,7 @@ def test_far_floor_is_more_than_a_day() -> None:
 def test_shipped_exceptions_load() -> None:
     got = load_exceptions(EXCEPTIONS)
     assert ("hp59c3d5d6e231a42f921439bc", "2026-01-19 14:10:38") in got
-    assert len(got) == 3
+    assert len(got) == 2
 
 
 @pytest.mark.parametrize(
