@@ -315,7 +315,7 @@ def announced_on(db: Session, day: date) -> Announced:
 
 
 _LIST_HISTORY_COLUMNS = tuple(
-    c for c in Statement.__table__.columns if c.key not in ("raw_json", "source", "withdrawn_forecasts"))
+    c for c in Statement.__table__.columns if c.key not in ("raw_json", "source", "withdrawn_forecasts", "forecast_ranges"))
 
 
 def prefetch_list_history(db: Session, codes, day: date) -> dict[str, list]:

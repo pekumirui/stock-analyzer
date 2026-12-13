@@ -4,6 +4,7 @@ from datetime import date, datetime, time
 
 from sqlalchemy.orm import Session
 
+from app.market.forecast_range import point_or_midpoint
 from app.models import XbrlFiling, XbrlFinancial, XbrlStdItem
 from app.point_in_time import visible
 from app.revisions import ACTUAL, FORECAST, RevisionPoint
@@ -11,14 +12,6 @@ from app.revisions import ACTUAL, FORECAST, RevisionPoint
 STD_TO_METRIC = {"net_sales": "net_sales", "operating_income": "operating_profit",
                  "ordinary_income": "ordinary_profit", "net_income": "profit",
                  "eps_basic": "eps"}
-
-
-def _pick(sides: dict[str, float]) -> float | None:
-    if "point" in sides:
-        return sides["point"]
-    if "lower" in sides and "upper" in sides:
-        return (sides["lower"] + sides["upper"]) / 2
-    return None
 
 
 def xbrl_points(db: Session, code: str, upto: date, as_of: datetime | None = None) -> list[RevisionPoint]:
@@ -50,7 +43,7 @@ def xbrl_points(db: Session, code: str, upto: date, as_of: datetime | None = Non
     points = []
     for (fid, kind, fy_end), by_metric in acc.items():
         filing = filings[fid]
-        values = {k: _pick(sides) for k, sides in by_metric.items()}
+        values = {k: point_or_midpoint(sides)[0] for k, sides in by_metric.items()}
         points.append(RevisionPoint(fy_end, kind, filing.submitted_at.date(), values,
                                     (filing.submitted_at, filing.doc_id)))
     return points

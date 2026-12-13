@@ -6,6 +6,8 @@ from itertools import product
 from types import SimpleNamespace
 
 from app.db import SessionLocal
+from app.market.forecast_range import parse_raw
+from app.market.forecasts import num
 from app.market.ingest import _statement_row, upsert_statements
 from app.models import Statement
 from app.xbrl.statements import merge_into, statement_row
@@ -42,10 +44,11 @@ NUMBERS = {
     "profit": (None, 15.0),
     "eps": (1.5, None),
     "fy_net_sales": (400.0, 800.0),
-    "fy_operating_profit": (None, None),
+    "fy_operating_profit": (None, 40.0),
     "fy_eps": (3.0, None),
     "f2_net_sales": (None, None),
 }
+XBRL_RANGES = {"FOP": [30.0, 50.0]}
 
 
 def _jquants_raw(no: str, doc: str) -> dict:
@@ -60,9 +63,9 @@ def _jquants_raw(no: str, doc: str) -> dict:
     }
 
 
-def _fact(code, kind, target, start, end, value):
+def _fact(code, kind, target, start, end, value, side="point"):
     return SimpleNamespace(code=code, value_kind=kind, target_period=target, period_start=start,
-                           period_end=end, is_consolidated=1, value=value)
+                           period_end=end, is_consolidated=1, value=value, range_side=side)
 
 
 def _xbrl_row(no: str) -> dict:
@@ -74,6 +77,8 @@ def _xbrl_row(no: str) -> dict:
         _fact("operating_income", "actual", "Q2", FY_START, H1_END, 20.0),
         _fact("net_income", "actual", "Q2", FY_START, H1_END, 15.0),
         _fact("net_sales", "forecast", "FY", FY_START, FY_END, 800.0),
+        _fact("operating_income", "forecast", "FY", FY_START, FY_END, 30.0, "lower"),
+        _fact("operating_income", "forecast", "FY", FY_START, FY_END, 50.0, "upper"),
     ]
     return statement_row(filing, facts)
 
@@ -88,7 +93,8 @@ def _expected(seq: tuple[str, ...], doc: str, fixed: bool) -> dict:
     else:
         meta = dict(XBRL_META)
     numbers = {col: x if seen_x and x is not None else (j if seen_j else None) for col, (j, x) in NUMBERS.items()}
-    return {**meta, **numbers, "source": "xbrl" if seen_x else "jquants", "raw_is_jquants": seen_j}
+    return {**meta, **numbers, "source": "xbrl" if seen_x else "jquants", "raw_is_jquants": seen_j,
+            "forecast_ranges": XBRL_RANGES if seen_x else None, "raw_FOP": 40.0 if seen_x else None}
 
 
 def _cases():
@@ -111,6 +117,8 @@ def _run(db, no: str, seq: tuple[str, ...], doc: str, fixed: bool) -> dict:
     s = db.get(Statement, no)
     got = {col: getattr(s, col) for col in (*XBRL_META, *NUMBERS, "source")}
     got["raw_is_jquants"] = json.loads(s.raw_json) == _jquants_raw(no, doc)
+    got["forecast_ranges"] = s.forecast_ranges
+    got["raw_FOP"] = num(parse_raw(s), "FOP")
     return got
 
 

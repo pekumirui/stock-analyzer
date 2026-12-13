@@ -71,14 +71,14 @@ def load(conn: sqlite3.Connection, since: date):
         chunk = ids[i:i + 500]
         for r in conn.execute(
                 f"SELECT xf.filing_id, i.code, xf.value_kind, xf.target_period, xf.period_start, xf.period_end, "
-                f"xf.is_consolidated, xf.value FROM xbrl_financials xf JOIN xbrl_std_items i ON i.id = xf.std_item_id "
+                f"xf.is_consolidated, xf.value, xf.range_side FROM xbrl_financials xf JOIN xbrl_std_items i ON i.id = xf.std_item_id "
                 f"WHERE xf.filing_id IN ({','.join('?' * len(chunk))}) AND xf.range_side='point' "
                 f"AND xf.value_kind IN ('actual','forecast') AND i.code IN ({','.join('?' * len(ITEM_CODES))}) "
                 f"ORDER BY xf.filing_id, xf.id", [*chunk, *ITEM_CODES]):
             rows[r["filing_id"]].append(SimpleNamespace(
                 code=r["code"], value_kind=r["value_kind"], target_period=r["target_period"],
                 period_start=_d(r["period_start"]), period_end=_d(r["period_end"]),
-                is_consolidated=r["is_consolidated"], value=r["value"]))
+                is_consolidated=r["is_consolidated"], value=r["value"], range_side=r["range_side"]))
     return filings, rows
 
 

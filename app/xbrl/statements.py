@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.market.forecast_range import Bounds, point_or_midpoint
 from app.market.period_fixes import default_dropped_disclosures, default_value_fixes
 from app.models import DIVIDEND_ITEM, WITHDRAWABLE_ITEMS, Statement, XbrlFiling, XbrlFinancial, XbrlStdItem
 
@@ -82,7 +83,9 @@ class _Facts:
         self.consolidated = bool(consolidated)
         self.mine = consolidated if consolidated else rows
 
-    def pick(self, code: str, kind: str, *, target: str | None = None, start=None, end=None):
+    def pick(self, code: str, kind: str, *, target: str | None = None, start=None,
+             end=None) -> tuple[float | None, Bounds | None]:
+        sides: dict[str, float] = {}
         for r in self.rows if code == "dps" else self.mine:
             if r.code != code or r.value_kind != kind:
                 continue
@@ -92,8 +95,19 @@ class _Facts:
                 continue
             if end is not None and r.period_end != end:
                 continue
-            return float(r.value)
-        return None
+            sides.setdefault(r.range_side, float(r.value))
+        return point_or_midpoint(sides)
+
+    def value(self, code: str, kind: str, **where) -> float | None:
+        return self.pick(code, kind, **where)[0]
+
+
+def _put(raw: dict, ranges: dict[str, Bounds], key: str, picked: tuple[float | None, Bounds | None]) -> float | None:
+    value, bounds = picked
+    raw[key] = _raw_num(value)
+    if bounds:
+        ranges[key] = bounds
+    return value
 
 
 def _standard(filing: XbrlFiling) -> str:
@@ -119,12 +133,13 @@ def _financial_row(filing: XbrlFiling, facts: _Facts) -> dict | None:
         fy_end = fy[0].period_end
     else:
         fy_end = _one_year_end(fy_start)
-    row = {col: facts.pick(code, "actual", end=period_end) for code, col in PL.items()}
+    row = {col: facts.value(code, "actual", end=period_end) for code, col in PL.items()}
     raw = {RAW_PL[code]: _raw_num(row[col]) for code, col in PL.items()}
+    ranges: dict[str, Bounds] = {}
     for code, key in RAW_RATIOS.items():
-        raw[key] = _raw_num(facts.pick(code, "actual", end=period_end))
+        raw[key] = _raw_num(facts.value(code, "actual", end=period_end))
     for target, key in RAW_DIV.items():
-        raw[key] = _raw_num(facts.pick("dps", "actual", target=target, end=fy_end))
+        raw[key] = _raw_num(facts.value("dps", "actual", target=target, end=fy_end))
     if period == "FY":
         nx_start = fy_end + timedelta(days=1)
         later = [r.period_end for r in facts.rows
@@ -134,22 +149,21 @@ def _financial_row(filing: XbrlFiling, facts: _Facts) -> dict | None:
         raw["NxtFYSt"] = nx_start.isoformat()
         raw["NxtFYEn"] = nx_end.isoformat()
         for code, col in PL.items():
-            full = facts.pick(code, "forecast", target="FY", end=nx_end)
-            half = facts.pick(code, "forecast", target="H1", start=nx_start)
-            raw["NxF" + RAW_NEXT_PL[code]] = _raw_num(full)
-            raw["NxF" + RAW_NEXT_PL[code] + "2Q"] = _raw_num(half)
+            _put(raw, ranges, "NxF" + RAW_NEXT_PL[code], facts.pick(code, "forecast", target="FY", end=nx_end))
+            _put(raw, ranges, "NxF" + RAW_NEXT_PL[code] + "2Q",
+                 facts.pick(code, "forecast", target="H1", start=nx_start))
             row["fy_" + col] = None
             row["f2_" + col] = None
         for target, key in RAW_DIV.items():
-            raw["NxF" + key] = _raw_num(facts.pick("dps", "forecast", target=target, end=nx_end))
+            _put(raw, ranges, "NxF" + key, facts.pick("dps", "forecast", target=target, end=nx_end))
     else:
         for code, col in PL.items():
-            row["fy_" + col] = facts.pick(code, "forecast", target="FY", end=fy_end)
-            row["f2_" + col] = facts.pick(code, "forecast", target="H1", start=fy_start)
-            raw["F" + RAW_PL[code]] = _raw_num(row["fy_" + col])
-            raw["F" + RAW_PL[code] + "2Q"] = _raw_num(row["f2_" + col])
+            row["fy_" + col] = _put(raw, ranges, "F" + RAW_PL[code],
+                                    facts.pick(code, "forecast", target="FY", end=fy_end))
+            row["f2_" + col] = _put(raw, ranges, "F" + RAW_PL[code] + "2Q",
+                                    facts.pick(code, "forecast", target="H1", start=fy_start))
         for target, key in RAW_DIV.items():
-            raw["F" + key] = _raw_num(facts.pick("dps", "forecast", target=target, end=fy_end))
+            _put(raw, ranges, "F" + key, facts.pick("dps", "forecast", target=target, end=fy_end))
     kind = "Consolidated" if facts.consolidated else "NonConsolidated"
     row.update(
         type_of_period=period,
@@ -159,6 +173,7 @@ def _financial_row(filing: XbrlFiling, facts: _Facts) -> dict | None:
         fiscal_year_start=fy_start,
         fiscal_year_end=fy_end,
         is_revision=False,
+        forecast_ranges=ranges or None,
     )
     row["_raw"] = raw
     return row
@@ -189,17 +204,17 @@ def _revision_row(filing: XbrlFiling, facts: _Facts, standalone_company: bool) -
     half_end = half_rows[0].period_end if half_rows else None
     row = {col: None for col in PL.values()}
     raw = {}
+    ranges: dict[str, Bounds] = {}
     individual = not facts.consolidated and not standalone_company
     prefix = "FNC" if individual else "F"
     for code, col in PL.items():
-        full = facts.pick(code, "forecast", target="FY", end=fy_end)
-        half = facts.pick(code, "forecast", target="H1", start=fy_start)
+        full = _put(raw, ranges, prefix + RAW_PL[code], facts.pick(code, "forecast", target="FY", end=fy_end))
+        half = _put(raw, ranges, prefix + RAW_PL[code] + "2Q",
+                    facts.pick(code, "forecast", target="H1", start=fy_start))
         row["fy_" + col] = None if individual else full
         row["f2_" + col] = None if individual else half
-        raw[prefix + RAW_PL[code]] = _raw_num(full)
-        raw[prefix + RAW_PL[code] + "2Q"] = _raw_num(half)
     for target, key in RAW_DIV.items():
-        raw["F" + key] = _raw_num(facts.pick("dps", "forecast", target=target, end=fy_end))
+        _put(raw, ranges, "F" + key, facts.pick("dps", "forecast", target=target, end=fy_end))
     period = "2Q" if half_end and not dps_rows else "FY"
     row.update(
         type_of_period=period,
@@ -209,6 +224,7 @@ def _revision_row(filing: XbrlFiling, facts: _Facts, standalone_company: bool) -
         fiscal_year_start=fy_start,
         fiscal_year_end=fy_end,
         is_revision=True,
+        forecast_ranges=ranges or None,
     )
     row["_raw"] = raw
     return row
@@ -294,6 +310,7 @@ def merge_into(db: Session, row: dict) -> str:
         for col in META_COLUMNS:
             setattr(existing, col, row[col])
         existing.raw_json = row["raw_json"]
+    existing.forecast_ranges = row["forecast_ranges"]
     if "withdrawn_forecasts" in row:
         existing.withdrawn_forecasts = row["withdrawn_forecasts"]
     existing.source = SOURCE_XBRL
@@ -327,12 +344,11 @@ def _facts_by_filing(db: Session, ids: list[int]) -> dict[int, list]:
         chunk = ids[i:i + 500]
         for r in (db.query(XbrlFinancial.filing_id, XbrlStdItem.code, XbrlFinancial.value_kind,
                            XbrlFinancial.target_period, XbrlFinancial.period_start, XbrlFinancial.period_end,
-                           XbrlFinancial.is_consolidated, XbrlFinancial.value)
+                           XbrlFinancial.is_consolidated, XbrlFinancial.value, XbrlFinancial.range_side)
                   .join(XbrlStdItem, XbrlStdItem.id == XbrlFinancial.std_item_id)
                   .filter(XbrlFinancial.filing_id.in_(chunk),
                           XbrlStdItem.code.in_(ITEM_CODES),
-                          XbrlFinancial.value_kind.in_(("actual", "forecast")),
-                          XbrlFinancial.range_side == "point")
+                          XbrlFinancial.value_kind.in_(("actual", "forecast")))
                   .order_by(XbrlFinancial.filing_id, XbrlFinancial.id)):
             out[r.filing_id].append(r)
     return out

@@ -24,9 +24,9 @@ def _filing(doc_type: str, period_type: str, *, doc_id="081220261030561115", tit
     )
 
 
-def _r(code, kind, target, start, end, value, consolidated=1):
+def _r(code, kind, target, start, end, value, consolidated=1, side="point"):
     return SimpleNamespace(code=code, value_kind=kind, target_period=target, period_start=start,
-                           period_end=end, is_consolidated=consolidated, value=value)
+                           period_end=end, is_consolidated=consolidated, value=value, range_side=side)
 
 
 def _q2_rows():
@@ -154,7 +154,7 @@ def _seed_filing(db, doc_id: str, rows, doc_type: str = "quarterly",
     for r in rows:
         db.add(XbrlFinancial(code="72030", filing_id=f.id, std_item_id=std[r.code], is_consolidated=bool(r.is_consolidated),
                              period_type="Q2", period_start=r.period_start, period_end=r.period_end, value=r.value,
-                             unit="JPY", value_kind=r.value_kind, range_side=getattr(r, "range_side", "point"),
+                             unit="JPY", value_kind=r.value_kind, range_side=r.range_side,
                              target_period=r.target_period,
                              generated_at=datetime(2026, 11, 5)))
     db.commit()
@@ -266,9 +266,7 @@ EVERY = ("net_sales", "operating_profit", "ordinary_profit", "profit", "eps")
 
 
 def _fc(code, kind, value=1.0, target="FY", consolidated=1, side="point"):
-    r = _r(code, kind, target, FY_START, FY_END, value, consolidated)
-    r.range_side = side
-    return r
+    return _r(code, kind, target, FY_START, FY_END, value, consolidated, side)
 
 
 def test_withdrawal_notice_marks_items_with_only_previous_forecast() -> None:

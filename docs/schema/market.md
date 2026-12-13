@@ -524,6 +524,7 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `raw_json` | TEXT | 可 |  |  |  | 元データ全項目 |
 | `source` | VARCHAR(16) | 可 |  | `jquants` / `xbrl` |  | NULL は J-Quants |
 | `withdrawn_forecasts` | VARCHAR(80)（`ItemSet`） | 可 |  | `net_sales` / `operating_profit` / `ordinary_profit` / `profit` / `eps` / `div_annual` |  | この開示で取り下げた（未定にした）予想。業績は通期、div_annual は年間配当。短信 XBRL で修正前の行だけある項目から付ける。NULL は印なし |
+| `forecast_ranges` | JSON | 可 |  |  |  | レンジで出た予想。raw_json のキー（FSales・NxFNp2Q・FDivAnn など）→ [下限, 上限]。数値列には中央値を入れ、raw_json が空のキーは parse_raw が中央値で埋める。短信 XBRL だけが書く。NULL はレンジなし |
 
 | 索引・一意 | 列 | 一意 |
 |---|---|---|
