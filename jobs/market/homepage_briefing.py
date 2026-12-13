@@ -25,6 +25,7 @@ from app.market.briefing_store import (
     has_saved,
     record_briefing,
 )
+from app.market.briefing_index import load_broken
 from app.market.briefing_visible import choose, far_floor, load_exceptions, tanshin_times
 from app.market.briefing_title import is_english_version, is_material_title, spaced_title
 from jobs._r2common import (
@@ -442,6 +443,7 @@ class Counts:
     failed: int = 0
     dup: int = 0
     far_floor: int = 0
+    known_broken: int = 0
 
     def add(self, other: Counts) -> None:
         for f in fields(self):
@@ -635,7 +637,7 @@ def _latest_covers(codes: set[str] | None, start: datetime) -> dict[str, tuple[d
 
 
 def _has_deck_since(code: str, at: datetime, source: str | None) -> bool:
-    from sqlalchemy import select
+    from sqlalchemy import func, select
 
     from app.db import SessionLocal
     from app.models import BriefingDocument
@@ -643,7 +645,7 @@ def _has_deck_since(code: str, at: datetime, source: str | None) -> bool:
     q = select(BriefingDocument.document_id).where(
         BriefingDocument.code == code,
         BriefingDocument.status == "saved",
-        BriefingDocument.pubdate >= _ts(at - FOUND_SLACK),
+        func.coalesce(BriefingDocument.visible_at, BriefingDocument.pubdate) >= _ts(at - FOUND_SLACK),
     )
     if source is not None:
         q = q.where(BriefingDocument.source == source)
@@ -738,6 +740,7 @@ def fetch_issuer(
     known_old: dict[str, str] | None = None,
     known_dup: dict[str, str] | None = None,
     exceptions: frozenset[tuple[str, str]] = frozenset(),
+    broken: frozenset[tuple[str, str]] = frozenset(),
 ) -> Counts:
     counts = Counts() if counts is None else counts
     code5 = jq_lookup_code(issuer.code)
@@ -801,6 +804,10 @@ def fetch_issuer(
         try:
             data = get(link.url)
             if not data.startswith(b"%PDF"):
+                if (link.document_id, hashlib.sha256(data).hexdigest()) in broken:
+                    counts.known_broken += 1
+                    print(f"known_broken {issuer.code} {link.document_id} {link.title}", flush=True)
+                    continue
                 raise ValueError(f"not a PDF ({len(data)} bytes)")
             pubdate = link.pubdate
             if not pubdate:
@@ -881,6 +888,7 @@ def run(
 ) -> int:
     issuers = load_registry(config)
     exceptions = load_exceptions()
+    broken = load_broken()
     if only:
         wanted = {code.strip().upper() for code in only}
         unknown = wanted - {issuer.code for issuer in issuers}
@@ -933,7 +941,7 @@ def run(
             fetch_issuer(
                 issuer, dest, get=getter, get_page=pager, read_date=reader, now=when, limit=limit,
                 dry_run=dry_run, since=since, disk_usage=disk_usage, counts=counts, known_old=known_old,
-                known_dup=known_dup, exceptions=exceptions,
+                known_dup=known_dup, exceptions=exceptions, broken=broken,
             )
         except DiskLow:
             stopped = "disk_low"
