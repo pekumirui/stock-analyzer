@@ -451,9 +451,11 @@ async function modelShowEmpty(code){
     stockModel.list = list;
   }
   if(code !== stockCode || stockSub !== "model" || !list.length) return;
-  box.innerHTML += `<h3>モデルのある銘柄</h3><div class="tbl-wrap"><table class="sheet fm-list"><thead><tr><th class="l">銘柄</th><th class="l">基準日</th><th>版</th><th class="l">保存</th></tr></thead><tbody>`
+  box.innerHTML += `<h3>モデルのある銘柄</h3><div class="tbl-wrap"><table class="sheet fm-list"><thead><tr><th class="l">銘柄</th><th class="l">基準日</th><th>版</th><th class="l">初版の AI</th><th class="l">最新版の AI</th><th class="l">保存</th></tr></thead><tbody>`
     + list.map(m => `<tr><td class="l"><a href="#stock/${modelEsc(m.code)}/model">${modelEsc(m.code.slice(0, 4))} ${modelEsc(m.name || "")}</a></td>`
-      + `<td class="l">${modelEsc(m.as_of_date || "–")}</td><td class="num">${m.revision}</td><td class="l">${modelEsc(modelSavedAt(m.saved_at))}</td></tr>`).join("")
+      + `<td class="l">${modelEsc(m.as_of_date || "–")}</td><td class="num">${m.revision}</td>`
+      + `<td class="l">${modelEsc(m.creator_ai || "未記録")}</td><td class="l">${modelEsc(m.author_ai || "未記録")}</td>`
+      + `<td class="l">${modelEsc(modelSavedAt(m.saved_at))}</td></tr>`).join("")
     + `</tbody></table></div>`;
 }
 
@@ -482,14 +484,22 @@ function modelMount(res){
   modelRender();
 }
 
+function modelAuthorsHtml(res){
+  const first = modelEsc(res.creator_ai || "未記録");
+  const current = modelEsc(res.author_ai || "未記録");
+  const item = (label, name) => `<span class="fm-author" title="保存時の自己申告">${label}　${name}</span>`;
+  return res.revision === 1 ? item("作成 AI", current) : item("初版の AI", first) + item("この版の AI", current);
+}
+
 function modelHeadRender(res){
   const doc = res.doc, m = doc.meta;
   const revs = res.revisions || [];
   const pick = revs.length > 1
-    ? `<select id="fm-rev" aria-label="版">${revs.slice().reverse().map(r => `<option value="${r.revision}"${r.revision === res.revision ? " selected" : ""}>版 ${r.revision}（${modelEsc(modelSavedAt(r.saved_at))}）</option>`).join("")}</select>`
+    ? `<select id="fm-rev" aria-label="版">${revs.slice().reverse().map(r => `<option value="${r.revision}"${r.revision === res.revision ? " selected" : ""}>版 ${r.revision}（${modelEsc(modelSavedAt(r.saved_at))}） ${modelEsc(r.author_ai || "未記録")}</option>`).join("")}</select>`
     : `<span>版 ${res.revision}（保存 ${modelEsc(modelSavedAt(res.saved_at))}）</span>`;
   const srcs = (m.sources || []).map(s => `<li>${s.url ? `<a href="${modelEsc(s.url)}" target="_blank" rel="noopener noreferrer">${modelEsc(s.title)}</a>` : modelEsc(s.title)}${s.date ? ` <span class="sub">${modelEsc(s.date)}</span>` : ""}</li>`).join("");
   $("#fm-head").innerHTML = `<b>財務モデル</b><span>基準日 ${modelEsc(m.asOfDate)}</span><span>株価 ${modelEsc(fmt(m.currentPrice, Number.isInteger(m.currentPrice) ? 0 : 1))} 円</span>${pick}`
+    + modelAuthorsHtml(res)
     + (doc.valuation ? `<span>評価日 ${modelEsc(doc.valuation.date)}</span><span>現金残高の時点 ${modelEsc(doc.valuation.cashDate)}</span>` : "")
     + `<span class="sub">金額は百万円</span>`
     + (srcs ? `<details class="fm-src"><summary>出どころ ${(m.sources || []).length} 件</summary><ul>${srcs}</ul></details>` : "");

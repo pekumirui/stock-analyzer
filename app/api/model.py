@@ -7,7 +7,7 @@ from functools import lru_cache
 from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Query
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..db import get_session, run_sqlite_write
@@ -21,8 +21,8 @@ router = APIRouter()
 
 MAX_DOC_BYTES = 1_000_000
 SETTABLE_KEYS = ("meta", "periods", "sections", "scenarios", "kpiCards", "charts", "sensitivity", "valuation")
-PUT_KEYS = frozenset({"doc", "dry_run"})
-PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run"})
+PUT_KEYS = frozenset({"doc", "dry_run", "author_ai"})
+PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run", "author_ai"})
 _ANCHORS = ("after", "before")
 
 
@@ -41,6 +41,8 @@ class ModelListItem(Shape):
     as_of_date: str | None
     revision: int
     saved_at: datetime
+    creator_ai: str | None
+    author_ai: str | None
 
 
 class ModelList(Shape):
@@ -50,12 +52,15 @@ class ModelList(Shape):
 class ModelRevision(Shape):
     revision: int
     saved_at: datetime
+    author_ai: str | None
 
 
 class ModelGet(Shape):
     code: str
     revision: int
     saved_at: datetime
+    creator_ai: str | None
+    author_ai: str | None
     revisions: list[ModelRevision]
     doc: dict[str, Any]
     plan: dict[str, Any] | None
@@ -99,6 +104,7 @@ class ModelSaved(Shape):
     unchanged: bool
     revision: int | None
     saved_at: datetime | None
+    author_ai: str | None
     issues: list[ModelIssue]
     summary: ModelSummary
     changes: ModelChanges | None = None
@@ -173,7 +179,16 @@ def _summary(check: ModelCheck) -> dict[str, Any]:
     return summary
 
 
-def _save(db: Session, code: str, raw: object, *, dry_run: bool, base: FinModel | None,
+def _author_ai(body: dict) -> str | None:
+    if "author_ai" not in body:
+        return None
+    name = body["author_ai"]
+    if not isinstance(name, str) or not name.isprintable() or not 1 <= len(name.strip()) <= 120:
+        raise ApiError(400, "INVALID_PARAM", "author_ai はこの版を作った AI 名を 1〜120 字の 1 行で指定する。分からなければ省く。")
+    return name.strip()
+
+
+def _save(db: Session, code: str, raw: object, *, dry_run: bool, base: FinModel | None, author_ai: str | None,
           changes: dict[str, list[str]] | None = None) -> dict[str, Any]:
     check = check_model(raw)
     doc_json = _dump(check.model.doc) if check.model is not None else None
@@ -184,7 +199,7 @@ def _save(db: Session, code: str, raw: object, *, dry_run: bool, base: FinModel 
                        extra={"issues": [issue.to_dict() for issue in issues]})
     out: dict[str, Any] = {
         "code": code, "dry_run": dry_run, "saved": False, "unchanged": False, "revision": None, "saved_at": None,
-        "issues": [issue.to_dict() for issue in issues], "summary": _summary(check),
+        "author_ai": author_ai, "issues": [issue.to_dict() for issue in issues], "summary": _summary(check),
     }
     if changes is not None:
         out["changes"] = changes
@@ -192,20 +207,21 @@ def _save(db: Session, code: str, raw: object, *, dry_run: bool, base: FinModel 
     if dry_run:
         return out
 
-    def write() -> tuple[int, datetime, bool]:
+    def write() -> tuple[int, datetime, str | None, bool]:
         latest = _latest(db, code)
         if base is not None and (latest is None or latest.revision != base.revision):
             raise _version_mismatch(latest)
         if latest is not None and latest.doc_hash == doc_hash:
-            return latest.revision, latest.saved_at, True
+            return latest.revision, latest.saved_at, latest.author_ai, True
         row = FinModel(code=code, revision=(latest.revision if latest is not None else 0) + 1,
-                       doc_json=doc_json, doc_hash=doc_hash, saved_at=_jst_now())
+                       doc_json=doc_json, doc_hash=doc_hash, saved_at=_jst_now(), author_ai=author_ai)
         db.add(row)
         db.flush()
-        return row.revision, row.saved_at, False
+        return row.revision, row.saved_at, row.author_ai, False
 
-    revision, saved_at, unchanged = run_sqlite_write(db, write)
-    return {**out, "saved": not unchanged, "unchanged": unchanged, "revision": revision, "saved_at": saved_at}
+    revision, saved_at, saved_author, unchanged = run_sqlite_write(db, write)
+    return {**out, "saved": not unchanged, "unchanged": unchanged, "revision": revision, "saved_at": saved_at,
+            "author_ai": saved_author}
 
 
 def _only_keys(body: dict, allowed: frozenset[str]) -> None:
@@ -280,9 +296,10 @@ def _patched(doc: dict[str, Any], body: dict) -> tuple[dict[str, Any], dict[str,
 
 @router.get("/models", response_model=ModelList, response_model_exclude_unset=True)
 def list_models(db: Session = Depends(get_session)):
-    newest = (db.query(FinModel.code, func.max(FinModel.revision).label("revision"))
+    first_author = func.max(case((FinModel.revision == 1, FinModel.author_ai))).label("creator_ai")
+    newest = (db.query(FinModel.code, func.max(FinModel.revision).label("revision"), first_author)
               .group_by(FinModel.code).subquery())
-    rows = (db.query(FinModel.code, FinModel.revision, FinModel.saved_at,
+    rows = (db.query(FinModel.code, FinModel.revision, FinModel.saved_at, newest.c.creator_ai, FinModel.author_ai,
                      func.coalesce(Stock.name, func.json_extract(FinModel.doc_json, "$.meta.companyName")),
                      func.json_extract(FinModel.doc_json, "$.meta.asOfDate"))
             .join(newest, (newest.c.code == FinModel.code) & (newest.c.revision == FinModel.revision))
@@ -290,15 +307,16 @@ def list_models(db: Session = Depends(get_session)):
             .order_by(FinModel.saved_at.desc(), FinModel.code)
             .all())
     return {"models": [
-        {"code": code, "name": name, "as_of_date": as_of_date, "revision": revision, "saved_at": saved_at}
-        for code, revision, saved_at, name, as_of_date in rows
+        {"code": code, "name": name, "as_of_date": as_of_date, "revision": revision, "saved_at": saved_at,
+         "creator_ai": creator, "author_ai": author}
+        for code, revision, saved_at, creator, author, name, as_of_date in rows
     ]}
 
 
 @router.get("/stock/{code}/model", response_model=ModelGet, response_model_exclude_unset=True)
 def get_model(code: str, revision: int | None = Query(None, ge=1), db: Session = Depends(get_session)):
     code5 = _parse_code(code)
-    revisions = (db.query(FinModel.revision, FinModel.saved_at)
+    revisions = (db.query(FinModel.revision, FinModel.saved_at, FinModel.author_ai)
                  .filter(FinModel.code == code5).order_by(FinModel.revision).all())
     if not revisions:
         raise ApiError(404, "NOT_FOUND", "この銘柄の財務モデルはありません。")
@@ -309,7 +327,9 @@ def get_model(code: str, revision: int | None = Query(None, ge=1), db: Session =
     check = _check_stored(row.doc_json)
     return {
         "code": code5, "revision": row.revision, "saved_at": row.saved_at,
-        "revisions": [{"revision": r.revision, "saved_at": r.saved_at} for r in revisions],
+        "creator_ai": revisions[0].author_ai if revisions[0].revision == 1 else None,
+        "author_ai": row.author_ai,
+        "revisions": [{"revision": r.revision, "saved_at": r.saved_at, "author_ai": r.author_ai} for r in revisions],
         "doc": json.loads(row.doc_json),
         "plan": check.model.plan if check.model is not None else None,
         "values": check.computed,
@@ -325,7 +345,7 @@ def put_model(code: str, payload: dict | None = Body(None), db: Session = Depend
     _only_keys(body, PUT_KEYS)
     if "doc" not in body:
         raise ApiError(400, "INVALID_PARAM", "doc（モデル文書）が要ります。")
-    return _save(db, code5, body["doc"], dry_run=_dry_run(body), base=None)
+    return _save(db, code5, body["doc"], dry_run=_dry_run(body), base=None, author_ai=_author_ai(body))
 
 
 @router.patch("/stock/{code}/model", response_model=ModelSaved, response_model_exclude_unset=True)
@@ -343,4 +363,4 @@ def patch_model(code: str, payload: dict | None = Body(None), db: Session = Depe
     if expected is not None and expected != latest.revision:
         raise _version_mismatch(latest)
     doc, changes = _patched(json.loads(latest.doc_json), body)
-    return _save(db, code5, doc, dry_run=_dry_run(body), base=latest, changes=changes)
+    return _save(db, code5, doc, dry_run=_dry_run(body), base=latest, author_ai=_author_ai(body), changes=changes)

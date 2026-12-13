@@ -25,7 +25,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で直近の BS を確認する。model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
+| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で直近の BS を確認する。model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -694,7 +694,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_list`
 
-財務モデルのある銘柄の一覧を返す。銘柄ごとに最新の版（code、name、as_of_date、revision、saved_at）。
+財務モデルのある銘柄の一覧を返す。銘柄ごとに最新の版（code、name、as_of_date、revision、saved_at）と初版・最新版の作成 AI（creator_ai、author_ai）。
 
 引数: なし
 
@@ -702,7 +702,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_get`
 
-保存した財務モデルの文書を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は section か rows で行を絞る（ほかのキーは全部返す）。
+保存した財務モデルの文書と初版・指定版・各版の作成 AI を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は section か rows で行を絞る（ほかのキーは全部返す）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -738,6 +738,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `doc` | はい | object | model document (schemaVersion 1.0); see model_guide |
+| `author_ai` |  | string | この版を作成・更新する AI 名。判明しているモデル名・バージョンを含めて毎回指定する。前の版から転記しない。 |
 | `dry_run` |  | boolean | validate and compute without saving |
 
 ## model_patch
@@ -753,4 +754,5 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `delete_rows` |  | array[string] | row ids to delete |
 | `set` |  | object | top-level keys to replace whole |
 | `revision` |  | integer | revision the patch was written against |
+| `author_ai` |  | string | この版を作成・更新する AI 名。判明しているモデル名・バージョンを含めて毎回指定する。前の版から転記しない。 |
 | `dry_run` |  | boolean | validate and compute without saving |

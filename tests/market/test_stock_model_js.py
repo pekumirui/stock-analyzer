@@ -273,3 +273,14 @@ def test_警告だけのときは要確認を示し同名の行と関数を区�
     assert "要確認 1 件" in result["card"] and "検算行は許容差内" in result["card"]
     assert "計算の error 1 件" in result["error"]
     assert result["formula"] == '入力 + 銘柄情報 ("currentPrice")'
+
+
+def test_モデルの見出しは初版と選択した版の作成AIを区別する():
+    first, changed, unknown = _run(r="""
+      return [modelAuthorsHtml({revision:1,creator_ai:"Opus",author_ai:"Opus"}),
+              modelAuthorsHtml({revision:2,creator_ai:"Opus",author_ai:"Codex <GPT>"}),
+              modelAuthorsHtml({revision:3,creator_ai:"Opus",author_ai:null})];
+    """)["r"]
+    assert "作成 AI" in first and first.count("Opus") == 1
+    assert "初版の AI" in changed and "Opus" in changed and "Codex &lt;GPT&gt;" in changed
+    assert "未記録" in unknown and unknown.count("Opus") == 1

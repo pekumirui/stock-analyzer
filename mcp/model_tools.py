@@ -49,15 +49,22 @@ def _doc_arg(tool: str, args: dict[str, Any]) -> dict[str, Any]:
     return doc
 
 
+def _save_options(args: dict[str, Any]) -> dict[str, Any]:
+    options: dict[str, Any] = _flag(args, "dry_run")
+    if "author_ai" in args:
+        options["author_ai"] = args["author_ai"]
+    return options
+
+
 def put_body(args: dict[str, Any]) -> dict[str, Any]:
-    return {"doc": _doc_arg("model_put", args), **_flag(args, "dry_run")}
+    return {"doc": _doc_arg("model_put", args), **_save_options(args)}
 
 
 def patch_body(args: dict[str, Any]) -> dict[str, Any]:
     body = {key: args[key] for key in PATCH_KEYS if key in args}
     if not body:
         raise ValueError(f"model_patch には rows・delete_rows・set のどれかを渡す。意味は {ARGS_SECTION}")
-    return {**body, **_flag(args, "dry_run")}
+    return {**body, **_save_options(args)}
 
 
 def revision_param(args: dict[str, Any]) -> dict[str, int]:
@@ -120,8 +127,9 @@ def list_text(payload: dict[str, Any]) -> str:
     models = payload["models"]
     if not models:
         return "財務モデルはまだ無い"
-    lines = ["code\tname\tas_of_date\trevision\tsaved_at"]
-    lines += [f"{m['code']}\t{m['name'] or ''}\t{m['as_of_date'] or ''}\t{m['revision']}\t{m['saved_at']}" for m in models]
+    fields = ("code", "name", "as_of_date", "revision", "saved_at", "creator_ai", "author_ai")
+    lines = ["\t".join(fields)]
+    lines += ["\t".join(str(m.get(key) or "") for key in fields) for m in models]
     return "\n".join(lines)
 
 
@@ -132,6 +140,9 @@ def get_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
         "code": payload["code"],
         "revision": payload["revision"],
         "saved_at": payload["saved_at"],
+        "creator_ai": payload.get("creator_ai"),
+        "author_ai": payload.get("author_ai"),
+        "revision_authors": {str(r["revision"]): r.get("author_ai") for r in payload["revisions"]},
         "revisions": [r["revision"] for r in payload["revisions"]],
         "rows_shown": len(rows),
         "rows_total": len(doc["rows"]),

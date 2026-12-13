@@ -14,6 +14,7 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 ## 保存
 
 - `fin_models` は追記だけ。行を書き換えない・消さない。銘柄ごとに `revision` を 1 から増やす。版の採番は書き込みのトランザクションの中で行い、`(code, revision)` の一意制約で守る
+- `author_ai` は保存リクエストごとに申告した AI 名をその版に記録する。文書・ハッシュから独立して保持し、未指定の版では NULL とする。部分更新でも前の版から引き継がない。作成 AI だけの変更では保存版を増やさない。既存 DB は通常の `migrate` で列を追加する
 - 最新の版と `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにその版を返す（`unchanged: true`）。同じ保存を繰り返しても結果は同じ
 - 保存するのは検証を通った文書だけ。構造の error が無く、上書きなしの計算と、すべてのシナリオの計算に error が無いこと（`check_model(...).saveable`）。落ちたら保存せず、`422 MODEL_INVALID` の `error.issues` に issue を全部返す。warning は保存を止めず、保存できた返事の `issues` に入れて AI に見せる
 - API が足す検証は 2 つ。`meta.code`（4 字は末尾に 0 を足す）がパスの銘柄と同じであること、文書が 1,000,000 バイト以下であること（nginx が `/mcp` の本文を `client_max_body_size` までしか通さないので、保存できた文書はいつでも `model_put` で送り直せる）。どちらも `SCHEMA` の issue

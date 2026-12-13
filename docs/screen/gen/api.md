@@ -295,6 +295,8 @@
 | `code` | string |  |  |
 | `revision` | integer |  |  |
 | `saved_at` | string |  |  |
+| `creator_ai` | string | ○ |  |
+| `author_ai` | string | ○ |  |
 | `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
 | `doc` | オブジェクト |  |  |
 | `plan` | オブジェクト | ○ |  |
@@ -313,6 +315,7 @@
 | `unchanged` | boolean |  |  |
 | `revision` | integer | ○ |  |
 | `saved_at` | string | ○ |  |
+| `author_ai` | string | ○ |  |
 | `issues` | [ModelIssue](#modelissue) の配列 |  |  |
 | `summary` | [ModelSummary](#modelsummary) |  |  |
 | `changes` | [ModelChanges](#modelchanges) | ○ | ○ |
@@ -329,6 +332,7 @@
 | `unchanged` | boolean |  |  |
 | `revision` | integer | ○ |  |
 | `saved_at` | string | ○ |  |
+| `author_ai` | string | ○ |  |
 | `issues` | [ModelIssue](#modelissue) の配列 |  |  |
 | `summary` | [ModelSummary](#modelsummary) |  |  |
 | `changes` | [ModelChanges](#modelchanges) | ○ | ○ |
@@ -1220,6 +1224,8 @@
 | `code` | string |  |  |
 | `revision` | integer |  |  |
 | `saved_at` | string |  |  |
+| `creator_ai` | string | ○ |  |
+| `author_ai` | string | ○ |  |
 | `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
 | `doc` | オブジェクト |  |  |
 | `plan` | オブジェクト | ○ |  |
@@ -1261,6 +1267,8 @@
 | `as_of_date` | string | ○ |  |
 | `revision` | integer |  |  |
 | `saved_at` | string |  |  |
+| `creator_ai` | string | ○ |  |
+| `author_ai` | string | ○ |  |
 
 ### ModelRevision
 
@@ -1268,6 +1276,7 @@
 |---|---|---|---|
 | `revision` | integer |  |  |
 | `saved_at` | string |  |  |
+| `author_ai` | string | ○ |  |
 
 ### ModelSaved
 
@@ -1279,6 +1288,7 @@
 | `unchanged` | boolean |  |  |
 | `revision` | integer | ○ |  |
 | `saved_at` | string | ○ |  |
+| `author_ai` | string | ○ |  |
 | `issues` | [ModelIssue](#modelissue) の配列 |  |  |
 | `summary` | [ModelSummary](#modelsummary) |  |  |
 | `changes` | [ModelChanges](#modelchanges) | ○ | ○ |

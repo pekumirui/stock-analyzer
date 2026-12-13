@@ -127,7 +127,7 @@ def test_model_patch_で行を直し_model_list_に最新の版が出る():
     text, err = _call("model_patch", {"code": "2005", "delete_rows": ["capex"], "revision": 1})
     assert err and text.startswith("HTTP 409")
     listed = _call("model_list", {})[0].splitlines()
-    assert listed[0] == "code\tname\tas_of_date\trevision\tsaved_at"
+    assert listed[0] == "code\tname\tas_of_date\trevision\tsaved_at\tcreator_ai\tauthor_ai"
     row = next(line for line in listed if line.startswith("20050\t")).split("\t")
     assert row[1:4] == ["見本株式会社", "2026-12-11", "2"]
 
@@ -313,3 +313,32 @@ def test_評価の警告は試算と保存と版に反映される():
     text, err = _call("model_patch", {"code": "2813", "revision": 1, "set": {"valuation": None}})
     assert not err and _body(text)["issues"] == [] and _body(text)["revision"] == 2
     assert "CASH_DATE_MISMATCH" in _call("model_compute", {"code": "2813", "revision": 1})[0]
+
+
+def test_初版と更新版の作成AIを区別し再送と未申告で誤帰属しない():
+    doc = _doc("2815")
+    first, second = "Claude Code / Claude Opus 4.6", "Codex / GPT-6"
+    put = {"code": "2815", "doc": doc, "author_ai": first}
+    saved = _body(_call("model_put", put)[0])
+    assert saved["author_ai"] == first and saved["revision"] == 1
+    same = _body(_call("model_put", {**put, "author_ai": second})[0])
+    assert same["unchanged"] and same["author_ai"] == first and same["revision"] == 1
+
+    patch = {"code": "2815", "revision": 1, "set": {"charts": []}, "author_ai": second}
+    preview = _body(_call("model_patch", {**patch, "dry_run": True})[0])
+    assert preview["author_ai"] == second and not preview["saved"]
+    updated = _body(_call("model_patch", patch)[0])
+    assert updated["revision"] == 2 and updated["author_ai"] == second
+    got = json.loads(_call("model_get", {"code": "2815", "rows": ["wacc"]})[0])
+    assert (got["creator_ai"], got["author_ai"]) == (first, second)
+    assert got["revisions"] == [1, 2] and got["revision_authors"] == {"1": first, "2": second}
+    assert "author_ai" not in got["doc"] and "author_ai" not in got["doc"]["meta"]
+    listed = _call("model_list", {})[0].splitlines()
+    assert next(line for line in listed if line.startswith("28150\t")).split("\t")[-2:] == [first, second]
+
+    unmarked = _body(_call("model_patch", {"code": "2815", "revision": 2, "set": {"sensitivity": None}})[0])
+    assert unmarked["revision"] == 3 and unmarked["author_ai"] is None
+    old = json.loads(_call("model_get", {"code": "2815", "revision": 1})[0])
+    assert old["creator_ai"] == old["author_ai"] == first
+    assert old["revision_authors"] == {"1": first, "2": second, "3": None}
+    assert old["doc"] == doc
