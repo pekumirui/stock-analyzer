@@ -26,13 +26,14 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 ## 書ける経路
 
 - `PUT` と `PATCH` は同じホストの MCP プロセスからだけ受ける。プロキシを通った要求（`X-Forwarded-For` か `X-Real-IP` がある）は `403 FORBIDDEN`。月次の書き込みと同じ `forbid_proxied_write`
-- MCP プロセスは DB に書かない。書き込みは loopback の HTTP で FastAPI に送る。`model_compute` は `code` なら API で文書を取り、`doc` なら渡された文書を使い、MCP プロセスの中で `app.fin_model` を呼んで計算する（計算用の API は無い。`doc` のときは app に何も送らない）
+- MCP プロセスは DB に書かない。書き込みは loopback の HTTP で FastAPI に送る。`model_compute` は `code` なら API で文書を取り、`doc` なら渡された文書を使い、MCP プロセスの中で `app.fin_model` を呼んで計算する（計算用の API は無い。`doc` のときも直近 BS の日付だけは本表 API で読む）
+- 直近 BS の日付は文書に頼らずサーバーが調べ、事実（`Facts`）としてエンジンに渡す。`meta.asOfDate` の 23:59:59 までに読める BS の一番新しい期末日（本表 API と同じ `statement_runs` の読み出しで、連結が無ければ個別）。保存・`dry_run`・読み出し・`model_compute` のどれも同じ日付を使うので、同じ文書なら同じ警告が出る
 - `model_snapshot` は既存の本表 API から `as_of` までに読める同じ連結区分の直近 BS だけを読む。モデルを保存・再計算するときに外部の値を再取得しない。評価に使った残高・出典・日付と株価・株式数は文書の版に固定する
 - 財務モデルの 7 本のツールは、inputSchema に無い引数を受けると何もせずにエラーを返す。打ち間違えた引数が黙って無視され、別の結果に見えるのを防ぐ。ほかのツールは今までどおり知らない引数を無視する（`monthly_set_publication` が schema に無い引数を読むなど、全ツールに広げると振る舞いが変わる）
 
 ## 読み出しの速さ
 
-`GET /api/stock/{code}/model` は毎回、保存した文書から `check_model` で plan と値と issue を作る。結果は文書の文字列ごとに 8 件まで覚える（`_check_stored`）。文書は版ごとに変わらないので、覚えた結果が古くなることは無い。`ResponseCache` は DB のどこかが書かれるたびに捨てるので使わない。
+`GET /api/stock/{code}/model` は毎回、保存した文書から `check_model` で plan と値と issue を作る。結果は文書の文字列と直近 BS の日付の組ごとに 8 件まで覚える（`_check_stored`）。直近 BS の日付は毎回調べ、新しい BS が出れば別の組になるので、覚えた結果が古くなることは無い。`ResponseCache` は DB のどこかが書かれるたびに捨てるので使わない。
 
 | 文書 | 覚えていないとき | 覚えているとき |
 |---|---|---|
@@ -40,6 +41,8 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 | 上限（1000 行 × 40 期、シナリオ 3） | 822〜850ms | 180〜209ms |
 
 2026-12-12、Azure VM、TestClient で測った。上限の文書の `PUT` は 680ms。覚えた結果は uvicorn のワーカーごとなので、各ワーカーの最初の 1 回だけ遅い。
+
+直近 BS の日付は覚えずに毎回調べ、上の時間に足される。開示の多いアドバンテスト（68570）で 175〜220ms、Heartseed（219A0）で 25ms（2026-12-13、Azure VM、本番の切り出しで `statement_runs` を測った）。
 
 ## 対象外
 
