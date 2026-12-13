@@ -1568,3 +1568,15 @@ def test_same_long_title_suffix_still_fits(tmp_path: Path) -> None:
     for name in names:
         assert len(name.encode("utf-8")) + PDF_SIDECAR_EXTRA <= FILENAME_MAX_BYTES
         assert (dest / "7272" / name).is_file()
+
+
+def test_feed_pdf_replaced_after_listing_takes_the_file_time(tmp_path: Path) -> None:
+    pdf_url = "https://ssl4.eir-parts.net/doc/8002/ir_material_for_fiscal_ym5/217107/00.pdf"
+    feed = _eir_feed([_eir_item("決算説明資料", pdf_url, date="2026/11/04 15:00:00")])
+    files = {EIR_URL: feed.encode(), pdf_url: _pdf("8002")}
+    config = tmp_path / "pages.json"
+    config.write_text(json.dumps({"issuers": [{"code": "8002", "name": "x", "index_url": EIR_URL}]}))
+    assert mod.run(tmp_path / "b", config, get=files.__getitem__, read_date=lambda data: _at(2026, 11, 20, 10, 0),
+                   now=_at(2027, 1, 20, 22, 25)) == 0
+    [row] = _rows()
+    assert (row.pubdate, row.visible_at) == ("2026-11-20 10:00:00", "2026-11-20 10:00:00")

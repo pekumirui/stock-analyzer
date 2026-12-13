@@ -26,7 +26,7 @@ from app.market.briefing_store import (
     record_briefing,
 )
 from app.market.briefing_index import load_broken
-from app.market.briefing_visible import choose, far_floor, load_exceptions, tanshin_times
+from app.market.briefing_visible import choose, far_floor, file_pubdate, load_exceptions, tanshin_times
 from app.market.briefing_title import is_english_version, is_material_title, spaced_title
 from jobs._r2common import (
     abort_if_disconnected,
@@ -809,9 +809,10 @@ def fetch_issuer(
                     print(f"known_broken {issuer.code} {link.document_id} {link.title}", flush=True)
                     continue
                 raise ValueError(f"not a PDF ({len(data)} bytes)")
-            pubdate = link.pubdate
+            file_at = read_date(data)
+            pubdate = file_pubdate(link.pubdate, file_at, now)
             if not pubdate:
-                when = read_date(data) or url_date(link.url)
+                when = file_at or url_date(link.url)
                 if when is None or when > now:
                     when = now
                 pubdate = when.strftime("%Y-%m-%d %H:%M:%S")
