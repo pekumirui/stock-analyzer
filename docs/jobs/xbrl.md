@@ -135,6 +135,7 @@ J-Quants の取込は 19:30 の 1 回だけ。毎時入る短信 XBRL から、�
 
 - 数値は XBRL を優先し、XBRL に無い列だけ J-Quants の値を残す。期と書類の列は、J-Quants が届けば J-Quants の値にする（KAB-651）。
 - 株式分割に伴う配当予想の修正は、年間の修正後が「－」で期末だけ残る。予想の取り下げではない（KAB-551）。
+- レンジで出た予想（`xbrl_financials.range_side` が `lower`・`upper`）は、数値列と `raw_json` に中央値を入れ、下限と上限を `forecast_ranges` に `raw_json` のキーで持つ。1 本の短信でも項目ごとに点とレンジが混ざる。`forecast_ranges` は短信 XBRL だけが書き、取り直すたびに丸ごと置き換える。J-Quants はレンジを空欄で返すので、`raw_json` が J-Quants のものに替わった行は `parse_raw`（`app/market/forecast_range.py`）が中央値で埋める。来期予想と配当予想は `raw_json` にしか無いので、読むときは必ず `parse_raw` を通す（KAB-811）。
 
 ### 財務3表
 

@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     LargeBinary,
     Numeric,
     String,
@@ -213,6 +214,11 @@ class Statement(Base):
         ItemSet(*WITHDRAWABLE_ITEMS, length=80),
         comment="この開示で取り下げた（未定にした）予想。業績は通期、div_annual は年間配当。"
                 "短信 XBRL で修正前の行だけある項目から付ける。NULL は印なし",
+    )
+    forecast_ranges = Column(
+        JSON(none_as_null=True),
+        comment="レンジで出た予想。raw_json のキー（FSales・NxFNp2Q・FDivAnn など）→ [下限, 上限]。"
+                "数値列には中央値を入れ、raw_json が空のキーは parse_raw が中央値で埋める。短信 XBRL だけが書く。NULL はレンジなし",
     )
     __table_args__ = (
         Index(

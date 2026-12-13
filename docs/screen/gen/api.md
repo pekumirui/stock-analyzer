@@ -779,6 +779,7 @@
 | `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` / `FOREIGN` | ○ |  |
 | `irregular` | boolean |  |  |
 | `values` | [EarningsCumulativeValues](#earningscumulativevalues) |  |  |
+| `bounds` | [EarningsForecastBounds](#earningsforecastbounds) |  | ○ |
 | `growth` | [EarningsGrowth](#earningsgrowth) | ○ |  |
 
 ### EarningsCumulativeValues
@@ -862,6 +863,16 @@
 | `no_ordinary` | boolean |  |  |
 | `single_unavailable` | boolean |  |  |
 | `half_forecast` | `given` / `unknown` / `fy_only` / `none` | ○ |  |
+
+### EarningsForecastBounds
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `net_sales` | [number, number] |  | ○ |
+| `operating_profit` | [number, number] |  | ○ |
+| `ordinary_profit` | [number, number] |  | ○ |
+| `profit` | [number, number] |  | ○ |
+| `eps` | [number, number] |  | ○ |
 
 ### EarningsForecastFy
 
@@ -1012,6 +1023,7 @@
 | `values` | [EarningsMetrics](#earningsmetrics) |  |  |
 | `growth` | null | ○ |  |
 | `base` | [EarningsMetrics](#earningsmetrics) | ○ |  |
+| `base_bounds` | [EarningsForecastBounds](#earningsforecastbounds) |  | ○ |
 | `progress` | [EarningsProgressPct](#earningsprogresspct) | ○ |  |
 
 ### EarningsPts

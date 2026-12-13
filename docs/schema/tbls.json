@@ -4720,6 +4720,13 @@
      "nullable": true,
      "default": null,
      "comment": "この開示で取り下げた（未定にした）予想。業績は通期、div_annual は年間配当。短信 XBRL で修正前の行だけある項目から付ける。NULL は印なし\nItemSet: 決まった項目名の集合をカンマ区切りの文字列で持つ。知らない項目名は書き込みで弾く\n値: net_sales / operating_profit / ordinary_profit / profit / eps / div_annual"
+    },
+    {
+     "name": "forecast_ranges",
+     "type": "JSON",
+     "nullable": true,
+     "default": null,
+     "comment": "レンジで出た予想。raw_json のキー（FSales・NxFNp2Q・FDivAnn など）→ [下限, 上限]。数値列には中央値を入れ、raw_json が空のキーは parse_raw が中央値で埋める。短信 XBRL だけが書く。NULL はレンジなし"
     }
    ],
    "indexes": [

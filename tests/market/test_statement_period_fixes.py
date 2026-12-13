@@ -144,7 +144,8 @@ def test_value_fix_applies_on_ingest_and_xbrl(db) -> None:
     assert db.get(Statement, SIGN).profit == -696000000.0
     xbrl = {**{k: row[k] for k in ("code", "disclosed_date", "disclosed_time", "type_of_period", "type_of_document",
                                    "period_start", "period_end", "fiscal_year_start", "fiscal_year_end", "is_revision")},
-            "disclosure_no": SIGN, "profit": 696000000.0, "raw_json": json.dumps({RAW_MARKER: SOURCE_XBRL})}
+            "disclosure_no": SIGN, "profit": 696000000.0, "raw_json": json.dumps({RAW_MARKER: SOURCE_XBRL}),
+            "forecast_ranges": None}
     merge_into(db, xbrl)
     db.commit()
     assert db.get(Statement, SIGN).profit == -696000000.0

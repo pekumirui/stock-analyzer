@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import Callable, Iterable
 
 from .analytics import ORDER, is_actual
-from .forecasts import Sourced, num, outstanding_shares, parse_raw, statement_order
+from .forecast_range import parse_raw
+from .forecasts import Sourced, num, outstanding_shares, statement_order
 
 PER_SHARE_MATCH_TOLERANCE = 0.02
 MIN_OUTSTANDING_TO_AVERAGE = 2 / 3

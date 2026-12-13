@@ -63,6 +63,14 @@ class EarningsForecastValues(Shape):
     eps: float | None
 
 
+class EarningsForecastBounds(Shape):
+    net_sales: tuple[float, float] = None
+    operating_profit: tuple[float, float] = None
+    ordinary_profit: tuple[float, float] = None
+    profit: tuple[float, float] = None
+    eps: tuple[float, float] = None
+
+
 class EarningsProgressPct(Shape):
     net_sales: float | None
     operating_profit: float | None
@@ -191,6 +199,7 @@ class EarningsProgressRow(Shape):
     values: EarningsMetrics
     growth: None
     base: EarningsMetrics | None
+    base_bounds: EarningsForecastBounds = None
     progress: EarningsProgressPct | None
 
 
@@ -204,6 +213,7 @@ class EarningsCumulativeRow(Shape):
     accounting_standard: EarningsAccountingStandard
     irregular: bool
     values: EarningsCumulativeValues
+    bounds: EarningsForecastBounds = None
     growth: EarningsGrowth | None
 
 
@@ -315,7 +325,7 @@ def announced_on(db: Session, day: date) -> Announced:
 
 
 _LIST_HISTORY_COLUMNS = tuple(
-    c for c in Statement.__table__.columns if c.key not in ("raw_json", "source", "withdrawn_forecasts"))
+    c for c in Statement.__table__.columns if c.key not in ("raw_json", "source", "withdrawn_forecasts", "forecast_ranges"))
 
 
 def prefetch_list_history(db: Session, codes, day: date) -> dict[str, list]:
