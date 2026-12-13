@@ -36,6 +36,7 @@ if str(_MCP_DIR) not in sys.path:
 
 import earnings_tools
 import fs_tools
+import model_tools
 import xbrl_compare
 
 
@@ -2458,6 +2459,52 @@ def tool_monthly_set_publication(args: dict[str, Any]) -> str:
     return call_monthly_api("PUT", monthly_publication_url(code, year, month), body)
 
 
+def call_model_api(method: str, code: str | None, body: dict[str, Any] | None = None,
+                   params: dict[str, Any] | None = None) -> str:
+    path = model_tools.LIST_PATH if code is None else model_tools.model_path(code)
+    status, text = earnings_tools.app_request(app_http_base(), method, path, params, APP_HTTP_TIMEOUT, body)
+    return f"HTTP {status}\n{text}"
+
+
+def _model_json(text: str) -> dict[str, Any] | None:
+    head, _, body = text.partition("\n")
+    return None if _http_status_is_error(head) else json.loads(body)
+
+
+def tool_model_guide(_args: dict[str, Any]) -> str:
+    return model_tools.guide_text()
+
+
+def tool_model_list(_args: dict[str, Any]) -> str:
+    text = call_model_api("GET", None)
+    payload = _model_json(text)
+    return text if payload is None else model_tools.list_text(payload)
+
+
+def tool_model_get(args: dict[str, Any]) -> str:
+    text = call_model_api("GET", parse_code(args.get("code")), params=model_tools.revision_param(args))
+    payload = _model_json(text)
+    return text if payload is None else model_tools.get_text(payload, args)
+
+
+def tool_model_compute(args: dict[str, Any]) -> str:
+    if "doc" in args:
+        return model_tools.compute_text(model_tools.unsaved_payload(args), args)
+    if "code" not in args:
+        raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す")
+    text = call_model_api("GET", parse_code(args.get("code")), params=model_tools.revision_param(args))
+    payload = _model_json(text)
+    return text if payload is None else model_tools.compute_text(payload, args)
+
+
+def tool_model_put(args: dict[str, Any]) -> str:
+    return call_model_api("PUT", parse_code(args.get("code")), model_tools.put_body(args))
+
+
+def tool_model_patch(args: dict[str, Any]) -> str:
+    return call_model_api("PATCH", parse_code(args.get("code")), model_tools.patch_body(args))
+
+
 def tool_xbrl_compare(args: dict[str, Any]) -> str:
     code = parse_code(args.get("code"))
     period_end = parse_iso_date(args["period_end"], "period_end") if args.get("period_end") else None
@@ -2841,6 +2888,7 @@ _PUBLICATION_SCHEMA = {
 }
 
 
+_CODE_SCHEMA = {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"}
 TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = {
     "fs_list": (
         (
@@ -3711,6 +3759,87 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_monthly_set_publication,
     ),
+    "model_guide": (
+        "財務モデルの書き方の手引きを返す。文書の形、数式、検証の規則と issue の code、作る手順、小さな完全な例。model_put の前に読む。",
+        {"type": "object", "properties": {}},
+        tool_model_guide,
+    ),
+    "model_list": (
+        "財務モデルのある銘柄の一覧を返す。銘柄ごとに最新の版（code、name、as_of_date、revision、saved_at）。",
+        {"type": "object", "properties": {}},
+        tool_model_list,
+    ),
+    "model_get": (
+        "保存した財務モデルの文書を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は section か rows で行を絞る（ほかのキーは全部返す）。",
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "revision": {"type": "integer", "description": "saved revision; omit for the latest"},
+                "section": {"type": "string", "description": "only rows of this section id"},
+                "rows": {"type": "array", "items": {"type": "string"}, "description": "only these row ids"},
+            },
+            "required": ["code"],
+        },
+        tool_model_get,
+    ),
+    "model_compute": (
+        (
+            "財務モデルを計算し、行 × 期の表（TSV）と issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ）。"
+            "doc は保存の前に表を見るのに使う（app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる（保存しない）。"
+            "sensitivity=true で文書の感度表を、いまのシナリオと上書きの上で計算して足す。section か rows で行を絞る。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "revision": {"type": "integer", "description": "saved revision; omit for the latest. Only with code"},
+                "doc": {"type": "object", "description": "unsaved model document to compute instead of a saved one; give code or doc"},
+                "scenario": {"type": "string", "description": "scenario id in the model"},
+                "overrides": {
+                    "type": "object",
+                    "description": "{row id: number} for scalar rows, {row id: {period id: number}} for period rows; applied on top of the scenario",
+                },
+                "sensitivity": {"type": "boolean", "description": "also compute the document's sensitivity grid on top of scenario and overrides"},
+                "section": {"type": "string", "description": "only rows of this section id"},
+                "rows": {"type": "array", "items": {"type": "string"}, "description": "only these row ids"},
+            },
+        },
+        tool_model_compute,
+    ),
+    "model_put": (
+        "財務モデルの文書を丸ごと検証し、新しい版として保存する。PUT /api/stock/{code}/model。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。返事に版、warning、KPI の値、check 行の最大の絶対値。文書は 1,000,000 バイトまで。",
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "doc": {"type": "object", "description": "model document (schemaVersion 1.0); see model_guide"},
+                "dry_run": {"type": "boolean", "description": "validate and compute without saving"},
+            },
+            "required": ["code", "doc"],
+        },
+        tool_model_put,
+    ),
+    "model_patch": (
+        "最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、periods、sections、scenarios、kpiCards、charts、sensitivity のうち渡したキーを丸ごと置き換える（sensitivity は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。",
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "rows": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "whole rows to replace or add; optional after / before: row id to place it next to",
+                },
+                "delete_rows": {"type": "array", "items": {"type": "string"}, "description": "row ids to delete"},
+                "set": {"type": "object", "description": "top-level keys to replace whole"},
+                "revision": {"type": "integer", "description": "revision the patch was written against"},
+                "dry_run": {"type": "boolean", "description": "validate and compute without saving"},
+            },
+            "required": ["code"],
+        },
+        tool_model_patch,
+    ),
 }
 
 
@@ -3722,7 +3851,7 @@ GUIDE_RULES: tuple[str, ...] = (
         "その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。"
     ),
     "monthly_ingest の as_of は暦年の割当で、締切ではない。",
-    "本番の月次表に書くのは monthly_ingest など「月次を書く」の分類だけで、ほかは読み取り専用。",
+    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch だけで、ほかは読み取り専用。",
 )
 TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
@@ -3768,6 +3897,15 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "monthly_set_industry", "monthly_set_publication"),
     ),
     (
+        "財務モデル",
+        (
+            "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読む。"
+            "model_put に dry_run=true で検証して issue を直し、model_compute に doc を渡して表を見てから保存する。"
+            "部分の直しは model_get で読んで model_patch。保存後は model_compute で check 行と KPI を確かめる。一覧は model_list。"
+        ),
+        ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
+    ),
+    (
         "DB とファイル",
         (
             "DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。"
@@ -3809,6 +3947,8 @@ WRITE_TOOLS: dict[str, dict[str, bool]] = {
     "monthly_delete_element": {"destructiveHint": True, "idempotentHint": True},
     "monthly_set_industry": {"destructiveHint": True, "idempotentHint": True},
     "monthly_set_publication": {"destructiveHint": True, "idempotentHint": True},
+    "model_put": {"destructiveHint": False, "idempotentHint": True},
+    "model_patch": {"destructiveHint": False, "idempotentHint": False},
 }
 
 
@@ -3831,6 +3971,8 @@ def call_tool_content(name: str, arguments: dict[str, Any] | None) -> tuple[list
     if spec is None:
         return [{"type": "text", "text": f"unknown tool: {name}"}], True
     try:
+        if name in model_tools.TOOL_NAMES:
+            model_tools.reject_unknown_args(name, spec[1], arguments or {})
         result = spec[2](arguments or {})
         if isinstance(result, list):
             blocks: list[dict[str, Any]] = []

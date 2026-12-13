@@ -24,8 +24,11 @@ if str(SCRIPT_DIR.parents[1]) not in sys.path:
 from jobs import _tdnet as tdnet_list
 from jobs._r2common import (
     abort_if_disconnected,
+    bound_filename,
+    bound_filename_keep_tail,
     date_window,
     fail_if_mount_down,
+    filename_reserve,
     http_get as _http_get,
     load_stock_product_map as _load_stock_product_map,
     sanitize_filename_part,
@@ -174,10 +177,12 @@ def dest_filename(pubdate: str, code4: str, title: str, xbrl_id: str) -> str:
         stem = f"{ymd}_{code}_{xid}"
         if len(stem) > STEM_MAX:
             stem = stem[:STEM_MAX].rstrip(" ._")
-        return f"{stem}.zip"
+        return bound_filename(f"{stem}.zip", reserve=filename_reserve("zip"), identity=stem)
     if len(short) > budget:
         short = short[:budget].rstrip(" ._") or "x"
-    return f"{prefix}{short}{suffix}.zip"
+    return bound_filename_keep_tail(
+        prefix, short, suffix, ".zip", reserve=filename_reserve("zip"),
+    )
 
 
 def dest_path(

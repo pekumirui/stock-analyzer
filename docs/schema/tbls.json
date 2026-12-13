@@ -224,6 +224,73 @@
    ]
   },
   {
+   "name": "company_excel_urls",
+   "type": "table",
+   "comment": "company_excel が取ったことのある URL。取り直す間隔を決めるのに使う\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "普通株の 5 桁\n→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "url",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "first_seen_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "この URL を初めて取った時刻\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "checked_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "最後に取って中身を確かめた時刻\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "sha256",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null,
+     "comment": "最後に取った中身"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_company_excel_urls",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, url)",
+     "table": "company_excel_urls",
+     "columns": [
+      "code",
+      "url"
+     ]
+    },
+    {
+     "name": "ref_company_excel_urls_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "company_excel_urls",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "company_excel_versions",
    "type": "table",
    "comment": "会社が IR ページに置く Excel（Dataset・ファクトブックなど）の版。中身（sha256）が変わるたびに 1 行。セルは持たず、原本を読む\n機能: 株価・決算",
@@ -2535,6 +2602,76 @@
      ],
      "referenced_columns": [
       "doc_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fin_models",
+   "type": "table",
+   "comment": "AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、行を書き換えない・消さない\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる"
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "銘柄ごとに 1 から増える版"
+    },
+    {
+     "name": "doc_json",
+     "type": "TEXT",
+     "nullable": false,
+     "default": null,
+     "comment": "検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る"
+    },
+    {
+     "name": "doc_hash",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null,
+     "comment": "doc_json の SHA-256。最新の版と同じなら版を足さない"
+    },
+    {
+     "name": "saved_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_fin_models",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "fin_models",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "uq_fin_models_code_revision",
+     "type": "UNIQUE",
+     "def": "UNIQUE (code, revision)",
+     "table": "fin_models",
+     "columns": [
+      "code",
+      "revision"
      ]
     }
    ]
@@ -7398,6 +7535,18 @@
   },
   {
    "table": "briefing_irbank_scans",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "company_excel_urls",
    "columns": [
     "code"
    ],

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import errno
+import hashlib
 import os
 import random
 import re
@@ -37,6 +38,12 @@ _CA_ISSUERS_OID = bytes((0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02))
 _AIA_MAX_CERT = 64 * 1024
 _AIA_CTX: dict[str, ssl.SSLContext | None] = {}
 _BAD_FILENAME_RE = re.compile(r'[\x00-\x1f\\/:*?"<>|]')
+FILENAME_MAX_BYTES = 255
+_PART_EXTRA = len(".part")
+PDF_SIDECAR_EXTRA = len(".pdf-ingest.json") + _PART_EXTRA - len(".pdf")
+PDF_COLLISION_EXTRA = len("_") + 6
+PDF_FILENAME_RESERVE = PDF_SIDECAR_EXTRA + PDF_COLLISION_EXTRA
+HTML_FILENAME_RESERVE = len(".ingest.json") + _PART_EXTRA - len(".html")
 _NON_SQLITE_SKIP = "warn stocks db not sqlite; infra skip uses company_name only"
 MOUNT_RETRY_WAIT_SEC = 5.0
 MOUNT_RETRIES = 2
@@ -257,6 +264,71 @@ def sanitize_filename_part(s: str) -> str:
     s = _BAD_FILENAME_RE.sub("_", s)
     s = re.sub(r"\s+", " ", s).strip(" .")
     return s or "unknown"
+
+
+def filename_reserve(ext: str) -> int:
+    kind = (ext or "").lstrip(".").lower()
+    if kind == "pdf":
+        return PDF_FILENAME_RESERVE
+    if kind == "html":
+        return HTML_FILENAME_RESERVE
+    return _PART_EXTRA
+
+
+def _utf8_prefix(text: str, max_bytes: int) -> str:
+    if max_bytes <= 0 or not text:
+        return ""
+    out: list[str] = []
+    used = 0
+    for ch in text:
+        width = len(ch.encode("utf-8"))
+        if used + width > max_bytes:
+            break
+        out.append(ch)
+        used += width
+    return "".join(out)
+
+
+def _fits_saved_name(name: str) -> bool:
+    return len(name.encode("utf-8")) + _PART_EXTRA <= FILENAME_MAX_BYTES
+
+
+def bound_filename(name: str, *, reserve: int, identity: str) -> str:
+    if _fits_saved_name(name):
+        return name
+    budget = FILENAME_MAX_BYTES - max(reserve, _PART_EXTRA)
+    stem, dot, ext = name.rpartition(".")
+    if not dot or not stem:
+        stem, ext = name, ""
+    else:
+        ext = "." + ext
+    marker = "_" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:10]
+    room = budget - len(ext.encode("utf-8")) - len(marker.encode("utf-8"))
+    kept = _utf8_prefix(stem, max(room, 0)).rstrip(" ._")
+    body = f"{kept}{marker}" if kept else marker
+    fitted = f"{body}{ext}"
+    if len(fitted.encode("utf-8")) <= budget:
+        return fitted
+    ext_bytes = len(ext.encode("utf-8"))
+    body = _utf8_prefix(body, max(budget - ext_bytes, 0))
+    return f"{body}{ext}" if body else _utf8_prefix(ext, budget)
+
+
+def bound_filename_keep_tail(
+    prefix: str, middle: str, tail: str, ext: str, *, reserve: int,
+) -> str:
+    if not ext.startswith("."):
+        ext = f".{ext}"
+    name = f"{prefix}{middle}{tail}{ext}"
+    if _fits_saved_name(name):
+        return name
+    budget = FILENAME_MAX_BYTES - max(reserve, _PART_EXTRA)
+    room = budget - len((prefix + tail + ext).encode("utf-8"))
+    kept = _utf8_prefix(middle, max(room, 0)).rstrip(" ._") or "x"
+    fitted = f"{prefix}{kept}{tail}{ext}"
+    if len(fitted.encode("utf-8")) <= budget:
+        return fitted
+    return bound_filename(name, reserve=reserve, identity=name)
 
 
 def yyyymmdd_from_pubdate(pubdate: str) -> str:

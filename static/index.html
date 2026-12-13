@@ -143,6 +143,7 @@
         <button type="button" class="ftab" data-sub="segments">事業別</button>
         <button type="button" class="ftab" data-sub="news">ニュース</button>
         <button type="button" class="ftab" data-sub="holders">株主</button>
+        <button type="button" class="ftab" data-sub="model">モデル</button>
       </div>
     </div>
     <p id="st-msg" class="sub" hidden></p>
@@ -274,6 +275,23 @@
         </div>
         <div class="tbl-wrap" id="st-geo-wrap" hidden><table id="st-geo-tbl" class="sheet fin fs"></table></div>
         <p id="st-geo-note" class="sub" hidden></p>
+      </div>
+    </div>
+    <div id="st-sub-model" class="st-sub" hidden>
+      <div id="fm-empty" hidden></div>
+      <div id="fm-main" hidden>
+        <div id="fm-head" class="fm-head"></div>
+        <p id="fm-warn" class="fm-warn" hidden></p>
+        <div id="fm-bar" class="fm-bar"></div>
+        <div id="fm-kpis" class="fm-kpis"></div>
+        <div id="fm-issues" hidden></div>
+        <div id="fm-layout" class="fm-layout">
+          <aside id="fm-drivers" class="fm-drivers"></aside>
+          <div class="fm-stage">
+            <div class="fin-tabs" id="fm-views" role="group" aria-label="表示"></div>
+            <div id="fm-body"></div>
+          </div>
+        </div>
       </div>
     </div>
     <div id="st-sub-decks" class="st-sub" hidden>
@@ -425,6 +443,8 @@
 <script src="/static/js/stock-segments.js"></script>
 <script src="/static/js/holders.js"></script>
 <script src="/static/js/stock-holders.js"></script>
+<script src="/static/js/stock-model-eval.js"></script>
+<script src="/static/js/stock-model.js"></script>
 <script src="/static/js/screener.js"></script>
 <script src="/static/js/pts.js"></script>
 <script src="/static/js/ranking.js"></script>

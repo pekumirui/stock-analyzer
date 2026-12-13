@@ -32,18 +32,18 @@ gantt
   pts_snapshot 火〜土曜 :milestone, 00:00, 0m
   briefing_index 続き 5/5 :milestone, 00:30, 0m
   briefing_offsite :milestone, 01:40, 0m
-  tanshin_covers 毎時 00 分 続き 5/11 :12:00, 23:00
-  tdnet_briefing_r2 毎時 00 分 続き 6/11 :12:00, 23:00
-  homepage_briefing 毎時 00 分 続き 7/11 :12:00, 23:00
-  briefing_index 毎時 00 分 続き 8/11 :12:00, 23:00
+  tanshin_covers 毎時 00 分 続き 5/12 :12:00, 23:00
+  company_excel 毎時 00 分 続き 6/12 :12:00, 23:00
+  tdnet_briefing_r2 毎時 00 分 続き 7/12 :12:00, 23:00
+  homepage_briefing 毎時 00 分 続き 8/12 :12:00, 23:00
+  briefing_index 毎時 00 分 続き 9/12 :12:00, 23:00
   pts_snapshot 平日 :milestone, 15:30, 0m
   pts_snapshot 平日 毎時 00・30 分 :16:00, 23:30
-  company_excel :milestone, 16:40, 0m
-  company_excel :milestone, 21:40, 0m
   run_batch :milestone, 19:30, 0m
   intraday_1m 平日 :milestone, 20:30, 0m
   tdnet_briefing_r2 :milestone, 22:10, 0m
   homepage_briefing 日曜 :milestone, 22:25, 0m
+  company_excel 日曜 :milestone, 22:40, 0m
   tanshin_covers :milestone, 23:35, 0m
   section 月次
   ir_monthly_r2 :milestone, 10:00, 0m
@@ -65,10 +65,10 @@ gantt
   monthly_gap :milestone, 21:40, 0m
   section XBRL・決算書類
   tdnet_pdf_ingest :milestone, 02:20, 0m
-  tdnet_xbrl_r2 毎時 00 分 続き 1/11 :12:00, 23:00
-  xbrl_parse 毎時 00 分 続き 2/11 :12:00, 23:00
-  xbrl_normalize 毎時 00 分 続き 3/11 :12:00, 23:00
-  xbrl_statements 毎時 00 分 続き 4/11 :12:00, 23:00
+  tdnet_xbrl_r2 毎時 00 分 続き 1/12 :12:00, 23:00
+  xbrl_parse 毎時 00 分 続き 2/12 :12:00, 23:00
+  xbrl_normalize 毎時 00 分 続き 3/12 :12:00, 23:00
+  xbrl_statements 毎時 00 分 続き 4/12 :12:00, 23:00
   section EDINET・大量保有
   edinet_archive 毎時 15 分 :00:15, 06:15
   edinet_codes :milestone, 07:30, 0m
@@ -91,9 +91,9 @@ gantt
   vps_packages_r2 :milestone, 06:40, 0m
   fx_rates :milestone, 08:00, 0m
   fred :milestone, 08:10, 0m
-  timely 毎時 00 分 続き 9/11 :12:00, 23:00
-  timely_db 毎時 00 分 続き 10/11 :12:00, 23:00
-  tanshin 毎時 00 分 続き 11/11 :12:00, 23:00
+  timely 毎時 00 分 続き 10/12 :12:00, 23:00
+  timely_db 毎時 00 分 続き 11/12 :12:00, 23:00
+  tanshin 毎時 00 分 続き 12/12 :12:00, 23:00
   jmtba :milestone, 16:25, 0m
 ```
 
@@ -105,7 +105,8 @@ gantt
 |---|---|---|---|
 | `market/briefing_index` | 株価・決算 | 毎日 00:30<br>毎日 12〜23 時の毎時 00 分 | `--limit 0` |
 | `market/briefing_offsite` | 株価・決算 | 毎日 01:40 |  |
-| `market/company_excel` | 株価・決算 | 毎日 16:40・21:40 |  |
+| `market/company_excel` | 株価・決算 | 日曜 22:40 |  |
+| `market/company_excel` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `--pending 7` |
 | `market/homepage_briefing` | 株価・決算 | 日曜 22:25 | `--years 5 --ledger /var/log/app/homepage_briefing_ledger.json` |
 | `market/homepage_briefing` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json` |
 | `market/intraday_1m` | 株価・決算 | 平日 20:30 |  |
