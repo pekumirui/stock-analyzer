@@ -187,8 +187,9 @@
 | `scenario` | 当てるシナリオの id |
 | `overrides` | `{ 行 id: { 四半期 id か通期 id: 数値 } }`。シナリオの上にさらに当てる（保存しない） |
 | `rows` | 内訳・KPI の表に出す行 id（PL アンカーはいつも出る） |
+| `sections` | 出す節の名前の配列。省くと全部出す。先頭行と issues はいつも出る |
 
-返す表: 市場、論点、PL アンカーの式と根拠、四半期表（A は実績、E は予想）、通期表、会社計画差、バックフィット残差、バリュエーション、issues。
+返す表: 市場（`market`）、論点（`theses`）、PL アンカーの式と根拠（`anchors`）、四半期表（`quarters`、A は実績、E は予想）、通期表（`annuals`）、会社計画差（`guidance`）、バックフィット残差（`backfit`）、バリュエーション（`valuation`）、issues。かっこの中が `sections` に書く名前で、並びはいつもこの順。
 
 ### model_put
 

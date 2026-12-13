@@ -725,7 +725,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_compute`
 
-財務モデルを最新の株価・決算実績（DB から自動で取る market と actuals）で計算し、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バックフィット残差、バリュエーション（PER・EV/営業利益）、issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。
+財務モデルを最新の株価・決算実績（DB から自動で取る market と actuals）で計算し、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バックフィット残差、バリュエーション（PER・EV/営業利益）、issue を返す。code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。sections で出す節を絞る（{'・'.join(model_tools.SECTION_NAMES)}。先頭行と issue はいつも出る）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -735,6 +735,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `scenario` |  | string | scenario id in the model |
 | `overrides` |  | object | {row id: {quarter id (YYYY-nQ) or FY id (FY28): number}}; applied on top of the scenario |
 | `rows` |  | array[string] | only these row ids (PL anchors are always shown) |
+| `sections` |  | array[model_tools.SECTION_NAMES] | only these sections, in the fixed order; omit for all. The head line and issues are always shown |
 
 ## model_put
 

@@ -145,6 +145,39 @@ def test_model_compute_は論点_PLアンカー_四半期と通期の表_バリ�
     assert _call("model_compute", {"code": "2004", "overrides": {"headcount": 5}})[1]
 
 
+def _headings(text: str) -> list[str]:
+    return [line.split("（")[0].split(" ")[1] for line in text.splitlines() if line.startswith("## ")]
+
+
+def test_model_compute_の_sections_は指定した節だけを決まった順で出し_issues_はいつも出す():
+    _call("model_put", {"code": "2011", "doc": _doc("2011")})
+    full = _call("model_compute", {"code": "2011"})[0]
+    assert _headings(full) == ["市場", "論点", "PL", "四半期", "通期", "会社計画差", "バックフィット残差", "バリュエーション", "issues"]
+
+    text, err = _call("model_compute", {"code": "2011", "sections": ["valuation", "annuals"]})
+    assert not err, text
+    assert _headings(text) == ["通期", "バリュエーション", "issues"]
+    assert text.splitlines()[0] == full.splitlines()[0]
+    assert _section(text, "通期") == _section(full, "通期")
+    assert _section(text, "バリュエーション") == _section(full, "バリュエーション")
+    assert _section(text, "issues") == _section(full, "issues")
+    assert len(text) < len(full)
+
+
+@pytest.mark.parametrize(("sections", "named"), [
+    (["annuals", "pl", "dcf"], "['pl', 'dcf']"),
+    ([], "1 つ以上"),
+    ("annuals", "配列"),
+    ([1], "配列"),
+])
+def test_model_compute_の_sections_の誤りは名指しして使える名前を出す(sections, named):
+    _call("model_put", {"code": "2012", "doc": _doc("2012")})
+    text, err = _call("model_compute", {"code": "2012", "sections": sections})
+    assert err
+    assert named in text
+    assert "market, theses, anchors, quarters, annuals, guidance, backfit, valuation" in text
+
+
 def test_model_compute_は_DB_の会社計画との差と保存後に入った実績を出す(engine):
     seed_company(with_revision=False)
     doc = _doc(JULY)

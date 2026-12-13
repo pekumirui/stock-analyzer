@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
@@ -192,7 +193,18 @@ def _issue_line(issue: dict[str, Any]) -> str:
     return f"{issue['level']}\t{issue['code']}\t{where}\t{issue['message']}{scenario}"
 
 
-def _market_lines(market: dict[str, Any] | None) -> list[str]:
+class _View(NamedTuple):
+    doc: dict[str, Any]
+    plan: dict[str, Any]
+    market: dict[str, Any] | None
+    actuals: dict[str, Any] | None
+    computed: dict[str, Any]
+    ordered: list[tuple[str, dict]]
+    anchor_order: tuple[str, ...]
+
+
+def _market_lines(v: _View) -> list[str]:
+    market = v.market
     if not market:
         return ["## 市場", "DB に株価・株式数・BS が無いので、エンジンの既定値で計算した（バリュエーションは参考にならない）"]
     keys = ("price", "asOfPrice", "netShares", "marketCapM", "cashM", "debtM", "netCashM", "latestBsDate")
@@ -200,12 +212,18 @@ def _market_lines(market: dict[str, Any] | None) -> list[str]:
                                                 for k in keys)]
 
 
-def _theses_lines(doc: dict[str, Any]) -> list[str]:
+def _theses_lines(v: _View) -> list[str]:
     lines = ["## 論点", "id\ttitle\thypothesis\tevidence\tnextQuarterCheck\trowIds"]
-    for t in doc.get("theses") or []:
+    for t in v.doc.get("theses") or []:
         lines.append("\t".join([t["id"], t["title"], t["hypothesis"], t["evidence"], t["nextQuarterCheck"],
                                 ",".join(t["rowIds"])]))
     return lines
+
+
+def _anchor_lines(v: _View) -> list[str]:
+    anchors = v.doc.get("plAnchors") or {}
+    return ["## PL アンカー（式と根拠）", "id\tformula\tbasis",
+            *(f"{a}\t{anchors[a]['formula']}\t{anchors[a].get('basis', '')}" for a in v.anchor_order if a in anchors)]
 
 
 def _anchors_then_breakdowns_then_kpis(doc: dict[str, Any], anchor_order: tuple[str, ...], wanted: list[dict[str, Any]]) -> list[tuple[str, dict]]:
@@ -232,21 +250,29 @@ def _table_lines(title: str, ordered: list[tuple[str, dict]], columns: list[str]
     return lines
 
 
-def _annual_cells(computed: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {}
-    for fy, by_row in (computed.get("annuals") or {}).items():
+def _quarter_lines(v: _View) -> list[str]:
+    quarters = v.plan["quarters"]
+    return _table_lines("## 四半期（A は実績、E は予想）", v.ordered, [q["id"] for q in quarters],
+                        ["A" if q["isActual"] else "E" for q in quarters], v.computed.get("quarters") or {})
+
+
+def _annual_lines(v: _View) -> list[str]:
+    annuals = v.plan["annuals"]
+    cells: dict[str, dict[str, Any]] = {}
+    for fy, by_row in (v.computed.get("annuals") or {}).items():
         for row_id, value in by_row.items():
-            out.setdefault(row_id, {})[fy] = value
-    return out
+            cells.setdefault(row_id, {})[fy] = value
+    return _table_lines("## 通期", v.ordered, [a["id"] for a in annuals],
+                        ["予想込み" if a["hasForecast"] else "実績" for a in annuals], cells)
 
 
-def _guidance_lines(actuals: dict[str, Any] | None, computed: dict[str, Any]) -> list[str]:
-    guidance = (actuals or {}).get("guidance")
+def _guidance_lines(v: _View) -> list[str]:
+    guidance = (v.actuals or {}).get("guidance")
     if not guidance:
         return ["## 会社計画差", "会社の通期予想が DB に無い"]
     fy = guidance["fy"]
-    diff = ((computed.get("valuations") or {}).get(fy) or {}).get("guidanceDiff") or {}
-    model = (computed.get("annuals") or {}).get(fy) or {}
+    diff = ((v.computed.get("valuations") or {}).get(fy) or {}).get("guidanceDiff") or {}
+    model = (v.computed.get("annuals") or {}).get(fy) or {}
     ranges = guidance.get("ranges") or {}
     lines = [f"## 会社計画差 {fy}", "id\tmodel\tguidance\trange\tdiff\tpct"]
     for key in ("net_sales", "operating_income", "net_income", "eps"):
@@ -260,13 +286,13 @@ def _guidance_lines(actuals: dict[str, Any] | None, computed: dict[str, Any]) ->
     return lines
 
 
-def _backfit_lines(computed: dict[str, Any], anchor_order: tuple[str, ...]) -> list[str]:
-    backfit = computed.get("backfit") or {}
+def _backfit_lines(v: _View) -> list[str]:
+    backfit = v.computed.get("backfit") or {}
     if not backfit:
         return ["## バックフィット残差", "実績期で式とアンカー実績の両方がそろう期が無い（実績期の入力に値を入れると検算できる）"]
     lines = ["## バックフィット残差（modeled − actual。salesRatioDiff は売上比）", "quarter\tanchor\tactual\tmodeled\tdiff\tsalesRatioDiff"]
     for quarter, by_anchor in backfit.items():
-        for anchor in anchor_order:
+        for anchor in v.anchor_order:
             cell = by_anchor.get(anchor)
             if cell:
                 lines.append("\t".join([quarter, anchor, _number(cell.get("actual")), _number(cell.get("modeled")),
@@ -274,12 +300,37 @@ def _backfit_lines(computed: dict[str, Any], anchor_order: tuple[str, ...]) -> l
     return lines
 
 
-def _valuation_lines(computed: dict[str, Any]) -> list[str]:
+def _valuation_lines(v: _View) -> list[str]:
     lines = ["## バリュエーション（PER は現在株価 ÷ モデル EPS、EV/営業利益 は (時価総額 − ネット現金) ÷ モデル営業利益）",
              "fy\tper\tevM\tevEbit"]
-    for fy, cell in (computed.get("valuations") or {}).items():
+    for fy, cell in (v.computed.get("valuations") or {}).items():
         lines.append("\t".join([fy, _number(cell.get("per")), _number(cell.get("evM")), _number(cell.get("evEbit"))]))
     return lines
+
+
+SECTIONS: tuple[tuple[str, Callable[[_View], list[str]]], ...] = (
+    ("market", _market_lines),
+    ("theses", _theses_lines),
+    ("anchors", _anchor_lines),
+    ("quarters", _quarter_lines),
+    ("annuals", _annual_lines),
+    ("guidance", _guidance_lines),
+    ("backfit", _backfit_lines),
+    ("valuation", _valuation_lines),
+)
+SECTION_NAMES = tuple(name for name, _ in SECTIONS)
+
+
+def _wanted_sections(args: dict[str, Any]) -> set[str]:
+    raw = args.get("sections")
+    if raw is None:
+        return set(SECTION_NAMES)
+    if not isinstance(raw, list) or not raw or not all(isinstance(name, str) for name in raw):
+        raise ValueError(f"引数 sections は節の名前の配列で書く（1 つ以上）。使える名前: {', '.join(SECTION_NAMES)}")
+    unknown = [name for name in raw if name not in SECTION_NAMES]
+    if unknown:
+        raise ValueError(f"引数 sections の節が無い: {unknown}。使える名前: {', '.join(SECTION_NAMES)}")
+    return set(raw)
 
 
 def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
@@ -289,6 +340,7 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     overrides = args.get("overrides")
     if overrides is not None and (not isinstance(overrides, dict) or not all(isinstance(v, dict) for v in overrides.values())):
         raise ValueError("引数 overrides は {行 id: {四半期 id か FY id: 数値}} のオブジェクトで書く")
+    sections = _wanted_sections(args)
     market, actuals = payload.get("market"), payload.get("actuals")
     check = check_model(payload["doc"], market=market, actuals=actuals)
     where = "保存しない文書" if payload["revision"] is None else f"版 {payload['revision']}"
@@ -300,7 +352,6 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
         raise ValueError(f"引数 scenario の {scenario} はモデルに無い。scenarios: {[s['id'] for s in doc.get('scenarios') or []]}")
     wanted = _wanted_rows(doc, args)
     result = evaluate_model(check.model, market=market, actuals=actuals, scenario_id=scenario, overrides=overrides)
-    computed = result.computed
     issues = [issue.to_dict() for issue in check.issues]
     issues += [issue for issue in (i.to_dict() for i in result.issues) if issue not in issues]
 
@@ -308,23 +359,15 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     head = (f"{payload['code'] or meta['code']} {meta['companyName']} {where}"
             f" シナリオ {scenario or '上書きなし'}{' + overrides' if overrides else ''}"
             f" 金額は百万円（eps は円）。実績は {doc['horizon']['actualThrough']} まで、今期は {doc['horizon']['currentFy']}")
-    ordered = _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted)
-    quarter_ids = [q["id"] for q in plan["quarters"]]
-    annual_ids = [a["id"] for a in plan["annuals"]]
-    anchors = doc.get("plAnchors") or {}
     fresh = (actuals or {}).get("postSaveQuarters") or []
     if fresh:
         head += (f"\n保存後に決算実績が入った四半期: {', '.join(fresh)}。horizon.actualThrough を進め、"
                  "論点の nextQuarterCheck とバックフィット残差を見直す")
-    lines = [head, *_market_lines(market), *_theses_lines(doc),
-             "## PL アンカー（式と根拠）", "id\tformula\tbasis",
-             *(f"{a}\t{anchors[a]['formula']}\t{anchors[a].get('basis', '')}" for a in PL_ANCHOR_ORDER if a in anchors),
-             *_table_lines("## 四半期（A は実績、E は予想）", ordered, quarter_ids,
-                           ["A" if q["isActual"] else "E" for q in plan["quarters"]], computed.get("quarters") or {}),
-             *_table_lines("## 通期", ordered, annual_ids,
-                           ["予想込み" if a["hasForecast"] else "実績" for a in plan["annuals"]], _annual_cells(computed)),
-             *_guidance_lines(actuals, computed),
-             *_backfit_lines(computed, PL_ANCHOR_ORDER),
-             *_valuation_lines(computed)]
+    view = _View(doc, plan, market, actuals, result.computed,
+                 _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted), PL_ANCHOR_ORDER)
+    lines = [head]
+    for name, build in SECTIONS:
+        if name in sections:
+            lines += build(view)
     lines += ["## issues", *(_issue_line(issue) for issue in issues)] if issues else ["## issues", "なし"]
     return "\n".join(lines)
