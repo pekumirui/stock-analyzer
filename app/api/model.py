@@ -2,37 +2,43 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
-from functools import lru_cache
+from datetime import date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Query
+from pydantic import ConfigDict
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..db import get_session, run_sqlite_write
-from ..fin_model import Issue, ModelCheck, check_model, terminal_share
-from ..fin_model.issues import SCHEMA, error
+from ..fin_model import ModelCheck, check_model
+from ..fin_model.actuals import CONSOLIDATED, model_context
 from ..models import FinModel, Stock
-from .monthly._common import ApiError, _jst_now, _parse_code, _parse_dry_run, _require_object, forbid_proxied_write
+from .monthly._common import (
+    ApiError,
+    _jst_now,
+    _parse_as_of,
+    _parse_code,
+    _parse_dry_run,
+    _require_object,
+    forbid_proxied_write,
+)
 from .shape import Shape
 
 router = APIRouter()
 
 MAX_DOC_BYTES = 1_000_000
-SETTABLE_KEYS = ("meta", "periods", "sections", "scenarios", "kpiCards", "charts", "sensitivity", "valuation")
+SETTABLE_KEYS = ("meta", "horizon", "theses", "plAnchors", "actualOverrides", "scenarios")
 PUT_KEYS = frozenset({"doc", "dry_run", "author_ai"})
 PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run", "author_ai"})
 _ANCHORS = ("after", "before")
 
 
 class ModelIssue(Shape):
+    model_config = ConfigDict(extra="allow")
     level: Literal["error", "warning"]
     code: str
     message: str
-    rowId: str | None = None
-    periodId: str | None = None
-    scenarioId: str | None = None
 
 
 class ModelListItem(Shape):
@@ -64,30 +70,27 @@ class ModelGet(Shape):
     revisions: list[ModelRevision]
     doc: dict[str, Any]
     plan: dict[str, Any] | None
-    values: dict[str, Any] | None
+    market: dict[str, Any] | None
+    actuals: dict[str, Any] | None
+    computed: dict[str, Any] | None
     issues: list[ModelIssue]
 
 
-class ModelKpi(Shape):
-    label: str
-    rowId: str
-    periodId: str | None
-    value: float | None
-
-
-class ModelCheckRow(Shape):
-    rowId: str
-    max_abs: float | None
-    periodId: str | None
+class ModelContext(Shape):
+    code: str
+    as_of: str | None
+    consolidation: Literal["consolidated", "non_consolidated"]
+    market: dict[str, Any] | None
+    actuals: dict[str, Any] | None
+    bs: dict[str, Any] | None = None
 
 
 class ModelSummary(Shape):
     rows: int
-    periods: int
+    quarters: int
     scenarios: int
-    kpis: list[ModelKpi]
-    checks: list[ModelCheckRow]
-    terminalShare: float | None = None
+    currentFy: str
+    valuations: dict[str, Any]
 
 
 class ModelChanges(Shape):
@@ -114,9 +117,21 @@ def _dump(doc: dict[str, Any]) -> str:
     return json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-@lru_cache(maxsize=8)
-def _check_stored(doc_json: str) -> ModelCheck:
-    return check_model(json.loads(doc_json))
+def none_when_nothing_known(context: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    market, actuals = context["market"], context["actuals"]
+    if not any(value is not None for value in market.values()):
+        market = None
+    if not actuals["quarters"] and actuals["guidance"] is None:
+        actuals = None
+    return market, actuals
+
+
+def _context(db: Session, code: str, doc: object) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    return none_when_nothing_known(model_context(db, code, doc=doc))
+
+
+def _check(raw: object, market: dict[str, Any] | None, actuals: dict[str, Any] | None) -> ModelCheck:
+    return check_model(raw, market=market, actuals=actuals)
 
 
 def _latest(db: Session, code: str) -> FinModel | None:
@@ -129,54 +144,32 @@ def _version_mismatch(latest: FinModel | None) -> ApiError:
                     extra={"revision": current})
 
 
-def _extra_issues(raw: object, code: str, check: ModelCheck) -> list[Issue]:
+def _schema_error(message: str) -> dict[str, str]:
+    return {"level": "error", "code": "SCHEMA", "message": message}
+
+
+def _extra_issues(raw: object, code: str, check: ModelCheck) -> list[dict[str, str]]:
     meta = raw.get("meta") if isinstance(raw, dict) else None
     given = meta.get("code") if isinstance(meta, dict) else None
     out = []
     if isinstance(given, str) and (given.upper() + "0" if len(given) == 4 else given.upper()) != code:
-        out.append(error(SCHEMA, f"meta.code {given} がパスの銘柄 {code} と違う"))
+        out.append(_schema_error(f"meta.code {given} がパスの銘柄 {code} と違う"))
     if check.model is not None:
         size = len(json.dumps(check.model.doc, separators=(",", ":")))
         if size > MAX_DOC_BYTES:
-            out.append(error(SCHEMA, f"文書が {size} バイトある。MCP で送れる {MAX_DOC_BYTES} バイト以下にする（行・期・note を減らす）"))
-    return out
-
-
-def _kpis(doc: dict[str, Any], values: dict[str, Any]) -> list[dict[str, Any]]:
-    out = []
-    for card in doc["kpiCards"]:
-        row_id, period_id = card["rowId"], card.get("periodId")
-        value = values[row_id] if period_id is None else values[row_id][period_id]
-        out.append({"label": card["label"], "rowId": row_id, "periodId": period_id, "value": value})
-    return out
-
-
-def _checks(doc: dict[str, Any], values: dict[str, Any]) -> list[dict[str, Any]]:
-    out = []
-    for row in doc["rows"]:
-        if row["kind"] != "check":
-            continue
-        row_id = row["id"]
-        cells = {None: values[row_id]} if row.get("isScalar") else values[row_id]
-        known = [(abs(value), period_id) for period_id, value in cells.items() if value is not None]
-        worst = max(known, key=lambda item: item[0], default=(None, None))
-        out.append({"rowId": row_id, "max_abs": worst[0], "periodId": worst[1]})
+            out.append(_schema_error(f"文書が {size} バイトある。MCP で送れる {MAX_DOC_BYTES} バイト以下にする（行・論点・basis を減らす）"))
     return out
 
 
 def _summary(check: ModelCheck) -> dict[str, Any]:
-    doc = check.model.doc
-    summary = {
-        "rows": len(doc["rows"]),
-        "periods": len(doc["periods"]),
-        "scenarios": len(doc["scenarios"]),
-        "kpis": _kpis(doc, check.computed),
-        "checks": _checks(doc, check.computed),
+    doc, plan = check.model.doc, check.model.plan
+    return {
+        "rows": len(doc.get("rows") or []),
+        "quarters": len(plan["quarters"]),
+        "scenarios": len(doc.get("scenarios") or []),
+        "currentFy": doc["horizon"]["currentFy"],
+        "valuations": (check.computed or {}).get("valuations") or {},
     }
-    valuation = doc.get("valuation") or {}
-    if valuation.get("terminalPvRowId"):
-        summary["terminalShare"] = terminal_share(valuation, check.computed)
-    return summary
 
 
 def _author_ai(body: dict) -> str | None:
@@ -190,16 +183,16 @@ def _author_ai(body: dict) -> str | None:
 
 def _save(db: Session, code: str, raw: object, *, dry_run: bool, base: FinModel | None, author_ai: str | None,
           changes: dict[str, list[str]] | None = None) -> dict[str, Any]:
-    check = check_model(raw)
+    check = _check(raw, *_context(db, code, raw))
     doc_json = _dump(check.model.doc) if check.model is not None else None
-    issues = [*check.issues, *_extra_issues(raw, code, check)]
-    errors = sum(issue.level == "error" for issue in issues)
+    issues = [*(issue.to_dict() for issue in check.issues), *_extra_issues(raw, code, check)]
+    errors = sum(issue["level"] == "error" for issue in issues)
     if doc_json is None or errors:
         raise ApiError(422, "MODEL_INVALID", f"検証で error が {errors} 件あり、保存していない。issues を全部直して送り直す。",
-                       extra={"issues": [issue.to_dict() for issue in issues]})
+                       extra={"issues": issues})
     out: dict[str, Any] = {
         "code": code, "dry_run": dry_run, "saved": False, "unchanged": False, "revision": None, "saved_at": None,
-        "author_ai": author_ai, "issues": [issue.to_dict() for issue in issues], "summary": _summary(check),
+        "author_ai": author_ai, "issues": issues, "summary": _summary(check),
     }
     if changes is not None:
         out["changes"] = changes
@@ -286,7 +279,7 @@ def _patched(doc: dict[str, Any], body: dict) -> tuple[dict[str, Any], dict[str,
         raise ApiError(400, "INVALID_PARAM", f"set で置き換えられないキー {unknown}。行は rows と delete_rows で変える。")
     out = {**doc, "rows": rows}
     for key, value in updates.items():
-        if key in ("sensitivity", "valuation") and value is None:
+        if key == "actualOverrides" and value is None:
             out.pop(key, None)
         else:
             out[key] = value
@@ -324,17 +317,38 @@ def get_model(code: str, revision: int | None = Query(None, ge=1), db: Session =
     row = db.query(FinModel).filter(FinModel.code == code5, FinModel.revision == chosen).one_or_none()
     if row is None:
         raise ApiError(404, "NOT_FOUND", f"版 {chosen} はありません。")
-    check = _check_stored(row.doc_json)
+    doc = json.loads(row.doc_json)
+    market, actuals = _context(db, code5, doc)
+    check = _check(doc, market, actuals)
     return {
         "code": code5, "revision": row.revision, "saved_at": row.saved_at,
         "creator_ai": revisions[0].author_ai if revisions[0].revision == 1 else None,
         "author_ai": row.author_ai,
         "revisions": [{"revision": r.revision, "saved_at": r.saved_at, "author_ai": r.author_ai} for r in revisions],
-        "doc": json.loads(row.doc_json),
+        "doc": doc,
         "plan": check.model.plan if check.model is not None else None,
-        "values": check.computed,
+        "market": market,
+        "actuals": actuals,
+        "computed": check.computed,
         "issues": [issue.to_dict() for issue in check.issues],
     }
+
+
+@router.get("/stock/{code}/model/context", response_model=ModelContext, response_model_exclude_unset=True)
+def get_model_context(code: str, as_of: str | None = None,
+                      consolidation: Literal["consolidated", "non_consolidated"] = Query(CONSOLIDATED),
+                      as_of_date: date | None = None, actual_through: str | None = Query(None, pattern=r"^\d{4}-[1-4]Q$"),
+                      bs: bool = False, db: Session = Depends(get_session)):
+    code5 = _parse_code(code)
+    cut = _parse_as_of(as_of)
+    found = model_context(db, code5, consolidation=consolidation, as_of=cut, as_of_date=as_of_date,
+                          actual_through=actual_through, with_bs=bs)
+    market, actuals = none_when_nothing_known(found)
+    out = {"code": code5, "as_of": cut.isoformat() if cut is not None else None, "consolidation": consolidation,
+           "market": market, "actuals": actuals}
+    if bs:
+        out["bs"] = found["bs"]
+    return out
 
 
 @router.put("/stock/{code}/model", response_model=ModelSaved, response_model_exclude_unset=True)
