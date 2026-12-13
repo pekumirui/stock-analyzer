@@ -1,286 +1,593 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from app.fin_model import Model, check_model, evaluate_model
+from app.fin_model import check_model
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "static" / "js"
-LASERTEC = ROOT / "tests" / "fin_model" / "lasertec_6920.json"
-FORECAST = ["FY27E", "FY28E", "FY29E", "FY30E", "FY31E"]
+
+
+def _sample_res() -> dict[str, Any]:
+    doc = {
+        "schemaVersion": "2.0",
+        "meta": {
+            "code": "9556",
+            "companyName": "INTLOOP",
+            "asOfDate": "2026-12-13",
+            "fiscalYearEndMonth": 7,
+            "consolidation": "consolidated",
+            "sources": [
+                {"title": "FY27/7 1Q決算説明資料", "date": "2026-12-11", "note": "p.11-14 人員推移"},
+            ],
+        },
+        "horizon": {
+            "startQuarter": "2025-3Q",
+            "actualThrough": "2027-1Q",
+            "endQuarter": "2029-4Q",
+            "currentFy": "FY27",
+        },
+        "theses": [
+            {
+                "id": "hiring_pace",
+                "title": "コンサル採用ペースと採用費のトレードオフ",
+                "hypothesis": "採用単価上昇で純増が鈍化すると足元の販管費は浮くが、4Q以降の売上天井を下押しする",
+                "evidence": "1Q説明資料 p.14、および同業SES各社の採用費率上昇",
+                "nextQuarterCheck": "2027-2Q末の人員が 810 人未満なら来期売上成長前提を引き下げる",
+                "rowIds": ["hires", "active_hc", "sga_recruiting"],
+            },
+            {
+                "id": "margin_leverage",
+                "title": "稼働率改善による限界利益レバレッジ",
+                "hypothesis": "稼働率が88%超に定着すると固定販管費が吸収され営業利益率が10%台へ切り上がる",
+                "evidence": "直近4Qの粗利率推移と固定販管費の鈍化傾向",
+                "nextQuarterCheck": "2027-2Qの粗利率が31%を維持できるか確認する",
+                "rowIds": ["utilization", "gross_profit", "operating_income"],
+            },
+        ],
+        "plAnchors": {
+            "net_sales": {"formula": "active_hc * utilization * monthly_price * 3", "basis": "稼働人員×稼働率×月単価×3か月"},
+            "gross_profit": {"formula": "net_sales - cogs_var - cogs_fixed", "basis": "売上 − 外注変動原価 − 社内固定原価"},
+            "sga": {"formula": "sga_fixed + sga_recruiting", "basis": "固定販管費 ＋ 採用・教育費"},
+            "operating_income": {"formula": "gross_profit - sga", "basis": "粗利 − 販管費"},
+            "net_income": {"formula": "operating_income * 0.68", "basis": "営業利益 × (1 − 実効税率32%)"},
+            "eps": {"formula": "net_income * 1000000 / market(\"netShares\")", "basis": "純利益 ÷ 自己株控除後株式数"},
+        },
+        "actualOverrides": {
+            "2026-2Q": {
+                "net_sales": {"value": 6400.0, "reason": "決算期変更に伴う3か月組替値（説明資料p.35）"},
+            },
+        },
+        "rows": [
+            {
+                "id": "cogs_var",
+                "label": "外注変動原価",
+                "block": "pl_breakdown",
+                "parentAnchor": "gross_profit",
+                "kind": "formula",
+                "unit": "jpy_m",
+                "agg": "sum",
+                "formula": "net_sales * 0.66",
+                "basis": "フリーランス報酬率（売上比66%）",
+            },
+            {
+                "id": "cogs_fixed",
+                "label": "社内固定原価",
+                "block": "pl_breakdown",
+                "parentAnchor": "gross_profit",
+                "kind": "input",
+                "unit": "jpy_m",
+                "agg": "sum",
+                "values": {
+                    "2026-3Q": 200, "2026-4Q": 205, "2027-1Q": 210,
+                    "2027-2Q": 215, "2027-3Q": 220, "2027-4Q": 220,
+                    "FY28": 920, "FY29": 980,
+                },
+                "basis": "正社員デリバリー固定人件費",
+                "step": 10,
+            },
+            {
+                "id": "sga_fixed",
+                "label": "固定販管費",
+                "block": "pl_breakdown",
+                "parentAnchor": "sga",
+                "kind": "input",
+                "unit": "jpy_m",
+                "agg": "sum",
+                "values": {
+                    "2026-3Q": 1320, "2026-4Q": 1350, "2027-1Q": 1380,
+                    "2027-2Q": 1400, "2027-3Q": 1420, "2027-4Q": 1440,
+                    "FY28": 5900, "FY29": 6200,
+                },
+                "basis": "本社人件費・地代家賃",
+                "step": 20,
+            },
+            {
+                "id": "sga_recruiting",
+                "label": "採用・教育費",
+                "block": "pl_breakdown",
+                "parentAnchor": "sga",
+                "kind": "formula",
+                "unit": "jpy_m",
+                "agg": "sum",
+                "formula": "hires * 5",
+                "basis": "採用1人あたり5百万円（エージェント費含む）",
+            },
+            {
+                "id": "active_hc",
+                "label": "稼働人員",
+                "block": "kpi",
+                "kind": "input",
+                "unit": "count",
+                "agg": "end",
+                "values": {
+                    "2026-3Q": 720, "2026-4Q": 750, "2027-1Q": 780,
+                    "2027-2Q": 820, "2027-3Q": 860, "2027-4Q": 900,
+                    "FY28": 1020, "FY29": 1150,
+                },
+                "basis": "期末正社員＋常駐フリーランス稼働人数",
+                "step": 20,
+            },
+            {
+                "id": "hires",
+                "label": "四半期採用数",
+                "block": "kpi",
+                "parentId": "active_hc",
+                "kind": "input",
+                "unit": "count",
+                "agg": "sum",
+                "values": {
+                    "2026-3Q": 42, "2026-4Q": 45, "2027-1Q": 38,
+                    "2027-2Q": 50, "2027-3Q": 55, "2027-4Q": 55,
+                    "FY28": 220, "FY29": 240,
+                },
+                "basis": "下期採用回復見込み（同業採用難を考慮し保守的）",
+                "step": 5,
+            },
+            {
+                "id": "utilization",
+                "label": "稼働率",
+                "block": "kpi",
+                "kind": "input",
+                "unit": "pct",
+                "agg": "avg",
+                "values": {
+                    "2026-3Q": 0.87, "2026-4Q": 0.875, "2027-1Q": 0.88,
+                    "2027-2Q": 0.885, "2027-3Q": 0.89, "2027-4Q": 0.895,
+                    "FY28": 0.90, "FY29": 0.905,
+                },
+                "basis": "案件引き合い堅調で89%前後を維持",
+                "step": 0.005,
+            },
+            {
+                "id": "monthly_price",
+                "label": "月単価",
+                "block": "kpi",
+                "kind": "input",
+                "unit": "jpy_m",
+                "agg": "avg",
+                "values": {
+                    "2026-3Q": 3.85, "2026-4Q": 3.90, "2027-1Q": 3.95,
+                    "2027-2Q": 4.00, "2027-3Q": 4.05, "2027-4Q": 4.10,
+                    "FY28": 4.20, "FY29": 4.35,
+                },
+                "basis": "DX案件シフトによる単価改定",
+                "step": 0.1,
+            },
+        ],
+        "scenarios": [
+            {
+                "id": "hiring_slowdown",
+                "label": "採用難継続ケース",
+                "description": "下期以降も採用数が直近1Q並み（38人/Q）に留まる場合",
+                "overrides": {
+                    "hires": {"2027-2Q": 38, "2027-3Q": 38, "2027-4Q": 38, "2028-1Q": 40, "2028-2Q": 40, "2028-3Q": 40, "2028-4Q": 40},
+                    "active_hc": {"2027-2Q": 800, "2027-3Q": 820, "2027-4Q": 840, "FY28": 910, "FY29": 980},
+                },
+            },
+        ],
+    }
+    market = {
+        "price": 4820.0,
+        "asOfPrice": 4750.0,
+        "netShares": 9500000.0,
+        "marketCapM": 45790.0,
+        "cashM": 6800.0,
+        "debtM": 1600.0,
+        "netCashM": 5200.0,
+        "latestBsDate": "2026-10-31",
+    }
+    actuals = {
+        "quarters": {
+            "2025-3Q": {"net_sales": 5600.0, "gross_profit": 1700.0, "sga": 1200.0, "operating_income": 500.0, "net_income": 340.0, "eps": 35.79},
+            "2025-4Q": {"net_sales": 5900.0, "gross_profit": 1800.0, "sga": 1240.0, "operating_income": 560.0, "net_income": 380.0, "eps": 40.00},
+            "2026-1Q": {"net_sales": 6100.0, "gross_profit": 1870.0, "sga": 1280.0, "operating_income": 590.0, "net_income": 401.0, "eps": 42.21},
+            "2026-2Q": {"net_sales": 6200.0, "gross_profit": 1950.0, "sga": 1310.0, "operating_income": 640.0, "net_income": 435.0, "eps": 45.79},
+            "2026-3Q": {"net_sales": 7250.0, "gross_profit": 2250.0, "sga": 1520.0, "operating_income": 730.0, "net_income": 496.0, "eps": 52.21},
+            "2026-4Q": {"net_sales": 7700.0, "gross_profit": 2410.0, "sga": 1580.0, "operating_income": 830.0, "net_income": 564.0, "eps": 59.37},
+            "2027-1Q": {"net_sales": 8200.0, "gross_profit": 2580.0, "sga": 1570.0, "operating_income": 1010.0, "net_income": 687.0, "eps": 72.32},
+        },
+        "guidance": {
+            "fy": "FY27",
+            "net_sales": 37000.0,
+            "operating_income": 4900.0,
+            "net_income": 3330.0,
+            "eps": 350.53,
+            "ranges": {
+                "net_sales": [36000.0, 38000.0],
+                "operating_income": [4500.0, 5300.0],
+            },
+        },
+        "postSaveQuarters": [],
+    }
+    checked = check_model(doc, market=market, actuals=actuals)
+    assert checked.model is not None, checked.issues
+    return {
+        "code": "95560",
+        "revision": 2,
+        "saved_at": "2026-12-13T09:30:00+09:00",
+        "creator_ai": "Claude Opus",
+        "author_ai": "Gemini",
+        "revisions": [
+            {"revision": 1, "saved_at": "2026-12-10T18:00:00+09:00", "author_ai": "Claude Opus"},
+            {"revision": 2, "saved_at": "2026-12-13T09:30:00+09:00", "author_ai": "Gemini"},
+        ],
+        "doc": checked.model.doc,
+        "plan": checked.model.plan,
+        "market": market,
+        "actuals": actuals,
+        "computed": checked.computed,
+        "issues": [i.to_dict() for i in checked.issues],
+    }
+
 
 _NODE = r"""
 const fs = require("fs"), vm = require("vm"), path = require("path");
-global.document = {querySelectorAll(){ return []; }};
-for(const f of ["api.js", "stock-model-eval.js", "stock-fs-chart.js", "stock-model.js"]){
+const elements = {};
+global.document = {
+  querySelector(sel){ return elements[sel] || null; },
+  querySelectorAll(){ return []; },
+};
+global.window = {};
+for(const f of ["api.js", "stock-model-eval.js", "stock-model.js"]){
   vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), "utf8"), {filename: f});
 }
+
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const out = {};
-for(const [name, src] of Object.entries(input.calls)) out[name] = new Function("doc", "plan", "values", src)(input.doc, input.plan, input.values);
+for(const [name, src] of Object.entries(input.calls)){
+  out[name] = new Function("res", "elements", src)(input.res, elements);
+}
 console.log(JSON.stringify(out));
 """
 
 
-@lru_cache(maxsize=1)
-def _lasertec() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    check = check_model(json.loads(LASERTEC.read_text(encoding="utf-8")))
-    assert check.model is not None
-    return check.model.doc, check.model.plan, check.computed
+def _run(src: str, res: dict[str, Any] | None = None) -> Any:
+    env = {**os.environ, "PATH": f"/home/azureuser/.local/bin:{os.environ.get('PATH', '')}"}
+    payload = {"res": res or _sample_res(), "calls": {"r": src}}
+    out = subprocess.run(
+        ["node", "-e", _NODE, str(JS)],
+        input=json.dumps(payload),
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    return json.loads(out.stdout)["r"]
 
 
-def _run(**calls: str) -> dict[str, Any]:
-    doc, plan, values = _lasertec()
-    payload = {"doc": doc, "plan": plan, "values": values, "calls": calls}
-    out = subprocess.run(["node", "-e", _NODE, str(JS)], input=json.dumps(payload), check=True,
-                         capture_output=True, text=True)
-    return json.loads(out.stdout)
+def test_数値フォーマットとパースとラベル変換の規則() -> None:
+    got = _run(
+        r"""return {
+          fmt: [
+            modelFmt(1234567.4, "jpy_m"), modelFmt(-0.2, "jpy_m"), modelFmt(0.25821, "pct"),
+            modelFmt(36.2, "ratio"), modelFmt(520, "days"), modelFmt(94286400, "count"),
+            modelFmt(23318, "jpy"), modelFmt(1003.27, "jpy"), modelFmt(87.5, "jpy"),
+            modelFmt(null, "pct"), modelFmt(-0.00001, "pct"),
+          ],
+          signed: [
+            modelFmtSigned(850, "jpy_m"), modelFmtSigned(-120, "jpy_m"), modelFmtSigned(0, "jpy_m"),
+            modelFmtSigned(0.025, "pct"), modelFmtSigned(-0.005, "pct"),
+          ],
+          mult: [modelFmtMult(18.54), modelFmtMult(null)],
+          parse: [
+            modelParse("６２", "pct"), modelParse("1,250", "jpy_m"),
+            modelParse(" ", "pct"), modelParse("abc", "pct"), modelParse("−3.5%", "pct"),
+          ],
+          steps: [
+            modelStep({unit: "pct"}), modelStep({unit: "pct", step: 0.01}),
+            modelStep({unit: "ratio"}), modelStep({unit: "jpy_m"}), modelStep({unit: "count", step: 5}),
+          ],
+          labels: [
+            modelQuarterLabel("2027-1Q", true), modelQuarterLabel("2027-2Q", false),
+            modelFyLabel("FY27", true), modelFyLabel("FY26", false),
+          ],
+        };"""
+    )
+    assert got["fmt"] == ["1,234,567", "0", "25.8%", "36.20", "520.0", "94,286,400", "23,318", "1,003", "87.5", "–", "0.0%"]
+    assert got["signed"] == ["+850", "−120", "0", "+2.5%", "−0.5%"]
+    assert got["mult"] == ["18.5倍", "–"]
+    assert got["parse"] == [0.62, 1250, None, None, -0.035]
+    assert got["steps"] == [0.005, 0.01, 0.05, 1, 5]
+    assert got["labels"] == ["27/1Q", "27/2QE", "FY27E", "FY26"]
 
 
-def test_数の書き方は単位で決まり_nullは横棒() -> None:
-    got = _run(fmt="""return [
-      modelFmt(1234567.4, "jpy_m"), modelFmt(-0.2, "jpy_m"), modelFmt(0.25821, "pct"), modelFmt(36.2, "ratio"),
-      modelFmt(520, "days"), modelFmt(94286400, "count"), modelFmt(23318, "jpy"), modelFmt(1003.27, "jpy"),
-      modelFmt(87.5, "jpy"), modelFmt(null, "pct"), modelFmt(-0.00001, "pct"),
-      modelFmt(1457.2560624, "jpy"), modelFmt(-150.5, "jpy"), modelFmt(99.996, "jpy"), modelFmt(12.3456, "jpy"), modelFmt(-3, "jpy"),
-      modelDeltaText(0.02, "pct", 0.01), modelDeltaText(-0.005, "pct", 0.005), modelDeltaText(0, "pct", 0.0025),
-      modelDeltaText(-10, "days", 10)];""")["fmt"]
-    assert got == ["1,234,567", "0", "25.8%", "36.20", "520.0", "94,286,400", "23,318", "1,003",
-                   "87.5", "–", "0.0%", "1,457", "-151", "100", "12.35", "-3", "+2.0pt", "−0.5pt", "±0.00pt", "−10日"]
+def test_数式の日本語変換は全予約関数と行名を解決する() -> None:
+    got = _run(
+        r"""
+        const labels = modelRowLabels(res.doc);
+        const text = expr => modelFormulaParts(expr, labels).map(t => t.text).join("");
+        return {
+          funcs: Object.keys(MODEL_FUNCS).sort(),
+          sales: text(res.doc.plAnchors.net_sales.formula),
+          eps: text(res.doc.plAnchors.eps.formula),
+          gp: text(res.doc.plAnchors.gross_profit.formula),
+          marketRowVsFn: modelFormulaParts('market + market("netShares")', {market: "市場規模"}).map(t => t.text).join(""),
+          yoyExpr: text("yoy(net_sales) + prev(active_hc)"),
+        };"""
+    )
+    expected_funcs = sorted([
+        "prev", "yoy", "lag", "val", "sum", "min", "max",
+        "abs", "round", "if", "and", "or", "not", "coalesce", "market",
+    ])
+    assert got["funcs"] == expected_funcs
+    assert got["sales"] == "稼働人員 × 稼働率 × 月単価 × 3"
+    assert got["eps"] == '純利益 × 1000000 ÷ 市場データ("netShares")'
+    assert got["gp"] == "売上高 − 外注変動原価 − 社内固定原価"
+    assert got["marketRowVsFn"] == '市場規模 + 市場データ("netShares")'
+    assert got["yoyExpr"] == "前年同期(売上高) + 前期(稼働人員)"
 
 
-def test_上書きはシナリオの上に利用者のずらしとセルを重ね_シナリオを替えても残る() -> None:
-    got = _run(ov="""
-      const edits = {gross_margin: {FY28E: 0.62}, terminal_growth: 0.03};
-      const shifts = {rev_growth: 0.01};
-      const bull = modelCompute(doc, plan, "bull", edits, shifts);
-      const bear = modelCompute(doc, plan, "bear", edits, shifts);
-      return {bull: bull.overrides, bear: bear.overrides, count: modelEditCount(edits, shifts),
-        none: modelEditCount({}, {rev_growth: 0})};""")["ov"]
-    assert got["bull"]["rev_growth"] == {"FY27E": 0.268216369829, "FY28E": 0.23, "FY29E": 0.16, "FY30E": 0.11, "FY31E": 0.09}
-    assert got["bull"]["gross_margin"] == {"FY28E": 0.62, "FY29E": 0.6, "FY30E": 0.6, "FY31E": 0.6}
-    assert got["bull"]["wacc"] == 0.084
-    assert got["bull"]["terminal_growth"] == 0.03
-    assert got["bear"]["rev_growth"] == {"FY27E": 0.11, "FY28E": 0.06, "FY29E": 0.04, "FY30E": 0.03, "FY31E": 0.03}
-    assert got["bear"]["gross_margin"]["FY28E"] == 0.62
-    assert got["bear"]["gross_margin"]["FY27E"] == 0.53
-    assert got["bear"]["terminal_growth"] == 0.03
-    assert got["count"] == 3
-    assert got["none"] == 0
+def test_列構成は過去4期と今期通期と来期折りたたみを既定にし展開できる() -> None:
+    got = _run(
+        r"""
+        const base = modelColumns(res.doc, res.plan, res.actuals, {showOlder: false, expandedFys: new Set()});
+        const older = modelColumns(res.doc, res.plan, res.actuals, {showOlder: true, expandedFys: new Set()});
+        const exp28 = modelColumns(res.doc, res.plan, res.actuals, {showOlder: false, expandedFys: new Set(["FY28"])});
+        const noGuide = modelColumns(res.doc, res.plan, {...res.actuals, guidance: null}, {showOlder: false, expandedFys: new Set()});
+        return {
+          baseKeys: base.map(c => c.key),
+          olderFlag: [base[0].toggleOlder, base[0].olderCount],
+          edgeKey: base.find(c => c.edge).key,
+          fySepKeys: base.filter(c => c.fySep).map(c => c.key),
+          olderKeys: older.map(c => c.key),
+          exp28Keys: exp28.map(c => c.key),
+          noGuideKeys: noGuide.map(c => c.key),
+        };"""
+    )
+    assert got["baseKeys"] == [
+        "2026-2Q", "2026-3Q", "2026-4Q", "2027-1Q",
+        "2027-2Q", "2027-3Q", "2027-4Q",
+        "FY27", "__guidance__", "__guidance_diff__",
+        "FY28", "FY29",
+    ]
+    assert got["olderFlag"] == [True, 3]
+    assert got["edgeKey"] == "2027-2Q"
+    assert got["fySepKeys"] == ["FY27", "FY28", "FY29"]
+    assert got["olderKeys"][:7] == ["2025-3Q", "2025-4Q", "2026-1Q", "2026-2Q", "2026-3Q", "2026-4Q", "2027-1Q"]
+    assert got["exp28Keys"][-6:] == ["2028-1Q", "2028-2Q", "2028-3Q", "2028-4Q", "FY28", "FY29"]
+    assert "__guidance__" not in got["noGuideKeys"]
+    assert "__guidance_diff__" not in got["noGuideKeys"]
 
 
-def test_画面の計算はPythonのエンジンと全セル一致し_食い違いを数える() -> None:
-    doc, plan, _ = _lasertec()
-    edits = json.dumps({"gross_margin": {"FY28E": 0.62}, "wacc": 0.08})
-    got = _run(r="""
-      const c = modelCompute(doc, plan, "bull", EDITS, {dio: -20});
-      const changed = JSON.parse(JSON.stringify(values));
-      changed.share_price = changed.share_price + 1;
-      changed.revenue.FY28E = 0;
-      return {values: c.values, overrides: c.overrides, same: modelMismatch(doc, plan, values),
-        differ: modelMismatch(doc, plan, changed)};""".replace("EDITS", edits))["r"]
+def test_行構成は上段PLと対売上比率と内訳折りたたみと下段KPIの順() -> None:
+    got = _run(
+        r"""
+        const open = modelSheetRows(res.doc, new Set());
+        const foldSga = modelSheetRows(res.doc, new Set(["anchor:sga"]));
+        const foldKpi = modelSheetRows(res.doc, new Set(["active_hc"]));
+        const ifrsDoc = JSON.parse(JSON.stringify(res.doc));
+        delete ifrsDoc.plAnchors.gross_profit;
+        delete ifrsDoc.plAnchors.sga;
+        ifrsDoc.rows = ifrsDoc.rows.filter(r => r.block === "kpi");
+        const ifrs = modelSheetRows(ifrsDoc, new Set());
+        return {
+          open: open.map(x => [x.type, x.id]),
+          foldSgaIds: foldSga.map(x => x.id),
+          foldKpiIds: foldKpi.map(x => x.id),
+          ifrsAnchors: ifrs.filter(x => x.type === "anchor" || x.type === "margin").map(x => x.id),
+        };"""
+    )
+    assert got["open"] == [
+        ["sec", "__sec_pl__"],
+        ["anchor", "net_sales"],
+        ["anchor", "gross_profit"],
+        ["margin", "gross_profit__margin"],
+        ["row", "cogs_var"],
+        ["row", "cogs_fixed"],
+        ["anchor", "sga"],
+        ["margin", "sga__margin"],
+        ["row", "sga_fixed"],
+        ["row", "sga_recruiting"],
+        ["anchor", "operating_income"],
+        ["margin", "operating_income__margin"],
+        ["anchor", "net_income"],
+        ["anchor", "eps"],
+        ["sec", "__sec_kpi__"],
+        ["row", "active_hc"],
+        ["row", "hires"],
+        ["row", "utilization"],
+        ["row", "monthly_price"],
+    ]
+    assert "sga_fixed" not in got["foldSgaIds"] and "sga_recruiting" not in got["foldSgaIds"]
+    assert "cogs_var" in got["foldSgaIds"]
+    assert "hires" not in got["foldKpiIds"] and "active_hc" in got["foldKpiIds"]
+    assert got["ifrsAnchors"] == ["net_sales", "operating_income", "operating_income__margin", "net_income", "eps"]
+
+
+def test_上書きはシナリオに編集を重ね通期編集は同年度の個別Qを上書きする() -> None:
+    got = _run(
+        r"""
+        const base = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        const scen = modelCompute(res.doc, res.plan, "hiring_slowdown", {}, res.market, res.actuals);
+        const merged = modelMergeOverrides(res.doc, res.plan, "hiring_slowdown", {hires: {FY28: 260}});
+        const edited = modelCompute(res.doc, res.plan, "hiring_slowdown", {hires: {FY28: 260}}, res.market, res.actuals);
+        const saved = JSON.parse(JSON.stringify(base.computed));
+        const same = modelMismatch(res.doc, res.plan, saved, res.market, res.actuals);
+        saved.quarters.net_sales["2027-2Q"] += 100;
+        saved.annuals.FY28.operating_income -= 50;
+        const differ = modelMismatch(res.doc, res.plan, saved, res.market, res.actuals);
+        return {
+          baseFy28Hires: base.computed.annuals.FY28.hires,
+          scenFy28Hires: scen.computed.annuals.FY28.hires,
+          mergedHires: merged.hires,
+          editedFy28Hires: edited.computed.annuals.FY28.hires,
+          basePer28: base.computed.valuations.FY28.per,
+          editedPer28: edited.computed.valuations.FY28.per,
+          same, differ,
+        };"""
+    )
+    assert got["baseFy28Hires"] == 220
+    assert got["scenFy28Hires"] == 160
+    assert "2028-1Q" not in got["mergedHires"] and got["mergedHires"]["FY28"] == 260
+    assert got["mergedHires"]["2027-2Q"] == 38
+    assert abs(got["editedFy28Hires"] - 260) < 1e-9
+    assert got["editedPer28"] != got["basePer28"]
     assert got["same"] == 0
     assert got["differ"] == 2
-    python = evaluate_model(Model(doc, plan), overrides=got["overrides"]).values
-    assert got["values"] == json.loads(json.dumps(python))
-    assert got["overrides"]["dio"] == {p: v - 20 for p, v in zip(FORECAST, [520, 480, 450, 430, 420])}
 
 
-def test_期間行のスライダーの幅は結果がminとmaxに収まる範囲() -> None:
-    got = _run(r="""return [
-      modelShiftRange({min: -0.2, max: 0.5, step: 0.01}, [0.2582163698288391, 0.18, 0.12, 0.08, 0.06]),
-      modelShiftRange({min: 300, max: 600, step: 10}, [520, 480, 450, 430, 420]),
-      modelShiftRange({min: 0.1, max: 0.2, step: 0.01}, [0.05, 0.3]),
-      modelShiftRange({min: 0.1, max: 0.2, step: 0.01}, [0.5, null]),
-      modelShiftRange({min: 0, max: 1, step: 0.1}, [null, null])];""")["r"]
-    assert got == [
-        {"lo": -0.26, "hi": 0.24, "step": 0.01},
-        {"lo": -120, "hi": 80, "step": 10},
-        {"lo": 0, "hi": 0.15, "step": 0.01},
-        {"lo": -0.4, "hi": 0, "step": 0.01},
-        {"lo": 0, "hi": 0, "step": 0.1},
-    ]
+def test_ヘッダー帯は株価併記とバリュエーション推移と会社計画比を出しシナリオ空なら欄を出さない() -> None:
+    got = _run(
+        r"""
+        const st = modelFreshState();
+        const c0 = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        const html0 = modelStripHtml(res, c0, st);
+        st.edits = {active_hc: {"2027-2Q": 900}};
+        const c1 = modelCompute(res.doc, res.plan, "", st.edits, res.market, res.actuals);
+        const html1 = modelStripHtml(res, c1, st);
+        const noScenRes = JSON.parse(JSON.stringify(res));
+        noScenRes.doc.scenarios = [];
+        const htmlNoScen = modelStripHtml(noScenRes, c0, modelFreshState());
+        const authors = [
+          modelAuthorsHtml({revision: 1, creator_ai: "Opus", author_ai: "Opus"}),
+          modelAuthorsHtml({revision: 2, creator_ai: "Opus", author_ai: "Codex <GPT>"}),
+          modelAuthorsHtml({revision: 3, creator_ai: "Opus", author_ai: null}),
+        ];
+        return {html0, html1, htmlNoScen, authors};"""
+    )
+    assert "4,820円" in got["html0"] and "基準時 4,750円" in got["html0"]
+    assert "45,790百万" in got["html0"] and "+5,200百万" in got["html0"] and "2026-10-31" in got["html0"]
+    assert "FY27E" in got["html0"] and "FY28E" in got["html0"] and "FY29E" in got["html0"]
+    assert "PER" in got["html0"] and "EV/営利" in got["html0"]
+    assert "会社計画比" in got["html0"] and "36,000〜38,000" in got["html0"]
+    assert "基本予想" in got["html0"] and "採用難継続ケース" in got["html0"]
+    assert "変更 1件" in got["html1"] and 'id="fm-reset"' in got["html1"] and "fm-val-fy moved" in got["html1"]
+    assert 'id="fm-scen"' not in got["htmlNoScen"] and "基本予想" not in got["htmlNoScen"]
+    assert "作成AI Opus" in got["authors"][0]
+    assert "初版AI Opus" in got["authors"][1] and "Codex &lt;GPT&gt;" in got["authors"][1]
+    assert "未記録" in got["authors"][2]
 
 
-def test_感度分析はいまの上書きの上で計算し_いちばん近いマスを指す() -> None:
-    doc, plan, _ = _lasertec()
-    got = _run(r="""
-      const c = modelCompute(doc, plan, "base", {wacc: 0.08}, {rev_growth: 0.05});
-      return {sens: modelSensitivity(doc, plan, c.overrides, c.values), overrides: c.overrides};""")["r"]
-    s = doc["sensitivity"]
-    model = Model(doc, plan)
-    for i in (0, 6):
-        for j in (0, 4):
-            over = {**got["overrides"], "wacc": s["rowParam"]["values"][i], "terminal_growth": s["colParam"]["values"][j]}
-            assert got["sens"]["cells"][i][j] == evaluate_model(model, overrides=over).values["share_price"]
-    assert got["sens"]["near"] == [1, 2]
-    base = _run(r="const c = modelCompute(doc, plan, 'base', {}, {}); return modelSensitivity(doc, plan, c.overrides, c.values).near;")["r"]
-    assert base == [3, 2]
+def test_論点カードは4項目を最初から表示し関連行チップを持つ() -> None:
+    got = _run(
+        r"""
+        return modelThesesHtml(res.doc, modelRowLabels(res.doc));"""
+    )
+    assert "論点1" in got and "論点2" in got
+    assert "コンサル採用ペースと採用費のトレードオフ" in got
+    assert "仮説" in got and "根拠" in got and "次Q判定" in got
+    assert "2027-2Q末の人員が 810 人未満なら来期売上成長前提を引き下げる" in got
+    assert 'data-goto="hires"' in got and ">四半期採用数<" in got
+    assert 'data-goto="sga_recruiting"' in got and ">採用・教育費<" in got
 
 
-def test_数式は行idを行の名前に置き換えて読める形にする() -> None:
-    got = _run(r="""
-      const labels = Object.fromEntries(doc.rows.map(r => [r.id, r.label]));
-      const text = id => modelFormulaParts(doc.rows.find(r => r.id === id).formula, labels).map(t => t.text).join("");
-      return [text("revenue"), text("other_current_assets"), text("op_income"),
-        modelFormulaParts("if(a >= 1, b, c)", {a: "A", b: "B", c: "C"})];""")["r"]
-    assert got[0] == "四捨五入(前期(売上高) × (1 + 売上高成長率), 0)"
-    assert got[1] == '期の値(その他の流動資産, "FY26")'
-    assert got[2] == "売上総利益 - 販売費及び一般管理費"
-    assert got[3] == [{"text": "もし", "fn": "if"}, {"text": "("}, {"text": "A", "row": "a"}, {"text": " "}, {"text": ">="},
-                      {"text": " "}, {"text": "1"}, {"text": ","}, {"text": " "}, {"text": "B", "row": "b"}, {"text": ","},
-                      {"text": " "}, {"text": "C", "row": "c"}, {"text": ")"}]
+def test_テーブルは新決算オーバーレイとバックフィット残差と実績組替と右端根拠式を描画する() -> None:
+    res = _sample_res()
+    res["actuals"]["postSaveQuarters"] = ["2027-2Q"]
+    res["actuals"]["quarters"]["2027-2Q"] = {
+        "net_sales": 9200.0, "gross_profit": 2910.0, "sga": 1620.0,
+        "operating_income": 1290.0, "net_income": 877.0, "eps": 92.32,
+    }
+    res["actuals"]["quarters"]["2026-4Q"]["net_sales"] = 9500.0
+    got = _run(
+        r"""
+        const st = modelFreshState();
+        const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        return modelSheetHtml(res.doc, res.plan, c, res.actuals, st);""",
+        res,
+    )
+    assert "実績着地" in got
+    assert "実 9,200" in got
+    assert "fm-bf" in got and "fm-bf-warn" in got
+    assert 'data-bf="net_sales|2026-4Q"' in got
+    assert "式による再現値:" in got
+    assert "組替" in got and "決算期変更に伴う3か月組替値" in got
+    assert "fm-basis-col" in got and "稼働人員" in got and "稼働人員×稼働率×月単価×3か月" in got
+    assert 'data-edit="hires|2027-2Q"' in got
+    assert 'data-edit="hires|FY28"' in got
+    assert 'data-edit="hires|2027-1Q"' not in got
+    assert 'data-edit="cogs_var|2027-2Q"' not in got
+    assert 'data-toggle-older' in got and "過去3期" in got
+    assert 'data-toggle-fy="FY28"' in got and "▸4Q" in got
 
 
-def test_数式を読む表示はエンジンの関数を全部日本語の名前で読む() -> None:
-    from app.fin_model.formula import FUNCTIONS
+def test_DOM操作で青セル編集とステップ増減と通期展開と折りたたみとシナリオ切替が連動する() -> None:
+    got = _run(
+        r"""
+        const ids = ["#st-sub-model", "#fm-strip", "#fm-warn", "#fm-issues", "#fm-theses", "#fm-tbl", "#fm-pop", "#fm-tip", "#fm-sheet-box"];
+        for(const id of ids){
+          elements[id] = {innerHTML: "", textContent: "", hidden: false, dataset: {}, style: {}, classList: {remove(){}}};
+        }
+        const mkTarget = (map) => ({
+          closest(sel){ return map[sel] || null; },
+        });
+        stockModel = modelFreshState();
+        stockModel.res = res;
+        modelMount(res);
+        const beforePer28 = modelCompute(res.doc, res.plan, "", stockModel.edits, res.market, res.actuals).computed.valuations.FY28.per;
 
-    named = _run(r="return Object.keys(MODEL_FUNCS);")["r"]
-    assert sorted(named) == sorted(FUNCTIONS)
+        modelAct(mkTarget({"td[data-edit]": {dataset: {edit: "hires|FY28"}}}));
+        const popOpen = !elements["#fm-pop"].hidden && elements["#fm-pop"].innerHTML.includes("通期を変更すると予想四半期に自動配分されます");
+        modelStepEdit(1);
+        const afterStepHires = stockModel.edits.hires.FY28;
+        const afterPer28 = modelCompute(res.doc, res.plan, "", stockModel.edits, res.market, res.actuals).computed.valuations.FY28.per;
 
+        modelAct(mkTarget({"[data-toggle-fy]": {dataset: {toggleFy: "FY28"}}}));
+        modelRender();
+        const expandedHasQ = elements["#fm-tbl"].innerHTML.includes('data-col="2028-1Q"');
 
-def test_行は文書の並びのままで_子が先でも親で畳める() -> None:
-    got = _run(r="""
-      const bs = doc.rows.filter(r => r.sectionId === "bs");
-      const view = folded => modelTableRows(bs, new Set(folded)).filter(x => !x.hidden).map(x => [x.row.id, x.depth, x.parent, x.folded]);
-      return {open: view([]), folded: view(["current_assets"])};""")["r"]
-    ids = [r[0] for r in got["open"]]
-    assert ids[:5] == ["cash", "receivables", "inventory", "other_current_assets", "current_assets"]
-    assert got["open"][0] == ["cash", 1, False, False]
-    assert got["open"][4] == ["current_assets", 0, True, False]
-    folded = [r[0] for r in got["folded"]]
-    assert folded[:2] == ["current_assets", "ppe"]
-    assert ["current_assets", 0, True, True] in got["folded"]
-    assert len(folded) == len(ids) - 4
+        modelAct(mkTarget({"[data-fold]": {dataset: {fold: "anchor:sga"}}}));
+        modelRender();
+        const sgaHidden = !elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"');
 
+        modelAct(mkTarget({"[data-goto]": {dataset: {goto: "sga_recruiting"}}}));
+        const sgaReopened = elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"')
+          && elements["#fm-tbl"].innerHTML.includes("fm-flash");
 
-def test_KPIは現在株価比と前の期比を添え_scalar行は期を持たない() -> None:
-    got = _run(r="""
-      const c = modelCompute(doc, plan, "base", {wacc: 0.08}, {});
-      return modelKpis(doc, c.values, c.base);""")["r"]
-    price = next(k for k in got if k["rowId"] == "share_price")
-    assert price["periodId"] is None
-    assert price["changed"] is True
-    assert price["compare"]["label"] == "現在株価比"
-    assert abs(price["compare"]["ratio"] - (price["value"] / 36360 - 1)) < 1e-12
-    op = next(k for k in got if k["rowId"] == "op_income")
-    assert op["periodId"] == "FY27E"
-    assert op["compare"]["label"] == "FY26.6比"
-    assert op["changed"] is False
-    assert next(k for k in got if k["rowId"] == "per_forward")["compare"] is None
+        modelAct(mkTarget({"[data-scenario]": {dataset: {scenario: "hiring_slowdown"}}}));
+        modelRender();
+        const scenOn = stockModel.scenario === "hiring_slowdown";
 
+        modelAct(mkTarget({"#fm-reset": {}}));
+        modelRender();
+        const resetEmpty = Object.keys(stockModel.edits).length === 0;
 
-def test_チェック行の外れを数える() -> None:
-    got = _run(r="""
-      const ok = modelChecks(doc, values);
-      const bad = JSON.parse(JSON.stringify(values));
-      bad.bs_balance_check.FY29E = 5;
-      bad.bs_balance_check.FY22 = -0.5;
-      return {ok, bad: modelChecks(doc, bad)};""")["r"]
-    assert got["ok"] == {"rows": 1, "failed": []}
-    assert got["bad"]["failed"] == [{"rowId": "bs_balance_check", "periodId": "FY29E", "value": 5}]
-
-
-def test_表は全部空の実績の列を出さず_実績と予想を見出しで分ける() -> None:
-    got = _run(r="""
-      const view = {values, base: values, edits: {gross_margin: {FY28E: 0.62}}, shifts: {}, folded: new Set(), open: "gross_margin",
-        edge: "FY27E", labels: Object.fromEntries(doc.rows.map(r => [r.id, r.label]))};
-      const rows = sec => doc.rows.filter(r => r.sectionId === sec && !r.isScalar);
-      return {ufcf: modelPeriodTableHtml(doc, rows("ufcf"), view), pl: modelPeriodTableHtml(doc, rows("pl"), view),
-        drivers: modelPeriodTableHtml(doc, rows("assumptions"), view)};""")["r"]
-    heads = lambda html: re.findall(r'data-period="([^"]+)"', html)
-    assert heads(got["ufcf"]) == FORECAST
-    assert heads(got["pl"])[0] == "FY22"
-    assert ">実績<" in got["pl"] and ">会社計画<" in got["pl"] and ">予想<" in got["pl"]
-    assert 'data-edit="gross_margin|FY28E"' in got["drivers"]
-    assert 'data-edit="gross_margin|FY26"' not in got["drivers"]
-    assert 'data-restore="gross_margin|FY28E"' in got["drivers"]
-    assert 'class="fm-f"' in got["drivers"]
-    assert 'class="fs-sub' in got["pl"] and 'class="fs-tot' in got["pl"]
+        return {popOpen, afterStepHires, perChanged: beforePer28 !== afterPer28, expandedHasQ, sgaHidden, sgaReopened, scenOn, resetEmpty};"""
+    )
+    assert got == {
+        "popOpen": True,
+        "afterStepHires": 225,
+        "perChanged": True,
+        "expandedHasQ": True,
+        "sgaHidden": True,
+        "sgaReopened": True,
+        "scenOn": True,
+        "resetEmpty": True,
+    }
 
 
-def test_グラフは単位で目盛りを選び_予想の期に色を敷く() -> None:
-    got = _run(r="""
-      const m = modelChartModel(doc, doc.charts[0], values);
-      const eps = modelChartModel(doc, doc.charts[2], values);
-      const old = {periods: [{label: "25.03", sub: "通期"}], series: [{key: "a", name: "a", color: "#000", values: [1e6], kind: "bar", axis: "left", unit: "money"}], stacks: [["a"]]};
-      return {units: m.series.map(s => [s.key, s.unit, s.axis, s.kind]), stacks: m.stacks, shade: m.shadeFrom,
-        first: m.series[0].values[0], margin: m.series[2].values[0], epsUnit: eps.series[0].unit,
-        svgShade: fsChartSvg(m, 600).includes("fsc-shade"), oldShade: fsChartSvg(old, 600).includes("fsc-shade"),
-        fmt: [fsChartFmt(1003.27, "yen"), fsChartFmt(36.2, "num"), fsChartFmt(1234567890, "money"), fsChartFmt(12.345, "pct")],
-        sub: m.periods.map(p => p.sub)};""")["r"]
-    assert got["units"] == [["revenue", "money", "left", "bar"], ["op_income", "money", "left", "bar"], ["op_margin", "pct", "right", "line"]]
-    assert got["stacks"] == [["revenue"], ["op_income"]]
-    assert got["shade"] == 5
-    assert got["first"] == 90379 * 1e6
-    assert abs(got["margin"] - 32493 / 90379 * 100) < 1e-9
-    assert got["epsUnit"] == "yen"
-    assert got["svgShade"] is True
-    assert got["oldShade"] is False
-    assert got["fmt"] == ["1,003.27 円", "36.2", "1,235 百万円", "12.3%"]
-    assert got["sub"] == ["実績"] * 5 + ["会社計画"] + ["予想"] * 4
-
-
-def test_表示の切り替えはsectionのある表示だけ() -> None:
-    got = _run(r="""return {views: modelViews(doc).map(v => v[0]), drivers: modelDriverRows(doc),
-      dcf: modelSections(doc, "dcf").map(s => [s.sec.id, s.period.length, s.scalar.length])};""")["r"]
-    assert got["views"] == ["summary", "drivers", "statements", "dcf"]
-    assert [r["id"] for r in got["drivers"]["featured"]] == ["rev_growth", "gross_margin", "sga_ratio", "dio", "wacc", "terminal_growth"]
-    assert len(got["drivers"]["other"]) == 8
-    assert got["dcf"] == [["ufcf", 13, 0], ["valuation", 0, 18]]
-
-
-def test_スライダーの数の入力欄はstepの桁で丸めて出し_pctは100倍の桁で丸める() -> None:
-    got = _run(r="""return [modelInputText(0.092092, "pct", 0.0025), modelInputText(0.092092, "pct", 0.001),
-      modelInputText(0.05, "pct", 0.01), modelInputText(1234.567, "jpy_m", 10), modelInputText(0.123456, "ratio", 0.05),
-      modelInputText(-0.0125, "pct", 0.0025), modelInputText(null, "pct", 0.01), modelInputText(3, "count", 1)];""")["r"]
-    assert got == ["9.21", "9.2", "5", "1235", "0.12", "-1.25", "", "3"]
-
-
-def test_入力の数を読む() -> None:
-    got = _run(r="""return [modelParse("６２", "pct"), modelParse("1,250", "jpy_m"), modelParse(" ", "pct"),
-      modelParse("abc", "pct"), modelParse("−3.5%", "pct")];""")["r"]
-    assert got == [0.62, 1250, None, None, -0.035]
-
-
-def test_継続価値の比率は警告の有無にかかわらず変更前と現在の値を表示する():
-    result = _run(r="""
-      doc.valuation = {terminalPvRowId:"pv", enterpriseValueRowId:"ev"};
-      const base = {...values, pv:93, ev:100};
-      const card = (pv, ev) => modelKpis(doc, {...values, pv, ev}, base).at(-1);
-      return [card(75.4, 100), card(93, 100), card(null, 100), card(93, 0), card(93, -10)];
-    """)["r"]
-    current, saved, *invalid = result
-    assert current["label"] == "継続価値の比率" and current["unit"] == "pct"
-    assert current["changed"] and current["value"] == 75.4 / 100 and current["was"] == 0.93
-    assert not saved["changed"] and saved["value"] == 0.93
-    assert all(card["value"] is None for card in invalid)
-
-
-def test_警告だけのときは要確認を示し同名の行と関数を区別する():
-    result = _run(r="""
-      const warning = {level:"warning", code:"HIGH_TERMINAL_SHARE"};
-      const checks = {rows:1, failed:[]};
-      return {card:modelKpisHtml([], checks, [warning]),
-        error:modelKpisHtml([], checks, [warning, {level:"error", code:"DIV_ZERO"}]),
-        formula:modelFormulaParts('meta + meta ("currentPrice")', {meta:"入力"}).map(t=>t.text).join("")};
-    """)["r"]
-    assert "要確認 1 件" in result["card"] and "検算行は許容差内" in result["card"]
-    assert "計算の error 1 件" in result["error"]
-    assert result["formula"] == '入力 + 銘柄情報 ("currentPrice")'
-
-
-def test_モデルの見出しは初版と選択した版の作成AIを区別する():
-    first, changed, unknown = _run(r="""
-      return [modelAuthorsHtml({revision:1,creator_ai:"Opus",author_ai:"Opus"}),
-              modelAuthorsHtml({revision:2,creator_ai:"Opus",author_ai:"Codex <GPT>"}),
-              modelAuthorsHtml({revision:3,creator_ai:"Opus",author_ai:null})];
-    """)["r"]
-    assert "作成 AI" in first and first.count("Opus") == 1
-    assert "初版の AI" in changed and "Opus" in changed and "Codex &lt;GPT&gt;" in changed
-    assert "未記録" in unknown and unknown.count("Opus") == 1
+def test_列数が標準11から14列の範囲に収まる() -> None:
+    got = _run(
+        r"""
+        const st = modelFreshState();
+        const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        return modelSheetHtml(res.doc, res.plan, c, res.actuals, st);"""
+    )
+    th_count = len(re.findall(r"<th\b", got))
+    assert 11 <= th_count <= 14

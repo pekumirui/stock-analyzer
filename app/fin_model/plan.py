@@ -1,174 +1,186 @@
 from __future__ import annotations
 
-import heapq
 from collections.abc import Iterator
-from datetime import date
+from graphlib import CycleError, TopologicalSorter
 from typing import Any
 
-from app.fin_model.document import Document
-from app.fin_model.formula import Node, Problem, Scope, children, compile_formula
-from app.fin_model.issues import CASH_DATE_MISMATCH, CYCLE, FLOW_GAP, FLOW_OVERLAP, FUTURE_BS, STALE_BS, Issue, error
+from app.fin_model.document import MAX_QUARTERS, PL_ANCHOR_ORDER, Document, Horizon
+from app.fin_model.formula import Node, Scope, children, compile_formula
+from app.fin_model.issues import (
+    CYCLE,
+    RULER_FORMULA,
+    SCHEMA,
+    UNKNOWN_PERIOD,
+    UNKNOWN_ROW,
+    Issue,
+    close_names,
+    error,
+)
 
-Cell = tuple[int, int]
-
-
-def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
-    formulas, issues = _compile_rows(document)
-    order, cycles = _order(document, formulas)
-    steps: list[dict[str, Any]] = []
-    for period_id, row_id in order:
-        if not steps or steps[-1]["period"] != period_id:
-            steps.append({"period": period_id, "rows": []})
-        steps[-1]["rows"].append(row_id)
-    plan: dict[str, Any] = {"formulas": formulas, "steps": steps}
-    if document.valuation is not None:
-        plan["dateWarnings"] = list(_date_warnings(document))
-    return plan, issues + cycles
+Period = dict[str, Any]
 
 
-def _date_warnings(document: Document) -> Iterator[list[str | None]]:
-    v = document.valuation
-    if v.cash_date != v.date:
-        yield [CASH_DATE_MISMATCH, f"現金の時点 {v.cash_date} と評価日 {v.date} が違う。間の資金増減を確認する", None, None]
-    if v.latest_bs_date and v.cash_date < v.latest_bs_date:
-        yield [STALE_BS, f"現金の時点 {v.cash_date} より新しい BS（{v.latest_bs_date}）がある", None, None]
-    if max(v.cash_date, v.latest_bs_date or "") > document.meta.as_of_date:
-        yield [FUTURE_BS, f"基準日 {document.meta.as_of_date} より後の BS がある。開示時点を確認する", None, None]
-    flow = v.first_flow
-    if flow is None:
-        return
-    start = date.fromisoformat(flow.start_date)
-    cutoff = v.cash_date
-    delta = (start - date.fromisoformat(cutoff)).days
-    if delta <= 0:
-        yield [FLOW_OVERLAP, f"初回 CF の開始日 {start} が現金残高の日付 {cutoff} 以前。実績との重複を確認する",
-               flow.row_id, flow.period_id]
-    elif delta > 1:
-        yield [FLOW_GAP, f"現金残高の日付 {cutoff} の翌日から初回 CF の開始日 {start} の前日まで {delta - 1} 日分が抜けている",
-               flow.row_id, flow.period_id]
+def _slot(quarter: str) -> int:
+    return int(quarter[:4]) * 4 + int(quarter[5]) - 1
 
 
-def _compile_rows(document: Document) -> tuple[dict[str, Node], list[Issue]]:
-    scalar_rows = frozenset(r.id for r in document.rows if r.is_scalar)
-    period_rows = frozenset(r.id for r in document.rows if not r.is_scalar)
-    forecast = [p.id for p in document.periods if p.type == "forecast"]
-    meta = document.meta.model_dump(by_alias=True, include={"current_price", "shares_issued", "treasury_shares"})
-    formulas: dict[str, Node] = {}
-    issues: list[Issue] = []
-    for row in document.rows:
-        if row.formula is None or row.id in formulas:
-            continue
-        scope = Scope(scalar_rows, period_rows, frozenset(p.id for p in document.periods),
-                      forecast[-1] if forecast else "", len(forecast), bool(row.is_scalar), meta)
-        node, problems = compile_formula(row.formula, scope)
-        issues += [_formula_issue(row.id, problem) for problem in problems]
-        if node is not None:
-            formulas[row.id] = node
-    return formulas, issues
+def _periods(h: Horizon) -> tuple[list[Period], list[Period], list[Issue]]:
+    start, actual, end = map(_slot, (h.start_quarter, h.actual_through, h.end_quarter))
+    if not start <= actual < end:
+        return [], [], [error(SCHEMA, "horizon は startQuarter ≤ actualThrough < endQuarter の順にする")]
+    if end - start + 1 > MAX_QUARTERS:
+        return [], [], [error(SCHEMA, f"horizon は最大 {MAX_QUARTERS} 四半期まで")]
+    quarters = []
+    annuals = []
+    for slot in range(start, end + 1):
+        year, index = divmod(slot, 4)
+        fy = f"FY{year % 100:02d}"
+        quarters.append({"id": f"{year:04d}-{index + 1}Q", "fy": fy, "q": index + 1, "isActual": slot <= actual})
+        if index == 3 and slot - start >= 3:
+            annuals.append({"id": fy, "quarterIds": [q["id"] for q in quarters[-4:]], "hasForecast": slot > actual})
+    if h.current_fy != quarters[actual - start + 1]["fy"] or not any(a["id"] == h.current_fy for a in annuals):
+        return [], [], [error(SCHEMA, "currentFy は最初の予想四半期の年度とし、1Q〜4Q をすべて範囲に含める")]
+    return quarters, annuals, []
 
 
-def _formula_issue(row_id: str, problem: Problem) -> Issue:
-    return error(problem.code, f"行 {row_id} の数式: {problem.message}", row_id, problem.period_id)
+def _validate_periods(doc: Document, quarters: list[Period], annuals: list[Period]) -> list[Issue]:
+    issues = []
+    actual = {q["id"] for q in quarters if q["isActual"]}
+    periods = {p["id"] for p in quarters + annuals}
+    rows = {row.id for row in doc.rows}
+    for q, entries in doc.actual_overrides.items():
+        if q not in actual:
+            issues.append(error(SCHEMA, f"actualOverrides の {q} は実績四半期ではない", period_id=q))
+        for key in entries:
+            if key not in doc.pl_anchors:
+                near = close_names(key, doc.pl_anchors)
+                hint = f"。近いキー: {', '.join(near)}" if near else ""
+                issues.append(error(SCHEMA, f"actualOverrides の {key} は plAnchors に無い{hint}", key, q))
+    for row in doc.rows:
+        for key in row.values:
+            if key not in periods:
+                issues.append(error(UNKNOWN_PERIOD, f"行 {row.id}: values の期 {key} は無い", row.id, key))
+    for scenario in doc.scenarios:
+        for row_id, cells in scenario.overrides.items():
+            if row_id not in rows:
+                issue = error(UNKNOWN_ROW, f"上書き先の行 {row_id} は rows に無い", row_id)
+                issues.append(issue.in_scenario(scenario.id))
+            for key in cells:
+                if key not in periods:
+                    issue = error(UNKNOWN_PERIOD, f"行 {row_id} の上書き先の期 {key} は無い", row_id, key)
+                    issues.append(issue.in_scenario(scenario.id))
+    return issues
 
 
 def _references(node: Node) -> Iterator[Node]:
-    stack = [node]
-    while stack:
-        current = stack.pop()
-        if current[0] in ("cell", "scalar", "lag", "val", "total", "npv"):
-            yield current
-        stack += children(current)
+    if node[0] in ("cell", "prev", "yoy", "lag", "val"):
+        yield node
+    for child in children(node):
+        yield from _references(child)
 
 
-def _order(document: Document, formulas: dict[str, Node]) -> tuple[list[tuple[str | None, str]], list[Issue]]:
-    period_ids = [p.id for p in document.periods]
-    period_index = {period_id: i for i, period_id in enumerate(period_ids)}
-    forecast = [i for i, p in enumerate(document.periods) if p.type == "forecast"]
-    scalar_slot = -1
-    row_ids = [r.id for r in document.rows]
-    row_index: dict[str, int] = {}
-    for i, row_id in enumerate(row_ids):
-        row_index.setdefault(row_id, i)
+def _ruler(row: str, node: Node, inputs: set[str]) -> bool:
+    if row == "net_sales":
+        used = set()
+        history = False
+        stack = [node]
+        while stack:
+            current = stack.pop()
+            op = current[0]
+            if op in ("prev", "yoy", "lag") and current[1] == row:
+                history = True
+            elif op == "cell" and current[1] in inputs:
+                used.add(current[1])
+            elif op in ("+", "-", "*", "/", "neg"):
+                stack.extend(children(current))
+            elif op != "num":
+                return False
+        return history and len(used) <= 1
+    if row in ("gross_profit", "sga", "operating_income") and node[0] == "*":
+        for source, rate in ((node[1], node[2]), (node[2], node[1])):
+            if source[0] == "cell" and source[1] in ("net_sales", "gross_profit"):
+                if rate[0] == "neg":
+                    rate = rate[1]
+                return rate[0] == "num" or (rate[0] == "cell" and rate[1] in inputs)
+    return False
 
-    computed: set[Cell] = set()
-    for row_id, i in row_index.items():
-        row = document.rows[i]
-        if row_id not in formulas:
-            continue
-        if row.is_scalar:
-            if row.scalar_value is None:
-                computed.add((scalar_slot, i))
-            continue
-        given = row.values or {}
-        for slot, period in enumerate(document.periods):
-            if given.get(period.id) is None and (period.type == "forecast" or row.apply_formula_to_actuals):
-                computed.add((slot, i))
 
-    def targets(slot: int, reference: Node) -> list[Cell]:
-        kind = reference[0]
-        target = row_index[reference[2] if kind == "npv" else reference[1]]
-        if kind == "scalar":
-            return [(scalar_slot, target)]
-        if kind == "cell":
-            return [(slot, target)]
-        if kind == "lag":
-            return [(slot - reference[2], target)] if slot - reference[2] >= 0 else []
-        if kind == "val":
-            return [(period_index[reference[2]], target)]
-        return [(f, target) for f in forecast]
+def _orders(
+    quarters: list[Period], formulas: dict[str, Node], aggs: dict[str, str],
+    values: dict[str, dict[str, float | None]],
+) -> tuple[list[list[str]], list[str], list[Issue]]:
+    ids = [q["id"] for q in quarters]
+    refs = {row: list(_references(node)) for row, node in formulas.items()}
+    cells = TopologicalSorter()
+    years = TopologicalSorter()
+    for row, agg in aggs.items():
+        same_year = []
+        if agg == "formula":
+            same_year = [ref[1] for ref in refs[row] if ref[0] == "cell"]
+        years.add(row, *same_year)
+    for i, q in enumerate(ids):
+        for row in aggs:
+            needs = []
+            if values.get(row, {}).get(q) is None:
+                for ref in refs.get(row, []):
+                    op, target = ref[:2]
+                    if op == "cell":
+                        needs.append((target, q))
+                    elif op == "val":
+                        needs.append((target, ref[2]))
+                    else:
+                        offset = int(ref[2])
+                        if i >= offset:
+                            needs.append((target, ids[i - offset]))
+            cells.add((row, q), *dict.fromkeys(needs))
+    try:
+        steps = [list(cell) for cell in cells.static_order()]
+    except CycleError as exc:
+        cycle = exc.args[1]
+        path = " → ".join(f"{row}@{q}" for row, q in cycle)
+        return [], [], [error(CYCLE, f"循環参照: {path}", *cycle[0])]
+    try:
+        return steps, list(years.static_order()), []
+    except CycleError as exc:
+        cycle = exc.args[1]
+        return [], [], [error(CYCLE, f"通期の循環参照: {' → '.join(cycle)}", cycle[0])]
 
-    row_references = {row_id: list(_references(node)) for row_id, node in formulas.items()}
-    needs: dict[Cell, set[Cell]] = {}
-    feeds: dict[Cell, list[Cell]] = {}
-    for cell in computed:
-        slot, i = cell
-        wanted = {t for reference in row_references[row_ids[i]] for t in targets(slot, reference)} & computed
-        needs[cell] = wanted
-        for target in wanted:
-            feeds.setdefault(target, []).append(cell)
 
-    waiting = {cell: len(wanted) for cell, wanted in needs.items()}
-    ready = [cell for cell, count in waiting.items() if count == 0]
-    heapq.heapify(ready)
-    order: list[tuple[str | None, str]] = []
-    while ready:
-        cell = heapq.heappop(ready)
-        slot, i = cell
-        order.append((None if slot == scalar_slot else period_ids[slot], row_ids[i]))
-        for dependent in feeds.get(cell, ()):
-            waiting[dependent] -= 1
-            if waiting[dependent] == 0:
-                heapq.heappush(ready, dependent)
+def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
+    quarters, annuals, issues = _periods(document.horizon)
+    if issues:
+        return {}, issues
+    issues = _validate_periods(document, quarters, annuals)
+    anchors = [key for key in PL_ANCHOR_ORDER if key in document.pl_anchors]
+    aggs = {key: "sum" for key in anchors}
+    aggs.update({row.id: row.agg for row in document.rows})
+    scope = Scope(frozenset(aggs), frozenset(q["id"] for q in quarters))
+    expressions = {key: document.pl_anchors[key].formula for key in anchors}
+    expressions.update({row.id: row.formula for row in document.rows if row.formula is not None})
+    formulas = {}
+    warnings = []
+    inputs = {r.id for r in document.rows if r.kind == "input"}
+    for key, text in expressions.items():
+        node, problems = compile_formula(text, scope)
+        issues.extend(error(p.code, f"行 {key} の数式: {p.message}", key, p.period_id) for p in problems)
+        if node is not None:
+            formulas[key] = node
+            if _ruler(key, node, inputs):
+                message = "過去の売上からの延長" if key == "net_sales" else "一定比率の掛け算"
+                warnings.append([RULER_FORMULA, f"行 {key} は{message}のみ。増減の要因を分けて確認する", key])
+    if issues:
+        return {}, issues
 
-    stuck = sorted(cell for cell, count in waiting.items() if count > 0)
-    if not stuck:
-        return order, []
-
-    def name(cell: Cell) -> str:
-        slot, i = cell
-        return row_ids[i] if slot == scalar_slot else f"{row_ids[i]}@{period_ids[slot]}"
-
-    blocked = set(stuck)
-    walked: set[Cell] = set()
-    reported: set[tuple[str, ...]] = set()
-    issues = []
-    for start in stuck:
-        path: list[Cell] = []
-        position: dict[Cell, int] = {}
-        cell = start
-        while cell not in walked and cell not in position:
-            position[cell] = len(path)
-            path.append(cell)
-            cell = min(needs[cell] & blocked)
-        walked.update(path)
-        if cell not in position:
-            continue
-        loop = path[position[cell]:]
-        rows_in_loop = tuple(sorted({row_ids[i] for _, i in loop}))
-        if rows_in_loop in reported:
-            continue
-        reported.add(rows_in_loop)
-        slot, i = loop[0]
-        route = " → ".join(name(c) for c in [*loop, loop[0]])
-        issues.append(error(CYCLE, f"循環参照: {route}", row_ids[i], None if slot == scalar_slot else period_ids[slot]))
-    return [], issues
+    values = {}
+    for row in document.rows:
+        cells = {key: value for key, value in row.values.items() if key in scope.period_ids}
+        for year in annuals:
+            amount = row.values.get(year["id"])
+            if amount is not None:
+                for q in year["quarterIds"]:
+                    cells.setdefault(q, amount / 4 if row.agg == "sum" else amount)
+        values[row.id] = cells
+    steps, annual_order, issues = _orders(quarters, formulas, aggs, values)
+    return {"quarters": quarters, "annuals": annuals, "anchors": anchors, "aggs": aggs,
+            "formulas": formulas, "values": values, "steps": steps, "annualOrder": annual_order,
+            "warnings": warnings}, issues

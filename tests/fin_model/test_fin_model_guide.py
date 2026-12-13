@@ -1,97 +1,99 @@
 from __future__ import annotations
 
-import json
+import os
 import re
+import sys
 from pathlib import Path
 
-from app.api.model import MAX_DOC_BYTES
-from app.fin_model import check_model, issues
-from app.fin_model.document import MAX_FORMULA_CHARS, MAX_PERIODS, MAX_ROWS, Document, Meta, Row
-from app.fin_model.formula import FUNCTIONS, MAX_DEPTH, MAX_NESTING, MAX_ROUND_DIGITS
-from tests.fin_model.sample_model import tiny_doc
+import pytest
 
-GUIDE = Path(__file__).resolve().parents[2] / "app" / "fin_model" / "guide.md"
+from app.api.model import MAX_DOC_BYTES, SETTABLE_KEYS
+from tests.fin_model.sample_model import GUIDE, engine_fixture, guide_example  # noqa: F401
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp"))
+os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
+
+import log_mcp as m
+import model_tools
+
+CONTRACT_KEYS = {
+    "top": ("schemaVersion", "meta", "horizon", "theses", "plAnchors", "actualOverrides", "rows", "scenarios"),
+    "meta": ("code", "companyName", "asOfDate", "fiscalYearEndMonth", "consolidation", "sources", "title", "date",
+             "url", "note"),
+    "horizon": ("startQuarter", "actualThrough", "endQuarter", "currentFy"),
+    "theses": ("id", "title", "hypothesis", "evidence", "nextQuarterCheck", "rowIds"),
+    "anchor": ("formula", "basis", "value", "reason"),
+    "rows": ("label", "block", "parentAnchor", "parentId", "kind", "unit", "agg", "values", "allowNull", "step"),
+    "scenarios": ("description", "overrides"),
+    "enums": ("consolidated", "non_consolidated", "pl_breakdown", "kpi", "input", "formula", "subtotal", "jpy_m", "jpy",
+              "pct", "count", "days", "ratio", "sum", "end", "avg"),
+    "market": ("price", "asOfPrice", "netShares", "marketCapM", "cashM", "debtM", "netCashM", "latestBsDate"),
+    "actuals": ("quarters", "guidance", "postSaveQuarters", "ranges"),
+    "computed": ("annuals", "backfit", "valuations", "isActual", "quarterIds", "hasForecast", "modeled", "diff",
+                 "salesRatioDiff", "per", "evM", "evEbit", "guidanceDiff"),
+}
+PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
+FUNCTIONS = ("prev", "yoy", "lag", "val", "sum", "min", "max", "abs", "round", "if", "and", "or", "not", "coalesce",
+             "market")
+ISSUE_CODES = ("SCHEMA", "UNKNOWN_ROW", "CYCLE", "NULL_FORECAST", "DIV_ZERO", "BACKFIT_DRIFT", "RULER_FORMULA",
+               "MODEL_INVALID", "VERSION_MISMATCH")
 
 
 def _text() -> str:
     return GUIDE.read_text(encoding="utf-8")
 
 
-def _example() -> dict:
-    [block] = re.findall(r"```json\n(.*?)\n```", _text(), re.S)
-    return json.loads(block)
+def _names_inside_backticks() -> set[str]:
+    return {word for span in re.findall(r"`([^`]+)`", _text()) for word in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", span)}
 
 
-def test_手引きにエンジンの関数が全部出てくる():
+@pytest.mark.parametrize("group", sorted(CONTRACT_KEYS))
+def test_手引きに契約のキーが全部出てくる(group):
+    assert [key for key in CONTRACT_KEYS[group] if key not in _names_inside_backticks()] == []
+
+
+def test_手引きに_PL_アンカーと関数と_issue_code_が全部出てくる():
     text = _text()
-    assert sorted(name for name in FUNCTIONS if f"`{name}(" not in text) == []
+    assert [a for a in PL_ANCHORS if f"`{a}`" not in text] == []
+    assert [f for f in FUNCTIONS if f"`{f}(" not in text and f"`{f}`" not in text] == []
+    assert [code for code in ISSUE_CODES if f"`{code}`" not in text] == []
+    assert [key for key in SETTABLE_KEYS if f"`{key}`" not in text] == []
 
 
-def test_手引きに_issue_の_code_が全部出てくる():
-    codes = {value for name, value in vars(issues).items() if name.isupper() and value == name}
-    assert "CYCLE" in codes
-    assert sorted(code for code in codes if f"`{code}`" not in _text()) == []
-
-
-def test_手引きに文書のキーが全部出てくる():
-    keys = {field.alias for model in (Document, Meta, Row) for field in model.model_fields.values()}
-    assert sorted(key for key in keys if f"`{key}`" not in _text()) == []
-
-
-def test_手引きの上限はエンジンの定数と同じ():
+def test_手引きの上限と識別子の規則は契約と同じ():
     text = _text()
-    phrases = [f"{MAX_PERIODS} 期まで", f"{MAX_ROWS} 行まで", f"数式（{MAX_FORMULA_CHARS} 字まで）", f"{MAX_DOC_BYTES:,} バイト",
-               f"入れ子は {MAX_NESTING} 段まで", f"演算の連なりは {MAX_DEPTH} 項まで",
-               f"digits は -{MAX_ROUND_DIGITS} から {MAX_ROUND_DIGITS} の整数"]
+    phrases = ["32 四半期まで", "200 行まで", "2〜4 個", "0〜5 個", "1〜300 字", f"{MAX_DOC_BYTES:,} バイト",
+               '`"2027-1Q"`', '`"FY27"`', "2026/8〜10", "`schemaVersion`"]
     assert [phrase for phrase in phrases if phrase not in text] == []
 
 
-def test_手引きの例は_issue_無しで_check_model_を通る():
-    result = check_model(_example())
-    assert result.saveable
-    assert [issue.to_dict() for issue in result.issues] == []
-    values = result.computed
-    assert all(abs(value) < 1e-9 for value in values["bs_check"].values())
-    assert 100 < values["share_price"] < 1000
-
-
-def _guide_rows(*rows: dict) -> dict:
-    result = check_model(tiny_doc(list(rows)))
-    assert result.saveable, [issue.message for issue in result.issues]
-    return result.computed
-
-
-def test_手引きの割引の書き方は書いた年数どおりに割り引く():
+def test_手引きに_7_ツールの全引数が出てくる():
+    schemas = {tool["name"]: tool["inputSchema"] for tool in m.tools_list() if tool["name"] in model_tools.TOOL_NAMES}
+    assert sorted(schemas) == sorted(model_tools.TOOL_NAMES)
     text = _text()
-    stub_npv = "npv(wacc, fcf) * (1 + wacc) ^ (1 - stub)"
-    stub_tv = "(1 + wacc) ^ (nforecast() - 1 + stub)"
-    each = "fcf / (1 + wacc) ^ years"
-    assert [part for part in (stub_npv, stub_tv, each, "total(pv_fcf)", "(1 + wacc) ^ last(years)") if part not in text] == []
-    years = {"F1": 0.4, "F2": 1.4, "F3": 2.4}
-    fcf = {"F1": 100, "F2": 110, "F3": 120}
-    got = _guide_rows({"id": "fcf", "values": fcf}, {"id": "wacc", "isScalar": True, "scalarValue": 0.1},
-                      {"id": "stub", "isScalar": True, "scalarValue": 0.4}, {"id": "years", "values": years},
-                      {"id": "by_stub", "isScalar": True, "formula": stub_npv},
-                      {"id": "pv_fcf", "formula": each}, {"id": "by_years", "isScalar": True, "formula": "total(pv_fcf)"},
-                      {"id": "tv_stub", "isScalar": True, "formula": f"last(fcf) / {stub_tv}"},
-                      {"id": "tv_years", "isScalar": True, "formula": "last(fcf) / (1 + wacc) ^ last(years)"})
-    direct = sum(fcf[p] / 1.1 ** years[p] for p in fcf)
-    assert abs(got["by_stub"] - direct) < 1e-9 and abs(got["by_years"] - direct) < 1e-9
-    assert abs(got["tv_stub"] - 120 / 1.1 ** 2.4) < 1e-9 and abs(got["tv_years"] - 120 / 1.1 ** 2.4) < 1e-9
+    assert [name for name in model_tools.TOOL_NAMES if f"### {name}" not in text] == []
+    missing = [(name, prop) for name, schema in schemas.items() for prop in schema.get("properties") or {}
+               if f"| `{prop}` |" not in text.split(f"### {name}\n", 1)[1].split("\n### ", 1)[0]]
+    assert missing == []
+    assert "sensitivity" not in text
 
 
-def test_手引きのとおり_values_の_null_は数式を止めず_値を書けば止まる():
-    got = _guide_rows({"id": "a", "values": {"A1": 10, "A2": 11, "F1": 12, "F2": 13, "F3": 14}},
-                      {"id": "by_null", "formula": "a / prev(a) - 1", "applyFormulaToActuals": True, "values": {"A2": None}},
-                      {"id": "by_value", "formula": "a / prev(a) - 1", "applyFormulaToActuals": True, "values": {"A2": 0.5}},
-                      {"id": "no_actuals", "formula": "a / prev(a) - 1", "values": {"A1": 0.2}})
-    assert got["by_null"]["A2"] is not None
-    assert got["by_value"]["A2"] == 0.5
-    assert (got["no_actuals"]["A1"], got["no_actuals"]["A2"]) == (0.2, None)
+def test_手引きは定規当てを避けドライバー分解とバックフィットと外部の根拠を求める():
+    text = _text()
+    phrases = ["定規当て", "前年比", "一定の利益率", "発生", "認識", "固定費", "変動費", "限界利益", "バックフィット残差",
+               "同業他社", "外部", "nextQuarterCheck"]
+    assert [phrase for phrase in phrases if phrase not in text] == []
 
 
-def test_meta_は関数で読み裸の名前では読めない():
-    result = check_model(tiny_doc([{"id": "x", "isScalar": True, "formula": "currentPrice * 2"}]))
-    assert [(issue.code, issue.row_id) for issue in result.issues] == [("UNKNOWN_ROW", "x")]
-    result = _guide_rows({"id": "x", "isScalar": True, "formula": 'meta("currentPrice") * 2'})
-    assert result["x"] == tiny_doc([])["meta"]["currentPrice"] * 2
+def test_手引きの例は_error_無しで_check_model_を通り_定規当ての警告も出ない(engine):
+    example = guide_example()
+    assert set(example) == set(CONTRACT_KEYS["top"]) - {"actualOverrides"}
+    for market in (None, {"price": 1500.0, "asOfPrice": 1450.0, "netShares": 2_000_000.0, "marketCapM": 3000.0,
+                          "cashM": 500.0, "debtM": 100.0, "netCashM": 400.0, "latestBsDate": "2026-09-30"}):
+        result = engine.check_model(example, market=market, actuals=None)
+        assert result.saveable, [issue.to_dict() for issue in result.issues]
+        codes = {issue.code for issue in result.issues}
+        assert not codes & {"RULER_FORMULA", "NULL_FORECAST", "SCHEMA"}
+    assert len(example["theses"]) in range(2, 5)
+    assert all(anchor in example["plAnchors"] for anchor in PL_ANCHORS)

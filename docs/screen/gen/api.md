@@ -313,7 +313,9 @@
 | `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
 | `doc` | オブジェクト |  |  |
 | `plan` | オブジェクト | ○ |  |
-| `values` | オブジェクト | ○ |  |
+| `market` | オブジェクト | ○ |  |
+| `actuals` | オブジェクト | ○ |  |
+| `computed` | オブジェクト | ○ |  |
 | `issues` | [ModelIssue](#modelissue) の配列 |  |  |
 
 ### PATCH /api/stock/{code}/model
@@ -349,6 +351,19 @@
 | `issues` | [ModelIssue](#modelissue) の配列 |  |  |
 | `summary` | [ModelSummary](#modelsummary) |  |  |
 | `changes` | [ModelChanges](#modelchanges) | ○ | ○ |
+
+### GET /api/stock/{code}/model/context
+
+応答: [ModelContext](#modelcontext)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `as_of` | string | ○ |  |
+| `consolidation` | `consolidated` / `non_consolidated` |  |  |
+| `market` | オブジェクト | ○ |  |
+| `actuals` | オブジェクト | ○ |  |
+| `bs` | オブジェクト | ○ | ○ |
 
 ### GET /api/stock/{code}/overview
 
@@ -1264,13 +1279,16 @@
 | `deleted` | string の配列 |  |  |
 | `set` | string の配列 |  |  |
 
-### ModelCheckRow
+### ModelContext
 
 | キー | 型 | null | 省略 |
 |---|---|---|---|
-| `rowId` | string |  |  |
-| `max_abs` | number | ○ |  |
-| `periodId` | string | ○ |  |
+| `code` | string |  |  |
+| `as_of` | string | ○ |  |
+| `consolidation` | `consolidated` / `non_consolidated` |  |  |
+| `market` | オブジェクト | ○ |  |
+| `actuals` | オブジェクト | ○ |  |
+| `bs` | オブジェクト | ○ | ○ |
 
 ### ModelGet
 
@@ -1284,7 +1302,9 @@
 | `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
 | `doc` | オブジェクト |  |  |
 | `plan` | オブジェクト | ○ |  |
-| `values` | オブジェクト | ○ |  |
+| `market` | オブジェクト | ○ |  |
+| `actuals` | オブジェクト | ○ |  |
+| `computed` | オブジェクト | ○ |  |
 | `issues` | [ModelIssue](#modelissue) の配列 |  |  |
 
 ### ModelIssue
@@ -1294,18 +1314,6 @@
 | `level` | `error` / `warning` |  |  |
 | `code` | string |  |  |
 | `message` | string |  |  |
-| `rowId` | string | ○ | ○ |
-| `periodId` | string | ○ | ○ |
-| `scenarioId` | string | ○ | ○ |
-
-### ModelKpi
-
-| キー | 型 | null | 省略 |
-|---|---|---|---|
-| `label` | string |  |  |
-| `rowId` | string |  |  |
-| `periodId` | string | ○ |  |
-| `value` | number | ○ |  |
 
 ### ModelList
 
@@ -1353,11 +1361,10 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `rows` | integer |  |  |
-| `periods` | integer |  |  |
+| `quarters` | integer |  |  |
 | `scenarios` | integer |  |  |
-| `kpis` | [ModelKpi](#modelkpi) の配列 |  |  |
-| `checks` | [ModelCheckRow](#modelcheckrow) の配列 |  |  |
-| `terminalShare` | number | ○ | ○ |
+| `currentFy` | string |  |  |
+| `valuations` | オブジェクト |  |  |
 
 ### MonthlyDoc
 
