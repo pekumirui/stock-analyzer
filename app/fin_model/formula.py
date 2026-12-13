@@ -5,9 +5,10 @@ import re
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
-from app.fin_model.issues import SCALAR_CONTEXT, SYNTAX, UNKNOWN_PERIOD, UNKNOWN_ROW
+from app.fin_model.issues import SYNTAX, UNKNOWN_PERIOD, UNKNOWN_ROW
 
 USAGE = {
+    "yoy": "yoy(row)",
     "prev": "prev(row)",
     "lag": "lag(row, n)",
     "val": 'val(row, "期 id")',
@@ -21,14 +22,10 @@ USAGE = {
     "or": "or(e1, e2, ...)",
     "not": "not(e)",
     "coalesce": "coalesce(a, b)",
-    "npv": "npv(rate, row)",
-    "last": "last(row)",
-    "total": "total(row)",
-    "nforecast": "nforecast()",
-    "meta": 'meta("currentPrice") か meta("sharesIssued") か meta("treasuryShares")',
+    "market": 'market("price") か market("netShares") か market("netCashM")',
 }
 FUNCTIONS = frozenset(USAGE)
-RESERVED = FUNCTIONS - {"meta"}
+RESERVED = FUNCTIONS
 COMPARISONS = frozenset({"<", "<=", ">", ">=", "==", "!="})
 BINARY = frozenset({"+", "-", "*", "/", "^"}) | COMPARISONS
 VARIADIC = frozenset({"sum", "min", "max", "and", "or"})
@@ -50,13 +47,8 @@ _INTEGER = re.compile(r"\d+")
 
 @dataclass(frozen=True)
 class Scope:
-    scalar_rows: frozenset[str]
-    period_rows: frozenset[str]
+    rows: frozenset[str]
     period_ids: frozenset[str]
-    last_forecast: str
-    forecast_count: int
-    in_scalar_row: bool
-    meta: dict[str, float]
 
 
 @dataclass(frozen=True)
@@ -95,7 +87,7 @@ def children(node: Node) -> list[Node]:
     op = node[0]
     if op in BINARY or op == "coalesce":
         return [node[1], node[2]]
-    if op in UNARY or op == "npv":
+    if op in UNARY:
         return [node[1]]
     if op in VARIADIC:
         return node[1]
@@ -232,16 +224,11 @@ class _Parser:
                 self.fail(token, f"関数は {USAGE[token.text]} の形で書く")
             return self.row_value(token.text)
         if token.kind == "str":
-            self.fail(token, '文字列は val(row, "期 id") の第 2 引数か meta("currentPrice") の引数に書く')
+            self.fail(token, '文字列は val(row, "期 id") の第 2 引数か market("price") の引数に書く')
         self.fail(token, "ここに数値・行 id・( のどれかが要る")
 
     def row_value(self, name: str) -> Node:
-        if name in self.scope.scalar_rows:
-            return ["scalar", name]
-        if name in self.scope.period_rows:
-            if self.scope.in_scalar_row:
-                self.note(SCALAR_CONTEXT, f'scalar 行の数式は期間行 {name} をそのまま参照できない。'
-                                          f'val({name}, "期 id")・last({name})・total({name})・npv(rate, {name}) のどれかで期を決める')
+        if name in self.scope.rows:
             return ["cell", name]
         self.note(UNKNOWN_ROW, f"参照している行 {name} は無い")
         return ["num", 0.0]
@@ -265,43 +252,32 @@ class _Parser:
         self.take()
 
     def arguments(self, name: str) -> Node:
-        if name in ("prev", "lag"):
+        if name in ("prev", "yoy", "lag"):
             row = self.period_row(name)
-            steps = 1
             if name == "lag":
                 self.comma(name)
                 steps = self.integer(name, "n は 1 以上の整数で書く")
                 if steps < 1:
                     self.fail(self.tokens[self.i - 1], "lag の n は 1 以上の整数で書く")
-            if self.scope.in_scalar_row:
-                self.note(SCALAR_CONTEXT, f"scalar 行の数式では {name} を使えない（scalar 行は期を持たない）")
-            return ["lag", row, steps]
+                # JS の安全な整数範囲を超えても、参照元を示すメッセージには元の桁を残す。
+                return [name, row, str(steps)]
+            return [name, row, 4 if name == "yoy" else 1]
         if name == "val":
             row = self.period_row(name)
             self.comma(name)
             token = self.take()
             if token.kind != "str":
-                self.fail(token, 'val の第 2 引数は "FY26" のように期 id を引用符で囲む')
+                self.fail(token, 'val の第 2 引数は "2026-1Q" のように期 id を引用符で囲む')
             period_id = token.text[1:-1]
             if period_id not in self.scope.period_ids:
                 self.note(UNKNOWN_PERIOD, f'val({row}, "{period_id}") の期 {period_id} は無い', period_id)
             return ["val", row, period_id]
-        if name == "last":
-            return ["val", self.period_row(name), self.scope.last_forecast]
-        if name == "total":
-            return ["total", self.period_row(name)]
-        if name == "meta":
+        if name == "market":
             token = self.take()
             key = token.text[1:-1]
-            if token.kind != "str" or key not in self.scope.meta:
-                self.fail(token, f"meta は {USAGE[name]} の形で書く")
-            return ["num", self.scope.meta[key]]
-        if name == "nforecast":
-            return ["num", float(self.scope.forecast_count)]
-        if name == "npv":
-            rate = self.comparison()
-            self.comma(name)
-            return ["npv", rate, self.period_row(name)]
+            if token.kind != "str" or key not in ("price", "netShares", "netCashM"):
+                self.fail(token, f"market は {USAGE[name]} の形で書く")
+            return ["market", key]
         if name in VARIADIC:
             args = [self.comparison()]
             while self.at(","):
@@ -342,8 +318,6 @@ class _Parser:
         token = self.take()
         if token.kind != "id" or self.at("(") or token.text in RESERVED:
             self.fail(token, f"{name} は {USAGE[name]} の形で書く。row には行 id をそのまま書く")
-        if token.text in self.scope.scalar_rows:
-            self.note(SCALAR_CONTEXT, f"{name}(...) に渡した {token.text} は scalar 行で、期を持たない")
-        elif token.text not in self.scope.period_rows:
+        if token.text not in self.scope.rows:
             self.note(UNKNOWN_ROW, f"{name}(...) に渡した行 {token.text} は無い")
         return token.text

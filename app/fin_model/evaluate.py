@@ -5,11 +5,19 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
-from app.fin_model.document import DEFAULT_TOLERANCE
+from app.fin_model.document import finite_number
 from app.fin_model.formula import BINARY, COMPARISONS, VARIADIC, Node, children
 from app.fin_model.issues import (
-    CHECK_FAILED, DIV_ZERO, FLOW_MISMATCH, FLOW_MISSING, HIGH_TERMINAL_SHARE, NEGATIVE_CASH, NEGATIVE_PRICE,
-    NOT_FINITE, NULL_FORECAST, Issue, error, warning,
+    BACKFIT_DRIFT,
+    DIV_ZERO,
+    NOT_FINITE,
+    NULL_FORECAST,
+    SCHEMA,
+    UNKNOWN_PERIOD,
+    UNKNOWN_ROW,
+    Issue,
+    error,
+    warning,
 )
 
 _SQRT2 = 1.4142135623730951
@@ -63,12 +71,16 @@ def formula_text(node: Node) -> str:
 
     if op == "num":
         return js_number(node[1])
-    if op in ("cell", "scalar"):
+    if op == "cell":
         return node[1]
+    if op == "market":
+        return f'market("{node[1]}")'
+    if op in ("prev", "yoy"):
+        return f"{op}({node[1]})"
     if op == "val":
         return f'val({node[1]}, "{node[2]}")'
     if op == "lag":
-        return f"prev({node[1]})" if node[2] == 1 else f"lag({node[1]}, {node[2]})"
+        return f"lag({node[1]}, {node[2]})"
     if op == "neg":
         return f"-{part(node[1], 4)}"
     if op == "^":
@@ -80,10 +92,6 @@ def formula_text(node: Node) -> str:
         return f"{op}({', '.join(formula_text(arg) for arg in node[1])})"
     if op == "round":
         return f"round({formula_text(node[1])})" if node[2] == 0 else f"round({formula_text(node[1])}, {node[2]})"
-    if op == "total":
-        return f"total({node[1]})"
-    if op == "npv":
-        return f"npv({formula_text(node[1])}, {node[2]})"
     if op == "if":
         return f"if({formula_text(node[1])}, {formula_text(node[2])}, {formula_text(node[3])})"
     if op == "coalesce":
@@ -209,70 +217,36 @@ def _fold(op: str, args: list[float]) -> float:
     return 1.0 if any(value != 0 for value in args) else 0.0
 
 
-def _number(value: object) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+Grid = dict[str, dict[str, float | None]]
+Pins = dict[str, dict[str, float]]
+Data = Mapping[str, Any]
+DEFAULT_MARKET = {"price": 1000.0, "netShares": 1000000.0, "netCashM": 0.0}
 
 
-def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping[str, Any]) -> tuple[dict[str, Any], list[Issue]]:
-    period_ids = [p["id"] for p in doc["periods"]]
-    period_index = {period_id: i for i, period_id in enumerate(period_ids)}
-    forecast = [p["id"] for p in doc["periods"] if p["type"] == "forecast"]
-    forecast_set = set(forecast)
-    null_allowed = {row["id"] for row in doc["rows"] if row.get("allowNull")}
-    values: dict[str, Any] = {}
-    pinned: set[str] = set()
-    issues: list[Issue] = []
-    tainted: set[str] = set()
-    nulls: list[str] = []
-    period: str | None = None
-
-    def name(row_id: str, period_id: str | None) -> str:
-        return row_id if period_id is None else f"{row_id}@{period_id}"
-
-    for row in doc["rows"]:
-        row_id = row["id"]
-        over = overrides.get(row_id)
-        if row.get("isScalar"):
-            pin = _number(over)
-            if pin is not None:
-                pinned.add(row_id)
-            values[row_id] = pin if pin is not None else _number(row.get("scalarValue"))
-            continue
-        given = row.get("values") or {}
-        cells = {}
-        for period_id in period_ids:
-            pin = _number(over.get(period_id)) if isinstance(over, Mapping) else None
-            if pin is not None:
-                pinned.add(name(row_id, period_id))
-            cells[period_id] = pin if pin is not None else _number(given.get(period_id))
-        values[row_id] = cells
-
-    def read(row_id: str, period_id: str | None) -> float | None:
-        value = values[row_id] if period_id is None else values[row_id][period_id]
-        if value is None:
-            nulls.append(name(row_id, period_id))
-        return value
-
-    def lagged(node: Node) -> str | None:
-        at = period_index[period] - node[2]
-        return period_ids[at] if at >= 0 else None
-
-    def cell_of(node: Node) -> str | None:
-        kind = node[0]
-        if kind == "cell":
-            return name(node[1], period)
-        if kind == "scalar":
-            return node[1]
-        if kind == "val":
-            return name(node[1], node[2])
-        if kind == "lag":
-            source = lagged(node)
-            return None if source is None else name(node[1], source)
+def _formula(
+    tree: Node, grid: Grid, periods: list[str], index: int, annual: bool,
+    market: Mapping[str, Any], nulls: list[str],
+) -> float | None:
+    def source(node: Node) -> str | None:
+        op = node[0]
+        if op == "cell":
+            return periods[index]
+        if op in ("prev", "yoy", "lag"):
+            if annual and op == "lag":
+                return None
+            at = index - (1 if annual else int(node[2]))
+            return periods[at] if at >= 0 else None
+        if op == "val" and not annual:
+            return node[2]
         return None
 
+    def cell_of(node: Node) -> str | None:
+        period = source(node)
+        return f"{node[1]}@{period}" if period else None
+
     def shown(cell: str) -> str:
-        row_id, _, period_id = cell.partition("@")
-        value = values[row_id][period_id] if period_id else values[row_id]
+        row, period = cell.split("@")
+        value = grid[period][row]
         return "null" if value is None else js_number(value)
 
     def denominator(node: Node) -> str:
@@ -306,26 +280,24 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
             return _power(a, b)
         return _compare(op, a, b)
 
-    def series(row_id: str) -> list[float] | None:
-        cells = [read(row_id, period_id) for period_id in forecast]
-        return None if any(cell is None for cell in cells) else cells
-
     def ev(node: Node) -> float | None:
         op = node[0]
         if op == "num":
             return node[1]
-        if op == "cell":
-            return read(node[1], period)
-        if op == "scalar":
-            return read(node[1], None)
-        if op == "val":
-            return read(node[1], node[2])
-        if op == "lag":
-            source = lagged(node)
-            if source is None:
-                nulls.append(f"{name(node[1], period)} の {node[2]} 期前（最初の期より前）")
+        if op == "market":
+            value = finite_number(market.get(node[1]))
+            if value is None:
+                nulls.append(formula_text(node))
+            return value
+        if op in ("cell", "prev", "yoy", "lag", "val"):
+            period = source(node)
+            if period is None:
+                nulls.append(formula_text(node))
                 return None
-            return read(node[1], source)
+            value = grid[period][node[1]]
+            if value is None:
+                nulls.append(f"{node[1]}@{period}")
+            return value
         if op in BINARY:
             a = ev(node[1])
             b = ev(node[2])
@@ -357,119 +329,191 @@ def evaluate(doc: Mapping[str, Any], plan: Mapping[str, Any], overrides: Mapping
         if op == "round":
             a = ev(node[1])
             return None if a is None else _round(a, node[2])
-        if op == "total":
-            cells = series(node[1])
-            return None if cells is None else _fold("sum", cells)
-        rate = ev(node[1])
-        cells = series(node[2])
-        if rate is None or cells is None:
-            return None
-        discount = 1.0
-        present = 0.0
-        for cell in cells:
-            discount = discount * (1 + rate)
-            if discount == 0:
-                raise _Stop(DIV_ZERO, "0 で割った。npv の割引係数 (1 + rate) が 0")
-            present = present + cell / discount
-        return _finite(present, "npv")
+        raise AssertionError(op)
 
-    for step in plan["steps"]:
-        period = step["period"]
-        must_compute = period is None or period in forecast_set
-        for row_id in step["rows"]:
-            cell = name(row_id, period)
-            if cell in pinned:
-                continue
-            del nulls[:]
-            try:
-                value = ev(plan["formulas"][row_id])
-            except _Stop as stop:
-                message = f"{cell} の数式: {stop.detail}"
-                if must_compute:
-                    issues.append(error(stop.code, message, row_id, period))
-                    tainted.add(cell)
+    return ev(tree)
+
+
+def _clean(overrides: object, plan: Data, issues: list[Issue]) -> Pins:
+    if overrides is None:
+        return {}
+    if not isinstance(overrides, Mapping):
+        issues.append(error(SCHEMA, "overrides は {行 id: {期 id: 数値}} の形で書く"))
+        return {}
+    periods = {p["id"] for p in plan["quarters"] + plan["annuals"]}
+    clean = {}
+    for row, values in overrides.items():
+        if row not in plan["values"]:
+            issues.append(error(UNKNOWN_ROW, f"上書き先の行 {row} は rows に無い", row))
+        elif not isinstance(values, Mapping):
+            issues.append(error(SCHEMA, f"行 {row} の上書きは {{期 id: 数値}} の形で書く", row))
+        else:
+            clean[row] = {}
+            for period, given in values.items():
+                number = finite_number(given)
+                if period not in periods:
+                    issues.append(error(UNKNOWN_PERIOD, f"行 {row} の上書き先の期 {period} は無い", row, period))
+                elif number is None:
+                    issues.append(error(SCHEMA, f"{row}@{period} の上書きは有限な数値で書く", row, period))
                 else:
-                    issues.append(warning(stop.code, message, row_id, period))
+                    clean[row][period] = number
+    return clean
+
+
+def _expand(plan: Data, pins: Pins, base: Grid, issues: list[Issue]) -> None:
+    actual = {q["id"] for q in plan["quarters"] if q["isActual"]}
+    for row, cells in pins.items():
+        for year in plan["annuals"]:
+            fy, ids = year["id"], year["quarterIds"]
+            if fy not in cells or not year["hasForecast"]:
                 continue
-            if value is None:
-                if any(cause in tainted for cause in nulls):
-                    tainted.add(cell)
-                elif must_compute and row_id not in null_allowed:
-                    causes = ", ".join(dict.fromkeys(nulls))
-                    issues.append(error(NULL_FORECAST, f"{cell} の数式が null になった。null だった参照: {causes}", row_id, period))
-                    tainted.add(cell)
-                continue
-            if period is None:
-                values[row_id] = value + 0.0
+            target = cells[fy]
+            future = [q for q in ids if q not in actual]
+            total = None
+            if plan["aggs"][row] == "sum":
+                if len(future) < 4:
+                    # 実績分を引いた残額を予想期で等分。個別指定は最後に優先する。
+                    for q in ids:
+                        if q in actual:
+                            target -= cells.get(q, base[q][row]) or 0.0
+                    target /= len(future)
+                else:
+                    amounts = [base[q][row] for q in ids]
+                    if None not in amounts:
+                        total = 0.0
+                        for amount in amounts:
+                            total += amount
+                    if not total or not math.isfinite(total):
+                        total = None
+                        target /= 4
+            for q in future:
+                if q not in cells:
+                    value = base[q][row] / total * target if total else target
+                    if math.isfinite(value):
+                        cells[q] = value
+                    else:
+                        issues.append(error(NOT_FINITE, f"{row}@{q} の通期配分が有限な数にならない", row, q))
+
+
+def _actuals(doc: Data, plan: Data, actuals: Data) -> Grid:
+    actual = {}
+    for quarter in plan["quarters"]:
+        if quarter["isActual"]:
+            q = quarter["id"]
+            supplied = (actuals.get("quarters") or {}).get(q) or {}
+            actual[q] = {key: finite_number(supplied.get(key)) for key in plan["anchors"]}
+            for key, entry in doc["actualOverrides"].get(q, {}).items():
+                actual[q][key] = entry["value"]
+    return actual
+
+
+def _quarters(
+    plan: Data, actual: Grid, market: Data, pins: Pins, allowed: set[str], issues: list[Issue],
+) -> tuple[Grid, dict[str, Any]]:
+    ids = [q["id"] for q in plan["quarters"]]
+    index = {q: i for i, q in enumerate(ids)}
+    grid = {q: {} for q in ids}
+    backfit = {}
+    for row, q in plan["steps"]:
+        value = pins.get(row, {}).get(q, plan["values"].get(row, {}).get(q))
+        if value is None and row in plan["formulas"]:
+            nulls = []
+            try:
+                value = _formula(plan["formulas"][row], grid, ids, index[q], False, market, nulls)
+            except _Stop as exc:
+                report = warning if q in actual else error
+                issues.append(report(exc.code, f"{row}@{q} の数式: {exc.detail}", row, q))
             else:
-                values[row_id][period] = value + 0.0
-
-    for row in doc["rows"]:
-        if row["kind"] != "check":
+                if value is None and q not in actual and row not in allowed:
+                    causes = ", ".join(dict.fromkeys(nulls))
+                    issues.append(error(NULL_FORECAST, f"{row}@{q} の数式が null になった。null だった参照: {causes}", row, q))
+        reported = actual.get(q, {}).get(row)
+        grid[q][row] = reported if reported is not None else value
+        if reported is None or value is None:
             continue
-        row_id = row["id"]
-        tolerance = _number(row.get("tolerance"))
-        tolerance = DEFAULT_TOLERANCE if tolerance is None else tolerance
-        for period_id in [None] if row.get("isScalar") else period_ids:
-            value = values[row_id] if period_id is None else values[row_id][period_id]
-            if value is not None and abs(value) > tolerance:
-                issues.append(error(
-                    CHECK_FAILED,
-                    f"{name(row_id, period_id)} のチェックが外れた。値 {js_number(value)} の絶対値が許容 {js_number(tolerance)} を超える",
-                    row_id, period_id,
-                ))
-    if doc.get("valuation"):
-        issues.extend(warning(*args) for args in plan["dateWarnings"])
-        issues.extend(_valuation_warnings(doc["valuation"], values, forecast))
-    return values, issues
+        diff = value - reported
+        sales = abs(actual[q]["net_sales"] or 0.0)
+        if not math.isfinite(diff):
+            issues.append(warning(NOT_FINITE, f"{row}@{q} の実績差が有限な数にならない", row, q))
+            continue
+        backfit.setdefault(q, {})[row] = {
+            "actual": reported, "modeled": value, "diff": diff,
+            "salesRatioDiff": finite_number(diff / sales) if sales else None,
+        }
+        limit = max(1.0, abs(reported) * 0.10) if row == "eps" else max(10.0, sales * 0.05)
+        if abs(diff) > limit:
+            message = f"{row}@{q} の数式値 {js_number(value)} と実績 {js_number(reported)} の差が許容幅 {js_number(limit)} を超える"
+            issues.append(warning(BACKFIT_DRIFT, message, row, q))
+    return grid, backfit
 
 
-def terminal_share(valuation: Mapping[str, Any], values: Mapping[str, Any]) -> float | None:
-    tv = valuation.get("terminalPvRowId")
-    if not tv:
-        return None
-    pv, ev = values[tv], values[valuation["enterpriseValueRowId"]]
-    if pv is None or ev is None or ev <= 0:
-        return None
-    share = pv / ev
-    return share if math.isfinite(share * 100) else None
+def _annuals(plan: Data, quarters: Grid, market: Data, issues: list[Issue]) -> Grid:
+    ids = [year["id"] for year in plan["annuals"]]
+    annuals = {}
+    for i, year in enumerate(plan["annuals"]):
+        fy = year["id"]
+        annuals[fy] = {}
+        for row in plan["annualOrder"]:
+            agg = plan["aggs"][row]
+            cells = [quarters[q][row] for q in year["quarterIds"]]
+            value = None
+            try:
+                if agg == "formula":
+                    value = _formula(plan["formulas"][row], annuals, ids, i, True, market, [])
+                elif agg == "end":
+                    value = cells[-1]
+                elif None not in cells:
+                    total = _fold("sum", cells)
+                    value = total / 4 if agg == "avg" else total
+            except _Stop as exc:
+                report = error if year["hasForecast"] else warning
+                issues.append(report(exc.code, f"{row}@{fy} の通期計算: {exc.detail}", row, fy))
+            annuals[fy][row] = value
+    return annuals
 
 
-def _valuation_warnings(v: dict[str, Any], values: dict[str, Any], forecast: list[str]) -> list[Issue]:
-    issues = []
-    flow = v.get("firstFlow")
-    if flow:
-        row, period = flow["rowId"], flow["periodId"]
-        actual = values[row][period]
-        full = flow.get("fullYearRowId")
-        if actual is None:
-            issues.append(warning(FLOW_MISSING, "初回 CF が空。対象期間と参照先を確認する", row, period))
-        elif full:
-            annual, ytd = values[full][period], values[flow["ytdRowId"]]
-            if annual is None or ytd is None:
-                issues.append(warning(FLOW_MISSING, "通期 CF または累計実績が空。残期間を照合できない", row, period))
-            elif abs(actual - (annual - ytd)) > DEFAULT_TOLERANCE:
-                issues.append(warning(FLOW_MISMATCH, f"初回 CF {js_number(actual)} が通期 {js_number(annual)} − 累計実績 "
-                                      f"{js_number(ytd)} と合わない（百万円）。定義と対象期間を確認する", row, period))
+def _valuations(annuals: Grid, anchors: list[str], market: Data, guidance: Data | None) -> dict[str, Any]:
+    price = finite_number(market.get("price"))
+    cap = finite_number(market.get("marketCapM"))
+    cash = finite_number(market.get("netCashM"))
+    ev = finite_number(cap - cash) if cap is not None and cash is not None else None
+    result = {}
+    for fy, values in annuals.items():
+        eps, op = values["eps"], values["operating_income"]
+        gaps = None
+        if guidance and guidance.get("fy") == fy:
+            gaps = {}
+            for key in anchors:
+                target = finite_number(guidance.get(key))
+                if target is not None and values[key] is not None:
+                    diff = values[key] - target
+                    gaps[key] = {"diff": finite_number(diff), "pct": finite_number(diff / abs(target)) if target else None}
+        result[fy] = {
+            "per": finite_number(price / eps) if (price or 0) > 0 and (eps or 0) > 0 else None,
+            "evM": ev,
+            "evEbit": finite_number(ev / op) if ev is not None and (op or 0) > 0 else None,
+            "guidanceDiff": gaps,
+        }
+    return result
 
-    share = terminal_share(v, values)
-    if share is not None and share > 0.9:
-        scaled = share * 1000
-        shown = f"約 {js_number(math.floor(scaled + 0.5) / 10)}%" if math.isfinite(scaled) else "90% 超"
-        issues.append(warning(HIGH_TERMINAL_SHARE, f"継続価値の比率は {shown}（90% 超）。最終期の持続性を確認する",
-                              v["terminalPvRowId"]))
-    price = v.get("priceRowId")
-    if price and values[price] is not None and values[price] < 0:
-        amount = values[price]
-        rounded = amount if amount.is_integer() else _round(amount, 2)
-        shown = f"{js_number(rounded)} 円" if rounded else "負（絶対値は 0.01 円未満）"
-        issues.append(warning(NEGATIVE_PRICE, f"1株価値が {shown}。純負債と下振れ前提を確認する", price))
-    cash = v.get("cashRowId")
-    if cash:
-        for period in forecast:
-            balance = values[cash][period]
-            if balance is not None and balance < 0:
-                issues.append(warning(NEGATIVE_CASH, f"{period} の現金が {js_number(balance)} 百万円。資金調達と希薄化を確認する",
-                                      cash, period))
-                break
-    return issues
+
+def evaluate(
+    doc: Data, plan: Data, overrides: Data | None, market: Data | None, actuals: Data | None,
+) -> tuple[dict[str, Any], list[Issue]]:
+    market = DEFAULT_MARKET if market is None else market
+    actuals = actuals or {}
+    actual = _actuals(doc, plan, actuals)
+    issues = [warning(*entry) for entry in plan["warnings"]]
+    allowed = {r["id"] for r in doc["rows"] if r["allowNull"]}
+    pins = _clean(overrides, plan, issues)
+    # 比率は元の数式計算を含むベースから取る。上書き前のエラーは持ち越さない。
+    base = {}
+    if any(plan["aggs"][row] == "sum" and year["hasForecast"] and year["id"] in cells
+           for row, cells in pins.items() for year in plan["annuals"]):
+        base, _ = _quarters(plan, actual, market, {}, allowed, [])
+    _expand(plan, pins, base, issues)
+    grid, backfit = _quarters(plan, actual, market, pins, allowed, issues)
+    annuals = _annuals(plan, grid, market, issues)
+    quarters = {row: {q: cells[row] for q, cells in grid.items()} for row in plan["aggs"]}
+    valuations = _valuations(annuals, plan["anchors"], market, actuals.get("guidance"))
+    return {"quarters": quarters, "annuals": annuals, "backfit": backfit, "valuations": valuations}, issues

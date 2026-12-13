@@ -1,4 +1,3 @@
-const MODEL_EVAL_DEFAULT_TOLERANCE = 1;
 const MODEL_EVAL_SQRT2 = 1.4142135623730951;
 const MODEL_EVAL_SQRT1_2 = 0.7071067811865476;
 const MODEL_EVAL_LN2_HI = 6.93147180369123816490e-01;
@@ -26,7 +25,7 @@ function modelEvalChildren(node){
   const op = node[0];
   if(op === "if") return [node[1], node[2], node[3]];
   if(MODEL_EVAL_VARIADIC.has(op)) return node[1];
-  if(op === "neg" || op === "abs" || op === "not" || op === "round" || op === "npv") return [node[1]];
+  if(op === "neg" || op === "abs" || op === "not" || op === "round") return [node[1]];
   if(op in MODEL_EVAL_TIGHTNESS || op === "coalesce") return [node[1], node[2]];
   return [];
 }
@@ -38,9 +37,11 @@ function modelEvalText(node){
     return modelEvalTightness(child) < loosest ? `(${text})` : text;
   };
   if(op === "num") return String(node[1]);
-  if(op === "cell" || op === "scalar") return node[1];
+  if(op === "cell") return node[1];
   if(op === "val") return `val(${node[1]}, "${node[2]}")`;
-  if(op === "lag") return node[2] === 1 ? `prev(${node[1]})` : `lag(${node[1]}, ${node[2]})`;
+  if(op === "market") return `market("${node[1]}")`;
+  if(op === "prev" || op === "yoy") return `${op}(${node[1]})`;
+  if(op === "lag") return `lag(${node[1]}, ${node[2]})`;
   if(op === "neg") return `-${part(node[1], 4)}`;
   if(op === "^") return `${part(node[1], 6)} ^ ${part(node[2], 4)}`;
   if(op in MODEL_EVAL_TIGHTNESS){
@@ -49,8 +50,6 @@ function modelEvalText(node){
   }
   if(MODEL_EVAL_VARIADIC.has(op)) return `${op}(${node[1].map(modelEvalText).join(", ")})`;
   if(op === "round") return node[2] === 0 ? `round(${modelEvalText(node[1])})` : `round(${modelEvalText(node[1])}, ${node[2]})`;
-  if(op === "total") return `total(${node[1]})`;
-  if(op === "npv") return `npv(${modelEvalText(node[1])}, ${node[2]})`;
   if(op === "if") return `if(${modelEvalText(node[1])}, ${modelEvalText(node[2])}, ${modelEvalText(node[3])})`;
   if(op === "coalesce") return `coalesce(${modelEvalText(node[1])}, ${modelEvalText(node[2])})`;
   return `${op}(${modelEvalText(node[1])})`;
@@ -145,120 +144,29 @@ function modelEvalFold(op, args){
   return args.some(value => value !== 0) ? 1 : 0;
 }
 
-function modelTerminalShare(v, values){
-  if(!v.terminalPvRowId) return null;
-  const pv = values[v.terminalPvRowId], ev = values[v.enterpriseValueRowId];
-  if(pv == null || !(ev > 0)) return null;
-  const share = pv / ev;
-  return Number.isFinite(share * 100) ? share : null;
+function modelEvalNumber(value){
+  return Number.isFinite(value) ? value : null;
 }
 
-function modelValuationWarnings(v, values, forecast, report){
-  const warn = (code, message, row, period = null) => report("warning", code, message, row, period);
-  const flow = v.firstFlow;
-  if(flow){
-    const {rowId: row, periodId: period, fullYearRowId: full} = flow;
-    const actual = values[row][period];
-    if(actual === null){
-      warn("FLOW_MISSING", "初回 CF が空。対象期間と参照先を確認する", row, period);
-    }else if(full){
-      const annual = values[full][period], ytd = values[flow.ytdRowId];
-      if(annual === null || ytd === null){
-        warn("FLOW_MISSING", "通期 CF または累計実績が空。残期間を照合できない", row, period);
-      }else if(Math.abs(actual - (annual - ytd)) > MODEL_EVAL_DEFAULT_TOLERANCE){
-        warn("FLOW_MISMATCH", `初回 CF ${actual} が通期 ${annual} − 累計実績 ${ytd} と合わない（百万円）。定義と対象期間を確認する`, row, period);
-      }
+function modelEvalFormula(tree, grid, periods, index, annual, market, nulls){
+  const source = node => {
+    const op = node[0];
+    if(op === "cell") return periods[index];
+    if(op === "prev" || op === "yoy" || op === "lag"){
+      if(annual && op === "lag") return null;
+      const at = index - (annual ? 1 : Number(node[2]));
+      return at >= 0 ? periods[at] : null;
     }
-  }
-  const {terminalPvRowId: tv, priceRowId: price, cashRowId: cash} = v;
-  const share = modelTerminalShare(v, values);
-  if(share !== null && share > 0.9){
-    const scaled = share * 1000;
-    const shown = Number.isFinite(scaled) ? `約 ${Math.floor(scaled + 0.5) / 10}%` : "90% 超";
-    warn("HIGH_TERMINAL_SHARE", `継続価値の比率は ${shown}（90% 超）。最終期の持続性を確認する`, tv);
-  }
-  if(price && values[price] < 0){
-    const amount = values[price];
-    const rounded = Number.isInteger(amount) ? amount : modelEvalRound(amount, 2);
-    const shown = rounded ? `${rounded} 円` : "負（絶対値は 0.01 円未満）";
-    warn("NEGATIVE_PRICE", `1株価値が ${shown}。純負債と下振れ前提を確認する`, price);
-  }
-  if(cash){
-    for(const period of forecast){
-      const balance = values[cash][period];
-      if(balance !== null && balance < 0){
-        warn("NEGATIVE_CASH", `${period} の現金が ${balance} 百万円。資金調達と希薄化を確認する`, cash, period);
-        break;
-      }
-    }
-  }
-}
-
-function modelEvaluate(doc, plan, overrides){
-  const over = overrides || {};
-  const periodIds = doc.periods.map(p => p.id);
-  const periodIndex = new Map(periodIds.map((id, i) => [id, i]));
-  const forecast = doc.periods.filter(p => p.type === "forecast").map(p => p.id);
-  const forecastSet = new Set(forecast);
-  const nullAllowed = new Set(doc.rows.filter(row => row.allowNull).map(row => row.id));
-  const values = {};
-  const issues = [];
-  const pinned = new Set();
-  const tainted = new Set();
-  const nulls = [];
-  let period = null;
-
-  const number = value => Number.isFinite(value) ? value : null;
-  const name = (rowId, periodId) => periodId === null ? rowId : `${rowId}@${periodId}`;
-  const report = (level, code, message, rowId, periodId) => {
-    const issue = {level, code, message};
-    if(rowId !== null) issue.rowId = rowId;
-    if(periodId !== null) issue.periodId = periodId;
-    issues.push(issue);
-  };
-
-  for(const row of doc.rows){
-    const o = over[row.id];
-    if(row.isScalar){
-      const pin = number(o);
-      if(pin !== null) pinned.add(row.id);
-      values[row.id] = pin !== null ? pin : number(row.scalarValue);
-      continue;
-    }
-    const given = row.values || {};
-    const cells = {};
-    for(const periodId of periodIds){
-      const pin = o !== null && typeof o === "object" ? number(o[periodId]) : null;
-      if(pin !== null) pinned.add(name(row.id, periodId));
-      cells[periodId] = pin !== null ? pin : number(given[periodId]);
-    }
-    values[row.id] = cells;
-  }
-
-  const read = (rowId, periodId) => {
-    const value = periodId === null ? values[rowId] : values[rowId][periodId];
-    if(value === null) nulls.push(name(rowId, periodId));
-    return value;
-  };
-  const lagged = node => {
-    const at = periodIndex.get(period) - node[2];
-    return at >= 0 ? periodIds[at] : null;
-  };
-  const cellOf = node => {
-    const kind = node[0];
-    if(kind === "cell") return name(node[1], period);
-    if(kind === "scalar") return node[1];
-    if(kind === "val") return name(node[1], node[2]);
-    if(kind === "lag"){
-      const source = lagged(node);
-      return source === null ? null : name(node[1], source);
-    }
+    if(op === "val" && !annual) return node[2];
     return null;
   };
+  const cellOf = node => {
+    const period = source(node);
+    return period ? `${node[1]}@${period}` : null;
+  };
   const shown = cell => {
-    const [rowId, periodId] = cell.split("@");
-    const value = periodId === undefined ? values[rowId] : values[rowId][periodId];
-    return value === null ? "null" : String(value);
+    const [row, period] = cell.split("@");
+    return String(grid[period][row]);
   };
   const denominator = node => {
     const own = cellOf(node);
@@ -286,24 +194,24 @@ function modelEvaluate(doc, plan, overrides){
     if(op === "^") return modelEvalPower(a, b);
     return MODEL_EVAL_COMPARE[op](a, b) ? 1 : 0;
   };
-  const series = rowId => {
-    const cells = forecast.map(periodId => read(rowId, periodId));
-    return cells.includes(null) ? null : cells;
-  };
   const ev = node => {
     const op = node[0];
     switch(op){
       case "num": return node[1];
-      case "cell": return read(node[1], period);
-      case "scalar": return read(node[1], null);
-      case "val": return read(node[1], node[2]);
-      case "lag": {
-        const source = lagged(node);
-        if(source === null){
-          nulls.push(`${name(node[1], period)} の ${node[2]} 期前（最初の期より前）`);
+      case "market": {
+        const value = modelEvalNumber(market[node[1]]);
+        if(value === null) nulls.push(modelEvalText(node));
+        return value;
+      }
+      case "cell": case "prev": case "yoy": case "lag": case "val": {
+        const period = source(node);
+        if(period === null){
+          nulls.push(modelEvalText(node));
           return null;
         }
-        return read(node[1], source);
+        const value = grid[period][node[1]];
+        if(value === null) nulls.push(`${node[1]}@${period}`);
+        return value;
       }
       case "neg": {
         const a = ev(node[1]);
@@ -337,23 +245,6 @@ function modelEvaluate(doc, plan, overrides){
         const a = ev(node[1]);
         return a === null ? null : modelEvalRound(a, node[2]);
       }
-      case "total": {
-        const cells = series(node[1]);
-        return cells === null ? null : modelEvalFold("sum", cells);
-      }
-      case "npv": {
-        const rate = ev(node[1]);
-        const cells = series(node[2]);
-        if(rate === null || cells === null) return null;
-        let discount = 1;
-        let present = 0;
-        for(const cell of cells){
-          discount = discount * (1 + rate);
-          if(discount === 0) throw modelEvalStop("DIV_ZERO", "0 で割った。npv の割引係数 (1 + rate) が 0");
-          present = present + cell / discount;
-        }
-        return modelEvalFinite(present, "npv");
-      }
       default: {
         const a = ev(node[1]);
         const b = ev(node[2]);
@@ -362,54 +253,199 @@ function modelEvaluate(doc, plan, overrides){
     }
   };
 
-  for(const step of plan.steps){
-    period = step.period;
-    const mustCompute = period === null || forecastSet.has(period);
-    for(const rowId of step.rows){
-      const cell = name(rowId, period);
-      if(pinned.has(cell)) continue;
-      nulls.length = 0;
-      let value;
-      try{
-        value = ev(plan.formulas[rowId]);
-      }catch(stop){
-        if(!stop || !stop.modelEvalStop) throw stop;
-        const message = `${cell} の数式: ${stop.detail}`;
-        if(mustCompute){
-          report("error", stop.code, message, rowId, period);
-          tainted.add(cell);
-        }else report("warning", stop.code, message, rowId, period);
-        continue;
-      }
-      if(value === null){
-        if(nulls.some(cause => tainted.has(cause))) tainted.add(cell);
-        else if(mustCompute && !nullAllowed.has(rowId)){
-          report("error", "NULL_FORECAST", `${cell} の数式が null になった。null だった参照: ${[...new Set(nulls)].join(", ")}`, rowId, period);
-          tainted.add(cell);
-        }
-        continue;
-      }
-      if(period === null) values[rowId] = value + 0;
-      else values[rowId][period] = value + 0;
-    }
-  }
+  return ev(tree);
+}
 
-  for(const row of doc.rows){
-    if(row.kind !== "check") continue;
-    const given = number(row.tolerance);
-    const tolerance = given === null ? MODEL_EVAL_DEFAULT_TOLERANCE : given;
-    for(const periodId of row.isScalar ? [null] : periodIds){
-      const value = periodId === null ? values[row.id] : values[row.id][periodId];
-      if(value !== null && Math.abs(value) > tolerance){
-        report("error", "CHECK_FAILED", `${name(row.id, periodId)} のチェックが外れた。値 ${value} の絶対値が許容 ${tolerance} を超える`, row.id, periodId);
+function modelEvalPins(overrides, plan, report){
+  const pins = Object.create(null);
+  const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
+  if(overrides == null) return pins;
+  if(!object(overrides)){
+    report("error", "SCHEMA", "overrides は {行 id: {期 id: 数値}} の形で書く");
+    return pins;
+  }
+  const periods = new Set([...plan.quarters, ...plan.annuals].map(p => p.id));
+  for(const [row, values] of Object.entries(overrides)){
+    if(!Object.hasOwn(plan.values, row)){
+      report("error", "UNKNOWN_ROW", `上書き先の行 ${row} は rows に無い`, row);
+    }else if(!object(values)){
+      report("error", "SCHEMA", `行 ${row} の上書きは {期 id: 数値} の形で書く`, row);
+    }else{
+      pins[row] = {};
+      for(const [period, value] of Object.entries(values)){
+        if(!periods.has(period)){
+          report("error", "UNKNOWN_PERIOD", `行 ${row} の上書き先の期 ${period} は無い`, row, period);
+        }else if(!Number.isFinite(value)){
+          report("error", "SCHEMA", `${row}@${period} の上書きは有限な数値で書く`, row, period);
+        }else pins[row][period] = value;
       }
     }
   }
-  if(doc.valuation){
-    for(const args of plan.dateWarnings) report("warning", ...args);
-    modelValuationWarnings(doc.valuation, values, forecast, report);
+  return pins;
+}
+
+function modelEvalExpand(plan, pins, base, report){
+  const actual = new Set(plan.quarters.filter(q => q.isActual).map(q => q.id));
+  for(const [row, cells] of Object.entries(pins)){
+    for(const {id: fy, quarterIds: ids, hasForecast} of plan.annuals){
+      if(!(fy in cells) || !hasForecast) continue;
+      let target = cells[fy];
+      const future = ids.filter(q => !actual.has(q));
+      let total = null;
+      if(plan.aggs[row] === "sum"){
+        if(future.length < 4){
+          for(const q of ids) if(actual.has(q)) target -= cells[q] ?? base[q][row] ?? 0;
+          target /= future.length;
+        }else{
+          const amounts = ids.map(q => base[q][row]);
+          if(!amounts.includes(null)) total = amounts.reduce((s, v) => s + v, 0);
+          if(!total || !Number.isFinite(total)){
+            total = null;
+            target /= 4;
+          }
+        }
+      }
+      for(const q of future){
+        if(q in cells) continue;
+        const value = total ? base[q][row] / total * target : target;
+        if(Number.isFinite(value)) cells[q] = value;
+        else report("error", "NOT_FINITE", `${row}@${q} の通期配分が有限な数にならない`, row, q);
+      }
+    }
   }
-  return {values, issues};
+}
+
+function modelEvalQuarters(plan, actual, market, pins, allowed, report){
+  const ids = plan.quarters.map(q => q.id);
+  const index = new Map(ids.map((q, i) => [q, i]));
+  const grid = Object.fromEntries(ids.map(q => [q, {}]));
+  const backfit = {};
+  for(const [row, q] of plan.steps){
+    let value = pins[row]?.[q] ?? plan.values[row]?.[q] ?? null;
+    if(value === null && Object.hasOwn(plan.formulas, row)){
+      const nulls = [];
+      try{
+        value = modelEvalFormula(plan.formulas[row], grid, ids, index.get(q), false, market, nulls);
+        if(value === null && !actual[q] && !allowed.has(row)){
+          const causes = [...new Set(nulls)].join(", ");
+          report("error", "NULL_FORECAST", `${row}@${q} の数式が null になった。null だった参照: ${causes}`, row, q);
+        }
+      }catch(exc){
+        if(!exc.modelEvalStop) throw exc;
+        report(actual[q] ? "warning" : "error", exc.code, `${row}@${q} の数式: ${exc.detail}`, row, q);
+      }
+    }
+    const reported = modelEvalNumber(actual[q]?.[row]);
+    grid[q][row] = reported ?? value;
+    if(reported === null || value === null) continue;
+    const diff = value - reported;
+    const sales = Math.abs(actual[q].net_sales ?? 0);
+    if(!Number.isFinite(diff)){
+      report("warning", "NOT_FINITE", `${row}@${q} の実績差が有限な数にならない`, row, q);
+      continue;
+    }
+    backfit[q] ??= {};
+    backfit[q][row] = {actual: reported, modeled: value, diff, salesRatioDiff: sales ? modelEvalNumber(diff / sales) : null};
+    const limit = row === "eps" ? Math.max(1, Math.abs(reported) * 0.10) : Math.max(10, sales * 0.05);
+    if(Math.abs(diff) > limit){
+      const message = `${row}@${q} の数式値 ${value} と実績 ${reported} の差が許容幅 ${limit} を超える`;
+      report("warning", "BACKFIT_DRIFT", message, row, q);
+    }
+  }
+  return {grid, backfit};
+}
+
+function modelEvalAnnuals(plan, quarters, market, report){
+  const ids = plan.annuals.map(y => y.id);
+  const annuals = {};
+  for(const [i, year] of plan.annuals.entries()){
+    const fy = year.id;
+    annuals[fy] = {};
+    for(const row of plan.annualOrder){
+      const agg = plan.aggs[row];
+      const cells = year.quarterIds.map(q => quarters[q][row]);
+      let value = null;
+      try{
+        if(agg === "formula"){
+          value = modelEvalFormula(plan.formulas[row], annuals, ids, i, true, market, []);
+        }else if(agg === "end"){
+          value = cells[3];
+        }else if(!cells.includes(null)){
+          const total = modelEvalFold("sum", cells);
+          value = agg === "avg" ? total / 4 : total;
+        }
+      }catch(exc){
+        if(!exc.modelEvalStop) throw exc;
+        report(year.hasForecast ? "error" : "warning", exc.code, `${row}@${fy} の通期計算: ${exc.detail}`, row, fy);
+      }
+      annuals[fy][row] = value;
+    }
+  }
+  return annuals;
+}
+
+function modelEvalValuations(annuals, anchors, market, guidance){
+  const number = modelEvalNumber;
+  const price = number(market.price), cap = number(market.marketCapM), cash = number(market.netCashM);
+  const evM = cap !== null && cash !== null ? number(cap - cash) : null;
+  const result = {};
+  for(const [fy, values] of Object.entries(annuals)){
+    const {eps, operating_income: op} = values;
+    let guidanceDiff = null;
+    if(guidance?.fy === fy){
+      guidanceDiff = {};
+      for(const key of anchors){
+        const target = number(guidance[key]);
+        if(target !== null && values[key] !== null){
+          const diff = values[key] - target;
+          guidanceDiff[key] = {diff: number(diff), pct: target ? number(diff / Math.abs(target)) : null};
+        }
+      }
+    }
+    result[fy] = {
+      per: price > 0 && eps > 0 ? number(price / eps) : null,
+      evM,
+      evEbit: evM !== null && op > 0 ? number(evM / op) : null,
+      guidanceDiff,
+    };
+  }
+  return result;
+}
+
+function modelEvaluate(doc, plan, overrides, market, actuals){
+  market ??= {price: 1000, netShares: 1000000, netCashM: 0};
+  const actual = {};
+  for(const {id: q, isActual} of plan.quarters){
+    if(!isActual) continue;
+    actual[q] = {};
+    for(const key of plan.anchors){
+      actual[q][key] = doc.actualOverrides?.[q]?.[key]?.value ?? modelEvalNumber(actuals?.quarters?.[q]?.[key]);
+    }
+  }
+  const issues = [];
+  const report = (level, code, message, rowId, periodId) => {
+    const issue = {level, code, message};
+    if(rowId != null) issue.rowId = rowId;
+    if(periodId != null) issue.periodId = periodId;
+    issues.push(issue);
+  };
+  for(const entry of plan.warnings) report("warning", ...entry);
+  const allowed = new Set(doc.rows.filter(r => r.allowNull).map(r => r.id));
+  const pins = modelEvalPins(overrides, plan, report);
+  let base = {};
+  if(Object.entries(pins).some(([row, cells]) =>
+    plan.aggs[row] === "sum" && plan.annuals.some(y => y.hasForecast && y.id in cells))){
+    base = modelEvalQuarters(plan, actual, market, Object.create(null), allowed, () => {}).grid;
+  }
+  modelEvalExpand(plan, pins, base, report);
+  const {grid, backfit} = modelEvalQuarters(plan, actual, market, pins, allowed, report);
+  const annuals = modelEvalAnnuals(plan, grid, market, report);
+  const quarters = {};
+  for(const row of Object.keys(plan.aggs)){
+    quarters[row] = Object.fromEntries(plan.quarters.map(q => [q.id, grid[q.id][row]]));
+  }
+  const valuations = modelEvalValuations(annuals, plan.anchors, market, actuals?.guidance);
+  return {computed: {quarters, annuals, backfit, valuations}, issues};
 }
 
 if(typeof module !== "undefined" && module.exports){

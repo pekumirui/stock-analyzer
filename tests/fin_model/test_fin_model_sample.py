@@ -1,134 +1,99 @@
 from __future__ import annotations
 
-import pytest
+from copy import deepcopy
 
 from app.fin_model import check_model, evaluate_model
-from tests.fin_model.sample_model import FORECAST, PERIODS, sample_doc
-
-TAX_RATE = 0.30
-DA_RATE = 0.10
-CAPEX_RATIO = 0.06
-NWC_RATIO = 0.15
-SHARES = 10
-NET_CASH = 158 - 200
+from tests.fin_model.sample_model import ACTUALS, MARKET, row, sample_doc
 
 
-def _price_by_hand(growth: list[float], margin: list[float], wacc: float, terminal_growth: float) -> float:
-    revenue, ppe, nwc = 1000.0, 400.0, 150.0
-    present = 0.0
-    discount = 1.0
-    ufcf = 0.0
-    for g, m in zip(growth, margin):
-        revenue = revenue * (1 + g)
-        op_income = revenue * m
-        da = ppe * DA_RATE
-        capex = revenue * CAPEX_RATIO
-        nwc_change = revenue * NWC_RATIO - nwc
-        nwc = revenue * NWC_RATIO
-        ppe = ppe + capex - da
-        ufcf = op_income * (1 - TAX_RATE) + da - capex - nwc_change
-        discount = discount * (1 + wacc)
-        present += ufcf / discount
-    terminal = ufcf * (1 + terminal_growth) / (wacc - terminal_growth)
-    return (present + terminal / discount + NET_CASH) / SHARES
+def _four(computed, key, year=2028):
+    return [computed["quarters"][key][f"{year}-{n}Q"] for n in range(1, 5)]
 
 
-def test_balance_sheet_balances_in_every_period():
-    result = check_model(sample_doc())
-    assert result.saveable
-    values = result.computed
-    for period in PERIODS:
-        assert abs(values["bs_balance_check"][period]) < 1e-9
-        assert values["total_assets"][period] == pytest.approx(values["total_liabilities_and_equity"][period], abs=1e-9)
-    assert values["total_assets"]["FY26"] == 708
-    assert values["total_assets"]["FY27E"] == pytest.approx(815.8)
-
-
-def test_cash_flow_ties_to_the_change_in_cash():
-    values = check_model(sample_doc()).computed
-    for before, after in zip(PERIODS[1:], PERIODS[2:]):
-        assert values["cash"][after] - values["cash"][before] == pytest.approx(values["net_cash_change"][after])
-    assert values["net_cash_change"]["FY26"] == 58
-    assert values["cash"]["FY27E"] == pytest.approx(224.8)
-
-
-def test_statements_follow_the_drivers():
-    values = check_model(sample_doc()).computed
-    assert [values["revenue"][p] for p in FORECAST] == pytest.approx([1100, 1188, 1247.4])
-    assert [values["op_income"][p] for p in FORECAST] == pytest.approx([220, 249.48, 274.428])
-    assert [values["ufcf"][p] for p in FORECAST] == pytest.approx([113, 132.756, 153.8136])
-    assert values["ufcf"]["FY26"] is None
-    assert values["revenue_yoy"]["FY25"] is None
-    assert values["revenue_yoy"]["FY26"] == pytest.approx(1 / 9)
-
-
-def test_theoretical_share_price_matches_the_hand_calculation():
-    values = check_model(sample_doc()).computed
-    assert values["pv_ufcf"] == pytest.approx(113 / 1.08 + 132.756 / 1.08 ** 2 + 153.8136 / 1.08 ** 3)
-    assert values["pv_ufcf"] == pytest.approx(340.5486968, abs=1e-6)
-    assert values["total_ufcf"] == pytest.approx(399.5696)
-    assert values["terminal_value"] == pytest.approx(2614.8312)
-    assert values["pv_terminal"] == pytest.approx(2075.7373114, abs=1e-6)
-    assert values["enterprise_value"] == pytest.approx(2416.2860082, abs=1e-6)
-    assert values["net_cash"] == NET_CASH
-    assert values["equity_value"] == pytest.approx(2374.2860082, abs=1e-6)
-    assert values["share_price"] == pytest.approx(237.42860082, abs=1e-7)
-    assert values["share_price"] == pytest.approx(_price_by_hand([0.10, 0.08, 0.05], [0.20, 0.21, 0.22], 0.08, 0.02), rel=1e-12)
-
-
-def test_scenarios_move_the_share_price_as_computed_by_hand():
-    model = check_model(sample_doc()).model
-    prices = {s: evaluate_model(model, scenario_id=s).values["share_price"] for s in ("base", "bull", "bear")}
-    assert prices["bull"] == pytest.approx(_price_by_hand([0.15, 0.12, 0.05], [0.20, 0.21, 0.22], 0.075, 0.02), rel=1e-12)
-    assert prices["bear"] == pytest.approx(_price_by_hand([0.02, 0.0, -0.03], [0.20, 0.21, 0.18], 0.08, 0.02), rel=1e-12)
-    assert prices["bear"] < prices["base"] < prices["bull"]
-    for scenario in ("base", "bull", "bear"):
-        evaluated = evaluate_model(model, scenario_id=scenario)
-        assert evaluated.issues == ()
-        assert all(abs(v) < 1e-9 for v in evaluated.values["bs_balance_check"].values())
-
-
-def test_sensitivity_grid_is_one_evaluation_per_pair_of_scalar_overrides():
+def test_value_expansion_and_null_quarter_takes_precedence_over_annual_value():
     doc = sample_doc()
-    model = check_model(doc).model
-    grid = doc["sensitivity"]
-    for wacc in grid["rowParam"]["values"]:
-        for growth in grid["colParam"]["values"]:
-            evaluated = evaluate_model(model, overrides={"wacc": wacc, "terminal_growth": growth})
-            assert evaluated.issues == ()
-            assert evaluated.values["share_price"] == pytest.approx(
-                _price_by_hand([0.10, 0.08, 0.05], [0.20, 0.21, 0.22], wacc, growth), rel=1e-12)
-
-
-def test_sensitivity_moves_a_scalar_row_that_has_a_formula_and_the_override_wins():
-    doc = sample_doc()
-    wacc = next(row for row in doc["rows"] if row["id"] == "wacc")
-    del wacc["scalarValue"]
-    wacc.update(kind="formula", formula="risk_free + beta * equity_premium")
-    at = doc["rows"].index(wacc)
-    doc["rows"][at:at] = [{"id": row_id, "label": row_id, "sectionId": "dcf", "kind": "input", "unit": "ratio", "isScalar": True,
-                           "scalarValue": value} for row_id, value in (("risk_free", 0.02), ("beta", 1.2), ("equity_premium", 0.05))]
+    doc["rows"] += [
+        row("filled", "123", kind="subtotal", values={"FY28": 400, "2028-1Q": None, "2028-2Q": 0}),
+        row("missing", values={"FY28": 400, "2028-2Q": None}),
+        row("avg", agg="avg", values={"FY28": 10, "2028-1Q": None}),
+        row("end", agg="end", values={"2028-4Q": 17}),
+    ]
     result = check_model(doc)
-    assert result.saveable, [i.message for i in result.issues]
-    assert result.computed["wacc"] == pytest.approx(0.08, rel=1e-12)
-    grid = doc["sensitivity"]
-    assert grid["rowParam"]["rowId"] == "wacc"
-    for given in grid["rowParam"]["values"]:
-        for growth in grid["colParam"]["values"]:
-            evaluated = evaluate_model(result.model, overrides={"wacc": given, "terminal_growth": growth})
-            assert evaluated.issues == ()
-            assert evaluated.values["wacc"] == given
-            assert evaluated.values["share_price"] == pytest.approx(
-                _price_by_hand([0.10, 0.08, 0.05], [0.20, 0.21, 0.22], given, growth), rel=1e-12)
-    assert evaluate_model(result.model, overrides={"beta": 1.4}).values["wacc"] == pytest.approx(0.09, rel=1e-12)
+    assert result.saveable
+    assert _four(result.computed, "filled") == [123, 0, 100, 100]
+    assert _four(result.computed, "missing") == [100, None, 100, 100]
+    assert _four(result.computed, "avg") == [None, 10, 10, 10]
+    annual = result.computed["annuals"]["FY28"]
+    assert annual["filled"] == 323 and annual["end"] == 17
+    assert annual["missing"] is None and annual["avg"] is None
 
 
-def test_slider_that_breaks_the_model_reports_instead_of_raising():
-    model = check_model(sample_doc()).model
-    evaluated = evaluate_model(model, overrides={"wacc": 0.02})
-    assert [(i.code, i.row_id) for i in evaluated.issues] == [("DIV_ZERO", "terminal_value")]
-    assert evaluated.values["share_price"] is None
-    assert evaluated.values["pv_ufcf"] is not None
-    unbalanced = evaluate_model(model, overrides={"cash": {"FY28E": 0}})
-    assert [(i.code, i.row_id, i.period_id) for i in unbalanced.issues] == [
-        ("CHECK_FAILED", "bs_balance_check", "FY28E"), ("CHECK_FAILED", "bs_balance_check", "FY29E")]
+def test_annual_overrides_scale_full_year_and_share_remaining_amount_in_current_year():
+    doc = sample_doc()
+    doc["rows"] += [
+        row("base", values={f"2028-{n}Q": n for n in range(1, 5)}),
+        row("double", "base * 2", allowNull=True),
+        row("zero", values={"FY28": 0, "2028-2Q": -2, "2028-3Q": 2}),
+        row("partial", values={"2028-3Q": 99}),
+    ]
+    model = check_model(doc).model
+    original = deepcopy(model)
+    overrides = {
+        "base": {"FY28": 100, "2028-1Q": 8}, "double": {"FY28": 200},
+        "zero": {"FY28": 40}, "partial": {"FY28": 48}, "cost": {"FY27": 700},
+        "staff": {"FY27": 105}, "price": {"FY27": 3, "2027-4Q": 2},
+    }
+    original_pins = deepcopy(overrides)
+    result = evaluate_model(model, scenario_id="slow", overrides=overrides)
+    assert not result.issues
+    assert original == model and original_pins == overrides
+    assert _four(result.computed, "base") == [8, 20, 30, 40]
+    assert _four(result.computed, "double") == [20, 40, 60, 80]
+    assert _four(result.computed, "zero") == [10] * 4
+    assert _four(result.computed, "partial") == [12] * 4
+    assert _four(result.computed, "cost", 2027) == [160, 180, 180, 180]
+    assert _four(result.computed, "staff", 2027) == [100, 105, 105, 95]
+    assert _four(result.computed, "staff") == [110] * 4
+    assert _four(result.computed, "price", 2027) == [2, 3, 3, 2]
+    assert result.computed["annuals"]["FY27"]["price"] == 2.5
+
+
+def test_actual_year_ignores_annual_pin_and_explicit_quarter_wins():
+    doc = sample_doc()
+    doc["horizon"].update(actualThrough="2027-4Q", currentFy="FY28")
+    result = evaluate_model(check_model(doc).model, overrides={"staff": {"FY27": 0, "2027-3Q": 20}})
+    assert _four(result.computed, "staff", 2027) == [100, 100, 20, 100]
+
+
+def test_annual_formula_order_and_time_references():
+    doc = sample_doc()
+    doc["rows"] += [
+        row("next", "growth * 2", agg="formula", allowNull=True),
+        row("growth", "net_sales / yoy(net_sales) - 1", agg="formula", allowNull=True),
+        row("previous", "prev(net_sales)", agg="formula", allowNull=True),
+        row("lag_one", "lag(net_sales, 1)", agg="formula", allowNull=True),
+        row("lag_four", "lag(net_sales, 4)", agg="formula", allowNull=True),
+        row("fixed", 'val(net_sales, "2027-1Q")', agg="formula"),
+    ]
+    result = check_model(doc, market=MARKET, actuals=ACTUALS)
+    assert result.saveable
+    annual = result.computed["annuals"]
+    assert annual["FY27"]["growth"] is None
+    assert annual["FY27"]["margin"] == 155 / 780
+    assert annual["FY28"]["previous"] == 780
+    assert annual["FY28"]["next"] == 2 * (1200 / 780 - 1)
+    for key in ("lag_one", "lag_four", "fixed"):
+        assert annual["FY28"][key] is None
+    assert _four(result.computed, "lag_one") == [200, 300, 300, 300]
+    assert _four(result.computed, "lag_four") == [180, 200, 200, 200]
+    assert _four(result.computed, "fixed") == [180] * 4
+
+
+def test_midyear_override_deducts_computed_actual_quarters():
+    doc = sample_doc()
+    doc["horizon"]["actualThrough"] = "2027-2Q"
+    doc["rows"].append(row("fees", "net_sales * 0.1"))
+    model = check_model(doc, actuals=ACTUALS).model
+    result = evaluate_model(model, actuals=ACTUALS, overrides={"fees": {"FY27": 100}})
+    assert _four(result.computed, "fees", 2027) == [18, 20, 31, 31]
+    assert result.computed["annuals"]["FY27"]["fees"] == 100
