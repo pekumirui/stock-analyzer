@@ -2582,6 +2582,11 @@ def tool_segments(args: dict[str, Any]) -> str:
     return earnings_tools.tool_segments(args, get_json, parse_code(args.get("code")))
 
 
+def tool_facilities(args: dict[str, Any]) -> str:
+    get_json = _earnings_get()
+    return earnings_tools.tool_facilities(args, get_json, parse_code(args.get("code")))
+
+
 COMPANY_EXCEL_VERSIONS_SHOWN = 5
 
 
@@ -3170,6 +3175,19 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_segments,
+    ),
+    "facilities": (
+        (
+            "1銘柄の最新の有報（訂正を除く）の「主要な設備の状況」と「設備の新設、除却等の計画」を、書類の段落と表のまま返す。"
+            "工場・事業所の所在地・土地の面積・帳簿価額・従業員数と、新設計画の総額・既支払額・着手と完了の年月・増加能力が入る。"
+            "数には直さず、単位は表の見出しと（注）から読む。ZIP が手元に無ければ書類の番号だけ返す。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {"code": {"type": "string"}},
+            "required": ["code"],
+        },
+        tool_facilities,
     ),
     "company_excel": (
         (
@@ -3891,9 +3909,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             "銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
+            "工場・設備と設備投資の計画（有報の表のまま）は facilities。"
             "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"
         ),
-        ("stock_overview", "earnings_detail", "financial_statements", "segments", "share_actions",
+        ("stock_overview", "earnings_detail", "financial_statements", "segments", "facilities", "share_actions",
          "earnings_docs", "corpus_search", "corpus_read", "company_excel"),
     ),
     (
