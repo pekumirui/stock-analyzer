@@ -2500,14 +2500,33 @@ def tool_model_get(args: dict[str, Any]) -> str:
     return text if payload is None else model_tools.get_text(payload, args)
 
 
+def _model_facts(doc: Any) -> Any:
+    from app.fin_model import Facts, read_meta
+    from app.point_in_time import readable_on
+
+    meta = read_meta(doc)
+    if meta is None:
+        return Facts()
+    params = {"statement": "BS", "periods": 1, "as_of": readable_on(meta.as_of_date).isoformat(timespec="seconds")}
+    path = f"/api/stock/{parse_code(meta.code)}/financials"
+    status, text = earnings_tools.app_request(app_http_base(), "GET", path, params, earnings_tools.APP_TIMEOUT)
+    if status == 404:
+        return Facts()
+    if status != 200:
+        raise ValueError(f"直近 BS の日付を調べられない: HTTP {status} {path}\n{text[:500]}")
+    periods = json.loads(text)["periods"]
+    return Facts(latest_bs_date=periods[-1]["period_end"] if periods else None)
+
+
 def tool_model_compute(args: dict[str, Any]) -> str:
     if "doc" in args:
-        return model_tools.compute_text(model_tools.unsaved_payload(args), args)
+        payload = model_tools.unsaved_payload(args)
+        return model_tools.compute_text(payload, args, _model_facts(payload["doc"]))
     if "code" not in args:
         raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す")
     text = call_model_api("GET", parse_code(args.get("code")), params=model_tools.revision_param(args))
     payload = _model_json(text)
-    return text if payload is None else model_tools.compute_text(payload, args)
+    return text if payload is None else model_tools.compute_text(payload, args, _model_facts(payload["doc"]))
 
 
 def tool_model_put(args: dict[str, Any]) -> str:
@@ -3795,7 +3814,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_set_publication,
     ),
     "model_snapshot": (
-        "財務モデルの評価用に as_of 時点で読める直近 BS の主要科目を百万円で返す。決算期末・主書類・科目キーと出所を含む。保存しない。",
+        "財務モデルの評価用に as_of 時点で読める直近 BS の主要科目を百万円で返す。決算期末・主書類・科目キーと出所を含む。保存しない。latestBsDate は文書に写さなくてよい（保存・計算のたびにサーバーが調べる）。",
         {
             "type": "object",
             "properties": {

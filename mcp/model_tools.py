@@ -187,7 +187,7 @@ def _sensitivity_lines(model: Any, scenario: str | None, overrides: dict[str, An
     return lines
 
 
-def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
+def compute_text(payload: dict[str, Any], args: dict[str, Any], facts: Any) -> str:
     from app.fin_model import check_model, evaluate_model, terminal_share
 
     scenario = args.get("scenario")
@@ -195,7 +195,7 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     sensitivity = _flag(args, "sensitivity").get("sensitivity", False)
     if overrides is not None and not isinstance(overrides, dict):
         raise ValueError("引数 overrides は {行 id: 数値 | {期 id: 数値}} のオブジェクトで書く")
-    check = check_model(payload["doc"])
+    check = check_model(payload["doc"], facts)
     where = "保存しない文書" if payload["revision"] is None else f"版 {payload['revision']}"
     if check.model is None:
         lines = [f"{payload['code'] or ''} {where}".strip(), "文書が今のエンジンの検証を通らないので計算できない", "## issues"]

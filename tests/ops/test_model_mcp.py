@@ -16,7 +16,7 @@ import earnings_tools as et
 import log_mcp as m
 import model_tools
 
-from app.fin_model import check_model
+from app.fin_model import Facts, check_model
 from tests.fin_model.sample_model import sample_doc
 
 
@@ -63,7 +63,7 @@ def test_model_put_で保存して_model_get_で読み戻す(_app_over_test_clie
     text, err = _call("model_get", {"code": "2001"})
     assert not err, text
     got = json.loads(text)
-    assert got["doc"] == check_model(_doc("2001")).model.doc
+    assert got["doc"] == check_model(_doc("2001"), Facts()).model.doc
     assert (got["revision"], got["revisions"], got["rows_shown"]) == (1, [1], len(sample_doc()["rows"]))
 
     got = json.loads(_call("model_get", {"code": "2001", "section": "dcf"})[0])
@@ -95,7 +95,7 @@ def test_model_put_の_dry_run_は保存しない():
 
 def test_model_compute_は行と期の表と_scenario_と_overrides_を返す():
     _call("model_put", {"code": "2004", "doc": _doc("2004")})
-    base = check_model(_doc("2004")).computed
+    base = check_model(_doc("2004"), Facts()).computed
     text, err = _call("model_compute", {"code": "2004", "rows": ["revenue", "share_price"]})
     assert not err, text
     lines = text.splitlines()
@@ -188,7 +188,7 @@ def test_model_compute_は_doc_を保存せずに計算し_保存した版と同
     doc = _doc("2008")
     unsaved, err = _call("model_compute", {"doc": doc, "scenario": "bull", "sensitivity": True})
     assert not err, unsaved
-    assert _app_over_test_client == []
+    assert _app_over_test_client == [("GET", "/api/stock/20080/financials")]
     assert unsaved.splitlines()[0].startswith("2008 見本株式会社 保存しない文書 シナリオ bull")
     _call("model_put", {"code": "2008", "doc": doc})
     saved = _call("model_compute", {"code": "2008", "scenario": "bull", "sensitivity": True})[0]
@@ -203,7 +203,7 @@ def test_model_compute_の_doc_が検証を通らなければ表の代わりに_
     assert not err
     assert text.splitlines()[:2] == ["保存しない文書", "文書が今のエンジンの検証を通らないので計算できない"]
     assert "行 rev_growth の notes: 決まっていないキーは書けない。近いキー: note" in text
-    assert _app_over_test_client == []
+    assert _app_over_test_client == [("GET", "/api/stock/20090/financials")]
 
 
 @pytest.mark.parametrize("args", [{}, {"doc": {}, "code": "2010"}, {"doc": {}, "revision": 1}, {"doc": "{}"}])
@@ -228,7 +228,7 @@ def test_model_compute_の感度表は画面と同じく今の上書きの上で
     header = lines[at + 2].split("\t")
     assert header[0] == "wacc \\ terminal_growth"
     assert [float(v) for v in header[1:]] == grid["colParam"]["values"]
-    model = check_model(doc).model
+    model = check_model(doc, Facts()).model
     for i, wacc in enumerate(grid["rowParam"]["values"]):
         cells = lines[at + 3 + i].split("\t")
         assert float(cells[0]) == wacc

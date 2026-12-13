@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from app.fin_model import ModelCheck, check_model
+from app.fin_model import ModelCheck, Facts, check_model
 from tests.fin_model.sample_model import sample_doc, tiny_doc
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def _edited(edit: Callable[[dict[str, Any]], Any]) -> ModelCheck:
     doc = sample_doc()
     edit(doc)
-    return check_model(doc)
+    return check_model(doc, Facts())
 
 
 def _row(doc: dict[str, Any], row_id: str) -> dict[str, Any]:
@@ -40,7 +40,7 @@ def test_package_does_not_load_web_or_database_modules():
 
 
 def test_sample_document_is_saveable_and_comes_back_unchanged():
-    result = check_model(sample_doc())
+    result = check_model(sample_doc(), Facts())
     assert result.issues == ()
     assert result.saveable
     assert result.model.doc == sample_doc()
@@ -49,7 +49,7 @@ def test_sample_document_is_saveable_and_comes_back_unchanged():
 
 @pytest.mark.parametrize("raw", [None, [], "x", 3])
 def test_non_object_document_is_a_schema_error(raw: object):
-    assert _found(check_model(raw)) == {("SCHEMA", None, None, None)}
+    assert _found(check_model(raw, Facts())) == {("SCHEMA", None, None, None)}
 
 
 @pytest.mark.parametrize("edit", [
@@ -200,7 +200,7 @@ def test_parent_chain_that_returns_to_the_row_is_a_schema_error_on_every_row_in_
 
 
 def test_row_id_must_be_unique_and_not_a_function_name():
-    result = check_model(tiny_doc([{"id": "sum", "values": {"F1": 1}}, {"id": "x"}, {"id": "x"}]))
+    result = check_model(tiny_doc([{"id": "sum", "values": {"F1": 1}}, {"id": "x"}, {"id": "x"}]), Facts())
     assert _found(result) == {("SCHEMA", "sum", None, None), ("SCHEMA", "x", None, None)}
 
 
@@ -215,7 +215,7 @@ def test_values_keyed_by_an_unknown_period_are_named():
     ([("A1", "actual"), ("F1", "forecast"), ("F1", "forecast")], "期 id F1 が重複"),
 ])
 def test_periods_run_actual_then_forecast_with_unique_ids(periods: list[tuple[str, str]], part: str):
-    result = check_model(tiny_doc([{"id": "x"}], periods))
+    result = check_model(tiny_doc([{"id": "x"}], periods), Facts())
     assert {code for code, _, _, _ in _found(result)} == {"SCHEMA"}
     assert part in result.issues[0].message
 
@@ -318,7 +318,7 @@ def test_damaged_documents_are_reported_and_never_raise():
     for _ in range(400):
         doc = sample_doc()
         _damage(rng, doc)
-        result = check_model(doc)
+        result = check_model(doc, Facts())
         assert result.saveable or any(issue.level == "error" for issue in result.issues)
         seen |= {issue.code for issue in result.issues}
     assert seen >= {"SCHEMA", "UNKNOWN_ROW", "UNKNOWN_PERIOD", "SYNTAX"}

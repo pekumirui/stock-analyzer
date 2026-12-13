@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from app.fin_model.document import clean_overrides, parse_document, to_json
+from app.fin_model.document import Facts, clean_overrides, parse_document, to_json
 from app.fin_model.evaluate import evaluate
 from app.fin_model.issues import ERROR, Issue
 from app.fin_model.plan import build_plan
@@ -37,11 +37,11 @@ def _has_error(issues: tuple[Issue, ...] | list[Issue]) -> bool:
     return any(issue.level == ERROR for issue in issues)
 
 
-def check_model(raw: object) -> ModelCheck:
+def check_model(raw: object, facts: Facts) -> ModelCheck:
     document, issues = parse_document(raw)
     if document is None:
         return ModelCheck(tuple(issues), None, None)
-    plan, found = build_plan(document)
+    plan, found = build_plan(document, facts)
     issues += found
     if _has_error(issues):
         return ModelCheck(tuple(issues), None, None)

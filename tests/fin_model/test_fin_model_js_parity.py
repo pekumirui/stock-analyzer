@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from app.fin_model import Model, check_model, evaluate_model
+from app.fin_model import Model, Facts, check_model, evaluate_model
 from app.fin_model.evaluate import js_number
 from tests.fin_model.sample_model import PERIODS, sample_doc, tiny_doc
 
@@ -65,8 +65,8 @@ def _differences(ours: dict[str, Any], theirs: dict[str, Any]) -> list[tuple[str
     return out
 
 
-def _model(doc: dict[str, Any]) -> Model:
-    result = check_model(doc)
+def _model(doc: dict[str, Any], facts: Facts = Facts()) -> Model:
+    result = check_model(doc, facts)
     assert result.model is not None, [issue.message for issue in result.issues]
     return result.model
 
@@ -402,3 +402,13 @@ def test_browser_ignores_overrides_that_are_not_finite_numbers():
     base = _python(model, {})
     odd = {"wacc": "0.2", "terminal_growth": None, "revenue": 5, "cash": {"FY27E": "x", "FY99": 1}, "ghost": 1, "constructor": 2}
     assert _node([model], [(0, odd)])["results"][0] == base
+
+
+def test_server_facts_reach_the_browser_through_the_plan_and_warn_the_same():
+    stale = sample_doc()
+    stale["valuation"] = {"date": "2026-06-30", "cashDate": "2026-06-30", "priceRowId": "share_price"}
+    models = [_model(sample_doc(), Facts(latest_bs_date="2026-09-30")), _model(stale, Facts(latest_bs_date="2026-09-30")),
+              _model(stale, Facts())]
+    results = _assert_same(models, [(0, {}), (1, {}), (1, {"share_price": -1}), (2, {})])
+    assert [[issue["code"] for issue in result["issues"]] for result in results] == [
+        ["VALUATION_MISSING"], ["STALE_BS"], ["STALE_BS", "NEGATIVE_PRICE"], []]

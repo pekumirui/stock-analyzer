@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.fin_model import check_model, evaluate_model
+from app.fin_model import Facts, check_model, evaluate_model
 from tests.fin_model.sample_model import FORECAST, PERIODS, sample_doc
 
 TAX_RATE = 0.30
@@ -34,7 +34,7 @@ def _price_by_hand(growth: list[float], margin: list[float], wacc: float, termin
 
 
 def test_balance_sheet_balances_in_every_period():
-    result = check_model(sample_doc())
+    result = check_model(sample_doc(), Facts())
     assert result.saveable
     values = result.computed
     for period in PERIODS:
@@ -45,7 +45,7 @@ def test_balance_sheet_balances_in_every_period():
 
 
 def test_cash_flow_ties_to_the_change_in_cash():
-    values = check_model(sample_doc()).computed
+    values = check_model(sample_doc(), Facts()).computed
     for before, after in zip(PERIODS[1:], PERIODS[2:]):
         assert values["cash"][after] - values["cash"][before] == pytest.approx(values["net_cash_change"][after])
     assert values["net_cash_change"]["FY26"] == 58
@@ -53,7 +53,7 @@ def test_cash_flow_ties_to_the_change_in_cash():
 
 
 def test_statements_follow_the_drivers():
-    values = check_model(sample_doc()).computed
+    values = check_model(sample_doc(), Facts()).computed
     assert [values["revenue"][p] for p in FORECAST] == pytest.approx([1100, 1188, 1247.4])
     assert [values["op_income"][p] for p in FORECAST] == pytest.approx([220, 249.48, 274.428])
     assert [values["ufcf"][p] for p in FORECAST] == pytest.approx([113, 132.756, 153.8136])
@@ -63,7 +63,7 @@ def test_statements_follow_the_drivers():
 
 
 def test_theoretical_share_price_matches_the_hand_calculation():
-    values = check_model(sample_doc()).computed
+    values = check_model(sample_doc(), Facts()).computed
     assert values["pv_ufcf"] == pytest.approx(113 / 1.08 + 132.756 / 1.08 ** 2 + 153.8136 / 1.08 ** 3)
     assert values["pv_ufcf"] == pytest.approx(340.5486968, abs=1e-6)
     assert values["total_ufcf"] == pytest.approx(399.5696)
@@ -77,7 +77,7 @@ def test_theoretical_share_price_matches_the_hand_calculation():
 
 
 def test_scenarios_move_the_share_price_as_computed_by_hand():
-    model = check_model(sample_doc()).model
+    model = check_model(sample_doc(), Facts()).model
     prices = {s: evaluate_model(model, scenario_id=s).values["share_price"] for s in ("base", "bull", "bear")}
     assert prices["bull"] == pytest.approx(_price_by_hand([0.15, 0.12, 0.05], [0.20, 0.21, 0.22], 0.075, 0.02), rel=1e-12)
     assert prices["bear"] == pytest.approx(_price_by_hand([0.02, 0.0, -0.03], [0.20, 0.21, 0.18], 0.08, 0.02), rel=1e-12)
@@ -90,7 +90,7 @@ def test_scenarios_move_the_share_price_as_computed_by_hand():
 
 def test_sensitivity_grid_is_one_evaluation_per_pair_of_scalar_overrides():
     doc = sample_doc()
-    model = check_model(doc).model
+    model = check_model(doc, Facts()).model
     grid = doc["sensitivity"]
     for wacc in grid["rowParam"]["values"]:
         for growth in grid["colParam"]["values"]:
@@ -108,7 +108,7 @@ def test_sensitivity_moves_a_scalar_row_that_has_a_formula_and_the_override_wins
     at = doc["rows"].index(wacc)
     doc["rows"][at:at] = [{"id": row_id, "label": row_id, "sectionId": "dcf", "kind": "input", "unit": "ratio", "isScalar": True,
                            "scalarValue": value} for row_id, value in (("risk_free", 0.02), ("beta", 1.2), ("equity_premium", 0.05))]
-    result = check_model(doc)
+    result = check_model(doc, Facts())
     assert result.saveable, [i.message for i in result.issues]
     assert result.computed["wacc"] == pytest.approx(0.08, rel=1e-12)
     grid = doc["sensitivity"]
@@ -124,7 +124,7 @@ def test_sensitivity_moves_a_scalar_row_that_has_a_formula_and_the_override_wins
 
 
 def test_slider_that_breaks_the_model_reports_instead_of_raising():
-    model = check_model(sample_doc()).model
+    model = check_model(sample_doc(), Facts()).model
     evaluated = evaluate_model(model, overrides={"wacc": 0.02})
     assert [(i.code, i.row_id) for i in evaluated.issues] == [("DIV_ZERO", "terminal_value")]
     assert evaluated.values["share_price"] is None

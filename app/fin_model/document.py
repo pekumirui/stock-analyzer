@@ -5,6 +5,7 @@ import math
 import re
 import types
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
@@ -173,6 +174,18 @@ class Document(_Part):
     charts: list[Chart]
     sensitivity: Sensitivity | None = None
     valuation: Valuation | None = None
+
+
+@dataclass(frozen=True)
+class Facts:
+    latest_bs_date: str | None = None
+
+
+def read_meta(raw: object) -> Meta | None:
+    try:
+        return Meta.model_validate(raw.get("meta") if isinstance(raw, dict) else None)
+    except ValidationError:
+        return None
 
 
 def parse_document(raw: object) -> tuple[Document | None, list[Issue]]:

@@ -405,10 +405,8 @@ function modelEvaluate(doc, plan, overrides){
       }
     }
   }
-  if(doc.valuation){
-    for(const args of plan.dateWarnings) report("warning", ...args);
-    modelValuationWarnings(doc.valuation, values, forecast, report);
-  }
+  for(const args of plan.dateWarnings) report("warning", ...args);
+  if(doc.valuation) modelValuationWarnings(doc.valuation, values, forecast, report);
   return {values, issues};
 }
 
