@@ -188,6 +188,7 @@ company_excel が取ったことのある URL。取り直す間隔を決める�
 | `first_seen_at` | DATETIME（`JstDateTime`） |  |  |  |  | この URL を初めて取った時刻 |
 | `checked_at` | DATETIME（`JstDateTime`） |  |  |  |  | 最後に取って中身を確かめた時刻 |
 | `sha256` | VARCHAR(64) |  |  |  |  | 最後に取った中身 |
+| `link_text` | VARCHAR | 可 |  |  |  | 一覧のページでのリンクの文字。掲載日を読むのに使う |
 
 ### company_excel_versions
 
@@ -206,7 +207,7 @@ company_excel が取ったことのある URL。取り直す間隔を決める�
 | `uploaded_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | HTTP の Last-Modified（JST）。会社は公表前に置くことがあるので見える時刻に使わない |
 | `published` | VARCHAR(19) | 可 |  |  |  | config/market/company_excel.json の published（人が確かめた公表日時）。無ければ NULL |
 | `visible_at` | DATETIME（`JstDateTime`） |  |  |  |  | as_of と比べる時刻。app/market/company_excel.py visible が決める |
-| `visible_rule` | VARCHAR |  |  | `seen` 取り込んだ時刻<br>`file` config の published（人が確かめた公表日。日付だけならその日の 23:59:59）<br>`tanshin` published の前後 14 日にある短信の開示時刻 |  |  |
+| `visible_rule` | VARCHAR |  |  | `seen` 取り込んだ時刻<br>`file` config の published（人が確かめた公表日。日付だけならその日の 23:59:59）<br>`text` 一覧のリンクの文字にある掲載日の 23:59:59（取り込んだ時刻より前のときだけ）<br>`url` URL の置き場の年月（/2026/11/ など）の月末 23:59:59（取り込んだ時刻より前のときだけ） |  |  |
 
 | 索引・一意 | 列 | 一意 |
 |---|---|---|

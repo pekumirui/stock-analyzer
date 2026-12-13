@@ -942,7 +942,8 @@ class FredSeries(Base):
 COMPANY_EXCEL_RULE = {
     "seen": "取り込んだ時刻",
     "file": "config の published（人が確かめた公表日。日付だけならその日の 23:59:59）",
-    "tanshin": "published の前後 14 日にある短信の開示時刻",
+    "text": "一覧のリンクの文字にある掲載日の 23:59:59（取り込んだ時刻より前のときだけ）",
+    "url": "URL の置き場の年月（/2026/11/ など）の月末 23:59:59（取り込んだ時刻より前のときだけ）",
 }
 
 
@@ -973,6 +974,7 @@ class CompanyExcelUrl(Base):
     first_seen_at = Column(JstDateTime, nullable=False, comment="この URL を初めて取った時刻")
     checked_at = Column(JstDateTime, nullable=False, comment="最後に取って中身を確かめた時刻")
     sha256 = Column(String(64), nullable=False, comment="最後に取った中身")
+    link_text = Column(String, comment="一覧のページでのリンクの文字。掲載日を読むのに使う")
 
 
 class FredObservation(Base):

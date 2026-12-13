@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.db import SessionLocal
-from app.market.company_excel import CompanyExcelClient, ingest, load_issuers
+from app.market.company_excel import CompanyExcelClient, code5, ingest, load_issuers, revisit_visible
 from app.share_paths import share_path
 from jobs._r2common import MountDisconnected, check_mount
 
@@ -21,6 +21,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pending", type=int, metavar="DAYS",
                     help="この日数のうちに短信が出た銘柄だけ見る。取ったことのある URL は 20 時間に 1 回だけ取り直す（毎時用）。"
                          "省くと全銘柄を見て、取ったことのある URL は 6 日に 1 回だけ取り直す（週 1 回用）")
+    ap.add_argument("--revisit-visible", action="store_true",
+                    help="取り込んだ時刻を見える時刻にした版に、一覧のリンクの文字と URL の年月から掲載日を当て直す（取り直さない）。"
+                         "--apply が無ければ変わる版を出すだけ")
+    ap.add_argument("--apply", action="store_true", help="--revisit-visible の結果を DB に書く")
     args = ap.parse_args(argv)
 
     dest = share_path("company_excel")
@@ -32,7 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     db = SessionLocal()
     try:
         with CompanyExcelClient() as client:
-            failed = ingest(db, client, load_issuers(), dest, only=args.only, pending_days=args.pending)
+            issuers = [i for i in load_issuers() if not args.only or i.code == code5(args.only)]
+            if args.revisit_visible:
+                failed = revisit_visible(db, client, issuers, apply=args.apply)
+            else:
+                failed = ingest(db, client, issuers, dest, pending_days=args.pending)
     finally:
         db.close()
     return 1 if failed else 0
