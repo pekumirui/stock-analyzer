@@ -119,6 +119,50 @@ def test_briefing_page_returns_text_and_optional_png_image(share: Path) -> None:
     assert is_error
 
 
+def test_briefing_page_の_pages_は複数ページを番号順に_1_度で返す(share: Path) -> None:
+    _seed(share)
+    text, is_error = m.call_tool("briefing_page", {"document_id": "doc-old", "pages": [2, 1, 2]})
+    assert not is_error, text
+    body = json.loads(text)
+    assert (body["document_id"], body["code"], body["title"], body["total_pages"]) == ("doc-old", "68570", "1Q決算説明資料", 2)
+    assert [p["page"] for p in body["pages"]] == [1, 2]
+    assert [p["heading"] for p in body["pages"]] == ["1Q表紙", "受注と為替"]
+    assert "為替" in body["pages"][1]["text"]
+    assert body["pages"][0]["no_text"] is True
+
+    one = json.loads(m.call_tool("briefing_page", {"document_id": "doc-old", "page": 2})[0])
+    assert body["pages"][1] == {k: one[k] for k in body["pages"][1]}
+
+
+def test_briefing_page_の_pages_と_include_image_はページ順にページ名と画像を並べる(share: Path) -> None:
+    _seed(share)
+    blocks, is_error = m.call_tool_content(
+        "briefing_page", {"document_id": "doc-old", "pages": [2, 1], "include_image": True, "dpi": 72})
+    assert not is_error, blocks
+    assert [b["type"] for b in blocks] == ["text", "text", "image", "text", "image"]
+    assert [p["page"] for p in json.loads(blocks[0]["text"])["pages"]] == [1, 2]
+    assert (blocks[1]["text"], blocks[3]["text"]) == ("page 1", "page 2")
+    single = m.call_tool_content("briefing_page", {"document_id": "doc-old", "page": 2, "include_image": True, "dpi": 72})[0]
+    assert blocks[4]["data"] == single[1]["data"]
+    assert blocks[2]["data"] != blocks[4]["data"]
+
+
+@pytest.mark.parametrize(("args", "named"), [
+    ({"pages": [1, 3, 5]}, "ページ 3, 5 が見つからない"),
+    ({"page": 1, "pages": [1]}, "not both"),
+    ({}, "page or pages is required"),
+    ({"pages": []}, "1-20"),
+    ({"pages": list(range(1, 22))}, "1-20"),
+    ({"pages": [0]}, ">= 1"),
+    ({"pages": ["1"]}, ">= 1"),
+])
+def test_briefing_page_の_page_と_pages_の誤りは名指しする(share: Path, args, named) -> None:
+    _seed(share)
+    text, is_error = m.call_tool("briefing_page", {"document_id": "doc-old", **args})
+    assert is_error
+    assert named in text
+
+
 def test_briefing_tools_without_index_say_how_to_build(share: Path) -> None:
     text, is_error = m.call_tool("briefing_search", {"query": "受注"})
     assert is_error and "jobs/market/briefing_index.py" in text

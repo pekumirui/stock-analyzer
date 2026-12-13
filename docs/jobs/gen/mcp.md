@@ -61,7 +61,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `corpus_read` | `mcp/log_mcp.py` | `tool_corpus_read` | `doc_id` |
 | `briefing_search` | `mcp/log_mcp.py` | `tool_briefing_search` | `query` |
 | `briefing_toc` | `mcp/log_mcp.py` | `tool_briefing_toc` |  |
-| `briefing_page` | `mcp/log_mcp.py` | `tool_briefing_page` | `document_id`, `page` |
+| `briefing_page` | `mcp/log_mcp.py` | `tool_briefing_page` | `document_id` |
 | `fx_rate` | `mcp/log_mcp.py` | `tool_fx_rate` | `date` |
 | `fx_rates` | `mcp/log_mcp.py` | `tool_fx_rates` | `from`, `to` |
 | `macro_list` | `mcp/log_mcp.py` | `tool_macro_list` |  |
@@ -451,12 +451,13 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_briefing_page`
 
-決算説明資料の指定ページの本文テキストと原本スライド画像。include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用）。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
+決算説明資料の指定ページの本文テキストと原本スライド画像。pages で複数ページ（{BRIEFING_MAX_PAGES} ページまで、番号順にそろえる）を 1 回で読み、文書の項目を 1 度だけ返す。page か pages のどちらか 1 つを渡す。include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `document_id` | はい | string | briefing_search / briefing_toc の document_id |
-| `page` | はい | integer | ページ番号（1 始まり） |
+| `page` |  | integer | ページ番号（1 始まり）。pages とどちらか 1 つ |
+| `pages` |  | array[integer] | 複数のページ番号（1 始まり、{BRIEFING_MAX_PAGES} 個まで）。page とどちらか 1 つ |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 | `include_image` |  | boolean | true で原本スライドの PNG 画像を併せて返す |
 | `dpi` |  | integer | include_image=true 時の解像度 ({BRIEFING_MIN_DPI}-{BRIEFING_MAX_DPI}、既定 {BRIEFING_DEFAULT_DPI}) |
