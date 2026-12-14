@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import sys
 import traceback
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from app.config import BUYBACK_VALUE_FIXES_PATH
 from app.db import run_sqlite_write, upsert
 from app.edinet.archive import archived, download
 from app.edinet.client import is_not_found, reraise
@@ -73,6 +75,50 @@ _SECRET_QUERY_RE = re.compile(
 
 class OutsideEdinetWindow(Exception):
     pass
+
+
+_FIX_FIELDS = frozenset({"month_shares", "month_amount", "cumulative_shares", "cumulative_amount"})
+
+
+@dataclass(frozen=True)
+class ValueFix:
+    kind: str
+    resolution_date: date
+    field: str
+    recorded: int
+    correct: int
+
+
+def load_value_fixes(path: Path | None = None) -> dict[str, list[ValueFix]]:
+    src = BUYBACK_VALUE_FIXES_PATH if path is None else path
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    out: dict[str, list[ValueFix]] = {}
+    for item in raw.get("fixes") or []:
+        fix = ValueFix(
+            kind=item["kind"], resolution_date=date.fromisoformat(item["resolution_date"]),
+            field=item["field"], recorded=int(item["recorded"]), correct=int(item["correct"]),
+        )
+        if fix.field not in _FIX_FIELDS:
+            raise ValueError(f"buyback value fix field not allowed: {fix.field}")
+        doc_id = str(item["doc_id"]).strip()
+        if any((f.kind, f.resolution_date, f.field) == (fix.kind, fix.resolution_date, fix.field)
+               for f in out.get(doc_id, [])):
+            raise ValueError(f"duplicate buyback value fix: {doc_id} {fix.field}")
+        out.setdefault(doc_id, []).append(fix)
+    return out
+
+
+def _apply_fixes(res: Resolution, fixes: list[ValueFix]) -> None:
+    for fix in fixes:
+        if (fix.kind, fix.resolution_date) != (res.kind, res.resolution_date):
+            continue
+        parsed = getattr(res, fix.field)
+        if parsed != fix.recorded:
+            print(f"WARNING {_LOG} value-fix-mismatch kind={fix.kind} "
+                  f"resolution_date={fix.resolution_date.isoformat()} field={fix.field} "
+                  f"recorded={fix.recorded} parsed={parsed}", flush=True)
+            continue
+        setattr(res, fix.field, fix.correct)
 
 
 def _redact_log(text: str) -> str:
@@ -253,7 +299,8 @@ def _finish_month(res: Resolution) -> None:
             raise ValueError(f"報告月の取得が累計を超えている({unit}): {month} > {cum}")
 
 
-def parse_acquisitions(block: Block, kind: str) -> list[Resolution]:
+def parse_acquisitions(block: Block, kind: str,
+                       fixes: list[ValueFix] = ()) -> list[Resolution]:
     out: list[Resolution] = []
     cur: Resolution | None = None
     for row in block.rows():
@@ -295,6 +342,7 @@ def parse_acquisitions(block: Block, kind: str) -> list[Resolution]:
                 cur._month_details = True
                 cur._month_parts.append((extra[0], extra[1]))
     for r in out:
+        _apply_fixes(r, fixes)
         _finish_month(r)
     return out
 
@@ -381,7 +429,7 @@ def _check_honbun_resolution(r: Resolution) -> None:
                 raise ValueError(f"進捗率が累計÷枠と合わない({unit}): {prog} vs {expected}")
 
 
-def parse_acquisitions_honbun(html: str) -> list[Resolution]:
+def parse_acquisitions_honbun(html: str, fixes: list[ValueFix] = ()) -> list[Resolution]:
     section = _acq_section(html)
     if section is None:
         raise ValueError("取得状況の章が無い")
@@ -396,7 +444,7 @@ def parse_acquisitions_honbun(html: str) -> list[Resolution]:
         if kind is None:
             raise ValueError("取得状況の表に株主総会/取締役会の見出しが無い")
         _check_acq_units(v)
-        out += parse_acquisitions(Block(items=[("T", v)]), kind)
+        out += parse_acquisitions(Block(items=[("T", v)]), kind, fixes)
     if not out:
         if "該当事項はありません" in squash(section):
             return []
@@ -460,7 +508,8 @@ def _allow_missing_acq(inst: Instance, honbun: str | list[str] | None,
 
 def parse_buyback(inst: Instance, honbun: str | list[str] | None = None,
                   *, amendment: bool = False,
-                  texts: str | list[str] | None = None) -> ParsedBuyback:
+                  texts: str | list[str] | None = None,
+                  fixes: list[ValueFix] = ()) -> ParsedBuyback:
     out = ParsedBuyback()
     period = jp_dates(inst.value("ReportingPeriodCoverPage"))
     if len(period) >= 2:
@@ -473,12 +522,12 @@ def parse_buyback(inst: Instance, honbun: str | list[str] | None = None,
         if block is None:
             continue
         seen = True
-        out.resolutions += parse_acquisitions(block, kind)
+        out.resolutions += parse_acquisitions(block, kind, fixes)
     if not seen:
         html = _pick_acq_honbun(honbun)
         detect = texts if texts is not None else honbun
         if html is not None and _acq_section(html) is not None:
-            out.resolutions += parse_acquisitions_honbun(html)
+            out.resolutions += parse_acquisitions_honbun(html, fixes)
         elif _allow_missing_acq(inst, detect, amendment=amendment):
             out.acq_omitted = True
         elif html is None:
@@ -677,7 +726,8 @@ def mark_outside_window(db: Session, *, today: date | None = None) -> int:
 
 
 def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
-                    lookup: CodeLookup, *, today: date | None = None) -> str:
+                    lookup: CodeLookup, *, today: date | None = None,
+                    fixes: dict[str, list[ValueFix]] | None = None) -> str:
     from app.edinet_wrapper import DocumentFileType
 
     expired = doc.file_date < keep_after(today)
@@ -698,7 +748,8 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
         inst = read_instance(got.content, doc.doc_id)
         honbun = honbun_html(got.content, doc.doc_id)
         rep = parse_buyback(inst, honbun, amendment=doc.doc_type_code == AMENDMENT,
-                            texts=public_html(got.content, doc.doc_id))
+                            texts=public_html(got.content, doc.doc_id),
+                            fixes=(load_value_fixes() if fixes is None else fixes).get(doc.doc_id, ()))
         fill_ratio_cumulative(db, doc, rep)
         row = report_row(doc, rep, lookup, fetched_at)
         res = resolution_rows(doc.doc_id, rep)
@@ -748,12 +799,13 @@ def refresh_versions(db: Session) -> int:
 
 
 def run(db: Session, client: EdinetClient, docs: list[EdinetDocument],
-        *, today: date | None = None) -> dict:
+        *, today: date | None = None, fixes: dict[str, list[ValueFix]] | None = None) -> dict:
     out = {"parsed": 0, "meta": 0, "failed": 0, "missing": 0, "errors": 0}
     lookup = CodeLookup.load(db)
+    table = load_value_fixes() if fixes is None else fixes
     ids: dict[str, list[str]] = {"missing": [], "failed": [], "error": []}
     for doc in sorted(docs, key=lambda d: d.file_date):
-        st = ingest_document(db, client, doc, lookup, today=today)
+        st = ingest_document(db, client, doc, lookup, today=today, fixes=table)
         out[st if st in out else "errors"] += 1
         if st in ids:
             ids[st].append(doc.doc_id)

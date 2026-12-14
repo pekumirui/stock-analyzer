@@ -10,9 +10,11 @@ from sqlalchemy import delete, select
 
 from app.db import SessionLocal, init_db
 from app.edinet.buybacks import (
+    ValueFix,
     _format_parse_error,
     exit_status,
     keep_after,
+    load_value_fixes,
     log_parse_error,
     mark_outside_window,
     parse_buyback,
@@ -1283,3 +1285,90 @@ def test_parse_error_redacts_secrets() -> None:
     assert "failed doc_id=" not in text
     assert "parse-error doc_id=S100FAKE" in logged
     assert any("test_parse_error_redacts_secrets" in line for line in lines)
+
+
+def _board_s100znm9(cum_s="1,834,000") -> str:
+    return para("（２）【取締役会決議による取得の状況】") + table(
+        ["2026年11月30日現在"],
+        ["区分", "株式数(株)", "価額の総額(円)"],
+        ["取締役会(2026年10月29日)での決議状況 (取得期間2026年11月２日～2027年３月31日)",
+         "", "12,000,000", "50,000,000,000"],
+        ["報告月における取得自己株式(取得日)", "11月２日", "96,100", "640,843,100"],
+        ["", "11月30日", "1,738,700", "11,533,188,900"],
+        ["計", "―", "1,834,800", "12,174,032,000"],
+        ["報告月末現在の累計取得自己株式", "", cum_s, "12,174,032,000"],
+        ["自己株式取得の進捗状況(％)", "", "15.29", "24.35"],
+    )
+
+
+_S100ZNM9_FIX = ValueFix(kind="board", resolution_date=date(2026, 10, 29), field="cumulative_shares",
+                         recorded=1834000, correct=1834800)
+
+
+def test_value_fix_corrects_recorded_cumulative() -> None:
+    inst = read_instance(_report(_board_s100znm9()))
+    try:
+        parse_buyback(inst)
+    except ValueError as exc:
+        assert "報告月の取得が累計を超えている(株): 1834800 > 1834000" in str(exc), exc
+    else:
+        raise AssertionError("expected ValueError without the fix")
+    r = parse_buyback(inst, fixes=[_S100ZNM9_FIX]).resolutions[0]
+    assert (r.month_shares, r.cumulative_shares, r.cumulative_amount) == (1834800, 1834800, 12174032000)
+
+
+def test_value_fix_mismatch_keeps_error() -> None:
+    inst = read_instance(_report(_board_s100znm9(cum_s="1,830,000")))
+    buf = StringIO()
+    with contextlib.redirect_stdout(buf):
+        try:
+            parse_buyback(inst, fixes=[_S100ZNM9_FIX])
+        except ValueError as exc:
+            assert "1834800 > 1830000" in str(exc), exc
+        else:
+            raise AssertionError("expected ValueError on mismatch")
+    assert "WARNING edinet buyback value-fix-mismatch" in buf.getvalue()
+
+
+def test_value_fix_other_resolution_untouched() -> None:
+    other = ValueFix(kind="board", resolution_date=date(2026, 10, 30), field="cumulative_shares",
+                     recorded=1834000, correct=1834800)
+    try:
+        parse_buyback(read_instance(_report(_board_s100znm9())), fixes=[other])
+    except ValueError:
+        return
+    raise AssertionError("expected ValueError: fix for another resolution must not apply")
+
+
+def test_value_fixes_config_loads() -> None:
+    table = load_value_fixes()
+    assert table["S100ZNM9"] == [_S100ZNM9_FIX]
+
+
+def test_value_fixes_reject_bad_field(tmp_path: Path) -> None:
+    src = tmp_path / "fixes.json"
+    src.write_text('{"fixes":[{"doc_id":"S1","kind":"board","resolution_date":"2026-01-01",'
+                   '"field":"limit_shares","recorded":1,"correct":2}]}', encoding="utf-8")
+    try:
+        load_value_fixes(src)
+    except ValueError as exc:
+        assert "not allowed" in str(exc)
+        return
+    raise AssertionError("expected ValueError")
+
+
+def test_run_applies_value_fix() -> None:
+    init_db()
+    db = SessionLocal()
+    try:
+        _reset(db)
+        db.add(_doc(1, "S100ZNM9"))
+        db.commit()
+        client = _ErrClient({"S100ZNM9": _report(_board_s100znm9())})
+        st, _ = _run(db, client, pending_documents(db, today=TODAY), today=TODAY)
+        assert (st["parsed"], st["failed"], exit_status(st)) == (1, 0, 0), st
+        res = db.scalars(select(EdinetBuybackResolution).where(
+            EdinetBuybackResolution.doc_id == "S100ZNM9")).one()
+        assert (res.month_shares, res.cumulative_shares) == (1834800, 1834800)
+    finally:
+        db.close()
