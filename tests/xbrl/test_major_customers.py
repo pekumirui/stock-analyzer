@@ -132,6 +132,19 @@ def test_segment_notes_fallback_reads_the_current_year_and_stops_at_the_next_not
     assert _rows(got) == [("ソニー㈱", None, 2_000 * MILLION)]
 
 
+def test_ifrs_notes_with_the_heading_and_unit_in_a_caption_table():
+    receivables = table(["主要顧客に対する売掛金", "（単位：百万円）"]) + table(
+        ["", "当連結会計年度 （2026年３月31日）", "前連結会計年度 （2025年３月31日）"], ["アルフレッサ株式会社", "30,979", "29,866"],
+    ) + para("５．金融商品")
+    customers = table(["主要顧客に関する情報", "（単位：百万円）"]) + table(
+        ["", "当連結会計年度 （自 2025年４月１日 至 2026年３月31日）", "前連結会計年度 （自 2024年４月１日 至 2025年３月31日）"],
+        ["エフ・ホフマン・ラ・ロシュ・ リミテッド", "482,737", "450,217"], ["厚生労働省", "203,655", "77,449"],
+    ) + para("３．収益")
+    got = _read(receivables + customers, 1_259_946 * MILLION, element=IFRS_NOTES)
+    assert (got.status, got.unit_yen, got.unit_guessed) == ("parsed", MILLION, False)
+    assert _rows(got) == [("エフ・ホフマン・ラ・ロシュ・ リミテッド", None, 482_737 * MILLION), ("厚生労働省", None, 203_655 * MILLION)]
+
+
 def test_no_customer_over_ten_percent_is_none_with_the_sentence():
     got = _read(para("３．主要な顧客ごとの情報", "該当事項はありません。"), 100)
     assert (got.status, got.reason, got.rows) == ("none", "該当事項はありません。", ())

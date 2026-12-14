@@ -15,6 +15,7 @@ from app.xbrl.geo_regions import (
     COPY,
     SALES_PRIORITY,
     UNIT_YEN,
+    Table,
     _context_meta,
     _inner_html,
     _ixbrl_blocks,
@@ -33,7 +34,7 @@ _ELEMENT = re.compile(r"^(?:InformationForEachOfMainCustomers|InformationAboutMa
 _NOTES = re.compile(
     r"^Notes(?:SegmentInformation\w*|ToConsolidatedFinancialStatements)IFRSTextBlock$|^NotesSegmentInformationEtc\w*TextBlock$"
 )
-_HEADING = re.compile(r"主要な顧客|主要顧客")
+_HEADING = re.compile(r"主要な?顧客(?:ごと|に関する|の)(?:の)?情報")
 _SECTION_END = re.compile(
     r"^[(（]?[0-9０-９]+[)）.．]|^[0-9０-９]{1,2}[\s　]+\S|^【|報告セグメントごと|のれん|減損|関連当事者"
 )
@@ -238,6 +239,27 @@ def _headless(grid: list[list[str]], unit: str | None, out: _Rows) -> None:
                 out.rows.append((name, numbers[0][0], None, numbers[0][1] or unit))
 
 
+def _captions(grid: list[list[str]]) -> tuple[list[str | None], list[list[str]]]:
+    units: list[str | None] = []
+    out = []
+    for row in grid:
+        if any(_amount(c)[0] is not None for c in row):
+            out.append(row)
+            continue
+        unit_cells = [c for c in row if c and not c.startswith(COPY) and _unit_only([c])]
+        units += [find_unit(c) for c in unit_cells]
+        rest = [c for c in row if c and not c.startswith(COPY) and c not in unit_cells]
+        if rest and not all(_HEADING.search(c) for c in rest):
+            out.append(row)
+    return units, out
+
+
+def _heading(item: str | Table) -> bool:
+    if isinstance(item, str):
+        return len(item) <= 60 and bool(_HEADING.search(item))
+    return bool(item.grid) and any(len(c) <= 60 and _HEADING.search(c) for c in item.grid[0])
+
+
 def _read_items(items: list) -> _Rows:
     out = _Rows()
     text_unit: str | None = None
@@ -254,8 +276,7 @@ def _read_items(items: list) -> _Rows:
         if section == "prior":
             continue
         grid = [row for row in item.grid if row]
-        units = [find_unit(next(c for c in row if c and not c.startswith(COPY))) for row in grid if _unit_only(row)]
-        grid = [row for row in grid if not _unit_only(row)]
+        units, grid = _captions(grid)
         unit = next((u for u in units if u), None) or text_unit
         if not grid:
             text_unit = unit
@@ -358,11 +379,9 @@ def _section(items: list) -> list | None:
     section: str | None = None
     start = None
     for i, it in enumerate(items):
-        if not isinstance(it, str):
-            continue
-        if len(it) <= 40 or _SECTION_HEADING.search(_norm(it)[:60]):
+        if isinstance(it, str) and (len(it) <= 40 or _SECTION_HEADING.search(_norm(it)[:60])):
             section = _period(it) or section
-        if len(it) <= 60 and _HEADING.search(it) and section != "prior":
+        if _heading(it) and section != "prior":
             start = i
             break
     if start is None:
