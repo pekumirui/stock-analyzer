@@ -27,7 +27,7 @@ let modelFlashTimer = 0;
 
 function modelFreshState(){
   return {
-    code: "", view: "summary", summaryMode: "q", modelKey: null, revision: null,
+    code: "", view: "summary", modelKey: null, revision: null,
     res: null, req: null, summary: null, sumReq: null, list: null,
     scenario: "", edits: {}, folded: new Set(), openBasis: new Set(),
     treeRoot: "", showOlder: false, expandedFys: new Set(), issuesOpen: false,
@@ -436,39 +436,19 @@ function modelNavHtml(summary, res, st){
   return `<div class="fin-tabs fm-nav-tabs">${tabs.join("")}</div>`;
 }
 
+function modelQParts(qId){
+  const m = /^(\d{4})-([1-4])Q$/.exec(String(qId || ""));
+  if(!m) return {fy: String(qId || ""), q: "", cls: ""};
+  return {fy: `FY${m[1].slice(2)}`, q: `${m[2]}Q`, cls: `qb-${m[2]}Q`};
+}
+
 function modelHasNextQuarter(summary){
   const models = (summary && summary.models) || [];
   return !!(summary && summary.nextQuarterId && models.some(m => m.nextQuarter));
 }
 
-function modelSummaryMode(summary, st){
-  if(!modelHasNextQuarter(summary)) return "fy";
-  return st && st.summaryMode === "fy" ? "fy" : "q";
-}
-
-function modelSummaryBarHtml(summary, st){
-  const mk = summary.market || {};
-  const hasNextQ = modelHasNextQuarter(summary);
-  const mode = modelSummaryMode(summary, st);
-  const fyLbl = summary.currentFy ? modelFyLabel(summary.currentFy, true) : "今期";
-  const periodLbl = mode === "q" ? modelQuarterLabel(summary.nextQuarterId, false) : fyLbl;
-  const priceStr = mk.price != null ? `${modelFmt(mk.price, "jpy")}円` : "–";
-  const mcapStr = mk.marketCapM != null ? `${modelFmt(mk.marketCapM, "jpy_m")}百万` : "–";
-  const ncStr = mk.netCashM != null
-    ? `${mk.netCashM > 0 ? "+" : ""}${modelFmt(mk.netCashM, "jpy_m")}百万`
-    : "–";
-  const modeTabs = hasNextQ
-    ? `<div class="fin-tabs fm-sum-mode" role="group" aria-label="サマリー表示切替">`
-      + `<button type="button" class="ftab${mode === "q" ? " on" : ""}" data-sum-mode="q">直近Q</button>`
-      + `<button type="button" class="ftab${mode === "fy" ? " on" : ""}" data-sum-mode="fy">通期</button>`
-      + `</div>`
-    : "";
-  return modeTabs
-    + `<span class="fm-meta-item"><b>対象期</b> ${modelEsc(periodLbl)}</span>`
-    + `<span class="fm-meta-item"><b>株価</b> ${priceStr}</span>`
-    + `<span class="fm-meta-item"><b>時価総額</b> ${mcapStr}</span>`
-    + `<span class="fm-meta-item"><b>NC</b> ${ncStr}</span>`
-    + `<span class="fm-meta-item sub">金額:百万円（モデル名クリックで詳細へ）</span>`;
+function modelSummaryBarHtml(){
+  return `<span class="fm-sum-unit sub">金額:百万円</span>`;
 }
 
 function modelSummaryRateHtml(val, sales){
@@ -476,16 +456,16 @@ function modelSummaryRateHtml(val, sales){
   return `<span class="fm-rate">${modelEsc(modelFmt(val / sales, "pct"))}</span>`;
 }
 
-function modelSummaryHtml(summary, st){
+function modelSummaryHtml(summary){
   const qs = (summary.actualQuarters || []).slice(-4);
   const models = summary.models || [];
   const g = summary.guidance || null;
   const curFy = summary.currentFy;
-  const fyLbl = curFy ? modelFyLabel(curFy, true) : "今期";
+  const fyBase = curFy ? String(curFy).replace(/E$/, "") : "今期";
   const nextQId = summary.nextQuarterId || null;
   const nextQAct = summary.nextQuarterActual || null;
-  const mode = modelSummaryMode(summary, st);
-  const nextQLbl = nextQId ? modelQuarterLabel(nextQId, false) : "";
+  const hasNextQ = modelHasNextQuarter(summary);
+  const nqp = nextQId ? modelQParts(nextQId) : null;
 
   const modelHeadBtn = (m, cls, colAttr) => {
     const lbl = modelSeriesShortLabel(m.model_key, m.author_ai);
@@ -502,32 +482,37 @@ function modelSummaryHtml(summary, st){
     return `<td class="${cls}"${extraAttrs || ""}>${modelEsc(modelFmt(v, unit))}${rate}${postHtml || ""}</td>`;
   };
 
-  let grpRow = `<tr><th class="l" rowspan="2">項目</th>`;
+  let grpRow = `<tr><th class="l" rowspan="2">科目（3ヶ月）</th>`;
   let subRow = `<tr>`;
-  if(mode === "q"){
-    if(qs.length){
-      grpRow += `<th class="fm-sum-grp" colspan="${qs.length}">直近実績（3か月）</th>`;
-      for(const q of qs){
-        subRow += `<th data-col="${modelEsc(q.id)}"><span class="fm-th-lbl">${modelEsc(modelQuarterLabel(q.id, true))}</span><span class="g"><span class="qb fm-b-act">実績</span></span></th>`;
-      }
+  if(qs.length){
+    grpRow += `<th class="fm-sum-grp" colspan="${qs.length}">実績</th>`;
+    for(const q of qs){
+      const qp = modelQParts(q.id);
+      const badge = qp.q ? `<span class="g"><span class="qb ${qp.cls}">${qp.q}</span></span>` : "";
+      subRow += `<th data-col="${modelEsc(q.id)}">${modelEsc(qp.fy)}${badge}</th>`;
     }
-    const badge = nextQAct
+  }
+  if(hasNextQ){
+    const qChip = nqp && nqp.q ? `<span class="qb ${nqp.cls}">${nqp.q}</span>` : "";
+    const statusChip = nextQAct
       ? `<span class="qb fm-b-new">実績着地</span>`
-      : `<span class="qb fm-b-fc">直近予想</span>`;
-    grpRow += `<th class="fm-sum-grp fm-fc fs-edge${nextQAct ? " fm-post-col" : ""}" colspan="${models.length}">${modelEsc(nextQLbl)} ${badge}</th>`;
+      : `<span class="qb fm-b-fc">予想</span>`;
+    grpRow += `<th class="fm-sum-grp fm-fc fs-edge${nextQAct ? " fm-post-col" : ""}" colspan="${models.length}">${modelEsc(nqp ? nqp.fy : "")} ${qChip} ${statusChip}</th>`;
     models.forEach((m, idx) => {
       const cls = ["fm-fc", idx === 0 ? "fs-edge" : "", nextQAct ? "fm-post-col" : ""].filter(Boolean).join(" ");
       subRow += modelHeadBtn(m, cls, `next:${m.model_key}`);
     });
-  } else {
-    grpRow += `<th class="fm-sum-grp fm-fy-col fm-fy-sep" colspan="${models.length}">${modelEsc(fyLbl)} 通期予想</th>`;
-    if(g){
-      grpRow += `<th class="fm-g-col fm-fy-sep" rowspan="2" data-col="__guidance__"><span class="fm-th-lbl">会社計画</span><span class="g"><span class="qb fm-b-plan">${g.ranges && Object.keys(g.ranges).length ? "レンジ有" : modelEsc(fyLbl)}</span></span></th>`;
-    }
-    models.forEach((m, idx) => {
-      const cls = ["fm-fy-col", idx === 0 ? "fm-fy-sep" : ""].filter(Boolean).join(" ");
-      subRow += modelHeadBtn(m, cls, `fy:${m.model_key}`);
-    });
+  }
+  grpRow += `<th class="fm-sum-grp fm-fy-col fm-fy-sep" colspan="${models.length}">${modelEsc(fyBase)} <span class="qb qb-fy">通期</span></th>`;
+  models.forEach((m, idx) => {
+    const cls = ["fm-fy-col", idx === 0 ? "fm-fy-sep" : ""].filter(Boolean).join(" ");
+    subRow += modelHeadBtn(m, cls, `fy:${m.model_key}`);
+  });
+  if(g){
+    const gChip = g.ranges && Object.keys(g.ranges).length
+      ? `<span class="qb fm-b-plan">レンジ有</span>`
+      : `<span class="qb qb-fy">通期</span>`;
+    grpRow += `<th class="fm-g-col fm-fy-sep" rowspan="2" data-col="__guidance__">会社計画<span class="g">${gChip}</span></th>`;
   }
   grpRow += `</tr>`;
   subRow += `</tr>`;
@@ -540,11 +525,11 @@ function modelSummaryHtml(summary, st){
     const trCls = ["fm-anchor", meta.main ? "fm-anchor-main" : ""].filter(Boolean).join(" ");
     body += `<tr class="${trCls}" data-row="${modelEsc(id)}"><td class="l"><span class="fs-lbl">${modelEsc(meta.label)}${uTag}</span></td>`;
 
-    if(mode === "q"){
-      for(const q of qs){
-        const v = (q.values || {})[id] ?? null;
-        body += valCell(v, (q.values || {}).net_sales ?? null, meta.unit, hasMargin, "");
-      }
+    for(const q of qs){
+      const v = (q.values || {})[id] ?? null;
+      body += valCell(v, (q.values || {}).net_sales ?? null, meta.unit, hasMargin, "");
+    }
+    if(hasNextQ){
       const actVal = nextQAct ? nextQAct[id] ?? null : null;
       models.forEach((m, idx) => {
         const nq = m.nextQuarter || {};
@@ -561,38 +546,42 @@ function modelSummaryHtml(summary, st){
         }
         body += valCell(v, nq.net_sales ?? null, meta.unit, hasMargin, extraCls, tipAttr, postHtml);
       });
-    } else {
-      models.forEach((m, idx) => {
-        const ann = m.annual || {};
-        const extraCls = ["fm-fy-col", idx === 0 ? "fm-fy-sep" : ""].filter(Boolean).join(" ");
-        body += valCell(ann[id] ?? null, ann.net_sales ?? null, meta.unit, hasMargin, extraCls);
-      });
-      if(g){
-        const rng = g.ranges && g.ranges[id];
-        const tip = rng ? `レンジ: ${modelFmt(rng[0], meta.unit)}〜${modelFmt(rng[1], meta.unit)}` : "";
-        const rngSub = rng ? `<span class="fm-sub">${modelFmt(rng[0], meta.unit)}〜${modelFmt(rng[1], meta.unit)}</span>` : "";
-        body += valCell(g[id] ?? null, g.net_sales ?? null, meta.unit, hasMargin, "fm-g-col fm-fy-sep", tip ? ` title="${modelEsc(tip)}"` : "", rngSub);
-      }
+    }
+    models.forEach((m, idx) => {
+      const ann = m.annual || {};
+      const extraCls = ["fm-fy-col", idx === 0 ? "fm-fy-sep" : ""].filter(Boolean).join(" ");
+      body += valCell(ann[id] ?? null, ann.net_sales ?? null, meta.unit, hasMargin, extraCls);
+    });
+    if(g){
+      const rng = g.ranges && g.ranges[id];
+      const tip = rng ? `レンジ: ${modelFmt(rng[0], meta.unit)}〜${modelFmt(rng[1], meta.unit)}` : "";
+      const rngSub = rng ? `<span class="fm-sub">${modelFmt(rng[0], meta.unit)}〜${modelFmt(rng[1], meta.unit)}</span>` : "";
+      body += valCell(g[id] ?? null, g.net_sales ?? null, meta.unit, hasMargin, "fm-g-col fm-fy-sep", tip ? ` title="${modelEsc(tip)}"` : "", rngSub);
     }
     body += `</tr>`;
   }
 
-  if(mode === "fy"){
-    const valRows = [
-      {id: "__per__", label: "PER", key: "per"},
-      {id: "__evebit__", label: "EV/営業利益", key: "evEbit"},
-    ];
-    valRows.forEach((vr, rIdx) => {
-      body += `<tr class="fm-sum-val${rIdx === 0 ? " fm-sum-val-top" : ""}" data-row="${vr.id}"><td class="l"><span class="fs-lbl">${vr.label}</span></td>`;
+  const valRows = [
+    {id: "__per__", label: "PER", key: "per"},
+    {id: "__evebit__", label: "EV/営業利益", key: "evEbit"},
+  ];
+  valRows.forEach((vr, rIdx) => {
+    body += `<tr class="fm-sum-val${rIdx === 0 ? " fm-sum-val-top" : ""}" data-row="${vr.id}"><td class="l"><span class="fs-lbl">${vr.label}</span></td>`;
+    for(const q of qs) body += `<td class="num sub">–</td>`;
+    if(hasNextQ){
       models.forEach((m, idx) => {
-        const v = (m.valuation || {})[vr.key];
-        const cls = ["num", "fm-fy-col", idx === 0 ? "fm-fy-sep" : ""].filter(Boolean).join(" ");
-        body += `<td class="${cls}">${modelEsc(modelFmtMult(v))}</td>`;
+        const cls = ["num", "sub", "fm-fc", idx === 0 ? "fs-edge" : "", nextQAct ? "fm-post-col" : ""].filter(Boolean).join(" ");
+        body += `<td class="${cls}">–</td>`;
       });
-      if(g) body += `<td class="num fm-g-col fm-fy-sep sub">–</td>`;
-      body += `</tr>`;
+    }
+    models.forEach((m, idx) => {
+      const v = (m.valuation || {})[vr.key];
+      const cls = ["num", "fm-fy-col", idx === 0 ? "fm-fy-sep" : ""].filter(Boolean).join(" ");
+      body += `<td class="${cls}">${modelEsc(modelFmtMult(v))}</td>`;
     });
-  }
+    if(g) body += `<td class="num fm-g-col fm-fy-sep sub">–</td>`;
+    body += `</tr>`;
+  });
 
   return `<thead>${grpRow}${subRow}</thead><tbody>${body}</tbody>`;
 }
@@ -1388,11 +1377,6 @@ function modelAct(t){
       renderStockModelTab();
       return false;
     }
-  }
-  if((el = hit("[data-sum-mode]"))){
-    st.summaryMode = el.dataset.sumMode === "fy" ? "fy" : "q";
-    modelRenderSummary();
-    return false;
   }
   if((el = hit("[data-open-model]"))){
     const key = el.dataset.openModel;
