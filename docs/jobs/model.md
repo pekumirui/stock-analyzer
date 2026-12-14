@@ -23,6 +23,11 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 - `PATCH` は最新の版に `delete_rows` → `rows` → `set` の順に当ててから、丸ごと検証する。`revision` を渡すと、最新と違うとき `409 VERSION_MISMATCH`（`error.revision` が最新）。渡さなくても、読んでから書くまでに別の保存が入れば同じ 409 になる
 - `dry_run: true` は検証と計算だけで、書かない
 
+## 実績の区分
+
+- `consolidation: "consolidated"`（既定）の実績四半期は、業績詳細と同じく連結・個別で履歴を絞らずに作る。連結を始める前の個別の期も並び、期ごとの `consolidated`（true / false）で区分を示す。区分が変わった期の単独値は、前の期の累計を別の区分で引いた差になる
+- `"non_consolidated"` は個別の決算だけを使う。BS はどちらも指定した区分で取る
+
 ## 書ける経路
 
 - `PUT` と `PATCH` は同じホストの MCP プロセスからだけ受ける。プロキシを通った要求（`X-Forwarded-For` か `X-Real-IP` がある）は `403 FORBIDDEN`。月次の書き込みと同じ `forbid_proxied_write`

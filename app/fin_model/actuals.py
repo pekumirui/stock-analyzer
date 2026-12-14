@@ -87,7 +87,9 @@ def _history(db: Session, code5: str, as_of: datetime | None) -> list:
 
 
 def _basis_history(hist: list, consolidated: bool) -> list:
-    return [s for s in hist if not is_actual(s) or is_consolidated(s) == consolidated]
+    if consolidated:
+        return hist
+    return [s for s in hist if not is_actual(s) or not is_consolidated(s)]
 
 
 def _latest_actual(hist: list):
@@ -101,12 +103,12 @@ def _single_quarter(hist: list, s, tol: int) -> dict[str, float | None] | None:
         return None
     span = single_span(hist, s, tol)
     if span is None or not SINGLE_QUARTER_DAYS[0] <= (span[1] - span[0]).days <= SINGLE_QUARTER_DAYS[1]:
-        return dict.fromkeys(ANCHORS)
+        return {**dict.fromkeys(ANCHORS), "consolidated": is_consolidated(s)}
     out = {anchor: single.get(k) if k == "eps" else _m(single.get(k)) for k, anchor in ANCHOR_OF_STATEMENT_COLUMN.items()}
     gp, op = out["gross_profit"], out["operating_income"]
     by_difference = accounting_standard(s) in STANDARDS_WHERE_SGA_IS_GROSS_MINUS_OPERATING
     out["sga"] = gp - op if by_difference and gp is not None and op is not None else None
-    return {anchor: out[anchor] for anchor in ANCHORS}
+    return {**{anchor: out[anchor] for anchor in ANCHORS}, "consolidated": is_consolidated(s)}
 
 
 def _quarters(hist: list, stmt, tol: int) -> dict[str, dict[str, float | None]]:
@@ -159,7 +161,7 @@ def post_save_quarters(quarters: dict[str, dict[str, Any]], actual_through: str 
     except ValueError:
         return []
     return [q for q, values in quarters.items()
-            if parse_quarter_id(q) > through and any(v is not None for v in values.values())]
+            if parse_quarter_id(q) > through and any(values.get(k) is not None for k in ANCHORS)]
 
 
 def build_actuals(db: Session, code5: str, *, consolidation: str | None = CONSOLIDATED,
