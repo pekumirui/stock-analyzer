@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 GUIDE = Path(__file__).resolve().parents[2] / "app" / "fin_model" / "guide.md"
+V2_DOC = Path(__file__).with_name("v2_doc.json")
 MARKET = {"price": 450, "netShares": 2_000_000, "marketCapM": 900, "netCashM": 100}
 ACTUALS = {
     "quarters": {"2027-1Q": {"net_sales": 180, "operating_income": 35, "net_income": 26, "eps": 13}},
@@ -65,7 +66,7 @@ def guide_example() -> dict[str, Any]:
 
 
 def v2_doc(code: str = "9556") -> dict[str, Any]:
-    doc = guide_example()
+    doc = json.loads(V2_DOC.read_text(encoding="utf-8"))
     doc["meta"]["code"] = code
     return doc
 

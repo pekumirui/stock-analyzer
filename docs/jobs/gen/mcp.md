@@ -698,7 +698,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_guide`
 
-財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、DB から自動で入る market と actuals、作る手順（定規当てを避けドライバーに分解し、実績期には開示値だけを書く）、7 ツールの引数、小さな完全な例。model_put の前に読む。
+財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、DB から自動で入る market と actuals、作る手順（定規当てを避けドライバーに分解し、実績期には開示値だけを書き、予想の数量は prev・yoy で連鎖させる）、小さな完全な例。model_put の前に読む。
 
 引数: なし
 

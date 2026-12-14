@@ -9,7 +9,6 @@ GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision")
 TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch")
-ARGS_SECTION = "model_guide の「ツールと引数」"
 SNAPSHOT_QUARTERS = 12
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
 ANCHOR_LABELS = {"net_sales": "売上高", "gross_profit": "売上総利益", "sga": "販管費", "operating_income": "営業利益",
@@ -40,7 +39,7 @@ def reject_unknown_args(tool: str, schema: dict[str, Any], args: dict[str, Any])
         near = close_names(name, known)
         named.append(f"{name}（近い引数: {', '.join(near)}）" if near else name)
     usable = ", ".join(known) if known else "なし"
-    raise ValueError(f"{tool} に知らない引数がある: {'、'.join(named)}。使える引数: {usable}。意味は {ARGS_SECTION}")
+    raise ValueError(f"{tool} に知らない引数がある: {'、'.join(named)}。使える引数: {usable}")
 
 
 def _flag(args: dict[str, Any], name: str) -> dict[str, bool]:
@@ -72,7 +71,7 @@ def put_body(args: dict[str, Any]) -> dict[str, Any]:
 def patch_body(args: dict[str, Any]) -> dict[str, Any]:
     body = {key: args[key] for key in PATCH_KEYS if key in args}
     if not body:
-        raise ValueError(f"model_patch には rows・delete_rows・set のどれかを渡す。意味は {ARGS_SECTION}")
+        raise ValueError("model_patch には rows・delete_rows・set のどれかを渡す")
     return {**body, **_save_options(args)}
 
 

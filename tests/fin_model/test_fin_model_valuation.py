@@ -55,3 +55,14 @@ def test_negative_and_absent_valuation_inputs():
     assert missing.computed["valuations"]["FY28"] == dict.fromkeys(["per", "evM", "evEbit", "guidanceDiff"])
     assert any(i.code == "NULL_FORECAST" and i.row_id == "eps" for i in missing.issues)
     assert check_model(doc).computed["valuations"]["FY28"]["per"] == 1000 / 300
+
+
+def test_実績期に開示値どうしの割り算で比率を出し予想期にその比率でアンカーを組んでも循環にならない():
+    doc = tiny_doc([row("gmv", values={"2027-1Q": 1000, "2027-2Q": 1100, "2027-3Q": 1200, "2027-4Q": 1300}),
+                    row("take_rate", "net_sales / gmv", unit="pct", agg="avg",
+                        values={"2027-2Q": 0.1, "2027-3Q": 0.1, "2027-4Q": 0.1})])
+    doc["plAnchors"]["net_sales"]["formula"] = "gmv * take_rate"
+    result = check_model(doc, actuals={"quarters": {"2027-1Q": {"net_sales": 95}}})
+    assert result.saveable and not result.issues
+    assert result.computed["quarters"]["take_rate"]["2027-1Q"] == 0.095
+    assert result.computed["quarters"]["net_sales"]["2027-2Q"] == 1100 * 0.1

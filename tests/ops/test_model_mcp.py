@@ -224,23 +224,6 @@ def test_書き込みのツールの引数の誤りは呼ぶ前に断る(_app_ov
     assert _app_over_test_client == []
 
 
-def _guide_args() -> dict[str, list[str]]:
-    import re
-
-    text = _call("model_guide", {})[0]
-    section = text.split("## ツールと引数", 1)[1].split("\n## ", 1)[0]
-    parts = re.split(r"^### (model_[a-z]+)$", section, flags=re.M)
-    return {name: re.findall(r"^\| `([a-z_]+)` \|", body, flags=re.M) for name, body in zip(parts[1::2], parts[2::2])}
-
-
-def test_手引きのツールと引数の節はツールの_inputSchema_と同じ引数を並べる():
-    listed = _guide_args()
-    schemas = {tool["name"]: tool["inputSchema"] for tool in m.tools_list() if tool["name"] in model_tools.TOOL_NAMES}
-    assert sorted(listed) == sorted(model_tools.TOOL_NAMES)
-    assert {name: sorted(args) for name, args in listed.items()} == {
-        name: sorted(schema.get("properties") or {}) for name, schema in schemas.items()}
-
-
 @pytest.mark.parametrize(("tool", "args", "named"), [
     ("model_put", {"code": "2007", "document": {}, "dry_run": True}, "document（近い引数: doc）"),
     ("model_compute", {"code": "2007", "senario": "slow"}, "senario（近い引数: scenario）"),
@@ -255,7 +238,6 @@ def test_財務モデルのツールは知らない引数を断り_近い引数�
     assert err
     assert text.startswith(f"{tool} に知らない引数がある: {named}")
     assert "使える引数: " in text
-    assert "model_guide の「ツールと引数」" in text
     assert _app_over_test_client == []
 
 
