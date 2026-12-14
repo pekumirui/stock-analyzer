@@ -167,6 +167,14 @@ def test_a_row_above_sales_is_a_mismatch_and_not_corrected():
     assert got.reason.startswith("株式会社ディーエイチシー=")
 
 
+def test_a_block_that_runs_into_the_next_note_stops_at_its_heading():
+    html = para("主要な顧客に関する情報", "売上収益の10%以上の相手先は、Ａ社であります。", "その他の収益に関する情報",
+                "当社グループの契約残高は、以下のとおりであります。", "(単位：百万円)") + table(
+        ["", "前年度", "当年度"], ["契約負債", "4,862", "7,920"])
+    got = _read(html, 2_000_000 * MILLION, element=IFRS_CUSTOMERS)
+    assert (got.status, got.reason.split(":")[0], got.rows) == ("failed", "text_only", ())
+
+
 def test_small_customers_below_ten_percent_are_kept():
     html = para("(単位：千円)") + table(HEAD, ["リズム株式会社", "110,923", "IT"])
     got = _read(html, 1_422_760 * THOUSAND)

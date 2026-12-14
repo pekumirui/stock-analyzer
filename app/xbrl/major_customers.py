@@ -38,6 +38,7 @@ _HEADING = re.compile(r"主要な?顧客(?:ごと|に関する|の)(?:の)?情�
 _SECTION_END = re.compile(
     r"^[(（]?[0-9０-９]+[)）.．]|^[0-9０-９]{1,2}[\s　]+\S|^【|報告セグメントごと|のれん|減損|関連当事者"
 )
+_NEXT_NOTE = re.compile(r"^[^。、]{2,30}(?:に関する|の)情報$")
 _NAME_COL = re.compile(r"名称|氏名|相手先|顧客|取引先|販売先")
 _MONEY_COL = re.compile(r"売上|収益|金額")
 _SEG_COL = re.compile(r"セグメント|品目|製品|事業|部門")
@@ -338,7 +339,7 @@ def _date(raw: str | None) -> date | None:
 
 def _reading(block: _Block, inst: _Instance) -> CustomerReading:
     meta = {"period_start": _date(block.start), "period_end": _date(block.end), "is_consolidated": block.consolidated}
-    got = _read_items(block.items if block.items is not None else flatten(block.html))
+    got = _read_items(block.items if block.items is not None else _until_next_note(flatten(block.html)))
     text = " ".join(got.text)
     if not got.rows:
         if got.numbers:
@@ -375,6 +376,14 @@ def _reading(block: _Block, inst: _Instance) -> CustomerReading:
     return CustomerReading(PARSED, unit_yen=mult, unit_guessed=guessed, sales_yen=sales, rows=rows, **meta)
 
 
+def _next_note(item: str | Table) -> bool:
+    return isinstance(item, str) and not _heading(item) and bool(_NEXT_NOTE.match(_norm(item).strip()))
+
+
+def _until_next_note(items: list) -> list:
+    return next((items[:i] for i, it in enumerate(items) if i and _next_note(it)), items)
+
+
 def _section(items: list) -> list | None:
     section: str | None = None
     start = None
@@ -388,7 +397,7 @@ def _section(items: list) -> list | None:
         return None
     out = [items[start]]
     for it in items[start + 1:]:
-        if isinstance(it, str) and len(it) <= 60 and _SECTION_END.search(_norm(it).strip()):
+        if isinstance(it, str) and len(it) <= 60 and _SECTION_END.search(_norm(it).strip()) or _next_note(it):
             break
         out.append(it)
     return out
