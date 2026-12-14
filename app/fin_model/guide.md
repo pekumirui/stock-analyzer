@@ -1,11 +1,11 @@
 # 財務モデルの書き方（schemaVersion 2.0）
 
-四半期の PL をドライバーから組み立て、通期・会社計画差・バリュエーションまで計算する JSON の文書を銘柄ごとに作る。株価・株式数・過去の実績・会社計画は書かない。保存・計算のたびに DB から `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）として入る。ツールの引数は各ツールの説明にある。
+四半期の PL をドライバーから組み立て、通期・会社計画差・バリュエーションまで計算する JSON の文書を銘柄ごとに作る。株価・株式数・過去の実績・会社計画は書かない。保存・計算時に DB から `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）として入る。
 
 ## 作る手順
 
 1. `model_snapshot` に `code` と `as_of`（情報の締切）を渡し、3 か月単独 PL・会社計画・直近 BS・株価を見る。
-2. 同業他社・業界統計・マクロ指標など外部の数字も集める。会社の説明と食い違うところが論点になる。
+2. 同業他社・業界統計・マクロなど外部の数字を集め、会社の説明と食い違う点を論点にする。
 3. 論点（`theses`）を 2〜4 個書く。`hypothesis` は何が動くと PL のどこが動くか、`evidence` は出所、`nextQuarterCheck` は次の決算で何がどうなら直すか（数字で）。
 4. ドライバー行（`rows`）で PL アンカー（`plAnchors`）の式を書く。
    - **定規当てをしない。** 前年比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` になる。
@@ -21,7 +21,7 @@
   - 書いてよい: 開示値そのもの、同じ期の開示値どうしの四則演算（テイクレート = 手数料 ÷ 流通総額 など）。
   - 書かない: 半期累計の四半期への按分、売上合計からの引き算の残り、仮定の単価や件数からの逆算。こうした期は空けておく（`null`）。
   - 実績期の PL アンカーは `actualOverrides` か DB の実績で、式は使わない。実績期の行の式は、参照先が `null` なら `null` になる。
-- **予想期のストック・数量の行は手打ちにしない。** 期末人員・拠点数・受注残・前受金は `prev(行) + 純増`、季節性のある数量は `yoy(行) * (1 + 成長率)` で組む。1 つの予想四半期を変えると後の期へ連鎖する。`yoy` を使うなら `startQuarter` を 4 四半期以上前から取る。
+- **予想期のストック・数量の行は手打ちにしない。** 期末人員・拠点数・受注残・前受金は `prev(行) + 純増`、季節性のある数量は `yoy(行) * (1 + 成長率)` で組む。`yoy` を使うなら `startQuarter` を 4 四半期以上前から取る。
 
 ## 識別子
 
@@ -38,7 +38,7 @@
 - `plAnchors`: `{ アンカー: { "formula": 式, "basis": 根拠 } }`
 - `actualOverrides`: `{ 四半期 id: { アンカー: { "value": 数値, "reason": 理由 } } }`。DB の実績が組替で使えない期だけ
 - `rows`（200 行まで）: `id`, `label`, `block`（`kpi` か、`parentAnchor` の要る内訳の `pl_breakdown`）, `parentId`, `kind`（`input`, `formula`, `subtotal`）, `unit`（`jpy_m`, `jpy`, `pct`, `count`, `days`, `ratio`）, `agg`（通期: `sum`, `end`, `avg`, `formula`）, `values`, `formula`, `allowNull`, `basis`（1〜300 字）, `step`
-  - `values` は `{ 期 id: 数値か null }` で、式より優先する。通期キーは書いていない四半期に（`sum` なら ÷4 で）入り、実績期にも入るので、予想だけの仮定は四半期キーで書く
+  - `values` は `{ 期 id: 数値か null }` で、式より優先し、その期の参照も切る（実績期は `null` も同じ。内訳行も実績は売上・予想は単価に書けば互いを式で参照できる）。通期キーは書いていない四半期に（`sum` なら ÷4 で）入り、実績期にも入るので、予想だけの仮定は四半期キーで書く
 - `scenarios`（0〜5 個）: `id`, `label`, `description`, `overrides`（`{ 行 id: { 期 id: 数値 } }`）
 
 ## 数式
@@ -47,11 +47,11 @@
 
 ## issue
 
-error は `SCHEMA`（形の誤り）, `UNKNOWN_ROW`, `CYCLE`, `NULL_FORECAST`（予想期の null。`allowNull` で許す）, `DIV_ZERO`。warning は `RULER_FORMULA`（定規当て）と `FORECAST_JUMP`（予想の最初の四半期の売上・粗利・販管費が直前の実績の 0.5 倍未満か 2 倍超。単位やつなぎの誤り）。`model_patch` の `revision` が古ければ 409 `VERSION_MISMATCH`。直し方は `message` にある。
+error は `SCHEMA`（形の誤り）, `UNKNOWN_ROW`, `CYCLE`, `NULL_FORECAST`（予想期の null。`allowNull` で許す）, `DIV_ZERO`。warning は `RULER_FORMULA`（定規当て）、`FORECAST_JUMP`（最初の予想四半期の売上・粗利・販管費が直前の実績の 0.5 倍未満か 2 倍超）、`HAND_RATIO`（手で割った実績）。`model_patch` の `revision` が古ければ 409 `VERSION_MISMATCH`。直し方は `message` にある。
 
 ## 例
 
-人材サービス（3 月決算）。実績期は開示の人員・純増と、その割り算の月単価だけ。予想の人員と純増は `prev` と `yoy` で連鎖する。
+人材サービス。実績期は開示の人員・純増と、その割り算の月単価。予想の人員と純増は `prev` と `yoy` で連鎖する。
 
 ```json
 {

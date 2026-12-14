@@ -210,3 +210,14 @@ def test_予想の飛びの警告は_Python_とブラウザで同じに出る():
     jumps = [[(i["rowId"], i["periodId"]) for i in result["issues"] if i["code"] == "FORECAST_JUMP"] for result in browser]
     both = [("net_sales", "2027-2Q"), ("sga", "2027-2Q")]
     assert jumps == [both, [], both, []]
+
+
+def test_実績期の_null_で空欄にした式の行と予想期の_null_はブラウザでも同じになる():
+    doc = tiny_doc([
+        row("visits", values={"2027-1Q": 90, "2027-2Q": 100, "FY27": 400}),
+        row("sales", "visits * price", values={"2027-1Q": None, "2027-2Q": 130, "2027-4Q": None}),
+        row("price", "sales / visits", agg="avg", values={"2027-1Q": None, "2027-3Q": 1.4, "2027-4Q": 1.5}),
+    ])
+    doc["horizon"]["actualThrough"] = "2027-2Q"
+    browser = _assert_same([_model(doc)], [{"model": 0}])
+    assert browser[0]["computed"]["quarters"]["sales"] == {"2027-1Q": None, "2027-2Q": 130, "2027-3Q": 140, "2027-4Q": 150}

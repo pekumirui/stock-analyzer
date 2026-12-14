@@ -326,8 +326,9 @@ function modelEvalQuarters(plan, actual, market, pins, allowed, report){
       grid[q][row] = actual[q][row];
       continue;
     }
-    let value = pins[row]?.[q] ?? plan.values[row]?.[q] ?? null;
-    if(value === null && Object.hasOwn(plan.formulas, row)){
+    const cells = plan.values[row] ?? {};
+    let value = pins[row]?.[q] ?? cells[q] ?? null;
+    if(value === null && Object.hasOwn(plan.formulas, row) && !(actual[q] && Object.hasOwn(cells, q))){
       const nulls = [];
       try{
         value = modelEvalFormula(plan.formulas[row], grid, ids, index.get(q), false, market, nulls);

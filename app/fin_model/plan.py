@@ -8,6 +8,8 @@ from app.fin_model.document import MAX_QUARTERS, PL_ANCHOR_ORDER, Document, Hori
 from app.fin_model.formula import Node, Scope, children, compile_formula
 from app.fin_model.issues import (
     CYCLE,
+    HAND_RATIO,
+    HAND_RATIO_TOLERANCE,
     RULER_FORMULA,
     SCHEMA,
     UNKNOWN_PERIOD,
@@ -105,6 +107,50 @@ def _ruler(row: str, node: Node, inputs: set[str]) -> bool:
     return False
 
 
+_HAND_FACTORS = sorted({base * 10.0 ** power for base in (1, 3, 12) for power in range(-6, 7)}
+                       | {10.0 ** power / base for base in (3, 12) for power in range(-6, 7)})
+
+
+def _hand_ratios(document: Document, actual: list[str]) -> list[list[str]]:
+    given = {}
+    for row in document.rows:
+        cells = {q: row.values[q] for q in actual if row.values.get(q) is not None}
+        if len(cells) >= 2:
+            given[row.id] = cells
+    found = {}
+    for row in sorted(document.rows, key=lambda r: (len(given.get(r.id, ())), r.agg != "avg")):
+        target = given.get(row.id) if row.kind == "input" else None
+        if not target or not any(target.values()):
+            continue
+        for a, cells_a in given.items():
+            for b, cells_b in given.items():
+                for op in ("/", "*"):
+                    trio = frozenset((row.id, a, b))
+                    if len(trio) < 3 or trio in found or (op == "*" and b < a):
+                        continue
+                    factor = _factor(target, cells_a, cells_b, op)
+                    if factor is None:
+                        continue
+                    formula = f"{a} {op} {b}"
+                    if factor > 1:
+                        formula += f" * {factor:g}"
+                    elif factor < 1:
+                        formula += f" / {1 / factor:g}"
+                    message = (f"行 {row.id} の実績 {', '.join(target)} は {formula} と一致する。"
+                               "3 行のうち手で計算した行があれば、kind を formula にして式で求め、values は予想期だけに残す")
+                    found[trio] = [HAND_RATIO, message, row.id]
+    return list(found.values())
+
+
+def _factor(target: dict[str, float], a: dict[str, float], b: dict[str, float], op: str) -> float | None:
+    ratios = []
+    for q, value in target.items():
+        if not a.get(q) or not b.get(q):
+            return None
+        ratios.append(value / (a[q] / b[q] if op == "/" else a[q] * b[q]))
+    return next((k for k in _HAND_FACTORS if all(abs(r - k) <= HAND_RATIO_TOLERANCE * k for r in ratios)), None)
+
+
 def _orders(
     quarters: list[Period], formulas: dict[str, Node], aggs: dict[str, str],
     values: dict[str, dict[str, float | None]], anchors: list[str],
@@ -122,7 +168,9 @@ def _orders(
         q = quarter["id"]
         for row in aggs:
             needs = []
-            if values.get(row, {}).get(q) is None and not (quarter["isActual"] and row in anchors):
+            given = values.get(row, {})
+            fixed = given.get(q) is not None or (quarter["isActual"] and (q in given or row in anchors))
+            if not fixed:
                 for ref in refs.get(row, []):
                     op, target = ref[:2]
                     if op == "cell":
@@ -139,12 +187,14 @@ def _orders(
     except CycleError as exc:
         cycle = exc.args[1]
         path = " → ".join(f"{row}@{q}" for row, q in cycle)
-        return [], [], [error(CYCLE, f"循環参照: {path}", *cycle[0])]
+        hint = "。この循環のどれかの行のこの期に values を書けば（未開示の実績期なら null）、その期は式を使わず循環が切れる"
+        return [], [], [error(CYCLE, f"循環参照: {path}{hint}", *cycle[0])]
     try:
         return steps, list(years.static_order()), []
     except CycleError as exc:
         cycle = exc.args[1]
-        return [], [], [error(CYCLE, f"通期の循環参照: {' → '.join(cycle)}", cycle[0])]
+        hint = "。agg が formula の通期は values に関係なく式で計算するので、片方の agg を sum・end・avg にする"
+        return [], [], [error(CYCLE, f"通期の循環参照: {' → '.join(cycle)}{hint}", cycle[0])]
 
 
 def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
@@ -181,6 +231,7 @@ def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
                 for q in year["quarterIds"]:
                     cells.setdefault(q, amount / 4 if row.agg == "sum" else amount)
         values[row.id] = cells
+    warnings += _hand_ratios(document, [q["id"] for q in quarters if q["isActual"]])
     steps, annual_order, issues = _orders(quarters, formulas, aggs, values, anchors)
     return {"quarters": quarters, "annuals": annuals, "anchors": anchors, "aggs": aggs,
             "formulas": formulas, "values": values, "steps": steps, "annualOrder": annual_order,

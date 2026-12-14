@@ -416,8 +416,9 @@ def _quarters(plan: Data, actual: Grid, market: Data, pins: Pins, allowed: set[s
         if q in actual and row in actual[q]:
             grid[q][row] = actual[q][row]
             continue
-        value = pins.get(row, {}).get(q, plan["values"].get(row, {}).get(q))
-        if value is None and row in plan["formulas"]:
+        cells = plan["values"].get(row, {})
+        value = pins.get(row, {}).get(q, cells.get(q))
+        if value is None and row in plan["formulas"] and not (q in actual and q in cells):
             nulls = []
             try:
                 value = _formula(plan["formulas"][row], grid, ids, index[q], False, market, nulls)

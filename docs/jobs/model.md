@@ -18,7 +18,7 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 - `ai_vendor` はブランド（GPT、Claude、Gemini、Grok）、`ai_model` はブランド内の名称（Grok は NULL）、`ai_version` は番号の文字列。新しい版ではこの3項目から系列名を作る
 - 旧 `default` や候補から外れた系列も `model_key` を指定して参照できる。過去の作成 AI は書き換えない。旧系列を元に新しい予想を保存するときは、文書を取得して今回の AI の系列に `model_put` する
 - 最新の版と `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにその版を返す（`unchanged: true`）。同じ保存を繰り返しても結果は同じ
-- 保存するのは検証を通った `schemaVersion: "2.0"` の文書だけ。構造の error が無く、上書きなしの計算と、すべてのシナリオの計算に error が無いこと（`check_model(..., market=, actuals=).saveable`）。落ちたら保存せず、`422 MODEL_INVALID` の `error.issues` に issue を全部返す。warning（`RULER_FORMULA`・`FORECAST_JUMP` など）は保存を止めず、保存できた返事の `issues` に入れて AI に見せる
+- 保存するのは検証を通った `schemaVersion: "2.0"` の文書だけ。構造の error が無く、上書きなしの計算と、すべてのシナリオの計算に error が無いこと（`check_model(..., market=, actuals=).saveable`）。落ちたら保存せず、`422 MODEL_INVALID` の `error.issues` に issue を全部返す。warning（`RULER_FORMULA`・`FORECAST_JUMP`・`HAND_RATIO` など）は保存を止めず、保存できた返事の `issues` に入れて AI に見せる
 - API が足す検証は 2 つ。`meta.code`（4 字は末尾に 0 を足す）がパスの銘柄と同じであること、文書が 1,000,000 バイト以下であること（nginx が `/mcp` の本文を `client_max_body_size` までしか通さないので、保存できた文書はいつでも `model_put` で送り直せる）。どちらも `SCHEMA` の issue
 - 保存するのは正規化した文書（エンジンが読んだ後の形）だけ。`plan`・`market`・`actuals`・`computed` は保存せず、読むたびに DB と文書から作る。株価の動きや保存後に発表された新しい四半期決算（`postSaveQuarters`）、エンジンの修正がそのまま全モデルに効く
 - 銘柄マスタ（`stocks`）に無い銘柄も保存できる。DB に株価や決算が無いときは `market`・`actuals` を `null` にしてエンジンの既定値で計算する。一覧の `name` は `stocks.name`、無ければ文書の `meta.companyName`
