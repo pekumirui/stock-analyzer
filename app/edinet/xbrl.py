@@ -15,9 +15,11 @@ from app.config import XBRL_CACHE_DIR
 from app.edinet.archive import download
 from app.edinet.client import is_not_found, reraise
 from app.edinet.geo_regions import delete_geo, store_geo
+from app.edinet.major_customers import delete_customers, store_customers
 from app.models import EdinetDocument, XbrlFiling, XbrlFinancial, XbrlSegment
 from app.xbrl.context import ParsedContext, classify_title
 from app.xbrl.geo_regions import read_geo
+from app.xbrl.major_customers import read_customers
 from app.xbrl.normalize import normalize_filing
 from app.xbrl.parser import ParsedFact
 from app.xbrl.segments import is_segment_context
@@ -129,6 +131,7 @@ def retract(db: Session, filing: XbrlFiling) -> None:
     db.query(XbrlFinancial).filter_by(filing_id=filing.id).delete()
     db.query(XbrlSegment).filter_by(filing_id=filing.id).delete()
     delete_geo(db, filing.id)
+    delete_customers(db, filing.id)
     delete_shareholders(db, filing.id)
     delete_filing_payload(db, filing.id)
     filing.parse_status = "skipped"
@@ -203,6 +206,7 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
         stats = normalize_filing(db, filing)
         if doc.doc_type_code in ANNUAL:
             stats["geo"] = store_geo(db, filing, read_geo(content))
+            stats["customers"] = store_customers(db, filing, read_customers(content))
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -213,6 +217,7 @@ def ingest_document(db: Session, client: EdinetClient, doc: EdinetDocument,
           f"std={filing.accounting_standard} items={stats.get('upserted')} segs={stats.get('segments')}"
           f" holders={stats.get('shareholders', 0)}"
           + (f" geo={stats['geo']}" if "geo" in stats else "")
+          + (f" customers={stats['customers']}" if "customers" in stats else "")
           + (f" missing={missing}" if missing else ""), flush=True)
     return "parsed"
 

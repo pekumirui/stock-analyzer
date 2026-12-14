@@ -52,7 +52,7 @@ def store_geo(db: Session, filing: XbrlFiling, reading: GeoReading) -> dict[str,
     return {t.metric: t.status for t in reading.tables}
 
 
-def _annual_filings(db: Session, doc_ids: list[str], codes: set[str] | None) -> dict[str, XbrlFiling]:
+def annual_filings(db: Session, doc_ids: list[str], codes: set[str] | None) -> dict[str, XbrlFiling]:
     out: dict[str, XbrlFiling] = {}
     for i in range(0, len(doc_ids), _IN_CHUNK):
         q = select(XbrlFiling).where(
@@ -70,7 +70,7 @@ def backfill(db: Session, zips: Path, *, codes: set[str] | None = None, dry_run:
     for path in sorted(zips.rglob("*.zip")):
         paths.setdefault(path.stem.split("_")[0], path)
     report = BackfillReport(zips=len(paths))
-    filings = _annual_filings(db, sorted(paths), codes)
+    filings = annual_filings(db, sorted(paths), codes)
     report.matched = len(filings)
     for doc_id, filing in sorted(filings.items()):
         reading = read_geo(paths[doc_id].read_bytes())

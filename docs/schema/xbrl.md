@@ -67,6 +67,16 @@ erDiagram
   xbrl_job_runs {
     Integer id PK
   }
+  xbrl_major_customer_status {
+    Integer id PK
+    String code FK
+    Integer filing_id FK
+  }
+  xbrl_major_customers {
+    Integer id PK
+    String code FK
+    Integer filing_id FK
+  }
   xbrl_major_shareholders {
     Integer filing_id PK, FK
     Integer rank PK
@@ -110,6 +120,8 @@ erDiagram
   stocks ||..o{ xbrl_financials : code
   stocks ||..o{ xbrl_geo_regions : code
   stocks ||..o{ xbrl_geo_status : code
+  stocks ||..o{ xbrl_major_customer_status : code
+  stocks ||..o{ xbrl_major_customers : code
   stocks ||..o{ xbrl_pdf_matches : code
   stocks ||..o{ xbrl_segments : code
   stocks ||..o{ xbrl_shareholder_filings : code
@@ -126,6 +138,8 @@ erDiagram
   xbrl_filings ||--o{ xbrl_financials : filing_id
   xbrl_filings ||--o{ xbrl_geo_regions : filing_id
   xbrl_filings ||--o{ xbrl_geo_status : filing_id
+  xbrl_filings ||--o{ xbrl_major_customer_status : filing_id
+  xbrl_filings ||--o{ xbrl_major_customers : filing_id
   xbrl_filings ||--o{ xbrl_major_shareholders : filing_id
   xbrl_filings ||--o{ xbrl_pdf_matches : filing_id
   xbrl_filings ||--o{ xbrl_presentation_roles : filing_id
@@ -427,6 +441,56 @@ XBRL のバッチの実行記録
 | `message` | TEXT | 可 |  |  |  |  |
 | `started_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
 | `finished_at` | DATETIME（`UtcDateTime`） | 可 |  |  |  |  |
+
+### xbrl_major_customer_status
+
+有報の「主要な顧客ごとの情報」を読んだ結果。書類ごとに 1 行。ZIP から作り直せる
+
+読み書きするバッチ・API: テストでは観測されていない
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
+| `filing_id` | INTEGER |  | FK → `xbrl_filings.id` |  |  |  |
+| `status` | VARCHAR(16) |  |  | `parsed` 表を読み、どの顧客の売上高も書類の売上を超えなかった<br>`none` 売上高の 10% 以上を占める顧客がいない、または記載を省略した（該当事項なしの文や「－」だけの表）<br>`no_table` 主要な顧客の TextBlock も、セグメント注記の中の見出しも無い<br>`failed` 表や文はあるが、規則で読めなかった（単位が決まらない・円でない・範囲の表・文だけ）<br>`mismatch` 読めたが、売上高が書類の売上を超える顧客がある（単位の書き誤り。直さない） |  |  |
+| `reason` | TEXT | 可 |  |  |  | parsed 以外の理由。該当なしの文、失敗の種類、売上を超えた顧客 |
+| `period_start` | DATE | 可 |  |  |  |  |
+| `period_end` | DATE | 可 |  |  |  |  |
+| `is_consolidated` | BOOLEAN | 可 |  |  |  |  |
+| `unit_yen` | BIGINT | 可 |  |  |  | 表の単位（千円なら 1000） |
+| `unit_guessed` | BOOLEAN |  |  |  | `False` | 表に単位が無く、全行が売上の 9.5〜100% に入る円の単位が 1 つだけなのでそれを当てた |
+| `sales_yen` | BIGINT | 可 |  |  |  | 照合に使った同じ書類の売上（連結か個別かは表に合わせる） |
+| `generated_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `uq_xbrl_major_customer_status_filing` | filing_id | 一意 |
+| `idx_xbrl_major_customer_status_code` | code |  |
+
+### xbrl_major_customers
+
+主要な顧客ごとの売上高。xbrl_major_customer_status が parsed の書類だけ
+
+読み書きするバッチ・API: テストでは観測されていない
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
+| `filing_id` | INTEGER |  | FK → `xbrl_filings.id` |  |  |  |
+| `seq` | INTEGER |  |  |  |  | 表の中の並び |
+| `name` | VARCHAR(255) |  |  |  |  | 書類の顧客名のまま（空白の連続を 1 つにしただけ。名寄せしない） |
+| `segment` | VARCHAR(255) | 可 |  |  |  | 関連するセグメント名（書類のまま。列が無ければ NULL） |
+| `value` | BIGINT |  |  |  |  | 円 |
+| `period_end` | DATE | 可 |  |  |  |  |
+| `is_consolidated` | BOOLEAN |  |  |  |  |  |
+| `generated_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `uq_xbrl_major_customers_key` | filing_id, seq | 一意 |
+| `idx_xbrl_major_customers_lookup` | code, period_end |  |
 
 ### xbrl_major_shareholders
 

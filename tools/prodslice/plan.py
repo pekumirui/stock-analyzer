@@ -95,6 +95,8 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("xbrl_segments", ByCode()),
     ("xbrl_geo_status", ByCode()),
     ("xbrl_geo_regions", ByCode()),
+    ("xbrl_major_customer_status", ByCode()),
+    ("xbrl_major_customers", ByCode()),
     ("xbrl_pdf_matches", ByCode()),
     ("xbrl_elements", UsedBy("id", (
         ("xbrl_facts", "element_id"), ("xbrl_financials", "source_element_id"), ("xbrl_segments", "source_element_id"),
