@@ -287,8 +287,8 @@ def test_モデルのタブと作成AIは社名を表示せず番号を保つ():
                    revision: 2, saved_at: "2026-12-14T10:00:00", annual: {}};
         return {nav: modelNavHtml({models: [m]}, null, modelFreshState()),
                 summary: modelSummaryHtml({models: [m]}), authors: modelAuthorsHtml(m)};""")
-    assert 'data-open-model="Claude Sonnet 5.10"' in got["nav"]
-    assert ">Claude Sonnet 5.10 ▸" in got["summary"]
+    assert 'data-open-model="Claude Sonnet 5.10"' in got["nav"] and ">sonnet<" in got["nav"]
+    assert ">sonnet ▸" in got["summary"] and 'title="Claude Sonnet 5.10' in got["summary"]
     assert "初版AI gemini-2.5-pro" in got["authors"]
     assert "この版AI Claude Sonnet 5.10" in got["authors"]
 
@@ -565,7 +565,7 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
              nextQuarter: {net_sales: 9180, gross_profit: 2880, sga: 1626, operating_income: 1254, net_income: 853, eps: 89.79},
              annual: {net_sales: 37417, gross_profit: 11833, sga: 6538, operating_income: 5296, net_income: 3601, eps: 379},
              valuation: {per: 12.7, evEbit: 7.7}},
-            {model_key: "google/gemini-2.5-pro", revision: 1, saved_at: "2026-12-14T11:00:00", author_ai: "google/gemini-2.5-pro",
+            {model_key: "google/gemini-4-neon", revision: 1, saved_at: "2026-12-14T11:00:00", author_ai: "Gemini Neon",
              nextQuarter: {net_sales: 9350, gross_profit: 2950, sga: 1640, operating_income: 1310, net_income: 890, eps: 93.7},
              annual: {net_sales: 38200, gross_profit: 12200, sga: 6600, operating_income: 5600, net_income: 3800, eps: 400},
              valuation: {per: 12.0, evEbit: 7.2}},
@@ -573,29 +573,101 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
         };
         const st = modelFreshState();
         const nav = modelNavHtml(summary, null, st);
-        const sumHtml = modelSummaryHtml(summary);
+        const barQ = modelSummaryBarHtml(summary, st);
+        const sumQ = modelSummaryHtml(summary, st);
+        st.summaryMode = "fy";
+        const barFy = modelSummaryBarHtml(summary, st);
+        const sumFy = modelSummaryHtml(summary, st);
+        const noNextSummary = {...summary, nextQuarterId: null, nextQuarterActual: null, models: summary.models.map(m => ({...m, nextQuarter: null}))};
+        const barNoNext = modelSummaryBarHtml(noNextSummary, modelFreshState());
+        const sumNoNext = modelSummaryHtml(noNextSummary, modelFreshState());
+        const shortLabels = [
+          modelSeriesShortLabel("anthropic/claude-opus-4-6", null),
+          modelSeriesShortLabel("anthropic/claude-sonnet-4-6", null),
+          modelSeriesShortLabel("google/gemini-4-neon", null),
+          modelSeriesShortLabel("default", "Gemini Neon"),
+          modelSeriesShortLabel("xai/grok-4", null),
+          modelSeriesShortLabel("openai/gpt-5", null),
+          modelSeriesShortLabel("google/gemini-2.5-pro", null),
+          modelSeriesShortLabel("default", null),
+        ];
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
         const treeSales = modelKpiTreeHtml(res.doc, res.plan, c, st);
         st.treeRoot = "operating_income";
         const treeOp = modelKpiTreeHtml(res.doc, res.plan, c, st);
-        return {nav, sumHtml, treeSales, treeOp};"""
+        return {
+          defaultMode: modelFreshState().summaryMode,
+          nav, barQ, sumQ, barFy, sumFy, barNoNext, sumNoNext, shortLabels, treeSales, treeOp,
+        };"""
     )
+    assert got["defaultMode"] == "q"
+    assert got["shortLabels"] == ["opus", "sonnet", "neon", "neon", "grok", "gpt-5", "2.5-pro", "既定"]
     assert 'data-view="summary"' in got["nav"]
-    assert 'data-open-model="anthropic/claude-opus-4-6"' in got["nav"]
-    assert 'data-open-model="google/gemini-2.5-pro"' in got["nav"]
-    for html in (got["nav"], got["sumHtml"]):
+    assert 'data-open-model="anthropic/claude-opus-4-6"' in got["nav"] and ">opus<" in got["nav"]
+    assert 'data-open-model="google/gemini-4-neon"' in got["nav"] and ">neon<" in got["nav"]
+    for html in (got["nav"], got["sumQ"], got["sumFy"]):
         assert "google/" not in re.sub(r'data-[\w-]+="[^"]*"', "", html)
         assert "anthropic/" not in re.sub(r'data-[\w-]+="[^"]*"', "", html)
-    assert "26/2Q" in got["sumHtml"] and "27/1Q" in got["sumHtml"]
-    assert "27/2QE" in got["sumHtml"] and "実績着地" in got["sumHtml"]
-    assert "実 9,200" in got["sumHtml"] and "(+20)" in got["sumHtml"]
-    assert "claude-opus-4-6" in got["sumHtml"] and "gemini-2.5-pro" in got["sumHtml"]
-    assert "会社計画" in got["sumHtml"] and "36,000〜38,000" in got["sumHtml"]
-    assert 'class="fm-rate"' in got["sumHtml"]
-    assert "PER" in got["sumHtml"] and "EV/営業利益" in got["sumHtml"] and "12.7倍" in got["sumHtml"]
+    assert 'data-sum-mode="q"' in got["barQ"] and 'data-sum-mode="fy"' in got["barQ"] and "27/2QE" in got["barQ"]
+    assert "26/2Q" in got["sumQ"] and "27/1Q" in got["sumQ"]
+    assert "27/2QE" in got["sumQ"] and "実績着地" in got["sumQ"]
+    assert "実 9,200" in got["sumQ"] and "(+20)" in got["sumQ"]
+    assert "opus ▸" in got["sumQ"] and "neon ▸" in got["sumQ"]
+    assert "claude-opus-4-6" in got["sumQ"] and "gemini-4-neon" in got["sumQ"]
+    assert 'class="fm-rate"' in got["sumQ"]
+    assert "会社計画" not in got["sumQ"] and "PER" not in got["sumQ"] and "EV/営業利益" not in got["sumQ"]
+    assert "FY27E" in got["barFy"]
+    assert "FY27E 通期予想" in got["sumFy"]
+    assert "会社計画" in got["sumFy"] and "36,000〜38,000" in got["sumFy"]
+    assert "PER" in got["sumFy"] and "EV/営業利益" in got["sumFy"] and "12.7倍" in got["sumFy"]
+    assert "26/2Q" not in got["sumFy"] and "27/2QE" not in got["sumFy"]
+    assert "data-sum-mode" not in got["barNoNext"]
+    assert "FY27E 通期予想" in got["sumNoNext"] and "PER" in got["sumNoNext"]
     assert "KPI 分解ツリー" in got["treeSales"] and 'data-tree-root="net_sales"' in got["treeSales"]
     assert 'data-goto="net_sales"' in got["treeSales"] and 'data-goto="active_hc"' in got["treeSales"]
     assert 'data-goto="operating_income"' in got["treeOp"]
+
+
+def test_サマリー切替操作と2段ヘッダー貫通防止CSSが有効である() -> None:
+    got = _run(
+        r"""
+        const ids = ["#fm-nav", "#fm-summary-view", "#fm-detail-view", "#fm-sum-bar", "#fm-sum-tbl"];
+        for(const id of ids){
+          elements[id] = {innerHTML: "", textContent: "", hidden: false, dataset: {}, style: {}, classList: {remove(){}}};
+        }
+        const mkTarget = (map) => ({
+          closest(sel){ return map[sel] || null; },
+        });
+        stockModel = modelFreshState();
+        stockModel.summary = {
+          code: "72030",
+          currentFy: "FY27",
+          nextQuarterId: "2027-2Q",
+          nextQuarterActual: null,
+          market: {price: 4820, marketCapM: 45790, netCashM: 5200},
+          actualQuarters: [{id: "2027-1Q", fy: "FY27", values: {net_sales: 9000, gross_profit: 2860, sga: 1600, operating_income: 1260, net_income: 857, eps: 90.21}}],
+          guidance: {fy: "FY27", net_sales: 37000, operating_income: 5100, net_income: 3468, eps: 365},
+          models: [
+            {model_key: "anthropic/claude-opus-4-6", revision: 1, saved_at: "2026-12-14T10:00:00", author_ai: "anthropic/claude-opus-4-6",
+             nextQuarter: {net_sales: 9180, gross_profit: 2880, sga: 1626, operating_income: 1254, net_income: 853, eps: 89.79},
+             annual: {net_sales: 37417, gross_profit: 11833, sga: 6538, operating_income: 5296, net_income: 3601, eps: 379},
+             valuation: {per: 12.7, evEbit: 7.7}},
+          ],
+        };
+        modelRenderSummary();
+        const initialQ = elements["#fm-sum-tbl"].innerHTML.includes("27/1Q") && !elements["#fm-sum-tbl"].innerHTML.includes("PER");
+        modelAct(mkTarget({"[data-sum-mode]": {dataset: {sumMode: "fy"}}}));
+        const switchedFy = stockModel.summaryMode === "fy"
+          && elements["#fm-sum-tbl"].innerHTML.includes("PER")
+          && !elements["#fm-sum-tbl"].innerHTML.includes("27/1Q");
+        modelAct(mkTarget({"[data-sum-mode]": {dataset: {sumMode: "q"}}}));
+        const switchedQ = stockModel.summaryMode === "q" && elements["#fm-sum-tbl"].innerHTML.includes("27/1Q");
+        return {initialQ, switchedFy, switchedQ};"""
+    )
+    assert got == {"initialQ": True, "switchedFy": True, "switchedQ": True}
+    css = (ROOT / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    assert "#st-sub-model .fs.fm-sum-tbl thead tr:nth-child(2) th:first-child" in css
+    assert "position:static" in css
 
 
 def test_DOM操作で青セル編集とステップ増減と通期展開と折りたたみとシナリオ切替が連動する() -> None:
