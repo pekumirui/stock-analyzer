@@ -261,10 +261,30 @@ function modelMismatch(doc, plan, savedComputed, market, actuals){
   return n;
 }
 
+function modelQuarterYM(qId, fyEndMonth){
+  const m = /^(\d{4})-([1-4])Q$/.exec(String(qId || ""));
+  if(!m) return String(qId || "");
+  const endM = Number(fyEndMonth);
+  if(!Number.isInteger(endM) || endM < 1 || endM > 12) return `${m[1].slice(2)}/${m[2]}Q`;
+  const total = Number(m[1]) * 12 + (endM - 1) - (4 - Number(m[2])) * 3;
+  const y = Math.floor(total / 12);
+  const mo = ((total % 12) + 12) % 12 + 1;
+  return `${String(y).slice(-2)}.${String(mo).padStart(2, "0")}`;
+}
+
+function modelFyYM(fyId, fyEndMonth){
+  const m = /^FY(\d{2})/.exec(String(fyId || ""));
+  if(!m) return String(fyId || "");
+  const endM = Number(fyEndMonth);
+  if(!Number.isInteger(endM) || endM < 1 || endM > 12) return `FY${m[1]}`;
+  return `${m[1]}.${String(endM).padStart(2, "0")}`;
+}
+
 function modelColumns(doc, plan, actuals, st){
   const qs = plan.quarters || [];
   const anns = plan.annuals || [];
   const curFy = doc.horizon && doc.horizon.currentFy;
+  const fyEnd = doc.meta && doc.meta.fiscalYearEndMonth;
   const postSet = new Set((actuals && actuals.postSaveQuarters) || []);
   const actualQs = qs.filter(q => q.isActual);
   const olderCount = Math.max(0, actualQs.length - MODEL_DEFAULT_ACTUAL_QS);
@@ -272,9 +292,10 @@ function modelColumns(doc, plan, actuals, st){
   const cols = [];
 
   shownActuals.forEach((q, idx) => {
+    const qp = modelQParts(q.id);
     cols.push({
       key: q.id, kind: "q", qId: q.id, fy: q.fy, isActual: true, isForecast: false,
-      label: modelQuarterLabel(q.id, true), badge: "実績", badgeCls: "fm-b-act",
+      label: modelQuarterYM(q.id, fyEnd), badge: qp.q || "実績", badgeCls: qp.cls || "fm-b-act", sub: "",
       toggleOlder: idx === 0 && olderCount > 0, olderCount,
     });
   });
@@ -283,11 +304,12 @@ function modelColumns(doc, plan, actuals, st){
   let edgePlaced = false;
   curFcQs.forEach(q => {
     const isPost = postSet.has(q.id);
+    const qp = modelQParts(q.id);
     cols.push({
       key: q.id, kind: "q", qId: q.id, fy: q.fy, isActual: false, isForecast: true,
-      label: modelQuarterLabel(q.id, false),
-      badge: isPost ? "実績着地" : "予想",
-      badgeCls: isPost ? "fm-b-new" : "fm-b-fc",
+      label: modelQuarterYM(q.id, fyEnd),
+      badge: qp.q || "予想", badgeCls: qp.cls || "fm-b-fc",
+      sub: isPost ? "着地" : "予想", subCls: isPost ? "fm-b-new" : "",
       edge: !edgePlaced, isPostSave: isPost,
     });
     edgePlaced = true;
@@ -297,21 +319,21 @@ function modelColumns(doc, plan, actuals, st){
   if(curAnn){
     cols.push({
       key: curAnn.id, kind: "fy", fy: curAnn.id, isActual: !curAnn.hasForecast, isForecast: curAnn.hasForecast,
-      label: modelFyLabel(curAnn.id, curAnn.hasForecast),
-      badge: curAnn.hasForecast ? "今期予想" : "通期実績",
-      badgeCls: curAnn.hasForecast ? "fm-b-fy" : "fm-b-act",
+      label: modelFyYM(curAnn.id, fyEnd),
+      badge: "通期", badgeCls: "qb-fy",
+      sub: curAnn.hasForecast ? "モデル" : "実績",
       fySep: true, isCurrentFy: true,
     });
     const g = actuals && actuals.guidance;
     if(g && g.fy === curFy){
       cols.push({
         key: "__guidance__", kind: "guidance", fy: curFy, isActual: false, isForecast: false,
-        label: "会社計画", badge: g.ranges && Object.keys(g.ranges).length ? "レンジ有" : "計画",
-        badgeCls: "fm-b-plan",
+        label: modelFyYM(curFy, fyEnd), badge: "通予", badgeCls: "qb-fy",
+        sub: g.ranges && Object.keys(g.ranges).length ? "レンジ有" : "会社",
       });
       cols.push({
         key: "__guidance_diff__", kind: "guidance_diff", fy: curFy, isActual: false, isForecast: false,
-        label: "計画差", badge: "予想−計画", badgeCls: "fm-b-diff",
+        label: "計画差", badge: "予想−計画", badgeCls: "fm-b-diff", sub: "",
       });
     }
   }
@@ -323,11 +345,12 @@ function modelColumns(doc, plan, actuals, st){
       ann.quarterIds.forEach((qId, idx) => {
         const q = qs.find(x => x.id === qId) || {id: qId, fy: ann.id, isActual: false};
         const isPost = !q.isActual && postSet.has(q.id);
+        const qp = modelQParts(q.id);
         cols.push({
           key: q.id, kind: "q", qId: q.id, fy: ann.id, isActual: q.isActual, isForecast: !q.isActual,
-          label: modelQuarterLabel(q.id, q.isActual),
-          badge: q.isActual ? "実績" : isPost ? "実績着地" : "予想",
-          badgeCls: q.isActual ? "fm-b-act" : isPost ? "fm-b-new" : "fm-b-fc",
+          label: modelQuarterYM(q.id, fyEnd),
+          badge: qp.q || "予想", badgeCls: qp.cls || "fm-b-fc",
+          sub: q.isActual ? "" : isPost ? "着地" : "予想", subCls: isPost ? "fm-b-new" : "",
           fySep: idx === 0, edge: !edgePlaced && !q.isActual, isPostSave: isPost,
         });
         if(!q.isActual) edgePlaced = true;
@@ -335,8 +358,8 @@ function modelColumns(doc, plan, actuals, st){
     }
     cols.push({
       key: ann.id, kind: "fy", fy: ann.id, isActual: false, isForecast: true,
-      label: modelFyLabel(ann.id, true),
-      badge: "通期予想", badgeCls: "fm-b-fy",
+      label: modelFyYM(ann.id, fyEnd),
+      badge: "通期", badgeCls: "qb-fy", sub: "モデル",
       fySep: !expanded, edge: !edgePlaced && !expanded,
       toggleFy: ann.id, expanded,
     });
@@ -461,20 +484,22 @@ function modelSummaryHtml(summary){
   const models = summary.models || [];
   const g = summary.guidance || null;
   const curFy = summary.currentFy;
-  const fyBase = curFy ? String(curFy).replace(/E$/, "") : "今期";
+  const fyEnd = summary.fiscalYearEndMonth;
+  const fyYM = curFy ? modelFyYM(curFy, fyEnd) : "今期";
   const nextQId = summary.nextQuarterId || null;
   const nextQAct = summary.nextQuarterActual || null;
   const hasNextQ = modelHasNextQuarter(summary);
   const nqp = nextQId ? modelQParts(nextQId) : null;
+  const nextYM = nextQId ? modelQuarterYM(nextQId, fyEnd) : "";
 
-  const modelHeadBtn = (m, cls, colAttr) => {
+  const modelHeadCell = (m, ym, chipHtml, cls, colAttr) => {
     const lbl = modelSeriesShortLabel(m.model_key, m.author_ai);
     const full = modelSeriesLabel(m.model_key, m.author_ai);
     const tip = `${full}（版${m.revision}${m.as_of_date ? ` / 基準日 ${m.as_of_date}` : ""}）クリックで詳細へ`;
     return `<th class="${cls}" data-col="${modelEsc(colAttr)}">`
-      + `<button type="button" class="fm-sum-mbtn" data-open-model="${modelEsc(m.model_key)}" title="${modelEsc(tip)}">`
-      + `<span class="fm-sum-n">${modelEsc(lbl)} ▸</span>`
-      + `</button></th>`;
+      + `${modelEsc(ym)}<span class="g">${chipHtml}</span>`
+      + `<span class="g fs-src"><button type="button" class="fm-sum-mbtn" data-open-model="${modelEsc(m.model_key)}" title="${modelEsc(tip)}">`
+      + `<span class="fm-sum-n">${modelEsc(lbl)} ▸</span></button></span></th>`;
   };
   const valCell = (v, sales, unit, hasMargin, extraCls, extraAttrs, postHtml) => {
     const cls = ["num", extraCls, v != null && v < 0 && unit === "jpy_m" ? "loss" : ""].filter(Boolean).join(" ");
@@ -482,40 +507,30 @@ function modelSummaryHtml(summary){
     return `<td class="${cls}"${extraAttrs || ""}>${modelEsc(modelFmt(v, unit))}${rate}${postHtml || ""}</td>`;
   };
 
-  let grpRow = `<tr><th class="l" rowspan="2">科目（3ヶ月）</th>`;
-  let subRow = `<tr>`;
-  if(qs.length){
-    grpRow += `<th class="fm-sum-grp" colspan="${qs.length}">実績</th>`;
-    for(const q of qs){
-      const qp = modelQParts(q.id);
-      const badge = qp.q ? `<span class="g"><span class="qb ${qp.cls}">${qp.q}</span></span>` : "";
-      subRow += `<th data-col="${modelEsc(q.id)}">${modelEsc(qp.fy)}${badge}</th>`;
-    }
+  let headRow = `<tr><th class="l">科目（3ヶ月）</th>`;
+  for(const q of qs){
+    const qp = modelQParts(q.id);
+    const ym = modelQuarterYM(q.id, fyEnd);
+    const badge = qp.q ? `<span class="g"><span class="qb ${qp.cls}">${qp.q}</span></span>` : "";
+    headRow += `<th data-col="${modelEsc(q.id)}">${modelEsc(ym)}${badge}<span class="g fs-src">&nbsp;</span></th>`;
   }
   if(hasNextQ){
     const qChip = nqp && nqp.q ? `<span class="qb ${nqp.cls}">${nqp.q}</span>` : "";
-    const statusChip = nextQAct
-      ? `<span class="qb fm-b-new">実績着地</span>`
-      : `<span class="qb fm-b-fc">予想</span>`;
-    grpRow += `<th class="fm-sum-grp fm-fc fs-edge${nextQAct ? " fm-post-col" : ""}" colspan="${models.length}">${modelEsc(nqp ? nqp.fy : "")} ${qChip} ${statusChip}</th>`;
+    const statusChip = nextQAct ? `<span class="qb fm-b-new">着地</span>` : "";
     models.forEach((m, idx) => {
       const cls = ["fm-fc", idx === 0 ? "fs-edge" : "", nextQAct ? "fm-post-col" : ""].filter(Boolean).join(" ");
-      subRow += modelHeadBtn(m, cls, `next:${m.model_key}`);
+      headRow += modelHeadCell(m, nextYM, `${qChip}${statusChip}`, cls, `next:${m.model_key}`);
     });
   }
-  grpRow += `<th class="fm-sum-grp fm-fy-col fm-fy-sep" colspan="${models.length}">${modelEsc(fyBase)} <span class="qb qb-fy">通期</span></th>`;
   models.forEach((m, idx) => {
     const cls = ["fm-fy-col", idx === 0 ? "fm-fy-sep" : ""].filter(Boolean).join(" ");
-    subRow += modelHeadBtn(m, cls, `fy:${m.model_key}`);
+    headRow += modelHeadCell(m, fyYM, `<span class="qb qb-fy">通期</span>`, cls, `fy:${m.model_key}`);
   });
   if(g){
-    const gChip = g.ranges && Object.keys(g.ranges).length
-      ? `<span class="qb fm-b-plan">レンジ有</span>`
-      : `<span class="qb qb-fy">通期</span>`;
-    grpRow += `<th class="fm-g-col fm-fy-sep" rowspan="2" data-col="__guidance__">会社計画<span class="g">${gChip}</span></th>`;
+    const gSub = g.ranges && Object.keys(g.ranges).length ? "レンジ有" : "会社";
+    headRow += `<th class="fm-g-col fm-fy-sep" data-col="__guidance__">${modelEsc(fyYM)}<span class="g"><span class="qb qb-fy">通予</span></span><span class="g fs-src">${gSub}</span></th>`;
   }
-  grpRow += `</tr>`;
-  subRow += `</tr>`;
+  headRow += `</tr>`;
 
   let body = "";
   for(const id of MODEL_PL_ANCHOR_ORDER){
@@ -583,7 +598,7 @@ function modelSummaryHtml(summary){
     body += `</tr>`;
   });
 
-  return `<thead>${grpRow}${subRow}</thead><tbody>${body}</tbody>`;
+  return `<thead>${headRow}</thead><tbody>${body}</tbody>`;
 }
 
 function modelFormulaDeps(formula, validIds){
@@ -835,8 +850,11 @@ function modelHeadCellHtml(col, st){
     ? `<button type="button" class="fm-col-btn" data-toggle-fy="${modelEsc(col.toggleFy)}" aria-expanded="${col.expanded}">${col.expanded ? "▾4Q" : "▸4Q"}</button>`
     : "";
   const badge = col.badge ? `<span class="g"><span class="qb ${col.badgeCls}">${modelEsc(col.badge)}</span></span>` : "";
+  const sub = col.sub
+    ? (col.subCls ? `<span class="g fs-src"><span class="qb ${col.subCls}">${modelEsc(col.sub)}</span></span>` : `<span class="g fs-src">${modelEsc(col.sub)}</span>`)
+    : `<span class="g fs-src">&nbsp;</span>`;
   return `<th${cls.length ? ` class="${cls.join(" ")}"` : ""} data-col="${modelEsc(col.key)}">`
-    + `${olderBtn}<span class="fm-th-lbl">${modelEsc(col.label)}${fyBtn}</span>${badge}</th>`;
+    + `${olderBtn}<span class="fm-th-lbl">${modelEsc(col.label)}${fyBtn}</span>${badge}${sub}</th>`;
 }
 
 function modelAnchorCellHtml(item, col, c, actuals, doc){
@@ -974,7 +992,7 @@ function modelSheetHtml(doc, plan, c, actuals, st){
   const openBasis = st.openBasis || new Set();
   const totalCols = cols.length + 1;
 
-  let h = `<thead><tr><th class="l">項目</th>`
+  let h = `<thead><tr><th class="l">科目（3ヶ月）</th>`
     + cols.map(col => modelHeadCellHtml(col, st)).join("")
     + `</tr></thead><tbody>`;
 
@@ -1538,7 +1556,7 @@ if(typeof document !== "undefined" && document.addEventListener){
 if(typeof module !== "undefined" && module.exports){
   module.exports = {
     MODEL_PL_ANCHOR_ORDER, MODEL_FUNCS, modelFmt, modelFmtSigned, modelFmtMult,
-    modelInputText, modelParse, modelStep, modelQuarterLabel, modelFyLabel,
+    modelInputText, modelParse, modelStep, modelQuarterLabel, modelFyLabel, modelQuarterYM, modelFyYM,
     modelFormulaParts, modelRowLabels, modelScenarioOverrides, modelMergeOverrides,
     modelEditCount, modelCompute, modelMismatch, modelColumns, modelSheetRows,
     modelSeriesLabel, modelSeriesShortLabel, modelNavHtml, modelSummaryBarHtml, modelSummaryHtml,

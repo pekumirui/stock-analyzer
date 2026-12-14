@@ -119,6 +119,7 @@ class SummaryModelItem(Shape):
 class StockModelSummary(Shape):
     code: str
     currentFy: str | None
+    fiscalYearEndMonth: int | None = None
     nextQuarterId: str | None = None
     nextQuarterActual: dict[str, float | None] | None = None
     market: dict[str, Any] | None
@@ -453,6 +454,7 @@ def get_stock_models(code: str, db: Session = Depends(get_session)):
     ref_actuals = None
     ref_check = None
     ref_cur_fy = None
+    ref_fy_end_month = None
 
     evaluated: list[tuple[dict[str, Any], dict[str, Any], ModelCheck]] = []
     for item in series:
@@ -466,6 +468,7 @@ def get_stock_models(code: str, db: Session = Depends(get_session)):
         cur_fy = (doc.get("horizon") or {}).get("currentFy")
         if item["model_key"] == newest_series["model_key"]:
             ref_market, ref_actuals, ref_check, ref_cur_fy = market, actuals, check, cur_fy
+            ref_fy_end_month = (doc.get("meta") or {}).get("fiscalYearEndMonth")
         evaluated.append((item, doc, check))
 
     next_q_id = _first_forecast_quarter(ref_check)
@@ -505,6 +508,7 @@ def get_stock_models(code: str, db: Session = Depends(get_session)):
     return {
         "code": code5,
         "currentFy": ref_cur_fy,
+        "fiscalYearEndMonth": ref_fy_end_month,
         "nextQuarterId": next_q_id,
         "nextQuarterActual": next_q_actual,
         "market": ref_market,
