@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import io
+import sys
 import zipfile
+from pathlib import Path
 
 from sqlalchemy import delete
 
@@ -13,6 +15,9 @@ from app.xbrl.major_customers import read_customers
 from jobs.edinet.major_customers import main as customers_main
 from tests.edinet.test_edinet_xbrl import FakeClient, _doc, _reset, _zip
 from tests.xbrl.customer_fixture import CURRENT, JP_CUSTOMERS, instance, para, table
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
+from alert_patterns import should_page
 
 MILLION = 1_000_000
 HTML = para("(単位：百万円)") + table(["顧客の名称又は氏名", "売上高", "関連するセグメント名"],
@@ -124,5 +129,12 @@ def test_backfill_matches_zips_to_annual_filings_by_doc_id(tmp_path, capsys):
         assert report.problems == [("S100ANNU", "mismatch", f"Apple Inc.={50 * MILLION} sales={40 * MILLION}")]
         db.expire_all()
         assert _stored(db, filing.id) == (("mismatch", MILLION, False, 40 * MILLION), [])
+
+        prose = instance([(JP_CUSTOMERS, para("３．主要な顧客ごとの情報", "当社はA社に製品を販売しております。"), CURRENT)])
+        (folder / "S100ANNU_type1.zip").write_bytes(_with_instance(_zip(), prose))
+        assert customers_main(["--zips", str(tmp_path), "--dry-run"]) == 0
+        lines = capsys.readouterr().out.splitlines()
+        assert "  doc_id=S100ANNU status=failed reason=text_only:３．主要な顧客ごとの情報当社はA社に製品を販売しております。" in lines
+        assert [line for line in lines if should_page("batch", f"2026-12-14 19:30:12 {line}")] == []
     finally:
         db.close()

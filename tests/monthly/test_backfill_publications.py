@@ -48,6 +48,14 @@ def test_title_month_and_45_day_window():
     assert estimate_month(date(2026, 9, 15)) == (2026, 8)
 
 
+def test_planned_month_is_not_the_report_month():
+    ppih = "月別販売高状況(速報)\n2027年 6月期\n2026年12月10日\n7月 8月 9月 10月 11月 12月\n＜12月度 新規出店・業態転換予定＞\n"
+    assert report_month(ppih, date(2026, 12, 10)) is None
+    flareus = "2026 年 10 月に開示予定の「2027 年3月期9\n月度 月次業績(速報値)に関するお知らせ」をもって終了"
+    assert report_month(flareus, date(2026, 8, 20)) is None
+    assert report_month("● 11 月度の概況\n＜12月度 新規出店予定＞", date(2026, 12, 10)) == (2026, 11)
+
+
 def _db(path: Path) -> None:
     con = sqlite3.connect(path)
     con.executescript(
