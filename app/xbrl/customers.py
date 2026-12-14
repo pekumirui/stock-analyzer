@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import Date, func
@@ -9,6 +10,8 @@ from app.models import Stock, XbrlFiling, XbrlMajorCustomer, XbrlMajorCustomerSt
 from app.xbrl.major_customers import PARSED
 from app.xbrl.regions import REGION_SOURCE_LABEL
 from app.xbrl.segments import _pct
+
+_SPACE = re.compile(r"\s+")
 
 
 def _latest_statuses(db: Session, code5: str) -> list[Any]:
@@ -50,21 +53,23 @@ def customer_table(db: Session, code5: str, periods: int) -> dict[str, Any]:
         return out
     col_of = {c.filing_id: i for i, c in enumerate(cols) if c.status == PARSED}
     values: dict[str, dict[int, int]] = {}
+    names: dict[str, dict[int, str]] = {}
     segments: dict[str, dict[int, list[str]]] = {}
     for r in (db.query(XbrlMajorCustomer)
               .filter(XbrlMajorCustomer.filing_id.in_(list(col_of)))
               .order_by(XbrlMajorCustomer.filing_id, XbrlMajorCustomer.seq)):
-        i = col_of[r.filing_id]
-        got = values.setdefault(r.name, {})
+        i, key = col_of[r.filing_id], _SPACE.sub("", r.name)
+        got = values.setdefault(key, {})
         got[i] = got.get(i, 0) + r.value
-        seen = segments.setdefault(r.name, {}).setdefault(i, [])
+        names.setdefault(key, {}).setdefault(i, r.name)
+        seen = segments.setdefault(key, {}).setdefault(i, [])
         if r.segment and r.segment not in seen:
             seen.append(r.segment)
     ranked = []
-    for name, got in values.items():
+    for key, got in values.items():
         last = max(got)
-        ranked.append(((-last, -got[last], name), {
-            "key": name, "name": name, "segment": "、".join(segments.get(name, {}).get(last, [])) or None,
+        ranked.append(((-last, -got[last], key), {
+            "key": key, "name": names[key][last], "segment": "、".join(segments[key][last]) or None,
             "values": [got.get(i) for i in range(len(cols))],
             "share": [_pct(got.get(i), cols[i].sales_yen) for i in range(len(cols))],
         }))

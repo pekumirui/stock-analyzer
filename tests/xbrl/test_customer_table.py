@@ -54,7 +54,7 @@ def seeded(_fresh_db_per_file):
     _status(db, 6, "none", 2025, reason="該当事項はありません。")
     _filing(db, 7, 2026, datetime(2026, 6, 25, 15))
     _status(db, 7, "parsed", 2026, sales=2000)
-    _customers(db, 7, 2026, [("任天堂㈱", "ゲーム", 200), ("Apple Inc.", "電子部品", 400)])
+    _customers(db, 7, 2026, [("任天堂㈱", "ゲーム", 200), ("Apple  Inc.", "電子部品", 400)])
     _filing(db, 8, 2026, datetime(2026, 6, 25, 15), code="77770")
     _status(db, 8, "mismatch", 2026, code="77770", consolidated=False, sales=10, reason="A社=20000000 sales=10000000")
     db.commit()
@@ -83,12 +83,13 @@ def test_one_column_per_year_from_the_newest_filing_with_the_status_of_each_year
         "doc_id": "D6", "submitted_at": "2025-06-25 15:00", "accounting_standard": "JPGAAP"}
 
 
-def test_customers_are_matched_by_the_verbatim_name_and_ordered_by_the_latest_sales():
+def test_customers_are_matched_by_the_name_without_spaces_and_ordered_by_the_latest_sales():
     d = _table()
     assert [(r["name"], r["segment"]) for r in d["customers"]] == [
-        ("Apple Inc.", "電子部品"), ("任天堂㈱", "ゲーム"), ("トヨタ自動車株式会社", "自動車"), ("トヨタ自動車㈱", "自動車")]
-    assert _row(d, "Apple Inc.")["values"] == [None, None, 300 * M, 420 * M, None, 400 * M]
-    assert _row(d, "Apple Inc.")["share"] == [None, None, 30.0, 35.0, None, 20.0]
+        ("Apple  Inc.", "電子部品"), ("任天堂㈱", "ゲーム"), ("トヨタ自動車株式会社", "自動車"), ("トヨタ自動車㈱", "自動車")]
+    assert _row(d, "Apple  Inc.")["key"] == "AppleInc."
+    assert _row(d, "Apple  Inc.")["values"] == [None, None, 300 * M, 420 * M, None, 400 * M]
+    assert _row(d, "Apple  Inc.")["share"] == [None, None, 30.0, 35.0, None, 20.0]
     assert _row(d, "トヨタ自動車㈱")["values"] == [None, None, 150 * M, None, None, None]
     assert _table(periods=3)["customers"][0]["segment"] == "電子部品"
 
@@ -96,7 +97,7 @@ def test_customers_are_matched_by_the_verbatim_name_and_ordered_by_the_latest_sa
 def test_periods_limit_and_customers_outside_it_are_dropped():
     d = _table(periods=2)
     assert [p["label"] for p in d["periods"]] == ["25.03", "26.03"]
-    assert [r["name"] for r in d["customers"]] == ["Apple Inc.", "任天堂㈱"]
+    assert [r["name"] for r in d["customers"]] == ["Apple  Inc.", "任天堂㈱"]
     assert _row(d, "任天堂㈱") == {"key": "任天堂㈱", "name": "任天堂㈱", "segment": "ゲーム",
                                  "values": [None, 200 * M], "share": [None, 10.0]}
 
