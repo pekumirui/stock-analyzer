@@ -1,5 +1,3 @@
-"""財務モデルの作成 AI。ブランドとモデル名を組にして選び、番号だけ個別に指定する。"""
-
 import re
 from typing import NamedTuple
 

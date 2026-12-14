@@ -1,5 +1,3 @@
-"""KAB-832 で指定された旧7版だけを、銘柄ごとの独立した AI 系列へ移す。"""
-
 import hashlib
 import json
 
@@ -7,7 +5,6 @@ from sqlalchemy.engine import Engine
 
 from .authors import ModelAuthor
 
-# id 順の (id, code, model_key, revision, author_ai, doc_hash, saved_at) の照合値。
 SOURCE_DIGEST = "605729f454a0d5e2a526f32fb10e957b28cd519c3295da536e522ed789d60627"
 REASSIGN = {
     1: ModelAuthor("Claude", "Fable", "5.2"),

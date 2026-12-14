@@ -36,7 +36,6 @@ function modelFreshState(){
 }
 
 function modelAuthorLabel(name){
-  // 旧形式の系列も社名は表示しない。読み込み時は元のキーを使う。
   return (name || "未記録").replace(/^[a-z0-9._-]+\/(?=[a-z0-9._-]+$)/i, "");
 }
 

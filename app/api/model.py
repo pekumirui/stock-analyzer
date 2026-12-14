@@ -257,7 +257,6 @@ def _author_ai(body: dict) -> ModelAuthor:
 def _model_key_param(raw: str | None) -> str | None:
     if raw is None:
         return None
-    # 過去に保存した系列は、現在の作成 AI の候補から外れても読める。
     if isinstance(raw, str) and raw.isprintable():
         key = raw.strip()
         if len(key) <= 120 and key.lower() != DEFAULT_MODEL_KEY and SERIES_LABEL_RE.fullmatch(key):
