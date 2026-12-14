@@ -168,7 +168,9 @@ def _orders(
         q = quarter["id"]
         for row in aggs:
             needs = []
-            if values.get(row, {}).get(q) is None and not (quarter["isActual"] and row in anchors):
+            given = values.get(row, {})
+            fixed = given.get(q) is not None or (quarter["isActual"] and (q in given or row in anchors))
+            if not fixed:
                 for ref in refs.get(row, []):
                     op, target = ref[:2]
                     if op == "cell":
@@ -185,7 +187,7 @@ def _orders(
     except CycleError as exc:
         cycle = exc.args[1]
         path = " → ".join(f"{row}@{q}" for row, q in cycle)
-        hint = "。この循環のどれかの行のこの期に values を入れれば、その期は式を使わず循環が切れる"
+        hint = "。この循環のどれかの行のこの期に values を書けば（未開示の実績期なら null）、その期は式を使わず循環が切れる"
         return [], [], [error(CYCLE, f"循環参照: {path}{hint}", *cycle[0])]
     try:
         return steps, list(years.static_order()), []

@@ -38,7 +38,7 @@
 - `plAnchors`: `{ アンカー: { "formula": 式, "basis": 根拠 } }`
 - `actualOverrides`: `{ 四半期 id: { アンカー: { "value": 数値, "reason": 理由 } } }`。DB の実績が組替で使えない期だけ
 - `rows`（200 行まで）: `id`, `label`, `block`（`kpi` か、`parentAnchor` の要る内訳の `pl_breakdown`）, `parentId`, `kind`（`input`, `formula`, `subtotal`）, `unit`（`jpy_m`, `jpy`, `pct`, `count`, `days`, `ratio`）, `agg`（通期: `sum`, `end`, `avg`, `formula`）, `values`, `formula`, `allowNull`, `basis`（1〜300 字）, `step`
-  - `values` は `{ 期 id: 数値か null }` で、式より優先し、その期の参照も切る（内訳行でも実績は売上・予想は単価に入れれば互いを式で参照できる）。通期キーは書いていない四半期に（`sum` なら ÷4 で）入り、実績期にも入るので、予想だけの仮定は四半期キーで書く
+  - `values` は `{ 期 id: 数値か null }` で、式より優先し、その期の参照も切る（実績期は `null` も同じ。内訳行も実績は売上・予想は単価に書けば互いを式で参照できる）。通期キーは書いていない四半期に（`sum` なら ÷4 で）入り、実績期にも入るので、予想だけの仮定は四半期キーで書く
 - `scenarios`（0〜5 個）: `id`, `label`, `description`, `overrides`（`{ 行 id: { 期 id: 数値 } }`）
 
 ## 数式
@@ -47,11 +47,11 @@
 
 ## issue
 
-error は `SCHEMA`（形の誤り）, `UNKNOWN_ROW`, `CYCLE`, `NULL_FORECAST`（予想期の null。`allowNull` で許す）, `DIV_ZERO`。warning は `RULER_FORMULA`（定規当て）、`FORECAST_JUMP`（予想の最初の四半期の売上・粗利・販管費が直前の実績の 0.5 倍未満か 2 倍超。単位やつなぎの誤り）、`HAND_RATIO`（実績が 2 行の比か積と同じ）。`model_patch` の `revision` が古ければ 409 `VERSION_MISMATCH`。直し方は `message` にある。
+error は `SCHEMA`（形の誤り）, `UNKNOWN_ROW`, `CYCLE`, `NULL_FORECAST`（予想期の null。`allowNull` で許す）, `DIV_ZERO`。warning は `RULER_FORMULA`（定規当て）、`FORECAST_JUMP`（最初の予想四半期の売上・粗利・販管費が直前の実績の 0.5 倍未満か 2 倍超）、`HAND_RATIO`（手で割った実績）。`model_patch` の `revision` が古ければ 409 `VERSION_MISMATCH`。直し方は `message` にある。
 
 ## 例
 
-人材サービス（3 月決算）。実績期は開示の人員・純増と、その割り算の月単価だけ。予想の人員と純増は `prev` と `yoy` で連鎖する。
+人材サービス。実績期は開示の人員・純増と、その割り算の月単価。予想の人員と純増は `prev` と `yoy` で連鎖する。
 
 ```json
 {

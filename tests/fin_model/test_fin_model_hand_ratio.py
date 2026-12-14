@@ -58,7 +58,7 @@ def test_3_行がどの向きで結び付いても_1_回だけ出し_単価の�
 
 def test_CYCLE_のメッセージに切り方を書く():
     result, _ = _codes([row("a", "b"), row("b", "a")])
-    assert "values を入れれば" in result.issues[0].message
+    assert "values を書けば" in result.issues[0].message
     result, _ = _codes(_genda(sales_agg="formula"))
     assert result.issues[0].code == "CYCLE" and "片方の agg を sum・end・avg" in result.issues[0].message
 
@@ -72,3 +72,29 @@ def test_GENDA_の月次巡回から割った単価も_3_倍の定数ごと拾�
     result = check_model(doc)
     assert [(i.code, i.row_id) for i in result.issues] == [("HAND_RATIO", "na_rev_per_visit")]
     assert "na_sales / na_monthly_visits / 3 と一致する" in result.issues[0].message
+
+
+def test_未開示の実績期は両方に_null_を書けば空欄になり循環しない():
+    doc = tiny_doc([
+        row("na_visits", values={"2027-1Q": 90, "2027-2Q": 100, "2027-3Q": 100, "2027-4Q": 100}),
+        row("na_sales", "na_visits * na_rev_per_visit", values={"2027-1Q": None, "2027-2Q": 130}),
+        row("na_rev_per_visit", "na_sales / na_visits", agg="avg",
+            values={"2027-1Q": None, "2027-3Q": 1.4, "2027-4Q": 1.5}),
+    ])
+    doc["horizon"]["actualThrough"] = "2027-2Q"
+    result = check_model(doc)
+    assert result.saveable and result.issues == ()
+    quarters = result.computed["quarters"]
+    assert list(quarters["na_sales"].values()) == [None, 130, 140, 150]
+    assert list(quarters["na_rev_per_visit"].values()) == [None, 1.3, 1.4, 1.5]
+
+
+def test_null_を書かなければ未開示の期は循環し_メッセージが_null_を勧める():
+    doc = tiny_doc([
+        row("na_visits", values={"2027-1Q": 90, "2027-2Q": 100, "2027-3Q": 100, "2027-4Q": 100}),
+        row("na_sales", "na_visits * na_rev_per_visit", values={"2027-2Q": 130}),
+        row("na_rev_per_visit", "na_sales / na_visits", agg="avg", values={"2027-3Q": 1.4, "2027-4Q": 1.5}),
+    ])
+    doc["horizon"]["actualThrough"] = "2027-2Q"
+    result = check_model(doc)
+    assert result.issues[0].code == "CYCLE" and "未開示の実績期なら null" in result.issues[0].message
