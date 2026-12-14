@@ -219,6 +219,44 @@ def test_bare_instance_text_is_read_from_the_inline_xbrl_document():
     assert (got.status, _rows(got)) == ("parsed", [("カルビー株式会社", "食品", 322_405 * THOUSAND)])
 
 
+def test_header_in_its_own_table_with_spaced_or_other_money_labels():
+    for money in ("売 上 高", "営業収入", "完成工事高", "事業収益"):
+        html = (para("３．主要な顧客ごとの情報", "（単位：千円）") + table(["顧客の名称又は氏名", money, "関連するセグメント名"])
+                + table(["鹿島建設株式会社", "7,472,172", "建設業"]) + table(["清水建設株式会社", "4,883,350", "建設業"]))
+        got = _read(html, 24_000_000 * THOUSAND)
+        assert (got.status, _rows(got)) == ("parsed", [
+            ("鹿島建設株式会社", "建設業", 7_472_172 * THOUSAND), ("清水建設株式会社", "建設業", 4_883_350 * THOUSAND)]), money
+    spaced = para("（単位：千円）") + table(["相 手 先", "売 上 高（千円）", "割 合（％）"], ["日本製紙(株)", "1,126,470", "11.6"])
+    assert _rows(_read(spaced, 9_700_000 * THOUSAND)) == [("日本製紙(株)", None, 1_126_470 * THOUSAND)]
+
+
+def test_customer_named_in_the_sentence_above_a_two_period_table():
+    html = para("（５）主要な顧客に関する情報", "主要な顧客はトヨタ自動車㈱グループであり、すべてのセグメントにおいて収益を計上しております。",
+                "（単位：百万円）") + table(
+        ["前連結会計年度 （自 2024年４月１日 至 2025年３月31日）", "当連結会計年度 （自 2025年４月１日 至 2026年３月31日）"],
+        ["1,776,723", "1,916,254"])
+    got = _read(html, 10_000_000 * MILLION, element=IFRS_CUSTOMERS)
+    assert (got.status, got.unit_yen, _rows(got)) == ("parsed", MILLION, [("トヨタ自動車㈱グループ", None, 1_916_254 * MILLION)])
+    unnamed = para("（単位：百万円）") + table(["前連結会計年度", "当連結会計年度"], ["1,776,723", "1,916,254"])
+    assert (_read(unnamed, 10_000_000 * MILLION).status, _read(unnamed, 10_000_000 * MILLION).reason) == ("failed", "table_unread")
+
+
+def test_customers_stacked_in_one_cell_are_split_only_when_every_column_has_the_same_count():
+    html = para("（単位：百万円）") + table(
+        ["顧客の氏名又は名称", "売上高", "関連するセグメント名"],
+        ["緑屋電気株式会社 岡谷エレクトロニクス株式会社", "5,729 1,019", "半導体製品 半導体製品"])
+    assert _rows(_read(html, 8_000 * MILLION)) == [
+        ("緑屋電気株式会社", "半導体製品", 5_729 * MILLION), ("岡谷エレクトロニクス株式会社", "半導体製品", 1_019 * MILLION)]
+    one = para("（単位：百万円）") + table(HEAD, ["株式会社 東芝", "3,000", "電子部品"])
+    assert _rows(_read(one, 8_000 * MILLION)) == [("株式会社 東芝", "電子部品", 3_000 * MILLION)]
+
+
+def test_none_sentence_written_in_a_table_cell():
+    html = para("３．主要な顧客ごとの情報") + table(
+        ["外部顧客への売上高のうち、特定の顧客への売上高が連結損益計算書の売上高の10％に満たないため、主要な顧客ごとの情報の記載を省略しております。"])
+    assert _read(html, 100).status == "none"
+
+
 def test_unreadable_or_missing_tables():
     ranges = table(["顧客の名称又は氏名", "総販売高に対する割合・金額", "関連するセグメント名"], ["FENG LI", "10%～40%", "船舶事業"])
     assert (_read(ranges, 100).status, _read(ranges, 100).reason) == ("failed", "table_unread")

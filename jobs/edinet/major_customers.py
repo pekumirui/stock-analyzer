@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     for status, n in sorted(report.statuses.items()):
         print(f"  {status} {n}")
     for doc_id, status, reason in report.problems:
-        print(f"  {status} doc_id={doc_id} reason={reason}")
+        print(f"  doc_id={doc_id} status={status} reason={reason}")
     return 0
 
 

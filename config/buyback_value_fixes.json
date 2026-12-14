@@ -1,0 +1,6 @@
+{
+  "_meta": {"researched_at": "2026-12-15", "source": "EDINET原本ZIP(data/edinet/220)の取得状況の表"},
+  "fixes": [
+    {"doc_id":"S100ZNM9","kind":"board","resolution_date":"2026-10-29","field":"cumulative_shares","recorded":1834000,"correct":1834800,"evidence":"東京瓦斯 2026年11月分。取得開始2026-11-02の初月。日別19行の合計=計=1,834,800、進捗15.29%=1,834,800÷12,000,000。累計の行だけ1,834,000(金額は計と同じ12,174,032,000)。訂正報告書なし(2026-12-15時点)","confidence":"high"}
+  ]
+}

@@ -37,6 +37,6 @@ Windows は `.\setup.ps1` と `.\run.ps1 <コマンド>`（`prod` / `prod-run` /
 
 ## VPS 運用と CI/CD
 
-本番は ConoHa VPS の FastAPI + SQLite。初期設定・デプロイ・Secrets は [deploy/README.md](deploy/README.md)、CI は `.github/workflows/cicd.yml`。
+本番は KAGOYA VPS の FastAPI + SQLite。初期設定・デプロイ・Secrets は [deploy/README.md](deploy/README.md)、CI は `.github/workflows/cicd.yml`。
 
 公開リポジトリなので、フォークからの PR のコードが動く Test を self-hosted ランナーに戻さない。

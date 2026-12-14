@@ -1,4 +1,4 @@
-# VPS (ConoHa / Ubuntu 24.04)
+# VPS (KAGOYA / Ubuntu 24.04)
 
 手で nginx / ufw / systemd を積む必要はない。**root でデプロイ鍵を一度入れる**と、あとは GitHub Actions が `deploy/update.sh` → `deploy/provision.sh` で冪等に揃える。ユニット・nginx・cron の定義は [システム構成](../docs/overview/system.md) と [バッチ一覧](../docs/JOBS.md)（どちらも生成）。
 

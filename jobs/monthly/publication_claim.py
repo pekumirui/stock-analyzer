@@ -66,8 +66,12 @@ def _inferred_year(month: int, disclosed: date) -> int:
     return disclosed.year if month <= disclosed.month else disclosed.year - 1
 
 
+def _without_plans(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if "予定" not in line)
+
+
 def report_month(title: str, disclosed: date) -> tuple[int, int] | None:
-    s = normalize_title(title)
+    s = _without_plans(normalize_title(title))
     found: list[tuple[int, int]] = []
     for year_s, month_s in _YEAR_MONTH_RE.findall(s):
         item = _on_or_before(int(year_s), int(month_s), disclosed)

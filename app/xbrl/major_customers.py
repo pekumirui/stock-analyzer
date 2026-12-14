@@ -40,11 +40,12 @@ _SECTION_END = re.compile(
 )
 _NEXT_NOTE = re.compile(r"^[^。、]{2,30}(?:に関する|の)情報$")
 _NAME_COL = re.compile(r"名称|氏名|相手先|顧客|取引先|販売先")
-_MONEY_COL = re.compile(r"売上|収益|金額")
+_MONEY_COL = re.compile(r"売上|収益|金額|収入|工事高")
 _SEG_COL = re.compile(r"セグメント|品目|製品|事業|部門")
 _PCT_COL = re.compile(r"割合|比率|構成比|%|％")
 _CURRENT = re.compile(r"当(?:連結)?(?:会計|事業)?(?:年度|期)")
 _PRIOR = re.compile(r"前(?:連結)?(?:会計|事業)?(?:年度|期)")
+_NAME_IN_TEXT = re.compile(r"主要な顧客は(.{2,40}?)(?:であり|です)")
 _TOTAL = re.compile(r"^(?:合計|計|総計|小計|その他|その他計)$")
 _CELL_UNIT = re.compile(r"^(?P<num>[△▲-]?[\d,]+)(?P<unit>(?:千|百万|億)?円)$")
 _PCT_TAIL = re.compile(r"[(（][^()（）]*[%％][)）]$")
@@ -152,7 +153,7 @@ def _labels(grid: list[list[str]], header: int) -> list[str]:
     for j in range(width):
         parts: list[str] = []
         for row in grid[:header]:
-            text = _plain(row[j])
+            text = _SPACE.sub("", _plain(row[j]))
             if text and text not in parts:
                 parts.append(text)
         out.append("/".join(parts))
@@ -178,26 +179,34 @@ def _pick_current(labels: list[str], amounts: list[int]) -> list[int]:
     return amounts
 
 
+def _numeric(cell: str) -> bool:
+    return _amount(cell)[0] is not None or all(_amount(part)[0] is not None for part in _plain(cell).split(" "))
+
+
 def _columns(grid: list[list[str]]) -> tuple[_Columns | None, int]:
-    first = next((i for i, row in enumerate(grid) if any(_amount(c)[0] is not None for c in row)), len(grid))
+    first = next((i for i, row in enumerate(grid) if any(c and _numeric(c) for c in row)), len(grid))
     if first == 0 or first > 3:
         return None, 0
+    return _header(grid, first), first
+
+
+def _header(grid: list[list[str]], first: int) -> _Columns | None:
     labels = _labels(grid, first)
     name = next((j for j, lab in enumerate(labels) if _NAME_COL.search(lab) and not _MONEY_COL.search(lab)), None)
     if name is None and not labels[0] and any(_CURRENT.search(_norm(lab)) for lab in labels):
         name = 0
     if name is None:
-        return None, 0
+        return None
     amounts = [j for j, lab in enumerate(labels) if j != name and lab and _is_amount(lab)]
     amounts = _pick_current(labels, amounts)
     plain = [j for j in amounts if not _PCT_COL.search(_norm(labels[j]))]
     amounts = plain or amounts
     if not amounts:
-        return None, 0
+        return None
     segment = next((j for j, lab in enumerate(labels)
                     if j != name and j not in amounts and _SEG_COL.search(lab) and not _is_amount(lab)), None)
     unit = next((u for j in amounts if (u := find_unit(labels[j]))), None)
-    return _Columns(len(labels), name, tuple(amounts), segment, unit), first
+    return _Columns(len(labels), name, tuple(amounts), segment, unit)
 
 
 def _row_value(row: list[str], cols: _Columns) -> tuple[int | float | None, str | None]:
@@ -210,8 +219,19 @@ def _row_value(row: list[str], cols: _Columns) -> tuple[int | float | None, str 
     return value, unit
 
 
+def _unstack(row: list[str], cols: _Columns) -> list[list[str]]:
+    names = _plain(row[cols.name]).split(" ")
+    cells = {j: _plain(row[j]).split(" ") for j in (*cols.amounts, *([cols.segment] if cols.segment is not None else []))}
+    if len(names) < 2 or any(len(parts) != len(names) for parts in cells.values()):
+        return [row]
+    if any(_amount(part)[0] is None for j in cols.amounts for part in cells[j]):
+        return [row]
+    return [[cells[j][k] if j in cells else (names[k] if j == cols.name else c) for j, c in enumerate(row)]
+            for k in range(len(names))]
+
+
 def _read_rows(grid: list[list[str]], cols: _Columns, unit: str | None, out: _Rows) -> None:
-    for row in grid:
+    for row in (r for raw in grid for r in _unstack(raw, cols)):
         name_cell = row[cols.name]
         if not name_cell or name_cell.startswith(COPY):
             continue
@@ -227,6 +247,21 @@ def _read_rows(grid: list[list[str]], cols: _Columns, unit: str | None, out: _Ro
         out.numbers += 1
         segment = _plain(row[cols.segment]) if cols.segment is not None else ""
         out.rows.append((name, value, segment or None, cell_unit or unit))
+
+
+def _named_in_text(grid: list[list[str]], texts: list[str], unit: str | None, out: _Rows) -> bool:
+    if len(grid) != 2 or len(grid[1]) != len(grid[0]):
+        return False
+    labels = [_norm(c) for c in grid[0]]
+    current = [j for j, lab in enumerate(labels) if _CURRENT.search(lab)]
+    if len(current) != 1 or not all(_CURRENT.search(lab) or _PRIOR.search(lab) for lab in labels):
+        return False
+    names = {m.group(1) for t in texts if (m := _NAME_IN_TEXT.search(_plain(t)))}
+    value, cell_unit = _amount(grid[1][current[0]])
+    if len(names) != 1 or not value or value <= 0:
+        return False
+    out.rows.append((names.pop(), value, None, cell_unit or unit))
+    return True
 
 
 def _headless(grid: list[list[str]], unit: str | None, out: _Rows) -> None:
@@ -250,7 +285,7 @@ def _captions(grid: list[list[str]]) -> tuple[list[str | None], list[list[str]]]
         unit_cells = [c for c in row if c and not c.startswith(COPY) and _unit_only([c])]
         units += [find_unit(c) for c in unit_cells]
         rest = [c for c in row if c and not c.startswith(COPY) and c not in unit_cells]
-        if rest and not all(_HEADING.search(c) for c in rest):
+        if rest and not all(len(c) <= 60 and _HEADING.search(c) for c in rest):
             out.append(row)
     return units, out
 
@@ -266,6 +301,7 @@ def _read_items(items: list) -> _Rows:
     text_unit: str | None = None
     section: str | None = None
     last: _Columns | None = None
+    head_only = False
     for item in items:
         if isinstance(item, str):
             if len(item) <= 40 or _SECTION_HEADING.search(_norm(item)[:60]):
@@ -286,11 +322,11 @@ def _read_items(items: list) -> _Rows:
         out.text += [_plain(c) for row in grid for c in row if c and not c.startswith(COPY)]
         cols, header = _columns(grid)
         if cols is not None:
-            last = cols
+            last, head_only = cols, header == len(grid)
             _read_rows(grid[header:], cols, cols.unit or unit, out)
-        elif last is not None and out.rows and len(grid[0]) == last.width:
+        elif last is not None and (out.rows or head_only) and len(grid[0]) == last.width:
             _read_rows(grid, last, last.unit or unit, out)
-        elif not out.rows:
+        elif not out.rows and not _named_in_text(grid, out.text, unit, out):
             _headless(grid, unit, out)
             out.numbers += sum(1 for row in grid for c in row if (_amount(c)[0] or 0) != 0)
     out.unit = text_unit
