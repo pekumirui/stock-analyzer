@@ -355,34 +355,34 @@ def test_数式の日本語変換は全予約関数と行名を解決する() ->
     assert got["yoyExpr"] == "前年同期(売上高) + 前期(稼働人員)"
 
 
-def test_列構成は過去4期と今期通期と来期折りたたみを既定にし展開できる() -> None:
+def test_列構成は前期4Qと今期と来期4Q常時展開と再来期通期を並べる() -> None:
     got = _run(
         r"""
-        const base = modelColumns(res.doc, res.plan, res.actuals, {showOlder: false, expandedFys: new Set()});
-        const older = modelColumns(res.doc, res.plan, res.actuals, {showOlder: true, expandedFys: new Set()});
-        const exp28 = modelColumns(res.doc, res.plan, res.actuals, {showOlder: false, expandedFys: new Set(["FY28"])});
-        const noGuide = modelColumns(res.doc, res.plan, {...res.actuals, guidance: null}, {showOlder: false, expandedFys: new Set()});
+        const base = modelColumns(res.doc, res.plan, res.actuals);
+        const noGuide = modelColumns(res.doc, res.plan, {...res.actuals, guidance: null});
         return {
           baseKeys: base.map(c => c.key),
-          olderFlag: [base[0].toggleOlder, base[0].olderCount],
           edgeKey: base.find(c => c.edge).key,
           fySepKeys: base.filter(c => c.fySep).map(c => c.key),
-          olderKeys: older.map(c => c.key),
-          exp28Keys: exp28.map(c => c.key),
+          prefixOf: Object.fromEntries(base.filter(c => c.prefixBadge).map(c => [c.key, c.prefixBadge])),
           noGuideKeys: noGuide.map(c => c.key),
         };"""
     )
     assert got["baseKeys"] == [
-        "2026-2Q", "2026-3Q", "2026-4Q", "2027-1Q",
+        "2026-1Q", "2026-2Q", "2026-3Q", "2026-4Q", "2027-1Q",
         "2027-2Q", "2027-3Q", "2027-4Q",
         "FY27", "__guidance__", "__guidance_diff__",
-        "FY28", "FY29",
+        "2028-1Q", "2028-2Q", "2028-3Q", "2028-4Q", "FY28",
+        "FY29",
     ]
-    assert got["olderFlag"] == [True, 3]
     assert got["edgeKey"] == "2027-2Q"
-    assert got["fySepKeys"] == ["FY27", "FY28", "FY29"]
-    assert got["olderKeys"][:7] == ["2025-3Q", "2025-4Q", "2026-1Q", "2026-2Q", "2026-3Q", "2026-4Q", "2027-1Q"]
-    assert got["exp28Keys"][-6:] == ["2028-1Q", "2028-2Q", "2028-3Q", "2028-4Q", "FY28", "FY29"]
+    assert got["fySepKeys"] == ["FY27", "2028-1Q", "FY29"]
+    assert got["prefixOf"]["2027-2Q"] == "AI予"
+    assert got["prefixOf"]["FY27"] == "AI予"
+    assert got["prefixOf"]["2028-1Q"] == "AI予"
+    assert got["prefixOf"]["FY28"] == "AI予"
+    assert got["prefixOf"]["FY29"] == "AI予"
+    assert "2026-1Q" not in got["prefixOf"] and "__guidance__" not in got["prefixOf"]
     assert "__guidance__" not in got["noGuideKeys"]
     assert "__guidance_diff__" not in got["noGuideKeys"]
 
@@ -533,8 +533,9 @@ def test_テーブルは新決算オーバーレイと実績組替と利益率1�
     assert 'data-edit="hires|FY28"' in closed
     assert 'data-edit="hires|2027-1Q"' not in closed
     assert 'data-edit="cogs_var|2027-2Q"' not in closed
-    assert 'data-toggle-older' in closed and "過去3期" in closed
-    assert 'data-toggle-fy="FY28"' in closed and "▸4Q" in closed
+    assert "data-toggle-older" not in closed and "data-toggle-fy" not in closed
+    assert "AI予" in closed and "fs-src" not in closed
+    assert 'data-col="2028-1Q"' in closed
 
 
 def test_サマリー比較表と切替ナビとKPI分解ツリーが描画される() -> None:
@@ -692,7 +693,7 @@ def test_DOM操作で青セル編集とステップ増減と通期展開と折�
     }
 
 
-def test_列数が標準11から14列の範囲に収まる() -> None:
+def test_詳細テーブルは前期4Qと今期と来期4Qと再来期通期を並べる() -> None:
     got = _run(
         r"""
         const st = modelFreshState();
@@ -700,4 +701,4 @@ def test_列数が標準11から14列の範囲に収まる() -> None:
         return modelSheetHtml(res.doc, res.plan, c, res.actuals, st);"""
     )
     th_count = len(re.findall(r"<th\b", got))
-    assert 11 <= th_count <= 14
+    assert th_count == 18

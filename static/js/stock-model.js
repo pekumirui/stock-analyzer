@@ -29,8 +29,8 @@ function modelFreshState(){
   return {
     code: "", view: "summary", modelKey: null, revision: null,
     res: null, req: null, summary: null, sumReq: null, list: null,
-    scenario: "", edits: {}, folded: new Set(), openBasis: new Set(),
-    treeRoot: "", showOlder: false, expandedFys: new Set(), issuesOpen: false,
+    scenario: "", edits: {}, openBasis: new Set(),
+    treeRoot: "", issuesOpen: false,
     editing: null, tip: null, flash: "",
   };
 }
@@ -280,23 +280,30 @@ function modelFyYM(fyId, fyEndMonth){
   return `${m[1]}.${String(endM).padStart(2, "0")}`;
 }
 
-function modelColumns(doc, plan, actuals, st){
+function modelPrevFy(fyId){
+  const m = /^FY(\d{2})$/.exec(String(fyId || ""));
+  if(!m) return null;
+  const n = Number(m[1]) - 1;
+  return n >= 0 ? `FY${String(n).padStart(2, "0")}` : null;
+}
+
+function modelColumns(doc, plan, actuals){
   const qs = plan.quarters || [];
   const anns = plan.annuals || [];
   const curFy = doc.horizon && doc.horizon.currentFy;
+  const prevFy = modelPrevFy(curFy);
   const fyEnd = doc.meta && doc.meta.fiscalYearEndMonth;
   const postSet = new Set((actuals && actuals.postSaveQuarters) || []);
   const actualQs = qs.filter(q => q.isActual);
-  const olderCount = Math.max(0, actualQs.length - MODEL_DEFAULT_ACTUAL_QS);
-  const shownActuals = st.showOlder ? actualQs : actualQs.slice(-MODEL_DEFAULT_ACTUAL_QS);
+  const fyMatched = prevFy ? actualQs.filter(q => q.fy === prevFy || q.fy === curFy) : [];
+  const shownActuals = fyMatched.length ? fyMatched : actualQs.slice(-MODEL_DEFAULT_ACTUAL_QS);
   const cols = [];
 
-  shownActuals.forEach((q, idx) => {
+  shownActuals.forEach(q => {
     const qp = modelQParts(q.id);
     cols.push({
       key: q.id, kind: "q", qId: q.id, fy: q.fy, isActual: true, isForecast: false,
-      label: modelQuarterYM(q.id, fyEnd), badge: qp.q || "実績", badgeCls: qp.cls || "fm-b-act", sub: "",
-      toggleOlder: idx === 0 && olderCount > 0, olderCount,
+      label: modelQuarterYM(q.id, fyEnd), badge: qp.q || "実績", badgeCls: qp.cls || "fm-b-act",
     });
   });
 
@@ -308,8 +315,8 @@ function modelColumns(doc, plan, actuals, st){
     cols.push({
       key: q.id, kind: "q", qId: q.id, fy: q.fy, isActual: false, isForecast: true,
       label: modelQuarterYM(q.id, fyEnd),
+      prefixBadge: isPost ? "着地" : "AI予", prefixBadgeCls: isPost ? "fm-b-new" : "fm-b-fc",
       badge: qp.q || "予想", badgeCls: qp.cls || "fm-b-fc",
-      sub: isPost ? "着地" : "予想", subCls: isPost ? "fm-b-new" : "",
       edge: !edgePlaced, isPostSave: isPost,
     });
     edgePlaced = true;
@@ -320,8 +327,8 @@ function modelColumns(doc, plan, actuals, st){
     cols.push({
       key: curAnn.id, kind: "fy", fy: curAnn.id, isActual: !curAnn.hasForecast, isForecast: curAnn.hasForecast,
       label: modelFyYM(curAnn.id, fyEnd),
+      prefixBadge: curAnn.hasForecast ? "AI予" : "", prefixBadgeCls: curAnn.hasForecast ? "fm-b-fc" : "",
       badge: "通期", badgeCls: "qb-fy",
-      sub: curAnn.hasForecast ? "モデル" : "実績",
       fySep: true, isCurrentFy: true,
     });
     const g = actuals && actuals.guidance;
@@ -329,19 +336,18 @@ function modelColumns(doc, plan, actuals, st){
       cols.push({
         key: "__guidance__", kind: "guidance", fy: curFy, isActual: false, isForecast: false,
         label: modelFyYM(curFy, fyEnd), badge: "通予", badgeCls: "qb-fy",
-        sub: g.ranges && Object.keys(g.ranges).length ? "レンジ有" : "会社",
       });
       cols.push({
         key: "__guidance_diff__", kind: "guidance_diff", fy: curFy, isActual: false, isForecast: false,
-        label: "計画差", badge: "予想−計画", badgeCls: "fm-b-diff", sub: "",
+        label: "計画差", badge: "予想−計画", badgeCls: "fm-b-diff",
       });
     }
   }
 
   const futureAnns = anns.filter(a => a.hasForecast && a.id !== curFy);
-  for(const ann of futureAnns){
-    const expanded = st.expandedFys && st.expandedFys.has(ann.id);
-    if(expanded){
+  futureAnns.forEach((ann, annIdx) => {
+    const expandQs = annIdx === 0;
+    if(expandQs){
       ann.quarterIds.forEach((qId, idx) => {
         const q = qs.find(x => x.id === qId) || {id: qId, fy: ann.id, isActual: false};
         const isPost = !q.isActual && postSet.has(q.id);
@@ -349,8 +355,9 @@ function modelColumns(doc, plan, actuals, st){
         cols.push({
           key: q.id, kind: "q", qId: q.id, fy: ann.id, isActual: q.isActual, isForecast: !q.isActual,
           label: modelQuarterYM(q.id, fyEnd),
+          prefixBadge: q.isActual ? "" : (isPost ? "着地" : "AI予"),
+          prefixBadgeCls: q.isActual ? "" : (isPost ? "fm-b-new" : "fm-b-fc"),
           badge: qp.q || "予想", badgeCls: qp.cls || "fm-b-fc",
-          sub: q.isActual ? "" : isPost ? "着地" : "予想", subCls: isPost ? "fm-b-new" : "",
           fySep: idx === 0, edge: !edgePlaced && !q.isActual, isPostSave: isPost,
         });
         if(!q.isActual) edgePlaced = true;
@@ -359,12 +366,12 @@ function modelColumns(doc, plan, actuals, st){
     cols.push({
       key: ann.id, kind: "fy", fy: ann.id, isActual: false, isForecast: true,
       label: modelFyYM(ann.id, fyEnd),
-      badge: "通期", badgeCls: "qb-fy", sub: "モデル",
-      fySep: !expanded, edge: !edgePlaced && !expanded,
-      toggleFy: ann.id, expanded,
+      prefixBadge: "AI予", prefixBadgeCls: "fm-b-fc",
+      badge: "通期", badgeCls: "qb-fy",
+      fySep: !expandQs, edge: !edgePlaced && !expandQs,
     });
-    if(!expanded) edgePlaced = true;
-  }
+    if(!expandQs) edgePlaced = true;
+  });
 
   return cols;
 }
@@ -833,7 +840,7 @@ function modelIsEditedCell(row, col, edits){
   return false;
 }
 
-function modelHeadCellHtml(col, st){
+function modelHeadCellHtml(col){
   const cls = [];
   if(col.isForecast && col.kind === "q") cls.push("fm-fc");
   if(col.kind === "fy") cls.push("fm-fy-col");
@@ -843,18 +850,11 @@ function modelHeadCellHtml(col, st){
   if(col.fySep) cls.push("fm-fy-sep");
   if(col.isPostSave) cls.push("fm-post-col");
 
-  const olderBtn = col.toggleOlder
-    ? `<span class="fm-th-top"><button type="button" class="fm-col-btn" data-toggle-older>${st.showOlder ? "▶ 畳む" : `◀ 過去${col.olderCount}期`}</button></span>`
-    : "";
-  const fyBtn = col.toggleFy
-    ? `<button type="button" class="fm-col-btn" data-toggle-fy="${modelEsc(col.toggleFy)}" aria-expanded="${col.expanded}">${col.expanded ? "▾4Q" : "▸4Q"}</button>`
-    : "";
-  const badge = col.badge ? `<span class="g"><span class="qb ${col.badgeCls}">${modelEsc(col.badge)}</span></span>` : "";
-  const sub = col.sub
-    ? (col.subCls ? `<span class="g fs-src"><span class="qb ${col.subCls}">${modelEsc(col.sub)}</span></span>` : `<span class="g fs-src">${modelEsc(col.sub)}</span>`)
-    : `<span class="g fs-src">&nbsp;</span>`;
+  const prefix = col.prefixBadge ? `<span class="qb ${col.prefixBadgeCls}">${modelEsc(col.prefixBadge)}</span>` : "";
+  const main = col.badge ? `<span class="qb ${col.badgeCls}">${modelEsc(col.badge)}</span>` : "";
+  const badges = prefix || main ? `<span class="g">${prefix}${main}</span>` : "";
   return `<th${cls.length ? ` class="${cls.join(" ")}"` : ""} data-col="${modelEsc(col.key)}">`
-    + `${olderBtn}<span class="fm-th-lbl">${modelEsc(col.label)}${fyBtn}</span>${badge}${sub}</th>`;
+    + `<span class="fm-th-lbl">${modelEsc(col.label)}</span>${badges}</th>`;
 }
 
 function modelAnchorCellHtml(item, col, c, actuals, doc){
@@ -1441,25 +1441,6 @@ function modelAct(t){
   }
   if(hit("#fm-issue-btn")){
     st.issuesOpen = !st.issuesOpen;
-    return true;
-  }
-  if(hit("[data-toggle-older]")){
-    st.showOlder = !st.showOlder;
-    st.editing = null;
-    return true;
-  }
-  if((el = hit("[data-toggle-fy]"))){
-    const fy = el.dataset.toggleFy;
-    if(st.expandedFys.has(fy)) st.expandedFys.delete(fy);
-    else st.expandedFys.add(fy);
-    st.editing = null;
-    return true;
-  }
-  if((el = hit("[data-fold]"))){
-    const key = el.dataset.fold;
-    if(st.folded.has(key)) st.folded.delete(key);
-    else st.folded.add(key);
-    st.editing = null;
     return true;
   }
   if((el = hit("[data-goto]"))){
