@@ -33,6 +33,9 @@ def test_migration_is_scoped_and_idempotent(legacy):
     assert migrate_authors.migrate_model_authors(legacy)
     after = snapshot(legacy)
     assert [r.id for r in after] == [1, 3, 4, 5, 6, 7, 8]
+    assert [r.model_key for r in after[:-1]] == [
+        "Claude Fable 5.2", "Claude Sonnet 5.5", "Gemini Neon", "GPT Astra 6.2", "Claude Fable 5.2", "Gemini Neon",
+    ]
     assert after[-1] == before[-1]
     for row in after[:-1]:
         old = before[row.id - 1]

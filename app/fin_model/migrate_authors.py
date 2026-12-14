@@ -13,7 +13,7 @@ REASSIGN = {
     1: ModelAuthor("Claude", "Fable", "5.2"),
     3: ModelAuthor("Claude", "Sonnet", "5.5"),
     4: ModelAuthor("Gemini", "Neon", None),
-    5: ModelAuthor("GPT", "Astra", None),
+    5: ModelAuthor("GPT", "Astra", "6.2"),
     6: ModelAuthor("Claude", "Fable", "5.2"),
     7: ModelAuthor("Gemini", "Neon", None),
 }
