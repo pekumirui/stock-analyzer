@@ -21,10 +21,11 @@ from ..market.reported import latest_book_value
 from ..market.withdrawals import withdrawn_items
 from ..models import (
     DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
-    XbrlSegment,
+    XbrlMajorCustomerStatus, XbrlSegment,
 )
 from ..point_in_time import visible, visible_sql
 from ..response_cache import ResponseCache
+from ..xbrl.customers import customer_table
 from ..xbrl.documents import SANITIZE_VERSION, load_html, sanitize_html
 from ..xbrl.regions import region_table
 from ..xbrl.segments import segment_table
@@ -51,6 +52,7 @@ AccountingStandard = one_of(XbrlFiling.accounting_standard)
 FilingDocumentPart = one_of(XbrlDocument.part)
 SegmentPeriodType = one_of(XbrlSegment.period_type)
 GeoStatus = one_of(XbrlGeoStatus.status)
+CustomerStatus = one_of(XbrlMajorCustomerStatus.status)
 
 
 class StockQuote(Shape):
@@ -338,6 +340,38 @@ class StockRegions(Shape):
     total: StockRegionTotal
 
 
+class StockCustomerPeriod(Shape):
+    period_start: str | None
+    period_end: str
+    label: str
+    period_type: FilingPeriodType
+    status: CustomerStatus
+    reason: str | None
+    sales: int | None
+    unit_guessed: bool
+    source_label: Literal["有報"]
+    doc_id: str
+    submitted_at: str | None
+    accounting_standard: AccountingStandard | None
+    irregular: bool
+
+
+class StockCustomer(Shape):
+    key: str
+    name: str
+    segment: str | None
+    values: list[int | None]
+    share: list[float | None]
+
+
+class StockCustomers(Shape):
+    code: str
+    name: str | None
+    consolidated: bool
+    periods: list[StockCustomerPeriod]
+    customers: list[StockCustomer]
+
+
 class StockFilingDocument(Shape):
     seq: int
     part: FilingDocumentPart
@@ -617,6 +651,15 @@ def stock_regions(code: str, periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_
     if db.get(Stock, code5) is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
     return _with_irregular(db, region_table(db, code5, periods))
+
+
+@router.get("/stock/{code}/customers", response_model=StockCustomers, response_model_exclude_unset=True)
+def stock_customers(code: str, periods: int = Query(DEFAULT_PERIODS, ge=1, le=MAX_PERIODS),
+                    db: Session = Depends(get_session)):
+    code5 = _parse_code(code)
+    if db.get(Stock, code5) is None:
+        raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
+    return _with_irregular(db, customer_table(db, code5, periods))
 
 
 def _with_irregular(db: Session, table: dict, as_of: datetime | None = None) -> dict:

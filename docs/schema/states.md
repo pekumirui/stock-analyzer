@@ -367,3 +367,4 @@ stateDiagram-v2
 |---|---|
 | `edinet_tender_offers.status` | 最新の提出書類から毎回計算し直す（`app/edinet/tender_offers.py` の `offer_row`） |
 | `xbrl_geo_status.status` | 有報を読むたびに行を消して作り直す（`app/edinet/geo_regions.py` の `store_geo`） |
+| `xbrl_major_customer_status.status` | 有報を読むたびに行を消して作り直す（`app/edinet/major_customers.py` の `store_customers`） |
