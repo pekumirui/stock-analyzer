@@ -389,6 +389,7 @@
 |---|---|---|---|
 | `code` | string |  |  |
 | `currentFy` | string | ○ |  |
+| `fiscalYearEndMonth` | integer | ○ | ○ |
 | `nextQuarterId` | string | ○ | ○ |
 | `nextQuarterActual` | number / null の辞書 | ○ | ○ |
 | `market` | オブジェクト | ○ |  |
@@ -2226,6 +2227,7 @@
 |---|---|---|---|
 | `code` | string |  |  |
 | `currentFy` | string | ○ |  |
+| `fiscalYearEndMonth` | integer | ○ | ○ |
 | `nextQuarterId` | string | ○ | ○ |
 | `nextQuarterActual` | number / null の辞書 | ○ | ○ |
 | `market` | オブジェクト | ○ |  |

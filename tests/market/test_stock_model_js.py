@@ -520,7 +520,7 @@ def test_テーブルは新決算オーバーレイと実績組替と利益率1�
         res,
     )
     closed, opened = got["closed"], got["opened"]
-    assert "実績着地" in closed
+    assert "着地" in closed
     assert "実 9,200" in closed
     assert "fm-bf" not in closed and "data-bf" not in closed and "再現値" not in closed
     assert "組替" in closed and "決算期変更に伴う3か月組替値" in closed
@@ -543,6 +543,7 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
         const summary = {
           code: "72030",
           currentFy: "FY27",
+          fiscalYearEndMonth: 3,
           nextQuarterId: "2027-2Q",
           nextQuarterActual: {net_sales: 9200, gross_profit: 2910, sga: 1620, operating_income: 1290, net_income: 877, eps: 92.32},
           market: {price: 4820, marketCapM: 45790, netCashM: 5200},
@@ -594,12 +595,13 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
     assert "金額:百万円" in got["bar"]
     assert "対象期" not in got["bar"] and "株価" not in got["bar"] and "data-sum-mode" not in got["bar"]
     assert "科目（3ヶ月）" in got["sumHtml"]
+    assert "26.06" in got["sumHtml"] and "26.09" in got["sumHtml"] and "27.03" in got["sumHtml"]
     assert 'class="qb qb-2Q">2Q<' in got["sumHtml"] and 'class="qb qb-1Q">1Q<' in got["sumHtml"]
-    assert 'class="qb qb-fy">通期<' in got["sumHtml"]
-    assert "実績着地" in got["sumHtml"] and "実 9,200" in got["sumHtml"] and "(+20)" in got["sumHtml"]
+    assert 'class="qb qb-fy">通期<' in got["sumHtml"] and 'class="qb qb-fy">通予<' in got["sumHtml"]
+    assert "着地" in got["sumHtml"] and "実 9,200" in got["sumHtml"] and "(+20)" in got["sumHtml"]
     assert "opus ▸" in got["sumHtml"] and "neon ▸" in got["sumHtml"]
     assert "claude-opus-4-6" in got["sumHtml"] and "gemini-4-neon" in got["sumHtml"]
-    assert "会社計画" in got["sumHtml"] and "36,000〜38,000" in got["sumHtml"]
+    assert "レンジ有" in got["sumHtml"] and "36,000〜38,000" in got["sumHtml"]
     assert 'class="fm-rate"' in got["sumHtml"]
     assert "PER" in got["sumHtml"] and "EV/営業利益" in got["sumHtml"] and "12.7倍" in got["sumHtml"]
     assert "KPI 分解ツリー" in got["treeSales"] and "27/2QE 予想" in got["treeSales"] and 'data-tree-root="net_sales"' in got["treeSales"]
@@ -607,10 +609,32 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
     assert 'data-goto="operating_income"' in got["treeOp"]
 
 
-def test_サマリーの2段ヘッダー貫通防止CSSが有効である() -> None:
-    css = (ROOT / "static" / "css" / "app.css").read_text(encoding="utf-8")
-    assert "#st-sub-model .fs.fm-sum-tbl thead tr:nth-child(2) th:first-child" in css
-    assert "position:static" in css
+def test_サマリーは1段ヘッダーでYY_MM変換が決算月に合う() -> None:
+    got = _run(
+        r"""
+        const summary = {
+          code: "91660", currentFy: "FY27", fiscalYearEndMonth: 1,
+          nextQuarterId: "2027-4Q", nextQuarterActual: null,
+          actualQuarters: [{id: "2027-3Q", fy: "FY27", values: {net_sales: 57474}}],
+          guidance: {fy: "FY27", net_sales: 215000},
+          models: [{model_key: "google/gemini-4-neon", revision: 1, saved_at: "2026-12-14T10:00:00",
+                    nextQuarter: {net_sales: 53862}, annual: {net_sales: 215000}, valuation: {evEbit: 29.1}}],
+        };
+        return {
+          sumHtml: modelSummaryHtml(summary),
+          qym: [
+            modelQuarterYM("2027-1Q", 1), modelQuarterYM("2027-4Q", 1),
+            modelQuarterYM("2027-1Q", 3), modelQuarterYM("2027-4Q", 3),
+            modelQuarterYM("2027-1Q", 7), modelQuarterYM("2027-4Q", 7),
+          ],
+          fym: [modelFyYM("FY27", 1), modelFyYM("FY27", 3), modelFyYM("FY27", null)],
+        };"""
+    )
+    thead = re.search(r"<thead>(.*?)</thead>", got["sumHtml"], re.S).group(1)
+    assert len(re.findall(r"<tr\b", thead)) == 1
+    assert "26.10" in thead and "27.01" in thead and ">通予<" in thead and ">neon ▸<" in thead
+    assert got["qym"] == ["26.04", "27.01", "26.06", "27.03", "26.10", "27.07"]
+    assert got["fym"] == ["27.01", "27.03", "FY27"]
 
 
 def test_DOM操作で青セル編集とステップ増減と通期展開と折りたたみとシナリオ切替が連動する() -> None:
