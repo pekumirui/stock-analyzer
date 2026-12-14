@@ -306,11 +306,13 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
+| `model_key` | string |  |  |
 | `revision` | integer |  |  |
 | `saved_at` | string |  |  |
 | `creator_ai` | string | ○ |  |
 | `author_ai` | string | ○ |  |
 | `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
+| `series` | [ModelSeriesInfo](#modelseriesinfo) の配列 |  |  |
 | `doc` | オブジェクト |  |  |
 | `plan` | オブジェクト | ○ |  |
 | `market` | オブジェクト | ○ |  |
@@ -325,6 +327,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
+| `model_key` | string |  |  |
 | `dry_run` | boolean |  |  |
 | `saved` | boolean |  |  |
 | `unchanged` | boolean |  |  |
@@ -342,6 +345,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
+| `model_key` | string |  |  |
 | `dry_run` | boolean |  |  |
 | `saved` | boolean |  |  |
 | `unchanged` | boolean |  |  |
@@ -364,6 +368,19 @@
 | `market` | オブジェクト | ○ |  |
 | `actuals` | オブジェクト | ○ |  |
 | `bs` | オブジェクト | ○ | ○ |
+
+### GET /api/stock/{code}/models
+
+応答: [StockModelSummary](#stockmodelsummary)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `currentFy` | string | ○ |  |
+| `market` | オブジェクト | ○ |  |
+| `actualQuarters` | [SummaryQuarter](#summaryquarter) の配列 |  |  |
+| `guidance` | オブジェクト | ○ |  |
+| `models` | [SummaryModelItem](#summarymodelitem) の配列 |  |  |
 
 ### GET /api/stock/{code}/overview
 
@@ -1295,11 +1312,13 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
+| `model_key` | string |  |  |
 | `revision` | integer |  |  |
 | `saved_at` | string |  |  |
 | `creator_ai` | string | ○ |  |
 | `author_ai` | string | ○ |  |
 | `revisions` | [ModelRevision](#modelrevision) の配列 |  |  |
+| `series` | [ModelSeriesInfo](#modelseriesinfo) の配列 |  |  |
 | `doc` | オブジェクト |  |  |
 | `plan` | オブジェクト | ○ |  |
 | `market` | オブジェクト | ○ |  |
@@ -1326,6 +1345,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
+| `model_key` | string |  |  |
 | `name` | string | ○ |  |
 | `as_of_date` | string | ○ |  |
 | `revision` | integer |  |  |
@@ -1346,6 +1366,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
+| `model_key` | string |  |  |
 | `dry_run` | boolean |  |  |
 | `saved` | boolean |  |  |
 | `unchanged` | boolean |  |  |
@@ -1355,6 +1376,16 @@
 | `issues` | [ModelIssue](#modelissue) の配列 |  |  |
 | `summary` | [ModelSummary](#modelsummary) |  |  |
 | `changes` | [ModelChanges](#modelchanges) | ○ | ○ |
+
+### ModelSeriesInfo
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `model_key` | string |  |  |
+| `revision` | integer |  |  |
+| `saved_at` | string |  |  |
+| `creator_ai` | string | ○ |  |
+| `author_ai` | string | ○ |  |
 
 ### ModelSummary
 
@@ -2137,6 +2168,17 @@
 | `roe` | number | ○ |  |
 | `equity_ratio` | number | ○ |  |
 
+### StockModelSummary
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `currentFy` | string | ○ |  |
+| `market` | オブジェクト | ○ |  |
+| `actualQuarters` | [SummaryQuarter](#summaryquarter) の配列 |  |  |
+| `guidance` | オブジェクト | ○ |  |
+| `models` | [SummaryModelItem](#summarymodelitem) の配列 |  |  |
+
 ### StockNextEarnings
 
 | キー | 型 | null | 省略 |
@@ -2292,6 +2334,31 @@
 | `treasury_shares` | integer | ○ |  |
 | `treasury_ratio` | number | ○ |  |
 | `active` | [StockBuybackResolution](#stockbuybackresolution) の配列 |  |  |
+
+### SummaryModelItem
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `model_key` | string |  |  |
+| `revision` | integer |  |  |
+| `saved_at` | string |  |  |
+| `creator_ai` | string | ○ |  |
+| `author_ai` | string | ○ |  |
+| `as_of_date` | string | ○ |  |
+| `currentFy` | string | ○ |  |
+| `annual` | number / null の辞書 |  |  |
+| `valuation` | オブジェクト |  |  |
+| `errors` | integer |  |  |
+| `warnings` | integer |  |  |
+
+### SummaryQuarter
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | string |  |  |
+| `fy` | string | ○ | ○ |
+| `consolidated` | boolean | ○ | ○ |
+| `values` | number / null の辞書 |  |  |
 
 ### SupplyCapacity
 

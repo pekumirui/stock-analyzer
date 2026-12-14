@@ -178,8 +178,18 @@
   :is(#st-sub-financials,#st-sub-segments) .fs .fs-fy { box-shadow:inset 0 0 0 999px rgba(59,130,246,.06); }
   :is(#st-sub-financials,#st-sub-segments) .fs .fs-yb { border-left:2px solid #9aa5b1; }
   :is(#st-sub-financials,#st-sub-segments) .fs .fs-edge { border-left:2px solid #94a3b8; }
-  #st-sub-model .fm-strip { border-bottom:1px solid var(--border); padding:0 0 6px; margin:0 0 8px; font-variant-numeric:tabular-nums; }
-  #st-sub-model .fm-strip-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; font-size:12px; }
+  #st-sub-model .fm-nav { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; padding-bottom:6px; border-bottom:1px solid var(--border); }
+  #st-sub-model .fm-nav-tabs { display:flex; flex-wrap:wrap; gap:4px; }
+  #st-sub-model .fm-nav-v { font-size:10px; opacity:.7; }
+  #st-sub-model .fm-sum-bar { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:0 0 8px; font-size:12px; font-variant-numeric:tabular-nums; }
+  #st-sub-model .fm-sum-mbtn { background:none; border:0; padding:0; font:inherit; color:inherit; cursor:pointer; display:inline-flex; flex-direction:column; align-items:flex-end; gap:1px; text-align:right; }
+  #st-sub-model .fm-sum-mbtn:hover .fm-sum-n { color:var(--accent); text-decoration:underline; }
+  #st-sub-model .fm-sum-v { font-size:10px; font-weight:400; color:var(--sub); line-height:1.1; }
+  #st-sub-model .fm-sum-n { font-weight:700; color:var(--text); line-height:1.25; }
+  #st-sub-model .fs.fm-tbl tbody tr.fm-sum-val td { font-weight:600; background:var(--panel); }
+  #st-sub-model .fs.fm-tbl tbody tr.fm-sum-val-top td { border-top:2px solid #94a3b8; }
+  #st-sub-model .fm-strip { border-bottom:1px solid var(--border); padding:0 0 6px; margin:0 0 6px; font-variant-numeric:tabular-nums; }
+  #st-sub-model .fm-strip-one { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; font-size:12px; }
   #st-sub-model .fm-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; }
   #st-sub-model .fm-meta-item b { color:var(--sub); font-weight:500; margin-right:2px; }
   #st-sub-model .fm-ctl { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
@@ -196,6 +206,8 @@
   #st-sub-model .fm-issue-btn.warn { background:var(--now); border-color:var(--warn); color:#92400e; }
   #st-sub-model .fm-issue-btn.ng { background:#fee2e2; border-color:var(--up); color:var(--up); }
   #st-sub-model .fm-src { font-size:11px; position:relative; }
+  #st-sub-model .fm-src summary { cursor:pointer; color:var(--sub); }
+  #st-sub-model .fm-src-pop { margin-top:4px; padding:6px 8px; border:1px solid var(--border); background:var(--panel); border-radius:4px; }
   #st-sub-model .fm-src ul { margin:4px 0 0; padding-left:1.2em; line-height:1.5; }
   #st-sub-model .fm-strip-val { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; margin-top:5px; padding-top:5px; border-top:1px solid var(--grid); font-size:12px; }
   #st-sub-model .fm-v-cap { font-size:11px; color:var(--sub); font-weight:600; margin-right:6px; white-space:nowrap; }
@@ -255,8 +267,31 @@
   #st-sub-model .fs.fm-tbl td.fm-ov { cursor:pointer; }
   #st-sub-model table.sheet .fm-ov-tag { display:inline-block; margin-left:3px; padding:0 3px; font-size:9px; color:#92400e; background:#fef3c7; border-radius:2px; vertical-align:1px; font-weight:600; }
   #st-sub-model table.sheet .fm-sub { display:block; font-size:10px; line-height:1.25; font-weight:500; }
+  #st-sub-model table.sheet .fm-rate { display:block; font-size:10px; line-height:1.2; font-weight:400; color:var(--sub); margin-top:1px; }
+  #st-sub-model table.sheet .fm-rate.pos { color:var(--up); }
+  #st-sub-model table.sheet .fm-rate.neg { color:var(--down); }
   #st-sub-model table.sheet .fm-post { display:block; font-size:10px; line-height:1.25; font-weight:500; color:var(--text); }
   #st-sub-model table.sheet .fm-utag { margin-left:4px; font-size:10px; font-weight:400; color:var(--sub); }
+  #st-sub-model .fm-th-hint { font-size:10px; font-weight:400; margin-left:4px; }
+  #st-sub-model .fm-lbl-btn { background:none; border:0; padding:0; font:inherit; color:inherit; cursor:pointer; text-align:left; }
+  #st-sub-model .fm-lbl-btn:hover { color:var(--accent); text-decoration:underline dotted var(--accent); }
+  #st-sub-model .fs.fm-tbl tbody tr.fm-basis-open td:first-child { color:var(--accent); }
+  #st-sub-model .fs.fm-tbl tbody tr.fm-basis-row td { background:#f8fafc; border-left:3px solid var(--accent); padding:5px 10px; white-space:normal; }
+  #st-sub-model .fm-basis-box { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; font-size:12px; line-height:1.45; }
+  #st-sub-model .fm-basis-box b { color:var(--sub); font-weight:600; margin-right:4px; }
+  #st-sub-model .fm-below { margin-top:14px; display:flex; flex-direction:column; gap:12px; }
+  #st-sub-model .fm-tree { border:1px solid var(--border); background:var(--panel); padding:8px 12px; border-radius:4px; }
+  #st-sub-model .fm-tree-head h4 { margin:0 0 6px; font-size:13px; font-weight:700; color:var(--text); }
+  #st-sub-model .fm-tree-root, #st-sub-model .fm-tree-list { list-style:none; margin:0; padding:0; }
+  #st-sub-model .fm-tree-list { margin-left:14px; padding-left:10px; border-left:1px solid var(--border); }
+  #st-sub-model .fm-tree-item { margin:2px 0; }
+  #st-sub-model .fm-tree-node { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; padding:2px 4px; border-radius:3px; font-size:12px; font-variant-numeric:tabular-nums; }
+  #st-sub-model .fm-tree-node:hover { background:var(--row); }
+  #st-sub-model .fm-tree-lbl { background:none; border:0; padding:0; font:inherit; font-weight:600; color:var(--text); cursor:pointer; }
+  #st-sub-model .fm-tree-node.fm-tree-in .fm-tree-lbl { color:var(--accent); }
+  #st-sub-model .fm-tree-lbl:hover { color:var(--accent); text-decoration:underline; }
+  #st-sub-model .fm-tree-val { font-weight:600; color:var(--text); white-space:nowrap; }
+  #st-sub-model .fm-tree-basis { font-size:11px; color:var(--sub); }
   #st-sub-model .fm-bd-mark { color:var(--sub); margin-right:3px; }
   #st-sub-model .fm-tw { background:none; border:0; padding:0 3px 0 0; color:var(--sub); cursor:pointer; font:inherit; }
   #st-sub-model .fm-th-top { display:block; margin-bottom:2px; }

@@ -1415,13 +1415,17 @@ class EdinetTenderOfferDoc(Base):
 class FinModel(Base):
     __tablename__ = "fin_models"
     __table_args__ = (
-        UniqueConstraint("code", "revision", name="uq_fin_models_code_revision"),
-        {"comment": "AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、行を書き換えない・消さない"},
+        UniqueConstraint("code", "model_key", "revision", name="uq_fin_models_code_key_revision"),
+        {"comment": "AI が書いた銘柄・系列ごとの財務モデル（KAB-802 / KAB-830）。追記のみで、行を書き換えない・消さない"},
     )
     id = Column(Integer, primary_key=True)
     code = Column(String(5), nullable=False, comment="5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる")
-    revision = Column(Integer, nullable=False, comment="銘柄ごとに 1 から増える版")
-    author_ai = Column(String(120), comment="この版を作成した AI の自己申告名（モデル名・版を含む）。未記録は NULL")
+    model_key = Column(
+        String(120), nullable=False, default="default", server_default="default",
+        comment="モデル系列キー（<vendor>/<model> 形式。未指定や既存互換は default）",
+    )
+    revision = Column(Integer, nullable=False, comment="銘柄・系列ごとに 1 から増える版")
+    author_ai = Column(String(120), comment="この版を作成した AI の自己申告名（<vendor>/<model> 形式）。未記録は NULL")
     doc_json = Column(
         Text, nullable=False,
         comment="検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る",

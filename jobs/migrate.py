@@ -14,6 +14,7 @@ from app.db import (
     init_db,
     is_sqlite_lock,
     migrate_add_columns,
+    migrate_fin_models_series,
     migrate_xbrl_elements_is_custom,
     migrate_xbrl_financials_source_layer,
     migrate_xbrl_financials_unique,
@@ -29,6 +30,8 @@ LOCK_SLEEP_CAP_S = 60.0
 def migrate_once() -> None:
     init_db()
     ensure_indexes()
+    if migrate_fin_models_series():
+        print("fin_models に model_key を足し、UNIQUE を (code, model_key, revision) に付け替えた（KAB-830）。")
     migrate_columns()
     if migrate_xbrl_financials_unique():
         print("xbrl_financials の UNIQUE を value_kind/range_side/target_period 込みに付け替えた。")

@@ -2928,8 +2928,12 @@ def tool_metrics_query(args: dict[str, Any]) -> str:
 
 
 MODEL_AUTHOR_ARG = {
+    "type": "string", "minLength": 3, "maxLength": 120,
+    "description": "この版を作成・更新する AI 名を <vendor>/<model> 形式（例: anthropic/claude-opus-4-6, google/gemini-2.5-pro, openai/gpt-5）で毎回指定する。同じ銘柄でも AI ごとに独立したモデル系列になる。",
+}
+MODEL_KEY_ARG = {
     "type": "string", "minLength": 1, "maxLength": 120,
-    "description": "この版を作成・更新する AI 名。判明しているモデル名・バージョンを含めて毎回指定する。前の版から転記しない。",
+    "description": "対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。",
 }
 AS_OF_ARG = {
     "type": "string",
@@ -3893,6 +3897,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
+                "model_key": MODEL_KEY_ARG,
                 "revision": {"type": "integer", "description": "saved revision; omit for the latest"},
                 "rows": {"type": "array", "items": {"type": "string"}, "description": "only these row ids"},
             },
@@ -3912,6 +3917,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
+                "model_key": MODEL_KEY_ARG,
                 "revision": {"type": "integer", "description": "saved revision; omit for the latest. Only with code"},
                 "doc": {"type": "object", "description": "unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give code or doc"},
                 "scenario": {"type": "string", "description": "scenario id in the model"},
@@ -3957,6 +3963,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "delete_rows": {"type": "array", "items": {"type": "string"}, "description": "row ids to delete"},
                 "set": {"type": "object", "description": "top-level keys to replace whole: meta, horizon, theses, plAnchors, actualOverrides, scenarios"},
                 "revision": {"type": "integer", "description": "revision the patch was written against"},
+                "model_key": MODEL_KEY_ARG,
                 "author_ai": MODEL_AUTHOR_ARG,
                 "dry_run": {"type": "boolean", "description": "validate and compute without saving"},
             },
