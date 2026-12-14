@@ -6636,6 +6636,281 @@
    ]
   },
   {
+   "name": "xbrl_major_customer_status",
+   "type": "table",
+   "comment": "有報の「主要な顧客ごとの情報」を読んだ結果。書類ごとに 1 行。ZIP から作り直せる\n機能: XBRL・決算書類",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "filing_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "FK → xbrl_filings.id"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR(16)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: parsed（表を読み、どの顧客の売上高も書類の売上を超えなかった）/ none（売上高の 10% 以上を占める顧客がいない、または記載を省略した（該当事項なしの文や「－」だけの表））/ no_table（主要な顧客の TextBlock も、セグメント注記の中の見出しも無い）/ failed（表や文はあるが、規則で読めなかった（単位が決まらない・円でない・範囲の表・文だけ））/ mismatch（読めたが、売上高が書類の売上を超える顧客がある（単位の書き誤り。直さない））"
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "nullable": true,
+     "default": null,
+     "comment": "parsed 以外の理由。該当なしの文、失敗の種類、売上を超えた顧客"
+    },
+    {
+     "name": "period_start",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "period_end",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "is_consolidated",
+     "type": "BOOLEAN",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "unit_yen",
+     "type": "BIGINT",
+     "nullable": true,
+     "default": null,
+     "comment": "表の単位（千円なら 1000）"
+    },
+    {
+     "name": "unit_guessed",
+     "type": "BOOLEAN",
+     "nullable": false,
+     "default": "False",
+     "comment": "表に単位が無く、全行が売上の 9.5〜100% に入る円の単位が 1 つだけなのでそれを当てた"
+    },
+    {
+     "name": "sales_yen",
+     "type": "BIGINT",
+     "nullable": true,
+     "default": null,
+     "comment": "照合に使った同じ書類の売上（連結か個別かは表に合わせる）"
+    },
+    {
+     "name": "generated_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "UtcDateTime: UTC をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_xbrl_major_customer_status_code",
+     "def": "CREATE INDEX idx_xbrl_major_customer_status_code ON xbrl_major_customer_status (code)",
+     "table": "xbrl_major_customer_status",
+     "columns": [
+      "code"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_xbrl_major_customer_status",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "xbrl_major_customer_status",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "fk_xbrl_major_customer_status_filing_id",
+     "type": "FOREIGN KEY",
+     "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)",
+     "table": "xbrl_major_customer_status",
+     "referenced_table": "xbrl_filings",
+     "columns": [
+      "filing_id"
+     ],
+     "referenced_columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "ref_xbrl_major_customer_status_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "xbrl_major_customer_status",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    },
+    {
+     "name": "uq_xbrl_major_customer_status_filing",
+     "type": "UNIQUE",
+     "def": "UNIQUE (filing_id)",
+     "table": "xbrl_major_customer_status",
+     "columns": [
+      "filing_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "xbrl_major_customers",
+   "type": "table",
+   "comment": "主要な顧客ごとの売上高。xbrl_major_customer_status が parsed の書類だけ\n機能: XBRL・決算書類",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "filing_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "FK → xbrl_filings.id"
+    },
+    {
+     "name": "seq",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "表の中の並び"
+    },
+    {
+     "name": "name",
+     "type": "VARCHAR(255)",
+     "nullable": false,
+     "default": null,
+     "comment": "書類の顧客名のまま（空白の連続を 1 つにしただけ。名寄せしない）"
+    },
+    {
+     "name": "segment",
+     "type": "VARCHAR(255)",
+     "nullable": true,
+     "default": null,
+     "comment": "関連するセグメント名（書類のまま。列が無ければ NULL）"
+    },
+    {
+     "name": "value",
+     "type": "BIGINT",
+     "nullable": false,
+     "default": null,
+     "comment": "円"
+    },
+    {
+     "name": "period_end",
+     "type": "DATE",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "is_consolidated",
+     "type": "BOOLEAN",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "generated_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "UtcDateTime: UTC をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_xbrl_major_customers_lookup",
+     "def": "CREATE INDEX idx_xbrl_major_customers_lookup ON xbrl_major_customers (code, period_end)",
+     "table": "xbrl_major_customers",
+     "columns": [
+      "code",
+      "period_end"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_xbrl_major_customers",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "xbrl_major_customers",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "fk_xbrl_major_customers_filing_id",
+     "type": "FOREIGN KEY",
+     "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)",
+     "table": "xbrl_major_customers",
+     "referenced_table": "xbrl_filings",
+     "columns": [
+      "filing_id"
+     ],
+     "referenced_columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "ref_xbrl_major_customers_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "xbrl_major_customers",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    },
+    {
+     "name": "uq_xbrl_major_customers_key",
+     "type": "UNIQUE",
+     "def": "UNIQUE (filing_id, seq)",
+     "table": "xbrl_major_customers",
+     "columns": [
+      "filing_id",
+      "seq"
+     ]
+    }
+   ]
+  },
+  {
    "name": "xbrl_major_shareholders",
    "type": "table",
    "comment": "大株主の状況 1 行（順位 × 株式ベース / 議決権ベース）\n機能: XBRL・決算書類",
@@ -8486,6 +8761,52 @@
   },
   {
    "table": "xbrl_geo_status",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "xbrl_major_customer_status",
+   "columns": [
+    "filing_id"
+   ],
+   "parent_table": "xbrl_filings",
+   "parent_columns": [
+    "id"
+   ],
+   "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)"
+  },
+  {
+   "table": "xbrl_major_customer_status",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "xbrl_major_customers",
+   "columns": [
+    "filing_id"
+   ],
+   "parent_table": "xbrl_filings",
+   "parent_columns": [
+    "id"
+   ],
+   "def": "FOREIGN KEY (filing_id) REFERENCES xbrl_filings (id)"
+  },
+  {
+   "table": "xbrl_major_customers",
    "columns": [
     "code"
    ],

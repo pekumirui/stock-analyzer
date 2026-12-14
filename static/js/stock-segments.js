@@ -18,6 +18,17 @@ const GEO_MARK_NOTE = {
   "読めず": "有報の地域の表を読み取れなかった、または合計が売上と合わなかった年",
   "なし": "有報に地域ごとの情報が見つからなかった年",
 };
+const CUS_EMPTY = "主要な顧客の情報がありません。";
+const CUS_ALL_NONE = "どの年も、売上高の 10% 以上を占める顧客はいません。";
+const CUS_NONE_READ = "この期間に、主要な顧客を読めた年がありません。";
+const CUS_MARK = {none: "なし", no_table: "記載なし", failed: "読めず", mismatch: "読めず"};
+const CUS_GUESSED = "推定";
+const CUS_MARK_NOTE = {
+  "なし": "売上高の 10% 以上を占める顧客がいない、または記載を省略した年",
+  "記載なし": "有報に主要な顧客の記載が見つからなかった年",
+  "読めず": "有報の主要な顧客の表を読み取れなかった、または顧客の売上高が売上を超えた年",
+  "推定": "表に単位が無く、売上との比から単位を当てた年",
+};
 const GEO_SHARE = {key: "overseas_share", name: "海外比率", legend: "海外比率（右軸）", color: "#334155"};
 const segEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
@@ -39,6 +50,7 @@ function resetStockSegments(){
   stockGeoLast = null;
   segShow(null, "");
   geoShow(null, "");
+  cusShow(null, "");
 }
 
 const segBusiness = d => ((d && d.segments) || []).filter(s => s.kind === "segment");
@@ -157,10 +169,11 @@ function segMeta(d){
 
 function syncStockSegButtons(){
   document.querySelectorAll("#st-seg-kind .ftab").forEach(b => b.classList.toggle("on", b.dataset.segkind === stockSegKind));
-  const regions = stockSegKind === "regions";
-  $("#st-seg-view").hidden = regions;
-  $("#st-seg-pane").hidden = regions;
-  $("#st-geo-pane").hidden = !regions;
+  const segments = stockSegKind === "segments";
+  $("#st-seg-view").hidden = !segments;
+  $("#st-seg-pane").hidden = !segments;
+  $("#st-geo-pane").hidden = stockSegKind !== "regions";
+  $("#st-cus-pane").hidden = stockSegKind !== "customers";
   document.querySelectorAll("#st-seg-view .ftab").forEach(b => b.classList.toggle("on", b.dataset.segview === stockSegView));
   document.querySelectorAll("#st-seg-periods .ftab").forEach(b => b.classList.toggle("on", Number(b.dataset.periods) === stockSegPeriods));
 }
@@ -168,6 +181,7 @@ function syncStockSegButtons(){
 function loadStockSegments(code, view, periods){
   const key = `${code}|${view}|${periods}`;
   const url = view === "regions" ? `/api/stock/${code}/regions?periods=${periods}`
+    : view === "customers" ? `/api/stock/${code}/customers?periods=${periods}`
     : `/api/stock/${code}/segments?view=${view}&periods=${periods}`;
   if(stockSegCache.has(key)) return stockSegCache.get(key);
   const req = api(url, {signal: stockAc.signal});
@@ -221,6 +235,7 @@ function drawStockSegChart(){
 async function renderStockSegments(){
   syncStockSegButtons();
   if(stockSegKind === "regions") return renderStockRegions();
+  if(stockSegKind === "customers") return renderStockCustomers();
   const code = stockCode, view = stockSegView, n = stockSegPeriods;
   const current = () => code === stockCode && stockSegKind === "segments" && view === stockSegView
     && n === stockSegPeriods && stockSub === "segments";
@@ -281,17 +296,20 @@ function geoChartModel(d, colors){
     series: segHas(share.values) ? [...series, share] : series, stacks: [series.map(s => s.key)]};
 }
 
-function geoHeadCell(p, mark){
-  const tag = GEO_MARK[p.status];
+function segTagHead(p, mark, tag, notes){
   const th = fsHeadCell(p, false, mark);
   if(!tag) return th;
-  return th.replace(/<\/span><\/th>$/, ` <span class="qb qb-geo" title="${segEsc(GEO_MARK_NOTE[tag])}">${tag}</span></span></th>`);
+  return th.replace(/<\/span><\/th>$/, ` <span class="qb qb-geo" title="${segEsc(notes[tag])}">${tag}</span></span></th>`);
 }
 
-function geoNote(d){
-  const tags = [...new Set(((d && d.periods) || []).map(p => GEO_MARK[p.status]).filter(Boolean))];
-  return tags.map(t => `${t}: ${GEO_MARK_NOTE[t]}`).join("　");
+function segTagNote(d, tagOf, notes){
+  const tags = [...new Set(((d && d.periods) || []).map(tagOf).filter(Boolean))];
+  return tags.map(t => `${t}: ${notes[t]}`).join("　");
 }
+
+const geoTag = p => GEO_MARK[p.status];
+const geoHeadCell = (p, mark) => segTagHead(p, mark, geoTag(p), GEO_MARK_NOTE);
+const geoNote = d => segTagNote(d, geoTag, GEO_MARK_NOTE);
 
 function geoTableHtml(d, colors){
   const ps = d.periods || [];
@@ -376,6 +394,71 @@ async function renderStockRegions(){
   if(!current()) return;
   stockGeoLast = d;
   geoShow(d, geoMessage(d));
+}
+
+const cusTag = p => CUS_MARK[p.status] || (p.unit_guessed ? CUS_GUESSED : "");
+const cusHeadCell = (p, mark) => segTagHead(p, mark, cusTag(p), CUS_MARK_NOTE);
+const cusNote = d => segTagNote(d, cusTag, CUS_MARK_NOTE);
+
+function cusSecRow(c, span){
+  const seg = c.segment ? ` <span class="sub">${segEsc(c.segment)}</span>` : "";
+  return `<tr class="fs-sec fs-sec0"><td class="l" colspan="${span + 1}" title="${segEsc(c.name)}">`
+    + `<span class="fs-sec-lbl">${segEsc(c.name)}${seg}</span></td></tr>`;
+}
+
+function cusTableHtml(d){
+  const ps = d.periods || [];
+  if(!ps.length) return "";
+  const marks = fsColMarks(ps);
+  const money = v => fsAmount(v, "money");
+  const pct = v => segRatio(v, false);
+  let h = `<thead><tr><th class="l">顧客</th>${ps.map((p, i) => cusHeadCell(p, marks[i])).join("")}</tr></thead><tbody>`;
+  for(const c of d.customers || []){
+    h += cusSecRow(c, ps.length) + segRow("売上高", c.values, marks, money) + segRow("売上比%", c.share, marks, pct);
+  }
+  const sales = ps.map(p => p.sales ?? null);
+  if(segHas(sales)) h += segSecRow("書類の売上", "", ps.length) + segRow("売上", sales, marks, money, "l");
+  return h + `</tbody>`;
+}
+
+function cusMessage(d){
+  const ps = (d && d.periods) || [];
+  if(!ps.length) return CUS_EMPTY;
+  if(ps.some(p => p.status === "parsed")) return "";
+  return ps.every(p => p.status === "none") ? CUS_ALL_NONE : CUS_NONE_READ;
+}
+
+function cusShow(d, msg){
+  const m = $("#st-cus-msg");
+  m.textContent = msg;
+  m.hidden = !msg;
+  const cols = !!d && (d.periods || []).length > 0;
+  const note = cols ? cusNote(d) : "";
+  $("#st-cus-meta").textContent = cols ? `${segMeta(d)} / 顧客名は有報の表記のまま` : "";
+  $("#st-cus-cap").hidden = !cols;
+  $("#st-cus-tbl").innerHTML = cols ? cusTableHtml(d) : "";
+  $("#st-cus-wrap").hidden = !cols;
+  $("#st-cus-note").textContent = note;
+  $("#st-cus-note").hidden = !note;
+  if(!cols) return;
+  const wrap = $("#st-cus-wrap");
+  wrap.scrollTop = 0;
+  wrap.scrollLeft = wrap.scrollWidth;
+}
+
+async function renderStockCustomers(){
+  const code = stockCode, n = stockSegPeriods;
+  const current = () => code === stockCode && stockSegKind === "customers" && n === stockSegPeriods && stockSub === "segments";
+  let d;
+  try {
+    d = await loadStockSegments(code, "customers", n);
+  } catch(e){
+    if(e.name === "AbortError" || !current()) return;
+    cusShow(null, "読み込めませんでした。");
+    return;
+  }
+  if(!current()) return;
+  cusShow(d, cusMessage(d));
 }
 
 if(typeof document !== "undefined" && document.addEventListener){

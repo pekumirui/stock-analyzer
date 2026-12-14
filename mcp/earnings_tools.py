@@ -760,3 +760,36 @@ def tool_facilities(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
         for b in s["blocks"]:
             out.append(b["text"] if b["kind"] == "text" else _tsv(_grid(b["rows"])))
     return "\n".join(out)
+
+
+CUSTOMER_DEFAULT_YEARS = 5
+CUSTOMER_MAX_YEARS = 20
+CUSTOMER_STATUS = {
+    "none": "10% 以上の顧客なし（または記載の省略）",
+    "no_table": "主要な顧客の記載が見つからない",
+    "failed": "表を読めず",
+    "mismatch": "顧客の売上高が書類の売上を超え、単位の誤りとみて出さない",
+}
+
+
+def tool_major_customers(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
+    years = _clamp(args.get("years"), CUSTOMER_DEFAULT_YEARS, 1, CUSTOMER_MAX_YEARS, "years")
+    d = get_json(f"/api/stock/{quote(code5, safe='')}/customers", {"periods": years}, APP_TIMEOUT)
+    periods = d.get("periods") or []
+    if not periods:
+        return f"{code4(code5)}: 有報の主要な顧客を読んだ年が無い"
+    head = f"{code4(code5)} {d.get('name') or ''} 主要な顧客（有報） 百万円・売上比%{'' if d.get('consolidated') else ' 個別'}"
+    out = [head.replace("  ", " "), "列: " + " / ".join(f"{p['label']}={p['doc_id']}" for p in periods),
+           "顧客名は書類のまま（名寄せしない）"]
+    for p in periods:
+        if p["status"] != "parsed":
+            out.append(f"{p['label']}: {CUSTOMER_STATUS[p['status']]}" + (f"（{p['reason']}）" if p.get("reason") else ""))
+        elif p.get("unit_guessed"):
+            out.append(f"{p['label']}: 表に単位が無く、売上との比で単位を当てた")
+    if d.get("customers"):
+        table = [["顧客", "セグメント", *(x for p in periods for x in (p["label"], "%"))]]
+        for c in d["customers"]:
+            cells = [x for v, s in zip(c["values"], c["share"]) for x in (_mn(v), _num(s))]
+            table.append([c["name"], c.get("segment") or "", *cells])
+        out.append(_tsv(table))
+    return "\n".join(out)

@@ -15,6 +15,7 @@
   "jobs/edinet/edinet_tender_offers.py",
   "jobs/edinet/edinet_xbrl.py",
   "jobs/edinet/geo_regions.py",
+  "jobs/edinet/major_customers.py",
   "jobs/fred.py",
   "jobs/fx_rates.py",
   "jobs/jmtba.py",
@@ -222,6 +223,8 @@
     "xbrl_geo_regions": "W",
     "xbrl_geo_status": "W",
     "xbrl_job_runs": "W",
+    "xbrl_major_customer_status": "W",
+    "xbrl_major_customers": "W",
     "xbrl_major_shareholders": "W",
     "xbrl_pdf_matches": "W",
     "xbrl_presentation_roles": "W",
@@ -240,6 +243,17 @@
     "xbrl_filings": "R",
     "xbrl_geo_regions": "W",
     "xbrl_geo_status": "W"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/edinet/major_customers.py",
+   "kind": "job",
+   "domain": "edinet",
+   "rw": {
+    "xbrl_filings": "R",
+    "xbrl_major_customer_status": "W",
+    "xbrl_major_customers": "W"
    },
    "calls": []
   },
@@ -389,6 +403,7 @@
    "kind": "job",
    "domain": "common",
    "rw": {
+    "fin_models": "W",
     "monthly_element_sources": "W",
     "monthly_elements": "W",
     "monthly_issuers": "W",
@@ -858,6 +873,19 @@
    "calls": []
   },
   {
+   "name": "GET /api/stock/{code}/customers",
+   "kind": "api",
+   "domain": "xbrl",
+   "rw": {
+    "statements": "R",
+    "stocks": "R",
+    "xbrl_filings": "R",
+    "xbrl_major_customer_status": "R",
+    "xbrl_major_customers": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stock/{code}/decks",
    "kind": "api",
    "domain": "market",
@@ -989,6 +1017,26 @@
    "domain": "xbrl",
    "rw": {
     "daily_prices": "R",
+    "statements": "R",
+    "stocks": "R",
+    "xbrl_contexts": "R",
+    "xbrl_element_mappings": "R",
+    "xbrl_elements": "R",
+    "xbrl_facts": "R",
+    "xbrl_filings": "R",
+    "xbrl_financials": "R",
+    "xbrl_presentation_roles": "R",
+    "xbrl_std_items": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stock/{code}/models",
+   "kind": "api",
+   "domain": "xbrl",
+   "rw": {
+    "daily_prices": "R",
+    "fin_models": "R",
     "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",

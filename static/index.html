@@ -247,6 +247,7 @@
       <div class="fin-tabs fs-stmt" id="st-seg-kind" role="group" aria-label="内訳">
         <button type="button" class="ftab on" data-segkind="segments">セグメント</button>
         <button type="button" class="ftab" data-segkind="regions">地域</button>
+        <button type="button" class="ftab" data-segkind="customers">主要顧客</button>
       </div>
       <div class="row fs-opts">
         <div class="fin-tabs fs-view" id="st-seg-view" role="group" aria-label="期間">
@@ -280,6 +281,14 @@
         </div>
         <div class="tbl-wrap" id="st-geo-wrap" hidden><table id="st-geo-tbl" class="sheet fin fs"></table></div>
         <p id="st-geo-note" class="sub" hidden></p>
+      </div>
+      <div id="st-cus-pane" hidden>
+        <p id="st-cus-msg" class="sub" hidden></p>
+        <div class="fs-cap" id="st-cus-cap" hidden>
+          <span id="st-cus-meta" class="sub"></span>
+        </div>
+        <div class="tbl-wrap" id="st-cus-wrap" hidden><table id="st-cus-tbl" class="sheet fin fs"></table></div>
+        <p id="st-cus-note" class="sub" hidden></p>
       </div>
     </div>
     <div id="st-sub-model" class="st-sub" hidden>

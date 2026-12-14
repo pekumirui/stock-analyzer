@@ -2643,6 +2643,11 @@ def tool_facilities(args: dict[str, Any]) -> str:
     return earnings_tools.tool_facilities(args, get_json, parse_code(args.get("code")))
 
 
+def tool_major_customers(args: dict[str, Any]) -> str:
+    get_json = _earnings_get()
+    return earnings_tools.tool_major_customers(args, get_json, parse_code(args.get("code")))
+
+
 COMPANY_EXCEL_VERSIONS_SHOWN = 5
 
 
@@ -3248,6 +3253,21 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_facilities,
+    ),
+    "major_customers": (
+        (
+            "1銘柄の有報の「主要な顧客ごとの情報」を年ごとに返す。顧客名・関連するセグメント・売上高（百万円）・売上に占める割合（%）。"
+            "顧客名は空白の違いだけを無視して年をまたいで突き合わせ、名寄せはしない。10% 以上の顧客がいない年・読めなかった年はその旨を 1 行で返す。読み取り専用。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string"},
+                "years": {"type": "integer", "description": f"列数 1-{earnings_tools.CUSTOMER_MAX_YEARS}、既定 {earnings_tools.CUSTOMER_DEFAULT_YEARS}"},
+            },
+            "required": ["code"],
+        },
+        tool_major_customers,
     ),
     "company_excel": (
         (
@@ -3990,10 +4010,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             "銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
-            "工場・設備と設備投資の計画（有報の表のまま）は facilities。"
+            "工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。"
             "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"
         ),
-        ("stock_overview", "earnings_detail", "financial_statements", "segments", "facilities", "share_actions",
+        ("stock_overview", "earnings_detail", "financial_statements", "segments", "facilities", "major_customers", "share_actions",
          "earnings_docs", "corpus_search", "corpus_read", "company_excel"),
     ),
     (
