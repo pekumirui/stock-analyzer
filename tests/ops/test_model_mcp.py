@@ -205,9 +205,9 @@ def test_model_patch_で行を直し_model_list_に最新の版が出る():
     text, err = _call("model_patch", {"code": "2005", "set": {"scenarios": []}, "revision": 1})
     assert err and text.startswith("HTTP 409")
     listed = _call("model_list", {})[0].splitlines()
-    assert listed[0] == "code\tname\tas_of_date\trevision\tsaved_at\tcreator_ai\tauthor_ai"
+    assert listed[0] == "code\tmodel_key\tname\tas_of_date\trevision\tsaved_at\tcreator_ai\tauthor_ai"
     row = next(line for line in listed if line.startswith("20050\t")).split("\t")
-    assert row[1:4] == ["見本株式会社", "2026-12-11", "2"]
+    assert row[1:5] == ["default", "見本株式会社", "2026-12-11", "2"]
 
 
 def test_model_guide_は手引きの本文を返す():
@@ -326,30 +326,34 @@ def test_model_snapshot_の_BS_は開示時刻と連結区分で直近の一列�
     assert read("2024-10-01")["latestBsDate"] is None
 
 
-def test_初版と更新版の作成AIを区別し再送と未申告で誤帰属しない():
+def test_複数AIが独立系列で保存できmodel_key指定で取得と更新ができる():
     doc = _doc("2815")
-    first, second = "Claude Code / Claude Opus 4.6", "Codex / GPT-6"
+    first, second = "anthropic/claude-opus-4-6", "openai/gpt-5"
     put = {"code": "2815", "doc": doc, "author_ai": first}
     saved = _body(_call("model_put", put)[0])
-    assert saved["author_ai"] == first and saved["revision"] == 1
-    same = _body(_call("model_put", {**put, "author_ai": second})[0])
+    assert saved["author_ai"] == first and saved["model_key"] == first and saved["revision"] == 1
+    same = _body(_call("model_put", put)[0])
     assert same["unchanged"] and same["author_ai"] == first and same["revision"] == 1
 
-    patch = {"code": "2815", "revision": 1, "set": {"scenarios": []}, "author_ai": second}
-    preview = _body(_call("model_patch", {**patch, "dry_run": True})[0])
-    assert preview["author_ai"] == second and not preview["saved"]
-    updated = _body(_call("model_patch", patch)[0])
-    assert updated["revision"] == 2 and updated["author_ai"] == second
-    got = json.loads(_call("model_get", {"code": "2815", "rows": ["tax_rate"]})[0])
-    assert (got["creator_ai"], got["author_ai"]) == (first, second)
-    assert got["revisions"] == [1, 2] and got["revision_authors"] == {"1": first, "2": second}
-    assert "author_ai" not in got["doc"] and "author_ai" not in got["doc"]["meta"]
-    listed = _call("model_list", {})[0].splitlines()
-    assert next(line for line in listed if line.startswith("28150\t")).split("\t")[-2:] == [first, second]
+    other = _body(_call("model_put", {**put, "author_ai": second})[0])
+    assert other["saved"] and other["model_key"] == second and other["revision"] == 1
 
-    unmarked = _body(_call("model_patch", {"code": "2815", "revision": 2,
-                                          "set": {"meta": {**doc["meta"], "companyName": "見本（改）"}}})[0])
-    assert unmarked["revision"] == 3 and unmarked["author_ai"] is None
-    old = json.loads(_call("model_get", {"code": "2815", "revision": 1})[0])
+    patch = {"code": "2815", "revision": 1, "set": {"scenarios": []}, "author_ai": first}
+    preview = _body(_call("model_patch", {**patch, "dry_run": True})[0])
+    assert preview["author_ai"] == first and not preview["saved"]
+    updated = _body(_call("model_patch", patch)[0])
+    assert updated["revision"] == 2 and updated["author_ai"] == first and updated["model_key"] == first
+
+    got = json.loads(_call("model_get", {"code": "2815", "model_key": first, "rows": ["tax_rate"]})[0])
+    assert (got["model_key"], got["creator_ai"], got["author_ai"]) == (first, first, first)
+    assert got["revisions"] == [1, 2] and got["revision_authors"] == {"1": first, "2": first}
+    assert set(got["series"]) == {first, second}
+    assert "author_ai" not in got["doc"] and "author_ai" not in got["doc"]["meta"]
+
+    listed = _call("model_list", {})[0].splitlines()
+    rows = [line.split("\t") for line in listed if line.startswith("28150\t")]
+    assert {r[1] for r in rows} == {first, second}
+
+    old = json.loads(_call("model_get", {"code": "2815", "model_key": first, "revision": 1})[0])
     assert old["creator_ai"] == old["author_ai"] == first
-    assert old["revision_authors"] == {"1": first, "2": second, "3": None}
+    assert old["revision_authors"] == {"1": first, "2": first}

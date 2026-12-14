@@ -294,16 +294,28 @@
     <div id="st-sub-model" class="st-sub" hidden>
       <div id="fm-empty" hidden></div>
       <div id="fm-main" hidden>
-        <div id="fm-strip" class="fm-strip"></div>
-        <p id="fm-warn" class="fm-warn" hidden></p>
-        <div id="fm-issues" hidden></div>
-        <div id="fm-theses" class="fm-theses"></div>
-        <div id="fm-sheet-box" class="fm-sheet-box">
-          <div class="tbl-wrap fm-wrap" id="fm-wrap">
-            <table class="sheet fin fs fm-tbl" id="fm-tbl"></table>
+        <div id="fm-nav" class="fm-nav" role="tablist" aria-label="モデル切替"></div>
+        <div id="fm-summary-view" class="fm-summary-view" hidden>
+          <div id="fm-sum-bar" class="fm-sum-bar"></div>
+          <div class="tbl-wrap fm-wrap">
+            <table class="sheet fin fs fm-tbl fm-sum-tbl" id="fm-sum-tbl"></table>
           </div>
-          <div id="fm-pop" class="fm-pop" hidden role="dialog" aria-label="前提を編集"></div>
-          <div id="fm-tip" class="fm-tip" hidden role="status"></div>
+        </div>
+        <div id="fm-detail-view" class="fm-detail-view" hidden>
+          <div id="fm-strip" class="fm-strip"></div>
+          <p id="fm-warn" class="fm-warn" hidden></p>
+          <div id="fm-issues" hidden></div>
+          <div id="fm-sheet-box" class="fm-sheet-box">
+            <div class="tbl-wrap fm-wrap" id="fm-wrap">
+              <table class="sheet fin fs fm-tbl" id="fm-tbl"></table>
+            </div>
+            <div id="fm-pop" class="fm-pop" hidden role="dialog" aria-label="前提を編集"></div>
+            <div id="fm-tip" class="fm-tip" hidden role="status"></div>
+          </div>
+          <div id="fm-below" class="fm-below">
+            <section id="fm-tree" class="fm-tree" hidden></section>
+            <div id="fm-theses" class="fm-theses"></div>
+          </div>
         </div>
       </div>
     </div>

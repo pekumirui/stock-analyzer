@@ -137,6 +137,7 @@
 | `WRITE_CHUNK_SIZE` | `50_000` |
 | `_TABLE_NAME_RE` | `re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")` |
 | `XBRL_FINANCIALS_UNIQUE_COLS` | `( "filing_id", "std_item_id", "is_consolidated", "period_end", "value_kind", "range_side"…` |
+| `FIN_MODELS_UNIQUE_COLS` | `("code", "model_key", "revision")` |
 | `_OBSOLETE_INDEXES` | `("idx_xbrl_financials_lookup",)` |
 | `MONTHLY_LIST_VERSION` | `"monthly_list"` |
 | `_MONTHLY_LIST_TABLES` | `( "monthly_tables", "monthly_elements", "monthly_values", "monthly_issuers", "stocks", )` |

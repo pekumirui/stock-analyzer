@@ -25,50 +25,52 @@ flowchart LR
   n10[("daily_prices")]:::ext
   n11[("edinet_archives")]:::ext
   n12[("edinet_documents")]:::ext
-  n13[("fred_observations")]:::ext
-  n14[("fred_series")]:::ext
-  n15[("fx_rates")]:::ext
-  n16[("jmtba_releases")]:::ext
-  n17[("jmtba_values")]:::ext
-  n18[("monthly_element_sources")]:::ext
-  n19[("monthly_elements")]:::ext
-  n20[("monthly_issuers")]:::ext
-  n21[("monthly_publications")]:::ext
-  n22[("monthly_tables")]:::ext
-  n23[("monthly_values")]:::ext
-  n24[("statements")]:::ext
-  n25[("tdnet_pdf_documents")]:::ext
-  n26[("xbrl_documents")]:::ext
-  n27[("xbrl_elements")]:::ext
-  n28[("xbrl_filings")]:::ext
-  n29[("xbrl_financials")]:::ext
+  n13[("fin_models")]:::ext
+  n14[("fred_observations")]:::ext
+  n15[("fred_series")]:::ext
+  n16[("fx_rates")]:::ext
+  n17[("jmtba_releases")]:::ext
+  n18[("jmtba_values")]:::ext
+  n19[("monthly_element_sources")]:::ext
+  n20[("monthly_elements")]:::ext
+  n21[("monthly_issuers")]:::ext
+  n22[("monthly_publications")]:::ext
+  n23[("monthly_tables")]:::ext
+  n24[("monthly_values")]:::ext
+  n25[("statements")]:::ext
+  n26[("tdnet_pdf_documents")]:::ext
+  n27[("xbrl_documents")]:::ext
+  n28[("xbrl_elements")]:::ext
+  n29[("xbrl_filings")]:::ext
+  n30[("xbrl_financials")]:::ext
   n0 -.- n12
-  n0 -.- n28
+  n0 -.- n29
   n1 -.- n11
   n1 -.- n12
-  n1 -.- n28
-  n2 -.- n26
-  n2 -.- n28
-  n3 -.- n25
+  n1 -.- n29
+  n2 -.- n27
+  n2 -.- n29
   n3 -.- n26
-  n3 -.- n28
-  n4 -.- n24
+  n3 -.- n27
+  n3 -.- n29
   n4 -.- n25
   n4 -.- n26
-  n4 -.- n28
-  n5 --> n13
+  n4 -.- n27
+  n4 -.- n29
   n5 --> n14
-  n6 --> n15
-  n7 --> n16
+  n5 --> n15
+  n6 --> n16
   n7 --> n17
-  n8 --> n18
+  n7 --> n18
+  n8 --> n13
   n8 --> n19
   n8 --> n20
   n8 --> n21
   n8 --> n22
   n8 --> n23
-  n8 --> n27
-  n8 --> n29
+  n8 --> n24
+  n8 --> n28
+  n8 --> n30
   n9 --> n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -86,5 +88,5 @@ flowchart LR
 | `jobs/fred.py` | `fred_observations`, `fred_series` |  |
 | `jobs/fx_rates.py` | `fx_rates` |  |
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |
-| `jobs/migrate.py` | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_financials` | `stocks` |
+| `jobs/migrate.py` | `fin_models`, `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_financials` | `stocks` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |

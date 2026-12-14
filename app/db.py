@@ -385,6 +385,44 @@ def _recreate_xbrl_financials_table(conn) -> None:
     conn.execute(text("DROP TABLE xbrl_financials__old"))
 
 
+FIN_MODELS_UNIQUE_COLS = ("code", "model_key", "revision")
+
+
+def migrate_fin_models_series() -> bool:
+    from app.models import FinModel
+
+    insp = inspect(engine)
+    if "fin_models" not in insp.get_table_names():
+        return False
+    wanted = list(FIN_MODELS_UNIQUE_COLS)
+    with engine.begin() as conn:
+        cols = [r[1] for r in conn.execute(text("PRAGMA table_info(fin_models)")).fetchall()]
+        unique_cols: list[list[str]] = []
+        for row in conn.execute(text("PRAGMA index_list('fin_models')")).fetchall():
+            if not row[2]:
+                continue
+            iname = row[1]
+            icols = [c[2] for c in conn.execute(text(f'PRAGMA index_info("{iname}")')).fetchall()]
+            unique_cols.append(icols)
+        if "model_key" in cols and wanted in unique_cols:
+            return False
+        conn.execute(text("ALTER TABLE fin_models RENAME TO fin_models__old"))
+        FinModel.__table__.create(bind=conn)
+        has_key = "model_key" in cols
+        key_expr = "COALESCE(NULLIF(model_key, ''), 'default')" if has_key else "'default'"
+        has_author = "author_ai" in cols
+        author_expr = "author_ai" if has_author else "NULL"
+        conn.execute(
+            text(
+                "INSERT INTO fin_models (code, model_key, revision, author_ai, doc_json, doc_hash, saved_at) "
+                f"SELECT code, {key_expr}, revision, {author_expr}, doc_json, doc_hash, saved_at "
+                "FROM fin_models__old"
+            )
+        )
+        conn.execute(text("DROP TABLE fin_models__old"))
+        return True
+
+
 def _server_default_sql(col) -> str | None:
     default = col.server_default
     if default is None or default.arg is None:

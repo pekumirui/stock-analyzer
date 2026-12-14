@@ -44,8 +44,10 @@ def test_DB_に何も無い銘柄は_market_actuals_が_None_で_読み戻した
     assert (saved["saved"], saved["unchanged"], saved["revision"], saved["dry_run"]) == (True, False, 1, False)
 
     got = c.get("/api/stock/1001/model").json()
-    assert set(got) == {"code", "revision", "saved_at", "creator_ai", "author_ai", "revisions", "doc", "plan",
-                        "market", "actuals", "computed", "issues"}
+    assert set(got) == {"code", "model_key", "revision", "saved_at", "creator_ai", "author_ai", "revisions", "series",
+                        "doc", "plan", "market", "actuals", "computed", "issues"}
+    assert got["model_key"] == "default"
+    assert [s["model_key"] for s in got["series"]] == ["default"]
     assert (got["market"], got["actuals"]) == (None, None)
     expected = engine.check_model(_doc("1001"), market=None, actuals=None)
     assert got["code"] == "10010"
@@ -249,24 +251,63 @@ def test_無い版と無い銘柄は_404(c):
     assert c.get("/api/stock/1021/model").status_code == 404
 
 
-@pytest.mark.parametrize("name", [None, 1, "", "   ", "x" * 121, "AI\nname", "AI\tname"])
+@pytest.mark.parametrize("name", [None, 1, "", "   ", "x" * 121, "AI\nname", "AI\tname", "Codex", "Claude Code / Opus", "a/b/c", "/model", "vendor/"])
 def test_作成AI名の誤りは保存前に断る(c, name):
     r = _put(c, "2816", _doc("2816"), author_ai=name)
     assert r.status_code == 400 and "author_ai" in r.json()["error"]["message"]
     assert not _stored("28160")
 
 
-def test_初版の作成AIが未記録でも後続の更新者と混同しない(c):
-    doc = _doc("2817")
-    assert _put(c, "2817", doc).json()["author_ai"] is None
-    doc["meta"]["companyName"] += "（新）"
-    updated = _put(c, "2817", doc, author_ai="  Codex  ").json()
-    assert updated["revision"] == 2 and updated["author_ai"] == "Codex"
-    latest = c.get("/api/stock/2817/model").json()
-    assert latest["creator_ai"] is None and latest["author_ai"] == "Codex"
-    assert [r["author_ai"] for r in latest["revisions"]] == [None, "Codex"]
-    listed = next(m for m in c.get("/api/models").json()["models"] if m["code"] == "28170")
-    assert listed["creator_ai"] is None and listed["author_ai"] == "Codex"
+def test_複数AIが同じ銘柄を独立系列で保存できサマリーAPIで比較できる(c):
+    seed_company(with_revision=False)
+    doc_a = _july_doc()
+    doc_b = _july_doc()
+    doc_b["rows"] = [
+        {**r, "values": {"FY26": 800, "FY27": 950, "FY28": 1000}} if r["id"] == "headcount" else r
+        for r in doc_b["rows"]
+    ]
+    r_def = _put(c, JULY, doc_a).json()
+    assert r_def["model_key"] == "default" and r_def["revision"] == 1 and r_def["author_ai"] is None
+
+    r_cl = _put(c, JULY, doc_a, author_ai="  Anthropic/Claude-Opus-4-6  ").json()
+    assert r_cl["model_key"] == "anthropic/claude-opus-4-6" and r_cl["revision"] == 1
+    assert r_cl["author_ai"] == "anthropic/claude-opus-4-6"
+
+    r_ge = _put(c, JULY, doc_b, author_ai="google/gemini-2.5-pro").json()
+    assert r_ge["model_key"] == "google/gemini-2.5-pro" and r_ge["revision"] == 1
+
+    cl_got = c.get(f"/api/stock/{JULY}/model", params={"model_key": "anthropic/claude-opus-4-6"}).json()
+    assert cl_got["revision"] == 1 and cl_got["model_key"] == "anthropic/claude-opus-4-6"
+    assert [s["model_key"] for s in cl_got["series"]] == [
+        "anthropic/claude-opus-4-6", "google/gemini-2.5-pro", "default",
+    ]
+
+    assert c.patch(f"/api/stock/{JULY}/model", json={"set": {"scenarios": []}}).status_code == 400
+    patched = c.patch(f"/api/stock/{JULY}/model", json={
+        "author_ai": "anthropic/claude-opus-4-6", "set": {"scenarios": []},
+    }).json()
+    assert patched["model_key"] == "anthropic/claude-opus-4-6" and patched["revision"] == 2
+
+    summary = c.get(f"/api/stock/{JULY}/models").json()
+    assert summary["code"] == JULY
+    assert summary["currentFy"] == "FY27"
+    assert len(summary["actualQuarters"]) == 4
+    assert summary["guidance"]["fy"] == "FY27"
+    keys = [m["model_key"] for m in summary["models"]]
+    assert keys == ["anthropic/claude-opus-4-6", "google/gemini-2.5-pro", "default"]
+    by_key = {m["model_key"]: m for m in summary["models"]}
+    assert by_key["google/gemini-2.5-pro"]["annual"]["net_sales"] > by_key["anthropic/claude-opus-4-6"]["annual"]["net_sales"]
+    assert by_key["anthropic/claude-opus-4-6"]["revision"] == 2
+
+    listed = [m for m in c.get("/api/models").json()["models"] if m["code"] == JULY]
+    assert {m["model_key"] for m in listed} == {"anthropic/claude-opus-4-6", "google/gemini-2.5-pro", "default"}
+
+    db = SessionLocal()
+    try:
+        db.query(FinModel).filter(FinModel.code == JULY).delete()
+        db.commit()
+    finally:
+        db.close()
 
 
 
@@ -347,3 +388,33 @@ def test_context_は_GET_と同じ_market_と_actuals_を返す(july):
     assert (empty["market"], empty["actuals"]) == (None, None)
     for bad in ({"actual_through": "2026Q4"}, {"consolidation": "both"}, {"as_of": "昨日"}):
         assert july.get(f"/api/stock/{JULY}/model/context", params=bad).status_code in (400, 422), bad
+
+
+def test_旧スキーマのfin_modelsをmigrate_fin_models_seriesで移行できる(tmp_path, monkeypatch):
+    from sqlalchemy import create_engine, text
+    import app.db as dbmod
+
+    db_path = tmp_path / "legacy.db"
+    eng = create_engine(f"sqlite:///{db_path}")
+    with eng.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE fin_models ("
+            "id INTEGER PRIMARY KEY, code VARCHAR(5) NOT NULL, revision INTEGER NOT NULL, "
+            "author_ai VARCHAR(120), doc_json TEXT NOT NULL, doc_hash VARCHAR(64) NOT NULL, "
+            "saved_at DATETIME NOT NULL, UNIQUE (code, revision))"
+        ))
+        conn.execute(text(
+            "INSERT INTO fin_models (code, revision, author_ai, doc_json, doc_hash, saved_at) "
+            "VALUES ('72030', 1, 'Claude', '{}', 'h1', '2026-12-01 00:00:00')"
+        ))
+    monkeypatch.setattr(dbmod, "engine", eng)
+    assert dbmod.migrate_fin_models_series() is True
+    assert dbmod.migrate_fin_models_series() is False
+    with eng.begin() as conn:
+        rows = conn.execute(text("SELECT code, model_key, revision, author_ai FROM fin_models")).fetchall()
+        assert rows == [("72030", "default", 1, "Claude")]
+        conn.execute(text(
+            "INSERT INTO fin_models (code, model_key, revision, author_ai, doc_json, doc_hash, saved_at) "
+            "VALUES ('72030', 'google/gemini-2.5-pro', 1, 'google/gemini-2.5-pro', '{}', 'h2', '2026-12-02 00:00:00')"
+        ))
+    eng.dispose()

@@ -375,7 +375,7 @@ def test_列構成は過去4期と今期通期と来期折りたたみを既定�
     assert "__guidance_diff__" not in got["noGuideKeys"]
 
 
-def test_行構成は上段PLと対売上比率と内訳折りたたみと下段KPIの順() -> None:
+def test_行構成は上段PLと内訳折りたたみと下段KPIの順で利益率は同行統合() -> None:
     got = _run(
         r"""
         const open = modelSheetRows(res.doc, new Set());
@@ -388,24 +388,22 @@ def test_行構成は上段PLと対売上比率と内訳折りたたみと下段
         const ifrs = modelSheetRows(ifrsDoc, new Set());
         return {
           open: open.map(x => [x.type, x.id]),
+          marginAnchors: open.filter(x => x.type === "anchor" && x.hasMargin).map(x => x.id),
           foldSgaIds: foldSga.map(x => x.id),
           foldKpiIds: foldKpi.map(x => x.id),
-          ifrsAnchors: ifrs.filter(x => x.type === "anchor" || x.type === "margin").map(x => x.id),
+          ifrsAnchors: ifrs.filter(x => x.type === "anchor").map(x => x.id),
         };"""
     )
     assert got["open"] == [
         ["sec", "__sec_pl__"],
         ["anchor", "net_sales"],
         ["anchor", "gross_profit"],
-        ["margin", "gross_profit__margin"],
         ["row", "cogs_var"],
         ["row", "cogs_fixed"],
         ["anchor", "sga"],
-        ["margin", "sga__margin"],
         ["row", "sga_fixed"],
         ["row", "sga_recruiting"],
         ["anchor", "operating_income"],
-        ["margin", "operating_income__margin"],
         ["anchor", "net_income"],
         ["anchor", "eps"],
         ["sec", "__sec_kpi__"],
@@ -414,10 +412,11 @@ def test_行構成は上段PLと対売上比率と内訳折りたたみと下段
         ["row", "utilization"],
         ["row", "monthly_price"],
     ]
+    assert got["marginAnchors"] == ["gross_profit", "sga", "operating_income"]
     assert "sga_fixed" not in got["foldSgaIds"] and "sga_recruiting" not in got["foldSgaIds"]
     assert "cogs_var" in got["foldSgaIds"]
     assert "hires" not in got["foldKpiIds"] and "active_hc" in got["foldKpiIds"]
-    assert got["ifrsAnchors"] == ["net_sales", "operating_income", "operating_income__margin", "net_income", "eps"]
+    assert got["ifrsAnchors"] == ["net_sales", "operating_income", "net_income", "eps"]
 
 
 def test_上書きはシナリオに編集を重ね通期編集は同年度の個別Qを上書きする() -> None:
@@ -497,7 +496,7 @@ def test_論点カードは4項目を最初から表示し関連行チップを�
     assert 'data-goto="sga_recruiting"' in got and ">採用・教育費<" in got
 
 
-def test_テーブルは新決算オーバーレイと実績組替と右端根拠式を描画し実績期に式の再現値を出さない() -> None:
+def test_テーブルは新決算オーバーレイと実績組替と利益率1行統合と行クリック根拠式を描画する() -> None:
     res = _sample_res()
     res["actuals"]["postSaveQuarters"] = ["2027-2Q"]
     res["actuals"]["quarters"]["2027-2Q"] = {
@@ -509,20 +508,69 @@ def test_テーブルは新決算オーバーレイと実績組替と右端根�
         r"""
         const st = modelFreshState();
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
-        return modelSheetHtml(res.doc, res.plan, c, res.actuals, st);""",
+        const closed = modelSheetHtml(res.doc, res.plan, c, res.actuals, st);
+        st.openBasis.add("net_sales");
+        const opened = modelSheetHtml(res.doc, res.plan, c, res.actuals, st);
+        return {closed, opened};""",
         res,
     )
-    assert "実績着地" in got
-    assert "実 9,200" in got
-    assert "fm-bf" not in got and "data-bf" not in got and "再現値" not in got
-    assert "組替" in got and "決算期変更に伴う3か月組替値" in got
-    assert "fm-basis-col" in got and "稼働人員" in got and "稼働人員×稼働率×月単価×3か月" in got
-    assert 'data-edit="hires|2027-2Q"' in got
-    assert 'data-edit="hires|FY28"' in got
-    assert 'data-edit="hires|2027-1Q"' not in got
-    assert 'data-edit="cogs_var|2027-2Q"' not in got
-    assert 'data-toggle-older' in got and "過去3期" in got
-    assert 'data-toggle-fy="FY28"' in got and "▸4Q" in got
+    closed, opened = got["closed"], got["opened"]
+    assert "実績着地" in closed
+    assert "実 9,200" in closed
+    assert "fm-bf" not in closed and "data-bf" not in closed and "再現値" not in closed
+    assert "組替" in closed and "決算期変更に伴う3か月組替値" in closed
+    assert "fm-basis-col" not in closed
+    assert 'class="fm-rate"' in closed
+    assert 'data-basis="net_sales"' in closed
+    assert "fm-basis-row" not in closed
+    assert "fm-basis-row" in opened and "稼働人員×稼働率×月単価×3か月" in opened and "稼働人員" in opened
+    assert 'data-edit="hires|2027-2Q"' in closed
+    assert 'data-edit="hires|FY28"' in closed
+    assert 'data-edit="hires|2027-1Q"' not in closed
+    assert 'data-edit="cogs_var|2027-2Q"' not in closed
+    assert 'data-toggle-older' in closed and "過去3期" in closed
+    assert 'data-toggle-fy="FY28"' in closed and "▸4Q" in closed
+
+
+def test_サマリー比較表と切替ナビとKPI分解ツリーが描画される() -> None:
+    got = _run(
+        r"""
+        const summary = {
+          code: "72030",
+          currentFy: "FY27",
+          market: {price: 4820, marketCapM: 45790, netCashM: 5200},
+          actualQuarters: [
+            {id: "2026-2Q", fy: "FY26", values: {net_sales: 8200, gross_profit: 2560, sga: 1510, operating_income: 1050, net_income: 714, eps: 75.16}},
+            {id: "2026-3Q", fy: "FY26", values: {net_sales: 8500, gross_profit: 2670, sga: 1550, operating_income: 1120, net_income: 762, eps: 80.21}},
+            {id: "2026-4Q", fy: "FY26", values: {net_sales: 8800, gross_profit: 2780, sga: 1590, operating_income: 1190, net_income: 809, eps: 85.16}},
+            {id: "2027-1Q", fy: "FY27", values: {net_sales: 9000, gross_profit: 2860, sga: 1600, operating_income: 1260, net_income: 857, eps: 90.21}},
+          ],
+          guidance: {fy: "FY27", net_sales: 37000, operating_income: 5100, net_income: 3468, eps: 365, ranges: {net_sales: [36000, 38000]}},
+          models: [
+            {model_key: "anthropic/claude-opus-4-6", revision: 2, saved_at: "2026-12-14T10:00:00", author_ai: "anthropic/claude-opus-4-6",
+             annual: {net_sales: 37417, gross_profit: 11833, sga: 6538, operating_income: 5296, net_income: 3601, eps: 379},
+             valuation: {per: 12.7, evEbit: 7.7}},
+            {model_key: "google/gemini-2.5-pro", revision: 1, saved_at: "2026-12-14T11:00:00", author_ai: "google/gemini-2.5-pro",
+             annual: {net_sales: 38200, gross_profit: 12200, sga: 6600, operating_income: 5600, net_income: 3800, eps: 400},
+             valuation: {per: 12.0, evEbit: 7.2}},
+          ],
+        };
+        const st = modelFreshState();
+        const nav = modelNavHtml(summary, null, st);
+        const sumHtml = modelSummaryHtml(summary);
+        const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        const tree = modelKpiTreeHtml(res.doc, res.plan, c);
+        return {nav, sumHtml, tree};"""
+    )
+    assert 'data-view="summary"' in got["nav"]
+    assert 'data-open-model="anthropic/claude-opus-4-6"' in got["nav"]
+    assert 'data-open-model="google/gemini-2.5-pro"' in got["nav"]
+    assert "26/2Q" in got["sumHtml"] and "27/1Q" in got["sumHtml"]
+    assert "claude-opus-4-6" in got["sumHtml"] and "gemini-2.5-pro" in got["sumHtml"]
+    assert "会社計画" in got["sumHtml"] and "36,000〜38,000" in got["sumHtml"]
+    assert 'class="fm-rate"' in got["sumHtml"]
+    assert "PER" in got["sumHtml"] and "EV/営業利益" in got["sumHtml"] and "12.7倍" in got["sumHtml"]
+    assert "KPI 分解ツリー" in got["tree"] and 'data-goto="operating_income"' in got["tree"] and 'data-goto="active_hc"' in got["tree"]
 
 
 def test_DOM操作で青セル編集とステップ増減と通期展開と折りたたみとシナリオ切替が連動する() -> None:

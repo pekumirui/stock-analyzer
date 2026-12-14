@@ -731,6 +731,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `model_key` |  | string | 対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。 |
 | `revision` |  | integer | saved revision; omit for the latest |
 | `rows` |  | array[string] | only these row ids |
 
@@ -743,6 +744,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` |  | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `model_key` |  | string | 対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。 |
 | `revision` |  | integer | saved revision; omit for the latest. Only with code |
 | `doc` |  | object | unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give code or doc |
 | `scenario` |  | string | scenario id in the model |
@@ -760,7 +762,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `doc` | はい | object | model document (schemaVersion 2.0); see model_guide |
-| `author_ai` |  | string | この版を作成・更新する AI 名。判明しているモデル名・バージョンを含めて毎回指定する。前の版から転記しない。 |
+| `author_ai` |  | string | この版を作成・更新する AI 名を <vendor>/<model> 形式（例: anthropic/claude-opus-4-6, google/gemini-2.5-pro, openai/gpt-5）で毎回指定する。同じ銘柄でも AI ごとに独立したモデル系列になる。 |
 | `dry_run` |  | boolean | validate and compute without saving |
 
 ## model_patch
@@ -776,5 +778,6 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `delete_rows` |  | array[string] | row ids to delete |
 | `set` |  | object | top-level keys to replace whole: meta, horizon, theses, plAnchors, actualOverrides, scenarios |
 | `revision` |  | integer | revision the patch was written against |
-| `author_ai` |  | string | この版を作成・更新する AI 名。判明しているモデル名・バージョンを含めて毎回指定する。前の版から転記しない。 |
+| `model_key` |  | string | 対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。 |
+| `author_ai` |  | string | この版を作成・更新する AI 名を <vendor>/<model> 形式（例: anthropic/claude-opus-4-6, google/gemini-2.5-pro, openai/gpt-5）で毎回指定する。同じ銘柄でも AI ごとに独立したモデル系列になる。 |
 | `dry_run` |  | boolean | validate and compute without saving |

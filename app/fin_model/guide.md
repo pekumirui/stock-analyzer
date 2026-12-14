@@ -11,7 +11,7 @@
    - **定規当てをしない。** 前年比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` になる。
    - 売上は「数量 × 単価 × 期間」「受注残 × 消化率」のように、発生（受注・稼働）と認識（検収・期ずれ）が分かる形にする。
    - 費用は固定費と変動費に分け、限界利益（売上 − 変動費）から固定費を引く。
-5. `author_ai` に AI 名を入れて `model_put` で保存する。文書を丸ごと送るのはこの 1 回だけ（error なら 422 `MODEL_INVALID` で issue が返るので直して送り直す）。
+5. `author_ai`（`<vendor>/<model>`）付きで `model_put`（AI ごとに独立系列。error なら 422 `MODEL_INVALID` を直して再送）。
 6. `model_compute` に `code` を渡し、表・会社計画差・PER と warning を見る（要る節だけ `sections` で）。直しは `model_get` で読んで `model_patch`。保存しない試算は `dry_run=true` か `model_compute` の `doc`。
 7. 先頭に「保存後に決算実績が入った四半期」が出たら、`actualThrough` を進め、`nextQuarterCheck` を答え合わせする。
 

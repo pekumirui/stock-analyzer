@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 
 GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
-PATCH_KEYS = ("rows", "delete_rows", "set", "revision")
+PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
 TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch")
 SNAPSHOT_QUARTERS = 12
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
@@ -75,13 +75,19 @@ def patch_body(args: dict[str, Any]) -> dict[str, Any]:
     return {**body, **_save_options(args)}
 
 
-def revision_param(args: dict[str, Any]) -> dict[str, int]:
+def revision_param(args: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     raw = args.get("revision")
-    if raw is None:
-        return {}
-    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
-        raise ValueError("引数 revision は 1 以上の整数で書く")
-    return {"revision": raw}
+    if raw is not None:
+        if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
+            raise ValueError("引数 revision は 1 以上の整数で書く")
+        out["revision"] = raw
+    key = args.get("model_key")
+    if key is not None:
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("引数 model_key は <vendor>/<model> 形式の文字列で書く")
+        out["model_key"] = key.strip()
+    return out
 
 
 def consolidation_param(args: dict[str, Any]) -> str:
@@ -92,9 +98,9 @@ def consolidation_param(args: dict[str, Any]) -> str:
 
 
 def unsaved_doc(args: dict[str, Any]) -> dict[str, Any]:
-    if "code" in args or "revision" in args:
+    if "code" in args or "revision" in args or "model_key" in args:
         raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す。"
-                         "doc と一緒に code・revision は渡せない")
+                         "doc と一緒に code・revision・model_key は渡せない")
     return _doc_arg("model_compute", args)
 
 
@@ -153,7 +159,7 @@ def list_text(payload: dict[str, Any]) -> str:
     models = payload["models"]
     if not models:
         return "財務モデルはまだ無い"
-    fields = ("code", "name", "as_of_date", "revision", "saved_at", "creator_ai", "author_ai")
+    fields = ("code", "model_key", "name", "as_of_date", "revision", "saved_at", "creator_ai", "author_ai")
     lines = ["\t".join(fields)]
     lines += ["\t".join(str(m.get(key) or "") for key in fields) for m in models]
     return "\n".join(lines)
@@ -164,12 +170,14 @@ def get_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     rows = _wanted_rows(doc, args)
     out = {
         "code": payload["code"],
+        "model_key": payload.get("model_key"),
         "revision": payload["revision"],
         "saved_at": payload["saved_at"],
         "creator_ai": payload.get("creator_ai"),
         "author_ai": payload.get("author_ai"),
         "revision_authors": {str(r["revision"]): r.get("author_ai") for r in payload["revisions"]},
         "revisions": [r["revision"] for r in payload["revisions"]],
+        "series": [s["model_key"] for s in payload.get("series") or []],
         "rows_shown": len(rows),
         "rows_total": len(doc.get("rows") or []),
         "doc": {**doc, "rows": rows},

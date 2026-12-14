@@ -319,7 +319,7 @@ company_excel が取ったことのある URL。取り直す間隔を決める�
 
 ### fin_models
 
-AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、行を書き換えない・消さない
+AI が書いた銘柄・系列ごとの財務モデル（KAB-802 / KAB-830）。追記のみで、行を書き換えない・消さない
 
 読み書きするバッチ・API: [データの流れ](../dataflow/market.md#fin_models)
 
@@ -327,15 +327,16 @@ AI が書いた銘柄ごとの財務モデル（KAB-802）。追記のみで、�
 |---|---|---|---|---|---|---|
 | `id` | INTEGER |  | PK |  |  |  |
 | `code` | VARCHAR(5) |  |  |  |  | 5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる |
-| `revision` | INTEGER |  |  |  |  | 銘柄ごとに 1 から増える版 |
-| `author_ai` | VARCHAR(120) | 可 |  |  |  | この版を作成した AI の自己申告名（モデル名・版を含む）。未記録は NULL |
+| `model_key` | VARCHAR(120) |  |  |  | `default`（DB） | モデル系列キー（<vendor>/<model> 形式。未指定や既存互換は default） |
+| `revision` | INTEGER |  |  |  |  | 銘柄・系列ごとに 1 から増える版 |
+| `author_ai` | VARCHAR(120) | 可 |  |  |  | この版を作成した AI の自己申告名（<vendor>/<model> 形式）。未記録は NULL |
 | `doc_json` | TEXT |  |  |  |  | 検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る |
 | `doc_hash` | VARCHAR(64) |  |  |  |  | doc_json の SHA-256。最新の版と同じなら版を足さない |
 | `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
 
 | 索引・一意 | 列 | 一意 |
 |---|---|---|
-| `uq_fin_models_code_revision` | code, revision | 一意 |
+| `uq_fin_models_code_key_revision` | code, model_key, revision | 一意 |
 
 ### fred_observations
 
