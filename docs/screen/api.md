@@ -65,7 +65,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 - 保存の規則は [財務モデルの保存の規則](../jobs/model.md)。書き込みは loopback だけ（上の「公開範囲」）。
 - 検証に落ちた `PUT`・`PATCH` は `422 MODEL_INVALID` で、`error.issues` に issue を全部入れる（`{level, code, message, rowId?, periodId?, scenarioId?}`）。本文の形の誤り（知らないキー、`doc` が無い、`PATCH` の無い行 id など）は `400 INVALID_PARAM`、モデルの無い銘柄と版は `404 NOT_FOUND`、`PATCH` の版の食い違いは `409 VERSION_MISMATCH`。
-- `PUT` と `PATCH` の本文直下の `author_ai` は今回の版を作成した AI の自己申告名（任意、1〜120 字の 1 行）。同一文書の再送時は既存版の値を返す。一覧と詳細の `creator_ai` は初版、`author_ai` は対象版の作成 AI。詳細の `revisions` には版ごとに `author_ai` が入る。未記録は null。
+- `PUT` と `PATCH` の本文直下に `author_ai` を指定する。`Gemini Neon` と `Gemini Carbon` では `author_version` を省き、他は番号の文字列を必ず渡す（`dry_run` も同じ）。例えば `Claude Opus` と `5.10` なら応答の `author_ai` と `model_key` は `Claude Opus 5.10`。必須項目の省略、候補外、Gemini への番号指定、不正な番号、`PATCH` の `model_key` との不一致は `400 INVALID_PARAM`。同一文書の再送時は既存版の値を返す。一覧と詳細の `creator_ai` は初版、`author_ai` は対象版の作成 AI。詳細の `revisions` には版ごとに `author_ai` が入る。未記録は null。
 - `GET /api/stock/{code}/model` の `plan`・`market`・`actuals`・`computed` は保存せず、読むたびに DB の最新の株価・直近 BS・過去四半期単独 PL・会社計画と保存文書から作る。`schemaVersion: "2.0"` の検証を通らない古い版は、`plan` と `computed` が `null` で `issues` に理由が入る。
 - `GET /api/stock/{code}/model/context`（任意の `as_of`・`consolidation`・`include_bs`）は、その銘柄の `market`・`actuals`（および `include_bs=true` のときは直近 BS の科目一覧）だけを返す読み取り専用エンドポイントで、MCP の `model_snapshot` と未保存 `doc` の `model_compute` が使う。
 

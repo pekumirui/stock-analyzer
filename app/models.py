@@ -1472,10 +1472,13 @@ class FinModel(Base):
     code = Column(String(5), nullable=False, comment="5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる")
     model_key = Column(
         String(120), nullable=False, default="default", server_default="default",
-        comment="モデル系列キー（<vendor>/<model> 形式。未指定や既存互換は default）",
+        comment="モデル名と番号（Gemini はモデル名のみ）。旧系列は default または社名付きのキー",
     )
     revision = Column(Integer, nullable=False, comment="銘柄・系列ごとに 1 から増える版")
-    author_ai = Column(String(120), comment="この版を作成した AI の自己申告名（<vendor>/<model> 形式）。未記録は NULL")
+    ai_vendor = Column(String(32), comment="AI のブランド（GPT、Claude、Gemini、Grok）")
+    ai_model = Column(String(64), comment="ブランド内のモデル名。Grok は NULL")
+    ai_version = Column(String(120), comment="番号の文字列。番号なしは NULL")
+    author_ai = Column(String(120), comment="この版の作成 AI（例 Claude Opus 5.5）。過去の未記録は NULL")
     doc_json = Column(
         Text, nullable=False,
         comment="検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る",

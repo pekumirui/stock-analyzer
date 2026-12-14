@@ -16,6 +16,8 @@ import earnings_tools as et
 import log_mcp as m
 import model_tools
 
+from app.fin_model.authors import AUTHOR_AI_CHOICES
+
 from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
 from tests.fin_model.sample_model import engine_fixture, v2_doc  # noqa: F401
 
@@ -40,6 +42,10 @@ def _app_over_test_client(monkeypatch):
     return calls
 
 
+AUTHOR = {"author_ai": "GPT Astra", "author_version": "6.2"}
+LABEL = "GPT Astra 6.2"
+
+
 def _doc(code: str) -> dict:
     return v2_doc(code)
 
@@ -61,8 +67,38 @@ def _section(text: str, title: str) -> list[str]:
     return lines[start + 1:end]
 
 
+@pytest.mark.parametrize("name, payload", [
+    ("model_put", {"doc": {}}),
+    ("model_patch", {"set": {"scenarios": []}}),
+])
+def test_作成AIは共通の必須選択肢で未指定と候補外を送信しない(name, payload, _app_over_test_client):
+    schema = m.TOOLS[name][1]
+    assert "author_ai" in schema["required"] and "author_version" not in schema["required"]
+    assert schema["properties"]["author_ai"]["enum"] == list(AUTHOR_AI_CHOICES)
+    for args in ({}, {"author_ai": "example/test-model"}, {"author_ai": "default"}):
+        text, err = _call(name, {"code": "2001", **payload, **args})
+        assert err and "author_ai" in text and "GPT Astra" in text
+    for args in ({"author_ai": "Grok"}, {**AUTHOR, "author_version": "6.2-high"},
+                 {"author_ai": "Gemini Neon", "author_version": "4"}):
+        text, err = _call(name, {"code": "2001", **payload, **args})
+        assert err and "author_version" in text
+    assert not _app_over_test_client
+
+
+def test_Geminiは番号なしで保存し同じ名前で更新できる():
+    for name in ("Gemini Neon", "Gemini Carbon"):
+        args = {"code": "2823", "author_ai": name}
+        saved = _body(_call("model_put", {**args, "doc": _doc("2823")})[0])
+        assert saved["model_key"] == saved["author_ai"] == name
+        patch = {**args, "model_key": name, "revision": 1, "set": {"scenarios": []}}
+        updated = _body(_call("model_patch", patch)[0])
+        assert updated["model_key"] == name and updated["revision"] == 2
+    got = json.loads(_call("model_get", {"code": "2823", "model_key": "Gemini Neon"})[0])
+    assert set(got["series"]) == {"Gemini Neon", "Gemini Carbon"}
+
+
 def test_model_put_で保存して_model_get_で読み戻す(_app_over_test_client, engine):
-    text, err = _call("model_put", {"code": "2001", "doc": _doc("2001")})
+    text, err = _call("model_put", {**AUTHOR, "code": "2001", "doc": _doc("2001")})
     assert not err, text
     assert _body(text)["revision"] == 1
     assert ("PUT", "/api/stock/20010/model") in _app_over_test_client
@@ -83,7 +119,7 @@ def test_model_put_で保存して_model_get_で読み戻す(_app_over_test_clie
 def test_model_put_の検証落ちは_isError_で_issue_を全部返す():
     doc = _doc("2002")
     doc["theses"][0]["rowIds"] = ["ghost"]
-    text, err = _call("model_put", {"code": "2002", "doc": doc})
+    text, err = _call("model_put", {**AUTHOR, "code": "2002", "doc": doc})
     assert err
     assert text.startswith("HTTP 422")
     assert any(i["level"] == "error" for i in _body(text)["error"]["issues"])
@@ -91,7 +127,7 @@ def test_model_put_の検証落ちは_isError_で_issue_を全部返す():
 
 
 def test_model_put_の_dry_run_は保存しない():
-    text, err = _call("model_put", {"code": "2003", "doc": _doc("2003"), "dry_run": True})
+    text, err = _call("model_put", {**AUTHOR, "code": "2003", "doc": _doc("2003"), "dry_run": True})
     assert not err
     assert (_body(text)["saved"], _body(text)["revision"]) == (False, None)
     assert _body(text)["summary"]["currentFy"] == "FY27"
@@ -104,7 +140,7 @@ def _cells(text: str, title: str, row_id: str) -> list[str]:
 
 
 def test_model_compute_は論点_PLアンカー_四半期と通期の表_バリュエーションを返す(engine):
-    _call("model_put", {"code": "2004", "doc": _doc("2004")})
+    _call("model_put", {**AUTHOR, "code": "2004", "doc": _doc("2004")})
     text, err = _call("model_compute", {"code": "2004"})
     assert not err, text
     check = engine.check_model(_doc("2004"), market=None, actuals=None)
@@ -150,7 +186,7 @@ def _headings(text: str) -> list[str]:
 
 
 def test_model_compute_の_sections_は指定した節だけを決まった順で出し_issues_はいつも出す():
-    _call("model_put", {"code": "2011", "doc": _doc("2011")})
+    _call("model_put", {**AUTHOR, "code": "2011", "doc": _doc("2011")})
     full = _call("model_compute", {"code": "2011"})[0]
     assert _headings(full) == ["市場", "論点", "PL", "四半期", "通期", "会社計画差", "バリュエーション", "issues"]
 
@@ -171,7 +207,7 @@ def test_model_compute_の_sections_は指定した節だけを決まった順�
     ([1], "配列"),
 ])
 def test_model_compute_の_sections_の誤りは名指しして使える名前を出す(sections, named):
-    _call("model_put", {"code": "2012", "doc": _doc("2012")})
+    _call("model_put", {**AUTHOR, "code": "2012", "doc": _doc("2012")})
     text, err = _call("model_compute", {"code": "2012", "sections": sections})
     assert err
     assert named in text
@@ -183,7 +219,7 @@ def test_model_compute_は_DB_の会社計画との差と保存後に入った�
     doc = _doc(JULY)
     doc["meta"].update({"fiscalYearEndMonth": 7, "asOfDate": "2026-12-10"})
     doc["horizon"] = {"startQuarter": "2026-1Q", "actualThrough": "2026-4Q", "endQuarter": "2028-4Q", "currentFy": "FY27"}
-    _call("model_put", {"code": JULY, "doc": doc})
+    _call("model_put", {**AUTHOR, "code": JULY, "doc": doc})
     saved = _call("model_compute", {"code": JULY})[0]
     unsaved = _call("model_compute", {"doc": doc})[0]
     assert unsaved.splitlines()[1:] == saved.splitlines()[1:]
@@ -198,16 +234,16 @@ def test_model_compute_は_DB_の会社計画との差と保存後に入った�
 
 
 def test_model_patch_で行を直し_model_list_に最新の版が出る():
-    _call("model_put", {"code": "2005", "doc": _doc("2005")})
-    text, err = _call("model_patch", {"code": "2005", "set": {"scenarios": []}, "revision": 1})
+    _call("model_put", {**AUTHOR, "code": "2005", "doc": _doc("2005")})
+    text, err = _call("model_patch", {**AUTHOR, "code": "2005", "set": {"scenarios": []}, "revision": 1})
     assert not err, text
     assert (_body(text)["revision"], _body(text)["changes"]["set"]) == (2, ["scenarios"])
-    text, err = _call("model_patch", {"code": "2005", "set": {"scenarios": []}, "revision": 1})
+    text, err = _call("model_patch", {**AUTHOR, "code": "2005", "set": {"scenarios": []}, "revision": 1})
     assert err and text.startswith("HTTP 409")
     listed = _call("model_list", {})[0].splitlines()
     assert listed[0] == "code\tmodel_key\tname\tas_of_date\trevision\tsaved_at\tcreator_ai\tauthor_ai"
     row = next(line for line in listed if line.startswith("20050\t")).split("\t")
-    assert row[1:5] == ["default", "見本株式会社", "2026-12-11", "2"]
+    assert row[1:5] == [LABEL, "見本株式会社", "2026-12-11", "2"]
 
 
 def test_model_guide_は手引きの本文を返す():
@@ -218,9 +254,9 @@ def test_model_guide_は手引きの本文を返す():
 
 
 def test_書き込みのツールの引数の誤りは呼ぶ前に断る(_app_over_test_client):
-    assert _call("model_put", {"code": "2006", "doc": "{}"})[1]
-    assert _call("model_patch", {"code": "2006"})[1]
-    assert _call("model_put", {"code": "2006", "doc": {}, "dry_run": "yes"})[1]
+    assert _call("model_put", {**AUTHOR, "code": "2006", "doc": "{}"})[1]
+    assert _call("model_patch", {**AUTHOR, "code": "2006"})[1]
+    assert _call("model_put", {**AUTHOR, "code": "2006", "doc": {}, "dry_run": "yes"})[1]
     assert _app_over_test_client == []
 
 
@@ -253,7 +289,7 @@ def test_model_compute_は_doc_を保存せずに計算し_保存した版と同
     assert not err, unsaved
     assert _app_over_test_client == [("GET", "/api/stock/20080/model/context")]
     assert unsaved.splitlines()[0].startswith("2008 見本株式会社 保存しない文書 シナリオ slow")
-    _call("model_put", {"code": "2008", "doc": doc})
+    _call("model_put", {**AUTHOR, "code": "2008", "doc": doc})
     saved = _call("model_compute", {"code": "2008", "scenario": "slow"})[0]
     assert unsaved.splitlines()[1:] == saved.splitlines()[1:]
     assert saved.splitlines()[0].startswith("20080 見本株式会社 版 1 シナリオ slow")
@@ -328,17 +364,17 @@ def test_model_snapshot_の_BS_は開示時刻と連結区分で直近の一列�
 
 def test_複数AIが独立系列で保存できmodel_key指定で取得と更新ができる():
     doc = _doc("2815")
-    first, second = "anthropic/claude-opus-4-6", "openai/gpt-5"
-    put = {"code": "2815", "doc": doc, "author_ai": first}
+    first, second = "Claude Opus 4.6", "GPT Astra 5"
+    put = {"code": "2815", "doc": doc, "author_ai": "Claude Opus", "author_version": "4.6"}
     saved = _body(_call("model_put", put)[0])
     assert saved["author_ai"] == first and saved["model_key"] == first and saved["revision"] == 1
     same = _body(_call("model_put", put)[0])
     assert same["unchanged"] and same["author_ai"] == first and same["revision"] == 1
 
-    other = _body(_call("model_put", {**put, "author_ai": second})[0])
+    other = _body(_call("model_put", {**put, "author_ai": "GPT Astra", "author_version": "5"})[0])
     assert other["saved"] and other["model_key"] == second and other["revision"] == 1
 
-    patch = {"code": "2815", "revision": 1, "set": {"scenarios": []}, "author_ai": first}
+    patch = {"code": "2815", "revision": 1, "set": {"scenarios": []}, "author_ai": "Claude Opus", "author_version": "4.6"}
     preview = _body(_call("model_patch", {**patch, "dry_run": True})[0])
     assert preview["author_ai"] == first and not preview["saved"]
     updated = _body(_call("model_patch", patch)[0])

@@ -5,6 +5,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from app.fin_model.authors import parse_author
+
 GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
@@ -58,10 +60,9 @@ def _doc_arg(tool: str, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _save_options(args: dict[str, Any]) -> dict[str, Any]:
-    options: dict[str, Any] = _flag(args, "dry_run")
-    if "author_ai" in args:
-        options["author_ai"] = args["author_ai"]
-    return options
+    parse_author(args)
+    author = {key: args[key] for key in ("author_ai", "author_version") if key in args}
+    return {**_flag(args, "dry_run"), **author}
 
 
 def put_body(args: dict[str, Any]) -> dict[str, Any]:
@@ -85,7 +86,7 @@ def revision_param(args: dict[str, Any]) -> dict[str, Any]:
     key = args.get("model_key")
     if key is not None:
         if not isinstance(key, str) or not key.strip():
-            raise ValueError("引数 model_key は <vendor>/<model> 形式の文字列で書く")
+            raise ValueError("引数 model_key は保存結果か model_list の系列名を指定する")
         out["model_key"] = key.strip()
     return out
 
