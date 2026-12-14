@@ -2636,7 +2636,7 @@
      "type": "VARCHAR(120)",
      "nullable": false,
      "default": "default",
-     "comment": "モデル系列キー（<vendor>/<model> 形式。未指定や既存互換は default）"
+     "comment": "モデル名と番号（Gemini はモデル名のみ）。旧系列は default または社名付きのキー"
     },
     {
      "name": "revision",
@@ -2646,11 +2646,32 @@
      "comment": "銘柄・系列ごとに 1 から増える版"
     },
     {
+     "name": "ai_vendor",
+     "type": "VARCHAR(32)",
+     "nullable": true,
+     "default": null,
+     "comment": "AI のブランド（GPT、Claude、Gemini、Grok）"
+    },
+    {
+     "name": "ai_model",
+     "type": "VARCHAR(64)",
+     "nullable": true,
+     "default": null,
+     "comment": "ブランド内のモデル名。Grok は NULL"
+    },
+    {
+     "name": "ai_version",
+     "type": "VARCHAR(120)",
+     "nullable": true,
+     "default": null,
+     "comment": "番号の文字列。番号なしは NULL"
+    },
+    {
      "name": "author_ai",
      "type": "VARCHAR(120)",
      "nullable": true,
      "default": null,
-     "comment": "この版を作成した AI の自己申告名（<vendor>/<model> 形式）。未記録は NULL"
+     "comment": "この版の作成 AI（例 Claude Opus 5.5）。過去の未記録は NULL"
     },
     {
      "name": "doc_json",

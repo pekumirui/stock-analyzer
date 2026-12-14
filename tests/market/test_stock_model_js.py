@@ -281,6 +281,18 @@ def _run(src: str, res: dict[str, Any] | None = None) -> Any:
     return json.loads(out.stdout)["r"]
 
 
+def test_モデルのタブと作成AIは社名を表示せず番号を保つ():
+    got = _run(r"""const name = "Claude Sonnet 5.10";
+        const m = {model_key: name, author_ai: name, creator_ai: "google/gemini-2.5-pro",
+                   revision: 2, saved_at: "2026-12-14T10:00:00", annual: {}};
+        return {nav: modelNavHtml({models: [m]}, null, modelFreshState()),
+                summary: modelSummaryHtml({models: [m]}), authors: modelAuthorsHtml(m)};""")
+    assert 'data-open-model="Claude Sonnet 5.10"' in got["nav"]
+    assert ">Claude Sonnet 5.10 ▸" in got["summary"]
+    assert "初版AI gemini-2.5-pro" in got["authors"]
+    assert "この版AI Claude Sonnet 5.10" in got["authors"]
+
+
 def test_数値フォーマットとパースとラベル変換の規則() -> None:
     got = _run(
         r"""return {
@@ -571,6 +583,9 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
     assert 'data-view="summary"' in got["nav"]
     assert 'data-open-model="anthropic/claude-opus-4-6"' in got["nav"]
     assert 'data-open-model="google/gemini-2.5-pro"' in got["nav"]
+    for html in (got["nav"], got["sumHtml"]):
+        assert "google/" not in re.sub(r'data-[\w-]+="[^"]*"', "", html)
+        assert "anthropic/" not in re.sub(r'data-[\w-]+="[^"]*"', "", html)
     assert "26/2Q" in got["sumHtml"] and "27/1Q" in got["sumHtml"]
     assert "27/2QE" in got["sumHtml"] and "実績着地" in got["sumHtml"]
     assert "実 9,200" in got["sumHtml"] and "(+20)" in got["sumHtml"]

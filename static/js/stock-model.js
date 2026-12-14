@@ -35,16 +35,13 @@ function modelFreshState(){
   };
 }
 
-function modelSeriesLabel(modelKey, authorAi){
-  if(!modelKey || modelKey === "default") return authorAi || "既定モデル";
-  const i = modelKey.indexOf("/");
-  return i >= 0 ? modelKey.slice(i + 1) : modelKey;
+function modelAuthorLabel(name){
+  return (name || "未記録").replace(/^[a-z0-9._-]+\/(?=[a-z0-9._-]+$)/i, "");
 }
 
-function modelSeriesVendor(modelKey){
-  if(!modelKey || modelKey === "default") return "";
-  const i = modelKey.indexOf("/");
-  return i > 0 ? modelKey.slice(0, i) : "";
+function modelSeriesLabel(modelKey, authorAi){
+  if(!modelKey || modelKey === "default") return modelAuthorLabel(authorAi || "既定モデル");
+  return modelAuthorLabel(modelKey);
 }
 
 function modelTrim(v){
@@ -391,8 +388,8 @@ function modelSheetRows(doc, folded){
 }
 
 function modelAuthorsHtml(res){
-  const first = modelEsc(res.creator_ai || "未記録");
-  const current = modelEsc(res.author_ai || "未記録");
+  const first = modelEsc(modelAuthorLabel(res.creator_ai));
+  const current = modelEsc(modelAuthorLabel(res.author_ai));
   const item = (label, name) => `<span class="fm-author" title="保存時の自己申告">${label} ${name}</span>`;
   return res.revision === 1 ? item("作成AI", current) : item("初版AI", first) + item("この版AI", current);
 }
@@ -422,12 +419,10 @@ function modelNavHtml(summary, res, st){
   ];
   for(const m of list){
     const lbl = modelSeriesLabel(m.model_key, m.author_ai);
-    const vendor = modelSeriesVendor(m.model_key);
     const on = st.view === "detail" && activeKey === m.model_key;
-    const tip = `${m.model_key}（版${m.revision} / ${modelSavedAt(m.saved_at)}）`;
+    const tip = `${lbl}（版${m.revision} / ${modelSavedAt(m.saved_at)}）`;
     tabs.push(
       `<button type="button" class="ftab${on ? " on" : ""}" role="tab" aria-selected="${on}" data-open-model="${modelEsc(m.model_key)}" title="${modelEsc(tip)}">`
-      + (vendor ? `<span class="fm-nav-v">${modelEsc(vendor)}/</span>` : "")
       + `${modelEsc(lbl)}</button>`
     );
   }
@@ -487,11 +482,9 @@ function modelSummaryHtml(summary){
   }
   const modelHeadBtn = (m, cls, colAttr) => {
     const lbl = modelSeriesLabel(m.model_key, m.author_ai);
-    const vendor = modelSeriesVendor(m.model_key);
-    const tip = `${m.model_key}（版${m.revision}${m.as_of_date ? ` / 基準日 ${m.as_of_date}` : ""}）クリックで詳細へ`;
+    const tip = `${lbl}（版${m.revision}${m.as_of_date ? ` / 基準日 ${m.as_of_date}` : ""}）クリックで詳細へ`;
     return `<th class="${cls}" data-col="${modelEsc(colAttr)}">`
       + `<button type="button" class="fm-sum-mbtn" data-open-model="${modelEsc(m.model_key)}" title="${modelEsc(tip)}">`
-      + (vendor ? `<span class="fm-sum-v">${modelEsc(vendor)}</span>` : "")
       + `<span class="fm-sum-n">${modelEsc(lbl)} ▸</span>`
       + `</button></th>`;
   };
@@ -682,7 +675,7 @@ function modelStripHtml(res, c, st){
   const doc = res.doc, meta = doc.meta || {}, mk = res.market || {}, act = res.actuals || {};
   const revs = res.revisions || [];
   const revPick = revs.length > 1
-    ? `<select id="fm-rev" aria-label="版">${revs.slice().reverse().map(r => `<option value="${r.revision}"${r.revision === res.revision ? " selected" : ""}>版${r.revision}（${modelEsc(modelSavedAt(r.saved_at))}）${modelEsc(r.author_ai || "未記録")}</option>`).join("")}</select>`
+    ? `<select id="fm-rev" aria-label="版">${revs.slice().reverse().map(r => `<option value="${r.revision}"${r.revision === res.revision ? " selected" : ""}>版${r.revision}（${modelEsc(modelSavedAt(r.saved_at))}）${modelEsc(modelAuthorLabel(r.author_ai))}</option>`).join("")}</select>`
     : `<span class="fm-meta-item">版${res.revision}（${modelEsc(modelSavedAt(res.saved_at))}）</span>`;
 
   const priceNow = mk.price;
@@ -1210,7 +1203,7 @@ async function modelShowEmpty(code){
   if(code !== stockCode || stockSub !== "model" || !list.length) return;
   box.innerHTML += `<h3>モデルのある銘柄</h3><div class="tbl-wrap"><table class="sheet fm-list"><thead><tr><th class="l">銘柄</th><th class="l">モデル</th><th class="l">基準日</th><th>版</th><th class="l">保存</th></tr></thead><tbody>`
     + list.map(m => `<tr><td class="l"><a href="#stock/${modelEsc(m.code)}/model">${modelEsc(m.code.slice(0, 4))} ${modelEsc(m.name || "")}</a></td>`
-      + `<td class="l">${modelEsc(m.model_key || m.author_ai || "未記録")}</td>`
+      + `<td class="l">${modelEsc(modelSeriesLabel(m.model_key, m.author_ai))}</td>`
       + `<td class="l">${modelEsc(m.as_of_date || "–")}</td><td class="num">${m.revision}</td>`
       + `<td class="l">${modelEsc(modelSavedAt(m.saved_at))}</td></tr>`).join("")
     + `</tbody></table></div>`;
@@ -1552,7 +1545,7 @@ if(typeof module !== "undefined" && module.exports){
     modelInputText, modelParse, modelStep, modelQuarterLabel, modelFyLabel,
     modelFormulaParts, modelRowLabels, modelScenarioOverrides, modelMergeOverrides,
     modelEditCount, modelCompute, modelMismatch, modelColumns, modelSheetRows,
-    modelSeriesLabel, modelSeriesVendor, modelNavHtml, modelSummaryBarHtml, modelSummaryHtml,
+    modelSeriesLabel, modelNavHtml, modelSummaryBarHtml, modelSummaryHtml,
     modelKpiTreeHtml, modelStripHtml, modelThesesHtml, modelSheetHtml, modelPopHtml, modelTipHtml,
     modelIssuesHtml, modelAuthorsHtml, modelGuidanceDiff, modelSetEdit, modelStepEdit,
     modelAct, modelMount, modelRender, modelFreshState,

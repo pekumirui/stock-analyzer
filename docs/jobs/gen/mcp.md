@@ -25,7 +25,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。直しは model_get で読んで model_patch。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
+| 財務モデル | 銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選ぶ。Gemini 以外は author_version で番号を指定する。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -84,8 +84,8 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `model_list` | `mcp/log_mcp.py` | `tool_model_list` |  |
 | `model_get` | `mcp/log_mcp.py` | `tool_model_get` | `code` |
 | `model_compute` | `mcp/log_mcp.py` | `tool_model_compute` |  |
-| `model_put` | `mcp/log_mcp.py` | `tool_model_put` | `code`, `doc` |
-| `model_patch` | `mcp/log_mcp.py` | `tool_model_patch` | `code` |
+| `model_put` | `mcp/log_mcp.py` | `tool_model_put` | `code`, `doc`, `author_ai` |
+| `model_patch` | `mcp/log_mcp.py` | `tool_model_patch` | `code`, `author_ai` |
 
 ## fs_list
 
@@ -718,7 +718,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_model_list`
 
-財務モデルのある銘柄の一覧を返す。銘柄ごとに最新の版（code、name、as_of_date、revision、saved_at）と初版・最新版の作成 AI（creator_ai、author_ai）。
+財務モデルのある銘柄の一覧を返す。銘柄・AI 系列ごとに最新の版（code、model_key、name、as_of_date、revision、saved_at）と初版・最新版の作成 AI（creator_ai、author_ai）。
 
 引数: なし
 
@@ -731,7 +731,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `model_key` |  | string | 対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。 |
+| `model_key` |  | string | 保存結果か model_list の model_key（例 Claude Opus 5.5）。省くと最新保存の系列。 |
 | `revision` |  | integer | saved revision; omit for the latest |
 | `rows` |  | array[string] | only these row ids |
 
@@ -744,7 +744,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` |  | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `model_key` |  | string | 対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。 |
+| `model_key` |  | string | 保存結果か model_list の model_key（例 Claude Opus 5.5）。省くと最新保存の系列。 |
 | `revision` |  | integer | saved revision; omit for the latest. Only with code |
 | `doc` |  | object | unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give code or doc |
 | `scenario` |  | string | scenario id in the model |
@@ -762,7 +762,8 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `doc` | はい | object | model document (schemaVersion 2.0); see model_guide |
-| `author_ai` |  | string | この版を作成・更新する AI 名を <vendor>/<model> 形式（例: anthropic/claude-opus-4-6, google/gemini-2.5-pro, openai/gpt-5）で毎回指定する。同じ銘柄でも AI ごとに独立したモデル系列になる。 |
+| `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
+| `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate and compute without saving |
 
 ## model_patch
@@ -778,6 +779,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `delete_rows` |  | array[string] | row ids to delete |
 | `set` |  | object | top-level keys to replace whole: meta, horizon, theses, plAnchors, actualOverrides, scenarios |
 | `revision` |  | integer | revision the patch was written against |
-| `model_key` |  | string | 対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。 |
-| `author_ai` |  | string | この版を作成・更新する AI 名を <vendor>/<model> 形式（例: anthropic/claude-opus-4-6, google/gemini-2.5-pro, openai/gpt-5）で毎回指定する。同じ銘柄でも AI ごとに独立したモデル系列になる。 |
+| `model_key` |  | string | 省略可。指定する場合は保存時の系列名と一致させる（Gemini は選択名のみ）。 |
+| `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
+| `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate and compute without saving |

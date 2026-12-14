@@ -327,9 +327,12 @@ AI が書いた銘柄・系列ごとの財務モデル（KAB-802 / KAB-830）。
 |---|---|---|---|---|---|---|
 | `id` | INTEGER |  | PK |  |  |  |
 | `code` | VARCHAR(5) |  |  |  |  | 5 桁の銘柄コード。stocks に無い銘柄（上場前・外部）も持てる |
-| `model_key` | VARCHAR(120) |  |  |  | `default`（DB） | モデル系列キー（<vendor>/<model> 形式。未指定や既存互換は default） |
+| `model_key` | VARCHAR(120) |  |  |  | `default`（DB） | モデル名と番号（Gemini はモデル名のみ）。旧系列は default または社名付きのキー |
 | `revision` | INTEGER |  |  |  |  | 銘柄・系列ごとに 1 から増える版 |
-| `author_ai` | VARCHAR(120) | 可 |  |  |  | この版を作成した AI の自己申告名（<vendor>/<model> 形式）。未記録は NULL |
+| `ai_vendor` | VARCHAR(32) | 可 |  |  |  | AI のブランド（GPT、Claude、Gemini、Grok） |
+| `ai_model` | VARCHAR(64) | 可 |  |  |  | ブランド内のモデル名。Grok は NULL |
+| `ai_version` | VARCHAR(120) | 可 |  |  |  | 番号の文字列。番号なしは NULL |
+| `author_ai` | VARCHAR(120) | 可 |  |  |  | この版の作成 AI（例 Claude Opus 5.5）。過去の未記録は NULL |
 | `doc_json` | TEXT |  |  |  |  | 検証を通ったモデル文書（app/fin_model の正規化後）。plan と計算結果は持たず、読むたびに文書から作る |
 | `doc_hash` | VARCHAR(64) |  |  |  |  | doc_json の SHA-256。最新の版と同じなら版を足さない |
 | `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |

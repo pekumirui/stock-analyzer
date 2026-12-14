@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ..db import get_session, run_sqlite_write
 from ..fin_model import ModelCheck, check_model
 from ..fin_model.actuals import CONSOLIDATED, model_context
+from ..fin_model.authors import ModelAuthor, parse_author
 from ..models import FinModel, Stock
 from .monthly._common import (
     ApiError,
@@ -30,12 +31,13 @@ router = APIRouter()
 
 MAX_DOC_BYTES = 1_000_000
 DEFAULT_MODEL_KEY = "default"
-MODEL_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}/[a-z0-9][a-z0-9._-]{0,79}$")
+SERIES_LABEL_RE = re.compile(r"[A-Za-z]+(?: [A-Za-z]+)?(?: [0-9]+(?:\.[0-9]+)*)?")
+LEGACY_MODEL_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}/[a-z0-9][a-z0-9._-]{0,79}$")
 PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
 SUMMARY_ACTUAL_QS = 4
 SETTABLE_KEYS = ("meta", "horizon", "theses", "plAnchors", "actualOverrides", "scenarios")
-PUT_KEYS = frozenset({"doc", "dry_run", "author_ai"})
-PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run", "author_ai", "model_key"})
+PUT_KEYS = frozenset({"doc", "dry_run", "author_ai", "author_version"})
+PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run", "author_ai", "author_version", "model_key"})
 _ANCHORS = ("after", "before")
 
 
@@ -245,37 +247,28 @@ def _summary(check: ModelCheck) -> dict[str, Any]:
     }
 
 
-def _normalize_ai_key(name: object, *, field: str, allow_default: bool = False) -> str:
-    if not isinstance(name, str) or not name.isprintable():
-        raise ApiError(
-            400, "INVALID_PARAM",
-            f"{field} は <vendor>/<model> 形式（例: anthropic/claude-opus-4-6, google/gemini-2.5-pro, openai/gpt-5）で指定する。",
-        )
-    s = name.strip().lower()
-    if allow_default and s == DEFAULT_MODEL_KEY:
-        return DEFAULT_MODEL_KEY
-    if not MODEL_KEY_RE.fullmatch(s):
-        raise ApiError(
-            400, "INVALID_PARAM",
-            f"{field} は <vendor>/<model> 形式（小文字英数字と ._-、例: anthropic/claude-opus-4-6）で指定する。",
-        )
-    return s
-
-
-def _author_ai(body: dict) -> str | None:
-    if "author_ai" not in body:
-        return None
-    return _normalize_ai_key(body["author_ai"], field="author_ai")
+def _author_ai(body: dict) -> ModelAuthor:
+    try:
+        return parse_author(body)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_PARAM", str(exc)) from exc
 
 
 def _model_key_param(raw: str | None) -> str | None:
     if raw is None:
         return None
-    return _normalize_ai_key(raw, field="model_key", allow_default=True)
+    if isinstance(raw, str) and raw.isprintable():
+        key = raw.strip()
+        if len(key) <= 120 and key.lower() != DEFAULT_MODEL_KEY and SERIES_LABEL_RE.fullmatch(key):
+            return key
+        if key.lower() == DEFAULT_MODEL_KEY or LEGACY_MODEL_KEY_RE.fullmatch(key.lower()):
+            return key.lower()
+    raise ApiError(400, "INVALID_PARAM", "model_key は保存結果かモデル一覧の系列名を指定する。")
 
 
-def _save(db: Session, code: str, raw: object, *, model_key: str, dry_run: bool, base: FinModel | None,
-          author_ai: str | None, changes: dict[str, list[str]] | None = None) -> dict[str, Any]:
+def _save(db: Session, code: str, raw: object, *, author: ModelAuthor, dry_run: bool, base: FinModel | None,
+          changes: dict[str, list[str]] | None = None) -> dict[str, Any]:
+    model_key = author.label
     check = _check(raw, *_context(db, code, raw))
     doc_json = _dump(check.model.doc) if check.model is not None else None
     issues = [*(issue.to_dict() for issue in check.issues), *_extra_issues(raw, code, check)]
@@ -285,7 +278,7 @@ def _save(db: Session, code: str, raw: object, *, model_key: str, dry_run: bool,
                        extra={"issues": issues})
     out: dict[str, Any] = {
         "code": code, "model_key": model_key, "dry_run": dry_run, "saved": False, "unchanged": False,
-        "revision": None, "saved_at": None, "author_ai": author_ai, "issues": issues, "summary": _summary(check),
+        "revision": None, "saved_at": None, "author_ai": model_key, "issues": issues, "summary": _summary(check),
     }
     if changes is not None:
         out["changes"] = changes
@@ -300,7 +293,8 @@ def _save(db: Session, code: str, raw: object, *, model_key: str, dry_run: bool,
         if latest is not None and latest.doc_hash == doc_hash:
             return latest.revision, latest.saved_at, latest.author_ai, True
         row = FinModel(code=code, model_key=model_key, revision=(latest.revision if latest is not None else 0) + 1,
-                       doc_json=doc_json, doc_hash=doc_hash, saved_at=_jst_now(), author_ai=author_ai)
+                       ai_vendor=author.vendor, ai_model=author.model, ai_version=author.version,
+                       doc_json=doc_json, doc_hash=doc_hash, saved_at=_jst_now(), author_ai=model_key)
         db.add(row)
         db.flush()
         return row.revision, row.saved_at, row.author_ai, False
@@ -586,9 +580,7 @@ def put_model(code: str, payload: dict | None = Body(None), db: Session = Depend
     _only_keys(body, PUT_KEYS)
     if "doc" not in body:
         raise ApiError(400, "INVALID_PARAM", "doc（モデル文書）が要ります。")
-    author = _author_ai(body)
-    key = author if author is not None else DEFAULT_MODEL_KEY
-    return _save(db, code5, body["doc"], model_key=key, dry_run=_dry_run(body), base=None, author_ai=author)
+    return _save(db, code5, body["doc"], author=_author_ai(body), dry_run=_dry_run(body), base=None)
 
 
 @router.patch("/stock/{code}/model", response_model=ModelSaved, response_model_exclude_unset=True)
@@ -601,22 +593,14 @@ def patch_model(code: str, payload: dict | None = Body(None), db: Session = Depe
     if expected is not None and (isinstance(expected, bool) or not isinstance(expected, int)):
         raise ApiError(400, "INVALID_PARAM", "revision は整数の版です。")
     author = _author_ai(body)
-    explicit_key = _model_key_param(body["model_key"]) if "model_key" in body else None
-    if explicit_key is not None and author is not None and explicit_key != author:
-        raise ApiError(400, "INVALID_PARAM", f"model_key ({explicit_key}) と author_ai ({author}) が一致しない。")
-    key = explicit_key or author
-    if key is None:
-        series = _list_series(db, code5)
-        if not series:
-            raise ApiError(404, "NOT_FOUND", "この銘柄の財務モデルはありません。先に PUT で丸ごと保存する。")
-        if len(series) > 1:
-            names = ", ".join(s["model_key"] for s in series)
-            raise ApiError(400, "INVALID_PARAM", f"複数のモデル系列（{names}）があるため author_ai または model_key で対象を指定する。")
-        key = series[0]["model_key"]
+    key = author.label
+    explicit_key = _model_key_param(body.get("model_key"))
+    if explicit_key is not None and explicit_key != key:
+        raise ApiError(400, "INVALID_PARAM", f"model_key ({explicit_key}) と author_ai ({key}) が一致しない。")
     latest = _latest(db, code5, key)
     if latest is None:
         raise ApiError(404, "NOT_FOUND", f"モデル {key} はありません。先に PUT で丸ごと保存する。")
     if expected is not None and expected != latest.revision:
         raise _version_mismatch(latest)
     doc, changes = _patched(json.loads(latest.doc_json), body)
-    return _save(db, code5, doc, model_key=key, dry_run=_dry_run(body), base=latest, author_ai=author, changes=changes)
+    return _save(db, code5, doc, author=author, dry_run=_dry_run(body), base=latest, changes=changes)

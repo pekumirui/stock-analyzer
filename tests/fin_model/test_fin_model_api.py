@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import copy
-from datetime import date
+import json
+from datetime import date, datetime
 
 import pytest
 
 from app.db import SessionLocal
+from app.fin_model.authors import AUTHOR_AI_CHOICES
 from app.models import DailyPrice, FinModel, Stock
 from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
 from tests.fin_model.sample_model import engine_fixture, v2_doc  # noqa: F401
@@ -13,11 +15,17 @@ from tests.fin_model.sample_model import engine_fixture, v2_doc  # noqa: F401
 pytestmark = pytest.mark.usefixtures("engine")
 
 
+AUTHOR = {"author_ai": "GPT Astra", "author_version": "6.2"}
+LABEL = "GPT Astra 6.2"
+
+
 def _doc(code: str) -> dict:
     return v2_doc(code)
 
 
 def _put(c, code: str, doc: dict, **extra):
+    if "author_ai" not in extra:
+        extra = {**AUTHOR, **extra}
     return c.put(f"/api/stock/{code}/model", json={"doc": doc, **extra})
 
 
@@ -46,8 +54,8 @@ def test_DB_に何も無い銘柄は_market_actuals_が_None_で_読み戻した
     got = c.get("/api/stock/1001/model").json()
     assert set(got) == {"code", "model_key", "revision", "saved_at", "creator_ai", "author_ai", "revisions", "series",
                         "doc", "plan", "market", "actuals", "computed", "issues"}
-    assert got["model_key"] == "default"
-    assert [s["model_key"] for s in got["series"]] == ["default"]
+    assert got["model_key"] == LABEL
+    assert [s["model_key"] for s in got["series"]] == [LABEL]
     assert (got["market"], got["actuals"]) == (None, None)
     expected = engine.check_model(_doc("1001"), market=None, actuals=None)
     assert got["code"] == "10010"
@@ -122,7 +130,7 @@ def test_X_Forwarded_For_付きの書き込みは_403(c):
     r = c.put("/api/stock/1010/model", json={"doc": _doc("1010")}, headers=proxied)
     assert (r.status_code, r.json()["error"]["code"]) == (403, "FORBIDDEN")
     _put(c, "1010", _doc("1010"))
-    r = c.patch("/api/stock/1010/model", json={"delete_rows": []}, headers={"X-Real-IP": "203.0.113.1"})
+    r = c.patch("/api/stock/1010/model", json={**AUTHOR, "delete_rows": []}, headers={"X-Real-IP": "203.0.113.1"})
     assert r.status_code == 403
     assert _stored("10100") == [1]
 
@@ -131,7 +139,7 @@ def test_PATCH_で行を置き換えると新しい版になり計算が変わ�
     _put(c, "1011", _doc("1011"))
     before = c.get("/api/stock/1011/model").json()
     headcount = {**_row(before["doc"], "headcount"), "values": {"FY26": 800, "FY27": 850, "FY28": 1000}}
-    r = c.patch("/api/stock/1011/model", json={"rows": [headcount]})
+    r = c.patch("/api/stock/1011/model", json={**AUTHOR, "rows": [headcount]})
     assert r.status_code == 200, r.text
     assert (r.json()["revision"], r.json()["changes"]["replaced"]) == (2, ["headcount"])
     after = c.get("/api/stock/1011/model").json()
@@ -147,7 +155,7 @@ def test_PATCH_の_after_と_before_で途中に足し_無ければ末尾に足�
     _put(c, "1012", _doc("1012"))
     note = {"id": "orders", "label": "受注", "block": "kpi", "kind": "input", "unit": "jpy_m", "agg": "sum",
             "values": {"FY26": 10, "FY27": 10, "FY28": 10}, "basis": "受注残"}
-    r = c.patch("/api/stock/1012/model", json={"rows": [
+    r = c.patch("/api/stock/1012/model", json={**AUTHOR, "rows": [
         {**note, "after": "headcount"},
         {**note, "id": "top", "before": "headcount"},
         {**note, "id": "tail"},
@@ -163,7 +171,7 @@ def test_PATCH_の_after_と_before_で途中に足し_無ければ末尾に足�
 def test_PATCH_で既存の行を_after_で動かす(c):
     _put(c, "1013", _doc("1013"))
     rows = c.get("/api/stock/1013/model").json()["doc"]["rows"]
-    c.patch("/api/stock/1013/model", json={"rows": [{**_row({"rows": rows}, "tax_rate"), "after": "recruiting"}]})
+    c.patch("/api/stock/1013/model", json={**AUTHOR, "rows": [{**_row({"rows": rows}, "tax_rate"), "after": "recruiting"}]})
     ids = _row_ids(c, "1013")
     assert ids.index("tax_rate") == ids.index("recruiting") + 1
     assert ids.count("tax_rate") == 1
@@ -174,6 +182,7 @@ def test_PATCH_で行を消し_上位のキーを置き換える(c):
     theses = copy.deepcopy(_doc("1014")["theses"])
     theses[1]["title"] = "外注比率だけを見る"
     r = c.patch("/api/stock/1014/model", json={
+        **AUTHOR,
         "delete_rows": ["cogs_fixed"],
         "set": {
             "scenarios": [],
@@ -195,7 +204,7 @@ def test_PATCH_で行を消し_上位のキーを置き換える(c):
 
 def test_PATCH_の結果が検証に落ちれば保存しない(c):
     _put(c, "1015", _doc("1015"))
-    r = c.patch("/api/stock/1015/model", json={"delete_rows": ["headcount"]})
+    r = c.patch("/api/stock/1015/model", json={**AUTHOR, "delete_rows": ["headcount"]})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "MODEL_INVALID"
     assert any(i["level"] == "error" for i in r.json()["error"]["issues"])
@@ -204,16 +213,16 @@ def test_PATCH_の結果が検証に落ちれば保存しない(c):
 
 def test_PATCH_の版が最新と違えば_409(c):
     _put(c, "1016", _doc("1016"))
-    c.patch("/api/stock/1016/model", json={"delete_rows": ["recruiting"], "set": {"plAnchors": {
+    c.patch("/api/stock/1016/model", json={**AUTHOR, "delete_rows": ["recruiting"], "set": {"plAnchors": {
         **_doc("1016")["plAnchors"], "sga": {"formula": "sga_fixed", "basis": "固定販管費"}}}})
-    r = c.patch("/api/stock/1016/model", json={"revision": 1, "set": {"scenarios": []}})
+    r = c.patch("/api/stock/1016/model", json={**AUTHOR, "revision": 1, "set": {"scenarios": []}})
     assert r.status_code == 409
     assert r.json()["error"] == {"code": "VERSION_MISMATCH", "message": r.json()["error"]["message"], "revision": 2}
-    assert c.patch("/api/stock/1016/model", json={"revision": 2, "set": {"scenarios": []}}).json()["revision"] == 3
+    assert c.patch("/api/stock/1016/model", json={**AUTHOR, "revision": 2, "set": {"scenarios": []}}).json()["revision"] == 3
 
 
 def test_PATCH_の誤った指定は_400_でモデルが無ければ_404(c):
-    assert c.patch("/api/stock/1017/model", json={"delete_rows": []}).status_code == 404
+    assert c.patch("/api/stock/1017/model", json={**AUTHOR, "delete_rows": []}).status_code == 404
     _put(c, "1017", _doc("1017"))
     bad = [
         {"delete_rows": ["ghost"]},
@@ -225,7 +234,7 @@ def test_PATCH_の誤った指定は_400_でモデルが無ければ_404(c):
         {"revision": "1"},
     ]
     for body in bad:
-        r = c.patch("/api/stock/1017/model", json=body)
+        r = c.patch("/api/stock/1017/model", json={**AUTHOR, **body})
         assert (r.status_code, r.json()["error"]["code"]) == (400, "INVALID_PARAM"), body
     assert _stored("10170") == [1]
 
@@ -239,7 +248,7 @@ def test_一覧は銘柄ごとに最新の版だけで_名前は銘柄マスタ�
         db.close()
     _put(c, "1018", _doc("1018"))
     _put(c, "1019", _doc("1019"))
-    c.patch("/api/stock/1019/model", json={"set": {"scenarios": []}})
+    c.patch("/api/stock/1019/model", json={**AUTHOR, "set": {"scenarios": []}})
     models = {m["code"]: m for m in c.get("/api/models").json()["models"]}
     assert models["10180"]["name"] == "マスタの名前"
     assert (models["10190"]["name"], models["10190"]["revision"], models["10190"]["as_of_date"]) == ("見本株式会社", 2, "2026-12-11")
@@ -251,11 +260,74 @@ def test_無い版と無い銘柄は_404(c):
     assert c.get("/api/stock/1021/model").status_code == 404
 
 
-@pytest.mark.parametrize("name", [None, 1, "", "   ", "x" * 121, "AI\nname", "AI\tname", "Codex", "Claude Code / Opus", "a/b/c", "/model", "vendor/"])
+@pytest.mark.parametrize("name", AUTHOR_AI_CHOICES)
+def test_選択肢はすべて同じ名前で保存して系列を引ける(c, name):
+    gemini = name in ("Gemini Neon", "Gemini Carbon")
+    expected = name if gemini else f"{name} 6.2"
+    args = {} if gemini else {"author_version": "6.2"}
+    r = _put(c, "2818", _doc("2818"), author_ai=name, **args)
+    assert r.status_code == 200 and r.json()["model_key"] == expected
+    got = c.get("/api/stock/2818/model", params={"model_key": r.json()["model_key"]}).json()
+    assert got["author_ai"] == got["model_key"] == expected
+    with SessionLocal() as db:
+        row = db.query(FinModel).filter_by(code="28180", model_key=expected).one()
+        vendor, _, model = name.partition(" ")
+        assert (row.ai_vendor, row.ai_model, row.ai_version) == (vendor, model or None, args.get("author_version"))
+
+
+@pytest.mark.parametrize("name", [
+    None, 1, "", "   ", "x" * 121, "AI\nname", "AI\tname", "Codex", "Claude Code / Opus",
+    "a/b/c", "/model", "vendor/", "example/test-model", "default",
+])
 def test_作成AI名の誤りは保存前に断る(c, name):
     r = _put(c, "2816", _doc("2816"), author_ai=name)
     assert r.status_code == 400 and "author_ai" in r.json()["error"]["message"]
     assert not _stored("28160")
+
+
+@pytest.mark.parametrize("version", [None, 5, 5.1, "", "v5", "5.", " 5", "05", "5.01", "5-1", "5..1",
+                                     "5-high", "5\n", "５", "1" * 121])
+def test_モデル番号には数字とピリオドだけを使う(c, version):
+    r = _put(c, "2819", _doc("2819"), author_version=version)
+    assert r.status_code == 400 and "author_version" in r.json()["error"]["message"]
+    assert not _stored("28190")
+
+
+@pytest.mark.parametrize("name", ["Gemini Neon", "Gemini Carbon"])
+def test_Geminiに番号を付けた別系列は作れない(c, name):
+    r = _put(c, "2822", _doc("2822"), author_ai=name, author_version="4")
+    assert r.status_code == 400 and "author_version" in r.json()["error"]["message"]
+    assert not _stored("28220")
+
+
+def test_同じモデルの異なる番号は別系列で桁を保つ(c):
+    for version in ("5", "5.1", "5.10", "5.1.2"):
+        saved = _put(c, "2820", _doc("2820"), author_ai="Grok", author_version=version).json()
+        assert saved["model_key"] == saved["author_ai"] == f"Grok {version}"
+        assert saved["revision"] == 1
+    models = c.get("/api/stock/2820/models").json()["models"]
+    assert {m["model_key"] for m in models} == {"Grok 5", "Grok 5.1", "Grok 5.10", "Grok 5.1.2"}
+
+
+def test_社名付きの旧系列は読み取れるが新規保存には使わない(c):
+    key = "google/gemini-2.5-pro"
+    with SessionLocal.begin() as db:
+        db.add(FinModel(code="28210", model_key=key, revision=1, author_ai=key,
+                        doc_json=json.dumps(_doc("2821")), doc_hash="old", saved_at=datetime(2026, 1, 1)))
+    assert c.get("/api/stock/2821/model", params={"model_key": key}).json()["model_key"] == key
+    assert _put(c, "2821", _doc("2821"), author_ai=key).status_code == 400
+    assert _stored("28210") == [1]
+
+
+def test_作成AIの指定は必須で系列キーだけでは更新できない(c):
+    path = "/api/stock/2817/model"
+    assert c.put(path, json={"doc": _doc("2817")}).status_code == 400
+    assert _put(c, "2817", _doc("2817")).status_code == 200
+    for args in ({}, {"model_key": LABEL}, {"author_ai": "example/test-model"},
+                 {**AUTHOR, "model_key": "Gemini Neon"}):
+        r = c.patch(path, json={"set": {"scenarios": []}, **args})
+        assert r.status_code == 400 and "author_ai" in r.json()["error"]["message"]
+    assert _stored("28170") == [1]
 
 
 def test_複数AIが同じ銘柄を独立系列で保存できサマリーAPIで比較できる(c):
@@ -266,27 +338,30 @@ def test_複数AIが同じ銘柄を独立系列で保存できサマリーAPIで
         {**r, "values": {"FY26": 800, "FY27": 950, "FY28": 1000}} if r["id"] == "headcount" else r
         for r in doc_b["rows"]
     ]
-    r_def = _put(c, JULY, doc_a).json()
-    assert r_def["model_key"] == "default" and r_def["revision"] == 1 and r_def["author_ai"] is None
+    with SessionLocal.begin() as db:
+        db.add(FinModel(code=JULY, model_key="default", revision=1, author_ai="Gemini",
+                        doc_json=json.dumps(doc_a), doc_hash="legacy", saved_at=datetime(2026, 1, 1)))
+    legacy = c.get(f"/api/stock/{JULY}/model", params={"model_key": "default"}).json()
+    assert legacy["model_key"] == "default" and legacy["author_ai"] == "Gemini"
 
-    r_cl = _put(c, JULY, doc_a, author_ai="  Anthropic/Claude-Opus-4-6  ").json()
-    assert r_cl["model_key"] == "anthropic/claude-opus-4-6" and r_cl["revision"] == 1
-    assert r_cl["author_ai"] == "anthropic/claude-opus-4-6"
+    r_cl = _put(c, JULY, doc_a, author_ai="Claude Opus", author_version="4.6").json()
+    assert r_cl["model_key"] == "Claude Opus 4.6" and r_cl["revision"] == 1
+    assert r_cl["author_ai"] == "Claude Opus 4.6"
 
-    r_ge = _put(c, JULY, doc_b, author_ai="google/gemini-2.5-pro").json()
-    assert r_ge["model_key"] == "google/gemini-2.5-pro" and r_ge["revision"] == 1
+    r_ge = _put(c, JULY, doc_b, author_ai="Gemini Neon").json()
+    assert r_ge["model_key"] == "Gemini Neon" and r_ge["revision"] == 1
 
-    cl_got = c.get(f"/api/stock/{JULY}/model", params={"model_key": "anthropic/claude-opus-4-6"}).json()
-    assert cl_got["revision"] == 1 and cl_got["model_key"] == "anthropic/claude-opus-4-6"
+    cl_got = c.get(f"/api/stock/{JULY}/model", params={"model_key": "Claude Opus 4.6"}).json()
+    assert cl_got["revision"] == 1 and cl_got["model_key"] == "Claude Opus 4.6"
     assert [s["model_key"] for s in cl_got["series"]] == [
-        "anthropic/claude-opus-4-6", "google/gemini-2.5-pro", "default",
+        "Claude Opus 4.6", "Gemini Neon", "default",
     ]
 
     assert c.patch(f"/api/stock/{JULY}/model", json={"set": {"scenarios": []}}).status_code == 400
     patched = c.patch(f"/api/stock/{JULY}/model", json={
-        "author_ai": "anthropic/claude-opus-4-6", "set": {"scenarios": []},
+        "author_ai": "Claude Opus", "author_version": "4.6", "set": {"scenarios": []},
     }).json()
-    assert patched["model_key"] == "anthropic/claude-opus-4-6" and patched["revision"] == 2
+    assert patched["model_key"] == "Claude Opus 4.6" and patched["revision"] == 2
 
     summary = c.get(f"/api/stock/{JULY}/models").json()
     assert summary["code"] == JULY
@@ -296,14 +371,14 @@ def test_複数AIが同じ銘柄を独立系列で保存できサマリーAPIで
     assert all(q["id"] < "2027-1Q" for q in summary["actualQuarters"])
     assert summary["guidance"]["fy"] == "FY27"
     keys = [m["model_key"] for m in summary["models"]]
-    assert keys == ["anthropic/claude-opus-4-6", "google/gemini-2.5-pro", "default"]
+    assert keys == ["Claude Opus 4.6", "Gemini Neon", "default"]
     by_key = {m["model_key"]: m for m in summary["models"]}
-    assert by_key["anthropic/claude-opus-4-6"]["nextQuarter"]["net_sales"] is not None
-    assert by_key["google/gemini-2.5-pro"]["annual"]["net_sales"] > by_key["anthropic/claude-opus-4-6"]["annual"]["net_sales"]
-    assert by_key["anthropic/claude-opus-4-6"]["revision"] == 2
+    assert by_key["Claude Opus 4.6"]["nextQuarter"]["net_sales"] is not None
+    assert by_key["Gemini Neon"]["annual"]["net_sales"] > by_key["Claude Opus 4.6"]["annual"]["net_sales"]
+    assert by_key["Claude Opus 4.6"]["revision"] == 2
 
     listed = [m for m in c.get("/api/models").json()["models"] if m["code"] == JULY]
-    assert {m["model_key"] for m in listed} == {"anthropic/claude-opus-4-6", "google/gemini-2.5-pro", "default"}
+    assert {m["model_key"] for m in listed} == {"Claude Opus 4.6", "Gemini Neon", "default"}
 
     db = SessionLocal()
     try:
@@ -371,8 +446,8 @@ def test_保存と_dry_run_も同じ_market_と_actuals_で検証する(july, mo
     real = api.check_model
     monkeypatch.setattr(api, "check_model", lambda raw, *, market=None, actuals=None: (
         seen.append((market, actuals)), real(raw, market=market, actuals=actuals))[1])
-    july.put(f"/api/stock/{JULY}/model", json={"doc": _july_doc(), "dry_run": True})
-    july.patch(f"/api/stock/{JULY}/model", json={"set": {"scenarios": []}, "dry_run": True})
+    july.put(f"/api/stock/{JULY}/model", json={**AUTHOR, "doc": _july_doc(), "dry_run": True})
+    july.patch(f"/api/stock/{JULY}/model", json={**AUTHOR, "set": {"scenarios": []}, "dry_run": True})
     got = july.get(f"/api/stock/{JULY}/model").json()
     assert len(seen) == 3
     assert all(item == (got["market"], got["actuals"]) for item in seen)

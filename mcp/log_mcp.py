@@ -38,6 +38,7 @@ import earnings_tools
 import fs_tools
 import model_tools
 import xbrl_compare
+from app.fin_model.authors import AUTHOR_AI_CHOICES, MAX_VERSION_LENGTH, VERSION_PATTERN
 
 
 def app_dir() -> Path:
@@ -2933,12 +2934,16 @@ def tool_metrics_query(args: dict[str, Any]) -> str:
 
 
 MODEL_AUTHOR_ARG = {
-    "type": "string", "minLength": 3, "maxLength": 120,
-    "description": "この版を作成・更新する AI 名を <vendor>/<model> 形式（例: anthropic/claude-opus-4-6, google/gemini-2.5-pro, openai/gpt-5）で毎回指定する。同じ銘柄でも AI ごとに独立したモデル系列になる。",
+    "type": "string", "enum": list(AUTHOR_AI_CHOICES),
+    "description": "作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。",
+}
+MODEL_VERSION_ARG = {
+    "type": "string", "pattern": VERSION_PATTERN, "maxLength": MAX_VERSION_LENGTH,
+    "description": 'Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。',
 }
 MODEL_KEY_ARG = {
     "type": "string", "minLength": 1, "maxLength": 120,
-    "description": "対象のモデル系列キー（<vendor>/<model> 形式、既存互換は default）。省くと最新保存の系列。",
+    "description": "保存結果か model_list の model_key（例 Claude Opus 5.5）。省くと最新保存の系列。",
 }
 AS_OF_ARG = {
     "type": "string",
@@ -3907,7 +3912,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_guide,
     ),
     "model_list": (
-        "財務モデルのある銘柄の一覧を返す。銘柄ごとに最新の版（code、name、as_of_date、revision、saved_at）と初版・最新版の作成 AI（creator_ai、author_ai）。",
+        "財務モデルのある銘柄の一覧を返す。銘柄・AI 系列ごとに最新の版（code、model_key、name、as_of_date、revision、saved_at）と初版・最新版の作成 AI（creator_ai、author_ai）。",
         {"type": "object", "properties": {}},
         tool_model_list,
     ),
@@ -3963,9 +3968,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "code": _CODE_SCHEMA,
                 "doc": {"type": "object", "description": "model document (schemaVersion 2.0); see model_guide"},
                 "author_ai": MODEL_AUTHOR_ARG,
+                "author_version": MODEL_VERSION_ARG,
                 "dry_run": {"type": "boolean", "description": "validate and compute without saving"},
             },
-            "required": ["code", "doc"],
+            "required": ["code", "doc", "author_ai"],
         },
         tool_model_put,
     ),
@@ -3983,11 +3989,15 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "delete_rows": {"type": "array", "items": {"type": "string"}, "description": "row ids to delete"},
                 "set": {"type": "object", "description": "top-level keys to replace whole: meta, horizon, theses, plAnchors, actualOverrides, scenarios"},
                 "revision": {"type": "integer", "description": "revision the patch was written against"},
-                "model_key": MODEL_KEY_ARG,
+                "model_key": {
+                    "type": "string", "maxLength": 120,
+                    "description": "省略可。指定する場合は保存時の系列名と一致させる（Gemini は選択名のみ）。",
+                },
                 "author_ai": MODEL_AUTHOR_ARG,
+                "author_version": MODEL_VERSION_ARG,
                 "dry_run": {"type": "boolean", "description": "validate and compute without saving"},
             },
-            "required": ["code"],
+            "required": ["code", "author_ai"],
         },
         tool_model_patch,
     ),
@@ -4054,7 +4064,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
             "文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。"
             "保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
-            "直しは model_get で読んで model_patch。model_put・model_patch には毎回 author_ai で今回の AI 名を渡す。"
+            "直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選ぶ。Gemini 以外は author_version で番号を指定する。"
             "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
         ),
         ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
