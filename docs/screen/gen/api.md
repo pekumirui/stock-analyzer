@@ -389,6 +389,8 @@
 |---|---|---|---|
 | `code` | string |  |  |
 | `currentFy` | string | ○ |  |
+| `nextQuarterId` | string | ○ | ○ |
+| `nextQuarterActual` | number / null の辞書 | ○ | ○ |
 | `market` | オブジェクト | ○ |  |
 | `actualQuarters` | [SummaryQuarter](#summaryquarter) の配列 |  |  |
 | `guidance` | オブジェクト | ○ |  |
@@ -2224,6 +2226,8 @@
 |---|---|---|---|
 | `code` | string |  |  |
 | `currentFy` | string | ○ |  |
+| `nextQuarterId` | string | ○ | ○ |
+| `nextQuarterActual` | number / null の辞書 | ○ | ○ |
 | `market` | オブジェクト | ○ |  |
 | `actualQuarters` | [SummaryQuarter](#summaryquarter) の配列 |  |  |
 | `guidance` | オブジェクト | ○ |  |
@@ -2396,6 +2400,7 @@
 | `author_ai` | string | ○ |  |
 | `as_of_date` | string | ○ |  |
 | `currentFy` | string | ○ |  |
+| `nextQuarter` | number / null の辞書 | ○ | ○ |
 | `annual` | number / null の辞書 |  |  |
 | `valuation` | オブジェクト |  |  |
 | `errors` | integer |  |  |

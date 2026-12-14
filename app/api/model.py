@@ -107,6 +107,7 @@ class SummaryModelItem(Shape):
     author_ai: str | None
     as_of_date: str | None
     currentFy: str | None
+    nextQuarter: dict[str, float | None] | None = None
     annual: dict[str, float | None]
     valuation: dict[str, Any]
     errors: int
@@ -116,6 +117,8 @@ class SummaryModelItem(Shape):
 class StockModelSummary(Shape):
     code: str
     currentFy: str | None
+    nextQuarterId: str | None = None
+    nextQuarterActual: dict[str, float | None] | None = None
     market: dict[str, Any] | None
     actualQuarters: list[SummaryQuarter]
     guidance: dict[str, Any] | None
@@ -399,11 +402,16 @@ def list_models(db: Session = Depends(get_session)):
     ]}
 
 
-def _summary_actual_quarters(actuals: dict[str, Any] | None, check: ModelCheck) -> list[dict[str, Any]]:
+def _summary_actual_quarters(
+    actuals: dict[str, Any] | None, check: ModelCheck, *, before_q: str | None = None,
+) -> list[dict[str, Any]]:
     plan = check.model.plan if check.model is not None else None
     fy_by_q = {q["id"]: q.get("fy") for q in (plan or {}).get("quarters", [])}
     if actuals and actuals.get("quarters"):
-        items = list(actuals["quarters"].items())[-SUMMARY_ACTUAL_QS:]
+        items = list(actuals["quarters"].items())
+        if before_q:
+            items = [(qid, qv) for qid, qv in items if qid < before_q]
+        items = items[-SUMMARY_ACTUAL_QS:]
         out = []
         for q_id, q_vals in items:
             out.append({
@@ -414,7 +422,8 @@ def _summary_actual_quarters(actuals: dict[str, Any] | None, check: ModelCheck) 
             })
         return out
     if plan and check.computed:
-        qs = [q for q in plan.get("quarters", []) if q.get("isActual")][-SUMMARY_ACTUAL_QS:]
+        qs = [q for q in plan.get("quarters", []) if q.get("isActual") and (not before_q or q["id"] < before_q)]
+        qs = qs[-SUMMARY_ACTUAL_QS:]
         comp_q = check.computed.get("quarters") or {}
         return [
             {
@@ -426,6 +435,16 @@ def _summary_actual_quarters(actuals: dict[str, Any] | None, check: ModelCheck) 
             for q in qs
         ]
     return []
+
+
+def _first_forecast_quarter(check: ModelCheck | None) -> str | None:
+    plan = check.model.plan if check is not None and check.model is not None else None
+    if not plan:
+        return None
+    for q in plan.get("quarters", []):
+        if not q.get("isActual"):
+            return q["id"]
+    return None
 
 
 @router.get("/stock/{code}/models", response_model=StockModelSummary, response_model_exclude_unset=True)
@@ -441,7 +460,7 @@ def get_stock_models(code: str, db: Session = Depends(get_session)):
     ref_check = None
     ref_cur_fy = None
 
-    summary_models: list[dict[str, Any]] = []
+    evaluated: list[tuple[dict[str, Any], dict[str, Any], ModelCheck]] = []
     for item in series:
         row = (db.query(FinModel)
                .filter(FinModel.code == code5, FinModel.model_key == item["model_key"],
@@ -453,8 +472,21 @@ def get_stock_models(code: str, db: Session = Depends(get_session)):
         cur_fy = (doc.get("horizon") or {}).get("currentFy")
         if item["model_key"] == newest_series["model_key"]:
             ref_market, ref_actuals, ref_check, ref_cur_fy = market, actuals, check, cur_fy
+        evaluated.append((item, doc, check))
+
+    next_q_id = _first_forecast_quarter(ref_check)
+    next_q_actual = None
+    if next_q_id and ref_actuals and next_q_id in (ref_actuals.get("quarters") or {}):
+        aq = ref_actuals["quarters"][next_q_id]
+        next_q_actual = {a: aq.get(a) for a in PL_ANCHORS}
+
+    summary_models: list[dict[str, Any]] = []
+    for item, doc, check in evaluated:
+        cur_fy = (doc.get("horizon") or {}).get("currentFy")
         ann_map = ((check.computed or {}).get("annuals") or {}).get(cur_fy) or {}
         val_map = ((check.computed or {}).get("valuations") or {}).get(cur_fy) or {}
+        comp_q = (check.computed or {}).get("quarters") or {}
+        next_q_vals = {a: (comp_q.get(a) or {}).get(next_q_id) for a in PL_ANCHORS} if next_q_id else None
         summary_models.append({
             "model_key": item["model_key"],
             "revision": item["revision"],
@@ -463,6 +495,7 @@ def get_stock_models(code: str, db: Session = Depends(get_session)):
             "author_ai": item["author_ai"],
             "as_of_date": (doc.get("meta") or {}).get("asOfDate"),
             "currentFy": cur_fy,
+            "nextQuarter": next_q_vals,
             "annual": {a: ann_map.get(a) for a in PL_ANCHORS},
             "valuation": val_map,
             "errors": sum(1 for i in check.issues if i.level == "error"),
@@ -478,8 +511,12 @@ def get_stock_models(code: str, db: Session = Depends(get_session)):
     return {
         "code": code5,
         "currentFy": ref_cur_fy,
+        "nextQuarterId": next_q_id,
+        "nextQuarterActual": next_q_actual,
         "market": ref_market,
-        "actualQuarters": _summary_actual_quarters(ref_actuals, ref_check) if ref_check is not None else [],
+        "actualQuarters": _summary_actual_quarters(
+            ref_actuals, ref_check, before_q=next_q_id if next_q_actual else None,
+        ) if ref_check is not None else [],
         "guidance": guidance,
         "models": summary_models,
     }
