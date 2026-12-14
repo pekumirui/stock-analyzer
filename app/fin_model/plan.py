@@ -107,7 +107,7 @@ def _ruler(row: str, node: Node, inputs: set[str]) -> bool:
 
 def _orders(
     quarters: list[Period], formulas: dict[str, Node], aggs: dict[str, str],
-    values: dict[str, dict[str, float | None]],
+    values: dict[str, dict[str, float | None]], anchors: list[str],
 ) -> tuple[list[list[str]], list[str], list[Issue]]:
     ids = [q["id"] for q in quarters]
     refs = {row: list(_references(node)) for row, node in formulas.items()}
@@ -118,10 +118,11 @@ def _orders(
         if agg == "formula":
             same_year = [ref[1] for ref in refs[row] if ref[0] == "cell"]
         years.add(row, *same_year)
-    for i, q in enumerate(ids):
+    for i, quarter in enumerate(quarters):
+        q = quarter["id"]
         for row in aggs:
             needs = []
-            if values.get(row, {}).get(q) is None:
+            if values.get(row, {}).get(q) is None and not (quarter["isActual"] and row in anchors):
                 for ref in refs.get(row, []):
                     op, target = ref[:2]
                     if op == "cell":
@@ -180,7 +181,7 @@ def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
                 for q in year["quarterIds"]:
                     cells.setdefault(q, amount / 4 if row.agg == "sum" else amount)
         values[row.id] = cells
-    steps, annual_order, issues = _orders(quarters, formulas, aggs, values)
+    steps, annual_order, issues = _orders(quarters, formulas, aggs, values, anchors)
     return {"quarters": quarters, "annuals": annuals, "anchors": anchors, "aggs": aggs,
             "formulas": formulas, "values": values, "steps": steps, "annualOrder": annual_order,
             "warnings": warnings}, issues

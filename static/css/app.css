@@ -252,8 +252,6 @@
   #st-sub-model .fs.fm-tbl td.fm-editing { outline:2px solid var(--accent); outline-offset:-2px; background:var(--row-sel); }
   #st-sub-model .fs.fm-tbl td.fm-ed { box-shadow:inset 0 0 0 999px rgba(230,161,0,.20); }
   #st-sub-model .fs.fm-tbl td.fm-moved { box-shadow:inset 0 0 0 999px rgba(0,119,182,.11); }
-  #st-sub-model .fs.fm-tbl td.fm-bf { text-decoration:underline dotted var(--sub); text-underline-offset:3px; cursor:pointer; }
-  #st-sub-model .fs.fm-tbl td.fm-bf-warn { text-decoration:underline wavy var(--warn); text-underline-offset:3px; }
   #st-sub-model .fs.fm-tbl td.fm-ov { cursor:pointer; }
   #st-sub-model table.sheet .fm-ov-tag { display:inline-block; margin-left:3px; padding:0 3px; font-size:9px; color:#92400e; background:#fef3c7; border-radius:2px; vertical-align:1px; font-weight:600; }
   #st-sub-model table.sheet .fm-sub { display:block; font-size:10px; line-height:1.25; font-weight:500; }

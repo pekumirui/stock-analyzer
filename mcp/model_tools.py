@@ -9,7 +9,6 @@ GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision")
 TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch")
-ARGS_SECTION = "model_guide の「ツールと引数」"
 SNAPSHOT_QUARTERS = 12
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
 ANCHOR_LABELS = {"net_sales": "売上高", "gross_profit": "売上総利益", "sga": "販管費", "operating_income": "営業利益",
@@ -40,7 +39,7 @@ def reject_unknown_args(tool: str, schema: dict[str, Any], args: dict[str, Any])
         near = close_names(name, known)
         named.append(f"{name}（近い引数: {', '.join(near)}）" if near else name)
     usable = ", ".join(known) if known else "なし"
-    raise ValueError(f"{tool} に知らない引数がある: {'、'.join(named)}。使える引数: {usable}。意味は {ARGS_SECTION}")
+    raise ValueError(f"{tool} に知らない引数がある: {'、'.join(named)}。使える引数: {usable}")
 
 
 def _flag(args: dict[str, Any], name: str) -> dict[str, bool]:
@@ -72,7 +71,7 @@ def put_body(args: dict[str, Any]) -> dict[str, Any]:
 def patch_body(args: dict[str, Any]) -> dict[str, Any]:
     body = {key: args[key] for key in PATCH_KEYS if key in args}
     if not body:
-        raise ValueError(f"model_patch には rows・delete_rows・set のどれかを渡す。意味は {ARGS_SECTION}")
+        raise ValueError("model_patch には rows・delete_rows・set のどれかを渡す")
     return {**body, **_save_options(args)}
 
 
@@ -286,20 +285,6 @@ def _guidance_lines(v: _View) -> list[str]:
     return lines
 
 
-def _backfit_lines(v: _View) -> list[str]:
-    backfit = v.computed.get("backfit") or {}
-    if not backfit:
-        return ["## バックフィット残差", "実績期で式とアンカー実績の両方がそろう期が無い（実績期の入力に値を入れると検算できる）"]
-    lines = ["## バックフィット残差（modeled − actual。salesRatioDiff は売上比）", "quarter\tanchor\tactual\tmodeled\tdiff\tsalesRatioDiff"]
-    for quarter, by_anchor in backfit.items():
-        for anchor in v.anchor_order:
-            cell = by_anchor.get(anchor)
-            if cell:
-                lines.append("\t".join([quarter, anchor, _number(cell.get("actual")), _number(cell.get("modeled")),
-                                        _number(cell.get("diff")), _pct(cell.get("salesRatioDiff"))]))
-    return lines
-
-
 def _valuation_lines(v: _View) -> list[str]:
     lines = ["## バリュエーション（PER は現在株価 ÷ モデル EPS、EV/営業利益 は (時価総額 − ネット現金) ÷ モデル営業利益）",
              "fy\tper\tevM\tevEbit"]
@@ -315,7 +300,6 @@ SECTIONS: tuple[tuple[str, Callable[[_View], list[str]]], ...] = (
     ("quarters", _quarter_lines),
     ("annuals", _annual_lines),
     ("guidance", _guidance_lines),
-    ("backfit", _backfit_lines),
     ("valuation", _valuation_lines),
 )
 SECTION_NAMES = tuple(name for name, _ in SECTIONS)
@@ -362,7 +346,7 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     fresh = (actuals or {}).get("postSaveQuarters") or []
     if fresh:
         head += (f"\n保存後に決算実績が入った四半期: {', '.join(fresh)}。horizon.actualThrough を進め、"
-                 "論点の nextQuarterCheck とバックフィット残差を見直す")
+                 "論点の nextQuarterCheck を答え合わせする")
     view = _View(doc, plan, market, actuals, result.computed,
                  _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted), PL_ANCHOR_ORDER)
     lines = [head]

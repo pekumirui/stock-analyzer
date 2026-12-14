@@ -534,15 +534,6 @@ function modelThesesHtml(doc, labels){
   }).join("");
 }
 
-function modelIsBackfitWarn(anchorId, qId, bf, issues){
-  if(issues.some(i => i.code === "BACKFIT_DRIFT" && i.rowId === anchorId && (!i.periodId || i.periodId === qId))) return true;
-  if(!bf || bf.diff == null) return false;
-  const ad = Math.abs(bf.diff);
-  if(anchorId === "eps") return ad > Math.max(1.0, Math.abs(bf.actual || 0) * 0.10);
-  if(bf.salesRatioDiff != null) return ad > 10.0 && Math.abs(bf.salesRatioDiff) > 0.05;
-  return false;
-}
-
 function modelIsEditedCell(row, col, edits){
   const re = edits && edits[row.id];
   if(!re) return false;
@@ -609,20 +600,12 @@ function modelAnchorCellHtml(item, col, c, actuals, doc){
   let extra = "";
 
   if(col.kind === "q" && col.isActual){
-    const bf = ((c.computed.backfit || {})[col.qId] || {})[item.id];
     const ov = ((doc.actualOverrides || {})[col.qId] || {})[item.id];
-    const epsTol = item.unit === "jpy" ? 0.05 : 0.5;
-    if(bf && bf.diff != null && Math.abs(bf.diff) >= epsTol){
-      const warn = modelIsBackfitWarn(item.id, col.qId, bf, c.issues);
-      cls.push("fm-bf");
-      if(warn) cls.push("fm-bf-warn");
-      const tip = `式による再現値: ${modelFmt(bf.modeled, item.unit)} / 実績: ${modelFmt(bf.actual, item.unit)} (差 ${modelFmtSigned(bf.diff, item.unit)})`;
-      attrs.push(`title="${modelEsc(tip)}"`, `data-bf="${modelEsc(item.id)}|${modelEsc(col.qId)}"`);
-    } else if(ov){
+    if(ov){
       cls.push("fm-ov");
       attrs.push(`title="実績組替: ${modelEsc(ov.reason || "")}"`, `data-ov="${modelEsc(item.id)}|${modelEsc(col.qId)}"`);
+      extra += `<span class="fm-ov-tag" title="${modelEsc(ov.reason || "実績組替")}">組替</span>`;
     }
-    if(ov) extra += `<span class="fm-ov-tag" title="${modelEsc(ov.reason || "実績組替")}">組替</span>`;
   }
 
   if(col.kind === "q" && col.isPostSave){
@@ -821,26 +804,14 @@ function modelPopHtml(doc, plan, c, st){
     + (isFy ? `<div class="fm-pop-hint sub">通期を変更すると予想四半期に自動配分されます</div>` : "");
 }
 
-function modelTipHtml(doc, c, st){
+function modelTipHtml(doc, st){
   const tip = st.tip;
-  if(!tip) return "";
-  const labels = modelRowLabels(doc);
-  const name = labels[tip.anchorId] || tip.anchorId;
+  const ov = tip && ((doc.actualOverrides || {})[tip.qId] || {})[tip.anchorId];
+  if(!ov) return "";
+  const name = modelRowLabels(doc)[tip.anchorId] || tip.anchorId;
   const qLabel = modelQuarterLabel(tip.qId, true);
-  if(tip.kind === "bf"){
-    const bf = ((c.computed.backfit || {})[tip.qId] || {})[tip.anchorId];
-    if(!bf) return "";
-    const meta = MODEL_ANCHOR_META[tip.anchorId] || {unit: "jpy_m"};
-    return `<div class="fm-tip-h"><b>${modelEsc(name)}（${modelEsc(qLabel)}）バックフィット検算</b><button type="button" class="fm-pop-x" data-tip-close aria-label="閉じる">×</button></div>`
-      + `<div class="fm-tip-b">式による再現値: <b>${modelEsc(modelFmt(bf.modeled, meta.unit))}</b> ／ 実績: <b>${modelEsc(modelFmt(bf.actual, meta.unit))}</b> ／ 差: <b>${modelEsc(modelFmtSigned(bf.diff, meta.unit))}</b></div>`;
-  }
-  if(tip.kind === "ov"){
-    const ov = ((doc.actualOverrides || {})[tip.qId] || {})[tip.anchorId];
-    if(!ov) return "";
-    return `<div class="fm-tip-h"><b>${modelEsc(name)}（${modelEsc(qLabel)}）実績組替</b><button type="button" class="fm-pop-x" data-tip-close aria-label="閉じる">×</button></div>`
-      + `<div class="fm-tip-b">${modelEsc(ov.reason || "")}</div>`;
-  }
-  return "";
+  return `<div class="fm-tip-h"><b>${modelEsc(name)}（${modelEsc(qLabel)}）実績組替</b><button type="button" class="fm-pop-x" data-tip-close aria-label="閉じる">×</button></div>`
+    + `<div class="fm-tip-b">${modelEsc(ov.reason || "")}</div>`;
 }
 
 function modelPositionFloat(boxEl, anchorEl, floatEl){
@@ -976,12 +947,11 @@ function modelRender(){
 
   const tipEl = $("#fm-tip");
   if(st.tip){
-    const html = modelTipHtml(doc, c, st);
+    const html = modelTipHtml(doc, st);
     tipEl.innerHTML = html;
     tipEl.hidden = !html;
     if(html){
-      const attr = st.tip.kind === "bf" ? "data-bf" : "data-ov";
-      const td = document.querySelector(`#fm-tbl td[${attr}="${st.tip.anchorId}|${st.tip.qId}"]`);
+      const td = document.querySelector(`#fm-tbl td[data-ov="${st.tip.anchorId}|${st.tip.qId}"]`);
       if(td) modelPositionFloat($("#fm-sheet-box"), td, tipEl);
     }
   } else {
@@ -1149,18 +1119,10 @@ function modelAct(t){
     if(inp){ inp.focus(); inp.select(); }
     return false;
   }
-  if((el = hit("td[data-bf]"))){
-    const [anchorId, qId] = el.dataset.bf.split("|");
-    st.editing = null;
-    st.tip = st.tip && st.tip.kind === "bf" && st.tip.anchorId === anchorId && st.tip.qId === qId
-      ? null : {kind: "bf", anchorId, qId};
-    return true;
-  }
   if((el = hit("td[data-ov]"))){
     const [anchorId, qId] = el.dataset.ov.split("|");
     st.editing = null;
-    st.tip = st.tip && st.tip.kind === "ov" && st.tip.anchorId === anchorId && st.tip.qId === qId
-      ? null : {kind: "ov", anchorId, qId};
+    st.tip = st.tip && st.tip.anchorId === anchorId && st.tip.qId === qId ? null : {anchorId, qId};
     return true;
   }
   if(hit("#fm-pop") || hit("#fm-tip")) return false;

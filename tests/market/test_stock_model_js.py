@@ -497,7 +497,7 @@ def test_論点カードは4項目を最初から表示し関連行チップを�
     assert 'data-goto="sga_recruiting"' in got and ">採用・教育費<" in got
 
 
-def test_テーブルは新決算オーバーレイとバックフィット残差と実績組替と右端根拠式を描画する() -> None:
+def test_テーブルは新決算オーバーレイと実績組替と右端根拠式を描画し実績期に式の再現値を出さない() -> None:
     res = _sample_res()
     res["actuals"]["postSaveQuarters"] = ["2027-2Q"]
     res["actuals"]["quarters"]["2027-2Q"] = {
@@ -514,9 +514,7 @@ def test_テーブルは新決算オーバーレイとバックフィット残�
     )
     assert "実績着地" in got
     assert "実 9,200" in got
-    assert "fm-bf" in got and "fm-bf-warn" in got
-    assert 'data-bf="net_sales|2026-4Q"' in got
-    assert "式による再現値:" in got
+    assert "fm-bf" not in got and "data-bf" not in got and "再現値" not in got
     assert "組替" in got and "決算期変更に伴う3か月組替値" in got
     assert "fm-basis-col" in got and "稼働人員" in got and "稼働人員×稼働率×月単価×3か月" in got
     assert 'data-edit="hires|2027-2Q"' in got

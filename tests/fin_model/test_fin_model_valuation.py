@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import pytest
-
 from app.fin_model import check_model, evaluate_model
-from tests.fin_model.sample_model import ACTUALS, MARKET, sample_doc, tiny_doc
+from tests.fin_model.sample_model import ACTUALS, MARKET, row, sample_doc, tiny_doc
 
 
-def test_backfit_uses_real_or_overridden_values_in_downstream_formulas_and_ignores_late_results():
+def test_実績期のアンカーは組替値か_DB_の実績だけを出し式を評価せず_後から入った実績は予想に使わない():
     doc = sample_doc()
     doc["actualOverrides"] = {"2027-1Q": {"net_sales": {"value": 190, "reason": "組替値"}}}
     actuals = {"quarters": {**ACTUALS["quarters"], "2027-2Q": {"net_sales": 999}, "2026-4Q": {"eps": 0}}}
@@ -15,28 +13,19 @@ def test_backfit_uses_real_or_overridden_values_in_downstream_formulas_and_ignor
     grid = result.computed["quarters"]
     assert grid["net_sales"]["2027-1Q"] == 190 and grid["net_sales"]["2027-2Q"] == 200
     assert grid["operating_income"]["2027-1Q"] == 35 and grid["eps"]["2026-4Q"] == 0
-    assert result.computed["backfit"] == {"2027-1Q": {
-        "net_sales": {"actual": 190, "modeled": 200, "diff": 10, "salesRatioDiff": 10 / 190},
-        "operating_income": {"actual": 35, "modeled": 30, "diff": -5, "salesRatioDiff": -5 / 190},
-        "net_income": {"actual": 26, "modeled": 26.25, "diff": 0.25, "salesRatioDiff": 0.25 / 190},
-        "eps": {"actual": 13, "modeled": 13, "diff": 0, "salesRatioDiff": 0},
-    }}
+    assert [grid[key]["2026-4Q"] for key in ("net_sales", "operating_income", "net_income")] == [None, None, None]
+    assert grid["margin"]["2026-4Q"] is None and grid["margin"]["2027-1Q"] == 35 / 190
+    assert set(result.computed) == {"quarters", "annuals", "valuations"}
 
 
-@pytest.mark.parametrize(("key", "actual", "modeled", "sales", "warn"), [
-    ("eps", 10, 11, 0, False), ("eps", 0, -1.01, 0, True),
-    ("eps", -20, -22, -100, False), ("eps", -20, -22.01, 100, True),
-    ("net_income", 15, 5, 0, False), ("net_income", 15, 4.99, 0, True),
-    ("net_income", 20, 0, -400, False), ("net_income", 20, -0.01, -400, True),
-])
-def test_backfit_thresholds(key, actual, modeled, sales, warn):
-    doc = tiny_doc([])
-    doc["plAnchors"][key]["formula"] = str(modeled)
-    result = check_model(doc, actuals={"quarters": {"2027-1Q": {"net_sales": sales, key: actual}}})
+def test_実績期の行の式は参照先が_null_なら_issue_を出さず_null_になる():
+    doc = tiny_doc([row("fee", values={"2027-1Q": 30, "2027-3Q": 40, "2027-4Q": 40}), row("take", "fee / net_sales", unit="pct", agg="formula")])
+    doc["horizon"]["actualThrough"] = "2027-2Q"
+    result = check_model(doc, actuals={"quarters": {"2027-1Q": {"net_sales": 300}}})
     assert result.saveable
-    fit = result.computed["backfit"]["2027-1Q"][key]
-    assert fit["salesRatioDiff"] == ((modeled - actual) / abs(sales) if sales else None)
-    assert [(i.level, i.code) for i in result.issues if i.row_id == key] == ([("warning", "BACKFIT_DRIFT")] if warn else [])
+    assert [i.code for i in result.issues] == []
+    take = result.computed["quarters"]["take"]
+    assert (take["2027-1Q"], take["2027-2Q"], take["2027-3Q"]) == (0.1, None, 0.4)
 
 
 def test_valuations_and_scenario_recalculation():
@@ -66,3 +55,14 @@ def test_negative_and_absent_valuation_inputs():
     assert missing.computed["valuations"]["FY28"] == dict.fromkeys(["per", "evM", "evEbit", "guidanceDiff"])
     assert any(i.code == "NULL_FORECAST" and i.row_id == "eps" for i in missing.issues)
     assert check_model(doc).computed["valuations"]["FY28"]["per"] == 1000 / 300
+
+
+def test_実績期に開示値どうしの割り算で比率を出し予想期にその比率でアンカーを組んでも循環にならない():
+    doc = tiny_doc([row("gmv", values={"2027-1Q": 1000, "2027-2Q": 1100, "2027-3Q": 1200, "2027-4Q": 1300}),
+                    row("take_rate", "net_sales / gmv", unit="pct", agg="avg",
+                        values={"2027-2Q": 0.1, "2027-3Q": 0.1, "2027-4Q": 0.1})])
+    doc["plAnchors"]["net_sales"]["formula"] = "gmv * take_rate"
+    result = check_model(doc, actuals={"quarters": {"2027-1Q": {"net_sales": 95}}})
+    assert result.saveable and not result.issues
+    assert result.computed["quarters"]["take_rate"]["2027-1Q"] == 0.095
+    assert result.computed["quarters"]["net_sales"]["2027-2Q"] == 1100 * 0.1

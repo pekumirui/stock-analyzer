@@ -1,0 +1,198 @@
+{
+ "schemaVersion": "2.0",
+ "meta": {
+  "code": "9556",
+  "companyName": "見本株式会社",
+  "asOfDate": "2026-12-11",
+  "fiscalYearEndMonth": 3,
+  "consolidation": "consolidated",
+  "sources": [
+   {
+    "title": "FY27/3 2Q決算説明資料",
+    "date": "2026-11-10",
+    "note": "p.8 人員推移"
+   }
+  ]
+ },
+ "horizon": {
+  "startQuarter": "2026-1Q",
+  "actualThrough": "2027-2Q",
+  "endQuarter": "2028-4Q",
+  "currentFy": "FY27"
+ },
+ "theses": [
+  {
+   "id": "hiring",
+   "title": "採用ペースが売上の天井を決める",
+   "hypothesis": "下期の純増が 20 人/Q に戻れば FY28 の稼働人員は 900 人に届く",
+   "evidence": "2Q説明資料 p.8 の採用数と、同業 SES の採用単価の上昇",
+   "nextQuarterCheck": "3Q末の稼働人員が 860 人未満なら FY28 を下げる",
+   "rowIds": [
+    "headcount"
+   ]
+  },
+  {
+   "id": "outsourcing",
+   "title": "外注比率と固定原価",
+   "hypothesis": "外注比率 60% は変わらず、固定原価だけが人員に遅れて増える",
+   "evidence": "有報の原価明細と同業の外注単価",
+   "nextQuarterCheck": "3Q の粗利率が 34% を割れば外注比率を見直す",
+   "rowIds": [
+    "var_rate",
+    "cogs_fixed"
+   ]
+  }
+ ],
+ "plAnchors": {
+  "net_sales": {
+   "formula": "headcount * unit_price * 3",
+   "basis": "稼働人員 × 月単価 × 3 か月"
+  },
+  "gross_profit": {
+   "formula": "net_sales - cogs_var - cogs_fixed",
+   "basis": "売上 − 外注原価 − 固定原価"
+  },
+  "sga": {
+   "formula": "sga_fixed + recruiting",
+   "basis": "固定販管費 ＋ 採用費"
+  },
+  "operating_income": {
+   "formula": "gross_profit - sga",
+   "basis": "粗利 − 販管費"
+  },
+  "net_income": {
+   "formula": "operating_income * (1 - tax_rate)",
+   "basis": "営業利益 × (1 − 実効税率)"
+  },
+  "eps": {
+   "formula": "net_income * 1000000 / market(\"netShares\")",
+   "basis": "純利益 ÷ 自己株控除後株式数"
+  }
+ },
+ "rows": [
+  {
+   "id": "headcount",
+   "label": "稼働人員",
+   "block": "kpi",
+   "kind": "input",
+   "unit": "count",
+   "agg": "end",
+   "values": {
+    "FY26": 800,
+    "FY27": 850,
+    "FY28": 900
+   },
+   "basis": "期末の稼働人員（説明資料）"
+  },
+  {
+   "id": "unit_price",
+   "label": "月単価",
+   "block": "kpi",
+   "kind": "input",
+   "unit": "jpy_m",
+   "agg": "avg",
+   "values": {
+    "FY26": 1.0,
+    "FY27": 1.05,
+    "FY28": 1.1
+   },
+   "basis": "1 人あたり月単価"
+  },
+  {
+   "id": "var_rate",
+   "label": "外注比率",
+   "block": "kpi",
+   "kind": "input",
+   "unit": "pct",
+   "agg": "avg",
+   "values": {
+    "FY26": 0.6,
+    "FY27": 0.6,
+    "FY28": 0.6
+   },
+   "basis": "外注原価 ÷ 売上"
+  },
+  {
+   "id": "tax_rate",
+   "label": "実効税率",
+   "block": "kpi",
+   "kind": "input",
+   "unit": "pct",
+   "agg": "avg",
+   "values": {
+    "FY26": 0.3,
+    "FY27": 0.3,
+    "FY28": 0.3
+   },
+   "basis": "法定実効税率"
+  },
+  {
+   "id": "cogs_var",
+   "label": "外注原価",
+   "block": "pl_breakdown",
+   "parentAnchor": "gross_profit",
+   "kind": "formula",
+   "unit": "jpy_m",
+   "agg": "sum",
+   "formula": "net_sales * var_rate",
+   "basis": "売上 × 外注比率"
+  },
+  {
+   "id": "cogs_fixed",
+   "label": "固定原価",
+   "block": "pl_breakdown",
+   "parentAnchor": "gross_profit",
+   "kind": "input",
+   "unit": "jpy_m",
+   "agg": "sum",
+   "values": {
+    "FY26": 400,
+    "FY27": 420,
+    "FY28": 440
+   },
+   "basis": "正社員の人件費"
+  },
+  {
+   "id": "sga_fixed",
+   "label": "固定販管費",
+   "block": "pl_breakdown",
+   "parentAnchor": "sga",
+   "kind": "input",
+   "unit": "jpy_m",
+   "agg": "sum",
+   "values": {
+    "FY26": 900,
+    "FY27": 920,
+    "FY28": 940
+   },
+   "basis": "本社費"
+  },
+  {
+   "id": "recruiting",
+   "label": "採用費",
+   "block": "pl_breakdown",
+   "parentAnchor": "sga",
+   "kind": "input",
+   "unit": "jpy_m",
+   "agg": "sum",
+   "values": {
+    "FY26": 80,
+    "FY27": 90,
+    "FY28": 100
+   },
+   "basis": "採用数 × 採用単価"
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "slow",
+   "label": "採用難",
+   "description": "FY28 も人員が増えない場合",
+   "overrides": {
+    "headcount": {
+     "FY28": 850
+    }
+   }
+  }
+ ]
+}

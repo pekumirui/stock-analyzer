@@ -103,7 +103,7 @@ def test_missing_references_and_invalid_period():
 
 def test_market_and_lazy_functions():
     assert _value('market("price") + market("netShares") + market("netCashM")') == 1001000
-    assert _value('coalesce(prev(net_sales), 1 / 0)') == 100
+    assert _value('coalesce(val(net_sales, "2027-3Q"), 1 / 0)') == 100
     assert _value('if(1, 5, 1 / 0)') == 5
 
 

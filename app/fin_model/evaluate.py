@@ -8,8 +8,10 @@ from typing import Any
 from app.fin_model.document import finite_number
 from app.fin_model.formula import BINARY, COMPARISONS, VARIADIC, Node, children
 from app.fin_model.issues import (
-    BACKFIT_DRIFT,
     DIV_ZERO,
+    FORECAST_JUMP,
+    FORECAST_JUMP_ANCHORS,
+    FORECAST_JUMP_BOUNDS,
     NOT_FINITE,
     NULL_FORECAST,
     SCHEMA,
@@ -406,14 +408,14 @@ def _actuals(doc: Data, plan: Data, actuals: Data) -> Grid:
     return actual
 
 
-def _quarters(
-    plan: Data, actual: Grid, market: Data, pins: Pins, allowed: set[str], issues: list[Issue],
-) -> tuple[Grid, dict[str, Any]]:
+def _quarters(plan: Data, actual: Grid, market: Data, pins: Pins, allowed: set[str], issues: list[Issue]) -> Grid:
     ids = [q["id"] for q in plan["quarters"]]
     index = {q: i for i, q in enumerate(ids)}
     grid = {q: {} for q in ids}
-    backfit = {}
     for row, q in plan["steps"]:
+        if q in actual and row in actual[q]:
+            grid[q][row] = actual[q][row]
+            continue
         value = pins.get(row, {}).get(q, plan["values"].get(row, {}).get(q))
         if value is None and row in plan["formulas"]:
             nulls = []
@@ -426,24 +428,26 @@ def _quarters(
                 if value is None and q not in actual and row not in allowed:
                     causes = ", ".join(dict.fromkeys(nulls))
                     issues.append(error(NULL_FORECAST, f"{row}@{q} の数式が null になった。null だった参照: {causes}", row, q))
-        reported = actual.get(q, {}).get(row)
-        grid[q][row] = reported if reported is not None else value
-        if reported is None or value is None:
+        grid[q][row] = value
+    return grid
+
+
+def _jumps(plan: Data, grid: Grid) -> list[Issue]:
+    split = sum(1 for q in plan["quarters"] if q["isActual"])
+    before, after = plan["quarters"][split - 1]["id"], plan["quarters"][split]["id"]
+    low, high = FORECAST_JUMP_BOUNDS
+    issues = []
+    for key in FORECAST_JUMP_ANCHORS:
+        if key not in plan["anchors"]:
             continue
-        diff = value - reported
-        sales = abs(actual[q]["net_sales"] or 0.0)
-        if not math.isfinite(diff):
-            issues.append(warning(NOT_FINITE, f"{row}@{q} の実績差が有限な数にならない", row, q))
+        actual, forecast = grid[before][key], grid[after][key]
+        if actual is None or forecast is None or actual <= 0 or forecast <= 0:
             continue
-        backfit.setdefault(q, {})[row] = {
-            "actual": reported, "modeled": value, "diff": diff,
-            "salesRatioDiff": finite_number(diff / sales) if sales else None,
-        }
-        limit = max(1.0, abs(reported) * 0.10) if row == "eps" else max(10.0, sales * 0.05)
-        if abs(diff) > limit:
-            message = f"{row}@{q} の数式値 {js_number(value)} と実績 {js_number(reported)} の差が許容幅 {js_number(limit)} を超える"
-            issues.append(warning(BACKFIT_DRIFT, message, row, q))
-    return grid, backfit
+        if forecast < actual * low or forecast > actual * high:
+            message = (f"{key}@{after} の予想 {js_number(forecast)} が直前の実績 {key}@{before} = {js_number(actual)} の"
+                       f" {js_number(low)}〜{js_number(high)} 倍を外れた。単位か式のつなぎの誤りかもしれない")
+            issues.append(warning(FORECAST_JUMP, message, key, after))
+    return issues
 
 
 def _annuals(plan: Data, quarters: Grid, market: Data, issues: list[Issue]) -> Grid:
@@ -508,10 +512,11 @@ def evaluate(
     base = {}
     if any(plan["aggs"][row] == "sum" and year["hasForecast"] and year["id"] in cells
            for row, cells in pins.items() for year in plan["annuals"]):
-        base, _ = _quarters(plan, actual, market, {}, allowed, [])
+        base = _quarters(plan, actual, market, {}, allowed, [])
     _expand(plan, pins, base, issues)
-    grid, backfit = _quarters(plan, actual, market, pins, allowed, issues)
+    grid = _quarters(plan, actual, market, pins, allowed, issues)
+    issues += _jumps(plan, grid)
     annuals = _annuals(plan, grid, market, issues)
     quarters = {row: {q: cells[row] for q, cells in grid.items()} for row in plan["aggs"]}
     valuations = _valuations(annuals, plan["anchors"], market, actuals.get("guidance"))
-    return {"quarters": quarters, "annuals": annuals, "backfit": backfit, "valuations": valuations}, issues
+    return {"quarters": quarters, "annuals": annuals, "valuations": valuations}, issues

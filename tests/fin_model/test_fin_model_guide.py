@@ -1,21 +1,11 @@
 from __future__ import annotations
 
-import os
 import re
-import sys
-from pathlib import Path
 
 import pytest
 
 from app.api.model import MAX_DOC_BYTES, SETTABLE_KEYS
 from tests.fin_model.sample_model import GUIDE, engine_fixture, guide_example  # noqa: F401
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "mcp"))
-os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
-
-import log_mcp as m
-import model_tools
 
 CONTRACT_KEYS = {
     "top": ("schemaVersion", "meta", "horizon", "theses", "plAnchors", "actualOverrides", "rows", "scenarios"),
@@ -28,15 +18,12 @@ CONTRACT_KEYS = {
     "scenarios": ("description", "overrides"),
     "enums": ("consolidated", "non_consolidated", "pl_breakdown", "kpi", "input", "formula", "subtotal", "jpy_m", "jpy",
               "pct", "count", "days", "ratio", "sum", "end", "avg"),
-    "market": ("price", "asOfPrice", "netShares", "marketCapM", "cashM", "debtM", "netCashM", "latestBsDate"),
-    "actuals": ("quarters", "guidance", "postSaveQuarters", "ranges"),
-    "computed": ("annuals", "backfit", "valuations", "isActual", "quarterIds", "hasForecast", "modeled", "diff",
-                 "salesRatioDiff", "per", "evM", "evEbit", "guidanceDiff"),
+    "db": ("market", "actuals", "quarters", "guidance", "postSaveQuarters", "price", "netShares", "netCashM"),
 }
 PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
 FUNCTIONS = ("prev", "yoy", "lag", "val", "sum", "min", "max", "abs", "round", "if", "and", "or", "not", "coalesce",
              "market")
-ISSUE_CODES = ("SCHEMA", "UNKNOWN_ROW", "CYCLE", "NULL_FORECAST", "DIV_ZERO", "BACKFIT_DRIFT", "RULER_FORMULA",
+ISSUE_CODES = ("SCHEMA", "UNKNOWN_ROW", "CYCLE", "NULL_FORECAST", "DIV_ZERO", "RULER_FORMULA", "FORECAST_JUMP",
                "MODEL_INVALID", "VERSION_MISMATCH")
 
 
@@ -68,32 +55,48 @@ def test_手引きの上限と識別子の規則は契約と同じ():
     assert [phrase for phrase in phrases if phrase not in text] == []
 
 
-def test_手引きに_7_ツールの全引数が出てくる():
-    schemas = {tool["name"]: tool["inputSchema"] for tool in m.tools_list() if tool["name"] in model_tools.TOOL_NAMES}
-    assert sorted(schemas) == sorted(model_tools.TOOL_NAMES)
+def test_手引きは_6000_字以下でツールの引数表と画面向けの内部構造を持たない():
     text = _text()
-    assert [name for name in model_tools.TOOL_NAMES if f"### {name}" not in text] == []
-    missing = [(name, prop) for name, schema in schemas.items() for prop in schema.get("properties") or {}
-               if f"| `{prop}` |" not in text.split(f"### {name}\n", 1)[1].split("\n### ", 1)[0]]
-    assert missing == []
-    assert "sensitivity" not in text
+    assert len(text) <= 6000
+    assert "## ツールと引数" not in text and "computed." not in text and "plan." not in text
 
 
-def test_手引きは定規当てを避けドライバー分解とバックフィットと外部の根拠を求める():
+def test_手引きは定規当てを避けドライバー分解と外部の根拠を求める():
     text = _text()
-    phrases = ["定規当て", "前年比", "一定の利益率", "発生", "認識", "固定費", "変動費", "限界利益", "バックフィット残差",
+    phrases = ["定規当て", "前年比", "一定の利益率", "発生", "認識", "固定費", "変動費", "限界利益",
                "同業他社", "外部", "nextQuarterCheck"]
     assert [phrase for phrase in phrases if phrase not in text] == []
 
 
-def test_手引きの例は_error_無しで_check_model_を通り_定規当ての警告も出ない(engine):
+def _example_actuals() -> dict:
+    sales = 823 * 1.03 * 3
+    quarter = {"net_sales": sales, "gross_profit": sales * 0.4, "sga": 347.5, "operating_income": sales * 0.4 - 347.5}
+    return {"quarters": {"2027-1Q": quarter, "2027-2Q": quarter}, "guidance": None, "postSaveQuarters": []}
+
+
+def test_手引きの例は_error_も_warning_も無く_check_model_を通る(engine):
     example = guide_example()
     assert set(example) == set(CONTRACT_KEYS["top"]) - {"actualOverrides"}
-    for market in (None, {"price": 1500.0, "asOfPrice": 1450.0, "netShares": 2_000_000.0, "marketCapM": 3000.0,
-                          "cashM": 500.0, "debtM": 100.0, "netCashM": 400.0, "latestBsDate": "2026-09-30"}):
-        result = engine.check_model(example, market=market, actuals=None)
-        assert result.saveable, [issue.to_dict() for issue in result.issues]
-        codes = {issue.code for issue in result.issues}
-        assert not codes & {"RULER_FORMULA", "NULL_FORECAST", "SCHEMA"}
+    db_market = {"price": 1500.0, "asOfPrice": 1450.0, "netShares": 2_000_000.0, "marketCapM": 3000.0,
+                 "cashM": 500.0, "debtM": 100.0, "netCashM": 400.0, "latestBsDate": "2026-09-30"}
+    for market, actuals in ((None, None), (db_market, _example_actuals())):
+        result = engine.check_model(example, market=market, actuals=actuals)
+        assert result.saveable
+        assert [issue.to_dict() for issue in result.issues] == []
     assert len(example["theses"]) in range(2, 5)
     assert all(anchor in example["plAnchors"] for anchor in PL_ANCHORS)
+
+
+def test_手引きの例は実績期に仮定を書かず_予想期の人員は純増から連鎖する(engine):
+    example = guide_example()
+    model = engine.check_model(example).model
+    quarters = model.plan["quarters"]
+    actual = {q["id"] for q in quarters if q["isActual"]}
+    actual |= {year["id"] for year in model.plan["annuals"] if set(year["quarterIds"]) & actual}
+    assert [(row["id"], key) for row in example["rows"] if row["kind"] == "input" for key in row["values"] if key in actual] == []
+    split = next(i for i, q in enumerate(quarters) if not q["isActual"])
+    assert split >= 4
+    first, later = quarters[split]["id"], [q["id"] for q in quarters[split + 1:]]
+    base = engine.evaluate_model(model).computed["quarters"]["headcount"]
+    pinned = engine.evaluate_model(model, overrides={"net_hires": {first: 100}}).computed["quarters"]["headcount"]
+    assert all(pinned[q] > base[q] for q in later)
