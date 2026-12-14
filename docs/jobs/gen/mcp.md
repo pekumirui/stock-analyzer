@@ -19,7 +19,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 | 分類 | 入口 | ツール |
 |---|---|---|
-| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
+| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
 | 市場 | 決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。 | `earnings_day`, `market_context` |
 | マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
@@ -48,6 +48,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` |
 | `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` |
 | `facilities` | `mcp/log_mcp.py` | `tool_facilities` | `code` |
+| `major_customers` | `mcp/log_mcp.py` | `tool_major_customers` | `code` |
 | `company_excel` | `mcp/log_mcp.py` | `tool_company_excel` | `code` |
 | `xbrl_diff_summary` | `mcp/log_mcp.py` | `tool_xbrl_diff_summary` |  |
 | `earnings_day` | `mcp/log_mcp.py` | `tool_earnings_day` |  |
@@ -269,6 +270,17 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
+
+## major_customers
+
+`mcp/log_mcp.py` `tool_major_customers`
+
+1銘柄の有報の「主要な顧客ごとの情報」を年ごとに返す。顧客名・関連するセグメント・売上高（百万円）・売上に占める割合（%）。顧客名は書類のまま突き合わせ、名寄せしない。10% 以上の顧客がいない年・読めなかった年はその旨を 1 行で返す。読み取り専用。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string |  |
+| `years` |  | integer | 列数 1-{earnings_tools.CUSTOMER_MAX_YEARS}、既定 {earnings_tools.CUSTOMER_DEFAULT_YEARS} |
 
 ## company_excel
 
