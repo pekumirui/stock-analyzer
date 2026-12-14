@@ -417,6 +417,7 @@ def test_http_auth_and_tools() -> None:
         "market_context",
         "segments",
         "facilities",
+        "major_customers",
         "share_actions",
         "model_guide",
         "model_snapshot",

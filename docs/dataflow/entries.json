@@ -15,6 +15,7 @@
   "jobs/edinet/edinet_tender_offers.py",
   "jobs/edinet/edinet_xbrl.py",
   "jobs/edinet/geo_regions.py",
+  "jobs/edinet/major_customers.py",
   "jobs/fred.py",
   "jobs/fx_rates.py",
   "jobs/jmtba.py",
@@ -222,6 +223,8 @@
     "xbrl_geo_regions": "W",
     "xbrl_geo_status": "W",
     "xbrl_job_runs": "W",
+    "xbrl_major_customer_status": "W",
+    "xbrl_major_customers": "W",
     "xbrl_major_shareholders": "W",
     "xbrl_pdf_matches": "W",
     "xbrl_presentation_roles": "W",
@@ -240,6 +243,17 @@
     "xbrl_filings": "R",
     "xbrl_geo_regions": "W",
     "xbrl_geo_status": "W"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/edinet/major_customers.py",
+   "kind": "job",
+   "domain": "edinet",
+   "rw": {
+    "xbrl_filings": "R",
+    "xbrl_major_customer_status": "W",
+    "xbrl_major_customers": "W"
    },
    "calls": []
   },
@@ -854,6 +868,19 @@
    "domain": "xbrl",
    "rw": {
     "tdnet_pdf_documents": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/stock/{code}/customers",
+   "kind": "api",
+   "domain": "xbrl",
+   "rw": {
+    "statements": "R",
+    "stocks": "R",
+    "xbrl_filings": "R",
+    "xbrl_major_customer_status": "R",
+    "xbrl_major_customers": "R"
    },
    "calls": []
   },

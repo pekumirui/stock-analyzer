@@ -195,6 +195,18 @@
 | `revisions` | [StatsRevisionRow](#statsrevisionrow) の配列 |  |  |
 | `recent` | [StatsPoint](#statspoint) の配列 |  |  |
 
+### GET /api/stock/{code}/customers
+
+応答: [StockCustomers](#stockcustomers)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `consolidated` | boolean |  |  |
+| `periods` | [StockCustomerPeriod](#stockcustomerperiod) の配列 |  |  |
+| `customers` | [StockCustomer](#stockcustomer) の配列 |  |  |
+
 ### GET /api/stock/{code}/decks
 
 応答: [Decks](#decks)
@@ -1913,6 +1925,44 @@
 | `limit_shares` | integer | ○ |  |
 | `cumulative_shares` | integer | ○ |  |
 | `progress_shares` | number | ○ |  |
+
+### StockCustomer
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `name` | string |  |  |
+| `segment` | string | ○ |  |
+| `values` | integer / null の配列 |  |  |
+| `share` | number / null の配列 |  |  |
+
+### StockCustomerPeriod
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `period_start` | string | ○ |  |
+| `period_end` | string |  |  |
+| `label` | string |  |  |
+| `period_type` | `FY` / `Q1` / `Q2` / `Q3` |  |  |
+| `status` | `parsed` / `none` / `no_table` / `failed` / `mismatch` |  |  |
+| `reason` | string | ○ |  |
+| `sales` | integer | ○ |  |
+| `unit_guessed` | boolean |  |  |
+| `source_label` | `有報` |  |  |
+| `doc_id` | string |  |  |
+| `submitted_at` | string | ○ |  |
+| `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` | ○ |  |
+| `irregular` | boolean |  |  |
+
+### StockCustomers
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `consolidated` | boolean |  |  |
+| `periods` | [StockCustomerPeriod](#stockcustomerperiod) の配列 |  |  |
+| `customers` | [StockCustomer](#stockcustomer) の配列 |  |  |
 
 ### StockFacilities
 
