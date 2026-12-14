@@ -158,7 +158,8 @@ def test_7月決算の累計を_3か月単独にし_決算期の年で四半期_
     assert q["gross_profit"] == pytest.approx(52)
     assert q["sga"] == pytest.approx(52 - 13)
     assert q["eps"] == pytest.approx(13 / 2)
-    assert set(q) == {"net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps"}
+    assert set(q) == {"net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps", "consolidated"}
+    assert q["consolidated"] is True
 
 
 def test_会社計画は決算のあとの修正を優先し_分割後に出た修正の_EPS_はそのまま_無ければ短信のレンジを返す(db):
@@ -193,6 +194,26 @@ def test_連結区分が違えば実績は空(db):
         "quarters": {}, "guidance": None, "postSaveQuarters": []}
     with pytest.raises(ValueError):
         build_actuals(db, CODE, consolidation="both")
+
+
+def test_連結を始める前の個別の四半期も業績詳細と同じく並べ_期ごとに区分を示す(db):
+    before_consolidation = db.query(Statement).filter(Statement.code == CODE, Statement.period_end < FY26).all()
+    for s in before_consolidation:
+        s.type_of_document = s.type_of_document.replace("_Consolidated_", "_NonConsolidated_")
+    db.commit()
+    try:
+        quarters = build_actuals(db, CODE)["quarters"]
+        alone = build_actuals(db, CODE, consolidation="non_consolidated")["quarters"]
+    finally:
+        for s in before_consolidation:
+            s.type_of_document = s.type_of_document.replace("_NonConsolidated_", "_Consolidated_")
+        db.commit()
+    assert {q: v["consolidated"] for q, v in quarters.items()} == {
+        "2025-1Q": False, "2025-2Q": False, "2025-3Q": False, "2025-4Q": False,
+        "2026-1Q": False, "2026-2Q": False, "2026-3Q": False, "2026-4Q": True, "2027-1Q": True}
+    assert quarters["2026-4Q"]["net_sales"] == pytest.approx(150)
+    assert list(alone) == ["2025-1Q", "2025-2Q", "2025-3Q", "2025-4Q", "2026-1Q", "2026-2Q", "2026-3Q"]
+    assert not any(v["consolidated"] for v in alone.values())
 
 
 def test_株式数は自己株を引き_開示のあとの分割で今の株数に直す(db):

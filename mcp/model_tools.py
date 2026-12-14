@@ -139,7 +139,7 @@ def snapshot_text(context: dict[str, Any], as_of: str) -> str:
         "as_of": as_of,
         "consolidation": context["consolidation"],
         "unit": "JPY million",
-        "note": "quarters は 3 か月単独（eps は円）。None は未開示か、基準変更・変則決算で単独差が作れない期",
+        "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結の既定では業績詳細と同じく、連結を始める前の個別の期も並べる）。None は未開示か、基準変更・変則決算で単独差が作れない期",
         "market": context.get("market"),
         "quarters": dict(list(quarters.items())[-SNAPSHOT_QUARTERS:]),
         "guidance": actuals.get("guidance"),
