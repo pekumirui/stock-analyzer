@@ -291,11 +291,14 @@ def test_複数AIが同じ銘柄を独立系列で保存できサマリーAPIで
     summary = c.get(f"/api/stock/{JULY}/models").json()
     assert summary["code"] == JULY
     assert summary["currentFy"] == "FY27"
-    assert len(summary["actualQuarters"]) == 4
+    assert summary["nextQuarterId"] == "2027-1Q"
+    assert summary["nextQuarterActual"]["net_sales"] == pytest.approx(150.0)
+    assert all(q["id"] < "2027-1Q" for q in summary["actualQuarters"])
     assert summary["guidance"]["fy"] == "FY27"
     keys = [m["model_key"] for m in summary["models"]]
     assert keys == ["anthropic/claude-opus-4-6", "google/gemini-2.5-pro", "default"]
     by_key = {m["model_key"]: m for m in summary["models"]}
+    assert by_key["anthropic/claude-opus-4-6"]["nextQuarter"]["net_sales"] is not None
     assert by_key["google/gemini-2.5-pro"]["annual"]["net_sales"] > by_key["anthropic/claude-opus-4-6"]["annual"]["net_sales"]
     assert by_key["anthropic/claude-opus-4-6"]["revision"] == 2
 
