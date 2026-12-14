@@ -77,9 +77,11 @@ flowchart LR
   n46[("xbrl_financials")]:::tbl
   n47[("xbrl_geo_regions")]:::tbl
   n48[("xbrl_geo_status")]:::tbl
-  n49[("xbrl_presentation_roles")]:::tbl
-  n50[("xbrl_segments")]:::tbl
-  n51[("xbrl_std_items")]:::tbl
+  n49[("xbrl_major_customer_status")]:::tbl
+  n50[("xbrl_major_customers")]:::tbl
+  n51[("xbrl_presentation_roles")]:::tbl
+  n52[("xbrl_segments")]:::tbl
+  n53[("xbrl_std_items")]:::tbl
   n5 --> n8
   n8 -.- n30
   n7 --> n9
@@ -91,10 +93,14 @@ flowchart LR
   n9 -.- n44
   n9 -.- n45
   n9 -.- n46
-  n9 -.- n51
+  n9 -.- n53
   n4 --> n10
   n10 -.- n35
   n6 --> n11
+  n11 -.- n38
+  n11 -.- n45
+  n11 -.- n49
+  n11 -.- n50
   n7 --> n12
   n12 -.- n27
   n0 --> n13
@@ -119,7 +125,7 @@ flowchart LR
   n20 -.- n43
   n20 -.- n44
   n20 -.- n45
-  n20 -.- n49
+  n20 -.- n51
   n3 --> n21
   n21 -.- n31
   n21 -.- n32
@@ -135,8 +141,8 @@ flowchart LR
   n22 -.- n44
   n22 -.- n45
   n22 -.- n46
-  n22 -.- n49
   n22 -.- n51
+  n22 -.- n53
   n7 --> n23
   n23 -.- n28
   n23 -.- n29
@@ -150,8 +156,8 @@ flowchart LR
   n25 -.- n38
   n25 -.- n43
   n25 -.- n45
-  n25 -.- n50
-  n25 -.- n51
+  n25 -.- n52
+  n25 -.- n53
   n7 --> n26
   n26 -.- n34
   classDef js fill:#f3e8ff,stroke:#7048e8
@@ -164,7 +170,7 @@ flowchart LR
 | `GET /api/earnings-performance/{code}` | `stock-price.js` |  | `earnings_events` |
 | `GET /api/earnings/detail/{code}` | `stock.js` |  | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `GET /api/models` | `stock-model.js` |  | `fin_models`, `stocks` |
-| `GET /api/stock/{code}/customers` | `stock-segments.js` |  |  |
+| `GET /api/stock/{code}/customers` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_major_customer_status`, `xbrl_major_customers` |
 | `GET /api/stock/{code}/decks` | `stock.js` |  | `briefing_documents`, `stocks` |
 | `GET /api/stock/{code}/decks/search` | `stock-deck.js` |  | `briefing_documents`, `stocks` |
 | `GET /api/stock/{code}/decks/{key}` | `stock-deck.js` |  | `briefing_documents` |
