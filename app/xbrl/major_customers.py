@@ -381,7 +381,9 @@ def _next_note(item: str | Table) -> bool:
 
 
 def _until_next_note(items: list) -> list:
-    return next((items[:i] for i, it in enumerate(items) if i and _next_note(it)), items)
+    start = next((i for i, it in enumerate(items) if _heading(it)), 0)
+    end = next((i for i, it in enumerate(items) if i > start and _next_note(it)), len(items))
+    return items[start:end]
 
 
 def _section(items: list) -> list | None:

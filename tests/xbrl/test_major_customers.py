@@ -175,6 +175,13 @@ def test_a_block_that_runs_into_the_next_note_stops_at_its_heading():
     assert (got.status, got.reason.split(":")[0], got.rows) == ("failed", "text_only", ())
 
 
+def test_a_block_that_starts_with_another_note_reads_on_to_the_customer_heading():
+    html = para("地域ごとの情報", "本邦の外部顧客への売上高が90％を超えるため、記載を省略しております。",
+                "主要な顧客ごとの情報", "該当事項はありません。")
+    got = _read(html, 1_000_000 * THOUSAND)
+    assert (got.status, got.reason) == ("none", "該当事項はありません。")
+
+
 def test_small_customers_below_ten_percent_are_kept():
     html = para("(単位：千円)") + table(HEAD, ["リズム株式会社", "110,923", "IT"])
     got = _read(html, 1_422_760 * THOUSAND)
