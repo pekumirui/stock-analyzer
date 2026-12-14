@@ -387,22 +387,18 @@ def test_列構成は過去4期と今期通期と来期折りたたみを既定�
     assert "__guidance_diff__" not in got["noGuideKeys"]
 
 
-def test_行構成は上段PLと内訳折りたたみと下段KPIの順で利益率は同行統合() -> None:
+def test_行構成は上段PLと内訳常時展開と下段KPIの順で利益率は同行統合() -> None:
     got = _run(
         r"""
-        const open = modelSheetRows(res.doc, new Set());
-        const foldSga = modelSheetRows(res.doc, new Set(["anchor:sga"]));
-        const foldKpi = modelSheetRows(res.doc, new Set(["active_hc"]));
+        const open = modelSheetRows(res.doc);
         const ifrsDoc = JSON.parse(JSON.stringify(res.doc));
         delete ifrsDoc.plAnchors.gross_profit;
         delete ifrsDoc.plAnchors.sga;
         ifrsDoc.rows = ifrsDoc.rows.filter(r => r.block === "kpi");
-        const ifrs = modelSheetRows(ifrsDoc, new Set());
+        const ifrs = modelSheetRows(ifrsDoc);
         return {
           open: open.map(x => [x.type, x.id]),
           marginAnchors: open.filter(x => x.type === "anchor" && x.hasMargin).map(x => x.id),
-          foldSgaIds: foldSga.map(x => x.id),
-          foldKpiIds: foldKpi.map(x => x.id),
           ifrsAnchors: ifrs.filter(x => x.type === "anchor").map(x => x.id),
         };"""
     )
@@ -425,9 +421,6 @@ def test_行構成は上段PLと内訳折りたたみと下段KPIの順で利益
         ["row", "monthly_price"],
     ]
     assert got["marginAnchors"] == ["gross_profit", "sga", "operating_income"]
-    assert "sga_fixed" not in got["foldSgaIds"] and "sga_recruiting" not in got["foldSgaIds"]
-    assert "cogs_var" in got["foldSgaIds"]
-    assert "hires" not in got["foldKpiIds"] and "active_hc" in got["foldKpiIds"]
     assert got["ifrsAnchors"] == ["net_sales", "operating_income", "net_income", "eps"]
 
 
@@ -623,7 +616,7 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
     assert "26/2Q" not in got["sumFy"] and "27/2QE" not in got["sumFy"]
     assert "data-sum-mode" not in got["barNoNext"]
     assert "FY27E 通期予想" in got["sumNoNext"] and "PER" in got["sumNoNext"]
-    assert "KPI 分解ツリー" in got["treeSales"] and 'data-tree-root="net_sales"' in got["treeSales"]
+    assert "KPI 分解ツリー" in got["treeSales"] and "27/2QE 予想" in got["treeSales"] and 'data-tree-root="net_sales"' in got["treeSales"]
     assert 'data-goto="net_sales"' in got["treeSales"] and 'data-goto="active_hc"' in got["treeSales"]
     assert 'data-goto="operating_income"' in got["treeOp"]
 
@@ -694,13 +687,12 @@ def test_DOM操作で青セル編集とステップ増減と通期展開と折�
         modelAct(mkTarget({"[data-toggle-fy]": {dataset: {toggleFy: "FY28"}}}));
         modelRender();
         const expandedHasQ = elements["#fm-tbl"].innerHTML.includes('data-col="2028-1Q"');
-
-        modelAct(mkTarget({"[data-fold]": {dataset: {fold: "anchor:sga"}}}));
-        modelRender();
-        const sgaHidden = !elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"');
+        const noFoldBtn = !elements["#fm-tbl"].innerHTML.includes("data-fold");
+        const bdSmall = elements["#fm-tbl"].innerHTML.includes("fm-bd-lbl")
+          && elements["#fm-tbl"].innerHTML.includes("fm-bd-val");
 
         modelAct(mkTarget({"[data-goto]": {dataset: {goto: "sga_recruiting"}}}));
-        const sgaReopened = elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"')
+        const sgaFlashed = elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"')
           && elements["#fm-tbl"].innerHTML.includes("fm-flash");
 
         modelAct(mkTarget({"[data-scenario]": {dataset: {scenario: "hiring_slowdown"}}}));
@@ -711,15 +703,16 @@ def test_DOM操作で青セル編集とステップ増減と通期展開と折�
         modelRender();
         const resetEmpty = Object.keys(stockModel.edits).length === 0;
 
-        return {popOpen, afterStepHires, perChanged: beforePer28 !== afterPer28, expandedHasQ, sgaHidden, sgaReopened, scenOn, resetEmpty};"""
+        return {popOpen, afterStepHires, perChanged: beforePer28 !== afterPer28, expandedHasQ, noFoldBtn, bdSmall, sgaFlashed, scenOn, resetEmpty};"""
     )
     assert got == {
         "popOpen": True,
         "afterStepHires": 225,
         "perChanged": True,
         "expandedHasQ": True,
-        "sgaHidden": True,
-        "sgaReopened": True,
+        "noFoldBtn": True,
+        "bdSmall": True,
+        "sgaFlashed": True,
         "scenOn": True,
         "resetEmpty": True,
     }

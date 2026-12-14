@@ -346,20 +346,18 @@ function modelColumns(doc, plan, actuals, st){
   return cols;
 }
 
-function modelRowTree(rows, folded){
+function modelRowTree(rows){
   const byId = new Map(rows.map(r => [r.id, r]));
-  const parents = new Set(rows.map(r => r.parentId).filter(Boolean));
   return rows.map(row => {
-    let depth = 0, hidden = false;
+    let depth = 0;
     for(let p = row.parentId; p && depth < 50; p = (byId.get(p) || {}).parentId){
       depth++;
-      if(folded.has(p)) hidden = true;
     }
-    return {row, depth, hidden, parent: parents.has(row.id), folded: folded.has(row.id)};
+    return {row, depth};
   });
 }
 
-function modelSheetRows(doc, folded){
+function modelSheetRows(doc){
   const out = [];
   const anchors = doc.plAnchors || {};
   const bdRows = (doc.rows || []).filter(r => r.block === "pl_breakdown");
@@ -371,32 +369,23 @@ function modelSheetRows(doc, folded){
     if(!spec) continue;
     const meta = MODEL_ANCHOR_META[id];
     const children = bdRows.filter(r => r.parentAnchor === id);
-    const foldKey = `anchor:${id}`;
-    const isFolded = folded.has(foldKey);
     out.push({
       type: "anchor", id, label: meta.label, unit: meta.unit, agg: meta.agg, main: !!meta.main,
       hasMargin: !!(meta.marginLabel && anchors.net_sales), marginLabel: meta.marginLabel || "",
-      formula: spec.formula, basis: spec.basis, hasChildren: children.length > 0,
-      foldKey, folded: isFolded,
+      formula: spec.formula, basis: spec.basis,
     });
-    if(children.length && !isFolded){
-      for(const item of modelRowTree(children, folded)){
-        if(item.hidden) continue;
-        out.push({
-          type: "row", id: item.row.id, row: item.row, depth: item.depth + 1,
-          parent: item.parent, folded: item.folded, isBreakdown: true,
-        });
-      }
+    for(const item of modelRowTree(children)){
+      out.push({
+        type: "row", id: item.row.id, row: item.row, depth: item.depth + 1, isBreakdown: true,
+      });
     }
   }
 
   if(kpiRows.length){
     out.push({type: "sec", id: "__sec_kpi__", label: "ドライバー KPI・先行指標"});
-    for(const item of modelRowTree(kpiRows, folded)){
-      if(item.hidden) continue;
+    for(const item of modelRowTree(kpiRows)){
       out.push({
-        type: "row", id: item.row.id, row: item.row, depth: item.depth,
-        parent: item.parent, folded: item.folded, isBreakdown: false,
+        type: "row", id: item.row.id, row: item.row, depth: item.depth, isBreakdown: false,
       });
     }
   }
@@ -624,8 +613,12 @@ function modelKpiTreeHtml(doc, plan, c, st){
   const labels = modelRowLabels(doc);
   const anchors = doc.plAnchors || {};
   const rowById = new Map((doc.rows || []).map(r => [r.id, r]));
+  const firstFcQ = (plan.quarters || []).find(q => !q.isActual);
   const curFy = (doc.horizon && doc.horizon.currentFy) || ((plan.annuals || [])[0] || {}).id;
-  const annVals = (c.computed.annuals || {})[curFy] || {};
+  const valOf = id => firstFcQ
+    ? (((c.computed.quarters || {})[id] || {})[firstFcQ.id] ?? null)
+    : (((c.computed.annuals || {})[curFy] || {})[id] ?? null);
+  const periodLbl = firstFcQ ? modelQuarterLabel(firstFcQ.id, false) : (curFy ? modelFyLabel(curFy, true) : "");
 
   const availRoots = ["net_sales", "gross_profit", "sga", "operating_income"].filter(id => anchors[id]);
   if(!availRoots.length) return "";
@@ -645,7 +638,7 @@ function modelKpiTreeHtml(doc, plan, c, st){
   const renderBranch = (id, depth, path, isRoot) => {
     const spec = getSpec(id);
     if(!spec) return "";
-    const val = annVals[id] ?? null;
+    const val = valOf(id);
     const uSuf = MODEL_SUFFIX[spec.unit] || "";
     const valStr = val != null ? `${modelFmt(val, spec.unit, spec.digits)}${spec.unit === "pct" ? "" : uSuf}` : "–";
     const already = !isRoot && expanded.has(id);
@@ -687,9 +680,8 @@ function modelKpiTreeHtml(doc, plan, c, st){
     ).join("")
     + `</div>`;
 
-  const fyLbl = curFy ? modelFyLabel(curFy, true) : "";
   return `<div class="fm-tree-head">`
-    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(fyLbl)} 予想 / 左→右に因数分解・箱クリックで該当行へ)</span></h4>`
+    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(periodLbl)} 予想 / 左→右に因数分解・箱クリックで該当行へ)</span></h4>`
     + rootTabs
     + `</div>`
     + `<div class="fm-ht-scroll"><div class="fm-ht-canvas">${renderBranch(chosen, 0, new Set(), true)}</div></div>`;
@@ -788,11 +780,13 @@ function modelStripHtml(res, c, st){
     + (srcs ? `<ul>${srcs}</ul>` : "")
     + `</div></details>`;
 
+  const authorHtml = revs.length > 1 ? "" : modelAuthorsHtml(res);
+
   return `<div class="fm-strip-one">`
     + `<div class="fm-val-track">${valItems}</div>`
     + guideHtml
     + `<div class="fm-ctl">`
-    + scenHtml + editCtl + issueBtn + revPick + modelAuthorsHtml(res) + metaDetails
+    + scenHtml + editCtl + issueBtn + revPick + authorHtml + metaDetails
     + `</div>`
     + `</div>`
     + (activeScen && activeScen.description ? `<div class="fm-scen-desc sub">${modelEsc(activeScen.label)}: ${modelEsc(activeScen.description)}</div>` : "");
@@ -939,7 +933,7 @@ function modelAnchorCellHtml(item, col, c, actuals, doc){
   return `<td class="${cls.join(" ")}" ${attrs.join(" ")}>${modelEsc(modelFmt(val, item.unit))}${extra}</td>`;
 }
 
-function modelDataCellHtml(row, col, c, st){
+function modelDataCellHtml(row, col, c, st, isBreakdown){
   const cls = ["num"];
   if(col.isForecast && col.kind === "q") cls.push("fm-fc");
   if(col.kind === "fy") cls.push("fm-fy-col");
@@ -973,7 +967,9 @@ function modelDataCellHtml(row, col, c, st){
   if(edited){
     attrs.push(`title="元の値: ${modelEsc(modelFmt(baseVal, row.unit, digits))}"`);
   }
-  return `<td class="${cls.join(" ")}" ${attrs.join(" ")}>${modelEsc(modelFmt(val, row.unit, digits))}</td>`;
+  const text = modelEsc(modelFmt(val, row.unit, digits));
+  const inner = isBreakdown ? `<span class="fm-bd-val">${text}</span>` : text;
+  return `<td class="${cls.join(" ")}" ${attrs.join(" ")}>${inner}</td>`;
 }
 
 function modelBasisRowHtml(id, formula, basis, labels, totalCols){
@@ -984,12 +980,12 @@ function modelBasisRowHtml(id, formula, basis, labels, totalCols){
 
 function modelSheetHtml(doc, plan, c, actuals, st){
   const cols = modelColumns(doc, plan, actuals, st);
-  const items = modelSheetRows(doc, st.folded);
+  const items = modelSheetRows(doc);
   const labels = modelRowLabels(doc);
   const openBasis = st.openBasis || new Set();
   const totalCols = cols.length + 1;
 
-  let h = `<thead><tr><th class="l">項目 <span class="sub fm-th-hint">(行クリックで根拠・式)</span></th>`
+  let h = `<thead><tr><th class="l">項目</th>`
     + cols.map(col => modelHeadCellHtml(col, st)).join("")
     + `</tr></thead><tbody>`;
 
@@ -999,9 +995,6 @@ function modelSheetHtml(doc, plan, c, actuals, st){
       continue;
     }
     if(item.type === "anchor"){
-      const tw = item.hasChildren
-        ? `<button type="button" class="fm-tw" data-fold="${modelEsc(item.foldKey)}" aria-expanded="${!item.folded}" aria-label="${item.folded ? "内訳を開く" : "内訳を畳む"}">${item.folded ? "▸" : "▾"}</button>`
-        : "";
       const uTag = item.unit === "jpy" ? `<span class="fm-utag">円</span>` : "";
       const hasInfo = !!(item.formula || item.basis);
       const isOpen = hasInfo && openBasis.has(item.id);
@@ -1010,16 +1003,13 @@ function modelSheetHtml(doc, plan, c, actuals, st){
         ? `<button type="button" class="fm-lbl-btn" data-basis="${modelEsc(item.id)}" aria-expanded="${isOpen}">${modelEsc(item.label)}${uTag}</button>`
         : `${modelEsc(item.label)}${uTag}`;
       h += `<tr class="${trCls}" data-row="${modelEsc(item.id)}">`
-        + `<td class="l" title="${modelEsc(item.basis || item.label)}"><span class="fs-lbl">${tw}${lblHtml}</span></td>`
+        + `<td class="l" title="${modelEsc(item.basis || item.label)}"><span class="fs-lbl">${lblHtml}</span></td>`
         + cols.map(col => modelAnchorCellHtml(item, col, c, actuals, doc)).join("")
         + `</tr>`;
       if(isOpen) h += modelBasisRowHtml(item.id, item.formula, item.basis, labels, totalCols);
       continue;
     }
     const r = item.row;
-    const tw = item.parent
-      ? `<button type="button" class="fm-tw" data-fold="${modelEsc(r.id)}" aria-expanded="${!item.folded}" aria-label="${item.folded ? "開く" : "畳む"}">${item.folded ? "▸" : "▾"}</button>`
-      : "";
     const prefix = item.isBreakdown ? `<span class="fm-bd-mark" aria-hidden="true">└</span>` : "";
     const uTag = MODEL_UNIT_TAG[r.unit] && !(item.isBreakdown && r.unit === "jpy_m")
       ? `<span class="fm-utag">${MODEL_UNIT_TAG[r.unit]}</span>`
@@ -1033,12 +1023,13 @@ function modelSheetHtml(doc, plan, c, actuals, st){
       isOpen ? "fm-basis-open" : "",
       st.flash === r.id ? "fm-flash" : "",
     ].filter(Boolean).join(" ");
+    const lblCls = item.isBreakdown ? "fs-lbl fm-bd-lbl" : "fs-lbl";
     const lblHtml = hasInfo
       ? `<button type="button" class="fm-lbl-btn" data-basis="${modelEsc(r.id)}" aria-expanded="${isOpen}">${modelEsc(r.label)}${uTag}</button>`
       : `${modelEsc(r.label)}${uTag}`;
     h += `<tr class="${trCls}" data-row="${modelEsc(r.id)}">`
-      + `<td class="l${dCls}" title="${modelEsc(r.basis || r.label)}"><span class="fs-lbl">${tw}${prefix}${lblHtml}</span></td>`
-      + cols.map(col => modelDataCellHtml(r, col, c, st)).join("")
+      + `<td class="l${dCls}" title="${modelEsc(r.basis || r.label)}"><span class="${lblCls}">${prefix}${lblHtml}</span></td>`
+      + cols.map(col => modelDataCellHtml(r, col, c, st, item.isBreakdown)).join("")
       + `</tr>`;
     if(isOpen) h += modelBasisRowHtml(r.id, r.formula, r.basis, labels, totalCols);
   }
@@ -1364,14 +1355,6 @@ function modelCommitPop(closeAfter){
 function modelGoto(rowId){
   const st = stockModel, res = st.res;
   if(!res) return;
-  const doc = res.doc;
-  const row = (doc.rows || []).find(r => r.id === rowId);
-  if(row){
-    if(row.block === "pl_breakdown" && row.parentAnchor) st.folded.delete(`anchor:${row.parentAnchor}`);
-    for(let p = row.parentId; p; p = ((doc.rows || []).find(r => r.id === p) || {}).parentId){
-      st.folded.delete(p);
-    }
-  }
   st.editing = null;
   st.tip = null;
   st.flash = rowId;
