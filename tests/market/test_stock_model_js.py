@@ -538,6 +538,8 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
         const summary = {
           code: "72030",
           currentFy: "FY27",
+          nextQuarterId: "2027-2Q",
+          nextQuarterActual: {net_sales: 9200, gross_profit: 2910, sga: 1620, operating_income: 1290, net_income: 877, eps: 92.32},
           market: {price: 4820, marketCapM: 45790, netCashM: 5200},
           actualQuarters: [
             {id: "2026-2Q", fy: "FY26", values: {net_sales: 8200, gross_profit: 2560, sga: 1510, operating_income: 1050, net_income: 714, eps: 75.16}},
@@ -548,9 +550,11 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
           guidance: {fy: "FY27", net_sales: 37000, operating_income: 5100, net_income: 3468, eps: 365, ranges: {net_sales: [36000, 38000]}},
           models: [
             {model_key: "anthropic/claude-opus-4-6", revision: 2, saved_at: "2026-12-14T10:00:00", author_ai: "anthropic/claude-opus-4-6",
+             nextQuarter: {net_sales: 9180, gross_profit: 2880, sga: 1626, operating_income: 1254, net_income: 853, eps: 89.79},
              annual: {net_sales: 37417, gross_profit: 11833, sga: 6538, operating_income: 5296, net_income: 3601, eps: 379},
              valuation: {per: 12.7, evEbit: 7.7}},
             {model_key: "google/gemini-2.5-pro", revision: 1, saved_at: "2026-12-14T11:00:00", author_ai: "google/gemini-2.5-pro",
+             nextQuarter: {net_sales: 9350, gross_profit: 2950, sga: 1640, operating_income: 1310, net_income: 890, eps: 93.7},
              annual: {net_sales: 38200, gross_profit: 12200, sga: 6600, operating_income: 5600, net_income: 3800, eps: 400},
              valuation: {per: 12.0, evEbit: 7.2}},
           ],
@@ -559,18 +563,24 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
         const nav = modelNavHtml(summary, null, st);
         const sumHtml = modelSummaryHtml(summary);
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
-        const tree = modelKpiTreeHtml(res.doc, res.plan, c);
-        return {nav, sumHtml, tree};"""
+        const treeSales = modelKpiTreeHtml(res.doc, res.plan, c, st);
+        st.treeRoot = "operating_income";
+        const treeOp = modelKpiTreeHtml(res.doc, res.plan, c, st);
+        return {nav, sumHtml, treeSales, treeOp};"""
     )
     assert 'data-view="summary"' in got["nav"]
     assert 'data-open-model="anthropic/claude-opus-4-6"' in got["nav"]
     assert 'data-open-model="google/gemini-2.5-pro"' in got["nav"]
     assert "26/2Q" in got["sumHtml"] and "27/1Q" in got["sumHtml"]
+    assert "27/2QE" in got["sumHtml"] and "実績着地" in got["sumHtml"]
+    assert "実 9,200" in got["sumHtml"] and "(+20)" in got["sumHtml"]
     assert "claude-opus-4-6" in got["sumHtml"] and "gemini-2.5-pro" in got["sumHtml"]
     assert "会社計画" in got["sumHtml"] and "36,000〜38,000" in got["sumHtml"]
     assert 'class="fm-rate"' in got["sumHtml"]
     assert "PER" in got["sumHtml"] and "EV/営業利益" in got["sumHtml"] and "12.7倍" in got["sumHtml"]
-    assert "KPI 分解ツリー" in got["tree"] and 'data-goto="operating_income"' in got["tree"] and 'data-goto="active_hc"' in got["tree"]
+    assert "KPI 分解ツリー" in got["treeSales"] and 'data-tree-root="net_sales"' in got["treeSales"]
+    assert 'data-goto="net_sales"' in got["treeSales"] and 'data-goto="active_hc"' in got["treeSales"]
+    assert 'data-goto="operating_income"' in got["treeOp"]
 
 
 def test_DOM操作で青セル編集とステップ増減と通期展開と折りたたみとシナリオ切替が連動する() -> None:
