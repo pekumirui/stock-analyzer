@@ -9,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sqlalchemy.exc import OperationalError
 
 from app.db import (
-    engine,
     ensure_data_versions,
     ensure_indexes,
     init_db,
@@ -21,7 +20,6 @@ from app.db import (
     migrate_xbrl_financials_unique,
     missing_columns,
 )
-from app.fin_model.migrate_authors import migrate_model_authors
 from app.monthly.maintenance import run_deploy_maintenance
 
 LOCK_ATTEMPTS = 10
@@ -35,8 +33,6 @@ def migrate_once() -> None:
     if migrate_fin_models_series():
         print("fin_models に model_key を足し、UNIQUE を (code, model_key, revision) に付け替えた（KAB-830）。")
     migrate_columns()
-    if migrate_model_authors(engine):
-        print("KAB-832: 旧6版を AI 系列に移し、指定の1版を削除した。")
     if migrate_xbrl_financials_unique():
         print("xbrl_financials の UNIQUE を value_kind/range_side/target_period 込みに付け替えた。")
     n_layer = migrate_xbrl_financials_source_layer()
