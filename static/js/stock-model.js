@@ -30,7 +30,7 @@ function modelFreshState(){
     code: "", view: "summary", modelKey: null, revision: null,
     res: null, req: null, summary: null, sumReq: null, list: null,
     scenario: "", edits: {}, openBasis: new Set(),
-    treeRoot: "", issuesOpen: false,
+    treeRoot: "", treeZoom: 100, treeSelected: "", issuesOpen: false,
     editing: null, tip: null, flash: "",
   };
 }
@@ -634,6 +634,8 @@ function modelKpiTreeHtml(doc, plan, c, st){
   const availRoots = ["net_sales", "gross_profit", "sga", "operating_income"].filter(id => anchors[id]);
   if(!availRoots.length) return "";
   const chosen = st && st.treeRoot && availRoots.includes(st.treeRoot) ? st.treeRoot : availRoots[0];
+  const zoom = Math.max(50, Math.min(150, Number(st && st.treeZoom) || 100));
+  const selectedId = (st && st.treeSelected) || "";
 
   const getSpec = id => {
     if(anchors[id]){
@@ -660,11 +662,13 @@ function modelKpiTreeHtml(doc, plan, c, st){
     const nextPath = new Set(path);
     nextPath.add(id);
 
+    const isSel = selectedId === id;
     const cardCls = [
       "fm-ht-card",
       isRoot ? "fm-ht-root" : "",
       spec.kind === "input" ? "fm-ht-in" : "",
       already ? "fm-ht-dup" : "",
+      isSel ? "fm-ht-sel" : "",
     ].filter(Boolean).join(" ");
     const tag = isRoot
       ? `<span class="fm-ht-tag fm-ht-tag-kgi">KGI</span>`
@@ -672,7 +676,7 @@ function modelKpiTreeHtml(doc, plan, c, st){
     const tip = [spec.basis, spec.formula ? `式: ${spec.formula}` : ""].filter(Boolean).join(" / ");
     const subNote = already ? `<span class="fm-ht-sub">上記を参照</span>` : "";
 
-    const card = `<button type="button" class="${cardCls}" data-goto="${modelEsc(id)}" title="${modelEsc(tip)}">`
+    const card = `<button type="button" class="${cardCls}" data-tree-info="${modelEsc(id)}" aria-pressed="${isSel}" title="${modelEsc(tip)}">`
       + `<span class="fm-ht-top">${tag}<span class="fm-ht-name">${modelEsc(spec.label)}</span></span>`
       + `<span class="fm-ht-val">${modelEsc(valStr)}</span>`
       + subNote
@@ -691,11 +695,36 @@ function modelKpiTreeHtml(doc, plan, c, st){
     ).join("")
     + `</div>`;
 
+  const zoomCtl = `<div class="fm-ht-zoom" role="group" aria-label="拡大縮小">`
+    + `<button type="button" class="fm-btn" data-tree-zoom="-10" aria-label="縮小"${zoom <= 50 ? " disabled" : ""}>−</button>`
+    + `<button type="button" class="fm-btn fm-ht-zval" data-tree-zoom="0" title="100%に戻す">${zoom}%</button>`
+    + `<button type="button" class="fm-btn" data-tree-zoom="10" aria-label="拡大"${zoom >= 150 ? " disabled" : ""}>＋</button>`
+    + `</div>`;
+
+  let detailHtml = "";
+  const selSpec = selectedId ? getSpec(selectedId) : null;
+  if(selSpec){
+    const sv = valOf(selSpec.id);
+    const uSuf = MODEL_SUFFIX[selSpec.unit] || "";
+    const svStr = sv != null ? `${modelFmt(sv, selSpec.unit, selSpec.digits)}${selSpec.unit === "pct" ? "" : uSuf}` : "–";
+    const bHtml = selSpec.basis ? `<div class="fm-b-inline"><b>根拠:</b> ${modelEsc(selSpec.basis)}</div>` : "";
+    const fHtml = selSpec.formula ? `<div class="fm-f-inline"><b>式:</b> ${modelReadableHtml(selSpec.formula, labels)}</div>` : "";
+    const emptyMsg = !bHtml && !fHtml ? `<div class="sub">根拠・式の記載はありません</div>` : "";
+    detailHtml = `<div class="fm-ht-detail" data-tree-detail="${modelEsc(selSpec.id)}">`
+      + `<div class="fm-ht-detail-head">`
+      + `<b>${modelEsc(selSpec.label)}</b> <span class="fm-ht-detail-val">${modelEsc(svStr)}</span> <span class="sub">(${modelEsc(periodLbl)})</span>`
+      + `<button type="button" class="fm-pop-x" data-tree-info-close aria-label="閉じる">×</button>`
+      + `</div>`
+      + `${bHtml}${fHtml}${emptyMsg}`
+      + `</div>`;
+  }
+
   return `<div class="fm-tree-head">`
-    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(periodLbl)} 予想 / 左→右に因数分解・箱クリックで該当行へ)</span></h4>`
-    + rootTabs
+    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(periodLbl)} 予想 / 箱クリックで根拠を表示)</span></h4>`
+    + `<div class="fm-ht-ctl">${rootTabs}${zoomCtl}</div>`
     + `</div>`
-    + `<div class="fm-ht-scroll"><div class="fm-ht-canvas">${renderBranch(chosen, 0, new Set(), true)}</div></div>`;
+    + `<div class="fm-ht-scroll"><div class="fm-ht-canvas" style="zoom:${zoom / 100}">${renderBranch(chosen, 0, new Set(), true)}</div></div>`
+    + detailHtml;
 }
 
 function modelStripHtml(res, c, st){
@@ -1268,13 +1297,20 @@ function modelRender(){
   const issuesEl = $("#fm-issues");
   issuesEl.hidden = !st.issuesOpen || !c.issues.length;
   issuesEl.innerHTML = st.issuesOpen ? modelIssuesHtml(c.issues, labels) : "";
+  const wrapEl = $("#fm-wrap");
+  const wrapScroll = wrapEl ? wrapEl.scrollLeft : 0;
   $("#fm-tbl").innerHTML = modelSheetHtml(doc, res.plan, c, res.actuals, st);
+  if(wrapEl && wrapScroll) wrapEl.scrollLeft = wrapScroll;
 
   const treeEl = $("#fm-tree");
   if(treeEl){
+    const prevScroll = typeof treeEl.querySelector === "function" ? treeEl.querySelector(".fm-ht-scroll") : null;
+    const treeScroll = prevScroll ? prevScroll.scrollLeft : 0;
     const treeHtml = modelKpiTreeHtml(doc, res.plan, c, st);
     treeEl.innerHTML = treeHtml;
     treeEl.hidden = !treeHtml;
+    const nextScroll = typeof treeEl.querySelector === "function" ? treeEl.querySelector(".fm-ht-scroll") : null;
+    if(nextScroll && treeScroll) nextScroll.scrollLeft = treeScroll;
   }
   const thesesEl = $("#fm-theses");
   thesesEl.dataset.count = String((doc.theses || []).length);
@@ -1406,6 +1442,7 @@ function modelAct(t){
       st.edits = {};
       st.scenario = "";
       st.openBasis = new Set();
+      st.treeSelected = "";
     }
     st.view = "detail";
     st.editing = null;
@@ -1417,6 +1454,21 @@ function modelAct(t){
 
   if((el = hit("[data-tree-root]"))){
     st.treeRoot = el.dataset.treeRoot;
+    st.treeSelected = "";
+    return true;
+  }
+  if((el = hit("[data-tree-zoom]"))){
+    const d = Number(el.dataset.treeZoom);
+    st.treeZoom = d === 0 ? 100 : Math.max(50, Math.min(150, (Number(st.treeZoom) || 100) + d));
+    return true;
+  }
+  if((el = hit("[data-tree-info]"))){
+    const id = el.dataset.treeInfo;
+    st.treeSelected = st.treeSelected === id ? "" : id;
+    return true;
+  }
+  if(hit("[data-tree-info-close]")){
+    st.treeSelected = "";
     return true;
   }
   if((el = hit("[data-basis]"))){

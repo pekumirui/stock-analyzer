@@ -582,9 +582,13 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
         ];
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
         const treeSales = modelKpiTreeHtml(res.doc, res.plan, c, st);
+        st.treeZoom = 80;
+        st.treeSelected = "net_sales";
+        const treeSel = modelKpiTreeHtml(res.doc, res.plan, c, st);
         st.treeRoot = "operating_income";
+        st.treeSelected = "";
         const treeOp = modelKpiTreeHtml(res.doc, res.plan, c, st);
-        return {nav, bar, sumHtml, shortLabels, treeSales, treeOp};"""
+        return {nav, bar, sumHtml, shortLabels, treeSales, treeSel, treeOp};"""
     )
     assert got["shortLabels"] == ["opus", "sonnet", "neon", "neon", "grok", "gpt-5", "2.5-pro", "既定"]
     assert 'data-view="summary"' in got["nav"]
@@ -606,8 +610,13 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
     assert 'class="fm-rate"' in got["sumHtml"]
     assert "PER" in got["sumHtml"] and "EV/営業利益" in got["sumHtml"] and "12.7倍" in got["sumHtml"]
     assert "KPI 分解ツリー" in got["treeSales"] and "27/2QE 予想" in got["treeSales"] and 'data-tree-root="net_sales"' in got["treeSales"]
-    assert 'data-goto="net_sales"' in got["treeSales"] and 'data-goto="active_hc"' in got["treeSales"]
-    assert 'data-goto="operating_income"' in got["treeOp"]
+    assert 'data-tree-info="net_sales"' in got["treeSales"] and 'data-tree-info="active_hc"' in got["treeSales"]
+    assert 'data-tree-zoom="-10"' in got["treeSales"] and 'data-tree-zoom="10"' in got["treeSales"]
+    assert 'style="zoom:0.8"' in got["treeSel"] and "80%" in got["treeSel"]
+    assert 'data-tree-detail="net_sales"' in got["treeSel"] and "稼働人員×稼働率×月単価×3か月" in got["treeSel"]
+    assert 'data-tree-info="operating_income"' in got["treeOp"]
+    css = (ROOT / "static" / "css" / "app.css").read_text(encoding="utf-8")
+    assert "#st-sub-model .fm-basis-box { position:sticky; left:8px;" in css
 
 
 def test_サマリーは1段ヘッダーでYY_MM変換が決算月に合う() -> None:
