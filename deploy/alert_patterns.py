@@ -35,6 +35,7 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
     AlertPattern("batch", "xbrl", r"error missing-zip"),
     AlertPattern("batch", "xbrl", r"(^|[^-])failed doc_id="),
     AlertPattern("batch", "xbrl", r"normalize failed"),
+    AlertPattern("batch", "customers", r"edinet xbrl parsed doc_id=.* customers=failed"),
     AlertPattern("batch", "edinet", r"WARNING edinet lvh obligation-date"),
     AlertPattern("batch", "edinet", r"WARNING edinet code-reused"),
     AlertPattern("batch", "jquants", r"WARNING jquants statements period-"),

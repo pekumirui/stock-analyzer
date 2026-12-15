@@ -90,6 +90,7 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 - 単位は文・単位だけの表・金額の見出し（「売上高（千円）」）・セルの「1,024,208千円」から読む。どこにも無いときは、全行が売上の 9.5〜100% に入る円の単位が 1 つだけのときに限ってそれを当て、`unit_guessed` にする。米ドルなど円でない単位は `failed`。
 - 照合の売上は同じ書類の当期の売上（次元の無い値、個別だけの会社は NonConsolidatedMember の値）。売上を超える顧客が 1 行でもあれば、書類の単位の書き誤り（「百万円」と書いて千円の値）とみて直さず `mismatch` にし、行は持たない。10% 未満の顧客は会社が任意に載せた本物なので残す。
 - 手元の ZIP から作り直すのは `python jobs/edinet/major_customers.py --zips <ZIP のフォルダ>`（`--codes`・`--dry-run`）。書類ごとに消してから入れるので、何度流しても同じ行になる。本番の有報 38,013 件では none 21,969・parsed 14,332・no_table 1,293・failed 415・mismatch 4、23,905 行のうち 22,691 行が売上の 9.5〜100% に入った（2026-12-14、prod-run）。failed の多くは顧客名を表でなく文で書く書類（232）と、範囲で書くなど規則で読めない表（176）である。表の形の揺れを読むようにした後（KAB-834）は、そのときの failed のうち table_unread 176・見出しだけの text_only 13 ほかの 197 件で parsed 150・none 10・mismatch 1 に変わり、failed は 36 件に減った。parsed だった 112 件・none だった 188 件の抜き取りは 1 件も変わらない。
+- 毎時の `edinet_xbrl` で有報の主要顧客が読めなかった（`failed`）ときは、取込の行 `edinet xbrl parsed doc_id=… customers=failed` が #alerts-batch に届く（KAB-836）。`none`・`no_table`・`mismatch` は届かない。読めなかった書類は人が原本を見て、規則で読めるなら読み取りを直す。
 - 一覧の行は `doc_id=… status=… reason=…` の形で出す。書類ごとの `failed` は読めなかった書類の状態でジョブの失敗ではないので、batch のアラート（`failed doc_id=`）に当たる形にしない。
 
 ### 有報の大株主の状況・所有者別状況

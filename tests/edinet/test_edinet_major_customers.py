@@ -75,6 +75,25 @@ def test_annual_report_ingestion_stores_customers_and_semiannual_does_not():
         db.close()
 
 
+def test_unreadable_customers_in_the_hourly_ingestion_page_the_batch_alert(capsys):
+    db = SessionLocal()
+    try:
+        _clear(db)
+        db.add_all([_doc(1, "S100ANNU"), _doc(2, "S100DOLR")])
+        db.commit()
+        dollars = instance([(JP_CUSTOMERS, para("(単位：千米ドル)") + table(["顧客の名称又は氏名", "売上高"], ["Acme", "5,000"]),
+                             CURRENT)], [("NetSales", 200 * MILLION, CURRENT)])
+        client = FakeClient({"S100ANNU": _with_instance(_zip()), "S100DOLR": _with_instance(_zip(), dollars)})
+        assert run(db, client, pending_documents(db))["parsed"] == 2
+        lines = {line.split("doc_id=")[1][:8]: line for line in capsys.readouterr().out.splitlines()
+                 if line.startswith("edinet xbrl parsed")}
+        assert "customers=failed" in lines["S100DOLR"]
+        assert should_page("batch", f"2026-12-15 10:50:23 {lines['S100DOLR']}")
+        assert not should_page("batch", f"2026-12-15 10:50:23 {lines['S100ANNU']}")
+    finally:
+        db.close()
+
+
 def test_rerun_replaces_the_previous_result_for_the_filing():
     db = SessionLocal()
     try:
