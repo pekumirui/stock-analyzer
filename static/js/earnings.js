@@ -576,7 +576,7 @@ document.querySelectorAll("#earn-tabs .ftab").forEach(b => b.onclick = () => {
   if(news && newsWant) loadNews(newsWant);
 });
 
-let newsWant = null, newsCode = "", newsAc = null, newsFilings = [];
+let newsWant = null, newsCode = "", newsAc = null, newsFilings = [], newsRows = [];
 function wantNews(code){
   newsWant = code;
   if(!$("#news-wrap").hidden) loadNews(code);
@@ -589,8 +589,10 @@ function clearNews(){
   if(newsAc){ newsAc.abort(); newsAc = null; }
   newsCode = "";
   newsFilings = [];
+  newsRows = [];
   showNewsList();
   $("#en-news").innerHTML = "";
+  $("#en-news-cats").innerHTML = "";
   newsMsg("");
 }
 function showNewsList(){
@@ -618,23 +620,18 @@ async function loadNews(code){
   }
   if(ac.signal.aborted) return;
   newsFilings = fs;
-  const rows = stockNewsRows(fs, decks);
-  if(!rows.length){ newsMsg("ニュースがありません。"); return; }
-  $("#en-news").innerHTML = "<thead><tr><th class='l'>日時</th><th class='l'>種類</th><th class='l'>題名</th></tr></thead><tbody>" + rows.map(r => {
-    const amend = r.amend ? ' <span class="kind">訂正</span>' : "";
-    const open = r.open === "deck" ? ` data-deck="${stockEsc(r.deckKey)}"` : "";
-    return `<tr${r.open ? ` class="go" data-id="${stockEsc(r.key)}"${open}` : ""}>
-      <td class="l">${stockEsc(stockAt(r.at))}</td>
-      <td class="l"><span class="kind">${stockEsc(r.kind)}</span>${amend}</td>
-      <td class="l t">${stockEsc(r.title)}</td></tr>`;
-  }).join("") + "</tbody>";
+  newsRows = stockNewsRows(fs, decks);
+  if(!newsRows.length){ newsMsg("ニュースがありません。"); return; }
+  showStockNewsTable($("#en-news"), $("#en-news-cats"), newsMsg, newsRows);
 }
+$("#en-news-cats").addEventListener("click", e => toggleStockNewsCat(e, () =>
+  showStockNewsTable($("#en-news"), $("#en-news-cats"), newsMsg, newsRows)));
 function showNewsDetail(){
   $("#en-list").hidden = true;
   $("#en-detail").hidden = false;
 }
 function openNewsFiling(key){
-  const f = newsFilings.find(x => stockNewsKey(x) === key);
+  const f = newsFilings.find(x => x.key === key);
   showNewsDetail();
   $("#en-deck").innerHTML = "";
   if(!f || !f.documents.length){
@@ -643,7 +640,7 @@ function openNewsFiling(key){
     $("#en-src").hidden = true;
     return;
   }
-  $("#en-head").innerHTML = `<span class="sub">${stockEsc(stockAt(f.submitted_at))}</span> <span class="kind">${stockKind(f)}</span>`
+  $("#en-head").innerHTML = `<span class="sub">${stockEsc(stockAt(f.submitted_at))}</span> <span class="kind">${stockEsc(f.label)}</span>`
     + `${f.is_amendment ? ' <span class="kind">訂正</span>' : ""} <b>${stockEsc(stockTitle(f))}</b>`;
   mountFilingFrames($("#en-doc"), $("#en-src"), f);
 }
@@ -666,7 +663,8 @@ async function openNewsDeck(key){
 $("#en-news").addEventListener("click", e => {
   const tr = e.target.closest("tr.go");
   if(!tr) return;
-  if(tr.dataset.deck != null) openNewsDeck(tr.dataset.deck);
+  if(tr.dataset.open === "deck") openNewsDeck(tr.dataset.deck);
+  else if(tr.dataset.open === "link") openStockNewsLink(tr.dataset.link);
   else openNewsFiling(tr.dataset.id);
 });
 $("#en-back").addEventListener("click", e => {

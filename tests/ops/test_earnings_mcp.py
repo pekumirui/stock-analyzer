@@ -54,11 +54,25 @@ DETAIL = {
                   "progress": {"operating_profit": 26.1}}],
 }
 FILINGS = {"name": "ハードオフ", "sector33": "小売業", "market": "プライム", "filings": [
-    {"id": 7, "doc_id": "081220260806511357", "source": "xbrl", "submitted_at": "2026-08-06 14:00", "title": "決算短信",
-     "doc_type": "決算短信", "is_amendment": False,
+    {"key": "t20261201500009", "source": "tdnet", "disclosure_no": "20261201500009", "doc_id": None,
+     "submitted_at": "2026-12-01 15:00", "title": "大型受注に関するお知らせ", "category": "timely", "label": "受注",
+     "is_amendment": False, "attribution": None, "documents": [],
+     "link": "https://www.release.tdnet.info/inbs/140120261201500009.pdf"},
+    {"key": "eS100ABCD", "source": "edinet", "disclosure_no": None, "doc_id": "S100ABCD",
+     "submitted_at": "2026-09-20 10:00", "title": "有価証券報告書", "category": "edinet", "label": "有報",
+     "is_amendment": False, "attribution": None, "documents": [],
+     "link": "https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?S100ABCD,,"},
+    {"key": "t20260806511357", "source": "tdnet", "disclosure_no": "20260806511357", "doc_id": "081220260806511357",
+     "submitted_at": "2026-08-06 14:00", "title": "決算短信", "category": "earnings", "label": "決算",
+     "is_amendment": False, "attribution": None, "link": None,
      "documents": [{"seq": 0, "part": "summary"}, {"seq": 1, "part": "qualitative"}]},
-    {"id": None, "source": "pdf", "disclosure_no": "20240101", "submitted_at": "2024-01-01 15:00", "title": "古い短信",
-     "doc_type": "決算短信", "is_amendment": False, "documents": [{"seq": 0, "part": "pdf", "pages": 12}]},
+    {"key": "t20260806000001", "source": "tdnet", "disclosure_no": "20260806000001", "doc_id": None,
+     "submitted_at": "2026-08-06 15:00", "title": "説明資料", "category": "briefing", "label": "説明資料",
+     "is_amendment": False, "attribution": None, "documents": [], "link": None},
+    {"key": "t20240101000001", "source": "tdnet", "disclosure_no": "20240101000001", "doc_id": None,
+     "submitted_at": "2024-01-01 15:00", "title": "古い短信", "category": "earnings", "label": "決算",
+     "is_amendment": True, "attribution": "IR BANK（TDnet）", "link": None,
+     "documents": [{"seq": 0, "part": "pdf", "pages": 12}]},
 ]}
 DECK_HEAD = {"key": "tdnet-abc", "document_id": "140120260806000001", "pubdate": "2026-08-06 15:00:00",
              "title": "説明資料", "url": "https://example.test/a.pdf", "pdf_url": "/api/stock/26740/decks/tdnet-abc/pdf",
@@ -297,15 +311,32 @@ def test_fake_deck_responses_have_the_shape_of_the_app_api():
 
 def test_earnings_docs(app_env):
     text = _call("earnings_docs", {"code": "2674"})
-    docs = _table(text, "短信・開示")
-    assert [(d["doc_id"], d["部分"]) for d in docs] == [
-        ("081220260806511357", "summary qualitative"), ("20240101", "PDF 12ページ")]
+    docs = _table(text, "開示")
+    assert [(d["種類"], d["番号"], d["doc_id"], d["原文"]) for d in docs] == [
+        ("受注", "20261201500009", "20261201500009", "https://www.release.tdnet.info/inbs/140120261201500009.pdf"),
+        ("有報", "S100ABCD", "S100ABCD", "https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?S100ABCD,,"),
+        ("決算", "20260806511357", "081220260806511357", "summary qualitative"),
+        ("決算", "20240101000001", "20240101000001", "PDF 12ページ"),
+    ]
+    assert docs[3]["訂正"] == "訂正"
     decks = _table(text, "決算説明資料")
     assert [(d["document_id"], d["索引"], d["ページ数"]) for d in decks] == [
         ("140120260807000002", "未", ""), ("140120260806000001", "済", "2")]
     assert decks[1]["文字"] == "一部のページに無い・文字なし 1 ページ"
     assert "briefing_page に document_id と page" in text
     assert "corpus_read" in text and "earnings_doc_read" not in text
+
+
+def test_earnings_docs_lists_only_doc_ids_that_corpus_holds():
+    def get_json(path, _params, _timeout):
+        return FILINGS if path.endswith("/filings") else DECKS
+    held = {"081220260806511357", "140120261201500009", "S100OTHER"}
+    text = et.tool_earnings_docs({"code": "2674"}, get_json, "26740", lambda code: held if code == "26740" else set())
+    docs = _table(text, "開示")
+    assert [(d["番号"], d["doc_id"]) for d in docs] == [
+        ("20261201500009", "140120261201500009"), ("S100ABCD", ""),
+        ("20260806511357", "081220260806511357"), ("20240101000001", "")]
+    assert "doc_id が空の書類は corpus に無い" in text
 
 
 def test_stock_overview(app_env):

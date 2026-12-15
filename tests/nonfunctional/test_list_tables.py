@@ -184,7 +184,7 @@ def test_sheet_headers_are_in_thead() -> None:
     js = {p: (ROOT / "static/js" / p).read_text(encoding="utf-8")
           for p in ("stock.js", "earnings.js", "stock-price.js", "monthly.js")}
     assert "\"<thead><tr><th class='l'>日時</th><th class='l'>種類</th><th class='l'>題名</th></tr></thead><tbody>\"" in js["stock.js"]
-    assert "\"<thead><tr><th class='l'>日時</th><th class='l'>種類</th><th class='l'>題名</th></tr></thead><tbody>\"" in js["earnings.js"]
+    assert 'showStockNewsTable($("#en-news")' in js["earnings.js"]
     assert "let h = \"<thead><tr><th class='l'>発表日</th>" in js["stock-price.js"]
     assert '$("#perf-tbl").innerHTML = h + "</tbody>";' in js["stock-price.js"]
     assert "<thead><tr><th></th><th>金額</th><th>前年比</th></tr></thead>" in js["monthly.js"]

@@ -18,10 +18,21 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 ## 短信・開示と説明資料（`as_of`）
 
-- `GET /api/stock/{code}/filings`・`/api/stock/filings/{filing_id}/documents/{seq}`・`/api/stock/pdf/{disclosure_no}`・`/api/stock/{code}/decks`・`/api/stock/{code}/decks/{key}` は `as_of` を受け取り、その時刻までに読めた書類だけを返す（KAB-768）。読める時刻は、短信 ZIP が `xbrl_filings.submitted_at`、PDF が `disclosed_date` + `disclosed_time`、説明資料が `visible_at`（無ければ `pubdate`）。規則は `app/point_in_time.py`（時刻の無い書類はその日の 23:59:59 から読める）。
+- `GET /api/stock/{code}/filings`・`/api/stock/filings/{filing_id}/documents/{seq}`・`/api/stock/pdf/{disclosure_no}`・`/api/stock/{code}/decks`・`/api/stock/{code}/decks/{key}` は `as_of` を受け取り、その時刻までに読めた書類だけを返す（KAB-768）。読める時刻は、短信 ZIP が `xbrl_filings.submitted_at`、PDF が `disclosed_date` + `disclosed_time`、説明資料が `visible_at`（無ければ `pubdate`）。一覧の行ごとの時刻は下の「銘柄の開示の一覧」。規則は `app/point_in_time.py`（時刻の無い書類はその日の 23:59:59 から読める）。
 - 一覧は `as_of` で絞ってから件数の上限（`FILINGS_LIMIT`・`DECKS_LIMIT`）を掛ける。`/decks/search` も同じ絞り方（`stock_decks.py` の `_documents`）を使う。
 - 本文の 3 つは、`as_of` より後の書類を無い id と同じ `404 NOT_FOUND`・同じ文面で断る。
 - 形の違う `as_of` は `400 INVALID_PARAM`（`_parse_as_of`。`/decks/search` だけは前から `bi.format_as_of` の文面）。`as_of` が無いか空なら応答は前と同じ。
+
+## 銘柄の開示の一覧（`/api/stock/{code}/filings`）
+
+- 行は開示 1 件に 1 行（KAB-843）。`key` は TDnet が `t` + 14 桁の開示番号、EDINET が `e` + docID、月次が `m` + 年月で、画面のルート（`#stock/:code/news/:key`）にもなる。
+- TDnet の行は `tdnet_disclosures` と、短信の原文（`xbrl_filings` の `tdnet` と `tdnet_pdf_documents`）を開示番号で突き合わせて作る。原文だけあって一覧に無い開示も行にする。開示番号ごとに、ZIP の HTML があればそれを、無ければ PDF の HTML を `documents` に入れる。時刻は一覧の `disclosed_at`、無ければ原文の時刻。
+- 表題は一覧の表題、短信 ZIP、PDF の 1 ページ目の順に、J-Quants の書類種別（`FYFinancialStatements_Consolidated_JP` のような英数字だけの名前）でない最初のものを使う。過去分の一覧には書類種別が表題として入っている行があるためである。
+- `category` は 7 つ。`earnings`（決算短信）、`revision`（業績・配当予想の修正）、`briefing`（説明資料）、`monthly`（月次）、`edinet`（有報など）、`timely`（受注・M&A・借入・特別損益・資産譲渡）、`other`。TDnet の行は上から順に、`xbrl_filings.doc_type` か表題で最初に当たったものにする（`app/api/stock_filings.py` の `tdnet_category`）。適時開示の種類は `app/corpus/timely.py` の `kinds` と同じ語で決め、`label` に `受注` などを入れる。
+- EDINET は、有報・四半期報・半期報・臨時報告書とその訂正（`120`〜`190`）だけを出す。確認書・内部統制報告書は有報に添える定型の書類、大量保有報告書・自己株券買付状況報告書・公開買付は株主タブで見るか他社が出す書類なので出さない。同じ docID の取り下げ・不開示の行があれば出さない。
+- 月次は `monthly_publications` の公表日のある月を出す。同じ日に TDnet の月次の行があれば出さない。表題も原文の場所も表に無いので、行は月次タブへつなぐ。
+- `link` は `documents` が空の行だけに入る。TDnet の PDF（`pdf_name` があり、開示から 30 日以内）、EDINET の閲覧ページ、月次タブ（`#monthly/{code}`）。
+- `as_of` は、TDnet の一覧を `disclosed_at`、短信 ZIP を `submitted_at`、PDF を `disclosed_date` + `disclosed_time`、EDINET を `submit_datetime`、月次を `published_on` + `published_time` で切る。新しい順に並べて `FILINGS_LIMIT` で切る。
 
 ## 有報の設備（`/api/stock/{code}/facilities`）
 

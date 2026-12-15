@@ -33,6 +33,7 @@ flowchart LR
   n0 --> n6
   n0 --> n7
   n0 --> n9
+  n1 --> n2
   n1 --> n3
   n1 --> n4
   n1 --> n6
@@ -179,6 +180,7 @@ flowchart LR
   n23 --> n6
   n24 --> n6
   n25 --> n21
+  n26 --> n1
   n26 --> n2
   n26 --> n6
   n26 --> n27
@@ -194,7 +196,7 @@ flowchart LR
 |---|---|
 | `analyzer` | `app`, `app/corpus`, `app/market` |
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
-| `app/api` | `app`, `app/edinet`, `app/fin_model`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
+| `app/api` | `app`, `app/corpus`, `app/edinet`, `app/fin_model`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
 | `app/corpus` | `app`, `app/edinet`, `app/market`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
 | `app/fin_model` | `app`, `app/market`, `app/xbrl` |
@@ -236,5 +238,5 @@ flowchart LR
 | `tools/supply` |  |
 | `tools/tdnet_pdf` | `app`, `app/xbrl` |
 | `tools/wiki` | `tools/schema` |
-| `tools/xbrl` | `app`, `app/corpus`, `app/xbrl`, `vendor` |
+| `tools/xbrl` | `app`, `app/api`, `app/corpus`, `app/xbrl`, `vendor` |
 | `vendor` |  |
