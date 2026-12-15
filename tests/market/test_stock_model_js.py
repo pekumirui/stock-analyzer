@@ -515,6 +515,7 @@ def test_テーブルは新決算オーバーレイと実績組替と利益率1�
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
         const closed = modelSheetHtml(res.doc, res.plan, c, res.actuals, st);
         st.openBasis.add("net_sales");
+        st.openGroups.add("active_hc");
         const opened = modelSheetHtml(res.doc, res.plan, c, res.actuals, st);
         return {closed, opened};""",
         res,
@@ -529,10 +530,11 @@ def test_テーブルは新決算オーバーレイと実績組替と利益率1�
     assert 'data-basis="net_sales"' in closed
     assert "fm-basis-row" not in closed
     assert "fm-basis-row" in opened and "稼働人員×稼働率×月単価×3か月" in opened and "稼働人員" in opened
-    assert 'data-edit="hires|2027-2Q"' in closed
-    assert 'data-edit="hires|FY28"' in closed
-    assert 'data-edit="hires|2027-1Q"' not in closed
-    assert 'data-edit="cogs_var|2027-2Q"' not in closed
+    assert 'data-edit="monthly_price|2027-2Q"' in closed and 'data-toggle-group="active_hc"' in closed
+    assert 'data-edit="hires|2027-2Q"' in opened
+    assert 'data-edit="hires|FY28"' in opened
+    assert 'data-edit="hires|2027-1Q"' not in opened
+    assert 'data-edit="cogs_var|2027-2Q"' not in opened
     assert "data-toggle-older" not in closed and "data-toggle-fy" not in closed
     assert "AI予" in closed and "fs-src" not in closed
     assert 'data-col="2028-1Q"' in closed
@@ -582,7 +584,7 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
         ];
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
         const treeSales = modelKpiTreeHtml(res.doc, res.plan, c, st);
-        st.treeZoom = 80;
+        st.treeView = {x: 12, y: 8, scale: 0.8, fitted: true};
         st.treeSelected = "net_sales";
         const treeSel = modelKpiTreeHtml(res.doc, res.plan, c, st);
         st.treeRoot = "operating_income";
@@ -611,12 +613,14 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
     assert "PER" in got["sumHtml"] and "EV/営業利益" in got["sumHtml"] and "12.7倍" in got["sumHtml"]
     assert "KPI 分解ツリー" in got["treeSales"] and "27/2QE 予想" in got["treeSales"] and 'data-tree-root="net_sales"' in got["treeSales"]
     assert 'data-tree-info="net_sales"' in got["treeSales"] and 'data-tree-info="active_hc"' in got["treeSales"]
-    assert 'data-tree-zoom="-10"' in got["treeSales"] and 'data-tree-zoom="10"' in got["treeSales"]
-    assert 'style="zoom:0.8"' in got["treeSel"] and "80%" in got["treeSel"]
+    assert "data-tree-fit" in got["treeSales"] and "data-tree-vp" in got["treeSales"]
+    assert "data-tree-zoom" not in got["treeSales"]
+    assert 'style="transform:translate(12px,8px) scale(0.8)"' in got["treeSel"]
     assert 'data-tree-detail="net_sales"' in got["treeSel"] and "稼働人員×稼働率×月単価×3か月" in got["treeSel"]
     assert 'data-tree-info="operating_income"' in got["treeOp"]
     css = (ROOT / "static" / "css" / "app.css").read_text(encoding="utf-8")
     assert "#st-sub-model .fm-basis-box { position:sticky; left:8px;" in css
+    assert "#st-sub-model .fm-ht-viewport { position:relative; overflow:hidden; touch-action:none;" in css
 
 
 def test_サマリーは1段ヘッダーでYY_MM変換が決算月に合う() -> None:
@@ -671,10 +675,18 @@ def test_DOM操作で青セル編集とステップ増減と通期展開と折�
         modelAct(mkTarget({"[data-toggle-fy]": {dataset: {toggleFy: "FY28"}}}));
         modelRender();
         const expandedHasQ = elements["#fm-tbl"].innerHTML.includes('data-col="2028-1Q"');
-        const noFoldBtn = !elements["#fm-tbl"].innerHTML.includes("data-fold");
-        const bdSmall = elements["#fm-tbl"].innerHTML.includes("fm-bd-lbl")
-          && elements["#fm-tbl"].innerHTML.includes("fm-bd-val");
+        const initClosed = !elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"')
+          && elements["#fm-tbl"].innerHTML.includes('data-toggle-group="sga"');
 
+        modelAct(mkTarget({"[data-toggle-group]": {dataset: {toggleGroup: "sga"}}}));
+        modelRender();
+        const openedHasBd = elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"')
+          && elements["#fm-tbl"].innerHTML.includes("fm-bd-lbl")
+          && elements["#fm-tbl"].innerHTML.includes("fm-bd-val")
+          && !elements["#fm-tbl"].innerHTML.includes("└");
+
+        modelAct(mkTarget({"[data-toggle-group]": {dataset: {toggleGroup: "sga"}}}));
+        modelRender();
         modelAct(mkTarget({"[data-goto]": {dataset: {goto: "sga_recruiting"}}}));
         const sgaFlashed = elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"')
           && elements["#fm-tbl"].innerHTML.includes("fm-flash");
@@ -687,15 +699,15 @@ def test_DOM操作で青セル編集とステップ増減と通期展開と折�
         modelRender();
         const resetEmpty = Object.keys(stockModel.edits).length === 0;
 
-        return {popOpen, afterStepHires, perChanged: beforePer28 !== afterPer28, expandedHasQ, noFoldBtn, bdSmall, sgaFlashed, scenOn, resetEmpty};"""
+        return {popOpen, afterStepHires, perChanged: beforePer28 !== afterPer28, expandedHasQ, initClosed, openedHasBd, sgaFlashed, scenOn, resetEmpty};"""
     )
     assert got == {
         "popOpen": True,
         "afterStepHires": 225,
         "perChanged": True,
         "expandedHasQ": True,
-        "noFoldBtn": True,
-        "bdSmall": True,
+        "initClosed": True,
+        "openedHasBd": True,
         "sgaFlashed": True,
         "scenOn": True,
         "resetEmpty": True,
