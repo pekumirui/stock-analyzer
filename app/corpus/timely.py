@@ -26,7 +26,6 @@ ZIP_EXTRACTOR = "timely-zip-1"
 SUMMARY = "summary"
 SECTION = "body"
 DISCLOSURE_NO = 14
-MIGRATE = "tools/corpus/timely_doc_ids.py --apply"
 
 KINDS: dict[str, tuple[str, ...]] = {
     "m_and_a": (
@@ -187,7 +186,7 @@ def _pdf_document(db: Session, notice: Notice, dest: Path) -> Document | None:
     return None if data is None else _document(notice, pdf_text(data), EXTRACTOR)
 
 
-HELD = {"zip": _zip_document, "html": _html_document, "pdf": _pdf_document}
+HELD = (_zip_document, _html_document, _pdf_document)
 
 
 def held(db: Session, notice: Notice, dest: Path) -> str | None:
@@ -203,7 +202,7 @@ def ingested(engine: Engine) -> set[str]:
             for d in corpus.extracted(engine, Source.TIMELY, extractor)}
     if odd := sorted(d for d in done if len(d) != DISCLOSURE_NO or not d.isdigit()):
         raise RuntimeError(f"corpus.db の timely に 14 桁の開示番号でない doc_id が {len(odd)} 件ある（{odd[0]} など）。"
-                           f"{MIGRATE} を先に流す")
+                           "tools/corpus/timely_doc_ids.py --apply を先に流す")
     return done
 
 
@@ -238,7 +237,7 @@ def ingest(
             continue
         fetched = False
         try:
-            doc = next((d for read in HELD.values() if (d := read(db, notice, dest)) is not None), None)
+            doc = next((d for read in HELD if (d := read(db, notice, dest)) is not None), None)
             if doc is None:
                 data = fetch(notice)
                 if data is None:

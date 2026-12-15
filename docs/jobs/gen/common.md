@@ -14,7 +14,7 @@ config:
 flowchart LR
   n0["corpus/edinet"]:::own
   n1["corpus/tanshin"]:::own
-  n2["corpus/timely_db"]:::own
+  n2["corpus/timely"]:::own
   n3["edinet/edinet_archive"]:::ext
   n4["edinet/edinet_buybacks"]:::ext
   n5["edinet/edinet_codes"]:::ext
@@ -23,9 +23,10 @@ flowchart LR
   n8["edinet/edinet_tender_offers"]:::ext
   n9["edinet/edinet_xbrl"]:::ext
   n10["market/run_batch"]:::ext
-  n11["xbrl/tdnet_pdf_ingest"]:::ext
-  n12["xbrl/xbrl_parse"]:::ext
-  n13["xbrl/xbrl_statements"]:::ext
+  n11["xbrl/tdnet_list"]:::ext
+  n12["xbrl/tdnet_pdf_ingest"]:::ext
+  n13["xbrl/xbrl_parse"]:::ext
+  n14["xbrl/xbrl_statements"]:::ext
   n3 -->|"edinet_archives"| n0
   n4 -->|"edinet_archives"| n0
   n5 -->|"edinet_documents"| n0
@@ -36,11 +37,12 @@ flowchart LR
   n9 -->|"xbrl_filings"| n1
   n9 -->|"xbrl_filings"| n2
   n10 -->|"statements"| n2
-  n11 -->|"tdnet_pdf_documents"| n2
-  n12 -->|"xbrl_filings"| n0
-  n12 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n12 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n13 -->|"statements"| n2
+  n11 -->|"tdnet_disclosures"| n2
+  n12 -->|"tdnet_pdf_documents"| n2
+  n13 -->|"xbrl_filings"| n0
+  n13 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n13 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n14 -->|"statements"| n2
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -62,7 +64,7 @@ flowchart LR
 `jobs/corpus/edinet.py`
 
 - 起動: 毎日 00:30（`--limit 0`）
-- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/timely_db → corpus/tanshin → **corpus/edinet** → market/briefing_index
+- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/tanshin → **corpus/edinet** → market/briefing_index
 - 書き込み: （観測なし）
 - 読み取りだけ: `edinet_archives`, `edinet_documents`, `xbrl_filings`
 
@@ -79,8 +81,8 @@ flowchart LR
 `jobs/corpus/tanshin.py`
 
 - 起動: 毎日 00:30<br>毎日 12〜23 時の毎時 00 分（`--limit 0`）
-- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/timely_db → **corpus/tanshin** → corpus/edinet → market/briefing_index
-- 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → corpus/timely_db → **corpus/tanshin**
+- 続けて走る順: xbrl/tdnet_list → corpus/timely → **corpus/tanshin** → corpus/edinet → market/briefing_index
+- 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → **corpus/tanshin**
 - 書き込み: （観測なし）
 - 読み取りだけ: `xbrl_documents`, `xbrl_filings`
 
@@ -110,33 +112,17 @@ flowchart LR
 
 - 起動: 毎日 12〜23 時の毎時 00 分（`1`）
 - 起動: 毎日 00:30（`7`）
-- 続けて走る順: xbrl/tdnet_list → **corpus/timely** → corpus/timely_db → corpus/tanshin → corpus/edinet → market/briefing_index
-- 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → **corpus/timely** → corpus/timely_db → corpus/tanshin
+- 続けて走る順: xbrl/tdnet_list → **corpus/timely** → corpus/tanshin → corpus/edinet → market/briefing_index
+- 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → **corpus/timely** → corpus/tanshin
 - 書き込み: （観測なし）
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
-| `days`（位置） | int |  | 今日（JST）から遡る日数（今日を含む）。TDnet は約 30 日しか残さない |
+| `days`（位置） | int |  | TDnet から PDF を取るのは今日（JST）から遡るこの日数の開示だけ（今日を含む）。TDnet は約 30 日しか残さない |
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
 | `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
-| `--dry-run` | フラグ |  | 対象の開示を並べるだけ。PDF も corpus.db も読まない・書かない |
-
-## corpus/timely_db
-
-`jobs/corpus/timely_db.py`
-
-- 起動: 毎日 00:30<br>毎日 12〜23 時の毎時 00 分
-- 続けて走る順: xbrl/tdnet_list → corpus/timely → **corpus/timely_db** → corpus/tanshin → corpus/edinet → market/briefing_index
-- 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → **corpus/timely_db** → corpus/tanshin
-- 書き込み: （観測なし）
-- 読み取りだけ: `statements`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
-
-| 引数 | 種類 | 既定 | 説明 |
-|---|---|---|---|
-| `--limit` | int | `0` | 入れる書類の数。原文の種類ごとに古い順。0 で全部 |
-| `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
-| `--dry-run` | フラグ |  | 対象を数えるだけ。corpus.db に書かない |
+| `--dry-run` | フラグ |  | 入れていない開示と本文の在りかを数えるだけ。corpus.db に書かず、PDF も取らない |
 
 ## fred
 

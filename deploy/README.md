@@ -277,11 +277,19 @@ python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
-`timely_irbank`（TDnet が消した過去の適時開示を IRBANK の API から `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。1 日の上限で `stopped=daily_limit` になったら、翌日に最後の行の `last=` を `--from` に渡して続ける。入れ済みの開示は取らない:
+`timely_irbank`（TDnet が消した過去の適時開示を IRBANK の API から `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。銘柄ごとの一覧の TDnet の行はすべて `stock.db` の `tdnet_disclosures` に入れ（KAB-842）、本文が stock.db にも `data/timely` にも無い開示だけ PDF を取る。1 日の上限で `stopped=daily_limit` になったら、翌日に最後の行の `last=` を `--from` に渡して続ける。`--until-code` はその銘柄の手前で止める。入れ済みの開示は取らない:
 
 ```bash
 python tools/corpus/timely_irbank.py --code 9828 --since 2021-08-01 --dry-run
 deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
+deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --until-code 70440
+```
+
+適時開示の `doc_id` を 14 桁の開示番号にそろえる 1 回だけの移行（KAB-842。[`docs/jobs/corpus.md`](../docs/jobs/corpus.md) の「適時開示」）。`corpus.db` の 18 桁の `doc_id` と `data/timely` の 18 桁の名前の PDF を 14 桁にする。`corpus.db.lock` を取るので、`timely_irbank` を止めてから流す。終わるまで `jobs/corpus/timely.py` は 18 桁の行を見つけて止まる。引数なしは数えるだけ:
+
+```bash
+deploy/cron-run.sh tools/corpus/timely_doc_ids.py
+deploy/cron-run.sh tools/corpus/timely_doc_ids.py --apply
 ```
 
 入れ済みの IR BANK の資料で 0 時の公表日を題名の時刻に直す（KAB-733。`stock.db` と `briefings.db` の両方。何度流しても同じ）。先に `--dry-run` で直す行と件数を見る:

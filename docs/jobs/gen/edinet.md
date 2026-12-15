@@ -14,7 +14,7 @@ config:
 flowchart LR
   n0["corpus/edinet"]:::ext
   n1["corpus/tanshin"]:::ext
-  n2["corpus/timely_db"]:::ext
+  n2["corpus/timely"]:::ext
   n3["edinet/edinet_archive"]:::own
   n4["edinet/edinet_buybacks"]:::own
   n5["edinet/edinet_codes"]:::own
