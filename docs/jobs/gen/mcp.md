@@ -422,7 +422,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `doc_id` | はい | string | TDnet の書類 ID・適時開示の 18 桁の開示番号・EDINET の docID（S100…） |
+| `doc_id` | はい | string | 短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…） |
 | `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely) or an EDINET TextBlock local name |
 | `offset` |  | integer | 読み始める字の位置。既定 0 |
 | `max_chars` |  | integer | 1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS} |
