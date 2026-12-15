@@ -41,7 +41,7 @@
 
 戻せない月は `unknown` / `no_source`。後の PDF が古い月を題名に含んでいても、その月の最初の開示より遅い日付では上書きしない。
 
-埋め戻しのあと、`exact` でない月は MCP の `monthly_publications` で読む。調べた開示日は `monthly_set_publication` で、値を再取り込みせずにその月へ書く。`date` は開示日、`source` は `tdnet_pdf` か `ir_page`、ニュース記事の「○日の取引終了後に発表した○月度」などで調べた日は `manual`（時刻は入れない）、`doc_id` は開示番号、`url` は IR BANK や IR アーカイブの URL。既に `exact` の行は `override: true` のときだけ上書きする。
+埋め戻しのあと、`exact` でない月は MCP の `monthly_publications` で読む。調べた開示日は `monthly_set_publication` で、値を再取り込みせずにその月へ書く。`date` は開示日、`source` は `tdnet_pdf` か `ir_page`、ニュース記事の「○日の取引終了後に発表した○月度」などで調べた日は `manual`（時刻は入れない）、`doc_id` は開示番号、`url` は IR BANK や IR アーカイブの URL。既に `exact` の行は `override: true` のときだけ上書きする。同じ日で、既存に時刻が無く、新しい候補が `exact` で時刻を持つときは、`override` なしで `published_time` だけ補う（`published_on`・`basis`・`source_ref` はそのまま。status は updated）。日付が違うとき、既存に時刻があるときは kept のまま。
 
 ### 暦年と `unit`
 

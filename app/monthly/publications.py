@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import calendar
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -290,12 +290,25 @@ def _has_value(db, code: str, year: int, month: int) -> bool:
     )
 
 
+def _same_day_clock(row: MonthlyPublication, pub: Pub) -> bool:
+    return (
+        pub.confidence == "exact"
+        and pub.on is not None
+        and pub.on == row.published_on
+        and not row.published_time
+        and bool(pub.time)
+    )
+
+
 def assign(db, code: str, year: int, month: int, pub: Pub, *, override: bool = False) -> str:
     check(pub)
     if not _has_value(db, code, year, month):
         raise NoMonthValues("その月の値がありません。")
     row = db.get(MonthlyPublication, (code, year, month))
     if row is not None and row.confidence == "exact" and not override:
+        if _same_day_clock(row, pub):
+            _write(row, replace(_from_row(row), time=pub.time), _now())
+            return "replace"
         return "keep"
     if row is not None and override:
         _write(row, check(pub), _now())
