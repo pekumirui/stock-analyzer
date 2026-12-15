@@ -284,13 +284,14 @@ def test_targets_run_and_api(c) -> None:
         db.close()
 
     body = c.get("/api/stock/9999/filings").json()
-    kinds = [(f["source"], f["submitted_at"][:10]) for f in body["filings"]]
-    assert kinds == [("xbrl", "2026-01-01"), ("pdf", "2025-01-01")]
+    kinds = [(f["documents"][0]["part"], f["submitted_at"][:10]) for f in body["filings"]]
+    assert kinds == [("summary", "2026-01-01"), ("pdf", "2025-01-01")]
     pdf_entry = body["filings"][1]
     assert pdf_entry["disclosure_no"] == "20250101000002"
     assert pdf_entry["attribution"].startswith("IR BANK")
-    assert pdf_entry["doc_type"] == "annual"
-    assert pdf_entry["documents"] == [{"seq": 0, "part": "pdf", "pages": 1, "url": "/api/stock/pdf/20250101000002"}]
+    assert pdf_entry["category"] == "earnings"
+    assert pdf_entry["documents"] == [
+        {"seq": 0, "part": "pdf", "pages": 1, "url": "/api/stock/pdf/20250101000002", "file_name": None}]
     assert body["filings"][0]["documents"][0]["url"].startswith("/api/stock/filings/")
 
     r = c.get("/api/stock/pdf/20250101000002")

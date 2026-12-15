@@ -354,7 +354,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_earnings_docs`
 
-1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。短信・開示の本文は corpus_read に doc_id を渡す。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。as_of を渡すとその時刻までに出た書類だけ。
+1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書）と決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。as_of を渡すとその時刻までに出た書類だけ。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

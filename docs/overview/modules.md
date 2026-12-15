@@ -33,6 +33,7 @@ flowchart LR
   n0 --> n6
   n0 --> n7
   n0 --> n9
+  n1 --> n2
   n1 --> n3
   n1 --> n4
   n1 --> n6
@@ -194,7 +195,7 @@ flowchart LR
 |---|---|
 | `analyzer` | `app`, `app/corpus`, `app/market` |
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
-| `app/api` | `app`, `app/edinet`, `app/fin_model`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
+| `app/api` | `app`, `app/corpus`, `app/edinet`, `app/fin_model`, `app/market`, `app/monthly`, `app/supply`, `app/xbrl` |
 | `app/corpus` | `app`, `app/edinet`, `app/market`, `app/xbrl` |
 | `app/edinet` | `app`, `app/xbrl`, `vendor` |
 | `app/fin_model` | `app`, `app/market`, `app/xbrl` |

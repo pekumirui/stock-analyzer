@@ -3,11 +3,12 @@ from __future__ import annotations
 import gzip
 import json
 import subprocess
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.db import SessionLocal
-from app.models import BriefingDocument, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from app.models import BriefingDocument, Stock, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from app.point_in_time import JST
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE = "68610"
@@ -15,6 +16,8 @@ EMPTY = "10000"
 DOC = "140120261005512345"
 UNSAVED = "140120260101500099"
 PDF_NO = "20260915000001"
+ORDER_NO = "20261201500001"
+OTHER_NO = "20261020500002"
 
 _NODE = r"""
 const payload = JSON.parse(process.argv[2]);
@@ -42,7 +45,10 @@ global.document = {
   getElementById(id){ return $("#" + id); },
   createElement(){ return makeEl(); },
 };
-global.window = {addEventListener(){}, innerWidth: 1200, requestAnimationFrame(fn){ fn(); }};
+global.__opened = [];
+global.window = {addEventListener(){}, innerWidth: 1200, requestAnimationFrame(fn){ fn(); },
+  open(url){ global.__opened.push(url); return null; }};
+global.location = {hash: ""};
 global.localStorage = {getItem(){ return null; }, setItem(){}};
 global.stockDeckKey = "";
 global.__routes = [];
@@ -73,13 +79,14 @@ function parseRows(html){
       return m ? m[1] : "";
     };
     const kind = (p.match(/<span class="kind">([^<]*)<\/span>/) || [])[1] || "";
-    const title = (p.match(/<td class="l t">([^<]*)<\/td>/) || [])[1] || "";
+    const title = (p.match(/<td class="l t">([^<]*)/) || [])[1] || "";
     const at = (p.match(/<td class="l">([^<]*)<\/td>/) || [])[1] || "";
-    return {go: p.includes('class="go"'), id: attr("id"), open: attr("open"), deck: attr("deck"), kind, title, at};
+    return {go: p.includes('class="go"'), id: attr("id"), open: attr("open"), deck: attr("deck"), link: attr("link"),
+      kind, title, at};
   }).filter(r => r.title || r.id);
 }
 function click(row){
-  const tr = {dataset: {id: row.id, open: row.open, deck: row.deck}, closest(){ return this; }};
+  const tr = {dataset: {id: row.id, open: row.open, deck: row.deck, link: row.link}, closest(){ return this; }};
   $("#st-news").listeners.click({target: {closest(sel){ return sel === "tr.go" ? tr : null; }}});
 }
 async function flush(){
@@ -99,13 +106,19 @@ function lastRoute(){
   const html = $("#st-news").innerHTML;
   const rows = parseRows(html);
   const urls = global.__urls.slice();
+  const cats = $("#st-news-cats").innerHTML;
+  click(rows.find(r => r.open === "link"));
+  const opened = global.__opened.slice();
+  $("#st-news-cats").listeners.click({target: {closest(){ return {dataset: {cat: "other"}}; }}});
+  const withOther = parseRows($("#st-news").innerHTML);
+  $("#st-news-cats").listeners.click({target: {closest(){ return {dataset: {cat: "other"}}; }}});
   global.__routes = [];
-  click(rows.find(r => r.id.startsWith("p")));
+  click(rows.find(r => r.id === payload.pdfKey));
   await flush();
   const pdfRoute = lastRoute();
   await openList(main.code);
   global.__routes = [];
-  click(parseRows($("#st-news").innerHTML).find(r => r.id.startsWith("x")));
+  click(parseRows($("#st-news").innerHTML).find(r => r.id === payload.zipKey));
   await flush();
   const xRoute = lastRoute();
   await openList(main.code);
@@ -116,7 +129,7 @@ function lastRoute(){
   const deckShown = global.__deckShown;
   await openList(empty.code);
   process.stdout.write(JSON.stringify({
-    urls, html, rows,
+    urls, html, rows, cats, opened, withOther,
     logical: stock.stockNewsRows(main.filings, main.decks),
     pdfRoute, xRoute, deckRoute, openedKey, deckShown,
     emptyHtml: $("#st-news").innerHTML,
@@ -158,6 +171,13 @@ def _seed() -> None:
         filing_id=quarterly.id, seq=0, part="summary", file_name="s.htm",
         html_gz=gzip.compress(b"<p>q</p>"), bytes=8, sha256="0" * 64, created_at=now,
     ))
+    for no, at, title in (
+        (ORDER_NO, (datetime.now(JST) - timedelta(days=1)).replace(tzinfo=None, second=0, microsecond=0), "大型受注に関するお知らせ"),
+        (OTHER_NO, datetime(2026, 10, 20, 15, 0), "自己株式の取得状況に関するお知らせ"),
+        (DOC[-14:], datetime(2026, 10, 5, 15, 0), "2027年３月期 第２四半期決算説明資料"),
+    ):
+        db.add(TdnetDisclosure(disclosure_no=no, code=CODE, disclosed_at=at, title=title, pdf_name=f"1401{no}",
+                               origin="tdnet_list"))
     db.add(TdnetPdfDocument(
         disclosure_no=PDF_NO, code=CODE, disclosed_date=date(2026, 9, 15), disclosed_time="16:00:00",
         title="2026年3月期決算短信", status="ok", html_gz=gzip.compress(b"<p>pdf</p>"),
@@ -178,9 +198,9 @@ def _seed() -> None:
     db.close()
 
 
-def _render(cases: list[dict]) -> dict:
+def _render(cases: list[dict], **keys: str) -> dict:
     proc = subprocess.run(
-        ["node", "-e", _NODE, str(ROOT / "static/js/stock.js"), json.dumps({"cases": cases})],
+        ["node", "-e", _NODE, str(ROOT / "static/js/stock.js"), json.dumps({"cases": cases, **keys})],
         capture_output=True, text=True, check=False, timeout=30,
     )
     if proc.returncode != 0:
@@ -198,19 +218,20 @@ def test_news_lists_saved_deck_and_keeps_filings(c) -> None:
     assert len(decks) == 1
     assert decks[0]["title"] == "決算説明資料"
     assert "未保存の説明資料" not in {d["title"] for d in decks}
-    titles = {f["title"] for f in filings}
-    assert {"第2四半期決算短信", "業績予想の修正", "2026年3月期決算短信"} <= titles
-    xbrl = next(f for f in filings if f["source"] == "xbrl" and f["documents"])
-    pdf = next(f for f in filings if f["source"] == "pdf")
-    revision = next(f for f in filings if not f["documents"])
-    assert xbrl["documents"][0]["url"].startswith("/api/stock/filings/")
-    assert pdf["disclosure_no"] == PDF_NO
+    by_no = {f["disclosure_no"]: f for f in filings}
+    zip_row = by_no["doc-q"]
+    pdf = by_no[PDF_NO]
+    revision = by_no["doc-rev"]
+    order = by_no[ORDER_NO]
+    assert zip_row["documents"][0]["url"].startswith("/api/stock/filings/")
     assert pdf["documents"][0]["url"].startswith("/api/stock/pdf/")
+    assert revision["documents"] == [] and revision["link"] is None
+    assert order["link"].endswith(f"1401{ORDER_NO}.pdf")
 
     out = _render([
         {"code": CODE, "name": "説明資料ニュース", "filings": filings, "decks": decks},
         {"code": EMPTY, "name": "空の銘柄", "filings": empty_filings, "decks": empty_decks},
-    ])
+    ], pdfKey=pdf["key"], zipKey=zip_row["key"])
     assert any(f"/api/stock/{CODE}/filings" in u for u in out["urls"])
     assert any(f"/api/stock/{CODE}/decks" in u for u in out["urls"])
 
@@ -218,40 +239,42 @@ def test_news_lists_saved_deck_and_keeps_filings(c) -> None:
     assert [r["at"] for r in logical] == sorted((r["at"] for r in logical), reverse=True)
     by_key = {r["key"]: r for r in logical}
     deck_key = "d" + decks[0]["key"]
-    assert by_key[deck_key]["kind"] == "決算"
+    assert (by_key[deck_key]["kind"], by_key[deck_key]["cat"]) == ("説明資料", "briefing")
     assert by_key[deck_key]["open"] == "deck"
     assert by_key[deck_key]["deckKey"] == decks[0]["key"]
-    assert by_key[deck_key]["title"] == decks[0]["title"]
     assert by_key[deck_key]["at"] == _shown_at(decks[0]["pubdate"])
-    assert by_key[f"x{xbrl['id']}"]["kind"] == "決算"
-    assert by_key[f"x{xbrl['id']}"]["open"] == "news"
-    assert by_key[f"x{xbrl['id']}"]["title"] == xbrl["title"]
-    assert by_key[f"x{xbrl['id']}"]["at"] == _shown_at(xbrl["submitted_at"])
-    assert by_key[f"x{revision['id']}"]["kind"] == "修正"
-    assert by_key[f"x{revision['id']}"]["open"] == ""
-    assert by_key[f"x{revision['id']}"]["title"] == revision["title"]
-    assert by_key[f"p{pdf['disclosure_no']}"]["open"] == "news"
-    assert by_key[f"p{pdf['disclosure_no']}"]["title"] == f"{pdf['title']}（PDF から変換）"
-    assert deck_key not in {f"x{xbrl['id']}", f"x{revision['id']}", f"p{pdf['disclosure_no']}"}
+    assert f"t{DOC[-14:]}" not in by_key
+    assert by_key[zip_row["key"]]["kind"] == "決算"
+    assert by_key[zip_row["key"]]["open"] == "news"
+    assert by_key[zip_row["key"]]["title"] == "第2四半期決算短信"
+    assert by_key[revision["key"]]["kind"] == "修正"
+    assert by_key[revision["key"]]["open"] == ""
+    assert by_key[pdf["key"]]["open"] == "news"
+    assert by_key[pdf["key"]]["title"] == "2026年3月期決算短信（PDF から変換）"
+    assert (by_key[order["key"]]["kind"], by_key[order["key"]]["open"]) == ("受注", "link")
+    assert by_key[f"t{OTHER_NO}"]["cat"] == "other"
     assert "未保存の説明資料" not in out["html"]
 
-    assert len(out["rows"]) == len(logical)
-    for shown, row in zip(out["rows"], logical, strict=True):
+    assert "その他 1" in out["cats"] and 'data-cat="other" aria-pressed="false"' in out["cats"]
+    assert "受注" in out["html"] and "自己株式" not in out["html"]
+    assert any(r["title"].startswith("自己株式") for r in out["withOther"])
+    assert out["opened"] == [order["link"]]
+
+    shown_logical = [r for r in logical if r["cat"] != "other"]
+    assert len(out["rows"]) == len(shown_logical)
+    for shown, row in zip(out["rows"], shown_logical, strict=True):
         assert shown["kind"] == row["kind"]
-        assert shown["title"] == row["title"]
+        assert shown["title"].startswith(row["title"])
         assert shown["at"] == (row["at"] or "")[2:].replace("-", "/")
         if row["open"]:
             assert shown["go"] and shown["id"] == row["key"]
         else:
             assert not shown["go"] and shown["id"] == ""
-        if row["open"] == "deck":
-            assert shown["open"] == "deck" and shown["deck"] == row["deckKey"]
-        else:
-            assert shown["open"] == ""
+        assert shown["open"] == (row["open"] if row["open"] in ("deck", "link") else "")
 
-    assert out["pdfRoute"]["path"] == f"{CODE}/news/p{pdf['disclosure_no']}"
+    assert out["pdfRoute"]["path"] == f"{CODE}/news/{pdf['key']}"
     assert out["pdfRoute"]["push"] is True
-    assert out["xRoute"]["path"] == f"{CODE}/news/x{xbrl['id']}"
+    assert out["xRoute"]["path"] == f"{CODE}/news/{zip_row['key']}"
     assert out["xRoute"]["push"] is True
     assert out["deckRoute"]["path"] == f"{CODE}/decks/{decks[0]['key']}"
     assert out["deckRoute"]["push"] is True

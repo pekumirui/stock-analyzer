@@ -24,8 +24,8 @@ import pit_mcp
 
 from app import corpus
 from app.corpus import JST, Document, Source
-from app.api import stock as stock_api
 from app.api import stock_decks
+from app.api import stock_filings
 from app.db import engine as stock_engine
 from app.market import briefing_index as bi
 from app.models import (
@@ -280,7 +280,7 @@ def test_future_ids_fail_like_ids_that_never_existed() -> None:
 
 def test_earnings_docs_doc_id_reads_in_corpus_read() -> None:
     listed, _ = _locked(FAR).call("earnings_docs", {"code": "6036"})
-    block = listed.split("## 短信・開示\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    block = listed.split("## 開示\n", 1)[1].split("\n\n", 1)[0].splitlines()
     head = block[0].split("\t")
     row = next(dict(zip(head, ln.split("\t"))) for ln in block[1:] if "qualitative" in ln)
     text, is_error = _locked(FAR).call("corpus_read", {"doc_id": row["doc_id"]})
@@ -288,7 +288,7 @@ def test_earnings_docs_doc_id_reads_in_corpus_read() -> None:
 
 
 def test_document_list_is_cut_before_the_limit(monkeypatch) -> None:
-    monkeypatch.setattr(stock_api, "FILINGS_LIMIT", 1)
+    monkeypatch.setattr(stock_filings, "FILINGS_LIMIT", 1)
     monkeypatch.setattr(stock_decks, "DECKS_LIMIT", 1)
     newest, _ = _locked(FAR).call("earnings_docs", {"code": "6036"})
     assert "\t081220260814500005\t" in newest and "\t081220260515500004\t" not in newest

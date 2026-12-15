@@ -105,7 +105,7 @@ def test_fill_missing_documents_and_api(tmp: Path, c) -> None:
         assert load_html(docs[0]) == SUMMARY_HTML.lstrip("﻿")
         parts_b = [d.part for d in db.query(XbrlDocument).filter_by(filing_id=b.id).order_by(XbrlDocument.seq)]
         assert parts_b == ["summary", "attachment", "attachment"]
-        a_id, gone_id = a.id, gone.id
+        a_id, a_doc, gone_doc = a.id, a.doc_id, gone.doc_id
     finally:
         db.close()
 
@@ -114,9 +114,9 @@ def test_fill_missing_documents_and_api(tmp: Path, c) -> None:
     body = r.json()
     assert body["code"] == "99990" and body["name"] == "テスト工業"
     assert [f["title"] for f in body["filings"]] == ["短信0", "短信1", "短信2", "短信3", "短信4", "短信5"]
-    by_id = {f["id"]: f for f in body["filings"]}
-    assert [d["part"] for d in by_id[a_id]["documents"]] == ["summary", "qualitative"]
-    assert by_id[gone_id]["documents"] == []
+    by_doc = {f["doc_id"]: f for f in body["filings"]}
+    assert [d["part"] for d in by_doc[a_doc]["documents"]] == ["summary", "qualitative"]
+    assert by_doc[gone_doc]["documents"] == []
 
     r = c.get(f"/api/stock/filings/{a_id}/documents/0")
     assert r.status_code == 200

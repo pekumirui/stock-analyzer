@@ -443,27 +443,55 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     return "\n".join(parts)
 
 
-def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
+CorpusIds = Callable[[str], set[str] | None]
+NO_LEN = 14
+
+
+def _corpus_id(x: dict[str, Any], ids: set[str] | None, tails: dict[str, str]) -> str:
+    own = x.get("doc_id") if x.get("source") == "edinet" else x.get("doc_id") or x.get("disclosure_no")
+    if ids is None or not own:
+        return own or ""
+    if own in ids:
+        return own
+    return tails.get(x.get("disclosure_no") or "", "")
+
+
+def _original(x: dict[str, Any]) -> str:
+    docs = x.get("documents") or []
+    if docs and docs[0].get("part") == "pdf":
+        return f"PDF {docs[0].get('pages') or ''}ページ"
+    if docs:
+        return " ".join(d.get("part") or "" for d in docs)
+    link = x.get("link") or ""
+    return "月次の表（monthly_get）" if link.startswith("#monthly/") else link
+
+
+def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str, corpus_ids: CorpusIds | None = None) -> str:
     c = quote(code5, safe="")
     f = get_json(f"/api/stock/{c}/filings", as_of_param(args), APP_TIMEOUT)
     k = get_json(f"/api/stock/{c}/decks", as_of_param(args), APP_TIMEOUT)
-    rows = [["日時", "種類", "訂正", "題名", "doc_id", "部分"]]
+    ids = corpus_ids(code5) if corpus_ids else None
+    tails = {i[-NO_LEN:]: i for i in sorted(ids or ()) if i.isdigit() and len(i) >= NO_LEN}
+    deck_nos = {str(x.get("document_id") or "")[-NO_LEN:] for x in k.get("decks") or []}
+    rows = [["日時", "種類", "訂正", "題名", "番号", "doc_id", "原文"]]
     for x in f.get("filings") or []:
-        docs = x.get("documents") or []
-        if x.get("source") == "pdf":
-            doc_id, parts = x.get("disclosure_no"), f"PDF {docs[0].get('pages') or ''}ページ" if docs else "PDF"
-        else:
-            doc_id, parts = x.get("doc_id"), " ".join(d.get("part") or "" for d in docs)
-        rows.append([x.get("submitted_at"), x.get("doc_type"), "訂正" if x.get("is_amendment") else "",
-                     x.get("title"), doc_id, parts])
+        if x.get("disclosure_no") in deck_nos:
+            continue
+        rows.append([x.get("submitted_at"), x.get("label"), "訂正" if x.get("is_amendment") else "", x.get("title"),
+                     x.get("disclosure_no") or (x.get("doc_id") if x.get("source") == "edinet" else ""),
+                     _corpus_id(x, ids, tails), _original(x)])
     decks = [["公開日", "題名", "document_id", "索引", "ページ数", "文字"]]
     for x in k.get("decks") or []:
         decks.append([x.get("pubdate"), x.get("title"), x.get("document_id"),
                       "済" if x.get("indexed") else "未", x.get("pages") or "", _deck_text_label(x)])
     out = [f"{code4(code5)} {f.get('name')} {f.get('sector33') or ''} {f.get('market') or ''}",
-           "短信・開示の本文は corpus_read に doc_id を渡す（短信は qualitative のあるものだけ。数字は earnings_detail）。",
+           ("開示は TDnet の決算短信・修正・説明資料・月次・適時開示（受注・M&A・借入・特別損益・資産譲渡・その他）と、"
+            "EDINET の有報・四半期報・半期報・臨時報告書。番号は TDnet の 14 桁の開示番号か EDINET の docID。"),
+           ("本文は corpus_read に doc_id を渡す（doc_id が空の書類は corpus に無い。短信は qualitative のあるものだけ、"
+            "有報は TextBlock。数字は earnings_detail）。" if ids is not None else
+            "本文は corpus_read に doc_id を渡す（corpus.db が読めないので、corpus にあるかは確かめていない）。"),
            f"決算説明資料は、{DECK_HOW_TO_READ}。"]
-    out += ["", "## 短信・開示", _tsv(rows) if len(rows) > 1 else "なし"]
+    out += ["", "## 開示", _tsv(rows) if len(rows) > 1 else "なし"]
     out += ["", "## 決算説明資料", _tsv(decks) if len(decks) > 1 else "なし"]
     return "\n".join(out)
 

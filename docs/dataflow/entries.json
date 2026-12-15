@@ -967,7 +967,10 @@
    "kind": "api",
    "domain": "xbrl",
    "rw": {
+    "edinet_documents": "R",
+    "monthly_publications": "R",
     "stocks": "R",
+    "tdnet_disclosures": "R",
     "tdnet_pdf_documents": "R",
     "xbrl_documents": "R",
     "xbrl_filings": "R"

@@ -2614,9 +2614,23 @@ def tool_earnings_detail(args: dict[str, Any]) -> str:
     return earnings_tools.tool_earnings_detail(args, get_json, parse_code(args.get("code")))
 
 
+def _corpus_doc_ids(code5: str) -> set[str] | None:
+    from sqlalchemy import select
+
+    from app import corpus
+
+    try:
+        engine = corpus.read_engine()
+    except FileNotFoundError:
+        return None
+    with engine.connect() as conn:
+        q = select(corpus.SectionRow.doc_id).where(corpus.SectionRow.code == code5).distinct()
+        return set(conn.execute(q).scalars())
+
+
 def tool_earnings_docs(args: dict[str, Any]) -> str:
     get_json = _earnings_get()
-    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")))
+    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")), _corpus_doc_ids)
 
 
 def tool_stock_overview(args: dict[str, Any]) -> str:
@@ -3367,7 +3381,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_docs": (
         (
-            "1銘柄の短信・開示（XBRL 原文と PDF）と決算説明資料の一覧。短信・開示の本文は corpus_read に doc_id を渡す。"
+            "1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書）と"
+            "決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。"
             "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
             "as_of を渡すとその時刻までに出た書類だけ。"
         ),

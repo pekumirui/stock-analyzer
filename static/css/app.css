@@ -110,7 +110,9 @@
   #st-metrics .v { font-size:18px; font-weight:600; }
   #st-news tr.go { cursor:pointer; }
   #st-news tr.go:hover td { background:var(--now); }
-  #tab-stock .kind { font-size:11px; padding:1px 6px; border:1px solid var(--border); border-radius:4px; white-space:nowrap; }
+  :is(#tab-stock,#news-wrap) .kind { font-size:11px; padding:1px 6px; border:1px solid var(--border); border-radius:4px; white-space:nowrap; }
+  .news-cats { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+  .news-cats .ftab { border:1px solid var(--border); border-radius:6px; padding:2px 9px; font-size:12px; white-space:nowrap; }
   #st-news td { white-space:nowrap; }
   #st-news td.t { white-space:normal; min-width:12em; }
   .st-detail-bar { justify-content:space-between; }

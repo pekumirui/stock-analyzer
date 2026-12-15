@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import gzip
 import json
-import re
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, Response
-from pydantic import Field
 from sqlalchemy.orm import Session
 
 from ..db import get_session
@@ -23,7 +21,7 @@ from ..models import (
     DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
     XbrlMajorCustomerStatus, XbrlSegment,
 )
-from ..point_in_time import visible, visible_sql
+from ..point_in_time import visible
 from ..response_cache import ResponseCache
 from ..xbrl.customers import customer_table
 from ..xbrl.documents import SANITIZE_VERSION, load_html, sanitize_html
@@ -36,13 +34,10 @@ from .shape import Shape, one_of
 
 router = APIRouter()
 
-FILINGS_LIMIT = 200
 DOC_CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
     "frame-ancestors 'self'; sandbox allow-same-origin"
 )
-PDF_SOURCE = "IR BANK（TDnet）"
-_QUARTER_TITLE = re.compile(r"第\s*[1-3１-３]\s*四半期|中間")
 
 
 FilingSource = one_of(XbrlFiling.source)
@@ -372,60 +367,6 @@ class StockCustomers(Shape):
     customers: list[StockCustomer]
 
 
-class StockFilingDocument(Shape):
-    seq: int
-    part: FilingDocumentPart
-    file_name: str
-    url: str
-
-
-class StockFilingXbrl(Shape):
-    id: int
-    doc_id: str
-    source: Literal["xbrl"]
-    submitted_at: str | None
-    title: str | None
-    doc_type: FilingDocType
-    period_type: FilingPeriodType | None
-    is_amendment: bool
-    documents: list[StockFilingDocument]
-
-
-class StockFilingPdfDocument(Shape):
-    seq: Literal[0]
-    part: Literal["pdf"]
-    pages: int | None
-    url: str
-
-
-class StockFilingPdf(Shape):
-    id: None
-    source: Literal["pdf"]
-    disclosure_no: str
-    submitted_at: str | None
-    title: str | None
-    doc_type: Literal["other", "quarterly", "annual"]
-    period_type: None
-    is_amendment: bool
-    attribution: Literal["IR BANK（TDnet）"]
-    documents: list[StockFilingPdfDocument]
-
-
-class StockFilings(Shape):
-    code: str
-    name: str | None
-    market: str | None
-    sector33: str | None
-    filings: list[Annotated[StockFilingXbrl | StockFilingPdf, Field(discriminator="source")]]
-
-
-def _pdf_doc_type(title: str | None) -> str:
-    t = title or ""
-    if "決算短信" not in t and "Financial" not in t:
-        return "other"
-    return "quarterly" if _QUARTER_TITLE.search(t) else "annual"
-
-
 def _doc_headers(sha: str) -> dict[str, str]:
     return {
         "ETag": f'"{sha}.s{SANITIZE_VERSION}"',
@@ -667,82 +608,6 @@ def _with_irregular(db: Session, table: dict, as_of: datetime | None = None) -> 
     table["periods"] = [{**p, "irregular": any(start <= date.fromisoformat(p["period_end"]) <= end for start, end in odd)}
                         for p in table["periods"]]
     return table
-
-
-@router.get("/stock/{code}/filings", response_model=StockFilings, response_model_exclude_unset=True)
-def stock_filings(code: str, as_of: str | None = None, db: Session = Depends(get_session)):
-    code5 = _parse_code(code)
-    cut = _parse_as_of(as_of)
-    stock = db.get(Stock, code5)
-    if stock is None:
-        raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
-    q = db.query(XbrlFiling).filter(XbrlFiling.code == code5, XbrlFiling.source == "tdnet")
-    if cut is not None:
-        q = q.filter(visible_sql(XbrlFiling.submitted_at, cut))
-    filings = (
-        q.order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())
-        .limit(FILINGS_LIMIT)
-        .all()
-    )
-    parts: dict[int, list[dict]] = {}
-    if filings:
-        rows = (
-            db.query(XbrlDocument.filing_id, XbrlDocument.seq, XbrlDocument.part, XbrlDocument.file_name)
-            .filter(XbrlDocument.filing_id.in_([f.id for f in filings]))
-            .order_by(XbrlDocument.filing_id, XbrlDocument.seq)
-            .all()
-        )
-        for fid, seq, part, name in rows:
-            parts.setdefault(fid, []).append({"seq": seq, "part": part, "file_name": name})
-    out = [
-        {
-            "id": f.id,
-            "doc_id": f.doc_id,
-            "source": "xbrl",
-            "submitted_at": f.submitted_at.isoformat(sep=" ", timespec="minutes") if f.submitted_at else None,
-            "title": f.title,
-            "doc_type": f.doc_type,
-            "period_type": f.period_type,
-            "is_amendment": bool(f.is_amendment),
-            "documents": [
-                {**d, "url": f"/api/stock/filings/{f.id}/documents/{d['seq']}"} for d in parts.get(f.id, [])
-            ],
-        }
-        for f in filings
-    ]
-    have_html = {f.disclosure_no for f in filings if parts.get(f.id)}
-    pdfs = (
-        db.query(
-            TdnetPdfDocument.disclosure_no, TdnetPdfDocument.disclosed_date, TdnetPdfDocument.disclosed_time,
-            TdnetPdfDocument.title, TdnetPdfDocument.pages,
-        )
-        .filter(TdnetPdfDocument.code == code5, TdnetPdfDocument.status == "ok")
-        .all()
-    )
-    for no, day, tm, title, pages in pdfs:
-        if no in have_html or not visible(cut, day, tm):
-            continue
-        at = f"{day.isoformat()} {(tm or '')[:5]}".strip() if day else None
-        out.append({
-            "id": None,
-            "source": "pdf",
-            "disclosure_no": no,
-            "submitted_at": at,
-            "title": title,
-            "doc_type": _pdf_doc_type(title),
-            "period_type": None,
-            "is_amendment": "訂正" in (title or ""),
-            "attribution": PDF_SOURCE,
-            "documents": [{"seq": 0, "part": "pdf", "pages": pages, "url": f"/api/stock/pdf/{no}"}],
-        })
-    out.sort(key=lambda x: x["submitted_at"] or "", reverse=True)
-    return {
-        "code": stock.code,
-        "name": stock.name,
-        "market": stock.market,
-        "sector33": stock.sector33,
-        "filings": out[:FILINGS_LIMIT],
-    }
 
 
 @router.get("/stock/filings/{filing_id}/documents/{seq}", response_class=HTMLResponse)

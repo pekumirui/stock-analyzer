@@ -4,12 +4,21 @@ let stockNewsId = "";
 let stockOverview = null;
 let stockFilings = null;
 let stockFilingsReq = null;
+let stockNewsShown = [];
 let stockNewsDecksReq = null;
 let stockDocKey = "";
 let stockAc = null;
 
-const STOCK_MAIN_DOC_TYPES = ["annual", "semiannual", "quarterly"];
-const stockNewsKey = f => f.source === "pdf" ? `p${f.disclosure_no}` : `x${f.id}`;
+const STOCK_NEWS_CATS = [
+  ["earnings", "決算"], ["revision", "修正"], ["briefing", "説明資料"], ["monthly", "月次"],
+  ["edinet", "有報等"], ["timely", "適時開示"], ["other", "その他"],
+];
+const STOCK_NEWS_CATS_KEY = "stock.newsCats";
+let stockNewsCats = new Set(STOCK_NEWS_CATS.map(c => c[0]).filter(c => c !== "other"));
+try {
+  const saved = JSON.parse(localStorage.getItem(STOCK_NEWS_CATS_KEY) || "null");
+  if(Array.isArray(saved)) stockNewsCats = new Set(saved.filter(c => STOCK_NEWS_CATS.some(x => x[0] === c)));
+} catch(e) {}
 const stockEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 function stockSuggest(rs){
@@ -251,8 +260,7 @@ function loadStockNewsDecks(){
 }
 
 const stockAt = s => (s || "").slice(2).replace(/-/g, "/");
-const stockKind = f => STOCK_MAIN_DOC_TYPES.includes(f.doc_type) ? "決算" : "修正";
-const stockTitle = f => `${f.title || ""}${f.source === "pdf" ? "（PDF から変換）" : ""}`;
+const stockTitle = f => `${f.title || ""}${(f.documents || [])[0]?.part === "pdf" ? "（PDF から変換）" : ""}`;
 
 function stockNewsAt(s){
   const m = String(s || "").trim().replace("T", " ").match(/^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?/);
@@ -262,21 +270,67 @@ function stockNewsAt(s){
 
 function stockNewsRows(filings, decks){
   const rows = [];
+  const deckNos = new Set((decks || []).map(d => String(d?.document_id || "").slice(-14)).filter(Boolean));
   for(const f of filings || []){
+    if(f.disclosure_no && deckNos.has(f.disclosure_no)) continue;
+    const open = (f.documents || []).length > 0 ? "news" : f.link ? "link" : "";
     rows.push({
-      at: stockNewsAt(f.submitted_at), kind: stockKind(f), title: stockTitle(f), amend: !!f.is_amendment,
-      key: stockNewsKey(f), open: (f.documents || []).length > 0 ? "news" : "",
+      at: stockNewsAt(f.submitted_at), cat: f.category, kind: f.label, title: stockTitle(f), amend: !!f.is_amendment,
+      key: f.key, open, link: open === "link" ? f.link : "",
     });
   }
   for(const d of decks || []){
     if(!d || d.key == null || d.key === "") continue;
     rows.push({
-      at: stockNewsAt(d.pubdate), kind: "決算", title: d.title || "", amend: false,
+      at: stockNewsAt(d.pubdate), cat: "briefing", kind: "説明資料", title: d.title || "", amend: false,
       key: `d${d.key}`, open: "deck", deckKey: d.key,
     });
   }
   rows.sort((a, b) => (b.at || "").localeCompare(a.at || "") || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return rows;
+}
+
+function stockNewsCatsHtml(rows){
+  const n = {};
+  for(const r of rows) n[r.cat] = (n[r.cat] || 0) + 1;
+  return STOCK_NEWS_CATS.filter(([cat]) => n[cat]).map(([cat, name]) =>
+    `<button type="button" class="ftab${stockNewsCats.has(cat) ? " on" : ""}" data-cat="${cat}" aria-pressed="${stockNewsCats.has(cat)}">${name} ${n[cat]}</button>`
+  ).join("");
+}
+
+function stockNewsTableHtml(rows){
+  return "<thead><tr><th class='l'>日時</th><th class='l'>種類</th><th class='l'>題名</th></tr></thead><tbody>" + rows.map(r => {
+    const amend = r.amend ? ' <span class="kind">訂正</span>' : "";
+    const data = r.open === "deck" ? ` data-open="deck" data-deck="${stockEsc(r.deckKey)}"`
+      : r.open === "link" ? ` data-open="link" data-link="${stockEsc(r.link)}"` : "";
+    const out = r.open === "link" && !r.link.startsWith("#") ? ' <span class="sub">↗</span>' : "";
+    return `<tr${r.open ? ` class="go" data-id="${stockEsc(r.key)}"${data}` : ""}>
+      <td class="l">${stockEsc(stockAt(r.at))}</td>
+      <td class="l"><span class="kind">${stockEsc(r.kind)}</span>${amend}</td>
+      <td class="l t">${stockEsc(r.title)}${out}</td></tr>`;
+  }).join("") + "</tbody>";
+}
+
+function showStockNewsTable(table, cats, msg, rows){
+  cats.innerHTML = stockNewsCatsHtml(rows);
+  const shown = rows.filter(r => stockNewsCats.has(r.cat));
+  table.innerHTML = shown.length ? stockNewsTableHtml(shown) : "";
+  msg(rows.length && !shown.length ? "選んだ種類のニュースはありません。" : "");
+}
+
+function toggleStockNewsCat(e, redraw){
+  const b = e.target.closest("button[data-cat]");
+  if(!b) return;
+  const cat = b.dataset.cat;
+  if(stockNewsCats.has(cat)) stockNewsCats.delete(cat);
+  else stockNewsCats.add(cat);
+  try { localStorage.setItem(STOCK_NEWS_CATS_KEY, JSON.stringify([...stockNewsCats])); } catch(err) {}
+  redraw();
+}
+
+function openStockNewsLink(link){
+  if(link.startsWith("#")) location.hash = link;
+  else window.open(link, "_blank", "noopener,noreferrer");
 }
 
 async function renderStockNews(){
@@ -294,7 +348,7 @@ async function renderStockNews(){
   if(stockNewsId){
     list.hidden = true;
     detail.hidden = false;
-    showStockNewsDetail(fs.find(f => stockNewsKey(f) === stockNewsId));
+    showStockNewsDetail(fs.find(f => f.key === stockNewsId));
     return;
   }
   let decks = [];
@@ -308,23 +362,18 @@ async function renderStockNews(){
   if(code !== stockCode || stockSub !== "news" || stockNewsId) return;
   detail.hidden = true;
   list.hidden = false;
-  const rows = stockNewsRows(fs, decks);
-  if(!rows.length){
+  stockNewsShown = stockNewsRows(fs, decks);
+  if(!stockNewsShown.length){
     $("#st-news").innerHTML = "";
+    $("#st-news-cats").innerHTML = "";
     stockMsg("ニュースがありません。");
     return;
   }
-  stockMsg("");
-  $("#st-news").innerHTML = "<thead><tr><th class='l'>日時</th><th class='l'>種類</th><th class='l'>題名</th></tr></thead><tbody>" + rows.map(r => {
-    const go = !!r.open;
-    const amend = r.amend ? ' <span class="kind">訂正</span>' : "";
-    const deck = r.open === "deck" ? ` data-open="deck" data-deck="${stockEsc(r.deckKey)}"` : "";
-    return `<tr${go ? ` class="go" data-id="${stockEsc(r.key)}"${deck}` : ""}>
-      <td class="l">${stockEsc(stockAt(r.at))}</td>
-      <td class="l"><span class="kind">${stockEsc(r.kind)}</span>${amend}</td>
-      <td class="l t">${stockEsc(r.title)}</td></tr>`;
-  }).join("") + "</tbody>";
+  showStockNewsTable($("#st-news"), $("#st-news-cats"), stockMsg, stockNewsShown);
 }
+
+$("#st-news-cats").addEventListener("click", e => toggleStockNewsCat(e, () =>
+  showStockNewsTable($("#st-news"), $("#st-news-cats"), stockMsg, stockNewsShown)));
 
 function openStockNewsDeck(key, page = 1){
   stockNewsId = "";
@@ -340,6 +389,10 @@ $("#st-news").addEventListener("click", e => {
   if(!tr) return;
   if(tr.dataset.open === "deck"){
     openStockNewsDeck(tr.dataset.deck);
+    return;
+  }
+  if(tr.dataset.open === "link"){
+    openStockNewsLink(tr.dataset.link);
     return;
   }
   stockNewsId = tr.dataset.id;
@@ -363,8 +416,8 @@ function showStockNewsDetail(f){
     stockDocKey = "";
     return;
   }
-  head.innerHTML = `<span class="sub">${stockEsc(stockAt(f.submitted_at))}</span> <span class="kind">${stockKind(f)}</span>${f.is_amendment ? ' <span class="kind">訂正</span>' : ""} <b>${stockEsc(stockTitle(f))}</b>`;
-  const key = stockNewsKey(f);
+  head.innerHTML = `<span class="sub">${stockEsc(stockAt(f.submitted_at))}</span> <span class="kind">${stockEsc(f.label)}</span>${f.is_amendment ? ' <span class="kind">訂正</span>' : ""} <b>${stockEsc(stockTitle(f))}</b>`;
+  const key = f.key;
   if(key === stockDocKey) return;
   stockDocKey = key;
   showStockFiling(f);
@@ -478,5 +531,5 @@ if(typeof ResizeObserver === "function"){
 }
 
 if(typeof module !== "undefined" && module.exports){
-  module.exports = {stockNewsRows, stockNewsAt, stockRoutePath, renderStockNews, showStock, openStockNewsDeck, mountFilingFrames};
+  module.exports = {stockNewsRows, stockNewsAt, stockRoutePath, renderStockNews, showStock, openStockNewsDeck, mountFilingFrames, stockNewsTableHtml};
 }
