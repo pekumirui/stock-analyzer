@@ -3851,7 +3851,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_publications,
     ),
     "monthly_set_publication": (
-        "銘柄×暦年×月の公表日だけを書く。値は再取り込みしない。PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと exact は変えない。その月に値が無ければ 404。",
+        "銘柄×暦年×月の公表日だけを書く。値は再取り込みしない。PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと、日付が違うときと既存に時刻があるときは kept のまま変えない。同じ日で既存に時刻が無く、新しい候補が exact で時刻を持つときは、override なしで時刻だけ補う（日付・basis・source_ref はそのまま、status は updated）。その月に値が無ければ 404。",
         {
             "type": "object",
             "properties": {
@@ -3878,7 +3878,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "url": {"type": "string", "description": "IR BANK URL, IR archive URL, or other source page."},
                 "override": {
                     "type": "boolean",
-                    "description": "Replace the existing row as given. Needed to overwrite an exact row, and to set an exact or estimated row back to unknown. Omit or false keeps those rows.",
+                    "description": "Replace the existing row as given. Needed to change an exact row's date or basis, and to set an exact or estimated row back to unknown. Omit or false still fills a missing time when the new exact candidate is the same day.",
                 },
             },
             "required": ["code", "year", "month", "source"],

@@ -269,6 +269,94 @@ def test_note_prefers_exact_over_an_earlier_estimate_and_keeps_the_earlier_exact
         db.close()
 
 
+def _month_value(c: TestClient, code: str, as_of: str, month: int = 11) -> float | None:
+    res = c.get(f"/api/v1/tables/{code}/2026", params={"as_of": as_of})
+    if res.status_code == 404:
+        return None
+    assert res.status_code == 200, res.text
+    sales = next(e for e in res.json()["elements"] if e["element"] == "売上高")
+    return sales["values"][str(month)]
+
+
+def _ingest_month(c: TestClient, code: str, publication: dict):
+    return c.post(f"/api/v1/tables/{code}/ingest", json={
+        "months": [11],
+        "rows": [{"element": "売上高", "unit": "number", "values": {"11": 11.0}}],
+        "as_of": "2026-12-15",
+        "publication": publication,
+    })
+
+
+def test_a_timeless_exact_on_the_same_day_takes_a_later_clock():
+    c = TestClient(app)
+    code = "72045"
+    _fy(code)
+    created = _ingest_month(c, code, {
+        "basis": "ir_page", "on": "2026-12-15", "confidence": "exact",
+        "ref": "https://ir.example/7649",
+    })
+    assert created.status_code == 200, created.text
+    assert _rows(code)[2026, 11] == ("ir_page", "2026-12-15", None, None, "exact")
+    assert _month_value(c, code, "2026-12-15T15:30") is None
+    assert _month_value(c, code, "2026-12-15T23:59:59") == 11.0
+
+    filled = c.put(
+        f"/api/v1/tables/publications/{code}/2026/11",
+        json={"publication": {
+            "basis": "tdnet", "on": "2026-12-15", "time": "15:30",
+            "confidence": "exact", "ref": "140120261215596924",
+        }},
+    )
+    assert filled.status_code == 200, filled.text
+    body = filled.json()
+    assert body["status"] == "updated"
+    assert body["published_on"] == "2026-12-15"
+    assert body["published_time"] == "15:30:00"
+    assert body["basis"] == "ir_page"
+    assert body["source_ref"] == "https://ir.example/7649"
+    assert _rows(code)[2026, 11] == ("ir_page", "2026-12-15", "15:30:00", None, "exact")
+    assert _month_value(c, code, "2026-12-15T15:29") is None
+    assert _month_value(c, code, "2026-12-15T15:30") == 11.0
+
+
+def test_an_exact_with_a_clock_or_a_different_day_stays_kept():
+    c = TestClient(app)
+    timed = "72046"
+    other_day = "72047"
+    _fy(timed)
+    _fy(other_day)
+    assert _ingest_month(c, timed, {
+        "basis": "tdnet", "on": "2026-12-15", "time": "09:00:00", "confidence": "exact",
+        "ref": "morning.pdf",
+    }).status_code == 200
+    kept_clock = c.put(
+        f"/api/v1/tables/publications/{timed}/2026/11",
+        json={"publication": {
+            "basis": "tdnet", "on": "2026-12-15", "time": "15:30",
+            "confidence": "exact", "ref": "140120261215596924",
+        }},
+    )
+    assert kept_clock.status_code == 200, kept_clock.text
+    assert kept_clock.json()["status"] == "kept"
+    assert _rows(timed)[2026, 11] == ("tdnet", "2026-12-15", "09:00:00", None, "exact")
+
+    assert _ingest_month(c, other_day, {
+        "basis": "ir_page", "on": "2026-12-15", "confidence": "exact",
+        "ref": "https://ir.example/oct",
+    }).status_code == 200
+    kept_day = c.put(
+        f"/api/v1/tables/publications/{other_day}/2026/11",
+        json={"publication": {
+            "basis": "tdnet", "on": "2026-12-16", "time": "15:30",
+            "confidence": "exact", "ref": "next-day.pdf",
+        }},
+    )
+    assert kept_day.status_code == 200, kept_day.text
+    assert kept_day.json()["status"] == "kept"
+    assert _rows(other_day)[2026, 11] == ("ir_page", "2026-12-15", None, None, "exact")
+    assert _month_value(c, other_day, "2026-12-15T15:30") is None
+
+
 def test_a_date_researched_from_news_is_manual_and_ranks_below_ir_page_on_the_same_day():
     c = TestClient(app)
     code = "72044"
