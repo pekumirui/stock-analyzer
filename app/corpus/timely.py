@@ -3,9 +3,9 @@ from __future__ import annotations
 import gzip
 import time
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy import exists, select
@@ -16,7 +16,7 @@ from app import corpus
 from app.corpus import JST, Document, Source
 from app.corpus.plain import prose
 from app.corpus.tanshin_pdf import SPACE_GAP
-from app.models import Statement, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from app.models import Statement, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from app.xbrl.documents import load_html
 from app.xbrl.pdf import garbled_page_indexes, read_pages
 
@@ -26,6 +26,7 @@ ZIP_EXTRACTOR = "timely-zip-1"
 SUMMARY = "summary"
 SECTION = "body"
 DISCLOSURE_NO = 14
+MIGRATE = "tools/corpus/timely_doc_ids.py --apply"
 
 KINDS: dict[str, tuple[str, ...]] = {
     "m_and_a": (
@@ -63,11 +64,12 @@ class Stop(Exception):
 
 @dataclass(frozen=True)
 class Notice:
-    pdf_id: str
+    no: str
     code: str
     title: str
     published_at: datetime
-    url: str
+    found: tuple[str, ...]
+    pdf_name: str | None = None
 
 
 def kinds(title: str) -> tuple[str, ...]:
@@ -78,6 +80,33 @@ def kinds(title: str) -> tuple[str, ...]:
     )
     revised = any(w in text for w in REVISED)
     return found + tuple(kind for kind, words in REVISIONS.items() if revised and any(w in text for w in words))
+
+
+def _found(title: str | None, *doc_types: str | None) -> tuple[str, ...]:
+    found = kinds(title or "")
+    for kind in (STATEMENT_KINDS.get(t or "") for t in doc_types):
+        found += (kind,) if kind and kind not in found else ()
+    return found
+
+
+def notices(db: Session, *, code: str | None = None, since: date | None = None) -> list[Notice]:
+    T = TdnetDisclosure
+    q = (select(T.disclosure_no, T.code, T.title, T.disclosed_at, T.pdf_name, Statement.type_of_document,
+                XbrlFiling.doc_type)
+         .outerjoin(Statement, Statement.disclosure_no == T.disclosure_no)
+         .outerjoin(XbrlFiling, XbrlFiling.disclosure_no == T.disclosure_no)
+         .order_by(T.disclosed_at, T.disclosure_no))
+    if code is not None:
+        q = q.where(T.code == code)
+    if since is not None:
+        q = q.where(T.disclosed_at >= datetime.combine(since, datetime.min.time()))
+    rows: dict[str, tuple] = {}
+    types: dict[str, set[str | None]] = {}
+    for no, code_, title, at, pdf_name, jq_type, doc_type in db.execute(q):
+        rows[no] = (code_, title or "", at.replace(tzinfo=JST), pdf_name)
+        types.setdefault(no, set()).update((jq_type, doc_type))
+    return [Notice(no, code_, title, at, found, pdf_name) for no, (code_, title, at, pdf_name) in rows.items()
+            if (found := _found(title, *sorted(t for t in types[no] if t)))]
 
 
 def pdf_text(data: bytes) -> str:
@@ -100,91 +129,21 @@ def html_text(raw_html: str) -> str:
                        for p in pages if p.index not in garbled).strip()
 
 
-def _document(notice: Notice, body: str, extractor: str, found: tuple[str, ...]) -> Document:
-    return Document(
-        Source.TIMELY, notice.pdf_id, notice.code, "+".join(found),
-        notice.published_at.astimezone(JST), extractor,
-        {SECTION: f"{notice.title}\n\n{body}".strip()},
-    )
-
-
-def document(notice: Notice, data: bytes) -> Document:
-    return _document(notice, pdf_text(data), EXTRACTOR, kinds(notice.title))
-
-
-def _found(title: str | None, *doc_types: str | None) -> tuple[str, ...]:
-    found = kinds(title or "")
-    for kind in (STATEMENT_KINDS.get(t or "") for t in doc_types):
-        found += (kind,) if kind and kind not in found else ()
-    return found
-
-
-def html_notices(db: Session, done: set[str]) -> Iterator[tuple[Notice, tuple[str, ...]]]:
-    q = (select(TdnetPdfDocument.disclosure_no, TdnetPdfDocument.code, TdnetPdfDocument.title,
-                TdnetPdfDocument.disclosed_date, TdnetPdfDocument.disclosed_time, Statement.type_of_document)
-         .outerjoin(Statement, Statement.disclosure_no == TdnetPdfDocument.disclosure_no)
-         .where(TdnetPdfDocument.status == "ok", TdnetPdfDocument.html_gz.is_not(None),
-                TdnetPdfDocument.disclosed_date.is_not(None))
-         .order_by(TdnetPdfDocument.disclosed_date, TdnetPdfDocument.disclosure_no))
-    for no, code, title, day, clock, doc_type in db.execute(q).all():
-        found = _found(title, doc_type)
-        if no in done or not found:
-            continue
-        at = datetime.fromisoformat(f"{day.isoformat()}T{clock or '00:00:00'}").replace(tzinfo=JST)
-        yield Notice(no, code, title or "", at, f"tdnet_pdf:{no}"), found
-
-
-def html_document(db: Session, notice: Notice, found: tuple[str, ...]) -> Document:
-    blob = db.scalar(select(TdnetPdfDocument.html_gz).where(TdnetPdfDocument.disclosure_no == notice.pdf_id))
-    return _document(notice, html_text(gzip.decompress(blob).decode("utf-8", "replace")), HTML_EXTRACTOR, found)
-
-
-def zip_notices(db: Session, done: set[str]) -> Iterator[tuple[Notice, tuple[str, ...]]]:
+def _zip_filing(no: str):
     F, D = XbrlFiling, XbrlDocument
-    q = (select(F.doc_id, F.code, F.title, F.submitted_at, F.doc_type, Statement.type_of_document)
-         .outerjoin(Statement, Statement.disclosure_no == F.disclosure_no)
-         .where(F.source == "tdnet",
-                exists().where(D.filing_id == F.id, D.part == SUMMARY),
-                ~exists().where(D.filing_id == F.id, D.part != SUMMARY))
-         .order_by(F.submitted_at, F.doc_id))
-    for doc_id, code, title, at, doc_type, jq_type in db.execute(q).all():
-        found = _found(title, doc_type, jq_type)
-        if disclosure_no(doc_id) in done or not found:
-            continue
-        yield Notice(doc_id, code, title or "", at.replace(tzinfo=JST), f"xbrl:{doc_id}"), found
+    return (select(F.id).where(F.source == "tdnet", F.disclosure_no == no,
+                               exists().where(D.filing_id == F.id, D.part == SUMMARY),
+                               ~exists().where(D.filing_id == F.id, D.part != SUMMARY))
+            .order_by(F.id.desc()).limit(1))
 
 
-def zip_document(db: Session, notice: Notice, found: tuple[str, ...]) -> Document:
-    docs = db.scalars(select(XbrlDocument).join(XbrlFiling, XbrlFiling.id == XbrlDocument.filing_id)
-                      .where(XbrlFiling.source == "tdnet", XbrlFiling.doc_id == notice.pdf_id,
-                             XbrlDocument.part == SUMMARY)
-                      .order_by(XbrlDocument.seq))
-    body = "\n".join(prose(load_html(d), whole_tables=True) for d in docs)
-    return _document(notice, body, ZIP_EXTRACTOR, found)
-
-
-def ingested(engine: Engine) -> set[str]:
-    return {disclosure_no(d) for extractor in (EXTRACTOR, HTML_EXTRACTOR, ZIP_EXTRACTOR)
-            for d in corpus.extracted(engine, Source.TIMELY, extractor)}
-
-
-@dataclass
-class Counts:
-    listed: int = 0
-    added: int = 0
-    done: int = 0
-    failed: int = 0
-
-    def line(self) -> str:
-        return f"listed={self.listed} added={self.added} done={self.done} failed={self.failed}"
-
-
-def disclosure_no(pdf_id: str) -> str:
-    return pdf_id[-DISCLOSURE_NO:]
+def _html(no: str, column=TdnetPdfDocument.html_gz):
+    P = TdnetPdfDocument
+    return select(column).where(P.disclosure_no == no, P.status == "ok", P.html_gz.is_not(None))
 
 
 def pdf_path(dest: Path, notice: Notice) -> Path:
-    return dest / notice.code[:4] / f"{disclosure_no(notice.pdf_id)}.pdf"
+    return dest / notice.code[:4] / f"{notice.no}.pdf"
 
 
 def _saved(path: Path) -> bytes | None:
@@ -201,10 +160,70 @@ def _save(path: Path, data: bytes) -> None:
     tmp.replace(path)
 
 
+def _document(notice: Notice, body: str, extractor: str) -> Document:
+    return Document(
+        Source.TIMELY, notice.no, notice.code, "+".join(notice.found), notice.published_at.astimezone(JST), extractor,
+        {SECTION: f"{notice.title}\n\n{body}".strip()},
+    )
+
+
+def _zip_document(db: Session, notice: Notice, dest: Path) -> Document | None:
+    filing = db.scalar(_zip_filing(notice.no))
+    if filing is None:
+        return None
+    docs = db.scalars(select(XbrlDocument).where(XbrlDocument.filing_id == filing, XbrlDocument.part == SUMMARY)
+                      .order_by(XbrlDocument.seq))
+    return _document(notice, "\n".join(prose(load_html(d), whole_tables=True) for d in docs), ZIP_EXTRACTOR)
+
+
+def _html_document(db: Session, notice: Notice, dest: Path) -> Document | None:
+    blob = db.scalar(_html(notice.no))
+    return None if blob is None else _document(notice, html_text(gzip.decompress(blob).decode("utf-8", "replace")),
+                                               HTML_EXTRACTOR)
+
+
+def _pdf_document(db: Session, notice: Notice, dest: Path) -> Document | None:
+    data = _saved(pdf_path(dest, notice))
+    return None if data is None else _document(notice, pdf_text(data), EXTRACTOR)
+
+
+HELD = {"zip": _zip_document, "html": _html_document, "pdf": _pdf_document}
+
+
+def held(db: Session, notice: Notice, dest: Path) -> str | None:
+    if db.scalar(_zip_filing(notice.no)) is not None:
+        return "zip"
+    if db.scalar(_html(notice.no, TdnetPdfDocument.disclosure_no)) is not None:
+        return "html"
+    return "pdf" if pdf_path(dest, notice).is_file() else None
+
+
+def ingested(engine: Engine) -> set[str]:
+    done = {d for extractor in (EXTRACTOR, HTML_EXTRACTOR, ZIP_EXTRACTOR)
+            for d in corpus.extracted(engine, Source.TIMELY, extractor)}
+    if odd := sorted(d for d in done if len(d) != DISCLOSURE_NO or not d.isdigit()):
+        raise RuntimeError(f"corpus.db の timely に 14 桁の開示番号でない doc_id が {len(odd)} 件ある（{odd[0]} など）。"
+                           f"{MIGRATE} を先に流す")
+    return done
+
+
+@dataclass
+class Counts:
+    listed: int = 0
+    added: int = 0
+    done: int = 0
+    failed: int = 0
+    missing: int = 0
+
+    def line(self) -> str:
+        return f"listed={self.listed} added={self.added} done={self.done} failed={self.failed}"
+
+
 def ingest(
     engine: Engine,
+    db: Session,
     notices: Iterable[Notice],
-    fetch: Callable[[str], bytes],
+    fetch: Callable[[Notice], bytes | None],
     dest: Path,
     *,
     sleep: float = 0.0,
@@ -214,27 +233,30 @@ def ingest(
     done = ingested(engine)
     for notice in notices:
         counts.listed += 1
-        if disclosure_no(notice.pdf_id) in done:
+        if notice.no in done:
             counts.done += 1
             continue
-        path = pdf_path(dest, notice)
+        fetched = False
         try:
-            data = _saved(path)
-            fetched = data is None
-            if fetched:
-                data = fetch(notice.url)
-                _save(path, data)
-            doc = document(notice, data)
+            doc = next((d for read in HELD.values() if (d := read(db, notice, dest)) is not None), None)
+            if doc is None:
+                data = fetch(notice)
+                if data is None:
+                    counts.missing += 1
+                    continue
+                _save(pdf_path(dest, notice), data)
+                fetched = True
+                doc = _document(notice, pdf_text(data), EXTRACTOR)
         except Stop:
             raise
         except Exception as exc:
             counts.failed += 1
-            log(f"fail {notice.code} {notice.pdf_id} {notice.title}: {exc}")
+            log(f"fail {notice.code} {notice.no} {notice.title}: {exc}")
             continue
         corpus.add(engine, doc)
-        done.add(disclosure_no(notice.pdf_id))
+        done.add(notice.no)
         counts.added += 1
-        log(f"added {notice.code} {notice.published_at:%Y-%m-%d %H:%M} {notice.pdf_id} {notice.title}")
+        log(f"added {notice.code} {notice.published_at:%Y-%m-%d %H:%M} {notice.no} {doc.extractor} {notice.title}")
         if sleep and fetched:
             time.sleep(sleep)
     return counts

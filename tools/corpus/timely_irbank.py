@@ -5,6 +5,7 @@ import argparse
 import sys
 import time
 from datetime import date, datetime
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,25 +13,29 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import httpx
+from sqlalchemy.orm import Session
 
 from app import config, corpus, irbank_api
 from app.corpus import JST, timely
-from app.db import SessionLocal
+from app.db import SessionLocal, run_sqlite_write
 from app.share_paths import share_path
+from app.xbrl import disclosures as tdnet_disclosures
 from jobs._r2common import fail_if_mount_down, jst_today
 from tools.briefing.irbank_ingest import code5, issuers
 
-DESCRIPTION = """TDnet が消した過去の適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正）を IRBANK の API から corpus.db に入れる（KAB-749）。
+DESCRIPTION = """TDnet が消した過去の適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正）を IRBANK の API から corpus.db に入れる（KAB-749・KAB-842）。
 
-毎日の分は jobs/corpus/timely.py（cron）が TDnet から取る。このツールは cron に入れない。
-銘柄ごとの開示一覧 GET /v1/securities/{4桁}/disclosures の TDnet の開示のうち、題名が app.corpus.timely.kinds に当たり、
-公表が --since 以降のものの PDF を GET /v1/disclosures/{14桁}/pdf で取る。鍵は環境変数 IRBANK_API_KEY。
-PDF は data/timely/<4桁>/<14桁>.pdf に残し、手元にあれば取りに行かない。
-入れ済み（extractions）の開示は取らないので、何度流しても同じ結果。
+毎日の分は jobs/corpus/timely.py（cron）が tdnet_disclosures から入れる。このツールは cron に入れない。
+銘柄ごとの開示一覧 GET /v1/securities/{4桁}/disclosures の、公表が --since 以降の TDnet の開示をすべて
+stock.db の tdnet_disclosures に入れ（origin=irbank）、そのあとその銘柄の表の開示のうち題名が app.corpus.timely.kinds に当たるものを入れる。
+本文は TDnet の ZIP の summary・tdnet_pdf_documents の HTML・data/timely/<4桁>/<14桁>.pdf の順に探し、
+どれも無いときだけ PDF を GET /v1/disclosures/{14桁}/pdf で取る。鍵は環境変数 IRBANK_API_KEY。
+入れ済み（extractions）の開示は取らないので、何度流しても同じ結果。種類を足したときも一覧を読み直さずに jobs/corpus/timely.py が入れる。
 1 日の上限を使い切ったら止める（終了コード 0）。続きは翌日、--from に最後の銘柄コードを渡す。
 
   python tools/corpus/timely_irbank.py --code 9828 --since 2025-01-01 --dry-run
   deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
+  deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --until-code 70440
 
 最後の 1 行: timely_irbank stopped=<done|limit|daily_limit> companies=… last=<code> listed=… added=… done=… failed=… remaining=<その日の残り>
 """
@@ -72,16 +77,15 @@ def disclosures(api: Api, code4: str, since: date, until: date) -> list[dict]:
         params = {**params, "cursor": body["next_cursor"]}
 
 
-def notices(rows: list[dict], code: str) -> list[timely.Notice]:
+def listed(rows: list[dict], code: str) -> list[tdnet_disclosures.Disclosure]:
     out = []
     for d in rows:
-        title = str(d.get("title") or "")
-        if d.get("source") != "tdnet" or not timely.kinds(title):
+        if d.get("source") != "tdnet":
             continue
         at = datetime.fromisoformat(str(d["disclosed_at"])).astimezone(JST)
-        doc_id = str(d["doc_id"])
-        out.append(timely.Notice(doc_id, code, title, at, irbank_api.pdf_url(doc_id)))
-    return sorted(out, key=lambda n: (n.published_at, n.pdf_id))
+        if found := tdnet_disclosures.disclosure(str(d.get("doc_id") or ""), code, at, d.get("title"), "irbank"):
+            out.append(found)
+    return out
 
 
 def pdf(api: Api, url: str) -> bytes:
@@ -98,11 +102,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--all", action="store_true", help="全銘柄（ETF・ファンドを除く）")
     ap.add_argument("--since", type=date.fromisoformat, required=True, help="この日（YYYY-MM-DD）以降に公表された開示だけ")
     ap.add_argument("--from", dest="start", default=None, help="この銘柄コードから（止まった続き）")
+    ap.add_argument("--until-code", default=None, help="この銘柄コードの手前で止める（含まない）")
     ap.add_argument("--limit", type=int, default=0, help="この実行で見る社数。0 で全部")
     ap.add_argument("--sleep", type=float, default=1.1, help="請求の間隔（秒）。API は 1 分 60 回まで。既定 1.1")
     ap.add_argument("--corpus", type=Path, default=None, help="既定は data/corpus/corpus.db")
     ap.add_argument("--dest", type=Path, default=None, help="PDF の置き場。既定は data/timely")
-    ap.add_argument("--dry-run", action="store_true", help="一覧だけ読む。PDF も corpus.db も読まない・書かない")
+    ap.add_argument("--dry-run", action="store_true", help="一覧だけ読む。stock.db・corpus.db に書かず、PDF も取らない")
     args = ap.parse_args(argv)
     if bool(args.code) == args.all:
         ap.error("--code か --all のどちらか一方を指定してください")
@@ -114,13 +119,19 @@ def main(argv: list[str] | None = None) -> int:
     codes = None if args.all else sorted({code5(c) for c in args.code})
     db = SessionLocal()
     try:
-        todo, notes = issuers(db, codes, rescan=True)
+        return _run(args, db, codes)
     finally:
         db.close()
+
+
+def _run(args: argparse.Namespace, db: Session, codes: list[str] | None) -> int:
+    todo, notes = issuers(db, codes, rescan=True)
     for note in notes:
         print(note, flush=True)
     if args.start:
         todo = [i for i in todo if i.code >= code5(args.start)]
+    if args.until_code:
+        todo = [i for i in todo if i.code < code5(args.until_code)]
     if args.limit:
         todo = todo[:args.limit]
     dest = args.dest or share_path("timely")
@@ -137,13 +148,17 @@ def main(argv: list[str] | None = None) -> int:
         try:
             for issuer in todo:
                 last = issuer.code
-                found = notices(disclosures(api, issuer.code4, args.since, until), issuer.code)
+                rows = listed(disclosures(api, issuer.code4, args.since, until), issuer.code)
                 if args.dry_run:
-                    for n in found:
-                        print(f"{n.code} {n.published_at:%Y-%m-%d %H:%M} {n.pdf_id} {'+'.join(timely.kinds(n.title))} {n.title}", flush=True)
-                    total.listed += len(found)
+                    for d in rows:
+                        if found := timely.kinds(d.title or ""):
+                            print(f"{d.code} {d.disclosed_at:%Y-%m-%d %H:%M} {d.disclosure_no} {'+'.join(found)} {d.title}", flush=True)
+                            total.listed += 1
                 else:
-                    got = timely.ingest(engine, found, lambda url: pdf(api, url), dest, log=lambda s: print(s, flush=True))
+                    run_sqlite_write(db, partial(tdnet_disclosures.store, db, rows))
+                    got = timely.ingest(engine, db, timely.notices(db, code=issuer.code, since=args.since),
+                                        lambda n: pdf(api, irbank_api.pdf_url(n.no)), dest,
+                                        log=lambda s: print(s, flush=True))
                     for key in ("listed", "added", "done", "failed"):
                         setattr(total, key, getattr(total, key) + getattr(got, key))
                 companies += 1
