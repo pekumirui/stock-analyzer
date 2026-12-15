@@ -170,7 +170,7 @@ def summaries(con: sqlite3.Connection, code: str, as_of: datetime) -> list[dict]
 
 def announcement(con: sqlite3.Connection, code: str, period_type: str, period_end: date) -> sqlite3.Row | None:
     return con.execute(
-        "SELECT id AS filing_id, source, doc_id, submitted_at, is_amendment, title FROM xbrl_filings "
+        "SELECT id AS filing_id, source, doc_id, disclosure_no, submitted_at, is_amendment, title FROM xbrl_filings "
         f"WHERE code = ? AND period_type = ? AND fiscal_year_end = ? AND doc_type IN {REPORT_DOC_TYPES} "
         f"AND source IN {TANSHIN_SOURCES} AND is_amendment = 0 ORDER BY submitted_at, id LIMIT 1",
         (code, period_type, period_end.isoformat()),
@@ -381,8 +381,8 @@ def seasonal_scale(con: sqlite3.Connection, target: Target, cum: list[dict], sum
     return {"values": values, "pairs": {key: len(found) for key, found in diffs.items()}, "excluded": excluded}
 
 
-def _announced_eps(con: sqlite3.Connection, doc_id: str) -> float | None:
-    row = con.execute("SELECT eps FROM statements WHERE disclosure_no = ?", (doc_id[-14:],)).fetchone()
+def _announced_eps(con: sqlite3.Connection, disclosure_no: str) -> float | None:
+    row = con.execute("SELECT eps FROM statements WHERE disclosure_no = ?", (disclosure_no,)).fetchone()
     return _num(row["eps"]) if row else None
 
 
@@ -391,7 +391,7 @@ def answer(con: sqlite3.Connection, target: Target, cum: list[dict], sums: list[
     if ann is None:
         return None
     start, consolidated, values = _filing_cumulative(con, ann["filing_id"], target.period_end)
-    if "eps_basic" not in values and (eps := _announced_eps(con, ann["doc_id"])) is not None:
+    if "eps_basic" not in values and (eps := _announced_eps(con, ann["disclosure_no"])) is not None:
         values["eps_basic"] = eps
     first = target.period_type == "Q1"
     prev = None if first or not start else _previous(cum, start, target.period_end.isoformat(), sums)

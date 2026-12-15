@@ -9,7 +9,7 @@ from app.db import SessionLocal, engine, ensure_indexes
 from app.market.analytics import attach_standards
 from app.models import XbrlFiling
 
-COVER = "idx_xbrl_filings_standard_cover"
+COVER = "idx_xbrl_filings_standard_disclosure_cover"
 
 
 def _seed() -> list[SimpleNamespace]:

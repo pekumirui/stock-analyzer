@@ -69,7 +69,7 @@ def _fact(code, kind, target, start, end, value, side="point"):
 
 
 def _xbrl_row(no: str) -> dict:
-    filing = SimpleNamespace(doc_id="0812" + no, code=CODE, doc_type="quarterly", period_type="Q2",
+    filing = SimpleNamespace(doc_id="0812" + no, disclosure_no=no, code=CODE, doc_type="quarterly", period_type="Q2",
                              fiscal_year_end=H1_END, submitted_at=datetime(2026, 11, 5, 13, 55),
                              title="決算短信〔IFRS〕（連結）", accounting_standard="IFRS")
     facts = [

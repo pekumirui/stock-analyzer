@@ -131,7 +131,7 @@ PDF しかない 1Q・3Q（2024-06〜2026-07 の開示）の事業別を埋め�
 
 #### 短信 XBRL から `statements` 行を作る規則（KAB-383）
 
-J-Quants の取込は 19:30 の 1 回だけ。毎時入る短信 XBRL から、開示番号（`doc_id` の末尾 14 桁＝`disclosure_no`）で先に `statements` 行を作る。作り方は `app/xbrl/statements.py`。届く順によらず同じ行になることは `tests/xbrl/test_statement_source_order.py` が確かめる。
+J-Quants の取込は 19:30 の 1 回だけ。毎時入る短信 XBRL から、開示番号（`xbrl_filings.disclosure_no`。書くときに `doc_id` の末尾 14 桁を入れる）で先に `statements` 行を作る。作り方は `app/xbrl/statements.py`。届く順によらず同じ行になることは `tests/xbrl/test_statement_source_order.py` が確かめる。
 
 - 数値は XBRL を優先し、XBRL に無い列だけ J-Quants の値を残す。期と書類の列は、J-Quants が届けば J-Quants の値にする（KAB-651）。
 - 株式分割に伴う配当予想の修正は、年間の修正後が「－」で期末だけ残る。予想の取り下げではない（KAB-551）。

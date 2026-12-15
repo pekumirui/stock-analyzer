@@ -182,20 +182,20 @@ def parse_manifest_row(
         print(f"failed doc_id={doc_id} code={code5} err={exc}", flush=True)
         return "error"
     if filing.parse_status == "parsed":
-        _retire_pdf_filing(db, doc_id)
+        _retire_pdf_filing(db, filing.disclosure_no)
         return "parsed"
     if filing.parse_status == "skipped":
         return "skipped"
     return "error"
 
 
-def _retire_pdf_filing(db: Session, doc_id: str) -> None:
+def _retire_pdf_filing(db: Session, disclosure_no: str) -> None:
     from app.xbrl.pdf import sync_pdf_filing
 
     try:
-        sync_pdf_filing(db, str(doc_id)[-14:])
+        sync_pdf_filing(db, disclosure_no)
     except Exception as exc:
-        print(f"pdf retire failed doc_id={doc_id} err={exc}", flush=True)
+        print(f"pdf retire failed disclosure_no={disclosure_no} err={exc}", flush=True)
 
 
 def _store_documents_logged(db: Session, filing: XbrlFiling, zip_path: Path) -> None:

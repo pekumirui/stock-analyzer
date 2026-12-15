@@ -166,7 +166,7 @@ def row_code(seq: list[Doc]) -> dict[str, float | None]:
 
 
 def gross_code(seq: list[Doc], i: int) -> float | None:
-    cands = [SimpleNamespace(source=SOURCE[d.src], doc_id=f"S{_no(j)}", value=NUMBER[d.val],
+    cands = [SimpleNamespace(source=SOURCE[d.src], disclosure_no=_no(j), value=NUMBER[d.val],
                              submitted_at=datetime.combine(_day(d.slot), time(15)) + timedelta(minutes=j))
              for j, d in enumerate(seq) if "a" in d.has]
     picked = _pick(cands, SimpleNamespace(disclosure_no=_no(i), disclosed_date=_day(seq[i].slot)))

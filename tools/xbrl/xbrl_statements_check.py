@@ -59,7 +59,7 @@ def same(key: str, a, b) -> bool:
 def load(conn: sqlite3.Connection, since: date):
     kinds = [*FINANCIAL_DOC_TYPES, *REVISION_DOC_TYPES]
     filings = [SimpleNamespace(**dict(r)) for r in conn.execute(
-        f"SELECT id, code, doc_id, doc_type, period_type, fiscal_year_end, submitted_at, title, accounting_standard "
+        f"SELECT id, code, doc_id, disclosure_no, doc_type, period_type, fiscal_year_end, submitted_at, title, accounting_standard "
         f"FROM xbrl_filings WHERE source='tdnet' AND parse_status='parsed' AND submitted_at >= ? "
         f"AND doc_type IN ({','.join('?' * len(kinds))})", [since.isoformat(), *kinds])]
     for f in filings:

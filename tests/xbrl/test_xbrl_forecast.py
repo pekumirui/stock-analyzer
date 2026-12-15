@@ -721,6 +721,7 @@ def _vs_schema(conn: sqlite3.Connection) -> None:
             code TEXT,
             submitted_at TEXT,
             doc_id TEXT,
+            disclosure_no TEXT,
             doc_type TEXT,
             parse_status TEXT
         );
@@ -790,6 +791,7 @@ def test_vs_statements_fixture(tmp: Path) -> None:
             code TEXT,
             submitted_at TEXT,
             doc_id TEXT,
+            disclosure_no TEXT,
             doc_type TEXT,
             parse_status TEXT
         );
@@ -970,11 +972,11 @@ def test_vs_statements_same_day_joins_doc_id(tmp: Path) -> None:
     try:
         _vs_schema(conn)
         conn.executemany(
-            "INSERT INTO xbrl_filings (id, code, submitted_at, doc_id, doc_type, parse_status) "
-            "VALUES (?,?,?,?,?,?)",
+            "INSERT INTO xbrl_filings (id, code, submitted_at, doc_id, disclosure_no, doc_type, parse_status) "
+            "VALUES (?,?,?,?,?,?,?)",
             [
-                (1, "72560", "2026-08-14 15:00:00", "081220260812517841", "quarterly", "parsed"),
-                (2, "72560", "2026-08-14 15:10:00", "081220260812518224", "quarterly", "parsed"),
+                (1, "72560", "2026-08-14 15:00:00", "081220260812517841", "20260812517841", "quarterly", "parsed"),
+                (2, "72560", "2026-08-14 15:10:00", "081220260812518224", "20260812518224", "quarterly", "parsed"),
             ],
         )
         conn.executemany(
@@ -1021,8 +1023,8 @@ def test_vs_statements_fnc_noncons(tmp: Path) -> None:
     try:
         _vs_schema(conn)
         conn.execute(
-            "INSERT INTO xbrl_filings (id, code, submitted_at, doc_id, doc_type, parse_status) "
-            "VALUES (1,'66770','2026-08-10 15:00:00','091220260810516616','other','parsed')"
+            "INSERT INTO xbrl_filings (id, code, submitted_at, doc_id, disclosure_no, doc_type, parse_status) "
+            "VALUES (1,'66770','2026-08-10 15:00:00','091220260810516616','20260810516616','other','parsed')"
         )
         conn.executemany(
             "INSERT INTO xbrl_financials (code, filing_id, std_item_id, is_consolidated, period_type, "

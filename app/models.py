@@ -460,6 +460,12 @@ class DataVersion(Base):
     version = Column(Integer, nullable=False, default=0, server_default="0")
 
 
+def _tdnet_disclosure_no(context) -> str | None:
+    row = context.get_current_parameters()
+    doc_id = row["doc_id"]
+    return {"tdnet": doc_id[-14:], "tdnet_pdf": doc_id}.get(row["source"])
+
+
 class XbrlFiling(Base):
     __tablename__ = "xbrl_filings"
     id = Column(Integer, primary_key=True)
@@ -469,6 +475,10 @@ class XbrlFiling(Base):
     doc_id = Column(
         String(64), nullable=False,
         comment="tdnet は TDnet xbrl_id（ZIP 名）、edinet は EDINET の docID、tdnet_pdf は開示番号 14 桁",
+    )
+    disclosure_no = Column(
+        String(14), index=True, default=_tdnet_disclosure_no, info={"ref": "statements.disclosure_no"},
+        comment="TDnet の開示番号 14 桁。tdnet は doc_id の末尾 14 桁、tdnet_pdf は doc_id。edinet は NULL",
     )
     doc_type = Column(
         _one_of("annual", "quarterly", "semiannual", "forecast_revision", "dividend_revision", "other", length=32),
@@ -498,12 +508,12 @@ class XbrlFiling(Base):
         Index("idx_xbrl_filings_code_submitted", "code", "submitted_at"),
         Index("idx_xbrl_filings_parse_status", "parse_status"),
         Index(
-            "idx_xbrl_filings_id_cover",
-            "id", "parse_status", "source", "doc_id", "submitted_at",
+            "idx_xbrl_filings_id_disclosure_cover",
+            "id", "parse_status", "source", "disclosure_no", "submitted_at",
         ),
         Index(
-            "idx_xbrl_filings_standard_cover",
-            "code", "parse_status", "fiscal_year_end", "accounting_standard", "doc_id", "submitted_at",
+            "idx_xbrl_filings_standard_disclosure_cover",
+            "code", "parse_status", "fiscal_year_end", "accounting_standard", "disclosure_no", "submitted_at",
         ),
         {"comment": "開示 1 件（1 ZIP = 1 filing）"},
     )

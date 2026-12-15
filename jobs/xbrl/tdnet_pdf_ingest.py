@@ -77,13 +77,13 @@ def targets(db: Session, codes: list[str] | None, *, retry_failed: bool = False)
     ))
     rows = q.order_by(Statement.disclosed_date.desc(), Statement.disclosure_no.desc()).all()
     xq = (
-        db.query(XbrlFiling.doc_id)
+        db.query(XbrlFiling.disclosure_no)
         .filter(XbrlFiling.source == "tdnet")
         .filter(exists().where(XbrlDocument.filing_id == XbrlFiling.id))
     )
     if codes is not None:
         xq = xq.filter(XbrlFiling.code.in_(codes))
-    have_html = {doc_id[-14:] for (doc_id,) in xq}
+    have_html = {no for (no,) in xq}
     seen: set[str] = set()
     out = []
     for r in rows:

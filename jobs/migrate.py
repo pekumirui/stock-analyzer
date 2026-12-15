@@ -18,6 +18,7 @@ from app.db import (
     migrate_xbrl_elements_is_custom,
     migrate_xbrl_financials_source_layer,
     migrate_xbrl_financials_unique,
+    migrate_xbrl_filings_disclosure_no,
     missing_columns,
 )
 from app.monthly.maintenance import run_deploy_maintenance
@@ -33,6 +34,9 @@ def migrate_once() -> None:
     if migrate_fin_models_series():
         print("fin_models に model_key を足し、UNIQUE を (code, model_key, revision) に付け替えた（KAB-830）。")
     migrate_columns()
+    n_no = migrate_xbrl_filings_disclosure_no()
+    if n_no:
+        print(f"xbrl_filings.disclosure_no を {n_no} 行、doc_id から埋めた（KAB-839）。")
     if migrate_xbrl_financials_unique():
         print("xbrl_financials の UNIQUE を value_kind/range_side/target_period 込みに付け替えた。")
     n_layer = migrate_xbrl_financials_source_layer()

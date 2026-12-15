@@ -32,7 +32,7 @@ def _range(code, target, start, end, lower, upper, consolidated=1):
 
 
 def _filing(no: str, doc_type: str, period: str, at: datetime):
-    return SimpleNamespace(doc_id="0812" + no, code=CODE, doc_type=doc_type, period_type=period,
+    return SimpleNamespace(doc_id="0812" + no, disclosure_no=no, code=CODE, doc_type=doc_type, period_type=period,
                            fiscal_year_end=FY_END, submitted_at=at,
                            title="決算短信〔日本基準〕（連結）", accounting_standard="JPGAAP")
 

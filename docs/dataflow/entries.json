@@ -412,6 +412,7 @@
     "monthly_values": "W",
     "stocks": "R",
     "xbrl_elements": "W",
+    "xbrl_filings": "W",
     "xbrl_financials": "W"
    },
    "calls": []

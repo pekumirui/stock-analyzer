@@ -123,7 +123,7 @@ with SessionLocal() as db:
 ZIP の無い 2021-08〜2026-08 の短信は、`tdnet_pdf_documents` の HTML（PDF の字を座標つきで置いたもの）から文章を作る（KAB-722、`app/corpus/tanshin_pdf.py`）。
 
 - 前年の PDF と今年の ZIP を同じ SQL で比べるため、`source` は `tdnet`、章は ZIP と同じ関数で分けてそろえ、`extractor` だけを分ける
-- `doc_id` も `xbrl_filings.doc_id`。PDF は 14 桁の開示番号、ZIP は頭に 4 字付いた 18 桁なので、`xbrl_filings` とは `doc_id` だけで結べ、期が引ける。同じ開示の ZIP と PDF は末尾 14 桁で結ぶ
+- `doc_id` も `xbrl_filings.doc_id`。PDF は 14 桁の開示番号、ZIP は頭に 4 字付いた 18 桁なので、`xbrl_filings` とは `doc_id` だけで結べ、期が引ける。同じ開示の ZIP と PDF は `xbrl_filings.disclosure_no` で結ぶ
 - 対象は本決算と四半期だけ。業績予想・配当予想の修正には添付資料が無く、ZIP 側も章を作らない
 - 同じ開示に ZIP の添付資料（`xbrl_documents` の `part='qualitative'`）がある書類は入れない。同じ書類が 2 つの版で並ばないように
 - 添付資料は目次の見出し（「添付資料の目次」「〔目次〕」など）から始まるとみなす。見出しが無ければ点線の目次の最初の行から。どちらも無い書類（訂正の通知・画像だけの PDF・字が化けた PDF）は章を作らず、`extractions` に 0 章で残す

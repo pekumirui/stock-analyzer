@@ -45,6 +45,7 @@ erDiagram
   xbrl_filings {
     Integer id PK
     String code FK
+    String disclosure_no FK
   }
   xbrl_financials {
     Integer id PK
@@ -114,6 +115,7 @@ erDiagram
   xbrl_std_items {
     Integer id PK
   }
+  statements |o..o{ xbrl_filings : disclosure_no
   statements ||..o{ tdnet_pdf_documents : disclosure_no
   stocks ||..o{ tdnet_pdf_documents : code
   stocks ||..o{ xbrl_filings : code
@@ -313,6 +315,7 @@ XBRL の要素。名前空間 × 名前で 1 行
 | `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  | edinet は書類一覧の code。上場廃止で stocks に無いこともある |
 | `source` | VARCHAR(16) |  |  | `tdnet` / `edinet` / `tdnet_pdf` | `'tdnet'` |  |
 | `doc_id` | VARCHAR(64) |  |  |  |  | tdnet は TDnet xbrl_id（ZIP 名）、edinet は EDINET の docID、tdnet_pdf は開示番号 14 桁 |
+| `disclosure_no` | VARCHAR(14) | 可 | → `statements.disclosure_no`（制約なし） |  | （関数） | TDnet の開示番号 14 桁。tdnet は doc_id の末尾 14 桁、tdnet_pdf は doc_id。edinet は NULL |
 | `doc_type` | VARCHAR(32) |  |  | `annual` / `quarterly` / `semiannual` / `forecast_revision` / `dividend_revision` / `other` | `'other'` |  |
 | `period_type` | VARCHAR(8) | 可 |  | `FY` / `Q1` / `Q2` / `Q3` |  |  |
 | `fiscal_year_end` | DATE | 可 |  |  |  |  |
@@ -333,10 +336,11 @@ XBRL の要素。名前空間 × 名前で 1 行
 |---|---|---|
 | `uq_xbrl_filings_source_doc` | source, doc_id | 一意 |
 | `idx_xbrl_filings_code_submitted` | code, submitted_at |  |
-| `idx_xbrl_filings_id_cover` | id, parse_status, source, doc_id, submitted_at |  |
+| `idx_xbrl_filings_id_disclosure_cover` | id, parse_status, source, disclosure_no, submitted_at |  |
 | `idx_xbrl_filings_parse_status` | parse_status |  |
-| `idx_xbrl_filings_standard_cover` | code, parse_status, fiscal_year_end, accounting_standard, doc_id, submitted_at |  |
+| `idx_xbrl_filings_standard_disclosure_cover` | code, parse_status, fiscal_year_end, accounting_standard, disclosure_no, submitted_at |  |
 | `ix_xbrl_filings_code` | code |  |
+| `ix_xbrl_filings_disclosure_no` | disclosure_no |  |
 
 ### xbrl_financials
 

@@ -29,10 +29,10 @@ Finding の cfg が通るようになったら、その不具合が直った。�
 
 | 模型 | コード | 1 つの段とみなす根拠 |
 |---|---|---|
-| `zip` | `xbrl_filings`（`source="tdnet"`）の `parse_status`。行なしは `"none"` | |
+| `zip` | `xbrl_filings`（`source="tdnet"`）の `parse_status`。開示とは `disclosure_no` で結ぶ。行なしは `"none"` | |
 | `pdf` | `xbrl_filings`（`source="tdnet_pdf"`、`doc_id` = 開示番号）の行があるか | |
 | `ParseManifestRow` | `app/xbrl/jobs.py` `parse_manifest_row` → `app/xbrl/store.py` `parse_zip_into_filing`（`parsed` / `failed` を commit）。`failed` は `mark_failed` | ZIP の結果は 1 回の commit |
-| `RetirePdfFiling` | `parse_manifest_row` の `_retire_pdf_filing` → `sync_pdf_filing`。`_zip_parsed` をその場で読むので古くならない | `_sync` は commit 1 回。SQLite が書き込みを直列にする |
+| `RetirePdfFiling` | `parse_manifest_row` の `_retire_pdf_filing(filing.disclosure_no)` → `sync_pdf_filing`。`_zip_parsed` をその場で読むので古くならない | `_sync` は commit 1 回。SQLite が書き込みを直列にする |
 | `RetirePdfFilingRaises` | `_retire_pdf_filing` の `except Exception`（`database is locked` など）。ログだけ出して先へ進む | |
 | `SyncPdfFilingsReadsZipSet` | `app/xbrl/pdf/__init__.py` `sync_pdf_filings` の `zip_set` を作る行。取込の最初に 1 回だけ読む | |
 | `SyncPdfFilingsSyncs` | `sync_pdf_filings` → `_sync_counted` → `_sync(db, number, number in zip_set, ...)`。`_plan` は `zip_parsed` が真なら `_Absent("zip")` で消し、偽なら作る | `_sync` は commit 1 回。locked のやり直しも同じ `zip_set` を使うので同じ段 |
@@ -68,5 +68,5 @@ Finding の cfg が通るようになったら、その不具合が直った。�
 
 ## 同期
 
-- 最後に模型とコードの一致を確かめたコミット: `6208083b`
-- `git log 6208083b..HEAD -- app/xbrl/jobs.py app/xbrl/pdf/__init__.py app/xbrl/store.py tools/tdnet_pdf/financials.py` に何か出たら、対応表の関数（と `delete_filing`）が変わったかを見て、模型を見直してから同期コミットを進める
+- 最後に模型とコードの一致を確かめたコミット: `d65ac42e`（KAB-839 で開示番号を `xbrl_filings.disclosure_no` から読むようにした。commit の区切り・例外・再読込は変えていない）
+- `git log d65ac42e..HEAD -- app/xbrl/jobs.py app/xbrl/pdf/__init__.py app/xbrl/store.py tools/tdnet_pdf/financials.py` に何か出たら、対応表の関数（と `delete_filing`）が変わったかを見て、模型を見直してから同期コミットを進める

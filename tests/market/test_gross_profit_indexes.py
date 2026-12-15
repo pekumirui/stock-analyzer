@@ -9,13 +9,13 @@ from app.models import XbrlFiling, XbrlFinancial, XbrlStdItem
 from app.xbrl.gross_profit import gross_profit_query
 
 COVER = "idx_xbrl_financials_gp_cover"
-FILINGS_COVER = "idx_xbrl_filings_id_cover"
+FILINGS_COVER = "idx_xbrl_filings_id_disclosure_cover"
 OLD_LOOKUP = "idx_xbrl_financials_lookup"
 COVER_COLS = [
     "code", "std_item_id", "value_kind", "is_consolidated",
     "period_start", "period_end", "value", "filing_id",
 ]
-FILINGS_COVER_COLS = ["id", "parse_status", "source", "doc_id", "submitted_at"]
+FILINGS_COVER_COLS = ["id", "parse_status", "source", "disclosure_no", "submitted_at"]
 
 
 def _codes() -> list[str]:
