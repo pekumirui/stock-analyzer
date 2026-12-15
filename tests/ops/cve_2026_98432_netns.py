@@ -167,6 +167,31 @@ def _tables() -> list[str]:
     return sorted(names)
 
 
+def _drop_rules() -> int:
+    raw = subprocess.check_output(["nft", "-j", "list", "ruleset"], text=True)
+    count = 0
+    for item in json.loads(raw).get("nftables", []):
+        rule = item.get("rule") or {}
+        if rule.get("table") != "cve_2026_98432":
+            continue
+        if any("drop" in expr for expr in rule.get("expr") or []):
+            count += 1
+    return count
+
+
+def _stack_old_rules(copies: int) -> None:
+    subprocess.check_call(["nft", "add", "table", "inet", "cve_2026_98432"])
+    subprocess.check_call([
+        "nft", "add", "chain", "inet", "cve_2026_98432", "input",
+        "{ type filter hook input priority -310; policy accept; }",
+    ])
+    for _ in range(copies):
+        subprocess.check_call([
+            "nft", "add", "rule", "inet", "cve_2026_98432", "input",
+            "ip", "protocol", "tcp", "ip", "hdrlength", ">", "5", "counter", "drop",
+        ])
+
+
 def _apply(app: Path) -> subprocess.CompletedProcess[str]:
     script = (
         "set -euo pipefail\n"
@@ -236,6 +261,8 @@ def probe() -> dict[str, object]:
         thread.start()
     time.sleep(0.05)
     try:
+        _stack_old_rules(3)
+        rules_stacked = _drop_rules()
         first = _apply(ROOT)
         second = _apply(ROOT)
         if first.returncode != 0 or second.returncode != 0:
@@ -257,6 +284,13 @@ def probe() -> dict[str, object]:
         after_options = _counter()
         plain_again = {str(port): _connect(port) for port in _ports()}
         tables = _tables()
+        rules_after_apply = _drop_rules()
+        for _ in range(3):
+            subprocess.check_call(
+                [os.environ["CVE_SYSTEMCTL"], "reload", "cve-2026-98432.service"]
+            )
+        rules_after_reload = _drop_rules()
+        options_after_reload = _connect(80, options=True)
         systemctl_after = (work / "systemctl.log").read_text(encoding="utf-8").splitlines()
         (work / "systemctl.log").write_text("", encoding="utf-8")
 
@@ -278,6 +312,7 @@ def probe() -> dict[str, object]:
         if start_proc.returncode != 0:
             return {"error": f"unit start failed rc={start_proc.returncode}"}
         tables_after_start = _tables()
+        rules_after_start = _drop_rules()
         options_after_start = _connect(80, options=True)
         plain_after_start = _connect(80)
 
@@ -290,6 +325,7 @@ def probe() -> dict[str, object]:
         if boot.returncode != 0:
             return {"error": f"boot start failed rc={boot.returncode}"}
         tables_after_reboot = _tables()
+        rules_after_reboot = _drop_rules()
         options_after_reboot = _connect(80, options=True)
         plain_after_reboot = _connect(80)
 
@@ -310,6 +346,13 @@ def probe() -> dict[str, object]:
             "counter_after_v6": after_v6,
             "counter_after_options": after_options,
             "tables": tables,
+            "rules_stacked": rules_stacked,
+            "rules_after_apply": rules_after_apply,
+            "rules_after_reload": rules_after_reload,
+            "options_after_reload": options_after_reload,
+            "rules_after_start": rules_after_start,
+            "rules_after_reboot": rules_after_reboot,
+            "rules_after_bad": _drop_rules(),
             "systemctl_after_apply": systemctl_after,
             "distro_flushes": "flush ruleset" in distro,
             "ufw": (work / "ufw.log").read_text(encoding="utf-8"),

@@ -288,6 +288,19 @@ def test_loaded_rules_keep_service_ports_and_foreign_tables() -> None:
     for port in ports:
         if report["options"][port] == "ok":
             _fail(f"IP-option TCP to {port} was accepted")
+    if report["rules_stacked"] != 3:
+        _fail(f"probe did not stack the old duplicate rules: {report['rules_stacked']}")
+    for phase in (
+        "rules_after_apply",
+        "rules_after_reload",
+        "rules_after_start",
+        "rules_after_reboot",
+        "rules_after_bad",
+    ):
+        if report[phase] != 1:
+            _fail(f"{phase}: expected exactly one drop rule, got {report[phase]}")
+    if report["options_after_reload"] == "ok":
+        _fail("repeated reloads cleared the drop")
     tables = set(report["tables"])
     if "ufw_sentinel" not in tables:
         _fail(f"pre-existing table disappeared: {tables}")

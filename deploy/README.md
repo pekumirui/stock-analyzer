@@ -71,7 +71,7 @@ if sudo grep -q 'libpcre2.*deleted' /proc/"$(pgrep -o nginx)"/maps; then
 fi
 ```
 
-SSH、[https://kabukpi.com/](https://kabukpi.com/) 、[https://kabukpi.com/mcp](https://kabukpi.com/mcp) がつながること。`ufw status` は 22/80/443 のまま。`apt` は 2.8.4ubuntu0.1 以上。nginx の maps に `libpcre2` の `(deleted)` が無いこと。
+`input` チェーンの drop は 1 行だけ。ルールファイルはテーブルを宣言・削除・作り直しの順に書いてあり、`nft -f` が 1 つのトランザクションで入れ替えるので、何度流しても増えず、入れ替えの途中で防御は外れない。SSH、[https://kabukpi.com/](https://kabukpi.com/) 、[https://kabukpi.com/mcp](https://kabukpi.com/mcp) がつながること。`ufw status` は 22/80/443 のまま。`apt` は 2.8.4ubuntu0.1 以上。nginx の maps に `libpcre2` の `(deleted)` が無いこと。
 
 戻し方（このテーブルだけ外す。ufw は触らない）:
 
