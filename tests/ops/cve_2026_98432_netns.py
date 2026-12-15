@@ -285,14 +285,14 @@ def probe() -> dict[str, object]:
         plain_again = {str(port): _connect(port) for port in _ports()}
         tables = _tables()
         rules_after_apply = _drop_rules()
+        systemctl_after = (work / "systemctl.log").read_text(encoding="utf-8").splitlines()
+        (work / "systemctl.log").write_text("", encoding="utf-8")
         for _ in range(3):
             subprocess.check_call(
                 [os.environ["CVE_SYSTEMCTL"], "reload", "cve-2026-98432.service"]
             )
         rules_after_reload = _drop_rules()
         options_after_reload = _connect(80, options=True)
-        systemctl_after = (work / "systemctl.log").read_text(encoding="utf-8").splitlines()
-        (work / "systemctl.log").write_text("", encoding="utf-8")
 
         stop_proc = subprocess.run(
             [os.environ["CVE_SYSTEMCTL"], "stop", "cve-2026-98432.service"],
