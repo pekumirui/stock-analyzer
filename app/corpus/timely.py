@@ -35,6 +35,7 @@ KINDS: dict[str, tuple[str, ...]] = {
     "borrowing": ("借入",),
     "extraordinary": ("特別損失", "特別利益", "減損損失"),
     "asset_sale": ("固定資産の譲渡",),
+    "order": ("受注",),
 }
 REVISIONS: dict[str, tuple[str, ...]] = {
     "forecast_revision": ("業績予想", "EarnForecastRevision"),
@@ -50,7 +51,10 @@ STATEMENT_KINDS = {
     "dividend_revision": "dividend_revision",
 }
 OWN_SHARES = "自己株式"
-NOT_M_AND_A = ("株式報酬", "買収への対応", "買収防衛")
+NOT_KINDS: dict[str, tuple[str, ...]] = {
+    "m_and_a": ("株式報酬", "買収への対応", "買収防衛"),
+    "order": ("受注速報", "受注状況", "受注損失"),
+}
 
 
 class Stop(Exception):
@@ -70,7 +74,7 @@ def kinds(title: str) -> tuple[str, ...]:
     text = unicodedata.normalize("NFKC", title).replace(OWN_SHARES, "")
     found = tuple(
         kind for kind, words in KINDS.items()
-        if any(w in text for w in words) and not (kind == "m_and_a" and any(w in text for w in NOT_M_AND_A))
+        if any(w in text for w in words) and not any(w in text for w in NOT_KINDS.get(kind, ()))
     )
     revised = any(w in text for w in REVISED)
     return found + tuple(kind for kind, words in REVISIONS.items() if revised and any(w in text for w in words))
