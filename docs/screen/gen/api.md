@@ -278,7 +278,7 @@
 | `name` | string | ○ |  |
 | `market` | string | ○ |  |
 | `sector33` | string | ○ |  |
-| `filings` | [StockFilingXbrl](#stockfilingxbrl) / [StockFilingPdf](#stockfilingpdf) の配列 |  |  |
+| `filings` | [StockFiling](#stockfiling) の配列 |  |  |
 
 ### GET /api/stock/{code}/financials
 
@@ -1978,52 +1978,32 @@
 | `submitted_at` | string | ○ |  |
 | `sections` | [FacilitySection](#facilitysection) の配列 |  |  |
 
+### StockFiling
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `source` | `tdnet` / `edinet` / `monthly` |  |  |
+| `disclosure_no` | string | ○ |  |
+| `doc_id` | string | ○ |  |
+| `submitted_at` | string |  |  |
+| `title` | string | ○ |  |
+| `category` | `earnings` / `revision` / `briefing` / `monthly` / `edinet` / `timely` / `other` |  |  |
+| `label` | string |  |  |
+| `is_amendment` | boolean |  |  |
+| `attribution` | string | ○ |  |
+| `documents` | [StockFilingDocument](#stockfilingdocument) の配列 |  |  |
+| `link` | string | ○ |  |
+
 ### StockFilingDocument
 
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `seq` | integer |  |  |
-| `part` | `summary` / `qualitative` / `attachment` |  |  |
-| `file_name` | string |  |  |
+| `part` | `summary` / `qualitative` / `attachment` / `pdf` |  |  |
 | `url` | string |  |  |
-
-### StockFilingPdf
-
-| キー | 型 | null | 省略 |
-|---|---|---|---|
-| `id` | null | ○ |  |
-| `source` | `pdf` |  |  |
-| `disclosure_no` | string |  |  |
-| `submitted_at` | string | ○ |  |
-| `title` | string | ○ |  |
-| `doc_type` | `other` / `quarterly` / `annual` |  |  |
-| `period_type` | null | ○ |  |
-| `is_amendment` | boolean |  |  |
-| `attribution` | `IR BANK（TDnet）` |  |  |
-| `documents` | [StockFilingPdfDocument](#stockfilingpdfdocument) の配列 |  |  |
-
-### StockFilingPdfDocument
-
-| キー | 型 | null | 省略 |
-|---|---|---|---|
-| `seq` | `0` |  |  |
-| `part` | `pdf` |  |  |
+| `file_name` | string | ○ |  |
 | `pages` | integer | ○ |  |
-| `url` | string |  |  |
-
-### StockFilingXbrl
-
-| キー | 型 | null | 省略 |
-|---|---|---|---|
-| `id` | integer |  |  |
-| `doc_id` | string |  |  |
-| `source` | `xbrl` |  |  |
-| `submitted_at` | string | ○ |  |
-| `title` | string | ○ |  |
-| `doc_type` | `annual` / `quarterly` / `semiannual` / `forecast_revision` / `dividend_revision` / `other` |  |  |
-| `period_type` | `FY` / `Q1` / `Q2` / `Q3` | ○ |  |
-| `is_amendment` | boolean |  |  |
-| `documents` | [StockFilingDocument](#stockfilingdocument) の配列 |  |  |
 
 ### StockFilings
 
@@ -2033,7 +2013,7 @@
 | `name` | string | ○ |  |
 | `market` | string | ○ |  |
 | `sector33` | string | ○ |  |
-| `filings` | [StockFilingXbrl](#stockfilingxbrl) / [StockFilingPdf](#stockfilingpdf) の配列 |  |  |
+| `filings` | [StockFiling](#stockfiling) の配列 |  |  |
 
 ### StockFinancialCell
 

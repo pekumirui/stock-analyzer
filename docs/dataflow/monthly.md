@@ -208,7 +208,7 @@ flowchart LR
 ### monthly_publications
 
 - 書き込み: `jobs/migrate.py（共通・運用）`, `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py`, `POST /api/v1/tables/{code}/ingest`, `PUT /api/v1/tables/publications/{code}/{year}/{month}`, `PUT /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/values`, `PUT /api/v1/tables/{code}/{year}/values/batch`
-- 読み取りだけ: `GET /api/chart/{code}（株価・決算）`, `GET /api/v1/tables`, `GET /api/v1/tables/publications`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`
+- 読み取りだけ: `GET /api/chart/{code}（株価・決算）`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/v1/tables`, `GET /api/v1/tables/publications`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`
 
 ### monthly_tables
 

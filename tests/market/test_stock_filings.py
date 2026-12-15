@@ -21,6 +21,7 @@ OLD_ORDER_NO = "20240222541891"
 OTHER_NO = "20261120500001"
 MONTHLY_NO = "20261110500002"
 FUTURE_NO = "20991231599999"
+CODE_TITLE_NO = "20251110594885"
 
 
 def _edinet(doc_id: str, type_code: str, at: datetime, description: str, seq: int, **status) -> EdinetDocument:
@@ -47,6 +48,7 @@ def _seed() -> None:
         (OTHER_NO, datetime(2026, 11, 20, 15, 0), "自己株式の取得状況に関するお知らせ", f"1401{OTHER_NO}", "tdnet_list"),
         (MONTHLY_NO, datetime(2026, 11, 10, 15, 0), "2026年10月度 月次受注状況", f"1401{MONTHLY_NO}", "tdnet_list"),
         (FUTURE_NO, datetime(2099, 12, 31, 15, 0), "2100年３月期 業績予想の修正に関するお知らせ", None, "tdnet_list"),
+        (CODE_TITLE_NO, datetime(2025, 11, 14, 15, 30), "EarnForecastRevision", None, "xbrl"),
     ):
         db.add(TdnetDisclosure(disclosure_no=no, code=CODE, disclosed_at=at, title=title, pdf_name=pdf_name, origin=origin))
     with_docs = XbrlFiling(
@@ -124,6 +126,8 @@ def test_timely_edinet_and_monthly_rows_appear_with_their_category(c) -> None:
     assert old["link"] is None
     assert (rows[f"t{REVISION_NO}"]["category"], rows[f"t{REVISION_NO}"]["label"]) == ("revision", "修正")
     assert rows[f"t{OTHER_NO}"]["category"] == "other"
+    assert rows[f"t{CODE_TITLE_NO}"]["title"] == "業績予想の修正（EarnForecastRevision）"
+    assert rows[f"t{CODE_TITLE_NO}"]["category"] == "revision"
     assert rows[f"t{MONTHLY_NO}"]["category"] == "monthly"
     annual = rows["eS100YKQX"]
     assert (annual["source"], annual["category"], annual["label"]) == ("edinet", "edinet", "有報")
@@ -144,4 +148,4 @@ def test_as_of_hides_rows_disclosed_later(c) -> None:
     assert f"t{ZIP_NO}" not in cut and f"t{FUTURE_NO}" not in cut and "eS100LATE" not in cut
     assert f"t{MONTHLY_NO}" in cut and "eS100YKQX" in cut
     assert f"t{ZIP_NO}" in _rows(c, as_of="2026-11-13T15:30")
-    assert set(_rows(c, as_of="2026-05-15")) == {f"t{REVISION_NO}", f"t{OLD_ORDER_NO}"}
+    assert set(_rows(c, as_of="2026-05-15")) == {f"t{REVISION_NO}", f"t{OLD_ORDER_NO}", f"t{CODE_TITLE_NO}"}

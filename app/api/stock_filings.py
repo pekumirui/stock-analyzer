@@ -42,6 +42,9 @@ EDINET_LABELS = {
 EDINET_AMENDMENTS = ("130", "150", "170", "190")
 MONTHLY_BASIS = {"tdnet": "TDnet", "ir_page": "IR ページ", "manual": "IR ページ", "first_seen": "IR ページ・日付は取り込んだ日"}
 _TYPE_CODE_TITLE = re.compile(r"[0-9A-Za-z_]+")
+TYPE_CODE_NAMES = {
+    "FinancialStatements": "決算短信", "EarnForecastRevision": "業績予想の修正", "DividendForecastRevision": "配当予想の修正",
+}
 
 
 class StockFilingDocument(Shape):
@@ -91,7 +94,12 @@ def tdnet_category(title: str, doc_type: str | None) -> tuple[Category, str]:
 
 def _title(*titles: str | None) -> str | None:
     named = [t for t in titles if t]
-    return next((t for t in named if not _TYPE_CODE_TITLE.fullmatch(t)), named[0] if named else None)
+    found = next((t for t in named if not _TYPE_CODE_TITLE.fullmatch(t)), None)
+    if found or not named:
+        return found
+    code = named[0]
+    name = next((n for word, n in TYPE_CODE_NAMES.items() if word in code), None)
+    return f"{name}（{code}）" if name else code
 
 
 def _minute(at: datetime) -> str:

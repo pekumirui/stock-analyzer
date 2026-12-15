@@ -40,7 +40,6 @@
 - `fx_rates`
 - `homepages`
 - `tanshin_covers`
-- `tdnet_disclosures`
 - `xbrl_job_runs`
 - `xbrl_major_shareholders`
 - `xbrl_pdf_matches`

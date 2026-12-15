@@ -67,41 +67,43 @@ flowchart LR
   n36[("fin_models")]:::tbl
   n37[("large_holding_reports")]:::tbl
   n38[("large_holdings")]:::tbl
-  n39[("statements")]:::tbl
-  n40[("tdnet_pdf_documents")]:::tbl
-  n41[("xbrl_contexts")]:::tbl
-  n42[("xbrl_documents")]:::tbl
-  n43[("xbrl_element_mappings")]:::tbl
-  n44[("xbrl_elements")]:::tbl
-  n45[("xbrl_facts")]:::tbl
-  n46[("xbrl_filings")]:::tbl
-  n47[("xbrl_financials")]:::tbl
-  n48[("xbrl_geo_regions")]:::tbl
-  n49[("xbrl_geo_status")]:::tbl
-  n50[("xbrl_major_customer_status")]:::tbl
-  n51[("xbrl_major_customers")]:::tbl
-  n52[("xbrl_presentation_roles")]:::tbl
-  n53[("xbrl_segments")]:::tbl
-  n54[("xbrl_std_items")]:::tbl
+  n39[("monthly_publications")]:::tbl
+  n40[("statements")]:::tbl
+  n41[("tdnet_disclosures")]:::tbl
+  n42[("tdnet_pdf_documents")]:::tbl
+  n43[("xbrl_contexts")]:::tbl
+  n44[("xbrl_documents")]:::tbl
+  n45[("xbrl_element_mappings")]:::tbl
+  n46[("xbrl_elements")]:::tbl
+  n47[("xbrl_facts")]:::tbl
+  n48[("xbrl_filings")]:::tbl
+  n49[("xbrl_financials")]:::tbl
+  n50[("xbrl_geo_regions")]:::tbl
+  n51[("xbrl_geo_status")]:::tbl
+  n52[("xbrl_major_customer_status")]:::tbl
+  n53[("xbrl_major_customers")]:::tbl
+  n54[("xbrl_presentation_roles")]:::tbl
+  n55[("xbrl_segments")]:::tbl
+  n56[("xbrl_std_items")]:::tbl
   n5 --> n8
   n8 -.- n31
   n7 --> n9
   n9 -.- n29
-  n9 -.- n39
-  n9 -.- n41
+  n9 -.- n40
   n9 -.- n43
-  n9 -.- n44
   n9 -.- n45
   n9 -.- n46
   n9 -.- n47
-  n9 -.- n54
+  n9 -.- n48
+  n9 -.- n49
+  n9 -.- n56
   n4 --> n10
   n10 -.- n36
   n6 --> n11
-  n11 -.- n39
-  n11 -.- n46
-  n11 -.- n50
-  n11 -.- n51
+  n11 -.- n40
+  n11 -.- n48
+  n11 -.- n52
+  n11 -.- n53
   n7 --> n12
   n12 -.- n28
   n0 --> n13
@@ -117,16 +119,19 @@ flowchart LR
   n1 --> n18
   n18 -.- n34
   n7 --> n19
-  n19 -.- n40
+  n19 -.- n34
+  n19 -.- n39
+  n19 -.- n41
   n19 -.- n42
-  n19 -.- n46
+  n19 -.- n44
+  n19 -.- n48
   n2 --> n20
-  n20 -.- n39
-  n20 -.- n41
-  n20 -.- n44
-  n20 -.- n45
+  n20 -.- n40
+  n20 -.- n43
   n20 -.- n46
-  n20 -.- n52
+  n20 -.- n47
+  n20 -.- n48
+  n20 -.- n54
   n3 --> n21
   n21 -.- n32
   n21 -.- n33
@@ -135,42 +140,42 @@ flowchart LR
   n4 --> n22
   n22 -.- n29
   n22 -.- n36
-  n22 -.- n39
-  n22 -.- n41
+  n22 -.- n40
   n22 -.- n43
-  n22 -.- n44
   n22 -.- n45
   n22 -.- n46
   n22 -.- n47
-  n22 -.- n52
+  n22 -.- n48
+  n22 -.- n49
   n22 -.- n54
+  n22 -.- n56
   n4 --> n23
   n23 -.- n29
   n23 -.- n36
-  n23 -.- n39
-  n23 -.- n41
+  n23 -.- n40
   n23 -.- n43
-  n23 -.- n44
   n23 -.- n45
   n23 -.- n46
   n23 -.- n47
-  n23 -.- n52
+  n23 -.- n48
+  n23 -.- n49
   n23 -.- n54
+  n23 -.- n56
   n7 --> n24
   n24 -.- n29
   n24 -.- n30
-  n24 -.- n39
+  n24 -.- n40
   n6 --> n25
-  n25 -.- n39
-  n25 -.- n46
+  n25 -.- n40
   n25 -.- n48
-  n25 -.- n49
+  n25 -.- n50
+  n25 -.- n51
   n6 --> n26
-  n26 -.- n39
-  n26 -.- n44
+  n26 -.- n40
   n26 -.- n46
-  n26 -.- n53
-  n26 -.- n54
+  n26 -.- n48
+  n26 -.- n55
+  n26 -.- n56
   n7 --> n27
   n27 -.- n35
   classDef js fill:#f3e8ff,stroke:#7048e8
@@ -191,7 +196,7 @@ flowchart LR
 | `GET /api/stock/{code}/decks/{key}/pages/{page}/image` | `stock-deck.js` |  | `briefing_documents` |
 | `GET /api/stock/{code}/decks/{key}/pdf` | `stock-deck.js` |  | `briefing_documents` |
 | `GET /api/stock/{code}/facilities` | `stock-facilities.js` |  | `edinet_documents`, `stocks` |
-| `GET /api/stock/{code}/filings` | `stock.js` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
+| `GET /api/stock/{code}/filings` | `stock.js` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stock/{code}/model` | `stock-model.js` |  | `daily_prices`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |

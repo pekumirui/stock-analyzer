@@ -180,7 +180,6 @@ flowchart LR
   n23 --> n6
   n24 --> n6
   n25 --> n21
-  n26 --> n1
   n26 --> n2
   n26 --> n6
   n26 --> n27
@@ -238,5 +237,5 @@ flowchart LR
 | `tools/supply` |  |
 | `tools/tdnet_pdf` | `app`, `app/xbrl` |
 | `tools/wiki` | `tools/schema` |
-| `tools/xbrl` | `app`, `app/api`, `app/corpus`, `app/xbrl`, `vendor` |
+| `tools/xbrl` | `app`, `app/corpus`, `app/xbrl`, `vendor` |
 | `vendor` |  |

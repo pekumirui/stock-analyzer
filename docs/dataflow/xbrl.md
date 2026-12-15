@@ -130,101 +130,107 @@ flowchart LR
   n12[("daily_prices")]:::ext
   n13[("earnings_date_fetches")]:::ext
   n14[("earnings_date_pubs")]:::ext
-  n15[("fin_models")]:::ext
-  n16[("pts_snapshots")]:::ext
-  n17[("statements")]:::ext
-  n18[("tdnet_pdf_documents")]:::tbl
-  n19[("xbrl_contexts")]:::tbl
-  n20[("xbrl_documents")]:::tbl
-  n21[("xbrl_element_mappings")]:::tbl
-  n22[("xbrl_elements")]:::tbl
-  n23[("xbrl_facts")]:::tbl
-  n24[("xbrl_filings")]:::tbl
-  n25[("xbrl_financials")]:::tbl
-  n26[("xbrl_geo_regions")]:::tbl
-  n27[("xbrl_geo_status")]:::tbl
-  n28[("xbrl_major_customer_status")]:::tbl
-  n29[("xbrl_major_customers")]:::tbl
-  n30[("xbrl_presentation_roles")]:::tbl
-  n31[("xbrl_segments")]:::tbl
-  n32[("xbrl_std_items")]:::tbl
+  n15[("edinet_documents")]:::ext
+  n16[("fin_models")]:::ext
+  n17[("monthly_publications")]:::ext
+  n18[("pts_snapshots")]:::ext
+  n19[("statements")]:::ext
+  n20[("tdnet_disclosures")]:::tbl
+  n21[("tdnet_pdf_documents")]:::tbl
+  n22[("xbrl_contexts")]:::tbl
+  n23[("xbrl_documents")]:::tbl
+  n24[("xbrl_element_mappings")]:::tbl
+  n25[("xbrl_elements")]:::tbl
+  n26[("xbrl_facts")]:::tbl
+  n27[("xbrl_filings")]:::tbl
+  n28[("xbrl_financials")]:::tbl
+  n29[("xbrl_geo_regions")]:::tbl
+  n30[("xbrl_geo_status")]:::tbl
+  n31[("xbrl_major_customer_status")]:::tbl
+  n32[("xbrl_major_customers")]:::tbl
+  n33[("xbrl_presentation_roles")]:::tbl
+  n34[("xbrl_segments")]:::tbl
+  n35[("xbrl_std_items")]:::tbl
   n0 -.- n12
   n0 -.- n13
   n0 -.- n14
-  n0 -.- n16
-  n0 -.- n17
+  n0 -.- n18
   n0 -.- n19
-  n0 -.- n21
   n0 -.- n22
-  n0 -.- n23
   n0 -.- n24
   n0 -.- n25
-  n0 -.- n32
+  n0 -.- n26
+  n0 -.- n27
+  n0 -.- n28
+  n0 -.- n35
   n1 -.- n12
-  n1 -.- n17
   n1 -.- n19
-  n1 -.- n21
   n1 -.- n22
-  n1 -.- n23
   n1 -.- n24
   n1 -.- n25
-  n1 -.- n32
-  n2 -.- n20
-  n3 -.- n18
-  n4 -.- n17
-  n4 -.- n24
-  n4 -.- n28
-  n4 -.- n29
-  n5 -.- n18
+  n1 -.- n26
+  n1 -.- n27
+  n1 -.- n28
+  n1 -.- n35
+  n2 -.- n23
+  n3 -.- n21
+  n4 -.- n19
+  n4 -.- n27
+  n4 -.- n31
+  n4 -.- n32
+  n5 -.- n15
+  n5 -.- n17
   n5 -.- n20
-  n5 -.- n24
-  n6 -.- n17
+  n5 -.- n21
+  n5 -.- n23
+  n5 -.- n27
   n6 -.- n19
   n6 -.- n22
-  n6 -.- n23
-  n6 -.- n24
-  n6 -.- n30
+  n6 -.- n25
+  n6 -.- n26
+  n6 -.- n27
+  n6 -.- n33
   n7 -.- n12
-  n7 -.- n15
-  n7 -.- n17
+  n7 -.- n16
   n7 -.- n19
-  n7 -.- n21
   n7 -.- n22
-  n7 -.- n23
   n7 -.- n24
   n7 -.- n25
-  n7 -.- n30
-  n7 -.- n32
+  n7 -.- n26
+  n7 -.- n27
+  n7 -.- n28
+  n7 -.- n33
+  n7 -.- n35
   n8 -.- n12
-  n8 -.- n17
   n8 -.- n19
-  n8 -.- n21
   n8 -.- n22
-  n8 -.- n23
   n8 -.- n24
   n8 -.- n25
-  n8 -.- n30
-  n8 -.- n32
+  n8 -.- n26
+  n8 -.- n27
+  n8 -.- n28
+  n8 -.- n33
+  n8 -.- n35
   n9 -.- n12
-  n9 -.- n15
-  n9 -.- n17
+  n9 -.- n16
   n9 -.- n19
-  n9 -.- n21
   n9 -.- n22
-  n9 -.- n23
   n9 -.- n24
   n9 -.- n25
-  n9 -.- n30
-  n9 -.- n32
-  n10 -.- n17
-  n10 -.- n24
-  n10 -.- n26
+  n9 -.- n26
+  n9 -.- n27
+  n9 -.- n28
+  n9 -.- n33
+  n9 -.- n35
+  n10 -.- n19
   n10 -.- n27
-  n11 -.- n17
-  n11 -.- n22
-  n11 -.- n24
-  n11 -.- n31
-  n11 -.- n32
+  n10 -.- n29
+  n10 -.- n30
+  n11 -.- n19
+  n11 -.- n25
+  n11 -.- n27
+  n11 -.- n34
+  n11 -.- n35
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -238,7 +244,7 @@ flowchart LR
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  | `xbrl_documents` |
 | `GET /api/stock/pdf/{disclosure_no}` |  | `tdnet_pdf_documents` |
 | `GET /api/stock/{code}/customers` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_major_customer_status`, `xbrl_major_customers` |
-| `GET /api/stock/{code}/filings` |  | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
+| `GET /api/stock/{code}/filings` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stock/{code}/financials` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/model` |  | `daily_prices`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 | `GET /api/stock/{code}/model/context` |  | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
@@ -253,7 +259,7 @@ flowchart LR
 ### tdnet_disclosures
 
 - 書き込み: `jobs/xbrl/tdnet_list.py`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stock/{code}/filings`
 
 ### tdnet_pdf_documents
 
