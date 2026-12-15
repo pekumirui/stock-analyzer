@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -142,7 +142,7 @@ def html_document(db: Session, notice: Notice, found: tuple[str, ...]) -> Docume
 def zip_notices(db: Session, done: set[str]) -> Iterator[tuple[Notice, tuple[str, ...]]]:
     F, D = XbrlFiling, XbrlDocument
     q = (select(F.doc_id, F.code, F.title, F.submitted_at, F.doc_type, Statement.type_of_document)
-         .outerjoin(Statement, Statement.disclosure_no == func.substr(F.doc_id, -DISCLOSURE_NO))
+         .outerjoin(Statement, Statement.disclosure_no == F.disclosure_no)
          .where(F.source == "tdnet",
                 exists().where(D.filing_id == F.id, D.part == SUMMARY),
                 ~exists().where(D.filing_id == F.id, D.part != SUMMARY))

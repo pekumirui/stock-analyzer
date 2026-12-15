@@ -262,6 +262,16 @@ def migrate_xbrl_financials_source_layer() -> int:
         return int(result.rowcount or 0)
 
 
+def migrate_xbrl_filings_disclosure_no() -> int:
+    with engine.begin() as conn:
+        result = conn.execute(text(
+            "UPDATE xbrl_filings SET disclosure_no = CASE source "
+            "WHEN 'tdnet' THEN substr(doc_id, -14) WHEN 'tdnet_pdf' THEN doc_id END "
+            "WHERE disclosure_no IS NULL AND source IN ('tdnet', 'tdnet_pdf')"
+        ))
+        return int(result.rowcount or 0)
+
+
 def migrate_xbrl_elements_is_custom() -> dict[str, int]:
     from app.xbrl.parser import namespace_is_standard
 
@@ -433,7 +443,7 @@ def _server_default_sql(col) -> str | None:
     return str(arg)
 
 
-_OBSOLETE_INDEXES = ("idx_xbrl_financials_lookup",)
+_OBSOLETE_INDEXES = ("idx_xbrl_financials_lookup", "idx_xbrl_filings_id_cover", "idx_xbrl_filings_standard_cover")
 
 
 def _sqlite_index_names(conn) -> dict[str, set[str]]:
@@ -449,11 +459,12 @@ def _sqlite_index_names(conn) -> dict[str, set[str]]:
 def ensure_indexes() -> None:
     with engine.connect() as conn:
         existing = _sqlite_index_names(conn)
+    lacks = missing_columns()
     created_tables: set[str] = set()
     for table in Base.metadata.sorted_tables:
         have = existing.get(table.name, set())
         for idx in table.indexes:
-            if idx.name in have:
+            if idx.name in have or any(c.name in lacks.get(table.name, ()) for c in idx.columns):
                 continue
             created_tables.add(table.name)
             try:

@@ -22,7 +22,7 @@ def _start(stmt):
 def gross_profit_query(db: Session, codes):
     return (db.query(XbrlFinancial.code, XbrlFinancial.is_consolidated, XbrlFinancial.period_start,
                      XbrlFinancial.period_end, XbrlFinancial.value,
-                     XbrlFiling.source, XbrlFiling.doc_id, XbrlFiling.submitted_at)
+                     XbrlFiling.source, XbrlFiling.disclosure_no, XbrlFiling.submitted_at)
             .join(XbrlFiling, XbrlFiling.id == XbrlFinancial.filing_id)
             .join(XbrlStdItem, XbrlStdItem.id == XbrlFinancial.std_item_id)
             .filter(XbrlFinancial.code.in_(codes),
@@ -60,7 +60,7 @@ def gross_profit_map(db: Session, stmts, as_of: datetime | None = None) -> dict[
 
 def _pick(cands: list, stmt):
     no = stmt.disclosure_no
-    own = [c for c in cands if c.source in _TANSHIN and (c.doc_id or "")[-14:] == no]
+    own = [c for c in cands if c.source in _TANSHIN and c.disclosure_no == no]
     if own:
         return min(own, key=lambda c: _TANSHIN.index(c.source))
     upto = datetime.combine(stmt.disclosed_date, time.max) if stmt.disclosed_date else None

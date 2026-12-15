@@ -966,20 +966,20 @@ def attach_standards(db: Session, stmts, as_of: datetime | None = None) -> None:
     nos = sorted({s.disclosure_no for s in targets if s.disclosure_no})
     marks = lambda n: ", ".join("?" * n) or "NULL"
     rows = db.connection().exec_driver_sql(
-        "SELECT code, doc_id, fiscal_year_end, accounting_standard, submitted_at FROM xbrl_filings"
+        "SELECT code, disclosure_no, fiscal_year_end, accounting_standard, submitted_at FROM xbrl_filings"
         f" WHERE code IN ({marks(len(codes))}) AND parse_status = 'parsed'"
         " AND accounting_standard IS NOT NULL AND fiscal_year_end IS NOT NULL"
         f" AND (code IN ({marks(len(foreign))}) OR fiscal_year_end IN ({marks(len(ends))})"
-        f" OR substr(doc_id, -14) IN ({marks(len(nos))}))"
+        f" OR disclosure_no IN ({marks(len(nos))}))"
         " ORDER BY submitted_at DESC", (*codes, *foreign, *ends, *nos))
     filings = defaultdict(list)
     by_doc = defaultdict(list)
     by_end = defaultdict(list)
     day_of: dict[str, date] = {}
-    for code, doc_id, fye, standard, submitted_at in rows:
+    for code, no, fye, standard, submitted_at in rows:
         if not visible(as_of, submitted_at):
             continue
-        f = (doc_id[-14:], day_of.get(fye) or day_of.setdefault(fye, date.fromisoformat(fye)), standard)
+        f = (no, day_of.get(fye) or day_of.setdefault(fye, date.fromisoformat(fye)), standard)
         filings[code].append(f)
         by_doc[(code, f[0])].append(f)
         by_end[(code, f[1])].append(f)

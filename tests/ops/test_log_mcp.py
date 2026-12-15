@@ -2800,6 +2800,7 @@ def test_xbrl_compare_tools() -> None:
                 code TEXT NOT NULL,
                 source TEXT NOT NULL,
                 doc_id TEXT NOT NULL,
+                disclosure_no TEXT,
                 period_type TEXT,
                 submitted_at TEXT NOT NULL,
                 accounting_standard TEXT,
@@ -2866,17 +2867,17 @@ def test_xbrl_compare_tools() -> None:
             ],
         )
         conn.executemany(
-            "INSERT INTO xbrl_filings VALUES (?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO xbrl_filings VALUES (?,?,?,?,?,?,?,?,?,?)",
             [
-                (1, "72030", "tdnet", "TD-A", "FY", "2025-05-15 15:30:00", "JPGAAP", 0, "parsed"),
-                (2, "72030", "edinet", "S100OLD", "FY", "2025-06-01 09:00:00", "IFRS", 0, "parsed"),
-                (3, "72030", "edinet", "S100AMND", "FY", "2025-06-25 09:12:00", "IFRS", 1, "parsed"),
-                (4, "72030", "edinet", "S100PEND", "FY", "2025-07-01 09:00:00", "IFRS", 0, "pending"),
-                (5, "72030", "edinet", "S100SOLO", "FY", "2024-06-20 09:00:00", "JPGAAP", 0, "parsed"),
-                (6, "72030", "tdnet", "TD-B", "FY", "2024-05-10 15:00:00", "JPGAAP", 0, "parsed"),
-                (7, "72030", "tdnet", "TD-C", "3Q", "2025-02-10 15:00:00", "JPGAAP", 0, "parsed"),
-                (8, "72030", "edinet", "S100ONLY", "FY", "2023-11-01 09:00:00", "JPGAAP", 0, "parsed"),
-                (9, "72030", "tdnet", "081220260930543461", "FY", "2026-09-30 17:00:00", "JPGAAP", 1, "parsed"),
+                (1, "72030", "tdnet", "TD-A", "TD-A", "FY", "2025-05-15 15:30:00", "JPGAAP", 0, "parsed"),
+                (2, "72030", "edinet", "S100OLD", None, "FY", "2025-06-01 09:00:00", "IFRS", 0, "parsed"),
+                (3, "72030", "edinet", "S100AMND", None, "FY", "2025-06-25 09:12:00", "IFRS", 1, "parsed"),
+                (4, "72030", "edinet", "S100PEND", None, "FY", "2025-07-01 09:00:00", "IFRS", 0, "pending"),
+                (5, "72030", "edinet", "S100SOLO", None, "FY", "2024-06-20 09:00:00", "JPGAAP", 0, "parsed"),
+                (6, "72030", "tdnet", "TD-B", "TD-B", "FY", "2024-05-10 15:00:00", "JPGAAP", 0, "parsed"),
+                (7, "72030", "tdnet", "TD-C", "TD-C", "3Q", "2025-02-10 15:00:00", "JPGAAP", 0, "parsed"),
+                (8, "72030", "edinet", "S100ONLY", None, "FY", "2023-11-01 09:00:00", "JPGAAP", 0, "parsed"),
+                (9, "72030", "tdnet", "081220260930543461", "20260930543461", "FY", "2026-09-30 17:00:00", "JPGAAP", 1, "parsed"),
             ],
         )
         conn.executemany(

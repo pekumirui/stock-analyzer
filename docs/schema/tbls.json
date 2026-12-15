@@ -5850,6 +5850,13 @@
      "comment": "tdnet は TDnet xbrl_id（ZIP 名）、edinet は EDINET の docID、tdnet_pdf は開示番号 14 桁"
     },
     {
+     "name": "disclosure_no",
+     "type": "VARCHAR(14)",
+     "nullable": true,
+     "default": null,
+     "comment": "TDnet の開示番号 14 桁。tdnet は doc_id の末尾 14 桁、tdnet_pdf は doc_id。edinet は NULL\n→ statements.disclosure_no（宣言だけ。DB の制約なし）"
+    },
+    {
      "name": "doc_type",
      "type": "VARCHAR(32)",
      "nullable": false,
@@ -5962,14 +5969,14 @@
      ]
     },
     {
-     "name": "idx_xbrl_filings_id_cover",
-     "def": "CREATE INDEX idx_xbrl_filings_id_cover ON xbrl_filings (id, parse_status, source, doc_id, submitted_at)",
+     "name": "idx_xbrl_filings_id_disclosure_cover",
+     "def": "CREATE INDEX idx_xbrl_filings_id_disclosure_cover ON xbrl_filings (id, parse_status, source, disclosure_no, submitted_at)",
      "table": "xbrl_filings",
      "columns": [
       "id",
       "parse_status",
       "source",
-      "doc_id",
+      "disclosure_no",
       "submitted_at"
      ]
     },
@@ -5982,15 +5989,15 @@
      ]
     },
     {
-     "name": "idx_xbrl_filings_standard_cover",
-     "def": "CREATE INDEX idx_xbrl_filings_standard_cover ON xbrl_filings (code, parse_status, fiscal_year_end, accounting_standard, doc_id, submitted_at)",
+     "name": "idx_xbrl_filings_standard_disclosure_cover",
+     "def": "CREATE INDEX idx_xbrl_filings_standard_disclosure_cover ON xbrl_filings (code, parse_status, fiscal_year_end, accounting_standard, disclosure_no, submitted_at)",
      "table": "xbrl_filings",
      "columns": [
       "code",
       "parse_status",
       "fiscal_year_end",
       "accounting_standard",
-      "doc_id",
+      "disclosure_no",
       "submitted_at"
      ]
     },
@@ -6000,6 +6007,14 @@
      "table": "xbrl_filings",
      "columns": [
       "code"
+     ]
+    },
+    {
+     "name": "ix_xbrl_filings_disclosure_no",
+     "def": "CREATE INDEX ix_xbrl_filings_disclosure_no ON xbrl_filings (disclosure_no)",
+     "table": "xbrl_filings",
+     "columns": [
+      "disclosure_no"
      ]
     }
    ],
@@ -6024,6 +6039,19 @@
      ],
      "referenced_columns": [
       "code"
+     ]
+    },
+    {
+     "name": "ref_xbrl_filings_disclosure_no",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (disclosure_no) → statements (disclosure_no)",
+     "table": "xbrl_filings",
+     "referenced_table": "statements",
+     "columns": [
+      "disclosure_no"
+     ],
+     "referenced_columns": [
+      "disclosure_no"
      ]
     },
     {
@@ -8688,6 +8716,18 @@
     "code"
    ],
    "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "xbrl_filings",
+   "columns": [
+    "disclosure_no"
+   ],
+   "parent_table": "statements",
+   "parent_columns": [
+    "disclosure_no"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (disclosure_no) → statements (disclosure_no)",
    "virtual": true
   },
   {

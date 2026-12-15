@@ -79,6 +79,7 @@ class Item:
 class Doc:
     source: Source
     doc_id: str
+    disclosure_no: str | None
     submitted: str
     period_type: str | None
     consolidated: bool
@@ -163,6 +164,7 @@ class _XbrlRow(NamedTuple):
     code: str
     source: str
     doc_id: str
+    disclosure_no: str | None
     submitted_at: str
     period_type: str | None
     is_amendment: int
@@ -281,7 +283,7 @@ def is_restated(period: Period, pair: Pair) -> bool:
     right = period.docs.get(pair.right)
     if left is None or right is None or not right.amended:
         return False
-    return right.doc_id[-14:] != left.doc_id and right.submitted[:10] > left.submitted[:10]
+    return right.disclosure_no != left.disclosure_no and right.submitted[:10] > left.submitted[:10]
 
 
 def summarize(
@@ -449,7 +451,7 @@ def _xbrl_rows(conn: sqlite3.Connection, scope: _Scope) -> Iterator[_XbrlRow]:
         where.append("f.submitted_at >= ?")
         params.append(scope.since.isoformat())
     sql = (
-        "SELECT f.id, f.code, f.source, f.doc_id, f.submitted_at, f.period_type, "
+        "SELECT f.id, f.code, f.source, f.doc_id, f.disclosure_no, f.submitted_at, f.period_type, "
         "f.is_amendment, f.accounting_standard, x.is_consolidated, x.period_end, "
         "s.code, x.value "
         "FROM xbrl_filings f "
@@ -463,14 +465,15 @@ def _xbrl_rows(conn: sqlite3.Connection, scope: _Scope) -> Iterator[_XbrlRow]:
             str(row[1]),
             str(row[2]),
             str(row[3]),
-            str(row[4]),
-            None if row[5] is None else str(row[5]),
-            int(row[6] or 0),
-            None if row[7] is None else str(row[7]),
-            int(row[8] or 0),
-            str(row[9])[:10],
-            str(row[10]),
-            float(row[11]),
+            row[4],
+            str(row[5]),
+            None if row[6] is None else str(row[6]),
+            int(row[7] or 0),
+            None if row[8] is None else str(row[8]),
+            int(row[9] or 0),
+            str(row[10])[:10],
+            str(row[11]),
+            float(row[12]),
         )
 
 
@@ -546,6 +549,7 @@ def _pick_filing(rows: Sequence[_XbrlRow]) -> Doc:
     return Doc(
         source=Source(winner.source),
         doc_id=winner.doc_id,
+        disclosure_no=winner.disclosure_no,
         submitted=winner.submitted_at,
         period_type=winner.period_type,
         consolidated=consolidated,
@@ -568,6 +572,7 @@ def _pick_statement(rows: Sequence[_StatementRow], items: Sequence[Item]) -> Doc
     return Doc(
         source=Source.STATEMENTS,
         doc_id=winner.disclosure_no,
+        disclosure_no=winner.disclosure_no,
         submitted=winner.disclosed,
         period_type=winner.type_of_period,
         consolidated="NonConsolidated" not in winner.type_of_document,
