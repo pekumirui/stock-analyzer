@@ -539,6 +539,32 @@ class XbrlDocument(Base):
     created_at = Column(UtcDateTime, nullable=False)
 
 
+class TdnetDisclosure(Base):
+    __tablename__ = "tdnet_disclosures"
+    disclosure_no = Column(String(14), primary_key=True, comment="TDnet の開示番号（PDF 名・ZIP 名の後ろ 14 桁）")
+    code = Column(String(5), nullable=False, info={"ref": "stocks.code"})
+    disclosed_at = Column(JstDateTime, nullable=False, comment="開示の時刻（分まで）")
+    title = Column(Text, comment="TDnet の表題。statements だけで知った開示は NULL")
+    pdf_name = Column(String(18), comment="TDnet の PDF 名（.pdf を除く 18 字）")
+    xbrl_name = Column(String(18), comment="XBRL ZIP 名（.zip を除く 18 字）")
+    origin = Column(
+        _one_of({
+            "tdnet_list": "TDnet の開示一覧（表題と時刻の正本）",
+            "irbank": "IR BANK の開示一覧",
+            "xbrl": "xbrl_filings（source が tdnet か tdnet_pdf）",
+            "corpus_timely": "corpus.db の適時開示",
+            "tdnet_pdf": "tdnet_pdf_documents",
+            "statements": "J-Quants の statements（表題が無い）",
+        }, length=16),
+        nullable=False,
+        comment="行を知った元。上ほど強く、弱い元は強い元の値を上書きせず、空の列だけ埋める（app/xbrl/disclosures.py の merge）",
+    )
+    __table_args__ = (
+        Index("idx_tdnet_disclosures_code_at", "code", "disclosed_at"),
+        {"comment": "TDnet の開示 1 件に 1 行。種類は持たず、表題から app/corpus/timely.py の kinds で決める"},
+    )
+
+
 class TdnetPdfDocument(Base):
     __tablename__ = "tdnet_pdf_documents"
     __table_args__ = ({"comment": "TDnet の開示 PDF（IR BANK の保管分）を HTML に変換したもの"},)

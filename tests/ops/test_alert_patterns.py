@@ -872,6 +872,7 @@ def test_cron_run_splits_and_stamps(tmp_path: Path) -> None:
 
 
 _TDNET_XBRL_JOBS = (
+    "jobs/xbrl/tdnet_list.py",
     "jobs/xbrl/tdnet_xbrl_r2.py",
     "jobs/xbrl/xbrl_parse.py",
     "jobs/xbrl/xbrl_normalize.py",
@@ -894,7 +895,7 @@ def _tdnet_xbrl_cron_line() -> str:
         for raw in crontab.splitlines()
         if raw.strip()
         and not raw.strip().startswith("#")
-        and _TDNET_XBRL_JOBS[0] in raw
+        and "jobs/xbrl/tdnet_xbrl_r2.py" in raw
     ]
     if len(lines) != 1:
         _fail(f"expected 1 TDnet XBRL cron line, got {len(lines)}: {lines!r}")

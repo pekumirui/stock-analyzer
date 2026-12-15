@@ -13,80 +13,83 @@ config:
 ---
 flowchart LR
   n0["xbrl/pdf_segments.py"]:::job
-  n1["xbrl/tdnet_pdf_ingest.py"]:::job
-  n2["xbrl/xbrl_normalize.py"]:::job
-  n3["xbrl/xbrl_parse.py"]:::job
-  n4["xbrl/xbrl_presentation.py"]:::job
-  n5["xbrl/xbrl_statements.py"]:::job
-  n6[("edinet_archives")]:::ext
-  n7[("edinet_documents")]:::ext
-  n8[("statements")]:::ext
-  n9[("tdnet_pdf_documents")]:::tbl
-  n10[("xbrl_contexts")]:::tbl
-  n11[("xbrl_documents")]:::tbl
-  n12[("xbrl_element_mappings")]:::tbl
-  n13[("xbrl_elements")]:::tbl
-  n14[("xbrl_facts")]:::tbl
-  n15[("xbrl_filings")]:::tbl
-  n16[("xbrl_financials")]:::tbl
-  n17[("xbrl_job_runs")]:::tbl
-  n18[("xbrl_major_shareholders")]:::tbl
-  n19[("xbrl_pdf_matches")]:::tbl
-  n20[("xbrl_presentation_roles")]:::tbl
-  n21[("xbrl_segments")]:::tbl
-  n22[("xbrl_shareholder_filings")]:::tbl
-  n23[("xbrl_shareholding_by_category")]:::tbl
-  n24[("xbrl_std_items")]:::tbl
-  n0 -.- n8
+  n1["xbrl/tdnet_list.py"]:::job
+  n2["xbrl/tdnet_pdf_ingest.py"]:::job
+  n3["xbrl/xbrl_normalize.py"]:::job
+  n4["xbrl/xbrl_parse.py"]:::job
+  n5["xbrl/xbrl_presentation.py"]:::job
+  n6["xbrl/xbrl_statements.py"]:::job
+  n7[("edinet_archives")]:::ext
+  n8[("edinet_documents")]:::ext
+  n9[("statements")]:::ext
+  n10[("tdnet_disclosures")]:::tbl
+  n11[("tdnet_pdf_documents")]:::tbl
+  n12[("xbrl_contexts")]:::tbl
+  n13[("xbrl_documents")]:::tbl
+  n14[("xbrl_element_mappings")]:::tbl
+  n15[("xbrl_elements")]:::tbl
+  n16[("xbrl_facts")]:::tbl
+  n17[("xbrl_filings")]:::tbl
+  n18[("xbrl_financials")]:::tbl
+  n19[("xbrl_job_runs")]:::tbl
+  n20[("xbrl_major_shareholders")]:::tbl
+  n21[("xbrl_pdf_matches")]:::tbl
+  n22[("xbrl_presentation_roles")]:::tbl
+  n23[("xbrl_segments")]:::tbl
+  n24[("xbrl_shareholder_filings")]:::tbl
+  n25[("xbrl_shareholding_by_category")]:::tbl
+  n26[("xbrl_std_items")]:::tbl
   n0 -.- n9
-  n0 -.- n15
-  n0 -.- n16
-  n0 --> n21
-  n0 -.- n24
-  n1 -.- n8
-  n1 --> n9
-  n1 -.- n11
-  n1 -.- n15
-  n2 -.- n7
-  n2 -.- n8
+  n0 -.- n11
+  n0 -.- n17
+  n0 -.- n18
+  n0 --> n23
+  n0 -.- n26
+  n1 --> n10
   n2 -.- n9
-  n2 -.- n10
-  n2 --> n12
+  n2 --> n11
   n2 -.- n13
-  n2 -.- n14
-  n2 -.- n15
-  n2 --> n16
-  n2 --> n17
-  n2 --> n18
-  n2 --> n21
-  n2 --> n22
-  n2 --> n23
-  n2 --> n24
+  n2 -.- n17
   n3 -.- n8
   n3 -.- n9
-  n3 --> n10
-  n3 --> n11
-  n3 --> n12
-  n3 --> n13
+  n3 -.- n11
+  n3 -.- n12
   n3 --> n14
-  n3 --> n15
-  n3 --> n16
-  n3 --> n17
+  n3 -.- n15
+  n3 -.- n16
+  n3 -.- n17
   n3 --> n18
   n3 --> n19
   n3 --> n20
-  n3 --> n21
-  n3 --> n22
   n3 --> n23
   n3 --> n24
-  n4 --> n6
-  n4 -.- n7
+  n3 --> n25
+  n3 --> n26
+  n4 -.- n9
+  n4 -.- n11
+  n4 --> n12
+  n4 --> n13
+  n4 --> n14
   n4 --> n15
+  n4 --> n16
+  n4 --> n17
+  n4 --> n18
+  n4 --> n19
   n4 --> n20
-  n5 --> n8
-  n5 -.- n15
-  n5 -.- n16
-  n5 -.- n24
+  n4 --> n21
+  n4 --> n22
+  n4 --> n23
+  n4 --> n24
+  n4 --> n25
+  n4 --> n26
+  n5 --> n7
+  n5 -.- n8
+  n5 --> n17
+  n5 --> n22
+  n6 --> n9
+  n6 -.- n17
+  n6 -.- n18
+  n6 -.- n26
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -96,6 +99,7 @@ flowchart LR
 | バッチ | 書き込み | 読み取りだけ |
 |---|---|---|
 | `jobs/xbrl/pdf_segments.py` | `xbrl_segments` | `statements`, `tdnet_pdf_documents`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
+| `jobs/xbrl/tdnet_list.py` | `tdnet_disclosures` |  |
 | `jobs/xbrl/tdnet_pdf_ingest.py` | `tdnet_pdf_documents` | `statements`, `stocks`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/xbrl/tdnet_xbrl_r2.py` |  | `stocks` |
 | `jobs/xbrl/xbrl_normalize.py` | `xbrl_element_mappings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items` | `edinet_documents`, `statements`, `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
@@ -245,6 +249,11 @@ flowchart LR
 ## テーブル
 
 ほかの機能のバッチ・API も含めて、その表を読み書きするバッチ・API。
+
+### tdnet_disclosures
+
+- 書き込み: `jobs/xbrl/tdnet_list.py`
+- 読み取りだけ: （観測なし）
 
 ### tdnet_pdf_documents
 

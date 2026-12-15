@@ -48,6 +48,7 @@
   "jobs/ops/vps_packages_r2.py",
   "jobs/supply/material_stats.py",
   "jobs/xbrl/pdf_segments.py",
+  "jobs/xbrl/tdnet_list.py",
   "jobs/xbrl/tdnet_pdf_ingest.py",
   "jobs/xbrl/tdnet_xbrl_r2.py",
   "jobs/xbrl/xbrl_normalize.py",
@@ -571,6 +572,15 @@
     "xbrl_financials": "R",
     "xbrl_segments": "W",
     "xbrl_std_items": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/xbrl/tdnet_list.py",
+   "kind": "job",
+   "domain": "xbrl",
+   "rw": {
+    "tdnet_disclosures": "W"
    },
    "calls": []
   },
