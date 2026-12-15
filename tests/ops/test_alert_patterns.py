@@ -33,6 +33,13 @@ PAGE: tuple[tuple[str, str], ...] = (
     ("app", "ERROR:    Error loading ASGI app. Could not import module \"app.main\"."),
     ("app", "SchemaMismatch: stocks missing column"),
     ("batch", "2026-09-30 18:00:01 fail cron jobs/market/run_batch.py exit=1"),
+    (
+        "batch",
+        (
+            "2026-12-15 10:50:23 edinet xbrl parsed doc_id=S100ZNLT code=75390 type=120 std=JPGAAP items=37 "
+            "segs=15 holders=17 geo={'revenue': 'omitted_domestic_90'} customers=failed"
+        ),
+    ),
     ("batch", "gap daily_prices date=2026-11-24 count=0 prior_median=4219 prior_days=3"),
     ("batch", "2026-12-12 21:40:31 gap monthly code=9007 pdf_month=2026-10 db_latest=2026-09 days=22 pdf=20261120_9007_小田急.pdf"),
     (
@@ -75,6 +82,14 @@ PAGE: tuple[tuple[str, str], ...] = (
 )
 
 NOT_PAGE: tuple[tuple[str, str], ...] = (
+    (
+        "batch",
+        (
+            "2026-12-15 10:50:23 edinet xbrl parsed doc_id=S100ZNLT code=75390 type=120 std=JPGAAP items=37 "
+            "segs=15 holders=17 geo={'revenue': 'omitted_domestic_90'} customers=none"
+        ),
+    ),
+    ("batch", "2026-12-15 10:47:08   doc_id=S100YJMY status=failed reason=table_unread"),
     ("batch", "skip exists monthly/9279/foo.pdf"),
     ("batch", "skip hash monthly/9279/foo.pdf == monthly/9279/old.pdf"),
     ("batch", "skip seen X123"),
