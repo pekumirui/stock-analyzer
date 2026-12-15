@@ -24,13 +24,14 @@ const modelIsObj = v => v !== null && typeof v === "object";
 
 let stockModel = modelFreshState();
 let modelFlashTimer = 0;
+let modelTreeDraggedAt = 0;
 
 function modelFreshState(){
   return {
     code: "", view: "summary", modelKey: null, revision: null,
     res: null, req: null, summary: null, sumReq: null, list: null,
-    scenario: "", edits: {}, openBasis: new Set(),
-    treeRoot: "", treeZoom: 100, treeSelected: "", issuesOpen: false,
+    scenario: "", edits: {}, openBasis: new Set(), openGroups: new Set(),
+    treeRoot: "", treeView: {x: 0, y: 0, scale: 1, fitted: false}, treeSelected: "", issuesOpen: false,
     editing: null, tip: null, flash: "",
   };
 }
@@ -379,11 +380,11 @@ function modelColumns(doc, plan, actuals){
 function modelRowTree(rows){
   const byId = new Map(rows.map(r => [r.id, r]));
   return rows.map(row => {
-    let depth = 0;
-    for(let p = row.parentId; p && depth < 50; p = (byId.get(p) || {}).parentId){
-      depth++;
+    const ancestors = [];
+    for(let p = row.parentId; p && ancestors.length < 50; p = (byId.get(p) || {}).parentId){
+      ancestors.push(p);
     }
-    return {row, depth};
+    return {row, depth: ancestors.length, ancestors};
   });
 }
 
@@ -399,23 +400,31 @@ function modelSheetRows(doc){
     if(!spec) continue;
     const meta = MODEL_ANCHOR_META[id];
     const children = bdRows.filter(r => r.parentAnchor === id);
+    const tree = modelRowTree(children);
+    const hasChild = new Set();
+    for(const it of tree) hasChild.add(it.row.parentId || id);
     out.push({
       type: "anchor", id, label: meta.label, unit: meta.unit, agg: meta.agg, main: !!meta.main,
       hasMargin: !!(meta.marginLabel && anchors.net_sales), marginLabel: meta.marginLabel || "",
-      formula: spec.formula, basis: spec.basis,
+      formula: spec.formula, basis: spec.basis, ancestors: [], hasChildren: hasChild.has(id),
     });
-    for(const item of modelRowTree(children)){
+    for(const item of tree){
       out.push({
         type: "row", id: item.row.id, row: item.row, depth: item.depth + 1, isBreakdown: true,
+        ancestors: [...item.ancestors, id], hasChildren: hasChild.has(item.row.id),
       });
     }
   }
 
   if(kpiRows.length){
     out.push({type: "sec", id: "__sec_kpi__", label: "ドライバー KPI・先行指標"});
-    for(const item of modelRowTree(kpiRows)){
+    const tree = modelRowTree(kpiRows);
+    const hasChild = new Set();
+    for(const it of tree) if(it.row.parentId) hasChild.add(it.row.parentId);
+    for(const item of tree){
       out.push({
         type: "row", id: item.row.id, row: item.row, depth: item.depth, isBreakdown: false,
+        ancestors: item.ancestors, hasChildren: hasChild.has(item.row.id),
       });
     }
   }
@@ -634,7 +643,7 @@ function modelKpiTreeHtml(doc, plan, c, st){
   const availRoots = ["net_sales", "gross_profit", "sga", "operating_income"].filter(id => anchors[id]);
   if(!availRoots.length) return "";
   const chosen = st && st.treeRoot && availRoots.includes(st.treeRoot) ? st.treeRoot : availRoots[0];
-  const zoom = Math.max(50, Math.min(150, Number(st && st.treeZoom) || 100));
+  const tv = (st && st.treeView) || {x: 0, y: 0, scale: 1};
   const selectedId = (st && st.treeSelected) || "";
 
   const getSpec = id => {
@@ -695,11 +704,7 @@ function modelKpiTreeHtml(doc, plan, c, st){
     ).join("")
     + `</div>`;
 
-  const zoomCtl = `<div class="fm-ht-zoom" role="group" aria-label="拡大縮小">`
-    + `<button type="button" class="fm-btn" data-tree-zoom="-10" aria-label="縮小"${zoom <= 50 ? " disabled" : ""}>−</button>`
-    + `<button type="button" class="fm-btn fm-ht-zval" data-tree-zoom="0" title="100%に戻す">${zoom}%</button>`
-    + `<button type="button" class="fm-btn" data-tree-zoom="10" aria-label="拡大"${zoom >= 150 ? " disabled" : ""}>＋</button>`
-    + `</div>`;
+  const fitBtn = `<button type="button" class="fm-btn fm-ht-fit" data-tree-fit>全体表示</button>`;
 
   let detailHtml = "";
   const selSpec = selectedId ? getSpec(selectedId) : null;
@@ -719,12 +724,144 @@ function modelKpiTreeHtml(doc, plan, c, st){
       + `</div>`;
   }
 
+  const tf = `translate(${Math.round((tv.x || 0) * 10) / 10}px,${Math.round((tv.y || 0) * 10) / 10}px) scale(${Math.round((tv.scale || 1) * 1000) / 1000})`;
   return `<div class="fm-tree-head">`
-    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(periodLbl)} 予想 / 箱クリックで根拠を表示)</span></h4>`
-    + `<div class="fm-ht-ctl">${rootTabs}${zoomCtl}</div>`
+    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(periodLbl)} 予想 / ピンチで拡大縮小・箱タップで根拠)</span></h4>`
+    + `<div class="fm-ht-ctl">${rootTabs}${fitBtn}</div>`
     + `</div>`
-    + `<div class="fm-ht-scroll"><div class="fm-ht-canvas" style="zoom:${zoom / 100}">${renderBranch(chosen, 0, new Set(), true)}</div></div>`
+    + `<div class="fm-ht-viewport" data-tree-vp><div class="fm-ht-canvas" style="transform:${tf}">${renderBranch(chosen, 0, new Set(), true)}</div></div>`
     + detailHtml;
+}
+
+function modelTreeApply(vp){
+  const cv = vp && typeof vp.querySelector === "function" ? vp.querySelector(".fm-ht-canvas") : null;
+  if(!cv) return;
+  const tv = stockModel.treeView || {x: 0, y: 0, scale: 1};
+  cv.style.transform = `translate(${Math.round(tv.x * 10) / 10}px,${Math.round(tv.y * 10) / 10}px) scale(${Math.round(tv.scale * 1000) / 1000})`;
+}
+
+function modelTreeFit(vp){
+  const cv = vp && typeof vp.querySelector === "function" ? vp.querySelector(".fm-ht-canvas") : null;
+  if(!cv) return;
+  const vw = vp.clientWidth, vh = vp.clientHeight;
+  const cw = cv.offsetWidth, ch = cv.offsetHeight;
+  if(!vw || !vh || !cw || !ch) return;
+  const pad = 10;
+  const scale = Math.max(0.3, Math.min(1, (vw - pad * 2) / cw, (vh - pad * 2) / ch));
+  const x = Math.max(pad, (vw - cw * scale) / 2);
+  const y = Math.max(pad, (vh - ch * scale) / 2);
+  stockModel.treeView = {x, y, scale, fitted: true};
+  modelTreeApply(vp);
+}
+
+function modelTreeBind(vp){
+  if(!vp || typeof vp.addEventListener !== "function" || vp.dataset.bound) return;
+  vp.dataset.bound = "1";
+  const vvFree = () => !(typeof window !== "undefined" && window.visualViewport && window.visualViewport.scale > 1.01);
+  const clampScale = s => Math.max(0.3, Math.min(2.2, s));
+  const tv = () => (stockModel.treeView ||= {x: 0, y: 0, scale: 1, fitted: true});
+
+  let mode = null, sx = 0, sy = 0, vx0 = 0, vy0 = 0, s0 = 1, d0 = 1, mx0 = 0, my0 = 0, moved = false;
+  const tDist = ts => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY) || 1;
+  const tMid = (ts, r) => ({
+    x: (ts[0].clientX + ts[1].clientX) / 2 - r.left,
+    y: (ts[0].clientY + ts[1].clientY) / 2 - r.top,
+  });
+
+  vp.addEventListener("touchstart", e => {
+    if(!vvFree()) return;
+    const v = tv();
+    if(e.touches.length === 2){
+      const r = vp.getBoundingClientRect();
+      const m = tMid(e.touches, r);
+      mode = "pinch"; moved = true;
+      d0 = tDist(e.touches); s0 = v.scale; vx0 = v.x; vy0 = v.y; mx0 = m.x; my0 = m.y;
+      e.preventDefault();
+    } else if(e.touches.length === 1){
+      mode = "pan"; moved = false;
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+      vx0 = v.x; vy0 = v.y;
+    }
+  }, {passive: false});
+
+  vp.addEventListener("touchmove", e => {
+    if(!mode || !vvFree()) return;
+    const v = tv();
+    if(mode === "pinch" && e.touches.length === 2){
+      const r = vp.getBoundingClientRect();
+      const m = tMid(e.touches, r);
+      const ns = clampScale(s0 * (tDist(e.touches) / d0));
+      v.scale = ns;
+      v.x = m.x - (mx0 - vx0) * (ns / s0);
+      v.y = m.y - (my0 - vy0) * (ns / s0);
+      v.fitted = true;
+      modelTreeApply(vp);
+      e.preventDefault();
+    } else if(mode === "pan" && e.touches.length === 1){
+      const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+      if(!moved && Math.hypot(dx, dy) > 6) moved = true;
+      if(moved){
+        v.x = vx0 + dx;
+        v.y = vy0 + dy;
+        v.fitted = true;
+        modelTreeApply(vp);
+        e.preventDefault();
+      }
+    }
+  }, {passive: false});
+
+  const endTouch = e => {
+    if(moved) modelTreeDraggedAt = Date.now();
+    if(e.touches.length === 1 && mode === "pinch"){
+      const v = tv();
+      mode = "pan"; sx = e.touches[0].clientX; sy = e.touches[0].clientY; vx0 = v.x; vy0 = v.y;
+    } else if(e.touches.length === 0){
+      mode = null; moved = false;
+    }
+  };
+  vp.addEventListener("touchend", endTouch);
+  vp.addEventListener("touchcancel", endTouch);
+
+  vp.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = vp.getBoundingClientRect();
+    const cx = e.clientX - r.left, cy = e.clientY - r.top;
+    const v = tv();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const ns = clampScale(v.scale * factor);
+    v.x = cx - (cx - v.x) * (ns / v.scale);
+    v.y = cy - (cy - v.y) * (ns / v.scale);
+    v.scale = ns;
+    v.fitted = true;
+    modelTreeApply(vp);
+  }, {passive: false});
+
+  vp.addEventListener("mousedown", e => {
+    if(e.button !== 0) return;
+    const v = tv();
+    mode = "mouse"; moved = false;
+    sx = e.clientX; sy = e.clientY; vx0 = v.x; vy0 = v.y;
+    vp.classList.add("fm-ht-drag");
+    const onMove = me => {
+      const dx = me.clientX - sx, dy = me.clientY - sy;
+      if(!moved && Math.hypot(dx, dy) > 5) moved = true;
+      if(moved){
+        v.x = vx0 + dx;
+        v.y = vy0 + dy;
+        v.fitted = true;
+        modelTreeApply(vp);
+      }
+    };
+    const onUp = () => {
+      if(moved) modelTreeDraggedAt = Date.now();
+      mode = null; moved = false;
+      vp.classList.remove("fm-ht-drag");
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
 }
 
 function modelStripHtml(res, c, st){
@@ -1019,7 +1156,13 @@ function modelSheetHtml(doc, plan, c, actuals, st){
   const items = modelSheetRows(doc);
   const labels = modelRowLabels(doc);
   const openBasis = st.openBasis || new Set();
+  const openGroups = st.openGroups || new Set();
   const totalCols = cols.length + 1;
+  const twHtml = item => {
+    if(!item.hasChildren) return `<span class="fm-tw fm-tw-empty" aria-hidden="true"></span>`;
+    const gOpen = openGroups.has(item.id);
+    return `<button type="button" class="fm-tw" data-toggle-group="${modelEsc(item.id)}" aria-expanded="${gOpen}" aria-label="${gOpen ? "内訳を閉じる" : "内訳を開く"}">${gOpen ? "▾" : "▸"}</button>`;
+  };
 
   let h = `<thead><tr><th class="l">科目（3ヶ月）</th>`
     + cols.map(col => modelHeadCellHtml(col, st)).join("")
@@ -1030,6 +1173,7 @@ function modelSheetHtml(doc, plan, c, actuals, st){
       h += `<tr class="fs-sec"><td class="l" colspan="${totalCols}"><span class="fs-sec-lbl">${modelEsc(item.label)}</span></td></tr>`;
       continue;
     }
+    if(item.ancestors && item.ancestors.some(a => !openGroups.has(a))) continue;
     if(item.type === "anchor"){
       const uTag = item.unit === "jpy" ? `<span class="fm-utag">円</span>` : "";
       const hasInfo = !!(item.formula || item.basis);
@@ -1039,14 +1183,13 @@ function modelSheetHtml(doc, plan, c, actuals, st){
         ? `<button type="button" class="fm-lbl-btn" data-basis="${modelEsc(item.id)}" aria-expanded="${isOpen}">${modelEsc(item.label)}${uTag}</button>`
         : `${modelEsc(item.label)}${uTag}`;
       h += `<tr class="${trCls}" data-row="${modelEsc(item.id)}">`
-        + `<td class="l" title="${modelEsc(item.basis || item.label)}"><span class="fs-lbl">${lblHtml}</span></td>`
+        + `<td class="l" title="${modelEsc(item.basis || item.label)}"><span class="fs-lbl">${twHtml(item)}${lblHtml}</span></td>`
         + cols.map(col => modelAnchorCellHtml(item, col, c, actuals, doc)).join("")
         + `</tr>`;
       if(isOpen) h += modelBasisRowHtml(item.id, item.formula, item.basis, labels, totalCols);
       continue;
     }
     const r = item.row;
-    const prefix = item.isBreakdown ? `<span class="fm-bd-mark" aria-hidden="true">└</span>` : "";
     const uTag = MODEL_UNIT_TAG[r.unit] && !(item.isBreakdown && r.unit === "jpy_m")
       ? `<span class="fm-utag">${MODEL_UNIT_TAG[r.unit]}</span>`
       : "";
@@ -1064,7 +1207,7 @@ function modelSheetHtml(doc, plan, c, actuals, st){
       ? `<button type="button" class="fm-lbl-btn" data-basis="${modelEsc(r.id)}" aria-expanded="${isOpen}">${modelEsc(r.label)}${uTag}</button>`
       : `${modelEsc(r.label)}${uTag}`;
     h += `<tr class="${trCls}" data-row="${modelEsc(r.id)}">`
-      + `<td class="l${dCls}" title="${modelEsc(r.basis || r.label)}"><span class="${lblCls}">${prefix}${lblHtml}</span></td>`
+      + `<td class="l${dCls}" title="${modelEsc(r.basis || r.label)}"><span class="${lblCls}">${twHtml(item)}${lblHtml}</span></td>`
       + cols.map(col => modelDataCellHtml(r, col, c, st, item.isBreakdown)).join("")
       + `</tr>`;
     if(isOpen) h += modelBasisRowHtml(r.id, r.formula, r.basis, labels, totalCols);
@@ -1304,13 +1447,14 @@ function modelRender(){
 
   const treeEl = $("#fm-tree");
   if(treeEl){
-    const prevScroll = typeof treeEl.querySelector === "function" ? treeEl.querySelector(".fm-ht-scroll") : null;
-    const treeScroll = prevScroll ? prevScroll.scrollLeft : 0;
     const treeHtml = modelKpiTreeHtml(doc, res.plan, c, st);
     treeEl.innerHTML = treeHtml;
     treeEl.hidden = !treeHtml;
-    const nextScroll = typeof treeEl.querySelector === "function" ? treeEl.querySelector(".fm-ht-scroll") : null;
-    if(nextScroll && treeScroll) nextScroll.scrollLeft = treeScroll;
+    const vp = typeof treeEl.querySelector === "function" ? treeEl.querySelector("[data-tree-vp]") : null;
+    if(vp){
+      modelTreeBind(vp);
+      if(!(st.treeView && st.treeView.fitted)) modelTreeFit(vp);
+    }
   }
   const thesesEl = $("#fm-theses");
   thesesEl.dataset.count = String((doc.theses || []).length);
@@ -1398,6 +1542,11 @@ function modelCommitPop(closeAfter){
 function modelGoto(rowId){
   const st = stockModel, res = st.res;
   if(!res) return;
+  const target = modelSheetRows(res.doc).find(it => it.id === rowId);
+  if(target && target.ancestors && target.ancestors.length){
+    if(!st.openGroups) st.openGroups = new Set();
+    for(const a of target.ancestors) st.openGroups.add(a);
+  }
   st.editing = null;
   st.tip = null;
   st.flash = rowId;
@@ -1442,6 +1591,8 @@ function modelAct(t){
       st.edits = {};
       st.scenario = "";
       st.openBasis = new Set();
+      st.openGroups = new Set();
+      st.treeView = {x: 0, y: 0, scale: 1, fitted: false};
       st.treeSelected = "";
     }
     st.view = "detail";
@@ -1454,12 +1605,12 @@ function modelAct(t){
 
   if((el = hit("[data-tree-root]"))){
     st.treeRoot = el.dataset.treeRoot;
+    st.treeView = {x: 0, y: 0, scale: 1, fitted: false};
     st.treeSelected = "";
     return true;
   }
-  if((el = hit("[data-tree-zoom]"))){
-    const d = Number(el.dataset.treeZoom);
-    st.treeZoom = d === 0 ? 100 : Math.max(50, Math.min(150, (Number(st.treeZoom) || 100) + d));
+  if(hit("[data-tree-fit]")){
+    st.treeView = {x: 0, y: 0, scale: 1, fitted: false};
     return true;
   }
   if((el = hit("[data-tree-info]"))){
@@ -1469,6 +1620,15 @@ function modelAct(t){
   }
   if(hit("[data-tree-info-close]")){
     st.treeSelected = "";
+    return true;
+  }
+  if((el = hit("[data-toggle-group]"))){
+    const id = el.dataset.toggleGroup;
+    if(!st.openGroups) st.openGroups = new Set();
+    if(st.openGroups.has(id)) st.openGroups.delete(id);
+    else st.openGroups.add(id);
+    st.editing = null;
+    st.tip = null;
     return true;
   }
   if((el = hit("[data-basis]"))){
@@ -1548,6 +1708,7 @@ function modelAct(t){
 }
 
 function modelClick(e){
+  if(Date.now() - modelTreeDraggedAt < 250 && e.target && typeof e.target.closest === "function" && e.target.closest("[data-tree-vp]")) return;
   if(modelAct(e.target)) modelRender();
 }
 
