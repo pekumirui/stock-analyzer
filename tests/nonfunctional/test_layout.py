@@ -19,7 +19,6 @@ REQUIRED = (
     ROOT / "config" / "monthly" / "monthly_row_order.json",
     ROOT / "jobs" / "market" / "run_batch.py",
     ROOT / "jobs" / "market" / "check_demo.py",
-    ROOT / "tools" / "market" / "check_api.py",
     ROOT / "app" / "monthly" / "read_xls.py",
     ROOT / "tests" / "conftest.py",
     ROOT / "mcp" / "log_mcp.py",

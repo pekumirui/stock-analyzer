@@ -19,10 +19,6 @@ if (Test-Path ".env") {
 switch ($cmd) {
     "migrate" { & $python jobs\migrate.py }
 
-    "check" {
-        if ($arg) { & $python tools\market\check_api.py $arg } else { & $python tools\market\check_api.py }
-    }
-
     "serve" {
         $port = if ($arg) { $arg } else { "8000" }
         Write-Host "http://localhost:$port を開いてください" -ForegroundColor Cyan
@@ -69,5 +65,5 @@ switch ($cmd) {
         & $python -m bandit -c config/pyproject.toml -r app jobs tests tools analyzer deploy mcp -x app/xbrlp,.cursor,tmp,.venv
     }
 
-    default { Write-Host "使い方: .\run.ps1 [serve|check|reset|migrate|batch|backfill|lint] [引数]" }
+    default { Write-Host "使い方: .\run.ps1 [serve|reset|migrate|batch|backfill|lint] [引数]" }
 }

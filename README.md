@@ -19,7 +19,6 @@ APIキーは [jpx-jquants.com](https://jpx-jquants.com/ja) のダッシュボー
 ```bash
 ./setup.sh                      # .venv 作成 + 依存インストール
 cp .env.example .env
-./run.sh check                  # 疎通確認 + 項目マッピング検証（DB は触らない）
 ./run.sh prod 6857 7203         # 開発用: 本番から銘柄を切り出して DB を作る（読み取りの鍵が要る）
 ./run.sh backfill               # 全銘柄が要るとき
 ./run.sh serve                  # → http://localhost:8000
