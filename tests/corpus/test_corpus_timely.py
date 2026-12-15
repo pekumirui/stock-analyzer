@@ -247,7 +247,7 @@ def test_ingest_refuses_a_corpus_that_still_has_18_digit_timely_ids(engine, dest
     corpus.add(engine, Document(Source.TIMELY, "140120260212558113", "98280", "borrowing",
                                 datetime(2026, 2, 13, 19, tzinfo=JST), timely.EXTRACTOR, {timely.SECTION: "本文"}))
     _listed("20260212558113", "2026-02-13 19:00", "資金の借入に関するお知らせ")
-    with pytest.raises(RuntimeError, match="timely_doc_ids.py --apply"):
+    with pytest.raises(RuntimeError, match="14 桁の開示番号でない doc_id"):
         _ingest(engine, dest)
 
 

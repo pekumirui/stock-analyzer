@@ -202,7 +202,7 @@ def ingested(engine: Engine) -> set[str]:
             for d in corpus.extracted(engine, Source.TIMELY, extractor)}
     if odd := sorted(d for d in done if len(d) != DISCLOSURE_NO or not d.isdigit()):
         raise RuntimeError(f"corpus.db の timely に 14 桁の開示番号でない doc_id が {len(odd)} 件ある（{odd[0]} など）。"
-                           "tools/corpus/timely_doc_ids.py --apply を先に流す")
+                           "KAB-842 の 14 桁の開示番号への移行が済んでいない")
     return done
 
 

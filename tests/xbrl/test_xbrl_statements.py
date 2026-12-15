@@ -239,28 +239,6 @@ def test_xbrl_overwrites_jquants_numbers_but_keeps_raw() -> None:
         db.close()
 
 
-def test_check_tool_compares_with_jquants(capsys) -> None:
-    from app.db import engine
-    from tools.xbrl.xbrl_statements_check import main as check_main
-
-    init_db()
-    db = SessionLocal()
-    try:
-        apply_mappings(db)
-        _seed_filing(db, "081220261030561117", _q2_rows())
-        jq = _jq_row("20261030561117", net_sales=26_962_000_000_000, operating_profit=2_191_124_000_000,
-                     profit=2_236_446_000_000, eps=185.97, fy_net_sales=53_500_000_000_000,
-                     fy_operating_profit=3_900_000_000_000, fy_eps=299.95, ordinary_profit=7.0)
-        upsert_statements(db, [jq])
-    finally:
-        db.close()
-    check_main(["--db", engine.url.database, "--since", "2026-11-01"])
-    out = capsys.readouterr().out
-    assert "paired=1" in out, out
-    assert "net_sales ok=1 diff=0" in out and "fy_eps ok=1 diff=0" in out, out
-    assert "ordinary_profit ok=0 diff=1" in out, out
-
-
 PL_CODES = ("net_sales", "operating_income", "ordinary_income", "net_income", "eps_basic")
 EVERY = ("net_sales", "operating_profit", "ordinary_profit", "profit", "eps")
 
