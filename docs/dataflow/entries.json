@@ -5,7 +5,6 @@
   "jobs/corpus/tanshin.py",
   "jobs/corpus/tanshin_pdf.py",
   "jobs/corpus/timely.py",
-  "jobs/corpus/timely_db.py",
   "jobs/edinet/edinet_archive.py",
   "jobs/edinet/edinet_buybacks.py",
   "jobs/edinet/edinet_codes.py",
@@ -100,11 +99,12 @@
    "calls": []
   },
   {
-   "name": "jobs/corpus/timely_db.py",
+   "name": "jobs/corpus/timely.py",
    "kind": "job",
    "domain": "common",
    "rw": {
     "statements": "R",
+    "tdnet_disclosures": "R",
     "tdnet_pdf_documents": "R",
     "xbrl_documents": "R",
     "xbrl_filings": "R"

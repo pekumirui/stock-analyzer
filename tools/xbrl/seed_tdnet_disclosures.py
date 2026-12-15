@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.orm import Session
 
 from app.corpus import timely
 from app.db import SessionLocal, run_sqlite_write
-from app.models import Statement, TdnetPdfDocument, XbrlFiling
+from app.models import Statement, TdnetDisclosure, TdnetPdfDocument, XbrlFiling
 from app.xbrl import disclosures
 from app.xbrl.disclosures import Disclosure, disclosure, file_stem
 
@@ -50,10 +50,23 @@ def from_statements(db: Session) -> Iterator[Disclosure | None]:
 
 def from_xbrl(db: Session) -> Iterator[Disclosure | None]:
     F = XbrlFiling
-    q = select(F.doc_id, F.source, F.code, F.submitted_at, F.title).where(F.source.in_(("tdnet", "tdnet_pdf")))
-    for doc_id, source, code, at, title in db.execute(q):
+    q = (select(F.doc_id, F.source, F.code, F.submitted_at, F.title, Statement.type_of_document)
+         .outerjoin(Statement, Statement.disclosure_no == F.disclosure_no)
+         .where(F.source.in_(("tdnet", "tdnet_pdf"))))
+    for doc_id, source, code, at, title, doc_type in db.execute(q):
         zip_name = file_stem(doc_id) if source == "tdnet" else None
-        yield _found(doc_id[-disclosures.NO_LEN:], code, at, title, "xbrl", xbrl_name=zip_name)
+        yield _found(doc_id[-disclosures.NO_LEN:], code, at, None if title == doc_type else title, "xbrl",
+                     xbrl_name=zip_name)
+
+
+def _type_titles():
+    T, S = TdnetDisclosure, Statement
+    return and_(T.origin == "xbrl", T.title == select(S.type_of_document).where(S.disclosure_no == T.disclosure_no)
+                .scalar_subquery())
+
+
+def clear_type_titles(db: Session) -> int:
+    return db.execute(update(TdnetDisclosure).where(_type_titles()).values(title=None)).rowcount
 
 
 def from_tdnet_pdf(db: Session) -> Iterator[Disclosure | None]:
@@ -149,12 +162,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         report = collect(db, corpus)
         print("\n".join(report.lines()), flush=True)
+        typed = db.scalar(select(func.count()).select_from(TdnetDisclosure).where(_type_titles()))
+        print(f"表題が statements の種類名の xbrl の行 {typed} 件（表題を消して、弱い元の表題で埋め直す）", flush=True)
         if args.dry_run:
             return 0
-        changed = run_sqlite_write(db, lambda: disclosures.store(db, report.merged.values()))
+        changed = run_sqlite_write(db, lambda: (clear_type_titles(db), disclosures.store(db, report.merged.values()))[1])
     finally:
         db.close()
-    print(f"seed done changed={changed}", flush=True)
+    print(f"seed done changed={changed} cleared={typed}", flush=True)
     return 0
 
 

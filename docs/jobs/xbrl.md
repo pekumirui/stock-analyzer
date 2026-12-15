@@ -85,11 +85,12 @@
 
 TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP 名の後ろ 14 桁。`statements.disclosure_no` と同じ）。短信・月次・説明資料・ETF も含め、表題で絞らずに全部入れる（KAB-840）。
 
-- 種類の列は持たない。種類は表題から `app/corpus/timely.py` の `kinds` で決める。
+- 種類の列は持たない。種類は表題から `app/corpus/timely.py` の `kinds` で決める。corpus.db の適時開示はこの表の行から作る（[`corpus.md`](corpus.md) の「適時開示」）。
+- IRBANK の API の一覧は `tools/corpus/timely_irbank.py` が `origin=irbank` で入れる（PDF 名は持たない）。
 - `pdf_name`・`xbrl_name` は拡張子を除く 18 字。ZIP 名の後ろ 14 桁が PDF 名と違う行は ZIP 名を入れない。
 - `origin` は行を知った元で、強い順に `tdnet_list` → `irbank` → `xbrl` → `corpus_timely` → `tdnet_pdf` → `statements`。同じ開示番号では強い元の値を残し、弱い元は空の列（表題・PDF 名・ZIP 名）だけ埋める。同じ元どうしは新しい行が勝つので、一覧で表題が変わった開示は書き換わる（`app/xbrl/disclosures.py` の `merge`）。何度流しても同じ表になる（`tests/xbrl/test_tdnet_disclosures.py`）。
 - 一覧は `jobs/xbrl/tdnet_list.py`。毎時の TDnet の連鎖の先頭でその日、0:30 の連鎖の先頭で直近 7 日を読む。一覧を読むだけで PDF は取らない。開示番号か銘柄が読めない行は `skip` を出して捨てる。
-- 過去分は `tools/xbrl/seed_tdnet_disclosures.py` が stock.db（`statements`・`xbrl_filings` の tdnet と tdnet_pdf・`tdnet_pdf_documents`）と corpus.db の適時開示から埋める。ネットワークは使わない。`statements` には表題が無く、`tdnet_pdf_documents` の表題が `statements.type_of_document` と同じ行は表題に使わない。`--dry-run` は元ごとの件数と元どうしの食い違いを出すだけ。
+- 過去分は `tools/xbrl/seed_tdnet_disclosures.py` が stock.db（`statements`・`xbrl_filings` の tdnet と tdnet_pdf・`tdnet_pdf_documents`）と corpus.db の適時開示から埋める。ネットワークは使わない。`statements` には表題が無く、`tdnet_pdf_documents`・`xbrl_filings`（source が tdnet_pdf の行は表題に種類名が入る）の表題が `statements.type_of_document` と同じ行は表題に使わない。KAB-842 より前の seed が `xbrl` の行に種類名を表題として入れていた（2026-12-15 に 91,997 行）ので、seed はそういう行の表題を消してから、弱い元の表題で埋め直す。`--dry-run` は元ごとの件数と元どうしの食い違いを出すだけ。
 
 ## 過去の短信 PDF
 

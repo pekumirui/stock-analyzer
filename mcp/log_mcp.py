@@ -3482,7 +3482,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         {
             "type": "object",
             "properties": {
-                "doc_id": {"type": "string", "description": "TDnet の書類 ID・適時開示の 18 桁の開示番号・EDINET の docID（S100…）"},
+                "doc_id": {"type": "string", "description": "短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…）"},
                 "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely) or an EDINET TextBlock local name"},
                 "offset": {"type": "integer", "description": "読み始める字の位置。既定 0"},
                 "max_chars": {"type": "integer", "description": f"1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS}"},

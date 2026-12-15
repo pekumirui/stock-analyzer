@@ -58,7 +58,6 @@
 
 テストが通っていないか、DB を使わない（ファイルの取得・バックアップなど）。どちらかはこの表からは分からない。
 
-- `jobs/corpus/timely.py`
 - `jobs/lake/tanshin_decisions.py`
 - `jobs/market/intraday_1m.py`
 - `jobs/monthly/monthly_gap.py`

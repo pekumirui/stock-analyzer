@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,10 +26,8 @@ CODE_LENGTH = 5
 TRIGRAM = 3
 SNIPPET_CHARS = 60
 PERIOD_TYPES = ("FY", "Q1", "Q2", "Q3")
-DISCLOSURE_DIGITS = 14
 WRITE_LOCK_WAIT_SEC = 600
 WRITE_LOCK_POLL_SEC = 5
-DISCLOSURE_ID = re.compile(r"\d{14,18}")
 Base = declarative_base()
 
 
@@ -44,7 +41,7 @@ class SectionRow(Base):
     __tablename__ = "sections"
     id = Column(Integer, primary_key=True)
     source = Column(_one_of(*(s.value for s in Source), length=8), nullable=False)
-    doc_id = Column(String(64), nullable=False, comment="tdnet は xbrl_filings.doc_id（ZIP は TDnet の書類 ID、PDF は 14 桁の開示番号）、edinet は docID、timely は 18 桁の開示番号")
+    doc_id = Column(String(64), nullable=False, comment="tdnet は xbrl_filings.doc_id（ZIP は TDnet の書類 ID、PDF は 14 桁の開示番号）、edinet は docID、timely は 14 桁の開示番号")
     code = Column(String(5), nullable=False)
     doc_type = Column(String(32), nullable=False, comment="xbrl_filings.doc_type と同じ語")
     section = Column(String(128), nullable=False, comment="tdnet は qualitative、edinet は TextBlock の local_name")
@@ -493,10 +490,6 @@ def document(doc_id: str, *, as_of: datetime | None = None, engine: Engine | Non
     S = SectionRow
     engine = engine or read_engine()
     with engine.connect() as conn:
-        if DISCLOSURE_ID.fullmatch(doc_id) and conn.scalar(select(S.id).where(S.doc_id == doc_id).limit(1)) is None:
-            X = ExtractionRow
-            doc_id = conn.scalar(select(X.doc_id).where(X.doc_id.like(f"%{doc_id[-DISCLOSURE_DIGITS:]}"), X.sections > 0)
-                                 .order_by(X.doc_id).limit(1)) or doc_id
         q = (select(S.id, S.source, S.doc_id, S.code, S.doc_type, S.section, S.available_at, S.chars, S.sha256,
                     S.extractor)
              .where(S.source.in_([s.value for s in Source]), S.doc_id == doc_id, _latest()).order_by(S.id))

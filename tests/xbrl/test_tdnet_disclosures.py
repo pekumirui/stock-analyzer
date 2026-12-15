@@ -194,3 +194,30 @@ def test_seed_never_overwrites_a_list_row(tmp_path: Path, capsys) -> None:
     assert seed.main(["--corpus", str(path)]) == 0
     assert _table()["20261211500002"] == ("52500", datetime(2026, 12, 11, 15, 29), "一覧の表題",
                                           "140120261211500002", "081220261211500002", "tdnet_list")
+
+
+def test_seed_does_not_take_a_type_name_for_a_title_and_repairs_rows_that_did(tmp_path: Path, capsys) -> None:
+    path = _fixture(tmp_path)
+    no = "20261211500006"
+    with SessionLocal() as db:
+        db.add_all([
+            Statement(disclosure_no=no, code="52500", disclosed_date=date(2026, 12, 11), disclosed_time="16:30:00",
+                      type_of_document="EarnForecastRevision"),
+            XbrlFiling(code="52500", source="tdnet_pdf", doc_id=no, title="EarnForecastRevision",
+                       submitted_at=datetime(2026, 12, 11, 16, 30), raw_path=f"tdnet_pdf:{no}", created_at=datetime(2026, 12, 11)),
+            TdnetPdfDocument(disclosure_no=no, code="52500", disclosed_date=date(2026, 12, 11), disclosed_time="16:30:00",
+                             title="特別損失の計上及び業績予想の修正に関するお知らせ", status="ok",
+                             created_at=datetime(2026, 12, 11)),
+        ])
+        db.commit()
+    _store(disclosures.disclosure(no, "52500", datetime(2026, 12, 11, 16, 30), "EarnForecastRevision", "xbrl"))
+
+    assert seed.main(["--corpus", str(path), "--dry-run"]) == 0
+    assert "表題が statements の種類名の xbrl の行 1 件" in capsys.readouterr().out
+    assert seed.main(["--corpus", str(path)]) == 0
+    assert "cleared=1" in capsys.readouterr().out
+    assert _table()[no][2:] == ("特別損失の計上及び業績予想の修正に関するお知らせ", None, None, "xbrl")
+    with SessionLocal() as db:
+        assert [n.found for n in timely.notices(db) if n.no == no] == [("extraordinary", "forecast_revision")]
+    assert seed.main(["--corpus", str(path)]) == 0
+    assert "changed=0 cleared=0" in capsys.readouterr().out
