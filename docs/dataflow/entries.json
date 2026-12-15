@@ -21,6 +21,7 @@
   "jobs/lake/tanshin_decisions.py",
   "jobs/market/briefing_index.py",
   "jobs/market/briefing_offsite.py",
+  "jobs/market/check_api.py",
   "jobs/market/check_demo.py",
   "jobs/market/company_excel.py",
   "jobs/market/homepage_briefing.py",

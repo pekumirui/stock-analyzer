@@ -38,6 +38,13 @@ case "$cmd" in
     echo "http://localhost:$port を開いてください"
     "$python" -m uvicorn app.main:app --reload --port "$port"
     ;;
+  check)
+    if [[ -n "$arg" ]]; then
+      "$python" jobs/market/check_api.py "$arg"
+    else
+      "$python" jobs/market/check_api.py
+    fi
+    ;;
   migrate)
     "$python" jobs/migrate.py
     ;;
@@ -106,7 +113,7 @@ case "$cmd" in
     "$python" -m bandit -c config/pyproject.toml -r app jobs tests tools analyzer deploy mcp -x app/xbrlp,.cursor,tmp,.venv
     ;;
   *)
-    echo "使い方: ./run.sh [serve|serve-prod|reset|migrate|prod|prod-run|batch|backfill|lint] [引数]"
+    echo "使い方: ./run.sh [serve|serve-prod|check|reset|migrate|prod|prod-run|batch|backfill|lint] [引数]"
     exit 1
     ;;
 esac
