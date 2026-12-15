@@ -66,6 +66,7 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("homepages", ByCode()),
     ("tanshin_covers", ByCode()),
     ("tdnet_pdf_documents", ByCode()),
+    ("tdnet_disclosures", ByCode()),
     ("monthly_issuers", ByCode()),
     ("monthly_tables", ByCode()),
     ("monthly_elements", ByCode()),

@@ -17,6 +17,10 @@ erDiagram
   stocks {
     String code PK
   }
+  tdnet_disclosures {
+    String disclosure_no PK
+    String code FK
+  }
   tdnet_pdf_documents {
     String disclosure_no PK, FK
     String code FK
@@ -117,6 +121,7 @@ erDiagram
   }
   statements |o..o{ xbrl_filings : disclosure_no
   statements ||..o{ tdnet_pdf_documents : disclosure_no
+  stocks ||..o{ tdnet_disclosures : code
   stocks ||..o{ tdnet_pdf_documents : code
   stocks ||..o{ xbrl_filings : code
   stocks ||..o{ xbrl_financials : code
@@ -160,6 +165,26 @@ erDiagram
 見出しの下の文と「説明」の列は、モデルの `comment`（DB には出ない）。型の列は DDL の型で、括弧の中はモデルの型。
 
 `JstDateTime`: 日本時間をタイムゾーンなしで持つ。 `UtcDateTime`: UTC をタイムゾーンなしで持つ。
+
+### tdnet_disclosures
+
+TDnet の開示 1 件に 1 行。種類は持たず、表題から app/corpus/timely.py の kinds で決める
+
+読み書きするバッチ・API: [データの流れ](../dataflow/xbrl.md#tdnet_disclosures)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `disclosure_no` | VARCHAR(14) |  | PK |  |  | TDnet の開示番号（PDF 名・ZIP 名の後ろ 14 桁） |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
+| `disclosed_at` | DATETIME（`JstDateTime`） |  |  |  |  | 開示の時刻（分まで） |
+| `title` | TEXT | 可 |  |  |  | TDnet の表題。statements だけで知った開示は NULL |
+| `pdf_name` | VARCHAR(18) | 可 |  |  |  | TDnet の PDF 名（.pdf を除く 18 字） |
+| `xbrl_name` | VARCHAR(18) | 可 |  |  |  | XBRL ZIP 名（.zip を除く 18 字） |
+| `origin` | VARCHAR(16) |  |  | `tdnet_list` TDnet の開示一覧（表題と時刻の正本）<br>`irbank` IR BANK の開示一覧<br>`xbrl` xbrl_filings（source が tdnet か tdnet_pdf）<br>`corpus_timely` corpus.db の適時開示<br>`tdnet_pdf` tdnet_pdf_documents<br>`statements` J-Quants の statements（表題が無い） |  | 行を知った元。上ほど強く、弱い元は強い元の値を上書きせず、空の列だけ埋める（app/xbrl/disclosures.py の merge） |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `idx_tdnet_disclosures_code_at` | code, disclosed_at |  |
 
 ### tdnet_pdf_documents
 

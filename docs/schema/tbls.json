@@ -5032,6 +5032,97 @@
    ]
   },
   {
+   "name": "tdnet_disclosures",
+   "type": "table",
+   "comment": "TDnet の開示 1 件に 1 行。種類は持たず、表題から app/corpus/timely.py の kinds で決める\n機能: XBRL・決算書類",
+   "columns": [
+    {
+     "name": "disclosure_no",
+     "type": "VARCHAR(14)",
+     "nullable": false,
+     "default": null,
+     "comment": "TDnet の開示番号（PDF 名・ZIP 名の後ろ 14 桁）"
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "disclosed_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "開示の時刻（分まで）\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "nullable": true,
+     "default": null,
+     "comment": "TDnet の表題。statements だけで知った開示は NULL"
+    },
+    {
+     "name": "pdf_name",
+     "type": "VARCHAR(18)",
+     "nullable": true,
+     "default": null,
+     "comment": "TDnet の PDF 名（.pdf を除く 18 字）"
+    },
+    {
+     "name": "xbrl_name",
+     "type": "VARCHAR(18)",
+     "nullable": true,
+     "default": null,
+     "comment": "XBRL ZIP 名（.zip を除く 18 字）"
+    },
+    {
+     "name": "origin",
+     "type": "VARCHAR(16)",
+     "nullable": false,
+     "default": null,
+     "comment": "行を知った元。上ほど強く、弱い元は強い元の値を上書きせず、空の列だけ埋める（app/xbrl/disclosures.py の merge）\n値: tdnet_list（TDnet の開示一覧（表題と時刻の正本））/ irbank（IR BANK の開示一覧）/ xbrl（xbrl_filings（source が tdnet か tdnet_pdf））/ corpus_timely（corpus.db の適時開示）/ tdnet_pdf（tdnet_pdf_documents）/ statements（J-Quants の statements（表題が無い））"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_tdnet_disclosures_code_at",
+     "def": "CREATE INDEX idx_tdnet_disclosures_code_at ON tdnet_disclosures (code, disclosed_at)",
+     "table": "tdnet_disclosures",
+     "columns": [
+      "code",
+      "disclosed_at"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_tdnet_disclosures",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (disclosure_no)",
+     "table": "tdnet_disclosures",
+     "columns": [
+      "disclosure_no"
+     ]
+    },
+    {
+     "name": "ref_tdnet_disclosures_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "tdnet_disclosures",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "tdnet_pdf_documents",
    "type": "table",
    "comment": "TDnet の開示 PDF（IR BANK の保管分）を HTML に変換したもの\n機能: XBRL・決算書類",
@@ -8606,6 +8697,18 @@
   },
   {
    "table": "tanshin_covers",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "tdnet_disclosures",
    "columns": [
     "code"
    ],
