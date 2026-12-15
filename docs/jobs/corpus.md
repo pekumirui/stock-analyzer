@@ -41,7 +41,7 @@
 
 - `source` は `timely`。`tdnet` と分けるのは、`lake/tanshin_decisions` が `tdnet` の書類をすべて採点の候補にするのと、`documents`・前年比較が短信の期を前提にするため。`documents` の期の列は `NULL`
 - 対象は stock.db の `tdnet_disclosures`（KAB-840）の行。一覧を読むのは `jobs/xbrl/tdnet_list.py`（毎時と 0:30 の連鎖の先頭）と `tools/corpus/timely_irbank.py` だけで、`jobs/corpus/timely.py` は表を 1 度の SELECT で読む（`timely.notices`）。種類を足しても一覧を読み直さずに次の回が入れる
-- `doc_id` は 14 桁の開示番号（`tdnet_disclosures.disclosure_no`）。本文をどこから作っても同じ番号になる。MCP の `corpus_read` も 14 桁で引き、`earnings_docs` は「開示番号」の列に出す（KAB-842）
+- `doc_id` は 14 桁の開示番号（`tdnet_disclosures.disclosure_no`）。本文をどこから作っても同じ番号になる。MCP の `corpus_read` も 14 桁で引く。`earnings_docs` の doc_id の列は corpus.db にある doc_id をそのまま出す（KAB-843）
   - KAB-842 より前は取った先の番号のまま入れていた（TDnet の PDF 名 `1401…`・ZIP 名 `0912…` の 18 桁が 2026-12-15 に 1,500 件）。`tools/corpus/timely_doc_ids.py --apply` が 1 回だけ 14 桁に書き換える。18 桁の行が残っていると `timely.ingested` が止める（同じ開示を 14 桁でもう 1 度足さないため）
 - 本文は次の順に探し、最初にあったもので作る（`timely.HELD`）。どれも stock.db か `data/timely` にあるので、作り直すときにネットワークを使わない
   1. TDnet の ZIP の `summary`（`xbrl_filings.disclosure_no` で結ぶ。`summary` だけの ZIP に限る。`extractor` は `timely-zip-1`）。`prose(whole_tables=True)` で文字にし、表の行はセルをタブでつなぐ。修正前後の数字の表を残すため
