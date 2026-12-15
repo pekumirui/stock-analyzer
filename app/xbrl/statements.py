@@ -49,10 +49,6 @@ META_COLUMNS = (
 )
 
 
-def disclosure_no_of(doc_id: str) -> str:
-    return doc_id[-14:]
-
-
 def _one_year_end(start: date) -> date:
     try:
         nxt = start.replace(year=start.year + 1)
@@ -263,7 +259,7 @@ def statement_row(filing: XbrlFiling, rows, *, standalone_company: bool = False)
     if row is None:
         return None
     submitted: datetime = filing.submitted_at
-    no = disclosure_no_of(filing.doc_id)
+    no = filing.disclosure_no
     raw = row.pop("_raw")
     row.update(
         disclosure_no=no,
@@ -412,13 +408,13 @@ def sync_statements(db: Session, since: date) -> dict[str, int]:
         standalone = revision and is_standalone_company(db, filing.code, filing.submitted_at.date())
         row = statement_row(filing, facts.get(filing.id, []), standalone_company=standalone)
         if row is None:
-            marked = mark_withdrawn(db, disclosure_no_of(filing.doc_id), withdrawn.get(filing.id))
+            marked = mark_withdrawn(db, filing.disclosure_no, withdrawn.get(filing.id))
             stats["marked" if marked else "skipped"] += 1
             continue
         if revision:
             row["withdrawn_forecasts"] = withdrawn.get(filing.id)
         stats[merge_into(db, row)] += 1
     for filing in notices:
-        stats["marked"] += mark_withdrawn(db, disclosure_no_of(filing.doc_id), withdrawn.get(filing.id))
+        stats["marked"] += mark_withdrawn(db, filing.disclosure_no, withdrawn.get(filing.id))
     db.commit()
     return stats

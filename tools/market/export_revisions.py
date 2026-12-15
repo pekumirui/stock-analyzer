@@ -45,14 +45,14 @@ def statement_columns(db: Session) -> list:
 
 def marks_from_xbrl(db: Session) -> dict[str, tuple[str, ...]] | None:
     try:
-        from app.xbrl.statements import (REVISION_DOC_TYPES, disclosure_no_of, filings_since,
-                                         notice_filings_since, withdrawals_by_filing)
+        from app.xbrl.statements import (REVISION_DOC_TYPES, filings_since, notice_filings_since,
+                                         withdrawals_by_filing)
     except ImportError:
         return None
     filings = [f for f in filings_since(db, EVERY_DAY) if f.doc_type in REVISION_DOC_TYPES]
     filings += notice_filings_since(db, None)
     by_id = withdrawals_by_filing(db, filings)
-    return {disclosure_no_of(f.doc_id): by_id[f.id] for f in filings if f.id in by_id}
+    return {f.disclosure_no: by_id[f.id] for f in filings if f.id in by_id}
 
 
 def column_marks(db: Session, cols) -> dict[str, tuple[str, ...]] | None:

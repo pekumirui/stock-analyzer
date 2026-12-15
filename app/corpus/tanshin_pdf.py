@@ -19,7 +19,6 @@ from app.xbrl.pdf import Page, garbled_page_indexes, read_pages
 
 EXTRACTOR = "tanshin-pdf-2"
 DOC_TYPES = ("annual", "quarterly")
-DISCLOSURE_NO = 14
 ATTACHMENT = re.compile(r"[○◯〇●■□◆◇・]?[【〔\[(（<＜]?(添付資料の?)?目次[】〕\])）>＞]?")
 TOC_ENTRY = re.compile(r"[…‥・.･·⋯]{3,}\s*(?:[PpＰｐ][.．]?)?[\d\-－―‐−—\s]*$")
 UNIT = re.compile(r"^[(（]\s*単位\s*[:：]?[^)）]*[)）]$")
@@ -217,29 +216,29 @@ def text(raw_html: str) -> str:
 
 
 def _zip_disclosures(db: Session) -> set[str]:
-    q = select(XbrlFiling.doc_id).where(
+    q = select(XbrlFiling.disclosure_no).where(
         XbrlFiling.source == Source.TDNET.value,
         XbrlFiling.id.in_(select(XbrlDocument.filing_id).where(XbrlDocument.part == PART)),
     )
-    return {doc_id[-DISCLOSURE_NO:] for doc_id in db.scalars(q)}
+    return set(db.scalars(q))
 
 
 def pending(db: Session, done: set[str], *, since: date | None, limit: int) -> list[XbrlFiling]:
     q = (
         select(XbrlFiling)
-        .join(TdnetPdfDocument, TdnetPdfDocument.disclosure_no == XbrlFiling.doc_id)
+        .join(TdnetPdfDocument, TdnetPdfDocument.disclosure_no == XbrlFiling.disclosure_no)
         .where(XbrlFiling.source == "tdnet_pdf", XbrlFiling.doc_type.in_(DOC_TYPES), TdnetPdfDocument.status == "ok")
         .order_by(XbrlFiling.submitted_at.desc(), XbrlFiling.id.desc())
     )
     if since is not None:
         q = q.where(XbrlFiling.submitted_at >= datetime.combine(since, datetime.min.time()))
     skip = done | _zip_disclosures(db)
-    out = [f for f in db.scalars(q) if f.doc_id not in skip]
+    out = [f for f in db.scalars(q) if f.disclosure_no not in skip]
     return out[:limit] if limit else out
 
 
 def document(db: Session, filing: XbrlFiling) -> Document:
-    blob = db.scalar(select(TdnetPdfDocument.html_gz).where(TdnetPdfDocument.disclosure_no == filing.doc_id))
+    blob = db.scalar(select(TdnetPdfDocument.html_gz).where(TdnetPdfDocument.disclosure_no == filing.disclosure_no))
     body = text(gzip.decompress(blob).decode("utf-8", "replace"))
     return Document(
         Source.TDNET, filing.doc_id, filing.code, filing.doc_type,

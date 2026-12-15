@@ -19,7 +19,7 @@ H1_END = date(2026, 9, 30)
 def _filing(doc_type: str, period_type: str, *, doc_id="081220261030561115", title="決算短信〔日本基準〕（連結）",
             standard="JPGAAP", submitted=datetime(2026, 11, 5, 13, 55)):
     return SimpleNamespace(
-        doc_id=doc_id, code="72030", doc_type=doc_type, period_type=period_type,
+        doc_id=doc_id, disclosure_no=doc_id[-14:], code="72030", doc_type=doc_type, period_type=period_type,
         fiscal_year_end=H1_END, submitted_at=submitted, title=title, accounting_standard=standard,
     )
 

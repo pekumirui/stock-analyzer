@@ -163,8 +163,8 @@ def _now() -> datetime:
 
 
 def _zip_parsed(db: Session, disclosure_no: str) -> bool:
-    rows = db.query(XbrlFiling.doc_id).filter_by(source="tdnet", parse_status="parsed")
-    return any(doc_id and doc_id[-14:] == disclosure_no for (doc_id,) in rows)
+    q = db.query(XbrlFiling.id).filter_by(source="tdnet", parse_status="parsed", disclosure_no=disclosure_no)
+    return db.query(q.exists()).scalar()
 
 
 def _plan(db: Session, disclosure_no: str, zip_parsed: bool) -> _Build | _Absent:
@@ -366,8 +366,8 @@ def sync_pdf_filings(
         )
         code_of.setdefault(doc_id, code)
     ordered = sorted(rank, key=lambda number: (rank[number], number), reverse=True)
-    zip_rows = db.query(XbrlFiling.doc_id).filter_by(source="tdnet", parse_status="parsed")
-    zip_set = {doc_id[-14:] for (doc_id,) in zip_rows if doc_id and len(doc_id) >= 14}
+    zip_rows = db.query(XbrlFiling.disclosure_no).filter_by(source="tdnet", parse_status="parsed")
+    zip_set = {no for (no,) in zip_rows}
     counts: Counter = Counter()
 
     def run(number: str) -> None:

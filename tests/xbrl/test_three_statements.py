@@ -64,12 +64,13 @@ class Seeder:
                code: str = CODE, standard: str = "JPGAAP", doc_type: str | None = None,
                doc_id: str | None = None) -> None:
         kind = doc_type or ("annual" if period_type == "FY" else "quarterly")
+        doc = doc_id or f"D{fid}"
         self._run(
-            "INSERT INTO xbrl_filings (id, code, source, doc_id, doc_type, period_type, fiscal_year_end, "
+            "INSERT INTO xbrl_filings (id, code, source, doc_id, disclosure_no, doc_type, period_type, fiscal_year_end, "
             "submitted_at, accounting_standard, is_amendment, raw_path, parse_status, created_at) "
-            "VALUES (:id, :code, :source, :doc, :kind, :pt, :end, :sub, :std, 0, 'x', 'parsed', '2026-01-01')",
-            {"id": fid, "code": code, "source": source, "doc": doc_id or f"D{fid}", "kind": kind, "pt": period_type,
-             "end": end, "sub": submitted, "std": standard},
+            "VALUES (:id, :code, :source, :doc, :no, :kind, :pt, :end, :sub, :std, 0, 'x', 'parsed', '2026-01-01')",
+            {"id": fid, "code": code, "source": source, "doc": doc, "no": None if source == "edinet" else doc[-14:],
+             "kind": kind, "pt": period_type, "end": end, "sub": submitted, "std": standard},
         )
 
     def _element(self, ns: str, local: str) -> int:

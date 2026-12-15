@@ -710,7 +710,7 @@ def stock_filings(code: str, as_of: str | None = None, db: Session = Depends(get
         }
         for f in filings
     ]
-    have_html = {f.doc_id[-14:] for f in filings if parts.get(f.id)}
+    have_html = {f.disclosure_no for f in filings if parts.get(f.id)}
     pdfs = (
         db.query(
             TdnetPdfDocument.disclosure_no, TdnetPdfDocument.disclosed_date, TdnetPdfDocument.disclosed_time,

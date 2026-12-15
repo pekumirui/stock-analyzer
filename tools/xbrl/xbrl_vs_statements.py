@@ -5,7 +5,7 @@ No network. sqlite3 + stdlib. Does not write the DB (read-only).
 
   python tools/xbrl/xbrl_vs_statements.py --db PATH [--out PATH] [--code 72030]
 
-Join prefers statements.disclosure_no == xbrl_filings.doc_id last 14 chars
+Join prefers statements.disclosure_no == xbrl_filings.disclosure_no
 (same-day 訂正/修正の取り違え防止). Falls back to code + disclosed_date ==
 date(submitted_at). Prefer consolidated, point forecasts (not previous /
 not range). FNC* (個別予想) prefers non-consolidated. dps uses
@@ -97,13 +97,6 @@ NONCONS_FORECAST_FIELDS = {
     "FNCSales", "FNCOP", "FNCOdP", "FNCNP", "FNCEPS",
     "FNCSales2Q", "FNCOP2Q", "FNCOdP2Q", "FNCNP2Q", "FNCEPS2Q",
 }
-
-
-def disclosure_tail(raw: Any) -> str:
-    s = str(raw or "").strip()
-    if len(s) >= 14:
-        return s[-14:]
-    return s
 
 
 def _dec(raw: Any) -> Decimal | None:
@@ -237,7 +230,7 @@ def load_financials(conn: sqlite3.Connection, code: str | None) -> list[dict[str
           {target_sql} AS target_period,
           s.code AS std_item,
           substr(fl.submitted_at, 1, 10) AS submitted_date,
-          fl.doc_id AS doc_id
+          fl.disclosure_no AS disclosure_no
         FROM xbrl_financials f
         JOIN xbrl_std_items s ON s.id = f.std_item_id
         LEFT JOIN xbrl_filings fl ON fl.id = f.filing_id
@@ -312,9 +305,8 @@ def compare_db(db_path: Path, *, code: str | None = None) -> Report:
         day = norm_date(row.get("submitted_date"))
         if day:
             by_code_date[(str(row["code"]), day)].append(row)
-        tail = disclosure_tail(row.get("doc_id"))
-        if tail:
-            by_disc[(str(row["code"]), tail)].append(row)
+        if row["disclosure_no"]:
+            by_disc[(str(row["code"]), row["disclosure_no"])].append(row)
 
     report = Report()
     for st in stmts:
@@ -330,8 +322,7 @@ def compare_db(db_path: Path, *, code: str | None = None) -> Report:
                 reason="disclosure date missing",
             ))
             continue
-        disc_key = disclosure_tail(disc)
-        rows = (by_disc.get((code5, disc_key)) or []) if disc_key else []
+        rows = (by_disc.get((code5, disc)) or []) if disc else []
         if not rows:
             rows = by_code_date.get((code5, day)) or []
         if not rows:

@@ -18,7 +18,7 @@ PL_CODES = ("net_sales", "operating_income", "ordinary_income", "net_income", "e
 
 
 def _filing(doc_type="quarterly", period_type="Q1", doc_id="081220261211500001"):
-    return SimpleNamespace(doc_id=doc_id, code=CODE, doc_type=doc_type, period_type=period_type,
+    return SimpleNamespace(doc_id=doc_id, disclosure_no=doc_id[-14:], code=CODE, doc_type=doc_type, period_type=period_type,
                            fiscal_year_end=FY_END, submitted_at=datetime(2026, 12, 11, 15, 30),
                            title="2027年7月期 第1四半期決算短信〔日本基準〕（連結）", accounting_standard="JPGAAP")
 
