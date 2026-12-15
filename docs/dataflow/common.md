@@ -70,6 +70,7 @@ flowchart LR
   n8 --> n23
   n8 --> n24
   n8 --> n28
+  n8 --> n29
   n8 --> n30
   n9 --> n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
@@ -88,5 +89,5 @@ flowchart LR
 | `jobs/fred.py` | `fred_observations`, `fred_series` |  |
 | `jobs/fx_rates.py` | `fx_rates` |  |
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |
-| `jobs/migrate.py` | `fin_models`, `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_financials` | `stocks` |
+| `jobs/migrate.py` | `fin_models`, `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_filings`, `xbrl_financials` | `stocks` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |
