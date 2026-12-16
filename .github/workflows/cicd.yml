@@ -88,6 +88,10 @@ jobs:
           if ! command -v ip >/dev/null 2>&1; then
             need+=(iproute2)
           fi
+          # tests/ops/test_boxro.py が setfacl で chroot の ACL を確かめる。
+          if ! command -v setfacl >/dev/null 2>&1 || ! command -v getfacl >/dev/null 2>&1; then
+            need+=(acl)
+          fi
           if [ "${#need[@]}" -eq 0 ]; then
             nginx -v 2>&1 || /usr/sbin/nginx -v
             openssl version

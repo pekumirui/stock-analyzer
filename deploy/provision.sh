@@ -94,7 +94,7 @@ apt_security_upgrade
 apt_retry \
   python3-venv python3-pip git curl gnupg ca-certificates \
   nginx certbot \
-  ufw tzdata fuse3 unzip poppler-utils rsync
+  ufw tzdata fuse3 unzip poppler-utils rsync acl
 
 kernel_packages_upgrade
 

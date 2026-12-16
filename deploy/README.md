@@ -135,7 +135,7 @@ Host stock-vps-root
 
 ## box からの読み取り専用 SFTP（boxro）
 
-box エージェントはユーザ `boxro` で sftp するだけ。chroot の `/data` が `$APP_DIR/data`（box からは `/mnt/vps/data`）。仕組みは `deploy/boxro.sh`、鍵は `deploy/ssh/boxro_authorized_keys`。
+box エージェントはユーザ `boxro` で sftp するだけ。chroot の `/data` が `$APP_DIR/data`（box からは `/mnt/vps/data`）。`/srv/boxro` は 750 root:root で、`boxro` だけ ACL の検索ビットで辿る。他のローカルユーザーは辿れない。仕組みは `deploy/boxro.sh`、鍵は `deploy/ssh/boxro_authorized_keys`。
 
 元に戻す（root）:
 
