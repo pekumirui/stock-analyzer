@@ -304,7 +304,7 @@ def test_ensure_nginx_static_readable_chmod() -> None:
     m = re.search(r"ensure_nginx_static_readable\(\) \{.*?\n\}\n", text, re.S)
     if not m:
         _fail("could not extract ensure_nginx_static_readable")
-    tmp = Path(tempfile.mkdtemp(prefix="nginx-static-perm-"))
+    tmp = Path(tempfile.mkdtemp(prefix="nginx-static-perm-", dir="/tmp"))
     try:
         home = tmp / "stock"
         app = home / "stock-analyzer"
@@ -370,8 +370,10 @@ def test_ensure_nginx_static_readable_chmod() -> None:
             _fail("stock.db mode must stay other-readable; the directory is what closes it")
         if _sudo_true("www-data") and _sudo_true("nobody"):
             tmp.chmod(0o755)
-            if not _sudo_test("www-data", "-x", home) or _sudo_test("www-data", "-r", home):
-                _fail("www-data must traverse $HOME and must not list it")
+            can_search = _sudo_test("www-data", "-x", home)
+            can_list = _sudo_test("www-data", "-r", home)
+            if not can_search or can_list:
+                _fail(f"www-data must traverse $HOME and must not list it (search={can_search}, list={can_list})")
             if not _sudo_test("www-data", "-r", css):
                 _fail("www-data must read the static file")
             if _sudo_test("nobody", "-x", home) or _sudo_test("nobody", "-r", db):
