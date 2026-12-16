@@ -26,35 +26,37 @@ flowchart LR
   n5["app/lake"]:::own
   n6["app/market"]:::own
   n7["app/monthly"]:::own
-  n8["app/supply"]:::own
-  n9["app/transcripts"]:::own
-  n10["app/xbrl"]:::own
-  n11["vendor"]:::own
+  n8["app/paper_trade"]:::own
+  n9["app/supply"]:::own
+  n10["app/transcripts"]:::own
+  n11["app/xbrl"]:::own
+  n12["vendor"]:::own
   n0 --> n1
   n0 --> n6
   n0 --> n7
-  n0 --> n10
+  n0 --> n11
   n1 --> n2
   n1 --> n3
   n1 --> n4
   n1 --> n6
   n1 --> n7
-  n1 --> n8
   n1 --> n9
   n1 --> n10
+  n1 --> n11
   n2 --> n3
   n2 --> n6
-  n2 --> n10
-  n3 --> n10
+  n2 --> n11
   n3 --> n11
+  n3 --> n12
   n4 --> n6
-  n4 --> n10
+  n4 --> n11
   n5 --> n2
-  n6 --> n10
-  n9 --> n2
-  n10 --> n3
-  n10 --> n6
-  n10 --> n11
+  n6 --> n11
+  n8 --> n6
+  n10 --> n2
+  n11 --> n3
+  n11 --> n6
+  n11 --> n12
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -203,6 +205,7 @@ flowchart LR
 | `app/lake` | `app`, `app/corpus` |
 | `app/market` | `app`, `app/xbrl` |
 | `app/monthly` | `app` |
+| `app/paper_trade` | `app/market` |
 | `app/supply` | `app` |
 | `app/transcripts` | `app`, `app/corpus` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
