@@ -9,7 +9,6 @@ import httpx
 from app.db import SessionLocal
 from app.models import Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from jobs.xbrl import tdnet_pdf_ingest as ingest
-from tools.tdnet_pdf import tiny_text
 from app.xbrl.pdf.convert import CONVERTER, convert_pdf, utf8_safe
 
 
@@ -76,14 +75,6 @@ def test_convert_pdf_font_size_includes_text_matrix_scale() -> None:
     assert _font_sizes(SCALED_TEXT) == ["11.0"]
     assert _font_sizes(b"2 0 0 2 0 0 cm BT /F1 5 Tf 25 375 Td (Revised) Tj ET") == ["10.0"]
     assert _font_sizes(b"BT /F1 10 Tf 50 750 Td (Revised) Tj ET") == ["10.0"]
-
-
-def test_tiny_text_flags_text_squashed_by_the_old_font_size() -> None:
-    squashed = '<text x="50" y="90" font-size="1.0" font-family="serif" textLength="33.0">年５月</text>'
-    normal = '<text x="50" y="90" font-size="11.0" font-family="serif" textLength="33.0">年５月</text>'
-    assert tiny_text.stretched_share(squashed + normal) == 0.5
-    assert tiny_text.stretched_share(normal) == 0.0
-    assert tiny_text.stretched_share(_text_html(SCALED_TEXT)) == 0.0
 
 
 def test_convert_pdf_joins_surrogate_pairs() -> None:

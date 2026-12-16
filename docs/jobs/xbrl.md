@@ -1,6 +1,6 @@
 # 取込と保存の規則: XBRL
 
-決算短信 XBRL、EDINET の有報・半期報・四半期報 XBRL、過去の決算短信 PDF を取り込み、正規化し、財務 3 表にまとめるときの判断の正本。システム全体は [全体像](../OVERVIEW.md)、実装の約束は [AGENTS.md](../../AGENTS.md)。ジョブの順番・引数は自動生成の [ジョブ設計](gen/xbrl.md)、表・列は [スキーマ](../schema/xbrl.md)、どのジョブがどの表を書くかは [データの流れ](../dataflow/xbrl.md)、状態列は [状態の遷移](../schema/states.md)、検証 DB の手順は [XBRL 検証 DB](../XBRL_VERIFY.md)、EDINET 側は [EDINET の取込](edinet.md)、画面と API は [銘柄](../screen/stock.md)。
+決算短信 XBRL、EDINET の有報・半期報・四半期報 XBRL、過去の決算短信 PDF を取り込み、正規化し、財務 3 表にまとめるときの判断の正本。システム全体は [全体像](../OVERVIEW.md)、実装の約束は [AGENTS.md](../../AGENTS.md)。ジョブの順番・引数は自動生成の [ジョブ設計](gen/xbrl.md)、表・列は [スキーマ](../schema/xbrl.md)、どのジョブがどの表を書くかは [データの流れ](../dataflow/xbrl.md)、状態列は [状態の遷移](../schema/states.md)、EDINET 側は [EDINET の取込](edinet.md)、画面と API は [銘柄](../screen/stock.md)。
 
 不明点は推測で仕様を変えない。勘定科目のマッピングは会計の知識に依存するので、「初期定義（最小セット）」に無い科目は人に聞いてから足す。
 
@@ -90,7 +90,7 @@ TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP
 - `pdf_name`・`xbrl_name` は拡張子を除く 18 字。ZIP 名の後ろ 14 桁が PDF 名と違う行は ZIP 名を入れない。
 - `origin` は行を知った元で、強い順に `tdnet_list` → `irbank` → `xbrl` → `corpus_timely` → `tdnet_pdf` → `statements`。同じ開示番号では強い元の値を残し、弱い元は空の列（表題・PDF 名・ZIP 名）だけ埋める。同じ元どうしは新しい行が勝つので、一覧で表題が変わった開示は書き換わる（`app/xbrl/disclosures.py` の `merge`）。何度流しても同じ表になる（`tests/xbrl/test_tdnet_disclosures.py`）。
 - 一覧は `jobs/xbrl/tdnet_list.py`。30 分ごとの TDnet の連鎖の先頭でその日、0:30 の連鎖の先頭で直近 7 日を読む。一覧を読むだけで PDF は取らない。開示番号か銘柄が読めない行は `skip` を出して捨てる。
-- 過去分は `tools/xbrl/seed_tdnet_disclosures.py` が stock.db（`statements`・`xbrl_filings` の tdnet と tdnet_pdf・`tdnet_pdf_documents`）と corpus.db の適時開示から埋める。ネットワークは使わない。`statements` には表題が無く、`tdnet_pdf_documents`・`xbrl_filings`（source が tdnet_pdf の行は表題に種類名が入る）の表題が `statements.type_of_document` と同じ行は表題に使わない。KAB-842 より前の seed が `xbrl` の行に種類名を表題として入れていた（2026-12-15 に 91,997 行）ので、seed はそういう行の表題を消してから、弱い元の表題で埋め直す。`--dry-run` は元ごとの件数と元どうしの食い違いを出すだけ。
+- 過去分は 1 回だけの seed（KAB-842。2026-12-15 に本番で済み）が stock.db（`statements`・`xbrl_filings` の tdnet と tdnet_pdf・`tdnet_pdf_documents`）と corpus.db の適時開示から埋めた。ネットワークは使っていない。`statements` には表題が無く、`tdnet_pdf_documents`・`xbrl_filings`（source が tdnet_pdf の行は表題に種類名が入る）の表題が `statements.type_of_document` と同じ行は表題に使っていない。KAB-842 より前の seed が `xbrl` の行に種類名を表題として入れていた（2026-12-15 に 91,997 行）ので、その行の表題を消してから、弱い元の表題で埋め直した。
 
 ## 過去の短信 PDF
 
@@ -123,12 +123,11 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 PDF しかない 1Q・3Q（2024-06〜2026-07 の開示）の事業別を埋める（KAB-688）。
 
 - 1Q・3Q の短信 PDF の filing を正規化するとき（`normalize_segments`）、セグメント情報の表を規則で読み（`app/xbrl/pdf/segment_reader.py`）、照合（`app/xbrl/pdf/segment_gate.py`）を通ったものだけを `xbrl_segments` に入れる（`app/xbrl/pdf/segments.py`）。照合は、表の中でセグメント・計・その他・合計・調整額・計上額が積み上がり、売上の計上額がその filing の連結売上か J-Quants の売上に合い、利益の計上額（表の中か、すぐ後の差異調整表を足した値）が営業利益・経常利益・税引前利益などのどれかに合うこと。
-- `xbrl_segments` は作り直す層なので、規則の読みは毎回 HTML から作る。規則で通らない書類は、一度だけ Haiku で読んだ値（`tools/segments_pdf/haiku.py`）を `config/xbrl/pdf_segment_readings.json` に置き、同じ照合にかける。毎回の取込で LLM は呼ばない。
+- `xbrl_segments` は作り直す層なので、規則の読みは毎回 HTML から作る。規則で通らない書類は、一度だけ Haiku で読んだ値を `config/xbrl/pdf_segment_readings.json` に置き、同じ照合にかける。毎回の取込で LLM は呼ばない。
 - PDF に要素名は無いので、member は `pdf:<行名>`。計・その他・合計・調整額が一列ずつなら標準の名前（`pdf:ReportableSegmentsMember` など）にして、会社の XBRL の行に重ねる。`source_fact_id` は NULL。
 - 同じ期に XBRL（EDINET・TDnet ZIP）の filing があれば、画面（`segment_table`）はそちらを採る。行名・科目名・並びも XBRL の行を先に使う。
-- PDF の行名を会社の XBRL の名前に揃えるのは、確かめた一覧 `config/xbrl/segment_label_fixes.json` の `rows`（why が「短信 PDF の行名」）。候補は `tools/segments_pdf/align.py`（並び・同じ年度の XBRL の値との連続・表記の近さ）。名前が変わった行・組み替えた行は揃えない（KAB-719）。
+- PDF の行名を会社の XBRL の名前に揃えるのは、確かめた一覧 `config/xbrl/segment_label_fixes.json` の `rows`（why が「短信 PDF の行名」）。名前が変わった行・組み替えた行は揃えない（KAB-719）。
 - 既にある filing は `jobs/xbrl/pdf_segments.py` で読み直す（`--dry-run` は数えるだけ、`--from-json` は別の読みのファイルで試す）。単一セグメントの会社とセグメント情報の無い書類は対象外。
-- 計測は `tools/segments_pdf/`（`full_run.py` が対象の全書類、`crosscheck.py` が 2Q の短信と半期報 XBRL の突き合わせ）。どちらも prod-run で流す。
 
 ### 短信 PDF の回帰チェック
 
@@ -154,7 +153,7 @@ J-Quants の取込は 19:30 の 1 回だけ。30 分ごとに入る短信 XBRL �
 
 - 会計基準を変えた銘柄の過去の期は、基準の違う後の書類の前年同期欄で表ごと置き換える（KAB-654）。基準が同じ書類の前年同期欄（遡及修正・組替）では置き換えない。KAB-662 より前に読んだ有報は、`edinet_xbrl.py --restating` で読み直すまで前年度欄が無い。
 - 書類が別の区分の要素で載せた値は `config/xbrl/row_place_fixes.json`、PDF の行の誤りは `config/xbrl/pdf_row_fixes.json` に書類ごとに載せて直す。規則で自動に直さない。載せるのは主要項目の値が変わるものだけ。
-- PDF の行の当て方の候補は `tools/xbrl/bs_summary_pdf_items.py` が出す。直すのは PDF だけの期で実際に誤っている書類だけで、載せる前に確かめる。
+- 直すのは PDF だけの期で実際に誤っている書類だけで、載せる前に確かめる。
 - 全社の標準ラベルの辞書（`config/xbrl/standard_labels.json`、`tools/xbrl/label_dictionary.py`）は四半期に 1 回、全銘柄で作り直し、`xbrl_pdf_matches` も全銘柄で付け直す。
 - 自動で対応できないもの: 四半期に新しくできた科目、`0` の行、米国基準の PDF、推定の振り分けに合わない独自の並び、会社独自の区分合計の要素（`ext:`）。主要項目では CF の期首残高の行は出さない（`xbrl_facts` には残る）。
 

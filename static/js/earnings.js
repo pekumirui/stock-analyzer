@@ -634,7 +634,7 @@ function openNewsFiling(key){
   const f = newsFilings.find(x => x.key === key);
   showNewsDetail();
   $("#en-deck").innerHTML = "";
-  if(!f || !f.documents.length){
+  if(!stockHasDoc(f)){
     $("#en-head").textContent = "書類が見つかりません。";
     $("#en-doc").innerHTML = "";
     $("#en-src").hidden = true;

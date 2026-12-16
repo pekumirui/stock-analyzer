@@ -486,9 +486,10 @@ def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str, corp
                       "済" if x.get("indexed") else "未", x.get("pages") or "", _deck_text_label(x)])
     out = [f"{code4(code5)} {f.get('name')} {f.get('sector33') or ''} {f.get('market') or ''}",
            ("開示は TDnet の決算短信・修正・説明資料・月次・適時開示（受注・M&A・借入・特別損益・資産譲渡・その他）と、"
-            "EDINET の有報・四半期報・半期報・臨時報告書。番号は TDnet の 14 桁の開示番号か EDINET の docID。"),
+            "EDINET の有報・四半期報・半期報・臨時報告書、ログミーファイナンスの説明会の書き起こし（決算説明会・"
+            "個人投資家向け説明会。日時は記事の公開日時）。番号は TDnet の 14 桁の開示番号か EDINET の docID。"),
            ("本文は corpus_read に doc_id を渡す（doc_id が空の書類は corpus に無い。短信は qualitative のあるものだけ、"
-            "有報は TextBlock。数字は earnings_detail）。" if ids is not None else
+            "有報は TextBlock、書き起こしは logmi-<記事番号>。数字は earnings_detail）。" if ids is not None else
             "本文は corpus_read に doc_id を渡す（corpus.db が読めないので、corpus にあるかは確かめていない）。"),
            f"決算説明資料は、{DECK_HOW_TO_READ}。"]
     out += ["", "## 開示", _tsv(rows) if len(rows) > 1 else "なし"]

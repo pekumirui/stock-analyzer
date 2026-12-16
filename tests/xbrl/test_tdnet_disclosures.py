@@ -2,20 +2,16 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from email.message import Message
-from pathlib import Path
 from urllib.error import HTTPError
 
 import pytest
 from sqlalchemy import delete, select
 
-from app import corpus
-from app.corpus import JST, Document, Source, timely
 from app.db import SessionLocal
 from app.models import Statement, TdnetDisclosure, TdnetPdfDocument, XbrlFiling
 from app.xbrl import disclosures
 from app.xbrl.disclosures import Disclosure
 from jobs.xbrl import tdnet_list
-from tools.xbrl import seed_tdnet_disclosures as seed
 
 DAY = date(2026, 12, 14)
 COLUMNS = ("disclosure_no", "code", "disclosed_at", "title", "pdf_name", "xbrl_name", "origin")
@@ -128,96 +124,3 @@ def test_numbers_that_are_not_14_digits_are_refused() -> None:
     assert disclosures.disclosure("2026121455770", "19440", datetime(2026, 12, 14), "x", "xbrl") is None
     assert disclosures.from_list_row({"company_code": "19440", "title": "x", "pubdate": "2026-12-14 15:30:00",
                                       "document_url": "https://x/inbs/abc.pdf", "url_xbrl": ""}) is None
-
-
-def _fixture(tmp_path: Path) -> Path:
-    with SessionLocal() as db:
-        db.add_all([
-            Statement(disclosure_no="20261211500001", code="52500", disclosed_date=date(2026, 12, 11),
-                      disclosed_time="15:00:00", type_of_document="FYFinancialStatements_Consolidated_JP"),
-            Statement(disclosure_no="20261211500002", code="52500", disclosed_date=date(2026, 12, 11),
-                      disclosed_time="15:30:00", type_of_document="FYFinancialStatements_Consolidated_JP"),
-            Statement(disclosure_no="20261211500004", code="52500", disclosed_date=date(2026, 12, 11),
-                      disclosed_time="16:00:00", type_of_document="EarnForecastRevision"),
-            XbrlFiling(code="52500", source="tdnet", doc_id="081220261211500002", title="決算短信",
-                       submitted_at=datetime(2026, 12, 11, 15, 30), raw_path="x.zip", created_at=datetime(2026, 12, 11)),
-            XbrlFiling(code="52500", source="tdnet_pdf", doc_id="20261211500003", title="業績予想の修正に関するお知らせ",
-                       submitted_at=datetime(2026, 12, 11, 15, 45), raw_path="tdnet_pdf:20261211500003",
-                       created_at=datetime(2026, 12, 11)),
-            TdnetPdfDocument(disclosure_no="20261211500003", code="52500", disclosed_date=date(2026, 12, 11),
-                             disclosed_time="15:45:00", title="業績予想の修正", status="ok", created_at=datetime(2026, 12, 11)),
-            TdnetPdfDocument(disclosure_no="20261211500004", code="52500", disclosed_date=date(2026, 12, 11),
-                             disclosed_time="16:00:00", title="EarnForecastRevision", status="ok",
-                             created_at=datetime(2026, 12, 11)),
-        ])
-        db.commit()
-    path = tmp_path / "corpus.db"
-    engine = corpus.open_engine(path)
-    for doc_id, extractor, title in (("140120261211500005", timely.EXTRACTOR, "大型受注に関するお知らせ"),
-                                     ("20261211500003", timely.HTML_EXTRACTOR, "業績予想の修正（PDF の 1 ページ目）")):
-        corpus.add(engine, Document(Source.TIMELY, doc_id, "52500", "order", datetime(2026, 12, 11, 17, 0, tzinfo=JST),
-                                    extractor, {timely.SECTION: f"{title}\n\n本文"}))
-    engine.dispose()
-    return path
-
-
-SEEDED = {
-    "20261211500001": ("52500", datetime(2026, 12, 11, 15, 0), None, None, None, "statements"),
-    "20261211500002": ("52500", datetime(2026, 12, 11, 15, 30), "決算短信", None, "081220261211500002", "xbrl"),
-    "20261211500003": ("52500", datetime(2026, 12, 11, 15, 45), "業績予想の修正に関するお知らせ", None, None, "xbrl"),
-    "20261211500004": ("52500", datetime(2026, 12, 11, 16, 0), None, None, None, "tdnet_pdf"),
-    "20261211500005": ("52500", datetime(2026, 12, 11, 17, 0), "大型受注に関するお知らせ", "140120261211500005", None,
-                       "corpus_timely"),
-}
-
-
-def test_seed_fills_history_from_stock_db_and_corpus(tmp_path: Path, capsys) -> None:
-    path = _fixture(tmp_path)
-    assert seed.main(["--corpus", str(path), "--dry-run"]) == 0
-    out = capsys.readouterr().out
-    assert "statements rows=3" in out and "corpus_timely rows=2" in out and "開示番号 5 件" in out
-    assert "disclosed_at xbrl/corpus_timely 1" in out
-    assert _table() == {}
-
-    assert seed.main(["--corpus", str(path)]) == 0
-    assert "changed=5" in capsys.readouterr().out
-    assert _table() == SEEDED
-    assert seed.main(["--corpus", str(path)]) == 0
-    assert "changed=0" in capsys.readouterr().out
-
-
-def test_seed_never_overwrites_a_list_row(tmp_path: Path, capsys) -> None:
-    path = _fixture(tmp_path)
-    listed = disclosures.disclosure("20261211500002", "52500", datetime(2026, 12, 11, 15, 29), "一覧の表題",
-                                    "tdnet_list", pdf_name="140120261211500002")
-    _store(listed)
-    assert seed.main(["--corpus", str(path)]) == 0
-    assert _table()["20261211500002"] == ("52500", datetime(2026, 12, 11, 15, 29), "一覧の表題",
-                                          "140120261211500002", "081220261211500002", "tdnet_list")
-
-
-def test_seed_does_not_take_a_type_name_for_a_title_and_repairs_rows_that_did(tmp_path: Path, capsys) -> None:
-    path = _fixture(tmp_path)
-    no = "20261211500006"
-    with SessionLocal() as db:
-        db.add_all([
-            Statement(disclosure_no=no, code="52500", disclosed_date=date(2026, 12, 11), disclosed_time="16:30:00",
-                      type_of_document="EarnForecastRevision"),
-            XbrlFiling(code="52500", source="tdnet_pdf", doc_id=no, title="EarnForecastRevision",
-                       submitted_at=datetime(2026, 12, 11, 16, 30), raw_path=f"tdnet_pdf:{no}", created_at=datetime(2026, 12, 11)),
-            TdnetPdfDocument(disclosure_no=no, code="52500", disclosed_date=date(2026, 12, 11), disclosed_time="16:30:00",
-                             title="特別損失の計上及び業績予想の修正に関するお知らせ", status="ok",
-                             created_at=datetime(2026, 12, 11)),
-        ])
-        db.commit()
-    _store(disclosures.disclosure(no, "52500", datetime(2026, 12, 11, 16, 30), "EarnForecastRevision", "xbrl"))
-
-    assert seed.main(["--corpus", str(path), "--dry-run"]) == 0
-    assert "表題が statements の種類名の xbrl の行 1 件" in capsys.readouterr().out
-    assert seed.main(["--corpus", str(path)]) == 0
-    assert "cleared=1" in capsys.readouterr().out
-    assert _table()[no][2:] == ("特別損失の計上及び業績予想の修正に関するお知らせ", None, None, "xbrl")
-    with SessionLocal() as db:
-        assert [n.found for n in timely.notices(db) if n.no == no] == [("extraordinary", "forecast_revision")]
-    assert seed.main(["--corpus", str(path)]) == 0
-    assert "changed=0 cleared=0" in capsys.readouterr().out

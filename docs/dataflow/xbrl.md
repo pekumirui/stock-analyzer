@@ -137,100 +137,104 @@ flowchart LR
   n19[("statements")]:::ext
   n20[("tdnet_disclosures")]:::tbl
   n21[("tdnet_pdf_documents")]:::tbl
-  n22[("xbrl_contexts")]:::tbl
-  n23[("xbrl_documents")]:::tbl
-  n24[("xbrl_element_mappings")]:::tbl
-  n25[("xbrl_elements")]:::tbl
-  n26[("xbrl_facts")]:::tbl
-  n27[("xbrl_filings")]:::tbl
-  n28[("xbrl_financials")]:::tbl
-  n29[("xbrl_geo_regions")]:::tbl
-  n30[("xbrl_geo_status")]:::tbl
-  n31[("xbrl_major_customer_status")]:::tbl
-  n32[("xbrl_major_customers")]:::tbl
-  n33[("xbrl_presentation_roles")]:::tbl
-  n34[("xbrl_segments")]:::tbl
-  n35[("xbrl_std_items")]:::tbl
+  n22[("transcript_tags")]:::ext
+  n23[("transcripts")]:::ext
+  n24[("xbrl_contexts")]:::tbl
+  n25[("xbrl_documents")]:::tbl
+  n26[("xbrl_element_mappings")]:::tbl
+  n27[("xbrl_elements")]:::tbl
+  n28[("xbrl_facts")]:::tbl
+  n29[("xbrl_filings")]:::tbl
+  n30[("xbrl_financials")]:::tbl
+  n31[("xbrl_geo_regions")]:::tbl
+  n32[("xbrl_geo_status")]:::tbl
+  n33[("xbrl_major_customer_status")]:::tbl
+  n34[("xbrl_major_customers")]:::tbl
+  n35[("xbrl_presentation_roles")]:::tbl
+  n36[("xbrl_segments")]:::tbl
+  n37[("xbrl_std_items")]:::tbl
   n0 -.- n12
   n0 -.- n13
   n0 -.- n14
   n0 -.- n18
   n0 -.- n19
-  n0 -.- n22
   n0 -.- n24
-  n0 -.- n25
   n0 -.- n26
   n0 -.- n27
   n0 -.- n28
-  n0 -.- n35
+  n0 -.- n29
+  n0 -.- n30
+  n0 -.- n37
   n1 -.- n12
   n1 -.- n19
-  n1 -.- n22
   n1 -.- n24
-  n1 -.- n25
   n1 -.- n26
   n1 -.- n27
   n1 -.- n28
-  n1 -.- n35
-  n2 -.- n23
+  n1 -.- n29
+  n1 -.- n30
+  n1 -.- n37
+  n2 -.- n25
   n3 -.- n21
   n4 -.- n19
-  n4 -.- n27
-  n4 -.- n31
-  n4 -.- n32
+  n4 -.- n29
+  n4 -.- n33
+  n4 -.- n34
   n5 -.- n15
   n5 -.- n17
   n5 -.- n20
   n5 -.- n21
+  n5 -.- n22
   n5 -.- n23
-  n5 -.- n27
+  n5 -.- n25
+  n5 -.- n29
   n6 -.- n19
-  n6 -.- n22
-  n6 -.- n25
-  n6 -.- n26
+  n6 -.- n24
   n6 -.- n27
-  n6 -.- n33
+  n6 -.- n28
+  n6 -.- n29
+  n6 -.- n35
   n7 -.- n12
   n7 -.- n16
   n7 -.- n19
-  n7 -.- n22
   n7 -.- n24
-  n7 -.- n25
   n7 -.- n26
   n7 -.- n27
   n7 -.- n28
-  n7 -.- n33
+  n7 -.- n29
+  n7 -.- n30
   n7 -.- n35
+  n7 -.- n37
   n8 -.- n12
   n8 -.- n19
-  n8 -.- n22
   n8 -.- n24
-  n8 -.- n25
   n8 -.- n26
   n8 -.- n27
   n8 -.- n28
-  n8 -.- n33
+  n8 -.- n29
+  n8 -.- n30
   n8 -.- n35
+  n8 -.- n37
   n9 -.- n12
   n9 -.- n16
   n9 -.- n19
-  n9 -.- n22
   n9 -.- n24
-  n9 -.- n25
   n9 -.- n26
   n9 -.- n27
   n9 -.- n28
-  n9 -.- n33
+  n9 -.- n29
+  n9 -.- n30
   n9 -.- n35
+  n9 -.- n37
   n10 -.- n19
-  n10 -.- n27
   n10 -.- n29
-  n10 -.- n30
+  n10 -.- n31
+  n10 -.- n32
   n11 -.- n19
-  n11 -.- n25
   n11 -.- n27
-  n11 -.- n34
-  n11 -.- n35
+  n11 -.- n29
+  n11 -.- n36
+  n11 -.- n37
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -244,7 +248,7 @@ flowchart LR
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  | `xbrl_documents` |
 | `GET /api/stock/pdf/{disclosure_no}` |  | `tdnet_pdf_documents` |
 | `GET /api/stock/{code}/customers` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_major_customer_status`, `xbrl_major_customers` |
-| `GET /api/stock/{code}/filings` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
+| `GET /api/stock/{code}/filings` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `transcript_tags`, `transcripts`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stock/{code}/financials` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
 | `GET /api/stock/{code}/model` |  | `daily_prices`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 | `GET /api/stock/{code}/model/context` |  | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |

@@ -1,13 +1,8 @@
 from __future__ import annotations
 
-import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools" / "xbrl"))
-
 
 from app.db import SessionLocal, init_db
 from app.models import XbrlFiling, XbrlJobRun
@@ -22,8 +17,6 @@ from app.xbrl.jobs import finish_run, report_unmapped, start_run
 from app.xbrl.normalize import _dims, rebuild_all
 from app.xbrl.parser import find_manifest, namespace_is_standard, package_meta
 from app.xbrl.store import mark_failed
-import fetch_xbrl_golden as fetch_mod
-import xbrl_match_rate as mr
 
 
 def _fail(msg: object) -> None:
@@ -257,41 +250,6 @@ def test_jobs_store_and_normalize() -> None:
             _fail(_dims('{"a": "b"}'))
     finally:
         db.close()
-
-
-def test_match_rate_and_golden_helpers() -> None:
-    st = mr.MetricStats(matched=1, compared=4)
-    if st.rate is None or st.rate != 0.25:
-        _fail(st.rate)
-    if mr.MetricStats().rate is not None:
-        _fail("empty rate")
-    rep = mr.Report(matched=2, compared=5)
-    if rep.rate is None or rep.rate != 0.4:
-        _fail(rep.rate)
-    if not mr.unit_is_yen("JPY") or not mr.unit_is_yen("iso4217:JPY") or mr.unit_is_yen("USD"):
-        _fail("yen")
-    if mr.unit_is_yen(None) is not True:
-        _fail("empty unit is yen")
-    if mr.norm_date("2026-03-31T15:00:00") != "2026-03-31":
-        _fail(mr.norm_date("2026-03-31T15:00:00"))
-    if mr.norm_date("2026-03-31 12:00") != "2026-03-31":
-        _fail("space date")
-    if mr.norm_date(None) != "":
-        _fail("none date")
-    if fetch_mod.detect_period_basis({"period_basis": "cumulative"}, "Q2") != "cumulative":
-        _fail("cumulative basis")
-    if fetch_mod.detect_period_basis({"period_basis": "single_quarter"}, "Q2") != "single_quarter":
-        _fail("single basis")
-    if fetch_mod.detect_period_basis({}, "Q2") != "single_quarter":
-        _fail("q2 default single")
-    if fetch_mod.detect_period_basis({}, "FY") != "cumulative":
-        _fail("fy cumulative")
-    if fetch_mod._cumulative_label("Q1") != "Q1":
-        _fail("q1 label")
-    if fetch_mod._cumulative_label("H1") != "Q2":
-        _fail("h1 label")
-    if fetch_mod._cumulative_label("Q4") != "FY":
-        _fail("q4 label")
 
 
 _IXBRL_HEAD = (

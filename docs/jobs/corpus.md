@@ -1,6 +1,6 @@
 # 取込と保存の規則: 開示の文章のコーパス
 
-手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`・`corpus/tanshin_pdf`・`corpus/edinet`・`corpus/timely`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
+手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`・`corpus/tanshin_pdf`・`corpus/edinet`・`corpus/timely`。説明会の書き起こし（`source=logmi`）の規則は [説明会の書き起こし](transcripts.md)。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
 
 ## なぜ stock.db と別のファイルか
 
@@ -18,7 +18,7 @@
   - 新しい版で章が 0 だった書類は行が足されないので、古い版が最新のまま残る。抽出を直して文章が取れなくなった書類で、読めるものまで消さないため
   - 同じ式を `_latest()`・`latest_sections` ビュー・`section_yoy`・索引のトリガーが使う
 - `sections` は書き換えも削除もしない（トリガーで止める）。全文検索の索引 `sections_fts` は本文を `sections` から引く作りで、行を足したときのトリガーだけで更新する。書き換えや削除をすると索引と食い違う。直すときは `extractor` の版を上げて足す
-  - 例外は 1 回だけの `tools/corpus/timely_doc_ids.py`（KAB-842）。適時開示の 18 桁の `doc_id` を 14 桁にするため、トリガーを外して `doc_id` だけを書き換える。行の `id` と本文は変えないので索引はそのまま正しい
+  - 例外は KAB-842 の 1 回だけの移行（2026-12-15 に本番で済み）。適時開示の 18 桁の `doc_id` を 14 桁にするため、トリガーを外して `doc_id` だけを書き換えた。行の `id` と本文は変えていないので索引はそのまま正しい
 - `extractions` は書類ごとに読んだ記録。章が 1 つも無かった書類も残すので、再実行で同じ ZIP を読み直さない
 
 ## いつ入るか
@@ -42,7 +42,7 @@
 - `source` は `timely`。`tdnet` と分けるのは、`lake/tanshin_decisions` が `tdnet` の書類をすべて採点の候補にするのと、`documents`・前年比較が短信の期を前提にするため。`documents` の期の列は `NULL`
 - 対象は stock.db の `tdnet_disclosures`（KAB-840）の行。一覧を読むのは `jobs/xbrl/tdnet_list.py`（30 分ごとと 0:30 の連鎖の先頭）と `tools/corpus/timely_irbank.py` だけで、`jobs/corpus/timely.py` は表を 1 度の SELECT で読む（`timely.notices`）。種類を足しても一覧を読み直さずに次の回が入れる
 - `doc_id` は 14 桁の開示番号（`tdnet_disclosures.disclosure_no`）。本文をどこから作っても同じ番号になる。MCP の `corpus_read` も 14 桁で引く。`earnings_docs` の doc_id の列は corpus.db にある doc_id をそのまま出す（KAB-843）
-  - KAB-842 より前は取った先の番号のまま入れていた（TDnet の PDF 名 `1401…`・ZIP 名 `0912…` の 18 桁が 2026-12-15 に 1,500 件）。`tools/corpus/timely_doc_ids.py --apply` が 1 回だけ 14 桁に書き換える。18 桁の行が残っていると `timely.ingested` が止める（同じ開示を 14 桁でもう 1 度足さないため）
+  - KAB-842 より前は取った先の番号のまま入れていた（TDnet の PDF 名 `1401…`・ZIP 名 `0912…` の 18 桁が 2026-12-15 に 1,500 件）。KAB-842 の移行が 1 回だけ 14 桁に書き換えた。18 桁の行が残っていると `timely.ingested` が止める（同じ開示を 14 桁でもう 1 度足さないため）
 - 本文は次の順に探し、最初にあったもので作る（`timely.HELD`）。どれも stock.db か `data/timely` にあるので、作り直すときにネットワークを使わない
   1. TDnet の ZIP の `summary`（`xbrl_filings.disclosure_no` で結ぶ。`summary` だけの ZIP に限る。`extractor` は `timely-zip-1`）。`prose(whole_tables=True)` で文字にし、表の行はセルをタブでつなぐ。修正前後の数字の表を残すため
   2. `tdnet_pdf_documents` の HTML（`timely-html-1`）。変換した HTML のページの行をそのまま並べる（`html_text`）。文字化けしたページは落とす
@@ -64,7 +64,7 @@
   - 1 日の上限は一覧と PDF を合わせて Free 200・Standard 1,000・Pro 4,000 回（JST 0 時に戻る）、ほかに 1 分 60 回。使い切ったら `stopped=daily_limit` で止まり、翌日 `--from` で続ける。`--until-code` はその銘柄の手前で止める（2 周目で前半の銘柄だけ流すため）
   - TDnet の開示は公表から 24 時間たつまで API で取れない。直近は TDnet の毎晩の分が取る
   - 取ったデータは私的な分析の範囲で使う。第三者への再配信はできない
-- PDF は `data/timely/<4桁>/<14桁の開示番号>.pdf` に残し、`backup_data` が OneDrive へコピーする。IRBANK の契約がいつまで続くか分からないので、取り直せない原本として扱う。2026-12-09 に 18 桁の名前で置いた初期の PDF（170 本）は `tools/corpus/timely_doc_ids.py --apply` が 14 桁の名前に直す
+- PDF は `data/timely/<4桁>/<14桁の開示番号>.pdf` に残し、`backup_data` が OneDrive へコピーする。IRBANK の契約がいつまで続くか分からないので、取り直せない原本として扱う。2026-12-09 に 18 桁の名前で置いた初期の PDF（170 本）は KAB-842 の移行で 14 桁の名前に直した
 - PDF を先に置いてから本文を作る。読めない PDF でも原本は残る
 
 ## 株価と結ぶ営業日

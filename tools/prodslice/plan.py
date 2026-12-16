@@ -67,6 +67,8 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("tanshin_covers", ByCode()),
     ("tdnet_pdf_documents", ByCode()),
     ("tdnet_disclosures", ByCode()),
+    ("transcripts", ByCode()),
+    ("transcript_tags", ChildOf("source_id", "transcripts", "source_id")),
     ("monthly_issuers", ByCode()),
     ("monthly_tables", ByCode()),
     ("monthly_elements", ByCode()),

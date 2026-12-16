@@ -11,7 +11,6 @@ from app.market.forecasts import num
 from app.market.ingest import _statement_row, upsert_statements
 from app.models import Statement
 from app.xbrl.statements import merge_into, statement_row
-from tools.market.restore_statement_meta import main as restore_meta
 
 JQUANTS, XBRL = "J", "X"
 MAX_LEN = 4
@@ -132,30 +131,5 @@ def test_every_order_of_jquants_and_xbrl_ends_in_the_same_row() -> None:
             if got != want:
                 wrong.append(("".join(seq), doc, fixed, {k: (got[k], want[k]) for k in want if got[k] != want[k]}))
         assert wrong == [], f"{len(wrong)} wrong, first: {wrong[:3]}"
-    finally:
-        db.close()
-
-
-def test_restore_tool_puts_jquants_meta_back_on_rows_xbrl_overwrote(capsys) -> None:
-    db = SessionLocal()
-    try:
-        db.query(Statement).delete()
-        stale, only_xbrl = "20261105019001", "20261105019002"
-        db.add(Statement(**{**_xbrl_row(stale), "raw_json": json.dumps(_jquants_raw(stale, "revision"))}, source="xbrl"))
-        db.add(Statement(**_xbrl_row(only_xbrl), source="xbrl"))
-        db.commit()
-
-        assert restore_meta([]) == 0
-        db.expire_all()
-        assert {c: getattr(db.get(Statement, stale), c) for c in XBRL_META} == XBRL_META
-        assert "statement_meta changed=1 written=0" in capsys.readouterr().out
-
-        assert restore_meta(["--write"]) == 0
-        db.expire_all()
-        want = _expected((JQUANTS,), "revision", False)
-        assert {c: getattr(db.get(Statement, stale), c) for c in XBRL_META} == {c: want[c] for c in XBRL_META}
-        assert {c: getattr(db.get(Statement, only_xbrl), c) for c in XBRL_META} == XBRL_META
-        assert restore_meta([]) == 0
-        assert "statement_meta changed=0 written=0" in capsys.readouterr().out.splitlines()[-1]
     finally:
         db.close()

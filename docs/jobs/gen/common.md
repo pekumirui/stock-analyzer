@@ -76,6 +76,20 @@ flowchart LR
 | `--chunk` | int | `200` | data/edinet に無い ZIP を OneDrive からまとめて取り出す数 |
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
 
+## corpus/logmi
+
+`jobs/corpus/logmi.py`
+
+- 起動: 平日 15〜22 時の毎時 40 分
+- 書き込み: `transcript_tags`, `transcripts`
+- 読み取りだけ: `stocks`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--pages` | int | `PAGES` | f'タグごとに読む検索ページの上限。既定 {PAGES}（30 件/ページ）' |
+| `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
+| `--dest` | Path | `None` | 原本の置き場。既定は data/logmi |
+
 ## corpus/tanshin
 
 `jobs/corpus/tanshin.py`

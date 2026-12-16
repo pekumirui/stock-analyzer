@@ -11,12 +11,12 @@
 
 | 機能 | cron のジョブ | cron に無いジョブ |
 |---|---|---|
-| [株価・決算](jobs/gen/market.md) | `briefing_index`, `briefing_offsite`, `company_excel`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `check_demo`, `homepages` |
+| [株価・決算](jobs/gen/market.md) | `briefing_index`, `briefing_offsite`, `company_excel`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `check_api`, `check_demo`, `homepages` |
 | [月次](jobs/gen/monthly.md) | `ir_monthly_html_ingest`, `ir_monthly_html_r2`, `ir_monthly_json_ingest`, `ir_monthly_r2`, `ir_monthly_xls_ingest`, `monthly_gap`, `tdnet_monthly_pdf_ingest`, `tdnet_monthly_pdf_sidecar`, `tdnet_monthly_r2` | `monthly_names` |
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_list`, `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions`, `major_customers` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `edinet`, `tanshin`, `timely`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `edinet`, `logmi`, `tanshin`, `timely`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -106,6 +106,7 @@ gantt
   tanshin 毎時 32 分 続き 12/12 :12:32, 22:32
   timely 毎時 02 分 続き 11/12 :13:02, 23:02
   tanshin 毎時 02 分 続き 12/12 :13:02, 23:02
+  logmi 平日 毎時 40 分 :15:40, 22:40
   jmtba :milestone, 16:25, 0m
 ```
 
@@ -155,6 +156,7 @@ gantt
 | `supply/material_stats` | サプライ | 毎日 07:15 | `--source meti --only seidou --ledger /var/log/app/material_stats_ledger.json` |
 | `supply/material_stats` | サプライ | 毎日 07:45 | `--source meti --only sekiyu --ledger /var/log/app/material_stats_ledger.json` |
 | `corpus/edinet` | 共通・運用 | 毎日 00:30 | `--limit 0` |
+| `corpus/logmi` | 共通・運用 | 平日 15〜22 時の毎時 40 分 |  |
 | `corpus/tanshin` | 共通・運用 | 毎日 00:30<br>毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--limit 0` |
 | `corpus/timely` | 共通・運用 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |
 | `corpus/timely` | 共通・運用 | 毎日 00:30 | `7` |
@@ -171,6 +173,7 @@ gantt
 
 | ジョブ | 機能 | Actions |
 |---|---|---|
+| `market/check_api` | 株価・決算 |  |
 | `market/check_demo` | 株価・決算 |  |
 | `market/homepages` | 株価・決算 |  |
 | `monthly/monthly_names` | 月次 | `monthly-names.yml` |

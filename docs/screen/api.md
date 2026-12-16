@@ -28,11 +28,18 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 行は開示 1 件に 1 行（KAB-843）。`key` は TDnet が `t` + 14 桁の開示番号、EDINET が `e` + docID、月次が `m` + 年月で、画面のルート（`#stock/:code/news/:key`）にもなる。
 - TDnet の行は `tdnet_disclosures` と、短信の原文（`xbrl_filings` の `tdnet` と `tdnet_pdf_documents`）を開示番号で突き合わせて作る。原文だけあって一覧に無い開示も行にする。開示番号ごとに、ZIP の HTML があればそれを、無ければ PDF の HTML を `documents` に入れる。時刻は一覧の `disclosed_at`、無ければ原文の時刻。
 - 表題は一覧の表題、短信 ZIP、PDF の 1 ページ目の順に、J-Quants の書類種別（`FYFinancialStatements_Consolidated_JP` のような英数字だけの名前）でない最初のものを使う。過去分の一覧には書類種別が表題として入っている行があるためである。
-- `category` は 7 つ。`earnings`（決算短信）、`revision`（業績・配当予想の修正）、`briefing`（説明資料）、`monthly`（月次）、`edinet`（有報など）、`timely`（受注・M&A・借入・特別損益・資産譲渡）、`other`。TDnet の行は上から順に、`xbrl_filings.doc_type` か表題で最初に当たったものにする（`app/api/stock_filings.py` の `tdnet_category`）。適時開示の種類は `app/corpus/timely.py` の `kinds` と同じ語で決め、`label` に `受注` などを入れる。
+- `category` は 8 つ。`earnings`（決算短信）、`revision`（業績・配当予想の修正）、`briefing`（説明資料）、`monthly`（月次）、`edinet`（有報など）、`timely`（受注・M&A・借入・特別損益・資産譲渡）、`transcript`（説明会の書き起こし）、`other`。TDnet の行は上から順に、`xbrl_filings.doc_type` か表題で最初に当たったものにする（`app/api/stock_filings.py` の `tdnet_category`）。適時開示の種類は `app/corpus/timely.py` の `kinds` と同じ語で決め、`label` に `受注` などを入れる。
 - EDINET は、有報・四半期報・半期報・臨時報告書とその訂正（`120`〜`190`）だけを出す。確認書・内部統制報告書は有報に添える定型の書類、大量保有報告書・自己株券買付状況報告書・公開買付は株主タブで見るか他社が出す書類なので出さない。同じ docID の取り下げ・不開示の行があれば出さない。
 - 月次は `monthly_publications` の公表日のある月を出す。同じ日に TDnet の月次の行があれば出さない。表題も原文の場所も表に無いので、行は月次タブへつなぐ。
 - `link` は `documents` が空の行だけに入る。TDnet の PDF（`pdf_name` があり、開示から 30 日以内）、EDINET の閲覧ページ、月次タブ（`#monthly/{code}`）。
-- `as_of` は、TDnet の一覧を `disclosed_at`、短信 ZIP を `submitted_at`、PDF を `disclosed_date` + `disclosed_time`、EDINET を `submit_datetime`、月次を `published_on` + `published_time` で切る。新しい順に並べて `FILINGS_LIMIT` で切る。
+- 説明会の書き起こしは `transcripts` の `status = 'ok'` の行（KAB-846）。`key` と `doc_id` は corpus.db と同じ `logmi-<記事番号>`、`source` は `logmi`、時刻は記事の公開日時、`label` はタグから `決算説明会` か `個人投資家向け説明会`、表題は記事の題名に副題を括弧で添える。`documents` は空で、`link` は元の記事。画面は `link` を開かず、下の本文の API を読む。
+- `as_of` は、TDnet の一覧を `disclosed_at`、短信 ZIP を `submitted_at`、PDF を `disclosed_date` + `disclosed_time`、EDINET を `submit_datetime`、月次を `published_on` + `published_time`、書き起こしを `published_at` で切る。新しい順に並べて `FILINGS_LIMIT` で切る。
+
+## 説明会の書き起こしの本文（`/api/stock/transcripts/{doc_id}`）
+
+- `doc_id` は一覧の `doc_id`（`logmi-<記事番号>`）。台帳の題名・副題・開催日・公開日時・タグ・元の記事の URL と、corpus.db の書類ごとの最新版の章（`sections` の `name` と `text`、記事の順）を返す（KAB-846）
+- 章の名前は `pres-NN <見出し>`（説明の部）と `qa-NN <問い>`（質疑応答）。画面は番号を外し、`qa` には「質疑応答：」を付けて見出しにする
+- 台帳に無い、`ok` でない、`as_of` より後に公開された、corpus.db が無いときは `404 NOT_FOUND`
 
 ## 有報の設備（`/api/stock/{code}/facilities`）
 

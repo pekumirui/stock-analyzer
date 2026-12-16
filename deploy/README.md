@@ -285,18 +285,12 @@ deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
 deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --until-code 70440
 ```
 
-適時開示の `doc_id` を 14 桁の開示番号にそろえる 1 回だけの移行（KAB-842。[`docs/jobs/corpus.md`](../docs/jobs/corpus.md) の「適時開示」）。`corpus.db` の 18 桁の `doc_id` と `data/timely` の 18 桁の名前の PDF を 14 桁にする。`corpus.db.lock` を取るので、`timely_irbank` を止めてから流す。終わるまで `jobs/corpus/timely.py` は 18 桁の行を見つけて止まる。引数なしは数えるだけ:
+`logmi_backfill`（ログミーファイナンスの説明会の書き起こしの過去分を `stock.db` の `transcripts` と `corpus.db` へ。原本は `data/logmi` に残す。KAB-846。[`docs/jobs/transcripts.md`](../docs/jobs/transcripts.md)）も cron に入れず手で回す。`.env` に `LOGMI_EMAIL` と `LOGMI_PASSWORD` が要る。タグごとに検索の 1 ページ目から 2020-01-01 まで遡り、台帳にある記事は取らない。請求は 2 秒間隔で、検索 1 ページ（30 件）に約 1 分かかる。止まったら同じコマンドで続きから進む（`--page` で読み始めるページを飛ばせる）。`corpus.db.lock` を持つので、流している間は毎時の `jobs/corpus/logmi.py` と `timely` などは飛ぶ。最後の行の `truncated=` が 1 以上ならログインが効いていない:
 
 ```bash
-deploy/cron-run.sh tools/corpus/timely_doc_ids.py
-deploy/cron-run.sh tools/corpus/timely_doc_ids.py --apply
-```
-
-入れ済みの IR BANK の資料で 0 時の公表日を題名の時刻に直す（KAB-733。`stock.db` と `briefings.db` の両方。何度流しても同じ）。先に `--dry-run` で直す行と件数を見る:
-
-```bash
-deploy/cron-run.sh tools/briefing/irbank_pubdate.py --dry-run
-deploy/cron-run.sh tools/briefing/irbank_pubdate.py
+deploy/cron-run.sh tools/logmi/backfill.py --tag 決算説明会 --pages 1
+deploy/cron-run.sh tools/logmi/backfill.py
+python tools/logmi/backfill.py --from-raw
 ```
 
 会社の IR ページの説明資料（KAB-413）を 1 社だけ試すとき、初回の一括（KAB-429。空きが足りず `stopped=disk_low` で止まったら、空きを作ってから同じコマンドで続きから。`BACKUP_OFFSITE_MOVE=1` なら翌日の `briefing_offsite` が空ける）:
@@ -350,17 +344,6 @@ deploy/cron-run.sh jobs/ops/backup_db.py
 ```
 
 短信 PDF の指紋は `statements` の日付を含まないので、読み直しには `--reparse` が要る。
-
-### XBRL に上書きされた期と書類の列を J-Quants の値に戻す（KAB-651）
-
-KAB-651 より前の毎時の同期が XBRL の値で上書きした期と書類の列を、1 回だけ手で戻す。
-
-```bash
-cd /home/stock/stock-analyzer
-deploy/cron-run.sh jobs/ops/backup_db.py
-.venv/bin/python tools/market/restore_statement_meta.py          # 変わる行を出すだけ。最後の行の changed= が書く件数
-.venv/bin/python tools/market/restore_statement_meta.py --write  # 書く。2 回目は changed=0
-```
 
 ### 短信 PDF の行に XBRL の要素を付ける（`xbrl_pdf_matches`）
 
