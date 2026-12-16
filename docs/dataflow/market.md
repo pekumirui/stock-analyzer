@@ -117,86 +117,92 @@ flowchart LR
   n16["GET /api/stock/{code}/overview"]:::api
   n17["PATCH /api/stock/{code}/model"]:::api
   n18["PUT /api/stock/{code}/model"]:::api
-  n19[("briefing_documents")]:::tbl
-  n20[("daily_prices")]:::tbl
-  n21[("earnings_date_pubs")]:::tbl
-  n22[("earnings_events")]:::tbl
-  n23[("fin_models")]:::tbl
-  n24[("fred_observations")]:::tbl
-  n25[("fred_series")]:::tbl
-  n26[("indicators")]:::tbl
-  n27[("jmtba_releases")]:::tbl
-  n28[("jmtba_values")]:::tbl
-  n29[("monthly_publications")]:::ext
-  n30[("pts_snapshots")]:::tbl
-  n31[("statements")]:::tbl
-  n32[("topix")]:::tbl
-  n33[("transcript_tags")]:::tbl
-  n34[("transcripts")]:::tbl
-  n35[("xbrl_contexts")]:::ext
-  n36[("xbrl_element_mappings")]:::ext
-  n37[("xbrl_elements")]:::ext
-  n38[("xbrl_facts")]:::ext
-  n39[("xbrl_filings")]:::ext
-  n40[("xbrl_financials")]:::ext
-  n41[("xbrl_presentation_roles")]:::ext
-  n42[("xbrl_std_items")]:::ext
-  n0 -.- n20
+  n19[("boj_observations")]:::tbl
+  n20[("boj_series")]:::tbl
+  n21[("briefing_documents")]:::tbl
+  n22[("daily_prices")]:::tbl
+  n23[("earnings_date_pubs")]:::tbl
+  n24[("earnings_events")]:::tbl
+  n25[("fin_models")]:::tbl
+  n26[("fred_observations")]:::tbl
+  n27[("fred_series")]:::tbl
+  n28[("indicators")]:::tbl
+  n29[("jmtba_releases")]:::tbl
+  n30[("jmtba_values")]:::tbl
+  n31[("monthly_publications")]:::ext
+  n32[("pts_snapshots")]:::tbl
+  n33[("statements")]:::tbl
+  n34[("topix")]:::tbl
+  n35[("transcript_tags")]:::tbl
+  n36[("transcripts")]:::tbl
+  n37[("xbrl_contexts")]:::ext
+  n38[("xbrl_element_mappings")]:::ext
+  n39[("xbrl_elements")]:::ext
+  n40[("xbrl_facts")]:::ext
+  n41[("xbrl_filings")]:::ext
+  n42[("xbrl_financials")]:::ext
+  n43[("xbrl_presentation_roles")]:::ext
+  n44[("xbrl_std_items")]:::ext
   n0 -.- n22
-  n0 -.- n29
+  n0 -.- n24
   n0 -.- n31
-  n0 -.- n39
-  n1 -.- n22
-  n2 -.- n21
-  n2 -.- n31
-  n3 -.- n23
-  n4 -.- n20
-  n4 -.- n30
-  n5 -.- n20
+  n0 -.- n33
+  n0 -.- n41
+  n1 -.- n24
+  n2 -.- n23
+  n2 -.- n33
+  n3 -.- n25
+  n4 -.- n22
+  n4 -.- n32
   n5 -.- n22
-  n5 -.- n32
-  n6 -.- n26
-  n7 -.- n24
-  n7 -.- n25
+  n5 -.- n24
+  n5 -.- n34
+  n6 -.- n28
+  n7 -.- n19
+  n7 -.- n20
+  n7 -.- n26
   n7 -.- n27
-  n7 -.- n28
-  n8 -.- n24
-  n8 -.- n25
+  n7 -.- n29
+  n7 -.- n30
+  n8 -.- n19
+  n8 -.- n20
+  n8 -.- n26
   n8 -.- n27
-  n8 -.- n28
-  n9 -.- n33
-  n9 -.- n34
-  n10 -.- n19
-  n11 -.- n19
-  n12 -.- n19
-  n13 -.- n19
-  n14 -.- n19
-  n15 -.- n19
-  n16 -.- n20
-  n16 -.- n21
-  n16 -.- n31
-  n17 -.- n20
-  n17 --> n23
-  n17 -.- n31
-  n17 -.- n35
-  n17 -.- n36
+  n8 -.- n29
+  n8 -.- n30
+  n9 -.- n35
+  n9 -.- n36
+  n10 -.- n21
+  n11 -.- n21
+  n12 -.- n21
+  n13 -.- n21
+  n14 -.- n21
+  n15 -.- n21
+  n16 -.- n22
+  n16 -.- n23
+  n16 -.- n33
+  n17 -.- n22
+  n17 --> n25
+  n17 -.- n33
   n17 -.- n37
   n17 -.- n38
   n17 -.- n39
   n17 -.- n40
   n17 -.- n41
   n17 -.- n42
-  n18 -.- n20
-  n18 --> n23
-  n18 -.- n31
-  n18 -.- n35
-  n18 -.- n36
+  n17 -.- n43
+  n17 -.- n44
+  n18 -.- n22
+  n18 --> n25
+  n18 -.- n33
   n18 -.- n37
   n18 -.- n38
   n18 -.- n39
   n18 -.- n40
   n18 -.- n41
   n18 -.- n42
+  n18 -.- n43
+  n18 -.- n44
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -212,8 +218,8 @@ flowchart LR
 | `GET /api/pts` |  | `daily_prices`, `pts_snapshots` |
 | `GET /api/ranking/earnings-perf` |  | `daily_prices`, `earnings_events`, `stocks`, `topix` |
 | `GET /api/screener` |  | `indicators`, `stocks` |
-| `GET /api/stats` |  | `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
-| `GET /api/stats/{series_id}` |  | `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
+| `GET /api/stats` |  | `boj_observations`, `boj_series`, `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
+| `GET /api/stats/{series_id}` |  | `boj_observations`, `boj_series`, `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
 | `GET /api/stock/transcripts/{doc_id}` |  | `transcript_tags`, `transcripts` |
 | `GET /api/stock/{code}/decks` |  | `briefing_documents`, `stocks` |
 | `GET /api/stock/{code}/decks/search` |  | `briefing_documents`, `stocks` |
@@ -228,6 +234,16 @@ flowchart LR
 ## テーブル
 
 ほかの機能のバッチ・API も含めて、その表を読み書きするバッチ・API。
+
+### boj_observations
+
+- 書き込み: `jobs/boj.py（共通・運用）`
+- 読み取りだけ: `GET /api/stats`, `GET /api/stats/{series_id}`
+
+### boj_series
+
+- 書き込み: `jobs/boj.py（共通・運用）`
+- 読み取りだけ: `GET /api/stats`, `GET /api/stats/{series_id}`
 
 ### briefing_documents
 

@@ -215,4 +215,4 @@ def test_registry_views_name_known_series_and_known_change_rules() -> None:
         assert s.view.change in stats.COMPUTED or s.view.change == "published", s.id
         named = [*s.view.parts, *(c for b in s.view.breakdowns for c in b.series)]
         assert set(named) <= ids, (s.id, set(named) - ids)
-    assert sum(s.view.listed for s in cat) == 25
+    assert sum(s.view.listed for s in cat) == 36

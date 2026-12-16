@@ -1,15 +1,20 @@
-const STATS_CHG = {daily: "前日比", monthly: "前月比", quarterly: "前期比"};
+const STATS_CHG = {daily: "前日比", monthly: "前月比", quarterly: "前期比", annual: "前年度比"};
 const STATS_RANGES = {
   daily: [["3か月", 0.25], ["1年", 1], ["5年", 5], ["全部", 0]],
   monthly: [["1年", 1], ["3年", 3], ["10年", 10], ["全部", 0]],
   quarterly: [["3年", 3], ["10年", 10], ["全部", 0]],
+  annual: [["5年", 5], ["10年", 10], ["全部", 0]],
 };
-const STATS_RANGE_DEFAULT = {daily: 1, monthly: 3, quarterly: 10};
+const STATS_RANGE_DEFAULT = {daily: 1, monthly: 3, quarterly: 10, annual: 10};
 const STATS_EDGE = 0.04;
-const STATS_BADGE = {"速報": "qb-irr", "確報": "qb-std", "改定": "qb-rev"};
-const STATS_NOTE = "前回比は日次が前日比、月次が前月比、四半期が前期比。"
+const STATS_BADGE = {
+  "速報": "qb-irr", "確報": "qb-std", "改定": "qb-rev",
+  "3月調査": "qb-irr", "6月調査": "qb-irr", "9月調査": "qb-irr", "12月調査": "qb-irr",
+  "実績見込": "qb-rev", "実績": "qb-std",
+};
+const STATS_NOTE = "前回比は日次が前日比、月次が前月比、四半期が前期比、年度が前年度比。"
   + "「公」の付いた比は出所の公表値で、付いていない比はいま見えている最新の値どうしから計算した値"
-  + "（金利・失業率は差の pt、雇用者数は差、ほかは変化率）。比べる相手の値が無ければ —。";
+  + "（金利・失業率・DI は差の pt、雇用者数・想定為替レートは差、ほかは変化率）。比べる相手の値が無ければ —。";
 
 let statsList = null;
 let statsId = "";
@@ -29,6 +34,7 @@ function statsPeriod(freq, iso){
   const y = iso.slice(2, 4), m = Number(iso.slice(5, 7)), d = Number(iso.slice(8, 10));
   if(freq === "daily") return `${iso.slice(0, 4) === statsThisYear() ? "" : y + "/"}${m}/${d}`;
   if(freq === "quarterly") return `${y}年${Math.floor((m - 1) / 3) + 1}Q`;
+  if(freq === "annual") return `${y}年度`;
   return `${y}年${m}月`;
 }
 
@@ -258,7 +264,11 @@ function statsStack(p){
   const pending = new Set(main.provisional);
   const theme = chartTheme();
   const soft = getComputedStyle(document.documentElement);
-  const colors = [[theme.accent, theme.warn], [soft.getPropertyValue("--accent-soft").trim(), soft.getPropertyValue("--warn-soft").trim()]];
+  const colors = [
+    [theme.accent, theme.warn],
+    [soft.getPropertyValue("--accent-soft").trim(), soft.getPropertyValue("--warn-soft").trim()],
+    [soft.getPropertyValue("--monthly-est").trim(), soft.getPropertyValue("--warn-soft").trim()],
+  ];
   const byDay = parts.map(c => new Map(c.points));
   const out = [];
   let below = main.points.map(() => 0);
@@ -277,7 +287,9 @@ function statsLegend(p, day){
   const i = day ? main.points.findIndex(x => x[0] === day) : main.points.length - 1;
   if(i < 0){ el.innerHTML = ""; return; }
   const [d, v] = main.points[i];
-  const head = `${statsPeriod(p.freq, d)}${main.provisional.includes(d) ? statsBadge("速報") : ""}`;
+  const rec = p.recent.find(r => r.period === d);
+  const badge = rec ? rec.badge : (main.provisional.includes(d) ? "速報" : "");
+  const head = `${statsPeriod(p.freq, d)}${statsBadge(badge)}`;
   const partsHtml = parts.map((c, k) => {
     const q = c.points.find(x => x[0] === d);
     return `<span><i class="stats-key k${k}"></i>${c.label} ${q ? fmt(q[1], p.digits) : "–"}</span>`;

@@ -11,6 +11,15 @@ config:
 ---
 erDiagram
   direction LR
+  boj_observations {
+    String series_id PK, FK
+    Date date PK
+    Enum stage PK
+    Date published PK
+  }
+  boj_series {
+    String series_id PK
+  }
   briefing_documents {
     Enum source PK
     String document_id PK
@@ -114,6 +123,7 @@ erDiagram
     String source_id PK
     String code FK
   }
+  boj_series ||..o{ boj_observations : series_id
   daily_prices |o..o{ earnings_events : "code, base_date"
   daily_prices |o..o{ earnings_events : "code, end_date"
   daily_prices ||..o{ indicators : "code, date"
@@ -141,6 +151,41 @@ erDiagram
 見出しの下の文と「説明」の列は、モデルの `comment`（DB には出ない）。型の列は DDL の型で、括弧の中はモデルの型。
 
 `ItemSet`: 決まった項目名の集合をカンマ区切りの文字列で持つ。知らない項目名は書き込みで弾く。 `JstDateTime`: 日本時間をタイムゾーンなしで持つ。 `UtcDateTime`: UTC をタイムゾーンなしで持つ。
+
+### boj_observations
+
+日銀 API の観測を版・調査回ごとに持つ。前の版と同じ値の版は持たない
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#boj_observations)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `series_id` | VARCHAR |  | PK / → `boj_series.series_id`（制約なし） |  |  |  |
+| `date` | DATE |  | PK |  |  | 観測期間の始め（月次は月初、四半期は 1/4/7/10 月初、年度は 4 月初） |
+| `stage` | VARCHAR |  | PK | `` 単一系列<br>`mar` 3月調査<br>`jun` 6月調査<br>`sep` 9月調査<br>`dec` 12月調査<br>`est` 実績見込<br>`act` 実績 |  |  |
+| `published` | DATE |  | PK |  |  | 公表日（過去期は安全側の公表月末、直近・改定は LAST_UPDATE または取得日） |
+| `readable_from` | DATETIME（`JstDateTime`） |  |  |  |  | as_of と比べる見える時刻（published の 23:59:59 JST） |
+| `value` | FLOAT | 可 |  |  |  | 日銀 API の値。欠測は NULL |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_boj_observations_series_published` | series_id, published |  |
+
+### boj_series
+
+日本銀行の時系列統計データ検索サイト API の系列。登録は config/macro/boj_series.json
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#boj_series)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `series_id` | VARCHAR |  | PK |  |  | config/macro/boj_series.json の id |
+| `db_name` | VARCHAR |  |  |  |  | 日銀 API の DB 名（MD01・MD02・PR01・PR02・CO） |
+| `title` | VARCHAR |  |  |  |  |  |
+| `units` | VARCHAR | 可 |  |  |  |  |
+| `frequency` | VARCHAR |  |  |  |  | Monthly / Quarterly / Annual |
+| `last_updated` | DATE | 可 |  |  |  | 日銀 API の LAST_UPDATE の最新日 |
+| `fetched_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
 
 ### briefing_documents
 

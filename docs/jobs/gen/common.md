@@ -50,6 +50,20 @@ flowchart LR
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
 
+## boj
+
+`jobs/boj.py`
+
+- 起動: 毎日 09:10
+- 書き込み: `boj_observations`, `boj_series`
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--backfill` | フラグ |  | 開始年以降をすべて取り直す（UPSERT・冪等） |
+| `--since` | int | `DEFAULT_START_YEAR` | f'取り込み開始年（既定 {DEFAULT_START_YEAR}）' |
+| `--series` | nargs=+ |  | config/macro/boj_series.json の ID。省略で全部 |
+
 ## corpus/documents
 
 `jobs/corpus/documents.py`

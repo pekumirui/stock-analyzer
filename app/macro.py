@@ -10,8 +10,8 @@ from typing import Any, NamedTuple
 
 from sqlalchemy import func, select
 
-from . import fred, jmtba
-from .models import FredObservation, FredSeries, JmtbaValue
+from . import boj, fred, jmtba
+from .models import BojObservation, BojSeries, FredObservation, FredSeries, JmtbaValue
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ class View:
     scale: float = 1.0
     parts: tuple[str, ...] = ()
     breakdowns: tuple[Breakdown, ...] = ()
+    stages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,12 +73,29 @@ def catalog(db: Any) -> list[Series]:
     meta = {r.series_id: r for r in db.execute(select(
         FredSeries.series_id, FredSeries.title, FredSeries.units, FredSeries.frequency, FredSeries.seasonal_adjustment,
     ))}
+    boj_meta = {r.series_id: r for r in db.execute(select(
+        BojSeries.series_id, BojSeries.db_name, BojSeries.title, BojSeries.units, BojSeries.frequency,
+    ))}
     out = []
     for e in fred.load_registry():
         m = meta.get(e["id"])
         view = View(e["short"], e["unit"], e["digits"], e["change"], True, e.get("scale", 1.0))
         out.append(Series(e["id"], e["label"], e["group"], "fred", None, m.title if m else e["id"],
                           m.units if m else None, m.frequency if m else None, m.seasonal_adjustment if m else None, view))
+    for e in boj.load_registry():
+        m = boj_meta.get(e["id"])
+        stages = tuple(boj.STAGES[s] for s in boj.STAGE_ORDER if s in e.get("stages", {}))
+        view = View(
+            e.get("short", e["label"]), e["unit"], e["digits"], e["change"], e.get("list", True),
+            e.get("scale", 1.0), tuple(e.get("parts", ())),
+            tuple(Breakdown(b["title"], tuple(b["series"])) for b in e.get("breakdowns", ())),
+            stages,
+        )
+        out.append(Series(
+            e["id"], e["label"], e["group"], "boj", e.get("parent"),
+            m.title if m else e["label"], m.units if m else None,
+            m.frequency if m else e["frequency"], None, view,
+        ))
     for e in jmtba.load_registry().series:
         view = View(e.get("short", e["label"]), "百万円", 0, "published", e.get("list", False),
                     parts=tuple(e.get("parts", ())),
@@ -130,8 +148,27 @@ def _month_start(month: str) -> date:
     return date(int(month[:4]), int(month[5:7]), 1)
 
 
+def _boj(db: Any, series_id: str, start: date | None, end: date | None) -> list[tuple[date, Version]]:
+    q = select(
+        BojObservation.date, BojObservation.stage, BojObservation.published,
+        BojObservation.readable_from, BojObservation.value,
+    ).where(BojObservation.series_id == series_id)
+    if start is not None:
+        q = q.where(BojObservation.date >= start)
+    if end is not None:
+        q = q.where(BojObservation.date <= end)
+    rows = db.execute(q.order_by(BojObservation.date, BojObservation.readable_from)).all()
+    stage_rank = {s: i for i, s in enumerate(boj.STAGE_ORDER)}
+    rows.sort(key=lambda r: (r[0], r[3], stage_rank.get(r[1], -1)))
+    return [
+        (day, Version(val, readable, boj.STAGES[stage] if stage else pub.isoformat(), pub))
+        for day, stage, pub, readable, val in rows
+    ]
+
+
 LOADERS: dict[str, Callable[[Any, str, date | None, date | None], list[tuple[date, Version]]]] = {
     "fred": _fred,
+    "boj": _boj,
     "jmtba": _jmtba,
 }
 
@@ -140,12 +177,16 @@ def _fred_last(db: Any, series_id: str) -> date | None:
     return db.execute(select(func.max(FredObservation.date)).where(FredObservation.series_id == series_id)).scalar()
 
 
+def _boj_last(db: Any, series_id: str) -> date | None:
+    return db.execute(select(func.max(BojObservation.date)).where(BojObservation.series_id == series_id)).scalar()
+
+
 def _jmtba_last(db: Any, series_id: str) -> date | None:
     month = db.execute(select(func.max(JmtbaValue.month)).where(JmtbaValue.series_id == series_id)).scalar()
     return None if month is None else _month_start(month)
 
 
-LAST_DATES: dict[str, Callable[[Any, str], date | None]] = {"fred": _fred_last, "jmtba": _jmtba_last}
+LAST_DATES: dict[str, Callable[[Any, str], date | None]] = {"fred": _fred_last, "boj": _boj_last, "jmtba": _jmtba_last}
 
 
 def last_date(db: Any, series: Series) -> date | None:

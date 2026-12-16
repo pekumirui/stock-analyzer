@@ -1154,6 +1154,43 @@ class JmtbaValue(Base):
     yoy = Column(Float, comment="前年同月比（%。印字のまま。「-」は NULL）")
 
 
+BOJ_STAGE = {
+    "": "単一系列",
+    "mar": "3月調査",
+    "jun": "6月調査",
+    "sep": "9月調査",
+    "dec": "12月調査",
+    "est": "実績見込",
+    "act": "実績",
+}
+
+
+class BojSeries(Base):
+    __tablename__ = "boj_series"
+    __table_args__ = ({"comment": "日本銀行の時系列統計データ検索サイト API の系列。登録は config/macro/boj_series.json"},)
+    series_id = Column(String, primary_key=True, comment="config/macro/boj_series.json の id")
+    db_name = Column(String, nullable=False, comment="日銀 API の DB 名（MD01・MD02・PR01・PR02・CO）")
+    title = Column(String, nullable=False)
+    units = Column(String)
+    frequency = Column(String, nullable=False, comment="Monthly / Quarterly / Annual")
+    last_updated = Column(Date, comment="日銀 API の LAST_UPDATE の最新日")
+    fetched_at = Column(JstDateTime, nullable=False)
+
+
+class BojObservation(Base):
+    __tablename__ = "boj_observations"
+    series_id = Column(String, primary_key=True, info={"ref": "boj_series.series_id"})
+    date = Column(Date, primary_key=True, comment="観測期間の始め（月次は月初、四半期は 1/4/7/10 月初、年度は 4 月初）")
+    stage = Column(_one_of(BOJ_STAGE), primary_key=True)
+    published = Column(Date, primary_key=True, comment="公表日（過去期は安全側の公表月末、直近・改定は LAST_UPDATE または取得日）")
+    readable_from = Column(JstDateTime, nullable=False, comment="as_of と比べる見える時刻（published の 23:59:59 JST）")
+    value = Column(Float, comment="日銀 API の値。欠測は NULL")
+    __table_args__ = (
+        Index("ix_boj_observations_series_published", "series_id", "published"),
+        {"comment": "日銀 API の観測を版・調査回ごとに持つ。前の版と同じ値の版は持たない"},
+    )
+
+
 class MaterialMonthly(Base):
     __tablename__ = "material_monthly"
     __table_args__ = ({"comment": "サプライタブの素材ごとの月次量"},)

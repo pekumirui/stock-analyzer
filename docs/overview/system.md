@@ -33,7 +33,7 @@ flowchart LR
   n6["crontab<br>deploy/crontab"]:::proc
   n7["deploy/cron-run.sh"]:::proc
   n6 --> n7
-  n8["jobs/ のジョブ 43 本<br>起動の定義 75 件"]:::job
+  n8["jobs/ のジョブ 44 本<br>起動の定義 76 件"]:::job
   n7 --> n8
   n9["stock-kernel-reboot.timer<br>*-*-* 04:35:00"]:::unit
   n10["stock-kernel-reboot.service"]:::unit
@@ -87,7 +87,7 @@ flowchart LR
 
 ## cron
 
-`deploy/crontab` の起動の定義は 75 件、ジョブは 43 本。すべて `deploy/cron-run.sh` 経由。
+`deploy/crontab` の起動の定義は 76 件、ジョブは 44 本。すべて `deploy/cron-run.sh` 経由。
 
 | 機能のフォルダ | 起動の定義 |
 |---|---|
@@ -99,7 +99,7 @@ flowchart LR
 | `paper_trade` | 1 |
 | `supply` | 3 |
 | `xbrl` | 12 |
-| `（jobs 直下）` | 3 |
+| `（jobs 直下）` | 4 |
 
 ## ここからは拾えない
 

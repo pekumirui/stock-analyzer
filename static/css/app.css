@@ -975,6 +975,7 @@
   .stats-key { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
   .stats-key.k0 { background:var(--accent); }
   .stats-key.k1 { background:var(--accent-soft); }
+  .stats-key.k2 { background:var(--monthly-est); }
   .stats-key.kp { background:var(--warn); }
   .stats-legend { display:flex; flex-wrap:wrap; column-gap:12px; font-size:12px; min-height:1.6em; font-variant-numeric:tabular-nums; }
   .stats-legend .qb { margin-left:4px; }

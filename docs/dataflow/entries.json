@@ -1,5 +1,6 @@
 {
  "jobs": [
+  "jobs/boj.py",
   "jobs/corpus/documents.py",
   "jobs/corpus/edinet.py",
   "jobs/corpus/logmi.py",
@@ -59,6 +60,16 @@
   "jobs/xbrl/xbrl_statements.py"
  ],
  "entries": [
+  {
+   "name": "jobs/boj.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "boj_observations": "W",
+    "boj_series": "W"
+   },
+   "calls": []
+  },
   {
    "name": "jobs/corpus/documents.py",
    "kind": "job",
@@ -871,6 +882,8 @@
    "kind": "api",
    "domain": "market",
    "rw": {
+    "boj_observations": "R",
+    "boj_series": "R",
     "fred_observations": "R",
     "fred_series": "R",
     "jmtba_releases": "R",
@@ -883,6 +896,8 @@
    "kind": "api",
    "domain": "market",
    "rw": {
+    "boj_observations": "R",
+    "boj_series": "R",
     "fred_observations": "R",
     "fred_series": "R",
     "jmtba_releases": "R",

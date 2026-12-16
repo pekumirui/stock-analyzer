@@ -12,7 +12,7 @@ from .shape import Shape
 
 router = APIRouter()
 
-Freq = Literal["daily", "monthly", "quarterly"]
+Freq = Literal["daily", "monthly", "quarterly", "annual"]
 
 
 class StatsChange(Shape):

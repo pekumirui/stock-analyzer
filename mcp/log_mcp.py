@@ -3603,7 +3603,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         {
             "type": "object",
             "properties": {
-                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total"},
+                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, boj.mb.total, jmtba.orders.total"},
                 "from": {"type": "string", "description": "observation date YYYY-MM-DD inclusive"},
                 "to": {"type": "string", "description": "observation date YYYY-MM-DD inclusive"},
                 "interval": {"type": "string", "enum": ["day", "week", "month"], "description": "default day"},
@@ -3625,7 +3625,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         {
             "type": "object",
             "properties": {
-                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total"},
+                "series_id": {"type": "string", "description": "series id from macro_list, e.g. DGS10, CPIAUCSL, boj.mb.total, jmtba.orders.total"},
                 "date": {"type": "string", "description": "observation date YYYY-MM-DD. Uses the last observation on or before it."},
                 "as_of": AS_OF_ARG,
             },
@@ -4033,7 +4033,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "マクロと為替",
         (
-            "マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。"
+            "マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。"
             "為替は 1 日が fx_rate、期間が fx_rates。"
         ),
         ("macro_list", "macro_series", "macro_value", "fx_rate", "fx_rates"),

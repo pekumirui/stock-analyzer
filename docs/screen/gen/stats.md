@@ -22,20 +22,26 @@ flowchart LR
   n0["stats.js"]:::js
   n1["GET /api/stats"]:::api
   n2["GET /api/stats/{series_id}"]:::api
-  n3[("fred_observations")]:::tbl
-  n4[("fred_series")]:::tbl
-  n5[("jmtba_releases")]:::tbl
-  n6[("jmtba_values")]:::tbl
+  n3[("boj_observations")]:::tbl
+  n4[("boj_series")]:::tbl
+  n5[("fred_observations")]:::tbl
+  n6[("fred_series")]:::tbl
+  n7[("jmtba_releases")]:::tbl
+  n8[("jmtba_values")]:::tbl
   n0 --> n1
   n1 -.- n3
   n1 -.- n4
   n1 -.- n5
   n1 -.- n6
+  n1 -.- n7
+  n1 -.- n8
   n0 --> n2
   n2 -.- n3
   n2 -.- n4
   n2 -.- n5
   n2 -.- n6
+  n2 -.- n7
+  n2 -.- n8
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -43,8 +49,8 @@ flowchart LR
 
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
-| `GET /api/stats` | `stats.js` |  | `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
-| `GET /api/stats/{series_id}` | `stats.js` |  | `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
+| `GET /api/stats` | `stats.js` |  | `boj_observations`, `boj_series`, `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
+| `GET /api/stats/{series_id}` | `stats.js` |  | `boj_observations`, `boj_series`, `fred_observations`, `fred_series`, `jmtba_releases`, `jmtba_values` |
 
 ## API の引数
 

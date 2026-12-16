@@ -186,7 +186,7 @@
 | `source` | string |  |  |
 | `unit` | string |  |  |
 | `digits` | integer |  |  |
-| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` / `annual` |  |  |
 | `next` | [StatsNext](#statsnext) | ○ |  |
 | `latest` | [StatsPoint](#statspoint) | ○ |  |
 | `parts` | [StatsPart](#statspart) の配列 |  |  |
@@ -1840,7 +1840,7 @@
 | `date` | string |  |  |
 | `series_id` | string |  |  |
 | `label` | string |  |  |
-| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` / `annual` |  |  |
 | `unit` | string |  |  |
 | `digits` | integer |  |  |
 | `period` | string |  |  |
@@ -1868,7 +1868,7 @@
 | `source` | string |  |  |
 | `unit` | string |  |  |
 | `digits` | integer |  |  |
-| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` / `annual` |  |  |
 | `next` | [StatsNext](#statsnext) | ○ |  |
 | `latest` | [StatsPoint](#statspoint) | ○ |  |
 | `parts` | [StatsPart](#statspart) の配列 |  |  |
@@ -1936,7 +1936,7 @@
 | `depth` | integer |  |  |
 | `unit` | string |  |  |
 | `digits` | integer |  |  |
-| `freq` | `daily` / `monthly` / `quarterly` |  |  |
+| `freq` | `daily` / `monthly` / `quarterly` / `annual` |  |  |
 | `point` | [StatsPoint](#statspoint) | ○ |  |
 
 ### StockBuybackResolution
