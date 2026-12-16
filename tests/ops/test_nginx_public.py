@@ -235,8 +235,8 @@ def test_nginx_static_direct_contracts() -> None:
     provision = PROVISION.read_text(encoding="utf-8")
     if "ensure_nginx_static_readable" not in provision:
         _fail("provision.sh must make static/ readable by the nginx worker")
-    if "chmod o+x" not in provision or "chmod -R a+rX" not in provision:
-        _fail("provision.sh must chmod o+x on $HOME and a+rX on static/")
+    if "chmod -R a+rX" not in provision:
+        _fail("provision.sh must chmod a+rX on static/")
     if "stock-analyzer-gzip.conf" not in provision or "render_gzip_conf" not in provision:
         _fail("provision.sh must write gzip_types (css/js) to conf.d")
     if "stock-analyzer-realip.conf" not in provision or "render_realip_conf" not in provision:
@@ -244,56 +244,146 @@ def test_nginx_static_direct_contracts() -> None:
     print("ok: nginx static direct contracts")
 
 
+def _acl_perm(path: Path, user: str) -> str | None:
+    getfacl = _resolved_bin("getfacl")
+    if getfacl is None:
+        _fail("getfacl が無い")
+    proc = _run_resolved(
+        getfacl, ["-cp", str(path)], capture_output=True, text=True, check=False,
+    )
+    if proc.returncode != 0:
+        _fail(f"getfacl failed: {proc.stderr or proc.stdout}")
+    prefix = f"user:{user}:"
+    found: str | None = None
+    for line in proc.stdout.splitlines():
+        if not line.startswith(prefix):
+            continue
+        if found is not None:
+            _fail(f"duplicate ACL for {user} on {path}")
+        body = line[len(prefix):]
+        perm, _, effective = body.partition("#effective:")
+        found = (effective or perm).strip()
+    return found
+
+
+def _sudo_true(user: str) -> bool:
+    sudo = _resolved_bin("sudo")
+    if sudo is None:
+        return False
+    proc = _run_resolved(
+        sudo, ["-n", "-u", user, "true"], capture_output=True, text=True, check=False,
+    )
+    return proc.returncode == 0
+
+
+def _sudo_test(user: str, flag: str, path: Path) -> bool:
+    sudo = _resolved_bin("sudo")
+    if sudo is None:
+        _fail("sudo が無い")
+    proc = _run_resolved(
+        sudo, ["-n", "-u", user, "test", flag, str(path)],
+        capture_output=True, text=True, check=False,
+    )
+    return proc.returncode == 0
+
+
 def test_ensure_nginx_static_readable_chmod() -> None:
+    if _resolved_bin("setfacl") is None or _resolved_bin("getfacl") is None:
+        if os.environ.get("CI"):
+            _fail("CI では setfacl が要る（apt-get install acl）")
+        print("skip: setfacl が無い")
+        return
+    if subprocess.run(
+        ["getent", "passwd", "www-data"], capture_output=True, text=True, check=False,
+    ).returncode != 0:
+        if os.environ.get("CI"):
+            _fail("CI では www-data が要る")
+        print("skip: www-data が無い")
+        return
     text = PROVISION.read_text(encoding="utf-8")
     m = re.search(r"ensure_nginx_static_readable\(\) \{.*?\n\}\n", text, re.S)
     if not m:
         _fail("could not extract ensure_nginx_static_readable")
     tmp = Path(tempfile.mkdtemp(prefix="nginx-static-perm-"))
-    home = tmp / "stock"
-    app = home / "stock-analyzer"
-    static = app / "static"
-    static.mkdir(parents=True)
-    css = static / "app.css"
-    css.write_text("body{}\n", encoding="utf-8")
-    home.chmod(0o750)
-    app.chmod(0o750)
-    static.chmod(0o750)
-    css.chmod(0o640)
-    fake_bin = tmp / "bin"
-    fake_bin.mkdir()
-    getent = fake_bin / "getent"
-    getent.write_text(
-        "#!/usr/bin/env bash\n"
-        f'if [[ "$1" == passwd && "$2" == stock ]]; then\n'
-        f'  echo "stock:x:1000:1000::{home}:/bin/bash"\n'
-        "  exit 0\n"
-        "fi\n"
-        "exit 1\n",
-        encoding="utf-8",
-    )
-    getent.chmod(0o755)
-    script = tmp / "run.sh"
-    script.write_text(
-        "#!/usr/bin/env bash\n"
-        "set -euo pipefail\n"
-        f"APP_DIR={app.as_posix()!r}\n"
-        "STOCK_USER=stock\n"
-        f"{m.group(0)}"
-        "ensure_nginx_static_readable\n",
-        encoding="utf-8",
-    )
-    env = {**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
-    r = subprocess.run(
-        ["bash", str(script)], env=env, capture_output=True, text=True, check=False,
-    )
-    if r.returncode != 0:
-        _fail(f"ensure_nginx_static_readable failed: {r.stderr or r.stdout}")
-    if stat.S_IMODE(home.stat().st_mode) & 0o001 != 0o001:
-        _fail(f"$HOME must be traversable by others, mode={oct(stat.S_IMODE(home.stat().st_mode))}")
-    if stat.S_IMODE(css.stat().st_mode) & 0o004 != 0o004:
-        _fail(f"static file must be world-readable, mode={oct(stat.S_IMODE(css.stat().st_mode))}")
-    print("ok: nginx static dir permissions")
+    try:
+        home = tmp / "stock"
+        app = home / "stock-analyzer"
+        static = app / "static" / "css"
+        static.mkdir(parents=True)
+        css = static / "app.css"
+        css.write_text("body{}\n", encoding="utf-8")
+        db = app / "stock.db"
+        db.write_text("db\n", encoding="utf-8")
+        tmp.chmod(0o700)
+        home.chmod(0o751)
+        app.chmod(0o750)
+        (app / "static").chmod(0o700)
+        static.chmod(0o700)
+        css.chmod(0o600)
+        db.chmod(0o644)
+        fake_bin = tmp / "bin"
+        fake_bin.mkdir()
+        getent = fake_bin / "getent"
+        getent.write_text(
+            "#!/usr/bin/env bash\n"
+            f'if [[ "$1" == passwd && "$2" == stock ]]; then\n'
+            f'  echo "stock:x:1000:1000::{home}:/bin/bash"\n'
+            "  exit 0\n"
+            "fi\n"
+            "exit 1\n",
+            encoding="utf-8",
+        )
+        getent.chmod(0o755)
+        script = tmp / "run.sh"
+        script.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            f"APP_DIR={app.as_posix()!r}\n"
+            "STOCK_USER=stock\n"
+            f"{m.group(0)}"
+            "ensure_nginx_static_readable\n"
+            "ensure_nginx_static_readable\n",
+            encoding="utf-8",
+        )
+        env = {**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"}
+        r = subprocess.run(
+            ["bash", str(script)], env=env, capture_output=True, text=True, check=False,
+        )
+        if r.returncode != 0:
+            _fail(f"ensure_nginx_static_readable failed: {r.stderr or r.stdout}")
+        home_mode = stat.S_IMODE(home.stat().st_mode)
+        if home_mode != 0o750:
+            _fail(f"$HOME must be 750 with no other bits, mode={oct(home_mode)}")
+        if _acl_perm(home, "www-data") != "--x":
+            _fail(f"www-data must have only search on $HOME, acl={_acl_perm(home, 'www-data')!r}")
+        parent_mode = stat.S_IMODE(tmp.stat().st_mode)
+        if parent_mode & 0o007:
+            _fail(f"directories above $HOME must stay closed, mode={oct(parent_mode)}")
+        app_mode = stat.S_IMODE(app.stat().st_mode)
+        if app_mode & 0o001 != 0o001 or app_mode & 0o004:
+            _fail(f"app dir must be other-searchable only, mode={oct(app_mode)}")
+        if stat.S_IMODE(css.stat().st_mode) & 0o004 != 0o004:
+            _fail(f"static file must be world-readable, mode={oct(stat.S_IMODE(css.stat().st_mode))}")
+        if stat.S_IMODE(static.stat().st_mode) & 0o001 != 0o001:
+            _fail(f"static dir must be traversable, mode={oct(stat.S_IMODE(static.stat().st_mode))}")
+        if stat.S_IMODE(db.stat().st_mode) & 0o004 != 0o004:
+            _fail("stock.db mode must stay other-readable; the directory is what closes it")
+        if _sudo_true("www-data") and _sudo_true("nobody"):
+            tmp.chmod(0o755)
+            if not _sudo_test("www-data", "-x", home) or _sudo_test("www-data", "-r", home):
+                _fail("www-data must traverse $HOME and must not list it")
+            if not _sudo_test("www-data", "-r", css):
+                _fail("www-data must read the static file")
+            if _sudo_test("nobody", "-x", home) or _sudo_test("nobody", "-r", db):
+                _fail("another user must not enter $HOME or read stock.db")
+            if _sudo_test("nobody", "-r", css):
+                _fail("another user must not read static files through $HOME")
+        elif os.environ.get("CI"):
+            _fail("CI では sudo -n -u www-data / nobody が要る")
+        print("ok: nginx static dir permissions")
+    finally:
+        tmp.chmod(0o755)
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def check_routes(port: int) -> None:

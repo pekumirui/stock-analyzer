@@ -88,6 +88,15 @@ jobs:
           if ! command -v ip >/dev/null 2>&1; then
             need+=(iproute2)
           fi
+          # tests/ops/test_nginx_public.py が setfacl と www-data で home の ACL を確かめる。
+          if ! command -v setfacl >/dev/null 2>&1 || ! command -v getfacl >/dev/null 2>&1; then
+            need+=(acl)
+          fi
+          if ! getent passwd www-data >/dev/null; then
+            if [[ " ${need[*]} " != *" nginx-light "* ]]; then
+              need+=(nginx-light)
+            fi
+          fi
           if [ "${#need[@]}" -eq 0 ]; then
             nginx -v 2>&1 || /usr/sbin/nginx -v
             openssl version
