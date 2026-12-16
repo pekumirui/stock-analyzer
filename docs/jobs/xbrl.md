@@ -101,8 +101,7 @@ TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP
 TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 か月で消える。それ以前は IRBANK が保管する TDnet の PDF を、API（`GET /v1/disclosures/{14桁}/pdf`、鍵 `IRBANK_API_KEY`。KAB-753）で取って HTML にして（14 桁の番号は `statements.disclosure_no` と同じ） `tdnet_pdf_documents` に入れる（KAB-164・KAB-169）。取込は `jobs/xbrl/tdnet_pdf_ingest.py`、変換は `app/xbrl/pdf/convert.py`。
 
 - 変換は pdfium（`pypdfium2`）。poppler の `pdftotext` は日本語パックが無いと、埋め込まれていないフォントの字を落とす。
-- 1 日の上限は IRBANK のアカウントで数え、適時開示の過去分の取込（`tools/corpus/timely_irbank.py`）と共有する（Pro 4,000 回、JST 0 時に戻る）。使い切ると `stopped=rate_limited` で止まる。1 分 60 回の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
-- 認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用）は読まない。IRBANK の規約は API を除く自動取得を禁じている
+- 1 日の上限は IRBANK のアカウントで数え、適時開示の過去分の取込（`tools/corpus/timely_irbank.py`）と共有する。上限と規約は [開示の文章のコーパス](corpus.md)「適時開示」。使い切ると `stopped=rate_limited` で止まる。1 分の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
 - `--redo` の取り直し（KAB-572）は cron で流す。対象は `config/xbrl/tdnet_pdf_redo.txt`。
 
 ### 短信 PDF の数値
@@ -151,7 +150,7 @@ J-Quants の取込は日次バッチの 1 回だけ。TDnet の連鎖で入る�
 
 `GET /api/stock/{code}/financials` は有報・短信 XBRL・短信 PDF の `xbrl_facts` から、リクエストごとに 1 銘柄の表を組む（`app/xbrl/three_statements.py`）。専用の表とバッチは足さない。応答は [銘柄](../screen/stock.md) と [API](../screen/api.md)。
 
-- 会計基準を変えた銘柄の過去の期は、基準の違う後の書類の前年同期欄で表ごと置き換える（KAB-654）。基準が同じ書類の前年同期欄（遡及修正・組替）では置き換えない。KAB-662 より前に読んだ有報は、`edinet_xbrl.py --restating` で読み直すまで前年度欄が無い。
+- 会計基準を変えた銘柄の過去の期は、後の書類の前年同期欄で表ごと置き換える。置き換える期は決算の数字と同じ（KAB-654。[株価・決算](market.md)「Q単独値の算出」）。有報の前年度欄は [EDINET](edinet.md)「前年度欄を残す」。
 - 書類が別の区分の要素で載せた値は `config/xbrl/row_place_fixes.json`、PDF の行の誤りは `config/xbrl/pdf_row_fixes.json` に書類ごとに載せて直す。規則で自動に直さない。載せるのは主要項目の値が変わるものだけ。
 - 直すのは PDF だけの期で実際に誤っている書類だけで、載せる前に確かめる。
 - 全社の標準ラベルの辞書（`config/xbrl/standard_labels.json`、`tools/xbrl/label_dictionary.py`）は四半期に 1 回、全銘柄で作り直し、`xbrl_pdf_matches` も全銘柄で付け直す。

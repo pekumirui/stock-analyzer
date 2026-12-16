@@ -297,7 +297,7 @@ deploy/cron-run.sh jobs/market/homepage_briefing.py --years 5 --dry-run
 deploy/cron-run.sh jobs/market/homepage_briefing.py --years 5
 ```
 
-短信の表紙（KAB-416）は初回だけ長めに入れる。どの会社も 1 四半期に 1 回は短信を出すので、`--days 100` で各社の最新の短信が入る。説明資料を OneDrive へ移す分（KAB-345）を手で試すときは `briefing_offsite`。`BACKUP_OFFSITE_MOVE=1` のときだけ動き、既定は何もせずに抜ける。
+短信の表紙（KAB-416）は初回だけ長めに入れる。どの会社も 1 四半期に 1 回は短信を出すので、`--days 100` で各社の最新の短信が入る。説明資料を OneDrive へ移す分（KAB-345）を手で試すときは `briefing_offsite`。動く条件は [SQLite バックアップ](../docs/DESIGN_backup.md)「共有ファイルの退避」。
 
 ```bash
 deploy/cron-run.sh jobs/market/tanshin_covers.py --days 100 --dry-run
