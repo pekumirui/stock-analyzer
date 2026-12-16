@@ -9,6 +9,7 @@ VENDOR = ("app/xbrlp/", "app/edinet_wrapper/")
 SQLITE3_ALLOWED: dict[str, str] = {}
 RAW_ALLOWED = {
     "app/db.py": "接続ごとの PRAGMA（apply_sqlite_pragmas）。テーブルを読み書きする SQL は出さない",
+    "app/paper_trade/db.py": "paper_trade.db の接続ごとの PRAGMA foreign_keys。テーブルを読み書きする SQL は出さない",
 }
 RAW_NAMES = {"raw_connection", "driver_connection", "dbapi_connection"}
 

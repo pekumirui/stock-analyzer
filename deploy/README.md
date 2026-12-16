@@ -185,6 +185,19 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 
 OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `data/mcp/oauth.db`（`MCP_OAUTH_DB` で変えられる）に置く。token は対象（`admin` / `analyst` / `paper`）を持ち、対象は authorize と token の要求の `resource`（RFC 8707）で決まる。`resource` が無いか `/mcp` なら `admin`。`/mcp` に入れるのは `admin` の token と `MCP_TOKEN` だけ。起動時に `.mcp-oauth.json` があれば、その token と client を一度だけ `admin` として移す（`oauth_imports` に印を残すので、二度目からは読まない）。移したあとの `.mcp-oauth.json` は使わない。
 
+## ペーパートレードの分析用 MCP
+
+`mcp/analyst_mcp.py`（`stock-analyzer-analyst-mcp.service`、127.0.0.1:8011、`https://kabukpi.com/analyst/mcp`）。ログ MCP の `ANALYST_TOOLS` だけを出し、`model_compute` は `doc` だけ受ける。入れるのは口座トークン（Bearer の直送り）と、許可画面で口座トークンを入れて発行した `analyst` の OAuth token。`MCP_TOKEN` と `admin`・`paper` の token は 401。呼んだツールは口座ごとに `data/paper_trade/paper_trade.db`（`PAPER_TRADE_DB` で変えられる）の `pt_reads` に残る。
+
+口座は stock ユーザで `tools/paper_trade/admin.py` を流して作る。トークンは作ったときに 1 度だけ出し、DB には SHA-256 だけ残る。
+
+```bash
+.venv/bin/python tools/paper_trade/admin.py create-account --id claude-1 --name "Claude"   # 初期資金の既定は 1,000 万円
+.venv/bin/python tools/paper_trade/admin.py rotate-token --id claude-1   # 前のトークンとその口座の OAuth token を失効
+.venv/bin/python tools/paper_trade/admin.py suspend --id claude-1        # resume で戻す
+.venv/bin/python tools/paper_trade/admin.py list
+```
+
 `config/monthly/issuer_aliases.json` か月次の行名の正規化を変えたら、Actions の **Monthly names** を `plan` で流してログを確かめてから `apply` する。
 
 nginx の `limit_except` が `/monthly` と `/api/v1/tables` の書き込みを断るのは設計どおりなので、Slack には送らない。

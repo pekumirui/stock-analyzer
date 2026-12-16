@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+from sqlalchemy import delete, insert, inspect, update
+from sqlalchemy.exc import IntegrityError, StatementError
+
+from app.paper_trade import accounts
+from app.paper_trade import db as pt
+
+OPENED = date(2026, 12, 16)
+RECEIVED = datetime(2026, 12, 16, 8, 0)
+START = datetime(2026, 12, 16, 9, 0)
+CANCEL = datetime(2026, 12, 16, 8, 59, 59)
+CLOSED = datetime(2026, 12, 16, 21, 0)
+
+
+@pytest.fixture
+def engine(tmp_path: Path):
+    engine = pt.open_engine(tmp_path / "paper_trade.db")
+    accounts.create(engine, accounts.Opening("acct-1", "A", OPENED, date(2026, 12, 15), 2900.0))
+    return engine
+
+
+def _order(**over) -> dict:
+    row = {
+        "account_id": "acct-1", "code": "72030", "side": "buy", "order_type": "limit", "qty": 100, "limit_price": 3000.0,
+        "reason": "決算が良い", "received_at": RECEIVED, "session_date": OPENED, "start_at": START,
+        "cancel_until": CANCEL, "reserved_cash": 300_150, "status": "open",
+    }
+    return {**row, **over}
+
+
+def _insert(engine, table, row: dict) -> None:
+    with engine.begin() as conn:
+        conn.execute(insert(table).values(**row))
+
+
+def test_every_table_in_kab_851_exists_with_the_pt_prefix(engine) -> None:
+    names = set(inspect(engine).get_table_names())
+    assert names == {
+        "pt_accounts", "pt_orders", "pt_fills", "pt_positions", "pt_tax_years", "pt_dividend_rights",
+        "pt_corporate_actions", "pt_cash_ledger", "pt_daily_nav", "pt_reads",
+    }
+
+
+def test_opening_the_db_twice_keeps_rows(tmp_path: Path, engine) -> None:
+    pt.open_engine.cache_clear()
+    again = pt.open_engine(tmp_path / "paper_trade.db")
+    assert [s.account_id for s in accounts.summaries(again)] == ["acct-1"]
+
+
+@pytest.mark.parametrize("over", [
+    {"status": "filled", "filled_qty": 100, "avg_fill_price": 2990.0, "closed_at": CLOSED},
+    {"status": "expired", "filled_qty": 0, "closed_at": CLOSED},
+    {"status": "expired", "filled_qty": 200, "qty": 300, "avg_fill_price": 2990.0, "closed_at": CLOSED},
+    {"status": "cancelled", "closed_at": CLOSED},
+    {"status": "pending_data"},
+    {"order_type": "market", "limit_price": None},
+    {"side": "sell", "reserved_cash": 0},
+    {"cancel_until": None, "received_at": datetime(2026, 12, 16, 10, 0, 30), "start_at": datetime(2026, 12, 16, 10, 1)},
+])
+def test_orders_that_can_happen_are_stored(engine, over: dict) -> None:
+    _insert(engine, pt.Order, _order(**over))
+
+
+@pytest.mark.parametrize("over", [
+    {"status": "filled", "filled_qty": 50, "avg_fill_price": 2990.0, "closed_at": CLOSED},
+    {"status": "filled", "filled_qty": 100, "avg_fill_price": 2990.0},
+    {"status": "open", "closed_at": CLOSED},
+    {"status": "open", "filled_qty": 100, "avg_fill_price": 2990.0},
+    {"status": "cancelled", "filled_qty": 100, "avg_fill_price": 2990.0, "closed_at": CLOSED},
+    {"status": "expired", "filled_qty": 100, "avg_fill_price": 2990.0, "closed_at": CLOSED},
+    {"filled_qty": 100, "avg_fill_price": None, "status": "filled", "closed_at": CLOSED},
+    {"order_type": "limit", "limit_price": None},
+    {"order_type": "market", "limit_price": 3000.0},
+    {"side": "sell", "reserved_cash": 1},
+    {"qty": 0},
+    {"reason": "  "},
+    {"code": "7203"},
+    {"cancel_until": START},
+    {"start_at": datetime(2026, 12, 16, 7, 0), "cancel_until": None},
+])
+def test_orders_that_cannot_happen_are_refused(engine, over: dict) -> None:
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.Order, _order(**over))
+
+
+@pytest.mark.parametrize(("column", "value"), [
+    ("status", "partially_filled"), ("side", "short"), ("trade_type", "margin"), ("order_type", "stop"),
+])
+def test_enums_refuse_values_outside_the_list(engine, column: str, value: str) -> None:
+    with pytest.raises((IntegrityError, StatementError)):
+        _insert(engine, pt.Order, _order(**{column: value}))
+
+
+def test_a_bar_fills_an_order_at_most_once(engine) -> None:
+    _insert(engine, pt.Order, _order())
+    fill = {"order_id": 1, "bar_time": START, "qty": 100, "base_price": 2990.0, "price": 2991.5}
+    _insert(engine, pt.Fill, fill)
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.Fill, fill)
+
+
+@pytest.mark.parametrize(("kind", "amount", "ok"), [
+    ("deposit", 1, True), ("dividend", 800, True), ("tax_refund", 10, True),
+    ("withdrawal", -1, True), ("tax_withheld", -203, True),
+    ("deposit", -1, False), ("tax_withheld", 203, False), ("dividend", 0, False),
+])
+def test_ledger_sign_follows_kind(engine, kind: str, amount: int, ok: bool) -> None:
+    row = {"account_id": "acct-1", "booked_at": CLOSED, "kind": kind, "amount": amount}
+    if ok:
+        _insert(engine, pt.CashEntry, row)
+    else:
+        with pytest.raises(IntegrityError):
+            _insert(engine, pt.CashEntry, row)
+
+
+def test_a_trade_entry_names_its_order(engine) -> None:
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.CashEntry, {"account_id": "acct-1", "booked_at": CLOSED, "kind": "buy", "amount": -1, "code": "72030"})
+
+
+def test_the_ledger_is_append_only(engine) -> None:
+    for stmt in (update(pt.CashEntry).values(amount=1), delete(pt.CashEntry)):
+        with pytest.raises(IntegrityError, match="足すだけ"):
+            with engine.begin() as conn:
+                conn.execute(stmt)
+    assert accounts.summaries(engine)[0].cash == accounts.DEFAULT_INITIAL_CASH
+
+
+def test_rows_must_belong_to_an_account(engine) -> None:
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.Order, _order(account_id="nobody"))
+
+
+def test_a_dividend_is_paid_once_per_period_and_all_at_once(engine) -> None:
+    right = {"account_id": "acct-1", "code": "72030", "period_end": date(2027, 3, 31), "last_cum_date": date(2027, 3, 29),
+             "qty": 100}
+    _insert(engine, pt.DividendRight, right)
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.DividendRight, right)
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.DividendRight, {**right, "period_end": date(2027, 6, 30), "amount": 5000})
+
+
+@pytest.mark.parametrize(("over", "ok"), [
+    ({"kind": "split", "adj_factor": 0.5, "qty_after": 200, "avg_cost_after": 1500}, True),
+    ({"kind": "liquidation", "price": 1200.0, "qty_after": 0, "avg_cost_after": 0}, True),
+    ({"kind": "liquidation", "price": 1200.0, "qty_after": 100, "avg_cost_after": 3000}, False),
+    ({"kind": "split", "qty_after": 200, "avg_cost_after": 1500}, False),
+    ({"kind": "split", "adj_factor": 0.5, "price": 1.0, "qty_after": 200, "avg_cost_after": 1500}, False),
+])
+def test_corporate_actions_carry_the_field_their_kind_needs(engine, over: dict, ok: bool) -> None:
+    row = {"account_id": "acct-1", "code": "72030", "effective_date": OPENED, "qty_before": 100, "avg_cost_before": 3000,
+           "applied_at": CLOSED, **over}
+    if ok:
+        _insert(engine, pt.CorporateAction, row)
+    else:
+        with pytest.raises(IntegrityError):
+            _insert(engine, pt.CorporateAction, row)
+
+
+def test_nav_is_cash_plus_holdings(engine) -> None:
+    row = {"account_id": "acct-1", "date": OPENED, "cash": 9_000_000, "market_value": 1_100_000, "nav": 10_100_000,
+           "topix_close": 2950.0, "cum_return": 0.01, "topix_return": 0.017, "alpha_annualized": -0.1, "max_drawdown": 0.0}
+    _insert(engine, pt.DailyNav, row)
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.DailyNav, {**row, "date": date(2026, 12, 17), "nav": 1})
+
+
+def test_a_position_is_removed_rather_than_kept_at_zero(engine) -> None:
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.Position, {"account_id": "acct-1", "code": "72030", "qty": 0, "avg_cost": 0, "opened_date": OPENED})

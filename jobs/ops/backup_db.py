@@ -45,7 +45,11 @@ GZIP_TIMEOUT_S = 60 * 60
 OVERALL_TIMEOUT_S = 6 * 60 * 60
 OFFSITE_COPY_TIMEOUT_S = 3 * 60 * 60
 OFFSITE_CHECK_TIMEOUT_S = 90 * 60
-BACKUP_NAME_RE = re.compile(r"^stock-(\d{4}-\d{2}-\d{2})\.db\.gz$")
+STOCK_STEM = "stock"
+SIDE_DBS = (
+    ("paper_trade", "PAPER_TRADE_DB", Path("data") / "paper_trade" / "paper_trade.db"),
+    ("oauth", "MCP_OAUTH_DB", Path("data") / "mcp" / "oauth.db"),
+)
 COPY_CHUNK = 1024 * 1024
 RCLONE_RETRIES = 3
 RCLONE_COPY_TIMEOUT_S = 3600.0
@@ -95,8 +99,28 @@ def default_db_path(
     return root / "stock.db"
 
 
-def backup_name(day: str) -> str:
-    return f"stock-{day}.db.gz"
+def backup_name(day: str, stem: str = STOCK_STEM) -> str:
+    return f"{stem}-{day}.db.gz"
+
+
+def name_re(stem: str) -> re.Pattern[str]:
+    return re.compile(rf"^{re.escape(stem)}-(\d{{4}}-\d{{2}}-\d{{2}})\.db\.gz$")
+
+
+BACKUP_NAME_RE = name_re(STOCK_STEM)
+
+
+def side_db_paths(
+    environ: Mapping[str, str] | None = None,
+    repo_root: Path | None = None,
+) -> list[tuple[str, Path]]:
+    env = os.environ if environ is None else environ
+    root = REPO_ROOT if repo_root is None else repo_root
+    out = []
+    for stem, name, default in SIDE_DBS:
+        raw = (env.get(name) or "").strip()
+        out.append((stem, Path(raw) if raw else root / default))
+    return out
 
 
 def daily_dir(dest: Path) -> Path:
@@ -684,6 +708,7 @@ def prune_offsite(
     settings: OffsiteSettings,
     run: RcloneRunFn,
     *,
+    stem: str = STOCK_STEM,
     deadline: Deadline | None = None,
 ) -> list[str]:
     dest_dir = settings.dest(kind)
@@ -698,7 +723,7 @@ def prune_offsite(
     names: list[tuple[str, str]] = []
     for line in listed.stdout.splitlines():
         name = line.strip().rstrip("/")
-        match = BACKUP_NAME_RE.fullmatch(name)
+        match = name_re(stem).fullmatch(name)
         if match is None:
             continue
         names.append((match.group(1), name))
@@ -726,6 +751,7 @@ def sync_offsite(
     run: RcloneRunFn,
     copy_timeout: float = RCLONE_COPY_TIMEOUT_S,
     check_timeout: float = RCLONE_CHECK_TIMEOUT_S,
+    stem: str = STOCK_STEM,
     deadline: Deadline | None = None,
 ) -> None:
     probe_offsite(settings, which=which, run=run, deadline=deadline)
@@ -740,7 +766,7 @@ def sync_offsite(
             deadline=deadline,
         )
     for kind, count in (("daily", keep.offsite_daily), ("weekly", keep.offsite_weekly)):
-        removed = prune_offsite(kind, count, settings, run, deadline=deadline)
+        removed = prune_offsite(kind, count, settings, run, stem=stem, deadline=deadline)
         print(f"offsite pruned {kind}={len(removed)}", flush=True)
 
 
@@ -753,6 +779,7 @@ def default_offsite(
     run: RcloneRunFn | None = None,
     copy_timeout: float = OFFSITE_COPY_TIMEOUT_S,
     check_timeout: float = OFFSITE_CHECK_TIMEOUT_S,
+    stem: str = STOCK_STEM,
     deadline: Deadline | None = None,
 ) -> None:
     runner = run or make_rclone_runner(settings.rclone_bin)
@@ -764,6 +791,7 @@ def default_offsite(
         run=runner,
         copy_timeout=copy_timeout,
         check_timeout=check_timeout,
+        stem=stem,
         deadline=deadline,
     )
 
@@ -779,11 +807,12 @@ def run(
     keep: BackupKeep | None = None,
     environ: Mapping[str, str] | None = None,
     limits: BackupLimits | None = None,
+    stem: str = STOCK_STEM,
 ) -> int:
     when = now or datetime.now(JST)
     day = format_day(when)
     started = time.monotonic()
-    print(f"backup_db start db={db} dest={dest} day={day}", flush=True)
+    print(f"backup_db start db={db} dest={dest} day={day} stem={stem}", flush=True)
     try:
         with dest_lock(dest) as acquired:
             if not acquired:
@@ -801,6 +830,7 @@ def run(
                 environ=environ,
                 limits=limits or BackupLimits(),
                 started=started,
+                stem=stem,
             )
     except BackupError as exc:
         print(f"fail backup_db: {exc}", flush=True)
@@ -822,6 +852,7 @@ def _run(
     environ: Mapping[str, str] | None,
     limits: BackupLimits,
     started: float,
+    stem: str,
 ) -> None:
     env = os.environ if environ is None else environ
     policy = keep if keep is not None else keep_from_env(env)
@@ -842,8 +873,8 @@ def _run(
     if free < need:
         raise BackupError(f"insufficient disk need={need} free={free} dest={dest}")
 
-    work = tmp_dir(dest) / f"stock-{day}.{os.getpid()}.db"
-    daily = daily_dir(dest) / backup_name(day)
+    work = tmp_dir(dest) / f"{stem}-{day}.{os.getpid()}.db"
+    daily = daily_dir(dest) / backup_name(day, stem)
     part = daily.with_name(daily.name + ".part")
     installed = False
     try:
@@ -860,14 +891,14 @@ def _run(
         print(f"saved {daily} src_bytes={src_size} gzip_bytes={daily.stat().st_size}", flush=True)
         items: list[tuple[Path, str]] = [(daily, "daily")]
         if is_sunday(when):
-            weekly = weekly_dir(dest) / backup_name(day)
+            weekly = weekly_dir(dest) / backup_name(day, stem)
             how = link_or_copy(daily, weekly)
             print(f"weekly {how} {weekly}", flush=True)
             items.append((weekly, "weekly"))
         try:
             deadline.enter("offsite")
             print("backup_db stage=offsite start", flush=True)
-            _push_offsite(items, policy, settings, offsite, limits, deadline)
+            _push_offsite(items, policy, settings, offsite, limits, deadline, stem)
             print("backup_db stage=offsite done", flush=True)
         except OffsiteSkip as exc:
             print(f"warn backup_db offsite skipped: {exc}", flush=True)
@@ -895,6 +926,7 @@ def _push_offsite(
     offsite: OffsiteFn | bool | None,
     limits: BackupLimits,
     deadline: Deadline,
+    stem: str,
 ) -> None:
     if offsite is False:
         raise OffsiteSkip("offsite disabled")
@@ -905,6 +937,7 @@ def _push_offsite(
             settings=settings,
             copy_timeout=limits.offsite_copy_s,
             check_timeout=limits.offsite_check_s,
+            stem=stem,
             deadline=deadline,
         )
         return
@@ -921,15 +954,18 @@ def main(argv: list[str] | None = None) -> int:
         help="skip OneDrive copy (keep the new gzip and any older local files)",
     )
     args = ap.parse_args(argv)
-    try:
-        return run(
-            Path(args.db),
-            Path(args.dest),
-            offsite=False if args.no_offsite else None,
-        )
-    except Exception as exc:
-        print(f"fail backup_db: {exc}", flush=True)
-        return 1
+    offsite = False if args.no_offsite else None
+    rc = 0
+    for stem, db in [(STOCK_STEM, Path(args.db)), *side_db_paths()]:
+        if stem != STOCK_STEM and not db.is_file():
+            print(f"backup_db skip {stem}: {db} が無い", flush=True)
+            continue
+        try:
+            rc |= run(db, Path(args.dest), offsite=offsite, stem=stem)
+        except Exception as exc:
+            print(f"fail backup_db: {exc}", flush=True)
+            rc = 1
+    return rc
 
 
 if __name__ == "__main__":

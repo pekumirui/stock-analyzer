@@ -366,6 +366,9 @@ def check_routes(port: int) -> None:
     want("/.well-known/openid-configuration/mcp", 200, "mcp:GET:")
     want("/.well-known/oauth-authorization-server", 200, "mcp:GET:")
     want("/mcp", 200, "mcp:POST:", method="POST")
+    want("/analyst/mcp", 200, "analyst:POST:", method="POST")
+    want("/analyst/mcp/", 200, "analyst:POST:", method="POST")
+    want("/.well-known/oauth-protected-resource/analyst/mcp", 200, "mcp:GET:")
 
 
 def test_nginx_public_routes() -> None:
@@ -377,6 +380,7 @@ def test_nginx_public_routes() -> None:
         return
     app_srv, app_port = _stub("app")
     mcp_srv, mcp_port = _stub("mcp")
+    analyst_srv, analyst_port = _stub("analyst")
     tmp = Path(tempfile.mkdtemp(prefix="nginx-test-"))
     for d in ("cb", "px", "fc", "uw", "sc", "acme"):
         (tmp / d).mkdir()
@@ -388,6 +392,7 @@ def test_nginx_public_routes() -> None:
         "ACME_ROOT": str(tmp / "acme"), "ACCESS_LOG": str(tmp / "access.log"),
         "APP_DIR": str(ROOT),
         "APP_UPSTREAM": f"127.0.0.1:{app_port}", "MCP_UPSTREAM": f"127.0.0.1:{mcp_port}",
+        "ANALYST_UPSTREAM": f"127.0.0.1:{analyst_port}",
     }
     out = _render(tmp, env)
     if "auth_request /_cf_access;" not in out["http_only"] or "auth_basic" in out["http_only"]:
@@ -434,4 +439,5 @@ def test_nginx_public_routes() -> None:
         proc.wait(timeout=10)
         app_srv.shutdown()
         mcp_srv.shutdown()
+        analyst_srv.shutdown()
     print("ok: nginx public routes")

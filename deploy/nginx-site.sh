@@ -4,6 +4,7 @@ ACCESS_LOG="${ACCESS_LOG:-/var/log/nginx/stock-analyzer.access.log}"
 APP_DIR="${APP_DIR:-/home/stock/stock-analyzer}"
 APP_UPSTREAM="${APP_UPSTREAM:-127.0.0.1:8000}"
 MCP_UPSTREAM="${MCP_UPSTREAM:-127.0.0.1:8010}"
+ANALYST_UPSTREAM="${ANALYST_UPSTREAM:-127.0.0.1:8011}"
 
 auth_block=$(cat <<EOF
     auth_request /_cf_access;
@@ -220,6 +221,26 @@ ${auth_block}
     }
     location ~ ^/mcp/?$ {
         proxy_pass http://${MCP_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Authorization \$http_authorization;
+        proxy_set_header X-MCP-Token \$http_x_mcp_token;
+        proxy_set_header Accept \$http_accept;
+        proxy_set_header Content-Type \$content_type;
+        proxy_set_header Mcp-Session-Id \$http_mcp_session_id;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        client_max_body_size 1m;
+    }
+    location ~ ^/analyst/mcp/?$ {
+        proxy_pass http://${ANALYST_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
