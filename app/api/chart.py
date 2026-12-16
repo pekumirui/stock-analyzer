@@ -110,7 +110,8 @@ def chart(code: str, request: Request, db: Session = Depends(get_session)):
         raise HTTPException(404, "no data")
     stock = db.get(Stock, code)
     events = sorted(e.disclosed_date.isoformat() for e in
-                    db.query(EarningsEvent.disclosed_date).filter(EarningsEvent.code == code).all())
+                    db.query(EarningsEvent.disclosed_date)
+                    .filter(EarningsEvent.code == code, EarningsEvent.is_first.is_(True)).all())
     stmts = db.query(Statement).filter(Statement.code == code).all()
     attach_standards(db, stmts)
     fund = fund_steps(stmts, [r[0] for r in rows], [r[-1] for r in rows])
@@ -130,7 +131,7 @@ def topix(request: Request, db: Session = Depends(get_session)):
 
 @router.get("/earnings-performance/{code}", response_model=list[EarningsPerformance], response_model_exclude_unset=True)
 def earnings_performance(code: str, db: Session = Depends(get_session)):
-    evs = (db.query(EarningsEvent).filter(EarningsEvent.code == code)
+    evs = (db.query(EarningsEvent).filter(EarningsEvent.code == code, EarningsEvent.is_first.is_(True))
            .order_by(EarningsEvent.disclosed_date.desc()).all())
     return [{"disclosed_date": e.disclosed_date.isoformat(),
              "return_1d": e.return_1d, "alpha_1d": e.alpha_1d,
