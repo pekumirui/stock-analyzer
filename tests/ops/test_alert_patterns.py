@@ -52,6 +52,8 @@ PAGE: tuple[tuple[str, str], ...] = (
     ("batch", "tdnet_monthly_r2 done listed=10 saved=1 skipped=0 failed=3"),
     ("batch", "tdnet_monthly_r2 done listed=10 saved=1 skipped=0 failed=10"),
     ("batch", "material_stats done written=0 failed=1"),
+    ("batch", "2026-12-16 15:42:10 logmi done pages=1 listed=3 ok=2 truncated=1 no_code=0 failed=0"),
+    ("batch", "logmi_backfill done pages=40 listed=1200 ok=1190 truncated=10 no_code=0 failed=0"),
     ("batch", "2026-10-17 07:15:01 material_stats done written=0 failed=2"),
     ("batch", "parse processed=3 errors=2 skipped=0"),
     ("batch", "parse processed=3 errors=10 skipped=0"),
@@ -82,6 +84,7 @@ PAGE: tuple[tuple[str, str], ...] = (
 )
 
 NOT_PAGE: tuple[tuple[str, str], ...] = (
+    ("batch", "2026-12-16 15:42:10 logmi done pages=1 listed=0 ok=0 truncated=0 no_code=0 failed=0"),
     (
         "batch",
         (

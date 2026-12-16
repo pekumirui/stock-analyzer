@@ -29,6 +29,7 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
     AlertPattern("batch", "summary", r"errors=0*[1-9][0-9]*"),
     AlertPattern("batch", "summary", r"stale_new=0*[1-9][0-9]*"),
     AlertPattern("batch", "summary", r"far_floor=0*[1-9][0-9]*"),
+    AlertPattern("batch", "summary", r"logmi\S* done .*truncated=0*[1-9][0-9]*"),
     AlertPattern("batch", "jquants", r"リトライ上限"),
     AlertPattern("batch", "jquants", r"JQUANTS_API_KEY が未設定"),
     AlertPattern("batch", "xbrl", r"list truncated"),
@@ -51,6 +52,7 @@ SECRET_LINE_MARKERS: tuple[str, ...] = (
     "?token=",
     "JQUANTS_API_KEY=",
     "MCP_TOKEN=",
+    "LOGMI_PASSWORD=",
     "SLACK_WEBHOOK",
 )
 
