@@ -35,6 +35,7 @@
 | `MCP_HOST` | `"127.0.0.1"` | `mcp/log_mcp.py` |
 | `MCP_LOG_DIR` | `""` / `DEFAULT_LOG_DIR` | `mcp/fs_tools.py`, `mcp/log_mcp.py` |
 | `MCP_METRICS_HTTP` | `DEFAULT_METRICS_HTTP` | `mcp/log_mcp.py` |
+| `MCP_OAUTH_DB` | `""` | `mcp/oauth.py` |
 | `MCP_PORT` | `"8010"` | `mcp/log_mcp.py` |
 | `MCP_TOKEN` | `""` | `mcp/log_mcp.py` |
 | `METI_FAIL_PAGE_DAYS` | `"3"` | `app/config.py` |

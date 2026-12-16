@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tools.mcp.catalog import Tool, load_guide, load_tools
+from tools.mcp.catalog import Tool, load_analyst, load_guide, load_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = "docs/jobs/gen/mcp.md"
@@ -57,16 +57,19 @@ def _page(tools: list[Tool], root: Path) -> str:
         "- 読み書きする表は出さない。dataflow の観測は API とジョブだけで、MCP は HTTP と生の SQL が混ざる。`db_query` は渡された SELECT 次第で表が変わる",
         "- 引数は schema の `properties` の直下だけ。入れ子のフィールドは引数の説明に残る",
         "- 説明の `{式}` はソースの f-string で、実行時に埋まる部分",
+        "- 「分析用」は `mcp/log_mcp.py` の `ANALYST_TOOLS`。口座トークンで入る分析用 MCP に出すツールで、決算予想の pit MCP はこの部分集合",
         "",
         *_guide(root),
         "## 一覧",
         "",
-        "| ツール | 登録 | 関数 | 必須の引数 |",
-        "|---|---|---|---|",
+        "| ツール | 登録 | 関数 | 必須の引数 | 分析用 |",
+        "|---|---|---|---|---|",
     ]
+    analyst = load_analyst(root)
     for tool in tools:
         required = _code(arg.name for arg in tool.args if arg.required)
-        lines.append(f"| `{tool.name}` | `{tool.path}` | `{tool.handler}` | {required} |")
+        shown = "はい" if tool.name in analyst else ""
+        lines.append(f"| `{tool.name}` | `{tool.path}` | `{tool.handler}` | {required} | {shown} |")
     lines.append("")
     for tool in tools:
         lines += [

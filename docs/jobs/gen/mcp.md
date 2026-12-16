@@ -6,6 +6,7 @@
 - 読み書きする表は出さない。dataflow の観測は API とジョブだけで、MCP は HTTP と生の SQL が混ざる。`db_query` は渡された SELECT 次第で表が変わる
 - 引数は schema の `properties` の直下だけ。入れ子のフィールドは引数の説明に残る
 - 説明の `{式}` はソースの f-string で、実行時に埋まる部分
+- 「分析用」は `mcp/log_mcp.py` の `ANALYST_TOOLS`。口座トークンで入る分析用 MCP に出すツールで、決算予想の pit MCP はこの部分集合
 
 ## 分類
 
@@ -31,61 +32,61 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 ## 一覧
 
-| ツール | 登録 | 関数 | 必須の引数 |
-|---|---|---|---|
-| `fs_list` | `mcp/log_mcp.py` | `fs_tools.tool_fs_list` | `root` |
-| `fs_read` | `mcp/log_mcp.py` | `fs_tools.tool_fs_read` | `root`, `path` |
-| `fs_grep` | `mcp/log_mcp.py` | `fs_tools.tool_fs_grep` | `root`, `path`, `pattern` |
-| `service_status` | `mcp/log_mcp.py` | `tool_service_status` |  |
-| `app_logs` | `mcp/log_mcp.py` | `tool_app_logs` |  |
-| `batch_logs` | `mcp/log_mcp.py` | `tool_batch_logs` |  |
-| `nginx_logs` | `mcp/log_mcp.py` | `tool_nginx_logs` |  |
-| `db_stats` | `mcp/log_mcp.py` | `tool_db_stats` |  |
-| `db_lookup` | `mcp/log_mcp.py` | `tool_db_lookup` | `code` |
-| `db_query` | `mcp/log_mcp.py` | `tool_db_query` | `sql` |
-| `db_schema` | `mcp/log_mcp.py` | `tool_db_schema` |  |
-| `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` |
-| `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` |
-| `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` |
-| `facilities` | `mcp/log_mcp.py` | `tool_facilities` | `code` |
-| `major_customers` | `mcp/log_mcp.py` | `tool_major_customers` | `code` |
-| `company_excel` | `mcp/log_mcp.py` | `tool_company_excel` | `code` |
-| `xbrl_diff_summary` | `mcp/log_mcp.py` | `tool_xbrl_diff_summary` |  |
-| `earnings_day` | `mcp/log_mcp.py` | `tool_earnings_day` |  |
-| `earnings_detail` | `mcp/log_mcp.py` | `tool_earnings_detail` | `code` |
-| `share_actions` | `mcp/log_mcp.py` | `tool_share_actions` | `code` |
-| `earnings_docs` | `mcp/log_mcp.py` | `tool_earnings_docs` | `code` |
-| `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` |
-| `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  |
-| `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |
-| `corpus_search` | `mcp/log_mcp.py` | `tool_corpus_search` | `query` |
-| `corpus_read` | `mcp/log_mcp.py` | `tool_corpus_read` | `doc_id` |
-| `briefing_search` | `mcp/log_mcp.py` | `tool_briefing_search` | `query` |
-| `briefing_toc` | `mcp/log_mcp.py` | `tool_briefing_toc` |  |
-| `briefing_page` | `mcp/log_mcp.py` | `tool_briefing_page` | `document_id` |
-| `fx_rate` | `mcp/log_mcp.py` | `tool_fx_rate` | `date` |
-| `fx_rates` | `mcp/log_mcp.py` | `tool_fx_rates` | `from`, `to` |
-| `macro_list` | `mcp/log_mcp.py` | `tool_macro_list` |  |
-| `macro_series` | `mcp/log_mcp.py` | `tool_macro_series` | `series_id`, `from`, `to` |
-| `macro_value` | `mcp/log_mcp.py` | `tool_macro_value` | `series_id`, `date` |
-| `monthly_list` | `mcp/log_mcp.py` | `tool_monthly_list` |  |
-| `monthly_get` | `mcp/log_mcp.py` | `tool_monthly_get` | `code`, `year` |
-| `monthly_add_element` | `mcp/log_mcp.py` | `tool_monthly_add_element` | `code`, `year`, `element`, `unit` |
-| `monthly_put_values` | `mcp/log_mcp.py` | `tool_monthly_put_values` | `code`, `year`, `element`, `values` |
-| `monthly_delete_element` | `mcp/log_mcp.py` | `tool_monthly_delete_element` | `code`, `year`, `element` |
-| `monthly_get_doc` | `mcp/log_mcp.py` | `tool_monthly_get_doc` | `code`, `year` |
-| `monthly_put_doc` | `mcp/log_mcp.py` | `tool_monthly_put_doc` | `code`, `year`, `version`, `elements` |
-| `monthly_set_industry` | `mcp/log_mcp.py` | `tool_monthly_set_industry` | `code`, `industry` |
-| `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |
-| `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  |
-| `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |
-| `model_snapshot` | `mcp/log_mcp.py` | `tool_model_snapshot` | `code`, `as_of` |
-| `model_guide` | `mcp/log_mcp.py` | `tool_model_guide` |  |
-| `model_list` | `mcp/log_mcp.py` | `tool_model_list` |  |
-| `model_get` | `mcp/log_mcp.py` | `tool_model_get` | `code` |
-| `model_compute` | `mcp/log_mcp.py` | `tool_model_compute` |  |
-| `model_put` | `mcp/log_mcp.py` | `tool_model_put` | `code`, `doc`, `author_ai` |
-| `model_patch` | `mcp/log_mcp.py` | `tool_model_patch` | `code`, `author_ai` |
+| ツール | 登録 | 関数 | 必須の引数 | 分析用 |
+|---|---|---|---|---|
+| `fs_list` | `mcp/log_mcp.py` | `fs_tools.tool_fs_list` | `root` |  |
+| `fs_read` | `mcp/log_mcp.py` | `fs_tools.tool_fs_read` | `root`, `path` |  |
+| `fs_grep` | `mcp/log_mcp.py` | `fs_tools.tool_fs_grep` | `root`, `path`, `pattern` |  |
+| `service_status` | `mcp/log_mcp.py` | `tool_service_status` |  |  |
+| `app_logs` | `mcp/log_mcp.py` | `tool_app_logs` |  |  |
+| `batch_logs` | `mcp/log_mcp.py` | `tool_batch_logs` |  |  |
+| `nginx_logs` | `mcp/log_mcp.py` | `tool_nginx_logs` |  |  |
+| `db_stats` | `mcp/log_mcp.py` | `tool_db_stats` |  |  |
+| `db_lookup` | `mcp/log_mcp.py` | `tool_db_lookup` | `code` |  |
+| `db_query` | `mcp/log_mcp.py` | `tool_db_query` | `sql` |  |
+| `db_schema` | `mcp/log_mcp.py` | `tool_db_schema` |  |  |
+| `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` | はい |
+| `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` | はい |
+| `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` | はい |
+| `facilities` | `mcp/log_mcp.py` | `tool_facilities` | `code` | はい |
+| `major_customers` | `mcp/log_mcp.py` | `tool_major_customers` | `code` | はい |
+| `company_excel` | `mcp/log_mcp.py` | `tool_company_excel` | `code` | はい |
+| `xbrl_diff_summary` | `mcp/log_mcp.py` | `tool_xbrl_diff_summary` |  |  |
+| `earnings_day` | `mcp/log_mcp.py` | `tool_earnings_day` |  | はい |
+| `earnings_detail` | `mcp/log_mcp.py` | `tool_earnings_detail` | `code` | はい |
+| `share_actions` | `mcp/log_mcp.py` | `tool_share_actions` | `code` | はい |
+| `earnings_docs` | `mcp/log_mcp.py` | `tool_earnings_docs` | `code` | はい |
+| `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` | はい |
+| `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  | はい |
+| `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |  |
+| `corpus_search` | `mcp/log_mcp.py` | `tool_corpus_search` | `query` | はい |
+| `corpus_read` | `mcp/log_mcp.py` | `tool_corpus_read` | `doc_id` | はい |
+| `briefing_search` | `mcp/log_mcp.py` | `tool_briefing_search` | `query` | はい |
+| `briefing_toc` | `mcp/log_mcp.py` | `tool_briefing_toc` |  | はい |
+| `briefing_page` | `mcp/log_mcp.py` | `tool_briefing_page` | `document_id` | はい |
+| `fx_rate` | `mcp/log_mcp.py` | `tool_fx_rate` | `date` | はい |
+| `fx_rates` | `mcp/log_mcp.py` | `tool_fx_rates` | `from`, `to` | はい |
+| `macro_list` | `mcp/log_mcp.py` | `tool_macro_list` |  | はい |
+| `macro_series` | `mcp/log_mcp.py` | `tool_macro_series` | `series_id`, `from`, `to` | はい |
+| `macro_value` | `mcp/log_mcp.py` | `tool_macro_value` | `series_id`, `date` | はい |
+| `monthly_list` | `mcp/log_mcp.py` | `tool_monthly_list` |  | はい |
+| `monthly_get` | `mcp/log_mcp.py` | `tool_monthly_get` | `code`, `year` | はい |
+| `monthly_add_element` | `mcp/log_mcp.py` | `tool_monthly_add_element` | `code`, `year`, `element`, `unit` |  |
+| `monthly_put_values` | `mcp/log_mcp.py` | `tool_monthly_put_values` | `code`, `year`, `element`, `values` |  |
+| `monthly_delete_element` | `mcp/log_mcp.py` | `tool_monthly_delete_element` | `code`, `year`, `element` |  |
+| `monthly_get_doc` | `mcp/log_mcp.py` | `tool_monthly_get_doc` | `code`, `year` | はい |
+| `monthly_put_doc` | `mcp/log_mcp.py` | `tool_monthly_put_doc` | `code`, `year`, `version`, `elements` |  |
+| `monthly_set_industry` | `mcp/log_mcp.py` | `tool_monthly_set_industry` | `code`, `industry` |  |
+| `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |  |
+| `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  | はい |
+| `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |  |
+| `model_snapshot` | `mcp/log_mcp.py` | `tool_model_snapshot` | `code`, `as_of` | はい |
+| `model_guide` | `mcp/log_mcp.py` | `tool_model_guide` |  | はい |
+| `model_list` | `mcp/log_mcp.py` | `tool_model_list` |  |  |
+| `model_get` | `mcp/log_mcp.py` | `tool_model_get` | `code` |  |
+| `model_compute` | `mcp/log_mcp.py` | `tool_model_compute` |  | はい |
+| `model_put` | `mcp/log_mcp.py` | `tool_model_put` | `code`, `doc`, `author_ai` |  |
+| `model_patch` | `mcp/log_mcp.py` | `tool_model_patch` | `code`, `author_ai` |  |
 
 ## fs_list
 

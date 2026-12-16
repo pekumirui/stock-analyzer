@@ -41,6 +41,19 @@ def load_guide(root: Path) -> tuple[tuple[str, ...], tuple[Group, ...]]:
     return rules, groups
 
 
+def load_analyst(root: Path) -> frozenset[str]:
+    found: set[str] = set()
+    for path in sorted((root / "mcp").glob("*.py")):
+        node = _assigned(ast.parse(path.read_text(encoding="utf-8"))).get("ANALYST_TOOLS")
+        if node is None:
+            continue
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "frozenset"
+                and len(node.args) == 1 and not node.keywords):
+            raise ValueError(f"{path.relative_to(root).as_posix()} の ANALYST_TOOLS が frozenset({{...}}) ではない")
+        found |= set(ast.literal_eval(node.args[0]))
+    return frozenset(found)
+
+
 def load_tools(root: Path) -> list[Tool]:
     found: list[Tool] = []
     seen: set[str] = set()
