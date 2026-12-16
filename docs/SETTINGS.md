@@ -43,6 +43,7 @@
 | `METI_SEIDOU_URL` | `"https://www.meti.go.jp/statistics/tyo/seidou/result/ichiran/08_seidou.html"` | `app/config.py` |
 | `METI_SEKIYU_KAKUHO_URL` | `"https://www.meti.go.jp/statistics/tyo/sekiyuka/index.html"` | `app/config.py` |
 | `METI_SEKIYU_SOKUHO_URL` | `"https://www.meti.go.jp/statistics/tyo/sekiyuso/result.html"` | `app/config.py` |
+| `PAPER_MCP_PORT` | `"8012"` | `mcp/paper_mcp.py` |
 | `PAPER_TRADE_DB` | `""` | `app/paper_trade/db.py` |
 | `PUBLIC_ORIGIN` | `""` | `app/config.py` |
 | `PUBLIC_SITE_NAME` | `"株KPI"` | `app/config.py` |

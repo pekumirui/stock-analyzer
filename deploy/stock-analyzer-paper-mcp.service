@@ -1,0 +1,24 @@
+[Unit]
+Description=stock-analyzer order MCP for paper-trade accounts (orders and account reads)
+After=network.target
+
+[Service]
+Type=simple
+User=stock
+Group=stock
+WorkingDirectory=/home/stock/stock-analyzer
+EnvironmentFile=-/home/stock/stock-analyzer/.env
+Environment=PAPER_MCP_PORT=8012
+Environment=PYTHONUNBUFFERED=1
+LogsDirectory=app
+LogsDirectoryMode=0755
+StandardOutput=append:/var/log/app/paper-mcp.log
+StandardError=append:/var/log/app/paper-mcp.log
+ExecStart=/home/stock/stock-analyzer/.venv/bin/python mcp/paper_mcp.py
+NoNewPrivileges=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

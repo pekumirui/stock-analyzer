@@ -26,16 +26,18 @@ flowchart LR
   n0 -->|"14 location"| n2
   n3["stock-analyzer-mcp.service<br>127.0.0.1:8010"]:::unit
   n0 -->|"4 location"| n3
-  n4[("APP_DIR/static/<br>nginx が直に返す")]:::file
+  n4["stock-analyzer-paper-mcp.service<br>127.0.0.1:8012"]:::unit
   n0 -->|"1 location"| n4
-  n5["crontab<br>deploy/crontab"]:::proc
-  n6["deploy/cron-run.sh"]:::proc
-  n5 --> n6
-  n7["jobs/ のジョブ 42 本<br>起動の定義 74 件"]:::job
+  n5[("APP_DIR/static/<br>nginx が直に返す")]:::file
+  n0 -->|"1 location"| n5
+  n6["crontab<br>deploy/crontab"]:::proc
+  n7["deploy/cron-run.sh"]:::proc
   n6 --> n7
-  n8["stock-kernel-reboot.timer<br>*-*-* 04:35:00"]:::unit
-  n9["stock-kernel-reboot.service"]:::unit
-  n8 -->|"起動"| n9
+  n8["jobs/ のジョブ 43 本<br>起動の定義 75 件"]:::job
+  n7 --> n8
+  n9["stock-kernel-reboot.timer<br>*-*-* 04:35:00"]:::unit
+  n10["stock-kernel-reboot.service"]:::unit
+  n9 -->|"起動"| n10
   classDef proc fill:#e3ecff,stroke:#3b5bdb
   classDef unit fill:#e6f7ec,stroke:#2b8a3e
   classDef job fill:#fff4e0,stroke:#e8590c
@@ -49,13 +51,14 @@ flowchart LR
 | `cve-2026-98432.service` | CVE-2026-98432 IPv4 TCP IP-option filter | `/usr/sbin/nft -c -f /etc/cve-2026-98432.nft`<br>`/usr/sbin/nft -f /etc/cve-2026-98432.nft` | `systemd-modules-load.service` | `sysinit.target` |  |  |
 | `stock-analyzer-analyst-mcp.service` | stock-analyzer analyst MCP for paper-trade accounts (read-only tools) | `/home/stock/stock-analyzer/.venv/bin/python mcp/analyst_mcp.py` | `network.target` | `multi-user.target` | on-failure | 8011 |
 | `stock-analyzer-mcp.service` | stock-analyzer logs MCP (read-only) | `/home/stock/stock-analyzer/.venv/bin/python mcp/log_mcp.py` | `network.target` | `multi-user.target` | on-failure | 8010 |
+| `stock-analyzer-paper-mcp.service` | stock-analyzer order MCP for paper-trade accounts (orders and account reads) | `/home/stock/stock-analyzer/.venv/bin/python mcp/paper_mcp.py` | `network.target` | `multi-user.target` | on-failure | 8012 |
 | `stock-analyzer.service` | stock-analyzer (FastAPI) | `/bin/bash /home/stock/stock-analyzer/deploy/uvicorn-start.sh` | `network.target` | `multi-user.target` | on-failure | 8000 |
 | `stock-kernel-reboot.service` | Reboot when a kernel update is pending and the database is idle | `/home/stock/stock-analyzer/deploy/provision.sh --kernel-reboot-only` | `network.target` |  |  |  |
 | `stock-kernel-reboot.timer` | Daily kernel reboot check | タイマー: `*-*-* 04:35:00`（起こす先 `stock-kernel-reboot.service`） |  | `timers.target` |  |  |
 
 ## nginx の location
 
-上流は `ANALYST_UPSTREAM=127.0.0.1:8011`, `APP_UPSTREAM=127.0.0.1:8000`, `MCP_UPSTREAM=127.0.0.1:8010`（スクリプトの既定値。環境変数で変わる）。「Cloudflare Access」の列は `auth_request /_cf_access;` が入っているもの。
+上流は `ANALYST_UPSTREAM=127.0.0.1:8011`, `APP_UPSTREAM=127.0.0.1:8000`, `MCP_UPSTREAM=127.0.0.1:8010`, `PAPER_UPSTREAM=127.0.0.1:8012`（スクリプトの既定値。環境変数で変わる）。「Cloudflare Access」の列は `auth_request /_cf_access;` が入っているもの。
 
 | location | 行き先 | Cloudflare Access | 備考 |
 |---|---|---|---|
@@ -79,11 +82,12 @@ flowchart LR
 | `^~ /oauth/` | `127.0.0.1:8010` へ中継（`MCP_UPSTREAM`） |  |  |
 | `~ ^/mcp/?$` | `127.0.0.1:8010` へ中継（`MCP_UPSTREAM`） |  |  |
 | `~ ^/analyst/mcp/?$` | `127.0.0.1:8011` へ中継（`ANALYST_UPSTREAM`） |  |  |
+| `~ ^/paper/mcp/?$` | `127.0.0.1:8012` へ中継（`PAPER_UPSTREAM`） |  |  |
 | `/` | `127.0.0.1:8000` へ中継（`APP_UPSTREAM`） | あり |  |
 
 ## cron
 
-`deploy/crontab` の起動の定義は 74 件、ジョブは 42 本。すべて `deploy/cron-run.sh` 経由。
+`deploy/crontab` の起動の定義は 75 件、ジョブは 43 本。すべて `deploy/cron-run.sh` 経由。
 
 | 機能のフォルダ | 起動の定義 |
 |---|---|
@@ -92,6 +96,7 @@ flowchart LR
 | `market` | 21 |
 | `monthly` | 17 |
 | `ops` | 3 |
+| `paper_trade` | 1 |
 | `supply` | 3 |
 | `xbrl` | 12 |
 | `（jobs 直下）` | 3 |

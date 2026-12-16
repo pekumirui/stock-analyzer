@@ -17,8 +17,12 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db import engine as stock_engine
 from app.models import Topix
-from app.paper_trade import accounts
+from app.paper_trade import accounts, views
 from app.paper_trade import db as paper_db
+from app.paper_trade.market import Market
+from app.paper_trade.orders import normalize_code
+from app.paper_trade.settlement import liquidate, settle_through
+from app.share_paths import share_path
 
 JST = accounts.JST
 
@@ -80,10 +84,59 @@ def list_accounts(args: argparse.Namespace, out: TextIO) -> None:
               file=out)
 
 
+def _market(args: argparse.Namespace) -> Market:
+    return Market(stock_engine, args.intraday or share_path("intraday") / "1m")
+
+
+def _pct(value: float | None) -> str:
+    return "" if value is None else f"{value * 100:.2f}%"
+
+
+def report(args: argparse.Namespace, out: TextIO) -> None:
+    market = _market(args)
+    engine = paper_db.open_engine(args.db)
+    today = datetime.now(JST).date()
+    head = ("account_id", "status", "cash", "reserved", "market_value", "nav", "settled", "return", "topix", "alpha_ann",
+            "max_dd", "open_orders", "pending_data")
+    print("\t".join(head), file=out)
+    for a in accounts.summaries(engine):
+        if args.id and a.account_id != args.id:
+            continue
+        s = views.summary(engine, market, a.account_id, today)
+        live = views.orders(engine, a.account_id, status="open", limit=1000)
+        stuck = views.orders(engine, a.account_id, status="pending_data", limit=1000)
+        last = s["last_settled"] or {}
+        print("\t".join(map(str, (
+            a.account_id, a.status, s["cash"], s["reserved_cash"], s["market_value"], s["nav"], last.get("date", ""),
+            _pct(last.get("cum_return")), _pct(last.get("topix_return")), _pct(last.get("alpha_annualized")),
+            _pct(last.get("max_drawdown")), len(live), len(stuck),
+        ))), file=out)
+        if args.id:
+            for p in views.positions(engine, market, a.account_id):
+                print(f"  {p['code']} {p['name']} qty={p['qty']} avg_cost={p['avg_cost']} close={p['close']} "
+                      f"value={p['market_value']} unrealized={p['unrealized']}", file=out)
+
+
+def settle(args: argparse.Namespace, out: TextIO) -> None:
+    until = date.fromisoformat(args.date) if args.date else datetime.now(JST).date()
+    for o in settle_through(paper_db.open_engine(args.db), _market(args), until, log=lambda line: print(line, file=out)):
+        if o.pending:
+            print(f"{o.account_id} {o.day}: 1 分足待ちの注文 {o.pending}", file=out)
+
+
+def force_liquidate(args: argparse.Namespace, out: TextIO) -> None:
+    day = date.fromisoformat(args.date) if args.date else datetime.now(JST).date()
+    done = liquidate(paper_db.open_engine(args.db), args.id, normalize_code(args.code), args.price, day, args.note,
+                     datetime.now(JST))
+    print(f"{done['account_id']} {done['code']} {done['qty']} 株を {done['price']} 円で清算: 代金 {done['proceeds']:,} 円、"
+          f"実現損益 {done['realized']:,} 円、取り消した売り注文 {done['cancelled_sells']} 件", file=out)
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="ペーパートレードの口座を管理する（口座トークンの発行・作り直し・停止・一覧）")
     ap.add_argument("--db", type=Path, default=paper_db.db_path(ROOT), help="paper_trade.db")
     ap.add_argument("--oauth-db", type=Path, default=oauth.db_path(ROOT), help="MCP の oauth.db（止めた口座の token を消す）")
+    ap.add_argument("--intraday", type=Path, default=None, help="1 分足の置き場。省略すると data/intraday/1m")
     sub = ap.add_subparsers(dest="command", required=True)
     create = sub.add_parser("create-account", help="口座を作り、口座トークンを 1 度だけ表示する")
     create.add_argument("--id", required=True, help="口座 ID（英小文字・数字・_・-）")
@@ -102,6 +155,19 @@ def parser() -> argparse.ArgumentParser:
         cmd.add_argument("--id", required=True)
         cmd.set_defaults(run=run)
     sub.add_parser("list", help="口座の一覧").set_defaults(run=list_accounts)
+    shown = sub.add_parser("report", help="口座ごとの現金・拘束・時価・NAV・対 TOPIX。--id でその口座の保有も出す")
+    shown.add_argument("--id", default=None)
+    shown.set_defaults(run=report)
+    run = sub.add_parser("settle", help="夜間精算を手で回す。--date の営業日まで、口座ごとにまだ精算していない日を古い順に")
+    run.add_argument("--date", default=None, help="YYYY-MM-DD。省略すると今日（JST）")
+    run.set_defaults(run=settle)
+    gone = sub.add_parser("force-liquidate", help="上場廃止などで値が付かない保有を確定価格で現金にする（譲渡損益と税も計上）")
+    gone.add_argument("--id", required=True)
+    gone.add_argument("--code", required=True)
+    gone.add_argument("--price", type=float, required=True, help="確定価格（TOB 価格など、円/株）")
+    gone.add_argument("--date", default=None, help="清算日 YYYY-MM-DD。省略すると今日（JST）")
+    gone.add_argument("--note", required=True, help="根拠（TOB の開示など）")
+    gone.set_defaults(run=force_liquidate)
     return ap
 
 

@@ -87,6 +87,13 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `model_compute` | `mcp/log_mcp.py` | `tool_model_compute` |  | はい |
 | `model_put` | `mcp/log_mcp.py` | `tool_model_put` | `code`, `doc`, `author_ai` |  |
 | `model_patch` | `mcp/log_mcp.py` | `tool_model_patch` | `code`, `author_ai` |  |
+| `get_account_summary` | `mcp/paper_mcp.py` | `tool_get_account_summary` |  |  |
+| `get_positions` | `mcp/paper_mcp.py` | `tool_get_positions` |  |  |
+| `place_order` | `mcp/paper_mcp.py` | `tool_place_order` | `code`, `side`, `qty`, `order_type`, `reason` |  |
+| `cancel_order` | `mcp/paper_mcp.py` | `tool_cancel_order` | `order_id` |  |
+| `list_orders` | `mcp/paper_mcp.py` | `tool_list_orders` |  |  |
+| `list_cash_ledger` | `mcp/paper_mcp.py` | `tool_list_cash_ledger` |  |  |
+| `get_nav_history` | `mcp/paper_mcp.py` | `tool_get_nav_history` |  |  |
 
 ## fs_list
 
@@ -784,3 +791,78 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
 | `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate and compute without saving |
+
+## get_account_summary
+
+`mcp/paper_mcp.py` `tool_get_account_summary`
+
+口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。年率は開設から 1 年までは年率にせず期間の差をそのまま出す。
+
+引数: なし
+
+## get_positions
+
+`mcp/paper_mcp.py` `tool_get_positions`
+
+保有銘柄（コード・銘柄名・株数・売却可能株数（未約定の売りを引いた数）・平均取得単価・直近の終値・評価額・含み損益と率）。
+
+引数: なし
+
+## place_order
+
+`mcp/paper_mcp.py` `tool_place_order`
+
+新規の注文。内国株の普通株の現物だけ。買いは 100 株単位、売りも 100 株単位（端株はその株数を含めて）。買いは発注のときに代金を拘束する（指値は 指値×株数、成行は 直近の終値のストップ高×株数、どちらもスリッページ分を足す）。売りは保有から未約定の売りを引いた株数まで。当日の買いの株と売りの代金は夜間精算のあとに使える（差金決済の禁止）。reason に売買の根拠を書く。返す session_date が対象営業日、start_at が約定を始める 1 分足、cancel_until が取消の期限（null は取り消せない）。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string | 4 字か 5 字の銘柄コード（7203・72030・262A0） |
+| `side` | はい | buy / sell |  |
+| `qty` | はい | integer | 株数 |
+| `order_type` | はい | market / limit |  |
+| `limit_price` |  | number | 指値（円）。limit のときだけ |
+| `reason` | はい | string | 売買の根拠 |
+
+## cancel_order
+
+`mcp/paper_mcp.py` `tool_cancel_order`
+
+未約定の注文を取り消す。取消の期限（cancel_until）を過ぎた注文と、場中に受けた注文は取り消せない。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `order_id` | はい | integer |  |
+
+## list_orders
+
+`mcp/paper_mcp.py` `tool_list_orders`
+
+注文の一覧と約定の明細（新しい順）。status は open（約定待ち）・pending_data（1 分足が無く精算待ち）・filled・expired（引けで失効。一部約定を含む）・cancelled。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `status` |  | ORDER_STATUS |  |
+| `since` |  | string | YYYY-MM-DD。対象営業日がこの日以降 |
+| `limit` |  | integer | 1-500、既定 50 |
+
+## list_cash_ledger
+
+`mcp/paper_mcp.py` `tool_list_cash_ledger`
+
+現金の台帳（新しい順）。kind は deposit・buy・sell・dividend・tax_withheld・tax_refund・liquidation・cash_in_lieu など。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `since` |  | string | YYYY-MM-DD。この日以降だけ |
+| `limit` |  | integer | 1-1000、既定 100 |
+
+## get_nav_history
+
+`mcp/paper_mcp.py` `tool_get_nav_history`
+
+精算した営業日ごとの総資産（NAV）・現金・時価・TOPIX 終値・開設来リターン・TOPIX のリターン・年率の超過リターン・最大ドローダウン（古い順）。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `since` |  | string | YYYY-MM-DD。この日以降だけ |
+| `limit` |  | integer | 1-2000、既定 250 |

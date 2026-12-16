@@ -1,0 +1,245 @@
+from __future__ import annotations
+
+import json
+import os
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+
+_MCP_DIR = Path(__file__).resolve().parent
+_ROOT = _MCP_DIR.parent
+for _path in (_MCP_DIR, _ROOT):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+import log_mcp
+import oauth
+from sqlalchemy.engine import Engine
+
+from app.db import sqlite_readonly_engine
+from app.paper_trade import accounts, orders, views
+from app.paper_trade import db as paper_db
+from app.paper_trade.market import Market
+from app.paper_trade.schedule import JST
+from app.share_paths import share_path
+
+SERVER_NAME = "stock-analyzer-paper"
+AUDIENCE = "paper"
+HOST = "127.0.0.1"
+PORT = int(os.environ.get("PAPER_MCP_PORT", "8012"))
+INSTRUCTIONS = (
+    "日本株のペーパートレード口座（現物のみ・特定口座の源泉徴収あり）。株価や決算は分析用 MCP で読み、ここでは注文と口座の照会だけをする。\n"
+    "注文は対象営業日の当日限り。前営業日 15:25〜当日 8:59:59 と昼休み 11:30〜12:29:59 に受けた注文は、その寄り（9:00 / 12:30）の"
+    "1 分足から約定を始め、それまで取り消せる。場中（9:00〜11:29:59、12:30〜15:24:59）に受けた注文は次の分の足から約定を始め、取り消せない。"
+    "15:25 以降は翌営業日の注文になる。\n"
+    "約定は夜間精算が 1 分足の出来高の一部（口座の参加率）を順に割り当てて決め、スリッページを足す。約定・受渡・税・配当は夜間精算で口座に入る。"
+    "当日の買いの株は夜間精算のあとに売れ、売りの代金は夜間精算のあとに使える（差金決済の禁止）。\n"
+    "買いと売りは 100 株単位。株式併合でできた 100 株未満の端株は、その株数を含めて売れる。"
+)
+
+ORDER_STATUS = ("open", "pending_data", "filled", "expired", "cancelled")
+
+
+@dataclass(frozen=True)
+class Context:
+    paper: Engine
+    market: Market
+    account_id: str
+    now: Callable[[], datetime]
+
+
+def _since(raw: Any) -> date | None:
+    if raw in (None, ""):
+        return None
+    try:
+        return date.fromisoformat(str(raw))
+    except ValueError:
+        raise ValueError(f"since は YYYY-MM-DD: {raw!r}") from None
+
+
+def _limit(raw: Any, default: int, top: int) -> int:
+    if raw in (None, ""):
+        return default
+    if type(raw) is not int or not 1 <= raw <= top:
+        raise ValueError(f"limit は 1〜{top} の整数: {raw!r}")
+    return raw
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=1)
+
+
+def tool_get_account_summary(ctx: Context, _args: dict[str, Any]) -> str:
+    return _json(views.summary(ctx.paper, ctx.market, ctx.account_id, ctx.now().astimezone(JST).date()))
+
+
+def tool_get_positions(ctx: Context, _args: dict[str, Any]) -> str:
+    return _json(views.positions(ctx.paper, ctx.market, ctx.account_id))
+
+
+def tool_place_order(ctx: Context, args: dict[str, Any]) -> str:
+    limit = args.get("limit_price")
+    request = orders.OrderRequest(
+        code=str(args.get("code") or ""), side=str(args.get("side") or ""), qty=args.get("qty"),
+        order_type=str(args.get("order_type") or ""), limit_price=limit if limit not in (None, "") else None,
+        reason=str(args.get("reason") or ""),
+    )
+    return _json(orders.place(ctx.paper, ctx.market, ctx.account_id, request, ctx.now()))
+
+
+def tool_cancel_order(ctx: Context, args: dict[str, Any]) -> str:
+    order_id = args.get("order_id")
+    if type(order_id) is not int:
+        raise ValueError(f"order_id は整数: {order_id!r}")
+    return _json(orders.cancel(ctx.paper, ctx.account_id, order_id, ctx.now()))
+
+
+def tool_list_orders(ctx: Context, args: dict[str, Any]) -> str:
+    status = args.get("status") or None
+    return _json(views.orders(ctx.paper, ctx.account_id, status, _since(args.get("since")), _limit(args.get("limit"), 50, 500)))
+
+
+def tool_list_cash_ledger(ctx: Context, args: dict[str, Any]) -> str:
+    return _json(views.ledger(ctx.paper, ctx.account_id, _since(args.get("since")), _limit(args.get("limit"), 100, 1000)))
+
+
+def tool_get_nav_history(ctx: Context, args: dict[str, Any]) -> str:
+    return _json(views.nav_history(ctx.paper, ctx.account_id, _since(args.get("since")), _limit(args.get("limit"), 250, 2000)))
+
+
+_SINCE = {"type": "string", "description": "YYYY-MM-DD。この日以降だけ"}
+NO_ARGS: dict[str, Any] = {"type": "object", "properties": {}}
+
+TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], str]]] = {
+    "get_account_summary": (
+        (
+            "口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、"
+            "最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。"
+            "年率は開設から 1 年までは年率にせず期間の差をそのまま出す。"
+        ),
+        NO_ARGS,
+        tool_get_account_summary,
+    ),
+    "get_positions": (
+        "保有銘柄（コード・銘柄名・株数・売却可能株数（未約定の売りを引いた数）・平均取得単価・直近の終値・評価額・含み損益と率）。",
+        NO_ARGS,
+        tool_get_positions,
+    ),
+    "place_order": (
+        (
+            "新規の注文。内国株の普通株の現物だけ。買いは 100 株単位、売りも 100 株単位（端株はその株数を含めて）。"
+            "買いは発注のときに代金を拘束する（指値は 指値×株数、成行は 直近の終値のストップ高×株数、どちらもスリッページ分を足す）。"
+            "売りは保有から未約定の売りを引いた株数まで。当日の買いの株と売りの代金は夜間精算のあとに使える（差金決済の禁止）。"
+            "reason に売買の根拠を書く。返す session_date が対象営業日、start_at が約定を始める 1 分足、cancel_until が取消の期限（null は取り消せない）。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "description": "4 字か 5 字の銘柄コード（7203・72030・262A0）"},
+                "side": {"type": "string", "enum": ["buy", "sell"]},
+                "qty": {"type": "integer", "description": "株数"},
+                "order_type": {"type": "string", "enum": ["market", "limit"]},
+                "limit_price": {"type": "number", "description": "指値（円）。limit のときだけ"},
+                "reason": {"type": "string", "description": "売買の根拠"},
+            },
+            "required": ["code", "side", "qty", "order_type", "reason"],
+        },
+        tool_place_order,
+    ),
+    "cancel_order": (
+        "未約定の注文を取り消す。取消の期限（cancel_until）を過ぎた注文と、場中に受けた注文は取り消せない。",
+        {"type": "object", "properties": {"order_id": {"type": "integer"}}, "required": ["order_id"]},
+        tool_cancel_order,
+    ),
+    "list_orders": (
+        (
+            "注文の一覧と約定の明細（新しい順）。status は open（約定待ち）・pending_data（1 分足が無く精算待ち）・filled・"
+            "expired（引けで失効。一部約定を含む）・cancelled。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": list(ORDER_STATUS)},
+                "since": {"type": "string", "description": "YYYY-MM-DD。対象営業日がこの日以降"},
+                "limit": {"type": "integer", "description": "1-500、既定 50"},
+            },
+        },
+        tool_list_orders,
+    ),
+    "list_cash_ledger": (
+        "現金の台帳（新しい順）。kind は deposit・buy・sell・dividend・tax_withheld・tax_refund・liquidation・cash_in_lieu など。",
+        {"type": "object", "properties": {"since": _SINCE, "limit": {"type": "integer", "description": "1-1000、既定 100"}}},
+        tool_list_cash_ledger,
+    ),
+    "get_nav_history": (
+        "精算した営業日ごとの総資産（NAV）・現金・時価・TOPIX 終値・開設来リターン・TOPIX のリターン・年率の超過リターン・最大ドローダウン（古い順）。",
+        {"type": "object", "properties": {"since": _SINCE, "limit": {"type": "integer", "description": "1-2000、既定 250"}}},
+        tool_get_nav_history,
+    ),
+}
+WRITES = {"place_order": {"destructiveHint": False, "idempotentHint": False},
+          "cancel_order": {"destructiveHint": True, "idempotentHint": True}}
+
+
+def tools() -> list[dict[str, Any]]:
+    return [
+        {"name": name, "description": desc, "inputSchema": schema,
+         "annotations": {"readOnlyHint": name not in WRITES, **WRITES.get(name, {}), "openWorldHint": False}}
+        for name, (desc, schema, _) in TOOLS.items()
+    ]
+
+
+def call(ctx: Context, name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+    spec = TOOLS.get(name)
+    if spec is None:
+        return [{"type": "text", "text": f"unknown tool: {name}"}], True
+    try:
+        return [{"type": "text", "text": spec[2](ctx, args)}], False
+    except ValueError as exc:
+        return [{"type": "text", "text": str(exc)}], True
+
+
+def server(ctx: Context) -> log_mcp.Server:
+    return log_mcp.Server(SERVER_NAME, log_mcp.SERVER_VERSION, tools,
+                          lambda name, args: call(ctx, name, args if isinstance(args, dict) else {}),
+                          lambda: INSTRUCTIONS)
+
+
+def _now() -> datetime:
+    return datetime.now(JST)
+
+
+def create_app(app_dir: Path, market: Market | None = None, now: Callable[[], datetime] = _now) -> Starlette:
+    ledger = paper_db.db_path(app_dir)
+    grants = oauth.db_path(app_dir)
+    market = market or Market(sqlite_readonly_engine(log_mcp.db_file()), share_path("intraday") / "1m")
+
+    def account_of(token: str) -> str | None:
+        direct = accounts.account_for_token(ledger, token)
+        if direct is not None:
+            return direct
+        granted = oauth.verify(token, AUDIENCE, grants) if token else None
+        return granted if granted is not None and accounts.is_active(ledger, granted) else None
+
+    def server_for(request: Request) -> log_mcp.Server | None:
+        account_id = account_of(oauth.extract_token(request))
+        return None if account_id is None else server(Context(paper_db.open_engine(ledger), market, account_id, now))
+
+    endpoint = log_mcp.mcp_endpoint(server_for, AUDIENCE)
+    return Starlette(routes=log_mcp.mcp_routes(oauth.RESOURCE_PATHS[AUDIENCE], endpoint))
+
+
+def main() -> None:
+    import uvicorn
+
+    uvicorn.run(create_app(log_mcp.app_dir()), host=HOST, port=PORT, log_level="info", access_log=False)
+
+
+if __name__ == "__main__":
+    main()

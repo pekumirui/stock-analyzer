@@ -279,6 +279,7 @@ let_group_read_for_prod_run
 sudo systemctl restart stock-analyzer
 sudo systemctl restart stock-analyzer-mcp
 sudo systemctl restart stock-analyzer-analyst-mcp
+sudo systemctl restart stock-analyzer-paper-mcp
 
 ok=0
 for _ in $(seq 1 25); do
@@ -335,12 +336,29 @@ if [ "$analyst_ok" -ne 1 ]; then
   exit 1
 fi
 
+paper_ok=0
+paper_code=""
+for _ in $(seq 1 15); do
+  paper_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8012/paper/mcp || true)"
+  if [ "$paper_code" = "401" ] || [ "$paper_code" = "200" ]; then
+    paper_ok=1
+    break
+  fi
+  sleep 1
+done
+if [ "$paper_ok" -ne 1 ]; then
+  echo "paper mcp health check failed (http=$paper_code)" >&2
+  sudo systemctl --no-pager --full status stock-analyzer-paper-mcp || true
+  exit 1
+fi
+
 echo "health ok"
 echo "mcp health ok ($mcp_code)"
 echo "oauth metadata ok ($oauth_code)"
 sudo systemctl is-active stock-analyzer
 sudo systemctl is-active stock-analyzer-mcp
 sudo systemctl is-active stock-analyzer-analyst-mcp
+sudo systemctl is-active stock-analyzer-paper-mcp
 git log -1 --oneline
 echo "==> $(date -Is) deploy done"
 echo "kernel reboot is not part of deploy"

@@ -23,10 +23,11 @@ flowchart LR
   n8["edinet/edinet_tender_offers"]:::ext
   n9["edinet/edinet_xbrl"]:::ext
   n10["market/run_batch"]:::ext
-  n11["xbrl/tdnet_list"]:::ext
-  n12["xbrl/tdnet_pdf_ingest"]:::ext
-  n13["xbrl/xbrl_parse"]:::ext
-  n14["xbrl/xbrl_statements"]:::ext
+  n11["paper_trade/settle"]:::own
+  n12["xbrl/tdnet_list"]:::ext
+  n13["xbrl/tdnet_pdf_ingest"]:::ext
+  n14["xbrl/xbrl_parse"]:::ext
+  n15["xbrl/xbrl_statements"]:::ext
   n3 -->|"edinet_archives"| n0
   n4 -->|"edinet_archives"| n0
   n5 -->|"edinet_documents"| n0
@@ -37,12 +38,14 @@ flowchart LR
   n9 -->|"xbrl_filings"| n1
   n9 -->|"xbrl_filings"| n2
   n10 -->|"statements"| n2
-  n11 -->|"tdnet_disclosures"| n2
-  n12 -->|"tdnet_pdf_documents"| n2
-  n13 -->|"xbrl_filings"| n0
-  n13 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n13 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n14 -->|"statements"| n2
+  n10 -->|"daily_prices<br>statements<br>ほか 1"| n11
+  n12 -->|"tdnet_disclosures"| n2
+  n13 -->|"tdnet_pdf_documents"| n2
+  n14 -->|"xbrl_filings"| n0
+  n14 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n14 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n15 -->|"statements"| n2
+  n15 -->|"statements"| n11
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -252,3 +255,18 @@ flowchart LR
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
 | `--dest` |  | `DEFAULT_DEST` | destination directory |
+
+## paper_trade/settle
+
+`jobs/paper_trade/settle.py`
+
+- 起動: 平日 20:30
+- 続けて走る順: market/intraday_1m → **paper_trade/settle**
+- 書き込み: （観測なし）
+- 読み取りだけ: `daily_prices`, `statements`, `topix`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--date` |  | `None` | この営業日まで精算する（YYYY-MM-DD）。省略すると今日（JST） |
+| `--db` | Path | `None` | paper_trade.db。省略すると PAPER_TRADE_DB か data/paper_trade/paper_trade.db |
+| `--intraday` | Path | `None` | 1 分足の置き場。省略すると data/intraday/1m |

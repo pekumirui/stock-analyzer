@@ -25,9 +25,10 @@ flowchart LR
   n10["monthly/ir_monthly_json_ingest"]:::ext
   n11["monthly/ir_monthly_xls_ingest"]:::ext
   n12["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n13["xbrl/tdnet_pdf_ingest"]:::ext
-  n14["xbrl/xbrl_normalize"]:::ext
-  n15["xbrl/xbrl_parse"]:::ext
+  n13["paper_trade/settle"]:::ext
+  n14["xbrl/tdnet_pdf_ingest"]:::ext
+  n15["xbrl/xbrl_normalize"]:::ext
+  n16["xbrl/xbrl_parse"]:::ext
   n1 -->|"xbrl_filings"| n7
   n3 -->|"briefing_documents"| n2
   n5 -->|"briefing_documents"| n2
@@ -39,14 +40,15 @@ flowchart LR
   n6 -->|"statements"| n10
   n6 -->|"statements"| n11
   n6 -->|"statements"| n12
-  n6 -->|"statements"| n13
+  n6 -->|"daily_prices<br>statements<br>ほか 1"| n13
   n6 -->|"statements"| n14
   n6 -->|"statements"| n15
+  n6 -->|"statements"| n16
   n7 -->|"tanshin_covers"| n4
   n7 -->|"tanshin_covers"| n5
   n8 -->|"briefing_documents"| n2
-  n13 -->|"tdnet_pdf_documents"| n7
-  n15 -->|"xbrl_documents<br>xbrl_filings"| n7
+  n14 -->|"tdnet_pdf_documents"| n7
+  n16 -->|"xbrl_documents<br>xbrl_filings"| n7
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -166,6 +168,7 @@ flowchart LR
 `jobs/market/intraday_1m.py`
 
 - 起動: 平日 20:30
+- 続けて走る順: **market/intraday_1m** → paper_trade/settle
 - 書き込み: （観測なし）
 - 読み取りだけ: （観測なし）
 
