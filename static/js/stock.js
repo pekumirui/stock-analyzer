@@ -11,7 +11,7 @@ let stockAc = null;
 
 const STOCK_NEWS_CATS = [
   ["earnings", "決算"], ["revision", "修正"], ["briefing", "説明資料"], ["monthly", "月次"],
-  ["edinet", "有報等"], ["timely", "適時開示"], ["transcript", "説明会"], ["other", "その他"],
+  ["edinet", "有報等"], ["timely", "適時開示"], ["transcript", "書き起こし"], ["other", "その他"],
 ];
 const STOCK_TRANSCRIPT_SOURCES = new Set(["logmi"]);
 const stockIsTranscript = f => STOCK_TRANSCRIPT_SOURCES.has(f?.source);
