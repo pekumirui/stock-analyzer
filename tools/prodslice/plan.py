@@ -47,6 +47,8 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("fx_rates", CopyAll()),
     ("fred_series", CopyAll()),
     ("fred_observations", CopyAll()),
+    ("boj_series", CopyAll()),
+    ("boj_observations", CopyAll()),
     ("jmtba_releases", CopyAll()),
     ("jmtba_values", CopyAll()),
     ("company_excel_versions", CopyAll()),
