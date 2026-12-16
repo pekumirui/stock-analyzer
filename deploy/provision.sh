@@ -94,7 +94,7 @@ apt_security_upgrade
 apt_retry \
   python3-venv python3-pip git curl gnupg ca-certificates \
   nginx certbot \
-  ufw tzdata fuse3 unzip poppler-utils rsync
+  ufw tzdata fuse3 unzip poppler-utils rsync acl
 
 kernel_packages_upgrade
 
@@ -251,10 +251,15 @@ ensure_nginx_static_readable() {
   home="$(getent passwd "${STOCK_USER:-stock}" | cut -d: -f6 || true)"
   d="$(dirname "$static_dir")"
   while [[ -n "$d" && "$d" != "/" ]]; do
-    chmod o+x "$d"
     if [[ -n "$home" && "$d" == "$home" ]]; then
+      chmod 750 "$d"
+      if ! command -v setfacl >/dev/null 2>&1; then
+        apt_retry acl
+      fi
+      setfacl -m "u:www-data:x" "$d"
       break
     fi
+    chmod o+x "$d"
     d="$(dirname "$d")"
   done
 }
