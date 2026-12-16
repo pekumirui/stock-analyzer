@@ -201,6 +201,10 @@ PARITY = [
 ]
 
 
+def test_pit_tools_are_a_subset_of_the_analyst_tools() -> None:
+    assert set(pit_mcp.POLICIES) <= m.ANALYST_TOOLS
+
+
 def test_every_exposed_tool_has_a_parity_case() -> None:
     assert {name for name, _ in PARITY} == set(pit_mcp.POLICIES)
 
