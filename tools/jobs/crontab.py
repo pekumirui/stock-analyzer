@@ -5,10 +5,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CRONTAB = "deploy/crontab"
+TIMERS = "deploy/*.timer"
 _BOUNDS = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
 _ASSIGN = re.compile(r"^([A-Z_]+)=(.*)$")
 _COMMAND = re.compile(r"deploy/cron-run\.sh\s+(jobs/\S+\.py)([^;}]*)")
 _DOW = "日月火水木金土"
+_TIMER_KEY = re.compile(r"^(OnCalendar|Unit|Description|Timezone)=(.*)$", re.M)
+_DAILY = re.compile(r"(?:\*-\*-\* )?([01]\d|2[0-3]):([0-5]\d)(?::00)?")
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,30 @@ def parse(text: str) -> tuple[str | None, list[Run]]:
 
 def load(root: Path) -> tuple[str | None, list[Run]]:
     return parse((root / CRONTAB).read_text(encoding="utf-8"))
+
+
+@dataclass(frozen=True)
+class Timer:
+    name: str
+    unit: str
+    description: str
+    hour: int
+    minute: int
+
+
+def parse_timer(name: str, text: str, tz: str | None) -> Timer:
+    keys = dict(_TIMER_KEY.findall(text))
+    daily = _DAILY.fullmatch(keys.get("OnCalendar", "").strip())
+    if not daily:
+        raise ValueError(f"{name}: OnCalendar が毎日の HH:MM でないので時刻表に出せない")
+    if keys.get("Timezone", tz) != tz:
+        raise ValueError(f"{name}: Timezone が crontab の CRON_TZ（{tz}）と違う")
+    unit = keys.get("Unit") or name.removesuffix(".timer") + ".service"
+    return Timer(name, unit, keys.get("Description", ""), int(daily.group(1)), int(daily.group(2)))
+
+
+def load_timers(root: Path, tz: str | None) -> list[Timer]:
+    return [parse_timer(p.name, p.read_text(encoding="utf-8"), tz) for p in sorted(root.glob(TIMERS))]
 
 
 def _spans(values: tuple[int, ...]) -> list[tuple[int, int]]:

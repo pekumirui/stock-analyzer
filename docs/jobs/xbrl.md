@@ -89,8 +89,8 @@ TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP
 - IRBANK の API の一覧は `tools/corpus/timely_irbank.py` が `origin=irbank` で入れる（PDF 名は持たない）。
 - `pdf_name`・`xbrl_name` は拡張子を除く 18 字。ZIP 名の後ろ 14 桁が PDF 名と違う行は ZIP 名を入れない。
 - `origin` は行を知った元で、強い順に `tdnet_list` → `irbank` → `xbrl` → `corpus_timely` → `tdnet_pdf` → `statements`。同じ開示番号では強い元の値を残し、弱い元は空の列（表題・PDF 名・ZIP 名）だけ埋める。同じ元どうしは新しい行が勝つので、一覧で表題が変わった開示は書き換わる（`app/xbrl/disclosures.py` の `merge`）。何度流しても同じ表になる（`tests/xbrl/test_tdnet_disclosures.py`）。
-- 一覧は `jobs/xbrl/tdnet_list.py`。30 分ごとの TDnet の連鎖の先頭でその日、0:30 の連鎖の先頭で直近 7 日を読む。一覧を読むだけで PDF は取らない。開示番号か銘柄が読めない行は `skip` を出して捨てる。
-- 過去分は 1 回だけの seed（KAB-842。2026-12-15 に本番で済み）が stock.db（`statements`・`xbrl_filings` の tdnet と tdnet_pdf・`tdnet_pdf_documents`）と corpus.db の適時開示から埋めた。ネットワークは使っていない。`statements` には表題が無く、`tdnet_pdf_documents`・`xbrl_filings`（source が tdnet_pdf の行は表題に種類名が入る）の表題が `statements.type_of_document` と同じ行は表題に使っていない。KAB-842 より前の seed が `xbrl` の行に種類名を表題として入れていた（2026-12-15 に 91,997 行）ので、その行の表題を消してから、弱い元の表題で埋め直した。
+- 一覧は `jobs/xbrl/tdnet_list.py`。TDnet の連鎖の先頭でその日、corpus の連鎖の先頭で直近 7 日を読む（時刻は [JOBS.md](../JOBS.md)）。一覧を読むだけで PDF は取らない。開示番号か銘柄が読めない行は `skip` を出して捨てる。
+- `origin` が `xbrl`・`corpus_timely`・`tdnet_pdf`・`statements` の行は、過去分を stock.db（`statements`・`xbrl_filings` の tdnet と tdnet_pdf・`tdnet_pdf_documents`）と corpus.db の適時開示から埋めたもの（KAB-842）。`statements` には表題が無く、`tdnet_pdf_documents`・`xbrl_filings`（source が tdnet_pdf の行は表題に種類名が入る）の表題が `statements.type_of_document` と同じ行は表題に使っていない。
 
 ## 過去の短信 PDF
 
@@ -103,7 +103,7 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 - 変換は pdfium（`pypdfium2`）。poppler の `pdftotext` は日本語パックが無いと、埋め込まれていないフォントの字を落とす。
 - 1 日の上限は IRBANK のアカウントで数え、適時開示の過去分の取込（`tools/corpus/timely_irbank.py`）と共有する（Pro 4,000 回、JST 0 時に戻る）。使い切ると `stopped=rate_limited` で止まる。1 分 60 回の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
 - 認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用）は読まない。IRBANK の規約は API を除く自動取得を禁じている
-- `--redo` の取り直し（KAB-572）が終わったら、cron の行と `config/xbrl/tdnet_pdf_redo.txt` を消す。
+- `--redo` の取り直し（KAB-572）は cron で流す。対象は `config/xbrl/tdnet_pdf_redo.txt`。
 
 ### 短信 PDF の数値
 
@@ -115,7 +115,7 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 - 3 表の出どころは、本決算・2Q と 2024-03 までの 1Q・3Q が EDINET、2026-08-10 以降が TDnet ZIP、その間の 1Q・3Q が PDF。
 - KAB-654 より前に読んだ PDF には前年同期欄が無い。要る銘柄は `tools/tdnet_pdf/financials.py --code <銘柄> --reparse` で読み直す。
 - 基準の誤りと別基準の追加開示は、一覧（`config/xbrl/pdf_standard_fixes.json`・`pdf_other_standard.json`）で直す。規則で自動に直さない。
-- 短信 PDF と ZIP の本表の突合は不一致 0（KAB-219、`tools/tdnet_pdf/verify_financials.py`）。ZIP だけ・PDF だけの差は、減価償却費・設備投資・研究開発費の有無。
+- 短信 PDF と ZIP の本表の突合は `tools/tdnet_pdf/verify_financials.py`。ZIP だけ・PDF だけの差は、減価償却費・設備投資・研究開発費の有無。
 - 全件の読み直し `tools/tdnet_pdf/financials.py` は手で流す。cron に載せない。
 
 ### 短信 PDF のセグメント表
@@ -141,7 +141,7 @@ PDF しかない 1Q・3Q（2024-06〜2026-07 の開示）の事業別を埋め�
 
 #### 短信 XBRL から `statements` 行を作る規則（KAB-383）
 
-J-Quants の取込は 19:30 の 1 回だけ。30 分ごとに入る短信 XBRL から、開示番号（`xbrl_filings.disclosure_no`。書くときに `doc_id` の末尾 14 桁を入れる）で先に `statements` 行を作る。作り方は `app/xbrl/statements.py`。届く順によらず同じ行になることは `tests/xbrl/test_statement_source_order.py` が確かめる。
+J-Quants の取込は日次バッチの 1 回だけ。TDnet の連鎖で入る短信 XBRL から、開示番号（`xbrl_filings.disclosure_no`。書くときに `doc_id` の末尾 14 桁を入れる）で先に `statements` 行を作る。作り方は `app/xbrl/statements.py`。届く順によらず同じ行になることは `tests/xbrl/test_statement_source_order.py` が確かめる。
 
 - 数値は XBRL を優先し、XBRL に無い列だけ J-Quants の値を残す。期と書類の列は、J-Quants が届けば J-Quants の値にする（KAB-651）。
 - 株式分割に伴う配当予想の修正は、年間の修正後が「－」で期末だけ残る。予想の取り下げではない（KAB-551）。
@@ -174,7 +174,7 @@ J-Quants の取込は 19:30 の 1 回だけ。30 分ごとに入る短信 XBRL �
 
 - 表の型は業種コードでなく要素で決める。保険の書類にも銀行の要素が混ざる（`8750`）ので、銀行は貸出金・預金の要素で見る。
 - 合計の無い期の「その他」は空にし、計算で埋めない。PDF の行名から拾う規則は作らない。
-- 会社独自の要素は `config/xbrl/bs_summary_aliases.json` に載せたものだけ標準の要素として扱う。A/B の別名は、ユーザーが表で確かめて全部載せると決めた（KAB-653）。
+- 会社独自の要素は `config/xbrl/bs_summary_aliases.json` に載せたものだけ標準の要素として扱う。A/B の別名は全部載せる（KAB-653）。
 - 業種の様式（KAB-664）: 電力の有形固定資産は 電気事業固定資産 ＋ その他の固定資産 ＋ 固定資産仮勘定。電気通信は 電気通信事業 と 附帯事業 を足す。電力・ガスの 1 年以内に期限到来の固定負債は短期の有利子負債に入れる。電力の 未払税金 は法人税以外を含むので未払法人税等に入れない。
 - 有利子負債は借入金・社債・CP。リースは入れず別の行にする。証券の信用取引借入金、鉄道・運輸機構の長期未払金も入れない。
 - 流動と固定の両方に出る引当金は載せない（「その他」に入る）。名前が流動でも固定に載せた書類がある要素（債務保証損失引当金・訴訟損失引当金）も載せない。
@@ -211,7 +211,7 @@ BS と同じ作り（`fs_summary.py` の `BOOKS`、要素は `config/xbrl/pl_sum
 
 `jobs/xbrl/xbrl_presentation.py` は cron に載せず手で流す。
 
-- EDINET から取った ZIP は `data/edinet` に溜まり、翌朝の `backup_data.py` が OneDrive へ送る（1 晩 50 分まで）。だから `--limit` で 1 日の件数を区切る。
+- EDINET から取った ZIP は `data/edinet` に溜まり、cron の `backup_data.py` が OneDrive へ送る（1 回 50 分まで）。だから `--limit` で 1 日の件数を区切る。
 - `gone`・`failed` をやり直すときは、その filing の `presentation_status` を `NULL` に戻してから流す。
 
 ### 設定と非機能

@@ -6,7 +6,7 @@ import pytest
 
 from tools.dataflow.render import Entry
 from tools.jobs.args import job_args
-from tools.jobs.crontab import dow_text, load, parse, schedule_text
+from tools.jobs.crontab import TIMERS, dow_text, load, parse, parse_timer, schedule_text
 from tools.jobs.render import OVERVIEW, PAGE_DIR, REBUILD, ROOT, dependencies, render, stale, workflow_jobs
 
 
@@ -26,6 +26,40 @@ def test_every_cron_job_is_listed_with_its_schedule_and_has_a_section():
         assert f"| `{stem}` |" in overview, run.job
         assert schedule_text(run) in overview, run
         assert f"## {stem}\n" in sections, run.job
+
+
+def test_every_systemd_timer_is_on_the_timetable():
+    overview = render()[OVERVIEW]
+    names = [p.name for p in ROOT.glob(TIMERS)]
+    assert names
+    for name in names:
+        assert f"| `{name}` |" in overview, name
+        assert f"  {name} :milestone, " in overview, name
+
+
+def test_parse_timer_reads_daily_calendar_and_target_unit():
+    text = textwrap.dedent("""\
+        [Unit]
+        Description=Daily check
+        [Timer]
+        OnCalendar=*-*-* 04:35:00
+        Timezone=Asia/Tokyo
+        Unit=other.service
+    """)
+    t = parse_timer("a.timer", text, "Asia/Tokyo")
+    assert (t.unit, t.description, t.hour, t.minute) == ("other.service", "Daily check", 4, 35)
+    assert parse_timer("a.timer", "[Timer]\nOnCalendar=23:05\n", "Asia/Tokyo").unit == "a.service"
+
+
+@pytest.mark.parametrize("text", [
+    "[Timer]\nOnBootSec=5min\nOnUnitActiveSec=1h\n",
+    "[Timer]\nOnCalendar=Mon *-*-* 04:35:00\n",
+    "[Timer]\nOnCalendar=*-*-* 24:00:00\n",
+    "[Timer]\nOnCalendar=*-*-* 04:35:00\nTimezone=UTC\n",
+])
+def test_parse_timer_refuses_timers_the_timetable_cannot_show(text):
+    with pytest.raises(ValueError):
+        parse_timer("a.timer", text, "Asia/Tokyo")
 
 
 def test_parse_expands_lists_ranges_and_chained_commands():

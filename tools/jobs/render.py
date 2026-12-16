@@ -6,7 +6,7 @@ from pathlib import Path
 
 from tools.dataflow.render import DOMAINS, ELK_LAYOUT, ENTRIES, HUB, Entry, entry_domain, load_entries
 from tools.jobs.args import Arg, job_args
-from tools.jobs.crontab import CRONTAB, Run, dow_text, load, schedule_text
+from tools.jobs.crontab import CRONTAB, TIMERS, Run, Timer, dow_text, load, load_timers, schedule_text
 from tools.mcp.render import PAGE as MCP_PAGE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,7 +58,7 @@ def _gantt_label(run: Run) -> str:
     return " ".join(parts)
 
 
-def _gantt(runs: list[Run], tz: str | None) -> list[str]:
+def _gantt(runs: list[Run], timers: list[Timer], tz: str | None) -> list[str]:
     lines = [
         "```mermaid",
         "gantt",
@@ -78,6 +78,9 @@ def _gantt(runs: list[Run], tz: str | None) -> list[str]:
                 lines.append(f"  {name} :{_hm(*run.fires[0])}, {_hm(*run.fires[-1])}")
             else:
                 lines += [f"  {name} :milestone, {_hm(h, m)}, 0m" for h, m in run.fires]
+    if timers:
+        lines.append("  section systemd")
+        lines += [f"  {t.name} :milestone, {_hm(t.hour, t.minute)}, 0m" for t in sorted(timers, key=lambda t: (t.hour, t.minute))]
     return lines + ["```", ""]
 
 
@@ -99,15 +102,15 @@ def _chain_text(run: Run, runs: list[Run]) -> str:
     return " → ".join(f"**{_stem(r.job)}**" if r is run else _stem(r.job) for r in mates)
 
 
-def _overview(all_jobs: list[str], runs: list[Run], tz: str | None, actions: dict[str, list[str]]) -> str:
+def _overview(all_jobs: list[str], runs: list[Run], timers: list[Timer], tz: str | None, actions: dict[str, list[str]]) -> str:
     cron_jobs = {r.job for r in runs}
     lines = [
         "# ジョブ設計",
         "",
-        f"- 起動時刻は `{CRONTAB}`、引数は各ジョブの `add_argument`、読み書きする表は `{ENTRIES}`（`python -m pytest tests --dataflow=write` が作る）から拾う",
+        f"- 起動時刻は `{CRONTAB}` と `{TIMERS}` の `OnCalendar`、引数は各ジョブの `add_argument`、読み書きする表は `{ENTRIES}`（`python -m pytest tests --dataflow=write` が作る）から拾う",
         "- 読み書きする表はテストが通った道だけなので下限。読み方は [DATA_FLOW.md](DATA_FLOW.md)",
         "- ジョブは `jobs/` のうち `__main__` を持つファイル。機能は `jobs/<機能>/` のフォルダ",
-        f"- 時刻は {tz or 'サーバの時刻'}。所要時間は載せない（cron からは分からない）",
+        f"- 時刻は {tz or 'サーバの時刻'}。所要時間は載せない（cron とタイマーからは分からない）",
         "",
         "## 機能ごとのページ",
         "",
@@ -133,7 +136,7 @@ def _overview(all_jobs: list[str], runs: list[Run], tz: str | None, actions: dic
         ),
         "",
     ]
-    lines += _gantt(runs, tz)
+    lines += _gantt(runs, timers, tz)
     lines += [
         "## cron のジョブ",
         "",
@@ -145,6 +148,17 @@ def _overview(all_jobs: list[str], runs: list[Run], tz: str | None, actions: dic
     order = {k: i for i, (k, _) in enumerate(DOMAINS)}
     for (job, args), group in sorted(_variants(runs).items(), key=lambda kv: (order[_domain(kv[0][0])], kv[0])):
         lines.append(f"| `{_stem(job)}` | {_LABEL[_domain(job)]} | {_when(group)} | {f'`{_cell(args)}`' if args else ''} |")
+    lines += [
+        "",
+        "## systemd のタイマー",
+        "",
+        f"`{TIMERS}`。起こす先のユニットは [システム構成](overview/system.md)。",
+        "",
+        "| タイマー | 起こす先 | 起動 | 説明 |",
+        "|---|---|---|---|",
+    ]
+    for t in timers:
+        lines.append(f"| `{t.name}` | `{t.unit}` | 毎日 {_hm(t.hour, t.minute)} | {_cell(t.description)} |")
     lines += [
         "",
         "## cron に無いジョブ",
@@ -266,7 +280,7 @@ def render(root: Path = ROOT) -> dict[str, str]:
     by_name = {e.name: e for e in entries if e.kind == "job"}
     actions = workflow_jobs(root)
     deps = dependencies(entries, {r.job for r in runs})
-    out = {OVERVIEW: _overview(all_jobs, runs, tz, actions)}
+    out = {OVERVIEW: _overview(all_jobs, runs, load_timers(root, tz), tz, actions)}
     for key, _ in DOMAINS:
         if any(_domain(j) == key for j in all_jobs):
             out[f"{PAGE_DIR}/{key}.md"] = _domain_page(root, key, all_jobs, by_name, runs, deps, actions)

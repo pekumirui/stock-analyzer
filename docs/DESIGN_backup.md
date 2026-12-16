@@ -64,7 +64,7 @@ OneDrive の OAuth トークンは環境変数やリポジトリには置かず�
 
 ## 共有ファイルの退避（`backup_data.py`）
 
-R2 バケット `share` は当時の複製として凍結し、新しいものは送らない。取り直せない原本だけを OneDrive へ送る（対象と送り方は `backup_data.py` の `KINDS`）。手元へ戻すときは `rclone copy onedrive:stock-analyzer-backups/data/xbrl data/xbrl`。
+R2 バケット `share` には送らない。取り直せない原本だけを OneDrive へ送る（対象と送り方は `backup_data.py` の `KINDS`）。手元へ戻すときは `rclone copy onedrive:stock-analyzer-backups/data/xbrl data/xbrl`。
 
 既定は手元を消さないコピー。原本は取り直せないので、ディスクに余裕があるうちは手元と OneDrive の両方に置く。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で移動に戻す（KAB-717）。
 
@@ -73,7 +73,7 @@ R2 バケット `share` は当時の複製として凍結し、新しいもの�
 | 既定（`0`） | copy のあと `check` | `*.zip` を copy | `*.pdf` を copy | `*.pdf` を copy | `*.html.gz` を copy |
 | `BACKUP_OFFSITE_MOVE=1` | 同じ | `*.zip` を move（手元から消す） | 送らない。`briefing_offsite` が 1 年より前の PDF を移す | `*.pdf` を copy（手元に残す。`corpus.db` を作り直す元） | `*.html.gz` を copy（手元に残す。`corpus.db` を作り直す元） |
 
-`data/edinet`・`data/briefing`・`data/timely`・`data/logmi` は数万〜数十万ファイルあるので、`rclone check` を毎晩流さない。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 晩 50 分で区切る（残りは翌日。打ち切りは fail にしない）。
+`data/edinet`・`data/briefing`・`data/timely`・`data/logmi` は数万〜数十万ファイルあるので、`rclone check` を cron の回で流さない。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 回 50 分で区切る（残りは次の回。打ち切りは fail にしない）。
 
 `rclone` の癖:
 

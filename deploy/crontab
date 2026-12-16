@@ -17,7 +17,7 @@ SHELL=/bin/bash
 0,30 16-23 * * 1-5 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/pts_snapshot.py
 0 0 * * 2-6 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/pts_snapshot.py
 
-# yfinance 1 分足（直近 7 日）→ data/intraday/1m（KAB-208）。日次バッチ（19:30。19:45 ごろ終わる）の後
+# yfinance 1 分足（直近 7 日）→ data/intraday/1m（KAB-208）。日次バッチ（run_batch）が終わった後
 30 20 * * 1-5 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/intraday_1m.py
 
 # Frankfurter / ECB 対EUR 日次レート。公表は 16:00 CET 前後なので翌朝 JST。空なら 1999-01-04〜。
@@ -37,12 +37,12 @@ SHELL=/bin/bash
 10 22 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/tdnet_briefing_r2.py 7
 
 # 会社の IR ページ・eir-parts の決算説明資料を全社見る回（KAB-438。週 1 回。短信から日がたって載る質疑応答などの拾い直し。
-# 資料ありの短信なのに索引に無く設定にも無い会社を missing に出す）。毎日の分は下の XBRL の 30 分ごとの行
+# 資料ありの短信なのに索引に無く設定にも無い会社を missing に出す）。毎日の分は下の TDnet XBRL の連鎖の行
 25 22 * * 0 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/homepage_briefing.py --years 5 --ledger /var/log/app/homepage_briefing_ledger.json
-# 会社が IR ページに置く Excel（Dataset・ファクトブックなど）。30 分ごとは短信から 7 日の銘柄だけ（12:32〜23:02 の列）、日曜は全銘柄で取ったことのある URL も 6 日ぶりに取り直す。原本は data/company_excel/、版は company_excel_versions。銘柄は config/market/company_excel.json
+# 会社が IR ページに置く Excel（Dataset・ファクトブックなど）の全銘柄の回。--pending の回は下の TDnet XBRL の連鎖。規則は docs/jobs/market.md「会社の Excel」
 40 22 * * 0 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/company_excel.py
 # 決算短信の表紙の「補足説明資料の有無」「説明会の有無」→ tanshin_covers（KAB-416）。直近 3 日に短信を出した会社の最新 1 件
-# 23:35 は XBRL の最後の回（23:02）のあと。初回は --days を 1 四半期より長くして手で一度
+# XBRL の連鎖の最後の回のあと。初回は --days を 1 四半期より長くして手で一度
 35 23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/tanshin_covers.py --days 3
 # TDnet 月次PDF → ingest JSON（前回投入分と同じ書式だけ。自動 POST しない）→ DB（loopback POST。ledger は dest に置かない）
 20 18 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/monthly/tdnet_monthly_pdf_sidecar.py
@@ -90,17 +90,17 @@ SHELL=/bin/bash
 40 8-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_documents.py
 # 有報・半期報の XBRL → xbrl_financials（KAB-73）。新しい書類から 1 回 300 件（約 14 分）。過去分は毎時少しずつ
 50 8-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_xbrl.py --limit 300
-# 短信の添付資料と有報の章 → data/corpus/corpus.db（KAB-714。docs/jobs/corpus.md）。その日の tdnet_xbrl_r2 と最後の edinet_xbrl（23:50）のあと。stock.db は読むだけ
+# 短信の添付資料と有報の章 → data/corpus/corpus.db（KAB-714。docs/jobs/corpus.md）。その日の tdnet_xbrl_r2 と最後の edinet_xbrl のあと。stock.db は読むだけ
 # 先頭で TDnet の直近 7 日の開示一覧を tdnet_disclosures に入れ直す（KAB-840。日中の取りこぼしを拾う。stock.db に書くのはこれだけ）
-# 適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正。KAB-749・KAB-785・KAB-842）は tdnet_disclosures の開示を、ZIP の summary・tdnet_pdf_documents の HTML・data/timely の PDF から入れ、無ければ直近 7 日の分だけ TDnet から PDF を取る。日中の 30 分ごとの TDnet の連鎖の最後にも、その日の適時開示と短信を入れる（KAB-788）。corpus.db に書くジョブは corpus.open_engine の排他ロックで 1 本ずつ走り、10 分待って取れなければ書かずに終わる（次の回が拾う）
+# 適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正。KAB-749・KAB-785・KAB-842）は tdnet_disclosures の開示を、ZIP の summary・tdnet_pdf_documents の HTML・data/timely の PDF から入れ、無ければ直近 7 日の分だけ TDnet から PDF を取る。日中の TDnet の連鎖の最後にも、その日の適時開示と短信を入れる（KAB-788）。corpus.db に書くジョブは corpus.open_engine の排他ロックで 1 本ずつ走り、10 分待って取れなければ書かずに終わる（次の回が拾う）
 30 0 * * * cd /home/stock/stock-analyzer && { deploy/cron-run.sh jobs/xbrl/tdnet_list.py 7; deploy/cron-run.sh jobs/corpus/timely.py 7; deploy/cron-run.sh jobs/corpus/tanshin.py --limit 0; deploy/cron-run.sh jobs/corpus/edinet.py --limit 0; deploy/cron-run.sh jobs/market/briefing_index.py --limit 0; }
 # 説明会の書き起こし（ログミーファイナンスの 決算説明会・個人投資家向け説明会。KAB-846。docs/jobs/transcripts.md）→ stock.db の transcripts と corpus.db の logmi。会員でログインして新しい記事だけ取る（2 秒間隔）。本文が切れた記事（truncated）は毎回取り直し、件数が 1 以上ならアラート。ログインできなければ終了コード 1。鍵 LOGMI_EMAIL / LOGMI_PASSWORD が無ければ何もしない。過去分は tools/logmi/backfill.py を手で流す
 40 15-22 * * 1-5 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/corpus/logmi.py
-# 大量保有報告書 → large_holding_reports / large_holdings（KAB-74）。新しい書類から 1 回 1000 件（約 17 分）。:40 / :50 に重ねない
+# 大量保有報告書 → large_holding_reports / large_holdings（KAB-74）。新しい書類から 1 回 1000 件（約 17 分）。edinet_documents・edinet_xbrl に重ねない
 5 9-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_large_holdings.py --limit 1000
-# 公開買付の書類 → edinet_tender_offer_docs / edinet_tender_offers（KAB-79）。1 回 100 件（5 分以内）。:25 に重ねない
+# 公開買付の書類 → edinet_tender_offer_docs / edinet_tender_offers（KAB-79）。1 回 100 件（5 分以内）。edinet_buybacks に重ねない
 20 9-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_tender_offers.py --limit 100
-# 自己株券買付状況報告書 → edinet_buybacks / edinet_buyback_resolutions（KAB-79）。1 回 500 件（約 9 分）。:40 に重ねない
+# 自己株券買付状況報告書 → edinet_buybacks / edinet_buyback_resolutions（KAB-79）。1 回 500 件（約 9 分）。edinet_documents に重ねない
 25 9-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_buybacks.py --limit 500
 
 # 素材の月次量 → material_monthly（サプライタブ）
@@ -112,18 +112,18 @@ SHELL=/bin/bash
 10 7 * * 1 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/supply/material_stats.py --source estat
 
 # 1 年以上前の決算説明資料 → OneDrive へ移動（KAB-345）。BACKUP_OFFSITE_MOVE=1 のときだけ動き、既定では何もしない（KAB-717）。毎日 1 回（KAB-353）。
-# 01:40 は 00:00 の PTS、0–6 時 :15 の edinet_archive、03:30 の backup_data、05:00 の backup_db と開始がずれている。
+# PTS・edinet_archive・backup_data・backup_db と開始をずらす。
 # 二重起動はジョブが止める。手の全件移動が先に動いていても、こちらは始めない。
 40 1 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/briefing_offsite.py
 
 # 字が横線になった短信 PDF の HTML を IRBANK の API から取り直す（KAB-572・KAB-753。一覧 7,181 件、1 日 190 件で約 38 日。上限は適時開示の過去分の取込と共有）。終わったら外す
 20 2 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/xbrl/tdnet_pdf_ingest.py --redo config/xbrl/tdnet_pdf_redo.txt --limit 190
 
-# data/xbrl・data/monthly・data/edinet・data/briefing を OneDrive へ copy。BACKUP_OFFSITE_MOVE=1 なら data/edinet は move、data/briefing は briefing_offsite に任せる（KAB-717。sync はしない。手順は docs/DESIGN_backup.md）
-# 03:30 は data/xbrl と data/monthly に書くジョブ（10〜23 時）と backup_db（05:00）の間。data/edinet は edinet_archive（0〜6 時）と重なる（10 分より古い ZIP だけ送る）。
+# data/ の取り直せない原本（対象は jobs/ops/backup_data.py の KINDS）を OneDrive へ copy。BACKUP_OFFSITE_MOVE=1 なら data/edinet は move、data/briefing は briefing_offsite に任せる（KAB-717。sync はしない。手順は docs/DESIGN_backup.md）
+# data/xbrl と data/monthly に書くジョブと backup_db の間に置く。data/edinet は edinet_archive と重なる（10 分より古い ZIP だけ送る）。
 # edinet と briefing の送り出しは 50 分で区切る（残りは翌日。打ち切りは fail にしない）。
 30 3 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/ops/backup_data.py
 
 # SQLite 整合バックアップ。OneDrive へ送れて確認できたら、今回の gzip は VPS から消す。
-# 05:00 は run_batch（19:30）と XBRL（12–23 時）と重ならない。手順は docs/DESIGN_backup.md
+# run_batch と XBRL の連鎖と重ならない時刻に置く。手順は docs/DESIGN_backup.md
 0 5 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/ops/backup_db.py

@@ -78,7 +78,7 @@ stateDiagram-v2
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `stored` | パース直後か毎時の埋め直しで、表示用 HTML がある | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged`<br>`app/xbrl/documents.py` `fill_missing_documents` |
+| `[*]` | `stored` | パース直後か cron の回ごとの埋め直しで、表示用 HTML がある | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged`<br>`app/xbrl/documents.py` `fill_missing_documents` |
 | `[*]` | `empty` | 同じ呼び出しで HTML が 0 件。埋め直しは `empty` を選ばない | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged`<br>`app/xbrl/documents.py` `fill_missing_documents` |
 | `stored` | `empty` | パースをやり直して 0 件 | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged` |
 | `empty` | `stored` | パースをやり直して HTML がある（パース経路だけ） | `app/xbrl/documents.py` `store_documents`<br>`app/xbrl/jobs.py` `_store_documents_logged` |

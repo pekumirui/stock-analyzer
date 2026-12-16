@@ -88,7 +88,7 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 - 単位は文・単位だけの表・金額の見出し（「売上高（千円）」）・セルの「1,024,208千円」から読む。どこにも無いときは、全行が売上の 9.5〜100% に入る円の単位が 1 つだけのときに限ってそれを当て、`unit_guessed` にする。米ドルなど円でない単位は `failed`。
 - 照合の売上は同じ書類の当期の売上（次元の無い値、個別だけの会社は NonConsolidatedMember の値）。売上を超える顧客が 1 行でもあれば、書類の単位の書き誤り（「百万円」と書いて千円の値）とみて直さず `mismatch` にし、行は持たない。10% 未満の顧客は会社が任意に載せた本物なので残す。
 - 手元の ZIP から作り直すのは `python jobs/edinet/major_customers.py --zips <ZIP のフォルダ>`（`--codes`・`--dry-run`）。書類ごとに消してから入れるので、何度流しても同じ行になる。本番の有報 38,013 件では none 21,969・parsed 14,332・no_table 1,293・failed 415・mismatch 4、23,905 行のうち 22,691 行が売上の 9.5〜100% に入った（2026-12-14、prod-run）。failed の多くは顧客名を表でなく文で書く書類（232）と、範囲で書くなど規則で読めない表（176）である。表の形の揺れを読むようにした後（KAB-834）は、そのときの failed のうち table_unread 176・見出しだけの text_only 13 ほかの 197 件で parsed 150・none 10・mismatch 1 に変わり、failed は 36 件に減った。parsed だった 112 件・none だった 188 件の抜き取りは 1 件も変わらない。
-- 毎時の `edinet_xbrl` で有報の主要顧客が読めなかった（`failed`）ときは、取込の行 `edinet xbrl parsed doc_id=… customers=failed` が #alerts-batch に届く（KAB-836）。`none`・`no_table`・`mismatch` は届かない。読めなかった書類は人が原本を見て、規則で読めるなら読み取りを直す。
+- cron の `edinet_xbrl` で有報の主要顧客が読めなかった（`failed`）ときは、取込の行 `edinet xbrl parsed doc_id=… customers=failed` が #alerts-batch に届く（KAB-836）。`none`・`no_table`・`mismatch` は届かない。読めなかった書類は人が原本を見て、規則で読めるなら読み取りを直す。
 - 一覧の行は `doc_id=… status=… reason=…` の形で出す。書類ごとの `failed` は読めなかった書類の状態でジョブの失敗ではないので、batch のアラート（`failed doc_id=`）に当たる形にしない。
 
 ### 有報の大株主の状況・所有者別状況
@@ -127,11 +127,11 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 ### ZIP の退避と過去分の取り直し
 
-日次の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ写す。手元からは消さない（KAB-717）。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で OneDrive へ移す動き（KAB-439）に戻す（[SQLite バックアップ](../DESIGN_backup.md)）。移した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
+cron の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ写す。手元からは消さない（KAB-717）。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で OneDrive へ移す動き（KAB-439）に戻す（[SQLite バックアップ](../DESIGN_backup.md)）。移した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
 
 ### 上場廃止の会社の過去分（KAB-80）
 
-紐付けを変えた直後は、上場廃止などで `code` が空だった書類に一度に `code` が付き、有報・四半期報などの財務 XBRL が取込待ちになる。EDINET からは提出から約 10 年で取れなくなるので、古い日付から先に読む。毎時の `edinet_xbrl.py` は新しい書類から読むので、古い分は `--from`・`--to` で区切って手で流す。
+紐付けを変えた直後は、上場廃止などで `code` が空だった書類に一度に `code` が付き、有報・四半期報などの財務 XBRL が取込待ちになる。EDINET からは提出から約 10 年で取れなくなるので、古い日付から先に読む。cron の `edinet_xbrl.py` は新しい書類から読むので、古い分は `--from`・`--to` で区切って手で流す。
 
 ```bash
 python jobs/edinet/edinet_codes.py
@@ -139,7 +139,7 @@ python jobs/edinet/edinet_xbrl.py --to 2016-12-31 --limit 0
 python jobs/edinet/edinet_xbrl.py --from 2017-01-01 --to 2017-12-31 --limit 0
 ```
 
-毎時の回（`:50`）と同じ書類を同時に読まないよう、手で流すのは夜間にする。残りは毎時の回が消化する。読んだ ZIP は `data/edinet` に残る。
+cron の `edinet_xbrl.py` と同じ書類を同時に読まないよう、手で流すのは cron の回が無い時間にする（時刻は [JOBS.md](../JOBS.md)）。残りは cron の回が消化する。読んだ ZIP は `data/edinet` に残る。
 
 ### 初回投入の手順
 
@@ -150,4 +150,4 @@ python jobs/edinet/edinet_codes.py
 python jobs/edinet/edinet_documents.py --backfill-years 5
 ```
 
-そのあとは日次の cron が `--limit` 件ずつ消化する。まとめて全件読むときは、各ジョブ（`edinet_xbrl.py`・`edinet_large_holdings.py`・`edinet_buybacks.py`・`edinet_tender_offers.py`）に `--limit 0` を付けて手で流す。
+そのあとは cron の回ごとに `--limit` 件ずつ消化する。まとめて全件読むときは、各ジョブ（`edinet_xbrl.py`・`edinet_large_holdings.py`・`edinet_buybacks.py`・`edinet_tender_offers.py`）に `--limit 0` を付けて手で流す。
