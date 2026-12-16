@@ -9,10 +9,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import corpus, transcripts
 from ..corpus.timely import kinds
 from ..db import get_session
 from ..models import (
-    EdinetDocument, MonthlyPublication, Stock, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling,
+    TRANSCRIPT_SOURCES, EdinetDocument, MonthlyPublication, Stock, TdnetDisclosure, TdnetPdfDocument, Transcript,
+    TranscriptTag, XbrlDocument, XbrlFiling,
 )
 from ..point_in_time import JST, visible, visible_sql
 from .monthly._common import ApiError, _parse_as_of, _parse_code
@@ -26,7 +28,7 @@ TDNET_PDF_URL = "https://www.release.tdnet.info/inbs/{}.pdf"
 TDNET_KEEPS = timedelta(days=30)
 EDINET_URL = "https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?{},,"
 
-Category = Literal["earnings", "revision", "briefing", "monthly", "edinet", "timely", "other"]
+Category = Literal["earnings", "revision", "briefing", "monthly", "edinet", "timely", "transcript", "other"]
 FilingDocumentPart = one_of(XbrlDocument.part)
 
 TANSHIN_TYPES = ("annual", "quarterly", "semiannual")
@@ -40,6 +42,8 @@ EDINET_LABELS = {
     "160": "半期報", "170": "半期報", "180": "臨時報告", "190": "臨時報告",
 }
 EDINET_AMENDMENTS = ("130", "150", "170", "190")
+TRANSCRIPT_LABELS = {"earnings_call": "決算説明会", "ir_seminar": "個人投資家向け説明会", transcripts.OTHER_KIND: "説明会"}
+TRANSCRIPT_ATTRIBUTION = {"logmi": "ログミーファイナンス"}
 MONTHLY_BASIS = {"tdnet": "TDnet", "ir_page": "IR ページ", "manual": "IR ページ", "first_seen": "IR ページ・日付は取り込んだ日"}
 _TYPE_CODE_TITLE = re.compile(r"[0-9A-Za-z_]+")
 TYPE_CODE_NAMES = {
@@ -57,7 +61,7 @@ class StockFilingDocument(Shape):
 
 class StockFiling(Shape):
     key: str
-    source: Literal["tdnet", "edinet", "monthly"]
+    source: Literal["tdnet", "edinet", "monthly", "logmi"]
     disclosure_no: str | None
     doc_id: str | None
     submitted_at: str
@@ -253,10 +257,46 @@ def _monthly_rows(db: Session, code5: str, cut: datetime | None, tdnet_monthly_d
     return out
 
 
+def _tags(db: Session, source: str, ids: list[str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    q = select(TranscriptTag.source_id, TranscriptTag.tag).where(
+        TranscriptTag.source == source, TranscriptTag.source_id.in_(ids)).order_by(TranscriptTag.tag)
+    for sid, tag in db.execute(q):
+        out.setdefault(sid, []).append(tag)
+    return out
+
+
+def _transcript_rows(db: Session, code5: str, cut: datetime | None) -> list[dict]:
+    T = Transcript
+    q = select(T).where(T.code == code5, T.status == transcripts.Status.OK.value)
+    if cut is not None:
+        q = q.where(visible_sql(T.published_at, cut))
+    found = db.scalars(q).all()
+    tags = {src: _tags(db, src, [t.source_id for t in found if t.source == src]) for src in {t.source for t in found}}
+    return [
+        {
+            "key": transcripts.doc_id(t.source, t.source_id),
+            "source": t.source,
+            "disclosure_no": None,
+            "doc_id": transcripts.doc_id(t.source, t.source_id),
+            "submitted_at": _minute(t.published_at),
+            "title": f"{t.title}（{t.subtitle}）" if t.subtitle else t.title,
+            "category": "transcript",
+            "label": TRANSCRIPT_LABELS[transcripts.kind(tags[t.source].get(t.source_id, []))],
+            "is_amendment": False,
+            "attribution": TRANSCRIPT_ATTRIBUTION[t.source],
+            "documents": [],
+            "link": t.url,
+        }
+        for t in found
+    ]
+
+
 def filing_rows(db: Session, code5: str, cut: datetime | None, now: datetime) -> list[dict]:
     tdnet = _tdnet_rows(db, code5, cut, now)
     monthly_days = {r["submitted_at"][:10] for r in tdnet if r["category"] == "monthly"}
     rows = tdnet + _edinet_rows(db, code5, cut) + _monthly_rows(db, code5, cut, monthly_days)
+    rows += _transcript_rows(db, code5, cut)
     rows.sort(key=lambda r: (r["submitted_at"], r["key"]), reverse=True)
     return rows[:FILINGS_LIMIT]
 
@@ -275,4 +315,55 @@ def stock_filings(code: str, as_of: str | None = None, db: Session = Depends(get
         "market": stock.market,
         "sector33": stock.sector33,
         "filings": filing_rows(db, code5, cut, now),
+    }
+
+
+class TranscriptSection(Shape):
+    name: str
+    text: str
+
+
+class StockTranscript(Shape):
+    doc_id: str
+    source: Literal["logmi"]
+    code: str
+    company_name: str | None
+    title: str
+    subtitle: str | None
+    label: str
+    published_at: str
+    held_on: str | None
+    url: str
+    attribution: str
+    tags: list[str]
+    sections: list[TranscriptSection]
+
+
+@router.get("/stock/transcripts/{doc_id}", response_model=StockTranscript)
+def stock_transcript(doc_id: str, as_of: str | None = None, db: Session = Depends(get_session)):
+    cut = _parse_as_of(as_of)
+    source, _, source_id = doc_id.partition("-")
+    t = db.get(Transcript, (source, source_id)) if source in TRANSCRIPT_SOURCES else None
+    if t is None or t.status != transcripts.Status.OK.value or (cut is not None and t.published_at > cut):
+        raise ApiError(404, "NOT_FOUND", "書き起こしがありません。")
+    try:
+        engine = corpus.read_engine()
+    except FileNotFoundError as exc:
+        raise ApiError(503, "UNAVAILABLE", "corpus.db が読めません。") from exc
+    entries = corpus.document(doc_id, as_of=cut.replace(tzinfo=JST) if cut else None, engine=engine)
+    tags = _tags(db, source, [source_id]).get(source_id, [])
+    return {
+        "doc_id": doc_id,
+        "source": source,
+        "code": t.code,
+        "company_name": t.company_name,
+        "title": t.title,
+        "subtitle": t.subtitle,
+        "label": TRANSCRIPT_LABELS[transcripts.kind(tags)],
+        "published_at": t.published_at.strftime("%Y-%m-%d %H:%M:%S"),
+        "held_on": t.held_on.isoformat() if t.held_on else None,
+        "url": t.url,
+        "attribution": TRANSCRIPT_ATTRIBUTION[source],
+        "tags": tags,
+        "sections": [{"name": e.section, "text": corpus.text_of(engine, e)} for e in entries],
     }
