@@ -82,6 +82,9 @@
 - `json_each`
 - `pages`
 - `pages_fts`
+- `pt_accounts`
+- `pt_cash_ledger`
+- `pt_reads`
 - `section_series`
 - `section_yoy`
 - `sections`

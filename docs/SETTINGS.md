@@ -8,6 +8,7 @@
 
 | 名前 | 既定値 | 読む場所 |
 |---|---|---|
+| `ANALYST_MCP_PORT` | `"8011"` | `mcp/analyst_mcp.py` |
 | `CF_ACCESS_AUD` | `""` | `app/config.py` |
 | `CF_ACCESS_TEAM_DOMAIN` | `""` | `app/config.py` |
 | `DATABASE_URL` | `""` / `f"sqlite:///{BASE_DIR / 'stock.db'}"` | `app/config.py`, `mcp/log_mcp.py` |
@@ -42,6 +43,7 @@
 | `METI_SEIDOU_URL` | `"https://www.meti.go.jp/statistics/tyo/seidou/result/ichiran/08_seidou.html"` | `app/config.py` |
 | `METI_SEKIYU_KAKUHO_URL` | `"https://www.meti.go.jp/statistics/tyo/sekiyuka/index.html"` | `app/config.py` |
 | `METI_SEKIYU_SOKUHO_URL` | `"https://www.meti.go.jp/statistics/tyo/sekiyuso/result.html"` | `app/config.py` |
+| `PAPER_TRADE_DB` | `""` | `app/paper_trade/db.py` |
 | `PUBLIC_ORIGIN` | `""` | `app/config.py` |
 | `PUBLIC_SITE_NAME` | `"株KPI"` | `app/config.py` |
 | `XBRL_CACHE_DIR` | `str(BASE_DIR / "data" / "xbrl_taxonomy")` | `app/config.py` |
@@ -171,7 +173,8 @@
 | `OVERALL_TIMEOUT_S` | `6 * 60 * 60` |
 | `OFFSITE_COPY_TIMEOUT_S` | `3 * 60 * 60` |
 | `OFFSITE_CHECK_TIMEOUT_S` | `90 * 60` |
-| `BACKUP_NAME_RE` | `re.compile(r"^stock-(\d{4}-\d{2}-\d{2})\.db\.gz$")` |
+| `STOCK_STEM` | `"stock"` |
+| `SIDE_DBS` | `( ("paper_trade", "PAPER_TRADE_DB", Path("data") / "paper_trade" / "paper_trade.db"), ("o…` |
 | `COPY_CHUNK` | `1024 * 1024` |
 | `RCLONE_RETRIES` | `3` |
 | `RCLONE_COPY_TIMEOUT_S` | `3600.0` |
@@ -179,6 +182,7 @@
 | `RCLONE_LIST_TIMEOUT_S` | `120.0` |
 | `RCLONE_PROBE_TIMEOUT_S` | `30.0` |
 | `_LOCK_NAME` | `".backup_db.lock"` |
+| `BACKUP_NAME_RE` | `name_re(STOCK_STEM)` |
 
 ## `jobs/ops/backup_data.py`
 

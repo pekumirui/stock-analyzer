@@ -36,6 +36,8 @@ import model_tools
 import oauth
 import xbrl_compare
 from app.fin_model.authors import AUTHOR_AI_CHOICES, MAX_VERSION_LENGTH, VERSION_PATTERN
+from app.paper_trade import accounts as paper_accounts
+from app.paper_trade import db as paper_db
 
 
 def app_dir() -> Path:
@@ -81,7 +83,7 @@ SHORT_SINCE_RE = re.compile(r"^(\d+)([smhd])$", re.I)
 CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
 ITEM_NAME_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 JOB_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-BATCH_LOG_SKIP = frozenset({"stock-analyzer.log", "mcp.log"})
+BATCH_LOG_SKIP = frozenset({"stock-analyzer.log", "mcp.log", "analyst-mcp.log"})
 LINE_STAMP_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ")
 ACCESS_STAMP_RE = re.compile(r"\[(\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\]")
 ERROR_STAMP_RE = re.compile(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) ")
@@ -313,6 +315,7 @@ def tool_service_status(_args: dict[str, Any]) -> str:
         f"stock-analyzer: {run_cmd(['systemctl', 'is-active', 'stock-analyzer'])}",
         f"nginx: {run_cmd(['systemctl', 'is-active', 'nginx'])}",
         f"stock-analyzer-mcp: {run_cmd(['systemctl', 'is-active', 'stock-analyzer-mcp'])}",
+        f"stock-analyzer-analyst-mcp: {run_cmd(['systemctl', 'is-active', 'stock-analyzer-analyst-mcp'])}",
         *(
             f"{unit}: {run_cmd(['systemctl', 'is-active', unit])}"
             for unit in MONITORING_UNITS
@@ -4052,10 +4055,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "財務モデル",
         (
-            "銘柄ごとの財務モデルを版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
+            "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
             "文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。"
-            "保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
-            "直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選ぶ。Gemini 以外は author_version で番号を指定する。"
+            "model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
+            "直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選び、Gemini 以外は author_version で番号を指定する。"
             "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
         ),
         ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
@@ -4361,38 +4364,31 @@ def encode_mcp(request: Request, payload: dict[str, Any], session_id: str | None
     return Response(body, media_type="application/json", headers=headers, status_code=status)
 
 
-def modern_reply(request: Request, payload: dict[str, Any], meta: dict[str, Any]) -> Response:
+def modern_reply(server: Server, request: Request, payload: dict[str, Any], meta: dict[str, Any]) -> Response:
     mismatch = header_mismatch(request.headers, payload, meta) if "id" in payload else None
-    reply = rpc_error(payload.get("id"), HEADER_MISMATCH, mismatch) if mismatch else handle_rpc(payload)
+    reply = rpc_error(payload.get("id"), HEADER_MISMATCH, mismatch) if mismatch else dispatch(server, payload)
     if reply is None:
         return Response(status_code=202)
     return encode_mcp(request, reply, None, MODERN_ERROR_STATUS.get(reply.get("error", {}).get("code"), 200))
 
 
-def create_app(token: str) -> Starlette:
-    store = oauth.OAuthStore(oauth.db_path(app_dir()))
-
-    def bearer_ok(got: str) -> bool:
-        if oauth.token_ok(got, token):
-            return True
-        grant = store.grant(got)
-        return grant is not None and grant.audience == oauth.ADMIN
-
-    async def mcp_endpoint(request: Request) -> Response:
+def mcp_endpoint(server_for: Callable[[Request], Server | None], audience: str = oauth.ADMIN):
+    async def endpoint(request: Request) -> Response:
         if request.method == "OPTIONS":
             return Response(status_code=204, headers=oauth.cors_headers())
-        if not bearer_ok(oauth.extract_token(request)):
-            return oauth.unauthorized(request)
+        server = server_for(request)
+        if server is None:
+            return oauth.unauthorized(request, audience)
         session_id = request.headers.get("mcp-session-id") or secrets.token_hex(8)
         if request.method == "GET":
-            return PlainTextResponse(f"{SERVER_NAME} {SERVER_VERSION}\n", headers={"Mcp-Session-Id": session_id})
+            return PlainTextResponse(f"{server.name} {server.version}\n", headers={"Mcp-Session-Id": session_id})
         try:
             payload = await request.json()
         except Exception:
             return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}, status_code=400)
 
         if isinstance(payload, list):
-            replies = [handle_rpc(item) for item in payload if isinstance(item, dict)]
+            replies = [dispatch(server, item) for item in payload if isinstance(item, dict)]
             replies = [r for r in replies if r is not None]
             if not replies:
                 return Response(status_code=202, headers={"Mcp-Session-Id": session_id})
@@ -4402,16 +4398,35 @@ def create_app(token: str) -> Starlette:
             return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}, status_code=400)
         meta = modern_meta(payload)
         if meta is not None:
-            return modern_reply(request, payload, meta)
-        reply = handle_rpc(payload)
+            return modern_reply(server, request, payload, meta)
+        reply = dispatch(server, payload)
         if reply is None:
             return Response(status_code=202, headers={"Mcp-Session-Id": session_id})
         return encode_mcp(request, reply, session_id)
 
+    return endpoint
+
+
+def mcp_routes(path: str, endpoint: Callable[[Request], Any]) -> list[Route]:
+    return [Route(p, endpoint, methods=["GET", "POST", "OPTIONS"]) for p in (path, path + "/")]
+
+
+def create_app(token: str) -> Starlette:
+    store = oauth.OAuthStore(oauth.db_path(app_dir()))
+    accounts_db = paper_db.db_path(app_dir())
+
+    def bearer_ok(got: str) -> bool:
+        if oauth.token_ok(got, token):
+            return True
+        grant = store.grant(got)
+        return grant is not None and grant.audience == oauth.ADMIN
+
+    def server_for(request: Request) -> Server | None:
+        return LOGS_SERVER if bearer_ok(oauth.extract_token(request)) else None
+
     routes = [
-        Route("/mcp", mcp_endpoint, methods=["GET", "POST", "OPTIONS"]),
-        Route("/mcp/", mcp_endpoint, methods=["GET", "POST", "OPTIONS"]),
-        *oauth.routes(token, store),
+        *mcp_routes(oauth.RESOURCE_PATHS[oauth.ADMIN], mcp_endpoint(server_for)),
+        *oauth.routes(token, store, lambda posted: paper_accounts.account_for_token(accounts_db, posted)),
     ]
     app = Starlette(routes=routes)
     app.state.oauth = store

@@ -228,6 +228,11 @@ if write_if_changed /etc/systemd/system/stock-analyzer-mcp.service 644 < "$APP_D
 fi
 systemctl enable stock-analyzer-mcp >/dev/null
 
+if write_if_changed /etc/systemd/system/stock-analyzer-analyst-mcp.service 644 < "$APP_DIR/deploy/stock-analyzer-analyst-mcp.service"; then
+  systemctl daemon-reload
+fi
+systemctl enable stock-analyzer-analyst-mcp >/dev/null
+
 install_sudoers
 
 ensure_nginx_static_readable() {

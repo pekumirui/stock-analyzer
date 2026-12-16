@@ -129,63 +129,67 @@ flowchart LR
   n3["app/fin_model"]:::ext
   n4["app/market"]:::ext
   n5["app/monthly"]:::ext
-  n6["app/transcripts"]:::ext
-  n7["app/xbrl"]:::ext
-  n8["jobs/corpus"]:::ext
-  n9["jobs/market"]:::ext
-  n10["jobs/monthly"]:::ext
-  n11["jobs/ops"]:::ext
-  n12["mcp"]:::own
-  n13["tools/briefing"]:::own
-  n14["tools/corpus"]:::own
-  n15["tools/dataflow"]:::own
-  n16["tools/jobs"]:::own
-  n17["tools/logmi"]:::own
-  n18["tools/market"]:::own
-  n19["tools/mcp"]:::own
-  n20["tools/monthly"]:::own
-  n21["tools/overview"]:::own
-  n22["tools/schema"]:::own
-  n23["tools/screen"]:::own
-  n24["tools/tdnet_pdf"]:::own
-  n25["tools/wiki"]:::own
-  n26["tools/xbrl"]:::own
-  n27["vendor"]:::ext
+  n6["app/paper_trade"]:::ext
+  n7["app/transcripts"]:::ext
+  n8["app/xbrl"]:::ext
+  n9["jobs/corpus"]:::ext
+  n10["jobs/market"]:::ext
+  n11["jobs/monthly"]:::ext
+  n12["jobs/ops"]:::ext
+  n13["mcp"]:::own
+  n14["tools/briefing"]:::own
+  n15["tools/corpus"]:::own
+  n16["tools/dataflow"]:::own
+  n17["tools/jobs"]:::own
+  n18["tools/logmi"]:::own
+  n19["tools/market"]:::own
+  n20["tools/mcp"]:::own
+  n21["tools/monthly"]:::own
+  n22["tools/overview"]:::own
+  n23["tools/paper_trade"]:::own
+  n24["tools/schema"]:::own
+  n25["tools/screen"]:::own
+  n26["tools/tdnet_pdf"]:::own
+  n27["tools/wiki"]:::own
+  n28["tools/xbrl"]:::own
+  n29["vendor"]:::ext
   n0 --> n2
   n0 --> n4
-  n12 --> n2
-  n12 --> n3
-  n12 --> n4
-  n12 --> n7
+  n13 --> n2
+  n13 --> n3
   n13 --> n4
-  n13 --> n9
-  n13 --> n10
-  n13 --> n11
-  n14 --> n2
-  n14 --> n7
-  n14 --> n13
-  n15 --> n16
-  n15 --> n22
-  n15 --> n23
-  n16 --> n15
-  n16 --> n19
-  n17 --> n2
-  n17 --> n6
-  n17 --> n8
-  n18 --> n4
+  n13 --> n6
+  n13 --> n8
+  n14 --> n4
+  n14 --> n10
+  n14 --> n11
+  n14 --> n12
+  n15 --> n2
+  n15 --> n8
+  n15 --> n14
+  n16 --> n17
+  n16 --> n24
+  n16 --> n25
+  n17 --> n16
+  n17 --> n20
+  n18 --> n2
   n18 --> n7
-  n20 --> n1
-  n20 --> n5
-  n20 --> n7
-  n20 --> n10
-  n21 --> n15
-  n21 --> n16
-  n22 --> n15
-  n23 --> n15
-  n24 --> n7
-  n25 --> n22
-  n26 --> n7
-  n26 --> n27
+  n18 --> n9
+  n19 --> n4
+  n19 --> n8
+  n21 --> n1
+  n21 --> n5
+  n21 --> n8
+  n21 --> n11
+  n22 --> n16
+  n22 --> n17
+  n23 --> n6
+  n24 --> n16
+  n25 --> n16
+  n26 --> n8
+  n27 --> n24
+  n28 --> n8
+  n28 --> n29
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -205,7 +209,7 @@ flowchart LR
 | `app/lake` | `app`, `app/corpus` |
 | `app/market` | `app`, `app/xbrl` |
 | `app/monthly` | `app` |
-| `app/paper_trade` | `app/market` |
+| `app/paper_trade` | `app`, `app/market` |
 | `app/supply` | `app` |
 | `app/transcripts` | `app`, `app/corpus` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
@@ -218,7 +222,7 @@ flowchart LR
 | `jobs/ops` | `app`, `jobs` |
 | `jobs/supply` | `app`, `app/supply`, `jobs` |
 | `jobs/xbrl` | `app`, `app/edinet`, `app/xbrl`, `jobs`, `vendor` |
-| `mcp` | `app`, `app/corpus`, `app/fin_model`, `app/market`, `app/xbrl` |
+| `mcp` | `app`, `app/corpus`, `app/fin_model`, `app/market`, `app/paper_trade`, `app/xbrl` |
 | `tools` |  |
 | `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
@@ -232,6 +236,7 @@ flowchart LR
 | `tools/monthly` | `app`, `app/api`, `app/monthly`, `app/xbrl`, `jobs`, `jobs/monthly` |
 | `tools/ops` |  |
 | `tools/overview` | `tools/dataflow`, `tools/jobs` |
+| `tools/paper_trade` | `app`, `app/paper_trade` |
 | `tools/prodslice` | `app` |
 | `tools/schema` | `app`, `tools/dataflow` |
 | `tools/screen` | `app`, `tools/dataflow` |

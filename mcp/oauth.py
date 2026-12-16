@@ -9,7 +9,7 @@ import os
 import secrets
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -204,16 +204,19 @@ class OAuthStore:
         with self._write() as conn:
             conn.execute("DELETE FROM oauth_tokens WHERE token_hash = ?", (token_hash(token),))
 
+    def revoke_account(self, account_id: str) -> int:
+        if not self.path.is_file():
+            return 0
+        with self._write() as conn:
+            conn.execute("DELETE FROM oauth_codes WHERE account_id = ?", (account_id,))
+            return conn.execute("DELETE FROM oauth_tokens WHERE account_id = ?", (account_id,)).rowcount
+
 
 def verify(token: str, audience: str, path: Path) -> str | None:
     if audience == ADMIN or audience not in RESOURCE_PATHS:
         raise ValueError(f"verify は口座の対象だけ: {audience}")
     grant = OAuthStore(path).grant(token)
     return grant.account_id if grant and grant.audience == audience else None
-
-
-def account_for(audience: str, account_token: str) -> str | None:
-    return None
 
 
 def import_legacy(json_path: Path, store: OAuthStore) -> tuple[int, int] | None:
@@ -421,11 +424,11 @@ def unauthorized(request: Request, audience: str = ADMIN) -> Response:
 AUTHZ_KEYS = ("response_type", "client_id", "redirect_uri", "state", "scope", "code_challenge", "code_challenge_method", "resource")
 
 
-def routes(admin_token: str, store: OAuthStore) -> list[Route]:
+def routes(admin_token: str, store: OAuthStore, account_for: Callable[[str], str | None]) -> list[Route]:
     def consent(client_id: str, audience: str, posted: str) -> Grant | None:
         if audience == ADMIN:
             return Grant(client_id, ADMIN, None) if token_ok(posted, admin_token) else None
-        account_id = account_for(audience, posted)
+        account_id = account_for(posted)
         return Grant(client_id, audience, account_id) if account_id else None
 
     async def well_known_as(request: Request) -> Response:

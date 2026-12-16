@@ -1,6 +1,6 @@
 # 本番 SQLite バックアップ
 
-本番の `stock.db` を止めずに OneDrive へ世代保管する `jobs/ops/backup_db.py` と、`data/` を退避する `jobs/ops/backup_data.py` の設計の理由と運用手順。起動時刻は [バッチ一覧](JOBS.md)、デプロイ後の確認は [`deploy/README.md`](../deploy/README.md)。
+本番の `stock.db` を止めずに OneDrive へ世代保管する `jobs/ops/backup_db.py`（同じ実行で `paper_trade.db` と `oauth.db` も `<名前>-YYYY-MM-DD.db.gz` で同じ置き場に保管し、世代は名前ごとに数える。無いファイルは飛ばす）と、`data/` を退避する `jobs/ops/backup_data.py` の設計の理由と運用手順。起動時刻は [バッチ一覧](JOBS.md)、デプロイ後の確認は [`deploy/README.md`](../deploy/README.md)。
 
 ## 設計方針
 

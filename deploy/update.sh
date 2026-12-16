@@ -278,6 +278,7 @@ let_group_read_for_prod_run
 
 sudo systemctl restart stock-analyzer
 sudo systemctl restart stock-analyzer-mcp
+sudo systemctl restart stock-analyzer-analyst-mcp
 
 ok=0
 for _ in $(seq 1 25); do
@@ -318,11 +319,28 @@ if [ "$oauth_code" != "200" ]; then
   exit 1
 fi
 
+analyst_ok=0
+analyst_code=""
+for _ in $(seq 1 15); do
+  analyst_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8011/analyst/mcp || true)"
+  if [ "$analyst_code" = "401" ] || [ "$analyst_code" = "200" ]; then
+    analyst_ok=1
+    break
+  fi
+  sleep 1
+done
+if [ "$analyst_ok" -ne 1 ]; then
+  echo "analyst mcp health check failed (http=$analyst_code)" >&2
+  sudo systemctl --no-pager --full status stock-analyzer-analyst-mcp || true
+  exit 1
+fi
+
 echo "health ok"
 echo "mcp health ok ($mcp_code)"
 echo "oauth metadata ok ($oauth_code)"
 sudo systemctl is-active stock-analyzer
 sudo systemctl is-active stock-analyzer-mcp
+sudo systemctl is-active stock-analyzer-analyst-mcp
 git log -1 --oneline
 echo "==> $(date -Is) deploy done"
 echo "kernel reboot is not part of deploy"

@@ -1,0 +1,24 @@
+[Unit]
+Description=stock-analyzer analyst MCP for paper-trade accounts (read-only tools)
+After=network.target
+
+[Service]
+Type=simple
+User=stock
+Group=stock
+WorkingDirectory=/home/stock/stock-analyzer
+EnvironmentFile=-/home/stock/stock-analyzer/.env
+Environment=ANALYST_MCP_PORT=8011
+Environment=PYTHONUNBUFFERED=1
+LogsDirectory=app
+LogsDirectoryMode=0755
+StandardOutput=append:/var/log/app/analyst-mcp.log
+StandardError=append:/var/log/app/analyst-mcp.log
+ExecStart=/home/stock/stock-analyzer/.venv/bin/python mcp/analyst_mcp.py
+NoNewPrivileges=true
+PrivateTmp=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
