@@ -23,7 +23,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
 | 市場 | 決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。 | `earnings_day`, `market_context` |
-| マクロと為替 | マクロは FRED と工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
+| マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
 | 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選び、Gemini 以外は author_version で番号を指定する。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch` |
@@ -531,7 +531,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total |
+| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, boj.mb.total, jmtba.orders.total |
 | `from` | はい | string | observation date YYYY-MM-DD inclusive |
 | `to` | はい | string | observation date YYYY-MM-DD inclusive |
 | `interval` |  | day / week / month | default day |
@@ -546,7 +546,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, jmtba.orders.total |
+| `series_id` | はい | string | series id from macro_list, e.g. DGS10, CPIAUCSL, boj.mb.total, jmtba.orders.total |
 | `date` | はい | string | observation date YYYY-MM-DD. Uses the last observation on or before it. |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 

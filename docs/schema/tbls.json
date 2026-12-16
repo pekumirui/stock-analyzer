@@ -3,6 +3,159 @@
  "desc": "正は app/models.py",
  "tables": [
   {
+   "name": "boj_observations",
+   "type": "table",
+   "comment": "日銀 API の観測を版・調査回ごとに持つ。前の版と同じ値の版は持たない\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "→ boj_series.series_id（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "観測期間の始め（月次は月初、四半期は 1/4/7/10 月初、年度は 4 月初）"
+    },
+    {
+     "name": "stage",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "値: （単一系列）/ mar（3月調査）/ jun（6月調査）/ sep（9月調査）/ dec（12月調査）/ est（実績見込）/ act（実績）"
+    },
+    {
+     "name": "published",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "公表日（過去期は安全側の公表月末、直近・改定は LAST_UPDATE または取得日）"
+    },
+    {
+     "name": "readable_from",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "as_of と比べる見える時刻（published の 23:59:59 JST）\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "value",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "日銀 API の値。欠測は NULL"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_boj_observations_series_published",
+     "def": "CREATE INDEX ix_boj_observations_series_published ON boj_observations (series_id, published)",
+     "table": "boj_observations",
+     "columns": [
+      "series_id",
+      "published"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_boj_observations",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id, date, stage, published)",
+     "table": "boj_observations",
+     "columns": [
+      "series_id",
+      "date",
+      "stage",
+      "published"
+     ]
+    },
+    {
+     "name": "ref_boj_observations_series_id",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (series_id) → boj_series (series_id)",
+     "table": "boj_observations",
+     "referenced_table": "boj_series",
+     "columns": [
+      "series_id"
+     ],
+     "referenced_columns": [
+      "series_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "boj_series",
+   "type": "table",
+   "comment": "日本銀行の時系列統計データ検索サイト API の系列。登録は config/macro/boj_series.json\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "series_id",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "config/macro/boj_series.json の id"
+    },
+    {
+     "name": "db_name",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "日銀 API の DB 名（MD01・MD02・PR01・PR02・CO）"
+    },
+    {
+     "name": "title",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "units",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "frequency",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "Monthly / Quarterly / Annual"
+    },
+    {
+     "name": "last_updated",
+     "type": "DATE",
+     "nullable": true,
+     "default": null,
+     "comment": "日銀 API の LAST_UPDATE の最新日"
+    },
+    {
+     "name": "fetched_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_boj_series",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (series_id)",
+     "table": "boj_series",
+     "columns": [
+      "series_id"
+     ]
+    }
+   ]
+  },
+  {
    "name": "briefing_documents",
    "type": "table",
    "comment": "決算説明資料 PDF の索引\n機能: 株価・決算",
@@ -8130,6 +8283,18 @@
   }
  ],
  "relations": [
+  {
+   "table": "boj_observations",
+   "columns": [
+    "series_id"
+   ],
+   "parent_table": "boj_series",
+   "parent_columns": [
+    "series_id"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (series_id) → boj_series (series_id)",
+   "virtual": true
+  },
   {
    "table": "briefing_documents",
    "columns": [

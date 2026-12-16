@@ -15,7 +15,7 @@ NEWS_PERIODS = 2
 NEWS_REVISIONS = 3
 RECENT_ROWS = 12
 REVISION_ROWS = 12
-FREQUENCIES = {"Daily": "daily", "Monthly": "monthly", "Quarterly": "quarterly"}
+FREQUENCIES = {"Daily": "daily", "Monthly": "monthly", "Quarterly": "quarterly", "Annual": "annual"}
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,7 @@ class Source:
 
 SOURCES = {
     "fred": Source((), lambda s: f"FRED {s.id}: {s.title}"),
+    "boj": Source((), lambda s: f"日本銀行: {s.title}"),
     "jmtba": Source(tuple(jmtba.STAGES.values()), lambda s: s.title),
 }
 
@@ -81,7 +82,7 @@ class Line:
 
     @property
     def stages(self) -> tuple[str, ...]:
-        return SOURCES[self.series.source].stages
+        return self.series.view.stages or SOURCES[self.series.source].stages
 
     def scaled(self, value: float | None) -> float | None:
         return None if value is None else value * self.series.view.scale

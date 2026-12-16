@@ -9,6 +9,7 @@
 | 名前 | 既定値 | 読む場所 |
 |---|---|---|
 | `ANALYST_MCP_PORT` | `"8011"` | `mcp/analyst_mcp.py` |
+| `BOJ_BASE` | `"https://www.stat-search.boj.or.jp/api/v1"` | `app/config.py` |
 | `CF_ACCESS_AUD` | `""` | `app/config.py` |
 | `CF_ACCESS_TEAM_DOMAIN` | `""` | `app/config.py` |
 | `DATABASE_URL` | `""` / `f"sqlite:///{BASE_DIR / 'stock.db'}"` | `app/config.py`, `mcp/log_mcp.py` |
@@ -90,6 +91,7 @@
 | `FORECAST_WITHDRAWALS_PATH` | `CONFIG_DIR / "market" / "forecast_withdrawals.json"` |
 | `FRED_SERIES_PATH` | `CONFIG_DIR / "macro" / "fred_series.json"` |
 | `JMTBA_SERIES_PATH` | `CONFIG_DIR / "macro" / "jmtba_series.json"` |
+| `BOJ_SERIES_PATH` | `CONFIG_DIR / "macro" / "boj_series.json"` |
 | `DATABASE_URL` | `os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'stock.db'}")` |
 | `PUBLIC_SITE_NAME` | `os.getenv("PUBLIC_SITE_NAME", "株KPI")` |
 | `PUBLIC_ORIGIN` | `os.getenv("PUBLIC_ORIGIN", "").rstrip("/")` |
@@ -112,6 +114,7 @@
 | `FRED_API_KEY` | `os.getenv("FRED_API_KEY", "")` |
 | `FRED_BASE` | `os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")` |
 | `JMTBA_INDEX_URL` | `"https://www.jmtba.or.jp/statistics/"` |
+| `BOJ_BASE` | `os.getenv("BOJ_BASE", "https://www.stat-search.boj.or.jp/api/v1")` |
 | `IRBANK_API_KEY` | `os.getenv("IRBANK_API_KEY", "")` |
 | `IRBANK_API_BASE` | `os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")` |
 | `LOGMI_EMAIL` | `os.getenv("LOGMI_EMAIL", "")` |

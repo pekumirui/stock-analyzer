@@ -27,6 +27,9 @@ SHELL=/bin/bash
 # FRED のマクロ指標 → fred_series / fred_observations（版ごと）。米国の公表（8:30〜16:00 ET）は翌朝 JST。FRED_API_KEY が無ければ何もしない
 10 8 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/fred.py
 
+# 日本銀行の時系列統計データ検索サイト API → boj_series / boj_observations（版・調査回ごと）。主要統計は 8:50 JST 公表。API キー不要
+10 9 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/boj.py
+
 # 日本工作機械工業会の受注統計（速報・確報の PDF）→ jmtba_releases / jmtba_values（号ごと）。掲示は 15:00 JST 以降。持っていない号だけ取る
 25 16 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/jmtba.py
 
