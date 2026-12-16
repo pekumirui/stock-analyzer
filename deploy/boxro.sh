@@ -25,8 +25,20 @@ boxro_root_owned() {
   install -d -m "$mode" "$path"
   if [[ ${EUID} -eq 0 ]]; then
     chown root:root "$path"
-    chmod "$mode" "$path"
   fi
+  chmod "$mode" "$path"
+}
+
+boxro_ensure_setfacl() {
+  if command -v setfacl >/dev/null 2>&1; then
+    return 0
+  fi
+  if declare -F apt_retry >/dev/null 2>&1; then
+    apt_retry acl
+    return 0
+  fi
+  echo "boxro: setfacl is missing" >&2
+  return 1
 }
 
 boxro_install_file() {
@@ -49,10 +61,17 @@ boxro_ensure_user() {
   passwd -l "$BOXRO_USER" >/dev/null
 }
 
+boxro_grant_chroot_traverse() {
+  boxro_defaults
+  boxro_ensure_setfacl
+  setfacl -m "u:${BOXRO_USER}:x" "$BOXRO_CHROOT"
+}
+
 boxro_ensure_chroot() {
   boxro_defaults
   boxro_root_owned "$BOXRO_SRV" 755
-  boxro_root_owned "$BOXRO_CHROOT" 755
+  boxro_root_owned "$BOXRO_CHROOT" 750
+  boxro_grant_chroot_traverse
   boxro_root_owned "${BOXRO_CHROOT}/data" 755
 }
 

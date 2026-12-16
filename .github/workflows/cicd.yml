@@ -89,6 +89,7 @@ jobs:
             need+=(iproute2)
           fi
           # tests/ops/test_nginx_public.py が setfacl と www-data で home の ACL を確かめる。
+          # tests/ops/test_boxro.py も同じ setfacl を使う。
           if ! command -v setfacl >/dev/null 2>&1 || ! command -v getfacl >/dev/null 2>&1; then
             need+=(acl)
           fi
