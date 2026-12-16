@@ -324,11 +324,14 @@ def test_crontab_runs_covers_after_tanshin_and_daily() -> None:
         line for line in (ROOT / "deploy" / "crontab").read_text(encoding="utf-8").splitlines()
         if not line.lstrip().startswith("#") and "jobs/market/tanshin_covers.py" in line
     ]
-    assert len(lines) == 2
-    hourly = next(line for line in lines if "tdnet_xbrl_r2.py" in line)
-    daily = next(line for line in lines if "tdnet_xbrl_r2.py" not in line)
-    assert "xbrl_statements.py; deploy/cron-run.sh jobs/market/tanshin_covers.py --days 1;" in hourly
-    assert "deploy/cron-run.sh jobs/market/tanshin_covers.py --days 3" in daily
+    hourly = [line for line in lines if "tdnet_xbrl_r2.py" in line]
+    daily = [line for line in lines if "tdnet_xbrl_r2.py" not in line]
+    assert len(hourly) == 2 and len(daily) == 1
+    assert all(
+        "xbrl_statements.py; deploy/cron-run.sh jobs/market/tanshin_covers.py --days 1;" in line
+        for line in hourly
+    )
+    assert "deploy/cron-run.sh jobs/market/tanshin_covers.py --days 3" in daily[0]
     jobs_doc = (ROOT / "docs" / "JOBS.md").read_text(encoding="utf-8")
     rows = [line for line in jobs_doc.splitlines() if line.startswith("| `market/tanshin_covers` |")]
     assert sorted(line.rsplit("|", 2)[1].strip() for line in rows) == ["`--days 1`", "`--days 3`"], (

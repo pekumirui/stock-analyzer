@@ -55,7 +55,7 @@ flowchart LR
 
 `jobs/market/briefing_index.py`
 
-- 起動: 毎日 00:30<br>毎日 12〜23 時の毎時 00 分（`--limit 0`）
+- 起動: 毎日 00:30<br>毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`--limit 0`）
 - 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/tanshin → corpus/edinet → **market/briefing_index**
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → **market/briefing_index** → corpus/timely → corpus/tanshin
 - 書き込み: （観測なし）
@@ -110,7 +110,7 @@ flowchart LR
 `jobs/market/company_excel.py`
 
 - 起動: 日曜 22:40
-- 起動: 毎日 12〜23 時の毎時 00 分（`--pending 7`）
+- 起動: 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`--pending 7`）
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → **market/company_excel** → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → corpus/tanshin
 - 書き込み: `company_excel_urls`, `company_excel_versions`
 - 読み取りだけ: `earnings_events`, `tanshin_covers`
@@ -127,7 +127,7 @@ flowchart LR
 `jobs/market/homepage_briefing.py`
 
 - 起動: 日曜 22:25（`--years 5 --ledger /var/log/app/homepage_briefing_ledger.json`）
-- 起動: 毎日 12〜23 時の毎時 00 分（`--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json`）
+- 起動: 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json`）
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → **market/homepage_briefing** → market/briefing_index → corpus/timely → corpus/tanshin
 - 書き込み: `briefing_documents`
 - 読み取りだけ: `earnings_events`, `tanshin_covers`
@@ -206,7 +206,7 @@ flowchart LR
 
 `jobs/market/tanshin_covers.py`
 
-- 起動: 毎日 12〜23 時の毎時 00 分（`--days 1`）
+- 起動: 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`--days 1`）
 - 起動: 毎日 23:35（`--days 3`）
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → **market/tanshin_covers** → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → corpus/tanshin
 - 書き込み: `tanshin_covers`
@@ -223,7 +223,7 @@ flowchart LR
 
 `jobs/market/tdnet_briefing_r2.py`
 
-- 起動: 毎日 12〜23 時の毎時 00 分（`1`）
+- 起動: 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`1`）
 - 起動: 毎日 22:10（`7`）
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → **market/tdnet_briefing_r2** → market/homepage_briefing → market/briefing_index → corpus/timely → corpus/tanshin
 - 書き込み: `briefing_documents`

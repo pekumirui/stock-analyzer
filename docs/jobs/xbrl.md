@@ -89,7 +89,7 @@ TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP
 - IRBANK の API の一覧は `tools/corpus/timely_irbank.py` が `origin=irbank` で入れる（PDF 名は持たない）。
 - `pdf_name`・`xbrl_name` は拡張子を除く 18 字。ZIP 名の後ろ 14 桁が PDF 名と違う行は ZIP 名を入れない。
 - `origin` は行を知った元で、強い順に `tdnet_list` → `irbank` → `xbrl` → `corpus_timely` → `tdnet_pdf` → `statements`。同じ開示番号では強い元の値を残し、弱い元は空の列（表題・PDF 名・ZIP 名）だけ埋める。同じ元どうしは新しい行が勝つので、一覧で表題が変わった開示は書き換わる（`app/xbrl/disclosures.py` の `merge`）。何度流しても同じ表になる（`tests/xbrl/test_tdnet_disclosures.py`）。
-- 一覧は `jobs/xbrl/tdnet_list.py`。毎時の TDnet の連鎖の先頭でその日、0:30 の連鎖の先頭で直近 7 日を読む。一覧を読むだけで PDF は取らない。開示番号か銘柄が読めない行は `skip` を出して捨てる。
+- 一覧は `jobs/xbrl/tdnet_list.py`。30 分ごとの TDnet の連鎖の先頭でその日、0:30 の連鎖の先頭で直近 7 日を読む。一覧を読むだけで PDF は取らない。開示番号か銘柄が読めない行は `skip` を出して捨てる。
 - 過去分は 1 回だけの seed（KAB-842。2026-12-15 に本番で済み）が stock.db（`statements`・`xbrl_filings` の tdnet と tdnet_pdf・`tdnet_pdf_documents`）と corpus.db の適時開示から埋めた。ネットワークは使っていない。`statements` には表題が無く、`tdnet_pdf_documents`・`xbrl_filings`（source が tdnet_pdf の行は表題に種類名が入る）の表題が `statements.type_of_document` と同じ行は表題に使っていない。KAB-842 より前の seed が `xbrl` の行に種類名を表題として入れていた（2026-12-15 に 91,997 行）ので、その行の表題を消してから、弱い元の表題で埋め直した。
 
 ## 過去の短信 PDF
@@ -141,7 +141,7 @@ PDF しかない 1Q・3Q（2024-06〜2026-07 の開示）の事業別を埋め�
 
 #### 短信 XBRL から `statements` 行を作る規則（KAB-383）
 
-J-Quants の取込は 19:30 の 1 回だけ。毎時入る短信 XBRL から、開示番号（`xbrl_filings.disclosure_no`。書くときに `doc_id` の末尾 14 桁を入れる）で先に `statements` 行を作る。作り方は `app/xbrl/statements.py`。届く順によらず同じ行になることは `tests/xbrl/test_statement_source_order.py` が確かめる。
+J-Quants の取込は 19:30 の 1 回だけ。30 分ごとに入る短信 XBRL から、開示番号（`xbrl_filings.disclosure_no`。書くときに `doc_id` の末尾 14 桁を入れる）で先に `statements` 行を作る。作り方は `app/xbrl/statements.py`。届く順によらず同じ行になることは `tests/xbrl/test_statement_source_order.py` が確かめる。
 
 - 数値は XBRL を優先し、XBRL に無い列だけ J-Quants の値を残す。期と書類の列は、J-Quants が届けば J-Quants の値にする（KAB-651）。
 - 株式分割に伴う配当予想の修正は、年間の修正後が「－」で期末だけ残る。予想の取り下げではない（KAB-551）。

@@ -107,7 +107,7 @@ fi
 | 03:30 | `backup_data` | `data/edinet` の move は 50 分で打ち切る（04:20）。copy が伸びていればジョブとして見送る |
 | 05:00 | `backup_db` | 窓のあと。SQLite のスナップショットを取る |
 
-HTML 月次の投入は 10:30 と 16:30、日次バッチは 19:30、XBRL の毎時は 12:00–23:00 で、この帯には無い。移行計画の 03:40–04:50 は、03:30 の `backup_data` の途中で、04:15 の `edinet_archive` も含むので使わない。
+HTML 月次の投入は 10:30 と 16:30、日次バッチは 19:30、XBRL の定期取込は 12:32–23:02（30 分ごと）で、この帯には無い。移行計画の 03:40–04:50 は、03:30 の `backup_data` の途中で、04:15 の `edinet_archive` も含むので使わない。
 
 確認:
 
@@ -268,7 +268,7 @@ deploy/cron-run.sh jobs/market/run_batch.py --refetch-prices
 deploy/cron-run.sh jobs/market/run_batch.py --readjust-prices
 ```
 
-`irbank_ingest`（TDnet が消す前の決算説明資料。KAB-330）は cron に入れず手で回す。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は毎時・毎晩の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
+`irbank_ingest`（TDnet が消す前の決算説明資料。KAB-330）は cron に入れず手で回す。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は 30 分ごと・毎晩の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
 
 ```bash
 python tools/briefing/irbank_ingest.py --code 7203 --dry-run
