@@ -183,6 +183,8 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 
 `mcp/log_mcp.py`。ツールの一覧は [MCP ツール](../docs/jobs/gen/mcp.md)（生成）。任意のシェルと restart は足さない。認証は `MCP_TOKEN`（Bearer か OAuth の access token）。
 
+OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `data/mcp/oauth.db`（`MCP_OAUTH_DB` で変えられる）に置く。token は対象（`admin` / `analyst` / `paper`）を持ち、対象は authorize と token の要求の `resource`（RFC 8707）で決まる。`resource` が無いか `/mcp` なら `admin`。`/mcp` に入れるのは `admin` の token と `MCP_TOKEN` だけ。起動時に `.mcp-oauth.json` があれば、その token と client を一度だけ `admin` として移す（`oauth_imports` に印を残すので、二度目からは読まない）。移したあとの `.mcp-oauth.json` は使わない。
+
 `config/monthly/issuer_aliases.json` か月次の行名の正規化を変えたら、Actions の **Monthly names** を `plan` で流してログを確かめてから `apply` する。
 
 nginx の `limit_except` が `/monthly` と `/api/v1/tables` の書き込みを断るのは設計どおりなので、Slack には送らない。
@@ -239,7 +241,7 @@ url = "https://kabukpi.com/mcp"
 
 `codex mcp login kabukpi` でブラウザが開くので、許可画面で `MCP_TOKEN`。戻り先は手元の `http://127.0.0.1[:port]/callback/…` で、ループバックはもとから許している。Web 版の Codex（chatgpt.com/codex）は ChatGPT と同じ `chatgpt.com` に戻る。
 
-「kabukpi のサインインサービスに登録できませんでした」は DCR が `invalid_redirect_uri` のとき。callback が `mcp/log_mcp.py` の `redirect_ok` の許可リストに無い。Client ID を足しても authorize が同じ redirect を見るので止まる。
+「kabukpi のサインインサービスに登録できませんでした」は DCR が `invalid_redirect_uri` のとき。callback が `mcp/oauth.py` の `redirect_ok` の許可リストに無い。Client ID を足しても authorize が同じ redirect を見るので止まる。
 
 MCP 自体が死んだときの退避路は Actions の **Debug VPS**。
 

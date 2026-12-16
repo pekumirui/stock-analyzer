@@ -21,6 +21,8 @@ import pytest
 from starlette.testclient import TestClient
 
 import log_mcp as m
+import oauth
+from tools.mcp.catalog import load_analyst
 
 
 def _rpc(client: TestClient, method: str, params: dict | None = None, token: str = "test-token-for-ci-only", req_id: int = 1):
@@ -72,6 +74,13 @@ def test_tools_list_marks_only_monthly_and_model_writers_as_not_read_only() -> N
     assert not_read_only == writers
     assert all(t["annotations"]["openWorldHint"] is False for t in tools)
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
+
+
+def test_analyst_tools_are_29_read_tools_and_the_doc_reads_the_same_set() -> None:
+    assert len(m.ANALYST_TOOLS) == 29
+    assert m.ANALYST_TOOLS <= m.TOOLS.keys()
+    assert not m.ANALYST_TOOLS & m.WRITE_TOOLS.keys()
+    assert load_analyst(ROOT) == m.ANALYST_TOOLS
 
 
 def test_initialize_instructions_name_every_tool() -> None:
@@ -656,38 +665,38 @@ def _test_oauth_inner(token: str) -> None:
         if r.status_code != 400 or r.json().get("error") != "invalid_redirect_uri":
             raise SystemExit(f"dcr rejected host {uri}: {r.status_code} {r.text}")
 
-    if m.redirect_ok("https://evil.example/cb"):
+    if oauth.redirect_ok("https://evil.example/cb"):
         raise SystemExit("redirect_ok allowed evil host")
-    if not m.redirect_ok("https://grok.com/oauth/callback"):
+    if not oauth.redirect_ok("https://grok.com/oauth/callback"):
         raise SystemExit("redirect_ok rejected grok.com")
-    if not m.redirect_ok("https://www.cursor.com/agents/mcp/oauth/callback"):
+    if not oauth.redirect_ok("https://www.cursor.com/agents/mcp/oauth/callback"):
         raise SystemExit("redirect_ok rejected www.cursor.com")
-    if not m.redirect_ok("https://cursor.com/agents/mcp/oauth/callback"):
+    if not oauth.redirect_ok("https://cursor.com/agents/mcp/oauth/callback"):
         raise SystemExit("redirect_ok rejected cursor.com")
-    if not m.redirect_ok("cursor://anysphere.cursor-mcp/oauth/callback"):
+    if not oauth.redirect_ok("cursor://anysphere.cursor-mcp/oauth/callback"):
         raise SystemExit("redirect_ok rejected cursor:// callback")
-    if m.redirect_ok("https://cursor.evil.example/cb"):
+    if oauth.redirect_ok("https://cursor.evil.example/cb"):
         raise SystemExit("redirect_ok allowed cursor lookalike host")
-    if not m.redirect_ok("https://claude.ai/api/mcp/auth_callback"):
+    if not oauth.redirect_ok("https://claude.ai/api/mcp/auth_callback"):
         raise SystemExit("redirect_ok rejected claude.ai")
-    if not m.redirect_ok("https://claude.com/api/mcp/auth_callback"):
+    if not oauth.redirect_ok("https://claude.com/api/mcp/auth_callback"):
         raise SystemExit("redirect_ok rejected claude.com")
-    if not m.redirect_ok("https://www.claude.ai/api/mcp/auth_callback"):
+    if not oauth.redirect_ok("https://www.claude.ai/api/mcp/auth_callback"):
         raise SystemExit("redirect_ok rejected www.claude.ai")
-    if m.redirect_ok("https://claude.ai.evil.example/cb"):
+    if oauth.redirect_ok("https://claude.ai.evil.example/cb"):
         raise SystemExit("redirect_ok allowed claude lookalike host")
-    if m.redirect_ok("https://notclaude.ai/cb"):
+    if oauth.redirect_ok("https://notclaude.ai/cb"):
         raise SystemExit("redirect_ok allowed notclaude.ai")
-    if not m.redirect_ok("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-e78af24fc078e05b0d9ef94e"):
+    if not oauth.redirect_ok("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-e78af24fc078e05b0d9ef94e"):
         raise SystemExit("redirect_ok rejected Gemini oauth-redirect")
-    if m.redirect_ok("https://lh3.googleusercontent.com/cb"):
+    if oauth.redirect_ok("https://lh3.googleusercontent.com/cb"):
         raise SystemExit("redirect_ok allowed googleusercontent.com outside oauth-redirect")
-    if not m.redirect_ok("https://chatgpt.com/connector_platform_oauth_redirect"):
+    if not oauth.redirect_ok("https://chatgpt.com/connector_platform_oauth_redirect"):
         raise SystemExit("redirect_ok rejected ChatGPT connector redirect")
-    if m.redirect_ok("https://notchatgpt.com/connector_platform_oauth_redirect"):
+    if oauth.redirect_ok("https://notchatgpt.com/connector_platform_oauth_redirect"):
         raise SystemExit("redirect_ok allowed notchatgpt.com")
     for codex in ("http://127.0.0.1/callback", "http://127.0.0.1:41235/callback/AbCdEfGhIjKl"):
-        if not m.redirect_ok(codex):
+        if not oauth.redirect_ok(codex):
             raise SystemExit(f"redirect_ok rejected Codex loopback {codex}")
 
 
@@ -2298,46 +2307,6 @@ def test_monthly_ingest_tool() -> None:
             os.environ.pop("MCP_APP_HTTP", None)
         else:
             os.environ["MCP_APP_HTTP"] = prev_http
-
-
-def test_oauth_store_persists_and_purges() -> None:
-    import json
-    import time
-    from tempfile import TemporaryDirectory
-
-    with TemporaryDirectory() as d:
-        path = Path(d) / ".mcp-oauth.json"
-        store = m.OAuthStore(path)
-        now = time.time()
-        store.data["access"]["live"] = {"exp": now + 3600, "client_id": "c1"}
-        store.data["access"]["dead"] = {"exp": now - 10, "client_id": "c1"}
-        store.data["refresh"]["r-live"] = {"exp": now + 3600, "client_id": "c1"}
-        store.codes["used"] = {"exp": now - 1}
-        store._save()
-        if not path.is_file():
-            raise SystemExit("oauth store file was not written")
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        if raw["access"]["live"]["client_id"] != "c1":
-            raise SystemExit(f"saved access: {raw}")
-        if oct(path.stat().st_mode & 0o777) != "0o600":
-            raise SystemExit(f"oauth file mode {oct(path.stat().st_mode)}")
-        reloaded = m.OAuthStore(path)
-        if "live" not in reloaded.data["access"] or "r-live" not in reloaded.data["refresh"]:
-            raise SystemExit(f"reload missed tokens: {reloaded.data}")
-        if "dead" not in reloaded.data["access"]:
-            raise SystemExit("expired rows must still load before purge")
-        reloaded.purge()
-        if "dead" in reloaded.data["access"] or "used" in reloaded.codes:
-            raise SystemExit(f"purge left expired: {reloaded.data} {reloaded.codes}")
-        if "live" not in reloaded.data["access"] or "r-live" not in reloaded.data["refresh"]:
-            raise SystemExit("purge must keep unexpired tokens")
-        missing = m.OAuthStore(Path(d) / "absent.json")
-        if missing.data != {"access": {}, "refresh": {}, "clients": {}}:
-            raise SystemExit(f"missing file: {missing.data}")
-        path.write_text("{not json", encoding="utf-8")
-        broken = m.OAuthStore(path)
-        if broken.data["access"]:
-            raise SystemExit("bad json must start empty")
 
 
 def test_configured_token_strips_env() -> None:
