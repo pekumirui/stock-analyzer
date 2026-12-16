@@ -19,8 +19,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--only", help="この銘柄だけ（4〜5 字のコード）")
     ap.add_argument("--pending", type=int, metavar="DAYS",
-                    help="この日数のうちに短信が出た銘柄だけ見る。取ったことのある URL は 20 時間に 1 回だけ取り直す（毎時用）。"
-                         "省くと全銘柄を見て、取ったことのある URL は 6 日に 1 回だけ取り直す（週 1 回用）")
+                    help="この日数のうちに短信が出た銘柄だけ見る。取ったことのある URL は 20 時間に 1 回だけ取り直す。"
+                         "省くと全銘柄を見て、取ったことのある URL は 6 日に 1 回だけ取り直す")
     ap.add_argument("--revisit-visible", action="store_true",
                     help="取り込んだ時刻を見える時刻にした版に、一覧のリンクの文字と URL の年月から掲載日を当て直す（取り直さない）。"
                          "--apply が無ければ変わる版を出すだけ")

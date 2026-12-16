@@ -26,7 +26,7 @@ ssh -t root@YOUR_HOST "bash -s '$(cat stock-analyzer-deploy.pub)'" < deploy/enab
 `deploy/update.sh` が順に揃える。理由だけ書く。
 
 - デプロイは再起動しない。`provision.sh` はカーネルのメタパッケージ（`linux-image-generic` と `linux-headers-generic`）だけを今までどおり上げる。`/var/run/reboot-required` があっても、デプロイは `shutdown -r` しない。すでに予約された再起動は、provision の最初で取り消す（デプロイの SSH が切れないようにする）
-- 再起動の判断は `stock-kernel-reboot.timer`（毎日 04:35 JST）。窓と書き込みの見方は下の「カーネル再起動の窓」
+- 再起動の判断は `stock-kernel-reboot.timer`（時刻は [バッチ一覧](../docs/JOBS.md)）。窓と書き込みの見方は下の「カーネル再起動の窓」
 - `migrate.py` が `init_db` を 1 回やってから uvicorn を上げる。複数のワーカーが同時に CREATE INDEX しないため
 - ワーカーのヘルスチェックは 10 秒。日次バッチ中にスワップへ出たワーカーが 5 秒で kill され 502 になった（KAB-366）
 
@@ -88,26 +88,21 @@ fi
 
 ## カーネル再起動の窓
 
-`provision.sh` が `stock-kernel-reboot.timer` と `stock-kernel-reboot.service` を入れて有効にする。手で cron や timer を足す作業は要らない。タイマーは毎日 04:35 JST に 1 回だけ `provision.sh --kernel-reboot-only` を root で走らせる。`/var/run/reboot-required` が無いときは何もしない。
+`provision.sh` が `stock-kernel-reboot.timer` と `stock-kernel-reboot.service` を入れて有効にする。手で cron や timer を足す作業は要らない。タイマーは毎日 1 回だけ（時刻は [バッチ一覧](../docs/JOBS.md) の「systemd のタイマー」）`provision.sh --kernel-reboot-only` を root で走らせる。`/var/run/reboot-required` が無いときは何もしない。
 
-窓は **04:25 以上 04:45 未満（JST）**。04:35 はこの中なので、systemd が 1 分ほど前後しても窓の中に収まる。窓の外は再起動を予約しない。窓の中でも次のどれかがあればその日は見送り、翌日の 04:35 にやり直す。
+窓は `deploy/kernel-upgrade.sh` の `kernel_reboot_window_start_minute` 以上 `kernel_reboot_window_end_minute` 未満（JST）。タイマーは窓の中ほどに置くので、systemd が 1 分ほど前後しても窓の中に収まる（窓の中にあることは `tests/ops/test_kernel_upgrade.py` が確かめる）。窓の外は再起動を予約しない。窓の中でも次のどれかがあればその日は見送り、翌日のタイマーでやり直す。
 
 - `~/jobs` の生きている pid、`cron-run.sh`、作業ディレクトリが `~/jobs` のプロセス
 - デプロイのロック（`/tmp/stock-analyzer-deploy.lock`）
 - `stock.db` の書き込みトランザクション
 
-書き込みは、`stock` ユーザで `stock.db` に `BEGIN IMMEDIATE` を timeout 0 で張れるかで見る。張れなければ書き込み中。張れたらすぐ `ROLLBACK` する。root が `-shm` を作らないよう、タイマーは root でもこの確認だけ `stock` で開く。データベースのファイルが無いときは書き込み中とみなさない。開けないときは見送る。予約するときは stock-analyzer と MCP を enable してから `shutdown -r +1`。次に始まる cron は 05:00 の `backup_db` なので、04:45 未満に予約しても再起動は 05:00 の前に終わる。
+書き込みは、`stock` ユーザで `stock.db` に `BEGIN IMMEDIATE` を timeout 0 で張れるかで見る。張れなければ書き込み中。張れたらすぐ `ROLLBACK` する。root が `-shm` を作らないよう、タイマーは root でもこの確認だけ `stock` で開く。データベースのファイルが無いときは書き込み中とみなさない。開けないときは見送る。予約するときは stock-analyzer と MCP を enable してから `shutdown -r +1`。窓のあとに最初に始まる cron は `backup_db` で、窓の終わりから間をあけて置く。窓の中で予約すれば再起動は `backup_db` の前に終わる。
 
-`deploy/crontab`（`CRON_TZ=Asia/Tokyo`）の毎日の並びでは、この帯に開始するジョブは無い。直前と直後は次のとおり。
+窓の中に開始する cron のジョブは置かない。窓の前後のジョブとの関係は次のとおり（時刻は [バッチ一覧](../docs/JOBS.md)）。
 
-| 時刻 | ジョブ | この窓との関係 |
-|---|---|---|
-| 02:20 | `tdnet_pdf_ingest`（1 日 190 件） | DB に書く。04:25 にまだ動いていれば見送る |
-| 03:15 / 04:15 | `edinet_archive`（0–6 時の :15） | DB に書く。04:15 の回が残っていれば見送る |
-| 03:30 | `backup_data` | `data/edinet` の move は 50 分で打ち切る（04:20）。copy が伸びていればジョブとして見送る |
-| 05:00 | `backup_db` | 窓のあと。SQLite のスナップショットを取る |
-
-HTML 月次の投入は 10:30 と 16:30、日次バッチは 19:30、XBRL の定期取込は 12:32–23:02（30 分ごと）で、この帯には無い。移行計画の 03:40–04:50 は、03:30 の `backup_data` の途中で、04:15 の `edinet_archive` も含むので使わない。
+- `tdnet_pdf_ingest`・`edinet_archive` は DB に書く。窓に入ってもまだ動いていれば見送る
+- `backup_data` は `data/edinet` の move を 50 分で打ち切るので、窓の前に終わる時刻に置く。copy が伸びていればジョブとして見送る
+- `backup_db` は窓のあと。SQLite のスナップショットを取る
 
 確認:
 
@@ -257,18 +252,18 @@ MCP 自体が死んだときの退避路は Actions の **Debug VPS**。
 
 ## 共有ファイル（data/）と手で流すバッチ
 
-ジョブが書く共有ファイルは VPS の `data/`（接頭辞は `app/share_paths.py`）。書くのは VPS の cron だけ。R2 は使わない（KAB-66。方針 2026-10-20）。リポジトリに PDF / ZIP を置かない。cron の時刻と引数は [バッチ一覧](../docs/JOBS.md)、振る舞いは `docs/jobs/` の各ページ。
+ジョブが書く共有ファイルは VPS の `data/`（接頭辞は `app/share_paths.py`）。書くのは VPS の cron だけ。R2 は使わない（KAB-66）。リポジトリに PDF / ZIP を置かない。cron の時刻と引数は [バッチ一覧](../docs/JOBS.md)、振る舞いは `docs/jobs/` の各ページ。
 
 月次 PDF の初回バックフィルは Actions → **TDnet monthly backfill** → Run workflow、`days=30`。
 
-日足を全部取り直すとき（KAB-188）と、プランの期間より前の調整後株価を直すとき（KAB-193）は、19:30 の日次バッチと重ならない時間にユーザ `stock` で一度だけ流す。止めても再実行で続きから。
+日足を全部取り直すとき（KAB-188）と、プランの期間より前の調整後株価を直すとき（KAB-193）は、日次バッチ（`run_batch`。時刻は [バッチ一覧](../docs/JOBS.md)）と重ならない時間にユーザ `stock` で一度だけ流す。止めても再実行で続きから。
 
 ```bash
 deploy/cron-run.sh jobs/market/run_batch.py --refetch-prices
 deploy/cron-run.sh jobs/market/run_batch.py --readjust-prices
 ```
 
-`irbank_ingest`（TDnet が消す前の決算説明資料。KAB-330）は cron に入れず手で回す。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は 30 分ごと・毎晩の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
+`irbank_ingest`（TDnet が消す前の決算説明資料。KAB-330）は cron に入れず手で回す。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は cron の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
 
 ```bash
 python tools/briefing/irbank_ingest.py --code 7203 --dry-run
@@ -285,7 +280,7 @@ deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
 deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --until-code 70440
 ```
 
-`logmi_backfill`（ログミーファイナンスの説明会の書き起こしの過去分を `stock.db` の `transcripts` と `corpus.db` へ。原本は `data/logmi` に残す。KAB-846。[`docs/jobs/transcripts.md`](../docs/jobs/transcripts.md)）も cron に入れず手で回す。`.env` に `LOGMI_EMAIL` と `LOGMI_PASSWORD` が要る。タグごとに検索の 1 ページ目から 2020-01-01 まで遡り、台帳にある記事は取らない。請求は 2 秒間隔で、検索 1 ページ（30 件）に約 1 分かかる。止まったら同じコマンドで続きから進む（`--page` で読み始めるページを飛ばせる）。`corpus.db.lock` を持つので、流している間は毎時の `jobs/corpus/logmi.py` と `timely` などは飛ぶ。最後の行の `truncated=` が 1 以上ならログインが効いていない:
+`logmi_backfill`（ログミーファイナンスの説明会の書き起こしの過去分を `stock.db` の `transcripts` と `corpus.db` へ。原本は `data/logmi` に残す。KAB-846。[`docs/jobs/transcripts.md`](../docs/jobs/transcripts.md)）も cron に入れず手で回す。`.env` に `LOGMI_EMAIL` と `LOGMI_PASSWORD` が要る。タグごとに検索の 1 ページ目から 2020-01-01 まで遡り、台帳にある記事は取らない。請求は 2 秒間隔で、検索 1 ページ（30 件）に約 1 分かかる。止まったら同じコマンドで続きから進む（`--page` で読み始めるページを飛ばせる）。`corpus.db.lock` を持つので、流している間は cron の `jobs/corpus/logmi.py` と `timely` などは飛ぶ。最後の行の `truncated=` が 1 以上ならログインが効いていない:
 
 ```bash
 deploy/cron-run.sh tools/logmi/backfill.py --tag 決算説明会 --pages 1

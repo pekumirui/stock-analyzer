@@ -5,7 +5,7 @@ description: "短信 ZIP（source=tdnet）と短信 PDF（source=tdnet_pdf）の
 
 # formal-tdnet-pdf-retire
 
-1 つの開示について、毎時の `xbrl_parse`（短信 ZIP）と手で流す PDF 一括取込（`tools/tdnet_pdf/financials.py`）がどの順に割り込んでも、次の約束を守るかを TLC で確かめる。
+1 つの開示について、cron の `xbrl_parse`（短信 ZIP）と手で流す PDF 一括取込（`tools/tdnet_pdf/financials.py`）がどの順に割り込んでも、次の約束を守るかを TLC で確かめる。
 
 - 約束: 短信 ZIP が `parsed` の開示には PDF 由来の filing を残さない。ZIP が無い・読めない開示には PDF 由来の filing を残す
 - 破れたときの害: 同じ開示に XBRL と PDF の 2 本の filing が並び、ZIP で置き換えたはずの PDF の値が業績詳細などに残る。または、どちらも無くてその期の数字が消える
@@ -50,7 +50,7 @@ Finding の cfg が通るようになったら、その不具合が直った。�
 
 ## 既知の不具合（KAB-554 で発見）
 
-1. 古い `zip_set` で PDF を作り直す（KAB-557）: 一括取込が `zip_set` を読む → 毎時の `xbrl_parse` が ZIP を `parsed` にして PDF を消す → 一括取込が古い `zip_set` を信じて PDF を作り直す。実コードでも再現した。一括取込は全件で数時間かかり、毎時の cron と重なる
+1. 古い `zip_set` で PDF を作り直す（KAB-557）: 一括取込が `zip_set` を読む → cron の `xbrl_parse` が ZIP を `parsed` にして PDF を消す → 一括取込が古い `zip_set` を信じて PDF を作り直す。実コードでも再現した。一括取込は全件で数時間かかり、cron の回と重なる
 2. PDF を消す処理の例外を飲む（KAB-557）: ZIP が `parsed` になったあと `_retire_pdf_filing` が `database is locked` などで落ちると、次に手で一括取込を流すまで両方残る
 3. ZIP の読み直しが失敗すると何も残らない（KAB-558）: PDF を消したあと ZIP の読み直しが `failed` になっても、`xbrl_parse` に PDF を戻す経路が無い。次に手で一括取込を流すまで、その開示の数字が無い
 

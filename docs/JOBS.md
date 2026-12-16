@@ -1,9 +1,9 @@
 # ジョブ設計
 
-- 起動時刻は `deploy/crontab`、引数は各ジョブの `add_argument`、読み書きする表は `docs/dataflow/entries.json`（`python -m pytest tests --dataflow=write` が作る）から拾う
+- 起動時刻は `deploy/crontab` と `deploy/*.timer` の `OnCalendar`、引数は各ジョブの `add_argument`、読み書きする表は `docs/dataflow/entries.json`（`python -m pytest tests --dataflow=write` が作る）から拾う
 - 読み書きする表はテストが通った道だけなので下限。読み方は [DATA_FLOW.md](DATA_FLOW.md)
 - ジョブは `jobs/` のうち `__main__` を持つファイル。機能は `jobs/<機能>/` のフォルダ
-- 時刻は Asia/Tokyo。所要時間は載せない（cron からは分からない）
+- 時刻は Asia/Tokyo。所要時間は載せない（cron とタイマーからは分からない）
 
 ## 機能ごとのページ
 
@@ -108,6 +108,8 @@ gantt
   tanshin 毎時 02 分 続き 12/12 :13:02, 23:02
   logmi 平日 毎時 40 分 :15:40, 22:40
   jmtba :milestone, 16:25, 0m
+  section systemd
+  stock-kernel-reboot.timer :milestone, 04:35, 0m
 ```
 
 ## cron のジョブ
@@ -166,6 +168,14 @@ gantt
 | `ops/backup_data` | 共通・運用 | 毎日 03:30 |  |
 | `ops/backup_db` | 共通・運用 | 毎日 05:00 |  |
 | `ops/vps_packages_r2` | 共通・運用 | 毎日 06:40 |  |
+
+## systemd のタイマー
+
+`deploy/*.timer`。起こす先のユニットは [システム構成](overview/system.md)。
+
+| タイマー | 起こす先 | 起動 | 説明 |
+|---|---|---|---|
+| `stock-kernel-reboot.timer` | `stock-kernel-reboot.service` | 毎日 04:35 | Daily kernel reboot check |
 
 ## cron に無いジョブ
 
