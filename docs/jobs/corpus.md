@@ -23,10 +23,10 @@
 
 ## いつ入るか
 
-- 毎時（12〜23 時）の TDnet の連鎖の最後と、毎晩 0:30 に入れる（`deploy/crontab`）。決算の日のうちに `corpus_read` で読めるようにするため（KAB-788）。0:30 だけだと、昼に出た短信が翌日 0:30 まで読めない。`available_at` は開示の時刻なので、締切で切る決算予想では、バックテストで読めた材料が本番の事前予想で読めなかった
-- corpus.db に書くジョブは同時に 1 本だけ。SQLite は書き手が 1 つで、ほかは 30 秒待つと落ちる。入れ済みかの判定はジョブの初めに 1 度読むので、適時開示を入れる 2 本（毎時の `timely.py` と手で流す `timely_irbank.py`）が重なると同じ開示が 2 度入る
+- 30 分ごと（12:32〜23:02）の TDnet の連鎖の最後と、毎晩 0:30 に入れる（`deploy/crontab`）。決算の日のうちに `corpus_read` で読めるようにするため（KAB-788）。0:30 だけだと、昼に出た短信が翌日 0:30 まで読めない。`available_at` は開示の時刻なので、締切で切る決算予想では、バックテストで読めた材料が本番の事前予想で読めなかった
+- corpus.db に書くジョブは同時に 1 本だけ。SQLite は書き手が 1 つで、ほかは 30 秒待つと落ちる。入れ済みかの判定はジョブの初めに 1 度読むので、適時開示を入れる 2 本（定期の `timely.py` と手で流す `timely_irbank.py`）が重なると同じ開示が 2 度入る
   - `corpus.open_engine` が `corpus.db.lock` の排他ロックをプロセスの終わりまで持つ。取れなければ 10 分待ち、取れなければ `busy` と出して書かずに終わる（終了コード 0）。どのジョブも何度流しても同じ結果なので、次の回が拾う
-  - 手で長く流す `tools/corpus/timely_irbank.py` もロックを持つ。流している間、毎時の分は飛ぶ
+  - 手で長く流す `tools/corpus/timely_irbank.py` もロックを持つ。流している間、定期の分は飛ぶ
 
 ## available_at
 
@@ -40,14 +40,14 @@
 決算短信より前に出る買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正の開示を、決算予想が締切時刻までに読めるようにする（KAB-749・KAB-785・KAB-842）。選ぶのは `app/corpus/timely.py` の `notices`、書き込みは `ingest`。
 
 - `source` は `timely`。`tdnet` と分けるのは、`lake/tanshin_decisions` が `tdnet` の書類をすべて採点の候補にするのと、`documents`・前年比較が短信の期を前提にするため。`documents` の期の列は `NULL`
-- 対象は stock.db の `tdnet_disclosures`（KAB-840）の行。一覧を読むのは `jobs/xbrl/tdnet_list.py`（毎時と 0:30 の連鎖の先頭）と `tools/corpus/timely_irbank.py` だけで、`jobs/corpus/timely.py` は表を 1 度の SELECT で読む（`timely.notices`）。種類を足しても一覧を読み直さずに次の回が入れる
+- 対象は stock.db の `tdnet_disclosures`（KAB-840）の行。一覧を読むのは `jobs/xbrl/tdnet_list.py`（30 分ごとと 0:30 の連鎖の先頭）と `tools/corpus/timely_irbank.py` だけで、`jobs/corpus/timely.py` は表を 1 度の SELECT で読む（`timely.notices`）。種類を足しても一覧を読み直さずに次の回が入れる
 - `doc_id` は 14 桁の開示番号（`tdnet_disclosures.disclosure_no`）。本文をどこから作っても同じ番号になる。MCP の `corpus_read` も 14 桁で引く。`earnings_docs` の doc_id の列は corpus.db にある doc_id をそのまま出す（KAB-843）
   - KAB-842 より前は取った先の番号のまま入れていた（TDnet の PDF 名 `1401…`・ZIP 名 `0912…` の 18 桁が 2026-12-15 に 1,500 件）。`tools/corpus/timely_doc_ids.py --apply` が 1 回だけ 14 桁に書き換える。18 桁の行が残っていると `timely.ingested` が止める（同じ開示を 14 桁でもう 1 度足さないため）
 - 本文は次の順に探し、最初にあったもので作る（`timely.HELD`）。どれも stock.db か `data/timely` にあるので、作り直すときにネットワークを使わない
   1. TDnet の ZIP の `summary`（`xbrl_filings.disclosure_no` で結ぶ。`summary` だけの ZIP に限る。`extractor` は `timely-zip-1`）。`prose(whole_tables=True)` で文字にし、表の行はセルをタブでつなぐ。修正前後の数字の表を残すため
   2. `tdnet_pdf_documents` の HTML（`timely-html-1`）。変換した HTML のページの行をそのまま並べる（`html_text`）。文字化けしたページは落とす
   3. `data/timely/<4桁>/<14桁>.pdf`（`timely-pdf-1`）。文字は説明資料の索引と同じ `briefing_index.extract_pages` で取る
-  4. どれも無いときだけ PDF を取る。毎時と 0:30 のジョブは TDnet（`tdnet_disclosures.pdf_name`）から直近の引数の日数の分だけ、`timely_irbank.py` は IRBANK の API から。取れないものは `missing` に数え、次の回にまた探す
+  4. どれも無いときだけ PDF を取る。30 分ごとと 0:30 のジョブは TDnet（`tdnet_disclosures.pdf_name`）から直近の引数の日数の分だけ、`timely_irbank.py` は IRBANK の API から。取れないものは `missing` に数え、次の回にまた探す
 - 章は `body` だけ。本文の頭に題名（`tdnet_disclosures.title`）を置く。検索の抜粋に題名が出ないため。画像だけの PDF は題名だけの章になる
 - 対象は題名で決める。種類と語の一覧は `KINDS`（`m_and_a`・`borrowing`・`extraordinary`・`asset_sale`・`order`）。`doc_type` に当たった種類を `+` でつないで入れる
   - 2026-11-08〜12-08 の TDnet の一覧 8,035 件で語を数えて決めた。当たったのは 439 件（1 日 15 件ほど）
@@ -58,7 +58,7 @@
 - 業績予想・配当予想の修正（`forecast_revision`・`dividend_revision`）は、題名に「修正」か「Revision」があり、「業績予想」か「配当予想」「分配金」を含むもの。`REVISIONS`
   - 題名に加えて J-Quants の `statements.type_of_document`（`EarnForecastRevision`・`DividendForecastRevision` と REIT のもの）と `xbrl_filings.doc_type` でも選ぶ。修正の開示の約 12%（1,661 件）は題名に「修正」が無い（「配当予想に関するお知らせ」など）
   - 修正の開示の原文は、2026-08-09 までは PDF だけ（`tdnet_pdf_documents` の HTML。2021〜2025 年は J-Quants の修正の開示がすべてそろう）。2026-08-10 からは TDnet の ZIP が入り、本文は `summary` だけ（`qualitative` が無いので短信の corpus に入らない）
-- 毎時（その日の分）と毎晩 0:30（直近 7 日）に `jobs/corpus/timely.py` が入れる。引数は TDnet から PDF を取る日数。TDnet は約 30 日しか残さない
+- 30 分ごと（その日の分）と毎晩 0:30（直近 7 日）に `jobs/corpus/timely.py` が入れる。引数は TDnet から PDF を取る日数。TDnet は約 30 日しか残さない
 - それより前は `tools/corpus/timely_irbank.py --since <日>` を手で流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IRBANK の API（https://docs.irbank.net）の銘柄ごとの開示一覧と PDF を、鍵 `IRBANK_API_KEY` で読む。一覧の TDnet の行はすべて `tdnet_disclosures` に `origin=irbank` で入れてから、その銘柄の表の開示を上の順で入れる
   - IRBANK の規約（2026-11-30 施行）は、API（IRBANK Connect）を除く自動取得を禁じている。irbank.net の一覧のページと、認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用。IP ごとに 1 日 200 件）は、プログラムから読まない
   - 1 日の上限は一覧と PDF を合わせて Free 200・Standard 1,000・Pro 4,000 回（JST 0 時に戻る）、ほかに 1 分 60 回。使い切ったら `stopped=daily_limit` で止まり、翌日 `--from` で続ける。`--until-code` はその銘柄の手前で止める（2 周目で前半の銘柄だけ流すため）

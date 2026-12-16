@@ -37,7 +37,7 @@ SHELL=/bin/bash
 10 22 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/tdnet_briefing_r2.py 7
 
 # 会社の IR ページ・eir-parts の決算説明資料を全社見る回（KAB-438。週 1 回。短信から日がたって載る質疑応答などの拾い直し。
-# 資料ありの短信なのに索引に無く設定にも無い会社を missing に出す）。毎日の分は下の XBRL の毎時の行
+# 資料ありの短信なのに索引に無く設定にも無い会社を missing に出す）。毎日の分は下の XBRL の 30 分ごとの行
 25 22 * * 0 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/homepage_briefing.py --years 5 --ledger /var/log/app/homepage_briefing_ledger.json
 # 会社が IR ページに置く Excel（Dataset・ファクトブックなど）。30 分ごとは短信から 7 日の銘柄だけ（12:32〜23:02 の列）、日曜は全銘柄で取ったことのある URL も 6 日ぶりに取り直す。原本は data/company_excel/、版は company_excel_versions。銘柄は config/market/company_excel.json
 40 22 * * 0 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/company_excel.py
@@ -91,8 +91,8 @@ SHELL=/bin/bash
 # 有報・半期報の XBRL → xbrl_financials（KAB-73）。新しい書類から 1 回 300 件（約 14 分）。過去分は毎時少しずつ
 50 8-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_xbrl.py --limit 300
 # 短信の添付資料と有報の章 → data/corpus/corpus.db（KAB-714。docs/jobs/corpus.md）。その日の tdnet_xbrl_r2 と最後の edinet_xbrl（23:50）のあと。stock.db は読むだけ
-# 先頭で TDnet の直近 7 日の開示一覧を tdnet_disclosures に入れ直す（KAB-840。毎時の取りこぼしを拾う。stock.db に書くのはこれだけ）
-# 適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正。KAB-749・KAB-785・KAB-842）は tdnet_disclosures の開示を、ZIP の summary・tdnet_pdf_documents の HTML・data/timely の PDF から入れ、無ければ直近 7 日の分だけ TDnet から PDF を取る。毎時の TDnet の連鎖の最後にも、その日の適時開示と短信を入れる（KAB-788）。corpus.db に書くジョブは corpus.open_engine の排他ロックで 1 本ずつ走り、10 分待って取れなければ書かずに終わる（次の回が拾う）
+# 先頭で TDnet の直近 7 日の開示一覧を tdnet_disclosures に入れ直す（KAB-840。日中の取りこぼしを拾う。stock.db に書くのはこれだけ）
+# 適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正。KAB-749・KAB-785・KAB-842）は tdnet_disclosures の開示を、ZIP の summary・tdnet_pdf_documents の HTML・data/timely の PDF から入れ、無ければ直近 7 日の分だけ TDnet から PDF を取る。日中の 30 分ごとの TDnet の連鎖の最後にも、その日の適時開示と短信を入れる（KAB-788）。corpus.db に書くジョブは corpus.open_engine の排他ロックで 1 本ずつ走り、10 分待って取れなければ書かずに終わる（次の回が拾う）
 30 0 * * * cd /home/stock/stock-analyzer && { deploy/cron-run.sh jobs/xbrl/tdnet_list.py 7; deploy/cron-run.sh jobs/corpus/timely.py 7; deploy/cron-run.sh jobs/corpus/tanshin.py --limit 0; deploy/cron-run.sh jobs/corpus/edinet.py --limit 0; deploy/cron-run.sh jobs/market/briefing_index.py --limit 0; }
 # 大量保有報告書 → large_holding_reports / large_holdings（KAB-74）。新しい書類から 1 回 1000 件（約 17 分）。:40 / :50 に重ねない
 5 9-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_large_holdings.py --limit 1000
