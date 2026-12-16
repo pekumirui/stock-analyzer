@@ -339,7 +339,7 @@ class StockTranscript(Shape):
     sections: list[TranscriptSection]
 
 
-@router.get("/stock/transcripts/{doc_id}", response_model=StockTranscript)
+@router.get("/stock/transcripts/{doc_id}", response_model=StockTranscript, response_model_exclude_unset=True)
 def stock_transcript(doc_id: str, as_of: str | None = None, db: Session = Depends(get_session)):
     cut = _parse_as_of(as_of)
     source, _, source_id = doc_id.partition("-")
@@ -349,7 +349,7 @@ def stock_transcript(doc_id: str, as_of: str | None = None, db: Session = Depend
     try:
         engine = corpus.read_engine()
     except FileNotFoundError as exc:
-        raise ApiError(503, "UNAVAILABLE", "corpus.db が読めません。") from exc
+        raise ApiError(404, "NOT_FOUND", "corpus.db が無いので本文を読めません。") from exc
     entries = corpus.document(doc_id, as_of=cut.replace(tzinfo=JST) if cut else None, engine=engine)
     tags = _tags(db, source, [source_id]).get(source_id, [])
     return {

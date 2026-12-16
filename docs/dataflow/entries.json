@@ -2,6 +2,7 @@
  "jobs": [
   "jobs/corpus/documents.py",
   "jobs/corpus/edinet.py",
+  "jobs/corpus/logmi.py",
   "jobs/corpus/tanshin.py",
   "jobs/corpus/tanshin_pdf.py",
   "jobs/corpus/timely.py",
@@ -75,6 +76,17 @@
     "edinet_archives": "R",
     "edinet_documents": "R",
     "xbrl_filings": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/corpus/logmi.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "stocks": "R",
+    "transcript_tags": "W",
+    "transcripts": "W"
    },
    "calls": []
   },
@@ -885,6 +897,16 @@
    "calls": []
   },
   {
+   "name": "GET /api/stock/transcripts/{doc_id}",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "transcript_tags": "R",
+    "transcripts": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stock/{code}/customers",
    "kind": "api",
    "domain": "xbrl",
@@ -973,6 +995,8 @@
     "stocks": "R",
     "tdnet_disclosures": "R",
     "tdnet_pdf_documents": "R",
+    "transcript_tags": "R",
+    "transcripts": "R",
     "xbrl_documents": "R",
     "xbrl_filings": "R"
    },

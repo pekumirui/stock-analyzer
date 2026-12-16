@@ -359,6 +359,35 @@ stateDiagram-v2
 | `parsed` | `failed` | `--reparse` で読み直して読めなかったとき | `app/edinet/large_holdings.py` `pending_documents`<br>`app/edinet/large_holdings.py` `store_failed` |
 | `failed` | `parsed` | `--retry-failed` か `--reparse` で読めたとき | `app/edinet/large_holdings.py` `pending_documents`<br>`app/edinet/large_holdings.py` `ingest_document` |
 
+## transcripts.status
+
+説明会の書き起こし 1 本を取り込めたかを表す（KAB-846）。`ok` と `no_code` は取込が取り直さない。`truncated` は毎回取り直す。原本からの作り直し（`tools/logmi/backfill.py --from-raw`）は、その時の `stocks` で決め直す。同じ値への上書きは矢印にしない。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> ok: 全文を取れ code が stocks にある
+  [*] --> truncated: 会員の壁で本文が切れた
+  [*] --> no_code: 証券コードが無いか stocks に無い
+  truncated --> ok: 取り直して全文を取れた
+  truncated --> no_code: 取り直したら code が stocks に無い
+  ok --> no_code: 原本から作り直したとき stocks に無い
+  no_code --> ok: 原本から作り直したとき stocks にある
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `ok` | 記事に会員の壁（`LockForm_container`）が無く、提供元の証券コードが `stocks` にある。corpus.db に入れる | `app/transcripts/__init__.py` `status_of`<br>`app/transcripts/__init__.py` `store` |
+| `[*]` | `truncated` | ログインしても本文が会員の壁で切れた。corpus.db に入れない | `app/transcripts/__init__.py` `status_of` |
+| `[*]` | `no_code` | 証券コードが無いか `stocks` に無い。台帳と原本だけ | `app/transcripts/__init__.py` `status_of` |
+| `truncated` | `ok` | 次の回の `retry_truncated` で取り直し、全文を取れたとき | `app/transcripts/logmi.py` `Run.retry_truncated`<br>`app/transcripts/__init__.py` `status_of` |
+| `truncated` | `no_code` | 次の回の `retry_truncated` で取り直したとき、その銘柄が `stocks` に無い | `app/transcripts/logmi.py` `Run.retry_truncated`<br>`app/transcripts/__init__.py` `status_of` |
+| `ok` | `no_code` | `--from-raw` で作り直したとき、その銘柄が `stocks` に無い。corpus.db の行は消さない | `app/transcripts/__init__.py` `rebuild` |
+| `no_code` | `ok` | `--from-raw` で作り直したとき、その銘柄が `stocks` にある | `app/transcripts/__init__.py` `rebuild` |
+
 ## 状態遷移図に含めない列
 
 以下の列は、取り込みのたびに計算し直す値で、前回の状態から遷移する列ではない。

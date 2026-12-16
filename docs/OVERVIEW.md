@@ -13,6 +13,7 @@
 | EDINET API v2 | 提出者コード、有報・半期報・四半期報の財務3表とセグメント・大株主、大量保有報告書、公開買付け、自己株券買付状況報告書 | `jobs/edinet/` |
 | 会社の IR ページ・eir-parts | 月次 KPI の HTML・Excel・JSON、決算説明資料 PDF | `jobs/monthly/ir_monthly_*.py`, `jobs/market/homepage_briefing.py` |
 | IR BANK（HTTP） | TDnet の掲載期間を過ぎた過去の決算説明資料 PDF（手動バックフィル） | `tools/briefing/irbank_ingest.py` |
+| ログミーファイナンス（`LOGMI_EMAIL`・`LOGMI_PASSWORD`） | 決算説明会・個人投資家向け説明会の書き起こし（会員でログイン。過去分は手動） | `jobs/corpus/logmi.py`, `tools/logmi/backfill.py` |
 | IRBANK API（`IRBANK_API_KEY`） | TDnet の掲載期間を過ぎた過去の決算短信 PDF・適時開示の一覧と PDF（手動バックフィル。短信 PDF の取り直しだけ KAB-572 の間 cron） | `jobs/xbrl/tdnet_pdf_ingest.py`, `tools/corpus/timely_irbank.py` |
 | Gemini Decisions API | 決算短信の添付資料の採点（見通し・価格転嫁・コストの重さ）。`stock.db` でなく `data/lake/` に置き、画面に出さない（[レイク](jobs/lake.md)） | `jobs/lake/tanshin_decisions.py` |
 | e-Stat・経済産業省 | 生産動態統計、石油統計、貿易統計 | `jobs/supply/material_stats.py` |
@@ -21,7 +22,7 @@
 | 日本工作機械工業会 | 工作機械受注の速報と確報（内需の業種別、外需の国と地域別、販売額、受注残高。号ごとに持つ） | `jobs/jmtba.py` |
 | 会社の IR ページ（Excel） | 会社が決算ごとに出す Dataset・ファクトブック（業種別の取扱高・顧客数・単価、コスト内訳の実額など）。原本を版ごとに残し、MCP がセル番地つきの表で返す。銘柄は `config/market/company_excel.json` | `jobs/market/company_excel.py` |
 
-開示の文章（短信の添付資料、有報の章、適時開示）は `stock.db` とは別の `data/corpus/corpus.db` に章ごとに置き、採点と全文検索の入力にする（[コーパス](jobs/corpus.md)）。決算説明資料 PDF のページ目次・全文検索の索引は `data/corpus/briefings.db` に置き、画面の串刺し検索・目次表示と MCP・分析ツールから読む（`jobs/market/briefing_index.py`）。
+開示の文章（短信の添付資料、有報の章、適時開示、説明会の書き起こし）は `stock.db` とは別の `data/corpus/corpus.db` に章ごとに置き、採点と全文検索の入力にする（[コーパス](jobs/corpus.md)）。決算説明資料 PDF のページ目次・全文検索の索引は `data/corpus/briefings.db` に置き、画面の串刺し検索・目次表示と MCP・分析ツールから読む（`jobs/market/briefing_index.py`）。
 
 ## J-Quants V2 の取込方針
 

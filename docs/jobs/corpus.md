@@ -1,6 +1,6 @@
 # 取込と保存の規則: 開示の文章のコーパス
 
-手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`・`corpus/tanshin_pdf`・`corpus/edinet`・`corpus/timely`。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
+手順と引数は [ジョブ設計: 共通・運用](gen/common.md) の `corpus/tanshin`・`corpus/tanshin_pdf`・`corpus/edinet`・`corpus/timely`。説明会の書き起こし（`source=logmi`）の規則は [説明会の書き起こし](transcripts.md)。書き込み・読み出し・検索は `app/corpus/__init__.py`、短信は `app/corpus/tanshin.py`、有報は `app/corpus/edinet.py`。ここにはコードから読めない理由だけを書く（KAB-714）。
 
 ## なぜ stock.db と別のファイルか
 

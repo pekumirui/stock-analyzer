@@ -285,6 +285,14 @@ deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
 deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --until-code 70440
 ```
 
+`logmi_backfill`（ログミーファイナンスの説明会の書き起こしの過去分を `stock.db` の `transcripts` と `corpus.db` へ。原本は `data/logmi` に残す。KAB-846。[`docs/jobs/transcripts.md`](../docs/jobs/transcripts.md)）も cron に入れず手で回す。`.env` に `LOGMI_EMAIL` と `LOGMI_PASSWORD` が要る。タグごとに検索の 1 ページ目から 2020-01-01 まで遡り、台帳にある記事は取らない。請求は 2 秒間隔で、検索 1 ページ（30 件）に約 1 分かかる。止まったら同じコマンドで続きから進む（`--page` で読み始めるページを飛ばせる）。`corpus.db.lock` を持つので、流している間は毎時の `jobs/corpus/logmi.py` と `timely` などは飛ぶ。最後の行の `truncated=` が 1 以上ならログインが効いていない:
+
+```bash
+deploy/cron-run.sh tools/logmi/backfill.py --tag 決算説明会 --pages 1
+deploy/cron-run.sh tools/logmi/backfill.py
+python tools/logmi/backfill.py --from-raw
+```
+
 会社の IR ページの説明資料（KAB-413）を 1 社だけ試すとき、初回の一括（KAB-429。空きが足りず `stopped=disk_low` で止まったら、空きを作ってから同じコマンドで続きから。`BACKUP_OFFSITE_MOVE=1` なら翌日の `briefing_offsite` が空ける）:
 
 ```bash

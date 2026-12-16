@@ -195,6 +195,26 @@
 | `revisions` | [StatsRevisionRow](#statsrevisionrow) の配列 |  |  |
 | `recent` | [StatsPoint](#statspoint) の配列 |  |  |
 
+### GET /api/stock/transcripts/{doc_id}
+
+応答: [StockTranscript](#stocktranscript)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `doc_id` | string |  |  |
+| `source` | `logmi` |  |  |
+| `code` | string |  |  |
+| `company_name` | string | ○ |  |
+| `title` | string |  |  |
+| `subtitle` | string | ○ |  |
+| `label` | string |  |  |
+| `published_at` | string |  |  |
+| `held_on` | string | ○ |  |
+| `url` | string |  |  |
+| `attribution` | string |  |  |
+| `tags` | string の配列 |  |  |
+| `sections` | [TranscriptSection](#transcriptsection) の配列 |  |  |
+
 ### GET /api/stock/{code}/customers
 
 応答: [StockCustomers](#stockcustomers)
@@ -1983,12 +2003,12 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `key` | string |  |  |
-| `source` | `tdnet` / `edinet` / `monthly` |  |  |
+| `source` | `tdnet` / `edinet` / `monthly` / `logmi` |  |  |
 | `disclosure_no` | string | ○ |  |
 | `doc_id` | string | ○ |  |
 | `submitted_at` | string |  |  |
 | `title` | string | ○ |  |
-| `category` | `earnings` / `revision` / `briefing` / `monthly` / `edinet` / `timely` / `other` |  |  |
+| `category` | `earnings` / `revision` / `briefing` / `monthly` / `edinet` / `timely` / `transcript` / `other` |  |  |
 | `label` | string |  |  |
 | `is_amendment` | boolean |  |  |
 | `attribution` | string | ○ |  |
@@ -2361,6 +2381,24 @@
 | `periods` | [StockSegmentPeriod](#stocksegmentperiod) の配列 |  |  |
 | `segments` | [StockSegment](#stocksegment) の配列 |  |  |
 
+### StockTranscript
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `doc_id` | string |  |  |
+| `source` | `logmi` |  |  |
+| `code` | string |  |  |
+| `company_name` | string | ○ |  |
+| `title` | string |  |  |
+| `subtitle` | string | ○ |  |
+| `label` | string |  |  |
+| `published_at` | string |  |  |
+| `held_on` | string | ○ |  |
+| `url` | string |  |  |
+| `attribution` | string |  |  |
+| `tags` | string の配列 |  |  |
+| `sections` | [TranscriptSection](#transcriptsection) の配列 |  |  |
+
 ### StockTreasury
 
 | キー | 型 | null | 省略 |
@@ -2481,3 +2519,10 @@
 | `name` | string |  |  |
 | `value` | number |  |  |
 | `share` | number |  |  |
+
+### TranscriptSection
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `name` | string |  |  |
+| `text` | string |  |  |
