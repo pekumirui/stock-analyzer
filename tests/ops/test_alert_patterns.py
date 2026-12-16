@@ -887,7 +887,7 @@ _TDNET_XBRL_JOBS = (
 )
 
 
-def _tdnet_xbrl_cron_line() -> str:
+def _tdnet_xbrl_cron_lines() -> list[str]:
     crontab = (ROOT / "deploy" / "crontab").read_text(encoding="utf-8")
     lines = [
         raw.strip()
@@ -896,15 +896,20 @@ def _tdnet_xbrl_cron_line() -> str:
         and not raw.strip().startswith("#")
         and "jobs/xbrl/tdnet_xbrl_r2.py" in raw
     ]
-    if len(lines) != 1:
-        _fail(f"expected 1 TDnet XBRL cron line, got {len(lines)}: {lines!r}")
-    return lines[0]
+    if len(lines) != 2:
+        _fail(f"expected 2 TDnet XBRL cron lines, got {len(lines)}: {lines!r}")
+    return lines
 
 
 def test_crontab_chains_tdnet_xbrl() -> None:
-    line = _tdnet_xbrl_cron_line()
-    if not line.startswith("0 12-23 * * * "):
-        _fail(f"TDnet XBRL cron must be hourly :00 at 12-23: {line!r}")
+    lines = _tdnet_xbrl_cron_lines()
+    schedules = [" ".join(line.split(None, 5)[:5]) for line in lines]
+    if schedules != ["32 12-22 * * *", "2 13-23 * * *"]:
+        _fail(f"TDnet XBRL cron must be every 30m 12:32-23:02: {schedules!r}")
+    cmds = [line.split(None, 5)[5] for line in lines]
+    if cmds[0] != cmds[1]:
+        _fail(f"TDnet XBRL cron chains must match: {cmds!r}")
+    line = lines[0]
     if "deploy/cron-run.sh jobs/xbrl/tdnet_xbrl_r2.py 2" not in line:
         _fail(f"fetch must stay cron-run.sh days=2: {line!r}")
     if "deploy/cron-run.sh jobs/xbrl/xbrl_parse.py" not in line:
@@ -959,7 +964,7 @@ def test_cron_xbrl_chain_continues_after_fetch_fail(tmp_path: Path) -> None:
     env["CRON_APP_DIR"] = str(app)
     env["CRON_LOG_DIR"] = str(logs)
     env["CHAIN_ORDER"] = str(order)
-    line = _tdnet_xbrl_cron_line()
+    line = _tdnet_xbrl_cron_lines()[0]
     fields = line.split(None, 5)
     if len(fields) != 6:
         _fail(f"crontab command missing: {line!r}")

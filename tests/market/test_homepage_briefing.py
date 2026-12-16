@@ -860,13 +860,16 @@ def test_crontab_runs_homepage_briefing_after_tanshin_and_weekly() -> None:
     ledger = "--ledger /var/log/app/homepage_briefing_ledger.json"
     hourly = [line for line in lines if "--pending" in line]
     weekly = [line for line in lines if "--pending" not in line]
-    assert len(hourly) == 1 and len(weekly) == 1
-    assert hourly[0].startswith("0 12-23 * * * ")
-    chain = hourly[0]
+    assert len(hourly) == 2 and len(weekly) == 1
+    assert [line.split(None, 5)[:5] for line in hourly] == [
+        ["32", "12-22", "*", "*", "*"],
+        ["2", "13-23", "*", "*", "*"],
+    ]
     order = ["xbrl_statements.py", "tanshin_covers.py --days 1", "tdnet_briefing_r2.py 1",
              f"homepage_briefing.py --years 5 --pending 7 {ledger}"]
-    assert all(step in chain for step in order)
-    assert [chain.index(step) for step in order] == sorted(chain.index(step) for step in order)
+    for chain in hourly:
+        assert all(step in chain for step in order)
+        assert [chain.index(step) for step in order] == sorted(chain.index(step) for step in order)
     assert weekly[0].split()[4] != "*"
     assert f"deploy/cron-run.sh jobs/market/homepage_briefing.py --years 5 {ledger}" in weekly[0]
     jobs_doc = (ROOT / "docs" / "JOBS.md").read_text(encoding="utf-8")

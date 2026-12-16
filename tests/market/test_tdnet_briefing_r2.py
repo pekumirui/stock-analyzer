@@ -129,7 +129,7 @@ def test_crontab_retries_missed_days() -> None:
         if match:
             days.append(int(match.group(1)))
     assert days, "deploy/crontab has no tdnet_briefing_r2.py days"
-    assert sorted(days) == [1, max(days)]
+    assert sorted(days) == [1, 1, max(days)]
     assert max(days) >= 4
     jobs_doc = (ROOT / "docs" / "JOBS.md").read_text(encoding="utf-8")
     rows = [line for line in jobs_doc.splitlines() if line.startswith("| `market/tdnet_briefing_r2` |")]

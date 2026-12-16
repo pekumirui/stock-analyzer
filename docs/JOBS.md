@@ -32,11 +32,16 @@ gantt
   pts_snapshot 火〜土曜 :milestone, 00:00, 0m
   briefing_index 続き 5/5 :milestone, 00:30, 0m
   briefing_offsite :milestone, 01:40, 0m
-  tanshin_covers 毎時 00 分 続き 6/12 :12:00, 23:00
-  company_excel 毎時 00 分 続き 7/12 :12:00, 23:00
-  tdnet_briefing_r2 毎時 00 分 続き 8/12 :12:00, 23:00
-  homepage_briefing 毎時 00 分 続き 9/12 :12:00, 23:00
-  briefing_index 毎時 00 分 続き 10/12 :12:00, 23:00
+  tanshin_covers 毎時 32 分 続き 6/12 :12:32, 22:32
+  company_excel 毎時 32 分 続き 7/12 :12:32, 22:32
+  tdnet_briefing_r2 毎時 32 分 続き 8/12 :12:32, 22:32
+  homepage_briefing 毎時 32 分 続き 9/12 :12:32, 22:32
+  briefing_index 毎時 32 分 続き 10/12 :12:32, 22:32
+  tanshin_covers 毎時 02 分 続き 6/12 :13:02, 23:02
+  company_excel 毎時 02 分 続き 7/12 :13:02, 23:02
+  tdnet_briefing_r2 毎時 02 分 続き 8/12 :13:02, 23:02
+  homepage_briefing 毎時 02 分 続き 9/12 :13:02, 23:02
+  briefing_index 毎時 02 分 続き 10/12 :13:02, 23:02
   pts_snapshot 平日 :milestone, 15:30, 0m
   pts_snapshot 平日 毎時 00・30 分 :16:00, 23:30
   run_batch :milestone, 19:30, 0m
@@ -66,11 +71,16 @@ gantt
   section XBRL・決算書類
   tdnet_list 続き 1/5 :milestone, 00:30, 0m
   tdnet_pdf_ingest :milestone, 02:20, 0m
-  tdnet_list 毎時 00 分 続き 1/12 :12:00, 23:00
-  tdnet_xbrl_r2 毎時 00 分 続き 2/12 :12:00, 23:00
-  xbrl_parse 毎時 00 分 続き 3/12 :12:00, 23:00
-  xbrl_normalize 毎時 00 分 続き 4/12 :12:00, 23:00
-  xbrl_statements 毎時 00 分 続き 5/12 :12:00, 23:00
+  tdnet_list 毎時 32 分 続き 1/12 :12:32, 22:32
+  tdnet_xbrl_r2 毎時 32 分 続き 2/12 :12:32, 22:32
+  xbrl_parse 毎時 32 分 続き 3/12 :12:32, 22:32
+  xbrl_normalize 毎時 32 分 続き 4/12 :12:32, 22:32
+  xbrl_statements 毎時 32 分 続き 5/12 :12:32, 22:32
+  tdnet_list 毎時 02 分 続き 1/12 :13:02, 23:02
+  tdnet_xbrl_r2 毎時 02 分 続き 2/12 :13:02, 23:02
+  xbrl_parse 毎時 02 分 続き 3/12 :13:02, 23:02
+  xbrl_normalize 毎時 02 分 続き 4/12 :13:02, 23:02
+  xbrl_statements 毎時 02 分 続き 5/12 :13:02, 23:02
   section EDINET・大量保有
   edinet_archive 毎時 15 分 :00:15, 06:15
   edinet_codes :milestone, 07:30, 0m
@@ -92,8 +102,10 @@ gantt
   vps_packages_r2 :milestone, 06:40, 0m
   fx_rates :milestone, 08:00, 0m
   fred :milestone, 08:10, 0m
-  timely 毎時 00 分 続き 11/12 :12:00, 23:00
-  tanshin 毎時 00 分 続き 12/12 :12:00, 23:00
+  timely 毎時 32 分 続き 11/12 :12:32, 22:32
+  tanshin 毎時 32 分 続き 12/12 :12:32, 22:32
+  timely 毎時 02 分 続き 11/12 :13:02, 23:02
+  tanshin 毎時 02 分 続き 12/12 :13:02, 23:02
   jmtba :milestone, 16:25, 0m
 ```
 
@@ -103,18 +115,18 @@ gantt
 
 | ジョブ | 機能 | 起動 | 引数 |
 |---|---|---|---|
-| `market/briefing_index` | 株価・決算 | 毎日 00:30<br>毎日 12〜23 時の毎時 00 分 | `--limit 0` |
+| `market/briefing_index` | 株価・決算 | 毎日 00:30<br>毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--limit 0` |
 | `market/briefing_offsite` | 株価・決算 | 毎日 01:40 |  |
 | `market/company_excel` | 株価・決算 | 日曜 22:40 |  |
-| `market/company_excel` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `--pending 7` |
+| `market/company_excel` | 株価・決算 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--pending 7` |
 | `market/homepage_briefing` | 株価・決算 | 日曜 22:25 | `--years 5 --ledger /var/log/app/homepage_briefing_ledger.json` |
-| `market/homepage_briefing` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json` |
+| `market/homepage_briefing` | 株価・決算 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--years 5 --pending 7 --ledger /var/log/app/homepage_briefing_ledger.json` |
 | `market/intraday_1m` | 株価・決算 | 平日 20:30 |  |
 | `market/pts_snapshot` | 株価・決算 | 火〜土曜 00:00<br>平日 15:30<br>平日 16〜23 時の毎時 00・30 分 |  |
 | `market/run_batch` | 株価・決算 | 毎日 19:30 |  |
-| `market/tanshin_covers` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `--days 1` |
+| `market/tanshin_covers` | 株価・決算 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--days 1` |
 | `market/tanshin_covers` | 株価・決算 | 毎日 23:35 | `--days 3` |
-| `market/tdnet_briefing_r2` | 株価・決算 | 毎日 12〜23 時の毎時 00 分 | `1` |
+| `market/tdnet_briefing_r2` | 株価・決算 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |
 | `market/tdnet_briefing_r2` | 株価・決算 | 毎日 22:10 | `7` |
 | `monthly/ir_monthly_html_ingest` | 月次 | 毎日 10:30<br>毎日 16:30 | `--ledger /var/log/app/html_ingest_ledger.json` |
 | `monthly/ir_monthly_html_r2` | 月次 | 毎日 10:20<br>毎日 16:20 |  |
@@ -125,13 +137,13 @@ gantt
 | `monthly/tdnet_monthly_pdf_ingest` | 月次 | 毎日 18:30<br>毎日 21:30 | `--ledger /var/log/app/pdf_ingest_ledger.json` |
 | `monthly/tdnet_monthly_pdf_sidecar` | 月次 | 毎日 18:20<br>毎日 21:20 |  |
 | `monthly/tdnet_monthly_r2` | 月次 | 毎日 18:00<br>毎日 21:00 | `7` |
-| `xbrl/tdnet_list` | XBRL・決算書類 | 毎日 12〜23 時の毎時 00 分 | `1` |
+| `xbrl/tdnet_list` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |
 | `xbrl/tdnet_list` | XBRL・決算書類 | 毎日 00:30 | `7` |
 | `xbrl/tdnet_pdf_ingest` | XBRL・決算書類 | 毎日 02:20 | `--redo config/xbrl/tdnet_pdf_redo.txt --limit 190` |
-| `xbrl/tdnet_xbrl_r2` | XBRL・決算書類 | 毎日 12〜23 時の毎時 00 分 | `2` |
-| `xbrl/xbrl_normalize` | XBRL・決算書類 | 毎日 12〜23 時の毎時 00 分 |  |
-| `xbrl/xbrl_parse` | XBRL・決算書類 | 毎日 12〜23 時の毎時 00 分 |  |
-| `xbrl/xbrl_statements` | XBRL・決算書類 | 毎日 12〜23 時の毎時 00 分 |  |
+| `xbrl/tdnet_xbrl_r2` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `2` |
+| `xbrl/xbrl_normalize` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 |  |
+| `xbrl/xbrl_parse` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 |  |
+| `xbrl/xbrl_statements` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 |  |
 | `edinet/edinet_archive` | EDINET・大量保有 | 毎日 0〜6 時の毎時 15 分 | `--limit 1000` |
 | `edinet/edinet_buybacks` | EDINET・大量保有 | 毎日 9〜23 時の毎時 25 分 | `--limit 500` |
 | `edinet/edinet_codes` | EDINET・大量保有 | 毎日 07:30 |  |
@@ -143,8 +155,8 @@ gantt
 | `supply/material_stats` | サプライ | 毎日 07:15 | `--source meti --only seidou --ledger /var/log/app/material_stats_ledger.json` |
 | `supply/material_stats` | サプライ | 毎日 07:45 | `--source meti --only sekiyu --ledger /var/log/app/material_stats_ledger.json` |
 | `corpus/edinet` | 共通・運用 | 毎日 00:30 | `--limit 0` |
-| `corpus/tanshin` | 共通・運用 | 毎日 00:30<br>毎日 12〜23 時の毎時 00 分 | `--limit 0` |
-| `corpus/timely` | 共通・運用 | 毎日 12〜23 時の毎時 00 分 | `1` |
+| `corpus/tanshin` | 共通・運用 | 毎日 00:30<br>毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--limit 0` |
+| `corpus/timely` | 共通・運用 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |
 | `corpus/timely` | 共通・運用 | 毎日 00:30 | `7` |
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
