@@ -104,6 +104,16 @@ erDiagram
   topix {
     Date date PK
   }
+  transcript_tags {
+    Enum source PK
+    String source_id PK
+    String tag PK
+  }
+  transcripts {
+    Enum source PK
+    String source_id PK
+    String code FK
+  }
   daily_prices |o..o{ earnings_events : "code, base_date"
   daily_prices |o..o{ earnings_events : "code, end_date"
   daily_prices ||..o{ indicators : "code, date"
@@ -114,6 +124,7 @@ erDiagram
   statements }o..o{ earnings_events : "code, next_disclosed_date"
   statements }|..o{ earnings_events : "code, disclosed_date"
   stocks |o..o{ statements : code
+  stocks |o..o{ transcripts : code
   stocks ||..o{ briefing_documents : code
   stocks ||..o{ briefing_irbank_scans : code
   stocks ||..o{ company_excel_urls : code
@@ -129,7 +140,7 @@ erDiagram
 
 見出しの下の文と「説明」の列は、モデルの `comment`（DB には出ない）。型の列は DDL の型で、括弧の中はモデルの型。
 
-`ItemSet`: 決まった項目名の集合をカンマ区切りの文字列で持つ。知らない項目名は書き込みで弾く。 `JstDateTime`: 日本時間をタイムゾーンなしで持つ。
+`ItemSet`: 決まった項目名の集合をカンマ区切りの文字列で持つ。知らない項目名は書き込みで弾く。 `JstDateTime`: 日本時間をタイムゾーンなしで持つ。 `UtcDateTime`: UTC をタイムゾーンなしで持つ。
 
 ### briefing_documents
 
@@ -590,3 +601,40 @@ TOPIX日足
 | `high` | FLOAT | 可 |  |  |  |  |
 | `low` | FLOAT | 可 |  |  |  |  |
 | `close` | FLOAT | 可 |  |  |  |  |
+
+### transcript_tags
+
+書き起こしの記事に付いたタグ（決算説明会・個人投資家向け説明会・質疑応答あり など）
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#transcript_tags)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `source` | VARCHAR(8) |  | PK | `logmi` ログミーファイナンス（finance.logmi.jp） |  |  |
+| `source_id` | VARCHAR(32) |  | PK |  |  |  |
+| `tag` | VARCHAR(64) |  | PK |  |  |  |
+
+### transcripts
+
+説明会の書き起こし 1 本に 1 行（KAB-846）。本文は corpus.db の sections（doc_id は <source>-<source_id>）
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#transcripts)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `source` | VARCHAR(8) |  | PK | `logmi` ログミーファイナンス（finance.logmi.jp） |  |  |
+| `source_id` | VARCHAR(32) |  | PK |  |  | 元の記事番号 |
+| `code` | VARCHAR(5) | 可 | → `stocks.code`（制約なし） |  |  | 記事の提供元の 5 桁。証券コードが無い記事は NULL |
+| `company_name` | TEXT | 可 |  |  |  | 記事の提供元 |
+| `title` | TEXT |  |  |  |  |  |
+| `subtitle` | TEXT | 可 |  |  |  | 「2027年3月期第2四半期決算説明」など。期には直さない |
+| `held_on` | DATE | 可 |  |  |  | 説明会の開催日 |
+| `published_at` | DATETIME（`JstDateTime`） |  |  |  |  | 記事の公開日時（秒まで）。corpus の available_at |
+| `url` | TEXT |  |  |  |  |  |
+| `status` | VARCHAR(16) |  |  | `ok` 全文を取れ、code が stocks にある。corpus に入れた。取り直さない<br>`truncated` 会員の壁で本文が切れた。corpus に入れず、次の回に取り直す<br>`no_code` 証券コードが無いか stocks に無い。台帳と原本だけ。取り直さない |  |  |
+| `fetched_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
+| `raw_sha256` | VARCHAR(64) |  |  |  |  | data/<source>/<source_id>.html.gz の中身（展開後）の |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `idx_transcripts_code_at` | code, published_at |  |

@@ -37,40 +37,42 @@ flowchart LR
   n16[("statements")]:::tbl
   n17[("tdnet_disclosures")]:::tbl
   n18[("tdnet_pdf_documents")]:::tbl
-  n19[("xbrl_contexts")]:::tbl
-  n20[("xbrl_documents")]:::tbl
-  n21[("xbrl_element_mappings")]:::tbl
-  n22[("xbrl_elements")]:::tbl
-  n23[("xbrl_facts")]:::tbl
-  n24[("xbrl_filings")]:::tbl
-  n25[("xbrl_financials")]:::tbl
-  n26[("xbrl_std_items")]:::tbl
+  n19[("transcript_tags")]:::tbl
+  n20[("transcripts")]:::tbl
+  n21[("xbrl_contexts")]:::tbl
+  n22[("xbrl_documents")]:::tbl
+  n23[("xbrl_element_mappings")]:::tbl
+  n24[("xbrl_elements")]:::tbl
+  n25[("xbrl_facts")]:::tbl
+  n26[("xbrl_filings")]:::tbl
+  n27[("xbrl_financials")]:::tbl
+  n28[("xbrl_std_items")]:::tbl
   n0 --> n1
   n1 -.- n9
   n1 -.- n10
   n1 -.- n11
   n1 -.- n15
   n1 -.- n16
-  n1 -.- n19
   n1 -.- n21
-  n1 -.- n22
   n1 -.- n23
   n1 -.- n24
   n1 -.- n25
   n1 -.- n26
+  n1 -.- n27
+  n1 -.- n28
   n0 --> n2
   n2 -.- n11
   n2 -.- n16
   n0 --> n3
   n3 -.- n9
   n3 -.- n16
-  n3 -.- n19
   n3 -.- n21
-  n3 -.- n22
   n3 -.- n23
   n3 -.- n24
   n3 -.- n25
   n3 -.- n26
+  n3 -.- n27
+  n3 -.- n28
   n0 --> n4
   n4 -.- n8
   n0 --> n5
@@ -80,8 +82,10 @@ flowchart LR
   n6 -.- n14
   n6 -.- n17
   n6 -.- n18
+  n6 -.- n19
   n6 -.- n20
-  n6 -.- n24
+  n6 -.- n22
+  n6 -.- n26
   n0 --> n7
   n7 -.- n13
   classDef js fill:#f3e8ff,stroke:#7048e8
@@ -96,7 +100,7 @@ flowchart LR
 | `GET /api/earnings/detail/{code}` | `earnings.js` |  | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `GET /api/stock/{code}/decks` | `earnings.js` |  | `briefing_documents`, `stocks` |
 | `GET /api/stock/{code}/decks/{key}` | `earnings.js` |  | `briefing_documents` |
-| `GET /api/stock/{code}/filings` | `earnings.js` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
+| `GET /api/stock/{code}/filings` | `earnings.js` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `transcript_tags`, `transcripts`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stocks/search` | `earnings.js` |  | `edinet_filers`, `stocks` |
 
 ## API の引数

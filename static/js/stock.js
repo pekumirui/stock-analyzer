@@ -11,8 +11,11 @@ let stockAc = null;
 
 const STOCK_NEWS_CATS = [
   ["earnings", "決算"], ["revision", "修正"], ["briefing", "説明資料"], ["monthly", "月次"],
-  ["edinet", "有報等"], ["timely", "適時開示"], ["other", "その他"],
+  ["edinet", "有報等"], ["timely", "適時開示"], ["transcript", "書き起こし"], ["other", "その他"],
 ];
+const STOCK_TRANSCRIPT_SOURCES = new Set(["logmi"]);
+const stockIsTranscript = f => STOCK_TRANSCRIPT_SOURCES.has(f?.source);
+const stockHasDoc = f => !!f && ((f.documents || []).length > 0 || stockIsTranscript(f));
 const STOCK_NEWS_CATS_KEY = "stock.newsCats";
 let stockNewsCats = new Set(STOCK_NEWS_CATS.map(c => c[0]).filter(c => c !== "other"));
 try {
@@ -273,7 +276,7 @@ function stockNewsRows(filings, decks){
   const deckNos = new Set((decks || []).map(d => String(d?.document_id || "").slice(-14)).filter(Boolean));
   for(const f of filings || []){
     if(f.disclosure_no && deckNos.has(f.disclosure_no)) continue;
-    const open = (f.documents || []).length > 0 ? "news" : f.link ? "link" : "";
+    const open = stockHasDoc(f) ? "news" : f.link ? "link" : "";
     rows.push({
       at: stockNewsAt(f.submitted_at), cat: f.category, kind: f.label, title: stockTitle(f), amend: !!f.is_amendment,
       key: f.key, open, link: open === "link" ? f.link : "",
@@ -409,7 +412,8 @@ $("#st-back").onclick = e => {
 
 function showStockNewsDetail(f){
   const head = $("#st-news-head");
-  if(!f || !f.documents.length){
+  $("#st-zoom").style.display = stockIsTranscript(f) ? "none" : "";
+  if(!stockHasDoc(f)){
     head.textContent = "書類が見つかりません。";
     $("#st-doc").innerHTML = "";
     $("#st-src").hidden = true;
@@ -476,7 +480,36 @@ function showStockFiling(f){
   mountFilingFrames($("#st-doc"), $("#st-src"), f);
 }
 
+function stockTranscriptHead(name){
+  const m = /^(pres|qa)-\d+ ?(.*)$/.exec(name);
+  if(!m) return name;
+  return m[1] === "qa" ? `質疑応答：${m[2]}` : m[2];
+}
+
+function stockTranscriptHtml(d){
+  const when = [d.held_on ? `開催日 ${d.held_on}` : "", `公開 ${String(d.published_at || "").slice(0, 16)}`].filter(Boolean).join("・");
+  const head = `<p class="sub st-tr-meta">${stockEsc(d.company_name || "")}${d.subtitle ? ` ${stockEsc(d.subtitle)}` : ""}（${stockEsc(when)}）</p>`;
+  return head + (d.sections || []).map(s => `<section class="st-tr"><h3>${stockEsc(stockTranscriptHead(s.name))}</h3>`
+    + String(s.text || "").split("\n").filter(Boolean).map(p => `<p>${stockEsc(p)}</p>`).join("") + "</section>").join("");
+}
+
+async function mountTranscript(host, src, f){
+  host.innerHTML = '<p class="sub">読み込み中…</p>';
+  src.innerHTML = `出典: ${stockEsc(f.attribution || "")}（<a href="${stockEsc(f.link || "")}" target="_blank" rel="noopener noreferrer">元の記事 ↗</a>）`;
+  src.hidden = false;
+  let d;
+  try {
+    d = await api(`/api/stock/transcripts/${encodeURIComponent(f.doc_id)}`);
+  } catch(e){
+    if(host.dataset.doc === f.key) host.innerHTML = '<p class="sub">読み込めませんでした。</p>';
+    return;
+  }
+  if(host.dataset.doc === f.key) host.innerHTML = stockTranscriptHtml(d);
+}
+
 function mountFilingFrames(host, src, f){
+  host.dataset.doc = f.key;
+  if(stockIsTranscript(f)) return mountTranscript(host, src, f);
   host.innerHTML = "";
   src.textContent = f.attribution ? `出典: ${f.attribution}。PDF から変換した原文（画像は出ません）` : "";
   src.hidden = !f.attribution;
@@ -531,5 +564,5 @@ if(typeof ResizeObserver === "function"){
 }
 
 if(typeof module !== "undefined" && module.exports){
-  module.exports = {stockNewsRows, stockNewsAt, stockRoutePath, renderStockNews, showStock, openStockNewsDeck, mountFilingFrames, stockNewsTableHtml};
+  module.exports = {stockNewsRows, stockNewsAt, stockRoutePath, renderStockNews, showStock, openStockNewsDeck, mountFilingFrames, stockNewsTableHtml, stockTranscriptHtml};
 }

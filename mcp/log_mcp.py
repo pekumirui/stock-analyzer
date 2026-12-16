@@ -1698,7 +1698,7 @@ def tool_corpus_search(args: dict[str, Any]) -> str:
     try:
         engine = corpus.read_engine()
     except FileNotFoundError as exc:
-        raise ValueError(f"{exc}。jobs/corpus/tanshin.py・jobs/corpus/edinet.py・jobs/corpus/timely.py で作る") from exc
+        raise ValueError(f"{exc}。jobs/corpus/tanshin.py・jobs/corpus/edinet.py・jobs/corpus/timely.py・jobs/corpus/logmi.py で作る") from exc
     hits = corpus.search(
         query,
         code=parse_code(args.get("code")) if args.get("code") else None,
@@ -1726,7 +1726,7 @@ def tool_corpus_read(args: dict[str, Any]) -> str:
     try:
         engine = corpus.read_engine()
     except FileNotFoundError as exc:
-        raise ValueError(f"{exc}。jobs/corpus/tanshin.py・jobs/corpus/edinet.py・jobs/corpus/timely.py で作る") from exc
+        raise ValueError(f"{exc}。jobs/corpus/tanshin.py・jobs/corpus/edinet.py・jobs/corpus/timely.py・jobs/corpus/logmi.py で作る") from exc
     entries = corpus.document(doc_id, as_of=_corpus_as_of(args.get("as_of")), engine=engine)
     if not entries:
         raise ValueError(f"doc_id {doc_id} は corpus.db に無い。corpus_search の doc_id を渡す")
@@ -3381,7 +3381,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_docs": (
         (
-            "1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書）と"
+            "1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書、"
+            "ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と"
             "決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。"
             "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
             "as_of を渡すとその時刻までに出た書類だけ。"
@@ -3445,7 +3446,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "corpus_search": (
         (
-            "開示の文章（短信の添付資料・有報の章・適時開示）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。"
+            "開示の文章（短信の添付資料・有報の章・適時開示・説明会の書き起こし）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。"
             "空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。"
             "section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・"
             "outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。"
@@ -3456,6 +3457,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正）で、"
             "章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale・order・forecast_revision・dividend_revision を + でつなぐ）が入る。"
             "買収した会社の業績や借入の額は timely に載る。"
+            "logmi はログミーファイナンスの説明会の書き起こし（doc_id は logmi-<記事番号>、doc_type は earnings_call か ir_seminar、"
+            "available_at は記事の公開日時で開催日ではない）。章は説明のスライドごとの pres-NN <見出し> と、"
+            "質疑応答の問いごとの qa-NN <問い>。経営陣の口頭の補足と質疑の答えが読める。"
             "as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。"
         ),
         {
@@ -3463,7 +3467,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "query": {"type": "string", "description": "語。空白区切りで AND"},
                 "code": {"type": "string", "description": "4-5 character stock code"},
-                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely) or an EDINET TextBlock local name"},
+                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name"},
                 "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
                 "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
                 "as_of": AS_OF_ARG,
@@ -3482,8 +3486,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         {
             "type": "object",
             "properties": {
-                "doc_id": {"type": "string", "description": "短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…）"},
-                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely) or an EDINET TextBlock local name"},
+                "doc_id": {"type": "string", "description": "短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…）、説明会の書き起こしは logmi-<記事番号>"},
+                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name"},
                 "offset": {"type": "integer", "description": "読み始める字の位置。既定 0"},
                 "max_chars": {"type": "integer", "description": f"1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS}"},
                 "as_of": AS_OF_ARG,

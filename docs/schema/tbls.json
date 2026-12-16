@@ -5331,6 +5331,171 @@
    ]
   },
   {
+   "name": "transcript_tags",
+   "type": "table",
+   "comment": "書き起こしの記事に付いたタグ（決算説明会・個人投資家向け説明会・質疑応答あり など）\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "source",
+     "type": "VARCHAR(8)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: logmi（ログミーファイナンス（finance.logmi.jp））"
+    },
+    {
+     "name": "source_id",
+     "type": "VARCHAR(32)",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "tag",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_transcript_tags",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (source, source_id, tag)",
+     "table": "transcript_tags",
+     "columns": [
+      "source",
+      "source_id",
+      "tag"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "transcripts",
+   "type": "table",
+   "comment": "説明会の書き起こし 1 本に 1 行（KAB-846）。本文は corpus.db の sections（doc_id は <source>-<source_id>）\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "source",
+     "type": "VARCHAR(8)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: logmi（ログミーファイナンス（finance.logmi.jp））"
+    },
+    {
+     "name": "source_id",
+     "type": "VARCHAR(32)",
+     "nullable": false,
+     "default": null,
+     "comment": "元の記事番号"
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": true,
+     "default": null,
+     "comment": "記事の提供元の 5 桁。証券コードが無い記事は NULL\n→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "company_name",
+     "type": "TEXT",
+     "nullable": true,
+     "default": null,
+     "comment": "記事の提供元"
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "subtitle",
+     "type": "TEXT",
+     "nullable": true,
+     "default": null,
+     "comment": "「2027年3月期第2四半期決算説明」など。期には直さない"
+    },
+    {
+     "name": "held_on",
+     "type": "DATE",
+     "nullable": true,
+     "default": null,
+     "comment": "説明会の開催日"
+    },
+    {
+     "name": "published_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "記事の公開日時（秒まで）。corpus の available_at\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "url",
+     "type": "TEXT",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR(16)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: ok（全文を取れ、code が stocks にある。corpus に入れた。取り直さない）/ truncated（会員の壁で本文が切れた。corpus に入れず、次の回に取り直す）/ no_code（証券コードが無いか stocks に無い。台帳と原本だけ。取り直さない）"
+    },
+    {
+     "name": "fetched_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "UtcDateTime: UTC をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "raw_sha256",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null,
+     "comment": "data/<source>/<source_id>.html.gz の中身（展開後）の"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_transcripts_code_at",
+     "def": "CREATE INDEX idx_transcripts_code_at ON transcripts (code, published_at)",
+     "table": "transcripts",
+     "columns": [
+      "code",
+      "published_at"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_transcripts",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (source, source_id)",
+     "table": "transcripts",
+     "columns": [
+      "source",
+      "source_id"
+     ]
+    },
+    {
+     "name": "ref_transcripts_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "transcripts",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "xbrl_contexts",
    "type": "table",
    "comment": "開示ごとのコンテキスト（期間・連結か個別か・次元）\n機能: XBRL・決算書類",
@@ -8733,6 +8898,18 @@
   },
   {
    "table": "tdnet_pdf_documents",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "transcripts",
    "columns": [
     "code"
    ],

@@ -100,6 +100,9 @@ JMTBA_INDEX_URL = "https://www.jmtba.or.jp/statistics/"
 IRBANK_API_KEY = os.getenv("IRBANK_API_KEY", "")
 IRBANK_API_BASE = os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")
 
+LOGMI_EMAIL = os.getenv("LOGMI_EMAIL", "")
+LOGMI_PASSWORD = os.getenv("LOGMI_PASSWORD", "")
+
 ESTAT_APP_ID = os.getenv("ESTAT_APP_ID", "")
 ESTAT_BASE = os.getenv("ESTAT_BASE", "https://api.e-stat.go.jp/rest/3.0/app/json")
 METI_SEIDOU_URL = os.getenv(

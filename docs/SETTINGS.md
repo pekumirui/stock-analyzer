@@ -25,6 +25,8 @@
 | `JQUANTS_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_BASE` | `"https://api.jquants.com/v2"` | `app/config.py` |
 | `JQUANTS_RATE_LIMIT` | `"60"` | `app/config.py` |
+| `LOGMI_EMAIL` | `""` | `app/config.py` |
+| `LOGMI_PASSWORD` | `""` | `app/config.py` |
 | `MCP_APP_DIR` | `Path(__file__).resolve().parent.parent` | `mcp/fs_tools.py`, `mcp/log_mcp.py` |
 | `MCP_APP_HTTP` | `DEFAULT_APP_HTTP` | `mcp/log_mcp.py` |
 | `MCP_DATA_DIR` | `""` | `mcp/fs_tools.py` |
@@ -108,6 +110,8 @@
 | `JMTBA_INDEX_URL` | `"https://www.jmtba.or.jp/statistics/"` |
 | `IRBANK_API_KEY` | `os.getenv("IRBANK_API_KEY", "")` |
 | `IRBANK_API_BASE` | `os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")` |
+| `LOGMI_EMAIL` | `os.getenv("LOGMI_EMAIL", "")` |
+| `LOGMI_PASSWORD` | `os.getenv("LOGMI_PASSWORD", "")` |
 | `ESTAT_APP_ID` | `os.getenv("ESTAT_APP_ID", "")` |
 | `ESTAT_BASE` | `os.getenv("ESTAT_BASE", "https://api.e-stat.go.jp/rest/3.0/app/json")` |
 | `METI_SEIDOU_URL` | `os.getenv( "METI_SEIDOU_URL", "https://www.meti.go.jp/statistics/tyo/seidou/result/ichira…` |
@@ -179,8 +183,8 @@
 
 | 名前 | 値 |
 |---|---|
-| `KINDS` | `("xbrl", "monthly", "company_excel", "edinet", "briefing", "timely")` |
-| `ARCHIVE_INCLUDE` | `{"edinet": "*.zip", "briefing": "*.pdf", "timely": "*.pdf"}` |
+| `KINDS` | `("xbrl", "monthly", "company_excel", "edinet", "briefing", "timely", "logmi")` |
+| `ARCHIVE_INCLUDE` | `{"edinet": "*.zip", "briefing": "*.pdf", "timely": "*.pdf", "logmi": "*.html.gz"}` |
 | `MOVE_KINDS` | `frozenset({"edinet"})` |
 | `MOVED_BY_JOB` | `{"briefing": "briefing_offsite"}` |
 | `MOVE_MIN_AGE` | `"10m"` |

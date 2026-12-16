@@ -565,6 +565,44 @@ class TdnetDisclosure(Base):
     )
 
 
+TRANSCRIPT_SOURCES = {"logmi": "ログミーファイナンス（finance.logmi.jp）"}
+
+
+class Transcript(Base):
+    __tablename__ = "transcripts"
+    source = Column(_one_of(TRANSCRIPT_SOURCES, length=8), primary_key=True)
+    source_id = Column(String(32), primary_key=True, comment="元の記事番号")
+    code = Column(String(5), info={"ref": "stocks.code"}, comment="記事の提供元の 5 桁。証券コードが無い記事は NULL")
+    company_name = Column(Text, comment="記事の提供元")
+    title = Column(Text, nullable=False)
+    subtitle = Column(Text, comment="「2027年3月期第2四半期決算説明」など。期には直さない")
+    held_on = Column(Date, comment="説明会の開催日")
+    published_at = Column(JstDateTime, nullable=False, comment="記事の公開日時（秒まで）。corpus の available_at")
+    url = Column(Text, nullable=False)
+    status = Column(
+        _one_of({
+            "ok": "全文を取れ、code が stocks にある。corpus に入れた。取り直さない",
+            "truncated": "会員の壁で本文が切れた。corpus に入れず、次の回に取り直す",
+            "no_code": "証券コードが無いか stocks に無い。台帳と原本だけ。取り直さない",
+        }, length=16),
+        nullable=False,
+    )
+    fetched_at = Column(UtcDateTime, nullable=False)
+    raw_sha256 = Column(String(64), nullable=False, comment="data/<source>/<source_id>.html.gz の中身（展開後）の")
+    __table_args__ = (
+        Index("idx_transcripts_code_at", "code", "published_at"),
+        {"comment": "説明会の書き起こし 1 本に 1 行（KAB-846）。本文は corpus.db の sections（doc_id は <source>-<source_id>）"},
+    )
+
+
+class TranscriptTag(Base):
+    __tablename__ = "transcript_tags"
+    source = Column(_one_of(TRANSCRIPT_SOURCES, length=8), primary_key=True)
+    source_id = Column(String(32), primary_key=True)
+    tag = Column(String(64), primary_key=True)
+    __table_args__ = ({"comment": "書き起こしの記事に付いたタグ（決算説明会・個人投資家向け説明会・質疑応答あり など）"},)
+
+
 class TdnetPdfDocument(Base):
     __tablename__ = "tdnet_pdf_documents"
     __table_args__ = ({"comment": "TDnet の開示 PDF（IR BANK の保管分）を HTML に変換したもの"},)

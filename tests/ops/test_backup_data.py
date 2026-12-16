@@ -25,7 +25,7 @@ def _share(tmp_path: Path, *, move: bool = True) -> dict[str, str]:
     for kind in KINDS:
         folder = tmp_path / kind / "1234"
         folder.mkdir(parents=True)
-        (folder / ("a.pdf" if kind in ("briefing", "timely") else "a.zip")).write_bytes(b"file")
+        (folder / {"briefing": "a.pdf", "timely": "a.pdf", "logmi": "a.html.gz"}.get(kind, "a.zip")).write_bytes(b"file")
     env = {"SHARE_ROOT": str(tmp_path)}
     if move:
         env["BACKUP_OFFSITE_MOVE"] = "1"
@@ -57,16 +57,18 @@ def test_copy_then_check_each_kind_never_sync(tmp_path: Path) -> None:
     rc, out = _run_out(environ=env, which=lambda _n: "/usr/bin/rclone", rclone=_fake(calls))
     assert rc == 0
     cmds = [c[0] for c in calls]
-    assert cmds == ["listremotes", "copy", "check", "copy", "check", "copy", "check", "move", "copy"]
+    assert cmds == ["listremotes", "copy", "check", "copy", "check", "copy", "check", "move", "copy", "copy"]
     assert all(c[0] not in ("sync", "delete", "deletefile", "purge") for c in calls)
-    move, timely = calls[-2], calls[-1]
+    move, timely, logmi = calls[-3], calls[-2], calls[-1]
+    assert logmi[1:3] == [str(tmp_path / "logmi"), "onedrive:stock-analyzer-backups/data/logmi"]
+    assert logmi[logmi.index("--include") + 1] == "*.html.gz"
     assert timely[1:3] == [str(tmp_path / "timely"), "onedrive:stock-analyzer-backups/data/timely"]
     assert "--delete-empty-src-dirs" not in timely
     assert move[1:3] == [str(tmp_path / "edinet"), "onedrive:stock-analyzer-backups/data/edinet"]
     assert "--min-age" in move and "*.zip" in move
     assert move[move.index("--max-duration") + 1] == RCLONE_MOVE_MAX_DURATION
     assert move[move.index("--cutoff-mode") + 1] == "SOFT"
-    copies = [c for c in calls if c[0] == "copy" and c is not timely]
+    copies = [c for c in calls if c[0] == "copy" and c is not timely and c is not logmi]
     assert all("--max-duration" not in c for c in copies)
     assert copies[0][1:3] == [str(tmp_path / "xbrl"), "onedrive:stock-analyzer-backups/data/xbrl"]
     assert copies[1][1:3] == [
@@ -90,17 +92,18 @@ def test_default_copies_edinet_briefing_and_timely_and_keeps_local_files(tmp_pat
     calls: list[list[str]] = []
     rc, out = _run_out(environ=env, which=lambda _n: "/usr/bin/rclone", rclone=_fake(calls))
     assert rc == 0
-    assert [c[0] for c in calls] == ["listremotes", "copy", "check", "copy", "check", "copy", "check", "copy", "copy", "copy"]
+    assert [c[0] for c in calls] == ["listremotes", "copy", "check", "copy", "check", "copy", "check", "copy", "copy", "copy", "copy"]
     assert all(c[0] not in ("move", "sync", "delete", "deletefile", "purge") for c in calls)
     assert all("--delete-empty-src-dirs" not in c for c in calls)
-    edinet, briefing, timely = calls[-3], calls[-2], calls[-1]
+    edinet, briefing, timely, logmi = calls[-4], calls[-3], calls[-2], calls[-1]
+    assert logmi[1:3] == [str(tmp_path / "logmi"), "onedrive:stock-analyzer-backups/data/logmi"]
     assert edinet[1:3] == [str(tmp_path / "edinet"), "onedrive:stock-analyzer-backups/data/edinet"]
     assert edinet[edinet.index("--include") + 1] == "*.zip"
     assert briefing[1:3] == [str(tmp_path / "briefing"), "onedrive:stock-analyzer-backups/data/briefing"]
     assert briefing[briefing.index("--include") + 1] == "*.pdf"
     assert timely[1:3] == [str(tmp_path / "timely"), "onedrive:stock-analyzer-backups/data/timely"]
     assert timely[timely.index("--include") + 1] == "*.pdf"
-    for argv in (edinet, briefing, timely):
+    for argv in (edinet, briefing, timely, logmi):
         assert "--min-age" in argv
         assert argv[argv.index("--max-duration") + 1] == RCLONE_MOVE_MAX_DURATION
     assert "offsite ok edinet copied files=1" in out and "offsite ok briefing copied files=1" in out
