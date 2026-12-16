@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import date, datetime
 from pathlib import Path
 
@@ -174,3 +175,30 @@ def test_nav_is_cash_plus_holdings(engine) -> None:
 def test_a_position_is_removed_rather_than_kept_at_zero(engine) -> None:
     with pytest.raises(IntegrityError):
         _insert(engine, pt.Position, {"account_id": "acct-1", "code": "72030", "qty": 0, "avg_cost": 0, "opened_date": OPENED})
+
+
+def _modes(path: Path) -> dict[str, int]:
+    return {p.name: p.stat().st_mode & 0o777 for p in path.parent.glob(path.name + "*")}
+
+
+def test_new_db_and_its_wal_are_readable_only_by_the_owner(tmp_path: Path) -> None:
+    path = tmp_path / "paper" / "paper_trade.db"
+    old = os.umask(0o022)
+    try:
+        with pt.open_engine(path).connect() as conn:
+            conn.exec_driver_sql("CREATE TABLE probe (x)")
+            conn.exec_driver_sql("INSERT INTO probe VALUES (1)")
+            conn.commit()
+            modes = _modes(path)
+    finally:
+        os.umask(old)
+    assert {"paper_trade.db", "paper_trade.db-wal"} <= set(modes)
+    assert set(modes.values()) == {0o600}
+
+
+def test_existing_db_left_world_readable_is_closed_on_open(tmp_path: Path) -> None:
+    path = tmp_path / "paper_trade.db"
+    path.touch(mode=0o644)
+    path.chmod(0o644)
+    pt.open_engine(path)
+    assert path.stat().st_mode & 0o777 == 0o600
