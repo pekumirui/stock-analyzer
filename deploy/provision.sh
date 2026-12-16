@@ -251,10 +251,15 @@ ensure_nginx_static_readable() {
   home="$(getent passwd "${STOCK_USER:-stock}" | cut -d: -f6 || true)"
   d="$(dirname "$static_dir")"
   while [[ -n "$d" && "$d" != "/" ]]; do
-    chmod o+x "$d"
     if [[ -n "$home" && "$d" == "$home" ]]; then
+      chmod 750 "$d"
+      if ! command -v setfacl >/dev/null 2>&1; then
+        apt_retry acl
+      fi
+      setfacl -m "u:www-data:x" "$d"
       break
     fi
+    chmod o+x "$d"
     d="$(dirname "$d")"
   done
 }
