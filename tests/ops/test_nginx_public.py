@@ -369,6 +369,9 @@ def check_routes(port: int) -> None:
     want("/analyst/mcp", 200, "analyst:POST:", method="POST")
     want("/analyst/mcp/", 200, "analyst:POST:", method="POST")
     want("/.well-known/oauth-protected-resource/analyst/mcp", 200, "mcp:GET:")
+    want("/paper/mcp", 200, "paper:POST:", method="POST")
+    want("/paper/mcp/", 200, "paper:POST:", method="POST")
+    want("/.well-known/oauth-protected-resource/paper/mcp", 200, "mcp:GET:")
 
 
 def test_nginx_public_routes() -> None:
@@ -381,6 +384,7 @@ def test_nginx_public_routes() -> None:
     app_srv, app_port = _stub("app")
     mcp_srv, mcp_port = _stub("mcp")
     analyst_srv, analyst_port = _stub("analyst")
+    paper_srv, paper_port = _stub("paper")
     tmp = Path(tempfile.mkdtemp(prefix="nginx-test-"))
     for d in ("cb", "px", "fc", "uw", "sc", "acme"):
         (tmp / d).mkdir()
@@ -393,6 +397,7 @@ def test_nginx_public_routes() -> None:
         "APP_DIR": str(ROOT),
         "APP_UPSTREAM": f"127.0.0.1:{app_port}", "MCP_UPSTREAM": f"127.0.0.1:{mcp_port}",
         "ANALYST_UPSTREAM": f"127.0.0.1:{analyst_port}",
+        "PAPER_UPSTREAM": f"127.0.0.1:{paper_port}",
     }
     out = _render(tmp, env)
     if "auth_request /_cf_access;" not in out["http_only"] or "auth_basic" in out["http_only"]:
@@ -440,4 +445,5 @@ def test_nginx_public_routes() -> None:
         app_srv.shutdown()
         mcp_srv.shutdown()
         analyst_srv.shutdown()
+        paper_srv.shutdown()
     print("ok: nginx public routes")

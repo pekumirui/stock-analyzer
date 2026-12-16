@@ -198,6 +198,23 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 .venv/bin/python tools/paper_trade/admin.py list
 ```
 
+## ペーパートレードの注文用 MCP と夜間精算
+
+`mcp/paper_mcp.py`（`stock-analyzer-paper-mcp.service`、127.0.0.1:8012、`https://kabukpi.com/paper/mcp`）。口座の 7 ツール（発注・取消・照会）を出す。入れるのは口座トークンと、許可画面で口座トークンを入れて発行した `paper` の OAuth token。`MCP_TOKEN` と `admin`・`analyst` の token は 401。`stock.db` は読み取り専用で開き、書くのは `paper_trade.db` だけ。
+
+夜間精算は `jobs/paper_trade/settle.py`。crontab で `intraday_1m.py` のあとに続けて流す。規則は [ペーパートレード](../docs/jobs/paper_trade.md)。`WARNING paper_trade` の行は Slack に出る。
+
+- `pending_data`: 日足に出来高があるのに 1 分足が無い。その口座はその日で止まり、次の回に同じ日からやり直す。1 分足は直近 7 日まで取り直されるので、それを過ぎても続くなら 1 分足の取得を調べる
+- `stale`: 保有銘柄の日足が無い。上場廃止なら確定価格で清算する
+- `adj_factor`: 分割・併合ではない調整（ライツイシューなど）。保有は直さないので、手で確かめる
+
+```bash
+.venv/bin/python tools/paper_trade/admin.py report               # 口座ごとの現金・拘束・時価・NAV・対 TOPIX
+.venv/bin/python tools/paper_trade/admin.py report --id claude-1 # その口座の保有も
+.venv/bin/python tools/paper_trade/admin.py settle --date 2026-12-16   # その日まで、まだ精算していない日を精算する
+.venv/bin/python tools/paper_trade/admin.py force-liquidate --id claude-1 --code 7203 --price 2500 --note "TOB 価格"
+```
+
 `config/monthly/issuer_aliases.json` か月次の行名の正規化を変えたら、Actions の **Monthly names** を `plan` で流してログを確かめてから `apply` する。
 
 nginx の `limit_except` が `/monthly` と `/api/v1/tables` の書き込みを断るのは設計どおりなので、Slack には送らない。

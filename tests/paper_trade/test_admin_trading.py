@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import io
+import sys
+from pathlib import Path
+
+import pytest
+from sqlalchemy import insert
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp"))
+
+from app.paper_trade import orders
+from app.paper_trade.db import Position
+from tests.paper_trade.conftest import OPENED, SESSIONS, World, jst
+from tools.paper_trade import admin
+
+CODE = "72030"
+
+
+@pytest.fixture
+def w(world: World, monkeypatch: pytest.MonkeyPatch) -> World:
+    monkeypatch.setattr(admin, "_market", lambda _args: world.market)
+    world.stock_row(CODE, name="トヨタ")
+    world.prices(CODE, 1000.0)
+    world.account("a1")
+    world.account("a2")
+    return world
+
+
+def _run(w: World, *argv: str) -> str:
+    out = io.StringIO()
+    assert admin.main(["--db", str(w.paper_path), "--oauth-db", str(w.root / "oauth.db"), *argv], out) == 0
+    return out.getvalue()
+
+
+def test_settle_runs_the_nightly_settlement_for_a_date(w) -> None:
+    w.bars(CODE, OPENED, [("09:00", 1000.0, 100_000)])
+    orders.place(w.paper, w.market, "a1", orders.OrderRequest(CODE, "buy", 100, "market", None, "x"), jst(OPENED, "08:00"))
+    text = _run(w, "settle", "--date", SESSIONS[3].isoformat())
+    assert "account=a1 day=2026-03-23 fills=1" in text
+    assert w.query("SELECT account_id, COUNT(*) FROM pt_daily_nav GROUP BY account_id") == [("a1", 2), ("a2", 2)]
+    assert _run(w, "settle", "--date", SESSIONS[3].isoformat()) == ""
+
+
+def test_settle_reports_orders_waiting_for_bars(w) -> None:
+    orders.place(w.paper, w.market, "a1", orders.OrderRequest(CODE, "buy", 100, "market", None, "x"), jst(OPENED, "08:00"))
+    text = _run(w, "settle", "--date", OPENED.isoformat())
+    assert "WARNING paper_trade pending_data account=a1" in text
+    assert "a1 2026-03-23: 1 分足待ちの注文 [1]" in text
+
+
+def test_report_lists_accounts_and_positions(w) -> None:
+    with w.paper.begin() as conn:
+        conn.execute(insert(Position).values(account_id="a1", code=CODE, trade_type="cash", qty=100, avg_cost=900,
+                                             opened_date=OPENED))
+    _run(w, "settle", "--date", OPENED.isoformat())
+    rows = [line.split("\t") for line in _run(w, "report").splitlines()]
+    assert rows[0][:6] == ["account_id", "status", "cash", "reserved", "market_value", "nav"]
+    assert [r[0] for r in rows[1:]] == ["a1", "a2"]
+    assert rows[1][4:7] == ["100000", "10100000", "2026-03-23"]
+    detail = _run(w, "report", "--id", "a1")
+    assert "72030 トヨタ qty=100 avg_cost=900 close=1000.0 value=100000 unrealized=10000" in detail
+    assert "a2" not in detail
+
+
+def test_force_liquidate(w) -> None:
+    with w.paper.begin() as conn:
+        conn.execute(insert(Position).values(account_id="a1", code=CODE, trade_type="cash", qty=100, avg_cost=900,
+                                             opened_date=OPENED))
+    text = _run(w, "force-liquidate", "--id", "a1", "--code", "7203", "--price", "1500", "--date", "2026-03-24",
+                "--note", "TOB")
+    assert "代金 150,000 円、実現損益 60,000 円" in text
+    assert w.query("SELECT kind, amount FROM pt_cash_ledger WHERE account_id = 'a1' AND kind = 'liquidation'") == [
+        ("liquidation", 150_000)]
+    out = io.StringIO()
+    assert admin.main(["--db", str(w.paper_path), "force-liquidate", "--id", "a1", "--code", CODE, "--price", "1500",
+                       "--note", "TOB"], out) == 1

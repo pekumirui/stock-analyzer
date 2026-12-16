@@ -23,7 +23,7 @@
 | [XBRL・決算書類](dataflow/xbrl.md) | 8 | 12 | `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_documents`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_geo_regions`, `xbrl_geo_status`, `xbrl_job_runs`, `xbrl_major_customer_status`, `xbrl_major_customers`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items` |
 | [EDINET・大量保有](dataflow/edinet.md) | 10 | 6 | `edinet_archives`, `edinet_buyback_resolutions`, `edinet_buybacks`, `edinet_documents`, `edinet_filers`, `edinet_list_days`, `edinet_tender_offer_docs`, `edinet_tender_offers`, `large_holding_reports`, `large_holdings` |
 | [サプライ](dataflow/supply.md) | 1 | 2 | `material_monthly`, `material_trade_country` |
-| [共通・運用](dataflow/common.md) | 11 | 0 |  |
+| [共通・運用](dataflow/common.md) | 12 | 0 |  |
 
 ## 設計の点検
 
@@ -84,7 +84,14 @@
 - `pages_fts`
 - `pt_accounts`
 - `pt_cash_ledger`
+- `pt_corporate_actions`
+- `pt_daily_nav`
+- `pt_dividend_rights`
+- `pt_fills`
+- `pt_orders`
+- `pt_positions`
 - `pt_reads`
+- `pt_tax_years`
 - `section_series`
 - `section_yoy`
 - `sections`

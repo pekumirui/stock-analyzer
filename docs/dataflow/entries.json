@@ -47,6 +47,7 @@
   "jobs/ops/backup_db.py",
   "jobs/ops/rebuild_daily_prices.py",
   "jobs/ops/vps_packages_r2.py",
+  "jobs/paper_trade/settle.py",
   "jobs/supply/material_stats.py",
   "jobs/xbrl/pdf_segments.py",
   "jobs/xbrl/tdnet_list.py",
@@ -561,6 +562,17 @@
    "domain": "common",
    "rw": {
     "daily_prices": "W"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/paper_trade/settle.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "daily_prices": "R",
+    "statements": "R",
+    "topix": "R"
    },
    "calls": []
   },
