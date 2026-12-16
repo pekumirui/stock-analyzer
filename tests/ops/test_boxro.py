@@ -790,7 +790,10 @@ def _acl_perm(path: Path, user: str) -> str | None:
 
 def _sudo_ok(user: str, flag: str, path: Path) -> bool:
     proc = subprocess.run(
-        ["sudo", "-n", "-u", user, "test", flag, str(path)],
+        [
+            "sudo", "-n", "-u", user, "/bin/bash", "-c",
+            f'[[ {flag} "$1" ]]', "_", str(path),
+        ],
         capture_output=True,
         text=True,
         check=False,
