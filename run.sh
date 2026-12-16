@@ -40,9 +40,9 @@ case "$cmd" in
     ;;
   check)
     if [[ -n "$arg" ]]; then
-      "$python" tools/market/check_api.py "$arg"
+      "$python" jobs/market/check_api.py "$arg"
     else
-      "$python" tools/market/check_api.py
+      "$python" jobs/market/check_api.py
     fi
     ;;
   migrate)

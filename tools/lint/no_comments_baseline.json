@@ -38,19 +38,7 @@
  "tools/ops/notify_cicd_failure.py": {
   "docstring": 1
  },
- "tools/xbrl/copy_stocks_for_verify.py": {
-  "docstring": 1
- },
- "tools/xbrl/fetch_xbrl_golden.py": {
-  "docstring": 1
- },
  "tools/xbrl/taxonomy_bundle.py": {
-  "docstring": 1
- },
- "tools/xbrl/xbrl_match_rate.py": {
-  "docstring": 1
- },
- "tools/xbrl/xbrl_vs_statements.py": {
   "docstring": 1
  }
 }

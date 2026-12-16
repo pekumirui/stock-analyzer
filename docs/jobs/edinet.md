@@ -77,8 +77,6 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 「地域ごとの情報」は XBRL に数字として無く、表（TextBlock）でだけ載る。`app/xbrl/geo_regions.py` が規則で読み、`app/edinet/geo_regions.py` が入れる。半期報にはほぼ載らないので有報だけ読む。状態の意味は [スキーマ](../schema/xbrl.md) の `xbrl_geo_status`。
 
-読み取りの規則を変えたら、ZIP の見本で `python tools/geo_regions/measure.py <ZIP のフォルダ> --out <md>` を流し、状態の件数と照合の率が下がらないことを確かめる。
-
 ### 有報の主要な顧客ごとの情報（KAB-829）
 
 「主要な顧客ごとの情報」も表（TextBlock）でだけ載る。`app/xbrl/major_customers.py` が読み、`app/edinet/major_customers.py` が地域と同じ有報の取り込みで入れる。状態の意味は [スキーマ](../schema/xbrl.md) の `xbrl_major_customer_status`。画面は [銘柄](../screen/stock.md)「事業別」。

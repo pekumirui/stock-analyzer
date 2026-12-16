@@ -130,20 +130,17 @@ flowchart LR
   n11["tools/briefing"]:::own
   n12["tools/corpus"]:::own
   n13["tools/dataflow"]:::own
-  n14["tools/geo_regions"]:::own
-  n15["tools/jobs"]:::own
-  n16["tools/market"]:::own
-  n17["tools/mcp"]:::own
-  n18["tools/mcp_bench"]:::own
-  n19["tools/monthly"]:::own
-  n20["tools/overview"]:::own
-  n21["tools/schema"]:::own
-  n22["tools/screen"]:::own
-  n23["tools/segments_pdf"]:::own
-  n24["tools/tdnet_pdf"]:::own
-  n25["tools/wiki"]:::own
-  n26["tools/xbrl"]:::own
-  n27["vendor"]:::ext
+  n14["tools/jobs"]:::own
+  n15["tools/market"]:::own
+  n16["tools/mcp"]:::own
+  n17["tools/monthly"]:::own
+  n18["tools/overview"]:::own
+  n19["tools/schema"]:::own
+  n20["tools/screen"]:::own
+  n21["tools/tdnet_pdf"]:::own
+  n22["tools/wiki"]:::own
+  n23["tools/xbrl"]:::own
+  n24["vendor"]:::ext
   n0 --> n2
   n0 --> n4
   n10 --> n2
@@ -151,37 +148,31 @@ flowchart LR
   n10 --> n4
   n10 --> n6
   n11 --> n4
-  n11 --> n6
   n11 --> n7
   n11 --> n8
   n11 --> n9
   n12 --> n2
   n12 --> n6
   n12 --> n11
-  n13 --> n15
-  n13 --> n21
-  n13 --> n22
-  n14 --> n6
-  n15 --> n13
-  n15 --> n17
-  n16 --> n1
-  n16 --> n4
-  n16 --> n6
-  n18 --> n4
-  n19 --> n1
-  n19 --> n5
-  n19 --> n6
-  n19 --> n8
+  n13 --> n14
+  n13 --> n19
+  n13 --> n20
+  n14 --> n13
+  n14 --> n16
+  n15 --> n4
+  n15 --> n6
+  n17 --> n1
+  n17 --> n5
+  n17 --> n6
+  n17 --> n8
+  n18 --> n13
+  n18 --> n14
+  n19 --> n13
   n20 --> n13
-  n20 --> n15
-  n21 --> n13
-  n22 --> n13
+  n21 --> n6
+  n22 --> n19
   n23 --> n6
-  n24 --> n6
-  n25 --> n21
-  n26 --> n2
-  n26 --> n6
-  n26 --> n27
+  n23 --> n24
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -214,27 +205,22 @@ flowchart LR
 | `jobs/xbrl` | `app`, `app/edinet`, `app/xbrl`, `jobs`, `vendor` |
 | `mcp` | `app`, `app/corpus`, `app/fin_model`, `app/market`, `app/xbrl` |
 | `tools` |  |
-| `tools/briefing` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
+| `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
 | `tools/corpus` | `app`, `app/corpus`, `app/xbrl`, `jobs`, `tools/briefing` |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
-| `tools/geo_regions` | `app/xbrl` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |
-| `tools/market` | `app`, `app/api`, `app/market`, `app/xbrl` |
+| `tools/market` | `app`, `app/market`, `app/xbrl` |
 | `tools/mcp` |  |
-| `tools/mcp_bench` | `app/market` |
 | `tools/monthly` | `app`, `app/api`, `app/monthly`, `app/xbrl`, `jobs`, `jobs/monthly` |
 | `tools/ops` |  |
 | `tools/overview` | `tools/dataflow`, `tools/jobs` |
-| `tools/perf` |  |
 | `tools/prodslice` | `app` |
 | `tools/schema` | `app`, `tools/dataflow` |
 | `tools/screen` | `app`, `tools/dataflow` |
-| `tools/segments_pdf` | `app`, `app/xbrl` |
 | `tools/settings` |  |
-| `tools/supply` |  |
 | `tools/tdnet_pdf` | `app`, `app/xbrl` |
 | `tools/wiki` | `tools/schema` |
-| `tools/xbrl` | `app`, `app/corpus`, `app/xbrl`, `vendor` |
+| `tools/xbrl` | `app`, `app/xbrl`, `vendor` |
 | `vendor` |  |

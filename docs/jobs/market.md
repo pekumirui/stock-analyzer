@@ -85,13 +85,13 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 - 設定にある会社で、資料ありの短信から 30 日たっても説明資料が無いと `stale` を出してアラートにする。設定に無い会社で直近 7 日の資料ありの短信に説明資料が無いと `missing` を出す（登録の候補）。どちらも資料の時刻は `visible_at`（無ければ `pubdate`）を短信の 2 日前と比べる。会社の IR ページの PDF は短信の数日前に作られることがあり、`pubdate` で比べると入っている資料を数えない（KAB-814）
 - 短信の表紙が「決算補足説明資料：無」の会社は、毎時の `--pending` で見に行かない。表紙は無でも IR ページに資料を載せる会社（サムコ 6387）は `"ignore_cover": true` を付け、表紙に関係なく決算のあとに見に行く（KAB-745）
 - `data/briefing` の PDF は毎晩 `jobs/ops/backup_data.py` が OneDrive へ写し、手元にも残す。`BACKUP_OFFSITE_MOVE=1` のときだけ、`backup_data.py` は送らず、`jobs/market/briefing_offsite.py` が銘柄ごとに最新の資料より 1 年以上前のローカルの PDF を OneDrive へ移して置き場を `onedrive` に書き換える（[SQLite バックアップ](../DESIGN_backup.md)）
-- IR BANK は TDnet の予約開示（朝の公開）を 0 時で出し、本当の時刻は題名の末尾の「（8:00）」にある。取込は pubdate が 00:00:00 で題名の末尾に（H:MM）があるとき、その時刻を pubdate にする。題名は変えない。入れ済みの行は `tools/briefing/irbank_pubdate.py` で直す（KAB-733）
+- IR BANK は TDnet の予約開示（朝の公開）を 0 時で出し、本当の時刻は題名の末尾の「（8:00）」にある。取込は pubdate が 00:00:00 で題名の末尾に（H:MM）があるとき、その時刻を pubdate にする。題名は変えない（KAB-733）
 - 時刻の無い公表日（00:00:00）の資料は、`as_of` と比べるときだけその日の 23:59:59 に出たものとみなす（`app/market/briefing_index.py` の `visible_as_of` と `available_at`。KAB-733）。日付しか書かないページや URL の日付から取った資料は、本当に 0 時に出た資料と見分けられない。0 時とみなすと夕方の資料が朝の `as_of` で読めてしまうので、先読みにならない側に倒す。表示する pubdate は変えない
 - 会社の IR ページの資料の pubdate は、HTML のページなら PDF の中の日時（ModDate・CreationDate）から付く。会社は公開前にファイルを置くことが多く、短信より何時間〜数日早い。サーバーの Last-Modified も同じで使えない。そこで `as_of` と比べるときは `visible_at` を使う（`app/market/briefing_visible.py`。KAB-746）。表示する pubdate は変えない
-- 配信データ（eir・IRpocket・XJ-Storage・ソフトバンクの TSV）の資料は、配信の掲載日時と PDF の中の日時を比べ、遅いほうを pubdate にする（`file_pubdate`。日付だけの掲載日はその日の 23:59:59 として比べ、取った時刻より後の PDF の日時は読まない）。会社は同じ URL のファイルを訂正版に差し替えても掲載日時を変えないので、過去分をまとめて取ると訂正版に元の発表時刻が付いて先読みになる（日本リート 3296 の決算説明資料など）。まとめて保存し直しただけのファイルも遅く見えるが、先読みにならない側を取る。入れ済みの行は `tools/briefing/file_pubdate.py` で直す（既定は読むだけ。KAB-816）
+- 配信データ（eir・IRpocket・XJ-Storage・ソフトバンクの TSV）の資料は、配信の掲載日時と PDF の中の日時を比べ、遅いほうを pubdate にする（`file_pubdate`。日付だけの掲載日はその日の 23:59:59 として比べ、取った時刻より後の PDF の日時は読まない）。会社は同じ URL のファイルを訂正版に差し替えても掲載日時を変えないので、過去分をまとめて取ると訂正版に元の発表時刻が付いて先読みになる（日本リート 3296 の決算説明資料など）。まとめて保存し直しただけのファイルも遅く見えるが、先読みにならない側を取る（KAB-816）
   - 下限: pubdate の前後 14 日にあるその会社の短信のうち、近いものの開示時刻。決算の資料は適時開示より先に出ない。pubdate と下限の遅いほうを推定とする。短信の時刻は `tanshin_covers`（2026-06 から、毎時入る）と `earnings_events` の `is_first`（2021-08 から、夜のバッチで入る）を合わせて使う
   - 見つけた時刻（`saved_at`）が推定から 8 日以内なら、見つけた時刻を使う（定期の取込で見つけた資料。必ず実際より後）。8 日を超えるのは過去分の取込なので推定を使う
-  - 取込のときに計算して `briefing_documents.visible_at` に入れ、索引ジョブが `briefings.db` に写す。null の行（TDnet・IR BANK）は pubdate で比べる。入れ済みの行は `tools/briefing/visible_at.py --apply` で入れる
+  - 取込のときに計算して `briefing_documents.visible_at` に入れ、索引ジョブが `briefings.db` に写す。null の行（TDnet・IR BANK）は pubdate で比べる
   - 決算と関係ない資料（決算以外の説明会の Q&A など）が短信の少し前にあると、下限で読めない期間ができる。確かめた資料は `config/market/briefing_floor_exceptions.json` に document_id と pubdate の組で書き、両方が一致したときだけ下限をかけない。過去分の取込で 1 日を超える下限がかかると `far_floor` を出してアラートにするので、確かめて一覧に足すか、そのままにする（KAB-748）
   - pubdate をそのまま公開時刻として使える経路は TDnet と IR BANK だけ（`briefing_store.PUBDATE_IS_PUBLIC`）。ほかの経路は `visible_at` が無いと `record_briefing` が保存を拒む。新しい経路（Q&A・書き起こしなど）を足すときは、その経路の日時が早い側・遅い側のどちらにずれるかを確かめ、見つけた時刻を含めて `visible_at` の決め方を先に決める
   - 同じ URL・同じ表題で中身を差し替えられても取り直さない。持っている中身と時刻は最初の版のまま食い違わない。「訂正」を含む表題は `title_decision` が弾くので、訂正版は取り込まれない

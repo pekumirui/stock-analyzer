@@ -339,8 +339,8 @@ def _env(tmp: Path, app: Path) -> dict[str, str]:
 
 def _seed_app(tmp: Path) -> Path:
     app = tmp / "app"
-    (app / "data" / "xbrl_golden").mkdir(parents=True)
-    (app / "data" / "xbrl_golden" / "README.md").write_text("golden\n", encoding="utf-8")
+    (app / "data" / "monthly").mkdir(parents=True)
+    (app / "data" / "monthly" / "README.md").write_text("monthly\n", encoding="utf-8")
     keys_dir = app / "deploy" / "ssh"
     keys_dir.mkdir(parents=True)
     shutil.copy(KEYS, keys_dir / "boxro_authorized_keys")

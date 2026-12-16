@@ -109,40 +109,6 @@ def test_tanshin_times_take_covers_and_first_tanshin_events(db_rows) -> None:
     assert tanshin_times(db_rows, "63870") == [datetime(2026, 9, 14, 15, 30), datetime(2026, 12, 8, 15, 30)]
 
 
-def test_tool_fills_only_homepage_rows(db_rows) -> None:
-    from app.db import engine
-    from app.market.briefing_store import record_briefing
-    from app.models import BriefingDocument
-    from tools.briefing import visible_at as tool
-
-    _event(db_rows, "45020", date(2026, 10, 29), "15:30:00", True)
-    db_rows.commit()
-    common = {"company_name": "x", "rel_path": "x.pdf", "url": None, "sha256": "x", "size": 1}
-    db_rows.add(BriefingDocument(source="homepage", document_id="hp1", code="45020", pubdate="2026-10-29 11:26:22",
-                                 title="決算説明資料", saved_at=datetime(2026, 11, 11, 20, 14), status="saved",
-                                 **common))
-    db_rows.commit()
-    record_briefing(source="tdnet", document_id="td1", code="45020", pubdate="2026-10-29 15:30:00",
-                    title="決算説明資料", saved_at=datetime(2026, 10, 29, 16, 0), **common)
-    path = Path(engine.url.database)
-    lines: list[str] = []
-    [change] = tool.run(path, dry_run=True, log=lines.append, exceptions=frozenset({("gone", "2026-01-01 00:00:00")}))
-    assert (change.old, change.new, change.rule) == ("2026-10-29 11:26:22", "2026-10-29 15:30:00", "tanshin")
-    assert "exception_unmatched gone 2026-01-01 00:00:00" in lines
-    assert lines[-4:] == [
-        "visible_at dry_run: homepage=1 other_sources_untouched=1",
-        "far_floor=0 excepted=0 exception_unmatched=1",
-        "rule seen=0 tanshin=1 file=0",
-        "shift earlier=0 same=0 later<=1h=0 later<=1d=1 later<=8d=0 later>8d=0",
-    ]
-    assert {r.document_id: r.visible_at for r in db_rows.query(BriefingDocument).all()} == {"hp1": None, "td1": None}
-    tool.run(path, dry_run=False, log=lines.append, exceptions=frozenset())
-    db_rows.expire_all()
-    assert {r.document_id: r.visible_at for r in db_rows.query(BriefingDocument).all()} == {
-        "hp1": "2026-10-29 15:30:00", "td1": None,
-    }
-
-
 def test_exception_drops_only_the_floor() -> None:
     assert choose("2026-01-19 14:10:38", LATER, [datetime(2026, 1, 29, 15, 30)], floor=False) == (
         datetime(2026, 1, 19, 14, 10, 38), "file",
@@ -199,40 +165,3 @@ def test_file_pubdate_takes_the_later_evidence(case: str, listed: str, file_at: 
     from app.market.briefing_visible import file_pubdate
 
     assert file_pubdate(listed, file_at, LATER) == want, case
-
-
-def test_file_pubdate_tool_moves_only_replaced_feed_files(db_rows, tmp_path: Path, monkeypatch) -> None:
-    from app.db import engine
-    from app.models import BriefingDocument
-    from tools.briefing import file_pubdate as tool
-
-    monkeypatch.setattr(tool, "pdf_date", lambda data: datetime.fromisoformat(data.decode()))
-    common = {"company_name": "x", "url": None, "sha256": "x", "size": 1, "status": "saved"}
-    rows = [
-        ("homepage", "replaced", "2023-08-17 16:30:00", "2023-08-17 16:30:00", b"2023-08-28 15:39:46"),
-        ("homepage", "same", "2023-08-17 16:30:00", "2023-08-17 16:30:00", b"2023-08-17 09:00:00"),
-        ("tdnet", "td", "2023-08-17 16:30:00", None, b"2023-08-28 15:39:46"),
-    ]
-    for source, doc, pubdate, visible, body in rows:
-        (tmp_path / f"{doc}.pdf").write_bytes(body)
-        db_rows.add(BriefingDocument(source=source, document_id=doc, code="32960", pubdate=pubdate, visible_at=visible,
-                                     title="決算説明資料", rel_path=f"{doc}.pdf",
-                                     saved_at=datetime(2026, 12, 13, 13, 11, 50), **common))
-    db_rows.commit()
-    path = Path(engine.url.database)
-    lines: list[str] = []
-    [change] = tool.run(path, tmp_path, dry_run=True, log=lines.append)
-    assert (change.document_id, change.new_pubdate, change.new_visible_at) == (
-        "replaced", "2023-08-28 15:39:46", "2023-08-28 15:39:46",
-    )
-    assert lines[-2] == ("file_pubdate dry_run: homepage=2 unread=0 pubdate_changed=1 visible_moved=1 "
-                         "exception_pubdate_changed=0")
-    tool.run(path, tmp_path, dry_run=False, log=lines.append)
-    db_rows.expire_all()
-    got = {r.document_id: (r.pubdate, r.visible_at) for r in db_rows.query(BriefingDocument).all()}
-    assert got == {
-        "replaced": ("2023-08-28 15:39:46", "2023-08-28 15:39:46"),
-        "same": ("2023-08-17 16:30:00", "2023-08-17 16:30:00"),
-        "td": ("2023-08-17 16:30:00", None),
-    }
-    assert tool.run(path, tmp_path, dry_run=True, log=lines.append) == []

@@ -20,7 +20,7 @@ switch ($cmd) {
     "migrate" { & $python jobs\migrate.py }
 
     "check" {
-        if ($arg) { & $python tools\market\check_api.py $arg } else { & $python tools\market\check_api.py }
+        if ($arg) { & $python jobs\market\check_api.py $arg } else { & $python jobs\market\check_api.py }
     }
 
     "serve" {

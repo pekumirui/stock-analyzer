@@ -85,6 +85,16 @@ flowchart LR
 | `--dry-run` | フラグ |  | 対象を出すだけ。コピーも索引も削除もしない |
 | `--limit` | int | `None` | この実行で手を付ける最大件数 |
 
+## market/check_api
+
+`jobs/market/check_api.py`
+
+- 起動: cron に無い
+- 書き込み: （観測なし）
+- 読み取りだけ: （観測なし）
+
+引数: なし
+
 ## market/check_demo
 
 `jobs/market/check_demo.py`
