@@ -113,3 +113,13 @@ def test_the_news_tab_opens_the_transcript_in_app(c, share) -> None:
     assert "<h3>2027年3月期 配当予想</h3><p>次に、2027年3月期の配当予想についてです。</p>" in got["html"]
     assert "<h3>質疑応答：配当方針について</h3><p>質問者：一問目</p><p>回答者：答え</p>" in got["html"]
     assert 'href="https://finance.logmi.jp/articles/386313"' in got["src"] and got["srcHidden"] is False
+
+
+def test_a_transcript_key_survives_the_news_route() -> None:
+    tabs = Path(__file__).resolve().parents[2] / "static" / "js" / "tabs.js"
+    src = tabs.read_text(encoding="utf-8")
+    head = src[:src.index("function routeArg")]
+    script = head + "console.log(JSON.stringify(['49720/news/logmi-386313', '49720/news/t20261211595498']" \
+                    ".map(stockRouteArg)));"
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=60)
+    assert json.loads(out.stdout) == ["49720/news/logmi-386313", "49720/news/t20261211595498"]

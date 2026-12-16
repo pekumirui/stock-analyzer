@@ -412,7 +412,7 @@ $("#st-back").onclick = e => {
 
 function showStockNewsDetail(f){
   const head = $("#st-news-head");
-  $("#st-zoom").hidden = stockIsTranscript(f);
+  $("#st-zoom").style.display = stockIsTranscript(f) ? "none" : "";
   if(!stockHasDoc(f)){
     head.textContent = "書類が見つかりません。";
     $("#st-doc").innerHTML = "";
