@@ -163,7 +163,8 @@ usermod -aG systemd-journal,adm "$STOCK_USER" 2>/dev/null || true
 
 LOG_DIR="/var/log/app"
 install -d -m 755 -o "$STOCK_USER" -g "$STOCK_USER" "$LOG_DIR"
-for f in stock-analyzer.log mcp.log batch.log; do
+unit_logs="$(grep -ohE "append:$LOG_DIR/[A-Za-z0-9_.-]+\.log" "$APP_DIR"/deploy/*.service | sed 's#.*/##' | sort -u || true)"
+for f in batch.log $unit_logs; do
   if [[ ! -f "$LOG_DIR/$f" ]]; then
     install -m 640 -o "$STOCK_USER" -g "$STOCK_USER" /dev/null "$LOG_DIR/$f"
   else
