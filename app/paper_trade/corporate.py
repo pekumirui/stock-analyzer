@@ -25,8 +25,8 @@ def _ratio(adj_factor: PriceLike) -> Fraction:
 
 def last_cum_date(record_date: date, trading_days: Sequence[date]) -> date:
     i = bisect_right(trading_days, record_date) - 1 - SETTLEMENT_DAYS
-    if i < 0:
-        raise ValueError("not enough trading days before record_date")
+    if i < 0 or trading_days[-1] < record_date:
+        raise ValueError("trading_days must cover record_date")
     return trading_days[i]
 
 

@@ -84,6 +84,8 @@ def test_last_cum_date_errors() -> None:
         last_cum_date(date(2024, 3, 28), days)
     with pytest.raises(ValueError):
         last_cum_date(date(2024, 3, 26), [date(2024, 3, 27), date(2024, 3, 28), date(2024, 3, 29)])
+    with pytest.raises(ValueError):
+        last_cum_date(date(2024, 4, 1), [date(2024, 3, 26), date(2024, 3, 27), date(2024, 3, 28)])
 
 
 def test_apply_split_real_jquants_factors_and_consolidation_cases() -> None:
