@@ -5,6 +5,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -297,6 +298,12 @@ def _write_stubs(bin_dir: Path) -> None:
         "exit 1\n",
         encoding="utf-8",
     )
+    (bin_dir / "setfacl").write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'printf "setfacl %s\\n" "$*" >> "${BOXRO_TEST_LOG}"\n',
+        encoding="utf-8",
+    )
     for name in (
         "getent",
         "useradd",
@@ -310,6 +317,7 @@ def _write_stubs(bin_dir: Path) -> None:
         "umount",
         "sshd",
         "systemctl",
+        "setfacl",
     ):
         _chmod_x(bin_dir / name)
 
@@ -756,6 +764,134 @@ def test_provision_continues_after_boxro_failure(tmp_path: Path) -> None:
         _fail(f"app deploy must continue: {proc.stdout!r}")
     if "sftp jail incomplete" not in proc.stderr:
         _fail(f"must report boxro failure: {proc.stderr!r}")
+
+
+def _acl_perm(path: Path, user: str) -> str | None:
+    proc = subprocess.run(
+        ["getfacl", "-cp", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        _fail(f"getfacl failed: {proc.stderr or proc.stdout}")
+    prefix = f"user:{user}:"
+    found: str | None = None
+    for line in proc.stdout.splitlines():
+        if not line.startswith(prefix):
+            continue
+        if found is not None:
+            _fail(f"duplicate ACL for {user} on {path}")
+        body = line[len(prefix):]
+        perm, _, effective = body.partition("#effective:")
+        found = (effective or perm).strip()
+    return found
+
+
+def _sudo_ok(user: str, flag: str, path: Path) -> bool:
+    proc = subprocess.run(
+        [
+            "sudo", "-n", "-u", user, "/bin/bash", "-c",
+            f'[[ {flag} "$1" ]]', "_", str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
+def _ensure_boxro_user() -> bool:
+    if subprocess.run(
+        ["getent", "passwd", "boxro"], capture_output=True, check=False,
+    ).returncode == 0:
+        return True
+    proc = subprocess.run(
+        [
+            "sudo", "-n", "useradd", "--system",
+            "--shell", "/usr/sbin/nologin", "--no-create-home", "boxro",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if subprocess.run(
+        ["getent", "passwd", "boxro"], capture_output=True, check=False,
+    ).returncode == 0:
+        return True
+    if os.environ.get("CI"):
+        _fail(f"CI では boxro ユーザーが要る: {proc.stderr or proc.stdout}")
+    print(f"skip: boxro を作れない: {proc.stderr or proc.stdout}")
+    return False
+
+
+def test_chroot_blocks_other_users() -> None:
+    if shutil.which("setfacl") is None or shutil.which("getfacl") is None:
+        if os.environ.get("CI"):
+            _fail("CI では setfacl が要る（apt-get install acl）")
+        print("skip: setfacl が無い")
+        return
+    if not _ensure_boxro_user():
+        return
+    if subprocess.run(
+        ["sudo", "-n", "-u", "nobody", "true"],
+        capture_output=True, check=False,
+    ).returncode != 0 or subprocess.run(
+        ["sudo", "-n", "-u", "boxro", "true"],
+        capture_output=True, check=False,
+    ).returncode != 0:
+        if os.environ.get("CI"):
+            _fail("CI では sudo -n -u nobody / boxro が要る")
+        print("skip: sudo -n -u nobody / boxro が無い")
+        return
+    tmp = Path(tempfile.mkdtemp(prefix="boxro-chroot-", dir="/tmp"))
+    try:
+        srv = tmp / "srv"
+        chroot = srv / "boxro"
+        secret = chroot / "data" / "forecast" / "forecasts.db"
+        secret.parent.mkdir(parents=True)
+        secret.write_text("secret\n", encoding="utf-8")
+        tmp.chmod(0o755)
+        srv.chmod(0o755)
+        chroot.chmod(0o755)
+        (chroot / "data").chmod(0o755)
+        secret.parent.chmod(0o755)
+        secret.chmod(0o644)
+        env = os.environ.copy()
+        env["BOXRO_USER"] = "boxro"
+        env["BOXRO_SRV"] = str(srv)
+        env["BOXRO_CHROOT"] = str(chroot)
+        for _ in range(2):
+            proc = subprocess.run(
+                [
+                    "bash", "-c",
+                    f"set -euo pipefail; source {BOXRO_SH.as_posix()!r}; boxro_ensure_chroot",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+            )
+            _assert_ok(proc, "boxro_ensure_chroot")
+        mode = stat.S_IMODE(chroot.stat().st_mode)
+        if mode != 0o750 or mode & 0o022:
+            _fail(f"chroot must be 750 with no group/other write, mode={oct(mode)}")
+        if stat.S_IMODE(srv.stat().st_mode) & 0o022:
+            _fail(f"/srv must stay free of group/other write, mode={oct(stat.S_IMODE(srv.stat().st_mode))}")
+        if _acl_perm(chroot, "boxro") != "--x":
+            _fail(f"boxro must have only search on the chroot, acl={_acl_perm(chroot, 'boxro')!r}")
+        if not _sudo_ok("nobody", "-x", srv):
+            _fail("nobody must reach the parent of the chroot, or the denial is not the chroot")
+        if _sudo_ok("nobody", "-x", chroot) or _sudo_ok("nobody", "-r", secret):
+            _fail("an unrelated user must not traverse the chroot or read the db")
+        if not _sudo_ok("boxro", "-x", chroot) or not _sudo_ok("boxro", "-r", secret):
+            _fail("boxro must traverse the chroot and read a file under data/")
+        if _sudo_ok("boxro", "-r", chroot):
+            _fail("boxro must not list the chroot root")
+        print("ok: boxro chroot acl")
+    finally:
+        tmp.chmod(0o755)
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_dropin_body() -> None:
