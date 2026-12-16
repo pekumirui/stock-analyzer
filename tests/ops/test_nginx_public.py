@@ -276,15 +276,46 @@ def _sudo_true(user: str) -> bool:
     return proc.returncode == 0
 
 
-def _sudo_test(user: str, flag: str, path: Path) -> bool:
+def _kernel_access(
+    user: str, checks: list[tuple[str, int, Path]],
+) -> tuple[dict[str, bool], str]:
     sudo = _resolved_bin("sudo")
     if sudo is None:
         _fail("sudo が無い")
+    python = "/usr/bin/python3"
+    if not Path(python).is_file():
+        _fail(f"{python} が無い")
+    script = (
+        "import os, sys\n"
+        "print(f'euid={os.geteuid()} groups={os.getgroups()}', file=sys.stderr)\n"
+        "args = sys.argv[1:]\n"
+        "if len(args) % 3:\n"
+        "    raise SystemExit(2)\n"
+        "for i in range(0, len(args), 3):\n"
+        "    name, mode, path = args[i], int(args[i + 1]), args[i + 2]\n"
+        "    print(f'{name}={1 if os.access(path, mode) else 0}')\n"
+    )
+    argv: list[str] = []
+    for name, mode, path in checks:
+        argv.extend((name, str(mode), str(path)))
     proc = _run_resolved(
-        sudo, ["-n", "-u", user, "test", flag, str(path)],
+        sudo,
+        ["-n", "-u", user, python, "-c", script, *argv],
         capture_output=True, text=True, check=False,
     )
-    return proc.returncode == 0
+    detail = (proc.stderr or "").strip()
+    if proc.returncode != 0:
+        _fail(f"{user} の access(2) が失敗 rc={proc.returncode}: {detail or proc.stdout}")
+    got: dict[str, bool] = {}
+    for line in proc.stdout.splitlines():
+        name, sep, bit = line.partition("=")
+        if not sep or bit not in {"0", "1"} or name in got:
+            _fail(f"{user} の access(2) の出力が読めない: {proc.stdout!r} {detail}")
+        got[name] = bit == "1"
+    missing = [name for name, _, _ in checks if name not in got]
+    if missing:
+        _fail(f"{user} の access(2) に {missing} が無い: {proc.stdout!r} {detail}")
+    return got, detail
 
 
 def test_ensure_nginx_static_readable_chmod() -> None:
@@ -370,16 +401,30 @@ def test_ensure_nginx_static_readable_chmod() -> None:
             _fail("stock.db mode must stay other-readable; the directory is what closes it")
         if _sudo_true("www-data") and _sudo_true("nobody"):
             tmp.chmod(0o755)
-            can_search = _sudo_test("www-data", "-x", home)
-            can_list = _sudo_test("www-data", "-r", home)
-            if not can_search or can_list:
-                _fail(f"www-data must traverse $HOME and must not list it (search={can_search}, list={can_list})")
-            if not _sudo_test("www-data", "-r", css):
-                _fail("www-data must read the static file")
-            if _sudo_test("nobody", "-x", home) or _sudo_test("nobody", "-r", db):
-                _fail("another user must not enter $HOME or read stock.db")
-            if _sudo_test("nobody", "-r", css):
-                _fail("another user must not read static files through $HOME")
+            www, www_id = _kernel_access("www-data", [
+                ("search", os.X_OK, home),
+                ("list", os.R_OK, home),
+                ("css", os.R_OK, css),
+            ])
+            if not www["search"] or www["list"]:
+                _fail(
+                    "www-data must traverse $HOME and must not list it "
+                    f"(search={www['search']}, list={www['list']}) {www_id}"
+                )
+            if not www["css"]:
+                _fail(f"www-data must read the static file {www_id}")
+            other, other_id = _kernel_access("nobody", [
+                ("search", os.X_OK, home),
+                ("db", os.R_OK, db),
+                ("css", os.R_OK, css),
+            ])
+            if other["search"] or other["db"]:
+                _fail(
+                    "another user must not enter $HOME or read stock.db "
+                    f"(search={other['search']}, db={other['db']}) {other_id}"
+                )
+            if other["css"]:
+                _fail(f"another user must not read static files through $HOME {other_id}")
         elif os.environ.get("CI"):
             _fail("CI では sudo -n -u www-data / nobody が要る")
         print("ok: nginx static dir permissions")
