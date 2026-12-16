@@ -301,6 +301,8 @@ def _foreign_keys(dbapi_connection, connection_record=None) -> None:
 @cache
 def open_engine(path: Path) -> Engine:
     path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch(mode=0o600)
+    path.chmod(0o600)
     url = f"sqlite:///{path}"
     engine = create_engine(url, future=True, **sqlite_engine_kwargs(url))
     event.listen(engine, "connect", apply_sqlite_pragmas)
