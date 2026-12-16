@@ -100,10 +100,10 @@ VPS の `data/forecast/targets/<id>/` の中身。材料は `pit_mcp.py` が締�
 
 `build` を流し直しても `runs/` は消さない。`forecast_targets.pack_sha256` は `manifest.json` のうち発表で変わらない項目（`announced_at` 以外）のハッシュで、同じ対象を発表の前と後で作り直しても変わらない。
 
-採点の基準線も `as_of` までに読めた書類だけで出す。時刻の読み方（日付だけ・00:00:00 はその日の 23:59:59 から読める）は `app/point_in_time.py` にあり、本番のツールの `as_of` と同じ。
+採点の基準線も `as_of` までに読めた書類だけで出す。時刻の読み方は本番の API・ツールの `as_of` と同じ（[API の応答と規約](../../docs/screen/api.md)「時点指定（`as_of`）の読み方」）。
 
 - 累計（`xbrl_financials`）は `xbrl_filings.submitted_at` が `as_of` 以下の書類から取り、同じ期・同じ項目は最後の書類の値にする（訂正短信を含む）。`as_of` より後の短信の前年同期欄は使わない
-- 会社予想（`statements`）は `disclosed_date` + `disclosed_time` が `as_of` 以下の最後の予想。時刻が無ければその日の 23:59:59
+- 会社予想（`statements`）は `disclosed_date` + `disclosed_time` が `as_of` 以下の最後の予想
 - `financial_statements`（XBRL 3 表）は期首からの累計だけを返し、`earnings_detail`（短信サマリー）は累計に加えて `3か月`（前四半期との差で出した過去期の四半期単独）を返す。採点の正解（`answer/actual.json`）も累計の差で単独を出す
 - 株価は扱わない（決算後の株価の反応は別の仕組みで作る）
 

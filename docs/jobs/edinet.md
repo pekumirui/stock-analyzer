@@ -127,7 +127,7 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 ### ZIP の退避と過去分の取り直し
 
-cron の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ写す。手元からは消さない（KAB-717）。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で OneDrive へ移す動き（KAB-439）に戻す（[SQLite バックアップ](../DESIGN_backup.md)）。移した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
+cron の `jobs/ops/backup_data.py` が `data/edinet` の ZIP を OneDrive へ送る。写すか移すかは `BACKUP_OFFSITE_MOVE` で決まる（KAB-439・KAB-717。[SQLite バックアップ](../DESIGN_backup.md)「共有ファイルの退避」）。移した ZIP は縦覧期間が切れても `download` が OneDrive から読むので、読み直せる。まとめて手元に戻すときは `app/edinet/archive.py` の `rclone_copy` で種別のフォルダごと戻してからジョブを流す。
 
 ### 上場廃止の会社の過去分（KAB-80）
 

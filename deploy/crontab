@@ -111,7 +111,7 @@ SHELL=/bin/bash
 # e-Stat（生産動態の年報、貿易統計）。ESTAT_APP_ID が無ければ何もしない
 10 7 * * 1 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/supply/material_stats.py --source estat
 
-# 1 年以上前の決算説明資料 → OneDrive へ移動（KAB-345）。BACKUP_OFFSITE_MOVE=1 のときだけ動き、既定では何もしない（KAB-717）。毎日 1 回（KAB-353）。
+# 1 年以上前の決算説明資料 → OneDrive へ移動（KAB-345）。動く条件は docs/DESIGN_backup.md（KAB-717）。毎日 1 回（KAB-353）。
 # PTS・edinet_archive・backup_data・backup_db と開始をずらす。
 # 二重起動はジョブが止める。手の全件移動が先に動いていても、こちらは始めない。
 40 1 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/briefing_offsite.py
@@ -119,7 +119,7 @@ SHELL=/bin/bash
 # 字が横線になった短信 PDF の HTML を IRBANK の API から取り直す（KAB-572・KAB-753。一覧 7,181 件、1 日 190 件で約 38 日。上限は適時開示の過去分の取込と共有）。終わったら外す
 20 2 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/xbrl/tdnet_pdf_ingest.py --redo config/xbrl/tdnet_pdf_redo.txt --limit 190
 
-# data/ の取り直せない原本（対象は jobs/ops/backup_data.py の KINDS）を OneDrive へ copy。BACKUP_OFFSITE_MOVE=1 なら data/edinet は move、data/briefing は briefing_offsite に任せる（KAB-717。sync はしない。手順は docs/DESIGN_backup.md）
+# data/ の取り直せない原本（対象は jobs/ops/backup_data.py の KINDS）を OneDrive へ送る。送り方と BACKUP_OFFSITE_MOVE は docs/DESIGN_backup.md（KAB-717。sync はしない）
 # data/xbrl と data/monthly に書くジョブと backup_db の間に置く。data/edinet は edinet_archive と重なる（10 分より古い ZIP だけ送る）。
 # edinet と briefing の送り出しは 50 分で区切る（残りは翌日。打ち切りは fail にしない）。
 30 3 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/ops/backup_data.py
