@@ -17,6 +17,7 @@ PREFIXES = {
     "lake": "lake",
     "corpus": "corpus",
     "timely": "timely",
+    "logmi": "logmi",
     "company_excel": "company_excel",
 }
 
