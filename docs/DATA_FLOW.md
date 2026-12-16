@@ -69,3 +69,32 @@
 - `GET /api/supply/companies`
 - `GET /api/supply/graph`
 - `GET /api/topix`
+
+## モデルに無いテーブル
+
+`app/models.py` に無いのに SQL に出た名前。
+
+- `daily_prices__old`
+- `dbstat`
+- `documents`
+- `extractions`
+- `fin_models__old`
+- `json_each`
+- `pages`
+- `pages_fts`
+- `pt_accounts`
+- `pt_cash_ledger`
+- `pt_corporate_actions`
+- `pt_daily_nav`
+- `pt_dividend_rights`
+- `pt_fills`
+- `pt_orders`
+- `pt_positions`
+- `pt_reads`
+- `pt_tax_years`
+- `section_series`
+- `section_yoy`
+- `sections`
+- `sections_fts`
+- `sections_fts_docsize`
+- `xbrl_financials__old`
