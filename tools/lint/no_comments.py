@@ -17,7 +17,7 @@ VENDOR = ("app/xbrlp/", "app/edinet_wrapper/", "static/vendor/")
 SKIPPED = frozenset({
     ".md", ".mdc", ".json", ".jsonl", ".yml", ".yaml", ".toml", ".txt", ".csv", ".tsv", ".html", ".xml", ".xsd",
     ".gz", ".zip", ".png", ".svg", ".xlsx", ".xls", ".service", ".timer", ".conf", ".nft", ".lua",
-    ".rhai", ".sql", ".ps1", ".example", ".gitkeep", ".gitignore", ".gitattributes", "",
+    ".rhai", ".sql", ".ps1", ".example", ".tmpl", ".gitkeep", ".gitignore", ".gitattributes", "",
 })
 
 _PY_DIRECTIVE = re.compile(
