@@ -76,3 +76,24 @@ def engine_fixture():
     import app.fin_model as fm
 
     return fm
+
+
+def report_doc() -> dict[str, Any]:
+    return {
+        "schemaVersion": "1.0",
+        "stance": "neutral",
+        "stanceReason": "受注残の消化が 2 四半期続けば強気、採用が計画を下回れば慎重に変える",
+        "bullSurvived": [{"claim": "受注残が売上の 1.5 年分ある", "evidence": "決算説明資料の受注残 1,500 百万円"}],
+        "bearSurvived": [{"claim": "採用難で売上が伸びない", "evidence": "期末人員が計画を 5% 下回った"}],
+        "rejected": [{"side": "bull", "claim": "単価が毎年 10% 上がる", "reason": "過去 3 年の単価の伸びは 3% 前後"}],
+        "sections": {
+            "summary": "**中立**。受注は強いが人が足りない。",
+            "business": "受託開発が売上の 8 割。",
+            "recentResults": "1Q は売上 180 百万円、営業利益 35 百万円。",
+            "growth": "人員 × 単価で伸びる。",
+            "financials": "ネットキャッシュ 100 百万円。配当性向 30%。",
+            "debate": "ブルの受注残は残り、ベアの採用難も残った。",
+            "outlook": "次の決算では期末人員と単価を見る。",
+        },
+        "sources": [{"title": "会社の採用ページ", "url": "https://example.com/recruit", "date": "2026-12-01"}],
+    }

@@ -60,17 +60,17 @@ def test_every_tool_is_in_exactly_one_group() -> None:
     assert sorted(listed) == sorted(m.TOOLS)
 
 
-def test_tools_list_marks_only_monthly_and_model_writers_as_not_read_only() -> None:
+def test_tools_list_marks_only_monthly_model_and_report_writers_as_not_read_only() -> None:
     import inspect
 
     writers = {
         name for name, (_, _, fn) in m.TOOLS.items()
-        if re.search(r'call_(monthly|model)_api\(\s*"(POST|PUT|PATCH|DELETE)"', inspect.getsource(fn))
+        if re.search(r'call_(monthly|model|app)_api\(\s*"(POST|PUT|PATCH|DELETE)"', inspect.getsource(fn))
     }
     client = TestClient(m.create_app("test-token-for-ci-only"))
     tools = _rpc(client, "tools/list").json()["result"]["tools"]
     not_read_only = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
-    assert len(writers) == 9
+    assert len(writers) == 10
     assert not_read_only == writers
     assert all(t["annotations"]["openWorldHint"] is False for t in tools)
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
@@ -435,6 +435,9 @@ def test_http_auth_and_tools() -> None:
         "model_compute",
         "model_put",
         "model_patch",
+        "report_list",
+        "report_get",
+        "report_put",
         "company_excel",
     }
     if names != expect:
@@ -3256,3 +3259,17 @@ def test_initialize_asking_for_2026_07_28_negotiates_a_legacy_version_with_a_ses
     assert r.json()["result"]["protocolVersion"] == "2025-11-25"
     assert r.headers["mcp-session-id"]
     assert "resultType" not in r.json()["result"]
+
+
+def test_report_put_は本物の_loopback_HTTP_で_POST_を送る(monkeypatch) -> None:
+    from tests.fin_model.sample_model import report_doc
+
+    with _monthly_stub() as (port, recorded):
+        monkeypatch.setenv("MCP_APP_HTTP", f"http://127.0.0.1:{port}")
+        text, _ = m.call_tool("report_put", {
+            "code": "7203", "model_key": "Grok 4", "model_revision": 1, "doc": report_doc(),
+            "author_ai": "Grok", "author_version": "4",
+        })
+    assert text.startswith("HTTP 404"), text
+    assert [(r["method"], r["path"]) for r in recorded] == [("POST", "/api/stock/72030/reports")]
+    assert json.loads(recorded[0]["body"])["doc"] == report_doc()

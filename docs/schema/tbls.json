@@ -2767,6 +2767,129 @@
    ]
   },
   {
+   "name": "fin_model_reports",
+   "type": "table",
+   "comment": "AI が書いた銘柄分析レポート（KAB-871）。財務モデルの 1 版に付く。追記のみで、行を書き換えない・消さない\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "5 桁の銘柄コード\n→ fin_models.(code, model_key, revision)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "model_key",
+     "type": "VARCHAR(120)",
+     "nullable": false,
+     "default": null,
+     "comment": "レポートが付く財務モデルの系列（fin_models.model_key）\n→ fin_models.(code, model_key, revision)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "model_revision",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "レポートが付く財務モデルの版（fin_models.revision）。保存のときに版があることを確かめる。fin_models は消さないので参照は切れない\n→ fin_models.(code, model_key, revision)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "ai_vendor",
+     "type": "VARCHAR(32)",
+     "nullable": false,
+     "default": null,
+     "comment": "レポートを書いた AI のブランド（GPT、Claude、Gemini、Grok）"
+    },
+    {
+     "name": "ai_model",
+     "type": "VARCHAR(64)",
+     "nullable": true,
+     "default": null,
+     "comment": "ブランド内のモデル名。Grok は NULL"
+    },
+    {
+     "name": "ai_version",
+     "type": "VARCHAR(120)",
+     "nullable": true,
+     "default": null,
+     "comment": "番号の文字列。番号なしは NULL"
+    },
+    {
+     "name": "author_ai",
+     "type": "VARCHAR(120)",
+     "nullable": false,
+     "default": null,
+     "comment": "レポートを書いた AI（例 Claude Opus 5.5）。モデルの作成 AI と違ってよい"
+    },
+    {
+     "name": "doc_json",
+     "type": "TEXT",
+     "nullable": false,
+     "default": null,
+     "comment": "検証を通ったレポート文書（app/fin_model/report.py の正規化後）。数値の表は持たない"
+    },
+    {
+     "name": "doc_hash",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null,
+     "comment": "doc_json の SHA-256。同じ版・同じ AI の最新のレポートと同じなら行を足さない"
+    },
+    {
+     "name": "saved_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_fin_model_reports_model",
+     "def": "CREATE INDEX ix_fin_model_reports_model ON fin_model_reports (code, model_key, model_revision)",
+     "table": "fin_model_reports",
+     "columns": [
+      "code",
+      "model_key",
+      "model_revision"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_fin_model_reports",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "fin_model_reports",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "ref_fin_model_reports_code_model_key_model_revision",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code, model_key, model_revision) → fin_models (code, model_key, revision)",
+     "table": "fin_model_reports",
+     "referenced_table": "fin_models",
+     "columns": [
+      "code",
+      "model_key",
+      "model_revision"
+     ],
+     "referenced_columns": [
+      "code",
+      "model_key",
+      "revision"
+     ]
+    }
+   ]
+  },
+  {
    "name": "fin_models",
    "type": "table",
    "comment": "AI が書いた銘柄・系列ごとの財務モデル（KAB-802 / KAB-830）。追記のみで、行を書き換えない・消さない\n機能: 株価・決算",
@@ -8879,6 +9002,22 @@
     "doc_id"
    ],
    "def": "宣言だけ（DB の制約なし）: (latest_doc_id) → edinet_tender_offer_docs (doc_id)",
+   "virtual": true
+  },
+  {
+   "table": "fin_model_reports",
+   "columns": [
+    "code",
+    "model_key",
+    "model_revision"
+   ],
+   "parent_table": "fin_models",
+   "parent_columns": [
+    "code",
+    "model_key",
+    "revision"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code, model_key, model_revision) → fin_models (code, model_key, revision)",
    "virtual": true
   },
   {

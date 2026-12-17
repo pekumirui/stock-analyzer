@@ -61,8 +61,17 @@ erDiagram
   edinet_filers {
     String edinet_code PK
   }
+  fin_model_reports {
+    Integer id PK
+    String code FK
+    String model_key FK
+    Integer model_revision FK
+  }
   fin_models {
     Integer id PK
+    String code 
+    String model_key 
+    Integer revision 
   }
   fred_observations {
     String series_id PK, FK
@@ -138,6 +147,7 @@ erDiagram
   daily_prices ||..o{ indicators : "code, date"
   earnings_date_fetches ||..o{ earnings_date_pubs : pub_date
   edinet_filers |o..o{ stocks : edinet_code
+  fin_models ||..o{ fin_model_reports : "code, model_key, model_revision"
   fred_series ||..o{ fred_observations : series_id
   jmtba_releases }|..o{ jmtba_values : month
   statements }o..o{ earnings_events : "code, next_disclosed_date"
@@ -381,6 +391,30 @@ company_excel が取ったことのある URL。取り直す間隔を決める�
 | `end_date` | DATE | 可 | → `daily_prices.(code, date)`（制約なし） |  |  | return_to_next の終点（次の決算の前営業日。無ければ株価の最終日） |
 | `return_to_next` | FLOAT | 可 |  |  |  | 次の決算の前日終値まで（%） |
 | `alpha_to_next` | FLOAT | 可 |  |  |  | 対TOPIX超過リターン |
+
+### fin_model_reports
+
+AI が書いた銘柄分析レポート（KAB-871）。財務モデルの 1 版に付く。追記のみで、行を書き換えない・消さない
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#fin_model_reports)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  | → `fin_models.(code, model_key, revision)`（制約なし） |  |  | 5 桁の銘柄コード |
+| `model_key` | VARCHAR(120) |  | → `fin_models.(code, model_key, revision)`（制約なし） |  |  | レポートが付く財務モデルの系列（fin_models.model_key） |
+| `model_revision` | INTEGER |  | → `fin_models.(code, model_key, revision)`（制約なし） |  |  | レポートが付く財務モデルの版（fin_models.revision）。保存のときに版があることを確かめる。fin_models は消さないので参照は切れない |
+| `ai_vendor` | VARCHAR(32) |  |  |  |  | レポートを書いた AI のブランド（GPT、Claude、Gemini、Grok） |
+| `ai_model` | VARCHAR(64) | 可 |  |  |  | ブランド内のモデル名。Grok は NULL |
+| `ai_version` | VARCHAR(120) | 可 |  |  |  | 番号の文字列。番号なしは NULL |
+| `author_ai` | VARCHAR(120) |  |  |  |  | レポートを書いた AI（例 Claude Opus 5.5）。モデルの作成 AI と違ってよい |
+| `doc_json` | TEXT |  |  |  |  | 検証を通ったレポート文書（app/fin_model/report.py の正規化後）。数値の表は持たない |
+| `doc_hash` | VARCHAR(64) |  |  |  |  | doc_json の SHA-256。同じ版・同じ AI の最新のレポートと同じなら行を足さない |
+| `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_fin_model_reports_model` | code, model_key, model_revision |  |
 
 ### fin_models
 

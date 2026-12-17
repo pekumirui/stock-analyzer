@@ -122,102 +122,110 @@ flowchart LR
   n17["GET /api/stock/{code}/decks/{key}/pages/{page}/image"]:::api
   n18["GET /api/stock/{code}/decks/{key}/pdf"]:::api
   n19["GET /api/stock/{code}/overview"]:::api
-  n20["PATCH /api/stock/{code}/model"]:::api
-  n21["PUT /api/stock/{code}/model"]:::api
-  n22[("boj_observations")]:::tbl
-  n23[("boj_series")]:::tbl
-  n24[("briefing_documents")]:::tbl
-  n25[("daily_prices")]:::tbl
-  n26[("earnings_date_pubs")]:::tbl
-  n27[("earnings_events")]:::tbl
-  n28[("fin_models")]:::tbl
-  n29[("fred_observations")]:::tbl
-  n30[("fred_series")]:::tbl
-  n31[("indicators")]:::tbl
-  n32[("jmtba_releases")]:::tbl
-  n33[("jmtba_values")]:::tbl
-  n34[("market_breadth_daily")]:::tbl
-  n35[("market_index_daily")]:::tbl
-  n36[("monthly_publications")]:::ext
-  n37[("pts_snapshots")]:::tbl
-  n38[("statements")]:::tbl
-  n39[("topix")]:::tbl
-  n40[("transcript_tags")]:::tbl
-  n41[("transcripts")]:::tbl
-  n42[("xbrl_contexts")]:::ext
-  n43[("xbrl_element_mappings")]:::ext
-  n44[("xbrl_elements")]:::ext
-  n45[("xbrl_facts")]:::ext
-  n46[("xbrl_filings")]:::ext
-  n47[("xbrl_financials")]:::ext
-  n48[("xbrl_presentation_roles")]:::ext
-  n49[("xbrl_std_items")]:::ext
-  n0 -.- n25
-  n0 -.- n27
-  n0 -.- n36
-  n0 -.- n38
-  n0 -.- n46
-  n1 -.- n27
-  n2 -.- n26
-  n2 -.- n38
-  n3 -.- n34
-  n3 -.- n39
-  n4 -.- n25
-  n4 -.- n35
-  n5 -.- n35
+  n20["GET /api/stock/{code}/reports"]:::api
+  n21["GET /api/stock/{code}/reports/{report_id}"]:::api
+  n22["PATCH /api/stock/{code}/model"]:::api
+  n23["POST /api/stock/{code}/reports"]:::api
+  n24["PUT /api/stock/{code}/model"]:::api
+  n25[("boj_observations")]:::tbl
+  n26[("boj_series")]:::tbl
+  n27[("briefing_documents")]:::tbl
+  n28[("daily_prices")]:::tbl
+  n29[("earnings_date_pubs")]:::tbl
+  n30[("earnings_events")]:::tbl
+  n31[("fin_model_reports")]:::tbl
+  n32[("fin_models")]:::tbl
+  n33[("fred_observations")]:::tbl
+  n34[("fred_series")]:::tbl
+  n35[("indicators")]:::tbl
+  n36[("jmtba_releases")]:::tbl
+  n37[("jmtba_values")]:::tbl
+  n38[("market_breadth_daily")]:::tbl
+  n39[("market_index_daily")]:::tbl
+  n40[("monthly_publications")]:::ext
+  n41[("pts_snapshots")]:::tbl
+  n42[("statements")]:::tbl
+  n43[("topix")]:::tbl
+  n44[("transcript_tags")]:::tbl
+  n45[("transcripts")]:::tbl
+  n46[("xbrl_contexts")]:::ext
+  n47[("xbrl_element_mappings")]:::ext
+  n48[("xbrl_elements")]:::ext
+  n49[("xbrl_facts")]:::ext
+  n50[("xbrl_filings")]:::ext
+  n51[("xbrl_financials")]:::ext
+  n52[("xbrl_presentation_roles")]:::ext
+  n53[("xbrl_std_items")]:::ext
+  n0 -.- n28
+  n0 -.- n30
+  n0 -.- n40
+  n0 -.- n42
+  n0 -.- n50
+  n1 -.- n30
+  n2 -.- n29
+  n2 -.- n42
+  n3 -.- n38
+  n3 -.- n43
+  n4 -.- n28
+  n4 -.- n39
   n5 -.- n39
-  n6 -.- n28
-  n7 -.- n25
-  n7 -.- n37
-  n8 -.- n25
-  n8 -.- n27
-  n8 -.- n39
-  n9 -.- n31
-  n10 -.- n22
-  n10 -.- n23
-  n10 -.- n29
-  n10 -.- n30
-  n10 -.- n32
+  n5 -.- n43
+  n6 -.- n32
+  n7 -.- n28
+  n7 -.- n41
+  n8 -.- n28
+  n8 -.- n30
+  n8 -.- n43
+  n9 -.- n35
+  n10 -.- n25
+  n10 -.- n26
   n10 -.- n33
-  n11 -.- n22
-  n11 -.- n23
-  n11 -.- n29
-  n11 -.- n30
-  n11 -.- n32
+  n10 -.- n34
+  n10 -.- n36
+  n10 -.- n37
+  n11 -.- n25
+  n11 -.- n26
   n11 -.- n33
-  n12 -.- n40
-  n12 -.- n41
-  n13 -.- n24
-  n14 -.- n24
-  n15 -.- n24
-  n16 -.- n24
-  n17 -.- n24
-  n18 -.- n24
-  n19 -.- n25
-  n19 -.- n26
-  n19 -.- n38
-  n20 -.- n25
-  n20 --> n28
-  n20 -.- n38
-  n20 -.- n42
-  n20 -.- n43
-  n20 -.- n44
-  n20 -.- n45
-  n20 -.- n46
-  n20 -.- n47
-  n20 -.- n48
-  n20 -.- n49
-  n21 -.- n25
-  n21 --> n28
-  n21 -.- n38
-  n21 -.- n42
-  n21 -.- n43
-  n21 -.- n44
-  n21 -.- n45
-  n21 -.- n46
-  n21 -.- n47
-  n21 -.- n48
-  n21 -.- n49
+  n11 -.- n34
+  n11 -.- n36
+  n11 -.- n37
+  n12 -.- n44
+  n12 -.- n45
+  n13 -.- n27
+  n14 -.- n27
+  n15 -.- n27
+  n16 -.- n27
+  n17 -.- n27
+  n18 -.- n27
+  n19 -.- n28
+  n19 -.- n29
+  n19 -.- n42
+  n20 -.- n31
+  n21 -.- n31
+  n22 -.- n28
+  n22 --> n32
+  n22 -.- n42
+  n22 -.- n46
+  n22 -.- n47
+  n22 -.- n48
+  n22 -.- n49
+  n22 -.- n50
+  n22 -.- n51
+  n22 -.- n52
+  n22 -.- n53
+  n23 --> n31
+  n23 -.- n32
+  n24 -.- n28
+  n24 --> n32
+  n24 -.- n42
+  n24 -.- n46
+  n24 -.- n47
+  n24 -.- n48
+  n24 -.- n49
+  n24 -.- n50
+  n24 -.- n51
+  n24 -.- n52
+  n24 -.- n53
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -246,7 +254,10 @@ flowchart LR
 | `GET /api/stock/{code}/decks/{key}/pages/{page}/image` |  | `briefing_documents` |
 | `GET /api/stock/{code}/decks/{key}/pdf` |  | `briefing_documents` |
 | `GET /api/stock/{code}/overview` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
+| `GET /api/stock/{code}/reports` |  | `fin_model_reports` |
+| `GET /api/stock/{code}/reports/{report_id}` |  | `fin_model_reports` |
 | `PATCH /api/stock/{code}/model` | `fin_models` | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `POST /api/stock/{code}/reports` | `fin_model_reports` | `fin_models` |
 | `PUT /api/stock/{code}/model` | `fin_models` | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 
 ## テーブル
@@ -303,10 +314,15 @@ flowchart LR
 - 書き込み: `jobs/market/run_batch.py`
 - 読み取りだけ: `jobs/market/company_excel.py`, `jobs/market/homepage_briefing.py`, `GET /api/chart/{code}`, `GET /api/earnings-performance/{code}`, `GET /api/ranking/earnings-perf`
 
+### fin_model_reports
+
+- 書き込み: `POST /api/stock/{code}/reports`
+- 読み取りだけ: `GET /api/stock/{code}/reports`, `GET /api/stock/{code}/reports/{report_id}`
+
 ### fin_models
 
 - 書き込み: `jobs/migrate.py（共通・運用）`, `PATCH /api/stock/{code}/model`, `PUT /api/stock/{code}/model`
-- 読み取りだけ: `GET /api/models`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`
+- 読み取りだけ: `GET /api/models`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `POST /api/stock/{code}/reports`
 
 ### fred_observations
 

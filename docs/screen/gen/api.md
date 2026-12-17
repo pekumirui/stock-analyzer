@@ -474,6 +474,45 @@
 | `overseas` | [StockRegionOverseas](#stockregionoverseas) |  |  |
 | `total` | [StockRegionTotal](#stockregiontotal) |  |  |
 
+### GET /api/stock/{code}/reports
+
+応答: [ReportList](#reportlist)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `reports` | [ReportListItem](#reportlistitem) の配列 |  |  |
+
+### POST /api/stock/{code}/reports
+
+応答: [ReportSaved](#reportsaved)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `id` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `author_ai` | string |  |  |
+
+### GET /api/stock/{code}/reports/{report_id}
+
+応答: [ReportGet](#reportget)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `code` | string |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `author_ai` | string |  |  |
+| `saved_at` | string |  |  |
+| `doc` | オブジェクト |  |  |
+
 ### GET /api/stock/{code}/segments
 
 応答: [StockSegments](#stocksegments)
@@ -1842,6 +1881,51 @@
 | `confidence` | `exact` / `estimated` / `unknown` |  |  |
 | `year` | integer |  |  |
 | `month` | integer |  |  |
+
+### ReportGet
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `code` | string |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `author_ai` | string |  |  |
+| `saved_at` | string |  |  |
+| `doc` | オブジェクト |  |  |
+
+### ReportList
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `reports` | [ReportListItem](#reportlistitem) の配列 |  |  |
+
+### ReportListItem
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `author_ai` | string |  |  |
+| `saved_at` | string |  |  |
+| `stance` | `bullish` / `neutral` / `cautious` |  |  |
+| `stance_reason` | string |  |  |
+
+### ReportSaved
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `id` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `author_ai` | string |  |  |
 
 ### Screener
 

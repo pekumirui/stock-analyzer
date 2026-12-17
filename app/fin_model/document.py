@@ -131,7 +131,7 @@ def parse_document(raw: object) -> tuple[Document | None, list[Issue]]:
     try:
         document = Document.model_validate(raw)
     except ValidationError as exc:
-        return None, [_shape_issue(raw, item) for item in exc.errors(include_url=False)]
+        return None, shape_issues(raw, exc, Document)
     return document, _reference_issues(document)
 
 
@@ -201,8 +201,8 @@ def _unwrap(annotation: Any) -> Any:
     return annotation
 
 
-def _keys_at(loc: tuple[Any, ...]) -> list[str]:
-    current: Any = Document
+def _keys_at(loc: tuple[Any, ...], root: type[BaseModel]) -> list[str]:
+    current: Any = root
     for part in loc:
         current = _unwrap(current)
         if isinstance(current, type) and issubclass(current, BaseModel):
@@ -218,13 +218,13 @@ def _keys_at(loc: tuple[Any, ...]) -> list[str]:
     return []
 
 
-def _shape_message(item: Mapping[str, Any]) -> str:
+def _shape_message(item: Mapping[str, Any], root: type[BaseModel]) -> str:
     kind = item["type"]
     ctx = item.get("ctx") or {}
     given = item.get("input")
     loc = tuple(item["loc"])
     if kind == "extra_forbidden":
-        allowed = _keys_at(loc[:-1])
+        allowed = _keys_at(loc[:-1], root)
         near = close_names(str(loc[-1]), allowed)
         hint = f"近いキー: {', '.join(near)}" if near else f"書けるキー: {', '.join(allowed)}"
         return f"決まっていないキーは書けない。{hint}"
@@ -256,9 +256,12 @@ def _shape_message(item: Mapping[str, Any]) -> str:
     return f"{item['msg']}（{kind}）"
 
 
-def _shape_issue(raw: object, item: Mapping[str, Any]) -> Issue:
-    place, row_id = _place(raw, tuple(item["loc"]))
-    return error(SCHEMA, f"{place}: {_shape_message(item)}", row_id)
+def shape_issues(raw: object, exc: ValidationError, root: type[BaseModel]) -> list[Issue]:
+    issues = []
+    for item in exc.errors(include_url=False):
+        place, row_id = _place(raw, tuple(item["loc"]))
+        issues.append(error(SCHEMA, f"{place}: {_shape_message(item, root)}", row_id))
+    return issues
 
 
 def finite_number(value: object) -> float | None:
