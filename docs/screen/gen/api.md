@@ -121,6 +121,16 @@
 | `holdings` | [Holding](#holding) の配列 |  |  |
 | `activity` | [HoldingMove](#holdingmove) の配列 |  |  |
 
+### GET /api/market/heatmap
+
+応答: [MarketHeatmap](#marketheatmap)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string | ○ |  |
+| `sectors` | integer の辞書 |  |  |
+| `stocks` | [string, string, string, string, integer / null, integer / null, integer / null] の配列 |  |  |
+
 ### GET /api/market/indices
 
 応答: [MarketIndices](#marketindices)
@@ -1293,6 +1303,14 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `codes` | string の配列 |  |  |
+
+### MarketHeatmap
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string | ○ |  |
+| `sectors` | integer の辞書 |  |  |
+| `stocks` | [string, string, string, string, integer / null, integer / null, integer / null] の配列 |  |  |
 
 ### MarketIndices
 

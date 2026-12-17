@@ -7,6 +7,9 @@ const MKH_MIN_AREA = 900;
 const MKH_MAX_TILES = 40;
 const MKH_HEAD = 15;
 
+const mkhEsc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const mkhShort = name => mkhEsc(MK_SECTOR_SHORT[name] || name);
+
 const mkh = {d: null, rows: [], sectors: [], sel: null, picked: false, all: false, drawn: ""};
 
 function mkhHeat(ret){
@@ -70,16 +73,17 @@ function mkhSectors(d, rows){
 }
 
 function mkhPct(ret){
-  return ret == null ? "–" : `${ret > 0 ? "+" : ""}${fmt(ret * 100, 1)}%`;
+  if(ret == null) return "–";
+  const v = Math.round(ret * 1000) / 10 || 0;
+  return `${v > 0 ? "+" : ""}${fmt(v, 1)}%`;
 }
 
 function mkhDrawTiles(el){
   el.innerHTML = `<div class="mkh-tiles">${mkh.sectors.map(s => {
     const c = mkhHeat(s.ret);
-    return `<button type="button" class="mkh-tile${s.name === mkh.sel ? " on" : ""}" data-sec="${s.name}"
-      style="background:${c.bg};color:${c.fg}"><b></b>${mkhPct(s.ret)}</button>`;
+    return `<button type="button" class="mkh-tile${s.name === mkh.sel ? " on" : ""}" data-sec="${mkhEsc(s.name)}"
+      style="background:${c.bg};color:${c.fg}"><b>${mkhShort(s.name)}</b>${mkhPct(s.ret)}</button>`;
   }).join("")}</div>`;
-  el.querySelectorAll(".mkh-tile b").forEach((b, i) => { b.textContent = MK_SECTOR_SHORT[mkh.sectors[i].name] || mkh.sectors[i].name; });
 }
 
 function mkhDrawTree(el){
@@ -93,24 +97,12 @@ function mkhDrawTree(el){
       const pos = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px`;
       if(!t.r) return `<div class="mkh-st mkh-other" style="${pos}">${t.w > 34 && t.h > 14 ? "他" : ""}</div>`;
       const c = mkhHeat(t.r.ret), big = t.w > 46 && t.h > 26;
-      return `<div class="mkh-st" data-code="${t.r.code}" style="${pos};background:${c.bg};color:${c.fg}">${big
-        ? `<span data-n="${Math.max(2, Math.floor(t.w / 11))}"></span><span>${mkhPct(t.r.ret)}</span>` : ""}</div>`;
+      return `<div class="mkh-st" title="${mkhEsc(t.r.name)} ${mkhPct(t.r.ret)}" style="${pos};background:${c.bg};color:${c.fg}">${big
+        ? `<span>${mkhEsc(t.r.name.slice(0, Math.max(2, Math.floor(t.w / 11))))}</span><span>${mkhPct(t.r.ret)}</span>` : ""}</div>`;
     }).join("");
-    return `<div class="mkh-sec${b.name === mkh.sel ? " on" : ""}" data-sec="${b.name}"
-      style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"><span class="mkh-sec-h" data-w="${b.w}"></span>${inner}</div>`;
+    return `<div class="mkh-sec${b.name === mkh.sel ? " on" : ""}" data-sec="${mkhEsc(b.name)}"
+      style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"><span class="mkh-sec-h">${b.w > 40 ? mkhShort(b.name) : ""}${b.w > 90 ? ` ${mkhPct(b.ret)}` : ""}</span>${inner}</div>`;
   }).join("");
-  const byCode = new Map(mkh.rows.map(r => [r.code, r]));
-  tm.querySelectorAll(".mkh-st[data-code]").forEach(n => {
-    const r = byCode.get(n.dataset.code);
-    n.title = `${r.name} ${mkhPct(r.ret)}`;
-    const name = n.querySelector("span[data-n]");
-    if(name) name.textContent = r.name.slice(0, +name.dataset.n);
-  });
-  const secs = new Map(mkh.sectors.map(s => [s.name, s]));
-  tm.querySelectorAll(".mkh-sec").forEach(n => {
-    const s = secs.get(n.dataset.sec), w = +n.firstChild.dataset.w;
-    n.firstChild.textContent = w > 40 ? `${MK_SECTOR_SHORT[s.name] || s.name}${w > 90 ? ` ${mkhPct(s.ret)}` : ""}` : "";
-  });
 }
 
 function mkhDraw(){
@@ -127,23 +119,17 @@ function mkhTable(){
   const cut = !mkh.all && rows.length > MKH_HEAD * 2;
   const show = cut ? [...rows.slice(0, MKH_HEAD), null, ...rows.slice(-MKH_HEAD)] : rows;
   const oku = mn => mn == null ? "–" : fmt(mn / 100, mn < 1000 ? 1 : 0);
-  $("#mkh-sec-h").textContent = `${MK_SECTOR_SHORT[mkh.sel] || mkh.sel || ""}の銘柄`;
+  $("#mkh-sec-h").textContent = `${mkh.sel}の銘柄`;
   $("#mkh-tbl").innerHTML = "<thead><tr><th class='l pin0'>コード</th><th class='l name pin1'>銘柄名</th><th class='l'>市場</th>"
     + "<th>騰落率</th><th>売買代金<br>億円</th><th>時価総額<br>億円</th></tr></thead><tbody>"
     + show.map(r => {
       if(!r) return `<tr><td colspan="6" class="mkh-more"><button type="button" class="clicky" data-all="1">…（${rows.length - MKH_HEAD * 2} 銘柄）…</button></td></tr>`;
       const m = fmtMarket(r.market);
       return `<tr><td class="l pin0">${r.code.slice(0, 4)}</td>`
-        + `<td class="l name pin1"><span class="clicky" data-code="${r.code}"></span></td>`
+        + `<td class="l name pin1" title="${mkhEsc(r.name)}"><span class="clicky" data-code="${mkhEsc(r.code)}">${mkhEsc(shortName(r.name))}</span></td>`
         + `<td class="l ${m.cls}">${m.label}</td><td class="num">${pct(r.ret == null ? null : r.ret * 100)}</td>`
         + `<td class="num">${oku(r.turnover)}</td><td class="num">${oku(r.cap)}</td></tr>`;
     }).join("") + "</tbody>";
-  const byCode = new Map(rows.map(r => [r.code, r]));
-  $("#mkh-tbl").querySelectorAll("span[data-code]").forEach(n => {
-    const name = byCode.get(n.dataset.code).name;
-    n.textContent = shortName(name);
-    n.title = name;
-  });
   pinCols($("#mkh-tbl"), 2);
 }
 

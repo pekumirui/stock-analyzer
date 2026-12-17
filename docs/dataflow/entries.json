@@ -838,6 +838,17 @@
    "calls": []
   },
   {
+   "name": "GET /api/market/heatmap",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "market_index_daily": "R",
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/market/indices",
    "kind": "api",
    "domain": "market",
