@@ -4060,7 +4060,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "rejected は退けた主張 [{side: bull か bear, claim, reason}]（20 個まで）。"
             "sections は 7 節の Markdown（各 8000 字まで）で、summary（0 要約）・business（1 事業の概要）・recentResults（2 直近の決算）・"
             "growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 ブル・ベアの決着と主要リスク）・"
-            "outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（40 個まで、date は YYYY-MM-DD）。"
+            "outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。"
             "claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。"
             "数の表は持たない（数の正本はモデル）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。"
         ),

@@ -12,12 +12,13 @@ MAX_REASON_CHARS = 1000
 MAX_SECTION_CHARS = 8000
 MAX_POINTS = 10
 MAX_REJECTED = 20
-MAX_SOURCES = 40
+MAX_URL_CHARS = 1000
+MAX_SOURCES = 20
 
 Claim = Annotated[Text, Field(max_length=MAX_CLAIM_CHARS)]
 Reason = Annotated[Text, Field(max_length=MAX_REASON_CHARS)]
 Markdown = Annotated[Text, Field(max_length=MAX_SECTION_CHARS)]
-Url = Annotated[str, Field(pattern=r"^https?://\S+$", max_length=2000)]
+Url = Annotated[str, Field(pattern=r"^https?://\S+$", max_length=MAX_URL_CHARS)]
 
 
 class Point(_Part):

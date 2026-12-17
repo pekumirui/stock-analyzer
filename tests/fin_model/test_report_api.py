@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from tests.fin_model.sample_model import report_doc, v2_doc
@@ -157,3 +159,27 @@ def test_ほかの銘柄のレポートの番号では読めない(c):
     rid = _post(c, "3013", report_doc()).json()["id"]
     assert c.get(f"/api/stock/3014/reports/{rid}").status_code == 404
     assert c.get("/api/stock/3013/reports/999999").status_code == 404
+
+
+def test_上限いっぱいのレポートも保存でき_文字を逃がしたJSONでもMCPで送れる大きさに収まる(c):
+    from app.api.model import MAX_DOC_BYTES
+    from app.fin_model import report as r
+
+    def text(n: int) -> str:
+        return "あ" * n
+
+    point = {"claim": text(r.MAX_CLAIM_CHARS), "evidence": text(r.MAX_REASON_CHARS)}
+    doc = {
+        "schemaVersion": "1.0", "stance": "cautious", "stanceReason": text(r.MAX_REASON_CHARS),
+        "bullSurvived": [point] * r.MAX_POINTS, "bearSurvived": [point] * r.MAX_POINTS,
+        "rejected": [{"side": "bear", "claim": text(r.MAX_CLAIM_CHARS), "reason": text(r.MAX_REASON_CHARS)}] * r.MAX_REJECTED,
+        "sections": {key: text(r.MAX_SECTION_CHARS) for key in r.SECTION_TITLES},
+        "sources": [{"title": text(r.MAX_CLAIM_CHARS), "url": "https://" + "a" * (r.MAX_URL_CHARS - 8),
+                     "date": "2026-12-01", "note": text(r.MAX_REASON_CHARS)}] * r.MAX_SOURCES,
+    }
+    body = {"model_key": MODEL_KEY, "model_revision": 1, "doc": doc, **WRITER}
+    assert len(json.dumps(body, separators=(",", ":"))) < MAX_DOC_BYTES
+    _model(c, "3015")
+    assert _post(c, "3015", doc).status_code == 200
+    doc["sources"].append(doc["sources"][0])
+    assert _post(c, "3015", doc).status_code == 422
