@@ -10,7 +10,7 @@
 
 | タブ | 画面 | JS | 呼ぶ API |
 |---|---|---|---|
-| [市況](screen/gen/market.md) | 市況 | `market-heatmap.js`, `market.js` | 2 |
+| [市況](screen/gen/market.md) | 市況 | `market-breadth.js`, `market-heatmap.js`, `market.js` | 3 |
 | [決算速報](screen/gen/earnings.md) | 決算速報 | `earnings.js` | 7 |
 | [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、設備、ニュース、ニュース詳細、株主、モデル、説明資料の中身 | `stock-deck.js`, `stock-facilities.js`, `stock-financials.js`, `stock-holders.js`, `stock-model.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 21 |
 | [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 1 |

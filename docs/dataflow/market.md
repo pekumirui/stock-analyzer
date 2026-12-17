@@ -105,115 +105,119 @@ flowchart LR
   n0["GET /api/chart/{code}"]:::api
   n1["GET /api/earnings-performance/{code}"]:::api
   n2["GET /api/earnings/calendar"]:::api
-  n3["GET /api/market/heatmap"]:::api
-  n4["GET /api/market/indices"]:::api
-  n5["GET /api/models"]:::api
-  n6["GET /api/pts"]:::api
-  n7["GET /api/ranking/earnings-perf"]:::api
-  n8["GET /api/screener"]:::api
-  n9["GET /api/stats"]:::api
-  n10["GET /api/stats/{series_id}"]:::api
-  n11["GET /api/stock/transcripts/{doc_id}"]:::api
-  n12["GET /api/stock/{code}/decks"]:::api
-  n13["GET /api/stock/{code}/decks/search"]:::api
-  n14["GET /api/stock/{code}/decks/{key}"]:::api
-  n15["GET /api/stock/{code}/decks/{key}/pages/{page}"]:::api
-  n16["GET /api/stock/{code}/decks/{key}/pages/{page}/image"]:::api
-  n17["GET /api/stock/{code}/decks/{key}/pdf"]:::api
-  n18["GET /api/stock/{code}/overview"]:::api
-  n19["PATCH /api/stock/{code}/model"]:::api
-  n20["PUT /api/stock/{code}/model"]:::api
-  n21[("boj_observations")]:::tbl
-  n22[("boj_series")]:::tbl
-  n23[("briefing_documents")]:::tbl
-  n24[("daily_prices")]:::tbl
-  n25[("earnings_date_pubs")]:::tbl
-  n26[("earnings_events")]:::tbl
-  n27[("fin_models")]:::tbl
-  n28[("fred_observations")]:::tbl
-  n29[("fred_series")]:::tbl
-  n30[("indicators")]:::tbl
-  n31[("jmtba_releases")]:::tbl
-  n32[("jmtba_values")]:::tbl
-  n33[("market_index_daily")]:::tbl
-  n34[("monthly_publications")]:::ext
-  n35[("pts_snapshots")]:::tbl
-  n36[("statements")]:::tbl
-  n37[("topix")]:::tbl
-  n38[("transcript_tags")]:::tbl
-  n39[("transcripts")]:::tbl
-  n40[("xbrl_contexts")]:::ext
-  n41[("xbrl_element_mappings")]:::ext
-  n42[("xbrl_elements")]:::ext
-  n43[("xbrl_facts")]:::ext
-  n44[("xbrl_filings")]:::ext
-  n45[("xbrl_financials")]:::ext
-  n46[("xbrl_presentation_roles")]:::ext
-  n47[("xbrl_std_items")]:::ext
-  n0 -.- n24
-  n0 -.- n26
-  n0 -.- n34
+  n3["GET /api/market/breadth"]:::api
+  n4["GET /api/market/heatmap"]:::api
+  n5["GET /api/market/indices"]:::api
+  n6["GET /api/models"]:::api
+  n7["GET /api/pts"]:::api
+  n8["GET /api/ranking/earnings-perf"]:::api
+  n9["GET /api/screener"]:::api
+  n10["GET /api/stats"]:::api
+  n11["GET /api/stats/{series_id}"]:::api
+  n12["GET /api/stock/transcripts/{doc_id}"]:::api
+  n13["GET /api/stock/{code}/decks"]:::api
+  n14["GET /api/stock/{code}/decks/search"]:::api
+  n15["GET /api/stock/{code}/decks/{key}"]:::api
+  n16["GET /api/stock/{code}/decks/{key}/pages/{page}"]:::api
+  n17["GET /api/stock/{code}/decks/{key}/pages/{page}/image"]:::api
+  n18["GET /api/stock/{code}/decks/{key}/pdf"]:::api
+  n19["GET /api/stock/{code}/overview"]:::api
+  n20["PATCH /api/stock/{code}/model"]:::api
+  n21["PUT /api/stock/{code}/model"]:::api
+  n22[("boj_observations")]:::tbl
+  n23[("boj_series")]:::tbl
+  n24[("briefing_documents")]:::tbl
+  n25[("daily_prices")]:::tbl
+  n26[("earnings_date_pubs")]:::tbl
+  n27[("earnings_events")]:::tbl
+  n28[("fin_models")]:::tbl
+  n29[("fred_observations")]:::tbl
+  n30[("fred_series")]:::tbl
+  n31[("indicators")]:::tbl
+  n32[("jmtba_releases")]:::tbl
+  n33[("jmtba_values")]:::tbl
+  n34[("market_breadth_daily")]:::tbl
+  n35[("market_index_daily")]:::tbl
+  n36[("monthly_publications")]:::ext
+  n37[("pts_snapshots")]:::tbl
+  n38[("statements")]:::tbl
+  n39[("topix")]:::tbl
+  n40[("transcript_tags")]:::tbl
+  n41[("transcripts")]:::tbl
+  n42[("xbrl_contexts")]:::ext
+  n43[("xbrl_element_mappings")]:::ext
+  n44[("xbrl_elements")]:::ext
+  n45[("xbrl_facts")]:::ext
+  n46[("xbrl_filings")]:::ext
+  n47[("xbrl_financials")]:::ext
+  n48[("xbrl_presentation_roles")]:::ext
+  n49[("xbrl_std_items")]:::ext
+  n0 -.- n25
+  n0 -.- n27
   n0 -.- n36
-  n0 -.- n44
-  n1 -.- n26
-  n2 -.- n25
-  n2 -.- n36
-  n3 -.- n24
-  n3 -.- n33
-  n4 -.- n33
-  n4 -.- n37
-  n5 -.- n27
-  n6 -.- n24
-  n6 -.- n35
-  n7 -.- n24
-  n7 -.- n26
+  n0 -.- n38
+  n0 -.- n46
+  n1 -.- n27
+  n2 -.- n26
+  n2 -.- n38
+  n3 -.- n34
+  n3 -.- n39
+  n4 -.- n25
+  n4 -.- n35
+  n5 -.- n35
+  n5 -.- n39
+  n6 -.- n28
+  n7 -.- n25
   n7 -.- n37
-  n8 -.- n30
-  n9 -.- n21
-  n9 -.- n22
-  n9 -.- n28
-  n9 -.- n29
+  n8 -.- n25
+  n8 -.- n27
+  n8 -.- n39
   n9 -.- n31
-  n9 -.- n32
-  n10 -.- n21
   n10 -.- n22
-  n10 -.- n28
+  n10 -.- n23
   n10 -.- n29
-  n10 -.- n31
+  n10 -.- n30
   n10 -.- n32
-  n11 -.- n38
-  n11 -.- n39
-  n12 -.- n23
-  n13 -.- n23
-  n14 -.- n23
-  n15 -.- n23
-  n16 -.- n23
-  n17 -.- n23
+  n10 -.- n33
+  n11 -.- n22
+  n11 -.- n23
+  n11 -.- n29
+  n11 -.- n30
+  n11 -.- n32
+  n11 -.- n33
+  n12 -.- n40
+  n12 -.- n41
+  n13 -.- n24
+  n14 -.- n24
+  n15 -.- n24
+  n16 -.- n24
+  n17 -.- n24
   n18 -.- n24
-  n18 -.- n25
-  n18 -.- n36
-  n19 -.- n24
-  n19 --> n27
-  n19 -.- n36
-  n19 -.- n40
-  n19 -.- n41
-  n19 -.- n42
-  n19 -.- n43
-  n19 -.- n44
-  n19 -.- n45
-  n19 -.- n46
-  n19 -.- n47
-  n20 -.- n24
-  n20 --> n27
-  n20 -.- n36
-  n20 -.- n40
-  n20 -.- n41
+  n19 -.- n25
+  n19 -.- n26
+  n19 -.- n38
+  n20 -.- n25
+  n20 --> n28
+  n20 -.- n38
   n20 -.- n42
   n20 -.- n43
   n20 -.- n44
   n20 -.- n45
   n20 -.- n46
   n20 -.- n47
+  n20 -.- n48
+  n20 -.- n49
+  n21 -.- n25
+  n21 --> n28
+  n21 -.- n38
+  n21 -.- n42
+  n21 -.- n43
+  n21 -.- n44
+  n21 -.- n45
+  n21 -.- n46
+  n21 -.- n47
+  n21 -.- n48
+  n21 -.- n49
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -225,6 +229,7 @@ flowchart LR
 | `GET /api/chart/{code}` |  | `daily_prices`, `earnings_events`, `monthly_publications`, `statements`, `stocks`, `xbrl_filings` |
 | `GET /api/earnings-performance/{code}` |  | `earnings_events` |
 | `GET /api/earnings/calendar` |  | `earnings_date_pubs`, `statements`, `stocks` |
+| `GET /api/market/breadth` |  | `market_breadth_daily`, `topix` |
 | `GET /api/market/heatmap` |  | `daily_prices`, `market_index_daily`, `stocks` |
 | `GET /api/market/indices` |  | `market_index_daily`, `topix` |
 | `GET /api/models` |  | `fin_models`, `stocks` |
@@ -341,7 +346,7 @@ flowchart LR
 ### market_breadth_daily
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/market/breadth`
 
 ### market_index_daily
 
@@ -371,7 +376,7 @@ flowchart LR
 ### topix
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/market/indices`, `GET /api/ranking/earnings-perf`
+- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/market/breadth`, `GET /api/market/indices`, `GET /api/ranking/earnings-perf`
 
 ### transcript_tags
 

@@ -37,6 +37,12 @@
 <main>
 
 <section id="tab-market">
+  <p id="mk-top" class="mk-top" hidden></p>
+  <div id="mkb" hidden>
+    <div class="mk-sec"><h3>騰落レシオ</h3><div class="fin-tabs mk-range" id="mkb-mkt"></div></div>
+    <div class="tbl-wrap"><table id="mkb-tbl" class="sheet"></table></div>
+    <button type="button" class="mk-more" id="mkb-more" hidden></button>
+  </div>
   <div id="mkh" hidden>
     <div class="mk-sec"><h3 id="mkh-h"></h3></div>
     <div id="mkh-map"></div>
@@ -480,6 +486,7 @@
 <script src="/static/js/chart-core.js"></script>
 <script src="/static/js/market.js"></script>
 <script src="/static/js/market-heatmap.js"></script>
+<script src="/static/js/market-breadth.js"></script>
 <script src="/static/js/earnings.js"></script>
 <script src="/static/js/stock.js"></script>
 <script src="/static/js/stock-price.js"></script>

@@ -1030,3 +1030,11 @@
   #mkh-tbl td.mkh-more { text-align:center; }
   #mkh-tbl .mkh-more button { background:none; border:none; font:inherit; padding:0; }
   .mkh-tbl-wrap { margin-bottom:18px; }
+  .mk-top { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin:4px 0 0; font-size:13px; }
+  .mk-top b { font-size:20px; }
+  #mkb-tbl.sheet { width:auto; }
+  #mkb-tbl th.mkb-span { text-align:center; }
+  #mkb-tbl thead tr + tr th { text-align:right; }
+  #mkb-tbl .pin0 { box-shadow:inset -1px 0 0 var(--border); }
+  .mk-more { margin:6px 0 18px; background:none; border:1px solid var(--border); border-radius:6px; padding:4px 12px;
+             font:inherit; font-size:12px; color:var(--accent); cursor:pointer; }
