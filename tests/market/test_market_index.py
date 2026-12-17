@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from app.db import SessionLocal, upsert
+from app.market.market_index import rebuild
+from app.models import DailyPrice, Indicator, MarketBreadthDaily, MarketIndexDaily, Stock, Topix
+
+D0, D1, D2 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)
+
+STOCKS = [
+    ("11110", "電気機器", "プライム", "TOPIX Core30", "011"),
+    ("22220", "電気機器", "プライム", "TOPIX Small 1", "011"),
+    ("22221", "電気機器", "プライム", "-", "011"),
+    ("33330", "銀行業", "スタンダード", "-", "011"),
+    ("44440", "電気機器", "TOKYO PRO MARKET", "-", "011"),
+    ("55550", "電気機器", "プライム", "-", "014"),
+    ("66660", "電気機器", "グロース", "TOPIX Small 2", "011"),
+]
+
+PRICES = {
+    "11110": [(D0, 100, 1000), (D1, 110, 1100), (D2, 99, 990)],
+    "22220": [(D0, 50, 3000), (D1, 45, None), (D2, 45, 2700)],
+    "22221": [(D0, 10, 9e6), (D1, 30, 9e6), (D2, 30, 9e6)],
+    "33330": [(D0, 200, 500), (D1, 200, 500), (D2, 210, 525)],
+    "44440": [(D0, 10, 9e6), (D1, 30, 9e6), (D2, 30, 9e6)],
+    "55550": [(D0, 10, 9e6), (D1, 30, 9e6), (D2, 30, 9e6)],
+    "66660": [(D1, 80, 400), (D2, 100, 500)],
+}
+
+
+@pytest.fixture
+def db():
+    s = SessionLocal()
+    s.query(MarketIndexDaily).delete()
+    s.query(MarketBreadthDaily).delete()
+    s.commit()
+    upsert(s, Stock, [{"code": c, "name": c, "sector33": sec, "market": m, "scale_category": sc,
+                       "product_category": pc} for c, sec, m, sc, pc in STOCKS])
+    upsert(s, DailyPrice, [{"code": c, "date": d, "close": px, "adj_close": px, "volume": 1000,
+                            "turnover": px * 1000, "market_cap": cap}
+                           for c, rows in PRICES.items() for d, px, cap in rows])
+    try:
+        yield s
+    finally:
+        s.close()
+
+
+def _ret(db, d, kind, key):
+    row = db.get(MarketIndexDaily, (kind, key, d))
+    return None if row is None else (pytest.approx(row.ret), row.n)
+
+
+def test_weights_by_previous_market_cap(db) -> None:
+    rebuild(db)
+    assert _ret(db, D1, "sector33", "電気機器") == ((1000 * 0.10 + 3000 * -0.10) / 4000, 2)
+    assert _ret(db, D1, "market", "プライム") == ((1000 * 0.10 + 3000 * -0.10) / 4000, 2)
+    assert _ret(db, D1, "scale", "Core30") == (0.10, 1)
+    assert _ret(db, D1, "scale", "Small") == (-0.10, 1)
+    assert _ret(db, D2, "sector33", "銀行業") == (0.05, 1)
+    assert _ret(db, D2, "market", "スタンダード") == (0.05, 1)
+
+
+def test_preferred_etf_and_pro_market_are_not_counted(db) -> None:
+    rebuild(db)
+    keys = {(r.kind, r.key) for r in db.query(MarketIndexDaily).all()}
+    assert ("market", "TOKYO PRO MARKET") not in keys
+    assert {m for (m,) in db.query(MarketBreadthDaily.market).distinct()} == {"プライム", "スタンダード", "グロース"}
+    assert db.get(MarketBreadthDaily, (D1, "プライム")).up == 1
+
+
+def test_stock_without_previous_value_is_left_out_that_day(db) -> None:
+    rebuild(db)
+    assert _ret(db, D2, "market", "プライム") == (99 / 110 - 1, 1)
+    assert _ret(db, D1, "market", "グロース") is None
+    assert _ret(db, D2, "market", "グロース") == (0.25, 1)
+    assert _ret(db, D0, "market", "プライム") is None
+    assert db.get(MarketBreadthDaily, (D0, "プライム")) is None
+
+
+def test_breadth_counts_and_sums(db) -> None:
+    upsert(db, Indicator, [
+        {"code": "11110", "date": D1, "close": 110, "high_52w": 110, "low_52w": 90},
+        {"code": "22220", "date": D1, "close": 45, "high_52w": 60, "low_52w": 45},
+        {"code": "22221", "date": D1, "close": 30, "high_52w": 30, "low_52w": 10},
+    ])
+    rebuild(db)
+    b = db.get(MarketBreadthDaily, (D1, "プライム"))
+    assert (b.up, b.down, b.flat, b.new_high, b.new_low) == (1, 1, 0, 1, 1)
+    assert (b.volume, b.turnover) == (2000, 110_000 + 45_000)
+    b = db.get(MarketBreadthDaily, (D2, "プライム"))
+    assert (b.up, b.down, b.flat, b.new_high, b.new_low) == (0, 1, 1, None, None)
+
+
+def test_rebuild_twice_gives_the_same_rows(db) -> None:
+    def rows():
+        return sorted((r.date, r.kind, r.key, r.ret, r.n) for r in db.query(MarketIndexDaily).all())
+
+    rebuild(db)
+    first = rows()
+    rebuild(db)
+    assert rows() == first and first
+
+
+def test_indices_api_lines_up_series_and_topix(db, c) -> None:
+    upsert(db, Topix, [{"date": D1, "close": 2000.123}, {"date": D2, "close": 2010.0}])
+    rebuild(db)
+    body = c.get("/api/market/indices").json()
+    assert body["dates"] == ["2026-12-15", "2026-12-16"]
+    assert body["topix"] == [2000.12, 2010.0]
+    assert body["series"]["market"]["グロース"] == [None, 250_000]
+    assert body["series"]["scale"]["Core30"] == [100_000, -100_000]
+    assert set(body["series"]) == {"sector33", "scale", "market"}

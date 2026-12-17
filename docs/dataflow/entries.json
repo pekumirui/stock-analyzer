@@ -396,6 +396,8 @@
     "earnings_date_pubs": "W",
     "earnings_events": "W",
     "indicators": "W",
+    "market_breadth_daily": "W",
+    "market_index_daily": "W",
     "statements": "W",
     "stocks": "W",
     "topix": "W"
@@ -832,6 +834,16 @@
     "large_holding_reports": "R",
     "large_holdings": "R",
     "stocks": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/market/indices",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "market_index_daily": "R",
+    "topix": "R"
    },
    "calls": []
   },

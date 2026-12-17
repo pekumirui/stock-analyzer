@@ -121,6 +121,16 @@
 | `holdings` | [Holding](#holding) の配列 |  |  |
 | `activity` | [HoldingMove](#holdingmove) の配列 |  |  |
 
+### GET /api/market/indices
+
+応答: [MarketIndices](#marketindices)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `topix` | number / null の配列 |  |  |
+| `series` | integer / null の配列 の辞書 の辞書 |  |  |
+
 ### GET /api/models
 
 応答: [ModelList](#modellist)
@@ -1283,6 +1293,14 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `codes` | string の配列 |  |  |
+
+### MarketIndices
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `topix` | number / null の配列 |  |  |
+| `series` | integer / null の配列 の辞書 の辞書 |  |  |
 
 ### Material
 

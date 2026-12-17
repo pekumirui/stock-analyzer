@@ -3952,6 +3952,140 @@
    ]
   },
   {
+   "name": "market_breadth_daily",
+   "type": "table",
+   "comment": "市場区分ごとの騰落数・新高値・新安値・出来高・売買代金。日次バッチが全期間を作り直す\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "market",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "プライム / スタンダード / グロース"
+    },
+    {
+     "name": "up",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "adj_close が前日より高い銘柄数"
+    },
+    {
+     "name": "down",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "flat",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "new_high",
+     "type": "INTEGER",
+     "nullable": true,
+     "default": null,
+     "comment": "indicators の close が high_52w 以上の銘柄数。indicators の無い日は NULL"
+    },
+    {
+     "name": "new_low",
+     "type": "INTEGER",
+     "nullable": true,
+     "default": null,
+     "comment": "close が low_52w 以下の銘柄数"
+    },
+    {
+     "name": "volume",
+     "type": "FLOAT",
+     "nullable": false,
+     "default": null,
+     "comment": "調整前の出来高の合計"
+    },
+    {
+     "name": "turnover",
+     "type": "FLOAT",
+     "nullable": false,
+     "default": null,
+     "comment": "売買代金の合計（円）"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_market_breadth_daily",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (date, market)",
+     "table": "market_breadth_daily",
+     "columns": [
+      "date",
+      "market"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "market_index_daily",
+   "type": "table",
+   "comment": "業種・規模・市場区分ごとの日次騰落率。日次バッチが全期間を作り直す（app/market/market_index.py）。主キーを系列・日付の順にして、API が系列ごとに日付順で読む\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "kind",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null,
+     "comment": "値: sector33（33 業種（key は業種名））/ scale（規模区分（key は Core30 / Large70 / Mid400 / Small））/ market（市場区分（key はプライム / スタンダード / グロース））"
+    },
+    {
+     "name": "key",
+     "type": "VARCHAR",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "ret",
+     "type": "FLOAT",
+     "nullable": false,
+     "default": null,
+     "comment": "前日の market_cap で加重した adj_close の前日比（0.01 が +1%）"
+    },
+    {
+     "name": "n",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "数えた銘柄数"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_market_index_daily",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (kind, key, date)",
+     "table": "market_index_daily",
+     "columns": [
+      "kind",
+      "key",
+      "date"
+     ]
+    }
+   ]
+  },
+  {
    "name": "material_monthly",
    "type": "table",
    "comment": "サプライタブの素材ごとの月次量\n機能: サプライ",

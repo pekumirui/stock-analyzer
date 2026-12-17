@@ -9,6 +9,7 @@
 - `run_batch` と `pts_snapshot` は同じ分に始まる回がある（時刻は [JOBS.md](../JOBS.md)）。`run_daily` が SQLite のロックでやり直すのはこのため（KAB-583。`app/market/ingest.py` の `DAILY_LOCK_*`）
 - 当日の株価が足りないときの `gap daily_prices` の行は、`fail cron` の行と別に page する。ロックの失敗を静観しても、株価の欠けは埋もれない（KAB-584。`app/market/price_gap.py`）
 - J-Quants の `adj_*` は取得した日の係数でしか調整されていない。後から分割した銘柄は過去分を計算し直す（`app/market/adjust.py`）
+- 指標を計算し直した回は、市況の指数と騰落数（`market_index_daily`・`market_breadth_daily`）も全期間を作り直す。規則は [市況タブ](../screen/market.md)
 
 ### 期の誤りの補正
 

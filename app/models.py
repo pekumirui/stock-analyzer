@@ -180,6 +180,38 @@ class Topix(Base):
     close = Column(Float)
 
 
+MARKET_INDEX_KINDS = {"sector33": "33 業種（key は業種名）",
+                      "scale": "規模区分（key は Core30 / Large70 / Mid400 / Small）",
+                      "market": "市場区分（key はプライム / スタンダード / グロース）"}
+
+
+class MarketIndexDaily(Base):
+    __tablename__ = "market_index_daily"
+    __table_args__ = ({"sqlite_with_rowid": False,
+                       "comment": "業種・規模・市場区分ごとの日次騰落率。日次バッチが全期間を作り直す（app/market/market_index.py）。"
+                                  "主キーを系列・日付の順にして、API が系列ごとに日付順で読む"},)
+    kind = Column(_one_of(MARKET_INDEX_KINDS), primary_key=True)
+    key = Column(String, primary_key=True)
+    date = Column(Date, primary_key=True)
+    ret = Column(Float, nullable=False, comment="前日の market_cap で加重した adj_close の前日比（0.01 が +1%）")
+    n = Column(Integer, nullable=False, comment="数えた銘柄数")
+
+
+class MarketBreadthDaily(Base):
+    __tablename__ = "market_breadth_daily"
+    __table_args__ = ({"sqlite_with_rowid": False,
+                       "comment": "市場区分ごとの騰落数・新高値・新安値・出来高・売買代金。日次バッチが全期間を作り直す"},)
+    date = Column(Date, primary_key=True)
+    market = Column(String, primary_key=True, comment="プライム / スタンダード / グロース")
+    up = Column(Integer, nullable=False, comment="adj_close が前日より高い銘柄数")
+    down = Column(Integer, nullable=False)
+    flat = Column(Integer, nullable=False)
+    new_high = Column(Integer, comment="indicators の close が high_52w 以上の銘柄数。indicators の無い日は NULL")
+    new_low = Column(Integer, comment="close が low_52w 以下の銘柄数")
+    volume = Column(Float, nullable=False, comment="調整前の出来高の合計")
+    turnover = Column(Float, nullable=False, comment="売買代金の合計（円）")
+
+
 class Statement(Base):
     __tablename__ = "statements"
     disclosure_no = Column(String, primary_key=True)
