@@ -236,3 +236,153 @@ def test_codes_and_tokens_are_stored_only_as_hashes(client: TestClient, app_dir:
     hashes = {h for (h,) in _rows(db, "SELECT token_hash FROM oauth_tokens")}
     assert hashes == {oauth.token_hash(tok["access_token"]), oauth.token_hash(tok["refresh_token"])}
     assert _rows(db, "SELECT count(*) FROM oauth_codes") == [(0,)]
+
+
+def _seed_topix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    stock_db = tmp_path / "stock.db"
+    with sqlite3.connect(stock_db) as conn:
+        conn.execute("CREATE TABLE topix (date TEXT PRIMARY KEY, close REAL)")
+        conn.execute("INSERT INTO topix VALUES ('2026-12-16', 3748.34)")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{stock_db}")
+    return stock_db
+
+
+def test_device_flow_creates_account_and_issues_dual_audience_token(
+    app_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed_topix(app_dir, monkeypatch)
+    client = TestClient(m.create_app(ADMIN_TOKEN), base_url=BASE)
+
+    meta = client.get("/.well-known/oauth-authorization-server").json()
+    assert meta["device_authorization_endpoint"] == f"{BASE}/oauth/device/code"
+    assert oauth.DEVICE_GRANT_TYPE in meta["grant_types_supported"]
+
+    started = client.post("/oauth/device/code", data={"client_id": "gemini-agent"})
+    assert started.status_code == 200
+    body = started.json()
+    device_code = body["device_code"]
+    user_code = body["user_code"]
+    assert body["verification_uri"] == f"{BASE}/oauth/device"
+
+    # 平文の device_code は DB に残らない
+    db = oauth.db_path(app_dir)
+    assert _rows(db, "SELECT device_code_hash FROM oauth_device_codes") == [(oauth.token_hash(device_code),)]
+
+    # 承認前は authorization_pending
+    pending = client.post("/oauth/token", data={"grant_type": oauth.DEVICE_GRANT_TYPE, "device_code": device_code})
+    assert pending.status_code == 400
+    assert pending.json() == {"error": "authorization_pending"}
+
+    # 管理者トークン違いは 401
+    bad = client.post("/oauth/device", data={
+        "mode": "create", "user_code": user_code, "admin_token": "wrong",
+        "account_id": "gemini-fund", "account_name": "Gemini Fund",
+    })
+    assert bad.status_code == 401
+
+    # 正しい管理者トークンで新規口座開設 + 承認（ハイフン省略・小文字でも通る）
+    ok = client.post("/oauth/device", data={
+        "mode": "create", "user_code": user_code.replace("-", "").lower(), "admin_token": ADMIN_TOKEN,
+        "account_id": "gemini-fund", "account_name": "Gemini Fund",
+    })
+    assert ok.status_code == 200
+    assert "gemini-fund" in ok.text
+
+    # ポーリングでトークン取得（1回限り）
+    tok_res = client.post("/oauth/token", data={"grant_type": oauth.DEVICE_GRANT_TYPE, "device_code": device_code})
+    assert tok_res.status_code == 200
+    tok = tok_res.json()
+    assert oauth.verify(tok["access_token"], "analyst", db) == "gemini-fund"
+    assert oauth.verify(tok["access_token"], "paper", db) == "gemini-fund"
+    assert _ping(client, tok["access_token"]) == 401
+
+    # 再利用は不可
+    again = client.post("/oauth/token", data={"grant_type": oauth.DEVICE_GRANT_TYPE, "device_code": device_code})
+    assert again.status_code == 400
+    assert again.json() == {"error": "expired_token"}
+
+    # refresh_token も analyst/paper 両方の更新に使える
+    refreshed = client.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})
+    assert refreshed.status_code == 200
+    assert oauth.verify(refreshed.json()["access_token"], "paper", db) == "gemini-fund"
+
+    # revoke_account で失効する
+    assert client.app.state.oauth.revoke_account("gemini-fund") >= 2
+    assert oauth.verify(refreshed.json()["access_token"], "paper", db) is None
+
+
+def test_device_flow_refuses_admin_resource_and_supports_existing_account_token(
+    app_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed_topix(app_dir, monkeypatch)
+    from datetime import date
+    from app.paper_trade import accounts as paper_accounts, db as paper_db
+
+    raw_token = paper_accounts.create(
+        paper_db.open_engine(paper_db.db_path(app_dir)),
+        paper_accounts.Opening("existing-fund", "Existing", date(2026, 12, 17), date(2026, 12, 16), 3748.34),
+    )
+    client = TestClient(m.create_app(ADMIN_TOKEN), base_url=BASE)
+
+    assert client.post("/oauth/device/code", data={"resource": f"{BASE}/mcp"}).status_code == 400
+
+    started = client.post("/oauth/device/code").json()
+    ok = client.post("/oauth/device", data={"mode": "existing", "user_code": started["user_code"], "token": raw_token})
+    assert ok.status_code == 200
+    tok = client.post("/oauth/token", data={"grant_type": oauth.DEVICE_GRANT_TYPE, "device_code": started["device_code"]}).json()
+    db = oauth.db_path(app_dir)
+    assert oauth.verify(tok["access_token"], "analyst", db) == "existing-fund"
+    assert oauth.verify(tok["access_token"], "paper", db) == "existing-fund"
+
+
+def test_authorize_page_can_create_account_with_admin_token(
+    app_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed_topix(app_dir, monkeypatch)
+    client = TestClient(m.create_app(ADMIN_TOKEN), base_url=BASE)
+    import base64
+    import hashlib
+    import secrets
+
+    verifier = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    q = {
+        "response_type": "code", "client_id": "dcr-1", "redirect_uri": CALLBACK, "state": "s",
+        "code_challenge": challenge, "code_challenge_method": "S256", "resource": f"{BASE}/paper/mcp",
+    }
+    bad = client.post("/oauth/authorize", data={
+        **q, "mode": "create", "admin_token": "wrong", "account_id": "web-fund", "account_name": "Web Fund",
+    }, follow_redirects=False)
+    assert bad.status_code == 401
+
+    ok = client.post("/oauth/authorize", data={
+        **q, "mode": "create", "admin_token": ADMIN_TOKEN, "account_id": "web-fund", "account_name": "Web Fund",
+    }, follow_redirects=False)
+    assert ok.status_code == 302
+    tok = client.post("/oauth/token", data={
+        "grant_type": "authorization_code", "code": _code(ok), "redirect_uri": CALLBACK,
+        "code_verifier": verifier, "resource": f"{BASE}/paper/mcp",
+    })
+    assert tok.status_code == 200
+    assert oauth.verify(tok.json()["access_token"], "paper", oauth.db_path(app_dir)) == "web-fund"
+
+
+def test_legacy_oauth_db_migrates_audience_check(tmp_path: Path) -> None:
+    db = tmp_path / "oauth.db"
+    with sqlite3.connect(db) as conn:
+        conn.executescript("""
+            CREATE TABLE oauth_codes (
+                code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL,
+                challenge TEXT NOT NULL, audience TEXT NOT NULL CHECK (audience IN ('admin', 'analyst', 'paper')),
+                account_id TEXT, exp REAL NOT NULL, CHECK ((audience = 'admin') = (account_id IS NULL))
+            );
+            CREATE TABLE oauth_tokens (
+                token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+                client_id TEXT NOT NULL, audience TEXT NOT NULL CHECK (audience IN ('admin', 'analyst', 'paper')),
+                account_id TEXT, exp REAL NOT NULL, CHECK ((audience = 'admin') = (account_id IS NULL))
+            );
+        """)
+    store = oauth.OAuthStore(db)
+    pair = store.issue(oauth.Grant("cli", oauth.ACCOUNT, "migrated-fund"))
+    assert oauth.verify(pair["access_token"], "analyst", db) == "migrated-fund"
+    assert oauth.verify(pair["access_token"], "paper", db) == "migrated-fund"

@@ -54,8 +54,7 @@
 - MCP は 2 本で、`.mcp.json` に書いてある
   - `kabukpi-analyst`: 決算・開示・説明資料・月次・マクロ・為替などを読む分析用
   - `kabukpi-paper`: 口座の操作（`get_account_summary`・`get_positions`・`place_order`・`cancel_order`・`list_orders`・`list_cash_ledger`・`get_nav_history`）
-- 口座のトークンは `{token_file}` に `PAPER_TOKEN=…` の形で入っている。MCP はこの環境変数を読む。トークンの値はリポジトリ・ログ・出力に書かない
-- 起動は `{repo_dir}/run.sh`。トークンを読み込み、Claude Code（`{claude}`）を `claude -p` で起こし、出力を `{log_file}` に足す。引数を渡すとそれが最初の指示になる。省略すると「AGENTS.md を読んで始めて」
-- {permissions}
-- {cron}
+- 口座のトークンは `{token_file}` に `PAPER_TOKEN=…` の形で入っている（パーミッション 600）。トークンの値はリポジトリ・ログ・出力に書かない
+- MCP クライアント機能を持たない環境からは、同梱の `mcp_client.py` を使って同じツールを呼び出せる（例: `python3 mcp_client.py --token-file {token_file} call paper get_account_summary`）
+- 定期的な実行は、利用する AI 環境のスケジュール機能や OS の cron などで行う
 - {clock}

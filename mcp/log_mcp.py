@@ -4424,9 +4424,48 @@ def create_app(token: str) -> Starlette:
     def server_for(request: Request) -> Server | None:
         return LOGS_SERVER if bearer_ok(oauth.extract_token(request)) else None
 
+    def create_paper_account(account_id: str, name: str) -> str:
+        from sqlalchemy.exc import IntegrityError
+
+        aid = account_id.strip()
+        label = name.strip()
+        if not label:
+            raise ValueError("表示名を入れてください")
+        opened = datetime.now(paper_accounts.JST).date()
+        stock_db = db_file()
+        if not stock_db.is_file():
+            raise ValueError(f"stock.db が見つかりません: {stock_db}")
+        with sqlite3.connect(f"file:{stock_db}?mode=ro", uri=True, timeout=5) as conn:
+            row = conn.execute(
+                "SELECT date, close FROM topix WHERE date <= ? AND close IS NOT NULL ORDER BY date DESC LIMIT 1",
+                (opened.isoformat(),),
+            ).fetchone()
+        if row is None:
+            raise ValueError(f"stock.db の topix に {opened} 以前の終値が無い")
+        bench_date, bench_close = date.fromisoformat(str(row[0])), float(row[1])
+        try:
+            paper_accounts.create(
+                paper_db.open_engine(accounts_db),
+                paper_accounts.Opening(
+                    account_id=aid,
+                    name=label,
+                    opened_date=opened,
+                    benchmark_date=bench_date,
+                    benchmark_close=bench_close,
+                ),
+            )
+        except IntegrityError:
+            raise ValueError(f"口座 ID は既にある: {aid}") from None
+        return aid
+
     routes = [
         *mcp_routes(oauth.RESOURCE_PATHS[oauth.ADMIN], mcp_endpoint(server_for)),
-        *oauth.routes(token, store, lambda posted: paper_accounts.account_for_token(accounts_db, posted)),
+        *oauth.routes(
+            token,
+            store,
+            lambda posted: paper_accounts.account_for_token(accounts_db, posted),
+            create_account=create_paper_account,
+        ),
     ]
     app = Starlette(routes=routes)
     app.state.oauth = store
