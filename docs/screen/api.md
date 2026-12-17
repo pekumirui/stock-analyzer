@@ -5,7 +5,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## 公開範囲
 
 - 認証なしで公開するのは月次の読み取り（`GET /api/v1/tables`・`/{code}`・`/{code}/{year}`）だけである（テストは `tests/ops/test_nginx_public.py`・`tests/monthly/test_public_monthly.py`）。
-- 月次と財務モデルの書き込み（`PUT`・`POST`・`PATCH`・`DELETE`）は、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403 FORBIDDEN` で断る（`forbid_proxied_write`）。
+- 月次・財務モデル・銘柄分析レポートの書き込み（`PUT`・`POST`・`PATCH`・`DELETE`）は、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403 FORBIDDEN` で断る（`forbid_proxied_write`）。
 - 残りの `/api/*` は、本番では Cloudflare Access の背後に置く。
 
 ## 時点指定（`as_of`）の読み方
@@ -93,6 +93,13 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - `PUT` と `PATCH` の本文直下に `author_ai` を指定する。`Gemini Neon` と `Gemini Carbon` では `author_version` を省き、他は番号の文字列を必ず渡す（`dry_run` も同じ）。例えば `Claude Opus` と `5.10` なら応答の `author_ai` と `model_key` は `Claude Opus 5.10`。必須項目の省略、候補外、Gemini への番号指定、不正な番号、`PATCH` の `model_key` との不一致は `400 INVALID_PARAM`。同一文書の再送時は既存版の値を返す。一覧と詳細の `creator_ai` は初版、`author_ai` は対象版の作成 AI。詳細の `revisions` には版ごとに `author_ai` が入る。未記録は null。
 - `GET /api/stock/{code}/model` の `plan`・`market`・`actuals`・`computed` は保存せず、読むたびに DB の最新の株価・直近 BS・過去四半期単独 PL・会社計画と保存文書から作る。`schemaVersion: "2.0"` の検証を通らない古い版は、`plan` と `computed` が `null` で `issues` に理由が入る。
 - `GET /api/stock/{code}/model/context`（任意の `as_of`・`consolidation`・`include_bs`）は、その銘柄の `market`・`actuals`（および `include_bs=true` のときは直近 BS の科目一覧）だけを返す読み取り専用エンドポイントで、MCP の `model_snapshot` と未保存 `doc` の `model_compute` が使う。
+
+## 銘柄分析レポート（`/api/stock/{code}/reports`・`/api/stock/{code}/reports/{id}`）
+
+- 保存の規則は [財務モデルの保存の規則](../jobs/model.md)「銘柄分析レポート」。書き込みは `POST` だけで、loopback だけ（上の「公開範囲」）。`PUT`・`PATCH`・`DELETE` の経路は無い。
+- `POST` の本文は `model_key`・`model_revision`・`doc`・`author_ai`（と番号の `author_version`、任意の `dry_run`）。作成 AI の約束は財務モデルの `PUT` と同じ。本文の形の誤りと知らないキーは `400 INVALID_PARAM`、付ける版が無ければ `404 NOT_FOUND`、文書の誤りは `422 REPORT_INVALID` で `error.issues` に全部入れる。
+- 一覧は、レポートの無い銘柄でも `404` にせず空の `reports` を返す。画面がモデルの版ごとに引くため。
+- 本文の `id` は全銘柄で通しの番号。パスの銘柄と違うレポートの `id` は、無い `id` と同じ `404 NOT_FOUND`。
 
 ## 統計（`/api/stats`）
 

@@ -139,9 +139,12 @@ flowchart LR
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  |
 | `GET /api/stock/pdf/{disclosure_no}` |  |
 | `GET /api/stock/{code}/model/context` |  |
+| `GET /api/stock/{code}/reports` |  |
+| `GET /api/stock/{code}/reports/{report_id}` |  |
 | `GET /api/v1/tables/publications` |  |
 | `GET /api/v1/tables/{code}/{year}/doc` |  |
 | `PATCH /api/stock/{code}/model` |  |
+| `POST /api/stock/{code}/reports` |  |
 | `POST /api/v1/tables/{code}/ingest` | `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py` |
 | `POST /api/v1/tables/{code}/{year}/elements` |  |
 | `PUT /api/stock/{code}/model` |  |

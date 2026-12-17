@@ -1634,7 +1634,10 @@ class FinModelReport(Base):
     __tablename__ = "fin_model_reports"
     __table_args__ = (
         Index("ix_fin_model_reports_model", "code", "model_key", "model_revision"),
-        {"comment": "AI が書いた銘柄分析レポート（KAB-871）。財務モデルの 1 版に付く。追記のみで、行を書き換えない・消さない"},
+        {
+            "info": {"ref": {"code, model_key, model_revision": "fin_models.code, model_key, revision"}},
+            "comment": "AI が書いた銘柄分析レポート（KAB-871）。財務モデルの 1 版に付く。追記のみで、行を書き換えない・消さない",
+        },
     )
     id = Column(Integer, primary_key=True)
     code = Column(String(5), nullable=False, comment="5 桁の銘柄コード")
