@@ -512,6 +512,7 @@
 | `author_ai` | string |  |  |
 | `saved_at` | string |  |  |
 | `doc` | オブジェクト |  |  |
+| `section_titles` | string の辞書 |  |  |
 
 ### GET /api/stock/{code}/segments
 
@@ -1893,6 +1894,7 @@
 | `author_ai` | string |  |  |
 | `saved_at` | string |  |  |
 | `doc` | オブジェクト |  |  |
+| `section_titles` | string の辞書 |  |  |
 
 ### ReportList
 
