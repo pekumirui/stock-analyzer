@@ -576,29 +576,6 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
     return "\n".join(out)
 
 
-def tool_market_context(args: dict[str, Any], get_json: GetJson) -> str:
-    day = parse_date(args.get("date"), default=date.today())
-    days = _clamp(args.get("days"), 20, 1, 250, "days")
-    tp = get_json("/api/topix", None, APP_TIMEOUT)
-    t, c = tp.get("t") or [], tp.get("c") or []
-    i = _at_or_before(t, day)
-    if i < 0:
-        return f"TOPIX の値が {day.isoformat()} 以前にありません。"
-    lo = max(0, i - 244)
-    hi_v = max(c[lo:i + 1])
-    out = [
-        f"TOPIX {t[i]} 終値 {c[i]}",
-        (f"騰落% 1日 {_pct(_ret(c, i, 1))} / 5日 {_pct(_ret(c, i, 5))} / 20日 {_pct(_ret(c, i, 20))} / "
-        f"60日 {_pct(_ret(c, i, 60))} / 240日 {_pct(_ret(c, i, 240))}"),
-        f"1年高値 {hi_v}（現値は {_pct((c[i] / hi_v - 1) * 100)}%）",
-        "", "## 日足（終値）", _tsv([["日付", "終値", "前日比%"]] + [
-            [t[j], c[j], _pct(_ret(c, j, 1))] for j in range(max(0, i - days + 1), i + 1)]),
-    ]
-    if t[i] != day.isoformat():
-        out.insert(1, f"（{day.isoformat()} は休場か未取込。直近の {t[i]} を使った）")
-    return "\n".join(out)
-
-
 def _fs_cell(cell: Any, per_share: bool, full: bool) -> str:
     if not cell or cell.get("value") is None:
         return ""
