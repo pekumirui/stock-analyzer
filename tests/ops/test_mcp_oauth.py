@@ -264,23 +264,19 @@ def test_device_flow_creates_account_and_issues_dual_audience_token(
     user_code = body["user_code"]
     assert body["verification_uri"] == f"{BASE}/oauth/device"
 
-    # 平文の device_code は DB に残らない
     db = oauth.db_path(app_dir)
     assert _rows(db, "SELECT device_code_hash FROM oauth_device_codes") == [(oauth.token_hash(device_code),)]
 
-    # 承認前は authorization_pending
     pending = client.post("/oauth/token", data={"grant_type": oauth.DEVICE_GRANT_TYPE, "device_code": device_code})
     assert pending.status_code == 400
     assert pending.json() == {"error": "authorization_pending"}
 
-    # 管理者トークン違いは 401
     bad = client.post("/oauth/device", data={
         "mode": "create", "user_code": user_code, "admin_token": "wrong",
         "account_id": "gemini-fund", "account_name": "Gemini Fund",
     })
     assert bad.status_code == 401
 
-    # 正しい管理者トークンで新規口座開設 + 承認（ハイフン省略・小文字でも通る）
     ok = client.post("/oauth/device", data={
         "mode": "create", "user_code": user_code.replace("-", "").lower(), "admin_token": ADMIN_TOKEN,
         "account_id": "gemini-fund", "account_name": "Gemini Fund",
@@ -288,7 +284,6 @@ def test_device_flow_creates_account_and_issues_dual_audience_token(
     assert ok.status_code == 200
     assert "gemini-fund" in ok.text
 
-    # ポーリングでトークン取得（1回限り）
     tok_res = client.post("/oauth/token", data={"grant_type": oauth.DEVICE_GRANT_TYPE, "device_code": device_code})
     assert tok_res.status_code == 200
     tok = tok_res.json()
@@ -296,17 +291,14 @@ def test_device_flow_creates_account_and_issues_dual_audience_token(
     assert oauth.verify(tok["access_token"], "paper", db) == "gemini-fund"
     assert _ping(client, tok["access_token"]) == 401
 
-    # 再利用は不可
     again = client.post("/oauth/token", data={"grant_type": oauth.DEVICE_GRANT_TYPE, "device_code": device_code})
     assert again.status_code == 400
     assert again.json() == {"error": "expired_token"}
 
-    # refresh_token も analyst/paper 両方の更新に使える
     refreshed = client.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})
     assert refreshed.status_code == 200
     assert oauth.verify(refreshed.json()["access_token"], "paper", db) == "gemini-fund"
 
-    # revoke_account で失効する
     assert client.app.state.oauth.revoke_account("gemini-fund") >= 2
     assert oauth.verify(refreshed.json()["access_token"], "paper", db) is None
 

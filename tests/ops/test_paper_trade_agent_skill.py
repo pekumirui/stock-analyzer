@@ -61,7 +61,7 @@ def server():
     state = FakeState()
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args) -> None:  # noqa: A002
+        def log_message(self, *args) -> None:
             pass
 
         def _send_json(self, code: int, payload: dict) -> None:
@@ -201,7 +201,6 @@ def test_second_run_changes_nothing_and_has_no_claude_files(env: dict[str, str])
     token_file = Path(env["HOME"]) / ".config" / "paper-trade" / "fund.env"
     assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
 
-    # 同梱の mcp_client.py がそのまま動く
     cli = subprocess.run(
         [sys.executable, str(repo / "mcp_client.py"), "--token-file", str(token_file), "call", "paper", "get_account_summary"],
         env=env, capture_output=True, text=True, check=False,

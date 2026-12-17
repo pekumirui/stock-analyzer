@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Python 標準ライブラリだけで kabukpi.com の HTTP MCP を呼ぶ汎用クライアント。"""
 from __future__ import annotations
 
 import argparse
