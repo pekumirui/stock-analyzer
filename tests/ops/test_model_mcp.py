@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -17,9 +18,10 @@ import log_mcp as m
 import model_tools
 
 from app.fin_model.authors import AUTHOR_AI_CHOICES
+from app.fin_model.report import SECTION_TITLES, Report
 
 from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
-from tests.fin_model.sample_model import engine_fixture, v2_doc  # noqa: F401
+from tests.fin_model.sample_model import engine_fixture, report_doc, v2_doc  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("engine")
 
@@ -393,3 +395,64 @@ def test_複数AIが独立系列で保存できmodel_key指定で取得と更新
     old = json.loads(_call("model_get", {"code": "2815", "model_key": first, "revision": 1})[0])
     assert old["creator_ai"] == old["author_ai"] == first
     assert old["revision_authors"] == {"1": first, "2": first}
+
+
+WRITER = {"author_ai": "Claude Fable", "author_version": "5.2"}
+
+
+def test_report_put_でモデルの版に付けたレポートを_report_list_と_report_get_で読み戻す(_app_over_test_client):
+    _call("model_put", {**AUTHOR, "code": "2101", "doc": _doc("2101")})
+    args = {**WRITER, "code": "2101", "model_key": LABEL, "model_revision": 1, "doc": report_doc()}
+    text, err = _call("report_put", args)
+    assert not err, text
+    saved = _body(text)
+    assert (saved["saved"], saved["author_ai"], saved["model_key"]) == (True, "Claude Fable 5.2", LABEL)
+    assert ("POST", "/api/stock/21010/reports") in _app_over_test_client
+    assert _body(_call("report_put", args)[0])["unchanged"] is True
+
+    listed = _call("report_list", {"code": "2101", "model_key": LABEL, "model_revision": 1})[0].splitlines()
+    assert listed[0] == "id\tmodel_key\tmodel_revision\tauthor_ai\tsaved_at\tstance\tstance_reason"
+    assert len(listed) == 2
+    row = listed[1].split("\t")
+    assert (row[0], row[1:4], row[5]) == (str(saved["id"]), [LABEL, "1", "Claude Fable 5.2"], "neutral")
+    assert _call("report_list", {"code": "2101", "model_revision": 2})[0] == "21010 のレポートはまだ無い"
+
+    text, err = _call("report_get", {"code": "2101", "id": saved["id"]})
+    assert not err, text
+    got = json.loads(text)
+    assert (got["doc"], got["model_revision"], got["author_ai"]) == (report_doc(), 1, "Claude Fable 5.2")
+
+
+def test_report_put_の誤りは_isError_で返し_無い版と文書の誤りは保存しない():
+    _call("model_put", {**AUTHOR, "code": "2102", "doc": _doc("2102")})
+    base = {**WRITER, "code": "2102", "model_key": LABEL, "model_revision": 1}
+    text, err = _call("report_put", {**base, "model_revision": 9, "doc": report_doc()})
+    assert err and text.startswith("HTTP 404")
+    doc = report_doc()
+    doc["stance"] = "buy"
+    doc["sections"]["debate"] = ""
+    text, err = _call("report_put", {**base, "doc": doc})
+    assert err and text.startswith("HTTP 422")
+    assert len(_body(text)["error"]["issues"]) == 2
+    assert _call("report_list", {"code": "2102"})[0] == "21020 のレポートはまだ無い"
+
+
+@pytest.mark.parametrize(("tool", "args", "named"), [
+    ("report_put", {"code": "2103", "model_key": LABEL, "model_revision": 1, "doc": "{}", **WRITER}, "doc"),
+    ("report_put", {"code": "2103", "model_key": LABEL, "model_revision": 1, "doc": {}, "author_ai": "Grok"}, "author_version"),
+    ("report_put", {"code": "2103", "model_key": LABEL, "revision": 1, "doc": {}, **WRITER}, "revision（近い引数: model_revision）"),
+    ("report_get", {"code": "2103", "id": "1"}, "id"),
+    ("report_list", {"code": "2103", "model_revision": 0}, "model_revision"),
+])
+def test_レポートのツールは引数の誤りを_API_を呼ぶ前に断る(_app_over_test_client, tool, args, named):
+    text, err = _call(tool, args)
+    assert err and named in text
+    assert _app_over_test_client == []
+
+
+def test_report_put_の説明は文書の節と立場を全部名指しする():
+    description = m.TOOLS["report_put"][0]
+    for key, title in SECTION_TITLES.items():
+        assert f"{key}（{title}）" in description
+    for stance in get_args(Report.model_fields["stance"].annotation):
+        assert stance in description

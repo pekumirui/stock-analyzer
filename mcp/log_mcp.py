@@ -2490,11 +2490,15 @@ def tool_monthly_set_publication(args: dict[str, Any]) -> str:
     return call_monthly_api("PUT", monthly_publication_url(code, year, month), body)
 
 
-def call_model_api(method: str, code: str | None, body: dict[str, Any] | None = None,
-                   params: dict[str, Any] | None = None) -> str:
-    path = model_tools.LIST_PATH if code is None else model_tools.model_path(code)
+def call_app_api(method: str, path: str, body: dict[str, Any] | None = None,
+                 params: dict[str, Any] | None = None) -> str:
     status, text = earnings_tools.app_request(app_http_base(), method, path, params, APP_HTTP_TIMEOUT, body)
     return f"HTTP {status}\n{text}"
+
+
+def call_model_api(method: str, code: str | None, body: dict[str, Any] | None = None,
+                   params: dict[str, Any] | None = None) -> str:
+    return call_app_api(method, model_tools.LIST_PATH if code is None else model_tools.model_path(code), body, params)
 
 
 def _model_json(text: str) -> dict[str, Any] | None:
@@ -2549,6 +2553,22 @@ def tool_model_put(args: dict[str, Any]) -> str:
 
 def tool_model_patch(args: dict[str, Any]) -> str:
     return call_model_api("PATCH", parse_code(args.get("code")), model_tools.patch_body(args))
+
+
+def tool_report_list(args: dict[str, Any]) -> str:
+    path = model_tools.reports_path(parse_code(args.get("code")))
+    text = call_app_api("GET", path, params=model_tools.report_list_params(args))
+    payload = _model_json(text)
+    return text if payload is None else model_tools.report_list_text(payload)
+
+
+def tool_report_get(args: dict[str, Any]) -> str:
+    text = call_app_api("GET", model_tools.reports_path(parse_code(args.get("code")), args.get("id")))
+    return text if _model_json(text) is None else text.partition("\n")[2]
+
+
+def tool_report_put(args: dict[str, Any]) -> str:
+    return call_app_api("POST", model_tools.reports_path(parse_code(args.get("code"))), model_tools.report_body(args))
 
 
 def tool_xbrl_compare(args: dict[str, Any]) -> str:
@@ -4001,6 +4021,67 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_model_patch,
     ),
+    "report_list": (
+        (
+            "銘柄の銘柄分析レポートの一覧を新しい順に返す。model_key と model_revision で、付いた財務モデルの系列と版に絞れる。"
+            "列は id、model_key、model_revision、author_ai（書いた AI）、saved_at、stance、stance_reason。本文は report_get。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "model_key": MODEL_KEY_ARG,
+                "model_revision": {"type": "integer", "minimum": 1, "description": "財務モデルの版で絞る。省くと全部の版"},
+            },
+            "required": ["code"],
+        },
+        tool_report_list,
+    ),
+    "report_get": (
+        "銘柄分析レポート 1 本の文書を、付いた財務モデルの系列と版、書いた AI、保存日時と一緒に JSON で返す。",
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "id": {"type": "integer", "minimum": 1, "description": "report_list の id"},
+            },
+            "required": ["code", "id"],
+        },
+        tool_report_get,
+    ),
+    "report_put": (
+        (
+            "保存した財務モデルの 1 つの版に、銘柄分析レポート（ブルとベアの討論の決着と本文）を付けて保存する。"
+            "POST /api/stock/{code}/reports。model_key と model_revision の版が無ければ 404。"
+            "レポートは追記だけで、直すときも丸ごと送り直す。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。"
+            "書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。dry_run=true は検証だけ。"
+            "文書の形: schemaVersion は \"1.0\"。stance は bullish（強気）・neutral（中立）・cautious（慎重）。"
+            "stanceReason は判断が変わる分岐条件。bullSurvived・bearSurvived は討論で残った主張 [{claim, evidence}]（各 10 個まで）、"
+            "rejected は退けた主張 [{side: bull か bear, claim, reason}]（20 個まで）。"
+            "sections は 7 節の Markdown（各 8000 字まで）で、summary（0 要約）・business（1 事業の概要）・recentResults（2 直近の決算）・"
+            "growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 ブル・ベアの決着と主要リスク）・"
+            "outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（40 個まで、date は YYYY-MM-DD）。"
+            "claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。"
+            "数の表は持たない（数の正本はモデル）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "model_key": {
+                    "type": "string", "minLength": 1, "maxLength": 120,
+                    "description": "レポートを付ける財務モデルの系列。model_list・model_get の model_key（例 Claude Opus 5.5）",
+                },
+                "model_revision": {"type": "integer", "minimum": 1, "description": "レポートを付ける財務モデルの版"},
+                "doc": {"type": "object", "description": "report document (schemaVersion 1.0); shape in this tool's description"},
+                "author_ai": MODEL_AUTHOR_ARG,
+                "author_version": MODEL_VERSION_ARG,
+                "dry_run": {"type": "boolean", "description": "validate without saving"},
+            },
+            "required": ["code", "model_key", "model_revision", "doc", "author_ai"],
+        },
+        tool_report_put,
+    ),
 }
 
 
@@ -4012,7 +4093,7 @@ GUIDE_RULES: tuple[str, ...] = (
         "その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。"
     ),
     "monthly_ingest の as_of は暦年の割当で、締切ではない。",
-    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch だけで、ほかは読み取り専用。",
+    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put だけで、ほかは読み取り専用。",
 )
 TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
@@ -4066,8 +4147,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
             "直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選び、Gemini 以外は author_version で番号を指定する。"
             "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
+            "銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。"
         ),
-        ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch"),
+        ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+         "report_list", "report_get", "report_put"),
     ),
     (
         "DB とファイル",
@@ -4113,6 +4196,7 @@ WRITE_TOOLS: dict[str, dict[str, bool]] = {
     "monthly_set_publication": {"destructiveHint": True, "idempotentHint": True},
     "model_put": {"destructiveHint": False, "idempotentHint": True},
     "model_patch": {"destructiveHint": False, "idempotentHint": False},
+    "report_put": {"destructiveHint": False, "idempotentHint": True},
 }
 
 ANALYST_TOOLS: frozenset[str] = frozenset({

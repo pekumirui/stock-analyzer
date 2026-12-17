@@ -10,7 +10,9 @@ from app.fin_model.authors import parse_author
 GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
-TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch")
+TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+              "report_list", "report_get", "report_put")
+REPORT_FIELDS = ("id", "model_key", "model_revision", "author_ai", "saved_at", "stance", "stance_reason")
 SNAPSHOT_QUARTERS = 12
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
 ANCHOR_LABELS = {"net_sales": "売上高", "gross_profit": "売上総利益", "sga": "販管費", "operating_income": "営業利益",
@@ -23,6 +25,14 @@ def model_path(code5: str) -> str:
 
 def context_path(code5: str) -> str:
     return f"/api/stock/{code5}/model/context"
+
+
+def reports_path(code5: str, report_id: object = None) -> str:
+    if report_id is None:
+        return f"/api/stock/{code5}/reports"
+    if isinstance(report_id, bool) or not isinstance(report_id, int) or report_id < 1:
+        raise ValueError("引数 id は report_list の id（1 以上の整数）で書く")
+    return f"/api/stock/{code5}/reports/{report_id}"
 
 
 def guide_text() -> str:
@@ -67,6 +77,30 @@ def _save_options(args: dict[str, Any]) -> dict[str, Any]:
 
 def put_body(args: dict[str, Any]) -> dict[str, Any]:
     return {"doc": _doc_arg("model_put", args), **_save_options(args)}
+
+
+def report_body(args: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(args.get("doc"), dict):
+        raise ValueError("report_put の引数 doc に、レポートの文書をオブジェクトで渡す（文字列にしない）")
+    ref = {key: args[key] for key in ("model_key", "model_revision") if key in args}
+    return {"doc": args["doc"], **ref, **_save_options(args)}
+
+
+def report_list_params(args: dict[str, Any]) -> dict[str, Any]:
+    params = {key: args[key] for key in ("model_key", "model_revision") if key in args}
+    revision = params.get("model_revision")
+    if revision is not None and (isinstance(revision, bool) or not isinstance(revision, int) or revision < 1):
+        raise ValueError("引数 model_revision は 1 以上の整数で書く")
+    return params
+
+
+def report_list_text(payload: dict[str, Any]) -> str:
+    reports = payload["reports"]
+    if not reports:
+        return f"{payload['code']} のレポートはまだ無い"
+    lines = ["\t".join(REPORT_FIELDS)]
+    lines += ["\t".join(" ".join(str(r[key]).split()) for key in REPORT_FIELDS) for r in reports]
+    return "\n".join(lines)
 
 
 def patch_body(args: dict[str, Any]) -> dict[str, Any]:
