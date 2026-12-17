@@ -5,7 +5,7 @@ SCALES = {"TOPIX Core30": "Core30", "TOPIX Large70": "Large70", "TOPIX Mid400": 
           "TOPIX Small 1": "Small", "TOPIX Small 2": "Small"}
 
 _q = "'{}'".format
-_POPULATION = ("product_category = '011' AND substr(code, 5, 1) = '0' "
+POPULATION = ("product_category = '011' AND substr(code, 5, 1) = '0' "
                f"AND market IN ({', '.join(map(_q, MARKETS))})")
 _SCALE = "CASE s.scale_category " + " ".join(f"WHEN {_q(k)} THEN {_q(v)}" for k, v in SCALES.items()) + " END"
 
@@ -15,7 +15,7 @@ WITH px AS (
   SELECT code, date, adj_close, volume, turnover,
          LAG(adj_close) OVER w AS prev_close, LAG(market_cap) OVER w AS prev_cap
   FROM daily_prices
-  WHERE code IN (SELECT code FROM stocks WHERE {_POPULATION})
+  WHERE code IN (SELECT code FROM stocks WHERE {POPULATION})
   WINDOW w AS (PARTITION BY code ORDER BY date)
 ), r AS (
   SELECT px.*, s.sector33, s.market, {_SCALE} AS scale,
@@ -42,7 +42,7 @@ SELECT c.date, c.market, SUM(c.up), SUM(c.down), SUM(c.flat), h.new_high, h.new_
 FROM market_cells c LEFT JOIN (
   SELECT i.date, s.market, SUM(i.close >= i.high_52w) AS new_high, SUM(i.close <= i.low_52w) AS new_low
   FROM indicators i JOIN stocks s ON s.code = i.code
-  WHERE i.code IN (SELECT code FROM stocks WHERE {_POPULATION}) GROUP BY i.date, s.market
+  WHERE i.code IN (SELECT code FROM stocks WHERE {POPULATION}) GROUP BY i.date, s.market
 ) h ON h.date = c.date AND h.market = c.market
 GROUP BY c.date, c.market HAVING SUM(c.up) + SUM(c.down) + SUM(c.flat) > 0
 """

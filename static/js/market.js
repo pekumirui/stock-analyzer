@@ -161,6 +161,7 @@ function mkButtons(ch){
 }
 
 async function loadMarket(){
+  loadMarketHeatmap();
   let d;
   try { d = await chartGet(MK_URL); }
   catch(e){

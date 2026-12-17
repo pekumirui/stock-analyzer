@@ -10,7 +10,7 @@
 
 | タブ | 画面 | JS | 呼ぶ API |
 |---|---|---|---|
-| [市況](screen/gen/market.md) | 市況 | `market.js` | 1 |
+| [市況](screen/gen/market.md) | 市況 | `market-heatmap.js`, `market.js` | 2 |
 | [決算速報](screen/gen/earnings.md) | 決算速報 | `earnings.js` | 7 |
 | [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、設備、ニュース、ニュース詳細、株主、モデル、説明資料の中身 | `stock-deck.js`, `stock-facilities.js`, `stock-financials.js`, `stock-holders.js`, `stock-model.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 21 |
 | [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 1 |
@@ -75,6 +75,7 @@ flowchart LR
   s1 --> s4
   s21 --> s22
   s21 --> s4
+  s0 --> s4
   s14 --> s15
   s19 --> s4
   s20 --> s4
@@ -90,6 +91,7 @@ flowchart LR
 | 決算速報（`earnings`） | 株価（`stock-price`） | `earnings.js` |
 | 大量保有報告書（`holders`） | 保有者（`holders-detail`） | `holders.js` |
 | 大量保有報告書（`holders`） | 株価（`stock-price`） | `holders.js` |
+| 市況（`market`） | 株価（`stock-price`） | `market-heatmap.js` |
 | 月次（`monthly`） | 月次詳細（`monthly-detail`） | `monthly-public.js`, `monthly.js` |
 | ランキング（`ranking`） | 株価（`stock-price`） | `ranking.js` |
 | PTS（`ranking-pts`） | 株価（`stock-price`） | `pts.js` |
