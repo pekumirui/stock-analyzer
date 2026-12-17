@@ -17,15 +17,18 @@ from typing import Any
 
 SKILL = Path(__file__).resolve().parents[1]
 TEMPLATES = SKILL / "templates"
-SERVERS = {
-    "kabukpi-analyst": "https://kabukpi.com/analyst/mcp",
-    "kabukpi-paper": "https://kabukpi.com/paper/mcp",
-}
+
+
+def template(name: str) -> str:
+    return (TEMPLATES / f"{name}.tmpl").read_text(encoding="utf-8")
+
+
+SERVERS = tuple(json.loads(template("mcp.json"))["mcpServers"])
 SUMMARY_TOOL = "mcp__kabukpi-paper__get_account_summary"
 FIRST_PROMPT = "AGENTS.md を読んで始めて"
 CHECK_PROMPT = f"{SUMMARY_TOOL} を 1 回だけ呼び、OK とだけ返す。ほかのツールは呼ばない。"
 TOKEN_LINE = re.compile(r"PAPER_TOKEN=pt_[A-Za-z0-9_-]+")
-IGNORED = ("*.env", ".claude/settings.local.json")
+IGNORED = tuple(template("gitignore").splitlines())
 COMMITTED = ("AGENTS.md", "CLAUDE.md", "rules.md", ".mcp.json", ".gitignore", "run.sh")
 JST = timedelta(hours=9)
 
@@ -82,14 +85,6 @@ def read_token(path: Path) -> str:
     if len(lines) != 1 or not TOKEN_LINE.fullmatch(lines[0]):
         raise SystemExit(f"{path} は PAPER_TOKEN=pt_… の 1 行にする")
     return lines[0].split("=", 1)[1]
-
-
-def mcp_json() -> str:
-    servers = {
-        name: {"type": "http", "url": url, "headers": {"Authorization": "Bearer ${PAPER_TOKEN}"}}
-        for name, url in SERVERS.items()
-    }
-    return json.dumps({"mcpServers": servers}, indent=2) + "\n"
 
 
 def write_new(path: Path, text: str, mode: int | None = None) -> None:
@@ -239,10 +234,6 @@ def own_instruction(plan: Plan, name: str) -> str | None:
     return own.read_text(encoding="utf-8") if own and own.is_file() else None
 
 
-def template(name: str) -> str:
-    return (TEMPLATES / f"{name}.tmpl").read_text(encoding="utf-8")
-
-
 def ensure_repo(plan: Plan) -> None:
     if succeeds(["gh", "repo", "view", plan.repo, "--json", "name"]):
         have = run(["gh", "repo", "view", plan.repo, "--json", "visibility", "--jq", ".visibility"]).strip().lower()
@@ -284,12 +275,12 @@ def setup(plan: Plan) -> Check:
         raise SystemExit("claude が PATH に無い")
     token = read_token(plan.token_file)
     ensure_repo(plan)
-    write_new(plan.repo_dir / ".mcp.json", mcp_json())
+    write_new(plan.repo_dir / ".mcp.json", template("mcp.json"))
     ensure_lines(plan.repo_dir / ".gitignore", IGNORED)
     approve_servers(plan.repo_dir)
     check = check_mcp(plan, claude, token)
     write_new(plan.repo_dir / "AGENTS.md", own_instruction(plan, "AGENTS.md") or template("AGENTS.md"))
-    write_new(plan.repo_dir / "CLAUDE.md", "@AGENTS.md\n")
+    write_new(plan.repo_dir / "CLAUDE.md", template("CLAUDE.md"))
     rules = own_instruction(plan, "rules.md") or render_rules(template("rules.md"), plan, check.summary, claude)
     write_new(plan.repo_dir / "rules.md", rules)
     write_new(plan.repo_dir / "run.sh", run_script(plan, claude), mode=stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP)
@@ -301,7 +292,7 @@ def setup(plan: Plan) -> Check:
 
 def parse_plan(argv: list[str]) -> Plan:
     ap = argparse.ArgumentParser(description="ペーパートレードのエージェントを 1 つ用意する（何度流しても同じ状態になる）")
-    ap.add_argument("--repo", required=True, help="リポジトリ名か 所有者/名前")
+    ap.add_argument("--repo", default="paper-trade-fund", help="リポジトリ名。持ち主は gh でログインしているアカウント")
     ap.add_argument("--visibility", choices=("private", "public"), default="private")
     ap.add_argument("--dir", type=Path, default=None, help="リポジトリを置くフォルダ。省略すると ~/<名前>")
     ap.add_argument("--token-file", type=Path, default=None, help="省略すると ~/.config/paper-trade/<名前>.env")
@@ -313,8 +304,10 @@ def parse_plan(argv: list[str]) -> Plan:
     ap.add_argument("--slippage-bps", type=float, default=5.0, help="運営者が口座を作ったときの値")
     ap.add_argument("--participation-rate", type=float, default=0.10, help="運営者が口座を作ったときの値")
     args = ap.parse_args(argv)
-    owner, _, name = args.repo.rpartition("/")
-    owner = owner or run(["gh", "api", "user", "--jq", ".login"]).strip()
+    name = args.repo
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+        raise SystemExit(f"--repo はリポジトリ名だけ（英数字・.・_・-）: {name}")
+    owner = run(["gh", "api", "user", "--jq", ".login"]).strip()
     home = Path.home()
     return Plan(
         owner=owner, name=name, visibility=args.visibility,

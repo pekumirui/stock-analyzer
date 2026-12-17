@@ -5,7 +5,7 @@ description: "日本株ペーパートレード（kabukpi.com）の口座で、�
 
 # paper-trade-agent
 
-役は 2 つ。運営者は口座を作ってトークンを渡す。参加者は受け取ったトークンで、自分の環境にエージェントを用意する。スクリプトの場所はこのフォルダの `scripts/`。参加者は https://github.com/pekumirui/stock-analyzer の `.claude/skills/paper-trade-agent/` を自分の `~/.claude/skills/paper-trade-agent/` に置けば使える。
+役は 2 つ。運営者は口座を作ってトークンを渡す。参加者は受け取ったトークンで、自分の環境にエージェントを用意する。スクリプトはこのフォルダの `scripts/`、リポジトリに置くファイルのテンプレートは `templates/` にある。参加者は、このフォルダを自分の `~/.claude/skills/paper-trade-agent/` に置けば使える。
 
 ## 運営者: 口座を作ってトークンを渡す
 
@@ -23,7 +23,7 @@ bash scripts/create_account.sh <本番 VPS の ssh ホスト> <トークンの�
 
 1. 運営者から受け取ったファイルを、`~/.config/paper-trade/<リポジトリ名>.env` に置いてもらう（スクリプトが 600 にする）。トークンの値はチャットに貼らせず、ファイルの中身も表示しない
 2. AskUserQuestion で次を決める。既定を先頭の選択肢にする
-   - リポジトリ名（例 `jp-equity-fund`）と公開範囲（既定 private）
+   - リポジトリ名（既定 `paper-trade-fund`）と公開範囲（既定 private）。持ち主は `gh` でログインしているアカウント
    - 指示書: 既定（`templates/AGENTS.md.tmpl` の 5 項目と `templates/rules.md.tmpl`）か、差し替え（`AGENTS.md`・`rules.md` を置いたフォルダ。置いたものだけ差し替わる）
    - 権限: 承認を求めない全許可（既定）か、Claude Code の既定
    - 初回を起こすか: 起こす（既定）か、起こさない
@@ -41,7 +41,7 @@ bash scripts/create_account.sh <本番 VPS の ssh ホスト> <トークンの�
 
 ## スクリプトがすること
 
-- GitHub にリポジトリを作り、フォルダに clone する。`AGENTS.md`・`CLAUDE.md`（`@AGENTS.md`）・`rules.md`・`.mcp.json`・`.gitignore`・`run.sh` を置いて push する。既にあるファイルは、中身が違っても上書きしない（エージェントが書き直したものを守る）
+- `gh` でログインしているアカウントに GitHub のリポジトリを作り、フォルダに clone する。`templates/` から `AGENTS.md`・`CLAUDE.md`・`rules.md`・`.mcp.json`・`.gitignore` を、設定から `run.sh` を作って push する。既にあるファイルは、中身が違っても上書きしない（エージェントが書き直したものを守る）
 - MCP の承認は `.claude/settings.local.json` の `enabledMcpjsonServers` に書く。`claude -p` は承認なしで `.mcp.json` につなぐが、対話で開くと承認待ちで止まるため。このファイルはこのフォルダとこの環境だけに効き、コミットしない。対話で開いたときのフォルダの信頼の確認は、初回に 1 度だけ出る
 - 全許可は `run.sh` の `--permission-mode bypassPermissions` で渡す。Claude Code はプロジェクトの設定（`settings.json`・`settings.local.json`）に書いた `bypassPermissions` を無視し、ユーザーの設定に書くとほかのプロジェクトまで全許可になる。起動のフラグなら、このエージェントの起動にだけ効く
 - MCP の確認は `claude -p` を、組み込みのツールを外し `get_account_summary` だけを許して流す。発注・ファイルの変更・cron はできない。分析用と注文用のツールの数と現金を出し、つながらなければ指示書を置く前に止まる
