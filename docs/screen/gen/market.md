@@ -18,19 +18,25 @@ config:
   layout: elk
 ---
 flowchart LR
-  n0["market-heatmap.js"]:::js
-  n1["market.js"]:::js
-  n2["GET /api/market/heatmap"]:::api
-  n3["GET /api/market/indices"]:::api
-  n4[("daily_prices")]:::tbl
-  n5[("market_index_daily")]:::tbl
-  n6[("topix")]:::tbl
-  n0 --> n2
-  n2 -.- n4
-  n2 -.- n5
-  n1 --> n3
-  n3 -.- n5
-  n3 -.- n6
+  n0["market-breadth.js"]:::js
+  n1["market-heatmap.js"]:::js
+  n2["market.js"]:::js
+  n3["GET /api/market/breadth"]:::api
+  n4["GET /api/market/heatmap"]:::api
+  n5["GET /api/market/indices"]:::api
+  n6[("daily_prices")]:::tbl
+  n7[("market_breadth_daily")]:::tbl
+  n8[("market_index_daily")]:::tbl
+  n9[("topix")]:::tbl
+  n0 --> n3
+  n3 -.- n7
+  n3 -.- n9
+  n1 --> n4
+  n4 -.- n6
+  n4 -.- n8
+  n2 --> n5
+  n5 -.- n8
+  n5 -.- n9
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -38,10 +44,15 @@ flowchart LR
 
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
+| `GET /api/market/breadth` | `market-breadth.js` |  | `market_breadth_daily`, `topix` |
 | `GET /api/market/heatmap` | `market-heatmap.js` |  | `daily_prices`, `market_index_daily`, `stocks` |
 | `GET /api/market/indices` | `market.js` |  | `market_index_daily`, `topix` |
 
 ## API の引数
+
+### GET /api/market/breadth
+
+引数: なし
 
 ### GET /api/market/heatmap
 

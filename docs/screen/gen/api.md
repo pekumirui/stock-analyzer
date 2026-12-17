@@ -121,6 +121,15 @@
 | `holdings` | [Holding](#holding) の配列 |  |  |
 | `activity` | [HoldingMove](#holdingmove) の配列 |  |  |
 
+### GET /api/market/breadth
+
+応答: [MarketBreadth](#marketbreadth)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `days` | integer の配列 |  |  |
+| `markets` | [BreadthRow](#breadthrow) の配列 の辞書 |  |  |
+
 ### GET /api/market/heatmap
 
 応答: [MarketHeatmap](#marketheatmap)
@@ -730,6 +739,21 @@
 
 ## 型
 
+### BreadthRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string |  |  |
+| `up` | integer |  |  |
+| `down` | integer |  |  |
+| `ratios` | number / null の配列 |  |  |
+| `new_high` | integer | ○ |  |
+| `new_low` | integer | ○ |  |
+| `topix` | number | ○ |  |
+| `topix_chg` | number | ○ |  |
+| `volume` | integer |  |  |
+| `turnover` | integer |  |  |
+
 ### Chart
 
 | キー | 型 | null | 省略 |
@@ -1303,6 +1327,13 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `codes` | string の配列 |  |  |
+
+### MarketBreadth
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `days` | integer の配列 |  |  |
+| `markets` | [BreadthRow](#breadthrow) の配列 の辞書 |  |  |
 
 ### MarketHeatmap
 

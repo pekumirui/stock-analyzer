@@ -1034,6 +1034,7 @@
   .mk-top b { font-size:20px; }
   #mkb-tbl.sheet { width:auto; }
   #mkb-tbl th.mkb-span { text-align:center; }
+  #mkb-tbl thead tr + tr th { text-align:right; }
   #mkb-tbl .pin0 { box-shadow:inset -1px 0 0 var(--border); }
   .mk-more { margin:6px 0 18px; background:none; border:1px solid var(--border); border-radius:6px; padding:4px 12px;
              font:inherit; font-size:12px; color:var(--accent); cursor:pointer; }
