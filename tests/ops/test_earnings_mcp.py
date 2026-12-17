@@ -88,7 +88,6 @@ DAYS = [f"2025-{m_:02d}-{d:02d}" for m_ in range(1, 13) for d in (5, 12, 19, 26)
 CHART = {"t": sorted(set(DAYS)) + [f"2026-10-{d:02d}" for d in range(1, 17)],
          "c": [100.0 + i for i in range(48 + 16)], "v": [1000] * 64}
 PERF = [{"disclosed_date": "2026-08-06", "return_1d": 5.0, "alpha_1d": 4.0}]
-TOPIX = {"t": ["2026-10-14", "2026-10-15", "2026-10-16"], "c": [100.0, 98.0, 99.0]}
 
 
 @contextmanager
@@ -111,7 +110,6 @@ def _app_stub():
                 "/api/stock/26740/overview": OVERVIEW,
                 "/api/chart/26740": CHART,
                 "/api/earnings-performance/26740": PERF,
-                "/api/topix": TOPIX,
             }
             if u.path in routes:
                 if u.path == "/api/earnings" and "date" not in q:
@@ -348,20 +346,11 @@ def test_stock_overview(app_env):
     assert "2026-08-06\t+5.0\t+4.0" in text
 
 
-def test_market_context(app_env):
-    text = _call("market_context", {"date": "2026-10-18", "days": 2})
-    assert "TOPIX 2026-10-16 終値 99.0" in text
-    assert "休場か未取込" in text
-    rows = _table(text, "日足（終値）")
-    assert [r["日付"] for r in rows] == ["2026-10-15", "2026-10-16"]
-    assert rows[0]["前日比%"] == "-2.0"
-
-
 def test_app_get_stays_on_loopback_paths(monkeypatch):
     with pytest.raises(ValueError):
         et.app_get("http://127.0.0.1:1", "/etc/passwd", None, 1)
     with pytest.raises(ValueError):
         et.app_get("http://127.0.0.1:1", "/api/../etc", None, 1)
     monkeypatch.setenv("MCP_APP_HTTP", "http://example.com")
-    text, err = m.call_tool("market_context", {})
+    text, err = m.call_tool("stock_overview", {"code": "2674"})
     assert err and "loopback" in text

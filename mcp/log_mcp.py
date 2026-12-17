@@ -32,6 +32,7 @@ if str(_MCP_DIR) not in sys.path:
 
 import earnings_tools
 import fs_tools
+import market_tools
 import model_tools
 import oauth
 import xbrl_compare
@@ -2614,8 +2615,7 @@ def tool_stock_overview(args: dict[str, Any]) -> str:
 
 
 def tool_market_context(args: dict[str, Any]) -> str:
-    get_json = _earnings_get()
-    return earnings_tools.tool_market_context(args, get_json)
+    return market_tools.tool_market_context(args, open_db)
 
 
 def tool_financial_statements(args: dict[str, Any]) -> str:
@@ -3385,12 +3385,18 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_stock_overview,
     ),
     "market_context": (
-        "TOPIX の date 時点の騰落（1〜240日）と 1 年高値からの距離、直近 days 日の終値。date 省略は今日。",
+        (
+            "date 時点の TOPIX の騰落と 1 年高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。"
+            "days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。"
+            "sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。sections か sector を渡すと業種の上位・下位 5 は省く。"
+        ),
         {
             "type": "object",
             "properties": {
                 "date": {"type": "string", "description": "YYYY-MM-DD. Default today"},
-                "days": {"type": "integer", "description": "daily rows, 1-250, default 20"},
+                "days": {"type": "integer", "description": "TOPIX daily rows and breadth rows, 1-250"},
+                "sections": {"type": "array", "items": {"type": "string", "enum": list(market_tools.SECTIONS)}},
+                "sector": {"type": "string"},
             },
         },
         tool_market_context,
@@ -4027,7 +4033,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "市場",
-        "決算発表の日の一覧は earnings_day、TOPIX の地合いは market_context。",
+        "決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。",
         ("earnings_day", "market_context"),
     ),
     (
