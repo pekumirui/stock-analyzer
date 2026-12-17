@@ -10,7 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_session, run_sqlite_write
-from ..fin_model.report import parse_report
+from ..fin_model.report import SECTION_TITLES, parse_report
 from ..models import FinModel, FinModelReport
 from .model import _author_ai, _dry_run, _dump, _model_key_param, _only_keys
 from .monthly._common import ApiError, _jst_now, _parse_code, _require_object, forbid_proxied_write
@@ -44,6 +44,7 @@ class ReportGet(Shape):
     author_ai: str
     saved_at: datetime
     doc: dict[str, Any]
+    section_titles: dict[str, str]
 
 
 class ReportSaved(Shape):
@@ -101,7 +102,8 @@ def get_report(code: str, report_id: int, db: Session = Depends(get_session)):
     if row is None or row.code != code5:
         raise ApiError(404, "NOT_FOUND", f"レポート {report_id} はこの銘柄にありません。")
     return {"id": row.id, "code": row.code, "model_key": row.model_key, "model_revision": row.model_revision,
-            "author_ai": row.author_ai, "saved_at": row.saved_at, "doc": json.loads(row.doc_json)}
+            "author_ai": row.author_ai, "saved_at": row.saved_at, "doc": json.loads(row.doc_json),
+            "section_titles": SECTION_TITLES}
 
 
 @router.post("/stock/{code}/reports", response_model=ReportSaved, response_model_exclude_unset=True)

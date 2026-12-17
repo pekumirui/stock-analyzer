@@ -48,6 +48,8 @@ def test_保存したレポートを一覧と詳細で読み戻せ_書いたAI�
 
     got = c.get(f"/api/stock/3001/reports/{saved['id']}").json()
     assert got["doc"] == report_doc()
+    assert list(got["section_titles"]) == list(report_doc()["sections"])
+    assert got["section_titles"]["summary"] == "0 要約"
     assert (got["code"], got["model_key"], got["model_revision"], got["author_ai"]) == ("30010", MODEL_KEY, 1, "Claude Opus 5.5")
 
 
