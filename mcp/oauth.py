@@ -143,15 +143,19 @@ def _migrate_audience_check(conn: sqlite3.Connection) -> None:
     for table, ddl in (
         (
             "oauth_codes",
-            f"CREATE TABLE oauth_codes ("
-            f"code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, "
-            f"challenge TEXT NOT NULL, {_AUDIENCE_SQL}, account_id TEXT, exp REAL NOT NULL, {_ACCOUNT_CHECK})",
+            (
+                "CREATE TABLE oauth_codes ("
+                "code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, "
+                f"challenge TEXT NOT NULL, {_AUDIENCE_SQL}, account_id TEXT, exp REAL NOT NULL, {_ACCOUNT_CHECK})"
+            ),
         ),
         (
             "oauth_tokens",
-            f"CREATE TABLE oauth_tokens ("
-            f"token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')), "
-            f"client_id TEXT NOT NULL, {_AUDIENCE_SQL}, account_id TEXT, exp REAL NOT NULL, {_ACCOUNT_CHECK})",
+            (
+                "CREATE TABLE oauth_tokens ("
+                "token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')), "
+                f"client_id TEXT NOT NULL, {_AUDIENCE_SQL}, account_id TEXT, exp REAL NOT NULL, {_ACCOUNT_CHECK})"
+            ),
         ),
     ):
         row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
