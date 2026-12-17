@@ -3259,3 +3259,17 @@ def test_initialize_asking_for_2026_07_28_negotiates_a_legacy_version_with_a_ses
     assert r.json()["result"]["protocolVersion"] == "2025-11-25"
     assert r.headers["mcp-session-id"]
     assert "resultType" not in r.json()["result"]
+
+
+def test_report_put_は本物の_loopback_HTTP_で_POST_を送る(monkeypatch) -> None:
+    from tests.fin_model.sample_model import report_doc
+
+    with _monthly_stub() as (port, recorded):
+        monkeypatch.setenv("MCP_APP_HTTP", f"http://127.0.0.1:{port}")
+        text, _ = m.call_tool("report_put", {
+            "code": "7203", "model_key": "Grok 4", "model_revision": 1, "doc": report_doc(),
+            "author_ai": "Grok", "author_version": "4",
+        })
+    assert text.startswith("HTTP 404"), text
+    assert [(r["method"], r["path"]) for r in recorded] == [("POST", "/api/stock/72030/reports")]
+    assert json.loads(recorded[0]["body"])["doc"] == report_doc()
