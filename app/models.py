@@ -1628,3 +1628,28 @@ class FinModel(Base):
     )
     doc_hash = Column(String(64), nullable=False, comment="doc_json の SHA-256。最新の版と同じなら版を足さない")
     saved_at = Column(JstDateTime, nullable=False)
+
+
+class FinModelReport(Base):
+    __tablename__ = "fin_model_reports"
+    __table_args__ = (
+        Index("ix_fin_model_reports_model", "code", "model_key", "model_revision"),
+        {"comment": "AI が書いた銘柄分析レポート（KAB-871）。財務モデルの 1 版に付く。追記のみで、行を書き換えない・消さない"},
+    )
+    id = Column(Integer, primary_key=True)
+    code = Column(String(5), nullable=False, comment="5 桁の銘柄コード")
+    model_key = Column(String(120), nullable=False, comment="レポートが付く財務モデルの系列（fin_models.model_key）")
+    model_revision = Column(
+        Integer, nullable=False,
+        comment="レポートが付く財務モデルの版（fin_models.revision）。保存のときに版があることを確かめる。fin_models は消さないので参照は切れない",
+    )
+    ai_vendor = Column(String(32), nullable=False, comment="レポートを書いた AI のブランド（GPT、Claude、Gemini、Grok）")
+    ai_model = Column(String(64), comment="ブランド内のモデル名。Grok は NULL")
+    ai_version = Column(String(120), comment="番号の文字列。番号なしは NULL")
+    author_ai = Column(String(120), nullable=False, comment="レポートを書いた AI（例 Claude Opus 5.5）。モデルの作成 AI と違ってよい")
+    doc_json = Column(Text, nullable=False, comment="検証を通ったレポート文書（app/fin_model/report.py の正規化後）。数値の表は持たない")
+    doc_hash = Column(
+        String(64), nullable=False,
+        comment="doc_json の SHA-256。同じ版・同じ AI の最新のレポートと同じなら行を足さない",
+    )
+    saved_at = Column(JstDateTime, nullable=False)
