@@ -1,10 +1,10 @@
 from fastapi import APIRouter
 
-from . import chart, earnings, holders, market, model, pts, ranking, screener, stats, stock, stock_decks, stock_facilities, stock_filings, stocks, supply
+from . import chart, earnings, holders, market, market_heatmap, model, pts, ranking, screener, stats, stock, stock_decks, stock_facilities, stock_filings, stocks, supply
 from .monthly import router_v1
 
 router = APIRouter(prefix="/api")
-for _mod in (market, earnings, chart, screener, pts, ranking, stocks, stock, stock_filings, stock_decks, stock_facilities, holders, supply, stats, model):
+for _mod in (market, market_heatmap, earnings, chart, screener, pts, ranking, stocks, stock, stock_filings, stock_decks, stock_facilities, holders, supply, stats, model):
     router.include_router(_mod.router)
 
 __all__ = ["router", "router_v1"]

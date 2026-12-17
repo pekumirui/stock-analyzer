@@ -1011,3 +1011,21 @@
   @media (max-width:600px){ .mk-chart { height:300px; } .mk-chart-sm { height:240px; } }
   @media (min-width:600px){ .mk-btn { font-size:12.5px; padding:5px 8px; gap:6px; } .mk-btn.on { padding-left:6px; } }
   @media (min-width:900px){ .mk-btns { grid-template-columns:repeat(4, 1fr); } }
+  .mkh-tiles { display:grid; grid-template-columns:repeat(3, 1fr); gap:3px; }
+  @media (min-width:600px){ .mkh-tiles { grid-template-columns:repeat(6, 1fr); } }
+  .mkh-tile { border:none; border-radius:3px; padding:6px 5px; min-height:48px; min-width:0; text-align:left; cursor:pointer;
+              font:inherit; font-size:12px; line-height:1.3; font-variant-numeric:tabular-nums; }
+  .mkh-tile b { display:block; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mkh-tile.on { outline:2px solid var(--text); outline-offset:-2px; }
+  .mkh-tree { position:relative; height:560px; border:1px solid var(--border); }
+  .mkh-sec { position:absolute; border:1px solid #fff; overflow:hidden; cursor:pointer; }
+  .mkh-sec.on { outline:3px solid var(--text); outline-offset:-3px; z-index:3; }
+  .mkh-sec-h { position:absolute; left:2px; top:1px; z-index:2; pointer-events:none; font-size:11px; font-weight:700;
+               color:#fff; text-shadow:0 0 2px rgba(0,0,0,.6); white-space:nowrap; }
+  .mkh-st { position:absolute; display:flex; flex-direction:column; justify-content:center; overflow:hidden;
+            border:1px solid rgba(255,255,255,.55); font-size:10px; line-height:1.15; text-align:center; white-space:nowrap; }
+  .mkh-other { background:#b0b7bf; color:#fff; }
+  #mkh-tbl.sheet { width:auto; }
+  #mkh-tbl td.mkh-more { text-align:center; }
+  #mkh-tbl .mkh-more button { background:none; border:none; font:inherit; padding:0; }
+  .mkh-tbl-wrap { margin-bottom:18px; }
