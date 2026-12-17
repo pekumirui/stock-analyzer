@@ -1,4 +1,5 @@
 const ROUTES = JSON.parse(String.raw`[
+  {"id":"market","tab":"market","path":""},
   {"id":"earnings","tab":"earnings","path":""},
   {"id":"stock","tab":"stock","path":""},
   {"id":"stock-summary","tab":"stock","path":":code"},
@@ -26,6 +27,7 @@ const ROUTES = JSON.parse(String.raw`[
 ]`);
 
 const SCREEN_LABELS = JSON.parse(String.raw`{
+  "market":"市況",
   "earnings":"決算速報",
   "stock":"銘柄",
   "stock-summary":"概要",

@@ -44,6 +44,8 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("stocks", CopyAll()),
     ("data_versions", CopyAll()),
     ("topix", CopyAll()),
+    ("market_index_daily", CopyAll()),
+    ("market_breadth_daily", CopyAll()),
     ("fx_rates", CopyAll()),
     ("fred_series", CopyAll()),
     ("fred_observations", CopyAll()),

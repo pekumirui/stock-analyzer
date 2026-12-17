@@ -194,7 +194,7 @@ flowchart LR
 `jobs/market/run_batch.py`
 
 - 起動: 毎日 19:30
-- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `statements`, `stocks`, `topix`
+- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `market_breadth_daily`, `market_index_daily`, `statements`, `stocks`, `topix`
 - 読み取りだけ: （観測なし）
 
 | 引数 | 種類 | 既定 | 説明 |

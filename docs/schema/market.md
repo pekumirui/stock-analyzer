@@ -92,6 +92,15 @@ erDiagram
     String month PK, FK
     Enum stage PK
   }
+  market_breadth_daily {
+    Date date PK
+    String market PK
+  }
+  market_index_daily {
+    Enum kind PK
+    String key PK
+    Date date PK
+  }
   pts_snapshots {
     DateTime fetched_at PK
     Enum ranking PK
@@ -521,6 +530,42 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `value` | FLOAT |  |  |  |  | 百万円。△ は負 |
 | `mom` | FLOAT | 可 |  |  |  | 前月比（%。印字のまま。「-」は NULL） |
 | `yoy` | FLOAT | 可 |  |  |  | 前年同月比（%。印字のまま。「-」は NULL） |
+
+### market_breadth_daily
+
+市場区分ごとの騰落数・新高値・新安値・出来高・売買代金。日次バッチが全期間を作り直す
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#market_breadth_daily)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `date` | DATE |  | PK |  |  |  |
+| `market` | VARCHAR |  | PK |  |  | プライム / スタンダード / グロース |
+| `up` | INTEGER |  |  |  |  | adj_close が前日より高い銘柄数 |
+| `down` | INTEGER |  |  |  |  |  |
+| `flat` | INTEGER |  |  |  |  |  |
+| `new_high` | INTEGER | 可 |  |  |  | indicators の close が high_52w 以上の銘柄数。indicators の無い日は NULL |
+| `new_low` | INTEGER | 可 |  |  |  | close が low_52w 以下の銘柄数 |
+| `volume` | FLOAT |  |  |  |  | 調整前の出来高の合計 |
+| `turnover` | FLOAT |  |  |  |  | 売買代金の合計（円） |
+
+### market_index_daily
+
+業種・規模・市場区分ごとの日次騰落率。日次バッチが全期間を作り直す（app/market/market_index.py）。主キーを系列・日付の順にして、API が系列ごとに日付順で読む
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#market_index_daily)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `kind` | VARCHAR |  | PK | `sector33` 33 業種（key は業種名）<br>`scale` 規模区分（key は Core30 / Large70 / Mid400 / Small）<br>`market` 市場区分（key はプライム / スタンダード / グロース） |  |  |
+| `key` | VARCHAR |  | PK |  |  |  |
+| `date` | DATE |  | PK |  |  |  |
+| `ret` | FLOAT |  |  |  |  | 前日の market_cap で加重した adj_close の前日比（0.01 が +1%） |
+| `n` | INTEGER |  |  |  |  | 数えた銘柄数 |
 
 ### pts_snapshots
 

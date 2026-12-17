@@ -49,7 +49,7 @@ def db():
 
 
 def _ret(db, d, kind, key):
-    row = db.get(MarketIndexDaily, (d, kind, key))
+    row = db.get(MarketIndexDaily, (kind, key, d))
     return None if row is None else (pytest.approx(row.ret), row.n)
 
 
@@ -110,6 +110,6 @@ def test_indices_api_lines_up_series_and_topix(db, c) -> None:
     body = c.get("/api/market/indices").json()
     assert body["dates"] == ["2026-12-15", "2026-12-16"]
     assert body["topix"] == [2000.12, 2010.0]
-    assert body["series"]["market"]["グロース"] == [None, 0.25]
-    assert body["series"]["scale"]["Core30"] == [0.1, -0.1]
+    assert body["series"]["market"]["グロース"] == [None, 250_000]
+    assert body["series"]["scale"]["Core30"] == [100_000, -100_000]
     assert set(body["series"]) == {"sector33", "scale", "market"}

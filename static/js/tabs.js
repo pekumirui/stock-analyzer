@@ -1,4 +1,4 @@
-const TABS = ["earnings", "stock", "screener", "monthly", "supply", "stats", "ranking", "holders"];
+const TABS = ["market", "earnings", "stock", "screener", "monthly", "supply", "stats", "ranking", "holders"];
 const UI_ROUTE_KEY = "ui.route";
 const CODE_RE = /^[0-9][0-9A-Z]{3}[0-9]$/;
 const SUPPLY_ID_RE = /^[a-z][a-z0-9_]*$/;
@@ -40,14 +40,14 @@ function parseRoute(raw){
   if(tab === "pts"){
     return {tab: "ranking", code: "pts"};
   }
-  if(!TABS.includes(tab)) return {tab: "earnings", code: ""};
+  if(!TABS.includes(tab)) return {tab: "market", code: ""};
   return {tab, code: routeArg(tab, rest)};
 }
 
 function currentRoute(){
   if(location.hash && location.hash.length > 1) return parseRoute(location.hash);
   try { return parseRoute(localStorage.getItem(UI_ROUTE_KEY) || ""); }
-  catch(e){ return {tab: "earnings", code: ""}; }
+  catch(e){ return {tab: "market", code: ""}; }
 }
 
 function routeScreenKey(tab, code){
@@ -57,7 +57,7 @@ function routeScreenKey(tab, code){
 
 function writeRoute(tab, code, push){
   if(tab === "pts"){ tab = "ranking"; code = "pts"; }
-  if(!TABS.includes(tab)) tab = "earnings";
+  if(!TABS.includes(tab)) tab = "market";
   const useCode = routeArg(tab, code);
   if(push === undefined && location.hash.length > 1){
     const prev = parseRoute(location.hash);
@@ -92,6 +92,7 @@ function selectTab(tab){
     return;
   }
   writeRoute(tab, tab === "stock" ? stockRoutePath() : "");
+  if(tab === "market") loadMarket();
   if(tab === "screener" && !$("#sc-tbl").innerHTML) loadScreener();
   if(tab === "monthly") loadMonthlyList();
   if(tab === "supply"){
@@ -142,6 +143,11 @@ async function restoreRoute(opts){
   if(tab === "holders"){
     if(code) openHolder(code);
     else { writeRoute("holders"); loadHoldersHome(); }
+    return;
+  }
+  if(tab === "market"){
+    writeRoute("market");
+    loadMarket();
     return;
   }
   writeRoute("earnings");

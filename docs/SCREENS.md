@@ -10,6 +10,7 @@
 
 | タブ | 画面 | JS | 呼ぶ API |
 |---|---|---|---|
+| [市況](screen/gen/market.md) | 市況 | `market.js` | 1 |
 | [決算速報](screen/gen/earnings.md) | 決算速報 | `earnings.js` | 7 |
 | [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、設備、ニュース、ニュース詳細、株主、モデル、説明資料の中身 | `stock-deck.js`, `stock-facilities.js`, `stock-financials.js`, `stock-holders.js`, `stock-model.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 21 |
 | [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 1 |
@@ -30,55 +31,58 @@ config:
   layout: elk
 ---
 flowchart LR
+  subgraph market["市況"]
+    s0["市況<br>#market"]
+  end
   subgraph earnings["決算速報"]
-    s0["決算速報<br>#earnings"]
+    s1["決算速報<br>#earnings"]
   end
   subgraph stock["銘柄"]
-    s1["銘柄<br>#stock"]
-    s2["概要<br>#stock/:code/summary"]
-    s3["株価<br>#stock/:code/price"]
-    s4["業績詳細<br>#stock/:code/financials"]
-    s5["事業別<br>#stock/:code/segments"]
-    s6["設備<br>#stock/:code/facilities"]
-    s7["ニュース<br>#stock/:code/news"]
-    s8["ニュース詳細<br>#stock/:code/news/:newsId"]
-    s9["株主<br>#stock/:code/holders"]
-    s10["モデル<br>#stock/:code/model"]
-    s11["説明資料の中身<br>#stock/:code/decks/:deckKey"]
+    s2["銘柄<br>#stock"]
+    s3["概要<br>#stock/:code/summary"]
+    s4["株価<br>#stock/:code/price"]
+    s5["業績詳細<br>#stock/:code/financials"]
+    s6["事業別<br>#stock/:code/segments"]
+    s7["設備<br>#stock/:code/facilities"]
+    s8["ニュース<br>#stock/:code/news"]
+    s9["ニュース詳細<br>#stock/:code/news/:newsId"]
+    s10["株主<br>#stock/:code/holders"]
+    s11["モデル<br>#stock/:code/model"]
+    s12["説明資料の中身<br>#stock/:code/decks/:deckKey"]
   end
   subgraph screener["スクリーナー"]
-    s12["スクリーナー<br>#screener"]
+    s13["スクリーナー<br>#screener"]
   end
   subgraph monthly["月次"]
-    s13["月次<br>#monthly"]
-    s14["月次詳細<br>#monthly/:code"]
+    s14["月次<br>#monthly"]
+    s15["月次詳細<br>#monthly/:code"]
   end
   subgraph supply["サプライ"]
-    s15["サプライ<br>#supply/:id?"]
+    s16["サプライ<br>#supply/:id?"]
   end
   subgraph stats["統計"]
-    s16["統計<br>#stats"]
-    s17["統計の詳細<br>#stats/:id"]
+    s17["統計<br>#stats"]
+    s18["統計の詳細<br>#stats/:id"]
   end
   subgraph ranking["ランキング"]
-    s18["ランキング<br>#ranking"]
-    s19["PTS<br>#ranking/pts"]
+    s19["ランキング<br>#ranking"]
+    s20["PTS<br>#ranking/pts"]
   end
   subgraph holders["大量保有報告書"]
-    s20["大量保有報告書<br>#holders"]
-    s21["保有者<br>#holders/:edinet"]
+    s21["大量保有報告書<br>#holders"]
+    s22["保有者<br>#holders/:edinet"]
   end
-  s0 --> s3
-  s20 --> s21
-  s20 --> s3
-  s13 --> s14
-  s18 --> s3
-  s19 --> s3
-  s12 --> s3
-  s16 --> s17
-  s1 --> s11
-  s9 --> s21
-  s15 --> s3
+  s1 --> s4
+  s21 --> s22
+  s21 --> s4
+  s14 --> s15
+  s19 --> s4
+  s20 --> s4
+  s13 --> s4
+  s17 --> s18
+  s2 --> s12
+  s10 --> s22
+  s16 --> s4
 ```
 
 | 元 | 先 | 呼び出しのある JS |
@@ -99,6 +103,7 @@ flowchart LR
 
 | 画面 | id | タブ | ハッシュ |
 |---|---|---|---|
+| 市況 | `market` | 市況 | `#market` |
 | 決算速報 | `earnings` | 決算速報 | `#earnings` |
 | 銘柄 | `stock` | 銘柄 | `#stock` |
 | 概要 | `stock-summary` | 銘柄 | `#stock/:code`<br>`#stock/:code/summary` |

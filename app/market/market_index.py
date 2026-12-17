@@ -5,7 +5,7 @@ SCALES = {"TOPIX Core30": "Core30", "TOPIX Large70": "Large70", "TOPIX Mid400": 
           "TOPIX Small 1": "Small", "TOPIX Small 2": "Small"}
 
 _q = "'{}'".format
-_POPULATION = (f"product_category = '011' AND substr(code, 5, 1) = '0' "
+_POPULATION = ("product_category = '011' AND substr(code, 5, 1) = '0' "
                f"AND market IN ({', '.join(map(_q, MARKETS))})")
 _SCALE = "CASE s.scale_category " + " ".join(f"WHEN {_q(k)} THEN {_q(v)}" for k, v in SCALES.items()) + " END"
 

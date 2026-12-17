@@ -16,7 +16,8 @@
   </button>
   <span id="cur-tab"></span>
   <nav id="app-nav">
-    <button data-tab="earnings" class="active">決算速報</button>
+    <button data-tab="market" class="active">市況</button>
+    <button data-tab="earnings">決算速報</button>
     <button data-tab="screener">スクリーナー</button>
     <button data-tab="monthly">月次</button>
     <button data-tab="supply">サプライ</button>
@@ -35,7 +36,17 @@
 </header>
 <main>
 
-<section id="tab-earnings">
+<section id="tab-market">
+  <div class="mk-sec"><h3>業種別の指数</h3><div class="fin-tabs mk-range" id="mk-sector-range"></div></div>
+  <div class="mk-chart" id="mk-sector-chart"></div>
+  <div class="mk-btns" id="mk-sector-btns"></div>
+  <div class="mk-sec"><h3>規模別・市場区分別の指数</h3><div class="fin-tabs mk-range" id="mk-group-range"></div></div>
+  <div class="mk-chart mk-chart-sm" id="mk-group-chart"></div>
+  <div class="mk-btns" id="mk-group-btns"></div>
+  <p id="mk-msg" class="sub" hidden></p>
+</section>
+
+<section id="tab-earnings" style="display:none">
   <div class="egrid">
 
     <div class="panel a-list">
@@ -461,6 +472,7 @@
 <script src="/static/js/screens.js"></script>
 <script src="/static/js/tabs.js"></script>
 <script src="/static/js/chart-core.js"></script>
+<script src="/static/js/market.js"></script>
 <script src="/static/js/earnings.js"></script>
 <script src="/static/js/stock.js"></script>
 <script src="/static/js/stock-price.js"></script>
