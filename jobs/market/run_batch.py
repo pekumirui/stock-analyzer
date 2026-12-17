@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.db import SessionLocal, init_db
-from app.market import ingest, analytics
+from app.market import ingest, analytics, market_index
 from app.market.adjust import readjust
 from app.market.earnings_schedule import sync
 from app.market.price_gap import report_price_gap
@@ -52,7 +52,7 @@ def main():
             n_new = ingest.run_daily(db, day=args.date)
         if args.no_recompute:
             pass
-        elif n_new == 0 and analytics.indicators_current(db):
+        elif n_new == 0 and analytics.indicators_current(db) and market_index.current(db):
             print("新しい株価・決算が無いので再計算をスキップ")
         else:
             db.commit()
@@ -60,6 +60,8 @@ def main():
             analytics.compute_indicators(db)
             print("決算後パフォーマンスを計算中...")
             analytics.compute_earnings_events(db)
+            print("市況の指数と騰落数を計算中...")
+            print(market_index.rebuild(db))
         try:
             n_ed = sync(db, as_of)
         except Exception:
