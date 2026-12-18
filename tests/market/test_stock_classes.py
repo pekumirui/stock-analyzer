@@ -104,7 +104,7 @@ def test_ingest_master_records_the_listing_and_an_empty_response_changes_nothing
 
 
 def _history(seed: int) -> list[tuple[date, dict[str, tuple]]]:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec B311
     classes = [PRIME, STANDARD, ("銀行業", "東証一部", "TOPIX Mid400", "011"), ("銀行業", "マザーズ", "-", "011")]
     out = []
     for i in range(40):
