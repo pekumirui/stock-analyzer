@@ -51,10 +51,8 @@ function modelSeriesShortLabel(modelKey, authorAi){
   const slash = base.indexOf("/");
   const name = (slash >= 0 ? base.slice(slash + 1) : base).trim();
   const lower = name.toLowerCase();
-  const claude = /(?:^|[^a-z])(opus|sonnet|haiku)(?:[^a-z]|$)/.exec(lower);
-  if(claude) return claude[1];
-  if(/(?:^|[^a-z])neon(?:[^a-z]|$)/.test(lower)) return "neon";
-  if(/(?:^|[^a-z])grok(?:[^a-z]|$)/.test(lower)) return "grok";
+  const named = /(?:^|[^a-z])(opus|sonnet|haiku|fable|neon|carbon|astra|grok)(?:[^a-z]|$)/.exec(lower);
+  if(named) return named[1];
   const gpt = /(?:^|[^a-z0-9])(gpt-[0-9]+(?:\.[0-9]+)?[a-z]?)(?:[^a-z0-9]|$)/.exec(lower);
   if(gpt) return gpt[1];
   const gem = /^gemini[-_\s]+(\d[\w.-]*)$/.exec(lower);
