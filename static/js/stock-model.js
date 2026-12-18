@@ -1407,6 +1407,7 @@ function modelMount(res){
   const st = stockModel;
   const host = $("#st-sub-model");
   if(host) host.dataset.mounted = `${res.code}|${res.model_key || "default"}|${res.revision}`;
+  modelReportMount(res);
   const doc = res.doc;
   if(st.scenario && !(doc.scenarios || []).some(s => s.id === st.scenario)) st.scenario = "";
   st.editing = null;

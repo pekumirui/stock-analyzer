@@ -99,6 +99,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 保存の規則は [財務モデルの保存の規則](../jobs/model.md)「銘柄分析レポート」。書き込みは `POST` だけで、loopback だけ（上の「公開範囲」）。`PUT`・`PATCH`・`DELETE` の経路は無い。
 - `POST` の本文は `model_key`・`model_revision`・`doc`・`author_ai`（と番号の `author_version`、任意の `dry_run`）。作成 AI の約束は財務モデルの `PUT` と同じ。本文の形の誤りと知らないキーは `400 INVALID_PARAM`、付ける版が無ければ `404 NOT_FOUND`、文書の誤りは `422 REPORT_INVALID` で `error.issues` に全部入れる。
 - 一覧は、レポートの無い銘柄でも `404` にせず空の `reports` を返す。画面がモデルの版ごとに引くため。
+- 本文は節の見出し `section_titles`（`app/fin_model/report.py` の `SECTION_TITLES`、節の順）も返す。画面が見出しを JS に写さないため。
 - 本文の `id` は全銘柄で通しの番号。パスの銘柄と違うレポートの `id` は、無い `id` と同じ `404 NOT_FOUND`。
 
 ## 統計（`/api/stats`）

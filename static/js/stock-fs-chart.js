@@ -19,6 +19,7 @@ const FSC_SERIES = {
   financing_cf: {name: "財務CF", color: "#6f58a6"},
   cash_end: {name: "現金・現金同等物", color: "#5b7fc4"},
   free_cf: {name: "フリーCF", legend: "フリーCF（営業CF＋投資CF）", color: "#e53935"},
+  op_margin: {name: "営業利益率", legend: "営業利益率（右軸）", color: "#e0a23b"},
 };
 const FSC_PLAIN = {yen: "円", num: ""};
 const FSC_PL_LINES = ["gross_profit", "operating_income", "ordinary_income", "net_income"];
@@ -175,8 +176,14 @@ function fsChartSvg(m, width, off = new Set()){
   const [la, ra] = fsChartAxes(hasRight ? [fscExtent(left), fscExtent(right)] : [fscExtent(left)]);
   const yOf = (ax, v) => T + plotH * (ax.max - v) / (ax.max - ax.min);
   const xOf = i => L + slot * (i + 0.5);
+  const ff = m.forecastFrom ?? n;
   let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">`;
-  if(m.shadeFrom != null) svg += `<rect class="fsc-shade" x="${(L + slot * m.shadeFrom).toFixed(1)}" y="${T}" width="${(slot * (n - m.shadeFrom)).toFixed(1)}" height="${plotH}" fill="#5b7fc4" fill-opacity=".06"/>`;
+  if(ff < n){
+    const x = (L + slot * ff).toFixed(1);
+    svg += `<rect class="fsc-shade" x="${x}" y="${T}" width="${(slot * (n - ff)).toFixed(1)}" height="${plotH}" fill="#5b7fc4" fill-opacity=".06"/>`;
+    svg += `<line class="fsc-divider" x1="${x}" x2="${x}" y1="${T}" y2="${T + plotH}" stroke="#8a949e" stroke-dasharray="4 3"/>`;
+    svg += `<text x="${(Number(x) + 4).toFixed(1)}" y="${T + 10}" font-size="10" fill="#66707a">予想</text>`;
+  }
   for(let t = 0; t <= la.n; t++){
     const v = la.min + la.step * t, y = yOf(la, v).toFixed(1);
     svg += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="${v === 0 ? "#9aa4ae" : "#e8ecf0"}"/>`;
@@ -204,19 +211,25 @@ function fsChartSvg(m, width, off = new Set()){
         const from = v > 0 ? pos : neg, to = from + v;
         if(v > 0) pos = to; else neg = to;
         const y1 = yOf(la, Math.max(from, to)), y2 = yOf(la, Math.min(from, to));
-        svg += `<rect x="${(x + 0.5).toFixed(1)}" y="${y1.toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${Math.max(0.5, y2 - y1).toFixed(1)}" fill="${s.color}"/>`;
+        const fc = i >= ff ? ` class="fsc-fc" fill-opacity=".4" stroke="${s.color}" stroke-dasharray="3 2"` : "";
+        svg += `<rect x="${(x + 0.5).toFixed(1)}" y="${y1.toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${Math.max(0.5, y2 - y1).toFixed(1)}" fill="${s.color}"${fc}/>`;
       }
     });
   });
   for(const s of m.series.filter(z => z.kind === "line" && on(z))){
     const ax = s.axis === "right" ? ra : la;
-    let d = "", pen = false;
-    s.values.forEach((v, i) => {
-      if(v == null){ pen = false; return; }
-      d += `${pen ? "L" : "M"}${xOf(i).toFixed(1)},${yOf(ax, v).toFixed(1)}`;
-      pen = true;
-    });
-    svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    const pathOf = (from, to) => {
+      let d = "", pen = false;
+      for(let i = from; i < to; i++){
+        const v = s.values[i];
+        if(v == null){ pen = false; continue; }
+        d += `${pen ? "L" : "M"}${xOf(i).toFixed(1)},${yOf(ax, v).toFixed(1)}`;
+        pen = true;
+      }
+      return d;
+    };
+    svg += `<path d="${pathOf(0, ff)}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    if(ff < n) svg += `<path class="fsc-fc" d="${pathOf(Math.max(0, ff - 1), n)}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-dasharray="5 3"/>`;
     s.values.forEach((v, i) => {
       if(v != null) svg += `<circle cx="${xOf(i).toFixed(1)}" cy="${yOf(ax, v).toFixed(1)}" r="2.6" fill="${s.color}"/>`;
     });
@@ -232,7 +245,7 @@ function fsChartTip(m, i, off = new Set()){
   const p = m.periods[i];
   const rows = m.series.filter(s => !off.has(s.key) && fscHas(s.values)).map(s =>
     `<span><i style="background:${s.color}"></i>${fscEsc(s.name)}</span><span class="num">${fscEsc(fsChartFmt(s.values[i], s.unit))}</span>`).join("");
-  return `<b>${fscEsc(p.label)} ${fscEsc(p.sub)}</b><div class="fsc-tip-rows">${rows}</div>`;
+  return `<b>${fscEsc(p.label)} ${fscEsc(p.sub)}${p.forecast ? " 予想" : ""}</b><div class="fsc-tip-rows">${rows}</div>`;
 }
 
 function fscCtl(groups){

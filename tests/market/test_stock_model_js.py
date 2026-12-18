@@ -254,7 +254,7 @@ global.document = {
   querySelectorAll(){ return []; },
 };
 global.window = {};
-for(const f of ["api.js", "stock-model-eval.js", "stock-model.js"]){
+for(const f of ["api.js", "stock-fs-chart.js", "stock-model-eval.js", "stock-model.js", "stock-model-report.js"]){
   vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), "utf8"), {filename: f});
 }
 

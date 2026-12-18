@@ -138,3 +138,41 @@ def test_tip_and_format():
     assert "25.09 2Q" in r["tip"] and "150 百万円" in r["tip"]
     assert r["fmt"] == ["1,235 百万円", "12.3%", "–"]
 
+
+
+_FORECAST_NODE = r"""
+const c = require(process.argv[1]);
+const d = JSON.parse(process.argv[2]);
+const bar = (key, color, values) => ({key, name: key, color, values, kind: "bar", axis: "left", unit: "money"});
+const m = {
+  periods: [["25.06", false], ["25.09", false], ["25.12", true], ["26.03", true]].map(([label, forecast]) => ({label, sub: "", forecast})),
+  series: [bar("net_sales", "#111", [100e6, 120e6, 130e6, 150e6]), bar("operating_income", "#222", [10e6, -6e6, 13e6, 18e6]),
+           {key: "op_margin", name: "営業利益率", color: "#333", values: [10, -5, 10, 12], kind: "line", axis: "right", unit: "pct"}],
+  stacks: [["net_sales"], ["operating_income"]],
+  forecastFrom: 2,
+};
+const pl = c.fsChartModel({...d.PL, statement: "PL"}, {quarter: true});
+const rects = s => [...s.matchAll(/<rect [^>]*fill="#(111|222)"[^>]*>/g)].map(x => x[0]);
+const svg = c.fsChartSvg(m, 600), plSvg = c.fsChartSvg(pl, 600);
+console.log(JSON.stringify({
+  bars: rects(svg).map(r => r.includes("fsc-fc")),
+  dividers: (svg.match(/fsc-divider/g) || []).length,
+  dashedLine: (svg.match(/<path class="fsc-fc"/g) || []).length,
+  solidLine: (svg.match(/<path d="M[^"]+"/g) || []).length,
+  tips: [c.fsChartTip(m, 1), c.fsChartTip(m, 2)],
+  plForecastMarks: /fsc-fc|fsc-divider|fsc-shade/.test(plSvg),
+}));
+"""
+
+
+def test_forecast_periods_draw_light_dashed_bars_and_line_after_a_divider_and_actual_charts_do_not():
+    out = subprocess.run(
+        ["node", "-e", _FORECAST_NODE, str(ROOT / "static/js/stock-fs-chart.js"), json.dumps(DATA)],
+        check=True, capture_output=True, text=True,
+    )
+    r = json.loads(out.stdout)
+    assert r["bars"] == [False, False, False, False, True, True, True, True]
+    assert (r["dividers"], r["dashedLine"], r["solidLine"]) == (1, 1, 1)
+    assert "予想" not in r["tips"][0] and "<b>25.12  予想</b>" in r["tips"][1]
+    assert "-6 百万円" in r["tips"][0] and "-5.0%" in r["tips"][0]
+    assert r["plForecastMarks"] is False
