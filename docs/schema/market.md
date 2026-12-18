@@ -120,6 +120,10 @@ erDiagram
     String code FK
     Date disclosed_date 
   }
+  stock_class_intervals {
+    String code PK, FK
+    Date valid_from PK
+  }
   stocks {
     String code PK
     String edinet_code FK
@@ -162,6 +166,7 @@ erDiagram
   stocks ||..o{ earnings_date_pubs : code
   stocks ||..o{ homepages : code
   stocks ||..o{ pts_snapshots : code
+  stocks ||..o{ stock_class_intervals : code
   stocks ||..o{ tanshin_covers : code
 ```
 
@@ -670,6 +675,24 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `ix_statements_code` | code |  |
 | `ix_statements_disclosed_date` | disclosed_date |  |
 | `ix_statements_earnings_cover` | code, disclosed_date, disclosure_no, disclosed_time, type_of_period, type_of_document, period_start, period_end, fiscal_year_start, fiscal_year_end, net_sales, operating_profit, ordinary_profit, profit, eps, f2_net_sales, f2_operating_profit, f2_ordinary_profit, f2_profit, f2_eps, fy_net_sales, fy_operating_profit, fy_ordinary_profit, fy_profit, fy_eps, is_revision |  |
+
+### stock_class_intervals
+
+J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分が続いた区間 [valid_from, valid_to)。廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#stock_class_intervals)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
+| `valid_from` | DATE |  | PK |  |  | 一覧の Date。表に最初に入れた一覧に載っていた区間は 0001-01-01（それより前もこの区分で数える） |
+| `valid_to` | DATE |  |  |  |  | 区分が変わった日か一覧から消えた日。開いている区間は 9999-12-31 |
+| `sector33` | VARCHAR | 可 |  |  |  |  |
+| `market` | VARCHAR | 可 |  |  |  | J-Quants の MktNm のまま（再編前の東証一部・マザーズなども） |
+| `scale_category` | VARCHAR | 可 |  |  |  |  |
+| `product_category` | VARCHAR | 可 |  |  |  |  |
 
 ### stocks
 

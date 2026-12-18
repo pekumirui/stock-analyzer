@@ -29,7 +29,7 @@ EDINET API v2（`EDINET_API_KEY`）と金融庁の EDINET コードリスト（�
 3. どちらも無ければ書類の `sec_code`。上場廃止の会社、名証・札証だけに上場の会社がここで付く。`00000` は上場前の仮の値なので使わない。
 4. 1 つのコードを 2 つ以上の EDINET コードが使ったら（コードの再使用）、そのコードの書類はすべて `NULL` にし、`WARNING edinet code-reused` を出す（Slack に届く）。どちらの会社の書類かを規則で決めない。すでに `xbrl_filings` に入った分は残るので、出たら人が見て持ち方を決めてから直す。
 
-会社の同一性は EDINET コード、時期は書類の日付で分かるので、`stocks` と二重のマスタや期間の表は作らない。`stocks` に廃止銘柄の行を足す案（案A）は取らなかった。`stocks` の主キーが `code` なので再使用を持てない、`stocks` を一覧に使う画面・ジョブをすべて直す必要がある、`daily_prices`・`statements` はすでに `stocks` に無いコードを持っており、XBRL もそれに揃う、の 3 つが理由。
+会社の同一性は EDINET コード、時期は書類の日付で分かるので、`stocks` と二重のマスタや期間の表は作らない（市況の指数が使う区分の区間 `stock_class_intervals` は書類の銘柄付けに使わない。[株価・決算](market.md)）。`stocks` に廃止銘柄の行を足す案（案A）は取らなかった。`stocks` の主キーが `code` なので再使用を持てない、`stocks` を一覧に使う画面・ジョブをすべて直す必要がある、`daily_prices`・`statements` はすでに `stocks` に無いコードを持っており、XBRL もそれに揃う、の 3 つが理由。
 
 `xbrl_filings.code`（`source='edinet'`）も同じコードになる。TDnet の短信は今までどおり `stocks` にあるコードだけ読む（`app/xbrl/jobs.py` の `_plan_row`）。銘柄ごとの API（`/api/stock/{code}/…` など）は、`stocks` に無いコードには XBRL があっても何も無いコードと同じ応答を返す（`tests/edinet/test_edinet_xbrl.py`）。銘柄をまたいで読むのは MCP（`xbrl_diff_summary`・`corpus_search`・`db_query`）、本文コーパス（`jobs/corpus/edinet.py`）と検証の道具で、廃止銘柄も対象にする。
 

@@ -35,30 +35,31 @@ flowchart LR
   n20[("market_index_daily")]:::tbl
   n21[("pts_snapshots")]:::tbl
   n22[("statements")]:::tbl
-  n23[("stocks")]:::tbl
-  n24[("tanshin_covers")]:::tbl
-  n25[("tdnet_pdf_documents")]:::ext
-  n26[("topix")]:::tbl
-  n27[("xbrl_documents")]:::ext
-  n28[("xbrl_elements")]:::ext
-  n29[("xbrl_facts")]:::ext
-  n30[("xbrl_filings")]:::ext
+  n23[("stock_class_intervals")]:::tbl
+  n24[("stocks")]:::tbl
+  n25[("tanshin_covers")]:::tbl
+  n26[("tdnet_pdf_documents")]:::ext
+  n27[("topix")]:::tbl
+  n28[("xbrl_documents")]:::ext
+  n29[("xbrl_elements")]:::ext
+  n30[("xbrl_facts")]:::ext
+  n31[("xbrl_filings")]:::ext
   n0 -.- n10
   n1 --> n10
   n2 -.- n22
   n3 --> n11
   n3 --> n12
   n3 -.- n16
-  n3 -.- n24
+  n3 -.- n25
   n4 --> n10
   n4 -.- n16
-  n4 -.- n24
+  n4 -.- n25
   n5 --> n17
   n5 -.- n22
-  n5 -.- n25
-  n5 -.- n28
+  n5 -.- n26
   n5 -.- n29
   n5 -.- n30
+  n5 -.- n31
   n6 --> n21
   n7 --> n13
   n7 --> n14
@@ -69,11 +70,12 @@ flowchart LR
   n7 --> n20
   n7 --> n22
   n7 --> n23
-  n7 --> n26
-  n8 --> n24
-  n8 -.- n25
-  n8 -.- n27
-  n8 -.- n30
+  n7 --> n24
+  n7 --> n27
+  n8 --> n25
+  n8 -.- n26
+  n8 -.- n28
+  n8 -.- n31
   n9 --> n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -90,7 +92,7 @@ flowchart LR
 | `jobs/market/homepage_briefing.py` | `briefing_documents` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepages.py` | `homepages` | `statements`, `tdnet_pdf_documents`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/market/pts_snapshot.py` | `pts_snapshots` |  |
-| `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `market_breadth_daily`, `market_index_daily`, `statements`, `stocks`, `topix` |  |
+| `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `market_breadth_daily`, `market_index_daily`, `statements`, `stock_class_intervals`, `stocks`, `topix` |  |
 | `jobs/market/tanshin_covers.py` | `tanshin_covers` | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/market/tdnet_briefing_r2.py` | `briefing_documents` |  |
 
@@ -378,6 +380,11 @@ flowchart LR
 
 - 書き込み: `jobs/market/run_batch.py`, `jobs/xbrl/xbrl_statements.py（XBRL・決算書類）`
 - 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/market/check_demo.py`, `jobs/market/homepages.py`, `jobs/monthly/ir_monthly_html_ingest.py（月次）`, `jobs/monthly/ir_monthly_json_ingest.py（月次）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_pdf_ingest.py（月次）`, `jobs/paper_trade/settle.py（共通・運用）`, `jobs/xbrl/pdf_segments.py（XBRL・決算書類）`, `jobs/xbrl/tdnet_pdf_ingest.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_normalize.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_parse.py（XBRL・決算書類）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/calendar`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/stock/{code}/customers（XBRL・決算書類）`, `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `GET /api/stock/{code}/regions（XBRL・決算書類）`, `GET /api/stock/{code}/segments（XBRL・決算書類）`, `PATCH /api/stock/{code}/model`, `POST /api/v1/tables/{code}/ingest（月次）`, `PUT /api/stock/{code}/model`
+
+### stock_class_intervals
+
+- 書き込み: `jobs/market/run_batch.py`
+- 読み取りだけ: （観測なし）
 
 ### stocks
 

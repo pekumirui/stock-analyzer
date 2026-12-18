@@ -6,7 +6,8 @@ import pytest
 
 from app.db import SessionLocal, upsert
 from app.market.market_index import rebuild
-from app.models import DailyPrice, Indicator, MarketBreadthDaily, MarketIndexDaily, Stock, Topix
+from app.market.stock_classes import record
+from app.models import DailyPrice, Indicator, MarketBreadthDaily, MarketIndexDaily, StockClassInterval, Topix
 
 D0, D1, D2 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)
 
@@ -31,14 +32,19 @@ PRICES = {
 }
 
 
+def _listing(stocks) -> list[dict]:
+    return [{"code": c, "sector33": sec, "market": m, "scale_category": sc, "product_category": pc}
+            for c, sec, m, sc, pc in stocks]
+
+
 @pytest.fixture
 def db():
     s = SessionLocal()
     s.query(MarketIndexDaily).delete()
     s.query(MarketBreadthDaily).delete()
+    s.query(StockClassInterval).delete()
     s.commit()
-    upsert(s, Stock, [{"code": c, "name": c, "sector33": sec, "market": m, "scale_category": sc,
-                       "product_category": pc} for c, sec, m, sc, pc in STOCKS])
+    record(s, D2, _listing(STOCKS))
     upsert(s, DailyPrice, [{"code": c, "date": d, "close": px, "adj_close": px, "volume": 1000,
                             "turnover": px * 1000, "market_cap": cap}
                            for c, rows in PRICES.items() for d, px, cap in rows])
@@ -113,3 +119,36 @@ def test_indices_api_lines_up_series_and_topix(db, c) -> None:
     assert body["series"]["market"]["グロース"] == [None, 250_000]
     assert body["series"]["scale"]["Core30"] == [100_000, -100_000]
     assert set(body["series"]) == {"sector33", "scale", "market"}
+
+
+def test_each_day_counts_in_that_days_class(db) -> None:
+    moved = [("11110", "銀行業", "スタンダード", "TOPIX Small 1", "011") if r[0] == "11110" else r for r in STOCKS]
+    record(db, D2, _listing(moved))
+    rebuild(db)
+    assert _ret(db, D1, "scale", "Core30") == (0.10, 1)
+    assert _ret(db, D1, "sector33", "銀行業") == (0.0, 1)
+    assert _ret(db, D2, "scale", "Core30") is None
+    assert _ret(db, D2, "sector33", "銀行業") == ((500 * 0.05 + 1100 * (99 / 110 - 1)) / 1600, 2)
+    assert _ret(db, D2, "market", "プライム") is None
+    assert _ret(db, D2, "scale", "Small") == ((1100 * (99 / 110 - 1) + 400 * 0.25) / 1500, 2)
+
+
+def test_delisted_stock_is_counted_until_it_leaves_the_listing(db) -> None:
+    record(db, D2, _listing([r for r in STOCKS if r[0] != "33330"]))
+    rebuild(db)
+    assert _ret(db, D1, "market", "スタンダード") == (0.0, 1)
+    assert _ret(db, D2, "market", "スタンダード") is None
+
+
+@pytest.mark.parametrize("old, new", [
+    ("東証一部", "プライム"), ("東証二部", "スタンダード"), ("JASDAQ スタンダード", "スタンダード"),
+    ("マザーズ", "グロース"), ("JASDAQ グロース", "グロース"),
+])
+def test_markets_before_the_2022_reorganisation_count_as_their_successor(db, old, new) -> None:
+    db.query(StockClassInterval).delete()
+    record(db, D0, _listing([("33330", "銀行業", old, "-", "011")]))
+    record(db, D2, _listing([("33330", "銀行業", new, "-", "011")]))
+    rebuild(db)
+    assert _ret(db, D1, "market", new) == (0.0, 1)
+    assert _ret(db, D2, "market", new) == (0.05, 1)
+    assert {k for (k,) in db.query(MarketIndexDaily.key).filter_by(kind="market")} == {new}

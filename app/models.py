@@ -82,6 +82,22 @@ class Stock(Base):
     )
 
 
+class StockClassInterval(Base):
+    __tablename__ = "stock_class_intervals"
+    __table_args__ = ({"sqlite_with_rowid": False,
+                       "comment": "J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分が続いた区間 [valid_from, valid_to)。"
+                                  "廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）"},)
+    code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
+    valid_from = Column(Date, primary_key=True,
+                        comment="一覧の Date。表に最初に入れた一覧に載っていた区間は 0001-01-01（それより前もこの区分で数える）")
+    valid_to = Column(Date, nullable=False,
+                      comment="区分が変わった日か一覧から消えた日。開いている区間は 9999-12-31")
+    sector33 = Column(String)
+    market = Column(String, comment="J-Quants の MktNm のまま（再編前の東証一部・マザーズなども）")
+    scale_category = Column(String)
+    product_category = Column(String)
+
+
 class Homepage(Base):
     __tablename__ = "homepages"
     __table_args__ = ({"comment": "上場会社のホームページ URL"},)

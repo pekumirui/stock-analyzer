@@ -6,6 +6,7 @@ import pytest
 
 from app.db import SessionLocal, upsert
 from app.market.market_index import rebuild
+from app.market.stock_classes import record
 from app.models import DailyPrice, Stock
 
 D0, D1, D2 = date(2099, 1, 5), date(2099, 1, 6), date(2099, 1, 7)
@@ -35,8 +36,10 @@ PRICES = [
 def body(c):
     s = SessionLocal()
     try:
-        upsert(s, Stock, [{"code": code, "name": name, "sector33": sec, "market": m, "scale_category": "-",
-                           "product_category": pc} for code, name, sec, m, pc in STOCKS])
+        rows = [{"code": code, "name": name, "sector33": sec, "market": m, "scale_category": "-",
+                 "product_category": pc} for code, name, sec, m, pc in STOCKS]
+        upsert(s, Stock, rows)
+        record(s, D2, rows)
         upsert(s, DailyPrice, [{"code": code, "date": d, "close": px, "adj_close": px, "volume": 1,
                                 "turnover": to, "market_cap": cap} for code, d, px, to, cap in PRICES])
         rebuild(s)

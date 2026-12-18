@@ -68,7 +68,7 @@ def _client(n: int, calls: list[str], *, boom: BaseException | None = None):
             calls.append("master")
             if boom is not None:
                 raise boom
-            return [{"Code": "72030", "CoName": "トヨタ", "ProdCat": "011"}]
+            return [{"Date": "2026-09-01", "Code": "72030", "CoName": "トヨタ", "ProdCat": "011"}]
 
         def bars_daily(self, date=None, **kwargs):
             calls.append(f"bars:{date}")

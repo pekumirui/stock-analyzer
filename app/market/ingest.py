@@ -6,6 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from . import stock_classes
 from .adjust import readjust
 from .jquants import JQuantsClient
 from .period_fixes import (
@@ -51,16 +52,22 @@ def _f(v):
         return None
 
 
-def ingest_master(db: Session, jq: JQuantsClient, day: str | None = None):
-    rows = [
+def master_rows(raw: list[dict]) -> list[dict]:
+    return [
         {"code": r["Code"], "name": r.get("CoName"),
          "sector17": r.get("S17Nm"), "sector33": r.get("S33Nm"),
          "market": r.get("MktNm"), "scale_category": r.get("ScaleCat"),
          "margin_type": r.get("MrgnNm"),
          "product_category": str(r.get("ProdCat") or "").strip() or None}
-        for r in jq.equities_master(date=day)
+        for r in raw
     ]
+
+
+def ingest_master(db: Session, jq: JQuantsClient, day: str | None = None):
+    raw = jq.equities_master(date=day)
+    rows = master_rows(raw)
     upsert(db, Stock, rows)
+    stock_classes.record(db, stock_classes.listing_day(raw), rows)
     return len(rows)
 
 
