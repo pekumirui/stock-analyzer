@@ -59,6 +59,16 @@ class ReportSaved(Shape):
     author_ai: str
 
 
+class ReportDeleted(Shape):
+    id: int
+    code: str
+    model_key: str
+    model_revision: int
+    author_ai: str
+    saved_at: datetime
+    deleted: bool
+
+
 def _model_revision(raw: object) -> int:
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
         raise ApiError(400, "INVALID_PARAM", "model_revision はレポートを付ける財務モデルの版（1 以上の整数）です。")
@@ -95,12 +105,16 @@ def list_reports(code: str, model_key: str | None = Query(None), model_revision:
     ]}
 
 
-@router.get("/stock/{code}/reports/{report_id}", response_model=ReportGet, response_model_exclude_unset=True)
-def get_report(code: str, report_id: int, db: Session = Depends(get_session)):
-    code5 = _parse_code(code)
+def _require_report(db: Session, code5: str, report_id: int) -> FinModelReport:
     row = db.get(FinModelReport, report_id)
     if row is None or row.code != code5:
         raise ApiError(404, "NOT_FOUND", f"レポート {report_id} はこの銘柄にありません。")
+    return row
+
+
+@router.get("/stock/{code}/reports/{report_id}", response_model=ReportGet, response_model_exclude_unset=True)
+def get_report(code: str, report_id: int, db: Session = Depends(get_session)):
+    row = _require_report(db, _parse_code(code), report_id)
     return {"id": row.id, "code": row.code, "model_key": row.model_key, "model_revision": row.model_revision,
             "author_ai": row.author_ai, "saved_at": row.saved_at, "doc": json.loads(row.doc_json),
             "section_titles": SECTION_TITLES}
@@ -148,3 +162,19 @@ def post_report(code: str, payload: dict | None = Body(None), db: Session = Depe
 
     report_id, saved_at, unchanged = run_sqlite_write(db, write)
     return {**out, "saved": not unchanged, "unchanged": unchanged, "id": report_id, "saved_at": saved_at}
+
+
+@router.delete("/stock/{code}/reports/{report_id}", response_model=ReportDeleted, response_model_exclude_unset=True)
+def delete_report(code: str, report_id: int, db: Session = Depends(get_session),
+                  _: None = Depends(forbid_proxied_write)):
+    code5 = _parse_code(code)
+
+    def write() -> dict[str, Any]:
+        row = _require_report(db, code5, report_id)
+        out = {"id": row.id, "code": row.code, "model_key": row.model_key, "model_revision": row.model_revision,
+               "author_ai": row.author_ai, "saved_at": row.saved_at, "deleted": True}
+        db.delete(row)
+        db.flush()
+        return out
+
+    return run_sqlite_write(db, write)

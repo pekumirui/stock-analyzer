@@ -16,7 +16,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 - code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。
 - as_of（YYYY-MM-DD か YYYY-MM-DDTHH:MM、時差が無ければ JST、日付だけは 0:00）を受けるツールは、その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。
 - monthly_ingest の as_of は暦年の割当で、締切ではない。
-- 本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put だけで、ほかは読み取り専用。
+- 本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete だけで、ほかは読み取り専用。
 
 | 分類 | 入口 | ツール |
 |---|---|---|
@@ -26,7 +26,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選び、Gemini 以外は author_version で番号を指定する。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put` |
+| 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選び、Gemini 以外は author_version で番号を指定する。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_delete` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -90,6 +90,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `report_list` | `mcp/log_mcp.py` | `tool_report_list` | `code` |  |
 | `report_get` | `mcp/log_mcp.py` | `tool_report_get` | `code`, `id` |  |
 | `report_put` | `mcp/log_mcp.py` | `tool_report_put` | `code`, `model_key`, `model_revision`, `doc`, `author_ai` |  |
+| `report_delete` | `mcp/log_mcp.py` | `tool_report_delete` | `code`, `id` |  |
 | `get_account_summary` | `mcp/paper_mcp.py` | `tool_get_account_summary` |  |  |
 | `get_positions` | `mcp/paper_mcp.py` | `tool_get_positions` |  |  |
 | `place_order` | `mcp/paper_mcp.py` | `tool_place_order` | `code`, `side`, `qty`, `order_type`, `reason` |  |
@@ -835,6 +836,17 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
 | `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate without saving |
+
+## report_delete
+
+`mcp/log_mcp.py` `tool_report_delete`
+
+銘柄分析レポート 1 本を消す。DELETE /api/stock/{code}/reports/{id}。本番の行を消す。元に戻せない。消す前に report_get で中身と id を確かめる。その銘柄に無い id は 404 で何も消さない。付いた財務モデルの版は消さない。返すのは消した行の id、code、model_key、model_revision、author_ai、saved_at と deleted=true。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `id` | はい | integer | 消すレポートの id（report_list・report_get の id） |
 
 ## get_account_summary
 

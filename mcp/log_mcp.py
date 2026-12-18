@@ -2571,6 +2571,10 @@ def tool_report_put(args: dict[str, Any]) -> str:
     return call_app_api("POST", model_tools.reports_path(parse_code(args.get("code"))), model_tools.report_body(args))
 
 
+def tool_report_delete(args: dict[str, Any]) -> str:
+    return call_app_api("DELETE", model_tools.reports_path(parse_code(args.get("code")), args.get("id")))
+
+
 def tool_xbrl_compare(args: dict[str, Any]) -> str:
     code = parse_code(args.get("code"))
     period_end = parse_iso_date(args["period_end"], "period_end") if args.get("period_end") else None
@@ -4082,6 +4086,22 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_report_put,
     ),
+    "report_delete": (
+        (
+            "銘柄分析レポート 1 本を消す。DELETE /api/stock/{code}/reports/{id}。本番の行を消す。元に戻せない。"
+            "消す前に report_get で中身と id を確かめる。その銘柄に無い id は 404 で何も消さない。"
+            "付いた財務モデルの版は消さない。返すのは消した行の id、code、model_key、model_revision、author_ai、saved_at と deleted=true。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "id": {"type": "integer", "minimum": 1, "description": "消すレポートの id（report_list・report_get の id）"},
+            },
+            "required": ["code", "id"],
+        },
+        tool_report_delete,
+    ),
 }
 
 
@@ -4093,7 +4113,7 @@ GUIDE_RULES: tuple[str, ...] = (
         "その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。"
     ),
     "monthly_ingest の as_of は暦年の割当で、締切ではない。",
-    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put だけで、ほかは読み取り専用。",
+    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete だけで、ほかは読み取り専用。",
 )
 TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
@@ -4147,10 +4167,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
             "直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選び、Gemini 以外は author_version で番号を指定する。"
             "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
-            "銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。"
+            "銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
         ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
-         "report_list", "report_get", "report_put"),
+         "report_list", "report_get", "report_put", "report_delete"),
     ),
     (
         "DB とファイル",
@@ -4197,6 +4217,7 @@ WRITE_TOOLS: dict[str, dict[str, bool]] = {
     "model_put": {"destructiveHint": False, "idempotentHint": True},
     "model_patch": {"destructiveHint": False, "idempotentHint": False},
     "report_put": {"destructiveHint": False, "idempotentHint": True},
+    "report_delete": {"destructiveHint": True, "idempotentHint": True},
 }
 
 ANALYST_TOOLS: frozenset[str] = frozenset({

@@ -135,6 +135,7 @@ flowchart LR
 
 | API | 呼ぶジョブ |
 |---|---|
+| `DELETE /api/stock/{code}/reports/{report_id}` |  |
 | `DELETE /api/v1/tables/{code}/{year}/elements` |  |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  |
 | `GET /api/stock/pdf/{disclosure_no}` |  |

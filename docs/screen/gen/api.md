@@ -499,6 +499,20 @@
 | `saved_at` | string | ○ |  |
 | `author_ai` | string |  |  |
 
+### DELETE /api/stock/{code}/reports/{report_id}
+
+応答: [ReportDeleted](#reportdeleted)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `code` | string |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `author_ai` | string |  |  |
+| `saved_at` | string |  |  |
+| `deleted` | boolean |  |  |
+
 ### GET /api/stock/{code}/reports/{report_id}
 
 応答: [ReportGet](#reportget)
@@ -1882,6 +1896,18 @@
 | `confidence` | `exact` / `estimated` / `unknown` |  |  |
 | `year` | integer |  |  |
 | `month` | integer |  |  |
+
+### ReportDeleted
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `code` | string |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `author_ai` | string |  |  |
+| `saved_at` | string |  |  |
+| `deleted` | boolean |  |  |
 
 ### ReportGet
 

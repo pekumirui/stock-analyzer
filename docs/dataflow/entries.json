@@ -719,6 +719,15 @@
    "calls": []
   },
   {
+   "name": "DELETE /api/stock/{code}/reports/{report_id}",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fin_model_reports": "W"
+   },
+   "calls": []
+  },
+  {
    "name": "DELETE /api/v1/tables/{code}/{year}/elements",
    "kind": "api",
    "domain": "monthly",

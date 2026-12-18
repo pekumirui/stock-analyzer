@@ -11,7 +11,7 @@ GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
 TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
-              "report_list", "report_get", "report_put")
+              "report_list", "report_get", "report_put", "report_delete")
 REPORT_FIELDS = ("id", "model_key", "model_revision", "author_ai", "saved_at", "stance", "stance_reason")
 SNAPSHOT_QUARTERS = 12
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}

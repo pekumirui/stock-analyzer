@@ -70,7 +70,7 @@ def test_tools_list_marks_only_monthly_model_and_report_writers_as_not_read_only
     client = TestClient(m.create_app("test-token-for-ci-only"))
     tools = _rpc(client, "tools/list").json()["result"]["tools"]
     not_read_only = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
-    assert len(writers) == 10
+    assert len(writers) == 11
     assert not_read_only == writers
     assert all(t["annotations"]["openWorldHint"] is False for t in tools)
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
@@ -438,6 +438,7 @@ def test_http_auth_and_tools() -> None:
         "report_list",
         "report_get",
         "report_put",
+        "report_delete",
         "company_excel",
     }
     if names != expect:
@@ -3273,3 +3274,11 @@ def test_report_put_は本物の_loopback_HTTP_で_POST_を送る(monkeypatch) -
     assert text.startswith("HTTP 404"), text
     assert [(r["method"], r["path"]) for r in recorded] == [("POST", "/api/stock/72030/reports")]
     assert json.loads(recorded[0]["body"])["doc"] == report_doc()
+
+
+def test_report_delete_は本物の_loopback_HTTP_で_DELETE_を送る(monkeypatch) -> None:
+    with _monthly_stub() as (port, recorded):
+        monkeypatch.setenv("MCP_APP_HTTP", f"http://127.0.0.1:{port}")
+        text, _ = m.call_tool("report_delete", {"code": "7203", "id": 5})
+    assert text.startswith("HTTP 404"), text
+    assert [(r["method"], r["path"]) for r in recorded] == [("DELETE", "/api/stock/72030/reports/5")]

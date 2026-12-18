@@ -423,6 +423,25 @@ def test_report_put_でモデルの版に付けたレポートを_report_list_�
     assert (got["doc"], got["model_revision"], got["author_ai"]) == (report_doc(), 1, "Claude Fable 5.2")
 
 
+def test_report_delete_は1本を_DELETE_で消し_無い_id_は_isError(_app_over_test_client):
+    _call("model_put", {**AUTHOR, "code": "2104", "doc": _doc("2104")})
+    saved = _body(_call("report_put", {**WRITER, "code": "2104", "model_key": LABEL, "model_revision": 1,
+                                       "doc": report_doc()})[0])
+    text, err = _call("report_delete", {"code": "2104", "id": saved["id"]})
+    assert not err, text
+    gone = _body(text)
+    assert (gone["id"], gone["code"], gone["model_key"], gone["deleted"]) == (saved["id"], "21040", LABEL, True)
+    assert ("DELETE", f"/api/stock/21040/reports/{saved['id']}") in _app_over_test_client
+    assert _call("report_list", {"code": "2104"})[0] == "21040 のレポートはまだ無い"
+    text, err = _call("report_delete", {"code": "2104", "id": saved["id"]})
+    assert err and text.startswith("HTTP 404")
+
+
+def test_report_delete_の説明は元に戻せないことと_report_get_で確かめることを書く():
+    description = m.TOOLS["report_delete"][0]
+    assert "元に戻せない" in description and "report_get" in description
+
+
 def test_report_put_の誤りは_isError_で返し_無い版と文書の誤りは保存しない():
     _call("model_put", {**AUTHOR, "code": "2102", "doc": _doc("2102")})
     base = {**WRITER, "code": "2102", "model_key": LABEL, "model_revision": 1}
@@ -442,6 +461,8 @@ def test_report_put_の誤りは_isError_で返し_無い版と文書の誤り�
     ("report_put", {"code": "2103", "model_key": LABEL, "model_revision": 1, "doc": {}, "author_ai": "Grok"}, "author_version"),
     ("report_put", {"code": "2103", "model_key": LABEL, "revision": 1, "doc": {}, **WRITER}, "revision（近い引数: model_revision）"),
     ("report_get", {"code": "2103", "id": "1"}, "id"),
+    ("report_delete", {"code": "2103", "id": 0}, "id"),
+    ("report_delete", {"code": "2103", "report_id": 1}, "report_id"),
     ("report_list", {"code": "2103", "model_revision": 0}, "model_revision"),
 ])
 def test_レポートのツールは引数の誤りを_API_を呼ぶ前に断る(_app_over_test_client, tool, args, named):
