@@ -177,3 +177,11 @@ def test_一覧を読めなければ_1_行で知らせる():
     got = _run("""await modelReportMount(res);
         return {hidden: elements["#fm-report"].hidden, html: elements["#fm-report"].innerHTML};""", res)
     assert got == {"hidden": False, "html": '<p class="sub">銘柄分析レポートを読み込めませんでした。</p>'}
+
+
+def test_幅の広い画面では本文の節を全部開く():
+    html = _run("global.matchMedia = q => ({matches: q === '(min-width:900px)'});"
+                "try { return modelReportHtml(res, []); } finally { delete global.matchMedia; }",
+                _report(report_doc()))
+    assert html.count("<details class=\"fm-rep-sec\"") == html.count("<details class=\"fm-rep-sec\" data-sec=") == 7
+    assert html.count('" open><summary>') == 7

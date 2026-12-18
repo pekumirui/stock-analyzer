@@ -125,8 +125,9 @@ function modelReportHtml(rep, list){
       + `</div>`
     : "";
   const sections = doc.sections || {};
+  const wide = typeof matchMedia === "function" && matchMedia("(min-width:900px)").matches;
   const secs = Object.entries(rep.section_titles || {}).filter(([k]) => String(sections[k] || "").trim())
-    .map(([k, title], i) => `<details class="fm-rep-sec" data-sec="${modelEsc(k)}"${i ? "" : " open"}><summary>${modelEsc(title)}</summary>`
+    .map(([k, title], i) => `<details class="fm-rep-sec" data-sec="${modelEsc(k)}"${i && !wide ? "" : " open"}><summary>${modelEsc(title)}</summary>`
       + `<div class="fm-md">${modelReportMd(sections[k])}</div></details>`).join("");
   const sources = doc.sources || [];
   const src = sources.length

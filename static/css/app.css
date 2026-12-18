@@ -379,6 +379,7 @@
   #st-sub-model .fm-rep-side li .sub { display:block; overflow-wrap:anywhere; }
   #st-sub-model .fm-rep-tag { font-size:10px; color:var(--sub); border:1px solid var(--border); border-radius:3px; padding:0 4px; margin-right:4px; float:left; }
   #st-sub-model .fm-rep-fig { margin:0 0 6px; }
+  #st-sub-model #fm-rep-chart .fsc-plot { max-width:none; }
   #st-sub-model .fm-rep-fig figcaption { font-size:12px; color:var(--sub); }
   #st-sub-model .fm-rep-sec, #st-sub-model .fm-rep-src { border-top:1px solid var(--grid); padding:4px 0; }
   #st-sub-model .fm-rep-sec summary, #st-sub-model .fm-rep-src summary { cursor:pointer; font-size:13px; font-weight:600; padding:2px 0; }
