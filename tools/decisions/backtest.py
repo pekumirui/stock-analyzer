@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sqlite3
 from collections import defaultdict
@@ -52,6 +53,9 @@ def main() -> None:
     p.add_argument("--db", required=True)
     p.add_argument("--split", default="2025Q1")
     p.add_argument("--entry", choices=("close", "open"), default="close")
+    p.add_argument("--sectors", help="sectors.py の CSV。--neutral に要る")
+    p.add_argument("--neutral", choices=("sector17", "sector33", "sector33+size"),
+                   help="同じ四半期・同じ群の平均を、特徴と超過リターンの両方から引いてから比べる")
     args = p.parse_args()
     version = questions.COMPACT_VERSION
 
@@ -67,6 +71,33 @@ def main() -> None:
         else:
             r["excess"] = r["ret_close"] - r["topix_close"]
         docs[r["doc_id"]] = r
+    group: dict[str, tuple] = {}
+    if args.neutral:
+        with open(args.sectors, encoding="utf-8") as f:
+            sector = {r["code"]: r for r in csv.DictReader(f)}
+        key = args.neutral.split("+")[0]
+        caps: dict[str, list[float]] = defaultdict(list)
+        for r in docs.values():
+            caps[r["quarter"]].append(r["market_cap"] or 0)
+        cut = {q: np.quantile(v, [1 / 3, 2 / 3]) for q, v in caps.items()}
+        for d, r in docs.items():
+            if r["code"] in sector and sector[r["code"]][key]:
+                size = int(np.searchsorted(cut[r["quarter"]], r["market_cap"] or 0)) if "size" in args.neutral else 0
+                group[d] = (r["quarter"], sector[r["code"]][key], size)
+        members: dict[tuple, list[str]] = defaultdict(list)
+        for d, g in group.items():
+            members[g].append(d)
+        group = {d: g for d, g in group.items() if len(members[g]) >= 3}
+        docs = {d: r for d, r in docs.items() if d in group}
+
+    def neutral(values: dict[str, float]) -> dict[str, float]:
+        if not args.neutral:
+            return values
+        total: dict[tuple, list[float]] = defaultdict(list)
+        for d, v in values.items():
+            total[group[d]].append(v)
+        return {d: v - float(np.mean(total[group[d]])) for d, v in values.items()}
+
     feats: dict[str, dict[str, float]] = defaultdict(dict)
     for doc_id, qid, prob in sqlite3.connect(args.db).execute(
             "select doc_id, qid, prob from answers where version = ?", (version,)):
@@ -76,13 +107,16 @@ def main() -> None:
     ex = np.array([docs[d]["excess"] for d in scanned])
     print(f"短信 {len(scanned)} 件（{args.entry} で買う）  超過リターン 平均 {ex.mean():+.2%} 中央値 {np.median(ex):+.2%}")
 
+    excess = neutral({d: docs[d]["excess"] for d in scanned})
+
     def table(feature: dict[str, float], label: str) -> None:
         out = [label]
+        raw, feature = feature, neutral(feature)
         for name, keep in (("選ぶ", lambda q: q < args.split), ("確かめる", lambda q: q >= args.split)):
-            rows = [(docs[d]["quarter"], x, docs[d]["excess"]) for d, x in feature.items() if keep(docs[d]["quarter"])]
+            rows = [(docs[d]["quarter"], x, excess[d]) for d, x in feature.items() if keep(docs[d]["quarter"])]
             ic, t, pos, n = _ic(rows)
-            yes = [y for _, x, y in rows if x >= 0.5]
-            no = [y for _, x, y in rows if x < 0.5]
+            yes = [excess[d] for d, x in raw.items() if x >= 0.5 and keep(docs[d]["quarter"])]
+            no = [excess[d] for d, x in raw.items() if x < 0.5 and keep(docs[d]["quarter"])]
             diff = np.mean(yes) - np.mean(no) if yes and no else float("nan")
             out.append(f"{name} IC {ic:+.3f} t {t:+.1f} 正 {pos}/{n} Yes {len(yes):4d} 差 {diff:+.2%}")
         print(" | ".join(out))
