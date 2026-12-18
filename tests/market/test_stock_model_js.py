@@ -577,6 +577,10 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
           modelSeriesShortLabel("anthropic/claude-sonnet-4-6", null),
           modelSeriesShortLabel("google/gemini-4-neon", null),
           modelSeriesShortLabel("default", "Gemini Neon"),
+          modelSeriesShortLabel("Gemini Carbon", "Gemini Carbon"),
+          modelSeriesShortLabel("Claude Fable 5.2", "Claude Fable 5.2"),
+          modelSeriesShortLabel("GPT Astra 6.2", "GPT Astra 6.2"),
+          modelSeriesShortLabel("Claude Opus 5.5", "Claude Opus 5.5"),
           modelSeriesShortLabel("xai/grok-4", null),
           modelSeriesShortLabel("openai/gpt-5", null),
           modelSeriesShortLabel("google/gemini-2.5-pro", null),
@@ -592,7 +596,7 @@ def test_サマリー比較表と切替ナビとKPI分解ツリーが描画さ�
         const treeOp = modelKpiTreeHtml(res.doc, res.plan, c, st);
         return {nav, bar, sumHtml, shortLabels, treeSales, treeSel, treeOp};"""
     )
-    assert got["shortLabels"] == ["opus", "sonnet", "neon", "neon", "grok", "gpt-5", "2.5-pro", "既定"]
+    assert got["shortLabels"] == ["opus", "sonnet", "neon", "neon", "carbon", "fable", "astra", "opus", "grok", "gpt-5", "2.5-pro", "既定"]
     assert 'data-view="summary"' in got["nav"]
     assert 'data-open-model="anthropic/claude-opus-4-6"' in got["nav"] and ">opus<" in got["nav"]
     assert 'data-open-model="google/gemini-4-neon"' in got["nav"] and ">neon<" in got["nav"]
