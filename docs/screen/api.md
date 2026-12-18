@@ -96,11 +96,12 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 ## 銘柄分析レポート（`/api/stock/{code}/reports`・`/api/stock/{code}/reports/{id}`）
 
-- 保存の規則は [財務モデルの保存の規則](../jobs/model.md)「銘柄分析レポート」。書き込みは `POST` だけで、loopback だけ（上の「公開範囲」）。`PUT`・`PATCH`・`DELETE` の経路は無い。
+- 保存の規則は [財務モデルの保存の規則](../jobs/model.md)「銘柄分析レポート」。書き込みは `POST` と `DELETE` で、loopback だけ（上の「公開範囲」）。`PUT`・`PATCH` の経路は無い。
 - `POST` の本文は `model_key`・`model_revision`・`doc`・`author_ai`（と番号の `author_version`、任意の `dry_run`）。作成 AI の約束は財務モデルの `PUT` と同じ。本文の形の誤りと知らないキーは `400 INVALID_PARAM`、付ける版が無ければ `404 NOT_FOUND`、文書の誤りは `422 REPORT_INVALID` で `error.issues` に全部入れる。
 - 一覧は、レポートの無い銘柄でも `404` にせず空の `reports` を返す。画面がモデルの版ごとに引くため。
 - 本文は節の見出し `section_titles`（`app/fin_model/report.py` の `SECTION_TITLES`、節の順）も返す。画面が見出しを JS に写さないため。
 - 本文の `id` は全銘柄で通しの番号。パスの銘柄と違うレポートの `id` は、無い `id` と同じ `404 NOT_FOUND`。
+- `DELETE /api/stock/{code}/reports/{id}` はレポート 1 本の行を物理削除する（KAB-875）。元に戻せない。応答は消した行の `id`・`code`・`model_key`・`model_revision`・`author_ai`・`saved_at` と `deleted: true`。無い `id` とパスの銘柄と違う `id` は `GET` と同じ `404 NOT_FOUND` で、何も消さない。付いた財務モデルの版（`fin_models`）は消さない。
 
 ## 統計（`/api/stats`）
 

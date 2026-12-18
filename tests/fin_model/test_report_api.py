@@ -84,8 +84,8 @@ def test_同じ版_同じAI_同じ文書は行を足さず_文書かAIが違え�
     assert c.get(f"/api/stock/3005/reports/{first['id']}").json()["doc"]["stance"] == "neutral"
 
 
-@pytest.mark.parametrize("method", ["put", "patch", "delete"])
-def test_保存したレポートを書き換える経路も消す経路も無い(c, method):
+@pytest.mark.parametrize("method", ["put", "patch"])
+def test_保存したレポートを書き換える経路は無い(c, method):
     _model(c, "3006")
     rid = _post(c, "3006", report_doc()).json()["id"]
     assert getattr(c, method)(f"/api/stock/3006/reports/{rid}").status_code == 405
@@ -99,6 +99,41 @@ def test_X_Forwarded_For_か_X_Real_IP_付きの書き込みは_403(c):
         assert (r.status_code, r.json()["error"]["code"]) == (403, "FORBIDDEN")
     assert _ids(c, "3007") == []
     assert c.get("/api/stock/3007/reports", headers={"X-Forwarded-For": "203.0.113.1"}).status_code == 200
+
+
+def test_消すと1本だけ無くなり_消した行を返し_モデルの版は残る(c):
+    _model(c, "3015")
+    keep = _post(c, "3015", report_doc()).json()
+    changed = report_doc()
+    changed["stance"] = "cautious"
+    gone = _post(c, "3015", changed).json()
+
+    r = c.delete(f"/api/stock/3015/reports/{gone['id']}")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"id": gone["id"], "code": "30150", "model_key": MODEL_KEY, "model_revision": 1,
+                        "author_ai": "Claude Opus 5.5", "saved_at": gone["saved_at"], "deleted": True}
+    assert _ids(c, "3015") == [keep["id"]]
+    assert c.get(f"/api/stock/3015/reports/{gone['id']}").status_code == 404
+    assert c.get("/api/stock/3015/model").status_code == 200
+    assert c.delete(f"/api/stock/3015/reports/{gone['id']}").status_code == 404
+
+
+def test_ほかの銘柄のレポートの番号と無い番号では消せず_404(c):
+    _model(c, "3016")
+    rid = _post(c, "3016", report_doc()).json()["id"]
+    for path in (f"/api/stock/3017/reports/{rid}", "/api/stock/3016/reports/999999"):
+        r = c.delete(path)
+        assert (r.status_code, r.json()["error"]["code"]) == (404, "NOT_FOUND")
+    assert _ids(c, "3016") == [rid]
+
+
+def test_X_Forwarded_For_か_X_Real_IP_付きの削除は_403で消さない(c):
+    _model(c, "3018")
+    rid = _post(c, "3018", report_doc()).json()["id"]
+    for header in ("X-Forwarded-For", "X-Real-IP"):
+        r = c.delete(f"/api/stock/3018/reports/{rid}", headers={header: "203.0.113.1"})
+        assert (r.status_code, r.json()["error"]["code"]) == (403, "FORBIDDEN")
+    assert _ids(c, "3018") == [rid]
 
 
 def test_文書の誤りは保存せず_422_で_issue_を全部返す(c):
