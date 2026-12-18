@@ -2472,6 +2472,123 @@ def test_daikokuten_drops_nendo_keeps_newest_month() -> None:
         _fail(f"exist blank months {exist}")
 
 
+def _daikokuten_fy_table(rows: list[tuple[str, ...]]) -> str:
+    body = []
+    for month, sales, exist, guests, spend, item, basket in rows:
+        body.append(
+            "<tr>"
+            f"<th scope=\"row\">{month}</th>"
+            f"<td>{sales}</td><td>{exist}</td><td>{guests}</td>"
+            f"<td>{spend}</td><td>{item}</td><td>{basket}</td>"
+            "</tr>"
+        )
+    return (
+        "<table class=\"ir-table ir-num-table\">"
+        "<thead>"
+        "<tr><th scope=\"col\" rowspan=\"2\">年月</th>"
+        "<th scope=\"colgroup\" colspan=\"6\">前年比</th></tr>"
+        "<tr><th scope=\"col\">売上高</th><th scope=\"col\">既存店売上高</th>"
+        "<th scope=\"col\">客数</th><th scope=\"col\">客単価</th>"
+        "<th scope=\"col\">一品単価</th><th scope=\"col\">買上点数/人</th></tr>"
+        "</thead><tbody>"
+        + "".join(body)
+        + "</tbody></table>"
+    )
+
+
+def test_daikokuten_split_fy_tables_keep_current_year() -> None:
+    # 2026-12-18 の IR 改修後。年度ごとに table が分かれ、見出しは th の rowspan。
+    # 直前の年度表は 12 か月揃い、2025年11月の売上高は 112.5。当年度の 102.7 を残す。
+    current = [
+        ("2026年11月", "102.7％", "96.8％", "104.4％", "98.3％", "99.7％", "98.6％"),
+        ("2026年10月", "108.1％", "101.0％", "108.6％", "99.5％", "100.7％", "98.8％"),
+        ("2026年9月", "105.1％", "97.9％", "105.5％", "99.4％", "100.6％", "98.9％"),
+        ("2026年8月", "108.9％", "101.1％", "109.2％", "99.6％", "100.5％", "99.1％"),
+        ("2026年7月", "106.9％", "99.0％", "106.0％", "100.8％", "100.5％", "100.4％"),
+        ("2026年6月", "101.7％", "94.8％", "102.8％", "99.0％", "99.2％", "99.8％"),
+    ]
+    prior_sales = [
+        ("2026年5月", "106.7％"),
+        ("2026年4月", "105.5％"),
+        ("2026年3月", "107.4％"),
+        ("2026年2月", "109.4％"),
+        ("2026年1月", "112.3％"),
+        ("2025年12月", "108.3％"),
+        ("2025年11月", "112.5％"),
+        ("2025年10月", "111.0％"),
+        ("2025年9月", "109.9％"),
+        ("2025年8月", "105.3％"),
+        ("2025年7月", "110.5％"),
+        ("2025年6月", "110.8％"),
+    ]
+    prior = [(*pair, "", "100.0％", "100.0％", "100.0％", "100.0％") for pair in prior_sales]
+    html = (
+        "<html><body>"
+        "<h2>月次情報（全店）</h2>"
+        "<p>小売部門の前年比です。年度（6月～翌年5月）ごとに表示しています。</p>"
+        "<details open><summary>※ 2026年（令和8年）度</summary>"
+        + _daikokuten_fy_table(current)
+        + "</details>"
+        "<details><summary>※ 2025年（令和7年）度</summary>"
+        + _daikokuten_fy_table(prior)
+        + "</details>"
+        "</body></html>"
+    )
+    got = parse_issuer(html, "2791", table=None)
+    if got["as_of"] != "2026-11-30":
+        _fail(f"as_of {got['as_of']}")
+    if got["months"] != [6, 7, 8, 9, 10, 11]:
+        _fail(f"months {got['months']}")
+    labels = [r["element"] for r in got["rows"]]
+    if any("令和" in el or "年度" in el for el in labels):
+        _fail(f"nendo leaked {labels}")
+    want = {
+        "前年比 売上高": {"11": 102.7, "10": 108.1, "9": 105.1, "8": 108.9, "7": 106.9, "6": 101.7},
+        "前年比 既存店売上高": {"11": 96.8, "10": 101, "9": 97.9, "8": 101.1, "7": 99, "6": 94.8},
+        "前年比 客数": {"11": 104.4, "10": 108.6, "9": 105.5, "8": 109.2, "7": 106, "6": 102.8},
+        "前年比 客単価": {"11": 98.3, "10": 99.5, "9": 99.4, "8": 99.6, "7": 100.8, "6": 99},
+        "前年比 一品単価": {"11": 99.7, "10": 100.7, "9": 100.6, "8": 100.5, "7": 100.5, "6": 99.2},
+        "前年比 買上点数/人": {"11": 98.6, "10": 98.8, "9": 98.9, "8": 99.1, "7": 100.4, "6": 99.8},
+    }
+    if labels != list(want):
+        _fail(f"rows {labels}")
+    filled = 0
+    for element, values in want.items():
+        row = _row(got, element)
+        if row["unit"] != "yoy_index" or row["values"] != values:
+            _fail(f"{element} {row}")
+        if "5" in row["values"] or 112.5 in row["values"].values():
+            _fail(f"prior FY leaked into {element} {row}")
+        filled += len(row["values"])
+    if filled != 36:
+        _fail(f"filled {filled}")
+    item = _row(got, "前年比 一品単価")
+    spend = _row(got, "前年比 客単価")
+    if item["values"]["11"] == spend["values"]["11"]:
+        _fail(f"一品単価 collapsed into 客単価 {item} {spend}")
+    sys.path.insert(0, str(ROOT))
+    from app.monthly.ingest import apply_issuer_aliases, canonicalize_element_label
+
+    as_of = date(2026, 11, 30)
+    stored = []
+    for row in got["rows"]:
+        name = apply_issuer_aliases(
+            "27910",
+            canonicalize_element_label(row["element"], row["unit"], "27910"),
+            as_of=as_of,
+        )
+        stored.append(canonicalize_element_label(name, row["unit"], "27910"))
+    if stored != [
+        "売上高(前年比)",
+        "既存 売上高(前年比)",
+        "客数(前年比)",
+        "客単価(前年比)",
+        "一品単価(前年比)",
+        "買上点数/人(前年比)",
+    ]:
+        _fail(f"canonical {stored}")
+
+
 def test_ministop_genzai_as_of() -> None:
     got = parse_9946(MINISTOP_HTML)
     if got["as_of"] != "2026-08-31":
