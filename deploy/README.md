@@ -295,6 +295,12 @@ deploy/cron-run.sh jobs/market/run_batch.py --refetch-prices
 deploy/cron-run.sh jobs/market/run_batch.py --readjust-prices
 ```
 
+銘柄の区分の区間（`stock_class_intervals`。KAB-873。[規則](../docs/jobs/market.md)「銘柄の区分の区間」）の過去は、デプロイのあと日次バッチと重ならない時間にユーザ `stock` で一度だけ埋める。5 年前の今日（Light の下限）から今日までの全営業日の銘柄一覧を J-Quants から 1 日 1 回ずつ取り（約 1,220 回。60 回/分で 20〜35 分。429 は待って取り直す）、`/var/tmp/stock_class_master/<日付>.json.gz` に置く。そろったら表を作り直し（1〜2 分、1 つのトランザクション）、市況の指数を作り直す（約 30 秒）。止まったら同じコマンドで、取ってある日を飛ばして続きから取る。壊れたファイルは取り直す。最後の行が `{'market_index_daily': …}` なら済み:
+
+```bash
+deploy/cron-run.sh tools/market/stock_class_backfill.py
+```
+
 `irbank_ingest`（TDnet が消す前の決算説明資料。KAB-330）は cron に入れず手で回す。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は cron の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
 
 ```bash

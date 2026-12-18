@@ -169,7 +169,7 @@ def test_ingest_writes_price_and_statement_rows() -> None:
 
     class JQ:
         def equities_master(self, date: str | None = None) -> list[dict]:
-            return [{"Code": "72030", "CoName": "トヨタ", "S17Nm": "輸送", "S33Nm": "輸送用機器",
+            return [{"Date": "2026-09-01", "Code": "72030", "CoName": "トヨタ", "S17Nm": "輸送", "S33Nm": "輸送用機器",
                      "MktNm": "プライム", "ScaleCat": "TOPIX Large70", "MrgnNm": "貸借", "ProdCat": "011"}]
 
         def bars_daily(self, date: str | None = None, code: str | None = None,

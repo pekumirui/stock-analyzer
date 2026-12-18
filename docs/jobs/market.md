@@ -11,6 +11,18 @@
 - J-Quants の `adj_*` は取得した日の係数でしか調整されていない。後から分割した銘柄は過去分を計算し直す（`app/market/adjust.py`）
 - 指標を計算し直した回は、市況の指数と騰落数（`market_index_daily`・`market_breadth_daily`）も全期間を作り直す。規則は [市況タブ](../screen/market.md)
 
+### 銘柄の区分の区間
+
+市況の指数が各日のその日の区分で数えるための表 `stock_class_intervals`（KAB-873）。規則は `app/market/stock_classes.py` の `record`、テストは `tests/market/test_stock_classes.py`。
+
+- 日次バッチの銘柄一覧の取り込み（`ingest_master`）の応答を、その `Date` の一覧として開いている区間と比べる。業種（33）・市場区分・規模区分・商品区分のどれかが違えば閉じて開き、一覧から消えた銘柄は閉じ、新しい銘柄は開く。J-Quants の呼び出しは増やさない
+- `stocks` には廃止銘柄を足さない（[EDINET](edinet.md) の案A と同じ理由）。区分の履歴はこの表だけが持つ
+- 区間は [valid_from, valid_to) の半開区間で、開いている区間の `valid_to` は `9999-12-31`。`daily_prices.date` は NUMERIC 親和性なので、端を `'9999'` のような数字だけの文字列にすると JOIN が 0 行になる
+- 表が空のときに入れた一覧は、それより前の日もその区分とみなす（`valid_from` が `0001-01-01`）。デプロイ後の最初の日次バッチで今の一覧から始まり、過去を埋めるまでの指数は今の区分で過去を数えた今までのものとほぼ同じになる（`stocks` に残っている廃止銘柄が数えられなくなる分だけ違う）。空の表のときだけ `stocks` で数える分かれ道は作らない。埋める前と後で数え方が 1 つで済む
+- 表の最後の日より古い一覧は捨てる。同じ日の一覧を流し直しても表は変わらず、同じ日に一覧が直ったときは開いたばかりの区間を置き換える（中身の無い区間を残さない）
+- 日付を付けずに休業日に取った一覧は翌営業日の一覧で、`Date` も翌営業日になる。その日から区間を開く
+- 過去は J-Quants の `/equities/master?date=` を全営業日引いて一度だけ埋める。手順は [`deploy/README.md`](../../deploy/README.md)「共有ファイル（data/）と手で流すバッチ」。Light で遡れるのは 5 年で、それより前の日は最初の一覧の区分で数える
+
 ### 期の誤りの補正
 
 候補の検知は `app/market/period_fixes.py` の `period_candidates`。規則 `future` の警告は、`config/market/statement_period_fixes.json` に載せるまで日次バッチのたびに page する。

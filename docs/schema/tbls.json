@@ -5245,6 +5245,85 @@
    ]
   },
   {
+   "name": "stock_class_intervals",
+   "type": "table",
+   "comment": "J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分が続いた区間 [valid_from, valid_to)。廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "valid_from",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "一覧の Date。表に最初に入れた一覧に載っていた区間は 0001-01-01（それより前もこの区分で数える）"
+    },
+    {
+     "name": "valid_to",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "区分が変わった日か一覧から消えた日。開いている区間は 9999-12-31"
+    },
+    {
+     "name": "sector33",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "market",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "J-Quants の MktNm のまま（再編前の東証一部・マザーズなども）"
+    },
+    {
+     "name": "scale_category",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "product_category",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_stock_class_intervals",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, valid_from)",
+     "table": "stock_class_intervals",
+     "columns": [
+      "code",
+      "valid_from"
+     ]
+    },
+    {
+     "name": "ref_stock_class_intervals_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "stock_class_intervals",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "stocks",
    "type": "table",
    "comment": "銘柄マスタ\n機能: 株価・決算",
@@ -9276,6 +9355,18 @@
   },
   {
    "table": "statements",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "stock_class_intervals",
    "columns": [
     "code"
    ],

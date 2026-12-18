@@ -399,6 +399,7 @@
     "market_breadth_daily": "W",
     "market_index_daily": "W",
     "statements": "W",
+    "stock_class_intervals": "W",
     "stocks": "W",
     "topix": "W"
    },

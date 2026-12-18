@@ -1,13 +1,24 @@
 from sqlalchemy.orm import Session
 
-MARKETS = ("プライム", "スタンダード", "グロース")
+MARKET_OF = {"プライム": "プライム", "東証一部": "プライム",
+             "スタンダード": "スタンダード", "東証二部": "スタンダード", "JASDAQ スタンダード": "スタンダード",
+             "グロース": "グロース", "マザーズ": "グロース", "JASDAQ グロース": "グロース"}
+MARKETS = tuple(dict.fromkeys(MARKET_OF.values()))
 SCALES = {"TOPIX Core30": "Core30", "TOPIX Large70": "Large70", "TOPIX Mid400": "Mid400",
           "TOPIX Small 1": "Small", "TOPIX Small 2": "Small"}
 
 _q = "'{}'".format
 POPULATION = ("product_category = '011' AND substr(code, 5, 1) = '0' "
-               f"AND market IN ({', '.join(map(_q, MARKETS))})")
-_SCALE = "CASE s.scale_category " + " ".join(f"WHEN {_q(k)} THEN {_q(v)}" for k, v in SCALES.items()) + " END"
+              f"AND market IN ({', '.join(map(_q, MARKET_OF))})")
+
+
+def _case(col: str, mapping: dict[str, str]) -> str:
+    return f"CASE {col} " + " ".join(f"WHEN {_q(k)} THEN {_q(v)}" for k, v in mapping.items()) + " END"
+
+
+_CLASSES = f"""(SELECT code, valid_from, valid_to, sector33, {_case("market", MARKET_OF)} AS market,
+  {_case("scale_category", SCALES)} AS scale FROM stock_class_intervals WHERE {POPULATION})"""
+_ON_DAY = "s.code = {t}.code AND {t}.date >= s.valid_from AND {t}.date < s.valid_to"
 
 _CELLS = f"""
 CREATE TEMP TABLE market_cells AS
@@ -15,12 +26,12 @@ WITH px AS (
   SELECT code, date, adj_close, volume, turnover,
          LAG(adj_close) OVER w AS prev_close, LAG(market_cap) OVER w AS prev_cap
   FROM daily_prices
-  WHERE code IN (SELECT code FROM stocks WHERE {POPULATION})
+  WHERE code IN (SELECT code FROM stock_class_intervals WHERE {POPULATION})
   WINDOW w AS (PARTITION BY code ORDER BY date)
 ), r AS (
-  SELECT px.*, s.sector33, s.market, {_SCALE} AS scale,
+  SELECT px.*, s.sector33, s.market, s.scale,
          CASE WHEN prev_close > 0 AND prev_cap > 0 THEN adj_close / prev_close - 1 END AS ret
-  FROM px JOIN stocks s USING (code)
+  FROM px JOIN {_CLASSES} s ON {_ON_DAY.format(t="px")}
 )
 SELECT date, sector33, scale, market,
        SUM(prev_cap * ret) AS wr, SUM(CASE WHEN ret IS NOT NULL THEN prev_cap END) AS w, COUNT(ret) AS n,
@@ -41,8 +52,8 @@ SELECT c.date, c.market, SUM(c.up), SUM(c.down), SUM(c.flat), h.new_high, h.new_
        SUM(COALESCE(c.volume, 0)), SUM(COALESCE(c.turnover, 0))
 FROM market_cells c LEFT JOIN (
   SELECT i.date, s.market, SUM(i.close >= i.high_52w) AS new_high, SUM(i.close <= i.low_52w) AS new_low
-  FROM indicators i JOIN stocks s ON s.code = i.code
-  WHERE i.code IN (SELECT code FROM stocks WHERE {POPULATION}) GROUP BY i.date, s.market
+  FROM indicators i JOIN {_CLASSES} s ON {_ON_DAY.format(t="i")}
+  GROUP BY i.date, s.market
 ) h ON h.date = c.date AND h.market = c.market
 GROUP BY c.date, c.market HAVING SUM(c.up) + SUM(c.down) + SUM(c.flat) > 0
 """
