@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -63,7 +64,7 @@ def call(api_key: str, text: str, qs: dict, *, patient: bool) -> tuple[dict, flo
                 print(_now(), e.code, detail[:200], f"wait {wait}s", flush=True)
             waits += 1
             time.sleep(wait)
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             print(_now(), repr(e), flush=True)
             time.sleep(30)
 
