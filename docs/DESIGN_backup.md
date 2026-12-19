@@ -12,11 +12,11 @@ OneDrive の OAuth トークンは環境変数やリポジトリには置かず�
 
 ## 復元手順
 
-稼働中のまま `stock.db` を上書きしてはならない。必ずアプリと MCP を止めて既存の WAL・SHM を外し、`PRAGMA quick_check` が `ok` を返したことを確認してから再起動する。中間 `.gz` をローカルに置かずストリーム展開するため、事前に `df -h /` で展開後の DB が収まる空き容量があることを確認する。
+稼働中のまま `stock.db` を上書きしてはならない。必ず `stock.db` を開くアプリと 3 つの MCP（`deploy/update.sh` が再起動するもの）を止めて既存の WAL・SHM を外し、`PRAGMA quick_check` が `ok` を返したことを確認してから再起動する。中間 `.gz` をローカルに置かずストリーム展開するため、事前に `df -h /` で展開後の DB が収まる空き容量があることを確認する。
 
 1. サービスを停止し、既存の DB と WAL・SHM ファイルを退避する。
    ```bash
-   sudo systemctl stop stock-analyzer stock-analyzer-mcp
+   sudo systemctl stop stock-analyzer stock-analyzer-mcp stock-analyzer-analyst-mcp stock-analyzer-paper-mcp
    cd /home/stock/stock-analyzer
    mv -n stock.db stock.db.bak-$(date +%F)
    mv -n stock.db-wal stock.db-wal.bak-$(date +%F) 2>/dev/null || true
@@ -33,23 +33,23 @@ OneDrive の OAuth トークンは環境変数やリポジトリには置かず�
    ```
 3. 出力が `ok` であることを確認してからサービスを起動する（`ok` 以外なら展開した `stock.db` を外し、`stock.db.bak-*` を戻す）。
    ```bash
-   sudo systemctl start stock-analyzer stock-analyzer-mcp
+   sudo systemctl start stock-analyzer stock-analyzer-mcp stock-analyzer-analyst-mcp stock-analyzer-paper-mcp
    ```
 
 ## 既にある VPS ローカル世代の整理
 
-`backup_db.py` が削除するのはその実行で生成した `stock-YYYY-MM-DD.db.gz` だけであり、過去の失敗や設定変更前に `/home/stock/backups/` へ残った古いファイルは自動では消さない。ディスクを空ける際は本番削除の承認を取ったうえで、ユーザー `stock` で OneDrive との一致を確認してから削除する。
+`backup_db.py` が削除するのはその実行で生成した `<名前>-YYYY-MM-DD.db.gz`（`stock`・`paper_trade`・`oauth`）だけであり、過去の失敗や設定変更前に `/home/stock/backups/` へ残った古いファイルは自動では消さない。ディスクを空ける際は本番削除の承認を取ったうえで、ユーザー `stock` で OneDrive との一致を確認してから削除する。
 
 1. ローカルに残っている世代ファイルを確認する（`notes.txt` など命名規則外のファイルは対象外）。
    ```bash
    find /home/stock/backups/daily /home/stock/backups/weekly \
-     -maxdepth 1 -type f -name 'stock-*.db.gz' -printf '%s %p\n' | sort
+     -maxdepth 1 -type f -name '*.db.gz' -printf '%s %p\n' | sort
    ```
 2. 各ファイルが OneDrive 側と一致するか `rclone check` で照合する（ハッシュ非対応で失敗する場合は `rclone lsjson` の `Size` と `stat -c %s` の一致を確認し、不一致またはリモート未存在のものは `KEEP` とする）。
    ```bash
    REMOTE=onedrive:stock-analyzer-backups
    for kind in daily weekly; do
-     for path in /home/stock/backups/$kind/stock-*.db.gz; do
+     for path in /home/stock/backups/$kind/*.db.gz; do
        [ -f "$path" ] || continue
        name=$(basename "$path")
        if rclone check "$(dirname "$path")" "$REMOTE/$kind" --one-way --include "/$name"; then
@@ -73,7 +73,7 @@ R2 バケット `share` には送らない。取り直せない原本だけを O
 | 既定（`0`） | copy のあと `check` | `*.zip` を copy | `*.pdf` を copy | `*.pdf` を copy | `*.html.gz` を copy |
 | `BACKUP_OFFSITE_MOVE=1` | 同じ | `*.zip` を move（手元から消す） | 送らない。`briefing_offsite` が 1 年より前の PDF を移す | `*.pdf` を copy（手元に残す。`corpus.db` を作り直す元） | `*.html.gz` を copy（手元に残す。`corpus.db` を作り直す元） |
 
-`data/edinet`・`data/briefing`・`data/timely`・`data/logmi` は数万〜数十万ファイルあるので、`rclone check` を cron の回で流さない。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 回 50 分で区切る（残りは次の回。打ち切りは fail にしない）。
+`data/edinet`・`data/briefing`・`data/timely`・`data/logmi` は数万〜数十万ファイルあるので、`rclone check` を cron の回で流さない。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 回 50 分で区切る（残りは次の回。打ち切りは失敗にしないが、移動のときに 1 件も移せないまま打ち切ったら失敗にする）。
 
 `rclone` の癖:
 
