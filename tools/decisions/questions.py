@@ -278,9 +278,24 @@ COMPACT = (
 )
 
 
-def compact() -> dict[str, dict[str, str]]:
+# 好決算 3,283 件で、業種をそろえても向きが残った質問と、その逆向き。全件に流す版。
+FOCUS_VERSION = "v1f8"
+FOCUS = (
+    "now-control-ahead_of_plan",
+    "now-control-behind_plan",
+    "ahead-outlook-kept_despite_strong",
+    "now-leading-orders_up",
+    "now-leading-orders_down",
+    "now-leading-backlog_up",
+    "now-leading-inventory_adjustment_done",
+    "now-inflate-low_base",
+)
+SETS = {COMPACT_VERSION: COMPACT, FOCUS_VERSION: FOCUS}
+
+
+def select(version: str) -> dict[str, dict[str, str]]:
     qs = build()
-    return {k: qs[k] for k in COMPACT}
+    return {k: qs[k] for k in SETS[version]}
 
 
 def build() -> dict[str, dict[str, str]]:

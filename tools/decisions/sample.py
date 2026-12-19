@@ -1,10 +1,10 @@
-"""数字の上で好決算の短信を四半期ごとに均等に抜き、本文と次の決算までの成績を JSONL で出す（KAB-877）。
+"""短信の本文と次の決算までの成績を JSONL で出す（KAB-877）。
 
 本番の囲いで流す。
 
-    ./run.sh prod-run tools/decisions/sample.py > sample.jsonl
+    ./run.sh prod-run tools/decisions/sample.py > all.jsonl
 
-- 対象: 訂正でない短信で、累計の営業利益が前年同期の 1.2 倍以上（両方とも黒字）
+- 対象: 訂正でない短信のすべて。`good` は、累計の営業利益が前年同期の 1.2 倍以上（両方とも黒字）
 - 買い: 開示後の最初の終値（`first_trading_day` の日）。売り: 次の短信の `first_trading_day` の前営業日の終値
 - 分割・併合は期間内の `adj_factor` の積で割って直す。配当は入れない（TOPIX も配当なし）
 """
@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import sqlite3
 import sys
 from bisect import bisect_left
@@ -23,9 +22,7 @@ from pathlib import Path
 
 from app.market.trading_days import first_trading_day
 
-PER_QUARTER_TOTAL = 4000
 MIN_GROWTH = 1.2
-SEED = 877
 PERIODS = {"Q1": "1Q", "Q2": "2Q", "Q3": "3Q", "FY": "FY"}
 
 
@@ -78,12 +75,9 @@ def main() -> None:
             counts["docs"] += 1
             cur = fin.get((code, PERIODS[ptype], end[:7]))
             prev = fin.get((code, PERIODS[ptype], _prev_year(end)))
-            if not cur or not prev:
-                counts["no_numbers"] += 1
-                continue
-            if not (prev[1] > 0 and cur[1] >= prev[1] * MIN_GROWTH):
-                continue
-            counts["good"] += 1
+            good = bool(cur and prev and prev[1] > 0 and cur[1] >= prev[1] * MIN_GROWTH)
+            counts["good"] += good
+            cur, prev = cur or (None, None, None), prev or (None, None, None)
             if i + 1 >= len(docs):
                 counts["no_next"] += 1
                 continue
@@ -101,21 +95,14 @@ def main() -> None:
                 "doc_id": doc_id, "code": code, "period_type": ptype, "period_end": end,
                 "available_at": avail.isoformat(sep=" ", timespec="minutes"),
                 "quarter": quarter, "d0": d0.isoformat(), "exit": exit_day.isoformat(),
-                "open_entry_ok": avail.date() < d0 or avail.hour < 9,
+                "open_entry_ok": avail.date() < d0 or avail.hour < 9, "good": good,
                 "sales": cur[0], "sales_prev": prev[0], "op": cur[1], "op_prev": prev[1], "fy_op_forecast": cur[2],
             })
 
-    rng = random.Random(SEED)
-    quota = PER_QUARTER_TOTAL // max(len(pool), 1)
-    print(json.dumps({"meta": dict(counts), "pool": {q: len(v) for q, v in sorted(pool.items())}, "quota": quota}))
+    print(json.dumps({"meta": dict(counts), "pool": {q: len(v) for q, v in sorted(pool.items())}}))
 
     for quarter in sorted(pool):
-        rows = pool[quarter]
-        rng.shuffle(rows)
-        taken = 0
-        for row in rows:
-            if taken >= quota:
-                break
+        for row in pool[quarter]:
             texts = dict(corpus.execute(
                 "select section, text from latest_sections where source = 'tdnet' and doc_id = ?"
                 " and section in ('results', 'outlook')", (row["doc_id"],)))
@@ -139,7 +126,6 @@ def main() -> None:
             row["text"] = "【経営成績】\n" + texts["results"] + (
                 "\n\n【今後の見通し】\n" + texts["outlook"] if texts.get("outlook") else "")
             sys.stdout.write(json.dumps(row, ensure_ascii=False) + "\n")
-            taken += 1
 
 
 if __name__ == "__main__":

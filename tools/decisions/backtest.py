@@ -56,13 +56,17 @@ def main() -> None:
     p.add_argument("--sectors", help="sectors.py の CSV。--neutral に要る")
     p.add_argument("--neutral", choices=("sector17", "sector33", "sector33+size"),
                    help="同じ四半期・同じ群の平均を、特徴と超過リターンの両方から引いてから比べる")
+    p.add_argument("--version", choices=tuple(questions.SETS), default=questions.COMPACT_VERSION)
+    p.add_argument("--only", choices=("good", "other"), help="好決算（営業利益が前年の 1.2 倍以上）だけ、またはそれ以外だけ")
     args = p.parse_args()
-    version = questions.COMPACT_VERSION
+    version = args.version
 
     docs = {}
     for line in Path(args.sample).read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         if "doc_id" not in r:
+            continue
+        if args.only and r.get("good", True) != (args.only == "good"):
             continue
         if args.entry == "open":
             if not r["open_entry_ok"] or r["ret_open"] is None:
@@ -103,6 +107,7 @@ def main() -> None:
             "select doc_id, qid, prob from answers where version = ?", (version,)):
         if doc_id in docs:
             feats[qid][doc_id] = prob
+    docs = {d: r for d, r in docs.items() if d in next(iter(feats.values()), {})}
     scanned = set().union(*[set(v) for v in feats.values()]) if feats else set()
     ex = np.array([docs[d]["excess"] for d in scanned])
     print(f"短信 {len(scanned)} 件（{args.entry} で買う）  超過リターン 平均 {ex.mean():+.2%} 中央値 {np.median(ex):+.2%}")
@@ -121,10 +126,11 @@ def main() -> None:
             out.append(f"{name} IC {ic:+.3f} t {t:+.1f} 正 {pos}/{n} Yes {len(yes):4d} 差 {diff:+.2%}")
         print(" | ".join(out))
 
-    table({d: docs[d]["op"] / docs[d]["op_prev"] for d in scanned}, f"{'（数字）営業増益率':<42}")
+    table({d: docs[d]["op"] / docs[d]["op_prev"] for d in scanned
+           if docs[d]["op"] and (docs[d]["op_prev"] or 0) > 0}, f"{'（数字）営業増益率':<42}")
     table({d: docs[d]["sales"] / docs[d]["sales_prev"] for d in scanned
            if docs[d]["sales"] and docs[d]["sales_prev"]}, f"{'（数字）増収率':<42}")
-    for qid in questions.COMPACT:
+    for qid in questions.SETS[version]:
         if qid in feats:
             table(feats[qid], f"{qid:<42}")
 
