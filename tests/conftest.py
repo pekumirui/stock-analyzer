@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-pytest_plugins = ["tools.dataflow.plugin", "tools.ci.shard"]
+pytest_plugins = ["tools.dataflow.plugin", "tools.ci.shard", "tools.schema.state_check"]
 
 DB_PATH = Path(tempfile.mkdtemp(prefix="stock-analyzer-pytest-")) / "stock.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{DB_PATH}"

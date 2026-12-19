@@ -2,6 +2,8 @@
 
 正は `app/schema_states.py`（`python -m tools.schema.render` で作り直す）。値の一覧は機能別のスキーマページ（[XBRL スキーマ](xbrl.md) など）にある。`[*]` は行の新規作成、行の削除、列を NULL にすることを表す。遷移は DB に届いた値の並びで数える。同じトランザクションの中で flush しただけの値（commit の前に書き直す値や、rollback で消える値）も 1 つの状態として数え、メモリの上で書き直しただけの値は数えない。同じ値への上書きは矢印にしない。条件は図のラベルでなく表を正とする。
 
+テストの間は `tools/schema/state_check.py` が、宣言に無い遷移を app・jobs・tools・mcp・analyzer のコードが書いたテストを落とす。SQLite の一時トリガーで見るので、ORM の flush も Core の upsert や UPDATE・生の SQL も同じに数える。テストのコードが自分で用意した行と、別のプロセスや SQLAlchemy を通らない sqlite3 の接続（`tools/prodslice/load.py` などの丸ごとの写し）は見ない。
+
 ## xbrl_filings.parse_status
 
 開示書類 1 件ごとのパース進捗。TDnet の短信 ZIP（`tdnet`）・EDINET の報告書（`edinet`）・TDnet の短信 PDF（`tdnet_pdf`）の 3 経路が使う。読む前に `pending` にして flush し、同じトランザクションで終わりの状態に書き換えるので、`pending` は commit されない。PDF の行は `skipped` にならない。
