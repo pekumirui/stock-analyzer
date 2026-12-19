@@ -17,7 +17,7 @@
 | `confidence` | `exact`（題名の年月かページの暦日からその月だと特定できた）/ `estimated`（題名から月が読めず、月末から 45 日以内の開示、または取得日という上限）/ `unknown`（日付なし） |
 | `source_ref` | ファイル名、開示番号、URL |
 
-同じ月に複数の候補が来たときは、`exact` が `estimated` に勝ち、`estimated` が `unknown` に勝つ。確かさが同じなら、より早い日付が勝ち、同じ日なら `tdnet`、`ir_page`、`manual`、`first_seen` の順、さらに時刻がある方が勝つ。`exact` を `estimated` や `unknown` に戻さない。
+同じ月に複数の候補が来たときは、`exact` が `estimated` に勝ち、`estimated` が `unknown` に勝つ。確かさが同じなら、より早い日付が勝ち、同じ日なら `tdnet`、`ir_page`、`manual`、`first_seen` の順、さらに時刻がある方が勝つ。`exact` を `estimated` や `unknown` に戻さない。戻すのは、人が `override` を付けて書いたときだけ（`app/monthly/publications.py` の `assign`）。
 
 | 経路 | 記録 |
 |---|---|
