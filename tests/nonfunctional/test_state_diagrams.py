@@ -1,28 +1,17 @@
 from __future__ import annotations
 
-import re
+import ast
+from functools import cache
 from pathlib import Path
 
 import pytest
 from sqlalchemy import Enum
 
 from app.models import Base
+from app.schema_states import EXCLUDED, START, TRANSITIONS
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs" / "schema" / "states.md"
-_SECTION = re.compile(r"^## (\w+)\.(\w+)\n(.*?)(?=^## |\Z)", re.M | re.S)
-_DIAGRAM = re.compile(r"```mermaid\n---\nconfig:\n  layout: elk\n---\nstateDiagram-v2\n(.*?)```", re.S)
-_EDGE = re.compile(r"^\s+(\[\*\]|\w+) --> (\[\*\]|\w+)(?::.*)?$", re.M)
-_ROW = re.compile(r"^\| `(\[\*\]|\w+)` \| `(\[\*\]|\w+)` \| .*? \| (.+) \|$", re.M)
-_BASIS = re.compile(r"`([\w/.]+\.py)` `(\w+)`")
-
-
-def _sections() -> dict[tuple[str, str], str]:
-    text = PAGE.read_text(encoding="utf-8")
-    return {(m.group(1), m.group(2)): m.group(3) for m in _SECTION.finditer(text) if _DIAGRAM.search(m.group(3))}
-
-
-SECTIONS = _sections()
+MACHINES = sorted(TRANSITIONS)
 
 
 def _enum_values(table: str, column: str) -> set[str]:
@@ -31,40 +20,44 @@ def _enum_values(table: str, column: str) -> set[str]:
     return set(col.type.enums)
 
 
-def _edges(body: str) -> set[tuple[str, str]]:
-    diagram = _DIAGRAM.search(body)
-    assert diagram
-    return set(_EDGE.findall(diagram.group(1)))
+@cache
+def _defs(path: str) -> set[str]:
+    names: set[str] = set()
+
+    def walk(node: ast.AST, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                name = prefix + child.name
+                if not isinstance(child, ast.ClassDef):
+                    names.add(name)
+                walk(child, name + ".")
+
+    walk(ast.parse((ROOT / path).read_text(encoding="utf-8")), "")
+    return names
 
 
-def test_the_page_has_state_diagrams():
-    assert len(SECTIONS) >= 3
-
-
-@pytest.mark.parametrize(("table", "column"), sorted(SECTIONS))
-def test_diagram_states_are_exactly_the_enum_values(table, column):
-    states = {s for edge in _edges(SECTIONS[(table, column)]) for s in edge} - {"[*]"}
+@pytest.mark.parametrize(("table", "column"), MACHINES)
+def test_states_are_exactly_the_enum_values(table, column):
+    states = {s for e in TRANSITIONS[(table, column)].edges for s in (e.src, e.dst)} - {START}
     values = _enum_values(table, column)
-    assert states == values, {"図にだけある": sorted(states - values), "Enum にだけある": sorted(values - states)}
+    assert states == values, {"宣言にだけある": sorted(states - values), "Enum にだけある": sorted(values - states)}
 
 
-@pytest.mark.parametrize(("table", "column"), sorted(SECTIONS))
-def test_every_arrow_has_a_row_with_a_basis_and_the_other_way_round(table, column):
-    body = SECTIONS[(table, column)]
-    rows = {(a, b): basis for a, b, basis in _ROW.findall(body)}
-    assert set(rows) == _edges(body)
-    for edge, basis in rows.items():
-        found = _BASIS.findall(basis)
-        assert found, edge
-        for path, func in found:
-            source = (ROOT / path).read_text(encoding="utf-8")
-            assert re.search(rf"^\s*(?:async )?def {func}\b", source, re.M), (edge, path, func)
+@pytest.mark.parametrize(("table", "column"), MACHINES)
+def test_every_edge_is_unique_and_names_existing_functions(table, column):
+    edges = TRANSITIONS[(table, column)].edges
+    pairs = [(e.src, e.dst) for e in edges]
+    assert len(pairs) == len(set(pairs)), pairs
+    for e in edges:
+        assert e.src != e.dst, e
+        assert e.label and e.when and e.basis, e
+        for path, func in e.basis:
+            assert func in _defs(path), f"{table}.{column} {e.src}→{e.dst}: {path} に def {func} が無い"
 
 
-@pytest.mark.parametrize(("table", "column"), sorted(SECTIONS))
-def test_every_diagram_says_where_a_row_starts(table, column):
-    edges = _edges(SECTIONS[(table, column)])
-    assert any(a == "[*]" for a, _ in edges)
+@pytest.mark.parametrize(("table", "column"), MACHINES)
+def test_every_machine_says_where_a_row_starts(table, column):
+    assert any(e.src == START for e in TRANSITIONS[(table, column)].edges)
 
 
 def _state_columns() -> set[tuple[str, str]]:
@@ -76,17 +69,12 @@ def _state_columns() -> set[tuple[str, str]]:
     }
 
 
-def _excluded() -> set[tuple[str, str]]:
-    body = PAGE.read_text(encoding="utf-8").split("## 状態遷移図に含めない列", 1)[1]
-    return set(re.findall(r"^\| `(\w+)\.(\w+)` \|", body, re.M))
-
-
-def test_every_state_column_has_a_diagram_or_a_reason():
-    columns = _state_columns()
-    missing = sorted(columns - set(SECTIONS) - _excluded())
+def test_every_state_column_is_declared_or_excluded():
+    missing = sorted(_state_columns() - set(TRANSITIONS) - set(EXCLUDED))
     assert not missing, (
-        f"docs/schema/states.md に {missing} が無い。"
-        "遷移があれば「## table.column」の図と表を、毎回計算し直す列なら「状態遷移図に含めない列」に行を足す"
+        f"app/schema_states.py に {missing} が無い。"
+        "遷移があれば TRANSITIONS に Machine を、毎回計算し直す列なら EXCLUDED に理由を足す"
     )
-    stale = sorted(_excluded() - columns)
-    assert not stale, f"docs/schema/states.md の「状態遷移図に含めない列」の {stale} は状態を持つ Enum 列ではない。行を消す"
+    assert not set(TRANSITIONS) & set(EXCLUDED)
+    for table, column in EXCLUDED:
+        _enum_values(table, column)

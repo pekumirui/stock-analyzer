@@ -9,6 +9,7 @@ from sqlalchemy import Enum, Table
 from sqlalchemy.dialects import sqlite
 from sqlalchemy.types import TypeDecorator
 
+from app import schema_states as states
 from app.models import Base, ItemSet, JstDateTime, UtcDateTime
 from tools.schema.erd import ERD_DIR, TBLS
 from tools.dataflow.render import DOMAINS, PAGE_DIR as FLOW_DIR, table_domain
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OVERVIEW = "docs/SCHEMA.md"
 PAGE_DIR = "docs/schema"
 REBUILD = "python -m tools.schema.render"
-HAND_WRITTEN = (f"{PAGE_DIR}/states.md",)
+STATES = f"{PAGE_DIR}/states.md"
 ERD_PAGE = f"{ERD_DIR}/index.html"
 _DIALECT = sqlite.dialect()
 LAYOUT = ["---", "config:", "  layout: elk", "---"]
@@ -352,9 +353,29 @@ def _page(key: str, label: str, own: list[Table]) -> str:
     return "\n".join(lines)
 
 
+def _machine(table: str, column: str, m: states.Machine) -> list[str]:
+    lines = [f"## {table}.{column}", "", m.intro, "", "```mermaid", *LAYOUT, "stateDiagram-v2"]
+    lines += [f"  {e.src} --> {e.dst}: {e.label}" for e in m.edges]
+    lines += ["```", "", "| 元 | 先 | 条件 | 根拠 |", "|---|---|---|---|"]
+    for e in m.edges:
+        basis = "<br>".join(f"`{path}` `{func}`" for path, func in e.basis)
+        lines.append(f"| `{e.src}` | `{e.dst}` | {e.when} | {basis} |")
+    lines.append("")
+    return lines
+
+
+def _states_page() -> str:
+    lines = ["# 状態遷移（行の状態を持つ列）", "", states.INTRO, ""]
+    for (table, column), m in states.TRANSITIONS.items():
+        lines += _machine(table, column, m)
+    lines += ["## 状態遷移図に含めない列", "", states.EXCLUDED_INTRO, "", "| 列 | 理由 |", "|---|---|"]
+    lines += [f"| `{table}.{column}` | {reason} |" for (table, column), reason in states.EXCLUDED.items()]
+    return "\n".join(lines) + "\n"
+
+
 def render() -> dict[str, str]:
     tables = _tables()
-    out = {}
+    out = {STATES: _states_page()}
     rows = []
     for key, label in DOMAINS:
         own = [t for t in tables if table_domain(t.name) == key]
@@ -394,10 +415,7 @@ def stale(root: Path = ROOT) -> list[str]:
     bad = [p for p, text in want.items() if not (root / p).is_file() or (root / p).read_text(encoding="utf-8") != text]
     page_dir = root / PAGE_DIR
     if page_dir.is_dir():
-        bad += [
-            f"{PAGE_DIR}/{p.name}" for p in page_dir.glob("*.md")
-            if f"{PAGE_DIR}/{p.name}" not in want and f"{PAGE_DIR}/{p.name}" not in HAND_WRITTEN
-        ]
+        bad += [f"{PAGE_DIR}/{p.name}" for p in page_dir.glob("*.md") if f"{PAGE_DIR}/{p.name}" not in want]
     return sorted(bad)
 
 

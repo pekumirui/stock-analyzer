@@ -10,7 +10,7 @@
 | 取込と保存の規則（機能ごと） | `docs/jobs/<機能>.md`。月次の行名は `docs/jobs/monthly_labels.md` |
 | API の応答の形と約束 | `docs/screen/api.md` |
 | 画面（タブ別）と共通の見た目 | `docs/screen/<tab>.md` / `docs/screen/SPEC.md` |
-| 行の状態の遷移図 | `docs/schema/states.md` |
+| 行の状態の遷移 | `app/schema_states.py`（`docs/schema/states.md` に生成） |
 | SQLite バックアップ | `docs/DESIGN_backup.md` |
 | VPS・MCP・共有データの運用 | `deploy/README.md` |
 | 利用者向けの手順 | `README.md` |

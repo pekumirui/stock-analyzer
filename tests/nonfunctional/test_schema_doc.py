@@ -128,6 +128,3 @@ def test_unobserved_tables_say_so_instead_of_linking():
     text = "\n".join(t for p, t in render().items() if p.startswith(PAGE_DIR + "/"))
     assert "テストでは観測されていない" in text
 
-
-def test_hand_written_states_page_is_not_reported_as_leftover():
-    assert f"{PAGE_DIR}/states.md" not in stale()
