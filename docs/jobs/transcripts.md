@@ -25,7 +25,7 @@
 - `source=logmi`、`doc_id=logmi-<記事番号>`、`doc_type` は `earnings_call`（決算説明会）か `ir_seminar`（個人投資家向け説明会）
 - 章は記事の節ごとに 1 つ。説明の部は `pres-NN <スライドの見出し>`、質疑応答は問いごとに `qa-NN <問い>`。章の名前は 128 字で切る。元を足すときも同じ名前の付け方にする
 - `available_at` は記事の公開日時（秒まで）。説明会の開催日（`held_on`）ではない。書き起こしが読めるのは公開されてからで、開催日で切ると決算予想のバックテストが公開前の文章を読む
-- `period_type` は NULL。記事の副題（「2027年3月期第2四半期決算説明」）は期に直さず `subtitle` に残す。前年比較のビューと `lake/tanshin_decisions` に入れないため
+- `period_type` は NULL。記事の副題（「2027年3月期第2四半期決算説明」）は期に直さず `subtitle` に残す。前年比較のビューに入れないため（`lake/tanshin_decisions` は採点の対象を TDnet の短信に絞っているので、`period_type` と関係なく入らない）
 - 原本は `data/logmi/<記事番号>.html.gz`。本文を作る前に置く（読めない記事でも原本は残る）。`backup_data` が OneDrive へコピーする。`tools/logmi/backfill.py --from-raw` はネットワークを使わずに原本から台帳と corpus.db を作り直す
 
 ## いつ取るか

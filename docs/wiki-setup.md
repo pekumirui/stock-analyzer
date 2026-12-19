@@ -18,7 +18,7 @@ VPS の CI/CD（self-hosted）には載せず、`ubuntu-latest` でビルドし�
 
 1. Cloudflare の [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) で **Create** > **Pages** > **Direct Upload** を選ぶ。Production branch は `main` にする。UI ではあとから変えられないので、違ったら [Update Project API](https://developers.cloudflare.com/pages/get-started/direct-upload/#production-branch-configuration) で直す。中身は空でよい。
 2. [API Tokens](https://dash.cloudflare.com/?to=/:account/api-tokens) の Custom Token で、**Account** / **Cloudflare Pages** / **Edit** だけを対象アカウントに絞って発行する。Workers や Zone DNS の権限は付けない。
-3. GitHub の **Settings** > **Secrets and variables** > **Actions** に、`wiki.yml` の `env` にある 3 つ（トークン、Account ID、プロジェクト名）を登録する。1 つでも無い間はビルドの検査だけ流れ、デプロイは警告を出して飛ばす。
+3. GitHub の **Settings** > **Secrets and variables** > **Actions** に、`wiki.yml` の `env` にある 3 つを登録する。トークンと Account ID は Secrets、プロジェクト名は Variables（`vars.CLOUDFLARE_PAGES_PROJECT`）に置く。1 つでも無い間はビルドの検査だけ流れ、デプロイは警告を出して飛ばす。
 
 ## Cloudflare Access による閲覧制限
 

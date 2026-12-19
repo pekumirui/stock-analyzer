@@ -1,6 +1,6 @@
 # 取込と保存の規則: EDINET
 
-EDINET API v2（`EDINET_API_KEY`）と金融庁の EDINET コードリスト（キー不要）から、TDnet・J-Quants に無い法定開示を取るときの判断の正本。財務 XBRL は TDnet の短信と同じ `app/xbrlp` で読む（[XBRL の取込](xbrl.md)）。ジョブの時刻・引数は自動生成の [ジョブ設計](gen/edinet.md)、書類種別ごとに書く表は [データの流れ](../dataflow/edinet.md)、表・列は [スキーマ](../schema/edinet.md)。取る書類種別は `app/edinet/` の各モジュール（`xbrl.py` の `DEFAULT_DOC_TYPES`、`buybacks.py`・`tender_offers.py`・`large_holdings.py` の `DOC_TYPES`）、縦覧期間は同じモジュールの `KEEP_YEARS` と `archive.py` の `_KEEP_YEARS`。
+EDINET API v2（`EDINET_API_KEY`）と金融庁の EDINET コードリスト（キー不要）から、TDnet・J-Quants に無い法定開示を取るときの判断の正本。財務 XBRL は TDnet の短信と同じ `app/xbrlp` で読む（[XBRL の取込](xbrl.md)）。ジョブの時刻・引数は自動生成の [ジョブ設計](gen/edinet.md)、書類種別ごとに書く表は [データの流れ](../dataflow/edinet.md)、表・列は [スキーマ](../schema/edinet.md)。取る書類種別は `app/edinet/` の各モジュール（`xbrl.py` の `DEFAULT_DOC_TYPES`、`buybacks.py`・`tender_offers.py`・`large_holdings.py` の `DOC_TYPES`）、縦覧期間は `buybacks.py`・`tender_offers.py`・`large_holdings.py` の `KEEP_YEARS` と、有報・半期報・四半期報の `archive.py` の `_KEEP_YEARS`。
 
 ## 全体構成と対象書類
 
@@ -16,7 +16,7 @@ EDINET API v2（`EDINET_API_KEY`）と金融庁の EDINET コードリスト（�
 
 ### 書類一覧
 
-- 取下げ・不開示・メタデータの修正は、その事象の日の一覧に同じ `doc_id` で再掲される。元の行を消さずに残すため、主キーは `(doc_id, file_date)`。
+- 取下げ・不開示・メタデータの修正は、その事象の日の一覧に同じ `doc_id` で再掲される。元の行を消さずに残すため、`edinet_documents` の主キーは一覧の日と連番で、`doc_id` を含めない（[スキーマ](../schema/edinet.md)）。
 - 大量保有（`350`・`360`）と公開買付け（`240`〜`340`）の一覧の `sec_code` は、対象銘柄でなく提出者のもの。対象銘柄は各パーサが本文から取る。
 - 取り直す日と確定の判定は `app/edinet/documents.py`、事後の事象を各表へ伝える規則は同じファイルの `apply_events`。
 
