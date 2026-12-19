@@ -20,7 +20,7 @@
 - 勘定科目を列に横持ちした表を作らない。
 - マッピングは YAML に置き、Python に書かない。名前空間は URI の完全一致で引かない。
 - マッピングに無い要素も捨てない。捨てるのは `XBRL_TEXT_MAX_CHARS` を超える長文の fact だけ（その要素にほかの fact が無ければ `xbrl_elements` の行もできない）。
-- `xbrl_financials` は正規化（`app/xbrl/normalize.py`）だけが書く。XBRL の数値で `statements` を書くのは `jobs/xbrl/xbrl_statements.py` だけ（`tests/nonfunctional/test_statements_writers.py`）。
+- `xbrl_financials` に行を入れるのは正規化（`app/xbrl/normalize.py`）だけ。filing を消す・取り下げる・読み直しで失敗にするときは、その filing の行をまとめて消す。XBRL の数値で `statements` を書くのは `jobs/xbrl/xbrl_statements.py` だけ（`tests/nonfunctional/test_statements_writers.py`）。
 - `app/xbrlp/` を改変してコンテキストの解釈を混ぜない。ラッパの `app/xbrl/` に書く。`Arelle` を依存に足さない。
 
 ## 取得と解析
@@ -125,7 +125,7 @@ PDF しかない 1Q・3Q（2024-06〜2026-07 の開示）の事業別を埋め�
 - `xbrl_segments` は作り直す層なので、規則の読みは毎回 HTML から作る。規則で通らない書類は、一度だけ Haiku で読んだ値を `config/xbrl/pdf_segment_readings.json` に置き、同じ照合にかける。毎回の取込で LLM は呼ばない。
 - PDF に要素名は無いので、member は `pdf:<行名>`。計・その他・合計・調整額が一列ずつなら標準の名前（`pdf:ReportableSegmentsMember` など）にして、会社の XBRL の行に重ねる。`source_fact_id` は NULL。
 - 同じ期に XBRL（EDINET・TDnet ZIP）の filing があれば、画面（`segment_table`）はそちらを採る。行名・科目名・並びも XBRL の行を先に使う。
-- PDF の行名を会社の XBRL の名前に揃えるのは、確かめた一覧 `config/xbrl/segment_label_fixes.json` の `rows`（why が「短信 PDF の行名」）。名前が変わった行・組み替えた行は揃えない（KAB-719）。
+- PDF の行名を会社の XBRL の名前に揃えるのは、確かめた一覧 `config/xbrl/pdf_segment_label_fixes.json` の `rows`。名前が変わった行・組み替えた行は揃えない（KAB-719）。
 - 既にある filing は `jobs/xbrl/pdf_segments.py` で読み直す（`--dry-run` は数えるだけ、`--from-json` は別の読みのファイルで試す）。単一セグメントの会社とセグメント情報の無い書類は対象外。
 
 ### 短信 PDF の回帰チェック

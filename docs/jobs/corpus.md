@@ -22,7 +22,7 @@
 
 ## いつ入るか
 
-- 日中の TDnet の連鎖（`tdnet_xbrl_r2` から始まる cron の行）の最後と、corpus の連鎖（`jobs/corpus/` のジョブを並べた cron の行）で入れる。時刻は [JOBS.md](../JOBS.md)。決算の日のうちに `corpus_read` で読めるようにするため（KAB-788）。corpus の連鎖だけだと、昼に出た短信が翌日まで読めない。`available_at` は開示の時刻なので、締切で切る決算予想では、バックテストで読めた材料が本番の事前予想で読めなかった
+- 日中の TDnet の連鎖（`tdnet_list` から始まる cron の行）の最後と、corpus の連鎖（`jobs/corpus/` のジョブを並べた cron の行）で入れる。時刻は [JOBS.md](../JOBS.md)。決算の日のうちに `corpus_read` で読めるようにするため（KAB-788）。corpus の連鎖だけだと、昼に出た短信が翌日まで読めない。`available_at` は開示の時刻なので、締切で切る決算予想では、バックテストで読めた材料が本番の事前予想で読めなかった
 - corpus.db に書くジョブは同時に 1 本だけ。SQLite は書き手が 1 つで、ほかは 30 秒待つと落ちる。入れ済みかの判定はジョブの初めに 1 度読むので、適時開示を入れる 2 本（定期の `timely.py` と手で流す `timely_irbank.py`）が重なると同じ開示が 2 度入る
   - `corpus.open_engine` が `corpus.db.lock` の排他ロックをプロセスの終わりまで持つ。取れなければ 10 分待ち、取れなければ `busy` と出して書かずに終わる（終了コード 0）。どのジョブも何度流しても同じ結果なので、次の回が拾う
   - 手で長く流す `tools/corpus/timely_irbank.py` もロックを持つ。流している間、定期の分は飛ぶ
@@ -32,7 +32,7 @@
 - その文章が市場で読めるようになった時刻（JST）。短信は `xbrl_filings.submitted_at`、有報は `edinet_documents.submit_datetime`（EDINET の提出日時）
 - 適時開示は `tdnet_disclosures.disclosed_at`（分まで）。強い元の時刻が残るので、TDnet の一覧・IRBANK の API の `disclosed_at`・短信 ZIP の `submitted_at` の順（[`xbrl.md`](xbrl.md) の `tdnet_disclosures`）
 - 有報で提出日時が無い書類は入れない。`file_date` の 0 時で埋めると、実際より前に読めたことになる
-- 抽出した時刻（`created_at`）ではない。文章は開示のあと変わらないので、検索の `as_of` は `available_at` だけで切る
+- 抽出した時刻（`created_at`）ではない。文章は開示のあと変わらないので、検索の `as_of` は `available_at` だけで切る（切り方は下の「全文検索」）
 
 ## 適時開示
 
@@ -140,7 +140,7 @@ ZIP の無い 2021-08〜2026-08 の短信は、`tdnet_pdf_documents` の HTML（
 - トリガーは `open_engine` が毎回作り直す。`'rebuild'` を流すと古い版まで索引に入るので使わない
 - `search` は空白で区切った語をすべて含む章を、`available_at` の新しい順に返す。3 字以上の語は索引で引き、2 字以下の語（「為替」など）は索引が使えないので本文を全部読む
 - どちらの道でも最新版の条件を付けるので、結果に古い版は出ない
-- `as_of` は `available_at <= as_of` だけで切る。MCP の `corpus_search` が同じ関数を読み取り専用で呼ぶ
+- `as_of` は `available_at` を `app/point_in_time.py` の `visible_sql` で切る。時刻の無い開示はその日の 23:59:59 から読める。MCP の `corpus_search` が同じ関数を読み取り専用で呼ぶ
 
 ## 書類ごとの期と章の系列（前年突き合わせ）
 

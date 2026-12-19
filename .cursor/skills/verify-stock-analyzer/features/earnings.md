@@ -1,6 +1,6 @@
 # 決算速報
 
-The default tab lists one day's filings and shows the picked issuer's tables. Spec is `docs/screen/earnings.md`. Screens, APIs and params are in `docs/screen/gen/earnings.md`. Code is `static/js/earnings.js`.
+決算速報 lists one day's filings and shows the picked issuer's tables. Spec is `docs/screen/earnings.md`. Screens, APIs and params are in `docs/screen/gen/earnings.md`. Code is `static/js/earnings.js`.
 
 ## Driving it with verify-stock-analyzer
 

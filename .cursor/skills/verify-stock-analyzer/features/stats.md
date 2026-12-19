@@ -1,6 +1,6 @@
 # 統計
 
-統計 lists the FRED series and the 工作機械受注 (JMTBA) series with a 新着 feed, and opens one series' detail page with a chart, breakdowns and revisions. Spec is `docs/screen/stats.md`. Screens, APIs and params are in `docs/screen/gen/stats.md`. Code is `static/js/stats.js`, `app/api/stats.py` and `app/stats.py`.
+統計 lists every series registered under `config/macro/` (FRED, 日本銀行, 工作機械受注) with a 新着 feed, and opens one series' detail page with a chart, breakdowns and revisions. Spec is `docs/screen/stats.md`. Screens, APIs and params are in `docs/screen/gen/stats.md`. Code is `static/js/stats.js`, `app/api/stats.py` and `app/stats.py`.
 
 ## Driving it with verify-stock-analyzer
 

@@ -1,6 +1,6 @@
 ---
 name: verify-stock-analyzer
-description: "Drive the stock-analyzer SPA (FastAPI + static/index.html + static/css/ + static/js/) the way a user does: launch uvicorn, open tabs, call the same /api/* the UI uses, capture evidence. Reach for this when proving 市況 / 決算速報 / 銘柄 (概要 / 株価 / 業績詳細 / 事業別 / ニュース / 株主 / モデル) / スクリーナー / 月次 / サプライ / 統計 / ランキング (PTS) / 大量保有報告書 after a UI or API change."
+description: "Drive the stock-analyzer SPA (FastAPI + static/index.html + static/css/ + static/js/) the way a user does: launch uvicorn, open tabs, call the same /api/* the UI uses, capture evidence. Reach for this when proving 市況 / 決算速報 / 銘柄 (its subtabs in `static/index.html`) / スクリーナー / 月次 / サプライ / 統計 / ランキング (PTS) / 大量保有報告書 after a UI or API change."
 ---
 
 # verify-stock-analyzer

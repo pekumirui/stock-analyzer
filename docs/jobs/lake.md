@@ -13,7 +13,7 @@
 - 列と型は `app/lake/__init__.py` の `SCHEMA` だけで決める。`write` は合わない行を 1 行も書かずに落とす
 - 縦持ち。1 行が 1 つの書類の 1 つの質問の値
 - `probabilities` は段階ごとの確率。API は段階の番号（`"0"`〜`"4"`）をキーにした辞書で返すので、`criteria` の順の配列に並べ直して持つ。`value` はこの配列の番号を重みにした平均と一致する
-- `input_sha256` は読ませた文章の sha256。`corpus.db` の `sections.sha256` と同じ値で、どの版の文章を採点したかを指す
+- `input_sha256` は読ませた文章の sha256。文章は `corpus.db` の最新版の章を `app/corpus/__init__.py` の `document_text` でつないだ全文なので、章ごとの `sections.sha256` とは章が 1 つの書類でしか一致しない。どの版の文章を採点したかを指す
 
 ## available_at
 

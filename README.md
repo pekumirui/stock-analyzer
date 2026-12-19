@@ -28,7 +28,7 @@ cp .env.example .env
 
 Windows は `.\setup.ps1` と `.\run.ps1 <コマンド>`（`prod` / `prod-run` / `serve-prod` は Linux のみ）。スクリプト実行がブロックされる場合は一度だけ `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`。
 
-コマンドの一覧は `./run.sh help`、各ジョブの引数は [docs/JOBS.md](docs/JOBS.md)。本番につなぐ鍵は [deploy/README.md](deploy/README.md)「本番の読み取り」。
+コマンドの一覧は `./run.sh` を引数なしで流すと出る（`run.sh` の `case`）。各ジョブの引数は [docs/JOBS.md](docs/JOBS.md)。本番につなぐ鍵は [deploy/README.md](deploy/README.md)「本番の読み取り」。
 
 > **バックフィル年数の目安**
 > RS は 252 営業日、MA200 は 200 営業日の履歴が要るため、取得期間の最初の約 1 年はステージ判定・RS ランクが出ない。
