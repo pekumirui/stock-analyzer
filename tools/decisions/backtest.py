@@ -58,13 +58,18 @@ def main() -> None:
                    help="同じ四半期・同じ群の平均を、特徴と超過リターンの両方から引いてから比べる")
     p.add_argument("--version", choices=tuple(questions.SETS), default=questions.COMPACT_VERSION)
     p.add_argument("--only", choices=("good", "other"), help="好決算（営業利益が前年の 1.2 倍以上）だけ、またはそれ以外だけ")
+    p.add_argument("--exclude", help="この JSONL にある短信を外す（質問選びに使った分を除いて確かめ直す）")
     args = p.parse_args()
     version = args.version
+    excluded = set()
+    if args.exclude:
+        with open(args.exclude, encoding="utf-8") as f:
+            excluded = {json.loads(line).get("doc_id") for line in f}
 
     docs = {}
-    for line in Path(args.sample).read_text(encoding="utf-8").splitlines():
+    for line in Path(args.sample).open(encoding="utf-8"):
         r = json.loads(line)
-        if "doc_id" not in r:
+        if "doc_id" not in r or r["doc_id"] in excluded:
             continue
         if args.only and r.get("good", True) != (args.only == "good"):
             continue
