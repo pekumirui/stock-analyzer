@@ -355,21 +355,17 @@ def _page(key: str, label: str, own: list[Table]) -> str:
 
 def _machine(table: str, column: str, m: states.Machine) -> list[str]:
     lines = [f"## {table}.{column}", "", m.intro, "", "```mermaid", *LAYOUT, "stateDiagram-v2"]
-    if m.direction:
-        lines.append(f"  direction {m.direction}")
     lines += [f"  {e.src} --> {e.dst}: {e.label}" for e in m.edges]
     lines += ["```", "", "| 元 | 先 | 条件 | 根拠 |", "|---|---|---|---|"]
     for e in m.edges:
         basis = "<br>".join(f"`{path}` `{func}`" for path, func in e.basis)
         lines.append(f"| `{e.src}` | `{e.dst}` | {e.when} | {basis} |")
     lines.append("")
-    if m.note:
-        lines += [m.note, ""]
     return lines
 
 
-def states_page() -> str:
-    lines = [f"# {states.TITLE}", "", states.INTRO, ""]
+def _states_page() -> str:
+    lines = ["# 状態遷移（行の状態を持つ列）", "", states.INTRO, ""]
     for (table, column), m in states.TRANSITIONS.items():
         lines += _machine(table, column, m)
     lines += ["## 状態遷移図に含めない列", "", states.EXCLUDED_INTRO, "", "| 列 | 理由 |", "|---|---|"]
@@ -379,7 +375,7 @@ def states_page() -> str:
 
 def render() -> dict[str, str]:
     tables = _tables()
-    out = {STATES: states_page()}
+    out = {STATES: _states_page()}
     rows = []
     for key, label in DOMAINS:
         own = [t for t in tables if table_domain(t.name) == key]
