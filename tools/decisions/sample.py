@@ -27,7 +27,13 @@ PERIODS = {"Q1": "1Q", "Q2": "2Q", "Q3": "3Q", "FY": "FY"}
 
 
 def _ro(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        db.execute("select 1 from sqlite_master limit 1").fetchall()
+    except sqlite3.OperationalError:
+        # 囲いは読み取り専用で -shm を作れない。ほかに開いている接続が無いとここに来る（書き手もいない）
+        db = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
+    return db
 
 
 def _prev_year(d: str) -> str:
