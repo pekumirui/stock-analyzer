@@ -479,12 +479,12 @@ class MonthlyPublication(Base):
     confidence = Column(
         _one_of(
             {"exact": "題名の年月かページの暦日から、その月だと特定できた"},
-            {"estimated": "題名から月が読めない。月末から45日以内の開示、または取得日という上限"},
+            {"estimated": "取得日という上限か、人や AI が推定として書いた日"},
             {"unknown": "公表日は分からない。published_on は NULL"},
             length=16,
         ),
         nullable=False,
-        comment="exact は題名かページの暦日。estimated は45日以内の推定か取得日。unknown は日付なし",
+        comment="exact は題名かページの暦日。estimated は取得日か人や AI の推定。unknown は日付なし",
     )
     unknown_reason = Column(
         String(32), nullable=True,
