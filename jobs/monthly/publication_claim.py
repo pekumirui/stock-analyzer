@@ -17,11 +17,8 @@ _YEAR_MONTH_RE = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月度")
 _FY_MONTH_RE = re.compile(r"(\d{1,2})\s*月期\s*(\d{1,2})\s*月度")
 _BARE_MONTH_RE = re.compile(r"(?<!\d)(\d{1,2})\s*月度")
 _CAL_MONTH_RE = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月(?!度|期|\s*\d)")
-_MONTH_WORD_RE = re.compile(r"月\s*度")
 _PDF_SIDECAR = ".pdf-ingest.json"
 _PDF_NAME_RE = re.compile(r"^(\d{8})_.*\.pdf$", re.IGNORECASE)
-CRAWLER_START = date(2026, 9, 1)
-ESTIMATE_DAYS = 45
 
 
 def expected_month(as_of: date) -> tuple[int, int]:
@@ -112,27 +109,6 @@ def month_from_title(title: str, disclosed: date) -> tuple[int, int] | None:
     return report_month(title, disclosed) or titled_calendar_month(title, disclosed)
 
 
-def title_mentions_month(title: str) -> bool:
-    return _MONTH_WORD_RE.search(normalize_title(title)) is not None
-
-
-def estimate_month(disclosed: date) -> tuple[int, int] | None:
-    year, month = disclosed.year, disclosed.month
-    found: list[tuple[int, int]] = []
-    for _ in range(3):
-        if month == 1:
-            year, month = year - 1, 12
-        else:
-            month -= 1
-        end = date(year, month, calendar.monthrange(year, month)[1])
-        delta = (disclosed - end).days
-        if 0 < delta <= ESTIMATE_DAYS:
-            found.append((year, month))
-    if not found:
-        return None
-    return max(found)
-
-
 def ir_release(as_of: date, seen: date | None, html: str | None, ref: str | None = None) -> Pub:
     page = calendar_page_date(html) if html else None
     if page is not None and page.year == as_of.year:
@@ -172,34 +148,9 @@ def pdf_backfill_claim(
     parsed = report_month(body, disclosed) if body else None
     if parsed is None:
         parsed = month_from_title(name, disclosed)
-    if parsed is not None:
-        return parsed, dated("tdnet", disclosed, clock, ref, confidence="exact")
-    if title_mentions_month(body) or title_mentions_month(name):
+    if parsed is None:
         return None
-    estimated = estimate_month(disclosed)
-    if estimated is None:
-        return None
-    return estimated, dated("tdnet", disclosed, clock, ref, confidence="estimated")
-
-
-def html_backfill_claim(
-    as_of: date,
-    seen: date | None,
-    html: str | None,
-    ref: str | None,
-) -> tuple[tuple[int, int], Pub] | None:
-    page = calendar_page_date(html) if html else None
-    if page is not None and page.year == as_of.year:
-        return expected_month(page), dated("ir_page", page, ref=ref)
-    if not is_month_end(as_of):
-        return expected_month(as_of), dated("ir_page", as_of, ref=ref)
-    ym = (as_of.year, as_of.month)
-    if (
-        seen is not None and seen != date.min and seen >= CRAWLER_START
-        and ym >= (CRAWLER_START.year, CRAWLER_START.month)
-    ):
-        return ym, dated("first_seen", seen, ref=ref)
-    return None
+    return parsed, dated("tdnet", disclosed, clock, ref, confidence="exact")
 
 
 def origin_pub(origin: str, day: date, seen: date | None, ref: str | None) -> Pub:
@@ -294,15 +245,12 @@ def _exact_pdf_claim(
     page_text: Callable[[Path], str],
 ) -> tuple[tuple[int, int], Pub] | None:
     claim = pdf_backfill_claim(pdf.name, disclosed, clock, ref)
-    if claim is not None and claim[1].confidence == "exact":
+    if claim is not None:
         return claim
     text = page_text(pdf)
     if not text:
         return None
-    claim = pdf_backfill_claim(pdf.name, disclosed, clock, ref, text)
-    if claim is None or claim[1].confidence != "exact":
-        return None
-    return claim
+    return pdf_backfill_claim(pdf.name, disclosed, clock, ref, text)
 
 
 def sibling_exact_claims(

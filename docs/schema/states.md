@@ -2,7 +2,7 @@
 
 正は `app/schema_states.py`（`python -m tools.schema.render` で作り直す）。値の一覧は機能別のスキーマページ（[XBRL スキーマ](xbrl.md) など）にある。`[*]` は行の新規作成、行の削除、列を NULL にすることを表す。遷移は DB に届いた値の並びで数える。同じトランザクションの中で flush しただけの値（commit の前に書き直す値や、rollback で消える値）も 1 つの状態として数え、メモリの上で書き直しただけの値は数えない。同じ値への上書きは矢印にしない。条件は図のラベルでなく表を正とする。
 
-テストの間は `tools/schema/state_check.py` が、宣言に無い遷移を app・jobs・tools・mcp・analyzer のコードが書いたテストを落とす。SQLite の一時トリガーで見るので、ORM の flush も Core の upsert や UPDATE・生の SQL も同じに数える。テストのコードが自分で用意した行と、別のプロセスや SQLAlchemy を通らない sqlite3 の接続（`tools/prodslice/load.py` などの丸ごとの写し）は見ない。
+テストの間は `tools/schema/state_check.py` が、宣言に無い遷移を app・jobs・tools・mcp・analyzer のコードが書いたテストを落とす。宣言にも除外にも無い Enum 列を、既にある行の上で書き換えたテストも落とす（列の名前によらない）。SQLite の一時トリガーで見るので、ORM の flush も Core の upsert や UPDATE・生の SQL も同じに数える。テストのコードが自分で用意した行と、別のプロセスや SQLAlchemy を通らない sqlite3 の接続（`tools/prodslice/load.py` などの丸ごとの写し）は見ない。
 
 ## xbrl_filings.parse_status
 
@@ -417,12 +417,42 @@ stateDiagram-v2
 | `ok` | `truncated` | `--from-raw` で作り直したとき、今のパーサーが原本を壁で切れていると読んだ（パーサーを変えたとき） | `app/transcripts/__init__.py` `rebuild`<br>`app/transcripts/__init__.py` `store`<br>`app/transcripts/__init__.py` `status_of` |
 | `no_code` | `truncated` | `--from-raw` で作り直したとき、code があとから `stocks` に入り、原本が壁で切れていた | `app/transcripts/__init__.py` `rebuild`<br>`app/transcripts/__init__.py` `store`<br>`app/transcripts/__init__.py` `status_of` |
 
+## statements.source
+
+決算サマリ 1 行の値をどこから入れたかを表す。J-Quants の行は短信 XBRL が来ると XBRL の値で上書きして `xbrl` にし、そのあとの J-Quants の取り込みは空欄だけを埋めて `xbrl` のまま残す。NULL は列ができる前の J-Quants の行。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> jquants: J-Quants
+  [*] --> xbrl: 短信 XBRL
+  jquants --> xbrl: 短信 XBRL
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `jquants` | J-Quants の応答で行を作る | `app/market/ingest.py` `upsert_statements` |
+| `[*]` | `xbrl` | J-Quants より先に短信 XBRL で行を作る。NULL の行に XBRL が来たときも | `app/xbrl/statements.py` `merge_into` |
+| `jquants` | `xbrl` | J-Quants の行に短信 XBRL の値を上書きする | `app/xbrl/statements.py` `merge_into` |
+
 ## 状態遷移図に含めない列
 
-以下の列は、取り込みのたびに計算し直す値で、前回の状態から遷移する列ではない。
+以下の列は、前回の値から移る状態ではないので図を描かない。書き直すたびに今の入力から値を決め直すか、決まった順位で強い方を残すか、決めた行を正しい値に直すだけである。
 
 | 列 | 理由 |
 |---|---|
 | `edinet_tender_offers.status` | 最新の提出書類から毎回計算し直す（`app/edinet/tender_offers.py` の `offer_row`） |
 | `xbrl_geo_status.status` | 有報を読むたびに行を消して作り直す（`app/edinet/geo_regions.py` の `store_geo`） |
 | `xbrl_major_customer_status.status` | 有報を読むたびに行を消して作り直す（`app/edinet/major_customers.py` の `store_customers`） |
+| `xbrl_filings.doc_type` | 書類を読むたびに、書類のメタデータから書き直す（`app/xbrl/store.py` の `parse_zip_into_filing`、`app/xbrl/pdf/__init__.py` の `_upsert`） |
+| `xbrl_filings.period_type` | 書類を読むたびに、書類のメタデータから書き直す（`app/xbrl/store.py` の `parse_zip_into_filing`） |
+| `xbrl_filings.accounting_standard` | 書類を読むたびに、書類のメタデータと名前空間から書き直す（`app/xbrl/store.py` の `parse_zip_into_filing`） |
+| `xbrl_financials.source_layer` | 正規化のたびに、値を取った要素から書き直す（`app/xbrl/normalize.py` の `normalize_filing`） |
+| `tdnet_disclosures.origin` | 同じ開示が別の出どころから来たら、Enum の並びで前にある強い出どころを残す（`app/xbrl/disclosures.py` の `merge`） |
+| `tanshin_covers.source` | 表紙を読むたびに、読んだ候補の出どころで書き直す（`app/market/tanshin_cover.py` の `save_cover`） |
+| `homepages.source` | 取り込みのたびに候補から選び直す。`manual` の行だけは選び直さない（`app/market/homepages.py` の `sync_homepages`） |
+| `company_excel_versions.visible_rule` | 見える時刻を決めた規則。今の規則で計算し直して時刻が早まったときだけ書き直す（`app/market/company_excel.py` の `revisit_visible`） |
+| `monthly_elements.unit` | 決めた銘柄の行だけ、正しい単位に直す（`app/monthly/maintenance.py` の `apply_known_monthly_element_units`） |

@@ -7,10 +7,11 @@ from functools import cache
 from pathlib import Path
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import Enum, event
 from sqlalchemy.engine import Engine
 
-from app.schema_states import START, TRANSITIONS
+from app.models import Base
+from app.schema_states import EXCLUDED, START, TRANSITIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 FUNC = "kab_state"
@@ -25,6 +26,13 @@ ALLOWED = {key: {(e.src, e.dst) for e in m.edges} for key, m in TRANSITIONS.item
 COLUMNS: dict[str, tuple[str, ...]] = {}
 for _table, _column in TRANSITIONS:
     COLUMNS[_table] = (*COLUMNS.get(_table, ()), _column)
+UNDECLARED: dict[str, tuple[str, ...]] = {}
+for _t in Base.metadata.tables.values():
+    _cols = tuple(c.name for c in _t.columns
+                  if isinstance(c.type, Enum) and (_t.name, c.name) not in TRANSITIONS and (_t.name, c.name) not in EXCLUDED)
+    if _cols:
+        UNDECLARED[_t.name] = _cols
+WATCHED = set(COLUMNS) | set(UNDECLARED)
 WRITE = re.compile(r"^\s*(?:WITH\b.*?)?\b(?:INSERT|UPDATE|DELETE|REPLACE)\b", re.I | re.S)
 TARGET = re.compile(r"\b(?:INTO|UPDATE|FROM)\s+(?:main\.)?[\"`]?(\w+)", re.I)
 
@@ -33,10 +41,17 @@ _found: list[str] = []
 
 
 def _triggers(table: str) -> list[str]:
-    cols = COLUMNS[table]
+    out = [
+        f"CREATE TEMP TRIGGER IF NOT EXISTS {FUNC}_{table}_{c} AFTER UPDATE OF {c} ON main.{table} "
+        f"WHEN OLD.{c} IS NOT NEW.{c} BEGIN SELECT {FUNC}('{table}', '{c}', OLD.{c}, NEW.{c}); END"
+        for c in UNDECLARED.get(table, ())
+    ]
+    cols = COLUMNS.get(table, ())
+    if not cols:
+        return out
     put = "".join(f"SELECT {FUNC}('{table}', '{c}', NULL, NEW.{c}) WHERE NEW.{c} IS NOT NULL; " for c in cols)
     drop = "".join(f"SELECT {FUNC}('{table}', '{c}', OLD.{c}, NULL) WHERE OLD.{c} IS NOT NULL; " for c in cols)
-    out = [
+    out += [
         f"CREATE TEMP TRIGGER IF NOT EXISTS {FUNC}_{table}_ins AFTER INSERT ON main.{table} BEGIN {put}END",
         f"CREATE TEMP TRIGGER IF NOT EXISTS {FUNC}_{table}_del AFTER DELETE ON main.{table} BEGIN {drop}END",
     ]
@@ -72,7 +87,7 @@ def _writer() -> str | None:
 
 def _seen(table: str, column: str, old: str | None, new: str | None) -> None:
     pair = (START if old is None else old, START if new is None else new)
-    if pair in ALLOWED[(table, column)]:
+    if (table, column) in ALLOWED and pair in ALLOWED[(table, column)]:
         return
     writer = _writer()
     if writer is not None:
@@ -84,7 +99,7 @@ def _watch(raw, table: str) -> None:
     have = raw.execute(
         "SELECT count(*) FROM sqlite_temp_master WHERE type = 'trigger' AND tbl_name = ?", (table,)
     ).fetchone()[0]
-    if have == len(COLUMNS[table]) + 2:
+    if have == len(_triggers(table)):
         return
     if raw.execute("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
         for sql in _triggers(table):
@@ -94,7 +109,7 @@ def _watch(raw, table: str) -> None:
 def _before_cursor_execute(conn, cursor, statement, parameters, context, executemany) -> None:
     if conn.dialect.name != "sqlite" or not WRITE.match(statement):
         return
-    tables = {t for t in TARGET.findall(statement) if t in COLUMNS}
+    tables = {t for t in TARGET.findall(statement) if t in WATCHED}
     if not tables:
         return
     record = conn.connection
@@ -123,7 +138,8 @@ def _phase():
         raise AssertionError(
             "app/schema_states.py の TRANSITIONS に無い遷移をコードが書いた: "
             + " / ".join(dict.fromkeys(found))
-            + "。コードが正しければ Edge を足し、`python -m tools.schema.render` で docs/schema/states.md を作り直す"
+            + "。コードが正しければ Edge を足す。宣言の無い列なら、遷移があれば Machine を、毎回計算し直す列なら EXCLUDED に理由を足す。"
+            "足したら `python -m tools.schema.render` で docs/schema/states.md を作り直す"
         )
     return result
 
