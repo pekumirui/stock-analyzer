@@ -588,13 +588,9 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 | `code` | VARCHAR(5) |  | → `daily_prices.(code, date)`（制約なし） |  |  | 5 桁の銘柄コード |
 | `date` | DATE |  | → `daily_prices.(code, date)`（制約なし） |  |  | ストップ高・ストップ安を付けた取引日 |
 | `side` | VARCHAR(8) |  |  | `upper` ストップ高<br>`lower` ストップ安 |  |  |
-| `ai_vendor` | VARCHAR(32) |  |  |  |  | 理由を書いた AI のブランド（GPT、Claude、Gemini、Grok） |
-| `ai_model` | VARCHAR(64) | 可 |  |  |  | ブランド内のモデル名。Grok は NULL |
-| `ai_version` | VARCHAR(120) | 可 |  |  |  | 番号の文字列。番号なしは NULL |
-| `author_ai` | VARCHAR(120) |  |  |  |  | 理由を書いた AI（例 Gemini Carbon、Claude Opus 4.7） |
 | `reason` | TEXT |  |  |  |  | ストップ高・ストップ安の理由の要約（200 字まで） |
 | `sources_json` | TEXT |  |  |  |  | 根拠（開示・報道の title・url・date・note）の JSON 配列 |
-| `doc_hash` | VARCHAR(64) |  |  |  |  | 正規化した理由文書の SHA-256。同じ銘柄・日・方向・同じ AI の最新の行と同じなら行を足さない |
+| `doc_hash` | VARCHAR(64) |  |  |  |  | 正規化した理由文書の SHA-256。同じ銘柄・日・方向の最新の行と同じなら行を足さない |
 | `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
 
 | 索引・一意 | 列 | 一意 |

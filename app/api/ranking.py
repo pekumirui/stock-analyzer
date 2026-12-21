@@ -21,14 +21,14 @@ from ..market.price_ranking import (
     trading_dates,
 )
 from ..models import DailyPrice, EarningsEvent, LimitMoveReason, Stock, Topix
-from .model import _author_ai, _dry_run, _dump, _only_keys
+from .model import _dry_run, _dump, _only_keys
 from .monthly._common import ApiError, _jst_now, _parse_code, _require_object, forbid_proxied_write
 from .shape import Shape
 
 
 router = APIRouter()
 
-LIMIT_POST_KEYS = frozenset({"code", "date", "side", "reason", "sources", "dry_run", "author_ai", "author_version"})
+LIMIT_POST_KEYS = frozenset({"code", "date", "side", "reason", "sources", "dry_run"})
 
 
 class EarningsPerfRow(Shape):
@@ -81,7 +81,6 @@ class PriceRankingRow(Shape):
     market_cap: float | None
     reason_id: int | None = None
     reason: str | None = None
-    reason_author: str | None = None
     reason_saved_at: datetime | None = None
     reason_sources: list[LimitReasonSource] | None = None
 
@@ -130,7 +129,6 @@ class LimitReasonSaved(Shape):
     unchanged: bool
     id: int | None
     saved_at: datetime | None
-    author_ai: str
 
 
 class LimitReasonDeleted(Shape):
@@ -138,7 +136,6 @@ class LimitReasonDeleted(Shape):
     code: str
     date: str
     side: Literal["upper", "lower"]
-    author_ai: str
     saved_at: datetime
     deleted: bool
 
@@ -320,7 +317,6 @@ def post_limit_reason(
     _only_keys(body, LIMIT_POST_KEYS)
     code5 = _parse_code(str(body.get("code") or ""))
     day = _parse_iso_date(body.get("date"))
-    author = _author_ai(body)
     dry_run = _dry_run(body)
     px = db.get(DailyPrice, (code5, day))
     if px is None:
@@ -343,7 +339,7 @@ def post_limit_reason(
     doc_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     out = {
         "code": code5, "date": day.isoformat(), "side": side, "dry_run": dry_run,
-        "saved": False, "unchanged": False, "id": None, "saved_at": None, "author_ai": author.label,
+        "saved": False, "unchanged": False, "id": None, "saved_at": None,
     }
     if dry_run:
         return out
@@ -355,7 +351,6 @@ def post_limit_reason(
                 LimitMoveReason.code == code5,
                 LimitMoveReason.date == day,
                 LimitMoveReason.side == side,
-                LimitMoveReason.author_ai == author.label,
             )
             .order_by(LimitMoveReason.id.desc())
             .first()
@@ -364,8 +359,7 @@ def post_limit_reason(
             return latest.id, latest.saved_at, True
         row = LimitMoveReason(
             code=code5, date=day, side=side,
-            ai_vendor=author.vendor, ai_model=author.model, ai_version=author.version,
-            author_ai=author.label, reason=doc["reason"], sources_json=sources_json,
+            reason=doc["reason"], sources_json=sources_json,
             doc_hash=doc_hash, saved_at=_jst_now(),
         )
         db.add(row)
@@ -388,7 +382,7 @@ def delete_limit_reason(
             raise ApiError(404, "NOT_FOUND", f"ストップ高・ストップ安の理由 {reason_id} はありません。")
         out = {
             "id": row.id, "code": row.code, "date": row.date.isoformat(), "side": row.side,
-            "author_ai": row.author_ai, "saved_at": row.saved_at, "deleted": True,
+            "saved_at": row.saved_at, "deleted": True,
         }
         db.delete(row)
         db.flush()

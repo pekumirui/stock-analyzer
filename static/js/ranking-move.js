@@ -49,8 +49,7 @@ function rkmReasonCell(r){
   const srcs = (r.reason_sources || []).map(s =>
     `<a href="${rkmEsc(s.url)}" target="_blank" rel="noopener">${rkmEsc(s.title)}</a>`
   ).join("");
-  const author = r.reason_author ? `<span class="qb">${rkmEsc(r.reason_author)}</span>` : "";
-  const meta = (author || srcs) ? `<div class="rk-reason-meta sub">${author}${srcs}</div>` : "";
+  const meta = srcs ? `<div class="rk-reason-meta sub">${srcs}</div>` : "";
   return `<td class="l rk-reason"><div>${rkmEsc(r.reason)}</div>${meta}</td>`;
 }
 

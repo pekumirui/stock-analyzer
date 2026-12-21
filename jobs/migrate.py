@@ -15,6 +15,7 @@ from app.db import (
     is_sqlite_lock,
     migrate_add_columns,
     migrate_fin_models_series,
+    migrate_limit_move_reasons_drop_author,
     migrate_xbrl_elements_is_custom,
     migrate_xbrl_financials_source_layer,
     migrate_xbrl_financials_unique,
@@ -33,6 +34,8 @@ def migrate_once() -> None:
     ensure_indexes()
     if migrate_fin_models_series():
         print("fin_models に model_key を足し、UNIQUE を (code, model_key, revision) に付け替えた（KAB-830）。")
+    if migrate_limit_move_reasons_drop_author():
+        print("limit_move_reasons から作成 AI の列（ai_vendor/ai_model/ai_version/author_ai）を除いた（KAB-887）。")
     migrate_columns()
     n_no = migrate_xbrl_filings_disclosure_no()
     if n_no:

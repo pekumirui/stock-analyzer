@@ -261,32 +261,37 @@ def test_price_rankings_and_limit_reasons() -> None:
 
     assert c.post(
         "/api/ranking/limit-reasons",
-        json={"code": "1001", "date": "2026-12-21", "reason": "上方修正", "author_ai": "Gemini Carbon"},
+        json={"code": "1001", "date": "2026-12-21", "reason": "上方修正"},
         headers={"X-Forwarded-For": "203.0.113.10"},
     ).status_code == 403
 
     assert c.post(
         "/api/ranking/limit-reasons",
-        json={"code": "1003", "date": "2026-12-21", "reason": "S高ではない", "author_ai": "Gemini Carbon"},
+        json={"code": "1001", "date": "2026-12-21", "reason": "上方修正", "author_ai": "Gemini Carbon"},
+    ).status_code == 400
+
+    assert c.post(
+        "/api/ranking/limit-reasons",
+        json={"code": "1003", "date": "2026-12-21", "reason": "S高ではない"},
     ).status_code == 404
 
     assert c.post(
         "/api/ranking/limit-reasons",
-        json={"code": "1004", "date": "2026-12-21", "reason": "両方到達", "author_ai": "Gemini Carbon"},
+        json={"code": "1004", "date": "2026-12-21", "reason": "両方到達"},
     ).status_code == 400
 
     bad = c.post(
         "/api/ranking/limit-reasons",
         json={
             "code": "1001", "date": "2026-12-21", "reason": "",
-            "sources": [{"title": "x", "url": "ftp://bad"}], "author_ai": "Gemini Carbon",
+            "sources": [{"title": "x", "url": "ftp://bad"}],
         },
     )
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "LIMIT_REASON_INVALID"
 
     dry = c.post(
         "/api/ranking/limit-reasons",
-        json={"code": "1001", "date": "2026-12-21", "reason": "乾走テスト", "author_ai": "Gemini Carbon", "dry_run": True},
+        json={"code": "1001", "date": "2026-12-21", "reason": "乾走テスト", "dry_run": True},
     ).json()
     assert dry["dry_run"] is True and dry["saved"] is False and dry["id"] is None
 
@@ -297,12 +302,12 @@ def test_price_rankings_and_limit_reasons() -> None:
             "date": "2026-12-21",
             "reason": "通期営業利益予想を前期比45%増へ上方修正、期末配当も増配",
             "sources": [{"title": "通期業績予想の上方修正に関するお知らせ", "url": "/api/stock/pdf/20261221000123", "date": "2026-12-21"}],
-            "author_ai": "Gemini Carbon",
         },
     )
     assert saved1.status_code == 200
     s1 = saved1.json()
     assert s1["saved"] is True and s1["unchanged"] is False and s1["side"] == "upper"
+    assert "author_ai" not in s1
 
     dup = c.post(
         "/api/ranking/limit-reasons",
@@ -311,7 +316,6 @@ def test_price_rankings_and_limit_reasons() -> None:
             "date": "2026-12-21",
             "reason": "通期営業利益予想を前期比45%増へ上方修正、期末配当も増配",
             "sources": [{"title": "通期業績予想の上方修正に関するお知らせ", "url": "/api/stock/pdf/20261221000123", "date": "2026-12-21"}],
-            "author_ai": "Gemini Carbon",
         },
     ).json()
     assert dup["saved"] is False and dup["unchanged"] is True and dup["id"] == s1["id"]
@@ -320,15 +324,15 @@ def test_price_rankings_and_limit_reasons() -> None:
         "/api/ranking/limit-reasons",
         json={
             "code": "1004", "date": "2026-12-21", "side": "upper",
-            "reason": "大型受注の報道で一時ストップ高", "author_ai": "Claude Opus", "author_version": "4.7",
+            "reason": "大型受注の報道で一時ストップ高",
         },
     )
-    assert both_ok.status_code == 200 and both_ok.json()["author_ai"] == "Claude Opus 4.7"
+    assert both_ok.status_code == 200
 
     sh = c.get("/api/ranking/price", params={"kind": "stop_high"}).json()
     sh_top = next(r for r in sh["rows"] if r["code"] == "10010")
     assert sh_top["reason"] == "通期営業利益予想を前期比45%増へ上方修正、期末配当も増配"
-    assert sh_top["reason_author"] == "Gemini Carbon"
+    assert "reason_author" not in sh_top
     assert sh_top["reason_sources"][0]["url"] == "/api/stock/pdf/20261221000123"
 
     targets = c.get("/api/ranking/limit-reasons", params={"date": "2026-12-21"}).json()
@@ -340,4 +344,33 @@ def test_price_rankings_and_limit_reasons() -> None:
 
     deleted = c.delete(f"/api/ranking/limit-reasons/{s1['id']}")
     assert deleted.status_code == 200 and deleted.json()["deleted"] is True
+    assert "author_ai" not in deleted.json()
     assert c.delete(f"/api/ranking/limit-reasons/{s1['id']}").status_code == 404
+
+
+def test_migrate_limit_move_reasons_drop_author() -> None:
+    from sqlalchemy import text
+
+    from app.db import engine, migrate_limit_move_reasons_drop_author
+
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS limit_move_reasons"))
+        conn.execute(text(
+            "CREATE TABLE limit_move_reasons ("
+            "id INTEGER PRIMARY KEY, code VARCHAR(5) NOT NULL, date DATE NOT NULL, "
+            "side VARCHAR(8) NOT NULL, ai_vendor VARCHAR(32) NOT NULL, ai_model VARCHAR(64), "
+            "ai_version VARCHAR(120), author_ai VARCHAR(120) NOT NULL, reason TEXT NOT NULL, "
+            "sources_json TEXT NOT NULL, doc_hash VARCHAR(64) NOT NULL, saved_at DATETIME NOT NULL)"
+        ))
+        conn.execute(text(
+            "INSERT INTO limit_move_reasons VALUES "
+            "(7, '44980', '2026-12-21', 'upper', 'Gemini', 'Carbon', NULL, 'Gemini Carbon', "
+            "'PQC関連として物色', '[]', 'abc', '2026-12-21 15:00:00')"
+        ))
+    assert migrate_limit_move_reasons_drop_author() is True
+    assert migrate_limit_move_reasons_drop_author() is False
+    with engine.connect() as conn:
+        cols = [r[1] for r in conn.execute(text("PRAGMA table_info(limit_move_reasons)")).fetchall()]
+        assert cols == ["id", "code", "date", "side", "reason", "sources_json", "doc_hash", "saved_at"]
+        row = conn.execute(text("SELECT id, code, reason FROM limit_move_reasons")).fetchone()
+        assert tuple(row) == (7, "44980", "PQC関連として物色")

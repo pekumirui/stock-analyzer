@@ -4121,7 +4121,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "limit_reason_list": (
         (
             "指定した取引日（省くと最新日）のストップ高・ストップ安銘柄の一覧と、保存済みの AI 調査理由・直近 5 日の適時開示を返す。"
-            "missing_only=true で理由がまだ無い銘柄だけに絞る。列は side（S高/S安）、code、name、market、sector、close、chg_pct、reason_id、author_ai、reason、disclosures。"
+            "missing_only=true で理由がまだ無い銘柄だけに絞る。列は side（S高/S安）、code、name、market、sector、close、chg_pct、reason_id、reason、disclosures。"
         ),
         {
             "type": "object",
@@ -4136,7 +4136,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "ストップ高・ストップ安銘柄の変動理由（AI が適時開示や報道で調べた要約と根拠）を保存する。"
             "POST /api/ranking/limit-reasons。その日にストップ高・ストップ安を付けていなければ 404。"
-            "追記のみで、同じ銘柄・日・方向・同じ author_ai の最新と同じ内容なら行を足さない（unchanged=true）。"
+            "追記のみで、同じ銘柄・日・方向の最新と同じ内容なら行を足さない（unchanged=true）。"
             "reason は 200 字まで、sources は [{title, url, date, note}] を 10 個まで（url は https か http の URL、または /api/stock/pdf/開示番号）。"
             "検証の誤りは保存せず 422 LIMIT_REASON_INVALID で issues を全部返す。dry_run=true は検証だけ。"
         ),
@@ -4155,11 +4155,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "type": "string", "enum": list(limit_reason_tools.SIDES),
                     "description": "同日にストップ高とストップ安の両方を付けたときだけ upper か lower を指定する",
                 },
-                "author_ai": MODEL_AUTHOR_ARG,
-                "author_version": MODEL_VERSION_ARG,
                 "dry_run": {"type": "boolean", "description": "validate without saving"},
             },
-            "required": ["code", "date", "reason", "author_ai"],
+            "required": ["code", "date", "reason"],
         },
         tool_limit_reason_put,
     ),

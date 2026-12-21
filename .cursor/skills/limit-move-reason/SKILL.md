@@ -33,7 +33,7 @@ description: >
 - `sources`（最大 10 件）:
   - TDnet の開示 PDF があるものは `url` に `/api/stock/pdf/<14桁の開示番号>`、`title` に開示表題、`date` に開示日（`YYYY-MM-DD`）を入れる。
   - Web の記事・会社 IR ページは `https://...` の URL と記事タイトル・日付を入れる。
-- `author_ai`（と必要なモデルは `author_version`）に自分自身の AI 名を渡して `limit_reason_put` で保存する。
+- `code`・`date`・`reason`・`sources` を渡して `limit_reason_put` で保存する。
 
 ## 4. 完了の報告
 

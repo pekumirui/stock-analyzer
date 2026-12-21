@@ -74,7 +74,7 @@ def test_limit_reason_mcp_roundtrip() -> None:
     assert "44980\tサイバートラスト" in text
     assert "20261221009999" in text
 
-    bad_arg, err = m.call_tool("limit_reason_put", {"code": "4498", "date": "2026-12-21", "reason": "x", "author_ai": "Gemini Carbon", "unknown": 1})
+    bad_arg, err = m.call_tool("limit_reason_put", {"code": "4498", "date": "2026-12-21", "reason": "x", "author_ai": "Gemini Carbon"})
     assert err and "知らない引数" in bad_arg
 
     put_txt, err = m.call_tool("limit_reason_put", {
@@ -82,7 +82,6 @@ def test_limit_reason_mcp_roundtrip() -> None:
         "date": "2026-12-21",
         "reason": "官公庁向け大型セキュリティ案件の受注を発表",
         "sources": [{"title": "大型セキュリティ案件の受注に関するお知らせ", "url": "/api/stock/pdf/20261221009999", "date": "2026-12-21"}],
-        "author_ai": "Gemini Carbon",
     })
     assert not err
     saved = _body(put_txt)
