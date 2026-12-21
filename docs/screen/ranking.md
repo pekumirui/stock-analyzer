@@ -19,7 +19,7 @@
 
 実装は `app/market/limit_reason.py`・`app/api/ranking.py`・`mcp/limit_reason_tools.py`、調査スキルは `limit-move-reason`。
 
-- ストップ高（`upper_limit = 1`）・ストップ安（`lower_limit = 1`）の表には AI 調査理由列（`.rk-reason`）を出し、同じ銘柄・日・方向で最も新しく保存された理由と根拠リンク・作成 AI を表示する。
+- ストップ高（`upper_limit = 1`）・ストップ安（`lower_limit = 1`）の表には AI 調査理由列（`.rk-reason`）を出し、同じ銘柄・日・方向で最も新しく保存された理由と根拠リンクを表示する。
 - バッチで LLM を自動実行せず、手元のエージェントが MCP の `limit_reason_list` で対象と直近の適時開示を引き、開示本文と Web 検索で裏を取ってから `limit_reason_put` で保存する。
 
 ## 決算発表後パフォーマンス

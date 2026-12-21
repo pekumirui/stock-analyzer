@@ -433,6 +433,33 @@ def migrate_fin_models_series() -> bool:
         return True
 
 
+LIMIT_MOVE_REASONS_AUTHOR_COLS = ("ai_vendor", "ai_model", "ai_version", "author_ai")
+
+
+def migrate_limit_move_reasons_drop_author() -> bool:
+    from app.models import LimitMoveReason
+
+    insp = inspect(engine)
+    if "limit_move_reasons" not in insp.get_table_names():
+        return False
+    with engine.begin() as conn:
+        cols = [r[1] for r in conn.execute(text("PRAGMA table_info(limit_move_reasons)")).fetchall()]
+        if not any(c in cols for c in LIMIT_MOVE_REASONS_AUTHOR_COLS):
+            return False
+        conn.execute(text("ALTER TABLE limit_move_reasons RENAME TO limit_move_reasons__old"))
+        conn.execute(text('DROP INDEX IF EXISTS "ix_limit_move_reasons_date_code"'))
+        LimitMoveReason.__table__.create(bind=conn)
+        conn.execute(
+            text(
+                "INSERT INTO limit_move_reasons (id, code, date, side, reason, sources_json, doc_hash, saved_at) "
+                "SELECT id, code, date, side, reason, sources_json, doc_hash, saved_at "
+                "FROM limit_move_reasons__old"
+            )
+        )
+        conn.execute(text("DROP TABLE limit_move_reasons__old"))
+        return True
+
+
 def _server_default_sql(col) -> str | None:
     default = col.server_default
     if default is None or default.arg is None:

@@ -133,8 +133,8 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## ストップ高・ストップ安の理由（`/api/ranking/limit-reasons`・`/api/ranking/limit-reasons/{id}`）
 
 - 書き込みは `POST` と `DELETE` で、loopback だけ（上の「公開範囲」）。
-- `POST` の本文は `code`・`date`・`reason`・`author_ai`（と番号の `author_version`、任意の `sources`・`side`・`dry_run`）。その日の `daily_prices` に `upper_limit = 1` または `lower_limit = 1` が無ければ `404 NOT_FOUND`。同日に両方 `1` の銘柄だけ `side`（`upper` か `lower`）を必須とし、省くと `400 INVALID_PARAM`。文書の誤り（`reason` が空・200 字超、`sources` が 10 件超、URL の形が違うなど）は `422 LIMIT_REASON_INVALID` で `error.issues` に全部入れる。
-- `limit_move_reasons` は追記のみで、同じ銘柄・日・方向・同じ `author_ai` の最新と同じ内容なら行を足さず `unchanged: true` を返す。読み取り（`GET /api/ranking/price` の `stop_high` / `stop_low` と `GET /api/ranking/limit-reasons`）は同じ銘柄・日・方向で最も新しい 1 行を返す。
+- `POST` の本文は `code`・`date`・`reason`（と任意の `sources`・`side`・`dry_run`）。その日の `daily_prices` に `upper_limit = 1` または `lower_limit = 1` が無ければ `404 NOT_FOUND`。同日に両方 `1` の銘柄だけ `side`（`upper` か `lower`）を必須とし、省くと `400 INVALID_PARAM`。文書の誤り（`reason` が空・200 字超、`sources` が 10 件超、URL の形が違うなど）は `422 LIMIT_REASON_INVALID` で `error.issues` に全部入れる。
+- `limit_move_reasons` は追記のみで、同じ銘柄・日・方向の最新と同じ内容なら行を足さず `unchanged: true` を返す。読み取り（`GET /api/ranking/price` の `stop_high` / `stop_low` と `GET /api/ranking/limit-reasons`）は同じ銘柄・日・方向で最も新しい 1 行を返す。
 - `DELETE /api/ranking/limit-reasons/{id}` は 1 行を物理削除する。無い `id` は `404 NOT_FOUND`。
 
 ## エラー

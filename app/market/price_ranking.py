@@ -132,7 +132,6 @@ def latest_reasons_for_date(db: Session, as_of: date) -> dict[tuple[str, str], d
         out[key] = {
             "reason_id": row.id,
             "reason": row.reason,
-            "reason_author": row.author_ai,
             "reason_saved_at": row.saved_at,
             "reason_sources": json.loads(row.sources_json),
         }

@@ -80,6 +80,7 @@
 - `extractions`
 - `fin_models__old`
 - `json_each`
+- `limit_move_reasons__old`
 - `market_cells`
 - `pages`
 - `pages_fts`

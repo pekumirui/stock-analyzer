@@ -92,7 +92,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `report_put` | `mcp/log_mcp.py` | `tool_report_put` | `code`, `model_key`, `model_revision`, `doc`, `author_ai` |  |
 | `report_delete` | `mcp/log_mcp.py` | `tool_report_delete` | `code`, `id` |  |
 | `limit_reason_list` | `mcp/log_mcp.py` | `tool_limit_reason_list` |  |  |
-| `limit_reason_put` | `mcp/log_mcp.py` | `tool_limit_reason_put` | `code`, `date`, `reason`, `author_ai` |  |
+| `limit_reason_put` | `mcp/log_mcp.py` | `tool_limit_reason_put` | `code`, `date`, `reason` |  |
 | `limit_reason_delete` | `mcp/log_mcp.py` | `tool_limit_reason_delete` | `id` |  |
 | `get_account_summary` | `mcp/paper_mcp.py` | `tool_get_account_summary` |  |  |
 | `get_positions` | `mcp/paper_mcp.py` | `tool_get_positions` |  |  |
@@ -855,7 +855,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_limit_reason_list`
 
-指定した取引日（省くと最新日）のストップ高・ストップ安銘柄の一覧と、保存済みの AI 調査理由・直近 5 日の適時開示を返す。missing_only=true で理由がまだ無い銘柄だけに絞る。列は side（S高/S安）、code、name、market、sector、close、chg_pct、reason_id、author_ai、reason、disclosures。
+指定した取引日（省くと最新日）のストップ高・ストップ安銘柄の一覧と、保存済みの AI 調査理由・直近 5 日の適時開示を返す。missing_only=true で理由がまだ無い銘柄だけに絞る。列は side（S高/S安）、code、name、market、sector、close、chg_pct、reason_id、reason、disclosures。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -866,7 +866,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/log_mcp.py` `tool_limit_reason_put`
 
-ストップ高・ストップ安銘柄の変動理由（AI が適時開示や報道で調べた要約と根拠）を保存する。POST /api/ranking/limit-reasons。その日にストップ高・ストップ安を付けていなければ 404。追記のみで、同じ銘柄・日・方向・同じ author_ai の最新と同じ内容なら行を足さない（unchanged=true）。reason は 200 字まで、sources は [{title, url, date, note}] を 10 個まで（url は https か http の URL、または /api/stock/pdf/開示番号）。検証の誤りは保存せず 422 LIMIT_REASON_INVALID で issues を全部返す。dry_run=true は検証だけ。
+ストップ高・ストップ安銘柄の変動理由（AI が適時開示や報道で調べた要約と根拠）を保存する。POST /api/ranking/limit-reasons。その日にストップ高・ストップ安を付けていなければ 404。追記のみで、同じ銘柄・日・方向の最新と同じ内容なら行を足さない（unchanged=true）。reason は 200 字まで、sources は [{title, url, date, note}] を 10 個まで（url は https か http の URL、または /api/stock/pdf/開示番号）。検証の誤りは保存せず 422 LIMIT_REASON_INVALID で issues を全部返す。dry_run=true は検証だけ。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -875,8 +875,6 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 | `reason` | はい | string | 変動理由の要約（200 字まで） |
 | `sources` |  | array[object] | 根拠の配列 [{title, url, date?, note?}]（10 個まで） |
 | `side` |  | limit_reason_tools.SIDES | 同日にストップ高とストップ安の両方を付けたときだけ upper か lower を指定する |
-| `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
-| `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate without saving |
 
 ## limit_reason_delete

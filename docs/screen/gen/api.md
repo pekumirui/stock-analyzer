@@ -220,7 +220,6 @@
 | `unchanged` | boolean |  |  |
 | `id` | integer | ○ |  |
 | `saved_at` | string | ○ |  |
-| `author_ai` | string |  |  |
 
 ### DELETE /api/ranking/limit-reasons/{reason_id}
 
@@ -232,7 +231,6 @@
 | `code` | string |  |  |
 | `date` | string |  |  |
 | `side` | `upper` / `lower` |  |  |
-| `author_ai` | string |  |  |
 | `saved_at` | string |  |  |
 | `deleted` | boolean |  |  |
 
@@ -1464,7 +1462,6 @@
 | `code` | string |  |  |
 | `date` | string |  |  |
 | `side` | `upper` / `lower` |  |  |
-| `author_ai` | string |  |  |
 | `saved_at` | string |  |  |
 | `deleted` | boolean |  |  |
 
@@ -1488,7 +1485,6 @@
 | `unchanged` | boolean |  |  |
 | `id` | integer | ○ |  |
 | `saved_at` | string | ○ |  |
-| `author_ai` | string |  |  |
 
 ### LimitReasonSource
 
@@ -1520,7 +1516,6 @@
 | `market_cap` | number | ○ |  |
 | `reason_id` | integer | ○ | ○ |
 | `reason` | string | ○ | ○ |
-| `reason_author` | string | ○ | ○ |
 | `reason_saved_at` | string | ○ | ○ |
 | `reason_sources` | [LimitReasonSource](#limitreasonsource) の配列 | ○ | ○ |
 | `side` | `upper` / `lower` |  |  |
@@ -2019,7 +2014,6 @@
 | `market_cap` | number | ○ |  |
 | `reason_id` | integer | ○ | ○ |
 | `reason` | string | ○ | ○ |
-| `reason_author` | string | ○ | ○ |
 | `reason_saved_at` | string | ○ | ○ |
 | `reason_sources` | [LimitReasonSource](#limitreasonsource) の配列 | ○ | ○ |
 

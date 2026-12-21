@@ -4107,34 +4107,6 @@
      "comment": "値: upper（ストップ高）/ lower（ストップ安）"
     },
     {
-     "name": "ai_vendor",
-     "type": "VARCHAR(32)",
-     "nullable": false,
-     "default": null,
-     "comment": "理由を書いた AI のブランド（GPT、Claude、Gemini、Grok）"
-    },
-    {
-     "name": "ai_model",
-     "type": "VARCHAR(64)",
-     "nullable": true,
-     "default": null,
-     "comment": "ブランド内のモデル名。Grok は NULL"
-    },
-    {
-     "name": "ai_version",
-     "type": "VARCHAR(120)",
-     "nullable": true,
-     "default": null,
-     "comment": "番号の文字列。番号なしは NULL"
-    },
-    {
-     "name": "author_ai",
-     "type": "VARCHAR(120)",
-     "nullable": false,
-     "default": null,
-     "comment": "理由を書いた AI（例 Gemini Carbon、Claude Opus 4.7）"
-    },
-    {
      "name": "reason",
      "type": "TEXT",
      "nullable": false,
@@ -4153,7 +4125,7 @@
      "type": "VARCHAR(64)",
      "nullable": false,
      "default": null,
-     "comment": "正規化した理由文書の SHA-256。同じ銘柄・日・方向・同じ AI の最新の行と同じなら行を足さない"
+     "comment": "正規化した理由文書の SHA-256。同じ銘柄・日・方向の最新の行と同じなら行を足さない"
     },
     {
      "name": "saved_at",

@@ -390,7 +390,7 @@ flowchart LR
 
 ### limit_move_reasons
 
-- 書き込み: `DELETE /api/ranking/limit-reasons/{reason_id}`, `POST /api/ranking/limit-reasons`
+- 書き込み: `jobs/migrate.py（共通・運用）`, `DELETE /api/ranking/limit-reasons/{reason_id}`, `POST /api/ranking/limit-reasons`
 - 読み取りだけ: `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`
 
 ### market_breadth_daily
