@@ -1672,3 +1672,32 @@ class FinModelReport(Base):
         comment="doc_json の SHA-256。同じ版・同じ AI の最新のレポートと同じなら行を足さない",
     )
     saved_at = Column(JstDateTime, nullable=False)
+
+
+LIMIT_MOVE_SIDES = {"upper": "ストップ高", "lower": "ストップ安"}
+
+
+class LimitMoveReason(Base):
+    __tablename__ = "limit_move_reasons"
+    __table_args__ = (
+        Index("ix_limit_move_reasons_date_code", "date", "code"),
+        {
+            "info": {"ref": {"code, date": "daily_prices.code, date"}},
+            "comment": "AI が調べたストップ高・ストップ安の理由（KAB-883）。追記のみで、同じ銘柄・日・方向では最新の行を出す",
+        },
+    )
+    id = Column(Integer, primary_key=True)
+    code = Column(String(5), nullable=False, comment="5 桁の銘柄コード")
+    date = Column(Date, nullable=False, comment="ストップ高・ストップ安を付けた取引日")
+    side = Column(_one_of(LIMIT_MOVE_SIDES, length=8), nullable=False)
+    ai_vendor = Column(String(32), nullable=False, comment="理由を書いた AI のブランド（GPT、Claude、Gemini、Grok）")
+    ai_model = Column(String(64), comment="ブランド内のモデル名。Grok は NULL")
+    ai_version = Column(String(120), comment="番号の文字列。番号なしは NULL")
+    author_ai = Column(String(120), nullable=False, comment="理由を書いた AI（例 Gemini Carbon、Claude Opus 4.7）")
+    reason = Column(Text, nullable=False, comment="ストップ高・ストップ安の理由の要約（200 字まで）")
+    sources_json = Column(Text, nullable=False, comment="根拠（開示・報道の title・url・date・note）の JSON 配列")
+    doc_hash = Column(
+        String(64), nullable=False,
+        comment="正規化した理由文書の SHA-256。同じ銘柄・日・方向・同じ AI の最新の行と同じなら行を足さない",
+    )
+    saved_at = Column(JstDateTime, nullable=False)

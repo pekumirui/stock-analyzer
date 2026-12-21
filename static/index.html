@@ -373,11 +373,69 @@
 
 <section id="tab-ranking" style="display:none">
   <div class="panel">
-    <div class="fin-tabs" id="rk-subs" role="tablist" aria-label="ランキングの中のタブ">
-      <button type="button" class="ftab on" data-rksub="perf">決算後パフォーマンス</button>
-      <button type="button" class="ftab" data-rksub="pts">PTS</button>
+    <div id="rk-menu">
+      <div class="row rk-menu-bar">
+        <label class="sub" for="rk-date">基準日</label>
+        <select id="rk-date" aria-label="基準日"></select>
+        <span id="rk-menu-info" class="sub"></span>
+      </div>
+      <div id="rk-menu-body">
+        <div class="rk-sec">
+          <h3 class="rk-sec-h">値上がりランキング</h3>
+          <div class="rk-row1"><a class="rk-lnk" href="#ranking/up_1d" data-rksub="up_1d">今日の上昇率</a></div>
+          <div class="rk-grid2">
+            <a class="rk-lnk" href="#ranking/up_wtd" data-rksub="up_wtd">今週の上昇率</a>
+            <a class="rk-lnk" href="#ranking/up_1w" data-rksub="up_1w">過去1週間上昇率</a>
+            <a class="rk-lnk" href="#ranking/up_mtd" data-rksub="up_mtd">今月の上昇率</a>
+            <a class="rk-lnk" href="#ranking/up_1m" data-rksub="up_1m">過去1ヵ月上昇率</a>
+            <a class="rk-lnk" href="#ranking/up_ytd" data-rksub="up_ytd">今年の上昇率</a>
+            <a class="rk-lnk" href="#ranking/up_1y" data-rksub="up_1y">過去1年上昇率</a>
+          </div>
+        </div>
+        <div class="rk-sec">
+          <h3 class="rk-sec-h">値下がりランキング</h3>
+          <div class="rk-row1"><a class="rk-lnk" href="#ranking/down_1d" data-rksub="down_1d">今日の下落率</a></div>
+          <div class="rk-grid2">
+            <a class="rk-lnk" href="#ranking/down_wtd" data-rksub="down_wtd">今週の下落率</a>
+            <a class="rk-lnk" href="#ranking/down_1w" data-rksub="down_1w">過去1週間下落率</a>
+            <a class="rk-lnk" href="#ranking/down_mtd" data-rksub="down_mtd">今月の下落率</a>
+            <a class="rk-lnk" href="#ranking/down_1m" data-rksub="down_1m">過去1ヵ月下落率</a>
+            <a class="rk-lnk" href="#ranking/down_ytd" data-rksub="down_ytd">今年の下落率</a>
+            <a class="rk-lnk" href="#ranking/down_1y" data-rksub="down_1y">過去1年下落率</a>
+          </div>
+        </div>
+        <div class="rk-list">
+          <div class="rk-list-row"><a href="#ranking/stop_high" data-rksub="stop_high">ストップ高銘柄</a></div>
+          <div class="rk-list-row"><a href="#ranking/stop_low" data-rksub="stop_low">ストップ安銘柄</a></div>
+          <div class="rk-list-row"><a href="#ranking/high_52w" data-rksub="high_52w">52週高値を更新した銘柄</a></div>
+          <div class="rk-list-row"><a href="#ranking/low_52w" data-rksub="low_52w">52週安値を更新した銘柄</a></div>
+          <div class="rk-list-row"><a href="#ranking/high_ytd" data-rksub="high_ytd">年初来高値を更新した銘柄</a></div>
+          <div class="rk-list-row"><a href="#ranking/low_ytd" data-rksub="low_ytd">年初来安値を更新した銘柄</a></div>
+        </div>
+        <div class="rk-sec">
+          <h3 class="rk-sec-h">決算・夜間取引</h3>
+          <div class="rk-row1"><a class="rk-lnk" href="#ranking/perf" data-rksub="perf">決算発表後パフォーマンス</a></div>
+          <div class="rk-row1"><a class="rk-lnk" href="#ranking/pts" data-rksub="pts">夜間 PTS ランキング</a></div>
+        </div>
+      </div>
     </div>
-    <div id="rk-sub-perf">
+    <div id="rk-sub-move" hidden>
+      <div class="phead rk-head">
+        <button type="button" class="rk-back" id="rk-move-back">← ランキング</button>
+        <h3 id="rk-move-title"></h3>
+      </div>
+      <div class="row">
+        <select id="rk-move-date" aria-label="基準日"></select>
+        <select id="rk-move-kind" aria-label="ランキング種類"></select>
+        <span id="rk-move-info" class="sub"></span>
+      </div>
+      <div class="tbl-wrap"><table id="rk-move-tbl" class="sheet"></table></div>
+    </div>
+    <div id="rk-sub-perf" hidden>
+      <div class="phead rk-head">
+        <button type="button" class="rk-back" id="rk-perf-back">← ランキング</button>
+        <h3>決算発表後パフォーマンス</h3>
+      </div>
       <div class="fin-tabs" id="rk-kind" role="group" aria-label="上昇率と下落率">
         <button type="button" class="ftab on" data-dir="up">上昇率</button>
         <button type="button" class="ftab" data-dir="down">下落率</button>
@@ -390,6 +448,10 @@
       <div class="tbl-wrap"><table id="rk-tbl" class="sheet"></table></div>
     </div>
     <div id="rk-sub-pts" hidden>
+      <div class="phead rk-head">
+        <button type="button" class="rk-back" id="rk-pts-back">← ランキング</button>
+        <h3>夜間 PTS ランキング</h3>
+      </div>
       <div class="row">
         <select id="pts-date" aria-label="セッション日"></select>
         <div class="fin-tabs" id="pts-ranking" role="group" aria-label="ランキング">
@@ -503,6 +565,7 @@
 <script src="/static/js/stock-model.js"></script>
 <script src="/static/js/screener.js"></script>
 <script src="/static/js/pts.js"></script>
+<script src="/static/js/ranking-move.js"></script>
 <script src="/static/js/ranking.js"></script>
 <script src="/static/js/monthly.js"></script>
 <script src="/static/js/supply.js"></script>

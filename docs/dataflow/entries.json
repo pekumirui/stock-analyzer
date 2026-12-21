@@ -719,6 +719,15 @@
    "calls": []
   },
   {
+   "name": "DELETE /api/ranking/limit-reasons/{reason_id}",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "limit_move_reasons": "W"
+   },
+   "calls": []
+  },
+  {
    "name": "DELETE /api/stock/{code}/reports/{report_id}",
    "kind": "api",
    "domain": "market",
@@ -899,6 +908,15 @@
    "calls": []
   },
   {
+   "name": "GET /api/ranking/dates",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/ranking/earnings-perf",
    "kind": "api",
    "domain": "market",
@@ -907,6 +925,31 @@
     "earnings_events": "R",
     "stocks": "R",
     "topix": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/ranking/limit-reasons",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "limit_move_reasons": "R",
+    "stock_class_intervals": "R",
+    "stocks": "R",
+    "tdnet_disclosures": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "GET /api/ranking/price",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "limit_move_reasons": "R",
+    "stock_class_intervals": "R",
+    "stocks": "R"
    },
    "calls": []
   },
@@ -1321,6 +1364,16 @@
     "xbrl_financials": "R",
     "xbrl_presentation_roles": "R",
     "xbrl_std_items": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "POST /api/ranking/limit-reasons",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "limit_move_reasons": "W"
    },
    "calls": []
   },

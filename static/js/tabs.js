@@ -7,7 +7,7 @@ const EDINET_RE = /^E[0-9]{5}$/;
 const STOCK_SUBS = ["summary", "price", "financials", "segments", "facilities", "news", "holders", "model"];
 const NEWS_ID_RE = /^[a-z][0-9A-Za-z-]{1,40}$/;
 const DECK_KEY_RE = /^d[0-9a-f]{20}$/;
-const RANKING_SUBS = ["pts"];
+const RANKING_SUBS = ["up_1d", "up_wtd", "up_1w", "up_mtd", "up_1m", "up_ytd", "up_1y", "down_1d", "down_wtd", "down_1w", "down_mtd", "down_1m", "down_ytd", "down_1y", "stop_high", "stop_low", "high_52w", "low_52w", "high_ytd", "low_ytd", "perf", "pts"];
 
 function stockRouteArg(raw){
   const [code, sub, id] = String(raw || "").split("/");
@@ -51,7 +51,6 @@ function currentRoute(){
 }
 
 function routeScreenKey(tab, code){
-  if(tab === "ranking") return tab;
   return `${tab}/${String(code || "").split("/")[0]}`;
 }
 
@@ -88,7 +87,7 @@ function showTab(tab){
 function selectTab(tab){
   showTab(tab);
   if(tab === "ranking"){
-    showRankingSub();
+    showRankingSub("");
     return;
   }
   writeRoute(tab, tab === "stock" ? stockRoutePath() : "");
@@ -113,7 +112,7 @@ async function restoreRoute(opts){
     return;
   }
   if(tab === "ranking"){
-    showRankingSub(code === "pts" ? "pts" : "perf", {force: !pop});
+    showRankingSub(code || "", {force: !pop});
     return;
   }
   if(tab === "stock"){
