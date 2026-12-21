@@ -44,6 +44,7 @@ gantt
   briefing_index 毎時 02 分 続き 10/12 :13:02, 23:02
   pts_snapshot 平日 :milestone, 15:30, 0m
   pts_snapshot 平日 毎時 00・30 分 :16:00, 23:30
+  run_batch 平日 :milestone, 16:45, 0m
   run_batch :milestone, 19:30, 0m
   intraday_1m 平日 続き 1/2 :milestone, 20:30, 0m
   tdnet_briefing_r2 :milestone, 22:10, 0m
@@ -129,6 +130,7 @@ gantt
 | `market/intraday_1m` | 株価・決算 | 平日 20:30 |  |
 | `market/pts_snapshot` | 株価・決算 | 火〜土曜 00:00<br>平日 15:30<br>平日 16〜23 時の毎時 00・30 分 |  |
 | `market/run_batch` | 株価・決算 | 毎日 19:30 |  |
+| `market/run_batch` | 株価・決算 | 平日 16:45 | `--prices-only` |
 | `market/tanshin_covers` | 株価・決算 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--days 1` |
 | `market/tanshin_covers` | 株価・決算 | 毎日 23:35 | `--days 3` |
 | `market/tdnet_briefing_r2` | 株価・決算 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |

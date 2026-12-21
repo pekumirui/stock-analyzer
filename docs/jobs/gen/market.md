@@ -194,6 +194,7 @@ flowchart LR
 `jobs/market/run_batch.py`
 
 - 起動: 毎日 19:30
+- 起動: 平日 16:45（`--prices-only`）
 - 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `market_breadth_daily`, `market_index_daily`, `statements`, `stock_class_intervals`, `stocks`, `topix`
 - 読み取りだけ: （観測なし）
 
@@ -203,6 +204,7 @@ flowchart LR
 | `--backfill` | int |  | 年数を指定して初回バックフィル |
 | `--refetch-prices` | フラグ |  | DB にある日足を全部取り直して指標を計算し直す |
 | `--readjust-prices` | フラグ |  | 調整後株価を DB の調整前の値と調整係数から全銘柄計算し直して指標も計算し直す |
+| `--prices-only` | フラグ |  | 株価と TOPIX だけ取って指標を計算し直す。揃っていなければ何も入れずに終わる |
 | `--no-recompute` | フラグ |  | 指標の再計算をスキップ |
 
 ## market/tanshin_covers
