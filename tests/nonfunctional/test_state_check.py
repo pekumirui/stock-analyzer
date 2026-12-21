@@ -67,3 +67,24 @@ def test_declared_transitions_and_test_arrangements_pass(db):
     db.commit()
     _sql_set(db, "saved")
     assert _caught() == []
+
+
+TOB = "PROBETOB"
+
+
+@_from_app
+def _set_opinion(db, opinion):
+    db.execute(text("UPDATE edinet_tender_offers SET opinion = :o WHERE tender_offer_id = :t"), {"o": opinion, "t": TOB})
+    db.commit()
+
+
+def test_code_rewriting_an_enum_column_with_no_declaration_is_caught(db):
+    assert ("edinet_tender_offers", "opinion") in {(t, c) for t, cols in state_check.UNDECLARED.items() for c in cols}
+    db.execute(text("DELETE FROM edinet_tender_offers WHERE tender_offer_id = :t"), {"t": TOB})
+    db.execute(text("INSERT INTO edinet_tender_offers (tender_offer_id, is_issuer, status, opinion, updated_at) "
+                    "VALUES (:t, 0, 'open', 'support', '2026-01-05 00:00:00')"), {"t": TOB})
+    db.commit()
+    _set_opinion(db, "support")
+    assert _caught() == []
+    _set_opinion(db, "oppose")
+    assert _caught() == ["edinet_tender_offers.opinion support → oppose"]
