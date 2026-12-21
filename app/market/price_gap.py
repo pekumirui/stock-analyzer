@@ -11,12 +11,7 @@ PRIOR_DAYS = 5
 MIN_RATIO = 0.5
 
 
-def price_gap_line(db: Session, day: date, *, zero_is_gap: bool) -> str | None:
-    if day.weekday() >= 5:
-        return None
-    count = int(db.query(func.count()).filter(DailyPrice.date == day).scalar() or 0)
-    if count == 0 and not zero_is_gap:
-        return None
+def prior_counts(db: Session, day: date) -> list[int]:
     rows = (
         db.query(DailyPrice.date, func.count())
         .filter(DailyPrice.date < day)
@@ -25,15 +20,25 @@ def price_gap_line(db: Session, day: date, *, zero_is_gap: bool) -> str | None:
         .limit(PRIOR_DAYS)
         .all()
     )
-    if not rows:
+    return sorted(int(n) for _, n in rows)
+
+
+def is_short(count: int, counts: list[int]) -> bool:
+    return bool(counts) and count < counts[len(counts) // 2] * MIN_RATIO
+
+
+def price_gap_line(db: Session, day: date, *, zero_is_gap: bool) -> str | None:
+    if day.weekday() >= 5:
         return None
-    counts = sorted(int(n) for _, n in rows)
-    median = counts[len(counts) // 2]
-    if median <= 0 or count >= median * MIN_RATIO:
+    count = int(db.query(func.count()).filter(DailyPrice.date == day).scalar() or 0)
+    if count == 0 and not zero_is_gap:
+        return None
+    counts = prior_counts(db, day)
+    if not is_short(count, counts):
         return None
     return (
         f"gap daily_prices date={day.isoformat()} count={count} "
-        f"prior_median={median} prior_days={len(counts)}"
+        f"prior_median={counts[len(counts) // 2]} prior_days={len(counts)}"
     )
 
 

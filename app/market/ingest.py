@@ -16,6 +16,7 @@ from .period_fixes import (
     default_period_fixes,
     warn_period_candidates,
 )
+from .price_gap import is_short, prior_counts
 from ..db import is_sqlite_lock, upsert
 from ..models import Stock, DailyPrice, Topix, Statement
 from ..xbrl.statements import (
@@ -100,9 +101,13 @@ def ingest_prices_for_date(
 
 
 def _ingest_day(db: Session, jq: JQuantsClient, day: str, *, commit: bool = True) -> list[dict]:
-    rows = [r for r in (_price_row(q) for q in jq.bars_daily(date=day)) if r]
+    rows = _day_rows(jq, day)
     upsert(db, DailyPrice, rows, commit=commit)
     return rows
+
+
+def _day_rows(jq: JQuantsClient, day: str) -> list[dict]:
+    return [r for r in (_price_row(q) for q in jq.bars_daily(date=day)) if r]
 
 
 def refresh_adjusted(db: Session, rows: list[dict]) -> list[str]:
@@ -250,16 +255,36 @@ def _run_daily_once(db: Session, day: str) -> int:
     return n_p + n_t + n_s + n_late
 
 
+def _run_prices_once(db: Session, day: str) -> int:
+    counts = prior_counts(db, _d(day))
+    db.commit()
+    with JQuantsClient() as jq:
+        rows = _day_rows(jq, day)
+        if not rows or is_short(len(rows), counts):
+            print(f"{day}: 株価{len(rows)} で揃っていないので入れない")
+            return 0
+        n_t = ingest_topix(db, jq, from_=day, to=day)
+        if not n_t:
+            print(f"{day}: TOPIX がまだ無いので株価{len(rows)} を入れない")
+            return 0
+        upsert(db, DailyPrice, rows)
+        adjusted = refresh_adjusted(db, rows)
+    adj = f" / 権利落ちで調整後を計算し直し {','.join(adjusted)}" if adjusted else ""
+    print(f"{day}: 株価{len(rows)} / TOPIX{n_t}{adj}")
+    return len(rows) + n_t
+
+
 def run_daily(
-    db: Session, day: str | None = None, *,
+    db: Session, day: str | None = None, *, prices_only: bool = False,
     attempts: int = DAILY_LOCK_ATTEMPTS, sleep=time.sleep,
     lock_sleep_s: float = DAILY_LOCK_SLEEP_S, lock_sleep_cap_s: float = DAILY_LOCK_SLEEP_CAP_S,
 ) -> int:
     day = day or date.today().strftime("%Y-%m-%d")
+    once = _run_prices_once if prices_only else _run_daily_once
     delay = lock_sleep_s
     for attempt in range(1, attempts + 1):
         try:
-            return _run_daily_once(db, day)
+            return once(db, day)
         except OperationalError as exc:
             db.rollback()
             if not is_sqlite_lock(exc) or attempt >= attempts:

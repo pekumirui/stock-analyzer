@@ -32,10 +32,12 @@ def main():
                     help="DB にある日足を全部取り直して指標を計算し直す")
     ap.add_argument("--readjust-prices", action="store_true",
                     help="調整後株価を DB の調整前の値と調整係数から全銘柄計算し直して指標も計算し直す")
+    ap.add_argument("--prices-only", action="store_true",
+                    help="株価と TOPIX だけ取って指標を計算し直す。揃っていなければ何も入れずに終わる")
     ap.add_argument("--no-recompute", action="store_true", help="指標の再計算をスキップ")
     args = ap.parse_args()
     as_of = date.fromisoformat(args.date) if args.date else date.today()
-    daily = not (args.backfill or args.refetch_prices or args.readjust_prices)
+    daily = not (args.backfill or args.refetch_prices or args.readjust_prices or args.prices_only)
 
     init_db()
     db = SessionLocal()
@@ -48,6 +50,8 @@ def main():
             print(f"調整後株価を計算し直し {readjust(db)} 行")
         elif args.backfill:
             ingest.run_backfill(db, years=args.backfill)
+        elif args.prices_only:
+            n_new = ingest.run_daily(db, day=args.date, prices_only=True)
         else:
             n_new = ingest.run_daily(db, day=args.date)
         if args.no_recompute:
@@ -62,6 +66,9 @@ def main():
             analytics.compute_earnings_events(db)
             print("市況の指数と騰落数を計算中...")
             print(market_index.rebuild(db))
+        if args.prices_only:
+            print("完了")
+            return
         try:
             n_ed = sync(db, as_of)
         except Exception:
