@@ -374,6 +374,7 @@ def test_config_loads_and_rejects_bad_entries(tmp_path):
         ({"code": "215A", "index_url": "http://x", "link_re": "x"}, "index_url"),
         ({"code": "215A", "index_url": INDEX, "link_re": ""}, "link_re or text_re"),
         ({"code": "215A", "index_url": INDEX, "link_re": "x", "published": {URL_Q2: "2026/12/10"}}, "published"),
+        ({"code": "215A", "index_url": INDEX, "link_re": "x", "recent_only": "yes"}, "recent_only"),
     ]:
         bad.write_text(json.dumps({"issuers": [entry]}), encoding="utf-8")
         with pytest.raises(ValueError, match=message):
@@ -448,3 +449,32 @@ def test_text_re_picks_files_whose_names_say_nothing(share):
                 index=f'<a href="{hashed}"><span>2027年3月期 第2四半期</span> 業績データシート</a><a href="{other}">株主名簿</a>')
     assert run(site, share, datetime(2026, 12, 10, 16, 0), link_re=None, text_re=re.compile("データシート")) == []
     assert (site.hits[hashed], site.hits[other]) == (1, 0)
+
+
+def test_a_recent_only_list_that_dropped_the_file_is_not_a_failure(share, capsys):
+    site = Site({URL_Q2: book()})
+    tanshin(datetime(2026, 12, 1, 15, 0))
+    assert run(site, share, datetime(2026, 12, 3, 16, 0), pending_days=7, recent_only=True) == []
+    site.index = '<a href="/a.pdf">x</a>'
+    assert run(site, share, datetime(2026, 12, 20, 22, 40), recent_only=True) == []
+    assert "新着だけの一覧に合うリンクが無い（失敗にしない）" in capsys.readouterr().out
+    assert run(site, share, datetime(2026, 12, 20, 22, 40)) == [INDEX]
+
+
+def test_a_recent_only_list_warns_when_no_new_version_follows_a_tanshin(share, capsys):
+    site = Site({URL_Q2: book()})
+    assert run(site, share, datetime(2026, 11, 20, 16, 0), recent_only=True) == []
+    tanshin(datetime(2026, 12, 1, 15, 0))
+    site.index = '<a href="/a.pdf">x</a>'
+    assert run(site, share, datetime(2026, 12, 6, 22, 40), recent_only=True) == []
+    assert run(site, share, datetime(2026, 12, 8, 15, 0), pending_days=7, recent_only=True) == [INDEX]
+    assert "短信（2026-12-01 15:00）から 7 日たっても新しい版が無い" in capsys.readouterr().out
+    url_q3 = URL_Q2.replace("Q2", "Q3")
+    site.files[url_q3] = book(q2_sales=12000.0)
+    site.index = f'<a href="{url_q3}">x</a>'
+    assert run(site, share, datetime(2026, 12, 13, 22, 40), recent_only=True) == []
+
+
+def test_itmedia_lists_only_recent_topics_on_its_top_page():
+    itmedia = next(i for i in m.load_issuers() if i.code == "21480")
+    assert itmedia.recent_only and not any(i.recent_only for i in m.load_issuers() if i.code != "21480")

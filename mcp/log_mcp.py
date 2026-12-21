@@ -2979,7 +2979,7 @@ _PUBLICATION_SCHEMA = {
         "confidence": {
             "type": "string",
             "enum": ["exact", "estimated", "unknown"],
-            "description": "exact when the title names the month. estimated for a 45-day window or a fetch date.",
+            "description": "exact when the title names the month. estimated for a fetch date or your own estimate.",
         },
         "source": {
             "type": "string",
