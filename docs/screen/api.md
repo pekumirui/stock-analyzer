@@ -18,7 +18,6 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 ## 決算速報
 
-- 会計基準を変えた銘柄の過去の期は、新しい基準に組み直して返す（KAB-654。規則は [株価・決算](../jobs/market.md)「Q単独値の算出」）。
 - 同じ期の 2 本目の短信（訂正）を開くと、変わっていない空欄の実績と予想を元の値で埋める（KAB-576）。
 - `forecast_revision` は、同じ年度の直前の予想から `±0.1%` 以上動いたときだけ `up`・`down` を返す。
 - 会社予想がレンジで出た項目は、予想の値（`values`・`base`・一覧の `forecast_fy`）に中央値を入れ、`GET /api/earnings/detail/{code}` の予想の行（`forecast_h`・`forecast_fy`）に `bounds`、進捗率の今回の行に `base_bounds` として `[下限, 上限]` を足す。増減率と進捗率は中央値で計算する。レンジの無い項目はキーごと出さない（KAB-811）。
@@ -55,7 +54,6 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 返すのは `MajorFacilitiesTextBlock`（主要な設備の状況）と `PlannedAdditionsRetirementsEtcOfFacilitiesTextBlock`（設備の新設、除却等の計画）だけ。中身は段落（`kind: "text"`）と表（`kind: "table"`。セルの文字と `colspan`・`rowspan`）の並びで、数には直さない。セルの中と段落の中の改行は `\n` で残し、HTML の空白だけを 1 つに詰める（全角空白は残す）。`h1`〜`h3` のうち `【` を含む節の見出し（「２【主要な設備の状況】」）は `title` と重なるので落とす。`h3` に「(2) 国内子会社」を置く会社があるので、`【` の無い見出しは段落として残す。（注）の行は単位と意味を持つので段落として残す。
 - `status` は 3 つ。`ok`、ZIP が置き場に無い `zip_missing`（rclone も EDINET も呼ばない。`sections` は空）、有報の無い `no_annual_report`（書類の欄が `null`）。インスタンスに無い TextBlock は `blocks: null`、「該当事項はありません。」は段落 1 つで返す。銘柄が無ければ `404 NOT_FOUND`。
 - 応答は ZIP の展開と XML・HTML の解析で決まる。トヨタ・日立など 10 社の有報を各 20 回読んで p95 137 ms（2026-12-13、手元のディスク）。半分強が TextBlock の HTML の解析、残りがインスタンスの XML の解析である。
-- 画面は提出者の HTML を入れず、この形から `textContent` と `colSpan`・`rowSpan` で表を組み直す。
 
 ## 有報の主要な顧客（`/api/stock/{code}/customers`）
 
