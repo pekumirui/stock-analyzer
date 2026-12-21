@@ -78,7 +78,6 @@
 - `dbstat`
 - `documents`
 - `extractions`
-- `fin_models__old`
 - `json_each`
 - `limit_move_reasons__old`
 - `market_cells`
@@ -99,4 +98,3 @@
 - `sections`
 - `sections_fts`
 - `sections_fts_docsize`
-- `xbrl_financials__old`

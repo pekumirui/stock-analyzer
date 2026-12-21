@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from app.db import SessionLocal, init_db, migrate_xbrl_financials_unique
+from app.db import SessionLocal, init_db
 from app.db import upsert
 from app.models import Stock, XbrlFinancial, XbrlStdItem
 from app.xbrl.context import classify_title
@@ -673,62 +673,3 @@ def test_ifrs_diluted_loss_eps_and_operating_revenues(tmp: Path) -> None:
             _fail(f"operating revenues forecast {fc.value if fc else None}")
     finally:
         db.close()
-
-
-def test_migrate_unique_from_old_schema(tmp: Path) -> None:
-    from app.db import engine
-    from sqlalchemy import text
-
-    init_db()
-    with engine.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS xbrl_financials"))
-        conn.execute(text("""
-            CREATE TABLE xbrl_financials (
-                id INTEGER PRIMARY KEY,
-                code TEXT NOT NULL,
-                filing_id INTEGER NOT NULL,
-                std_item_id INTEGER NOT NULL,
-                is_consolidated INTEGER NOT NULL,
-                period_type TEXT NOT NULL,
-                period_start DATE,
-                period_end DATE NOT NULL,
-                value NUMERIC NOT NULL,
-                unit TEXT NOT NULL DEFAULT 'JPY',
-                source_fact_id INTEGER,
-                source_element_id INTEGER,
-                generated_at TEXT NOT NULL,
-                UNIQUE (filing_id, std_item_id, is_consolidated, period_end)
-            )
-        """))
-        conn.execute(text("""
-            INSERT INTO xbrl_financials (
-              code, filing_id, std_item_id, is_consolidated, period_type,
-              period_end, value, unit, generated_at
-            ) VALUES ('72030', 1, 1, 1, 'FY', '2025-03-31', 100, 'JPY', '2026-01-01')
-        """))
-    from app.db import migrate_add_columns
-    migrate_add_columns(verbose=False)
-    migrate_xbrl_financials_unique()
-    with engine.begin() as conn:
-        conn.execute(text("""
-            INSERT INTO xbrl_financials (
-              code, filing_id, std_item_id, is_consolidated, period_type,
-              period_end, value, unit, generated_at, value_kind, range_side, target_period
-            ) VALUES (
-              '72030', 1, 1, 1, 'FY', '2025-03-31', 200, 'JPY', '2026-01-01',
-              'forecast', 'point', 'FY'
-            )
-        """))
-        n = conn.execute(text("SELECT COUNT(*) FROM xbrl_financials")).scalar()
-        if n != 2:
-            _fail(f"expected actual+forecast rows, got {n}")
-        val = conn.execute(
-            text("SELECT value FROM xbrl_financials WHERE value_kind='actual'")
-        ).scalar()
-        if Decimal(str(val)) != Decimal("100"):
-            _fail(f"legacy value changed {val}")
-        cols = [
-            r[1] for r in conn.execute(text("PRAGMA table_info(xbrl_financials)")).fetchall()
-        ]
-        if "source_layer" not in cols:
-            _fail("source_layer column missing after migrate_add_columns")

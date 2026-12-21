@@ -156,84 +156,6 @@ def test_put_rejects_when_master_missing() -> None:
         _fail(f"PUT unit: {r.json()!r}")
 
 
-def test_orphan_delete() -> None:
-    from app.db import SessionLocal, init_db
-    from app.monthly.maintenance import delete_orphan_monthly_rows, run_deploy_maintenance
-    from app.models import (
-        MonthlyElement, MonthlyIssuer, MonthlyPublication, MonthlyTable, MonthlyValue, Stock,
-    )
-
-    _ensure_stock("72030")
-    _add_orphan_monthly("72030", 2025)
-    _add_orphan_monthly("30320", 2024)
-    _add_orphan_monthly("30660", 2024)
-
-    deleted = delete_orphan_monthly_rows()
-    if deleted.get("monthly_publications") != 2:
-        _fail(f"orphan publications: {deleted!r}")
-    if deleted.get("monthly_values") != 2:
-        _fail(f"orphan values: {deleted!r}")
-    if deleted.get("monthly_elements") != 2:
-        _fail(f"orphan elements: {deleted!r}")
-    if deleted.get("monthly_tables") != 2:
-        _fail(f"orphan tables: {deleted!r}")
-    if deleted.get("monthly_issuers") != 2:
-        _fail(f"orphan issuers: {deleted!r}")
-
-    db = SessionLocal()
-    try:
-        if db.get(Stock, "72030") is None:
-            _fail("master 72030 must remain")
-        if db.get(MonthlyTable, ("72030", 2025)) is None:
-            _fail("72030 monthly must remain")
-        if db.get(MonthlyElement, ("72030", 2025, "売上高")) is None:
-            _fail("72030 element must remain")
-        if db.get(MonthlyValue, ("72030", 2025, "売上高", 1)) is None:
-            _fail("72030 value must remain")
-        if db.get(MonthlyPublication, ("72030", 2025, 1)) is None:
-            _fail("72030 publication must remain")
-        if db.get(MonthlyIssuer, "72030") is None:
-            _fail("72030 issuer must remain")
-        for code in ("30320", "30660"):
-            if db.get(MonthlyTable, (code, 2024)) is not None:
-                _fail(f"{code} table should be gone")
-            if db.get(MonthlyElement, (code, 2024, "売上高")) is not None:
-                _fail(f"{code} element should be gone")
-            if db.get(MonthlyValue, (code, 2024, "売上高", 1)) is not None:
-                _fail(f"{code} value should be gone")
-            if db.get(MonthlyIssuer, code) is not None:
-                _fail(f"{code} issuer should be gone")
-            if db.get(MonthlyPublication, (code, 2024, 1)) is not None:
-                _fail(f"{code} publication should be gone")
-    finally:
-        db.close()
-
-    again = delete_orphan_monthly_rows()
-    if any(again.get(k, 0) for k in (
-        "monthly_publications", "monthly_values", "monthly_elements",
-        "monthly_tables", "monthly_issuers",
-    )):
-        _fail(f"orphan delete must be idempotent: {again!r}")
-
-    _add_orphan_monthly("30320", 2024)
-    init_db()
-    db = SessionLocal()
-    try:
-        if db.get(MonthlyTable, ("30320", 2024)) is None:
-            _fail("init_db must not touch monthly rows")
-    finally:
-        db.close()
-    run_deploy_maintenance(verbose=False)
-    db = SessionLocal()
-    try:
-        if db.get(MonthlyTable, ("30320", 2024)) is not None:
-            _fail("run_deploy_maintenance must delete 30320-like orphans")
-        if db.get(MonthlyTable, ("72030", 2025)) is None:
-            _fail("run_deploy_maintenance must keep rows with stocks")
-    finally:
-        db.close()
-
-
 def test_monthly_tables_have_no_foreign_keys_and_sqlite_does_not_enforce_them() -> None:
     from sqlalchemy import text
 
@@ -245,10 +167,20 @@ def test_monthly_tables_have_no_foreign_keys_and_sqlite_does_not_enforce_them() 
         if name.startswith("monthly_") and table.foreign_key_constraints
     )
     assert not with_fk, (
-        f"月次の表に FK を張らない（既存の表に後から足せない）。stocks との対応は書き込み時の NOT_IN_MASTER と"
-        f" デプロイ時の孤立行削除で守る: {with_fk}"
+        f"月次の表に FK を張らない（既存の表に後から足せない）。stocks との対応は書き込み時の NOT_IN_MASTER で守る: {with_fk}"
     )
     with engine.connect() as conn:
         assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 0, (
             "PRAGMA foreign_keys を有効にしない。本番の表は FK 無しで作られている"
         )
+
+
+def test_deploy_migration_keeps_monthly_rows_without_stock() -> None:
+    from app.db import SessionLocal
+    from app.models import MonthlyTable
+    from jobs.migrate import migrate_once
+
+    _add_orphan_monthly("30320", 2024)
+    migrate_once()
+    with SessionLocal() as db:
+        assert db.get(MonthlyTable, ("30320", 2024)) is not None

@@ -216,11 +216,11 @@ stateDiagram-v2
 | `ir_page` | `unknown` | `override=true` で日付の無い `unknown` を割り当てる | `app/monthly/publications.py` `assign` |
 | `manual` | `unknown` | `override=true` で日付の無い `unknown` を割り当てる | `app/monthly/publications.py` `assign` |
 | `first_seen` | `unknown` | `override=true` で日付の無い `unknown` を割り当てる | `app/monthly/publications.py` `assign` |
-| `tdnet` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
-| `ir_page` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
-| `manual` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
-| `first_seen` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
-| `unknown` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
+| `tdnet` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
+| `ir_page` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
+| `manual` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
+| `first_seen` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
+| `unknown` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
 
 ## monthly_publications.confidence
 
@@ -257,9 +257,9 @@ stateDiagram-v2
 | `exact` | `estimated` | `override=true` で `estimated` を割り当てる | `app/monthly/publications.py` `assign` |
 | `exact` | `unknown` | `override=true` で `unknown` を割り当てる | `app/monthly/publications.py` `assign` |
 | `estimated` | `unknown` | `override=true` で `unknown` を割り当てる | `app/monthly/publications.py` `assign` |
-| `exact` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
-| `estimated` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
-| `unknown` | `[*]` | その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone`<br>`app/monthly/maintenance.py` `delete_orphan_monthly_rows` |
+| `exact` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
+| `estimated` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
+| `unknown` | `[*]` | その月の値が無くなったとき | `app/monthly/publications.py` `drop`<br>`app/monthly/publications.py` `_drop_gone` |
 
 ## briefing_documents.storage
 
@@ -455,4 +455,4 @@ stateDiagram-v2
 | `tanshin_covers.source` | 表紙を読むたびに、読んだ候補の出どころで書き直す（`app/market/tanshin_cover.py` の `save_cover`） |
 | `homepages.source` | 取り込みのたびに候補から選び直す。`manual` の行だけは選び直さない（`app/market/homepages.py` の `sync_homepages`） |
 | `company_excel_versions.visible_rule` | 見える時刻を決めた規則。今の規則で計算し直して時刻が早まったときだけ書き直す（`app/market/company_excel.py` の `revisit_visible`） |
-| `monthly_elements.unit` | 決めた銘柄の行だけ、正しい単位に直す（`app/monthly/maintenance.py` の `apply_known_monthly_element_units`） |
+| `monthly_elements.unit` | 人が行の単位を直したときだけ書き直す（`app/api/monthly/doc.py` の `_doc_apply`、`app/api/monthly/elements.py`） |

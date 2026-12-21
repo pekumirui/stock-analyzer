@@ -1,11 +1,9 @@
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect
 
 from ..db import SessionLocal, engine
-from ..models import MonthlyElement, MonthlyElementSource
+from ..models import MonthlyElement
 from .ingest import apply_issuer_aliases, canonicalize_element_label, plan_yoy_duplicate_merges
-from .store import (
-    _norm_element_name, merge_monthly_element_into, record_element_source, rename_monthly_element,
-)
+from .store import merge_monthly_element_into, rename_monthly_element
 
 
 def apply_issuer_element_aliases(verbose: bool = True, *, dry_run: bool = False) -> list[dict]:
@@ -174,84 +172,3 @@ def report_monthly_name_drift(verbose: bool = True) -> int:
             "jobs/monthly/monthly_names.py plan で確認、apply で付け替え"
         )
     return len(drift)
-
-
-def apply_known_monthly_element_units() -> int:
-    insp = inspect(engine)
-    if "monthly_elements" not in insp.get_table_names():
-        return 0
-    have = {c["name"] for c in insp.get_columns("monthly_elements")}
-    if "unit" not in have:
-        return 0
-    db = SessionLocal()
-    try:
-        n = 0
-        gift = db.query(MonthlyElement).filter(MonthlyElement.code == "92790").all()
-        for row in gift:
-            want = "number" if "店舗数" in _norm_element_name(row.element) else "yoy_index"
-            if row.unit != want:
-                row.unit = want
-                n += 1
-        if n:
-            db.commit()
-        return n
-    finally:
-        db.close()
-
-
-def delete_orphan_monthly_rows(verbose: bool = True) -> dict[str, int]:
-    insp = inspect(engine)
-    names = set(insp.get_table_names())
-    deleted: dict[str, int] = {}
-    if "stocks" not in names:
-        return deleted
-    tables = (
-        "monthly_publications", "monthly_values", "monthly_element_sources",
-        "monthly_elements", "monthly_tables", "monthly_issuers",
-    )
-    with engine.begin() as conn:
-        for tname in tables:
-            if tname not in names:
-                continue
-            result = conn.execute(text(
-                f"DELETE FROM {tname} WHERE code NOT IN (SELECT code FROM stocks)"
-            ))
-            deleted[tname] = result.rowcount or 0
-    total = sum(deleted.values())
-    if verbose and total:
-        parts = ", ".join(f"{k}={v}" for k, v in deleted.items())
-        print(f"孤立月次を削除: {parts}")
-    return deleted
-
-
-def backfill_legacy_element_sources(verbose: bool = True) -> int:
-    db = SessionLocal()
-    try:
-        have = {
-            (c, y, e) for c, y, e in
-            db.query(MonthlyElementSource.code, MonthlyElementSource.year,
-                     MonthlyElementSource.element)
-        }
-        added = 0
-        for row in db.query(MonthlyElement).all():
-            if (row.code, row.year, row.element) in have:
-                continue
-            if db.get(MonthlyElementSource, (row.code, row.year, row.element, row.unit)):
-                continue
-            record_element_source(
-                db, row.code, row.year, row.element, row.unit, row.element, "legacy",
-            )
-            added += 1
-        db.commit()
-    finally:
-        db.close()
-    if verbose and added:
-        print(f"元の行名の無い行を legacy で記録: {added} 行")
-    return added
-
-
-def run_deploy_maintenance(verbose: bool = True) -> None:
-    apply_known_monthly_element_units()
-    report_monthly_name_drift(verbose)
-    delete_orphan_monthly_rows(verbose)
-    backfill_legacy_element_sources(verbose)

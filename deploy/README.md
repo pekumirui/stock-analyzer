@@ -27,7 +27,7 @@ ssh -t root@YOUR_HOST "bash -s '$(cat stock-analyzer-deploy.pub)'" < deploy/enab
 
 - デプロイは再起動しない。`provision.sh` はカーネルのメタパッケージ（`linux-image-generic` と `linux-headers-generic`）だけを今までどおり上げる。`/var/run/reboot-required` があっても、デプロイは `shutdown -r` しない。すでに予約された再起動は、provision の最初で取り消す（デプロイの SSH が切れないようにする）
 - 再起動の判断は `stock-kernel-reboot.timer`（時刻は [バッチ一覧](../docs/JOBS.md)）。窓と書き込みの見方は下の「カーネル再起動の窓」
-- `jobs/migrate.py` が `init_db` を 1 回やってから uvicorn を上げる。複数のワーカーが同時に CREATE INDEX しないため
+- `jobs/migrate.py` が表の定義を揃えてから uvicorn を上げる。複数のワーカーが同時に CREATE INDEX しないため
 - ワーカーのヘルスチェックは 10 秒。日次バッチ中にスワップへ出たワーカーが 5 秒で kill され 502 になった（KAB-366）
 
 証明書は RSA + ISRG Root X1。ECDSA 既定の Root YE は端末にまだ無く「セキュリティ保護なし」になる。公開の月次は [https://kabukpi.com/monthly](https://kabukpi.com/monthly)、個人ツールは [https://kabukpi.com/app](https://kabukpi.com/app)（Cloudflare Access）。

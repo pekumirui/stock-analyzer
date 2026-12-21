@@ -432,18 +432,7 @@
    "kind": "job",
    "domain": "common",
    "rw": {
-    "fin_models": "W",
-    "limit_move_reasons": "W",
-    "monthly_element_sources": "W",
-    "monthly_elements": "W",
-    "monthly_issuers": "W",
-    "monthly_publications": "W",
-    "monthly_tables": "W",
-    "monthly_values": "W",
-    "stocks": "R",
-    "xbrl_elements": "W",
-    "xbrl_filings": "W",
-    "xbrl_financials": "W"
+    "monthly_elements": "R"
    },
    "calls": []
   },

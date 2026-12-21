@@ -215,8 +215,8 @@ flowchart LR
 `jobs/migrate.py`
 
 - 起動: cron に無い
-- 書き込み: `fin_models`, `limit_move_reasons`, `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_filings`, `xbrl_financials`
-- 読み取りだけ: `stocks`
+- 書き込み: （観測なし）
+- 読み取りだけ: `monthly_elements`
 
 引数: なし
 

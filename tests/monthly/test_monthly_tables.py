@@ -946,7 +946,6 @@ def test_tables_api() -> None:
     _assert_calendar_values(
         by_name["営業利益"], {"2": 98.7, "3": 1.5}, "7203 numeric")
     _assert_monthly_row_order(c)
-    _assert_known_prod_units(c)
     _assert_ingest_dry_run_only_months(c)
     _assert_jfront_tree_and_merge(c)
 
@@ -1307,86 +1306,3 @@ def _assert_monthly_row_order(c) -> None:
     ]
     if trial_names != want_trial:
         _fail(f"出店/退店 keep 全店: {trial_names!r}")
-
-
-def _assert_known_prod_units(c) -> None:
-    from app.db import SessionLocal
-    from app.monthly.maintenance import apply_known_monthly_element_units
-    from app.models import MonthlyElement, MonthlyValue
-
-    _ensure_stock("92790")
-    _ensure_stock("262A0")
-    db = SessionLocal()
-    try:
-        if (not db.query(MonthlyElement).filter(MonthlyElement.code == "92790").all()
-                and not db.query(MonthlyElement).filter(MonthlyElement.code == "262A0").all()):
-            return
-    finally:
-        db.close()
-
-    r = c.post("/api/v1/tables/92790/2025/elements", json={"element": "全店売上高", "unit": "number"})
-    if r.status_code not in (200, 201):
-        _fail(f"seed 92790: {r.status_code} {r.text[:200]}")
-    r = c.post("/api/v1/tables/92790/2025/elements", json={"element": "店舗数", "unit": "number"})
-    _expect(r, 201, "seed 92790 stores")
-    r = c.put("/api/v1/tables/92790/2025/values",
-              json={"element": "全店売上高", "month": 11, "value": 125.8})
-    _expect(r, 200, "seed gift 125.8")
-    r = c.put("/api/v1/tables/92790/2025/values",
-              json={"element": "店舗数", "month": 11, "value": 303})
-    _expect(r, 200, "seed gift stores")
-
-    r = c.get("/api/v1/tables/262A0/2024")
-    if r.status_code == 200:
-        r = c.post("/api/v1/tables/262A0/2024/elements", json={"element": "店舗数", "unit": "number"})
-        if r.status_code not in (200, 201):
-            _fail(f"seed 262A0 stores: {r.status_code} {r.text[:200]}")
-        r = c.put("/api/v1/tables/262A0/2024/values",
-                  json={"element": "売上高", "month": 1, "value": -7.1})
-        _expect(r, 200, "seed intermestic -7.1")
-
-    apply_known_monthly_element_units()
-
-    db = SessionLocal()
-    try:
-        gift = db.query(MonthlyElement).filter(MonthlyElement.code == "92790").all()
-        inter = db.query(MonthlyElement).filter(MonthlyElement.code == "262A0").all()
-        if not gift and not inter:
-            return
-        for row in gift:
-            want = "number" if "店舗数" in row.element else "yoy_index"
-            if row.unit != want:
-                _fail(f"92790 {row.element!r} unit {row.unit!r} != {want}")
-        for row in inter:
-            if "店舗数" in row.element and row.unit != "number":
-                _fail(f"262A0 店舗数 unit {row.unit!r}")
-            if row.unit == "yoy_pct":
-                _fail(f"262A0 must not force yoy_pct: {row.element!r} {row.unit!r}")
-        v = db.get(MonthlyValue, ("92790", 2025, "全店 売上高", 11))
-        if v is None or float(v.value) != 125.8:
-            _fail(f"gift value converted: {v}")
-        v = db.get(MonthlyValue, ("262A0", 2024, "売上高", 1))
-        if v is not None and float(v.value) != -7.1:
-            _fail(f"intermestic value converted: {v.value}")
-    finally:
-        db.close()
-
-    r = c.get("/api/v1/tables/92790/2025")
-    _expect(r, 200, "GET 92790 after unit assign")
-    by = {e["element"]: e for e in r.json()["elements"]}
-    if by["全店 売上高"]["unit"] != "yoy_index" or float(by["全店 売上高"]["values"]["11"]) != 125.8:
-        _fail(f"92790 GET: {by['全店 売上高']!r}")
-    if format_monthly_cell(125.8, by["全店 売上高"]["unit"]) != "125.8":
-        _fail("92790 display")
-    if by["店舗数"]["unit"] != "number" or float(by["店舗数"]["values"]["11"]) != 303:
-        _fail(f"92790 stores GET: {by['店舗数']!r}")
-
-    r = c.get("/api/v1/tables/262A0/2024")
-    if r.status_code != 200:
-        return
-    by = {e["element"]: e for e in r.json()["elements"]}
-    if "売上高" in by:
-        vals = by["売上高"]["values"]
-        raw = vals.get("1", vals.get(1))
-        if raw is not None and float(raw) != -7.1:
-            _fail(f"262A0 value converted: {vals!r}")

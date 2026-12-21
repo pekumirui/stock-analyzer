@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from itertools import groupby
 from pathlib import Path
 import re
@@ -173,6 +174,42 @@ def delete_all_chunked(
     return deleted
 
 
+class DataWriteInMigration(RuntimeError):
+    pass
+
+
+@contextmanager
+def schema_only():
+    dbapi = engine.dialect.dbapi
+    row_writes = {dbapi.SQLITE_INSERT: "INSERT", dbapi.SQLITE_UPDATE: "UPDATE", dbapi.SQLITE_DELETE: "DELETE"}
+    denied: list[str] = []
+
+    def authorize(action, table, *_):
+        if action in row_writes and not table.startswith("sqlite_"):
+            denied.append(f"{row_writes[action]} {table}")
+            return dbapi.SQLITE_DENY
+        return dbapi.SQLITE_OK
+
+    def on_connect(dbapi_connection, connection_record) -> None:
+        dbapi_connection.set_authorizer(authorize)
+
+    cause = None
+    event.listen(engine, "connect", on_connect)
+    try:
+        yield
+    except Exception as exc:
+        if not denied:
+            raise
+        cause = exc
+    finally:
+        event.remove(engine, "connect", on_connect)
+    if denied:
+        raise DataWriteInMigration(
+            f"マイグレーションで行を書こうとした: {denied[0]}。"
+            "データの補正は 1 回用のスクリプトで流す（docs/jobs/common.md「スキーマ追随」）"
+        ) from cause
+
+
 def missing_columns() -> dict[str, list[str]]:
     insp = inspect(engine)
     existing = set(insp.get_table_names())
@@ -206,231 +243,6 @@ def migrate_add_columns(verbose: bool = True) -> int:
                     print(f"  列を追加: {tname}.{cname} ({ddl})")
                 n += 1
     return n
-
-
-XBRL_FINANCIALS_UNIQUE_COLS = (
-    "filing_id",
-    "std_item_id",
-    "is_consolidated",
-    "period_end",
-    "value_kind",
-    "range_side",
-    "target_period",
-)
-
-
-def _xbrl_financials_unique_indexes(conn) -> list[dict]:
-    rows = conn.execute(text("PRAGMA index_list('xbrl_financials')")).fetchall()
-    out = []
-    for row in rows:
-        name = row[1]
-        unique = row[2]
-        origin = row[3] if len(row) > 3 else ""
-        if not unique:
-            continue
-        cols = [
-            r[2]
-            for r in conn.execute(text(f'PRAGMA index_info("{name}")')).fetchall()
-        ]
-        out.append({"name": name, "origin": origin, "cols": cols})
-    return out
-
-
-def migrate_xbrl_financials_source_layer() -> int:
-    insp = inspect(engine)
-    if "xbrl_financials" not in insp.get_table_names():
-        return 0
-    cols = {c["name"] for c in insp.get_columns("xbrl_financials")}
-    if "source_layer" not in cols:
-        return 0
-    elem_tables = insp.get_table_names()
-    if "xbrl_elements" not in elem_tables:
-        return 0
-    with engine.begin() as conn:
-        result = conn.execute(
-            text(
-                "UPDATE xbrl_financials SET source_layer = CASE "
-                "WHEN ("
-                "  SELECT namespace_key FROM xbrl_elements"
-                "  WHERE xbrl_elements.id = xbrl_financials.source_element_id"
-                ") = 'tse-ed-t' THEN 'summary' "
-                "WHEN source_element_id IS NOT NULL THEN 'primary' "
-                "ELSE source_layer END "
-                "WHERE source_layer IS NULL"
-            )
-        )
-        return int(result.rowcount or 0)
-
-
-def migrate_xbrl_filings_disclosure_no() -> int:
-    with engine.begin() as conn:
-        result = conn.execute(text(
-            "UPDATE xbrl_filings SET disclosure_no = CASE source "
-            "WHEN 'tdnet' THEN substr(doc_id, -14) WHEN 'tdnet_pdf' THEN doc_id END "
-            "WHERE disclosure_no IS NULL AND source IN ('tdnet', 'tdnet_pdf')"
-        ))
-        return int(result.rowcount or 0)
-
-
-def migrate_xbrl_elements_is_custom() -> dict[str, int]:
-    from app.xbrl.parser import namespace_is_standard
-
-    out = {"to_custom": 0, "to_standard": 0}
-    if "xbrl_elements" not in inspect(engine).get_table_names():
-        return out
-    with engine.begin() as conn:
-        rows = conn.execute(text(
-            "SELECT DISTINCT namespace_key, namespace_uri, is_custom FROM xbrl_elements"
-        )).fetchall()
-        for key, uri, is_custom in rows:
-            want = not namespace_is_standard(key, uri)
-            if bool(is_custom) == want:
-                continue
-            n = conn.execute(
-                text("UPDATE xbrl_elements SET is_custom = :c "
-                     "WHERE namespace_key = :k AND namespace_uri = :u AND is_custom = :old"),
-                {"c": want, "k": key, "u": uri, "old": is_custom},
-            ).rowcount or 0
-            out["to_custom" if want else "to_standard"] += int(n)
-    return out
-
-
-def migrate_xbrl_financials_unique() -> bool:
-    insp = inspect(engine)
-    if "xbrl_financials" not in insp.get_table_names():
-        return False
-    wanted = list(XBRL_FINANCIALS_UNIQUE_COLS)
-    with engine.begin() as conn:
-        indexes = _xbrl_financials_unique_indexes(conn)
-        if any(idx["cols"] == wanted for idx in indexes):
-            conn.execute(
-                text(
-                    "UPDATE xbrl_financials SET target_period = COALESCE("
-                    "NULLIF(target_period, ''), NULLIF(period_type, ''), 'FY') "
-                    "WHERE target_period IS NULL OR target_period = ''"
-                )
-            )
-            return False
-        stale = [
-            idx for idx in indexes
-            if idx["cols"] != ["id"]
-            and "filing_id" in idx["cols"]
-            and "value_kind" not in idx["cols"]
-        ]
-        if not stale:
-            conn.execute(
-                text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_xbrl_financials_key "
-                    "ON xbrl_financials ("
-                    "filing_id, std_item_id, is_consolidated, period_end, "
-                    "value_kind, range_side, target_period)"
-                )
-            )
-            return True
-        table_constraint = any(idx["origin"] == "u" for idx in stale)
-        if not table_constraint:
-            for idx in stale:
-                conn.execute(text(f'DROP INDEX IF EXISTS "{idx["name"]}"'))
-            conn.execute(
-                text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_xbrl_financials_key "
-                    "ON xbrl_financials ("
-                    "filing_id, std_item_id, is_consolidated, period_end, "
-                    "value_kind, range_side, target_period)"
-                )
-            )
-            conn.execute(
-                text(
-                    "UPDATE xbrl_financials SET target_period = COALESCE("
-                    "NULLIF(target_period, ''), NULLIF(period_type, ''), 'FY') "
-                    "WHERE target_period IS NULL OR target_period = ''"
-                )
-            )
-            return True
-        _recreate_xbrl_financials_table(conn)
-        return True
-
-
-def _recreate_xbrl_financials_table(conn) -> None:
-    from app.models import XbrlFinancial
-
-    old_cols = [
-        r[1] for r in conn.execute(text("PRAGMA table_info(xbrl_financials)")).fetchall()
-    ]
-    conn.execute(text("ALTER TABLE xbrl_financials RENAME TO xbrl_financials__old"))
-    for row in conn.execute(text("PRAGMA index_list('xbrl_financials__old')")).fetchall():
-        name = row[1]
-        if name in (
-            "uq_xbrl_financials_key",
-            "idx_xbrl_financials_lookup",
-            "idx_xbrl_financials_gp_cover",
-        ):
-            conn.execute(text(f'DROP INDEX IF EXISTS "{name}"'))
-    XbrlFinancial.__table__.create(bind=conn)
-    new_cols = [
-        r[1] for r in conn.execute(text("PRAGMA table_info(xbrl_financials)")).fetchall()
-    ]
-    shared = [c for c in new_cols if c in old_cols and c != "id"]
-    select_bits = []
-    for c in shared:
-        ident = '"' + c.replace('"', '""') + '"'
-        if c == "target_period":
-            select_bits.append(
-                f"COALESCE(NULLIF({ident}, ''), NULLIF(\"period_type\", ''), 'FY')"
-            )
-        elif c == "value_kind":
-            select_bits.append(f"COALESCE(NULLIF({ident}, ''), 'actual')")
-        elif c == "range_side":
-            select_bits.append(f"COALESCE(NULLIF({ident}, ''), 'point')")
-        else:
-            select_bits.append(ident)
-    dest_sql = ", ".join('"' + c.replace('"', '""') + '"' for c in shared)
-    src_sql = ", ".join(select_bits)
-    conn.execute(
-        text(
-            f"INSERT INTO xbrl_financials ({dest_sql}) "
-            f"SELECT {src_sql} FROM xbrl_financials__old"
-        )
-    )
-    conn.execute(text("DROP TABLE xbrl_financials__old"))
-
-
-FIN_MODELS_UNIQUE_COLS = ("code", "model_key", "revision")
-
-
-def migrate_fin_models_series() -> bool:
-    from app.models import FinModel
-
-    insp = inspect(engine)
-    if "fin_models" not in insp.get_table_names():
-        return False
-    wanted = list(FIN_MODELS_UNIQUE_COLS)
-    with engine.begin() as conn:
-        cols = [r[1] for r in conn.execute(text("PRAGMA table_info(fin_models)")).fetchall()]
-        unique_cols: list[list[str]] = []
-        for row in conn.execute(text("PRAGMA index_list('fin_models')")).fetchall():
-            if not row[2]:
-                continue
-            iname = row[1]
-            icols = [c[2] for c in conn.execute(text(f'PRAGMA index_info("{iname}")')).fetchall()]
-            unique_cols.append(icols)
-        if "model_key" in cols and wanted in unique_cols:
-            return False
-        conn.execute(text("ALTER TABLE fin_models RENAME TO fin_models__old"))
-        FinModel.__table__.create(bind=conn)
-        has_key = "model_key" in cols
-        key_expr = "COALESCE(NULLIF(model_key, ''), 'default')" if has_key else "'default'"
-        has_author = "author_ai" in cols
-        author_expr = "author_ai" if has_author else "NULL"
-        conn.execute(
-            text(
-                "INSERT INTO fin_models (code, model_key, revision, author_ai, doc_json, doc_hash, saved_at) "
-                f"SELECT code, {key_expr}, revision, {author_expr}, doc_json, doc_hash, saved_at "
-                "FROM fin_models__old"
-            )
-        )
-        conn.execute(text("DROP TABLE fin_models__old"))
-        return True
 
 
 LIMIT_MOVE_REASONS_AUTHOR_COLS = ("ai_vendor", "ai_model", "ai_version", "author_ai")

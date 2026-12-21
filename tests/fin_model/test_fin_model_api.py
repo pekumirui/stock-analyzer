@@ -467,33 +467,3 @@ def test_context_は_GET_と同じ_market_と_actuals_を返す(july):
     assert (empty["market"], empty["actuals"]) == (None, None)
     for bad in ({"actual_through": "2026Q4"}, {"consolidation": "both"}, {"as_of": "昨日"}):
         assert july.get(f"/api/stock/{JULY}/model/context", params=bad).status_code in (400, 422), bad
-
-
-def test_旧スキーマのfin_modelsをmigrate_fin_models_seriesで移行できる(tmp_path, monkeypatch):
-    from sqlalchemy import create_engine, text
-    import app.db as dbmod
-
-    db_path = tmp_path / "legacy.db"
-    eng = create_engine(f"sqlite:///{db_path}")
-    with eng.begin() as conn:
-        conn.execute(text(
-            "CREATE TABLE fin_models ("
-            "id INTEGER PRIMARY KEY, code VARCHAR(5) NOT NULL, revision INTEGER NOT NULL, "
-            "author_ai VARCHAR(120), doc_json TEXT NOT NULL, doc_hash VARCHAR(64) NOT NULL, "
-            "saved_at DATETIME NOT NULL, UNIQUE (code, revision))"
-        ))
-        conn.execute(text(
-            "INSERT INTO fin_models (code, revision, author_ai, doc_json, doc_hash, saved_at) "
-            "VALUES ('72030', 1, 'Claude', '{}', 'h1', '2026-12-01 00:00:00')"
-        ))
-    monkeypatch.setattr(dbmod, "engine", eng)
-    assert dbmod.migrate_fin_models_series() is True
-    assert dbmod.migrate_fin_models_series() is False
-    with eng.begin() as conn:
-        rows = conn.execute(text("SELECT code, model_key, revision, author_ai FROM fin_models")).fetchall()
-        assert rows == [("72030", "default", 1, "Claude")]
-        conn.execute(text(
-            "INSERT INTO fin_models (code, model_key, revision, author_ai, doc_json, doc_hash, saved_at) "
-            "VALUES ('72030', 'google/gemini-2.5-pro', 1, 'google/gemini-2.5-pro', '{}', 'h2', '2026-12-02 00:00:00')"
-        ))
-    eng.dispose()
