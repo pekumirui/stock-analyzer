@@ -35,6 +35,7 @@ MAX_TEXT = 80
 MAX_HEADER_ROWS = 10
 RECHECK_PENDING = timedelta(hours=20)
 RECHECK = timedelta(days=6)
+RECENT_ONLY_GRACE = timedelta(days=7)
 OLE_MAGIC = b"\xd0\xcf\x11\xe0"
 TEXT_DATE_RE = re.compile(r"(20\d{2})\s*[./年]\s*(\d{1,2})\s*[./月]\s*(\d{1,2})(?!\d)(?![日\s]*(?:現在|時点|末))")
 URL_MONTH_RE = re.compile(r"/(20\d{2})[/-](0[1-9]|1[0-2])/")
@@ -54,6 +55,7 @@ class Issuer:
     link_re: re.Pattern[str] | None
     text_re: re.Pattern[str] | None = None
     published: dict[str, str] = field(default_factory=dict)
+    recent_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -90,8 +92,11 @@ def load_issuers(path: Path | None = None) -> list[Issuer]:
         for url, at in published.items():
             if not PUBLISHED_RE.fullmatch(at):
                 raise ValueError(f"{where}: published[{url}] must be YYYY-MM-DD or YYYY-MM-DD HH:MM[:SS]")
+        recent_only = item.get("recent_only", False)
+        if not isinstance(recent_only, bool):
+            raise ValueError(f"{where}: recent_only must be true or false")
         out.append(Issuer(code, str(item.get("name") or ""), index_url, re.compile(link_re) if link_re else None,
-                          re.compile(text_re) if text_re else None, published))
+                          re.compile(text_re) if text_re else None, published, recent_only))
     return out
 
 
@@ -330,9 +335,11 @@ def ingest_issuer(db: Session, client: CompanyExcelClient, issuer: Issuer, archi
     except (CompanyExcelError, httpx.HTTPError) as exc:
         print(f"  company_excel {issuer.code} 一覧の取得に失敗: {exc}")
         return [issuer.index_url]
-    if not urls:
+    if not urls and not issuer.recent_only:
         print(f"  company_excel {issuer.code} 一覧に link_re・text_re に合うリンクが無い: {issuer.index_url}")
         return [issuer.index_url]
+    if not urls:
+        print(f"  company_excel {issuer.code} 新着だけの一覧に合うリンクが無い（失敗にしない）: {issuer.index_url}")
     counts["listed"] += len(urls)
     seen = {u.url: u for u in db.execute(
         select(CompanyExcelUrl).where(CompanyExcelUrl.code == issuer.code)
@@ -350,7 +357,22 @@ def ingest_issuer(db: Session, client: CompanyExcelClient, issuer: Issuer, archi
             db.rollback()
             print(f"  company_excel {issuer.code} {url} 失敗: {exc}")
             failed.append(url)
+    last = overdue_tanshin(db, issuer, now) if issuer.recent_only else None
+    if last is not None:
+        print(f"  company_excel {issuer.code} 短信（{last:%Y-%m-%d %H:%M}）から "
+              f"{RECENT_ONLY_GRACE.days} 日たっても新しい版が無い: {issuer.index_url}")
+        failed.append(issuer.index_url)
     return failed
+
+
+def overdue_tanshin(db: Session, issuer: Issuer, now: datetime) -> datetime | None:
+    last = max((t for t in tanshin_times(db, issuer.code) if t <= now), default=None)
+    if last is None or now - last < RECENT_ONLY_GRACE:
+        return None
+    newer = db.execute(select(CompanyExcelVersion.id).where(
+        CompanyExcelVersion.code == issuer.code, CompanyExcelVersion.first_seen_at >= last,
+    ).limit(1)).first()
+    return None if newer else last
 
 
 def pending(db: Session, issuers: Iterable[Issuer], now: datetime, days: int) -> list[Issuer]:
