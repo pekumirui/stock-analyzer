@@ -1,10 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime
-
-
-from app.db import SessionLocal, init_db, migrate_xbrl_elements_is_custom
-from app.models import XbrlElement
 from app.xbrl.parser import namespace_is_standard
 
 STANDARD = [
@@ -35,27 +30,3 @@ def test_namespace_is_standard() -> None:
     assert not namespace_is_standard("jpcrp030000-asr_E02144-000")
     assert not namespace_is_standard("custom")
     assert not namespace_is_standard(None)
-
-
-def test_migrate_relabels_existing_elements() -> None:
-    init_db()
-    db = SessionLocal()
-    try:
-        now = datetime(2026, 10, 20)
-        rows = [(k, u, False) for k, u in CUSTOM] + [(STANDARD[0][0], STANDARD[0][1], True)]
-        rows += [(STANDARD[1][0], STANDARD[1][1], False)]
-        for i, (key, uri, is_custom) in enumerate(rows):
-            db.add(XbrlElement(namespace_uri=uri, namespace_key=key, local_name=f"E{i}",
-                               is_custom=is_custom, first_seen_at=now))
-        db.commit()
-    finally:
-        db.close()
-    assert migrate_xbrl_elements_is_custom() == {"to_custom": len(CUSTOM), "to_standard": 1}
-    assert migrate_xbrl_elements_is_custom() == {"to_custom": 0, "to_standard": 0}
-    db = SessionLocal()
-    try:
-        got = {e.namespace_key: e.is_custom for e in db.query(XbrlElement)}
-        assert all(got[k] for k, _ in CUSTOM)
-        assert not got["jppfs_cor"] and not got["jpcrp_cor"]
-    finally:
-        db.close()

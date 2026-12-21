@@ -31,7 +31,6 @@ DOCUMENTS = "app/xbrl/documents.py"
 TDNET_PDF = "jobs/xbrl/tdnet_pdf_ingest.py"
 VERIFY_PDF = "tools/tdnet_pdf/verify_financials.py"
 PUBS = "app/monthly/publications.py"
-MONTHLY_MAINT = "app/monthly/maintenance.py"
 BRIEFING = "app/market/briefing_store.py"
 IRBANK = "tools/briefing/irbank_ingest.py"
 ARCHIVE = "app/edinet/archive.py"
@@ -76,8 +75,8 @@ _PUB_BETTER_WHEN = (
     "人の割り当てで、より確かな日付か、同じ確かさでより前の日付（同じ日なら tdnet > ir_page > manual > first_seen の順で上）が来たとき。"
     "今の行が `exact` なら `override=true` のときだけで、そのときは日付も確かさも問わない"
 )
-_PUB_DROP = ((PUBS, "drop"), (PUBS, "_drop_gone"), (MONTHLY_MAINT, "delete_orphan_monthly_rows"))
-_PUB_DROP_WHEN = "その月の値が無くなったか、deploy で `stocks` に無い code の行を消すとき"
+_PUB_DROP = ((PUBS, "drop"), (PUBS, "_drop_gone"))
+_PUB_DROP_WHEN = "その月の値が無くなったとき"
 _DATED = ("tdnet", "ir_page", "manual", "first_seen")
 _BUYBACK_READ = ((BUYBACKS, "pending_documents"), (BUYBACKS, "ingest_document"), (BUYBACKS, "store_report"))
 _BUYBACK_FAIL = ((BUYBACKS, "pending_documents"), (BUYBACKS, "ingest_document"), (BUYBACKS, "store_failed"))
@@ -324,5 +323,5 @@ EXCLUDED: dict[tuple[str, str], str] = {
     ("tanshin_covers", "source"): "表紙を読むたびに、読んだ候補の出どころで書き直す（`app/market/tanshin_cover.py` の `save_cover`）",
     ("homepages", "source"): "取り込みのたびに候補から選び直す。`manual` の行だけは選び直さない（`app/market/homepages.py` の `sync_homepages`）",
     ("company_excel_versions", "visible_rule"): "見える時刻を決めた規則。今の規則で計算し直して時刻が早まったときだけ書き直す（`app/market/company_excel.py` の `revisit_visible`）",
-    ("monthly_elements", "unit"): "決めた銘柄の行だけ、正しい単位に直す（`app/monthly/maintenance.py` の `apply_known_monthly_element_units`）",
+    ("monthly_elements", "unit"): "人が行の単位を直したときだけ書き直す（`app/api/monthly/doc.py` の `_doc_apply`、`app/api/monthly/elements.py`）",
 }

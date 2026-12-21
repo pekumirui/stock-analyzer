@@ -57,6 +57,10 @@ Frankfurter v1（ECB の公表値。`app/fx.py`）から取る。ECB は 16:00 C
 
 デプロイの `deploy/update.sh` が、uvicorn を再起動する前に 1 回流す。複数のワーカーが起動時に同時に `CREATE INDEX` して競合しないため。手順は `jobs/migrate.py` の `migrate_once`。
 
+表・列・インデックス・トリガー・ビューの定義だけを揃える。行の追加・更新・削除と表の削除は、`app/db.py` の `schema_only` が SQLite の authorizer で拒否し、`DataWriteInMigration` で止める。0 行しか当たらない文でも止まるので、CI で分かる。
+
+データの補正は 1 回用のスクリプトにして、持ち主の OK を取ってから本番で 1 回流し、直す行が 0 件になったのを確かめてから消す。値を書き写す表の作り直しも同じ。新しいコードが補正の済んだ値を前提にするなら、列を足す PR、補正、その列を使う PR の順に分ける。
+
 ## VPS パッケージ一覧（`vps_packages_r2.py`）
 
 セキュリティの照合用に、ホストのパッケージと OS の情報を `data/inventory/` に書く（`jobs/ops/vps_packages_r2.py`）。DB と外部のネットワークには触らない。

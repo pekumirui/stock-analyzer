@@ -30,68 +30,49 @@ flowchart LR
   n15[("daily_prices")]:::ext
   n16[("edinet_archives")]:::ext
   n17[("edinet_documents")]:::ext
-  n18[("fin_models")]:::ext
-  n19[("fred_observations")]:::ext
-  n20[("fred_series")]:::ext
-  n21[("fx_rates")]:::ext
-  n22[("jmtba_releases")]:::ext
-  n23[("jmtba_values")]:::ext
-  n24[("limit_move_reasons")]:::ext
-  n25[("monthly_element_sources")]:::ext
-  n26[("monthly_elements")]:::ext
-  n27[("monthly_issuers")]:::ext
-  n28[("monthly_publications")]:::ext
-  n29[("monthly_tables")]:::ext
-  n30[("monthly_values")]:::ext
-  n31[("statements")]:::ext
-  n32[("tdnet_disclosures")]:::ext
-  n33[("tdnet_pdf_documents")]:::ext
-  n34[("topix")]:::ext
-  n35[("transcript_tags")]:::ext
-  n36[("transcripts")]:::ext
-  n37[("xbrl_documents")]:::ext
-  n38[("xbrl_elements")]:::ext
-  n39[("xbrl_filings")]:::ext
-  n40[("xbrl_financials")]:::ext
+  n18[("fred_observations")]:::ext
+  n19[("fred_series")]:::ext
+  n20[("fx_rates")]:::ext
+  n21[("jmtba_releases")]:::ext
+  n22[("jmtba_values")]:::ext
+  n23[("monthly_elements")]:::ext
+  n24[("statements")]:::ext
+  n25[("tdnet_disclosures")]:::ext
+  n26[("tdnet_pdf_documents")]:::ext
+  n27[("topix")]:::ext
+  n28[("transcript_tags")]:::ext
+  n29[("transcripts")]:::ext
+  n30[("xbrl_documents")]:::ext
+  n31[("xbrl_filings")]:::ext
   n0 --> n13
   n0 --> n14
   n1 -.- n17
-  n1 -.- n39
+  n1 -.- n31
   n2 -.- n16
   n2 -.- n17
-  n2 -.- n39
-  n3 --> n35
-  n3 --> n36
-  n4 -.- n37
-  n4 -.- n39
-  n5 -.- n33
-  n5 -.- n37
-  n5 -.- n39
+  n2 -.- n31
+  n3 --> n28
+  n3 --> n29
+  n4 -.- n30
+  n4 -.- n31
+  n5 -.- n26
+  n5 -.- n30
+  n5 -.- n31
+  n6 -.- n24
+  n6 -.- n25
+  n6 -.- n26
+  n6 -.- n30
   n6 -.- n31
-  n6 -.- n32
-  n6 -.- n33
-  n6 -.- n37
-  n6 -.- n39
+  n7 --> n18
   n7 --> n19
-  n7 --> n20
-  n8 --> n21
+  n8 --> n20
+  n9 --> n21
   n9 --> n22
-  n9 --> n23
-  n10 --> n18
-  n10 --> n24
-  n10 --> n25
-  n10 --> n26
-  n10 --> n27
-  n10 --> n28
-  n10 --> n29
-  n10 --> n30
-  n10 --> n38
-  n10 --> n39
-  n10 --> n40
+  n10 -.- n23
   n11 --> n15
   n12 -.- n15
-  n12 -.- n31
-  n12 -.- n34
+  n12 -.- n24
+  n12 -.- n27
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -110,6 +91,6 @@ flowchart LR
 | `jobs/fred.py` | `fred_observations`, `fred_series` |  |
 | `jobs/fx_rates.py` | `fx_rates` |  |
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |
-| `jobs/migrate.py` | `fin_models`, `limit_move_reasons`, `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_publications`, `monthly_tables`, `monthly_values`, `xbrl_elements`, `xbrl_filings`, `xbrl_financials` | `stocks` |
+| `jobs/migrate.py` |  | `monthly_elements` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |
 | `jobs/paper_trade/settle.py` |  | `daily_prices`, `statements`, `topix` |

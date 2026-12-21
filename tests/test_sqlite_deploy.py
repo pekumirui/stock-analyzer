@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 _tmp = tempfile.mkdtemp(prefix="stock-analyzer-sqlite-")
 
-from sqlalchemy import text
+import pytest
+from sqlalchemy import inspect as sa_inspect, text
 from sqlalchemy.exc import OperationalError
 
 from sqlalchemy.pool import NullPool
@@ -200,6 +201,42 @@ def test_migrate_gives_up_on_persistent_lock() -> None:
 
 def test_migrate_once_is_callable() -> None:
     migrate.migrate_once()
+
+
+def test_migrate_adds_missing_column_and_index() -> None:
+    with engine.begin() as conn:
+        for (name,) in conn.execute(text(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'xbrl_filings' "
+            "AND sql LIKE '%disclosure_no%'"
+        )).all():
+            conn.execute(text(f'DROP INDEX "{name}"'))
+        conn.execute(text("ALTER TABLE xbrl_filings DROP COLUMN disclosure_no"))
+    migrate.migrate_once()
+    insp = sa_inspect(engine)
+    assert "disclosure_no" in {c["name"] for c in insp.get_columns("xbrl_filings")}
+    assert any("disclosure_no" in i["column_names"] for i in insp.get_indexes("xbrl_filings"))
+
+
+@pytest.mark.parametrize("sql,what", [
+    ("UPDATE stocks SET name = 'x' WHERE 0", "UPDATE stocks"),
+    ("DELETE FROM stocks WHERE 0", "DELETE stocks"),
+    ("INSERT INTO stocks (code) SELECT code FROM stocks WHERE 0", "INSERT stocks"),
+    ("DROP TABLE stocks", "DELETE stocks"),
+])
+def test_migrate_refuses_to_write_rows(sql: str, what: str) -> None:
+    from app.db import DataWriteInMigration
+
+    def fix_rows() -> None:
+        conn = engine.raw_connection()
+        try:
+            conn.cursor().execute(sql)
+        finally:
+            conn.close()
+
+    with patch.object(migrate, "migrate_columns", fix_rows), pytest.raises(DataWriteInMigration, match=what):
+        migrate.migrate_once()
+    if not sql.startswith("DROP"):
+        fix_rows()
 
 
 def test_run_sqlite_write_retries_lock() -> None:

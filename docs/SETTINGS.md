@@ -148,8 +148,6 @@
 | `SCHEMA_DDL_ATTEMPTS` | `4` |
 | `WRITE_CHUNK_SIZE` | `50_000` |
 | `_TABLE_NAME_RE` | `re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")` |
-| `XBRL_FINANCIALS_UNIQUE_COLS` | `( "filing_id", "std_item_id", "is_consolidated", "period_end", "value_kind", "range_side"…` |
-| `FIN_MODELS_UNIQUE_COLS` | `("code", "model_key", "revision")` |
 | `LIMIT_MOVE_REASONS_AUTHOR_COLS` | `("ai_vendor", "ai_model", "ai_version", "author_ai")` |
 | `_OBSOLETE_INDEXES` | `("idx_xbrl_financials_lookup", "idx_xbrl_filings_id_cover", "idx_xbrl_filings_standard_co…` |
 | `MONTHLY_LIST_VERSION` | `"monthly_list"` |

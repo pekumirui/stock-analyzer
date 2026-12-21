@@ -12,8 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 from fastapi.testclient import TestClient
 
 from app.db import SessionLocal
-from app.models import MonthlyElement, MonthlyElementSource, Statement, Stock
-from app.monthly.maintenance import backfill_legacy_element_sources
+from app.models import MonthlyElementSource, Statement, Stock
 
 
 def _fail(msg: object) -> None:
@@ -196,30 +195,6 @@ def test_doc_put_swaps_rows(c: TestClient) -> None:
     }
     if got != want:
         _fail(f"swap sources: {got!r}")
-
-
-def test_legacy_backfill_is_idempotent() -> None:
-    code = "13010"
-    _setup(code)
-    db = SessionLocal()
-    try:
-        from app.models import MonthlyTable
-
-        db.add(MonthlyTable(code=code, year=2025))
-        db.add(MonthlyElement(code=code, year=2025, element="全店 売上高(前年比)",
-                              sort_order=1, unit="yoy_index"))
-        db.commit()
-    finally:
-        db.close()
-    first = backfill_legacy_element_sources(verbose=False)
-    if first < 1:
-        _fail(f"legacy backfill added {first}")
-    if _sources(code) != {("全店 売上高(前年比)", "yoy_index"): (2025, "全店 売上高(前年比)", "legacy")}:
-        _fail(f"legacy source: {_sources(code)!r}")
-    if backfill_legacy_element_sources(verbose=False) != 0:
-        _fail("legacy backfill must be idempotent")
-    if any(v[2] == "legacy" for v in _sources("69810").values()):
-        _fail("rows with a recorded source must not get a legacy row")
 
 
 def test_sync_copies_sources_when_present() -> None:
