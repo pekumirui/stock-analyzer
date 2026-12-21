@@ -24,7 +24,7 @@
     {"code": "3979", "name": "うるる", "index_url": "https://uluru.biz/ir-en/ir-library", "link_re": "eir-parts\\.net/doc/3979/ir_material3/\\d+/00\\.xlsx(\\?|$)", "published": {}},
     {"code": "4051", "name": "ＧＭＯフィナンシャルゲート", "index_url": "https://gmo-fg.com/ir/library/data-book/index.html", "link_re": "/GMO-FG_DATABOOK_FY\\d+_\\d+Q[^/]*\\.xlsx(\\?|$)", "published": {}},
     {"code": "4343", "name": "イオンファンタジー", "index_url": "https://www.fantasy.co.jp/company/ircontent/finance/finance_01.html", "link_re": "/aeonfantasy_index[\\d_]+\\.xlsx(\\?|$)", "published": {}},
-    {"code": "4385", "name": "メルカリ", "index_url": "https://about.mercari.com/ir/", "link_re": "irpocket\\.com/C4385/[^ ]*\\.xlsx(\\?|$)", "text_re": "^Data Sheet \\(Excel\\)$", "published": {}},
+    {"code": "4385", "name": "メルカリ", "index_url": "https://about.mercari.com/ir/", "link_re": "irpocket\\.com/C4385/[^ ]*\\.xlsx(\\?|$)", "text_re": "^Data Sheet \\(Excel\\)", "published": {}},
     {"code": "4502", "name": "武田薬品工業", "index_url": "https://www.takeda.com/jp/investors/financial-results/quarterly-results/", "link_re": "/qr\\d+_q\\d+_ex_jp\\.xlsx(\\?|$)", "published": {}},
     {"code": "4539", "name": "日本ケミファ", "index_url": "https://www.chemiphar.co.jp/ir/highlight/factsheet.html", "link_re": "/chemiphar_factsheet\\.xls(\\?|$)", "published": {}},
     {"code": "4716", "name": "日本オラクル", "index_url": "https://www.oracle.com/jp/corporate/investor-relations/financial-results/", "link_re": "/fy\\d+q\\d+-supplemental(_r)?\\.xlsx(\\?|$)", "published": {}},

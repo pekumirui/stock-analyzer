@@ -380,6 +380,19 @@ def test_config_loads_and_rejects_bad_entries(tmp_path):
             m.load_issuers(bad)
 
 
+def test_mercari_picks_the_excel_data_sheet_whatever_its_size_says():
+    # 2026-12-20 にリンクの文字へ「（XLSX、73 KB）」が付き、末尾を $ で縛った text_re が外れた（KAB-882）
+    mercari = next(i for i in m.load_issuers() if i.code == "43850")
+    xlsx = "https://pdf.irpocket.com/C4385/xoA3/Laiu/tCmb/WiOK.xlsx"
+    csv = "https://pdf.irpocket.com/C4385/xoA3/Laiu/tCmb/vlQ9.csv"
+    pdf = "https://pdf.irpocket.com/C4385/xoA3/Laiu/tCmb/jnUI.pdf"
+    index = (f'<a href="{pdf}">決算説明資料 <span>（PDF、4,369 KB）</span></a>'
+             f'<a href="{xlsx}">Data Sheet (Excel) <span>（XLSX、73 KB）</span><span>（新しいタブで開きます）</span></a>'
+             f'<a href="{csv}">Data Sheet (csv) <span>（CSV、22 KB）</span></a>')
+    assert list(m.links(index, mercari.index_url, mercari)) == [xlsx]
+    assert list(m.links(f'<a href="{xlsx}">Data Sheet (Excel)</a>', mercari.index_url, mercari)) == [xlsx]
+
+
 def test_job_exit_code_follows_failures(share, monkeypatch):
     site = Site({URL_Q2: book()})
     monkeypatch.setattr(job, "load_issuers", lambda: [issuer()])
