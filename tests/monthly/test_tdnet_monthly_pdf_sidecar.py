@@ -302,6 +302,61 @@ def test_lines_from_tsv_merges_split_sign() -> None:
         _fail(f"split sign tokens {toks}")
 
 
+def test_lines_from_tsv_joins_spaced_parens() -> None:
+    head = "level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+    rows = {
+        100: [
+            (46.1, 76.6, "旅客数（前年比）"),
+            (147.2, 42.9, "816,378"), (192.7, 5.5, "（"), (201.7, 24.2, "+5.0"), (232.3, 5.5, "）"),
+            (400.6, 5.5, "0"), (408.8, 5.5, "（"), (426.1, 7.7, "+."), (446.9, 5.5, "）"),
+            (520.0, 37.0, "#DIV/0!"), (560.0, 5.5, "（"), (572.0, 20.0, "####"), (598.0, 5.5, "）"),
+            (660.4, 29.6, "36,722"), (692.7, 5.5, "（"), (711.1, 5.5, "-"), (732.3, 5.5, "）"),
+        ],
+        130: [(46.1, 30.0, "売上高"), (78.0, 5.5, "（"), (86.0, 30.0, "前年比"), (118.0, 5.5, "）")],
+    }
+    tsv = "\n".join(
+        [head] + [f"5\t1\t0\t0\t0\t0\t{x}\t{y}\t{w}\t10.94\t100\t{t}" for y, words in rows.items() for x, w, t in words]
+    )
+    lines = sc.lines_from_tsv(tsv)
+    toks = [t.text for t in lines[0].toks]
+    if toks != ["旅客数(前年比)", "816,378(+5.0)", "0(+.)", "#DIV/0!(####)", "36,722(-)"]:
+        _fail(f"a value and its ( ratio ) printed as separate words are one cell: {toks}")
+    got = [(sc.parse_number(t), sc.paren_number(t)) for t in toks[1:]]
+    want = [((True, 816378.0), 5.0), ((True, 0.0), None), ((True, None), None), ((True, 36722.0), None)]
+    if got != want:
+        _fail(f"spreadsheet errors and broken numbers in a cell are empty: {got}")
+    if [t.text for t in lines[1].toks] != ["売上高", "(", "前年比", ")"]:
+        _fail(f"a label in parens is not a cell: {[t.text for t in lines[1].toks]}")
+
+
+def test_tied_rows_resolved_by_the_same_row_in_another_table() -> None:
+    def half(months: list[str], kilo: list[str], seat: list[str]) -> list[str]:
+        return [_row("", months, width=12), _row("旅キロ", kilo, width=12), _row("座キロ", seat, width=12), ""]
+
+    def pdf(jul: tuple[str, str], aug: tuple[str, str] | None) -> str:
+        second = ([jul[0], aug[0]] if aug else [jul[0]]), ([jul[1], aug[1]] if aug else [jul[1]])
+        return "\n".join(
+            half(["4月", "5月", "6月"], ["100(+1.0)", "100(+2.0)", "100(+3.0)"], ["100(+4.0)", "100(+5.0)", "100(+6.0)"])
+            + half(["7月", "8月", "9月"], *second)
+        ) + "\n"
+
+    db = sc.DbIssuer(
+        values={
+            "旅客キロ(前年比)": {(2026, 4): 101.0, (2026, 5): 102.0, (2026, 6): 103.0, (2026, 7): 102.5},
+            "座席キロ(前年比)": {(2026, 4): 104.0, (2026, 5): 105.0, (2026, 6): 106.0, (2026, 7): 102.5},
+        },
+        units={"旅客キロ(前年比)": "yoy_index", "座席キロ(前年比)": "yoy_index"},
+    )
+    template = sc.learn(_grids(pdf(("100(+2.5)", "100(+2.5)"), None)), date(2026, 8, 5), (2026, 7), db)
+    rules = {r.element: (r.grid, r.key, r.alts) for r in template.rules}
+    if rules != {"旅客キロ(前年比)": (1, ("旅キロ()", 0), ()), "座席キロ(前年比)": (1, ("座キロ()", 0), ())}:
+        _fail(f"the row whose earlier months match the DB wins the tie: {rules}")
+    extracted = sc.apply(template, _grids(pdf(("100(+2.5)", "100(+2.5)"), ("100(+3.0)", "100(+4.0)"))), date(2026, 9, 5), (2026, 8))
+    aug = {x.rule.element: x.cells[(2026, 8)] + x.rule.shift for x in extracted}
+    if aug != {"旅客キロ(前年比)": 103.0, "座席キロ(前年比)": 104.0}:
+        _fail(f"tied rows that diverge later are read from the learned row: {aug}")
+
+
 def test_transposed_grid() -> None:
     text = (
         "              月次売上高   前年同月比\n"
@@ -937,6 +992,8 @@ def main_tests() -> None:
     test_row_grid_columns()
     test_lines_from_tsv_merges_split_month()
     test_lines_from_tsv_merges_split_sign()
+    test_lines_from_tsv_joins_spaced_parens()
+    test_tied_rows_resolved_by_the_same_row_in_another_table()
     test_transposed_grid()
     test_paren_number_is_a_second_series()
     test_paren_number_in_transposed_grid()
