@@ -142,11 +142,11 @@ def _with_paren(token: str) -> tuple[float | None, float | None] | None:
     m = _PAREN_TOKEN_RE.match(token.strip())
     if m is None:
         return None
-    ok, main = _paren_part(m.group(1))
+    ok, outer = _paren_part(m.group(1))
     ok_inner, inner = _paren_part(m.group(2))
     if not ok or not ok_inner:
         return None
-    return main, inner
+    return outer, inner
 
 
 def parse_number(token: str) -> tuple[bool, float | None]:
