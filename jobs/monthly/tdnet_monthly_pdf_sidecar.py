@@ -73,6 +73,8 @@ _SIGN_TOKENS = frozenset("▲△-−+")
 _UNIT_TOKEN_RE = re.compile("^" + _UNIT_SUFFIX + "$")
 _DATED_LABEL_RE = re.compile(r"\d\s*月")
 _BLANK_TOKENS = frozenset({"-", "−", "―", "—", "–", "ー", "‐", "*", "…", "n/a", "N/A"})
+_SHEET_ERROR_RE = re.compile(r"^#+$|^#(?:DIV/0|N/A|VALUE|REF|NUM|NAME|NULL)[!?]?$")
+_BROKEN_NUMBER_RE = re.compile(r"^[▲△\-−+±]?[0-9,]*\.[0-9]*$")
 
 
 @dataclass(frozen=True)
@@ -128,13 +130,21 @@ def _parse_plain(token: str) -> tuple[bool, float | None]:
     return True, (-value if m.group(1) in _NEGATIVE_SIGNS else value)
 
 
-def _with_paren(token: str) -> tuple[float | None, float] | None:
+def _paren_part(token: str) -> tuple[bool, float | None]:
+    ok, value = _parse_plain(token)
+    if ok:
+        return ok, value
+    t = token.strip()
+    return (True, None) if _SHEET_ERROR_RE.match(t) or _BROKEN_NUMBER_RE.match(t) else (False, None)
+
+
+def _with_paren(token: str) -> tuple[float | None, float | None] | None:
     m = _PAREN_TOKEN_RE.match(token.strip())
     if m is None:
         return None
-    ok, main = _parse_plain(m.group(1))
-    inner = _parse_plain(m.group(2))[1]
-    if not ok or inner is None:
+    ok, main = _paren_part(m.group(1))
+    ok_inner, inner = _paren_part(m.group(2))
+    if not ok or not ok_inner:
         return None
     return main, inner
 
@@ -173,6 +183,28 @@ def _merge(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
                 out[-1] = Tok(prev.text + cur.text, prev.x0, cur.x1)
                 continue
         out.append(cur)
+    return _join_spaced_parens(out, near)
+
+
+def _join_spaced_parens(toks: Sequence[Tok], near: float) -> tuple[Tok, ...]:
+    out: list[Tok] = []
+    i = 0
+    while i < len(toks):
+        group = toks[i : i + 4]
+        if (
+            len(group) == 4
+            and group[1].text == "("
+            and group[3].text == ")"
+            and group[1].x0 - group[0].x1 <= near
+            and group[2].x0 - group[1].x1 <= near * 2
+            and group[3].x0 - group[2].x1 <= near * 2
+            and _with_paren(f"{group[0].text}({group[2].text})") is not None
+        ):
+            out.append(Tok(f"{group[0].text}({group[2].text})", group[0].x0, group[3].x1))
+            i += 4
+            continue
+        out.append(toks[i])
+        i += 1
     return tuple(out)
 
 
@@ -725,6 +757,36 @@ def _series_cells(grid: Grid, series: Series, as_of: date) -> dict[tuple[int, in
     return {years[si]: v for si, v in series.cells.items() if v is not None and si in years}
 
 
+def _sibling_support(
+    place: Place,
+    cells_of: Mapping[tuple[int, tuple[str, int]], Mapping[tuple[int, int], float]],
+    db: Mapping[tuple[int, int], float],
+) -> int:
+    grid, key, shift = place
+    support = 0
+    for (other, other_key), cells in cells_of.items():
+        if other == grid or other_key != key:
+            continue
+        hit, miss, _anchored = _score(cells, db, shift, (0, 0))
+        if hit and miss * 5 <= hit:
+            support += hit
+    return support
+
+
+def _best_supported(
+    places: list[Place],
+    cells_of: Mapping[tuple[int, tuple[str, int]], Mapping[tuple[int, int], float]],
+    db: Mapping[tuple[int, int], float],
+) -> list[Place]:
+    if len(places) < 2:
+        return places
+    support = [_sibling_support(p, cells_of, db) for p in places]
+    top = max(support)
+    if top == 0:
+        return places
+    return [p for p, n in zip(places, support) if n == top]
+
+
 def learn(
     grids: Sequence[Grid],
     as_of: date,
@@ -759,6 +821,7 @@ def learn(
         if not places:
             missing.append(element)
             continue
+        places = _best_supported(places, cells_of, db.values[element])
         grid, key, shift = places[0]
         rules.append(RowRule(
             element=element,
