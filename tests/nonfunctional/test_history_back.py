@@ -67,9 +67,9 @@ def test_back_returns_to_previous_screen() -> None:
     r = json.loads(out)
     assert r["afterOpen"] == 2
     assert r["afterSub"] == 2
-    assert r["afterRanking"] == 3
+    assert r["afterRanking"] == 4
     assert r["savedY"] == 120
     assert r["hash"] == "#ranking"
-    assert r["routes"][-1][:2] == ["ranking", "perf"]
+    assert r["routes"][-1][:2] == ["ranking", ""]
     assert r["routes"][-1][2] == {"force": False}
     assert r["manual"] == "manual"

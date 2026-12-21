@@ -4075,6 +4075,133 @@
    ]
   },
   {
+   "name": "limit_move_reasons",
+   "type": "table",
+   "comment": "AI が調べたストップ高・ストップ安の理由（KAB-883）。追記のみで、同じ銘柄・日・方向では最新の行を出す\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "5 桁の銘柄コード\n→ daily_prices.(code, date)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "ストップ高・ストップ安を付けた取引日\n→ daily_prices.(code, date)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "side",
+     "type": "VARCHAR(8)",
+     "nullable": false,
+     "default": null,
+     "comment": "値: upper（ストップ高）/ lower（ストップ安）"
+    },
+    {
+     "name": "ai_vendor",
+     "type": "VARCHAR(32)",
+     "nullable": false,
+     "default": null,
+     "comment": "理由を書いた AI のブランド（GPT、Claude、Gemini、Grok）"
+    },
+    {
+     "name": "ai_model",
+     "type": "VARCHAR(64)",
+     "nullable": true,
+     "default": null,
+     "comment": "ブランド内のモデル名。Grok は NULL"
+    },
+    {
+     "name": "ai_version",
+     "type": "VARCHAR(120)",
+     "nullable": true,
+     "default": null,
+     "comment": "番号の文字列。番号なしは NULL"
+    },
+    {
+     "name": "author_ai",
+     "type": "VARCHAR(120)",
+     "nullable": false,
+     "default": null,
+     "comment": "理由を書いた AI（例 Gemini Carbon、Claude Opus 4.7）"
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "nullable": false,
+     "default": null,
+     "comment": "ストップ高・ストップ安の理由の要約（200 字まで）"
+    },
+    {
+     "name": "sources_json",
+     "type": "TEXT",
+     "nullable": false,
+     "default": null,
+     "comment": "根拠（開示・報道の title・url・date・note）の JSON 配列"
+    },
+    {
+     "name": "doc_hash",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "default": null,
+     "comment": "正規化した理由文書の SHA-256。同じ銘柄・日・方向・同じ AI の最新の行と同じなら行を足さない"
+    },
+    {
+     "name": "saved_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_limit_move_reasons_date_code",
+     "def": "CREATE INDEX ix_limit_move_reasons_date_code ON limit_move_reasons (date, code)",
+     "table": "limit_move_reasons",
+     "columns": [
+      "date",
+      "code"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_limit_move_reasons",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (id)",
+     "table": "limit_move_reasons",
+     "columns": [
+      "id"
+     ]
+    },
+    {
+     "name": "ref_limit_move_reasons_code_date",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code, date) → daily_prices (code, date)",
+     "table": "limit_move_reasons",
+     "referenced_table": "daily_prices",
+     "columns": [
+      "code",
+      "date"
+     ],
+     "referenced_columns": [
+      "code",
+      "date"
+     ]
+    }
+   ]
+  },
+  {
    "name": "market_breadth_daily",
    "type": "table",
    "comment": "市場区分ごとの騰落数・新高値・新安値・出来高・売買代金。日次バッチが全期間を作り直す\n機能: 株価・決算 / WITHOUT ROWID",
@@ -9255,6 +9382,20 @@
     "edinet_code"
    ],
    "def": "宣言だけ（DB の制約なし）: (edinet_code) → edinet_filers (edinet_code)",
+   "virtual": true
+  },
+  {
+   "table": "limit_move_reasons",
+   "columns": [
+    "code",
+    "date"
+   ],
+   "parent_table": "daily_prices",
+   "parent_columns": [
+    "code",
+    "date"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code, date) → daily_prices (code, date)",
    "virtual": true
   },
   {

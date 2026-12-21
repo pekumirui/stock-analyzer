@@ -5,7 +5,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## 公開範囲
 
 - 認証なしで公開するのは月次の読み取り（`GET /api/v1/tables`・`/{code}`・`/{code}/{year}`）だけである（テストは `tests/ops/test_nginx_public.py`・`tests/monthly/test_public_monthly.py`）。
-- 月次・財務モデル・銘柄分析レポートの書き込み（`PUT`・`POST`・`PATCH`・`DELETE`）は、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403 FORBIDDEN` で断る（`forbid_proxied_write`）。
+- 月次・財務モデル・銘柄分析レポート・ストップ高安の理由の書き込み（`PUT`・`POST`・`PATCH`・`DELETE`）は、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403 FORBIDDEN` で断る（`forbid_proxied_write`）。
 - 残りの `/api/*` は、本番では Cloudflare Access の背後に置く。
 
 ## 時点指定（`as_of`）の読み方
@@ -129,6 +129,13 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 騰落レシオはサーバーで計算する。窓関数で表の全期間を数えるので、60 行目の 25 日の値にも、返さない古い日が入る。`days` の各 n について、n 営業日の値上がりの合計を値下がりの合計で割って 100 を掛け、小数 2 桁に丸める。n 日に足りない行と、値下がりの合計が 0 の行は `null`。
 - 出来高は百万株、売買代金は億円の整数。`topix_chg` は `topix` 表の前の行の終値との差で、前の行が無ければ `null`。
 - 本番の 2026-12-17 の 3 市場 180 行で、読み取り専用の囲いで 20 回、組み立て・JSON・gzip の合計 p95 44 ms（測った時点では本番に `market_breadth_daily` が無かったので、`rebuild` で一時表に作った。作るのに 24.7 秒）。応答は「市況の指数」と同じく DB の版ごとに持つ。
+
+## ストップ高・ストップ安の理由（`/api/ranking/limit-reasons`・`/api/ranking/limit-reasons/{id}`）
+
+- 書き込みは `POST` と `DELETE` で、loopback だけ（上の「公開範囲」）。
+- `POST` の本文は `code`・`date`・`reason`・`author_ai`（と番号の `author_version`、任意の `sources`・`side`・`dry_run`）。その日の `daily_prices` に `upper_limit = 1` または `lower_limit = 1` が無ければ `404 NOT_FOUND`。同日に両方 `1` の銘柄だけ `side`（`upper` か `lower`）を必須とし、省くと `400 INVALID_PARAM`。文書の誤り（`reason` が空・200 字超、`sources` が 10 件超、URL の形が違うなど）は `422 LIMIT_REASON_INVALID` で `error.issues` に全部入れる。
+- `limit_move_reasons` は追記のみで、同じ銘柄・日・方向・同じ `author_ai` の最新と同じ内容なら行を足さず `unchanged: true` を返す。読み取り（`GET /api/ranking/price` の `stop_high` / `stop_low` と `GET /api/ranking/limit-reasons`）は同じ銘柄・日・方向で最も新しい 1 行を返す。
+- `DELETE /api/ranking/limit-reasons/{id}` は 1 行を物理削除する。無い `id` は `404 NOT_FOUND`。
 
 ## エラー
 

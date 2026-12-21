@@ -173,6 +173,18 @@
 | `rows` | [PtsRow](#ptsrow) の配列 |  |  |
 | `summary` | [PtsSummary](#ptssummary) | ○ |  |
 
+### GET /api/ranking/dates
+
+応答: [RankingDates](#rankingdates)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `date` | string | ○ |  |
+| `latest_date` | string | ○ |  |
+| `stop_high_count` | integer |  |  |
+| `stop_low_count` | integer |  |  |
+
 ### GET /api/ranking/earnings-perf
 
 応答: [EarningsPerf](#earningsperf)
@@ -183,6 +195,60 @@
 | `month` | string | ○ |  |
 | `as_of` | string | ○ |  |
 | `rows` | [EarningsPerfRow](#earningsperfrow) の配列 |  |  |
+
+### GET /api/ranking/limit-reasons
+
+応答: [LimitReasonList](#limitreasonlist)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `date` | string | ○ |  |
+| `rows` | [LimitTargetRow](#limittargetrow) の配列 |  |  |
+
+### POST /api/ranking/limit-reasons
+
+応答: [LimitReasonSaved](#limitreasonsaved)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `date` | string |  |  |
+| `side` | `upper` / `lower` |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `id` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `author_ai` | string |  |  |
+
+### DELETE /api/ranking/limit-reasons/{reason_id}
+
+応答: [LimitReasonDeleted](#limitreasondeleted)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `code` | string |  |  |
+| `date` | string |  |  |
+| `side` | `upper` / `lower` |  |  |
+| `author_ai` | string |  |  |
+| `saved_at` | string |  |  |
+| `deleted` | boolean |  |  |
+
+### GET /api/ranking/price
+
+応答: [PriceRanking](#priceranking)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `up_1d` / `up_wtd` / `up_1w` / `up_mtd` / `up_1m` / `up_ytd` / `up_1y` / `down_1d` / `down_wtd` / `down_1w` / `down_mtd` / `down_1m` / `down_ytd` / `down_1y` / `stop_high` / `stop_low` / `high_52w` / `low_52w` / `high_ytd` / `low_ytd` |  |  |
+| `dates` | string の配列 |  |  |
+| `date` | string | ○ |  |
+| `latest_date` | string | ○ |  |
+| `base_date` | string | ○ |  |
+| `total` | integer |  |  |
+| `rows` | [PriceRankingRow](#pricerankingrow) の配列 |  |  |
 
 ### GET /api/screener
 
@@ -936,6 +1002,14 @@
 | `code` | string |  |  |
 | `decks` | [Deck](#deck) の配列 |  |  |
 
+### DisclosureBrief
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `disclosure_no` | string |  |  |
+| `disclosed_at` | string | ○ |  |
+| `title` | string | ○ |  |
+
 ### EarningsCalendarDay
 
 | キー | 型 | null | 省略 |
@@ -1381,6 +1455,76 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `codes` | string の配列 |  |  |
+
+### LimitReasonDeleted
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `id` | integer |  |  |
+| `code` | string |  |  |
+| `date` | string |  |  |
+| `side` | `upper` / `lower` |  |  |
+| `author_ai` | string |  |  |
+| `saved_at` | string |  |  |
+| `deleted` | boolean |  |  |
+
+### LimitReasonList
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `date` | string | ○ |  |
+| `rows` | [LimitTargetRow](#limittargetrow) の配列 |  |  |
+
+### LimitReasonSaved
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `date` | string |  |  |
+| `side` | `upper` / `lower` |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `id` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `author_ai` | string |  |  |
+
+### LimitReasonSource
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `title` | string |  |  |
+| `url` | string |  |  |
+| `date` | string | ○ | ○ |
+| `note` | string | ○ | ○ |
+
+### LimitTargetRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rank` | integer |  |  |
+| `code` | string |  |  |
+| `name` | string |  |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `close` | number | ○ |  |
+| `base_close` | number | ○ |  |
+| `base_date` | string | ○ |  |
+| `chg` | number | ○ |  |
+| `chg_pct` | number | ○ |  |
+| `extremum` | number | ○ | ○ |
+| `prev_extremum` | number | ○ | ○ |
+| `volume` | number | ○ |  |
+| `turnover` | number | ○ |  |
+| `market_cap` | number | ○ |  |
+| `reason_id` | integer | ○ | ○ |
+| `reason` | string | ○ | ○ |
+| `reason_author` | string | ○ | ○ |
+| `reason_saved_at` | string | ○ | ○ |
+| `reason_sources` | [LimitReasonSource](#limitreasonsource) の配列 | ○ | ○ |
+| `side` | `upper` / `lower` |  |  |
+| `disclosures` | [DisclosureBrief](#disclosurebrief) の配列 |  |  |
 
 ### MarketBreadth
 
@@ -1842,6 +1986,43 @@
 | `title` | string |  |  |
 | `text_status` | `mostly_native_text` / `text_ok_with_image_charts` / `partial_no_text` / `all_no_text_scan_or_image` / `all_no_text_outlined` |  |  |
 
+### PriceRanking
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `up_1d` / `up_wtd` / `up_1w` / `up_mtd` / `up_1m` / `up_ytd` / `up_1y` / `down_1d` / `down_wtd` / `down_1w` / `down_mtd` / `down_1m` / `down_ytd` / `down_1y` / `stop_high` / `stop_low` / `high_52w` / `low_52w` / `high_ytd` / `low_ytd` |  |  |
+| `dates` | string の配列 |  |  |
+| `date` | string | ○ |  |
+| `latest_date` | string | ○ |  |
+| `base_date` | string | ○ |  |
+| `total` | integer |  |  |
+| `rows` | [PriceRankingRow](#pricerankingrow) の配列 |  |  |
+
+### PriceRankingRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rank` | integer |  |  |
+| `code` | string |  |  |
+| `name` | string |  |  |
+| `market` | string | ○ |  |
+| `sector33` | string | ○ |  |
+| `close` | number | ○ |  |
+| `base_close` | number | ○ |  |
+| `base_date` | string | ○ |  |
+| `chg` | number | ○ |  |
+| `chg_pct` | number | ○ |  |
+| `extremum` | number | ○ | ○ |
+| `prev_extremum` | number | ○ | ○ |
+| `volume` | number | ○ |  |
+| `turnover` | number | ○ |  |
+| `market_cap` | number | ○ |  |
+| `reason_id` | integer | ○ | ○ |
+| `reason` | string | ○ | ○ |
+| `reason_author` | string | ○ | ○ |
+| `reason_saved_at` | string | ○ | ○ |
+| `reason_sources` | [LimitReasonSource](#limitreasonsource) の配列 | ○ | ○ |
+
 ### Pts
 
 | キー | 型 | null | 省略 |
@@ -1896,6 +2077,16 @@
 | `confidence` | `exact` / `estimated` / `unknown` |  |  |
 | `year` | integer |  |  |
 | `month` | integer |  |  |
+
+### RankingDates
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `dates` | string の配列 |  |  |
+| `date` | string | ○ |  |
+| `latest_date` | string | ○ |  |
+| `stop_high_count` | integer |  |  |
+| `stop_low_count` | integer |  |  |
 
 ### ReportDeleted
 

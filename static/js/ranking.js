@@ -19,25 +19,112 @@ const rkElapsedTxt = r => r.next_disclosed_date
   : (r.bdays == null ? "" : `${r.bdays}日`);
 let rkData = null;
 let rkDir = "up";
-let rkSub = "perf";
+let rkSub = "";
 let rkShot = null;
 let rkSeq = 0;
+let rkMenuSeq = 0;
+let rkMenuMeta = null;
 
 function rankingSubRoute(){
-  return rkSub === "pts" ? "pts" : "";
+  return rkSub;
+}
+
+function setRankingSharedDate(d){
+  if(typeof setRankingMoveDate === "function") setRankingMoveDate(d || "");
+  if(d && $("#rk-date") && [...$("#rk-date").options].some(o => o.value === d)){
+    $("#rk-date").value = d;
+  }
+}
+
+function rkRenderMenu(meta){
+  const day = meta && meta.date ? meta.date : "";
+  const md = day ? `${rkMd(day)} ` : "";
+  const isToday = !!(day && meta && day === meta.latest_date);
+  const tp = isToday ? "本日の" : "";
+  const tc = isToday ? "本日、" : "";
+  const shCnt = meta && meta.stop_high_count != null ? `<span class="rk-cnt sub">${fmt(meta.stop_high_count)}銘柄</span>` : "";
+  const slCnt = meta && meta.stop_low_count != null ? `<span class="rk-cnt sub">${fmt(meta.stop_low_count)}銘柄</span>` : "";
+  $("#rk-menu-body").innerHTML = `
+    <div class="rk-sec">
+      <h3 class="rk-sec-h">${rkEsc(md)}値上がりランキング</h3>
+      <div class="rk-row1"><a class="rk-lnk" href="#ranking/up_1d" data-rksub="up_1d">今日の上昇率</a></div>
+      <div class="rk-grid2">
+        <a class="rk-lnk" href="#ranking/up_wtd" data-rksub="up_wtd">今週の上昇率</a>
+        <a class="rk-lnk" href="#ranking/up_1w" data-rksub="up_1w">過去1週間上昇率</a>
+        <a class="rk-lnk" href="#ranking/up_mtd" data-rksub="up_mtd">今月の上昇率</a>
+        <a class="rk-lnk" href="#ranking/up_1m" data-rksub="up_1m">過去1ヵ月上昇率</a>
+        <a class="rk-lnk" href="#ranking/up_ytd" data-rksub="up_ytd">今年の上昇率</a>
+        <a class="rk-lnk" href="#ranking/up_1y" data-rksub="up_1y">過去1年上昇率</a>
+      </div>
+    </div>
+    <div class="rk-sec">
+      <h3 class="rk-sec-h">${rkEsc(md)}値下がりランキング</h3>
+      <div class="rk-row1"><a class="rk-lnk" href="#ranking/down_1d" data-rksub="down_1d">今日の下落率</a></div>
+      <div class="rk-grid2">
+        <a class="rk-lnk" href="#ranking/down_wtd" data-rksub="down_wtd">今週の下落率</a>
+        <a class="rk-lnk" href="#ranking/down_1w" data-rksub="down_1w">過去1週間下落率</a>
+        <a class="rk-lnk" href="#ranking/down_mtd" data-rksub="down_mtd">今月の下落率</a>
+        <a class="rk-lnk" href="#ranking/down_1m" data-rksub="down_1m">過去1ヵ月下落率</a>
+        <a class="rk-lnk" href="#ranking/down_ytd" data-rksub="down_ytd">今年の下落率</a>
+        <a class="rk-lnk" href="#ranking/down_1y" data-rksub="down_1y">過去1年下落率</a>
+      </div>
+    </div>
+    <div class="rk-list">
+      <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/stop_high" data-rksub="stop_high">${tp}ストップ高銘柄</a>${shCnt}</div>
+      <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/stop_low" data-rksub="stop_low">${tp}ストップ安銘柄</a>${slCnt}</div>
+      <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/high_52w" data-rksub="high_52w">${tc}52週高値を更新した銘柄</a></div>
+      <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/low_52w" data-rksub="low_52w">${tc}52週安値を更新した銘柄</a></div>
+      <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/high_ytd" data-rksub="high_ytd">${tc}年初来高値を更新した銘柄</a></div>
+      <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/low_ytd" data-rksub="low_ytd">${tc}年初来安値を更新した銘柄</a></div>
+    </div>
+    <div class="rk-sec">
+      <h3 class="rk-sec-h">決算・夜間取引</h3>
+      <div class="rk-row1"><a class="rk-lnk" href="#ranking/perf" data-rksub="perf">決算発表後パフォーマンス</a></div>
+      <div class="rk-row1"><a class="rk-lnk" href="#ranking/pts" data-rksub="pts">夜間 PTS ランキング</a></div>
+    </div>`;
+}
+
+async function loadRankingMenu(dateOpt){
+  if(!$("#rk-menu-body").innerHTML) rkRenderMenu(rkMenuMeta);
+  const picked = dateOpt !== undefined ? dateOpt : ((typeof getRankingMoveDate === "function" && getRankingMoveDate()) || $("#rk-date").value || "");
+  const q = new URLSearchParams();
+  if(picked) q.set("date", picked);
+  const seq = ++rkMenuSeq;
+  let d;
+  try { d = await api(`/api/ranking/dates?${q}`); }
+  catch(e){
+    if(seq !== rkMenuSeq) return;
+    $("#rk-menu-info").textContent = "日付の読み込みに失敗しました";
+    return;
+  }
+  if(seq !== rkMenuSeq) return;
+  rkMenuMeta = d;
+  setRankingSharedDate(d.date || "");
+  $("#rk-date").innerHTML = d.dates.map(x => `<option value="${x}"${x === d.date ? " selected" : ""}>${x}</option>`).join("");
+  $("#rk-date").hidden = !d.dates.length;
+  $("#rk-menu-info").textContent = d.date ? (d.date === d.latest_date ? "最新営業日" : `${rkMd(d.date)} 時点`) : "株価データがまだありません";
+  rkRenderMenu(d);
 }
 
 function showRankingSub(sub, opts){
-  rkSub = sub == null ? rkSub : (sub === "pts" ? "pts" : "perf");
-  document.querySelectorAll("#rk-subs .ftab").forEach(b => b.classList.toggle("on", b.dataset.rksub === rkSub));
+  const next = sub == null ? rkSub : String(sub);
+  const isMove = !!(window.RK_MOVE_META && window.RK_MOVE_META[next]);
+  rkSub = (next === "pts" || next === "perf" || isMove) ? next : "";
+  $("#rk-menu").hidden = rkSub !== "";
+  $("#rk-sub-move").hidden = !isMove;
   $("#rk-sub-perf").hidden = rkSub !== "perf";
   $("#rk-sub-pts").hidden = rkSub !== "pts";
   writeRoute("ranking", rankingSubRoute());
   const force = !!(opts && opts.force);
-  if(rkSub === "pts"){
+  if(rkSub === ""){
+    if(force || !rkMenuMeta) loadRankingMenu();
+    else rkRenderMenu(rkMenuMeta);
+  } else if(rkSub === "pts"){
     if(force || !$("#pts-tbl").innerHTML) loadPts();
-  } else if(force || !$("#rk-tbl").innerHTML){
-    loadRanking();
+  } else if(rkSub === "perf"){
+    if(force || !$("#rk-tbl").innerHTML) loadRanking();
+  } else if(isMove){
+    loadPriceRanking(rkSub);
   }
 }
 
@@ -203,14 +290,18 @@ async function rkShare(){
   window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}`, "_blank", "noopener");
 }
 
+$("#rk-date").onchange = e => loadRankingMenu(e.target.value);
+$("#rk-menu").addEventListener("click", e => {
+  const a = e.target.closest("a[data-rksub]");
+  if(!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  e.preventDefault();
+  showRankingSub(a.dataset.rksub, {force: true});
+});
+for(const id of ["#rk-move-back", "#rk-perf-back", "#rk-pts-back"]){
+  $(id).onclick = () => showRankingSub("");
+}
 $("#rk-month").onchange = () => loadRanking();
 $("#rk-share").onclick = rkShare;
-document.querySelectorAll("#rk-subs .ftab").forEach(b => {
-  b.onclick = () => {
-    if(!b.dataset.rksub || b.dataset.rksub === rkSub) return;
-    showRankingSub(b.dataset.rksub);
-  };
-});
 document.querySelectorAll("#rk-kind .ftab").forEach(b => {
   b.onclick = () => {
     const dir = b.dataset.dir;
@@ -223,5 +314,7 @@ document.querySelectorAll("#rk-kind .ftab").forEach(b => {
 new ResizeObserver(() => pinCols($("#rk-tbl"), 2)).observe($("#rk-sub-perf .tbl-wrap"));
 
 window.loadRanking = loadRanking;
+window.loadRankingMenu = loadRankingMenu;
 window.showRankingSub = showRankingSub;
 window.rankingSubRoute = rankingSubRoute;
+window.setRankingSharedDate = setRankingSharedDate;

@@ -101,6 +101,11 @@ erDiagram
     String month PK, FK
     Enum stage PK
   }
+  limit_move_reasons {
+    Integer id PK
+    String code FK
+    Date date FK
+  }
   market_breadth_daily {
     Date date PK
     String market PK
@@ -149,6 +154,7 @@ erDiagram
   daily_prices |o..o{ earnings_events : "code, base_date"
   daily_prices |o..o{ earnings_events : "code, end_date"
   daily_prices ||..o{ indicators : "code, date"
+  daily_prices ||..o{ limit_move_reasons : "code, date"
   earnings_date_fetches ||..o{ earnings_date_pubs : pub_date
   edinet_filers |o..o{ stocks : edinet_code
   fin_models ||..o{ fin_model_reports : "code, model_key, model_revision"
@@ -569,6 +575,31 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `value` | FLOAT |  |  |  |  | 百万円。△ は負 |
 | `mom` | FLOAT | 可 |  |  |  | 前月比（%。印字のまま。「-」は NULL） |
 | `yoy` | FLOAT | 可 |  |  |  | 前年同月比（%。印字のまま。「-」は NULL） |
+
+### limit_move_reasons
+
+AI が調べたストップ高・ストップ安の理由（KAB-883）。追記のみで、同じ銘柄・日・方向では最新の行を出す
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#limit_move_reasons)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `id` | INTEGER |  | PK |  |  |  |
+| `code` | VARCHAR(5) |  | → `daily_prices.(code, date)`（制約なし） |  |  | 5 桁の銘柄コード |
+| `date` | DATE |  | → `daily_prices.(code, date)`（制約なし） |  |  | ストップ高・ストップ安を付けた取引日 |
+| `side` | VARCHAR(8) |  |  | `upper` ストップ高<br>`lower` ストップ安 |  |  |
+| `ai_vendor` | VARCHAR(32) |  |  |  |  | 理由を書いた AI のブランド（GPT、Claude、Gemini、Grok） |
+| `ai_model` | VARCHAR(64) | 可 |  |  |  | ブランド内のモデル名。Grok は NULL |
+| `ai_version` | VARCHAR(120) | 可 |  |  |  | 番号の文字列。番号なしは NULL |
+| `author_ai` | VARCHAR(120) |  |  |  |  | 理由を書いた AI（例 Gemini Carbon、Claude Opus 4.7） |
+| `reason` | TEXT |  |  |  |  | ストップ高・ストップ安の理由の要約（200 字まで） |
+| `sources_json` | TEXT |  |  |  |  | 根拠（開示・報道の title・url・date・note）の JSON 配列 |
+| `doc_hash` | VARCHAR(64) |  |  |  |  | 正規化した理由文書の SHA-256。同じ銘柄・日・方向・同じ AI の最新の行と同じなら行を足さない |
+| `saved_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_limit_move_reasons_date_code` | date, code |  |
 
 ### market_breadth_daily
 

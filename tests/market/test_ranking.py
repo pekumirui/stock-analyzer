@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app.db import SessionLocal, init_db, upsert
 from app.main import app
 from app.market.analytics import compute_earnings_events, first_disclosures
-from app.models import DailyPrice, EarningsEvent, Statement, Stock, Topix
+from app.models import DailyPrice, EarningsEvent, LimitMoveReason, Statement, Stock, StockClassInterval, TdnetDisclosure, Topix
 
 D = date.fromisoformat
 FY = D("2027-03-31")
@@ -109,26 +109,235 @@ def test_pts_tab_moved_into_ranking() -> None:
     html = (ROOT / "static/index.html").read_text(encoding="utf-8")
     tabs = (ROOT / "static/js/tabs.js").read_text(encoding="utf-8")
     rk = (ROOT / "static/js/ranking.js").read_text(encoding="utf-8")
+    rkm = (ROOT / "static/js/ranking-move.js").read_text(encoding="utf-8")
     pts = (ROOT / "static/js/pts.js").read_text(encoding="utf-8")
     nav = html[html.index("<nav id=\"app-nav\">"):html.index("</nav>")]
     ranking = html[html.index('id="tab-ranking"'):html.index('id="tab-monthly"')]
     assert 'data-tab="pts"' not in html and 'id="tab-pts"' not in html
     assert 'data-tab="pts"' not in nav
-    assert 'id="rk-subs"' in ranking and 'data-rksub="perf"' in ranking and 'data-rksub="pts"' in ranking
-    assert ">決算後パフォーマンス</button>" in ranking and ">PTS</button>" in ranking
+    assert 'id="rk-menu"' in ranking and 'id="rk-sub-move"' in ranking
     assert 'id="rk-sub-perf"' in ranking and 'id="rk-sub-pts"' in ranking
+    assert ">決算発表後パフォーマンス<" in rk and ">夜間 PTS ランキング<" in rk
     for el in ('id="pts-date"', 'id="pts-ranking"', 'id="pts-at"', 'id="pts-info"',
                'id="pts-summary"', 'id="pts-tbl"', 'data-ranking="night_up"',
                'data-ranking="night_down"', 'data-ranking="night_volume"'):
         assert el in ranking
-    assert 'id="rk-kind"' in ranking and 'id="rk-tbl"' in ranking
+    assert 'id="rk-kind"' in ranking and 'id="rk-tbl"' in ranking and 'id="rk-move-tbl"' in ranking
     tabs_lit = tabs.split("const TABS")[1].split(";")[0]
     assert '"pts"' not in tabs_lit
-    assert 'const RANKING_SUBS = ["pts"]' in tabs
+    assert '"pts"' in tabs.split("const RANKING_SUBS")[1].split(";")[0]
+    assert '"stop_high"' in tabs.split("const RANKING_SUBS")[1].split(";")[0]
     assert 'if(tab === "pts")' in tabs and 'code: "pts"' in tabs
     assert "showRankingSub" in tabs and "showRankingSub" in rk
-    assert 'rkSub === "pts"' in rk
+    assert 'rkSub === "pts"' in rk and "loadPriceRanking" in rkm
     assert "$(\"#pts-date\")" in pts and "$(\"#pts-tbl\")" in pts
     assert 'id="pts-tbl" class="sheet"' in html
     assert "shortName(raw)" in pts
     assert "<thead>" in pts and "</tbody>" in pts
+
+
+def _px(code: str, d: str, c: float, *, h: float | None = None, lo: float | None = None,
+        factor: float = 1.0, ul: int = 0, ll: int = 0, turn: float = 1e8, cap: float = 10000.0) -> dict:
+    hi = c if h is None else h
+    lw = c if lo is None else lo
+    return {
+        "code": code, "date": D(d),
+        "open": c, "high": hi, "low": lw, "close": c,
+        "volume": 10000.0, "turnover": turn, "adj_factor": factor,
+        "adj_open": c * factor, "adj_high": hi * factor, "adj_low": lw * factor, "adj_close": c * factor,
+        "adj_volume": 10000.0, "market_cap": cap,
+        "upper_limit": ul, "lower_limit": ll,
+    }
+
+
+def test_price_rankings_and_limit_reasons() -> None:
+    from datetime import datetime
+
+    init_db()
+    db = SessionLocal()
+    try:
+        db.query(LimitMoveReason).delete()
+        db.query(TdnetDisclosure).delete()
+        db.query(StockClassInterval).delete()
+        db.query(DailyPrice).delete()
+        db.query(Stock).delete()
+        db.commit()
+        stocks = [
+            {"code": "10010", "name": "上昇トップ社", "market": "グロース", "sector33": "情報・通信業", "product_category": "011"},
+            {"code": "10020", "name": "下落トップ社", "market": "プライム", "sector33": "電気機器", "product_category": "011"},
+            {"code": "10030", "name": "分割新高値社", "market": "スタンダード", "sector33": "機械", "product_category": "011"},
+            {"code": "10040", "name": "両方向制限社", "market": "グロース", "sector33": "サービス業", "product_category": "011"},
+            {"code": "99990", "name": "対象外ETF", "market": "その他", "sector33": None, "product_category": "099"},
+        ]
+        upsert(db, Stock, stocks)
+        upsert(db, StockClassInterval, [
+            {
+                "code": s["code"], "valid_from": D("0001-01-01"), "valid_to": D("9999-12-31"),
+                "sector33": s["sector33"], "market": s["market"], "scale_category": None,
+                "product_category": s["product_category"],
+            }
+            for s in stocks
+        ])
+        prices = [
+            _px("10010", "2025-12-19", 400),
+            _px("10010", "2025-12-30", 500),
+            _px("10010", "2026-11-20", 800),
+            _px("10010", "2026-11-30", 850),
+            _px("10010", "2026-12-14", 900),
+            _px("10010", "2026-12-18", 1000, h=1020, lo=980),
+            _px("10010", "2026-12-21", 1300, h=1300, lo=1150, ul=1),
+            _px("10020", "2025-12-19", 2000),
+            _px("10020", "2025-12-30", 1900),
+            _px("10020", "2026-11-20", 1600),
+            _px("10020", "2026-11-30", 1500),
+            _px("10020", "2026-12-14", 1400),
+            _px("10020", "2026-12-18", 1200, h=1210, lo=1180),
+            _px("10020", "2026-12-21", 900, h=950, lo=900, ll=1),
+            _px("10030", "2025-12-30", 2000, h=2100, lo=1950, factor=0.5),
+            _px("10030", "2026-06-10", 2200, h=2200, lo=2000, factor=0.5),
+            _px("10030", "2026-12-18", 1080, h=1100, lo=1050, factor=1.0),
+            _px("10030", "2026-12-21", 1120, h=1150, lo=1090, factor=1.0),
+            _px("10040", "2026-12-18", 500),
+            _px("10040", "2026-12-21", 520, h=600, lo=400, ul=1, ll=1),
+            _px("99990", "2026-12-18", 100),
+            _px("99990", "2026-12-21", 200),
+        ]
+        upsert(db, DailyPrice, prices)
+        upsert(db, TdnetDisclosure, [{
+            "disclosure_no": "20261221000123",
+            "code": "10010",
+            "disclosed_at": datetime(2026, 12, 21, 15, 30),
+            "title": "通期業績予想の上方修正に関するお知らせ",
+            "origin": "tdnet_list",
+        }])
+    finally:
+        db.close()
+
+    c = TestClient(app)
+    meta = c.get("/api/ranking/dates").json()
+    assert meta["date"] == "2026-12-21" and meta["latest_date"] == "2026-12-21"
+    assert meta["stop_high_count"] == 2 and meta["stop_low_count"] == 2
+
+    up1d = c.get("/api/ranking/price", params={"kind": "up_1d"}).json()
+    assert [(r["code"], r["chg_pct"]) for r in up1d["rows"]] == [
+        ("10010", 30.0), ("10040", 4.0), ("10030", 3.7),
+    ]
+    assert "99990" not in {r["code"] for r in up1d["rows"]}
+
+    dn1d = c.get("/api/ranking/price", params={"kind": "down_1d"}).json()
+    assert [(r["code"], r["chg_pct"]) for r in dn1d["rows"]] == [("10020", -25.0)]
+
+    for kind, top_code, expected_pct in (
+        ("up_wtd", "10010", 30.0),
+        ("up_1w", "10010", 44.44),
+        ("up_mtd", "10010", 52.94),
+        ("up_1m", "10010", 62.5),
+        ("up_ytd", "10010", 160.0),
+        ("up_1y", "10010", 225.0),
+    ):
+        res = c.get("/api/ranking/price", params={"kind": kind}).json()
+        assert res["rows"][0]["code"] == top_code and res["rows"][0]["chg_pct"] == expected_pct, kind
+
+    ytd_split = next(r for r in c.get("/api/ranking/price", params={"kind": "up_ytd"}).json()["rows"] if r["code"] == "10030")
+    assert (ytd_split["close"], ytd_split["base_close"], ytd_split["chg_pct"]) == (1120.0, 1000.0, 12.0)
+
+    h52 = c.get("/api/ranking/price", params={"kind": "high_52w"}).json()
+    by_code = {r["code"]: r for r in h52["rows"]}
+    assert set(by_code) == {"10010", "10030", "10040"}
+    assert (by_code["10030"]["extremum"], by_code["10030"]["prev_extremum"]) == (1150.0, 1100.0)
+
+    l52 = c.get("/api/ranking/price", params={"kind": "low_52w"}).json()
+    assert {r["code"] for r in l52["rows"]} == {"10020", "10040"}
+
+    hytd = c.get("/api/ranking/price", params={"kind": "high_ytd"}).json()
+    assert {r["code"] for r in hytd["rows"]} == {"10010", "10030", "10040"}
+
+    lytd = c.get("/api/ranking/price", params={"kind": "low_ytd"}).json()
+    assert {r["code"] for r in lytd["rows"]} == {"10020", "10040"}
+
+    past = c.get("/api/ranking/price", params={"kind": "up_1d", "date": "2026-12-18"}).json()
+    assert past["date"] == "2026-12-18" and past["latest_date"] == "2026-12-21"
+    assert past["rows"][0]["code"] == "10010"
+
+    assert c.post(
+        "/api/ranking/limit-reasons",
+        json={"code": "1001", "date": "2026-12-21", "reason": "上方修正", "author_ai": "Gemini Carbon"},
+        headers={"X-Forwarded-For": "203.0.113.10"},
+    ).status_code == 403
+
+    assert c.post(
+        "/api/ranking/limit-reasons",
+        json={"code": "1003", "date": "2026-12-21", "reason": "S高ではない", "author_ai": "Gemini Carbon"},
+    ).status_code == 404
+
+    assert c.post(
+        "/api/ranking/limit-reasons",
+        json={"code": "1004", "date": "2026-12-21", "reason": "両方到達", "author_ai": "Gemini Carbon"},
+    ).status_code == 400
+
+    bad = c.post(
+        "/api/ranking/limit-reasons",
+        json={
+            "code": "1001", "date": "2026-12-21", "reason": "",
+            "sources": [{"title": "x", "url": "ftp://bad"}], "author_ai": "Gemini Carbon",
+        },
+    )
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "LIMIT_REASON_INVALID"
+
+    dry = c.post(
+        "/api/ranking/limit-reasons",
+        json={"code": "1001", "date": "2026-12-21", "reason": "乾走テスト", "author_ai": "Gemini Carbon", "dry_run": True},
+    ).json()
+    assert dry["dry_run"] is True and dry["saved"] is False and dry["id"] is None
+
+    saved1 = c.post(
+        "/api/ranking/limit-reasons",
+        json={
+            "code": "1001",
+            "date": "2026-12-21",
+            "reason": "通期営業利益予想を前期比45%増へ上方修正、期末配当も増配",
+            "sources": [{"title": "通期業績予想の上方修正に関するお知らせ", "url": "/api/stock/pdf/20261221000123", "date": "2026-12-21"}],
+            "author_ai": "Gemini Carbon",
+        },
+    )
+    assert saved1.status_code == 200
+    s1 = saved1.json()
+    assert s1["saved"] is True and s1["unchanged"] is False and s1["side"] == "upper"
+
+    dup = c.post(
+        "/api/ranking/limit-reasons",
+        json={
+            "code": "1001",
+            "date": "2026-12-21",
+            "reason": "通期営業利益予想を前期比45%増へ上方修正、期末配当も増配",
+            "sources": [{"title": "通期業績予想の上方修正に関するお知らせ", "url": "/api/stock/pdf/20261221000123", "date": "2026-12-21"}],
+            "author_ai": "Gemini Carbon",
+        },
+    ).json()
+    assert dup["saved"] is False and dup["unchanged"] is True and dup["id"] == s1["id"]
+
+    both_ok = c.post(
+        "/api/ranking/limit-reasons",
+        json={
+            "code": "1004", "date": "2026-12-21", "side": "upper",
+            "reason": "大型受注の報道で一時ストップ高", "author_ai": "Claude Opus", "author_version": "4.7",
+        },
+    )
+    assert both_ok.status_code == 200 and both_ok.json()["author_ai"] == "Claude Opus 4.7"
+
+    sh = c.get("/api/ranking/price", params={"kind": "stop_high"}).json()
+    sh_top = next(r for r in sh["rows"] if r["code"] == "10010")
+    assert sh_top["reason"] == "通期営業利益予想を前期比45%増へ上方修正、期末配当も増配"
+    assert sh_top["reason_author"] == "Gemini Carbon"
+    assert sh_top["reason_sources"][0]["url"] == "/api/stock/pdf/20261221000123"
+
+    targets = c.get("/api/ranking/limit-reasons", params={"date": "2026-12-21"}).json()
+    t10010 = next(r for r in targets["rows"] if r["code"] == "10010" and r["side"] == "upper")
+    assert t10010["disclosures"][0]["disclosure_no"] == "20261221000123"
+    missing = c.get("/api/ranking/limit-reasons", params={"date": "2026-12-21", "missing_only": "true"}).json()
+    assert ("10010", "upper") not in {(r["code"], r["side"]) for r in missing["rows"]}
+    assert ("10020", "lower") in {(r["code"], r["side"]) for r in missing["rows"]}
+
+    deleted = c.delete(f"/api/ranking/limit-reasons/{s1['id']}")
+    assert deleted.status_code == 200 and deleted.json()["deleted"] is True
+    assert c.delete(f"/api/ranking/limit-reasons/{s1['id']}").status_code == 404
