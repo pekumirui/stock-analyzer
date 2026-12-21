@@ -3,7 +3,7 @@
     {"code": "1802", "name": "大林組", "index_url": "https://ir.obayashi.co.jp/ja/ir/finance/subsidiary.html", "link_re": "/subsidiary_\\d+y\\.xlsx(\\?|$)", "published": {}},
     {"code": "1808", "name": "長谷工コーポレーション", "index_url": "https://www.haseko.co.jp/hc/ir/library/presentation.html", "link_re": "/presentation/\\d+_\\d+\\.xlsx(\\?|$)", "text_re": "FACT BOOK", "published": {}},
     {"code": "1982", "name": "日比谷総合設備", "index_url": "https://www.hibiya-eng.co.jp/ja/ir/finance/data.html", "link_re": "/segment_\\d+_ck\\.xlsx(\\?|$)", "published": {}},
-    {"code": "2148", "name": "アイティメディア", "index_url": "https://corp.itmedia.co.jp/", "link_re": "_ITmedia_earnings_datasheet(-\\d+)?\\.xlsx(\\?|$)", "published": {}},
+    {"code": "2148", "name": "アイティメディア", "index_url": "https://corp.itmedia.co.jp/", "link_re": "_ITmedia_earnings_datasheet(-\\d+)?\\.xlsx(\\?|$)", "recent_only": true, "published": {}},
     {"code": "215A", "name": "タイミー", "index_url": "https://corp.timee.co.jp/ir/", "link_re": "/Dataset-for-FY\\d+-Q\\d+\\.xlsx(\\?|$)", "published": {}},
     {"code": "2181", "name": "パーソルホールディングス", "index_url": "https://www.persol-group.co.jp/ir/library/", "link_re": "/FY\\d+Q\\d+factbook\\.xlsx(\\?|$)", "published": {}},
     {"code": "2206", "name": "江崎グリコ", "index_url": "https://www.glico.com/jp/company/ir/library/factbook/", "link_re": "/\\d+y\\d+factbook\\.xlsx(\\?|$)", "published": {}},
