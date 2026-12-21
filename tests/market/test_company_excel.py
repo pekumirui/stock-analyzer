@@ -381,7 +381,6 @@ def test_config_loads_and_rejects_bad_entries(tmp_path):
 
 
 def test_mercari_picks_the_excel_data_sheet_whatever_its_size_says():
-    # 2026-12-20 にリンクの文字へ「（XLSX、73 KB）」が付き、末尾を $ で縛った text_re が外れた（KAB-882）
     mercari = next(i for i in m.load_issuers() if i.code == "43850")
     xlsx = "https://pdf.irpocket.com/C4385/xoA3/Laiu/tCmb/WiOK.xlsx"
     csv = "https://pdf.irpocket.com/C4385/xoA3/Laiu/tCmb/vlQ9.csv"
