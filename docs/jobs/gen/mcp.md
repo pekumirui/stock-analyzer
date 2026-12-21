@@ -16,13 +16,13 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 - code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。
 - as_of（YYYY-MM-DD か YYYY-MM-DDTHH:MM、時差が無ければ JST、日付だけは 0:00）を受けるツールは、その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。
 - monthly_ingest の as_of は暦年の割当で、締切ではない。
-- 本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete だけで、ほかは読み取り専用。
+- 本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete、ストップ高・ストップ安の理由を保存する limit_reason_put と消す limit_reason_delete だけで、ほかは読み取り専用。
 
 | 分類 | 入口 | ツール |
 |---|---|---|
 | 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
-| 市場 | 決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。 | `earnings_day`, `market_context` |
+| 市場 | 決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。 | `earnings_day`, `market_context`, `limit_reason_list`, `limit_reason_put`, `limit_reason_delete` |
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
@@ -91,6 +91,9 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `report_get` | `mcp/log_mcp.py` | `tool_report_get` | `code`, `id` |  |
 | `report_put` | `mcp/log_mcp.py` | `tool_report_put` | `code`, `model_key`, `model_revision`, `doc`, `author_ai` |  |
 | `report_delete` | `mcp/log_mcp.py` | `tool_report_delete` | `code`, `id` |  |
+| `limit_reason_list` | `mcp/log_mcp.py` | `tool_limit_reason_list` |  |  |
+| `limit_reason_put` | `mcp/log_mcp.py` | `tool_limit_reason_put` | `code`, `date`, `reason`, `author_ai` |  |
+| `limit_reason_delete` | `mcp/log_mcp.py` | `tool_limit_reason_delete` | `id` |  |
 | `get_account_summary` | `mcp/paper_mcp.py` | `tool_get_account_summary` |  |  |
 | `get_positions` | `mcp/paper_mcp.py` | `tool_get_positions` |  |  |
 | `place_order` | `mcp/paper_mcp.py` | `tool_place_order` | `code`, `side`, `qty`, `order_type`, `reason` |  |
@@ -847,6 +850,44 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `id` | はい | integer | 消すレポートの id（report_list・report_get の id） |
+
+## limit_reason_list
+
+`mcp/log_mcp.py` `tool_limit_reason_list`
+
+指定した取引日（省くと最新日）のストップ高・ストップ安銘柄の一覧と、保存済みの AI 調査理由・直近 5 日の適時開示を返す。missing_only=true で理由がまだ無い銘柄だけに絞る。列は side（S高/S安）、code、name、market、sector、close、chg_pct、reason_id、author_ai、reason、disclosures。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `date` |  | string | 取引日 YYYY-MM-DD。省くと最新の取引日 |
+| `missing_only` |  | boolean | true なら理由が未登録の銘柄だけ返す |
+
+## limit_reason_put
+
+`mcp/log_mcp.py` `tool_limit_reason_put`
+
+ストップ高・ストップ安銘柄の変動理由（AI が適時開示や報道で調べた要約と根拠）を保存する。POST /api/ranking/limit-reasons。その日にストップ高・ストップ安を付けていなければ 404。追記のみで、同じ銘柄・日・方向・同じ author_ai の最新と同じ内容なら行を足さない（unchanged=true）。reason は 200 字まで、sources は [{title, url, date, note}] を 10 個まで（url は https か http の URL、または /api/stock/pdf/開示番号）。検証の誤りは保存せず 422 LIMIT_REASON_INVALID で issues を全部返す。dry_run=true は検証だけ。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `date` | はい | string | ストップ高・ストップ安を付けた取引日 YYYY-MM-DD |
+| `reason` | はい | string | 変動理由の要約（200 字まで） |
+| `sources` |  | array[object] | 根拠の配列 [{title, url, date?, note?}]（10 個まで） |
+| `side` |  | limit_reason_tools.SIDES | 同日にストップ高とストップ安の両方を付けたときだけ upper か lower を指定する |
+| `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
+| `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
+| `dry_run` |  | boolean | validate without saving |
+
+## limit_reason_delete
+
+`mcp/log_mcp.py` `tool_limit_reason_delete`
+
+保存したストップ高・ストップ安の AI 調査理由を 1 行消す。DELETE /api/ranking/limit-reasons/{id}。本番の行を消す。元に戻せない。消す前に limit_reason_list で reason_id を確かめる。無い id は 404 で何も消さない。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `id` | はい | integer | 消す理由の id（limit_reason_list の reason_id） |
 
 ## get_account_summary
 

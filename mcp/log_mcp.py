@@ -32,6 +32,7 @@ if str(_MCP_DIR) not in sys.path:
 
 import earnings_tools
 import fs_tools
+import limit_reason_tools
 import market_tools
 import model_tools
 import oauth
@@ -2575,6 +2576,21 @@ def tool_report_delete(args: dict[str, Any]) -> str:
     return call_app_api("DELETE", model_tools.reports_path(parse_code(args.get("code")), args.get("id")))
 
 
+def tool_limit_reason_list(args: dict[str, Any]) -> str:
+    text = call_app_api("GET", limit_reason_tools.LIST_PATH, params=limit_reason_tools.list_params(args))
+    payload = _model_json(text)
+    return text if payload is None else limit_reason_tools.list_text(payload)
+
+
+def tool_limit_reason_put(args: dict[str, Any]) -> str:
+    body = limit_reason_tools.put_body(parse_code(args.get("code")), args)
+    return call_app_api("POST", limit_reason_tools.LIST_PATH, body)
+
+
+def tool_limit_reason_delete(args: dict[str, Any]) -> str:
+    return call_app_api("DELETE", limit_reason_tools.delete_path(args.get("id")))
+
+
 def tool_xbrl_compare(args: dict[str, Any]) -> str:
     code = parse_code(args.get("code"))
     period_end = parse_iso_date(args["period_end"], "period_end") if args.get("period_end") else None
@@ -4102,6 +4118,65 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_report_delete,
     ),
+    "limit_reason_list": (
+        (
+            "指定した取引日（省くと最新日）のストップ高・ストップ安銘柄の一覧と、保存済みの AI 調査理由・直近 5 日の適時開示を返す。"
+            "missing_only=true で理由がまだ無い銘柄だけに絞る。列は side（S高/S安）、code、name、market、sector、close、chg_pct、reason_id、author_ai、reason、disclosures。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "取引日 YYYY-MM-DD。省くと最新の取引日"},
+                "missing_only": {"type": "boolean", "description": "true なら理由が未登録の銘柄だけ返す"},
+            },
+        },
+        tool_limit_reason_list,
+    ),
+    "limit_reason_put": (
+        (
+            "ストップ高・ストップ安銘柄の変動理由（AI が適時開示や報道で調べた要約と根拠）を保存する。"
+            "POST /api/ranking/limit-reasons。その日にストップ高・ストップ安を付けていなければ 404。"
+            "追記のみで、同じ銘柄・日・方向・同じ author_ai の最新と同じ内容なら行を足さない（unchanged=true）。"
+            "reason は 200 字まで、sources は [{title, url, date, note}] を 10 個まで（url は https か http の URL、または /api/stock/pdf/開示番号）。"
+            "検証の誤りは保存せず 422 LIMIT_REASON_INVALID で issues を全部返す。dry_run=true は検証だけ。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "date": {"type": "string", "description": "ストップ高・ストップ安を付けた取引日 YYYY-MM-DD"},
+                "reason": {"type": "string", "minLength": 1, "maxLength": 200, "description": "変動理由の要約（200 字まで）"},
+                "sources": {
+                    "type": "array",
+                    "description": "根拠の配列 [{title, url, date?, note?}]（10 個まで）",
+                    "items": {"type": "object"},
+                },
+                "side": {
+                    "type": "string", "enum": list(limit_reason_tools.SIDES),
+                    "description": "同日にストップ高とストップ安の両方を付けたときだけ upper か lower を指定する",
+                },
+                "author_ai": MODEL_AUTHOR_ARG,
+                "author_version": MODEL_VERSION_ARG,
+                "dry_run": {"type": "boolean", "description": "validate without saving"},
+            },
+            "required": ["code", "date", "reason", "author_ai"],
+        },
+        tool_limit_reason_put,
+    ),
+    "limit_reason_delete": (
+        (
+            "保存したストップ高・ストップ安の AI 調査理由を 1 行消す。DELETE /api/ranking/limit-reasons/{id}。本番の行を消す。元に戻せない。"
+            "消す前に limit_reason_list で reason_id を確かめる。無い id は 404 で何も消さない。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "id": {"type": "integer", "minimum": 1, "description": "消す理由の id（limit_reason_list の reason_id）"},
+            },
+            "required": ["id"],
+        },
+        tool_limit_reason_delete,
+    ),
 }
 
 
@@ -4113,7 +4188,7 @@ GUIDE_RULES: tuple[str, ...] = (
         "その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。"
     ),
     "monthly_ingest の as_of は暦年の割当で、締切ではない。",
-    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete だけで、ほかは読み取り専用。",
+    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete、ストップ高・ストップ安の理由を保存する limit_reason_put と消す limit_reason_delete だけで、ほかは読み取り専用。",
 )
 TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
@@ -4134,8 +4209,11 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "市場",
-        "決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。",
-        ("earnings_day", "market_context"),
+        (
+            "決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。"
+            "ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。"
+        ),
+        ("earnings_day", "market_context", "limit_reason_list", "limit_reason_put", "limit_reason_delete"),
     ),
     (
         "マクロと為替",
@@ -4218,6 +4296,8 @@ WRITE_TOOLS: dict[str, dict[str, bool]] = {
     "model_patch": {"destructiveHint": False, "idempotentHint": False},
     "report_put": {"destructiveHint": False, "idempotentHint": True},
     "report_delete": {"destructiveHint": True, "idempotentHint": True},
+    "limit_reason_put": {"destructiveHint": False, "idempotentHint": True},
+    "limit_reason_delete": {"destructiveHint": True, "idempotentHint": True},
 }
 
 ANALYST_TOOLS: frozenset[str] = frozenset({
@@ -4272,7 +4352,7 @@ def call_tool_content(name: str, arguments: dict[str, Any] | None) -> tuple[list
     if spec is None:
         return [{"type": "text", "text": f"unknown tool: {name}"}], True
     try:
-        if name in model_tools.TOOL_NAMES:
+        if name in model_tools.TOOL_NAMES or name in limit_reason_tools.TOOL_NAMES:
             model_tools.reject_unknown_args(name, spec[1], arguments or {})
         result = spec[2](arguments or {})
         if isinstance(result, list):

@@ -70,7 +70,7 @@ def test_tools_list_marks_only_monthly_model_and_report_writers_as_not_read_only
     client = TestClient(m.create_app("test-token-for-ci-only"))
     tools = _rpc(client, "tools/list").json()["result"]["tools"]
     not_read_only = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
-    assert len(writers) == 11
+    assert len(writers) == 13
     assert not_read_only == writers
     assert all(t["annotations"]["openWorldHint"] is False for t in tools)
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
@@ -439,6 +439,9 @@ def test_http_auth_and_tools() -> None:
         "report_get",
         "report_put",
         "report_delete",
+        "limit_reason_list",
+        "limit_reason_put",
+        "limit_reason_delete",
         "company_excel",
     }
     if names != expect:

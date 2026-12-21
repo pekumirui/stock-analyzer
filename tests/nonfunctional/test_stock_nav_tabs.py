@@ -8,7 +8,7 @@ HTML = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
 CSS = (ROOT / "static" / "css" / "app.css").read_text(encoding="utf-8")
 
 ST_TABS_IDS = ("st-tabs",)
-FIN_TABS_IDS = ("earn-view", "st-fin-tabs", "st-fs-tabs", "st-fs-periods", "tf", "st-zoom", "rk-subs", "rk-kind", "pts-ranking")
+FIN_TABS_IDS = ("earn-view", "st-fin-tabs", "st-fs-tabs", "st-fs-periods", "tf", "st-zoom", "rk-kind", "pts-ranking")
 
 
 def _st_tabs_inner() -> str:

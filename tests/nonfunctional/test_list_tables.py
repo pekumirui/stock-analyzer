@@ -35,16 +35,23 @@ def test_sheet_css_is_shared() -> None:
 
 def test_ranking_table_matches_sheet() -> None:
     html = (ROOT / "static/index.html").read_text(encoding="utf-8")
+    assert 'id="rk-move-tbl" class="sheet"' in html
     assert 'id="rk-tbl" class="sheet"' in html
     assert 'id="pts-tbl" class="sheet"' in html
     assert 'data-dir="up"' in html
     assert 'data-dir="down"' in html
     assert ">上昇率</button>" in html
     assert ">下落率</button>" in html
-    assert 'id="rk-subs"' in html
-    assert 'data-rksub="perf"' in html
-    assert 'data-rksub="pts"' in html
+    assert 'id="rk-menu"' in html
+    assert 'id="rk-sub-move"' in html
+    assert 'id="rk-sub-perf"' in html
+    assert 'id="rk-sub-pts"' in html
     assert 'data-kind="earnings-perf"' not in html
+    move_src = (ROOT / "static/js/ranking-move.js").read_text(encoding="utf-8")
+    assert "<th class='pin0'>順位</th><th class='l name pin1'>銘柄</th>" in move_src
+    assert 'pinCols($("#rk-move-tbl"), 2)' in move_src
+    assert "shortName(raw)" in move_src
+    assert 'class="l rk-reason"' in move_src
     src = (ROOT / "static/js/ranking.js").read_text(encoding="utf-8")
     assert "<thead>" in src
     assert "pin1" in src

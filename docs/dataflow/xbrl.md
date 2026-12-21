@@ -263,7 +263,7 @@ flowchart LR
 ### tdnet_disclosures
 
 - 書き込み: `jobs/xbrl/tdnet_list.py`
-- 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `GET /api/stock/{code}/filings`
+- 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `GET /api/ranking/limit-reasons（株価・決算）`, `GET /api/stock/{code}/filings`
 
 ### tdnet_pdf_documents
 

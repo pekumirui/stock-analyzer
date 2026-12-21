@@ -17,7 +17,7 @@
 | [月次](screen/gen/monthly.md) | 月次、月次詳細 | `monthly.js` | 3 |
 | [サプライ](screen/gen/supply.md) | サプライ | `supply.js` | 4 |
 | [統計](screen/gen/stats.md) | 統計、統計の詳細 | `stats.js` | 2 |
-| [ランキング](screen/gen/ranking.md) | ランキング、PTS | `pts.js`, `ranking.js` | 2 |
+| [ランキング](screen/gen/ranking.md) | ランキング、株価ランキング、決算後パフォーマンス、PTS | `pts.js`, `ranking-move.js`, `ranking.js` | 4 |
 | [大量保有報告書](screen/gen/holders.md) | 大量保有報告書、保有者 | `holders.js` | 3 |
 | [共通](screen/gen/common.md) |  | `chart-core.js` | 2 |
 
@@ -66,23 +66,29 @@ flowchart LR
   end
   subgraph ranking["ランキング"]
     s19["ランキング<br>#ranking"]
-    s20["PTS<br>#ranking/pts"]
+    s20["株価ランキング<br>#ranking/low_ytd"]
+    s21["決算後パフォーマンス<br>#ranking/perf"]
+    s22["PTS<br>#ranking/pts"]
   end
   subgraph holders["大量保有報告書"]
-    s21["大量保有報告書<br>#holders"]
-    s22["保有者<br>#holders/:edinet"]
+    s23["大量保有報告書<br>#holders"]
+    s24["保有者<br>#holders/:edinet"]
   end
   s1 --> s4
-  s21 --> s22
-  s21 --> s4
+  s23 --> s24
+  s23 --> s4
   s0 --> s4
   s14 --> s15
+  s19 --> s20
+  s19 --> s21
+  s19 --> s22
   s19 --> s4
   s20 --> s4
+  s22 --> s4
   s13 --> s4
   s17 --> s18
   s2 --> s12
-  s10 --> s22
+  s10 --> s24
   s16 --> s4
 ```
 
@@ -93,7 +99,11 @@ flowchart LR
 | 大量保有報告書（`holders`） | 株価（`stock-price`） | `holders.js` |
 | 市況（`market`） | 株価（`stock-price`） | `market-heatmap.js` |
 | 月次（`monthly`） | 月次詳細（`monthly-detail`） | `monthly-public.js`, `monthly.js` |
+| ランキング（`ranking`） | 株価ランキング（`ranking-move`） | `ranking.js` |
+| ランキング（`ranking`） | 決算後パフォーマンス（`ranking-perf`） | `ranking.js` |
+| ランキング（`ranking`） | PTS（`ranking-pts`） | `ranking.js` |
 | ランキング（`ranking`） | 株価（`stock-price`） | `ranking.js` |
+| 株価ランキング（`ranking-move`） | 株価（`stock-price`） | `ranking-move.js` |
 | PTS（`ranking-pts`） | 株価（`stock-price`） | `pts.js` |
 | スクリーナー（`screener`） | 株価（`stock-price`） | `screener.js` |
 | 統計（`stats`） | 統計の詳細（`stats-detail`） | `stats.js` |
@@ -125,6 +135,8 @@ flowchart LR
 | 統計 | `stats` | 統計 | `#stats` |
 | 統計の詳細 | `stats-detail` | 統計 | `#stats/:id` |
 | ランキング | `ranking` | ランキング | `#ranking` |
+| 株価ランキング | `ranking-move` | ランキング | `#ranking/up_1d`<br>`#ranking/up_wtd`<br>`#ranking/up_1w`<br>`#ranking/up_mtd`<br>`#ranking/up_1m`<br>`#ranking/up_ytd`<br>`#ranking/up_1y`<br>`#ranking/down_1d`<br>`#ranking/down_wtd`<br>`#ranking/down_1w`<br>`#ranking/down_mtd`<br>`#ranking/down_1m`<br>`#ranking/down_ytd`<br>`#ranking/down_1y`<br>`#ranking/stop_high`<br>`#ranking/stop_low`<br>`#ranking/high_52w`<br>`#ranking/low_52w`<br>`#ranking/high_ytd`<br>`#ranking/low_ytd` |
+| 決算後パフォーマンス | `ranking-perf` | ランキング | `#ranking/perf` |
 | PTS | `ranking-pts` | ランキング | `#ranking/pts` |
 | 大量保有報告書 | `holders` | 大量保有報告書 | `#holders` |
 | 保有者 | `holders-detail` | 大量保有報告書 | `#holders/:edinet` |
@@ -135,14 +147,17 @@ flowchart LR
 
 | API | 呼ぶジョブ |
 |---|---|
+| `DELETE /api/ranking/limit-reasons/{reason_id}` |  |
 | `DELETE /api/stock/{code}/reports/{report_id}` |  |
 | `DELETE /api/v1/tables/{code}/{year}/elements` |  |
+| `GET /api/ranking/limit-reasons` |  |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  |
 | `GET /api/stock/pdf/{disclosure_no}` |  |
 | `GET /api/stock/{code}/model/context` |  |
 | `GET /api/v1/tables/publications` |  |
 | `GET /api/v1/tables/{code}/{year}/doc` |  |
 | `PATCH /api/stock/{code}/model` |  |
+| `POST /api/ranking/limit-reasons` |  |
 | `POST /api/stock/{code}/reports` |  |
 | `POST /api/v1/tables/{code}/ingest` | `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py` |
 | `POST /api/v1/tables/{code}/{year}/elements` |  |
