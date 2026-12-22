@@ -26,8 +26,10 @@ PARSERS: dict[str, Callable] = _load_parsers()
 
 
 def parse_issuer(html: str, code: str, **_kwargs: object) -> dict:
+    from jobs.monthly.html_monthly import assert_html_document_complete
     from jobs.monthly.tdnet_monthly_r2 import display_code
 
+    assert_html_document_complete(html)
     key = display_code(code)
     parser = PARSERS.get(key)
     if parser is None:

@@ -27,7 +27,11 @@ from jobs._r2common import (
     with_mount_retry,
 )
 from app.monthly.publications import dated, unknown
-from jobs.monthly.html_monthly import _is_prior_year_absolute
+from jobs.monthly.html_monthly import (
+    _is_prior_year_absolute,
+    decode_html_bytes,
+    html_document_complete,
+)
 from jobs.monthly.ir_monthly_r2 import DEFAULT_CONFIG, DEFAULT_DEST, atomic_write, sha256_bytes
 from jobs.monthly.publication_claim import (
     html_sibling,
@@ -309,6 +313,34 @@ def assert_as_of_usable(as_of: date, today: date) -> None:
     hi = month_end(today)
     if as_of > hi:
         raise AsOfUnusable(f"as_of {as_of.isoformat()} after {hi.isoformat()}")
+
+
+def html_source_for_sidecar(path: Path) -> Path | None:
+    found = html_sibling(path)
+    if found is not None:
+        return found
+    name = path.name
+    if not name.endswith(".ingest.json") or name.endswith(".pdf-ingest.json"):
+        return None
+    html = path.with_name(name[: -len(".ingest.json")] + ".html")
+    if html.is_file():
+        return html
+    return None
+
+
+def truncated_html_sibling(s: Sidecar) -> Path | None:
+    html_path = html_source_for_sidecar(s.path)
+    if html_path is None:
+        return None
+    try:
+        html = decode_html_bytes(html_path.read_bytes())
+    except OSError as e:
+        if is_mount_disconnect_error(e):
+            raise
+        return html_path
+    if html_document_complete(html):
+        return None
+    return html_path
 
 
 def parse_sidecar(path: Path, code_dir: str) -> Sidecar:
@@ -796,7 +828,20 @@ def run(
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text("", encoding="utf-8")
     if dry_run:
+        dry_failed = parse_failed
         for s in ordered:
+            if source == "ir_html":
+                bad = truncated_html_sibling(s)
+                if bad is not None:
+                    dry_failed += 1
+                    print(f"fail truncated html {s.code} {bad.name}", flush=True)
+                    _append_report(report_path, _with_force({
+                        "code": s.code,
+                        "as_of": s.as_of.isoformat(),
+                        "status": "failed",
+                        "error": "TRUNCATED_HTML",
+                    }, force=force, months=month_filter))
+                    continue
             print(f"plan {s.code} {s.path} as_of={s.as_of.isoformat()} sha256={s.sha256}", flush=True)
             _print_excludes(s.code, excludes.get(s.code, ()))
             if month_filter:
@@ -809,10 +854,10 @@ def run(
                 "path": str(s.path),
             }, force=force, months=month_filter))
         print(
-            f"{label} dry-run selected={len(ordered)} failed={parse_failed}",
+            f"{label} dry-run selected={len(ordered)} failed={dry_failed}",
             flush=True,
         )
-        return 1 if parse_failed else 0
+        return 1 if dry_failed else 0
     try:
         origin = assert_loopback_base(base_url)
     except ValueError as e:
@@ -849,6 +894,18 @@ def run(
                     "as_of": s.as_of.isoformat(),
                     "status": "failed",
                     "error": "MONTHS",
+                }, force=force, months=month_filter))
+                continue
+        if source == "ir_html":
+            bad = truncated_html_sibling(s)
+            if bad is not None:
+                failed += 1
+                print(f"fail truncated html {s.code} {bad.name}", flush=True)
+                _append_report(report_path, _with_force({
+                    "code": s.code,
+                    "as_of": s.as_of.isoformat(),
+                    "status": "failed",
+                    "error": "TRUNCATED_HTML",
                 }, force=force, months=month_filter))
                 continue
         if precheck is not None:
