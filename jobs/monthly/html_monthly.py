@@ -143,7 +143,6 @@ def decode_html_bytes(data: bytes) -> str:
 
 
 def html_document_complete(html: str) -> bool:
-    """Return False when a full HTML document was cut off before </html>."""
     text = html or ""
     last_lt = text.rfind("<")
     last_gt = text.rfind(">")
