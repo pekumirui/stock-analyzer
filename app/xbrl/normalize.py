@@ -420,8 +420,9 @@ def _element_key(el: XbrlElement) -> tuple[str, str]:
 def _gross_profit_after_sales(chosen: dict[tuple, tuple], operating_gross: dict[tuple, tuple], given: _Inputs) -> None:
     for _value, _fact, el, ctx, _pri, klass, target_period, std in list(chosen.values()):
         gross_el = OPERATING_GROSS_PROFIT.get(_element_key(el)) if std.code == "net_sales" else None
-        for (key, candidate_el), entry in operating_gross.items():
-            if candidate_el == gross_el and key == _chosen_key(entry[7], ctx, klass, target_period, given.consolidated(ctx)):
+        for (key, consolidated, candidate_el), entry in operating_gross.items():
+            if (candidate_el == gross_el and consolidated == given.consolidated(ctx)
+                    and key == _chosen_key(entry[7], ctx, klass, target_period, consolidated)):
                 chosen[key] = entry
 
 
@@ -471,13 +472,15 @@ def _choose(filing: XbrlFiling, given: _Inputs) -> list[tuple]:
         value = Decimal(str(fact.value_num))
         if std.sign == "invert":
             value = -value
-        key = _chosen_key(std, ctx, klass, target_period, given.consolidated(ctx))
+        consolidated = given.consolidated(ctx)
+        key = _chosen_key(std, ctx, klass, target_period, consolidated)
+        entry = (value, fact, el, ctx, (not consolidated, mapping.priority), klass, target_period, std)
         if std.code == "gross_profit" and _element_key(el) in OPERATING_GROSS_PROFIT.values():
-            operating_gross.setdefault((key, _element_key(el)), (value, fact, el, ctx, mapping.priority, klass, target_period, std))
+            operating_gross.setdefault((key, consolidated, _element_key(el)), entry)
         pick = months if mapping.part == MONTHS_PART else chosen
         prev = pick.get(key)
-        if prev is None or mapping.priority < prev[4]:
-            pick[key] = (value, fact, el, ctx, mapping.priority, klass, target_period, std)
+        if prev is None or entry[4] < prev[4]:
+            pick[key] = entry
     _add_months(chosen, months)
 
     for std_id, cands in summary_first.items():
