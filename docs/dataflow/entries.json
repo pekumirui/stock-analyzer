@@ -129,6 +129,7 @@
    "kind": "job",
    "domain": "common",
    "rw": {
+    "briefing_documents": "R",
     "statements": "R",
     "tdnet_disclosures": "R",
     "tdnet_pdf_documents": "R",

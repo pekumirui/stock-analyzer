@@ -42,10 +42,13 @@ flowchart LR
   n10 -->|"xbrl_filings"| n1
   n10 -->|"xbrl_filings"| n2
   n10 -->|"xbrl_filings"| n3
+  n11 -->|"briefing_documents"| n2
   n11 -->|"briefing_documents"| n3
+  n12 -->|"briefing_documents"| n2
   n12 -->|"briefing_documents"| n3
   n13 -->|"statements"| n2
   n13 -->|"daily_prices<br>statements<br>ほか 1"| n15
+  n14 -->|"briefing_documents"| n2
   n14 -->|"briefing_documents"| n3
   n16 -->|"tdnet_disclosures"| n2
   n16 -->|"tdnet_disclosures"| n3
@@ -157,7 +160,7 @@ flowchart LR
 - 続けて走る順: xbrl/tdnet_list → **corpus/timely** → corpus/tanshin → corpus/edinet → market/briefing_index → corpus/timely_pdf
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → **corpus/timely** → corpus/tanshin
 - 書き込み: （観測なし）
-- 読み取りだけ: `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
+- 読み取りだけ: `briefing_documents`, `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
