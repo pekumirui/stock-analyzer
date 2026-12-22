@@ -188,6 +188,7 @@ flowchart LR
   n5 -.- n23
   n5 -.- n25
   n5 -.- n29
+  n6 -.- n15
   n6 -.- n19
   n6 -.- n24
   n6 -.- n27
@@ -195,6 +196,7 @@ flowchart LR
   n6 -.- n29
   n6 -.- n35
   n7 -.- n12
+  n7 -.- n15
   n7 -.- n16
   n7 -.- n19
   n7 -.- n24
@@ -206,6 +208,7 @@ flowchart LR
   n7 -.- n35
   n7 -.- n37
   n8 -.- n12
+  n8 -.- n15
   n8 -.- n19
   n8 -.- n24
   n8 -.- n26
@@ -216,6 +219,7 @@ flowchart LR
   n8 -.- n35
   n8 -.- n37
   n9 -.- n12
+  n9 -.- n15
   n9 -.- n16
   n9 -.- n19
   n9 -.- n24
@@ -249,10 +253,10 @@ flowchart LR
 | `GET /api/stock/pdf/{disclosure_no}` |  | `tdnet_pdf_documents` |
 | `GET /api/stock/{code}/customers` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_major_customer_status`, `xbrl_major_customers` |
 | `GET /api/stock/{code}/filings` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `transcript_tags`, `transcripts`, `xbrl_documents`, `xbrl_filings` |
-| `GET /api/stock/{code}/financials` |  | `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
-| `GET /api/stock/{code}/model` |  | `daily_prices`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
-| `GET /api/stock/{code}/model/context` |  | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
-| `GET /api/stock/{code}/models` |  | `daily_prices`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `GET /api/stock/{code}/financials` |  | `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
+| `GET /api/stock/{code}/model` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `GET /api/stock/{code}/model/context` |  | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `GET /api/stock/{code}/models` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 | `GET /api/stock/{code}/regions` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_geo_regions`, `xbrl_geo_status` |
 | `GET /api/stock/{code}/segments` |  | `statements`, `stocks`, `xbrl_elements`, `xbrl_filings`, `xbrl_segments`, `xbrl_std_items` |
 

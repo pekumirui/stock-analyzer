@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from app.xbrl import three_statements
 from tools.xbrl import label_dictionary
 
-SUBSET_TABLES = ("stocks", "xbrl_filings", "xbrl_contexts", "xbrl_facts", "xbrl_elements", "xbrl_presentation_roles")
+SUBSET_TABLES = (
+    "stocks", "xbrl_filings", "xbrl_contexts", "xbrl_facts", "xbrl_elements", "xbrl_presentation_roles", "edinet_documents",
+)
 BY_FILING = ("xbrl_contexts", "xbrl_facts", "xbrl_presentation_roles")
 CHANGE_COLUMNS = (
     "change", "code", "consolidated", "period_end", "statement", "row", "value",
@@ -321,9 +323,12 @@ def run_subset(args: argparse.Namespace) -> int:
             con.execute(sql)
         con.execute("INSERT INTO stocks SELECT * FROM src.stocks WHERE code IN (SELECT code FROM want)")
         con.execute("INSERT INTO xbrl_filings SELECT * FROM src.xbrl_filings WHERE code IN (SELECT code FROM want)")
+        con.execute("INSERT INTO edinet_documents SELECT * FROM src.edinet_documents "
+                    "WHERE doc_id IN (SELECT doc_id FROM xbrl_filings)")
         for name in BY_FILING:
             con.execute(f"INSERT INTO {name} SELECT * FROM src.{name} WHERE filing_id IN (SELECT id FROM xbrl_filings)")  # nosec B608
         con.execute("CREATE INDEX subset_facts_filing ON xbrl_facts(filing_id)")
+        con.execute("CREATE INDEX subset_edinet_doc ON edinet_documents(doc_id)")
         con.execute(
             "INSERT INTO xbrl_elements SELECT * FROM src.xbrl_elements "
             "WHERE id IN (SELECT DISTINCT element_id FROM xbrl_facts)"
