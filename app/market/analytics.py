@@ -637,12 +637,25 @@ def _forecast_shares(s) -> float | None:
     return _shares(_f(r.get(NEXT_KEYS["profit"])), _f(r.get(NEXT_KEYS["eps"])))
 
 
+def share_basis_days(stmts, splits: list[tuple[date, float]]) -> dict[str, date]:
+    first: dict[tuple, tuple[date, float]] = {}
+    out = {}
+    for s in sorted(stmts, key=disclosure_order):
+        out[s.disclosure_no] = s.disclosed_date
+        shares = _shares(s.profit, s.eps)
+        if not is_actual(s) or shares is None:
+            continue
+        day, before = first.setdefault((s.fiscal_year_end, s.type_of_period), (s.disclosed_date, shares))
+        f = _split_between(splits, day, s.disclosed_date)
+        if f != 1.0 and abs(log(shares / before)) < abs(log(shares * f / before)):
+            out[s.disclosure_no] = day
+    return out
+
+
 def align_eps(stmts, splits: list[tuple[date, float]], upto: date) -> None:
+    basis = share_basis_days(stmts, splits) if splits else {}
     for s in stmts:
-        f = 1.0
-        for d, a in splits:
-            if s.disclosed_date < d <= upto:
-                f *= a
+        f = _split_between(splits, basis.get(s.disclosure_no, s.disclosed_date), upto)
         s.eps_scale = s.fc_eps_scale = f
         if f == 1.0:
             continue
@@ -1065,6 +1078,9 @@ def attach_restated(db: Session, stmts, upto: date, as_of: datetime | None = Non
     if not any(later.values()):
         return
     splits = split_factors(db, sorted({s.code for s in targets}), since, upto)
+    basis = {}
+    for code, factors in splits.items():
+        basis.update(share_basis_days([s for s in targets if s.code == code], factors))
     book = mapping_book(db)
     for s in targets:
         for f in sorted(later[s.disclosure_no], key=lambda f: (f.submitted_at, -RESTATING_SOURCES.index(f.source)),
@@ -1073,7 +1089,8 @@ def attach_restated(db: Session, stmts, upto: date, as_of: datetime | None = Non
             if values is None:
                 continue
             if values["eps"] is not None:
-                values["eps"] /= _split_between(splits.get(s.code, []), s.disclosed_date, f.submitted_at.date())
+                values["eps"] /= _split_between(splits.get(s.code, []), basis.get(s.disclosure_no, s.disclosed_date),
+                                                f.submitted_at.date())
             s.restated = values
             s.xbrl_standard = f.accounting_standard
             break
