@@ -132,8 +132,8 @@ def _merge(primary_rows: list[dict], extra: list[dict]) -> None:
         have.add(key)
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
-    sections, candidates = read_page(html)
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
+    sections, candidates = read_page(html, fy_end_month)
     scoped: list[tuple[Candidate, str]] = []
     for cand in candidates:
         scope = _scope(sections[cand[0]] if cand[0] < len(sections) else "")
@@ -143,8 +143,8 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
             continue
         scoped.append((cand, scope))
     if not scoped:
-        return PAGE.parse(html, as_of=as_of)
-    chosen = pick_scored(html, [c for c, _s in scoped])
+        return PAGE.parse(html, as_of=as_of, fy_end_month=fy_end_month)
+    chosen = pick_scored(html, [c for c, _s in scoped], fy_end_month)
     scope = next(s for c, s in scoped if c[0] == chosen[0])
     rows = _copy_rows(chosen[2]["rows"])
     _apply_scope(rows, scope)
@@ -159,7 +159,7 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
         _apply_scope(copied, other_scope)
         copied = _with_company_total(copied, cand[1], other_scope)
         _merge(rows, copied)
-    payload = emit(html, "2910", chosen, rows, as_of=as_of)
+    payload = emit(html, "2910", chosen, rows, as_of=as_of, fy_end_month=fy_end_month)
     blob = "\n".join(str(r.get("element") or "") for r in payload["rows"])
     if not any(token in blob for token in PAGE.rows):
         raise ValueError("2910 page does not match declaration")

@@ -49,7 +49,7 @@ def _keep_sales_and_total_stores(rows: list[dict]) -> list[dict]:
     return out
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
-    payload = PAGE.parse(html, as_of=as_of)
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
+    payload = PAGE.parse(html, as_of=as_of, fy_end_month=fy_end_month)
     payload["rows"] = _keep_sales_and_total_stores(payload["rows"])
     return payload

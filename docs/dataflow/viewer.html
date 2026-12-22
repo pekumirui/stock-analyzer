@@ -142,7 +142,7 @@
 {"name":"jobs/market/tdnet_briefing_r2.py","kind":"job","domain":"market","rw":{"briefing_documents":"W"},"calls":[]},
 {"name":"jobs/migrate.py","kind":"job","domain":"common","rw":{"monthly_elements":"R"},"calls":[]},
 {"name":"jobs/monthly/ir_monthly_html_ingest.py","kind":"job","domain":"monthly","rw":{"monthly_element_sources":"W","monthly_elements":"W","monthly_issuers":"W","monthly_publications":"W","monthly_tables":"W","monthly_values":"W","statements":"R","stocks":"R"},"calls":["GET /api/v1/tables/{code}","POST /api/v1/tables/{code}/ingest"]},
-{"name":"jobs/monthly/ir_monthly_html_r2.py","kind":"job","domain":"monthly","rw":{"stocks":"R"},"calls":[]},
+{"name":"jobs/monthly/ir_monthly_html_r2.py","kind":"job","domain":"monthly","rw":{"statements":"R","stocks":"R"},"calls":[]},
 {"name":"jobs/monthly/ir_monthly_json_ingest.py","kind":"job","domain":"monthly","rw":{"monthly_element_sources":"W","monthly_elements":"W","monthly_issuers":"W","monthly_publications":"W","monthly_tables":"W","monthly_values":"W","statements":"R","stocks":"R"},"calls":["POST /api/v1/tables/{code}/ingest"]},
 {"name":"jobs/monthly/ir_monthly_r2.py","kind":"job","domain":"monthly","rw":{"stocks":"R"},"calls":[]},
 {"name":"jobs/monthly/ir_monthly_xls_ingest.py","kind":"job","domain":"monthly","rw":{"monthly_element_sources":"W","monthly_elements":"W","monthly_issuers":"W","monthly_publications":"W","monthly_tables":"W","monthly_values":"W","statements":"R","stocks":"R","xbrl_filings":"R"},"calls":["GET /api/v1/tables/{code}/{year}","POST /api/v1/tables/{code}/ingest"]},

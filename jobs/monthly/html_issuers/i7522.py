@@ -18,7 +18,7 @@ def _has_other_issuer_heading(html: str) -> bool:
     return bool(_OTHER_ISSUER_HEAD_RE.search(html or ""))
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
     if _has_other_issuer_heading(html):
         raise ValueError("7522 page does not match declaration")
-    return parse_branded(html, "7522", _PREFIXES, _RESET_MARKS, as_of=as_of)
+    return parse_branded(html, "7522", _PREFIXES, _RESET_MARKS, as_of=as_of, fy_end_month=fy_end_month)

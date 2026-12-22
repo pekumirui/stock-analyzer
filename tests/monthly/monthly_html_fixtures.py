@@ -1,5 +1,28 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
+
+from jobs.monthly.html_issuers import PARSERS
+from jobs.monthly.html_issuers import parse_issuer as _parse_issuer
+
+FY_END_MONTHS = {
+    "141A": 6, "1911": 12, "1928": 1, "2664": 3, "2685": 2, "2698": 2, "2702": 12, "2742": 2, "2769": 5, "2790": 3,
+    "2791": 5, "2910": 4, "3028": 6, "3038": 10, "3082": 6, "3148": 5, "3222": 2, "3391": 2, "3542": 3, "3549": 5,
+    "3733": 10, "6045": 3, "6537": 12, "7416": 3, "7421": 3, "7494": 9, "7512": 2, "7514": 8, "7522": 3, "7561": 3,
+    "7564": 3, "7616": 3, "7679": 2, "8011": 2, "8016": 2, "8153": 3, "8163": 3, "8179": 12, "8194": 2, "8217": 2,
+    "8255": 3, "8278": 2, "8281": 3, "9759": 3, "9843": 3, "9900": 3, "9946": 2, "9948": 2, "9989": 3, "9993": 2,
+    "9994": 3,
+}
+
+
+def issuer_parser(code: str) -> Callable[..., dict]:
+    return partial(PARSERS[code], fy_end_month=FY_END_MONTHS[code])
+
+
+def parse_issuer(html: str, code: str, **kwargs: object) -> dict:
+    return _parse_issuer(html, code, fy_end_month=FY_END_MONTHS[code[:4]], **kwargs)
+
 
 CAWACHI_HTML = """
 <html><body>

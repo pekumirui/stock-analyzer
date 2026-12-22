@@ -3,13 +3,16 @@ from __future__ import annotations
 import importlib
 import json
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
 from jobs.monthly.html_issuers import PARSERS
-from jobs.monthly.html_issuers.i9989 import parse as parse_9989
 from jobs.monthly.ir_monthly_html_r2 import ingest_path, load_html_registry, write_ingest
+from monthly_html_fixtures import FY_END_MONTHS, issuer_parser
+
+parse_9989 = issuer_parser("9989")
 
 CONFIG = ROOT / "config" / "monthly" / "ir_monthly.json"
 
@@ -207,7 +210,7 @@ def test_write_ingest_sundrug_sidecar() -> None:
         tmp = Path(d)
         html_path = tmp / "20260922_9989_サンドラッグ_月次.html"
         html_path.write_text(html, encoding="utf-8")
-        write_ingest(html_path, html, iss)
+        write_ingest(html_path, html, replace(iss, fy_end_month=FY_END_MONTHS["9989"]))
         side = json.loads(ingest_path(html_path).read_text(encoding="utf-8"))
         if side["code"] != "9989" or side["as_of"] != "2026-08-31":
             _fail(str(side))

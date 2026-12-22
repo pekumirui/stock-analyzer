@@ -60,8 +60,8 @@ def _merge(primary_rows: list[dict], extra: list[dict]) -> None:
         have.add(key)
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
-    sections, candidates = read_page(html)
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
+    sections, candidates = read_page(html, fy_end_month)
     scoped: list[tuple[Candidate, str]] = []
     for cand in candidates:
         scope = _scope(sections[cand[0]] if cand[0] < len(sections) else "")
@@ -71,7 +71,7 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
         raise ValueError("9994 page does not match declaration")
     best = 2 if any(scope == "全店" for _c, scope in scoped) else 1
     pool = [c for c, scope in scoped if (2 if scope == "全店" else 1) == best]
-    chosen = pick_scored(html, pool)
+    chosen = pick_scored(html, pool, fy_end_month)
     scope = next(s for c, s in scoped if c[0] == chosen[0])
     rows = [dict(r, values=dict(r.get("values") or {})) for r in chosen[2]["rows"]]
     if _needs_scope(rows):
@@ -88,4 +88,4 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
         _apply_scope(copied, other_scope)
         _merge(rows, copied)
     _apply_force_unit(rows, "yoy_index")
-    return emit(html, "9994", chosen, rows, as_of=as_of)
+    return emit(html, "9994", chosen, rows, as_of=as_of, fy_end_month=fy_end_month)

@@ -91,8 +91,8 @@ def _merge_continuing_half(
     return months + [m for m in other_months if m not in months]
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
-    sections, candidates = read_page(html)
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
+    sections, candidates = read_page(html, fy_end_month)
     matched = [
         c
         for c in candidates
@@ -100,7 +100,7 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
     ]
     if not matched:
         raise ValueError("9946 page does not match declaration")
-    chosen = pick_scored(html, matched)
+    chosen = pick_scored(html, matched, fy_end_month)
     parsed = chosen[2]
     rows = _copy_rows(parsed)
     months = _merge_continuing_half(rows, _month_axis(parsed), candidates, chosen[0])
@@ -108,4 +108,4 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
     rows = _totals_only(rows)
     for r in rows:
         r["element"] = f"{_TABLE_SCOPE} {r.get('element') or ''}"
-    return emit(html, "9946", chosen, rows, as_of=as_of)
+    return emit(html, "9946", chosen, rows, as_of=as_of, fy_end_month=fy_end_month)

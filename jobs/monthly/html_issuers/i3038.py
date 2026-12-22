@@ -68,18 +68,18 @@ def _merge_purchases(
             have.add(key)
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
-    sections, candidates = read_page(html)
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
+    sections, candidates = read_page(html, fy_end_month)
     monthly = [c for c in candidates if not _store_event(c[2])]
     sales = [c for c in monthly if not _count_only(c[2]) and _is_sales_table(c[2])]
     if not sales:
         raise ValueError("3038 page does not match declaration")
     pool = _prefer_section(sales, sections)
-    chosen = pick_scored(html, pool)
+    chosen = pick_scored(html, pool, fy_end_month)
     parsed = chosen[2]
     rows = [dict(r, values=dict(r.get("values") or {})) for r in parsed["rows"]]
     months = list(parsed.get("months") or [])
     primary = {"months": months, "rows": rows}
     _merge_total_stores(primary, candidates, primary_index=chosen[0])
     _merge_purchases(rows, candidates, sections, chosen[0], months)
-    return emit(html, "3038", chosen, rows, as_of=as_of)
+    return emit(html, "3038", chosen, rows, as_of=as_of, fy_end_month=fy_end_month)

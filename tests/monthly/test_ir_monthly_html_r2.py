@@ -255,6 +255,7 @@ def test_hash_skip_refreshes_stale_sidecar(tmp: Path) -> None:
         iss = HtmlIssuer(
             code="8179",
             name="ロイヤルホールディングス",
+            fy_end_month=12,
             index_url="https://example.test/royal/",
             title="月次",
             source="html",
@@ -491,6 +492,7 @@ def test_eir_fetch_saves_item_html(tmp: Path) -> None:
         iss = HtmlIssuer(
             code="7616",
             name="コロワイド",
+            fy_end_month=3,
             index_url="https://www.colowide.co.jp/ir/sale/",
             title="月次",
             source="eir",
