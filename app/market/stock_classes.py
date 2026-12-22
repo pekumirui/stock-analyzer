@@ -25,6 +25,16 @@ def last_day(db: Session) -> date | None:
     return max((d for d in (began, ended) if d is not None), default=None)
 
 
+def relisted_days(db: Session) -> dict[str, list[date]]:
+    last_to = func.lag(T.valid_to).over(partition_by=T.code, order_by=T.valid_from).label("last_to")
+    spans = select(T.code, T.valid_from, last_to).subquery()
+    out: dict[str, list[date]] = {}
+    for code, since in db.execute(select(spans.c.code, spans.c.valid_from).where(spans.c.last_to < spans.c.valid_from)
+                                  .order_by(spans.c.code, spans.c.valid_from)):
+        out.setdefault(code, []).append(since)
+    return out
+
+
 def record(db: Session, day: date | None, rows: list[dict], *, commit: bool = True) -> int:
     if day is None:
         return 0
