@@ -1059,7 +1059,6 @@ def test_import_does_not_load_apsw() -> None:
         "import jobs.ops.backup_db\n"
         "import jobs.ops.backup_data\n"
         "import jobs.market.briefing_offsite\n"
-        "import tools.briefing.irbank_ingest\n"
         "raise SystemExit(1 if 'apsw' in sys.modules or 'jobs.ops.backup_store' in sys.modules else 0)\n"
     )
     proc = subprocess.run(

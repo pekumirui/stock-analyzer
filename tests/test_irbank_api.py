@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import date
+from functools import partial
+
 import httpx
 import pytest
 
@@ -41,3 +44,12 @@ def test_get_stops_on_the_daily_limit_and_after_repeated_server_errors(monkeypat
         irbank_api.get(_http([httpx.Response(429, headers={irbank_api.DAILY_REMAINING: "0"})]), "https://x/a")
     with pytest.raises(irbank_api.Unavailable):
         irbank_api.get(_http([httpx.Response(503) for _ in range(irbank_api.RETRIES)]), "https://x/a")
+
+
+def test_a_list_cut_by_the_daily_limit_is_not_returned_as_complete() -> None:
+    http = _http([
+        httpx.Response(200, json={"disclosures": [{"doc_id": "1"}], "next_cursor": "c1"}),
+        httpx.Response(429, headers={irbank_api.DAILY_REMAINING: "0"}),
+    ])
+    with pytest.raises(irbank_api.DailyLimit):
+        irbank_api.disclosures(partial(irbank_api.get, http), "7203", date(2000, 1, 1), date(2026, 12, 23))
