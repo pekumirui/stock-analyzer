@@ -4,6 +4,11 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
+
+from app import config
+from jobs.xbrl.tdnet_pdf_ingest import RateLimited
+from tools.tdnet_pdf import verify_financials
 from tools.tdnet_pdf.verify_financials import (
     Slot,
     align_statement_from_zip,
@@ -113,3 +118,38 @@ def test_has_complete_dates_skips_zip_overwrite() -> None:
         _fail("empty")
     if has_complete_dates(None):
         _fail("none")
+
+
+@pytest.fixture
+def fetching(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", config.DATABASE_URL)
+    work = tmp_path / "work"
+    work.mkdir()
+    for no in ("20261106566707", "20261107566708"):
+        (work / f"20261106_1332_決算短信_0812{no}.zip").write_bytes(b"")
+    (tmp_path / "source.db").write_bytes(b"")
+    asked: list[str] = []
+
+    def run_pair(_db, *, no, **_kwargs):
+        asked.append(no)
+        raise RateLimited("http=429 x-ratelimit-daily-remaining=0")
+
+    monkeypatch.setattr(verify_financials, "run_pair", run_pair)
+    argv = ["--work", str(work), "--scratch", str(tmp_path / "s.db"), "--source-db", str(tmp_path / "source.db"), "--fetch-pdf"]
+    return argv, asked
+
+
+def test_fetch_pdf_stops_normally_at_the_daily_limit(fetching, monkeypatch, capsys) -> None:
+    argv, asked = fetching
+    monkeypatch.setattr(config, "IRBANK_API_KEY", "k")
+    assert verify_financials.main(argv) == 0
+    assert asked == ["20261106566707"]
+    assert "stopped=rate_limited no=20261106566707" in capsys.readouterr().out
+
+
+def test_fetch_pdf_without_a_key_stops_before_reading_anything(fetching, monkeypatch) -> None:
+    argv, asked = fetching
+    monkeypatch.setattr(config, "IRBANK_API_KEY", "")
+    with pytest.raises(SystemExit, match="IRBANK_API_KEY"):
+        verify_financials.main(argv)
+    assert asked == []
