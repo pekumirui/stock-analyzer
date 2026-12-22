@@ -31,8 +31,10 @@ flowchart LR
   n16["xbrl/xbrl_normalize"]:::ext
   n17["xbrl/xbrl_parse"]:::ext
   n2 -->|"xbrl_filings"| n8
+  n4 -->|"briefing_documents"| n0
   n4 -->|"briefing_documents"| n1
   n4 -->|"briefing_documents"| n3
+  n6 -->|"briefing_documents"| n0
   n6 -->|"briefing_documents"| n1
   n6 -->|"briefing_documents"| n3
   n7 -->|"statements"| n0
@@ -49,6 +51,7 @@ flowchart LR
   n7 -->|"statements"| n17
   n8 -->|"tanshin_covers"| n5
   n8 -->|"tanshin_covers"| n6
+  n9 -->|"briefing_documents"| n0
   n9 -->|"briefing_documents"| n1
   n9 -->|"briefing_documents"| n3
   n15 -->|"tdnet_pdf_documents"| n8

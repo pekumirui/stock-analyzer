@@ -11,65 +11,22 @@ from sqlalchemy import delete, select
 from app import corpus, irbank_api
 from app.corpus import JST, Document, Source, documents, timely
 from app.db import SessionLocal
-from app.models import Statement, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from app.models import BriefingDocument, Statement, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from app.xbrl import disclosures
 from jobs.corpus import timely as timely_job
 from tests.xbrl.test_tdnet_pdf import make_pdf
 from tools.briefing.irbank_ingest import Issuer
 from tools.corpus import timely_irbank
 
-TITLES = [
-    ("Food Odyssey Pty.Ltd.の株式の取得(子会社化)および資金の借入に関するお知らせ", ("m_and_a", "borrowing")),
-    ("連結子会社の異動（株式譲渡）に関するお知らせ", ("m_and_a",)),
-    ("D2C事業の譲受に関するお知らせ", ("m_and_a",)),
-    ("鉄鋼ロール事業の譲渡及び非鉄ロール事業の撤退に関するお知らせ", ("m_and_a",)),
-    ("IntraBio社の買収完了について", ("m_and_a",)),
-    ("資金の借入れ及び借入金の返済に関するお知らせ", ("borrowing",)),
-    ("特別損失の計上及び通期業績予想の修正に関するお知らせ", ("extraordinary", "forecast_revision")),
-    ("2025年3月期通期連結業績予想の修正に関するお知らせ", ("forecast_revision",)),
-    ("業績予想の修正及び配当予想の修正（増配）に関するお知らせ", ("forecast_revision", "dividend_revision")),
-    ("2024年６月期の運用状況及び１口当たり分配金の予想の修正に関するお知らせ", ("dividend_revision",)),
-    ("EarnForecastRevision", ("forecast_revision",)),
-    ("DividendForecastRevision", ("dividend_revision",)),
-    ("2021年12月期（第121期）の配当予想に関するお知らせ", ()),
-    ("業績予想と実績値との差異に関するお知らせ", ()),
-    ("投資有価証券売却益(特別利益)の計上に関するお知らせ", ("extraordinary",)),
-    ("減損損失の計上に関するお知らせ", ("extraordinary",)),
-    ("連結子会社(特定子会社)の異動(株式譲渡)及び特別損失の計上に関するお知らせ", ("m_and_a", "extraordinary")),
-    ("(開示事項の経過)固定資産の譲渡及び特別利益並びに特別損失の計上に関するお知らせ", ("extraordinary", "asset_sale")),
-    ("固定資産の譲渡に関するお知らせ", ("asset_sale",)),
-    ("自己株式の取得状況に関するお知らせ", ()),
-    ("自己株式取得及び自己株式の公開買付けに関するお知らせ", ()),
-    ("株式報酬制度における株式取得に係る事項の決定に関するお知らせ", ()),
-    ("第42期定時株主総会決議結果及び当社株式の大量取得行為に関する対応策（買収への対応方針）に基づく対抗措置発動の追認に関するお知らせ", ()),
-    ("固定資産の取得に関するお知らせ", ()),
-    ("2027年3月期第2四半期(中間期)決算短信〔日本基準〕(連結)", ()),
-    ("大型受注に関するお知らせ", ("order",)),
-    ("大型受注に関するお知らせ（開示事項の経過）", ("order",)),
-    ("大手半導体関連メーカーより大口受注のお知らせ", ("order",)),
-    ("DI露光装置「LAMBDI」海外パッケージメーカーより量産機を受注", ("order",)),
-    ("(変更)「系統蓄電所向けの蓄電池の受注契約締結に関するお知らせ」の一部変更に関するお知らせ", ("order",)),
-    ("2026年11月度 受注速報", ()),
-    ("2027年3月期 11月度 GPUサーバ販売 月次受注速報", ()),
-    ("2027年春夏商品のホールセール受注状況に関するお知らせ", ()),
-    ("受注損失引当金の計上に関するお知らせ", ()),
-]
-
-
 FORECAST_HTML = Path(__file__).resolve().parents[1] / "golden" / "tdnet_pdf" / "html" / "20211215452790.html.gz"
 REVISION_HTML = ("<p>通期業績予想の修正に関するお知らせ</p><table><tr><td>売上高</td><td>4,000</td></tr></table>"
                  "<p>修正の理由</p><p>先行投資を継続しつつ、コストを抑えた。</p>")
 
 
-@pytest.mark.parametrize(("title", "want"), TITLES)
-def test_kinds_reads_the_title(title: str, want: tuple[str, ...]) -> None:
-    assert timely.kinds(title) == want
-
-
 @pytest.fixture(autouse=True)
 def _empty_tables():
     with SessionLocal() as db:
-        for model in (XbrlDocument, XbrlFiling, TdnetDisclosure, Statement, TdnetPdfDocument):
+        for model in (XbrlDocument, XbrlFiling, TdnetDisclosure, Statement, TdnetPdfDocument, BriefingDocument):
             db.execute(delete(model))
         db.commit()
 
@@ -150,7 +107,7 @@ def test_notices_are_the_table_rows_whose_title_or_jquants_kind_names_a_kind() -
         got = timely.notices(db)
         assert [(n.no, n.found, n.published_at, n.pdf_name) for n in got] == [
             ("20211215452790", ("dividend_revision",), datetime(2021, 12, 15, 15, 0, tzinfo=JST), None),
-            ("20211215400004", ("extraordinary", "forecast_revision"), datetime(2021, 12, 15, 16, 0, tzinfo=JST), None),
+            ("20211215400004", ("forecast_revision", "extraordinary"), datetime(2021, 12, 15, 16, 0, tzinfo=JST), None),
             ("20260213558113", ("borrowing",), datetime(2026, 2, 13, 19, 0, tzinfo=JST), "140120260213558113"),
             ("20260214500002", ("borrowing",), datetime(2026, 2, 14, 15, 0, tzinfo=JST), None),
         ]
@@ -281,6 +238,47 @@ def test_the_job_fetches_from_tdnet_only_recent_disclosures_with_a_pdf_name(tmp_
     assert "timely done listed=3 added=1 done=0 failed=0 missing=2" in capsys.readouterr().out
     assert timely_job.main(["7", "--corpus", str(db_path), "--dest", str(dest), "--dry-run"]) == 0
     assert "timely dry-run listed=3 done=1 none=1 tdnet=1" in capsys.readouterr().out
+
+
+def test_a_deck_in_the_briefing_index_is_not_read_twice() -> None:
+    _listed("20261111000001", "2026-11-11 15:00", "2027年3月期 決算補足資料")
+    _listed("20261111000002", "2026-11-11 15:00", "2027年3月期 決算説明会 質疑応答")
+    _listed("20261111000003", "2026-11-11 15:00", "業績予想の修正に関する補足資料")
+    with SessionLocal() as db:
+        for no in ("20261111000001", "20261111000003"):
+            db.add(BriefingDocument(source="tdnet", document_id=f"1401{no}", code="98280", pubdate="2026-11-11 15:00:00",
+                                    title="資料", rel_path=f"{no}.pdf", status="saved", saved_at=datetime(2026, 11, 11)))
+        db.commit()
+        assert [(n.no, n.found) for n in timely.notices(db)] == [
+            ("20261111000002", ("briefing",)), ("20261111000003", ("forecast_revision", "briefing"))]
+
+
+def test_the_job_reads_the_newest_first_up_to_the_limit_and_leaves_the_rest_for_the_next_run(
+    tmp_path, dest, monkeypatch, capsys,
+) -> None:
+    held = {f"2026010{day}000001": f"2026-01-0{day} 15:00" for day in range(1, 6)}
+    for no, at in held.items():
+        _listed(no, at, "剰余金の配当に関するお知らせ")
+        timely.save(dest / "9828" / f"{no}.pdf", make_pdf("kept", no))
+    for day in range(1, 4):
+        _listed(f"2023010{day}000002", f"2023-01-0{day} 15:00", "剰余金の配当に関するお知らせ")
+    monkeypatch.setattr(timely_job, "http_get", _offline)
+    args = ["1", "--corpus", str(tmp_path / "corpus.db"), "--dest", str(dest), "--limit", "2"]
+
+    def run() -> str:
+        assert timely_job.main(args) == 0
+        return capsys.readouterr().out
+
+    opened: list[str] = []
+    monkeypatch.setattr(timely, "HELD", tuple(
+        lambda db, notice, d, read=read: (opened.append(notice.no), read(db, notice, d))[1] for read in timely.HELD))
+    assert "timely done listed=8 added=2 done=0 failed=0 missing=3 waiting=3 " in run()
+    assert set(opened) == {"20260105000001", "20260104000001"}
+    assert "added=2 done=2 failed=0 missing=3 waiting=1 " in run()
+    assert "added=1 done=4 failed=0 missing=3 waiting=0 " in run()
+    opened.clear()
+    assert "added=0 done=5 failed=0 missing=3 waiting=0 " in run()
+    assert opened == []
 
 
 def _api(responses: list[httpx.Response], calls: list[str]) -> timely_irbank.Api:

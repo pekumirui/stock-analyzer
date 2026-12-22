@@ -38,6 +38,7 @@ import market_tools
 import model_tools
 import oauth
 import xbrl_compare
+from app.disclosure_kinds import CORPUS_KINDS, TIMELY_LABELS
 from app.filing_category import CATEGORIES
 from app.fin_model.authors import AUTHOR_AI_CHOICES, MAX_VERSION_LENGTH, VERSION_PATTERN
 from app.paper_trade import accounts as paper_accounts
@@ -3387,6 +3388,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。"
             "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
             "既定は直近 1 年で、それより前に残っている件数も返す。古い書類は since に日付を渡すと出る。"
+            "その他（自己株式の取得状況・人事・株主総会・製品の発表など）は件数だけ返し、categories に other を渡すと出る。"
             "as_of を渡すとその時刻までに出た書類だけで、1 年もその時刻から数える。"
         ),
         {
@@ -3398,8 +3400,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "type": "array",
                     "items": {"type": "string", "enum": list(CATEGORIES)},
                     "description": (
-                        "種類で絞る。省くと全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、"
-                        "monthly（月次）、edinet（有報など）、timely（受注・M&A・借入・特別損益・資産譲渡）、transcript（説明会の書き起こし）、other（その他）"
+                        "種類で絞る。省くと other を除く全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、"
+                        f"monthly（月次）、edinet（有報など）、timely（{'、'.join(TIMELY_LABELS)}）、transcript（説明会の書き起こし）、other（その他）"
                     ),
                 },
                 "as_of": AS_OF_ARG,
@@ -3475,9 +3477,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "edinet は TextBlock の名前（BusinessRisksTextBlock、"
             "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、"
             "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。"
-            "timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正）で、"
-            "章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale・order・forecast_revision・dividend_revision を + でつなぐ）が入る。"
-            "買収した会社の業績や借入の額は timely に載る。"
+            f"timely は適時開示（修正、{'、'.join(TIMELY_LABELS)}と、briefing_search に無い決算補足資料・質疑応答などの説明資料）で、"
+            f"章は body（題名と PDF の本文）だけ。doc_type に題名が当たった種類（{'・'.join(CORPUS_KINDS)} を + でつなぐ）が入る。"
+            "買収した会社の業績・借入や増資の額・事故の影響額は timely に載る。"
             "logmi はログミーファイナンスの説明会の書き起こし（doc_id は logmi-<記事番号>、doc_type は earnings_call か ir_seminar、"
             "available_at は記事の公開日時で開催日ではない）。章は説明のスライドごとの pres-NN <見出し> と、"
             "質疑応答の問いごとの qa-NN <問い>。経営陣の口頭の補足と質疑の答えが読める。"

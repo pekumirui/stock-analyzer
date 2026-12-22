@@ -60,6 +60,7 @@ flowchart LR
   n5 -.- n28
   n5 -.- n32
   n5 -.- n33
+  n6 -.- n16
   n6 -.- n26
   n6 -.- n27
   n6 -.- n28
@@ -94,7 +95,7 @@ flowchart LR
 | `jobs/corpus/logmi.py` | `transcript_tags`, `transcripts` | `stocks` |
 | `jobs/corpus/tanshin.py` |  | `xbrl_documents`, `xbrl_filings` |
 | `jobs/corpus/tanshin_pdf.py` |  | `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
-| `jobs/corpus/timely.py` |  | `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
+| `jobs/corpus/timely.py` |  | `briefing_documents`, `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/corpus/timely_pdf.py` |  | `briefing_documents`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/fred.py` | `fred_observations`, `fred_series` |  |
 | `jobs/fx_rates.py` | `fx_rates` |  |

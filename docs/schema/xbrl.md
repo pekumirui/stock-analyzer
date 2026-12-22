@@ -168,7 +168,7 @@ erDiagram
 
 ### tdnet_disclosures
 
-TDnet の開示 1 件に 1 行。種類は持たず、表題から app/corpus/timely.py の kinds で決める
+TDnet の開示 1 件に 1 行。種類は持たず、表題から app/disclosure_kinds.py で決める
 
 読み書きするバッチ・API: [データの流れ](../dataflow/xbrl.md#tdnet_disclosures)
 

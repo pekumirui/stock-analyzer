@@ -6273,7 +6273,7 @@
   {
    "name": "tdnet_disclosures",
    "type": "table",
-   "comment": "TDnet の開示 1 件に 1 行。種類は持たず、表題から app/corpus/timely.py の kinds で決める\n機能: XBRL・決算書類",
+   "comment": "TDnet の開示 1 件に 1 行。種類は持たず、表題から app/disclosure_kinds.py で決める\n機能: XBRL・決算書類",
    "columns": [
     {
      "name": "disclosure_no",

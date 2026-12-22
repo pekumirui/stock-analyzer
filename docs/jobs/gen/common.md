@@ -42,10 +42,13 @@ flowchart LR
   n10 -->|"xbrl_filings"| n1
   n10 -->|"xbrl_filings"| n2
   n10 -->|"xbrl_filings"| n3
+  n11 -->|"briefing_documents"| n2
   n11 -->|"briefing_documents"| n3
+  n12 -->|"briefing_documents"| n2
   n12 -->|"briefing_documents"| n3
   n13 -->|"statements"| n2
   n13 -->|"daily_prices<br>statements<br>ほか 1"| n15
+  n14 -->|"briefing_documents"| n2
   n14 -->|"briefing_documents"| n3
   n16 -->|"tdnet_disclosures"| n2
   n16 -->|"tdnet_disclosures"| n3
@@ -157,13 +160,14 @@ flowchart LR
 - 続けて走る順: xbrl/tdnet_list → **corpus/timely** → corpus/tanshin → corpus/edinet → market/briefing_index → corpus/timely_pdf
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → **corpus/timely** → corpus/tanshin
 - 書き込み: （観測なし）
-- 読み取りだけ: `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
+- 読み取りだけ: `briefing_documents`, `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
 | `days`（位置） | int |  | TDnet から PDF を取るのは今日（JST）から遡るこの日数の開示だけ（今日を含む）。TDnet は約 30 日しか残さない |
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
 | `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
+| `--limit` | int | `MAX_PER_RUN` | 1 回に入れる件数の上限。残りは次の回が入れる。corpus.db の排他ロックを長く持たないため |
 | `--dry-run` | フラグ |  | 入れていない開示と本文の在りかを数えるだけ。corpus.db に書かず、PDF も取らない |
 
 ## corpus/timely_pdf

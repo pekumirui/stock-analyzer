@@ -85,7 +85,7 @@
 
 TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP 名の後ろ 14 桁。`statements.disclosure_no` と同じ）。短信・月次・説明資料・ETF も含め、表題で絞らずに全部入れる（KAB-840）。
 
-- 種類の列は持たない。種類は表題から `app/corpus/timely.py` の `kinds` で決める。corpus.db の適時開示はこの表の行から作る（[`corpus.md`](corpus.md) の「適時開示」）。
+- 種類の列は持たない。種類は表題から `app/disclosure_kinds.py` で決める。corpus.db の適時開示はこの表の行から作る（[`corpus.md`](corpus.md) の「適時開示」）。
 - IRBANK の API の一覧は `tools/corpus/timely_irbank.py` が `origin=irbank` で入れる（PDF 名は持たない）。
 - `pdf_name`・`xbrl_name` は拡張子を除く 18 字。ZIP 名の後ろ 14 桁が PDF 名と違う行は ZIP 名を入れない。
 - `origin` は行を知った元で、強い順に `tdnet_list` → `irbank` → `xbrl` → `corpus_timely` → `tdnet_pdf` → `statements`。同じ開示番号では強い元の値を残し、弱い元は空の列（表題・PDF 名・ZIP 名）だけ埋める。同じ元どうしは新しい行が勝つので、一覧で表題が変わった開示は書き換わる（`app/xbrl/disclosures.py` の `merge`）。何度流しても同じ表になる（`tests/xbrl/test_tdnet_disclosures.py`）。

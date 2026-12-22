@@ -3,21 +3,21 @@ from __future__ import annotations
 import gzip
 import os
 import time
-import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import batched
 from pathlib import Path
 
 from sqlalchemy import exists, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app import corpus
+from app import corpus, disclosure_kinds
 from app.corpus import JST, Document, Source
 from app.corpus.plain import prose
 from app.corpus.tanshin_pdf import SPACE_GAP
-from app.models import Statement, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from app.models import BriefingDocument, Statement, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from app.xbrl.documents import load_html
 from app.xbrl.pdf import garbled_page_indexes, read_pages
 
@@ -28,21 +28,8 @@ SUMMARY = "summary"
 SECTION = "body"
 DISCLOSURE_NO = 14
 
-KINDS: dict[str, tuple[str, ...]] = {
-    "m_and_a": (
-        "子会社化", "子会社の異動", "株式取得", "株式の取得", "事業の譲受", "事業譲受",
-        "株式譲渡", "株式の譲渡", "事業譲渡", "事業の譲渡", "買収",
-    ),
-    "borrowing": ("借入",),
-    "extraordinary": ("特別損失", "特別利益", "減損損失"),
-    "asset_sale": ("固定資産の譲渡",),
-    "order": ("受注",),
-}
-REVISIONS: dict[str, tuple[str, ...]] = {
-    "forecast_revision": ("業績予想", "EarnForecastRevision"),
-    "dividend_revision": ("配当予想", "分配金", "DividendForecastRevision"),
-}
-REVISED = ("修正", "Revision")
+IN_CHUNK = 500
+
 STATEMENT_KINDS = {
     "EarnForecastRevision": "forecast_revision",
     "REITEarnForecastRevision": "forecast_revision",
@@ -50,11 +37,6 @@ STATEMENT_KINDS = {
     "REITDividendForecastRevision": "dividend_revision",
     "forecast_revision": "forecast_revision",
     "dividend_revision": "dividend_revision",
-}
-OWN_SHARES = "自己株式"
-NOT_KINDS: dict[str, tuple[str, ...]] = {
-    "m_and_a": ("株式報酬", "買収への対応", "買収防衛"),
-    "order": ("受注速報", "受注状況", "受注損失"),
 }
 
 
@@ -73,13 +55,7 @@ class Notice:
 
 
 def kinds(title: str) -> tuple[str, ...]:
-    text = unicodedata.normalize("NFKC", title).replace(OWN_SHARES, "")
-    found = tuple(
-        kind for kind, words in KINDS.items()
-        if any(w in text for w in words) and not any(w in text for w in NOT_KINDS.get(kind, ()))
-    )
-    revised = any(w in text for w in REVISED)
-    return found + tuple(kind for kind, words in REVISIONS.items() if revised and any(w in text for w in words))
+    return tuple(k for k in disclosure_kinds.matched(title) if k in disclosure_kinds.CORPUS_KINDS)
 
 
 def _found(title: str | None, *doc_types: str | None) -> tuple[str, ...]:
@@ -87,6 +63,12 @@ def _found(title: str | None, *doc_types: str | None) -> tuple[str, ...]:
     for kind in (STATEMENT_KINDS.get(t or "") for t in doc_types):
         found += (kind,) if kind and kind not in found else ()
     return found
+
+
+def in_briefing_index(db: Session, code: str | None = None) -> set[str]:
+    B = BriefingDocument
+    q = select(B.document_id).where(B.source.in_(("tdnet", "irbank")))
+    return {doc_id[-DISCLOSURE_NO:] for doc_id in db.scalars(q if code is None else q.where(B.code == code))}
 
 
 def notices(db: Session, *, code: str | None = None, since: date | None = None) -> list[Notice]:
@@ -105,8 +87,10 @@ def notices(db: Session, *, code: str | None = None, since: date | None = None) 
     for no, code_, title, at, pdf_name, jq_type, doc_type in db.execute(q):
         rows[no] = (code_, title or "", at.replace(tzinfo=JST), pdf_name)
         types.setdefault(no, set()).update((jq_type, doc_type))
+    briefings = in_briefing_index(db, code)
     return [Notice(no, code_, title, at, found, pdf_name) for no, (code_, title, at, pdf_name) in rows.items()
-            if (found := _found(title, *sorted(t for t in types[no] if t)))]
+            if (found := _found(title, *sorted(t for t in types[no] if t)))
+            and not (found == ("briefing",) and no in briefings)]
 
 
 def pdf_text(data: bytes) -> str:
@@ -129,17 +113,15 @@ def html_text(raw_html: str) -> str:
                        for p in pages if p.index not in garbled).strip()
 
 
-def _zip_filing(no: str):
+def _summary_zips(column):
     F, D = XbrlFiling, XbrlDocument
-    return (select(F.id).where(F.source == "tdnet", F.disclosure_no == no,
-                               exists().where(D.filing_id == F.id, D.part == SUMMARY),
-                               ~exists().where(D.filing_id == F.id, D.part != SUMMARY))
-            .order_by(F.id.desc()).limit(1))
+    return select(column).where(F.source == "tdnet", exists().where(D.filing_id == F.id, D.part == SUMMARY),
+                                ~exists().where(D.filing_id == F.id, D.part != SUMMARY))
 
 
-def _html(no: str, column=TdnetPdfDocument.html_gz):
+def _htmls(column):
     P = TdnetPdfDocument
-    return select(column).where(P.disclosure_no == no, P.status == "ok", P.html_gz.is_not(None))
+    return select(column).where(P.status == "ok", P.html_gz.is_not(None))
 
 
 def pdf_path(dest: Path, notice: Notice) -> Path:
@@ -168,7 +150,8 @@ def _document(notice: Notice, body: str, extractor: str) -> Document:
 
 
 def _zip_document(db: Session, notice: Notice, dest: Path) -> Document | None:
-    filing = db.scalar(_zip_filing(notice.no))
+    F = XbrlFiling
+    filing = db.scalar(_summary_zips(F.id).where(F.disclosure_no == notice.no).order_by(F.id.desc()).limit(1))
     if filing is None:
         return None
     docs = db.scalars(select(XbrlDocument).where(XbrlDocument.filing_id == filing, XbrlDocument.part == SUMMARY)
@@ -177,7 +160,8 @@ def _zip_document(db: Session, notice: Notice, dest: Path) -> Document | None:
 
 
 def _html_document(db: Session, notice: Notice, dest: Path) -> Document | None:
-    blob = db.scalar(_html(notice.no))
+    P = TdnetPdfDocument
+    blob = db.scalar(_htmls(P.html_gz).where(P.disclosure_no == notice.no))
     return None if blob is None else _document(notice, html_text(gzip.decompress(blob).decode("utf-8", "replace")),
                                                HTML_EXTRACTOR)
 
@@ -190,12 +174,14 @@ def _pdf_document(db: Session, notice: Notice, dest: Path) -> Document | None:
 HELD = (_zip_document, _html_document, _pdf_document)
 
 
-def held(db: Session, notice: Notice, dest: Path) -> str | None:
-    if db.scalar(_zip_filing(notice.no)) is not None:
-        return "zip"
-    if db.scalar(_html(notice.no, TdnetPdfDocument.disclosure_no)) is not None:
-        return "html"
-    return "pdf" if pdf_path(dest, notice).is_file() else None
+def held(db: Session, notices: Iterable[Notice], dest: Path) -> dict[str, str]:
+    F, P = XbrlFiling.disclosure_no, TdnetPdfDocument.disclosure_no
+    nos = [n.no for n in notices]
+    found = {path.stem: "pdf" for path in dest.glob("*/*.pdf")}
+    for chunk in batched(nos, IN_CHUNK):
+        found |= dict.fromkeys(db.scalars(_htmls(P).where(P.in_(chunk))), "html")
+        found |= dict.fromkeys(db.scalars(_summary_zips(F).where(F.in_(chunk))), "zip")
+    return {no: found[no] for no in nos if no in found}
 
 
 def ingested(engine: Engine) -> set[str]:

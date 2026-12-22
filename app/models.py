@@ -723,7 +723,7 @@ class TdnetDisclosure(Base):
     )
     __table_args__ = (
         Index("idx_tdnet_disclosures_code_at", "code", "disclosed_at"),
-        {"comment": "TDnet の開示 1 件に 1 行。種類は持たず、表題から app/corpus/timely.py の kinds で決める"},
+        {"comment": "TDnet の開示 1 件に 1 行。種類は持たず、表題から app/disclosure_kinds.py で決める"},
     )
 
 

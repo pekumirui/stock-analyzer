@@ -118,7 +118,7 @@ def test_timely_edinet_and_monthly_rows_appear_with_their_category(c) -> None:
     _seed()
     rows = _rows(c)
     order = rows[f"t{ORDER_NO}"]
-    assert (order["category"], order["label"]) == ("timely", "受注")
+    assert (order["category"], order["label"]) == ("timely", "受注・契約")
     assert order["documents"] == []
     assert order["link"] == f"https://www.release.tdnet.info/inbs/1401{ORDER_NO}.pdf"
     old = rows[f"t{OLD_ORDER_NO}"]
