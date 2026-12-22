@@ -153,6 +153,26 @@ def test_search_and_holder_page(c) -> None:
     assert [h["date"] for h in oak["history"]] == ["2026-03-02", "2026-10-22"]
 
 
+def test_cost_is_blank_for_a_report_dated_on_the_ex_date(c) -> None:
+    db = SessionLocal()
+    try:
+        db.add(Stock(code="22240", name="権利落ち工業"))
+        db.add_all([
+            DailyPrice(code="22240", date=D("2026-07-29"), close=1000.0, adj_close=500.0, adj_factor=1.0),
+            DailyPrice(code="22240", date=D("2026-07-30"), close=500.0, adj_close=500.0, adj_factor=0.5),
+        ])
+        db.add(_rep("S100EXDT", filer_edinet_code="E22240", filer_name="権利落ち保有", code="22240",
+                    issuer_name="権利落ち工業", obligation_date=D("2026-07-30"), file_date=D("2026-08-05"),
+                    holding_ratio=0.08, shares_held=1_000))
+        db.add(_h("S100EXDT", edinet_code="E22240", name="権利落ち保有", shares_held=1_000,
+                  holding_ratio=0.08, total_funds=300_000))
+        db.commit()
+    finally:
+        db.close()
+    row = c.get("/api/holders/E22240?today=2026-10-29").json()["holdings"][0]
+    assert (row["market_value"], row["avg_cost"], row["unrealized"]) == (500_000.0, None, None)
+
+
 def test_activity_by_file_date_and_search(c) -> None:
     _seed()
     day = c.get("/api/holders/activity?file_date=2026-10-28").json()
