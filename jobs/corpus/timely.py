@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("days", type=int, help="TDnet から PDF を取るのは今日（JST）から遡るこの日数の開示だけ（今日を含む）。TDnet は約 30 日しか残さない")
     ap.add_argument("--corpus", type=Path, default=None, help="既定は data/corpus/corpus.db")
     ap.add_argument("--dest", type=Path, default=None, help="PDF の置き場。既定は data/timely")
-    ap.add_argument("--limit", type=int, default=MAX_PER_RUN, help="1 回に入れる件数の上限。残りは次の回が入れる。corpus.db の排他ロックを長く持たないため。既定 %(default)s")
+    ap.add_argument("--limit", type=int, default=MAX_PER_RUN, help="1 回に入れる件数の上限。残りは次の回が入れる。corpus.db の排他ロックを長く持たないため")
     ap.add_argument("--dry-run", action="store_true", help="入れていない開示と本文の在りかを数えるだけ。corpus.db に書かず、PDF も取らない")
     args = ap.parse_args(argv)
     if args.days < 1 or args.limit < 1:

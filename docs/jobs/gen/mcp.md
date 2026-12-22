@@ -369,13 +369,13 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_earnings_docs`
 
-1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書、ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。既定は直近 1 年で、それより前に残っている件数も返す。古い書類は since に日付を渡すと出る。as_of を渡すとその時刻までに出た書類だけで、1 年もその時刻から数える。
+1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書、ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。既定は直近 1 年で、それより前に残っている件数も返す。古い書類は since に日付を渡すと出る。その他（自己株式の取得状況・人事・株主総会・製品の発表など）は件数だけ返し、categories に other を渡すと出る。as_of を渡すとその時刻までに出た書類だけで、1 年もその時刻から数える。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
 | `since` |  | string | YYYY-MM-DD。開示日の下限。既定は 1 年前 |
-| `categories` |  | array[CATEGORIES] | 種類で絞る。省くと全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、monthly（月次）、edinet（有報など）、timely（受注・M&A・借入・特別損益・資産譲渡）、transcript（説明会の書き起こし）、other（その他） |
+| `categories` |  | array[CATEGORIES] | 種類で絞る。省くと other を除く全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、monthly（月次）、edinet（有報など）、timely（{'、'.join(TIMELY_LABELS)}）、transcript（説明会の書き起こし）、other（その他） |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## stock_overview
@@ -420,7 +420,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_corpus_search`
 
-開示の文章（短信の添付資料・有報の章・適時開示・説明会の書き起こし）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。timely は適時開示（子会社の異動・株式の取得や譲渡・事業の譲受や譲渡・資金の借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正）で、章は body（題名と PDF の本文）だけ。doc_type に種類（m_and_a・borrowing・extraordinary・asset_sale・order・forecast_revision・dividend_revision を + でつなぐ）が入る。買収した会社の業績や借入の額は timely に載る。logmi はログミーファイナンスの説明会の書き起こし（doc_id は logmi-<記事番号>、doc_type は earnings_call か ir_seminar、available_at は記事の公開日時で開催日ではない）。章は説明のスライドごとの pres-NN <見出し> と、質疑応答の問いごとの qa-NN <問い>。経営陣の口頭の補足と質疑の答えが読める。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
+開示の文章（短信の添付資料・有報の章・適時開示・説明会の書き起こし）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。edinet は TextBlock の名前（BusinessRisksTextBlock、ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。timely は適時開示（修正、{'、'.join(TIMELY_LABELS)}と、briefing_search に無い決算補足資料・質疑応答などの説明資料）で、章は body（題名と PDF の本文）だけ。doc_type に題名が当たった種類（{'・'.join(CORPUS_KINDS)} を + でつなぐ）が入る。買収した会社の業績・借入や増資の額・事故の影響額は timely に載る。logmi はログミーファイナンスの説明会の書き起こし（doc_id は logmi-<記事番号>、doc_type は earnings_call か ir_seminar、available_at は記事の公開日時で開催日ではない）。章は説明のスライドごとの pres-NN <見出し> と、質疑応答の問いごとの qa-NN <問い>。経営陣の口頭の補足と質疑の答えが読める。as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

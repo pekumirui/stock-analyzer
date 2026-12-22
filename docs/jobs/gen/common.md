@@ -164,6 +164,7 @@ flowchart LR
 | `days`（位置） | int |  | TDnet から PDF を取るのは今日（JST）から遡るこの日数の開示だけ（今日を含む）。TDnet は約 30 日しか残さない |
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
 | `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
+| `--limit` | int | `MAX_PER_RUN` | 1 回に入れる件数の上限。残りは次の回が入れる。corpus.db の排他ロックを長く持たないため |
 | `--dry-run` | フラグ |  | 入れていない開示と本文の在りかを数えるだけ。corpus.db に書かず、PDF も取らない |
 
 ## corpus/timely_pdf

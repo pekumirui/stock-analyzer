@@ -341,13 +341,13 @@ def test_the_added_kinds_are_read_from_the_minute_they_were_disclosed(world: Pat
         db.commit()
         timely.ingest(corpus.open_engine(world / "corpus" / "corpus.db"), db, timely.notices(db, code=SEG),
                       lambda n: make_pdf("body of", n.no), world / "timely", log=lambda s: None)
-    for no in NEW_KINDS:
+    for no, title in NEW_KINDS.items():
         calls = (("corpus_search", {"query": no, "code": SEG}), ("corpus_read", {"doc_id": no}),
                  ("earnings_docs", {"code": SEG, "since": "2026-08-01"}))
         for name, args in calls:
-            assert f"{no}" in _locked(at).call(name, args)[0]
+            assert no in _locked(at).call(name, args)[0]
             hidden = _locked(at - MINUTE).call(name, {**args, "as_of": "2100-01-01"})[0]
-            assert NEW_KINDS[no] not in hidden and f"body of {no}" not in hidden and f"\t{no}\t" not in hidden
+            assert title not in hidden and f"body of {no}" not in hidden and f"\t{no}\t" not in hidden
     listed = [_locked(t).call("earnings_docs", {"code": SEG, "since": "2026-08-01"})[0] for t in (at - MINUTE, at)]
     assert "その他（" not in listed[0] and "は 1 件で、下の表に出していない" in listed[1]
     assert "人事異動" not in listed[1]

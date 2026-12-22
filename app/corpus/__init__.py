@@ -44,7 +44,7 @@ class SectionRow(Base):
     source = Column(_one_of(*(s.value for s in Source), length=8), nullable=False)
     doc_id = Column(String(64), nullable=False, comment="tdnet は xbrl_filings.doc_id（ZIP は TDnet の書類 ID、PDF は 14 桁の開示番号）、edinet は docID、timely は 14 桁の開示番号、logmi は logmi-<記事番号>")
     code = Column(String(5), nullable=False)
-    doc_type = Column(String(32), nullable=False, comment="xbrl_filings.doc_type と同じ語")
+    doc_type = Column(String(32), nullable=False, comment="xbrl_filings.doc_type と同じ語。timely は app/disclosure_kinds.py の種類を + でつないだもの")
     section = Column(String(128), nullable=False, comment="tdnet は app/corpus/tanshin_sections.py の SECTIONS のキー、edinet は TextBlock の local_name、logmi は pres-NN <見出し> と qa-NN <問い>")
     available_at = Column(JstDateTime, nullable=False, comment="開示の時刻。抽出した時刻ではない")
     text = Column(Text, nullable=False)

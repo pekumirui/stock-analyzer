@@ -3401,7 +3401,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "items": {"type": "string", "enum": list(CATEGORIES)},
                     "description": (
                         "種類で絞る。省くと other を除く全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、"
-                        "monthly（月次）、edinet（有報など）、timely（" + "、".join(TIMELY_LABELS) + "）、transcript（説明会の書き起こし）、other（その他）"
+                        f"monthly（月次）、edinet（有報など）、timely（{'、'.join(TIMELY_LABELS)}）、transcript（説明会の書き起こし）、other（その他）"
                     ),
                 },
                 "as_of": AS_OF_ARG,

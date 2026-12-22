@@ -251,7 +251,7 @@ def test_news_lists_saved_deck_and_keeps_filings(c) -> None:
     assert by_key[revision["key"]]["open"] == ""
     assert by_key[pdf["key"]]["open"] == "news"
     assert by_key[pdf["key"]]["title"] == "2026年3月期決算短信（PDF から変換）"
-    assert (by_key[order["key"]]["kind"], by_key[order["key"]]["open"]) == ("受注", "link")
+    assert (by_key[order["key"]]["kind"], by_key[order["key"]]["open"]) == ("受注・契約", "link")
     assert by_key[f"t{OTHER_NO}"]["cat"] == "other"
     assert "未保存の説明資料" not in out["html"]
 
