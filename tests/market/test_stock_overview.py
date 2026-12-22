@@ -331,3 +331,11 @@ def test_roe_survives_a_correction_that_leaves_it_blank(c) -> None:
         _of(fy, _st("8702", "2026-11-13", "FYFinancialStatements_Consolidated_JP", ROE="")),
     ])
     assert c.get("/api/stock/9987/overview").json()["metrics"]["roe"] == 0.04
+
+
+def test_roe_ignores_the_fourth_quarter_of_a_fifteen_month_year(c) -> None:
+    _add_reports("99860", [
+        _of(date(2025, 9, 30), _st("8601", "2025-11-12", "FYFinancialStatements_Consolidated_JP", ROE="0.278")),
+        _of(date(2026, 12, 31), _st("8602", "2026-11-12", "4QFinancialStatements_Consolidated_JP", ROE="")),
+    ])
+    assert c.get("/api/stock/9986/overview").json()["metrics"]["roe"] == 0.278

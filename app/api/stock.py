@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import gzip
-import json
 from datetime import date, datetime
 from typing import Literal
 
@@ -14,8 +13,8 @@ from ..db import get_session
 from ..holders import stock_holders as holders_payload
 from ..market.analytics import company_irregular_years
 from ..market.chart_fund import adjust_per_share, fund_steps
-from ..market.forecasts import Withdrawn, forecast_points, latest_forecast
-from ..market.reported import latest_book_value
+from ..market.forecasts import Withdrawn, forecast_points, latest_forecast, num
+from ..market.reported import latest_book_value, latest_reported, newest_full_year
 from ..market.withdrawals import withdrawn_items
 from ..models import (
     DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
@@ -377,54 +376,13 @@ def _doc_headers(sha: str) -> dict[str, str]:
     }
 
 
-def _num(raw: dict, key: str) -> float | None:
-    v = raw.get(key)
-    if v in (None, ""):
-        return None
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
-
-
-def _statements_newest_first(db: Session, code5: str) -> list[tuple[Statement, dict]]:
-    rows = (
+def _statements_newest_first(db: Session, code5: str) -> list[Statement]:
+    return (
         db.query(Statement)
         .filter(Statement.code == code5)
         .order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY)
         .all()
     )
-    out = []
-    for s in rows:
-        try:
-            raw = json.loads(s.raw_json) if s.raw_json else {}
-        except ValueError:
-            raw = {}
-        out.append((s, raw))
-    return out
-
-
-def _is_actual(s: Statement) -> bool:
-    return "FinancialStatements" in (s.type_of_document or "")
-
-
-def _is_fy_actual(s: Statement) -> bool:
-    return _is_actual(s) and (s.type_of_document or "").startswith("FY")
-
-
-def _latest_with_date(stmts: list[tuple[Statement, dict]], key: str,
-                      *, fy_only: bool = False) -> tuple[float | None, date | None]:
-    for s, raw in stmts:
-        if not _is_actual(s) or (fy_only and not _is_fy_actual(s)):
-            continue
-        v = _num(raw, key)
-        if v is not None:
-            return v, s.disclosed_date
-    return None, None
-
-
-def _latest(stmts: list[tuple[Statement, dict]], key: str, *, fy_only: bool = False) -> float | None:
-    return _latest_with_date(stmts, key, fy_only=fy_only)[0]
 
 
 def _per_share_now(value: float | None, disclosed: date | None, days: list[date],
@@ -504,11 +462,10 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
     if stock is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
     quote = _quote(db, code5)
-    stmts = _statements_newest_first(db, code5)
+    rows = _statements_newest_first(db, code5)
     close = quote["close"] if quote else None
     px = db.query(DailyPrice.date, DailyPrice.adj_factor).filter(DailyPrice.code == code5).order_by(DailyPrice.date).all()
     days, factors = [r[0] for r in px], [r[1] for r in px]
-    rows = [s for s, _ in stmts]
     eps = _forward_eps(rows, days, factors)
     div = _dividend_forecast(rows, days, factors)
     book = latest_book_value(rows)
@@ -517,8 +474,8 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
         "per": _ratio(close, eps) if eps and eps > 0 else None,
         "pbr": _ratio(close, bps) if bps and bps > 0 else None,
         "dividend_yield": _ratio(div, close),
-        "roe": _latest(stmts, "ROE", fy_only=True),
-        "equity_ratio": _latest(stmts, "EqAR"),
+        "roe": newest_full_year(rows, "ROE").value,
+        "equity_ratio": latest_reported(rows, lambda raw: num(raw, "EqAR")).value,
     }
     day = date.fromisoformat(today) if today else date.today()
     return {

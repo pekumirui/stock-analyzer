@@ -36,6 +36,12 @@ def latest_reported(stmts: Iterable, read: Callable[[dict], float | None]) -> So
     return newest.found
 
 
+def newest_full_year(stmts: Iterable, key: str) -> Sourced:
+    years = [s for s in stmts if is_actual(s) and s.fiscal_year_end and s.type_of_period == "FY"]
+    newest = max((s.fiscal_year_end for s in years), default=None)
+    return latest_reported((s for s in years if s.fiscal_year_end == newest), lambda raw: num(raw, key))
+
+
 def reported_bps(raw: dict) -> float | None:
     return num(raw, "BPS")
 
