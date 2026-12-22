@@ -76,8 +76,8 @@ def test_tools_list_marks_only_monthly_model_and_report_writers_as_not_read_only
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
 
 
-def test_analyst_tools_are_29_read_tools_and_the_doc_reads_the_same_set() -> None:
-    assert len(m.ANALYST_TOOLS) == 29
+def test_analyst_tools_are_26_read_tools_and_the_doc_reads_the_same_set() -> None:
+    assert len(m.ANALYST_TOOLS) == 26
     assert m.ANALYST_TOOLS <= m.TOOLS.keys()
     assert not m.ANALYST_TOOLS & m.WRITE_TOOLS.keys()
     assert load_analyst(ROOT) == m.ANALYST_TOOLS
@@ -1904,8 +1904,8 @@ def test_monthly_tools() -> None:
             text, is_error = m.call_tool("monthly_list", {})
             if is_error:
                 raise SystemExit(f"monthly_list empty: {text}")
-            status, body = _http_status_body(text)
-            if status != 200 or body != []:
+            text_all = text
+            if text_all != "月次の表がある銘柄 0 件":
                 raise SystemExit(f"empty list shape: {text!r}")
 
             text, is_error = m.call_tool("monthly_list", {"code": "7203"})
@@ -1918,7 +1918,7 @@ def test_monthly_tools() -> None:
 
             r = _rpc(client, "tools/call", {"name": "monthly_list", "arguments": {}}, req_id=40)
             rpc_text = r.json()["result"]["content"][0]["text"]
-            if r.json()["result"]["isError"] or "HTTP 200" not in rpc_text:
+            if r.json()["result"]["isError"] or rpc_text != text_all:
                 raise SystemExit(f"rpc monthly_list: {r.text}")
 
             text, is_error = m.call_tool(
@@ -1956,15 +1956,9 @@ def test_monthly_tools() -> None:
             text, is_error = m.call_tool("monthly_get", {"code": "7203", "year": 2024})
             if is_error:
                 raise SystemExit(f"get after add: {text}")
-            status, body = _http_status_body(text)
-            if status != 200 or body["elements"][0]["element"] != "売上高前年比":
+            units = dict(line.split("\t")[:2] for line in text.splitlines()[2:])
+            if units != {"売上高前年比": "number", "店舗数": "number"}:
                 raise SystemExit(f"get roundtrip: {text}")
-            for el in body["elements"]:
-                if "unit" in el and el["unit"] not in ("number", "yoy_index", "yoy_pct"):
-                    raise SystemExit(f"GET JSON unit invalid: {el!r}")
-            by_el = {e["element"]: e for e in body["elements"]}
-            if "店舗数" in by_el and by_el["店舗数"].get("unit") not in (None, "number"):
-                raise SystemExit(f"GET unit for 店舗数: {by_el['店舗数']!r}")
 
             before_omit_unit = len(recorded)
             text, is_error = m.call_tool(
@@ -2087,8 +2081,7 @@ def test_monthly_tools() -> None:
             text, is_error = m.call_tool("monthly_get", {"code": "262A0", "year": 2024})
             if is_error:
                 raise SystemExit(f"alnum get: {text}")
-            status, body = _http_status_body(text)
-            if status != 200 or not isinstance(body, dict) or body.get("code") != "262A0":
+            if not text.startswith("262A0 2024年の月次"):
                 raise SystemExit(f"alnum get body: {text}")
             paths = [(rec["method"], rec["path"]) for rec in recorded]
             if ("POST", "/api/v1/tables/262A0/2024/elements") not in paths:

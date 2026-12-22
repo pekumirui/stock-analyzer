@@ -191,6 +191,13 @@ def test_before_first_release_the_previous_month_is_returned(seeded) -> None:
     assert row.endswith("\t2023-12-01\t308.85")
 
 
+def test_when_a_version_becomes_readable_is_explained_only_by_macro_list(seeded) -> None:
+    listed, _ = m.call_tool("macro_list", {})
+    series, _ = m.call_tool("macro_series", {"series_id": "DGS10", "from": "2024-03-01", "to": "2024-03-08"})
+    value, _ = m.call_tool("macro_value", {"series_id": "DGS10", "date": "2024-03-04"})
+    assert "見える時刻" in listed and "見える時刻" not in series + value
+
+
 def test_unknown_series_is_an_error(seeded) -> None:
     text, is_error = m.call_tool("macro_value", {"series_id": "SP500", "date": "2024-01-01"})
     assert is_error and "macro_list" in text

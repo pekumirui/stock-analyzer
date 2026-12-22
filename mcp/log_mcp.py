@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, urlencode, urlparse
@@ -37,6 +38,7 @@ import market_tools
 import model_tools
 import oauth
 import xbrl_compare
+from app.filing_category import CATEGORIES
 from app.fin_model.authors import AUTHOR_AI_CHOICES, MAX_VERSION_LENGTH, VERSION_PATTERN
 from app.paper_trade import accounts as paper_accounts
 from app.paper_trade import db as paper_db
@@ -1691,7 +1693,7 @@ def tool_corpus_search(args: dict[str, Any]) -> str:
          "available_at": h.available_at.isoformat(), "snippet": h.snippet}
         for h in hits
     ]
-    return json.dumps({"count": len(body), "hits": body}, ensure_ascii=False, indent=2)
+    return json.dumps({"count": len(body), "hits": body}, ensure_ascii=False)
 
 
 def tool_corpus_read(args: dict[str, Any]) -> str:
@@ -1755,33 +1757,37 @@ def tool_briefing_search(args: dict[str, Any]) -> str:
         limit=limit,
         engine=engine,
     )
-    payload: dict[str, Any] = {
-        "count": len(hits),
-        "hits": [
-            {
-                "document_id": h.document_id,
-                "code": h.code,
-                "pubdate": h.pubdate,
-                "title": h.title,
-                "page": h.page,
-                "heading": h.heading,
-                "snippet": h.snippet,
-                "page_kind": h.page_kind,
-                "has_large_image": h.has_large_image,
-                "no_text": h.no_text,
-            }
-            for h in hits
-        ],
-    }
+    lines = [f"該当 {len(hits)} ページ（新しい順。# の行が資料で、その下がその資料のページ）"]
+    if hits:
+        lines.append("# " + "\t".join(BRIEFING_HIT_DOC_COLUMNS))
+        lines.append("\t".join(BRIEFING_HIT_COLUMNS))
+    for _, group in groupby(hits, key=lambda h: h.document_id):
+        pages = list(group)
+        lines += ["# " + _briefing_rows(pages[:1], BRIEFING_HIT_DOC_COLUMNS), _briefing_rows(pages, BRIEFING_HIT_COLUMNS)]
     if code5 is not None:
         docs = bi.list_documents(engine, code=code5, since=since, until=until, as_of=as_of, limit=BRIEFING_TOC_MAX_LIMIT)
-        payload["indexed_documents"] = len(docs)
-        payload["no_text_documents"] = [
-            {"document_id": d.document_id, "pubdate": d.pubdate, "title": d.title, "text_status": d.text_status}
-            for d in docs
-            if d.has_no_text
-        ]
-    return json.dumps(payload, ensure_ascii=False, indent=2)
+        no_text = [d for d in docs if d.has_no_text]
+        lines += ["", f"索引済みの資料 {len(docs)} 冊のうち、文字を抽出できず検索に漏れうる資料 {len(no_text)} 冊"]
+        if no_text:
+            lines.append(_briefing_table(no_text, ("document_id", "pubdate", "title", "text_status")))
+    return "\n".join(lines)
+
+
+BRIEFING_DOC_COLUMNS = (
+    "document_id", "source", "pubdate", "title", "pages", "text_pages", "no_text_pages", "image_pages", "text_status",
+)
+BRIEFING_HIT_DOC_COLUMNS = ("document_id", "code", "pubdate", "title")
+BRIEFING_HIT_COLUMNS = ("page", "page_kind", "heading", "snippet")
+BRIEFING_PAGE_COLUMNS = ("page", "heading", "chars", "page_kind", "has_large_image", "excerpt")
+
+
+def _briefing_rows(rows: list[Any], columns: tuple[str, ...]) -> str:
+    cells = [[getattr(r, c) for c in columns] for r in rows]
+    return earnings_tools._tsv([[int(v) if isinstance(v, bool) else v for v in row] for row in cells])
+
+
+def _briefing_table(rows: list[Any], columns: tuple[str, ...]) -> str:
+    return "\t".join(columns) + "\n" + _briefing_rows(rows, columns)
 
 
 def tool_briefing_toc(args: dict[str, Any]) -> str:
@@ -1794,37 +1800,7 @@ def tool_briefing_toc(args: dict[str, Any]) -> str:
         if doc is None:
             raise ValueError(f"document_id {doc_id} は briefings.db に無い（または as_of より後）")
         toc = bi.get_toc(doc_id, as_of=as_of, engine=engine)
-        return json.dumps(
-            {
-                "document": {
-                    "document_id": doc.document_id,
-                    "source": doc.source,
-                    "code": doc.code,
-                    "pubdate": doc.pubdate,
-                    "title": doc.title,
-                    "pages": doc.pages,
-                    "text_pages": doc.text_pages,
-                    "no_text_pages": doc.no_text_pages,
-                    "image_pages": doc.image_pages,
-                    "text_status": doc.text_status,
-                    "has_no_text": doc.has_no_text,
-                },
-                "pages": [
-                    {
-                        "page": p.page,
-                        "heading": p.heading,
-                        "chars": p.chars,
-                        "page_kind": p.page_kind,
-                        "has_large_image": p.has_large_image,
-                        "no_text": p.no_text,
-                        "excerpt": p.excerpt,
-                    }
-                    for p in toc
-                ],
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
+        return f"{_briefing_table([doc], ('code', *BRIEFING_DOC_COLUMNS))}\n\n{_briefing_table(toc, BRIEFING_PAGE_COLUMNS)}"
     if not code_raw:
         raise ValueError("document_id or code is required")
     code5 = parse_code(code_raw)
@@ -1832,29 +1808,8 @@ def tool_briefing_toc(args: dict[str, Any]) -> str:
     until = parse_iso_date(args.get("until"), "until") if args.get("until") else None
     limit = fs_tools.clamp_int(args.get("limit"), BRIEFING_TOC_DEFAULT_LIMIT, 1, BRIEFING_TOC_MAX_LIMIT, "limit")
     docs = bi.list_documents(engine, code=code5, since=since, until=until, as_of=as_of, limit=limit)
-    return json.dumps(
-        {
-            "code": code5,
-            "count": len(docs),
-            "documents": [
-                {
-                    "document_id": d.document_id,
-                    "source": d.source,
-                    "pubdate": d.pubdate,
-                    "title": d.title,
-                    "pages": d.pages,
-                    "text_pages": d.text_pages,
-                    "no_text_pages": d.no_text_pages,
-                    "image_pages": d.image_pages,
-                    "text_status": d.text_status,
-                    "has_no_text": d.has_no_text,
-                }
-                for d in docs
-            ],
-        },
-        ensure_ascii=False,
-        indent=2,
-    )
+    head = f"{code5} の索引済みの説明資料 {len(docs)} 冊（新しい順）"
+    return f"{head}\n{_briefing_table(docs, BRIEFING_DOC_COLUMNS)}" if docs else head
 
 
 def _briefing_page_fields(content: Any) -> dict[str, Any]:
@@ -1862,8 +1817,6 @@ def _briefing_page_fields(content: Any) -> dict[str, Any]:
         "heading": content.heading,
         "chars": content.chars,
         "page_kind": content.page_kind,
-        "has_large_image": content.has_large_image,
-        "no_text": content.no_text,
         "text": content.text,
     }
 
@@ -2140,7 +2093,7 @@ def tool_macro_series(args: dict[str, Any]) -> str:
             f"始め {_macro_fmt(v0)}（{d0}）→ 終わり {_macro_fmt(v1)}（{d1}） 差 {v1 - v0:+.4g}{pct}"
             f" 高値 {_macro_fmt(hi[1])}（{hi[0]}） 安値 {_macro_fmt(lo[1])}（{lo[0]}）"
         ),
-        "値は各日付で見える最新の版。値なし（.）の日は含めない。" + MACRO_NOTE
+        "値は各日付で見える最新の版。値なし（.）の日は含めない。"
         + ("mom・yoy は印字の前月比・前年同月比（%）。" if ratios else ""),
         "",
         "date\tvalue\trelease" + ("\tmom\tyoy" if ratios else ""),
@@ -2181,8 +2134,6 @@ def tool_macro_value(args: dict[str, Any]) -> str:
         "first_value": first.value,
         "versions": len(found.versions),
         **({"mom": latest.mom, "yoy": latest.yoy} if s.source == "jmtba" else {}),
-        "note": "date 以前で値のある最後の観測の、見える最新の版。first_* は見える最初の版。" + MACRO_NOTE
-        + "versions は値の変わった版の数（初出を含む）。",
     }
     return json.dumps(body, ensure_ascii=False, indent=2)
 
@@ -2192,15 +2143,50 @@ def _with_as_of(url: str, args: dict[str, Any], **extra: str) -> str:
     return f"{url}?{urlencode(param)}" if param else url
 
 
+def _monthly_number(value: float | None) -> str:
+    if value is None:
+        return ""
+    return str(int(value)) if value == int(value) else repr(value)
+
+
+def _monthly_list_text(rows: list[dict[str, Any]]) -> str:
+    table = [["code", "name", "years", "market", "sector33", "industry", "all_store_yoy", "existing_store_yoy",
+              "latest_month", "published_on", "confidence"]]
+    for r in rows:
+        pub = r.get("latest_publication")
+        table.append([
+            r["code"], r["name"], ",".join(map(str, r["years"])), r["market"], r["sector33"], r["industry"],
+            _monthly_number(r["all_store_yoy"]), _monthly_number(r["existing_store_yoy"]),
+            *([f"{pub['year']}-{pub['month']:02d}", pub["date"], pub["confidence"]] if pub else [None] * 3),
+        ])
+    return f"月次の表がある銘柄 {len(rows)} 件" + (f"\n{earnings_tools._tsv(table)}" if rows else "")
+
+
+def _monthly_get_text(payload: dict[str, Any]) -> str:
+    months = [str(n) for n in range(1, 13)]
+    lines = [f"{payload['code']} {payload['year']}年の月次。列 1〜12 は月、空は値の無い月"]
+    if payload.get("assumed_months"):
+        lines.append(f"公表日が分からず、過去の公表の遅れから仮置きで見せた月: {'・'.join(map(str, payload['assumed_months']))}")
+    lines.append(earnings_tools._tsv([
+        ["element", "unit", *months],
+        *([e["element"], e["unit"], *(_monthly_number(e["values"].get(n)) for n in months)] for e in payload["elements"]),
+    ]))
+    return "\n".join(lines)
+
+
 def tool_monthly_list(args: dict[str, Any]) -> str:
     extra = {} if args.get("code") in (None, "") else {"code": parse_monthly_code(args["code"])}
-    return call_monthly_api("GET", _with_as_of(monthly_api_url(), args, **extra))
+    text = call_monthly_api("GET", _with_as_of(monthly_api_url(), args, **extra))
+    payload = _model_json(text)
+    return text if payload is None else _monthly_list_text(payload)
 
 
 def tool_monthly_get(args: dict[str, Any]) -> str:
     code = parse_monthly_code(args.get("code"))
     year = parse_monthly_year(args.get("year"))
-    return call_monthly_api("GET", _with_as_of(monthly_api_url(code, year), args))
+    text = call_monthly_api("GET", _with_as_of(monthly_api_url(code, year), args))
+    payload = _model_json(text)
+    return text if payload is None else _monthly_get_text(payload)
 
 
 def tool_monthly_add_element(args: dict[str, Any]) -> str:
@@ -2502,7 +2488,7 @@ def call_model_api(method: str, code: str | None, body: dict[str, Any] | None = 
     return call_app_api(method, model_tools.LIST_PATH if code is None else model_tools.model_path(code), body, params)
 
 
-def _model_json(text: str) -> dict[str, Any] | None:
+def _model_json(text: str) -> Any:
     head, _, body = text.partition("\n")
     return None if _http_status_is_error(head) else json.loads(body)
 
@@ -3400,11 +3386,24 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と"
             "決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。"
             "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
-            "as_of を渡すとその時刻までに出た書類だけ。"
+            "既定は直近 1 年で、それより前に残っている件数も返す。古い書類は since に日付を渡すと出る。"
+            "as_of を渡すとその時刻までに出た書類だけで、1 年もその時刻から数える。"
         ),
         {
             "type": "object",
-            "properties": {"code": {"type": "string"}, "as_of": AS_OF_ARG},
+            "properties": {
+                "code": {"type": "string"},
+                "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限。既定は 1 年前"},
+                "categories": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(CATEGORIES)},
+                    "description": (
+                        "種類で絞る。省くと全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、"
+                        "monthly（月次）、edinet（有報など）、timely（受注・M&A・借入・特別損益・資産譲渡）、transcript（説明会の書き起こし）、other（その他）"
+                    ),
+                },
+                "as_of": AS_OF_ARG,
+            },
             "required": ["code"],
         },
         tool_earnings_docs,
@@ -3412,14 +3411,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "stock_overview": (
         (
             "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
-            "today 時点の騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
+            "最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
         ),
         {
             "type": "object",
-            "properties": {
-                "code": {"type": "string"},
-                "today": {"type": "string", "description": "YYYY-MM-DD。既定 今日"},
-            },
+            "properties": {"code": {"type": "string"}},
             "required": ["code"],
         },
         tool_stock_overview,
@@ -3519,7 +3515,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "briefing_search": (
         (
-            "決算説明資料のページ単位の全文検索。新しい順に該当ページと抜粋を返す。"
+            "決算説明資料のページ単位の全文検索。新しい順に該当ページと抜粋を、資料ごとにまとめて返す。"
             "空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。"
             "code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。"
             "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。"
@@ -3542,8 +3538,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "briefing_toc": (
         (
             "決算説明資料の目次一覧または銘柄の資料一覧。"
-            "document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。"
-            "document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。"
+            "document_id を渡すとその資料のページごとの見出し・文字数・種類（page_kind。no_text は文字なし）・大きな画像の有無（1 / 0）・抜粋を TSV で返す。"
+            "document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に TSV で返す。"
             "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
         ),
         {
@@ -3663,7 +3659,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "macro_value": (
         (
             "マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。"
-            "その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値・版の数も返す。"
+            "その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値（first_*）・"
+            "値の変わった版の数（versions。初出を含む）も返す。"
             "as_of を渡すと、その時刻に見えた版だけ。"
             "月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。"
             "series_id は macro_list。読み取り専用。"
@@ -3680,7 +3677,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_macro_value,
     ),
     "monthly_list": (
-        "月次表がある銘柄一覧。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ空の配列）。",
+        "月次表がある銘柄の一覧を TSV で。表のある年、業種、全店・既存店の前年比、公表日の分かる最新の月と公表日。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ 0 件）。",
         {
             "type": "object",
             "properties": {
@@ -3691,7 +3688,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_list,
     ),
     "monthly_get": (
-        "銘柄×年度の月次表。GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。",
+        "銘柄×年度の月次表を TSV で。GET /api/v1/tables/{code}/{year}。行ごとに element・unit・1〜12 月の値。無い月は空、0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら、その月を表の前に並べる。",
         {
             "type": "object",
             "properties": {
@@ -4322,9 +4319,6 @@ ANALYST_TOOLS: frozenset[str] = frozenset({
     "fx_rates",
     "monthly_list",
     "monthly_get",
-    "monthly_get_doc",
-    "monthly_publications",
-    "xbrl_compare",
     "model_guide",
     "model_snapshot",
     "model_compute",

@@ -5,13 +5,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import corpus, transcripts
 from ..corpus.timely import kinds
 from ..db import get_session
+from ..filing_category import Category
 from ..models import (
     TRANSCRIPT_SOURCES, EdinetDocument, MonthlyPublication, Stock, TdnetDisclosure, TdnetPdfDocument, Transcript,
     TranscriptTag, XbrlDocument, XbrlFiling,
@@ -23,12 +24,12 @@ from .shape import Shape, one_of
 router = APIRouter()
 
 FILINGS_LIMIT = 300
+FILINGS_MAX = 10000
 PDF_SOURCE = "IR BANK（TDnet）"
 TDNET_PDF_URL = "https://www.release.tdnet.info/inbs/{}.pdf"
 TDNET_KEEPS = timedelta(days=30)
 EDINET_URL = "https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?{},,"
 
-Category = Literal["earnings", "revision", "briefing", "monthly", "edinet", "timely", "transcript", "other"]
 FilingDocumentPart = one_of(XbrlDocument.part)
 
 TANSHIN_TYPES = ("annual", "quarterly", "semiannual")
@@ -292,17 +293,18 @@ def _transcript_rows(db: Session, code5: str, cut: datetime | None) -> list[dict
     ]
 
 
-def filing_rows(db: Session, code5: str, cut: datetime | None, now: datetime) -> list[dict]:
+def filing_rows(db: Session, code5: str, cut: datetime | None, now: datetime, limit: int | None = None) -> list[dict]:
     tdnet = _tdnet_rows(db, code5, cut, now)
     monthly_days = {r["submitted_at"][:10] for r in tdnet if r["category"] == "monthly"}
     rows = tdnet + _edinet_rows(db, code5, cut) + _monthly_rows(db, code5, cut, monthly_days)
     rows += _transcript_rows(db, code5, cut)
     rows.sort(key=lambda r: (r["submitted_at"], r["key"]), reverse=True)
-    return rows[:FILINGS_LIMIT]
+    return rows[:limit or FILINGS_LIMIT]
 
 
 @router.get("/stock/{code}/filings", response_model=StockFilings, response_model_exclude_unset=True)
-def stock_filings(code: str, as_of: str | None = None, db: Session = Depends(get_session)):
+def stock_filings(code: str, as_of: str | None = None, limit: int | None = Query(None, ge=1, le=FILINGS_MAX),
+                  db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     cut = _parse_as_of(as_of)
     stock = db.get(Stock, code5)
@@ -314,7 +316,7 @@ def stock_filings(code: str, as_of: str | None = None, db: Session = Depends(get
         "name": stock.name,
         "market": stock.market,
         "sector33": stock.sector33,
-        "filings": filing_rows(db, code5, cut, now),
+        "filings": filing_rows(db, code5, cut, now, limit),
     }
 
 

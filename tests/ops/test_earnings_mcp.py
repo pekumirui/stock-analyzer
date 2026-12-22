@@ -172,6 +172,8 @@ def _call(name, args):
 
 def _table(text: str, section: str) -> list[dict[str, str]]:
     block = text.split(f"## {section}\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    if block == ["なし"]:
+        return []
     head = block[0].split("\t")
     return [dict(zip(head, ln.split("\t"))) for ln in block[1:]]
 
@@ -320,11 +322,11 @@ def test_fake_deck_responses_have_the_shape_of_the_app_api():
 
 
 def test_earnings_docs(app_env):
-    text = _call("earnings_docs", {"code": "2674"})
+    text = _call("earnings_docs", {"code": "2674", "since": "2024-01-01"})
     docs = _table(text, "開示")
     assert [(d["種類"], d["番号"], d["doc_id"], d["原文"]) for d in docs] == [
         ("受注", "20261201500009", "20261201500009", "https://www.release.tdnet.info/inbs/140120261201500009.pdf"),
-        ("有報", "S100ABCD", "S100ABCD", "https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?S100ABCD,,"),
+        ("有報", "S100ABCD", "S100ABCD", ""),
         ("決算", "20260806511357", "081220260806511357", "summary qualitative"),
         ("決算", "20240101000001", "20240101000001", "PDF 12ページ"),
     ]
@@ -341,7 +343,7 @@ def test_earnings_docs_lists_only_doc_ids_that_corpus_holds():
     def get_json(path, _params, _timeout):
         return FILINGS if path.endswith("/filings") else DECKS
     held = {"081220260806511357", "140120261201500009", "S100OTHER"}
-    text = et.tool_earnings_docs({"code": "2674"}, get_json, "26740", lambda code: held if code == "26740" else set())
+    text = et.tool_earnings_docs({"code": "2674", "since": "2024-01-01"}, get_json, "26740", lambda code: held if code == "26740" else set())
     docs = _table(text, "開示")
     assert [(d["番号"], d["doc_id"]) for d in docs] == [
         ("20261201500009", "140120261201500009"), ("S100ABCD", ""),
@@ -349,8 +351,43 @@ def test_earnings_docs_lists_only_doc_ids_that_corpus_holds():
     assert "doc_id が空の書類は corpus に無い" in text
 
 
+def _docs(args):
+    text = _call("earnings_docs", {"code": "2674", "as_of": "2026-12-22", **args})
+    listed = [d["番号"] for d in _table(text, "開示")], [d["document_id"] for d in _table(text, "決算説明資料")]
+    return text.splitlines()[1], *listed
+
+
+def test_earnings_docs_covers_one_year_and_says_what_is_older(app_env):
+    line, filings, decks = _docs({})
+    assert filings == ["20261201500009", "S100ABCD", "20260806511357"]
+    assert len(decks) == 2
+    assert line == ("2025-12-22 以降の書類。これより前に開示 1 件・説明資料 0 件がある（一番古いのは 2024-01-01）。"
+                    "since に古い日付を渡すと出る。")
+    line, filings, decks = _docs({"since": "2026-08-07"})
+    assert (filings, decks) == (["20261201500009", "S100ABCD"], [])
+    assert "これより前に開示 2 件・説明資料 2 件がある（一番古いのは 2024-01-01）" in line
+    line, filings, _ = _docs({"since": "2024-01-01"})
+    assert len(filings) == 4 and line == "2024-01-01 以降の書類。これより前の書類は無い。"
+
+
+@pytest.mark.parametrize(("categories", "filings", "decks", "older"), [
+    (["earnings"], ["20260806511357"], 0, "開示 1 件・説明資料 0 件"),
+    (["timely", "edinet"], ["20261201500009", "S100ABCD"], 0, "これより前の書類は無い"),
+    (["briefing"], [], 2, "これより前の書類は無い"),
+])
+def test_earnings_docs_narrows_filings_and_decks_by_the_screen_category(app_env, categories, filings, decks, older):
+    line, got_filings, got_decks = _docs({"categories": categories})
+    assert (got_filings, len(got_decks)) == (filings, decks)
+    assert f"種類は {'・'.join(categories)} だけ" in line and older in line
+
+
+def test_earnings_docs_refuses_an_unknown_category(app_env):
+    text, err = m.call_tool("earnings_docs", {"code": "2674", "categories": ["news"]})
+    assert err and "earnings, revision, briefing, monthly, edinet, timely, transcript, other" in text
+
+
 def test_stock_overview(app_env):
-    text = _call("stock_overview", {"code": "2674", "today": "2026-10-16"})
+    text = _call("stock_overview", {"code": "2674"})
     assert "時価総額 280億円" in text
     assert "予想PER 8.4 / PBR 1.50 / 予想配当利回り 3.00% / ROE 12.0% / 自己資本比率 60.0%" in text
     assert "次の決算予定 2026-11-10 2Q" in text

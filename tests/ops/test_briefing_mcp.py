@@ -65,34 +65,73 @@ def _seed(share: Path) -> None:
     )
 
 
+def _rows(table: str) -> list[dict[str, str]]:
+    head, *rows = [line.split("\t") for line in table.splitlines()]
+    return [dict(zip(head, r, strict=True)) for r in rows]
+
+
 def test_briefing_search_and_as_of_cutoff(share: Path) -> None:
     _seed(share)
     text, is_error = m.call_tool("briefing_search", {"query": "受注", "code": "6857"})
     assert not is_error
-    body = json.loads(text)
-    assert [h["document_id"] for h in body["hits"]] == ["doc-new", "doc-old"]
-    assert body["indexed_documents"] == 3
-    assert {d["document_id"] for d in body["no_text_documents"]} == {"doc-old", "doc-scan"}
+    hits, no_text = text.split("\n\n")
+    assert hits.splitlines()[0].startswith("該当 2 ページ")
+    assert [line.split("\t") for line in hits.splitlines()[1:]] == [
+        ["# document_id", "code", "pubdate", "title"],
+        ["page", "page_kind", "heading", "snippet"],
+        ["# doc-new", "68570", "2026-10-28 15:30:00", "2Q決算説明資料"],
+        ["1", "short_divider", "2Q受注見通し", "受注見通しを上方修正した。"],
+        ["# doc-old", "68570", "2026-07-29 15:30:00", "1Q決算説明資料"],
+        ["2", "title_only_with_image", "受注と為替", "受注が好調で為替も追い風。"],
+    ]
+    count, table = no_text.split("\n", 1)
+    assert count == "索引済みの資料 3 冊のうち、文字を抽出できず検索に漏れうる資料 2 冊"
+    assert _rows(table) == [
+        {"document_id": "doc-old", "pubdate": "2026-07-29 15:30:00", "title": "1Q決算説明資料", "text_status": "partial_no_text"},
+        {"document_id": "doc-scan", "pubdate": "2026-04-28 15:30:00", "title": "通期決算説明資料",
+         "text_status": "all_no_text_scan_or_image"},
+    ]
 
     cut_text, is_error = m.call_tool("briefing_search", {"query": "受注", "code": "6857", "as_of": "2026-10-28T15:29"})
     assert not is_error
-    cut = json.loads(cut_text)
-    assert [h["document_id"] for h in cut["hits"]] == ["doc-old"]
-    assert cut["indexed_documents"] == 2
+    assert "doc-new" not in cut_text and "\n# doc-old\t" in cut_text
+    assert "索引済みの資料 2 冊" in cut_text
+
+
+def test_briefing_search_names_a_document_once_for_all_its_pages(share: Path) -> None:
+    bi.store_document(
+        bi.open_engine(),
+        bi.SourceDocument("doc-two", "tdnet", "68570", "2026-10-28 15:30:00", "2Q決算説明資料", "6857/two.pdf", "local", "s4"),
+        [bi.ExtractedPage(n, f"受注 {n}", f"受注は{n}倍。", 6, False, 0.0, 0, bi.PAGE_KIND_SHORT_DIVIDER, False) for n in (1, 2)],
+        bi.ExtractedMeta(2, 2, 0, 0, bi.TEXT_STATUS_NATIVE, False, None, None),
+    )
+    text, is_error = m.call_tool("briefing_search", {"query": "受注"})
+    assert not is_error
+    assert text.count("doc-two") == text.count("2Q決算説明資料") == 1
+    assert [line.split("\t")[0] for line in text.splitlines()[-2:]] == ["1", "2"]
+    text, is_error = m.call_tool("briefing_search", {"query": "為替"})
+    assert not is_error and text.startswith("該当 0 ページ") and "\n" not in text
 
 
 def test_briefing_toc_lists_documents_and_pages_with_as_of(share: Path) -> None:
     _seed(share)
     list_text, is_error = m.call_tool("briefing_toc", {"code": "6857", "as_of": "2026-07-29T15:30"})
     assert not is_error
-    docs = json.loads(list_text)["documents"]
+    head, table = list_text.split("\n", 1)
+    assert head == "68570 の索引済みの説明資料 2 冊（新しい順）"
+    docs = _rows(table)
     assert [d["document_id"] for d in docs] == ["doc-old", "doc-scan"]
+    assert docs[0] == {
+        "document_id": "doc-old", "source": "irbank", "pubdate": "2026-07-29 15:30:00", "title": "1Q決算説明資料", "pages": "2",
+        "text_pages": "1", "no_text_pages": "1", "image_pages": "1", "text_status": "partial_no_text"}
+    assert docs[1]["text_pages"] == "0"
 
     toc_text, is_error = m.call_tool("briefing_toc", {"document_id": "doc-old"})
     assert not is_error
-    toc = json.loads(toc_text)
-    assert toc["document"]["pages"] == 2
-    assert [p["page"] for p in toc["pages"]] == [1, 2]
+    document, pages = map(_rows, toc_text.split("\n\n"))
+    assert [(d["code"], d["document_id"], d["pages"]) for d in document] == [("68570", "doc-old", "2")]
+    assert [(p["page"], p["heading"], p["chars"], p["page_kind"], p["has_large_image"]) for p in pages] == [
+        ("1", "1Q表紙", "4", "no_text", "0"), ("2", "受注と為替", "13", "title_only_with_image", "1")]
 
     _, is_error = m.call_tool("briefing_toc", {"document_id": "doc-new", "as_of": "2026-10-28T15:29"})
     assert is_error
@@ -128,7 +167,7 @@ def test_briefing_page_の_pages_は複数ページを番号順に_1_度で返�
     assert [p["page"] for p in body["pages"]] == [1, 2]
     assert [p["heading"] for p in body["pages"]] == ["1Q表紙", "受注と為替"]
     assert "為替" in body["pages"][1]["text"]
-    assert body["pages"][0]["no_text"] is True
+    assert body["pages"][0]["page_kind"] == "no_text"
 
     one = json.loads(m.call_tool("briefing_page", {"document_id": "doc-old", "page": 2})[0])
     assert body["pages"][1] == {k: one[k] for k in body["pages"][1]}

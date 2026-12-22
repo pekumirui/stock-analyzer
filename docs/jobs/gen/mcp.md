@@ -45,7 +45,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `db_lookup` | `mcp/log_mcp.py` | `tool_db_lookup` | `code` |  |
 | `db_query` | `mcp/log_mcp.py` | `tool_db_query` | `sql` |  |
 | `db_schema` | `mcp/log_mcp.py` | `tool_db_schema` |  |  |
-| `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` | はい |
+| `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` |  |
 | `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` | はい |
 | `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` | はい |
 | `facilities` | `mcp/log_mcp.py` | `tool_facilities` | `code` | はい |
@@ -74,11 +74,11 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `monthly_add_element` | `mcp/log_mcp.py` | `tool_monthly_add_element` | `code`, `year`, `element`, `unit` |  |
 | `monthly_put_values` | `mcp/log_mcp.py` | `tool_monthly_put_values` | `code`, `year`, `element`, `values` |  |
 | `monthly_delete_element` | `mcp/log_mcp.py` | `tool_monthly_delete_element` | `code`, `year`, `element` |  |
-| `monthly_get_doc` | `mcp/log_mcp.py` | `tool_monthly_get_doc` | `code`, `year` | はい |
+| `monthly_get_doc` | `mcp/log_mcp.py` | `tool_monthly_get_doc` | `code`, `year` |  |
 | `monthly_put_doc` | `mcp/log_mcp.py` | `tool_monthly_put_doc` | `code`, `year`, `version`, `elements` |  |
 | `monthly_set_industry` | `mcp/log_mcp.py` | `tool_monthly_set_industry` | `code`, `industry` |  |
 | `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |  |
-| `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  | はい |
+| `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  |  |
 | `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |  |
 | `model_snapshot` | `mcp/log_mcp.py` | `tool_model_snapshot` | `code`, `as_of` | はい |
 | `model_guide` | `mcp/log_mcp.py` | `tool_model_guide` |  | はい |
@@ -369,23 +369,24 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_earnings_docs`
 
-1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書、ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。as_of を渡すとその時刻までに出た書類だけ。
+1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書、ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。既定は直近 1 年で、それより前に残っている件数も返す。古い書類は since に日付を渡すと出る。as_of を渡すとその時刻までに出た書類だけで、1 年もその時刻から数える。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
+| `since` |  | string | YYYY-MM-DD。開示日の下限。既定は 1 年前 |
+| `categories` |  | array[CATEGORIES] | 種類で絞る。省くと全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、monthly（月次）、edinet（有報など）、timely（受注・M&A・借入・特別損益・資産譲渡）、transcript（説明会の書き起こし）、other（その他） |
 | `as_of` |  | string | YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める） |
 
 ## stock_overview
 
 `mcp/log_mcp.py` `tool_stock_overview`
 
-1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、today 時点の騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。
+1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
-| `today` |  | string | YYYY-MM-DD。既定 今日 |
 
 ## market_context
 
@@ -449,7 +450,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_briefing_search`
 
-決算説明資料のページ単位の全文検索。新しい順に該当ページと抜粋を返す。空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。
+決算説明資料のページ単位の全文検索。新しい順に該当ページと抜粋を、資料ごとにまとめて返す。空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -465,7 +466,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_briefing_toc`
 
-決算説明資料の目次一覧または銘柄の資料一覧。document_id を渡すとその資料のページごとの見出し・文字数・図表画像フラグ・文字なしフラグを返す。document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
+決算説明資料の目次一覧または銘柄の資料一覧。document_id を渡すとその資料のページごとの見出し・文字数・種類（page_kind。no_text は文字なし）・大きな画像の有無（1 / 0）・抜粋を TSV で返す。document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に TSV で返す。as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -551,7 +552,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_macro_value`
 
-マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値・版の数も返す。as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。series_id は macro_list。読み取り専用。
+マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値（first_*）・値の変わった版の数（versions。初出を含む）も返す。as_of を渡すと、その時刻に見えた版だけ。月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。series_id は macro_list。読み取り専用。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -563,7 +564,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_monthly_list`
 
-月次表がある銘柄一覧。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ空の配列）。
+月次表がある銘柄の一覧を TSV で。表のある年、業種、全店・既存店の前年比、公表日の分かる最新の月と公表日。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ 0 件）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -574,7 +575,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_monthly_get`
 
-銘柄×年度の月次表。GET /api/v1/tables/{code}/{year}。values は 1〜12。無い月は null。0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら assumed_months にその月を並べる。
+銘柄×年度の月次表を TSV で。GET /api/v1/tables/{code}/{year}。行ごとに element・unit・1〜12 月の値。無い月は空、0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら、その月を表の前に並べる。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

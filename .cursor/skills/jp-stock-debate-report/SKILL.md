@@ -36,7 +36,7 @@ kabukpi MCP を先に引く。Web 検索は MCP に無いものを埋めると�
 | 株式分割・自己株式 | `share_actions` |
 | 月次 | `monthly_list` にあれば `monthly_get` |
 | 会社の Excel にある KPI の実額 | `company_excel` |
-| 開示の一覧と本文、説明会の書き起こし | `earnings_docs` → `corpus_read`。語で探すときは `corpus_search` |
+| 開示の一覧と本文、説明会の書き起こし | `earnings_docs`（既定は直近 1 年。古い書類は `since`） → `corpus_read`。語で探すときは `corpus_search` |
 | 決算説明資料 | `briefing_toc`（`code` で一覧 → `document_id` で目次）→ `briefing_page` の `pages` で 4〜8 ページ |
 | 地合いと業種 | `market_context`（`sector` に業種名） |
 

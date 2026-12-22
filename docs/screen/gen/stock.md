@@ -322,6 +322,7 @@ flowchart LR
 |---|---|---|---|---|
 | `code` | path | string | ○ |  |
 | `as_of` | query | string |  |  |
+| `limit` | query | integer |  |  |
 
 ### GET /api/stock/{code}/financials
 

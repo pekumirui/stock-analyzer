@@ -66,6 +66,21 @@ def test_customers_are_a_tsv_with_each_year_and_its_share(get_json) -> None:
     ]
 
 
+def test_years_with_the_same_note_share_one_line() -> None:
+    def period(label, status, reason=None):
+        return {"label": label, "doc_id": f"D{label}", "status": status, "reason": reason, "unit_guessed": False}
+
+    none = "該当事項はありません。"
+    text = et.tool_major_customers({}, lambda *_: {"consolidated": True, "customers": [], "periods": [
+        period("22.03", "none", none), period("23.03", "none", "秘密保持契約のため省略。"), period("24.03", "no_table"),
+        period("25.03", "none", none)]}, "12340")
+    assert text.splitlines()[3:] == [
+        "22.03・25.03: 10% 以上の顧客なし（または記載の省略）（該当事項はありません。）",
+        "23.03: 10% 以上の顧客なし（または記載の省略）（秘密保持契約のため省略。）",
+        "24.03: 主要な顧客の記載が見つからない",
+    ]
+
+
 def test_years_limit_and_no_filings(get_json) -> None:
     assert et.tool_major_customers({"years": 1}, get_json, "12340").splitlines()[1] == "列: 26.03=D3"
     assert et.tool_major_customers({}, get_json, "55550") == "5555: 有報の主要な顧客を読んだ年が無い"
