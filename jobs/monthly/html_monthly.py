@@ -117,6 +117,9 @@ _CHARSET_ALIAS = {
     "windows-31j": "cp932",
     "ms932": "cp932",
 }
+_HTML_ROOT_RE = re.compile(r"<!doctype\s+html\b|<html\b", re.I)
+_HTML_END_RE = re.compile(r"</html\s*>", re.I)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 
 
 def decode_html_bytes(data: bytes) -> str:
@@ -137,6 +140,29 @@ def decode_html_bytes(data: bytes) -> str:
         except (LookupError, UnicodeDecodeError):
             continue
     return data.decode("utf-8", errors="replace")
+
+
+def html_document_complete(html: str) -> bool:
+    """Return False when a full HTML document was cut off before </html>."""
+    text = html or ""
+    last_lt = text.rfind("<")
+    last_gt = text.rfind(">")
+    if last_lt > last_gt:
+        return False
+    if not _HTML_ROOT_RE.search(text):
+        return True
+    last_end = None
+    for last_end in _HTML_END_RE.finditer(text):
+        pass
+    if last_end is None:
+        return False
+    tail = _HTML_COMMENT_RE.sub("", text[last_end.end():]).strip()
+    return tail == ""
+
+
+def assert_html_document_complete(html: str) -> None:
+    if not html_document_complete(html):
+        raise ValueError("truncated html")
 
 
 def _plain(html_frag: str) -> str:
@@ -663,6 +689,7 @@ def _expand_grid(rows: list[list[tuple[str, int, int]]]) -> list[list[str]]:
 
 
 def parse_tables(html: str) -> list[list[list[str]]]:
+    assert_html_document_complete(html or "")
     p = _TableParser()
     p.feed(html or "")
     p.close()

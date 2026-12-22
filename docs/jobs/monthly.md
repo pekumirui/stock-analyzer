@@ -93,5 +93,6 @@
 銘柄別のパーサは `jobs/monthly/html_issuers/`。
 
 - 再試行の上限は `http_get` より増やさない
+- `<!DOCTYPE html` か `<html` がある文書は、末尾が `</html>` で終わっていなければ途中切断とみなす。保存・`.ingest.json`・投入はせず、取得だけやり直す（KAB-889）。eir の断片 HTML は `<html` が無いのでこの判定の対象外
 - 自動投入の `409` は、人が確かめてから `--force --only <code>` で入れる（`jobs/monthly/ir_monthly_html_ingest.py`）
 - IR の HTML が TDnet と違う値を出すセルは、`config/monthly/ir_monthly.json` の `exclude_cells` に入れる。例: `7564` の 2026 年 4 月の客数は、IR の HTML が 112.0、TDnet の PDF が 122.0
