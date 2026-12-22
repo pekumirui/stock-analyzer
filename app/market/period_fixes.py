@@ -14,6 +14,7 @@ from ..models import Statement
 PERIOD_COLUMNS = ("period_start", "period_end", "fiscal_year_start", "fiscal_year_end")
 LATE_DAYS = 300
 QUARTERS = ("1Q", "2Q", "3Q")
+PERIOD_TYPES = (*QUARTERS, "FY")
 YEAR_MONTHS = 12
 
 
@@ -27,6 +28,7 @@ class StatementFixes:
     values: dict[str, dict[str, float]]
     months: dict[str, int]
     dates: dict[str, dict[str, date]]
+    types: dict[str, str]
 
 
 def load_statement_fixes(path: Path | None = None) -> StatementFixes:
@@ -37,6 +39,7 @@ def load_statement_fixes(path: Path | None = None) -> StatementFixes:
     values: dict[str, dict[str, float]] = {}
     months: dict[str, int] = {}
     dates: dict[str, dict[str, date]] = {}
+    types: dict[str, str] = {}
     for item in raw.get("fixes") or []:
         no = str(item["disclosure_no"]).strip()
         if no in periods or no in dropped or no in values:
@@ -50,6 +53,10 @@ def load_statement_fixes(path: Path | None = None) -> StatementFixes:
             values[no] = {k: float(v) for k, v in item["values"].items()}
         else:
             periods[no] = date.fromisoformat(item["period_end"])
+            if "type_of_period" in item:
+                if item["type_of_period"] not in PERIOD_TYPES or "dates" not in item:
+                    raise ValueError(f"bad type_of_period in period fixes: {no} {item['type_of_period']!r}")
+                types[no] = item["type_of_period"]
             if "dates" in item:
                 unknown = set(item["dates"]) - set(PERIOD_COLUMNS)
                 if unknown or not item["dates"] or "months" in item:
@@ -61,7 +68,7 @@ def load_statement_fixes(path: Path | None = None) -> StatementFixes:
                 raise ValueError(f"bad months in period fixes: {no} {shift!r}")
             if shift != YEAR_MONTHS:
                 months[no] = shift
-    return StatementFixes(periods, frozenset(dropped), values, months, dates)
+    return StatementFixes(periods, frozenset(dropped), values, months, dates, types)
 
 
 def load_period_fixes(path: Path | None = None) -> dict[str, date]:
@@ -74,6 +81,10 @@ def load_period_months(path: Path | None = None) -> dict[str, int]:
 
 def load_period_dates(path: Path | None = None) -> dict[str, dict[str, date]]:
     return load_statement_fixes(path).dates
+
+
+def load_period_types(path: Path | None = None) -> dict[str, str]:
+    return load_statement_fixes(path).types
 
 
 def load_dropped_disclosures(path: Path | None = None) -> frozenset[str]:
@@ -97,6 +108,11 @@ def default_period_months() -> dict[str, int]:
 @lru_cache(maxsize=1)
 def default_period_dates() -> dict[str, dict[str, date]]:
     return load_period_dates()
+
+
+@lru_cache(maxsize=1)
+def default_period_types() -> dict[str, str]:
+    return load_period_types()
 
 
 @lru_cache(maxsize=1)
@@ -145,7 +161,8 @@ def apply_period_fix(
         return row
     exact = (default_period_dates() if dates is None else dates).get(row["disclosure_no"])
     if exact is not None:
-        return {**row, **exact}
+        kind = default_period_types().get(row["disclosure_no"])
+        return {**row, **exact, **({"type_of_period": kind} if kind else {})}
     shift = (default_period_months() if months is None else months).get(row["disclosure_no"], YEAR_MONTHS)
     return {**row, **{col: shift_months(row[col], shift) for col in PERIOD_COLUMNS}}
 
