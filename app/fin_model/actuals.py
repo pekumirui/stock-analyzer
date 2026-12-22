@@ -28,6 +28,7 @@ from ..market.analytics import (
 from ..market.forecast_range import CURRENT_KEYS, NEXT_KEYS
 from ..market.forecasts import outstanding_shares
 from ..market.reported import latest_reported
+from ..market.withdrawals import withdrawn_items
 from ..models import DailyPrice, Stock
 from ..point_in_time import JST, last_whole_day
 from ..xbrl.gross_profit import attach_gross_profit
@@ -122,11 +123,13 @@ def _quarters(hist: list, stmt, tol: int) -> dict[str, dict[str, float | None]]:
     return dict(sorted(out.items(), key=lambda kv: parse_quarter_id(kv[0])))
 
 
-def _guidance_values(s, prefix_keys: dict[str, str], values: dict[str, float | None]) -> dict[str, Any] | None:
-    if all(values.get(k) is None for k in GUIDANCE_ITEMS):
+def _guidance_values(s, prefix_keys: dict[str, str], values: dict[str, float | None],
+                     withdrawn: frozenset[str]) -> dict[str, Any] | None:
+    kept = {k: values.get(k) for k in GUIDANCE_ITEMS if k not in withdrawn}
+    if all(v is None for v in kept.values()):
         return None
-    bounds = forecast_bounds(s, {k: prefix_keys[k] for k in GUIDANCE_ITEMS})
-    out: dict[str, Any] = {ANCHOR_OF_STATEMENT_COLUMN[k]: values.get(k) if k == "eps" else _m(values.get(k))
+    bounds = forecast_bounds(s, {k: prefix_keys[k] for k in kept})
+    out: dict[str, Any] = {ANCHOR_OF_STATEMENT_COLUMN[k]: kept.get(k) if k == "eps" else _m(kept.get(k))
                            for k in GUIDANCE_ITEMS}
     out["ranges"] = {ANCHOR_OF_STATEMENT_COLUMN[k]: [v if k == "eps" else v / M for v in pair]
                      for k, pair in bounds.items()}
@@ -136,21 +139,23 @@ def _guidance_values(s, prefix_keys: dict[str, str], values: dict[str, float | N
 def _guidance(hist: list, stmt) -> dict[str, Any] | None:
     if ORDER.get(stmt.type_of_period or "") == 4:
         target, _, values = next_year_forecast(stmt)
-        found = _guidance_values(stmt, NEXT_KEYS, values)
+        reported = (stmt, NEXT_KEYS, values)
     else:
         target = stmt.fiscal_year_end
-        found = _guidance_values(stmt, CURRENT_KEYS, forecast_values(stmt, "fy_"))
+        reported = (stmt, CURRENT_KEYS, forecast_values(stmt, "fy_"))
     if target is None:
         return None
     later = [s for s in hist
              if s.fiscal_year_end == target and not is_actual(s) and not is_quarter_flash_revision(s)
              and disclosure_order(s) > disclosure_order(stmt)]
-    for s in sorted(later, key=disclosure_order, reverse=True):
-        revised = _guidance_values(s, CURRENT_KEYS, forecast_values(s, "fy_"))
-        if revised is not None:
-            found = revised
-            break
-    return None if found is None else {"fy": fy_id(target.year), **found}
+    revisions = [(s, CURRENT_KEYS, forecast_values(s, "fy_")) for s in sorted(later, key=disclosure_order, reverse=True)]
+    withdrawn: frozenset[str] = frozenset()
+    for s, keys, values in [*revisions, reported]:
+        found = _guidance_values(s, keys, values, withdrawn)
+        if found is not None:
+            return {"fy": fy_id(target.year), **found}
+        withdrawn |= withdrawn_items(s)
+    return None
 
 
 def post_save_quarters(quarters: dict[str, dict[str, Any]], actual_through: str | None) -> list[str]:
