@@ -22,7 +22,7 @@ PDF を書く直前に shutil.disk_usage(--dest).free を見る。空きが MIN_
 --rescan は briefing_irbank_scans を無視して一覧を読み直す。--code とも --all とも併用できる。
 索引にある PDF は取り直さないが、一覧は毎回先頭の社から読むので、--all --rescan は 1 日の上限で止まると先へ進まない。
 
-  python tools/briefing/irbank_ingest.py --code 7203 --dry-run
+  python tools/briefing/irbank_ingest.py --code 7203 --rescan --dry-run
   python tools/briefing/irbank_ingest.py --all --limit 80
   deploy/cron-run.sh tools/briefing/irbank_ingest.py --all --limit 80
 

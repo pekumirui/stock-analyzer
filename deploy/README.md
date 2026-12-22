@@ -312,7 +312,7 @@ deploy/cron-run.sh jobs/market/run_batch.py --backfill-feeds 10
 `irbank_ingest`（TDnet が消した過去の決算説明資料。KAB-330）は、IRBANK の API から取る（KAB-900）。cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。1 日の上限で `stopped=rate_limited` になったら、翌日に同じコマンドで続きの社から進む。`--all --rescan` は毎回先頭の社の一覧から読み直すので、上限で止まると先へ進まない。読み直しは `--code` で社を絞る。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は cron の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
 
 ```bash
-python tools/briefing/irbank_ingest.py --code 7203 --dry-run
+python tools/briefing/irbank_ingest.py --code 7203 --rescan --dry-run
 deploy/cron-run.sh tools/briefing/irbank_ingest.py --all --limit 80
 python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
