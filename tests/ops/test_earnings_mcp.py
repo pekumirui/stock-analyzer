@@ -350,7 +350,7 @@ def test_earnings_docs_lists_only_doc_ids_that_corpus_holds():
 
 
 def test_stock_overview(app_env):
-    text = _call("stock_overview", {"code": "2674", "today": "2026-10-16"})
+    text = _call("stock_overview", {"code": "2674"})
     assert "時価総額 280億円" in text
     assert "予想PER 8.4 / PBR 1.50 / 予想配当利回り 3.00% / ROE 12.0% / 自己資本比率 60.0%" in text
     assert "次の決算予定 2026-11-10 2Q" in text

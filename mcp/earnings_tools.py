@@ -532,18 +532,9 @@ def _ret(c: list[Any], i: int, back: int) -> float | None:
     return (c[i] / c[j] - 1) * 100
 
 
-def _at_or_before(t: list[str], day: date) -> int:
-    iso = day.isoformat()
-    i = len(t) - 1
-    while i >= 0 and t[i] > iso:
-        i -= 1
-    return i
-
-
 def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     c = quote(code5, safe="")
-    today = parse_date(args.get("today"), "today", default=date.today())
-    ov = get_json(f"/api/stock/{c}/overview", {"today": today.isoformat()}, APP_TIMEOUT)
+    ov = get_json(f"/api/stock/{c}/overview", None, APP_TIMEOUT)
     m = ov.get("metrics") or {}
     q = ov.get("quote") or {}
     mc = q.get("market_cap")
@@ -563,17 +554,15 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
         ch = None
     if ch and ch.get("t"):
         t, cl, v = ch["t"], ch["c"], ch.get("v") or []
-        i = _at_or_before(t, today)
-        if i >= 0:
-            lo = bisect_left(t, (date.fromisoformat(t[i]) - timedelta(days=SPAN_52W_DAYS)).isoformat())
-            hi_v, lo_v = max(ch["h"][lo:i + 1]), min(ch["l"][lo:i + 1])
-            v20 = v[max(0, i - 19):i + 1]
-            v60 = v[max(0, i - 59):i + 1]
-            out += ["", f"## 株価（調整後。{t[i]} 時点）",
-                    (f"騰落% 5日 {_pct(_ret(cl, i, 5))} / 20日 {_pct(_ret(cl, i, 20))} / 60日 {_pct(_ret(cl, i, 60))} / "
-                    f"120日 {_pct(_ret(cl, i, 120))} / 240日 {_pct(_ret(cl, i, 240))}"),
-                    f"52週高値 {hi_v}（現値は {_pct((cl[i] / hi_v - 1) * 100)}%） / 52週安値 {lo_v}（{_pct((cl[i] / lo_v - 1) * 100)}%）",
-                    f"出来高 20日平均 {sum(v20) / len(v20):,.0f} / 60日平均 {sum(v60) / len(v60):,.0f}"]
+        i = len(t) - 1
+        lo = bisect_left(t, (date.fromisoformat(t[i]) - timedelta(days=SPAN_52W_DAYS)).isoformat())
+        hi_v, lo_v = max(ch["h"][lo:]), min(ch["l"][lo:])
+        v20, v60 = v[-20:], v[-60:]
+        out += ["", f"## 株価（調整後。{t[i]} 時点）",
+                (f"騰落% 5日 {_pct(_ret(cl, i, 5))} / 20日 {_pct(_ret(cl, i, 20))} / 60日 {_pct(_ret(cl, i, 60))} / "
+                f"120日 {_pct(_ret(cl, i, 120))} / 240日 {_pct(_ret(cl, i, 240))}"),
+                f"52週高値 {hi_v}（現値は {_pct((cl[i] / hi_v - 1) * 100)}%） / 52週安値 {lo_v}（{_pct((cl[i] / lo_v - 1) * 100)}%）",
+                f"出来高 20日平均 {sum(v20) / len(v20):,.0f} / 60日平均 {sum(v60) / len(v60):,.0f}"]
     perf = get_json(f"/api/earnings-performance/{c}", None, APP_TIMEOUT)
     if isinstance(perf, list) and perf:
         rows = [["決算日", "翌日%", "翌日対TOPIX%", "5日%", "5日対TOPIX%", "20日%", "20日対TOPIX%", "60日%", "60日対TOPIX%"]]

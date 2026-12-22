@@ -3412,14 +3412,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "stock_overview": (
         (
             "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
-            "today 時点の騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
+            "最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
         ),
         {
             "type": "object",
-            "properties": {
-                "code": {"type": "string"},
-                "today": {"type": "string", "description": "YYYY-MM-DD。既定 今日"},
-            },
+            "properties": {"code": {"type": "string"}},
             "required": ["code"],
         },
         tool_stock_overview,

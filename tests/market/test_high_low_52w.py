@@ -81,7 +81,7 @@ def test_ranking_and_breadth_agree_on_new_extremes(c):
 @pytest.mark.parametrize("code", HIGH_LOW)
 def test_stock_overview_counts_364_days_back(c, code):
     text = earnings_tools.tool_stock_overview(
-        {"today": TODAY.isoformat()}, lambda path, params, _timeout: c.get(path, params=params).json(), code)
+        {}, lambda path, params, _timeout: c.get(path, params=params).json(), code)
     hi, lo = HIGH_LOW[code]
     assert f"52週高値 {hi}（" in text and f"52週安値 {lo}（" in text
 
