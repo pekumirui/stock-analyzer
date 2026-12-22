@@ -19,6 +19,7 @@ DAY_TIMEOUT = 60
 APP_TIMEOUT = 20
 DEFAULT_DAY_LIMIT = 150
 MAX_DAY_LIMIT = 1000
+MAX_BAR_DAYS = 250
 SORTS = ("time", "pts_up", "pts_down", "pts_abs")
 QUARTERS = ("1Q", "2Q", "3Q", "4Q")
 PERIOD_Q = {"1Q": "1Q", "2Q": "2Q", "3Q": "3Q", "4Q": "4Q", "FY": "4Q", "5Q": "4Q"}
@@ -578,7 +579,14 @@ def _ret(c: list[Any], i: int, back: int) -> float | None:
     return (c[i] / c[j] - 1) * 100
 
 
+def _daily_bars(ch: dict[str, Any], days: int) -> str:
+    t, o, h, lo, c, v = (ch[k] for k in ("t", "o", "h", "l", "c", "v"))
+    rows = [[t[i], o[i], h[i], lo[i], c[i], v[i], _pct(_ret(c, i, 1))] for i in range(max(0, len(t) - days), len(t))]
+    return _tsv([["日付", "始値", "高値", "安値", "終値", "出来高", "前日比%"], *rows])
+
+
 def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
+    days = _clamp(args.get("days"), 0, 1, MAX_BAR_DAYS, "days")
     c = quote(code5, safe="")
     ov = get_json(f"/api/stock/{c}/overview", None, APP_TIMEOUT)
     m = ov.get("metrics") or {}
@@ -616,6 +624,8 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
             rows.append([p.get("disclosed_date")] + [_pct(p.get(k)) for k in (
                 "return_1d", "alpha_1d", "return_5d", "alpha_5d", "return_20d", "alpha_20d", "return_60d", "alpha_60d")])
         out += ["", "## 過去の決算後の株価（決算後に買えた値から。場中は翌営業日始値）", _tsv(rows)]
+    if days:
+        out += ["", "## 日足（調整後。古い順）", _daily_bars(ch, days) if ch and ch.get("t") else "日足を読めませんでした。"]
     return "\n".join(out)
 
 

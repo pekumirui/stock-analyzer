@@ -3414,10 +3414,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
             "最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
+            "days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。"
         ),
         {
             "type": "object",
-            "properties": {"code": {"type": "string"}},
+            "properties": {
+                "code": {"type": "string"},
+                "days": {"type": "integer", "description": "日足の行数 1-250。省略で日足なし"},
+            },
             "required": ["code"],
         },
         tool_stock_overview,
