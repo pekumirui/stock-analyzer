@@ -21,6 +21,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 同じ期の 2 本目の短信（訂正）を開くと、変わっていない空欄の実績と予想を元の値で埋める（KAB-576）。
 - `forecast_revision` は、同じ年度の直前の予想から `±0.1%` 以上動いたときだけ `up`・`down` を返す。
 - 会社予想がレンジで出た項目は、予想の値（`values`・`base`・一覧の `forecast_fy`）に中央値を入れ、`GET /api/earnings/detail/{code}` の予想の行（`forecast_h`・`forecast_fy`）に `bounds`、進捗率の今回の行に `base_bounds` として `[下限, 上限]` を足す。増減率と進捗率は中央値で計算する。レンジの無い項目はキーごと出さない（KAB-811）。
+- `GET /api/earnings/detail/{code}` は、累計・進捗率を 5 年度、3 か月を 12 四半期まで返す。`history=all` で持っている全期間に広げる（KAB-901。画面だけが使い、MCP は既定のまま）。`notes.no_ordinary` は広げても既定の期だけで決める
 - `GET /api/earnings/detail/{code}` に `as_of`（上の「時点指定（`as_of`）の読み方」）を渡すと、その時刻までに読めた開示と XBRL だけで組んだ応答を返す（KAB-732）。まだ読めない `disclosure_no` は、無い番号と同じく最新の開示に落ちる。
 
 ## 短信・開示と説明資料（`as_of`）

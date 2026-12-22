@@ -15,57 +15,59 @@ flowchart LR
   n0["corpus/edinet"]:::ext
   n1["corpus/tanshin"]:::ext
   n2["corpus/timely"]:::ext
-  n3["edinet/edinet_archive"]:::own
-  n4["edinet/edinet_buybacks"]:::own
-  n5["edinet/edinet_codes"]:::own
-  n6["edinet/edinet_documents"]:::own
-  n7["edinet/edinet_large_holdings"]:::own
-  n8["edinet/edinet_tender_offers"]:::own
-  n9["edinet/edinet_xbrl"]:::own
-  n10["market/run_batch"]:::ext
-  n11["market/tanshin_covers"]:::ext
-  n12["monthly/ir_monthly_xls_ingest"]:::ext
-  n13["xbrl/tdnet_pdf_ingest"]:::ext
-  n14["xbrl/xbrl_normalize"]:::ext
-  n15["xbrl/xbrl_parse"]:::ext
-  n16["xbrl/xbrl_statements"]:::ext
-  n3 -->|"edinet_archives"| n0
+  n3["corpus/timely_pdf"]:::ext
+  n4["edinet/edinet_archive"]:::own
+  n5["edinet/edinet_buybacks"]:::own
+  n6["edinet/edinet_codes"]:::own
+  n7["edinet/edinet_documents"]:::own
+  n8["edinet/edinet_large_holdings"]:::own
+  n9["edinet/edinet_tender_offers"]:::own
+  n10["edinet/edinet_xbrl"]:::own
+  n11["market/run_batch"]:::ext
+  n12["market/tanshin_covers"]:::ext
+  n13["monthly/ir_monthly_xls_ingest"]:::ext
+  n14["xbrl/tdnet_pdf_ingest"]:::ext
+  n15["xbrl/xbrl_normalize"]:::ext
+  n16["xbrl/xbrl_parse"]:::ext
+  n17["xbrl/xbrl_statements"]:::ext
   n4 -->|"edinet_archives"| n0
-  n4 -->|"edinet_buybacks"| n3
-  n5 -->|"edinet_documents"| n0
-  n5 -->|"edinet_documents"| n3
-  n5 -->|"edinet_documents<br>edinet_filers"| n4
-  n5 -->|"edinet_filers"| n6
-  n5 -->|"edinet_documents<br>edinet_filers"| n7
-  n5 -->|"edinet_documents<br>edinet_filers"| n8
-  n5 -->|"edinet_documents"| n9
-  n5 -->|"edinet_documents"| n14
+  n5 -->|"edinet_archives"| n0
+  n5 -->|"edinet_buybacks"| n4
   n6 -->|"edinet_documents"| n0
-  n6 -->|"edinet_documents"| n3
   n6 -->|"edinet_documents"| n4
-  n6 -->|"edinet_documents"| n7
-  n6 -->|"edinet_documents"| n8
-  n6 -->|"edinet_documents"| n9
-  n6 -->|"edinet_documents"| n14
-  n7 -->|"edinet_archives"| n0
-  n7 -->|"large_holding_reports"| n3
+  n6 -->|"edinet_documents<br>edinet_filers"| n5
+  n6 -->|"edinet_filers"| n7
+  n6 -->|"edinet_documents<br>edinet_filers"| n8
+  n6 -->|"edinet_documents<br>edinet_filers"| n9
+  n6 -->|"edinet_documents"| n10
+  n6 -->|"edinet_documents"| n15
+  n7 -->|"edinet_documents"| n0
+  n7 -->|"edinet_documents"| n4
+  n7 -->|"edinet_documents"| n5
+  n7 -->|"edinet_documents"| n8
+  n7 -->|"edinet_documents"| n9
+  n7 -->|"edinet_documents"| n10
+  n7 -->|"edinet_documents"| n15
   n8 -->|"edinet_archives"| n0
-  n8 -->|"edinet_tender_offer_docs"| n3
-  n9 -->|"edinet_archives<br>xbrl_filings"| n0
-  n9 -->|"xbrl_filings"| n1
-  n9 -->|"xbrl_filings"| n2
-  n9 -->|"xbrl_filings"| n3
-  n9 -->|"xbrl_filings"| n11
-  n9 -->|"xbrl_filings"| n12
-  n9 -->|"xbrl_filings"| n13
-  n9 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n14
-  n9 -->|"xbrl_filings<br>xbrl_financials"| n16
-  n10 -->|"statements"| n9
-  n13 -->|"tdnet_pdf_documents"| n9
-  n14 -->|"xbrl_element_mappings<br>xbrl_std_items"| n9
-  n15 -->|"xbrl_filings"| n3
-  n15 -->|"xbrl_element_mappings<br>xbrl_std_items"| n9
-  n16 -->|"statements"| n9
+  n8 -->|"large_holding_reports"| n4
+  n9 -->|"edinet_archives"| n0
+  n9 -->|"edinet_tender_offer_docs"| n4
+  n10 -->|"edinet_archives<br>xbrl_filings"| n0
+  n10 -->|"xbrl_filings"| n1
+  n10 -->|"xbrl_filings"| n2
+  n10 -->|"xbrl_filings"| n3
+  n10 -->|"xbrl_filings"| n4
+  n10 -->|"xbrl_filings"| n12
+  n10 -->|"xbrl_filings"| n13
+  n10 -->|"xbrl_filings"| n14
+  n10 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n15
+  n10 -->|"xbrl_filings<br>xbrl_financials"| n17
+  n11 -->|"statements"| n10
+  n14 -->|"tdnet_pdf_documents"| n10
+  n15 -->|"xbrl_element_mappings<br>xbrl_std_items"| n10
+  n16 -->|"xbrl_filings"| n4
+  n16 -->|"xbrl_element_mappings<br>xbrl_std_items"| n10
+  n17 -->|"statements"| n10
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

@@ -9,7 +9,7 @@ import numpy as np
 from sqlalchemy import func, select, text, tuple_
 from sqlalchemy.orm import Session, defer
 
-from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES
+from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES, SPAN_52W_DAYS
 from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock, XbrlFiling
 from ..db import WRITE_CHUNK_SIZE, upsert
 from .forecast_range import CURRENT_KEYS, NEXT_KEYS, bounds_of, half_keys, parse_raw
@@ -202,8 +202,10 @@ def _indicator_rows(df: pd.DataFrame) -> pd.DataFrame:
     df["ma150"] = g["adj_close"].transform(lambda s: s.rolling(150).mean())
     df["ma200"] = g["adj_close"].transform(lambda s: s.rolling(200).mean())
     df["ma200_slope_1m"] = g["ma200"].transform(lambda s: s / s.shift(21) - 1)
-    df["high_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).max())
-    df["low_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).min())
+    span_52w = df[["code", "adj_high", "adj_low"]].set_index(pd.DatetimeIndex(df["date"])) \
+        .groupby("code").rolling(f"{SPAN_52W_DAYS + 1}D")
+    df["high_52w"] = span_52w["adj_high"].max().to_numpy()
+    df["low_52w"] = span_52w["adj_low"].min().to_numpy()
     df["avg_volume_50"] = g["volume"].transform(lambda s: s.rolling(50).mean())
     df["rs_raw"] = g["adj_close"].transform(lambda s: _rs_raw(s.to_numpy()))
 
@@ -1301,24 +1303,27 @@ def half_forecast_status(stmt: Statement, cum: list[dict]) -> str | None:
     return "fy_only" if any(r["kind"] == "forecast_fy" for r in cum) else "none"
 
 
-def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None) -> dict:
+def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None, full: bool = False) -> dict:
     tol = EP["fy_match_tol_days"]
-    hist = statement_history(db, stmt.code, stmt.disclosed_date,
-                             366 * (EP["cum_history_years"] + 1), as_of=as_of)
+    years = EP["all_history_years"] if full else EP["cum_history_years"]
+    quarters = 4 * years if full else EP["single_history_quarters"]
+    hist = statement_history(db, stmt.code, stmt.disclosed_date, 366 * (years + 1), as_of=as_of)
     attach_gross_profit(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
     attach_standards(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
     attach_restated(db, hist if stmt in hist else [*hist, stmt], stmt.disclosed_date, as_of=as_of)
     stmt = current_statement(hist, stmt)
     odd = frozenset(end for _, end in company_irregular_years(db, stmt.code, as_of=as_of))
-    cum = cumulative_rows(hist, stmt, EP["cum_history_years"], tol, odd)
-    qtr = quarterly_rows(hist, stmt, EP["single_history_quarters"], tol, odd)
+    cum = cumulative_rows(hist, stmt, years, tol, odd)
+    qtr = quarterly_rows(hist, stmt, quarters, tol, odd)
+    past = sum(r["kind"] == "actual" for r in cum)
+    recent = cum[max(0, past - EP["cum_history_years"] + 1):] + qtr[-EP["single_history_quarters"]:]
     return {
-        "progress": progress_rows(hist, stmt, EP["cum_history_years"], tol),
+        "progress": progress_rows(hist, stmt, years, tol),
         "label": period_label(stmt.fiscal_year_end, stmt.type_of_period),
         "cumulative": cum,
         "quarterly": qtr,
         "notes": {
-            "no_ordinary": all(r["values"].get("ordinary_profit") is None for r in cum + qtr),
+            "no_ordinary": all(r["values"].get("ordinary_profit") is None for r in recent),
             "single_unavailable": not qtr,
             "half_forecast": half_forecast_status(stmt, cum),
         },

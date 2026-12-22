@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
+from ..config import SPAN_52W_DAYS
 from ..models import LimitMoveReason
 from .market_index import MARKET_OF
 
@@ -27,7 +28,6 @@ PRICE_RANKING_KINDS: tuple[PriceRankingKind, ...] = (
 RETURN_SPANS = ("1d", "wtd", "1w", "mtd", "1m", "ytd", "1y")
 DATES_LIMIT = 250
 BASE_LOOKBACK_DAYS = 30
-SPAN_52W_DAYS = 364
 DISCLOSURE_LOOKBACK_DAYS = 5
 
 

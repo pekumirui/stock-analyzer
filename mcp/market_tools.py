@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
+from app.config import SPAN_52W_DAYS
 from app.market.market_index import MARKETS, POPULATION, SCALES
 from earnings_tools import _clamp, _mn, _num, _pct, _str_list, _tsv, code4, parse_date
 
@@ -17,7 +18,6 @@ SECTOR_STOCKS = 10
 BREADTH_DAYS = 10
 RATIO_SPANS = (25, 6)
 SCALE_KEYS = tuple(dict.fromkeys(SCALES.values()))
-TOPIX_YEAR = 245
 
 Series = dict[str, float]
 
@@ -40,7 +40,7 @@ def _price(v: float | None) -> str:
 
 def _topix(conn: sqlite3.Connection, iso: str, days: int | None) -> tuple[str, list[str]]:
     rows = conn.execute("SELECT date, round(close, 2) FROM topix WHERE date <= ? AND close IS NOT NULL "
-                        "ORDER BY date DESC LIMIT ?", (iso, max(TOPIX_YEAR, (days or 0) + 1))).fetchall()[::-1]
+                        "ORDER BY date DESC LIMIT ?", (iso, max(SPANS[-1], days or 0) + 1)).fetchall()[::-1]
     if not rows:
         return f"TOPIX の値が {iso} 以前に無い", []
     t, c = [r[0] for r in rows], [r[1] for r in rows]
@@ -49,9 +49,10 @@ def _topix(conn: sqlite3.Connection, iso: str, days: int | None) -> tuple[str, l
     def ret(j: int, back: int) -> float | None:
         return None if j < back else (c[j] / c[j - back] - 1) * 100
 
-    hi = max(c[-TOPIX_YEAR:])
+    hi = conn.execute("SELECT round(MAX(high), 2) FROM topix WHERE date >= ? AND date <= ?",
+                      ((date.fromisoformat(t[i]) - timedelta(days=SPAN_52W_DAYS)).isoformat(), t[i])).fetchone()[0]
     line = (f"TOPIX {t[i]} 終値 {c[i]} 騰落% " + " / ".join(f"{k}日 {_pct(ret(i, k))}" for k in SPANS)
-            + f" 1年高値 {hi}（{_pct((c[i] / hi - 1) * 100)}%）")
+            + f" 52週高値 {hi}（{_pct((c[i] / hi - 1) * 100)}%）")
     if days is None:
         return line, []
     daily = [[t[j], c[j], _pct(ret(j, 1))] for j in range(max(0, i - days + 1), i + 1)]

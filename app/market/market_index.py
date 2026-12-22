@@ -1,5 +1,7 @@
 from sqlalchemy.orm import Session
 
+from ..config import SPAN_52W_DAYS
+
 MARKET_OF = {"プライム": "プライム", "東証一部": "プライム",
              "スタンダード": "スタンダード", "東証二部": "スタンダード", "JASDAQ スタンダード": "スタンダード",
              "グロース": "グロース", "マザーズ": "グロース", "JASDAQ グロース": "グロース"}
@@ -24,10 +26,12 @@ _CELLS = f"""
 CREATE TEMP TABLE market_cells AS
 WITH px AS (
   SELECT code, date, adj_close, volume, turnover,
-         LAG(adj_close) OVER w AS prev_close, LAG(market_cap) OVER w AS prev_cap
+         LAG(adj_close) OVER w AS prev_close, LAG(market_cap) OVER w AS prev_cap,
+         adj_high > MAX(adj_high) OVER span AS new_high, adj_low < MIN(adj_low) OVER span AS new_low
   FROM daily_prices
   WHERE code IN (SELECT code FROM stock_class_intervals WHERE {POPULATION})
-  WINDOW w AS (PARTITION BY code ORDER BY date)
+  WINDOW w AS (PARTITION BY code ORDER BY date),
+         span AS (PARTITION BY code ORDER BY julianday(date) RANGE BETWEEN {SPAN_52W_DAYS} PRECEDING AND 1 PRECEDING)
 ), r AS (
   SELECT px.*, s.sector33, s.market, s.scale,
          CASE WHEN prev_close > 0 AND prev_cap > 0 THEN adj_close / prev_close - 1 END AS ret
@@ -36,6 +40,7 @@ WITH px AS (
 SELECT date, sector33, scale, market,
        SUM(prev_cap * ret) AS wr, SUM(CASE WHEN ret IS NOT NULL THEN prev_cap END) AS w, COUNT(ret) AS n,
        SUM(adj_close > prev_close) AS up, SUM(adj_close < prev_close) AS down, SUM(adj_close = prev_close) AS flat,
+       SUM(new_high) AS new_high, SUM(new_low) AS new_low,
        SUM(volume) AS volume, SUM(turnover) AS turnover
 FROM r GROUP BY date, sector33, scale, market
 """
@@ -46,16 +51,14 @@ SELECT date, ?, {col}, SUM(wr) / SUM(w), SUM(n) FROM market_cells
 WHERE {col} IS NOT NULL GROUP BY date, {col} HAVING SUM(n) > 0
 """
 
-_BREADTH = f"""
+_BREADTH = """
 INSERT INTO market_breadth_daily (date, market, up, down, flat, new_high, new_low, volume, turnover)
-SELECT c.date, c.market, SUM(c.up), SUM(c.down), SUM(c.flat), h.new_high, h.new_low,
-       SUM(COALESCE(c.volume, 0)), SUM(COALESCE(c.turnover, 0))
-FROM market_cells c LEFT JOIN (
-  SELECT i.date, s.market, SUM(i.close >= i.high_52w) AS new_high, SUM(i.close <= i.low_52w) AS new_low
-  FROM indicators i JOIN {_CLASSES} s ON {_ON_DAY.format(t="i")}
-  GROUP BY i.date, s.market
-) h ON h.date = c.date AND h.market = c.market
-GROUP BY c.date, c.market HAVING SUM(c.up) + SUM(c.down) + SUM(c.flat) > 0
+SELECT date, market, SUM(up), SUM(down), SUM(flat),
+       CASE WHEN date >= (SELECT MIN(date) FROM indicators) THEN SUM(new_high) END,
+       CASE WHEN date >= (SELECT MIN(date) FROM indicators) THEN SUM(new_low) END,
+       SUM(COALESCE(volume, 0)), SUM(COALESCE(turnover, 0))
+FROM market_cells
+GROUP BY date, market HAVING SUM(up) + SUM(down) + SUM(flat) > 0
 """
 
 

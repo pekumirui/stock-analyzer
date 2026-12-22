@@ -217,7 +217,7 @@ async function loadStockFin(){
   tbls.forEach(s => { $(s).innerHTML = ""; });
   let d = null;
   try {
-    d = await api(`/api/earnings/detail/${code}`, {signal: stockAc.signal});
+    d = await api(`/api/earnings/detail/${code}?history=all`, {signal: stockAc.signal});
   } catch(e){
     if(e.name === "AbortError") return;
     if(code !== stockCode) return;
@@ -228,15 +228,18 @@ async function loadStockFin(){
     }
   }
   if(code !== stockCode) return;
-  renderFin($("#st-cum-tbl"), d && d.cumulative, d);
-  renderFin($("#st-q-tbl"), d && d.quarterly, d);
+  renderFin($("#st-cum-tbl"), d && d.cumulative, d, FIN_SHOWN.years);
+  renderFin($("#st-q-tbl"), d && d.quarterly, d, FIN_SHOWN.quarters);
   renderProg($("#st-prog-tbl"), d && d.progress, d);
   renderRev($("#st-rev-tbl"), d && d.revisions, d);
 }
 
 document.querySelectorAll("#st-fin-tabs .ftab").forEach(b => b.onclick = () => {
   document.querySelectorAll("#st-fin-tabs .ftab").forEach(x => x.classList.toggle("on", x === b));
-  document.querySelectorAll("[data-stfin-wrap]").forEach(w => { w.hidden = w.dataset.stfinWrap !== b.dataset.stfin; });
+  document.querySelectorAll("[data-stfin-wrap]").forEach(w => {
+    w.hidden = w.dataset.stfinWrap !== b.dataset.stfin;
+    if(!w.hidden && b.dataset.stfin !== "rev") finBottom(w.firstElementChild);
+  });
 });
 
 function loadStockFilings(){

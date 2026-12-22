@@ -391,13 +391,13 @@ async function loadDetail(row){
   let d, ch;
   try {
     [d, ch] = await Promise.all([
-      apiMaybe(`/api/earnings/detail/${row.code}?disclosure_no=${encodeURIComponent(row.disclosure_no)}`, signal),
+      apiMaybe(`/api/earnings/detail/${row.code}?history=all&disclosure_no=${encodeURIComponent(row.disclosure_no)}`, signal),
       chartMaybe(row.code, signal)]);
   } catch(e){ if(e.name === "AbortError") return; throw e; }
   if(signal.aborted) return;
   drawEChart(ch, d && d.disclosed_date);
-  renderFin($("#cum-tbl"), d && d.cumulative, d);
-  renderFin($("#q-tbl"),   d && d.quarterly,  d);
+  renderFin($("#cum-tbl"), d && d.cumulative, d, FIN_SHOWN.years);
+  renderFin($("#q-tbl"),   d && d.quarterly,  d, FIN_SHOWN.quarters);
   renderProg($("#prog-tbl"), d && d.progress, d);
   renderRev($("#rev-tbl"), d && d.revisions,  d);
 }
@@ -458,7 +458,28 @@ function qBadge(r){
   if(q==="5Q") return `<span class="qb">5Q</span>`;
   return /^[1-4]Q$/.test(q) ? `<span class="qb qb-${q}">${q}</span>` : "";
 }
-function renderFin(el, rows, d){
+const FIN_SHOWN = {years: 5, quarters: 12};
+const isPast = r => r.kind==="actual" || r.kind==="actual_current" || r.kind==="single";
+const oldCount = (rows, shown) => Math.max(0, rows.filter(isPast).length - shown);
+const finMore = (n, cols) => n ? `<tr class="fin-more"><td class="l" colspan="${cols}"><button type="button">︿ 過去分を見る</button></td></tr>` : "";
+function finBottom(el){
+  const wrap = el.closest(".tbl-wrap");
+  wrap.scrollTop = wrap.scrollHeight;
+}
+function finFold(el){
+  el.classList.add("folded");
+  finBottom(el);
+  const btn = el.querySelector(".fin-more button");
+  if(!btn) return;
+  btn.onclick = () => {
+    const wrap = el.closest(".tbl-wrap");
+    const below = wrap.scrollHeight - wrap.scrollTop;
+    const folded = el.classList.toggle("folded");
+    btn.textContent = folded ? "︿ 過去分を見る" : "﹀ 過去分を閉じる";
+    wrap.scrollTop = folded ? wrap.scrollHeight : wrap.scrollHeight - below;
+  };
+}
+function renderFin(el, rows, d, shown){
   if(!rows || !rows.length){
     el.innerHTML = `<tr><td class="l sub">${d && d.notes && d.notes.single_unavailable ? "算出不能 (決算期変更など)" : "データなし"}</td></tr>`;
     return;
@@ -471,12 +492,14 @@ function renderFin(el, rows, d){
   let hi = -1;
   rows.forEach((r,i) => { if(r.kind==="actual_current" || r.kind==="single") hi = i; });
   const extra = r => r.kind==="actual_fy_prev" || String(r.kind||"").startsWith("forecast");
+  const old = oldCount(rows, shown);
+  h += finMore(old, MET.length + 3);
   rows.forEach((r,i) => {
     const now = r.kind==="actual_current" || (r.kind==="single" && i===hi);
     const fc = String(r.kind||"").startsWith("forecast");
     const prev = r.kind==="actual_fy_prev";
     const sep = extra(r) && !rows.slice(0,i).some(extra);
-    const cls = [now&&"now", fc&&"fc", prev&&"prevfy", sep&&"sep"].filter(Boolean).join(" ");
+    const cls = [now&&"now", fc&&"fc", prev&&"prevfy", sep&&"sep", i<old&&"old"].filter(Boolean).join(" ");
     const cell = (k, txt) => {
       const g = r.growth && r.growth[k];
       return `<td class="num${dc(k)}">${txt}<span class="g">${g ? gc(g) : " "}</span></td>`;
@@ -487,6 +510,7 @@ function renderFin(el, rows, d){
        + `<td class="num disc sub">${disc(r.disclosed_date)}</td></tr>`;
   });
   el.innerHTML = h + `</tbody>`;
+  finFold(el);
 }
 
 function renderProg(el, rows, d){
@@ -499,7 +523,9 @@ function renderProg(el, rows, d){
   let h = `<thead><tr><th class="l">決算期</th>`
         + FC_MET.map(([k,l])=>`<th class="${dc(k).trim()}">${l}</th>`).join("")
         + `<th class="disc">発表日</th></tr></thead><tbody>`;
-  rows.forEach(r => {
+  const old = oldCount(rows, FIN_SHOWN.years);
+  h += finMore(old, FC_MET.length + 2);
+  rows.forEach((r,i) => {
     const now = r.kind==="actual_current";
     const cell = k => {
       const b = r.base && r.base[k];
@@ -509,11 +535,12 @@ function renderProg(el, rows, d){
       return `<td class="num${dc(k)}">${progTxt(r.progress && r.progress[k])}`
            + `<span class="g"><span class="base" title="${tip}">${base}</span></span></td>`;
     };
-    h += `<tr class="${now?"now":""}"><td class="l" title="${now ? "累計 / 通期予想" : "累計 / 通期実績"}">${finLabel(r)}<span class="g">${finBadge(r) || " "}</span></td>`
+    h += `<tr class="${now?"now":i<old?"old":""}"><td class="l" title="${now ? "累計 / 通期予想" : "累計 / 通期実績"}">${finLabel(r)}<span class="g">${finBadge(r) || " "}</span></td>`
        + FC_MET.map(([k])=>cell(k)).join("")
        + `<td class="num disc sub">${disc(r.disclosed_date)}</td></tr>`;
   });
   el.innerHTML = h + `</tbody>`;
+  finFold(el);
 }
 
 const REV_BADGE = {forecast_initial:["期初","qb-init","期初予想"], forecast:["予想","qb-init","取得できる最初の予想"],
@@ -567,6 +594,7 @@ document.querySelectorAll("#earn-view .ftab").forEach(b => b.onclick = () => {
 document.querySelectorAll("#fin-box .ftab[data-fin]").forEach(b => b.onclick = () => {
   document.querySelectorAll("#fin-box .ftab[data-fin]").forEach(x => x.classList.toggle("on", x===b));
   for(const [k, sel] of Object.entries(FIN_WRAP)) $(sel).hidden = k !== b.dataset.fin;
+  if(b.dataset.fin !== "rev") finBottom($(FIN_WRAP[b.dataset.fin]).firstElementChild);
 });
 document.querySelectorAll("#earn-tabs .ftab").forEach(b => b.onclick = () => {
   document.querySelectorAll("#earn-tabs .ftab").forEach(x => x.classList.toggle("on", x===b));

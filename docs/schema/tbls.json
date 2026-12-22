@@ -3403,13 +3403,15 @@
      "name": "high_52w",
      "type": "FLOAT",
      "nullable": true,
-     "default": null
+     "default": null,
+     "comment": "52 週高値。当日を含む date − 364 日 以降の adj_high の最大"
     },
     {
      "name": "low_52w",
      "type": "FLOAT",
      "nullable": true,
-     "default": null
+     "default": null,
+     "comment": "52 週安値。同じ期間の adj_low の最小"
     },
     {
      "name": "rs_raw",
@@ -4662,14 +4664,14 @@
      "type": "INTEGER",
      "nullable": true,
      "default": null,
-     "comment": "indicators の close が high_52w 以上の銘柄数。indicators の無い日は NULL"
+     "comment": "adj_high が前日までの 52 週高値（date − 364 日 以降の adj_high の最大）を上回った銘柄数。indicators の最初の日より前は NULL"
     },
     {
      "name": "new_low",
      "type": "INTEGER",
      "nullable": true,
      "default": null,
-     "comment": "close が low_52w 以下の銘柄数"
+     "comment": "adj_low が前日までの 52 週安値（同じ期間の adj_low の最小）を下回った銘柄数。indicators の最初の日より前は NULL"
     },
     {
      "name": "volume",

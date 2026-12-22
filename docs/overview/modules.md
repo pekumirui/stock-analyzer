@@ -140,60 +140,62 @@ flowchart LR
   n10["jobs/market"]:::ext
   n11["jobs/monthly"]:::ext
   n12["jobs/ops"]:::ext
-  n13["mcp"]:::own
-  n14["tools/briefing"]:::own
-  n15["tools/corpus"]:::own
-  n16["tools/dataflow"]:::own
-  n17["tools/jobs"]:::own
-  n18["tools/logmi"]:::own
-  n19["tools/market"]:::own
-  n20["tools/mcp"]:::own
-  n21["tools/monthly"]:::own
-  n22["tools/overview"]:::own
-  n23["tools/paper_trade"]:::own
-  n24["tools/schema"]:::own
-  n25["tools/screen"]:::own
-  n26["tools/tdnet_pdf"]:::own
-  n27["tools/wiki"]:::own
-  n28["tools/xbrl"]:::own
-  n29["vendor"]:::ext
+  n13["jobs/xbrl"]:::ext
+  n14["mcp"]:::own
+  n15["tools/briefing"]:::own
+  n16["tools/corpus"]:::own
+  n17["tools/dataflow"]:::own
+  n18["tools/jobs"]:::own
+  n19["tools/logmi"]:::own
+  n20["tools/market"]:::own
+  n21["tools/mcp"]:::own
+  n22["tools/monthly"]:::own
+  n23["tools/overview"]:::own
+  n24["tools/paper_trade"]:::own
+  n25["tools/schema"]:::own
+  n26["tools/screen"]:::own
+  n27["tools/tdnet_pdf"]:::own
+  n28["tools/wiki"]:::own
+  n29["tools/xbrl"]:::own
+  n30["vendor"]:::ext
   n0 --> n2
   n0 --> n4
-  n13 --> n2
-  n13 --> n3
-  n13 --> n4
-  n13 --> n6
-  n13 --> n8
+  n14 --> n2
+  n14 --> n3
   n14 --> n4
-  n14 --> n10
-  n14 --> n11
-  n14 --> n12
-  n15 --> n2
-  n15 --> n8
-  n15 --> n14
-  n16 --> n17
-  n16 --> n24
-  n16 --> n25
-  n17 --> n16
-  n17 --> n20
-  n18 --> n2
-  n18 --> n7
-  n18 --> n9
-  n19 --> n4
-  n19 --> n8
-  n21 --> n1
-  n21 --> n5
-  n21 --> n8
-  n21 --> n11
-  n22 --> n16
-  n22 --> n17
-  n23 --> n6
-  n24 --> n16
-  n25 --> n16
-  n26 --> n8
-  n27 --> n24
-  n28 --> n8
-  n28 --> n29
+  n14 --> n6
+  n14 --> n8
+  n15 --> n4
+  n15 --> n10
+  n15 --> n11
+  n15 --> n12
+  n16 --> n2
+  n16 --> n8
+  n16 --> n13
+  n16 --> n15
+  n17 --> n18
+  n17 --> n25
+  n17 --> n26
+  n18 --> n17
+  n18 --> n21
+  n19 --> n2
+  n19 --> n7
+  n19 --> n9
+  n20 --> n4
+  n20 --> n8
+  n22 --> n1
+  n22 --> n5
+  n22 --> n8
+  n22 --> n11
+  n23 --> n17
+  n23 --> n18
+  n24 --> n6
+  n25 --> n17
+  n26 --> n17
+  n27 --> n8
+  n28 --> n25
+  n29 --> n8
+  n29 --> n30
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -231,7 +233,7 @@ flowchart LR
 | `tools` |  |
 | `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
 | `tools/ci` |  |
-| `tools/corpus` | `app`, `app/corpus`, `app/xbrl`, `jobs`, `tools/briefing` |
+| `tools/corpus` | `app`, `app/corpus`, `app/xbrl`, `jobs`, `jobs/xbrl`, `tools/briefing` |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |

@@ -5,9 +5,12 @@ import re
 import sqlite3
 import urllib.error
 import urllib.request
-from datetime import date
+from bisect import bisect_left
+from datetime import date, timedelta
 from typing import Any, Callable
 from urllib.parse import quote, urlencode, urlparse
+
+from app.config import SPAN_52W_DAYS
 
 DAY_TIMEOUT = 60
 APP_TIMEOUT = 20
@@ -562,14 +565,14 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
         t, cl, v = ch["t"], ch["c"], ch.get("v") or []
         i = _at_or_before(t, today)
         if i >= 0:
-            lo = max(0, i - 244)
-            hi_v, lo_v = max(cl[lo:i + 1]), min(cl[lo:i + 1])
+            lo = bisect_left(t, (date.fromisoformat(t[i]) - timedelta(days=SPAN_52W_DAYS)).isoformat())
+            hi_v, lo_v = max(ch["h"][lo:i + 1]), min(ch["l"][lo:i + 1])
             v20 = v[max(0, i - 19):i + 1]
             v60 = v[max(0, i - 59):i + 1]
             out += ["", f"## 株価（調整後。{t[i]} 時点）",
                     (f"騰落% 5日 {_pct(_ret(cl, i, 5))} / 20日 {_pct(_ret(cl, i, 20))} / 60日 {_pct(_ret(cl, i, 60))} / "
                     f"120日 {_pct(_ret(cl, i, 120))} / 240日 {_pct(_ret(cl, i, 240))}"),
-                    f"1年高値 {hi_v}（現値は {_pct((cl[i] / hi_v - 1) * 100)}%） / 1年安値 {lo_v}（{_pct((cl[i] / lo_v - 1) * 100)}%）",
+                    f"52週高値 {hi_v}（現値は {_pct((cl[i] / hi_v - 1) * 100)}%） / 52週安値 {lo_v}（{_pct((cl[i] / lo_v - 1) * 100)}%）",
                     f"出来高 20日平均 {sum(v20) / len(v20):,.0f} / 60日平均 {sum(v60) / len(v60):,.0f}"]
     perf = get_json(f"/api/earnings-performance/{c}", None, APP_TIMEOUT)
     if isinstance(perf, list) and perf:
