@@ -37,6 +37,7 @@ import market_tools
 import model_tools
 import oauth
 import xbrl_compare
+from app.filing_category import CATEGORIES
 from app.fin_model.authors import AUTHOR_AI_CHOICES, MAX_VERSION_LENGTH, VERSION_PATTERN
 from app.paper_trade import accounts as paper_accounts
 from app.paper_trade import db as paper_db
@@ -3400,11 +3401,24 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と"
             "決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。"
             "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
-            "as_of を渡すとその時刻までに出た書類だけ。"
+            "既定は直近 1 年で、それより前に残っている件数も返す。古い書類は since に日付を渡すと出る。"
+            "as_of を渡すとその時刻までに出た書類だけで、1 年もその時刻から数える。"
         ),
         {
             "type": "object",
-            "properties": {"code": {"type": "string"}, "as_of": AS_OF_ARG},
+            "properties": {
+                "code": {"type": "string"},
+                "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限。既定は 1 年前"},
+                "categories": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(CATEGORIES)},
+                    "description": (
+                        "種類で絞る。省くと全部。earnings（決算短信）、revision（業績・配当予想の修正）、briefing（説明資料。決算説明資料の表も）、"
+                        "monthly（月次）、edinet（有報など）、timely（受注・M&A・借入・特別損益・資産譲渡）、transcript（説明会の書き起こし）、other（その他）"
+                    ),
+                },
+                "as_of": AS_OF_ARG,
+            },
             "required": ["code"],
         },
         tool_earnings_docs,

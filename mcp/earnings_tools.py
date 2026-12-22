@@ -11,6 +11,8 @@ from typing import Any, Callable
 from urllib.parse import quote, urlencode, urlparse
 
 from app.config import SPAN_52W_DAYS
+from app.filing_category import CATEGORIES
+from app.point_in_time import parse_as_of
 
 DAY_TIMEOUT = 60
 APP_TIMEOUT = 20
@@ -453,6 +455,9 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
 
 CorpusIds = Callable[[str], set[str] | None]
 NO_LEN = 14
+DOCS_YEARS = 1
+DECK_CATEGORY = "briefing"
+FILINGS_ALL = 10000
 
 
 def _corpus_id(x: dict[str, Any], ids: set[str] | None, tails: dict[str, str]) -> str:
@@ -471,28 +476,59 @@ def _original(x: dict[str, Any]) -> str:
     if docs:
         return " ".join(d.get("part") or "" for d in docs)
     link = x.get("link") or ""
+    if x.get("source") == "edinet":
+        return ""
     return "月次の表（monthly_get）" if link.startswith("#monthly/") else link
 
 
+def _docs_since(args: dict[str, Any]) -> date:
+    today = date.today()
+    as_of = as_of_param(args).get("as_of")
+    until = min(parse_as_of(as_of).date(), today) if as_of else today
+    return parse_date(args.get("since"), "since", default=_years_back(until, DOCS_YEARS))
+
+
+def _split_since(rows: list[dict[str, Any]], key: str, since: date) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    first = since.isoformat()
+    return [x for x in rows if x[key] >= first], [x for x in rows if x[key] < first]
+
+
+def _docs_range(since: date, categories: list[str], old_filings: list[dict[str, Any]], old_decks: list[dict[str, Any]]) -> str:
+    head = f"{since} 以降の書類" + (f"（種類は {'・'.join(categories)} だけ）" if categories else "")
+    if not old_filings and not old_decks:
+        return f"{head}。これより前の書類は無い。"
+    first = min([x["submitted_at"][:10] for x in old_filings] + [x["pubdate"][:10] for x in old_decks])
+    return (f"{head}。これより前に開示 {len(old_filings)} 件・説明資料 {len(old_decks)} 件がある（一番古いのは {first}）。"
+            "since に古い日付を渡すと出る。")
+
+
 def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str, corpus_ids: CorpusIds | None = None) -> str:
+    categories = _str_list(args.get("categories"), "categories")
+    if set(categories) - set(CATEGORIES):
+        raise ValueError(f"categories must be from {', '.join(CATEGORIES)}")
     c = quote(code5, safe="")
-    f = get_json(f"/api/stock/{c}/filings", as_of_param(args), APP_TIMEOUT)
+    f = get_json(f"/api/stock/{c}/filings", {"limit": FILINGS_ALL, **as_of_param(args)}, APP_TIMEOUT)
     k = get_json(f"/api/stock/{c}/decks", as_of_param(args), APP_TIMEOUT)
     ids = corpus_ids(code5) if corpus_ids else None
     tails = {i[-NO_LEN:]: i for i in sorted(ids or ()) if i.isdigit() and len(i) >= NO_LEN}
-    deck_nos = {str(x.get("document_id") or "")[-NO_LEN:] for x in k.get("decks") or []}
+    since = _docs_since(args)
+    all_decks = k.get("decks") or []
+    deck_nos = {str(x.get("document_id") or "")[-NO_LEN:] for x in all_decks}
+    filings, old_filings = _split_since(
+        [x for x in f.get("filings") or [] if x.get("disclosure_no") not in deck_nos and (not categories or x["category"] in categories)],
+        "submitted_at", since)
+    deck_rows, old_decks = _split_since(all_decks if not categories or DECK_CATEGORY in categories else [], "pubdate", since)
     rows = [["日時", "種類", "訂正", "題名", "番号", "doc_id", "原文"]]
-    for x in f.get("filings") or []:
-        if x.get("disclosure_no") in deck_nos:
-            continue
+    for x in filings:
         rows.append([x.get("submitted_at"), x.get("label"), "訂正" if x.get("is_amendment") else "", x.get("title"),
                      x.get("disclosure_no") or (x.get("doc_id") if x.get("source") == "edinet" else ""),
                      _corpus_id(x, ids, tails), _original(x)])
     decks = [["公開日", "題名", "document_id", "索引", "ページ数", "文字"]]
-    for x in k.get("decks") or []:
+    for x in deck_rows:
         decks.append([x.get("pubdate"), x.get("title"), x.get("document_id"),
                       "済" if x.get("indexed") else "未", x.get("pages") or "", _deck_text_label(x)])
     out = [f"{code4(code5)} {f.get('name')} {f.get('sector33') or ''} {f.get('market') or ''}",
+           _docs_range(since, categories, old_filings, old_decks),
            ("開示は TDnet の決算短信・修正・説明資料・月次・適時開示（受注・M&A・借入・特別損益・資産譲渡・その他）と、"
             "EDINET の有報・四半期報・半期報・臨時報告書、ログミーファイナンスの説明会の書き起こし（決算説明会・"
             "個人投資家向け説明会。日時は記事の公開日時）。番号は TDnet の 14 桁の開示番号か EDINET の docID。"),

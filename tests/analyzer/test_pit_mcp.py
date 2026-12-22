@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import insert
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +28,7 @@ from app.corpus import JST, Document, Source
 from app.api import stock_decks
 from app.api import stock_filings
 from app.db import engine as stock_engine
+from app.main import app
 from app.market import briefing_index as bi
 from app.models import (
     BriefingDocument, DailyPrice, FredObservation, FredSeries, FxRate, JmtbaRelease, JmtbaValue, MonthlyElement, MonthlyPublication, MonthlyTable,
@@ -283,7 +285,7 @@ def test_future_ids_fail_like_ids_that_never_existed() -> None:
 
 
 def test_earnings_docs_doc_id_reads_in_corpus_read() -> None:
-    listed, _ = _locked(FAR).call("earnings_docs", {"code": "6036"})
+    listed, _ = _locked(FAR).call("earnings_docs", {"code": "6036", "since": "2026-01-01"})
     block = listed.split("## 開示\n", 1)[1].split("\n\n", 1)[0].splitlines()
     head = block[0].split("\t")
     row = next(dict(zip(head, ln.split("\t"))) for ln in block[1:] if "qualitative" in ln)
@@ -294,12 +296,35 @@ def test_earnings_docs_doc_id_reads_in_corpus_read() -> None:
 def test_document_list_is_cut_before_the_limit(monkeypatch) -> None:
     monkeypatch.setattr(stock_filings, "FILINGS_LIMIT", 1)
     monkeypatch.setattr(stock_decks, "DECKS_LIMIT", 1)
-    newest, _ = _locked(FAR).call("earnings_docs", {"code": "6036"})
-    assert "\t081220260814500005\t" in newest and "\t081220260515500004\t" not in newest
-    assert "\tb-day\t" in newest and "b-q3" not in newest
-    cut, _ = _locked("2026-05-15T15:30").call("earnings_docs", {"code": "6036"})
-    assert "\t081220260515500004\t" in cut and "081220260814500005" not in cut
-    assert "b-q3" in cut and "b-day" not in cut
+    client = TestClient(app)
+
+    def shown(as_of: str | None) -> tuple[list[str], list[str]]:
+        docs, decks = (client.get(f"/api/stock/{ACME}/{kind}", params={"as_of": as_of} if as_of else {}).json()[kind]
+                       for kind in ("filings", "decks"))
+        return [d["doc_id"] for d in docs], [d["document_id"] for d in decks]
+
+    assert shown(None) == (["081220260814500005"], ["b-day"])
+    assert shown("2026-05-15T15:30") == (["081220260515500004"], ["b-q3"])
+
+
+def test_the_document_list_reaches_past_the_screen_limit(monkeypatch) -> None:
+    monkeypatch.setattr(stock_filings, "FILINGS_LIMIT", 1)
+    text, _ = _locked(FAR).call("earnings_docs", {"code": "6036", "since": "2026-01-01"})
+    assert "\t081220260814500005\t" in text and "\t081220260515500004\t" in text
+
+
+@pytest.mark.parametrize(("at", "filings", "decks"), [
+    ("2026-05-15T15:29", 1, 0), ("2026-05-15T15:30", 2, 1), ("2026-08-10T15:59", 3, 1), ("2026-08-10T16:00", 4, 1),
+    ("2026-08-14T15:29", 5, 1), ("2026-08-14T15:30", 6, 1), ("2026-08-14T23:59:59", 6, 2),
+])
+def test_the_count_outside_the_range_is_cut_by_the_lock(at: str, filings: int, decks: int) -> None:
+    text, _ = _locked(at).call("earnings_docs", {"code": "6036", "since": "2026-12-01", "as_of": "2100-01-01"})
+    assert f"これより前に開示 {filings} 件・説明資料 {decks} 件がある" in text.splitlines()[1]
+
+
+def test_the_default_range_counts_one_year_back_from_the_lock() -> None:
+    text, _ = _locked("2026-08-14T15:30").call("earnings_docs", {"code": "6036"})
+    assert text.splitlines()[1].startswith("2025-08-14 以降の書類")
 
 
 @pytest.mark.parametrize(("name", "args"), [
