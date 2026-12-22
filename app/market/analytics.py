@@ -1303,24 +1303,27 @@ def half_forecast_status(stmt: Statement, cum: list[dict]) -> str | None:
     return "fy_only" if any(r["kind"] == "forecast_fy" for r in cum) else "none"
 
 
-def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None) -> dict:
+def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None, full: bool = False) -> dict:
     tol = EP["fy_match_tol_days"]
-    hist = statement_history(db, stmt.code, stmt.disclosed_date,
-                             366 * (EP["cum_history_years"] + 1), as_of=as_of)
+    years = EP["all_history_years"] if full else EP["cum_history_years"]
+    quarters = 4 * years if full else EP["single_history_quarters"]
+    hist = statement_history(db, stmt.code, stmt.disclosed_date, 366 * (years + 1), as_of=as_of)
     attach_gross_profit(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
     attach_standards(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
     attach_restated(db, hist if stmt in hist else [*hist, stmt], stmt.disclosed_date, as_of=as_of)
     stmt = current_statement(hist, stmt)
     odd = frozenset(end for _, end in company_irregular_years(db, stmt.code, as_of=as_of))
-    cum = cumulative_rows(hist, stmt, EP["cum_history_years"], tol, odd)
-    qtr = quarterly_rows(hist, stmt, EP["single_history_quarters"], tol, odd)
+    cum = cumulative_rows(hist, stmt, years, tol, odd)
+    qtr = quarterly_rows(hist, stmt, quarters, tol, odd)
+    past = sum(r["kind"] == "actual" for r in cum)
+    recent = cum[max(0, past - EP["cum_history_years"] + 1):] + qtr[-EP["single_history_quarters"]:]
     return {
-        "progress": progress_rows(hist, stmt, EP["cum_history_years"], tol),
+        "progress": progress_rows(hist, stmt, years, tol),
         "label": period_label(stmt.fiscal_year_end, stmt.type_of_period),
         "cumulative": cum,
         "quarterly": qtr,
         "notes": {
-            "no_ordinary": all(r["values"].get("ordinary_profit") is None for r in cum + qtr),
+            "no_ordinary": all(r["values"].get("ordinary_profit") is None for r in recent),
             "single_unavailable": not qtr,
             "half_forecast": half_forecast_status(stmt, cum),
         },

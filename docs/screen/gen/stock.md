@@ -242,6 +242,7 @@ flowchart LR
 | `disclosure_no` | query | string |  |  |
 | `rev_source` | query | string（`^(jquants\|xbrl)$`） |  |  |
 | `as_of` | query | string |  |  |
+| `history` | query | recent / all |  | `recent` |
 
 ### GET /api/models
 

@@ -155,6 +155,7 @@ EARNINGS_PARAMS = {
     "list_history_days": 800,
     "cum_history_years": 5,
     "single_history_quarters": 12,
+    "all_history_years": 11,
     "fy_match_tol_days": 45,
     "revision_noise_th": 0.001,
     "revision_history_years": 4,
