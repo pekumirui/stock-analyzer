@@ -24,16 +24,17 @@ import log_mcp as m
 import pit_mcp
 
 from app import corpus
-from app.corpus import JST, Document, Source
+from app.corpus import JST, Document, Source, timely
 from app.api import stock_decks
 from app.api import stock_filings
-from app.db import engine as stock_engine
+from app.db import SessionLocal, engine as stock_engine
 from app.main import app
 from app.market import briefing_index as bi
 from app.models import (
     BriefingDocument, DailyPrice, FredObservation, FredSeries, FxRate, JmtbaRelease, JmtbaValue, MonthlyElement, MonthlyPublication, MonthlyTable,
-    MonthlyValue, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlSegment, XbrlStdItem,
+    MonthlyValue, Statement, Stock, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlSegment, XbrlStdItem,
 )
+from tests.xbrl.test_tdnet_pdf import make_pdf
 from tests.xbrl.test_three_statements import _presentation, seed
 
 NOW = datetime(2026, 1, 1)
@@ -118,7 +119,7 @@ def _seed_stock() -> None:
                                      ("20260812500007", date(2026, 8, 12), None, "時刻なしの原文")):
             body = f"<p>{html}</p>".encode()
             conn.execute(insert(TdnetPdfDocument).values(
-                disclosure_no=no, code=ACME, disclosed_date=day, disclosed_time=clock, title=f"PDF {no}", status="ok",
+                disclosure_no=no, code=ACME, disclosed_date=day, disclosed_time=clock, title=f"業績予想の修正 {no}", status="ok",
                 html_gz=gzip.compress(body), bytes=len(body), sha256=f"{no:0>64}", pages=1, created_at=NOW,
             ))
         for doc_id, pubdate in (("b-q3", "2026-05-15 15:30:00"), ("b-day", "2026-08-14 00:00:00")):
@@ -320,6 +321,36 @@ def test_the_document_list_reaches_past_the_screen_limit(monkeypatch) -> None:
 def test_the_count_outside_the_range_is_cut_by_the_lock(at: str, filings: int, decks: int) -> None:
     text, _ = _locked(at).call("earnings_docs", {"code": "6036", "since": "2026-12-01", "as_of": "2100-01-01"})
     assert f"これより前に開示 {filings} 件・説明資料 {decks} 件がある" in text.splitlines()[1]
+
+
+NEW_KINDS = {
+    "20260814500101": "第三者割当による新株式発行に関するお知らせ",
+    "20260814500102": "当社システムへの不正アクセスに関するお知らせ",
+    "20260814500103": "剰余金の配当に関するお知らせ",
+    "20260814500104": "自己株式取得に係る事項の決定に関するお知らせ",
+    "20260814500105": "固定資産の取得に関するお知らせ",
+    "20260814500106": "2026年6月期 決算補足資料",
+}
+
+
+def test_the_added_kinds_are_read_from_the_minute_they_were_disclosed(world: Path) -> None:
+    at = datetime(2026, 8, 14, 15, 30)
+    with SessionLocal() as db:
+        db.add_all([TdnetDisclosure(disclosure_no=no, code=SEG, disclosed_at=at, title=title, origin="tdnet_list")
+                    for no, title in {**NEW_KINDS, "20260814500107": "人事異動に関するお知らせ"}.items()])
+        db.commit()
+        timely.ingest(corpus.open_engine(world / "corpus" / "corpus.db"), db, timely.notices(db, code=SEG),
+                      lambda n: make_pdf("body of", n.no), world / "timely", log=lambda s: None)
+    for no in NEW_KINDS:
+        calls = (("corpus_search", {"query": no, "code": SEG}), ("corpus_read", {"doc_id": no}),
+                 ("earnings_docs", {"code": SEG, "since": "2026-08-01"}))
+        for name, args in calls:
+            assert f"{no}" in _locked(at).call(name, args)[0]
+            hidden = _locked(at - MINUTE).call(name, {**args, "as_of": "2100-01-01"})[0]
+            assert NEW_KINDS[no] not in hidden and f"body of {no}" not in hidden and f"\t{no}\t" not in hidden
+    listed = [_locked(t).call("earnings_docs", {"code": SEG, "since": "2026-08-01"})[0] for t in (at - MINUTE, at)]
+    assert "その他（" not in listed[0] and "は 1 件で、下の表に出していない" in listed[1]
+    assert "人事異動" not in listed[1]
 
 
 def test_the_default_range_counts_one_year_back_from_the_lock() -> None:

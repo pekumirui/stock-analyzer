@@ -9,8 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import corpus, transcripts
-from ..corpus.timely import kinds
+from .. import corpus, disclosure_kinds, transcripts
 from ..db import get_session
 from ..filing_category import Category
 from ..models import (
@@ -32,12 +31,6 @@ EDINET_URL = "https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?{},,"
 
 FilingDocumentPart = one_of(XbrlDocument.part)
 
-TANSHIN_TYPES = ("annual", "quarterly", "semiannual")
-REVISION_TYPES = ("forecast_revision", "dividend_revision")
-TANSHIN_WORDS = ("決算短信", "Financial")
-BRIEFING_WORDS = ("説明資料", "説明会資料", "プレゼンテーション")
-MONTHLY_WORDS = ("月次", "月度", "速報")
-TIMELY_LABELS = {"order": "受注", "m_and_a": "M&A", "borrowing": "借入", "extraordinary": "特別損益", "asset_sale": "資産譲渡"}
 EDINET_LABELS = {
     "120": "有報", "130": "有報", "140": "四半期報", "150": "四半期報",
     "160": "半期報", "170": "半期報", "180": "臨時報告", "190": "臨時報告",
@@ -81,20 +74,6 @@ class StockFilings(Shape):
     market: str | None
     sector33: str | None
     filings: list[StockFiling]
-
-
-def tdnet_category(title: str, doc_type: str | None) -> tuple[Category, str]:
-    if doc_type in TANSHIN_TYPES or any(w in title for w in TANSHIN_WORDS):
-        return "earnings", "決算"
-    found = kinds(title)
-    if doc_type in REVISION_TYPES or any(k in REVISION_TYPES for k in found):
-        return "revision", "修正"
-    if any(w in title for w in BRIEFING_WORDS):
-        return "briefing", "説明資料"
-    if any(w in title for w in MONTHLY_WORDS):
-        return "monthly", "月次"
-    timely = next((k for k in found if k in TIMELY_LABELS), None)
-    return ("timely", TIMELY_LABELS[timely]) if timely else ("other", "その他")
 
 
 def _title(*titles: str | None) -> str | None:
@@ -175,7 +154,7 @@ def _tdnet_row(no: str, t: _Tdnet, now: datetime) -> dict:
     title = _title(t.listed and t.listed.title, t.zip and t.zip.title, t.pdf and t.pdf.title,
                    t.pdf_filing and t.pdf_filing.title)
     doc_type = (t.zip or t.pdf_filing).doc_type if (t.zip or t.pdf_filing) else None
-    category, label = tdnet_category(title or "", doc_type)
+    category, label = disclosure_kinds.category(title or "", doc_type)
     if t.parts:
         docs, attribution = t.parts, None
     elif t.pdf is not None:

@@ -60,6 +60,12 @@ FILINGS = {"name": "ハードオフ", "sector33": "小売業", "market": "プラ
      "submitted_at": "2026-12-01 15:00", "title": "大型受注に関するお知らせ", "category": "timely", "label": "受注",
      "is_amendment": False, "attribution": None, "documents": [],
      "link": "https://www.release.tdnet.info/inbs/140120261201500009.pdf"},
+    {"key": "t20261110500010", "source": "tdnet", "disclosure_no": "20261110500010", "doc_id": None,
+     "submitted_at": "2026-11-10 15:00", "title": "人事異動に関するお知らせ", "category": "other", "label": "その他",
+     "is_amendment": False, "attribution": None, "documents": [], "link": None},
+    {"key": "t20240105000011", "source": "tdnet", "disclosure_no": "20240105000011", "doc_id": None,
+     "submitted_at": "2024-01-05 15:00", "title": "自己株式の取得状況に関するお知らせ", "category": "other", "label": "その他",
+     "is_amendment": False, "attribution": None, "documents": [], "link": None},
     {"key": "eS100ABCD", "source": "edinet", "disclosure_no": None, "doc_id": "S100ABCD",
      "submitted_at": "2026-09-20 10:00", "title": "有価証券報告書", "category": "edinet", "label": "有報",
      "is_amendment": False, "attribution": None, "documents": [],
@@ -374,11 +380,23 @@ def test_earnings_docs_covers_one_year_and_says_what_is_older(app_env):
     (["earnings"], ["20260806511357"], 0, "開示 1 件・説明資料 0 件"),
     (["timely", "edinet"], ["20261201500009", "S100ABCD"], 0, "これより前の書類は無い"),
     (["briefing"], [], 2, "これより前の書類は無い"),
+    (["other"], ["20261110500010"], 0, "開示 1 件・説明資料 0 件"),
 ])
 def test_earnings_docs_narrows_filings_and_decks_by_the_screen_category(app_env, categories, filings, decks, older):
     line, got_filings, got_decks = _docs({"categories": categories})
     assert (got_filings, len(got_decks)) == (filings, decks)
     assert f"種類は {'・'.join(categories)} だけ" in line and older in line
+
+
+def test_earnings_docs_only_counts_the_other_filings_until_they_are_asked_for(app_env):
+    line = "その他（自己株式の取得状況・人事・株主総会・製品の発表など）は {}で、下の表に出していない。categories に other を渡すと出る。"
+    text = _call("earnings_docs", {"code": "2674", "as_of": "2026-12-22"})
+    assert text.splitlines()[2] == line.format("1 件（これより前に 1 件）")
+    assert "人事異動" not in text
+    everything = _call("earnings_docs", {"code": "2674", "since": "2024-01-01"})
+    assert everything.splitlines()[2] == line.format("2 件")
+    asked = _call("earnings_docs", {"code": "2674", "as_of": "2026-12-22", "categories": ["other", "timely"]})
+    assert "人事異動" in asked and "下の表に出していない" not in asked
 
 
 def test_earnings_docs_refuses_an_unknown_category(app_env):
