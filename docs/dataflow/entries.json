@@ -396,6 +396,8 @@
     "earnings_date_pubs": "W",
     "earnings_events": "W",
     "indicators": "W",
+    "margin_alerts": "W",
+    "margin_balances": "W",
     "market_breadth_daily": "W",
     "market_index_daily": "W",
     "statements": "W",

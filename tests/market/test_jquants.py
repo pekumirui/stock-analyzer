@@ -272,6 +272,12 @@ def test_run_daily_uses_injected_client() -> None:
             return [{"DiscNo": "L1", "Code": "72030", "DiscDate": "2026-09-01",
                      "DiscTime": "20:00", "DocType": "EarnForecastRevision", "CurPerType": "FY"}]
 
+        def margin_alert(self, pub_date):
+            return []
+
+        def margin_interest(self, date=None, published_date=None):
+            return []
+
     try:
         with patch("app.market.ingest.JQuantsClient", JQ):
             db.query(Statement).filter(Statement.disclosure_no == "L1").delete()

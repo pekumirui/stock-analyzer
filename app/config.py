@@ -114,7 +114,7 @@ METI_SEKIYU_SOKUHO_URL = os.getenv("METI_SEKIYU_SOKUHO_URL", "https://www.meti.g
 METI_USER_AGENT = "Mozilla/5.0 (compatible; stock-analyzer; +https://kabukpi.com/)"
 METI_FAIL_PAGE_DAYS = int(os.getenv("METI_FAIL_PAGE_DAYS", "3"))
 
-RATE_LIMIT_PER_MIN = int(os.getenv("JQUANTS_RATE_LIMIT", "60"))
+RATE_LIMIT_PER_MIN = int(os.getenv("JQUANTS_RATE_LIMIT", "120"))
 RATE_LIMIT_FINS_PER_MIN = 60
 EARNINGS_DATE_LOOKBACK_DAYS = 5 * 365 - 7
 

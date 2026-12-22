@@ -106,6 +106,15 @@ erDiagram
     String code FK
     Date date FK
   }
+  margin_alerts {
+    String code PK, FK
+    Date app_date PK
+    Date pub_date PK
+  }
+  margin_balances {
+    String code PK, FK
+    Date date PK
+  }
   market_breadth_daily {
     Date date PK
     String market PK
@@ -171,6 +180,8 @@ erDiagram
   stocks ||..o{ daily_prices : code
   stocks ||..o{ earnings_date_pubs : code
   stocks ||..o{ homepages : code
+  stocks ||..o{ margin_alerts : code
+  stocks ||..o{ margin_balances : code
   stocks ||..o{ pts_snapshots : code
   stocks ||..o{ stock_class_intervals : code
   stocks ||..o{ tanshin_covers : code
@@ -597,6 +608,77 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 |---|---|---|
 | `ix_limit_move_reasons_date_code` | date, code |  |
 
+### margin_alerts
+
+日々公表信用取引残高と信用規制（J-Quants margin-alert）。訂正は同じ (code, app_date) に新しい pub_date の行が足され、訂正前の行も残る。その日に有効な行は app/market/margin.py の alerts_on で引く
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#margin_alerts)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
+| `app_date` | DATE |  | PK |  |  | 申込日。残高の時点 |
+| `pub_date` | DATE |  | PK |  |  | 公表日 |
+| `reg_class` | VARCHAR(3) |  |  |  |  | 東証信用貸借規制区分。001=日証金の注意喚起・申込制限, 002=日々公表, 003〜006=東証の規制（1〜4次）, 101=規制解除, 102=監理 |
+| `restricted` | INTEGER |  |  |  |  | 1=東証の信用取引の規制措置 |
+| `daily_publication` | INTEGER |  |  |  |  | 1=東証の日々公表銘柄 |
+| `monitoring` | INTEGER |  |  |  |  | 1=東証の特別注意銘柄 |
+| `restricted_by_jsf` | INTEGER |  |  |  |  | 1=日証金の貸株申込制限（売り禁） |
+| `precaution_by_jsf` | INTEGER |  |  |  |  | 1=日証金の貸株注意喚起 |
+| `unclear_or_sec_on_alert` | INTEGER |  |  |  |  | 1=不明確情報等の注意喚起 |
+| `short_out` | FLOAT | 可 |  |  |  | 売残の合計（株）。一般と制度の和 |
+| `short_out_chg` | FLOAT | 可 |  |  |  | 前日比（株）。前日に公表されていない銘柄は NULL |
+| `short_out_ratio` | FLOAT | 可 |  |  |  | 上場比（%）。ETF は NULL |
+| `long_out` | FLOAT | 可 |  |  |  | 買残の合計（株）。一般と制度の和 |
+| `long_out_chg` | FLOAT | 可 |  |  |  | 前日比（株） |
+| `long_out_ratio` | FLOAT | 可 |  |  |  | 上場比（%）。ETF は NULL |
+| `sl_ratio` | FLOAT | 可 |  |  |  | 取組比率（%）。売残 ÷ 買残 × 100 |
+| `short_neg_out` | FLOAT | 可 |  |  |  | 一般信用の売残（株） |
+| `short_neg_out_chg` | FLOAT | 可 |  |  |  | 前日比（株） |
+| `short_std_out` | FLOAT | 可 |  |  |  | 制度信用の売残（株） |
+| `short_std_out_chg` | FLOAT | 可 |  |  |  | 前日比（株） |
+| `long_neg_out` | FLOAT | 可 |  |  |  | 一般信用の買残（株） |
+| `long_neg_out_chg` | FLOAT | 可 |  |  |  | 前日比（株） |
+| `long_std_out` | FLOAT | 可 |  |  |  | 制度信用の買残（株） |
+| `long_std_out_chg` | FLOAT | 可 |  |  |  | 前日比（株） |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_margin_alerts_app_date` | app_date, pub_date |  |
+
+### margin_balances
+
+全銘柄の信用取引残高（J-Quants margin-interest）。申込日 2026-09-25 からは毎営業日、それより前は週末の分だけ
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#margin_balances)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
+| `date` | DATE |  | PK |  |  | 申込日。残高の時点 |
+| `pub_date` | DATE | 可 |  |  |  | 公表日。申込日 2026-09-24 以前は NULL |
+| `iss_type` | VARCHAR(1) |  |  |  |  | 1=信用銘柄, 2=貸借銘柄, 3=その他 |
+| `short_vol` | FLOAT | 可 |  |  |  | 売残の合計（株） |
+| `long_vol` | FLOAT | 可 |  |  |  | 買残の合計（株） |
+| `short_neg_vol` | FLOAT | 可 |  |  |  | 一般信用の売残（株） |
+| `long_neg_vol` | FLOAT | 可 |  |  |  | 一般信用の買残（株） |
+| `short_std_vol` | FLOAT | 可 |  |  |  | 制度信用の売残（株） |
+| `long_std_vol` | FLOAT | 可 |  |  |  | 制度信用の買残（株） |
+| `short_val` | FLOAT | 可 |  |  |  | 売残の合計（円）。金額は申込日 2026-09-24 以前は NULL |
+| `long_val` | FLOAT | 可 |  |  |  | 買残の合計（円） |
+| `short_neg_val` | FLOAT | 可 |  |  |  | 一般信用の売残（円） |
+| `long_neg_val` | FLOAT | 可 |  |  |  | 一般信用の買残（円） |
+| `short_std_val` | FLOAT | 可 |  |  |  | 制度信用の売残（円） |
+| `long_std_val` | FLOAT | 可 |  |  |  | 制度信用の買残（円） |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_margin_balances_date` | date |  |
+
 ### market_breadth_daily
 
 市場区分ごとの騰落数・新高値・新安値・出来高・売買代金。日次バッチが全期間を作り直す
@@ -705,7 +787,7 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 
 ### stock_class_intervals
 
-J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分が続いた区間 [valid_from, valid_to)。廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）
+J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分・貸借区分が続いた区間 [valid_from, valid_to)。廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）
 
 読み書きするバッチ・API: [データの流れ](../dataflow/market.md#stock_class_intervals)
 
@@ -720,6 +802,7 @@ J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分�
 | `market` | VARCHAR | 可 |  |  |  | J-Quants の MktNm のまま（再編前の東証一部・マザーズなども） |
 | `scale_category` | VARCHAR | 可 |  |  |  |  |
 | `product_category` | VARCHAR | 可 |  |  |  |  |
+| `margin_type` | VARCHAR | 可 |  |  |  | 貸借 / 信用 / その他。NULL は記録を始める前（KAB-891） |
 
 ### stocks
 

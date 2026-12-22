@@ -4174,6 +4174,379 @@
    ]
   },
   {
+   "name": "margin_alerts",
+   "type": "table",
+   "comment": "日々公表信用取引残高と信用規制（J-Quants margin-alert）。訂正は同じ (code, app_date) に新しい pub_date の行が足され、訂正前の行も残る。その日に有効な行は app/market/margin.py の alerts_on で引く\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "app_date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "申込日。残高の時点"
+    },
+    {
+     "name": "pub_date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "公表日"
+    },
+    {
+     "name": "reg_class",
+     "type": "VARCHAR(3)",
+     "nullable": false,
+     "default": null,
+     "comment": "東証信用貸借規制区分。001=日証金の注意喚起・申込制限, 002=日々公表, 003〜006=東証の規制（1〜4次）, 101=規制解除, 102=監理"
+    },
+    {
+     "name": "restricted",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "1=東証の信用取引の規制措置"
+    },
+    {
+     "name": "daily_publication",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "1=東証の日々公表銘柄"
+    },
+    {
+     "name": "monitoring",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "1=東証の特別注意銘柄"
+    },
+    {
+     "name": "restricted_by_jsf",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "1=日証金の貸株申込制限（売り禁）"
+    },
+    {
+     "name": "precaution_by_jsf",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "1=日証金の貸株注意喚起"
+    },
+    {
+     "name": "unclear_or_sec_on_alert",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "1=不明確情報等の注意喚起"
+    },
+    {
+     "name": "short_out",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売残の合計（株）。一般と制度の和"
+    },
+    {
+     "name": "short_out_chg",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前日比（株）。前日に公表されていない銘柄は NULL"
+    },
+    {
+     "name": "short_out_ratio",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "上場比（%）。ETF は NULL"
+    },
+    {
+     "name": "long_out",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "買残の合計（株）。一般と制度の和"
+    },
+    {
+     "name": "long_out_chg",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前日比（株）"
+    },
+    {
+     "name": "long_out_ratio",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "上場比（%）。ETF は NULL"
+    },
+    {
+     "name": "sl_ratio",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "取組比率（%）。売残 ÷ 買残 × 100"
+    },
+    {
+     "name": "short_neg_out",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "一般信用の売残（株）"
+    },
+    {
+     "name": "short_neg_out_chg",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前日比（株）"
+    },
+    {
+     "name": "short_std_out",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "制度信用の売残（株）"
+    },
+    {
+     "name": "short_std_out_chg",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前日比（株）"
+    },
+    {
+     "name": "long_neg_out",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "一般信用の買残（株）"
+    },
+    {
+     "name": "long_neg_out_chg",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前日比（株）"
+    },
+    {
+     "name": "long_std_out",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "制度信用の買残（株）"
+    },
+    {
+     "name": "long_std_out_chg",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "前日比（株）"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_margin_alerts_app_date",
+     "def": "CREATE INDEX ix_margin_alerts_app_date ON margin_alerts (app_date, pub_date)",
+     "table": "margin_alerts",
+     "columns": [
+      "app_date",
+      "pub_date"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_margin_alerts",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, app_date, pub_date)",
+     "table": "margin_alerts",
+     "columns": [
+      "code",
+      "app_date",
+      "pub_date"
+     ]
+    },
+    {
+     "name": "ref_margin_alerts_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "margin_alerts",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "margin_balances",
+   "type": "table",
+   "comment": "全銘柄の信用取引残高（J-Quants margin-interest）。申込日 2026-09-25 からは毎営業日、それより前は週末の分だけ\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "申込日。残高の時点"
+    },
+    {
+     "name": "pub_date",
+     "type": "DATE",
+     "nullable": true,
+     "default": null,
+     "comment": "公表日。申込日 2026-09-24 以前は NULL"
+    },
+    {
+     "name": "iss_type",
+     "type": "VARCHAR(1)",
+     "nullable": false,
+     "default": null,
+     "comment": "1=信用銘柄, 2=貸借銘柄, 3=その他"
+    },
+    {
+     "name": "short_vol",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売残の合計（株）"
+    },
+    {
+     "name": "long_vol",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "買残の合計（株）"
+    },
+    {
+     "name": "short_neg_vol",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "一般信用の売残（株）"
+    },
+    {
+     "name": "long_neg_vol",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "一般信用の買残（株）"
+    },
+    {
+     "name": "short_std_vol",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "制度信用の売残（株）"
+    },
+    {
+     "name": "long_std_vol",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "制度信用の買残（株）"
+    },
+    {
+     "name": "short_val",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売残の合計（円）。金額は申込日 2026-09-24 以前は NULL"
+    },
+    {
+     "name": "long_val",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "買残の合計（円）"
+    },
+    {
+     "name": "short_neg_val",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "一般信用の売残（円）"
+    },
+    {
+     "name": "long_neg_val",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "一般信用の買残（円）"
+    },
+    {
+     "name": "short_std_val",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "制度信用の売残（円）"
+    },
+    {
+     "name": "long_std_val",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "制度信用の買残（円）"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_margin_balances_date",
+     "def": "CREATE INDEX ix_margin_balances_date ON margin_balances (date)",
+     "table": "margin_balances",
+     "columns": [
+      "date"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_margin_balances",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, date)",
+     "table": "margin_balances",
+     "columns": [
+      "code",
+      "date"
+     ]
+    },
+    {
+     "name": "ref_margin_balances_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "margin_balances",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "market_breadth_daily",
    "type": "table",
    "comment": "市場区分ごとの騰落数・新高値・新安値・出来高・売買代金。日次バッチが全期間を作り直す\n機能: 株価・決算 / WITHOUT ROWID",
@@ -5346,7 +5719,7 @@
   {
    "name": "stock_class_intervals",
    "type": "table",
-   "comment": "J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分が続いた区間 [valid_from, valid_to)。廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）\n機能: 株価・決算 / WITHOUT ROWID",
+   "comment": "J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分・貸借区分が続いた区間 [valid_from, valid_to)。廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）\n機能: 株価・決算 / WITHOUT ROWID",
    "columns": [
     {
      "name": "code",
@@ -5393,6 +5766,13 @@
      "type": "VARCHAR",
      "nullable": true,
      "default": null
+    },
+    {
+     "name": "margin_type",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "貸借 / 信用 / その他。NULL は記録を始める前（KAB-891）"
     }
    ],
    "indexes": [],
@@ -9368,6 +9748,30 @@
     "date"
    ],
    "def": "宣言だけ（DB の制約なし）: (code, date) → daily_prices (code, date)",
+   "virtual": true
+  },
+  {
+   "table": "margin_alerts",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "margin_balances",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
    "virtual": true
   },
   {

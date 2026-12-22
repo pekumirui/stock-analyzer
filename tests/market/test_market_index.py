@@ -33,7 +33,8 @@ PRICES = {
 
 
 def _listing(stocks) -> list[dict]:
-    return [{"code": c, "sector33": sec, "market": m, "scale_category": sc, "product_category": pc}
+    return [{"code": c, "sector33": sec, "market": m, "scale_category": sc, "product_category": pc,
+             "margin_type": "貸借"}
             for c, sec, m, sc, pc in stocks]
 
 

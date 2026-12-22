@@ -85,7 +85,7 @@ class Stock(Base):
 class StockClassInterval(Base):
     __tablename__ = "stock_class_intervals"
     __table_args__ = ({"sqlite_with_rowid": False,
-                       "comment": "J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分が続いた区間 [valid_from, valid_to)。"
+                       "comment": "J-Quants の銘柄一覧の業種・市場区分・規模区分・商品区分・貸借区分が続いた区間 [valid_from, valid_to)。"
                                   "廃止銘柄も残す。市況の指数がその日の区分で数えるのに使う（app/market/stock_classes.py）"},)
     code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
     valid_from = Column(Date, primary_key=True,
@@ -96,6 +96,7 @@ class StockClassInterval(Base):
     market = Column(String, comment="J-Quants の MktNm のまま（再編前の東証一部・マザーズなども）")
     scale_category = Column(String)
     product_category = Column(String)
+    margin_type = Column(String, comment="貸借 / 信用 / その他。NULL は記録を始める前（KAB-891）")
 
 
 class Homepage(Base):
@@ -194,6 +195,68 @@ class Topix(Base):
     high = Column(Float)
     low = Column(Float)
     close = Column(Float)
+
+
+class MarginAlert(Base):
+    __tablename__ = "margin_alerts"
+    __table_args__ = (
+        Index("ix_margin_alerts_app_date", "app_date", "pub_date"),
+        {"sqlite_with_rowid": False,
+         "comment": "日々公表信用取引残高と信用規制（J-Quants margin-alert）。訂正は同じ (code, app_date) に"
+                    "新しい pub_date の行が足され、訂正前の行も残る。その日に有効な行は app/market/margin.py の alerts_on で引く"},
+    )
+    code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
+    app_date = Column(Date, primary_key=True, comment="申込日。残高の時点")
+    pub_date = Column(Date, primary_key=True, comment="公表日")
+    reg_class = Column(String(3), nullable=False,
+                       comment="東証信用貸借規制区分。001=日証金の注意喚起・申込制限, 002=日々公表, 003〜006=東証の規制（1〜4次）, "
+                               "101=規制解除, 102=監理")
+    restricted = Column(Integer, nullable=False, comment="1=東証の信用取引の規制措置")
+    daily_publication = Column(Integer, nullable=False, comment="1=東証の日々公表銘柄")
+    monitoring = Column(Integer, nullable=False, comment="1=東証の特別注意銘柄")
+    restricted_by_jsf = Column(Integer, nullable=False, comment="1=日証金の貸株申込制限（売り禁）")
+    precaution_by_jsf = Column(Integer, nullable=False, comment="1=日証金の貸株注意喚起")
+    unclear_or_sec_on_alert = Column(Integer, nullable=False, comment="1=不明確情報等の注意喚起")
+    short_out = Column(Float, comment="売残の合計（株）。一般と制度の和")
+    short_out_chg = Column(Float, comment="前日比（株）。前日に公表されていない銘柄は NULL")
+    short_out_ratio = Column(Float, comment="上場比（%）。ETF は NULL")
+    long_out = Column(Float, comment="買残の合計（株）。一般と制度の和")
+    long_out_chg = Column(Float, comment="前日比（株）")
+    long_out_ratio = Column(Float, comment="上場比（%）。ETF は NULL")
+    sl_ratio = Column(Float, comment="取組比率（%）。売残 ÷ 買残 × 100")
+    short_neg_out = Column(Float, comment="一般信用の売残（株）")
+    short_neg_out_chg = Column(Float, comment="前日比（株）")
+    short_std_out = Column(Float, comment="制度信用の売残（株）")
+    short_std_out_chg = Column(Float, comment="前日比（株）")
+    long_neg_out = Column(Float, comment="一般信用の買残（株）")
+    long_neg_out_chg = Column(Float, comment="前日比（株）")
+    long_std_out = Column(Float, comment="制度信用の買残（株）")
+    long_std_out_chg = Column(Float, comment="前日比（株）")
+
+
+class MarginBalance(Base):
+    __tablename__ = "margin_balances"
+    __table_args__ = (
+        Index("ix_margin_balances_date", "date"),
+        {"sqlite_with_rowid": False,
+         "comment": "全銘柄の信用取引残高（J-Quants margin-interest）。申込日 2026-09-25 からは毎営業日、それより前は週末の分だけ"},
+    )
+    code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
+    date = Column(Date, primary_key=True, comment="申込日。残高の時点")
+    pub_date = Column(Date, comment="公表日。申込日 2026-09-24 以前は NULL")
+    iss_type = Column(String(1), nullable=False, comment="1=信用銘柄, 2=貸借銘柄, 3=その他")
+    short_vol = Column(Float, comment="売残の合計（株）")
+    long_vol = Column(Float, comment="買残の合計（株）")
+    short_neg_vol = Column(Float, comment="一般信用の売残（株）")
+    long_neg_vol = Column(Float, comment="一般信用の買残（株）")
+    short_std_vol = Column(Float, comment="制度信用の売残（株）")
+    long_std_vol = Column(Float, comment="制度信用の買残（株）")
+    short_val = Column(Float, comment="売残の合計（円）。金額は申込日 2026-09-24 以前は NULL")
+    long_val = Column(Float, comment="買残の合計（円）")
+    short_neg_val = Column(Float, comment="一般信用の売残（円）")
+    long_neg_val = Column(Float, comment="一般信用の買残（円）")
+    short_std_val = Column(Float, comment="制度信用の売残（円）")
+    long_std_val = Column(Float, comment="制度信用の買残（円）")
 
 
 MARKET_INDEX_KINDS = {"sector33": "33 業種（key は業種名）",

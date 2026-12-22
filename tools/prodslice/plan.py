@@ -63,6 +63,8 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("xbrl_std_items", CopyAll()),
     ("xbrl_element_mappings", CopyAll()),
     ("daily_prices", ByCode()),
+    ("margin_alerts", ByCode()),
+    ("margin_balances", ByCode()),
     ("indicators", ByCode()),
     ("statements", ByCode()),
     ("earnings_events", ByCode()),

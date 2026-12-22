@@ -85,6 +85,12 @@ def _client(n: int, calls: list[str], *, boom: BaseException | None = None):
             calls.append(f"fins:{date}")
             return []
 
+        def margin_alert(self, pub_date):
+            return []
+
+        def margin_interest(self, date=None, published_date=None):
+            return []
+
     return JQ
 
 

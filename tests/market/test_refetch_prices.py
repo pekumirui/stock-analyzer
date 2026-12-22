@@ -50,6 +50,12 @@ class JQ:
     def fins_summary(self, **kwargs) -> list[dict]:
         return []
 
+    def margin_alert(self, pub_date):
+        return []
+
+    def margin_interest(self, date=None, published_date=None):
+        return []
+
 
 def _stale(db) -> None:
     upsert(db, DailyPrice, [
