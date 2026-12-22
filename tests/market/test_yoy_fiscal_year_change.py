@@ -81,11 +81,6 @@ def _pct(cur: float | None, prev: float | None) -> float | None:
     return round((cur / prev - 1) * 100, 1)
 
 
-def _a_year_before(p: Period, q: Period) -> bool:
-    target = date(p.fy_end.year - 1, p.fy_end.month, min(p.fy_end.day, monthrange(p.fy_end.year - 1, p.fy_end.month)[1]))
-    return abs((q.fy_end - target).days) <= TOL
-
-
 def _ok(hist: list[Period], p: Period, got: float | None, single: bool) -> bool:
     if single and p.single_start_month is None:
         return got is None
@@ -94,7 +89,7 @@ def _ok(hist: list[Period], p: Period, got: float | None, single: bool) -> bool:
             and ((q.single_start_month, q.end_month) if single else (q.start_month, q.end_month))
             == (span[0] - 12, span[1] - 12)]
     if got is None:
-        return not any(_a_year_before(p, q) for q in same)
+        return not same
     return got in {_pct(p.single if single else p.cum, q.single if single else q.cum) for q in same}
 
 
@@ -142,6 +137,15 @@ def test_a_change_from_march_to_december_hides_the_yoy_of_the_next_year() -> Non
     assert got["yoy"] is None and got["yoy_single"] is None
     fy = next(p.statement for p in hist if p.statement.disclosure_no == "2-FY")
     assert quarter_summary(None, fy, stmts)["yoy"] is None
+
+
+def test_a_shortened_year_is_compared_with_the_same_months_a_year_earlier() -> None:
+    hist = _history(((12, 31), (9, 31)))
+    stmts = [p.statement for p in hist]
+    q1 = next(p.statement for p in hist if p.statement.disclosure_no == "2-1Q")
+    got = quarter_summary(None, q1, stmts)
+    assert (q1.period_start, q1.fiscal_year_end) == (date(2023, 4, 1), date(2023, 12, 31))
+    assert _growth(got["yoy"]) == _growth(got["yoy_single"]) == _pct(24 * 3, 17 * 3)
 
 
 def test_a_regular_year_keeps_its_yoy() -> None:
