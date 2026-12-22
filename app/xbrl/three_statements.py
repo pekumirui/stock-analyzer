@@ -53,6 +53,7 @@ MAX_PERIODS = 20
 SOURCES = ("edinet", "tdnet", "tdnet_pdf")
 SOURCE_LABEL = {"edinet": "有報", "tdnet": "XBRL", "tdnet_pdf": "PDF"}
 DOC_TYPES = ("annual", "semiannual", "quarterly")
+FUND_SECURITIES_ORDINANCE = "030"
 PDF_NS = {"pdf-bs": "BS", "pdf-pl": "PL", "pdf-cf": "CF"}
 STANDARD_NS = frozenset({"jppfs_cor", "jpigp_cor"})
 EXCLUDED_NS = ("jpdei_cor", "jpcrp_cor", "tse-ed-t", "tse-re-t")
@@ -666,9 +667,12 @@ def load_both(db: Session, code: str, *, as_of: datetime | None = None) -> dict[
         text(
             "SELECT id, doc_id, source, period_type, fiscal_year_end, submitted_at, accounting_standard, "
             "presentation_status FROM xbrl_filings WHERE code = :code AND parse_status = 'parsed' "
-            "AND source IN :sources AND doc_type IN :types AND fiscal_year_end IS NOT NULL"
+            "AND source IN :sources AND doc_type IN :types AND fiscal_year_end IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM edinet_documents d "
+            "WHERE d.doc_id = xbrl_filings.doc_id AND d.ordinance_code = :fund_securities)"
         ).bindparams(bindparam("sources", expanding=True), bindparam("types", expanding=True)),
-        {"code": code, "sources": list(SOURCES), "types": list(DOC_TYPES)},
+        {"code": code, "sources": list(SOURCES), "types": list(DOC_TYPES),
+         "fund_securities": FUND_SECURITIES_ORDINANCE},
     ).all()
     rows = [r for r in rows if point_in_time.visible(as_of, r[5])]
     filings: dict[bool, dict[int, Filing]] = {
