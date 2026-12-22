@@ -21,14 +21,6 @@ from app.models import StockClassInterval
 
 KEEP = ("Date", "Code", "CoName", "S17Nm", "S33Nm", "ScaleCat", "Mkt", "MktNm", "MrgnNm", "ProdCat")
 CACHE = Path("/var/tmp/stock_class_master")
-DEFAULT_YEARS = 5
-
-
-def _five_years_ago(today: date) -> date:
-    try:
-        return today.replace(year=today.year - DEFAULT_YEARS)
-    except ValueError:
-        return today.replace(year=today.year - DEFAULT_YEARS, day=28)
 
 
 def read(cache: Path, day: str) -> list[dict] | None:
@@ -70,13 +62,13 @@ def build(db: Session, cache: Path, days: list[str]) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--from", dest="from_", help="最初の日 YYYY-MM-DD（省略時は 5 年前の今日）")
+    ap.add_argument("--from", dest="from_", required=True,
+                    help="最初の日 YYYY-MM-DD。区間はこの日からの一覧だけで作り直すので、今の表より後の日を渡すと古い区間が消える")
     ap.add_argument("--cache", type=Path, default=CACHE, help="取った日の銘柄一覧を置く所。やり直すと続きから取る")
     args = ap.parse_args()
     today = date.today()
-    first = args.from_ or _five_years_ago(today).isoformat()
     with JQuantsClient() as jq:
-        days = jq.trading_days(first, today.isoformat())
+        days = jq.trading_days(args.from_, today.isoformat())
         fetch(jq, args.cache, days)
     init_db()
     db = SessionLocal()
