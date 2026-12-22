@@ -148,6 +148,25 @@ def test_a_shortened_year_is_compared_with_the_same_months_a_year_earlier() -> N
     assert _growth(got["yoy"]) == _growth(got["yoy_single"]) == _pct(24 * 3, 17 * 3)
 
 
+def test_first_quarter_of_a_shortened_year_follows_the_full_year_before_it() -> None:
+    hist = _history(((12, 31), (9, 31)))
+    stmts = [p.statement for p in hist]
+    q1 = next(p for p in hist if p.statement.disclosure_no == "2-1Q")
+    q4 = next(p for p in hist if p.statement.disclosure_no == "1-FY")
+    assert q1.statement.period_start == q4.statement.period_end + timedelta(days=1)
+    assert _growth(quarter_summary(None, q1.statement, stmts)["qoq"]) == _pct(q1.single, q4.single)
+
+
+def test_quarter_after_a_change_decided_mid_year_subtracts_the_quarter_before() -> None:
+    hist = _history(((12, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    q1, q2 = (next(p for p in hist if p.statement.disclosure_no == no) for no in ("2-1Q", "2-2Q"))
+    q2.statement.fiscal_year_end = date(2023, 12, 31)
+    got = quarter_summary(None, q2.statement, stmts)
+    assert got["single"]["net_sales"] == q2.cum - q1.cum == q2.single
+    assert _growth(got["qoq"]) == _pct(q2.single, q1.single)
+
+
 def test_a_regular_year_keeps_its_yoy() -> None:
     hist = _history(((12, 31), (12, 31)))
     stmts = [p.statement for p in hist]
