@@ -394,6 +394,16 @@
    "calls": []
   },
   {
+   "name": "jobs/market/intraday_1m.py",
+   "kind": "job",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "jobs/market/pts_snapshot.py",
    "kind": "job",
    "domain": "market",
@@ -1132,6 +1142,7 @@
    "kind": "api",
    "domain": "xbrl",
    "rw": {
+    "edinet_documents": "R",
     "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",
@@ -1161,6 +1172,7 @@
    "domain": "xbrl",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "R",
     "statements": "R",
     "stocks": "R",
@@ -1181,6 +1193,7 @@
    "domain": "xbrl",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",
@@ -1200,6 +1213,7 @@
    "domain": "xbrl",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "R",
     "statements": "R",
     "stocks": "R",
@@ -1365,6 +1379,7 @@
    "domain": "market",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "W",
     "statements": "R",
     "stocks": "R",
@@ -1433,6 +1448,7 @@
    "domain": "market",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "W",
     "statements": "R",
     "stocks": "R",

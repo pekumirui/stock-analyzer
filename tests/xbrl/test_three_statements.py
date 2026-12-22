@@ -73,6 +73,15 @@ class Seeder:
              "kind": kind, "pt": period_type, "end": end, "sub": submitted, "std": standard},
         )
 
+    def edinet_document(self, seq: int, doc_id: str, code: str, file_date: str, ordinance: str | None) -> None:
+        self._run(
+            "INSERT INTO edinet_documents (file_date, seq_number, doc_id, code, ordinance_code, withdrawal_status, "
+            "doc_info_edit_status, disclosure_status, xbrl_flag, pdf_flag, attach_doc_flag, english_doc_flag, "
+            "csv_flag, legal_status, fetched_at) "
+            "VALUES (:day, :seq, :doc, :code, :ordinance, '0', '0', '0', 1, 1, 0, 0, 1, '1', '2026-01-01')",
+            {"day": file_date, "seq": seq, "doc": doc_id, "code": code, "ordinance": ordinance},
+        )
+
     def _element(self, ns: str, local: str) -> int:
         key = (ns, local)
         if key not in self.elements:
@@ -520,7 +529,7 @@ def _printed(s: Seeder) -> None:
 
 @pytest.fixture(scope="module", autouse=True)
 def _seeded(_fresh_db_per_file):
-    seed(lambda s: (_presentation(s), _switch(s), _shifted(s), _printed(s)))
+    seed(lambda s: (_presentation(s), _switch(s), _shifted(s), _printed(s), _own_and_trust(s)))
 
 
 def runs(code: str = CODE, statement: str = "BS", periods: int = fst.DEFAULT_PERIODS,
@@ -989,6 +998,25 @@ def test_auto_prefers_consolidated_and_falls_back_to_single_entity() -> None:
     assert value(t, "CashAndDeposits", "25.03") == 100 * M
     empty = runs(SINGLE, consolidated=True)
     assert empty.runs == [] and empty.columns == [] and empty.other_basis_available is True
+
+
+TRUST = "82530"
+
+
+def _own_and_trust(s: Seeder) -> None:
+    s.stock(TRUST, "信託を出す会社")
+    for fid, end, submitted, ordinance in (
+        (1201, "2025-03-31", "2025-06-20 15:00:00", "010"),
+        (1202, "2025-05-31", "2025-08-29 15:00:00", "030"),
+        (1203, "2025-06-30", "2025-08-14 15:00:00", None),
+    ):
+        s.filing(fid, "edinet", "FY", end, submitted, code=TRUST, doc_id=f"S100{fid}")
+        s.facts(fid, end, FY_BS)
+        s.edinet_document(fid, f"S100{fid}", TRUST, end, ordinance)
+
+
+def test_trust_filings_are_not_the_company_statements() -> None:
+    assert labels(table(TRUST, consolidated=None)) == ["25.03", "25.06"]
 
 
 def test_no_material_and_periods() -> None:
