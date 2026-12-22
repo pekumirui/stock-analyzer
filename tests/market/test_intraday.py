@@ -4,12 +4,14 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import pytest
 from yfinance.exceptions import YFRateLimitError
 
 
 from app.db import SessionLocal, init_db, upsert
 from app.market import intraday
-from app.models import DailyPrice
+from app.models import DailyPrice, Stock
+from jobs.market import intraday_1m
 
 D = date.fromisoformat
 
@@ -28,6 +30,27 @@ def _daily(code, d, high, factor=1.0, ex_rt=None):
 def test_yahoo_symbol() -> None:
     assert intraday.yahoo_symbol("72030") == "7203.T"
     assert intraday.yahoo_symbol("130A0") == "130A.T"
+
+
+def test_preferred_stock_has_no_yahoo_symbol() -> None:
+    with pytest.raises(ValueError, match="94345"):
+        intraday.yahoo_symbol("94345")
+
+
+def test_job_fetches_common_stock_only(tmp_path: Path, monkeypatch) -> None:
+    codes = {"94340": "011", "94345": "011", "94346": "011", "130A0": "011", "13060": "014"}
+    with SessionLocal() as db:
+        upsert(db, Stock, [{"code": c, "name": c, "product_category": p} for c, p in codes.items()])
+        db.commit()
+    asked: list[str] = []
+
+    def fetch(code: str) -> pd.DataFrame:
+        asked.append(code)
+        return _bars(code, "2026-10-27", 100)
+
+    monkeypatch.setattr(intraday_1m, "fetch", fetch)
+    assert intraday_1m.main(["--sleep", "0", "--dest", str(tmp_path)]) == 0
+    assert asked == ["130A0", "94340"]
 
 
 def test_normalize() -> None:
