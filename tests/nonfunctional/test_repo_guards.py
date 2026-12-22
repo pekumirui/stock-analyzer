@@ -57,3 +57,14 @@ def test_commits_on_main_are_refused_by_the_hook(tmp_path: Path) -> None:
 
     assert commit("main") != 0
     assert commit("chore/KAB-1") == 0
+
+
+def test_code_reads_irbank_only_through_the_api() -> None:
+    banned = r"https?://(www\.)?irbank\.net|irbank\.net/api/"
+    got = subprocess.run(
+        ["git", "grep", "-nIiE", banned, "--", ".", ":!tests", ":!*.md"], cwd=ROOT, capture_output=True, text=True,
+    )
+    assert got.returncode == 1 and not got.stdout, (
+        "IRBANK の規約は API（app/irbank_api.py）を除く自動取得を禁じている（KAB-900。docs/jobs/corpus.md）。"
+        f"irbank.net のページと api.irbank.net/api/market-files は読まない: {got.stdout or got.stderr}"
+    )

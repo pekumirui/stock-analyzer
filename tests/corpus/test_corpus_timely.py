@@ -297,9 +297,9 @@ def test_api_pages_with_the_cursor_and_skips_unknown_securities(monkeypatch) -> 
         httpx.Response(200, json={"disclosures": [{"doc_id": "2"}], "next_cursor": None}),
         httpx.Response(404, json={"error": "not_found"}),
     ], calls)
-    assert [d["doc_id"] for d in timely_irbank.disclosures(api, "9828", date(2021, 8, 1), date(2026, 12, 9))] == ["1", "2"]
+    assert [d["doc_id"] for d in irbank_api.disclosures(api.get, "9828", date(2021, 8, 1), date(2026, 12, 9))] == ["1", "2"]
     assert "cursor=c1" in calls[1]
-    assert timely_irbank.disclosures(api, "1305", date(2021, 8, 1), date(2026, 12, 9)) == []
+    assert irbank_api.disclosures(api.get, "1305", date(2021, 8, 1), date(2026, 12, 9)) == []
 
 
 def test_api_waits_on_the_minute_limit_and_stops_on_the_daily_limit(monkeypatch) -> None:
@@ -328,7 +328,7 @@ def test_irbank_list_rows_become_tdnet_disclosures_in_jst() -> None:
         _irbank_row("20260130500001", "2026年3月期第3四半期決算短信〔日本基準〕(連結)", "2026-01-30T07:00:00.000Z"),
         _irbank_row("S100ABCD", "臨時報告書（子会社の異動）", "2026-02-14T01:00:00.000Z", source="edinet"),
     ]
-    assert [(d.disclosure_no, d.disclosed_at, d.origin) for d in timely_irbank.listed(rows, "98280")] == [
+    assert [(d.disclosure_no, d.disclosed_at, d.origin) for d in irbank_api.tdnet_rows(rows, "98280")] == [
         ("20260212558113", datetime(2026, 2, 13, 19, 0), "irbank"),
         ("20260130500001", datetime(2026, 1, 30, 16, 0), "irbank"),
     ]

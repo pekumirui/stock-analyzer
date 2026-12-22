@@ -4,6 +4,8 @@ import json
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from tests.market.jquants_columns import fy_columns
 from app.db import SessionLocal
 from app.models import DailyPrice, EarningsDatePub, Statement, Stock
@@ -339,3 +341,38 @@ def test_roe_ignores_the_fourth_quarter_of_a_fifteen_month_year(c) -> None:
         _of(date(2026, 12, 31), _st("8602", "2026-11-12", "4QFinancialStatements_Consolidated_JP", ROE="")),
     ])
     assert c.get("/api/stock/9986/overview").json()["metrics"]["roe"] == 0.278
+
+
+def _seed_undecided_full_year(code: str, reports: list[tuple[str, str, date]]) -> None:
+    db = SessionLocal()
+    try:
+        db.add(Stock(code=code, name="延期工業"))
+        db.add_all([
+            EarningsDatePub(code=code, fq_name="FY", pub_date=date(2026, 3, 3), sch_date=date(2026, 5, 13),
+                            fye="0331", co_name="延期工業"),
+            EarningsDatePub(code=code, fq_name="FY", pub_date=date(2026, 5, 13), sch_date=None,
+                            fye="0331", co_name="延期工業"),
+        ])
+        for i, (day, doc, fy_end) in enumerate(reports):
+            s = _st(f"{code}{i}", day, doc)
+            s.code, s.fiscal_year_end = code, fy_end
+            db.add(s)
+        db.commit()
+    finally:
+        db.close()
+
+
+FY_REPORT, Q3_REPORT = "FYFinancialStatements_Consolidated_JP", "3QFinancialStatements_Consolidated_JP"
+FY25, FY26 = date(2025, 3, 31), date(2026, 3, 31)
+
+
+@pytest.mark.parametrize(("code", "reports", "expected"), [
+    ("97710", [("2025-05-13", FY_REPORT, FY25), ("2026-08-07", FY_REPORT, FY26)], None),
+    ("97711", [("2025-05-13", FY_REPORT, FY25), ("2026-05-13", FY_REPORT, FY26)], None),
+    ("97712", [("2025-05-13", FY_REPORT, FY25)], {"date": None, "fq": None}),
+    ("97713", [("2025-05-13", FY_REPORT, FY25), ("2026-08-07", Q3_REPORT, FY26)], {"date": None, "fq": None}),
+    ("97714", [("2026-05-08", FY_REPORT, FY26), ("2026-08-07", FY_REPORT, FY26)], {"date": None, "fq": None}),
+], ids=["あとで発表した", "未定と同じ日に発表した", "まだ出していない", "別の四半期だけ出した", "出し終えた期の訂正だけ出した"])
+def test_未定の決算は_その期の短信が出たら未定と出さない(c, code, reports, expected) -> None:
+    _seed_undecided_full_year(code, reports)
+    assert c.get(f"/api/stock/{code}/overview?today=2026-12-22").json()["next_earnings"] == expected
