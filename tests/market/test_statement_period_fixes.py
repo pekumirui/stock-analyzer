@@ -31,7 +31,7 @@ from app.market.period_fixes import (
     period_candidates,
     shift_months,
 )
-from app.models import EarningsEvent, Statement, TdnetPdfDocument
+from app.models import DIVIDEND_ITEM, EarningsEvent, Statement, TdnetPdfDocument
 from app.xbrl.statements import RAW_MARKER, SOURCE_XBRL, merge_into
 from deploy.alert_patterns import ALERT_PATTERNS
 from tools.market.fix_statement_periods import main, plan, scan_candidates, write
@@ -518,7 +518,7 @@ def test_quarter_flash_keeps_dividend_but_is_not_full_year_forecast() -> None:
     points = forecast_points([Statement(**_statement_row(dict(FLASH_1Q)))])
     assert latest_forecast(points, "net_sales").value is None
     assert latest_forecast(points, "profit").value is None
-    assert latest_forecast(points, "dividend").value == 54.76
+    assert latest_forecast(points, DIVIDEND_ITEM).value == 54.76
 
 
 def test_fix_tool_type(db) -> None:

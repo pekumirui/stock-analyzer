@@ -20,6 +20,7 @@ from app.market.period_fixes import (
     PERIOD_COLUMNS,
     default_dropped_disclosures,
     default_period_fixes,
+    default_period_types,
     default_value_fixes,
     period_candidates,
 )
@@ -27,13 +28,16 @@ from app.models import EarningsEvent, Statement
 from app.xbrl.statements import is_xbrl_raw
 
 
+FIXED_COLUMNS = (*PERIOD_COLUMNS, "type_of_period")
+
+
 @dataclass(frozen=True)
 class Planned:
     disclosure_no: str
     code: str | None
     status: str
-    before: dict[str, date | None]
-    after: dict[str, date | None]
+    before: dict[str, date | str | None]
+    after: dict[str, date | str | None]
 
     def line(self) -> str:
         cols = " ".join(
@@ -43,9 +47,11 @@ class Planned:
         return f"{self.status} disclosure_no={self.disclosure_no} code={self.code or '-'} {cols}".rstrip()
 
 
-def _iso(d: date | float | None) -> str:
+def _iso(d: date | float | str | None) -> str:
     if d is None:
         return "-"
+    if isinstance(d, str):
+        return d
     return d.isoformat() if isinstance(d, date) else f"{d:.15g}"
 
 
@@ -55,13 +61,15 @@ def plan(
 ) -> list[Planned]:
     table = default_period_fixes() if fixes is None else fixes
     drops = default_dropped_disclosures() if dropped is None else dropped
+    types = default_period_types()
     out: list[Planned] = []
     for no, recorded in table.items():
         st = db.get(Statement, no)
         if st is None:
             out.append(Planned(no, None, "missing", {}, {}))
             continue
-        before = {c: getattr(st, c) for c in PERIOD_COLUMNS}
+        cols = FIXED_COLUMNS if no in types else PERIOD_COLUMNS
+        before = {c: getattr(st, c) for c in cols}
         if not st.raw_json or is_xbrl_raw(st.raw_json):
             out.append(Planned(no, st.code, "xbrl-raw", before, before))
             continue
@@ -70,7 +78,7 @@ def plan(
             out.append(Planned(no, st.code, "mismatch", before, before))
             continue
         row = _statement_row(raw, table)
-        after = {c: row[c] for c in PERIOD_COLUMNS}
+        after = {c: row[c] for c in cols}
         out.append(Planned(no, st.code, "changed" if after != before else "unchanged", before, after))
     for no in sorted(drops):
         st = db.get(Statement, no)
