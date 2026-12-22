@@ -29,9 +29,6 @@
  "jobs/xbrl/tdnet_pdf_ingest.py": {
   "docstring": 1
  },
- "tools/briefing/irbank_ingest.py": {
-  "docstring": 1
- },
  "tools/monthly/label_snapshot.py": {
   "docstring": 1
  },

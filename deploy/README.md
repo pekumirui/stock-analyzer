@@ -309,16 +309,14 @@ deploy/cron-run.sh tools/market/stock_class_backfill.py --from 2016-12-26
 deploy/cron-run.sh jobs/market/run_batch.py --backfill-feeds 10
 ```
 
-`irbank_ingest`（TDnet が消した過去の決算説明資料。KAB-330）は、IRBANK の API から取る（KAB-900）。cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。1 日の上限で `stopped=rate_limited` になったら、翌日に同じコマンドで続きの社から進む。`--all --rescan` は毎回先頭の社の一覧から読み直すので、上限で止まると先へ進まない。読み直しは `--code` で社を絞る。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は cron の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
+説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は cron の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
 
 ```bash
-python tools/briefing/irbank_ingest.py --code 7203 --rescan --dry-run
-deploy/cron-run.sh tools/briefing/irbank_ingest.py --all --limit 80
 python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
-IRBANK の API の上限は、アカウントで 1 日 4,000 回（Pro。JST 0 時に戻る）。開示一覧（1 ページ 100 件）も PDF も 1 回と数える。毎日の cron `tdnet_pdf_ingest`（190 件。時刻は [JOBS.md](../docs/JOBS.md)）と、進行中の過去分の取得 `timely_pdf_irbank`（1 日 3,800 件）で 3,990 回を使うので、ほかのツールの分は 10 回しか残らない。`irbank_ingest`・`timely_irbank`・`verify_financials --fetch-pdf` を流す日は、使う回数だけ `timely_pdf_irbank` の `--limit` を減らす。
+IRBANK の API の上限は、アカウントで 1 日 4,000 回（Pro。JST 0 時に戻る）。開示一覧（1 ページ 100 件）も PDF も 1 回と数える。毎日の cron `tdnet_pdf_ingest`（190 件。時刻は [JOBS.md](../docs/JOBS.md)）と、進行中の過去分の取得 `timely_pdf_irbank`（1 日 3,800 件）で 3,990 回を使うので、ほかのツールの分は 10 回しか残らない。`timely_irbank`・`verify_financials --fetch-pdf` を流す日は、使う回数だけ `timely_pdf_irbank` の `--limit` を減らす。
 
 `timely_irbank`（TDnet が消した過去の適時開示を IRBANK の API から `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。銘柄ごとの一覧の TDnet の行はすべて `stock.db` の `tdnet_disclosures` に入れ（KAB-842）、本文が stock.db にも `data/timely` にも無い開示だけ PDF を取る。1 日の上限で `stopped=daily_limit` になったら、翌日に最後の行の `last=` を `--from` に渡して続ける。`--until-code` はその銘柄の手前で止める。入れ済みの開示は取らない:
 

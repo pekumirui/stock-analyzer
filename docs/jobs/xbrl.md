@@ -101,7 +101,7 @@ TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP
 TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 か月で消える。それ以前は IRBANK が保管する TDnet の PDF を、API（`GET /v1/disclosures/{14桁}/pdf`、鍵 `IRBANK_API_KEY`。KAB-753）で取って HTML にして（14 桁の番号は `statements.disclosure_no` と同じ） `tdnet_pdf_documents` に入れる（KAB-164・KAB-169）。取込は `jobs/xbrl/tdnet_pdf_ingest.py`、変換は `app/xbrl/pdf/convert.py`。
 
 - 変換は pdfium（`pypdfium2`）。poppler の `pdftotext` は日本語パックが無いと、埋め込まれていないフォントの字を落とす。
-- 1 日の上限は IRBANK のアカウントで数え、適時開示と説明資料の過去分の取込（`tools/corpus/timely_irbank.py`・`tools/corpus/timely_pdf_irbank.py`・`tools/briefing/irbank_ingest.py`）と共有する。上限と規約は [開示の文章のコーパス](corpus.md)「適時開示」。使い切ると `stopped=rate_limited` で止まる。1 分の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
+- 1 日の上限は IRBANK のアカウントで数え、適時開示の過去分の取込（`tools/corpus/timely_irbank.py`・`tools/corpus/timely_pdf_irbank.py`）と共有する。上限と規約は [開示の文章のコーパス](corpus.md)「適時開示」。使い切ると `stopped=rate_limited` で止まる。1 分の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
 - `--redo` の取り直し（KAB-572）は cron で流す。対象は `config/xbrl/tdnet_pdf_redo.txt`。
 
 ### 短信 PDF の数値

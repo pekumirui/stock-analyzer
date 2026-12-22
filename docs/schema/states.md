@@ -272,14 +272,12 @@ config:
 ---
 stateDiagram-v2
   [*] --> local: 手元に保存
-  [*] --> onedrive: 古い資料を直接 OneDrive へ
   local --> onedrive: OneDrive へ移した
 ```
 
 | 元 | 先 | 条件 | 根拠 |
 |---|---|---|---|
-| `[*]` | `local` | TDnet・会社のページ・IR BANK から PDF を `data/briefing` に保存して索引を作る。列を足す前の古い行の空の値も `local` で埋める | `app/market/briefing_store.py` `record_briefing`<br>`jobs/market/tdnet_briefing_r2.py` `index_saved`<br>`jobs/market/homepage_briefing.py` `fetch_issuer`<br>`tools/briefing/irbank_ingest.py` `process_company`<br>`app/market/briefing_store.py` `fill_blank_storage` |
-| `[*]` | `onedrive` | IR BANK の古い資料を手元に置かず OneDrive へ送り、届いたものだけ索引を作る | `tools/briefing/irbank_ingest.py` `_ship_old`<br>`tools/briefing/irbank_ingest.py` `_index` |
+| `[*]` | `local` | TDnet・会社のページから PDF を `data/briefing` に保存して索引を作る。列を足す前の古い行の空の値も `local` で埋める | `app/market/briefing_store.py` `record_briefing`<br>`jobs/market/tdnet_briefing_r2.py` `index_saved`<br>`jobs/market/homepage_briefing.py` `fetch_issuer`<br>`app/market/briefing_store.py` `fill_blank_storage` |
 | `local` | `onedrive` | `BACKUP_OFFSITE_MOVE=1` で `briefing_offsite` が OneDrive へ移し、`rclone check` で一致したとき | `jobs/market/briefing_offsite.py` `_run_once`<br>`app/market/briefing_store.py` `mark_storage` |
 
 ## edinet_archives.status

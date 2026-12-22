@@ -120,9 +120,7 @@ def crontab_job_names() -> tuple[str, ...]:
     return tuple(found)
 
 
-EXTRA_BATCH_JOBS = frozenset({
-    "rebuild_daily_prices", "irbank_ingest",
-})
+EXTRA_BATCH_JOBS = frozenset({"rebuild_daily_prices"})
 BATCH_JOBS = frozenset(crontab_job_names()) | EXTRA_BATCH_JOBS
 YEAR_RE = re.compile(r"^\d{4}$")
 DB_TABLES = (

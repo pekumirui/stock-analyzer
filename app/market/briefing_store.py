@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -23,7 +22,6 @@ STATUS_SAVED = "saved"
 STORAGE_LOCAL = "local"
 STORAGE_ONEDRIVE = "onedrive"
 STORAGES = frozenset({STORAGE_LOCAL, STORAGE_ONEDRIVE})
-_ID_CHUNK = 400
 _DOC_KEY = re.compile(r"^[0-9A-Za-z]{8,}$")
 
 
@@ -47,16 +45,12 @@ def record_briefing(
     url: str | None,
     sha256: str,
     size: int,
-    storage: str = STORAGE_LOCAL,
     saved_at: datetime | None = None,
     visible_at: str | None = None,
 ) -> None:
     if source not in SOURCES:
         names = ", ".join(sorted(SOURCES))
         raise ValueError(f"briefing source must be one of {names}: {source!r}")
-    if storage not in STORAGES:
-        names = ", ".join(sorted(STORAGES))
-        raise ValueError(f"briefing storage must be one of {names}: {storage!r}")
     if not document_id or not code or not rel_path:
         raise ValueError("document_id, code, and rel_path are required")
     if source not in PUBDATE_IS_PUBLIC and not visible_at:
@@ -74,7 +68,7 @@ def record_briefing(
         "sha256": sha256,
         "size": size,
         "status": STATUS_SAVED,
-        "storage": storage,
+        "storage": STORAGE_LOCAL,
         "saved_at": when,
         "visible_at": visible_at,
     }
@@ -181,27 +175,3 @@ def fill_blank_storage() -> int:
         return int(run_sqlite_write(db, write) or 0)
     finally:
         db.close()
-
-
-def saved_document_ids(document_ids: Iterable[str]) -> set[str]:
-    ids = list(dict.fromkeys(i for i in document_ids if i))
-    if not ids:
-        return set()
-    found: set[str] = set()
-    db = SessionLocal()
-    try:
-        for start in range(0, len(ids), _ID_CHUNK):
-            chunk = ids[start:start + _ID_CHUNK]
-            rows = (
-                db.query(BriefingDocument.document_id)
-                .filter(
-                    BriefingDocument.document_id.in_(chunk),
-                    BriefingDocument.status == STATUS_SAVED,
-                    BriefingDocument.rel_path != "",
-                )
-                .all()
-            )
-            found.update(row[0] for row in rows)
-    finally:
-        db.close()
-    return found
