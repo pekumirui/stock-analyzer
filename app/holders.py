@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import unicodedata
 from datetime import date, datetime
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from .config import STOCK_PRODUCT_CATEGORIES
+from .market.adjust import RIGHTS_ISSUE
 from .models import (
+    DailyPrice,
     EdinetBuyback,
     EdinetBuybackResolution,
     LargeHolding,
@@ -156,65 +159,55 @@ def _like_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _latest_prices(db: Session, codes: list[str]) -> dict[str, tuple[date, float, float | None]]:
+def _latest_prices(db: Session, codes: list[str]) -> dict[str, tuple[date, float]]:
     codes = [c for c in dict.fromkeys(codes) if c]
-    out: dict[str, tuple[date, float, float | None]] = {}
+    out: dict[str, tuple[date, float]] = {}
     if not codes:
         return out
     sql = text(
         "WITH a AS (SELECT value AS code FROM json_each(:codes)) "
-        "SELECT a.code, p.date, p.close, p.adj_factor FROM a "
+        "SELECT a.code, p.date, p.close FROM a "
         "JOIN daily_prices p ON p.code = a.code AND p.date = ("
         "SELECT MAX(p2.date) FROM daily_prices p2 "
         "WHERE p2.code = a.code AND p2.close IS NOT NULL)"
     )
-    for code, d, close, adj in db.execute(sql, {"codes": json.dumps(codes)}):
+    for code, d, close in db.execute(sql, {"codes": json.dumps(codes)}):
         if isinstance(d, str):
             d = date.fromisoformat(d[:10])
-        out[code] = (d, close, adj)
+        out[code] = (d, close)
     return out
 
 
-def _adj_asof(db: Session, pairs: list[tuple[str, date]]) -> dict[tuple[str, date], float | None]:
-    uniq = [(c, d) for c, d in dict.fromkeys(pairs) if c and d]
-    out: dict[tuple[str, date], float | None] = dict.fromkeys(uniq)
-    if not uniq:
-        return out
-    sql = text(
-        "WITH a AS (SELECT json_extract(value, '$[0]') AS code, date(json_extract(value, '$[1]')) AS asof "
-        "FROM json_each(:pairs)) "
-        "SELECT a.code, a.asof, p.adj_factor FROM a "
-        "LEFT JOIN daily_prices p ON p.code = a.code AND p.date = ("
-        "SELECT MAX(p2.date) FROM daily_prices p2 "
-        "WHERE p2.code = a.code AND p2.date <= a.asof)"
-    )
-    pairs_json = json.dumps([[c, d.isoformat()] for c, d in uniq])
-    for code, asof, adj in db.execute(sql, {"pairs": pairs_json}):
-        if isinstance(asof, str):
-            asof = date.fromisoformat(asof[:10])
-        out[(code, asof)] = adj
-    return out
+def _share_growth(db: Session, pairs: list[tuple[str, date]],
+                  prices: dict[str, tuple[date, float]]) -> dict[tuple[str, date], float]:
+    codes = {c for c, _ in pairs}
+    P = DailyPrice
+    first = dict(db.execute(select(P.code, func.min(P.date)).where(P.code.in_(codes)).group_by(P.code)).all())
+    splits: dict[str, list[tuple[date, float]]] = {}
+    for code, day, factor in db.execute(
+        select(P.code, P.date, P.adj_factor)
+        .where(P.code.in_(codes), P.adj_factor > 0, P.adj_factor != 1.0,
+               or_(P.ex_rt.is_(None), P.ex_rt != RIGHTS_ISSUE))
+    ):
+        splits.setdefault(code, []).append((day, factor))
+    return {
+        (code, asof): math.prod(1 / f for day, f in splits.get(code, []) if asof < day <= prices[code][0])
+        for code, asof in pairs if code in prices and first[code] <= asof
+    }
 
 
 def _estimates(
     shares: int | None,
     total_funds: int | None,
     close: float | None,
-    adj_now: float | None,
-    adj_then: float | None,
+    growth: float | None,
 ) -> tuple[float | None, float | None, float | None]:
-    mv = close * shares if close and close > 0 and shares and shares > 0 else None
-    if not shares or shares <= 0 or not total_funds or total_funds <= 0:
-        return mv, None, None
-    if close is None or close <= 0:
-        return mv, None, None
-    if adj_now is None or adj_then is None or adj_then == 0:
-        return mv, None, None
-    if abs(adj_now / adj_then - 1) > 1e-6:
+    if not shares or shares <= 0 or close is None or close <= 0:
+        return None, None, None
+    mv = close * shares * (1.0 if growth is None else growth)
+    if growth != 1.0 or not total_funds or total_funds <= 0:
         return mv, None, None
     avg = total_funds / shares
-    if avg <= 0:
-        return mv, None, None
     return mv, avg, (close - avg) * shares
 
 
@@ -429,16 +422,15 @@ def holder_page(db: Session, edinet: str, *, today: date | None = None) -> dict[
     )
     codes = [r.code for _h, r, _st in latest_pairs if r.code]
     prices = _latest_prices(db, codes)
-    adj_then = _adj_asof(db, [(r.code, r.obligation_date) for _h, r, _st in latest_pairs if r.code and r.obligation_date])
+    growth = _share_growth(
+        db, [(r.code, r.obligation_date) for _h, r, _st in latest_pairs if r.code and r.obligation_date], prices)
     newest = max(latest_pairs, key=lambda x: _filed_key(x[1]))
     name = newest[0].name or code
     holdings = []
     for h, r, st in latest_pairs:
         px = prices.get(r.code) if r.code else None
         close = px[1] if px else None
-        adj_now = px[2] if px else None
-        then = adj_then.get((r.code, r.obligation_date)) if r.code and r.obligation_date else None
-        mv, avg, unreal = _estimates(h.shares_held, h.total_funds, close, adj_now, then)
+        mv, avg, unreal = _estimates(h.shares_held, h.total_funds, close, growth.get((r.code, r.obligation_date)))
         hist = []
         key = r.code or r.issuer_edinet_code or r.issuer_name or r.doc_id
         for hh, rr, _st in by_issuer[key]:
