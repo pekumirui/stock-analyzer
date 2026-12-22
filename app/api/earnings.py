@@ -366,8 +366,13 @@ NEWEST_IN_A_DAY = (Statement.fiscal_year_end.desc(),
                     Statement.disclosed_time.desc(), Statement.disclosure_no.desc())
 
 
+NEWEST_PERIOD = (Statement.period_end.desc(), Statement.fiscal_year_end.desc(),
+                 case(ORDER, value=Statement.type_of_period, else_=0).desc(),
+                 Statement.disclosed_date.desc(), Statement.disclosed_time.desc(), Statement.disclosure_no.desc())
+
+
 def newest_report_key(s) -> tuple:
-    return (s.fiscal_year_end or date.min, ORDER.get(s.type_of_period or "", 0),
+    return (s.period_end or date.min, s.fiscal_year_end or date.min, ORDER.get(s.type_of_period or "", 0),
             s.disclosed_date, s.disclosed_time or "", s.disclosure_no or "")
 
 
@@ -474,11 +479,12 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
     修正履歴のデータ源は既定が `EARNINGS_PARAMS["revision_source"]`。`rev_source` で上書きする。
 
     同一銘柄が同じ日に複数開示する日があるため、一覧からは disclosure_no で一意に引く。
+    省くと、決算期間の終わりの日がいちばん新しい短信を出し、後から出た過去の期の訂正も反映する。
 
     `as_of`（JST）を渡すと、その時刻までに読めた開示と XBRL だけで組む。
     """
     cut = _parse_as_of(as_of)
-    stmt = None
+    stmt = upto = None
     if disclosure_no:
         stmt = db.get(Statement, disclosure_no)
         if stmt is not None and (stmt.code != code or not visible(cut, stmt.disclosed_date, stmt.disclosed_time)):
@@ -493,14 +499,17 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
                            .order_by(*NEWEST_IN_A_DAY), cut)
             q = q.filter(Statement.disclosed_date <= day)
         if stmt is None:
-            stmt = _newest(q.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY), cut)
+            stmt = _newest(q.order_by(*NEWEST_PERIOD), cut)
+            last = _newest(q.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY), cut)
+            upto = last.disclosed_date if last else None
     if stmt is None:
         raise HTTPException(404, "no statement")
 
     stock = db.get(Stock, code)
+    upto = upto or stmt.disclosed_date
     src = rev_source or EP["revision_source"]
-    points = (xbrl_points(db, code, stmt.disclosed_date, as_of=cut) if src == "xbrl"
-              else jquants_points(db, stmt, as_of=cut))
+    points = (xbrl_points(db, code, upto, as_of=cut) if src == "xbrl"
+              else jquants_points(db, stmt, as_of=cut, upto=upto))
     return {
         "code": code, "name": stock.name if stock else code,
         "disclosure_no": stmt.disclosure_no,
@@ -509,7 +518,7 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
         "period": stmt.type_of_period,
         "fiscal_year_end": stmt.fiscal_year_end.isoformat() if stmt.fiscal_year_end else None,
         "unit": "yen", "metrics": list(METRIC_KEYS),
-        **build_earnings_detail(db, stmt, as_of=cut, full=history == "all"),
+        **build_earnings_detail(db, stmt, as_of=cut, full=history == "all", upto=upto),
         "revisions": revision_rows(points, EP["revision_history_years"]),
         "revision_source": src,
     }

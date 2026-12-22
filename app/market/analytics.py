@@ -1402,14 +1402,16 @@ def half_forecast_status(stmt: Statement, cum: list[dict]) -> str | None:
     return "fy_only" if any(r["kind"] == "forecast_fy" for r in cum) else "none"
 
 
-def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None, full: bool = False) -> dict:
+def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None, full: bool = False,
+                    upto: date | None = None) -> dict:
     tol = EP["fy_match_tol_days"]
+    upto = upto or stmt.disclosed_date
     years = EP["all_history_years"] if full else EP["cum_history_years"]
     quarters = 4 * years if full else EP["single_history_quarters"]
-    hist = statement_history(db, stmt.code, stmt.disclosed_date, 366 * (years + 1), as_of=as_of)
+    hist = statement_history(db, stmt.code, upto, 366 * (years + 1), as_of=as_of)
     attach_gross_profit(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
     attach_standards(db, hist if stmt in hist else [*hist, stmt], as_of=as_of)
-    attach_restated(db, hist if stmt in hist else [*hist, stmt], stmt.disclosed_date, as_of=as_of)
+    attach_restated(db, hist if stmt in hist else [*hist, stmt], upto, as_of=as_of)
     stmt = current_statement(hist, stmt)
     odd = frozenset(end for _, end in company_irregular_years(db, stmt.code, as_of=as_of))
     cum = cumulative_rows(hist, stmt, years, tol, odd)
