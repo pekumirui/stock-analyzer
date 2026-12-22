@@ -285,3 +285,49 @@ def test_pbr_hides_negative_equity(c) -> None:
     finally:
         db.close()
     assert c.get("/api/stock/9990/overview").json()["metrics"]["pbr"] is None
+
+
+def _add_reports(code: str, reports: list[Statement]) -> None:
+    db = SessionLocal()
+    try:
+        db.add(Stock(code=code, name="訂正の多い工業"))
+        for r in reports:
+            r.code = code
+        db.add_all(reports)
+        db.commit()
+    finally:
+        db.close()
+
+
+def _of(period_end: date, report: Statement) -> Statement:
+    report.fiscal_year_end = period_end
+    return report
+
+
+def test_late_correction_of_an_older_period_does_not_replace_the_newest_ratios(c) -> None:
+    this_year, last_year = date(2027, 3, 31), date(2026, 3, 31)
+    _add_reports("99890", [
+        _of(last_year, _st("8901", "2026-05-14", "FYFinancialStatements_Consolidated_JP", ROE="0.08", EqAR="0.50")),
+        _of(this_year, _st("8902", "2026-11-11", "2QFinancialStatements_Consolidated_JP", EqAR="0.559")),
+        _of(this_year, _st("8903", "2026-11-25", "1QFinancialStatements_Consolidated_JP", EqAR="0.576")),
+        _of(date(2025, 3, 31), _st("8904", "2026-11-26", "FYFinancialStatements_Consolidated_JP", ROE="-0.006")),
+    ])
+    m = c.get("/api/stock/9989/overview").json()["metrics"]
+    assert (m["roe"], m["equity_ratio"]) == (0.08, 0.559)
+
+
+def test_roe_is_blank_when_the_newest_full_year_reports_none(c) -> None:
+    _add_reports("99880", [
+        _of(date(2025, 3, 31), _st("8801", "2025-05-14", "FYFinancialStatements_Consolidated_JP", ROE="0.144")),
+        _of(date(2026, 3, 31), _st("8802", "2026-05-14", "FYFinancialStatements_Consolidated_JP", ROE="")),
+    ])
+    assert c.get("/api/stock/9988/overview").json()["metrics"]["roe"] is None
+
+
+def test_roe_survives_a_correction_that_leaves_it_blank(c) -> None:
+    fy = date(2026, 3, 31)
+    _add_reports("99870", [
+        _of(fy, _st("8701", "2026-05-14", "FYFinancialStatements_Consolidated_JP", ROE="0.04")),
+        _of(fy, _st("8702", "2026-11-13", "FYFinancialStatements_Consolidated_JP", ROE="")),
+    ])
+    assert c.get("/api/stock/9987/overview").json()["metrics"]["roe"] == 0.04
