@@ -154,77 +154,78 @@ flowchart LR
   n34[("daily_prices")]:::tbl
   n35[("earnings_date_pubs")]:::tbl
   n36[("earnings_events")]:::tbl
-  n37[("fin_model_reports")]:::tbl
-  n38[("fin_models")]:::tbl
-  n39[("fred_observations")]:::tbl
-  n40[("fred_series")]:::tbl
-  n41[("indicators")]:::tbl
-  n42[("jmtba_releases")]:::tbl
-  n43[("jmtba_values")]:::tbl
-  n44[("limit_move_reasons")]:::tbl
-  n45[("market_breadth_daily")]:::tbl
-  n46[("market_index_daily")]:::tbl
-  n47[("monthly_publications")]:::ext
-  n48[("pts_snapshots")]:::tbl
-  n49[("statements")]:::tbl
-  n50[("stock_class_intervals")]:::tbl
-  n51[("tdnet_disclosures")]:::ext
-  n52[("topix")]:::tbl
-  n53[("transcript_tags")]:::tbl
-  n54[("transcripts")]:::tbl
-  n55[("xbrl_contexts")]:::ext
-  n56[("xbrl_element_mappings")]:::ext
-  n57[("xbrl_elements")]:::ext
-  n58[("xbrl_facts")]:::ext
-  n59[("xbrl_filings")]:::ext
-  n60[("xbrl_financials")]:::ext
-  n61[("xbrl_presentation_roles")]:::ext
-  n62[("xbrl_std_items")]:::ext
-  n0 --> n44
-  n1 --> n37
+  n37[("edinet_documents")]:::ext
+  n38[("fin_model_reports")]:::tbl
+  n39[("fin_models")]:::tbl
+  n40[("fred_observations")]:::tbl
+  n41[("fred_series")]:::tbl
+  n42[("indicators")]:::tbl
+  n43[("jmtba_releases")]:::tbl
+  n44[("jmtba_values")]:::tbl
+  n45[("limit_move_reasons")]:::tbl
+  n46[("market_breadth_daily")]:::tbl
+  n47[("market_index_daily")]:::tbl
+  n48[("monthly_publications")]:::ext
+  n49[("pts_snapshots")]:::tbl
+  n50[("statements")]:::tbl
+  n51[("stock_class_intervals")]:::tbl
+  n52[("tdnet_disclosures")]:::ext
+  n53[("topix")]:::tbl
+  n54[("transcript_tags")]:::tbl
+  n55[("transcripts")]:::tbl
+  n56[("xbrl_contexts")]:::ext
+  n57[("xbrl_element_mappings")]:::ext
+  n58[("xbrl_elements")]:::ext
+  n59[("xbrl_facts")]:::ext
+  n60[("xbrl_filings")]:::ext
+  n61[("xbrl_financials")]:::ext
+  n62[("xbrl_presentation_roles")]:::ext
+  n63[("xbrl_std_items")]:::ext
+  n0 --> n45
+  n1 --> n38
   n2 -.- n34
   n2 -.- n36
-  n2 -.- n47
-  n2 -.- n49
-  n2 -.- n59
+  n2 -.- n48
+  n2 -.- n50
+  n2 -.- n60
   n3 -.- n36
   n4 -.- n35
-  n4 -.- n49
-  n5 -.- n45
-  n5 -.- n52
+  n4 -.- n50
+  n5 -.- n46
+  n5 -.- n53
   n6 -.- n34
-  n6 -.- n46
-  n7 -.- n46
-  n7 -.- n52
-  n8 -.- n38
+  n6 -.- n47
+  n7 -.- n47
+  n7 -.- n53
+  n8 -.- n39
   n9 -.- n34
-  n9 -.- n48
+  n9 -.- n49
   n10 -.- n34
   n11 -.- n34
   n11 -.- n36
-  n11 -.- n52
+  n11 -.- n53
   n12 -.- n34
-  n12 -.- n44
-  n12 -.- n50
+  n12 -.- n45
   n12 -.- n51
+  n12 -.- n52
   n13 -.- n34
-  n13 -.- n44
-  n13 -.- n50
-  n14 -.- n41
+  n13 -.- n45
+  n13 -.- n51
+  n14 -.- n42
   n15 -.- n31
   n15 -.- n32
-  n15 -.- n39
   n15 -.- n40
-  n15 -.- n42
+  n15 -.- n41
   n15 -.- n43
+  n15 -.- n44
   n16 -.- n31
   n16 -.- n32
-  n16 -.- n39
   n16 -.- n40
-  n16 -.- n42
+  n16 -.- n41
   n16 -.- n43
-  n17 -.- n53
+  n16 -.- n44
   n17 -.- n54
+  n17 -.- n55
   n18 -.- n33
   n19 -.- n33
   n20 -.- n33
@@ -233,13 +234,13 @@ flowchart LR
   n23 -.- n33
   n24 -.- n34
   n24 -.- n35
-  n24 -.- n49
-  n25 -.- n37
-  n26 -.- n37
+  n24 -.- n50
+  n25 -.- n38
+  n26 -.- n38
   n27 -.- n34
-  n27 --> n38
-  n27 -.- n49
-  n27 -.- n55
+  n27 -.- n37
+  n27 --> n39
+  n27 -.- n50
   n27 -.- n56
   n27 -.- n57
   n27 -.- n58
@@ -247,14 +248,15 @@ flowchart LR
   n27 -.- n60
   n27 -.- n61
   n27 -.- n62
+  n27 -.- n63
   n28 -.- n34
-  n28 --> n44
-  n29 --> n37
-  n29 -.- n38
+  n28 --> n45
+  n29 --> n38
+  n29 -.- n39
   n30 -.- n34
-  n30 --> n38
-  n30 -.- n49
-  n30 -.- n55
+  n30 -.- n37
+  n30 --> n39
+  n30 -.- n50
   n30 -.- n56
   n30 -.- n57
   n30 -.- n58
@@ -262,6 +264,7 @@ flowchart LR
   n30 -.- n60
   n30 -.- n61
   n30 -.- n62
+  n30 -.- n63
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -297,10 +300,10 @@ flowchart LR
 | `GET /api/stock/{code}/overview` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
 | `GET /api/stock/{code}/reports` |  | `fin_model_reports` |
 | `GET /api/stock/{code}/reports/{report_id}` |  | `fin_model_reports` |
-| `PATCH /api/stock/{code}/model` | `fin_models` | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `PATCH /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 | `POST /api/ranking/limit-reasons` | `limit_move_reasons` | `daily_prices` |
 | `POST /api/stock/{code}/reports` | `fin_model_reports` | `fin_models` |
-| `PUT /api/stock/{code}/model` | `fin_models` | `daily_prices`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `PUT /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 
 ## テーブル
 

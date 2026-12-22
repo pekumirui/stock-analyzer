@@ -1141,6 +1141,7 @@
    "kind": "api",
    "domain": "xbrl",
    "rw": {
+    "edinet_documents": "R",
     "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",
@@ -1170,6 +1171,7 @@
    "domain": "xbrl",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "R",
     "statements": "R",
     "stocks": "R",
@@ -1190,6 +1192,7 @@
    "domain": "xbrl",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "statements": "R",
     "stocks": "R",
     "xbrl_contexts": "R",
@@ -1209,6 +1212,7 @@
    "domain": "xbrl",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "R",
     "statements": "R",
     "stocks": "R",
@@ -1374,6 +1378,7 @@
    "domain": "market",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "W",
     "statements": "R",
     "stocks": "R",
@@ -1442,6 +1447,7 @@
    "domain": "market",
    "rw": {
     "daily_prices": "R",
+    "edinet_documents": "R",
     "fin_models": "W",
     "statements": "R",
     "stocks": "R",

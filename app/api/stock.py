@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..holders import stock_holders as holders_payload
-from ..market.analytics import company_irregular_years
+from ..market.analytics import company_irregular_years, is_actual
 from ..market.chart_fund import adjust_per_share, fund_steps
 from ..market.forecasts import Withdrawn, forecast_points, latest_forecast, num
 from ..market.reported import latest_book_value, latest_reported, newest_full_year
@@ -437,7 +437,13 @@ def _quote(db: Session, code5: str) -> dict | None:
     }
 
 
-def _next_earnings(db: Session, code5: str, today: date) -> dict | None:
+def _reported_since(pub: EarningsDatePub, stmts: list[Statement]) -> bool:
+    reports = [s for s in stmts if is_actual(s) and s.type_of_period == pub.fq_name and s.fiscal_year_end]
+    known = max((s.fiscal_year_end for s in reports if s.disclosed_date < pub.pub_date), default=date.min)
+    return any(s.disclosed_date >= pub.pub_date and s.fiscal_year_end > known for s in reports)
+
+
+def _next_earnings(db: Session, code5: str, today: date, stmts: list[Statement]) -> dict | None:
     latest: dict[str, EarningsDatePub] = {}
     for r in db.query(EarningsDatePub).filter(EarningsDatePub.code == code5).all():
         cur = latest.get(r.fq_name)
@@ -449,7 +455,7 @@ def _next_earnings(db: Session, code5: str, today: date) -> dict | None:
     if upcoming:
         d, fq = upcoming[0]
         return {"date": d.isoformat(), "fq": fq}
-    if any(r.sch_date is None for r in latest.values()):
+    if any(r.sch_date is None and not _reported_since(r, stmts) for r in latest.values()):
         return {"date": None, "fq": None}
     return None
 
@@ -484,7 +490,7 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
         "market": stock.market,
         "sector33": stock.sector33,
         "quote": quote,
-        "next_earnings": _next_earnings(db, code5, day),
+        "next_earnings": _next_earnings(db, code5, day, rows),
         "metrics": metrics,
     }
 
