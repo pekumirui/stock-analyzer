@@ -42,12 +42,15 @@ from jobs.monthly.ir_monthly_r2 import (
 from jobs.monthly.tdnet_monthly_r2 import display_code, download_skip_reason
 from jobs.monthly.html_issuers import PARSERS
 from jobs.monthly.html_monthly import (
+    assert_html_document_complete,
     decode_html_bytes,
     dumps_ingest,
     fy_end_from_text,
+    html_document_complete,
 )
 
 _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
+HTML_FETCH_ATTEMPTS = 3
 
 
 @dataclass(frozen=True)
@@ -299,39 +302,74 @@ def pick_follow_url(
     return found[-1]
 
 
-def fetch_html_bytes(iss: HtmlIssuer) -> tuple[bytes, str | None, str]:
+def _require_complete_html(data: bytes, url: str) -> str:
+    html = decode_html_bytes(data)
+    if not html_document_complete(html):
+        raise ValueError(f"truncated html bytes={len(data)} url={url}")
+    return html
+
+
+def _fetch_html_bytes_once(iss: HtmlIssuer) -> tuple[bytes, str | None, str]:
     if iss.source == "eir":
         url = eir_url(iss.eir_code, iss.eir_n)
         body = http_get(url)
         time.sleep(SLEEP_SEC)
         payload = parse_eir_jsonp(decode_html_bytes(body))
         html, as_of = pick_eir_monthly(payload, iss.eir_title_re)
-        return html.encode("utf-8"), as_of, url
+        encoded = html.encode("utf-8")
+        _require_complete_html(encoded, url)
+        return encoded, as_of, url
     requested = iss.index_url
     data, page_url = _get(requested)
     time.sleep(SLEEP_SEC)
+    html = _require_complete_html(data, page_url)
     if iss.follow_re:
-        followed = pick_follow_url(decode_html_bytes(data), page_url, iss.follow_re)
+        followed = pick_follow_url(html, page_url, iss.follow_re)
         assert followed is not None
         if not _same_url(followed, page_url):
             data, page_url = _get(followed)
             time.sleep(SLEEP_SEC)
+            html = _require_complete_html(data, page_url)
         elif not _same_url(page_url, requested):
             data, page_url = _get(followed)
             time.sleep(SLEEP_SEC)
+            html = _require_complete_html(data, page_url)
         if iss.parse:
-            html = decode_html_bytes(data)
             try:
                 ingest_payload(html, iss)
-            except ValueError:
+            except ValueError as e:
+                if str(e).startswith("truncated html"):
+                    raise
                 child = pick_follow_url(html, page_url, iss.follow_re, under=page_url)
                 if child and not _same_url(child, page_url):
                     data, page_url = _get(child)
                     time.sleep(SLEEP_SEC)
+                    _require_complete_html(data, page_url)
     return data, None, page_url
 
 
+def fetch_html_bytes(iss: HtmlIssuer) -> tuple[bytes, str | None, str]:
+    last: Exception | None = None
+    for attempt in range(HTML_FETCH_ATTEMPTS):
+        try:
+            return _fetch_html_bytes_once(iss)
+        except ValueError as e:
+            if not str(e).startswith("truncated html"):
+                raise
+            last = e
+            if attempt + 1 >= HTML_FETCH_ATTEMPTS:
+                raise
+            print(
+                f"retry truncated html wait={SLEEP_SEC:.1f}s {iss.code} {e}",
+                flush=True,
+            )
+            time.sleep(SLEEP_SEC)
+    assert last is not None
+    raise last
+
+
 def ingest_payload(html: str, iss: HtmlIssuer, as_of: str | None = None) -> dict:
+    assert_html_document_complete(html)
     parser = PARSERS.get(iss.code)
     if parser is None:
         raise ValueError(f"{iss.code} page does not match declaration")
@@ -430,6 +468,10 @@ def fetch_issuer(
             return 1, 0, 1, 0
         print(f"fail issuer {iss.code} fetch: {e}", flush=True)
         return 1, 0, 0, 1
+    html = decode_html_bytes(data)
+    if not html_document_complete(html):
+        print(f"fail issuer {iss.code} truncated html bytes={len(data)} url={url}", flush=True)
+        return 1, 0, 0, 1
     digest = sha256_bytes(data)
     code_dir = dest / display_code(iss.code)
     hashes = existing_html_hashes(code_dir)
@@ -437,7 +479,6 @@ def fetch_issuer(
     path = dest_path(dest, pubdate, iss.code, iss.name, iss.title, "html")
     rel = path.relative_to(dest)
     prev = hashes.get(digest)
-    html = decode_html_bytes(data)
     as_of = eir_as_of
     if prev is not None and not force:
         sidecar = ingest_path(prev)
@@ -484,6 +525,8 @@ def reparse_issuer(iss: HtmlIssuer, dest: Path) -> tuple[int, int, int]:
                 skipped += 1
                 continue
             html = decode_html_bytes(data)
+            if not html_document_complete(html):
+                raise ValueError(f"truncated html bytes={len(data)}")
             write_ingest(path, html, iss)
             parsed += 1
             print(f"reparse {rel} -> {ingest_path(path).name}", flush=True)
