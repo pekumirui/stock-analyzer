@@ -18,6 +18,7 @@ from app.edinet.textblocks import (
     chain_root,
     doc_metas,
     integer,
+    is_dash,
     jp_dates,
     nfkc,
     number,
@@ -136,7 +137,8 @@ def parse_result(block: Block | None) -> tuple[int | None, int | None]:
             row = next((x for x in body if _label(x) == "合計"), body[0] if body else None)
             if row is None:
                 continue
-            return _cell_int(row, ten), _cell_int(row, buy)
+            tendered = _cell_int(row, ten)
+            return tendered, _purchased(row[buy], tendered) if buy < len(row) else None
         tendered = purchased = None
         for r in table:
             label = _label(r)
@@ -146,13 +148,21 @@ def parse_result(block: Block | None) -> tuple[int | None, int | None]:
             if label.startswith("応募数") and tendered is None:
                 tendered = integer(vals[0])
             elif label.startswith("買付数") and purchased is None:
-                purchased = integer(vals[0])
+                purchased = _purchased(vals[0], tendered)
         if tendered is not None or purchased is not None:
             return tendered, purchased
     return None, None
 
 
-def parse_success(block: Block | None) -> bool | None:
+def _purchased(cell: str, tendered: int | None) -> int | None:
+    return 0 if is_dash(cell) and tendered is not None else integer(cell)
+
+
+def parse_success(block: Block | None, tendered: int | None, purchased: int | None) -> bool | None:
+    if purchased:
+        return True
+    if purchased == 0 and tendered:
+        return False
     if block is None:
         return None
     text = squash(" ".join(t for t in block.texts if "成否" not in t) or block.text())
@@ -224,7 +234,8 @@ def _ratio(inst: Instance) -> float | None:
 def parse_document(doc_type: str, inst: Instance, *, issuer: bool) -> dict:
     out: dict = {}
     if doc_type in NOTIFICATION:
-        out["period_start"], out["period_end"] = parse_period(inst.block("PeriodOfPurchaseEtcTextBlock"))
+        out["period_start"], out["period_end"] = parse_period(
+            inst.block("PeriodOfPurchaseEtcTextBlock", "OriginalPeriodAtFilingTextBlock"))
         out["price"] = parse_price(inst.block("PriceOfPurchaseEtcTextBlock"))
         out["planned_shares"], out["min_shares"], out["max_shares"] = parse_planned(
             inst.block("NumberOfShareCertificatesEtcIntendedToPurchaseTextBlock",
@@ -239,7 +250,8 @@ def parse_document(doc_type: str, inst: Instance, *, issuer: bool) -> dict:
         out["tendered_shares"], out["purchased_shares"] = parse_result(
             inst.block("NumberOfShareCertificatesEtcAcquiredByPurchaseEtcTextBlock",
                        "NumberOfListedShareCertificatesEtcAcquiredByPurchaseEtcTextBlock"))
-        out["success"] = parse_success(inst.block("SuccessOrFailureOfTenderOfferTextBlock"))
+        out["success"] = parse_success(inst.block("SuccessOrFailureOfTenderOfferTextBlock"),
+                                       out["tendered_shares"], out["purchased_shares"])
         if out["success"] is False and out["purchased_shares"] is None:
             out["purchased_shares"] = 0
         if out["success"] is None and issuer and out["purchased_shares"] is not None:
