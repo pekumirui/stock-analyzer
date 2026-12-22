@@ -94,7 +94,25 @@ def test_batch_recomputes_without_schedule_or_gap(n_new, want) -> None:
             patch.object(run_batch.analytics, "compute_earnings_events", lambda db: order.append("evt")), \
             patch.object(run_batch.market_index, "rebuild", lambda db: order.append("mkt")), \
             patch.object(run_batch, "sync", forbidden), \
+            patch.object(run_batch.screen_metrics, "rebuild", forbidden), \
             patch.object(run_batch, "report_price_gap", forbidden), \
             patch.object(sys, "argv", ["run_batch.py", "--prices-only", "--date", "2026-11-24"]):
         run_batch.main()
     assert order == want
+
+
+@pytest.mark.parametrize("n_new", [0, 5])
+def test_night_run_rebuilds_screen_metrics_even_without_new_rows(n_new) -> None:
+    seen: list[date] = []
+    with patch.object(run_batch.ingest, "run_daily", lambda db, **_kw: n_new), \
+            patch.object(run_batch.analytics, "indicators_current", lambda db: True), \
+            patch.object(run_batch.market_index, "current", lambda db: True), \
+            patch.object(run_batch.analytics, "compute_indicators", lambda db: None), \
+            patch.object(run_batch.analytics, "compute_earnings_events", lambda db: None), \
+            patch.object(run_batch.market_index, "rebuild", lambda db: {}), \
+            patch.object(run_batch, "sync", lambda db, day: 0), \
+            patch.object(run_batch.screen_metrics, "rebuild", lambda db, day: seen.append(day) or 1), \
+            patch.object(run_batch, "report_price_gap", lambda *_a, **_kw: None), \
+            patch.object(sys, "argv", ["run_batch.py", "--date", "2026-11-24"]):
+        run_batch.main()
+    assert seen == [DAY]

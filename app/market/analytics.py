@@ -3,6 +3,7 @@ from collections import defaultdict
 from itertools import groupby
 from datetime import date, datetime, timedelta
 from math import log
+from types import SimpleNamespace
 
 import pandas as pd
 import numpy as np
@@ -1076,6 +1077,43 @@ def attach_restated(db: Session, stmts, upto: date, as_of: datetime | None = Non
             s.restated = values
             s.xbrl_standard = f.accounting_standard
             break
+
+
+_LIST_HISTORY_COLUMNS = tuple(
+    c for c in Statement.__table__.columns if c.key not in ("raw_json", "source", "withdrawn_forecasts", "forecast_ranges"))
+
+
+def _attach_history(db: Session, hist_by_code: dict[str, list], splits: dict[str, list[tuple[date, float]]],
+                    day: date) -> None:
+    stmts = [s for hist in hist_by_code.values() for s in hist]
+    attach_gross_profit(db, stmts)
+    attach_standards(db, stmts)
+    attach_restated(db, stmts, day)
+    for code, hist in hist_by_code.items():
+        align_eps(hist, splits.get(code, []), day)
+
+
+def _history_rows(db: Session, columns, *where) -> dict[str, list]:
+    hist_by_code: dict[str, list] = defaultdict(list)
+    for row in db.execute(select(*columns).where(*where)
+                          .order_by(Statement.code, Statement.disclosed_date, Statement.disclosure_no)):
+        hist_by_code[row.code].append(SimpleNamespace(**row._asdict()))
+    return hist_by_code
+
+
+def prefetch_list_history(db: Session, codes, day: date) -> dict[str, list]:
+    since = day - timedelta(days=EP["list_history_days"])
+    hist_by_code = _history_rows(db, _LIST_HISTORY_COLUMNS, Statement.code.in_(codes),
+                                 Statement.disclosed_date <= day, Statement.disclosed_date >= since)
+    _attach_history(db, hist_by_code, split_factors(db, codes, since, day), day)
+    return hist_by_code
+
+
+def prefetch_full_history(db: Session, codes, day: date, splits: dict[str, list[tuple[date, float]]]) -> dict[str, list]:
+    hist_by_code = _history_rows(db, Statement.__table__.columns, Statement.code.in_(codes),
+                                 Statement.disclosed_date <= day)
+    _attach_history(db, hist_by_code, splits, day)
+    return hist_by_code
 
 
 def restating_doc_ids(db: Session, source: str) -> set[str]:

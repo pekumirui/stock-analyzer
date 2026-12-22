@@ -5509,6 +5509,556 @@
    ]
   },
   {
+   "name": "screen_metrics",
+   "type": "table",
+   "comment": "銘柄を条件で探すための指標。上場中の普通株を 1 銘柄 1 行で持ち、夜の日次バッチが全部を入れ替える。値を出せないところは NULL（app/market/screen_metrics.py）\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "price_date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "株価の項目に使った最後の日足の日"
+    },
+    {
+     "name": "computed_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "sales_growth_1y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の増加率%。直近の本決算"
+    },
+    {
+     "name": "sales_growth_min_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の 2 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "sales_growth_avg_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の 2 年の年平均の増加率%"
+    },
+    {
+     "name": "sales_growth_min_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の 3 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "sales_growth_avg_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の 3 年の年平均の増加率%"
+    },
+    {
+     "name": "sales_growth_min_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の 5 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "sales_growth_avg_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の 5 年の年平均の増加率%"
+    },
+    {
+     "name": "gp_growth_1y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の増加率%。直近の本決算"
+    },
+    {
+     "name": "gp_growth_min_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の 2 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "gp_growth_avg_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の 2 年の年平均の増加率%"
+    },
+    {
+     "name": "gp_growth_min_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の 3 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "gp_growth_avg_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の 3 年の年平均の増加率%"
+    },
+    {
+     "name": "gp_growth_min_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の 5 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "gp_growth_avg_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の 5 年の年平均の増加率%"
+    },
+    {
+     "name": "op_growth_1y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の増加率%。直近の本決算"
+    },
+    {
+     "name": "op_growth_min_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の 2 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "op_growth_avg_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の 2 年の年平均の増加率%"
+    },
+    {
+     "name": "op_growth_min_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の 3 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "op_growth_avg_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の 3 年の年平均の増加率%"
+    },
+    {
+     "name": "op_growth_min_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の 5 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "op_growth_avg_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の 5 年の年平均の増加率%"
+    },
+    {
+     "name": "np_growth_1y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の増加率%。直近の本決算"
+    },
+    {
+     "name": "np_growth_min_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の 2 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "np_growth_avg_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の 2 年の年平均の増加率%"
+    },
+    {
+     "name": "np_growth_min_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の 3 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "np_growth_avg_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の 3 年の年平均の増加率%"
+    },
+    {
+     "name": "np_growth_min_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の 5 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "np_growth_avg_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の 5 年の年平均の増加率%"
+    },
+    {
+     "name": "eps_growth_1y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの増加率%。直近の本決算"
+    },
+    {
+     "name": "eps_growth_min_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの 2 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "eps_growth_avg_2y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの 2 年の年平均の増加率%"
+    },
+    {
+     "name": "eps_growth_min_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの 3 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "eps_growth_avg_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの 3 年の年平均の増加率%"
+    },
+    {
+     "name": "eps_growth_min_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの 5 年の毎年の増加率の最低値%"
+    },
+    {
+     "name": "eps_growth_avg_5y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの 5 年の年平均の増加率%"
+    },
+    {
+     "name": "sales_yoy_q",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の前年同期比%。直近の 3 か月"
+    },
+    {
+     "name": "sales_yoy_cum",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の前年同期比%。直近の累計"
+    },
+    {
+     "name": "gp_yoy_q",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の前年同期比%。直近の 3 か月"
+    },
+    {
+     "name": "gp_yoy_cum",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "粗利益の前年同期比%。直近の累計"
+    },
+    {
+     "name": "op_yoy_q",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の前年同期比%。直近の 3 か月"
+    },
+    {
+     "name": "op_yoy_cum",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の前年同期比%。直近の累計"
+    },
+    {
+     "name": "np_yoy_q",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の前年同期比%。直近の 3 か月"
+    },
+    {
+     "name": "np_yoy_cum",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の前年同期比%。直近の累計"
+    },
+    {
+     "name": "eps_yoy_q",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの前年同期比%。直近の 3 か月"
+    },
+    {
+     "name": "eps_yoy_cum",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの前年同期比%。直近の累計"
+    },
+    {
+     "name": "fc_sales_growth",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売上の通期予想の増加率%。前期の実績と比べる"
+    },
+    {
+     "name": "fc_op_growth",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の通期予想の増加率%。前期の実績と比べる"
+    },
+    {
+     "name": "fc_np_growth",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "純利益の通期予想の増加率%。前期の実績と比べる"
+    },
+    {
+     "name": "fc_eps_growth",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "EPSの通期予想の増加率%。前期の実績と比べる"
+    },
+    {
+     "name": "fc_op_revision",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の通期予想の、期初の予想からの修正率%。上方がプラス、修正が無ければ 0"
+    },
+    {
+     "name": "op_progress",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の進捗率%。1Q〜3Q だけ"
+    },
+    {
+     "name": "op_progress_diff",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益の進捗率の前年同期との差（ポイント）"
+    },
+    {
+     "name": "per",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "予想 PER"
+    },
+    {
+     "name": "pbr",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "PBR"
+    },
+    {
+     "name": "dividend_yield",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "予想配当利回り%"
+    },
+    {
+     "name": "peg_3y",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "予想 PER ÷ eps_growth_avg_3y"
+    },
+    {
+     "name": "peg_fc",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "予想 PER ÷ fc_eps_growth"
+    },
+    {
+     "name": "roe",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "ROE%。直近の本決算"
+    },
+    {
+     "name": "equity_ratio",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "自己資本比率%"
+    },
+    {
+     "name": "op_margin",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "営業利益率%。直近の本決算"
+    },
+    {
+     "name": "payout_fc",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "予想配当性向%。予想の年間配当 ÷ 予想 EPS"
+    },
+    {
+     "name": "div_up_years",
+     "type": "INTEGER",
+     "nullable": true,
+     "default": null,
+     "comment": "連続増配の年数。実績だけ"
+    },
+    {
+     "name": "div_up_from_start",
+     "type": "BOOLEAN",
+     "nullable": true,
+     "default": null,
+     "comment": "div_up_years がデータの始まりまで続いた印。本当の年数はもっと長いかもしれない"
+    },
+    {
+     "name": "market_cap",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "時価総額（億円）"
+    },
+    {
+     "name": "turnover_20d",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "売買代金の 20 営業日の平均（億円）。売買の無い日は 0 と数える"
+    },
+    {
+     "name": "ret_20d",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "20 日の騰落率%"
+    },
+    {
+     "name": "ret_60d",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "60 日の騰落率%"
+    },
+    {
+     "name": "from_high_52w",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "52 週高値からの距離%。高値と同じなら 0"
+    },
+    {
+     "name": "rs_rank",
+     "type": "INTEGER",
+     "nullable": true,
+     "default": null,
+     "comment": "RS。1〜99"
+    },
+    {
+     "name": "last_earnings_date",
+     "type": "DATE",
+     "nullable": true,
+     "default": null,
+     "comment": "直近の決算短信の発表日"
+    },
+    {
+     "name": "op_turned_profit",
+     "type": "BOOLEAN",
+     "nullable": true,
+     "default": null,
+     "comment": "累計の営業利益が前年同期の赤字から黒字になった"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_screen_metrics",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code)",
+     "table": "screen_metrics",
+     "columns": [
+      "code"
+     ]
+    },
+    {
+     "name": "ref_screen_metrics_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "screen_metrics",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "sector_short_selling",
    "type": "table",
    "comment": "業種別の空売り代金（J-Quants short-ratio。円）。空売り比率は (short_restricted_value + short_unrestricted_value) ÷ 3 つの和\n機能: 株価・決算",
@@ -10131,6 +10681,18 @@
   },
   {
    "table": "pts_snapshots",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "screen_metrics",
    "columns": [
     "code"
    ],

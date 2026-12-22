@@ -38,34 +38,38 @@ flowchart LR
   n23[("market_breadth_daily")]:::tbl
   n24[("market_index_daily")]:::tbl
   n25[("pts_snapshots")]:::tbl
-  n26[("sector_short_selling")]:::tbl
-  n27[("short_positions")]:::tbl
-  n28[("statements")]:::tbl
-  n29[("stock_class_intervals")]:::tbl
-  n30[("stocks")]:::tbl
-  n31[("tanshin_covers")]:::tbl
-  n32[("tdnet_pdf_documents")]:::ext
-  n33[("topix")]:::tbl
-  n34[("xbrl_documents")]:::ext
-  n35[("xbrl_elements")]:::ext
-  n36[("xbrl_facts")]:::ext
-  n37[("xbrl_filings")]:::ext
+  n26[("screen_metrics")]:::tbl
+  n27[("sector_short_selling")]:::tbl
+  n28[("short_positions")]:::tbl
+  n29[("statements")]:::tbl
+  n30[("stock_class_intervals")]:::tbl
+  n31[("stocks")]:::tbl
+  n32[("tanshin_covers")]:::tbl
+  n33[("tdnet_pdf_documents")]:::ext
+  n34[("topix")]:::tbl
+  n35[("xbrl_documents")]:::ext
+  n36[("xbrl_element_mappings")]:::ext
+  n37[("xbrl_elements")]:::ext
+  n38[("xbrl_facts")]:::ext
+  n39[("xbrl_filings")]:::ext
+  n40[("xbrl_financials")]:::ext
+  n41[("xbrl_std_items")]:::ext
   n0 -.- n11
   n1 --> n11
-  n2 -.- n28
+  n2 -.- n29
   n3 --> n12
   n3 --> n13
   n3 -.- n17
-  n3 -.- n31
+  n3 -.- n32
   n4 --> n11
   n4 -.- n17
-  n4 -.- n31
+  n4 -.- n32
   n5 --> n18
-  n5 -.- n28
-  n5 -.- n32
-  n5 -.- n35
-  n5 -.- n36
+  n5 -.- n29
+  n5 -.- n33
   n5 -.- n37
+  n5 -.- n38
+  n5 -.- n39
   n6 -.- n14
   n7 --> n25
   n8 --> n14
@@ -83,11 +87,16 @@ flowchart LR
   n8 --> n28
   n8 --> n29
   n8 --> n30
-  n8 --> n33
-  n9 --> n31
-  n9 -.- n32
-  n9 -.- n34
-  n9 -.- n37
+  n8 --> n31
+  n8 --> n34
+  n8 -.- n36
+  n8 -.- n39
+  n8 -.- n40
+  n8 -.- n41
+  n9 --> n32
+  n9 -.- n33
+  n9 -.- n35
+  n9 -.- n39
   n10 --> n11
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -105,7 +114,7 @@ flowchart LR
 | `jobs/market/homepages.py` | `homepages` | `statements`, `tdnet_pdf_documents`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/market/intraday_1m.py` |  | `daily_prices`, `stocks` |
 | `jobs/market/pts_snapshot.py` | `pts_snapshots` |  |
-| `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `index_bars`, `indicators`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |  |
+| `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `index_bars`, `indicators`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `screen_metrics`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` | `xbrl_element_mappings`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items` |
 | `jobs/market/tanshin_covers.py` | `tanshin_covers` | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/market/tdnet_briefing_r2.py` | `briefing_documents` |  |
 
@@ -438,6 +447,11 @@ flowchart LR
 
 - 書き込み: `jobs/market/pts_snapshot.py`
 - 読み取りだけ: `GET /api/earnings（XBRL・決算書類）`, `GET /api/pts`
+
+### screen_metrics
+
+- 書き込み: `jobs/market/run_batch.py`
+- 読み取りだけ: （観測なし）
 
 ### sector_short_selling
 

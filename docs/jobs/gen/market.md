@@ -32,6 +32,7 @@ flowchart LR
   n17["xbrl/tdnet_pdf_ingest"]:::ext
   n18["xbrl/xbrl_normalize"]:::ext
   n19["xbrl/xbrl_parse"]:::ext
+  n2 -->|"xbrl_filings<br>xbrl_financials"| n8
   n2 -->|"xbrl_filings"| n9
   n4 -->|"briefing_documents"| n0
   n4 -->|"briefing_documents"| n1
@@ -59,6 +60,8 @@ flowchart LR
   n10 -->|"briefing_documents"| n1
   n10 -->|"briefing_documents"| n3
   n17 -->|"tdnet_pdf_documents"| n9
+  n18 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n8
+  n19 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n8
   n19 -->|"xbrl_documents<br>xbrl_filings"| n9
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
@@ -206,8 +209,8 @@ flowchart LR
 
 - 起動: 毎日 19:30
 - 起動: 平日 16:45（`--prices-only`）
-- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `index_bars`, `indicators`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix`
-- 読み取りだけ: （観測なし）
+- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `index_bars`, `indicators`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `screen_metrics`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix`
+- 読み取りだけ: `xbrl_element_mappings`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

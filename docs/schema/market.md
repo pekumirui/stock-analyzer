@@ -133,6 +133,9 @@ erDiagram
     Enum ranking PK
     String code PK, FK
   }
+  screen_metrics {
+    String code PK, FK
+  }
   sector_short_selling {
     Date date PK
     String s33 PK
@@ -196,6 +199,7 @@ erDiagram
   stocks ||..o{ margin_alerts : code
   stocks ||..o{ margin_balances : code
   stocks ||..o{ pts_snapshots : code
+  stocks ||..o{ screen_metrics : code
   stocks ||..o{ short_positions : code
   stocks ||..o{ stock_class_intervals : code
   stocks ||..o{ tanshin_covers : code
@@ -775,6 +779,89 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 | 索引・一意 | 列 | 一意 |
 |---|---|---|
 | `ix_pts_session_ranking` | session_date, ranking |  |
+
+### screen_metrics
+
+銘柄を条件で探すための指標。上場中の普通株を 1 銘柄 1 行で持ち、夜の日次バッチが全部を入れ替える。値を出せないところは NULL（app/market/screen_metrics.py）
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#screen_metrics)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
+| `price_date` | DATE |  |  |  |  | 株価の項目に使った最後の日足の日 |
+| `computed_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
+| `sales_growth_1y` | FLOAT | 可 |  |  |  | 売上の増加率%。直近の本決算 |
+| `sales_growth_min_2y` | FLOAT | 可 |  |  |  | 売上の 2 年の毎年の増加率の最低値% |
+| `sales_growth_avg_2y` | FLOAT | 可 |  |  |  | 売上の 2 年の年平均の増加率% |
+| `sales_growth_min_3y` | FLOAT | 可 |  |  |  | 売上の 3 年の毎年の増加率の最低値% |
+| `sales_growth_avg_3y` | FLOAT | 可 |  |  |  | 売上の 3 年の年平均の増加率% |
+| `sales_growth_min_5y` | FLOAT | 可 |  |  |  | 売上の 5 年の毎年の増加率の最低値% |
+| `sales_growth_avg_5y` | FLOAT | 可 |  |  |  | 売上の 5 年の年平均の増加率% |
+| `gp_growth_1y` | FLOAT | 可 |  |  |  | 粗利益の増加率%。直近の本決算 |
+| `gp_growth_min_2y` | FLOAT | 可 |  |  |  | 粗利益の 2 年の毎年の増加率の最低値% |
+| `gp_growth_avg_2y` | FLOAT | 可 |  |  |  | 粗利益の 2 年の年平均の増加率% |
+| `gp_growth_min_3y` | FLOAT | 可 |  |  |  | 粗利益の 3 年の毎年の増加率の最低値% |
+| `gp_growth_avg_3y` | FLOAT | 可 |  |  |  | 粗利益の 3 年の年平均の増加率% |
+| `gp_growth_min_5y` | FLOAT | 可 |  |  |  | 粗利益の 5 年の毎年の増加率の最低値% |
+| `gp_growth_avg_5y` | FLOAT | 可 |  |  |  | 粗利益の 5 年の年平均の増加率% |
+| `op_growth_1y` | FLOAT | 可 |  |  |  | 営業利益の増加率%。直近の本決算 |
+| `op_growth_min_2y` | FLOAT | 可 |  |  |  | 営業利益の 2 年の毎年の増加率の最低値% |
+| `op_growth_avg_2y` | FLOAT | 可 |  |  |  | 営業利益の 2 年の年平均の増加率% |
+| `op_growth_min_3y` | FLOAT | 可 |  |  |  | 営業利益の 3 年の毎年の増加率の最低値% |
+| `op_growth_avg_3y` | FLOAT | 可 |  |  |  | 営業利益の 3 年の年平均の増加率% |
+| `op_growth_min_5y` | FLOAT | 可 |  |  |  | 営業利益の 5 年の毎年の増加率の最低値% |
+| `op_growth_avg_5y` | FLOAT | 可 |  |  |  | 営業利益の 5 年の年平均の増加率% |
+| `np_growth_1y` | FLOAT | 可 |  |  |  | 純利益の増加率%。直近の本決算 |
+| `np_growth_min_2y` | FLOAT | 可 |  |  |  | 純利益の 2 年の毎年の増加率の最低値% |
+| `np_growth_avg_2y` | FLOAT | 可 |  |  |  | 純利益の 2 年の年平均の増加率% |
+| `np_growth_min_3y` | FLOAT | 可 |  |  |  | 純利益の 3 年の毎年の増加率の最低値% |
+| `np_growth_avg_3y` | FLOAT | 可 |  |  |  | 純利益の 3 年の年平均の増加率% |
+| `np_growth_min_5y` | FLOAT | 可 |  |  |  | 純利益の 5 年の毎年の増加率の最低値% |
+| `np_growth_avg_5y` | FLOAT | 可 |  |  |  | 純利益の 5 年の年平均の増加率% |
+| `eps_growth_1y` | FLOAT | 可 |  |  |  | EPSの増加率%。直近の本決算 |
+| `eps_growth_min_2y` | FLOAT | 可 |  |  |  | EPSの 2 年の毎年の増加率の最低値% |
+| `eps_growth_avg_2y` | FLOAT | 可 |  |  |  | EPSの 2 年の年平均の増加率% |
+| `eps_growth_min_3y` | FLOAT | 可 |  |  |  | EPSの 3 年の毎年の増加率の最低値% |
+| `eps_growth_avg_3y` | FLOAT | 可 |  |  |  | EPSの 3 年の年平均の増加率% |
+| `eps_growth_min_5y` | FLOAT | 可 |  |  |  | EPSの 5 年の毎年の増加率の最低値% |
+| `eps_growth_avg_5y` | FLOAT | 可 |  |  |  | EPSの 5 年の年平均の増加率% |
+| `sales_yoy_q` | FLOAT | 可 |  |  |  | 売上の前年同期比%。直近の 3 か月 |
+| `sales_yoy_cum` | FLOAT | 可 |  |  |  | 売上の前年同期比%。直近の累計 |
+| `gp_yoy_q` | FLOAT | 可 |  |  |  | 粗利益の前年同期比%。直近の 3 か月 |
+| `gp_yoy_cum` | FLOAT | 可 |  |  |  | 粗利益の前年同期比%。直近の累計 |
+| `op_yoy_q` | FLOAT | 可 |  |  |  | 営業利益の前年同期比%。直近の 3 か月 |
+| `op_yoy_cum` | FLOAT | 可 |  |  |  | 営業利益の前年同期比%。直近の累計 |
+| `np_yoy_q` | FLOAT | 可 |  |  |  | 純利益の前年同期比%。直近の 3 か月 |
+| `np_yoy_cum` | FLOAT | 可 |  |  |  | 純利益の前年同期比%。直近の累計 |
+| `eps_yoy_q` | FLOAT | 可 |  |  |  | EPSの前年同期比%。直近の 3 か月 |
+| `eps_yoy_cum` | FLOAT | 可 |  |  |  | EPSの前年同期比%。直近の累計 |
+| `fc_sales_growth` | FLOAT | 可 |  |  |  | 売上の通期予想の増加率%。前期の実績と比べる |
+| `fc_op_growth` | FLOAT | 可 |  |  |  | 営業利益の通期予想の増加率%。前期の実績と比べる |
+| `fc_np_growth` | FLOAT | 可 |  |  |  | 純利益の通期予想の増加率%。前期の実績と比べる |
+| `fc_eps_growth` | FLOAT | 可 |  |  |  | EPSの通期予想の増加率%。前期の実績と比べる |
+| `fc_op_revision` | FLOAT | 可 |  |  |  | 営業利益の通期予想の、期初の予想からの修正率%。上方がプラス、修正が無ければ 0 |
+| `op_progress` | FLOAT | 可 |  |  |  | 営業利益の進捗率%。1Q〜3Q だけ |
+| `op_progress_diff` | FLOAT | 可 |  |  |  | 営業利益の進捗率の前年同期との差（ポイント） |
+| `per` | FLOAT | 可 |  |  |  | 予想 PER |
+| `pbr` | FLOAT | 可 |  |  |  | PBR |
+| `dividend_yield` | FLOAT | 可 |  |  |  | 予想配当利回り% |
+| `peg_3y` | FLOAT | 可 |  |  |  | 予想 PER ÷ eps_growth_avg_3y |
+| `peg_fc` | FLOAT | 可 |  |  |  | 予想 PER ÷ fc_eps_growth |
+| `roe` | FLOAT | 可 |  |  |  | ROE%。直近の本決算 |
+| `equity_ratio` | FLOAT | 可 |  |  |  | 自己資本比率% |
+| `op_margin` | FLOAT | 可 |  |  |  | 営業利益率%。直近の本決算 |
+| `payout_fc` | FLOAT | 可 |  |  |  | 予想配当性向%。予想の年間配当 ÷ 予想 EPS |
+| `div_up_years` | INTEGER | 可 |  |  |  | 連続増配の年数。実績だけ |
+| `div_up_from_start` | BOOLEAN | 可 |  |  |  | div_up_years がデータの始まりまで続いた印。本当の年数はもっと長いかもしれない |
+| `market_cap` | FLOAT | 可 |  |  |  | 時価総額（億円） |
+| `turnover_20d` | FLOAT | 可 |  |  |  | 売買代金の 20 営業日の平均（億円）。売買の無い日は 0 と数える |
+| `ret_20d` | FLOAT | 可 |  |  |  | 20 日の騰落率% |
+| `ret_60d` | FLOAT | 可 |  |  |  | 60 日の騰落率% |
+| `from_high_52w` | FLOAT | 可 |  |  |  | 52 週高値からの距離%。高値と同じなら 0 |
+| `rs_rank` | INTEGER | 可 |  |  |  | RS。1〜99 |
+| `last_earnings_date` | DATE | 可 |  |  |  | 直近の決算短信の発表日 |
+| `op_turned_profit` | BOOLEAN | 可 |  |  |  | 累計の営業利益が前年同期の赤字から黒字になった |
 
 ### sector_short_selling
 

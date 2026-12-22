@@ -50,6 +50,7 @@ flowchart LR
   n17 -->|"tdnet_pdf_documents"| n18
   n17 -->|"tdnet_pdf_documents"| n19
   n18 -->|"xbrl_element_mappings<br>xbrl_std_items"| n7
+  n18 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n8
   n18 -->|"xbrl_financials<br>xbrl_std_items"| n20
   n19 -->|"xbrl_filings"| n0
   n19 -->|"xbrl_documents<br>xbrl_filings"| n1
@@ -57,6 +58,7 @@ flowchart LR
   n19 -->|"xbrl_documents<br>xbrl_filings"| n3
   n19 -->|"xbrl_filings"| n4
   n19 -->|"xbrl_element_mappings<br>xbrl_std_items"| n7
+  n19 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n8
   n19 -->|"xbrl_documents<br>xbrl_filings"| n9
   n19 -->|"xbrl_filings"| n13
   n19 -->|"xbrl_documents<br>xbrl_filings"| n17

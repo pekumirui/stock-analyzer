@@ -1,6 +1,4 @@
-from collections import defaultdict
-from datetime import date, datetime, timedelta
-from types import SimpleNamespace
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -11,15 +9,14 @@ from sqlalchemy.orm import Session, aliased
 from ..config import EARNINGS_PARAMS as EP, EARNINGS_EXCLUDE_PRODUCT_CATEGORIES
 from ..db import get_session
 from ..models import Stock, Statement, XbrlFiling
-from ..market.analytics import (FOREIGN_UNKNOWN, ORDER, METRIC_KEYS, PL_KEYS, attach_restated, attach_standards, quarter_summary, is_actual, period_label,
-                        align_eps, disclosure_state, earnings_detail as build_earnings_detail, split_factors)
+from ..market.analytics import (FOREIGN_UNKNOWN, ORDER, METRIC_KEYS, PL_KEYS, quarter_summary, is_actual, period_label,
+                        disclosure_state, earnings_detail as build_earnings_detail, prefetch_list_history)
 from ..market.earnings_schedule import ActualMonth, Announced, DayKind, FQName, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
 from ..point_in_time import visible
 from ..market.revisions import jquants_points
 from ..response_cache import ResponseCache
 from ..revisions import revision_rows
-from ..xbrl.gross_profit import attach_gross_profit
 from ..xbrl.revisions import xbrl_points
 from .monthly._common import _parse_as_of
 from .shape import Shape, one_of
@@ -322,29 +319,6 @@ def announced_on(db: Session, day: date) -> Announced:
             .all())
     return frozenset((code, fq) for code, period, document in rows
                      for fq in reported_quarters(period, document))
-
-
-_LIST_HISTORY_COLUMNS = tuple(
-    c for c in Statement.__table__.columns if c.key not in ("raw_json", "source", "withdrawn_forecasts", "forecast_ranges"))
-
-
-def prefetch_list_history(db: Session, codes, day: date) -> dict[str, list]:
-    hist_by_code: dict[str, list] = defaultdict(list)
-    since = day - timedelta(days=EP["list_history_days"])
-    for row in db.execute(
-            select(*_LIST_HISTORY_COLUMNS)
-            .where(Statement.code.in_(codes),
-                   Statement.disclosed_date <= day,
-                   Statement.disclosed_date >= since)
-            .order_by(Statement.code, Statement.disclosed_date, Statement.disclosure_no)):
-        hist_by_code[row.code].append(SimpleNamespace(**row._asdict()))
-    attach_gross_profit(db, [s for hist in hist_by_code.values() for s in hist])
-    attach_standards(db, [s for hist in hist_by_code.values() for s in hist])
-    attach_restated(db, [s for hist in hist_by_code.values() for s in hist], day)
-    splits = split_factors(db, codes, since, day)
-    for code, hist in hist_by_code.items():
-        align_eps(hist, splits.get(code, []), day)
-    return hist_by_code
 
 
 def revision_marks_query(disclosure_nos):

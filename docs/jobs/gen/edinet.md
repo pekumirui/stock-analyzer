@@ -57,6 +57,7 @@ flowchart LR
   n10 -->|"xbrl_filings"| n2
   n10 -->|"xbrl_filings"| n3
   n10 -->|"xbrl_filings"| n4
+  n10 -->|"xbrl_filings<br>xbrl_financials"| n11
   n10 -->|"xbrl_filings"| n12
   n10 -->|"xbrl_filings"| n13
   n10 -->|"xbrl_filings"| n14
