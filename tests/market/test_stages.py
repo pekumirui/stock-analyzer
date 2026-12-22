@@ -7,7 +7,7 @@ from app.models import DailyPrice, Indicator
 CODE = "11110"
 
 
-def _stages(closes: list[float], volumes: list[float] | None = None) -> list:
+def _stages(closes: list[float], volumes: list[float] | None = None, highs: dict[int, float] | None = None) -> list:
     db = SessionLocal()
     try:
         db.query(DailyPrice).delete()
@@ -17,9 +17,10 @@ def _stages(closes: list[float], volumes: list[float] | None = None) -> list:
         rows = []
         for i, c in enumerate(closes):
             v = volumes[i] if volumes else 1000.0
-            rows.append({"code": CODE, "date": day + timedelta(days=i), "open": c, "high": c * 1.01,
+            high = (highs or {}).get(i, c * 1.01)
+            rows.append({"code": CODE, "date": day + timedelta(days=i), "open": c, "high": high,
                          "low": c * 0.99, "close": c, "volume": v, "adj_factor": 1.0,
-                         "adj_open": c, "adj_high": c * 1.01, "adj_low": c * 0.99, "adj_close": c,
+                         "adj_open": c, "adj_high": high, "adj_low": c * 0.99, "adj_close": c,
                          "adj_volume": v})
         upsert(db, DailyPrice, rows)
         compute_indicators(db, keep_days=len(closes))
@@ -44,6 +45,13 @@ def test_stage2_needs_ma200_rising_every_day():
     assert st[-1] != 2
     assert st[-6] != 2
     assert st[-30] == 2
+
+
+def test_stage2_needs_close_near_intraday_high():
+    closes = _uptrend(300)
+    st = _stages(closes, highs={260: closes[-1] * 1.5})
+    assert st[259] == 2
+    assert st[-1] != 2
 
 
 def test_stage1_base_far_above_low():

@@ -37,8 +37,8 @@ def db(tmp_path, monkeypatch):
         "topix", "stocks", "daily_prices", "market_index_daily", "market_breadth_daily")])
     engine.dispose()
     conn = sqlite3.connect(path)
-    conn.executemany("INSERT INTO topix (date, close) VALUES (?, ?)",
-                     [(d, 100.0 + i) for i, d in enumerate(D[:29])] + [(FUTURE, 9999.0)])
+    conn.executemany("INSERT INTO topix (date, close, high) VALUES (?, ?, ?)",
+                     [(d, 100.0 + i, 101.0 + i) for i, d in enumerate(D[:29])] + [(FUTURE, 9999.0, 9999.0)])
     breadth = []
     for i, d in enumerate(D[:29]):
         breadth += [(d, "プライム", 2, _prime_down(i), 0, 5, 1), (d, "スタンダード", 1, 1, 0, 0, 0), (d, "グロース", 1, 2, 0, 0, 0)]
@@ -85,6 +85,7 @@ def test_default_is_a_short_summary(db):
     lines = text.splitlines()
     assert len(lines) == 15
     assert lines[0].startswith(f"TOPIX {ASK} 終値 128.0 騰落% 1日 {(128 / 127 - 1) * 100:+.1f} / 5日 ")
+    assert lines[0].endswith(f" 52週高値 129.0（{(128 / 129 - 1) * 100:+.1f}%）")
     assert lines[1] == (f"プライム {ASK} 値上がり 2 / 値下がり 2 / 変わらず 0 "
                         f"騰落レシオ 25日 {50 / 31 * 100:.1f} / 6日 100.0 新高値 5 / 新安値 1")
     rows = _table(text, "業種 上位5・下位5")

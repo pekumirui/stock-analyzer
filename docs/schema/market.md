@@ -580,8 +580,8 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `ma150` | FLOAT | 可 |  |  |  |  |
 | `ma200` | FLOAT | 可 |  |  |  |  |
 | `ma200_slope_1m` | FLOAT | 可 |  |  |  | 200日線の1ヶ月変化率 |
-| `high_52w` | FLOAT | 可 |  |  |  |  |
-| `low_52w` | FLOAT | 可 |  |  |  |  |
+| `high_52w` | FLOAT | 可 |  |  |  | 52 週高値。当日を含む date − 364 日 以降の adj_high の最大 |
+| `low_52w` | FLOAT | 可 |  |  |  | 52 週安値。同じ期間の adj_low の最小 |
 | `rs_raw` | FLOAT | 可 |  |  |  | RS生値 |
 | `rs_rank` | INTEGER | 可 |  |  |  | 1-99ランク |
 | `stage` | INTEGER | 可 |  |  |  | 1/2/3/4 (判定不能はNULL) |
@@ -730,8 +730,8 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 | `up` | INTEGER |  |  |  |  | adj_close が前日より高い銘柄数 |
 | `down` | INTEGER |  |  |  |  |  |
 | `flat` | INTEGER |  |  |  |  |  |
-| `new_high` | INTEGER | 可 |  |  |  | indicators の close が high_52w 以上の銘柄数。indicators の無い日は NULL |
-| `new_low` | INTEGER | 可 |  |  |  | close が low_52w 以下の銘柄数 |
+| `new_high` | INTEGER | 可 |  |  |  | adj_high が前日までの 52 週高値（date − 364 日 以降の adj_high の最大）を上回った銘柄数。indicators の最初の日より前は NULL |
+| `new_low` | INTEGER | 可 |  |  |  | adj_low が前日までの 52 週安値（同じ期間の adj_low の最小）を下回った銘柄数。indicators の最初の日より前は NULL |
 | `volume` | FLOAT |  |  |  |  | 調整前の出来高の合計 |
 | `turnover` | FLOAT |  |  |  |  | 売買代金の合計（円） |
 
