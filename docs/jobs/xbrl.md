@@ -101,7 +101,7 @@ TDnet の開示 1 件に 1 行。キーは 14 桁の開示番号（PDF 名・ZIP
 TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 か月で消える。それ以前は IRBANK が保管する TDnet の PDF を、API（`GET /v1/disclosures/{14桁}/pdf`、鍵 `IRBANK_API_KEY`。KAB-753）で取って HTML にして（14 桁の番号は `statements.disclosure_no` と同じ） `tdnet_pdf_documents` に入れる（KAB-164・KAB-169）。取込は `jobs/xbrl/tdnet_pdf_ingest.py`、変換は `app/xbrl/pdf/convert.py`。
 
 - 変換は pdfium（`pypdfium2`）。poppler の `pdftotext` は日本語パックが無いと、埋め込まれていないフォントの字を落とす。
-- 1 日の上限は IRBANK のアカウントで数え、適時開示の過去分の取込（`tools/corpus/timely_irbank.py`・`tools/corpus/timely_pdf_irbank.py`）と共有する。上限と規約は [開示の文章のコーパス](corpus.md)「適時開示」。使い切ると `stopped=rate_limited` で止まる。1 分の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
+- 1 日の上限は IRBANK のアカウントで数え、適時開示と説明資料の過去分の取込（`tools/corpus/timely_irbank.py`・`tools/corpus/timely_pdf_irbank.py`・`tools/briefing/irbank_ingest.py`）と共有する。上限と規約は [開示の文章のコーパス](corpus.md)「適時開示」。使い切ると `stopped=rate_limited` で止まる。1 分の上限は `retry-after` だけ待つ（`app/irbank_api.py`）
 - `--redo` の取り直し（KAB-572）は cron で流す。対象は `config/xbrl/tdnet_pdf_redo.txt`。
 
 ### 短信 PDF の数値
@@ -114,7 +114,7 @@ TDnet の ZIP は 2026-08-10 以降しか手元に無く、TDnet 上でも約 1 
 - 3 表の出どころは、本決算・2Q と 2024-03 までの 1Q・3Q が EDINET、2026-08-10 以降が TDnet ZIP、その間の 1Q・3Q が PDF。
 - KAB-654 より前に読んだ PDF には前年同期欄が無い。要る銘柄は `tools/tdnet_pdf/financials.py --code <銘柄> --reparse` で読み直す。
 - 基準の誤りと別基準の追加開示は、一覧（`config/xbrl/pdf_standard_fixes.json`・`pdf_other_standard.json`）で直す。規則で自動に直さない。
-- 短信 PDF と ZIP の本表の突合は `tools/tdnet_pdf/verify_financials.py`。ZIP だけ・PDF だけの差は、減価償却費・設備投資・研究開発費の有無。
+- 短信 PDF と ZIP の本表の突合は `tools/tdnet_pdf/verify_financials.py`。`--fetch-pdf` を付けると、手元に無い PDF を IRBANK の API から取る（KAB-900）。ZIP だけ・PDF だけの差は、減価償却費・設備投資・研究開発費の有無。
 - 全件の読み直し `tools/tdnet_pdf/financials.py` は手で流す。cron に載せない。
 
 ### 短信 PDF のセグメント表

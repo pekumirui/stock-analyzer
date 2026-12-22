@@ -15,13 +15,15 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-PDF_URL = "https://api.irbank.net/api/market-files/v1/tdnet/{no}.pdf"
-USER_AGENT = "stock-analyzer/1.0 (personal; tools/tdnet_pdf/verify_financials)"
 _NO = re.compile(r"(\d{14})")
 _FY = re.compile(r"(\d{4})年(\d{1,2})月期")
 _FY_REIWA = re.compile(r"令和(\d{1,2})年(\d{1,2})月期")
@@ -353,22 +355,6 @@ def put_html(db, *, no: str, code: str, html: str, disclosed_date: date | None, 
     row.error = None
 
 
-def fetch_pdf(no: str, dest: Path) -> Path:
-    import httpx
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    url = PDF_URL.format(no=no)
-    with httpx.Client(timeout=60.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
-        res = client.get(url)
-    if res.status_code == 404:
-        raise FileNotFoundError(f"IR BANK 404 {url}")
-    if res.status_code in (429, 503):
-        raise RuntimeError(f"IR BANK rate limited {res.status_code}")
-    res.raise_for_status()
-    dest.write_bytes(res.content)
-    return dest
-
-
 def convert_one(pdf_path: Path, html_path: Path) -> Path:
     from app.xbrl.pdf.convert import convert_pdf
 
@@ -443,10 +429,11 @@ def pairs_in(work: Path) -> list[tuple[str, Path, Path | None, Path | None]]:
     return rows
 
 
-def run_pair(db, *, no: str, zip_path: Path, html_path: Path | None, pdf_path: Path | None, work: Path, fetch: bool, convert: bool) -> PairResult:
+def run_pair(db, *, no: str, zip_path: Path, html_path: Path | None, pdf_path: Path | None, work: Path, client: httpx.Client | None, convert: bool) -> PairResult:
     from app.models import Statement, Stock
     from app.xbrl.context import classify_title
     from app.xbrl.pdf import sync_pdf_filing
+    from jobs.xbrl.tdnet_pdf_ingest import fetch_pdf
 
     title = title_of_zip_name(zip_path.name)
     meta = classify_title(title)
@@ -475,8 +462,8 @@ def run_pair(db, *, no: str, zip_path: Path, html_path: Path | None, pdf_path: P
     if html_path is None:
         if pdf_path is None:
             pdf_path = work / f"{no}.pdf"
-            if fetch and not pdf_path.is_file():
-                fetch_pdf(no, pdf_path)
+            if client is not None and not pdf_path.is_file():
+                pdf_path.write_bytes(fetch_pdf(client, no))
         if pdf_path is not None and pdf_path.is_file():
             html_path = work / f"{no}.html"
             if convert or not html_path.is_file():
@@ -556,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scratch", required=True, type=Path, help="スクラッチ SQLite。本番 stock.db は拒否")
     parser.add_argument("--source-db", required=True, type=Path, help="stocks / statements の読み元（ゴールデン可）")
     parser.add_argument("--out", type=Path, help="JSON の書き出し先")
-    parser.add_argument("--fetch-pdf", action="store_true", help="欠けた PDF を IR BANK から取る")
+    parser.add_argument("--fetch-pdf", action="store_true", help="欠けた PDF を IRBANK の API から取る。環境変数 IRBANK_API_KEY が要る")
     parser.add_argument("--convert", action="store_true", help="PDF があれば HTML に変換する")
     args = parser.parse_args(argv)
 
@@ -570,10 +557,15 @@ def main(argv: list[str] | None = None) -> int:
     work.mkdir(parents=True, exist_ok=True)
 
     os.environ["DATABASE_URL"] = f"sqlite:///{scratch}"
+    from app import config, irbank_api
     from app.db import SessionLocal, init_db
     from app.xbrl.mappings import apply_mappings
     from app.xbrl.parser import reset_taxonomy_caches
+    from jobs.xbrl.tdnet_pdf_ingest import RateLimited
 
+    if args.fetch_pdf and not config.IRBANK_API_KEY:
+        raise SystemExit("IRBANK_API_KEY が無いので --fetch-pdf は使えない")
+    client = irbank_api.client() if args.fetch_pdf else None
     reset_taxonomy_caches()
     init_db()
     copy_master(source, scratch)
@@ -595,10 +587,14 @@ def main(argv: list[str] | None = None) -> int:
                         html_path=html_path,
                         pdf_path=pdf_path,
                         work=work,
-                        fetch=args.fetch_pdf,
+                        client=client,
                         convert=args.convert,
                     )
                 )
+            except RateLimited as exc:
+                db.rollback()
+                print(f"stopped=rate_limited no={no} {exc}", flush=True)
+                break
             except Exception as exc:
                 db.rollback()
                 results.append(
@@ -613,6 +609,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"pair failed no={no} err={exc}", flush=True)
     finally:
         db.close()
+        if client is not None:
+            client.close()
     print_report(results)
     payload = {
         "pairs": [
