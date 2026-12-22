@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+import os
 import time
 import unicodedata
 from collections.abc import Callable, Iterable
@@ -152,9 +153,9 @@ def _saved(path: Path) -> bytes | None:
     return data if data.startswith(b"%PDF") else None
 
 
-def _save(path: Path, data: bytes) -> None:
+def save(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".part")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
     tmp.write_bytes(data)
     tmp.replace(path)
 
@@ -243,7 +244,7 @@ def ingest(
                 if data is None:
                     counts.missing += 1
                     continue
-                _save(pdf_path(dest, notice), data)
+                save(pdf_path(dest, notice), data)
                 fetched = True
                 doc = _document(notice, pdf_text(data), EXTRACTOR)
         except Stop:

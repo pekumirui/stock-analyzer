@@ -13,42 +13,46 @@ config:
 ---
 flowchart LR
   n0["corpus/timely"]:::ext
-  n1["edinet/edinet_xbrl"]:::ext
-  n2["market/briefing_index"]:::own
-  n3["market/briefing_offsite"]:::own
-  n4["market/company_excel"]:::own
-  n5["market/homepage_briefing"]:::own
-  n6["market/run_batch"]:::own
-  n7["market/tanshin_covers"]:::own
-  n8["market/tdnet_briefing_r2"]:::own
-  n9["monthly/ir_monthly_html_ingest"]:::ext
-  n10["monthly/ir_monthly_json_ingest"]:::ext
-  n11["monthly/ir_monthly_xls_ingest"]:::ext
-  n12["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n13["paper_trade/settle"]:::ext
-  n14["xbrl/tdnet_pdf_ingest"]:::ext
-  n15["xbrl/xbrl_normalize"]:::ext
-  n16["xbrl/xbrl_parse"]:::ext
-  n1 -->|"xbrl_filings"| n7
-  n3 -->|"briefing_documents"| n2
-  n5 -->|"briefing_documents"| n2
-  n6 -->|"statements"| n0
-  n6 -->|"statements"| n1
-  n6 -->|"earnings_events"| n4
-  n6 -->|"earnings_events"| n5
-  n6 -->|"statements"| n9
-  n6 -->|"statements"| n10
-  n6 -->|"statements"| n11
-  n6 -->|"statements"| n12
-  n6 -->|"daily_prices<br>statements<br>ほか 1"| n13
-  n6 -->|"statements"| n14
-  n6 -->|"statements"| n15
-  n6 -->|"statements"| n16
-  n7 -->|"tanshin_covers"| n4
-  n7 -->|"tanshin_covers"| n5
-  n8 -->|"briefing_documents"| n2
-  n14 -->|"tdnet_pdf_documents"| n7
-  n16 -->|"xbrl_documents<br>xbrl_filings"| n7
+  n1["corpus/timely_pdf"]:::ext
+  n2["edinet/edinet_xbrl"]:::ext
+  n3["market/briefing_index"]:::own
+  n4["market/briefing_offsite"]:::own
+  n5["market/company_excel"]:::own
+  n6["market/homepage_briefing"]:::own
+  n7["market/run_batch"]:::own
+  n8["market/tanshin_covers"]:::own
+  n9["market/tdnet_briefing_r2"]:::own
+  n10["monthly/ir_monthly_html_ingest"]:::ext
+  n11["monthly/ir_monthly_json_ingest"]:::ext
+  n12["monthly/ir_monthly_xls_ingest"]:::ext
+  n13["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n14["paper_trade/settle"]:::ext
+  n15["xbrl/tdnet_pdf_ingest"]:::ext
+  n16["xbrl/xbrl_normalize"]:::ext
+  n17["xbrl/xbrl_parse"]:::ext
+  n2 -->|"xbrl_filings"| n8
+  n4 -->|"briefing_documents"| n1
+  n4 -->|"briefing_documents"| n3
+  n6 -->|"briefing_documents"| n1
+  n6 -->|"briefing_documents"| n3
+  n7 -->|"statements"| n0
+  n7 -->|"statements"| n2
+  n7 -->|"earnings_events"| n5
+  n7 -->|"earnings_events"| n6
+  n7 -->|"statements"| n10
+  n7 -->|"statements"| n11
+  n7 -->|"statements"| n12
+  n7 -->|"statements"| n13
+  n7 -->|"daily_prices<br>statements<br>ほか 1"| n14
+  n7 -->|"statements"| n15
+  n7 -->|"statements"| n16
+  n7 -->|"statements"| n17
+  n8 -->|"tanshin_covers"| n5
+  n8 -->|"tanshin_covers"| n6
+  n9 -->|"briefing_documents"| n1
+  n9 -->|"briefing_documents"| n3
+  n15 -->|"tdnet_pdf_documents"| n8
+  n17 -->|"xbrl_documents<br>xbrl_filings"| n8
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -58,7 +62,7 @@ flowchart LR
 `jobs/market/briefing_index.py`
 
 - 起動: 毎日 00:30<br>毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`--limit 0`）
-- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/tanshin → corpus/edinet → **market/briefing_index**
+- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/tanshin → corpus/edinet → **market/briefing_index** → corpus/timely_pdf
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → **market/briefing_index** → corpus/timely → corpus/tanshin
 - 書き込み: （観測なし）
 - 読み取りだけ: `briefing_documents`

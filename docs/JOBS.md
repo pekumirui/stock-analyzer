@@ -16,7 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_list`, `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions`, `major_customers` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `boj`, `edinet`, `logmi`, `tanshin`, `timely`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2`, `settle` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `boj`, `edinet`, `logmi`, `tanshin`, `timely`, `timely_pdf`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2`, `settle` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -30,7 +30,7 @@ gantt
   todayMarker off
   section 株価・決算
   pts_snapshot 火〜土曜 :milestone, 00:00, 0m
-  briefing_index 続き 5/5 :milestone, 00:30, 0m
+  briefing_index 続き 5/6 :milestone, 00:30, 0m
   briefing_offsite :milestone, 01:40, 0m
   tanshin_covers 毎時 32 分 続き 6/12 :12:32, 22:32
   company_excel 毎時 32 分 続き 7/12 :12:32, 22:32
@@ -70,7 +70,7 @@ gantt
   tdnet_monthly_pdf_ingest :milestone, 21:30, 0m
   monthly_gap :milestone, 21:40, 0m
   section XBRL・決算書類
-  tdnet_list 続き 1/5 :milestone, 00:30, 0m
+  tdnet_list 続き 1/6 :milestone, 00:30, 0m
   tdnet_pdf_ingest :milestone, 02:20, 0m
   tdnet_list 毎時 32 分 続き 1/12 :12:32, 22:32
   tdnet_xbrl_r2 毎時 32 分 続き 2/12 :12:32, 22:32
@@ -95,9 +95,10 @@ gantt
   material_stats :milestone, 07:15, 0m
   material_stats :milestone, 07:45, 0m
   section 共通・運用
-  timely 続き 2/5 :milestone, 00:30, 0m
-  tanshin 続き 3/5 :milestone, 00:30, 0m
-  edinet 続き 4/5 :milestone, 00:30, 0m
+  timely 続き 2/6 :milestone, 00:30, 0m
+  tanshin 続き 3/6 :milestone, 00:30, 0m
+  edinet 続き 4/6 :milestone, 00:30, 0m
+  timely_pdf 続き 6/6 :milestone, 00:30, 0m
   backup_data :milestone, 03:30, 0m
   backup_db :milestone, 05:00, 0m
   vps_packages_r2 :milestone, 06:40, 0m
@@ -167,6 +168,7 @@ gantt
 | `corpus/tanshin` | 共通・運用 | 毎日 00:30<br>毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `--limit 0` |
 | `corpus/timely` | 共通・運用 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |
 | `corpus/timely` | 共通・運用 | 毎日 00:30 | `7` |
+| `corpus/timely_pdf` | 共通・運用 | 毎日 00:30 | `7` |
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |
