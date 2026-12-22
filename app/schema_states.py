@@ -32,7 +32,6 @@ TDNET_PDF = "jobs/xbrl/tdnet_pdf_ingest.py"
 VERIFY_PDF = "tools/tdnet_pdf/verify_financials.py"
 PUBS = "app/monthly/publications.py"
 BRIEFING = "app/market/briefing_store.py"
-IRBANK = "tools/briefing/irbank_ingest.py"
 ARCHIVE = "app/edinet/archive.py"
 BUYBACKS = "app/edinet/buybacks.py"
 TENDER = "app/edinet/tender_offers.py"
@@ -222,11 +221,9 @@ TRANSITIONS: dict[tuple[str, str], Machine] = {
             "`local` から `onedrive` へ移るのは `BACKUP_OFFSITE_MOVE=1` のときだけ（[SQLite バックアップ](../DESIGN_backup.md)「共有ファイルの退避」）。行は消さない。"
         ),
         edges=(
-            Edge(START, "local", "手元に保存", "TDnet・会社のページ・IR BANK から PDF を `data/briefing` に保存して索引を作る。列を足す前の古い行の空の値も `local` で埋める", (
+            Edge(START, "local", "手元に保存", "TDnet・会社のページから PDF を `data/briefing` に保存して索引を作る。列を足す前の古い行の空の値も `local` で埋める", (
                 (BRIEFING, "record_briefing"), ("jobs/market/tdnet_briefing_r2.py", "index_saved"), ("jobs/market/homepage_briefing.py", "fetch_issuer"),
-                (IRBANK, "process_company"), (BRIEFING, "fill_blank_storage"))),
-            Edge(START, "onedrive", "古い資料を直接 OneDrive へ", "IR BANK の古い資料を手元に置かず OneDrive へ送り、届いたものだけ索引を作る", (
-                (IRBANK, "_ship_old"), (IRBANK, "_index"))),
+                (BRIEFING, "fill_blank_storage"))),
             Edge("local", "onedrive", "OneDrive へ移した", "`BACKUP_OFFSITE_MOVE=1` で `briefing_offsite` が OneDrive へ移し、`rclone check` で一致したとき", (
                 ("jobs/market/briefing_offsite.py", "_run_once"), (BRIEFING, "mark_storage"))),
         ),

@@ -20,9 +20,9 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 | 分類 | 入口 | ツール |
 |---|---|---|
-| 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
+| 決算と開示 | 銘柄の概観は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `stock_holders`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
-| 市場 | 業績・割安さ・株価の条件で銘柄を探すなら stock_find。決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。 | `stock_find`, `earnings_day`, `market_context`, `limit_reason_list`, `limit_reason_put`, `limit_reason_delete` |
+| 市場 | 業績・割安さ・株価の条件で銘柄を探すなら stock_find。決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いと、値上がり・値下がりなどの株価ランキングは market_context。ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。 | `stock_find`, `earnings_day`, `market_context`, `limit_reason_list`, `limit_reason_put`, `limit_reason_delete` |
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
@@ -57,6 +57,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `share_actions` | `mcp/log_mcp.py` | `tool_share_actions` | `code` | はい |
 | `earnings_docs` | `mcp/log_mcp.py` | `tool_earnings_docs` | `code` | はい |
 | `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` | はい |
+| `stock_holders` | `mcp/log_mcp.py` | `tool_stock_holders` | `code` | はい |
 | `stock_find` | `mcp/log_mcp.py` | `tool_stock_find` |  | はい |
 | `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  | はい |
 | `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |  |
@@ -390,6 +391,16 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | `code` | はい | string |  |
 | `days` |  | integer | 日足の行数 1-250。省略で日足なし |
 
+## stock_holders
+
+`mcp/log_mcp.py` `tool_stock_holders`
+
+1銘柄の大量保有報告（提出者・保有割合・前回との差・義務発生日・提出日・保有目的）、取得期間中の自社株買い（枠・累計・進み具合）、自己株の数と割合。5% を下回った提出者も出す。大株主の一覧ではなく、5% を超えて報告した相手だけ。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string |  |
+
 ## stock_find
 
 `mcp/log_mcp.py` `tool_stock_find`
@@ -417,7 +428,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_market_context`
 
-date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。sections か sector を渡すと業種の上位・下位 5 は省く。
+date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、stop_high / stop_low はストップ高・ストップ安、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -425,6 +436,8 @@ date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの�
 | `days` |  | integer | TOPIX daily rows and breadth rows, 1-250 |
 | `sections` |  | array[market_tools.SECTIONS] |  |
 | `sector` |  | string |  |
+| `ranking` |  | market_tools.PRICE_RANKING_KINDS |  |
+| `ranking_limit` |  | integer | ランキングの行数 1-100、既定 20 |
 
 ## metrics_query
 

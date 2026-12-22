@@ -212,6 +212,18 @@ def test_ingest_normalize_and_skip() -> None:
         db.close()
 
 
+def test_fund_securities_reports_are_not_taken_as_the_companys_own() -> None:
+    db = SessionLocal()
+    try:
+        _reset(db)
+        db.add_all([_doc(1, "S100CORP"), _doc(2, "S100TRST", ordinance_code="030"),
+                    _doc(3, "S100BLNK", ordinance_code=None)])
+        db.commit()
+        assert [d.doc_id for d in pending_documents(db)] == ["S100CORP", "S100BLNK"]
+    finally:
+        db.close()
+
+
 def test_ifrs_and_withdrawal_retracts() -> None:
     init_db()
     db = SessionLocal()

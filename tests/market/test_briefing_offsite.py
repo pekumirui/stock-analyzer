@@ -10,7 +10,6 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-import httpx
 import pytest
 from sqlalchemy import text
 
@@ -25,9 +24,8 @@ from app.market.briefing_store import (
     has_saved,
     mark_storage,
     record_briefing,
-    saved_document_ids,
 )
-from app.models import BriefingDocument, BriefingIrbankScan, Stock
+from app.models import BriefingDocument
 from jobs.ops.backup_db import CmdResult
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,9 +40,7 @@ def _move_on(monkeypatch) -> None:
 def _clear() -> None:
     db = SessionLocal()
     try:
-        db.query(BriefingIrbankScan).delete()
         db.query(BriefingDocument).delete()
-        db.query(Stock).delete()
         db.commit()
     finally:
         db.close()
@@ -554,48 +550,9 @@ def test_moved_rows_stay_saved_for_lookup() -> None:
     )
     mark_storage(SOURCE_TDNET, "140120240115000099", STORAGE_ONEDRIVE)
     assert has_saved(SOURCE_TDNET, "140120240115000099")
-    assert saved_document_ids(["140120240115000099", "20240115000099"]) == {"140120240115000099"}
     found = find_saved("20240115000099")
     assert found is not None and found.storage == STORAGE_ONEDRIVE
     assert found.rel_path == "7203/20240115_7203_old.pdf"
-
-
-def test_irbank_does_not_download_a_moved_document(tmp_path: Path) -> None:
-    _clear()
-    from tools.briefing import irbank_ingest as irbank
-
-    db = SessionLocal()
-    try:
-        db.add(Stock(code="72030", name="トヨタ自動車", product_category="011"))
-        db.commit()
-        doc = "140120240115000099"
-        record_briefing(
-            source=SOURCE_TDNET, document_id=doc, code="72030", company_name="トヨタ自動車",
-            pubdate="2024-01-15 09:00:00", title="2025年3月期決算説明資料",
-            rel_path="7203/20240115_7203_old.pdf", url=None, sha256="abc", size=3,
-        )
-        mark_storage(SOURCE_TDNET, doc, STORAGE_ONEDRIVE)
-        page = {"disclosures": [{
-            "doc_id": doc[-14:], "source": "tdnet", "title": "2025年3月期決算説明資料", "disclosed_at": "2024-01-15T00:00:00.000Z",
-        }]}
-        calls: list[str] = []
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            calls.append(request.url.path)
-            if request.url.path == "/v1/securities/7203/disclosures":
-                return httpx.Response(200, json=page)
-            return httpx.Response(200, content=PDF)
-
-        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-            stats = irbank.run(
-                db, tmp_path, codes=["72030"], sleep=0, client=client, log=lambda *_: None,
-            )
-        assert stats.saved == 0 and stats.skipped == 1
-        assert calls == ["/v1/securities/7203/disclosures"]
-        assert get_saved(SOURCE_TDNET, doc).storage == STORAGE_ONEDRIVE
-        assert not (tmp_path / "7203" / "20240115_7203_old.pdf").exists()
-    finally:
-        db.close()
 
 
 def test_tdnet_does_not_download_a_moved_document(tmp_path: Path) -> None:
