@@ -81,11 +81,6 @@ def _pct(cur: float | None, prev: float | None) -> float | None:
     return round((cur / prev - 1) * 100, 1)
 
 
-def _a_year_before(p: Period, q: Period) -> bool:
-    target = date(p.fy_end.year - 1, p.fy_end.month, min(p.fy_end.day, monthrange(p.fy_end.year - 1, p.fy_end.month)[1]))
-    return abs((q.fy_end - target).days) <= TOL
-
-
 def _ok(hist: list[Period], p: Period, got: float | None, single: bool) -> bool:
     if single and p.single_start_month is None:
         return got is None
@@ -94,7 +89,7 @@ def _ok(hist: list[Period], p: Period, got: float | None, single: bool) -> bool:
             and ((q.single_start_month, q.end_month) if single else (q.start_month, q.end_month))
             == (span[0] - 12, span[1] - 12)]
     if got is None:
-        return not any(_a_year_before(p, q) for q in same)
+        return not same
     return got in {_pct(p.single if single else p.cum, q.single if single else q.cum) for q in same}
 
 
@@ -142,6 +137,51 @@ def test_a_change_from_march_to_december_hides_the_yoy_of_the_next_year() -> Non
     assert got["yoy"] is None and got["yoy_single"] is None
     fy = next(p.statement for p in hist if p.statement.disclosure_no == "2-FY")
     assert quarter_summary(None, fy, stmts)["yoy"] is None
+
+
+def test_a_shortened_year_is_compared_with_the_same_months_a_year_earlier() -> None:
+    hist = _history(((12, 31), (9, 31)))
+    stmts = [p.statement for p in hist]
+    q1 = next(p.statement for p in hist if p.statement.disclosure_no == "2-1Q")
+    got = quarter_summary(None, q1, stmts)
+    assert (q1.period_start, q1.fiscal_year_end) == (date(2023, 4, 1), date(2023, 12, 31))
+    assert _growth(got["yoy"]) == _growth(got["yoy_single"]) == _pct(24 * 3, 17 * 3)
+
+
+def test_first_quarter_of_a_shortened_year_follows_the_full_year_before_it() -> None:
+    hist = _history(((12, 31), (9, 31)))
+    stmts = [p.statement for p in hist]
+    q1 = next(p for p in hist if p.statement.disclosure_no == "2-1Q")
+    q4 = next(p for p in hist if p.statement.disclosure_no == "1-FY")
+    assert q1.statement.period_start == q4.statement.period_end + timedelta(days=1)
+    assert _growth(quarter_summary(None, q1.statement, stmts)["qoq"]) == _pct(q1.single, q4.single)
+
+
+def test_quarter_after_a_change_decided_mid_year_subtracts_the_quarter_before() -> None:
+    hist = _history(((12, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    q1, q2 = (next(p for p in hist if p.statement.disclosure_no == no) for no in ("2-1Q", "2-2Q"))
+    q2.statement.fiscal_year_end = date(2023, 12, 31)
+    got = quarter_summary(None, q2.statement, stmts)
+    assert got["single"]["net_sales"] == q2.cum - q1.cum == q2.single
+    assert _growth(got["qoq"]) == _pct(q2.single, q1.single)
+
+
+def test_a_lengthened_year_does_not_show_half_a_year_as_one_quarter() -> None:
+    hist = _history(((12, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    fy = next(p.statement for p in hist if p.statement.disclosure_no == "2-FY")
+    fy.period_end = fy.fiscal_year_end = date(2024, 6, 30)
+    assert quarter_summary(None, fy, stmts)["single"] is None
+
+
+def test_a_twelve_month_fourth_quarter_report_is_compared_with_the_full_year_before() -> None:
+    hist = _history(((12, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    q4 = next(p for p in hist if p.statement.disclosure_no == "2-FY")
+    before = next(p for p in hist if p.statement.disclosure_no == "1-FY")
+    q4.statement.type_of_period, q4.statement.fiscal_year_end = "4Q", date(2024, 6, 30)
+    assert _growth(quarter_summary(None, q4.statement, stmts)["yoy"]) == _pct(q4.cum, before.cum)
 
 
 def test_a_regular_year_keeps_its_yoy() -> None:

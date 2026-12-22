@@ -877,17 +877,32 @@ def prev_quarter(fy_end: date | None, period: str | None) -> tuple[date, str] | 
 SHORT_YEAR_QUARTERS = ("2Q", "1Q")
 
 
+def _quarter_apart(prev: Statement | None, s: Statement) -> bool:
+    return (prev is not None and prev.period_end is not None and s.period_end is not None
+            and SHORT_YEAR_GAP_DAYS[0] <= (s.period_end - prev.period_end).days <= SHORT_YEAR_GAP_DAYS[1])
+
+
+def _adjoining_statement(hist: list[Statement], s: Statement, period: str) -> Statement | None:
+    if s.period_start is None:
+        return None
+    first = ORDER.get(s.type_of_period or "") == 1
+    ends = {q.fiscal_year_end for q in hist
+            if q.fiscal_year_end is not None and q.type_of_period == period and is_actual(q)
+            and _quarter_apart(q, s)
+            and (q.period_end == s.period_start - timedelta(days=1) if first else q.period_start == s.period_start)}
+    return next((q for q in (find_statement(hist, end, period, 0) for end in sorted(ends)) if q is not None), None)
+
+
 def previous_statement(hist: list[Statement], s: Statement, tol_days: int) -> Statement | None:
     pq = prev_quarter(s.fiscal_year_end, s.type_of_period)
     if pq is None:
         return None
-    prev = find_statement(hist, pq[0], pq[1], tol_days)
+    prev = find_statement(hist, pq[0], pq[1], tol_days) or _adjoining_statement(hist, s, pq[1])
     if prev is not None or ORDER.get(s.type_of_period or "") != 4:
         return prev
     prev = next((q for q in (find_statement(hist, s.fiscal_year_end, p, tol_days) for p in SHORT_YEAR_QUARTERS)
                  if q is not None), None)
-    gap = None if prev is None or not prev.period_end or not s.period_end else (s.period_end - prev.period_end).days
-    return prev if gap is not None and SHORT_YEAR_GAP_DAYS[0] <= gap <= SHORT_YEAR_GAP_DAYS[1] else None
+    return prev if _quarter_apart(prev, s) else None
 
 
 def single_from(hist: list[Statement], stmt: Statement | None, tol_days: int) -> dict | None:
@@ -931,6 +946,19 @@ def spans_differ(cur: tuple[date, date] | None, prev: tuple[date, date] | None) 
 
 def same_period_last_year(s: Statement, ly: Statement | None) -> Statement | None:
     return None if ly is None or spans_differ(cumulative_span(s), cumulative_span(ly)) else ly
+
+
+def last_year_statement(hist: list[Statement], s: Statement, tol_days: int) -> Statement | None:
+    by_year_end = find_statement(hist, shift_year(s.fiscal_year_end, -1), s.type_of_period, tol_days)
+    span = cumulative_span(s)
+    if span is None or same_period_last_year(s, by_year_end) is not None:
+        return by_year_end
+    ends = {q.fiscal_year_end for q in hist
+            if q.fiscal_year_end is not None and is_actual(q)
+            and ORDER.get(q.type_of_period or "") == ORDER.get(s.type_of_period or "")
+            and cumulative_span(q) is not None and not spans_differ(span, cumulative_span(q))}
+    by_span = [same_period_last_year(s, find_statement(hist, end, s.type_of_period, 0)) for end in sorted(ends)]
+    return next((q for q in by_span if q is not None), by_year_end)
 
 
 def single_last_year(hist: list[Statement], s: Statement, ly: Statement | None, tol_days: int) -> dict | None:
@@ -1246,12 +1274,12 @@ def cumulative_rows(hist: list[Statement], stmt: Statement, years: int, tol_days
         s = find_statement(hist, shift_year(fy_end, -back), period, tol_days)
         if s is None:
             continue
-        ly = same_period_last_year(s, find_statement(hist, shift_year(s.fiscal_year_end, -1), period, tol_days))
+        ly = same_period_last_year(s, last_year_statement(hist, s, tol_days))
         rows.append(_row(s.fiscal_year_end, period, "actual", metrics(s),
                          growth_map(metrics(s), metrics(ly) if ly else None),
                          disclosed=s.disclosed_date, of=s, odd=odd))
     prev_fy_end = shift_year(fy_end, -1)
-    ly = same_period_last_year(stmt, find_statement(hist, prev_fy_end, period, tol_days))
+    ly = same_period_last_year(stmt, last_year_statement(hist, stmt, tol_days))
     rows.append(_row(fy_end, period, "actual_current", metrics(stmt),
                      growth_map(metrics(stmt), metrics(ly) if ly else None),
                      disclosed=stmt.disclosed_date, of=stmt, odd=odd))
@@ -1354,8 +1382,7 @@ def quarterly_rows(hist: list[Statement], stmt: Statement, n: int, tol_days: int
     for period, s in quarters_up_to(hist, stmt, n, tol_days):
         cur = single_from(hist, s, tol_days)
         if cur is not None:
-            ly = single_last_year(hist, s, find_statement(hist, shift_year(s.fiscal_year_end, -1), period, tol_days),
-                                  tol_days)
+            ly = single_last_year(hist, s, last_year_statement(hist, s, tol_days), tol_days)
             rows.append(_row(s.fiscal_year_end, period, "single", cur, growth_map(cur, ly),
                              quarterly=True, disclosed=s.disclosed_date, of=s, odd=odd))
     rows.reverse()
@@ -1420,13 +1447,12 @@ def quarter_summary(db: Session, stmt: Statement, hist: list[Statement] | None =
     if stmt.type_of_period in _MID_PERIODS:
         progress = {"cur": progress_map(cum, fyf), "prev": None}
     if stmt.fiscal_year_end:
-        prev_fy_end = shift_year(stmt.fiscal_year_end, -1)
-        found = find_statement(hist, prev_fy_end, stmt.type_of_period, tol)
+        found = last_year_statement(hist, stmt, tol)
         yoy_single = growth_map(single, single_last_year(hist, stmt, found, tol))
         ly = same_period_last_year(stmt, found)
         if ly is not None:
             yoy = growth_map(cum, metrics(ly))
-            if progress is not None:
+            if progress is not None and abs((shift_year(stmt.fiscal_year_end, -1) - ly.fiscal_year_end).days) <= tol:
                 ly_fy = find_statement(hist, ly.fiscal_year_end, "FY", tol)
                 progress["prev"] = progress_map(metrics(ly), metrics(ly_fy) if ly_fy else None)
 

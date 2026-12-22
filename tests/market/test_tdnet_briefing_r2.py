@@ -3,17 +3,23 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+import sqlite3
+import threading
+import time
 from contextlib import redirect_stdout
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
-from app.db import SessionLocal
+from app.db import SessionLocal, apply_sqlite_pragmas
 from app.market.briefing_store import SOURCE_HOMEPAGE, SOURCE_TDNET, record_briefing
 from app.market.briefing_title import is_material_title, is_script_title, title_decision
-from app.models import BriefingDocument
+from app.models import Base, BriefingDocument
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,6 +55,7 @@ def test_material_titles_match_briefing_pdfs() -> None:
         "2027年3月期 第２四半期連結決算短信 補足資料（ＩＦＲＳ）",
         "2027年3月期 第2四半期 決算説明会 プレゼンテーション資料",
         "2027年6月期 第1四半期説明補足資料",
+        "2027年3月期第1四半期決算報告プレゼンテーション資料",
         "決算補足資料（2026年度 第2四半期決算）",
         "2026年３月期　決算　説明資料",
         "2027年3月期 第2四半期（中間期） 決算補足説明資料（通期連結業績予想修正）",
@@ -70,6 +77,7 @@ def test_corrections_and_notices_are_not_materials() -> None:
     corrections = (
         "（訂正）「2026年８月期通期 決算説明資料」の一部訂正について",
         "（訂正）「決算説明会質疑応答(要旨)」の一部訂正について",
+        "(訂正)「2027年3月期第1四半期決算短信〔IFRS〕(連結)」補足資料の一部訂正に関するお知らせ",
         "Correction of the Earnings Presentation",
     )
     notices = (
@@ -337,3 +345,76 @@ def test_homepage_uses_the_same_index() -> None:
             sha256="abc",
             size=1,
         )
+
+
+def test_record_briefing_retries_past_one_busy_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "stock.db"
+    timeout_s, hold_s = 0.25, 0.45
+    eng = create_engine(
+        f"sqlite:///{path}", future=True, poolclass=NullPool,
+        connect_args={"timeout": timeout_s},
+    )
+    event.listen(eng, "connect", apply_sqlite_pragmas)
+
+    @event.listens_for(eng, "connect")
+    def _short(dbapi_connection, connection_record) -> None:
+        cur = dbapi_connection.cursor()
+        try:
+            cur.execute(f"PRAGMA busy_timeout={int(timeout_s * 1000)}")
+        finally:
+            cur.close()
+
+    Base.metadata.create_all(eng)
+    Session = sessionmaker(bind=eng, autoflush=False, future=True)
+    probe = Session()
+    try:
+        got = int(probe.execute(text("PRAGMA busy_timeout")).scalar())
+    finally:
+        probe.rollback()
+        probe.close()
+    assert got == int(timeout_s * 1000)
+    monkeypatch.setattr("app.market.briefing_store.SessionLocal", Session)
+
+    started = threading.Event()
+    result: dict[str, str] = {}
+
+    def holder() -> None:
+        conn = sqlite3.connect(path, timeout=timeout_s, check_same_thread=False)
+        try:
+            apply_sqlite_pragmas(conn)
+            conn.execute(f"PRAGMA busy_timeout={int(timeout_s * 1000)}")
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("CREATE TABLE IF NOT EXISTS lock_hold (id INTEGER)")
+            conn.execute("INSERT INTO lock_hold (id) VALUES (1)")
+            started.set()
+            time.sleep(hold_s)
+            conn.commit()
+            result["holder"] = "ok"
+        except Exception as exc:
+            result["holder"] = f"{type(exc).__name__}: {exc}"
+            started.set()
+        finally:
+            conn.close()
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    try:
+        assert started.wait(timeout=2)
+        t0 = time.monotonic()
+        record_briefing(
+            source=SOURCE_TDNET, document_id="140120260101000099", code="72030",
+            company_name="トヨタ自動車", pubdate="2026-01-01 15:00:00", title="2026年3月期 決算説明資料",
+            rel_path="7203/locked.pdf", url=None, sha256="abc", size=3,
+        )
+        waited = time.monotonic() - t0
+        check = Session()
+        try:
+            row = check.get(BriefingDocument, (SOURCE_TDNET, "140120260101000099"))
+            assert row is not None and row.rel_path == "7203/locked.pdf"
+        finally:
+            check.close()
+        assert waited >= timeout_s * 0.6
+    finally:
+        thread.join(timeout=3)
+        eng.dispose()
+    assert result.get("holder") == "ok"

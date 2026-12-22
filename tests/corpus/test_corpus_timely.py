@@ -11,12 +11,12 @@ from sqlalchemy import delete, select
 from app import corpus, irbank_api
 from app.corpus import JST, Document, Source, documents, timely
 from app.db import SessionLocal
-from app.models import BriefingDocument, Statement, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
+from app.models import BriefingDocument, Statement, Stock, TdnetDisclosure, TdnetPdfDocument, XbrlDocument, XbrlFiling
 from app.xbrl import disclosures
 from jobs.corpus import timely as timely_job
 from tests.xbrl.test_tdnet_pdf import make_pdf
-from tools.briefing.irbank_ingest import Issuer
 from tools.corpus import timely_irbank
+from tools.corpus.timely_irbank import Issuer
 
 FORECAST_HTML = Path(__file__).resolve().parents[1] / "golden" / "tdnet_pdf" / "html" / "20211215452790.html.gz"
 REVISION_HTML = ("<p>通期業績予想の修正に関するお知らせ</p><table><tr><td>売上高</td><td>4,000</td></tr></table>"
@@ -26,7 +26,7 @@ REVISION_HTML = ("<p>通期業績予想の修正に関するお知らせ</p><tab
 @pytest.fixture(autouse=True)
 def _empty_tables():
     with SessionLocal() as db:
-        for model in (XbrlDocument, XbrlFiling, TdnetDisclosure, Statement, TdnetPdfDocument, BriefingDocument):
+        for model in (XbrlDocument, XbrlFiling, TdnetDisclosure, Statement, Stock, TdnetPdfDocument, BriefingDocument):
             db.execute(delete(model))
         db.commit()
 
@@ -318,6 +318,43 @@ def test_api_waits_on_the_minute_limit_and_stops_on_the_daily_limit(monkeypatch)
 
 
 
+@pytest.fixture
+def stocks():
+    with SessionLocal() as db:
+        db.add_all(Stock(code=code, product_category=category, name=name) for code, category, name in (
+            ("72031", "011", "トヨタ自動車優先"), ("72030", "011", "トヨタ自動車"), ("262A0", "011", "名前にファンドが付く普通株"),
+            ("48750", "021", "外国株"), ("89510", "013", "日本都市投資法人"), ("11110", None, "区分の無い会社"), ("25935", "", "優先株だけの会社"),
+            ("13060", "014", "上場ＥＴＦ"), ("15570", "023", "外国ＥＴＦ"), ("32490", "013", "産業ファンド投資法人"),
+            ("92820", "013", "いちごグリーンインフラ投資法人"), ("83010", "012", "日本銀行"), ("13070", None, "テストＥＴＦ"),
+            ("22221", "011", "普通株"), ("22220", "014", "同じ 4 桁の上場ＥＴＦ")))
+        db.commit()
+
+
+def test_all_issuers_are_companies_and_reits_one_code_per_4_digits(stocks) -> None:
+    with SessionLocal() as db:
+        found, notes = timely_irbank.issuers(db, None)
+        assert not db.in_transaction()
+    assert notes == []
+    assert found == [Issuer("11110", "1111"), Issuer("22221", "2222"), Issuer("25935", "2593"), Issuer("262A0", "262A"),
+                     Issuer("48750", "4875"), Issuer("72030", "7203"), Issuer("89510", "8951")]
+
+
+def test_issuers_by_code_say_why_a_code_is_skipped(stocks) -> None:
+    with SessionLocal() as db:
+        assert timely_irbank.issuers(db, ["13060", "13070", "72030", "72031", "99990"]) == (
+            [Issuer("72030", "7203")],
+            ["skip excluded 13060 014 上場ＥＴＦ", "skip excluded 13070 - テストＥＴＦ", "skip unknown 99990"])
+        assert timely_irbank.issuers(db, ["72031"])[0] == [Issuer("72030", "7203")]
+        assert timely_irbank.issuers(db, ["22220"])[0] == []
+        assert timely_irbank.issuers(db, [])[0] == []
+
+
+def test_code5_takes_4_or_5_characters() -> None:
+    assert [timely_irbank.code5(c) for c in ("7203", "72031", " 262a ")] == ["72030", "72031", "262A0"]
+    with pytest.raises(ValueError, match="4〜5 桁"):
+        timely_irbank.code5("!!!!")
+
+
 def _irbank_row(doc_id: str, title: str, at: str, source: str = "tdnet") -> dict:
     return {"doc_id": doc_id, "source": source, "title": title, "disclosed_at": at}
 
@@ -351,8 +388,8 @@ def test_irbank_tool_stores_every_list_row_and_fetches_only_pdfs_it_lacks(tmp_pa
 
     monkeypatch.setattr(timely_irbank.config, "IRBANK_API_KEY", "k")
     monkeypatch.setattr(irbank_api, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
-    monkeypatch.setattr(timely_irbank, "issuers", lambda db, codes, rescan: (
-        [Issuer("13010", "1301", "a"), Issuer("98280", "9828", "b"), Issuer("99840", "9984", "c")], []))
+    monkeypatch.setattr(timely_irbank, "issuers", lambda db, codes: (
+        [Issuer("13010", "1301"), Issuer("98280", "9828"), Issuer("99840", "9984")], []))
     args = ["--all", "--since", "2021-08-01", "--sleep", "0", "--corpus", str(tmp_path / "corpus.db"), "--dest", str(dest)]
 
     assert timely_irbank.main([*args, "--dry-run"]) == 0

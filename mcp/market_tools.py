@@ -7,7 +7,8 @@ from typing import Any
 
 from app.config import SPAN_52W_DAYS
 from app.market.market_index import MARKETS, POPULATION, SCALES
-from earnings_tools import _clamp, _mn, _num, _pct, _str_list, _tsv, code4, parse_date
+from app.market.price_ranking import PRICE_RANKING_KINDS
+from earnings_tools import DAY_TIMEOUT, GetJson, _clamp, _mn, _num, _pct, _str_list, _tsv, code4, parse_date
 
 SECTIONS = ("sectors", "breadth", "scale")
 SPANS = (1, 5, 20, 60, 240)
@@ -17,6 +18,8 @@ SUMMARY_SECTORS = 5
 SECTOR_STOCKS = 10
 BREADTH_DAYS = 10
 RATIO_SPANS = (25, 6)
+RANKING_LIMIT = 20
+MAX_RANKING_LIMIT = 100
 SCALE_KEYS = tuple(dict.fromkeys(SCALES.values()))
 
 Series = dict[str, float]
@@ -146,12 +149,38 @@ def _sector_stocks(conn: sqlite3.Connection, sector: str, iso: str) -> list[str]
             _tsv([["code", "銘柄", "1日%", "終値", "売買代金百万", "時価総額億"]] + body)]
 
 
-def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection]) -> str:
+def _ranking_kind(args: dict[str, Any]) -> str | None:
+    kind = args.get("ranking")
+    if kind is not None and kind not in PRICE_RANKING_KINDS:
+        raise ValueError(f"ranking に無い種類: {kind}。使える種類: {', '.join(PRICE_RANKING_KINDS)}")
+    return kind
+
+
+def _ranking(get_json: GetJson, kind: str, iso: str, limit: int) -> list[str]:
+    d = get_json("/api/ranking/price", {"kind": kind, "date": iso, "limit": limit}, DAY_TIMEOUT)
+    rows = d["rows"][:limit]
+    base = f"、比べた日 {d['base_date']}" if d["base_date"] else ""
+    title = f"## ランキング {kind}（{d['date'] or iso}{base}、該当 {d['total']} 社中 {len(rows)} 社）"
+    if not rows:
+        return ["", title, "該当なし"]
+    renewed = any(r.get("extremum") is not None for r in rows)
+    head = ["順位", "code", "銘柄", "業種", "市場", "騰落%", "終値", "売買代金億", "時価総額億"] + (["更新した値", "それまでの値"] if renewed else [])
+    body = [[str(r["rank"]), code4(r["code"]), r["name"], r["sector33"], r["market"], _pct(r["chg_pct"]), _price(r["close"]),
+             "" if r["turnover"] is None else f"{r['turnover'] / 1e8:,.1f}",
+             "" if r["market_cap"] is None else f"{r['market_cap'] / 100:,.0f}",
+             *([_price(r.get("extremum")), _price(r.get("prev_extremum"))] if renewed else [])] for r in rows]
+    return ["", title, _tsv([head, *body])]
+
+
+def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection], get_json: GetJson) -> str:
     iso = parse_date(args.get("date"), default=date.today()).isoformat()
     days = None if args.get("days") is None else _clamp(args.get("days"), 0, 1, 250, "days")
     sections = _sections(args)
     sector = str(args.get("sector") or "").strip()
-    summary = not sections and not sector
+    kind = _ranking_kind(args)
+    limit = _clamp(args.get("ranking_limit"), RANKING_LIMIT, 1, MAX_RANKING_LIMIT, "ranking_limit")
+    summary = not sections and not sector and kind is None
+    ranking = _ranking(get_json, kind, iso, limit) if kind else []
     conn = open_db()
     try:
         topix, daily = _topix(conn, iso, days)
@@ -159,7 +188,7 @@ def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Conn
         dates = [d for (d,) in conn.execute("SELECT date FROM market_breadth_daily WHERE date <= ? "
                                             "GROUP BY date ORDER BY date DESC LIMIT ?", (iso, need))][::-1]
         if not dates:
-            return "\n".join([topix, f"業種・騰落数の集計が {iso} 以前に無い"] + daily)
+            return "\n".join([topix, f"業種・騰落数の集計が {iso} 以前に無い"] + ranking + daily)
         br = _breadth(conn, dates)
         out = [topix, _prime_line(br, dates)]
         kinds = (["sector33"] if summary or "sectors" in sections else []) + (["scale", "market"] if "scale" in sections else [])
@@ -184,4 +213,4 @@ def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Conn
             out += _sector_stocks(conn, sector, iso)
     finally:
         conn.close()
-    return "\n".join(out + daily)
+    return "\n".join(out + ranking + daily)

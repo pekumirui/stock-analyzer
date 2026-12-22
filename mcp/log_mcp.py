@@ -33,6 +33,7 @@ if str(_MCP_DIR) not in sys.path:
 
 import earnings_tools
 import fs_tools
+import holder_tools
 import limit_reason_tools
 import market_tools
 import model_tools
@@ -119,9 +120,7 @@ def crontab_job_names() -> tuple[str, ...]:
     return tuple(found)
 
 
-EXTRA_BATCH_JOBS = frozenset({
-    "rebuild_daily_prices", "irbank_ingest",
-})
+EXTRA_BATCH_JOBS = frozenset({"rebuild_daily_prices"})
 BATCH_JOBS = frozenset(crontab_job_names()) | EXTRA_BATCH_JOBS
 YEAR_RE = re.compile(r"^\d{4}$")
 DB_TABLES = (
@@ -2642,8 +2641,12 @@ def tool_stock_overview(args: dict[str, Any]) -> str:
     return earnings_tools.tool_stock_overview(args, get_json, parse_code(args.get("code")))
 
 
+def tool_stock_holders(args: dict[str, Any]) -> str:
+    return holder_tools.tool_stock_holders(_earnings_get(), parse_code(args.get("code")))
+
+
 def tool_market_context(args: dict[str, Any]) -> str:
-    return market_tools.tool_market_context(args, open_db)
+    return market_tools.tool_market_context(args, open_db, _earnings_get())
 
 
 def tool_stock_find(args: dict[str, Any]) -> str:
@@ -3431,6 +3434,18 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_stock_overview,
     ),
+    "stock_holders": (
+        (
+            "1銘柄の大量保有報告（提出者・保有割合・前回との差・義務発生日・提出日・保有目的）、取得期間中の自社株買い（枠・累計・進み具合）、"
+            "自己株の数と割合。5% を下回った提出者も出す。大株主の一覧ではなく、5% を超えて報告した相手だけ。"
+        ),
+        {
+            "type": "object",
+            "properties": {"code": {"type": "string"}},
+            "required": ["code"],
+        },
+        tool_stock_holders,
+    ),
     "stock_find": (
         (
             "業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。"
@@ -3474,7 +3489,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。"
             "days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。"
-            "sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。sections か sector を渡すと業種の上位・下位 5 は省く。"
+            "sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。"
+            "ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、"
+            "stop_high / stop_low はストップ高・ストップ安、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。"
+            "sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。"
         ),
         {
             "type": "object",
@@ -3483,6 +3501,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "days": {"type": "integer", "description": "TOPIX daily rows and breadth rows, 1-250"},
                 "sections": {"type": "array", "items": {"type": "string", "enum": list(market_tools.SECTIONS)}},
                 "sector": {"type": "string"},
+                "ranking": {"type": "string", "enum": list(market_tools.PRICE_RANKING_KINDS)},
+                "ranking_limit": {"type": "integer", "description": "ランキングの行数 1-100、既定 20"},
             },
         },
         tool_market_context,
@@ -4239,12 +4259,12 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "決算と開示",
         (
-            "銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
+            "銘柄の概観は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
             "工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。"
             "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"
         ),
-        ("stock_overview", "earnings_detail", "financial_statements", "segments", "facilities", "major_customers", "share_actions",
+        ("stock_overview", "stock_holders", "earnings_detail", "financial_statements", "segments", "facilities", "major_customers", "share_actions",
          "earnings_docs", "corpus_search", "corpus_read", "company_excel"),
     ),
     (
@@ -4256,7 +4276,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "市場",
         (
             "業績・割安さ・株価の条件で銘柄を探すなら stock_find。"
-            "決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。"
+            "決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いと、値上がり・値下がりなどの株価ランキングは market_context。"
             "ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。"
         ),
         ("stock_find", "earnings_day", "market_context", "limit_reason_list", "limit_reason_put", "limit_reason_delete"),
@@ -4348,6 +4368,7 @@ WRITE_TOOLS: dict[str, dict[str, bool]] = {
 
 ANALYST_TOOLS: frozenset[str] = frozenset({
     "stock_overview",
+    "stock_holders",
     "earnings_detail",
     "financial_statements",
     "segments",

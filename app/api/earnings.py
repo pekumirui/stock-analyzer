@@ -367,8 +367,8 @@ NEWEST_IN_A_DAY = (Statement.fiscal_year_end.desc(),
 
 
 def newest_report_key(s) -> tuple:
-    return (s.disclosed_date, s.fiscal_year_end or date.min, ORDER.get(s.type_of_period or "", 0),
-            s.disclosed_time or "", s.disclosure_no or "")
+    return (s.fiscal_year_end or date.min, ORDER.get(s.type_of_period or "", 0),
+            s.disclosed_date, s.disclosed_time or "", s.disclosure_no or "")
 
 
 def _latest_statement(hist):
