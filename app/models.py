@@ -133,19 +133,6 @@ class BriefingDocument(Base):
     )
 
 
-class BriefingIrbankScan(Base):
-    __tablename__ = "briefing_irbank_scans"
-    __table_args__ = ({"comment": "IR BANK の開示一覧を読み終えた銘柄"},)
-    code = Column(String(5), primary_key=True, info={"ref": "stocks.code"}, comment="代表の 5 桁（末尾 0 を優先）")
-    scanned_at = Column(JstDateTime, nullable=False)
-    listed = Column(Integer, nullable=False, comment="説明資料と判定した件数")
-    saved = Column(Integer, nullable=False)
-    skipped = Column(Integer, nullable=False, comment="開示番号が索引済み")
-    reindexed = Column(Integer, nullable=False, comment="PDF は既にあり索引だけ足した")
-    missing = Column(Integer, nullable=False, comment="PDF が 404")
-    failed = Column(Integer, nullable=False)
-
-
 class TanshinCover(Base):
     __tablename__ = "tanshin_covers"
     __table_args__ = (Index("ix_tanshin_covers_code", "code"), {"comment": "決算短信の表紙。短信ごとに1行"})

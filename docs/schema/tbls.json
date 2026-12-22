@@ -291,92 +291,6 @@
    ]
   },
   {
-   "name": "briefing_irbank_scans",
-   "type": "table",
-   "comment": "IR BANK の開示一覧を読み終えた銘柄\n機能: 株価・決算",
-   "columns": [
-    {
-     "name": "code",
-     "type": "VARCHAR(5)",
-     "nullable": false,
-     "default": null,
-     "comment": "代表の 5 桁（末尾 0 を優先）\n→ stocks.code（宣言だけ。DB の制約なし）"
-    },
-    {
-     "name": "scanned_at",
-     "type": "DATETIME",
-     "nullable": false,
-     "default": null,
-     "comment": "JstDateTime: 日本時間をタイムゾーンなしで持つ"
-    },
-    {
-     "name": "listed",
-     "type": "INTEGER",
-     "nullable": false,
-     "default": null,
-     "comment": "説明資料と判定した件数"
-    },
-    {
-     "name": "saved",
-     "type": "INTEGER",
-     "nullable": false,
-     "default": null
-    },
-    {
-     "name": "skipped",
-     "type": "INTEGER",
-     "nullable": false,
-     "default": null,
-     "comment": "開示番号が索引済み"
-    },
-    {
-     "name": "reindexed",
-     "type": "INTEGER",
-     "nullable": false,
-     "default": null,
-     "comment": "PDF は既にあり索引だけ足した"
-    },
-    {
-     "name": "missing",
-     "type": "INTEGER",
-     "nullable": false,
-     "default": null,
-     "comment": "PDF が 404"
-    },
-    {
-     "name": "failed",
-     "type": "INTEGER",
-     "nullable": false,
-     "default": null
-    }
-   ],
-   "indexes": [],
-   "constraints": [
-    {
-     "name": "pk_briefing_irbank_scans",
-     "type": "PRIMARY KEY",
-     "def": "PRIMARY KEY (code)",
-     "table": "briefing_irbank_scans",
-     "columns": [
-      "code"
-     ]
-    },
-    {
-     "name": "ref_briefing_irbank_scans_code",
-     "type": "FOREIGN KEY",
-     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
-     "table": "briefing_irbank_scans",
-     "referenced_table": "stocks",
-     "columns": [
-      "code"
-     ],
-     "referenced_columns": [
-      "code"
-     ]
-    }
-   ]
-  },
-  {
    "name": "company_excel_urls",
    "type": "table",
    "comment": "company_excel が取ったことのある URL。取り直す間隔を決めるのに使う\n機能: 株価・決算",
@@ -9933,18 +9847,6 @@
   },
   {
    "table": "briefing_documents",
-   "columns": [
-    "code"
-   ],
-   "parent_table": "stocks",
-   "parent_columns": [
-    "code"
-   ],
-   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
-   "virtual": true
-  },
-  {
-   "table": "briefing_irbank_scans",
    "columns": [
     "code"
    ],

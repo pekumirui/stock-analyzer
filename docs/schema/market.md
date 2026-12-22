@@ -25,9 +25,6 @@ erDiagram
     String document_id PK
     String code FK
   }
-  briefing_irbank_scans {
-    String code PK, FK
-  }
   company_excel_urls {
     String code PK, FK
     String url PK
@@ -190,7 +187,6 @@ erDiagram
   stocks |o..o{ statements : code
   stocks |o..o{ transcripts : code
   stocks ||..o{ briefing_documents : code
-  stocks ||..o{ briefing_irbank_scans : code
   stocks ||..o{ company_excel_urls : code
   stocks ||..o{ company_excel_versions : code
   stocks ||..o{ daily_prices : code
@@ -272,23 +268,6 @@ erDiagram
 | 索引・一意 | 列 | 一意 |
 |---|---|---|
 | `ix_briefing_documents_code_pubdate` | code, pubdate |  |
-
-### briefing_irbank_scans
-
-IR BANK の開示一覧を読み終えた銘柄
-
-読み書きするバッチ・API: テストでは観測されていない
-
-| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
-|---|---|---|---|---|---|---|
-| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  | 代表の 5 桁（末尾 0 を優先） |
-| `scanned_at` | DATETIME（`JstDateTime`） |  |  |  |  |  |
-| `listed` | INTEGER |  |  |  |  | 説明資料と判定した件数 |
-| `saved` | INTEGER |  |  |  |  |  |
-| `skipped` | INTEGER |  |  |  |  | 開示番号が索引済み |
-| `reindexed` | INTEGER |  |  |  |  | PDF は既にあり索引だけ足した |
-| `missing` | INTEGER |  |  |  |  | PDF が 404 |
-| `failed` | INTEGER |  |  |  |  |  |
 
 ### company_excel_urls
 

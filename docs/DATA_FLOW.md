@@ -58,7 +58,7 @@
 
 `app/models.py` にあるのに、どのバッチ・API の読み書きにも出なかった表:
 
-- `briefing_irbank_scans`
+- （無し）
 
 ## SQL を観測しなかったバッチ・API
 
