@@ -954,7 +954,8 @@ def last_year_statement(hist: list[Statement], s: Statement, tol_days: int) -> S
     if span is None or same_period_last_year(s, by_year_end) is not None:
         return by_year_end
     ends = {q.fiscal_year_end for q in hist
-            if q.fiscal_year_end is not None and q.type_of_period == s.type_of_period and is_actual(q)
+            if q.fiscal_year_end is not None and is_actual(q)
+            and ORDER.get(q.type_of_period or "") == ORDER.get(s.type_of_period or "")
             and cumulative_span(q) is not None and not spans_differ(span, cumulative_span(q))}
     by_span = [same_period_last_year(s, find_statement(hist, end, s.type_of_period, 0)) for end in sorted(ends)]
     return next((q for q in by_span if q is not None), by_year_end)

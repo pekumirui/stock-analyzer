@@ -175,6 +175,15 @@ def test_a_lengthened_year_does_not_show_half_a_year_as_one_quarter() -> None:
     assert quarter_summary(None, fy, stmts)["single"] is None
 
 
+def test_a_twelve_month_fourth_quarter_report_is_compared_with_the_full_year_before() -> None:
+    hist = _history(((12, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    q4 = next(p for p in hist if p.statement.disclosure_no == "2-FY")
+    before = next(p for p in hist if p.statement.disclosure_no == "1-FY")
+    q4.statement.type_of_period, q4.statement.fiscal_year_end = "4Q", date(2024, 6, 30)
+    assert _growth(quarter_summary(None, q4.statement, stmts)["yoy"]) == _pct(q4.cum, before.cum)
+
+
 def test_a_regular_year_keeps_its_yoy() -> None:
     hist = _history(((12, 31), (12, 31)))
     stmts = [p.statement for p in hist]
