@@ -101,7 +101,8 @@ SHELL=/bin/bash
 # 短信の添付資料と有報の章 → data/corpus/corpus.db（KAB-714。docs/jobs/corpus.md）。その日の tdnet_xbrl_r2 と最後の edinet_xbrl のあと。stock.db は読むだけ
 # 先頭で TDnet の直近 7 日の開示一覧を tdnet_disclosures に入れ直す（KAB-840。日中の取りこぼしを拾う。stock.db に書くのはこれだけ）
 # 適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正。KAB-749・KAB-785・KAB-842）は tdnet_disclosures の開示を、ZIP の summary・tdnet_pdf_documents の HTML・data/timely の PDF から入れ、無ければ直近 7 日の分だけ TDnet から PDF を取る。日中の TDnet の連鎖の最後にも、その日の適時開示と短信を入れる（KAB-788）。corpus.db に書くジョブは corpus.open_engine の排他ロックで 1 本ずつ走り、10 分待って取れなければ書かずに終わる（次の回が拾う）
-30 0 * * * cd /home/stock/stock-analyzer && { deploy/cron-run.sh jobs/xbrl/tdnet_list.py 7; deploy/cron-run.sh jobs/corpus/timely.py 7; deploy/cron-run.sh jobs/corpus/tanshin.py --limit 0; deploy/cron-run.sh jobs/corpus/edinet.py --limit 0; deploy/cron-run.sh jobs/market/briefing_index.py --limit 0; }
+# 最後に、種類で選ばずに直近 7 日の適時開示の PDF を TDnet から data/timely に残す（KAB-895。本文か PDF をもう持つ開示は取らない。corpus.db には書かない）。30 日より前は tools/corpus/timely_pdf_irbank.py を手で流す
+30 0 * * * cd /home/stock/stock-analyzer && { deploy/cron-run.sh jobs/xbrl/tdnet_list.py 7; deploy/cron-run.sh jobs/corpus/timely.py 7; deploy/cron-run.sh jobs/corpus/tanshin.py --limit 0; deploy/cron-run.sh jobs/corpus/edinet.py --limit 0; deploy/cron-run.sh jobs/market/briefing_index.py --limit 0; deploy/cron-run.sh jobs/corpus/timely_pdf.py 7; }
 # 説明会の書き起こし（ログミーファイナンスの 決算説明会・個人投資家向け説明会。KAB-846。docs/jobs/transcripts.md）→ stock.db の transcripts と corpus.db の logmi。会員でログインして新しい記事だけ取る（2 秒間隔）。本文が切れた記事（truncated）は毎回取り直し、件数が 1 以上ならアラート。ログインできなければ終了コード 1。鍵 LOGMI_EMAIL / LOGMI_PASSWORD が無ければ何もしない。過去分は tools/logmi/backfill.py を手で流す
 40 15-22 * * 1-5 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/corpus/logmi.py
 # 大量保有報告書 → large_holding_reports / large_holdings（KAB-74）。新しい書類から 1 回 1000 件（約 17 分）。edinet_documents・edinet_xbrl に重ねない

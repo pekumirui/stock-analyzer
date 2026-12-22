@@ -15,58 +15,62 @@ flowchart LR
   n0["corpus/edinet"]:::ext
   n1["corpus/tanshin"]:::ext
   n2["corpus/timely"]:::ext
-  n3["edinet/edinet_archive"]:::ext
-  n4["edinet/edinet_codes"]:::ext
-  n5["edinet/edinet_documents"]:::ext
-  n6["edinet/edinet_xbrl"]:::ext
-  n7["market/run_batch"]:::ext
-  n8["market/tanshin_covers"]:::ext
-  n9["monthly/ir_monthly_html_ingest"]:::ext
-  n10["monthly/ir_monthly_json_ingest"]:::ext
-  n11["monthly/ir_monthly_xls_ingest"]:::ext
-  n12["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n13["paper_trade/settle"]:::ext
-  n14["xbrl/tdnet_list"]:::own
-  n15["xbrl/tdnet_pdf_ingest"]:::own
-  n16["xbrl/xbrl_normalize"]:::own
-  n17["xbrl/xbrl_parse"]:::own
-  n18["xbrl/xbrl_statements"]:::own
-  n4 -->|"edinet_documents"| n16
-  n5 -->|"edinet_documents"| n16
-  n6 -->|"xbrl_filings"| n15
-  n6 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n16
-  n6 -->|"xbrl_filings<br>xbrl_financials"| n18
-  n7 -->|"statements"| n15
-  n7 -->|"statements"| n16
-  n7 -->|"statements"| n17
-  n14 -->|"tdnet_disclosures"| n2
-  n15 -->|"tdnet_pdf_documents"| n2
-  n15 -->|"tdnet_pdf_documents"| n6
-  n15 -->|"tdnet_pdf_documents"| n8
-  n15 -->|"tdnet_pdf_documents"| n16
-  n15 -->|"tdnet_pdf_documents"| n17
-  n16 -->|"xbrl_element_mappings<br>xbrl_std_items"| n6
-  n16 -->|"xbrl_financials<br>xbrl_std_items"| n18
-  n17 -->|"xbrl_filings"| n0
-  n17 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n17 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n17 -->|"xbrl_filings"| n3
-  n17 -->|"xbrl_element_mappings<br>xbrl_std_items"| n6
-  n17 -->|"xbrl_documents<br>xbrl_filings"| n8
-  n17 -->|"xbrl_filings"| n11
-  n17 -->|"xbrl_documents<br>xbrl_filings"| n15
-  n17 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n16
-  n17 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n18
-  n18 -->|"statements"| n2
-  n18 -->|"statements"| n6
-  n18 -->|"statements"| n9
-  n18 -->|"statements"| n10
-  n18 -->|"statements"| n11
-  n18 -->|"statements"| n12
-  n18 -->|"statements"| n13
-  n18 -->|"statements"| n15
-  n18 -->|"statements"| n16
-  n18 -->|"statements"| n17
+  n3["corpus/timely_pdf"]:::ext
+  n4["edinet/edinet_archive"]:::ext
+  n5["edinet/edinet_codes"]:::ext
+  n6["edinet/edinet_documents"]:::ext
+  n7["edinet/edinet_xbrl"]:::ext
+  n8["market/run_batch"]:::ext
+  n9["market/tanshin_covers"]:::ext
+  n10["monthly/ir_monthly_html_ingest"]:::ext
+  n11["monthly/ir_monthly_json_ingest"]:::ext
+  n12["monthly/ir_monthly_xls_ingest"]:::ext
+  n13["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n14["paper_trade/settle"]:::ext
+  n15["xbrl/tdnet_list"]:::own
+  n16["xbrl/tdnet_pdf_ingest"]:::own
+  n17["xbrl/xbrl_normalize"]:::own
+  n18["xbrl/xbrl_parse"]:::own
+  n19["xbrl/xbrl_statements"]:::own
+  n5 -->|"edinet_documents"| n17
+  n6 -->|"edinet_documents"| n17
+  n7 -->|"xbrl_filings"| n16
+  n7 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n17
+  n7 -->|"xbrl_filings<br>xbrl_financials"| n19
+  n8 -->|"statements"| n16
+  n8 -->|"statements"| n17
+  n8 -->|"statements"| n18
+  n15 -->|"tdnet_disclosures"| n2
+  n15 -->|"tdnet_disclosures"| n3
+  n16 -->|"tdnet_pdf_documents"| n2
+  n16 -->|"tdnet_pdf_documents"| n3
+  n16 -->|"tdnet_pdf_documents"| n7
+  n16 -->|"tdnet_pdf_documents"| n9
+  n16 -->|"tdnet_pdf_documents"| n17
+  n16 -->|"tdnet_pdf_documents"| n18
+  n17 -->|"xbrl_element_mappings<br>xbrl_std_items"| n7
+  n17 -->|"xbrl_financials<br>xbrl_std_items"| n19
+  n18 -->|"xbrl_filings"| n0
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n18 -->|"xbrl_filings"| n4
+  n18 -->|"xbrl_element_mappings<br>xbrl_std_items"| n7
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n9
+  n18 -->|"xbrl_filings"| n12
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n16
+  n18 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n17
+  n18 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n19
+  n19 -->|"statements"| n2
+  n19 -->|"statements"| n7
+  n19 -->|"statements"| n10
+  n19 -->|"statements"| n11
+  n19 -->|"statements"| n12
+  n19 -->|"statements"| n13
+  n19 -->|"statements"| n14
+  n19 -->|"statements"| n16
+  n19 -->|"statements"| n17
+  n19 -->|"statements"| n18
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -93,7 +97,7 @@ flowchart LR
 
 - 起動: 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`1`）
 - 起動: 毎日 00:30（`7`）
-- 続けて走る順: **xbrl/tdnet_list** → corpus/timely → corpus/tanshin → corpus/edinet → market/briefing_index
+- 続けて走る順: **xbrl/tdnet_list** → corpus/timely → corpus/tanshin → corpus/edinet → market/briefing_index → corpus/timely_pdf
 - 続けて走る順: **xbrl/tdnet_list** → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → corpus/tanshin
 - 書き込み: `tdnet_disclosures`
 - 読み取りだけ: （観測なし）

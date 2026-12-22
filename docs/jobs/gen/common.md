@@ -15,37 +15,48 @@ flowchart LR
   n0["corpus/edinet"]:::own
   n1["corpus/tanshin"]:::own
   n2["corpus/timely"]:::own
-  n3["edinet/edinet_archive"]:::ext
-  n4["edinet/edinet_buybacks"]:::ext
-  n5["edinet/edinet_codes"]:::ext
-  n6["edinet/edinet_documents"]:::ext
-  n7["edinet/edinet_large_holdings"]:::ext
-  n8["edinet/edinet_tender_offers"]:::ext
-  n9["edinet/edinet_xbrl"]:::ext
-  n10["market/run_batch"]:::ext
-  n11["paper_trade/settle"]:::own
-  n12["xbrl/tdnet_list"]:::ext
-  n13["xbrl/tdnet_pdf_ingest"]:::ext
-  n14["xbrl/xbrl_parse"]:::ext
-  n15["xbrl/xbrl_statements"]:::ext
-  n3 -->|"edinet_archives"| n0
+  n3["corpus/timely_pdf"]:::own
+  n4["edinet/edinet_archive"]:::ext
+  n5["edinet/edinet_buybacks"]:::ext
+  n6["edinet/edinet_codes"]:::ext
+  n7["edinet/edinet_documents"]:::ext
+  n8["edinet/edinet_large_holdings"]:::ext
+  n9["edinet/edinet_tender_offers"]:::ext
+  n10["edinet/edinet_xbrl"]:::ext
+  n11["market/briefing_offsite"]:::ext
+  n12["market/homepage_briefing"]:::ext
+  n13["market/run_batch"]:::ext
+  n14["market/tdnet_briefing_r2"]:::ext
+  n15["paper_trade/settle"]:::own
+  n16["xbrl/tdnet_list"]:::ext
+  n17["xbrl/tdnet_pdf_ingest"]:::ext
+  n18["xbrl/xbrl_parse"]:::ext
+  n19["xbrl/xbrl_statements"]:::ext
   n4 -->|"edinet_archives"| n0
-  n5 -->|"edinet_documents"| n0
+  n5 -->|"edinet_archives"| n0
   n6 -->|"edinet_documents"| n0
-  n7 -->|"edinet_archives"| n0
+  n7 -->|"edinet_documents"| n0
   n8 -->|"edinet_archives"| n0
-  n9 -->|"edinet_archives<br>xbrl_filings"| n0
-  n9 -->|"xbrl_filings"| n1
-  n9 -->|"xbrl_filings"| n2
-  n10 -->|"statements"| n2
-  n10 -->|"daily_prices<br>statements<br>ほか 1"| n11
-  n12 -->|"tdnet_disclosures"| n2
-  n13 -->|"tdnet_pdf_documents"| n2
-  n14 -->|"xbrl_filings"| n0
-  n14 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n14 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n15 -->|"statements"| n2
-  n15 -->|"statements"| n11
+  n9 -->|"edinet_archives"| n0
+  n10 -->|"edinet_archives<br>xbrl_filings"| n0
+  n10 -->|"xbrl_filings"| n1
+  n10 -->|"xbrl_filings"| n2
+  n10 -->|"xbrl_filings"| n3
+  n11 -->|"briefing_documents"| n3
+  n12 -->|"briefing_documents"| n3
+  n13 -->|"statements"| n2
+  n13 -->|"daily_prices<br>statements<br>ほか 1"| n15
+  n14 -->|"briefing_documents"| n3
+  n16 -->|"tdnet_disclosures"| n2
+  n16 -->|"tdnet_disclosures"| n3
+  n17 -->|"tdnet_pdf_documents"| n2
+  n17 -->|"tdnet_pdf_documents"| n3
+  n18 -->|"xbrl_filings"| n0
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n19 -->|"statements"| n2
+  n19 -->|"statements"| n15
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -81,7 +92,7 @@ flowchart LR
 `jobs/corpus/edinet.py`
 
 - 起動: 毎日 00:30（`--limit 0`）
-- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/tanshin → **corpus/edinet** → market/briefing_index
+- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/tanshin → **corpus/edinet** → market/briefing_index → corpus/timely_pdf
 - 書き込み: （観測なし）
 - 読み取りだけ: `edinet_archives`, `edinet_documents`, `xbrl_filings`
 
@@ -112,7 +123,7 @@ flowchart LR
 `jobs/corpus/tanshin.py`
 
 - 起動: 毎日 00:30<br>毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`--limit 0`）
-- 続けて走る順: xbrl/tdnet_list → corpus/timely → **corpus/tanshin** → corpus/edinet → market/briefing_index
+- 続けて走る順: xbrl/tdnet_list → corpus/timely → **corpus/tanshin** → corpus/edinet → market/briefing_index → corpus/timely_pdf
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → **corpus/tanshin**
 - 書き込み: （観測なし）
 - 読み取りだけ: `xbrl_documents`, `xbrl_filings`
@@ -143,7 +154,7 @@ flowchart LR
 
 - 起動: 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分（`1`）
 - 起動: 毎日 00:30（`7`）
-- 続けて走る順: xbrl/tdnet_list → **corpus/timely** → corpus/tanshin → corpus/edinet → market/briefing_index
+- 続けて走る順: xbrl/tdnet_list → **corpus/timely** → corpus/tanshin → corpus/edinet → market/briefing_index → corpus/timely_pdf
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → xbrl/xbrl_normalize → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → **corpus/timely** → corpus/tanshin
 - 書き込み: （観測なし）
 - 読み取りだけ: `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
@@ -154,6 +165,21 @@ flowchart LR
 | `--corpus` | Path | `None` | 既定は data/corpus/corpus.db |
 | `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
 | `--dry-run` | フラグ |  | 入れていない開示と本文の在りかを数えるだけ。corpus.db に書かず、PDF も取らない |
+
+## corpus/timely_pdf
+
+`jobs/corpus/timely_pdf.py`
+
+- 起動: 毎日 00:30（`7`）
+- 続けて走る順: xbrl/tdnet_list → corpus/timely → corpus/tanshin → corpus/edinet → market/briefing_index → **corpus/timely_pdf**
+- 書き込み: （観測なし）
+- 読み取りだけ: `briefing_documents`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `days`（位置） | int |  | 今日（JST）から遡るこの日数の開示だけ（今日を含む）。TDnet は約 30 日しか残さない |
+| `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
+| `--dry-run` | フラグ |  | 取る開示を数えるだけ |
 
 ## fred
 

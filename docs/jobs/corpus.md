@@ -64,6 +64,22 @@
 - PDF は `data/timely/<4桁>/<14桁の開示番号>.pdf` に残し、`backup_data` が OneDrive へコピーする。IRBANK の契約がいつまで続くか分からないので、取り直せない原本として扱う
 - PDF を先に置いてから本文を作る。読めない PDF でも原本は残る
 
+### 種類で選ばずに PDF を残す
+
+`data/timely` には、上の種類に当たらない開示の PDF も置く（KAB-895）。種類の分け方を後で変えても取り直さずに済ませるため。TDnet は約 30 日で消し、IRBANK の契約もいつまで続くか分からない。選ぶのは `app/corpus/timely_pdf.py` の `unsaved`、書くのは `save_all`。
+
+- 残すだけで、corpus.db に入るもの（`kinds`）・画面のニュース欄の分類・決算予想に渡るものは変わらない。`timely.ingest` は `notices` が選んだ開示の PDF しか開かない
+  - `kinds` に当たるのに `jobs/corpus/timely.py` が取り損ねていた開示は、ここで PDF がそろうと次の回に corpus.db に入る。2026-12-22 の本番では、取る対象に `kinds` に当たる開示は 0 件だった
+- 対象は普通株（`stocks.product_category` が `011` でコード末尾 0）の、題名にかなか漢字がある開示。英語版は取らない。題名が NULL の行は日本語か分からないので外す
+- 次のどれかにある開示は取らない。どれも 14 桁の開示番号で結ぶ
+  - 短信などの ZIP の HTML（`xbrl_documents`）、`tdnet_pdf_documents` の HTML、`data/timely` の PDF
+  - 決算説明資料（`briefing_documents` の `tdnet`・`irbank`。`document_id` の後ろ 14 桁）。会社の IR ページから取った資料（`homepage`）は開示番号を持たないので結べず、同じ資料が `data/timely` にも入ることがある。`data/monthly` の月次 PDF も同じ
+- 毎日の分は corpus の連鎖の最後の `jobs/corpus/timely_pdf.py` が TDnet から取る。日中の連鎖に入れないのは、ZIP と説明資料を取り終えてから足りないものだけを取るためと、急ぐ読み手がいないため
+- TDnet が消した開示と PDF 名の無い開示は、`tools/corpus/timely_pdf_irbank.py` を手で流して IRBANK から取る（手順は [`deploy/README.md`](../../deploy/README.md)）。番号・題名・時刻は `tdnet_disclosures` にあるので、銘柄ごとの一覧は求めない
+  - 新しい順に取る。途中で止めても新しい分がそろい、次の回は続きから進む
+  - 取れなかった開示は `data/timely/irbank_misses.json` に残して次から飛ばす。残さないと、毎回いちばん新しい所で 1 日の上限を使う。5 件続けて失敗したら（404 は数えない）鍵か API の側の問題とみて止まり、その 5 件は残さない
+- corpus.db に書かないので `corpus.db.lock` は持たない。流している間も適時開示の取込は動く
+
 ## 株価と結ぶ営業日
 
 - 文章を読んでから取引できる最初の営業日は `app/market/trading_days.py` の `first_trading_day(available_at, trading_days)` で引く（KAB-725）

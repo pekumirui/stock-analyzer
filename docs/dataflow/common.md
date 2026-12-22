@@ -19,60 +19,67 @@ flowchart LR
   n4["corpus/tanshin.py"]:::job
   n5["corpus/tanshin_pdf.py"]:::job
   n6["corpus/timely.py"]:::job
-  n7["fred.py"]:::job
-  n8["fx_rates.py"]:::job
-  n9["jmtba.py"]:::job
-  n10["migrate.py"]:::job
-  n11["ops/rebuild_daily_prices.py"]:::job
-  n12["paper_trade/settle.py"]:::job
-  n13[("boj_observations")]:::ext
-  n14[("boj_series")]:::ext
-  n15[("daily_prices")]:::ext
-  n16[("edinet_archives")]:::ext
-  n17[("edinet_documents")]:::ext
-  n18[("fred_observations")]:::ext
-  n19[("fred_series")]:::ext
-  n20[("fx_rates")]:::ext
-  n21[("jmtba_releases")]:::ext
-  n22[("jmtba_values")]:::ext
-  n23[("monthly_elements")]:::ext
-  n24[("statements")]:::ext
-  n25[("tdnet_disclosures")]:::ext
-  n26[("tdnet_pdf_documents")]:::ext
-  n27[("topix")]:::ext
-  n28[("transcript_tags")]:::ext
-  n29[("transcripts")]:::ext
-  n30[("xbrl_documents")]:::ext
-  n31[("xbrl_filings")]:::ext
-  n0 --> n13
+  n7["corpus/timely_pdf.py"]:::job
+  n8["fred.py"]:::job
+  n9["fx_rates.py"]:::job
+  n10["jmtba.py"]:::job
+  n11["migrate.py"]:::job
+  n12["ops/rebuild_daily_prices.py"]:::job
+  n13["paper_trade/settle.py"]:::job
+  n14[("boj_observations")]:::ext
+  n15[("boj_series")]:::ext
+  n16[("briefing_documents")]:::ext
+  n17[("daily_prices")]:::ext
+  n18[("edinet_archives")]:::ext
+  n19[("edinet_documents")]:::ext
+  n20[("fred_observations")]:::ext
+  n21[("fred_series")]:::ext
+  n22[("fx_rates")]:::ext
+  n23[("jmtba_releases")]:::ext
+  n24[("jmtba_values")]:::ext
+  n25[("monthly_elements")]:::ext
+  n26[("statements")]:::ext
+  n27[("tdnet_disclosures")]:::ext
+  n28[("tdnet_pdf_documents")]:::ext
+  n29[("topix")]:::ext
+  n30[("transcript_tags")]:::ext
+  n31[("transcripts")]:::ext
+  n32[("xbrl_documents")]:::ext
+  n33[("xbrl_filings")]:::ext
   n0 --> n14
-  n1 -.- n17
-  n1 -.- n31
-  n2 -.- n16
-  n2 -.- n17
-  n2 -.- n31
-  n3 --> n28
-  n3 --> n29
-  n4 -.- n30
-  n4 -.- n31
-  n5 -.- n26
-  n5 -.- n30
-  n5 -.- n31
-  n6 -.- n24
-  n6 -.- n25
+  n0 --> n15
+  n1 -.- n19
+  n1 -.- n33
+  n2 -.- n18
+  n2 -.- n19
+  n2 -.- n33
+  n3 --> n30
+  n3 --> n31
+  n4 -.- n32
+  n4 -.- n33
+  n5 -.- n28
+  n5 -.- n32
+  n5 -.- n33
   n6 -.- n26
-  n6 -.- n30
-  n6 -.- n31
-  n7 --> n18
-  n7 --> n19
+  n6 -.- n27
+  n6 -.- n28
+  n6 -.- n32
+  n6 -.- n33
+  n7 -.- n16
+  n7 -.- n27
+  n7 -.- n28
+  n7 -.- n32
+  n7 -.- n33
   n8 --> n20
-  n9 --> n21
+  n8 --> n21
   n9 --> n22
-  n10 -.- n23
-  n11 --> n15
-  n12 -.- n15
-  n12 -.- n24
-  n12 -.- n27
+  n10 --> n23
+  n10 --> n24
+  n11 -.- n25
+  n12 --> n17
+  n13 -.- n17
+  n13 -.- n26
+  n13 -.- n29
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -88,6 +95,7 @@ flowchart LR
 | `jobs/corpus/tanshin.py` |  | `xbrl_documents`, `xbrl_filings` |
 | `jobs/corpus/tanshin_pdf.py` |  | `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/corpus/timely.py` |  | `statements`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
+| `jobs/corpus/timely_pdf.py` |  | `briefing_documents`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/fred.py` | `fred_observations`, `fred_series` |  |
 | `jobs/fx_rates.py` | `fx_rates` |  |
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |
