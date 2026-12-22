@@ -94,6 +94,7 @@ MCP の `stock_find` が読む `screen_metrics`（KAB-857）。計算は `app/ma
 
 扱いは `app/market/analytics.py`（`is_quarter_flash_revision`・`disclosure_state`・`find_statement`）。
 
+- 分割のあとに出た訂正短信の EPS は、分割前の株数のままのことがある。利益 ÷ EPS の株数を同じ期の最初の短信と比べ、分割前に近ければ最初の短信の開示日から分割を掛ける（`share_basis_days`。KAB-906）
 - 速報一覧は期ごとに 1 行、月間カレンダーは銘柄数を数える。同じ日に複数の期を出した銘柄は、一覧で複数行、カレンダーで 1 件になる
 - 過去の期の行の発表日は、その期の最初の決算短信の日にする。`earnings_events` の `is_first` と同じ起点にそろえるため（KAB-570）
 

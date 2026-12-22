@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 from datetime import date
 
+import pytest
+
 from app.db import SessionLocal
+from app.market.analytics import align_eps
 from app.models import DailyPrice, Statement, Stock
 
 FY26, FY27 = date(2026, 3, 31), date(2027, 3, 31)
@@ -96,3 +99,43 @@ def test_list_yoy_eps(c) -> None:
     assert r["yoy"]["eps"] == {"pct": 20.0, "state": "up"}
     assert r["qoq"]["eps"]["pct"] == 0.0
     assert r["progress"]["cur"]["eps"] == 48.0
+
+
+SPLIT = [(date(2026, 9, 29), 0.2)]
+
+
+@pytest.mark.parametrize("profit,eps,scale", [
+    (31_500, 614.05, 0.2),
+    (30_800, 600.4, 0.2),
+    (31_500, 122.81, 1.0),
+    (15_000, 58.5, 1.0),
+    (-31_500, -614.05, 0.2),
+])
+def test_correction_after_a_split_keeps_the_shares_it_was_written_in(profit, eps, scale) -> None:
+    first = _st("c1", "2026-05-14", "FY", FY26, 31_500, 614.05)
+    correction = _st("c2", "2026-10-26", "FY", FY26, profit, eps)
+    align_eps([correction, first], SPLIT, date(2026, 12, 22))
+    assert (first.eps_scale, correction.eps_scale) == (0.2, scale)
+
+
+def test_correction_of_another_period_is_not_compared() -> None:
+    first = _st("d1", "2026-08-06", "1Q", FY27, 6_000, 117.0)
+    second = _st("d2", "2026-11-09", "2Q", FY27, 13_000, 253.0)
+    align_eps([first, second], SPLIT, date(2026, 12, 22))
+    assert (first.eps_scale, second.eps_scale) == (0.2, 1.0)
+
+
+@pytest.mark.parametrize("next_eps,scale", [("650.0", 0.2), ("130.0", 1.0)])
+def test_forecast_in_a_correction_is_read_on_its_own_shares(next_eps, scale) -> None:
+    profit = 650.0 * 31_500 / 614.05
+    first = _st("e1", "2026-05-14", "FY", FY26, 31_500, 614.05, NxFNp=str(profit), NxFEPS="650.0")
+    correction = _st("e2", "2026-10-26", "FY", FY26, 31_500, 614.05, NxFNp=str(profit), NxFEPS=next_eps)
+    align_eps([first, correction], SPLIT, date(2026, 12, 22))
+    assert (first.fc_eps_scale, correction.fc_eps_scale) == (0.2, scale)
+
+
+def test_second_split_after_the_correction_applies_to_both() -> None:
+    first = _st("f1", "2026-05-14", "FY", FY26, 31_500, 614.05)
+    correction = _st("f2", "2026-10-26", "FY", FY26, 31_500, 614.05)
+    align_eps([first, correction], [*SPLIT, (date(2026, 11, 27), 0.5)], date(2026, 12, 22))
+    assert first.eps_scale == correction.eps_scale == 0.1
