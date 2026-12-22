@@ -81,7 +81,7 @@ def db():
 
 def test_real_config() -> None:
     fixes = load_period_fixes()
-    assert len(fixes) == 96
+    assert len(fixes) == 101
     assert fixes["20240508585107"] == date(2023, 3, 31)
     assert fixes["20260513530259"] == date(2025, 3, 31)
     for no in ("20260731505749", "20231213502556", "20240215537950", "20250720517365",
@@ -336,7 +336,7 @@ def test_fix_tool(db) -> None:
     db.commit()
     before_other = {c.key: getattr(db.get(Statement, "F1"), c.key) for c in Statement.__table__.columns}
     planned = {p.disclosure_no: p for p in plan(db)}
-    assert len(planned) == 120
+    assert len(planned) == 125
     assert planned["20240508585107"].status == "changed"
     assert "period_end=2023-03-31->2024-03-31" in planned["20240508585107"].line()
     assert planned["20260513530259"].status == "mismatch"
