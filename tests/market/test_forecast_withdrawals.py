@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.api.stock import _dividend_forecast
+from app.market.valuation import dividend_forecast
 from app.market import withdrawals
 from app.market.chart_fund import fund_steps
 from app.market.withdrawals import load_withdrawals, withdrawn_items
@@ -63,7 +63,7 @@ def test_listed_disclosure_behaves_like_the_column(tmp_path: Path, monkeypatch) 
     days = _days()
     factors = [1.0] * len(days)
     before = fund_steps(stmts, days, factors)
-    assert before["eps"] == [71.2] and _dividend_forecast(stmts, days, factors) == 25
+    assert before["eps"] == [71.2] and dividend_forecast(stmts, days, factors) == 25
 
     table = load_withdrawals(_write(tmp_path, [{"disclosure_no": "20200814000001", "code": "99990",
                                                 "items": ["net_sales", "operating_profit", "ordinary_profit",
@@ -71,7 +71,7 @@ def test_listed_disclosure_behaves_like_the_column(tmp_path: Path, monkeypatch) 
     monkeypatch.setattr(withdrawals, "default_withdrawals", lambda: table)
     listed = fund_steps(stmts, days, factors)
     assert list(zip(listed["t"], listed["eps"])) == [("2020-05-13", 71.2), ("2020-08-17", None)]
-    assert _dividend_forecast(stmts, days, factors) is None
+    assert dividend_forecast(stmts, days, factors) is None
 
     monkeypatch.setattr(withdrawals, "default_withdrawals", dict)
     stmts[1].withdrawn_forecasts = tuple(table["20200814000001"])

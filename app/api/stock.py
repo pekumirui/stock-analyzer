@@ -12,12 +12,9 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..holders import stock_holders as holders_payload
 from ..market.analytics import company_irregular_years, is_actual
-from ..market.chart_fund import adjust_per_share, fund_steps
-from ..market.forecasts import Withdrawn, forecast_points, latest_forecast, num
-from ..market.reported import latest_book_value, latest_reported, newest_full_year
-from ..market.withdrawals import withdrawn_items
+from ..market.valuation import valuation
 from ..models import (
-    DIVIDEND_ITEM, DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
+    DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
     XbrlMajorCustomerStatus, XbrlSegment,
 )
 from ..point_in_time import visible
@@ -27,7 +24,6 @@ from ..xbrl.documents import SANITIZE_VERSION, load_html, sanitize_html
 from ..xbrl.regions import region_table
 from ..xbrl.segments import segment_table
 from ..xbrl.three_statements import DEFAULT_PERIODS, MAX_PERIODS, financial_table
-from .earnings import NEWEST_IN_A_DAY
 from .monthly._common import ApiError, _parse_as_of, _parse_code
 from .shape import Shape, one_of
 
@@ -376,38 +372,6 @@ def _doc_headers(sha: str) -> dict[str, str]:
     }
 
 
-def _statements_newest_first(db: Session, code5: str) -> list[Statement]:
-    return (
-        db.query(Statement)
-        .filter(Statement.code == code5)
-        .order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY)
-        .all()
-    )
-
-
-def _per_share_now(value: float | None, disclosed: date | None, days: list[date],
-                   factors: list[float]) -> float | None:
-    if value is None or disclosed is None:
-        return value
-    return adjust_per_share(value, disclosed, days, factors, None)
-
-
-def _dividend_forecast(stmts: list[Statement], days: list[date], factors: list[float],
-                       withdrawn: Withdrawn = withdrawn_items) -> float | None:
-    div = latest_forecast(forecast_points(stmts, withdrawn), DIVIDEND_ITEM)
-    return _per_share_now(div.value, div.disclosed_date, days, factors)
-
-
-def _forward_eps(stmts: list[Statement], days: list[date], factors: list[float],
-                 withdrawn: Withdrawn = withdrawn_items) -> float | None:
-    steps = fund_steps(stmts, days, factors, withdrawn)["eps"]
-    return steps[-1] if steps else None
-
-
-def _ratio(a: float | None, b: float | None) -> float | None:
-    return a / b if a is not None and b else None
-
-
 def _quote(db: Session, code5: str) -> dict | None:
     rows = (
         db.query(DailyPrice)
@@ -468,21 +432,11 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
     if stock is None:
         raise ApiError(404, "NOT_FOUND", "銘柄がありません。")
     quote = _quote(db, code5)
-    rows = _statements_newest_first(db, code5)
+    stmts = db.query(Statement).filter(Statement.code == code5).all()
     close = quote["close"] if quote else None
     px = db.query(DailyPrice.date, DailyPrice.adj_factor).filter(DailyPrice.code == code5).order_by(DailyPrice.date).all()
-    days, factors = [r[0] for r in px], [r[1] for r in px]
-    eps = _forward_eps(rows, days, factors)
-    div = _dividend_forecast(rows, days, factors)
-    book = latest_book_value(rows)
-    bps = _per_share_now(book.value, book.disclosed_date, days, factors)
-    metrics = {
-        "per": _ratio(close, eps) if eps and eps > 0 else None,
-        "pbr": _ratio(close, bps) if bps and bps > 0 else None,
-        "dividend_yield": _ratio(div, close),
-        "roe": newest_full_year(rows, "ROE").value,
-        "equity_ratio": latest_reported(rows, lambda raw: num(raw, "EqAR")).value,
-    }
+    v = valuation(stmts, [r[0] for r in px], [r[1] for r in px], close)
+    metrics = {"per": v.per, "pbr": v.pbr, "dividend_yield": v.dividend_yield, "roe": v.roe, "equity_ratio": v.equity_ratio}
     day = date.fromisoformat(today) if today else date.today()
     return {
         "code": stock.code,
@@ -490,7 +444,7 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
         "market": stock.market,
         "sector33": stock.sector33,
         "quote": quote,
-        "next_earnings": _next_earnings(db, code5, day, rows),
+        "next_earnings": _next_earnings(db, code5, day, stmts),
         "metrics": metrics,
     }
 

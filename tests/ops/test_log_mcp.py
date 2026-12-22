@@ -76,8 +76,8 @@ def test_tools_list_marks_only_monthly_model_and_report_writers_as_not_read_only
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
 
 
-def test_analyst_tools_are_26_read_tools_and_the_doc_reads_the_same_set() -> None:
-    assert len(m.ANALYST_TOOLS) == 26
+def test_analyst_tools_are_27_read_tools_and_the_doc_reads_the_same_set() -> None:
+    assert len(m.ANALYST_TOOLS) == 27
     assert m.ANALYST_TOOLS <= m.TOOLS.keys()
     assert not m.ANALYST_TOOLS & m.WRITE_TOOLS.keys()
     assert load_analyst(ROOT) == m.ANALYST_TOOLS
@@ -424,6 +424,7 @@ def test_http_auth_and_tools() -> None:
         "earnings_docs",
         "stock_overview",
         "market_context",
+        "stock_find",
         "segments",
         "facilities",
         "major_customers",

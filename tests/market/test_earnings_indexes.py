@@ -7,11 +7,11 @@ from sqlalchemy.orm import aliased
 
 from app.api.earnings import (
     _ACTUAL_DOC,
-    _LIST_HISTORY_COLUMNS,
     _not_duplicate,
     _not_excluded_product,
     revision_marks_query,
 )
+from app.market.analytics import _LIST_HISTORY_COLUMNS
 from app.config import EARNINGS_PARAMS as EP
 from app.db import SessionLocal, engine, ensure_indexes, upsert
 from app.models import EarningsDatePub, Statement, Stock

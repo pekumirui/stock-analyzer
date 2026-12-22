@@ -6,7 +6,7 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
-from app.api.stock import _dividend_forecast
+from app.market.valuation import dividend_forecast
 from tests.market.jquants_columns import fy_columns
 from app.market.chart_fund import fund_steps
 from app.market.withdrawals import no_withdrawals
@@ -130,7 +130,7 @@ def random_inputs() -> list[tuple[list[dict], list[date], list[float]]]:
 def outputs(stmts: list[Statement], days: list[date], factors: list[float]) -> dict:
     f = fund_steps(stmts, days, factors, withdrawn=no_withdrawals)
     return {"steps": [list(x) for x in zip(f["t"], f["eps"], f["op_q"], f["op_ttm"])],
-            "dividend": _dividend_forecast(stmts, days, factors, withdrawn=no_withdrawals)}
+            "dividend": dividend_forecast(stmts, days, factors, withdrawn=no_withdrawals)}
 
 
 def test_without_marks_matches_the_pinned_outputs() -> None:

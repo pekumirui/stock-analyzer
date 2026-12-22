@@ -37,6 +37,7 @@ import limit_reason_tools
 import market_tools
 import model_tools
 import oauth
+import screen_tools
 import xbrl_compare
 from app.disclosure_kinds import CORPUS_KINDS, TIMELY_LABELS
 from app.filing_category import CATEGORIES
@@ -2645,6 +2646,10 @@ def tool_market_context(args: dict[str, Any]) -> str:
     return market_tools.tool_market_context(args, open_db)
 
 
+def tool_stock_find(args: dict[str, Any]) -> str:
+    return screen_tools.tool_stock_find(args, open_db)
+
+
 def tool_financial_statements(args: dict[str, Any]) -> str:
     get_json = _earnings_get()
     return earnings_tools.tool_financial_statements(args, get_json, parse_code(args.get("code")))
@@ -3425,6 +3430,45 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_stock_overview,
+    ),
+    "stock_find": (
+        (
+            "業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。"
+            "毎晩の計算なので、その日の夕方以降の決算は翌日から入る。率は %、金額は億円。値の無い会社は外れ、その社数を書く。\n"
+            "項目（a|b は どちらか）:\n"
+            "本決算の増加率 = (sales|gp|op|np|eps)_growth_1y、毎年の最低値 = (sales|gp|op|np|eps)_growth_min_(2|3|5)y、"
+            "年平均 = (sales|gp|op|np|eps)_growth_avg_(2|3|5)y。前年の値が 0 以下なら値なし\n"
+            "直近の前年同期比 = 3 か月 (sales|gp|op|np|eps)_yoy_q、累計 (sales|gp|op|np|eps)_yoy_cum。黒字転換 = op_turned_profit（min: 1）\n"
+            "会社予想 = 前期からの増加率 fc_(sales|op|np|eps)_growth、期初の予想からの修正率 fc_op_revision、進捗率 op_progress、前年同期との差 op_progress_diff\n"
+            "割安さ = per（予想）、pbr、dividend_yield（予想）、peg_3y（過去 3 年の EPS 成長）、peg_fc（予想の EPS 成長）\n"
+            "質 = roe、equity_ratio、op_margin。配当 = payout_fc（予想）、div_up_years（連続増配の年数）\n"
+            "規模 = market_cap、turnover_20d（1 日の売買代金の平均）。株価 = ret_20d、ret_60d、from_high_52w（高値なら 0、1 割下なら -10）、rs_rank（1〜99）\n"
+            "日付 = last_earnings_date（YYYY-MM-DD）"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "type": "array",
+                    "description": '例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}]',
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "field": {"type": "string"},
+                            "min": {"type": ["number", "string", "boolean"], "description": "この値以上"},
+                            "max": {"type": ["number", "string", "boolean"], "description": "この値以下"},
+                        },
+                        "required": ["field"],
+                    },
+                },
+                "sectors": {"type": "array", "items": {"type": "string"}, "description": "33業種名（電気機器）"},
+                "markets": {"type": "array", "items": {"type": "string", "enum": list(screen_tools.MARKETS)}},
+                "sort": {"type": "string", "description": "並べる項目。既定は最初の条件の項目、条件が無ければ market_cap"},
+                "order": {"type": "string", "enum": list(screen_tools.ORDERS), "description": "既定 desc（大きい順）"},
+                "limit": {"type": "integer", "description": "1-100、既定 30"},
+            },
+        },
+        tool_stock_find,
     ),
     "market_context": (
         (
@@ -4211,10 +4255,11 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "市場",
         (
+            "業績・割安さ・株価の条件で銘柄を探すなら stock_find。"
             "決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。"
             "ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。"
         ),
-        ("earnings_day", "market_context", "limit_reason_list", "limit_reason_put", "limit_reason_delete"),
+        ("stock_find", "earnings_day", "market_context", "limit_reason_list", "limit_reason_put", "limit_reason_delete"),
     ),
     (
         "マクロと為替",
@@ -4316,6 +4361,7 @@ ANALYST_TOOLS: frozenset[str] = frozenset({
     "briefing_toc",
     "briefing_search",
     "briefing_page",
+    "stock_find",
     "earnings_day",
     "market_context",
     "macro_list",

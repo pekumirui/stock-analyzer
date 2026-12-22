@@ -22,7 +22,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 |---|---|---|
 | 決算と開示 | 銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
-| 市場 | 決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。 | `earnings_day`, `market_context`, `limit_reason_list`, `limit_reason_put`, `limit_reason_delete` |
+| 市場 | 業績・割安さ・株価の条件で銘柄を探すなら stock_find。決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いは market_context。ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。 | `stock_find`, `earnings_day`, `market_context`, `limit_reason_list`, `limit_reason_put`, `limit_reason_delete` |
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
@@ -57,6 +57,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `share_actions` | `mcp/log_mcp.py` | `tool_share_actions` | `code` | はい |
 | `earnings_docs` | `mcp/log_mcp.py` | `tool_earnings_docs` | `code` | はい |
 | `stock_overview` | `mcp/log_mcp.py` | `tool_stock_overview` | `code` | はい |
+| `stock_find` | `mcp/log_mcp.py` | `tool_stock_find` |  | はい |
 | `market_context` | `mcp/log_mcp.py` | `tool_market_context` |  | はい |
 | `metrics_query` | `mcp/log_mcp.py` | `tool_metrics_query` |  |  |
 | `corpus_search` | `mcp/log_mcp.py` | `tool_corpus_search` | `query` | はい |
@@ -388,6 +389,29 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 |---|---|---|---|
 | `code` | はい | string |  |
 | `days` |  | integer | 日足の行数 1-250。省略で日足なし |
+
+## stock_find
+
+`mcp/log_mcp.py` `tool_stock_find`
+
+業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。毎晩の計算なので、その日の夕方以降の決算は翌日から入る。率は %、金額は億円。値の無い会社は外れ、その社数を書く。
+項目（a|b は どちらか）:
+本決算の増加率 = (sales|gp|op|np|eps)_growth_1y、毎年の最低値 = (sales|gp|op|np|eps)_growth_min_(2|3|5)y、年平均 = (sales|gp|op|np|eps)_growth_avg_(2|3|5)y。前年の値が 0 以下なら値なし
+直近の前年同期比 = 3 か月 (sales|gp|op|np|eps)_yoy_q、累計 (sales|gp|op|np|eps)_yoy_cum。黒字転換 = op_turned_profit（min: 1）
+会社予想 = 前期からの増加率 fc_(sales|op|np|eps)_growth、期初の予想からの修正率 fc_op_revision、進捗率 op_progress、前年同期との差 op_progress_diff
+割安さ = per（予想）、pbr、dividend_yield（予想）、peg_3y（過去 3 年の EPS 成長）、peg_fc（予想の EPS 成長）
+質 = roe、equity_ratio、op_margin。配当 = payout_fc（予想）、div_up_years（連続増配の年数）
+規模 = market_cap、turnover_20d（1 日の売買代金の平均）。株価 = ret_20d、ret_60d、from_high_52w（高値なら 0、1 割下なら -10）、rs_rank（1〜99）
+日付 = last_earnings_date（YYYY-MM-DD）
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `filters` |  | array[object] | 例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}] |
+| `sectors` |  | array[string] | 33業種名（電気機器） |
+| `markets` |  | array[screen_tools.MARKETS] |  |
+| `sort` |  | string | 並べる項目。既定は最初の条件の項目、条件が無ければ market_cap |
+| `order` |  | screen_tools.ORDERS | 既定 desc（大きい順） |
+| `limit` |  | integer | 1-100、既定 30 |
 
 ## market_context
 

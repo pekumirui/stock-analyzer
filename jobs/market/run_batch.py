@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.db import SessionLocal, init_db
-from app.market import feeds, ingest, analytics, market_index
+from app.market import feeds, ingest, analytics, market_index, screen_metrics
 from app.market.adjust import readjust
 from app.market.earnings_schedule import sync
 from app.market.price_gap import report_price_gap
@@ -82,6 +82,8 @@ def main():
             print("決算発表予定の更新に失敗")
             raise
         print(f"決算発表予定 {n_ed}")
+        if not args.no_recompute:
+            print(f"銘柄を探すための指標 {screen_metrics.rebuild(db, as_of)} 銘柄")
         gap = report_price_gap(db, as_of, zero_is_gap=False) if daily else None
         print("完了")
         if refetch_failed or gap:
