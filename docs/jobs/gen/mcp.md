@@ -428,7 +428,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_market_context`
 
-date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、stop_high / stop_low はストップ高・ストップ安、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。
+date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、stop_high / stop_low はストップ高・ストップ安（保存済みの AI 調査の理由と出典つき）、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

@@ -20,6 +20,10 @@ BREADTH_DAYS = 10
 RATIO_SPANS = (25, 6)
 RANKING_LIMIT = 20
 MAX_RANKING_LIMIT = 100
+LIMIT_KINDS = ("stop_high", "stop_low")
+SITE = "https://kabukpi.com"
+REASON_NOTE = ("「AI 調査の理由」は、AI が開示と報道から書いた要約。売買の判断に使うなら出典で確かめる。"
+               f"{SITE} の出典はログインが要る。URL の末尾は TDnet の開示番号で、corpus_read の doc_id に渡すと読めることがある")
 SCALE_KEYS = tuple(dict.fromkeys(SCALES.values()))
 
 Series = dict[str, float]
@@ -156,6 +160,10 @@ def _ranking_kind(args: dict[str, Any]) -> str | None:
     return kind
 
 
+def _sources(row: dict[str, Any]) -> str:
+    return " / ".join(f"{s['title']} {SITE if s['url'].startswith('/') else ''}{s['url']}" for s in row.get("reason_sources") or [])
+
+
 def _ranking(get_json: GetJson, kind: str, iso: str, limit: int) -> list[str]:
     d = get_json("/api/ranking/price", {"kind": kind, "date": iso, "limit": limit}, DAY_TIMEOUT)
     rows = d["rows"][:limit]
@@ -164,12 +172,15 @@ def _ranking(get_json: GetJson, kind: str, iso: str, limit: int) -> list[str]:
     if not rows:
         return ["", title, "該当なし"]
     renewed = any(r.get("extremum") is not None for r in rows)
+    researched = kind in LIMIT_KINDS
     head = ["順位", "code", "銘柄", "業種", "市場", "騰落%", "終値", "売買代金億", "時価総額億"] + (["更新した値", "それまでの値"] if renewed else [])
+    head += ["AI 調査の理由", "出典"] if researched else []
     body = [[str(r["rank"]), code4(r["code"]), r["name"], r["sector33"], r["market"], _pct(r["chg_pct"]), _price(r["close"]),
              "" if r["turnover"] is None else f"{r['turnover'] / 1e8:,.1f}",
              "" if r["market_cap"] is None else f"{r['market_cap'] / 100:,.0f}",
-             *([_price(r.get("extremum")), _price(r.get("prev_extremum"))] if renewed else [])] for r in rows]
-    return ["", title, _tsv([head, *body])]
+             *([_price(r.get("extremum")), _price(r.get("prev_extremum"))] if renewed else []),
+             *([r.get("reason") or "未調査", _sources(r)] if researched else [])] for r in rows]
+    return ["", title, *([REASON_NOTE] if researched else []), _tsv([head, *body])]
 
 
 def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection], get_json: GetJson) -> str:

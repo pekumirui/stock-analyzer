@@ -190,9 +190,22 @@ def test_ranking_of_new_highs_shows_the_old_high(db, ranking_api):
     assert (row["更新した値"], row["それまでの値"]) == ("1300", "1250.5")
 
 
-def test_ranking_never_shows_reasons_written_by_another_ai(db, ranking_api):
-    ranking_api[1]["rows"] = [_ranked(reason_id=3, reason="他の AI の調査理由", reason_saved_at="2026-12-22", reason_sources=[])]
-    assert "調査理由" not in _call({"date": ASK, "ranking": "stop_high"})
+def test_limit_ranking_shows_the_ai_research_with_its_sources(db, ranking_api):
+    sources = [{"title": "業績予想の修正", "url": "/api/stock/pdf/20261215597198", "date": "2026-12-18"},
+               {"title": "S高銘柄", "url": "https://example.test/a?b=1"}]
+    ranking_api[1]["rows"] = [_ranked(reason_id=3, reason="増配を好感", reason_saved_at="2026-12-22", reason_sources=sources),
+                              _ranked(rank=2, code="72030")]
+    text = _call({"date": ASK, "ranking": "stop_high"})
+    lines = text.split("## ランキング")[1].split("\n")
+    assert "AI が開示と報道から書いた要約" in lines[1]
+    assert lines[2].endswith("\tAI 調査の理由\t出典")
+    assert lines[3].endswith("\t増配を好感\t業績予想の修正 https://kabukpi.com/api/stock/pdf/20261215597198"
+                             " / S高銘柄 https://example.test/a?b=1")
+    assert lines[4].endswith("\t未調査\t")
+
+
+def test_other_rankings_have_no_research_columns(db, ranking_api):
+    assert "AI 調査" not in _call({"date": ASK, "ranking": "up_1d"})
 
 
 def test_empty_ranking_says_so(db, ranking_api):
