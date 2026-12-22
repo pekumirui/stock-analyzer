@@ -116,6 +116,15 @@ class JQuantsClient:
     def fins_earnings_date(self, pub_date: str) -> list[dict]:
         return self.get_all("/fins/earnings-date", {"date": pub_date})
 
+    def margin_alert(self, pub_date: str) -> list[dict]:
+        return self.get_all("/markets/margin-alert", {"date": pub_date})
+
+    def margin_interest(self, date: str | None = None, published_date: str | None = None) -> list[dict]:
+        p = {}
+        if date: p["date"] = date
+        if published_date: p["published_date"] = published_date
+        return self.get_all("/markets/margin-interest", p)
+
     def calendar(self, from_: str, to: str) -> list[dict]:
         return self.get_all("/markets/calendar", {"from": from_, "to": to})
 

@@ -17,8 +17,8 @@ from .period_fixes import (
     warn_period_candidates,
 )
 from .price_gap import is_short, prior_counts
-from ..db import is_sqlite_lock, upsert
-from ..models import Stock, DailyPrice, Topix, Statement
+from ..db import is_sqlite_lock, run_sqlite_write, upsert
+from ..models import MarginAlert, MarginBalance, Stock, DailyPrice, Topix, Statement
 from ..xbrl.statements import (
     META_COLUMNS as STATEMENT_META_COLUMNS, NUMERIC_COLUMNS as STATEMENT_NUMERIC_COLUMNS, SOURCE_JQUANTS, SOURCE_XBRL,
     is_xbrl_raw,
@@ -225,6 +225,82 @@ def ingest_statements_for_code(db: Session, jq: JQuantsClient, code: str) -> int
     return len(rows)
 
 
+_ALERT_FLAGS = {
+    "restricted": "Restricted", "daily_publication": "DailyPublication", "monitoring": "Monitoring",
+    "restricted_by_jsf": "RestrictedByJSF", "precaution_by_jsf": "PrecautionByJSF",
+    "unclear_or_sec_on_alert": "UnclearOrSecOnAlert",
+}
+_ALERT_NUMBERS = {
+    "short_out": "ShrtOut", "short_out_chg": "ShrtOutChg", "short_out_ratio": "ShrtOutRatio",
+    "long_out": "LongOut", "long_out_chg": "LongOutChg", "long_out_ratio": "LongOutRatio", "sl_ratio": "SLRatio",
+    "short_neg_out": "ShrtNegOut", "short_neg_out_chg": "ShrtNegOutChg",
+    "short_std_out": "ShrtStdOut", "short_std_out_chg": "ShrtStdOutChg",
+    "long_neg_out": "LongNegOut", "long_neg_out_chg": "LongNegOutChg",
+    "long_std_out": "LongStdOut", "long_std_out_chg": "LongStdOutChg",
+}
+_BALANCE_NUMBERS = {
+    "short_vol": "ShrtVol", "long_vol": "LongVol", "short_neg_vol": "ShrtNegVol", "long_neg_vol": "LongNegVol",
+    "short_std_vol": "ShrtStdVol", "long_std_vol": "LongStdVol",
+    "short_val": "ShrtVal", "long_val": "LongVal", "short_neg_val": "ShrtNegVal", "long_neg_val": "LongNegVal",
+    "short_std_val": "ShrtStdVal", "long_std_val": "LongStdVal",
+}
+DAILY_BALANCES_FROM = date(2026, 9, 25)
+
+
+def _margin_alert_row(r: dict) -> dict:
+    return {
+        "code": r["Code"], "app_date": _d(r["AppDate"]), "pub_date": _d(r["PubDate"]),
+        "reg_class": r["TSEMrgnRegCls"],
+        **{col: _flag(r["PubReason"][key]) for col, key in _ALERT_FLAGS.items()},
+        **{col: _f(r[key]) for col, key in _ALERT_NUMBERS.items()},
+    }
+
+
+def _margin_balance_row(r: dict) -> dict:
+    return {
+        "code": r["Code"], "date": _d(r["Date"]), "pub_date": _d(r["PubDate"]), "iss_type": r["IssType"],
+        **{col: _f(r[key]) for col, key in _BALANCE_NUMBERS.items()},
+    }
+
+
+def _save_margin(db: Session, alerts: list[dict], balances: list[dict]) -> tuple[int, int]:
+    def save() -> None:
+        upsert(db, MarginAlert, [_margin_alert_row(r) for r in alerts], commit=False)
+        upsert(db, MarginBalance, [_margin_balance_row(r) for r in balances], commit=False)
+
+    run_sqlite_write(db, save)
+    return len(alerts), len(balances)
+
+
+def ingest_margin_published(db: Session, jq: JQuantsClient, day: str) -> tuple[int, int]:
+    return _save_margin(db, jq.margin_alert(day), jq.margin_interest(published_date=day))
+
+
+def _balance_days(days: list[str]) -> set[str]:
+    weekly = {_d(d).isocalendar()[:2]: d for d in days if _d(d) < DAILY_BALANCES_FROM}
+    return {*weekly.values(), *(d for d in days if _d(d) >= DAILY_BALANCES_FROM)}
+
+
+def _backfill_margin(db: Session, jq: JQuantsClient, days: list[str], progress_every: int = 100) -> None:
+    alerts_done = {d.isoformat() for (d,) in db.query(MarginAlert.pub_date).distinct()}
+    balances_done = {d.isoformat() for (d,) in db.query(MarginBalance.date).distinct()}
+    balance_days = _balance_days(sorted(days)) - balances_done
+    todo = [d for d in sorted(days) if d not in alerts_done or d in balance_days]
+    print(f"信用規制と信用残高: 未取得 {len(todo)}日分")
+    for i, d in enumerate(todo, 1):
+        n_a, n_b = _save_margin(db, jq.margin_alert(d) if d not in alerts_done else [],
+                                jq.margin_interest(date=d) if d in balance_days else [])
+        if i % progress_every == 0 or i == len(todo):
+            print(f"  [{i}/{len(todo)}] {d}  信用規制{n_a} 信用残高{n_b}", flush=True)
+
+
+def run_margin_backfill(db: Session, years: int) -> None:
+    today = date.today()
+    with JQuantsClient() as jq:
+        days = jq.trading_days((today - timedelta(days=int(365.25 * years))).isoformat(), today.isoformat())
+        _backfill_margin(db, jq, days)
+
+
 def _prev_trading_day(db: Session, day: str) -> date | None:
     return db.query(func.max(DailyPrice.date)).filter(DailyPrice.date < _d(day)).scalar()
 
@@ -249,9 +325,11 @@ def _run_daily_once(db: Session, day: str) -> int:
             before = db.query(func.count()).filter(Statement.disclosed_date == prev).scalar()
             ingest_statements_for_date(db, jq, prev.isoformat(), warn=True)
             n_late = db.query(func.count()).filter(Statement.disclosed_date == prev).scalar() - before
+            ingest_margin_published(db, jq, prev.isoformat())
+        n_a, n_b = ingest_margin_published(db, jq, day)
     late = f" / {prev}の追加決算{n_late}" if prev is not None else ""
     adj = f" / 権利落ちで調整後を計算し直し {','.join(adjusted)}" if adjusted else ""
-    print(f"{day}: 銘柄{n_m} / 株価{n_p} / TOPIX{n_t} / 決算{n_s}{late}{adj}")
+    print(f"{day}: 銘柄{n_m} / 株価{n_p} / TOPIX{n_t} / 決算{n_s}{late}{adj} / 信用規制{n_a} / 信用残高{n_b}")
     return n_p + n_t + n_s + n_late
 
 
@@ -352,6 +430,7 @@ def run_backfill(db: Session, years: int = 5, progress_every: int = 20) -> None:
             if i % progress_every == 0 or i == len(todo):
                 pct = i / len(todo) * 100
                 print(f"  [{i}/{len(todo)} {pct:.0f}%] {d}  株価{n_p} 決算{n_s}")
+        _backfill_margin(db, jq, days)
     print("バックフィル完了")
 
 

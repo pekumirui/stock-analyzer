@@ -26,7 +26,7 @@
 | `IRBANK_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_BASE` | `"https://api.jquants.com/v2"` | `app/config.py` |
-| `JQUANTS_RATE_LIMIT` | `"60"` | `app/config.py` |
+| `JQUANTS_RATE_LIMIT` | `"120"` | `app/config.py` |
 | `LOGMI_EMAIL` | `""` | `app/config.py` |
 | `LOGMI_PASSWORD` | `""` | `app/config.py` |
 | `MCP_APP_DIR` | `Path(__file__).resolve().parent.parent` | `mcp/fs_tools.py`, `mcp/log_mcp.py` |
@@ -126,7 +126,7 @@
 | `METI_SEKIYU_SOKUHO_URL` | `os.getenv("METI_SEKIYU_SOKUHO_URL", "https://www.meti.go.jp/statistics/tyo/sekiyuso/resul…` |
 | `METI_USER_AGENT` | `"Mozilla/5.0 (compatible; stock-analyzer; +https://kabukpi.com/)"` |
 | `METI_FAIL_PAGE_DAYS` | `int(os.getenv("METI_FAIL_PAGE_DAYS", "3"))` |
-| `RATE_LIMIT_PER_MIN` | `int(os.getenv("JQUANTS_RATE_LIMIT", "60"))` |
+| `RATE_LIMIT_PER_MIN` | `int(os.getenv("JQUANTS_RATE_LIMIT", "120"))` |
 | `RATE_LIMIT_FINS_PER_MIN` | `60` |
 | `EARNINGS_DATE_LOOKBACK_DAYS` | `5 * 365 - 7` |
 | `RS_PRODUCT_CATEGORIES` | `("011",)` |

@@ -14,18 +14,19 @@ from app.models import StockClassInterval
 from tools.market import stock_class_backfill
 
 D1, D2, D3, D4 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16), date(2026, 12, 17)
-PRIME = ("電気機器", "プライム", "TOPIX Core30", "011")
-STANDARD = ("電気機器", "スタンダード", "TOPIX Small 2", "011")
+PRIME = ("電気機器", "プライム", "TOPIX Core30", "011", "貸借")
+STANDARD = ("電気機器", "スタンダード", "TOPIX Small 2", "011", "信用")
 
 
 def _rows(listed: dict[str, tuple]) -> list[dict]:
-    return [{"code": c, "sector33": s, "market": m, "scale_category": sc, "product_category": p}
-            for c, (s, m, sc, p) in listed.items()]
+    return [{"code": c, "sector33": s, "market": m, "scale_category": sc, "product_category": p, "margin_type": g}
+            for c, (s, m, sc, p, g) in listed.items()]
 
 
 def _raw(day: date, listed: dict[str, tuple]) -> list[dict]:
-    return [{"Date": day.isoformat(), "Code": c, "CoName": c, "S33Nm": s, "MktNm": m, "ScaleCat": sc, "ProdCat": p}
-            for c, (s, m, sc, p) in listed.items()]
+    return [{"Date": day.isoformat(), "Code": c, "CoName": c, "S33Nm": s, "MktNm": m, "ScaleCat": sc, "ProdCat": p,
+             "MrgnNm": g}
+            for c, (s, m, sc, p, g) in listed.items()]
 
 
 def _table(db) -> list[tuple]:
@@ -61,6 +62,14 @@ def test_changed_class_closes_the_old_interval_and_opens_one_that_day(db) -> Non
     record(db, D3, _rows({"11110": STANDARD}))
     assert _table(db) == [("11110", BEFORE, D3, "プライム", "TOPIX Core30"),
                           ("11110", D3, OPEN, "スタンダード", "TOPIX Small 2")]
+
+
+def test_changed_margin_type_alone_opens_a_new_interval(db) -> None:
+    record(db, D1, _rows({"11110": PRIME}))
+    record(db, D3, _rows({"11110": (*PRIME[:-1], "信用")}))
+    got = [(r.valid_from, r.valid_to, r.margin_type) for r in
+           db.query(StockClassInterval).order_by(StockClassInterval.valid_from)]
+    assert got == [(BEFORE, D3, "貸借"), (D3, OPEN, "信用")]
 
 
 def test_listing_that_drops_a_code_closes_it_and_a_new_code_opens_that_day(db) -> None:
@@ -105,7 +114,8 @@ def test_ingest_master_records_the_listing_and_an_empty_response_changes_nothing
 
 def _history(seed: int) -> list[tuple[date, dict[str, tuple]]]:
     rng = random.Random(seed)  # nosec B311
-    classes = [PRIME, STANDARD, ("銀行業", "東証一部", "TOPIX Mid400", "011"), ("銀行業", "マザーズ", "-", "011")]
+    classes = [PRIME, STANDARD, ("銀行業", "東証一部", "TOPIX Mid400", "011", "貸借"),
+               ("銀行業", "東証一部", "TOPIX Mid400", "011", "信用")]
     out = []
     for i in range(40):
         day = D1 + timedelta(days=i)
@@ -126,7 +136,7 @@ def test_intervals_never_overlap_and_give_each_days_listing(db, seed) -> None:
         assert all(r.valid_from < r.valid_to for r in ivs)
         assert all(a.valid_to <= b.valid_from for a, b in zip(ivs, ivs[1:]))
     for day, listed in history:
-        held = {c: (r.sector33, r.market, r.scale_category, r.product_category)
+        held = {c: (r.sector33, r.market, r.scale_category, r.product_category, r.margin_type)
                 for c, ivs in by_code.items() for r in ivs if r.valid_from <= day < r.valid_to}
         assert held == listed
 

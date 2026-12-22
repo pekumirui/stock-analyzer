@@ -21,14 +21,14 @@ from app.models import StockClassInterval
 
 KEEP = ("Date", "Code", "CoName", "S17Nm", "S33Nm", "ScaleCat", "Mkt", "MktNm", "MrgnNm", "ProdCat")
 CACHE = Path("/var/tmp/stock_class_master")
-LIGHT_YEARS = 5
+DEFAULT_YEARS = 5
 
 
 def _five_years_ago(today: date) -> date:
     try:
-        return today.replace(year=today.year - LIGHT_YEARS)
+        return today.replace(year=today.year - DEFAULT_YEARS)
     except ValueError:
-        return today.replace(year=today.year - LIGHT_YEARS, day=28)
+        return today.replace(year=today.year - DEFAULT_YEARS, day=28)
 
 
 def read(cache: Path, day: str) -> list[dict] | None:
@@ -70,7 +70,7 @@ def build(db: Session, cache: Path, days: list[str]) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--from", dest="from_", help="最初の日 YYYY-MM-DD（省略時は 5 年前の今日。Light の下限）")
+    ap.add_argument("--from", dest="from_", help="最初の日 YYYY-MM-DD（省略時は 5 年前の今日）")
     ap.add_argument("--cache", type=Path, default=CACHE, help="取った日の銘柄一覧を置く所。やり直すと続きから取る")
     args = ap.parse_args()
     today = date.today()

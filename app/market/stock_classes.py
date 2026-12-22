@@ -9,7 +9,7 @@ from ..models import StockClassInterval as T
 
 BEFORE = date.min
 OPEN = date.max
-COLUMNS = ("sector33", "market", "scale_category", "product_category")
+COLUMNS = ("sector33", "market", "scale_category", "product_category", "margin_type")
 
 
 def listing_day(raw: list[dict]) -> date | None:

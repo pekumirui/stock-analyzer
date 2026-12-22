@@ -33,7 +33,7 @@ Windows は `.\setup.ps1` と `.\run.ps1 <コマンド>`（`prod` / `prod-run` /
 > **バックフィル年数の目安**
 > RS は 252 営業日、MA200 は 200 営業日の履歴が要るため、取得期間の最初の約 1 年はステージ判定・RS ランクが出ない。
 > 今のスクリーニングだけなら **2 年**（`./run.sh backfill 2`）で足りる。過去の決算後パフォーマンスを遡るなら 5 年。
-> J-Quants は Light プラン前提。取れる期間などの仕様は J-Quants の MCP で確かめる。
+> J-Quants は Standard プラン前提（信用規制と信用残高は Light では取れない）。取れる期間などの仕様は J-Quants の MCP で確かめる。
 
 ## VPS 運用と CI/CD
 

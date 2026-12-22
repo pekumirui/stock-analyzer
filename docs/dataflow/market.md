@@ -31,36 +31,38 @@ flowchart LR
   n16[("earnings_events")]:::tbl
   n17[("homepages")]:::tbl
   n18[("indicators")]:::tbl
-  n19[("market_breadth_daily")]:::tbl
-  n20[("market_index_daily")]:::tbl
-  n21[("pts_snapshots")]:::tbl
-  n22[("statements")]:::tbl
-  n23[("stock_class_intervals")]:::tbl
-  n24[("stocks")]:::tbl
-  n25[("tanshin_covers")]:::tbl
-  n26[("tdnet_pdf_documents")]:::ext
-  n27[("topix")]:::tbl
-  n28[("xbrl_documents")]:::ext
-  n29[("xbrl_elements")]:::ext
-  n30[("xbrl_facts")]:::ext
-  n31[("xbrl_filings")]:::ext
+  n19[("margin_alerts")]:::tbl
+  n20[("margin_balances")]:::tbl
+  n21[("market_breadth_daily")]:::tbl
+  n22[("market_index_daily")]:::tbl
+  n23[("pts_snapshots")]:::tbl
+  n24[("statements")]:::tbl
+  n25[("stock_class_intervals")]:::tbl
+  n26[("stocks")]:::tbl
+  n27[("tanshin_covers")]:::tbl
+  n28[("tdnet_pdf_documents")]:::ext
+  n29[("topix")]:::tbl
+  n30[("xbrl_documents")]:::ext
+  n31[("xbrl_elements")]:::ext
+  n32[("xbrl_facts")]:::ext
+  n33[("xbrl_filings")]:::ext
   n0 -.- n10
   n1 --> n10
-  n2 -.- n22
+  n2 -.- n24
   n3 --> n11
   n3 --> n12
   n3 -.- n16
-  n3 -.- n25
+  n3 -.- n27
   n4 --> n10
   n4 -.- n16
-  n4 -.- n25
+  n4 -.- n27
   n5 --> n17
-  n5 -.- n22
-  n5 -.- n26
-  n5 -.- n29
-  n5 -.- n30
+  n5 -.- n24
+  n5 -.- n28
   n5 -.- n31
-  n6 --> n21
+  n5 -.- n32
+  n5 -.- n33
+  n6 --> n23
   n7 --> n13
   n7 --> n14
   n7 --> n15
@@ -68,14 +70,16 @@ flowchart LR
   n7 --> n18
   n7 --> n19
   n7 --> n20
+  n7 --> n21
   n7 --> n22
-  n7 --> n23
   n7 --> n24
-  n7 --> n27
-  n8 --> n25
-  n8 -.- n26
+  n7 --> n25
+  n7 --> n26
+  n7 --> n29
+  n8 --> n27
   n8 -.- n28
-  n8 -.- n31
+  n8 -.- n30
+  n8 -.- n33
   n9 --> n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -92,7 +96,7 @@ flowchart LR
 | `jobs/market/homepage_briefing.py` | `briefing_documents` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepages.py` | `homepages` | `statements`, `tdnet_pdf_documents`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
 | `jobs/market/pts_snapshot.py` | `pts_snapshots` |  |
-| `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `market_breadth_daily`, `market_index_daily`, `statements`, `stock_class_intervals`, `stocks`, `topix` |  |
+| `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `indicators`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `statements`, `stock_class_intervals`, `stocks`, `topix` |  |
 | `jobs/market/tanshin_covers.py` | `tanshin_covers` | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
 | `jobs/market/tdnet_briefing_r2.py` | `briefing_documents` |  |
 
@@ -392,6 +396,16 @@ flowchart LR
 
 - 書き込み: `DELETE /api/ranking/limit-reasons/{reason_id}`, `POST /api/ranking/limit-reasons`
 - 読み取りだけ: `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`
+
+### margin_alerts
+
+- 書き込み: `jobs/market/run_batch.py`
+- 読み取りだけ: （観測なし）
+
+### margin_balances
+
+- 書き込み: `jobs/market/run_batch.py`
+- 読み取りだけ: （観測なし）
 
 ### market_breadth_daily
 

@@ -37,7 +37,7 @@ def body(c):
     s = SessionLocal()
     try:
         rows = [{"code": code, "name": name, "sector33": sec, "market": m, "scale_category": "-",
-                 "product_category": pc} for code, name, sec, m, pc in STOCKS]
+                 "product_category": pc, "margin_type": "貸借"} for code, name, sec, m, pc in STOCKS]
         upsert(s, Stock, rows)
         record(s, D2, rows)
         upsert(s, DailyPrice, [{"code": code, "date": d, "close": px, "adj_close": px, "volume": 1,
