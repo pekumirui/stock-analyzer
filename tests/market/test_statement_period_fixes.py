@@ -9,6 +9,7 @@ import pytest
 
 
 from app.db import SessionLocal, init_db
+from app.market.analytics import single_from
 from app.market.ingest import (
     _statement_row,
     ingest_statements_for_code,
@@ -78,7 +79,7 @@ def db():
 
 def test_real_config() -> None:
     fixes = load_period_fixes()
-    assert len(fixes) == 29
+    assert len(fixes) == 85
     assert fixes["20240508585107"] == date(2023, 3, 31)
     assert fixes["20260513530259"] == date(2025, 3, 31)
     for no in ("20260731505749", "20231213502556", "20240215537950", "20250720517365",
@@ -108,7 +109,7 @@ def test_drop_config(tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             load_dropped_disclosures(path)
     assert DROPPED in default_dropped_disclosures()
-    assert len(default_dropped_disclosures()) == 19
+    assert len(default_dropped_disclosures()) == 21
     assert DROPPED not in load_period_fixes()
 
 
@@ -333,7 +334,7 @@ def test_fix_tool(db) -> None:
     db.commit()
     before_other = {c.key: getattr(db.get(Statement, "F1"), c.key) for c in Statement.__table__.columns}
     planned = {p.disclosure_no: p for p in plan(db)}
-    assert len(planned) == 51
+    assert len(planned) == 109
     assert planned["20240508585107"].status == "changed"
     assert "period_end=2023-03-31->2024-03-31" in planned["20240508585107"].line()
     assert planned["20260513530259"].status == "mismatch"
@@ -431,9 +432,10 @@ def test_dates_config(tmp_path: Path) -> None:
         path.write_text(json.dumps({"fixes": [bad]}), encoding="utf-8")
         with pytest.raises(ValueError):
             load_period_fixes(path)
-    assert load_period_dates() == {"20260312580514": {"period_end": date(2026, 1, 31)},
-                                   "20260612569470": {"fiscal_year_end": date(2026, 6, 30)},
-                                   "20261105566577": {"fiscal_year_end": date(2027, 3, 31)}}
+    dates = load_period_dates()
+    assert dates["20260312580514"] == {"period_end": date(2026, 1, 31)}
+    assert dates["20260612569470"] == {"fiscal_year_end": date(2026, 6, 30)}
+    assert dates["20261105566577"] == {"fiscal_year_end": date(2027, 3, 31)}
 
 
 def test_dates_fix_sets_only_listed_columns() -> None:
@@ -449,6 +451,25 @@ def test_dates_fix_waits_for_recorded_period_end(capsys) -> None:
     fixed = {**GLOE_1Q, "CurPerEn": "2026-01-31"}
     assert _statement_row(dict(fixed)) == _statement_row(dict(fixed), {})
     assert "period-fix-mismatch disclosure_no=20260312580514" in capsys.readouterr().out
+
+
+def _quarter(no: str, code: str, kind: str, start: str, end: str, fy_end: str, sales: str) -> dict:
+    return {
+        "DiscNo": no, "Code": code, "DiscDate": f"{no[:4]}-{no[4:6]}-{no[6:8]}", "DiscTime": "15:30:00",
+        "DocType": f"{kind}FinancialStatements_Consolidated_JP", "CurPerType": kind,
+        "CurPerSt": start, "CurPerEn": end, "CurFYSt": start, "CurFYEn": fy_end, "Sales": sales,
+    }
+
+
+def test_changed_fiscal_year_gives_single_quarter_of_last_period() -> None:
+    raws = [
+        _quarter("20250813540717", "43310", "1Q", "2025-04-01", "2025-06-30", "2026-03-31", "11100000000"),
+        _quarter("20251112597878", "43310", "2Q", "2025-04-01", "2025-09-30", "2026-03-31", "21306000000"),
+        _quarter("20260213561967", "43310", "FY", "2025-04-01", "2025-12-31", "2025-12-31", "35709000000"),
+    ]
+    q1, q2, fy = [Statement(**_statement_row(r)) for r in raws]
+    assert q1.fiscal_year_end == q2.fiscal_year_end == date(2025, 12, 31)
+    assert single_from([q1, q2, fy], fy, 45)["net_sales"] == 14403000000
 
 
 def test_fix_tool_dates(db) -> None:
