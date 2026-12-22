@@ -4,14 +4,14 @@
 TDnet は約 30 日で開示を消す。毎日の分は jobs/market/tdnet_briefing_r2.py（cron 22:10）が取る。
 このツールは cron に入れない。止め方は jobs/xbrl/tdnet_pdf_ingest.py と同じ。
 
-会社ごとの開示一覧 https://irbank.net/{4桁}/ir を読む。読み終えた社は次回飛ばす（--rescan のときは読み直す）。表題は
-app.market.briefing_title.is_material_title。PDF は
-https://api.irbank.net/api/market-files/v1/tdnet/{18桁の末尾14桁}.pdf。
+会社ごとの開示一覧 GET /v1/securities/{4桁}/disclosures を読む。読み終えた社は次回飛ばす（--rescan のときは読み直す）。表題は
+app.market.briefing_title.is_material_title。PDF は GET /v1/disclosures/{14桁}/pdf。鍵は環境変数 IRBANK_API_KEY（KAB-900）。
+API の番号は 14 桁なので、TDnet の PDF 名と同じ 18 桁（1401 + 14 桁）にして索引に入れる。
 保存先とファイル名は TDnet のジョブと同じ。索引は briefing_documents（source=irbank）。
 開示番号（18 桁、またはその末尾 14 桁）が索引にあれば取り直さない。TDnet 済みも同じ。
-pubdate が 0 時で題名の末尾に（H:MM）がある開示（TDnet の予約開示）は、その時刻を pubdate にする（KAB-733）。
 
-429 / 503 で止める（終了コード 0）。その銘柄は briefing_irbank_scans に書かないので、次の実行が続きから。
+API の 1 日の上限を使い切るか 5xx が続いたら stopped=rate_limited で止める（終了コード 0）。
+その銘柄は briefing_irbank_scans に書かないので、次の実行が続きから。
 PDF の取得に失敗した銘柄も書かない（404 だけなら書く）。成功した PDF は索引にあるので取り直さない。
 PDF を書く直前に shutil.disk_usage(--dest).free を見る。空きが MIN_FREE_BYTES 未満なら、
 その社は scans に書かず stopped=disk_low、終了コード 0。一時ファイルの直前も同じ。
@@ -20,11 +20,11 @@ PDF を書く直前に shutil.disk_usage(--dest).free を見る。空きが MIN_
 一致したものだけ索引を最初から onedrive で書く。最新そのものは手元に残す。
 --limit はこの実行の社数。--dry-run は一覧だけ見て、PDF も索引も進捗も書かない。
 --rescan は briefing_irbank_scans を無視して一覧を読み直す。--code とも --all とも併用できる。
-索引にある PDF は取り直さない。付けないときの対象は、読み終えた社を飛ばす今までどおり。
+索引にある PDF は取り直さないが、一覧は毎回先頭の社から読むので、--all --rescan は 1 日の上限で止まると先へ進まない。
 
   python tools/briefing/irbank_ingest.py --code 7203 --dry-run
-  python tools/briefing/irbank_ingest.py --all --limit 80 --sleep 1
-  deploy/cron-run.sh tools/briefing/irbank_ingest.py --all --limit 80 --sleep 1
+  python tools/briefing/irbank_ingest.py --all --limit 80
+  deploy/cron-run.sh tools/briefing/irbank_ingest.py --all --limit 80
 
 最後の 1 行: irbank_briefing stopped=<done|limit|rate_limited|disk_low> companies=… listed=…
 saved=… skipped=… reindexed=… missing=… failed=… remaining=…
@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import html
 import re
 import shutil
 import sys
@@ -56,6 +55,7 @@ if str(ROOT) not in sys.path:
 import httpx
 from sqlalchemy.orm import Session
 
+from app import config, irbank_api
 from app.db import SessionLocal, init_db, run_sqlite_write, upsert
 from app.market.briefing_store import (
     SOURCE_IRBANK,
@@ -71,6 +71,7 @@ from jobs._r2common import (
     abort_if_disconnected,
     fail_if_mount_down,
     is_mount_disconnect_error,
+    jst_today,
 )
 from jobs.market import briefing_offsite
 from jobs.monthly.tdnet_monthly_r2 import dest_path
@@ -80,10 +81,10 @@ from jobs.ops.backup_db import (
     make_rclone_runner,
 )
 from app.share_paths import share_path
+from jobs.xbrl.tdnet_pdf_ingest import Missing, RateLimited, fetch_pdf
 
-LIST_URL = "https://irbank.net/{code}/ir"
-PDF_URL = "https://api.irbank.net/api/market-files/v1/tdnet/{no}.pdf"
-USER_AGENT = "stock-analyzer/1.0 (personal; tools/briefing)"
+SINCE = date(2000, 1, 1)
+PDF_NAME_HEAD = "1401"
 MIN_FREE_BYTES = 25 * 1024 * 1024 * 1024
 DEFAULT_DEST = str(share_path("briefing"))
 JST = ZoneInfo("Asia/Tokyo")
@@ -92,23 +93,6 @@ _REIT = "013"
 _ETF = frozenset({"014", "023"})
 _FUND_WORD = ("ファンド", "投資信託", "ＥＴＦ", "ＥＴＮ", "ETF", "ETN")
 _CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
-_ANCHOR = re.compile(r"<a\b(?P<attrs>[^>]*\bclass=\"nxq\"[^>]*)>(?P<text>.*?)</a>", re.I | re.S)
-_HREF = re.compile(r'href="/([0-9A-Za-z]{4})/(\d{18})"')
-_TITLE_ATTR = re.compile(r'title="([^"]*)"')
-_ATTR_TITLE = re.compile(r"\|\s*(?P<title>.*?)（(?P<date>\d{4}/\d{2}/\d{2}) (?P<time>\d{2}:\d{2})提出）\s*$")
-_TEXT_TIME = re.compile(r"（\d{2}:\d{2}）\s*$")
-_DT = re.compile(r"<dt\b[^>]*>(\d{4}/\d{2}/\d{2})</dt>")
-_TITLE_CLOCK = re.compile(r"[（(](\d{1,2}):(\d{2})[）)]\s*$")
-_MIDNIGHT = " 00:00:00"
-_LINEARIZED_LEN = re.compile(rb"/Linearized\s+[0-9.]+\s*/L\s+([0-9]+)")
-
-
-class RateLimited(RuntimeError):
-    pass
-
-
-class Missing(RuntimeError):
-    pass
 
 
 @dataclass(frozen=True)
@@ -289,63 +273,11 @@ def _issuers(
     return out, notes
 
 
-def _title_and_pubdate(attr: str, link_text: str, before: str) -> tuple[str, str] | None:
-    raw = html.unescape(attr).strip()
-    matched = _ATTR_TITLE.search(raw)
-    if matched:
-        title = matched.group("title").strip()
-        pub = f"{matched.group('date').replace('/', '-')} {matched.group('time')}:00"
-        return title, pub
-    text = _TEXT_TIME.sub("", re.sub(r"<[^>]+>", "", html.unescape(link_text))).strip()
-    dates = _DT.findall(before)
-    if not text or not dates:
-        return None
-    clock = re.search(r"（(\d{2}:\d{2})）\s*$", html.unescape(link_text))
-    hhmm = clock.group(1) if clock else "00:00"
-    return text, f"{dates[-1].replace('/', '-')} {hhmm}:00"
-
-
-def title_clock_pubdate(pubdate: str, title: str) -> str:
-    if not pubdate.endswith(_MIDNIGHT):
-        return pubdate
-    clock = _TITLE_CLOCK.search(title)
-    if clock is None:
-        return pubdate
-    hour, minute = int(clock.group(1)), int(clock.group(2))
-    if hour > 23 or minute > 59:
-        return pubdate
-    return f"{pubdate[:10]} {hour:02d}:{minute:02d}:00"
-
-
-def parse_ir_list(page: str, code4: str) -> list[Disclosure]:
-    want = code4.upper()
-    seen: set[str] = set()
-    out: list[Disclosure] = []
-    for match in _ANCHOR.finditer(page):
-        href = _HREF.search(match.group("attrs"))
-        if href is None:
-            continue
-        found, document_id = href.group(1).upper(), href.group(2)
-        if found != want or document_id in seen:
-            continue
-        title_attr = _TITLE_ATTR.search(match.group("attrs"))
-        parsed = _title_and_pubdate(
-            title_attr.group(1) if title_attr else "",
-            match.group("text"),
-            page[:match.start()],
-        )
-        if parsed is None:
-            continue
-        title, pubdate = parsed
-        seen.add(document_id)
-        out.append(Disclosure(
-            document_id=document_id,
-            pdf_id=document_id[-14:],
-            code4=want,
-            title=title,
-            pubdate=title_clock_pubdate(pubdate, title),
-        ))
-    return out
+def listed(rows: list[dict], issuer: Issuer) -> list[Disclosure]:
+    return [
+        Disclosure(PDF_NAME_HEAD + d.disclosure_no, d.disclosure_no, issuer.code4, d.title or "", f"{d.disclosed_at:%Y-%m-%d %H:%M:%S}")
+        for d in irbank_api.tdnet_rows(rows, issuer.code)
+    ]
 
 
 def select_materials(items: list[Disclosure]) -> list[Disclosure]:
@@ -354,28 +286,15 @@ def select_materials(items: list[Disclosure]) -> list[Disclosure]:
     return picked
 
 
-def _request(client: httpx.Client, url: str) -> httpx.Response:
-    response = client.get(url)
-    if response.status_code in (429, 503):
-        raise RateLimited(f"http={response.status_code}")
-    if response.status_code == 404:
-        raise Missing("http=404")
-    response.raise_for_status()
-    return response
+def fetch_list(client: httpx.Client, code4: str, pause: Callable[[], None]) -> list[dict]:
+    def fetch(url: str, params: dict) -> httpx.Response:
+        pause()
+        return irbank_api.get(client, url, params)
 
-
-def fetch_list(client: httpx.Client, code4: str) -> str:
-    return _request(client, LIST_URL.format(code=code4)).text
-
-
-def fetch_pdf(client: httpx.Client, pdf_id: str) -> bytes:
-    body = _request(client, PDF_URL.format(no=pdf_id)).content
-    if not body.startswith(b"%PDF"):
-        raise ValueError("not a pdf")
-    linearized = _LINEARIZED_LEN.search(body[:1024])
-    if linearized and len(body) < int(linearized.group(1)):
-        raise ValueError(f"truncated pdf (bytes={len(body)} linearized_L={linearized.group(1)})")
-    return body
+    try:
+        return irbank_api.disclosures(fetch, code4, SINCE, jst_today())
+    except (irbank_api.DailyLimit, irbank_api.Unavailable) as exc:
+        raise RateLimited(str(exc)) from exc
 
 
 def read_pdf(path: Path) -> bytes | None:
@@ -415,7 +334,7 @@ def _index(
         pubdate=item.pubdate,
         title=item.title,
         rel_path=rel_path,
-        url=PDF_URL.format(no=item.pdf_id),
+        url=irbank_api.pdf_url(item.pdf_id),
         sha256=hashlib.sha256(data).hexdigest(),
         size=len(data),
         storage=storage,
@@ -562,20 +481,13 @@ def process_company(
 ) -> CompanyOutcome:
     outcome = CompanyOutcome()
     counts = outcome.counts
-    _pause(sleep, pause_state)
     try:
-        page = fetch_list(client, issuer.code4)
+        rows = fetch_list(client, issuer.code4, lambda: _pause(sleep, pause_state))
     except RateLimited as exc:
         outcome.status = "rate_limited"
         outcome.detail = str(exc)
         return outcome
-    except Missing:
-        outcome.status = "list_missing"
-        log(f"missing list {issuer.code}")
-        if not dry_run:
-            mark_scanned(issuer, counts)
-        return outcome
-    materials = select_materials(parse_ir_list(page, issuer.code4))
+    materials = select_materials(listed(rows, issuer))
     counts.listed = len(materials)
     indexed = _already_indexed(materials)
     cutoff = None if dry_run else _cutoff(issuer, materials)
@@ -671,9 +583,7 @@ def run(
     for note in notes:
         write(note)
     own = client is None
-    client = client or httpx.Client(
-        timeout=60, headers={"User-Agent": USER_AGENT}, follow_redirects=True,
-    )
+    client = client or irbank_api.client()
     pause_state = {"n": 0}
     try:
         for index, issuer in enumerate(todo):
@@ -721,7 +631,7 @@ def main(argv: list[str] | None = None) -> int:
         help="briefing_irbank_scans を無視して一覧を読み直す。索引済みの PDF は取り直さない",
     )
     ap.add_argument("--limit", type=int, help="この実行で見る最大社数")
-    ap.add_argument("--sleep", type=float, default=1.0, help="IR BANK への請求間隔（秒）。既定 1")
+    ap.add_argument("--sleep", type=float, default=1.1, help="請求の間隔（秒）。API は 1 分 60 回まで。既定 1.1")
     ap.add_argument("--dest", default=DEFAULT_DEST, help="PDF の保存先。既定は data/briefing")
     ap.add_argument("--dry-run", action="store_true", help="一覧だけ見る。PDF も索引も進捗も書かない")
     args = ap.parse_args(argv)
@@ -737,6 +647,9 @@ def main(argv: list[str] | None = None) -> int:
         codes = None if args.all else sorted({code5(c) for c in args.code})
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
+        return 2
+    if not config.IRBANK_API_KEY:
+        print("IRBANK_API_KEY が無いので IRBANK の API は使えない。何もしない", flush=True)
         return 2
     dest = Path(args.dest)
     if not args.dry_run:

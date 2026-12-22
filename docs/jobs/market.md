@@ -104,7 +104,7 @@
 
 TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_documents` にまとめる。表題の採否は `app/market/briefing_title.py` の `title_decision`。
 
-- TDnet の開示一覧は約 1 か月しか遡れない。それより前は `tools/briefing/irbank_ingest.py` で一度だけ取る（手順は [`deploy/README.md`](../../deploy/README.md)）
+- TDnet の開示一覧は約 1 か月しか遡れない。それより前は `tools/briefing/irbank_ingest.py` で IRBANK の API（[上限と規約](corpus.md)）から一度だけ取る（手順は [`deploy/README.md`](../../deploy/README.md)）
 - 各社の IR ページは `config/market/briefing_pages.json` に登録する（`jobs/market/homepage_briefing.py`）。JavaScript で描画するページでは、公式ページが実際に読み込んだ日本語の配信 URL を確かめる。eir-parts の `V4Public/EIR` と `V4Public/eir` はどちらも対象。`announcement_<N>.js` の番号は会社やページごとに違い、0 もある。古い配信先が止まっていても、別の番号に最新の資料が入る場合がある
 - 配信先の `ir_material` 系で `type=url` のものは、`eir_url_host` に指定したホストの HTTPS の PDF に限る。IRpocket は `xml.irpocket.com/<コード>/JS/ir-*.js` の公開時刻と同じ銘柄の PDF を使う。XJ-Storage は会社 ID が一致する PDF に限る。公開時刻に 00:00:01 などが入るので、日付だけを採用する。ソフトバンク（9434）は決算説明会ページの年度と各四半期の日本語 TSV から決算プレゼンテーションを読む。未発表の四半期の 404 は飛ばす
 - 会社ごとの例外は設定に書き、パーサーに銘柄コードを書かない。`eir_press_re` に合う題名なら、eir の `press` のうち同じ銘柄の eir-parts の PDF も取る（4265 の決算と業績予想の修正をまとめた資料）。`path_title_re` と `path_title` は、リンクの文字が容量だけのページで、URL 全体に合うリンクだけを取り、題名を URL から作る（三菱地所 8802）。`pdf_url_re` は `.pdf` で終わらない PDF の URL を許す（東急リアル・エステート 8957）
@@ -118,7 +118,8 @@ TDnet・IR BANK・各社の IR ページの 3 経路から集め、`briefing_doc
 - 設定にある会社で、資料ありの短信から 30 日たっても説明資料が無いと `stale` を出してアラートにする。設定に無い会社で直近 7 日の資料ありの短信に説明資料が無いと `missing` を出す（登録の候補）。どちらも資料の時刻は `visible_at`（無ければ `pubdate`）を短信の 2 日前と比べる。会社の IR ページの PDF は短信の数日前に作られることがあり、`pubdate` で比べると入っている資料を数えない（KAB-814）
 - 短信の表紙が「決算補足説明資料：無」の会社は、TDnet の連鎖の `--pending` で見に行かない。表紙は無でも IR ページに資料を載せる会社（サムコ 6387）は `"ignore_cover": true` を付け、表紙に関係なく決算のあとに見に行く（KAB-745）
 - `data/briefing` の PDF の OneDrive への送り方は `BACKUP_OFFSITE_MOVE` で決まる（KAB-717。[SQLite バックアップ](../DESIGN_backup.md)「共有ファイルの退避」）。移すのは `jobs/market/briefing_offsite.py` で、移した資料の置き場を `onedrive` に書き換える
-- IR BANK は TDnet の予約開示（朝の公開）を 0 時で出し、本当の時刻は題名の末尾の「（8:00）」にある。取込は pubdate が 00:00:00 で題名の末尾に（H:MM）があるとき、その時刻を pubdate にする。題名は変えない（KAB-733）
+- `source=irbank` の `document_id` は、TDnet の PDF 名と同じ 18 桁（`1401` + API の 14 桁の番号）。14 桁のまま入れると、前に取った資料と別の資料になる（KAB-900）
+- IRBANK の API の一覧は、TDnet の予約開示（朝の公開）も公開の時刻で返す。2026-11 までに一覧のページから取った資料は、題名の末尾に「（8:00）」が付いたものがある（KAB-733）
 - 時刻の無い公表日（00:00:00）の資料は、`as_of` と比べるときだけ API の時刻の無い開示と同じに読む（[API の応答と規約](../screen/api.md)「時点指定（`as_of`）の読み方」。`app/market/briefing_index.py` の `visible_as_of` と `available_at`。KAB-733）。日付しか書かないページや URL の日付から取った資料が当たる。表示する pubdate は変えない
 - 会社の IR ページの資料の pubdate は、HTML のページなら PDF の中の日時（ModDate・CreationDate）から付く。会社は公開前にファイルを置くことが多く、短信より何時間〜数日早い。サーバーの Last-Modified も同じで使えない。そこで `as_of` と比べるときは `visible_at` を使う（`app/market/briefing_visible.py`。KAB-746）。表示する pubdate は変えない
 - 配信データ（eir・IRpocket・XJ-Storage・ソフトバンクの TSV）の資料は、配信の掲載日時と PDF の中の日時を比べ、遅いほうを pubdate にする（`file_pubdate`。日付だけの掲載日はその日の 23:59:59 として比べ、取った時刻より後の PDF の日時は読まない）。会社は同じ URL のファイルを訂正版に差し替えても掲載日時を変えないので、過去分をまとめて取ると訂正版に元の発表時刻が付いて先読みになる（日本リート 3296 の決算説明資料など）。まとめて保存し直しただけのファイルも遅く見えるが、先読みにならない側を取る（KAB-816）

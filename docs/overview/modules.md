@@ -169,6 +169,7 @@ flowchart LR
   n15 --> n10
   n15 --> n11
   n15 --> n12
+  n15 --> n13
   n16 --> n2
   n16 --> n8
   n16 --> n13
@@ -193,6 +194,7 @@ flowchart LR
   n25 --> n17
   n26 --> n17
   n27 --> n8
+  n27 --> n13
   n28 --> n25
   n29 --> n8
   n29 --> n30
@@ -231,7 +233,7 @@ flowchart LR
 | `jobs/xbrl` | `app`, `app/edinet`, `app/xbrl`, `jobs`, `vendor` |
 | `mcp` | `app`, `app/corpus`, `app/fin_model`, `app/market`, `app/paper_trade`, `app/xbrl` |
 | `tools` |  |
-| `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops` |
+| `tools/briefing` | `app`, `app/market`, `jobs`, `jobs/market`, `jobs/monthly`, `jobs/ops`, `jobs/xbrl` |
 | `tools/ci` |  |
 | `tools/corpus` | `app`, `app/corpus`, `app/xbrl`, `jobs`, `jobs/xbrl`, `tools/briefing` |
 | `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
@@ -248,7 +250,7 @@ flowchart LR
 | `tools/schema` | `app`, `tools/dataflow` |
 | `tools/screen` | `app`, `tools/dataflow` |
 | `tools/settings` |  |
-| `tools/tdnet_pdf` | `app`, `app/xbrl` |
+| `tools/tdnet_pdf` | `app`, `app/xbrl`, `jobs/xbrl` |
 | `tools/wiki` | `tools/schema` |
 | `tools/xbrl` | `app`, `app/xbrl`, `vendor` |
 | `vendor` |  |
