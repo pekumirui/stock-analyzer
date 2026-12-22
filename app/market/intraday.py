@@ -18,6 +18,8 @@ SPLIT_RATIO = 1.2
 
 
 def yahoo_symbol(code: str) -> str:
+    if code[4:] != "0":
+        raise ValueError(f"普通株の 5 桁コードではない: {code}")
     return f"{code[:4]}.T"
 
 

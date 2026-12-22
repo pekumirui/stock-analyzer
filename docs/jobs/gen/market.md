@@ -19,43 +19,45 @@ flowchart LR
   n4["market/briefing_offsite"]:::own
   n5["market/company_excel"]:::own
   n6["market/homepage_briefing"]:::own
-  n7["market/run_batch"]:::own
-  n8["market/tanshin_covers"]:::own
-  n9["market/tdnet_briefing_r2"]:::own
-  n10["monthly/ir_monthly_html_ingest"]:::ext
-  n11["monthly/ir_monthly_json_ingest"]:::ext
-  n12["monthly/ir_monthly_xls_ingest"]:::ext
-  n13["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n14["paper_trade/settle"]:::ext
-  n15["xbrl/tdnet_pdf_ingest"]:::ext
-  n16["xbrl/xbrl_normalize"]:::ext
-  n17["xbrl/xbrl_parse"]:::ext
-  n2 -->|"xbrl_filings"| n8
+  n7["market/intraday_1m"]:::own
+  n8["market/run_batch"]:::own
+  n9["market/tanshin_covers"]:::own
+  n10["market/tdnet_briefing_r2"]:::own
+  n11["monthly/ir_monthly_html_ingest"]:::ext
+  n12["monthly/ir_monthly_json_ingest"]:::ext
+  n13["monthly/ir_monthly_xls_ingest"]:::ext
+  n14["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n15["paper_trade/settle"]:::ext
+  n16["xbrl/tdnet_pdf_ingest"]:::ext
+  n17["xbrl/xbrl_normalize"]:::ext
+  n18["xbrl/xbrl_parse"]:::ext
+  n2 -->|"xbrl_filings"| n9
   n4 -->|"briefing_documents"| n0
   n4 -->|"briefing_documents"| n1
   n4 -->|"briefing_documents"| n3
   n6 -->|"briefing_documents"| n0
   n6 -->|"briefing_documents"| n1
   n6 -->|"briefing_documents"| n3
-  n7 -->|"statements"| n0
-  n7 -->|"statements"| n2
-  n7 -->|"earnings_events"| n5
-  n7 -->|"earnings_events"| n6
-  n7 -->|"statements"| n10
-  n7 -->|"statements"| n11
-  n7 -->|"statements"| n12
-  n7 -->|"statements"| n13
-  n7 -->|"daily_prices<br>statements<br>ほか 1"| n14
-  n7 -->|"statements"| n15
-  n7 -->|"statements"| n16
-  n7 -->|"statements"| n17
-  n8 -->|"tanshin_covers"| n5
-  n8 -->|"tanshin_covers"| n6
-  n9 -->|"briefing_documents"| n0
-  n9 -->|"briefing_documents"| n1
-  n9 -->|"briefing_documents"| n3
-  n15 -->|"tdnet_pdf_documents"| n8
-  n17 -->|"xbrl_documents<br>xbrl_filings"| n8
+  n8 -->|"statements"| n0
+  n8 -->|"statements"| n2
+  n8 -->|"earnings_events"| n5
+  n8 -->|"earnings_events"| n6
+  n8 -->|"daily_prices"| n7
+  n8 -->|"statements"| n11
+  n8 -->|"statements"| n12
+  n8 -->|"statements"| n13
+  n8 -->|"statements"| n14
+  n8 -->|"daily_prices<br>statements<br>ほか 1"| n15
+  n8 -->|"statements"| n16
+  n8 -->|"statements"| n17
+  n8 -->|"statements"| n18
+  n9 -->|"tanshin_covers"| n5
+  n9 -->|"tanshin_covers"| n6
+  n10 -->|"briefing_documents"| n0
+  n10 -->|"briefing_documents"| n1
+  n10 -->|"briefing_documents"| n3
+  n16 -->|"tdnet_pdf_documents"| n9
+  n18 -->|"xbrl_documents<br>xbrl_filings"| n9
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -177,11 +179,11 @@ flowchart LR
 - 起動: 平日 20:30
 - 続けて走る順: **market/intraday_1m** → paper_trade/settle
 - 書き込み: （観測なし）
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `daily_prices`, `stocks`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
-| `--codes` | nargs=* |  | J-Quants 5 桁コード。省略で内国株全銘柄 |
+| `--codes` | nargs=* |  | J-Quants 5 桁コード。省略で内国株の普通株全銘柄 |
 | `--limit` | int | `0` |  |
 | `--sleep` | float | `0.5` | 1 銘柄ごとの待ち（秒） |
 | `--dest` | Path | `None` | 既定は data/intraday/1m |

@@ -394,6 +394,16 @@
    "calls": []
   },
   {
+   "name": "jobs/market/intraday_1m.py",
+   "kind": "job",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "jobs/market/pts_snapshot.py",
    "kind": "job",
    "domain": "market",

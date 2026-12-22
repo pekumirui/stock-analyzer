@@ -1,7 +1,7 @@
 """yfinance の 1 分足（直近 7 日）を data/intraday/1m/ の日ごとの Parquet へ（KAB-208）。
 
 使い方:
-  python jobs/market/intraday_1m.py                    # 内国株全銘柄
+  python jobs/market/intraday_1m.py                    # 内国株の普通株全銘柄
   python jobs/market/intraday_1m.py --codes 72030 67580 --sleep 0
   python jobs/market/intraday_1m.py --limit 300        # 先頭から 300 銘柄（試し取り）
 
@@ -28,7 +28,7 @@ DOMESTIC = "011"
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--codes", nargs="*", help="J-Quants 5 桁コード。省略で内国株全銘柄")
+    ap.add_argument("--codes", nargs="*", help="J-Quants 5 桁コード。省略で内国株の普通株全銘柄")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--sleep", type=float, default=0.5, help="1 銘柄ごとの待ち（秒）")
     ap.add_argument("--dest", type=Path, default=None, help="既定は data/intraday/1m")
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     db = SessionLocal()
     try:
         codes = args.codes or [c for (c,) in db.execute(
-            text("SELECT code FROM stocks WHERE product_category = :p ORDER BY code"), {"p": DOMESTIC})]
+            text("SELECT code FROM stocks WHERE product_category = :p AND substr(code, 5, 1) = '0' ORDER BY code"), {"p": DOMESTIC})]
         if args.limit:
             codes = codes[:args.limit]
         print(f"開始 {len(codes)} 銘柄 → {root}")

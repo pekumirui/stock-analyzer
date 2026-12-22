@@ -18,75 +18,77 @@ flowchart LR
   n3["market/company_excel.py"]:::job
   n4["market/homepage_briefing.py"]:::job
   n5["market/homepages.py"]:::job
-  n6["market/pts_snapshot.py"]:::job
-  n7["market/run_batch.py"]:::job
-  n8["market/tanshin_covers.py"]:::job
-  n9["market/tdnet_briefing_r2.py"]:::job
-  n10[("briefing_documents")]:::tbl
-  n11[("company_excel_urls")]:::tbl
-  n12[("company_excel_versions")]:::tbl
-  n13[("daily_prices")]:::tbl
-  n14[("earnings_date_fetches")]:::tbl
-  n15[("earnings_date_pubs")]:::tbl
-  n16[("earnings_events")]:::tbl
-  n17[("homepages")]:::tbl
-  n18[("index_bars")]:::tbl
-  n19[("indicators")]:::tbl
-  n20[("margin_alerts")]:::tbl
-  n21[("margin_balances")]:::tbl
-  n22[("market_breadth_daily")]:::tbl
-  n23[("market_index_daily")]:::tbl
-  n24[("pts_snapshots")]:::tbl
-  n25[("sector_short_selling")]:::tbl
-  n26[("short_positions")]:::tbl
-  n27[("statements")]:::tbl
-  n28[("stock_class_intervals")]:::tbl
-  n29[("stocks")]:::tbl
-  n30[("tanshin_covers")]:::tbl
-  n31[("tdnet_pdf_documents")]:::ext
-  n32[("topix")]:::tbl
-  n33[("xbrl_documents")]:::ext
-  n34[("xbrl_elements")]:::ext
-  n35[("xbrl_facts")]:::ext
-  n36[("xbrl_filings")]:::ext
-  n0 -.- n10
-  n1 --> n10
-  n2 -.- n27
-  n3 --> n11
+  n6["market/intraday_1m.py"]:::job
+  n7["market/pts_snapshot.py"]:::job
+  n8["market/run_batch.py"]:::job
+  n9["market/tanshin_covers.py"]:::job
+  n10["market/tdnet_briefing_r2.py"]:::job
+  n11[("briefing_documents")]:::tbl
+  n12[("company_excel_urls")]:::tbl
+  n13[("company_excel_versions")]:::tbl
+  n14[("daily_prices")]:::tbl
+  n15[("earnings_date_fetches")]:::tbl
+  n16[("earnings_date_pubs")]:::tbl
+  n17[("earnings_events")]:::tbl
+  n18[("homepages")]:::tbl
+  n19[("index_bars")]:::tbl
+  n20[("indicators")]:::tbl
+  n21[("margin_alerts")]:::tbl
+  n22[("margin_balances")]:::tbl
+  n23[("market_breadth_daily")]:::tbl
+  n24[("market_index_daily")]:::tbl
+  n25[("pts_snapshots")]:::tbl
+  n26[("sector_short_selling")]:::tbl
+  n27[("short_positions")]:::tbl
+  n28[("statements")]:::tbl
+  n29[("stock_class_intervals")]:::tbl
+  n30[("stocks")]:::tbl
+  n31[("tanshin_covers")]:::tbl
+  n32[("tdnet_pdf_documents")]:::ext
+  n33[("topix")]:::tbl
+  n34[("xbrl_documents")]:::ext
+  n35[("xbrl_elements")]:::ext
+  n36[("xbrl_facts")]:::ext
+  n37[("xbrl_filings")]:::ext
+  n0 -.- n11
+  n1 --> n11
+  n2 -.- n28
   n3 --> n12
-  n3 -.- n16
-  n3 -.- n30
-  n4 --> n10
-  n4 -.- n16
-  n4 -.- n30
-  n5 --> n17
-  n5 -.- n27
-  n5 -.- n31
-  n5 -.- n34
+  n3 --> n13
+  n3 -.- n17
+  n3 -.- n31
+  n4 --> n11
+  n4 -.- n17
+  n4 -.- n31
+  n5 --> n18
+  n5 -.- n28
+  n5 -.- n32
   n5 -.- n35
   n5 -.- n36
-  n6 --> n24
-  n7 --> n13
-  n7 --> n14
-  n7 --> n15
-  n7 --> n16
-  n7 --> n18
-  n7 --> n19
-  n7 --> n20
-  n7 --> n21
-  n7 --> n22
-  n7 --> n23
+  n5 -.- n37
+  n6 -.- n14
   n7 --> n25
-  n7 --> n26
-  n7 --> n27
-  n7 --> n28
-  n7 --> n29
-  n7 --> n32
+  n8 --> n14
+  n8 --> n15
+  n8 --> n16
+  n8 --> n17
+  n8 --> n19
+  n8 --> n20
+  n8 --> n21
+  n8 --> n22
+  n8 --> n23
+  n8 --> n24
+  n8 --> n26
+  n8 --> n27
+  n8 --> n28
+  n8 --> n29
   n8 --> n30
-  n8 -.- n31
-  n8 -.- n33
-  n8 -.- n36
-  n9 --> n10
+  n8 --> n33
+  n9 --> n31
+  n9 -.- n32
+  n9 -.- n34
+  n9 -.- n37
+  n10 --> n11
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -101,6 +103,7 @@ flowchart LR
 | `jobs/market/company_excel.py` | `company_excel_urls`, `company_excel_versions` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepage_briefing.py` | `briefing_documents` | `earnings_events`, `tanshin_covers` |
 | `jobs/market/homepages.py` | `homepages` | `statements`, `tdnet_pdf_documents`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
+| `jobs/market/intraday_1m.py` |  | `daily_prices`, `stocks` |
 | `jobs/market/pts_snapshot.py` | `pts_snapshots` |  |
 | `jobs/market/run_batch.py` | `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `index_bars`, `indicators`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |  |
 | `jobs/market/tanshin_covers.py` | `tanshin_covers` | `stocks`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings` |
@@ -334,7 +337,7 @@ flowchart LR
 ### daily_prices
 
 - 書き込み: `jobs/market/run_batch.py`, `jobs/ops/rebuild_daily_prices.py（共通・運用）`
-- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/pts`, `GET /api/ranking/dates`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `PATCH /api/stock/{code}/model`, `POST /api/ranking/limit-reasons`, `PUT /api/stock/{code}/model`
+- 読み取りだけ: `jobs/market/intraday_1m.py`, `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/pts`, `GET /api/ranking/dates`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `PATCH /api/stock/{code}/model`, `POST /api/ranking/limit-reasons`, `PUT /api/stock/{code}/model`
 
 ### data_versions
 
@@ -459,7 +462,7 @@ flowchart LR
 ### stocks
 
 - 書き込み: `jobs/edinet/edinet_codes.py（EDINET・大量保有）`, `jobs/market/run_batch.py`
-- 読み取りだけ: `jobs/corpus/logmi.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/edinet/edinet_buybacks.py（EDINET・大量保有）`, `jobs/edinet/edinet_documents.py（EDINET・大量保有）`, `jobs/edinet/edinet_large_holdings.py（EDINET・大量保有）`, `jobs/edinet/edinet_tender_offers.py（EDINET・大量保有）`, `jobs/market/check_demo.py`, `jobs/market/tanshin_covers.py`, `jobs/monthly/ir_monthly_html_ingest.py（月次）`, `jobs/monthly/ir_monthly_html_r2.py（月次）`, `jobs/monthly/ir_monthly_json_ingest.py（月次）`, `jobs/monthly/ir_monthly_r2.py（月次）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_pdf_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_r2.py（月次）`, `jobs/xbrl/tdnet_pdf_ingest.py（XBRL・決算書類）`, `jobs/xbrl/tdnet_xbrl_r2.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_parse.py（XBRL・決算書類）`, `DELETE /api/v1/tables/{code}/{year}/elements（月次）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/calendar`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/activity（EDINET・大量保有）`, `GET /api/holders/search（EDINET・大量保有）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/models`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/screener`, `GET /api/stock/{code}/customers（XBRL・決算書類）`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/facilities（EDINET・大量保有）`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/stock/{code}/holders（EDINET・大量保有）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `GET /api/stock/{code}/regions（XBRL・決算書類）`, `GET /api/stock/{code}/segments（XBRL・決算書類）`, `GET /api/stocks/search（EDINET・大量保有）`, `GET /api/v1/tables（月次）`, `PATCH /api/stock/{code}/model`, `POST /api/v1/tables/{code}/ingest（月次）`, `POST /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/stock/{code}/model`, `PUT /api/v1/tables/{code}/industry（月次）`, `PUT /api/v1/tables/{code}/{year}/doc（月次）`, `PUT /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/v1/tables/{code}/{year}/values（月次）`, `PUT /api/v1/tables/{code}/{year}/values/batch（月次）`
+- 読み取りだけ: `jobs/corpus/logmi.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/edinet/edinet_buybacks.py（EDINET・大量保有）`, `jobs/edinet/edinet_documents.py（EDINET・大量保有）`, `jobs/edinet/edinet_large_holdings.py（EDINET・大量保有）`, `jobs/edinet/edinet_tender_offers.py（EDINET・大量保有）`, `jobs/market/check_demo.py`, `jobs/market/intraday_1m.py`, `jobs/market/tanshin_covers.py`, `jobs/monthly/ir_monthly_html_ingest.py（月次）`, `jobs/monthly/ir_monthly_html_r2.py（月次）`, `jobs/monthly/ir_monthly_json_ingest.py（月次）`, `jobs/monthly/ir_monthly_r2.py（月次）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_pdf_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_r2.py（月次）`, `jobs/xbrl/tdnet_pdf_ingest.py（XBRL・決算書類）`, `jobs/xbrl/tdnet_xbrl_r2.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_parse.py（XBRL・決算書類）`, `DELETE /api/v1/tables/{code}/{year}/elements（月次）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/calendar`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/activity（EDINET・大量保有）`, `GET /api/holders/search（EDINET・大量保有）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/models`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/screener`, `GET /api/stock/{code}/customers（XBRL・決算書類）`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/facilities（EDINET・大量保有）`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/stock/{code}/holders（EDINET・大量保有）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `GET /api/stock/{code}/regions（XBRL・決算書類）`, `GET /api/stock/{code}/segments（XBRL・決算書類）`, `GET /api/stocks/search（EDINET・大量保有）`, `GET /api/v1/tables（月次）`, `PATCH /api/stock/{code}/model`, `POST /api/v1/tables/{code}/ingest（月次）`, `POST /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/stock/{code}/model`, `PUT /api/v1/tables/{code}/industry（月次）`, `PUT /api/v1/tables/{code}/{year}/doc（月次）`, `PUT /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/v1/tables/{code}/{year}/values（月次）`, `PUT /api/v1/tables/{code}/{year}/values/batch（月次）`
 
 ### tanshin_covers
 
