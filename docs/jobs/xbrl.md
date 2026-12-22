@@ -63,6 +63,8 @@
 
 手順は `app/xbrl/normalize.py`。売上高・営業利益・経常利益・純利益の実績は、短信サマリーを本表より優先する。小売の営業収益と売上高の差や IFRS の 3 か月と累計の取り違えを避け、J-Quants の `statements` と値を揃えるため（KAB-375）。EDINET にはサマリーが無いので影響しない。
 
+財務3表の主要科目（`LEGACY_PRIMARY_CODES`）の実績は書類に 1 行。連結の値があれば要素の優先順位に関わらず連結を採り、連結の要素が無い科目だけ個別の値を `is_consolidated=0` で入れる（KAB-903）。
+
 ### セグメント注記
 
 報告セグメントの売上・利益・資産は `xbrl_segments` に縦持ちで入れる（KAB-77、`app/xbrl/segments.py`、`config/xbrl/mappings/segments.yaml`）。地域ごとの情報は別に読む（[EDINET の取込](edinet.md)「有報の地域ごとの情報（KAB-687）」）。
