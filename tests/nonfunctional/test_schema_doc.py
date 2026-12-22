@@ -125,6 +125,8 @@ def test_every_table_links_to_an_existing_dataflow_heading():
 
 
 def test_unobserved_tables_say_so_instead_of_linking():
-    text = "\n".join(t for p, t in render().items() if p.startswith(PAGE_DIR + "/"))
-    assert "テストでは観測されていない" in text
+    from tools.schema.render import _flow_line
+
+    assert "テストでは観測されていない" in _flow_line("no_such_table")
+    assert "(../dataflow/" in _flow_line("daily_prices")
 

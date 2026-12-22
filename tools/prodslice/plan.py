@@ -90,7 +90,6 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("fin_model_reports", ByCode()),
     ("limit_move_reasons", ByCode()),
     ("briefing_documents", ByCode()),
-    ("briefing_irbank_scans", ByCode()),
     ("edinet_documents", ByCode()),
     ("edinet_archives", ChildOf("doc_id", "edinet_documents", "doc_id")),
     ("edinet_buybacks", ByCode()),
