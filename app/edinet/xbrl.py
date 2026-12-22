@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import XBRL_CACHE_DIR
@@ -16,6 +16,7 @@ from app.edinet.archive import download
 from app.edinet.client import is_not_found, reraise
 from app.edinet.geo_regions import delete_geo, store_geo
 from app.edinet.major_customers import delete_customers, store_customers
+from app.edinet_wrapper.enums import Ordinance
 from app.models import EdinetDocument, XbrlFiling, XbrlFinancial, XbrlSegment
 from app.xbrl.context import ParsedContext, classify_title
 from app.xbrl.geo_regions import read_geo
@@ -82,7 +83,8 @@ def pending_documents(
     q = (select(T)
          .where(T.code.is_not(None), T.doc_type_code.in_(doc_types), T.xbrl_flag.is_(True),
                 T.withdrawal_status != "2", T.disclosure_status.in_(("0",)),
-                T.doc_info_edit_status != "1")
+                T.doc_info_edit_status != "1",
+                or_(T.ordinance_code.is_(None), T.ordinance_code != Ordinance.SPECIFIED_SECURITIES))
          .order_by(T.file_date.desc(), T.seq_number))
     if start:
         q = q.where(T.file_date >= start)
