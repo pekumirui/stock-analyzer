@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.db import SessionLocal, init_db
-from app.market import ingest, analytics, market_index
+from app.market import feeds, ingest, analytics, market_index
 from app.market.adjust import readjust
 from app.market.earnings_schedule import sync
 from app.market.price_gap import report_price_gap
@@ -28,8 +28,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", help="取得日 YYYY-MM-DD (省略時は今日)")
     ap.add_argument("--backfill", type=int, help="年数を指定して初回バックフィル")
-    ap.add_argument("--backfill-margin", type=int, metavar="YEARS",
-                    help="信用規制と信用残高の過去分だけを年数を指定して取る。取ってある日は飛ばす")
+    ap.add_argument("--backfill-feeds", type=int, metavar="YEARS",
+                    help="信用規制・信用残高・指数・空売りの過去分だけを年数を指定して取る。取ってある日は飛ばす")
     ap.add_argument("--refetch-prices", action="store_true",
                     help="DB にある日足を全部取り直して指標を計算し直す")
     ap.add_argument("--readjust-prices", action="store_true",
@@ -40,13 +40,13 @@ def main():
     args = ap.parse_args()
     as_of = date.fromisoformat(args.date) if args.date else date.today()
     daily = not (args.backfill or args.refetch_prices or args.readjust_prices or args.prices_only
-                 or args.backfill_margin)
+                 or args.backfill_feeds)
 
     init_db()
     db = SessionLocal()
     try:
-        if args.backfill_margin:
-            ingest.run_margin_backfill(db, args.backfill_margin)
+        if args.backfill_feeds:
+            feeds.run_backfill(db, args.backfill_feeds)
             print("完了")
             return
         n_new = None

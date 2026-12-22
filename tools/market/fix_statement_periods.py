@@ -13,7 +13,8 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.market.ingest import _d, _statement_row
+from app.market.ingest import _statement_row
+from app.market.wire import _d
 from app.market.period_fixes import (
     LATE_DAYS,
     PERIOD_COLUMNS,

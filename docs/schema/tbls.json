@@ -3276,6 +3276,80 @@
    ]
   },
   {
+   "name": "index_bars",
+   "type": "table",
+   "comment": "東証などが公表する指数の日足（J-Quants）。自前で計算する業種別の指数は market_index_daily。日経平均は無い\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(4)",
+     "nullable": false,
+     "default": null,
+     "comment": "J-Quants の指数コード。0000=TOPIX, 0070=グロース 250, 0075=REIT"
+    },
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "name",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "指数の名前。app/market/jquants_names.py に無いコードは NULL"
+    },
+    {
+     "name": "open",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "終値だけの指数（配当込み）は NULL。高値・安値も同じ"
+    },
+    {
+     "name": "high",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "low",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null
+    },
+    {
+     "name": "close",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_index_bars_date",
+     "def": "CREATE INDEX ix_index_bars_date ON index_bars (date)",
+     "table": "index_bars",
+     "columns": [
+      "date"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_index_bars",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, date)",
+     "table": "index_bars",
+     "columns": [
+      "code",
+      "date"
+     ]
+    }
+   ]
+  },
+  {
    "name": "indicators",
    "type": "table",
    "comment": "日次算出テクニカル\n機能: 株価・決算",
@@ -5422,6 +5496,201 @@
      "type": "FOREIGN KEY",
      "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
      "table": "pts_snapshots",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sector_short_selling",
+   "type": "table",
+   "comment": "業種別の空売り代金（J-Quants short-ratio。円）。空売り比率は (short_restricted_value + short_unrestricted_value) ÷ 3 つの和\n機能: 株価・決算",
+   "columns": [
+    {
+     "name": "date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "s33",
+     "type": "VARCHAR(4)",
+     "nullable": false,
+     "default": null,
+     "comment": "33 業種コード。9999=その他"
+    },
+    {
+     "name": "sector33",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "業種名。stocks.sector33 と同じ表記"
+    },
+    {
+     "name": "sell_ex_short_value",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "空売りを除く売り（実注文）の代金"
+    },
+    {
+     "name": "short_restricted_value",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "価格規制ありの空売りの代金"
+    },
+    {
+     "name": "short_unrestricted_value",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "価格規制なしの空売りの代金"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_sector_short_selling",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (date, s33)",
+     "table": "sector_short_selling",
+     "columns": [
+      "date",
+      "s33"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "short_positions",
+   "type": "table",
+   "comment": "空売り残高の報告（J-Quants short-sale-report。残高割合 0.5% 以上と、下回ったときの報告）。行が無いことは残高 0 を意味しない\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "disc_date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "公表日"
+    },
+    {
+     "name": "seq",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "その公表日の応答の中の順番。報告に一意なキーが無いため"
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "calc_date",
+     "type": "DATE",
+     "nullable": true,
+     "default": null,
+     "comment": "計算日。残高の時点"
+    },
+    {
+     "name": "seller",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "空売りをした者の名前。報告のまま（日本語と英語が混じる）"
+    },
+    {
+     "name": "client",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "委託者・投資一任契約の相手方"
+    },
+    {
+     "name": "fund",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "信託財産・運用財産の名前"
+    },
+    {
+     "name": "ratio",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "残高割合。0.0054 は 0.54%"
+    },
+    {
+     "name": "shares",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "残高（株）"
+    },
+    {
+     "name": "units",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "残高（売買単位）"
+    },
+    {
+     "name": "prev_calc_date",
+     "type": "DATE",
+     "nullable": true,
+     "default": null,
+     "comment": "直近の計算日"
+    },
+    {
+     "name": "prev_ratio",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "直近の残高割合"
+    },
+    {
+     "name": "notes",
+     "type": "TEXT",
+     "nullable": true,
+     "default": null,
+     "comment": "備考。重複した報告の取り消しもここに書かれる"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_short_positions_code",
+     "def": "CREATE INDEX ix_short_positions_code ON short_positions (code, calc_date)",
+     "table": "short_positions",
+     "columns": [
+      "code",
+      "calc_date"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_short_positions",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (disc_date, seq)",
+     "table": "short_positions",
+     "columns": [
+      "disc_date",
+      "seq"
+     ]
+    },
+    {
+     "name": "ref_short_positions_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "short_positions",
      "referenced_table": "stocks",
      "columns": [
       "code"
@@ -9860,6 +10129,18 @@
   },
   {
    "table": "pts_snapshots",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "short_positions",
    "columns": [
     "code"
    ],

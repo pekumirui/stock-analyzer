@@ -13,7 +13,7 @@ from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGO
 from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock, XbrlFiling
 from ..db import WRITE_CHUNK_SIZE, upsert
 from .forecast_range import CURRENT_KEYS, NEXT_KEYS, bounds_of, half_keys, parse_raw
-from .ingest import _f
+from .wire import _f
 from .intraday import first_trades
 from .price_limit import at_limit
 from .withdrawals import Withdrawn, withdrawn_items

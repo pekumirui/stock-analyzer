@@ -125,6 +125,15 @@ class JQuantsClient:
         if published_date: p["published_date"] = published_date
         return self.get_all("/markets/margin-interest", p)
 
+    def index_bars(self, date: str) -> list[dict]:
+        return self.get_all("/indices/bars/daily", {"date": date})
+
+    def short_ratio(self, date: str) -> list[dict]:
+        return self.get_all("/markets/short-ratio", {"date": date})
+
+    def short_sale_report(self, disc_date: str) -> list[dict]:
+        return self.get_all("/markets/short-sale-report", {"disc_date": disc_date})
+
     def calendar(self, from_: str, to: str) -> list[dict]:
         return self.get_all("/markets/calendar", {"from": from_, "to": to})
 

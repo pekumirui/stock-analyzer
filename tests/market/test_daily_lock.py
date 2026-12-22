@@ -28,6 +28,7 @@ from app.db import SessionLocal, apply_sqlite_pragmas, init_db
 from app.market.ingest import run_daily
 from app.market.price_gap import price_gap_line, report_price_gap
 from app.models import Base, DailyPrice
+from tests.market.no_feeds import NoFeeds
 
 DAY = date(2026, 11, 24)
 PRIOR = date(2026, 11, 20)
@@ -57,7 +58,7 @@ def _wipe(db) -> None:
 
 
 def _client(n: int, calls: list[str], *, boom: BaseException | None = None):
-    class JQ:
+    class JQ(NoFeeds):
         def __enter__(self):
             return self
 
@@ -83,12 +84,6 @@ def _client(n: int, calls: list[str], *, boom: BaseException | None = None):
 
         def fins_summary(self, date=None, **kwargs):
             calls.append(f"fins:{date}")
-            return []
-
-        def margin_alert(self, pub_date):
-            return []
-
-        def margin_interest(self, date=None, published_date=None):
             return []
 
     return JQ

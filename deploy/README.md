@@ -303,10 +303,10 @@ deploy/cron-run.sh tools/market/stock_class_backfill.py --from 2021-12-20
 
 貸借区分の過去（KAB-891）も、デプロイのあとに上のコマンドを 1 回流して埋める。`--from` を変えると最初の区間が変わり、市況の指数の過去の値も変わる。
 
-信用規制と信用残高の過去（KAB-891。[規則](../docs/jobs/market.md)「信用規制と信用残高」）は、デプロイのあと一度だけ取る。10 年で約 2,960 回（120 回/分で 25 分ほどの見込み）。日次バッチと J-Quants の回数の枠を分け合うので、重ならない時間に流す:
+信用規制・信用残高・指数・業種別空売り・空売り残高の過去（KAB-891・KAB-893。[規則](../docs/jobs/market.md)「日付ごとに 1 回取るデータ」）は、デプロイのあと一度だけ取る。10 年で約 10,300 回（120 回/分で 1 時間半ほどの見込み）。日次バッチと J-Quants の回数の枠を分け合うので、重ならない時間に流す:
 
 ```bash
-deploy/cron-run.sh jobs/market/run_batch.py --backfill-margin 10
+deploy/cron-run.sh jobs/market/run_batch.py --backfill-feeds 10
 ```
 
 `irbank_ingest`（TDnet が消す前の決算説明資料。KAB-330）は cron に入れず手で回す。説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は cron の差分更新に加え、初回の一括取り込みややり直しを手で回せる。

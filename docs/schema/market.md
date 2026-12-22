@@ -88,6 +88,10 @@ erDiagram
   homepages {
     String code PK, FK
   }
+  index_bars {
+    String code PK
+    Date date PK
+  }
   indicators {
     String code PK, FK
     Date date PK, FK
@@ -128,6 +132,15 @@ erDiagram
     DateTime fetched_at PK
     Enum ranking PK
     String code PK, FK
+  }
+  sector_short_selling {
+    Date date PK
+    String s33 PK
+  }
+  short_positions {
+    Date disc_date PK
+    Integer seq PK
+    String code FK
   }
   statements {
     String disclosure_no PK
@@ -183,6 +196,7 @@ erDiagram
   stocks ||..o{ margin_alerts : code
   stocks ||..o{ margin_balances : code
   stocks ||..o{ pts_snapshots : code
+  stocks ||..o{ short_positions : code
   stocks ||..o{ stock_class_intervals : code
   stocks ||..o{ tanshin_covers : code
 ```
@@ -529,6 +543,28 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `changed_at` | DATETIME（`JstDateTime`） |  |  |  |  | url / source / origin / host が変わった時刻 |
 | `checked_at` | DATETIME（`JstDateTime`） |  |  |  |  | 最後に確認した時刻。値が同じでも進む |
 
+### index_bars
+
+東証などが公表する指数の日足（J-Quants）。自前で計算する業種別の指数は market_index_daily。日経平均は無い
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#index_bars)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(4) |  | PK |  |  | J-Quants の指数コード。0000=TOPIX, 0070=グロース 250, 0075=REIT |
+| `date` | DATE |  | PK |  |  |  |
+| `name` | VARCHAR | 可 |  |  |  | 指数の名前。app/market/jquants_names.py に無いコードは NULL |
+| `open` | FLOAT | 可 |  |  |  | 終値だけの指数（配当込み）は NULL。高値・安値も同じ |
+| `high` | FLOAT | 可 |  |  |  |  |
+| `low` | FLOAT | 可 |  |  |  |  |
+| `close` | FLOAT | 可 |  |  |  |  |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_index_bars_date` | date |  |
+
 ### indicators
 
 日次算出テクニカル
@@ -739,6 +775,49 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 | 索引・一意 | 列 | 一意 |
 |---|---|---|
 | `ix_pts_session_ranking` | session_date, ranking |  |
+
+### sector_short_selling
+
+業種別の空売り代金（J-Quants short-ratio。円）。空売り比率は (short_restricted_value + short_unrestricted_value) ÷ 3 つの和
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#sector_short_selling)
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `date` | DATE |  | PK |  |  |  |
+| `s33` | VARCHAR(4) |  | PK |  |  | 33 業種コード。9999=その他 |
+| `sector33` | VARCHAR | 可 |  |  |  | 業種名。stocks.sector33 と同じ表記 |
+| `sell_ex_short_value` | FLOAT | 可 |  |  |  | 空売りを除く売り（実注文）の代金 |
+| `short_restricted_value` | FLOAT | 可 |  |  |  | 価格規制ありの空売りの代金 |
+| `short_unrestricted_value` | FLOAT | 可 |  |  |  | 価格規制なしの空売りの代金 |
+
+### short_positions
+
+空売り残高の報告（J-Quants short-sale-report。残高割合 0.5% 以上と、下回ったときの報告）。行が無いことは残高 0 を意味しない
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#short_positions)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `disc_date` | DATE |  | PK |  |  | 公表日 |
+| `seq` | INTEGER |  | PK |  |  | その公表日の応答の中の順番。報告に一意なキーが無いため |
+| `code` | VARCHAR(5) |  | → `stocks.code`（制約なし） |  |  |  |
+| `calc_date` | DATE | 可 |  |  |  | 計算日。残高の時点 |
+| `seller` | VARCHAR | 可 |  |  |  | 空売りをした者の名前。報告のまま（日本語と英語が混じる） |
+| `client` | VARCHAR | 可 |  |  |  | 委託者・投資一任契約の相手方 |
+| `fund` | VARCHAR | 可 |  |  |  | 信託財産・運用財産の名前 |
+| `ratio` | FLOAT | 可 |  |  |  | 残高割合。0.0054 は 0.54% |
+| `shares` | FLOAT | 可 |  |  |  | 残高（株） |
+| `units` | FLOAT | 可 |  |  |  | 残高（売買単位） |
+| `prev_calc_date` | DATE | 可 |  |  |  | 直近の計算日 |
+| `prev_ratio` | FLOAT | 可 |  |  |  | 直近の残高割合 |
+| `notes` | TEXT | 可 |  |  |  | 備考。重複した報告の取り消しもここに書かれる |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_short_positions_code` | code, calc_date |  |
 
 ### statements
 
