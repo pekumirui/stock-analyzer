@@ -45,7 +45,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `db_lookup` | `mcp/log_mcp.py` | `tool_db_lookup` | `code` |  |
 | `db_query` | `mcp/log_mcp.py` | `tool_db_query` | `sql` |  |
 | `db_schema` | `mcp/log_mcp.py` | `tool_db_schema` |  |  |
-| `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` | はい |
+| `xbrl_compare` | `mcp/log_mcp.py` | `tool_xbrl_compare` | `code` |  |
 | `financial_statements` | `mcp/log_mcp.py` | `tool_financial_statements` | `code` | はい |
 | `segments` | `mcp/log_mcp.py` | `tool_segments` | `code` | はい |
 | `facilities` | `mcp/log_mcp.py` | `tool_facilities` | `code` | はい |
@@ -74,11 +74,11 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `monthly_add_element` | `mcp/log_mcp.py` | `tool_monthly_add_element` | `code`, `year`, `element`, `unit` |  |
 | `monthly_put_values` | `mcp/log_mcp.py` | `tool_monthly_put_values` | `code`, `year`, `element`, `values` |  |
 | `monthly_delete_element` | `mcp/log_mcp.py` | `tool_monthly_delete_element` | `code`, `year`, `element` |  |
-| `monthly_get_doc` | `mcp/log_mcp.py` | `tool_monthly_get_doc` | `code`, `year` | はい |
+| `monthly_get_doc` | `mcp/log_mcp.py` | `tool_monthly_get_doc` | `code`, `year` |  |
 | `monthly_put_doc` | `mcp/log_mcp.py` | `tool_monthly_put_doc` | `code`, `year`, `version`, `elements` |  |
 | `monthly_set_industry` | `mcp/log_mcp.py` | `tool_monthly_set_industry` | `code`, `industry` |  |
 | `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |  |
-| `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  | はい |
+| `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  |  |
 | `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |  |
 | `model_snapshot` | `mcp/log_mcp.py` | `tool_model_snapshot` | `code`, `as_of` | はい |
 | `model_guide` | `mcp/log_mcp.py` | `tool_model_guide` |  | はい |
