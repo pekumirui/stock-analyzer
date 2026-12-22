@@ -19,9 +19,11 @@ MAX_DAY_LIMIT = 1000
 SORTS = ("time", "pts_up", "pts_down", "pts_abs")
 QUARTERS = ("1Q", "2Q", "3Q", "4Q")
 PERIOD_Q = {"1Q": "1Q", "2Q": "2Q", "3Q": "3Q", "4Q": "4Q", "FY": "4Q", "5Q": "4Q"}
-METRICS = (("net_sales", "売上"), ("operating_profit", "営利"), ("ordinary_profit", "経利"), ("profit", "純利"))
-DETAIL_METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operating_profit", "営利"),
-                  ("ordinary_profit", "経利"), ("profit", "純利"), ("eps", "EPS"))
+METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operating_profit", "営利"),
+           ("ordinary_profit", "経利"), ("profit", "純利"))
+DETAIL_METRICS = (*METRICS, ("eps", "EPS"))
+DAY_PROGRESS = (("net_sales", "売上進捗%", "売上前年同期進捗%"), ("operating_profit", "営利進捗%", "前年同期進捗%"),
+                ("ordinary_profit", "経利進捗%", "経利前年同期進捗%"), ("profit", "純利進捗%", "純利前年同期進捗%"))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DISCLOSURE_RE = re.compile(r"^[0-9A-Za-z]{1,32}$")
 PATH_RE = re.compile(r"^/api/[A-Za-z0-9_\-/]+$")
@@ -258,8 +260,9 @@ def _actual_line(r: dict[str, Any], mk: dict[str, Any], eps: Any) -> list[Any]:
     ]
     for key, _ in METRICS:
         line += [_mn(cum.get(key)), _pct(_growth(yoy, key)), _mn(single.get(key)), _pct(_growth(qoq, key))]
-    line += [_num(cur.get("operating_profit")), _num(prev.get("operating_profit")),
-             _pct(mk.get("r1d")), _pct(mk.get("a1d")), r.get("disclosure_no")]
+    for key, _, _ in DAY_PROGRESS:
+        line += [_num(cur.get(key)), _num(prev.get(key))]
+    line += [_pct(mk.get("r1d")), _pct(mk.get("a1d")), r.get("disclosure_no")]
     return line
 
 
@@ -267,7 +270,9 @@ ACTUAL_HEAD = ["code", "name", "sector", "time", "fye", "Q", "通期営利予想
                "PTS%", "終値", "時価総額億", "予想PER"]
 for _key, _label in METRICS:
     ACTUAL_HEAD += [f"{_label}累計", f"{_label}YoY%", f"{_label}3か月", f"{_label}QoQ%"]
-ACTUAL_HEAD += ["営利進捗%", "前年同期進捗%", "翌日騰落%", "翌日対TOPIX%", "disclosure_no"]
+for _, _cur_head, _prev_head in DAY_PROGRESS:
+    ACTUAL_HEAD += [_cur_head, _prev_head]
+ACTUAL_HEAD += ["翌日騰落%", "翌日対TOPIX%", "disclosure_no"]
 SCHED_HEAD = ["code", "name", "sector", "予定の期", "PTS%", "終値", "時価総額億", "直近実績", "直近営利YoY%", "直近営利QoQ%"]
 
 
@@ -334,7 +339,7 @@ def tool_earnings_day(args: dict[str, Any], get_json: GetJson, open_db: Callable
         (f"date={day.isoformat()} kind={payload.get('kind')} 開示={len(actuals)}件 未発表={len(scheduled)}社 "
         f"PTSあり={with_pts}（株探 PTS ランキング各75位以内だけ。PTS% が空は載らなかった銘柄） PTS時刻={as_of or '-'}"),
         f"絞り込み後 {total} 行（開示 {len(acts)} / 未発表 {len(scheds)}）。この応答は {offset + 1}〜{offset + shown} 行目。sort={sort}",
-        ("金額は百万円。YoY は累計の前年同期比、QoQ は 3か月（Q単独）の前四半期比。進捗% は 1Q〜3Q の累計 ÷ 通期予想（前年同期は前期実績が分母）。"
+        ("金額は百万円。YoY は累計の前年同期比、QoQ は 3か月（Q単独）の前四半期比。進捗% は 1Q〜3Q の累計 ÷ 通期予想（前年同期は前期実績が分母）。項目名の無い 前年同期進捗% は営利。"
         "予想PER は終値 ÷ 通期予想EPS（本決算と 5Q は来期予想）。終値・時価総額はその日以前の直近。翌日騰落は決算後に買えた値から（場中は翌営業日始値）。"),
     ]
     if offset + shown < total:
