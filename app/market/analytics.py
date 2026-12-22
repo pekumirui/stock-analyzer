@@ -877,17 +877,32 @@ def prev_quarter(fy_end: date | None, period: str | None) -> tuple[date, str] | 
 SHORT_YEAR_QUARTERS = ("2Q", "1Q")
 
 
+def _quarter_apart(prev: Statement | None, s: Statement) -> bool:
+    return (prev is not None and prev.period_end is not None and s.period_end is not None
+            and SHORT_YEAR_GAP_DAYS[0] <= (s.period_end - prev.period_end).days <= SHORT_YEAR_GAP_DAYS[1])
+
+
+def _adjoining_statement(hist: list[Statement], s: Statement, period: str) -> Statement | None:
+    if s.period_start is None:
+        return None
+    first = ORDER.get(s.type_of_period or "") == 1
+    ends = {q.fiscal_year_end for q in hist
+            if q.fiscal_year_end is not None and q.type_of_period == period and is_actual(q)
+            and _quarter_apart(q, s)
+            and (q.period_end == s.period_start - timedelta(days=1) if first else q.period_start == s.period_start)}
+    return next((q for q in (find_statement(hist, end, period, 0) for end in sorted(ends)) if q is not None), None)
+
+
 def previous_statement(hist: list[Statement], s: Statement, tol_days: int) -> Statement | None:
     pq = prev_quarter(s.fiscal_year_end, s.type_of_period)
     if pq is None:
         return None
-    prev = find_statement(hist, pq[0], pq[1], tol_days)
+    prev = find_statement(hist, pq[0], pq[1], tol_days) or _adjoining_statement(hist, s, pq[1])
     if prev is not None or ORDER.get(s.type_of_period or "") != 4:
         return prev
     prev = next((q for q in (find_statement(hist, s.fiscal_year_end, p, tol_days) for p in SHORT_YEAR_QUARTERS)
                  if q is not None), None)
-    gap = None if prev is None or not prev.period_end or not s.period_end else (s.period_end - prev.period_end).days
-    return prev if gap is not None and SHORT_YEAR_GAP_DAYS[0] <= gap <= SHORT_YEAR_GAP_DAYS[1] else None
+    return prev if _quarter_apart(prev, s) else None
 
 
 def single_from(hist: list[Statement], stmt: Statement | None, tol_days: int) -> dict | None:

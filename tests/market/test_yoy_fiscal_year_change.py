@@ -167,6 +167,14 @@ def test_quarter_after_a_change_decided_mid_year_subtracts_the_quarter_before() 
     assert _growth(got["qoq"]) == _pct(q2.single, q1.single)
 
 
+def test_a_lengthened_year_does_not_show_half_a_year_as_one_quarter() -> None:
+    hist = _history(((12, 31), (12, 31)))
+    stmts = [p.statement for p in hist]
+    fy = next(p.statement for p in hist if p.statement.disclosure_no == "2-FY")
+    fy.period_end = fy.fiscal_year_end = date(2024, 6, 30)
+    assert quarter_summary(None, fy, stmts)["single"] is None
+
+
 def test_a_regular_year_keeps_its_yoy() -> None:
     hist = _history(((12, 31), (12, 31)))
     stmts = [p.statement for p in hist]
