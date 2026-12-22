@@ -9,10 +9,11 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal
-from app.market import ingest
+from app.market import feeds
 from app.market.margin import alerts_on
 from app.models import MarginAlert, MarginBalance
 from jobs.market import run_batch
+from tests.market.no_feeds import NoFeeds
 
 FLAGS = ("Restricted", "DailyPublication", "Monitoring", "RestrictedByJSF", "PrecautionByJSF", "UnclearOrSecOnAlert")
 D17, D18, D21, D22 = "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"
@@ -33,7 +34,7 @@ def _balance(code: str, day: str, pub: str | None, iss: str = "2") -> dict:
             **{f"{k}Val": None if pub is None else i * 100.0 for i, k in enumerate(kinds)}}
 
 
-class JQ:
+class JQ(NoFeeds):
     def __init__(self, alerts=(), balances=(), days=()):
         self.alerts, self.balances, self.days, self.asked = alerts, balances, days, []
 
@@ -74,7 +75,7 @@ def _on(db, day: str) -> dict[str, float]:
 def test_published_day_is_saved_with_marks_as_null(db) -> None:
     jq = JQ([_alert("13570", D21, D22, "RestrictedByJSF", ShrtOutChg="-", LongOutRatio="*", SLRatio="*")],
             [_balance("13570", D21, D22, "1")])
-    assert ingest.ingest_margin_published(db, jq, D22) == (1, 1)
+    assert feeds.ingest_day(db, jq, D22).startswith("信用規制1 / 信用残高1 / ")
     a = db.query(MarginAlert).one()
     assert (a.app_date, a.pub_date, a.reg_class) == (date(2026, 12, 21), date(2026, 12, 22), "001")
     assert (a.short_out_chg, a.long_out_ratio, a.sl_ratio) == (None, None, None)
@@ -87,7 +88,7 @@ def test_published_day_is_saved_with_marks_as_null(db) -> None:
 @pytest.mark.parametrize("bits", range(2 ** len(FLAGS)))
 def test_every_combination_of_reasons_keeps_its_own_column(db, bits) -> None:
     on = [f for i, f in enumerate(FLAGS) if bits >> i & 1]
-    ingest.ingest_margin_published(db, JQ([_alert("72030", D21, D22, *on)]), D22)
+    feeds.ingest_day(db, JQ([_alert("72030", D21, D22, *on)]), D22)
     a = alerts_on(db, date(2026, 12, 22))["72030"]
     got = (a.restricted, a.daily_publication, a.monitoring, a.restricted_by_jsf, a.precaution_by_jsf,
            a.unclear_or_sec_on_alert)
@@ -98,7 +99,7 @@ def test_unknown_reason_is_not_saved_as_no_restriction(db) -> None:
     row = _alert("72030", D21, D22)
     row["PubReason"]["RestrictedByJSF"] = None
     with pytest.raises(IntegrityError):
-        ingest.ingest_margin_published(db, JQ([row]), D22)
+        feeds.ingest_day(db, JQ([row]), D22)
     assert db.query(MarginAlert).count() == 0
 
 
@@ -108,7 +109,7 @@ def test_correction_replaces_the_row_from_its_publication_day(db, order) -> None
              _alert("11110", D17, D21, ShrtOut=9.0), _alert("11110", D18, D21, ShrtOut=3.0),
              _alert("33330", D18, D22, ShrtOut=5.0), _alert("11110", D18, D22, ShrtOut=4.0)])
     for day in order:
-        ingest.ingest_margin_published(db, jq, day)
+        feeds.ingest_day(db, jq, day)
     assert db.query(MarginAlert).count() == 6
     assert _on(db, D17) == {}
     assert _on(db, D18) == {"11110": 1.0, "22220": 2.0}
@@ -119,7 +120,7 @@ def test_correction_replaces_the_row_from_its_publication_day(db, order) -> None
 def test_same_day_twice_changes_nothing(db) -> None:
     jq = JQ([_alert("11110", D21, D22)], [_balance("11110", D21, D22)])
     for _ in range(2):
-        ingest.ingest_margin_published(db, jq, D22)
+        feeds.ingest_day(db, jq, D22)
     assert (db.query(MarginAlert).count(), db.query(MarginBalance).count()) == (1, 1)
 
 
@@ -127,8 +128,8 @@ def test_backfill_asks_week_ends_before_the_daily_start_and_resumes(db, monkeypa
     days = ["2026-08-10", "2026-08-12", "2026-08-13", "2026-09-17", "2026-09-18", "2026-09-25", "2026-09-28"]
     want = ["2026-08-13", "2026-09-18", "2026-09-25", "2026-09-28"]
     jq = JQ([_alert("11110", d, d) for d in days], [_balance("11110", d, None) for d in want], days)
-    monkeypatch.setattr(ingest, "JQuantsClient", jq)
-    monkeypatch.setattr(sys, "argv", ["run_batch.py", "--backfill-margin", "10"])
+    monkeypatch.setattr(feeds, "JQuantsClient", jq)
+    monkeypatch.setattr(sys, "argv", ["run_batch.py", "--backfill-feeds", "10"])
     with patch.object(run_batch, "sync", side_effect=AssertionError), \
             patch.object(run_batch.analytics, "compute_indicators", side_effect=AssertionError):
         run_batch.main()

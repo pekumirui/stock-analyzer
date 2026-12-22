@@ -8,6 +8,7 @@ from unittest.mock import patch
 from app.db import SessionLocal, init_db, upsert
 from app.market.ingest import run_daily, run_refetch_prices
 from app.models import DailyPrice
+from tests.market.no_feeds import NoFeeds
 
 API = {
     "2026-09-25": {"C": 55780, "AdjFactor": 1.0, "AdjC": 18593.3},
@@ -23,7 +24,7 @@ def _bar(day: str, code: str = "285A0") -> dict:
             "AdjO": v["AdjC"], "AdjH": v["AdjC"], "AdjL": v["AdjC"], "AdjC": v["AdjC"], "AdjVo": 1}
 
 
-class JQ:
+class JQ(NoFeeds):
     calls: ClassVar[list[str]] = []
     broken: ClassVar[set[str]] = set()
 
@@ -48,12 +49,6 @@ class JQ:
         return []
 
     def fins_summary(self, **kwargs) -> list[dict]:
-        return []
-
-    def margin_alert(self, pub_date):
-        return []
-
-    def margin_interest(self, date=None, published_date=None):
         return []
 
 

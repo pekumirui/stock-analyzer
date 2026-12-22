@@ -259,6 +259,57 @@ class MarginBalance(Base):
     long_std_val = Column(Float, comment="制度信用の買残（円）")
 
 
+class IndexBar(Base):
+    __tablename__ = "index_bars"
+    __table_args__ = (
+        Index("ix_index_bars_date", "date"),
+        {"sqlite_with_rowid": False,
+         "comment": "東証などが公表する指数の日足（J-Quants）。自前で計算する業種別の指数は market_index_daily。日経平均は無い"},
+    )
+    code = Column(String(4), primary_key=True, comment="J-Quants の指数コード。0000=TOPIX, 0070=グロース 250, 0075=REIT")
+    date = Column(Date, primary_key=True)
+    name = Column(String, comment="指数の名前。app/market/jquants_names.py に無いコードは NULL")
+    open = Column(Float, comment="終値だけの指数（配当込み）は NULL。高値・安値も同じ")
+    high = Column(Float)
+    low = Column(Float)
+    close = Column(Float)
+
+
+class SectorShortSelling(Base):
+    __tablename__ = "sector_short_selling"
+    __table_args__ = ({"comment": "業種別の空売り代金（J-Quants short-ratio。円）。"
+                                  "空売り比率は (short_restricted_value + short_unrestricted_value) ÷ 3 つの和"},)
+    date = Column(Date, primary_key=True)
+    s33 = Column(String(4), primary_key=True, comment="33 業種コード。9999=その他")
+    sector33 = Column(String, comment="業種名。stocks.sector33 と同じ表記")
+    sell_ex_short_value = Column(Float, comment="空売りを除く売り（実注文）の代金")
+    short_restricted_value = Column(Float, comment="価格規制ありの空売りの代金")
+    short_unrestricted_value = Column(Float, comment="価格規制なしの空売りの代金")
+
+
+class ShortPosition(Base):
+    __tablename__ = "short_positions"
+    __table_args__ = (
+        Index("ix_short_positions_code", "code", "calc_date"),
+        {"sqlite_with_rowid": False,
+         "comment": "空売り残高の報告（J-Quants short-sale-report。残高割合 0.5% 以上と、下回ったときの報告）。"
+                    "行が無いことは残高 0 を意味しない"},
+    )
+    disc_date = Column(Date, primary_key=True, comment="公表日")
+    seq = Column(Integer, primary_key=True, comment="その公表日の応答の中の順番。報告に一意なキーが無いため")
+    code = Column(String(5), nullable=False, info={"ref": "stocks.code"})
+    calc_date = Column(Date, comment="計算日。残高の時点")
+    seller = Column(String, comment="空売りをした者の名前。報告のまま（日本語と英語が混じる）")
+    client = Column(String, comment="委託者・投資一任契約の相手方")
+    fund = Column(String, comment="信託財産・運用財産の名前")
+    ratio = Column(Float, comment="残高割合。0.0054 は 0.54%")
+    shares = Column(Float, comment="残高（株）")
+    units = Column(Float, comment="残高（売買単位）")
+    prev_calc_date = Column(Date, comment="直近の計算日")
+    prev_ratio = Column(Float, comment="直近の残高割合")
+    notes = Column(Text, comment="備考。重複した報告の取り消しもここに書かれる")
+
+
 MARKET_INDEX_KINDS = {"sector33": "33 業種（key は業種名）",
                       "scale": "規模区分（key は Core30 / Large70 / Mid400 / Small）",
                       "market": "市場区分（key はプライム / スタンダード / グロース）"}
