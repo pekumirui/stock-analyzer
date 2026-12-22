@@ -245,7 +245,7 @@ LEAKS = [
     ("share_actions", {"code": "6036"}, "2026-10-29T23:59:59", "2026-10-29\t分割・無償割当\t0.5"),
     ("share_actions", {"code": "6036"}, "2026-08-14T15:30", "27,291,154"),
     ("monthly_list", {}, "2026-05-08T15:00", ACME),
-    ("monthly_get", {"code": "6036", "year": 2026}, "2026-06-05T15:00", "102.0"),
+    ("monthly_get", {"code": "6036", "year": 2026}, "2026-06-05T15:00", "\t101\t102\t"),
     ("earnings_docs", {"code": "6036"}, "2026-08-14T15:30", "\t081220260814500005\t"),
     ("earnings_docs", {"code": "6036"}, "2026-08-10T16:00", "\t20260810500006\t"),
     ("earnings_docs", {"code": "6036"}, "2026-08-12T23:59:59", "\t20260812500007\t"),
@@ -374,7 +374,7 @@ def test_stdio_answers_initialize_list_and_call() -> None:
     assert [r["id"] for r in replies] == [1, 2]
     assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
     body = replies[1]["result"]["content"][0]["text"]
-    assert "101.0" in body and "102.0" not in body
+    assert "\t101\t" in body and "\t102\t" not in body
 
 
 def test_initialize_instructions_list_only_exposed_tools() -> None:
@@ -442,7 +442,7 @@ def test_stdio_answers_2026_07_28_requests_without_initialize() -> None:
     assert {r["resultType"] for r in (discover["result"], listed["result"], called["result"])} == {"complete"}
     assert listed["result"]["cacheScope"] == "private" and listed["result"]["ttlMs"] >= 0
     body = called["result"]["content"][0]["text"]
-    assert "101.0" in body and "102.0" not in body
+    assert "\t101\t" in body and "\t102\t" not in body
     assert unknown["error"]["code"] == -32602
     assert unsupported["error"]["code"] == -32022
     assert unsupported["error"]["data"] == {"supported": ["2026-07-28"], "requested": "2099-01-01"}

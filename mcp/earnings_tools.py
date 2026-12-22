@@ -157,7 +157,7 @@ def _num(v: Any, digits: int = 1) -> str:
 
 
 def _cell(s: Any) -> str:
-    return str(s or "").replace("\t", " ").replace("\n", " ")
+    return "" if s is None else str(s).replace("\t", " ").replace("\n", " ")
 
 
 def _tsv(rows: list[list[Any]]) -> str:
@@ -820,11 +820,16 @@ def tool_major_customers(args: dict[str, Any], get_json: GetJson, code5: str) ->
     head = f"{code4(code5)} {d.get('name') or ''} 主要な顧客（有報） 百万円・売上比%{'' if d.get('consolidated') else ' 個別'}"
     out = [head.replace("  ", " "), "列: " + " / ".join(f"{p['label']}={p['doc_id']}" for p in periods),
            "顧客名は書類のまま（名寄せしない）"]
+    notes: dict[str, list[str]] = {}
     for p in periods:
         if p["status"] != "parsed":
-            out.append(f"{p['label']}: {CUSTOMER_STATUS[p['status']]}" + (f"（{p['reason']}）" if p.get("reason") else ""))
+            note = CUSTOMER_STATUS[p["status"]] + (f"（{p['reason']}）" if p.get("reason") else "")
         elif p.get("unit_guessed"):
-            out.append(f"{p['label']}: 表に単位が無く、売上との比で単位を当てた")
+            note = "表に単位が無く、売上との比で単位を当てた"
+        else:
+            continue
+        notes.setdefault(note, []).append(p["label"])
+    out += [f"{'・'.join(labels)}: {note}" for note, labels in notes.items()]
     if d.get("customers"):
         table = [["顧客", "セグメント", *(x for p in periods for x in (p["label"], "%"))]]
         for c in d["customers"]:
