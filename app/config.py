@@ -124,6 +124,8 @@ EARNINGS_EXCLUDE_PRODUCT_CATEGORIES = ("013", "022")
 
 MONTHLY_NEW_DAYS = 3
 
+SPAN_52W_DAYS = 364
+
 STAGE_PARAMS = {
     "rs_min_stage2": 70,
     "ma200_up_days": 21,

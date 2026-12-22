@@ -88,17 +88,27 @@ def test_stock_without_previous_value_is_left_out_that_day(db) -> None:
 
 
 def test_breadth_counts_and_sums(db) -> None:
-    upsert(db, Indicator, [
-        {"code": "11110", "date": D1, "close": 110, "high_52w": 110, "low_52w": 90},
-        {"code": "22220", "date": D1, "close": 45, "high_52w": 60, "low_52w": 45},
-        {"code": "22221", "date": D1, "close": 30, "high_52w": 30, "low_52w": 10},
-    ])
+    upsert(db, DailyPrice, [{"code": c, "date": d, "close": px, "adj_close": px, "adj_high": hi, "adj_low": lo,
+                             "volume": 1000, "turnover": px * 1000}
+                            for c, d, px, hi, lo in [
+                                ("11110", D0, 100, 105, 95), ("11110", D1, 110, 111, 100), ("11110", D2, 99, 105, 98),
+                                ("22220", D0, 50, 52, 48), ("22220", D1, 45, 52, 44), ("22220", D2, 45, 46, 44),
+                                ("22221", D0, 10, 10, 10), ("22221", D1, 30, 30, 30), ("22221", D2, 30, 40, 30)]])
+    upsert(db, Indicator, [{"code": "11110", "date": D1, "close": 110}])
     rebuild(db)
     b = db.get(MarketBreadthDaily, (D1, "プライム"))
     assert (b.up, b.down, b.flat, b.new_high, b.new_low) == (1, 1, 0, 1, 1)
     assert (b.volume, b.turnover) == (2000, 110_000 + 45_000)
     b = db.get(MarketBreadthDaily, (D2, "プライム"))
-    assert (b.up, b.down, b.flat, b.new_high, b.new_low) == (0, 1, 1, None, None)
+    assert (b.up, b.down, b.flat, b.new_high, b.new_low) == (0, 1, 1, 0, 0)
+
+
+def test_new_extremes_are_null_before_the_first_indicator_day(db) -> None:
+    db.query(Indicator).delete()
+    upsert(db, Indicator, [{"code": "11110", "date": D2, "close": 99}])
+    rebuild(db)
+    b = db.get(MarketBreadthDaily, (D1, "プライム"))
+    assert (b.new_high, b.new_low) == (None, None)
 
 
 def test_rebuild_twice_gives_the_same_rows(db) -> None:

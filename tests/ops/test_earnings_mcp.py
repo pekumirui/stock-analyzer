@@ -86,7 +86,8 @@ OVERVIEW = {"code": "26740", "name": "ハードオフ", "market": "プライム"
             "metrics": {"per": 8.4, "pbr": 1.5, "dividend_yield": 0.03, "roe": 0.12, "equity_ratio": 0.6}}
 DAYS = [f"2025-{m_:02d}-{d:02d}" for m_ in range(1, 13) for d in (5, 12, 19, 26)] * 6
 CHART = {"t": sorted(set(DAYS)) + [f"2026-10-{d:02d}" for d in range(1, 17)],
-         "c": [100.0 + i for i in range(48 + 16)], "v": [1000] * 64}
+         "c": [100.0 + i for i in range(48 + 16)], "h": [110.0 + i for i in range(48 + 16)],
+         "l": [90.0 + i for i in range(48 + 16)], "v": [1000] * 64}
 PERF = [{"disclosed_date": "2026-08-06", "return_1d": 5.0, "alpha_1d": 4.0}]
 
 
@@ -343,6 +344,7 @@ def test_stock_overview(app_env):
     assert "予想PER 8.4 / PBR 1.50 / 予想配当利回り 3.00% / ROE 12.0% / 自己資本比率 60.0%" in text
     assert "次の決算予定 2026-11-10 2Q" in text
     assert "株価（調整後。2026-10-16 時点）" in text
+    assert "52週高値 173.0（現値は -5.8%） / 52週安値 128.0（+27.3%）" in text
     assert "2026-08-06\t+5.0\t+4.0" in text
 
 

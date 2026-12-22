@@ -133,6 +133,7 @@
 | `STOCK_PRODUCT_CATEGORIES` | `("011", "021")` |
 | `EARNINGS_EXCLUDE_PRODUCT_CATEGORIES` | `("013", "022")` |
 | `MONTHLY_NEW_DAYS` | `3` |
+| `SPAN_52W_DAYS` | `364` |
 | `STAGE_PARAMS` | `{ "rs_min_stage2": 70, "ma200_up_days": 21, "stage3_lookback": 120, "stage3_slope_decay":…` |
 | `EARNINGS_PARAMS` | `{ "market_close": "15:30", "market_close_old": "15:00", "market_close_since": "2024-11-05…` |
 

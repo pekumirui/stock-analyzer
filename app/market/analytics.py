@@ -9,7 +9,7 @@ import numpy as np
 from sqlalchemy import func, select, text, tuple_
 from sqlalchemy.orm import Session, defer
 
-from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES
+from ..config import STAGE_PARAMS as P, EARNINGS_PARAMS as EP, RS_PRODUCT_CATEGORIES, SPAN_52W_DAYS
 from ..models import DailyPrice, Topix, Indicator, Statement, EarningsEvent, Stock, XbrlFiling
 from ..db import WRITE_CHUNK_SIZE, upsert
 from .forecast_range import CURRENT_KEYS, NEXT_KEYS, bounds_of, half_keys, parse_raw
@@ -202,8 +202,10 @@ def _indicator_rows(df: pd.DataFrame) -> pd.DataFrame:
     df["ma150"] = g["adj_close"].transform(lambda s: s.rolling(150).mean())
     df["ma200"] = g["adj_close"].transform(lambda s: s.rolling(200).mean())
     df["ma200_slope_1m"] = g["ma200"].transform(lambda s: s / s.shift(21) - 1)
-    df["high_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).max())
-    df["low_52w"] = g["adj_close"].transform(lambda s: s.rolling(252, min_periods=60).min())
+    span_52w = df[["code", "adj_high", "adj_low"]].set_index(pd.DatetimeIndex(df["date"])) \
+        .groupby("code").rolling(f"{SPAN_52W_DAYS + 1}D")
+    df["high_52w"] = span_52w["adj_high"].max().to_numpy()
+    df["low_52w"] = span_52w["adj_low"].min().to_numpy()
     df["avg_volume_50"] = g["volume"].transform(lambda s: s.rolling(50).mean())
     df["rs_raw"] = g["adj_close"].transform(lambda s: _rs_raw(s.to_numpy()))
 
