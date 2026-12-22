@@ -3345,8 +3345,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "決算速報の 1 日分。開示 1 件 1 行と未発表の銘柄。"
             "列は業種・時刻・Q・通期営利予想修正・PTS 終値比・終値・時価総額・予想PER・"
-            "売上〜純利の累計/YoY・3か月/QoQ（百万円）・営利進捗率・翌日騰落。"
-            "700 行を超える日は offset / limit で読む。"
+            "売上・粗利・営利・経利・純利の累計/YoY・3か月/QoQ（百万円）・粗利を除く進捗率と前年同期の進捗率・翌日騰落。"
+            f"1 回に返すのは既定で {earnings_tools.DEFAULT_DAY_LIMIT} 行まで。続きは offset / limit で読む。"
         ),
         {
             "type": "object",

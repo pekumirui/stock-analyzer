@@ -26,18 +26,20 @@ ACTUAL = {
     "restated": False, "forecast_revision": {"direction": "up", "pct": 12.5},
     "disclosure_no": "20260806511357", "code": "26740", "name": "ハードオフ", "disclosed_time": "14:00:00",
     "period": "1Q", "fiscal_year_end": "2027-03-31", "fy_label": "FY27.3",
-    "qoq": _G(1.6, 9.4, 10.8, 97.6), "yoy": _G(30.0, 34.4, 26.6, 167.6),
-    "single": {"net_sales": 11251e6, "operating_profit": 1058e6, "ordinary_profit": 1061e6, "profit": 1456e6},
-    "cumulative": {"net_sales": 11251e6, "operating_profit": 1058e6, "ordinary_profit": 1061e6, "profit": 1456e6},
+    "qoq": {**_G(1.6, 9.4, 10.8, 97.6), "gross_profit": {"pct": 2.7, "state": "up"}},
+    "yoy": {**_G(30.0, 34.4, 26.6, 167.6), "gross_profit": {"pct": 28.1, "state": "up"}},
+    "single": {"net_sales": 11251e6, "gross_profit": 7702e6, "operating_profit": 1058e6, "ordinary_profit": 1061e6, "profit": 1456e6},
+    "cumulative": {"net_sales": 11251e6, "gross_profit": 7801e6, "operating_profit": 1058e6, "ordinary_profit": 1061e6, "profit": 1456e6},
     "forecast_fy": {"net_sales": 45700e6, "operating_profit": 4050e6, "eps": 237.19},
-    "progress": {"cur": {"operating_profit": 26.1}, "prev": {"operating_profit": 23.2}},
+    "progress": {"cur": {"net_sales": 24.6, "operating_profit": 26.1, "ordinary_profit": 25.3, "profit": 52.0},
+                 "prev": {"net_sales": 22.9, "operating_profit": 23.2, "ordinary_profit": 23.5, "profit": 24.4}},
     "sector33": "小売業", "pts": {"price": 2000, "chg_pct": 8.2, "base_close": 1848, "as_of": "23:45"},
 }
 ACTUAL2 = {**ACTUAL, "code": "72030", "name": "トヨタ", "disclosure_no": "X2", "sector33": "輸送用機器",
            "period": "FY", "forecast_revision": None, "restated": True, "disclosed_time": "13:25:00",
            "pts": {"price": 1, "chg_pct": -3.0, "base_close": 1, "as_of": "23:45"}}
 ACTUAL3 = {**ACTUAL, "code": "99840", "name": "SBG", "disclosure_no": "X3", "sector33": "情報･通信業",
-           "pts": None, "disclosed_time": "15:30:00"}
+           "pts": None, "disclosed_time": "15:30:00", "progress": {"cur": ACTUAL["progress"]["cur"], "prev": None}}
 SCHED = {"code": "67580", "name": "ソニー", "sector33": "電気機器", "periods": [{"fq": "2Q", "fye": "0331", "label": "FY27.3"}],
          "latest": {"fiscal_year_end": "2027-03-31", "period": "1Q", "yoy": _G(1, 2), "qoq": _G(3, -4)},
          "pts": None}
@@ -179,6 +181,11 @@ def test_tools_are_listed():
     assert "earnings_doc_read" not in names
 
 
+def test_earnings_day_description_states_the_default_limit():
+    desc = next(t["description"] for t in m.tools_list() if t["name"] == "earnings_day")
+    assert f"既定で {et.DEFAULT_DAY_LIMIT} 行まで" in desc
+
+
 def test_earnings_day_rows(app_env):
     text = _call("earnings_day", {"date": "2026-08-06", "today": "2026-08-06"})
     assert "開示=3件 未発表=1社 PTSあり=2" in text
@@ -191,7 +198,11 @@ def test_earnings_day_rows(app_env):
     assert r["終値"] == "1848" and r["時価総額億"] == "260"
     assert r["予想PER"] == "7.8"
     assert r["売上累計"] == "11,251" and r["営利YoY%"] == "+34.4" and r["純利QoQ%"] == "+97.6"
-    assert r["営利進捗%"] == "26.1" and r["前年同期進捗%"] == "23.2"
+    assert [r[k] for k in ("粗利累計", "粗利YoY%", "粗利3か月", "粗利QoQ%")] == ["7,801", "+28.1", "7,702", "+2.7"]
+    assert {k: v for k, v in r.items() if "進捗%" in k} == {
+        "売上進捗%": "24.6", "売上前年同期進捗%": "22.9", "営利進捗%": "26.1", "前年同期進捗%": "23.2",
+        "経利進捗%": "25.3", "経利前年同期進捗%": "23.5", "純利進捗%": "52.0", "純利前年同期進捗%": "24.4"}
+    assert rows[2]["純利進捗%"] == "52.0" and rows[2]["純利前年同期進捗%"] == ""
     assert r["翌日騰落%"] == "+9.1" and r["翌日対TOPIX%"] == "+8.0"
     assert r["disclosure_no"] == "20260806511357"
     assert rows[1]["Q"] == "4Q" and rows[1]["訂正"] == "訂正"
