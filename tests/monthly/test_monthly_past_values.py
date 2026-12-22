@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import itertools
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import MonthlyElement, MonthlyPastValue, Stock
+from app.models import MonthlyElement, MonthlyPastValue, Statement, Stock
 from app.monthly import list_cache
 from app.monthly.store import merge_monthly_element_into, rename_monthly_element
 
@@ -29,6 +30,8 @@ def code() -> str:
     db = SessionLocal()
     try:
         db.add(Stock(code=code, name="訂正の多い小売", market="プライム", sector33="小売業"))
+        db.add(Statement(disclosure_no=f"mpv-{code}", code=code, disclosed_date=date(2026, 5, 10),
+                         fiscal_year_end=date(2026, 3, 31)))
         db.commit()
     finally:
         db.close()
@@ -85,7 +88,7 @@ def test_the_list_shows_the_value_of_that_time(client, code) -> None:
 
     def listed(as_of: str | None) -> float:
         rows = client.get("/api/v1/tables", params={"as_of": as_of} if as_of else None).json()
-        return next(r for r in rows if r["code"] == code)["all_store_yoy"]["value"]
+        return next(r for r in rows if r["code"] == code)["all_store_yoy"]
 
     assert (listed("2026-09-08"), listed("2026-09-10T09:00"), listed(None)) == (102.9, 97.7, 97.7)
 
@@ -104,6 +107,15 @@ def test_our_own_misreading_leaves_no_past_value(client, code) -> None:
     _ingest(client, code, "2026-08-31", AUGUST, [8], sales=[126.6])
     assert _put(client, code, 102.0, change={"reason": "misread"}).status_code == 200
     assert _august(client, code, "2026-09-06") == _august(client, code) == 102.0
+
+
+def test_reingesting_to_fix_our_misreading_leaves_no_past_value(client, code) -> None:
+    _ingest(client, code, "2026-08-31", AUGUST, [8], sales=[126.6])
+    res = client.post(f"/api/v1/tables/{code}/ingest", json={
+        "months": [8], "as_of": "2026-08-31", "publication": AUGUST, "change": {"reason": "misread"},
+        "rows": [{"element": SALES, "unit": "yoy_index", "values": [102.0]}]})
+    assert res.status_code == 200, res.text
+    assert _august(client, code, "2026-09-06") == 102.0
 
 
 def test_the_document_edit_follows_the_same_rule(client, code) -> None:

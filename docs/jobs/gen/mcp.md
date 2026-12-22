@@ -639,7 +639,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_monthly_put_values`
 
-月次セルを一括 upsert（訂正用）。PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
+月次セルを一括 upsert（訂正用）。PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。入っている値を変えるときは change を付ける。会社が訂正した・確報に差し替えたなら reason は revised で、on にその公表日（time は分かれば）。前の値は残り、as_of で当時の値が読める。こちらの読み間違いを直すなら misread で、前の値は残らない。無いと 400 CHANGE_REQUIRED。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -647,6 +647,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 | `year` | はい | integer | 4-digit calendar year |
 | `element` | はい | string | existing row label |
 | `values` | はい | array[object] | list of {month, value}; value null deletes the cell |
+| `change` |  | object | 入っている値を変えるときは change を付ける。会社が訂正した・確報に差し替えたなら reason は revised で、on にその公表日（time は分かれば）。前の値は残り、as_of で当時の値が読める。こちらの読み間違いを直すなら misread で、前の値は残らない。 |
 | `publication` |  | object | TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。 |
 
 ## monthly_delete_element
@@ -676,7 +677,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_monthly_put_doc`
 
-monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
+monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。入っている値を変えるときは change を付ける。会社が訂正した・確報に差し替えたなら reason は revised で、on にその公表日（time は分かれば）。前の値は残り、as_of で当時の値が読める。こちらの読み間違いを直すなら misread で、前の値は残らない。無いと 400 CHANGE_REQUIRED。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -686,6 +687,7 @@ monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}
 | `elements` | はい | array[object] | all rows of the table after the edit; rows left out are deleted |
 | `allow_structure_change` |  | boolean | allow rename / create / delete / unit change |
 | `dry_run` |  | boolean | return changes without writing |
+| `change` |  | object | 入っている値を変えるときは change を付ける。会社が訂正した・確報に差し替えたなら reason は revised で、on にその公表日（time は分かれば）。前の値は残り、as_of で当時の値が読める。こちらの読み間違いを直すなら misread で、前の値は残らない。 |
 | `publication` |  | object | TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。 |
 
 ## monthly_set_industry
@@ -703,7 +705,7 @@ monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}
 
 `mcp/log_mcp.py` `tool_monthly_ingest`
 
-PDF月次を暦年に割り当てて登録。POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
+PDF月次を暦年に割り当てて登録。POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。入っている値を変えるときは change を付ける。会社が訂正した・確報に差し替えたなら reason は revised で、on にその公表日（time は分かれば）。前の値は残り、as_of で当時の値が読める。こちらの読み間違いを直すなら misread で、前の値は残らない。省くと publication の日付の確報・訂正とみなす。TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -713,6 +715,7 @@ PDF月次を暦年に割り当てて登録。POST /api/v1/tables/{code}/ingest�
 | `as_of` | はい | string | YYYY-MM-DD used only to map columns onto calendar years. Not stored as the publication date. |
 | `dry_run` |  | boolean | true: return fy_end_month, layout, mapping, and cells that would be written. Do not write the DB. |
 | `only_months` |  | array[string] | Calendar YYYY-MM. After mapping, write only those columns. |
+| `change` |  | object | 入っている値を変えるときは change を付ける。会社が訂正した・確報に差し替えたなら reason は revised で、on にその公表日（time は分かれば）。前の値は残り、as_of で当時の値が読める。こちらの読み間違いを直すなら misread で、前の値は残らない。 |
 | `publication` |  | object | TDnet の月次を入れるときは publication を付ける。date は開示日 YYYY-MM-DD（as_of は暦年の割当だけで、公表日にしない）。time は分かれば開示時刻 HH:MM か HH:MM:SS。source は tdnet_pdf。doc_id は開示番号、filename は PDF のファイル名。題名からその月だと分かれば confidence は exact。publication を省くと公表日は unknown。 |
 
 ## monthly_publications

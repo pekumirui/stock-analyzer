@@ -26,6 +26,13 @@ erDiagram
   monthly_issuers {
     String code PK, FK
   }
+  monthly_past_values {
+    String code PK, FK
+    Integer year PK, FK
+    String element PK, FK
+    Integer month PK, FK
+    DateTime until PK
+  }
   monthly_publications {
     String code PK, FK
     Integer year PK, FK
@@ -49,6 +56,7 @@ erDiagram
   monthly_issuers ||..o{ monthly_tables : code
   monthly_tables ||..o{ monthly_elements : "code, year"
   monthly_tables ||..o{ monthly_publications : "code, year"
+  monthly_values ||..o{ monthly_past_values : "code, year, element, month"
   stocks ||..o{ monthly_issuers : code
 ```
 
@@ -104,6 +112,22 @@ erDiagram
 | `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
 | `industry` | VARCHAR(50) |  |  |  | `その他`（DB） | 月次業種。stocks.sector33 とは別 |
 | `last_ingested_at` | DATETIME（`JstDateTime`） | 可 |  |  |  | ingest でセルが変わったときだけ更新。NULL は新着ではない |
+
+### monthly_past_values
+
+会社の訂正や確報で差し替わる前の月次の値。as_of で当時の値を返すために持つ
+
+読み書きするバッチ・API: テストでは観測されていない
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(5) |  | PK / → `monthly_values.(code, year, element, month)`（制約なし） |  |  |  |
+| `year` | INTEGER |  | PK / → `monthly_values.(code, year, element, month)`（制約なし） |  |  |  |
+| `element` | VARCHAR(50) |  | PK / → `monthly_values.(code, year, element, month)`（制約なし） |  |  |  |
+| `month` | INTEGER |  | PK / → `monthly_values.(code, year, element, month)`（制約なし） |  |  |  |
+| `until` | DATETIME（`JstDateTime`） |  | PK |  |  | 次の値が読めるようになった日時。この時刻より前だけ、この値が見えていた |
+| `value` | FLOAT |  |  |  |  |  |
+| `replaced_by` | TEXT | 可 |  |  |  | 次の値の出どころ（ファイル名、開示番号、URL） |
 
 ### monthly_publications
 

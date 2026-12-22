@@ -615,7 +615,7 @@ def test_tables_api() -> None:
     _assert_calendar_values(by_name["売上高"], {"4": 105.2, "6": 110}, "omit empty")
     if "世界観ビジネス" in by_name:
         _fail(f"empty element must be omitted: {by_name!r}")
-    r = c.put(f"{base}/values", json={"element": "売上高", "month": 4, "value": 99.9})
+    r = c.put(f"{base}/values", json={"element": "売上高", "month": 4, "value": 99.9, "change": {"reason": "misread"}})
     _expect(r, 200, "overwrite")
     r = c.get(base)
     by_name = {e["element"]: e["values"] for e in r.json()["elements"]}

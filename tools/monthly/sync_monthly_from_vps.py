@@ -11,8 +11,9 @@ MONTHLY_TABLES = (
     "monthly_elements",
     "monthly_values",
 )
-OPTIONAL_TABLES = ("monthly_element_sources", "monthly_publications")
+OPTIONAL_TABLES = ("monthly_element_sources", "monthly_past_values", "monthly_publications")
 DELETE_ORDER = (
+    "monthly_past_values",
     "monthly_publications",
     "monthly_element_sources",
     "monthly_values",
