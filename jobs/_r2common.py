@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 import unicodedata
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -256,6 +256,37 @@ def load_stock_product_map(
         return out
     except Exception as e:
         print(f"warn stocks db unreadable: {e}", flush=True)
+        return {}
+
+
+def load_fy_end_months(codes: Iterable[str], today: date) -> dict[str, int]:
+    try:
+        from sqlalchemy import select
+
+        from app.db import sqlite_readonly_engine
+        from app.models import Statement
+        from app.monthly.ingest import resolve_fy_end_month
+
+        db_path = sqlite_path_from_url(resolve_database_url())
+        if db_path is None or not db_path.is_file():
+            print(f"warn fiscal year end db missing {db_path}", flush=True)
+            return {}
+        engine = sqlite_readonly_engine(db_path)
+        try:
+            with engine.connect() as conn:
+                rows = conn.execute(
+                    select(Statement.code, Statement.disclosed_date, Statement.fiscal_year_end)
+                    .where(Statement.code.in_([f"{c}0" for c in codes]), Statement.fiscal_year_end.is_not(None),
+                           Statement.disclosed_date <= today)
+                ).all()
+        finally:
+            engine.dispose()
+        by_code: dict[str, list[tuple[date | None, date | None]]] = {}
+        for code, disclosed, fy_end in rows:
+            by_code.setdefault(str(code)[:4], []).append((disclosed, fy_end))
+        return {code: resolve_fy_end_month(items, today) for code, items in by_code.items()}
+    except Exception as e:
+        print(f"warn fiscal year end unreadable: {e}", flush=True)
         return {}
 
 

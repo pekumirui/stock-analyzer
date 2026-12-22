@@ -9,8 +9,8 @@ _PREFIXES: tuple[tuple[str, str], ...] = (
 _BRANDS = ("ほっかほっか亭", "店舗流通ネット")
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
     text = html or ""
     if not any(brand in text for brand in _BRANDS):
         raise ValueError("7561 page does not match declaration")
-    return parse_branded(html, "7561", _PREFIXES, (), as_of=as_of)
+    return parse_branded(html, "7561", _PREFIXES, (), as_of=as_of, fy_end_month=fy_end_month)

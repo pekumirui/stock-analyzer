@@ -18,7 +18,7 @@ def _is_branded_or_flash(html: str) -> bool:
     return len(parse_tables(text)) < 2
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
     if not _is_branded_or_flash(html or ""):
         raise ValueError("8179 page does not match declaration")
     return parse_branded(
@@ -27,6 +27,7 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
         _PREFIXES,
         (),
         as_of=as_of,
+        fy_end_month=fy_end_month,
         force_unit="yoy_index",
         series_fn=tile_segment_series,
     )

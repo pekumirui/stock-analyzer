@@ -17,6 +17,7 @@ _MONTH_RE = re.compile(
 _YY_MM_CELL_RE = re.compile(r"^(?P<y>\d{2})\s*[./-]\s*(?P<m>0[1-9]|1[0-2])$")
 _FY_CAPTION_RE = re.compile(r"(\d{4})\s*年\s*(1[0-2]|0?[1-9])\s*月期")
 _MIN_AS_OF_YEAR = 2015
+_ORDER_ONLY_FY_END_MONTH = 3
 _FY_YEAR_RE = re.compile(r"(\d{4})\s*年(?:\s*[（(][^）)]*[）)])?\s*度")
 _FY_RANGE_RE = re.compile(
     r"(\d{4})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[～〜~\-－]\s*"
@@ -335,7 +336,13 @@ def month_end_iso(year: int, month: int) -> str:
     return date(year, month, calendar.monthrange(year, month)[1]).isoformat()
 
 
-def fy_end_from_text(text: str) -> tuple[int, int] | None:
+def fiscal_year_end(year: int, fy_end_month: int | None) -> tuple[int, int]:
+    if fy_end_month is None:
+        raise ValueError(f"no fiscal_year_end for {year}")
+    return (year, 12) if fy_end_month == 12 else (year + 1, fy_end_month)
+
+
+def fy_end_from_text(text: str, fy_end_month: int | None) -> tuple[int, int] | None:
     s = unicodedata.normalize("NFKC", text or "")
     found = [
         (int(y), int(m))
@@ -356,16 +363,8 @@ def fy_end_from_text(text: str) -> tuple[int, int] | None:
             return y2, m2
     years = [int(y) for y in _FY_YEAR_RE.findall(s) if int(y) >= _MIN_AS_OF_YEAR]
     if years:
-        y = max(years)
-        return y + 1, 3
+        return fiscal_year_end(max(years), fy_end_month)
     return None
-
-
-def _named_year_fy_end(year: int, months: list[int] | None) -> tuple[int, int]:
-    if months and (any(m >= 3 for m in months) or (1 in months or 2 in months)):
-        if any(m >= 3 for m in months):
-            return year + 1, 2
-    return year, 12
 
 
 def _strip_calendar_season_years(text: str) -> str:
@@ -375,22 +374,22 @@ def _strip_calendar_season_years(text: str) -> str:
 
 def section_fy_end_from_text(
     text: str,
-    months: list[int] | None = None,
+    fy_end_month: int | None,
 ) -> tuple[int, int] | None:
-    found = fy_end_from_text(text)
+    found = fy_end_from_text(text, fy_end_month)
     if found:
         return found
     s = unicodedata.normalize("NFKC", text or "")
     m = _YEAR_TIT_RE.search(s)
     if m and int(m.group(1)) >= _MIN_AS_OF_YEAR:
-        return _named_year_fy_end(int(m.group(1)), months)
+        return fiscal_year_end(int(m.group(1)), fy_end_month)
     years = [
         int(y)
         for y in _YEAR_ONLY_HEAD_RE.findall(_strip_calendar_season_years(s))
         if int(y) >= _MIN_AS_OF_YEAR
     ]
     if years:
-        return _named_year_fy_end(years[-1], months)
+        return fiscal_year_end(years[-1], fy_end_month)
     return None
 
 
@@ -449,11 +448,13 @@ def pick_fy_end(
     html: str,
     months: list[int] | None = None,
     section_fy: tuple[int, int] | None = None,
+    *,
+    fy_end_month: int | None,
 ) -> tuple[int, int] | None:
     if section_fy is not None:
         return section_fy
     blob = " ".join(c for row in grid for c in row)
-    found = fy_end_from_text(blob)
+    found = fy_end_from_text(blob, fy_end_month)
     if found:
         return found
     years = [
@@ -462,8 +463,8 @@ def pick_fy_end(
         if int(y) >= _MIN_AS_OF_YEAR
     ]
     if years:
-        return _named_year_fy_end(max(years), months)
-    found = fy_end_from_text(page_context(html)) or fy_end_from_text(html)
+        return fiscal_year_end(max(years), fy_end_month)
+    found = fy_end_from_text(page_context(html), fy_end_month) or fy_end_from_text(html, fy_end_month)
     if found:
         return found
     y = page_year(html)
@@ -471,7 +472,7 @@ def pick_fy_end(
         return None
     if months:
         return y, months[-1]
-    return y + 1, 3
+    return fiscal_year_end(y, fy_end_month)
 
 
 def last_filled_month(rows: list[dict], months: list[int] | None = None) -> int | None:
@@ -521,6 +522,8 @@ def as_of_from_table(
     rows: list[dict],
     months: list[int] | None = None,
     section_fy: tuple[int, int] | None = None,
+    *,
+    fy_end_month: int | None,
 ) -> str | None:
     last_m = last_filled_month(rows, months)
     if last_m is None:
@@ -531,7 +534,7 @@ def as_of_from_table(
             year, month = parse_month_year(cell)
             if month == last_m and year is not None and year >= _MIN_AS_OF_YEAR:
                 cell_year = year if cell_year is None else max(cell_year, year)
-    year = year_for_month(last_m, pick_fy_end(grid, html, months, section_fy), cell_year)
+    year = year_for_month(last_m, pick_fy_end(grid, html, months, section_fy, fy_end_month=fy_end_month), cell_year)
     if year is None:
         head = heading_year_month(html)
         if head is not None:
@@ -548,11 +551,13 @@ def resolve_as_of(
     hint: str | None,
     months: list[int] | None = None,
     section_fy: tuple[int, int] | None = None,
+    *,
+    fy_end_month: int | None,
 ) -> str:
     explicit = parse_as_of_text(html)
     if explicit:
         return explicit
-    derived = as_of_from_table(grid or [], html, rows, months, section_fy)
+    derived = as_of_from_table(grid or [], html, rows, months, section_fy, fy_end_month=fy_end_month)
     if derived:
         return derived
     if hint:
@@ -742,7 +747,7 @@ def _cells_fy(cells: list[str]) -> tuple[int, int] | None:
     found = _fy_captions(blob)
     if found:
         return max(found)
-    return fy_end_from_text(blob)
+    return fy_end_from_text(blob, _ORDER_ONLY_FY_END_MONTH)
 
 
 def _header_label(header_rows: list[list[str]], col: int) -> str:
@@ -1352,10 +1357,10 @@ def _sticky_section_fy(section_texts: list[str]) -> list[tuple[int, int] | None]
 
 
 def _grid_local_fy(
-    grid: list[list[str]], months: list[int] | None
+    grid: list[list[str]], fy_end_month: int | None
 ) -> tuple[int, int] | None:
     blob = " ".join(c for row in grid for c in row)
-    found = fy_end_from_text(blob)
+    found = fy_end_from_text(blob, fy_end_month)
     if found:
         return found
     years = [
@@ -1364,22 +1369,22 @@ def _grid_local_fy(
         if int(y) >= _MIN_AS_OF_YEAR
     ]
     if years:
-        return _named_year_fy_end(max(years), months)
+        return fiscal_year_end(max(years), fy_end_month)
     return None
 
 
 def _fy_end_for_score(
     grid: list[list[str]],
-    months: list[int] | None,
     section_fy: tuple[int, int] | None,
     derived: str | None,
+    fy_end_month: int | None,
 ) -> tuple[int, int] | None:
     if section_fy is not None:
         return section_fy
     if derived:
         d = date.fromisoformat(derived)
         return (d.year, d.month)
-    return _grid_local_fy(grid, months)
+    return _grid_local_fy(grid, fy_end_month)
 
 
 def _parsed_score(
@@ -1389,11 +1394,12 @@ def _parsed_score(
     *,
     table_index: int = 0,
     section_fy: tuple[int, int] | None = None,
+    fy_end_month: int | None,
 ) -> tuple[int, int, int, int, int, int]:
     months = parsed.get("months")
     last_m = last_filled_month(parsed["rows"], months)
-    derived = as_of_from_table(grid, html, parsed["rows"], months, section_fy)
-    fy = _fy_end_for_score(grid, months, section_fy, derived)
+    derived = as_of_from_table(grid, html, parsed["rows"], months, section_fy, fy_end_month=fy_end_month)
+    fy = _fy_end_for_score(grid, section_fy, derived, fy_end_month)
     fy_y, fy_m = fy if fy is not None else (0, 0)
     filled_n = max(
         (

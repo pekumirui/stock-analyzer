@@ -7,7 +7,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 from jobs.monthly.html_monthly import decode_html_bytes
-from jobs.monthly.html_issuers import parse_issuer
 from jobs.monthly.ir_monthly_html_r2 import load_html_registry
 
 from app.monthly.ingest import (
@@ -15,6 +14,7 @@ from app.monthly.ingest import (
     canonicalize_element_label,
     coerce_monthly_storage,
 )
+from monthly_html_fixtures import parse_issuer
 
 FIXTURE_DIR = ROOT / "tests" / "monthly" / "testdata" / "html_issue248"
 PROD_PATH = FIXTURE_DIR / "prod_monthly.json"

@@ -41,8 +41,8 @@ def _merge_total_stores(rows: list[dict], candidates: list[Candidate], primary: 
             have.add(el)
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
-    _sections, candidates = read_page(html)
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
+    _sections, candidates = read_page(html, fy_end_month)
     sales = [
         c
         for c in candidates
@@ -50,8 +50,8 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
     ]
     if not sales:
         raise ValueError("8278 page does not match declaration")
-    chosen = pick_scored(html, sales)
+    chosen = pick_scored(html, sales, fy_end_month)
     parsed = chosen[2]
     rows = [dict(r, values=dict(r.get("values") or {})) for r in parsed["rows"]]
     _merge_total_stores(rows, candidates, chosen[0], list(parsed.get("months") or []))
-    return emit(html, "8278", chosen, rows, as_of=as_of)
+    return emit(html, "8278", chosen, rows, as_of=as_of, fy_end_month=fy_end_month)

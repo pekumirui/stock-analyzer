@@ -6,7 +6,7 @@ import re
 import sys
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from urllib.error import HTTPError
@@ -23,6 +23,7 @@ from jobs._r2common import (
     http_get_result,
     is_mount_disconnect_error,
     jst_today,
+    load_fy_end_months,
     load_stock_product_map,
 )
 from jobs.monthly.ir_monthly_r2 import (
@@ -42,6 +43,7 @@ from jobs.monthly.ir_monthly_r2 import (
 from jobs.monthly.tdnet_monthly_r2 import display_code, download_skip_reason
 from jobs.monthly.html_issuers import PARSERS
 from jobs.monthly.html_monthly import (
+    _ORDER_ONLY_FY_END_MONTH,
     assert_html_document_complete,
     decode_html_bytes,
     dumps_ingest,
@@ -65,6 +67,7 @@ class HtmlIssuer:
     eir_title_re: str
     follow_re: str = ""
     parse: bool = True
+    fy_end_month: int | None = None
 
 
 def ingest_path(html_path: Path) -> Path:
@@ -94,7 +97,7 @@ def pick_eir_monthly(payload: dict, title_re: str) -> tuple[str, str | None]:
         pool,
         key=lambda it: (
             str(it.get("date") or ""),
-            fy_end_from_text(str(it.get("title") or "")) or (0, 0),
+            fy_end_from_text(str(it.get("title") or ""), _ORDER_ONLY_FY_END_MONTH) or (0, 0),
         ),
     )
     html = str(latest.get("text") or "").strip()
@@ -373,7 +376,7 @@ def ingest_payload(html: str, iss: HtmlIssuer, as_of: str | None = None) -> dict
     parser = PARSERS.get(iss.code)
     if parser is None:
         raise ValueError(f"{iss.code} page does not match declaration")
-    return parser(html, as_of=as_of)
+    return parser(html, as_of=as_of, fy_end_month=iss.fy_end_month)
 
 
 def write_ingest(html_path: Path, html: str, iss: HtmlIssuer, as_of: str | None = None) -> None:
@@ -568,6 +571,8 @@ def run(
     if rc is not None:
         return rc
     day = today or jst_today()
+    fy_end_months = load_fy_end_months([i.code for i in issuers], day)
+    issuers = [replace(i, fy_end_month=fy_end_months.get(i.code)) for i in issuers]
     dest.mkdir(parents=True, exist_ok=True)
     print(
         f"ir_monthly_html_r2 start dest={dest} issuers={len(issuers)} "

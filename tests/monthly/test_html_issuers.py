@@ -18,25 +18,26 @@ from jobs.monthly.html_monthly import (
     parse_number,
     parse_tables,
 )
-from jobs.monthly.html_issuers import PARSERS, parse_issuer
-from jobs.monthly.html_issuers.i3148 import parse as parse_3148
-from jobs.monthly.html_issuers.i7522 import parse as parse_7522
-from jobs.monthly.html_issuers.i7561 import parse as parse_7561
-from jobs.monthly.html_issuers.i8179 import parse as parse_8179
-from jobs.monthly.html_issuers.i8278 import parse as parse_8278
-from jobs.monthly.html_issuers.i9946 import parse as parse_9946
-from jobs.monthly.html_issuers.i9994 import parse as parse_9994
 from monthly_html_fixtures import (
     CAWACHI_HTML,
     COLOWIDE_HTML,
     MOS_HTML,
     ROYAL_DUAL_BRAND_HTML,
     SEKISUI_MONTH_HTML,
+    issuer_parser,
+    parse_issuer,
 )
 from monthly_html_fixtures import module_force_units as _module_force_units
 
-parse_9948 = PARSERS["9948"]
-parse_9993 = PARSERS["9993"]
+parse_3148 = issuer_parser("3148")
+parse_7522 = issuer_parser("7522")
+parse_7561 = issuer_parser("7561")
+parse_8179 = issuer_parser("8179")
+parse_8278 = issuer_parser("8278")
+parse_9946 = issuer_parser("9946")
+parse_9948 = issuer_parser("9948")
+parse_9993 = issuer_parser("9993")
+parse_9994 = issuer_parser("9994")
 
 
 HALOWS_HTML = """

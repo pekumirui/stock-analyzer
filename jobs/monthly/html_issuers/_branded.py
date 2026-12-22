@@ -52,7 +52,7 @@ class _Series:
     as_of: str | None
 
 
-SeriesFn = Callable[[list[Candidate], list[Section], str], list[_Series]]
+SeriesFn = Callable[[list[Candidate], list[Section], str, int | None], list[_Series]]
 
 
 def _is_store_event_parsed(parsed: dict) -> bool:
@@ -318,6 +318,7 @@ def untiled_series(
     candidates: list[Candidate],
     sections: list[Section],
     html: str,
+    fy_end_month: int | None,
 ) -> list[_Series]:
     by_seg: dict[str, list[Candidate]] = {}
     for cand in candidates:
@@ -332,7 +333,7 @@ def untiled_series(
     for members in by_seg.values():
         for idx, grid, parsed, section_fy in members:
             derived = as_of_from_table(
-                grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy
+                grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy, fy_end_month=fy_end_month
             )
             out.append(
                 _Series(
@@ -386,6 +387,7 @@ def _merge_other_section_companions(
     primary_index: int,
     sections: list[Section],
     html: str,
+    fy_end_month: int | None,
     primary_as_of: str | None,
     series_fn: SeriesFn,
 ) -> None:
@@ -398,7 +400,7 @@ def _merge_other_section_companions(
     primary_c = by_idx.get(primary_index)
     if primary_c is not None:
         merged_grids.append(primary_c[1])
-    for series in series_fn(candidates, sections, html):
+    for series in series_fn(candidates, sections, html, fy_end_month):
         if primary_as_of and series.as_of != primary_as_of:
             continue
         for idx in series.indices:
@@ -447,6 +449,7 @@ def parse_branded(
     reset_marks: tuple[str, ...],
     *,
     as_of: str | None = None,
+    fy_end_month: int | None,
     force_unit: str | None = None,
     series_fn: SeriesFn | None = None,
 ) -> dict:
@@ -470,7 +473,7 @@ def parse_branded(
         if parsed and parsed.get("rows"):
             section_fy = sticky_fy[i] if i < len(sticky_fy) else None
             if section_fy is None:
-                section_fy = section_fy_end_from_text(section_text, parsed.get("months"))
+                section_fy = section_fy_end_from_text(section_text, fy_end_month)
             candidates.append((i, grid, parsed, section_fy))
     if not candidates:
         raise ValueError(last_err or "no monthly rows")
@@ -481,7 +484,7 @@ def parse_branded(
     pick_pool = _prefer_branded(pick_pool, section_texts, sections, prefixes, reset_marks)
     table_index, grid_used, parsed, section_fy = max(
         pick_pool,
-        key=lambda it: _parsed_score(html, it[1], it[2], table_index=it[0], section_fy=it[3]),
+        key=lambda it: _parsed_score(html, it[1], it[2], table_index=it[0], section_fy=it[3], fy_end_month=fy_end_month),
     )
     section_text = section_texts[table_index] if table_index < len(section_texts) else ""
     scope = sections[table_index].scope if table_index < len(sections) else None
@@ -500,6 +503,7 @@ def parse_branded(
         as_of,
         parsed.get("months"),
         section_fy,
+        fy_end_month=fy_end_month,
     )
     _merge_other_section_companions(
         parsed,
@@ -507,6 +511,7 @@ def parse_branded(
         primary_index=table_index,
         sections=sections,
         html=html,
+        fy_end_month=fy_end_month,
         primary_as_of=as_of_s,
         series_fn=series_fn or untiled_series,
     )

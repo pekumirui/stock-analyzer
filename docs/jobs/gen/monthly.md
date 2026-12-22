@@ -15,26 +15,29 @@ flowchart LR
   n0["edinet/edinet_xbrl"]:::ext
   n1["market/run_batch"]:::ext
   n2["monthly/ir_monthly_html_ingest"]:::own
-  n3["monthly/ir_monthly_json_ingest"]:::own
-  n4["monthly/ir_monthly_xls_ingest"]:::own
-  n5["monthly/tdnet_monthly_pdf_ingest"]:::own
-  n6["monthly/tdnet_monthly_pdf_sidecar"]:::own
-  n7["xbrl/xbrl_parse"]:::ext
-  n8["xbrl/xbrl_statements"]:::ext
-  n0 -->|"xbrl_filings"| n4
+  n3["monthly/ir_monthly_html_r2"]:::own
+  n4["monthly/ir_monthly_json_ingest"]:::own
+  n5["monthly/ir_monthly_xls_ingest"]:::own
+  n6["monthly/tdnet_monthly_pdf_ingest"]:::own
+  n7["monthly/tdnet_monthly_pdf_sidecar"]:::own
+  n8["xbrl/xbrl_parse"]:::ext
+  n9["xbrl/xbrl_statements"]:::ext
+  n0 -->|"xbrl_filings"| n5
   n1 -->|"statements"| n2
   n1 -->|"statements"| n3
   n1 -->|"statements"| n4
   n1 -->|"statements"| n5
-  n2 -->|"monthly_elements<br>monthly_values"| n6
-  n3 -->|"monthly_elements<br>monthly_values"| n6
-  n4 -->|"monthly_elements<br>monthly_values"| n6
-  n5 -->|"monthly_elements<br>monthly_values"| n6
-  n7 -->|"xbrl_filings"| n4
-  n8 -->|"statements"| n2
-  n8 -->|"statements"| n3
-  n8 -->|"statements"| n4
-  n8 -->|"statements"| n5
+  n1 -->|"statements"| n6
+  n2 -->|"monthly_elements<br>monthly_values"| n7
+  n4 -->|"monthly_elements<br>monthly_values"| n7
+  n5 -->|"monthly_elements<br>monthly_values"| n7
+  n6 -->|"monthly_elements<br>monthly_values"| n7
+  n8 -->|"xbrl_filings"| n5
+  n9 -->|"statements"| n2
+  n9 -->|"statements"| n3
+  n9 -->|"statements"| n4
+  n9 -->|"statements"| n5
+  n9 -->|"statements"| n6
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -65,7 +68,7 @@ flowchart LR
 
 - 起動: 毎日 10:20<br>毎日 16:20
 - 書き込み: （観測なし）
-- 読み取りだけ: `stocks`
+- 読み取りだけ: `statements`, `stocks`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

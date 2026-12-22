@@ -14,7 +14,7 @@ from jobs.monthly.html_issuers._branded import (
 from jobs.monthly.html_monthly import _is_fiscal_seq, as_of_from_table, last_filled_month, year_for_month
 
 
-def _tileable(members: list[Candidate], html: str) -> _Series | None:
+def _tileable(members: list[Candidate], html: str, fy_end_month: int | None) -> _Series | None:
     if len(members) < 2:
         return None
     if any(_grid_self_dated(grid) for _idx, grid, _parsed, _fy in members):
@@ -24,7 +24,7 @@ def _tileable(members: list[Candidate], html: str) -> _Series | None:
     for _idx, grid, parsed, section_fy in members:
         month_sets.append(set(_member_months(parsed)))
         derived = as_of_from_table(
-            grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy
+            grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy, fy_end_month=fy_end_month
         )
         if derived:
             as_ofs.append(derived)
@@ -44,7 +44,7 @@ def _tileable(members: list[Candidate], html: str) -> _Series | None:
         if last_m is None:
             continue
         member_as = as_of_from_table(
-            grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy
+            grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy, fy_end_month=fy_end_month
         )
         if member_as is None:
             continue
@@ -62,6 +62,7 @@ def tile_segment_series(
     candidates: list[Candidate],
     sections: list[Section],
     html: str,
+    fy_end_month: int | None,
 ) -> list[_Series]:
     by_seg: dict[str, list[Candidate]] = {}
     for cand in candidates:
@@ -74,13 +75,13 @@ def tile_segment_series(
         by_seg.setdefault(seg, []).append(cand)
     out: list[_Series] = []
     for members in by_seg.values():
-        tiled = _tileable(members, html)
+        tiled = _tileable(members, html, fy_end_month)
         if tiled:
             out.append(tiled)
             continue
         for idx, grid, parsed, section_fy in members:
             derived = as_of_from_table(
-                grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy
+                grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy, fy_end_month=fy_end_month
             )
             out.append(
                 _Series(

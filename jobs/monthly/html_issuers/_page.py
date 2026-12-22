@@ -6,6 +6,7 @@ from jobs.monthly.html_monthly import (
     _VALID_UNITS,
     _apply_force_unit,
     _drop_ytd_when_monthly_pair,
+    _grid_local_fy,
     _is_count_header,
     _parsed_score,
     _section_pick_rank,
@@ -13,6 +14,7 @@ from jobs.monthly.html_monthly import (
     as_of_from_table,
     as_of_prefer_grid_year,
     drop_trailing_empty_months,
+    grid_has_cell_years,
     page_context,
     parse_grid,
     parse_tables,
@@ -64,9 +66,10 @@ def _table_as_of(
     grid: list[list[str]],
     parsed: dict,
     section_fy: tuple[int, int] | None,
+    fy_end_month: int | None,
 ) -> str | None:
     return as_of_from_table(
-        grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy
+        grid, html, parsed.get("rows") or [], parsed.get("months"), section_fy, fy_end_month=fy_end_month
     )
 
 
@@ -97,13 +100,14 @@ def _merge_count_companions(
     *,
     primary_index: int,
     html: str,
+    fy_end_month: int | None,
 ) -> None:
     by_idx = {c[0]: c for c in candidates}
     primary_c = by_idx.get(primary_index)
     if primary_c is None:
         return
     _i, primary_grid, _p, primary_fy = primary_c
-    primary_as_of = _table_as_of(html, primary_grid, primary, primary_fy)
+    primary_as_of = _table_as_of(html, primary_grid, primary, primary_fy, fy_end_month)
     if not primary_as_of:
         return
     primary_months = list(primary.get("months") or [])
@@ -117,7 +121,7 @@ def _merge_count_companions(
             continue
         if list(other.get("months") or []) != primary_months:
             continue
-        if _table_as_of(html, grid, other, fy) != primary_as_of:
+        if _table_as_of(html, grid, other, fy, fy_end_month) != primary_as_of:
             continue
         for row in other.get("rows") or []:
             el = str(row.get("element") or "")
@@ -139,6 +143,11 @@ def _prefer_section(candidates: list[Candidate], sections: list[str]) -> list[Ca
     ]
     best = max(ranks)
     return [c for c, r in zip(candidates, ranks) if r == best]
+
+
+def _has_own_year(candidate: Candidate, fy_end_month: int | None) -> bool:
+    _i, grid, _parsed, section_fy = candidate
+    return section_fy is not None or grid_has_cell_years(grid) or _grid_local_fy(grid, fy_end_month) is not None
 
 
 def _force_number_unit(
@@ -164,13 +173,14 @@ class Page:
     force_number_unit: str | None = None
     element_aliases: tuple[tuple[str, str], ...] = ()
 
-    def parse(self, html: str, *, as_of: str | None = None) -> dict:
+    def parse(self, html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
         payload = _select(
             html,
             self.code,
             table=self.table,
             force_unit=self.unit,
             as_of=as_of,
+            fy_end_month=fy_end_month,
             element_aliases=self.element_aliases,
         )
         _force_number_unit(payload["rows"], self.force_number_marks, self.force_number_unit)
@@ -185,6 +195,7 @@ def _select(
     code: str,
     *,
     as_of: str | None,
+    fy_end_month: int | None,
     table: int | None,
     force_unit: str | None,
     element_aliases: tuple[tuple[str, str], ...] = (),
@@ -216,7 +227,7 @@ def _select(
             _apply_element_aliases(parsed, element_aliases)
             section_fy = sticky_fy[i] if i < len(sticky_fy) else None
             if section_fy is None:
-                section_fy = section_fy_end_from_text(section_text, parsed.get("months"))
+                section_fy = section_fy_end_from_text(section_text, fy_end_month)
             candidates.append((i, tables[i], parsed, section_fy))
             if table is not None:
                 break
@@ -225,18 +236,20 @@ def _select(
     monthly_cands = [c for c in candidates if not _store_event(c[2])]
     sales_cands = [c for c in monthly_cands if not _count_only(c[2])]
     pick_pool = _prefer_section(sales_cands or monthly_cands or candidates, section_texts)
+    if any(c[3] is not None for c in pick_pool):
+        pick_pool = [c for c in pick_pool if _has_own_year(c, fy_end_month)]
     table_index, grid_used, parsed, section_fy = max(
         pick_pool,
-        key=lambda it: _parsed_score(html, it[1], it[2], table_index=it[0], section_fy=it[3]),
+        key=lambda it: _parsed_score(html, it[1], it[2], table_index=it[0], section_fy=it[3], fy_end_month=fy_end_month),
     )
     _merge_total_stores(parsed, candidates, primary_index=table_index)
     _merge_count_companions(
-        parsed, candidates, primary_index=table_index, html=html
+        parsed, candidates, primary_index=table_index, html=html, fy_end_month=fy_end_month
     )
-    derived = _table_as_of(html, grid_used, parsed, section_fy)
+    derived = _table_as_of(html, grid_used, parsed, section_fy, fy_end_month)
     as_of_s = as_of_prefer_grid_year(
         resolve_as_of(
-            html, grid_used, parsed["rows"], as_of, parsed.get("months"), section_fy
+            html, grid_used, parsed["rows"], as_of, parsed.get("months"), section_fy, fy_end_month=fy_end_month
         ),
         derived,
         grid_used,

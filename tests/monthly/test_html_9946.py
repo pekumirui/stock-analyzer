@@ -5,10 +5,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-from jobs.monthly.html_issuers.i9946 import parse as parse_9946
 from jobs.monthly.html_monthly import decode_html_bytes
 
 from app.monthly.ingest import apply_issuer_aliases, canonicalize_element_label
+from monthly_html_fixtures import issuer_parser
+
+parse_9946 = issuer_parser("9946")
 
 FIXTURE_20261013 = ROOT / "tests" / "monthly" / "testdata" / "html_9946" / "20261013.html"
 

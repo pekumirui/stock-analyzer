@@ -25,7 +25,7 @@ def _load_parsers() -> dict[str, Callable]:
 PARSERS: dict[str, Callable] = _load_parsers()
 
 
-def parse_issuer(html: str, code: str, **_kwargs: object) -> dict:
+def parse_issuer(html: str, code: str, *, fy_end_month: int | None = None, **_kwargs: object) -> dict:
     from jobs.monthly.html_monthly import assert_html_document_complete
     from jobs.monthly.tdnet_monthly_r2 import display_code
 
@@ -34,4 +34,4 @@ def parse_issuer(html: str, code: str, **_kwargs: object) -> dict:
     parser = PARSERS.get(key)
     if parser is None:
         raise ValueError(f"{key} page does not match declaration")
-    return parser(html)
+    return parser(html, fy_end_month=fy_end_month)

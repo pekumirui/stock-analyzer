@@ -133,7 +133,7 @@ def _carry_section_fy(
     return fy, fy
 
 
-def _facts(html: str) -> list[_Fact]:
+def _facts(html: str, fy_end_month: int | None) -> list[_Fact]:
     grids = parse_tables(html)
     sections = table_section_texts(html)
     captions = _table_captions(html, len(grids))
@@ -154,7 +154,7 @@ def _facts(html: str) -> list[_Fact]:
         rows = parsed.get("rows") or [] if parsed else []
         last_m = last_filled_month(rows, list(months)) if rows else None
         fy, prev_fy = _carry_section_fy(
-            section_fy_end_from_text(section, list(months) if months else None),
+            section_fy_end_from_text(section, fy_end_month),
             prev_fy,
         )
         out.append(
@@ -260,8 +260,8 @@ def _claim_hit(fact: _Fact) -> bool:
     return any(_CLAIM_RE.search(cell or "") for cell in fact.header_cells)
 
 
-def parse(html: str, *, as_of: str | None = None) -> dict:
-    facts = _facts(html)
+def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = None) -> dict:
+    facts = _facts(html, fy_end_month)
     n = len(facts)
     if not (_TABLES_LO <= n <= _TABLES_HI):
         raise ValueError(f"9989 page tables={n} want [{_TABLES_LO},{_TABLES_HI}]")
@@ -287,7 +287,7 @@ def parse(html: str, *, as_of: str | None = None) -> dict:
         raise ValueError("no monthly rows")
     months = [m for m in primary_fact.months if isinstance(m, int)]
     grid = [list(r) for r in primary_fact.grid]
-    as_of_s = resolve_as_of(html, grid, rows, as_of, months, primary_fact.fy_end)
+    as_of_s = resolve_as_of(html, grid, rows, as_of, months, primary_fact.fy_end, fy_end_month=fy_end_month)
     for role in _ROLES[1:]:
         extra = _clip(_read(role, picked[role.name], html), months)
         _merge(rows, extra)

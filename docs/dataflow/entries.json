@@ -481,6 +481,7 @@
    "kind": "job",
    "domain": "monthly",
    "rw": {
+    "statements": "R",
     "stocks": "R"
    },
    "calls": []
