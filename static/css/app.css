@@ -842,7 +842,10 @@
   .qb-mod { color:#c2410c; }
   .qb-wd { color:var(--warn); font-weight:600; }
   .qb-act { color:var(--text); font-weight:600; }
-  .a-fin .tbl-wrap { max-height:min(52vh, 560px); }
+  .a-fin .tbl-wrap, #st-fin .tbl-wrap { max-height:min(52vh, 560px); }
+  table.fin.folded tr.old { display:none; }
+  table.fin tr.fin-more td { position:static; padding:4px 8px; background:var(--panel) !important; }
+  table.fin tr.fin-more button { position:sticky; left:8px; padding:6px 0; border:0; background:none; color:var(--accent); }
   #en-news tr.go { cursor:pointer; }
   #en-news tr.go:hover td { background:var(--now); }
   #en-news td { white-space:nowrap; }

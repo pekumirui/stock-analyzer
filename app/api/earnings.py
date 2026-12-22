@@ -491,8 +491,11 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
                     disclosure_no: str | None = None,
                     rev_source: str | None = Query(None, pattern=r"^(jquants|xbrl)$"),
                     as_of: str | None = None,
+                    history: Literal["recent", "all"] = "recent",
                     db: Session = Depends(get_session)):
     """累計テーブル・3か月決算テーブル・修正履歴。
+
+    `history=all` で、累計・進捗率・3 か月を持っている全期間に広げる。
 
     修正履歴のデータ源は既定が `EARNINGS_PARAMS["revision_source"]`。`rev_source` で上書きする。
 
@@ -532,7 +535,7 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
         "period": stmt.type_of_period,
         "fiscal_year_end": stmt.fiscal_year_end.isoformat() if stmt.fiscal_year_end else None,
         "unit": "yen", "metrics": list(METRIC_KEYS),
-        **build_earnings_detail(db, stmt, as_of=cut),
+        **build_earnings_detail(db, stmt, as_of=cut, full=history == "all"),
         "revisions": revision_rows(points, EP["revision_history_years"]),
         "revision_source": src,
     }

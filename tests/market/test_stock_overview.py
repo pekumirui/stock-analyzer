@@ -183,7 +183,7 @@ def test_summary_reuses_earnings_tables() -> None:
     for t in ("cum", "q", "prog", "rev"):
         assert f'data-stfin="{t}"' in sub and f'class="sheet fin" id="st-{t}-tbl"' in sub
     assert "data-fin=" not in sub
-    assert "/api/earnings/detail/${code}`" in js
+    assert "/api/earnings/detail/${code}?history=all`" in js
     for fn in ("renderFin($(\"#st-cum-tbl\")", "renderFin($(\"#st-q-tbl\")", "renderProg(", "renderRev("):
         assert fn in js
 
