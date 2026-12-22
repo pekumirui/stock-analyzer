@@ -44,7 +44,8 @@ def _seed() -> None:
         db.add_all([
             DailyPrice(code="18020", date=D("2026-10-22"), close=1800.0, adj_close=1800.0, adj_factor=1.0),
             DailyPrice(code="18020", date=D("2026-10-28"), close=1850.0, adj_close=1850.0, adj_factor=1.0),
-            DailyPrice(code="22220", date=D("2026-09-01"), close=1000.0, adj_close=500.0, adj_factor=0.5),
+            DailyPrice(code="22220", date=D("2026-09-01"), close=1000.0, adj_close=500.0, adj_factor=1.0),
+            DailyPrice(code="22220", date=D("2026-09-29"), close=505.0, adj_close=505.0, adj_factor=0.5),
             DailyPrice(code="22220", date=D("2026-10-28"), close=510.0, adj_close=510.0, adj_factor=1.0),
             DailyPrice(code="33330", date=D("2026-10-28"), close=800.0, adj_close=800.0, adj_factor=1.0),
         ])
@@ -145,7 +146,8 @@ def test_search_and_holder_page(c) -> None:
     assert oak["market_value"] == 1850.0 * 14_008_800
     assert abs(oak["avg_cost"] - 26_815_314_000 / 14_008_800) < 1e-6
     split = next(x for x in p["holdings"] if x["code"] == "22220")
-    assert split["market_value"] == 510.0 * 1000
+    assert split["shares_held"] == 1000
+    assert split["market_value"] == 510.0 * 2000
     assert split["avg_cost"] is None and split["unrealized"] is None
     assert any(a["kind"] == "buy" and a["code"] == "18020" for a in p["activity"])
     assert [h["date"] for h in oak["history"]] == ["2026-03-02", "2026-10-22"]

@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from datetime import date, datetime
+from datetime import date
 from functools import partial
 from pathlib import Path
 
@@ -16,7 +16,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app import config, corpus, irbank_api
-from app.corpus import JST, timely
+from app.corpus import timely
 from app.db import SessionLocal, run_sqlite_write
 from app.share_paths import share_path
 from app.xbrl import disclosures as tdnet_disclosures
@@ -40,8 +40,6 @@ stock.db の tdnet_disclosures に入れ（origin=irbank）、そのあとその
 最後の 1 行: timely_irbank stopped=<done|limit|daily_limit> companies=… last=<code> listed=… added=… done=… failed=… remaining=<その日の残り>
 """
 
-PAGE = 100
-
 
 class Api:
     def __init__(self, client: httpx.Client, sleep: float) -> None:
@@ -60,32 +58,6 @@ class Api:
             raise timely.Stop(str(exc)) from exc
         self.remaining = r.headers.get(irbank_api.DAILY_REMAINING, self.remaining)
         return r
-
-
-def disclosures(api: Api, code4: str, since: date, until: date) -> list[dict]:
-    out: list[dict] = []
-    params: dict = {"from": since.isoformat(), "to": until.isoformat(), "limit": PAGE}
-    while True:
-        r = api.get(f"{config.IRBANK_API_BASE}/securities/{code4}/disclosures", params)
-        if r.status_code == 404:
-            return out
-        r.raise_for_status()
-        body = r.json()
-        out.extend(body.get("disclosures") or [])
-        if not body.get("next_cursor"):
-            return out
-        params = {**params, "cursor": body["next_cursor"]}
-
-
-def listed(rows: list[dict], code: str) -> list[tdnet_disclosures.Disclosure]:
-    out = []
-    for d in rows:
-        if d.get("source") != "tdnet":
-            continue
-        at = datetime.fromisoformat(str(d["disclosed_at"])).astimezone(JST)
-        if found := tdnet_disclosures.disclosure(str(d.get("doc_id") or ""), code, at, d.get("title"), "irbank"):
-            out.append(found)
-    return out
 
 
 def pdf(api: Api, url: str) -> bytes:
@@ -148,7 +120,7 @@ def _run(args: argparse.Namespace, db: Session, codes: list[str] | None) -> int:
         try:
             for issuer in todo:
                 last = issuer.code
-                rows = listed(disclosures(api, issuer.code4, args.since, until), issuer.code)
+                rows = irbank_api.tdnet_rows(irbank_api.disclosures(api.get, issuer.code4, args.since, until), issuer.code)
                 if args.dry_run:
                     for d in rows:
                         if found := timely.kinds(d.title or ""):

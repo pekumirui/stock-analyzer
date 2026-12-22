@@ -575,18 +575,15 @@ def test_irbank_does_not_download_a_moved_document(tmp_path: Path) -> None:
             rel_path="7203/20240115_7203_old.pdf", url=None, sha256="abc", size=3,
         )
         mark_storage(SOURCE_TDNET, doc, STORAGE_ONEDRIVE)
-        title = "2025年3月期決算説明資料"
-        page = (
-            '<dl class="sdl"><dt>2024/01/15</dt><dd><a class="nxq" '
-            f'title="7203 社 | {title}（2024/01/15 09:00提出）" href="/7203/{doc}">'
-            f"{title}（09:00）</a></dd></dl>"
-        )
+        page = {"disclosures": [{
+            "doc_id": doc[-14:], "source": "tdnet", "title": "2025年3月期決算説明資料", "disclosed_at": "2024-01-15T00:00:00.000Z",
+        }]}
         calls: list[str] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
-            calls.append(str(request.url))
-            if str(request.url).endswith("/ir"):
-                return httpx.Response(200, text=page)
+            calls.append(request.url.path)
+            if request.url.path == "/v1/securities/7203/disclosures":
+                return httpx.Response(200, json=page)
             return httpx.Response(200, content=PDF)
 
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:
@@ -594,7 +591,7 @@ def test_irbank_does_not_download_a_moved_document(tmp_path: Path) -> None:
                 db, tmp_path, codes=["72030"], sleep=0, client=client, log=lambda *_: None,
             )
         assert stats.saved == 0 and stats.skipped == 1
-        assert not any(url.endswith(".pdf") for url in calls)
+        assert calls == ["/v1/securities/7203/disclosures"]
         assert get_saved(SOURCE_TDNET, doc).storage == STORAGE_ONEDRIVE
         assert not (tmp_path / "7203" / "20240115_7203_old.pdf").exists()
     finally:
