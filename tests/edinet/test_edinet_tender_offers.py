@@ -131,6 +131,45 @@ def test_parse_notification_and_report() -> None:
     assert (f["success"], f["purchased_shares"]) == (False, 0)
 
 
+def _report_of(text: str, tendered: str, purchased: str) -> dict:
+    return parse_document("270", read_instance(xbrl_zip([
+        (f"{TOR}:SuccessOrFailureOfTenderOfferTextBlock", para("（１）【公開買付けの成否】", text)),
+        (f"{TOR}:NumberOfShareCertificatesEtcAcquiredByPurchaseEtcTextBlock", table(
+            ["株券等の種類", "株式に換算した応募数", "株式に換算した買付数"],
+            ["株券", f"{tendered}（株）", f"{purchased}（株）"],
+            ["合計", tendered, purchased])),
+    ])), issuer=False)
+
+
+def test_success_follows_the_purchased_shares() -> None:
+    prorated = ("応募株券等の数の合計（6,537,575株）が買付予定数の上限（5,936,100株）を超えましたので、"
+                "その超える部分の全部又は一部の買付け等は行わないものとし、あん分比例の方式により、"
+                "株券等の買付け等に係る受渡しその他の決済を行います。")
+    r = _report_of(prorated, "6,537,575", "5,936,100")
+    assert (r["success"], r["tendered_shares"], r["purchased_shares"]) == (True, 6537575, 5936100)
+    r = _report_of("応募株券等の総数が下限に満たなかったため、決済を行いません。", "312,732", "―")
+    assert (r["success"], r["tendered_shares"], r["purchased_shares"]) == (False, 312732, 0)
+
+
+def test_success_without_tendered_shares_follows_the_text() -> None:
+    joint = ("応募株券等と韓国公開買付けに応募された対象者ＫＤＲの全部の買付け等を行います。"
+             "なお、本公開買付けにおいては、応募株券等はありませんでした。")
+    r = _report_of(joint, "―", "―")
+    assert (r["success"], r["tendered_shares"], r["purchased_shares"]) == (True, None, None)
+    r = _report_of("応募株券等の総数（０株）が下限に満たなかったため、応募株券等の全部の買付け等を行いません。", "０", "―")
+    assert (r["success"], r["tendered_shares"], r["purchased_shares"]) == (False, 0, 0)
+
+
+def test_notification_period_from_the_original_period_block() -> None:
+    v = parse_document("250", read_instance(xbrl_zip([
+        (f"{TON}:OriginalPeriodAtFilingTextBlock", para("①【届出当初の期間】") + table(
+            ["買付け等の期間", "2026年４月27日(月曜日)から2026年５月28日(木曜日)まで(20営業日)"],
+            ["公告日", "2026年４月27日(月曜日)"])),
+        (f"{TON}:PriceOfPurchaseEtcTextBlock", table(["株券", "普通株式１株につき 金100円"])),
+    ])), issuer=False)
+    assert (v["period_start"], v["period_end"]) == (date(2026, 4, 27), date(2026, 5, 28))
+
+
 def test_parse_issuer() -> None:
     v = parse_document("240", read_instance(_issuer_notification()), issuer=True)
     assert (v["price"], v["planned_shares"], v["min_shares"], v["max_shares"]) == (1813.0, 82735700, None, 82735700)
