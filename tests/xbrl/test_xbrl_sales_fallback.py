@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 
 from app.db import SessionLocal, init_db
 from app.models import XbrlContext, XbrlElement
@@ -591,3 +592,64 @@ def test_source_layer_helper() -> None:
         _fail("jppfs is primary")
     if source_layer_of(XbrlElement(namespace_key="jpigp_cor", local_name="RevenueIFRS")) != SOURCE_LAYER_PRIMARY:
         _fail("jpigp is primary")
+
+
+def _consolidated_and_individual(db, tmp: Path, doc_id: str, facts: list[tuple]):
+    contexts = "".join([
+        _context("CurrentYearDuration", start="2025-04-01", end="2026-03-31", members=[]),
+        _context("CurrentYearDuration_NonConsolidatedMember", start="2025-04-01", end="2026-03-31",
+                 members=[("jppfs_cor:ConsolidatedOrNonConsolidatedAxis", "jppfs_cor:NonConsolidatedMember")]),
+    ])
+    html = build_ixbrl(
+        facts=[
+            ("jppfs_cor", name, "CurrentYearDuration" + ("" if consolidated else "_NonConsolidatedMember"),
+             "JPY", "6", value, "-6")
+            for name, consolidated, value in facts
+        ],
+        contexts=contexts,
+    )
+    return parse_and_normalize(
+        db, tmp, code="83060", doc_id=doc_id, title="2026年3月期 決算短信〔日本基準〕（連結）", html=html,
+    )
+
+
+@pytest.mark.parametrize("individual_first", [True, False])
+def test_consolidated_sales_beat_individual_sales_of_a_preferred_element(tmp: Path, individual_first: bool) -> None:
+    init_db()
+    db = SessionLocal()
+    try:
+        facts = [
+            ("OperatingRevenue1", False, "1455637"),
+            ("OperatingIncome", False, "1399773"),
+            ("OrdinaryIncomeBNK", True, "14620000"),
+        ]
+        filing = _consolidated_and_individual(
+            db, tmp, f"kab903-bank-{individual_first}", facts if individual_first else facts[::-1],
+        )
+        sales = _one(db, filing.id, "net_sales", value_kind="actual")
+        assert (sales.value, sales.is_consolidated) == (Decimal("14620000000000"), True)
+        op = _one(db, filing.id, "operating_income", value_kind="actual")
+        assert (op.value, op.is_consolidated) == (Decimal("1399773000000"), False)
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("individual_first", [True, False])
+def test_operating_gross_profit_is_taken_from_the_same_basis_as_sales(tmp: Path, individual_first: bool) -> None:
+    init_db()
+    db = SessionLocal()
+    try:
+        facts = [
+            ("GrossOperatingRevenue", False, "10"),
+            ("OperatingGrossProfit", False, "4"),
+            ("GrossOperatingRevenue", True, "100"),
+            ("OperatingGrossProfit", True, "40"),
+        ]
+        filing = _consolidated_and_individual(
+            db, tmp, f"kab903-gross-{individual_first}", facts if individual_first else facts[2:] + facts[:2],
+        )
+        for code, want in (("net_sales", "100000000"), ("gross_profit", "40000000")):
+            row = _one(db, filing.id, code, value_kind="actual")
+            assert (code, row.value, row.is_consolidated) == (code, Decimal(want), True)
+    finally:
+        db.close()
