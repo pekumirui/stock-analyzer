@@ -122,6 +122,7 @@ def warn_late_obligation_dates(
 class OutsideEdinetWindow(Exception):
     pass
 _HOLDER_RE = re.compile(r"FilerLargeVolumeHolder(\d+)Member$")
+_JOINT_HOLDER_RE = re.compile(r"JointHolder\d+Member$")
 _NONE_TEXT_RE = re.compile(r"(第3【共同保有者に関する事項】)?\s*該当(事項)?(は)?(なし|無し|ありません)[。.]?")
 _NIL = ("", "－", "-")
 
@@ -130,6 +131,7 @@ _NIL = ("", "－", "-")
 class ParsedReport:
     facts: dict[tuple[str, int], str] = field(default_factory=dict)
     holders: list[int] = field(default_factory=list)
+    has_joint_holder: bool = False
 
     def text(self, name: str, holder: int = 0) -> str | None:
         v = self.facts.get((name, holder))
@@ -181,6 +183,9 @@ def parse_csv_zip(content: bytes) -> ParsedReport:
     for r in rows:
         if len(r) < 9:
             continue
+        if _JOINT_HOLDER_RE.search(r[2]):
+            out.has_joint_holder = True
+            continue
         local = r[0].split(":", 1)[-1]
         m = _HOLDER_RE.search(r[2])
         no = int(m[1]) if m else 0
@@ -205,7 +210,7 @@ def report_row(doc: EdinetDocument, rep: ParsedReport, lookup: CodeLookup,
                fixes: dict[str, ObligationDateFix] | None = None) -> dict:
     def total(name: str, conv):
         v = conv(name)
-        if v is None and len(rep.holders) == 1:
+        if v is None and len(rep.holders) == 1 and not rep.has_joint_holder:
             v = conv(name, rep.holders[0])
         return v
 
