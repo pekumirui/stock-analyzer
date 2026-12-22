@@ -16,6 +16,7 @@ from .forecast_range import CURRENT_KEYS, NEXT_KEYS, bounds_of, half_keys, parse
 from .wire import _f
 from .intraday import first_trades
 from .price_limit import at_limit
+from .stock_classes import relisted_days
 from .withdrawals import Withdrawn, withdrawn_items
 from ..xbrl.fs_chart import SHORT_YEAR_GAP_DAYS
 from ..xbrl.gross_profit import attach_gross_profit
@@ -82,6 +83,11 @@ def _rs_raw(close: np.ndarray) -> np.ndarray:
     return (r[63] * 0.4 + r[126] * 0.2 + r[189] * 0.2 + r[252] * 0.2) * 100
 
 
+def _rs_raw_by_listing(ordinals: np.ndarray, close: np.ndarray, relisted: list[date]) -> np.ndarray:
+    starts = np.searchsorted(ordinals, [d.toordinal() for d in relisted])
+    return np.concatenate([_rs_raw(part) for part in np.split(close, starts)])
+
+
 def _rank_by_day(day: np.ndarray, value: np.ndarray) -> np.ndarray:
     out = np.full(len(day), UNRANKED, dtype=np.uint8)
     for d in np.unique(day):
@@ -111,7 +117,8 @@ def _ranked_since(db: Session, chunks: list[list[str]], ranked_rows: int) -> int
     return since
 
 
-def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[RankTable, list[date]]:
+def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int,
+              relisted: dict[str, list[date]]) -> tuple[RankTable, list[date]]:
     since = _ranked_since(db, chunks, ranked_rows)
     if since is None:
         return ({}, np.empty(0, np.int32), np.empty(0, np.uint8)), []
@@ -134,7 +141,8 @@ def _rs_ranks(db: Session, chunks: list[list[str]], ranked_rows: int) -> tuple[R
             ranked = ordinals >= since
             n = int(ranked.sum())
             day[at:at + n] = ordinals[ranked]
-            raw[at:at + n] = _rs_raw(np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close))[ranked]
+            filled = np.where(np.isnan(adj_close), np.array(close, dtype=float), adj_close)
+            raw[at:at + n] = _rs_raw_by_listing(ordinals, filled, relisted.get(code, []))[ranked]
             if n:
                 spans[code] = (at, at + n)
             at += n
@@ -151,7 +159,8 @@ def compute_indicators(
     if not codes:
         return
     chunks = [codes[i:i + codes_per_chunk] for i in range(0, len(codes), codes_per_chunk)]
-    ranks, dates = _rs_ranks(db, chunks, keep_days + P["stage3_lookback"])
+    relisted = relisted_days(db)
+    ranks, dates = _rs_ranks(db, chunks, keep_days + P["stage3_lookback"], relisted)
     if not dates:
         return
     cutoff = dates[-keep_days] if len(dates) > keep_days else dates[0]
@@ -161,7 +170,7 @@ def compute_indicators(
             out = pd.DataFrame(columns=["code", "date", *_IND_VALUE_COLS])
         else:
             df["rs_rank"] = _rank_column(df, ranks)
-            out = _indicator_rows(df)
+            out = _indicator_rows(df, _listing_no(df, relisted))
             out = out[out["date"] >= cutoff].reset_index(drop=True)
         del df
         sync_indicators(db, out, chunk_size=chunk_size, codes=chunk)
@@ -196,8 +205,17 @@ def _rank_column(df: pd.DataFrame, ranks: RankTable) -> np.ndarray:
     return out
 
 
-def _indicator_rows(df: pd.DataFrame) -> pd.DataFrame:
-    g = df.groupby("code", group_keys=False)
+def _listing_no(df: pd.DataFrame, relisted: dict[str, list[date]]) -> pd.Series:
+    starts = df["code"] != df["code"].shift()
+    for code in set(relisted) & set(df["code"].unique()):
+        rows = df[df["code"] == code]
+        for day in relisted[code]:
+            starts[rows.index[rows["date"] >= day][:1]] = True
+    return starts.cumsum()
+
+
+def _indicator_rows(df: pd.DataFrame, listing: pd.Series) -> pd.DataFrame:
+    g = df.groupby(listing, group_keys=False)
     df["ma50"] = g["adj_close"].transform(lambda s: s.rolling(50).mean())
     df["ma150"] = g["adj_close"].transform(lambda s: s.rolling(150).mean())
     df["ma200"] = g["adj_close"].transform(lambda s: s.rolling(200).mean())
@@ -211,14 +229,13 @@ def _indicator_rows(df: pd.DataFrame) -> pd.DataFrame:
 
     in_band = ((df["adj_close"] >= df["ma200"] * (1 - P["stage1_band"])) &
                (df["adj_close"] <= df["ma200"] * (1 + P["stage1_band"]))).astype(float)
-    df["band_ratio"] = in_band.groupby(df["code"]).transform(
+    df["band_ratio"] = in_band.groupby(listing).transform(
         lambda s: s.rolling(P["stage1_band_days"]).mean())
 
     c = df["adj_close"]
-    by = df["code"]
 
     def per_code(s: pd.Series, f) -> pd.Series:
-        return s.groupby(by).transform(f)
+        return s.groupby(listing).transform(f)
 
     up = (g["ma200"].diff() > 0).astype(float)
     ma200_rising = per_code(up, lambda s: s.rolling(P["ma200_up_days"]).min()) == 1

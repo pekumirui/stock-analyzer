@@ -18,24 +18,28 @@ def _case(col: str, mapping: dict[str, str]) -> str:
     return f"CASE {col} " + " ".join(f"WHEN {_q(k)} THEN {_q(v)}" for k, v in mapping.items()) + " END"
 
 
-_CLASSES = f"""(SELECT code, valid_from, valid_to, sector33, {_case("market", MARKET_OF)} AS market,
-  {_case("scale_category", SCALES)} AS scale FROM stock_class_intervals WHERE {POPULATION})"""
+_CLASSES = f"""(SELECT code, valid_from, valid_to, sector33,
+  MAX(CASE WHEN joined THEN valid_from END) OVER (PARTITION BY code ORDER BY valid_from) AS listed_since, {_case("market", MARKET_OF)} AS market,
+  {_case("scale_category", SCALES)} AS scale
+  FROM (SELECT *, valid_from IS NOT LAG(valid_to) OVER (PARTITION BY code ORDER BY valid_from) AS joined
+        FROM stock_class_intervals WHERE {POPULATION}))"""
 _ON_DAY = "s.code = {t}.code AND {t}.date >= s.valid_from AND {t}.date < s.valid_to"
 
 _CELLS = f"""
 CREATE TEMP TABLE market_cells AS
-WITH px AS (
+WITH lagged AS (
   SELECT code, date, adj_close, volume, turnover,
-         LAG(adj_close) OVER w AS prev_close, LAG(market_cap) OVER w AS prev_cap,
+         LAG(date) OVER w AS last_date, LAG(adj_close) OVER w AS last_close, LAG(market_cap) OVER w AS prev_cap,
          adj_high > MAX(adj_high) OVER span AS new_high, adj_low < MIN(adj_low) OVER span AS new_low
   FROM daily_prices
   WHERE code IN (SELECT code FROM stock_class_intervals WHERE {POPULATION})
   WINDOW w AS (PARTITION BY code ORDER BY date),
          span AS (PARTITION BY code ORDER BY julianday(date) RANGE BETWEEN {SPAN_52W_DAYS} PRECEDING AND 1 PRECEDING)
+), px AS (
+  SELECT l.*, s.sector33, s.market, s.scale, CASE WHEN last_date >= s.listed_since THEN last_close END AS prev_close
+  FROM lagged l JOIN {_CLASSES} s ON {_ON_DAY.format(t="l")}
 ), r AS (
-  SELECT px.*, s.sector33, s.market, s.scale,
-         CASE WHEN prev_close > 0 AND prev_cap > 0 THEN adj_close / prev_close - 1 END AS ret
-  FROM px JOIN {_CLASSES} s ON {_ON_DAY.format(t="px")}
+  SELECT *, CASE WHEN prev_close > 0 AND prev_cap > 0 THEN adj_close / prev_close - 1 END AS ret FROM px
 )
 SELECT date, sector33, scale, market,
        SUM(prev_cap * ret) AS wr, SUM(CASE WHEN ret IS NOT NULL THEN prev_cap END) AS w, COUNT(ret) AS n,
