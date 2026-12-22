@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
+from dataclasses import dataclass
 from datetime import date
 from functools import partial
 from pathlib import Path
@@ -13,15 +15,17 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import config, corpus, irbank_api
 from app.corpus import timely
 from app.db import SessionLocal, run_sqlite_write
+from app.market.tanshin_cover import is_cover_target
+from app.models import Stock
 from app.share_paths import share_path
 from app.xbrl import disclosures as tdnet_disclosures
 from jobs._r2common import fail_if_mount_down, jst_today
-from tools.briefing.irbank_ingest import code5, issuers
 
 DESCRIPTION = """TDnet が消した過去の適時開示のうち種類の付くもの（app/disclosure_kinds.py）を IRBANK の API から corpus.db に入れる（KAB-749・KAB-842・KAB-899）。
 
@@ -39,6 +43,41 @@ stock.db の tdnet_disclosures に入れ（origin=irbank）、そのあとその
 
 最後の 1 行: timely_irbank stopped=<done|limit|daily_limit> companies=… last=<code> listed=… added=… done=… failed=… remaining=<その日の残り>
 """
+
+_CODE_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
+
+
+@dataclass(frozen=True)
+class Issuer:
+    code: str
+    code4: str
+
+
+def code5(raw: str) -> str:
+    s = raw.strip().upper()
+    if not _CODE_RE.fullmatch(s):
+        raise ValueError(f"code は 4〜5 桁の英数字です: {raw}")
+    return s + "0" if len(s) == 4 else s
+
+
+def issuers(db: Session, codes: list[str] | None) -> tuple[list[Issuer], list[str]]:
+    stocks = db.execute(select(Stock.code, Stock.product_category, Stock.name).order_by(Stock.code)).all()
+    db.rollback()
+    targets = {s.code: s.code[:4] for s in stocks if is_cover_target(s.product_category, s.name)}
+    notes: list[str] = []
+    if codes is not None:
+        known = {s.code: s for s in stocks}
+        for code in codes:
+            if (stock := known.get(code)) is None:
+                notes.append(f"skip unknown {code}")
+            elif code not in targets:
+                notes.append(f"skip excluded {code} {stock.product_category or '-'} {stock.name or ''}".rstrip())
+        wanted = {targets[code] for code in codes if code in targets}
+        targets = {code: code4 for code, code4 in targets.items() if code4 in wanted}
+    picked: dict[str, str] = {}
+    for code, code4 in sorted(targets.items(), key=lambda t: (t[1], not t[0].endswith("0"), t[0])):
+        picked.setdefault(code4, code)
+    return [Issuer(code, code4) for code4, code in picked.items()], notes
 
 
 class Api:
@@ -97,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(args: argparse.Namespace, db: Session, codes: list[str] | None) -> int:
-    todo, notes = issuers(db, codes, rescan=True)
+    todo, notes = issuers(db, codes)
     for note in notes:
         print(note, flush=True)
     if args.start:
