@@ -9,7 +9,7 @@
 | 取得元 | 取り込むデータ | 主な実装 |
 |---|---|---|
 | J-Quants API V2（Standard） | 上場銘柄マスタ、日足四本値、TOPIX、財務サマリ、決算発表予定、信用規制・日々公表残高、信用取引残高、公表指数、業種別の空売り代金、空売り残高の報告 | `app/market/jquants.py`, `jobs/market/run_batch.py` |
-| TDnet | 決算短信 XBRL・原文 HTML、月次 PDF、決算説明資料 PDF、買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正の適時開示 PDF、種類で選ばずに残す適時開示 PDF | `jobs/xbrl/tdnet_xbrl_r2.py`, `jobs/monthly/tdnet_monthly_r2.py`, `jobs/market/tdnet_briefing_r2.py`, `jobs/corpus/timely.py`, `jobs/corpus/timely_pdf.py` |
+| TDnet | 決算短信 XBRL・原文 HTML、月次 PDF、決算説明資料 PDF、業績や株価に関わる種類の適時開示 PDF（種類は [`docs/jobs/corpus.md`](jobs/corpus.md)）、種類で選ばずに残す適時開示 PDF | `jobs/xbrl/tdnet_xbrl_r2.py`, `jobs/monthly/tdnet_monthly_r2.py`, `jobs/market/tdnet_briefing_r2.py`, `jobs/corpus/timely.py`, `jobs/corpus/timely_pdf.py` |
 | EDINET API v2 | 提出者コード、有報・半期報・四半期報の財務3表とセグメント・大株主、大量保有報告書、公開買付け、自己株券買付状況報告書 | `jobs/edinet/` |
 | 会社の IR ページ・eir-parts | 月次 KPI の HTML・Excel・JSON、決算説明資料 PDF | `jobs/monthly/ir_monthly_*.py`, `jobs/market/homepage_briefing.py` |
 | IR BANK（HTTP） | TDnet の掲載期間を過ぎた過去の決算説明資料 PDF（手動バックフィル） | `tools/briefing/irbank_ingest.py` |

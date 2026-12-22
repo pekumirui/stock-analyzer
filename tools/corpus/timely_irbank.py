@@ -23,7 +23,7 @@ from app.xbrl import disclosures as tdnet_disclosures
 from jobs._r2common import fail_if_mount_down, jst_today
 from tools.briefing.irbank_ingest import code5, issuers
 
-DESCRIPTION = """TDnet が消した過去の適時開示（買収・借入・特別損益・固定資産の譲渡・受注・業績予想や配当予想の修正）を IRBANK の API から corpus.db に入れる（KAB-749・KAB-842）。
+DESCRIPTION = """TDnet が消した過去の適時開示のうち種類の付くもの（app/disclosure_kinds.py）を IRBANK の API から corpus.db に入れる（KAB-749・KAB-842・KAB-899）。
 
 毎日の分は jobs/corpus/timely.py（cron）が tdnet_disclosures から入れる。このツールは cron に入れない。
 銘柄ごとの開示一覧 GET /v1/securities/{4桁}/disclosures の、公表が --since 以降の TDnet の開示をすべて
