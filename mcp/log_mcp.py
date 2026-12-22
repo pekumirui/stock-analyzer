@@ -33,6 +33,7 @@ if str(_MCP_DIR) not in sys.path:
 
 import earnings_tools
 import fs_tools
+import holder_tools
 import limit_reason_tools
 import market_tools
 import model_tools
@@ -2642,6 +2643,10 @@ def tool_stock_overview(args: dict[str, Any]) -> str:
     return earnings_tools.tool_stock_overview(args, get_json, parse_code(args.get("code")))
 
 
+def tool_stock_holders(args: dict[str, Any]) -> str:
+    return holder_tools.tool_stock_holders(_earnings_get(), parse_code(args.get("code")))
+
+
 def tool_market_context(args: dict[str, Any]) -> str:
     return market_tools.tool_market_context(args, open_db)
 
@@ -3430,6 +3435,18 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "required": ["code"],
         },
         tool_stock_overview,
+    ),
+    "stock_holders": (
+        (
+            "1銘柄の大量保有報告（提出者・保有割合・前回との差・義務発生日・提出日・保有目的）、取得期間中の自社株買い（枠・累計・進み具合）、"
+            "自己株の数と割合。5% を下回った提出者も出す。大株主の一覧ではなく、5% を超えて報告した相手だけ。"
+        ),
+        {
+            "type": "object",
+            "properties": {"code": {"type": "string"}},
+            "required": ["code"],
+        },
+        tool_stock_holders,
     ),
     "stock_find": (
         (
@@ -4239,12 +4256,12 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "決算と開示",
         (
-            "銘柄の概観は stock_overview。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
+            "銘柄の概観は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
             "工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。"
             "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"
         ),
-        ("stock_overview", "earnings_detail", "financial_statements", "segments", "facilities", "major_customers", "share_actions",
+        ("stock_overview", "stock_holders", "earnings_detail", "financial_statements", "segments", "facilities", "major_customers", "share_actions",
          "earnings_docs", "corpus_search", "corpus_read", "company_excel"),
     ),
     (
@@ -4348,6 +4365,7 @@ WRITE_TOOLS: dict[str, dict[str, bool]] = {
 
 ANALYST_TOOLS: frozenset[str] = frozenset({
     "stock_overview",
+    "stock_holders",
     "earnings_detail",
     "financial_statements",
     "segments",
