@@ -88,7 +88,7 @@ OVERVIEW = {"code": "26740", "name": "ハードオフ", "market": "プライム"
             "metrics": {"per": 8.4, "pbr": 1.5, "dividend_yield": 0.03, "roe": 0.12, "equity_ratio": 0.6}}
 DAYS = [f"2025-{m_:02d}-{d:02d}" for m_ in range(1, 13) for d in (5, 12, 19, 26)] * 6
 CHART = {"t": sorted(set(DAYS)) + [f"2026-10-{d:02d}" for d in range(1, 17)],
-         "c": [100.0 + i for i in range(48 + 16)], "h": [110.0 + i for i in range(48 + 16)],
+         "o": [95.0 + i for i in range(48 + 16)], "c": [100.0 + i for i in range(48 + 16)], "h": [110.0 + i for i in range(48 + 16)],
          "l": [90.0 + i for i in range(48 + 16)], "v": [1000] * 64}
 PERF = [{"disclosed_date": "2026-08-06", "return_1d": 5.0, "alpha_1d": 4.0}]
 
@@ -394,6 +394,39 @@ def test_stock_overview(app_env):
     assert "株価（調整後。2026-10-16 時点）" in text
     assert "52週高値 173.0（現値は -5.8%） / 52週安値 128.0（+27.3%）" in text
     assert "2026-08-06\t+5.0\t+4.0" in text
+
+
+def test_stock_overview_appends_daily_bars_only_when_days_is_given(app_env):
+    plain = _call("stock_overview", {"code": "2674"})
+    assert "日足" not in plain
+    text = _call("stock_overview", {"code": "2674", "days": 2})
+    assert text == plain + (
+        "\n\n## 日足（調整後。古い順）\n日付\t始値\t高値\t安値\t終値\t出来高\t前日比%\n"
+        "2026-10-15\t157.0\t172.0\t152.0\t162.0\t1000\t+0.6\n"
+        "2026-10-16\t158.0\t173.0\t153.0\t163.0\t1000\t+0.6"
+    )
+
+
+def test_stock_overview_daily_bars_stop_at_the_first_bar(app_env):
+    bars = _call("stock_overview", {"code": "2674", "days": 250}).split("前日比%\n")[1].split("\n")
+    assert len(bars) == len(CHART["t"])
+    assert bars[0].endswith("\t1000\t")
+
+
+@pytest.mark.parametrize("days", [0, -1, "x", True])
+def test_stock_overview_rejects_bad_days(app_env, days):
+    text, err = m.call_tool("stock_overview", {"code": "2674", "days": days})
+    assert err and "days must be an integer 1-250" in text
+
+
+def test_stock_overview_says_when_daily_bars_are_missing():
+    def get_json(path, _params, _timeout):
+        if path.startswith("/api/chart/"):
+            raise ValueError("HTTP 404")
+        return OVERVIEW if path.endswith("/overview") else []
+
+    assert et.tool_stock_overview({"days": 5}, get_json, "26740").endswith("日足を読めませんでした。")
+    assert "日足" not in et.tool_stock_overview({}, get_json, "26740")
 
 
 def test_app_get_stays_on_loopback_paths(monkeypatch):
