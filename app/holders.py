@@ -192,7 +192,8 @@ def _share_growth(db: Session, pairs: list[tuple[str, date]],
         splits.setdefault(code, []).append((day, factor))
     return {
         (code, asof): math.prod(1 / f for day, f in splits.get(code, []) if asof < day <= prices[code][0])
-        for code, asof in pairs if code in prices and first[code] <= asof
+        for code, asof in pairs
+        if code in prices and first[code] <= asof and asof not in {day for day, _ in splits.get(code, [])}
     }
 
 
