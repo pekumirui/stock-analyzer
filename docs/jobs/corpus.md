@@ -57,7 +57,7 @@
   - 修正の開示の原文は、2026-08-09 までは PDF だけ（`tdnet_pdf_documents` の HTML。2021〜2025 年は J-Quants の修正の開示がすべてそろう）。2026-08-10 からは TDnet の ZIP が入り、本文は `summary` だけ（`qualitative` が無いので短信の corpus に入らない）
 - TDnet の連鎖（その日の分）と corpus の連鎖（直近 7 日）で `jobs/corpus/timely.py` が入れる。引数は TDnet から PDF を取る日数。TDnet は約 30 日しか残さない
 - それより前は `tools/corpus/timely_irbank.py --since <日>` を手で流す（手順は [`deploy/README.md`](../../deploy/README.md)）。IRBANK の API（https://docs.irbank.net）の銘柄ごとの開示一覧と PDF を、鍵 `IRBANK_API_KEY` で読む。一覧の TDnet の行はすべて `tdnet_disclosures` に `origin=irbank` で入れてから、その銘柄の表の開示を上の順で入れる
-  - IRBANK の規約（2026-11-30 施行）は、API（IRBANK Connect）を除く自動取得を禁じている。irbank.net の一覧のページと、認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用。IP ごとに 1 日 200 件）は、プログラムから読まない
+  - IRBANK の規約（2026-11-30 施行）は、API（IRBANK Connect）を除く自動取得を禁じている。irbank.net の一覧のページと、認証の無い `api.irbank.net/api/market-files/...` の PDF（画面表示用。IP ごとに 1 日 200 件）は、プログラムから読まない（KAB-900。`tests/nonfunctional/test_repo_guards.py` が落とす）
   - 1 日の上限は一覧と PDF を合わせて Free 200・Standard 1,000・Pro 4,000 回（JST 0 時に戻る）、ほかに 1 分 60 回。使い切ったら `stopped=daily_limit` で止まり、翌日 `--from` で続ける。`--until-code` はその銘柄の手前で止める（2 周目で前半の銘柄だけ流すため）
   - TDnet の開示は公表から 24 時間たつまで API で取れない。直近は cron の `jobs/corpus/timely.py` が TDnet から取る
   - 取ったデータは私的な分析の範囲で使う。第三者への再配信はできない

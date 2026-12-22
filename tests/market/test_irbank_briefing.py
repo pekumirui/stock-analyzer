@@ -14,6 +14,7 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
+from app import irbank_api
 from app.db import SessionLocal, apply_sqlite_pragmas, engine
 from app.market.briefing_files import open_briefing
 from app.market.briefing_store import (
@@ -49,24 +50,34 @@ def _stock(db, code: str, name: str, category: str | None) -> None:
     db.commit()
 
 
-def _page(code4: str, rows: list[tuple[str, str, str, str]]) -> str:
-    parts = ['<dl class="sdl">']
-    for doc, title, ymd, hm in rows:
-        attr = f"{code4} 社 | {title}（{ymd} {hm}提出）".replace("&", "&amp;")
-        parts.append(
-            f'<dt>{ymd}</dt><dd><a class="nxq" title="{attr}" href="/{code4}/{doc}">'
-            f"{title}（{hm}）</a></dd>"
-        )
-    parts.append("</dl>")
-    return "".join(parts)
+def _page(rows: list[tuple[str, str, str, str]]) -> dict:
+    return {
+        "disclosures": [
+            {
+                "doc_id": doc[-14:],
+                "source": "tdnet",
+                "title": title,
+                "disclosed_at": datetime.fromisoformat(f"{ymd.replace('/', '-')}T{hm}+09:00").astimezone(timezone.utc).isoformat(),
+            }
+            for doc, title, ymd, hm in rows
+        ],
+        "next_cursor": None,
+    }
 
 
-def _client(routes: dict[str, str | bytes | int], calls: list[str]) -> httpx.Client:
+EMPTY = _page([])
+DAY_IS_OVER = httpx.Response(429, headers={irbank_api.DAILY_REMAINING: "0"})
+
+
+def _client(routes: dict[str, dict | bytes | int | httpx.Response], calls: list[str]) -> httpx.Client:
     def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(str(request.url))
-        found = routes.get(str(request.url))
-        if isinstance(found, str):
-            return httpx.Response(200, text=found)
+        url = str(request.url.copy_with(query=None))
+        calls.append(url)
+        found = routes.get(url)
+        if isinstance(found, httpx.Response):
+            return found
+        if isinstance(found, dict):
+            return httpx.Response(200, json=found)
         if isinstance(found, bytes):
             return httpx.Response(200, content=found)
         if isinstance(found, int):
@@ -114,76 +125,21 @@ def test_issuer_filter_follows_cover_target_rules() -> None:
     assert not mod.is_briefing_issuer("", "インフラファンド")
 
 
-def test_parse_reads_title_and_uses_the_shared_gate() -> None:
-    page = _page("7203", [
-        ("140120260804507860", MAT, "2026/08/04", "14:00"),
-        ("140120260807513909", CORR, "2026/08/07", "12:00"),
-        ("140120260101000001", "決算&説明資料", "2026/01/01", "15:00"),
+def test_list_rows_keep_the_18_digit_id_and_the_jst_time_and_pass_the_shared_gate() -> None:
+    page = _page([
+        ("20260804507860", MAT, "2026/08/04", "14:00"),
+        ("20260807513909", CORR, "2026/08/07", "12:00"),
+        ("20261016552473", "2027年２月期　決算説明資料", "2026/10/19", "08:00"),
     ])
-    items = mod.parse_ir_list(page, "7203")
-    assert [item.document_id for item in items] == [
-        "140120260804507860", "140120260807513909", "140120260101000001",
+    page["disclosures"].append(
+        {"doc_id": "S100ABCD", "source": "edinet", "title": "決算説明資料", "disclosed_at": "2026-08-04T05:00:00.000Z"})
+    items = mod.listed(page["disclosures"], mod.Issuer("72030", "7203", "トヨタ自動車"))
+    assert [(item.document_id, item.pdf_id, item.pubdate) for item in items] == [
+        ("140120260804507860", "20260804507860", "2026-08-04 14:00:00"),
+        ("140120260807513909", "20260807513909", "2026-08-07 12:00:00"),
+        ("140120261016552473", "20261016552473", "2026-10-19 08:00:00"),
     ]
-    assert items[0].pdf_id == "20260804507860"
-    assert items[0].pubdate == "2026-08-04 14:00:00"
-    assert items[0].title == MAT
-    assert items[2].title == "決算&説明資料"
-    picked = mod.select_materials(items)
-    assert [item.title for item in picked] == [MAT, "決算&説明資料"]
-    assert CORR not in [item.title for item in picked]
-    fallback = (
-        '<dl><dt class="dsp">2026/08/04</dt><dd><a class="nxq" title="plain" '
-        'href="/7203/140120260804507860">2027年3月期決算説明資料（14:00）</a></dd></dl>'
-    )
-    got = mod.parse_ir_list(fallback, "7203")
-    assert len(got) == 1
-    assert got[0].title == "2027年3月期決算説明資料"
-    assert got[0].pubdate == "2026-08-04 14:00:00"
-    assert got[0].pdf_id == "20260804507860"
-
-
-@pytest.mark.parametrize(
-    ("pubdate", "title", "want"),
-    [
-        ("2026-10-19 00:00:00", "質疑応答(要旨)について（8:00）", "2026-10-19 08:00:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（10:30）", "2026-10-19 10:30:00"),
-        ("2026-10-19 00:00:00", "決算説明資料(9:05)", "2026-10-19 09:05:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（8:40)", "2026-10-19 08:40:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（9:00） ", "2026-10-19 09:00:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（0:00）", "2026-10-19 00:00:00"),
-        ("2026-10-19 00:00:00", "決算説明資料", "2026-10-19 00:00:00"),
-        ("2026-10-19 00:00:00", "（8:00）の説明会の資料", "2026-10-19 00:00:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（108:00）", "2026-10-19 00:00:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（24:00）", "2026-10-19 00:00:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（8:60）", "2026-10-19 00:00:00"),
-        ("2026-10-19 00:00:00", "決算説明資料（8:0）", "2026-10-19 00:00:00"),
-        ("2026-10-19 15:00:00", "決算説明資料（8:00）", "2026-10-19 15:00:00"),
-        ("2026-10-19 00:00:01", "決算説明資料（8:00）", "2026-10-19 00:00:01"),
-    ],
-)
-def test_title_clock_replaces_only_a_midnight_pubdate(pubdate: str, title: str, want: str) -> None:
-    assert mod.title_clock_pubdate(pubdate, title) == want
-
-
-def test_parse_takes_the_clock_from_the_title_when_irbank_says_midnight() -> None:
-    title = "2027年2月期第2四半期決算説明会の質疑応答(要旨)について（8:00）"
-    page = _page("6521", [
-        ("140120261016552473", title, "2026/10/19", "00:00"),
-        ("140120261016552474", MAT, "2026/10/19", "00:00"),
-        ("140120261016552475", "決算説明資料（9:00）", "2026/10/19", "15:00"),
-    ])
-    items = mod.parse_ir_list(page, "6521")
-    assert [(item.title, item.pubdate) for item in items] == [
-        (title, "2026-10-19 08:00:00"),
-        (MAT, "2026-10-19 00:00:00"),
-        ("決算説明資料（9:00）", "2026-10-19 15:00:00"),
-    ]
-    fallback = (
-        '<dl><dt class="dsp">2026/10/19</dt><dd><a class="nxq" title="plain" '
-        'href="/6521/140120261016552473">2027年2月期決算説明資料（8:30）</a></dd></dl>'
-    )
-    got = mod.parse_ir_list(fallback, "6521")
-    assert [(item.title, item.pubdate) for item in got] == [("2027年2月期決算説明資料（8:30）", "2026-10-19 08:30:00")]
+    assert [item.title for item in mod.select_materials(items)] == ["2027年２月期　決算説明資料", MAT]
 
 
 def test_skips_indexed_disclosure_and_saves_irbank_once(tmp_path: Path) -> None:
@@ -204,15 +160,15 @@ def test_skips_indexed_disclosure_and_saves_irbank_once(tmp_path: Path) -> None:
         )
         new = "140120241106513334"
         new_title = "2025年3月期第2四半期(中間期)決算報告プレゼンテーション資料"
-        page = _page("7203", [
+        page = _page([
             ("140120260804507860", MAT, "2026/08/04", "14:00"),
             ("140120250508534308", OLDER, "2025/05/08", "16:00"),
             (new, new_title, "2026/07/06", "18:00"),
             ("140120260807513909", CORR, "2026/08/07", "12:00"),
         ])
         routes = {
-            "https://irbank.net/7203/ir": page,
-            "https://api.irbank.net/api/market-files/v1/tdnet/20241106513334.pdf": PDF,
+            "https://api.irbank.net/v1/securities/7203/disclosures": page,
+            "https://api.irbank.net/v1/disclosures/20241106513334/pdf": PDF,
         }
         calls: list[str] = []
         stats = _run(db, tmp_path, routes, calls, codes=["72030"])
@@ -220,8 +176,8 @@ def test_skips_indexed_disclosure_and_saves_irbank_once(tmp_path: Path) -> None:
         assert stats.saved == 1 and stats.skipped == 2 and stats.listed == 3
         assert stats.remaining == 0
         assert calls == [
-            "https://irbank.net/7203/ir",
-            "https://api.irbank.net/api/market-files/v1/tdnet/20241106513334.pdf",
+            "https://api.irbank.net/v1/securities/7203/disclosures",
+            "https://api.irbank.net/v1/disclosures/20241106513334/pdf",
         ]
         row = _row(SOURCE_IRBANK, new)
         assert row is not None
@@ -230,7 +186,7 @@ def test_skips_indexed_disclosure_and_saves_irbank_once(tmp_path: Path) -> None:
         assert row.pubdate == "2026-07-06 18:00:00"
         assert row.rel_path.startswith("7203/")
         assert "20260706" in row.rel_path
-        assert row.url.endswith("/20241106513334.pdf")
+        assert row.url == "https://api.irbank.net/v1/disclosures/20241106513334/pdf"
         assert row.status == "saved"
         saved = tmp_path / row.rel_path
         assert saved.read_bytes() == PDF
@@ -249,27 +205,23 @@ def test_rate_limit_stops_and_next_run_continues(tmp_path: Path) -> None:
     db = _db()
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
-        page = _page("7203", [
+        page = _page([
             ("140120260804507860", MAT, "2026/08/04", "14:00"),
             ("140120250508534308", OLDER, "2026/05/08", "16:00"),
         ])
-        pdf_newer = "https://api.irbank.net/api/market-files/v1/tdnet/20260804507860.pdf"
-        pdf_older = "https://api.irbank.net/api/market-files/v1/tdnet/20250508534308.pdf"
-        state = {"older": 429}
+        pdf_newer = "https://api.irbank.net/v1/disclosures/20260804507860/pdf"
+        pdf_older = "https://api.irbank.net/v1/disclosures/20250508534308/pdf"
+        state = {"older": DAY_IS_OVER}
 
         def handler(request: httpx.Request) -> httpx.Response:
-            url = str(request.url)
+            url = str(request.url.copy_with(query=None))
             calls.append(url)
-            if url.endswith("/7203/ir"):
-                return httpx.Response(200, text=page)
+            if url.endswith("/securities/7203/disclosures"):
+                return httpx.Response(200, json=page)
             if url == pdf_newer:
                 return httpx.Response(200, content=PDF)
             if url == pdf_older:
-                code = state["older"]
-                state["older"] = 200
-                if code != 200:
-                    return httpx.Response(code)
-                return httpx.Response(200, content=PDF + b"2")
+                return state.pop("older", httpx.Response(200, content=PDF + b"2"))
             return httpx.Response(503)
 
         calls: list[str] = []
@@ -279,7 +231,7 @@ def test_rate_limit_stops_and_next_run_continues(tmp_path: Path) -> None:
             assert first.saved == 1 and first.companies == 0
             assert _scanned() == []
             assert calls == [
-                "https://irbank.net/7203/ir",
+                "https://api.irbank.net/v1/securities/7203/disclosures",
                 pdf_newer,
                 pdf_older,
             ]
@@ -294,23 +246,45 @@ def test_rate_limit_stops_and_next_run_continues(tmp_path: Path) -> None:
         db.close()
 
 
-def test_list_503_does_not_fetch_the_next_company(tmp_path: Path) -> None:
+@pytest.mark.parametrize("answer", [DAY_IS_OVER, 503])
+def test_run_out_or_broken_api_stops_at_the_list_and_records_no_company(tmp_path: Path, monkeypatch, answer) -> None:
+    monkeypatch.setattr(irbank_api.time, "sleep", lambda _s: None)
     db = _db()
     try:
         _stock(db, "11110", "先", "011")
         _stock(db, "22220", "後", "011")
         calls: list[str] = []
-        routes = {
-            "https://irbank.net/1111/ir": 503,
-            "https://irbank.net/2222/ir": _page("2222", []),
-        }
+        first = "https://api.irbank.net/v1/securities/1111/disclosures"
+        routes = {first: answer, "https://api.irbank.net/v1/securities/2222/disclosures": EMPTY}
         stats = _run(db, tmp_path, routes, calls, codes=None)
-        assert stats.stopped == "rate_limited"
-        assert calls == ["https://irbank.net/1111/ir"]
+        assert stats.stopped == "rate_limited" and stats.exit_code == 0
+        assert set(calls) == {first}
         assert _scanned() == []
         assert stats.remaining == 2
     finally:
         db.close()
+
+
+def test_a_list_cut_by_the_daily_limit_is_read_again(tmp_path: Path) -> None:
+    db = _db()
+    try:
+        _stock(db, "72030", "トヨタ自動車", "011")
+        newest = _page([("20260804507860", MAT, "2026/08/04", "14:00")])
+        pages = [httpx.Response(200, json={**newest, "next_cursor": "c1"}), DAY_IS_OVER]
+        with httpx.Client(transport=httpx.MockTransport(lambda _req: pages.pop(0))) as client:
+            stats = mod.run(db, tmp_path, codes=["72030"], sleep=0, client=client, log=lambda *_: None)
+        assert stats.stopped == "rate_limited" and stats.remaining == 1
+        assert pages == [] and _scanned() == []
+        assert _row(SOURCE_IRBANK, "140120260804507860") is None
+    finally:
+        db.close()
+
+
+def test_main_asks_nothing_without_a_key(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(mod.config, "IRBANK_API_KEY", "")
+    monkeypatch.setattr(mod, "run", lambda *a, **k: pytest.fail("ran without a key"))
+    assert mod.main(["--code", "7203", "--dry-run", "--dest", str(tmp_path)]) == 2
+    assert "IRBANK_API_KEY" in capsys.readouterr().out
 
 
 def test_missing_list_is_not_fetched_again(tmp_path: Path) -> None:
@@ -318,7 +292,7 @@ def test_missing_list_is_not_fetched_again(tmp_path: Path) -> None:
     try:
         _stock(db, "11110", "ページ無し", "011")
         calls: list[str] = []
-        routes = {"https://irbank.net/1111/ir": 404}
+        routes = {"https://api.irbank.net/v1/securities/1111/disclosures": 404}
         stats = _run(db, tmp_path, routes, calls, codes=["11110"])
         assert stats.companies == 1 and stats.listed == 0 and _scanned() == ["11110"]
         calls.clear()
@@ -334,17 +308,17 @@ def test_limit_resumes_with_the_next_issuer(tmp_path: Path) -> None:
         _stock(db, "22220", "後", "011")
         _stock(db, "11110", "先", "011")
         routes = {
-            "https://irbank.net/1111/ir": "<dl></dl>",
-            "https://irbank.net/2222/ir": "<dl></dl>",
+            "https://api.irbank.net/v1/securities/1111/disclosures": EMPTY,
+            "https://api.irbank.net/v1/securities/2222/disclosures": EMPTY,
         }
         calls: list[str] = []
         first = _run(db, tmp_path, routes, calls, codes=None, limit=1)
         assert first.stopped == "limit" and first.companies == 1 and first.remaining == 1
-        assert calls == ["https://irbank.net/1111/ir"]
+        assert calls == ["https://api.irbank.net/v1/securities/1111/disclosures"]
         calls.clear()
         second = _run(db, tmp_path, routes, calls, codes=None, limit=1)
         assert second.stopped == "done" and second.remaining == 0
-        assert calls == ["https://irbank.net/2222/ir"]
+        assert calls == ["https://api.irbank.net/v1/securities/2222/disclosures"]
     finally:
         db.close()
 
@@ -353,17 +327,17 @@ def test_dry_run_does_not_write(tmp_path: Path) -> None:
     db = _db()
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
-        page = _page("7203", [("140120260804507860", MAT, "2026/08/04", "14:00")])
+        page = _page([("140120260804507860", MAT, "2026/08/04", "14:00")])
         calls: list[str] = []
         lines: list[str] = []
-        routes = {"https://irbank.net/7203/ir": page}
+        routes = {"https://api.irbank.net/v1/securities/7203/disclosures": page}
         with _client(routes, calls) as client:
             stats = mod.run(
                 db, tmp_path, codes=["72030"], sleep=0, dry_run=True, client=client, log=lines.append,
             )
         assert stats.stopped == "done" and stats.listed == 1 and stats.saved == 0
         assert stats.remaining == 1
-        assert calls == ["https://irbank.net/7203/ir"]
+        assert calls == ["https://api.irbank.net/v1/securities/7203/disclosures"]
         assert any(line.startswith("todo 72030 140120260804507860") and MAT in line for line in lines)
         assert not list(tmp_path.rglob("*.pdf"))
         assert _row(SOURCE_IRBANK, "140120260804507860") is None
@@ -382,15 +356,15 @@ def test_etf_and_funds_are_not_requested(tmp_path: Path) -> None:
         _stock(db, "00010", "外国株", "021")
         calls: list[str] = []
         routes = {
-            "https://irbank.net/7203/ir": "<dl></dl>",
-            "https://irbank.net/0001/ir": "<dl></dl>",
-            "https://irbank.net/1306/ir": "<dl></dl>",
+            "https://api.irbank.net/v1/securities/7203/disclosures": EMPTY,
+            "https://api.irbank.net/v1/securities/0001/disclosures": EMPTY,
+            "https://api.irbank.net/v1/securities/1306/disclosures": EMPTY,
         }
         stats = _run(db, tmp_path, routes, calls, codes=None)
         assert stats.companies == 2
         assert sorted(calls) == [
-            "https://irbank.net/0001/ir",
-            "https://irbank.net/7203/ir",
+            "https://api.irbank.net/v1/securities/0001/disclosures",
+            "https://api.irbank.net/v1/securities/7203/disclosures",
         ]
     finally:
         db.close()
@@ -401,13 +375,13 @@ def test_missing_pdf_is_finished_and_bad_pdf_is_retried(tmp_path: Path) -> None:
     try:
         _stock(db, "11110", "無い", "011")
         _stock(db, "22220", "壊れた", "011")
-        missing_page = _page("1111", [("140120260101000011", "2026年3月期決算説明資料", "2026/01/01", "15:00")])
-        bad_page = _page("2222", [("140120260101000022", "2026年3月期決算補足資料", "2026/01/02", "15:00")])
+        missing_page = _page([("140120260101000011", "2026年3月期決算説明資料", "2026/01/01", "15:00")])
+        bad_page = _page([("140120260101000022", "2026年3月期決算補足資料", "2026/01/02", "15:00")])
         routes = {
-            "https://irbank.net/1111/ir": missing_page,
-            "https://irbank.net/2222/ir": bad_page,
-            "https://api.irbank.net/api/market-files/v1/tdnet/20260101000011.pdf": 404,
-            "https://api.irbank.net/api/market-files/v1/tdnet/20260101000022.pdf": b"not-a-pdf",
+            "https://api.irbank.net/v1/securities/1111/disclosures": missing_page,
+            "https://api.irbank.net/v1/securities/2222/disclosures": bad_page,
+            "https://api.irbank.net/v1/disclosures/20260101000011/pdf": 404,
+            "https://api.irbank.net/v1/disclosures/20260101000022/pdf": b"not-a-pdf",
         }
         calls: list[str] = []
         stats = _run(db, tmp_path, routes, calls, codes=None)
@@ -416,8 +390,8 @@ def test_missing_pdf_is_finished_and_bad_pdf_is_retried(tmp_path: Path) -> None:
         assert stats.remaining == 1
         calls.clear()
         again = _run(db, tmp_path, routes, calls, codes=None)
-        assert "1111/ir" not in "".join(calls)
-        assert "2222/ir" in "".join(calls)
+        assert "securities/1111/" not in "".join(calls)
+        assert "securities/2222/" in "".join(calls)
         assert again.failed == 1 and _scanned() == ["11110"]
     finally:
         db.close()
@@ -427,15 +401,15 @@ def test_existing_pdf_is_indexed_without_download(tmp_path: Path) -> None:
     db = _db()
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
-        page = _page("7203", [("140120260804507860", MAT, "2026/08/04", "14:00")])
+        page = _page([("140120260804507860", MAT, "2026/08/04", "14:00")])
         path = dest_path(tmp_path, "2026-08-04 14:00:00", "7203", "トヨタ自動車", MAT)
         path.parent.mkdir(parents=True)
         path.write_bytes(PDF)
         calls: list[str] = []
-        routes = {"https://irbank.net/7203/ir": page}
+        routes = {"https://api.irbank.net/v1/securities/7203/disclosures": page}
         stats = _run(db, tmp_path, routes, calls, codes=["72030"])
         assert stats.reindexed == 1 and stats.saved == 0
-        assert calls == ["https://irbank.net/7203/ir"]
+        assert calls == ["https://api.irbank.net/v1/securities/7203/disclosures"]
         row = _row(SOURCE_IRBANK, "140120260804507860")
         assert row is not None and row.rel_path == path.relative_to(tmp_path).as_posix()
     finally:
@@ -447,12 +421,12 @@ def test_gate_is_is_material_title(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
         monkeypatch.setattr(mod, "is_material_title", lambda _title: False)
-        page = _page("7203", [("140120260804507860", MAT, "2026/08/04", "14:00")])
+        page = _page([("140120260804507860", MAT, "2026/08/04", "14:00")])
         calls: list[str] = []
-        routes = {"https://irbank.net/7203/ir": page}
+        routes = {"https://api.irbank.net/v1/securities/7203/disclosures": page}
         stats = _run(db, tmp_path, routes, calls, codes=["72030"])
         assert stats.listed == 0 and stats.saved == 0
-        assert calls == ["https://irbank.net/7203/ir"]
+        assert calls == ["https://api.irbank.net/v1/securities/7203/disclosures"]
         assert _scanned() == ["72030"]
     finally:
         db.close()
@@ -462,12 +436,12 @@ def test_sleep_is_between_requests(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     db = _db()
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
-        page = _page("7203", [("140120260804507860", MAT, "2026/08/04", "14:00")])
+        page = _page([("140120260804507860", MAT, "2026/08/04", "14:00")])
         slept: list[float] = []
         monkeypatch.setattr(mod.time, "sleep", slept.append)
         routes = {
-            "https://irbank.net/7203/ir": page,
-            "https://api.irbank.net/api/market-files/v1/tdnet/20260804507860.pdf": PDF,
+            "https://api.irbank.net/v1/securities/7203/disclosures": page,
+            "https://api.irbank.net/v1/disclosures/20260804507860/pdf": PDF,
         }
         _run(db, tmp_path, routes, [], codes=["72030"], sleep=1.5)
         assert slept == [1.5]
@@ -497,9 +471,9 @@ def test_download_does_not_hold_a_reader_or_a_second_connection(
     held = {"list": None, "pdf": None}
     real_list, real_pdf = mod.fetch_list, mod.fetch_pdf
 
-    def fetch_list(client, code4):
+    def fetch_list(client, code4, pause):
         held["list"] = db.in_transaction()
-        return real_list(client, code4)
+        return real_list(client, code4, pause)
 
     def fetch_pdf(client, pdf_id):
         held["pdf"] = db.in_transaction()
@@ -520,10 +494,10 @@ def test_download_does_not_hold_a_reader_or_a_second_connection(
     event.listen(engine, "checkin", _in)
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
-        page = _page("7203", [("140120260804507860", MAT, "2026/08/04", "14:00")])
+        page = _page([("140120260804507860", MAT, "2026/08/04", "14:00")])
         routes = {
-            "https://irbank.net/7203/ir": page,
-            "https://api.irbank.net/api/market-files/v1/tdnet/20260804507860.pdf": PDF,
+            "https://api.irbank.net/v1/securities/7203/disclosures": page,
+            "https://api.irbank.net/v1/disclosures/20260804507860/pdf": PDF,
         }
         stats = _run(db, tmp_path, routes, [], codes=["72030"])
         assert stats.saved == 1
@@ -648,21 +622,21 @@ def test_rescan_rereads_scanned_companies_and_skips_indexed_pdfs(tmp_path: Path)
         )
         _scanned_row(db, "72030")
         _scanned_row(db, "11110")
-        page = _page("7203", [
+        page = _page([
             (indexed, MAT, "2026/08/04", "14:00"),
             (fresh, qa, "2026/08/07", "15:00"),
         ])
-        other = _page("1111", [
+        other = _page([
             (other_indexed, MAT, "2026/01/01", "10:00"),
             (other_fresh, other_qa, "2026/02/02", "11:00"),
         ])
-        fresh_pdf = "https://api.irbank.net/api/market-files/v1/tdnet/20260807599001.pdf"
-        other_pdf = "https://api.irbank.net/api/market-files/v1/tdnet/20260202000222.pdf"
-        indexed_pdf = "https://api.irbank.net/api/market-files/v1/tdnet/20260804507860.pdf"
-        other_indexed_pdf = "https://api.irbank.net/api/market-files/v1/tdnet/20260101000111.pdf"
+        fresh_pdf = "https://api.irbank.net/v1/disclosures/20260807599001/pdf"
+        other_pdf = "https://api.irbank.net/v1/disclosures/20260202000222/pdf"
+        indexed_pdf = "https://api.irbank.net/v1/disclosures/20260804507860/pdf"
+        other_indexed_pdf = "https://api.irbank.net/v1/disclosures/20260101000111/pdf"
         routes = {
-            "https://irbank.net/7203/ir": page,
-            "https://irbank.net/1111/ir": other,
+            "https://api.irbank.net/v1/securities/7203/disclosures": page,
+            "https://api.irbank.net/v1/securities/1111/disclosures": other,
             fresh_pdf: PDF,
             other_pdf: PDF,
         }
@@ -684,7 +658,7 @@ def test_rescan_rereads_scanned_companies_and_skips_indexed_pdfs(tmp_path: Path)
 
         calls = []
         again = _run(db, tmp_path, routes, calls, codes=["72030"], rescan=True)
-        assert calls == ["https://irbank.net/7203/ir", fresh_pdf]
+        assert calls == ["https://api.irbank.net/v1/securities/7203/disclosures", fresh_pdf]
         assert indexed_pdf not in calls
         assert again.companies == 1 and again.listed == 2 and again.saved == 1 and again.skipped == 1
         assert again.remaining == 0
@@ -695,7 +669,7 @@ def test_rescan_rereads_scanned_companies_and_skips_indexed_pdfs(tmp_path: Path)
 
         calls = []
         whole = _run(db, tmp_path, routes, calls, codes=None, rescan=True)
-        assert calls == ["https://irbank.net/1111/ir", other_pdf, "https://irbank.net/7203/ir"]
+        assert calls == ["https://api.irbank.net/v1/securities/1111/disclosures", other_pdf, "https://api.irbank.net/v1/securities/7203/disclosures"]
         assert indexed_pdf not in calls and other_indexed_pdf not in calls and fresh_pdf not in calls
         assert whole.companies == 2 and whole.listed == 4 and whole.saved == 1 and whole.skipped == 3
         assert whole.remaining == 0
@@ -716,6 +690,7 @@ def test_main_passes_rescan_for_code_and_all(monkeypatch: pytest.MonkeyPatch, tm
         def close(self) -> None:
             return None
 
+    monkeypatch.setattr(mod.config, "IRBANK_API_KEY", "k")
     monkeypatch.setattr(mod, "init_db", lambda: None)
     monkeypatch.setattr(mod, "SessionLocal", lambda: _DB())
     monkeypatch.setattr(mod, "run", fake_run)
@@ -817,14 +792,14 @@ def test_low_disk_writes_nothing_and_the_next_run_continues(tmp_path: Path) -> N
         _stock(db, "11110", "先", "011")
         _stock(db, "22220", "後", "011")
         title = "2026年3月期決算説明資料"
-        first = _page("1111", [("140120260101000011", title, "2026/01/01", "15:00")])
-        second = _page("2222", [("140120260202000022", title, "2026/02/02", "15:00")])
-        pdf = "https://api.irbank.net/api/market-files/v1/tdnet/20260101000011.pdf"
+        first = _page([("140120260101000011", title, "2026/01/01", "15:00")])
+        second = _page([("140120260202000022", title, "2026/02/02", "15:00")])
+        pdf = "https://api.irbank.net/v1/disclosures/20260101000011/pdf"
         routes = {
-            "https://irbank.net/1111/ir": first,
-            "https://irbank.net/2222/ir": second,
+            "https://api.irbank.net/v1/securities/1111/disclosures": first,
+            "https://api.irbank.net/v1/securities/2222/disclosures": second,
             pdf: PDF,
-            "https://api.irbank.net/api/market-files/v1/tdnet/20260202000022.pdf": PDF,
+            "https://api.irbank.net/v1/disclosures/20260202000022/pdf": PDF,
         }
         seen: list[Path] = []
         calls: list[str] = []
@@ -859,11 +834,11 @@ def test_dry_run_ignores_disk_and_does_not_ship(tmp_path: Path) -> None:
     db = _db()
     try:
         _stock(db, "72030", "トヨタ自動車", "011")
-        page = _page("7203", [
+        page = _page([
             ("140120260301000001", "2026年3月期決算説明資料", "2026/03/01", "15:00"),
             ("140120240101000002", "2024年3月期決算説明資料", "2024/01/01", "15:00"),
         ])
-        routes = {"https://irbank.net/7203/ir": page}
+        routes = {"https://api.irbank.net/v1/securities/7203/disclosures": page}
 
         def boom_disk(_path: Path) -> _Free:
             raise AssertionError("disk")
@@ -893,16 +868,16 @@ def test_old_pdfs_go_to_onedrive_and_the_latest_stays_local(
         keep = "140120250302000003"
         boundary = "140120250301000002"
         older = "140120240101000004"
-        page = _page("7203", [
+        page = _page([
             (latest, "2026年3月期決算説明資料", "2026/03/01", "15:00"),
             (keep, "2025年3月期第1四半期決算説明資料", "2025/03/02", "15:00"),
             (boundary, "2025年3月期決算説明資料", "2025/03/01", "15:00"),
             (older, "2024年3月期決算説明資料", "2024/01/01", "15:00"),
         ])
-        routes = {"https://irbank.net/7203/ir": page}
+        routes = {"https://api.irbank.net/v1/securities/7203/disclosures": page}
         bodies = {doc: PDF + doc.encode() for doc in (latest, keep, boundary, older)}
         for doc, body in bodies.items():
-            routes[f"https://api.irbank.net/api/market-files/v1/tdnet/{doc[-14:]}.pdf"] = body
+            routes[f"https://api.irbank.net/v1/disclosures/{doc[-14:]}/pdf"] = body
         storages: list[tuple[str, str]] = []
         real = mod.record_briefing
 
@@ -957,14 +932,14 @@ def test_existing_index_moves_the_cutoff_and_a_lone_latest_stays(tmp_path: Path)
         old = "140120240101000004"
         lone = "140120190101000111"
         routes = {
-            "https://irbank.net/7203/ir": _page("7203", [
+            "https://api.irbank.net/v1/securities/7203/disclosures": _page([
                 (old, "2024年3月期決算説明資料", "2024/01/01", "15:00"),
             ]),
-            "https://irbank.net/1111/ir": _page("1111", [
+            "https://api.irbank.net/v1/securities/1111/disclosures": _page([
                 (lone, "2019年3月期決算説明資料", "2019/01/01", "15:00"),
             ]),
-            f"https://api.irbank.net/api/market-files/v1/tdnet/{old[-14:]}.pdf": PDF + b"old",
-            f"https://api.irbank.net/api/market-files/v1/tdnet/{lone[-14:]}.pdf": PDF + b"lone",
+            f"https://api.irbank.net/v1/disclosures/{old[-14:]}/pdf": PDF + b"old",
+            f"https://api.irbank.net/v1/disclosures/{lone[-14:]}/pdf": PDF + b"lone",
         }
         ship = _Ship()
         stats = _run(db, tmp_path, routes, [], codes=None, rclone=ship)
@@ -992,10 +967,10 @@ def test_low_disk_before_a_temp_file_does_not_ship(tmp_path: Path) -> None:
         )
         old = "140120240101000004"
         routes = {
-            "https://irbank.net/7203/ir": _page("7203", [
+            "https://api.irbank.net/v1/securities/7203/disclosures": _page([
                 (old, "2024年3月期決算説明資料", "2024/01/01", "15:00"),
             ]),
-            f"https://api.irbank.net/api/market-files/v1/tdnet/{old[-14:]}.pdf": PDF,
+            f"https://api.irbank.net/v1/disclosures/{old[-14:]}/pdf": PDF,
         }
         seen: list[Path] = []
 
@@ -1021,16 +996,16 @@ def test_a_failed_offsite_file_is_retried_and_the_match_is_not(tmp_path: Path) -
         _stock(db, "72030", "トヨタ自動車", "011")
         bad = "140120200101000001"
         good = "140120210101000002"
-        page = _page("7203", [
+        page = _page([
             ("140120260301000003", "2026年3月期決算説明資料", "2026/03/01", "15:00"),
             (good, "2021年3月期決算説明資料", "2021/01/01", "15:00"),
             (bad, "2020年3月期決算説明資料", "2020/01/01", "15:00"),
         ])
         routes = {
-            "https://irbank.net/7203/ir": page,
-            "https://api.irbank.net/api/market-files/v1/tdnet/20260301000003.pdf": PDF + b"new",
-            "https://api.irbank.net/api/market-files/v1/tdnet/20210101000002.pdf": PDF + b"good",
-            "https://api.irbank.net/api/market-files/v1/tdnet/20200101000001.pdf": PDF + b"bad",
+            "https://api.irbank.net/v1/securities/7203/disclosures": page,
+            "https://api.irbank.net/v1/disclosures/20260301000003/pdf": PDF + b"new",
+            "https://api.irbank.net/v1/disclosures/20210101000002/pdf": PDF + b"good",
+            "https://api.irbank.net/v1/disclosures/20200101000001/pdf": PDF + b"bad",
         }
         calls: list[str] = []
         first_ship = _Ship()

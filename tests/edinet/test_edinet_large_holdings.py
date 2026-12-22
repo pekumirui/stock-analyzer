@@ -48,10 +48,13 @@ from tests.edinet.test_edinet_xbrl import FakeClient
 
 FETCHED = datetime(2026, 10, 15, 18, 0)
 FDI = "FilingDateInstant"
+JOINT = 100
 HEAD = ["要素ID", "項目名", "コンテキストID", "相対年度", "連結・個別", "期間・時点", "ユニットID", "単位", "値"]
 
 
 def _ctx(no: int) -> str:
+    if no >= JOINT:
+        return f"{FDI}_jplvh010000-lvh_E99999-000JointHolder{no - JOINT}Member"
     return f"{FDI}_jplvh010000-lvh_E99999-000FilerLargeVolumeHolder{no}Member" if no else FDI
 
 
@@ -162,6 +165,30 @@ def test_sec_code5() -> None:
 def test_keep_after() -> None:
     assert keep_after(date(2026, 10, 22)) == date(2021, 10, 22)
     assert keep_after(date(2024, 2, 29)) == date(2019, 2, 28)
+
+
+def _report_with_joint_holder(*totals: tuple[str, int, str]) -> dict:
+    facts = _cover("変更報告書", n=2)
+    facts += _holder(1, "E99999", "大量保有証券株式会社", "600000", "0.0600", "0.0700")
+    facts += _holder(JOINT + 1, "E88888", "共同保有アセット株式会社", "5000000", "0.5000", "0.5000")
+    rep = parse_csv_zip(_csv_zip(facts + list(totals)))
+    assert rep.holders == [1]
+    return report_row(_doc(1, "S100JNT1"), rep, CodeLookup(set(), {}), FETCHED)
+
+
+def test_report_total_is_not_the_first_joint_holder() -> None:
+    row = _report_with_joint_holder(
+        ("jplvh_cor:TotalNumberOfStocksEtcHeld", 0, "5600000"),
+        ("jplvh_cor:TotalNumberOfOutstandingStocksEtc", 0, "10000000"),
+        ("jplvh_cor:HoldingRatioOfShareCertificatesEtc", 0, "0.5600"),
+        ("jplvh_cor:HoldingRatioOfShareCertificatesEtcPerLastReport", 0, "－"),
+    )
+    assert (row["shares_held"], row["holding_ratio"], row["holding_ratio_prev"]) == (5600000, 0.56, None)
+
+
+def test_report_total_stays_blank_when_only_the_holders_are_written() -> None:
+    row = _report_with_joint_holder()
+    assert (row["shares_held"], row["holding_ratio"], row["holding_ratio_prev"]) == (None, None, None)
 
 
 def test_parse_joint_report() -> None:

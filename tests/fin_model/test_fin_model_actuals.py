@@ -177,6 +177,35 @@ def test_通期決算のあとの会社計画は来期の予想(db):
     assert got["guidance"]["fy"] == "FY27" and got["guidance"]["net_sales"] == pytest.approx(520)
 
 
+def _withdrawal(day: date, items: tuple[str, ...]) -> Statement:
+    return Statement(disclosure_no=f"{day:%Y%m%d}000009", code=CODE, disclosed_date=day, disclosed_time="15:00",
+                     type_of_period="FY", type_of_document="EarnForecastRevision", is_revision=True,
+                     fiscal_year_end=FY27, raw_json="{}", withdrawn_forecasts=items)
+
+
+EARNINGS_ITEMS = ("net_sales", "operating_profit", "ordinary_profit", "profit", "eps")
+
+
+@pytest.mark.parametrize(("withdrawn", "expected"), [
+    (EARNINGS_ITEMS, None),
+    (("profit", "eps"), {"net_sales": 560, "operating_income": 56, "net_income": None, "eps": None}),
+    (("div_annual",), {"net_sales": 560, "operating_income": 56, "net_income": 28, "eps": 56}),
+])
+def test_取り下げた予想は会社計画に出さず_取り下げていない項目は前の予想を残す(db, withdrawn, expected):
+    db.add(_withdrawal(date(2026, 12, 14), withdrawn))
+    db.flush()
+    guidance = build_actuals(db, CODE)["guidance"]
+    assert (guidance and {k: guidance[k] for k in expected or guidance}) == (expected and pytest.approx(expected))
+
+
+def test_取り下げた項目はレンジも出さず_あとで出し直した予想は出す(db):
+    db.add(_withdrawal(date(2026, 12, 11), ("net_sales",)))
+    db.flush()
+    before = build_actuals(db, CODE, as_of=datetime(2026, 12, 11, 23))["guidance"]
+    assert (before["net_sales"], before["operating_income"], before["ranges"]) == (None, pytest.approx(52), {})
+    assert build_actuals(db, CODE)["guidance"]["net_sales"] == pytest.approx(560)
+
+
 def test_as_of_より後の開示は使わない(db):
     before = build_actuals(db, CODE, as_of=datetime(2026, 12, 10, 15, 29))
     after = build_actuals(db, CODE, as_of=datetime(2026, 12, 10, 15, 30))

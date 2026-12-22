@@ -9,6 +9,8 @@ import pytest
 
 
 from app.db import SessionLocal, init_db
+from app.market.analytics import single_from
+from app.market.forecasts import forecast_points, latest_forecast
 from app.market.ingest import (
     _statement_row,
     ingest_statements_for_code,
@@ -23,12 +25,13 @@ from app.market.period_fixes import (
     load_period_fixes,
     load_period_dates,
     load_period_months,
+    load_period_types,
     load_value_fixes,
     next_year,
     period_candidates,
     shift_months,
 )
-from app.models import EarningsEvent, Statement, TdnetPdfDocument
+from app.models import DIVIDEND_ITEM, EarningsEvent, Statement, TdnetPdfDocument
 from app.xbrl.statements import RAW_MARKER, SOURCE_XBRL, merge_into
 from deploy.alert_patterns import ALERT_PATTERNS
 from tools.market.fix_statement_periods import main, plan, scan_candidates, write
@@ -78,7 +81,7 @@ def db():
 
 def test_real_config() -> None:
     fixes = load_period_fixes()
-    assert len(fixes) == 29
+    assert len(fixes) == 96
     assert fixes["20240508585107"] == date(2023, 3, 31)
     assert fixes["20260513530259"] == date(2025, 3, 31)
     for no in ("20260731505749", "20231213502556", "20240215537950", "20250720517365",
@@ -108,7 +111,7 @@ def test_drop_config(tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             load_dropped_disclosures(path)
     assert DROPPED in default_dropped_disclosures()
-    assert len(default_dropped_disclosures()) == 19
+    assert len(default_dropped_disclosures()) == 21
     assert DROPPED not in load_period_fixes()
 
 
@@ -333,7 +336,7 @@ def test_fix_tool(db) -> None:
     db.commit()
     before_other = {c.key: getattr(db.get(Statement, "F1"), c.key) for c in Statement.__table__.columns}
     planned = {p.disclosure_no: p for p in plan(db)}
-    assert len(planned) == 51
+    assert len(planned) == 120
     assert planned["20240508585107"].status == "changed"
     assert "period_end=2023-03-31->2024-03-31" in planned["20240508585107"].line()
     assert planned["20260513530259"].status == "mismatch"
@@ -431,9 +434,10 @@ def test_dates_config(tmp_path: Path) -> None:
         path.write_text(json.dumps({"fixes": [bad]}), encoding="utf-8")
         with pytest.raises(ValueError):
             load_period_fixes(path)
-    assert load_period_dates() == {"20260312580514": {"period_end": date(2026, 1, 31)},
-                                   "20260612569470": {"fiscal_year_end": date(2026, 6, 30)},
-                                   "20261105566577": {"fiscal_year_end": date(2027, 3, 31)}}
+    dates = load_period_dates()
+    assert dates["20260312580514"] == {"period_end": date(2026, 1, 31)}
+    assert dates["20260612569470"] == {"fiscal_year_end": date(2026, 6, 30)}
+    assert dates["20261105566577"] == {"fiscal_year_end": date(2027, 3, 31)}
 
 
 def test_dates_fix_sets_only_listed_columns() -> None:
@@ -449,6 +453,84 @@ def test_dates_fix_waits_for_recorded_period_end(capsys) -> None:
     fixed = {**GLOE_1Q, "CurPerEn": "2026-01-31"}
     assert _statement_row(dict(fixed)) == _statement_row(dict(fixed), {})
     assert "period-fix-mismatch disclosure_no=20260312580514" in capsys.readouterr().out
+
+
+def _quarter(no: str, code: str, kind: str, start: str, end: str, fy_end: str, sales: str) -> dict:
+    return {
+        "DiscNo": no, "Code": code, "DiscDate": f"{no[:4]}-{no[4:6]}-{no[6:8]}", "DiscTime": "15:30:00",
+        "DocType": f"{kind}FinancialStatements_Consolidated_JP", "CurPerType": kind,
+        "CurPerSt": start, "CurPerEn": end, "CurFYSt": start, "CurFYEn": fy_end, "Sales": sales,
+    }
+
+
+def test_changed_fiscal_year_gives_single_quarter_of_last_period() -> None:
+    raws = [
+        _quarter("20250813540717", "43310", "1Q", "2025-04-01", "2025-06-30", "2026-03-31", "11100000000"),
+        _quarter("20251112597878", "43310", "2Q", "2025-04-01", "2025-09-30", "2026-03-31", "21306000000"),
+        _quarter("20260213561967", "43310", "FY", "2025-04-01", "2025-12-31", "2025-12-31", "35709000000"),
+    ]
+    q1, q2, fy = [Statement(**_statement_row(r)) for r in raws]
+    assert q1.fiscal_year_end == q2.fiscal_year_end == date(2025, 12, 31)
+    assert single_from([q1, q2, fy], fy, 45)["net_sales"] == 14403000000
+
+
+CHIYODA_2Q = {
+    "DiscDate": "2021-11-11", "DiscTime": "15:00", "Code": "52900", "DiscNo": "20211102423288",
+    "DocType": "2QFinancialStatements_Consolidated_JP", "CurPerType": "3Q",
+    "CurPerSt": "2020-04-01", "CurPerEn": "2020-12-31", "CurFYSt": "2020-04-01", "CurFYEn": "2021-03-31",
+    "Sales": "16318000000", "FSales": "39000000000",
+}
+FLASH_1Q = {
+    "DiscDate": "2026-04-22", "DiscTime": "15:31:00", "Code": "71770", "DiscNo": "20260422508217",
+    "DocType": "EarnForecastRevision", "CurPerType": "FY",
+    "CurPerSt": "2026-01-01", "CurPerEn": "2026-12-31", "CurFYSt": "2026-01-01", "CurFYEn": "2026-12-31",
+    "FDivAnn": "54.76", "FSales": "16234000000", "FNP": "4205000000",
+}
+PERIOD_FIELDS = ("type_of_period", "period_start", "period_end", "fiscal_year_start", "fiscal_year_end")
+
+
+def test_type_config(tmp_path: Path) -> None:
+    path = tmp_path / "fixes.json"
+    item = {"disclosure_no": "4", "period_end": "2021-06-30", "type_of_period": "3Q",
+            "dates": {"period_end": "2021-09-30"}}
+    path.write_text(json.dumps({"fixes": [item]}), encoding="utf-8")
+    assert load_period_types(path) == {"4": "3Q"}
+    for bad in ({**item, "type_of_period": "5Q"}, {k: v for k, v in item.items() if k != "dates"}):
+        path.write_text(json.dumps({"fixes": [bad]}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            load_period_types(path)
+
+
+def test_type_fix_sets_quarter_and_dates() -> None:
+    row = _statement_row(dict(CHIYODA_2Q))
+    assert [row[c] for c in PERIOD_FIELDS] == [
+        "2Q", date(2021, 4, 1), date(2021, 9, 30), date(2021, 4, 1), date(2022, 3, 31)]
+    assert json.loads(row["raw_json"]) == CHIYODA_2Q
+
+
+def test_type_fix_waits_for_recorded_period_end() -> None:
+    fixed = {**CHIYODA_2Q, "CurPerType": "2Q", "CurPerSt": "2021-04-01", "CurPerEn": "2021-09-30",
+             "CurFYSt": "2021-04-01", "CurFYEn": "2022-03-31"}
+    assert _statement_row(dict(fixed)) == _statement_row(dict(fixed), {})
+
+
+def test_quarter_flash_keeps_dividend_but_is_not_full_year_forecast() -> None:
+    points = forecast_points([Statement(**_statement_row(dict(FLASH_1Q)))])
+    assert latest_forecast(points, "net_sales").value is None
+    assert latest_forecast(points, "profit").value is None
+    assert latest_forecast(points, DIVIDEND_ITEM).value == 54.76
+
+
+def test_fix_tool_type(db) -> None:
+    db.add(Statement(**_statement_row(dict(CHIYODA_2Q), {})))
+    db.commit()
+    planned = {p.disclosure_no: p for p in plan(db)}
+    assert planned["20211102423288"].line().endswith("type_of_period=3Q->2Q")
+    write(db, list(planned.values()))
+    db.expire_all()
+    st = db.get(Statement, "20211102423288")
+    assert (st.type_of_period, st.period_end) == ("2Q", date(2021, 9, 30))
+    assert {p.disclosure_no: p.status for p in plan(db)}["20211102423288"] == "unchanged"
 
 
 def test_fix_tool_dates(db) -> None:
