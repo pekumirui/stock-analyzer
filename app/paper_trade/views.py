@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
+from app.paper_trade import book
 from app.paper_trade.db import (
     ORDER_STATES,
     Account,
@@ -17,7 +18,7 @@ from app.paper_trade.db import (
 )
 from app.paper_trade.db import Fill as FillRow
 from app.paper_trade.market import Market
-from app.paper_trade.orders import Rejected, cash, open_qty, reserved
+from app.paper_trade.orders import Rejected
 
 
 def _iso(value: date | datetime | None) -> str | None:
@@ -34,7 +35,7 @@ def _account(conn, account_id: str):
 def positions(paper: Engine, market: Market, account_id: str) -> list[dict[str, Any]]:
     with paper.connect() as conn:
         rows = conn.execute(select(Position).where(Position.account_id == account_id).order_by(Position.code)).all()
-        selling = open_qty(conn, account_id, "sell")
+        selling = book.open_qty(conn, account_id, "sell")
     names = market.names(r.code for r in rows)
     out = []
     for r in rows:
@@ -55,8 +56,8 @@ def summary(paper: Engine, market: Market, account_id: str, today: date) -> dict
     held = positions(paper, market, account_id)
     with paper.connect() as conn:
         account = _account(conn, account_id)
-        money = cash(conn, account_id)
-        locked = reserved(conn, account_id)
+        money = book.cash(conn, account_id)
+        locked, _, _ = book.reservations(conn, account_id)
         year = conn.execute(select(TaxYear).where(TaxYear.account_id == account_id, TaxYear.year == today.year)).first()
         nav_row = conn.execute(select(DailyNav).where(DailyNav.account_id == account_id)
                                .order_by(DailyNav.date.desc()).limit(1)).first()

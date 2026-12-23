@@ -46,6 +46,13 @@ def next_session(day: date) -> date:
     return day
 
 
+def previous_session(day: date) -> date:
+    day -= timedelta(days=1)
+    while not is_session(day):
+        day -= timedelta(days=1)
+    return day
+
+
 def trading_days(known: Sequence[date], until: date) -> tuple[date, ...]:
     last = known[-1] if known else until - timedelta(days=1)
     ahead = (last + timedelta(days=i) for i in range(1, (until - last).days + 1))

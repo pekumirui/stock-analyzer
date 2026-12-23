@@ -220,6 +220,8 @@ class Collateral:
     lots: int = 0
     unrealized: int = 0
     costs: int = 0
+    long_value: int = 0
+    short_value: int = 0
     notional: int = 0
     required: int = 0
     required_cash: int = 0
@@ -229,6 +231,10 @@ class Collateral:
     @property
     def deposit(self) -> int:
         return self.cash - self.reserved_cash + self.substitute + min(0, self.unrealized) - self.costs
+
+    @property
+    def margin_pnl(self) -> int:
+        return self.unrealized - self.costs
 
     @property
     def power(self) -> int:
@@ -257,12 +263,14 @@ class Collateral:
 
 def collateral(cash: int, holdings: Iterable[tuple[int, PriceLike]], lots: Sequence[Lot], closes: Mapping[str, PriceLike],
                day: date, reserved_cash: int = 0, reserved_margin: int = 0, reserved_margin_cash: int = 0) -> Collateral:
-    marks = [close([lot], exact(closes[lot.code]) * lot.qty, day) for lot in lots]
+    values = [exact(closes[lot.code]) * lot.qty for lot in lots]
+    marks = [close([lot], value, day) for lot, value in zip(lots, values)]
+    long_value, short_value = (round(sum(v for lot, v in zip(lots, values) if lot.direction == side)) for side in (1, -1))
     return Collateral(
         cash=cash, reserved_cash=reserved_cash,
         substitute=math.floor(sum((exact(price) * qty for qty, price in holdings), Fraction(0)) * SUBSTITUTE_RATE),
         lots=len(lots), unrealized=sum(m.difference for m in marks), costs=sum(m.costs for m in marks),
-        notional=sum(lot.entry_value for lot in lots), required=sum(lot.required_margin for lot in lots),
+        long_value=long_value, short_value=short_value, notional=sum(lot.entry_value for lot in lots), required=sum(lot.required_margin for lot in lots),
         required_cash=sum(lot.required_cash for lot in lots),
         reserved_margin=reserved_margin, reserved_margin_cash=reserved_margin_cash,
     )

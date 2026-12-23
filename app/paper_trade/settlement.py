@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection, Engine
 
-from app.paper_trade import corporate, fill, tax
+from app.paper_trade import book, corporate, fill, tax
 from app.paper_trade.db import (
     OPEN_ORDER_STATES,
     Account,
@@ -26,7 +26,7 @@ from app.paper_trade.db import (
 )
 from app.paper_trade.db import Fill as FillRow
 from app.paper_trade.market import Market
-from app.paper_trade.orders import Rejected, aware, cash, lock, naive
+from app.paper_trade.orders import Rejected, aware, lock, naive
 
 ALERT = "WARNING paper_trade"
 OPEN_AT = time(9)
@@ -92,15 +92,10 @@ def _tax(conn: Connection, account_id: str, booked_at: datetime, realized: int =
           f"{year} 年の特定口座の損益通算")
 
 
-def _positions(conn: Connection, account_id: str) -> dict[str, int]:
-    return dict(conn.execute(select(Position.code, Position.qty)
-                             .where(Position.account_id == account_id, Position.trade_type == "cash")).all())
-
-
 def _corporate_actions(conn: Connection, market: Market, account_id: str, day: date, log: Log) -> None:
     ordered = conn.execute(select(Order.code).where(Order.account_id == account_id, Order.session_date == day,
                                                     Order.status.in_(OPEN_ORDER_STATES))).scalars()
-    for code in sorted(set(_positions(conn, account_id)) | set(ordered)):
+    for code in sorted(set(book.positions(conn, account_id)) | set(ordered)):
         price = market.day(code, day)
         if price is None or price.adj_factor == 1.0:
             continue
@@ -204,7 +199,7 @@ def _fills(conn: Connection, market: Market, account, day: date, log: Log) -> in
 
 
 def _dividends(conn: Connection, market: Market, account_id: str, day: date, days: Sequence[date]) -> None:
-    for code, qty in _positions(conn, account_id).items():
+    for code, qty in book.positions(conn, account_id).items():
         for record in market.record_dates(code, day):
             if corporate.last_cum_date(record, days) == day:
                 conn.execute(sqlite_insert(DividendRight).values(
@@ -242,7 +237,7 @@ def annualized_alpha(cum: float, bench: float, days: int) -> float:
 
 def _nav(conn: Connection, market: Market, account, day: date, log: Log) -> int:
     value = 0
-    for code, qty in sorted(_positions(conn, account.account_id).items()):
+    for code, qty in sorted(book.positions(conn, account.account_id).items()):
         price = market.day(code, day)
         close = price.close if price is not None else None
         if close is None:
@@ -252,7 +247,7 @@ def _nav(conn: Connection, market: Market, account, day: date, log: Log) -> int:
                     f"last={last[0] if last else None} 保有銘柄の日足が無い（上場廃止なら force-liquidate）")
             close = last[1] if last else 0.0
         value += round(qty * close)
-    money = cash(conn, account.account_id)
+    money = book.cash(conn, account.account_id)
     nav = money + value
     topix = market.topix_close(day)
     prior = conn.execute(select(func.max(DailyNav.nav), func.max(DailyNav.max_drawdown))
