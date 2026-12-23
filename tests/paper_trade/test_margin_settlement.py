@@ -550,6 +550,41 @@ def test_an_ex_date_drops_earlier_orders_but_resizes_the_forced_one(w) -> None:
     assert _lots(w, "qty, entry_value") == [(600, 300_000)]
 
 
+@pytest.mark.parametrize("adj,ex_rt,shares,lot,after", [(0.5, "1", 200, 200, (200, 100_000)), (2 / 3, "1", 150, 100, (100, 100_000 - 33_333)),
+                                                        (2.0, "2", 50, 50, (50, 100_000))])
+def test_orders_for_the_next_day_placed_before_the_split_was_settled_expire_with_the_reason(w, adj, ex_rt, shares, lot, after) -> None:
+    _ex_day(w, adj, ex_rt)
+    w.prices(B, 500.0)
+    w.account()
+    w.hold("a1", A, 100)
+    w.hold("a1", B, 100)
+    w.lot("a1", A, "margin_long", 100, 100_000, D0)
+    _settle(w, D1)
+    evening = jst(D2, "16:00")
+    stale = [_place(w, "margin_long", "sell", 100, evening), _place(w, "cash", "sell", 100, evening),
+             _place(w, "cash", "buy", 100, evening, 500.0), _place(w, "margin_short", "sell", 100, evening)]
+    other = _place(w, "cash", "sell", 100, evening, code=B)
+    _settle(w, D2)
+    for order_id in stale:
+        status, filled, reason, closed_at = _order(w, order_id, "status, filled_qty, closed_reason, closed_at")
+        assert (status, filled, closed_at) == ("expired", 0, "2026-03-25 16:00:00.000000")
+        assert "2026-03-25" in reason and ("分割" if ex_rt == "1" else "併合") in reason
+    assert _order(w, other) == ("open", 0, None)
+    assert _lots(w, "qty, entry_value") == [after] and w.query("SELECT qty FROM pt_positions WHERE code = ?", A) == [(shares,)]
+    again = [_place(w, "margin_long", "sell", lot, jst(D2, "20:00")), _place(w, "cash", "sell", shares, jst(D2, "20:00"))]
+    _settle(w, D2)
+    assert [_order(w, order_id)[0] for order_id in again] == ["open", "open"]
+
+
+def test_a_split_leaves_the_orders_of_an_account_that_held_nothing(w) -> None:
+    _ex_day(w, 0.5, "1")
+    w.account()
+    _settle(w, D1)
+    oid = _place(w, "cash", "buy", 100, jst(D2, "16:00"), 500.0)
+    _settle(w, D2)
+    assert _order(w, oid) == ("open", 0, None)
+
+
 def test_a_split_on_a_day_waiting_for_bars_changes_neither_the_shares_nor_their_value(w) -> None:
     _ex_day(w, 0.5, "1")
     w.prices(B, 500.0)
