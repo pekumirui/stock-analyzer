@@ -146,7 +146,7 @@ def route_in_process(m: ModuleType) -> None:
     def get_json(path: str, params: dict[str, Any] | None, timeout: int) -> Any:
         status, text = fetch(path, params)
         if status >= 400:
-            raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
+            raise ValueError(f"HTTP {status}\n{text[:500]}")
         return json.loads(text)
 
     def monthly(method: str, url: str, body: dict[str, Any] | None = None) -> str:

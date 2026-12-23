@@ -12,7 +12,7 @@ from typing import Any, Callable, Mapping, NamedTuple
 from urllib.parse import quote, urlencode, urlparse
 
 from app.config import SPAN_52W_DAYS
-from app.disclosure_kinds import OTHER, TIMELY_LABELS
+from app.disclosure_kinds import OTHER
 from app.filing_category import CATEGORIES
 from app.point_in_time import parse_as_of
 
@@ -61,6 +61,14 @@ FS_REST_PL = "差（下の段階の利益 − 上の段階の利益。非支配�
 GetJson = Callable[[str, dict[str, Any] | None, int], Any]
 
 
+def timeout_text(seconds: float) -> str:
+    return f"サーバーが {seconds} 秒以内に返さなかった。書き込みのときは、送り直す前に保存されたかを確かめる"
+
+
+def unreachable_text(reason: object) -> str:
+    return f"サーバーにつながらない（{reason}）。少し待ってからもう一度呼ぶ"
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -98,12 +106,12 @@ def app_request(
         raw = exc.read() if exc.fp is not None else b""
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, TimeoutError) or "timed out" in str(exc.reason).lower():
-            raise ValueError(f"FastAPI timeout after {timeout}s at {base}") from None
-        raise ValueError(f"FastAPI unreachable at {base}: {exc.reason}") from None
+            raise ValueError(timeout_text(timeout)) from None
+        raise ValueError(unreachable_text(exc.reason)) from None
     except TimeoutError:
-        raise ValueError(f"FastAPI timeout after {timeout}s at {base}") from None
+        raise ValueError(timeout_text(timeout)) from None
     except OSError as exc:
-        raise ValueError(f"FastAPI unreachable at {base}: {exc}") from None
+        raise ValueError(unreachable_text(exc)) from None
     return status, raw.decode("utf-8", errors="replace") if raw else ""
 
 
@@ -111,7 +119,7 @@ def make_get_json(base_fn: Callable[[], str]) -> GetJson:
     def get_json(path: str, params: dict[str, Any] | None, timeout: int) -> Any:
         status, text = app_get(base_fn(), path, params, timeout)
         if status >= 400:
-            raise ValueError(f"HTTP {status} {path}\n{text[:500]}")
+            raise ValueError(f"HTTP {status}\n{text[:500]}")
         return json.loads(text)
 
     return get_json
@@ -560,12 +568,9 @@ def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str, corp
     out = [f"{code4(code5)} {f.get('name')} {f.get('sector33') or ''} {f.get('market') or ''}",
            _docs_range(since, categories, old_filings, old_decks),
            *([_others_line(len(others), len(old_others))] if not categories and (others or old_others) else []),
-           (f"開示は TDnet の決算短信・修正・説明資料・月次・適時開示（{'、'.join(TIMELY_LABELS)}）・その他と、"
-            "EDINET の有報・四半期報・半期報・臨時報告書、ログミーファイナンスの説明会の書き起こし（決算説明会・"
-            "個人投資家向け説明会。日時は記事の公開日時）。番号は TDnet の 14 桁の開示番号か EDINET の docID。"),
-           ("本文は corpus_read に doc_id を渡す（doc_id が空の書類は corpus に無い。短信は qualitative のあるものだけ、"
-            "有報は TextBlock、書き起こしは logmi-<記事番号>。数字は earnings_detail）。" if ids is not None else
-            "本文は corpus_read に doc_id を渡す（corpus.db が読めないので、corpus にあるかは確かめていない）。"),
+           "番号は TDnet の 14 桁の開示番号か EDINET の docID。説明会の書き起こしの日時は、開催日ではなく記事の公開日時。",
+           ("本文は corpus_read に doc_id を渡す（doc_id が空の書類は読めない）。数字は earnings_detail。" if ids is not None else
+            "本文は corpus_read に doc_id を渡す（読めない書類も混ざっている）。数字は earnings_detail。"),
            f"決算説明資料は、{DECK_HOW_TO_READ}。"]
     out += ["", "## 開示", _tsv(rows) if len(rows) > 1 else "なし"]
     out += ["", "## 決算説明資料", _tsv(decks) if len(decks) > 1 else "なし"]
@@ -778,7 +783,7 @@ def tool_financial_statements(args: dict[str, Any], get_json: GetJson, code5: st
         hint = "。個別は consolidated=false" if d.get("consolidated") and empty.get("other_basis_available") else ""
         return f"{code}: {statement}（{basis}）の材料がない（{empty.get('message')}）{hint}"
     if detail == "full" and d.get("summary") != "full":
-        raise ValueError("接続先のAPIが全科目に対応していません")
+        raise ValueError("今は detail=full を返せない。detail=summary で読む")
     unit = "全科目 単位:千円" if detail == "full" else "単位:百万円"
     head = (
         f"{code} {d.get('name') or ''} {statement} {basis} {unit}（1株当たりは円） "
@@ -842,7 +847,7 @@ def tool_segments(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     d = get_json(f"/api/stock/{quote(code5, safe='')}/segments", {"view": "quarterly", "periods": SEG_PERIODS, **as_of_param(args)}, APP_TIMEOUT)
     periods = d.get("periods") or []
     if not periods:
-        return f"{code4(code5)}: セグメントの値が無い（有報・半期報・短信の XBRL にセグメント注記が無い）"
+        return f"{code4(code5)}: セグメントの値が無い（有報・半期報・短信にセグメント注記が無い）"
     ends = sorted({p["period_end"] for p in periods})
     end = want_end or date.fromisoformat(ends[-1])
     if end.isoformat() not in ends:
@@ -889,12 +894,12 @@ def tool_facilities(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
         return f"{code4(code5)}: 有報（XBRL つき）が無い"
     head = f"{code4(code5)} 有報 {d['doc_id']} 期末 {d['period_end'] or '?'} 提出 {d['submitted_at'] or '?'}"
     if d["status"] == "zip_missing":
-        return f"{head}: ZIP が手元に無い（取りに行かない）"
-    out = [head, "表はタブ区切り。結合セルは左上のマスに文字を置き、ほかのマスは空。セルの中の改行は空白にした"]
+        return f"{head}: この有報の本文は読めない"
+    out = [head, "表はタブ区切り。結合セルは左上のマスにだけ文字を置く"]
     for s in d["sections"]:
         out.append(f"## {s['title']}")
         if s["blocks"] is None:
-            out.append("（この有報に TextBlock が無い）")
+            out.append("（この有報からは読み取れない）")
             continue
         for b in s["blocks"]:
             out.append(b["text"] if b["kind"] == "text" else _tsv(_grid(b["rows"])))
@@ -919,7 +924,7 @@ def tool_major_customers(args: dict[str, Any], get_json: GetJson, code5: str) ->
         return f"{code4(code5)}: 有報の主要な顧客を読んだ年が無い"
     head = f"{code4(code5)} {d.get('name') or ''} 主要な顧客（有報） 百万円・売上比%{'' if d.get('consolidated') else ' 個別'}"
     out = [head.replace("  ", " "), "列: " + " / ".join(f"{p['label']}={p['doc_id']}" for p in periods),
-           "顧客名は書類のまま（名寄せしない）"]
+           "顧客名は書類のまま（書き方が変わると別の行になる）"]
     notes: dict[str, list[str]] = {}
     for p in periods:
         if p["status"] != "parsed":

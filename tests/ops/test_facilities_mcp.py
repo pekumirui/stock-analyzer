@@ -77,9 +77,9 @@ def test_tables_are_tsv_with_spanned_cells_left_blank(get_json) -> None:
 
 def test_missing_section_and_states(get_json) -> None:
     text = et.tool_facilities({}, get_json, "36360")
-    assert text.endswith("## 設備の新設、除却等の計画\n（この有報に TextBlock が無い）")
+    assert text.endswith("## 設備の新設、除却等の計画\n（この有報からは読み取れない）")
     assert "(－)\t(335)" not in text
     assert "\t\t\t\t\t(－)\t\t\t\t\t(335)" in text
     assert et.tool_facilities({}, get_json, "50000") == (
-        "5000 有報 S100NOZP 期末 2026-09-30 提出 2026-12-11 17:00: ZIP が手元に無い（取りに行かない）")
+        "5000 有報 S100NOZP 期末 2026-09-30 提出 2026-12-11 17:00: この有報の本文は読めない")
     assert et.tool_facilities({}, get_json, "40000") == "4000: 有報（XBRL つき）が無い"

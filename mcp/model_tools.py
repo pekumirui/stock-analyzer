@@ -180,7 +180,7 @@ def snapshot_text(context: dict[str, Any], as_of: str) -> str:
         "as_of": as_of,
         "consolidation": context["consolidation"],
         "unit": "JPY million",
-        "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結の既定では業績詳細と同じく、連結を始める前の個別の期も並べる）。None は未開示か、基準変更・変則決算で単独差が作れない期",
+        "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結を始める前の期は個別の値が入る）。None は未開示か、基準変更・変則決算で単独差が作れない期",
         "market": context.get("market"),
         "quarters": dict(list(quarters.items())[-SNAPSHOT_QUARTERS:]),
         "guidance": actuals.get("guidance"),
@@ -248,7 +248,7 @@ class _View(NamedTuple):
 def _market_lines(v: _View) -> list[str]:
     market = v.market
     if not market:
-        return ["## 市場", "DB に株価・株式数・BS が無いので、エンジンの既定値で計算した（バリュエーションは参考にならない）"]
+        return ["## 市場", "株価・株式数・BS が無いので、仮の値で計算した（バリュエーションは参考にならない）"]
     keys = ("price", "asOfPrice", "netShares", "marketCapM", "cashM", "debtM", "netCashM", "latestBsDate")
     return ["## 市場", "\t".join(keys), "\t".join(str(market.get(k)) if isinstance(market.get(k), str) else _number(market.get(k))
                                                 for k in keys)]
@@ -311,7 +311,7 @@ def _annual_lines(v: _View) -> list[str]:
 def _guidance_lines(v: _View) -> list[str]:
     guidance = (v.actuals or {}).get("guidance")
     if not guidance:
-        return ["## 会社計画差", "会社の通期予想が DB に無い"]
+        return ["## 会社計画差", "会社の通期予想が無い"]
     fy = guidance["fy"]
     diff = ((v.computed.get("valuations") or {}).get(fy) or {}).get("guidanceDiff") or {}
     model = (v.computed.get("annuals") or {}).get(fy) or {}
@@ -372,7 +372,7 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     check = check_model(payload["doc"], market=market, actuals=actuals)
     where = "保存しない文書" if payload["revision"] is None else f"版 {payload['revision']}"
     if check.model is None:
-        lines = [f"{payload['code'] or ''} {where}".strip(), "文書が今のエンジンの検証を通らないので計算できない", "## issues"]
+        lines = [f"{payload['code'] or ''} {where}".strip(), "文書に error があるので計算できない。下の issue を直す", "## issues"]
         return "\n".join(lines + [_issue_line(issue.to_dict()) for issue in check.issues])
     doc, plan = check.model.doc, check.model.plan
     if scenario is not None and scenario not in {s["id"] for s in doc.get("scenarios") or []}:

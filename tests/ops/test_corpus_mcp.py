@@ -58,9 +58,9 @@ def test_corpus_search_refuses_bad_arguments(share, args) -> None:
     assert is_error and "tool failed" not in text
 
 
-def test_corpus_search_without_a_corpus_says_how_to_make_one(share) -> None:
+def test_corpus_search_without_a_corpus_says_there_is_no_data_yet(share) -> None:
     text, is_error = m.call_tool("corpus_search", {"query": "価格転嫁"})
-    assert is_error and "jobs/corpus/tanshin.py" in text
+    assert is_error and text == "開示の文章のデータがまだ無い"
     assert not (share / "corpus").exists()
 
 

@@ -23,14 +23,14 @@ AUDIENCE = "analyst"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ANALYST_MCP_PORT", "8011"))
 SAVED_MODEL_ARGS = ("code", "revision", "model_key")
-SAVED_MODEL_SENTENCE = "code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。"
+SAVED_MODEL_SENTENCE = "code で保存した版を、doc で保存しない文書を計算する（どちらか 1 つ。何も保存しない）。"
 DOC_ONLY = "分析用 MCP の model_compute は doc（保存しない文書）だけを計算する。保存したモデルは読めない"
 
 
 def _doc_only(tool: dict[str, Any]) -> dict[str, Any]:
     schema = tool["inputSchema"]
     props = {k: v for k, v in schema["properties"].items() if k not in SAVED_MODEL_ARGS}
-    desc = tool["description"].replace(SAVED_MODEL_SENTENCE, "doc の文書をその場で計算する（app には何も書かない）。")
+    desc = tool["description"].replace(SAVED_MODEL_SENTENCE, "doc の文書を計算する（保存しない）。")
     return {**tool, "description": desc, "inputSchema": {**schema, "properties": props, "required": ["doc"]}}
 
 
