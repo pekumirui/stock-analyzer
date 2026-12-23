@@ -5,15 +5,26 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 DEFAULT_BASE_URL = "https://kabukpi.com"
 SERVER_PATHS = {"analyst": "/analyst/mcp", "paper": "/paper/mcp"}
 PROTOCOL_VERSION = "2025-03-26"
 CLIENT_INFO = {"name": "paper-trade-mcp-client", "version": "1.0"}
+TOKEN_KEYS = ("PAPER_TOKEN", "PAPER_REFRESH_TOKEN", "PAPER_TOKEN_EXPIRES_AT")
+REFRESH_BEFORE = 15 * 24 * 3600
 
 
 def read_token_file(path: Path) -> str:
@@ -27,6 +38,76 @@ def read_token_file(path: Path) -> str:
             if token:
                 return token
     raise SystemExit(f"{path} に PAPER_TOKEN が見当たらない")
+
+
+def read_token_values(path: Path) -> dict[str, str]:
+    pairs = (line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines() if "=" in line)
+    return {key.strip(): value.strip() for key, value in pairs if key.strip() in TOKEN_KEYS}
+
+
+def write_token_file(path: Path, body: dict[str, Any]) -> None:
+    values = {"PAPER_TOKEN": str(body["access_token"])}
+    if body.get("refresh_token"):
+        values["PAPER_REFRESH_TOKEN"] = str(body["refresh_token"])
+        values["PAPER_TOKEN_EXPIRES_AT"] = str(int(time.time() + float(body.get("expires_in") or 0)))
+    old = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    kept = [line for line in old if line.split("=", 1)[0].strip() not in TOKEN_KEYS]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("".join(f"{line}\n" for line in [*kept, *(f"{k}={v}" for k, v in values.items())]))
+    tmp.replace(path)
+
+
+@contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    fd = os.open(path.with_name(f"{path.name}.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _exchange_refresh_token(base_url: str, refresh_token: str) -> dict[str, Any]:
+    req = urllib.request.Request(
+        base_url.rstrip("/") + "/oauth/token",
+        data=urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh_token}).encode("utf-8"),
+        headers={"Accept": "application/json", "User-Agent": "paper-trade-mcp-client/1.0"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30.0) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise McpError(f"トークンを更新できない: HTTP {exc.code}") from None
+    except (urllib.error.URLError, ValueError) as exc:
+        raise McpError(f"トークンを更新できない: {exc}") from None
+    if not isinstance(body, dict) or not body.get("access_token"):
+        raise McpError("トークンを更新できない: 応答に access_token が無い")
+    return body
+
+
+def refresh_token_file(path: Path, base_url: str) -> bool:
+    if not read_token_values(path).get("PAPER_REFRESH_TOKEN"):
+        return False
+    with _locked(path):
+        values = read_token_values(path)
+        left = float(values.get("PAPER_TOKEN_EXPIRES_AT") or 0) - time.time()
+        if left > REFRESH_BEFORE:
+            return False
+        try:
+            body = _exchange_refresh_token(base_url, values["PAPER_REFRESH_TOKEN"])
+        except McpError as exc:
+            if left <= 0:
+                raise
+            print(f"{exc}。今のトークンはあと {left / 86400:.0f} 日使える", file=sys.stderr)
+            return False
+        write_token_file(path, body)
+        return True
 
 
 def _parse_rpc_body(raw: bytes, content_type: str) -> dict[str, Any]:
@@ -134,6 +215,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--token-file", type=Path, default=None, help="PAPER_TOKEN を読む .env ファイル（省略時は環境変数 PAPER_TOKEN）")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    sub.add_parser("refresh", help="期限が近ければ --token-file のトークンを更新する")
+
     p_tools = sub.add_parser("tools", help="利用可能なツール一覧を表示する")
     p_tools.add_argument("server", choices=tuple(SERVER_PATHS))
 
@@ -143,6 +226,20 @@ def main(argv: list[str] | None = None) -> int:
     p_call.add_argument("args", nargs="?", default="{}", help="引数（JSON オブジェクト）")
 
     args = ap.parse_args(argv)
+    if args.cmd == "refresh":
+        if not args.token_file:
+            raise SystemExit("refresh には --token-file を指定する")
+        try:
+            refreshed = refresh_token_file(args.token_file, args.base_url)
+        except McpError as exc:
+            raise SystemExit(str(exc)) from None
+        print("トークンを更新した" if refreshed else "トークンの更新は要らない")
+        return 0
+    if args.token_file:
+        try:
+            refresh_token_file(args.token_file, args.base_url)
+        except McpError as exc:
+            print(exc, file=sys.stderr)
     token = read_token_file(args.token_file) if args.token_file else (os.environ.get("PAPER_TOKEN") or "").strip()
     if not token:
         raise SystemExit("PAPER_TOKEN が未設定。環境変数 PAPER_TOKEN または --token-file を指定する")

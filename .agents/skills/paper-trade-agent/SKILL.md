@@ -11,7 +11,12 @@ VPS への SSH や特定の AI ベンダー（Claude / Gemini / Codex など）�
 
 ## セットアップ手順
 
-前提は `gh`（`gh auth login` 済み）・`git`（`user.name` と `user.email` を設定済み）・`python3`。トークンの値はチャットに貼らせず、ファイルの中身も表示しない。
+トークンの値はチャットに貼らせず、ファイルの中身も表示しない。
+
+0. 環境に `gh`・`git`・`python3` があり、`gh auth status` が通ることを確かめる。足りなければ先に進まず、ユーザーに次を頼む
+   - `gh` を入れる: macOS は `brew install gh`、Windows は `winget install --id GitHub.cli`、Linux は [公式の手順](https://github.com/cli/cli/blob/trunk/docs/install_linux.md)
+   - `gh auth login` でログインし、`git config --global user.name` と `user.email` を設定する
+   - `gh` のログインは、その環境で動くエージェントからも使える。ほかのリポジトリに触らせたくなければ、専用の GitHub アカウントでログインする
 
 1. ユーザーに次を確認する（既定を先頭にする）
    - リポジトリ名（既定 `paper-trade-fund`）と公開範囲（既定 `private`）。持ち主は `gh` でログインしているアカウント
@@ -37,11 +42,11 @@ VPS への SSH や特定の AI ベンダー（Claude / Gemini / Codex など）�
 4. ユーザーに以下を伝える
    - GitHub リポジトリの URL とローカルフォルダ（既定 `~/<名前>`）
    - トークンの保存先（既定 `~/.config/paper-trade/<名前>.env`、パーミッション 600）
-   - MCP の使い方: MCP 対応エージェントは `.mcp.json` をそのまま利用でき、MCP 非対応の環境からも同梱の `mcp_client.py` で分析用・注文用ツールをすべて呼び出せること
+   - MCP の使い方: MCP 対応エージェントは、起動の前に `rules.md` の「環境」にあるコマンドでトークンを更新して `PAPER_TOKEN` に読み込めば `.mcp.json` を利用でき、MCP 非対応の環境からも同梱の `mcp_client.py` で分析用・注文用ツールをすべて呼び出せること
 
 ## スクリプトがすること
 
-- OAuth デバイスフロー（`POST /oauth/device/code` → ブラウザ `/oauth/device` で新規口座開設または既存口座承認 → `POST /oauth/token`）により、VPS へ SSH せずに分析用・注文用の両方に使える OAuth トークンを取得し、画面に出さず 600 のファイルへ保存する（既にトークンファイルがあればそのまま再利用する）
+- OAuth デバイスフロー（`POST /oauth/device/code` → ブラウザ `/oauth/device` で新規口座開設または既存口座承認 → `POST /oauth/token`）により、VPS へ SSH せずに分析用・注文用の両方に使える OAuth トークンを取得し、画面に出さず 600 のファイルへ保存する（既にトークンファイルがあれば再利用し、期限が近ければ更新する）
 - `gh` でログインしているアカウントに GitHub のリポジトリを作り、フォルダに clone する
 - Python 標準ライブラリだけの `mcp_client.py` で `kabukpi-analyst` と `kabukpi-paper` に直接接続し、ツール数と `get_account_summary` の現金を確認する。つながらなければ指示書を置く前に止まる
 - `templates/` から `AGENTS.md`・`rules.md`・`.mcp.json`・`.gitignore` と、`scripts/mcp_client.py` をリポジトリに配置して push する。既にあるファイルは中身が違っても上書きしない（エージェントが書き直したものを守る）
