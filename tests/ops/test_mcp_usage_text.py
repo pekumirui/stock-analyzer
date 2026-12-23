@@ -19,16 +19,15 @@ import paper_mcp
 import pit_mcp
 
 INTERNALS = re.compile(
-    r"バッチが入れる|日次バッチ|KAB-\d|crontab|cron-run"
+    r"バッチが入れる|日次バッチ|毎晩|KAB-\d|crontab|cron-run"
     r"|\b(?:GET|POST|PUT|PATCH|DELETE) /|/api/v1/|\b(?:jobs|config)/\w"
     r"|\b(?:stock|corpus|briefings|forecasts)\.db\b|FTS5|trigram|sqlite_master|pragma_\w|FastAPI"
 )
 OPS_GROUPS = ("DB とファイル", "運用")
 OPS_TOOLS = {name for heading, _, names in log_mcp.TOOL_GROUPS if heading in OPS_GROUPS for name in names}
-FIXED_IN_KAB_922 = {"stock_find"}
 RETURN_SOURCES = [
     "mcp/analyst_mcp.py", "mcp/earnings_tools.py", "mcp/holder_tools.py", "mcp/limit_reason_tools.py", "mcp/log_mcp.py",
-    "mcp/market_tools.py", "mcp/model_tools.py", "mcp/paper_mcp.py",
+    "mcp/market_tools.py", "mcp/model_tools.py", "mcp/paper_mcp.py", "mcp/screen_tools.py",
     "app/paper_trade/orders.py", "app/paper_trade/views.py", "app/paper_trade/margin.py",
 ]
 
@@ -61,7 +60,7 @@ SERVERS = {
 def test_descriptions_say_how_to_use_and_not_how_it_is_built(server: str) -> None:
     instructions, tools = SERVERS[server]
     assert _leaks([instructions()]) == []
-    leaks = {tool["name"]: _leaks(_descriptions(tool)) for tool in tools() if tool["name"] not in OPS_TOOLS | FIXED_IN_KAB_922}
+    leaks = {tool["name"]: _leaks(_descriptions(tool)) for tool in tools() if tool["name"] not in OPS_TOOLS}
     assert {name: found for name, found in leaks.items() if found} == {}
 
 
