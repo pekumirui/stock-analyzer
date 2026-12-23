@@ -126,10 +126,13 @@ def marks(conn: Connection, market: Market, account_id: str, codes: Iterable[str
     return {code: market.mark(code, session, settled) for code in sorted(codes)}
 
 
+def marks_at_close(market: Market, codes: Iterable[str], day: date) -> dict[str, float]:
+    return {code: market.mark(code, day + timedelta(days=1), day) for code in sorted(codes)}
+
+
 def collateral_at_close(conn: Connection, market: Market, account_id: str, day: date) -> margin.Collateral:
     held, open_lots = positions(conn, account_id), lots(conn, account_id)
-    codes = sorted(set(held) | {lot.code for lot in open_lots})
-    closes = {code: market.mark(code, day + timedelta(days=1), day) for code in codes}
+    closes = marks_at_close(market, set(held) | {lot.code for lot in open_lots}, day)
     return margin.collateral(cash(conn, account_id), [(qty, closes[code]) for code, qty in held.items()], open_lots, closes, day)
 
 

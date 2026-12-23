@@ -262,21 +262,15 @@ def _stale(market: Market, account, code: str, held: set[str], day: date, log: L
 
 
 def _nav(conn: Connection, market: Market, account, day: date, log: Log) -> tuple[int, margin.Collateral, bool]:
-    value = 0
     positions, lots = book.positions(conn, account.account_id), book.lots(conn, account.account_id)
     held: dict[str, set[str]] = defaultdict(set)
     for code, trade_type in [*((code, "cash") for code in positions), *((lot.code, lot.trade_type) for lot in lots)]:
         held[code].add(trade_type)
-    prices = {code: market.day(code, day) for code in sorted(held)}
-    for code, price in prices.items():
-        if price is None:
+    for code in sorted(held):
+        if market.day(code, day) is None:
             _stale(market, account, code, held[code], day, log)
-    for code, qty in positions.items():
-        close = prices[code].close if prices[code] is not None else None
-        if close is None:
-            last = market.last_close(code, day + timedelta(days=1))
-            close = last[1] if last else 0.0
-        value += round(qty * close)
+    closes = book.marks_at_close(market, positions, day)
+    value = sum(round(qty * closes[code]) for code, qty in positions.items())
     money = book.cash(conn, account.account_id)
     at_close = book.collateral_at_close(conn, market, account.account_id, day) if lots else margin.Collateral(cash=money)
     called = bool(lots) and (at_close.below_maintenance or book.margin_called(conn, account.account_id, before=day))
