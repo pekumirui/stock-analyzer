@@ -35,7 +35,7 @@ def main():
     ap.add_argument("--readjust-prices", action="store_true",
                     help="調整後株価を DB の調整前の値と調整係数から全銘柄計算し直して指標も計算し直す")
     ap.add_argument("--prices-only", action="store_true",
-                    help="株価と TOPIX だけ取って指標を計算し直す。揃っていなければ何も入れずに終わる")
+                    help="株価・TOPIX・信用データだけ取って指標を計算し直す。株価が揃っていなければ何も入れずに終わる")
     ap.add_argument("--no-recompute", action="store_true", help="指標の再計算をスキップ")
     args = ap.parse_args()
     as_of = date.fromisoformat(args.date) if args.date else date.today()
@@ -75,16 +75,14 @@ def main():
             analytics.compute_earnings_events(db)
             print("市況の指数と騰落数を計算中...")
             print(market_index.rebuild(db))
-        if args.prices_only:
-            print("完了")
-            return
-        try:
-            n_ed = sync(db, as_of)
-        except Exception:
-            print("決算発表予定の更新に失敗")
-            raise
-        print(f"決算発表予定 {n_ed}")
-        if not args.no_recompute:
+        if not args.prices_only:
+            try:
+                n_ed = sync(db, as_of)
+            except Exception:
+                print("決算発表予定の更新に失敗")
+                raise
+            print(f"決算発表予定 {n_ed}")
+        if not args.no_recompute and (n_new or not args.prices_only):
             print(f"銘柄を探すための指標 {screen_metrics.rebuild(db, as_of)} 銘柄")
         gap = report_price_gap(db, as_of, zero_is_gap=False) if daily else None
         print("完了")
