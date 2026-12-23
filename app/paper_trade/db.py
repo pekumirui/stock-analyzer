@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from contextlib import suppress
 from functools import cache
 from pathlib import Path
 
@@ -407,15 +409,32 @@ def _foreign_keys(dbapi_connection, connection_record=None) -> None:
         cursor.close()
 
 
-@cache
-def open_engine(path: Path) -> Engine:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch(mode=0o600)
-    path.chmod(0o600)
+def _engine(path: Path) -> Engine:
     url = f"sqlite:///{path}"
     engine = create_engine(url, future=True, **sqlite_engine_kwargs(url))
     event.listen(engine, "connect", apply_sqlite_pragmas)
     event.listen(engine, "connect", _foreign_keys)
+    return engine
+
+
+def _create_in_wal(path: Path) -> None:
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    os.close(fd)
+    try:
+        _engine(Path(name)).connect().close()
+        with suppress(FileExistsError):
+            os.link(name, path)
+    finally:
+        os.unlink(name)
+
+
+@cache
+def open_engine(path: Path) -> Engine:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        _create_in_wal(path)
+    path.chmod(0o600)
+    engine = _engine(path)
     _upgrade(engine)
     return engine
 
