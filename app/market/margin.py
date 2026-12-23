@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..models import MarginAlert as A
 from ..models import MarginBalance as B
-from ..models import SectorShortSelling, ShortPosition, StockClassInterval, Topix
+from ..models import LendingFee, SectorShortSelling, ShortPosition, StockClassInterval, Topix
 
 MARGIN_TYPES = ("貸借", "信用", "その他")
 UNDATED_PUBLISHED_AFTER = 2
@@ -99,3 +99,8 @@ def sector_short_ratios_on(db: Session, day: date) -> tuple[date | None, dict[st
         if total:
             out[r.sector33] = shorts / total
     return latest, out
+
+
+def lending_fees_for(db: Session, app_date: date) -> dict[str, float] | None:
+    rows = db.execute(select(LendingFee.code, LendingFee.fee).where(LendingFee.app_date == app_date)).all()
+    return {code: fee or 0.0 for code, fee in rows} or None
