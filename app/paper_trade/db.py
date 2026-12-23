@@ -153,7 +153,7 @@ class Order(Base):
     margin_rate = Column(Float, comment="発注したときの委託保証金率。信用の新規だけ")
     origin = Column(_choice(*ORDER_ORIGINS), nullable=False, default="agent", server_default="agent",
                     comment="agent 口座の発注、margin_call 追証の強制決済、due 弁済期限の強制決済")
-    closed_reason = Column(Text, comment="規制や強制決済で、約定させない・減らす・取り消すとした理由")
+    closed_reason = Column(Text, comment="規制・強制決済・分割や併合で、約定させない・減らす・取り消すとした理由")
 
 
 class Fill(Base):

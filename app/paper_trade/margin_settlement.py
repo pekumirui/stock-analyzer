@@ -171,7 +171,16 @@ def free_cash(conn: Connection, account_id: str) -> int:
     return max(0, held.cash_power)
 
 
-def open_lot(conn: Connection, account, order, fills: Sequence[fill.Fill], terms: margin.Terms, day: date,
+def _short_of_margin(market: Market, order, wanted: Fraction, terms: margin.Terms, day: date) -> str:
+    reserved_rate, price, causes = margin.exact(order.margin_rate), market.day(order.code, day), []
+    if terms.rate > reserved_rate:
+        causes.append(f"保証金率が発注時の {order.margin_rate:.0%} から {float(terms.rate):.0%} に上がり、")
+    if price is not None and price.split_kind == "consolidation" and wanted * reserved_rate > order.reserved_margin:
+        causes.append(f"{day} が併合の権利落ち日で、併合前の終値で決めた拘束が足りず、")
+    return "".join(causes)
+
+
+def open_lot(conn: Connection, market: Market, account, order, fills: Sequence[fill.Fill], terms: margin.Terms, day: date,
              spare_cash: int) -> tuple[int, int]:
     budget = margin.opening_budget(terms, order.reserved_margin, order.reserved_margin_cash + spare_cash)
     kept, value = [], Fraction(0)
@@ -185,8 +194,8 @@ def open_lot(conn: Connection, account, order, fills: Sequence[fill.Fill], terms
             break
     qty, booked, reason = sum(f.qty for f in kept), datetime.combine(day, CLOSE_AT), None
     if qty < sum(f.qty for f in fills):
-        cause = (f"保証金率が発注時の {order.margin_rate:.0%} から {float(terms.rate):.0%} に上がり、" if terms.rate > margin.exact(order.margin_rate) else "")
-        reason = f"{cause}拘束した保証金で建てられる {qty} 株に減らした"
+        wanted = sum((_exact_price(f, order.side, account.slippage_bps) * f.qty for f in fills), Fraction(0))
+        reason = f"{_short_of_margin(market, order, wanted, terms, day)}拘束した保証金で建てられる {qty} 株に減らした"
     if not kept:
         book.end_orders(conn, Order.order_id == order.order_id, "expired", booked, reason)
         return 0, 0

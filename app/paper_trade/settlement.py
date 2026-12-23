@@ -197,7 +197,7 @@ def _fills(conn: Connection, market: Market, account, day: date, days: Sequence[
             if order.trade_type == "cash":
                 count += _apply(conn, account.account_id, order, fills, day)
             elif order.order_id in screened.terms:
-                n, used = margin_settlement.open_lot(conn, account, order, fills, screened.terms[order.order_id], day, spare_cash)
+                n, used = margin_settlement.open_lot(conn, market, account, order, fills, screened.terms[order.order_id], day, spare_cash)
                 count, spare_cash = count + n, spare_cash - used
             else:
                 count += margin_settlement.close_lots(conn, account, order, fills, day, before[-1] if before else date.min, log)
