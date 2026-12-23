@@ -240,8 +240,12 @@ def _run_prices_once(db: Session, day: str) -> int:
             return 0
         upsert(db, DailyPrice, rows)
         adjusted = refresh_adjusted(db, rows)
+        try:
+            extra = feeds.ingest_day(db, jq, day)
+        except Exception as exc:
+            extra = f"信用データを取れないので夜の回に任せる ({type(exc).__name__})"
     adj = f" / 権利落ちで調整後を計算し直し {','.join(adjusted)}" if adjusted else ""
-    print(f"{day}: 株価{len(rows)} / TOPIX{n_t}{adj}")
+    print(f"{day}: 株価{len(rows)} / TOPIX{n_t}{adj} / {extra}")
     return len(rows) + n_t
 
 

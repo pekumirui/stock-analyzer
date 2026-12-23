@@ -8,8 +8,8 @@ SHELL=/bin/bash
 # VPS パッケージ一覧 → data/inventory（読み取り専用。セキュリティ照合用。07:00 より前）
 40 6 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/ops/vps_packages_r2.py
 
-# 株価と TOPIX だけ先に取って指標を計算し直す（KAB-886）。J-Quants の更新の目安は 16:30。毎時 02 分・32 分の XBRL の連鎖の間に置く
-# 揃っていなければ何も入れずに終わり、19:30 の回に任せる
+# 株価・TOPIX・信用データだけ先に取って指標と stock_find の値を計算し直す（KAB-886・KAB-926）。J-Quants の更新の目安は 16:30。毎時 02 分・32 分の XBRL の連鎖の間に置く
+# 株価が揃っていなければ何も入れずに終わり、19:30 の回に任せる
 45 16 * * 1-5 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/run_batch.py --prices-only
 
 # 日次（引け後の開示を夜に取る。財務情報の速報の目安は 18:00、銘柄一覧は 17:30 なので早めない）

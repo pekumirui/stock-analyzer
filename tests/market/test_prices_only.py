@@ -14,6 +14,7 @@ os.environ.setdefault("JQUANTS_API_KEY", "test-key")
 from app.market.ingest import run_daily
 from app.models import Base, DailyPrice, Statement, Stock, Topix
 from jobs.market import run_batch
+from tests.market.no_feeds import NoFeeds
 
 DAY = date(2026, 11, 24)
 PRIOR = date(2026, 11, 20)
@@ -21,7 +22,7 @@ N = 40
 
 
 def _client(n: int, calls: list[str], *, topix: bool = True):
-    class JQ:
+    class JQ(NoFeeds):
         def __enter__(self):
             return self
 
@@ -56,7 +57,7 @@ def _rows(db, model, day: date = DAY) -> int:
     return db.query(func.count()).select_from(model).filter(model.date == day).scalar()
 
 
-def test_takes_prices_and_topix_only(db) -> None:
+def test_does_not_take_master_or_statements(db) -> None:
     calls: list[str] = []
     with patch("app.market.ingest.JQuantsClient", _client(N, calls)):
         assert run_daily(db, DAY.isoformat(), prices_only=True) == N + 1
@@ -76,8 +77,13 @@ def test_writes_prices_only_when_complete(db, capsys, n, topix, saved) -> None:
     assert "gap daily_prices" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("n_new,want", [(N + 1, ["ind", "evt", "mkt"]), (0, [])])
-def test_batch_recomputes_without_schedule_or_gap(n_new, want) -> None:
+@pytest.mark.parametrize("n_new,current,extra_args,want", [
+    (N + 1, True, [], ["ind", "evt", "mkt", "screen 2026-11-24"]),
+    (0, True, [], []),
+    (0, False, [], ["ind", "evt", "mkt"]),
+    (N + 1, True, ["--no-recompute"], []),
+])
+def test_batch_recomputes_without_schedule_or_gap(n_new, current, extra_args, want) -> None:
     order: list[str] = []
 
     def run(db, day=None, *, prices_only=False):
@@ -88,15 +94,15 @@ def test_batch_recomputes_without_schedule_or_gap(n_new, want) -> None:
         raise AssertionError("夜の回だけの処理")
 
     with patch.object(run_batch.ingest, "run_daily", run), \
-            patch.object(run_batch.analytics, "indicators_current", lambda db: True), \
+            patch.object(run_batch.analytics, "indicators_current", lambda db: current), \
             patch.object(run_batch.market_index, "current", lambda db: True), \
             patch.object(run_batch.analytics, "compute_indicators", lambda db: order.append("ind")), \
             patch.object(run_batch.analytics, "compute_earnings_events", lambda db: order.append("evt")), \
             patch.object(run_batch.market_index, "rebuild", lambda db: order.append("mkt")), \
             patch.object(run_batch, "sync", forbidden), \
-            patch.object(run_batch.screen_metrics, "rebuild", forbidden), \
+            patch.object(run_batch.screen_metrics, "rebuild", lambda db, day: order.append(f"screen {day}") or 1), \
             patch.object(run_batch, "report_price_gap", forbidden), \
-            patch.object(sys, "argv", ["run_batch.py", "--prices-only", "--date", "2026-11-24"]):
+            patch.object(sys, "argv", ["run_batch.py", "--prices-only", "--date", "2026-11-24", *extra_args]):
         run_batch.main()
     assert order == want
 
