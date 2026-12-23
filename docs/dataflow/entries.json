@@ -899,6 +899,7 @@
    "kind": "api",
    "domain": "market",
    "rw": {
+    "index_bars": "R",
     "market_breadth_daily": "R",
     "topix": "R"
    },
@@ -920,6 +921,7 @@
    "kind": "api",
    "domain": "market",
    "rw": {
+    "index_bars": "R",
     "market_index_daily": "R",
     "topix": "R"
    },

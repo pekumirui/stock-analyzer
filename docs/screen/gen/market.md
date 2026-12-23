@@ -25,18 +25,21 @@ flowchart LR
   n4["GET /api/market/heatmap"]:::api
   n5["GET /api/market/indices"]:::api
   n6[("daily_prices")]:::tbl
-  n7[("market_breadth_daily")]:::tbl
-  n8[("market_index_daily")]:::tbl
-  n9[("topix")]:::tbl
+  n7[("index_bars")]:::tbl
+  n8[("market_breadth_daily")]:::tbl
+  n9[("market_index_daily")]:::tbl
+  n10[("topix")]:::tbl
   n0 --> n3
   n3 -.- n7
-  n3 -.- n9
+  n3 -.- n8
+  n3 -.- n10
   n1 --> n4
   n4 -.- n6
-  n4 -.- n8
+  n4 -.- n9
   n2 --> n5
-  n5 -.- n8
+  n5 -.- n7
   n5 -.- n9
+  n5 -.- n10
   classDef js fill:#f3e8ff,stroke:#7048e8
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -44,9 +47,9 @@ flowchart LR
 
 | API | 呼ぶ JS | 書き込み | 読み取りだけ |
 |---|---|---|---|
-| `GET /api/market/breadth` | `market-breadth.js` |  | `market_breadth_daily`, `topix` |
+| `GET /api/market/breadth` | `market-breadth.js` |  | `index_bars`, `market_breadth_daily`, `topix` |
 | `GET /api/market/heatmap` | `market-heatmap.js` |  | `daily_prices`, `market_index_daily`, `stocks` |
-| `GET /api/market/indices` | `market.js` |  | `market_index_daily`, `topix` |
+| `GET /api/market/indices` | `market.js` |  | `index_bars`, `market_index_daily`, `topix` |
 
 ## API の引数
 
