@@ -28,6 +28,7 @@ console.log(JSON.stringify({
   perf: [perf(1, 5), perf(4, 5)],
   pick: [k.mkAutoPick([1, 2, 3, 4, 5, 6, 7, 8].map(key => ({key}))), k.mkAutoPick([1, 2, 3, 4].map(key => ({key})))],
   filled: k.mkFilled([null, 10, null, 12, null]),
+  points: k.mkPoints(dates.slice(0, 3), [10, null, 12]),
 }));
 """
 
@@ -63,3 +64,7 @@ def test_auto_pick_takes_top_three_and_bottom_three() -> None:
 
 def test_missing_topix_closes_carry_the_previous_close() -> None:
     assert _run()["filled"] == [10, 10, 10, 12, 12]
+
+
+def test_days_without_a_topix_tr_close_get_no_point() -> None:
+    assert _run()["points"] == [{"time": "2026-08-31", "value": 10}, {"time": "2026-09-30"}, {"time": "2026-10-30", "value": 12}]

@@ -148,6 +148,7 @@
 |---|---|---|---|
 | `dates` | string の配列 |  |  |
 | `topix` | number / null の配列 |  |  |
+| `topix_tr` | number / null の配列 |  |  |
 | `series` | integer / null の配列 の辞書 の辞書 |  |  |
 
 ### GET /api/models
@@ -1543,6 +1544,7 @@
 |---|---|---|---|
 | `dates` | string の配列 |  |  |
 | `topix` | number / null の配列 |  |  |
+| `topix_tr` | number / null の配列 |  |  |
 | `series` | integer / null の配列 の辞書 の辞書 |  |  |
 
 ### Material

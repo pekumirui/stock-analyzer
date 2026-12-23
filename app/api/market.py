@@ -11,6 +11,7 @@ from .shape import Shape
 
 router = APIRouter()
 RET_SCALE = 1_000_000
+TOPIX_TR_CODE = "6000"
 
 _SERIES = f"""
 SELECT kind, key, json_group_array(date ORDER BY date),
@@ -22,6 +23,7 @@ FROM market_index_daily GROUP BY kind, key
 class MarketIndices(Shape):
     dates: list[str]
     topix: list[float | None]
+    topix_tr: list[float | None]
     series: dict[str, dict[str, list[int | None]]]
 
 
@@ -35,8 +37,12 @@ def indices_payload(db: Session) -> dict:
             got = dict(zip(json.loads(days), values))
             values = [got.get(d) for d in dates]
         series[kind][key] = values
-    topix = dict(conn.exec_driver_sql("SELECT date, round(close, 2) FROM topix WHERE date >= ?", ((dates or [""])[0],)).fetchall())
-    return {"dates": dates, "topix": [topix.get(d) for d in dates], "series": series}
+    first = (dates or [""])[0]
+    topix = dict(conn.exec_driver_sql("SELECT date, round(close, 2) FROM topix WHERE date >= ?", (first,)).fetchall())
+    topix_tr = dict(conn.exec_driver_sql("SELECT date, round(close, 2) FROM index_bars WHERE code = ? AND date >= ?",
+                                         (TOPIX_TR_CODE, first)).fetchall())
+    return {"dates": dates, "topix": [topix.get(d) for d in dates],
+            "topix_tr": [topix_tr.get(d) for d in dates], "series": series}
 
 
 _cache = ResponseCache(max_entries=1)
