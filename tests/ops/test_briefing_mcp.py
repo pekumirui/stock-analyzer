@@ -202,7 +202,7 @@ def test_briefing_page_の_page_と_pages_の誤りは名指しする(share: Pat
     assert named in text
 
 
-def test_briefing_tools_without_index_say_how_to_build(share: Path) -> None:
+def test_briefing_tools_without_index_say_there_is_no_data_yet(share: Path) -> None:
     text, is_error = m.call_tool("briefing_search", {"query": "受注"})
-    assert is_error and "jobs/market/briefing_index.py" in text
+    assert is_error and text == "説明資料のデータがまだ無い"
     assert not (share / "corpus").exists()

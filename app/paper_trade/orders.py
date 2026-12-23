@@ -190,7 +190,7 @@ def place(paper: Engine, market: Market, account_id: str, req: OrderRequest, now
     code, leg, on_margin = normalize_code(req.code), req.leg, req.trade_type != "cash"
     listing = market.listing(code)
     if (leg.opens or not on_margin) and (listing is None or listing.product_category != TRADABLE):
-        raise Rejected(f"{code} は対象外（内国株の普通株 product_category {TRADABLE} だけ）")
+        raise Rejected(f"{code} は対象外（内国株の普通株だけ）")
     window = window_at(market, now)
     last = market.last_close(code, window.session_date)
     if last is None:

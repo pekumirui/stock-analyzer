@@ -363,7 +363,7 @@ def test_mcp_says_when_the_file_is_missing(share):
     for p in (share / "215A0").iterdir():
         p.unlink()
     out, err = log_mcp.call_tool("company_excel", {"code": "215A"})
-    assert err and "原本が置き場に無い" in out
+    assert err and "読めない（ファイルが無い）" in out
 
 
 def test_config_loads_and_rejects_bad_entries(tmp_path):

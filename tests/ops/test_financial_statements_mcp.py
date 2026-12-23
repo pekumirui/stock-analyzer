@@ -67,7 +67,7 @@ def test_full_tsv_units_missing_values_and_documents() -> None:
     assert lines[-2] == "主書類ID\t\tD1\tD1"
     with pytest.raises(ValueError, match="detail"):
         et.tool_financial_statements({"detail": "invalid"}, _getter(TABLE, seen), "12340")
-    with pytest.raises(ValueError, match="全科目"):
+    with pytest.raises(ValueError, match="detail=summary"):
         et.tool_financial_statements(args, _getter(TABLE, seen), "12340")
 
 

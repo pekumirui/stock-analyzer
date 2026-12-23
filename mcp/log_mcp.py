@@ -768,7 +768,7 @@ def monthly_api_url(code: str | None = None, year: int | None = None, tail: str 
     url = app_http_base() + path
     parsed = urlparse(url)
     if not _is_loopback_host(parsed.hostname) or not parsed.path.startswith(MONTHLY_PATH_PREFIX):
-        raise ValueError("monthly API URL must be loopback /api/v1/tables")
+        raise ValueError("monthly API URL must be loopback")
     if parsed.path != path:
         raise ValueError("invalid monthly API path")
     return url
@@ -790,7 +790,7 @@ def _monthly_checked_url(path: str) -> str:
     url = app_http_base() + path
     parsed = urlparse(url)
     if not _is_loopback_host(parsed.hostname) or parsed.path != path:
-        raise ValueError("monthly API URL must be loopback /api/v1/tables")
+        raise ValueError("monthly API URL must be loopback")
     return url
 
 
@@ -827,16 +827,15 @@ def call_monthly_api(method: str, url: str, body: dict[str, Any] | None = None) 
     if parsed.scheme not in ("http", "https") or not _is_loopback_host(parsed.hostname):
         raise ValueError("monthly API host must be loopback")
     if not parsed.path.startswith(MONTHLY_PATH_PREFIX):
-        raise ValueError("monthly API path must be /api/v1/tables")
+        raise ValueError("invalid monthly API path")
     if not MONTHLY_URL_PATH_RE.fullmatch(parsed.path):
-        raise ValueError("monthly API path must be /api/v1/tables")
+        raise ValueError("invalid monthly API path")
     data = None
     headers = {"Accept": "application/json"}
     if body is not None:
         data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    base = f"{parsed.scheme}://{parsed.netloc}"
     try:
         with _monthly_opener().open(req, timeout=APP_HTTP_TIMEOUT) as resp:
             status = getattr(resp, "status", None) or resp.getcode()
@@ -847,12 +846,12 @@ def call_monthly_api(method: str, url: str, body: dict[str, Any] | None = None) 
     except urllib.error.URLError as exc:
         reason = exc.reason
         if isinstance(reason, TimeoutError) or "timed out" in str(reason).lower():
-            raise ValueError(f"FastAPI monthly API timeout after {APP_HTTP_TIMEOUT}s at {base}") from None
-        raise ValueError(f"FastAPI monthly API connection refused at {base}: {reason}") from None
+            raise ValueError(earnings_tools.timeout_text(APP_HTTP_TIMEOUT)) from None
+        raise ValueError(earnings_tools.unreachable_text(reason)) from None
     except TimeoutError:
-        raise ValueError(f"FastAPI monthly API timeout after {APP_HTTP_TIMEOUT}s at {base}") from None
+        raise ValueError(earnings_tools.timeout_text(APP_HTTP_TIMEOUT)) from None
     except OSError as exc:
-        raise ValueError(f"FastAPI monthly API unreachable at {base}: {exc}") from None
+        raise ValueError(earnings_tools.unreachable_text(exc)) from None
     text = raw.decode("utf-8", errors="replace") if raw else ""
     return f"HTTP {status}\n{text}"
 
@@ -1538,7 +1537,7 @@ def _fx_mod():
 def _fx_open(conn: sqlite3.Connection) -> None:
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if "fx_rates" not in names:
-        raise ValueError("fx_rates table is missing; run python jobs/fx_rates.py --backfill")
+        raise ValueError("為替レートのデータがまだ無い")
 
 
 def _fx_as_of(conn: sqlite3.Connection, requested: str, quotes: tuple[str, ...]) -> str | None:
@@ -1678,7 +1677,7 @@ def tool_corpus_search(args: dict[str, Any]) -> str:
     try:
         engine = corpus.read_engine()
     except FileNotFoundError as exc:
-        raise ValueError(f"{exc}。jobs/corpus/tanshin.py・jobs/corpus/edinet.py・jobs/corpus/timely.py・jobs/corpus/logmi.py で作る") from exc
+        raise ValueError("開示の文章のデータがまだ無い") from exc
     hits = corpus.search(
         query,
         code=parse_code(args.get("code")) if args.get("code") else None,
@@ -1706,10 +1705,10 @@ def tool_corpus_read(args: dict[str, Any]) -> str:
     try:
         engine = corpus.read_engine()
     except FileNotFoundError as exc:
-        raise ValueError(f"{exc}。jobs/corpus/tanshin.py・jobs/corpus/edinet.py・jobs/corpus/timely.py・jobs/corpus/logmi.py で作る") from exc
+        raise ValueError("開示の文章のデータがまだ無い") from exc
     entries = corpus.document(doc_id, as_of=_corpus_as_of(args.get("as_of")), engine=engine)
     if not entries:
-        raise ValueError(f"doc_id {doc_id} は corpus.db に無い。corpus_search の doc_id を渡す")
+        raise ValueError(f"doc_id {doc_id} の文章は無い。corpus_search の doc_id を渡す")
     head = entries[0]
     meta = {"source": head.source.value, "doc_id": head.doc_id, "code": head.code, "doc_type": head.doc_type,
             "available_at": head.available_at.isoformat()}
@@ -1734,7 +1733,7 @@ def _briefing_engine():
     try:
         return bi, bi.read_engine()
     except FileNotFoundError as exc:
-        raise ValueError(f"{exc}。jobs/market/briefing_index.py で作る") from exc
+        raise ValueError("説明資料のデータがまだ無い") from exc
 
 
 def tool_briefing_search(args: dict[str, Any]) -> str:
@@ -1799,7 +1798,7 @@ def tool_briefing_toc(args: dict[str, Any]) -> str:
     if doc_id:
         doc = bi.get_document(doc_id, as_of=as_of, engine=engine)
         if doc is None:
-            raise ValueError(f"document_id {doc_id} は briefings.db に無い（または as_of より後）")
+            raise ValueError(f"document_id {doc_id} は無い（または as_of より後）")
         toc = bi.get_toc(doc_id, as_of=as_of, engine=engine)
         return f"{_briefing_table([doc], ('code', *BRIEFING_DOC_COLUMNS))}\n\n{_briefing_table(toc, BRIEFING_PAGE_COLUMNS)}"
     if not code_raw:
@@ -1977,7 +1976,7 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
             f"始め {_fx_fmt(r0)}（{d0}）→ 終わり {_fx_fmt(r1)}（{d1}） {(r1 / r0 - 1) * 100:+.1f}%"
             f" 高値 {_fx_fmt(hi[1])}（{hi[0]}） 安値 {_fx_fmt(lo[1])}（{lo[0]}）"
         ),
-        "要約は期間の日次の全公表日から。休日は含めない（埋めたい日は fx_rate）。保存は EUR ベースのクロス。",
+        "始め・終わり・高値・安値は期間の全公表日から。休日は含めない（埋めたい日は fx_rate）。",
         "",
         "date\trate",
         *[f"{day}\t{_fx_fmt(rate)}" for day, rate in shown],
@@ -1987,11 +1986,10 @@ def tool_fx_rates(args: dict[str, Any]) -> str:
 
 MACRO_INTERVAL_LABEL = {"day": "全観測", "week": "週次（週の最後の観測）", "month": "月次（月の最後の観測）"}
 MACRO_NOTE = (
-    "release は版の名前（FRED はその版が出た米国の日付 realtime_start、工作機械受注は 速報 / 確報）。"
-    "見える時刻: FRED は realtime_start の翌日 23:59:59 JST、工作機械受注は前の号に書かれた掲示予定"
-    "（速報は 15:00）。PDF が予定より後に作られていればその日の 23:59:59、予定が無い号は取り込んだ時刻。"
+    "release は版の名前（FRED はその版が出た米国の日付、工作機械受注は 速報 / 確報）。"
+    "見える時刻は、FRED が release の翌日 23:59:59 JST、工作機械受注が掲示の予定時刻（予定より遅れて出た号は、それより後）。"
 )
-MACRO_TABLES = {"fred": ("fred_observations", "jobs/fred.py"), "jmtba": ("jmtba_values", "jobs/jmtba.py")}
+MACRO_TABLES = {"fred": "fred_observations", "jmtba": "jmtba_values"}
 
 
 def _macro_conn():
@@ -1999,16 +1997,15 @@ def _macro_conn():
 
     path = db_file()
     if not path.is_file():
-        raise ValueError(f"missing {path}")
+        raise ValueError("データベースを読めない。少し待ってからもう一度呼ぶ")
     return sqlite_readonly_engine(path).connect()
 
 
 def _macro_need(conn, source: str) -> None:
     from sqlalchemy import inspect
 
-    table, job = MACRO_TABLES[source]
-    if not inspect(conn).has_table(table):
-        raise ValueError(f"{table} table is missing; run python {job} --backfill")
+    if not inspect(conn).has_table(MACRO_TABLES[source]):
+        raise ValueError(f"マクロ指標（{source}）のデータがまだ無い")
 
 
 def _macro_as_of(args: dict[str, Any]) -> datetime | None:
@@ -2052,8 +2049,7 @@ def tool_macro_list(args: dict[str, Any]) -> str:
                 periods[0].date.isoformat() if periods else "", *latest,
             ]))
     return "\n".join([
-        "マクロ指標の一覧。FRED（config/macro/fred_series.json）と日本工作機械工業会の工作機械受注"
-        "（config/macro/jmtba_series.json。jmtba.*、百万円、月の初日の日付）。値は版ごとに持つ。" + MACRO_NOTE,
+        "マクロ指標の一覧。jmtba.* は日本工作機械工業会の工作機械受注（百万円、月の初日の日付）。" + MACRO_NOTE,
         "FRED の units は今の版の単位。指数の古い版は別の基準年のことがある。",
         "",
         *lines,
@@ -2094,8 +2090,8 @@ def tool_macro_series(args: dict[str, Any]) -> str:
             f"始め {_macro_fmt(v0)}（{d0}）→ 終わり {_macro_fmt(v1)}（{d1}） 差 {v1 - v0:+.4g}{pct}"
             f" 高値 {_macro_fmt(hi[1])}（{hi[0]}） 安値 {_macro_fmt(lo[1])}（{lo[0]}）"
         ),
-        "値は各日付で見える最新の版。値なし（.）の日は含めない。"
-        + ("mom・yoy は印字の前月比・前年同月比（%）。" if ratios else ""),
+        "値は各日付で見える最新の版。値なしの日は含めない。"
+        + ("mom・yoy は公表された前月比・前年同月比（%）。" if ratios else ""),
         "",
         "date\tvalue\trelease" + ("\tmom\tyoy" if ratios else ""),
         *[
@@ -2706,15 +2702,15 @@ def tool_company_excel(args: dict[str, Any]) -> str:
     words = str(args.get("query") or "").split()
     with _macro_conn() as conn:
         if not inspect(conn).has_table("company_excel_versions"):
-            raise ValueError("company_excel_versions table is missing; run python jobs/market/company_excel.py")
+            raise ValueError("会社の Excel のデータがまだ無い")
         found = company_excel.versions(conn, code, as_of)
     if not found:
         cut = f"（as_of {as_of:%Y-%m-%d %H:%M} までに見えた版）" if as_of else ""
-        raise ValueError(f"{code} の Excel が無い{cut}。取り込む銘柄は config/market/company_excel.json")
+        raise ValueError(f"{code} の Excel が無い{cut}")
     v = found[0]
     path = share_path("company_excel") / code / v["file_name"]
     if not path.is_file():
-        raise ValueError(f"原本が置き場に無い: company_excel/{code}/{v['file_name']}")
+        raise ValueError(f"{v['file_name']} を読めない（ファイルが無い）")
     lines = [
         f"{code} {v['file_name']}（見える時刻 {str(v['visible_at'])[:19]}、{v['visible_rule']}）",
         f"原本 {v['source_url']}",
@@ -2798,7 +2794,7 @@ def tool_share_actions(args: dict[str, Any]) -> str:
     code4 = earnings_tools.code4(code)
     lines = [
         f"{code4} {stock['name']} 株式分割・併合と株式数（株価は含まない）",
-        "調整係数(adj_factor): 0.5 は 1株→2株の分割、2.0 は 2株→1株の併合。株式数は株。",
+        "調整係数: 0.5 は 1株→2株の分割、2.0 は 2株→1株の併合。株式数は株。",
         "",
         "## 株式分割・併合の権利落ち",
     ]

@@ -354,7 +354,7 @@ def test_earnings_docs_lists_only_doc_ids_that_corpus_holds():
     assert [(d["番号"], d["doc_id"]) for d in docs] == [
         ("20261201500009", "140120261201500009"), ("S100ABCD", ""),
         ("20260806511357", "081220260806511357"), ("20240101000001", "")]
-    assert "doc_id が空の書類は corpus に無い" in text
+    assert "doc_id が空の書類は読めない" in text
 
 
 def _docs(args):

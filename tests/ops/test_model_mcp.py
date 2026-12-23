@@ -165,7 +165,7 @@ def test_model_compute_は論点_PLアンカー_四半期と通期の表_バリ�
     assert annual[0].split("\t")[3:] == [a["id"] for a in plan["annuals"]]
     fy = plan["annuals"][-1]["id"]
     assert float(_cells(text, "通期", "net_sales")[-1]) == pytest.approx(computed["annuals"][fy]["net_sales"])
-    assert _section(text, "会社計画差") == ["会社の通期予想が DB に無い"]
+    assert _section(text, "会社計画差") == ["会社の通期予想が無い"]
     assert [line.split("\t")[0] for line in _section(text, "バリュエーション")[1:]] == list(computed["valuations"])
     assert "残差" not in text
     assert _section(text, "issues") in (["なし"], [*map(model_tools._issue_line, (i.to_dict() for i in check.issues))])
@@ -302,7 +302,7 @@ def test_model_compute_の_doc_が検証を通らなければ表の代わりに_
     doc["schemaVersion"] = "1.0"
     text, err = _call("model_compute", {"doc": doc})
     assert not err
-    assert text.splitlines()[:2] == ["保存しない文書", "文書が今のエンジンの検証を通らないので計算できない"]
+    assert text.splitlines()[:2] == ["保存しない文書", "文書に error があるので計算できない。下の issue を直す"]
     assert "\tSCHEMA\t" in text
 
 
