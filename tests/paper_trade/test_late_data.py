@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from app.paper_trade import orders, settlement
+from tests.paper_trade.conftest import SESSIONS, World, jst
+
+A, B = "72030", "67580"
+D0, D1, D2, D3, D4 = SESSIONS[2:7]
+
+
+def _world(root, close: float = 1000.0) -> World:
+    w = World(root)
+    for code in (A, B):
+        w.stock_row(code)
+        w.margin_type(code, "貸借")
+        w.prices(code, close)
+    for d in SESSIONS:
+        w.fees(d)
+    return w
+
+
+def _place(w: World, trade_type: str, side: str, qty: int, when, limit: float | None = None, code: str = A) -> int:
+    req = orders.OrderRequest(code, side, qty, "market" if limit is None else "limit", limit, "検証", trade_type)
+    return orders.place(w.paper, w.market, "a1", req, when)["order_id"]
+
+
+def _settle(w: World, day: date) -> settlement.Outcome:
+    return settlement.settle_day(w.paper, w.market, "a1", day, w.days(), w.log)
+
+
+def test_the_cash_an_opening_may_use_does_not_depend_on_when_the_bars_arrive(tmp_path) -> None:
+    dumps = []
+    for late in (False, True):
+        w = _world(tmp_path / str(late))
+        w.account(cash=1_000_000)
+        w.hold("a1", B, 3_000)
+        opening = _place(w, "margin_long", "buy", 1_000, jst(D0, "08:00"))
+        _place(w, "cash", "buy", 1_000, jst(D0, "08:01"), limit=900.0, code=B)
+        w.alert(A, D0, "004", 1)
+        w.bars(B, D0, [("09:00", 1000.0, 1_000_000)])
+        if late:
+            assert _settle(w, D0).pending == [opening]
+        w.bars(A, D0, [("09:00", 1000.0, 1_000_000)])
+        assert _settle(w, D0).complete
+        dumps.append(w.results())
+    assert dumps[0] == dumps[1]
+
+
+def test_a_day_that_waits_applies_nothing(tmp_path) -> None:
+    w = _world(tmp_path)
+    w.account()
+    w.hold("a1", B, 300)
+    w.lot("a1", A, "margin_short", 100, 100_000, D0)
+    waiting = _place(w, "margin_short", "buy", 100, jst(D1, "08:00"))
+    _place(w, "cash", "sell", 100, jst(D1, "08:00"), code=B)
+    w.bars(B, D1, [("09:00", 1000.0, 1_000_000)])
+    before = w.dump()
+    assert _settle(w, D1) == settlement.Outcome("a1", D1, pending=[waiting])
+    after = w.dump()
+    assert w.query("SELECT order_id FROM pt_orders WHERE status = 'pending_data'") == [(waiting,)]
+    with w.paper.begin() as conn:
+        conn.exec_driver_sql("UPDATE pt_orders SET status = 'open' WHERE status = 'pending_data'")
+    assert after != before and w.dump() == before
+
+
+def test_an_order_whose_bars_arrived_waits_as_open_for_the_others(tmp_path) -> None:
+    w = _world(tmp_path)
+    w.account()
+    first, second = (_place(w, "cash", "buy", 100, jst(D0, "08:00"), code=code) for code in (A, B))
+    assert _settle(w, D0).pending == [first, second]
+    w.bars(A, D0, [("09:00", 1000.0, 1_000_000)])
+    assert _settle(w, D0).pending == [second]
+    assert w.query("SELECT order_id, status FROM pt_orders ORDER BY order_id") == [(first, "open"), (second, "pending_data")]
+
+
+@pytest.mark.parametrize("bars", ["on time", "late"])
+def test_a_due_lot_is_closed_once_when_the_bars_of_the_due_date_are_late(tmp_path, bars) -> None:
+    w = _world(tmp_path)
+    w.account()
+    w.lot("a1", A, "margin_long", 300, 300_000, date(2025, 9, 24))
+    w.bars(B, D1, [("09:00", 1000.0, 1_000_000)])
+    assert _settle(w, D0).complete
+    [(forced,)] = w.query("SELECT order_id FROM pt_orders WHERE origin = 'due'")
+    _place(w, "cash", "buy", 100, jst(D1, "08:00"), code=B)
+    if bars == "late":
+        assert _settle(w, D1).pending == [forced]
+        assert w.query("SELECT COUNT(*) FROM pt_fills") == [(0,)]
+    w.bars(A, D1, [("09:00", 1100.0, 1_000_000)])
+    assert _settle(w, D1).complete
+    assert w.query("SELECT status, filled_qty FROM pt_orders ORDER BY order_id DESC LIMIT 2") == [("filled", 100), ("filled", 300)]
+    assert w.query("SELECT COUNT(*) FROM pt_margin_lots") == [(0,)]
+    assert w.query("SELECT amount FROM pt_cash_ledger WHERE kind = 'margin_settlement'") == [(30_000,)]
