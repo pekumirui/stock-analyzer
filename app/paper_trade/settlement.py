@@ -112,7 +112,7 @@ def _corporate_actions(conn: Connection, market: Market, account_id: str, day: d
             CorporateAction.account_id == account_id, CorporateAction.code == code,
             CorporateAction.effective_date == day, CorporateAction.kind == kind)).first()
         lot, opened = _lot(conn, account_id, code)
-        if done is not None or not lot.qty:
+        if done is not None or not lot.qty or opened == day:
             continue
         after, fraction = corporate.apply_split(lot, price.adj_factor)
         _store(conn, account_id, code, after, opened or day)
@@ -185,6 +185,8 @@ def _fills(conn: Connection, market: Market, account, day: date, log: Log) -> in
                 log(f"{ALERT} pending_data account={account.account_id} code={code} day={day} "
                     f"orders={','.join(map(str, ids))} 日足に出来高があるのに 1 分足が無い")
             continue
+        conn.execute(update(Order).where(Order.order_id.in_([o.order_id for o in group]), Order.status == "pending_data")
+                     .values(status="open"))
         made = fill.fill(
             [fill.Order(o.order_id, side, o.qty, o.order_type, o.limit_price, aware(o.start_at)) for o in group],
             bars, market.prev_close(code, day), account.participation_rate, account.slippage_bps,
