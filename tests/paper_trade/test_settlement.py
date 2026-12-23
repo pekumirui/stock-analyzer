@@ -370,12 +370,9 @@ def test_one_day_runs_split_fills_rights_payment_expiry_nav_in_order(tmp_path, s
     once = w.dump()
     assert _settle(w, acct, CUM).pending == out.pending
     assert w.dump() == once
-    held = int(200 / adj)
-    trading = buy or sell
-    if not (missing and trading):
-        held += 100 * buy - 100 * sell
+    stuck = missing and (buy or sell)
+    held = 200 if stuck else int(200 / adj) + 100 * buy - 100 * sell
     assert w.query("SELECT COALESCE(SUM(qty), 0) FROM pt_positions") == [(held,)]
-    stuck = missing and trading
     assert out.complete is (not stuck)
     rights = w.query("SELECT period_end, qty, amount FROM pt_dividend_rights ORDER BY period_end")
     paid = 1400 if disclosed and not stuck else None

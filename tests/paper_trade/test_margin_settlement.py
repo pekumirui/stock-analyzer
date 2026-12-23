@@ -549,7 +549,7 @@ def test_an_ex_date_drops_earlier_orders_but_resizes_the_forced_one(w) -> None:
     assert _lots(w, "qty, entry_value") == [(600, 300_000)]
 
 
-def test_a_split_applied_on_a_day_still_waiting_for_bars_is_not_applied_to_the_price_again(w) -> None:
+def test_a_split_on_a_day_waiting_for_bars_changes_neither_the_shares_nor_their_value(w) -> None:
     _ex_day(w, 0.5, "1")
     w.prices(B, 500.0)
     w.account()
@@ -560,6 +560,7 @@ def test_a_split_applied_on_a_day_still_waiting_for_bars_is_not_applied_to_the_p
     assert not _settle(w, D2).complete
     with w.paper.connect() as conn:
         now = book.collateral(conn, w.market, "a1", D3)
+    assert _lots(w, "qty") == w.query("SELECT qty FROM pt_positions") == [(100,)]
     assert (now.long_value, now.unrealized, now.substitute) == (100_000, 0, 80_000)
 
 

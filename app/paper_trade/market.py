@@ -35,6 +35,10 @@ class DayPrice:
     adj_factor: float
     ex_rt: str | None
 
+    @property
+    def split_kind(self) -> str | None:
+        return None if self.adj_factor == 1.0 else SPLIT_KINDS.get(self.ex_rt or "")
+
 
 @dataclass(frozen=True)
 class Listing:
