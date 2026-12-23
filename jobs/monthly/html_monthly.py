@@ -119,7 +119,7 @@ _CHARSET_ALIAS = {
     "ms932": "cp932",
 }
 _HTML_ROOT_RE = re.compile(r"<!doctype\s+html\b|<html\b", re.I)
-_HTML_END_RE = re.compile(r"</html\s*>", re.I)
+_HTML_END_RE = re.compile(r"</(?:html|body)\s*>", re.I)
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 
 
