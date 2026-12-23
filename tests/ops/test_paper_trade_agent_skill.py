@@ -204,7 +204,7 @@ def test_second_run_changes_nothing_and_has_no_claude_files(env: dict[str, str])
     rules = (repo / "rules.md").read_text(encoding="utf-8")
     assert "初期資金 1,000 万円。開設日は 2026-12-17" in rules
     assert "基準は 2026-12-16 の終値から数えた配当込みTOPIX" in rules
-    assert "配当込みTOPIX を年率 +10%pt" in (repo / "AGENTS.md").read_text(encoding="utf-8")
+    assert "配当込みTOPIX + 15%pt" in (repo / "AGENTS.md").read_text(encoding="utf-8")
     assert "Claude" not in rules
     assert "{" not in rules
     token_file = Path(env["HOME"]) / ".config" / "paper-trade" / "fund.env"
