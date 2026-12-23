@@ -982,7 +982,7 @@ reason に売買の根拠を書く。返す session_date が対象営業日、st
 
 `mcp/paper_mcp.py` `tool_list_orders`
 
-注文の一覧と約定の明細（新しい順）。status は open（約定待ち）・pending_data（1 分足が無く精算待ち）・filled・expired（引けで失効。一部約定を含む）・cancelled。origin は agent（自分の発注）・margin_call（追証の強制決済）・due（期日の強制決済）。closed_reason は、規制や追証で約定させない・減らす・取り消すとした理由。reserved_ の額は発注のときの値で、効くのは約定待ちの間だけ。
+注文の一覧と約定の明細（新しい順）。status は open（約定待ち）・pending_data（1 分足が無く精算待ち）・filled・expired（引けで失効。一部約定を含む）・cancelled。origin は agent（自分の発注）・margin_call（追証の強制決済）・due（期日の強制決済）。closed_reason は、規制・追証・分割や併合で約定させない・減らす・取り消すとした理由。reserved_ の額は発注のときの値で、効くのは約定待ちの間だけ。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

@@ -6,13 +6,13 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import insert, update
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "mcp"))
 
 from app.paper_trade import orders
-from app.paper_trade.db import Position
+from app.paper_trade.db import MarginLot, Position
 from tests.paper_trade.conftest import OPENED, SESSIONS, World, jst
 from tools.paper_trade import admin
 
@@ -112,3 +112,32 @@ def test_force_liquidate_closes_the_lots_of_one_trade_type(w, trade_type, differ
     assert w.query("SELECT trade_type, qty FROM pt_margin_lots") == [(other, 200)]
     assert w.query("SELECT amount FROM pt_cash_ledger WHERE kind = 'margin_settlement'") == [(difference,)]
     assert w.query("SELECT status FROM pt_orders WHERE status != 'filled'") == [("cancelled",)]
+
+
+def test_force_liquidate_clears_a_delisted_short_past_its_due_date(world, monkeypatch, capsys) -> None:
+    w = world
+    monkeypatch.setattr(admin, "_market", lambda _args: w.market)
+    w.stock_row(CODE)
+    w.stock_row("67580")
+    w.prices(CODE, 1000.0, days=SESSIONS[:4])
+    w.prices("67580", 1000.0)
+    w.account("a1")
+    w.lot("a1", CODE, "margin_short", 1000, 1_000_000, OPENED)
+    with w.paper.begin() as conn:
+        conn.execute(update(MarginLot).values(due_date=SESSIONS[4]))
+    last = SESSIONS[-1]
+    _run(w, "settle", "--date", SESSIONS[-2].isoformat())
+    assert w.query("SELECT origin, session_date FROM pt_orders WHERE status = 'open'") == [("due", last.isoformat())]
+    order = ("force-liquidate", "--id", "a1", "--code", "7203", "--price", "1100", "--date", SESSIONS[-2].isoformat(), "--note", "TOB")
+    assert admin.main(["--db", str(w.paper_path), *order]) == 1
+    assert "持っていない" in capsys.readouterr().err
+
+    text = _run(w, *order, "--trade-type", "margin_short")
+
+    assert "差金 -100,000 円" in text and "取り消した返済注文 1 件" in text
+    assert w.query("SELECT COUNT(*) FROM pt_margin_lots") == [(0,)]
+    [(status, reason)] = w.query("SELECT status, closed_reason FROM pt_orders WHERE session_date = ?", last.isoformat())
+    assert status == "cancelled" and "TOB" in reason
+    assert "WARNING paper_trade stale" not in _run(w, "settle", "--date", last.isoformat())
+    assert w.query("SELECT margin_short_value, margin_pnl FROM pt_daily_nav WHERE date = ?", last.isoformat()) == [(0, 0)]
+    assert w.query("SELECT COUNT(*) FROM pt_orders WHERE status = 'open'") == [(0,)]
