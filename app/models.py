@@ -230,7 +230,7 @@ class MarginBalance(Base):
     )
     code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
     date = Column(Date, primary_key=True, comment="申込日。残高の時点")
-    pub_date = Column(Date, comment="公表日。申込日 2026-09-24 以前は NULL")
+    pub_date = Column(Date, comment="公表日。申込日 2026-09-24 以前は NULL（見え始めは app/market/margin.py の balances_on）")
     iss_type = Column(String(1), nullable=False, comment="1=信用銘柄, 2=貸借銘柄, 3=その他")
     short_vol = Column(Float, comment="売残の合計（株）")
     long_vol = Column(Float, comment="買残の合計（株）")
@@ -502,6 +502,10 @@ class ScreenMetric(Base):
     rs_rank = Column(Integer, comment="RS。1〜99")
     last_earnings_date = Column(Date, comment="直近の決算短信の発表日")
     op_turned_profit = Column(Boolean, comment="累計の営業利益が前年同期の赤字から黒字になった")
+    margin_type = Column(String, comment="貸借 / 信用 / その他。NULL は区分の記録が無い")
+    margin_ratio = Column(Float, comment="信用倍率。信用買残 ÷ 信用売残。売残が 0 なら NULL")
+    margin_long_days = Column(Float, comment="信用買残 ÷ 20 営業日の平均出来高（日）。分割の前後は株数をそろえる")
+    margin_short_days = Column(Float, comment="信用売残 ÷ 20 営業日の平均出来高（日）")
 
 
 class EarningsDatePub(Base):

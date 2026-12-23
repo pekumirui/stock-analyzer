@@ -5,6 +5,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from app.market.margin import MARGIN_TYPES
 from app.market.market_index import MARKET_OF, MARKETS
 from app.models import ScreenMetric
 from earnings_tools import _clamp, _str_list, _tsv, code4
@@ -12,7 +13,7 @@ from earnings_tools import _clamp, _str_list, _tsv, code4
 DEFAULT_LIMIT = 30
 MAX_LIMIT = 100
 MAX_FILTERS = 20
-NOT_FIELDS = ("code", "price_date", "computed_at", "div_up_from_start")
+NOT_FIELDS = ("code", "price_date", "computed_at", "div_up_from_start", "margin_type")
 FIELDS = {c.key: c for c in ScreenMetric.__table__.columns if c.key not in NOT_FIELDS}
 KINDS = {name: c.type.python_type for name, c in FIELDS.items()}
 STREAK, STREAK_OPEN = "div_up_years", "div_up_from_start"
@@ -87,6 +88,10 @@ def _markets(asked: list[str]) -> list[str]:
     return _names(asked, {m: [k for k, v in MARKET_OF.items() if v == m] for m in MARKETS}, "markets")
 
 
+def _margin_types(asked: list[str]) -> list[str]:
+    return _names(asked, {m: [m] for m in MARGIN_TYPES}, "margin_types")
+
+
 def _in(column: str, names: list[str]) -> str:
     return f"{column} IN ({', '.join('?' * len(names))})"
 
@@ -110,6 +115,7 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
         raise ValueError(f"order は {' か '.join(ORDERS)}")
     limit = _clamp(args.get("limit"), DEFAULT_LIMIT, 1, MAX_LIMIT, "limit")
     asked_sectors, asked_markets = _str_list(args.get("sectors"), "sectors"), _str_list(args.get("markets"), "markets")
+    margin_types = _margin_types(_str_list(args.get("margin_types"), "margin_types"))
     conn = open_db()
     conn.row_factory = sqlite3.Row
     try:
@@ -122,6 +128,11 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
                 scope.append(_in(column, names))
                 scope_args += names
         source = f"FROM screen_metrics m JOIN stocks s ON s.code = m.code WHERE {' AND '.join(scope)}"
+        no_margin_type = 0
+        if margin_types:
+            no_margin_type = conn.execute(f"SELECT COUNT(*) {source} AND m.margin_type IS NULL", scope_args).fetchone()[0]
+            source += f" AND {_in('m.margin_type', margin_types)}"
+            scope_args += margin_types
         used = list(dict.fromkeys(name for name, _, _ in filters))
         counts = ", ".join(f"COALESCE(SUM(m.{n} IS NULL), 0)" for n in used)
         some_missing = f"COALESCE(SUM({' OR '.join(f'm.{n} IS NULL' for n in used)}), 0)" if used else "0"
@@ -148,9 +159,11 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
     if used:
         by_field = "、".join(f"{n} {k}" for n, k in zip(used, each) if k)
         lines.append(f"値が無くて外れた会社 {missing} 社" + (f"（{by_field}）" if by_field else ""))
+    if no_margin_type:
+        lines.append(f"貸借区分がまだ入っていなくて外れた会社 {no_margin_type} 社（夜の日次バッチが入れる）")
     if rows:
-        head = ["code", "銘柄", "業種", "市場", *shown]
-        body = [[code4(r["code"]), r["name"], r["sector33"], r["market"], *(_show(r, n) for n in shown)] for r in rows]
+        head = ["code", "銘柄", "業種", "市場", "貸借区分", *shown]
+        body = [[code4(r["code"]), r["name"], r["sector33"], r["market"], r["margin_type"] or "", *(_show(r, n) for n in shown)] for r in rows]
         lines += ["", _tsv([head, *body])]
     if STREAK in shown and any(r[STREAK_OPEN] for r in rows):
         lines += ["", f"{STREAK} の + は、データの始まりまで増配が続いている。本当の年数はもっと長いかもしれない"]

@@ -3459,6 +3459,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "割安さ = per（予想）、pbr、dividend_yield（予想）、peg_3y（過去 3 年の EPS 成長）、peg_fc（予想の EPS 成長）\n"
             "質 = roe、equity_ratio、op_margin。配当 = payout_fc（予想）、div_up_years（連続増配の年数）\n"
             "規模 = market_cap、turnover_20d（1 日の売買代金の平均）。株価 = ret_20d、ret_60d、from_high_52w（高値なら 0、1 割下なら -10）、rs_rank（1〜99）\n"
+            "信用の需給 = margin_ratio（信用倍率。買残 ÷ 売残で、売残 0 は値なし）、margin_long_days・margin_short_days（買残・売残が 20 日平均出来高の何日分か）\n"
             "日付 = last_earnings_date（YYYY-MM-DD）"
         ),
         {
@@ -3479,6 +3480,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 },
                 "sectors": {"type": "array", "items": {"type": "string"}, "description": "33業種名（電気機器）"},
                 "markets": {"type": "array", "items": {"type": "string", "enum": list(screen_tools.MARKETS)}},
+                "margin_types": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(screen_tools.MARGIN_TYPES)},
+                    "description": "貸借区分。制度信用で空売りできるのは 貸借 だけ、信用買いは 貸借 と 信用。売り禁は見ないので stock_overview で確かめる",
+                },
                 "sort": {"type": "string", "description": "並べる項目。既定は最初の条件の項目、条件が無ければ market_cap"},
                 "order": {"type": "string", "enum": list(screen_tools.ORDERS), "description": "既定 desc（大きい順）"},
                 "limit": {"type": "integer", "description": "1-100、既定 30"},
