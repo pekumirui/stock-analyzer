@@ -177,7 +177,7 @@ def test_random_trading_keeps_every_invariant(world, seed) -> None:
     [(realized,)] = world.query("SELECT COALESCE(SUM(realized), 0) FROM pt_tax_years")
     everything = Counter(dict(world.query("SELECT kind, SUM(amount) FROM pt_cash_ledger GROUP BY kind")))
     if not {k for k in run.accepted if k[0] == "cash"}:
-        assert realized == sum(everything[k] for k in ("margin_settlement", "margin_interest", "lending_fee", "lending_premium", "dividend_adjustment"))
+        assert realized == sum(everything[k] for k in ("margin_settlement", "margin_interest", "stock_loan", "lending_premium", "dividend_adjustment"))
 
 
 @pytest.mark.parametrize("seed", range(100, 108))
@@ -194,6 +194,6 @@ def test_a_margin_only_account_ends_with_gains_less_costs_and_tax(world, seed) -
     assert run._lots() == Counter()
     money = Counter(dict(world.query("SELECT kind, SUM(amount) FROM pt_cash_ledger WHERE kind != 'deposit' GROUP BY kind")))
     [(cash, nav)] = world.query("SELECT cash, nav FROM pt_daily_nav ORDER BY date DESC LIMIT 1")
-    gains = sum(money[k] for k in ("margin_settlement", "margin_interest", "lending_fee", "lending_premium", "dividend_adjustment"))
+    gains = sum(money[k] for k in ("margin_settlement", "margin_interest", "stock_loan", "lending_premium", "dividend_adjustment"))
     assert cash == nav == start + gains - tax.annual_tax(gains)
-    assert set(money) <= {"margin_settlement", "margin_interest", "lending_fee", "lending_premium", "dividend_adjustment", "tax_withheld", "tax_refund"}
+    assert set(money) <= {"margin_settlement", "margin_interest", "stock_loan", "lending_premium", "dividend_adjustment", "tax_withheld", "tax_refund"}

@@ -161,7 +161,7 @@
 | 名前 | 値 |
 |---|---|
 | `BUY_INTEREST_RATE` | `Fraction("0.0280")` |
-| `LENDING_FEE_RATE` | `Fraction("0.0115")` |
+| `STOCK_LOAN_RATE` | `Fraction("0.0115")` |
 | `SUBSTITUTE_RATE` | `Fraction("0.80")` |
 | `MAINTENANCE_RATE` | `Fraction("0.20")` |
 | `MINIMUM_DEPOSIT` | `300_000` |
@@ -169,7 +169,7 @@
 | `YEAR_DAYS` | `365` |
 | `LEGS` | `{ ("cash", "buy"): Leg("現物買", True, 1), ("cash", "sell"): Leg("現物売", False, 1), ("margin_…` |
 | `DIRECTION` | `{trade_type: leg.direction for (trade_type, _), leg in LEGS.items()}` |
-| `CARRY` | `{"margin_long": ("margin_interest", BUY_INTEREST_RATE), "margin_short": ("lending_fee", L…` |
+| `CARRY` | `{"margin_long": ("margin_interest", BUY_INTEREST_RATE), "margin_short": ("stock_loan", ST…` |
 | `STANDARD` | `Terms(Fraction("0.30"), Fraction(0))` |
 | `FIRST_STAGE` | `Terms(Fraction("0.50"), Fraction("0.20"))` |
 | `REGULATED` | `{ "003": FIRST_STAGE, "004": Terms(Fraction("0.70"), Fraction("0.40")), "005": Terms(Frac…` |

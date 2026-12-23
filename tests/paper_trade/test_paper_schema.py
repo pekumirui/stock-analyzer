@@ -144,7 +144,7 @@ def test_a_bar_fills_an_order_at_most_once(engine) -> None:
     ("deposit", 1, True), ("dividend", 800, True), ("tax_refund", 10, True),
     ("withdrawal", -1, True), ("tax_withheld", -203, True),
     ("deposit", -1, False), ("tax_withheld", 203, False), ("dividend", 0, False),
-    ("margin_interest", -1, True), ("lending_fee", -1, True), ("margin_interest", 1, False), ("lending_fee", 1, False),
+    ("margin_interest", -1, True), ("stock_loan", -1, True), ("margin_interest", 1, False), ("stock_loan", 1, False),
     *((kind, amount, amount != 0) for kind in pt.CASH_EITHER for amount in (1, -1, 0)),
 ])
 def test_ledger_sign_follows_kind(engine, kind: str, amount: int, ok: bool) -> None:

@@ -13,7 +13,7 @@ from app.paper_trade.corporate import SETTLEMENT_DAYS, split_ratio
 from app.paper_trade.tax import NATIONAL_TAX, PriceLike
 
 BUY_INTEREST_RATE = Fraction("0.0280")
-LENDING_FEE_RATE = Fraction("0.0115")
+STOCK_LOAN_RATE = Fraction("0.0115")
 SUBSTITUTE_RATE = Fraction("0.80")
 MAINTENANCE_RATE = Fraction("0.20")
 MINIMUM_DEPOSIT = 300_000
@@ -38,7 +38,7 @@ LEGS = {
     ("margin_short", "buy"): Leg("信用返済買", False, -1),
 }
 DIRECTION = {trade_type: leg.direction for (trade_type, _), leg in LEGS.items()}
-CARRY = {"margin_long": ("margin_interest", BUY_INTEREST_RATE), "margin_short": ("lending_fee", LENDING_FEE_RATE)}
+CARRY = {"margin_long": ("margin_interest", BUY_INTEREST_RATE), "margin_short": ("stock_loan", STOCK_LOAN_RATE)}
 
 
 @dataclass(frozen=True)

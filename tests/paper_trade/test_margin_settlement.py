@@ -104,7 +104,7 @@ def test_one_long_one_short_one_dividend_by_hand(w) -> None:
     _place(w, "margin_short", "buy", 500, jst(LAST, "08:00"), code=B)
     _settle(w, LAST)
     assert _ledger(w)[2:] == [
-        ("margin_settlement", 50_000), ("lending_fee", -441), ("lending_premium", -150), ("tax_withheld", -10_037),
+        ("margin_settlement", 50_000), ("stock_loan", -441), ("lending_premium", -150), ("tax_withheld", -10_037),
         ("margin_settlement", 100_000), ("margin_interest", -1_073), ("tax_withheld", -20_098)]
     assert w.query("SELECT realized, dividends, withheld FROM pt_tax_years") == [(173_741, 0, 35_295)]
     assert w.query("SELECT cash, nav, margin_pnl, maintenance_ratio FROM pt_daily_nav ORDER BY date DESC LIMIT 1") == [
@@ -489,7 +489,7 @@ def test_dividend_adjustments_count_the_lots_at_the_last_cum_close_and_are_tradi
     realized, dividends = w.query("SELECT realized, dividends FROM pt_tax_years")[0]
     booked = dict(w.query("SELECT kind, SUM(amount) FROM pt_cash_ledger GROUP BY kind"))
     assert dividends == (9_150 if held else 0)
-    assert realized == SIGN[trade_type] * amount + booked.get("margin_settlement", 0) + booked.get("margin_interest", 0) + booked.get("lending_fee", 0)
+    assert realized == SIGN[trade_type] * amount + booked.get("margin_settlement", 0) + booked.get("margin_interest", 0) + booked.get("stock_loan", 0)
 
 
 def test_a_short_pays_the_adjustment_and_gets_the_tax_back(w) -> None:
@@ -612,7 +612,7 @@ def test_a_lot_pays_for_each_application_date_it_was_open_overnight(w, close_on,
     _settle(w, close_on)
     booked = dict(_ledger(w))
     assert booked["lending_premium"] == -premium
-    assert w.query("SELECT realized FROM pt_tax_years") == [(booked["lending_fee"] - premium,)]
+    assert w.query("SELECT realized FROM pt_tax_years") == [(booked["stock_loan"] - premium,)]
 
 
 def test_partial_closes_prorate_the_premium_and_book_one_row(w) -> None:
@@ -693,7 +693,7 @@ def test_force_liquidation_settles_one_side_of_the_lots(w, trade_type, price, ga
     close = _place(w, trade_type, CLOSE[trade_type], 100, jst(D1, "08:00"))
     done = settlement.liquidate(w.paper, "a1", A, price, D1, "TOB", jst(D1, "08:30"), trade_type)
     days = 2
-    cost = math.floor(300_000 * (margin.BUY_INTEREST_RATE if trade_type == "margin_long" else margin.LENDING_FEE_RATE) * days / 365)
+    cost = math.floor(300_000 * (margin.BUY_INTEREST_RATE if trade_type == "margin_long" else margin.STOCK_LOAN_RATE) * days / 365)
     assert done == {"account_id": "a1", "code": A, "trade_type": trade_type, "qty": 300, "price": price, "difference": gain, "costs": cost,
                     "realized": gain - cost, "cancelled_closes": 1}
     assert _order(w, close)[0] == "cancelled" and "TOB" in _order(w, close)[2]
