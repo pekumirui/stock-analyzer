@@ -1069,7 +1069,7 @@ def _assert_monthly_row_order(c) -> None:
         ("カラオケ全店 来客数", "yoy_index"),
     ])
     r = c.put(f"/api/v1/tables/{code}/2024/values",
-              json={"element": "カラオケ全店 来客数(前年比)", "month": 1, "value": 104.6})
+              json={"element": "カラオケ全店 来客数(前年比)", "month": 1, "value": 104.6, "change": {"reason": "misread"}})
     _expect(r, 200, "60590 2024 visitors")
 
     y2025 = c.get(f"/api/v1/tables/{code}/2025")
