@@ -37,50 +37,56 @@ flowchart LR
   n22[("fx_rates")]:::ext
   n23[("jmtba_releases")]:::ext
   n24[("jmtba_values")]:::ext
-  n25[("monthly_elements")]:::ext
-  n26[("statements")]:::ext
-  n27[("tdnet_disclosures")]:::ext
-  n28[("tdnet_pdf_documents")]:::ext
-  n29[("topix")]:::ext
-  n30[("transcript_tags")]:::ext
-  n31[("transcripts")]:::ext
-  n32[("xbrl_documents")]:::ext
-  n33[("xbrl_filings")]:::ext
+  n25[("lending_fees")]:::ext
+  n26[("margin_alerts")]:::ext
+  n27[("monthly_elements")]:::ext
+  n28[("statements")]:::ext
+  n29[("stock_class_intervals")]:::ext
+  n30[("tdnet_disclosures")]:::ext
+  n31[("tdnet_pdf_documents")]:::ext
+  n32[("topix")]:::ext
+  n33[("transcript_tags")]:::ext
+  n34[("transcripts")]:::ext
+  n35[("xbrl_documents")]:::ext
+  n36[("xbrl_filings")]:::ext
   n0 --> n14
   n0 --> n15
   n1 -.- n19
-  n1 -.- n33
+  n1 -.- n36
   n2 -.- n18
   n2 -.- n19
-  n2 -.- n33
-  n3 --> n30
-  n3 --> n31
-  n4 -.- n32
-  n4 -.- n33
-  n5 -.- n28
-  n5 -.- n32
-  n5 -.- n33
+  n2 -.- n36
+  n3 --> n33
+  n3 --> n34
+  n4 -.- n35
+  n4 -.- n36
+  n5 -.- n31
+  n5 -.- n35
+  n5 -.- n36
   n6 -.- n16
-  n6 -.- n26
-  n6 -.- n27
   n6 -.- n28
-  n6 -.- n32
-  n6 -.- n33
+  n6 -.- n30
+  n6 -.- n31
+  n6 -.- n35
+  n6 -.- n36
   n7 -.- n16
-  n7 -.- n27
-  n7 -.- n28
-  n7 -.- n32
-  n7 -.- n33
+  n7 -.- n30
+  n7 -.- n31
+  n7 -.- n35
+  n7 -.- n36
   n8 --> n20
   n8 --> n21
   n9 --> n22
   n10 --> n23
   n10 --> n24
-  n11 -.- n25
+  n11 -.- n27
   n12 --> n17
   n13 -.- n17
+  n13 -.- n25
   n13 -.- n26
+  n13 -.- n28
   n13 -.- n29
+  n13 -.- n32
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -102,4 +108,4 @@ flowchart LR
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |
 | `jobs/migrate.py` |  | `monthly_elements` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |
-| `jobs/paper_trade/settle.py` |  | `daily_prices`, `statements`, `topix` |
+| `jobs/paper_trade/settle.py` |  | `daily_prices`, `lending_fees`, `margin_alerts`, `statements`, `stock_class_intervals`, `topix` |

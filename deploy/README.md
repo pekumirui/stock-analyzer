@@ -207,6 +207,8 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 - `pending_data`: 日足に出来高があるのに 1 分足が無い。その口座はその日で止まり、次の回に同じ日からやり直す。1 分足は直近 7 日まで取り直されるので、それを過ぎても続くなら 1 分足の取得を調べる
 - `stale`: 保有銘柄の日足が無い。上場廃止なら確定価格で清算する
 - `adj_factor`: 分割・併合ではない調整（ライツイシューなど）。保有は直さないので、手で確かめる
+- `margin_call`: 信用の維持率が 20% を割った。翌営業日の寄付きで全部の建玉を返済するので、手は要らない。何日も続くなら、出来高が足りないか売買の無い銘柄を持っている
+- `lending_fee`: 品貸料の表（`lending_fees`）が無い申込日がある。「次の精算で表があれば積む」の間に取り直せば間に合う（[株価](../docs/jobs/market.md)「品貸料（逆日歩）」）
 
 ```bash
 .venv/bin/python tools/paper_trade/admin.py report               # 口座ごとの現金・拘束・時価・NAV・対 TOPIX

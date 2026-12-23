@@ -431,7 +431,7 @@ flowchart LR
 ### lending_fees
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`
 
 ### limit_move_reasons
 
@@ -441,7 +441,7 @@ flowchart LR
 ### margin_alerts
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `GET /api/stock/{code}/overview`
+- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/stock/{code}/overview`
 
 ### margin_balances
 
@@ -486,7 +486,7 @@ flowchart LR
 ### stock_class_intervals
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/stock/{code}/overview`
+- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/stock/{code}/overview`
 
 ### stocks
 
