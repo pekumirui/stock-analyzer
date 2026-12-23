@@ -16,6 +16,8 @@ from ...monthly.ingest import (
     monthly_element_label, monthly_series_kind, parse_monthly_unit, reject_prior_period_element,
     same_yoy_element, uncovered_yoy_number_twins,
 )
+from ...monthly import past_values
+from ...monthly.past_values import Change, Revised, Unkept
 from ...monthly.publications import PublicationError, parse_publication, record_manual, record_written
 from ...point_in_time import parse_as_of
 
@@ -25,6 +27,13 @@ def publication_from_body(body: dict):
         return None
     try:
         return parse_publication(body["publication"])
+    except PublicationError as exc:
+        raise ApiError(400, "INVALID_PARAM", exc.message) from exc
+
+
+def change_from_body(body: dict) -> Change:
+    try:
+        return past_values.parse_change(body.get("change"))
     except PublicationError as exc:
         raise ApiError(400, "INVALID_PARAM", exc.message) from exc
 
@@ -39,6 +48,10 @@ def stamp_new_months(
 
 
 _INVALID_VALUE_MSG = "value は数値のみ受け付けます。単位(%、円など)やカンマは除去してください。"
+_CHANGE_REQUIRED_MSG = (
+    "入っている値を変えるときは change が要ります。会社が訂正した・確報に差し替えたなら "
+    "{\"reason\": \"revised\", \"on\": \"その公表日\"}、こちらの読み間違いなら {\"reason\": \"misread\"} です。"
+)
 _SIMILAR_MSG = "類似する要素が既に存在します。既存要素を使うか、force=true で強制登録してください。"
 _YOY_NUMBER_MSG = (
     "同じ指標の number と前年比が別行になります。"
@@ -301,11 +314,13 @@ def _get_element(db: Session, code: str, year: int, element: str) -> MonthlyElem
     return row
 
 
-def _upsert_value(db: Session, code: str, year: int, element: str, month: int, value: float | None) -> bool:
+def _upsert_value(db: Session, code: str, year: int, element: str, month: int, value: float | None,
+                  change: Change) -> bool:
     row = db.get(MonthlyValue, (code, year, element, month))
     if value is None:
         if row is None:
             return False
+        past_values.drop(db, code, year, element, month)
         db.delete(row)
         return True
     if row is None:
@@ -313,6 +328,11 @@ def _upsert_value(db: Session, code: str, year: int, element: str, month: int, v
         return True
     if row.value == value:
         return False
+    if change is Unkept.NOT_STATED:
+        raise ApiError(400, "CHANGE_REQUIRED", _CHANGE_REQUIRED_MSG,
+                       extra={"element": element, "month": month, "current": row.value, "incoming": value})
+    if isinstance(change, Revised):
+        past_values.keep(db, row, change)
     row.value = value
     return True
 

@@ -11,7 +11,7 @@ from ...monthly.ingest import (
 from ._common import (
     ApiError, _canonical_element, _element_unit, _ensure_element, _get_element, _get_table,
     _ingest_error, _lookup_element, _parse_code, _parse_element, _parse_month, _parse_unit,
-    _parse_value, _parse_year, _require_object, _require_stock, _upsert_value,
+    _parse_value, _parse_year, _require_object, _require_stock, _upsert_value, change_from_body,
     forbid_proxied_write, publication_from_body, stamp_new_months,
 )
 from ..shape import Shape, one_of
@@ -166,10 +166,11 @@ def put_value(code: str, year: str, payload: dict | None = Body(None),
     _get_table(db, code, year_i)
     _get_element(db, code, year_i, element)
     pub = publication_from_body(body)
+    change = change_from_body(body)
 
     def _write() -> None:
         before = value_months(db, code)
-        _upsert_value(db, code, year_i, element, month, value)
+        _upsert_value(db, code, year_i, element, month, value, change)
         stamp_new_months(db, code, before, pub, None if value is None else (year_i, month))
 
     run_sqlite_write(db, _write)
@@ -204,11 +205,12 @@ def put_values_batch(code: str, year: str, payload: dict | None = Body(None),
     _get_table(db, code, year_i)
     _get_element(db, code, year_i, element)
     pub = publication_from_body(body)
+    change = change_from_body(body)
 
     def _write() -> None:
         before = value_months(db, code)
         for month, value in ops.items():
-            _upsert_value(db, code, year_i, element, month, value)
+            _upsert_value(db, code, year_i, element, month, value, change)
         listed = [month for month, value in ops.items() if value is not None]
         stamp_new_months(db, code, before, pub, (year_i, max(listed)) if listed else None)
 

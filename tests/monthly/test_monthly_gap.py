@@ -1,6 +1,6 @@
 from datetime import date
 
-from jobs.monthly.monthly_gap import find_gap
+from jobs.monthly.monthly_gap import find_gap, open_corrections
 
 TODAY = date(2026, 12, 12)
 
@@ -37,3 +37,28 @@ def test_names_the_oldest_unfilled_pdf() -> None:
     docs = [_doc(date(2026, 11, 13), (2026, 10), "oct.pdf"), _doc(date(2026, 12, 8), (2026, 11), "nov.pdf")]
     gap = find_gap("7685", docs, (2026, 9), TODAY)
     assert (gap.pdf, gap.pdf_month, gap.days) == ("oct.pdf", (2026, 10), 29)
+
+
+CORRECTION = "20261210_8410_セブン銀行_(訂正)「2026年10月 月次データ(単体)」の一部訂正について.pdf"
+MONTHLY = "20261210_8410_セブン銀行_2026年11月 月次データ(単体).pdf"
+PDFS = [(date(2026, 12, 10), CORRECTION), (date(2026, 12, 10), MONTHLY)]
+
+
+def test_names_a_correction_no_value_was_taken_from() -> None:
+    lines = [c.line() for c in open_corrections("8410", PDFS, set(), set(), TODAY)]
+    assert lines == [f"gap monthly correction code=8410 days=2 pdf={CORRECTION}"]
+
+
+def test_correction_is_settled_by_a_value_revised_from_it_or_by_a_person() -> None:
+    assert open_corrections("8410", PDFS, {CORRECTION}, set(), TODAY) == []
+    assert open_corrections("8410", PDFS, set(), {CORRECTION}, TODAY) == []
+    assert len(open_corrections("8410", PDFS, {MONTHLY}, set(), TODAY)) == 1
+
+
+def test_correction_file_name_matches_in_either_unicode_form() -> None:
+    import unicodedata
+
+    pdf = "20261210_8410_バンク_(訂正)「10月」.pdf"
+    decomposed = unicodedata.normalize("NFD", pdf)
+    assert decomposed != pdf
+    assert open_corrections("8410", [(date(2026, 12, 10), decomposed)], {pdf}, set(), TODAY) == []
