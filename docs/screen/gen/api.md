@@ -2576,6 +2576,13 @@
 | `purpose` | string | ○ |  |
 | `history` | [StockHolderPoint](#stockholderpoint) の配列 |  |  |
 
+### StockLendingFee
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `per_day` | number |  |  |
+| `max_per_day` | number |  |  |
+
 ### StockMargin
 
 | キー | 型 | null | 省略 |
@@ -2585,6 +2592,8 @@
 | `alert` | [StockMarginAlert](#stockmarginalert) | ○ |  |
 | `balance` | [StockMarginBalance](#stockmarginbalance) | ○ |  |
 | `short_reports` | [StockShortReport](#stockshortreport) の配列 |  |  |
+| `lending_fees_date` | string | ○ |  |
+| `lending_fee` | [StockLendingFee](#stocklendingfee) | ○ |  |
 
 ### StockMarginAlert
 
