@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -13,6 +14,13 @@ from urllib.parse import parse_qs
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp"))
+os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
+
+import paper_mcp
+
+from app.paper_trade import fill, margin, tax
+
 SKILL = ROOT / ".agents" / "skills" / "paper-trade-agent"
 SETUP = SKILL / "scripts" / "setup_agent.py"
 TOKEN = "oauth_S3cret-token_value_1234567890"
@@ -265,3 +273,46 @@ def test_own_instructions_replace_the_templates(env: dict[str, str], tmp_path: P
     repo = Path(env["HOME"]) / "fund"
     assert (repo / "rules.md").read_text(encoding="utf-8") == "# 自分の決まり {そのまま}\n"
     assert (repo / "AGENTS.md").read_text(encoding="utf-8") == (SKILL / "templates" / "AGENTS.md.tmpl").read_text(encoding="utf-8")
+
+
+def _percent(rate) -> str:
+    return f"{float(rate) * 100:g}%"
+
+
+@pytest.mark.parametrize("name", ["rules.md", "INSTRUCTIONS"])
+def test_margin_rules_text_has_the_numbers_the_engine_uses(name: str) -> None:
+    rules = (SKILL / "templates" / "rules.md.tmpl").read_text(encoding="utf-8")
+    whole = {"rules.md": rules, "INSTRUCTIONS": paper_mcp.INSTRUCTIONS}[name]
+    text = whole.split("## 制度信用\n")[1].split("\n## ")[0]
+    stages = [margin.REGULATED[c] for c in ("003", "004", "005")]
+    said = {
+        "保証金率": re.findall(r"保証金率は ([\d.]+%)", text),
+        "増担": re.findall(r"(\d) 次 ([\d.]+%)（うち現金 ([\d.]+%)）", text),
+        "新規の停止": re.findall(r"(\d) 次は新規", text),
+        "代用": re.findall(r"現物の時価(?: の |の |×)([\d.]+%)", text),
+        "最低保証金": re.findall(r"(\d+) 万円に届かな", text),
+        "単元": re.findall(r"(\d+) 単元（([\d,]+) 株）以上", text),
+        "トリガー": re.findall(r"前日の終値の ([\d.]+%)", text),
+        "金利": re.findall(r"金利 年 ([\d.]+%)", text),
+        "貸株料": re.findall(r"貸株料 年 ([\d.]+%)", text),
+        "配当落調整金": re.findall(r"配当の ([\d.]+%)", text),
+        "追証": re.findall(r"が ([\d.]+%) を割ると追証", text),
+        "期日": re.findall(r"建日の (\d+) か月後", text),
+    }
+    assert said == {
+        "保証金率": [_percent(margin.STANDARD.rate)],
+        "増担": [(str(i), _percent(t.rate), _percent(t.cash_rate)) for i, t in enumerate(stages, 1)],
+        "新規の停止": [str(len(stages) + 1)],
+        "代用": [_percent(margin.SUBSTITUTE_RATE)],
+        "最低保証金": [str(margin.MINIMUM_DEPOSIT // 10_000)],
+        "単元": [(str(fill.SHORT_RULE_QTY // 100), f"{fill.SHORT_RULE_QTY:,}")],
+        "トリガー": [_percent(fill.TRIGGER_RATE)],
+        "金利": [_percent(margin.BUY_INTEREST_RATE)],
+        "貸株料": [_percent(margin.STOCK_LOAN_RATE)],
+        "配当落調整金": [_percent(1 - tax.NATIONAL_TAX)],
+        "追証": [_percent(margin.MAINTENANCE_RATE)],
+        "期日": [str(margin.DUE_MONTHS)],
+    }
+    rates = {margin.SUBSTITUTE_RATE, margin.MAINTENANCE_RATE, fill.TRIGGER_RATE, margin.BUY_INTEREST_RATE, margin.STOCK_LOAN_RATE,
+             1 - tax.NATIONAL_TAX, margin.STANDARD.rate, *(r for t in stages for r in (t.rate, t.cash_rate))}
+    assert set(re.findall(r"[\d.]+%", text)) == {_percent(r) for r in rates}
