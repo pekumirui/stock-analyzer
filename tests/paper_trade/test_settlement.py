@@ -151,6 +151,17 @@ def test_missing_minute_bars_hold_orders_and_alert_until_they_arrive(w) -> None:
     assert len(w.query("SELECT * FROM pt_daily_nav")) == 1
 
 
+def test_a_limit_order_that_does_not_fill_on_the_late_bars_ends_instead_of_blocking_the_account(w) -> None:
+    _plain(w)
+    acct = w.account()
+    _place(w, acct, "buy", 100, jst(OPENED, "08:00"), "limit", 900.0)
+    assert not _settle(w, acct, OPENED).complete
+    w.bars(CODE, OPENED, [("09:00", 1000.0, 10_000)])
+    assert _settle(w, acct, OPENED).complete
+    assert w.query("SELECT status, filled_qty, closed_at FROM pt_orders") == [("expired", 0, "2026-03-23 15:30:00.000000")]
+    assert len(w.query("SELECT * FROM pt_daily_nav")) == 1
+
+
 def test_recovered_day_matches_a_day_that_never_lacked_bars(tmp_path) -> None:
     dumps = []
     for late in (False, True):
@@ -251,6 +262,18 @@ def test_split_day_expires_orders_placed_before_it_and_uses_the_adjusted_close_f
     assert rows[fresh] == ("filled", 100, 520.0)
 
 
+def test_shares_bought_on_the_ex_date_are_not_split_when_the_day_is_settled_again(w) -> None:
+    ex_day = SESSIONS[3]
+    _split_world(w, 0.5, "1", ex_day)
+    w.bars(CODE, ex_day, [("09:00", 500.0, 10_000)])
+    acct = w.account()
+    _place(w, acct, "buy", 100, jst(ex_day, "08:00"))
+    for _ in range(2):
+        _settle(w, acct, ex_day)
+        assert w.query("SELECT qty, avg_cost FROM pt_positions") == [(100, 500)]
+    assert w.query("SELECT * FROM pt_corporate_actions") == []
+
+
 def _dividend_world(w: World, raw: dict, document: str = "FYFinancialStatements_Consolidated_JP") -> None:
     _plain(w)
     for d in SESSIONS:
@@ -347,12 +370,9 @@ def test_one_day_runs_split_fills_rights_payment_expiry_nav_in_order(tmp_path, s
     once = w.dump()
     assert _settle(w, acct, CUM).pending == out.pending
     assert w.dump() == once
-    held = int(200 / adj)
-    trading = buy or sell
-    if not (missing and trading):
-        held += 100 * buy - 100 * sell
+    stuck = missing and (buy or sell)
+    held = 200 if stuck else int(200 / adj) + 100 * buy - 100 * sell
     assert w.query("SELECT COALESCE(SUM(qty), 0) FROM pt_positions") == [(held,)]
-    stuck = missing and trading
     assert out.complete is (not stuck)
     rights = w.query("SELECT period_end, qty, amount FROM pt_dividend_rights ORDER BY period_end")
     paid = 1400 if disclosed and not stuck else None

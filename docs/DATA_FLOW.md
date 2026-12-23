@@ -88,11 +88,17 @@
 - `pages_fts`
 - `pt_accounts`
 - `pt_cash_ledger`
+- `pt_cash_ledger_v1`
 - `pt_corporate_actions`
+- `pt_corporate_actions_v1`
 - `pt_daily_nav`
+- `pt_daily_nav_v1`
 - `pt_dividend_rights`
+- `pt_dividend_rights_v1`
 - `pt_fills`
+- `pt_margin_lots`
 - `pt_orders`
+- `pt_orders_v1`
 - `pt_positions`
 - `pt_reads`
 - `pt_tax_years`

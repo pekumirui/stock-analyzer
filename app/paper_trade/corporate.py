@@ -12,7 +12,7 @@ from .tax import Lot, PriceLike
 SETTLEMENT_DAYS = 2
 
 
-def _ratio(adj_factor: PriceLike) -> Fraction:
+def split_ratio(adj_factor: PriceLike) -> Fraction:
     if adj_factor <= 0:
         raise ValueError("adj_factor must be positive")
     if not isinstance(adj_factor, float):
@@ -31,7 +31,7 @@ def last_cum_date(record_date: date, trading_days: Sequence[date]) -> date:
 
 
 def apply_split(lot: Lot, adj_factor: PriceLike) -> tuple[Lot, Decimal]:
-    ratio = _ratio(adj_factor)
+    ratio = split_ratio(adj_factor)
     exact_qty = lot.qty / ratio
     whole_qty = math.floor(exact_qty)
     frac = exact_qty - whole_qty

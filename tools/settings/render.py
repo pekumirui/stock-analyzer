@@ -8,7 +8,7 @@ PAGE = "docs/SETTINGS.md"
 REBUILD = "python -m tools.settings.render"
 ENV_SCOPE = ("app", "jobs", "mcp")
 VENDORED = ("app/xbrlp", "app/edinet_wrapper")
-CONSTANT_FILES = ("app/config.py", "app/db.py", "jobs/ops/backup_db.py", "jobs/ops/backup_data.py", "jobs/ops/backup_store.py")
+CONSTANT_FILES = ("app/config.py", "app/db.py", "app/paper_trade/margin.py", "jobs/ops/backup_db.py", "jobs/ops/backup_data.py", "jobs/ops/backup_store.py")
 MAX_VALUE = 90
 
 

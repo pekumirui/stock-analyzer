@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from contextlib import suppress
 from functools import cache
 from pathlib import Path
 
@@ -15,26 +17,32 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Table,
     Text,
     UniqueConstraint,
     create_engine,
     event,
 )
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import declarative_base
+from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_engine
 from app.models import JstDateTime
 
 DEFAULT_DB = Path("data") / "paper_trade" / "paper_trade.db"
-TRADE_TYPES = ("cash",)
+SCHEMA_VERSION = 1
+MARGIN_TRADES = ("margin_long", "margin_short")
+TRADE_TYPES = ("cash", *MARGIN_TRADES)
 SIDES = ("buy", "sell")
 ORDER_TYPES = ("market", "limit")
 ACCOUNT_STATES = ("active", "suspended")
 OPEN_ORDER_STATES = ("open", "pending_data")
 ORDER_STATES = (*OPEN_ORDER_STATES, "filled", "expired", "cancelled")
 CASH_IN = ("deposit", "sell", "dividend", "tax_refund", "liquidation", "cash_in_lieu")
-CASH_OUT = ("withdrawal", "buy", "tax_withheld")
+CASH_OUT = ("withdrawal", "buy", "tax_withheld", "margin_interest", "stock_loan")
+CASH_EITHER = ("margin_settlement", "lending_premium", "dividend_adjustment")
+ORDER_ORIGINS = ("agent", "margin_call", "due")
 ACTION_KINDS = ("split", "consolidation", "liquidation")
 
 Base = declarative_base()
@@ -58,7 +66,11 @@ def _code() -> Column:
 
 def _trade_type(primary_key: bool = False) -> Column:
     return Column(_choice(*TRADE_TYPES), nullable=False, default="cash", primary_key=primary_key,
-                  comment="cash は現物。信用を足すときに値を増やす")
+                  comment="cash 現物、margin_long 信用買建、margin_short 信用売建")
+
+
+OPENS_MARGIN = "((trade_type = 'margin_long' AND side = 'buy') OR (trade_type = 'margin_short' AND side = 'sell'))"
+CLOSES_MARGIN = "((trade_type = 'margin_long' AND side = 'sell') OR (trade_type = 'margin_short' AND side = 'buy'))"
 
 
 class Account(Base):
@@ -96,7 +108,14 @@ class Order(Base):
         CheckConstraint("length(trim(reason)) > 0", name="reason_required"),
         CheckConstraint("start_at >= received_at", name="starts_after_receipt"),
         CheckConstraint("cancel_until IS NULL OR cancel_until < start_at", name="cancel_before_start"),
-        CheckConstraint("reserved_cash >= 0 AND (side = 'buy' OR reserved_cash = 0)", name="reserve_only_buys"),
+        CheckConstraint("reserved_cash >= 0 AND ((trade_type = 'cash' AND side = 'buy') OR reserved_cash = 0)",
+                        name="reserve_only_buys"),
+        CheckConstraint(f"{OPENS_MARGIN} = (margin_rate IS NOT NULL)", name="margin_rate_iff_opening"),
+        CheckConstraint(f"reserved_margin >= 0 AND ({OPENS_MARGIN} OR reserved_margin = 0)", name="margin_only_for_opening"),
+        CheckConstraint("reserved_margin_cash >= 0 AND reserved_margin_cash <= reserved_margin", name="margin_cash_within_margin"),
+        CheckConstraint(f"origin = 'agent' OR ({CLOSES_MARGIN} AND order_type = 'market' AND cancel_until IS NULL)",
+                        name="forced_is_market_close"),
+        CheckConstraint("closed_reason IS NULL OR closed_at IS NOT NULL", name="reason_only_when_closed"),
         CheckConstraint("filled_qty >= 0 AND filled_qty <= qty", name="filled_within_qty"),
         CheckConstraint("(filled_qty = 0) = (avg_fill_price IS NULL)", name="avg_price_iff_filled"),
         CheckConstraint(f"({_in('status', OPEN_ORDER_STATES)}) = (closed_at IS NULL)", name="closed_iff_final"),
@@ -121,12 +140,20 @@ class Order(Base):
     session_date = Column(Date, nullable=False, comment="対象営業日（app/paper_trade/schedule.py の Window.session_date）")
     start_at = Column(JstDateTime, nullable=False, comment="消化を始める 1 分足（Window.start_at）")
     cancel_until = Column(JstDateTime, comment="取消できる最後の時刻（Window.cancel_until）。NULL は取消できない")
-    reserved_cash = Column(Integer, nullable=False, default=0, comment="買いで拘束した金額（円）。売りは 0")
+    reserved_cash = Column(Integer, nullable=False, default=0, comment="現物の買いで拘束した金額（円）。ほかは 0")
     status = Column(_choice(*ORDER_STATES), nullable=False, default="open",
-                    comment="open 受付済み、pending_data 1 分足が無く保留、filled 全量約定、expired 引けで失効（一部約定を含む）、cancelled 取消")
+                    comment="open 受付済み、pending_data 約定に要るデータ（1 分足か信用規制の一覧）が無く保留、filled 全量約定、expired 引けで失効（一部約定を含む）、cancelled 取消")
     filled_qty = Column(Integer, nullable=False, default=0)
     avg_fill_price = Column(Float, comment="約定の受渡単価の加重平均")
     closed_at = Column(JstDateTime, comment="filled・expired・cancelled になった時刻")
+    reserved_margin = Column(Integer, nullable=False, default=0, server_default="0",
+                             comment="信用の新規で拘束した委託保証金（円）。ほかは 0")
+    reserved_margin_cash = Column(Integer, nullable=False, default=0, server_default="0",
+                                  comment="reserved_margin のうち現金で要る額（増し担保）")
+    margin_rate = Column(Float, comment="発注したときの委託保証金率。信用の新規だけ")
+    origin = Column(_choice(*ORDER_ORIGINS), nullable=False, default="agent", server_default="agent",
+                    comment="agent 口座の発注、margin_call 追証の強制決済、due 弁済期限の強制決済")
+    closed_reason = Column(Text, comment="規制・強制決済・分割や併合で、約定させない・減らす・取り消すとした理由")
 
 
 class Fill(Base):
@@ -155,10 +182,40 @@ class Position(Base):
     )
     account_id = Column(String(64), ForeignKey("pt_accounts.account_id"), primary_key=True)
     code = Column(String(5), primary_key=True)
-    trade_type = _trade_type(primary_key=True)
+    trade_type = Column(_choice("cash"), nullable=False, default="cash", primary_key=True,
+                        comment="現物だけ。信用の建玉は pt_margin_lots")
     qty = Column(Integer, nullable=False)
     avg_cost = Column(Integer, nullable=False, comment="総平均法に準ずる取得単価（円、切り上げ）")
     opened_date = Column(Date, nullable=False, comment="建日")
+
+
+class MarginLot(Base):
+    __tablename__ = "pt_margin_lots"
+    __table_args__ = (
+        CheckConstraint("length(code) = 5", name="code_5"),
+        CheckConstraint("qty > 0", name="qty_positive"),
+        CheckConstraint("due_date > opened_date", name="due_after_opening"),
+        CheckConstraint("required_cash >= 0 AND required_cash <= required_margin", name="cash_within_required"),
+        CheckConstraint("premium = 0 OR (trade_type = 'margin_long') = (premium > 0)", name="shorts_pay_longs"),
+        CheckConstraint("premium_through IS NULL OR premium_through >= opened_date", name="premium_after_opening"),
+        Index("ix_pt_margin_lots_account", "account_id", "code", "trade_type"),
+        {"comment": "信用の建玉。1 注文の約定で 1 行、返済は古い順、0 株になったら行を消す（app/paper_trade/margin.py の Lot）"},
+    )
+    lot_id = Column(Integer, primary_key=True, autoincrement=True)
+    account_id = _account()
+    code = _code()
+    trade_type = Column(_choice(*MARGIN_TRADES), nullable=False)
+    order_id = Column(Integer, ForeignKey("pt_orders.order_id"), nullable=False, unique=True)
+    opened_date = Column(Date, nullable=False, comment="建日")
+    due_date = Column(Date, nullable=False, comment="弁済期限")
+    qty = Column(Integer, nullable=False)
+    entry_value = Column(Integer, nullable=False,
+                         comment="約定代金（円）。単価は qty で割る。整数倍でない分割の権利処理で減り、負にもなる")
+    required_margin = Column(Integer, nullable=False, comment="建てたときの率で決めた必要保証金（円）")
+    required_cash = Column(Integer, nullable=False, comment="required_margin のうち現金で要る額（円）")
+    premium = Column(Integer, nullable=False, default=0, server_default="0",
+                     comment="積んだ品貸料（逆日歩、円）。買建の受取は正、売建の支払は負")
+    premium_through = Column(Date, comment="品貸料をどの申込日まで積んだか。NULL はまだ")
 
 
 class TaxYear(Base):
@@ -182,16 +239,16 @@ class DividendRight(Base):
         CheckConstraint("(per_share IS NULL) = (amount IS NULL) AND (amount IS NULL) = (paid_on IS NULL)",
                         name="paid_all_or_nothing"),
         CheckConstraint("per_share IS NULL OR (per_share >= 0 AND amount >= 0)", name="paid_not_negative"),
-        {"comment": "権利付最終日の保有株数と、その期の配当の入金。主キーで同じ期の二重入金を防ぐ"},
+        {"comment": "権利付最終日の保有・建玉の株数と、その期の配当か配当落調整金。主キーで同じ期の二重計上を防ぐ"},
     )
     account_id = Column(String(64), ForeignKey("pt_accounts.account_id"), primary_key=True)
     code = Column(String(5), primary_key=True)
     trade_type = _trade_type(primary_key=True)
     period_end = Column(Date, primary_key=True, comment="期末・四半期末")
     last_cum_date = Column(Date, nullable=False, comment="権利付最終日（app/paper_trade/corporate.py の last_cum_date）")
-    qty = Column(Integer, nullable=False, comment="権利付最終日の大引けの保有株数")
+    qty = Column(Integer, nullable=False, comment="権利付最終日の大引けの株数")
     per_share = Column(Float, comment="決算短信の実績配当（円/株）")
-    amount = Column(Integer, comment="入金した配当（円、税引前）")
+    amount = Column(Integer, comment="現物は入金した配当（円、税引前）、信用は配当落調整金の額（買建は受取、売建は支払）")
     paid_on = Column(Date)
 
 
@@ -204,7 +261,7 @@ class CorporateAction(Base):
         CheckConstraint("adj_factor IS NULL OR adj_factor > 0", name="factor_positive"),
         CheckConstraint("kind != 'liquidation' OR qty_after = 0", name="liquidation_empties"),
         CheckConstraint("qty_before > 0 AND qty_after >= 0", name="qty_range"),
-        {"comment": "分割・併合（daily_prices.adj_factor）と強制清算を保有に当てた記録"},
+        {"comment": "分割・併合（daily_prices.adj_factor）と強制清算を保有・建玉に当てた記録"},
     )
     action_id = Column(Integer, primary_key=True, autoincrement=True)
     account_id = _account()
@@ -225,8 +282,8 @@ class CorporateAction(Base):
 class CashEntry(Base):
     __tablename__ = "pt_cash_ledger"
     __table_args__ = (
-        CheckConstraint(f"({_in('kind', CASH_IN)} AND amount > 0) OR ({_in('kind', CASH_OUT)} AND amount < 0)",
-                        name="sign_follows_kind"),
+        CheckConstraint(f"({_in('kind', CASH_IN)} AND amount > 0) OR ({_in('kind', CASH_OUT)} AND amount < 0) "
+                        f"OR ({_in('kind', CASH_EITHER)} AND amount != 0)", name="sign_follows_kind"),
         CheckConstraint("kind NOT IN ('buy', 'sell') OR (order_id IS NOT NULL AND code IS NOT NULL)", name="trade_has_order"),
         Index("ix_pt_cash_ledger_account", "account_id", "entry_id"),
         {"comment": "現金の増減。足すだけで直さない。残高はこの合計"},
@@ -234,7 +291,7 @@ class CashEntry(Base):
     entry_id = Column(Integer, primary_key=True, autoincrement=True)
     account_id = _account()
     booked_at = Column(JstDateTime, nullable=False)
-    kind = Column(_choice(*CASH_IN, *CASH_OUT), nullable=False)
+    kind = Column(_choice(*CASH_IN, *CASH_OUT, *CASH_EITHER), nullable=False)
     amount = Column(Integer, nullable=False, comment="円。入金は正、出金は負")
     code = Column(String(5))
     trade_type = Column(_choice(*TRADE_TYPES))
@@ -245,10 +302,11 @@ class CashEntry(Base):
 class DailyNav(Base):
     __tablename__ = "pt_daily_nav"
     __table_args__ = (
-        CheckConstraint("nav = cash + market_value", name="nav_is_cash_plus_holdings"),
-        CheckConstraint("market_value >= 0", name="market_value_not_negative"),
-        CheckConstraint("max_drawdown >= 0 AND max_drawdown <= 1", name="drawdown_is_fraction"),
-        {"comment": "口座 × 営業日の総資産（現金＋保有株の終値評価。含み益の税は引かない）と対 TOPIX"},
+        CheckConstraint("nav = cash + market_value + margin_pnl", name="nav_is_cash_plus_holdings"),
+        CheckConstraint("market_value >= 0 AND margin_long_value >= 0 AND margin_short_value >= 0",
+                        name="market_value_not_negative"),
+        CheckConstraint("max_drawdown >= 0", name="drawdown_not_negative"),
+        {"comment": "口座 × 営業日の総資産（現金＋保有株の終値評価＋建玉の評価損益。含み益の税は引かない）と対 TOPIX"},
     )
     account_id = Column(String(64), ForeignKey("pt_accounts.account_id"), primary_key=True)
     date = Column(Date, primary_key=True)
@@ -259,7 +317,15 @@ class DailyNav(Base):
     cum_return = Column(Float, nullable=False, comment="開設来リターン（比率）")
     topix_return = Column(Float, nullable=False, comment="基準の TOPIX 終値からのリターン（比率）")
     alpha_annualized = Column(Float, nullable=False, comment="年率換算の超過リターン（比率）")
-    max_drawdown = Column(Float, nullable=False, comment="開設来の最大ドローダウン（比率、正の値）")
+    max_drawdown = Column(Float, nullable=False,
+                          comment="開設来の最大ドローダウン（比率、正の値）。信用の損で総資産が負になると 1 を超える")
+    margin_pnl = Column(Integer, nullable=False, default=0, server_default="0",
+                        comment="建玉の評価損益（円）。経過した金利・貸株料・品貸料を入れたあと")
+    margin_long_value = Column(Integer, nullable=False, default=0, server_default="0", comment="買建の時価（円）")
+    margin_short_value = Column(Integer, nullable=False, default=0, server_default="0", comment="売建の時価（円、正の値）")
+    maintenance_ratio = Column(Float, comment="委託保証金維持率（受入保証金 ÷ 建玉の約定代金）。建玉が無ければ NULL")
+    margin_call = Column(Boolean, nullable=False, default=False, server_default="0",
+                         comment="追証。口座の今の状態は最新の行が持つ。建玉が無くなるまで続く")
 
 
 class ReadLog(Base):
@@ -285,6 +351,51 @@ APPEND_ONLY = tuple(
 )
 
 
+REBUILT = (Order, DividendRight, CorporateAction, CashEntry, DailyNav)
+
+
+def _rebuild(conn: Connection, table: Table) -> None:
+    old, new = table.name, f"{table.name}_v{SCHEMA_VERSION}"
+    run = conn.exec_driver_sql
+    run(str(CreateTable(table).compile(conn)).replace(f"CREATE TABLE {old} ", f"CREATE TABLE {new} ", 1))
+    columns = ", ".join(row[1] for row in run(f"PRAGMA table_info({old})"))
+    run(f"INSERT INTO {new} ({columns}) SELECT {columns} FROM {old} ORDER BY rowid")
+    before, after = (f"SELECT {columns} FROM {name}" for name in (old, new))
+    counts = [run(f"SELECT COUNT(*) FROM ({query})").scalar_one()
+              for query in (before, after, f"{before} EXCEPT {after}", f"{after} EXCEPT {before}")]
+    if counts[0] != counts[1] or any(counts[2:]):
+        raise RuntimeError(f"{old} の移行で行が元と合わない: {counts}")
+    run(f"DROP TABLE {old}")
+    run(f"ALTER TABLE {new} RENAME TO {old}")
+    for index in table.indexes:
+        conn.execute(CreateIndex(index))
+
+
+def _upgrade(engine: Engine) -> None:
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        run = conn.exec_driver_sql
+        if run("PRAGMA user_version").scalar_one() >= SCHEMA_VERSION:
+            return
+        run("PRAGMA foreign_keys=OFF")
+        run("BEGIN IMMEDIATE")
+        try:
+            if run("PRAGMA user_version").scalar_one() < SCHEMA_VERSION:
+                existing = set(run("SELECT name FROM sqlite_master WHERE type = 'table'").scalars())
+                for model in REBUILT:
+                    if model.__tablename__ in existing:
+                        _rebuild(conn, model.__table__)
+                Base.metadata.create_all(conn)
+                for ddl in APPEND_ONLY:
+                    run(ddl)
+                if broken := run("PRAGMA foreign_key_check").all():
+                    raise RuntimeError(f"移行で外部キーが切れた: {broken}")
+                run(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            run("COMMIT")
+        except BaseException:
+            run("ROLLBACK")
+            raise
+
+
 def db_path(app_dir: Path) -> Path:
     raw = (os.environ.get("PAPER_TRADE_DB") or "").strip()
     return Path(raw) if raw else app_dir / DEFAULT_DB
@@ -298,19 +409,33 @@ def _foreign_keys(dbapi_connection, connection_record=None) -> None:
         cursor.close()
 
 
-@cache
-def open_engine(path: Path) -> Engine:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch(mode=0o600)
-    path.chmod(0o600)
+def _engine(path: Path) -> Engine:
     url = f"sqlite:///{path}"
     engine = create_engine(url, future=True, **sqlite_engine_kwargs(url))
     event.listen(engine, "connect", apply_sqlite_pragmas)
     event.listen(engine, "connect", _foreign_keys)
-    Base.metadata.create_all(engine)
-    with engine.begin() as conn:
-        for ddl in APPEND_ONLY:
-            conn.exec_driver_sql(ddl)
+    return engine
+
+
+def _create_in_wal(path: Path) -> None:
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    os.close(fd)
+    try:
+        _engine(Path(name)).connect().close()
+        with suppress(FileExistsError):
+            os.link(name, path)
+    finally:
+        os.unlink(name)
+
+
+@cache
+def open_engine(path: Path) -> Engine:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        _create_in_wal(path)
+    path.chmod(0o600)
+    engine = _engine(path)
+    _upgrade(engine)
     return engine
 
 

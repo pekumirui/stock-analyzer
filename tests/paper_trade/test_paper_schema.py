@@ -39,11 +39,11 @@ def _insert(engine, table, row: dict) -> None:
         conn.execute(insert(table).values(**row))
 
 
-def test_every_table_in_kab_851_exists_with_the_pt_prefix(engine) -> None:
+def test_every_table_exists_with_the_pt_prefix(engine) -> None:
     names = set(inspect(engine).get_table_names())
     assert names == {
         "pt_accounts", "pt_orders", "pt_fills", "pt_positions", "pt_tax_years", "pt_dividend_rights",
-        "pt_corporate_actions", "pt_cash_ledger", "pt_daily_nav", "pt_reads",
+        "pt_corporate_actions", "pt_cash_ledger", "pt_daily_nav", "pt_reads", "pt_margin_lots",
     }
 
 
@@ -65,6 +65,41 @@ def test_opening_the_db_twice_keeps_rows(tmp_path: Path, engine) -> None:
 ])
 def test_orders_that_can_happen_are_stored(engine, over: dict) -> None:
     _insert(engine, pt.Order, _order(**over))
+
+
+OPENING = {"trade_type": "margin_long", "reserved_cash": 0, "reserved_margin": 90_045, "margin_rate": 0.3}
+FORCED = {"trade_type": "margin_long", "side": "sell", "reserved_cash": 0, "order_type": "market", "limit_price": None,
+          "cancel_until": None, "origin": "margin_call"}
+
+
+@pytest.mark.parametrize(("over", "ok"), [
+    (OPENING, True),
+    ({**OPENING, "reserved_margin_cash": 90_045}, True),
+    ({**OPENING, "trade_type": "margin_short", "side": "sell"}, True),
+    ({**OPENING, "margin_rate": None}, False),
+    ({**OPENING, "reserved_cash": 1}, False),
+    ({**OPENING, "reserved_margin_cash": 90_046}, False),
+    ({**OPENING, "side": "sell"}, False),
+    ({**OPENING, "side": "sell", "margin_rate": None}, False),
+    ({**OPENING, "side": "sell", "margin_rate": None, "reserved_margin": 0}, True),
+    ({"margin_rate": 0.3}, False),
+    ({"reserved_margin": 1}, False),
+    (FORCED, True),
+    ({**FORCED, "origin": "due"}, True),
+    ({**FORCED, "trade_type": "margin_short", "side": "buy"}, True),
+    ({**FORCED, "trade_type": "cash"}, False),
+    ({**FORCED, "side": "buy", "margin_rate": 0.3}, False),
+    ({**FORCED, "cancel_until": CANCEL}, False),
+    ({**FORCED, "order_type": "limit", "limit_price": 3000.0}, False),
+    ({"closed_reason": "追証"}, False),
+    ({"closed_reason": "追証", "status": "cancelled", "closed_at": CLOSED}, True),
+])
+def test_only_openings_reserve_margin_and_only_market_closes_are_forced(engine, over: dict, ok: bool) -> None:
+    if ok:
+        _insert(engine, pt.Order, _order(**over))
+    else:
+        with pytest.raises(IntegrityError):
+            _insert(engine, pt.Order, _order(**over))
 
 
 @pytest.mark.parametrize("over", [
@@ -109,6 +144,8 @@ def test_a_bar_fills_an_order_at_most_once(engine) -> None:
     ("deposit", 1, True), ("dividend", 800, True), ("tax_refund", 10, True),
     ("withdrawal", -1, True), ("tax_withheld", -203, True),
     ("deposit", -1, False), ("tax_withheld", 203, False), ("dividend", 0, False),
+    ("margin_interest", -1, True), ("stock_loan", -1, True), ("margin_interest", 1, False), ("stock_loan", 1, False),
+    *((kind, amount, amount != 0) for kind in pt.CASH_EITHER for amount in (1, -1, 0)),
 ])
 def test_ledger_sign_follows_kind(engine, kind: str, amount: int, ok: bool) -> None:
     row = {"account_id": "acct-1", "booked_at": CLOSED, "kind": kind, "amount": amount}
@@ -170,6 +207,43 @@ def test_nav_is_cash_plus_holdings(engine) -> None:
     _insert(engine, pt.DailyNav, row)
     with pytest.raises(IntegrityError):
         _insert(engine, pt.DailyNav, {**row, "date": date(2026, 12, 17), "nav": 1})
+
+
+def test_nav_counts_margin_profit_and_may_fall_below_zero(engine) -> None:
+    row = {"account_id": "acct-1", "date": OPENED, "cash": 100, "market_value": 200, "margin_pnl": -1_300, "nav": -1_000,
+           "topix_close": 2950.0, "cum_return": -1.1, "topix_return": 0.0, "alpha_annualized": -1.1, "max_drawdown": 1.1}
+    _insert(engine, pt.DailyNav, row)
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.DailyNav, {**row, "date": date(2026, 12, 17), "nav": 300})
+
+
+@pytest.mark.parametrize(("over", "ok"), [
+    ({}, True),
+    ({"trade_type": "margin_short", "premium": -300, "premium_through": OPENED}, True),
+    ({"premium": 300, "premium_through": OPENED}, True),
+    ({"premium": -300}, False),
+    ({"trade_type": "margin_short", "premium": 300}, False),
+    ({"trade_type": "cash"}, False),
+    ({"qty": 0}, False),
+    ({"required_cash": 90_001}, False),
+    ({"due_date": OPENED}, False),
+    ({"premium_through": date(2026, 12, 15)}, False),
+    ({"order_id": 2}, False),
+])
+def test_margin_lots_belong_to_one_order_and_carry_consistent_amounts(engine, over: dict, ok: bool) -> None:
+    _insert(engine, pt.Order, _order(**OPENING))
+    row = {"account_id": "acct-1", "code": "72030", "trade_type": "margin_long", "order_id": 1, "opened_date": OPENED,
+           "due_date": date(2027, 6, 16), "qty": 100, "entry_value": 300_000, "required_margin": 90_000, "required_cash": 0, **over}
+    if ok:
+        _insert(engine, pt.MarginLot, row)
+    with pytest.raises((IntegrityError, StatementError)):
+        _insert(engine, pt.MarginLot, row)
+
+
+def test_positions_hold_cash_trades_only(engine) -> None:
+    with pytest.raises((IntegrityError, StatementError)):
+        _insert(engine, pt.Position, {"account_id": "acct-1", "code": "72030", "trade_type": "margin_long", "qty": 100,
+                                      "avg_cost": 1, "opened_date": OPENED})
 
 
 def test_a_position_is_removed_rather_than_kept_at_zero(engine) -> None:

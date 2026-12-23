@@ -51,6 +51,10 @@ def alerts_on(db: Session, day: date) -> dict[str, A]:
     return {r.code: r for r in rows}
 
 
+def has_alerts_published_on(db: Session, day: date) -> bool:
+    return db.scalar(select(A.code).where(A.pub_date == day).limit(1)) is not None
+
+
 def _undated_visible_before(db: Session, day: date) -> date:
     return db.scalar(select(Topix.date).where(Topix.date <= day).order_by(Topix.date.desc())
                      .offset(UNDATED_PUBLISHED_AFTER - 1).limit(1)) or date.min

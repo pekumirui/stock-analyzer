@@ -618,7 +618,10 @@
    "domain": "common",
    "rw": {
     "daily_prices": "R",
+    "lending_fees": "R",
+    "margin_alerts": "R",
     "statements": "R",
+    "stock_class_intervals": "R",
     "topix": "R"
    },
    "calls": []

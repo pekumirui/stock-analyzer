@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import calendar as month_calendar
 import json
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -9,11 +10,13 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
+from app.market import margin
 from app.market.intraday import read_day
-from app.models import DailyPrice, Statement, Stock, Topix
+from app.models import DailyPrice, MarginAlert, Statement, Stock, Topix
 from app.paper_trade import calendar
-from app.paper_trade.fill import Bar
+from app.paper_trade.fill import Bar, hits_trigger
 from app.paper_trade.schedule import JST
 
 TRADABLE = "011"
@@ -31,6 +34,10 @@ class DayPrice:
     volume: float | None
     adj_factor: float
     ex_rt: str | None
+
+    @property
+    def split_kind(self) -> str | None:
+        return None if self.adj_factor == 1.0 else SPLIT_KINDS.get(self.ex_rt or "")
 
 
 @dataclass(frozen=True)
@@ -89,6 +96,39 @@ class Market:
             return 0.0
         today = self.day(code, day)
         return last[1] * (today.adj_factor if today is not None else 1.0)
+
+    def mark(self, code: str, before: date, settled: date) -> float:
+        last = self.last_close(code, before)
+        if last is None:
+            return 0.0
+        traded, close = last
+        early, late = sorted((traded, settled))
+        splits = self._all(select(DailyPrice.adj_factor).where(
+            DailyPrice.code == code, DailyPrice.date > early, DailyPrice.date <= late,
+            DailyPrice.ex_rt.in_(SPLIT_KINDS), DailyPrice.adj_factor.is_not(None)))
+        factor = math.prod(float(f) for (f,) in splits)
+        return close / factor if traded > settled else close * factor
+
+    def margin_type(self, code: str, day: date) -> str | None:
+        with Session(self.engine) as db:
+            return margin.margin_types_on(db, day, code).get(code) or db.scalar(select(Stock.margin_type).where(Stock.code == code))
+
+    def alert(self, code: str, day: date) -> MarginAlert | None:
+        with Session(self.engine) as db:
+            return margin.alerts_on(db, day).get(code)
+
+    def has_alerts(self, day: date) -> bool:
+        with Session(self.engine) as db:
+            return margin.has_alerts_published_on(db, day)
+
+    def lending_fees(self, app_date: date) -> dict[str, float] | None:
+        with Session(self.engine) as db:
+            return margin.lending_fees_for(db, app_date)
+
+    def fell_to_trigger(self, code: str, day: date) -> bool:
+        row = self._one(select(DailyPrice.low).where(DailyPrice.code == code, DailyPrice.date == day))
+        base = self.prev_close(code, day)
+        return row is not None and row[0] is not None and base > 0 and hits_trigger(row[0], base)
 
     def bars(self, code: str, day: date) -> list[Bar]:
         frame = read_day(self.intraday_root, day, [code])

@@ -50,7 +50,7 @@ flowchart LR
   n8 -->|"statements"| n13
   n8 -->|"statements"| n14
   n8 -->|"statements"| n15
-  n8 -->|"daily_prices<br>statements<br>ほか 1"| n16
+  n8 -->|"daily_prices<br>lending_fees<br>ほか 4"| n16
   n8 -->|"statements"| n17
   n8 -->|"statements"| n18
   n8 -->|"statements"| n19
