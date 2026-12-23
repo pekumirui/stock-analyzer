@@ -26,7 +26,7 @@ PERIOD_Q = {"1Q": "1Q", "2Q": "2Q", "3Q": "3Q", "4Q": "4Q", "FY": "4Q", "5Q": "4
 METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operating_profit", "営利"),
            ("ordinary_profit", "経利"), ("profit", "純利"))
 SHORT_REPORT_ROWS = 5
-MARGIN_TYPE_NOTES = {"貸借": "貸借（制度信用の買い・空売りとも可）", "信用": "信用（制度信用は買いだけ。空売り不可）",
+MARGIN_TYPE_NOTES = {"貸借": "貸借（制度信用の買い・空売りとも可）", "信用": "信用（制度信用は買いだけで、空売りは不可）",
                      "その他": "その他（制度信用は使えない）"}
 REG_STAGES = {"003": "1次", "004": "2次", "005": "3次", "006": "4次"}
 REG_NAMES = {**{reg: f"東証の規制（増担。{stage}）" for reg, stage in REG_STAGES.items()}, "101": "東証の規制解除", "102": "監理銘柄"}

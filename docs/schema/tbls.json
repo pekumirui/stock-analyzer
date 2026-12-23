@@ -4406,7 +4406,7 @@
      "type": "DATE",
      "nullable": true,
      "default": null,
-     "comment": "公表日。申込日 2026-09-24 以前は NULL"
+     "comment": "公表日。申込日 2026-09-24 以前は NULL（見え始めは app/market/margin.py の balances_on）"
     },
     {
      "name": "iss_type",
@@ -5944,6 +5944,34 @@
      "nullable": true,
      "default": null,
      "comment": "累計の営業利益が前年同期の赤字から黒字になった"
+    },
+    {
+     "name": "margin_type",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "貸借 / 信用 / その他。NULL は区分の記録が無い"
+    },
+    {
+     "name": "margin_ratio",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "信用倍率。信用買残 ÷ 信用売残。売残が 0 なら NULL"
+    },
+    {
+     "name": "margin_long_days",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "信用買残 ÷ 20 営業日の平均出来高（日）。分割の前後は株数をそろえる"
+    },
+    {
+     "name": "margin_short_days",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "信用売残 ÷ 20 営業日の平均出来高（日）"
     }
    ],
    "indexes": [],

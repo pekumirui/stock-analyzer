@@ -20,7 +20,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 | 分類 | 入口 | ツール |
 |---|---|---|
-| 決算と開示 | 銘柄の概観は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `stock_holders`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
+| 決算と開示 | 銘柄の概観と、空売りできるか・信用規制・信用残高は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `stock_holders`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
 | 市場 | 業績・割安さ・株価の条件で銘柄を探すなら stock_find。決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いと、値上がり・値下がりなどの株価ランキングは market_context。ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。 | `stock_find`, `earnings_day`, `market_context`, `limit_reason_list`, `limit_reason_put`, `limit_reason_delete` |
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
@@ -384,7 +384,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_stock_overview`
 
-1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。
+1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。貸借区分（空売りできるか）・信用規制（売り禁・増担）・信用残高と信用倍率・機関の空売り報告（0.5% 以上）も出す。days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -413,6 +413,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 割安さ = per（予想）、pbr、dividend_yield（予想）、peg_3y（過去 3 年の EPS 成長）、peg_fc（予想の EPS 成長）
 質 = roe、equity_ratio、op_margin。配当 = payout_fc（予想）、div_up_years（連続増配の年数）
 規模 = market_cap、turnover_20d（1 日の売買代金の平均）。株価 = ret_20d、ret_60d、from_high_52w（高値なら 0、1 割下なら -10）、rs_rank（1〜99）
+信用の需給 = margin_ratio（信用倍率。買残 ÷ 売残で、売残 0 は値なし）、margin_long_days・margin_short_days（買残・売残が 20 日平均出来高の何日分か）
 日付 = last_earnings_date（YYYY-MM-DD）
 
 | 引数 | 必須 | 型 | 説明 |
@@ -420,6 +421,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | `filters` |  | array[object] | 例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}] |
 | `sectors` |  | array[string] | 33業種名（電気機器） |
 | `markets` |  | array[screen_tools.MARKETS] |  |
+| `margin_types` |  | array[screen_tools.MARGIN_TYPES] | 貸借区分。制度信用で空売りできるのは 貸借 だけ、信用買いは 貸借 と 信用。売り禁は見ないので stock_overview で確かめる |
 | `sort` |  | string | 並べる項目。既定は最初の条件の項目、条件が無ければ market_cap |
 | `order` |  | screen_tools.ORDERS | 既定 desc（大きい順） |
 | `limit` |  | integer | 1-100、既定 30 |
@@ -428,7 +430,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_market_context`
 
-date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、stop_high / stop_low はストップ高・ストップ安（保存済みの AI 調査の理由と出典つき）、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。
+date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5（空売り比率つき）。days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、stop_high / stop_low はストップ高・ストップ安（保存済みの AI 調査の理由と出典つき）、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

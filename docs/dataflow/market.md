@@ -172,54 +172,57 @@ flowchart LR
   n43[("jmtba_releases")]:::tbl
   n44[("jmtba_values")]:::tbl
   n45[("limit_move_reasons")]:::tbl
-  n46[("market_breadth_daily")]:::tbl
-  n47[("market_index_daily")]:::tbl
-  n48[("monthly_publications")]:::ext
-  n49[("pts_snapshots")]:::tbl
-  n50[("statements")]:::tbl
-  n51[("stock_class_intervals")]:::tbl
-  n52[("tdnet_disclosures")]:::ext
-  n53[("topix")]:::tbl
-  n54[("transcript_tags")]:::tbl
-  n55[("transcripts")]:::tbl
-  n56[("xbrl_contexts")]:::ext
-  n57[("xbrl_element_mappings")]:::ext
-  n58[("xbrl_elements")]:::ext
-  n59[("xbrl_facts")]:::ext
-  n60[("xbrl_filings")]:::ext
-  n61[("xbrl_financials")]:::ext
-  n62[("xbrl_presentation_roles")]:::ext
-  n63[("xbrl_std_items")]:::ext
+  n46[("margin_alerts")]:::tbl
+  n47[("margin_balances")]:::tbl
+  n48[("market_breadth_daily")]:::tbl
+  n49[("market_index_daily")]:::tbl
+  n50[("monthly_publications")]:::ext
+  n51[("pts_snapshots")]:::tbl
+  n52[("short_positions")]:::tbl
+  n53[("statements")]:::tbl
+  n54[("stock_class_intervals")]:::tbl
+  n55[("tdnet_disclosures")]:::ext
+  n56[("topix")]:::tbl
+  n57[("transcript_tags")]:::tbl
+  n58[("transcripts")]:::tbl
+  n59[("xbrl_contexts")]:::ext
+  n60[("xbrl_element_mappings")]:::ext
+  n61[("xbrl_elements")]:::ext
+  n62[("xbrl_facts")]:::ext
+  n63[("xbrl_filings")]:::ext
+  n64[("xbrl_financials")]:::ext
+  n65[("xbrl_presentation_roles")]:::ext
+  n66[("xbrl_std_items")]:::ext
   n0 --> n45
   n1 --> n38
   n2 -.- n34
   n2 -.- n36
-  n2 -.- n48
   n2 -.- n50
-  n2 -.- n60
+  n2 -.- n53
+  n2 -.- n63
   n3 -.- n36
   n4 -.- n35
-  n4 -.- n50
-  n5 -.- n46
-  n5 -.- n53
+  n4 -.- n53
+  n5 -.- n48
+  n5 -.- n56
   n6 -.- n34
-  n6 -.- n47
-  n7 -.- n47
-  n7 -.- n53
+  n6 -.- n49
+  n7 -.- n49
+  n7 -.- n56
   n8 -.- n39
   n9 -.- n34
-  n9 -.- n49
+  n9 -.- n51
   n10 -.- n34
   n11 -.- n34
   n11 -.- n36
-  n11 -.- n53
+  n11 -.- n56
   n12 -.- n34
   n12 -.- n45
-  n12 -.- n51
-  n12 -.- n52
+  n12 -.- n54
+  n12 -.- n55
   n13 -.- n34
   n13 -.- n45
-  n13 -.- n51
+  n13 -.- n54
   n14 -.- n42
   n15 -.- n31
   n15 -.- n32
@@ -233,8 +236,8 @@ flowchart LR
   n16 -.- n41
   n16 -.- n43
   n16 -.- n44
-  n17 -.- n54
-  n17 -.- n55
+  n17 -.- n57
+  n17 -.- n58
   n18 -.- n33
   n19 -.- n33
   n20 -.- n33
@@ -243,21 +246,26 @@ flowchart LR
   n23 -.- n33
   n24 -.- n34
   n24 -.- n35
-  n24 -.- n50
+  n24 -.- n46
+  n24 -.- n47
+  n24 -.- n52
+  n24 -.- n53
+  n24 -.- n54
+  n24 -.- n56
   n25 -.- n38
   n26 -.- n38
   n27 -.- n34
   n27 -.- n37
   n27 --> n39
-  n27 -.- n50
-  n27 -.- n56
-  n27 -.- n57
-  n27 -.- n58
+  n27 -.- n53
   n27 -.- n59
   n27 -.- n60
   n27 -.- n61
   n27 -.- n62
   n27 -.- n63
+  n27 -.- n64
+  n27 -.- n65
+  n27 -.- n66
   n28 -.- n34
   n28 --> n45
   n29 --> n38
@@ -265,15 +273,15 @@ flowchart LR
   n30 -.- n34
   n30 -.- n37
   n30 --> n39
-  n30 -.- n50
-  n30 -.- n56
-  n30 -.- n57
-  n30 -.- n58
+  n30 -.- n53
   n30 -.- n59
   n30 -.- n60
   n30 -.- n61
   n30 -.- n62
   n30 -.- n63
+  n30 -.- n64
+  n30 -.- n65
+  n30 -.- n66
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -306,7 +314,7 @@ flowchart LR
 | `GET /api/stock/{code}/decks/{key}/pages/{page}` |  | `briefing_documents` |
 | `GET /api/stock/{code}/decks/{key}/pages/{page}/image` |  | `briefing_documents` |
 | `GET /api/stock/{code}/decks/{key}/pdf` |  | `briefing_documents` |
-| `GET /api/stock/{code}/overview` |  | `daily_prices`, `earnings_date_pubs`, `statements`, `stocks` |
+| `GET /api/stock/{code}/overview` |  | `daily_prices`, `earnings_date_pubs`, `margin_alerts`, `margin_balances`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |
 | `GET /api/stock/{code}/reports` |  | `fin_model_reports` |
 | `GET /api/stock/{code}/reports/{report_id}` |  | `fin_model_reports` |
 | `PATCH /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
@@ -426,12 +434,12 @@ flowchart LR
 ### margin_alerts
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stock/{code}/overview`
 
 ### margin_balances
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stock/{code}/overview`
 
 ### market_breadth_daily
 
@@ -461,7 +469,7 @@ flowchart LR
 ### short_positions
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `GET /api/stock/{code}/overview`
 
 ### statements
 
@@ -471,7 +479,7 @@ flowchart LR
 ### stock_class_intervals
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`
+- 読み取りだけ: `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/stock/{code}/overview`
 
 ### stocks
 
@@ -486,7 +494,7 @@ flowchart LR
 ### topix
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/market/breadth`, `GET /api/market/indices`, `GET /api/ranking/earnings-perf`
+- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/market/breadth`, `GET /api/market/indices`, `GET /api/ranking/earnings-perf`, `GET /api/stock/{code}/overview`
 
 ### transcript_tags
 

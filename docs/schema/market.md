@@ -679,7 +679,7 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 |---|---|---|---|---|---|---|
 | `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
 | `date` | DATE |  | PK |  |  | 申込日。残高の時点 |
-| `pub_date` | DATE | 可 |  |  |  | 公表日。申込日 2026-09-24 以前は NULL |
+| `pub_date` | DATE | 可 |  |  |  | 公表日。申込日 2026-09-24 以前は NULL（見え始めは app/market/margin.py の balances_on） |
 | `iss_type` | VARCHAR(1) |  |  |  |  | 1=信用銘柄, 2=貸借銘柄, 3=その他 |
 | `short_vol` | FLOAT | 可 |  |  |  | 売残の合計（株） |
 | `long_vol` | FLOAT | 可 |  |  |  | 買残の合計（株） |
@@ -841,6 +841,10 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 | `rs_rank` | INTEGER | 可 |  |  |  | RS。1〜99 |
 | `last_earnings_date` | DATE | 可 |  |  |  | 直近の決算短信の発表日 |
 | `op_turned_profit` | BOOLEAN | 可 |  |  |  | 累計の営業利益が前年同期の赤字から黒字になった |
+| `margin_type` | VARCHAR | 可 |  |  |  | 貸借 / 信用 / その他。NULL は区分の記録が無い |
+| `margin_ratio` | FLOAT | 可 |  |  |  | 信用倍率。信用買残 ÷ 信用売残。売残が 0 なら NULL |
+| `margin_long_days` | FLOAT | 可 |  |  |  | 信用買残 ÷ 20 営業日の平均出来高（日）。分割の前後は株数をそろえる |
+| `margin_short_days` | FLOAT | 可 |  |  |  | 信用売残 ÷ 20 営業日の平均出来高（日） |
 
 ### sector_short_selling
 
