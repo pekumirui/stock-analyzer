@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..holders import stock_holders as holders_payload
 from ..market.analytics import company_irregular_years, is_actual
-from ..market.margin import alerts_on, balances_on, margin_types_on, newest_balance, short_reports_on
+from ..market.margin import (alerts_on, balances_on, fee_per_day, lending_fees_on, margin_types_on, newest_balance,
+                             short_reports_on)
 from ..market.valuation import valuation
 from ..models import (
     DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
@@ -102,12 +103,19 @@ class StockShortReport(Shape):
     shares: float | None
 
 
+class StockLendingFee(Shape):
+    per_day: float
+    max_per_day: float
+
+
 class StockMargin(Shape):
     margin_type: str | None
     alerts_date: str | None
     alert: StockMarginAlert | None
     balance: StockMarginBalance | None
     short_reports: list[StockShortReport]
+    lending_fees_date: str | None
+    lending_fee: StockLendingFee | None
 
 
 class StockOverview(Shape):
@@ -473,6 +481,8 @@ def _margin(db: Session, code5: str, day: date) -> dict:
     alerts = alerts_on(db, day)
     alert = alerts.get(code5)
     balance = newest_balance(balances_on(db, day, code5).get(code5), alert)
+    lending_date, fees = lending_fees_on(db, day, code5)
+    fee = fees.get(code5)
     flags = ("restricted", "daily_publication", "monitoring", "restricted_by_jsf", "precaution_by_jsf",
              "unclear_or_sec_on_alert")
     return {
@@ -485,6 +495,8 @@ def _margin(db: Session, code5: str, day: date) -> dict:
         "short_reports": [{"calc_date": r.calc_date.isoformat(), "disc_date": r.disc_date.isoformat(), "seller": r.seller,
                            "client": r.client, "fund": r.fund, "ratio": r.ratio, "shares": r.shares}
                           for r in short_reports_on(db, code5, day)],
+        "lending_fees_date": lending_date and lending_date.isoformat(),
+        "lending_fee": fee and {"per_day": fee_per_day(fee), "max_per_day": fee.max_fee},
     }
 
 

@@ -7,7 +7,8 @@ import urllib.error
 import urllib.request
 from bisect import bisect_left
 from datetime import date, timedelta
-from typing import Any, Callable
+from decimal import Decimal
+from typing import Any, Callable, Mapping, NamedTuple
 from urllib.parse import quote, urlencode, urlparse
 
 from app.config import SPAN_52W_DAYS
@@ -28,11 +29,22 @@ METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operating_prof
 SHORT_REPORT_ROWS = 5
 MARGIN_TYPE_NOTES = {"貸借": "貸借（制度信用の買い・空売りとも可）", "信用": "信用（制度信用は買いだけで、空売りは不可）",
                      "その他": "その他（制度信用は使えない）"}
-REG_STAGES = {"003": "1次", "004": "2次", "005": "3次", "006": "4次"}
-REG_NAMES = {**{reg: f"東証の規制（増担。{stage}）" for reg, stage in REG_STAGES.items()}, "101": "東証の規制解除", "102": "監理銘柄"}
-ALERT_FLAGS = (("restricted_by_jsf", "日証金の貸株申込制限（売り禁。新規の制度信用の空売り不可）"),
-               ("precaution_by_jsf", "日証金の貸株注意喚起"), ("daily_publication", "東証の日々公表"),
-               ("monitoring", "特別注意銘柄"), ("unclear_or_sec_on_alert", "不明確情報などの注意喚起"))
+
+
+class Restriction(NamedTuple):
+    short: str
+    long: str
+
+
+REG_STAGES = {reg: Restriction(f"増担{stage}", f"東証の規制（増担。{stage}）")
+              for reg, stage in (("003", "1次"), ("004", "2次"), ("005", "3次"), ("006", "4次"))}
+REG_NAMES = {**REG_STAGES, "101": Restriction("規制解除", "東証の規制解除"), "102": Restriction("監理", "監理銘柄")}
+UNSTAGED = Restriction("増担", "東証の規制（増担）")
+ALERT_FLAGS = {"restricted_by_jsf": Restriction("売り禁", "日証金の貸株申込制限（売り禁。新規の制度信用の空売り不可）"),
+               "precaution_by_jsf": Restriction("注意喚起", "日証金の貸株注意喚起"),
+               "daily_publication": Restriction("日々公表", "東証の日々公表"),
+               "monitoring": Restriction("特別注意", "特別注意銘柄"),
+               "unclear_or_sec_on_alert": Restriction("不明確情報", "不明確情報などの注意喚起")}
 DETAIL_METRICS = (*METRICS, ("eps", "EPS"))
 DAY_PROGRESS = (("net_sales", "売上進捗%", "売上前年同期進捗%"), ("operating_profit", "営利進捗%", "前年同期進捗%"),
                 ("ordinary_profit", "経利進捗%", "経利前年同期進捗%"), ("profit", "純利進捗%", "純利前年同期進捗%"))
@@ -602,16 +614,36 @@ def _shares(v: Any) -> str:
     return "" if v is None else f"{v:,.0f}株"
 
 
-def _alert_label(alert: dict[str, Any]) -> str:
+def _restrictions(alert: Mapping[str, Any]) -> list[Restriction]:
     reg = alert["reg_class"]
     names = [REG_NAMES[reg]] if reg in REG_NAMES else []
     if alert["restricted"] and reg not in REG_STAGES:
-        names.append("東証の規制（増担）")
-    names += [label for flag, label in ALERT_FLAGS if alert[flag]]
-    return "・".join(names) or f"規制区分 {reg}"
+        names.append(UNSTAGED)
+    return names + [name for flag, name in ALERT_FLAGS.items() if alert[flag]]
 
 
-def _margin_lines(mg: dict[str, Any]) -> list[str]:
+def _alert_label(alert: Mapping[str, Any]) -> str:
+    return "・".join(r.long for r in _restrictions(alert)) or f"規制区分 {alert['reg_class']}"
+
+
+def alert_tags(alert: Mapping[str, Any]) -> str:
+    return "・".join(r.short for r in _restrictions(alert)) or f"規制区分 {alert['reg_class']}"
+
+
+def fee_per_close(per_day: float, close: float | None) -> str:
+    return f" {Decimal(f'{per_day / close * 100:.2g}'):f}%" if per_day and close else ""
+
+
+def _lending_line(mg: dict[str, Any], close: float | None) -> str:
+    fee, day = mg["lending_fee"], mg["lending_fees_date"]
+    if fee is None:
+        return f"逆日歩なし（申込日 {day} の一覧に無い）" if day else "逆日歩の記録なし"
+    share = fee_per_close(fee["per_day"], close)
+    return (f"逆日歩（申込日 {day}） 1 株 1 日あたり {fee['per_day']:g}円{share}{'（% は終値に対する）' if share else ''} / "
+            f"最高料率 {fee['max_per_day']:g}円")
+
+
+def _margin_lines(mg: dict[str, Any], close: float | None) -> list[str]:
     kind, alert, b, reports = mg["margin_type"], mg["alert"], mg["balance"], mg["short_reports"]
     if alert:
         rule = f"規制 {_alert_label(alert)}（申込日 {alert['app_date']}、公表日 {alert['pub_date']}）"
@@ -625,6 +657,8 @@ def _margin_lines(mg: dict[str, Any]) -> list[str]:
                    f"信用倍率 {_num(b['ratio'], 2) or '出せない'}{'倍' if b['ratio'] is not None else ''}")
     else:
         out.append("信用残高なし")
+    if kind == "貸借":
+        out.append(_lending_line(mg, close))
     if not reports:
         return [*out, "空売り報告 0.5% 以上なし（計算日が 1 年以内）"]
     shown = reports[:SHORT_REPORT_ROWS]
@@ -652,7 +686,7 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
     if ne:
         out.append(f"次の決算予定 {ne.get('date') or '未定'} {ne.get('fq') or ''}".rstrip())
     if ov.get("margin"):
-        out += ["", "## 信用・空売り", *_margin_lines(ov["margin"])]
+        out += ["", "## 信用・空売り", *_margin_lines(ov["margin"], q.get("close"))]
     try:
         ch = get_json(f"/api/chart/{c}", None, APP_TIMEOUT)
     except ValueError:

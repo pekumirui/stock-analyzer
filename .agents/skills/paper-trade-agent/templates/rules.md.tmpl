@@ -52,7 +52,7 @@
 | `margin_long` | 新規の買建 | その返済 | 貸借・信用 |
 | `margin_short` | 売建の返済（買い戻し） | 新規の売建（空売り） | 貸借 |
 
-空売りの候補は `kabukpi-analyst` の `stock_find`（`margin_types`）で探す。売り禁と増担は `stock_overview` で確かめる。
+空売りの候補は `kabukpi-analyst` の `stock_find` に `shortable: true` を渡して探す（規制と逆日歩も出る）。
 
 ### 新規と返済
 
