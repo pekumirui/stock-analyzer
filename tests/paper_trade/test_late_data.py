@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from threading import Barrier
 
 import pytest
 
@@ -93,3 +95,83 @@ def test_a_due_lot_is_closed_once_when_the_bars_of_the_due_date_are_late(tmp_pat
     assert w.query("SELECT status, filled_qty FROM pt_orders ORDER BY order_id DESC LIMIT 2") == [("filled", 100), ("filled", 300)]
     assert w.query("SELECT COUNT(*) FROM pt_margin_lots") == [(0,)]
     assert w.query("SELECT amount FROM pt_cash_ledger WHERE kind = 'margin_settlement'") == [(30_000,)]
+
+
+def _jumping_on_d2(root) -> World:
+    w = World(root)
+    w.stock_row(A)
+    w.margin_type(A, "貸借")
+    for d in SESSIONS:
+        close = 1290.0 if d >= D2 else 1000.0
+        w.price(A, d, close)
+        w.bars(A, d, [("09:00", close, 1_000_000)])
+        w.fees(d)
+    w.account(cash=1_000_000)
+    settlement.settle_through(w.paper, w.market, D0, w.log)
+    _place(w, "margin_long", "buy", 2_500, jst(D2, "08:00"))
+    return w
+
+
+def _settle_twice_overlapping(w: World) -> None:
+    has_prices, started = w.market.has_prices, []
+
+    def while_another_run_gets_ahead(day: date) -> bool:
+        if not started:
+            started.append(day)
+            settlement.settle_through(w.paper, w.market, D3, w.log)
+        return has_prices(day)
+
+    w.market.has_prices = while_another_run_gets_ahead
+    settlement.settle_through(w.paper, w.market, D3, w.log)
+
+
+def _settle_twice_at_once(w: World) -> None:
+    together = Barrier(2)
+
+    def run(_n: int) -> None:
+        together.wait()
+        settlement.settle_through(w.paper, w.market, D3, w.log)
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(run, range(2)))
+
+
+@pytest.mark.parametrize("overlap", [_settle_twice_overlapping, _settle_twice_at_once])
+def test_two_settlements_running_together_end_like_one(tmp_path, overlap) -> None:
+    alone, shared = (_jumping_on_d2(tmp_path / name) for name in ("alone", "shared"))
+    settlement.settle_through(alone.paper, alone.market, D3, alone.log)
+    overlap(shared)
+    assert shared.results() == alone.results()
+    assert alone.query("SELECT margin_call FROM pt_daily_nav") == [(0,)] * 4
+
+
+def test_a_day_before_the_last_settled_one_is_left_alone(tmp_path) -> None:
+    w = _jumping_on_d2(tmp_path)
+    settlement.settle_through(w.paper, w.market, D3, w.log)
+    once, said = w.dump(), len(w.logs)
+    for day in (D0, D1, D2):
+        assert _settle(w, day) is None
+    assert w.dump() == once and w.logs[said:] == []
+
+
+@pytest.mark.parametrize("close,origin", [(1000.0, "due"), (700.0, "margin_call")])
+def test_settling_the_last_day_again_keeps_the_orders_already_placed_for_the_next(tmp_path, close, origin) -> None:
+    w = _world(tmp_path, close)
+    w.account(cash=300_000)
+    w.hold("a1", B, 300)
+    w.lot("a1", A, "margin_long", 700, 700_000, date(2025, 9, 24))
+    w.lot("a1", A, "margin_long", 300, 300_000, D0)
+    _settle(w, D0)
+    assert w.query("SELECT origin, qty FROM pt_orders WHERE origin != 'agent'") == [(origin, 700 if origin == "due" else 1_000)]
+    if origin == "due":
+        evening = jst(D0, "20:00")
+        _place(w, "cash", "sell", 100, evening, code=B)
+        _place(w, "margin_long", "sell", 100, evening)
+        _place(w, "margin_long", "buy", 100, evening, 10.0)
+    once = w.dump()
+    assert _settle(w, D0).complete
+    assert w.dump() == once
+    assert _settle(w, D1).pending
+    waiting = w.dump()
+    assert _settle(w, D0).complete
+    assert w.dump() == waiting
