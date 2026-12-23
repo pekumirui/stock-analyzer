@@ -34,15 +34,17 @@ def _account(conn, account_id: str):
     return row
 
 
-def positions(paper: Engine, market: Market, account_id: str) -> list[dict[str, Any]]:
+def positions(paper: Engine, market: Market, account_id: str, now: datetime) -> list[dict[str, Any]]:
+    session = window_at(market, now).session_date
     with paper.connect() as conn:
         rows = conn.execute(select(Position).where(Position.account_id == account_id).order_by(Position.code)).all()
+        closes = book.marks(conn, market, account_id, {r.code for r in rows}, session) if rows else {}
         selling = book.open_qty(conn, account_id, "sell")
     names = market.names(r.code for r in rows)
     out = []
     for r in rows:
-        last = market.last_close(r.code)
-        close = last[1] if last else None
+        last = market.last_close(r.code, session)
+        close = closes[r.code] if last else None
         value = round(r.qty * close) if close is not None else None
         cost = r.qty * r.avg_cost
         out.append({
@@ -96,7 +98,7 @@ def _margin(c: margin.Collateral, stock_value: int, nav: int, called: bool) -> d
 
 
 def summary(paper: Engine, market: Market, account_id: str, now: datetime) -> dict[str, Any]:
-    held = positions(paper, market, account_id)
+    held = positions(paper, market, account_id, now)
     this_year = now.astimezone(JST).year
     with paper.connect() as conn:
         account = _account(conn, account_id)

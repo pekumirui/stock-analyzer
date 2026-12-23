@@ -96,8 +96,8 @@ def tool_get_account_summary(ctx: Context, _args: dict[str, Any]) -> str:
 
 
 def tool_get_positions(ctx: Context, _args: dict[str, Any]) -> str:
-    account = ctx.paper, ctx.market, ctx.account_id
-    return _json(views.positions(*account) + views.lots(*account, ctx.now()))
+    account = ctx.paper, ctx.market, ctx.account_id, ctx.now()
+    return _json(views.positions(*account) + views.lots(*account))
 
 
 def tool_place_order(ctx: Context, args: dict[str, Any]) -> str:

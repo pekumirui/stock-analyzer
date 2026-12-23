@@ -301,3 +301,25 @@ def test_a_regulation_after_the_order_leaves_its_reason(client, world, tokens, c
     _settle(world, clock, 2)
     [order] = _call(client, me, "list_orders")[0]
     assert (order["status"], order["filled_qty"]) == ("expired", 0) and "売り禁" in order["closed_reason"]
+
+
+@pytest.mark.parametrize("close,adj_factor,ex_rt,qty_after", [(500.0, 0.5, "1", 2000), (10_000.0, 10.0, "2", 100)])
+def test_nav_holds_between_the_ex_date_close_and_the_settlement(client, world, tokens, clock, close, adj_factor, ex_rt, qty_after) -> None:
+    me = tokens["claude-1"]
+    with world.stock.begin() as conn:
+        conn.exec_driver_sql("DELETE FROM daily_prices WHERE date > ?", (SESSIONS[2].isoformat(),))
+    world.hold("claude-1", CODE, 1000, 900, opened=SESSIONS[2])
+    _settle(world, clock, 2)
+    cum = _call(client, me, "get_account_summary")[0]
+    world.price(CODE, SESSIONS[3], close, adj=adj_factor, ex_rt=ex_rt)
+    clock.now = jst(SESSIONS[3], "19:00")
+    evening = _call(client, me, "get_account_summary")[0]
+    [waiting] = _call(client, me, "get_positions")[0]
+    _settle(world, clock, 3)
+    settled = _call(client, me, "get_account_summary")[0]
+    [split] = _call(client, me, "get_positions")[0]
+    for shown in (cum, evening, settled):
+        assert (shown["market_value"], shown["nav"]) == (1_000_000, 11_000_000)
+        assert (shown["margin"]["gross"], shown["margin"]["net"]) == (1_000_000, 1_000_000)
+    assert (waiting["qty"], waiting["close"], waiting["close_date"], waiting["unrealized"]) == (1000, 1000.0, SESSIONS[3].isoformat(), 100_000)
+    assert (split["qty"], split["close"], split["market_value"], split["unrealized"]) == (qty_after, close, 1_000_000, 100_000)

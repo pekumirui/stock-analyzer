@@ -113,7 +113,7 @@ def report(args: argparse.Namespace, out: TextIO) -> None:
             _pct(margin["gross_ratio"]), _pct(margin["net_ratio"]), _pct(margin["maintenance_ratio"]), "追証" if margin["margin_call"] else "",
         ))), file=out)
         if args.id:
-            for p in views.positions(engine, market, a.account_id):
+            for p in views.positions(engine, market, a.account_id, now):
                 print(f"  {p['code']} {p['name']} qty={p['qty']} avg_cost={p['avg_cost']} close={p['close']} "
                       f"value={p['market_value']} unrealized={p['unrealized']}", file=out)
             for lot in views.lots(engine, market, a.account_id, now):

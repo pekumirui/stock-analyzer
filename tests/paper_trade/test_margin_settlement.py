@@ -814,4 +814,4 @@ def test_views_show_the_same_numbers_as_the_settled_day(w) -> None:
     assert (shown["last_settled"]["nav"], shown["last_settled"]["maintenance_ratio"], shown["margin"]["maintenance_ratio"]) == (nav, ratio, ratio)
     [lot] = views.lots(w.paper, w.market, "a1", jst(D1, "16:00"))
     assert (lot["entry_price"], lot["difference"], lot["premium"], lot["unrealized"], lot["closable"]) == (950.0, -10_000, -200, pnl, 100)
-    assert views.positions(w.paper, w.market, "a1")[0]["sellable"] == 100
+    assert views.positions(w.paper, w.market, "a1", jst(D1, "16:00"))[0]["sellable"] == 100
