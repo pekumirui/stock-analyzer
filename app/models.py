@@ -246,6 +246,26 @@ class MarginBalance(Base):
     long_std_val = Column(Float, comment="制度信用の買残（円）")
 
 
+class LendingFee(Base):
+    __tablename__ = "lending_fees"
+    __table_args__ = (
+        Index("ix_lending_fees_app_date", "app_date"),
+        {"sqlite_with_rowid": False,
+         "comment": "日証金の品貸料（逆日歩。東証。1 株あたりの円）。制度信用の売り方が払い、買い方が受け取る。"
+                    "配布は直近の申込日だけなので、取り損ねた日は後から埋まらない。"
+                    "申込日の料率は app/market/margin.py の lending_fees_for で引く"},
+    )
+    code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
+    app_date = Column(Date, primary_key=True, comment="貸借申込日。料率が出るのは翌営業日の午前")
+    settle_date = Column(Date, nullable=False, comment="決済日")
+    over_lent = Column(Integer, nullable=False, comment="貸株超過株数。東証と PTS の合算")
+    max_fee = Column(Float, nullable=False, comment="最高料率（円）。1 日 1 株")
+    fee = Column(Float, comment="当日品貸料率（円）。1 株・品貸日数の合計で、days を掛けた後の値。"
+                                "NULL=満額（株不足が無く料率の決定が無い）, 0=入札の結果 0 円")
+    days = Column(Integer, comment="当日品貸日数。満額は NULL")
+    restriction = Column(String, comment="日証金の制限。注意 / 停止。無ければ NULL")
+
+
 class IndexBar(Base):
     __tablename__ = "index_bars"
     __table_args__ = (

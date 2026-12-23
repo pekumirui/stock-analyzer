@@ -18,7 +18,7 @@
 
 | 機能 | バッチ | API | テーブル |
 |---|---|---|---|
-| [株価・決算](dataflow/market.md) | 11 | 31 | `boj_observations`, `boj_series`, `briefing_documents`, `company_excel_urls`, `company_excel_versions`, `daily_prices`, `data_versions`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `fin_model_reports`, `fin_models`, `fred_observations`, `fred_series`, `fx_rates`, `homepages`, `index_bars`, `indicators`, `jmtba_releases`, `jmtba_values`, `limit_move_reasons`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `pts_snapshots`, `screen_metrics`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `tanshin_covers`, `topix`, `transcript_tags`, `transcripts` |
+| [株価・決算](dataflow/market.md) | 11 | 31 | `boj_observations`, `boj_series`, `briefing_documents`, `company_excel_urls`, `company_excel_versions`, `daily_prices`, `data_versions`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `fin_model_reports`, `fin_models`, `fred_observations`, `fred_series`, `fx_rates`, `homepages`, `index_bars`, `indicators`, `jmtba_releases`, `jmtba_values`, `lending_fees`, `limit_move_reasons`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `pts_snapshots`, `screen_metrics`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `tanshin_covers`, `topix`, `transcript_tags`, `transcripts` |
 | [月次](dataflow/monthly.md) | 9 | 14 | `monthly_element_sources`, `monthly_elements`, `monthly_issuers`, `monthly_past_values`, `monthly_publications`, `monthly_tables`, `monthly_values` |
 | [XBRL・決算書類](dataflow/xbrl.md) | 8 | 12 | `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_documents`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_geo_regions`, `xbrl_geo_status`, `xbrl_job_runs`, `xbrl_major_customer_status`, `xbrl_major_customers`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items` |
 | [EDINET・大量保有](dataflow/edinet.md) | 10 | 6 | `edinet_archives`, `edinet_buyback_resolutions`, `edinet_buybacks`, `edinet_documents`, `edinet_filers`, `edinet_list_days`, `edinet_tender_offer_docs`, `edinet_tender_offers`, `large_holding_reports`, `large_holdings` |
@@ -40,6 +40,7 @@
 - `fx_rates`
 - `homepages`
 - `index_bars`
+- `lending_fees`
 - `screen_metrics`
 - `sector_short_selling`
 - `tanshin_covers`

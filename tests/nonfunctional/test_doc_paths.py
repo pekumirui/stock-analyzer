@@ -77,6 +77,7 @@ EXTERNAL_TIMES = (
     ("docs/jobs/common.md", "速報はふつう 15 時の数分前に上がる"),
     ("docs/jobs/corpus.md", "東証現物の取引終了時刻"),
     ("docs/jobs/market.md", "（8:00）"),
+    ("docs/jobs/market.md", "（2026-12-22 は 10:32）"),
     ("docs/screen/api.md", "日付だけは 0:00"),
 )
 

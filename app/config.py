@@ -96,6 +96,7 @@ FX_CHUNK_DAYS = int(os.getenv("FX_CHUNK_DAYS", "366"))
 
 FRED_API_KEY = os.getenv("FRED_API_KEY", "")
 FRED_BASE = os.getenv("FRED_BASE", "https://api.stlouisfed.org/fred")
+JSF_LENDING_FEES_URL = "https://www.taisyaku.jp/data/shina.csv"
 JMTBA_INDEX_URL = "https://www.jmtba.or.jp/statistics/"
 BOJ_BASE = os.getenv("BOJ_BASE", "https://www.stat-search.boj.or.jp/api/v1")
 

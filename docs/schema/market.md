@@ -102,6 +102,10 @@ erDiagram
     String month PK, FK
     Enum stage PK
   }
+  lending_fees {
+    String code PK, FK
+    Date app_date PK
+  }
   limit_move_reasons {
     Integer id PK
     String code FK
@@ -192,6 +196,7 @@ erDiagram
   stocks ||..o{ daily_prices : code
   stocks ||..o{ earnings_date_pubs : code
   stocks ||..o{ homepages : code
+  stocks ||..o{ lending_fees : code
   stocks ||..o{ margin_alerts : code
   stocks ||..o{ margin_balances : code
   stocks ||..o{ pts_snapshots : code
@@ -605,6 +610,29 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | `value` | FLOAT |  |  |  |  | 百万円。△ は負 |
 | `mom` | FLOAT | 可 |  |  |  | 前月比（%。印字のまま。「-」は NULL） |
 | `yoy` | FLOAT | 可 |  |  |  | 前年同月比（%。印字のまま。「-」は NULL） |
+
+### lending_fees
+
+日証金の品貸料（逆日歩。東証。1 株あたりの円）。制度信用の売り方が払い、買い方が受け取る。配布は直近の申込日だけなので、取り損ねた日は後から埋まらない。申込日の料率は app/market/margin.py の lending_fees_for で引く
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#lending_fees)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
+| `app_date` | DATE |  | PK |  |  | 貸借申込日。料率が出るのは翌営業日の午前 |
+| `settle_date` | DATE |  |  |  |  | 決済日 |
+| `over_lent` | INTEGER |  |  |  |  | 貸株超過株数。東証と PTS の合算 |
+| `max_fee` | FLOAT |  |  |  |  | 最高料率（円）。1 日 1 株 |
+| `fee` | FLOAT | 可 |  |  |  | 当日品貸料率（円）。1 株・品貸日数の合計で、days を掛けた後の値。NULL=満額（株不足が無く料率の決定が無い）, 0=入札の結果 0 円 |
+| `days` | INTEGER | 可 |  |  |  | 当日品貸日数。満額は NULL |
+| `restriction` | VARCHAR | 可 |  |  |  | 日証金の制限。注意 / 停止。無ければ NULL |
+
+| 索引・一意 | 列 | 一意 |
+|---|---|---|
+| `ix_lending_fees_app_date` | app_date |  |
 
 ### limit_move_reasons
 
