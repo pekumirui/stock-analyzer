@@ -148,6 +148,7 @@
 |---|---|---|---|
 | `dates` | string の配列 |  |  |
 | `topix` | number / null の配列 |  |  |
+| `topix_tr` | number / null の配列 |  |  |
 | `series` | integer / null の配列 の辞書 の辞書 |  |  |
 
 ### GET /api/models
@@ -870,6 +871,8 @@
 | `new_low` | integer | ○ |  |
 | `topix` | number | ○ |  |
 | `topix_chg` | number | ○ |  |
+| `topix_tr` | number | ○ |  |
+| `topix_tr_chg` | number | ○ |  |
 | `volume` | integer |  |  |
 | `turnover` | integer |  |  |
 
@@ -1543,6 +1546,7 @@
 |---|---|---|---|
 | `dates` | string の配列 |  |  |
 | `topix` | number / null の配列 |  |  |
+| `topix_tr` | number / null の配列 |  |  |
 | `series` | integer / null の配列 の辞書 の辞書 |  |  |
 
 ### Material

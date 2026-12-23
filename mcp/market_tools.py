@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.config import SPAN_52W_DAYS
+from app.market.jquants_names import TOPIX_TR_CODE
 from app.market.margin import sector_short_ratios_on
 from app.market.market_index import MARKETS, POPULATION, SCALES
 from app.market.price_ranking import PRICE_RANKING_KINDS
@@ -48,25 +49,34 @@ def _price(v: float | None) -> str:
     return "" if v is None else f"{v:.1f}".rstrip("0").rstrip(".")
 
 
-def _topix(conn: sqlite3.Connection, iso: str, days: int | None) -> tuple[str, list[str]]:
+def _ret(c: list[float], j: int, back: int) -> float | None:
+    return None if j < back else (c[j] / c[j - back] - 1) * 100
+
+
+def _closes_line(name: str, rows: list[tuple[str, float]]) -> str:
+    c = [r[1] for r in rows]
+    return f"{name} {rows[-1][0]} 終値 {c[-1]} 騰落% " + " / ".join(f"{k}日 {_pct(_ret(c, len(c) - 1, k))}" for k in SPANS)
+
+
+def _topix(conn: sqlite3.Connection, iso: str, days: int | None) -> tuple[list[str], list[str]]:
+    count = max(SPANS[-1], days or 0) + 1
     rows = conn.execute("SELECT date, round(close, 2) FROM topix WHERE date <= ? AND close IS NOT NULL "
-                        "ORDER BY date DESC LIMIT ?", (iso, max(SPANS[-1], days or 0) + 1)).fetchall()[::-1]
+                        "ORDER BY date DESC LIMIT ?", (iso, count)).fetchall()[::-1]
+    tr_rows = conn.execute("SELECT date, round(close, 2) FROM index_bars WHERE code = ? AND date <= ? AND close IS NOT NULL "
+                           "ORDER BY date DESC LIMIT ?", (TOPIX_TR_CODE, iso, count)).fetchall()[::-1]
+    tr_line = [_closes_line("TOPIX配当込", tr_rows)] if tr_rows else []
     if not rows:
-        return f"TOPIX の値が {iso} 以前に無い", []
+        return [f"TOPIX の値が {iso} 以前に無い", *tr_line], []
     t, c = [r[0] for r in rows], [r[1] for r in rows]
     i = len(c) - 1
-
-    def ret(j: int, back: int) -> float | None:
-        return None if j < back else (c[j] / c[j - back] - 1) * 100
-
     hi = conn.execute("SELECT round(MAX(high), 2) FROM topix WHERE date >= ? AND date <= ?",
                       ((date.fromisoformat(t[i]) - timedelta(days=SPAN_52W_DAYS)).isoformat(), t[i])).fetchone()[0]
-    line = (f"TOPIX {t[i]} 終値 {c[i]} 騰落% " + " / ".join(f"{k}日 {_pct(ret(i, k))}" for k in SPANS)
-            + f" 52週高値 {hi}（{_pct((c[i] / hi - 1) * 100)}%）")
+    lines = [f"{_closes_line('TOPIX', rows)} 52週高値 {hi}（{_pct((c[i] / hi - 1) * 100)}%）", *tr_line]
     if days is None:
-        return line, []
-    daily = [[t[j], c[j], _pct(ret(j, 1))] for j in range(max(0, i - days + 1), i + 1)]
-    return line, ["", "## TOPIX 日足", _tsv([["日付", "終値", "前日比%"]] + daily)]
+        return lines, []
+    tr = dict(tr_rows)
+    daily = [[t[j], c[j], _pct(_ret(c, j, 1)), tr.get(t[j], "")] for j in range(max(0, i - days + 1), i + 1)]
+    return lines, ["", "## TOPIX 日足", _tsv([["日付", "終値", "前日比%", "配当込終値"]] + daily)]
 
 
 def _index_series(conn: sqlite3.Connection, kinds: list[str], dates: list[str]) -> dict[tuple[str, str], Series]:
@@ -208,9 +218,9 @@ def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Conn
         dates = [d for (d,) in conn.execute("SELECT date FROM market_breadth_daily WHERE date <= ? "
                                             "GROUP BY date ORDER BY date DESC LIMIT ?", (iso, need))][::-1]
         if not dates:
-            return "\n".join([topix, f"業種・騰落数の集計が {iso} 以前に無い"] + ranking + daily)
+            return "\n".join([*topix, f"業種・騰落数の集計が {iso} 以前に無い"] + ranking + daily)
         br = _breadth(conn, dates)
-        out = [topix, _prime_line(br, dates)]
+        out = [*topix, _prime_line(br, dates)]
         kinds = (["sector33"] if summary or "sectors" in sections else []) + (["scale", "market"] if "scale" in sections else [])
         idx = _index_series(conn, kinds, dates)
         sectors = _sectors_by_span(idx, dates)

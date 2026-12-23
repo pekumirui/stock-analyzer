@@ -132,7 +132,7 @@ def tool_list_cash_ledger(ctx: Context, args: dict[str, Any]) -> str:
 
 
 def tool_get_nav_history(ctx: Context, args: dict[str, Any]) -> str:
-    return _json(views.nav_history(ctx.paper, ctx.account_id, _since(args.get("since")), _limit(args.get("limit"), 250, 2000)))
+    return _json(views.nav_history(ctx.paper, ctx.market, ctx.account_id, _since(args.get("since")), _limit(args.get("limit"), 250, 2000)))
 
 
 _SINCE = {"type": "string", "description": "YYYY-MM-DD。この日以降だけ"}
@@ -143,7 +143,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
         (
             "口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、"
             "最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。"
-            "年率は開設から 1 年までは年率にせず期間の差をそのまま出す。\n"
+            "年率は開設から 1 年までは年率にせず期間の差をそのまま出す。"
+            "名前に _tr の付く項目は配当込みTOPIX との比較で、NAV は受け取った配当を含むので対等な比較はこちら。配当込みの終値がまだ無い日は null。\n"
             "margin は信用の状態。margin_call は追証中か、maintenance_ratio は維持率（deposit ÷ contract_value。建玉が無ければ null）、"
             "deposit は受入保証金、substitute は代用の評価額（掛目を掛けたあと）、required_margin は建玉の必要保証金、reserved_margin は約定待ちの新規の拘束、"
             "margin_power は委託保証金余力、required_cash・reserved_margin_cash はそのうち現金の分、cash_power は現金の余力、"
@@ -231,6 +232,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
             "精算した営業日ごとの総資産（NAV）・現金・時価・TOPIX 終値・開設来リターン・TOPIX のリターン・年率の超過リターン・最大ドローダウン（古い順）。"
             "nav は cash + market_value（現物）+ margin_pnl（建玉の評価損益。費用を引いたあと）。"
             "margin_long_value・margin_short_value は建玉の時価、maintenance_ratio は大引けの維持率、margin_call は追証。"
+            "名前に _tr の付く項目は配当込みTOPIX、付かない項目は配当なしの TOPIX との比較。NAV は受け取った配当を含むので、対等な比較は _tr のほう。"
         ),
         {"type": "object", "properties": {"since": _SINCE, "limit": {"type": "integer", "description": "1-2000、既定 250"}}},
         tool_get_nav_history,

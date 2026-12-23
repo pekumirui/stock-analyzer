@@ -25,11 +25,15 @@ function mkbRows(d, mkt, open){
 const mkbSign = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
 const mkbSigned = (v, digits) => v == null ? "–" : `${v > 0 ? "+" : ""}${fmt(v, digits)}`;
 
+function mkbClose(name, close, chg){
+  if(close == null) return "";
+  const p = chg == null ? null : chg / (close - chg) * 100;
+  return `<span>${name} <b>${close.toFixed(2)}</b> <span class="${mkbSign(p)}">${mkbSigned(p, 2)}${p == null ? "" : "%"}</span></span>`;
+}
+
 function mkbTop(r){
   if(!r || r.topix == null) return "";
-  const p = r.topix_chg == null ? null : r.topix_chg / (r.topix - r.topix_chg) * 100;
-  return `<span>${mkbDay(r.date)}終値</span><span>TOPIX <b>${r.topix.toFixed(2)}</b> `
-    + `<span class="${mkbSign(p)}">${mkbSigned(p, 2)}${p == null ? "" : "%"}</span></span>`;
+  return `<span>${mkbDay(r.date)}終値</span>${mkbClose("TOPIX", r.topix, r.topix_chg)}${mkbClose("配当込", r.topix_tr, r.topix_tr_chg)}`;
 }
 
 function mkbHead(days){

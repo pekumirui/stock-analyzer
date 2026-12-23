@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
 
@@ -21,6 +22,7 @@ from app.paper_trade.db import Fill as FillRow
 from app.paper_trade.market import Market
 from app.paper_trade.orders import Rejected, window_at
 from app.paper_trade.schedule import JST
+from app.paper_trade.settlement import annualized_alpha
 
 
 def _iso(value: date | datetime | None) -> str | None:
@@ -97,6 +99,19 @@ def _margin(c: margin.Collateral, stock_value: int, nav: int, called: bool) -> d
     }
 
 
+def _topix_tr(market: Market, account, navs: Sequence[Any]) -> tuple[float | None, list[dict[str, float | None]]]:
+    days = [account.benchmark_date, *(r.date for r in navs)]
+    closes = market.topix_tr_closes(min(days), max(days))
+    base = closes.get(account.benchmark_date)
+    out = []
+    for r in navs:
+        close = closes.get(r.date)
+        bench = None if base is None or close is None else close / base - 1
+        alpha = None if bench is None else annualized_alpha(r.cum_return, bench, (r.date - account.opened_date).days)
+        out.append({"topix_tr_close": close, "topix_tr_return": bench, "alpha_annualized_tr": alpha})
+    return base, out
+
+
 def summary(paper: Engine, market: Market, account_id: str, now: datetime) -> dict[str, Any]:
     held = positions(paper, market, account_id, now)
     this_year = now.astimezone(JST).year
@@ -110,6 +125,9 @@ def summary(paper: Engine, market: Market, account_id: str, now: datetime) -> di
         backing = book.collateral(conn, market, account_id, window_at(market, now).session_date)
     value = sum(p["market_value"] or 0 for p in held)
     nav = money + value + backing.margin_pnl
+    tr_base, trs = _topix_tr(market, account, [] if nav_row is None else [nav_row])
+    tr = trs[0] if trs else {}
+    tr_return = tr.get("topix_tr_return")
     return {
         "account_id": account_id, "name": account.name, "status": account.status, "opened_date": _iso(account.opened_date),
         "initial_cash": account.initial_cash, "cash": money, "reserved_cash": locked, "buying_power": backing.buying_power,
@@ -117,11 +135,13 @@ def summary(paper: Engine, market: Market, account_id: str, now: datetime) -> di
         "margin": _margin(backing, value, nav, bool(nav_row and nav_row.margin_call)),
         "year": {"year": this_year, "realized": year.realized if year else 0, "dividends": year.dividends if year else 0,
                  "withheld": year.withheld if year else 0},
-        "benchmark": {"date": _iso(account.benchmark_date), "topix_close": account.benchmark_close},
+        "benchmark": {"date": _iso(account.benchmark_date), "topix_close": account.benchmark_close, "topix_tr_close": tr_base},
         "last_settled": None if nav_row is None else {
             "date": _iso(nav_row.date), "nav": nav_row.nav, "cum_return": nav_row.cum_return,
             "topix_return": nav_row.topix_return, "excess_return": nav_row.cum_return - nav_row.topix_return,
-            "alpha_annualized": nav_row.alpha_annualized, "max_drawdown": nav_row.max_drawdown,
+            "alpha_annualized": nav_row.alpha_annualized, "topix_tr_return": tr_return,
+            "excess_return_tr": None if tr_return is None else nav_row.cum_return - tr_return,
+            "alpha_annualized_tr": tr.get("alpha_annualized_tr"), "max_drawdown": nav_row.max_drawdown,
             "maintenance_ratio": nav_row.maintenance_ratio,
         },
     }
@@ -164,14 +184,16 @@ def ledger(paper: Engine, account_id: str, since: date | None = None, limit: int
              "trade_type": r.trade_type, "order_id": r.order_id, "note": r.note} for r in rows]
 
 
-def nav_history(paper: Engine, account_id: str, since: date | None = None, limit: int = 250) -> list[dict[str, Any]]:
+def nav_history(paper: Engine, market: Market, account_id: str, since: date | None = None, limit: int = 250) -> list[dict[str, Any]]:
     query = select(DailyNav).where(DailyNav.account_id == account_id)
     if since is not None:
         query = query.where(DailyNav.date >= since)
     with paper.connect() as conn:
-        rows = conn.execute(query.order_by(DailyNav.date.desc()).limit(limit)).all()
+        account = _account(conn, account_id)
+        rows = conn.execute(query.order_by(DailyNav.date.desc()).limit(limit)).all()[::-1]
+    _, trs = _topix_tr(market, account, rows)
     return [{"date": _iso(r.date), "cash": r.cash, "market_value": r.market_value, "nav": r.nav,
              "topix_close": r.topix_close, "cum_return": r.cum_return, "topix_return": r.topix_return,
              "alpha_annualized": r.alpha_annualized, "max_drawdown": r.max_drawdown, "margin_pnl": r.margin_pnl,
              "margin_long_value": r.margin_long_value, "margin_short_value": r.margin_short_value,
-             "maintenance_ratio": r.maintenance_ratio, "margin_call": r.margin_call} for r in reversed(rows)]
+             "maintenance_ratio": r.maintenance_ratio, "margin_call": r.margin_call, **tr} for r, tr in zip(rows, trs)]
