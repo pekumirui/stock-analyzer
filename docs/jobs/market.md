@@ -52,6 +52,17 @@
   - 計算日が 1 年より前の報告は出さない。売り手の表記やファンド名が変わると、前の名前の最後の報告が 0.5% 以上のまま残る。2026-12-22 の本番では、最新の計算日が 1 年より前の 791 組のうち 502 組が、別の名前の報告に引き継がれていた
   - 個人は全員 `個人` と書かれるので、同じ銘柄に 2 人いても 1 人分しか出ない
 
+### 品貸料（逆日歩）
+
+日証金の `shina.csv` を `lending_fees` に入れる（KAB-919）。取込は `app/market/lending_fees.py`、テストは `tests/market/test_lending_fees.py`。
+
+- 置いてあるのは直近の申込日の 1 日分だけで、申込日ごとに 1 度しか取れない。申込日 T の分は T の翌営業日の朝（2026-12-22 は 10:32）に出て、その次の営業日の朝に次の日の分へ替わる
+- 夜の回の最初に取る。J-Quants の取込が失敗しても、その日の分は残る。取れなくても夜の回は続く
+- `WARNING lending_fees missing` は、その `app_date` の行が無い印。最後の取引日の 1 つ前の申込日なら、翌営業日の朝にファイルが替わる前に `deploy/cron-run.sh jobs/market/run_batch.py --date <警告が出た日>` で取り直す。それより前の申込日は埋まらない
+- `WARNING lending_fees failed` は、取れなかったか、見出し・日付・数が思っている形でない印。形が変わったら推測で読まず、`parse` を直してから取り直す
+- `fee` は日数を掛けた後の値（1 株あたり）。保有した日ごとに足すだけでよく、`days` を掛けない
+- 満額（株不足なし。`*****`）は `fee` を NULL にし、入札で決まった 0 円と分ける。読むときは `app/market/margin.py` の `lending_fees_for(db, app_date)` を使う。`None` はその日を取っていない印で、0 円とみなさない
+
 ### 銘柄を探すための指標
 
 MCP の `stock_find` が読む `screen_metrics`（KAB-857）。計算は `app/market/screen_metrics.py`、テストは `tests/market/test_screen_metrics.py`。
