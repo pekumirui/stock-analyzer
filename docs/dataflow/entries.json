@@ -1246,8 +1246,13 @@
    "rw": {
     "daily_prices": "R",
     "earnings_date_pubs": "R",
+    "margin_alerts": "R",
+    "margin_balances": "R",
+    "short_positions": "R",
     "statements": "R",
-    "stocks": "R"
+    "stock_class_intervals": "R",
+    "stocks": "R",
+    "topix": "R"
    },
    "calls": []
   },

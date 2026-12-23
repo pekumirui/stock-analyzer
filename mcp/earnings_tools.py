@@ -25,6 +25,14 @@ QUARTERS = ("1Q", "2Q", "3Q", "4Q")
 PERIOD_Q = {"1Q": "1Q", "2Q": "2Q", "3Q": "3Q", "4Q": "4Q", "FY": "4Q", "5Q": "4Q"}
 METRICS = (("net_sales", "売上"), ("gross_profit", "粗利"), ("operating_profit", "営利"),
            ("ordinary_profit", "経利"), ("profit", "純利"))
+SHORT_REPORT_ROWS = 5
+MARGIN_TYPE_NOTES = {"貸借": "貸借（制度信用の買い・空売りとも可）", "信用": "信用（制度信用は買いだけで、空売りは不可）",
+                     "その他": "その他（制度信用は使えない）"}
+REG_STAGES = {"003": "1次", "004": "2次", "005": "3次", "006": "4次"}
+REG_NAMES = {**{reg: f"東証の規制（増担。{stage}）" for reg, stage in REG_STAGES.items()}, "101": "東証の規制解除", "102": "監理銘柄"}
+ALERT_FLAGS = (("restricted_by_jsf", "日証金の貸株申込制限（売り禁。新規の制度信用の空売り不可）"),
+               ("precaution_by_jsf", "日証金の貸株注意喚起"), ("daily_publication", "東証の日々公表"),
+               ("monitoring", "特別注意銘柄"), ("unclear_or_sec_on_alert", "不明確情報などの注意喚起"))
 DETAIL_METRICS = (*METRICS, ("eps", "EPS"))
 DAY_PROGRESS = (("net_sales", "売上進捗%", "売上前年同期進捗%"), ("operating_profit", "営利進捗%", "前年同期進捗%"),
                 ("ordinary_profit", "経利進捗%", "経利前年同期進捗%"), ("profit", "純利進捗%", "純利前年同期進捗%"))
@@ -585,6 +593,42 @@ def _daily_bars(ch: dict[str, Any], days: int) -> str:
     return _tsv([["日付", "始値", "高値", "安値", "終値", "出来高", "前日比%"], *rows])
 
 
+def _shares(v: Any) -> str:
+    return "" if v is None else f"{v:,.0f}株"
+
+
+def _alert_label(alert: dict[str, Any]) -> str:
+    reg = alert["reg_class"]
+    names = [REG_NAMES[reg]] if reg in REG_NAMES else []
+    if alert["restricted"] and reg not in REG_STAGES:
+        names.append("東証の規制（増担）")
+    names += [label for flag, label in ALERT_FLAGS if alert[flag]]
+    return "・".join(names) or f"規制区分 {reg}"
+
+
+def _margin_lines(mg: dict[str, Any]) -> list[str]:
+    kind, alert, b, reports = mg["margin_type"], mg["alert"], mg["balance"], mg["short_reports"]
+    if alert:
+        rule = f"規制 {_alert_label(alert)}（申込日 {alert['app_date']}、公表日 {alert['pub_date']}）"
+    else:
+        rule = "規制なし" if mg["alerts_date"] else "規制の記録なし"
+    out = [f"貸借区分 {MARGIN_TYPE_NOTES.get(kind, kind or '記録なし')} / {rule}"]
+    if b:
+        out.append(f"信用残高（申込日 {b['app_date']}、公表日 {b['pub_date'] or '記録なし'}） "
+                   f"買残 {_shares(b['long_vol'])}（制度 {_shares(b['long_std_vol'])}・一般 {_shares(b['long_neg_vol'])}） / "
+                   f"売残 {_shares(b['short_vol'])}（制度 {_shares(b['short_std_vol'])}・一般 {_shares(b['short_neg_vol'])}） / "
+                   f"信用倍率 {_num(b['ratio'], 2) or '出せない'}{'倍' if b['ratio'] is not None else ''}")
+    else:
+        out.append("信用残高なし")
+    if not reports:
+        return [*out, "空売り報告 0.5% 以上なし（計算日が 1 年以内）"]
+    shown = reports[:SHORT_REPORT_ROWS]
+    out.append(f"空売り報告 0.5% 以上（計算日が 1 年以内。売り手ごとの最新。{len(reports)} 件中 {len(shown)} 件）")
+    rows = [[r["calc_date"], r["disc_date"], " / ".join(dict.fromkeys(r[k] for k in ("seller", "client", "fund") if r[k])),
+             _num(r["ratio"] * 100, 2), "" if r["shares"] is None else f"{r['shares']:,.0f}"] for r in shown]
+    return [*out, _tsv([["計算日", "公表日", "売り手", "割合%", "株数"], *rows])]
+
+
 def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     days = _clamp(args.get("days"), 0, 1, MAX_BAR_DAYS, "days")
     c = quote(code5, safe="")
@@ -602,6 +646,8 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
     ne = ov.get("next_earnings")
     if ne:
         out.append(f"次の決算予定 {ne.get('date') or '未定'} {ne.get('fq') or ''}".rstrip())
+    if ov.get("margin"):
+        out += ["", "## 信用・空売り", *_margin_lines(ov["margin"])]
     try:
         ch = get_json(f"/api/chart/{c}", None, APP_TIMEOUT)
     except ValueError:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -8,9 +9,13 @@ import pytest
 
 from tests.market.jquants_columns import fy_columns
 from app.db import SessionLocal
-from app.models import DailyPrice, EarningsDatePub, Statement, Stock
+from app.models import (DailyPrice, EarningsDatePub, MarginAlert, MarginBalance, ShortPosition, Statement, Stock,
+                        StockClassInterval)
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp"))
+
+import earnings_tools
 
 
 def _st(no: str, day: str, doc: str, **raw) -> Statement:
@@ -376,3 +381,92 @@ FY25, FY26 = date(2025, 3, 31), date(2026, 3, 31)
 def test_未定の決算は_その期の短信が出たら未定と出さない(c, code, reports, expected) -> None:
     _seed_undecided_full_year(code, reports)
     assert c.get(f"/api/stock/{code}/overview?today=2026-12-22").json()["next_earnings"] == expected
+
+
+FLAGS = ("restricted", "daily_publication", "monitoring", "restricted_by_jsf", "precaution_by_jsf", "unclear_or_sec_on_alert")
+
+
+def _alert(code: str, app: str, pub: str, *on: str, reg: str = "001") -> MarginAlert:
+    return MarginAlert(code=code, app_date=date.fromisoformat(app), pub_date=date.fromisoformat(pub), reg_class=reg,
+                       short_out=400.0, long_out=1000.0, short_std_out=300.0, short_neg_out=100.0, long_std_out=600.0,
+                       long_neg_out=400.0, **{f: int(f in on) for f in FLAGS})
+
+
+@pytest.fixture
+def margin_stock() -> str:
+    code = "95550"
+    with SessionLocal() as db:
+        for model in (MarginAlert, MarginBalance, ShortPosition, StockClassInterval):
+            db.query(model).delete()
+        if db.get(Stock, code) is None:
+            db.add(Stock(code=code, name="信用工業"))
+        db.add_all([
+            StockClassInterval(code=code, valid_from=date(2026, 1, 5), valid_to=date(2026, 12, 21), margin_type="信用"),
+            StockClassInterval(code=code, valid_from=date(2026, 12, 21), valid_to=date.max, margin_type="貸借"),
+            _alert(code, "2026-12-17", "2026-12-18", "restricted_by_jsf", "daily_publication", reg="002"),
+            _alert(code, "2026-12-18", "2026-12-21", "restricted", "precaution_by_jsf", reg="003"),
+            _alert("13010", "2026-12-21", "2026-12-22", "restricted_by_jsf"),
+            MarginBalance(code=code, date=date(2026, 12, 16), pub_date=date(2026, 12, 17), iss_type="1", short_vol=0.0,
+                          long_vol=900.0),
+            MarginBalance(code=code, date=date(2026, 12, 21), pub_date=date(2026, 12, 22), iss_type="2", short_vol=2000.0,
+                          long_vol=5000.0, short_std_vol=2000.0, short_neg_vol=0.0, long_std_vol=1000.0, long_neg_vol=4000.0),
+            *(ShortPosition(disc_date=date(2026, 12, 21), seq=i, code=code, calc_date=date(2026, 12, 17), seller=f"売り手{i}",
+                            fund="ファンド" if i == 7 else None, ratio=0.005 + i / 1000, shares=1000.0 * i) for i in range(8)),
+        ])
+        db.commit()
+    return code
+
+
+def _on(c, code: str, day: str) -> tuple:
+    mg = c.get(f"/api/stock/{code}/overview?today={day}").json()["margin"]
+    alert, balance = mg["alert"], mg["balance"]
+    return (mg["margin_type"], mg["alerts_date"], alert and [f for f in FLAGS if alert[f]],
+            balance and (balance["app_date"], balance["pub_date"], balance["long_vol"], balance["ratio"]), len(mg["short_reports"]))
+
+
+def test_margin_section_shows_only_what_was_public_that_night(c, margin_stock) -> None:
+    assert _on(c, margin_stock, "2026-01-04") == (None, None, None, None, 0)
+    assert _on(c, margin_stock, "2026-12-17") == ("信用", None, None, ("2026-12-16", "2026-12-17", 900.0, None), 0)
+    assert _on(c, margin_stock, "2026-12-18") == (
+        "信用", "2026-12-17", ["daily_publication", "restricted_by_jsf"], ("2026-12-17", "2026-12-18", 1000.0, 2.5), 0)
+    assert _on(c, margin_stock, "2026-12-21") == (
+        "貸借", "2026-12-18", ["restricted", "precaution_by_jsf"], ("2026-12-18", "2026-12-21", 1000.0, 2.5), 8)
+    assert _on(c, margin_stock, "2026-12-22") == ("貸借", "2026-12-21", None, ("2026-12-21", "2026-12-22", 5000.0, 2.5), 8)
+
+
+def _text(c, code: str, day: str) -> str:
+    def get_json(path, params, _timeout):
+        return c.get(path, params={**(params or {}), "today": day} if path.endswith("/overview") else params).json()
+
+    return earnings_tools.tool_stock_overview({}, get_json, code).split("## 信用・空売り\n")[1]
+
+
+def test_margin_section_as_text(c, margin_stock) -> None:
+    assert _text(c, margin_stock, "2026-12-22") == (
+        "貸借区分 貸借（制度信用の買い・空売りとも可） / 規制なし\n"
+        "信用残高（申込日 2026-12-21、公表日 2026-12-22） 買残 5,000株（制度 1,000株・一般 4,000株） / "
+        "売残 2,000株（制度 2,000株・一般 0株） / 信用倍率 2.50倍\n"
+        "空売り報告 0.5% 以上（計算日が 1 年以内。売り手ごとの最新。8 件中 5 件）\n"
+        "計算日\t公表日\t売り手\t割合%\t株数\n"
+        "2026-12-17\t2026-12-21\t売り手7 / ファンド\t1.20\t7,000\n"
+        "2026-12-17\t2026-12-21\t売り手6\t1.10\t6,000\n"
+        "2026-12-17\t2026-12-21\t売り手5\t1.00\t5,000\n"
+        "2026-12-17\t2026-12-21\t売り手4\t0.90\t4,000\n"
+        "2026-12-17\t2026-12-21\t売り手3\t0.80\t3,000")
+    assert ("規制 東証の規制（増担。1次）・日証金の貸株注意喚起（申込日 2026-12-18、公表日 2026-12-21）"
+            in _text(c, margin_stock, "2026-12-21"))
+    assert "信用倍率 出せない" in _text(c, margin_stock, "2026-12-17")
+    assert _text(c, margin_stock, "2026-01-04") == (
+        "貸借区分 記録なし / 規制の記録なし\n信用残高なし\n空売り報告 0.5% 以上なし（計算日が 1 年以内）")
+
+
+@pytest.mark.parametrize("reg,on,label", [
+    ("001", ["restricted_by_jsf"], "日証金の貸株申込制限（売り禁。新規の制度信用の空売り不可）"),
+    ("002", ["daily_publication", "restricted_by_jsf"], "日証金の貸株申込制限（売り禁。新規の制度信用の空売り不可）・東証の日々公表"),
+    ("004", ["restricted"], "東証の規制（増担。2次）"),
+    ("101", ["unclear_or_sec_on_alert"], "東証の規制解除・不明確情報などの注意喚起"),
+    ("102", ["restricted"], "監理銘柄・東証の規制（増担）"),
+    ("001", [], "規制区分 001"),
+])
+def test_every_reason_of_a_restriction_is_named(reg, on, label) -> None:
+    assert earnings_tools._alert_label({"reg_class": reg, **{f: f in on for f in FLAGS}}) == label

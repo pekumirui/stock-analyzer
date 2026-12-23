@@ -34,7 +34,7 @@ def db(tmp_path, monkeypatch):
     path = tmp_path / "stock.db"
     engine = create_engine(f"sqlite:///{path}")
     Base.metadata.create_all(engine, tables=[Base.metadata.tables[t] for t in (
-        "topix", "stocks", "daily_prices", "market_index_daily", "market_breadth_daily")])
+        "topix", "stocks", "daily_prices", "market_index_daily", "market_breadth_daily", "sector_short_selling")])
     engine.dispose()
     conn = sqlite3.connect(path)
     conn.executemany("INSERT INTO topix (date, close, high) VALUES (?, ?, ?)",
@@ -59,6 +59,9 @@ def db(tmp_path, monkeypatch):
                (ELEC[0], FUTURE, 1.0, 1e9, 1.0)]
     conn.executemany("INSERT INTO daily_prices (code, date, close, adj_close, turnover, market_cap) VALUES (?, ?, ?, ?, ?, ?)",
                      [(c, d, px, px, t, cap) for c, d, px, t, cap in prices])
+    shorts = [(d, f"{k:04}", s, 60.0, 30.0 + k, 10.0) for k, s in enumerate(SECTORS) for d in D[27:29] if s != "海運業"]
+    shorts += [(ASK, "9999", "その他", 1.0, 1.0, 1.0), (FUTURE, "0000", SECTORS[0], 0.0, 9.0, 0.0)]
+    conn.executemany("INSERT INTO sector_short_selling VALUES (?, ?, ?, ?, ?, ?)", shorts)
     conn.commit()
     conn.close()
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{path}")
@@ -90,7 +93,9 @@ def test_default_is_a_short_summary(db):
                         f"騰落レシオ 25日 {50 / 31 * 100:.1f} / 6日 100.0 新高値 5 / 新安値 1")
     rows = _table(text, "業種 上位5・下位5")
     assert [r["業種"] for r in rows] == SECTORS[:6:-1] + SECTORS[4::-1]
-    assert rows[0] == {"業種": "海運業", "1日%": _pct(0.006, 1), "5日%": _pct(0.006, 5), "20日%": _pct(0.006, 20)}
+    assert rows[0] == {"業種": "海運業", "1日%": _pct(0.006, 1), "5日%": _pct(0.006, 5), "20日%": _pct(0.006, 20),
+                       "空売り比率%": ""}
+    assert rows[-1]["業種"] == "電気機器" and rows[-1]["空売り比率%"] == "40.0"
     assert "日足" not in text
 
 
@@ -105,8 +110,21 @@ def test_sectors_section_lists_every_sector_and_replaces_the_summary(db):
     rows = _table(text, "33業種")
     assert [r["業種"] for r in rows] == SECTORS[::-1]
     assert rows[0]["20日%"] == _pct(0.006, 20)
+    assert "空売り比率は" not in text and rows[-1]["空売り比率%"] == "40.0"
     assert rows[0]["60日%"] == "" and rows[0]["240日%"] == ""
     assert "上位5" not in text
+
+
+def test_short_ratio_of_an_earlier_day_says_its_date(db, tmp_path):
+    with sqlite3.connect(tmp_path / "stock.db") as conn:
+        conn.execute("DELETE FROM sector_short_selling WHERE date >= ?", (ASK,))
+        conn.execute("UPDATE sector_short_selling SET short_restricted_value = 0, short_unrestricted_value = 0 WHERE s33 = '0001'")
+        conn.execute("UPDATE sector_short_selling SET sell_ex_short_value = 0, short_restricted_value = 0, "
+                     "short_unrestricted_value = 0 WHERE s33 = '0002'")
+    text = _call({"date": ASK, "sections": ["sectors"]})
+    assert f"。空売り比率は {D[27]} の値）" in text
+    ratios = {r["業種"]: r["空売り比率%"] for r in _table(text, "33業種")}
+    assert (ratios["電気機器"], ratios["情報･通信業"], ratios["銀行業"], ratios["海運業"]) == ("40.0", "0.0", "", "")
 
 
 def test_breadth_section_has_ratios_per_market(db):

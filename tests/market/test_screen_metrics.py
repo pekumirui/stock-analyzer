@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.market import screen_metrics as sm
 from app.market.stock_classes import BEFORE, OPEN
-from app.models import Base, DailyPrice, Indicator, ScreenMetric, Statement, Stock, StockClassInterval, Topix
+from app.models import Base, DailyPrice, Indicator, MarginBalance, ScreenMetric, Statement, Stock, StockClassInterval, Topix
 
 AS_OF = date(2026, 12, 22)
 CODE = "99990"
@@ -189,6 +189,53 @@ def test_price_items(db) -> None:
     assert r.turnover_20d == 1.9
     assert r.from_high_52w == round((1079 / 1200 - 1) * 100, 1)
     assert r.ret_20d == round((1079 / 1058 - 1) * 100, 1)
+
+
+def _margin(db, app_date: date, *, long: float, short: float, splits: list[tuple[date, float, str]] = ()):
+    _list(db)
+    _topix(db)
+    _prices(db)
+    db.flush()
+    for p in db.query(DailyPrice):
+        p.volume = 1000.0
+        for ex_date, factor, ex_rt in splits:
+            if p.date >= ex_date and ex_rt != "3":
+                p.volume /= factor
+            if p.date == ex_date:
+                p.adj_factor, p.ex_rt = factor, ex_rt
+    db.query(StockClassInterval).update({"margin_type": "貸借"})
+    db.add(MarginBalance(code=CODE, date=app_date, pub_date=app_date + timedelta(days=1), iss_type="2", long_vol=long, short_vol=short))
+    db.commit()
+    r = _row(db)
+    return r.margin_type, r.margin_ratio, r.margin_long_days, r.margin_short_days
+
+
+D18, D21 = date(2026, 12, 18), date(2026, 12, 21)
+
+
+@pytest.mark.parametrize("long,short,want", [
+    (5000.0, 2000.0, ("貸借", 2.5, 5.0, 2.0)),
+    (5000.0, 0.0, ("貸借", None, 5.0, 0.0)),
+    (0.0, 2000.0, ("貸借", 0.0, 0.0, 2.0)),
+])
+def test_margin_items(db, long, short, want) -> None:
+    assert _margin(db, D21, long=long, short=short) == want
+
+
+@pytest.mark.parametrize("app_date,ex_date,factor,ex_rt,want", [
+    (D18, D21, 0.5, "1", 5.0),
+    (D21, D21, 0.5, "1", 2.5),
+    (D21, AS_OF, 0.2, "1", 5.0),
+    (D21, AS_OF, 10.0, "2", 5.0),
+    (D21, AS_OF, 0.9, "3", 5.0),
+    (D21, _weekdays(30)[0], 0.5, "1", 2.5),
+])
+def test_margin_days_count_shares_on_one_basis_across_a_split(db, app_date, ex_date, factor, ex_rt, want) -> None:
+    assert _margin(db, app_date, long=5000.0, short=100.0, splits=[(ex_date, factor, ex_rt)])[2] == want
+
+
+def test_margin_items_are_empty_while_the_balance_is_not_published(db) -> None:
+    assert _margin(db, AS_OF, long=5000.0, short=100.0) == ("貸借", None, None, None)
 
 
 def test_old_indicator_is_not_mixed_with_a_newer_price(db) -> None:

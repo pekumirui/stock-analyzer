@@ -1,11 +1,47 @@
 from __future__ import annotations
 
-from datetime import date
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import MarginAlert as A
+from ..models import MarginBalance as B
+from ..models import SectorShortSelling, ShortPosition, StockClassInterval, Topix
+
+MARGIN_TYPES = ("貸借", "信用", "その他")
+UNDATED_PUBLISHED_AFTER = 2
+SHORT_REPORT_MIN = 0.005
+SHORT_REPORT_DAYS = 365
+CANCELLED = re.compile(r"取り?消|取り?下げ|撤回|cancel|withdr", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Balance:
+    app_date: date
+    pub_date: date | None
+    short_vol: float | None
+    long_vol: float | None
+    short_std_vol: float | None
+    short_neg_vol: float | None
+    long_std_vol: float | None
+    long_neg_vol: float | None
+
+    @property
+    def ratio(self) -> float | None:
+        return margin_ratio(self.long_vol, self.short_vol)
+
+
+def margin_ratio(long_vol: float | None, short_vol: float | None) -> float | None:
+    return round(long_vol / short_vol, 2) if long_vol is not None and short_vol else None
+
+
+def margin_types_on(db: Session, day: date, code: str | None = None) -> dict[str, str | None]:
+    t = StockClassInterval
+    q = select(t.code, t.margin_type).where(t.valid_from <= day, t.valid_to > day)
+    return dict(db.execute(q if code is None else q.where(t.code == code)).all())
 
 
 def alerts_on(db: Session, day: date) -> dict[str, A]:
@@ -13,3 +49,53 @@ def alerts_on(db: Session, day: date) -> dict[str, A]:
                        .order_by(A.app_date.desc()).limit(1))
     rows = db.scalars(select(A).where(A.app_date == latest, A.pub_date <= day).order_by(A.pub_date))
     return {r.code: r for r in rows}
+
+
+def _undated_visible_before(db: Session, day: date) -> date:
+    return db.scalar(select(Topix.date).where(Topix.date <= day).order_by(Topix.date.desc())
+                     .offset(UNDATED_PUBLISHED_AFTER - 1).limit(1)) or date.min
+
+
+def balances_on(db: Session, day: date, code: str | None = None) -> dict[str, B]:
+    visible = or_(B.pub_date <= day, and_(B.pub_date.is_(None), B.date < _undated_visible_before(db, day)))
+    latest = db.scalar(select(B.date).where(B.date <= day, visible).order_by(B.date.desc()).limit(1))
+    q = select(B).where(B.date == latest)
+    return {r.code: r for r in db.scalars(q if code is None else q.where(B.code == code))}
+
+
+def newest_balance(balance: B | None, alert: A | None) -> Balance | None:
+    if alert is not None and (balance is None or alert.app_date > balance.date):
+        return Balance(alert.app_date, alert.pub_date, alert.short_out, alert.long_out, alert.short_std_out,
+                       alert.short_neg_out, alert.long_std_out, alert.long_neg_out)
+    if balance is None:
+        return None
+    return Balance(balance.date, balance.pub_date, balance.short_vol, balance.long_vol, balance.short_std_vol,
+                   balance.short_neg_vol, balance.long_std_vol, balance.long_neg_vol)
+
+
+def short_reports_on(db: Session, code: str, day: date) -> list[ShortPosition]:
+    p = ShortPosition
+    held: dict[tuple, dict[date, ShortPosition]] = {}
+    for r in db.scalars(select(p).where(p.code == code, p.disc_date <= day,
+                                        p.calc_date >= day - timedelta(days=SHORT_REPORT_DAYS))
+                        .order_by(p.disc_date, p.seq)):
+        reports = held.setdefault((r.seller, r.client, r.fund), {})
+        if r.ratio == 0 and CANCELLED.search(r.notes or ""):
+            if r.calc_date in reports and reports[r.calc_date].disc_date < r.disc_date:
+                del reports[r.calc_date]
+        else:
+            reports[r.calc_date] = r
+    latest = [reports[max(reports)] for reports in held.values() if reports]
+    return sorted((r for r in latest if (r.ratio or 0) >= SHORT_REPORT_MIN), key=lambda r: -r.ratio)
+
+
+def sector_short_ratios_on(db: Session, day: date) -> tuple[date | None, dict[str, float]]:
+    s = SectorShortSelling
+    latest = db.scalar(select(s.date).where(s.date <= day).order_by(s.date.desc()).limit(1))
+    out = {}
+    for r in db.scalars(select(s).where(s.date == latest, s.sector33.isnot(None))):
+        shorts = (r.short_restricted_value or 0) + (r.short_unrestricted_value or 0)
+        total = shorts + (r.sell_ex_short_value or 0)
+        if total:
+            out[r.sector33] = shorts / total
+    return latest, out

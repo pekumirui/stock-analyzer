@@ -11,12 +11,14 @@ from sqlalchemy.orm import Session
 
 from ..config import EARNINGS_PARAMS as EP
 from ..db import run_sqlite_write
-from ..models import DailyPrice, Indicator, ScreenMetric, Topix
+from ..models import DailyPrice, Indicator, MarginBalance, ScreenMetric, Topix
 from ..revisions import ACTUAL, revision_rows
+from .adjust import RIGHTS_ISSUE
 from .analytics import (ORDER, SIGNED, find_statement, growth_cell, growth_map, is_actual, metrics,
                         prefetch_full_history, quarter_summary, same_period_last_year, shift_year)
 from .forecast_range import parse_raw
 from .forecasts import num
+from .margin import balances_on, margin_ratio, margin_types_on
 from .market_index import POPULATION
 from .reported import period_newest_last
 from .revisions import statement_points
@@ -159,16 +161,20 @@ def dividend_streak(hist: list, splits: Splits) -> Row:
     return {"div_up_years": years, "div_up_from_start": older is None}
 
 
+def _recent_days(rows: list[tuple], market_days: list[date]) -> list[date]:
+    window = market_days[-TURNOVER_DAYS:]
+    return window[bisect_left(window, rows[0][0]):]
+
+
 def price_metrics(rows: list[tuple], market_days: list[date], indicator: tuple | None) -> Row:
-    last_date, _, _, _, cap = rows[-1]
-    adj = [a if a is not None else c for _, c, a, _, _ in rows]
+    last_date, *_, cap, _ = rows[-1]
+    adj = [a if a is not None else c for _, c, a, *_ in rows]
 
     def ret(back: int) -> float | None:
         return round((adj[-1] / adj[-1 - back] - 1) * 100, 1) if len(adj) > back and adj[-1 - back] else None
 
-    window = market_days[-TURNOVER_DAYS:]
-    window = window[bisect_left(window, rows[0][0]):]
-    traded = sum(t or 0 for d, _, _, t, _ in rows if window and d >= window[0])
+    window = _recent_days(rows, market_days)
+    traded = sum(t or 0 for d, _, _, t, *_ in rows if window and d >= window[0])
     out: Row = {"price_date": last_date, "ret_20d": ret(20), "ret_60d": ret(60),
                 "market_cap": None if cap is None else round(cap / 100, 1),
                 "turnover_20d": round(traded / len(window) / 1e8, 3) if window else None}
@@ -178,6 +184,27 @@ def price_metrics(rows: list[tuple], market_days: list[date], indicator: tuple |
         if high:
             out["from_high_52w"] = round((adj[-1] / high - 1) * 100, 1)
     return out
+
+
+def _shares_now(shares: float, day: date, splits: Splits) -> float:
+    for ex_date, factor in splits:
+        if ex_date > day:
+            shares /= factor
+    return shares
+
+
+def margin_metrics(balance: MarginBalance | None, rows: list[tuple], market_days: list[date], splits: Splits) -> Row:
+    if balance is None:
+        return {}
+    window = _recent_days(rows, market_days)
+    traded = sum(_shares_now(v or 0, d, splits) for d, *_, v in rows if window and d >= window[0])
+
+    def days(shares: float | None) -> float | None:
+        return None if shares is None or not traded else round(
+            _shares_now(shares, balance.date, splits) / (traded / len(window)), 2)
+
+    return {"margin_ratio": margin_ratio(balance.long_vol, balance.short_vol),
+            "margin_long_days": days(balance.long_vol), "margin_short_days": days(balance.short_vol)}
 
 
 def _pct(v: float | None, digits: int = 1) -> float | None:
@@ -201,20 +228,24 @@ def listed_codes(db: Session) -> list[str]:
                            {"open": OPEN.isoformat()}))
 
 
-def _all_splits(db: Session, upto: date) -> dict[str, Splits]:
-    out: dict[str, Splits] = defaultdict(list)
-    for code, d, f in db.execute(select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_factor)
-                                 .where(DailyPrice.adj_factor != 1.0, DailyPrice.date <= upto)
-                                 .order_by(DailyPrice.code, DailyPrice.date)):
-        out[code].append((d, f))
-    return out
+def _all_splits(db: Session, upto: date) -> tuple[dict[str, Splits], dict[str, Splits]]:
+    price: dict[str, Splits] = defaultdict(list)
+    shares: dict[str, Splits] = defaultdict(list)
+    for code, d, f, ex_rt in db.execute(
+            select(DailyPrice.code, DailyPrice.date, DailyPrice.adj_factor, DailyPrice.ex_rt)
+            .where(DailyPrice.adj_factor != 1.0, DailyPrice.date <= upto)
+            .order_by(DailyPrice.code, DailyPrice.date)):
+        price[code].append((d, f))
+        if ex_rt != RIGHTS_ISSUE:
+            shares[code].append((d, f))
+    return price, shares
 
 
 def _prices(db: Session, codes: list[str], since: date, upto: date) -> dict[str, list[tuple]]:
     out: dict[str, list[tuple]] = defaultdict(list)
     for code, *rest in db.execute(
             select(DailyPrice.code, DailyPrice.date, DailyPrice.close, DailyPrice.adj_close, DailyPrice.turnover,
-                   DailyPrice.market_cap)
+                   DailyPrice.market_cap, DailyPrice.volume)
             .where(DailyPrice.code.in_(codes), DailyPrice.date >= since, DailyPrice.date <= upto,
                    DailyPrice.close.isnot(None))
             .order_by(DailyPrice.code, DailyPrice.date)):
@@ -245,7 +276,8 @@ def _factors(days: list[date], splits: Splits) -> tuple[list[date], list[float]]
 def compute(db: Session, as_of: date) -> list[Row]:
     codes = listed_codes(db)
     days = list(db.scalars(select(Topix.date).where(Topix.date <= as_of).order_by(Topix.date)))
-    splits = _all_splits(db, as_of)
+    splits, share_splits = _all_splits(db, as_of)
+    margin_types, balances = margin_types_on(db, as_of), balances_on(db, as_of)
     since = as_of - timedelta(days=PRICE_LOOKBACK_DAYS)
     now = datetime.now(JST).replace(tzinfo=None, microsecond=0)
     recent = days[bisect_right(days, since):]
@@ -258,7 +290,9 @@ def compute(db: Session, as_of: date) -> list[Row]:
         for code in chunk:
             if code not in prices:
                 continue
-            row: Row = {"code": code, "computed_at": now, **price_metrics(prices[code], recent, indicators.get(code))}
+            row: Row = {"code": code, "computed_at": now, "margin_type": margin_types.get(code),
+                        **price_metrics(prices[code], recent, indicators.get(code)),
+                        **margin_metrics(balances.get(code), prices[code], recent, share_splits.get(code, []))}
             hist = history.get(code)
             if hist:
                 row.update(annual_growth(hist))

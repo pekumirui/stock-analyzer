@@ -31,6 +31,11 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 - 本文の 3 つは、`as_of` より後の書類を無い id と同じ `404 NOT_FOUND`・同じ文面で断る。
 - `/decks/search` だけは、形の違う `as_of` を `bi.format_as_of` の文面の `400 INVALID_PARAM` で断る。
 
+## 銘柄の概要（`/api/stock/{code}/overview`）
+
+- `today` が効くのは `margin` と `next_earnings` の「今後」の判定だけ。`quote` と `metrics` はいつも最新の値を返すので、過去の時点の答えとしては使えない（KAB-911）
+- `margin` は `today` の夜に見えたもの。規則は [株価・決算](../jobs/market.md)「信用規制と信用残高」。`alert` が null で `alerts_date` があれば規制なし、両方 null なら規制の一覧そのものが無い。`balance` は `margin_balances` と規制の一覧の残高のうち申込日が新しいほう
+
 ## 銘柄の開示の一覧（`/api/stock/{code}/filings`）
 
 - 行は開示 1 件に 1 行（KAB-843）。`key` は TDnet が `t` + 14 桁の開示番号、EDINET が `e` + docID、月次が `m` + 年月で、画面のルート（`#stock/:code/news/:key`）にもなる。

@@ -523,6 +523,7 @@
 | `quote` | [StockQuote](#stockquote) | ○ |  |
 | `next_earnings` | [StockNextEarnings](#stocknextearnings) | ○ |  |
 | `metrics` | [StockMetrics](#stockmetrics) |  |  |
+| `margin` | [StockMargin](#stockmargin) |  |  |
 
 ### GET /api/stock/{code}/regions
 
@@ -2575,6 +2576,44 @@
 | `purpose` | string | ○ |  |
 | `history` | [StockHolderPoint](#stockholderpoint) の配列 |  |  |
 
+### StockMargin
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `margin_type` | string | ○ |  |
+| `alerts_date` | string | ○ |  |
+| `alert` | [StockMarginAlert](#stockmarginalert) | ○ |  |
+| `balance` | [StockMarginBalance](#stockmarginbalance) | ○ |  |
+| `short_reports` | [StockShortReport](#stockshortreport) の配列 |  |  |
+
+### StockMarginAlert
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `app_date` | string |  |  |
+| `pub_date` | string |  |  |
+| `reg_class` | string |  |  |
+| `restricted` | boolean |  |  |
+| `daily_publication` | boolean |  |  |
+| `monitoring` | boolean |  |  |
+| `restricted_by_jsf` | boolean |  |  |
+| `precaution_by_jsf` | boolean |  |  |
+| `unclear_or_sec_on_alert` | boolean |  |  |
+
+### StockMarginBalance
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `app_date` | string |  |  |
+| `pub_date` | string | ○ |  |
+| `short_vol` | number | ○ |  |
+| `long_vol` | number | ○ |  |
+| `short_std_vol` | number | ○ |  |
+| `short_neg_vol` | number | ○ |  |
+| `long_std_vol` | number | ○ |  |
+| `long_neg_vol` | number | ○ |  |
+| `ratio` | number | ○ |  |
+
 ### StockMetrics
 
 | キー | 型 | null | 省略 |
@@ -2617,6 +2656,7 @@
 | `quote` | [StockQuote](#stockquote) | ○ |  |
 | `next_earnings` | [StockNextEarnings](#stocknextearnings) | ○ |  |
 | `metrics` | [StockMetrics](#stockmetrics) |  |  |
+| `margin` | [StockMargin](#stockmargin) |  |  |
 
 ### StockQuote
 
@@ -2744,6 +2784,18 @@
 | `item_labels` | [StockSegmentItemLabels](#stocksegmentitemlabels) |  |  |
 | `periods` | [StockSegmentPeriod](#stocksegmentperiod) の配列 |  |  |
 | `segments` | [StockSegment](#stocksegment) の配列 |  |  |
+
+### StockShortReport
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `calc_date` | string |  |  |
+| `disc_date` | string |  |  |
+| `seller` | string | ○ |  |
+| `client` | string | ○ |  |
+| `fund` | string | ○ |  |
+| `ratio` | number |  |  |
+| `shares` | number | ○ |  |
 
 ### StockTranscript
 

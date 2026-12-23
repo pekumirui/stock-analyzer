@@ -5,7 +5,10 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
+from sqlalchemy.orm import Session
+
 from app.config import SPAN_52W_DAYS
+from app.market.margin import sector_short_ratios_on
 from app.market.market_index import MARKETS, POPULATION, SCALES
 from app.market.price_ranking import PRICE_RANKING_KINDS
 from earnings_tools import DAY_TIMEOUT, GetJson, _clamp, _mn, _num, _pct, _str_list, _tsv, code4, parse_date
@@ -88,6 +91,11 @@ def _cum(s: Series, dates: list[str], span: int) -> float | None:
 
 def _span_rows(series: list[tuple[str, Series]], dates: list[str], spans: tuple[int, ...]) -> list[list[str]]:
     return [[name] + [_pct(_cum(s, dates, k)) for k in spans] for name, s in series]
+
+
+def _sector_table(rows: list[tuple[str, Series]], dates: list[str], spans: tuple[int, ...], shorts: dict[str, float]) -> str:
+    body = [[*row, _num(None if row[0] not in shorts else shorts[row[0]] * 100)] for row in _span_rows(rows, dates, spans)]
+    return _tsv([["業種", *(f"{k}日%" for k in spans), "空売り比率%"], *body])
 
 
 def _sectors_by_span(idx: dict[tuple[str, str], Series], dates: list[str]) -> list[tuple[str, Series]]:
@@ -183,7 +191,8 @@ def _ranking(get_json: GetJson, kind: str, iso: str, limit: int) -> list[str]:
     return ["", title, *([REASON_NOTE] if researched else []), _tsv([head, *body])]
 
 
-def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection], get_json: GetJson) -> str:
+def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection], get_json: GetJson,
+                        open_session: Callable[[], Session]) -> str:
     iso = parse_date(args.get("date"), default=date.today()).isoformat()
     days = None if args.get("days") is None else _clamp(args.get("days"), 0, 1, 250, "days")
     sections = _sections(args)
@@ -206,14 +215,20 @@ def tool_market_context(args: dict[str, Any], open_db: Callable[[], sqlite3.Conn
         idx = _index_series(conn, kinds, dates)
         sectors = _sectors_by_span(idx, dates)
         sort_note = f"{dates[-1]}、{SORT_SPAN}日騰落で並べる。時価総額加重"
+        shorts: dict[str, float] = {}
+        if sectors:
+            with open_session() as db:
+                short_day, shorts = sector_short_ratios_on(db, date.fromisoformat(iso))
+            if short_day and short_day.isoformat() != dates[-1]:
+                sort_note += f"。空売り比率は {short_day} の値"
         if summary:
             n = SUMMARY_SECTORS
             picked = sectors if len(sectors) <= 2 * n else sectors[:n] + sectors[-n:]
             out += ["", f"## 業種 上位{n}・下位{n}（{sort_note}）",
-                    _tsv([["業種"] + [f"{k}日%" for k in SUMMARY_SPANS]] + _span_rows(picked, dates, SUMMARY_SPANS))]
+                    _sector_table(picked, dates, SUMMARY_SPANS, shorts)]
         if "sectors" in sections:
             out += ["", f"## 33業種（{sort_note}）",
-                    _tsv([["業種"] + [f"{k}日%" for k in SPANS]] + _span_rows(sectors, dates, SPANS))]
+                    _sector_table(sectors, dates, SPANS, shorts)]
         if "breadth" in sections:
             out += _breadth_table(br, dates, days or BREADTH_DAYS)
         if "scale" in sections:

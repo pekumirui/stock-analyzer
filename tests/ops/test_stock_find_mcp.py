@@ -22,9 +22,11 @@ from app.models import Base, ScreenMetric, Stock
 DAY = date(2026, 12, 22)
 ROWS = [
     ("11110", "甲", "電気機器", "プライム", {"per": 8.5, "op_growth_min_3y": 12.0, "market_cap": 900.0, "div_up_years": 4,
-                                    "div_up_from_start": True, "op_turned_profit": False, "last_earnings_date": date(2026, 11, 5)}),
+                                    "div_up_from_start": True, "op_turned_profit": False, "last_earnings_date": date(2026, 11, 5),
+                                    "margin_type": "貸借", "margin_ratio": 2.5}),
     ("22220", "乙", "情報･通信業", "グロース", {"per": 15.0, "op_growth_min_3y": 30.0, "market_cap": 80.0, "div_up_years": 1,
-                                       "div_up_from_start": False, "op_turned_profit": True, "last_earnings_date": date(2026, 12, 10)}),
+                                       "div_up_from_start": False, "op_turned_profit": True, "last_earnings_date": date(2026, 12, 10),
+                                       "margin_type": "信用"}),
     ("33330", "丙", "電気機器", "プライム", {"per": 22.8, "op_growth_min_3y": 5.0, "market_cap": 5000.0}),
     ("262A0", "丁", "銀行業", "スタンダード", {"per": 6.0, "market_cap": 300.0}),
 ]
@@ -63,9 +65,9 @@ def test_all_filters_must_hold_and_bounds_are_inclusive(db_path) -> None:
         "該当 2 社（調べた 4 社）。2 社を per の大きい順に表示。株価は 2026-12-22、計算は 2026-12-22 19:45\n"
         "値が無くて外れた会社 1 社（op_growth_min_3y 1）\n"
         "\n"
-        "code\t銘柄\t業種\t市場\tper\top_growth_min_3y\n"
-        "2222\t乙\t情報･通信業\tグロース\t15\t30\n"
-        "1111\t甲\t電気機器\tプライム\t8.5\t12"
+        "code\t銘柄\t業種\t市場\t貸借区分\tper\top_growth_min_3y\n"
+        "2222\t乙\t情報･通信業\tグロース\t信用\t15\t30\n"
+        "1111\t甲\t電気機器\tプライム\t貸借\t8.5\t12"
     )
 
 
@@ -82,6 +84,10 @@ def test_all_filters_must_hold_and_bounds_are_inclusive(db_path) -> None:
     ({"filters": [{"field": "last_earnings_date", "min": "2026-12-01"}]}, ["2222"]),
     ({"filters": [{"field": "last_earnings_date", "max": "2026-11-05"}]}, ["1111"]),
     ({"filters": [{"field": "per", "min": 100}]}, []),
+    ({"margin_types": ["貸借"]}, ["1111"]),
+    ({"margin_types": ["貸借", "信用"]}, ["1111", "2222"]),
+    ({"margin_types": ["貸借", "信用"], "markets": ["グロース"]}, ["2222"]),
+    ({"margin_types": ["貸借"], "filters": [{"field": "margin_ratio", "max": 3}]}, ["1111"]),
 ])
 def test_scope_and_order(db_path, args, codes) -> None:
     assert _codes(_find(**args)) == codes
@@ -92,9 +98,17 @@ def test_missing_values_are_counted_inside_the_scope(db_path) -> None:
     assert "調べた 2 社" in text and "値が無くて外れた会社 0 社\n" in text
 
 
+def test_unrecorded_margin_types_are_counted_not_hidden(db_path) -> None:
+    line = "貸借区分がまだ入っていなくて外れた会社 {} 社"
+    assert line.format(2) in _find(margin_types=["貸借"])
+    assert line.format(1) in _find(margin_types=["貸借"], sectors=["電気機器"])
+    assert "まだ入っていなくて" not in _find(margin_types=["貸借"], markets=["グロース"])
+    assert "まだ入っていなくて" not in _find()
+
+
 def test_open_ended_dividend_streak_is_marked(db_path) -> None:
     text = _find(filters=[{"field": "div_up_years", "min": 1}])
-    assert "1111\t甲\t電気機器\tプライム\t4+\n2222\t乙\t情報･通信業\tグロース\t1\n" in text
+    assert "1111\t甲\t電気機器\tプライム\t貸借\t4+\n2222\t乙\t情報･通信業\tグロース\t信用\t1\n" in text
     assert "データの始まりまで増配が続いている" in text
 
 
@@ -111,6 +125,9 @@ def test_open_ended_dividend_streak_is_marked(db_path) -> None:
     ({"order": "up"}, "order は"),
     ({"sectors": ["半導体"]}, "無い名前: 半導体"),
     ({"markets": ["東証一部"]}, "無い名前: 東証一部"),
+    ({"margin_types": ["一般"]}, "無い名前: 一般。使える名前: その他, 信用, 貸借"),
+    ({"filters": [{"field": "margin_type", "min": 1}]}, "無い項目: margin_type"),
+    ({"sort": "margin_type"}, "無い項目: margin_type"),
 ])
 def test_bad_arguments_say_what_to_fix(db_path, args, message) -> None:
     text, err = m.call_tool("stock_find", args)

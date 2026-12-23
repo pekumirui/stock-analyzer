@@ -2653,8 +2653,16 @@ def tool_stock_holders(args: dict[str, Any]) -> str:
     return holder_tools.tool_stock_holders(_earnings_get(), parse_code(args.get("code")))
 
 
+def _stock_session():
+    from sqlalchemy.orm import Session
+
+    from app.db import sqlite_readonly_engine
+
+    return Session(sqlite_readonly_engine(db_file()))
+
+
 def tool_market_context(args: dict[str, Any]) -> str:
-    return market_tools.tool_market_context(args, open_db, _earnings_get())
+    return market_tools.tool_market_context(args, open_db, _earnings_get(), _stock_session)
 
 
 def tool_stock_find(args: dict[str, Any]) -> str:
@@ -3446,6 +3454,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
             "最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
+            "貸借区分（空売りできるか）・信用規制（売り禁・増担）・信用残高と信用倍率・機関の空売り報告（0.5% 以上）も出す。"
             "days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。"
         ),
         {
@@ -3482,6 +3491,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "割安さ = per（予想）、pbr、dividend_yield（予想）、peg_3y（過去 3 年の EPS 成長）、peg_fc（予想の EPS 成長）\n"
             "質 = roe、equity_ratio、op_margin。配当 = payout_fc（予想）、div_up_years（連続増配の年数）\n"
             "規模 = market_cap、turnover_20d（1 日の売買代金の平均）。株価 = ret_20d、ret_60d、from_high_52w（高値なら 0、1 割下なら -10）、rs_rank（1〜99）\n"
+            "信用の需給 = margin_ratio（信用倍率。買残 ÷ 売残で、売残 0 は値なし）、margin_long_days・margin_short_days（買残・売残が 20 日平均出来高の何日分か）\n"
             "日付 = last_earnings_date（YYYY-MM-DD）"
         ),
         {
@@ -3502,6 +3512,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 },
                 "sectors": {"type": "array", "items": {"type": "string"}, "description": "33業種名（電気機器）"},
                 "markets": {"type": "array", "items": {"type": "string", "enum": list(screen_tools.MARKETS)}},
+                "margin_types": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(screen_tools.MARGIN_TYPES)},
+                    "description": "貸借区分。制度信用で空売りできるのは 貸借 だけ、信用買いは 貸借 と 信用。売り禁は見ないので stock_overview で確かめる",
+                },
                 "sort": {"type": "string", "description": "並べる項目。既定は最初の条件の項目、条件が無ければ market_cap"},
                 "order": {"type": "string", "enum": list(screen_tools.ORDERS), "description": "既定 desc（大きい順）"},
                 "limit": {"type": "integer", "description": "1-100、既定 30"},
@@ -3511,7 +3526,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "market_context": (
         (
-            "date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。"
+            "date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5（空売り比率つき）。"
             "days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。"
             "sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。"
             "ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、"
@@ -4286,7 +4301,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "決算と開示",
         (
-            "銘柄の概観は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
+            "銘柄の概観と、空売りできるか・信用規制・信用残高は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
             "工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。"
             "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"
