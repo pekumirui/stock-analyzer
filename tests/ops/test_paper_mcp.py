@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -17,6 +18,7 @@ import oauth
 import paper_mcp
 
 from app.paper_trade import accounts
+from app.paper_trade.settlement import settle_through
 from tests.paper_trade.conftest import SESSIONS, World, jst
 
 ADMIN_TOKEN = "test-token-for-ci-only"
@@ -43,9 +45,18 @@ def tokens(world: World) -> dict[str, str]:
             for acct in ("claude-1", "gpt-1")}
 
 
+class Clock:
+    now = NOW
+
+
 @pytest.fixture
-def client(world: World) -> TestClient:
-    return TestClient(paper_mcp.create_app(world.root, world.market, lambda: NOW), base_url=BASE)
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def client(world: World, clock: Clock) -> TestClient:
+    return TestClient(paper_mcp.create_app(world.root, world.market, lambda: clock.now), base_url=BASE)
 
 
 def _rpc(client: TestClient, token: str, method: str, params: dict | None = None):
@@ -144,8 +155,6 @@ def test_who_gets_in(client, world, tokens) -> None:
 
 
 def test_place_order_after_settlement_sees_positions(client, world, tokens) -> None:
-    from app.paper_trade.settlement import settle_through
-
     world.bars(CODE, SESSIONS[2], [("09:00", 1000.0, 100_000)])
     _call(client, tokens["claude-1"], "place_order", code=CODE, side="buy", qty=200, order_type="market", reason="x")
     settle_through(world.paper, world.market, SESSIONS[2], world.log)
@@ -156,3 +165,138 @@ def test_place_order_after_settlement_sees_positions(client, world, tokens) -> N
     summary, _ = _call(client, tokens["claude-1"], "get_account_summary")
     assert summary["last_settled"]["date"] == SESSIONS[2].isoformat()
     assert summary["market_value"] == 200_000 and date.fromisoformat(summary["opened_date"]) == SESSIONS[2]
+
+
+def _settle(world, clock, index: int) -> None:
+    settle_through(world.paper, world.market, SESSIONS[index], world.log)
+    clock.now = jst(SESSIONS[index + 1], "08:00")
+
+
+def test_short_sale_from_order_to_ledger(client, world, tokens, clock) -> None:
+    me = tokens["claude-1"]
+    world.margin_type(CODE, "貸借")
+    for day in SESSIONS:
+        world.fees(day, {CODE: 0.5})
+    world.bars(CODE, SESSIONS[2], [("09:00", 1000.0, 100_000)])
+    world.bars(CODE, SESSIONS[3], [("09:00", 900.0, 100_000)])
+
+    placed, err = _call(client, me, "place_order", code=CODE, trade_type="margin_short", side="sell", qty=1000, order_type="market",
+                        reason="割高")
+    assert not err
+    assert (placed["trade_type"], placed["margin_rate"], placed["reserved_cash"]) == ("margin_short", 0.3, 0)
+    waiting, _ = _call(client, me, "get_account_summary")
+    assert waiting["cash"] == waiting["nav"] == 10_000_000
+    assert waiting["margin"]["reserved_margin"] == placed["reserved_margin"] == 390_195
+    assert waiting["margin"]["margin_power"] == waiting["buying_power"] == 10_000_000 - 390_195
+    [order] = _call(client, me, "list_orders")[0]
+    assert (order["trade_type"], order["reserved_margin"], order["margin_rate"], order["origin"], order["closed_reason"]) == (
+        "margin_short", 390_195, 0.3, "agent", None)
+
+    _settle(world, clock, 2)
+    [lot] = _call(client, me, "get_positions")[0]
+    assert (lot["trade_type"], lot["qty"], lot["closable"], lot["opened_date"], lot["due_date"]) == (
+        "margin_short", 1000, 1000, "2026-03-23", "2026-09-18")
+    assert (lot["entry_value"], lot["market_value"], lot["difference"], lot["carry"], lot["unrealized"]) == (999_500, 1_000_000, -500, 31, -531)
+    held, _ = _call(client, me, "get_account_summary")
+    margin = held["margin"]
+    assert held["cash"] == 10_000_000 and held["nav"] == held["last_settled"]["nav"] == 9_999_469
+    assert (margin["long_value"], margin["short_value"], margin["gross"], margin["net"]) == (0, 1_000_000, 1_000_000, -1_000_000)
+    assert margin["gross_ratio"] == -margin["net_ratio"] == 1_000_000 / 9_999_469
+    assert margin["maintenance_ratio"] == held["last_settled"]["maintenance_ratio"] == 9_999_469 / 999_500
+    assert margin["margin_call"] is False
+
+    _call(client, me, "place_order", code=CODE, trade_type="margin_short", side="buy", qty=1000, order_type="market", reason="利確")
+    assert _call(client, me, "get_positions")[0][0]["closable"] == 0
+    _settle(world, clock, 3)
+    assert _call(client, me, "get_positions")[0] == []
+    after, _ = _call(client, me, "get_account_summary")
+    assert after["margin"]["maintenance_ratio"] is None and after["margin"]["gross"] == 0
+    ledger, _ = _call(client, me, "list_cash_ledger")
+    assert [(e["kind"], e["trade_type"], e["amount"]) for e in reversed(ledger)][1:] == [
+        ("margin_settlement", "margin_short", 999_500 - 900_450), ("stock_loan", "margin_short", -62),
+        ("lending_premium", "margin_short", -500), ("tax_withheld", "margin_short", -20_007)]
+    history, _ = _call(client, me, "get_nav_history")
+    assert [(h["margin_short_value"], h["margin_pnl"], h["margin_call"]) for h in history] == [(1_000_000, -531, False), (0, 0, False)]
+
+
+def test_an_order_without_trade_type_is_cash(client, tokens) -> None:
+    placed, _ = _call(client, tokens["claude-1"], "place_order", code=CODE, side="buy", qty=100, order_type="market", reason="x")
+    [order] = _call(client, tokens["claude-1"], "list_orders")[0]
+    assert (placed["trade_type"], order["trade_type"], order["margin_rate"]) == ("cash", "cash", None)
+
+
+@pytest.mark.parametrize("margin_type,alert,arguments,match", [
+    ("信用", None, {}, "貸借区分が信用"),
+    ("貸借", ("001", 0, 1), {}, "売り禁"),
+    ("貸借", ("006", 1, 0), {}, "4 次"),
+    ("貸借", None, {"qty": 5_100}, "51 単元"),
+    ("貸借", None, {"qty": 40_000, "order_type": "limit", "limit_price": 1000}, "委託保証金余力が足りない"),
+    ("貸借", None, {"side": "buy"}, "返済できる建玉が足りない"),
+    ("貸借", None, {"trade_type": "margin"}, "trade_type は"),
+])
+def test_margin_rejections_say_why(client, world, tokens, margin_type, alert, arguments, match) -> None:
+    world.margin_type(CODE, margin_type)
+    if alert:
+        world.alert(CODE, SESSIONS[1], alert[0], restricted=alert[1], jsf=alert[2])
+    order = {"code": CODE, "trade_type": "margin_short", "side": "sell", "qty": 100, "order_type": "market", "reason": "x", **arguments}
+    text, err = _call(client, tokens["claude-1"], "place_order", **order)
+    assert err and match in text
+
+
+@pytest.mark.parametrize("at", ["08:00", "10:00", "16:00"])
+def test_summary_power_is_the_power_place_order_checks(client, world, tokens, clock, at) -> None:
+    me = tokens["claude-1"]
+    world.margin_type(CODE, "貸借")
+    world.lot("claude-1", CODE, "margin_long", 10_000, 10_000_000, opened=SESSIONS[2])
+    settle_through(world.paper, world.market, SESSIONS[2], world.log)
+    clock.now = jst(SESSIONS[3], at)
+    margin = _call(client, me, "get_account_summary")[0]["margin"]
+    order = {"code": CODE, "trade_type": "margin_long", "side": "buy", "order_type": "limit", "limit_price": 1000, "reason": "x"}
+    text, err = _call(client, me, "place_order", qty=1_000_000, **order)
+    assert err and int(re.search(r"余力 ([\d,]+) 円", text)[1].replace(",", "")) == margin["margin_power"]
+    most = int(margin["opening_capacity"] / 1000.5) // 100 * 100
+    assert _call(client, me, "place_order", qty=most + 100, **order)[1]
+    assert not _call(client, me, "place_order", qty=most, **order)[1]
+
+
+def test_closable_shares_come_off_the_oldest_lot_first(client, world, tokens, clock) -> None:
+    me = tokens["claude-1"]
+    world.margin_type(CODE, "貸借")
+    world.lot("claude-1", CODE, "margin_long", 300, 300_000, opened=SESSIONS[2])
+    world.lot("claude-1", CODE, "margin_long", 200, 200_000, opened=SESSIONS[3])
+    world.lot("claude-1", CODE, "margin_short", 100, 100_000, opened=SESSIONS[2])
+    clock.now = jst(SESSIONS[4], "08:00")
+    _call(client, me, "place_order", code=CODE, trade_type="margin_long", side="sell", qty=400, order_type="market", reason="x")
+    rows, _ = _call(client, me, "get_positions")
+    assert [(r["trade_type"], r["qty"], r["closable"]) for r in rows] == [
+        ("margin_long", 300, 0), ("margin_short", 100, 100), ("margin_long", 200, 100)]
+
+
+def test_margin_call_shows_in_every_view_and_leaves_no_room_to_open(client, world, tokens, clock) -> None:
+    me = tokens["claude-1"]
+    world.margin_type(CODE, "貸借")
+    world.lot("claude-1", CODE, "margin_long", 20_000, 20_000_000, opened=SESSIONS[2])
+    with world.stock.begin() as conn:
+        conn.exec_driver_sql("UPDATE daily_prices SET close = 600 WHERE date = ?", (SESSIONS[2].isoformat(),))
+    _settle(world, clock, 2)
+    summary, _ = _call(client, me, "get_account_summary")
+    assert summary["margin"]["margin_call"] is True and summary["margin"]["opening_capacity"] == 0
+    assert summary["last_settled"]["maintenance_ratio"] < 0.2
+    assert _call(client, me, "get_nav_history")[0][-1]["margin_call"] is True
+    [forced] = _call(client, me, "list_orders", status="open")[0]
+    assert (forced["origin"], forced["trade_type"], forced["side"], forced["qty"]) == ("margin_call", "margin_long", "sell", 20_000)
+    text, err = _call(client, me, "cancel_order", order_id=forced["order_id"])
+    assert err and "追証" in text
+    text, err = _call(client, me, "place_order", code=CODE, side="buy", qty=100, order_type="market", reason="x")
+    assert err and "追証" in text
+
+
+def test_a_regulation_after_the_order_leaves_its_reason(client, world, tokens, clock) -> None:
+    me = tokens["claude-1"]
+    world.margin_type(CODE, "貸借")
+    world.bars(CODE, SESSIONS[2], [("09:00", 1000.0, 100_000)])
+    _call(client, me, "place_order", code=CODE, trade_type="margin_short", side="sell", qty=100, order_type="market", reason="x")
+    world.alert(CODE, SESSIONS[2], "001", jsf=1)
+    _settle(world, clock, 2)
+    [order] = _call(client, me, "list_orders")[0]
+    assert (order["status"], order["filled_qty"]) == ("expired", 0) and "売り禁" in order["closed_reason"]
