@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -76,3 +77,38 @@ def test_force_liquidate(w) -> None:
     out = io.StringIO()
     assert admin.main(["--db", str(w.paper_path), "force-liquidate", "--id", "a1", "--code", CODE, "--price", "1500",
                        "--note", "TOB"], out) == 1
+
+
+class EveningOfOpening(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return jst(OPENED, "22:00")
+
+
+def test_report_shows_margin_accounts(w, monkeypatch) -> None:
+    monkeypatch.setattr(admin, "datetime", EveningOfOpening)
+    w.lot("a1", CODE, "margin_short", 1000, 1_100_000, OPENED)
+    w.lot("a2", CODE, "margin_long", 100_000, 110_000_000, OPENED)
+    _run(w, "settle", "--date", OPENED.isoformat())
+    head, *rows = [line.split("\t") for line in _run(w, "report").splitlines()]
+    a1, a2 = (dict(zip(head, row)) for row in rows)
+    assert (a1["gross"], a1["net"], a1["maintenance"], a1["margin_call"]) == ("9.90%", "-9.90%", "909.09%", "")
+    assert a2["margin_call"] == "追証"
+    detail = _run(w, "report", "--id", "a1")
+    assert "72030 トヨタ margin_short qty=1000 entry_price=1100.0 close=1000.0 value=1000000" in detail
+    assert "opened=2026-03-23 due=2026-09-18" in detail
+
+
+@pytest.mark.parametrize("trade_type,difference", [("margin_long", 50_000), ("margin_short", -50_000)])
+def test_force_liquidate_closes_the_lots_of_one_trade_type(w, trade_type, difference) -> None:
+    other = {"margin_long": "margin_short", "margin_short": "margin_long"}[trade_type]
+    w.lot("a1", CODE, trade_type, 100, 100_000, OPENED)
+    w.lot("a1", CODE, other, 200, 200_000, OPENED)
+    side = "sell" if trade_type == "margin_long" else "buy"
+    orders.place(w.paper, w.market, "a1", orders.OrderRequest(CODE, side, 100, "market", None, "x", trade_type), jst(SESSIONS[3], "08:00"))
+    text = _run(w, "force-liquidate", "--id", "a1", "--code", "7203", "--trade-type", trade_type, "--price", "1500", "--date", "2026-03-24",
+                "--note", "TOB")
+    assert f"の建玉（{trade_type}）100 株を 1500.0 円で清算: 差金 {difference:,} 円" in text and "取り消した返済注文 1 件" in text
+    assert w.query("SELECT trade_type, qty FROM pt_margin_lots") == [(other, 200)]
+    assert w.query("SELECT amount FROM pt_cash_ledger WHERE kind = 'margin_settlement'") == [(difference,)]
+    assert w.query("SELECT status FROM pt_orders WHERE status != 'filled'") == [("cancelled",)]
