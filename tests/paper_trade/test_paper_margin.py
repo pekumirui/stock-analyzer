@@ -72,7 +72,7 @@ def test_take_uses_the_oldest_lots_first_and_leaves_the_rounding_in_the_rest() -
 
 @pytest.mark.parametrize("seed", range(20))
 def test_taking_in_any_pieces_never_loses_a_yen(seed) -> None:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec B311
     whole = lot(700, rng.randint(1, 10**7), rng.choice(("margin_long", "margin_short")), required_margin=rng.randint(1000, 10**6),
                 required_cash=rng.randint(0, 1000), premium=rng.randint(-500, 500))
     left, parts = [whole], []

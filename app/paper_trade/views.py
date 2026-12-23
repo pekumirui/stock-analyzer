@@ -6,7 +6,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
-from app.paper_trade import book
+from app.paper_trade import book, margin
+from app.paper_trade.calendar import next_session, previous_session
 from app.paper_trade.db import (
     ORDER_STATES,
     Account,
@@ -61,11 +62,12 @@ def summary(paper: Engine, market: Market, account_id: str, today: date) -> dict
         year = conn.execute(select(TaxYear).where(TaxYear.account_id == account_id, TaxYear.year == today.year)).first()
         nav_row = conn.execute(select(DailyNav).where(DailyNav.account_id == account_id)
                                .order_by(DailyNav.date.desc()).limit(1)).first()
+        backing = book.collateral(conn, market, account_id, next_session(today))
     value = sum(p["market_value"] or 0 for p in held)
     return {
         "account_id": account_id, "name": account.name, "status": account.status, "opened_date": _iso(account.opened_date),
-        "initial_cash": account.initial_cash, "cash": money, "reserved_cash": locked, "buying_power": money - locked,
-        "market_value": value, "nav": money + value,
+        "initial_cash": account.initial_cash, "cash": money, "reserved_cash": locked, "buying_power": backing.buying_power,
+        "market_value": value, "nav": money + value + backing.margin_pnl,
         "year": {"year": today.year, "realized": year.realized if year else 0, "dividends": year.dividends if year else 0,
                  "withheld": year.withheld if year else 0},
         "benchmark": {"date": _iso(account.benchmark_date), "topix_close": account.benchmark_close},
@@ -74,6 +76,41 @@ def summary(paper: Engine, market: Market, account_id: str, today: date) -> dict
             "topix_return": nav_row.topix_return, "excess_return": nav_row.cum_return - nav_row.topix_return,
             "alpha_annualized": nav_row.alpha_annualized, "max_drawdown": nav_row.max_drawdown,
         },
+    }
+
+
+def margin_summary(paper: Engine, market: Market, account_id: str, today: date) -> dict[str, Any]:
+    session = next_session(today)
+    with paper.connect() as conn:
+        _account(conn, account_id)
+        c = book.collateral(conn, market, account_id, session)
+        lots = book.lots(conn, account_id)
+        closes = book.marks(conn, market, account_id, {lot.code for lot in lots}, session)
+        settled = conn.execute(select(DailyNav.date, DailyNav.maintenance_ratio, DailyNav.margin_call)
+                               .where(DailyNav.account_id == account_id).order_by(DailyNav.date.desc()).limit(1)).first()
+        closing = {t: book.open_qty(conn, account_id, "sell" if t == "margin_long" else "buy", trade_type=t) for t in margin.CARRY}
+    names = market.names(closes)
+    open_qty: dict[tuple[str, str], int] = {}
+    rows = []
+    for lot in lots:
+        now = margin.close([lot], margin.exact(closes[lot.code]) * lot.qty, previous_session(session))
+        open_qty[lot.code, lot.trade_type] = open_qty.get((lot.code, lot.trade_type), 0) + lot.qty
+        rows.append({
+            "lot_id": lot.lot_id, "code": lot.code, "name": names.get(lot.code, lot.code), "trade_type": lot.trade_type, "qty": lot.qty,
+            "entry_price": round(lot.entry_value / lot.qty, 2), "entry_value": lot.entry_value, "close": closes[lot.code],
+            "opened_date": _iso(lot.opened_date), "due_date": _iso(lot.due_date), "difference": now.difference, "carry": now.carry,
+            "premium": now.premium, "unrealized": now.realized, "required_margin": lot.required_margin, "required_cash": lot.required_cash,
+        })
+    return {
+        "account_id": account_id, "deposit": c.deposit, "cash": c.cash, "reserved_cash": c.reserved_cash, "substitute": c.substitute,
+        "difference": c.unrealized, "costs": c.costs, "margin_pnl": c.margin_pnl, "long_value": c.long_value, "short_value": c.short_value,
+        "contract_value": c.notional, "required_margin": c.required, "required_cash": c.required_cash,
+        "reserved_margin": c.reserved_margin, "reserved_margin_cash": c.reserved_margin_cash, "margin_power": c.power,
+        "cash_power": c.cash_power, "buying_power": c.buying_power,
+        "last_settled": None if settled is None else {
+            "date": _iso(settled.date), "maintenance_ratio": settled.maintenance_ratio, "margin_call": settled.margin_call},
+        "closable": [{"code": code, "trade_type": t, "qty": qty - closing[t].get(code, 0)} for (code, t), qty in open_qty.items()],
+        "lots": rows,
     }
 
 

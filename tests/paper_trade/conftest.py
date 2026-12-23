@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import create_engine, event, insert
 
 from app.market.intraday import COLUMNS, write_day
-from app.models import DailyPrice, MarginAlert, Statement, Stock, StockClassInterval, Topix
+from app.models import DailyPrice, LendingFee, MarginAlert, Statement, Stock, StockClassInterval, Topix
 from app.paper_trade import accounts, margin
 from app.paper_trade.calendar import previous_session
 from app.paper_trade import db as pt_db
@@ -36,7 +36,7 @@ def _fast(dbapi_connection, _record=None) -> None:
 def _template(root: Path) -> Path:
     root.mkdir(parents=True)
     stock = create_engine(f"sqlite:///{root / 'stock.db'}", future=True)
-    for model in (Stock, DailyPrice, Topix, Statement, StockClassInterval, MarginAlert):
+    for model in (Stock, DailyPrice, Topix, Statement, StockClassInterval, MarginAlert, LendingFee):
         model.__table__.create(stock)
     with stock.begin() as conn:
         conn.execute(insert(Topix), [{"date": d, "close": BENCHMARK + i} for i, d in enumerate(SESSIONS)])
@@ -80,6 +80,12 @@ class World:
                 code=code, app_date=previous_session(published), pub_date=published, reg_class=reg_class, restricted=restricted,
                 daily_publication=1, monitoring=0, restricted_by_jsf=jsf, precaution_by_jsf=0, unclear_or_sec_on_alert=0))
 
+    def fees(self, app_date: date, fees: dict[str, float | None] | None = None, days: int = 1) -> None:
+        rows = [{"code": code, "app_date": app_date, "settle_date": margin.delivery(app_date), "over_lent": 1, "max_fee": 9.0,
+                 "fee": fee, "days": None if fee is None else days} for code, fee in {"99990": 0.0, **(fees or {})}.items()]
+        with self.stock.begin() as conn:
+            conn.execute(insert(LendingFee), rows)
+
     def lot(self, account_id: str, code: str, trade_type: str, qty: int, entry_value: int, opened: date = OPENED,
             required_margin: int | None = None, required_cash: int = 0) -> int:
         at = datetime.combine(opened, time(9))
@@ -96,9 +102,9 @@ class World:
                 required_cash=required_cash)).inserted_primary_key[0]
 
     def price(self, code: str, day: date, close: float | None, volume: float | None = 10_000, adj: float = 1.0,
-              ex_rt: str | None = None) -> None:
+              ex_rt: str | None = None, low: float | None = None) -> None:
         with self.stock.begin() as conn:
-            conn.execute(insert(DailyPrice).values(code=code, date=day, open=close, high=close, low=close, close=close,
+            conn.execute(insert(DailyPrice).values(code=code, date=day, open=close, high=close, low=close if low is None else low, close=close,
                                                    volume=volume, adj_factor=adj, ex_rt=ex_rt))
 
     def prices(self, code: str, close: float, days=SESSIONS, **kw) -> None:

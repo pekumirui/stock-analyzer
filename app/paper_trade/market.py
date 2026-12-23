@@ -113,6 +113,10 @@ class Market:
         with Session(self.engine) as db:
             return margin.alerts_on(db, day).get(code)
 
+    def lending_fees(self, app_date: date) -> dict[str, float] | None:
+        with Session(self.engine) as db:
+            return margin.lending_fees_for(db, app_date)
+
     def fell_to_trigger(self, code: str, day: date) -> bool:
         row = self._one(select(DailyPrice.low).where(DailyPrice.code == code, DailyPrice.date == day))
         base = self.prev_close(code, day)

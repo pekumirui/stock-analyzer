@@ -1,18 +1,32 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, fields
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection
 
-from app.paper_trade import margin
+from app.paper_trade import fill, margin, tax
 from app.paper_trade.calendar import previous_session
-from app.paper_trade.db import OPEN_ORDER_STATES, Account, CashEntry, DailyNav, MarginLot, Order, Position
+from app.paper_trade.db import (
+    OPEN_ORDER_STATES,
+    Account,
+    CashEntry,
+    CorporateAction,
+    DailyNav,
+    Fill,
+    MarginLot,
+    Order,
+    Position,
+    TaxYear,
+)
 from app.paper_trade.market import Market
+from app.paper_trade.schedule import JST
 
+OPEN_AT, CLOSE_AT = time(9), time(15, 30)
 LOT_COLUMNS = [getattr(MarginLot, f.name) for f in fields(margin.Lot)]
 
 
@@ -44,6 +58,37 @@ def lots(conn: Connection, account_id: str, code: str | None = None, trade_type:
     return [margin.Lot(*row) for row in conn.execute(query)]
 
 
+def post(conn: Connection, account_id: str, booked_at: datetime, kind: str, amount: int, code: str | None = None,
+         order_id: int | None = None, note: str | None = None, trade_type: str = "cash") -> None:
+    if amount:
+        conn.execute(insert(CashEntry).values(account_id=account_id, booked_at=booked_at, kind=kind, amount=amount, code=code,
+                                              trade_type=trade_type if code else None, order_id=order_id, note=note))
+
+
+def settle_tax(conn: Connection, account_id: str, booked_at: datetime, realized: int = 0, dividends: int = 0,
+               code: str | None = None, order_id: int | None = None, trade_type: str = "cash") -> None:
+    year = booked_at.year
+    row = conn.execute(select(TaxYear.realized, TaxYear.dividends, TaxYear.withheld)
+                       .where(TaxYear.account_id == account_id, TaxYear.year == year)).first()
+    after, refund = tax.settle(tax.TaxYear(year, *row) if row else tax.TaxYear(year), realized, dividends)
+    values = {"realized": after.realized, "dividends": after.dividends, "withheld": after.withheld}
+    conn.execute(sqlite_insert(TaxYear).values(account_id=account_id, year=year, **values)
+                 .on_conflict_do_update(index_elements=["account_id", "year"], set_=values))
+    post(conn, account_id, booked_at, "tax_refund" if refund > 0 else "tax_withheld", refund, code, order_id,
+         f"{year} 年の特定口座の損益通算", trade_type)
+
+
+def record_fills(conn: Connection, order, fills: Sequence[fill.Fill], booked: datetime, reason: str | None = None) -> None:
+    for f in fills:
+        conn.execute(insert(Fill).values(order_id=order.order_id, bar_time=f.time.astimezone(JST).replace(tzinfo=None), qty=f.qty,
+                                         base_price=f.base_price, price=f.price))
+    filled = sum(f.qty for f in fills)
+    conn.execute(update(Order).where(Order.order_id == order.order_id).values(
+        filled_qty=filled, avg_fill_price=sum(f.price * f.qty for f in fills) / filled,
+        status="filled" if filled == order.qty else "expired", closed_at=booked, closed_reason=reason,
+    ))
+
+
 def save_lot(conn: Connection, lot: margin.Lot) -> None:
     conn.execute(update(MarginLot).where(MarginLot.lot_id == lot.lot_id).values(**asdict(lot)))
 
@@ -70,6 +115,14 @@ def _settled_through(conn: Connection, account_id: str) -> date:
     return conn.execute(select(Account.opened_date).where(Account.account_id == account_id)).scalar_one() - timedelta(days=1)
 
 
+def marks(conn: Connection, market: Market, account_id: str, codes: Iterable[str], session: date) -> dict[str, float]:
+    settled = _settled_through(conn, account_id)
+    adjusted = dict(conn.execute(select(CorporateAction.code, func.max(CorporateAction.effective_date))
+                                 .where(CorporateAction.account_id == account_id, CorporateAction.adj_factor.is_not(None))
+                                 .group_by(CorporateAction.code)).all())
+    return {code: market.mark(code, session, max(settled, adjusted.get(code, settled))) for code in sorted(codes)}
+
+
 def collateral_at_close(conn: Connection, market: Market, account_id: str, day: date) -> margin.Collateral:
     held, open_lots = positions(conn, account_id), lots(conn, account_id)
     codes = sorted(set(held) | {lot.code for lot in open_lots})
@@ -82,7 +135,6 @@ def collateral(conn: Connection, market: Market, account_id: str, session: date,
     held, open_lots = Counter(positions(conn, account_id)), lots(conn, account_id)
     held.subtract(open_qty(conn, account_id, "sell"))
     held.subtract(selling or {})
-    settled = _settled_through(conn, account_id)
-    closes = {code: market.mark(code, session, settled) for code in sorted(set(held) | {lot.code for lot in open_lots})}
+    closes = marks(conn, market, account_id, set(held) | {lot.code for lot in open_lots}, session)
     return margin.collateral(cash(conn, account_id), [(qty, closes[code]) for code, qty in held.items()], open_lots, closes,
                              previous_session(session), *reservations(conn, account_id))
