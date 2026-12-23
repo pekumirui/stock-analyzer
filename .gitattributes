@@ -15,4 +15,5 @@
 # 途中切断の実HTMLはバイト数ごと残す（KAB-889）
 tests/monthly/testdata/html_3038/20261222_truncated.html binary
 tests/monthly/testdata/html_3038/20261222_live.html binary
+tests/monthly/testdata/html_7421/20261209_body_end.html binary
 

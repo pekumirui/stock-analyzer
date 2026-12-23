@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 from contextlib import redirect_stdout
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from jobs.monthly.ir_monthly_html_r2 import (
 FIXTURE = ROOT / "tests" / "monthly" / "testdata" / "html_3038"
 TRUNCATED = FIXTURE / "20261222_truncated.html"
 LIVE = FIXTURE / "20261222_live.html"
+BODY_END = ROOT / "tests" / "monthly" / "testdata" / "html_7421" / "20261209_body_end.html"
 WANT_NOV = {
     ("売上高", "number"): 48506,
     ("売上高(前年比)", "yoy_index"): 102.8,
@@ -110,6 +112,45 @@ def test_live_3038_html_is_complete() -> None:
         _fail("live 3038 html must be complete")
     if LIVE.stat().st_size != 55401:
         _fail(f"live size {LIVE.stat().st_size}")
+
+
+def test_7421_html_ending_with_body_is_saved(tmp: Path) -> None:
+    import jobs.monthly.ir_monthly_html_r2 as mod
+
+    body = BODY_END.read_bytes()
+    if b"</html" in body.lower() or not body.rstrip().endswith(b"</body>"):
+        _fail("7421 fixture must end with </body> and lack </html>")
+    registry = mod.load_html_registry(ROOT / "config" / "monthly" / "ir_monthly.json")
+    iss = replace(next(i for i in registry if i.code == "7421"), fy_end_month=3)
+    dest = tmp / "body-end"
+    orig = mod.http_get
+    orig_sleep = mod.SLEEP_SEC
+    mod.http_get = lambda url, timeout=30.0: body
+    mod.SLEEP_SEC = 0
+    buf = io.StringIO()
+    try:
+        with redirect_stdout(buf):
+            got = fetch_issuer(
+                iss,
+                dest,
+                {"74210": ("011", "カッパ・クリエイト")},
+                date(2026, 12, 9),
+                dry_run=False,
+            )
+    finally:
+        mod.http_get = orig
+        mod.SLEEP_SEC = orig_sleep
+    if got != (1, 1, 0, 0):
+        _fail(f"7421 fetch {got} {buf.getvalue()}")
+    jsons = list((dest / "7421").glob("*.ingest.json"))
+    if len(jsons) != 1 or not json.loads(jsons[0].read_text(encoding="utf-8")).get("rows"):
+        _fail(f"7421 sidecar {jsons}")
+
+
+def test_7421_html_cut_before_body_end_is_incomplete() -> None:
+    html = decode_html_bytes(BODY_END.read_bytes())
+    if html_document_complete(html[: html.rindex("</body>")]):
+        _fail("7421 html cut before </body> must be incomplete")
 
 
 def test_parse_truncated_3038_is_rejected() -> None:
