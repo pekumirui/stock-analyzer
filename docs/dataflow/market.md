@@ -173,58 +173,59 @@ flowchart LR
   n42[("indicators")]:::tbl
   n43[("jmtba_releases")]:::tbl
   n44[("jmtba_values")]:::tbl
-  n45[("limit_move_reasons")]:::tbl
-  n46[("margin_alerts")]:::tbl
-  n47[("margin_balances")]:::tbl
-  n48[("market_breadth_daily")]:::tbl
-  n49[("market_index_daily")]:::tbl
-  n50[("monthly_publications")]:::ext
-  n51[("pts_snapshots")]:::tbl
-  n52[("short_positions")]:::tbl
-  n53[("statements")]:::tbl
-  n54[("stock_class_intervals")]:::tbl
-  n55[("tdnet_disclosures")]:::ext
-  n56[("topix")]:::tbl
-  n57[("transcript_tags")]:::tbl
-  n58[("transcripts")]:::tbl
-  n59[("xbrl_contexts")]:::ext
-  n60[("xbrl_element_mappings")]:::ext
-  n61[("xbrl_elements")]:::ext
-  n62[("xbrl_facts")]:::ext
-  n63[("xbrl_filings")]:::ext
-  n64[("xbrl_financials")]:::ext
-  n65[("xbrl_presentation_roles")]:::ext
-  n66[("xbrl_std_items")]:::ext
-  n0 --> n45
+  n45[("lending_fees")]:::tbl
+  n46[("limit_move_reasons")]:::tbl
+  n47[("margin_alerts")]:::tbl
+  n48[("margin_balances")]:::tbl
+  n49[("market_breadth_daily")]:::tbl
+  n50[("market_index_daily")]:::tbl
+  n51[("monthly_publications")]:::ext
+  n52[("pts_snapshots")]:::tbl
+  n53[("short_positions")]:::tbl
+  n54[("statements")]:::tbl
+  n55[("stock_class_intervals")]:::tbl
+  n56[("tdnet_disclosures")]:::ext
+  n57[("topix")]:::tbl
+  n58[("transcript_tags")]:::tbl
+  n59[("transcripts")]:::tbl
+  n60[("xbrl_contexts")]:::ext
+  n61[("xbrl_element_mappings")]:::ext
+  n62[("xbrl_elements")]:::ext
+  n63[("xbrl_facts")]:::ext
+  n64[("xbrl_filings")]:::ext
+  n65[("xbrl_financials")]:::ext
+  n66[("xbrl_presentation_roles")]:::ext
+  n67[("xbrl_std_items")]:::ext
+  n0 --> n46
   n1 --> n38
   n2 -.- n34
   n2 -.- n36
-  n2 -.- n50
-  n2 -.- n53
-  n2 -.- n63
+  n2 -.- n51
+  n2 -.- n54
+  n2 -.- n64
   n3 -.- n36
   n4 -.- n35
-  n4 -.- n53
-  n5 -.- n48
-  n5 -.- n56
+  n4 -.- n54
+  n5 -.- n49
+  n5 -.- n57
   n6 -.- n34
-  n6 -.- n49
-  n7 -.- n49
-  n7 -.- n56
+  n6 -.- n50
+  n7 -.- n50
+  n7 -.- n57
   n8 -.- n39
   n9 -.- n34
-  n9 -.- n51
+  n9 -.- n52
   n10 -.- n34
   n11 -.- n34
   n11 -.- n36
-  n11 -.- n56
+  n11 -.- n57
   n12 -.- n34
-  n12 -.- n45
-  n12 -.- n54
+  n12 -.- n46
   n12 -.- n55
+  n12 -.- n56
   n13 -.- n34
-  n13 -.- n45
-  n13 -.- n54
+  n13 -.- n46
+  n13 -.- n55
   n14 -.- n42
   n15 -.- n31
   n15 -.- n32
@@ -238,8 +239,8 @@ flowchart LR
   n16 -.- n41
   n16 -.- n43
   n16 -.- n44
-  n17 -.- n57
   n17 -.- n58
+  n17 -.- n59
   n18 -.- n33
   n19 -.- n33
   n20 -.- n33
@@ -248,19 +249,19 @@ flowchart LR
   n23 -.- n33
   n24 -.- n34
   n24 -.- n35
-  n24 -.- n46
+  n24 -.- n45
   n24 -.- n47
-  n24 -.- n52
+  n24 -.- n48
   n24 -.- n53
   n24 -.- n54
-  n24 -.- n56
+  n24 -.- n55
+  n24 -.- n57
   n25 -.- n38
   n26 -.- n38
   n27 -.- n34
   n27 -.- n37
   n27 --> n39
-  n27 -.- n53
-  n27 -.- n59
+  n27 -.- n54
   n27 -.- n60
   n27 -.- n61
   n27 -.- n62
@@ -268,15 +269,15 @@ flowchart LR
   n27 -.- n64
   n27 -.- n65
   n27 -.- n66
+  n27 -.- n67
   n28 -.- n34
-  n28 --> n45
+  n28 --> n46
   n29 --> n38
   n29 -.- n39
   n30 -.- n34
   n30 -.- n37
   n30 --> n39
-  n30 -.- n53
-  n30 -.- n59
+  n30 -.- n54
   n30 -.- n60
   n30 -.- n61
   n30 -.- n62
@@ -284,6 +285,7 @@ flowchart LR
   n30 -.- n64
   n30 -.- n65
   n30 -.- n66
+  n30 -.- n67
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -316,7 +318,7 @@ flowchart LR
 | `GET /api/stock/{code}/decks/{key}/pages/{page}` |  | `briefing_documents` |
 | `GET /api/stock/{code}/decks/{key}/pages/{page}/image` |  | `briefing_documents` |
 | `GET /api/stock/{code}/decks/{key}/pdf` |  | `briefing_documents` |
-| `GET /api/stock/{code}/overview` |  | `daily_prices`, `earnings_date_pubs`, `margin_alerts`, `margin_balances`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |
+| `GET /api/stock/{code}/overview` |  | `daily_prices`, `earnings_date_pubs`, `lending_fees`, `margin_alerts`, `margin_balances`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |
 | `GET /api/stock/{code}/reports` |  | `fin_model_reports` |
 | `GET /api/stock/{code}/reports/{report_id}` |  | `fin_model_reports` |
 | `PATCH /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
@@ -431,7 +433,7 @@ flowchart LR
 ### lending_fees
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`
+- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/stock/{code}/overview`
 
 ### limit_move_reasons
 
@@ -491,7 +493,7 @@ flowchart LR
 ### stocks
 
 - 書き込み: `jobs/edinet/edinet_codes.py（EDINET・大量保有）`, `jobs/market/run_batch.py`
-- 読み取りだけ: `jobs/corpus/logmi.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/edinet/edinet_buybacks.py（EDINET・大量保有）`, `jobs/edinet/edinet_documents.py（EDINET・大量保有）`, `jobs/edinet/edinet_large_holdings.py（EDINET・大量保有）`, `jobs/edinet/edinet_tender_offers.py（EDINET・大量保有）`, `jobs/market/check_demo.py`, `jobs/market/intraday_1m.py`, `jobs/market/tanshin_covers.py`, `jobs/monthly/ir_monthly_html_ingest.py（月次）`, `jobs/monthly/ir_monthly_html_r2.py（月次）`, `jobs/monthly/ir_monthly_json_ingest.py（月次）`, `jobs/monthly/ir_monthly_r2.py（月次）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_pdf_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_r2.py（月次）`, `jobs/xbrl/tdnet_pdf_ingest.py（XBRL・決算書類）`, `jobs/xbrl/tdnet_xbrl_r2.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_parse.py（XBRL・決算書類）`, `DELETE /api/v1/tables/{code}/{year}/elements（月次）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/calendar`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/activity（EDINET・大量保有）`, `GET /api/holders/search（EDINET・大量保有）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/models`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/screener`, `GET /api/stock/{code}/customers（XBRL・決算書類）`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/facilities（EDINET・大量保有）`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/stock/{code}/holders（EDINET・大量保有）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `GET /api/stock/{code}/regions（XBRL・決算書類）`, `GET /api/stock/{code}/segments（XBRL・決算書類）`, `GET /api/stocks/search（EDINET・大量保有）`, `GET /api/v1/tables（月次）`, `PATCH /api/stock/{code}/model`, `POST /api/v1/tables/{code}/ingest（月次）`, `POST /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/stock/{code}/model`, `PUT /api/v1/tables/{code}/industry（月次）`, `PUT /api/v1/tables/{code}/{year}/doc（月次）`, `PUT /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/v1/tables/{code}/{year}/values（月次）`, `PUT /api/v1/tables/{code}/{year}/values/batch（月次）`
+- 読み取りだけ: `jobs/corpus/logmi.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/edinet/edinet_buybacks.py（EDINET・大量保有）`, `jobs/edinet/edinet_documents.py（EDINET・大量保有）`, `jobs/edinet/edinet_large_holdings.py（EDINET・大量保有）`, `jobs/edinet/edinet_tender_offers.py（EDINET・大量保有）`, `jobs/market/check_demo.py`, `jobs/market/intraday_1m.py`, `jobs/market/tanshin_covers.py`, `jobs/monthly/ir_monthly_html_ingest.py（月次）`, `jobs/monthly/ir_monthly_html_r2.py（月次）`, `jobs/monthly/ir_monthly_json_ingest.py（月次）`, `jobs/monthly/ir_monthly_r2.py（月次）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_pdf_ingest.py（月次）`, `jobs/monthly/tdnet_monthly_r2.py（月次）`, `jobs/paper_trade/settle.py（共通・運用）`, `jobs/xbrl/tdnet_pdf_ingest.py（XBRL・決算書類）`, `jobs/xbrl/tdnet_xbrl_r2.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_parse.py（XBRL・決算書類）`, `DELETE /api/v1/tables/{code}/{year}/elements（月次）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/calendar`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/activity（EDINET・大量保有）`, `GET /api/holders/search（EDINET・大量保有）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/models`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/screener`, `GET /api/stock/{code}/customers（XBRL・決算書類）`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/facilities（EDINET・大量保有）`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/stock/{code}/holders（EDINET・大量保有）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `GET /api/stock/{code}/regions（XBRL・決算書類）`, `GET /api/stock/{code}/segments（XBRL・決算書類）`, `GET /api/stocks/search（EDINET・大量保有）`, `GET /api/v1/tables（月次）`, `PATCH /api/stock/{code}/model`, `POST /api/v1/tables/{code}/ingest（月次）`, `POST /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/stock/{code}/model`, `PUT /api/v1/tables/{code}/industry（月次）`, `PUT /api/v1/tables/{code}/{year}/doc（月次）`, `PUT /api/v1/tables/{code}/{year}/elements（月次）`, `PUT /api/v1/tables/{code}/{year}/values（月次）`, `PUT /api/v1/tables/{code}/{year}/values/batch（月次）`
 
 ### tanshin_covers
 

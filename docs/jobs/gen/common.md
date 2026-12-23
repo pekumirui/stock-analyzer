@@ -307,7 +307,7 @@ flowchart LR
 - 起動: 平日 20:30
 - 続けて走る順: market/intraday_1m → **paper_trade/settle**
 - 書き込み: （観測なし）
-- 読み取りだけ: `daily_prices`, `lending_fees`, `margin_alerts`, `statements`, `stock_class_intervals`, `topix`
+- 読み取りだけ: `daily_prices`, `lending_fees`, `margin_alerts`, `statements`, `stock_class_intervals`, `stocks`, `topix`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

@@ -40,7 +40,6 @@
 - `fx_rates`
 - `homepages`
 - `index_bars`
-- `lending_fees`
 - `screen_metrics`
 - `sector_short_selling`
 - `tanshin_covers`

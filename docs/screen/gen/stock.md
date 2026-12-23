@@ -72,53 +72,54 @@ flowchart LR
   n41[("fin_models")]:::tbl
   n42[("large_holding_reports")]:::tbl
   n43[("large_holdings")]:::tbl
-  n44[("margin_alerts")]:::tbl
-  n45[("margin_balances")]:::tbl
-  n46[("monthly_publications")]:::tbl
-  n47[("short_positions")]:::tbl
-  n48[("statements")]:::tbl
-  n49[("stock_class_intervals")]:::tbl
-  n50[("tdnet_disclosures")]:::tbl
-  n51[("tdnet_pdf_documents")]:::tbl
-  n52[("topix")]:::tbl
-  n53[("transcript_tags")]:::tbl
-  n54[("transcripts")]:::tbl
-  n55[("xbrl_contexts")]:::tbl
-  n56[("xbrl_documents")]:::tbl
-  n57[("xbrl_element_mappings")]:::tbl
-  n58[("xbrl_elements")]:::tbl
-  n59[("xbrl_facts")]:::tbl
-  n60[("xbrl_filings")]:::tbl
-  n61[("xbrl_financials")]:::tbl
-  n62[("xbrl_geo_regions")]:::tbl
-  n63[("xbrl_geo_status")]:::tbl
-  n64[("xbrl_major_customer_status")]:::tbl
-  n65[("xbrl_major_customers")]:::tbl
-  n66[("xbrl_presentation_roles")]:::tbl
-  n67[("xbrl_segments")]:::tbl
-  n68[("xbrl_std_items")]:::tbl
+  n44[("lending_fees")]:::tbl
+  n45[("margin_alerts")]:::tbl
+  n46[("margin_balances")]:::tbl
+  n47[("monthly_publications")]:::tbl
+  n48[("short_positions")]:::tbl
+  n49[("statements")]:::tbl
+  n50[("stock_class_intervals")]:::tbl
+  n51[("tdnet_disclosures")]:::tbl
+  n52[("tdnet_pdf_documents")]:::tbl
+  n53[("topix")]:::tbl
+  n54[("transcript_tags")]:::tbl
+  n55[("transcripts")]:::tbl
+  n56[("xbrl_contexts")]:::tbl
+  n57[("xbrl_documents")]:::tbl
+  n58[("xbrl_element_mappings")]:::tbl
+  n59[("xbrl_elements")]:::tbl
+  n60[("xbrl_facts")]:::tbl
+  n61[("xbrl_filings")]:::tbl
+  n62[("xbrl_financials")]:::tbl
+  n63[("xbrl_geo_regions")]:::tbl
+  n64[("xbrl_geo_status")]:::tbl
+  n65[("xbrl_major_customer_status")]:::tbl
+  n66[("xbrl_major_customers")]:::tbl
+  n67[("xbrl_presentation_roles")]:::tbl
+  n68[("xbrl_segments")]:::tbl
+  n69[("xbrl_std_items")]:::tbl
   n6 --> n9
   n9 -.- n35
   n8 --> n10
   n10 -.- n33
-  n10 -.- n48
-  n10 -.- n55
-  n10 -.- n57
+  n10 -.- n49
+  n10 -.- n56
   n10 -.- n58
   n10 -.- n59
   n10 -.- n60
   n10 -.- n61
-  n10 -.- n68
+  n10 -.- n62
+  n10 -.- n69
   n5 --> n11
   n11 -.- n41
   n8 --> n12
-  n12 -.- n53
   n12 -.- n54
+  n12 -.- n55
   n7 --> n13
-  n13 -.- n48
-  n13 -.- n60
-  n13 -.- n64
+  n13 -.- n49
+  n13 -.- n61
   n13 -.- n65
+  n13 -.- n66
   n8 --> n14
   n14 -.- n32
   n0 --> n15
@@ -135,21 +136,21 @@ flowchart LR
   n20 -.- n38
   n8 --> n21
   n21 -.- n38
-  n21 -.- n46
-  n21 -.- n50
+  n21 -.- n47
   n21 -.- n51
-  n21 -.- n53
+  n21 -.- n52
   n21 -.- n54
-  n21 -.- n56
-  n21 -.- n60
+  n21 -.- n55
+  n21 -.- n57
+  n21 -.- n61
   n2 --> n22
   n22 -.- n38
-  n22 -.- n48
-  n22 -.- n55
-  n22 -.- n58
+  n22 -.- n49
+  n22 -.- n56
   n22 -.- n59
   n22 -.- n60
-  n22 -.- n66
+  n22 -.- n61
+  n22 -.- n67
   n3 --> n23
   n23 -.- n36
   n23 -.- n37
@@ -159,52 +160,53 @@ flowchart LR
   n24 -.- n33
   n24 -.- n38
   n24 -.- n41
-  n24 -.- n48
-  n24 -.- n55
-  n24 -.- n57
+  n24 -.- n49
+  n24 -.- n56
   n24 -.- n58
   n24 -.- n59
   n24 -.- n60
   n24 -.- n61
-  n24 -.- n66
-  n24 -.- n68
+  n24 -.- n62
+  n24 -.- n67
+  n24 -.- n69
   n5 --> n25
   n25 -.- n33
   n25 -.- n38
   n25 -.- n41
-  n25 -.- n48
-  n25 -.- n55
-  n25 -.- n57
+  n25 -.- n49
+  n25 -.- n56
   n25 -.- n58
   n25 -.- n59
   n25 -.- n60
   n25 -.- n61
-  n25 -.- n66
-  n25 -.- n68
+  n25 -.- n62
+  n25 -.- n67
+  n25 -.- n69
   n8 --> n26
   n26 -.- n33
   n26 -.- n34
   n26 -.- n44
   n26 -.- n45
-  n26 -.- n47
+  n26 -.- n46
   n26 -.- n48
   n26 -.- n49
-  n26 -.- n52
+  n26 -.- n50
+  n26 -.- n53
   n7 --> n27
-  n27 -.- n48
-  n27 -.- n60
-  n27 -.- n62
+  n27 -.- n49
+  n27 -.- n61
   n27 -.- n63
+  n27 -.- n64
   n4 --> n28
   n28 -.- n40
   n4 --> n29
   n29 -.- n40
   n7 --> n30
-  n30 -.- n48
-  n30 -.- n58
-  n30 -.- n60
-  n30 -.- n67
+  n30 -.- n49
+  n30 -.- n59
+  n30 -.- n61
   n30 -.- n68
+  n30 -.- n69
   n8 --> n31
   n31 -.- n39
   classDef js fill:#f3e8ff,stroke:#7048e8
@@ -231,7 +233,7 @@ flowchart LR
 | `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stock/{code}/model` | `stock-model.js` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 | `GET /api/stock/{code}/models` | `stock-model.js` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
-| `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `margin_alerts`, `margin_balances`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |
+| `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `lending_fees`, `margin_alerts`, `margin_balances`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |
 | `GET /api/stock/{code}/regions` | `stock-segments.js` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_geo_regions`, `xbrl_geo_status` |
 | `GET /api/stock/{code}/reports` | `stock-model-report.js` |  | `fin_model_reports` |
 | `GET /api/stock/{code}/reports/{report_id}` | `stock-model-report.js` |  | `fin_model_reports` |

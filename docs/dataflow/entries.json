@@ -622,6 +622,7 @@
     "margin_alerts": "R",
     "statements": "R",
     "stock_class_intervals": "R",
+    "stocks": "R",
     "topix": "R"
    },
    "calls": []
@@ -1250,6 +1251,7 @@
    "rw": {
     "daily_prices": "R",
     "earnings_date_pubs": "R",
+    "lending_fees": "R",
     "margin_alerts": "R",
     "margin_balances": "R",
     "short_positions": "R",
