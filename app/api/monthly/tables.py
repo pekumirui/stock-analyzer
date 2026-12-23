@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ...db import get_session, monthly_list_version, run_sqlite_write
 from ...models import Stock, MonthlyIssuer, MonthlyTable, MonthlyElement, MonthlyValue
 from ...monthly import list_cache
+from ...monthly.past_values import value_by
 from ...monthly.publications import assumed_months, latest_visible_publications, month_readable_by
 from ...monthly.tree import (
     MONTHLY_TREES, assign_tree_rows, auto_tree_payload, build_auto_tree, monthly_display_years,
@@ -224,7 +225,7 @@ def _build_tables(db: Session, only_code: str | None, *, as_of: datetime | None 
         last = last.subquery()
         for v in db.execute(select(
                 MonthlyValue.code, MonthlyValue.year, MonthlyValue.element,
-                MonthlyValue.month, MonthlyValue.value)
+                MonthlyValue.month, value_by(as_of))
                 .join(last, and_(last.c.code == MonthlyValue.code,
                                  last.c.year == MonthlyValue.year,
                                  last.c.element == MonthlyValue.element,
@@ -295,7 +296,8 @@ def table_year_payload(db: Session, code: str, year_i: int, *, as_of: datetime |
              .filter(MonthlyElement.code == code, MonthlyElement.year == year_i)
              .order_by(MonthlyElement.sort_order)
              .all())
-    vals_q = db.query(MonthlyValue).filter(MonthlyValue.code == code, MonthlyValue.year == year_i)
+    vals_q = (db.query(MonthlyValue.element, MonthlyValue.month, value_by(as_of))
+              .filter(MonthlyValue.code == code, MonthlyValue.year == year_i))
     assumed = []
     if as_of is not None:
         assumed = assumed_months(db, as_of, [code])

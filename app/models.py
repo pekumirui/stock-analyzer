@@ -628,6 +628,21 @@ class MonthlyValue(Base):
     value = Column(Float, nullable=False, comment="数値のみ (単位・カンマ付き文字列は拒否)")
 
 
+class MonthlyPastValue(Base):
+    __tablename__ = "monthly_past_values"
+    __table_args__ = ({
+        "info": {"ref": {"code, year, element, month": "monthly_values.code, year, element, month"}},
+        "comment": "会社の訂正や確報で差し替わる前の月次の値。as_of で当時の値を返すために持つ",
+    },)
+    code = Column(String(5), primary_key=True)
+    year = Column(Integer, primary_key=True)
+    element = Column(String(50), primary_key=True)
+    month = Column(Integer, primary_key=True)
+    until = Column(JstDateTime, primary_key=True, comment="次の値が読めるようになった日時。この時刻より前だけ、この値が見えていた")
+    value = Column(Float, nullable=False)
+    replaced_by = Column(Text, comment="次の値の出どころ（ファイル名、開示番号、URL）")
+
+
 class MonthlyPublication(Base):
     __tablename__ = "monthly_publications"
     __table_args__ = ({

@@ -615,7 +615,7 @@ def test_tables_api() -> None:
     _assert_calendar_values(by_name["売上高"], {"4": 105.2, "6": 110}, "omit empty")
     if "世界観ビジネス" in by_name:
         _fail(f"empty element must be omitted: {by_name!r}")
-    r = c.put(f"{base}/values", json={"element": "売上高", "month": 4, "value": 99.9})
+    r = c.put(f"{base}/values", json={"element": "売上高", "month": 4, "value": 99.9, "change": {"reason": "misread"}})
     _expect(r, 200, "overwrite")
     r = c.get(base)
     by_name = {e["element"]: e["values"] for e in r.json()["elements"]}
@@ -1069,7 +1069,7 @@ def _assert_monthly_row_order(c) -> None:
         ("カラオケ全店 来客数", "yoy_index"),
     ])
     r = c.put(f"/api/v1/tables/{code}/2024/values",
-              json={"element": "カラオケ全店 来客数(前年比)", "month": 1, "value": 104.6})
+              json={"element": "カラオケ全店 来客数(前年比)", "month": 1, "value": 104.6, "change": {"reason": "misread"}})
     _expect(r, 200, "60590 2024 visitors")
 
     y2025 = c.get(f"/api/v1/tables/{code}/2025")

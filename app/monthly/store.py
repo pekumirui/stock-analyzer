@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from ..db import insert_absent
 from ..models import MonthlyElement, MonthlyElementSource, MonthlyValue
+from . import past_values
 from .ingest import MonthlyIngestError
 
 
@@ -74,6 +75,7 @@ def remap_monthly_elements(db, code: str, year: int, mapping: dict[str, str]) ->
         db.add(MonthlyValue(
             code=code, year=year, element=element, month=month, value=value,
         ))
+    past_values.move(db, code, year, mapping)
     for src in sources:
         src.element = mapping[src.element]
     db.flush()
@@ -101,6 +103,7 @@ def rename_monthly_element(
             code=code, year=year, element=new, month=v.month, value=v.value,
         ))
         db.delete(v)
+    past_values.move(db, code, year, {old: new})
     _move_element_sources(db, code, year, old, new)
     db.delete(src)
     db.flush()
@@ -112,6 +115,7 @@ def delete_monthly_element(db, code: str, year: int, element: str) -> None:
         return
     for v in list(db.query(MonthlyValue).filter_by(code=code, year=year, element=element)):
         db.delete(v)
+    past_values.drop(db, code, year, element)
     (db.query(MonthlyElementSource)
      .filter_by(code=code, year=year, element=element)
      .delete(synchronize_session="fetch"))
@@ -155,7 +159,10 @@ def merge_monthly_element_into(
                 code=dst.code, year=dst.year, element=dst.element,
                 month=v.month, value=v.value,
             ))
+        else:
+            past_values.drop(db, src.code, src.year, src.element, v.month)
         db.delete(v)
+    past_values.move(db, src.code, src.year, {src.element: dst.element})
     _move_element_sources(db, src.code, src.year, src.element, dst.element)
     db.delete(src)
     db.flush()

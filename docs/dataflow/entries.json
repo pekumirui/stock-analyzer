@@ -480,6 +480,7 @@
     "monthly_element_sources": "W",
     "monthly_elements": "W",
     "monthly_issuers": "W",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "W",
     "monthly_values": "W",
@@ -509,6 +510,7 @@
     "monthly_element_sources": "W",
     "monthly_elements": "W",
     "monthly_issuers": "W",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "W",
     "monthly_values": "W",
@@ -536,6 +538,7 @@
     "monthly_element_sources": "W",
     "monthly_elements": "W",
     "monthly_issuers": "W",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "W",
     "monthly_values": "W",
@@ -555,6 +558,7 @@
    "rw": {
     "monthly_element_sources": "W",
     "monthly_elements": "W",
+    "monthly_past_values": "W",
     "monthly_values": "W"
    },
    "calls": []
@@ -567,6 +571,7 @@
     "monthly_element_sources": "W",
     "monthly_elements": "W",
     "monthly_issuers": "W",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "W",
     "monthly_values": "W",
@@ -770,6 +775,7 @@
    "rw": {
     "monthly_element_sources": "W",
     "monthly_elements": "W",
+    "monthly_past_values": "W",
     "monthly_tables": "R",
     "monthly_values": "R",
     "stocks": "R"
@@ -1326,6 +1332,7 @@
     "data_versions": "R",
     "monthly_elements": "R",
     "monthly_issuers": "R",
+    "monthly_past_values": "R",
     "monthly_publications": "R",
     "monthly_tables": "R",
     "monthly_values": "R",
@@ -1358,6 +1365,7 @@
    "domain": "monthly",
    "rw": {
     "monthly_elements": "R",
+    "monthly_past_values": "R",
     "monthly_publications": "R",
     "monthly_tables": "R",
     "monthly_values": "R",
@@ -1427,6 +1435,7 @@
     "monthly_element_sources": "W",
     "monthly_elements": "W",
     "monthly_issuers": "W",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "W",
     "monthly_values": "W",
@@ -1496,6 +1505,7 @@
    "rw": {
     "monthly_element_sources": "W",
     "monthly_elements": "W",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "R",
     "monthly_values": "W",
@@ -1510,8 +1520,9 @@
    "rw": {
     "monthly_element_sources": "W",
     "monthly_elements": "W",
+    "monthly_past_values": "W",
     "monthly_tables": "R",
-    "monthly_values": "R",
+    "monthly_values": "W",
     "stocks": "R"
    },
    "calls": []
@@ -1522,6 +1533,7 @@
    "domain": "monthly",
    "rw": {
     "monthly_elements": "R",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "R",
     "monthly_values": "W",
@@ -1535,6 +1547,7 @@
    "domain": "monthly",
    "rw": {
     "monthly_elements": "R",
+    "monthly_past_values": "W",
     "monthly_publications": "W",
     "monthly_tables": "R",
     "monthly_values": "W",

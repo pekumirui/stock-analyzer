@@ -2283,13 +2283,21 @@ def _with_publication(body: dict[str, Any], args: dict[str, Any]) -> dict[str, A
     return body
 
 
+def _with_change(body: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("change") is not None:
+        if not isinstance(args["change"], dict):
+            raise ValueError("change must be an object")
+        body["change"] = args["change"]
+    return _with_publication(body, args)
+
+
 def tool_monthly_put_values(args: dict[str, Any]) -> str:
     code = parse_monthly_code(args.get("code"))
     year = parse_monthly_year(args.get("year"))
     element = args.get("element")
     if not isinstance(element, str) or not element.strip():
         raise ValueError("element is required")
-    body = _with_publication(
+    body = _with_change(
         {"element": element, "values": parse_monthly_values(args.get("values"))}, args,
     )
     return call_monthly_api("PUT", monthly_api_url(code, year, "/values/batch"), body)
@@ -2326,7 +2334,7 @@ def tool_monthly_put_doc(args: dict[str, Any]) -> str:
             if not isinstance(args[flag], bool):
                 raise ValueError(f"{flag} must be a boolean")
             body[flag] = args[flag]
-    return call_monthly_api("PUT", monthly_api_url(code, year, "/doc"), _with_publication(body, args))
+    return call_monthly_api("PUT", monthly_api_url(code, year, "/doc"), _with_change(body, args))
 
 
 def _parse_ingest_months(raw: Any) -> list[int]:
@@ -2410,7 +2418,7 @@ def tool_monthly_ingest(args: dict[str, Any]) -> str:
         body["dry_run"] = args["dry_run"]
     if "only_months" in args:
         body["only_months"] = _parse_only_months(args["only_months"])
-    return call_monthly_api("POST", monthly_ingest_url(code), _with_publication(body, args))
+    return call_monthly_api("POST", monthly_ingest_url(code), _with_change(body, args))
 
 
 def _optional_int(raw: Any, name: str, lo: int, hi: int) -> int | None:
@@ -2981,6 +2989,22 @@ _PUBLICATION_TEXT = (
     "題名からその月だと分かれば confidence は exact。"
     "publication を省くと公表日は unknown。"
 )
+_CHANGE_TEXT = (
+    "入っている値を変えるときは change を付ける。会社が訂正した・確報に差し替えたなら reason は revised で、"
+    "on にその公表日（time は分かれば）。前の値は残り、as_of で当時の値が読める。"
+    "こちらの読み間違いを直すなら misread で、前の値は残らない。"
+)
+_CHANGE_SCHEMA = {
+    "type": "object",
+    "description": _CHANGE_TEXT,
+    "properties": {
+        "reason": {"type": "string", "enum": ["revised", "misread"], "description": "revised: the company changed the figure. misread: our own error."},
+        "on": {"type": "string", "description": "revised only. Date the new figure was published, YYYY-MM-DD."},
+        "time": {"type": "string", "description": "revised only. Optional HH:MM or HH:MM:SS."},
+        "ref": {"type": "string", "description": "revised only. Disclosure number, PDF filename, or URL of the new figure."},
+    },
+    "required": ["reason"],
+}
 _PUBLICATION_SCHEMA = {
     "type": "object",
     "description": _PUBLICATION_TEXT,
@@ -3791,7 +3815,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "monthly_put_values": (
         "月次セルを一括 upsert（訂正用）。PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。"
-        + _PUBLICATION_TEXT,
+        + _CHANGE_TEXT + "無いと 400 CHANGE_REQUIRED。" + _PUBLICATION_TEXT,
         {
             "type": "object",
             "properties": {
@@ -3810,6 +3834,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                         "required": ["month", "value"],
                     },
                 },
+                "change": _CHANGE_SCHEMA,
                 "publication": _PUBLICATION_SCHEMA,
             },
             "required": ["code", "year", "element", "values"],
@@ -3843,7 +3868,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "monthly_put_doc": (
         "monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。"
-        + _PUBLICATION_TEXT,
+        + _CHANGE_TEXT + "無いと 400 CHANGE_REQUIRED。" + _PUBLICATION_TEXT,
         {
             "type": "object",
             "properties": {
@@ -3869,6 +3894,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 },
                 "allow_structure_change": {"type": "boolean", "description": "allow rename / create / delete / unit change"},
                 "dry_run": {"type": "boolean", "description": "return changes without writing"},
+                "change": _CHANGE_SCHEMA,
                 "publication": _PUBLICATION_SCHEMA,
             },
             "required": ["code", "year", "version", "elements"],
@@ -3889,7 +3915,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "monthly_ingest": (
         "PDF月次を暦年に割り当てて登録。POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。"
-        + _PUBLICATION_TEXT,
+        + _CHANGE_TEXT + "省くと publication の日付の確報・訂正とみなす。" + _PUBLICATION_TEXT,
         {
             "type": "object",
             "properties": {
@@ -3932,6 +3958,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "description": "Calendar YYYY-MM. After mapping, write only those columns.",
                     "items": {"type": "string"},
                 },
+                "change": _CHANGE_SCHEMA,
                 "publication": _PUBLICATION_SCHEMA,
             },
             "required": ["code", "months", "rows", "as_of"],
