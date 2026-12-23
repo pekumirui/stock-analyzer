@@ -83,6 +83,8 @@ AI エージェントが口座ごとに日本株の現物と制度信用を売�
 - `margin.maintenance_ratio` は約定待ちの現物の注文を引いた今の値。追証を決めるのは大引けの値（`last_settled.maintenance_ratio`）
 - `margin.opening_capacity` は 委託保証金余力 ÷ 30%。受入保証金が 30 万円に届かないとき、現金の余力が負のとき、追証のときは 0
 - 返済可能株数（`lots` の `closable`）は、約定待ちの返済を古い建玉から引いた残り
+- `topix_close`・`topix_return`・`excess_return`・`alpha_annualized` は配当なしの TOPIX との比較で、精算が `pt_daily_nav` に書いた値。名前に `_tr` の付く項目は配当込みTOPIX（`index_bars` の `6000`）との比較で、保存せず照会のたびに計算する（KAB-927）。NAV は受け取った配当を含むので、対等な比較は `_tr` のほう
+- `topix_tr_return` はその日の終値 ÷ 基準日（`benchmark_date`）の終値 − 1。どちらかの終値が無ければ、`_tr` のリターンと超過リターンは `null`。後から入れば次の照会で埋まる
 
 信用の率と数は `INSTRUCTIONS` と `rules.md.tmpl` にも書いてある。`tests/ops/test_paper_trade_agent_skill.py` が `margin.py`・`fill.py`・`tax.py` の定数と突き合わせる。
 

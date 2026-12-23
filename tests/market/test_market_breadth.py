@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.db import SessionLocal, upsert
-from app.models import MarketBreadthDaily, Topix
+from app.models import IndexBar, MarketBreadthDaily, Topix
 
 DAYS = [date(2099, 1, 1) + timedelta(days=i) for i in range(70)]
 PRIME_UP = [100 + i for i in range(70)]
@@ -29,6 +29,8 @@ def body():
             {"date": d, "market": "グロース", "up": 30, "down": 20, "flat": 1, "new_high": 2, "new_low": 3,
              "volume": 1, "turnover": 1} for d in GROWTH_DAYS])
         upsert(s, Topix, [{"date": DAYS[-2], "close": 3785.84}, {"date": DAYS[-1], "close": 3748.34}])
+        upsert(s, IndexBar, [{"code": "6000", "date": DAYS[-3], "close": 7060.004}, {"code": "6000", "date": DAYS[-2], "close": 7024.224},
+                             {"code": "6095", "date": DAYS[-1], "close": 6500.0}])
     finally:
         s.close()
     return TestClient(app).get("/api/market/breadth").json()
@@ -75,3 +77,22 @@ def test_row_carries_topix_change_and_display_units(body) -> None:
     assert (latest["volume"], latest["turnover"]) == (2346, 45679)
     assert (latest["new_high"], latest["new_low"]) == (69, 1)
     assert (old["new_high"], old["new_low"], old["topix"]) == (None, None, None)
+
+
+def test_row_carries_the_total_return_topix_and_the_latest_day_can_lack_it(body) -> None:
+    latest, prev, first, old = (body["markets"]["プライム"][i] for i in (0, 1, 2, -1))
+    assert (latest["topix"], latest["topix_tr"], latest["topix_tr_chg"]) == (3748.34, None, None)
+    assert (prev["topix_tr"], prev["topix_tr_chg"]) == (7024.22, -35.78)
+    assert (first["topix"], first["topix_tr"], first["topix_tr_chg"]) == (None, 7060.0, None)
+    assert (old["topix_tr"], old["topix_tr_chg"]) == (None, None)
+
+
+def test_total_return_topix_of_the_latest_day_appears_once_it_arrives(body) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with SessionLocal() as s:
+        upsert(s, IndexBar, [{"code": "6000", "date": DAYS[-1], "close": 7100.0}])
+    latest = TestClient(app).get("/api/market/breadth").json()["markets"]["プライム"][0]
+    assert (latest["topix_tr"], latest["topix_tr_chg"]) == (7100.0, 75.78)

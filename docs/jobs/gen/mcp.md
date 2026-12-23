@@ -433,7 +433,7 @@ shortable: true で足す「逆日歩/日」は、直近の申込日の 1 株 1 
 
 `mcp/log_mcp.py` `tool_market_context`
 
-date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5（空売り比率つき）。days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、stop_high / stop_low はストップ高・ストップ安（保存済みの AI 調査の理由と出典つき）、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。
+date 時点の TOPIX（配当なし）の騰落と 52 週高値からの距離、配当込みTOPIX の騰落（値の日付つき。当日分は TOPIX より遅れて入る）、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5（空売り比率つき）。days で TOPIX の日足（配当込みの終値つき。まだ無い日は空欄）。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、stop_high / stop_low はストップ高・ストップ安（保存済みの AI 調査の理由と出典つき）、high_ と low_ は高値・安値の更新（52w=52 週、ytd=年初来）。sections・sector・ranking のどれかを渡すと業種の上位・下位 5 は省く。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -938,7 +938,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/paper_mcp.py` `tool_get_account_summary`
 
-口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。年率は開設から 1 年までは年率にせず期間の差をそのまま出す。
+口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。年率は開設から 1 年までは年率にせず期間の差をそのまま出す。名前に _tr の付く項目は配当込みTOPIX との比較で、NAV は受け取った配当を含むので対等な比較はこちら。配当込みの終値がまだ無い日は null。
 margin は信用の状態。margin_call は追証中か、maintenance_ratio は維持率（deposit ÷ contract_value。建玉が無ければ null）、deposit は受入保証金、substitute は代用の評価額（掛目を掛けたあと）、required_margin は建玉の必要保証金、reserved_margin は約定待ちの新規の拘束、margin_power は委託保証金余力、required_cash・reserved_margin_cash はそのうち現金の分、cash_power は現金の余力、opening_capacity は増担でない銘柄を新規に建てられる代金の目安（空売りと成行はストップ高で数える。追証中・受入保証金が 30 万円未満・現金の余力が負なら 0）。difference は建玉の評価損益、costs は経過した金利・貸株料・逆日歩、margin_pnl はその差引。long_value（現物＋買建）・short_value（空売り）・gross・net は時価の円、gross_ratio・net_ratio は NAV に対する比。追証は、約定待ちの注文を引かずに大引けで数えた維持率（last_settled の maintenance_ratio）で決まる。
 
 引数: なし
@@ -1008,7 +1008,7 @@ reason に売買の根拠を書く。返す session_date が対象営業日、st
 
 `mcp/paper_mcp.py` `tool_get_nav_history`
 
-精算した営業日ごとの総資産（NAV）・現金・時価・TOPIX 終値・開設来リターン・TOPIX のリターン・年率の超過リターン・最大ドローダウン（古い順）。nav は cash + market_value（現物）+ margin_pnl（建玉の評価損益。費用を引いたあと）。margin_long_value・margin_short_value は建玉の時価、maintenance_ratio は大引けの維持率、margin_call は追証。
+精算した営業日ごとの総資産（NAV）・現金・時価・TOPIX 終値・開設来リターン・TOPIX のリターン・年率の超過リターン・最大ドローダウン（古い順）。nav は cash + market_value（現物）+ margin_pnl（建玉の評価損益。費用を引いたあと）。margin_long_value・margin_short_value は建玉の時価、maintenance_ratio は大引けの維持率、margin_call は追証。名前に _tr の付く項目は配当込みTOPIX、付かない項目は配当なしの TOPIX との比較。NAV は受け取った配当を含むので、対等な比較は _tr のほう。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import create_engine, event, insert
 
 from app.market.intraday import COLUMNS, write_day
-from app.models import DailyPrice, LendingFee, MarginAlert, Statement, Stock, StockClassInterval, Topix
+from app.models import DailyPrice, IndexBar, LendingFee, MarginAlert, Statement, Stock, StockClassInterval, Topix
 from app.paper_trade import accounts, margin
 from app.paper_trade.calendar import previous_session
 from app.paper_trade import db as pt_db
@@ -36,7 +36,7 @@ def _fast(dbapi_connection, _record=None) -> None:
 def _template(root: Path) -> Path:
     root.mkdir(parents=True)
     stock = create_engine(f"sqlite:///{root / 'stock.db'}", future=True)
-    for model in (Stock, DailyPrice, Topix, Statement, StockClassInterval, MarginAlert, LendingFee):
+    for model in (Stock, DailyPrice, Topix, IndexBar, Statement, StockClassInterval, MarginAlert, LendingFee):
         model.__table__.create(stock)
     with stock.begin() as conn:
         conn.execute(insert(Topix), [{"date": d, "close": BENCHMARK + i} for i, d in enumerate(SESSIONS)])
@@ -96,6 +96,10 @@ class World:
                  "fee": fee, "days": None if fee is None else days} for code, fee in {"99990": 0.0, **(fees or {})}.items()]
         with self.stock.begin() as conn:
             conn.execute(insert(LendingFee), rows)
+
+    def topix_tr(self, closes: dict[date, float | None]) -> None:
+        with self.stock.begin() as conn:
+            conn.execute(insert(IndexBar), [{"code": "6000", "date": d, "close": close} for d, close in closes.items()])
 
     def hold(self, account_id: str, code: str, qty: int, avg_cost: int = 400, opened: date = OPENED) -> None:
         with self.paper.begin() as conn:

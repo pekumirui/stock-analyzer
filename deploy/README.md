@@ -211,7 +211,7 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 - `lending_fee`: 品貸料の表（`lending_fees`）が無い申込日がある。「次の精算で表があれば積む」の間に取り直せば間に合う（[株価](../docs/jobs/market.md)「品貸料（逆日歩）」）
 
 ```bash
-.venv/bin/python tools/paper_trade/admin.py report               # 口座ごとの現金・拘束・時価・NAV・対 TOPIX・グロスとネット（対 NAV）・維持率・追証
+.venv/bin/python tools/paper_trade/admin.py report               # 口座ごとの現金・拘束・時価・NAV・対 TOPIX（_tr は配当込み）・グロスとネット（対 NAV）・維持率・追証
 .venv/bin/python tools/paper_trade/admin.py report --id claude-1 # その口座の保有と建玉も
 .venv/bin/python tools/paper_trade/admin.py settle --date 2026-12-16   # その日まで、まだ精算していない日を精算する
 .venv/bin/python tools/paper_trade/admin.py force-liquidate --id claude-1 --code 7203 --price 2500 --note "TOB 価格"

@@ -871,6 +871,8 @@
 | `new_low` | integer | ○ |  |
 | `topix` | number | ○ |  |
 | `topix_chg` | number | ○ |  |
+| `topix_tr` | number | ○ |  |
+| `topix_tr_chg` | number | ○ |  |
 | `volume` | integer |  |  |
 | `turnover` | integer |  |  |
 

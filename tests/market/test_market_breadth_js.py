@@ -25,7 +25,10 @@ console.log(JSON.stringify({
   shut: k.mkbRows(d, "プライム", false).map(r => r.up),
   open: k.mkbRows(d, "プライム", true).length,
   growth: k.mkbRows(d, "グロース", false).map(r => r.up),
-  top: [k.mkbTop({date: "2026-12-16", topix: 3748.34, topix_chg: -37.5}), k.mkbTop({date: "2026-12-16", topix: null})],
+  top: [k.mkbTop({date: "2026-12-16", topix: 3748.34, topix_chg: -37.5, topix_tr: null, topix_tr_chg: null}),
+        k.mkbTop({date: "2026-12-16", topix: null}),
+        k.mkbTop({date: "2026-12-16", topix: 3748.34, topix_chg: -37.5, topix_tr: 7024.22, topix_tr_chg: 24.22}),
+        k.mkbTop({date: "2026-12-16", topix: 3748.34, topix_chg: -37.5, topix_tr: 7024.2, topix_tr_chg: null})],
 }));
 """
 
@@ -59,6 +62,8 @@ def test_ten_rows_until_opened_and_each_market_shows_its_own_rows() -> None:
 
 
 def test_top_line_shows_close_and_percent_change() -> None:
-    top, missing = _run()["top"]
+    top, missing, both, first_day = _run()["top"]
     assert top == ('<span>12/16（水）終値</span><span>TOPIX <b>3748.34</b> <span class="neg">-0.99%</span></span>')
     assert missing == ""
+    assert both == top + '<span>配当込 <b>7024.22</b> <span class="pos">+0.35%</span></span>'
+    assert first_day == top + '<span>配当込 <b>7024.20</b> <span class="">–</span></span>'

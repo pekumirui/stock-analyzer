@@ -5,13 +5,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from ..db import get_session
+from ..market.jquants_names import TOPIX_TR_CODE
 from ..models import MARKET_INDEX_KINDS
 from ..response_cache import ResponseCache
 from .shape import Shape
 
 router = APIRouter()
 RET_SCALE = 1_000_000
-TOPIX_TR_CODE = "6000"
 
 _SERIES = f"""
 SELECT kind, key, json_group_array(date ORDER BY date),

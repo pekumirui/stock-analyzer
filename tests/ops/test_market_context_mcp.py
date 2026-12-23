@@ -34,11 +34,13 @@ def db(tmp_path, monkeypatch):
     path = tmp_path / "stock.db"
     engine = create_engine(f"sqlite:///{path}")
     Base.metadata.create_all(engine, tables=[Base.metadata.tables[t] for t in (
-        "topix", "stocks", "daily_prices", "market_index_daily", "market_breadth_daily", "sector_short_selling")])
+        "topix", "index_bars", "stocks", "daily_prices", "market_index_daily", "market_breadth_daily", "sector_short_selling")])
     engine.dispose()
     conn = sqlite3.connect(path)
     conn.executemany("INSERT INTO topix (date, close, high) VALUES (?, ?, ?)",
                      [(d, 100.0 + i, 101.0 + i) for i, d in enumerate(D[:29])] + [(FUTURE, 9999.0, 9999.0)])
+    conn.executemany("INSERT INTO index_bars (code, date, close) VALUES (?, ?, ?)",
+                     [("6000", d, 200.0 + 3 * i) for i, d in enumerate(D[:29])] + [("6000", FUTURE, 9999.0), ("0000", ASK, 1.0)])
     breadth = []
     for i, d in enumerate(D[:29]):
         breadth += [(d, "プライム", 2, _prime_down(i), 0, 5, 1), (d, "スタンダード", 1, 1, 0, 0, 0), (d, "グロース", 1, 2, 0, 0, 0)]
@@ -86,10 +88,11 @@ def _pct(daily: float, span: int) -> str:
 def test_default_is_a_short_summary(db):
     text = _call({"date": ASK})
     lines = text.splitlines()
-    assert len(lines) == 15
+    assert len(lines) == 16
     assert lines[0].startswith(f"TOPIX {ASK} 終値 128.0 騰落% 1日 {(128 / 127 - 1) * 100:+.1f} / 5日 ")
     assert lines[0].endswith(f" 52週高値 129.0（{(128 / 129 - 1) * 100:+.1f}%）")
-    assert lines[1] == (f"プライム {ASK} 値上がり 2 / 値下がり 2 / 変わらず 0 "
+    assert lines[1] == f"TOPIX配当込 {ASK} 終値 284.0 騰落% 1日 +1.1 / 5日 +5.6 / 20日 +26.8 / 60日  / 240日 "
+    assert lines[2] == (f"プライム {ASK} 値上がり 2 / 値下がり 2 / 変わらず 0 "
                         f"騰落レシオ 25日 {50 / 31 * 100:.1f} / 6日 100.0 新高値 5 / 新安値 1")
     rows = _table(text, "業種 上位5・下位5")
     assert [r["業種"] for r in rows] == SECTORS[:6:-1] + SECTORS[4::-1]
@@ -103,6 +106,25 @@ def test_days_adds_topix_daily_rows(db):
     rows = _table(_call({"date": ASK, "days": 3}), "TOPIX 日足")
     assert [r["日付"] for r in rows] == D[26:29]
     assert rows[-1]["終値"] == "128.0"
+    assert [r["配当込終値"] for r in rows] == ["278.0", "281.0", "284.0"]
+
+
+def test_total_return_topix_that_lags_a_day_keeps_its_own_date(db, tmp_path):
+    with sqlite3.connect(tmp_path / "stock.db") as conn:
+        conn.execute("DELETE FROM index_bars WHERE date = ?", (ASK,))
+    text = _call({"date": ASK, "days": 2})
+    lines = text.splitlines()
+    assert lines[0].startswith(f"TOPIX {ASK} 終値 128.0 ")
+    assert lines[1].startswith(f"TOPIX配当込 {D[27]} 終値 281.0 騰落% 1日 +1.1 / ")
+    assert [(r["日付"], r["配当込終値"]) for r in _table(text, "TOPIX 日足")] == [(D[27], "281.0"), (ASK, "")]
+
+
+def test_without_total_return_topix_only_its_line_is_missing(db, tmp_path):
+    with sqlite3.connect(tmp_path / "stock.db") as conn:
+        conn.execute("DELETE FROM index_bars")
+    lines = _call({"date": ASK}).splitlines()
+    assert len(lines) == 15
+    assert lines[0].startswith("TOPIX ") and lines[1].startswith("プライム ")
 
 
 def test_sectors_section_lists_every_sector_and_replaces_the_summary(db):
