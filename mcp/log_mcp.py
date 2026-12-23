@@ -2645,8 +2645,16 @@ def tool_stock_holders(args: dict[str, Any]) -> str:
     return holder_tools.tool_stock_holders(_earnings_get(), parse_code(args.get("code")))
 
 
+def _stock_session():
+    from sqlalchemy.orm import Session
+
+    from app.db import sqlite_readonly_engine
+
+    return Session(sqlite_readonly_engine(db_file()))
+
+
 def tool_market_context(args: dict[str, Any]) -> str:
-    return market_tools.tool_market_context(args, open_db, _earnings_get())
+    return market_tools.tool_market_context(args, open_db, _earnings_get(), _stock_session)
 
 
 def tool_stock_find(args: dict[str, Any]) -> str:
@@ -3494,7 +3502,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "market_context": (
         (
-            "date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5。"
+            "date 時点の TOPIX の騰落と 52 週高値からの距離、プライムの騰落数・騰落レシオ・新高値/新安値、業種の 5 日騰落の上位・下位 5（空売り比率つき）。"
             "days で TOPIX の日足。sections で表を足す（sectors=33 業種、breadth=騰落レシオの推移、scale=規模・市場区分）。"
             "sector（例 電気機器）でその業種の 1 日騰落の上位・下位 10 社。"
             "ranking で普通株の株価ランキング: up_ と down_ は騰落率（1d=前日比、wtd=今週、1w=1 週間、mtd=今月、1m=1 か月、ytd=今年、1y=1 年）、"
