@@ -4,8 +4,10 @@ import multiprocessing
 import re
 import shutil
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 from sqlalchemy import event, insert
@@ -245,3 +247,17 @@ def test_processes_opening_together_upgrade_once(v0, tmp_path, fresh) -> None:
     assert got == [[(a.account_id, a.cash) for a in accounts.summaries(pt.open_engine(alone))]] * 4
     assert _everything(shared) == _everything(alone)
     assert _query(shared, "PRAGMA schema_version") == _query(alone, "PRAGMA schema_version")
+
+
+def test_connections_racing_to_create_the_db_all_succeed(tmp_path) -> None:
+    together = Barrier(4)
+
+    def opened(path: Path) -> str:
+        together.wait()
+        with pt.open_engine.__wrapped__(path).connect() as conn:
+            return conn.exec_driver_sql("PRAGMA journal_mode").scalar_one()
+
+    with ThreadPoolExecutor(4) as pool:
+        for n in range(20):
+            assert list(pool.map(opened, [tmp_path / f"{n}.db"] * 4)) == ["wal"] * 4
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(f"{n}.db" for n in range(20))

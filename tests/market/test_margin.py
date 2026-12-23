@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal
 from app.market import feeds
-from app.market.margin import (alerts_on, balances_on, margin_types_on, newest_balance, sector_short_ratios_on,
-                               short_reports_on)
+from app.market.margin import (alerts_on, balances_on, has_alerts_published_on, margin_types_on, newest_balance,
+                               sector_short_ratios_on, short_reports_on)
 from app.models import MarginAlert, MarginBalance, SectorShortSelling, ShortPosition, StockClassInterval, Topix
 from jobs.market import run_batch
 from tests.market.no_feeds import NoFeeds
@@ -71,6 +71,15 @@ def db():
 
 def _on(db, day: str) -> dict[str, float]:
     return {code: r.short_out for code, r in alerts_on(db, date.fromisoformat(day)).items()}
+
+
+def test_a_day_has_its_alerts_once_the_rows_published_that_day_are_saved(db) -> None:
+    jq = JQ([_alert("13570", D18, D21), _alert("13570", D21, D22)])
+    seen = []
+    for day in (D21, D22):
+        feeds.ingest_day(db, jq, day)
+        seen.append([has_alerts_published_on(db, date.fromisoformat(d)) for d in (D18, D21, D22)])
+    assert seen == [[False, True, False], [False, True, True]]
 
 
 def test_published_day_is_saved_with_marks_as_null(db) -> None:

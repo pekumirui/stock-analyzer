@@ -48,6 +48,7 @@ class Run:
                 if not quiet and rng.random() < 0.25:
                     self.published[d].append((code, *rng.choice((("001", 0, 1), ("003", 1, 0), ("004", 1, 1), ("005", 1, 0), ("006", 1, 0)))))
         for d in SESSIONS:
+            self.published[d].append(("99990", "002"))
             if rng.random() < 0.85:
                 world.fees(d, {code: rng.choice((None, 0.0, 0.05, 1.35)) for code in CODES}, rng.choice((1, 3)))
         for code in CODES:
@@ -82,10 +83,13 @@ class Run:
             assert now.cash_power >= 0 or side == "sell"
         return True
 
+    def publish(self, day: date) -> None:
+        for code, *regulation in self.published.pop(day, ()):
+            self.w.alert(code, day, *regulation)
+
     def settle(self, day: date) -> None:
         w = self.w
-        for code, *regulation in self.published[day]:
-            w.alert(code, day, *regulation)
+        self.publish(day)
         before = dict(w.query("SELECT order_id, reserved_margin FROM pt_orders WHERE status IN ('open', 'pending_data')"))
         assert settlement.settle_day(w.paper, w.market, "a1", day, w.days(), w.log).complete
         once = w.dump()

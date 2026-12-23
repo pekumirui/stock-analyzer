@@ -3,13 +3,13 @@ from __future__ import annotations
 import math
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from fractions import Fraction
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import ColumnElement, and_, case, delete, func, insert, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection, Engine
 
@@ -17,7 +17,7 @@ from app.paper_trade import book, corporate, fill, margin, margin_settlement, ta
 from app.paper_trade.book import CLOSE_AT, OPEN_AT
 from app.paper_trade.db import OPEN_ORDER_STATES, Account, CorporateAction, DailyNav, DividendRight, Order, Position
 from app.paper_trade.margin_settlement import ALERT
-from app.paper_trade.market import SPLIT_KINDS, DayPrice, Market
+from app.paper_trade.market import DayPrice, Market
 from app.paper_trade.orders import Rejected, aware, lock, naive
 
 CALENDAR_AHEAD = timedelta(days=45)
@@ -36,6 +36,14 @@ class Outcome:
     @property
     def complete(self) -> bool:
         return not self.pending
+
+
+def _waiting(account_id: str, day: date) -> ColumnElement[bool]:
+    return and_(Order.account_id == account_id, Order.session_date == day, Order.status.in_(OPEN_ORDER_STATES))
+
+
+def _orders(conn: Connection, account_id: str, day: date) -> Sequence:
+    return conn.execute(select(Order).where(_waiting(account_id, day)).order_by(Order.received_at, Order.order_id)).all()
 
 
 def _at(day: date, clock: time) -> datetime:
@@ -59,13 +67,13 @@ def _store(conn: Connection, account_id: str, code: str, lot: tax.Lot, opened: d
                                              opened_date=opened))
 
 
-def _split_position(conn: Connection, market: Market, account_id: str, code: str, day: date, price: DayPrice, kind: str) -> None:
+def _split_position(conn: Connection, market: Market, account_id: str, code: str, day: date, price: DayPrice, kind: str) -> bool:
     done = conn.execute(select(CorporateAction.action_id).where(
         CorporateAction.account_id == account_id, CorporateAction.code == code, CorporateAction.trade_type == "cash",
         CorporateAction.effective_date == day, CorporateAction.kind == kind)).first()
     lot, opened = _lot(conn, account_id, code)
     if done is not None or not lot.qty or opened == day:
-        return
+        return False
     after, fraction = corporate.apply_split(lot, price.adj_factor)
     _store(conn, account_id, code, after, opened or day)
     conn.execute(insert(CorporateAction).values(
@@ -80,27 +88,53 @@ def _split_position(conn: Connection, market: Market, account_id: str, code: str
         booked = _at(day, CLOSE_AT)
         book.post(conn, account_id, booked, "cash_in_lieu", proceeds, code, note=f"端数 {fraction} 株 × {close}")
         book.settle_tax(conn, account_id, booked, realized=proceeds - basis, code=code)
+    return True
+
+
+def _expire_before_ex_date(conn: Connection, market: Market, account_id: str, day: date) -> None:
+    for code in {order.code for order in _orders(conn, account_id, day)}:
+        price = market.day(code, day)
+        if price is not None and price.split_kind is not None:
+            conn.execute(update(Order).where(
+                _waiting(account_id, day), Order.code == code, Order.origin == "agent", Order.received_at < _at(day, time(0)),
+            ).values(status="expired", closed_at=_at(day, OPEN_AT)))
+
+
+def _missing(market: Market, account_id: str, day: date, orders: Sequence, bars: Mapping[str, Sequence[fill.Bar]], log: Log) -> set[int]:
+    missing: set[int] = set()
+    for code in sorted(code for code, found in bars.items() if not found):
+        price = market.day(code, day)
+        if price is not None and (price.volume or 0) > 0:
+            ids = [order.order_id for order in orders if order.code == code]
+            missing.update(ids)
+            log(f"{ALERT} pending_data account={account_id} code={code} day={day} orders={','.join(map(str, ids))} "
+                f"日足に出来高があるのに 1 分足が無い")
+    openings = [order.order_id for order in orders if margin_settlement.opens_lot(order)]
+    if openings and not market.has_alerts(day):
+        missing.update(openings)
+        log(f"{ALERT} pending_data account={account_id} day={day} orders={','.join(map(str, openings))} "
+            f"信用の新規があるのに、この日に公表された規制の一覧（margin_alerts）が無い")
+    return missing
 
 
 def _corporate_actions(conn: Connection, market: Market, account_id: str, day: date, log: Log) -> None:
-    ordered = conn.execute(select(Order.code).where(Order.account_id == account_id, Order.session_date == day,
-                                                    Order.status.in_(OPEN_ORDER_STATES))).scalars()
+    ordered = {order.code for order in _orders(conn, account_id, day)}
     held = set(book.positions(conn, account_id)) | {lot.code for lot in book.lots(conn, account_id)}
-    for code in sorted(held | set(ordered)):
+    for code in sorted(held | ordered):
         price = market.day(code, day)
         if price is None or price.adj_factor == 1.0:
             continue
-        kind = SPLIT_KINDS.get(price.ex_rt or "")
+        kind = price.split_kind
         if kind is None:
             log(f"{ALERT} adj_factor account={account_id} code={code} day={day} adj_factor={price.adj_factor} "
                 f"ex_rt={price.ex_rt} 分割・併合ではないので保有は直さない")
             continue
-        conn.execute(update(Order).where(
-            Order.account_id == account_id, Order.code == code, Order.session_date == day, Order.origin == "agent",
-            Order.status.in_(OPEN_ORDER_STATES), Order.received_at < _at(day, time(0)),
-        ).values(status="expired", closed_at=_at(day, OPEN_AT)))
-        _split_position(conn, market, account_id, code, day, price, kind)
-        margin_settlement.split_lots(conn, market, account_id, code, day, price, kind)
+        position = _split_position(conn, market, account_id, code, day, price, kind)
+        lots = margin_settlement.split_lots(conn, market, account_id, code, day, price, kind)
+        if position or lots:
+            ahead = and_(Order.account_id == account_id, Order.code == code, Order.session_date > day, Order.origin == "agent")
+            book.end_orders(conn, ahead, "expired", _at(day, CLOSE_AT),
+                            f"{day} の{'分割' if kind == 'split' else '併合'}で保有か建玉を直す前に受けた注文なので失効させた。直した後の株数と値段で出し直す")
 
 
 def _apply(conn: Connection, account_id: str, order, fills: Sequence[fill.Fill], day: date) -> int:
@@ -133,10 +167,9 @@ def _apply(conn: Connection, account_id: str, order, fills: Sequence[fill.Fill],
     return len(kept)
 
 
-def _fills(conn: Connection, market: Market, account, day: date, days: Sequence[date], log: Log) -> int:
-    orders = conn.execute(select(Order).where(Order.account_id == account.account_id, Order.session_date == day,
-                                              Order.status.in_(OPEN_ORDER_STATES))
-                          .order_by(Order.received_at, Order.order_id)).all()
+def _fills(conn: Connection, market: Market, account, day: date, days: Sequence[date], bars: Mapping[str, Sequence[fill.Bar]],
+           log: Log) -> int:
+    orders = _orders(conn, account.account_id, day)
     groups: dict[tuple[str, str], list] = defaultdict(list)
     for order in orders:
         groups[(order.code, order.side)].append(order)
@@ -144,23 +177,14 @@ def _fills(conn: Connection, market: Market, account, day: date, days: Sequence[
     before = days[:bisect_left(days, day)]
     count = 0
     for (code, side), group in sorted(groups.items()):
-        bars = market.bars(code, day)
-        if not bars:
-            price = market.day(code, day)
-            if price is not None and (price.volume or 0) > 0:
-                ids = [o.order_id for o in group]
-                conn.execute(update(Order).where(Order.order_id.in_(ids)).values(status="pending_data"))
-                log(f"{ALERT} pending_data account={account.account_id} code={code} day={day} "
-                    f"orders={','.join(map(str, ids))} 日足に出来高があるのに 1 分足が無い")
+        if not bars[code]:
             continue
-        conn.execute(update(Order).where(Order.order_id.in_([o.order_id for o in group]), Order.status == "pending_data")
-                     .values(status="open"))
         screened = margin_settlement.screen(conn, market, group, day)
         group = screened.orders
         made = fill.fill(
             [fill.Order(o.order_id, side, o.qty, o.order_type, o.limit_price, aware(o.start_at),
                         short_rule=screened.short_rule and o.order_id in screened.terms) for o in group],
-            bars, market.prev_close(code, day), account.participation_rate, account.slippage_bps,
+            bars[code], market.prev_close(code, day), account.participation_rate, account.slippage_bps,
             triggered=screened.short_rule and bool(before) and market.fell_to_trigger(code, before[-1]),
         )
         by_order: dict[int, list[fill.Fill]] = defaultdict(list)
@@ -173,7 +197,7 @@ def _fills(conn: Connection, market: Market, account, day: date, days: Sequence[
             if order.trade_type == "cash":
                 count += _apply(conn, account.account_id, order, fills, day)
             elif order.order_id in screened.terms:
-                n, used = margin_settlement.open_lot(conn, account, order, fills, screened.terms[order.order_id], day, spare_cash)
+                n, used = margin_settlement.open_lot(conn, market, account, order, fills, screened.terms[order.order_id], day, spare_cash)
                 count, spare_cash = count + n, spare_cash - used
             else:
                 count += margin_settlement.close_lots(conn, account, order, fills, day, before[-1] if before else date.min, log)
@@ -216,7 +240,8 @@ def _dividends(conn: Connection, market: Market, account_id: str, day: date, day
 
 
 def _expire(conn: Connection, account_id: str, day: date) -> None:
-    conn.execute(update(Order).where(Order.account_id == account_id, Order.session_date <= day, Order.status == "open")
+    conn.execute(update(Order).where(Order.account_id == account_id, Order.session_date <= day,
+                                     Order.status.in_(OPEN_ORDER_STATES))
                  .values(status="expired", closed_at=_at(day, CLOSE_AT)))
 
 
@@ -271,29 +296,33 @@ def _nav(conn: Connection, market: Market, account, day: date, log: Log) -> tupl
 
 
 def settle_day(paper: Engine, market: Market, account_id: str, day: date, days: Sequence[date],
-               log: Log = print) -> Outcome:
+               log: Log = print) -> Outcome | None:
     with paper.begin() as conn:
         account = lock(conn, account_id)
+        last = book.last_settled(conn, account_id)
+        if last is not None and day < last:
+            return None
+        _expire_before_ex_date(conn, market, account_id, day)
+        orders = _orders(conn, account_id, day)
+        bars = {code: market.bars(code, day) for code in {order.code for order in orders}}
+        if missing := _missing(market, account_id, day, orders, bars, log):
+            conn.execute(update(Order).where(_waiting(account_id, day)).values(
+                status=case((Order.order_id.in_(missing), "pending_data"), else_="open")))
+            return Outcome(account_id, day, pending=sorted(missing))
         margin_settlement.accrue_premiums(conn, market, account_id, day, days, log)
         _corporate_actions(conn, market, account_id, day, log)
-        count = _fills(conn, market, account, day, days, log)
-        pending = list(conn.execute(select(Order.order_id).where(
-            Order.account_id == account_id, Order.session_date <= day, Order.status == "pending_data")).scalars())
-        if not pending:
-            _dividends(conn, market, account_id, day, days)
+        count = _fills(conn, market, account, day, days, bars, log)
+        _dividends(conn, market, account_id, day, days)
         _expire(conn, account_id, day)
-        nav = None
-        if not pending:
-            nav, at_close, called = _nav(conn, market, account, day, log)
-            if at_close.lots:
-                following = days[bisect_right(days, day)]
-                margin_settlement.force_closes(conn, account_id, day, following, called, at_close.ratio, log)
-    return Outcome(account_id, day, count, pending, nav)
+        nav, at_close, called = _nav(conn, market, account, day, log)
+        if at_close.lots:
+            margin_settlement.force_closes(conn, account_id, day, days[bisect_right(days, day)], called, at_close.ratio, log)
+    return Outcome(account_id, day, count, nav=nav)
 
 
 def next_day(paper: Engine, account) -> date:
     with paper.connect() as conn:
-        last = conn.execute(select(func.max(DailyNav.date)).where(DailyNav.account_id == account.account_id)).scalar()
+        last = book.last_settled(conn, account.account_id)
     return account.opened_date if last is None else last + timedelta(days=1)
 
 
@@ -310,6 +339,9 @@ def settle_through(paper: Engine, market: Market, until: date, log: Log = print)
                 log(f"{ALERT} no_prices day={day} 日足がまだ無いので {account.account_id} は {day} から先を精算しない")
                 break
             outcome = settle_day(paper, market, account.account_id, day, days, log)
+            if outcome is None:
+                log(f"paper_trade skipped account={account.account_id} day={day} 重なった別の精算が、もうこの日より先へ進んでいる")
+                continue
             outcomes.append(outcome)
             log(f"paper_trade settled account={outcome.account_id} day={day} fills={outcome.fills} "
                 f"pending={len(outcome.pending)} nav={outcome.nav}")

@@ -35,6 +35,10 @@ class DayPrice:
     adj_factor: float
     ex_rt: str | None
 
+    @property
+    def split_kind(self) -> str | None:
+        return None if self.adj_factor == 1.0 else SPLIT_KINDS.get(self.ex_rt or "")
+
 
 @dataclass(frozen=True)
 class Listing:
@@ -112,6 +116,10 @@ class Market:
     def alert(self, code: str, day: date) -> MarginAlert | None:
         with Session(self.engine) as db:
             return margin.alerts_on(db, day).get(code)
+
+    def has_alerts(self, day: date) -> bool:
+        with Session(self.engine) as db:
+            return margin.has_alerts_published_on(db, day)
 
     def lending_fees(self, app_date: date) -> dict[str, float] | None:
         with Session(self.engine) as db:

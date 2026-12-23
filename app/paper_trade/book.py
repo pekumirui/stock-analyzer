@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, fields
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import ColumnElement, delete, func, insert, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection
 
@@ -15,7 +15,6 @@ from app.paper_trade.db import (
     OPEN_ORDER_STATES,
     Account,
     CashEntry,
-    CorporateAction,
     DailyNav,
     Fill,
     MarginLot,
@@ -89,6 +88,14 @@ def record_fills(conn: Connection, order, fills: Sequence[fill.Fill], booked: da
     ))
 
 
+def end_orders(conn: Connection, orders: ColumnElement[bool], status: str, closed_at: datetime, reason: str) -> int:
+    ended = conn.execute(select(Order.order_id, Order.received_at).where(orders, Order.status.in_(OPEN_ORDER_STATES))).all()
+    for order_id, received_at in ended:
+        conn.execute(update(Order).where(Order.order_id == order_id).values(
+            status=status, closed_at=max(closed_at, received_at), closed_reason=reason))
+    return len(ended)
+
+
 def save_lot(conn: Connection, lot: margin.Lot) -> None:
     conn.execute(update(MarginLot).where(MarginLot.lot_id == lot.lot_id).values(**asdict(lot)))
 
@@ -108,19 +115,15 @@ def margin_called(conn: Connection, account_id: str, before: date = date.max) ->
                              .order_by(DailyNav.date.desc()).limit(1)).scalar_one_or_none())
 
 
-def _settled_through(conn: Connection, account_id: str) -> date:
-    last = conn.execute(select(func.max(DailyNav.date)).where(DailyNav.account_id == account_id)).scalar()
-    if last is not None:
-        return last
-    return conn.execute(select(Account.opened_date).where(Account.account_id == account_id)).scalar_one() - timedelta(days=1)
+def last_settled(conn: Connection, account_id: str) -> date | None:
+    return conn.execute(select(func.max(DailyNav.date)).where(DailyNav.account_id == account_id)).scalar()
 
 
 def marks(conn: Connection, market: Market, account_id: str, codes: Iterable[str], session: date) -> dict[str, float]:
-    settled = _settled_through(conn, account_id)
-    adjusted = dict(conn.execute(select(CorporateAction.code, func.max(CorporateAction.effective_date))
-                                 .where(CorporateAction.account_id == account_id, CorporateAction.adj_factor.is_not(None))
-                                 .group_by(CorporateAction.code)).all())
-    return {code: market.mark(code, session, max(settled, adjusted.get(code, settled))) for code in sorted(codes)}
+    settled = last_settled(conn, account_id)
+    if settled is None:
+        settled = conn.execute(select(Account.opened_date).where(Account.account_id == account_id)).scalar_one() - timedelta(days=1)
+    return {code: market.mark(code, session, settled) for code in sorted(codes)}
 
 
 def collateral_at_close(conn: Connection, market: Market, account_id: str, day: date) -> margin.Collateral:

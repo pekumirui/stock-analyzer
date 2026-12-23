@@ -177,6 +177,7 @@ def test_short_sale_from_order_to_ledger(client, world, tokens, clock) -> None:
     world.margin_type(CODE, "貸借")
     for day in SESSIONS:
         world.fees(day, {CODE: 0.5})
+        world.alert("99990", day, "002")
     world.bars(CODE, SESSIONS[2], [("09:00", 1000.0, 100_000)])
     world.bars(CODE, SESSIONS[3], [("09:00", 900.0, 100_000)])
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from contextlib import suppress
 from functools import cache
 from pathlib import Path
 
@@ -140,7 +142,7 @@ class Order(Base):
     cancel_until = Column(JstDateTime, comment="取消できる最後の時刻（Window.cancel_until）。NULL は取消できない")
     reserved_cash = Column(Integer, nullable=False, default=0, comment="現物の買いで拘束した金額（円）。ほかは 0")
     status = Column(_choice(*ORDER_STATES), nullable=False, default="open",
-                    comment="open 受付済み、pending_data 1 分足が無く保留、filled 全量約定、expired 引けで失効（一部約定を含む）、cancelled 取消")
+                    comment="open 受付済み、pending_data 約定に要るデータ（1 分足か信用規制の一覧）が無く保留、filled 全量約定、expired 引けで失効（一部約定を含む）、cancelled 取消")
     filled_qty = Column(Integer, nullable=False, default=0)
     avg_fill_price = Column(Float, comment="約定の受渡単価の加重平均")
     closed_at = Column(JstDateTime, comment="filled・expired・cancelled になった時刻")
@@ -151,7 +153,7 @@ class Order(Base):
     margin_rate = Column(Float, comment="発注したときの委託保証金率。信用の新規だけ")
     origin = Column(_choice(*ORDER_ORIGINS), nullable=False, default="agent", server_default="agent",
                     comment="agent 口座の発注、margin_call 追証の強制決済、due 弁済期限の強制決済")
-    closed_reason = Column(Text, comment="規制や強制決済で、約定させない・減らす・取り消すとした理由")
+    closed_reason = Column(Text, comment="規制・強制決済・分割や併合で、約定させない・減らす・取り消すとした理由")
 
 
 class Fill(Base):
@@ -407,15 +409,32 @@ def _foreign_keys(dbapi_connection, connection_record=None) -> None:
         cursor.close()
 
 
-@cache
-def open_engine(path: Path) -> Engine:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch(mode=0o600)
-    path.chmod(0o600)
+def _engine(path: Path) -> Engine:
     url = f"sqlite:///{path}"
     engine = create_engine(url, future=True, **sqlite_engine_kwargs(url))
     event.listen(engine, "connect", apply_sqlite_pragmas)
     event.listen(engine, "connect", _foreign_keys)
+    return engine
+
+
+def _create_in_wal(path: Path) -> None:
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    os.close(fd)
+    try:
+        _engine(Path(name)).connect().close()
+        with suppress(FileExistsError):
+            os.link(name, path)
+    finally:
+        os.unlink(name)
+
+
+@cache
+def open_engine(path: Path) -> Engine:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        _create_in_wal(path)
+    path.chmod(0o600)
+    engine = _engine(path)
     _upgrade(engine)
     return engine
 

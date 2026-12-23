@@ -45,6 +45,17 @@ def _template(root: Path) -> Path:
     return root
 
 
+def dump(path: Path) -> dict[str, list[tuple]]:
+    with sqlite3.connect(path) as conn:
+        names = [n for (n,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'pt_%' ORDER BY name")]
+        return {n: conn.execute(f"SELECT * FROM {n} ORDER BY rowid").fetchall() for n in names}
+
+
+def results(path: Path) -> dict[str, list[tuple]]:
+    rows = {name: rows for name, rows in dump(path).items() if name != "pt_accounts"}
+    return rows | {"pt_cash_ledger": [row for row in rows["pt_cash_ledger"] if row[3] != "deposit"]}
+
+
 class World:
     template: Path | None = None
 
@@ -85,6 +96,10 @@ class World:
                  "fee": fee, "days": None if fee is None else days} for code, fee in {"99990": 0.0, **(fees or {})}.items()]
         with self.stock.begin() as conn:
             conn.execute(insert(LendingFee), rows)
+
+    def hold(self, account_id: str, code: str, qty: int, avg_cost: int = 400, opened: date = OPENED) -> None:
+        with self.paper.begin() as conn:
+            conn.execute(insert(pt_db.Position).values(account_id=account_id, code=code, qty=qty, avg_cost=avg_cost, opened_date=opened))
 
     def lot(self, account_id: str, code: str, trade_type: str, qty: int, entry_value: int, opened: date = OPENED,
             required_margin: int | None = None, required_cash: int = 0) -> int:
@@ -138,9 +153,10 @@ class World:
         return self.market.trading_days(SESSIONS[-1] + timedelta(days=60))
 
     def dump(self) -> dict[str, list[tuple]]:
-        with sqlite3.connect(self.paper_path) as conn:
-            names = [n for (n,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'pt_%' ORDER BY name")]
-            return {n: conn.execute(f"SELECT * FROM {n} ORDER BY rowid").fetchall() for n in names}
+        return dump(self.paper_path)
+
+    def results(self) -> dict[str, list[tuple]]:
+        return results(self.paper_path)
 
     def query(self, sql: str, *params) -> list[tuple]:
         with sqlite3.connect(self.paper_path) as conn:
