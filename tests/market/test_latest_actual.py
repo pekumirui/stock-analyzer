@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 from types import SimpleNamespace
 
@@ -89,3 +90,30 @@ def test_detail_ignores_corrections_after_as_of(c) -> None:
     d = c.get("/api/earnings/detail/98830?as_of=2026-11-01").json()
     assert d["disclosure_no"] == "98830-2"
     assert [r["values"]["net_sales"] for r in d["cumulative"] if r["kind"] == "actual_fy_prev"] == [100e6]
+
+
+def _revised_after_the_third_quarter(code: str) -> list[Statement]:
+    last, this, end = date(2025, 1, 1), date(2026, 1, 1), date(2026, 12, 31)
+    annual = _row(code, f"{code}-1", "2026-02-13", "FY", last, date(2025, 12, 31), date(2025, 12, 31), 851e6)
+    annual.raw_json = json.dumps({"NxFSales": "1080000000", "NxFOP": "161000000"})
+    third = _row(code, f"{code}-2", "2026-11-12", "3Q", this, date(2026, 9, 30), end, 490e6)
+    third.fy_net_sales, third.fy_operating_profit = 1080e6, 161e6
+    third.raw_json = json.dumps({"FSales": "1080000000", "FOP": "161000000"})
+    revision = Statement(code=code, disclosure_no=f"{code}-3", disclosed_date=date(2026, 12, 23), disclosed_time="16:30:00",
+                         type_of_period="FY", type_of_document="EarnForecastRevision", fiscal_year_start=this,
+                         fiscal_year_end=end, period_end=end, fy_net_sales=852e6, fy_operating_profit=37e6,
+                         is_revision=True, raw_json=json.dumps({"FSales": "852000000", "FOP": "37000000"}))
+    return [annual, third, revision]
+
+
+@pytest.mark.parametrize("code,as_of,revised", [
+    ("98840", None, [161e6, 37e6]),
+    ("98850", "2026-12-23T16:29", [161e6]),
+    ("98860", "2026-12-23T16:30", [161e6, 37e6]),
+])
+def test_revision_after_the_last_report_is_in_the_history_but_not_in_the_report_rows(c, code, as_of, revised) -> None:
+    _seed(code, *_revised_after_the_third_quarter(code))
+    d = c.get(f"/api/earnings/detail/{code}", params={"as_of": as_of} if as_of else {}).json()
+    assert d["disclosure_no"] == f"{code}-2"
+    assert [r["values"]["operating_profit"] for r in d["revisions"] if r["kind"].startswith("forecast")] == revised
+    assert [r["values"]["operating_profit"] for r in d["cumulative"] if r["kind"] == "forecast_fy"] == [161e6]
