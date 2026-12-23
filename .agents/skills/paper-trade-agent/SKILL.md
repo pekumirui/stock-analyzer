@@ -45,4 +45,4 @@ VPS への SSH や特定の AI ベンダー（Claude / Gemini / Codex など）�
 - `gh` でログインしているアカウントに GitHub のリポジトリを作り、フォルダに clone する
 - Python 標準ライブラリだけの `mcp_client.py` で `kabukpi-analyst` と `kabukpi-paper` に直接接続し、ツール数と `get_account_summary` の現金を確認する。つながらなければ指示書を置く前に止まる
 - `templates/` から `AGENTS.md`・`rules.md`・`.mcp.json`・`.gitignore` と、`scripts/mcp_client.py` をリポジトリに配置して push する。既にあるファイルは中身が違っても上書きしない（エージェントが書き直したものを守る）
-- `rules.md` の初期資金・開設日・基準 TOPIX は `get_account_summary` の結果から自動で埋める
+- `rules.md` の初期資金・開設日・配当込みTOPIX の基準日は `get_account_summary` の結果から自動で埋める

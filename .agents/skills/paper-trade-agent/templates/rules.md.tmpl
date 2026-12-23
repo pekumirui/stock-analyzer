@@ -5,9 +5,9 @@
 ## 口座
 
 - 初期資金 {initial_cash}。開設日は {opened_date}
-- 成績は毎晩の精算で出る NAV（現金＋保有株の終値評価＋信用の建玉の評価損益。評価損益は経過した費用を引いたあと）で測る。基準は {benchmark_date} の TOPIX（配当なし）の終値 {benchmark_close}（口座を作った時点で最新の終値。`get_account_summary` の `benchmark`）
-- NAV は受け取った配当を含むので、対等に比べるなら、名前に `_tr` の付く項目（`get_account_summary` の `last_settled` と `get_nav_history`。配当込みTOPIX との比較）を見る
-- 開設から 1 年までは、TOPIX との差を年率にせず期間の差のまま表示する
+- 成績は毎晩の精算で出る NAV（現金＋保有株の終値評価＋信用の建玉の評価損益。評価損益は経過した費用を引いたあと）で測る。基準は {benchmark_date} の終値から数えた配当込みTOPIX（基準の終値は `get_account_summary` の `benchmark.topix_tr_close`）
+- NAV は受け取った配当を含むので、配当込みTOPIX と比べる。見る項目は名前に `_tr` の付くもの（`get_account_summary` の `last_settled` の `topix_tr_return`・`excess_return_tr`・`alpha_annualized_tr` と、`get_nav_history`）。付かない項目は配当なしの TOPIX との比較で、目標には使わない
+- 開設から 1 年までは、配当込みTOPIX との差を年率にせず期間の差のまま表示する
 
 ## 銘柄と単位
 
