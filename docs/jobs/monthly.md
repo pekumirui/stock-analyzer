@@ -110,7 +110,7 @@
 銘柄別のパーサは `jobs/monthly/html_issuers/`。
 
 - 再試行の上限は `http_get` より増やさない
-- `<!DOCTYPE html` か `<html` がある文書は、末尾が `</html>` で終わっていなければ途中切断とみなす。保存・`.ingest.json`・投入はせず、取得だけやり直す（KAB-889）。eir の断片 HTML は `<html` が無いのでこの判定の対象外
+- `<!DOCTYPE html` か `<html` がある文書は、末尾が `</html>` か `</body>` で終わっていなければ途中切断とみなす（7421 のページは `</html>` を出さない）。保存・`.ingest.json`・投入はせず、取得だけやり直す（KAB-889）。eir の断片 HTML は `<html` が無いのでこの判定の対象外
 - 「2026年度」「2026年」だけの見出しは、会社の決算月（`statements.fiscal_year_end`。投入のときと同じ `resolve_fy_end_month`）で年を決める。12 月決算は 2026 年 12 月まで、ほかは 2027 年の決算月まで。決算月が DB に無ければ推定せず、その銘柄は失敗にして前の `.ingest.json` を残す
 - ページに年度の見出しのある表があれば、年の書かれていない表（`8016` の下期）は最新の表に選ばない
 - 自動投入の `409` は、人が確かめてから `--force --only <code>` で入れる（`jobs/monthly/ir_monthly_html_ingest.py`）
