@@ -12,8 +12,8 @@ from jobs.monthly.html_monthly import (
     _is_count_header,
     _is_fiscal_seq,
     _parsed_score,
-    _section_pick_rank,
     _sticky_section_fy,
+    table_pick_ranks,
     as_of_from_table,
     drop_trailing_empty_months,
     normalize_month_order,
@@ -185,10 +185,13 @@ def _brand_rank(
     segment: str | None,
     prefixes: tuple[tuple[str, str], ...],
     reset_marks: tuple[str, ...],
+    table_rank: int,
 ) -> int:
+    if table_rank < 0:
+        return table_rank
     if segment or _section_segment(section_text, prefixes, reset_marks):
         return 0
-    return _section_pick_rank(section_text)
+    return table_rank
 
 
 def _prefer_branded(
@@ -197,14 +200,18 @@ def _prefer_branded(
     sections: list[Section],
     prefixes: tuple[tuple[str, str], ...],
     reset_marks: tuple[str, ...],
+    html: str,
 ) -> list[Candidate]:
     if not candidates:
         return candidates
+    tables = parse_tables(html)
+    ranks_by_index = table_pick_ranks(html, tables, section_texts)
     ranks = []
     for i, _g, _p, _fy in candidates:
         text = section_texts[i] if i < len(section_texts) else ""
         seg = sections[i].segment if i < len(sections) else None
-        ranks.append(_brand_rank(text, seg, prefixes, reset_marks))
+        table_rank = ranks_by_index[i] if i < len(ranks_by_index) else 1
+        ranks.append(_brand_rank(text, seg, prefixes, reset_marks, table_rank))
     best = max(ranks)
     return [c for c, r in zip(candidates, ranks) if r == best]
 
@@ -481,7 +488,7 @@ def parse_branded(
     sales_cands = [c for c in monthly_cands if not _is_count_only_parsed(c[2])]
     pick_pool = sales_cands or monthly_cands or candidates
     sections = _sticky_sections(section_texts, prefixes, reset_marks)
-    pick_pool = _prefer_branded(pick_pool, section_texts, sections, prefixes, reset_marks)
+    pick_pool = _prefer_branded(pick_pool, section_texts, sections, prefixes, reset_marks, html)
     table_index, grid_used, parsed, section_fy = max(
         pick_pool,
         key=lambda it: _parsed_score(html, it[1], it[2], table_index=it[0], section_fy=it[3], fy_end_month=fy_end_month),

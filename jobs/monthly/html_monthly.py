@@ -1315,7 +1315,24 @@ def dumps_ingest(payload: dict) -> str:
 
 _PRE_MERGER_REF_RE = re.compile(r"経営統合前|統合前")
 _NUMBERED_NOTE_RE = re.compile(r"\d+\.[^。]*。")
-_PAREN_NOTE_RE = re.compile(r"（注）[^。]*。?")
+_PAREN_NOTE_RE = re.compile(r"(?:（注）|\(注\))[^。]*。?")
+_STAR_NOTE_RE = re.compile(r"※[^※。]{0,200}。")
+_TABLE_END_RE = re.compile(r"</table\s*>", re.I)
+_HEADING_TAG_RE = re.compile(r"<h[1-4]\b", re.I)
+_GAP_HEADING_MARKS = (
+    "参考",
+    "経営統合前",
+    "統合前",
+    "連結",
+    "月次",
+    "売上",
+    "前年",
+    "伸び率",
+    "対比",
+    "事業",
+    "累計",
+    "単月",
+)
 
 
 def _section_heading_tail(section_text: str, n: int = 160) -> str:
@@ -1323,6 +1340,7 @@ def _section_heading_tail(section_text: str, n: int = 160) -> str:
     s = re.sub(r"\s+", "", s)
     s = _NUMBERED_NOTE_RE.sub("", s)
     s = _PAREN_NOTE_RE.sub("", s)
+    s = _STAR_NOTE_RE.sub("", s)
     return s[-n:] if len(s) > n else s
 
 
@@ -1339,6 +1357,78 @@ def _section_pick_rank(section_text: str) -> int:
     if "拠点数" in tail or "店舗数" in tail:
         return 0
     return 1
+
+
+def _grid_has_pre_merger_scope(grid: list[list[str]]) -> bool:
+    labels: list[str] = []
+    if grid:
+        labels.extend(str(c) for c in grid[0][:4])
+        for row in grid[:6]:
+            if row:
+                labels.append(str(row[0]))
+    blob = unicodedata.normalize("NFKC", " ".join(labels))
+    return _PRE_MERGER_REF_RE.search(blob) is not None
+
+
+def _table_gap_htmls(html: str) -> list[str]:
+    raw = _HTML_COMMENT_RE.sub(" ", html or "")
+    starts = list(_TABLE_START_RE.finditer(raw))
+    ends = list(_TABLE_END_RE.finditer(raw))
+    if len(starts) != len(ends):
+        return [""] * len(starts)
+    gaps: list[str] = []
+    prev_end = 0
+    for start, end in zip(starts, ends):
+        gaps.append(raw[prev_end:start.start()])
+        prev_end = end.end()
+    return gaps
+
+
+def _gap_has_own_heading(gap_html: str) -> bool:
+    if _HEADING_TAG_RE.search(gap_html or ""):
+        return True
+    plain = unicodedata.normalize("NFKC", _plain(gap_html))
+    return any(mark in plain for mark in _GAP_HEADING_MARKS)
+
+
+def table_pre_merger_flags(
+    html: str,
+    tables: list[list[list[str]]],
+    section_texts: list[str],
+) -> list[bool]:
+    gaps = _table_gap_htmls(html)
+    flags: list[bool] = []
+    prev = False
+    for i, grid in enumerate(tables):
+        text = section_texts[i] if i < len(section_texts) else ""
+        gap = gaps[i] if i < len(gaps) else ""
+        own = (
+            _is_pre_merger_reference_section(text)
+            or _grid_has_pre_merger_scope(grid)
+            or _PRE_MERGER_REF_RE.search(unicodedata.normalize("NFKC", _plain(gap))) is not None
+        )
+        inherited = prev and not _gap_has_own_heading(gap)
+        flag = own or inherited
+        flags.append(flag)
+        prev = flag
+    return flags
+
+
+def table_pick_ranks(
+    html: str,
+    tables: list[list[list[str]]],
+    section_texts: list[str],
+) -> list[int]:
+    flags = table_pre_merger_flags(html, tables, section_texts)
+    n = max(len(tables), len(section_texts), len(flags))
+    ranks: list[int] = []
+    for i in range(n):
+        if i < len(flags) and flags[i]:
+            ranks.append(-1)
+            continue
+        text = section_texts[i] if i < len(section_texts) else ""
+        ranks.append(_section_pick_rank(text))
+    return ranks
 
 
 def _sticky_section_fy(section_texts: list[str]) -> list[tuple[int, int] | None]:
