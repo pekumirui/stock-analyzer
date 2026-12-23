@@ -205,16 +205,17 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 夜間精算は `jobs/paper_trade/settle.py`。crontab で `intraday_1m.py` のあとに続けて流す。規則は [ペーパートレード](../docs/jobs/paper_trade.md)。`WARNING paper_trade` の行は Slack に出る。
 
 - `pending_data`: 日足に出来高があるのに 1 分足が無い。その口座はその日で止まり、次の回に同じ日からやり直す。1 分足は直近 7 日まで取り直されるので、それを過ぎても続くなら 1 分足の取得を調べる
-- `stale`: 保有銘柄の日足が無い。上場廃止なら確定価格で清算する
+- `stale`: 保有か建玉の銘柄の日足が無い。上場廃止なら確定価格で清算する。現物・買建・売建は 1 つずつ `--trade-type` を付けて流す
 - `adj_factor`: 分割・併合ではない調整（ライツイシューなど）。保有は直さないので、手で確かめる
 - `margin_call`: 信用の維持率が 20% を割った。翌営業日の寄付きで全部の建玉を返済するので、手は要らない。何日も続くなら、出来高が足りないか売買の無い銘柄を持っている
 - `lending_fee`: 品貸料の表（`lending_fees`）が無い申込日がある。「次の精算で表があれば積む」の間に取り直せば間に合う（[株価](../docs/jobs/market.md)「品貸料（逆日歩）」）
 
 ```bash
-.venv/bin/python tools/paper_trade/admin.py report               # 口座ごとの現金・拘束・時価・NAV・対 TOPIX
-.venv/bin/python tools/paper_trade/admin.py report --id claude-1 # その口座の保有も
+.venv/bin/python tools/paper_trade/admin.py report               # 口座ごとの現金・拘束・時価・NAV・対 TOPIX・グロスとネット（対 NAV）・維持率・追証
+.venv/bin/python tools/paper_trade/admin.py report --id claude-1 # その口座の保有と建玉も
 .venv/bin/python tools/paper_trade/admin.py settle --date 2026-12-16   # その日まで、まだ精算していない日を精算する
 .venv/bin/python tools/paper_trade/admin.py force-liquidate --id claude-1 --code 7203 --price 2500 --note "TOB 価格"
+.venv/bin/python tools/paper_trade/admin.py force-liquidate --id claude-1 --code 7203 --trade-type margin_short --price 2500 --note "TOB 価格"   # 売建
 ```
 
 `config/monthly/issuer_aliases.json` か月次の行名の正規化を変えたら、Actions の **Monthly names** を `plan` で流してログを確かめてから `apply` する。

@@ -14,7 +14,10 @@ AI エージェントが口座ごとに日本株の現物と制度信用を売�
 | 1 分足の出来高消化と空売りの価格規制 | `app/paper_trade/fill.py` |
 | 税・分割 | `app/paper_trade/tax.py`・`app/paper_trade/corporate.py` |
 | 営業日 | `app/paper_trade/calendar.py` |
-| 照会 | `app/paper_trade/views.py`。信用は `margin_summary` |
+| 照会 | `app/paper_trade/views.py`。信用は `summary` の `margin` と `lots` |
+| 注文用 MCP | `mcp/paper_mcp.py`。`INSTRUCTIONS` と各ツールの説明が、AI の読む規則 |
+| エージェントに渡す規則 | `.agents/skills/paper-trade-agent/templates/rules.md.tmpl` |
+| 管理 CLI | `tools/paper_trade/admin.py` |
 
 ## 発注
 
@@ -73,6 +76,15 @@ AI エージェントが口座ごとに日本株の現物と制度信用を売�
 - 品貸料（逆日歩）は `lending_fees` の `fee`×株数。`fee` は品貸日数を掛けた後の 1 株あたりの額なので、`days` を掛けない。売建が払い、買建が受け取る。建日から返済日の前営業日までの申込日の分が付く
 - 配当落調整金は 配当×(1 − 0.15315)。買建は受け取り、売建は払う。配当所得でなく譲渡損益に入れる
 - 弁済期限は建日の 6 か月後の応当日。応当日が無い月は月末、休業日なら前の営業日
+
+### 照会
+
+- 余力・維持率・経過した費用は、その時刻に出す注文と同じ営業日で数える。だから `margin.margin_power` は、`place_order` が断るときに示す余力と同じ額になる
+- `margin.maintenance_ratio` は約定待ちの現物の注文を引いた今の値。追証を決めるのは大引けの値（`last_settled.maintenance_ratio`）
+- `margin.opening_capacity` は 委託保証金余力 ÷ 30%。受入保証金が 30 万円に届かないときと、追証のときは 0
+- 返済可能株数（`lots` の `closable`）は、約定待ちの返済を古い建玉から引いた残り
+
+信用の率と数は `INSTRUCTIONS` と `rules.md.tmpl` にも書いてある。`tests/ops/test_paper_trade_agent_skill.py` が `margin.py`・`fill.py`・`tax.py` の定数と突き合わせる。
 
 ## 夜間精算
 
