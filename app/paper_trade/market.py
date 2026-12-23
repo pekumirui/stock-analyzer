@@ -117,6 +117,10 @@ class Market:
         with Session(self.engine) as db:
             return margin.alerts_on(db, day).get(code)
 
+    def has_alerts(self, day: date) -> bool:
+        with Session(self.engine) as db:
+            return margin.has_alerts_published_on(db, day)
+
     def lending_fees(self, app_date: date) -> dict[str, float] | None:
         with Session(self.engine) as db:
             return margin.lending_fees_for(db, app_date)

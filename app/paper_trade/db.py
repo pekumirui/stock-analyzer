@@ -142,7 +142,7 @@ class Order(Base):
     cancel_until = Column(JstDateTime, comment="取消できる最後の時刻（Window.cancel_until）。NULL は取消できない")
     reserved_cash = Column(Integer, nullable=False, default=0, comment="現物の買いで拘束した金額（円）。ほかは 0")
     status = Column(_choice(*ORDER_STATES), nullable=False, default="open",
-                    comment="open 受付済み、pending_data 1 分足が無く保留、filled 全量約定、expired 引けで失効（一部約定を含む）、cancelled 取消")
+                    comment="open 受付済み、pending_data 約定に要るデータ（1 分足か信用規制の一覧）が無く保留、filled 全量約定、expired 引けで失効（一部約定を含む）、cancelled 取消")
     filled_qty = Column(Integer, nullable=False, default=0)
     avg_fill_price = Column(Float, comment="約定の受渡単価の加重平均")
     closed_at = Column(JstDateTime, comment="filled・expired・cancelled になった時刻")

@@ -108,6 +108,11 @@ def _missing(market: Market, account_id: str, day: date, orders: Sequence, bars:
             missing.update(ids)
             log(f"{ALERT} pending_data account={account_id} code={code} day={day} orders={','.join(map(str, ids))} "
                 f"日足に出来高があるのに 1 分足が無い")
+    openings = [order.order_id for order in orders if margin_settlement.opens_lot(order)]
+    if openings and not market.has_alerts(day):
+        missing.update(openings)
+        log(f"{ALERT} pending_data account={account_id} day={day} orders={','.join(map(str, openings))} "
+            f"信用の新規があるのに、この日に公表された規制の一覧（margin_alerts）が無い")
     return missing
 
 
