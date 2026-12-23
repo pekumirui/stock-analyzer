@@ -3422,6 +3422,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
             "最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
+            "貸借区分（空売りできるか）・信用規制（売り禁・増担）・信用残高と信用倍率・機関の空売り報告（0.5% 以上）も出す。"
             "days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。"
         ),
         {
@@ -4259,7 +4260,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "決算と開示",
         (
-            "銘柄の概観は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
+            "銘柄の概観と、空売りできるか・信用規制・信用残高は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
             "工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。"
             "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"

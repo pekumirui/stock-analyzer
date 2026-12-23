@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gzip
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Literal
 
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..holders import stock_holders as holders_payload
 from ..market.analytics import company_irregular_years, is_actual
+from ..market.margin import alerts_on, balances_on, margin_types_on, newest_balance, short_reports_on
 from ..market.valuation import valuation
 from ..models import (
     DailyPrice, EarningsDatePub, Statement, Stock, TdnetPdfDocument, XbrlDocument, XbrlFiling, XbrlGeoStatus,
@@ -66,6 +68,48 @@ class StockMetrics(Shape):
     equity_ratio: float | None
 
 
+class StockMarginAlert(Shape):
+    app_date: str
+    pub_date: str
+    reg_class: str
+    restricted: bool
+    daily_publication: bool
+    monitoring: bool
+    restricted_by_jsf: bool
+    precaution_by_jsf: bool
+    unclear_or_sec_on_alert: bool
+
+
+class StockMarginBalance(Shape):
+    app_date: str
+    pub_date: str | None
+    short_vol: float | None
+    long_vol: float | None
+    short_std_vol: float | None
+    short_neg_vol: float | None
+    long_std_vol: float | None
+    long_neg_vol: float | None
+    ratio: float | None
+
+
+class StockShortReport(Shape):
+    calc_date: str
+    disc_date: str
+    seller: str | None
+    client: str | None
+    fund: str | None
+    ratio: float
+    shares: float | None
+
+
+class StockMargin(Shape):
+    margin_type: str | None
+    alerts_date: str | None
+    alert: StockMarginAlert | None
+    balance: StockMarginBalance | None
+    short_reports: list[StockShortReport]
+
+
 class StockOverview(Shape):
     code: str
     name: str | None
@@ -74,6 +118,7 @@ class StockOverview(Shape):
     quote: StockQuote | None
     next_earnings: StockNextEarnings | None
     metrics: StockMetrics
+    margin: StockMargin
 
 
 class StockHolderPoint(Shape):
@@ -424,6 +469,25 @@ def _next_earnings(db: Session, code5: str, today: date, stmts: list[Statement])
     return None
 
 
+def _margin(db: Session, code5: str, day: date) -> dict:
+    alerts = alerts_on(db, day)
+    alert = alerts.get(code5)
+    balance = newest_balance(balances_on(db, day, code5).get(code5), alert)
+    flags = ("restricted", "daily_publication", "monitoring", "restricted_by_jsf", "precaution_by_jsf",
+             "unclear_or_sec_on_alert")
+    return {
+        "margin_type": margin_types_on(db, day, code5).get(code5),
+        "alerts_date": next((a.app_date.isoformat() for a in alerts.values()), None),
+        "alert": alert and {"app_date": alert.app_date.isoformat(), "pub_date": alert.pub_date.isoformat(),
+                            "reg_class": alert.reg_class, **{f: bool(getattr(alert, f)) for f in flags}},
+        "balance": balance and {**asdict(balance), "app_date": balance.app_date.isoformat(),
+                                "pub_date": balance.pub_date and balance.pub_date.isoformat(), "ratio": balance.ratio},
+        "short_reports": [{"calc_date": r.calc_date.isoformat(), "disc_date": r.disc_date.isoformat(), "seller": r.seller,
+                           "client": r.client, "fund": r.fund, "ratio": r.ratio, "shares": r.shares}
+                          for r in short_reports_on(db, code5, day)],
+    }
+
+
 @router.get("/stock/{code}/overview", response_model=StockOverview, response_model_exclude_unset=True)
 def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                    db: Session = Depends(get_session)):
@@ -446,6 +510,7 @@ def stock_overview(code: str, today: str | None = Query(None, pattern=r"^\d{4}-\
         "quote": quote,
         "next_earnings": _next_earnings(db, code5, day, stmts),
         "metrics": metrics,
+        "margin": _margin(db, code5, day),
     }
 
 
