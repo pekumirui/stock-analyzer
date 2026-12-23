@@ -9,7 +9,7 @@ import pytest
 
 from tests.market.jquants_columns import fy_columns
 from app.db import SessionLocal
-from app.models import (DailyPrice, EarningsDatePub, MarginAlert, MarginBalance, ShortPosition, Statement, Stock,
+from app.models import (DailyPrice, EarningsDatePub, LendingFee, MarginAlert, MarginBalance, ShortPosition, Statement, Stock,
                         StockClassInterval)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -396,7 +396,7 @@ def _alert(code: str, app: str, pub: str, *on: str, reg: str = "001") -> MarginA
 def margin_stock() -> str:
     code = "95550"
     with SessionLocal() as db:
-        for model in (MarginAlert, MarginBalance, ShortPosition, StockClassInterval):
+        for model in (LendingFee, MarginAlert, MarginBalance, ShortPosition, StockClassInterval):
             db.query(model).delete()
         if db.get(Stock, code) is None:
             db.add(Stock(code=code, name="信用工業"))
@@ -446,6 +446,7 @@ def test_margin_section_as_text(c, margin_stock) -> None:
         "貸借区分 貸借（制度信用の買い・空売りとも可） / 規制なし\n"
         "信用残高（申込日 2026-12-21、公表日 2026-12-22） 買残 5,000株（制度 1,000株・一般 4,000株） / "
         "売残 2,000株（制度 2,000株・一般 0株） / 信用倍率 2.50倍\n"
+        "逆日歩の記録なし\n"
         "空売り報告 0.5% 以上（計算日が 1 年以内。売り手ごとの最新。8 件中 5 件）\n"
         "計算日\t公表日\t売り手\t割合%\t株数\n"
         "2026-12-17\t2026-12-21\t売り手7 / ファンド\t1.20\t7,000\n"
@@ -458,6 +459,36 @@ def test_margin_section_as_text(c, margin_stock) -> None:
     assert "信用倍率 出せない" in _text(c, margin_stock, "2026-12-17")
     assert _text(c, margin_stock, "2026-01-04") == (
         "貸借区分 記録なし / 規制の記録なし\n信用残高なし\n空売り報告 0.5% 以上なし（計算日が 1 年以内）")
+
+
+def _fee(code: str, app_day: int, fee: float | None, days: int | None) -> LendingFee:
+    day = date(2026, 12, app_day)
+    return LendingFee(code=code, app_date=day, settle_date=day, over_lent=0, max_fee=4.8, fee=fee, days=days)
+
+
+@pytest.mark.parametrize("fees,per_day,line", [
+    ([("95550", 18, 0.45, 3)], 0.15, "逆日歩（申込日 2026-12-18） 1 株 1 日あたり 0.15円 0.01%（% は終値に対する） / 最高料率 4.8円"),
+    ([("95550", 18, None, None)], 0, "逆日歩（申込日 2026-12-18） 1 株 1 日あたり 0円 / 最高料率 4.8円"),
+    ([("95550", 17, 0.45, 3), ("13010", 18, 0.1, 1)], None, "逆日歩なし（申込日 2026-12-18 の一覧に無い）"),
+    ([("95550", 18, 0.45, 3), ("95550", 21, 9.0, 1)], 0.15,
+     "逆日歩（申込日 2026-12-18） 1 株 1 日あたり 0.15円 0.01%（% は終値に対する） / 最高料率 4.8円"),
+], ids=["日数で割る", "満額", "一覧に無い", "まだ公表されていない申込日は見ない"])
+def test_latest_lending_fee(c, margin_stock, fees, per_day, line) -> None:
+    with SessionLocal() as db:
+        db.merge(DailyPrice(code=margin_stock, date=date(2026, 12, 21), close=1500.0))
+        db.add_all(_fee(*fee) for fee in fees)
+        db.commit()
+    got = c.get(f"/api/stock/{margin_stock}/overview?today=2026-12-21").json()["margin"]
+    assert got["lending_fees_date"] == "2026-12-18"
+    assert got["lending_fee"] == (None if per_day is None else {"per_day": pytest.approx(per_day), "max_per_day": 4.8})
+    assert line in _text(c, margin_stock, "2026-12-21").split("\n")
+
+
+def test_lending_fee_is_shown_only_for_lendable_stocks(c, margin_stock) -> None:
+    with SessionLocal() as db:
+        db.add(_fee(margin_stock, 17, 0.45, 3))
+        db.commit()
+    assert "逆日歩" not in _text(c, margin_stock, "2026-12-18")
 
 
 @pytest.mark.parametrize("reg,on,label", [

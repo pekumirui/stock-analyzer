@@ -10,9 +10,10 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal
 from app.market import feeds
-from app.market.margin import (alerts_on, balances_on, has_alerts_published_on, margin_types_on, newest_balance,
-                               sector_short_ratios_on, short_reports_on)
-from app.models import MarginAlert, MarginBalance, SectorShortSelling, ShortPosition, StockClassInterval, Topix
+from app.market.margin import (alerts_on, balances_on, has_alerts_published_on, latest_lending_date, margin_types_on,
+                               newest_balance, sector_short_ratios_on, short_reports_on)
+from app.models import (LendingFee, MarginAlert, MarginBalance, SectorShortSelling, ShortPosition, StockClassInterval,
+                        Topix)
 from jobs.market import run_batch
 from tests.market.no_feeds import NoFeeds
 
@@ -265,3 +266,15 @@ def test_sector_ratio_is_that_day_or_the_last_one_before(db) -> None:
     assert sector_short_ratios_on(db, date(2026, 12, 17)) == (None, {})
     assert sector_short_ratios_on(db, date(2026, 12, 21)) == (date(2026, 12, 18), {"情報･通信業": 0.4})
     assert sector_short_ratios_on(db, date(2026, 12, 22)) == (date(2026, 12, 22), {"情報･通信業": 80 / 140})
+
+
+@pytest.mark.parametrize("day,seen", [
+    (17, None), (18, 17), (19, 17), (20, 17), (21, 18), (22, 21), (23, 21),
+], ids=["当日はまだ", "翌営業日の夜", "土曜は金曜の分を見ない", "日曜も", "月曜に金曜の分", "火曜に月曜の分", "取れていない日の次は前の分"])
+def test_lending_fees_are_seen_from_the_next_session(day, seen) -> None:
+    with SessionLocal() as db:
+        db.query(LendingFee).delete()
+        db.add_all(LendingFee(code="13010", app_date=date(2026, 12, d), settle_date=date(2026, 12, d), over_lent=0, max_fee=1.0)
+                   for d in (17, 18, 21))
+        db.commit()
+        assert latest_lending_date(db, date(2026, 12, day)) == (seen and date(2026, 12, seen))

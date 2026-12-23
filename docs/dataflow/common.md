@@ -108,4 +108,4 @@ flowchart LR
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |
 | `jobs/migrate.py` |  | `monthly_elements` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |
-| `jobs/paper_trade/settle.py` |  | `daily_prices`, `lending_fees`, `margin_alerts`, `statements`, `stock_class_intervals`, `topix` |
+| `jobs/paper_trade/settle.py` |  | `daily_prices`, `lending_fees`, `margin_alerts`, `statements`, `stock_class_intervals`, `stocks`, `topix` |

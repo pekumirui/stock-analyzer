@@ -17,9 +17,12 @@ os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 
 import log_mcp as m
 import screen_tools
-from app.models import Base, ScreenMetric, Stock
+from app.models import Base, DailyPrice, LendingFee, MarginAlert, ScreenMetric, Stock, StockClassInterval
 
 DAY = date(2026, 12, 22)
+APP = date(2026, 12, 21)
+FLAGS = ("restricted", "daily_publication", "monitoring", "restricted_by_jsf", "precaution_by_jsf", "unclear_or_sec_on_alert")
+TABLES = (Stock, ScreenMetric, DailyPrice, StockClassInterval, MarginAlert, LendingFee)
 ROWS = [
     ("11110", "甲", "電気機器", "プライム", {"per": 8.5, "op_growth_min_3y": 12.0, "market_cap": 900.0, "div_up_years": 4,
                                     "div_up_from_start": True, "op_turned_profit": False, "last_earnings_date": date(2026, 11, 5),
@@ -36,7 +39,7 @@ ROWS = [
 def db_path(tmp_path, monkeypatch):
     path = tmp_path / "stock.db"
     engine = create_engine(f"sqlite:///{path}")
-    Base.metadata.create_all(engine, tables=[Stock.__table__, ScreenMetric.__table__])
+    Base.metadata.create_all(engine, tables=[t.__table__ for t in TABLES])
     with Session(engine) as db:
         for code, name, sector, market, values in ROWS:
             db.add(Stock(code=code, name=name, sector33=sector, market=market, product_category="011"))
@@ -45,6 +48,26 @@ def db_path(tmp_path, monkeypatch):
     engine.dispose()
     monkeypatch.setattr(m, "db_file", lambda: path)
     return path
+
+
+def _add(path: Path, *rows) -> None:
+    engine = create_engine(f"sqlite:///{path}")
+    with Session(engine) as db:
+        db.add_all(rows)
+        db.commit()
+    engine.dispose()
+
+
+def _alert(code: str, reg: str, *on: str) -> MarginAlert:
+    return MarginAlert(code=code, app_date=APP, pub_date=DAY, reg_class=reg, **{f: int(f in on) for f in FLAGS})
+
+
+def _fee(code: str, fee: float | None, days: int | None = 1) -> LendingFee:
+    return LendingFee(code=code, app_date=APP, settle_date=APP, over_lent=0, max_fee=9.0, fee=fee, days=days)
+
+
+def _kind(code: str, kind: str, start: date = date.min) -> StockClassInterval:
+    return StockClassInterval(code=code, valid_from=start, valid_to=date.max, margin_type=kind)
 
 
 def _find(**args) -> str:
@@ -65,9 +88,9 @@ def test_all_filters_must_hold_and_bounds_are_inclusive(db_path) -> None:
         "該当 2 社（調べた 4 社）。2 社を per の大きい順に表示。株価は 2026-12-22、計算は 2026-12-22 19:45\n"
         "値が無くて外れた会社 1 社（op_growth_min_3y 1）\n"
         "\n"
-        "code\t銘柄\t業種\t市場\t貸借区分\tper\top_growth_min_3y\n"
-        "2222\t乙\t情報･通信業\tグロース\t信用\t15\t30\n"
-        "1111\t甲\t電気機器\tプライム\t貸借\t8.5\t12"
+        "code\t銘柄\t業種\t市場\t貸借区分\t規制（記録なし）\tper\top_growth_min_3y\n"
+        "2222\t乙\t情報･通信業\tグロース\t信用\t\t15\t30\n"
+        "1111\t甲\t電気機器\tプライム\t貸借\t\t8.5\t12"
     )
 
 
@@ -99,17 +122,83 @@ def test_missing_values_are_counted_inside_the_scope(db_path) -> None:
 
 
 def test_unrecorded_margin_types_are_counted_not_hidden(db_path) -> None:
-    line = "貸借区分がまだ入っていなくて外れた会社 {} 社"
+    line = "貸借区分の記録が無くて外れた会社 {} 社"
     assert line.format(2) in _find(margin_types=["貸借"])
     assert line.format(1) in _find(margin_types=["貸借"], sectors=["電気機器"])
-    assert "まだ入っていなくて" not in _find(margin_types=["貸借"], markets=["グロース"])
-    assert "まだ入っていなくて" not in _find()
+    assert "貸借区分の記録が無くて" not in _find(margin_types=["貸借"], markets=["グロース"])
+    assert "貸借区分の記録が無くて" not in _find()
 
 
 def test_open_ended_dividend_streak_is_marked(db_path) -> None:
     text = _find(filters=[{"field": "div_up_years", "min": 1}])
-    assert "1111\t甲\t電気機器\tプライム\t貸借\t4+\n2222\t乙\t情報･通信業\tグロース\t信用\t1\n" in text
+    assert "1111\t甲\t電気機器\tプライム\t貸借\t\t4+\n2222\t乙\t情報･通信業\tグロース\t信用\t\t1\n" in text
     assert "データの始まりまで増配が続いている" in text
+
+
+def test_restrictions_are_always_shown(db_path) -> None:
+    _add(db_path, _alert("11110", "002", "daily_publication", "restricted_by_jsf"), _alert("33330", "003", "restricted"),
+         _alert("262A0", "102"))
+    text = _find()
+    assert "\t規制（2026-12-22 公表）\tmarket_cap\n" in text and "逆日歩" not in text and "shortable" not in text
+    cells = {x.split("\t")[0]: x.split("\t")[5] for x in text.split("\n") if "\t" in x}
+    assert {code: cells[code] for code in _codes(text)} == {"1111": "売り禁・日々公表", "2222": "", "3333": "増担1次", "262A": "監理"}
+
+
+@pytest.fixture()
+def shorts(db_path) -> Path:
+    kinds = {"11110": "貸借", "22220": "信用", "33330": "貸借"}
+    _add(db_path, *(_kind(code, kind) for code, kind in kinds.items()),
+         *(DailyPrice(code=code, date=DAY, close=1500.0) for code in kinds))
+    return db_path
+
+
+def test_shortable_lists_only_what_can_be_sold_short_now(shorts) -> None:
+    _add(shorts, _alert("11110", "001", "precaution_by_jsf"), _fee("11110", 0.45, 3), _fee("33330", None, None), _fee("22220", 9.0))
+    assert _find(shortable=True) == (
+        "該当 2 社（調べた 2 社。shortable で外れた会社は、貸借区分で 2 社、規制で 0 社）。2 社を market_cap の大きい順に表示。"
+        "株価は 2026-12-22、計算は 2026-12-22 19:45\n"
+        "\n"
+        "code\t銘柄\t業種\t市場\t貸借区分\t規制（2026-12-22 公表）\t逆日歩/日（申込日 2026-12-21）\tmarket_cap\n"
+        "3333\t丙\t電気機器\tプライム\t\t\t0\t5000\n"
+        "1111\t甲\t電気機器\tプライム\t貸借\t注意喚起\t0.15円 0.01%\t900"
+    )
+
+
+@pytest.mark.parametrize("fee,cell", [
+    (None, "プライム\t\t\t\t5000"),
+    (_fee("33330", 0.0), "プライム\t\t\t0\t5000"),
+    (_fee("33330", 0.05), "プライム\t\t\t0.05円 0.0033%\t5000"),
+    (_fee("33330", 45.0, 3), "プライム\t\t\t15円 1%\t5000"),
+], ids=["一覧に無い", "入札で0円", "小さい%を0にしない", "日数で割る"])
+def test_fee_is_per_share_and_day(shorts, fee, cell) -> None:
+    _add(shorts, *([fee] if fee else []))
+    assert _find(shortable=True, limit=1).endswith(cell)
+
+
+@pytest.mark.parametrize("args,alerts,codes,by_type,by_alert", [
+    ({}, [_alert("33330", "001", "restricted_by_jsf")], ["1111"], 2, 1),
+    ({}, [_alert("33330", "006", "restricted")], ["1111"], 2, 1),
+    ({}, [_alert("33330", "005", "restricted")], ["3333", "1111"], 2, 0),
+    ({"sectors": ["電気機器"]}, [_alert("33330", "001", "restricted_by_jsf")], ["1111"], 0, 1),
+    ({"margin_types": ["貸借"]}, [], ["1111"], 0, 0),
+    ({"margin_types": ["信用"]}, [], [], 1, 0),
+    ({"filters": [{"field": "per", "max": 10}]}, [], ["1111"], 2, 0),
+], ids=["売り禁", "4次", "3次は出せる", "業種の中で数える", "貸借と一緒", "信用と一緒", "条件と一緒"])
+def test_shortable_counts_what_it_dropped(shorts, args, alerts, codes, by_type, by_alert) -> None:
+    _add(shorts, *alerts)
+    text = _find(shortable=True, **args)
+    assert _codes(text) == codes
+    assert f"貸借区分で {by_type} 社、規制で {by_alert} 社" in text
+
+
+def test_shortable_uses_the_class_of_the_next_session(db_path) -> None:
+    _add(db_path, _kind("22220", "信用"), _kind("33330", "貸借", date(2026, 12, 28)))
+
+    def on(day: date) -> list[str]:
+        return _codes(screen_tools.tool_stock_find({"shortable": True}, m.open_db, m._stock_session, day))
+
+    assert on(date(2026, 12, 24)) == []
+    assert on(date(2026, 12, 26)) == ["3333"]
 
 
 @pytest.mark.parametrize("args,message", [
@@ -128,6 +217,7 @@ def test_open_ended_dividend_streak_is_marked(db_path) -> None:
     ({"margin_types": ["一般"]}, "無い名前: 一般。使える名前: その他, 信用, 貸借"),
     ({"filters": [{"field": "margin_type", "min": 1}]}, "無い項目: margin_type"),
     ({"sort": "margin_type"}, "無い項目: margin_type"),
+    ({"shortable": "yes"}, "shortable は true か false"),
 ])
 def test_bad_arguments_say_what_to_fix(db_path, args, message) -> None:
     text, err = m.call_tool("stock_find", args)

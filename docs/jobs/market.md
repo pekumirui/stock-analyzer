@@ -61,12 +61,14 @@
 - `WARNING lending_fees missing` は、その `app_date` の行が無い印。最後の取引日の 1 つ前の申込日なら、翌営業日の朝にファイルが替わる前に `deploy/cron-run.sh jobs/market/run_batch.py --date <警告が出た日>` で取り直す。それより前の申込日は埋まらない
 - `WARNING lending_fees failed` は、取れなかったか、見出し・日付・数が思っている形でない印。形が変わったら推測で読まない。読めなかった原本は `data/lending_fees/<回の日付>.csv` に残るので、`parse` を直してから `ingest(db, 回の日付, そのファイルの read_bytes)` で入れる。朝にファイルが替わった後でも間に合う
 - `fee` は日数を掛けた後の値（1 株あたり）。保有した日ごとに足すだけでよく、`days` を掛けない
-- 満額（株不足なし。`*****`）は `fee` を NULL にし、入札で決まった 0 円と分ける。読むときは `app/market/margin.py` の `lending_fees_for(db, app_date)` を使う。`None` はその日を取っていない印で、0 円とみなさない
+- 満額（株不足なし。`*****`）は `fee` を NULL にし、入札で決まった 0 円と分ける。決まった申込日の分は `app/market/margin.py` の `lending_fees_for(db, app_date)` で引く。`None` はその日を取っていない印で、0 円とみなさない
+- ある日の夜に見える最新の申込日は `latest_lending_date(db, day)`、その日の行は `lending_fees_on(db, day)` で引く（KAB-922）。申込日の翌営業日になるまでは見えないとする。画面や MCP に出す 1 日あたりの額は `fee_per_day`（`fee ÷ days`）
 
 ### 銘柄を探すための指標
 
 MCP の `stock_find` が読む `screen_metrics`（KAB-857）。計算は `app/market/screen_metrics.py`、テストは `tests/market/test_screen_metrics.py`。
 
+- 規制・逆日歩・`shortable` は `screen_metrics` に持たず、問い合わせのときに `app/market/margin.py` から読む（KAB-922）。`shortable` は注文エンジンの `app/paper_trade/margin.py` の `opening_terms` で決める。条件を書き足さない。発注の可否と同じになることは `tests/paper_trade/test_shortable.py` が確かめる。貸借区分は次の営業日の区間で見る（`tradable_margin_types`）。休業日の夜には翌営業日の区分がもう入っていて、発注もその日の区分で決まるため
 - 信用残高 ÷ 出来高（`margin_long_days`・`margin_short_days`）は、残高も出来高も計算日の株数に直してから割る。J-Quants の残高は権利落ち日の申込分から分割後の株数になり、さかのぼって直されない（KAB-911）
 - 夜の回の最後に全部を入れ替える。先に全銘柄を計算してから消して入れるので、途中で失敗すると前の日の値が残る。古さは `price_date` と `computed_at` で分かる
 - 対象は、区分の区間が開いている（いま上場している）普通株のうち日足のあるもの。売買の無い日は日足の行そのものが無いので、「最後の日に行があるか」では選ばない。TOKYO PRO MARKET は日足が無いので入らない

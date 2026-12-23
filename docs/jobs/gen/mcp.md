@@ -405,7 +405,9 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_stock_find`
 
-業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。毎晩の計算なので、その日の夕方以降の決算は翌日から入る。率は %、金額は億円。値の無い会社は外れ、その社数を書く。
+業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。値の無い会社は外れ、その社数を書く。
+規制の列は、公表済みの最新の信用規制（売り禁・注意喚起・増担・日々公表・監理など）。空欄は規制なし。
+shortable: true で足す「逆日歩/日」は、直近の申込日の 1 株 1 日あたりの円と、終値に対する %。0 は株不足なしか入札の結果 0 円、空欄はその日の一覧に無い銘柄。
 項目（a|b は どちらか）:
 本決算の増加率 = (sales|gp|op|np|eps)_growth_1y、毎年の最低値 = (sales|gp|op|np|eps)_growth_min_(2|3|5)y、年平均 = (sales|gp|op|np|eps)_growth_avg_(2|3|5)y。前年の値が 0 以下なら値なし
 直近の前年同期比 = 3 か月 (sales|gp|op|np|eps)_yoy_q、累計 (sales|gp|op|np|eps)_yoy_cum。黒字転換 = op_turned_profit（min: 1）
@@ -421,7 +423,8 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | `filters` |  | array[object] | 例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}] |
 | `sectors` |  | array[string] | 33業種名（電気機器） |
 | `markets` |  | array[screen_tools.MARKETS] |  |
-| `margin_types` |  | array[screen_tools.MARGIN_TYPES] | 貸借区分。制度信用で空売りできるのは 貸借 だけ、信用買いは 貸借 と 信用。売り禁は見ないので stock_overview で確かめる |
+| `margin_types` |  | array[screen_tools.MARGIN_TYPES] | 貸借区分。制度信用で空売りできるのは 貸借 だけ、信用買いは 貸借 と 信用 |
+| `shortable` |  | boolean | true なら、制度信用の空売りをいま新規に出せる銘柄だけ（貸借銘柄から、売り禁と 4 次の増担を除く）。一般信用の空売りは含まない |
 | `sort` |  | string | 並べる項目。既定は最初の条件の項目、条件が無ければ market_cap |
 | `order` |  | screen_tools.ORDERS | 既定 desc（大きい順） |
 | `limit` |  | integer | 1-100、既定 30 |
