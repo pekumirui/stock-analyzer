@@ -5,10 +5,14 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-from app.market.margin import MARGIN_TYPES
+from sqlalchemy.orm import Session
+
+from app.market.margin import MARGIN_TYPES, alerts_on, fee_per_day, lending_fees_on, tradable_margin_types
 from app.market.market_index import MARKET_OF, MARKETS
-from app.models import ScreenMetric
-from earnings_tools import _clamp, _str_list, _tsv, code4
+from app.models import LendingFee, MarginAlert, ScreenMetric
+from app.paper_trade.calendar import next_session
+from app.paper_trade.margin import LEGS, Barred, opening_terms
+from earnings_tools import _clamp, _str_list, _tsv, alert_tags, code4, fee_per_close
 
 DEFAULT_LIMIT = 30
 MAX_LIMIT = 100
@@ -18,6 +22,7 @@ FIELDS = {c.key: c for c in ScreenMetric.__table__.columns if c.key not in NOT_F
 KINDS = {name: c.type.python_type for name, c in FIELDS.items()}
 STREAK, STREAK_OPEN = "div_up_years", "div_up_from_start"
 ORDERS = ("desc", "asc")
+SHORT_SALE = LEGS["margin_short", "sell"]
 
 
 def _same_name(name: str) -> str:
@@ -107,7 +112,33 @@ def _show(row: sqlite3.Row, name: str) -> str:
     return f"{v:g}" if isinstance(v, float) and abs(v) < 1e5 else str(v)
 
 
-def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection]) -> str:
+def _flag(raw: Any, label: str) -> bool:
+    if raw is not None and not isinstance(raw, bool):
+        raise ValueError(f"{label} は true か false で渡す: {raw}")
+    return bool(raw)
+
+
+def _barred(margin_type: str | None, alert: MarginAlert | None) -> bool:
+    try:
+        opening_terms(SHORT_SALE, margin_type, alert)
+    except Barred:
+        return True
+    return False
+
+
+def _restriction_cell(alert: MarginAlert | None) -> str:
+    return alert_tags({c.key: getattr(alert, c.key) for c in MarginAlert.__table__.columns}) if alert else ""
+
+
+def _fee_cell(fee: LendingFee | None, close: float | None) -> str:
+    if fee is None:
+        return ""
+    per_day = fee_per_day(fee)
+    return f"{per_day:g}円{fee_per_close(per_day, close)}" if per_day else "0"
+
+
+def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection], open_session: Callable[[], Session],
+                    today: date | None = None) -> str:
     filters = _filters(args.get("filters"))
     sort = _field(args.get("sort") or (filters[0][0] if filters else "market_cap"), "sort")
     order = str(args.get("order") or "desc")
@@ -116,12 +147,18 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
     limit = _clamp(args.get("limit"), DEFAULT_LIMIT, 1, MAX_LIMIT, "limit")
     asked_sectors, asked_markets = _str_list(args.get("sectors"), "sectors"), _str_list(args.get("markets"), "markets")
     margin_types = _margin_types(_str_list(args.get("margin_types"), "margin_types"))
+    shortable = _flag(args.get("shortable"), "shortable")
+    today = today or date.today()
     conn = open_db()
     conn.row_factory = sqlite3.Row
     try:
+        with open_session() as db:
+            alerts = alerts_on(db, today)
+            kinds = tradable_margin_types(db, next_session(today)) if shortable else {}
+            fees_date, fees = lending_fees_on(db, today) if shortable else (None, {})
         day, computed, total = conn.execute("SELECT MAX(price_date), MAX(computed_at), COUNT(*) FROM screen_metrics").fetchone()
         if not total:
-            return "指標がまだ計算されていない。毎晩の日次バッチのあとに使える"
+            return "指標がまだ計算されていない"
         scope, scope_args = ["1 = 1"], []
         for column, names in (("s.sector33", _sectors(conn, asked_sectors)), ("s.market", _markets(asked_markets))):
             if names:
@@ -133,6 +170,14 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
             no_margin_type = conn.execute(f"SELECT COUNT(*) {source} AND m.margin_type IS NULL", scope_args).fetchone()[0]
             source += f" AND {_in('m.margin_type', margin_types)}"
             scope_args += margin_types
+        cut_by_type = cut_by_alert = 0
+        if shortable:
+            listed = [code for (code,) in conn.execute(f"SELECT m.code {source}", scope_args)]
+            lendable = [code for code in listed if not _barred(kinds.get(code), None)]
+            allowed = [code for code in lendable if not _barred(kinds.get(code), alerts.get(code))]
+            cut_by_type, cut_by_alert = len(listed) - len(lendable), len(lendable) - len(allowed)
+            source += f" AND {_in('m.code', allowed)}"
+            scope_args += allowed
         used = list(dict.fromkeys(name for name, _, _ in filters))
         counts = ", ".join(f"COALESCE(SUM(m.{n} IS NULL), 0)" for n in used)
         some_missing = f"COALESCE(SUM({' OR '.join(f'm.{n} IS NULL' for n in used)}), 0)" if used else "0"
@@ -147,23 +192,30 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
         where = source + "".join(tests)
         matched = conn.execute(f"SELECT COUNT(*) {where}", scope_args + test_args).fetchone()[0]
         rows = conn.execute(
-            f"SELECT s.name, s.sector33, s.market, m.* {where} "
+            "SELECT s.name, s.sector33, s.market, "
+            f"(SELECT close FROM daily_prices p WHERE p.code = m.code AND p.date = m.price_date) AS close, m.* {where} "
             f"ORDER BY m.{sort} IS NULL, m.{sort} {order.upper()}, m.code LIMIT ?",
             [*scope_args, *test_args, limit]).fetchall()
     finally:
         conn.close()
     shown = list(dict.fromkeys([*used, sort]))
     direction = "大きい" if order == "desc" else "小さい"
-    lines = [(f"該当 {matched} 社（調べた {looked} 社）。{len(rows)} 社を {sort} の{direction}順に表示。"
+    cut = f"。shortable で外れた会社は、貸借区分で {cut_by_type} 社、規制で {cut_by_alert} 社" if shortable else ""
+    lines = [(f"該当 {matched} 社（調べた {looked} 社{cut}）。{len(rows)} 社を {sort} の{direction}順に表示。"
               f"株価は {day}、計算は {str(computed)[:16]}")]
     if used:
         by_field = "、".join(f"{n} {k}" for n, k in zip(used, each) if k)
         lines.append(f"値が無くて外れた会社 {missing} 社" + (f"（{by_field}）" if by_field else ""))
     if no_margin_type:
-        lines.append(f"貸借区分がまだ入っていなくて外れた会社 {no_margin_type} 社（夜の日次バッチが入れる）")
+        lines.append(f"貸借区分の記録が無くて外れた会社 {no_margin_type} 社")
     if rows:
-        head = ["code", "銘柄", "業種", "市場", "貸借区分", *shown]
-        body = [[code4(r["code"]), r["name"], r["sector33"], r["market"], r["margin_type"] or "", *(_show(r, n) for n in shown)] for r in rows]
+        published = max((a.pub_date for a in alerts.values()), default=None)
+        head = ["code", "銘柄", "業種", "市場", "貸借区分", f"規制（{f'{published} 公表' if published else '記録なし'}）",
+                *([f"逆日歩/日（{f'申込日 {fees_date}' if fees_date else '記録なし'}）"] if shortable else []), *shown]
+        body = [[code4(r["code"]), r["name"], r["sector33"], r["market"], r["margin_type"] or "",
+                 _restriction_cell(alerts.get(r["code"])),
+                 *([_fee_cell(fees.get(r["code"]), r["close"])] if shortable else []), *(_show(r, n) for n in shown)]
+                for r in rows]
         lines += ["", _tsv([head, *body])]
     if STREAK in shown and any(r[STREAK_OPEN] for r in rows):
         lines += ["", f"{STREAK} の + は、データの始まりまで増配が続いている。本当の年数はもっと長いかもしれない"]
