@@ -67,13 +67,13 @@ def _store(conn: Connection, account_id: str, code: str, lot: tax.Lot, opened: d
                                              opened_date=opened))
 
 
-def _split_position(conn: Connection, market: Market, account_id: str, code: str, day: date, price: DayPrice, kind: str) -> None:
+def _split_position(conn: Connection, market: Market, account_id: str, code: str, day: date, price: DayPrice, kind: str) -> bool:
     done = conn.execute(select(CorporateAction.action_id).where(
         CorporateAction.account_id == account_id, CorporateAction.code == code, CorporateAction.trade_type == "cash",
         CorporateAction.effective_date == day, CorporateAction.kind == kind)).first()
     lot, opened = _lot(conn, account_id, code)
     if done is not None or not lot.qty or opened == day:
-        return
+        return False
     after, fraction = corporate.apply_split(lot, price.adj_factor)
     _store(conn, account_id, code, after, opened or day)
     conn.execute(insert(CorporateAction).values(
@@ -88,6 +88,7 @@ def _split_position(conn: Connection, market: Market, account_id: str, code: str
         booked = _at(day, CLOSE_AT)
         book.post(conn, account_id, booked, "cash_in_lieu", proceeds, code, note=f"端数 {fraction} 株 × {close}")
         book.settle_tax(conn, account_id, booked, realized=proceeds - basis, code=code)
+    return True
 
 
 def _expire_before_ex_date(conn: Connection, market: Market, account_id: str, day: date) -> None:
@@ -128,8 +129,12 @@ def _corporate_actions(conn: Connection, market: Market, account_id: str, day: d
             log(f"{ALERT} adj_factor account={account_id} code={code} day={day} adj_factor={price.adj_factor} "
                 f"ex_rt={price.ex_rt} 分割・併合ではないので保有は直さない")
             continue
-        _split_position(conn, market, account_id, code, day, price, kind)
-        margin_settlement.split_lots(conn, market, account_id, code, day, price, kind)
+        position = _split_position(conn, market, account_id, code, day, price, kind)
+        lots = margin_settlement.split_lots(conn, market, account_id, code, day, price, kind)
+        if position or lots:
+            ahead = and_(Order.account_id == account_id, Order.code == code, Order.session_date > day, Order.origin == "agent")
+            book.end_orders(conn, ahead, "expired", _at(day, CLOSE_AT),
+                            f"{day} の{'分割' if kind == 'split' else '併合'}で保有か建玉を直す前に受けた注文なので失効させた。直した後の株数と値段で出し直す")
 
 
 def _apply(conn: Connection, account_id: str, order, fills: Sequence[fill.Fill], day: date) -> int:

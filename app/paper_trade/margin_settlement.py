@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from fractions import Fraction
 
-from sqlalchemy import ColumnElement, insert, or_, select, update
+from sqlalchemy import insert, or_, select, update
 from sqlalchemy.engine import Connection
 
 from app.paper_trade import book, corporate, fill, margin
@@ -25,14 +25,6 @@ Log = Callable[[str], None]
 def _exact_price(f: fill.Fill, side: str, slippage_bps: float) -> Fraction:
     cost = margin.exact(slippage_bps) / 10_000
     return margin.exact(f.base_price) * (1 + cost if side == "buy" else 1 - cost)
-
-
-def _end(conn: Connection, orders: ColumnElement[bool], status: str, closed_at: datetime, reason: str) -> int:
-    ended = conn.execute(select(Order.order_id, Order.received_at).where(orders, Order.status.in_(OPEN_ORDER_STATES))).all()
-    for order_id, received_at in ended:
-        conn.execute(update(Order).where(Order.order_id == order_id).values(
-            status=status, closed_at=max(closed_at, received_at), closed_reason=reason))
-    return len(ended)
 
 
 def _settle(conn: Connection, account_id: str, lots: Sequence[Lot], value: Fraction, day: date, booked: datetime,
@@ -98,7 +90,8 @@ def accrue_premiums(conn: Connection, market: Market, account_id: str, day: date
             f"品貸料の表が無い。{fate}")
 
 
-def split_lots(conn: Connection, market: Market, account_id: str, code: str, day: date, price: DayPrice, kind: str) -> None:
+def split_lots(conn: Connection, market: Market, account_id: str, code: str, day: date, price: DayPrice, kind: str) -> bool:
+    changed = False
     for trade_type in MARGIN_TRADES:
         lots = [lot for lot in book.lots(conn, account_id, code, trade_type) if lot.opened_date < day]
         done = conn.execute(select(CorporateAction.action_id).where(
@@ -106,6 +99,7 @@ def split_lots(conn: Connection, market: Market, account_id: str, code: str, day
             CorporateAction.effective_date == day, CorporateAction.kind == kind)).first()
         if not lots or done is not None:
             continue
+        changed = True
         cum = market.last_close(code, day)
         results = [margin.split(lot, price.adj_factor, cum[1] if cum else 0.0) for lot in lots]
         after = [lot for lot, _, _ in results if lot is not None]
@@ -123,6 +117,7 @@ def split_lots(conn: Connection, market: Market, account_id: str, code: str, day
             _settle(conn, account_id, parts, margin.exact(close) * fraction, day, datetime.combine(day, CLOSE_AT),
                     note=f"端数 {float(fraction):g} 株 × {close}")
     _resize_forced(conn, account_id, code, day)
+    return changed
 
 
 def _resize_forced(conn: Connection, account_id: str, code: str, day: date) -> None:
@@ -135,7 +130,7 @@ def _resize_forced(conn: Connection, account_id: str, code: str, day: date) -> N
         if qty:
             conn.execute(update(Order).where(Order.order_id == order.order_id).values(qty=qty))
         else:
-            _end(conn, Order.order_id == order.order_id, "expired", datetime.combine(day, OPEN_AT), "併合の端数の清算で建玉が無くなった")
+            book.end_orders(conn, Order.order_id == order.order_id, "expired", datetime.combine(day, OPEN_AT), "併合の端数の清算で建玉が無くなった")
 
 
 @dataclass(frozen=True)
@@ -163,7 +158,7 @@ def screen(conn: Connection, market: Market, orders: Sequence, day: date) -> Scr
             try:
                 terms[order.order_id] = _terms(market, order, day, short_rule)
             except margin.Barred as exc:
-                _end(conn, Order.order_id == order.order_id, "expired", datetime.combine(day, CLOSE_AT), str(exc))
+                book.end_orders(conn, Order.order_id == order.order_id, "expired", datetime.combine(day, CLOSE_AT), str(exc))
                 continue
         kept.append(order)
     return Screened(kept, terms, short_rule)
@@ -193,7 +188,7 @@ def open_lot(conn: Connection, account, order, fills: Sequence[fill.Fill], terms
         cause = (f"保証金率が発注時の {order.margin_rate:.0%} から {float(terms.rate):.0%} に上がり、" if terms.rate > margin.exact(order.margin_rate) else "")
         reason = f"{cause}拘束した保証金で建てられる {qty} 株に減らした"
     if not kept:
-        _end(conn, Order.order_id == order.order_id, "expired", booked, reason)
+        book.end_orders(conn, Order.order_id == order.order_id, "expired", booked, reason)
         return 0, 0
     book.record_fills(conn, order, kept, booked, reason)
     entry = margin.rounded(value, order.side == "buy")
@@ -236,7 +231,7 @@ def force_closes(conn: Connection, account_id: str, day: date, session: date, ca
         origin, reason = "margin_call", f"追証（{day} の大引けの維持率 {shown}）で全部の建玉を返済する"
         log(f"{ALERT} margin_call account={account_id} day={day} ratio={ratio} {session} の寄付きで全部の建玉を返済する")
         opening = or_(*((Order.trade_type == t) & (Order.side == s) for (t, s), leg in LEGS.items() if leg.opens))
-        _end(conn, mine & opening, "cancelled", at, "追証が出たので取り消した")
+        book.end_orders(conn, mine & opening, "cancelled", at, "追証が出たので取り消した")
     else:
         origin, reason = "due", f"弁済期限 {session} までの建玉を返済する"
         lots = [lot for lot in lots if lot.due_date <= session]
@@ -251,7 +246,7 @@ def force_closes(conn: Connection, account_id: str, day: date, session: date, ca
             Order.status.in_(OPEN_ORDER_STATES))).scalars()
         if qty <= sum(standing):
             continue
-        _end(conn, mine & same, "cancelled", at, f"強制決済と同じ建玉の返済なので取り消した（{reason}）")
+        book.end_orders(conn, mine & same, "cancelled", at, f"強制決済と同じ建玉の返済なので取り消した（{reason}）")
         conn.execute(insert(Order).values(
             account_id=account_id, code=code, trade_type=trade_type, side=side, order_type="market", qty=qty, reason=reason,
             received_at=at, session_date=session, start_at=datetime.combine(session, OPEN_AT), origin=origin))
@@ -269,7 +264,7 @@ def liquidate(conn: Connection, account_id: str, code: str, trade_type: str, pri
     qty = sum(lot.qty for lot in lots)
     side = "sell" if trade_type == "margin_long" else "buy"
     closes = (Order.account_id == account_id) & (Order.code == code) & (Order.trade_type == trade_type) & (Order.side == side)
-    cancelled = _end(conn, closes, "cancelled", booked, f"強制清算で建玉が無くなった（{note}）")
+    cancelled = book.end_orders(conn, closes, "cancelled", booked, f"強制清算で建玉が無くなった（{note}）")
     _keep(conn, lots, [])
     conn.execute(insert(CorporateAction).values(
         account_id=account_id, code=code, trade_type=trade_type, kind="liquidation", effective_date=day, price=price, qty_before=qty,

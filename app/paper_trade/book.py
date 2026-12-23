@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, fields
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import ColumnElement, delete, func, insert, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection
 
@@ -86,6 +86,14 @@ def record_fills(conn: Connection, order, fills: Sequence[fill.Fill], booked: da
         filled_qty=filled, avg_fill_price=sum(f.price * f.qty for f in fills) / filled,
         status="filled" if filled == order.qty else "expired", closed_at=booked, closed_reason=reason,
     ))
+
+
+def end_orders(conn: Connection, orders: ColumnElement[bool], status: str, closed_at: datetime, reason: str) -> int:
+    ended = conn.execute(select(Order.order_id, Order.received_at).where(orders, Order.status.in_(OPEN_ORDER_STATES))).all()
+    for order_id, received_at in ended:
+        conn.execute(update(Order).where(Order.order_id == order_id).values(
+            status=status, closed_at=max(closed_at, received_at), closed_reason=reason))
+    return len(ended)
 
 
 def save_lot(conn: Connection, lot: margin.Lot) -> None:
