@@ -17,7 +17,7 @@ from starlette.testclient import TestClient
 import oauth
 import paper_mcp
 
-from app.paper_trade import accounts
+from app.paper_trade import accounts, book
 from app.paper_trade.settlement import settle_through
 from tests.paper_trade.conftest import SESSIONS, World, jst
 
@@ -323,3 +323,16 @@ def test_nav_holds_between_the_ex_date_close_and_the_settlement(client, world, t
         assert (shown["margin"]["gross"], shown["margin"]["net"]) == (1_000_000, 1_000_000)
     assert (waiting["qty"], waiting["close"], waiting["close_date"], waiting["unrealized"]) == (1000, 1000.0, SESSIONS[3].isoformat(), 100_000)
     assert (split["qty"], split["close"], split["market_value"], split["unrealized"]) == (qty_after, close, 1_000_000, 100_000)
+
+
+def test_negative_cash_leaves_no_room_to_open(client, world, tokens) -> None:
+    me = tokens["claude-1"]
+    world.margin_type(CODE, "貸借")
+    world.hold("claude-1", CODE, 10_000, 900, opened=SESSIONS[2])
+    with world.paper.begin() as conn:
+        book.post(conn, "claude-1", NOW.replace(tzinfo=None), "margin_settlement", -10_050_000, CODE, trade_type="margin_long")
+    margin = _call(client, me, "get_account_summary")[0]["margin"]
+    assert (margin["cash_power"], margin["margin_power"], margin["opening_capacity"]) == (-50_000, 7_950_000, 0)
+    text, err = _call(client, me, "place_order", code=CODE, trade_type="margin_long", side="buy", qty=100, order_type="limit",
+                      limit_price=1000, reason="x")
+    assert err and "余力 -50,000 円" in text

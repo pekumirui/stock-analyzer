@@ -83,7 +83,7 @@ def lots(paper: Engine, market: Market, account_id: str, now: datetime) -> list[
 
 
 def _margin(c: margin.Collateral, stock_value: int, nav: int, called: bool) -> dict[str, Any]:
-    opens = not called and c.deposit >= margin.MINIMUM_DEPOSIT
+    opens = not called and c.deposit >= margin.MINIMUM_DEPOSIT and c.cash_power >= 0
     long_value = stock_value + c.long_value
     gross, net = long_value + c.short_value, long_value - c.short_value
     return {
