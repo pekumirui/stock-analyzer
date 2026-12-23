@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "deploy"))
 
 from alert_patterns import should_page
 
-from app.paper_trade import orders, settlement, tax
+from app.paper_trade import orders, settlement, tax, views
 from app.paper_trade.db import DividendRight, Position
 from tests.paper_trade.conftest import OPENED, SESSIONS, World, jst
 
@@ -435,6 +435,24 @@ def test_holdings_without_a_daily_price_alert_and_keep_the_last_close(w) -> None
     _settle(w, acct, SESSIONS[3])
     assert w.query("SELECT market_value FROM pt_daily_nav") == [(123_400,)]
     assert any("stale" in line and CODE in line and should_page("batch", line) for line in w.logs)
+
+
+@pytest.mark.parametrize("adj,ex_rt,qty", [(0.5, "1", 2000), (2.0, "2", 500), (10.0, "2", 100)])
+def test_a_split_day_without_trades_moves_neither_nav_nor_drawdown(w, adj, ex_rt, qty) -> None:
+    before, ex_day, untraded, traded = SESSIONS[2:6]
+    w.price(CODE, before, 1000.0)
+    w.price(CODE, ex_day, None, volume=0, adj=adj, ex_rt=ex_rt)
+    w.price(CODE, untraded, None, volume=0)
+    w.price(CODE, traded, 1000.0 * adj)
+    acct = w.account()
+    _hold(w, acct, 1000, avg=1000)
+    for d in (before, ex_day, untraded, traded):
+        _settle(w, acct, d)
+        shown = views.summary(w.paper, w.market, acct, jst(d, "16:00"))
+        assert (shown["nav"], shown["last_settled"]["nav"]) == (11_000_000, 11_000_000)
+    assert w.query("SELECT qty FROM pt_positions") == [(qty,)]
+    assert w.query("SELECT market_value, nav, max_drawdown FROM pt_daily_nav") == [(1_000_000, 11_000_000, 0.0)] * 4
+    assert not any("stale" in line for line in w.logs)
 
 
 def test_nav_tracks_drawdown_and_benchmark(w) -> None:
