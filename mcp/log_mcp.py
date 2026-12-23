@@ -2987,7 +2987,7 @@ MODEL_KEY_ARG = {
 }
 AS_OF_ARG = {
     "type": "string",
-    "description": "YYYY-MM-DD or YYYY-MM-DDTHH:MM[+09:00]。タイムゾーンが無ければ JST。この時刻までに読めた開示だけ（時刻の無い開示はその日の 23:59:59 から読める）",
+    "description": "YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める）",
 }
 _PUBLICATION_TEXT = (
     "TDnet の月次を入れるときは publication を付ける。"
@@ -3041,10 +3041,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "fs_list": (
         (
             "許可 root 内のファイル/ディレクトリ一覧（name / path / type / size / mtime）。"
-            "root は data（リポジトリ data/、MCP_DATA_DIR）か logs（アプリのログ置き場、MCP_LOG_DIR）。"
-            "path は root からの相対。realpath で正規化し、外へ出る .. / 絶対パス / symlink は拒否。"
+            "root は data（リポジトリ data/）か logs（アプリのログ置き場）。"
+            "path は root からの相対。外へ出る .. / 絶対パス / symlink は拒否。"
             ".env* / *.db / *.sqlite* / 鍵類 / rclone.conf / バックアップ / r2-share は出さない。"
-            "読み取り専用。limit は 1-2000（既定 200）。recursive=true で配下も列挙。"
+            "読み取り専用。"
         ),
         {
             "type": "object",
@@ -3061,7 +3061,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "fs_read": (
         (
             "許可 root 内のファイルを部分読み。root / path の約束は fs_list と同じ。"
-            "1 回の上限は MCP_FS_MAX_BYTES（既定 1MiB）。size はファイル全体、truncated で切り詰めを返す。"
+            "1 回の上限は 1MiB。size はファイル全体、truncated で切り詰めを返す。"
             "encoding は utf-8（既定、不正バイトは置換）か base64。読み取り専用。"
         ),
         {
@@ -3080,8 +3080,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "fs_grep": (
         (
             "許可 root 内のテキストを行grep。大きいログ向け。root / path の約束は fs_list と同じ。"
-            "path がディレクトリなら配下の通常ファイルを読む。pattern は 1-120 文字。"
-            "max_matches は 1-500（既定 50）。超えたら truncated。読み取り専用。"
+            "path がディレクトリなら配下の通常ファイルを読む。max_matches を超えたら truncated。読み取り専用。"
         ),
         {
             "type": "object",
@@ -3096,7 +3095,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         fs_tools.tool_fs_grep,
     ),
     "service_status": (
-        "nginx / stock-analyzer / MCP / 監視（monitoring-*）の active 状態、待ち受けポート、:80 / :8000 の HTTP コード。MCP 自身はこの応答自体を ok とし、自分へは curl しない。",
+        "nginx / stock-analyzer / MCP / 監視（monitoring-*）の active 状態、待ち受けポート、:80 / :8000 の HTTP コード。MCP 自身は、この応答が返れば ok と書く。",
         {"type": "object", "properties": {}},
         tool_service_status,
     ),
@@ -3104,7 +3103,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         ("アプリ（uvicorn）のログファイルと journalctl を読む。"
          "since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。"
          "どちらかを指定すると .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る（時刻の無い行は直前の行に付く）。"
-         "until はその時刻を含まない。昨日は since=yesterday と until=today。lines は 1-500。超えた分は末尾だけ返す。"),
+         "lines を超えた分は末尾だけ返す。"),
         {
             "type": "object",
             "properties": {
@@ -3125,10 +3124,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             f"job は crontab / cron-run.sh のスクリプト名（{', '.join(sorted(BATCH_JOBS))}）。"
             "一覧に無い名前とパスは拒否。"
             "省略時は stock-analyzer.log と mcp.log 以外の live ファイル（古い batch.log を含む）。"
-            "since / until は 1h / 30m / today / yesterday / YYYY-MM-DD。"
-            "until はその時刻を含まない。昨日は since=yesterday と until=today。"
-            "指定時は .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る。"
-            "lines は 1-500。超えた分は末尾だけ返すので since / until を狭める。"
+            "since / until を指定すると .1 と .gz も読み、行頭の JST YYYY-MM-DD HH:MM:SS で絞る。"
+            "lines を超えた分は末尾だけ返すので since / until を狭める。"
         ),
         {
             "type": "object",
@@ -3149,8 +3146,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         ("nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒）を読む。"
          "遅いリクエストは grep に 'rt=[1-9]' などを渡す。"
          "since / until 省略時は journal が直近 1h、ファイルは live の末尾だけ。"
-         "どちらかを指定すると .1 と .gz も読み、行の時刻（JST）で絞る。until はその時刻を含まない。"
-         "昨日は since=yesterday と until=today。lines は 1-500。超えた分は末尾だけ返すので範囲を狭める。"),
+         "どちらかを指定すると .1 と .gz も読み、行の時刻（JST）で絞る。"
+         "lines を超えた分は末尾だけ返すので範囲を狭める。"),
         {
             "type": "object",
             "properties": {
@@ -3167,9 +3164,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "db_stats": (
         (
-            "本番のデータベースの表ごとの件数・日付範囲・デモ混在。取込が想定通りか見る用。読み取り専用。"
+            "本番のデータベースの表ごとの件数・日付範囲・デモ混在。取込が想定通りか見る用。"
             "既定は MAX(rowid) の概算（削除があると多め）。exact=true で COUNT(*)。"
-            "tables で対象を絞る。daily_prices の codes/days は exact のときだけ。"
+            "daily_prices の codes/days は exact のときだけ。"
             "1クエリ約2秒・全体約8秒で打ち切り、超えた表は (timeout)。"
         ),
         {
@@ -3189,7 +3186,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_db_stats,
     ),
     "db_lookup": (
-        "1銘柄のマスタ・直近株価・決算・指標。code は 7203 / 72030 / 262A0。",
+        "1銘柄のマスタ・直近株価・決算・指標。",
         {
             "type": "object",
             "properties": {
@@ -3220,8 +3217,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "db_schema": (
         (
-            "本番のデータベースのテーブル/ビューと列（sqlite_master と pragma_table_info）。読み取り専用。"
-            "sqlite_* と秘密表は出さない。tables で対象を絞る。db=forecasts で決算予想の台帳。"
+            "本番のデータベースのテーブル/ビューと列。"
+            "sqlite_* と秘密表は出さない。db=forecasts で決算予想の台帳。"
         ),
         {
             "type": "object",
@@ -3240,7 +3237,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "xbrl_compare": (
         (
             "1銘柄の実績を期末ごとに statements / TDnet XBRL / EDINET XBRL で並べて OK / DIFF / MISSING。"
-            "既定は直近 8 期。各期に doc_id・提出日・連結/単体・訂正。読み取り専用。"
+            "既定は直近 8 期。各期に doc_id・提出日・連結/単体・訂正。"
         ),
         {
             "type": "object",
@@ -3259,13 +3256,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "financial_statements": (
         (
-            "1銘柄の BS / PL / CF を TSV で。既定は主要項目（百万円）、detail=full は取得済み本表の全科目（千円・主書類ID付き）。"
+            "1銘柄の BS / PL / CF。既定は主要項目（百万円）、detail=full は全科目（千円・主書類ID付き）。"
             "列は四半期末（古い→新しい、YY.MM。決算月の列が通期）。"
             "1株当たりは円。PL・CF は期首からの累計。米国基準は無し。"
-            "主要項目の BS・CF は見出しの変わる所に `# 資産 > 流動資産` 形の行。"
-            "full は書類の値を要素ごとに出し、見出しの行は無い。要素の付け替えで同じ科目が 2 行に割れても直さないので、要素の列で読む。"
-            "最後の行は出どころ、会計基準が混ざる表はその前に列ごとの会計基準の行。"
-            "基準を移った会社は後ろに `## 前の会計基準の期` と前の基準の表。"
+            "full では同じ科目が 2 行に割れることがあるので、要素の列で読む。"
+            "会計基準を移った会社は、後ろに `## 前の会計基準の期` の表が付く。"
         ),
         {
             "type": "object",
@@ -3306,7 +3301,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "1銘柄の最新の有報（訂正を除く）の「主要な設備の状況」と「設備の新設、除却等の計画」を、書類の段落と表のまま返す。"
             "工場・事業所の所在地・土地の面積・帳簿価額・従業員数と、新設計画の総額・既支払額・着手と完了の年月・増加能力が入る。"
-            "数には直さず、単位は表の見出しと（注）から読む。ZIP が手元に無ければ書類の番号だけ返す。読み取り専用。"
+            "単位は表の見出しと（注）から読む。本文を読めない有報は書類の番号だけ返す。"
         ),
         {
             "type": "object",
@@ -3318,7 +3313,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "major_customers": (
         (
             "1銘柄の有報の「主要な顧客ごとの情報」を年ごとに返す。顧客名・関連するセグメント・売上高（百万円）・売上に占める割合（%）。"
-            "顧客名は空白の違いだけを無視して年をまたいで突き合わせ、名寄せはしない。10% 以上の顧客がいない年・読めなかった年はその旨を 1 行で返す。読み取り専用。"
+            "顧客名は書類のままなので、書き方が変わった会社は別の行になる。10% 以上の顧客がいない年・読めなかった年はその旨を書く。"
         ),
         {
             "type": "object",
@@ -3332,11 +3327,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "company_excel": (
         (
-            "会社が IR ページに置く Excel（Dataset・ファクトブック・データブックなど）を、セル番地つきの表で読む。"
+            "会社が IR ページに置く Excel（Dataset・ファクトブック・データブックなど）を、セル番地つきの表で読む。読める会社は一部だけ。"
             "短信にも XBRL にも無い業種別の取扱高・顧客数・単価・コスト内訳の実額などが入る。"
             "形は会社ごとに違うので、期・項目・単位は表の見出しから読み、答えにはセル番地を添える。"
-            "sheet を省くとシートと版の一覧。rows・cols・query で範囲を絞る。as_of を渡すと、その時刻に見えた版だけ。"
-            "取り込む銘柄は config/market/company_excel.json に手で足す。読み取り専用。"
+            "先に sheet を省いてシートと版の一覧を見て、rows・cols・query で範囲を絞る。"
         ),
         {
             "type": "object",
@@ -3356,7 +3350,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "市場全体で XBRL と statements の実績を期末で突き合わせた一致率と DIFF 上位。"
             "source は edinet（既定）か tdnet。since は xbrl_filings.submitted_at。"
-            "restated は TDnet の訂正短信が statements より後に別の開示で出し直した期（一致率に数えない）。読み取り専用。"
+            "restated は TDnet の訂正短信が statements より後に別の開示で出し直した期（一致率に数えない）。"
         ),
         {
             "type": "object",
@@ -3380,7 +3374,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "date": {"type": "string", "description": "YYYY-MM-DD。既定 今日"},
                 "today": {"type": "string", "description": "未発表の判定日。既定 今日"},
-                "sort": {"type": "string", "enum": list(earnings_tools.SORTS), "description": "既定 time（画面順）。pts_* は PTS 騰落順"},
+                "sort": {"type": "string", "enum": list(earnings_tools.SORTS), "description": "既定 time（発表時刻順）。pts_* は PTS 騰落順"},
                 "sectors": {"type": "array", "items": {"type": "string"}, "description": "33業種名（電気機器）。未分類も可"},
                 "quarters": {"type": "array", "items": {"type": "string", "enum": list(earnings_tools.QUARTERS)}, "description": "FY・5Q は 4Q"},
                 "codes": {"type": "array", "items": {"type": "string"}},
@@ -3392,14 +3386,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_detail": (
         (
-            "1銘柄の決算表。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴。years=表示年数。百万円。"
+            "1銘柄の決算表。累計の年比較と中間・通期予想、3か月の時系列、進捗率の年比較、通期予想の修正履歴。百万円。"
         ),
         {
             "type": "object",
             "properties": {
                 "code": {"type": "string"},
                 "disclosure_no": {"type": "string", "description": "earnings_day の disclosure_no。既定は最新の実績開示"},
-                "years": {"type": "integer", "description": f"1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS}"},
+                "years": {"type": "integer", "description": f"表示する年数 1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS}"},
                 "as_of": AS_OF_ARG,
             },
             "required": ["code"],
@@ -3408,8 +3402,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "share_actions": (
         (
-            "1銘柄の株式分割・併合等の権利落ち履歴（daily_prices の ex_rt・adj_factor）と、"
-            "直近の短信の発行済株式数・自己株式数・期中平均株式数。株価は出さない。読み取り専用。"
+            "1銘柄の株式分割・併合等の権利落ち履歴と、"
+            "直近の短信の発行済株式数・自己株式数・期中平均株式数。株価は出さない。"
         ),
         {
             "type": "object",
@@ -3425,11 +3419,11 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "1銘柄の開示（TDnet の短信・修正・月次・適時開示、EDINET の有報・四半期報・半期報・臨時報告書、"
             "ログミーファイナンスの説明会の書き起こし（決算説明会・個人投資家向け説明会））と"
-            "決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（corpus にある書類だけ doc_id がある）。"
-            "説明資料は索引が済なら読める（ページの本文と画像は briefing_page）。"
-            "既定は直近 1 年で、それより前に残っている件数も返す。古い書類は since に日付を渡すと出る。"
+            "決算説明資料の一覧。種類つき。本文は corpus_read に doc_id を渡す（doc_id が空の書類は読めない）。"
+            "説明資料は索引が済なら briefing_page で読める。"
+            "既定は直近 1 年。古い書類は since に日付を渡すと出る。"
             "その他（自己株式の取得状況・人事・株主総会・製品の発表など）は件数だけ返し、categories に other を渡すと出る。"
-            "as_of を渡すとその時刻までに出た書類だけで、1 年もその時刻から数える。"
+            "as_of を渡すと、1 年もその時刻から数える。"
         ),
         {
             "type": "object",
@@ -3572,12 +3566,12 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "corpus_search": (
         (
-            "開示の文章（短信の添付資料・有報の章・適時開示・説明会の書き起こし）の全文検索。書類ごとの最新版の章から、新しい順に抜粋を返す。"
-            "空白で区切った語はすべて含む行だけ。3 字以上の語は索引で引き、2 字以下は全件を読むので遅い。"
-            "section は tdnet が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・"
+            "開示の文章（短信の添付資料・有報の章・適時開示・説明会の書き起こし）の全文検索。新しい順に抜粋を返す。"
+            "空白で区切った語をすべて含む行だけ。2 字以下の語は遅い。"
+            "section は tdnet（短信）が results（経営成績）・financial_position（財政状態とキャッシュ・フロー）・"
             "outlook（業績予想）・dividend（利益配分）・notes（財務諸表と注記）・other（その他）。"
-            "章に分ける前の版しか無い短信は qualitative（添付資料まるごと）。"
-            "edinet は TextBlock の名前（BusinessRisksTextBlock、"
+            "章に分かれていない短信は qualitative（添付資料まるごと）。"
+            "edinet（有報）は TextBlock の名前（BusinessRisksTextBlock、"
             "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock、"
             "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock など）。"
             f"timely は適時開示（修正、{'、'.join(TIMELY_LABELS)}と、briefing_search に無い決算補足資料・質疑応答などの説明資料）で、"
@@ -3585,8 +3579,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "買収した会社の業績・借入や増資の額・事故の影響額は timely に載る。"
             "logmi はログミーファイナンスの説明会の書き起こし（doc_id は logmi-<記事番号>、doc_type は earnings_call か ir_seminar、"
             "available_at は記事の公開日時で開催日ではない）。章は説明のスライドごとの pres-NN <見出し> と、"
-            "質疑応答の問いごとの qa-NN <問い>。経営陣の口頭の補足と質疑の答えが読める。"
-            "as_of を渡すと、その時刻までに開示された文章だけ（日付だけなら その日の 0:00 JST）。読み取り専用。"
+            "質疑応答の問いごとの qa-NN <問い>。"
         ),
         {
             "type": "object",
@@ -3605,9 +3598,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "corpus_read": (
         (
-            "開示の 1 つの書類の章の全文（書類ごとの最新版）。doc_id は corpus_search の doc_id。"
+            "開示の 1 つの書類の章の全文。"
             "section を省くと、章が 1 つならその本文、2 つ以上なら章の名前と字数の一覧を返す。"
-            "長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。読み取り専用。"
+            "長い章は offset と max_chars で区切って読み、next_offset が null になるまで続ける。"
         ),
         {
             "type": "object",
@@ -3625,9 +3618,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "briefing_search": (
         (
             "決算説明資料のページ単位の全文検索。新しい順に該当ページと抜粋を、資料ごとにまとめて返す。"
-            "空白で区切った語はすべて含むページだけ。3 字以上の語は FTS5 trigram で引き、2 字以下は本文を照合する。"
+            "空白で区切った語をすべて含むページだけ。"
             "code を渡すと文字抽出できない資料（検索漏れになりうる資料）の一覧も返す。"
-            "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。as_of が日付だけなら 0:00 JST。読み取り専用。"
         ),
         {
             "type": "object",
@@ -3646,10 +3638,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "briefing_toc": (
         (
-            "決算説明資料の目次一覧または銘柄の資料一覧。"
-            "document_id を渡すとその資料のページごとの見出し・文字数・種類（page_kind。no_text は文字なし）・大きな画像の有無（1 / 0）・抜粋を TSV で返す。"
-            "document_id を省いて code を渡すと、その銘柄の索引済み資料一覧を新しい順に TSV で返す。"
-            "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
+            "決算説明資料の目次、または銘柄の資料の一覧。"
+            "document_id を渡すとその資料のページごとの見出し・文字数・種類（page_kind。no_text は文字なし）・大きな画像の有無（1 / 0）・抜粋を返す。"
+            "document_id を省いて code を渡すと、その銘柄の読める資料を新しい順に返す。"
         ),
         {
             "type": "object",
@@ -3667,9 +3658,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "briefing_page": (
         (
             "決算説明資料の指定ページの本文テキストと原本スライド画像。"
-            f"pages で複数ページ（{BRIEFING_MAX_PAGES} ページまで、番号順にそろえる）を 1 回で読み、文書の項目を 1 度だけ返す。page か pages のどちらか 1 つを渡す。"
-            "include_image=true で原本 PDF の該当ページを PNG 画像として併せて返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。"
-            "as_of を渡すとその時刻までに出た資料だけ（公表日の時刻が 00:00:00 ならその日の 23:59:59 とみなす）。読み取り専用。"
+            f"page か pages（{BRIEFING_MAX_PAGES} ページまで、番号順に返す）のどちらか 1 つを渡す。"
+            "include_image=true で該当ページの PNG 画像も返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。"
         ),
         {
             "type": "object",
@@ -3691,11 +3681,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "fx_rate": (
         (
-            "指定日の為替レート。保存は EUR ベース（ECB / Frankfurter）。"
-            "任意ペアは EUR クロス（例: USD/JPY = EURJPY / EURUSD）。"
+            "指定日の為替レート（ECB の公表値。EUR を含まない組は EUR を挟んだ計算値）。"
             "休日・ECB非公表日は指定日以前の直近営業日（as_of）を使う。"
             "requested_date と as_of が違うときは holiday_fallback=true。"
-            "pair（USD/JPY）または base と quote。読み取り専用。"
+            "pair（USD/JPY）または base と quote。"
         ),
         {
             "type": "object",
@@ -3712,10 +3701,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "fx_rates": (
         (
-            "期間の為替レート（公表日のみ）を TSV で。先頭に始め・終わり・変化率・高値・安値。"
-            "保存は EUR ベースのクロス計算。休日は系列に含めない。特定日を直近営業日で埋めたいときは fx_rate。"
+            "期間の為替レート（ECB の公表日のみ）。先頭に始め・終わり・変化率・高値・安値。"
+            "休日は系列に含めない。特定日を直近営業日で埋めたいときは fx_rate。"
             "pair（USD/JPY）または base と quote。interval は day / week / month（週・月の最後の公表日）。"
-            "lines は 1-500。読み取り専用。"
         ),
         {
             "type": "object",
@@ -3735,21 +3723,20 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_list": (
         (
-            "マクロ指標の一覧を TSV で。FRED（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）と、"
+            "マクロ指標の一覧。FRED（米金利・VIX・原油・銅・米 CPI・雇用・半導体生産・日本の長期金利と輸出など）、日本銀行（boj.*）、"
             "日本工作機械工業会の工作機械受注（jmtba.*。総額・内需・外需の速報と確報、内需の業種別・外需の国と地域別・販売額・受注残高の確報）。"
             "series_id・名前・分類・頻度・単位・最初と最後の観測日・最後の値。"
-            "as_of を渡すと、その時刻に見えた版だけで数える。読み取り専用。"
         ),
         {"type": "object", "properties": {"as_of": AS_OF_ARG}},
         tool_macro_list,
     ),
     "macro_series": (
         (
-            "マクロ指標（FRED・工作機械受注）の期間の値を TSV で。先頭に始め・終わり・差・高値・安値。"
-            "値は後から改定されるので版ごとに持ち、各日付の見える最新の版を返す。"
-            "release は版の名前（FRED はその版が出た米国の日付、工作機械受注は 速報 / 確報）。工作機械受注は印字の前月比・前年同月比も返す。"
-            "as_of を渡すと、その時刻に見えた版だけ（FRED は版の米国の日付の翌日 23:59:59 JST、工作機械受注は掲示の予定時刻から）。as_of が無ければ最新の版。"
-            "interval は day / week / month（週・月の最後の観測）。lines は 1-500。series_id は macro_list。読み取り専用。"
+            "マクロ指標（FRED・工作機械受注）の期間の値。先頭に始め・終わり・差・高値・安値。"
+            "値は後から改定されるので、各日付の最新の版を返す。"
+            "release は版の名前（FRED はその版が出た米国の日付、工作機械受注は 速報 / 確報）。工作機械受注は公表された前月比・前年同月比も返す。"
+            "as_of を渡すと、その時刻に見えた版だけ（FRED は版の米国の日付の翌日 23:59:59 JST、工作機械受注は掲示の予定時刻から）。"
+            "interval は day / week / month（週・月の最後の観測）。"
         ),
         {
             "type": "object",
@@ -3767,12 +3754,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "macro_value": (
         (
-            "マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測を JSON で。"
+            "マクロ指標（FRED・工作機械受注）の、指定日以前で値のある最後の観測。"
             "その版の名前（FRED は出た米国の日付、工作機械受注は 速報 / 確報）・見える時刻・初出の版と値（first_*）・"
             "値の変わった版の数（versions。初出を含む）も返す。"
-            "as_of を渡すと、その時刻に見えた版だけ。"
             "月次は観測日が月初（CPI の 1 月分は 2024-01-01、工作機械受注の 2026 年 10 月分は 2026-10-01）。"
-            "series_id は macro_list。読み取り専用。"
         ),
         {
             "type": "object",
@@ -3786,7 +3771,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_macro_value,
     ),
     "monthly_list": (
-        "月次表がある銘柄の一覧を TSV で。表のある年、業種、全店・既存店の前年比、公表日の分かる最新の月と公表日。GET /api/v1/tables。code を渡すとその銘柄だけ（表が無ければ 0 件）。",
+        "月次表がある銘柄の一覧。表のある年、業種、全店・既存店の前年比、公表日の分かる最新の月と公表日。code を渡すとその銘柄だけ。",
         {
             "type": "object",
             "properties": {
@@ -3797,7 +3782,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_list,
     ),
     "monthly_get": (
-        "銘柄×年度の月次表を TSV で。GET /api/v1/tables/{code}/{year}。行ごとに element・unit・1〜12 月の値。無い月は空、0 は実ゼロ。as_of のとき、公表日の分からない月を銘柄の過去の公表の遅れから仮置きで見せたら、その月を表の前に並べる。",
+        "銘柄×年度の月次表。行ごとに element・unit・1〜12 月の値。無い月は空、0 は実ゼロ。as_of のとき、公表日が分からず推定で見せた月があれば、その月を表の前に並べる。",
         {
             "type": "object",
             "properties": {
@@ -3810,7 +3795,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_get,
     ),
     "monthly_add_element": (
-        "月次表に要素を登録。POST /api/v1/tables/{code}/{year}/elements。unit は PDF 見出しから (number / yoy_index / yoy_pct)。yoy_pct の POST/PUT は保存 unit を yoy_index にする。類似は 409。force=true で強制。既存行の unit 変更は同じパスへ PUT {element, unit}。PUT unit は値を書き換えない。",
+        "月次表に行を足す。unit は PDF 見出しから (number / yoy_index / yoy_pct)。yoy_pct は yoy_index で保存する。似た名前の行があれば 409 で断り、force=true で作る。既にある行の unit は monthly_put_doc で変える。",
         {
             "type": "object",
             "properties": {
@@ -3820,7 +3805,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "unit": {
                     "type": "string",
                     "enum": ["number", "yoy_index", "yoy_pct"],
-                    "description": "From PDF heading, never from magnitude. number=count. yoy_index=100 is flat, store as-is. yoy_pct=signed change (e.g. -7.1); POST stores yoy_index. Value +100 is ingest, not this tool.",
+                    "description": "From PDF heading, never from magnitude. number=count. yoy_index=100 is flat, store as-is. yoy_pct=signed change (e.g. -7.1); stored as yoy_index.",
                 },
                 "force": {"type": "boolean", "description": "create even if a similar element exists"},
             },
@@ -3829,8 +3814,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_add_element,
     ),
     "monthly_put_values": (
-        "月次セルを一括 upsert（訂正用）。PUT /api/v1/tables/{code}/{year}/values/batch。保存形（指数）を送る。unit は無い。+100 しない。value の null は削除。新規登録は monthly_ingest。新しい月のセルを作るときも publication を付ける。省くとその月は unknown/manual。"
-        + _CHANGE_TEXT + "無いと 400 CHANGE_REQUIRED。" + _PUBLICATION_TEXT,
+        (
+            "月次表のセルを直す（訂正用。新規登録は monthly_ingest）。value は保存形（前年比は 100 基準の指数。+100 しない）で送り、null はそのセルを消す。"
+            "入っている値を変えるときは change を付ける（無いと 400 CHANGE_REQUIRED）。新しい月のセルを作るときは publication を付ける（省くと公表日は unknown）。"
+        ),
         {
             "type": "object",
             "properties": {
@@ -3857,7 +3844,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_put_values,
     ),
     "monthly_delete_element": (
-        "月次の空行を消す。DELETE /api/v1/tables/{code}/{year}/elements。値が残っていれば 409。表は残す。新規登録は monthly_ingest。",
+        "月次の空行を消す。値が残っていれば 409。表は残す。",
         {
             "type": "object",
             "properties": {
@@ -3870,7 +3857,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_delete_element,
     ),
     "monthly_get_doc": (
-        "銘柄×年度の月次表を 1 枚の文書で返す。GET /api/v1/tables/{code}/{year}/doc。空の行も含む。行ごとに element / unit（保存形）/ values（\"1\"〜\"12\"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。",
+        "銘柄×年度の月次表を 1 枚の文書で返す。空の行も含む。行ごとに element / unit（保存形）/ values（\"1\"〜\"12\"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。",
         {
             "type": "object",
             "properties": {
@@ -3882,8 +3869,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_get_doc,
     ),
     "monthly_put_doc": (
-        "monthly_get_doc の文書を直して丸ごと返す。PUT /api/v1/tables/{code}/{year}/doc。1 トランザクション。行名は渡したまま（正規化・エイリアスを掛けない）。行の改名は was に元の名前、element に新しい名前（値はサーバーが移す）。文書に無い行は削除。was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。version が GET 後に変わっていれば 409 VERSION_MISMATCH（GET からやり直す）。改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。新しい月の値を書くときも publication を付ける。省くとその月は unknown/manual。"
-        + _CHANGE_TEXT + "無いと 400 CHANGE_REQUIRED。" + _PUBLICATION_TEXT,
+        (
+            "monthly_get_doc の文書を直して丸ごと返す。文書に無い行は削除。行の改名は was に元の名前、element に新しい名前（値は引き継ぐ）。"
+            "was の無い新しい名前は作成（unit 必須）。values を省いた行は値をそのまま、渡した行は 12 か月を丸ごと置き換え（無い月・null は削除）。values は保存形（+100 しない）。"
+            "改名・作成・削除・unit 変更は allow_structure_change=true のときだけ（無ければ 409 STRUCTURE_CHANGED）。"
+            "読んだあとに表が変わっていれば 409 VERSION_MISMATCH（monthly_get_doc からやり直す）。"
+            "dry_run=true は書かずに差分（changes）を返す。木に入らない行は warnings。"
+            "入っている値を変えるときは change を付ける（無いと 400 CHANGE_REQUIRED）。新しい月の値を書くときは publication を付ける（省くと公表日は unknown）。"
+        ),
         {
             "type": "object",
             "properties": {
@@ -3917,7 +3910,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_put_doc,
     ),
     "monthly_set_industry": (
-        "月次業種を付ける。PUT /api/v1/tables/{code}/industry。銘柄マスタの業種とは別。",
+        "月次業種を付ける。銘柄マスタの業種とは別。",
         {
             "type": "object",
             "properties": {
@@ -3929,15 +3922,21 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_set_industry,
     ),
     "monthly_ingest": (
-        "PDF月次を暦年に割り当てて登録。POST /api/v1/tables/{code}/ingest。year は渡さない（値のある右端の列と as_of から決める。右の空欄の列は年を動かさない。値の無い POST は 400）。dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、DB には書かない。only_months は YYYY-MM で、mapping のあと該当列だけ書く。年付き put は訂正用で unit も +100 もしない。unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct は符号付き変化率。ingest は yoy_index と value+100 で書く。yoy_index と number はそのまま。新規行で、strip 後の名前が同じ number と yoy の既存行が rows に無いときは 409 YOY_NUMBER_CONFLICT。同じ POST に両方あれば通る。force=true で作る。"
-        + _CHANGE_TEXT + "省くと publication の日付の確報・訂正とみなす。" + _PUBLICATION_TEXT,
+        (
+            "PDF月次を暦年に割り当てて登録。year は渡さない（値のある右端の列と as_of から決まる。値が 1 つも無いと 400）。"
+            "dry_run=true は fy_end_month / layout / mapping と書くはずのセルを返し、書かない。only_months は YYYY-MM で、その月の列だけ書く。セルの訂正は monthly_put_values。"
+            "unit は PDF 見出しから number / yoy_index / yoy_pct（大きさから推測しない）。yoy_pct（符号付き変化率）は +100 して yoy_index で保存し、yoy_index と number はそのまま保存する。"
+            "同じ指標が number と前年比の別々の行になるときは 409 YOY_NUMBER_CONFLICT。既にある行も rows に入れるか、force=true で作る。"
+            "入っている値を変えるときは change を付ける（省くと publication の日付の確報・訂正とみなす）。"
+            "TDnet の月次は publication に開示日と source=tdnet_pdf を付ける（省くと公表日は unknown）。"
+        ),
         {
             "type": "object",
             "properties": {
                 "code": {"type": "string", "description": "4-5 character stock code (7203, 72030, 262A0)"},
                 "months": {
                     "type": "array",
-                    "description": "PDF column months in left-to-right order, integers 1-12. Duplicates allowed for year-wrap (e.g. Genky 13-col Jun…Jun).",
+                    "description": "PDF column months in left-to-right order, integers 1-12. Duplicates allowed for year-wrap (e.g. 13 columns Jun…Jun).",
                     "items": {"type": "integer"},
                 },
                 "rows": {
@@ -3981,7 +3980,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_ingest,
     ),
     "monthly_publications": (
-        "exact でない月次の公表日を code, year, month の順で返す。埋め戻しのあと、estimated と unknown を調べ、本当の開示日を monthly_set_publication で入れる。GET /api/v1/tables/publications。code / year_from / year_to / confidence（estimated か unknown。省くと両方）で絞る。limit は既定 50、最大 200。offset で次のページ。next_offset が null なら終わり。各行は published_on, published_time, basis, confidence, unknown_reason, source_ref。exact は返さない。",
+        "公表日が estimated か unknown の月次を code, year, month の順で返す。調べた本当の開示日は monthly_set_publication で入れる。next_offset が null なら終わり。各行は published_on, published_time, basis, confidence, unknown_reason, source_ref。",
         {
             "type": "object",
             "properties": {
@@ -4000,7 +3999,13 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_publications,
     ),
     "monthly_set_publication": (
-        "銘柄×暦年×月の公表日だけを書く。値は再取り込みしない。PUT /api/v1/tables/publications/{code}/{year}/{month}。date は調べた開示日 YYYY-MM-DD。source は tdnet_pdf、ir_page、ir_html、manual、first_seen、unknown。manual はニュース記事などで人が調べた発表日。公表日が分からないと分かったら source は unknown で date は省く。既に日付のある行（exact か estimated）を unknown に戻すときは override=true が要る（無いと kept のまま変わらない）。doc_id は TDnet の開示番号。url は IR BANK や IR アーカイブの URL。filename は PDF 名。題名やページからその月だと分かれば confidence は exact。既に exact の行は override=true のときだけ上書きする。省くと、日付が違うときと既存に時刻があるときは kept のまま変えない。同じ日で既存に時刻が無く、新しい候補が exact で時刻を持つときは、override なしで時刻だけ補う（日付・basis・source_ref はそのまま、status は updated）。その月に値が無ければ 404。",
+        (
+            "銘柄×暦年×月の公表日だけを書く。値は変えない。その月に値が無ければ 404。date は調べた開示日 YYYY-MM-DD。"
+            "source の manual はニュース記事などで人が調べた発表日、unknown は公表日が分からないと分かったとき（date は省く）。"
+            "題名やページからその月だと分かれば confidence は exact。"
+            "exact の行を変えるときと、日付のある行（exact か estimated）を unknown に戻すときは override=true が要る。無いと status が kept で変わらない。"
+            "同じ日の exact の行に時刻だけを足すのは override なしでできる。"
+        ),
         {
             "type": "object",
             "properties": {
@@ -4036,7 +4041,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "model_snapshot": (
         (
-            "財務モデルを作る材料を as_of 時点で読めるものだけで 1 つの JSON にして返す。保存しない。"
+            "財務モデルを作る材料を as_of 時点で読めるものだけで返す。"
             "過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、"
             "最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、"
             "as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。"
@@ -4054,8 +4059,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "model_guide": (
         (
-            "財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、"
-            "DB から自動で入る market と actuals、作る手順（定規当てを避けドライバーに分解し、実績期には開示値だけを書き、予想の数量は prev・yoy で連鎖させる）、小さな完全な例。model_put の前に読む。"
+            "財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、作る手順、小さな完全な例。"
+            "モデルの文書を書く前に読む。"
         ),
         {"type": "object", "properties": {}},
         tool_model_guide,
@@ -4081,11 +4086,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "model_compute": (
         (
-            "財務モデルを最新の株価・決算実績（DB から自動で取る market と actuals）で計算し、論点、PL アンカーの式、"
-            "PL アンカー（＋内訳）→ KPI の四半期と通期の表（TSV）、会社計画差、バリュエーション（PER・EV/営業利益）、issue を返す。"
-            "code で保存した版を、doc で保存しない文書をその場で計算する（どちらか 1 つ。app には何も書かない）。"
-            "scenario で保存したシナリオを、overrides でその場の上書きを当てる。rows で内訳・KPI の行を絞る。"
-            f"sections で出す節を絞る（{'・'.join(model_tools.SECTION_NAMES)}。先頭行と issue はいつも出る）。"
+            "財務モデルを最新の株価・決算実績で計算し、論点、PL アンカーの式、"
+            "PL アンカー（＋内訳）→ KPI の四半期と通期の表、会社計画差、バリュエーション（PER・EV/営業利益）、issue を返す。"
+            "code で保存した版を、doc で保存しない文書を計算する（どちらか 1 つ。何も保存しない）。"
         ),
         {
             "type": "object",
@@ -4110,7 +4113,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_compute,
     ),
     "model_put": (
-        "財務モデルの文書を丸ごと最新の market・actuals で検証し、新しい版として保存する。PUT /api/stock/{code}/model。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
+        "財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
         {
             "type": "object",
             "properties": {
@@ -4125,7 +4128,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_put,
     ),
     "model_patch": (
-        "最新の財務モデルを部分的に直し、新しい版として保存する。PATCH /api/stock/{code}/model。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。",
+        "最新の財務モデルを部分的に直し、新しい版として保存する。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。",
         {
             "type": "object",
             "properties": {
@@ -4181,8 +4184,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "report_put": (
         (
             "保存した財務モデルの 1 つの版に、銘柄分析レポート（ブルとベアの討論の決着と本文）を付けて保存する。"
-            "POST /api/stock/{code}/reports。model_key と model_revision の版が無ければ 404。"
-            "レポートは追記だけで、直すときも丸ごと送り直す。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。"
+            "model_key と model_revision の版が無ければ 404。"
+            "直すときも丸ごと送り直す（前のレポートは残る）。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。"
             "書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。dry_run=true は検証だけ。"
             "文書の形: schemaVersion は \"1.0\"。stance は bullish（強気）・neutral（中立）・cautious（慎重）。"
             "stanceReason は判断が変わる分岐条件。bullSurvived・bearSurvived は討論で残った主張 [{claim, evidence}]（各 10 個まで）、"
@@ -4191,7 +4194,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 ブル・ベアの決着と主要リスク）・"
             "outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。"
             "claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。"
-            "数の表は持たない（数の正本はモデル）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。"
+            "数の表は入れない（数はモデルに書く）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。"
         ),
         {
             "type": "object",
@@ -4213,9 +4216,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "report_delete": (
         (
-            "銘柄分析レポート 1 本を消す。DELETE /api/stock/{code}/reports/{id}。本番の行を消す。元に戻せない。"
+            "銘柄分析レポート 1 本を消す。本番の行を消す。元に戻せない。"
             "消す前に report_get で中身と id を確かめる。その銘柄に無い id は 404 で何も消さない。"
-            "付いた財務モデルの版は消さない。返すのは消した行の id、code、model_key、model_revision、author_ai、saved_at と deleted=true。"
+            "付いた財務モデルの版は消さない。"
         ),
         {
             "type": "object",
@@ -4244,9 +4247,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     "limit_reason_put": (
         (
             "ストップ高・ストップ安銘柄の変動理由（AI が適時開示や報道で調べた要約と根拠）を保存する。"
-            "POST /api/ranking/limit-reasons。その日にストップ高・ストップ安を付けていなければ 404。"
-            "追記のみで、同じ銘柄・日・方向の最新と同じ内容なら行を足さない（unchanged=true）。"
-            "reason は 200 字まで、sources は [{title, url, date, note}] を 10 個まで（url は https か http の URL、または /api/stock/pdf/開示番号）。"
+            "その日にストップ高・ストップ安を付けていなければ 404。"
+            "直すときも送り直す。同じ銘柄・日・方向の最新と同じ内容なら行を足さない（unchanged=true）。"
+            "sources の url は https か http の URL、または /api/stock/pdf/開示番号。"
             "検証の誤りは保存せず 422 LIMIT_REASON_INVALID で issues を全部返す。dry_run=true は検証だけ。"
         ),
         {
@@ -4272,7 +4275,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "limit_reason_delete": (
         (
-            "保存したストップ高・ストップ安の AI 調査理由を 1 行消す。DELETE /api/ranking/limit-reasons/{id}。本番の行を消す。元に戻せない。"
+            "保存したストップ高・ストップ安の AI 調査理由を 1 行消す。本番の行を消す。元に戻せない。"
             "消す前に limit_reason_list で reason_id を確かめる。無い id は 404 で何も消さない。"
         ),
         {
@@ -4288,7 +4291,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
 
 
 GUIDE_RULES: tuple[str, ...] = (
-    "個人用の日本株分析 stock-analyzer の MCP。下は分類ごとのツールと入口で、引数と返す形は各ツールの説明にある。",
+    "日本株の決算・開示・株価・月次・マクロを読む MCP。下は分類ごとのツールと使い分け。",
     "code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。",
     (
         "as_of（YYYY-MM-DD か YYYY-MM-DDTHH:MM、時差が無ければ JST、日付だけは 0:00）を受けるツールは、"
@@ -4349,9 +4352,8 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "財務モデル",
         (
             "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
-            "文書は model_put で 1 回だけ送る（error があれば保存せず 422 で issue を全部返すので、そのときだけ直して送り直す）。"
-            "model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめ、要る節だけ sections で出す。"
-            "直しは model_get で読んで model_patch。model_put・model_patch では毎回 author_ai で作成 AI を選び、Gemini 以外は author_version で番号を指定する。"
+            "文書は model_put で 1 回だけ送り、error が返ったときだけ直して送り直す。"
+            "model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめる。直しは model_get で読んで model_patch。"
             "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
             "銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
