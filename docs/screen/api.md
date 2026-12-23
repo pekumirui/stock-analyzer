@@ -35,6 +35,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 
 - `today` が効くのは `margin` と `next_earnings` の「今後」の判定だけ。`quote` と `metrics` はいつも最新の値を返すので、過去の時点の答えとしては使えない（KAB-911）
 - `margin` は `today` の夜に見えたもの。規則は [株価・決算](../jobs/market.md)「信用規制と信用残高」。`alert` が null で `alerts_date` があれば規制なし、両方 null なら規制の一覧そのものが無い。`balance` は `margin_balances` と規制の一覧の残高のうち申込日が新しいほう
+- `margin.lending_fee` は直近の申込日（`lending_fees_date`）の逆日歩（KAB-922）。`per_day` は 1 株 1 日あたりの円で、満額（株不足なし）は 0。`max_per_day` は最高料率。`lending_fee` が null で `lending_fees_date` があれば、その日の一覧に無い銘柄。両方 null なら逆日歩の記録そのものが無い
 
 ## 銘柄の開示の一覧（`/api/stock/{code}/filings`）
 

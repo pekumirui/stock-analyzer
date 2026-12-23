@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from ..models import MarginAlert as A
 from ..models import MarginBalance as B
-from ..models import LendingFee, SectorShortSelling, ShortPosition, StockClassInterval, Topix
+from ..models import LendingFee, SectorShortSelling, ShortPosition, Stock, StockClassInterval, Topix
+from ..paper_trade.calendar import next_session, previous_session
 
 MARGIN_TYPES = ("貸借", "信用", "その他")
 UNDATED_PUBLISHED_AFTER = 2
@@ -42,6 +43,11 @@ def margin_types_on(db: Session, day: date, code: str | None = None) -> dict[str
     t = StockClassInterval
     q = select(t.code, t.margin_type).where(t.valid_from <= day, t.valid_to > day)
     return dict(db.execute(q if code is None else q.where(t.code == code)).all())
+
+
+def tradable_margin_types(db: Session, day: date) -> dict[str, str | None]:
+    known = {code: kind for code, kind in margin_types_on(db, day).items() if kind}
+    return {**dict(db.execute(select(Stock.code, Stock.margin_type)).all()), **known}
 
 
 def alerts_on(db: Session, day: date) -> dict[str, A]:
@@ -108,3 +114,19 @@ def sector_short_ratios_on(db: Session, day: date) -> tuple[date | None, dict[st
 def lending_fees_for(db: Session, app_date: date) -> dict[str, float] | None:
     rows = db.execute(select(LendingFee.code, LendingFee.fee).where(LendingFee.app_date == app_date)).all()
     return {code: fee or 0.0 for code, fee in rows} or None
+
+
+def fee_per_day(row: LendingFee) -> float:
+    return row.fee / row.days if row.fee else 0.0
+
+
+def latest_lending_date(db: Session, day: date) -> date | None:
+    published = previous_session(previous_session(next_session(day)))
+    return db.scalar(select(LendingFee.app_date).where(LendingFee.app_date <= published)
+                     .order_by(LendingFee.app_date.desc()).limit(1))
+
+
+def lending_fees_on(db: Session, day: date, code: str | None = None) -> tuple[date | None, dict[str, LendingFee]]:
+    latest = latest_lending_date(db, day)
+    q = select(LendingFee).where(LendingFee.app_date == latest)
+    return latest, {r.code: r for r in db.scalars(q if code is None else q.where(LendingFee.code == code))}
