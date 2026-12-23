@@ -84,6 +84,7 @@ class Run:
 
     def settle(self, day: date) -> None:
         w = self.w
+        w.alert("99990", day, "002")
         for code, *regulation in self.published[day]:
             w.alert(code, day, *regulation)
         before = dict(w.query("SELECT order_id, reserved_margin FROM pt_orders WHERE status IN ('open', 'pending_data')"))

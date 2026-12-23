@@ -1,19 +1,26 @@
 from __future__ import annotations
 
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
 from threading import Barrier
 
 import pytest
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "deploy"))
+
+from alert_patterns import should_page
+
 from app.paper_trade import orders, settlement
 from tests.paper_trade.conftest import SESSIONS, World, jst
 
-A, B = "72030", "67580"
+A, B, UNRELATED = "72030", "67580", "99990"
 D0, D1, D2, D3, D4 = SESSIONS[2:7]
 
 
-def _world(root, close: float = 1000.0) -> World:
+def _world(root, close: float = 1000.0, regulations: bool = True) -> World:
     w = World(root)
     for code in (A, B):
         w.stock_row(code)
@@ -21,6 +28,8 @@ def _world(root, close: float = 1000.0) -> World:
         w.prices(code, close)
     for d in SESSIONS:
         w.fees(d)
+        if regulations:
+            w.alert(UNRELATED, d, "002")
     return w
 
 
@@ -106,6 +115,7 @@ def _jumping_on_d2(root) -> World:
         w.price(A, d, close)
         w.bars(A, d, [("09:00", close, 1_000_000)])
         w.fees(d)
+        w.alert(UNRELATED, d, "002")
     w.account(cash=1_000_000)
     settlement.settle_through(w.paper, w.market, D0, w.log)
     _place(w, "margin_long", "buy", 2_500, jst(D2, "08:00"))
@@ -175,3 +185,46 @@ def test_settling_the_last_day_again_keeps_the_orders_already_placed_for_the_nex
     waiting = w.dump()
     assert _settle(w, D0).complete
     assert w.dump() == waiting
+
+
+@pytest.mark.parametrize("trade_type,side,regulation", [
+    ("margin_long", "buy", ("006", 1, 0)), ("margin_short", "sell", ("001", 0, 1)), ("margin_long", "buy", ("004", 1, 0)),
+    ("margin_long", "buy", None),
+])
+def test_an_opening_waits_for_the_regulations_of_its_day(tmp_path, trade_type, side, regulation) -> None:
+    results = []
+    for late in (False, True):
+        w = _world(tmp_path / str(late), regulations=False)
+        w.account(cash=1_000_000)
+        w.hold("a1", B, 300)
+        w.alert(UNRELATED, D0, "002")
+        for code in (A, B):
+            w.bars(code, D1, [("09:00", 1000.0, 1_000_000)])
+        _settle(w, D0)
+        opening = _place(w, trade_type, side, 2_000, jst(D1, "08:00"))
+        _place(w, "cash", "sell", 100, jst(D1, "08:00"), code=B)
+        if late:
+            assert _settle(w, D1) == settlement.Outcome("a1", D1, pending=[opening])
+            assert w.query("SELECT order_id FROM pt_orders WHERE status = 'pending_data'") == [(opening,)]
+            [said] = [line for line in w.logs if "pending_data" in line]
+            assert should_page("batch", said) and f"orders={opening} " in said and "margin_alerts" in said
+        w.alert(UNRELATED, D1, "002")
+        if regulation:
+            w.alert(A, D1, *regulation)
+        assert _settle(w, D1).complete
+        results.append(w.results())
+    assert results[0] == results[1]
+    stopped = regulation is not None and regulation[0] != "004"
+    assert w.query("SELECT status, filled_qty = 0 FROM pt_orders WHERE order_id = ?", opening) == [("filled" if not regulation else "expired", int(stopped))]
+
+
+def test_a_day_without_openings_does_not_need_the_regulations(tmp_path) -> None:
+    w = _world(tmp_path, regulations=False)
+    w.account()
+    w.lot("a1", A, "margin_short", 100, 100_000, D0)
+    w.bars(A, D1, [("09:00", 1000.0, 1_000_000)])
+    _place(w, "margin_short", "buy", 100, jst(D1, "08:00"))
+    _place(w, "cash", "buy", 100, jst(D1, "08:00"))
+    assert _settle(w, D1).complete
+    assert w.query("SELECT DISTINCT status FROM pt_orders") == [("filled",)]
+    assert not [line for line in w.logs if "pending_data" in line]

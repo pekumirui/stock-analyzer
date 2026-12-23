@@ -35,6 +35,7 @@ def w(world: World) -> World:
         world.margin_type(code, "貸借")
     for d in SESSIONS:
         world.fees(d)
+        world.alert("99990", d, "002")
     return world
 
 
