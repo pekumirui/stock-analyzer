@@ -156,6 +156,26 @@
 | `_MONTHLY_LIST_TABLES` | `( "monthly_tables", "monthly_elements", "monthly_values", "monthly_issuers", "stocks", )` |
 | `_TRIGGER_EVENTS` | `(("INSERT", "ai"), ("UPDATE", "au"), ("DELETE", "ad"))` |
 
+## `app/paper_trade/margin.py`
+
+| 名前 | 値 |
+|---|---|
+| `BUY_INTEREST_RATE` | `Fraction("0.0280")` |
+| `LENDING_FEE_RATE` | `Fraction("0.0115")` |
+| `SUBSTITUTE_RATE` | `Fraction("0.80")` |
+| `MAINTENANCE_RATE` | `Fraction("0.20")` |
+| `MINIMUM_DEPOSIT` | `300_000` |
+| `DUE_MONTHS` | `6` |
+| `YEAR_DAYS` | `365` |
+| `LEGS` | `{ ("cash", "buy"): Leg("現物買", True, 1), ("cash", "sell"): Leg("現物売", False, 1), ("margin_…` |
+| `DIRECTION` | `{trade_type: leg.direction for (trade_type, _), leg in LEGS.items()}` |
+| `CARRY` | `{"margin_long": ("margin_interest", BUY_INTEREST_RATE), "margin_short": ("lending_fee", L…` |
+| `STANDARD` | `Terms(Fraction("0.30"), Fraction(0))` |
+| `FIRST_STAGE` | `Terms(Fraction("0.50"), Fraction("0.20"))` |
+| `REGULATED` | `{ "003": FIRST_STAGE, "004": Terms(Fraction("0.70"), Fraction("0.40")), "005": Terms(Frac…` |
+| `SUSPENDED` | `"006"` |
+| `PRORATED` | `("entry_value", "required_margin", "required_cash", "premium")` |
+
 ## `jobs/ops/backup_db.py`
 
 | 名前 | 値 |

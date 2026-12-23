@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, timedelta
+from functools import cache
 
 FIXED_HOLIDAYS = ((1, 1), (2, 11), (2, 23), (4, 29), (5, 3), (5, 4), (5, 5), (8, 11), (11, 3), (11, 23))
 HAPPY_MONDAYS = ((1, 2), (7, 3), (9, 3), (10, 2))
@@ -18,6 +19,7 @@ def _equinoxes(year: int) -> tuple[date, date]:
     return date(year, 3, int(20.8431 + drift)), date(year, 9, int(23.2488 + drift))
 
 
+@cache
 def holidays(year: int) -> frozenset[date]:
     named = {date(year, m, d) for m, d in FIXED_HOLIDAYS}
     named |= {_nth_monday(year, m, n) for m, n in HAPPY_MONDAYS}
@@ -35,6 +37,13 @@ def holidays(year: int) -> frozenset[date]:
 
 def is_session(day: date) -> bool:
     return day.weekday() < 5 and (day.month, day.day) not in EXCHANGE_CLOSED and day not in holidays(day.year)
+
+
+def next_session(day: date) -> date:
+    day += timedelta(days=1)
+    while not is_session(day):
+        day += timedelta(days=1)
+    return day
 
 
 def trading_days(known: Sequence[date], until: date) -> tuple[date, ...]:
