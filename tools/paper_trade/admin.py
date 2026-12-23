@@ -125,7 +125,7 @@ def settle(args: argparse.Namespace, out: TextIO) -> None:
     until = date.fromisoformat(args.date) if args.date else datetime.now(JST).date()
     for o in settle_through(paper_db.open_engine(args.db), _market(args), until, log=lambda line: print(line, file=out)):
         if o.pending:
-            print(f"{o.account_id} {o.day}: 1 分足待ちの注文 {o.pending}", file=out)
+            print(f"{o.account_id} {o.day}: データ待ち（1 分足か規制の一覧）の注文 {o.pending}", file=out)
 
 
 def force_liquidate(args: argparse.Namespace, out: TextIO) -> None:

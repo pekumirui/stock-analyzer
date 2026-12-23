@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -48,7 +49,7 @@ def test_settle_reports_orders_waiting_for_bars(w) -> None:
     orders.place(w.paper, w.market, "a1", orders.OrderRequest(CODE, "buy", 100, "market", None, "x"), jst(OPENED, "08:00"))
     text = _run(w, "settle", "--date", OPENED.isoformat())
     assert "WARNING paper_trade pending_data account=a1" in text
-    assert "a1 2026-03-23: 1 分足待ちの注文 [1]" in text
+    assert "a1 2026-03-23: データ待ち（1 分足か規制の一覧）の注文 [1]" in text
 
 
 def test_report_lists_accounts_and_positions(w) -> None:
@@ -141,3 +142,27 @@ def test_force_liquidate_clears_a_delisted_short_past_its_due_date(world, monkey
     assert "WARNING paper_trade stale" not in _run(w, "settle", "--date", last.isoformat())
     assert w.query("SELECT margin_short_value, margin_pnl FROM pt_daily_nav WHERE date = ?", last.isoformat()) == [(0, 0)]
     assert w.query("SELECT COUNT(*) FROM pt_orders WHERE status = 'open'") == [(0,)]
+
+
+@pytest.mark.parametrize("held", [("cash",), ("margin_long",), ("margin_short",), ("cash", "margin_short"), ("cash", "margin_long", "margin_short")])
+def test_stale_names_every_trade_type_that_force_liquidate_needs(world, monkeypatch, held) -> None:
+    w = world
+    monkeypatch.setattr(admin, "_market", lambda _args: w.market)
+    w.stock_row(CODE)
+    w.prices(CODE, 1000.0, days=SESSIONS[:3])
+    w.prices("67580", 1000.0)
+    w.account("a1")
+    for trade_type in held:
+        if trade_type == "cash":
+            w.hold("a1", CODE, 100)
+        else:
+            w.lot("a1", CODE, trade_type, 100, 100_000, OPENED)
+    settle = ("settle", "--date", SESSIONS[3].isoformat())
+    [stale] = [line for line in _run(w, *settle).splitlines() if "WARNING paper_trade stale" in line]
+    named = re.search(r"trade_type=(\S+) (\S+)の銘柄の日足が無い", stale)
+    assert named[1] == ",".join(held)
+    assert named[2] == "・".join({"cash": "現物", "margin_long": "買建", "margin_short": "売建"}[t] for t in held)
+    for trade_type in named[1].split(","):
+        _run(w, "force-liquidate", "--id", "a1", "--code", CODE, "--trade-type", trade_type, "--price", "1000", "--note", "TOB",
+             "--date", SESSIONS[3].isoformat())
+    assert "stale" not in _run(w, "settle", "--date", SESSIONS[4].isoformat())
