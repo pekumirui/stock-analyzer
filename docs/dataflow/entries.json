@@ -423,6 +423,7 @@
     "earnings_events": "W",
     "index_bars": "W",
     "indicators": "W",
+    "lending_fees": "W",
     "margin_alerts": "W",
     "margin_balances": "W",
     "market_breadth_daily": "W",

@@ -4065,6 +4065,104 @@
    ]
   },
   {
+   "name": "lending_fees",
+   "type": "table",
+   "comment": "日証金の品貸料（逆日歩。東証。1 株あたりの円）。制度信用の売り方が払い、買い方が受け取る。配布は直近の申込日だけなので、取り損ねた日は後から埋まらない。申込日の料率は app/market/margin.py の lending_fees_for で引く\n機能: 株価・決算 / WITHOUT ROWID",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ stocks.code（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "app_date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "貸借申込日。料率が出るのは翌営業日の午前"
+    },
+    {
+     "name": "settle_date",
+     "type": "DATE",
+     "nullable": false,
+     "default": null,
+     "comment": "決済日"
+    },
+    {
+     "name": "over_lent",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "貸株超過株数。東証と PTS の合算"
+    },
+    {
+     "name": "max_fee",
+     "type": "FLOAT",
+     "nullable": false,
+     "default": null,
+     "comment": "最高料率（円）。1 日 1 株"
+    },
+    {
+     "name": "fee",
+     "type": "FLOAT",
+     "nullable": true,
+     "default": null,
+     "comment": "当日品貸料率（円）。1 株・品貸日数の合計で、days を掛けた後の値。NULL=満額（株不足が無く料率の決定が無い）, 0=入札の結果 0 円"
+    },
+    {
+     "name": "days",
+     "type": "INTEGER",
+     "nullable": true,
+     "default": null,
+     "comment": "当日品貸日数。満額は NULL"
+    },
+    {
+     "name": "restriction",
+     "type": "VARCHAR",
+     "nullable": true,
+     "default": null,
+     "comment": "日証金の制限。注意 / 停止。無ければ NULL"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "ix_lending_fees_app_date",
+     "def": "CREATE INDEX ix_lending_fees_app_date ON lending_fees (app_date)",
+     "table": "lending_fees",
+     "columns": [
+      "app_date"
+     ]
+    }
+   ],
+   "constraints": [
+    {
+     "name": "pk_lending_fees",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, app_date)",
+     "table": "lending_fees",
+     "columns": [
+      "code",
+      "app_date"
+     ]
+    },
+    {
+     "name": "ref_lending_fees_code",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+     "table": "lending_fees",
+     "referenced_table": "stocks",
+     "columns": [
+      "code"
+     ],
+     "referenced_columns": [
+      "code"
+     ]
+    }
+   ]
+  },
+  {
    "name": "limit_move_reasons",
    "type": "table",
    "comment": "AI が調べたストップ高・ストップ安の理由（KAB-883）。追記のみで、同じ銘柄・日・方向では最新の行を出す\n機能: 株価・決算",
@@ -10485,6 +10583,18 @@
     "edinet_code"
    ],
    "def": "宣言だけ（DB の制約なし）: (edinet_code) → edinet_filers (edinet_code)",
+   "virtual": true
+  },
+  {
+   "table": "lending_fees",
+   "columns": [
+    "code"
+   ],
+   "parent_table": "stocks",
+   "parent_columns": [
+    "code"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
    "virtual": true
   },
   {
