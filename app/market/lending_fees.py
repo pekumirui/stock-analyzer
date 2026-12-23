@@ -18,6 +18,7 @@ from ..db import run_sqlite_write, upsert
 from ..jmtba import USER_AGENT
 from ..models import LendingFee, Topix
 from ..paper_trade.calendar import trading_days
+from ..share_paths import share_path
 
 ALERT = "WARNING lending_fees"
 RETRY_BACKOFF_SEC = (5, 10, 20, 40)
@@ -151,10 +152,20 @@ def missing_dates(db: Session, day: date) -> list[date]:
     return [d for d in due if d not in stored and (d == due[-1] if first is None else first < d)]
 
 
+def _parse_or_keep(data: bytes, day: date) -> list[Fee]:
+    try:
+        return parse(data)
+    except LendingFeesError as exc:
+        kept = share_path("lending_fees") / f"{day}.csv"
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(data)
+        raise LendingFeesError(f"{exc}（原本 {kept}）") from exc
+
+
 def ingest(db: Session, day: date, get: Callable[[], bytes] = fetch) -> None:
     got = None
     try:
-        fees = parse(get())
+        fees = _parse_or_keep(get(), day)
         changed = save(db, fees)
         got = fees[0].app_date
         print(f"品貸料 申込日 {got} {len(fees)} 銘柄" + (f" / 入れてあった値と違う {changed} 銘柄を入れ替え" if changed else ""))

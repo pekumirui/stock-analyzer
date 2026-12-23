@@ -226,7 +226,9 @@ def test_rerun_of_a_day_before_the_first_stored_one_is_quiet(db, capsys) -> None
     assert _alerts(capsys) == []
 
 
-def test_failure_keeps_the_stored_day_and_pages(db, capsys) -> None:
+def test_failure_keeps_the_stored_day_and_pages(db, capsys, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("SHARE_ROOT", str(tmp_path))
+
     def down() -> bytes:
         raise httpx.ConnectError("down")
 
@@ -240,6 +242,18 @@ def test_failure_keeps_the_stored_day_and_pages(db, capsys) -> None:
     ingest(db, TUE, _file)
     assert _alerts(capsys) == []
     assert _stored(db) == {FRI: MIN_ROWS, MON: MIN_ROWS}
+
+
+def test_unreadable_file_is_kept_and_can_be_taken_in_later(db, capsys, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("SHARE_ROOT", str(tmp_path))
+    changed = _file().replace("決済日".encode("cp932"), "受渡日".encode("cp932"))
+    ingest(db, TUE, lambda: changed)
+    kept = tmp_path / "lending_fees" / f"{TUE}.csv"
+    assert kept.read_bytes() == changed
+    assert str(kept) in _alerts(capsys)[0]
+    kept.write_bytes(_file())
+    ingest(db, TUE, kept.read_bytes)
+    assert _stored(db) == {MON: MIN_ROWS}
 
 
 def test_fetch_retries_then_gives_up() -> None:
