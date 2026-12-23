@@ -10,13 +10,14 @@ from ...models import Statement
 from ...monthly.ingest import (
     MonthlyIngestError, map_pdf_columns, parse_as_of, serialize_column_mapping,
 )
+from ...monthly.past_values import Unkept, revised_by
 from ...monthly.publications import Pub, PublicationError, parse_publication, record_written, value_months
 from ...monthly.store import record_element_source
 from ..shape import Shape
 from ._common import (
     ApiError, _canonical_element, _ensure_element, _ingest_error, _parse_code, _parse_dry_run,
     _parse_ingest_rows, _parse_month, _parse_months, _parse_only_months, _require_object,
-    _require_stock, _touch_monthly_issuer, _upsert_value, _year_alias, forbid_proxied_write,
+    _require_stock, _touch_monthly_issuer, _upsert_value, _year_alias, change_from_body, forbid_proxied_write,
 )
 
 router = APIRouter()
@@ -143,6 +144,8 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
 
     updated: list[dict] = []
     changed = False
+    stated = change_from_body(body)
+    change = revised_by(publication) if stated is Unkept.NOT_STATED else stated
     posted = [(element, unit) for element, _force, unit, _values, _sources in rows]
 
     def _apply() -> None:
@@ -166,7 +169,7 @@ def ingest_monthly(code: str, payload: dict | None = Body(None),
                         _ensure_element(db, code, year_i, name, force, unit, posted=posted)
                         for label, label_unit in sources:
                             record_element_source(db, code, year_i, label, label_unit, name, via)
-                    if _upsert_value(db, code, year_i, name, month, values_by_col[col]):
+                    if _upsert_value(db, code, year_i, name, month, values_by_col[col], change):
                         changed = True
                 by_year[year_i].append(month)
             for year_i in sorted(by_year):

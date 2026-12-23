@@ -42,6 +42,7 @@ PAGE: tuple[tuple[str, str], ...] = (
     ),
     ("batch", "gap daily_prices date=2026-11-24 count=0 prior_median=4219 prior_days=3"),
     ("batch", "2026-12-12 21:40:31 gap monthly code=9007 pdf_month=2026-10 db_latest=2026-09 days=22 pdf=20261120_9007_小田急.pdf"),
+    ("batch", "2026-12-12 21:40:31 gap monthly correction code=8410 days=2 pdf=20261210_8410_セブン銀行_(訂正).pdf"),
     (
         "batch",
         "2026-11-24 19:30:40 gap daily_prices date=2026-11-24 count=0 prior_median=4219 prior_days=3",

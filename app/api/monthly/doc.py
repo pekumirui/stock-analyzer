@@ -16,7 +16,7 @@ from ...monthly.tree import MONTHLY_TREES, assign_tree_rows
 from ..shape import Shape, one_of
 from ._common import (
     ApiError, _element_unit, _get_element, _get_table, _parse_code, _parse_value, _parse_year,
-    _require_object, _require_stock, _upsert_value, forbid_proxied_write,
+    _require_object, _require_stock, _upsert_value, change_from_body, forbid_proxied_write,
     publication_from_body, stamp_new_months,
 )
 from .tables import table_year_payload
@@ -250,7 +250,7 @@ def _doc_plan(db: Session, code: str, year_i: int, body: dict) -> dict:
             "structural": structural, "warnings": warnings}
 
 
-def _doc_apply(db: Session, code: str, year_i: int, plan: dict, pub) -> None:
+def _doc_apply(db: Session, code: str, year_i: int, plan: dict, pub, change) -> None:
     before = value_months(db, code)
     for name in plan["deleted"]:
         delete_monthly_element(db, code, year_i, name)
@@ -273,7 +273,7 @@ def _doc_apply(db: Session, code: str, year_i: int, plan: dict, pub) -> None:
             _get_element(db, code, year_i, r["element"]).unit = r["unit"]
         if r["values"] is not None:
             for m, v in r["values"].items():
-                _upsert_value(db, code, year_i, r["element"], m, v)
+                _upsert_value(db, code, year_i, r["element"], m, v, change)
     listed = [m for r in plan["rows"] if r["values"] is not None for m, v in r["values"].items() if v is not None]
     stamp_new_months(db, code, before, pub, (year_i, max(listed)) if listed else None)
     db.flush()
@@ -292,6 +292,7 @@ def put_table_doc(code: str, year: str, payload: dict | None = Body(None),
     year_i = _parse_year(year)
     body = _require_object(payload)
     pub = publication_from_body(body)
+    change = change_from_body(body)
     allow = body.get("allow_structure_change") is True
     dry_run = body.get("dry_run") is True
     plan = _doc_plan(db, code, year_i, body)
@@ -306,7 +307,7 @@ def put_table_doc(code: str, year: str, payload: dict | None = Body(None),
         return out
 
     def _write() -> None:
-        _doc_apply(db, code, year_i, _doc_plan(db, code, year_i, body), pub)
+        _doc_apply(db, code, year_i, _doc_plan(db, code, year_i, body), pub, change)
 
     run_sqlite_write(db, _write)
     out["version"] = _doc_version(_doc_state(db, code, year_i))

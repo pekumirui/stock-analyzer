@@ -4,6 +4,8 @@ import argparse
 import json
 import shutil
 import sys
+import unicodedata
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -25,6 +27,8 @@ from jobs.monthly.tdnet_monthly_pdf_sidecar import (
 from jobs.monthly.tdnet_monthly_r2 import DEFAULT_DEST, MONTHLY_SKIP_CODES
 
 IGNORE = Path(__file__).resolve().parents[2] / "config" / "monthly" / "monthly_gap_ignore.json"
+CHECKED = Path(__file__).resolve().parents[2] / "config" / "monthly" / "monthly_corrections_checked.json"
+CORRECTION_MARK = "訂正"
 GRACE_DAYS = 3
 LOOKBACK_DAYS = 90
 JST = timezone(timedelta(hours=9))
@@ -54,6 +58,27 @@ def find_gap(code: str, docs: list[tuple[date, tuple[int, int], str]],
     return Gap(code, month, db_latest, pdf, (today - disclosed).days)
 
 
+@dataclass(frozen=True)
+class Correction:
+    code: str
+    pdf: str
+    days: int
+
+    def line(self) -> str:
+        return f"gap monthly correction code={self.code} days={self.days} pdf={self.pdf}"
+
+
+def _same_name(name: str) -> str:
+    return unicodedata.normalize("NFC", name)
+
+
+def open_corrections(code: str, pdfs: list[tuple[date, str]], revised_from: set[str], checked: set[str],
+                     today: date) -> list[Correction]:
+    settled = {_same_name(name) for name in revised_from | checked}
+    return [Correction(code, pdf, (today - disclosed).days) for disclosed, pdf in pdfs
+            if CORRECTION_MARK in _same_name(pdf) and _same_name(pdf) not in settled]
+
+
 def read_month(disclosed: date, pdf: Path) -> tuple[int, int] | None:
     titled = month_from_title(pdf.name, disclosed)
     if titled is not None:
@@ -76,8 +101,16 @@ def latest_months(db) -> dict[str, tuple[int, int]]:
     return {code: (ym // 100, ym % 100) for code, ym in rows}
 
 
+def revised_sources(db) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = defaultdict(set)
+    for code, ref in db.execute(text(
+            "SELECT DISTINCT code, replaced_by FROM monthly_past_values WHERE replaced_by IS NOT NULL")):
+        out[code].add(ref)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="月次 PDF が出ているのに DB の最新の月がそれより古い銘柄を 1 行ずつ出す")
+    ap = argparse.ArgumentParser(description="月次 PDF が出ているのに DB の最新の月がそれより古い銘柄と、値に反映していない訂正を 1 行ずつ出す")
     ap.add_argument("--dest", default=DEFAULT_DEST)
     ap.add_argument("--today", type=date.fromisoformat, default=datetime.now(JST).date())
     args = ap.parse_args(argv)
@@ -87,17 +120,25 @@ def main(argv: list[str] | None = None) -> int:
     db = SessionLocal()
     try:
         latest = latest_months(db)
+        revised = revised_sources(db)
     finally:
         db.close()
     since = args.today - timedelta(days=LOOKBACK_DAYS)
-    gaps = 0
+    checked = set(json.loads(CHECKED.read_text(encoding="utf-8")))
+    gaps = corrections = 0
     for code, code_dir in _code_dirs(Path(args.dest), None):
         code5 = code + "0" if len(code) == 4 else code
         gap = find_gap(code, read_docs(code_dir, since), latest.get(code5), args.today)
         if gap:
             gaps += 1
             print(gap.line(), flush=True)
-    print(f"monthly_gap done gaps={gaps}", flush=True)
+        if code5 not in latest or code in MONTHLY_SKIP_CODES:
+            continue
+        pdfs = [(disclosed, pdf.name) for disclosed, pdf in dated_pdfs(code_dir) if since <= disclosed <= args.today]
+        for correction in open_corrections(code, pdfs, revised.get(code5, set()), checked, args.today):
+            corrections += 1
+            print(correction.line(), flush=True)
+    print(f"monthly_gap done gaps={gaps} corrections={corrections}", flush=True)
     return 0
 
 

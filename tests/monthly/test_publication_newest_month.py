@@ -141,6 +141,7 @@ def _batch(c: TestClient, listed: frozenset[int], pub_key: str, *, newest_first:
     return c.put(f"/api/v1/tables/{CODE}/{YEAR}/values/batch", json=_with_pub({
         "element": ELEMENT,
         "values": [{"month": month, "value": float(month * 10)} for month in sorted(listed, reverse=newest_first)],
+        "change": {"reason": "misread"},
     }, pub_key))
 
 

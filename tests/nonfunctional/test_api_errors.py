@@ -9,6 +9,7 @@ RAISERS = {"ApiError", "MonthlyIngestError"}
 
 ERROR_CODES = {
     "AS_OF_REQUIRED": 400,
+    "CHANGE_REQUIRED": 400,
     "INVALID_PARAM": 400,
     "INVALID_VALUE": 400,
     "NEED_FY_END": 400,

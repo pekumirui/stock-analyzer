@@ -5174,6 +5174,96 @@
    ]
   },
   {
+   "name": "monthly_past_values",
+   "type": "table",
+   "comment": "会社の訂正や確報で差し替わる前の月次の値。as_of で当時の値を返すために持つ\n機能: 月次",
+   "columns": [
+    {
+     "name": "code",
+     "type": "VARCHAR(5)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ monthly_values.(code, year, element, month)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "year",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "→ monthly_values.(code, year, element, month)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "element",
+     "type": "VARCHAR(50)",
+     "nullable": false,
+     "default": null,
+     "comment": "→ monthly_values.(code, year, element, month)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "month",
+     "type": "INTEGER",
+     "nullable": false,
+     "default": null,
+     "comment": "→ monthly_values.(code, year, element, month)（宣言だけ。DB の制約なし）"
+    },
+    {
+     "name": "until",
+     "type": "DATETIME",
+     "nullable": false,
+     "default": null,
+     "comment": "次の値が読めるようになった日時。この時刻より前だけ、この値が見えていた\nJstDateTime: 日本時間をタイムゾーンなしで持つ"
+    },
+    {
+     "name": "value",
+     "type": "FLOAT",
+     "nullable": false,
+     "default": null
+    },
+    {
+     "name": "replaced_by",
+     "type": "TEXT",
+     "nullable": true,
+     "default": null,
+     "comment": "次の値の出どころ（ファイル名、開示番号、URL）"
+    }
+   ],
+   "indexes": [],
+   "constraints": [
+    {
+     "name": "pk_monthly_past_values",
+     "type": "PRIMARY KEY",
+     "def": "PRIMARY KEY (code, year, element, month, until)",
+     "table": "monthly_past_values",
+     "columns": [
+      "code",
+      "year",
+      "element",
+      "month",
+      "until"
+     ]
+    },
+    {
+     "name": "ref_monthly_past_values_code_year_element_month",
+     "type": "FOREIGN KEY",
+     "def": "宣言だけ（DB の制約なし）: (code, year, element, month) → monthly_values (code, year, element, month)",
+     "table": "monthly_past_values",
+     "referenced_table": "monthly_values",
+     "columns": [
+      "code",
+      "year",
+      "element",
+      "month"
+     ],
+     "referenced_columns": [
+      "code",
+      "year",
+      "element",
+      "month"
+     ]
+    }
+   ]
+  },
+  {
    "name": "monthly_publications",
    "type": "table",
    "comment": "銘柄×暦年×月の最初の公表。セルごとでも開示の履歴でもない\n機能: 月次",
@@ -10675,6 +10765,24 @@
     "code"
    ],
    "def": "宣言だけ（DB の制約なし）: (code) → stocks (code)",
+   "virtual": true
+  },
+  {
+   "table": "monthly_past_values",
+   "columns": [
+    "code",
+    "year",
+    "element",
+    "month"
+   ],
+   "parent_table": "monthly_values",
+   "parent_columns": [
+    "code",
+    "year",
+    "element",
+    "month"
+   ],
+   "def": "宣言だけ（DB の制約なし）: (code, year, element, month) → monthly_values (code, year, element, month)",
    "virtual": true
   },
   {
