@@ -480,36 +480,42 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
 
     同一銘柄が同じ日に複数開示する日があるため、一覧からは disclosure_no で一意に引く。
     省くと、決算期間の終わりの日がいちばん新しい短信を出し、後から出た過去の期の訂正も反映する。
+    修正履歴は、その短信のあとに出た業績予想の修正まで並べる。
 
     `as_of`（JST）を渡すと、その時刻までに読めた開示と XBRL だけで組む。
     """
     cut = _parse_as_of(as_of)
-    stmt = upto = None
+    stmt = upto = revised_upto = None
     if disclosure_no:
         stmt = db.get(Statement, disclosure_no)
         if stmt is not None and (stmt.code != code or not visible(cut, stmt.disclosed_date, stmt.disclosed_time)):
             stmt = None
     if stmt is None:
-        q = db.query(Statement).filter(Statement.code == code, _ACTUAL_DOC)
+        every = db.query(Statement).filter(Statement.code == code)
         if cut is not None:
-            q = q.filter(Statement.disclosed_date <= cut.date())
+            every = every.filter(Statement.disclosed_date <= cut.date())
+        q = every.filter(_ACTUAL_DOC)
         if date_:
             day = _pd(date_)
             stmt = _newest(q.filter(Statement.disclosed_date == day, Statement.is_revision.isnot(True))
                            .order_by(*NEWEST_IN_A_DAY), cut)
             q = q.filter(Statement.disclosed_date <= day)
+            every = every.filter(Statement.disclosed_date <= day)
         if stmt is None:
             stmt = _newest(q.order_by(*NEWEST_PERIOD), cut)
             last = _newest(q.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY), cut)
+            newest = _newest(every.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY), cut)
             upto = last.disclosed_date if last else None
+            revised_upto = newest.disclosed_date if newest else None
     if stmt is None:
         raise HTTPException(404, "no statement")
 
     stock = db.get(Stock, code)
     upto = upto or stmt.disclosed_date
+    revised_upto = revised_upto or upto
     src = rev_source or EP["revision_source"]
-    points = (xbrl_points(db, code, upto, as_of=cut) if src == "xbrl"
-              else jquants_points(db, stmt, as_of=cut, upto=upto))
+    points = (xbrl_points(db, code, revised_upto, as_of=cut) if src == "xbrl"
+              else jquants_points(db, stmt, as_of=cut, upto=revised_upto))
     return {
         "code": code, "name": stock.name if stock else code,
         "disclosure_no": stmt.disclosure_no,

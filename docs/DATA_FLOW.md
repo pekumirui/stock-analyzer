@@ -39,7 +39,6 @@
 - `company_excel_versions`
 - `fx_rates`
 - `homepages`
-- `index_bars`
 - `screen_metrics`
 - `sector_short_selling`
 - `tanshin_covers`

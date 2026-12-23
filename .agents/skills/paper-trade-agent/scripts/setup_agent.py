@@ -278,12 +278,10 @@ def render_mcp_json(base_url: str) -> str:
 
 
 def render_rules(tmpl: str, plan: Plan, summary: dict[str, Any]) -> str:
-    bench = summary["benchmark"]
     return tmpl.format_map({
         "initial_cash": yen(summary["initial_cash"]),
         "opened_date": summary["opened_date"],
-        "benchmark_date": bench["date"],
-        "benchmark_close": bench["topix_close"],
+        "benchmark_date": summary["benchmark"]["date"],
         "participation": percent(plan.participation_rate),
         "slippage": percent(plan.slippage_bps / 10_000),
         "repo_dir": plan.repo_dir,

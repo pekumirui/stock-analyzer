@@ -446,7 +446,7 @@ class Indicator(Base):
 
 class ScreenMetric(Base):
     __tablename__ = "screen_metrics"
-    __table_args__ = ({"comment": "銘柄を条件で探すための指標。上場中の普通株を 1 銘柄 1 行で持ち、夜の日次バッチが全部を入れ替える。"
+    __table_args__ = ({"comment": "銘柄を条件で探すための指標。上場中の普通株を 1 銘柄 1 行で持ち、日次バッチ（夕方と夜）が全部を入れ替える。"
                                   "値を出せないところは NULL（app/market/screen_metrics.py）"},)
     code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
     price_date = Column(Date, nullable=False, comment="株価の項目に使った最後の日足の日")

@@ -5,6 +5,7 @@ const MK_PERIOD_DEFAULT = 3;
 const MK_PICK = 3;
 const MK_PAL = ["#d32f2f", "#ef6c00", "#c49a00", "#2e7d32", "#00838f", "#0077b6", "#3949ab", "#8e24aa", "#c2185b", "#6d4c41", "#455a64", "#222"];
 const MK_TOPIX_COLOR = "#777";
+const MK_TOPIX_TR_COLOR = "#333";
 const MK_SECTOR_SHORT = {
   "その他製品": "その他製", "その他金融業": "他金融", "ガラス･土石製品": "ガラス", "ゴム製品": "ゴム", "サービス業": "サービス",
   "パルプ・紙": "紙パ", "不動産業": "不動産", "保険業": "保険", "倉庫･運輸関連業": "倉庫", "化学": "化学", "医薬品": "医薬品",
@@ -28,6 +29,10 @@ function mkFilled(values){
   const first = values.find(v => v != null);
   let last = first;
   return values.map(v => (last = v == null ? last : v));
+}
+
+function mkPoints(dates, values){
+  return dates.map((time, i) => values[i] == null ? {time} : {time, value: values[i]});
 }
 
 function mkMonthsBack(iso, months){
@@ -76,6 +81,9 @@ function mkCreate(id, d, lines, auto){
   chart.addSeries(LW.LineSeries, {color: MK_TOPIX_COLOR, lineWidth: 2, lineStyle: LW.LineStyle.Dashed, title: "TOPIX",
     priceLineVisible: false, crosshairMarkerVisible: false})
     .setData(d.dates.map((time, i) => ({time, value: topix[i]})));
+  chart.addSeries(LW.LineSeries, {color: MK_TOPIX_TR_COLOR, lineWidth: 2, lineStyle: LW.LineStyle.Dotted, title: "TOPIX配当込",
+    priceLineVisible: false, crosshairMarkerVisible: false})
+    .setData(mkPoints(d.dates, d.topix_tr));
   for(const l of lines){
     l.series = chart.addSeries(LW.LineSeries, {lineWidth: 2, title: l.label, visible: false,
       priceLineVisible: false, crosshairMarkerVisible: false});
@@ -183,5 +191,5 @@ async function loadMarket(){
 }
 
 if(typeof module !== "undefined" && module.exports){
-  module.exports = {mkLevels, mkFilled, mkMonthsBack, mkStart, mkVisible, mkPerf, mkAutoPick};
+  module.exports = {mkLevels, mkFilled, mkPoints, mkMonthsBack, mkStart, mkVisible, mkPerf, mkAutoPick};
 }

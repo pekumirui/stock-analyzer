@@ -61,6 +61,10 @@ def test_report_lists_accounts_and_positions(w) -> None:
     assert rows[0][:6] == ["account_id", "status", "cash", "reserved", "market_value", "nav"]
     assert [r[0] for r in rows[1:]] == ["a1", "a2"]
     assert rows[1][4:7] == ["100000", "10100000", "2026-03-23"]
+    assert dict(zip(rows[0], rows[1]))["topix_tr"] == dict(zip(rows[0], rows[1]))["alpha_ann_tr"] == ""
+    w.topix_tr({OPENED: 4000.0})
+    a1 = dict(zip(rows[0], _run(w, "report", "--id", "a1").splitlines()[1].split("\t")))
+    assert (a1["return"], a1["topix_tr"], a1["alpha_ann_tr"]) == ("1.00%", "0.00%", "1.00%")
     detail = _run(w, "report", "--id", "a1")
     assert "72030 トヨタ qty=100 avg_cost=900 close=1000.0 value=100000 unrealized=10000" in detail
     assert "a2" not in detail

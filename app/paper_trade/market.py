@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.market import margin
 from app.market.intraday import read_day
-from app.models import DailyPrice, MarginAlert, Statement, Stock, Topix
+from app.market.jquants_names import TOPIX_TR_CODE
+from app.models import DailyPrice, IndexBar, MarginAlert, Statement, Stock, Topix
 from app.paper_trade import calendar
 from app.paper_trade.fill import Bar, hits_trigger
 from app.paper_trade.schedule import JST
@@ -140,6 +141,11 @@ class Market:
     def topix_close(self, day: date) -> float | None:
         row = self._one(select(Topix.close).where(Topix.date == day))
         return None if row is None or row[0] is None else float(row[0])
+
+    def topix_tr_closes(self, since: date, until: date) -> dict[date, float]:
+        query = select(IndexBar.date, IndexBar.close).where(
+            IndexBar.code == TOPIX_TR_CODE, IndexBar.date.between(since, until), IndexBar.close.is_not(None))
+        return {day: float(close) for day, close in self._all(query)}
 
     def record_dates(self, code: str, around: date) -> list[date]:
         query = (select(Statement.period_end).distinct()
