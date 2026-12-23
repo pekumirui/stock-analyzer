@@ -84,6 +84,14 @@
 - 月次の表ではない PDF（開示終了のお知らせなど）は、`config/monthly/monthly_gap_ignore.json` にファイル名を書いて外す。題名の言葉で見分けない
 - 一部の行だけ空いたまま（`2687` の 2026-10 の連結営業利益(前年比)）は拾えない。PDF の多くの月が「‐」の行と見分けられないため
 
+### 反映していない訂正の知らせ
+
+同じジョブが、直近 90 日の PDF のうちファイル名に「訂正」があり、どの値にも反映していないものを `gap monthly correction` の行で出す（KAB-917）。訂正の書き方は会社ごとに違い、自動の取込は入っている値を訂正の PDF で上書きしないため、人か AI が直す。
+
+- 値を直すときは `monthly_put_values` の `change` を `revised` にし、`ref` に PDF のファイル名を入れる。`monthly_past_values.replaced_by` にその名前が残ると、知らせが止まる
+- 値に関わらない訂正（注記、店舗名の一覧など）と、別の経路ですでに直っていた訂正は、読んで確かめてから `config/monthly/monthly_corrections_checked.json` にファイル名と理由を書く
+- DB に値の無い銘柄と `MONTHLY_SKIP_CODES` は見ない。題名に「訂正」と書かずに過去の月を改めた開示は拾えない
+
 ### IR の表計算・JSON
 
 表計算（`jobs/monthly/ir_monthly_xls_ingest.py`）は `config/monthly/ir_monthly_xls.json` の宣言だけで読む。汎用のパーサも銘柄別のクラスも作らない。JSON（`jobs/monthly/ir_monthly_json_ingest.py`）も同じで、HTML のパーサの一覧に混ぜない。
