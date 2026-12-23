@@ -3001,7 +3001,7 @@ _CHANGE_SCHEMA = {
         "reason": {"type": "string", "enum": ["revised", "misread"], "description": "revised: the company changed the figure. misread: our own error."},
         "on": {"type": "string", "description": "revised only. Date the new figure was published, YYYY-MM-DD."},
         "time": {"type": "string", "description": "revised only. Optional HH:MM or HH:MM:SS."},
-        "ref": {"type": "string", "description": "revised only. Disclosure number, PDF filename, or URL of the new figure."},
+        "ref": {"type": "string", "description": "revised only. Where the new figure came from. For a TDnet PDF, the exact PDF file name in data/monthly; that stops the unreflected-correction alert."},
     },
     "required": ["reason"],
 }
