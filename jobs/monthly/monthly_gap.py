@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             print(gap.line(), flush=True)
         if code5 not in latest or code in MONTHLY_SKIP_CODES:
             continue
-        pdfs = [(disclosed, pdf.name) for disclosed, pdf in dated_pdfs(code_dir) if disclosed >= since]
+        pdfs = [(disclosed, pdf.name) for disclosed, pdf in dated_pdfs(code_dir) if since <= disclosed <= args.today]
         for correction in open_corrections(code, pdfs, revised.get(code5, set()), checked, args.today):
             corrections += 1
             print(correction.line(), flush=True)
