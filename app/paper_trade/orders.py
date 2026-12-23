@@ -15,7 +15,7 @@ from app.paper_trade.db import OPEN_ORDER_STATES, ORDER_TYPES, SIDES, TRADE_TYPE
 from app.paper_trade.fill import SHORT_RULE_QTY
 from app.paper_trade.margin import LEGS, Leg
 from app.paper_trade.market import TRADABLE, Market
-from app.paper_trade.schedule import JST, schedule
+from app.paper_trade.schedule import JST, Window, schedule
 
 LOT = 100
 CODE_RE = re.compile(r"^[0-9][0-9A-Z]{2}[0-9A-Z]0?$")
@@ -75,6 +75,10 @@ def normalize_code(raw: str) -> str:
     if not CODE_RE.fullmatch(code):
         raise Rejected(f"銘柄コードは 4 字か 5 字: {raw!r}")
     return code if len(code) == 5 else code + "0"
+
+
+def window_at(market: Market, now: datetime) -> Window:
+    return schedule(now, market.trading_days(now.astimezone(JST).date() + HORIZON))
 
 
 def lock(conn: Connection, account_id: str) -> Account:
@@ -187,7 +191,7 @@ def place(paper: Engine, market: Market, account_id: str, req: OrderRequest, now
     listing = market.listing(code)
     if (leg.opens or not on_margin) and (listing is None or listing.product_category != TRADABLE):
         raise Rejected(f"{code} は対象外（内国株の普通株 product_category {TRADABLE} だけ）")
-    window = schedule(now, market.trading_days(now.astimezone(JST).date() + HORIZON))
+    window = window_at(market, now)
     last = market.last_close(code, window.session_date)
     if last is None:
         raise Rejected(f"{code} は終値が無いので値幅を決められない")
@@ -209,14 +213,14 @@ def place(paper: Engine, market: Market, account_id: str, req: OrderRequest, now
             **asdict(reserve),
         )).inserted_primary_key[0]
     placed = {
-        "order_id": order_id, "code": code, "name": listing.name if listing else code, "side": req.side, "qty": req.qty,
-        "order_type": req.order_type, "limit_price": req.limit_price, "session_date": window.session_date.isoformat(),
+        "order_id": order_id, "code": code, "name": listing.name if listing else code, "trade_type": req.trade_type, "side": req.side,
+        "qty": req.qty, "order_type": req.order_type, "limit_price": req.limit_price, "session_date": window.session_date.isoformat(),
         "start_at": window.start_at.isoformat(), "cancel_until": window.cancel_until.isoformat() if window.cancel_until else None,
         "reserved_cash": reserve.reserved_cash, "last_close": {"date": last[0].isoformat(), "close": last[1]},
     }
     if on_margin:
-        placed |= {"trade_type": req.trade_type, "reserved_margin": reserve.reserved_margin,
-                   "reserved_margin_cash": reserve.reserved_margin_cash, "margin_rate": reserve.margin_rate}
+        placed |= {"reserved_margin": reserve.reserved_margin, "reserved_margin_cash": reserve.reserved_margin_cash,
+                   "margin_rate": reserve.margin_rate}
     return placed
 
 
