@@ -286,9 +286,12 @@ def _nav(conn: Connection, market: Market, account, day: date, log: Log) -> tupl
 
 
 def settle_day(paper: Engine, market: Market, account_id: str, day: date, days: Sequence[date],
-               log: Log = print) -> Outcome:
+               log: Log = print) -> Outcome | None:
     with paper.begin() as conn:
         account = lock(conn, account_id)
+        last = book.last_settled(conn, account_id)
+        if last is not None and day < last:
+            return None
         _expire_before_ex_date(conn, market, account_id, day)
         orders = _orders(conn, account_id, day)
         bars = {code: market.bars(code, day) for code in {order.code for order in orders}}
@@ -326,6 +329,9 @@ def settle_through(paper: Engine, market: Market, until: date, log: Log = print)
                 log(f"{ALERT} no_prices day={day} 日足がまだ無いので {account.account_id} は {day} から先を精算しない")
                 break
             outcome = settle_day(paper, market, account.account_id, day, days, log)
+            if outcome is None:
+                log(f"paper_trade skipped account={account.account_id} day={day} 重なった別の精算が、もうこの日より先へ進んでいる")
+                continue
             outcomes.append(outcome)
             log(f"paper_trade settled account={outcome.account_id} day={day} fills={outcome.fills} "
                 f"pending={len(outcome.pending)} nav={outcome.nav}")
