@@ -21,6 +21,7 @@ from app.paper_trade.market import DayPrice, Market
 from app.paper_trade.orders import Rejected, aware, lock, naive
 
 CALENDAR_AHEAD = timedelta(days=45)
+HELD_AS = {"cash": "現物", "margin_long": "買建", "margin_short": "売建"}
 
 Log = Callable[[str], None]
 
@@ -252,27 +253,30 @@ def annualized_alpha(cum: float, bench: float, days: int) -> float:
     return (1 + cum) ** (1 / years) - (1 + bench) ** (1 / years)
 
 
-def _stale(market: Market, account, code: str, day: date, log: Log) -> None:
+def _stale(market: Market, account, code: str, held: set[str], day: date, log: Log) -> None:
     last = market.last_close(code, day + timedelta(days=1))
     log(f"{ALERT} stale account={account.account_id} code={code} day={day} "
-        f"last={last[0] if last else None} 保有銘柄の日足が無い（上場廃止なら force-liquidate）")
+        f"last={last[0] if last else None} trade_type={','.join(t for t in HELD_AS if t in held)} "
+        f"{'・'.join(name for t, name in HELD_AS.items() if t in held)}の銘柄の日足が無い"
+        f"（上場廃止なら trade_type ごとに force-liquidate --trade-type）")
 
 
 def _nav(conn: Connection, market: Market, account, day: date, log: Log) -> tuple[int, margin.Collateral, bool]:
     value = 0
     positions, lots = book.positions(conn, account.account_id), book.lots(conn, account.account_id)
-    for code, qty in sorted(positions.items()):
-        price = market.day(code, day)
-        close = price.close if price is not None else None
+    held: dict[str, set[str]] = defaultdict(set)
+    for code, trade_type in [*((code, "cash") for code in positions), *((lot.code, lot.trade_type) for lot in lots)]:
+        held[code].add(trade_type)
+    prices = {code: market.day(code, day) for code in sorted(held)}
+    for code, price in prices.items():
+        if price is None:
+            _stale(market, account, code, held[code], day, log)
+    for code, qty in positions.items():
+        close = prices[code].close if prices[code] is not None else None
         if close is None:
             last = market.last_close(code, day + timedelta(days=1))
-            if price is None:
-                _stale(market, account, code, day, log)
             close = last[1] if last else 0.0
         value += round(qty * close)
-    for code in sorted({lot.code for lot in lots} - set(positions)):
-        if market.day(code, day) is None:
-            _stale(market, account, code, day, log)
     money = book.cash(conn, account.account_id)
     at_close = book.collateral_at_close(conn, market, account.account_id, day) if lots else margin.Collateral(cash=money)
     called = bool(lots) and (at_close.below_maintenance or book.margin_called(conn, account.account_id, before=day))

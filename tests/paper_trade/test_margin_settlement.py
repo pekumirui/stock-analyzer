@@ -809,11 +809,9 @@ def test_views_show_the_same_numbers_as_the_settled_day(w) -> None:
     _settle(w, D1)
     nav, pnl, ratio = w.query("SELECT nav, margin_pnl, maintenance_ratio FROM pt_daily_nav")[0]
     _place(w, "margin_short", "buy", 100, jst(D1, "16:00"))
-    shown = views.margin_summary(w.paper, w.market, "a1", D1)
-    assert (shown["margin_pnl"], shown["last_settled"]) == (pnl, {"date": D1.isoformat(), "maintenance_ratio": ratio, "margin_call": False})
-    assert shown["closable"] == [{"code": A, "trade_type": "margin_short", "qty": 100}]
-    [lot] = shown["lots"]
-    assert (lot["entry_price"], lot["difference"], lot["premium"], lot["unrealized"]) == (950.0, -10_000, -200, pnl)
-    summary = views.summary(w.paper, w.market, "a1", D1)
-    assert (summary["nav"], summary["buying_power"]) == (nav, shown["buying_power"])
-    assert views.positions(w.paper, w.market, "a1")[0]["sellable"] == 100
+    shown = views.summary(w.paper, w.market, "a1", jst(D1, "16:00"))
+    assert (shown["nav"], shown["margin"]["margin_pnl"], shown["margin"]["margin_call"]) == (nav, pnl, False)
+    assert (shown["last_settled"]["nav"], shown["last_settled"]["maintenance_ratio"], shown["margin"]["maintenance_ratio"]) == (nav, ratio, ratio)
+    [lot] = views.lots(w.paper, w.market, "a1", jst(D1, "16:00"))
+    assert (lot["entry_price"], lot["difference"], lot["premium"], lot["unrealized"], lot["closable"]) == (950.0, -10_000, -200, pnl, 100)
+    assert views.positions(w.paper, w.market, "a1", jst(D1, "16:00"))[0]["sellable"] == 100

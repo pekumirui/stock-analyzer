@@ -95,39 +95,48 @@ def _pct(value: float | None) -> str:
 def report(args: argparse.Namespace, out: TextIO) -> None:
     market = _market(args)
     engine = paper_db.open_engine(args.db)
-    today = datetime.now(JST).date()
+    now = datetime.now(JST)
     head = ("account_id", "status", "cash", "reserved", "market_value", "nav", "settled", "return", "topix", "alpha_ann",
-            "max_dd", "open_orders", "pending_data")
+            "max_dd", "open_orders", "pending_data", "gross", "net", "maintenance", "margin_call")
     print("\t".join(head), file=out)
     for a in accounts.summaries(engine):
         if args.id and a.account_id != args.id:
             continue
-        s = views.summary(engine, market, a.account_id, today)
+        s = views.summary(engine, market, a.account_id, now)
         live = views.orders(engine, a.account_id, status="open", limit=1000)
         stuck = views.orders(engine, a.account_id, status="pending_data", limit=1000)
-        last = s["last_settled"] or {}
+        last, margin = s["last_settled"] or {}, s["margin"]
         print("\t".join(map(str, (
             a.account_id, a.status, s["cash"], s["reserved_cash"], s["market_value"], s["nav"], last.get("date", ""),
             _pct(last.get("cum_return")), _pct(last.get("topix_return")), _pct(last.get("alpha_annualized")),
             _pct(last.get("max_drawdown")), len(live), len(stuck),
+            _pct(margin["gross_ratio"]), _pct(margin["net_ratio"]), _pct(margin["maintenance_ratio"]), "追証" if margin["margin_call"] else "",
         ))), file=out)
         if args.id:
-            for p in views.positions(engine, market, a.account_id):
+            for p in views.positions(engine, market, a.account_id, now):
                 print(f"  {p['code']} {p['name']} qty={p['qty']} avg_cost={p['avg_cost']} close={p['close']} "
                       f"value={p['market_value']} unrealized={p['unrealized']}", file=out)
+            for lot in views.lots(engine, market, a.account_id, now):
+                print(f"  {lot['code']} {lot['name']} {lot['trade_type']} qty={lot['qty']} entry_price={lot['entry_price']} close={lot['close']} "
+                      f"value={lot['market_value']} unrealized={lot['unrealized']} opened={lot['opened_date']} due={lot['due_date']}", file=out)
 
 
 def settle(args: argparse.Namespace, out: TextIO) -> None:
     until = date.fromisoformat(args.date) if args.date else datetime.now(JST).date()
     for o in settle_through(paper_db.open_engine(args.db), _market(args), until, log=lambda line: print(line, file=out)):
         if o.pending:
-            print(f"{o.account_id} {o.day}: 1 分足待ちの注文 {o.pending}", file=out)
+            print(f"{o.account_id} {o.day}: データ待ち（1 分足か規制の一覧）の注文 {o.pending}", file=out)
 
 
 def force_liquidate(args: argparse.Namespace, out: TextIO) -> None:
     day = date.fromisoformat(args.date) if args.date else datetime.now(JST).date()
     done = liquidate(paper_db.open_engine(args.db), args.id, normalize_code(args.code), args.price, day, args.note,
-                     datetime.now(JST))
+                     datetime.now(JST), args.trade_type)
+    if args.trade_type != "cash":
+        print(f"{done['account_id']} {done['code']} の建玉（{done['trade_type']}）{done['qty']} 株を {done['price']} 円で清算: "
+              f"差金 {done['difference']:,} 円、費用 {done['costs']:,} 円、実現損益 {done['realized']:,} 円、"
+              f"取り消した返済注文 {done['cancelled_closes']} 件", file=out)
+        return
     print(f"{done['account_id']} {done['code']} {done['qty']} 株を {done['price']} 円で清算: 代金 {done['proceeds']:,} 円、"
           f"実現損益 {done['realized']:,} 円、取り消した売り注文 {done['cancelled_sells']} 件", file=out)
 
@@ -155,15 +164,16 @@ def parser() -> argparse.ArgumentParser:
         cmd.add_argument("--id", required=True)
         cmd.set_defaults(run=run)
     sub.add_parser("list", help="口座の一覧").set_defaults(run=list_accounts)
-    shown = sub.add_parser("report", help="口座ごとの現金・拘束・時価・NAV・対 TOPIX。--id でその口座の保有も出す")
+    shown = sub.add_parser("report", help="口座ごとの現金・拘束・時価・NAV・対 TOPIX・グロスとネット（対 NAV）・維持率・追証。--id でその口座の保有と建玉も出す")
     shown.add_argument("--id", default=None)
     shown.set_defaults(run=report)
     run = sub.add_parser("settle", help="夜間精算を手で回す。--date の営業日まで、口座ごとにまだ精算していない日を古い順に")
     run.add_argument("--date", default=None, help="YYYY-MM-DD。省略すると今日（JST）")
     run.set_defaults(run=settle)
-    gone = sub.add_parser("force-liquidate", help="上場廃止などで値が付かない保有を確定価格で現金にする（譲渡損益と税も計上）")
+    gone = sub.add_parser("force-liquidate", help="上場廃止などで値が付かない保有か建玉を確定価格で清算する（譲渡損益と税も計上）")
     gone.add_argument("--id", required=True)
     gone.add_argument("--code", required=True)
+    gone.add_argument("--trade-type", choices=paper_db.TRADE_TYPES, default="cash", help="cash 現物、margin_long 買建、margin_short 売建")
     gone.add_argument("--price", type=float, required=True, help="確定価格（TOB 価格など、円/株）")
     gone.add_argument("--date", default=None, help="清算日 YYYY-MM-DD。省略すると今日（JST）")
     gone.add_argument("--note", required=True, help="根拠（TOB の開示など）")

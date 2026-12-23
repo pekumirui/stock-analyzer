@@ -936,6 +936,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 `mcp/paper_mcp.py` `tool_get_account_summary`
 
 口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。年率は開設から 1 年までは年率にせず期間の差をそのまま出す。
+margin は信用の状態。margin_call は追証中か、maintenance_ratio は維持率（deposit ÷ contract_value。建玉が無ければ null）、deposit は受入保証金、substitute は代用の評価額（掛目を掛けたあと）、required_margin は建玉の必要保証金、reserved_margin は約定待ちの新規の拘束、margin_power は委託保証金余力、required_cash・reserved_margin_cash はそのうち現金の分、cash_power は現金の余力、opening_capacity は増担でない銘柄を新規に建てられる代金の目安（空売りと成行はストップ高で数える。追証中・受入保証金が 30 万円未満・現金の余力が負なら 0）。difference は建玉の評価損益、costs は経過した金利・貸株料・逆日歩、margin_pnl はその差引。long_value（現物＋買建）・short_value（空売り）・gross・net は時価の円、gross_ratio・net_ratio は NAV に対する比。追証は、約定待ちの注文を引かずに大引けで数えた維持率（last_settled の maintenance_ratio）で決まる。
 
 引数: なし
 
@@ -943,7 +944,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/paper_mcp.py` `tool_get_positions`
 
-保有銘柄（コード・銘柄名・株数・売却可能株数（未約定の売りを引いた数）・平均取得単価・直近の終値・評価額・含み損益と率）。
+現物の保有（trade_type が cash。コード・銘柄名・株数・売却可能株数（未約定の売りを引いた数）・平均取得単価・直近の終値・評価額・含み損益と率）と、信用の建玉（margin_long・margin_short。1 行が 1 回の新規）。建玉の closable は未約定の返済を引いた返済可能株数、due_date は期日、entry_price は建単価、difference は評価損益、carry は経過した金利か貸株料、premium は逆日歩（受取が正）、unrealized は difference − carry + premium。返済は建日の古い順に当たる。分割・併合の権利落ち日は、夜間精算まで株数も終値も反映の前の単位で出す。
 
 引数: なし
 
@@ -951,11 +952,16 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/paper_mcp.py` `tool_place_order`
 
-新規の注文。内国株の普通株の現物だけ。買いは 100 株単位、売りも 100 株単位（端株はその株数を含めて）。買いは発注のときに代金を拘束する（指値は 指値×株数、成行は 直近の終値のストップ高×株数、どちらもスリッページ分を足す）。売りは保有から未約定の売りを引いた株数まで。当日の買いの株と売りの代金は夜間精算のあとに使える（差金決済の禁止）。reason に売買の根拠を書く。返す session_date が対象営業日、start_at が約定を始める 1 分足、cancel_until が取消の期限（null は取り消せない）。
+新規の注文。内国株の普通株だけ。100 株単位（端株の売りと返済はその株数を含めて）。
+trade_type と side の組: cash は buy=現物買・sell=現物売、margin_long は buy=信用の新規買い・sell=その返済、margin_short は sell=空売りの新規・buy=その買い戻し。
+現物の買いは発注のときに代金を拘束する（指値は 指値×株数、成行は 直近の終値のストップ高×株数、どちらもスリッページ分を足す）。現物の売りは保有から未約定の売りを引いた株数まで。当日の買いの株と売りの代金は夜間精算のあとに使える（差金決済の禁止）。
+信用の新規は 想定代金×保証金率 を拘束する。想定代金は、買いの指値が 指値×株数、買いの成行と空売りがストップ高×株数（空売りの指値がストップ高より高ければ指値）に、スリッページ分を足したもの。返す margin_rate が適用した保証金率、reserved_margin が拘束額、reserved_margin_cash がそのうち現金の分。返済は建玉から未約定の返済を引いた株数まで（get_positions の closable）。建玉か約定待ちの新規がある間、現物の買いは委託保証金余力と現金の余力の小さいほうの範囲で、委託保証金余力が負になる現物の売りは受けない。
+reason に売買の根拠を書く。返す session_date が対象営業日、start_at が約定を始める 1 分足、cancel_until が取消の期限（null は取り消せない）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4 字か 5 字の銘柄コード（7203・72030・262A0） |
+| `trade_type` |  | paper_db.TRADE_TYPES | cash 現物（省略時）、margin_long 信用買い、margin_short 空売り |
 | `side` | はい | buy / sell |  |
 | `qty` | はい | integer | 株数 |
 | `order_type` | はい | market / limit |  |
@@ -966,7 +972,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/paper_mcp.py` `tool_cancel_order`
 
-未約定の注文を取り消す。取消の期限（cancel_until）を過ぎた注文と、場中に受けた注文は取り消せない。
+未約定の注文を取り消す。取消の期限（cancel_until）を過ぎた注文と、場中に受けた注文、強制決済の注文（origin が margin_call・due）は取り消せない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -976,7 +982,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/paper_mcp.py` `tool_list_orders`
 
-注文の一覧と約定の明細（新しい順）。status は open（約定待ち）・pending_data（1 分足が無く精算待ち）・filled・expired（引けで失効。一部約定を含む）・cancelled。
+注文の一覧と約定の明細（新しい順）。status は open（約定待ち）・pending_data（1 分足か規制の一覧が無く精算待ち。同じ日のほかの注文も、open のまま一緒に待つ）・filled・expired（失効。一部約定を含む）・cancelled。origin は agent（自分の発注）・margin_call（追証の強制決済）・due（期日の強制決済）。closed_reason は、規制・信用の拘束の不足・追証・期日・分割や併合で、失効した・減った・取り消された理由。引けの失効と、前日までに受けた権利落ち日の注文の失効では null。reserved_ の額は発注のときの値で、効くのは約定待ちの間だけ。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -988,7 +994,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/paper_mcp.py` `tool_list_cash_ledger`
 
-現金の台帳（新しい順）。kind は deposit・buy・sell・dividend・tax_withheld・tax_refund・liquidation・cash_in_lieu など。
+現金の台帳（新しい順）。kind は deposit・buy・sell・dividend・tax_withheld・tax_refund・liquidation・cash_in_lieu など。信用は margin_settlement（返済の差金）・margin_interest（買建の金利）・stock_loan（空売りの貸株料）・lending_premium（逆日歩）・dividend_adjustment（配当落調整金）。信用の新規は現金を動かさない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -999,7 +1005,7 @@ exact でない月次の公表日を code, year, month の順で返す。埋め�
 
 `mcp/paper_mcp.py` `tool_get_nav_history`
 
-精算した営業日ごとの総資産（NAV）・現金・時価・TOPIX 終値・開設来リターン・TOPIX のリターン・年率の超過リターン・最大ドローダウン（古い順）。
+精算した営業日ごとの総資産（NAV）・現金・時価・TOPIX 終値・開設来リターン・TOPIX のリターン・年率の超過リターン・最大ドローダウン（古い順）。nav は cash + market_value（現物）+ margin_pnl（建玉の評価損益。費用を引いたあと）。margin_long_value・margin_short_value は建玉の時価、maintenance_ratio は大引けの維持率、margin_call は追証。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
