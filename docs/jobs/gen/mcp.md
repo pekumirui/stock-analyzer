@@ -939,6 +939,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 `mcp/paper_mcp.py` `tool_get_account_summary`
 
 口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。年率は開設から 1 年までは年率にせず期間の差をそのまま出す。名前に _tr の付く項目は配当込みTOPIX との比較で、NAV は受け取った配当を含むので対等な比較はこちら。配当込みの終値がまだ無い日は null。
+attribution は、最後に精算した日の excess_return_tr（配当込みTOPIX との差）を原因で分けた内訳で、exposure + selection は excess_return_tr に等しい。exposure は市場への投資量による分（余った現金・レバレッジ・空売り）で、前の日の大引けの持ち高（現物＋買建−空売り）と、初期資金を全額指数に置いた場合との差に、指数の騰落を掛けて数える。selection は残りの、銘柄選択による分。その日に買った株のその日の値動き、売買のスリッページ・費用・税、指数より大きく動く株や動かない株を持った効果も入る。配当は決算短信のあとに入金されるので、権利落ちから入金までは、その配当の分だけ selection が低く出る。短い期間の selection はほとんどが偶然のぶれ。days は精算した日数、average_net_ratio は大引けの net ÷ NAV の平均（NAV が 0 以下の日があれば null）、selection_volatility は日々の selection のぶれの年率（20 日分たまるまでと、NAV が 0 以下の日があれば null）。配当込みの終値が基準日か最後に精算した日に無ければ、attribution は null。
 margin は信用の状態。margin_call は追証中か、maintenance_ratio は維持率（deposit ÷ contract_value。建玉が無ければ null）、deposit は受入保証金、substitute は代用の評価額（掛目を掛けたあと）、required_margin は建玉の必要保証金、reserved_margin は約定待ちの新規の拘束、margin_power は委託保証金余力、required_cash・reserved_margin_cash はそのうち現金の分、cash_power は現金の余力、opening_capacity は増担でない銘柄を新規に建てられる代金の目安（空売りと成行はストップ高で数える。追証中・受入保証金が 30 万円未満・現金の余力が負なら 0）。difference は建玉の評価損益、costs は経過した金利・貸株料・逆日歩、margin_pnl はその差引。long_value（現物＋買建）・short_value（空売り）・gross・net は時価の円、gross_ratio・net_ratio は NAV に対する比。追証は、約定待ちの注文を引かずに大引けで数えた維持率（last_settled の maintenance_ratio）で決まる。
 
 引数: なし

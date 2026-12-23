@@ -85,6 +85,13 @@ AI エージェントが口座ごとに日本株の現物と制度信用を売�
 - 返済可能株数（`lots` の `closable`）は、約定待ちの返済を古い建玉から引いた残り
 - `topix_close`・`topix_return`・`excess_return`・`alpha_annualized` は配当なしの TOPIX との比較で、精算が `pt_daily_nav` に書いた値。名前に `_tr` の付く項目は配当込みTOPIX（`index_bars` の `6000`）との比較で、保存せず照会のたびに計算する（KAB-927）。NAV は受け取った配当を含むので、対等な比較は `_tr` のほう
 - `topix_tr_return` はその日の終値 ÷ 基準日（`benchmark_date`）の終値 − 1。どちらかの終値が無ければ、`_tr` のリターンと超過リターンは `null`。後から入れば次の照会で埋まる
+- `attribution` は `last_settled.excess_return_tr` の内訳で、`exposure` + `selection` はそれに等しい（残差の項は無い）。これも保存せず照会のたびに計算する（`app/paper_trade/attribution.py`、KAB-931）。NAV は 0 以下になりうるので、この 2 つは NAV でなく初期資金で割る
+  - W = NAV ÷ 初期資金、B = 配当込みTOPIX ÷ 基準日の終値、x =（現物＋買建−売建の時価）÷ 初期資金。基準日は W = B = 1、x = 0。r は前の日からの B の騰落率
+  - `exposure`（投資量）は (前日の x − 前日の B) × r の合計。余った現金・レバレッジ・空売りの分
+  - `selection`（銘柄選択）は W の増分 − 前日の x × r の合計。前日の持ち高で数えるので、その日に買った株のその日の値動きはこちらに入る。スリッページ・費用・税と、指数より大きく動く株や動かない株を持った効果も入る。指数は権利落ち日に配当を数えるが、NAV に入るのは決算短信のあとなので、その間は配当の分だけ低く出る。短い期間ではほとんどが偶然のぶれ
+  - `days` は精算した日数。`average_net_ratio` は大引けの（現物＋買建−売建）÷ NAV の平均
+  - `selection_volatility` は、日々の `selection` ÷ 前日の W の標本標準偏差 × √245。20 日分たまるまでは `null`（標準偏差の相対誤差は約 1/√(2n) で、20 日で 16%）
+  - 途中の日の終値が無ければ、その日を飛ばして前後の日をつなぐ（合計は変わらない）。基準日か最後に精算した日の終値が無いか、精算した日が無ければ全体が `null`。NAV が 0 以下の日があれば `average_net_ratio` と `selection_volatility` だけ `null`
 
 信用の率と数は `INSTRUCTIONS` と `rules.md.tmpl` にも書いてある。`tests/ops/test_paper_trade_agent_skill.py` が `margin.py`・`fill.py`・`tax.py` の定数と突き合わせる。
 

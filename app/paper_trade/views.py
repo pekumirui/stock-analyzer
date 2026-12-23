@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Any
 
@@ -8,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
 from app.paper_trade import book, margin
+from app.paper_trade.attribution import SettledDay, attribute
 from app.paper_trade.calendar import previous_session
 from app.paper_trade.db import (
     ORDER_STATES,
@@ -120,14 +122,16 @@ def summary(paper: Engine, market: Market, account_id: str, now: datetime) -> di
         money = book.cash(conn, account_id)
         locked, _, _ = book.reservations(conn, account_id)
         year = conn.execute(select(TaxYear).where(TaxYear.account_id == account_id, TaxYear.year == this_year)).first()
-        nav_row = conn.execute(select(DailyNav).where(DailyNav.account_id == account_id)
-                               .order_by(DailyNav.date.desc()).limit(1)).first()
+        settled = conn.execute(select(DailyNav).where(DailyNav.account_id == account_id).order_by(DailyNav.date)).all()
         backing = book.collateral(conn, market, account_id, window_at(market, now).session_date)
     value = sum(p["market_value"] or 0 for p in held)
     nav = money + value + backing.margin_pnl
-    tr_base, trs = _topix_tr(market, account, [] if nav_row is None else [nav_row])
-    tr = trs[0] if trs else {}
+    nav_row = settled[-1] if settled else None
+    tr_base, trs = _topix_tr(market, account, settled)
+    tr = trs[-1] if trs else {}
     tr_return = tr.get("topix_tr_return")
+    attribution = attribute(account.initial_cash, tr_base, [
+        SettledDay(r.nav, r.market_value + r.margin_long_value - r.margin_short_value, t["topix_tr_close"]) for r, t in zip(settled, trs)])
     return {
         "account_id": account_id, "name": account.name, "status": account.status, "opened_date": _iso(account.opened_date),
         "initial_cash": account.initial_cash, "cash": money, "reserved_cash": locked, "buying_power": backing.buying_power,
@@ -144,6 +148,7 @@ def summary(paper: Engine, market: Market, account_id: str, now: datetime) -> di
             "alpha_annualized_tr": tr.get("alpha_annualized_tr"), "max_drawdown": nav_row.max_drawdown,
             "maintenance_ratio": nav_row.maintenance_ratio,
         },
+        "attribution": attribution and asdict(attribution),
     }
 
 

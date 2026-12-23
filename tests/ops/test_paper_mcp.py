@@ -164,7 +164,7 @@ def test_place_order_after_settlement_sees_positions(client, world, tokens) -> N
     assert [h["date"] for h in history] == [SESSIONS[2].isoformat()]
     summary, _ = _call(client, tokens["claude-1"], "get_account_summary")
     assert summary["last_settled"]["date"] == SESSIONS[2].isoformat()
-    assert summary["last_settled"]["topix_tr_return"] is history[0]["topix_tr_return"] is None
+    assert summary["last_settled"]["topix_tr_return"] is history[0]["topix_tr_return"] is summary["attribution"] is None
     world.topix_tr({SESSIONS[2]: 4000.0})
     settle_through(world.paper, world.market, SESSIONS[3], world.log)
     world.topix_tr({SESSIONS[3]: 4100.0})
@@ -173,6 +173,10 @@ def test_place_order_after_settlement_sees_positions(client, world, tokens) -> N
     assert [h["topix_tr_return"] for h in history] == pytest.approx([0.0, 0.025])
     assert summary["benchmark"]["topix_tr_close"] == 4000.0
     assert summary["last_settled"]["topix_tr_return"] == history[-1]["topix_tr_return"]
+    split = summary["attribution"]
+    assert set(split) == {"days", "exposure", "selection", "average_net_ratio", "selection_volatility"}
+    assert (split["days"], split["exposure"]) == (2, pytest.approx((200_000 / summary["initial_cash"] - 1) * 0.025))
+    assert split["exposure"] + split["selection"] == pytest.approx(summary["last_settled"]["excess_return_tr"])
     assert summary["market_value"] == 200_000 and date.fromisoformat(summary["opened_date"]) == SESSIONS[2]
 
 
