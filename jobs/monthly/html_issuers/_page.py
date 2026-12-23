@@ -9,8 +9,8 @@ from jobs.monthly.html_monthly import (
     _grid_local_fy,
     _is_count_header,
     _parsed_score,
-    _section_pick_rank,
     _sticky_section_fy,
+    table_pick_ranks,
     as_of_from_table,
     as_of_prefer_grid_year,
     drop_trailing_empty_months,
@@ -134,11 +134,17 @@ def _merge_count_companions(
             have.add(key)
 
 
-def _prefer_section(candidates: list[Candidate], sections: list[str]) -> list[Candidate]:
+def _prefer_section(
+    candidates: list[Candidate],
+    sections: list[str],
+    html: str,
+) -> list[Candidate]:
     if not candidates:
         return candidates
+    tables = parse_tables(html)
+    ranks_by_index = table_pick_ranks(html, tables, sections)
     ranks = [
-        _section_pick_rank(sections[i] if i < len(sections) else "")
+        ranks_by_index[i] if i < len(ranks_by_index) else 1
         for i, _g, _p, _fy in candidates
     ]
     best = max(ranks)
@@ -235,7 +241,7 @@ def _select(
         raise ValueError(last_err or "no monthly rows")
     monthly_cands = [c for c in candidates if not _store_event(c[2])]
     sales_cands = [c for c in monthly_cands if not _count_only(c[2])]
-    pick_pool = _prefer_section(sales_cands or monthly_cands or candidates, section_texts)
+    pick_pool = _prefer_section(sales_cands or monthly_cands or candidates, section_texts, html)
     if any(c[3] is not None for c in pick_pool):
         pick_pool = [c for c in pick_pool if _has_own_year(c, fy_end_month)]
     table_index, grid_used, parsed, section_fy = max(

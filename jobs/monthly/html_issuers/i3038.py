@@ -74,7 +74,7 @@ def parse(html: str, *, as_of: str | None = None, fy_end_month: int | None = Non
     sales = [c for c in monthly if not _count_only(c[2]) and _is_sales_table(c[2])]
     if not sales:
         raise ValueError("3038 page does not match declaration")
-    pool = _prefer_section(sales, sections)
+    pool = _prefer_section(sales, sections, html)
     chosen = pick_scored(html, pool, fy_end_month)
     parsed = chosen[2]
     rows = [dict(r, values=dict(r.get("values") or {})) for r in parsed["rows"]]
