@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -24,7 +25,14 @@ TEMPLATES = SKILL / "templates"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from mcp_client import DEFAULT_BASE_URL, McpClient, McpError
+from mcp_client import (
+    DEFAULT_BASE_URL,
+    McpClient,
+    McpError,
+    read_token_file,
+    refresh_token_file,
+    write_token_file,
+)
 
 DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 TOKEN_LINE = re.compile(r"PAPER_TOKEN=([^\s]+)")
@@ -121,11 +129,8 @@ def _write_secret_file(path: Path, content: str) -> None:
     path.chmod(0o600)
 
 
-def save_tokens(path: Path, access_token: str, refresh_token: str | None = None) -> None:
-    lines = [f"PAPER_TOKEN={access_token}"]
-    if refresh_token:
-        lines.append(f"PAPER_REFRESH_TOKEN={refresh_token}")
-    _write_secret_file(path, "\n".join(lines) + "\n")
+def save_tokens(path: Path, body: dict[str, Any]) -> None:
+    write_token_file(path, body)
     say(f"トークンを保存した（600）: {path}")
 
 
@@ -191,7 +196,7 @@ def poll_device_login(plan: Plan, state: dict[str, Any]) -> str:
         })
         if status == 200 and body.get("access_token"):
             plan.device_state_file.unlink(missing_ok=True)
-            save_tokens(plan.token_file, str(body["access_token"]), body.get("refresh_token"))
+            save_tokens(plan.token_file, body)
             return str(body["access_token"])
         err = body.get("error")
         if err == "authorization_pending":
@@ -331,7 +336,13 @@ def setup(plan: Plan) -> Check | None:
         state = pending or start_device_login(plan)
         token = poll_device_login(plan, state)
     else:
-        token = read_token(plan.token_file)
+        read_token(plan.token_file)
+        try:
+            if refresh_token_file(plan.token_file, plan.base_url):
+                say("トークンの期限が近いので更新した")
+        except McpError as exc:
+            raise SystemExit(f"{exc}。--relogin で認証をやり直す") from None
+        token = read_token_file(plan.token_file)
     ensure_repo(plan)
     write_new(plan.repo_dir / ".mcp.json", render_mcp_json(plan.base_url))
     ensure_lines(plan.repo_dir / ".gitignore", IGNORED)
@@ -343,6 +354,21 @@ def setup(plan: Plan) -> Check | None:
     write_new(plan.repo_dir / "mcp_client.py", client_src, mode=stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP)
     commit_and_push(plan)
     return check
+
+
+def require_tools() -> str:
+    missing = [name for name in ("gh", "git") if shutil.which(name) is None]
+    if missing:
+        raise SystemExit(
+            f"{'・'.join(missing)} が無い。ユーザーに入れてもらってから流し直す"
+            "（gh: https://cli.github.com 、git: https://git-scm.com/downloads ）"
+        )
+    login = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True, check=False)
+    if login.returncode != 0:
+        raise SystemExit("gh で GitHub にログインしていない。ユーザーに gh auth login を流してもらってから流し直す")
+    if not succeeds(["git", "var", "GIT_AUTHOR_IDENT"]):
+        raise SystemExit("git の user.name と user.email が無い。git config --global で設定してから流し直す")
+    return login.stdout.strip()
 
 
 def parse_plan(argv: list[str]) -> Plan:
@@ -364,7 +390,7 @@ def parse_plan(argv: list[str]) -> Plan:
     name = args.repo
     if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
         raise SystemExit(f"--repo はリポジトリ名だけ（英数字・.・_・-）: {name}")
-    owner = "" if args.start_login else run(["gh", "api", "user", "--jq", ".login"]).strip()
+    owner = require_tools()
     home = Path.home()
     return Plan(
         owner=owner, name=name, visibility=args.visibility,

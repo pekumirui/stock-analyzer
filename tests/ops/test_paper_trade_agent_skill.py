@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -62,6 +64,8 @@ class FakeState:
         self.user_code = "ABCD-EFGH"
         self.approved = False
         self.poll_count = 0
+        self.refresh_token = REFRESH
+        self.refreshes = 0
 
 
 @pytest.fixture
@@ -98,6 +102,18 @@ def server():
 
             if self.path == "/oauth/token":
                 form = {k: v[0] for k, v in parse_qs(body).items()}
+                if form.get("grant_type") == "refresh_token":
+                    if form.get("refresh_token") != state.refresh_token:
+                        self._send_json(400, {"error": "invalid_grant"})
+                        return
+                    state.refreshes += 1
+                    state.expected_token = f"{TOKEN}-{state.refreshes}"
+                    state.refresh_token = f"{REFRESH}-{state.refreshes}"
+                    self._send_json(200, {
+                        "access_token": state.expected_token, "refresh_token": state.refresh_token,
+                        "token_type": "Bearer", "expires_in": 30 * 86400,
+                    })
+                    return
                 if form.get("device_code") != state.device_code:
                     self._send_json(400, {"error": "expired_token"})
                     return
@@ -235,7 +251,8 @@ def test_two_step_device_login_completes_setup_without_vps(env: dict[str, str], 
     assert "MCP: 分析用 29 個、注文用 7 個、現金 10,000,000 円" in step2.stdout
     assert TOKEN not in step2.stdout + step2.stderr
     assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
-    assert f"PAPER_TOKEN={TOKEN}" in token_file.read_text(encoding="utf-8")
+    saved = token_file.read_text(encoding="utf-8")
+    assert f"PAPER_TOKEN={TOKEN}\n" in saved and f"PAPER_REFRESH_TOKEN={REFRESH}\n" in saved and "PAPER_TOKEN_EXPIRES_AT=" in saved
     assert not token_file.with_suffix(".device.json").exists()
 
 
@@ -245,6 +262,90 @@ def test_token_stays_out_of_output_and_commits(env: dict[str, str]) -> None:
     assert TOKEN not in done.stdout + done.stderr
     for name in _git(env, "ls-tree", "--name-only", "main").split():
         assert TOKEN not in _git(env, "show", f"main:{name}")
+
+
+def _token_file(env: dict[str, str], days_left: float, refresh: str = REFRESH) -> Path:
+    path = Path(env["HOME"]) / ".config" / "paper-trade" / "fund.env"
+    path.write_text(
+        f"NOTE=keep\nPAPER_TOKEN={TOKEN}\nPAPER_REFRESH_TOKEN={refresh}\nPAPER_TOKEN_EXPIRES_AT={int(time.time() + days_left * 86400)}\n",
+        encoding="utf-8",
+    )
+    path.chmod(0o600)
+    return path
+
+
+def _client(env: dict[str, str], path: Path, *args: str) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        [sys.executable, str(SKILL / "scripts" / "mcp_client.py"), "--token-file", str(path), *args],
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+
+
+@pytest.mark.parametrize("days_left, refreshes", [(16, 0), (14, 1), (-1, 1)])
+def test_refresh_replaces_the_token_only_near_expiry(env: dict[str, str], server, days_left: int, refreshes: int) -> None:
+    _, state = server
+    path = _token_file(env, days_left)
+    out, err = (client := _client(env, path, "refresh")).communicate()
+    assert client.returncode == 0, err
+    assert TOKEN not in out + err
+    assert state.refreshes == refreshes
+    text = path.read_text(encoding="utf-8")
+    assert "NOTE=keep\n" in text and f"PAPER_TOKEN={state.expected_token}\n" in text and f"PAPER_REFRESH_TOKEN={state.refresh_token}\n" in text
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert _client(env, path, "call", "paper", "get_account_summary").wait() == 0
+
+
+def test_parallel_refreshes_use_the_refresh_token_once(env: dict[str, str], server) -> None:
+    _, state = server
+    path = _token_file(env, 1)
+    clients = [_client(env, path, "refresh") for _ in range(6)]
+    assert [c.wait() for c in clients] == [0] * 6
+    assert state.refreshes == 1
+
+
+@pytest.mark.parametrize("days_left, code", [(3, 0), (-1, 1)])
+def test_refused_refresh_stops_only_after_expiry(env: dict[str, str], days_left: int, code: int) -> None:
+    path = _token_file(env, days_left, refresh="revoked")
+    before = path.read_text(encoding="utf-8")
+    _, err = (client := _client(env, path, "refresh")).communicate()
+    assert client.returncode == code
+    assert "トークンを更新できない" in err
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_account_token_without_refresh_token_is_left_alone(env: dict[str, str], server) -> None:
+    _, state = server
+    path = Path(env["HOME"]) / ".config" / "paper-trade" / "fund.env"
+    assert _client(env, path, "refresh").wait() == 0
+    assert state.refreshes == 0
+    assert path.read_text(encoding="utf-8") == f"PAPER_TOKEN={TOKEN}\n"
+
+
+def test_setup_refreshes_an_expired_token(env: dict[str, str], server) -> None:
+    _, state = server
+    _token_file(env, -1)
+    done = _setup(env)
+    assert done.returncode == 0, done.stderr
+    assert state.refreshes == 1
+
+
+@pytest.mark.parametrize("args", [(), ("--start-login",)])
+def test_missing_gh_stops_before_anything_is_made(env: dict[str, str], tmp_path: Path, args: tuple[str, ...]) -> None:
+    bare = tmp_path / "nogh"
+    bare.mkdir()
+    (bare / "git").symlink_to(shutil.which("git"))
+    done = _setup({**env, "PATH": str(bare)}, *args)
+    assert done.returncode != 0
+    assert "gh が無い" in done.stderr and "https://cli.github.com" in done.stderr
+    assert not (Path(env["HOME"]) / "fund").exists()
+    assert not list((Path(env["HOME"]) / ".config" / "paper-trade").glob("*.device.json"))
+
+
+def test_gh_without_login_asks_for_login(env: dict[str, str], tmp_path: Path) -> None:
+    _exe(tmp_path / "bin" / "gh", "#!/bin/sh\nexit 4\n")
+    done = _setup(env, "--start-login")
+    assert done.returncode != 0
+    assert "gh auth login" in done.stderr
 
 
 def test_wrong_token_stops_before_instructions(env: dict[str, str], server) -> None:
