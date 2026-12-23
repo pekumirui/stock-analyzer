@@ -3778,7 +3778,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_list,
     ),
     "monthly_get": (
-        "銘柄×年度の月次表。行ごとに element・unit・1〜12 月の値。無い月は空、0 は実ゼロ。as_of のとき、公表日が分からず推定で見せた月があれば、その月を表の前に並べる。",
+        "銘柄×暦年の月次表。行ごとに element・unit・1〜12 月の値。unit の yoy_index は前年比で、100 が前年並み。無い月は空、0 は実ゼロ。as_of のとき、公表日が分からず推定で見せた月があれば、その月を表の前に並べる。",
         {
             "type": "object",
             "properties": {
@@ -3853,7 +3853,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_delete_element,
     ),
     "monthly_get_doc": (
-        "銘柄×年度の月次表を 1 枚の文書で返す。空の行も含む。行ごとに element / unit（保存形）/ values（\"1\"〜\"12\"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。",
+        "銘柄×暦年の月次表を 1 枚の文書で返す。空の行も含む。行ごとに element / unit（保存形）/ values（\"1\"〜\"12\"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。",
         {
             "type": "object",
             "properties": {

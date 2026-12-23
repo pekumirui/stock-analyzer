@@ -615,7 +615,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_monthly_get`
 
-銘柄×年度の月次表。行ごとに element・unit・1〜12 月の値。無い月は空、0 は実ゼロ。as_of のとき、公表日が分からず推定で見せた月があれば、その月を表の前に並べる。
+銘柄×暦年の月次表。行ごとに element・unit・1〜12 月の値。unit の yoy_index は前年比で、100 が前年並み。無い月は空、0 は実ゼロ。as_of のとき、公表日が分からず推定で見せた月があれば、その月を表の前に並べる。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -668,7 +668,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_monthly_get_doc`
 
-銘柄×年度の月次表を 1 枚の文書で返す。空の行も含む。行ごとに element / unit（保存形）/ values（"1"〜"12"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。
+銘柄×暦年の月次表を 1 枚の文書で返す。空の行も含む。行ごとに element / unit（保存形）/ values（"1"〜"12"）/ tree（木の位置）。version は monthly_put_doc にそのまま渡す。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
