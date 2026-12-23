@@ -550,6 +550,25 @@ def test_an_ex_date_drops_earlier_orders_but_resizes_the_forced_one(w) -> None:
     assert _lots(w, "qty, entry_value") == [(600, 300_000)]
 
 
+@pytest.mark.parametrize("trade_type,adj,ordered,limit,regulation,qty,causes", [
+    ("margin_long", 10.0, 100, None, None, 0, {"併合"}), ("margin_short", 10.0, 100, None, None, 0, {"併合"}),
+    ("margin_long", 2.0, 1_000, None, None, 600, {"併合"}), ("margin_long", 10.0, 1_000, 10_000.0, None, 1_000, None),
+    ("margin_long", 10.0, 1_000, 10_000.0, "003", 600, {"30% から 50%"}), ("margin_long", 2.0, 1_000, None, "003", 300, {"併合", "30% から 50%"}),
+])
+def test_an_opening_cut_on_a_consolidation_morning_says_why(w, trade_type, adj, ordered, limit, regulation, qty, causes) -> None:
+    _ex_day(w, adj, "2")
+    w.bars(A, D2, [("09:00", 1000.0 * adj, 100_000)])
+    w.account(cash=100_000_000)
+    _settle(w, D1)
+    oid = _place(w, trade_type, OPEN[trade_type], ordered, jst(D2, "08:00"), limit)
+    if regulation:
+        w.alert(A, D2, regulation, 1)
+    _settle(w, D2)
+    status, filled, reason = _order(w, oid)
+    assert (status, filled) == ("filled" if qty == ordered else "expired", qty)
+    assert (None if reason is None else {c for c in ("併合", "30% から 50%") if c in reason}) == causes
+
+
 @pytest.mark.parametrize("adj,ex_rt,shares,lot,after", [(0.5, "1", 200, 200, (200, 100_000)), (2 / 3, "1", 150, 100, (100, 100_000 - 33_333)),
                                                         (2.0, "2", 50, 50, (50, 100_000))])
 def test_orders_for_the_next_day_placed_before_the_split_was_settled_expire_with_the_reason(w, adj, ex_rt, shares, lot, after) -> None:
