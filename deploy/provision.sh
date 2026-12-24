@@ -219,6 +219,13 @@ if ! pit_apply; then
   echo "pit: apply failed (forecast ledger key not installed; app deploy continues)" >&2
 fi
 
+# shellcheck source=agent_users.sh
+# shellcheck disable=SC1091
+source "$APP_DIR/deploy/agent_users.sh"
+if ! agent_users_apply; then
+  echo "agent_users: apply failed (agent user or key not installed; app deploy continues)" >&2
+fi
+
 if write_if_changed /etc/systemd/system/stock-analyzer.service 644 < "$APP_DIR/deploy/stock-analyzer.service"; then
   systemctl daemon-reload
 fi

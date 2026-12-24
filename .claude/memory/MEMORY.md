@@ -1,1 +1,2 @@
 - [prod_slice テストは worktree の下で落ちる](prod-slice-test-fails-under-worktrees.md) — main でも同じ。変更のせいと疑わない
+- [ペーパートレードのエージェントへの入り方](paper-agent-ssh.md) — `ssh stock-vps-ptagent` / `stock-vps-ptagent2`。stock の鍵では入れない
