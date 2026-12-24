@@ -14,55 +14,59 @@ config:
 flowchart LR
   n0["corpus/timely"]:::ext
   n1["corpus/timely_pdf"]:::ext
-  n2["edinet/edinet_xbrl"]:::ext
-  n3["market/briefing_index"]:::own
-  n4["market/briefing_offsite"]:::own
-  n5["market/company_excel"]:::own
-  n6["market/homepage_briefing"]:::own
-  n7["market/intraday_1m"]:::own
-  n8["market/run_batch"]:::own
-  n9["market/tanshin_covers"]:::own
-  n10["market/tdnet_briefing_r2"]:::own
-  n11["monthly/ir_monthly_html_ingest"]:::ext
-  n12["monthly/ir_monthly_html_r2"]:::ext
-  n13["monthly/ir_monthly_json_ingest"]:::ext
-  n14["monthly/ir_monthly_xls_ingest"]:::ext
-  n15["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n16["paper_trade/settle"]:::ext
-  n17["xbrl/tdnet_pdf_ingest"]:::ext
-  n18["xbrl/xbrl_normalize"]:::ext
-  n19["xbrl/xbrl_parse"]:::ext
-  n2 -->|"xbrl_filings<br>xbrl_financials"| n8
-  n2 -->|"xbrl_filings"| n9
-  n4 -->|"briefing_documents"| n0
-  n4 -->|"briefing_documents"| n1
-  n4 -->|"briefing_documents"| n3
-  n6 -->|"briefing_documents"| n0
-  n6 -->|"briefing_documents"| n1
-  n6 -->|"briefing_documents"| n3
-  n8 -->|"statements"| n0
-  n8 -->|"statements"| n2
-  n8 -->|"earnings_events"| n5
-  n8 -->|"earnings_events"| n6
-  n8 -->|"daily_prices"| n7
-  n8 -->|"statements"| n11
-  n8 -->|"statements"| n12
-  n8 -->|"statements"| n13
-  n8 -->|"statements"| n14
-  n8 -->|"statements"| n15
-  n8 -->|"daily_prices<br>lending_fees<br>ほか 4"| n16
-  n8 -->|"statements"| n17
-  n8 -->|"statements"| n18
-  n8 -->|"statements"| n19
-  n9 -->|"tanshin_covers"| n5
-  n9 -->|"tanshin_covers"| n6
-  n10 -->|"briefing_documents"| n0
-  n10 -->|"briefing_documents"| n1
-  n10 -->|"briefing_documents"| n3
-  n17 -->|"tdnet_pdf_documents"| n9
-  n18 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n8
-  n19 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n8
-  n19 -->|"xbrl_documents<br>xbrl_filings"| n9
+  n2["corpus/timely_pdf_irbank"]:::ext
+  n3["edinet/edinet_xbrl"]:::ext
+  n4["market/briefing_index"]:::own
+  n5["market/briefing_offsite"]:::own
+  n6["market/company_excel"]:::own
+  n7["market/homepage_briefing"]:::own
+  n8["market/intraday_1m"]:::own
+  n9["market/run_batch"]:::own
+  n10["market/tanshin_covers"]:::own
+  n11["market/tdnet_briefing_r2"]:::own
+  n12["monthly/ir_monthly_html_ingest"]:::ext
+  n13["monthly/ir_monthly_html_r2"]:::ext
+  n14["monthly/ir_monthly_json_ingest"]:::ext
+  n15["monthly/ir_monthly_xls_ingest"]:::ext
+  n16["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n17["paper_trade/settle"]:::ext
+  n18["xbrl/tdnet_pdf_ingest"]:::ext
+  n19["xbrl/xbrl_normalize"]:::ext
+  n20["xbrl/xbrl_parse"]:::ext
+  n3 -->|"xbrl_filings<br>xbrl_financials"| n9
+  n3 -->|"xbrl_filings"| n10
+  n5 -->|"briefing_documents"| n0
+  n5 -->|"briefing_documents"| n1
+  n5 -->|"briefing_documents"| n2
+  n5 -->|"briefing_documents"| n4
+  n7 -->|"briefing_documents"| n0
+  n7 -->|"briefing_documents"| n1
+  n7 -->|"briefing_documents"| n2
+  n7 -->|"briefing_documents"| n4
+  n9 -->|"statements"| n0
+  n9 -->|"statements"| n3
+  n9 -->|"earnings_events"| n6
+  n9 -->|"earnings_events"| n7
+  n9 -->|"daily_prices"| n8
+  n9 -->|"statements"| n12
+  n9 -->|"statements"| n13
+  n9 -->|"statements"| n14
+  n9 -->|"statements"| n15
+  n9 -->|"statements"| n16
+  n9 -->|"daily_prices<br>lending_fees<br>ほか 4"| n17
+  n9 -->|"statements"| n18
+  n9 -->|"statements"| n19
+  n9 -->|"statements"| n20
+  n10 -->|"tanshin_covers"| n6
+  n10 -->|"tanshin_covers"| n7
+  n11 -->|"briefing_documents"| n0
+  n11 -->|"briefing_documents"| n1
+  n11 -->|"briefing_documents"| n2
+  n11 -->|"briefing_documents"| n4
+  n18 -->|"tdnet_pdf_documents"| n10
+  n19 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n9
+  n20 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
+  n20 -->|"xbrl_documents<br>xbrl_filings"| n10
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

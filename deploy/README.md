@@ -326,7 +326,7 @@ python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
-IRBANK の API の上限は、アカウントで 1 日 4,000 回（Pro。JST 0 時に戻る）。開示一覧（1 ページ 100 件）も PDF も 1 回と数える。毎日の cron `tdnet_pdf_ingest`（190 件。時刻は [JOBS.md](../docs/JOBS.md)）と、進行中の過去分の取得 `timely_pdf_irbank`（1 日 3,800 件）で 3,990 回を使うので、ほかのツールの分は 10 回しか残らない。`timely_irbank`・`verify_financials --fetch-pdf` を流す日は、使う回数だけ `timely_pdf_irbank` の `--limit` を減らす。
+IRBANK の API の上限は、アカウントで 1 日 4,000 回（Pro。JST 0 時に戻る）。IRBANK の MCP（IRBANK Connect）も同じ枠を使う。開示一覧（1 ページ 100 件）も PDF も 1 回と数える。毎日の cron `tdnet_pdf_ingest`（190 件）と `timely_pdf_irbank`（過去分。3,000 件）で 3,190 回を使い（時刻は [JOBS.md](../docs/JOBS.md)）、残りの約 800 回を MCP とほかのツールで分ける。`timely_irbank`・`verify_financials --fetch-pdf` で 800 回より多く使う日は、`timely_pdf_irbank` の `--limit` を減らす。
 
 `timely_irbank`（TDnet が消した過去の適時開示を IRBANK の API から `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。銘柄ごとの一覧の TDnet の行はすべて `stock.db` の `tdnet_disclosures` に入れ（KAB-842）、本文が stock.db にも `data/timely` にも無い開示だけ PDF を取る。1 日の上限で `stopped=daily_limit` になったら、翌日に最後の行の `last=` を `--from` に渡して続ける。`--until-code` はその銘柄の手前で止める。入れ済みの開示は取らない:
 
@@ -336,14 +336,13 @@ deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01
 deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --until-code 70440
 ```
 
-適時開示の PDF を種類で選ばずに `data/timely` へ残す過去分（KAB-895。[規則](../docs/jobs/corpus.md)「種類で選ばずに PDF を残す」）も cron に入れず手で回す。始める前に持ち主に確認する。直近 30 日を TDnet から 1 回取り、それより前を IRBANK から取る。IRBANK の分は `stopped=limit` か `stopped=daily_limit` で終わるので、`left=0` になるまで同じコマンドを 1 日 1 回流す。`--limit 3800` は、1 日 4,000 回の上限のうち 200 回を、毎日 190 件を取る cron の `tdnet_pdf_ingest` に残すため:
+適時開示の PDF を種類で選ばずに `data/timely` へ残す過去分（KAB-895。[規則](../docs/jobs/corpus.md)「種類で選ばずに PDF を残す」）は、cron の `timely_pdf_irbank` が 1 日 1 回 IRBANK から取る（KAB-935）。`stopped=limit` か `stopped=daily_limit` で終わり、翌日の回が続きから取る。`left=0` になったら crontab の行を外す。残りの件数を見るとき:
 
 ```bash
-deploy/cron-run.sh jobs/corpus/timely_pdf.py 30
-deploy/cron-run.sh tools/corpus/timely_pdf_irbank.py --since 2024-12-22 --limit 3800
+python jobs/corpus/timely_pdf_irbank.py --since 2024-12-22 --dry-run
 ```
 
-`--dry-run` は残りの件数だけを出す。取れなかった開示（`data/timely/irbank_misses.json`）は次から飛ばす。取り直すときは `--retry-misses` を付ける。
+取れなかった開示（`data/timely/irbank_misses.json`）は次から飛ばす。取り直すときは `--retry-misses` を付ける。
 
 `logmi_backfill`（ログミーファイナンスの説明会の書き起こしの過去分を `stock.db` の `transcripts` と `corpus.db` へ。原本は `data/logmi` に残す。KAB-846。[`docs/jobs/transcripts.md`](../docs/jobs/transcripts.md)）も cron に入れず手で回す。`.env` に `LOGMI_EMAIL` と `LOGMI_PASSWORD` が要る。タグごとに検索の 1 ページ目から 2020-01-01 まで遡り、台帳にある記事は取らない。請求は 2 秒間隔で、検索 1 ページ（30 件）に約 1 分かかる。止まったら同じコマンドで続きから進む（`--page` で読み始めるページを飛ばせる）。`corpus.db.lock` を持つので、流している間は cron の `jobs/corpus/logmi.py` と `timely` などは飛ぶ。最後の行の `truncated=` が 1 以上ならログインが効いていない:
 
