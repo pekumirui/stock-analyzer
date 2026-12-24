@@ -4,6 +4,7 @@
 - **データ期間**：2016-12-26 〜 2026-12-23（約10年間、上場廃止銘柄を含む5,426銘柄）
 - **分析期間 / 確認期間**：直近構造変化の検証（2024〜2026年）と過去期間でのアウトオブサンプル再現性確認（2017〜2023年）
 - **実行方法**：KabuKPI (Stock Analyzer) MCP（読み取り専用 SQL 集計）による一括検証。数値は 2026-12-23 時点の `stock.db` に基づく。
+- **再現用 SQL**：[`queries.sql`](queries.sql)（Q1〜Q6 の各クエリが単独で完結しており、KabuKPI MCP の `db_query` や `sqlite3 -readonly stock.db < analyzer/earnings_limit_up/queries.sql` でそのまま実行可能。実データでの厳密な端数一致は本番 `stock.db` 側で要照合）
 
 ## 問い
 
