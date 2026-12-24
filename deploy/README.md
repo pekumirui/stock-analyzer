@@ -203,7 +203,7 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 エージェントは 1 体ずつ別の Unix ユーザーで動かす。`deploy/agent_users` に 1 行足してデプロイすると、`provision.sh`（`deploy/agent_users.sh`）がユーザーを作り、`deploy/ssh/agent_users_authorized_keys` の公開鍵を足す。名前は `ptagent` か `ptagent<数字>` だけ。
 
 - すでにある鍵は消さない。一覧から消しても、ユーザーは消えない
-- 秘密鍵は Azure VM の `~/.ssh/ptagent_ed25519`。接続名は `stock-vps-ptagent`・`stock-vps-ptagent2`
+- 秘密鍵は Azure VM の `~/.ssh/ptagent_ed25519`。接続名は `stock-vps-<ユーザー名>`
 
 ## ペーパートレードの注文用 MCP と夜間精算
 
