@@ -95,7 +95,7 @@ _INBS_PDF_RE = re.compile(r"/inbs/([0-9A-Za-z]+)\.pdf", re.I)
 INFRA_FUND_PRODUCT_CATEGORIES = ("013", "022")
 INFRA_FUND_NAME_NEEDLE = "インフラ"
 INFRA_FUND_FALLBACK_NEEDLE = "インフラ投資法人"
-MONTHLY_SKIP_CODES = frozenset({"8739", "8798", "8985"})
+MONTHLY_SKIP_CODES = frozenset({"1878", "3088", "8739", "8798", "8985"})
 
 
 def is_monthly_title(title: str) -> bool:

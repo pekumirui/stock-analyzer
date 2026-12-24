@@ -89,11 +89,11 @@ def test_api_smoke() -> None:
     r = client.get("/static/ir_monthly_codes.json")
     _expect(r, 200, "GET /static/ir_monthly_codes.json")
     codes = r.json().get("codes")
-    if not isinstance(codes, list) or "1878" not in codes or "141A" not in codes or "9989" not in codes or "2792" not in codes:
+    if not isinstance(codes, list) or "2695" not in codes or "141A" not in codes or "9989" not in codes or "2792" not in codes:
         raise SystemExit(f"IR codes JSON missing watchlist codes: {codes!r}"[:400])
     if len(codes) != len(set(codes)):
         raise SystemExit("IR codes JSON has duplicates")
-    if codes.index("1878") > codes.index("141A"):
+    if codes.index("2695") > codes.index("141A"):
         raise SystemExit("IR codes must list issuers before html")
     if "index_url" in r.text or "http" in r.text.lower():
         raise SystemExit("IR codes JSON must not include crawl URLs")
