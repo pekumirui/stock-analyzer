@@ -305,11 +305,8 @@ def test_load_registry(tmp: Path) -> None:
     repo_cfg = ROOT / "config" / "monthly" / "ir_monthly.json"
     live = load_registry(repo_cfg)
     codes = {i.code for i in live}
-    if codes != {"1878", "2695", "3088", "3382", "3397", "7606", "9202"}:
+    if codes != {"2695", "3382", "3397", "7606", "9202"}:
         _fail(f"repo issuers: {codes}")
-    kentaku = next(i for i in live if i.code == "1878")
-    if "history_" not in kentaku.link_re or "xls" not in kentaku.link_re:
-        _fail(f"1878 link_re: {kentaku.link_re}")
     ua = next(i for i in live if i.code == "7606")
     if "sokuho" not in ua.link_re or "xlsx" not in ua.link_re or not ua.latest_year:
         _fail(f"7606 issuer: {ua}")
@@ -408,7 +405,7 @@ def test_xls_hash_skip_fetch(tmp: Path) -> None:
         "</body></html>"
     )
     bodies = {
-        "https://example.test/kentaku/": index.encode("utf-8"),
+        "https://example.test/sample/": index.encode("utf-8"),
         "https://example.test/history_1.xls": xls,
     }
     calls: list[str] = []
@@ -425,23 +422,23 @@ def test_xls_hash_skip_fetch(tmp: Path) -> None:
     mod.SLEEP_SEC = 0
     try:
         iss = Issuer(
-            code="1878",
-            name="大東建託",
-            index_url="https://example.test/kentaku/",
+            code="1234",
+            name="サンプル",
+            index_url="https://example.test/sample/",
             link_re=r"history_.*\.xls(?:$|[?#])",
             title="月次",
         )
         n, s, k, f = fetch_issuer(
-            iss, dest, {"18780": ("011", "大東建託")}, date(2026, 9, 18), dry_run=False
+            iss, dest, {"12340": ("011", "サンプル")}, date(2026, 9, 18), dry_run=False
         )
         if (n, s, k, f) != (1, 1, 0, 0):
             _fail(f"xls fetch: listed={n} saved={s} skipped={k} failed={f} calls={calls}")
         if any(c.endswith(".pdf") for c in calls):
             _fail(f"pdf downloaded despite xls: {calls}")
-        files = list((dest / "1878").glob("*.xls"))
-        if len(files) != 1 or files[0].name != "20260918_1878_大東建託_history_1.xls":
+        files = list((dest / "1234").glob("*.xls"))
+        if len(files) != 1 or files[0].name != "20260918_1234_サンプル_history_1.xls":
             _fail(f"xls files: {files}")
-        hashes = existing_hashes(dest / "1878")
+        hashes = existing_hashes(dest / "1234")
         if sha256_bytes(xls) not in hashes:
             _fail(f"xls hash missing: {hashes}")
     finally:

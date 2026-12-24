@@ -1,25 +1,11 @@
 {
   "issuers": [
     {
-      "code": "1878",
-      "name": "大東建託",
-      "index_url": "https://www.kentaku.co.jp/ir/library/monthly-report/",
-      "link_re": "history_.*\\.xls(?:$|[?#])",
-      "title": "月次"
-    },
-    {
       "code": "2695",
       "name": "くら寿司",
       "index_url": "https://www.kurasushi.co.jp/company/ir/library/monthly_reports.html",
       "link_re": "\\.pdf(?:$|[?#])",
       "title": "月次報告書"
-    },
-    {
-      "code": "3088",
-      "name": "マツキヨココカラ＆カンパニー",
-      "index_url": "https://www.matsukiyococokara.com/ir/finance/proceeds/",
-      "link_re": "\\.pdf(?:$|[?#])",
-      "title": "売上月次情報"
     },
     {
       "code": "3382",

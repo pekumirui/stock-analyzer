@@ -1352,24 +1352,24 @@ def test_parse_false_saves_html_without_json(tmp: Path) -> None:
     mod.SLEEP_SEC = 0
     try:
         iss = HtmlIssuer(
-            code="1878",
-            name="大東建託",
-            index_url="https://example.test/kentaku/",
+            code="1234",
+            name="サンプル",
+            index_url="https://example.test/sample/",
             title="月次",
             source="html",
-            eir_code="1878",
+            eir_code="1234",
             eir_n=0,
             eir_title_re="月次",
             follow_re="",
             parse=False,
         )
         n, s, k, f = fetch_issuer(
-            iss, dest, {"18780": ("011", "大東建託")}, date(2026, 9, 14), dry_run=False
+            iss, dest, {"12340": ("011", "サンプル")}, date(2026, 9, 14), dry_run=False
         )
         if (n, s, k, f) != (1, 1, 0, 0):
             _fail(f"parse=false {n, s, k, f}")
-        htmls = list((dest / "1878").glob("*.html"))
-        jsons = list((dest / "1878").glob("*.ingest.json"))
+        htmls = list((dest / "1234").glob("*.html"))
+        jsons = list((dest / "1234").glob("*.ingest.json"))
         if len(htmls) != 1:
             _fail(f"html {htmls}")
         if jsons:
