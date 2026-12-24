@@ -305,6 +305,38 @@ for _key, _label in METRICS:
 for _, _cur_head, _prev_head in DAY_PROGRESS:
     ACTUAL_HEAD += [_cur_head, _prev_head]
 ACTUAL_HEAD += ["翌日騰落%", "翌日対TOPIX%", "disclosure_no"]
+REVISION_METRICS = tuple(m for m in DETAIL_METRICS if m[0] != "gross_profit")
+REVISION_SCOPES = {"fy": "通予", "h": "中予"}
+REVISION_MARKS = {"up": "上方", "down": "下方", "revised": "修正", "withdrawn": "取下"}
+TURNS = {"turn_profit": "黒転", "turn_loss": "赤転", "loss": "赤継"}
+REVISION_HEAD = ["code", "name", "sector", "time", "fye", "種類", "印", "PTS%", "終値", "時価総額億", "予想PER"]
+for _key, _label in REVISION_METRICS:
+    REVISION_HEAD += [f"{_label}新予想", f"{_label}前回予想比%"]
+for _key, _label in METRICS:
+    if _key != "gross_profit":
+        REVISION_HEAD += [f"{_label}進捗%新", f"{_label}進捗%旧"]
+REVISION_HEAD += ["翌日騰落%", "翌日対TOPIX%", "disclosure_no"]
+
+
+def _revision_line(r: dict[str, Any], mk: dict[str, Any]) -> list[Any]:
+    growth, prog, mc = r.get("growth") or {}, r.get("progress") or {}, mk.get("market_cap")
+    cur, prev = prog.get("cur") or {}, prog.get("prev") or {}
+    eps = (r.get("values") or {}).get("eps") if r["scope"] == "fy" else None
+    line = [
+        code4(r["code"]), r.get("name"), r.get("sector33"), (r.get("disclosed_time") or "")[:5],
+        _fye(r.get("fiscal_year_end")), REVISION_SCOPES[r["scope"]], REVISION_MARKS[r["mark"]] + _pct(r.get("op_pct")),
+        _pct(_pts_chg(r)), _num(mk.get("close"), 0), "" if mc is None else f"{mc / 100:,.0f}",
+        _num(_per(mk.get("close"), eps)),
+    ]
+    for key, _ in REVISION_METRICS:
+        turn = TURNS.get((growth.get(key) or {}).get("state"))
+        line += [_value_cell(r, key, (lambda x: _num(x, 2)) if key == "eps" else _mn), turn or _pct(_growth(growth, key))]
+    for key, _ in METRICS:
+        if key != "gross_profit":
+            line += [_num(cur.get(key)), _num(prev.get(key))]
+    return line + [_pct(mk.get("r1d")), _pct(mk.get("a1d")), r.get("disclosure_no")]
+
+
 SCHED_HEAD = ["code", "name", "sector", "予定の期", "PTS%", "終値", "時価総額億", "直近実績", "直近営利YoY%", "直近営利QoQ%"]
 
 
@@ -335,49 +367,57 @@ def tool_earnings_day(args: dict[str, Any], get_json: GetJson, open_db: Callable
 
     payload = get_json("/api/earnings", {"date": day.isoformat(), "today": today.isoformat()}, DAY_TIMEOUT)
     actuals = payload.get("actuals") or []
+    revisions = payload.get("revisions") or []
     scheduled = payload.get("scheduled") or []
 
-    def keep(r: dict[str, Any], qs: list[str]) -> bool:
+    def in_quarters(qs: list[str]) -> bool:
+        return not quarters or any(_quarter(q) in quarters for q in qs)
+
+    def keep(r: dict[str, Any]) -> bool:
         if sectors and (r.get("sector33") or "未分類") not in sectors:
-            return False
-        if quarters and not any(_quarter(q) in quarters for q in qs):
             return False
         if codes_only and code4(r["code"]) not in codes_only and r["code"] not in codes_only:
             return False
         return True
 
-    acts = [r for r in actuals if keep(r, [r.get("period")])]
-    scheds = [r for r in scheduled if keep(r, [p.get("fq") for p in r.get("periods") or []])]
-    acts = _sort_rows(acts, sort)
-    scheds = _sort_rows(scheds, sort)
+    acts = _sort_rows([r for r in actuals if keep(r) and in_quarters([r.get("period")])], sort)
+    revs = _sort_rows([r for r in revisions if keep(r)], sort)
+    scheds = _sort_rows([r for r in scheduled if keep(r) and in_quarters([p.get("fq") for p in r.get("periods") or []])], sort)
+    first_s = len(acts) + len(revs)
     page_a = acts[offset:offset + limit]
-    rest = max(0, limit - len(page_a))
-    s_off = max(0, offset - len(acts))
-    page_s = scheds[s_off:s_off + rest]
+    page_r = revs[max(0, offset - len(acts)):max(0, offset + limit - len(acts))]
+    page_s = scheds[max(0, offset - first_s):max(0, offset + limit - first_s)]
 
     conn = open_db()
     try:
-        mk = market_rows(conn, sorted({r["code"] for r in page_a + page_s}), day)
+        mk = market_rows(conn, sorted({r["code"] for r in page_a + page_r + page_s}), day)
         nx_eps = next_year_eps(conn, [r["disclosure_no"] for r in page_a
                                       if _quarter(r.get("period")) == "4Q" and r.get("disclosure_no")])
     finally:
         conn.close()
 
-    with_pts = sum(1 for r in actuals + scheduled if _pts_chg(r) is not None)
-    as_of = next((r["pts"].get("as_of") for r in actuals + scheduled if isinstance(r.get("pts"), dict)), None)
-    shown = len(page_a) + len(page_s)
-    total = len(acts) + len(scheds)
+    every = actuals + revisions + scheduled
+    with_pts = sum(1 for r in every if _pts_chg(r) is not None)
+    as_of = next((r["pts"].get("as_of") for r in every if isinstance(r.get("pts"), dict)), None)
+    shown = len(page_a) + len(page_r) + len(page_s)
+    total = first_s + len(scheds)
     lines = [
         (f"date={day.isoformat()} kind={payload.get('kind')} 開示={len(actuals)}件 未発表={len(scheduled)}社 "
-        f"PTSあり={with_pts}（株探 PTS ランキング各75位以内だけ。PTS% が空は載らなかった銘柄） PTS時刻={as_of or '-'}"),
-        f"絞り込み後 {total} 行（開示 {len(acts)} / 未発表 {len(scheds)}）。この応答は {offset + 1}〜{offset + shown} 行目。sort={sort}",
+        f"PTSあり={with_pts}（株探 PTS ランキング各75位以内だけ。PTS% が空は載らなかった銘柄） PTS時刻={as_of or '-'} 修正={len(revisions)}件"),
+        f"絞り込み後 {total} 行（開示 {len(acts)} / 修正 {len(revs)} / 未発表 {len(scheds)}）。この応答は {offset + 1}〜{offset + shown} 行目。sort={sort}",
         ("金額は百万円。YoY は累計の前年同期比、QoQ は 3か月（Q単独）の前四半期比。進捗% は 1Q〜3Q の累計 ÷ 通期予想（前年同期は前期実績が分母）。項目名の無い 前年同期進捗% は営利。"
         "予想PER は終値 ÷ 通期予想EPS（本決算と 5Q は来期予想）。終値・時価総額はその日以前の直近。翌日騰落は決算後に買えた値から（場中は翌営業日始値）。"),
     ]
+    if page_r:
+        lines.append(
+            "修正の表は短信と別の日に単独で出た業績予想の修正。通予=通期予想、中予=中間予想。印の % は営利の前回予想比（赤字は絶対値が分母）。"
+            "進捗% は直近の 1Q〜3Q 短信の累計 ÷ 通期予想で、新は修正後、旧は修正前の予想が分母。「下限〜上限」はレンジの予想で、% は中央値で計算。")
     if offset + shown < total:
         lines.append(f"続きは offset={offset + shown}")
     if page_a:
         lines += ["", "## 開示", _tsv([ACTUAL_HEAD] + [_actual_line(r, mk.get(r["code"], {}), _fc_eps(r, nx_eps)) for r in page_a])]
+    if page_r:
+        lines += ["", "## 修正", _tsv([REVISION_HEAD] + [_revision_line(r, mk.get(r["code"], {})) for r in page_r])]
     if page_s:
         body = [SCHED_HEAD]
         for r in page_s:
@@ -392,7 +432,7 @@ def tool_earnings_day(args: dict[str, Any], get_json: GetJson, open_db: Callable
                 _pct(_growth(lt.get("yoy"), "operating_profit")), _pct(_growth(lt.get("qoq"), "operating_profit")),
             ])
         lines += ["", "## 未発表", _tsv(body)]
-    if not page_a and not page_s:
+    if not shown:
         lines += ["", "行がありません。" if total == 0 else "この offset より後に行はありません。"]
     return "\n".join(lines)
 

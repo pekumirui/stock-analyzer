@@ -14,7 +14,8 @@ from ..market.analytics import (FOREIGN_UNKNOWN, ORDER, METRIC_KEYS, PL_KEYS, qu
 from ..market.earnings_schedule import ActualMonth, Announced, DayKind, FQName, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
 from ..point_in_time import visible
-from ..market.revisions import jquants_points
+from ..market.revisions import (RevisionMark, RevisionScope, forecast_change, jquants_points, revision_histories,
+                                revision_progress, revision_scope)
 from ..response_cache import ResponseCache
 from ..revisions import revision_rows
 from ..xbrl.revisions import xbrl_points
@@ -140,6 +141,24 @@ class EarningsDayActual(Shape):
     pts: EarningsPts | None
 
 
+class EarningsDayRevision(Shape):
+    scope: RevisionScope
+    mark: RevisionMark
+    disclosure_no: str
+    code: str
+    name: str | None
+    disclosed_time: str | None
+    fiscal_year_end: str
+    fy_label: str
+    values: EarningsForecastValues
+    bounds: EarningsForecastBounds = None
+    growth: EarningsRevisionGrowth | None
+    op_pct: float | None
+    progress: EarningsListProgress | None
+    sector33: str | None
+    pts: EarningsPts | None
+
+
 class EarningsLatest(Shape):
     disclosure_no: str
     period: str | None
@@ -171,6 +190,7 @@ class EarningsDayScheduled(Shape):
 class EarningsDay(Shape):
     kind: DayKind
     actuals: list[EarningsDayActual]
+    revisions: list[EarningsDayRevision]
     scheduled: list[EarningsDayScheduled]
     ready: Literal[False] = None
 
@@ -404,7 +424,7 @@ def attach_latest_actuals(db: Session, payload: dict, as_of: date) -> dict:
 
 
 def attach_pts(db: Session, payload: dict, day: date) -> dict:
-    rows = (payload.get("actuals") or []) + (payload.get("scheduled") or [])
+    rows = [*payload["actuals"], *payload["revisions"], *payload["scheduled"]]
     found = pts_by_code(db, day, {r["code"] for r in rows})
     for r in rows:
         r["pts"] = found.get(r["code"])
@@ -430,6 +450,39 @@ def earnings_rows(db: Session, day: date) -> list[dict]:
     return out
 
 
+def _revision_row(hist: list, s, name: str) -> dict | None:
+    change = forecast_change(hist, s)
+    if change is None:
+        return None
+    return {
+        "scope": change.scope,
+        "mark": change.mark,
+        "disclosure_no": s.disclosure_no,
+        "code": s.code, "name": name,
+        "disclosed_time": s.disclosed_time,
+        "fiscal_year_end": change.fy_end.isoformat(),
+        "fy_label": period_label(change.fy_end),
+        "values": change.values,
+        **({"bounds": change.bounds} if change.bounds else {}),
+        "growth": change.growth,
+        "op_pct": change.op_pct,
+        "progress": revision_progress(hist, _latest_statement(hist), change),
+    }
+
+
+def solo_revision_rows(db: Session, day: date, reported: set[str]) -> list[dict]:
+    filed = db.query(Statement).filter(Statement.disclosed_date == day,
+                                       Statement.type_of_document == "EarnForecastRevision",
+                                       _not_excluded_product(Statement.code)).all()
+    codes = sorted({s.code for s in filed if s.code not in reported and revision_scope(s)})
+    if not codes:
+        return []
+    names = dict(db.query(Stock.code, Stock.name).filter(Stock.code.in_(codes)).all())
+    rows = [_revision_row(hist, s, names.get(code, code))
+            for code, hist in revision_histories(db, codes, day).items() for s in hist if s.disclosed_date == day]
+    return sorted((r for r in rows if r), key=lambda r: (r["disclosed_time"] or "", r["code"], r["disclosure_no"]))
+
+
 @router.get("/earnings/calendar", response_model=dict[str, EarningsCalendarDay],
             response_model_exclude_unset=True)
 def earnings_calendar(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
@@ -451,7 +504,9 @@ def earnings_by_date(request: Request, date_: str = Query(..., alias="date"),
 
     def build() -> bytes:
         announced = announced_on(db, day) if day == today_d else frozenset()
-        payload = day_payload(db, day, today_d, earnings_rows(db, day), announced)
+        actuals = earnings_rows(db, day)
+        revisions = solo_revision_rows(db, day, {r["code"] for r in actuals})
+        payload = day_payload(db, day, today_d, actuals, announced, revisions)
         payload = attach_pts(db, attach_latest_actuals(db, payload, day), day)
         return JSONResponse(payload).body
 
@@ -481,6 +536,7 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
     同一銘柄が同じ日に複数開示する日があるため、一覧からは disclosure_no で一意に引く。
     省くと、決算期間の終わりの日がいちばん新しい短信を出し、後から出た過去の期の訂正も反映する。
     修正履歴は、その短信のあとに出た業績予想の修正まで並べる。
+    修正の開示番号は、その開示日を `date` に渡したときと同じに読む。
 
     `as_of`（JST）を渡すと、その時刻までに読めた開示と XBRL だけで組む。
     """
@@ -490,6 +546,8 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
         stmt = db.get(Statement, disclosure_no)
         if stmt is not None and (stmt.code != code or not visible(cut, stmt.disclosed_date, stmt.disclosed_time)):
             stmt = None
+        elif stmt is not None and not is_actual(stmt):
+            date_, stmt = stmt.disclosed_date.isoformat(), None
     if stmt is None:
         every = db.query(Statement).filter(Statement.code == code)
         if cut is not None:

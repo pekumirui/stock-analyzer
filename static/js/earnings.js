@@ -79,14 +79,15 @@ document.addEventListener("click", e => {
 });
 
 const MET = [["net_sales","売上"],["gross_profit","粗利"],["operating_profit","営利"],["ordinary_profit","経利"],["profit","純利"]];
+function moveBadge(direction, p, span){
+  const up = direction==="up";
+  const sign = p>0 ? "+" : "";
+  return `<span class="qb ${up?"qb-up":"qb-dn"}" title="${span}営業利益予想 ${sign}${p}%">${up?"上方":"下方"}</span>`;
+}
 function revBadge(r){
   const bits = [];
   const fr = r.forecast_revision;
-  if(fr && (fr.direction==="up" || fr.direction==="down")){
-    const up = fr.direction==="up";
-    const sign = fr.pct>0 ? "+" : "";
-    bits.push(`<span class="qb ${up?"qb-up":"qb-dn"}" title="通期営業利益予想 ${sign}${fr.pct}%">${up?"上方":"下方"}</span>`);
-  }
+  if(fr && (fr.direction==="up" || fr.direction==="down")) bits.push(moveBadge(fr.direction, fr.pct, "通期"));
   if(r.restated) bits.push(`<span class="qb qb-rev" title="既出期間の訂正">訂正</span>`);
   return bits.join("");
 }
@@ -100,16 +101,28 @@ const latestBadge = p => {
 const nameCell = r => `<td class="l name pin2" title="${r.name}">${shortName(r.name)}${under(`<span class="sub">${r.code.slice(0,4)}</span>`)}</td>`;
 const valCell = (vals, g, k, i) => `<td class="num ${i?'':'grp'}">${amt((vals||{})[k])}${under(gc(g && g[k]))}</td>`;
 const progTxt = v => v==null ? "–" : `<span class="${v<0?"loss":""}">${fmt(v,1)}%</span>`;
-const progCell = (p, k, i) => {
+const progCell = (p, k, i, prevTip="前年同期の進捗率") => {
   const cur = p && p.cur && p.cur[k], prev = p && p.prev && p.prev[k];
-  return `<td class="num ${i?'':'grp'}">${progTxt(cur)}${under(prev==null ? "" : `<span class="prev" title="前年同期の進捗率">${progTxt(prev)}</span>`)}</td>`;
+  return `<td class="num ${i?'':'grp'}">${progTxt(cur)}${under(prev==null ? "" : `<span class="prev" title="${prevTip}">${progTxt(prev)}</span>`)}</td>`;
 };
 const fyShort = s => String(s||"").replace(/^FY/, "");
 const ptsPrice = v => v==null ? "–" : fmt(v, Number.isInteger(v) ? 0 : 1);
 const ptsCell = p => p
   ? `<td class="num grp" title="${p.as_of ? p.as_of+"現在 " : ""}終値 ${ptsPrice(p.base_close)}">${ptsPrice(p.price)}${under(pct(p.chg_pct))}</td>`
   : `<td class="num grp">–</td>`;
-let earnBoard={kind:"scheduled", actuals:[], scheduled:[]}, selKey=null;
+const isRevision = r => "mark" in r;
+const spanName = r => r.scope==="h" ? "中間" : "通期";
+const revSpanBadge = r => finBadge({kind: r.scope==="h" ? "forecast_h" : "forecast_fy"});
+function revMark(r){
+  if(r.mark==="up" || r.mark==="down") return moveBadge(r.mark, r.op_pct, spanName(r));
+  const [txt, cls, tip] = REV_BADGE["forecast_"+r.mark];
+  return `<span class="qb ${cls}" title="${tip}">${txt}</span>`;
+}
+const revPct = c => c && c.state==="flat" ? `<span class="sub">0.0%</span>` : gc(c);
+const revCell = (r, k, i) => `<td class="num ${i?'':'grp'}" title="${spanName(r)}予想と前回予想比">${fcAmt(r, k)}${under(revPct(r.growth && r.growth[k]))}</td>`;
+const revisionCells = r => MET.map(([k],i) => earnView==="prog"
+  ? progCell(r.progress, k, i, "修正前の予想での進捗率") : revCell(r, k, i)).join("");
+let earnBoard={kind:"scheduled", actuals:[], revisions:[], scheduled:[]}, selKey=null;
 let detailAc = null;
 function beginDetail(){
   if(detailAc) detailAc.abort();
@@ -139,11 +152,12 @@ let earnDay="", earnToday="";
 let earnSector="", earnChipsOpen=false, earnView="cum";
 const CHIP_TOP = 5;
 const sectorOf = r => r.sector33 || "未分類";
-const earnQs = new Set(["1Q","2Q","3Q","4Q"]);
+const earnQs = new Set(["1Q","2Q","3Q","4Q","rev"]);
 const q4 = q => /^(FY|4Q|5Q)$/.test(q||"") ? "4Q" : q;
 const rowQs = r => r.periods ? r.periods.map(p => q4(p.fq)) : [q4(r.period)];
 const inQ = r => rowQs(r).some(q => earnQs.has(q));
-const isShown = r => (!earnSector || sectorOf(r) === earnSector) && inQ(r);
+const inKind = r => isRevision(r) ? earnQs.has("rev") : inQ(r);
+const isShown = r => (!earnSector || sectorOf(r) === earnSector) && inKind(r);
 let earnSort = null;
 function sortVal(r, key){
   if(key === "pts") return r.pts ? r.pts.chg_pct : null;
@@ -163,7 +177,15 @@ function sorted(rows){
     (a[1]==null) - (b[1]==null) || (a[1]==null ? 0 : (a[1]===b[1] ? 0 : (a[1] - b[1]) * dir)) || a[2] - b[2]
   ).map(x => x[0]);
 }
-const shownActuals = () => sorted((earnBoard.actuals||[]).filter(isShown));
+const byTime = (a, b) => {
+  const x = (a.disclosed_time||"")+a.code, y = (b.disclosed_time||"")+b.code;
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+function shownDisclosed(){
+  const actuals = (earnBoard.actuals||[]).filter(isShown), revisions = (earnBoard.revisions||[]).filter(isShown);
+  if(earnSort && earnSort.key !== "pts") return sorted(actuals).concat(revisions);
+  return sorted(actuals.concat(revisions).sort(byTime));
+}
 const shownScheduled = () => sorted((earnBoard.scheduled||[]).filter(isShown));
 
 function emptyCopy(ds, today, board){
@@ -173,9 +195,15 @@ function emptyCopy(ds, today, board){
 }
 
 function flatRows(){
-  const actuals = shownActuals().map(r => ({side:"a", id:r.disclosure_no, row:r}));
+  const disclosed = shownDisclosed().map(r => ({side:"a", id:r.disclosure_no, row:r}));
   const scheduled = shownScheduled().map(r => ({side:"s", id:r.code, row:r}));
-  return actuals.concat(scheduled);
+  return disclosed.concat(scheduled);
+}
+
+function countText(board){
+  const nA = (board.actuals||[]).length, nR = (board.revisions||[]).length, nS = (board.scheduled||[]).length;
+  const reports = board.kind==="mixed" ? `${nA}件・未発表 ${nS}` : nA || nS ? `${nA || nS}件` : "";
+  return [reports, nR ? `修正 ${nR}` : ""].filter(Boolean).join("・");
 }
 
 async function selectDate(ds, want){
@@ -190,7 +218,7 @@ async function selectDate(ds, want){
   try {
     board = await api(`/api/earnings?date=${ds}&today=${today}`);
   } catch(e) {
-    earnBoard = {kind:"scheduled", actuals:[], scheduled:[]};
+    earnBoard = {kind:"scheduled", actuals:[], revisions:[], scheduled:[]};
     selKey = null;
     $("#earn-title").textContent = `${ds}の決算発表`;
     $("#earn-count").textContent = "";
@@ -202,11 +230,7 @@ async function selectDate(ds, want){
   earnBoard = board;
   const future = ds > today;
   $("#earn-title").textContent = `${ds}の${future ? "決算発表予定" : "決算発表"}`;
-  const nA = (board.actuals||[]).length, nS = (board.scheduled||[]).length;
-  if(board.kind==="mixed") $("#earn-count").textContent = `${nA}件・未発表 ${nS}`;
-  else if(nA) $("#earn-count").textContent = `${nA}件`;
-  else if(nS) $("#earn-count").textContent = `${nS}件`;
-  else $("#earn-count").textContent = "";
+  $("#earn-count").textContent = countText(board);
   selKey = null;
   renderGroups();
   renderList();
@@ -221,7 +245,7 @@ async function selectDate(ds, want){
 
 function renderGroups(){
   const codes = {};
-  for(const r of (earnBoard.actuals||[]).concat(earnBoard.scheduled||[]))
+  for(const r of [...(earnBoard.actuals||[]), ...(earnBoard.revisions||[]), ...(earnBoard.scheduled||[])])
     (codes[sectorOf(r)] ||= new Set()).add(r.code);
   const groups = Object.entries(codes).map(([g, set]) => [g, set.size])
     .sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0], "ja"));
@@ -258,13 +282,13 @@ function refilter(){
 }
 
 function renderList(){
-  const actuals = shownActuals(), scheduled = shownScheduled();
-  if(!actuals.length && !scheduled.length){
-    const any = (earnBoard.actuals||[]).length || (earnBoard.scheduled||[]).length;
+  const disclosed = shownDisclosed(), scheduled = shownScheduled();
+  if(!disclosed.length && !scheduled.length){
+    const any = ["actuals", "revisions", "scheduled"].some(k => (earnBoard[k]||[]).length);
     $("#earn-list").innerHTML = `<div class="sub">${any ? "該当なし" : emptyCopy(earnDay, earnToday, earnBoard)}</div>`;
     return;
   }
-  $("#earn-list").innerHTML = tableHtml(actuals, scheduled);
+  $("#earn-list").innerHTML = tableHtml(disclosed, scheduled);
   pinEarn();
   markSel();
 }
@@ -283,7 +307,7 @@ function metricCells(src, period){
   if(earnView==="cum") return MET.map(([k],i)=>valCell(src.cumulative, src.yoy, k, i)).join("");
   return MET.map(([k],i)=>progCell(src.progress, k, i)).join("");
 }
-function tableHtml(actuals, scheduled){
+function tableHtml(disclosed, scheduled){
   const head = (k, l, grp) => {
     const on = earnSort && earnSort.key===k ? earnSort.dir : 0;
     const mark = on ? `<span class="sort-mark">${on<0 ? "▼" : "▲"}</span>` : "";
@@ -295,12 +319,13 @@ function tableHtml(actuals, scheduled){
   let h = `<table id="earn-tbl" class="sheet"><thead>`
         + `<tr><th class="pin0">時刻</th><th class="l fy pin1">決算期</th>`
         + `<th class="l name pin2">銘柄</th>${sub()}</tr></thead><tbody>`;
-  for(const r of actuals){
-    h += `<tr data-no="${r.disclosure_no}" onclick="selectRow('${r.disclosure_no}')">`
-       + `<td class="pin0">${(r.disclosed_time||"").slice(0,5)}${under(revBadge(r))}</td>`
-       + `<td class="l fy pin1">${fyShort(r.fy_label)}${under(listQ(r.period))}</td>`
+  for(const r of disclosed){
+    const rev = isRevision(r);
+    h += `<tr${rev ? ' class="fcrev"' : ""} data-no="${r.disclosure_no}" onclick="selectRow('${r.disclosure_no}')">`
+       + `<td class="pin0">${(r.disclosed_time||"").slice(0,5)}${under(rev ? revMark(r) : revBadge(r))}</td>`
+       + `<td class="l fy pin1">${fyShort(r.fy_label)}${under(rev ? revSpanBadge(r) : listQ(r.period))}</td>`
        + nameCell(r)
-       + metricCells(r, r.period)
+       + (rev ? revisionCells(r) : metricCells(r, r.period))
        + ptsCell(r.pts)
        + `</tr>`;
   }
@@ -336,7 +361,7 @@ function selectFlat(entry){
 
 function selectRow(no){
   selKey = "a:"+no; markSel();
-  const row = (earnBoard.actuals||[]).find(r => r.disclosure_no === no);
+  const row = [...(earnBoard.actuals||[]), ...(earnBoard.revisions||[])].find(r => r.disclosure_no === no);
   if(!row) return;
   loadDetail(row);
 }
@@ -385,21 +410,25 @@ async function loadSched(row){
 
 async function loadDetail(row){
   const signal = beginDetail();
+  const revisedOn = isRevision(row) ? earnDay : null;
+  const period = revisedOn ? `${spanName(row)}予想の修正` : row.period||"";
+  const which = revisedOn ? `date=${revisedOn}` : `disclosure_no=${encodeURIComponent(row.disclosure_no)}`;
   $("#e-chart-title").innerHTML = `<span class="clicky" onclick="gotoChart('${row.code}')">${row.name}</span>
-    <small class="sub">${row.code.slice(0,4)} / ${fyShort(row.fy_label)} ${row.period||""}</small>`;
+    <small class="sub">${row.code.slice(0,4)} / ${fyShort(row.fy_label)} ${period}</small>`;
   wantNews(row.code);
   let d, ch;
   try {
     [d, ch] = await Promise.all([
-      apiMaybe(`/api/earnings/detail/${row.code}?history=all&disclosure_no=${encodeURIComponent(row.disclosure_no)}`, signal),
+      apiMaybe(`/api/earnings/detail/${row.code}?${which}&history=all`, signal),
       chartMaybe(row.code, signal)]);
   } catch(e){ if(e.name === "AbortError") return; throw e; }
   if(signal.aborted) return;
-  drawEChart(ch, d && d.disclosed_date);
+  const day = revisedOn || (d && d.disclosed_date);
+  drawEChart(ch, day);
   renderFin($("#cum-tbl"), d && d.cumulative, d, FIN_SHOWN.years);
   renderFin($("#q-tbl"),   d && d.quarterly,  d, FIN_SHOWN.quarters);
   renderProg($("#prog-tbl"), d && d.progress, d);
-  renderRev($("#rev-tbl"), d && d.revisions,  d);
+  renderRev($("#rev-tbl"), d && d.revisions,  day);
 }
 
 const FC_MET = MET.filter(([k]) => k !== "gross_profit");
@@ -553,7 +582,7 @@ function revG(c){
   const arrow = c.state==="up" ? `<span class="pos">↑</span>` : c.state==="down" ? `<span class="neg">↓</span>` : "";
   return arrow + gc(c);
 }
-function renderRev(el, rows, d){
+function renderRev(el, rows, day){
   if(!rows || !rows.length){
     el.innerHTML = `<tr><td class="l sub">修正履歴なし</td></tr>`;
     return;
@@ -566,7 +595,7 @@ function renderRev(el, rows, d){
         + `<th>EPS</th></tr></thead><tbody>`;
   rows.forEach((r,i) => {
     const [txt, bc, tip] = REV_BADGE[r.kind] || ["", "", ""];
-    const now = d && r.disclosed_date === d.disclosed_date;
+    const now = r.disclosed_date === day;
     const head = i === 0 || r.fiscal_year_end !== rows[i-1].fiscal_year_end;
     const cls = [now&&"now", r.kind==="actual_fy"&&"act", head&&i>0&&"sep"].filter(Boolean).join(" ");
     const cell = (k, txt) => {
