@@ -231,7 +231,7 @@ async function loadStockFin(){
   renderFin($("#st-cum-tbl"), d && d.cumulative, d, FIN_SHOWN.years);
   renderFin($("#st-q-tbl"), d && d.quarterly, d, FIN_SHOWN.quarters);
   renderProg($("#st-prog-tbl"), d && d.progress, d);
-  renderRev($("#st-rev-tbl"), d && d.revisions, d);
+  renderRev($("#st-rev-tbl"), d && d.revisions, d && d.disclosed_date);
 }
 
 document.querySelectorAll("#st-fin-tabs .ftab").forEach(b => b.onclick = () => {

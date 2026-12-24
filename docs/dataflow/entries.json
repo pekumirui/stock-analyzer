@@ -8,6 +8,7 @@
   "jobs/corpus/tanshin_pdf.py",
   "jobs/corpus/timely.py",
   "jobs/corpus/timely_pdf.py",
+  "jobs/corpus/timely_pdf_irbank.py",
   "jobs/edinet/edinet_archive.py",
   "jobs/edinet/edinet_buybacks.py",
   "jobs/edinet/edinet_codes.py",
@@ -140,6 +141,20 @@
   },
   {
    "name": "jobs/corpus/timely_pdf.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "briefing_documents": "R",
+    "stocks": "R",
+    "tdnet_disclosures": "R",
+    "tdnet_pdf_documents": "R",
+    "xbrl_documents": "R",
+    "xbrl_filings": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/corpus/timely_pdf_irbank.py",
    "kind": "job",
    "domain": "common",
    "rw": {

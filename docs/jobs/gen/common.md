@@ -16,50 +16,58 @@ flowchart LR
   n1["corpus/tanshin"]:::own
   n2["corpus/timely"]:::own
   n3["corpus/timely_pdf"]:::own
-  n4["edinet/edinet_archive"]:::ext
-  n5["edinet/edinet_buybacks"]:::ext
-  n6["edinet/edinet_codes"]:::ext
-  n7["edinet/edinet_documents"]:::ext
-  n8["edinet/edinet_large_holdings"]:::ext
-  n9["edinet/edinet_tender_offers"]:::ext
-  n10["edinet/edinet_xbrl"]:::ext
-  n11["market/briefing_offsite"]:::ext
-  n12["market/homepage_briefing"]:::ext
-  n13["market/run_batch"]:::ext
-  n14["market/tdnet_briefing_r2"]:::ext
-  n15["paper_trade/settle"]:::own
-  n16["xbrl/tdnet_list"]:::ext
-  n17["xbrl/tdnet_pdf_ingest"]:::ext
-  n18["xbrl/xbrl_parse"]:::ext
-  n19["xbrl/xbrl_statements"]:::ext
-  n4 -->|"edinet_archives"| n0
+  n4["corpus/timely_pdf_irbank"]:::own
+  n5["edinet/edinet_archive"]:::ext
+  n6["edinet/edinet_buybacks"]:::ext
+  n7["edinet/edinet_codes"]:::ext
+  n8["edinet/edinet_documents"]:::ext
+  n9["edinet/edinet_large_holdings"]:::ext
+  n10["edinet/edinet_tender_offers"]:::ext
+  n11["edinet/edinet_xbrl"]:::ext
+  n12["market/briefing_offsite"]:::ext
+  n13["market/homepage_briefing"]:::ext
+  n14["market/run_batch"]:::ext
+  n15["market/tdnet_briefing_r2"]:::ext
+  n16["paper_trade/settle"]:::own
+  n17["xbrl/tdnet_list"]:::ext
+  n18["xbrl/tdnet_pdf_ingest"]:::ext
+  n19["xbrl/xbrl_parse"]:::ext
+  n20["xbrl/xbrl_statements"]:::ext
   n5 -->|"edinet_archives"| n0
-  n6 -->|"edinet_documents"| n0
+  n6 -->|"edinet_archives"| n0
   n7 -->|"edinet_documents"| n0
-  n8 -->|"edinet_archives"| n0
+  n8 -->|"edinet_documents"| n0
   n9 -->|"edinet_archives"| n0
-  n10 -->|"edinet_archives<br>xbrl_filings"| n0
-  n10 -->|"xbrl_filings"| n1
-  n10 -->|"xbrl_filings"| n2
-  n10 -->|"xbrl_filings"| n3
-  n11 -->|"briefing_documents"| n2
-  n11 -->|"briefing_documents"| n3
+  n10 -->|"edinet_archives"| n0
+  n11 -->|"edinet_archives<br>xbrl_filings"| n0
+  n11 -->|"xbrl_filings"| n1
+  n11 -->|"xbrl_filings"| n2
+  n11 -->|"xbrl_filings"| n3
+  n11 -->|"xbrl_filings"| n4
   n12 -->|"briefing_documents"| n2
   n12 -->|"briefing_documents"| n3
-  n13 -->|"statements"| n2
-  n13 -->|"daily_prices<br>lending_fees<br>ほか 4"| n15
-  n14 -->|"briefing_documents"| n2
-  n14 -->|"briefing_documents"| n3
-  n16 -->|"tdnet_disclosures"| n2
-  n16 -->|"tdnet_disclosures"| n3
-  n17 -->|"tdnet_pdf_documents"| n2
-  n17 -->|"tdnet_pdf_documents"| n3
-  n18 -->|"xbrl_filings"| n0
-  n18 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n18 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n18 -->|"xbrl_documents<br>xbrl_filings"| n3
-  n19 -->|"statements"| n2
-  n19 -->|"statements"| n15
+  n12 -->|"briefing_documents"| n4
+  n13 -->|"briefing_documents"| n2
+  n13 -->|"briefing_documents"| n3
+  n13 -->|"briefing_documents"| n4
+  n14 -->|"statements"| n2
+  n14 -->|"daily_prices<br>lending_fees<br>ほか 4"| n16
+  n15 -->|"briefing_documents"| n2
+  n15 -->|"briefing_documents"| n3
+  n15 -->|"briefing_documents"| n4
+  n17 -->|"tdnet_disclosures"| n2
+  n17 -->|"tdnet_disclosures"| n3
+  n17 -->|"tdnet_disclosures"| n4
+  n18 -->|"tdnet_pdf_documents"| n2
+  n18 -->|"tdnet_pdf_documents"| n3
+  n18 -->|"tdnet_pdf_documents"| n4
+  n19 -->|"xbrl_filings"| n0
+  n19 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n19 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n19 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n19 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n20 -->|"statements"| n2
+  n20 -->|"statements"| n16
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -184,6 +192,23 @@ flowchart LR
 | `days`（位置） | int |  | 今日（JST）から遡るこの日数の開示だけ（今日を含む）。TDnet は約 30 日しか残さない |
 | `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
 | `--dry-run` | フラグ |  | 取る開示を数えるだけ |
+
+## corpus/timely_pdf_irbank
+
+`jobs/corpus/timely_pdf_irbank.py`
+
+- 起動: 毎日 00:50（`--since 2021-08-01 --limit 3000`）
+- 書き込み: （観測なし）
+- 読み取りだけ: `briefing_documents`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD）以降に公表された開示だけ |
+| `--limit` | int | `0` | この実行で求める PDF の数。1 日の上限をほかのツールに残すために使う。0 で上限まで |
+| `--sleep` | float | `1.1` | 請求の間隔（秒）。API は 1 分 60 回まで。既定 1.1 |
+| `--retry-misses` | フラグ |  | 取れなかった開示の記録を捨てて、もう一度取りにいく |
+| `--dest` | Path | `None` | PDF の置き場。既定は data/timely |
+| `--dry-run` | フラグ |  | 取る開示を数えるだけ。IRBANK に求めない |
 
 ## fred
 

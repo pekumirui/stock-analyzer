@@ -23,15 +23,15 @@ from jobs.xbrl.tdnet_pdf_ingest import Missing, RateLimited, fetch_pdf
 
 DESCRIPTION = """普通株の日本語の適時開示のうち、本文も PDF もまだ持っていないものの PDF を、種類で選ばずに IRBANK の API から取って data/timely に残す（KAB-895）。
 
-毎日の分は jobs/corpus/timely_pdf.py（cron）が TDnet から取る。このツールは cron に入れない。
+毎日の分は jobs/corpus/timely_pdf.py が TDnet から取る。このジョブは過去分で、cron が 1 日 1 回流す（KAB-935）。left=0 になったら cron から外す。
 開示の番号・題名・時刻は stock.db の tdnet_disclosures から読むので、IRBANK には PDF だけを求める。
 対象は TDnet が消した開示（30 日より前）と、TDnet の PDF 名が無い開示。公表から 2 日たっていないものは取らない。
 新しい順に取り、1 日の上限か --limit で止まる（終了コード 0）。同じコマンドをもう一度流すと続きから取る。
 取れなかった開示は data/timely/irbank_misses.json に残し、次からは飛ばす。続けて 5 件失敗したら鍵か API の側の問題とみて止まり、
 その 5 件は残さない（終了コード 1）。stock.db と corpus.db には書かない。鍵は環境変数 IRBANK_API_KEY。
 
-  python tools/corpus/timely_pdf_irbank.py --since 2024-12-22 --dry-run
-  deploy/cron-run.sh tools/corpus/timely_pdf_irbank.py --since 2024-12-22 --limit 3800
+  python jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --dry-run
+  deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --limit 3000
 
 最後の 1 行: timely_pdf_irbank stopped=<done|limit|daily_limit|failed_in_a_row> listed=… saved=… missing=… failed=… left=<残り>
 """

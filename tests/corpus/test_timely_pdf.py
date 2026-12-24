@@ -19,8 +19,8 @@ from app.models import (
 from app.xbrl import disclosures
 from jobs.corpus import timely as timely_job
 from jobs.corpus import timely_pdf as job
+from jobs.corpus import timely_pdf_irbank as tool
 from tests.xbrl.test_tdnet_pdf import make_pdf
-from tools.corpus import timely_pdf_irbank as tool
 
 CODE = "98280"
 SINCE = date(2024, 12, 22)

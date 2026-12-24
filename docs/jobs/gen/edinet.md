@@ -16,59 +16,61 @@ flowchart LR
   n1["corpus/tanshin"]:::ext
   n2["corpus/timely"]:::ext
   n3["corpus/timely_pdf"]:::ext
-  n4["edinet/edinet_archive"]:::own
-  n5["edinet/edinet_buybacks"]:::own
-  n6["edinet/edinet_codes"]:::own
-  n7["edinet/edinet_documents"]:::own
-  n8["edinet/edinet_large_holdings"]:::own
-  n9["edinet/edinet_tender_offers"]:::own
-  n10["edinet/edinet_xbrl"]:::own
-  n11["market/run_batch"]:::ext
-  n12["market/tanshin_covers"]:::ext
-  n13["monthly/ir_monthly_xls_ingest"]:::ext
-  n14["xbrl/tdnet_pdf_ingest"]:::ext
-  n15["xbrl/xbrl_normalize"]:::ext
-  n16["xbrl/xbrl_parse"]:::ext
-  n17["xbrl/xbrl_statements"]:::ext
-  n4 -->|"edinet_archives"| n0
+  n4["corpus/timely_pdf_irbank"]:::ext
+  n5["edinet/edinet_archive"]:::own
+  n6["edinet/edinet_buybacks"]:::own
+  n7["edinet/edinet_codes"]:::own
+  n8["edinet/edinet_documents"]:::own
+  n9["edinet/edinet_large_holdings"]:::own
+  n10["edinet/edinet_tender_offers"]:::own
+  n11["edinet/edinet_xbrl"]:::own
+  n12["market/run_batch"]:::ext
+  n13["market/tanshin_covers"]:::ext
+  n14["monthly/ir_monthly_xls_ingest"]:::ext
+  n15["xbrl/tdnet_pdf_ingest"]:::ext
+  n16["xbrl/xbrl_normalize"]:::ext
+  n17["xbrl/xbrl_parse"]:::ext
+  n18["xbrl/xbrl_statements"]:::ext
   n5 -->|"edinet_archives"| n0
-  n5 -->|"edinet_buybacks"| n4
-  n6 -->|"edinet_documents"| n0
-  n6 -->|"edinet_documents"| n4
-  n6 -->|"edinet_documents<br>edinet_filers"| n5
-  n6 -->|"edinet_filers"| n7
-  n6 -->|"edinet_documents<br>edinet_filers"| n8
-  n6 -->|"edinet_documents<br>edinet_filers"| n9
-  n6 -->|"edinet_documents"| n10
-  n6 -->|"edinet_documents"| n15
+  n6 -->|"edinet_archives"| n0
+  n6 -->|"edinet_buybacks"| n5
   n7 -->|"edinet_documents"| n0
-  n7 -->|"edinet_documents"| n4
   n7 -->|"edinet_documents"| n5
-  n7 -->|"edinet_documents"| n8
-  n7 -->|"edinet_documents"| n9
-  n7 -->|"edinet_documents"| n10
-  n7 -->|"edinet_documents"| n15
-  n8 -->|"edinet_archives"| n0
-  n8 -->|"large_holding_reports"| n4
+  n7 -->|"edinet_documents<br>edinet_filers"| n6
+  n7 -->|"edinet_filers"| n8
+  n7 -->|"edinet_documents<br>edinet_filers"| n9
+  n7 -->|"edinet_documents<br>edinet_filers"| n10
+  n7 -->|"edinet_documents"| n11
+  n7 -->|"edinet_documents"| n16
+  n8 -->|"edinet_documents"| n0
+  n8 -->|"edinet_documents"| n5
+  n8 -->|"edinet_documents"| n6
+  n8 -->|"edinet_documents"| n9
+  n8 -->|"edinet_documents"| n10
+  n8 -->|"edinet_documents"| n11
+  n8 -->|"edinet_documents"| n16
   n9 -->|"edinet_archives"| n0
-  n9 -->|"edinet_tender_offer_docs"| n4
-  n10 -->|"edinet_archives<br>xbrl_filings"| n0
-  n10 -->|"xbrl_filings"| n1
-  n10 -->|"xbrl_filings"| n2
-  n10 -->|"xbrl_filings"| n3
-  n10 -->|"xbrl_filings"| n4
-  n10 -->|"xbrl_filings<br>xbrl_financials"| n11
-  n10 -->|"xbrl_filings"| n12
-  n10 -->|"xbrl_filings"| n13
-  n10 -->|"xbrl_filings"| n14
-  n10 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n15
-  n10 -->|"xbrl_filings<br>xbrl_financials"| n17
-  n11 -->|"statements"| n10
-  n14 -->|"tdnet_pdf_documents"| n10
-  n15 -->|"xbrl_element_mappings<br>xbrl_std_items"| n10
-  n16 -->|"xbrl_filings"| n4
-  n16 -->|"xbrl_element_mappings<br>xbrl_std_items"| n10
-  n17 -->|"statements"| n10
+  n9 -->|"large_holding_reports"| n5
+  n10 -->|"edinet_archives"| n0
+  n10 -->|"edinet_tender_offer_docs"| n5
+  n11 -->|"edinet_archives<br>xbrl_filings"| n0
+  n11 -->|"xbrl_filings"| n1
+  n11 -->|"xbrl_filings"| n2
+  n11 -->|"xbrl_filings"| n3
+  n11 -->|"xbrl_filings"| n4
+  n11 -->|"xbrl_filings"| n5
+  n11 -->|"xbrl_filings<br>xbrl_financials"| n12
+  n11 -->|"xbrl_filings"| n13
+  n11 -->|"xbrl_filings"| n14
+  n11 -->|"xbrl_filings"| n15
+  n11 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n16
+  n11 -->|"xbrl_filings<br>xbrl_financials"| n18
+  n12 -->|"statements"| n11
+  n15 -->|"tdnet_pdf_documents"| n11
+  n16 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
+  n17 -->|"xbrl_filings"| n5
+  n17 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
+  n18 -->|"statements"| n11
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

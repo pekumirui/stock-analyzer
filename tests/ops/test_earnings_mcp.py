@@ -44,6 +44,25 @@ SCHED = {"code": "67580", "name": "ソニー", "sector33": "電気機器", "peri
          "latest": {"fiscal_year_end": "2027-03-31", "period": "1Q", "yoy": _G(1, 2), "qoq": _G(3, -4)},
          "pts": None}
 
+REVISED = {
+    "scope": "fy", "mark": "up", "disclosure_no": "R1", "code": "658A0", "name": "ｅｓｔｉｅ", "disclosed_time": "15:30:00",
+    "fiscal_year_end": "2026-12-31", "fy_label": "FY26.12", "op_pct": 30.0,
+    "values": {"net_sales": 3880e6, "operating_profit": 325e6, "ordinary_profit": 313e6, "profit": 350e6, "eps": 35.21},
+    "growth": {"net_sales": {"pct": 0.0, "state": "flat"}, "operating_profit": {"pct": 30.0, "state": "up"},
+               "ordinary_profit": {"pct": 29.9, "state": "up"}, "profit": {"pct": None, "state": "turn_profit"},
+               "eps": {"pct": None, "state": "turn_profit"}},
+    "progress": {"cur": {"net_sales": 72.3, "operating_profit": 56.3, "ordinary_profit": 61.0, "profit": -23.7},
+                 "prev": {"net_sales": 72.3, "operating_profit": 73.2, "ordinary_profit": 79.3, "profit": None}},
+    "sector33": "情報･通信業", "pts": {"price": 661, "chg_pct": 6.8, "base_close": 619, "as_of": "23:45"},
+}
+NO_VALUES = dict.fromkeys(("net_sales", "operating_profit", "ordinary_profit", "profit", "eps"))
+REVISED_HALF = {**REVISED, "scope": "h", "mark": "revised", "disclosure_no": "R2", "code": "33600", "sector33": "卸売業",
+                "values": {**NO_VALUES, "profit": 20000e6, "eps": 220.0}, "bounds": {"profit": [19000e6, 21000e6]},
+                "growth": {"profit": {"pct": 25.0, "state": "up"}}, "op_pct": None, "progress": None, "pts": None}
+WITHDRAWN = {**REVISED_HALF, "scope": "fy", "mark": "withdrawn", "disclosure_no": "R3", "code": "40000",
+             "values": NO_VALUES, "growth": None}
+WITHDRAWN.pop("bounds")
+
 DETAIL = {
     "code": "26740", "name": "ハードオフ", "disclosure_no": "20260806511357", "disclosed_date": "2026-08-06",
     "disclosed_time": "14:00:00", "label": "FY27.3_1Q", "notes": {"no_ordinary": True, "single_unavailable": False, "half_forecast": "fy_only"},
@@ -111,8 +130,9 @@ def _app_stub():
             u = urlparse(self.path)
             seen.append(self.path)
             q = parse_qs(u.query)
+            revised = [REVISED, REVISED_HALF, WITHDRAWN] if q.get("date") == ["2026-12-23"] else []
             routes = {
-                "/api/earnings": {"kind": "mixed", "actuals": [ACTUAL, ACTUAL2, ACTUAL3], "scheduled": [SCHED]},
+                "/api/earnings": {"kind": "mixed", "actuals": [ACTUAL, ACTUAL2, ACTUAL3], "revisions": revised, "scheduled": [SCHED]},
                 "/api/earnings/detail/26740": DETAIL,
                 "/api/stock/26740/filings": FILINGS,
                 "/api/stock/26740/decks": DECKS,
@@ -238,6 +258,41 @@ def test_earnings_day_sort_filter_page(app_env):
     assert "3〜4 行目" in text
     text = _call("earnings_day", {"date": "2026-08-06", "limit": 1})
     assert "続きは offset=1" in text
+
+
+def test_earnings_day_lists_solo_revisions_in_their_own_table(app_env):
+    text = _call("earnings_day", {"date": "2026-12-23"})
+    assert "開示=3件 未発表=1社 PTSあり=3" in text and "修正=3件" in text
+    assert "絞り込み後 7 行（開示 3 / 修正 3 / 未発表 1）" in text
+    assert list(_table(text, "開示")[0]) == et.ACTUAL_HEAD
+    r, half, gone = _table(text, "修正")
+    assert {k: r[k] for k in ("code", "name", "sector", "time", "fye", "種類", "印", "PTS%", "disclosure_no")} == {
+        "code": "658A", "name": "ｅｓｔｉｅ", "sector": "情報･通信業", "time": "15:30", "fye": "26.12", "種類": "通予",
+        "印": "上方+30.0", "PTS%": "+6.8", "disclosure_no": "R1"}
+    assert r["営利新予想"] == "325" and r["営利前回予想比%"] == "+30.0" and r["売上前回予想比%"] == "+0.0"
+    assert r["純利新予想"] == "350" and r["純利前回予想比%"] == "黒転" and r["EPS新予想"] == "35.21"
+    assert r["営利進捗%新"] == "56.3" and r["営利進捗%旧"] == "73.2" and r["純利進捗%旧"] == ""
+    assert (half["種類"], half["印"], half["純利新予想"], half["純利前回予想比%"], half["予想PER"]) == (
+        "中予", "修正", "19,000〜21,000", "+25.0", "")
+    assert (gone["種類"], gone["印"], gone["営利新予想"], gone["営利進捗%新"]) == ("通予", "取下", "", "")
+
+
+def test_earnings_day_filters_and_pages_across_the_three_tables(app_env):
+    day = {"date": "2026-12-23"}
+    text = _call("earnings_day", {**day, "quarters": ["4Q"]})
+    assert [r["code"] for r in _table(text, "開示")] == ["7203"] and len(_table(text, "修正")) == 3
+    text = _call("earnings_day", {**day, "sectors": ["情報･通信業"]})
+    assert [r["code"] for r in _table(text, "開示")] == ["9984"]
+    assert [r["code"] for r in _table(text, "修正")] == ["658A"] and "## 未発表" not in text
+    text = _call("earnings_day", {**day, "codes": ["3360"]})
+    assert "## 開示" not in text and [r["code"] for r in _table(text, "修正")] == ["3360"]
+    text = _call("earnings_day", {**day, "limit": 2, "offset": 2})
+    assert [r["code"] for r in _table(text, "開示")] == ["9984"]
+    assert [r["code"] for r in _table(text, "修正")] == ["658A"]
+    assert "3〜4 行目" in text and "続きは offset=4" in text and "## 未発表" not in text
+    text = _call("earnings_day", {**day, "offset": 5})
+    assert [r["code"] for r in _table(text, "修正")] == ["4000"]
+    assert [r["code"] for r in _table(text, "未発表")] == ["6758"]
 
 
 @pytest.mark.parametrize("args,needle", [

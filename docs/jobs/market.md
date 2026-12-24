@@ -132,6 +132,14 @@ MCP の `stock_find` が読む `screen_metrics`（KAB-857）。計算は `app/ma
 
 一覧のバッジは `app/market/analytics.py` の `forecast_revision`。`type_of_document` の `*ForecastRevision*` を使わないのは、四半期短信と同時に出した予想修正を拾えないため。
 
+短信と別の日に単独で出た修正の行は `app/market/revisions.py` の `forecast_change` が作る（KAB-936）。前回の予想は修正履歴と同じ `app/revisions.py` の `RevisionStep` から取り、中間の予想も同じ規則で畳む（`app/market/forecasts.py` の `ForecastSpan`）。`forecast_revision` とは前回の決め方が次のように違う。
+
+- 本決算の来期予想: `forecast_revision` は読まない（1Q 短信までの修正は前回なしになる）。修正履歴は前回とする
+- 予想が空欄の短信のあと: `forecast_revision` は前回なし。修正履歴は空欄の前の予想を前回とする
+- 同じ日の別の修正: `forecast_revision` は前回としない。修正履歴は先に出たほうを前回とする
+
+全通りの検査は `tests/market/test_solo_revisions.py`。
+
 ## 決算説明資料
 
 TDnet と各社の IR ページから集め、`briefing_documents` にまとめる。表題の採否は `app/market/briefing_title.py` の `title_decision`。

@@ -16,7 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_list`, `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions`, `major_customers` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `boj`, `edinet`, `logmi`, `tanshin`, `timely`, `timely_pdf`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2`, `settle` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `boj`, `edinet`, `logmi`, `tanshin`, `timely`, `timely_pdf`, `timely_pdf_irbank`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2`, `settle` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -99,6 +99,7 @@ gantt
   tanshin 続き 3/6 :milestone, 00:30, 0m
   edinet 続き 4/6 :milestone, 00:30, 0m
   timely_pdf 続き 6/6 :milestone, 00:30, 0m
+  timely_pdf_irbank :milestone, 00:50, 0m
   backup_data :milestone, 03:30, 0m
   backup_db :milestone, 05:00, 0m
   vps_packages_r2 :milestone, 06:40, 0m
@@ -169,6 +170,7 @@ gantt
 | `corpus/timely` | 共通・運用 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |
 | `corpus/timely` | 共通・運用 | 毎日 00:30 | `7` |
 | `corpus/timely_pdf` | 共通・運用 | 毎日 00:30 | `7` |
+| `corpus/timely_pdf_irbank` | 共通・運用 | 毎日 00:50 | `--since 2021-08-01 --limit 3000` |
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |

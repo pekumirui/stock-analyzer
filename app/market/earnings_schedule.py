@@ -427,14 +427,17 @@ def month_payload(
 
 def day_payload(
     db: Session, day: date, today: date, actual_rows: list[dict], announced: Announced,
+    revision_rows: list[dict],
 ) -> dict:
     schedules = load_current(db, day, day) if day >= today else []
     board = board_for_day(day, today, actual_rows, schedules, announced)
-    codes = {row["code"] for row in board.actuals} | {issuer.code for issuer in board.scheduled}
+    codes = ({row["code"] for row in (*board.actuals, *revision_rows)}
+             | {issuer.code for issuer in board.scheduled})
     sectors = dict(db.query(Stock.code, Stock.sector33).filter(Stock.code.in_(codes)).all())
     out: dict = {
         "kind": board.kind,
         "actuals": [{**row, "sector33": sectors.get(row["code"])} for row in board.actuals],
+        "revisions": [{**row, "sector33": sectors.get(row["code"])} for row in revision_rows],
         "scheduled": [{**_issuer_json(issuer), "sector33": sectors.get(issuer.code)}
                       for issuer in board.scheduled],
     }

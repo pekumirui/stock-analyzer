@@ -326,7 +326,7 @@ def test_payloads_mixed_past_and_unfetched() -> None:
         upsert(db, Stock, [{"code": "72030", "name": "トヨタ自動車", "product_category": "011",
                             "sector33": "輸送用機器"}])
         mixed = day_payload(db, TODAY, TODAY, [{"code": "67580", "disclosure_no": "D1"}],
-                            frozenset({("67580", FQName.Q2)}))
+                            frozenset({("67580", FQName.Q2)}), [])
         if mixed["kind"] != "mixed":
             _fail(mixed)
         if [row["code"] for row in mixed["actuals"]] != ["67580"]:
@@ -339,20 +339,20 @@ def test_payloads_mixed_past_and_unfetched() -> None:
             _fail(mixed)
         if mixed["scheduled"][0]["periods"] != [{"fq": "2Q", "fye": "0331", "label": "FY27.3"}]:
             _fail(mixed["scheduled"][0]["periods"])
-        past = day_payload(db, date(2026, 10, 1), TODAY, [{"code": "72030"}], frozenset())
+        past = day_payload(db, date(2026, 10, 1), TODAY, [{"code": "72030"}], frozenset(), [])
         if past["kind"] != "actual" or past["scheduled"] != []:
             _fail(past)
         if "ready" in past:
             _fail("past payload has no ready flag")
-        future = day_payload(db, date(2026, 11, 6), TODAY, [{"code": "72030"}], frozenset())
+        future = day_payload(db, date(2026, 11, 6), TODAY, [{"code": "72030"}], frozenset(), [])
         if future["kind"] != "scheduled" or future["actuals"] or future["scheduled"]:
             _fail(future)
         if future.get("ready") is not False:
             _fail("ledger-incomplete future empty is 予定未取得")
-        quiet = day_payload(db, TODAY, TODAY, [], frozenset())
+        quiet = day_payload(db, TODAY, TODAY, [], frozenset(), [])
         db.query(EarningsDatePub).delete()
         db.commit()
-        quiet = day_payload(db, TODAY, TODAY, [], frozenset())
+        quiet = day_payload(db, TODAY, TODAY, [], frozenset(), [])
         if quiet["kind"] != "scheduled" or quiet["scheduled"] or quiet["actuals"]:
             _fail(quiet)
         if "ready" in quiet:
@@ -362,7 +362,7 @@ def test_payloads_mixed_past_and_unfetched() -> None:
         upsert(db, EarningsDateFetch, [
             {"pub_date": start + timedelta(days=i), "n": 0} for i in range(span)
         ])
-        ready_future = day_payload(db, date(2026, 11, 6), TODAY, [], frozenset())
+        ready_future = day_payload(db, date(2026, 11, 6), TODAY, [], frozenset(), [])
         if ready_future["scheduled"] or "ready" in ready_future or ready_future["kind"] != "scheduled":
             _fail(ready_future)
         cal = month_payload(
@@ -666,7 +666,7 @@ def test_sort_and_pts_markup() -> None:
         _fail("PTS column goes after 純利 on both published and scheduled rows")
     if "th[data-sort]" not in js or "earnSort = dir===0 ? {key, dir:-1} : dir<0 ? {key, dir:1} : null" not in js:
         _fail("header click cycles 降順 → 昇順 → 元の順")
-    if "const shownActuals = () => sorted(" not in js or "shownActuals().map" not in js:
+    if "function shownDisclosed(){" not in js or "shownDisclosed().map" not in js:
         _fail("arrow keys walk the sorted order")
     if "(a[1]==null) - (b[1]==null)" not in js:
         _fail("rows without a value stay at the bottom in both directions")
