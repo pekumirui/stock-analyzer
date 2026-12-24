@@ -705,6 +705,15 @@ def report_kind(s) -> tuple:
     return s.type_of_period, s.type_of_document
 
 
+def forecast_move(cur: float | None, prev: float | None) -> dict | None:
+    if cur is None or not prev:
+        return None
+    diff = (cur - prev) / abs(prev)
+    if abs(diff) < EP["revision_noise_th"]:
+        return None
+    return {"direction": "up" if diff > 0 else "down", "pct": round(diff * 100, 1)}
+
+
 def forecast_revision(hist: list[Statement], stmt: Statement,
                       withdrawn: Withdrawn = withdrawn_items) -> dict | None:
     cur = stmt.fy_operating_profit
@@ -740,12 +749,7 @@ def forecast_revision(hist: list[Statement], stmt: Statement,
     if is_actual(stmt) and (stated.get(report_kind(stmt)) == cur
                             or ORDER.get(stmt.type_of_period or "", 0) < latest_quarter):
         return None
-    if not prev:
-        return None
-    diff = (cur - prev) / abs(prev)
-    if abs(diff) < EP["revision_noise_th"]:
-        return None
-    return {"direction": "up" if diff > 0 else "down", "pct": round(diff * 100, 1)}
+    return forecast_move(cur, prev)
 
 
 def disclosure_state(hist: list[Statement], stmt: Statement) -> str:
@@ -1138,7 +1142,7 @@ def _attach_history(db: Session, hist_by_code: dict[str, list], splits: dict[str
         align_eps(hist, splits.get(code, []), day)
 
 
-def _history_rows(db: Session, columns, *where) -> dict[str, list]:
+def history_rows(db: Session, columns, *where) -> dict[str, list]:
     hist_by_code: dict[str, list] = defaultdict(list)
     for row in db.execute(select(*columns).where(*where)
                           .order_by(Statement.code, Statement.disclosed_date, Statement.disclosure_no)):
@@ -1148,14 +1152,14 @@ def _history_rows(db: Session, columns, *where) -> dict[str, list]:
 
 def prefetch_list_history(db: Session, codes, day: date) -> dict[str, list]:
     since = day - timedelta(days=EP["list_history_days"])
-    hist_by_code = _history_rows(db, _LIST_HISTORY_COLUMNS, Statement.code.in_(codes),
+    hist_by_code = history_rows(db, _LIST_HISTORY_COLUMNS, Statement.code.in_(codes),
                                  Statement.disclosed_date <= day, Statement.disclosed_date >= since)
     _attach_history(db, hist_by_code, split_factors(db, codes, since, day), day)
     return hist_by_code
 
 
 def prefetch_full_history(db: Session, codes, day: date, splits: dict[str, list[tuple[date, float]]]) -> dict[str, list]:
-    hist_by_code = _history_rows(db, Statement.__table__.columns, Statement.code.in_(codes),
+    hist_by_code = history_rows(db, Statement.__table__.columns, Statement.code.in_(codes),
                                  Statement.disclosed_date <= day)
     _attach_history(db, hist_by_code, splits, day)
     return hist_by_code
@@ -1314,7 +1318,7 @@ def cumulative_rows(hist: list[Statement], stmt: Statement, years: int, tol_days
     return rows
 
 
-_MID_PERIODS = ("1Q", "2Q", "3Q")
+MID_PERIODS = ("1Q", "2Q", "3Q")
 
 
 def progress_map(cum: dict | None, base: dict | None) -> dict | None:
@@ -1329,7 +1333,7 @@ def progress_map(cum: dict | None, base: dict | None) -> dict | None:
 
 def progress_rows(hist: list[Statement], stmt: Statement, years: int, tol_days: int) -> list[dict]:
     fy_end, period = stmt.fiscal_year_end, stmt.type_of_period
-    if fy_end is None or period not in _MID_PERIODS:
+    if fy_end is None or period not in MID_PERIODS:
         return []
     rows = []
     for back in range(years - 1, 0, -1):
@@ -1446,7 +1450,7 @@ def quarter_summary(db: Session, stmt: Statement, hist: list[Statement] | None =
     yoy = yoy_single = None
     fyf = forecast_values(stmt, "fy_")
     progress = None
-    if stmt.type_of_period in _MID_PERIODS:
+    if stmt.type_of_period in MID_PERIODS:
         progress = {"cur": progress_map(cum, fyf), "prev": None}
     if stmt.fiscal_year_end:
         found = last_year_statement(hist, stmt, tol)

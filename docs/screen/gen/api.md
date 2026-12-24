@@ -36,6 +36,7 @@
 |---|---|---|---|
 | `kind` | `actual` / `scheduled` / `mixed` |  |  |
 | `actuals` | [EarningsDayActual](#earningsdayactual) の配列 |  |  |
+| `revisions` | [EarningsDayRevision](#earningsdayrevision) の配列 |  |  |
 | `scheduled` | [EarningsDayScheduled](#earningsdayscheduled) の配列 |  |  |
 | `ready` | `false` |  | ○ |
 
@@ -1053,6 +1054,7 @@
 |---|---|---|---|
 | `kind` | `actual` / `scheduled` / `mixed` |  |  |
 | `actuals` | [EarningsDayActual](#earningsdayactual) の配列 |  |  |
+| `revisions` | [EarningsDayRevision](#earningsdayrevision) の配列 |  |  |
 | `scheduled` | [EarningsDayScheduled](#earningsdayscheduled) の配列 |  |  |
 | `ready` | `false` |  | ○ |
 
@@ -1074,6 +1076,26 @@
 | `single` | [EarningsMetrics](#earningsmetrics) | ○ |  |
 | `cumulative` | [EarningsMetrics](#earningsmetrics) |  |  |
 | `forecast_fy` | [EarningsForecastFy](#earningsforecastfy) |  |  |
+| `progress` | [EarningsListProgress](#earningslistprogress) | ○ |  |
+| `sector33` | string | ○ |  |
+| `pts` | [EarningsPts](#earningspts) | ○ |  |
+
+### EarningsDayRevision
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `scope` | `fy` / `h` |  |  |
+| `mark` | `up` / `down` / `revised` / `withdrawn` |  |  |
+| `disclosure_no` | string |  |  |
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `disclosed_time` | string | ○ |  |
+| `fiscal_year_end` | string |  |  |
+| `fy_label` | string |  |  |
+| `values` | [EarningsForecastValues](#earningsforecastvalues) |  |  |
+| `bounds` | [EarningsForecastBounds](#earningsforecastbounds) |  | ○ |
+| `growth` | [EarningsRevisionGrowth](#earningsrevisiongrowth) | ○ |  |
+| `op_pct` | number | ○ |  |
 | `progress` | [EarningsListProgress](#earningslistprogress) | ○ |  |
 | `sector33` | string | ○ |  |
 | `pts` | [EarningsPts](#earningspts) | ○ |  |

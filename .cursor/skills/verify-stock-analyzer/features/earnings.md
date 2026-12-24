@@ -13,6 +13,7 @@ Preconditions:
 
 - **Capture.** Run `capture.py earnings --month YYYY-MM`. Without `--month` it uses the machine's local month. It picks the day with the most calendar cells, scheduled days included, so it can land on a future scheduled day, and it exits 1 only when the month has no cells at all. The calendar also uses the local month, not JST, so pass `--month` near a month boundary.
 - **List proof.** Pick a calendar day with a `.cnt` count. A quiet day (開示なし, 予定なし, 予定未取得) is not a list proof.
+- **Solo revisions.** `tr.fcrev` rows are forecast revisions filed on a day without that issuer's report. The `修正` box in `#earn-qf` hides them. 2026-12-23 has six.
 - **Detail and news.** capture stops at the day list. Prove the rest in the browser: `#earn-view .ftab[data-view]` (累計/3か月/進捗率), `#fin-box .ftab[data-fin]` (修正履歴 is `rev`), `#earn-tabs .ftab[data-etab=news]` (calls `/api/stock/{code}/filings` and `/decks`), and `#earn-sym` search, which jumps to the issuer's day.
 - **Proof.** Keep `calendar.json`, `body.json` and `request.txt`, which lists both requests. With CDP, add `ui.png` of `#earn-tbl` with the header.
 

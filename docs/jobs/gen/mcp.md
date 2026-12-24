@@ -330,7 +330,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_earnings_day`
 
-決算速報の 1 日分。開示 1 件 1 行と未発表の銘柄。列は業種・時刻・Q・通期営利予想修正・PTS 終値比・終値・時価総額・予想PER・売上・粗利・営利・経利・純利の累計/YoY・3か月/QoQ（百万円）・粗利を除く進捗率と前年同期の進捗率・翌日騰落。1 回に返すのは既定で {earnings_tools.DEFAULT_DAY_LIMIT} 行まで。続きは offset / limit で読む。
+決算速報の 1 日分。短信の開示 1 件 1 行、短信と別の日に単独で出た業績予想の修正、未発表の銘柄の 3 つの表。開示の表の列は業種・時刻・Q・通期営利予想修正・PTS 終値比・終値・時価総額・予想PER・売上・粗利・営利・経利・純利の累計/YoY・3か月/QoQ（百万円）・粗利を除く進捗率と前年同期の進捗率・翌日騰落。修正の表は、通期か中間か・上方/下方/修正/取下・新予想と前回予想比・新旧の予想での進捗率・PTS 終値比・翌日騰落。sectors・codes・sort は 3 つの表のそれぞれに効き、quarters は修正の表に効かない。1 回に返すのは既定で {earnings_tools.DEFAULT_DAY_LIMIT} 行まで。offset / limit は開示・修正・未発表の順に並べた通しの行で数える。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -338,7 +338,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | `today` |  | string | 未発表の判定日。既定 今日 |
 | `sort` |  | earnings_tools.SORTS | 既定 time（発表時刻順）。pts_* は PTS 騰落順 |
 | `sectors` |  | array[string] | 33業種名（電気機器）。未分類も可 |
-| `quarters` |  | array[earnings_tools.QUARTERS] | FY・5Q は 4Q |
+| `quarters` |  | array[earnings_tools.QUARTERS] | FY・5Q は 4Q。修正の表には効かない |
 | `codes` |  | array[string] |  |
 | `offset` |  | integer |  |
 | `limit` |  | integer | 1-{earnings_tools.MAX_DAY_LIMIT}、既定 {earnings_tools.DEFAULT_DAY_LIMIT} |
@@ -352,7 +352,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string |  |
-| `disclosure_no` |  | string | earnings_day の disclosure_no。既定は最新の実績開示 |
+| `disclosure_no` |  | string | earnings_day の disclosure_no。既定は最新の実績開示。修正の番号なら、その日までの最新の短信と修正履歴 |
 | `years` |  | integer | 表示する年数 1-{earnings_tools.MAX_DETAIL_YEARS}、既定 {earnings_tools.DEFAULT_DETAIL_YEARS} |
 | `as_of` |  | string | YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める） |
 

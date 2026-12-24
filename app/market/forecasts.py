@@ -7,7 +7,7 @@ from typing import Any, Iterable, Mapping
 
 from ..models import DIVIDEND_ITEM, FORECAST_ITEMS, WITHDRAWABLE_ITEMS
 from .analytics import ORDER, is_actual, is_quarter_flash_revision, report_kind, shift_year
-from .forecast_range import NEXT_KEYS, parse_raw
+from .forecast_range import CURRENT_KEYS, NEXT_KEYS, half_keys, parse_raw
 from .withdrawals import Withdrawn, withdrawn_items
 
 REPORT = "report"
@@ -108,19 +108,27 @@ def newest_keys(keys: ReportKeys, latest: ReportKeys | None) -> ReportKeys:
     return keys if latest is None else (max(keys[0], latest[0]), max(keys[1], latest[1]))
 
 
-CURRENT_COLUMN_PREFIX = "fy_"
+@dataclass(frozen=True)
+class ForecastSpan:
+    column_prefix: str
+    current_keys: Mapping[str, str]
+    next_keys: Mapping[str, str]
 
 
-def current_forecast(s) -> dict[str, float | None]:
+FULL_YEAR = ForecastSpan("fy_", CURRENT_KEYS, NEXT_KEYS)
+FIRST_HALF = ForecastSpan("f2_", half_keys(CURRENT_KEYS), half_keys(NEXT_KEYS))
+
+
+def current_forecast(s, span: ForecastSpan = FULL_YEAR) -> dict[str, float | None]:
     out = {}
     for item in FORECAST_ITEMS:
-        v = getattr(s, CURRENT_COLUMN_PREFIX + item, None)
+        v = getattr(s, span.column_prefix + item, None)
         out[item] = None if v is None else float(v)
     return out
 
 
-def next_forecast(raw: dict) -> dict[str, float | None]:
-    return {item: num(raw, NEXT_KEYS[item]) for item in FORECAST_ITEMS}
+def next_forecast(raw: dict, span: ForecastSpan = FULL_YEAR) -> dict[str, float | None]:
+    return {item: num(raw, span.next_keys[item]) for item in FORECAST_ITEMS}
 
 
 def _report_values(given: dict[str, float | None], shares: float | None) -> dict[str, float | None]:
@@ -140,7 +148,8 @@ def _changed_from(stated: dict[str, float | None], given: dict[str, float | None
     return {item: v for item, v in given.items() if v is not None and v != stated.get(item)}
 
 
-def forecast_points(stmts: Iterable, withdrawn: Withdrawn = withdrawn_items) -> list[ForecastPoint]:
+def forecast_points(stmts: Iterable, withdrawn: Withdrawn = withdrawn_items,
+                    span: ForecastSpan = FULL_YEAR) -> list[ForecastPoint]:
     state = {item: Sourced() for item in WITHDRAWABLE_ITEMS}
     latest: ReportKeys | None = None
     held: HeldYear | None = None
@@ -160,7 +169,8 @@ def forecast_points(stmts: Iterable, withdrawn: Withdrawn = withdrawn_items) -> 
                 latest = newest_keys(keys, latest)
                 held = (s.fiscal_year_end, full_year)
                 shares = report_shares(raw)
-                given.update(_report_values(next_forecast(raw) if full_year else current_forecast(s), shares))
+                stated_here = next_forecast(raw, span) if full_year else current_forecast(s, span)
+                given.update(_report_values(stated_here, shares))
                 role = REPORT
             period = (s.fiscal_year_end, *report_kind(s))
             stated = stated_by_period.get(period)
@@ -177,7 +187,7 @@ def forecast_points(stmts: Iterable, withdrawn: Withdrawn = withdrawn_items) -> 
                 found[DIVIDEND_ITEM] = dividend
             if not is_quarter_flash_revision(s):
                 role = STALE if outdated else REVISION
-                found.update(_revision_values(current_forecast(s), shares))
+                found.update(_revision_values(current_forecast(s, span), shares))
         for item in withdrawn(s):
             if item == DIVIDEND_ITEM or role != IGNORED:
                 found[item] = None
@@ -194,7 +204,7 @@ def stated_value(s, item: str) -> float | None:
         return None
     if is_actual(s) and (s.type_of_document or "").startswith("FY"):
         return num(parse_raw(s), NEXT_KEYS[item])
-    return getattr(s, CURRENT_COLUMN_PREFIX + item, None)
+    return getattr(s, FULL_YEAR.column_prefix + item, None)
 
 
 def correction_overrides(stmts: Iterable, stmt) -> dict[str, Any]:
@@ -216,7 +226,7 @@ def correction_overrides(stmts: Iterable, stmt) -> dict[str, Any]:
         else:
             values[item] = v.value
     if not (stmt.type_of_document or "").startswith("FY"):
-        return {CURRENT_COLUMN_PREFIX + item: v for item, v in values.items()}
+        return {FULL_YEAR.column_prefix + item: v for item, v in values.items()}
     raw = {**point.raw, **{NEXT_KEYS[item]: "" if v is None else str(v) for item, v in values.items()}}
     return {"raw_json": json.dumps(raw)}
 
