@@ -339,7 +339,7 @@ deploy/cron-run.sh tools/corpus/timely_irbank.py --all --since 2021-08-01 --unti
 適時開示の PDF を種類で選ばずに `data/timely` へ残す過去分（KAB-895。[規則](../docs/jobs/corpus.md)「種類で選ばずに PDF を残す」）は、cron の `timely_pdf_irbank` が 1 日 1 回 IRBANK から取る（KAB-935）。`stopped=limit` か `stopped=daily_limit` で終わり、翌日の回が続きから取る。`left=0` になったら crontab の行を外す。残りの件数を見るとき:
 
 ```bash
-python jobs/corpus/timely_pdf_irbank.py --since 2024-12-22 --dry-run
+python jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --dry-run
 ```
 
 取れなかった開示（`data/timely/irbank_misses.json`）は次から飛ばす。取り直すときは `--retry-misses` を付ける。

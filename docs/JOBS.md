@@ -170,7 +170,7 @@ gantt
 | `corpus/timely` | 共通・運用 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `1` |
 | `corpus/timely` | 共通・運用 | 毎日 00:30 | `7` |
 | `corpus/timely_pdf` | 共通・運用 | 毎日 00:30 | `7` |
-| `corpus/timely_pdf_irbank` | 共通・運用 | 毎日 00:50 | `--since 2024-12-22 --limit 3000` |
+| `corpus/timely_pdf_irbank` | 共通・運用 | 毎日 00:50 | `--since 2021-08-01 --limit 3000` |
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |

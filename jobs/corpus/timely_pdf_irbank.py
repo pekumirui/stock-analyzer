@@ -30,8 +30,8 @@ DESCRIPTION = """普通株の日本語の適時開示のうち、本文も PDF �
 取れなかった開示は data/timely/irbank_misses.json に残し、次からは飛ばす。続けて 5 件失敗したら鍵か API の側の問題とみて止まり、
 その 5 件は残さない（終了コード 1）。stock.db と corpus.db には書かない。鍵は環境変数 IRBANK_API_KEY。
 
-  python jobs/corpus/timely_pdf_irbank.py --since 2024-12-22 --dry-run
-  deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2024-12-22 --limit 3000
+  python jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --dry-run
+  deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --limit 3000
 
 最後の 1 行: timely_pdf_irbank stopped=<done|limit|daily_limit|failed_in_a_row> listed=… saved=… missing=… failed=… left=<残り>
 """
