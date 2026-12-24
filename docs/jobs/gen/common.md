@@ -197,7 +197,7 @@ flowchart LR
 
 `jobs/corpus/timely_pdf_irbank.py`
 
-- 起動: 毎日 00:50（`--since 2024-12-22 --limit 3000`）
+- 起動: 毎日 00:50（`--since 2021-08-01 --limit 3000`）
 - 書き込み: （観測なし）
 - 読み取りだけ: `briefing_documents`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
 

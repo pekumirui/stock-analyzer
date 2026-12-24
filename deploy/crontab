@@ -120,9 +120,9 @@ SHELL=/bin/bash
 # e-Stat（生産動態の年報、貿易統計）。ESTAT_APP_ID が無ければ何もしない
 10 7 * * 1 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/supply/material_stats.py --source estat
 
-# 適時開示の PDF の過去分（2024-12-22 以降）を IRBANK の API から data/timely に残す（KAB-895・KAB-935）。新しい順に 1 日 3,000 件（約 70 分）。left=0 になったら外す
+# 適時開示の PDF の過去分（tdnet_disclosures に一覧がある 2021-08-01 以降）を IRBANK の API から data/timely に残す（KAB-895・KAB-935）。新しい順に 1 日 3,000 件（約 70 分）。left=0 になったら外す
 # IRBANK の 1 日 4,000 回は API と MCP で共通。残りを tdnet_pdf_ingest（190 件）と MCP に空けておく。1 分 60 回の上限もあるので tdnet_pdf_ingest の前に終わる時刻に置く
-50 0 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2024-12-22 --limit 3000
+50 0 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --limit 3000
 
 # 1 年以上前の決算説明資料 → OneDrive へ移動（KAB-345）。動く条件は docs/DESIGN_backup.md（KAB-717）。毎日 1 回（KAB-353）。
 # PTS・edinet_archive・backup_data・backup_db と開始をずらす。
