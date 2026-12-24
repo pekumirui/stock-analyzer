@@ -198,6 +198,13 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 .venv/bin/python tools/paper_trade/admin.py list
 ```
 
+## ペーパートレードのエージェント用のユーザー
+
+エージェントは 1 体ずつ別の Unix ユーザーで動かす。`deploy/agent_users` に 1 行足してデプロイすると、`provision.sh`（`deploy/agent_users.sh`）がユーザーを作り、`deploy/ssh/agent_users_authorized_keys` の公開鍵を足す。名前は `ptagent` か `ptagent<数字>` だけ。
+
+- すでにある鍵は消さない。一覧から消しても、ユーザーは消えない
+- 秘密鍵は Azure VM の `~/.ssh/ptagent_ed25519`。接続名は `stock-vps-ptagent`・`stock-vps-ptagent2`
+
 ## ペーパートレードの注文用 MCP と夜間精算
 
 `mcp/paper_mcp.py`（`stock-analyzer-paper-mcp.service`、127.0.0.1:8012、`https://kabukpi.com/paper/mcp`）。口座の 7 ツール（発注・取消・照会）を出す。入れるのは口座トークンと、許可画面で口座トークンを入れて発行した `paper` の OAuth token。`MCP_TOKEN` と `admin`・`analyst` の token は 401。`stock.db` は読み取り専用で開き、書くのは `paper_trade.db` だけ。
