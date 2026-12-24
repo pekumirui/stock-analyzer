@@ -40,6 +40,7 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
     AlertPattern("batch", "edinet", r"WARNING edinet lvh obligation-date"),
     AlertPattern("batch", "edinet", r"WARNING edinet code-reused"),
     AlertPattern("batch", "jquants", r"WARNING jquants statements period-"),
+    AlertPattern("batch", "xbrl", r"WARNING xbrl revenue-tag-"),
     AlertPattern("batch", "paper_trade", r"WARNING paper_trade "),
     AlertPattern("batch", "lending_fees", r"WARNING lending_fees "),
     AlertPattern("mcp", "fail", r"ERROR"),
