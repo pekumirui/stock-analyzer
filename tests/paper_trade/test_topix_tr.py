@@ -46,7 +46,7 @@ def test_history_compares_nav_with_the_total_return_index_from_the_benchmark_dat
 
 def test_summary_agrees_with_the_last_settled_day(w) -> None:
     w.topix_tr({BEFORE: 4000.0, D0: 4040.0, D1: 4200.0})
-    assert _summary(w, BEFORE)["last_settled"] is None
+    assert _summary(w, BEFORE)["last_settled"] is _summary(w, BEFORE)["attribution"] is None
     assert _summary(w, BEFORE)["benchmark"] == {"date": BEFORE.isoformat(), "topix_close": 2000.0, "topix_tr_close": 4000.0}
     settle_through(w.paper, w.market, D1, w.log)
     last = _summary(w, D1)["last_settled"]
@@ -66,6 +66,7 @@ def test_a_day_without_the_total_return_close_is_null_until_it_arrives(w, latest
     shown = _summary(w, D1)
     assert shown["benchmark"]["topix_tr_close"] == 4000.0
     assert [shown["last_settled"][k] for k in ("topix_tr_return", "excess_return_tr", "alpha_annualized_tr")] == [None] * 3
+    assert shown["attribution"] is None
 
 
 def test_without_the_benchmark_day_close_there_is_no_return(w) -> None:
@@ -74,7 +75,7 @@ def test_without_the_benchmark_day_close_there_is_no_return(w) -> None:
     [row] = views.nav_history(w.paper, w.market, "a1")
     assert (row["topix_tr_close"], row["topix_tr_return"], row["alpha_annualized_tr"]) == (4040.0, None, None)
     shown = _summary(w, D0)
-    assert shown["benchmark"]["topix_tr_close"] is None and shown["last_settled"]["excess_return_tr"] is None
+    assert shown["benchmark"]["topix_tr_close"] is None and shown["last_settled"]["excess_return_tr"] is shown["attribution"] is None
 
 
 def test_alpha_is_annualized_from_the_opening_day_after_a_year(w) -> None:

@@ -97,7 +97,8 @@ def report(args: argparse.Namespace, out: TextIO) -> None:
     engine = paper_db.open_engine(args.db)
     now = datetime.now(JST)
     head = ("account_id", "status", "cash", "reserved", "market_value", "nav", "settled", "return", "topix", "alpha_ann",
-            "topix_tr", "alpha_ann_tr", "max_dd", "open_orders", "pending_data", "gross", "net", "maintenance", "margin_call")
+            "topix_tr", "alpha_ann_tr", "exposure", "selection", "selection_vol", "max_dd", "open_orders", "pending_data",
+            "gross", "net", "maintenance", "margin_call")
     print("\t".join(head), file=out)
     for a in accounts.summaries(engine):
         if args.id and a.account_id != args.id:
@@ -105,11 +106,13 @@ def report(args: argparse.Namespace, out: TextIO) -> None:
         s = views.summary(engine, market, a.account_id, now)
         live = views.orders(engine, a.account_id, status="open", limit=1000)
         stuck = views.orders(engine, a.account_id, status="pending_data", limit=1000)
-        last, margin = s["last_settled"] or {}, s["margin"]
+        last, split, margin = s["last_settled"] or {}, s["attribution"] or {}, s["margin"]
         print("\t".join(map(str, (
             a.account_id, a.status, s["cash"], s["reserved_cash"], s["market_value"], s["nav"], last.get("date", ""),
             _pct(last.get("cum_return")), _pct(last.get("topix_return")), _pct(last.get("alpha_annualized")),
-            _pct(last.get("topix_tr_return")), _pct(last.get("alpha_annualized_tr")), _pct(last.get("max_drawdown")), len(live), len(stuck),
+            _pct(last.get("topix_tr_return")), _pct(last.get("alpha_annualized_tr")),
+            _pct(split.get("exposure")), _pct(split.get("selection")), _pct(split.get("selection_volatility")),
+            _pct(last.get("max_drawdown")), len(live), len(stuck),
             _pct(margin["gross_ratio"]), _pct(margin["net_ratio"]), _pct(margin["maintenance_ratio"]), "追証" if margin["margin_call"] else "",
         ))), file=out)
         if args.id:
@@ -164,7 +167,7 @@ def parser() -> argparse.ArgumentParser:
         cmd.add_argument("--id", required=True)
         cmd.set_defaults(run=run)
     sub.add_parser("list", help="口座の一覧").set_defaults(run=list_accounts)
-    shown = sub.add_parser("report", help="口座ごとの現金・拘束・時価・NAV・対 TOPIX（_tr は配当込み）・グロスとネット（対 NAV）・維持率・追証。--id でその口座の保有と建玉も出す")
+    shown = sub.add_parser("report", help="口座ごとの現金・拘束・時価・NAV・対 TOPIX（_tr は配当込み）・配当込みとの差の内訳（exposure と selection）・グロスとネット（対 NAV）・維持率・追証。--id でその口座の保有と建玉も出す")
     shown.add_argument("--id", default=None)
     shown.set_defaults(run=report)
     run = sub.add_parser("settle", help="夜間精算を手で回す。--date の営業日まで、口座ごとにまだ精算していない日を古い順に")
