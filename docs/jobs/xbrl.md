@@ -65,6 +65,14 @@
 
 財務3表の主要科目（`LEGACY_PRIMARY_CODES`）の実績は書類に 1 行。連結の値があれば要素の優先順位に関わらず連結を採り、連結の要素が無い科目だけ個別の値を `is_consolidated=0` で入れる（KAB-903）。
 
+### 営業利益に営業収益のタグを付けた開示（KAB-937）
+
+会社が営業利益の欄に営業収益の要素（`OperatingRevenues`・`OperatingRevenuesIFRS`）を付けて出すことがある。営業収益は売上高より優先するので、そのままでは売上予想に営業利益が入り、営利予想が空になる。
+
+- 原本で確かめた開示だけを `config/xbrl/revenue_tag_fixes.json` に載せ、開示番号・要素・値が一致した fact を営業利益として正規化する（`app/xbrl/normalize.py` の `_read_as`）。営業収益が正しい会社があるので、要素の優先順位は変えず、規則で自動に直さない。
+- 一覧に無い開示で、同じ表（連単・期・今回か前回か）に営業収益とほかの売上の要素があり、営業利益の要素が無いものは、`WARNING xbrl revenue-tag-candidate` を出す（#alerts-batch）。売上は直さない。TDnet の PDF か、同じ会社の短信・有報の営業利益と照らし、営業利益なら一覧に足して正規化し直す。
+- `revenue-tag-fix-mismatch` は、一覧にある開示の値が一覧と違う印。直さないので、原本を見て一覧を直す。
+
 ### セグメント注記
 
 報告セグメントの売上・利益・資産は `xbrl_segments` に縦持ちで入れる（KAB-77、`app/xbrl/segments.py`、`config/xbrl/mappings/segments.yaml`）。地域ごとの情報は別に読む（[EDINET の取込](edinet.md)「有報の地域ごとの情報（KAB-687）」）。

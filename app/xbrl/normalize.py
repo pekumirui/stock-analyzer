@@ -23,6 +23,7 @@ from app.models import (
     XbrlShareholdingByCategory,
     XbrlStdItem,
 )
+from app.xbrl.revenue_tags import INCOME_OF_REVENUE, revenue_tag_fixes
 from app.xbrl.segments import SEGMENT_STATEMENT, normalize_segments
 from app.xbrl.shareholders import normalize_shareholders, refresh_versions
 
@@ -417,6 +418,44 @@ def _element_key(el: XbrlElement) -> tuple[str, str]:
     return (el.namespace_key or "", el.local_name)
 
 
+def _read_as(filing: XbrlFiling, el: XbrlElement, fact: XbrlFact) -> tuple[str, str]:
+    fix = revenue_tag_fixes().get(filing.disclosure_no or "")
+    if (fix is not None and _element_key(el) == (SUMMARY_NS, fix.element)
+            and Decimal(str(fact.value_num)) in fix.values):
+        return SUMMARY_NS, INCOME_OF_REVENUE[fix.element]
+    return _element_key(el)
+
+
+def _revenue_tag_warning(filing: XbrlFiling, given: _Inputs) -> str | None:
+    tables: dict[tuple, dict[str, list[tuple[str, Decimal]]]] = {}
+    for fact in given.facts:
+        el, ctx = given.elements.get(fact.element_id), given.contexts.get(fact.context_id)
+        if el is None or ctx is None or el.namespace_key != SUMMARY_NS or fact.is_nil or fact.value_num is None:
+            continue
+        klass = classify_context(ctx)
+        if klass is None or _skip_non_current_actual(ctx, klass):
+            continue
+        _ns, name = key = _read_as(filing, el, fact)
+        for mapping in given.by_elem.get(key, []):
+            code = given.std_items[mapping.std_item_id].code
+            table = (bool(ctx.is_consolidated), klass.value_kind, infer_target_period(ctx, filing, klass, code),
+                     ctx.end_date)
+            tables.setdefault(table, {}).setdefault(code, []).append((name, Decimal(str(fact.value_num))))
+
+    fix = revenue_tag_fixes().get(filing.disclosure_no or "")
+    found: set[tuple[str, Decimal]] = set()
+    for items in tables.values():
+        sales = items.get("net_sales", [])
+        revenues = {(name, value) for name, value in sales if name in INCOME_OF_REVENUE}
+        if fix is not None or (len(revenues) < len(sales) and "operating_income" not in items):
+            found |= revenues
+    if not found:
+        return None
+    kind = "candidate" if fix is None else "fix-mismatch"
+    got = ",".join(f"{name}={value:.0f}" for name, value in sorted(found))
+    return f"WARNING xbrl revenue-tag-{kind} disclosure_no={filing.disclosure_no} code={filing.code} {got}"
+
+
 def _gross_profit_after_sales(chosen: dict[tuple, tuple], operating_gross: dict[tuple, tuple], given: _Inputs) -> None:
     for _value, _fact, el, ctx, _pri, klass, target_period, std in list(chosen.values()):
         gross_el = OPERATING_GROSS_PROFIT.get(_element_key(el)) if std.code == "net_sales" else None
@@ -447,7 +486,7 @@ def _choose(filing: XbrlFiling, given: _Inputs) -> list[tuple]:
             continue
         if skip_jppfs_on_ifrs_filing(filing, el):
             continue
-        cands = given.by_elem.get((el.namespace_key, el.local_name), [])
+        cands = given.by_elem.get(_read_as(filing, el, fact), [])
         applicable = [m for m in cands if mapping_applies(m, filing, el, ctx)]
         if not applicable:
             continue
@@ -518,6 +557,9 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
     std_items = given.std_items
     consolidated = given.consolidated
     chosen = _choose(filing, given)
+    warning = _revenue_tag_warning(filing, given)
+    if warning:
+        print(warning, flush=True)
 
     db.query(XbrlFinancial).filter_by(filing_id=filing.id).delete(synchronize_session="fetch")
     db.flush()

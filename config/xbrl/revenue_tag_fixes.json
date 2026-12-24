@@ -1,0 +1,18 @@
+{
+  "_meta": {"use": "会社が営業利益に営業収益の要素（element）を付けて TDnet に出した開示。開示番号・要素・値（円）がこの一覧と一致した fact だけを、営業利益の要素の値として正規化する。値が違えば直さず WARNING を出す。values は予想（今回・前回・レンジの下限と上限）だけ。前期実績の欄は正規化しないので載せない", "researched_at": "2026-12-24", "source": "2026-08-10 以降の TDnet の iXBRL のうち、同じ表に営業収益と売上の両方の要素があり営業利益の要素が無い 13 件の全部。営業利益であることは evidence の書類で確かめた。evidence の金額は断りがなければ百万円"},
+  "fixes": [
+    {"disclosure_no": "20261223501192", "code": "219A0", "element": "OperatingRevenues", "values": [-1756000000, -2207000000], "evidence": "KAB-937。TDnet の PDF の表の 営業利益 が 前回 △2,207・今回 △1,756（百万円）。前回は 2026-08-13 の短信 20260813519885 の通期予想 OperatingIncome △2,207 と同じ"},
+    {"disclosure_no": "20260907532276", "code": "52680", "element": "OperatingRevenues", "values": [700000000, 620000000, 410000000, 270000000], "evidence": "KAB-937。同じ表の前期実績 609（通期）・70（中間）が、有報の営業利益 609,925 千円と短信 20261023555510 の前中間期の営業利益 70,312 千円に一致。その短信の通期予想 OperatingIncome も 700"},
+    {"disclosure_no": "20260827526910", "code": "44790", "element": "OperatingRevenues", "values": [860000000, 670000000, 800000000], "evidence": "KAB-937。前回は 670〜800 のレンジ（売上高は 5,400 の点）。同じ表の前期実績 447 が、短信 20261016552508 の前期の営業利益 447,263 千円に一致"},
+    {"disclosure_no": "20260812518068", "code": "38250", "element": "OperatingRevenues", "values": [6723000000, 14058000000], "evidence": "KAB-937。第1四半期短信の通期予想（レンジ）。次の業績予想の修正 20260827527434 が、前回予想を OperatingIncome 6,723〜14,058 で載せている"},
+    {"disclosure_no": "20260909533613", "code": "63360", "element": "OperatingRevenues", "values": [766000000, 301000000, 29000000], "evidence": "KAB-937。個別の予想だけ（連結は OperatingIncome で正しい）。同じ表の前期実績 462 が、有報の個別の営業利益 462 に一致"},
+    {"disclosure_no": "20260915536475", "code": "47620", "element": "OperatingRevenues", "values": [450000000, 350000000], "evidence": "KAB-937。中間の表だけ（通期は OperatingIncome で正しい）。同じ表の前中間期実績 495 が、短信 20261030560879 の前中間期の営業利益 495,218 千円に一致"},
+    {"disclosure_no": "20260924539536", "code": "52530", "element": "OperatingRevenues", "values": [3500000000, 1930000000], "evidence": "KAB-937。前回 1,930 が、短信 20260812518254 の中間予想 OperatingIncome 1,930 と同じ。前中間期実績 2,666 も短信 20261111573347 の前中間期の営業利益に一致"},
+    {"disclosure_no": "20261023555040", "code": "39080", "element": "OperatingRevenues", "values": [23000000, 8000000], "evidence": "KAB-937。中間の予想。短信 20261105565492 の中間実績の営業利益 23,014 千円、前中間期 58,007 千円（この表の前中間期実績 58）に一致"},
+    {"disclosure_no": "20261102562898", "code": "38500", "element": "OperatingRevenues", "values": [1450000000], "evidence": "KAB-937。個別の予想だけ（連結は OperatingIncome で正しい）。同じ表の前期実績 1,367 が、有報の個別の営業利益 1,367,558 千円に一致"},
+    {"disclosure_no": "20261013549775", "code": "66510", "element": "OperatingRevenues", "values": [10300000000, 10500000000], "evidence": "KAB-937。個別の予想。会社が 2026-11-13 に出した（数値データ訂正）20261110571948 が、同じ 10,300・10,500 を OperatingIncome で載せている"},
+    {"disclosure_no": "20261208593255", "code": "49960", "element": "OperatingRevenues", "values": [-2400000000], "evidence": "KAB-937。個別の見込みだけ（連結は OperatingIncome で正しい）。TDnet の PDF の個別の表の 営業利益 が 当期見込 ▲2,400"},
+    {"disclosure_no": "20261020553629", "code": "65160", "element": "OperatingRevenuesIFRS", "values": [8956000000, 7570000000], "evidence": "KAB-937。中間の表だけ（通期は OperatingIncomeIFRS で正しい）。短信 20261028557469 の中間実績の営業利益 8,956、前中間期 4,848（この表の前中間期実績）に一致。売上は SalesIFRS が先なので正しく、営業利益だけが空だった"},
+    {"disclosure_no": "20261029559224", "code": "63700", "element": "OperatingRevenuesIFRS", "values": [9400000000, 28000000000], "evidence": "KAB-937。中間の表だけ（通期は OperatingIncomeIFRS で正しい）。同じ表の前中間期実績 25,408 が、短信 20261104564379 の前中間期の営業利益に一致。売上は NetSalesIFRS が先なので正しく、営業利益だけが空だった"}
+  ]
+}
