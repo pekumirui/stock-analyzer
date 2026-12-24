@@ -47,16 +47,18 @@ def _keys(box: Path, name: str) -> list[str]:
 
 def test_missing_users_are_made_and_existing_keys_stay(box: Path) -> None:
     key = KEYS.read_text(encoding="utf-8").strip()
+    users = USERS.read_text(encoding="utf-8").split()
+    new = [u for u in users if u != "ptagent"]
     for _ in range(2):
         done = _apply(box)
         assert done.returncode == 0, done.stderr
-        assert (box / "created").read_text().split() == ["ptagent2"]
+        assert (box / "created").read_text().split() == new
         assert _keys(box, "ptagent") == [OLD_KEY, key]
-        assert _keys(box, "ptagent2") == [key]
+        assert [_keys(box, u) for u in new] == [[key]] * len(new)
     assert stat.S_IMODE((box / "home" / "ptagent2").stat().st_mode) == 0o750
     assert stat.S_IMODE((box / "home" / "ptagent2" / ".ssh").stat().st_mode) == 0o700
     assert stat.S_IMODE((box / "home" / "ptagent2" / ".ssh" / "authorized_keys").stat().st_mode) == 0o600
-    assert (box / "ran_as").read_text().split() == ["ptagent", "ptagent2"] * 2
+    assert (box / "ran_as").read_text().split() == users * 2
 
 
 @pytest.mark.parametrize("name", ["stock", "root", "ubuntu", "ptagent-x", "ptagent2 -o", ""])

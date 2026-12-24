@@ -377,6 +377,22 @@ def test_own_instructions_replace_the_templates(env: dict[str, str], tmp_path: P
     assert (repo / "AGENTS.md").read_text(encoding="utf-8") == (SKILL / "templates" / "AGENTS.md.tmpl").read_text(encoding="utf-8")
 
 
+def test_rules_give_the_update_times_of_the_crontab() -> None:
+    rules = (SKILL / "templates" / "rules.md.tmpl").read_text(encoding="utf-8")
+    said = re.findall(r"^- \*\*(平日|毎日)? ?(\d+):(\d+)(?:〜(\d+):(\d+))? 頃", rules.split("## データの更新目安")[1].split("\n## ")[0], re.M)
+    jobs = [line.split(None, 5) for line in (ROOT / "deploy" / "crontab").read_text(encoding="utf-8").splitlines() if re.match(r"\d", line)]
+
+    def at(*needles: str) -> list[tuple[str, int, int]]:
+        found = [j for j in jobs if all(n in j[5] for n in needles)]
+        return [("平日" if j[4] == "1-5" else "毎日", int(j[1]), int(j[0])) for j in found]
+
+    disclosures = [(int(j[0]), j[1]) for j in jobs if "tdnet_xbrl_r2.py" in j[5]]
+    assert said[0] == ("", "12", "30", "23", "00") and disclosures == [(32, "12-22"), (2, "13-23")]
+    prices, settle = at("run_batch.py --prices-only"), at("settle.py")
+    daily = [j for j in at("run_batch.py") if j not in prices]
+    assert [(day, int(h), int(m)) for day, h, m, *_ in said[1:]] == [*prices, *daily, *settle]
+
+
 def _percent(rate) -> str:
     return f"{float(rate) * 100:g}%"
 
