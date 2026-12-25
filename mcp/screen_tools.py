@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
+from statistics import median
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -99,6 +100,10 @@ def _in(column: str, names: list[str]) -> str:
     return f"{column} IN ({', '.join('?' * len(names))})"
 
 
+def _number(v: float) -> str:
+    return f"{v:g}" if isinstance(v, float) and abs(v) < 1e5 else str(v)
+
+
 def _show(row: sqlite3.Row, name: str) -> str:
     v = row[name]
     if v is None:
@@ -107,7 +112,24 @@ def _show(row: sqlite3.Row, name: str) -> str:
         return "はい" if v else "いいえ"
     if name == STREAK and row[STREAK_OPEN]:
         return f"{v}+"
-    return f"{v:g}" if isinstance(v, float) and abs(v) < 1e5 else str(v)
+    return _number(v)
+
+
+def _median_lines(rows: list[sqlite3.Row], shown: list[str]) -> list[str]:
+    names = [n for n in shown if KINDS[n] in (int, float)]
+    by_sector: dict[str, list[sqlite3.Row]] = {}
+    for r in rows:
+        by_sector.setdefault(r["sector33"] or "", []).append(r)
+    table = [["業種", "社数", *(cell for n in names for cell in (n, f"{n} の社数"))]]
+    for sector, members in sorted(by_sector.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        line = [sector, len(members)]
+        for n in names:
+            values = [r[n] for r in members if r[n] is not None]
+            line += [_number(round(median(values), 4)) if values else "", len(values)]
+        table.append(line)
+    skipped = [n for n in shown if n not in names]
+    return ["", f"## 業種ごとの中央値（該当 {len(rows)} 社の全部から。項目の社数は、値のある会社の数）",
+            *([f"数でないので中央値を出さない項目: {', '.join(skipped)}"] if skipped else []), _tsv(table)]
 
 
 def _flag(raw: Any, label: str) -> bool:
@@ -136,7 +158,7 @@ def _fee_cell(fee: LendingFee | None, close: float | None) -> str:
 
 
 def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection], open_session: Callable[[], Session],
-                    today: date | None = None) -> str:
+                    today: date | None = None, codes: Sequence[str] = ()) -> str:
     filters = _filters(args.get("filters"))
     used = list(dict.fromkeys(name for name, lo, hi in filters if lo is not None or hi is not None))
     unbounded = list(dict.fromkeys(name for name, _, _ in filters if name not in used))
@@ -144,10 +166,14 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
     order = str(args.get("order") or "desc")
     if order not in ORDERS:
         raise ValueError(f"order は {' か '.join(ORDERS)}")
-    limit = _clamp(args.get("limit"), DEFAULT_LIMIT, 1, MAX_LIMIT, "limit")
+    if len(codes) > MAX_LIMIT:
+        raise ValueError(f"codes は {MAX_LIMIT} 銘柄まで")
+    limit = _clamp(args.get("limit"), MAX_LIMIT if codes else DEFAULT_LIMIT, 1, MAX_LIMIT, "limit")
     asked_sectors, asked_markets = _str_list(args.get("sectors"), "sectors"), _str_list(args.get("markets"), "markets")
     margin_types = _margin_types(_str_list(args.get("margin_types"), "margin_types"))
     shortable = _flag(args.get("shortable"), "shortable")
+    sector_medians = _flag(args.get("sector_medians"), "sector_medians")
+    shown = list(dict.fromkeys([*(name for name, _, _ in filters), sort]))
     today = today or date.today()
     conn = open_db()
     conn.row_factory = sqlite3.Row
@@ -159,8 +185,10 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
         day, computed, total = conn.execute("SELECT MAX(price_date), MAX(computed_at), COUNT(*) FROM screen_metrics").fetchone()
         if not total:
             return "指標がまだ計算されていない"
+        listed_codes = {code for (code,) in conn.execute("SELECT code FROM screen_metrics")}
+        unlisted = [code for code in codes if code not in listed_codes]
         scope, scope_args = ["1 = 1"], []
-        for column, names in (("s.sector33", _sectors(conn, asked_sectors)), ("s.market", _markets(asked_markets))):
+        for column, names in (("m.code", list(codes)), ("s.sector33", _sectors(conn, asked_sectors)), ("s.market", _markets(asked_markets))):
             if names:
                 scope.append(_in(column, names))
                 scope_args += names
@@ -195,13 +223,16 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
             f"(SELECT close FROM daily_prices p WHERE p.code = m.code AND p.date = m.price_date) AS close, m.* {where} "
             f"ORDER BY m.{sort} IS NULL, m.{sort} {order.upper()}, m.code LIMIT ?",
             [*scope_args, *test_args, limit]).fetchall()
+        everyone = conn.execute(f"SELECT s.sector33, {', '.join(f'm.{n}' for n in shown)} {where}",
+                                scope_args + test_args).fetchall() if sector_medians else []
     finally:
         conn.close()
-    shown = list(dict.fromkeys([*(name for name, _, _ in filters), sort]))
     direction = "大きい" if order == "desc" else "小さい"
     cut = f"。shortable で外れた会社は、貸借区分で {cut_by_type} 社、規制で {cut_by_alert} 社" if shortable else ""
     lines = [(f"該当 {matched} 社（調べた {looked} 社{cut}）。{len(rows)} 社を {sort} の{direction}順に表示。"
               f"株価は {day}、計算は {str(computed)[:16]}")]
+    if unlisted:
+        lines.append(f"指標の表に無い銘柄（上場中の普通株でないか、日足が無い）: {', '.join(code4(c) for c in unlisted)}")
     if used:
         by_field = "、".join(f"{n} {k}" for n, k in zip(used, each) if k)
         lines.append(f"値が無くて外れた会社 {missing} 社" + (f"（{by_field}）" if by_field else ""))
@@ -220,4 +251,6 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
         lines += ["", _tsv([head, *body])]
     if STREAK in shown and any(r[STREAK_OPEN] for r in rows):
         lines += ["", f"{STREAK} の + は、データの始まりまで増配が続いている。本当の年数はもっと長いかもしれない"]
+    if everyone:
+        lines += _median_lines(everyone, shown)
     return "\n".join(lines)

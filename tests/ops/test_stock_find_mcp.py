@@ -152,6 +152,62 @@ def test_a_field_given_with_and_without_bounds_is_a_condition(db_path, filters) 
     assert "\t規制（記録なし）\top_growth_min_3y\n" in text
 
 
+def test_named_codes_are_compared_and_unknown_ones_are_named(db_path) -> None:
+    assert _find(codes=["22220", "1111", "2222", "262a", "9999", "13060"], filters=[{"field": "per"}]) == (
+        "該当 3 社（調べた 3 社）。3 社を market_cap の大きい順に表示。株価は 2026-12-22、計算は 2026-12-22 19:45\n"
+        "指標の表に無い銘柄（上場中の普通株でないか、日足が無い）: 9999, 1306\n"
+        "min も max も無いので絞り込まずに値だけ出した項目: per\n"
+        "\n"
+        "code\t銘柄\t業種\t市場\t貸借区分\t規制（記録なし）\tper\tmarket_cap\n"
+        "1111\t甲\t電気機器\tプライム\t貸借\t\t8.5\t900\n"
+        "262A\t丁\t銀行業\tスタンダード\t\t\t6\t300\n"
+        "2222\t乙\t情報･通信業\tグロース\t信用\t\t15\t80"
+    )
+
+
+@pytest.mark.parametrize("args,codes,unknown", [
+    ({"codes": ["1111", "3333"], "filters": [{"field": "per", "max": 10}]}, ["1111"], False),
+    ({"codes": ["1111", "262A"], "sectors": ["銀行業"]}, ["262A"], False),
+    ({"codes": ["9999"]}, [], True),
+    ({"codes": []}, ["3333", "1111", "262A", "2222"], False),
+])
+def test_codes_narrow_the_scope(db_path, args, codes, unknown) -> None:
+    text = _find(**args)
+    assert _codes(text) == codes
+    assert ("指標の表に無い銘柄" in text) is unknown
+
+
+def test_every_named_code_is_shown_without_a_limit(db_path) -> None:
+    names = [f"5{i:03d}" for i in range(40)]
+    _add(db_path, *(Stock(code=f"{c}0", name=c, sector33="小売業", market="プライム", product_category="011") for c in names),
+         *(ScreenMetric(code=f"{c}0", price_date=DAY, computed_at=datetime(2026, 12, 22, 19, 45)) for c in names))
+    assert sorted(_codes(_find(codes=names))) == names
+    assert len(_codes(_find(codes=names, limit=5))) == 5
+    assert len(_codes(_find())) == 30
+
+
+def test_sector_medians_cover_everyone_who_matched(db_path) -> None:
+    _add(db_path, Stock(code="44440", name="戊", sector33="電気機器", market="プライム", product_category="011"),
+         ScreenMetric(code="44440", price_date=DAY, computed_at=datetime(2026, 12, 22, 19, 45), per=10.0, market_cap=100.0,
+                      last_earnings_date=date(2026, 11, 5)))
+    args = {"filters": [{"field": "per", "max": 30}, {"field": "op_growth_min_3y"}, {"field": "last_earnings_date"}], "limit": 1}
+    assert _find(**args, sector_medians=True) == _find(**args) + (
+        "\n\n## 業種ごとの中央値（該当 5 社の全部から。項目の社数は、値のある会社の数）\n"
+        "数でないので中央値を出さない項目: last_earnings_date\n"
+        "業種\t社数\tper\tper の社数\top_growth_min_3y\top_growth_min_3y の社数\n"
+        "電気機器\t3\t10\t3\t8.5\t2\n"
+        "情報･通信業\t1\t15\t1\t30\t1\n"
+        "銀行業\t1\t6\t1\t\t0"
+    )
+
+
+def test_sector_medians_leave_out_companies_that_did_not_match(db_path) -> None:
+    tail = _find(filters=[{"field": "per", "max": 10}], sector_medians=True).split("## ")[1]
+    assert tail.split("\n")[2:] == ["銀行業\t1\t6\t1", "電気機器\t1\t8.5\t1"]
+    assert "業種ごとの中央値" not in _find(filters=[{"field": "per", "min": 100}], sector_medians=True)
+    assert "業種ごとの中央値" not in _find(sector_medians=False)
+
+
 def test_missing_values_are_counted_inside_the_scope(db_path) -> None:
     text = _find(filters=[{"field": "op_growth_min_3y", "min": 0}], markets=["プライム"])
     assert "調べた 2 社" in text and "値が無くて外れた会社 0 社\n" in text
@@ -253,6 +309,9 @@ def test_shortable_uses_the_class_of_the_next_session(db_path) -> None:
     ({"filters": [{"field": "margin_type", "min": 1}]}, "無い項目: margin_type"),
     ({"sort": "margin_type"}, "無い項目: margin_type"),
     ({"shortable": "yes"}, "shortable は true か false"),
+    ({"sector_medians": "yes"}, "sector_medians は true か false"),
+    ({"codes": ["トヨタ"]}, "code"),
+    ({"codes": [f"{i}" for i in range(1000, 1101)]}, "codes は 100 銘柄まで"),
 ])
 def test_bad_arguments_say_what_to_fix(db_path, args, message) -> None:
     text, err = m.call_tool("stock_find", args)
