@@ -620,6 +620,10 @@ def _splits(db: Session, code5: str, start: date, end: date) -> list[dict[str, A
     ]
 
 
+def _name_key(name: str | None) -> str:
+    return "".join(unicodedata.normalize("NFKC", name or "").split())
+
+
 def major_shareholders(db: Session, code5: str) -> dict[str, Any] | None:
     filings = _holder_filings(db, code5)
     if not filings:
@@ -646,18 +650,19 @@ def major_shareholders(db: Session, code5: str) -> dict[str, Any] | None:
         if previous.recorded:
             before = _major_rows(db, previous)
             out["splits"] = _splits(db, code5, previous.point[0] - SPLIT_MARGIN, latest.point[0])
-    now_names = Counter(h["name"] for h in current)
-    old_names = Counter(h["name"] for h in before)
-    old = {h["name"]: h for h in before}
+    now_names = Counter(_name_key(h["name"]) for h in current)
+    old_names = Counter(_name_key(h["name"]) for h in before)
+    old = {_name_key(h["name"]): h for h in before}
     out["holders"] = [
         {
             **h,
-            "previous": old.get(h["name"]) if now_names[h["name"]] == old_names[h["name"]] == 1 else None,
-            "name_repeated": max(now_names[h["name"]], old_names[h["name"]]) > 1,
+            "previous": old.get(key) if now_names[key] == old_names[key] == 1 else None,
+            "name_repeated": max(now_names[key], old_names[key]) > 1,
         }
         for h in current
+        for key in (_name_key(h["name"]),)
     ]
-    out["dropped"] = [h for h in before if h["name"] not in now_names]
+    out["dropped"] = [h for h in before if _name_key(h["name"]) not in now_names]
     return out
 
 

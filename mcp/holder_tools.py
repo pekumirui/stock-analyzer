@@ -61,7 +61,7 @@ def _major_lines(m: dict[str, Any] | None) -> list[str]:
         out.append(f"最新ではない。より新しい書類の大株主が未収録: {missing}")
     compare = previous is not None and previous["recorded"]
     if compare:
-        out.append(f"前回: {_filing(previous)}。割合の差はポイント。名前は書類の表記のまま照らし、表記が変わった株主も「{_NOT_IN_PREVIOUS}」になる")
+        out.append(f"前回: {_filing(previous)}。割合の差はポイント。名前は全角・半角と空白の違いだけをそろえて照らし、ほかの表記が変わった株主は「{_NOT_IN_PREVIOUS}」になる")
     elif previous is not None:
         out.append(f"増減は出せない。1 つ前の書類の大株主が未収録: {_filing(previous)}")
     else:
