@@ -20,8 +20,9 @@ flowchart LR
   n5["monthly/ir_monthly_xls_ingest"]:::own
   n6["monthly/tdnet_monthly_pdf_ingest"]:::own
   n7["monthly/tdnet_monthly_pdf_sidecar"]:::own
-  n8["xbrl/xbrl_parse"]:::ext
-  n9["xbrl/xbrl_statements"]:::ext
+  n8["ops/bulk_files"]:::ext
+  n9["xbrl/xbrl_parse"]:::ext
+  n10["xbrl/xbrl_statements"]:::ext
   n0 -->|"xbrl_filings"| n5
   n1 -->|"statements"| n2
   n1 -->|"statements"| n3
@@ -29,15 +30,19 @@ flowchart LR
   n1 -->|"statements"| n5
   n1 -->|"statements"| n6
   n2 -->|"monthly_elements<br>monthly_values"| n7
+  n2 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n8
   n4 -->|"monthly_elements<br>monthly_values"| n7
+  n4 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n8
   n5 -->|"monthly_elements<br>monthly_values"| n7
+  n5 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n8
   n6 -->|"monthly_elements<br>monthly_values"| n7
-  n8 -->|"xbrl_filings"| n5
-  n9 -->|"statements"| n2
-  n9 -->|"statements"| n3
-  n9 -->|"statements"| n4
-  n9 -->|"statements"| n5
-  n9 -->|"statements"| n6
+  n6 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n8
+  n9 -->|"xbrl_filings"| n5
+  n10 -->|"statements"| n2
+  n10 -->|"statements"| n3
+  n10 -->|"statements"| n4
+  n10 -->|"statements"| n5
+  n10 -->|"statements"| n6
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

@@ -204,17 +204,17 @@ flowchart LR
 ### edinet_buyback_resolutions
 
 - 書き込み: `jobs/edinet/edinet_buybacks.py`
-- 読み取りだけ: `GET /api/stock/{code}/holders`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/stock/{code}/holders`
 
 ### edinet_buybacks
 
 - 書き込み: `jobs/edinet/edinet_buybacks.py`
-- 読み取りだけ: `jobs/edinet/edinet_archive.py`, `GET /api/stock/{code}/holders`
+- 読み取りだけ: `jobs/edinet/edinet_archive.py`, `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/stock/{code}/holders`
 
 ### edinet_documents
 
 - 書き込み: `jobs/edinet/edinet_codes.py`, `jobs/edinet/edinet_documents.py`
-- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_shareholders.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_normalize.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`, `GET /api/stock/{code}/facilities`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
+- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_shareholders.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/ops/bulk_files.py（共通・運用）`, `jobs/xbrl/xbrl_normalize.py（XBRL・決算書類）`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`, `GET /api/stock/{code}/facilities`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/stock/{code}/financials（XBRL・決算書類）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
 
 ### edinet_filers
 
@@ -239,9 +239,9 @@ flowchart LR
 ### large_holding_reports
 
 - 書き込み: `jobs/edinet/edinet_large_holdings.py`
-- 読み取りだけ: `jobs/edinet/edinet_archive.py`, `GET /api/holders/activity`, `GET /api/holders/search`, `GET /api/holders/{edinet}`, `GET /api/stock/{code}/holders`
+- 読み取りだけ: `jobs/edinet/edinet_archive.py`, `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/holders/activity`, `GET /api/holders/search`, `GET /api/holders/{edinet}`, `GET /api/stock/{code}/holders`
 
 ### large_holdings
 
 - 書き込み: `jobs/edinet/edinet_large_holdings.py`
-- 読み取りだけ: `GET /api/holders/activity`, `GET /api/holders/search`, `GET /api/holders/{edinet}`, `GET /api/stock/{code}/holders`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/holders/activity`, `GET /api/holders/search`, `GET /api/holders/{edinet}`, `GET /api/stock/{code}/holders`

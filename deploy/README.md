@@ -189,6 +189,12 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 
 `mcp/analyst_mcp.py`（`stock-analyzer-analyst-mcp.service`、127.0.0.1:8011、`https://kabukpi.com/analyst/mcp`）。ログ MCP の `ANALYST_TOOLS` だけを出し、`model_compute` は `doc` だけ受ける。入れるのは口座トークン（Bearer の直送り）と、許可画面で口座トークンを入れて発行した `analyst` の OAuth token。`MCP_TOKEN` と `admin`・`paper` の token は 401。呼んだツールは口座ごとに `data/paper_trade/paper_trade.db`（`PAPER_TRADE_DB` で変えられる）の `pt_reads` に残る。
 
+同じサービスが `https://kabukpi.com/analyst/bulk` で一括ファイルを配る（規則は [一括ファイル](../docs/jobs/bulk.md)）。入れるのは `bulk_get` が返した署名つきの URL だけ。Cloudflare Access の公開しない Path に `/analyst` を足さない（curl で取れなくなる）。ファイルは cron が毎日作る。初めてのデプロイのあとと、`app/bulk/datasets.py` の列を変えたデプロイのあとは、次の回を待たずにユーザ `stock` で一度流す（約 4 分。`stock.db` は読むだけ）:
+
+```bash
+deploy/cron-run.sh jobs/ops/bulk_files.py
+```
+
 口座は stock ユーザで `tools/paper_trade/admin.py` を流して作る。トークンは作ったときに 1 度だけ出し、DB には SHA-256 だけ残る。
 
 ```bash

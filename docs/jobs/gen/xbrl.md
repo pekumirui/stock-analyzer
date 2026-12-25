@@ -28,57 +28,62 @@ flowchart LR
   n13["monthly/ir_monthly_json_ingest"]:::ext
   n14["monthly/ir_monthly_xls_ingest"]:::ext
   n15["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n16["paper_trade/settle"]:::ext
-  n17["xbrl/tdnet_list"]:::own
-  n18["xbrl/tdnet_pdf_ingest"]:::own
-  n19["xbrl/xbrl_normalize"]:::own
-  n20["xbrl/xbrl_parse"]:::own
-  n21["xbrl/xbrl_statements"]:::own
-  n6 -->|"edinet_documents"| n19
-  n7 -->|"edinet_documents"| n19
-  n8 -->|"xbrl_filings"| n18
-  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n19
-  n8 -->|"xbrl_filings<br>xbrl_financials"| n21
-  n9 -->|"statements"| n18
+  n16["ops/bulk_files"]:::ext
+  n17["paper_trade/settle"]:::ext
+  n18["xbrl/tdnet_list"]:::own
+  n19["xbrl/tdnet_pdf_ingest"]:::own
+  n20["xbrl/xbrl_normalize"]:::own
+  n21["xbrl/xbrl_parse"]:::own
+  n22["xbrl/xbrl_statements"]:::own
+  n6 -->|"edinet_documents"| n20
+  n7 -->|"edinet_documents"| n20
+  n8 -->|"xbrl_filings"| n19
+  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n20
+  n8 -->|"xbrl_filings<br>xbrl_financials"| n22
   n9 -->|"statements"| n19
   n9 -->|"statements"| n20
-  n17 -->|"tdnet_disclosures"| n2
-  n17 -->|"tdnet_disclosures"| n3
-  n17 -->|"tdnet_disclosures"| n4
-  n18 -->|"tdnet_pdf_documents"| n2
-  n18 -->|"tdnet_pdf_documents"| n3
-  n18 -->|"tdnet_pdf_documents"| n4
-  n18 -->|"tdnet_pdf_documents"| n8
-  n18 -->|"tdnet_pdf_documents"| n10
-  n18 -->|"tdnet_pdf_documents"| n19
-  n18 -->|"tdnet_pdf_documents"| n20
-  n19 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n19 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n9
-  n19 -->|"xbrl_financials<br>xbrl_std_items"| n21
-  n20 -->|"xbrl_filings"| n0
-  n20 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n20 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n20 -->|"xbrl_documents<br>xbrl_filings"| n3
-  n20 -->|"xbrl_documents<br>xbrl_filings"| n4
-  n20 -->|"xbrl_filings"| n5
+  n9 -->|"statements"| n21
+  n18 -->|"tdnet_disclosures"| n2
+  n18 -->|"tdnet_disclosures"| n3
+  n18 -->|"tdnet_disclosures"| n4
+  n18 -->|"tdnet_disclosures"| n16
+  n19 -->|"tdnet_pdf_documents"| n2
+  n19 -->|"tdnet_pdf_documents"| n3
+  n19 -->|"tdnet_pdf_documents"| n4
+  n19 -->|"tdnet_pdf_documents"| n8
+  n19 -->|"tdnet_pdf_documents"| n10
+  n19 -->|"tdnet_pdf_documents"| n20
+  n19 -->|"tdnet_pdf_documents"| n21
   n20 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n20 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n20 -->|"xbrl_documents<br>xbrl_filings"| n10
-  n20 -->|"xbrl_filings"| n14
-  n20 -->|"xbrl_documents<br>xbrl_filings"| n18
-  n20 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n19
-  n20 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n21
-  n21 -->|"statements"| n2
-  n21 -->|"statements"| n8
-  n21 -->|"statements"| n11
-  n21 -->|"statements"| n12
-  n21 -->|"statements"| n13
-  n21 -->|"statements"| n14
-  n21 -->|"statements"| n15
-  n21 -->|"statements"| n16
-  n21 -->|"statements"| n18
-  n21 -->|"statements"| n19
-  n21 -->|"statements"| n20
+  n20 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n9
+  n20 -->|"xbrl_financials<br>xbrl_major_shareholders<br>ほか 3"| n16
+  n20 -->|"xbrl_financials<br>xbrl_std_items"| n22
+  n21 -->|"xbrl_filings"| n0
+  n21 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n21 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n21 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n21 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n21 -->|"xbrl_filings"| n5
+  n21 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
+  n21 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
+  n21 -->|"xbrl_documents<br>xbrl_filings"| n10
+  n21 -->|"xbrl_filings"| n14
+  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
+  n21 -->|"xbrl_documents<br>xbrl_filings"| n19
+  n21 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n20
+  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n22
+  n22 -->|"statements"| n2
+  n22 -->|"statements"| n8
+  n22 -->|"statements"| n11
+  n22 -->|"statements"| n12
+  n22 -->|"statements"| n13
+  n22 -->|"statements"| n14
+  n22 -->|"statements"| n15
+  n22 -->|"statements"| n16
+  n22 -->|"statements"| n17
+  n22 -->|"statements"| n19
+  n22 -->|"statements"| n20
+  n22 -->|"statements"| n21
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

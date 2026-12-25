@@ -21,6 +21,10 @@ SHELL=/bin/bash
 0,30 16-23 * * 1-5 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/pts_snapshot.py
 0 0 * * 2-6 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/pts_snapshot.py
 
+# 分析用 MCP の一括ファイル（bulk_list・bulk_get）→ data/bulk（KAB-953）。stock.db は読むだけ。全部の月を作り直して、中身が変わったファイルだけ入れ替える（約 4 分）
+# その日の XBRL の連鎖と EDINET の最後の回（23:50）のあと、00:30 の連鎖の前
+12 0 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/ops/bulk_files.py
+
 # yfinance 1 分足（直近 7 日）→ data/intraday/1m（KAB-208）。日次バッチ（run_batch）が終わった後
 # 続けてペーパートレードの夜間精算（KAB-856）。約定・税・配当・NAV。1 分足が無い注文は pending_data にして WARNING paper_trade の行を出し、次の回にその日からやり直す
 30 20 * * 1-5 cd /home/stock/stock-analyzer && { deploy/cron-run.sh jobs/market/intraday_1m.py; deploy/cron-run.sh jobs/paper_trade/settle.py; }

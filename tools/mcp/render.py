@@ -57,7 +57,7 @@ def _page(tools: list[Tool], root: Path) -> str:
         "- 読み書きする表は出さない。dataflow の観測は API とジョブだけで、MCP は HTTP と生の SQL が混ざる。`db_query` は渡された SELECT 次第で表が変わる",
         "- 引数は schema の `properties` の直下だけ。入れ子のフィールドは引数の説明に残る",
         "- 説明の `{式}` はソースの f-string で、実行時に埋まる部分",
-        "- 「分析用」は `mcp/log_mcp.py` の `ANALYST_TOOLS`。口座トークンで入る分析用 MCP に出すツールで、決算予想の pit MCP はこの部分集合",
+        "- 「分析用」は `mcp/*.py` の `ANALYST_TOOLS`。口座トークンで入る分析用 MCP に出すツール。`mcp/bulk_tools.py` の分は分析用 MCP だけに出し、決算予想の pit MCP は `mcp/log_mcp.py` の分の部分集合",
         "",
         *_guide(root),
         "## 一覧",

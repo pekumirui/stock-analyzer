@@ -260,6 +260,20 @@ ${auth_block}
         proxy_send_timeout 300s;
         client_max_body_size 1m;
     }
+    location = /analyst/bulk {
+        limit_conn addr 16;
+        limit_except GET { deny all; }
+        proxy_pass http://${ANALYST_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 60s;
+    }
     location ~ ^/paper/mcp/?$ {
         proxy_pass http://${PAPER_UPSTREAM};
         proxy_http_version 1.1;

@@ -28,22 +28,33 @@ flowchart LR
   n13["market/homepage_briefing"]:::ext
   n14["market/run_batch"]:::ext
   n15["market/tdnet_briefing_r2"]:::ext
-  n16["paper_trade/settle"]:::own
-  n17["xbrl/tdnet_list"]:::ext
-  n18["xbrl/tdnet_pdf_ingest"]:::ext
-  n19["xbrl/xbrl_parse"]:::ext
-  n20["xbrl/xbrl_statements"]:::ext
+  n16["monthly/ir_monthly_html_ingest"]:::ext
+  n17["monthly/ir_monthly_json_ingest"]:::ext
+  n18["monthly/ir_monthly_xls_ingest"]:::ext
+  n19["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n20["ops/bulk_files"]:::own
+  n21["paper_trade/settle"]:::own
+  n22["xbrl/tdnet_list"]:::ext
+  n23["xbrl/tdnet_pdf_ingest"]:::ext
+  n24["xbrl/xbrl_normalize"]:::ext
+  n25["xbrl/xbrl_parse"]:::ext
+  n26["xbrl/xbrl_statements"]:::ext
   n5 -->|"edinet_archives"| n0
   n6 -->|"edinet_archives"| n0
+  n6 -->|"edinet_buyback_resolutions<br>edinet_buybacks"| n20
   n7 -->|"edinet_documents"| n0
+  n7 -->|"edinet_documents"| n20
   n8 -->|"edinet_documents"| n0
+  n8 -->|"edinet_documents"| n20
   n9 -->|"edinet_archives"| n0
+  n9 -->|"large_holding_reports<br>large_holdings"| n20
   n10 -->|"edinet_archives"| n0
   n11 -->|"edinet_archives<br>xbrl_filings"| n0
   n11 -->|"xbrl_filings"| n1
   n11 -->|"xbrl_filings"| n2
   n11 -->|"xbrl_filings"| n3
   n11 -->|"xbrl_filings"| n4
+  n11 -->|"xbrl_filings<br>xbrl_financials<br>ほか 3"| n20
   n12 -->|"briefing_documents"| n2
   n12 -->|"briefing_documents"| n3
   n12 -->|"briefing_documents"| n4
@@ -51,23 +62,32 @@ flowchart LR
   n13 -->|"briefing_documents"| n3
   n13 -->|"briefing_documents"| n4
   n14 -->|"statements"| n2
-  n14 -->|"daily_prices<br>lending_fees<br>ほか 5"| n16
+  n14 -->|"statements"| n20
+  n14 -->|"daily_prices<br>lending_fees<br>ほか 5"| n21
   n15 -->|"briefing_documents"| n2
   n15 -->|"briefing_documents"| n3
   n15 -->|"briefing_documents"| n4
-  n17 -->|"tdnet_disclosures"| n2
-  n17 -->|"tdnet_disclosures"| n3
-  n17 -->|"tdnet_disclosures"| n4
-  n18 -->|"tdnet_pdf_documents"| n2
-  n18 -->|"tdnet_pdf_documents"| n3
-  n18 -->|"tdnet_pdf_documents"| n4
-  n19 -->|"xbrl_filings"| n0
-  n19 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n19 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n19 -->|"xbrl_documents<br>xbrl_filings"| n3
-  n19 -->|"xbrl_documents<br>xbrl_filings"| n4
-  n20 -->|"statements"| n2
-  n20 -->|"statements"| n16
+  n16 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
+  n17 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
+  n18 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
+  n19 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
+  n22 -->|"tdnet_disclosures"| n2
+  n22 -->|"tdnet_disclosures"| n3
+  n22 -->|"tdnet_disclosures"| n4
+  n22 -->|"tdnet_disclosures"| n20
+  n23 -->|"tdnet_pdf_documents"| n2
+  n23 -->|"tdnet_pdf_documents"| n3
+  n23 -->|"tdnet_pdf_documents"| n4
+  n24 -->|"xbrl_financials<br>xbrl_major_shareholders<br>ほか 3"| n20
+  n25 -->|"xbrl_filings"| n0
+  n25 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n25 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n25 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n25 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n25 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n20
+  n26 -->|"statements"| n2
+  n26 -->|"statements"| n20
+  n26 -->|"statements"| n21
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -300,6 +320,19 @@ flowchart LR
 | `--db` |  | `str(default_db_path())` | source SQLite path |
 | `--dest` |  | `str(DEFAULT_DEST)` | backup directory |
 | `--no-offsite` | フラグ |  | skip OneDrive copy (keep the new gzip and any older local files) |
+
+## ops/bulk_files
+
+`jobs/ops/bulk_files.py`
+
+- 起動: 毎日 00:12
+- 書き込み: （観測なし）
+- 読み取りだけ: `edinet_buyback_resolutions`, `edinet_buybacks`, `edinet_documents`, `large_holding_reports`, `large_holdings`, `monthly_elements`, `monthly_past_values`, `monthly_publications`, `monthly_values`, `statements`, `tdnet_disclosures`, `xbrl_filings`, `xbrl_financials`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_std_items`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--only` | list(DATASETS)、append |  | この dataset だけ作り直す（繰り返し可） |
+| `--dest` | Path | `share_path('bulk')` | 置き場 |
 
 ## ops/rebuild_daily_prices
 

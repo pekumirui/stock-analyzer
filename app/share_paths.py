@@ -21,6 +21,7 @@ PREFIXES = {
     "company_excel": "company_excel",
     "lending_fees": "lending_fees",
     "lending_stops": "lending_stops",
+    "bulk": "bulk",
 }
 
 

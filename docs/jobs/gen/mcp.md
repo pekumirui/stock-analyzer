@@ -6,7 +6,7 @@
 - 読み書きする表は出さない。dataflow の観測は API とジョブだけで、MCP は HTTP と生の SQL が混ざる。`db_query` は渡された SELECT 次第で表が変わる
 - 引数は schema の `properties` の直下だけ。入れ子のフィールドは引数の説明に残る
 - 説明の `{式}` はソースの f-string で、実行時に埋まる部分
-- 「分析用」は `mcp/log_mcp.py` の `ANALYST_TOOLS`。口座トークンで入る分析用 MCP に出すツールで、決算予想の pit MCP はこの部分集合
+- 「分析用」は `mcp/*.py` の `ANALYST_TOOLS`。口座トークンで入る分析用 MCP に出すツール。`mcp/bulk_tools.py` の分は分析用 MCP だけに出し、決算予想の pit MCP は `mcp/log_mcp.py` の分の部分集合
 
 ## 分類
 
@@ -34,6 +34,8 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 | ツール | 登録 | 関数 | 必須の引数 | 分析用 |
 |---|---|---|---|---|
+| `bulk_list` | `mcp/bulk_tools.py` | `tool_bulk_list` |  | はい |
+| `bulk_get` | `mcp/bulk_tools.py` | `tool_bulk_get` |  | はい |
 | `fs_list` | `mcp/log_mcp.py` | `fs_tools.tool_fs_list` | `root` |  |
 | `fs_read` | `mcp/log_mcp.py` | `fs_tools.tool_fs_read` | `root`, `path` |  |
 | `fs_grep` | `mcp/log_mcp.py` | `fs_tools.tool_fs_grep` | `root`, `path`, `pattern` |  |
@@ -104,6 +106,37 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `list_orders` | `mcp/paper_mcp.py` | `tool_list_orders` |  |  |
 | `list_cash_ledger` | `mcp/paper_mcp.py` | `tool_list_cash_ledger` |  |  |
 | `get_nav_history` | `mcp/paper_mcp.py` | `tool_get_nav_history` |  |  |
+
+## bulk_list
+
+`mcp/bulk_tools.py` `tool_bulk_list`
+
+全銘柄の過去のデータを、まとめて取れるファイルの一覧と、列の説明を返す。J-Quants の一括ファイル（/bulk/list）と同じ形で、J-Quants に無いデータだけを置く。
+fins/financials 財務 3 表の標準科目、fins/segments セグメント、fins/forecast-ranges レンジで出た会社予想、monthly/values 月次、td/list 適時開示の一覧、edinet/major-shareholders 大株主、edinet/large-volume-shareholders 大量保有報告書、edinet/buybacks 自己株券買付状況報告書。
+dataset（と from・to）か date を渡す。返す data は Key・LastModified・Size、datasets は種類ごとの説明（about）と列（columns）。過去の月は 1 か月 1 ファイル、今月は 1 日 1 ファイルで、月と日は「読めるようになった日」で切る。その日が分からない行は undated のファイルに入り、期間によらず一覧に出る。
+中身は毎日 0 時台に、過去の月も含めて作り直す。その日の開示は翌日に入る。訂正などで中身が変わったファイルは LastModified が新しくなる。CheckedAt は、中身が最新か最後に確かめた時刻。
+株価・決算サマリー・銘柄一覧・信用残高・空売りなど、J-Quants の一括ファイルにあるものは J-Quants から取り、日付と Code でつなぐ。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `dataset` |  | DATASETS | データの種類。bulk_list の応答に列の説明が付く |
+| `date` |  | string | その日か月のファイル。dataset を省くと全部の種類。{_SPAN} |
+| `from` |  | string | 期間の初め。dataset と一緒に使う。{_SPAN} |
+| `to` |  | string | 期間の終わり。dataset と一緒に使う。{_SPAN} |
+
+## bulk_get
+
+`mcp/bulk_tools.py` `tool_bulk_get`
+
+bulk_list のファイルを取る URL を返す。key か、dataset と date の組を渡す。期限は 5 分で、期限の中に取り始める。切れたら呼び直す。
+URL は認証なしで取れるので、人に渡さない。中身は csv.gz（UTF-8、カンマ区切り、1 行目が見出し）。取り方: curl -o x.csv.gz '<url>'。Python の urllib は 403 で止められる（pandas.read_csv に URL を直接渡すのも同じ）ので、curl か requests で保存してから読む。
+読み方: pandas.read_csv("x.csv.gz", dtype={"Code": str, "DiscNo": str, "DocTypeCode": str})。Code と DiscNo は文字として読む（英字入りの銘柄がある）。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `key` |  | string | bulk_list の Key |
+| `dataset` |  | DATASETS | データの種類。date と一緒に使う |
+| `date` |  | string | dataset と一緒に使う。{_SPAN} |
 
 ## fs_list
 

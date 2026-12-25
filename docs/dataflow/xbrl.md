@@ -267,7 +267,7 @@ flowchart LR
 ### tdnet_disclosures
 
 - 書き込み: `jobs/xbrl/tdnet_list.py`
-- 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/corpus/timely_pdf_irbank.py（共通・運用）`, `GET /api/ranking/limit-reasons（株価・決算）`, `GET /api/stock/{code}/filings`
+- 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/corpus/timely_pdf_irbank.py（共通・運用）`, `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/ranking/limit-reasons（株価・決算）`, `GET /api/stock/{code}/filings`
 
 ### tdnet_pdf_documents
 
@@ -302,12 +302,12 @@ flowchart LR
 ### xbrl_filings
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`, `jobs/xbrl/xbrl_presentation.py`
-- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/corpus/tanshin.py（共通・運用）`, `jobs/corpus/tanshin_pdf.py（共通・運用）`, `jobs/corpus/timely.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/corpus/timely_pdf_irbank.py（共通・運用）`, `jobs/edinet/edinet_archive.py（EDINET・大量保有）`, `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`, `jobs/edinet/major_customers.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/market/run_batch.py（株価・決算）`, `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/tdnet_pdf_ingest.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/chart/{code}（株価・決算）`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/customers`, `GET /api/stock/{code}/filings`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/holders（EDINET・大量保有）`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `GET /api/stock/{code}/regions`, `GET /api/stock/{code}/segments`, `GET /api/v1/tables（月次）`, `GET /api/v1/tables/{code}/{year}（月次）`, `GET /api/v1/tables/{code}/{year}/doc（月次）`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
+- 読み取りだけ: `jobs/corpus/documents.py（共通・運用）`, `jobs/corpus/edinet.py（共通・運用）`, `jobs/corpus/tanshin.py（共通・運用）`, `jobs/corpus/tanshin_pdf.py（共通・運用）`, `jobs/corpus/timely.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/corpus/timely_pdf_irbank.py（共通・運用）`, `jobs/edinet/edinet_archive.py（EDINET・大量保有）`, `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/geo_regions.py（EDINET・大量保有）`, `jobs/edinet/major_customers.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/market/run_batch.py（株価・決算）`, `jobs/market/tanshin_covers.py（株価・決算）`, `jobs/monthly/ir_monthly_xls_ingest.py（月次）`, `jobs/ops/bulk_files.py（共通・運用）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/tdnet_pdf_ingest.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/chart/{code}（株価・決算）`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/customers`, `GET /api/stock/{code}/filings`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/holders（EDINET・大量保有）`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `GET /api/stock/{code}/regions`, `GET /api/stock/{code}/segments`, `GET /api/v1/tables（月次）`, `GET /api/v1/tables/{code}/{year}（月次）`, `GET /api/v1/tables/{code}/{year}/doc（月次）`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
 
 ### xbrl_financials
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `jobs/market/run_batch.py（株価・決算）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
+- 読み取りだけ: `jobs/market/run_batch.py（株価・決算）`, `jobs/ops/bulk_files.py（共通・運用）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
 
 ### xbrl_geo_regions
 
@@ -337,7 +337,7 @@ flowchart LR
 ### xbrl_major_shareholders
 
 - 書き込み: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `GET /api/stock/{code}/holders（EDINET・大量保有）`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/stock/{code}/holders（EDINET・大量保有）`
 
 ### xbrl_pdf_matches
 
@@ -352,12 +352,12 @@ flowchart LR
 ### xbrl_segments
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `GET /api/stock/{code}/segments`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/stock/{code}/segments`
 
 ### xbrl_shareholder_filings
 
 - 書き込み: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `GET /api/stock/{code}/holders（EDINET・大量保有）`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/stock/{code}/holders（EDINET・大量保有）`
 
 ### xbrl_shareholding_by_category
 
@@ -367,4 +367,4 @@ flowchart LR
 ### xbrl_std_items
 
 - 書き込み: `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/market/run_batch.py（株価・決算）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `GET /api/stock/{code}/segments`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
+- 読み取りだけ: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/market/run_batch.py（株価・決算）`, `jobs/ops/bulk_files.py（共通・運用）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/xbrl_statements.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `GET /api/stock/{code}/segments`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`

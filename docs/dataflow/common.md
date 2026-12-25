@@ -25,76 +25,106 @@ flowchart LR
   n10["fx_rates.py"]:::job
   n11["jmtba.py"]:::job
   n12["migrate.py"]:::job
-  n13["ops/rebuild_daily_prices.py"]:::job
-  n14["paper_trade/settle.py"]:::job
-  n15[("boj_observations")]:::ext
-  n16[("boj_series")]:::ext
-  n17[("briefing_documents")]:::ext
-  n18[("daily_prices")]:::ext
-  n19[("edinet_archives")]:::ext
-  n20[("edinet_documents")]:::ext
-  n21[("fred_observations")]:::ext
-  n22[("fred_series")]:::ext
-  n23[("fx_rates")]:::ext
-  n24[("jmtba_releases")]:::ext
-  n25[("jmtba_values")]:::ext
-  n26[("lending_fees")]:::ext
-  n27[("lending_stops")]:::ext
-  n28[("margin_alerts")]:::ext
-  n29[("monthly_elements")]:::ext
-  n30[("statements")]:::ext
-  n31[("stock_class_intervals")]:::ext
-  n32[("tdnet_disclosures")]:::ext
-  n33[("tdnet_pdf_documents")]:::ext
-  n34[("topix")]:::ext
-  n35[("transcript_tags")]:::ext
-  n36[("transcripts")]:::ext
-  n37[("xbrl_documents")]:::ext
-  n38[("xbrl_filings")]:::ext
-  n0 --> n15
+  n13["ops/bulk_files.py"]:::job
+  n14["ops/rebuild_daily_prices.py"]:::job
+  n15["paper_trade/settle.py"]:::job
+  n16[("boj_observations")]:::ext
+  n17[("boj_series")]:::ext
+  n18[("briefing_documents")]:::ext
+  n19[("daily_prices")]:::ext
+  n20[("edinet_archives")]:::ext
+  n21[("edinet_buyback_resolutions")]:::ext
+  n22[("edinet_buybacks")]:::ext
+  n23[("edinet_documents")]:::ext
+  n24[("fred_observations")]:::ext
+  n25[("fred_series")]:::ext
+  n26[("fx_rates")]:::ext
+  n27[("jmtba_releases")]:::ext
+  n28[("jmtba_values")]:::ext
+  n29[("large_holding_reports")]:::ext
+  n30[("large_holdings")]:::ext
+  n31[("lending_fees")]:::ext
+  n32[("lending_stops")]:::ext
+  n33[("margin_alerts")]:::ext
+  n34[("monthly_elements")]:::ext
+  n35[("monthly_past_values")]:::ext
+  n36[("monthly_publications")]:::ext
+  n37[("monthly_values")]:::ext
+  n38[("statements")]:::ext
+  n39[("stock_class_intervals")]:::ext
+  n40[("tdnet_disclosures")]:::ext
+  n41[("tdnet_pdf_documents")]:::ext
+  n42[("topix")]:::ext
+  n43[("transcript_tags")]:::ext
+  n44[("transcripts")]:::ext
+  n45[("xbrl_documents")]:::ext
+  n46[("xbrl_filings")]:::ext
+  n47[("xbrl_financials")]:::ext
+  n48[("xbrl_major_shareholders")]:::ext
+  n49[("xbrl_segments")]:::ext
+  n50[("xbrl_shareholder_filings")]:::ext
+  n51[("xbrl_std_items")]:::ext
   n0 --> n16
-  n1 -.- n20
-  n1 -.- n38
-  n2 -.- n19
+  n0 --> n17
+  n1 -.- n23
+  n1 -.- n46
   n2 -.- n20
-  n2 -.- n38
-  n3 --> n35
-  n3 --> n36
-  n4 -.- n37
-  n4 -.- n38
-  n5 -.- n33
-  n5 -.- n37
-  n5 -.- n38
-  n6 -.- n17
-  n6 -.- n30
-  n6 -.- n32
-  n6 -.- n33
-  n6 -.- n37
+  n2 -.- n23
+  n2 -.- n46
+  n3 --> n43
+  n3 --> n44
+  n4 -.- n45
+  n4 -.- n46
+  n5 -.- n41
+  n5 -.- n45
+  n5 -.- n46
+  n6 -.- n18
   n6 -.- n38
-  n7 -.- n17
-  n7 -.- n32
-  n7 -.- n33
-  n7 -.- n37
-  n7 -.- n38
-  n8 -.- n17
-  n8 -.- n32
-  n8 -.- n33
-  n8 -.- n37
-  n8 -.- n38
-  n9 --> n21
-  n9 --> n22
-  n10 --> n23
-  n11 --> n24
-  n11 --> n25
-  n12 -.- n29
-  n13 --> n18
-  n14 -.- n18
-  n14 -.- n26
-  n14 -.- n27
-  n14 -.- n28
-  n14 -.- n30
-  n14 -.- n31
-  n14 -.- n34
+  n6 -.- n40
+  n6 -.- n41
+  n6 -.- n45
+  n6 -.- n46
+  n7 -.- n18
+  n7 -.- n40
+  n7 -.- n41
+  n7 -.- n45
+  n7 -.- n46
+  n8 -.- n18
+  n8 -.- n40
+  n8 -.- n41
+  n8 -.- n45
+  n8 -.- n46
+  n9 --> n24
+  n9 --> n25
+  n10 --> n26
+  n11 --> n27
+  n11 --> n28
+  n12 -.- n34
+  n13 -.- n21
+  n13 -.- n22
+  n13 -.- n23
+  n13 -.- n29
+  n13 -.- n30
+  n13 -.- n34
+  n13 -.- n35
+  n13 -.- n36
+  n13 -.- n37
+  n13 -.- n38
+  n13 -.- n40
+  n13 -.- n46
+  n13 -.- n47
+  n13 -.- n48
+  n13 -.- n49
+  n13 -.- n50
+  n13 -.- n51
+  n14 --> n19
+  n15 -.- n19
+  n15 -.- n31
+  n15 -.- n32
+  n15 -.- n33
+  n15 -.- n38
+  n15 -.- n39
+  n15 -.- n42
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -116,5 +146,6 @@ flowchart LR
 | `jobs/fx_rates.py` | `fx_rates` |  |
 | `jobs/jmtba.py` | `jmtba_releases`, `jmtba_values` |  |
 | `jobs/migrate.py` |  | `monthly_elements` |
+| `jobs/ops/bulk_files.py` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `edinet_documents`, `large_holding_reports`, `large_holdings`, `monthly_elements`, `monthly_past_values`, `monthly_publications`, `monthly_values`, `statements`, `tdnet_disclosures`, `xbrl_filings`, `xbrl_financials`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_std_items` |
 | `jobs/ops/rebuild_daily_prices.py` | `daily_prices` |  |
 | `jobs/paper_trade/settle.py` |  | `daily_prices`, `lending_fees`, `lending_stops`, `margin_alerts`, `statements`, `stock_class_intervals`, `stocks`, `topix` |

@@ -185,7 +185,7 @@ _CODE_ERR = "code must be 4-5 characters (e.g. 7203, 72030, 262A0)"
 
 
 URL_SECRET_RE = re.compile(
-    r"([?&](?:code|state|token|access_token|refresh_token|client_secret|code_verifier)=)[^&\s\"]+",
+    r"([?&](?:code|state|token|access_token|refresh_token|client_secret|code_verifier|signature)=)[^&\s\"]+",
     re.I,
 )
 

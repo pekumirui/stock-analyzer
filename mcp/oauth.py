@@ -95,6 +95,10 @@ CREATE TABLE IF NOT EXISTS oauth_device_codes (
     account_id TEXT,
     exp REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS oauth_signing_keys (
+    name TEXT PRIMARY KEY,
+    secret BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS oauth_imports (
     source TEXT PRIMARY KEY,
     imported_at INTEGER NOT NULL,
@@ -343,6 +347,19 @@ class OAuthStore:
             conn.execute("DELETE FROM oauth_codes WHERE account_id = ?", (account_id,))
             conn.execute("DELETE FROM oauth_device_codes WHERE account_id = ?", (account_id,))
             return conn.execute("DELETE FROM oauth_tokens WHERE account_id = ?", (account_id,)).rowcount
+
+    def signing_key(self, name: str) -> bytes:
+        query = "SELECT secret FROM oauth_signing_keys WHERE name = ?"
+        try:
+            with closing(sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, timeout=5)) as conn:
+                row = conn.execute(query, (name,)).fetchone()
+        except sqlite3.OperationalError:
+            row = None
+        if row is None:
+            with self._write() as conn:
+                conn.execute("INSERT OR IGNORE INTO oauth_signing_keys VALUES (?, ?)", (name, secrets.token_bytes(32)))
+                row = conn.execute(query, (name,)).fetchone()
+        return row[0]
 
 
 def verify(token: str, audience: str, path: Path) -> str | None:
