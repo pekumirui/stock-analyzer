@@ -14,7 +14,7 @@ from ..db import run_sqlite_write
 from ..models import DailyPrice, Indicator, MarginBalance, ScreenMetric, Topix
 from ..revisions import ACTUAL, revision_rows
 from .adjust import RIGHTS_ISSUE
-from .analytics import (ORDER, SIGNED, find_statement, growth_cell, growth_map, is_actual, metrics,
+from .analytics import (ORDER, SIGNED, disclosure_order, find_statement, growth_cell, growth_map, is_actual, metrics,
                         prefetch_full_history, quarter_summary, same_period_last_year, shift_year)
 from .forecast_range import parse_raw
 from .forecasts import num
@@ -127,7 +127,7 @@ def _months_earlier(d: date, months: int) -> date:
 
 
 def annual_dividend(reports: list, splits: Splits) -> float | None:
-    for s in sorted(reports, key=lambda s: (s.disclosed_date, s.disclosed_time or "", s.disclosure_no), reverse=True):
+    for s in sorted(reports, key=disclosure_order, reverse=True):
         raw = parse_raw(s)
         total = num(raw, "DivAnn")
         if total is not None:

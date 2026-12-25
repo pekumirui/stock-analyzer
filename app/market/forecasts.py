@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from typing import Any, Iterable, Mapping
 
 from ..models import DIVIDEND_ITEM, FORECAST_ITEMS, WITHDRAWABLE_ITEMS
-from .analytics import ORDER, is_actual, is_quarter_flash_revision, report_kind, shift_year
+from .analytics import ORDER, disclosure_order, is_actual, is_quarter_flash_revision, report_kind, shift_year
 from .forecast_range import CURRENT_KEYS, NEXT_KEYS, half_keys, parse_raw
 from .withdrawals import Withdrawn, withdrawn_items
 
@@ -67,10 +67,6 @@ def eps_or_from_profit(eps: float | None, profit: float | None, shares: float | 
     if eps is not None:
         return eps
     return round(profit / shares, 2) if profit is not None and shares else None
-
-
-def statement_order(s) -> tuple:
-    return (s.disclosed_date, s.disclosed_time or "", s.disclosure_no)
 
 
 def year_start(s) -> date | None:
@@ -156,7 +152,7 @@ def forecast_points(stmts: Iterable, withdrawn: Withdrawn = withdrawn_items,
     stated_by_period: dict[tuple, dict[str, float | None]] = {}
     shares: float | None = None
     out: list[ForecastPoint] = []
-    for s in sorted(stmts, key=statement_order):
+    for s in sorted(stmts, key=disclosure_order):
         raw = parse_raw(s)
         found: dict[str, float | None] = {}
         role = IGNORED
@@ -208,8 +204,8 @@ def stated_value(s, item: str) -> float | None:
 
 
 def correction_overrides(stmts: Iterable, stmt) -> dict[str, Any]:
-    upto = statement_order(stmt)
-    point = next((p for p in forecast_points([s for s in stmts if statement_order(s) <= upto])
+    upto = disclosure_order(stmt)
+    point = next((p for p in forecast_points([s for s in stmts if disclosure_order(s) <= upto])
                   if p.statement is stmt), None)
     if point is None or point.role != CORRECTION:
         return {}

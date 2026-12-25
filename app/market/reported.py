@@ -2,16 +2,16 @@ from __future__ import annotations
 
 from typing import Callable, Iterable
 
-from .analytics import ORDER, is_actual
+from .analytics import ORDER, disclosure_order, is_actual
 from .forecast_range import parse_raw
-from .forecasts import Sourced, num, outstanding_shares, statement_order
+from .forecasts import Sourced, num, outstanding_shares
 
 PER_SHARE_MATCH_TOLERANCE = 0.02
 MIN_OUTSTANDING_TO_AVERAGE = 2 / 3
 
 
 def period_newest_last(s) -> tuple:
-    return (s.fiscal_year_end, ORDER.get(s.type_of_period or "", 0), statement_order(s))
+    return (s.fiscal_year_end, ORDER.get(s.type_of_period or "", 0), disclosure_order(s))
 
 
 class Newest:
