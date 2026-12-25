@@ -461,7 +461,7 @@ BUYBACKS = Dataset(
     (
         Column("DocId", B.doc_id, _DOC_ID),
         Column("Code", func.coalesce(B.code, _LISTED_CODE), (
-            f"{_CODE}。上場廃止などで今の銘柄一覧に無ければ、提出したときのコード。空は分からない（一部の投資法人）")),
+            f"{_CODE}。上場廃止などで今の銘柄一覧に無ければ、提出したときのコード。空は、書類一覧にも証券コードが無い会社や投資法人")),
         Column("EdinetCode", B.edinet_code, "提出者の EDINET コード"),
         Column("FilerName", B.filer_name, "提出者名"),
         Column("DocTypeCode", B.doc_type_code, "書類種別コード（220 自己株券買付状況報告書、230 訂正）"),

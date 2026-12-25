@@ -27,13 +27,15 @@ flowchart LR
   n12["market/run_batch"]:::ext
   n13["market/tanshin_covers"]:::ext
   n14["monthly/ir_monthly_xls_ingest"]:::ext
-  n15["xbrl/tdnet_pdf_ingest"]:::ext
-  n16["xbrl/xbrl_normalize"]:::ext
-  n17["xbrl/xbrl_parse"]:::ext
-  n18["xbrl/xbrl_statements"]:::ext
+  n15["ops/bulk_files"]:::ext
+  n16["xbrl/tdnet_pdf_ingest"]:::ext
+  n17["xbrl/xbrl_normalize"]:::ext
+  n18["xbrl/xbrl_parse"]:::ext
+  n19["xbrl/xbrl_statements"]:::ext
   n5 -->|"edinet_archives"| n0
   n6 -->|"edinet_archives"| n0
   n6 -->|"edinet_buybacks"| n5
+  n6 -->|"edinet_buyback_resolutions<br>edinet_buybacks"| n15
   n7 -->|"edinet_documents"| n0
   n7 -->|"edinet_documents"| n5
   n7 -->|"edinet_documents<br>edinet_filers"| n6
@@ -41,16 +43,19 @@ flowchart LR
   n7 -->|"edinet_documents<br>edinet_filers"| n9
   n7 -->|"edinet_documents<br>edinet_filers"| n10
   n7 -->|"edinet_documents"| n11
-  n7 -->|"edinet_documents"| n16
+  n7 -->|"edinet_documents"| n15
+  n7 -->|"edinet_documents"| n17
   n8 -->|"edinet_documents"| n0
   n8 -->|"edinet_documents"| n5
   n8 -->|"edinet_documents"| n6
   n8 -->|"edinet_documents"| n9
   n8 -->|"edinet_documents"| n10
   n8 -->|"edinet_documents"| n11
-  n8 -->|"edinet_documents"| n16
+  n8 -->|"edinet_documents"| n15
+  n8 -->|"edinet_documents"| n17
   n9 -->|"edinet_archives"| n0
   n9 -->|"large_holding_reports"| n5
+  n9 -->|"large_holding_reports<br>large_holdings"| n15
   n10 -->|"edinet_archives"| n0
   n10 -->|"edinet_tender_offer_docs"| n5
   n11 -->|"edinet_archives<br>xbrl_filings"| n0
@@ -62,15 +67,16 @@ flowchart LR
   n11 -->|"xbrl_filings<br>xbrl_financials"| n12
   n11 -->|"xbrl_filings"| n13
   n11 -->|"xbrl_filings"| n14
-  n11 -->|"xbrl_filings"| n15
-  n11 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n16
-  n11 -->|"xbrl_filings<br>xbrl_financials"| n18
+  n11 -->|"xbrl_filings<br>xbrl_financials<br>ほか 3"| n15
+  n11 -->|"xbrl_filings"| n16
+  n11 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n17
+  n11 -->|"xbrl_filings<br>xbrl_financials"| n19
   n12 -->|"statements"| n11
-  n15 -->|"tdnet_pdf_documents"| n11
-  n16 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
-  n17 -->|"xbrl_filings"| n5
+  n16 -->|"tdnet_pdf_documents"| n11
   n17 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
-  n18 -->|"statements"| n11
+  n18 -->|"xbrl_filings"| n5
+  n18 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
+  n19 -->|"statements"| n11
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

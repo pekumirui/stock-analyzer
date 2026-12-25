@@ -29,10 +29,11 @@ flowchart LR
   n14["monthly/ir_monthly_json_ingest"]:::ext
   n15["monthly/ir_monthly_xls_ingest"]:::ext
   n16["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n17["paper_trade/settle"]:::ext
-  n18["xbrl/tdnet_pdf_ingest"]:::ext
-  n19["xbrl/xbrl_normalize"]:::ext
-  n20["xbrl/xbrl_parse"]:::ext
+  n17["ops/bulk_files"]:::ext
+  n18["paper_trade/settle"]:::ext
+  n19["xbrl/tdnet_pdf_ingest"]:::ext
+  n20["xbrl/xbrl_normalize"]:::ext
+  n21["xbrl/xbrl_parse"]:::ext
   n3 -->|"xbrl_filings<br>xbrl_financials"| n9
   n3 -->|"xbrl_filings"| n10
   n5 -->|"briefing_documents"| n0
@@ -53,20 +54,21 @@ flowchart LR
   n9 -->|"statements"| n14
   n9 -->|"statements"| n15
   n9 -->|"statements"| n16
-  n9 -->|"daily_prices<br>lending_fees<br>ほか 5"| n17
-  n9 -->|"statements"| n18
+  n9 -->|"statements"| n17
+  n9 -->|"daily_prices<br>lending_fees<br>ほか 5"| n18
   n9 -->|"statements"| n19
   n9 -->|"statements"| n20
+  n9 -->|"statements"| n21
   n10 -->|"tanshin_covers"| n6
   n10 -->|"tanshin_covers"| n7
   n11 -->|"briefing_documents"| n0
   n11 -->|"briefing_documents"| n1
   n11 -->|"briefing_documents"| n2
   n11 -->|"briefing_documents"| n4
-  n18 -->|"tdnet_pdf_documents"| n10
-  n19 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n9
-  n20 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n20 -->|"xbrl_documents<br>xbrl_filings"| n10
+  n19 -->|"tdnet_pdf_documents"| n10
+  n20 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n9
+  n21 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
+  n21 -->|"xbrl_documents<br>xbrl_filings"| n10
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

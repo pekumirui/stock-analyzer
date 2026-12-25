@@ -48,6 +48,7 @@
   "jobs/monthly/tdnet_monthly_r2.py",
   "jobs/ops/backup_data.py",
   "jobs/ops/backup_db.py",
+  "jobs/ops/bulk_files.py",
   "jobs/ops/rebuild_daily_prices.py",
   "jobs/ops/vps_packages_r2.py",
   "jobs/paper_trade/settle.py",
@@ -617,6 +618,31 @@
    "domain": "monthly",
    "rw": {
     "stocks": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/ops/bulk_files.py",
+   "kind": "job",
+   "domain": "common",
+   "rw": {
+    "edinet_buyback_resolutions": "R",
+    "edinet_buybacks": "R",
+    "edinet_documents": "R",
+    "large_holding_reports": "R",
+    "large_holdings": "R",
+    "monthly_elements": "R",
+    "monthly_past_values": "R",
+    "monthly_publications": "R",
+    "monthly_values": "R",
+    "statements": "R",
+    "tdnet_disclosures": "R",
+    "xbrl_filings": "R",
+    "xbrl_financials": "R",
+    "xbrl_major_shareholders": "R",
+    "xbrl_segments": "R",
+    "xbrl_shareholder_filings": "R",
+    "xbrl_std_items": "R"
    },
    "calls": []
   },

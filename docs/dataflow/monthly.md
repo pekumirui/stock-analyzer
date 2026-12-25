@@ -215,7 +215,7 @@ flowchart LR
 ### monthly_elements
 
 - 書き込み: `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/monthly_names.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py`, `DELETE /api/v1/tables/{code}/{year}/elements`, `POST /api/v1/tables/{code}/ingest`, `POST /api/v1/tables/{code}/{year}/elements`, `PUT /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/elements`
-- 読み取りだけ: `jobs/migrate.py（共通・運用）`, `jobs/monthly/tdnet_monthly_pdf_sidecar.py`, `GET /api/v1/tables`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/values`, `PUT /api/v1/tables/{code}/{year}/values/batch`
+- 読み取りだけ: `jobs/migrate.py（共通・運用）`, `jobs/monthly/tdnet_monthly_pdf_sidecar.py`, `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/v1/tables`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/values`, `PUT /api/v1/tables/{code}/{year}/values/batch`
 
 ### monthly_issuers
 
@@ -225,12 +225,12 @@ flowchart LR
 ### monthly_past_values
 
 - 書き込み: `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/monthly_names.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py`, `DELETE /api/v1/tables/{code}/{year}/elements`, `POST /api/v1/tables/{code}/ingest`, `PUT /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/elements`, `PUT /api/v1/tables/{code}/{year}/values`, `PUT /api/v1/tables/{code}/{year}/values/batch`
-- 読み取りだけ: `GET /api/v1/tables`, `GET /api/v1/tables/{code}/{year}`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/v1/tables`, `GET /api/v1/tables/{code}/{year}`
 
 ### monthly_publications
 
 - 書き込み: `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py`, `POST /api/v1/tables/{code}/ingest`, `PUT /api/v1/tables/publications/{code}/{year}/{month}`, `PUT /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/values`, `PUT /api/v1/tables/{code}/{year}/values/batch`
-- 読み取りだけ: `GET /api/chart/{code}（株価・決算）`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/v1/tables`, `GET /api/v1/tables/publications`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/chart/{code}（株価・決算）`, `GET /api/stock/{code}/filings（XBRL・決算書類）`, `GET /api/v1/tables`, `GET /api/v1/tables/publications`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`
 
 ### monthly_tables
 
@@ -240,4 +240,4 @@ flowchart LR
 ### monthly_values
 
 - 書き込み: `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/monthly_names.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py`, `POST /api/v1/tables/{code}/ingest`, `PUT /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/{code}/{year}/elements`, `PUT /api/v1/tables/{code}/{year}/values`, `PUT /api/v1/tables/{code}/{year}/values/batch`
-- 読み取りだけ: `jobs/monthly/tdnet_monthly_pdf_sidecar.py`, `DELETE /api/v1/tables/{code}/{year}/elements`, `GET /api/v1/tables`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/publications/{code}/{year}/{month}`
+- 読み取りだけ: `jobs/monthly/tdnet_monthly_pdf_sidecar.py`, `jobs/ops/bulk_files.py（共通・運用）`, `DELETE /api/v1/tables/{code}/{year}/elements`, `GET /api/v1/tables`, `GET /api/v1/tables/{code}/{year}`, `GET /api/v1/tables/{code}/{year}/doc`, `PUT /api/v1/tables/publications/{code}/{year}/{month}`
