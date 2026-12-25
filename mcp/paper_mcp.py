@@ -23,7 +23,7 @@ import oauth
 from sqlalchemy.engine import Engine
 
 from app.db import sqlite_readonly_engine
-from app.paper_trade import accounts, orders, views
+from app.paper_trade import accounts, lot_delivery, orders, views
 from app.paper_trade import db as paper_db
 from app.paper_trade.market import Market
 from app.paper_trade.schedule import JST
@@ -54,14 +54,22 @@ INSTRUCTIONS = (
     "- 保証金率は 30%。増担は 1 次 50%（うち現金 20%）・2 次 70%（うち現金 40%）・3 次 90%（うち現金 60%）で、4 次は新規が不可。"
     "売り禁は空売りの新規だけが不可。返済は規制中でも出せる\n"
     "- 規制は夜間精算でもう一度見るので、発注が通っても約定しないか減ることがある。理由は list_orders の closed_reason\n"
-    "- 受入保証金は 現金−約定待ちの現物買い＋現物の時価の 80%−建玉の評価損−経過した費用。評価益は足さない。30 万円に届かないか、現金の余力が負なら新規は不可\n"
+    "- 受入保証金は 現金−約定待ちの現物買いと現引き＋現物の時価の 80%−建玉の評価損−経過した費用。評価益は足さない。30 万円に届かないか、現金の余力が負なら新規は不可\n"
     "- 同じ日・同じ銘柄の空売りの新規が合計 51 単元（5,100 株）以上になると、その全部に価格規制がかかる。成行は不可。指値は、前日の終値の 90% "
     "以下なら約定しない。株価がそこまで下げた後は翌営業日の大引けまで、代わりに、直近の値段より高い指値（上昇局面なら同じ値段も）だけが約定する\n"
     "- 費用は、買建が金利 年 2.8%、空売りが貸株料 年 1.15%。逆日歩は空売りが払い買建が受け取る。額は前もって分からない\n"
     "- 権利付最終日の引けに建玉があると、配当の 84.685% を買建は受け取り、空売りは払う（配当落調整金）\n"
     "- 大引けの維持率が 20% を割ると追証。翌営業日の寄付きから全部の建玉を成行で返済し、注文では止められない。"
     "建玉が無くなるまで、現物の買いと信用の新規は不可\n"
-    "- 建玉の期日は建日の 6 か月後。残っていれば、その日の寄付きから成行で返済する"
+    "- 建玉の期日は建日の 6 か月後。残っていれば、その日の寄付きから成行で返済する\n"
+    "- 現引き（買建の代金を払って現物に替える）と現渡し（持っている現物を渡して売建を返す）は deliver_lot。市場を通らないので、手数料もスリッページも無い。"
+    "営業日の 16:00 より前に受けるとその日の夜間精算、16:00 以降と休日は次の営業日の夜間精算で替わる。取り消せるのは対象営業日の 6:29:59 まで。"
+    "建てたその日は、まだ建玉が無いので出せない\n"
+    "- 現引きで払うのは 約定代金＋金利−受け取る逆日歩 で、これが現物の取得価額になり、損益は出ない。"
+    "現渡しで受け取るのは 約定代金−貸株料−払う逆日歩 で、現物をその額で売ったのと同じ譲渡損益と税になる\n"
+    "- 現引き・現渡しは期日の前の営業日まで。約定待ちの返済がかかった建玉は不可。追証中と、日証金の申込停止が現引きにもかかる銘柄では、現引きが不可\n"
+    "- 現引き・現渡しのあとの残りの建玉には、必要保証金か、約定代金の 30.2% の大きいほうが要る。現引きに使える現金からは、増担の現金の分と、代用が 30 万円より少ない分を除く\n"
+    "- 替えた建玉の必要保証金と評価損は、受渡日（2 営業日後）の前日まで数え続ける"
 )
 
 ORDER_STATUS = ("open", "pending_data", "filled", "expired", "cancelled")
@@ -115,6 +123,13 @@ def tool_place_order(ctx: Context, args: dict[str, Any]) -> str:
     return _json(orders.place(ctx.paper, ctx.market, ctx.account_id, request, ctx.now()))
 
 
+def tool_deliver_lot(ctx: Context, args: dict[str, Any]) -> str:
+    lot_id = args.get("lot_id")
+    if type(lot_id) is not int:
+        raise ValueError(f"lot_id は整数: {lot_id!r}")
+    return _json(lot_delivery.deliver(ctx.paper, ctx.market, ctx.account_id, lot_id, args.get("qty"), str(args.get("reason") or ""), ctx.now()))
+
+
 def tool_cancel_order(ctx: Context, args: dict[str, Any]) -> str:
     order_id = args.get("order_id")
     if type(order_id) is not int:
@@ -141,7 +156,7 @@ NO_ARGS: dict[str, Any] = {"type": "object", "properties": {}}
 TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], str]]] = {
     "get_account_summary": (
         (
-            "口座の現金残高・拘束中の買付代金・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、"
+            "口座の現金残高・拘束中の代金（現物の買いと現引き）・買付余力・保有の時価（直近の終値）・総資産（NAV）、今年の実現損益・配当・源泉徴収税額、"
             "最後に精算した日の開設来リターンと TOPIX（配当なし）・年率の超過リターン・最大ドローダウン。"
             "年率は開設から 1 年までは年率にせず期間の差をそのまま出す。"
             "名前に _tr の付く項目は配当込みTOPIX との比較で、NAV は受け取った配当を含むので対等な比較はこちら。配当込みの終値がまだ無い日は null。\n"
@@ -153,8 +168,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
             "days は精算した日数、average_net_ratio は大引けの net ÷ NAV の平均（NAV が 0 以下の日があれば null）、"
             "selection_volatility は日々の selection のぶれの年率（20 日分たまるまでと、NAV が 0 以下の日があれば null）。"
             "配当込みの終値が基準日か最後に精算した日に無ければ、attribution は null。\n"
-            "margin は信用の状態。margin_call は追証中か、maintenance_ratio は維持率（deposit ÷ contract_value。建玉が無ければ null）、"
-            "deposit は受入保証金、substitute は代用の評価額（掛目を掛けたあと）、required_margin は建玉の必要保証金、reserved_margin は約定待ちの新規の拘束、"
+            "margin は信用の状態。margin_call は追証中か、maintenance_ratio は維持率（deposit ÷ contract_value。建玉も受渡日待ちの現引き・現渡しも無ければ null）、"
+            "deposit は受入保証金、substitute は代用の評価額（掛目を掛けたあと）、required_margin は建玉の必要保証金（受渡日の来ていない現引き・現渡しの分を含む。その分が undelivered_margin）、reserved_margin は約定待ちの新規の拘束、"
             "margin_power は委託保証金余力、required_cash・reserved_margin_cash はそのうち現金の分、cash_power は現金の余力、"
             "opening_capacity は増担でない銘柄を新規に建てられる代金の目安（空売りと成行はストップ高で数える。追証中・受入保証金が 30 万円未満・現金の余力が負なら 0）。"
             "difference は建玉の評価損益、costs は経過した金利・貸株料・逆日歩、margin_pnl はその差引。"
@@ -166,9 +181,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
     ),
     "get_positions": (
         (
-            "現物の保有（trade_type が cash。コード・銘柄名・株数・売却可能株数（未約定の売りを引いた数）・平均取得単価・直近の終値・評価額・含み損益と率）と、"
+            "現物の保有（trade_type が cash。コード・銘柄名・株数・売却可能株数（未約定の売りと現渡しを引いた数）・平均取得単価・直近の終値・評価額・含み損益と率）と、"
             "信用の建玉（margin_long・margin_short。1 行が 1 回の新規）。"
-            "建玉の closable は未約定の返済を引いた返済可能株数、due_date は期日、entry_price は建単価、difference は評価損益、carry は経過した金利か貸株料、"
+            "建玉の closable は未約定の返済と現引き・現渡しを引いた返済可能株数、deliverable は今 deliver_lot で現引き・現渡しできる株数（余力は見ない）、due_date は期日、entry_price は建単価、difference は評価損益、carry は経過した金利か貸株料、"
             "premium は逆日歩（受取が正）、unrealized は difference − carry + premium。返済は建日の古い順に当たる。"
             "分割・併合の権利落ち日は、夜間精算まで株数も終値も反映の前の単位で出す。"
         ),
@@ -181,10 +196,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
             "trade_type と side の組: cash は buy=現物買・sell=現物売、margin_long は buy=信用の新規買い・sell=その返済、"
             "margin_short は sell=空売りの新規・buy=その買い戻し。\n"
             "現物の買いは発注のときに代金を拘束する（指値は 指値×株数、成行は 直近の終値のストップ高×株数、どちらもスリッページ分を足す）。"
-            "現物の売りは保有から未約定の売りを引いた株数まで。当日の買いの株と売りの代金は夜間精算のあとに使える（差金決済の禁止）。\n"
+            "現物の売りは保有から未約定の売りと現渡しを引いた株数まで。当日の買いの株と売りの代金は夜間精算のあとに使える（差金決済の禁止）。\n"
             "信用の新規は 想定代金×保証金率 を拘束する。想定代金は、買いの指値が 指値×株数、買いの成行と空売りがストップ高×株数"
             "（空売りの指値がストップ高より高ければ指値）に、スリッページ分を足したもの。返す margin_rate が適用した保証金率、reserved_margin が拘束額、"
-            "reserved_margin_cash がそのうち現金の分。返済は建玉から未約定の返済を引いた株数まで（get_positions の closable）。"
+            "reserved_margin_cash がそのうち現金の分。返済は建玉から未約定の返済と現引き・現渡しを引いた株数まで（get_positions の closable）。"
             "建玉か約定待ちの新規がある間、現物の買いは委託保証金余力と現金の余力の小さいほうの範囲で、委託保証金余力が負になる現物の売りは受けない。\n"
             "reason に売買の根拠を書く。返す session_date が対象営業日、start_at が約定を始める 1 分足、cancel_until が取消の期限（null は取り消せない）。"
         ),
@@ -204,6 +219,29 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
         },
         tool_place_order,
     ),
+    "deliver_lot": (
+        (
+            "建玉を 1 つ選んで、現引き（買建を現物に替える）か現渡し（持っている現物で売建を返す）をする。どちらになるかは建玉の trade_type で決まる。"
+            "市場を通らないので、手数料もスリッページも無い。\n"
+            "lot_id と出せる株数は get_positions の lot_id と deliverable。一部の株数でもよい（100 株単位。端数はその株数を含めて）。"
+            "現渡しには、同じ銘柄の現物が要る。\n"
+            "営業日の 16:00 より前に受けるとその日、16:00 以降と休日は次の営業日が対象で、その日の夜間精算で替わる。"
+            "現引きした現物を売れるのは、次の営業日の注文から。現引きの代金は発注のときに拘束する。\n"
+            "返す action は現引きか現渡し、cash_change は動く現金（現引きは払うので負、現渡しは税の前の受取）、session_date が対象営業日、"
+            "cancel_until が取消の期限（null は取り消せない）、settles_on が受渡日。必要保証金はこの日に空く。"
+            "発注のあとに現引きが止まった銘柄と、対象営業日が分割・併合の権利落ち日の銘柄は失効する（理由は list_orders の closed_reason）。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "lot_id": {"type": "integer", "description": "建玉の番号（get_positions の lot_id）"},
+                "qty": {"type": "integer", "description": "株数"},
+                "reason": {"type": "string", "description": "現引き・現渡しの根拠"},
+            },
+            "required": ["lot_id", "qty", "reason"],
+        },
+        tool_deliver_lot,
+    ),
     "cancel_order": (
         "未約定の注文を取り消す。取消の期限（cancel_until）を過ぎた注文と、場中に受けた注文、強制決済の注文（origin が margin_call・due）は取り消せない。",
         {"type": "object", "properties": {"order_id": {"type": "integer"}}, "required": ["order_id"]},
@@ -213,7 +251,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
         (
             "注文の一覧と約定の明細（新しい順）。status は open（約定待ち）・pending_data（株価か規制のデータが無く精算待ち。"
             "同じ日のほかの注文も、open のまま一緒に待つ）・filled・expired（失効。一部約定を含む）・cancelled。origin は agent（自分の発注）・margin_call（追証の強制決済）・due（期日の強制決済）。"
-            "closed_reason は、規制・信用の拘束の不足・追証・期日・分割や併合で、失効した・減った・取り消された理由。"
+            "order_type が deliver の行は現引き・現渡しで、lot_id が替える建玉、avg_fill_price が建単価。"
+            "closed_reason は、規制・現引きの停止・信用の拘束の不足・追証・期日・分割や併合で、失効した・減った・取り消された理由。"
             "引けの失効と、前日までに受けた権利落ち日の注文の失効では null。reserved_ の額は発注のときの値で、効くのは約定待ちの間だけ。"
         ),
         {
@@ -230,7 +269,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
         (
             "現金の台帳（新しい順）。kind は deposit・buy・sell・dividend・tax_withheld・tax_refund・liquidation・cash_in_lieu など。"
             "信用は margin_settlement（返済の差金）・margin_interest（買建の金利）・stock_loan（空売りの貸株料）・lending_premium（逆日歩）・"
-            "dividend_adjustment（配当落調整金）。信用の新規は現金を動かさない。"
+            "dividend_adjustment（配当落調整金）・take_delivery（現引きで払った約定代金）・make_delivery（現渡しで受け取った約定代金）。信用の新規は現金を動かさない。"
         ),
         {"type": "object", "properties": {"since": _SINCE, "limit": {"type": "integer", "description": "1-1000、既定 100"}}},
         tool_list_cash_ledger,
@@ -247,6 +286,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
     ),
 }
 WRITES = {"place_order": {"destructiveHint": False, "idempotentHint": False},
+          "deliver_lot": {"destructiveHint": False, "idempotentHint": False},
           "cancel_order": {"destructiveHint": True, "idempotentHint": True}}
 
 

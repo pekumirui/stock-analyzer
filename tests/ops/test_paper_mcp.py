@@ -70,12 +70,12 @@ def _call(client: TestClient, token: str, name: str, **arguments) -> tuple[objec
     return (text if result["isError"] else json.loads(text)), result["isError"]
 
 
-def test_tools_are_the_seven_account_tools(client, tokens) -> None:
+def test_tools_are_the_eight_account_tools(client, tokens) -> None:
     tools = _rpc(client, tokens["claude-1"], "tools/list").json()["result"]["tools"]
-    assert [t["name"] for t in tools] == ["get_account_summary", "get_positions", "place_order", "cancel_order",
+    assert [t["name"] for t in tools] == ["get_account_summary", "get_positions", "place_order", "deliver_lot", "cancel_order",
                                           "list_orders", "list_cash_ledger", "get_nav_history"]
     writes = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
-    assert writes == {"place_order", "cancel_order"}
+    assert writes == {"place_order", "deliver_lot", "cancel_order"}
 
 
 def test_orders_belong_to_the_calling_account(client, tokens) -> None:
@@ -231,6 +231,44 @@ def test_short_sale_from_order_to_ledger(client, world, tokens, clock) -> None:
         ("lending_premium", "margin_short", -500), ("tax_withheld", "margin_short", -20_007)]
     history, _ = _call(client, me, "get_nav_history")
     assert [(h["margin_short_value"], h["margin_pnl"], h["margin_call"]) for h in history] == [(1_000_000, -531, False), (0, 0, False)]
+
+
+def test_deliver_lot_from_lot_to_stock_and_back(client, world, tokens, clock) -> None:
+    me = tokens["claude-1"]
+    world.margin_type(CODE, "貸借")
+    for day in SESSIONS:
+        world.fees(day)
+        world.stops(day)
+    bought = world.lot("claude-1", CODE, "margin_long", 300, 240_000, opened=SESSIONS[2])
+    sold = world.lot("claude-1", CODE, "margin_short", 200, 220_000, opened=SESSIONS[2])
+    clock.now = jst(SESSIONS[2], "16:00")
+    text, err = _call(client, me, "deliver_lot", lot_id=str(bought), qty=300, reason="x")
+    assert err and "lot_id は整数" in text
+    text, err = _call(client, me, "deliver_lot", lot_id=sold, qty=200, reason="x")
+    assert err and "現物が足りない" in text
+    placed, err = _call(client, me, "deliver_lot", lot_id=bought, qty=300, reason="長く持つ")
+    assert not err and placed == {
+        "order_id": placed["order_id"], "action": "現引き", "lot_id": bought, "code": CODE, "trade_type": "margin_long", "qty": 300,
+        "cash_change": -240_036, "reserved_cash": 240_036, "session_date": "2026-03-24", "cancel_until": "2026-03-24T06:29:59+09:00",
+        "settles_on": "2026-03-26"}
+    rows, _ = _call(client, me, "get_positions")
+    assert [(r["lot_id"], r["closable"], r["deliverable"]) for r in rows] == [(bought, 0, 0), (sold, 200, 0)]
+    assert _call(client, me, "get_account_summary")[0]["reserved_cash"] == 240_036
+    _settle(world, clock, 3)
+    stock, lot = _call(client, me, "get_positions")[0]
+    assert (stock["qty"], stock["avg_cost"], stock["sellable"], lot["deliverable"]) == (300, 801, 300, 200)
+    assert _call(client, me, "get_account_summary")[0]["margin"]["undelivered_margin"] == 72_000
+    placed, _ = _call(client, me, "deliver_lot", lot_id=sold, qty=200, reason="手じまい")
+    assert (placed["action"], placed["cash_change"], placed["cancel_until"]) == ("現渡し", 219_980, None)
+    assert _call(client, me, "get_positions")[0][0]["sellable"] == 100
+    _settle(world, clock, 4)
+    assert [(p["trade_type"], p["qty"]) for p in _call(client, me, "get_positions")[0]] == [("cash", 100)]
+    ledger, _ = _call(client, me, "list_cash_ledger")
+    assert [(e["kind"], e["amount"]) for e in reversed(ledger)][1:] == [
+        ("take_delivery", -240_000), ("margin_interest", -36), ("make_delivery", 220_000), ("stock_loan", -20), ("tax_withheld", -12_144)]
+    done, _ = _call(client, me, "list_orders", status="filled")
+    assert [(o["order_type"], o["lot_id"], o["avg_fill_price"], o["fills"]) for o in done[:2]] == [
+        ("deliver", sold, 1100.0, []), ("deliver", bought, 800.0, [])]
 
 
 def test_an_order_without_trade_type_is_cash(client, tokens) -> None:
