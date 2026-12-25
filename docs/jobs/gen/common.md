@@ -51,7 +51,7 @@ flowchart LR
   n13 -->|"briefing_documents"| n3
   n13 -->|"briefing_documents"| n4
   n14 -->|"statements"| n2
-  n14 -->|"daily_prices<br>lending_fees<br>ほか 4"| n16
+  n14 -->|"daily_prices<br>lending_fees<br>ほか 5"| n16
   n15 -->|"briefing_documents"| n2
   n15 -->|"briefing_documents"| n3
   n15 -->|"briefing_documents"| n4
@@ -332,7 +332,7 @@ flowchart LR
 - 起動: 平日 20:30
 - 続けて走る順: market/intraday_1m → **paper_trade/settle**
 - 書き込み: （観測なし）
-- 読み取りだけ: `daily_prices`, `lending_fees`, `margin_alerts`, `statements`, `stock_class_intervals`, `stocks`, `topix`
+- 読み取りだけ: `daily_prices`, `lending_fees`, `lending_stops`, `margin_alerts`, `statements`, `stock_class_intervals`, `stocks`, `topix`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

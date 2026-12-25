@@ -442,7 +442,7 @@ flowchart LR
 ### lending_stops
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: （観測なし）
+- 読み取りだけ: `jobs/paper_trade/settle.py（共通・運用）`
 
 ### limit_move_reasons
 

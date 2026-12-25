@@ -635,6 +635,7 @@
    "rw": {
     "daily_prices": "R",
     "lending_fees": "R",
+    "lending_stops": "R",
     "margin_alerts": "R",
     "statements": "R",
     "stock_class_intervals": "R",

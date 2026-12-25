@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from fractions import Fraction
@@ -11,7 +12,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from app.market.price_limit import price_limit
 from app.paper_trade import book, margin
-from app.paper_trade.db import OPEN_ORDER_STATES, ORDER_TYPES, SIDES, TRADE_TYPES, Account, Order
+from app.paper_trade.db import OPEN_ORDER_STATES, SIDES, TRADE_TYPES, TRADED_ORDER_TYPES, Account, Order
 from app.paper_trade.fill import SHORT_RULE_QTY
 from app.paper_trade.margin import LEGS, Leg
 from app.paper_trade.market import TRADABLE, Market
@@ -77,8 +78,8 @@ def normalize_code(raw: str) -> str:
     return code if len(code) == 5 else code + "0"
 
 
-def window_at(market: Market, now: datetime) -> Window:
-    return schedule(now, market.trading_days(now.astimezone(JST).date() + HORIZON))
+def window_at(market: Market, now: datetime, clock: Callable[[datetime, Sequence[date]], Window] = schedule) -> Window:
+    return clock(now, market.trading_days(now.astimezone(JST).date() + HORIZON))
 
 
 def lock(conn: Connection, account_id: str) -> Account:
@@ -87,6 +88,22 @@ def lock(conn: Connection, account_id: str) -> Account:
     if row is None:
         raise Rejected(f"口座が無い: {account_id}")
     return row
+
+
+def lock_for_order(conn: Connection, account_id: str, session: date) -> Account:
+    account = lock(conn, account_id)
+    if account.status != "active":
+        raise Rejected(f"口座 {account_id} は止まっている")
+    if session < account.opened_date:
+        raise Rejected(f"対象営業日 {session} は開設日 {account.opened_date} より前")
+    return account
+
+
+def require_qty_and_reason(qty: object, reason: object) -> None:
+    if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
+        raise Rejected(f"qty は正の整数: {qty!r}")
+    if not str(reason or "").strip():
+        raise Rejected("reason（売買の根拠）が要る")
 
 
 def buy_reserve(price: float, qty: int, slippage_bps: float) -> int:
@@ -98,16 +115,13 @@ def _validate(req: OrderRequest) -> None:
         raise Rejected(f"trade_type は {' / '.join(TRADE_TYPES)}: {req.trade_type!r}")
     if req.side not in SIDES:
         raise Rejected(f"side は {' / '.join(SIDES)}: {req.side!r}")
-    if req.order_type not in ORDER_TYPES:
-        raise Rejected(f"order_type は {' / '.join(ORDER_TYPES)}: {req.order_type!r}")
-    if not isinstance(req.qty, int) or isinstance(req.qty, bool) or req.qty <= 0:
-        raise Rejected(f"qty は正の整数: {req.qty!r}")
+    if req.order_type not in TRADED_ORDER_TYPES:
+        raise Rejected(f"order_type は {' / '.join(TRADED_ORDER_TYPES)}: {req.order_type!r}")
     if req.order_type == "limit" and not (isinstance(req.limit_price, int | float) and req.limit_price > 0):
         raise Rejected("指値（limit）には正の limit_price が要る")
     if req.order_type == "market" and req.limit_price is not None:
         raise Rejected("成行（market）に limit_price は付けない")
-    if not str(req.reason or "").strip():
-        raise Rejected("reason（売買の根拠）が要る")
+    require_qty_and_reason(req.qty, req.reason)
 
 
 def _check_buy(conn: Connection, market: Market, account: Account, t: Ticket) -> Reserve:
@@ -126,14 +140,14 @@ def _check_buy(conn: Connection, market: Market, account: Account, t: Ticket) ->
 def _check_sell(conn: Connection, market: Market, account: Account, t: Ticket) -> Reserve:
     req, code = t.req, t.code
     held = book.positions(conn, account.account_id).get(code, 0)
-    sellable = held - book.open_qty(conn, account.account_id, "sell", code).get(code, 0)
+    sellable = held - book.leaving(conn, account.account_id, code).get(code, 0)
     if req.qty > sellable:
         buying = book.open_qty(conn, account.account_id, "buy", code).get(code, 0)
         hint = f"。約定前の買い {buying} 株は夜間精算で保有になってから売れる（{WASH_SALE}）" if buying else ""
         raise Rejected(f"売却可能株数が足りない: {req.qty} 株 > {sellable} 株{hint}")
     if req.qty % LOT not in (0, sellable % LOT):
         raise Rejected(f"売りは {LOT} 株単位。端株（{sellable % LOT} 株）はその株数を含めて売る: {req.qty}")
-    after = book.collateral(conn, market, account.account_id, t.session, selling={code: req.qty})
+    after = book.collateral(conn, market, account.account_id, t.session, moving={code: -req.qty})
     if after.engaged and after.power < 0:
         raise Rejected(f"代用有価証券の評価が減り、委託保証金余力が {after.power:,} 円になるので売れない。先に建玉を返済する")
     return Reserve()
@@ -174,8 +188,8 @@ def _check_open(conn: Connection, market: Market, account: Account, t: Ticket) -
 
 def _check_close(conn: Connection, _market: Market, account: Account, t: Ticket) -> Reserve:
     req, account_id = t.req, account.account_id
-    closing = book.open_qty(conn, account_id, req.side, t.code, req.trade_type).get(t.code, 0)
-    closable = sum(lot.qty for lot in book.lots(conn, account_id, t.code, req.trade_type)) - closing
+    lots = book.lots(conn, account_id, t.code, req.trade_type)
+    closable = sum(room.closable for room in book.rooms(conn, account_id, lots).values())
     if req.qty > closable:
         opening = book.open_qty(conn, account_id, "sell" if req.side == "buy" else "buy", t.code, req.trade_type).get(t.code, 0)
         hint = f"。約定前の新規 {opening} 株は夜間精算で建玉になってから返済できる" if opening else ""
@@ -197,11 +211,7 @@ def place(paper: Engine, market: Market, account_id: str, req: OrderRequest, now
         raise Rejected(f"{code} は終値が無いので値幅を決められない")
     check = (_check_open if leg.opens else _check_close) if on_margin else (_check_buy if leg.opens else _check_sell)
     with paper.begin() as conn:
-        account = lock(conn, account_id)
-        if account.status != "active":
-            raise Rejected(f"口座 {account_id} は止まっている")
-        if window.session_date < account.opened_date:
-            raise Rejected(f"対象営業日 {window.session_date} は開設日 {account.opened_date} より前")
+        account = lock_for_order(conn, account_id, window.session_date)
         if leg.opens and book.margin_called(conn, account_id):
             raise Rejected("追証が出ているので、全部の建玉が返済されるまで現物の買いと信用の新規はできない")
         reserve = check(conn, market, account, Ticket(req, code, window.session_date, last[1]))

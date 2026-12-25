@@ -13,9 +13,9 @@ from sqlalchemy import delete, insert, select
 
 from app.models import LendingFee
 from app.paper_trade import db as pt_db
-from app.paper_trade import margin_settlement, orders, settlement
+from app.paper_trade import lot_delivery, margin_settlement, orders, settlement
 from app.paper_trade.market import Market
-from tests.paper_trade.conftest import World, jst, results
+from tests.paper_trade.conftest import World, results
 from tests.paper_trade.test_margin_invariants import CODES, SIDES, TRADING, Run
 
 DUE_SOON = (date(2025, 9, 24), date(2025, 9, 26), date(2025, 9, 30))
@@ -60,13 +60,19 @@ class Twins(Run):
         orders.place(self.delayed, self.market, "a1", req, when)
         return True
 
+    def deliver(self, lot_id: int, trade_type: str, qty: int, when) -> dict | None:
+        placed = super().deliver(lot_id, trade_type, qty, when)
+        if placed is not None:
+            assert lot_delivery.deliver(self.delayed, self.market, "a1", lot_id, qty, "乱数", when) == placed
+        return placed
+
     def settle_delayed(self, day: date) -> settlement.Outcome | None:
         return settlement.settle_day(self.delayed, self.market, "a1", day, self.w.days(), self.w.log)
 
     def _to_fill(self, day: date) -> list:
         with self.delayed.connect() as conn:
             waiting = conn.execute(select(pt_db.Order).where(
-                pt_db.Order.session_date == day, pt_db.Order.status.in_(pt_db.OPEN_ORDER_STATES)).order_by(pt_db.Order.order_id)).all()
+                pt_db.Order.session_date == day, pt_db.Order.order_type != pt_db.DELIVER, pt_db.Order.status.in_(pt_db.OPEN_ORDER_STATES)).order_by(pt_db.Order.order_id)).all()
         split = {code for code in CODES if self.market.day(code, day).split_kind}
         return [o for o in waiting if o.origin != "agent" or o.code not in split or o.received_at.date() == day]
 
@@ -113,9 +119,7 @@ class Twins(Run):
 def run_twins(root: Path, seed: int, legs=SIDES) -> Counter:
     twins, unsettled = Twins(World(root), seed, legs), []
     for day in TRADING:
-        for clock in ("08:00", "08:30", "09:40", "12:00", "14:00", "15:40", "18:00"):
-            twins.try_order(jst(day, clock))
-            twins.try_order(jst(day, clock))
+        twins.trade(day)
         unsettled.append(day)
         if day != TRADING[-1] and twins.chance.random() < 0.25:
             twins.try_without_the_data(unsettled[0])
@@ -127,7 +131,10 @@ def run_twins(root: Path, seed: int, legs=SIDES) -> Counter:
             twins.settle(late)
             twins.catch_up(late)
         unsettled.clear()
-    for what, query in (("due", "origin = 'due'"), ("margin call", "origin = 'margin_call'"), ("stopped or cut", "closed_reason IS NOT NULL")):
+    for what, query in (("due", "origin = 'due'"), ("margin call", "origin = 'margin_call'"), ("stopped or cut", "closed_reason IS NOT NULL"),
+                        ("genbiki", "order_type = 'deliver' AND trade_type = 'margin_long' AND status = 'filled'"),
+                        ("genwatashi", "order_type = 'deliver' AND trade_type = 'margin_short' AND status = 'filled'"),
+                        ("delivery stopped", "order_type = 'deliver' AND status = 'expired'")):
         twins.seen[what] += bool(twins.w.query(f"SELECT 1 FROM pt_orders WHERE {query}"))  # nosec B608
     twins.seen["split applied"] += bool(twins.w.query("SELECT 1 FROM pt_corporate_actions"))
     return +twins.seen

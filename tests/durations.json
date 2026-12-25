@@ -258,6 +258,7 @@
  "tests/paper_trade/test_corporate.py": 0.3,
  "tests/paper_trade/test_fill.py": 0.9,
  "tests/paper_trade/test_late_data.py": 5.6,
+ "tests/paper_trade/test_lot_delivery.py": 34.0,
  "tests/paper_trade/test_margin_invariants.py": 74.6,
  "tests/paper_trade/test_margin_orders.py": 46.2,
  "tests/paper_trade/test_margin_settlement.py": 32.2,

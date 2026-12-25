@@ -12,7 +12,7 @@ from sqlalchemy.engine import Connection
 
 from app.paper_trade import book, corporate, fill, margin
 from app.paper_trade.book import CLOSE_AT, OPEN_AT
-from app.paper_trade.db import MARGIN_TRADES, OPEN_ORDER_STATES, CorporateAction, MarginLot, Order
+from app.paper_trade.db import DELIVER, MARGIN_TRADES, OPEN_ORDER_STATES, CorporateAction, MarginLot, Order
 from app.paper_trade.margin import LEGS, Lot
 from app.paper_trade.market import DayPrice, Market
 from app.paper_trade.orders import LOT, Rejected
@@ -27,18 +27,23 @@ def _exact_price(f: fill.Fill, side: str, slippage_bps: float) -> Fraction:
     return margin.exact(f.base_price) * (1 + cost if side == "buy" else 1 - cost)
 
 
+def post_closing(conn: Connection, account_id: str, booked: datetime, kind: str, closing: margin.Closing, lot: Lot,
+                 order_id: int | None = None, note: str | None = None) -> None:
+    carry_kind, _ = margin.CARRY[lot.trade_type]
+    for name, amount in ((kind, closing.difference), (carry_kind, -closing.carry), ("lending_premium", closing.premium)):
+        book.post(conn, account_id, booked, name, amount, lot.code, order_id, note, lot.trade_type)
+
+
 def _settle(conn: Connection, account_id: str, lots: Sequence[Lot], value: Fraction, day: date, booked: datetime,
             order_id: int | None = None, note: str | None = None) -> margin.Closing:
     closing = margin.close(lots, value, day)
-    code, trade_type = lots[0].code, lots[0].trade_type
-    carry_kind, _ = margin.CARRY[trade_type]
-    for kind, amount in (("margin_settlement", closing.difference), (carry_kind, -closing.carry), ("lending_premium", closing.premium)):
-        book.post(conn, account_id, booked, kind, amount, code, order_id, note, trade_type)
-    book.settle_tax(conn, account_id, booked, realized=closing.realized, code=code, order_id=order_id, trade_type=trade_type)
+    post_closing(conn, account_id, booked, "margin_settlement", closing, lots[0], order_id, note)
+    book.settle_tax(conn, account_id, booked, realized=closing.realized, code=lots[0].code, order_id=order_id,
+                    trade_type=lots[0].trade_type)
     return closing
 
 
-def _keep(conn: Connection, before: Sequence[Lot], after: Sequence[Lot]) -> None:
+def keep_lots(conn: Connection, before: Sequence[Lot], after: Sequence[Lot]) -> None:
     kept = {lot.lot_id: lot for lot in after}
     for lot in before:
         if lot.lot_id not in kept:
@@ -105,7 +110,7 @@ def split_lots(conn: Connection, market: Market, account_id: str, code: str, day
         after = [lot for lot, _, _ in results if lot is not None]
         parts = [part for _, part, _ in results if part is not None]
         fraction = sum((f for _, _, f in results), Fraction(0))
-        _keep(conn, lots, after)
+        keep_lots(conn, lots, after)
         rights = sum(lot.entry_value for lot in lots) - sum(lot.entry_value for lot in (*after, *parts))
         note = f"端数 {float(fraction):g} 株" if parts else f"権利処理で約定代金を {rights:,} 円減らす" if rights else None
         conn.execute(insert(CorporateAction).values(
@@ -164,10 +169,10 @@ def screen(conn: Connection, market: Market, orders: Sequence, day: date) -> Scr
     return Screened(kept, terms, short_rule)
 
 
-def free_cash(conn: Connection, account_id: str) -> int:
+def free_cash(conn: Connection, account_id: str, day: date) -> int:
     reserved_cash, _, reserved_margin_cash = book.reservations(conn, account_id)
     held = margin.Collateral(cash=book.cash(conn, account_id), reserved_cash=reserved_cash, reserved_margin_cash=reserved_margin_cash,
-                             required_cash=sum(lot.required_cash for lot in book.lots(conn, account_id)))
+                             required_cash=sum(b.required_cash for b in (*book.lots(conn, account_id), *book.undelivered(conn, account_id, day))))
     return max(0, held.cash_power)
 
 
@@ -209,6 +214,12 @@ def open_lot(conn: Connection, market: Market, account, order, fills: Sequence[f
     return len(kept), max(0, required_cash - order.reserved_margin_cash)
 
 
+def warn_unaccrued(account_id: str, day: date, order, closed: Sequence[Lot], last_app_date: date, log: Log) -> None:
+    if any((lot.premium_through or date.min) < last_app_date for lot in closed):
+        log(f"{ALERT} lending_fee account={account_id} day={day} order={order.order_id} code={order.code} "
+            f"返済した建玉に、表が無くて積んでいない品貸料が残っている（後から積まない）")
+
+
 def close_lots(conn: Connection, account, order, fills: Sequence[fill.Fill], day: date, last_app_date: date, log: Log) -> int:
     lots = [lot for lot in book.lots(conn, account.account_id, order.code, order.trade_type) if lot.opened_date < day]
     left, kept, value = sum(lot.qty for lot in lots), [], Fraction(0)
@@ -224,11 +235,9 @@ def close_lots(conn: Connection, account, order, fills: Sequence[fill.Fill], day
     booked = datetime.combine(day, CLOSE_AT)
     book.record_fills(conn, order, kept, booked)
     taken, rest = margin.take(lots, sum(f.qty for f in kept))
-    _keep(conn, lots, rest)
+    keep_lots(conn, lots, rest)
     _settle(conn, account.account_id, taken, value, day, booked, order.order_id)
-    if any((lot.premium_through or date.min) < last_app_date for lot in taken):
-        log(f"{ALERT} lending_fee account={account.account_id} day={day} order={order.order_id} code={order.code} "
-            f"返済した建玉に、表が無くて積んでいない品貸料が残っている（後から積まない）")
+    warn_unaccrued(account.account_id, day, order, taken, last_app_date, log)
     return len(kept)
 
 
@@ -243,12 +252,13 @@ def force_closes(conn: Connection, account_id: str, day: date, session: date, ca
         book.end_orders(conn, mine & opening, "cancelled", at, "追証が出たので取り消した")
     else:
         origin, reason = "due", f"弁済期限 {session} までの建玉を返済する"
+        mine &= Order.order_type != DELIVER
         lots = [lot for lot in lots if lot.due_date <= session]
     wanted: dict[tuple[str, str], int] = defaultdict(int)
     for lot in lots:
         wanted[lot.code, lot.trade_type] += lot.qty
     for (code, trade_type), qty in sorted(wanted.items()):
-        side = "sell" if trade_type == "margin_long" else "buy"
+        side = margin.CLOSE_SIDE[trade_type]
         same = (Order.code == code) & (Order.trade_type == trade_type) & (Order.side == side)
         standing = conn.execute(select(Order.qty).where(
             Order.account_id == account_id, Order.origin != "agent", Order.session_date == session, same,
@@ -271,10 +281,10 @@ def liquidate(conn: Connection, account_id: str, code: str, trade_type: str, pri
     if day < lots[-1].opened_date:
         raise Rejected(f"清算日 {day} が建日 {lots[-1].opened_date} より前")
     qty = sum(lot.qty for lot in lots)
-    side = "sell" if trade_type == "margin_long" else "buy"
+    side = margin.CLOSE_SIDE[trade_type]
     closes = (Order.account_id == account_id) & (Order.code == code) & (Order.trade_type == trade_type) & (Order.side == side)
     cancelled = book.end_orders(conn, closes, "cancelled", booked, f"強制清算で建玉が無くなった（{note}）")
-    _keep(conn, lots, [])
+    keep_lots(conn, lots, [])
     conn.execute(insert(CorporateAction).values(
         account_id=account_id, code=code, trade_type=trade_type, kind="liquidation", effective_date=day, price=price, qty_before=qty,
         qty_after=0, avg_cost_before=_average(lots), avg_cost_after=0, note=note, applied_at=booked))

@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
-from app.paper_trade import book, margin
+from app.paper_trade import book, lot_delivery, margin
 from app.paper_trade.attribution import SettledDay, attribute
 from app.paper_trade.calendar import previous_session
 from app.paper_trade.db import (
@@ -43,7 +43,7 @@ def positions(paper: Engine, market: Market, account_id: str, now: datetime) -> 
     with paper.connect() as conn:
         rows = conn.execute(select(Position).where(Position.account_id == account_id).order_by(Position.code)).all()
         closes = book.marks(conn, market, account_id, {r.code for r in rows}, session) if rows else {}
-        selling = book.open_qty(conn, account_id, "sell")
+        leaving = book.leaving(conn, account_id)
     names = market.names(r.code for r in rows)
     out = []
     for r in rows:
@@ -52,7 +52,7 @@ def positions(paper: Engine, market: Market, account_id: str, now: datetime) -> 
         value = round(r.qty * close) if close is not None else None
         cost = r.qty * r.avg_cost
         out.append({
-            "trade_type": r.trade_type, "code": r.code, "name": names.get(r.code, r.code), "qty": r.qty, "sellable": r.qty - selling.get(r.code, 0),
+            "trade_type": r.trade_type, "code": r.code, "name": names.get(r.code, r.code), "qty": r.qty, "sellable": r.qty - leaving.get(r.code, 0),
             "avg_cost": r.avg_cost, "opened_date": _iso(r.opened_date), "close_date": _iso(last[0]) if last else None,
             "close": close, "market_value": value, "unrealized": None if value is None else value - cost,
             "unrealized_pct": None if value is None or not cost else round((value - cost) / cost * 100, 2),
@@ -65,20 +65,16 @@ def lots(paper: Engine, market: Market, account_id: str, now: datetime) -> list[
     with paper.connect() as conn:
         held = book.lots(conn, account_id)
         closes = book.marks(conn, market, account_id, {lot.code for lot in held}, session)
-        closing = {t: book.open_qty(conn, account_id, "sell" if t == "margin_long" else "buy", trade_type=t) for t in margin.CARRY}
+        rooms = book.rooms(conn, account_id, held)
+        deliverable = lot_delivery.deliverable(conn, market, account_id, held, now)
     names = market.names(closes)
-    closable: dict[int, int] = {}
-    for code, trade_type in {(lot.code, lot.trade_type) for lot in held}:
-        same = [lot for lot in held if (lot.code, lot.trade_type) == (code, trade_type)]
-        _, free = margin.take(same, min(closing[trade_type].get(code, 0), sum(lot.qty for lot in same)))
-        closable |= {lot.lot_id: lot.qty for lot in free}
     out = []
     for lot in held:
         value = margin.exact(closes[lot.code]) * lot.qty
         mark = margin.close([lot], value, previous_session(session))
         out.append({
             "lot_id": lot.lot_id, "trade_type": lot.trade_type, "code": lot.code, "name": names.get(lot.code, lot.code), "qty": lot.qty,
-            "closable": closable.get(lot.lot_id, 0), "opened_date": _iso(lot.opened_date), "due_date": _iso(lot.due_date),
+            "closable": rooms[lot.lot_id].closable, "deliverable": deliverable[lot.lot_id], "opened_date": _iso(lot.opened_date), "due_date": _iso(lot.due_date),
             "entry_price": round(lot.entry_value / lot.qty, 2), "entry_value": lot.entry_value, "close": closes[lot.code],
             "market_value": round(value), "difference": mark.difference, "carry": mark.carry, "premium": mark.premium,
             "unrealized": mark.realized, "required_margin": lot.required_margin, "required_cash": lot.required_cash,
@@ -92,7 +88,8 @@ def _margin(c: margin.Collateral, stock_value: int, nav: int, called: bool) -> d
     gross, net = long_value + c.short_value, long_value - c.short_value
     return {
         "margin_call": called, "maintenance_ratio": c.ratio, "deposit": c.deposit, "substitute": c.substitute,
-        "required_margin": c.required, "required_cash": c.required_cash, "reserved_margin": c.reserved_margin,
+        "required_margin": c.required, "required_cash": c.required_cash, "undelivered_margin": c.undelivered_margin,
+        "reserved_margin": c.reserved_margin,
         "reserved_margin_cash": c.reserved_margin_cash, "margin_power": c.power, "cash_power": c.cash_power,
         "opening_capacity": margin.opening_budget(margin.STANDARD, c.power, c.cash_power) if opens else 0,
         "contract_value": c.notional, "difference": c.unrealized, "costs": c.costs, "margin_pnl": c.margin_pnl,
@@ -174,7 +171,7 @@ def orders(paper: Engine, account_id: str, status: str | None = None, since: dat
         "session_date": _iso(r.session_date), "start_at": _iso(r.start_at), "cancel_until": _iso(r.cancel_until),
         "reserved_cash": r.reserved_cash, "status": r.status, "filled_qty": r.filled_qty,
         "reserved_margin": r.reserved_margin, "reserved_margin_cash": r.reserved_margin_cash, "margin_rate": r.margin_rate,
-        "origin": r.origin, "avg_fill_price": r.avg_fill_price, "closed_at": _iso(r.closed_at), "closed_reason": r.closed_reason,
+        "origin": r.origin, "lot_id": r.lot_id, "avg_fill_price": r.avg_fill_price, "closed_at": _iso(r.closed_at), "closed_reason": r.closed_reason,
         "fills": by_order.get(r.order_id, []),
     } for r in rows]
 
