@@ -419,7 +419,7 @@ def test_margin_rules_text_has_the_numbers_the_engine_uses(name: str) -> None:
         "配当落調整金": re.findall(r"配当の ([\d.]+%)", text),
         "追証": re.findall(r"が ([\d.]+%) を割ると追証", text),
         "期日": re.findall(r"建日の (\d+) か月後", text),
-        "現引き・現渡し": re.findall(r"約定代金の ([\d.]+%) の大きいほう", text),
+        "現引き・現渡し": re.findall(r"約定代金の合計の ([\d.]+%) が要る", text),
         "現引きの最低保証金": re.findall(r"代用が (\d+) 万円より少ない分", text),
     }
     assert said == {
