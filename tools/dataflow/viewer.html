@@ -92,7 +92,7 @@
   <label>絞り込み <input id="q" type="search" placeholder="テーブル名・バッチ・API の一部"></label>
   <label>機能 <select id="dom"><option value="">すべて</option></select></label>
   <span class="legend"><span class="W">W</span>書き込み（読み取りも含む） <span class="R">R</span>読み取りだけ</span>
-  <span class="note">自動生成（<code>python -m pytest tests --dataflow=write</code>）。テストが通った道だけなので下限。</span>
+  <span class="note">自動生成（PR の CI が <code>python -m tools.ci.gendocs</code> で作る）。テストが通った道だけなので下限。</span>
 </header>
 <section id="panel">
   <p class="hint" id="hint">行（バッチ・API）か列（テーブル）の名前を押すと、つながるバッチ・API とテーブルをここに図で出す。図の箱を押すとそこへ移る。</p>

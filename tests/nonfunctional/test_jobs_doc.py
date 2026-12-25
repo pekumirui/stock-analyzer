@@ -7,12 +7,7 @@ import pytest
 from tools.dataflow.render import Entry
 from tools.jobs.args import job_args
 from tools.jobs.crontab import TIMERS, dow_text, load, parse, parse_timer, schedule_text
-from tools.jobs.render import OVERVIEW, PAGE_DIR, REBUILD, ROOT, dependencies, render, stale, workflow_jobs
-
-
-def test_jobs_doc_matches_crontab_arguments_and_dataflow():
-    bad = stale()
-    assert not bad, f"deploy/crontab・ジョブの引数・docs/dataflow/entries.json と合わない。`{REBUILD}` で作り直してコミットする: {bad}"
+from tools.jobs.render import OVERVIEW, PAGE_DIR, ROOT, dependencies, render, workflow_jobs
 
 
 def test_every_cron_job_is_listed_with_its_schedule_and_has_a_section():
@@ -26,6 +21,14 @@ def test_every_cron_job_is_listed_with_its_schedule_and_has_a_section():
         assert f"| `{stem}` |" in overview, run.job
         assert schedule_text(run) in overview, run
         assert f"## {stem}\n" in sections, run.job
+
+
+def test_a_job_missing_from_the_committed_entries_still_has_a_section(monkeypatch):
+    monkeypatch.setattr("tools.jobs.render.load_entries", lambda root: ([], []))
+    _, runs = load(ROOT)
+    sections = "\n".join(text for p, text in render().items() if p != OVERVIEW)
+    for run in runs:
+        assert f"## {run.job.removeprefix('jobs/').removesuffix('.py')}\n" in sections, run.job
 
 
 def test_every_systemd_timer_is_on_the_timetable():

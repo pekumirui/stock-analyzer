@@ -190,18 +190,31 @@ def test_cicd_test_fails_when_a_shard_does_not_pass() -> None:
         _fail("CI/CD test may pass without the shards only for a known tree")
     if "exit 1" not in gate.get("run", ""):
         _fail("CI/CD test must fail, not skip, when a shard fails")
+    skipped = (
+        "needs.tested.outputs.known != 'true'",
+        "github.event_name == 'pull_request'",
+        "failure() && steps.docs.outcome == 'failure'",
+    )
     for step in jobs["test"]["steps"][1:]:
-        if step.get("if") not in ("needs.tested.outputs.known != 'true'", "github.event_name == 'pull_request'"):
+        if step.get("if") not in skipped:
             _fail(f"CI/CD test must skip the rest for a known tree: {step}")
     run = _step(jobs["test-shard"], "Test")["run"]
     if "--shard=${{ matrix.shard }}/${{ strategy.job-total }}" not in run or "--dataflow=dump" not in run:
         _fail("CI/CD test-shard must run its own share and dump the dataflow")
 
 
-def test_cicd_checks_the_dataflow_on_pull_requests_only() -> None:
-    step = _step(_jobs()["test"], "Dataflow")
-    if step.get("if") != "github.event_name == 'pull_request'" or "tools.dataflow.merge check" not in step["run"]:
-        _fail("CI/CD test must check the merged dataflow on pull requests and never block a deploy on it")
+def test_cicd_checks_generated_docs_on_pull_requests_only_and_hands_over_the_patch() -> None:
+    test = _jobs()["test"]
+    docs = _step(test, "Docs")
+    if docs.get("if") != "github.event_name == 'pull_request'":
+        _fail("CI/CD must check generated docs on pull requests and never block a deploy on them")
+    if 'tools.ci.gendocs "$RUNNER_TEMP/docs.patch"' not in docs["run"]:
+        _fail("CI/CD test must rebuild the generated docs")
+    upload = _step(test, "Upload docs patch")
+    if upload.get("if") != "failure() && steps.docs.outcome == 'failure'" or docs.get("id") != "docs":
+        _fail("CI/CD test must upload the patch when the docs check fails")
+    if upload["with"]["name"] != "docs-patch" or upload["with"]["path"] != "${{ runner.temp }}/docs.patch":
+        _fail("CI/CD test must upload docs.patch as docs-patch")
 
 
 def test_cicd_deploys_the_commit_it_tested() -> None:

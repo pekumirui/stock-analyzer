@@ -65,7 +65,7 @@ jobs:
           fi
 
   # ランナーは変数 CI_TEST_RUNNER で替える。空なら ubuntu-latest。
-  # テストはファイル単位で matrix の数に分け（tests/durations.json の時間で均等）、Test が dataflow をまとめて照合する。
+  # テストはファイル単位で matrix の数に分け（tests/durations.json の時間で均等）、Test が拾った SQL をまとめて生成文書を確かめる。
   test-shard:
     name: Test (${{ matrix.shard }})
     needs: [tested]
@@ -175,7 +175,7 @@ jobs:
           retention-days: 1
 
   # 必須チェックの名前は Test。分けたジョブが落ちたら skipped でなく failure にする。
-  # 分けたジョブの SQL から作った読み書き表と docs/DATA_FLOW.md を照合するのは PR だけ。
+  # 生成文書を作り直して比べるのは PR だけ。古ければ差分を docs-patch に置き、当てるコマンドをログに出す。
   # 通ったら中身（ツリー）を tested-tree-<hash> に記録し、同じ中身の push で tested が見つける。
   test:
     name: Test
@@ -217,9 +217,19 @@ jobs:
           path: ${{ runner.temp }}/dataflow
           merge-multiple: true
 
-      - name: Dataflow
+      - name: Docs
+        id: docs
         if: github.event_name == 'pull_request'
-        run: python -m tools.dataflow.merge check "$RUNNER_TEMP"/dataflow/*.json
+        run: python -m tools.ci.gendocs "$RUNNER_TEMP/docs.patch" "$RUNNER_TEMP"/dataflow/*.json
+
+      - name: Upload docs patch
+        if: failure() && steps.docs.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-patch
+          path: ${{ runner.temp }}/docs.patch
+          retention-days: 7
+          overwrite: true
 
       - name: Tree
         id: tree
