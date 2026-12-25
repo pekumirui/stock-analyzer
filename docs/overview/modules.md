@@ -142,23 +142,21 @@ flowchart LR
   n10["jobs/monthly"]:::ext
   n11["jobs/xbrl"]:::ext
   n12["mcp"]:::own
-  n13["tools/ci"]:::own
-  n14["tools/corpus"]:::own
-  n15["tools/dataflow"]:::own
-  n16["tools/jobs"]:::own
-  n17["tools/logmi"]:::own
-  n18["tools/market"]:::own
-  n19["tools/mcp"]:::own
-  n20["tools/monthly"]:::own
-  n21["tools/overview"]:::own
-  n22["tools/paper_trade"]:::own
-  n23["tools/schema"]:::own
-  n24["tools/screen"]:::own
-  n25["tools/settings"]:::own
-  n26["tools/tdnet_pdf"]:::own
-  n27["tools/wiki"]:::own
-  n28["tools/xbrl"]:::own
-  n29["vendor"]:::ext
+  n13["tools/corpus"]:::own
+  n14["tools/dataflow"]:::own
+  n15["tools/jobs"]:::own
+  n16["tools/logmi"]:::own
+  n17["tools/market"]:::own
+  n18["tools/mcp"]:::own
+  n19["tools/monthly"]:::own
+  n20["tools/overview"]:::own
+  n21["tools/paper_trade"]:::own
+  n22["tools/schema"]:::own
+  n23["tools/screen"]:::own
+  n24["tools/tdnet_pdf"]:::own
+  n25["tools/wiki"]:::own
+  n26["tools/xbrl"]:::own
+  n27["vendor"]:::ext
   n0 --> n2
   n0 --> n4
   n12 --> n2
@@ -166,37 +164,33 @@ flowchart LR
   n12 --> n4
   n12 --> n6
   n12 --> n8
-  n13 --> n15
-  n13 --> n16
-  n13 --> n19
-  n13 --> n21
-  n13 --> n23
-  n13 --> n24
-  n13 --> n25
-  n14 --> n2
-  n14 --> n4
-  n14 --> n8
-  n16 --> n15
-  n16 --> n19
-  n17 --> n2
-  n17 --> n7
-  n17 --> n9
-  n18 --> n4
-  n18 --> n8
-  n20 --> n1
-  n20 --> n5
-  n20 --> n8
-  n20 --> n10
-  n21 --> n15
-  n21 --> n16
-  n22 --> n6
-  n23 --> n15
-  n24 --> n15
+  n13 --> n2
+  n13 --> n4
+  n13 --> n8
+  n14 --> n15
+  n14 --> n22
+  n14 --> n23
+  n15 --> n14
+  n15 --> n18
+  n16 --> n2
+  n16 --> n7
+  n16 --> n9
+  n17 --> n4
+  n17 --> n8
+  n19 --> n1
+  n19 --> n5
+  n19 --> n8
+  n19 --> n10
+  n20 --> n14
+  n20 --> n15
+  n21 --> n6
+  n22 --> n14
+  n23 --> n14
+  n24 --> n8
+  n24 --> n11
+  n25 --> n22
   n26 --> n8
-  n26 --> n11
-  n27 --> n23
-  n28 --> n8
-  n28 --> n29
+  n26 --> n27
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -232,9 +226,9 @@ flowchart LR
 | `jobs/xbrl` | `app`, `app/edinet`, `app/xbrl`, `jobs`, `vendor` |
 | `mcp` | `app`, `app/corpus`, `app/fin_model`, `app/market`, `app/paper_trade`, `app/xbrl` |
 | `tools` |  |
-| `tools/ci` | `tools/dataflow`, `tools/jobs`, `tools/mcp`, `tools/overview`, `tools/schema`, `tools/screen`, `tools/settings` |
+| `tools/ci` |  |
 | `tools/corpus` | `app`, `app/corpus`, `app/market`, `app/xbrl`, `jobs` |
-| `tools/dataflow` | `app` |
+| `tools/dataflow` | `app`, `tools/jobs`, `tools/schema`, `tools/screen` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |
 | `tools/logmi` | `app`, `app/corpus`, `app/transcripts`, `jobs/corpus` |

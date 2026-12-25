@@ -1,6 +1,6 @@
 # ジョブ設計
 
-- 起動時刻は `deploy/crontab` と `deploy/*.timer` の `OnCalendar`、引数は各ジョブの `add_argument`、読み書きする表は `docs/dataflow/entries.json`（PR の CI が `python -m tools.ci.gendocs` で作る）から拾う
+- 起動時刻は `deploy/crontab` と `deploy/*.timer` の `OnCalendar`、引数は各ジョブの `add_argument`、読み書きする表は `docs/dataflow/entries.json`（`python -m pytest tests --dataflow=write` が作る）から拾う
 - 読み書きする表はテストが通った道だけなので下限。読み方は [DATA_FLOW.md](DATA_FLOW.md)
 - ジョブは `jobs/` のうち `__main__` を持つファイル。機能は `jobs/<機能>/` のフォルダ
 - 時刻は Asia/Tokyo。所要時間は載せない（cron とタイマーからは分からない）
