@@ -3,9 +3,17 @@ const MK_RET_SCALE = 1e6;
 const MK_PERIODS = [["1か月", 1], ["3か月", 3], ["6か月", 6], ["1年", 12], ["3年", 36], ["5年", 60]];
 const MK_PERIOD_DEFAULT = 3;
 const MK_PICK = 3;
-const MK_PAL = ["#d32f2f", "#ef6c00", "#c49a00", "#2e7d32", "#00838f", "#0077b6", "#3949ab", "#8e24aa", "#c2185b", "#6d4c41", "#455a64", "#222"];
+const MK_TOPIX_KEY = "topix";
 const MK_TOPIX_COLOR = "#777";
-const MK_TOPIX_TR_COLOR = "#333";
+const MK_SECTOR_COLOR = {
+  "その他製品": "#db423f", "その他金融業": "#6f4f07", "ガラス･土石製品": "#1cc1ca", "ゴム製品": "#bead08", "サービス業": "#ed78e0",
+  "パルプ・紙": "#17b9fa", "不動産業": "#9b7d03", "保険業": "#7426a2", "倉庫･運輸関連業": "#565a05", "化学": "#016456",
+  "医薬品": "#d04189", "卸売業": "#035a8d", "小売業": "#6e8e0b", "建設業": "#84a8fd", "情報･通信業": "#078eaf",
+  "機械": "#01606e", "水産・農林業": "#a00434", "海運業": "#71c437", "石油･石炭製品": "#940671", "空運業": "#086820",
+  "精密機器": "#fd835f", "繊維製品": "#0b938d", "証券･商品先物取引業": "#b151c4", "輸送用機器": "#fe799e", "金属製品": "#05995c",
+  "鉄鋼": "#137eee", "鉱業": "#413ebb", "銀行業": "#00c898", "陸運業": "#e9960e", "電気機器": "#7e66e9",
+  "電気･ガス業": "#b893fe", "非鉄金属": "#893b02", "食料品": "#bd6702",
+};
 const MK_SECTOR_SHORT = {
   "その他製品": "その他製", "その他金融業": "他金融", "ガラス･土石製品": "ガラス", "ゴム製品": "ゴム", "サービス業": "サービス",
   "パルプ・紙": "紙パ", "不動産業": "不動産", "保険業": "保険", "倉庫･運輸関連業": "倉庫", "化学": "化学", "医薬品": "医薬品",
@@ -14,8 +22,9 @@ const MK_SECTOR_SHORT = {
   "証券･商品先物取引業": "証券", "輸送用機器": "輸送機", "金属製品": "金属製品", "鉄鋼": "鉄鋼", "鉱業": "鉱業", "銀行業": "銀行",
   "陸運業": "陸運", "電気機器": "電機", "電気･ガス業": "電力ガス", "非鉄金属": "非鉄", "食料品": "食料品",
 };
-const MK_GROUPS = [["scale", "Core30"], ["scale", "Large70"], ["scale", "Mid400"], ["scale", "Small"],
-                   ["market", "プライム"], ["market", "スタンダード"], ["market", "グロース"]];
+const MK_GROUPS = [["scale", "Core30", "#d32f2f"], ["scale", "Large70", "#ef6c00"], ["scale", "Mid400", "#c49a00"],
+                   ["scale", "Small", "#2e7d32"], ["market", "プライム", "#00838f"], ["market", "スタンダード", "#0077b6"],
+                   ["market", "グロース", "#8e24aa"]];
 
 const mkCharts = {};
 let mkShown = null;
@@ -29,10 +38,6 @@ function mkFilled(values){
   const first = values.find(v => v != null);
   let last = first;
   return values.map(v => (last = v == null ? last : v));
-}
-
-function mkPoints(dates, values){
-  return dates.map((time, i) => values[i] == null ? {time} : {time, value: values[i]});
 }
 
 function mkMonthsBack(iso, months){
@@ -59,7 +64,8 @@ function mkAutoPick(perf){
 }
 
 function mkLines(d, keys, label){
-  return keys.map(([kind, key]) => ({key: `${kind}:${key}`, label: label(kind, key), levels: mkLevels(d.series[kind][key])}))
+  return keys.map(([kind, key, color]) =>
+    ({key: `${kind}:${key}`, label: label(kind, key), color, levels: mkLevels(d.series[kind][key])}))
     .filter(l => l.levels.length === d.dates.length);
 }
 
@@ -78,18 +84,16 @@ function mkCreate(id, d, lines, auto){
     handleScroll: {vertTouchDrag: false},
   });
   const topix = mkFilled(d.topix);
-  chart.addSeries(LW.LineSeries, {color: MK_TOPIX_COLOR, lineWidth: 2, lineStyle: LW.LineStyle.Dashed, title: "TOPIX",
-    priceLineVisible: false, crosshairMarkerVisible: false})
+  chart.addSeries(LW.LineSeries, {color: MK_TOPIX_COLOR, lineWidth: 2, lineStyle: LW.LineStyle.Dashed,
+    lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false})
     .setData(d.dates.map((time, i) => ({time, value: topix[i]})));
-  chart.addSeries(LW.LineSeries, {color: MK_TOPIX_TR_COLOR, lineWidth: 2, lineStyle: LW.LineStyle.Dotted, title: "TOPIX配当込",
-    priceLineVisible: false, crosshairMarkerVisible: false})
-    .setData(mkPoints(d.dates, d.topix_tr));
   for(const l of lines){
-    l.series = chart.addSeries(LW.LineSeries, {lineWidth: 2, title: l.label, visible: false,
-      priceLineVisible: false, crosshairMarkerVisible: false});
+    l.series = chart.addSeries(LW.LineSeries, {color: l.color, lineWidth: 2, visible: false,
+      lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false});
     l.series.setData(d.dates.map((time, i) => ({time, value: l.levels[i]})));
   }
-  const ch = mkCharts[id] = {id, chart, lines, auto, n: d.dates.length, sel: new Map(), manual: false,
+  const ch = mkCharts[id] = {id, chart, lines, topix: {key: MK_TOPIX_KEY, label: "TOPIX", color: MK_TOPIX_COLOR, levels: topix},
+                             auto, n: d.dates.length, sel: new Set(), manual: false,
                              months: MK_PERIOD_DEFAULT, dates: d.dates, span: [0, d.dates.length - 1]};
   chart.timeScale().subscribeVisibleLogicalRangeChange(r => {
     if(!r) return;
@@ -110,7 +114,7 @@ function mkCreate(id, d, lines, auto){
     const b = e.target.closest("button");
     if(!b) return;
     ch.manual = true;
-    if(b.dataset.clear) [...ch.sel.keys()].forEach(k => mkToggle(ch, k));
+    if(b.dataset.clear) [...ch.sel].forEach(k => mkToggle(ch, k));
     else mkToggle(ch, b.dataset.key);
     mkButtons(ch);
   };
@@ -122,7 +126,7 @@ function mkSetPeriod(ch, months){
   ch.months = months;
   ch.span = [mkStart(ch.dates, months), ch.n - 1];
   if(ch.auto && !ch.manual){
-    [...ch.sel.keys()].forEach(k => mkToggle(ch, k));
+    [...ch.sel].forEach(k => mkToggle(ch, k));
     mkAutoPick(mkPerf(ch.lines, ...ch.span)).forEach(k => mkToggle(ch, k));
   }
   ch.chart.timeScale().setVisibleLogicalRange({from: ch.span[0], to: ch.span[1]});
@@ -132,31 +136,25 @@ function mkSetPeriod(ch, months){
 function mkToggle(ch, key){
   const l = ch.lines.find(x => x.key === key);
   if(!l) return;
-  if(ch.sel.has(key)){
-    ch.sel.delete(key);
-    l.series.applyOptions({visible: false});
-    return;
-  }
-  const used = new Set(ch.sel.values());
-  const color = MK_PAL.find(c => !used.has(c)) || MK_TOPIX_COLOR;
-  ch.sel.set(key, color);
-  l.series.applyOptions({visible: true, color});
+  const visible = !ch.sel.delete(key);
+  if(visible) ch.sel.add(key);
+  l.series.applyOptions({visible});
 }
 
 function mkButtons(ch){
-  const byKey = new Map(ch.lines.map(l => [l.key, l]));
+  const lines = [ch.topix, ...ch.lines], byKey = new Map(lines.map(l => [l.key, l]));
   const btn = o => {
-    const c = ch.sel.get(o.key), b = document.createElement("button");
-    b.type = "button";
-    b.className = c ? "mk-btn on" : "mk-btn";
-    b.dataset.key = o.key;
-    if(c) b.style.borderColor = c;
+    const l = byKey.get(o.key), topix = l === ch.topix, on = ch.sel.has(o.key);
+    const b = document.createElement(topix ? "div" : "button");
+    b.className = topix ? "mk-btn mk-topix" : on ? "mk-btn on" : "mk-btn";
+    if(!topix){ b.type = "button"; b.dataset.key = o.key; }
+    if(on) b.style.borderColor = l.color;
     b.innerHTML = `<i></i><span></span>${pct(o.p * 100)}`;
-    b.children[0].style.background = c || "var(--border)";
-    b.children[1].textContent = byKey.get(o.key).label;
+    if(!topix) b.children[0].style.background = on ? l.color : "var(--border)";
+    b.children[1].textContent = l.label;
     return b;
   };
-  const buttons = mkPerf(ch.lines, ...ch.span).map(btn);
+  const buttons = mkPerf(lines, ...ch.span).map(btn);
   if(ch.auto){
     const clear = document.createElement("button");
     clear.type = "button";
@@ -184,12 +182,13 @@ async function loadMarket(){
   $("#mk-msg").textContent = d.dates.length ? "" : "まだ集計がありません。";
   Object.values(mkCharts).forEach(ch => ch.chart.remove());
   if(!d.dates.length) return;
-  const sectors = Object.keys(d.series.sector33).sort().map(k => ["sector33", k]);
+  const sectors = Object.keys(d.series.sector33).sort().map(k => ["sector33", k, MK_SECTOR_COLOR[k] || MK_TOPIX_COLOR]);
   mkCreate("sector", d, mkLines(d, sectors, (_, key) => MK_SECTOR_SHORT[key] || key), true);
   mkCreate("group", d, mkLines(d, MK_GROUPS.filter(([kind, key]) => d.series[kind][key]),
     (kind, key) => kind === "market" ? fmtMarket(key).label : key), false);
 }
 
 if(typeof module !== "undefined" && module.exports){
-  module.exports = {mkLevels, mkFilled, mkPoints, mkMonthsBack, mkStart, mkVisible, mkPerf, mkAutoPick};
+  module.exports = {mkLevels, mkFilled, mkMonthsBack, mkStart, mkVisible, mkPerf, mkAutoPick,
+                    MK_SECTOR_SHORT, MK_SECTOR_COLOR, MK_GROUPS};
 }

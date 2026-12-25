@@ -937,7 +937,6 @@
    "kind": "api",
    "domain": "market",
    "rw": {
-    "index_bars": "R",
     "market_index_daily": "R",
     "topix": "R"
    },

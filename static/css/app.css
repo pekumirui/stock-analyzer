@@ -1073,6 +1073,8 @@
   .mk-btn span:last-child { font-variant-numeric:tabular-nums; }
   .mk-btn i { width:10px; height:3px; border-radius:2px; }
   .mk-btn.on { background:var(--now); border-width:1px 1px 1px 3px; padding-left:2px; }
+  .mk-btn.mk-topix { cursor:default; border-style:dashed; font-weight:600; }
+  .mk-btn.mk-topix i { height:0; border-radius:0; border-top:2px dashed #777; }
   .mk-btn.mk-clear { grid-template-columns:1fr; color:var(--sub); text-align:center; }
   @media (max-width:600px){ .mk-chart { height:300px; } .mk-chart-sm { height:240px; } }
   @media (min-width:600px){ .mk-btn { font-size:12.5px; padding:5px 8px; gap:6px; } .mk-btn.on { padding-left:6px; } }
