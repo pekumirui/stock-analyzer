@@ -572,11 +572,11 @@ class _HolderFiling(NamedTuple):
 
 
 def _holder_filings(db: Session, code5: str) -> list[_HolderFiling]:
-    F, S = XbrlFiling, XbrlShareholderFiling
-    has_table = and_(S.filing_id.isnot(None), S.basis != "voting_rights")
+    F, S, M = XbrlFiling, XbrlShareholderFiling, XbrlMajorShareholder
+    has_table = select(M.filing_id).where(M.filing_id == F.id, M.basis == "shares").exists()
     rows = db.execute(
         select(F.id, F.doc_id, F.doc_type, F.is_amendment, F.submitted_at,
-               func.coalesce(S.as_of, F.fiscal_year_end), func.coalesce(has_table, False))
+               func.coalesce(S.as_of, F.fiscal_year_end), has_table)
         .outerjoin(S, S.filing_id == F.id)
         .where(
             F.code == code5, F.source == "edinet",
@@ -586,7 +586,7 @@ def _holder_filings(db: Session, code5: str) -> list[_HolderFiling]:
                 and_(F.doc_type == "quarterly", F.period_type == "Q2")),
         )
     )
-    filings = (_HolderFiling(*row[:6], bool(row[6])) for row in rows)
+    filings = (_HolderFiling(*row) for row in rows)
     return sorted((f for f in filings if f.period_end or not f.is_amendment), key=lambda f: f.point, reverse=True)
 
 

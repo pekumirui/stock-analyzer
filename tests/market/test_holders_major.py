@@ -128,7 +128,8 @@ def companies() -> None:
     db = SessionLocal()
     try:
         db.add_all(Stock(code=c, name=n) for c, n in (
-            ("99010", "増減工業"), ("99020", "分割工業"), ("99030", "未収録工業"), ("99040", "失敗工業")))
+            ("99010", "増減工業"), ("99020", "分割工業"), ("99030", "未収録工業"), ("99040", "失敗工業"),
+            ("99050", "所有者別だけ工業")))
         _add(db, 900_001, "99010", "S100XHUJ", "annual", date(2025, 10, 31), datetime(2026, 1, 28, 12), [
             (1, FOUNDATION, 70_400_000, 0.3172), (2, TRUST, 18_843_000, 0.0849), (3, "甲商事", 5_000_000, 0.0225),
             (4, "常任代理人銀行", 3_000_000, 0.0135), (5, "乙投資", 2_000_000, 0.0090)])
@@ -152,6 +153,7 @@ def companies() -> None:
         _add(db, 900_009, "99040", "S100OKOK", "annual", date(2026, 3, 31), datetime(2026, 6, 25, 15),
              [(1, "創業者", 1_000, 0.2)])
         _add(db, 900_010, "99040", "S100FAIL", "semiannual", None, datetime(2026, 11, 13, 15), None, status="failed")
+        _add(db, 900_011, "99050", "S100CATE", "annual", date(2026, 3, 31), datetime(2026, 6, 25, 15), [])
         db.commit()
     finally:
         db.close()
@@ -200,3 +202,8 @@ def test_says_the_table_is_not_the_newest(c, companies) -> None:
     assert "大株主上位 1 名（2026-03-31 時点）" in text
     assert "最新ではない。より新しい書類の大株主が未収録: 半期報告書 S100FAIL（2026-11-13 提出）" in text
     assert "増減は出せない。1 つ前の書類が無い" in text
+
+
+def test_a_filing_with_only_the_owner_categories_has_no_major_shareholders(c, companies) -> None:
+    assert _major_text(c, "99050") == (
+        "## 大株主\n大株主は未収録: 2026-03-31 時点の有価証券報告書 S100CATE（2026-06-25 提出）")
