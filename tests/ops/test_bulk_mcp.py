@@ -7,6 +7,7 @@ import sqlite3
 import sys
 from datetime import date
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
@@ -67,7 +68,7 @@ def client(root: Path) -> TestClient:
     return TestClient(analyst_mcp.create_app(root), base_url=BASE)
 
 
-def _call(client: TestClient, token: str, name: str, **args: str) -> tuple[str, bool]:
+def _call(client: TestClient, token: str, name: str, **args: Any) -> tuple[str, bool]:
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
     result = client.post("/analyst/mcp", json=body, headers={"Authorization": f"Bearer {token}"}).json()["result"]
     return result["content"][0]["text"], result["isError"]
@@ -79,7 +80,7 @@ def _list(client: TestClient, token: str, **args: str) -> dict:
     return json.loads(text)
 
 
-def _get(client: TestClient, token: str, **args: str) -> dict:
+def _get(client: TestClient, token: str, **args: Any) -> dict:
     text, is_error = _call(client, token, "bulk_get", **args)
     assert not is_error, text
     return json.loads(text)
@@ -105,6 +106,25 @@ def test_a_listed_file_downloads_with_the_listed_size_and_time(client: TestClien
         assert reply.status_code == 200
         assert len(reply.content) == file["Size"] == int(reply.headers["content-length"])
         assert gzip.decompress(reply.content) == CONTENTS[file["Key"]]
+
+
+@pytest.mark.parametrize("keys", [[DAY, MONTH, DAY], f"{DAY},{MONTH}"])
+def test_several_keys_give_one_url_each_in_the_asked_order(client: TestClient, tokens: dict[str, str], keys) -> None:
+    got = _get(client, tokens["claude-1"], keys=keys)["data"]
+    assert [f["Key"] for f in got] == [DAY, MONTH]
+    for file in got:
+        assert gzip.decompress(client.get(file["url"]).content) == CONTENTS[file["Key"]]
+
+
+@pytest.mark.parametrize(("args", "said"), [
+    ({"keys": [DAY, "td/list/live/td_list_20261225.csv.gz"]}, "td_list_20261225"),
+    ({"keys": [DAY, "../paper_trade/paper_trade.db"]}, "paper_trade.db"),
+    ({"keys": [DAY], "key": MONTH}, "一緒に使えない"),
+    ({"keys": [f"{DAY}{n}" for n in range(51)]}, "50 個まで"),
+])
+def test_several_keys_are_refused_whole_when_one_is_wrong(client: TestClient, tokens: dict[str, str], args, said) -> None:
+    text, is_error = _call(client, tokens["claude-1"], "bulk_get", **args)
+    assert is_error and said in text and "url" not in text
 
 
 def test_a_download_is_a_plain_gzip_file_that_no_cache_keeps(client: TestClient, tokens: dict[str, str]) -> None:

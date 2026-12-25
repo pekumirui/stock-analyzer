@@ -21,6 +21,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 import oauth
+from earnings_tools import _str_list
 from model_tools import reject_unknown_args
 
 from app.bulk.datasets import DATASETS
@@ -31,6 +32,7 @@ DOWNLOAD_PATH = "/analyst/bulk"
 DOWNLOAD_READ = "bulk_download"
 SIGNING_KEY = "bulk"
 URL_TTL = 300
+MAX_KEYS = 50
 CHUNK = 1 << 20
 _EXPIRES_RE = re.compile(r"[0-9]{1,12}")
 REFUSED = "この URL は使えない（期限切れ・書き換え・ファイルの作り直しのどれか）。bulk_get で取り直す\n"
@@ -113,14 +115,32 @@ def _signature(files: Files, key: str, account_id: str, expires: int, size: int,
     return hmac.new(oauth.OAuthStore(files.grants).signing_key(SIGNING_KEY), message, hashlib.sha256).hexdigest()
 
 
-def tool_bulk_get(ctx: Context, args: dict[str, Any]) -> str:
-    file = _wanted(ctx, args)
+def _signed(ctx: Context, file: BulkFile) -> dict[str, Any]:
     expires = int(time.time()) + URL_TTL
     query = urlencode({
         "key": file.key, "account": ctx.account_id, "expires": expires,
         "signature": _signature(ctx.files, file.key, ctx.account_id, expires, file.size, file.mtime_ns),
     })
-    return _json({"url": f"{ctx.base}{DOWNLOAD_PATH}?{query}", **_shown(file)})
+    return {"url": f"{ctx.base}{DOWNLOAD_PATH}?{query}", **_shown(file)}
+
+
+def tool_bulk_get(ctx: Context, args: dict[str, Any]) -> str:
+    keys = list(dict.fromkeys(_str_list(args.get("keys"), "keys")))
+    if not keys:
+        return _json(_signed(ctx, _wanted(ctx, args)))
+    if any(args.get(k) for k in ("key", "dataset", "date")):
+        raise ValueError("keys は key・dataset・date と一緒に使えない")
+    if len(keys) > MAX_KEYS:
+        raise ValueError(f"keys は {MAX_KEYS} 個まで（{len(keys)} 個渡された）")
+    found, missing = [], []
+    for key in keys:
+        try:
+            found.append(_wanted(ctx, {"key": key}))
+        except ValueError:
+            missing.append(key)
+    if missing:
+        raise ValueError(f"無いファイルがある: {'、'.join(missing)}。bulk_list で Key を確かめる")
+    return _json({"data": [_signed(ctx, file) for file in found]})
 
 
 _DATASET = {"type": "string", "enum": list(DATASETS), "description": "データの種類。bulk_list の応答に列の説明が付く"}
@@ -151,7 +171,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
     ),
     "bulk_get": (
         (
-            "bulk_list のファイルを取る URL を返す。key か、dataset と date の組を渡す。期限は 5 分で、期限の中に取り始める。切れたら呼び直す。\n"
+            "bulk_list のファイルを取る URL を返す。key か、dataset と date の組を渡す。"
+            f"2 つ以上は keys に Key を並べると 1 回で取れる（{MAX_KEYS} 個まで。data に url が並ぶ）。期限は 5 分で、期限の中に取り始める。切れたら呼び直す。\n"
             "URL は認証なしで取れるので、人に渡さない。中身は csv.gz（UTF-8、カンマ区切り、1 行目が見出し）。"
             "取り方: curl -o x.csv.gz '<url>'。Python の urllib は 403 で止められる（pandas.read_csv に URL を直接渡すのも同じ）ので、curl か requests で保存してから読む。\n"
             "読み方: pandas.read_csv(\"x.csv.gz\", dtype={\"Code\": str, \"DiscNo\": str, \"DocTypeCode\": str})。"
@@ -161,6 +182,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[Context, dict[str, Any]], 
             "type": "object",
             "properties": {
                 "key": {"type": "string", "description": "bulk_list の Key"},
+                "keys": {"type": "array", "items": {"type": "string"}, "description": f"bulk_list の Key を {MAX_KEYS} 個まで"},
                 "dataset": {"type": "string", "enum": list(DATASETS), "description": "データの種類。date と一緒に使う"},
                 "date": {"type": "string", "description": f"dataset と一緒に使う。{_SPAN}"},
             },
