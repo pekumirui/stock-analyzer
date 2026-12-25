@@ -405,7 +405,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_stock_find`
 
-業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。値の無い会社は外れ、その社数を書く。
+業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、filters に書いた項目の値つきで返す。min も max も無い項目は、絞り込まずに値の列だけ出す。直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。絞り込む項目の値が無い会社は外れ、その社数を書く。
 規制の列は、公表済みの最新の信用規制（売り禁・注意喚起・増担・日々公表・監理など）。空欄は規制なし。
 shortable: true で足す「逆日歩/日」は、直近の申込日の 1 株 1 日あたりの円と、終値に対する %。0 は株不足なしか入札の結果 0 円、空欄はその日の一覧に無い銘柄。
 項目（a|b は どちらか）:
@@ -420,12 +420,12 @@ shortable: true で足す「逆日歩/日」は、直近の申込日の 1 株 1 
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `filters` |  | array[object] | 例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}] |
+| `filters` |  | array[object] | 例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}, {"field": "roe"}]。roe は絞り込まずに列だけ出る |
 | `sectors` |  | array[string] | 33業種名（電気機器） |
 | `markets` |  | array[screen_tools.MARKETS] |  |
 | `margin_types` |  | array[screen_tools.MARGIN_TYPES] | 貸借区分。制度信用で空売りできるのは 貸借 だけ、信用買いは 貸借 と 信用 |
 | `shortable` |  | boolean | true なら、制度信用の空売りをいま新規に出せる銘柄だけ（貸借銘柄から、売り禁と 4 次の増担を除く）。一般信用の空売りは含まない |
-| `sort` |  | string | 並べる項目。既定は最初の条件の項目、条件が無ければ market_cap |
+| `sort` |  | string | 並べる項目。既定は min か max のある最初の項目、無ければ market_cap |
 | `order` |  | screen_tools.ORDERS | 既定 desc（大きい順） |
 | `limit` |  | integer | 1-100、既定 30 |
 
@@ -469,7 +469,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 |---|---|---|---|
 | `query` | はい | string | 語。空白区切りで AND |
 | `code` |  | string | 4-5 character stock code |
-| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name |
+| `section` |  | string | 短信は results / financial_position / outlook / dividend / notes / other（qualitative は章に分かれていない短信だけ）、適時開示は body、説明会の書き起こしは pres-NN <見出し> か qa-NN <問い>、有報は EDINET の TextBlock の名前 |
 | `since` |  | string | YYYY-MM-DD。開示日の下限 |
 | `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
 | `as_of` |  | string | YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める） |
@@ -484,7 +484,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `doc_id` | はい | string | 短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…）、説明会の書き起こしは logmi-<記事番号> |
-| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name |
+| `section` |  | string | 短信は results / financial_position / outlook / dividend / notes / other（qualitative は章に分かれていない短信だけ）、適時開示は body、説明会の書き起こしは pres-NN <見出し> か qa-NN <問い>、有報は EDINET の TextBlock の名前 |
 | `offset` |  | integer | 読み始める字の位置。既定 0 |
 | `max_chars` |  | integer | 1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS} |
 | `as_of` |  | string | YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める） |

@@ -1647,6 +1647,10 @@ CORPUS_DEFAULT_LIMIT = 20
 CORPUS_MAX_LIMIT = 50
 CORPUS_READ_DEFAULT_CHARS = 20000
 CORPUS_READ_MAX_CHARS = 60000
+CORPUS_SECTION_HELP = (
+    "短信は results / financial_position / outlook / dividend / notes / other（qualitative は章に分かれていない短信だけ）、"
+    "適時開示は body、説明会の書き起こしは pres-NN <見出し> か qa-NN <問い>、有報は EDINET の TextBlock の名前"
+)
 BRIEFING_DEFAULT_LIMIT = 20
 BRIEFING_MAX_LIMIT = 100
 BRIEFING_TOC_DEFAULT_LIMIT = 50
@@ -2622,23 +2626,19 @@ def tool_earnings_detail(args: dict[str, Any]) -> str:
     return earnings_tools.tool_earnings_detail(args, get_json, parse_code(args.get("code")))
 
 
-def _corpus_doc_ids(code5: str) -> set[str] | None:
-    from sqlalchemy import select
-
+def _corpus_sections(code5: str) -> dict[str, tuple[str, ...]] | None:
     from app import corpus
 
     try:
         engine = corpus.read_engine()
     except FileNotFoundError:
         return None
-    with engine.connect() as conn:
-        q = select(corpus.SectionRow.doc_id).where(corpus.SectionRow.code == code5).distinct()
-        return set(conn.execute(q).scalars())
+    return corpus.tdnet_section_names(engine, code5)
 
 
 def tool_earnings_docs(args: dict[str, Any]) -> str:
     get_json = _earnings_get()
-    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")), _corpus_doc_ids)
+    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")), _corpus_sections)
 
 
 def tool_stock_overview(args: dict[str, Any]) -> str:
@@ -3474,8 +3474,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "stock_find": (
         (
-            "業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。"
-            "直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。値の無い会社は外れ、その社数を書く。\n"
+            "業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、filters に書いた項目の値つきで返す。"
+            "min も max も無い項目は、絞り込まずに値の列だけ出す。"
+            "直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。絞り込む項目の値が無い会社は外れ、その社数を書く。\n"
             "規制の列は、公表済みの最新の信用規制（売り禁・注意喚起・増担・日々公表・監理など）。空欄は規制なし。\n"
             "shortable: true で足す「逆日歩/日」は、直近の申込日の 1 株 1 日あたりの円と、終値に対する %。0 は株不足なしか入札の結果 0 円、"
             "空欄はその日の一覧に無い銘柄。\n"
@@ -3495,7 +3496,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "filters": {
                     "type": "array",
-                    "description": '例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}]',
+                    "description": '例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}, {"field": "roe"}]。roe は絞り込まずに列だけ出る',
                     "items": {
                         "type": "object",
                         "properties": {
@@ -3517,7 +3518,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "type": "boolean",
                     "description": "true なら、制度信用の空売りをいま新規に出せる銘柄だけ（貸借銘柄から、売り禁と 4 次の増担を除く）。一般信用の空売りは含まない",
                 },
-                "sort": {"type": "string", "description": "並べる項目。既定は最初の条件の項目、条件が無ければ market_cap"},
+                "sort": {"type": "string", "description": "並べる項目。既定は min か max のある最初の項目、無ければ market_cap"},
                 "order": {"type": "string", "enum": list(screen_tools.ORDERS), "description": "既定 desc（大きい順）"},
                 "limit": {"type": "integer", "description": "1-100、既定 30"},
             },
@@ -3592,7 +3593,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "query": {"type": "string", "description": "語。空白区切りで AND"},
                 "code": {"type": "string", "description": "4-5 character stock code"},
-                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name"},
+                "section": {"type": "string", "description": CORPUS_SECTION_HELP},
                 "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
                 "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
                 "as_of": AS_OF_ARG,
@@ -3612,7 +3613,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "type": "object",
             "properties": {
                 "doc_id": {"type": "string", "description": "短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…）、説明会の書き起こしは logmi-<記事番号>"},
-                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name"},
+                "section": {"type": "string", "description": CORPUS_SECTION_HELP},
                 "offset": {"type": "integer", "description": "読み始める字の位置。既定 0"},
                 "max_chars": {"type": "integer", "description": f"1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS}"},
                 "as_of": AS_OF_ARG,

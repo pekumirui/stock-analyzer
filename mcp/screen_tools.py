@@ -68,8 +68,6 @@ def _filters(raw: Any) -> list[tuple[str, Any, Any]]:
             raise ValueError(f"filters に無いキー: {', '.join(sorted(unknown))}。使えるのは field, min, max")
         name = _field(f.get("field"), "filters")
         lo, hi = _bound(name, f.get("min"), "min"), _bound(name, f.get("max"), "max")
-        if lo is None and hi is None:
-            raise ValueError(f"{name} に min か max を渡す")
         if lo is not None and hi is not None and lo > hi:
             raise ValueError(f"{name} の min が max より大きい")
         out.append((name, lo, hi))
@@ -140,7 +138,9 @@ def _fee_cell(fee: LendingFee | None, close: float | None) -> str:
 def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connection], open_session: Callable[[], Session],
                     today: date | None = None) -> str:
     filters = _filters(args.get("filters"))
-    sort = _field(args.get("sort") or (filters[0][0] if filters else "market_cap"), "sort")
+    used = list(dict.fromkeys(name for name, lo, hi in filters if lo is not None or hi is not None))
+    unbounded = list(dict.fromkeys(name for name, _, _ in filters if name not in used))
+    sort = _field(args.get("sort") or (used[0] if used else "market_cap"), "sort")
     order = str(args.get("order") or "desc")
     if order not in ORDERS:
         raise ValueError(f"order は {' か '.join(ORDERS)}")
@@ -178,7 +178,6 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
             cut_by_type, cut_by_alert = len(listed) - len(lendable), len(lendable) - len(allowed)
             source += f" AND {_in('m.code', allowed)}"
             scope_args += allowed
-        used = list(dict.fromkeys(name for name, _, _ in filters))
         counts = ", ".join(f"COALESCE(SUM(m.{n} IS NULL), 0)" for n in used)
         some_missing = f"COALESCE(SUM({' OR '.join(f'm.{n} IS NULL' for n in used)}), 0)" if used else "0"
         looked, missing, *each = conn.execute(
@@ -198,7 +197,7 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
             [*scope_args, *test_args, limit]).fetchall()
     finally:
         conn.close()
-    shown = list(dict.fromkeys([*used, sort]))
+    shown = list(dict.fromkeys([*(name for name, _, _ in filters), sort]))
     direction = "大きい" if order == "desc" else "小さい"
     cut = f"。shortable で外れた会社は、貸借区分で {cut_by_type} 社、規制で {cut_by_alert} 社" if shortable else ""
     lines = [(f"該当 {matched} 社（調べた {looked} 社{cut}）。{len(rows)} 社を {sort} の{direction}順に表示。"
@@ -206,6 +205,8 @@ def tool_stock_find(args: dict[str, Any], open_db: Callable[[], sqlite3.Connecti
     if used:
         by_field = "、".join(f"{n} {k}" for n, k in zip(used, each) if k)
         lines.append(f"値が無くて外れた会社 {missing} 社" + (f"（{by_field}）" if by_field else ""))
+    if unbounded:
+        lines.append(f"min も max も無いので絞り込まずに値だけ出した項目: {', '.join(unbounded)}")
     if no_margin_type:
         lines.append(f"貸借区分の記録が無くて外れた会社 {no_margin_type} 社")
     if rows:

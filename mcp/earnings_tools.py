@@ -523,7 +523,7 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     return "\n".join(parts)
 
 
-CorpusIds = Callable[[str], set[str] | None]
+CorpusSections = Callable[[str], Mapping[str, tuple[str, ...]] | None]
 NO_LEN = 14
 DOCS_YEARS = 1
 DECK_CATEGORY = "briefing"
@@ -531,7 +531,7 @@ OTHER_CATEGORY = OTHER[0]
 FILINGS_ALL = 10000
 
 
-def _corpus_id(x: dict[str, Any], ids: set[str] | None, tails: dict[str, str]) -> str:
+def _corpus_id(x: dict[str, Any], ids: Mapping[str, tuple[str, ...]] | None, tails: dict[str, str]) -> str:
     own = x.get("doc_id") if x.get("source") == "edinet" else x.get("doc_id") or x.get("disclosure_no")
     if ids is None or not own:
         return own or ""
@@ -544,8 +544,6 @@ def _original(x: dict[str, Any]) -> str:
     docs = x.get("documents") or []
     if docs and docs[0].get("part") == "pdf":
         return f"PDF {docs[0].get('pages') or ''}ページ"
-    if docs:
-        return " ".join(d.get("part") or "" for d in docs)
     link = x.get("link") or ""
     if x.get("source") == "edinet":
         return ""
@@ -579,15 +577,16 @@ def _others_line(shown: int, older: int) -> str:
             f"categories に {OTHER_CATEGORY} を渡すと出る。")
 
 
-def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str, corpus_ids: CorpusIds | None = None) -> str:
+def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str,
+                       corpus_sections: CorpusSections | None = None) -> str:
     categories = _str_list(args.get("categories"), "categories")
     if set(categories) - set(CATEGORIES):
         raise ValueError(f"categories must be from {', '.join(CATEGORIES)}")
     c = quote(code5, safe="")
     f = get_json(f"/api/stock/{c}/filings", {"limit": FILINGS_ALL, **as_of_param(args)}, APP_TIMEOUT)
     k = get_json(f"/api/stock/{c}/decks", as_of_param(args), APP_TIMEOUT)
-    ids = corpus_ids(code5) if corpus_ids else None
-    tails = {i[-NO_LEN:]: i for i in sorted(ids or ()) if i.isdigit() and len(i) >= NO_LEN}
+    sections = corpus_sections(code5) if corpus_sections else None
+    tails = {i[-NO_LEN:]: i for i in sorted(sections or ()) if i.isdigit() and len(i) >= NO_LEN}
     since = _docs_since(args)
     all_decks = k.get("decks") or []
     deck_nos = {str(x.get("document_id") or "")[-NO_LEN:] for x in all_decks}
@@ -596,11 +595,12 @@ def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str, corp
     filings, old_filings = _split_since([x for x in listed if x["category"] in wanted], "submitted_at", since)
     others, old_others = _split_since([x for x in listed if x["category"] == OTHER_CATEGORY], "submitted_at", since)
     deck_rows, old_decks = _split_since(all_decks if DECK_CATEGORY in wanted else [], "pubdate", since)
-    rows = [["日時", "種類", "訂正", "題名", "番号", "doc_id", "原文"]]
+    rows = [["日時", "種類", "訂正", "題名", "番号", "doc_id", "章", "原文"]]
     for x in filings:
+        doc_id = _corpus_id(x, sections, tails)
         rows.append([x.get("submitted_at"), x.get("label"), "訂正" if x.get("is_amendment") else "", x.get("title"),
                      x.get("disclosure_no") or (x.get("doc_id") if x.get("source") == "edinet" else ""),
-                     _corpus_id(x, ids, tails), _original(x)])
+                     doc_id, " ".join((sections or {}).get(doc_id, ())), _original(x)])
     decks = [["公開日", "題名", "document_id", "索引", "ページ数", "文字"]]
     for x in deck_rows:
         decks.append([x.get("pubdate"), x.get("title"), x.get("document_id"),
@@ -609,7 +609,8 @@ def tool_earnings_docs(args: dict[str, Any], get_json: GetJson, code5: str, corp
            _docs_range(since, categories, old_filings, old_decks),
            *([_others_line(len(others), len(old_others))] if not categories and (others or old_others) else []),
            "番号は TDnet の 14 桁の開示番号か EDINET の docID。説明会の書き起こしの日時は、開催日ではなく記事の公開日時。",
-           ("本文は corpus_read に doc_id を渡す（doc_id が空の書類は読めない）。数字は earnings_detail。" if ids is not None else
+           ("本文は corpus_read に doc_id を渡す（doc_id が空の書類は読めない）。短信は、章の列の名前を 1 つ section に渡す。"
+            "数字は earnings_detail。" if sections is not None else
             "本文は corpus_read に doc_id を渡す（読めない書類も混ざっている）。数字は earnings_detail。"),
            f"決算説明資料は、{DECK_HOW_TO_READ}。"]
     out += ["", "## 開示", _tsv(rows) if len(rows) > 1 else "なし"]

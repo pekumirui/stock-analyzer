@@ -500,6 +500,16 @@ def document(doc_id: str, *, as_of: datetime | None = None, engine: Engine | Non
                       r.chars, r.sha256, r.extractor) for r in conn.execute(q)]
 
 
+def tdnet_section_names(engine: Engine, code: str) -> dict[str, tuple[str, ...]]:
+    S = SectionRow
+    q = select(S.source, S.doc_id, S.section).where(S.code == code, _latest()).order_by(S.id)
+    names: dict[str, tuple[str, ...]] = {}
+    with engine.connect() as conn:
+        for r in conn.execute(q):
+            names[r.doc_id] = names.get(r.doc_id, ()) + ((r.section,) if r.source == Source.TDNET else ())
+    return names
+
+
 def latest_documents(engine: Engine, source: Source, *, since: date | None = None) -> list[LatestDocument]:
     S = SectionRow
     q = (select(S.doc_id, S.code, S.doc_type, S.available_at,
