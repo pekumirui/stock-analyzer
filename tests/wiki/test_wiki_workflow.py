@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,43 +89,126 @@ def test_cicd_runners_and_ignores_md() -> None:
         _fail("CI/CD pull_request must run on every change so Test / Lint can be required checks")
 
 
-def test_cicd_push_skips_test_but_still_deploys() -> None:
-    jobs = yaml.safe_load(CICD.read_text(encoding="utf-8"))["jobs"]
-    if jobs["test-shard"].get("if") != "github.event_name != 'push'":
-        _fail("CI/CD test-shard job must be skipped on push only")
-    if jobs["test"].get("if") != "${{ !cancelled() && github.event_name != 'push' }}":
-        _fail("CI/CD test job must be skipped on push only and still run after a failed shard")
-    passed = "(needs.test.result == 'success' || (github.event_name == 'push' && needs.test.result == 'skipped'))"
+def _jobs() -> dict:
+    return yaml.safe_load(CICD.read_text(encoding="utf-8"))["jobs"]
+
+
+def _step(job: dict, name: str) -> dict:
+    return next(step for step in job["steps"] if step.get("name") == name)
+
+
+def _lookup(tmp_path: Path, gh: str) -> str:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text(f"#!/usr/bin/env bash\n{gh}\n", encoding="utf-8")
+    (bin_dir / "gh").chmod(0o755)
+    output = tmp_path / "output"
+    output.touch()
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_REPOSITORY": "o/r",
+    }
+    subprocess.run(["bash", "-e", "-c", _step(_jobs()["tested"], "Look up")["run"]], cwd=ROOT, env=env, check=True)
+    return output.read_text(encoding="utf-8")
+
+
+def _artifact(*, expired: bool = False, head: int | None = 1, base: int | None = 1) -> dict:
+    return {"expired": expired, "workflow_run": {"head_repository_id": head, "repository_id": base}}
+
+
+def test_cicd_skips_tests_only_for_a_known_tree_on_push() -> None:
+    jobs = _jobs()
+    tested = jobs["tested"]
+    if tested.get("if") != "github.event_name == 'push'":
+        _fail("CI/CD tested must run on push only, so a pull request always runs its tests")
+    if tested.get("outputs") != {"known": "${{ steps.lookup.outputs.known }}"}:
+        _fail("CI/CD tested must publish known from the lookup")
+    if tested.get("permissions") != {"contents": "read", "actions": "read"}:
+        _fail("CI/CD tested needs actions: read and nothing that writes")
+    shard = jobs["test-shard"]
+    if shard.get("needs") != ["tested"] or shard.get("if") != "${{ !cancelled() && needs.tested.outputs.known != 'true' }}":
+        _fail("CI/CD test-shard must run unless the tree is known to have passed")
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="jq が要る")
+@pytest.mark.parametrize(("artifacts", "known"), [
+    ([], False),
+    ([_artifact()], True),
+    ([_artifact(expired=True)], False),
+    ([_artifact(head=2)], False),
+    ([_artifact(head=None)], False),
+    ([_artifact(head=None, base=None)], False),
+    ([_artifact(head=2), _artifact()], True),
+])
+def test_cicd_trusts_only_live_records_from_this_repository(tmp_path: Path, artifacts: list[dict], known: bool) -> None:
+    body = tmp_path / "body.json"
+    body.write_text(json.dumps({"artifacts": artifacts}), encoding="utf-8")
+    found = _lookup(tmp_path, f'[ "$1" = api ] && [ "$3" = --jq ] && exec jq -r "$4" {body}')
+    assert found == ("known=true\n" if known else "")
+
+
+@pytest.mark.parametrize("gh", ["exit 1", "echo '{\"message\":\"Not Found\"}'; exit 1", "echo true; exit 1", ":"])
+def test_cicd_runs_tests_when_the_lookup_fails(tmp_path: Path, gh: str) -> None:
+    assert _lookup(tmp_path, gh) == ""
+
+
+def test_cicd_records_the_name_that_it_looks_up() -> None:
+    jobs = _jobs()
+    if "actions/artifacts?name=tested-tree-$tree" not in _step(jobs["tested"], "Look up")["run"]:
+        _fail("CI/CD tested must look up tested-tree-<hash>")
+    record = jobs["test"]["steps"][-1]
+    if record["with"]["name"] != "tested-tree-${{ steps.tree.outputs.tree }}":
+        _fail("CI/CD test must record tested-tree-<hash> as its last step, after every check")
+    if "always()" in str(record.get("if")) or "failure()" in str(record.get("if")):
+        _fail("CI/CD test must not record a tree that failed")
+    for run in (_step(jobs["tested"], "Look up")["run"], _step(jobs["test"], "Tree")["run"]):
+        if "git rev-parse 'HEAD^{tree}'" not in run:
+            _fail("CI/CD must name the record by the hash of the checked out tree")
+
+
+def test_cicd_release_and_deploy_require_test_and_lint_success() -> None:
+    jobs = _jobs()
     for name in ("release", "deploy"):
         cond = str(jobs[name].get("if"))
-        if "test" not in jobs[name].get("needs", []) or passed not in cond:
-            _fail(f"CI/CD {name} must accept a skipped test only on push")
-        if "needs.lint.result == 'success'" not in cond:
-            _fail(f"CI/CD {name} must require lint")
+        if not {"test", "lint"} <= set(jobs[name].get("needs", [])):
+            _fail(f"CI/CD {name} must wait for test and lint")
+        for need in ("test", "lint"):
+            if f"&& needs.{need}.result == 'success'\n" not in cond or f"needs.{need}.result == 'skipped'" in cond:
+                _fail(f"CI/CD {name} must require {need} success and not accept skipped")
         if "always()" not in cond and "!cancelled()" not in cond:
-            _fail(f"CI/CD {name} if needs a status function to run after a skipped test")
+            _fail(f"CI/CD {name} if needs a status function to run after a skipped shard")
 
 
 def test_cicd_test_fails_when_a_shard_does_not_pass() -> None:
-    jobs = yaml.safe_load(CICD.read_text(encoding="utf-8"))["jobs"]
-    if jobs["test"].get("needs") != ["test-shard"]:
-        _fail("CI/CD test must wait for every shard")
+    jobs = _jobs()
+    if jobs["test"].get("needs") != ["tested", "test-shard"] or jobs["test"].get("if") != "${{ !cancelled() }}":
+        _fail("CI/CD test must wait for every shard and always report")
     gate = jobs["test"]["steps"][0]
-    if gate.get("if") != "needs.test-shard.result != 'success'" or "exit 1" not in gate.get("run", ""):
+    if gate.get("if") != "needs.test-shard.result != 'success' && needs.tested.outputs.known != 'true'":
+        _fail("CI/CD test may pass without the shards only for a known tree")
+    if "exit 1" not in gate.get("run", ""):
         _fail("CI/CD test must fail, not skip, when a shard fails")
-    shard = jobs["test-shard"]
-    run = next(step["run"] for step in shard["steps"] if step.get("name") == "Test")
+    for step in jobs["test"]["steps"][1:]:
+        if step.get("if") not in ("needs.tested.outputs.known != 'true'", "github.event_name == 'pull_request'"):
+            _fail(f"CI/CD test must skip the rest for a known tree: {step}")
+    run = _step(jobs["test-shard"], "Test")["run"]
     if "--shard=${{ matrix.shard }}/${{ strategy.job-total }}" not in run or "--dataflow=dump" not in run:
         _fail("CI/CD test-shard must run its own share and dump the dataflow")
-    if "tools.dataflow.merge check" not in jobs["test"]["steps"][-1].get("run", ""):
-        _fail("CI/CD test must check the merged dataflow")
+
+
+def test_cicd_checks_the_dataflow_on_pull_requests_only() -> None:
+    step = _step(_jobs()["test"], "Dataflow")
+    if step.get("if") != "github.event_name == 'pull_request'" or "tools.dataflow.merge check" not in step["run"]:
+        _fail("CI/CD test must check the merged dataflow on pull requests and never block a deploy on it")
 
 
 def test_cicd_deploys_the_commit_it_tested() -> None:
-    deploy = yaml.safe_load(CICD.read_text(encoding="utf-8"))["jobs"]["deploy"]
+    deploy = _jobs()["deploy"]
     if deploy["env"].get("DEPLOY_SHA") != "${{ github.sha }}":
         _fail("CI/CD deploy must pin DEPLOY_SHA to the commit of this run")
-    run = next(step["run"] for step in deploy["steps"] if step.get("name") == "SSH deploy")
+    run = _step(deploy, "SSH deploy")["run"]
     if '"DEPLOY_SHA",' not in run:
         _fail("CI/CD deploy must export DEPLOY_SHA to deploy/update.sh")
 
