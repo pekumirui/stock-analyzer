@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections import Counter
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, time
 
@@ -63,26 +64,41 @@ def deliverable(conn: Connection, market: Market, account_id: str, lots: Sequenc
     return out
 
 
-def _dearest(conn: Connection, account_id: str, lot: Lot, qty: int) -> Lot:
-    queued = lot
-    for ahead in book.delivering(conn, account_id).get(lot.lot_id, ()):
-        _, [queued] = margin.take([queued], ahead)
+def _after_waiting(conn: Connection, account_id: str, lots: Sequence[Lot]) -> tuple[list[Lot], dict[int, Lot]]:
+    waiting, exchanged, left = book.delivering(conn, account_id), [], {}
+    for lot in lots:
+        queued = [lot]
+        for qty in waiting.get(lot.lot_id, ()):
+            part, queued = margin.take(queued, qty)
+            exchanged += part
+        if queued:
+            [left[lot.lot_id]] = queued
+    return exchanged, left
+
+
+def _dearest(lot: Lot, queued: Lot, qty: int) -> Lot:
     [last], _ = margin.take([queued], qty)
     [first], _ = margin.take([lot], qty)
     return replace(last, premium=first.premium)
 
 
-def _check_power(conn: Connection, market: Market, account_id: str, lots: Sequence[Lot], lot: Lot, qty: int, cost: int,
-                 session: date) -> None:
-    _, rest = margin.take([lot], qty)
-    remaining = [other for other in lots if other.lot_id != lot.lot_id] + rest
-    before = book.collateral(conn, market, account_id, session)
-    after = book.collateral(conn, market, account_id, session, moving={lot.code: lot.direction * qty}, remaining=remaining)
+def _check_power(conn: Connection, market: Market, account_id: str, exchanged: Sequence[Lot], left: Mapping[int, Lot], lot: Lot, qty: int,
+                 cost: int, session: date) -> None:
+    _, rest = margin.take([left[lot.lot_id]], qty)
+    remaining = [other for lot_id, other in left.items() if lot_id != lot.lot_id] + rest
+    moving = Counter()
+    for part in exchanged:
+        if part.trade_type == "margin_long":
+            moving[part.code] += part.qty
+    before = book.collateral(conn, market, account_id, session, moving, remaining)
+    moving[lot.code] += lot.direction * qty
+    after = book.collateral(conn, market, account_id, session, moving, remaining)
     usable = after.cash_power - max(0, margin.MINIMUM_DEPOSIT - before.substitute)
     if lot.trade_type == "margin_long" and usable < cost:
         raise Rejected(f"現引きの代金が足りない: 精算金額 {cost:,} 円 > 使える現金 {usable:,} 円")
-    needed = sum(max(b.required_margin, margin.required(b.entry_value, margin.DELIVERY_MARGIN_RATE)) for b in remaining)
-    power = usable - cost + after.substitute - needed - after.reserved_margin + min(0, after.unrealized) - after.costs
+    receivable = sum(margin.exchange(part, session).realized for part in exchanged if part.trade_type == "margin_short")
+    needed = margin.required(after.notional, margin.DELIVERY_MARGIN_RATE) + after.reserved_margin - after.reserved_margin_cash
+    power = usable - cost + receivable + after.substitute - needed + min(0, after.unrealized) - after.costs
     if power < 0:
         raise Rejected(f"{NAMES[lot.trade_type]}をすると、残りの建玉の保証金が {-power:,} 円足りなくなる")
 
@@ -109,8 +125,9 @@ def deliver(paper: Engine, market: Market, account_id: str, lot_id: int, qty: in
             raise Rejected(f"{name}は {LOT} 株単位。端数（{room % LOT} 株）はその株数を含めて出す: {qty}")
         if lot.trade_type == "margin_short" and qty > (free := _free_shares(conn, account_id, lot.code)):
             raise Rejected(f"現渡しに使える現物が足りない: {qty} 株 > {free} 株（保有から、約定待ちの売りと現渡しを引いた数）")
-        cost = -margin.exchange(_dearest(conn, account_id, lot, qty), session).realized
-        _check_power(conn, market, account_id, lots, lot, qty, cost, session)
+        exchanged, left = _after_waiting(conn, account_id, lots)
+        cost = -margin.exchange(_dearest(lot, left[lot_id], qty), session).realized
+        _check_power(conn, market, account_id, exchanged, left, lot, qty, cost, session)
         reserved = max(0, cost) if lot.trade_type == "margin_long" else 0
         order_id = conn.execute(insert(Order).values(
             account_id=account_id, code=lot.code, trade_type=lot.trade_type, side=margin.CLOSE_SIDE[lot.trade_type], order_type=DELIVER,

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import random
 import sys
 from collections import Counter
+from contextlib import suppress
 from datetime import date
+from itertools import accumulate
 from pathlib import Path
 
 import pytest
@@ -12,7 +15,7 @@ sys.path.insert(0, str(ROOT / "deploy"))
 
 from alert_patterns import should_page
 
-from app.paper_trade import book, lot_delivery, margin_settlement, orders, settlement, tax, views
+from app.paper_trade import book, lot_delivery, margin, margin_settlement, orders, settlement, tax, views
 from tests.paper_trade.conftest import OPENED, SESSIONS, World, jst
 
 A, B = "72030", "67580"
@@ -168,8 +171,12 @@ HELD = 1_000_153
     (300_000 + HELD - 880_000 + 3_020_000 + 767 - 1, 0, (10_000_000, 3_000_000, 0), "1 円足りなくなる"),
     (300_000 + HELD - 880_000 + 3_050_200 + 774 + 100_000, 0, (10_100_000, 3_030_000, 0), None),
     (300_000 + HELD - 880_000 + 3_050_200 + 774 + 100_000 - 1, 0, (10_100_000, 3_030_000, 0), "1 円足りなくなる"),
-    (300_000 + HELD - 880_000 + 5_000_000 + 767 + 2_000_000, 0, (10_000_000, 5_000_000, 2_000_000), None),
-    (300_000 + HELD - 880_000 + 5_000_000 + 767 + 2_000_000 - 1, 0, (10_000_000, 5_000_000, 2_000_000), "1 円足りなくなる"),
+    (300_000 + HELD - 880_000 + 3_020_000 + 767 + 2_000_000, 0, (10_000_000, 5_000_000, 2_000_000), None),
+    (300_000 + HELD - 880_000 + 3_020_000 + 767 + 2_000_000 - 1, 0, (10_000_000, 5_000_000, 2_000_000), "1 円足りなくなる"),
+    (300_000 + HELD - 880_000 + 3_020_000 + 767 + 4_000_000, 0, (10_000_000, 7_000_000, 4_000_000), None),
+    (300_000 + HELD - 880_000 + 3_020_000 + 767 + 4_000_000 - 1, 0, (10_000_000, 7_000_000, 4_000_000), "1 円足りなくなる"),
+    (300_000 + HELD - 880_000 + 3_020_000 + 767 + 6_000_000, 0, (10_000_000, 9_000_000, 6_000_000), None),
+    (300_000 + HELD - 880_000 + 3_020_000 + 767 + 6_000_000 - 1, 0, (10_000_000, 9_000_000, 6_000_000), "1 円足りなくなる"),
 ])
 def test_genbiki_needs_the_cash_and_leaves_enough_for_the_other_lots(w, cash, shares, other, why) -> None:
     _flat(w)
@@ -185,6 +192,129 @@ def test_genbiki_needs_the_cash_and_leaves_enough_for_the_other_lots(w, cash, sh
             _deliver(w, lot, 1000)
     else:
         assert _deliver(w, lot, 1000)["reserved_cash"] == HELD
+
+
+@pytest.mark.parametrize("short,ok", [(0, True), (1, False)])
+def test_a_waiting_regulated_opening_ties_its_cash_only_once(w, short, ok) -> None:
+    _flat(w)
+    w.alert(B, D0, "003", 1)
+    w.account(cash=300_000 + HELD - 880_000 + 5_000_000 - short)
+    lot = w.lot("a1", A, LONG, 1000, 1_000_000)
+    orders.place(w.paper, w.market, "a1", orders.OrderRequest(B, "buy", 20_000, "limit", 500.0, "検証", LONG), jst(D1, "06:00"))
+    assert (_collateral(w, D1).reserved_margin, _collateral(w, D1).reserved_margin_cash) == (5_000_000, 2_000_000)
+    if ok:
+        _deliver(w, lot, 1000)
+    else:
+        with pytest.raises(orders.Rejected, match="1 円足りなくなる"):
+            _deliver(w, lot, 1000)
+
+
+@pytest.mark.parametrize("required,required_cash", [(240_000, 0), (720_000, 480_000)])
+@pytest.mark.parametrize("cash,ok", [(1_650_000, True), (2 * 800_122, True), (2 * 800_122 - 1, False)])
+def test_a_second_genbiki_counts_the_first_as_done(w, cash, ok, required, required_cash) -> None:
+    _flat(w, 1000.0)
+    w.account(cash=cash)
+    first = w.lot("a1", A, LONG, 800, 800_000, required_margin=required, required_cash=required_cash)
+    second = w.lot("a1", A, LONG, 800, 800_000)
+    waiting = _deliver(w, first, 800)
+    assert waiting["reserved_cash"] == 800_122
+    if not ok:
+        with pytest.raises(orders.Rejected, match="代金が足りない: 精算金額 800,122 円 > 使える現金 800,121 円"):
+            _deliver(w, second, 800)
+        return
+    _deliver(w, second, 800)
+    orders.cancel(w.paper, "a1", waiting["order_id"], jst(D1, "06:10"))
+    _settle(w, D1)
+    assert w.query("SELECT cash FROM pt_daily_nav") == [(cash - 800_122,)]
+    assert w.query("SELECT lot_id FROM pt_margin_lots") == [(first,)]
+
+
+def test_the_money_of_a_waiting_genwatashi_does_not_pay_for_a_genbiki(w) -> None:
+    _flat(w)
+    w.account(cash=300_000 + HELD - 1)
+    w.hold("a1", B, 2000)
+    lot, short = w.lot("a1", A, LONG, 1000, 1_000_000), w.lot("a1", B, SHORT, 2000, 1_000_000)
+    assert _deliver(w, short, 2000)["cash_change"] == 999_937
+    with pytest.raises(orders.Rejected, match="代金が足りない: 精算金額 1,000,153 円 > 使える現金 1,000,152 円"):
+        _deliver(w, lot, 1000)
+
+
+@pytest.mark.parametrize("short,ok", [(0, True), (1, False)])
+def test_a_waiting_genwatashi_backs_the_other_lots_as_if_done(w, short, ok) -> None:
+    _flat(w)
+    w.account(cash=300_000 + HELD - 299_982 - 880_000 + 3_020_000 + 767 - short)
+    w.hold("a1", B, 1000)
+    lot, losing = w.lot("a1", A, LONG, 1000, 1_000_000), w.lot("a1", B, SHORT, 1000, 300_000, required_margin=270_000, required_cash=180_000)
+    w.lot("a1", B, LONG, 20_000, 10_000_000)
+    assert _deliver(w, losing, 1000)["cash_change"] == 299_982
+    if ok:
+        _deliver(w, lot, 1000)
+    else:
+        with pytest.raises(orders.Rejected, match="1 円足りなくなる"):
+            _deliver(w, lot, 1000)
+
+
+def _random_night(w: World, rng: random.Random) -> Counter:
+    prices, terms = {A: rng.choice((300, 1100, 4000)), B: 500}, (margin.STANDARD, *margin.REGULATED.values())
+    halves, stopped = rng.random() < 0.3, {code: (D1, True, False) for code in (A, B) if rng.random() < 0.3}
+    for code in (A, B):
+        w.stock_row(code)
+        w.margin_type(code, "貸借")
+        w.prices(code, float(prices[code]), SESSIONS[:3])
+        adj, ex_rt = (0.5, "1") if halves and code == B else (1.0, None)
+        w.price(code, D1, prices[code] * adj, adj=adj, ex_rt=ex_rt)
+        w.bars(code, D1, [("09:00", prices[code] * adj, 1_000_000)])
+    for d in SESSIONS[:4]:
+        w.fees(d)
+        w.alert("99990", d, "002")
+        w.stops(d, stopped if d == D1 else None)
+    built = []
+    for trade_type in (LONG, SHORT) * 3:
+        code, qty = rng.choice((A, B)), 100 * rng.randint(1, 8)
+        built.append((code, trade_type, qty, round(prices[code] * qty * rng.uniform(0.75, 1.25)), rng.choice(terms)))
+    w.account(cash=300_000 + round(sum(entry for _, trade_type, _, entry, _ in built if trade_type == LONG) * rng.uniform(0.1, 0.8)))
+    rng.shuffle(built)
+    if rng.random() < 0.7:
+        built.sort(key=lambda lot: lot[1] == LONG)
+    held = [(w.lot("a1", *lot, required_margin=margin.required(lot[-1], term.rate), required_cash=margin.required(lot[-1], term.cash_rate)), lot[2])
+            for *lot, term in built]
+    for code in (A, B):
+        w.hold("a1", code, 100 * rng.randint(10, 40))
+    waiting, seen = {}, Counter()
+    for lot, qty in held:
+        for piece in rng.choice(((qty,), (100, max(100, qty - 100)))):
+            try:
+                placed = _deliver(w, lot, piece)
+            except orders.Rejected as refused:
+                seen["short of cash"] += "代金が足りない" in str(refused)
+                continue
+            seen["genbiki while others wait"] += bool(waiting) and placed["action"] == "現引き"
+            waiting[placed["order_id"]] = placed["action"]
+        if rng.random() < 0.2:
+            with suppress(orders.Rejected):
+                _place(w, "cash", "buy", 100, jst(D1, "06:00"), rng.choice((A, B)))
+    dropped = {"現引き": rng.choice((0, 0.5)), "現渡し": rng.choice((0, 1, 1))}
+    for order, action in list(waiting.items()):
+        if rng.random() < dropped[action]:
+            orders.cancel(w.paper, "a1", order, jst(D1, "06:10"))
+            seen[f"{waiting.pop(order)} cancelled"] += 1
+    _settle(w, D1)
+    for order, action in waiting.items():
+        seen[f"{action} {_order(w, order)[0]}"] += 1
+    return seen
+
+
+def test_a_genbiki_never_overdraws_whatever_becomes_of_the_other_orders(tmp_path) -> None:
+    seen = Counter()
+    for seed in range(24):
+        w = World(tmp_path / str(seed))
+        seen += _random_night(w, random.Random(seed))  # nosec B311
+        balances = list(accumulate(amount for (amount,) in w.query("SELECT amount FROM pt_cash_ledger ORDER BY entry_id")))
+        assert min(balances) >= 0, seed
+        assert w.query("SELECT order_id FROM pt_orders JOIN pt_cash_ledger USING (order_id) WHERE order_type = 'deliver' "
+                       "AND pt_orders.trade_type = 'margin_long' GROUP BY order_id HAVING -SUM(amount) > reserved_cash") == []
+    ends = [f"{name} {end}" for name in ("現引き", "現渡し") for end in ("cancelled", "expired", "filled")]
+    assert not {"genbiki while others wait", "short of cash", *ends} - set(seen)
 
 
 @pytest.mark.parametrize("short,ok", [(0, True), (1, False)])
