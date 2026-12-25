@@ -216,6 +216,8 @@ BS と同じ作り（`fs_summary.py` の `BOOKS`、要素は `config/xbrl/pl_sum
 
 `xbrl_normalize.py --rebuild` は `xbrl_financials`・`xbrl_segments`・大株主の行を消し、取り込み済みの書類（短信 PDF を含む）を `xbrl_facts` から今のマッピングで作り直す。`xbrl_facts` は消さないので、財務3表は変わらない。最初に全行を消すので、終わるまで修正履歴と売上総利益が空になる。絞れるときは `--since` を使う。
 
+cron の `xbrl_normalize.py` は、まだ正規化していない書類と、正規化のあとに読み直した書類だけを処理する。終えた印は `xbrl_filings.normalized_at` で、行が 1 つも出なかった書類にも付く（KAB-956）。マッピングを変えても終えた書類は拾わないので、`--since` か `--rebuild` を流す。
+
 ### 過去の書類の表示リンクを埋める
 
 `jobs/xbrl/xbrl_presentation.py` は cron に載せず手で流す。

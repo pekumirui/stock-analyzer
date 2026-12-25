@@ -599,6 +599,7 @@ def normalize_filing(db: Session, filing: XbrlFiling, now: datetime | None = Non
         ]
     segments = normalize_segments(db, filing, now=generated)
     shareholders = normalize_shareholders(db, filing, now=generated)
+    filing.normalized_at = generated
     return {
         "upserted": upserted,
         "missing_required": missing,
@@ -630,6 +631,7 @@ def rebuild_all(db: Session, *, code: str | None = None) -> dict[str, int]:
         n_maj = db.query(XbrlMajorShareholder).delete(synchronize_session="fetch")
         n_cat = db.query(XbrlShareholdingByCategory).delete(synchronize_session="fetch")
     n_hdr = scoped(XbrlShareholderFiling).delete(synchronize_session="fetch")
+    scoped(XbrlFiling).update({XbrlFiling.normalized_at: None}, synchronize_session=False)
     db.commit()
     db.expire_all()
     processed = errors = 0

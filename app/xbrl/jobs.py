@@ -322,7 +322,8 @@ def filings_pending_normalize(db: Session) -> list[XbrlFiling]:
         .outerjoin(latest, latest.c.filing_id == XbrlFiling.id)
         .filter(XbrlFiling.parse_status == "parsed")
         .filter(
-            (latest.c.generated_at.is_(None))
+            (latest.c.generated_at.is_(None) & XbrlFiling.normalized_at.is_(None))
+            | (XbrlFiling.parsed_at > XbrlFiling.normalized_at)
             | (
                 XbrlFiling.parsed_at.isnot(None)
                 & (XbrlFiling.parsed_at > latest.c.generated_at)
