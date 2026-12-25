@@ -25,6 +25,7 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
     ),
     AlertPattern("batch", "prices", r"gap daily_prices "),
     AlertPattern("batch", "monthly", r"gap monthly "),
+    AlertPattern("batch", "xbrl", r"gap xbrl "),
     AlertPattern("batch", "summary", r"failed=0*[1-9][0-9]*"),
     AlertPattern("batch", "summary", r"errors=0*[1-9][0-9]*"),
     AlertPattern("batch", "summary", r"stale_new=0*[1-9][0-9]*"),

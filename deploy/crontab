@@ -100,6 +100,10 @@ SHELL=/bin/bash
 15 0-6 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_archive.py --limit 1000
 30 7 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_codes.py
 40 8-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_documents.py
+# 取り込めていない決算短信と、正規化が終わらない・空になった書類を gap xbrl の行で Slack に出す（KAB-957）。
+# XBRL の連鎖の最後の回のあと。規則は docs/jobs/xbrl.md「毎晩の答え合わせ」
+45 23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/xbrl/xbrl_gap.py
+
 # 有報・半期報の XBRL → xbrl_financials（KAB-73）。新しい書類から 1 回 300 件（約 14 分）。過去分は毎時少しずつ
 50 8-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/edinet/edinet_xbrl.py --limit 300
 # 短信の添付資料と有報の章 → data/corpus/corpus.db（KAB-714。docs/jobs/corpus.md）。その日の tdnet_xbrl_r2 と最後の edinet_xbrl のあと。stock.db は読むだけ
