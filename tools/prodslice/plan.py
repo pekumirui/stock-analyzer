@@ -68,6 +68,7 @@ PLAN: tuple[tuple[str, Rule], ...] = (
     ("margin_alerts", ByCode()),
     ("margin_balances", ByCode()),
     ("lending_fees", ByCode()),
+    ("lending_stops", ByCode()),
     ("short_positions", ByCode()),
     ("indicators", ByCode()),
     ("screen_metrics", ByCode()),

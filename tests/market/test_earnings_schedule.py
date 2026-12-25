@@ -452,6 +452,7 @@ def test_batch_syncs_after_indicators() -> None:
             patch("jobs.market.run_batch.analytics.compute_indicators", compute_indicators), \
             patch("jobs.market.run_batch.analytics.compute_earnings_events", compute_earnings_events), \
             patch("jobs.market.run_batch.lending_fees.ingest", lambda db, day: None), \
+            patch("jobs.market.run_batch.lending_stops.ingest", lambda db, day: None), \
             patch("jobs.market.run_batch.sync", sync_fn), \
             patch("sys.argv", ["run_batch.py", "--date", "2026-10-02"]), \
             redirect_stdout(buf):
@@ -472,6 +473,7 @@ def test_batch_syncs_after_indicators() -> None:
             patch("jobs.market.run_batch.analytics.compute_indicators", compute_indicators), \
             patch("jobs.market.run_batch.analytics.compute_earnings_events", compute_earnings_events), \
             patch("jobs.market.run_batch.lending_fees.ingest", lambda db, day: None), \
+            patch("jobs.market.run_batch.lending_stops.ingest", lambda db, day: None), \
             patch("jobs.market.run_batch.sync", sync_boom), \
             patch("sys.argv", ["run_batch.py", "--date", "2026-10-02"]), \
             redirect_stdout(buf):

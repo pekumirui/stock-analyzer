@@ -78,6 +78,7 @@ PAGE: tuple[tuple[str, str], ...] = (
     ),
     ("batch", "edinet lvh done parsed=0 failed=0 missing=0 errors=3 refreshed=0"),
     ("batch", "2026-12-22 19:30:05 WARNING lending_fees missing app_date=2026-12-21 file_app_date=2026-12-18"),
+    ("batch", "2026-12-25 19:30:06 WARNING lending_stops failed LendingStopsError: 見出しが違う"),
     ("mcp", "ERROR: something broke"),
     ("mcp", "Traceback (most recent call last):"),
     ("mcp", "MCP_TOKEN is unset; all requests will be 401"),

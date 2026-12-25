@@ -266,6 +266,21 @@ class LendingFee(Base):
     restriction = Column(String, comment="日証金の制限。注意 / 停止。無ければ NULL")
 
 
+class LendingStop(Base):
+    __tablename__ = "lending_stops"
+    __table_args__ = (
+        {"sqlite_with_rowid": False,
+         "comment": "日証金が貸借取引の申込を止めている銘柄。取った日ごとに一覧を丸ごと持つ。"
+                    "配布は今の一覧だけなので、取り損ねた日は後から埋まらない。"
+                    "現引きが止まる銘柄は app/market/margin.py の genbiki_stops_for で引く"},
+    )
+    taken_on = Column(Date, primary_key=True, comment="一覧を取った日（JST）")
+    code = Column(String(5), primary_key=True, info={"ref": "stocks.code"})
+    effective_on = Column(Date, nullable=False, comment="当初実施日。停止の範囲が後から現引きまで広がっても変わらない")
+    blocks_genbiki = Column(Boolean, nullable=False, comment="1=新規売りと現引きの停止, 0=新規売りだけの停止")
+    afternoon = Column(Boolean, nullable=False, comment="1=実施日は午後立会分から停止")
+
+
 class IndexBar(Base):
     __tablename__ = "index_bars"
     __table_args__ = (

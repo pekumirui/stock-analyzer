@@ -4,12 +4,12 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import MarginAlert as A
 from ..models import MarginBalance as B
-from ..models import LendingFee, SectorShortSelling, ShortPosition, Stock, StockClassInterval, Topix
+from ..models import LendingFee, LendingStop, SectorShortSelling, ShortPosition, Stock, StockClassInterval, Topix
 from ..paper_trade.calendar import next_session, previous_session
 
 MARGIN_TYPES = ("貸借", "信用", "その他")
@@ -33,6 +33,12 @@ class Balance:
     @property
     def ratio(self) -> float | None:
         return margin_ratio(self.long_vol, self.short_vol)
+
+
+@dataclass(frozen=True)
+class GenbikiStop:
+    effective_on: date
+    afternoon: bool
 
 
 def margin_ratio(long_vol: float | None, short_vol: float | None) -> float | None:
@@ -130,3 +136,18 @@ def lending_fees_on(db: Session, day: date, code: str | None = None) -> tuple[da
     latest = latest_lending_date(db, day)
     q = select(LendingFee).where(LendingFee.app_date == latest)
     return latest, {r.code: r for r in db.scalars(q if code is None else q.where(LendingFee.code == code))}
+
+
+def latest_lending_stops_date(db: Session, session: date) -> date | None:
+    return db.scalar(select(func.max(LendingStop.taken_on)).where(LendingStop.taken_on < session))
+
+
+def genbiki_stops_for(db: Session, session: date) -> dict[str, GenbikiStop] | None:
+    s = LendingStop
+    latest = latest_lending_stops_date(db, session)
+    if latest is None:
+        return None
+    in_force = or_(and_(s.taken_on == latest, s.effective_on <= session),
+                   and_(s.taken_on == session, s.effective_on == session))
+    rows = db.execute(select(s.code, s.effective_on, s.afternoon).where(s.blocks_genbiki, in_force).order_by(s.taken_on))
+    return {code: GenbikiStop(effective_on, afternoon) for code, effective_on, afternoon in rows}
