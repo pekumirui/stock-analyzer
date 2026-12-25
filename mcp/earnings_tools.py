@@ -5,9 +5,10 @@ import re
 import sqlite3
 import urllib.error
 import urllib.request
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from datetime import date, timedelta
 from decimal import Decimal
+from statistics import median
 from typing import Any, Callable, Mapping, NamedTuple
 from urllib.parse import quote, urlencode, urlparse
 
@@ -21,6 +22,7 @@ APP_TIMEOUT = 20
 DEFAULT_DAY_LIMIT = 150
 MAX_DAY_LIMIT = 1000
 MAX_BAR_DAYS = 250
+PER_YEARS = (1, 3, 5)
 SORTS = ("time", "pts_up", "pts_down", "pts_abs")
 QUARTERS = ("1Q", "2Q", "3Q", "4Q")
 PERIOD_Q = {"1Q": "1Q", "2Q": "2Q", "3Q": "3Q", "4Q": "4Q", "FY": "4Q", "5Q": "4Q"}
@@ -651,6 +653,26 @@ def _daily_bars(ch: dict[str, Any], days: int) -> str:
     return _tsv([["日付", "始値", "高値", "安値", "終値", "出来高", "前日比%"], *rows])
 
 
+def _per_range_lines(ch: dict[str, Any]) -> list[str]:
+    t, steps = ch["t"], ch["fund"]
+    eps = [None, *steps["eps"]]
+    per = [_per(close, eps[bisect_right(steps["t"], d)]) for d, close in zip(t, ch["c"])]
+    now = per[-1]
+    rows = []
+    for years in PER_YEARS:
+        lo = bisect_left(t, _years_back(date.fromisoformat(t[-1]), years).isoformat())
+        known = [p for p in per[lo:] if p is not None]
+        stats = [min(known), median(known), max(known)] if known else [None] * 3
+        below = None if now is None else sum(p <= now for p in known) / len(known) * 100
+        rows.append([f"{years}年", t[lo], f"{len(known)}/{len(t) - lo}", *(_num(x, 2) for x in stats), _num(below)])
+    if not known:
+        return []
+    return ["", "## 予想PERの過去の水準（各日の終値 ÷ その日の会社予想EPS。引け後の開示は翌営業日から効く。株式分割は調整後）",
+            f"今 {now:.2f}（{t[-1]}）" if now is not None else
+            f"今（{t[-1]}）の予想PERは無い（会社予想が無いか、予想EPSが 0 以下）。表は予想PERのあった日だけの値",
+            _tsv([["過去", "始まり", "予想PERのある日/株価のある日", "最小", "中央値", "最大", "今以下だった日%"], *rows])]
+
+
 def _shares(v: Any) -> str:
     return "" if v is None else f"{v:,.0f}株"
 
@@ -742,7 +764,8 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
                 (f"騰落% 5日 {_pct(_ret(cl, i, 5))} / 20日 {_pct(_ret(cl, i, 20))} / 60日 {_pct(_ret(cl, i, 60))} / "
                 f"120日 {_pct(_ret(cl, i, 120))} / 240日 {_pct(_ret(cl, i, 240))}"),
                 f"52週高値 {hi_v}（現値は {_pct((cl[i] / hi_v - 1) * 100)}%） / 52週安値 {lo_v}（{_pct((cl[i] / lo_v - 1) * 100)}%）",
-                f"出来高 20日平均 {sum(v20) / len(v20):,.0f} / 60日平均 {sum(v60) / len(v60):,.0f}"]
+                f"出来高 20日平均 {sum(v20) / len(v20):,.0f} / 60日平均 {sum(v60) / len(v60):,.0f}",
+                *_per_range_lines(ch)]
     perf = get_json(f"/api/earnings-performance/{c}", None, APP_TIMEOUT)
     if isinstance(perf, list) and perf:
         rows = [["決算日", "翌日%", "翌日対TOPIX%", "5日%", "5日対TOPIX%", "20日%", "20日対TOPIX%", "60日%", "60日対TOPIX%"]]

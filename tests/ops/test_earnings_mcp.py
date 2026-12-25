@@ -117,7 +117,8 @@ OVERVIEW = {"code": "26740", "name": "ハードオフ", "market": "プライム"
 DAYS = [f"2025-{m_:02d}-{d:02d}" for m_ in range(1, 13) for d in (5, 12, 19, 26)] * 6
 CHART = {"t": sorted(set(DAYS)) + [f"2026-10-{d:02d}" for d in range(1, 17)],
          "o": [95.0 + i for i in range(48 + 16)], "c": [100.0 + i for i in range(48 + 16)], "h": [110.0 + i for i in range(48 + 16)],
-         "l": [90.0 + i for i in range(48 + 16)], "v": [1000] * 64}
+         "l": [90.0 + i for i in range(48 + 16)], "v": [1000] * 64,
+         "fund": {"t": ["2025-01-01"], "eps": [10.0], "op_q": [None], "op_ttm": [None]}}
 PERF = [{"disclosed_date": "2026-08-06", "return_1d": 5.0, "alpha_1d": 4.0}]
 
 
@@ -535,6 +536,57 @@ def test_stock_overview_says_when_daily_bars_are_missing():
 
     assert et.tool_stock_overview({"days": 5}, get_json, "26740").endswith("日足を読めませんでした。")
     assert "日足" not in et.tool_stock_overview({}, get_json, "26740")
+
+
+PER_TITLE = ("## 予想PERの過去の水準（各日の終値 ÷ その日の会社予想EPS。引け後の開示は翌営業日から効く。株式分割は調整後）\n")
+PER_HEAD = "過去\t始まり\t予想PERのある日/株価のある日\t最小\t中央値\t最大\t今以下だった日%\n"
+
+
+def _per_section(closes: dict[str, float], steps: dict[str, float | None]) -> str | None:
+    days, prices = list(closes), list(closes.values())
+    chart = {"t": days, **{k: prices for k in "ohlc"}, "v": [1000] * len(days),
+             "fund": {"t": list(steps), "eps": list(steps.values())}}
+
+    def get_json(path, _params, _timeout):
+        return chart if path.startswith("/api/chart/") else OVERVIEW if path.endswith("/overview") else []
+
+    text = et.tool_stock_overview({}, get_json, "26740")
+    assert "## 株価（調整後。" in text
+    return text.split(PER_TITLE)[1] if PER_TITLE in text else None
+
+
+def test_stock_overview_per_range_over_1_3_5_years():
+    closes = {"2021-12-24": 9000.0, "2021-12-27": 400.0, "2023-12-25": 300.0, "2025-12-24": 100.0,
+              "2025-12-25": 200.0, "2026-06-01": 240.0, "2026-12-24": 500.0, "2026-12-25": 220.0}
+    steps = {"2021-01-01": 10.0, "2026-06-01": 20.0, "2026-12-25": 10.0}
+    assert _per_section(closes, steps) == (
+        "今 22.00（2026-12-25）\n" + PER_HEAD +
+        "1年\t2025-12-25\t4/4\t12.00\t21.00\t25.00\t75.0\n"
+        "3年\t2023-12-25\t6/6\t10.00\t21.00\t30.00\t66.7\n"
+        "5年\t2021-12-27\t7/7\t10.00\t22.00\t40.00\t57.1")
+
+
+def test_stock_overview_per_range_leaves_out_days_without_a_positive_forecast():
+    closes = {"2026-12-18": 100.0, "2026-12-21": 100.0, "2026-12-22": 100.0, "2026-12-23": 120.0, "2026-12-24": 100.0,
+              "2026-12-25": 110.0}
+    steps = {"2026-12-21": None, "2026-12-22": 10.0, "2026-12-24": -5.0, "2026-12-25": 10.0}
+    row = "\t2026-12-18\t3/6\t10.00\t11.00\t12.00\t66.7"
+    assert _per_section(closes, steps) == (
+        "今 11.00（2026-12-25）\n" + PER_HEAD + "\n".join(f"{y}年{row}" for y in (1, 3, 5)))
+
+
+def test_stock_overview_per_range_when_there_is_no_per_today():
+    closes = {"2023-01-04": 100.0, "2023-01-05": 140.0, "2025-12-26": 100.0, "2026-12-25": 110.0}
+    assert _per_section(closes, {"2023-01-04": 10.0, "2025-01-01": None}) == (
+        "今（2026-12-25）の予想PERは無い（会社予想が無いか、予想EPSが 0 以下）。表は予想PERのあった日だけの値\n" + PER_HEAD +
+        "1年\t2025-12-26\t0/2\t\t\t\t\n"
+        "3年\t2025-12-26\t0/2\t\t\t\t\n"
+        "5年\t2023-01-04\t2/4\t10.00\t12.00\t14.00\t")
+
+
+@pytest.mark.parametrize("steps", [{}, {"2017-01-31": None}, {"2017-01-31": -3.0}, {"2017-01-31": 0.0}, {"2026-12-28": 10.0}])
+def test_stock_overview_has_no_per_range_without_a_forecast(steps):
+    assert _per_section({"2026-12-24": 100.0, "2026-12-25": 110.0}, steps) is None
 
 
 def test_app_get_stays_on_loopback_paths(monkeypatch):

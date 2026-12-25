@@ -2663,7 +2663,8 @@ def tool_market_context(args: dict[str, Any]) -> str:
 
 
 def tool_stock_find(args: dict[str, Any]) -> str:
-    return screen_tools.tool_stock_find(args, open_db, _stock_session)
+    codes = list(dict.fromkeys(parse_code(c) for c in earnings_tools._str_list(args.get("codes"), "codes")))
+    return screen_tools.tool_stock_find(args, open_db, _stock_session, codes=codes)
 
 
 def tool_financial_statements(args: dict[str, Any]) -> str:
@@ -3448,6 +3449,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
             "最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
             "貸借区分（空売りできるか）・信用規制（売り禁・増担）・信用残高と信用倍率・貸借銘柄の直近の逆日歩（1 株 1 日あたりの円）・機関の空売り報告（0.5% 以上）も出す。"
+            "予想PERの過去 1・3・5 年の最小・中央値・最大と、今の値がその中のどこか（今以下だった日の割合）も出す。"
             "days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。"
         ),
         {
@@ -3476,6 +3478,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、filters に書いた項目の値つきで返す。"
             "min も max も無い項目は、絞り込まずに値の列だけ出す。"
+            "銘柄を横に並べて比べるなら codes、同業の水準を見るなら sector_medians。"
             "直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。絞り込む項目の値が無い会社は外れ、その社数を書く。\n"
             "規制の列は、公表済みの最新の信用規制（売り禁・注意喚起・増担・日々公表・監理など）。空欄は規制なし。\n"
             "shortable: true で足す「逆日歩/日」は、直近の申込日の 1 株 1 日あたりの円と、終値に対する %。0 は株不足なしか入札の結果 0 円、"
@@ -3507,7 +3510,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                         "required": ["field"],
                     },
                 },
+                "codes": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "この銘柄だけを対象にする（100 銘柄まで）。例 [\"3038\", \"7203\"]",
+                },
                 "sectors": {"type": "array", "items": {"type": "string"}, "description": "33業種名（電気機器）"},
+                "sector_medians": {
+                    "type": "boolean",
+                    "description": "true なら、該当した全社（limit で切る前）の業種ごとの社数と、出している項目の中央値を足す",
+                },
                 "markets": {"type": "array", "items": {"type": "string", "enum": list(screen_tools.MARKETS)}},
                 "margin_types": {
                     "type": "array",
@@ -3520,7 +3532,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 },
                 "sort": {"type": "string", "description": "並べる項目。既定は min か max のある最初の項目、無ければ market_cap"},
                 "order": {"type": "string", "enum": list(screen_tools.ORDERS), "description": "既定 desc（大きい順）"},
-                "limit": {"type": "integer", "description": "1-100、既定 30"},
+                "limit": {"type": "integer", "description": "1-100、既定 30。codes があれば既定 100"},
             },
         },
         tool_stock_find,
