@@ -116,6 +116,15 @@ def test_cicd_test_fails_when_a_shard_does_not_pass() -> None:
         _fail("CI/CD test must check the merged dataflow")
 
 
+def test_cicd_deploys_the_commit_it_tested() -> None:
+    deploy = yaml.safe_load(CICD.read_text(encoding="utf-8"))["jobs"]["deploy"]
+    if deploy["env"].get("DEPLOY_SHA") != "${{ github.sha }}":
+        _fail("CI/CD deploy must pin DEPLOY_SHA to the commit of this run")
+    run = next(step["run"] for step in deploy["steps"] if step.get("name") == "SSH deploy")
+    if '"DEPLOY_SHA",' not in run:
+        _fail("CI/CD deploy must export DEPLOY_SHA to deploy/update.sh")
+
+
 def test_cicd_wiki_name_differs() -> None:
     data = yaml.safe_load(CICD.read_text(encoding="utf-8"))
     wiki = yaml.safe_load(WIKI.read_text(encoding="utf-8"))

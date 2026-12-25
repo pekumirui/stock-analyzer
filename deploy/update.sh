@@ -170,8 +170,16 @@ if [ "$fetch_ok" -ne 1 ]; then
   fi
   exit 1
 fi
+deploy_target=refs/remotes/origin/main
+if [ -n "${DEPLOY_SHA:-}" ]; then
+  if ! git merge-base --is-ancestor "$DEPLOY_SHA" "$deploy_target"; then
+    echo "DEPLOY_SHA=${DEPLOY_SHA} は origin/main に無いコミットなので、デプロイしません。" >&2
+    exit 1
+  fi
+  deploy_target="$DEPLOY_SHA"
+fi
 git checkout -q main
-git merge --ff-only refs/remotes/origin/main
+git merge --ff-only "$deploy_target"
 flock -u 8
 
 upsert_env() {

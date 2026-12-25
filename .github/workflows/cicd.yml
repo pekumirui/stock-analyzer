@@ -317,6 +317,7 @@ jobs:
       group: vps-production
       cancel-in-progress: false
     env:
+      DEPLOY_SHA: ${{ github.sha }}
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
       VPS_PORT: ${{ secrets.VPS_PORT }}
@@ -372,7 +373,7 @@ jobs:
           p.chmod(0o600)
           PY
 
-          echo "Deploy $GITHUB_SHA → ${USER}@${HOST}:${APP_DIR}"
+          echo "Deploy $DEPLOY_SHA → ${USER}@${HOST}:${APP_DIR}"
           python3 - <<'PY' | ssh -i "$HOME/.ssh/id_deploy" \
             -p "$PORT" \
             -o BatchMode=yes \
@@ -392,6 +393,7 @@ jobs:
           print(f"VPS_DOMAIN len={len(os.environ['VPS_DOMAIN'])}", file=sys.stderr)
           keys = [
               "APP_DIR",
+              "DEPLOY_SHA",
               "VPS_DOMAIN",
               "JQUANTS_API_KEY",
               "ESTAT_APP_ID",
