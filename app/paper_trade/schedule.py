@@ -14,22 +14,32 @@ class Window:
     cancel_until: datetime | None
 
 
-def schedule(received_at: datetime, trading_days: Sequence[date]) -> Window:
+def _session(received_at: datetime, trading_days: Sequence[date], closes_at: time) -> tuple[datetime, date]:
     if received_at.utcoffset() is None:
         raise ValueError("受付時刻にはタイムゾーンが必要です")
     local = received_at.astimezone(JST)
-    today = local.date()
-    clock = local.time()
-    earliest = today + timedelta(days=1) if clock >= time(15, 25) else today
+    earliest = local.date() + timedelta(days=1) if local.time() >= closes_at else local.date()
     index = bisect_left(trading_days, earliest)
     if index == len(trading_days):
         raise ValueError("対象営業日が営業日一覧にありません")
-    session = trading_days[index]
-    if session != today or clock < time(9):
-        start = datetime.combine(session, time(9), JST)
-    elif time(11, 30) <= clock < time(12, 30):
-        start = datetime.combine(session, time(12, 30), JST)
-    else:
-        start = local.replace(second=0, microsecond=0) + timedelta(minutes=1)
-        return Window(session, start, None)
-    return Window(session, start, start - timedelta(seconds=1))
+    return local, trading_days[index]
+
+
+def _until(start: datetime) -> Window:
+    return Window(start.date(), start, start - timedelta(seconds=1))
+
+
+def schedule(received_at: datetime, trading_days: Sequence[date]) -> Window:
+    local, session = _session(received_at, trading_days, time(15, 25))
+    clock = local.time()
+    if session != local.date() or clock < time(9):
+        return _until(datetime.combine(session, time(9), JST))
+    if time(11, 30) <= clock < time(12, 30):
+        return _until(datetime.combine(session, time(12, 30), JST))
+    return Window(session, local.replace(second=0, microsecond=0) + timedelta(minutes=1), None)
+
+
+def delivery_schedule(received_at: datetime, trading_days: Sequence[date]) -> Window:
+    local, session = _session(received_at, trading_days, time(16))
+    opens = datetime.combine(session, time(6, 30), JST)
+    return _until(opens) if local < opens else Window(session, local, None)

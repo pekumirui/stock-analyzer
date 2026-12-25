@@ -92,7 +92,7 @@
   <label>絞り込み <input id="q" type="search" placeholder="テーブル名・バッチ・API の一部"></label>
   <label>機能 <select id="dom"><option value="">すべて</option></select></label>
   <span class="legend"><span class="W">W</span>書き込み（読み取りも含む） <span class="R">R</span>読み取りだけ</span>
-  <span class="note">自動生成（<code>python -m pytest tests --dataflow=write</code>）。テストが通った道だけなので下限。</span>
+  <span class="note">自動生成（PR の CI が <code>python -m tools.ci.gendocs</code> で作る）。テストが通った道だけなので下限。</span>
 </header>
 <section id="panel">
   <p class="hint" id="hint">行（バッチ・API）か列（テーブル）の名前を押すと、つながるバッチ・API とテーブルをここに図で出す。図の箱を押すとそこへ移る。</p>
@@ -152,7 +152,7 @@
 {"name":"jobs/monthly/tdnet_monthly_pdf_sidecar.py","kind":"job","domain":"monthly","rw":{"monthly_elements":"R","monthly_values":"R"},"calls":[]},
 {"name":"jobs/monthly/tdnet_monthly_r2.py","kind":"job","domain":"monthly","rw":{"stocks":"R"},"calls":[]},
 {"name":"jobs/ops/rebuild_daily_prices.py","kind":"job","domain":"common","rw":{"daily_prices":"W"},"calls":[]},
-{"name":"jobs/paper_trade/settle.py","kind":"job","domain":"common","rw":{"daily_prices":"R","lending_fees":"R","margin_alerts":"R","statements":"R","stock_class_intervals":"R","stocks":"R","topix":"R"},"calls":[]},
+{"name":"jobs/paper_trade/settle.py","kind":"job","domain":"common","rw":{"daily_prices":"R","lending_fees":"R","lending_stops":"R","margin_alerts":"R","statements":"R","stock_class_intervals":"R","stocks":"R","topix":"R"},"calls":[]},
 {"name":"jobs/supply/material_stats.py","kind":"job","domain":"supply","rw":{"material_monthly":"W","material_trade_country":"W"},"calls":[]},
 {"name":"jobs/xbrl/pdf_segments.py","kind":"job","domain":"xbrl","rw":{"statements":"R","tdnet_pdf_documents":"R","xbrl_filings":"R","xbrl_financials":"R","xbrl_segments":"W","xbrl_std_items":"R"},"calls":[]},
 {"name":"jobs/xbrl/tdnet_list.py","kind":"job","domain":"xbrl","rw":{"tdnet_disclosures":"W"},"calls":[]},

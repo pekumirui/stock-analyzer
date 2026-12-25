@@ -44,6 +44,7 @@ def test_every_table_exists_with_the_pt_prefix(engine) -> None:
     assert names == {
         "pt_accounts", "pt_orders", "pt_fills", "pt_positions", "pt_tax_years", "pt_dividend_rights",
         "pt_corporate_actions", "pt_cash_ledger", "pt_daily_nav", "pt_reads", "pt_margin_lots",
+        "pt_deliveries",
     }
 
 
@@ -70,6 +71,7 @@ def test_orders_that_can_happen_are_stored(engine, over: dict) -> None:
 OPENING = {"trade_type": "margin_long", "reserved_cash": 0, "reserved_margin": 90_045, "margin_rate": 0.3}
 FORCED = {"trade_type": "margin_long", "side": "sell", "reserved_cash": 0, "order_type": "market", "limit_price": None,
           "cancel_until": None, "origin": "margin_call"}
+DELIVER = {"trade_type": "margin_long", "side": "sell", "reserved_cash": 0, "order_type": "deliver", "limit_price": None, "lot_id": 1}
 
 
 @pytest.mark.parametrize(("over", "ok"), [
@@ -91,6 +93,16 @@ FORCED = {"trade_type": "margin_long", "side": "sell", "reserved_cash": 0, "orde
     ({**FORCED, "side": "buy", "margin_rate": 0.3}, False),
     ({**FORCED, "cancel_until": CANCEL}, False),
     ({**FORCED, "order_type": "limit", "limit_price": 3000.0}, False),
+    (DELIVER, True),
+    ({**DELIVER, "reserved_cash": 300_000}, True),
+    ({**DELIVER, "trade_type": "margin_short", "side": "buy"}, True),
+    ({**DELIVER, "trade_type": "margin_short", "side": "buy", "reserved_cash": 1}, False),
+    ({**DELIVER, "lot_id": None}, False),
+    ({"lot_id": 1}, False),
+    ({**DELIVER, "side": "buy", "margin_rate": 0.3}, False),
+    ({**DELIVER, "trade_type": "margin_short", "margin_rate": 0.3}, False),
+    ({**DELIVER, "trade_type": "cash"}, False),
+    ({**DELIVER, "origin": "due"}, False),
     ({"closed_reason": "追証"}, False),
     ({"closed_reason": "追証", "status": "cancelled", "closed_at": CLOSED}, True),
 ])
@@ -161,8 +173,24 @@ def test_a_trade_entry_names_its_order(engine) -> None:
         _insert(engine, pt.CashEntry, {"account_id": "acct-1", "booked_at": CLOSED, "kind": "buy", "amount": -1, "code": "72030"})
 
 
-def test_the_ledger_is_append_only(engine) -> None:
-    for stmt in (update(pt.CashEntry).values(amount=1), delete(pt.CashEntry)):
+DELIVERY = {"order_id": 1, "account_id": "acct-1", "code": "72030", "trade_type": "margin_long", "qty": 100, "entry_value": 300_000,
+            "required_margin": 90_000, "required_cash": 0, "delivered_on": OPENED, "settles_on": date(2026, 12, 18)}
+
+
+@pytest.mark.parametrize("over", [{"trade_type": "cash"}, {"qty": 0}, {"required_cash": 90_001}, {"settles_on": OPENED}, {"order_id": 2}])
+def test_a_delivery_belongs_to_one_order_and_settles_later(engine, over: dict) -> None:
+    _insert(engine, pt.Order, _order(**DELIVER))
+    with pytest.raises((IntegrityError, StatementError)):
+        _insert(engine, pt.Delivery, {**DELIVERY, **over})
+    _insert(engine, pt.Delivery, DELIVERY)
+    with pytest.raises(IntegrityError):
+        _insert(engine, pt.Delivery, DELIVERY)
+
+
+def test_the_ledger_and_deliveries_are_append_only(engine) -> None:
+    _insert(engine, pt.Order, _order(**DELIVER))
+    _insert(engine, pt.Delivery, DELIVERY)
+    for stmt in (update(pt.CashEntry).values(amount=1), delete(pt.CashEntry), update(pt.Delivery).values(qty=1), delete(pt.Delivery)):
         with pytest.raises(IntegrityError, match="足すだけ"):
             with engine.begin() as conn:
                 conn.execute(stmt)

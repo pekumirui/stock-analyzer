@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import difflib
 import json
 import os
 import sys
@@ -34,9 +33,9 @@ _modules: dict[str, str] = {}
 def pytest_addoption(parser):
     parser.addoption(
         "--dataflow",
-        choices=("write", "check", "dump"),
+        choices=("dump",),
         default=None,
-        help="テスト中の SQL から docs/DATA_FLOW.md と docs/dataflow/ を書く（write）か、今のファイルと突き合わせる（check）。dump は拾った読み書きを DATAFLOW_DUMP に書くだけで、分けたジョブの分を `python -m tools.dataflow.merge` がまとめて突き合わせる",
+        help="テスト中の SQL から拾った読み書きを DATAFLOW_DUMP に書く。`python -m tools.ci.gendocs` が合わせて docs/DATA_FLOW.md と docs/dataflow/ を作る",
     )
 
 
@@ -127,7 +126,7 @@ def _dump_seen() -> dict[str, dict[str, str]]:
     return {f"{m}:{q}": {t: "".join(sorted(rw)) for t, rw in v.items()} for (m, q), v in _seen.items()}
 
 
-def _merge_seen(dumped: dict[str, dict[str, str]]) -> None:
+def merge_seen(dumped: dict[str, dict[str, str]]) -> None:
     for key, tables_rw in dumped.items():
         mod, qual = key.split(":", 1)
         seen = _seen[(mod, qual)]
@@ -139,7 +138,7 @@ def _merge_seen(dumped: dict[str, dict[str, str]]) -> None:
 def pytest_testnodedown(node, error):
     dumped = getattr(node, "workeroutput", {}).get("dataflow")
     if dumped:
-        _merge_seen(dumped)
+        merge_seen(dumped)
 
 
 def collect():
@@ -181,46 +180,15 @@ def collect():
     )
 
 
-WHAT = f"docs/DATA_FLOW.md と {PAGE_DIR}/"
-
-
-def finish(mode: str, line) -> bool:
+def write_docs() -> None:
     files = render(*collect())
-    stale = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / PAGE_DIR).glob("*") if p.is_file())
-    stale = [rel for rel in stale if rel not in files]
-    if mode == "write":
-        for rel, text in files.items():
-            path = ROOT / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-        for rel in stale:
-            (ROOT / rel).unlink()
-        line(f"dataflow: {WHAT} を書いた", green=True)
-        from tools.jobs.render import write as write_jobs
-        from tools.schema.render import write as write_schema
-        from tools.screen.render import write as write_screens
-
-        for rel in [*write_jobs(), *write_screens(), *write_schema()]:
-            line(f"dataflow: {rel} を書いた", green=True)
-        return True
-    bad = False
+    for path in (ROOT / PAGE_DIR).glob("*"):
+        if path.is_file() and path.relative_to(ROOT).as_posix() not in files:
+            path.unlink()
     for rel, text in files.items():
         path = ROOT / rel
-        current = path.read_text(encoding="utf-8") if path.exists() else ""
-        if current == text:
-            continue
-        bad = True
-        line(f"dataflow: {rel} が実装と合わない", red=True)
-        for diff in difflib.unified_diff(current.splitlines(), text.splitlines(), rel, "(テストから作った版)", lineterm=""):
-            line(diff)
-    for rel in stale:
-        bad = True
-        line(f"dataflow: {rel} はもう作らないファイル", red=True)
-    if not bad:
-        line(f"dataflow: {WHAT} は最新", green=True)
-        return True
-    line("dataflow: `python -m pytest tests --dataflow=write` で作り直す", red=True)
-    return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
 
 
 def write_dump(path: Path) -> None:
@@ -229,20 +197,14 @@ def write_dump(path: Path) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session, exitstatus):
-    mode = session.config.getoption("--dataflow")
-    if not mode:
+    if not session.config.getoption("--dataflow"):
         return
     event.remove(Engine, "before_cursor_execute", _before_cursor_execute)
     if hasattr(session.config, "workerinput"):
         session.config.workeroutput["dataflow"] = _dump_seen()
         return
-    tw = session.config.get_terminal_writer()
     if exitstatus != 0:
-        tw.line(f"dataflow: テストが通っていないので {WHAT} を{'書かない' if mode == 'write' else '突き合わせない'}", red=True)
+        session.config.get_terminal_writer().line("dataflow: テストが通っていないので DATAFLOW_DUMP を書かない", red=True)
         return
     if os.environ.get("DATAFLOW_DUMP"):
         write_dump(Path(os.environ["DATAFLOW_DUMP"]))
-    if mode == "dump":
-        return
-    if not finish(mode, tw.line):
-        session.exitstatus = pytest.ExitCode.TESTS_FAILED

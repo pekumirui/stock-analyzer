@@ -2,15 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from tools.screen.render import OVERVIEW, PAGE_DIR, REBUILD, RESPONSES, ROOT, _type, edges, render, stale
+from tools.screen.render import OVERVIEW, PAGE_DIR, RESPONSES, ROOT, _type, edges, render
 from tools.screen.sources import (
     NAV_TARGETS, SHARED, Call, Screen, calls, file_screen, file_tab, links, match, screens, sub_tabs, tabs,
 )
-
-
-def test_screens_doc_matches_routes_js_calls_openapi_and_dataflow():
-    bad = stale()
-    assert not bad, f"static/js・app/api・docs/dataflow/entries.json と合わない。`{REBUILD}` で作り直してコミットする: {bad}"
 
 
 def test_every_screen_is_on_the_overview_and_on_its_tab_page():

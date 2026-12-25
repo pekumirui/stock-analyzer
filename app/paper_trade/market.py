@@ -3,7 +3,7 @@ from __future__ import annotations
 import calendar as month_calendar
 import json
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -45,6 +45,12 @@ class DayPrice:
 class Listing:
     name: str
     product_category: str | None
+
+
+@dataclass(frozen=True)
+class GenbikiStops:
+    listed_on: date
+    by_code: Mapping[str, margin.GenbikiStop]
 
 
 class Market:
@@ -125,6 +131,11 @@ class Market:
     def lending_fees(self, app_date: date) -> dict[str, float] | None:
         with Session(self.engine) as db:
             return margin.lending_fees_for(db, app_date)
+
+    def genbiki_stops(self, session: date) -> GenbikiStops | None:
+        with Session(self.engine) as db:
+            listed_on = margin.latest_lending_stops_date(db, session)
+            return None if listed_on is None else GenbikiStops(listed_on, margin.genbiki_stops_for(db, session) or {})
 
     def fell_to_trigger(self, code: str, day: date) -> bool:
         row = self._one(select(DailyPrice.low).where(DailyPrice.code == code, DailyPrice.date == day))

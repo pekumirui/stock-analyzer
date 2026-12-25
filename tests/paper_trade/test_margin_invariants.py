@@ -3,12 +3,12 @@ from __future__ import annotations
 import math
 import random
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 from fractions import Fraction
 
 import pytest
 
-from app.paper_trade import book, margin, orders, settlement, tax
+from app.paper_trade import book, lot_delivery, margin, orders, settlement, tax
 from tests.paper_trade.conftest import OPENED, SESSIONS, World, jst
 
 PLAIN, LENT, SPLIT = "72030", "67580", "99840"
@@ -19,6 +19,8 @@ OPENINGS = [("margin_long", "buy"), ("margin_short", "sell")]
 CLOSE_SIDE = {"cash": "sell", "margin_long": "sell", "margin_short": "buy"}
 SIGN = {"margin_long": 1, "margin_short": -1}
 BPS = 5.0
+CLOCKS = ("08:00", "08:30", "09:40", "12:00", "14:00", "15:40", "18:00")
+DELIVERIES = ("take_delivery", "make_delivery")
 
 
 class Run:
@@ -27,6 +29,7 @@ class Run:
         self.closes: dict[tuple[str, date], float] = {}
         self.accepted: Counter = Counter()
         self.published: dict[date, list[tuple]] = defaultdict(list)
+        self.stopped: dict[date, dict[str, tuple]] = {}
         rng, self.rough = self.rng, seed % 2 == 0
         moves = (-0.2, -0.17, -0.13, 0.13, 0.17, 0.2) if self.rough else (-0.13, -0.1, -0.03, 0, 0.02, 0.05, 0.12)
         volumes = (200_000,) if self.rough else (0, 700, 9_000, 200_000)
@@ -54,6 +57,10 @@ class Run:
         for code in CODES:
             world.statement(code, date(2025, 5, 10), "FY", date(2025, 3, 31), {"DivFY": "1"})
             world.statement(code, SESSIONS[8], "FY", date(2026, 3, 31), {"DivFY": "12.5"})
+        for d in SESSIONS:
+            self.stopped[d] = {code: (rng.choice((OPENED, d)), rng.random() < 0.7, rng.random() < 0.5) for code in CODES if rng.random() < 0.2}
+        for d in SESSIONS[:2]:
+            world.stops(d, self.stopped.pop(d))
         world.account(cash=2_000_000 if self.rough else rng.choice((1_000_000, 10_000_000, 60_000_000)), slippage_bps=BPS, participation_rate=0.5)
 
     def try_order(self, when) -> None:
@@ -83,9 +90,37 @@ class Run:
             assert now.cash_power >= 0 or side == "sell"
         return True
 
+    def try_delivery(self, when) -> None:
+        lots = self.w.query("SELECT lot_id, code, trade_type, qty FROM pt_margin_lots ORDER BY lot_id")
+        if not lots:
+            return
+        lot_id, code, trade_type, held = self.rng.choice(lots)
+        shares = dict(self.w.query("SELECT code, qty FROM pt_positions"))
+        if trade_type == "margin_short" and not shares.get(code):
+            self.place("cash", "buy", code, math.ceil(held / 100) * 100, when)
+            return
+        qty = self.rng.choice((held, 100, max(100, held // 200 * 100)))
+        self.deliver(lot_id, trade_type, min(qty, shares[code]) if trade_type == "margin_short" else qty, when)
+
+    def deliver(self, lot_id: int, trade_type: str, qty: int, when) -> dict | None:
+        try:
+            placed = lot_delivery.deliver(self.w.paper, self.w.market, "a1", lot_id, qty, "乱数", when)
+        except orders.Rejected:
+            return None
+        self.accepted["deliver", trade_type] += 1
+        return placed
+
+    def trade(self, day: date) -> None:
+        for clock in CLOCKS:
+            self.try_order(jst(day, clock))
+            self.try_order(jst(day, clock))
+            self.try_delivery(jst(day, clock))
+
     def publish(self, day: date) -> None:
         for code, *regulation in self.published.pop(day, ()):
             self.w.alert(code, day, *regulation)
+        if (stopped := self.stopped.pop(day, None)) is not None:
+            self.w.stops(day, stopped)
 
     def settle(self, day: date) -> None:
         w = self.w
@@ -100,6 +135,9 @@ class Run:
             assert entry == self._traded(order_id)
         for spent, reserved in w.query("SELECT -l.amount, o.reserved_cash FROM pt_cash_ledger l JOIN pt_orders o USING (order_id) WHERE l.kind = 'buy'"):
             assert spent <= reserved
+        for paid, reserved in w.query("SELECT -SUM(l.amount), o.reserved_cash FROM pt_cash_ledger l JOIN pt_orders o USING (order_id) "
+                                      "WHERE o.order_type = 'deliver' AND o.trade_type = 'margin_long' GROUP BY order_id"):
+            assert paid <= reserved
         self._check_nav(day)
         self._check_quantities(day)
         self._check_tax()
@@ -117,17 +155,22 @@ class Run:
         assert nav == cash + market_value + pnl
         assert cash == w.query("SELECT SUM(amount) FROM pt_cash_ledger")[0][0]
         assert market_value == sum(round(qty * self.closes[code, day]) for code, qty in w.query("SELECT code, qty FROM pt_positions"))
-        want, loss, need = 0, 0, 0
+        want, loss, need, costs = 0, 0, 0, 0
         for code, trade_type, qty, entry, premium, opened in w.query(
                 "SELECT code, trade_type, qty, entry_value, premium, opened_date FROM pt_margin_lots"):
             rate = Fraction(28, 1000) if trade_type == "margin_long" else Fraction(115, 10_000)
             days = margin.held_days(date.fromisoformat(opened), day)
             gain = SIGN[trade_type] * round(qty * self.closes[code, day] - entry)
-            want += gain - math.floor(max(0, entry) * rate * days / 365) + premium
+            cost = math.floor(max(0, entry) * rate * days / 365) - premium
+            want, costs = want + gain - cost, costs + cost
             loss, need = loss + gain, need + entry
         assert pnl == want
+        tied = w.query("SELECT code, trade_type, qty, entry_value, delivered_on FROM pt_deliveries WHERE settles_on > ?", day.isoformat())
+        for code, trade_type, qty, entry, delivered_on in tied:
+            price = w.market.mark(code, day + timedelta(days=1), date.fromisoformat(delivered_on))
+            loss, need = loss + SIGN[trade_type] * round(qty * price - entry), need + entry
         stock = math.floor(sum(qty * Fraction(str(self.closes[code, day])) for code, qty in w.query("SELECT code, qty FROM pt_positions")) * Fraction(4, 5))
-        if need > 0 and (cash + stock + min(0, loss) + want - loss) * 5 < need:
+        if self._lots() and need > 0 and (cash + stock + min(0, loss) - costs) * 5 < need - 5 * len(tied):
             assert called == 1
         live = w.query("SELECT origin, trade_type, side, code, qty FROM pt_orders WHERE status = 'open'")
         if called:
@@ -165,9 +208,7 @@ class Run:
 def test_random_trading_keeps_every_invariant(world, seed) -> None:
     run = Run(world, seed)
     for day in TRADING:
-        for clock in ("08:00", "08:30", "09:40", "12:00", "14:00", "15:40", "18:00"):
-            run.try_order(jst(day, clock))
-            run.try_order(jst(day, clock))
+        run.trade(day)
         run.settle(day)
     assert run.accepted
     for day in CLOSING:
@@ -176,11 +217,11 @@ def test_random_trading_keeps_every_invariant(world, seed) -> None:
     booked = Counter(dict(world.query("SELECT kind, SUM(amount) FROM pt_cash_ledger WHERE trade_type != 'cash' AND code != ? GROUP BY kind", SPLIT)))
     signed = sum(
         SIGN[t] * (1 if side == CLOSE_SIDE[t] else -1) * run._traded(oid) for oid, t, side in
-        world.query("SELECT order_id, trade_type, side FROM pt_orders WHERE trade_type != 'cash' AND filled_qty > 0 AND code != ?", SPLIT))
-    assert booked["margin_settlement"] == signed
+        world.query("SELECT order_id, trade_type, side FROM pt_orders WHERE trade_type != 'cash' AND order_type != 'deliver' AND filled_qty > 0 AND code != ?", SPLIT))
+    assert sum(booked[kind] for kind in ("margin_settlement", *DELIVERIES)) == signed
     [(realized,)] = world.query("SELECT COALESCE(SUM(realized), 0) FROM pt_tax_years")
     everything = Counter(dict(world.query("SELECT kind, SUM(amount) FROM pt_cash_ledger GROUP BY kind")))
-    if not {k for k in run.accepted if k[0] == "cash"}:
+    if not {k for k in run.accepted if k[0] in ("cash", "deliver")}:
         assert realized == sum(everything[k] for k in ("margin_settlement", "margin_interest", "stock_loan", "lending_premium", "dividend_adjustment"))
 
 

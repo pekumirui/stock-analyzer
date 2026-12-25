@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 MODULES_PAGE = "docs/overview/modules.md"
 SYSTEM_PAGE = "docs/overview/system.md"
 PAGE_DIR = "docs/overview"
-REBUILD = "python -m tools.overview.render"
 APP_HUB = "app"
 JOBS_HUB = "jobs"
 HUBS = (APP_HUB, JOBS_HUB)

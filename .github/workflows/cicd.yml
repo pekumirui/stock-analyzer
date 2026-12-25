@@ -33,16 +33,47 @@ env:
   PYTHON_VERSION: "3.12"
 
 jobs:
-  # main への push では走らせない（PR で通っている前提）。Run workflow では走る。
+  # main への push で、PR の CI が同じ中身（ツリー）を通していればテストを省く。
+  # 調べられないときは known が空のままで、テストを流す。フォークの PR が置いた記録は使わない。
+  tested:
+    name: Tested tree
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      known: ${{ steps.lookup.outputs.known }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Look up
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          known="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-tree-$tree" --jq '
+            any(.artifacts[]; .expired == false
+              and .workflow_run.repository_id != null
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)')" || known=""
+          echo "tree=$tree known=$known"
+          if [ "$known" = "true" ]; then
+            echo "known=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # ランナーは変数 CI_TEST_RUNNER で替える。空なら ubuntu-latest。
-  # テストはファイル単位で matrix の数に分け（tests/durations.json の時間で均等）、Test が dataflow をまとめて照合する。
+  # テストはファイル単位で matrix の数に分け（tests/durations.json の時間で均等）、Test が拾った SQL をまとめて生成文書を確かめる。
   test-shard:
     name: Test (${{ matrix.shard }})
-    if: github.event_name != 'push'
+    needs: [tested]
+    if: ${{ !cancelled() && needs.tested.outputs.known != 'true' }}
     runs-on: ${{ vars.CI_TEST_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -144,27 +175,31 @@ jobs:
           retention-days: 1
 
   # 必須チェックの名前は Test。分けたジョブが落ちたら skipped でなく failure にする。
-  # 分けたジョブの SQL から作った読み書き表と docs/DATA_FLOW.md が合わなければ落とす。
+  # 生成文書を作り直して比べるのは PR だけ。古ければ差分を docs-patch に置き、当てるコマンドをログに出す。
+  # 通ったら中身（ツリー）を tested-tree-<hash> に記録し、同じ中身の push で tested が見つける。
   test:
     name: Test
-    needs: [test-shard]
-    if: ${{ !cancelled() && github.event_name != 'push' }}
+    needs: [tested, test-shard]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Shards
-        if: needs.test-shard.result != 'success'
+        if: needs.test-shard.result != 'success' && needs.tested.outputs.known != 'true'
         run: |
           echo "test-shard: ${{ needs.test-shard.result }}" >&2
           exit 1
 
       - uses: actions/checkout@v4
+        if: needs.tested.outputs.known != 'true'
 
       - uses: actions/setup-python@v5
+        if: github.event_name == 'pull_request'
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - uses: astral-sh/setup-uv@v6
+        if: github.event_name == 'pull_request'
         with:
           enable-cache: true
           cache-dependency-glob: |
@@ -172,16 +207,49 @@ jobs:
             requirements-dev.txt
 
       - name: Install
+        if: github.event_name == 'pull_request'
         run: uv pip install --system -r requirements.txt -r requirements-dev.txt
 
       - uses: actions/download-artifact@v4
+        if: github.event_name == 'pull_request'
         with:
           pattern: dataflow-*
           path: ${{ runner.temp }}/dataflow
           merge-multiple: true
 
-      - name: Dataflow
-        run: python -m tools.dataflow.merge check "$RUNNER_TEMP"/dataflow/*.json
+      - name: Docs
+        id: docs
+        if: github.event_name == 'pull_request'
+        run: python -m tools.ci.gendocs "$RUNNER_TEMP/docs.patch" "$RUNNER_TEMP"/dataflow/*.json
+
+      - name: Upload docs patch
+        if: failure() && steps.docs.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-patch
+          path: ${{ runner.temp }}/docs.patch
+          retention-days: 7
+          overwrite: true
+
+      - name: Tree
+        id: tree
+        if: needs.tested.outputs.known != 'true'
+        run: |
+          set -euo pipefail
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+
+      # 記録できなくても、次の push でテストを流し直すだけなので落とさない。
+      - name: Record tested tree
+        if: needs.tested.outputs.known != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 30
+          overwrite: true
 
   lint:
     name: Lint
@@ -215,10 +283,10 @@ jobs:
   release:
     name: Release
     needs: [test, lint]
-    # push では test が skipped になる。skipped の needs があると既定では止まるので結果を自分で見る。
+    # tested と test-shard が skipped になることがある。上流に skipped があると既定では止まるので、結果を自分で見る。
     if: |
       !cancelled()
-      && (needs.test.result == 'success' || (github.event_name == 'push' && needs.test.result == 'skipped'))
+      && needs.test.result == 'success'
       && needs.lint.result == 'success'
       && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.bump != 'none'))
     runs-on: [self-hosted, arm64]
@@ -306,7 +374,7 @@ jobs:
     needs: [test, lint, release]
     if: |
       always()
-      && (needs.test.result == 'success' || (github.event_name == 'push' && needs.test.result == 'skipped'))
+      && needs.test.result == 'success'
       && needs.lint.result == 'success'
       && (needs.release.result == 'success' || needs.release.result == 'skipped')
       && github.event_name != 'pull_request'
@@ -317,6 +385,7 @@ jobs:
       group: vps-production
       cancel-in-progress: false
     env:
+      DEPLOY_SHA: ${{ github.sha }}
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
       VPS_PORT: ${{ secrets.VPS_PORT }}
@@ -372,7 +441,7 @@ jobs:
           p.chmod(0o600)
           PY
 
-          echo "Deploy $GITHUB_SHA → ${USER}@${HOST}:${APP_DIR}"
+          echo "Deploy $DEPLOY_SHA → ${USER}@${HOST}:${APP_DIR}"
           python3 - <<'PY' | ssh -i "$HOME/.ssh/id_deploy" \
             -p "$PORT" \
             -o BatchMode=yes \
@@ -392,6 +461,7 @@ jobs:
           print(f"VPS_DOMAIN len={len(os.environ['VPS_DOMAIN'])}", file=sys.stderr)
           keys = [
               "APP_DIR",
+              "DEPLOY_SHA",
               "VPS_DOMAIN",
               "JQUANTS_API_KEY",
               "ESTAT_APP_ID",

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 
 from tools.dataflow.render import DOMAINS, ELK_LAYOUT, ENTRIES, HUB, Entry, entry_domain, load_entries
@@ -13,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[2]
 OVERVIEW = "docs/JOBS.md"
 PAGE_DIR = "docs/jobs/gen"
 WORKFLOWS = ".github/workflows"
-REBUILD = "python -m tools.jobs.render"
 _LABEL = dict(DOMAINS)
 _JOB_PATH = re.compile(r"jobs/[\w/]+\.py")
 _EDGE_TABLES = 2
@@ -107,7 +107,7 @@ def _overview(all_jobs: list[str], runs: list[Run], timers: list[Timer], tz: str
     lines = [
         "# ジョブ設計",
         "",
-        f"- 起動時刻は `{CRONTAB}` と `{TIMERS}` の `OnCalendar`、引数は各ジョブの `add_argument`、読み書きする表は `{ENTRIES}`（`python -m pytest tests --dataflow=write` が作る）から拾う",
+        f"- 起動時刻は `{CRONTAB}` と `{TIMERS}` の `OnCalendar`、引数は各ジョブの `add_argument`、読み書きする表は `{ENTRIES}`（PR の CI が `python -m tools.ci.gendocs` で作る）から拾う",
         "- 読み書きする表はテストが通った道だけなので下限。読み方は [DATA_FLOW.md](DATA_FLOW.md)",
         "- ジョブは `jobs/` のうち `__main__` を持つファイル。機能は `jobs/<機能>/` のフォルダ",
         f"- 時刻は {tz or 'サーバの時刻'}。所要時間は載せない（cron とタイマーからは分からない）",
@@ -271,8 +271,17 @@ def _domain_page(root: Path, domain: str, all_jobs: list[str], by_name: dict[str
     return "\n".join(lines)
 
 
+@cache
+def _all_jobs(root: Path) -> list[str]:
+    from tools.dataflow.callgraph import CallGraph
+    from tools.dataflow.plugin import job_entries
+
+    return sorted(job_entries(CallGraph(root)))
+
+
 def render(root: Path = ROOT) -> dict[str, str]:
-    all_jobs, entries = load_entries(root)
+    all_jobs = _all_jobs(root)
+    _, entries = load_entries(root)
     tz, runs = load(root)
     missing = sorted({r.job for r in runs} - set(all_jobs))
     if missing:

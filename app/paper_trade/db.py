@@ -31,17 +31,19 @@ from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_e
 from app.models import JstDateTime
 
 DEFAULT_DB = Path("data") / "paper_trade" / "paper_trade.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MARGIN_TRADES = ("margin_long", "margin_short")
 TRADE_TYPES = ("cash", *MARGIN_TRADES)
 SIDES = ("buy", "sell")
-ORDER_TYPES = ("market", "limit")
+TRADED_ORDER_TYPES = ("market", "limit")
+DELIVER = "deliver"
+ORDER_TYPES = (*TRADED_ORDER_TYPES, DELIVER)
 ACCOUNT_STATES = ("active", "suspended")
 OPEN_ORDER_STATES = ("open", "pending_data")
 ORDER_STATES = (*OPEN_ORDER_STATES, "filled", "expired", "cancelled")
 CASH_IN = ("deposit", "sell", "dividend", "tax_refund", "liquidation", "cash_in_lieu")
 CASH_OUT = ("withdrawal", "buy", "tax_withheld", "margin_interest", "stock_loan")
-CASH_EITHER = ("margin_settlement", "lending_premium", "dividend_adjustment")
+CASH_EITHER = ("margin_settlement", "lending_premium", "dividend_adjustment", "take_delivery", "make_delivery")
 ORDER_ORIGINS = ("agent", "margin_call", "due")
 ACTION_KINDS = ("split", "consolidation", "liquidation")
 
@@ -108,8 +110,10 @@ class Order(Base):
         CheckConstraint("length(trim(reason)) > 0", name="reason_required"),
         CheckConstraint("start_at >= received_at", name="starts_after_receipt"),
         CheckConstraint("cancel_until IS NULL OR cancel_until < start_at", name="cancel_before_start"),
-        CheckConstraint("reserved_cash >= 0 AND ((trade_type = 'cash' AND side = 'buy') OR reserved_cash = 0)",
-                        name="reserve_only_buys"),
+        CheckConstraint(f"(order_type = '{DELIVER}') = (lot_id IS NOT NULL)", name="lot_iff_deliver"),
+        CheckConstraint(f"order_type != '{DELIVER}' OR {CLOSES_MARGIN}", name="deliver_only_closes_margin"),
+        CheckConstraint(f"reserved_cash >= 0 AND ((trade_type = 'cash' AND side = 'buy') "
+                        f"OR (order_type = '{DELIVER}' AND trade_type = 'margin_long') OR reserved_cash = 0)", name="reserve_only_buys"),
         CheckConstraint(f"{OPENS_MARGIN} = (margin_rate IS NOT NULL)", name="margin_rate_iff_opening"),
         CheckConstraint(f"reserved_margin >= 0 AND ({OPENS_MARGIN} OR reserved_margin = 0)", name="margin_only_for_opening"),
         CheckConstraint("reserved_margin_cash >= 0 AND reserved_margin_cash <= reserved_margin", name="margin_cash_within_margin"),
@@ -125,14 +129,15 @@ class Order(Base):
                         name="unfilled_until_settled"),
         Index("ix_pt_orders_account_status", "account_id", "status"),
         Index("ix_pt_orders_session_status", "session_date", "status"),
-        {"comment": "注文。対象営業日の当日限り。約定は夜間精算が pt_fills に書く"},
+        {"comment": "注文。対象営業日の当日限り。約定は夜間精算が pt_fills に書く。現引き・現渡しは市場を通らないので pt_deliveries に書く"},
     )
     order_id = Column(Integer, primary_key=True, autoincrement=True)
     account_id = _account()
     code = _code()
     trade_type = _trade_type()
     side = Column(_choice(*SIDES), nullable=False)
-    order_type = Column(_choice(*ORDER_TYPES), nullable=False)
+    order_type = Column(_choice(*ORDER_TYPES), nullable=False,
+                        comment="market 成行、limit 指値、deliver 現引き（買建）か現渡し（売建）")
     qty = Column(Integer, nullable=False)
     limit_price = Column(Float)
     reason = Column(Text, nullable=False, comment="売買の根拠")
@@ -140,11 +145,11 @@ class Order(Base):
     session_date = Column(Date, nullable=False, comment="対象営業日（app/paper_trade/schedule.py の Window.session_date）")
     start_at = Column(JstDateTime, nullable=False, comment="消化を始める 1 分足（Window.start_at）")
     cancel_until = Column(JstDateTime, comment="取消できる最後の時刻（Window.cancel_until）。NULL は取消できない")
-    reserved_cash = Column(Integer, nullable=False, default=0, comment="現物の買いで拘束した金額（円）。ほかは 0")
+    reserved_cash = Column(Integer, nullable=False, default=0, comment="現物の買いと現引きで拘束した金額（円）。ほかは 0")
     status = Column(_choice(*ORDER_STATES), nullable=False, default="open",
                     comment="open 受付済み、pending_data 約定に要るデータ（1 分足か信用規制の一覧）が無く保留、filled 全量約定、expired 引けで失効（一部約定を含む）、cancelled 取消")
     filled_qty = Column(Integer, nullable=False, default=0)
-    avg_fill_price = Column(Float, comment="約定の受渡単価の加重平均")
+    avg_fill_price = Column(Float, comment="約定の受渡単価の加重平均。現引き・現渡しは建単価")
     closed_at = Column(JstDateTime, comment="filled・expired・cancelled になった時刻")
     reserved_margin = Column(Integer, nullable=False, default=0, server_default="0",
                              comment="信用の新規で拘束した委託保証金（円）。ほかは 0")
@@ -154,6 +159,7 @@ class Order(Base):
     origin = Column(_choice(*ORDER_ORIGINS), nullable=False, default="agent", server_default="agent",
                     comment="agent 口座の発注、margin_call 追証の強制決済、due 弁済期限の強制決済")
     closed_reason = Column(Text, comment="規制・強制決済・分割や併合で、約定させない・減らす・取り消すとした理由")
+    lot_id = Column(Integer, comment="現引き・現渡しで指定した建玉（pt_margin_lots.lot_id）。建玉の行は 0 株で消えるので外部キーにしない")
 
 
 class Fill(Base):
@@ -216,6 +222,28 @@ class MarginLot(Base):
     premium = Column(Integer, nullable=False, default=0, server_default="0",
                      comment="積んだ品貸料（逆日歩、円）。買建の受取は正、売建の支払は負")
     premium_through = Column(Date, comment="品貸料をどの申込日まで積んだか。NULL はまだ")
+
+
+class Delivery(Base):
+    __tablename__ = "pt_deliveries"
+    __table_args__ = (
+        CheckConstraint("length(code) = 5", name="code_5"),
+        CheckConstraint("qty > 0", name="qty_positive"),
+        CheckConstraint("required_cash >= 0 AND required_cash <= required_margin", name="cash_within_required"),
+        CheckConstraint("settles_on > delivered_on", name="settles_after_delivery"),
+        Index("ix_pt_deliveries_account", "account_id", "settles_on"),
+        {"comment": "現引き・現渡しで替えた建玉。足すだけで直さない。settles_on の前日まで、必要保証金と評価損を数え続ける"},
+    )
+    order_id = Column(Integer, ForeignKey("pt_orders.order_id"), primary_key=True)
+    account_id = _account()
+    code = _code()
+    trade_type = Column(_choice(*MARGIN_TRADES), nullable=False, comment="margin_long 現引き、margin_short 現渡し")
+    qty = Column(Integer, nullable=False, comment="delivered_on の単位の株数")
+    entry_value = Column(Integer, nullable=False, comment="替えた分の約定代金（円）")
+    required_margin = Column(Integer, nullable=False, comment="替えた分の必要保証金（円）")
+    required_cash = Column(Integer, nullable=False, comment="required_margin のうち現金で要る額（円）")
+    delivered_on = Column(Date, nullable=False, comment="替えた営業日")
+    settles_on = Column(Date, nullable=False, comment="受渡日。この日から保証金が空く")
 
 
 class TaxYear(Base):
@@ -345,13 +373,13 @@ class ReadLog(Base):
 
 
 APPEND_ONLY = tuple(
-    f"CREATE TRIGGER IF NOT EXISTS {CashEntry.__tablename__}_no_{verb.lower()} BEFORE {verb} ON {CashEntry.__tablename__} "
-    f"BEGIN SELECT RAISE(ABORT, '{CashEntry.__tablename__} は足すだけ'); END"
-    for verb in ("UPDATE", "DELETE")
+    f"CREATE TRIGGER IF NOT EXISTS {table}_no_{verb.lower()} BEFORE {verb} ON {table} "
+    f"BEGIN SELECT RAISE(ABORT, '{table} は足すだけ'); END"
+    for table in (CashEntry.__tablename__, Delivery.__tablename__) for verb in ("UPDATE", "DELETE")
 )
 
 
-REBUILT = (Order, DividendRight, CorporateAction, CashEntry, DailyNav)
+REBUILT_IN = {Order: 2, CashEntry: 2, DividendRight: 1, CorporateAction: 1, DailyNav: 1}
 
 
 def _rebuild(conn: Connection, table: Table) -> None:
@@ -379,10 +407,10 @@ def _upgrade(engine: Engine) -> None:
         run("PRAGMA foreign_keys=OFF")
         run("BEGIN IMMEDIATE")
         try:
-            if run("PRAGMA user_version").scalar_one() < SCHEMA_VERSION:
+            if (current := run("PRAGMA user_version").scalar_one()) < SCHEMA_VERSION:
                 existing = set(run("SELECT name FROM sqlite_master WHERE type = 'table'").scalars())
-                for model in REBUILT:
-                    if model.__tablename__ in existing:
+                for model, version in REBUILT_IN.items():
+                    if current < version and model.__tablename__ in existing:
                         _rebuild(conn, model.__table__)
                 Base.metadata.create_all(conn)
                 for ddl in APPEND_ONLY:
