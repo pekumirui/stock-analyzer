@@ -129,7 +129,7 @@ def companies() -> None:
     try:
         db.add_all(Stock(code=c, name=n) for c, n in (
             ("99010", "増減工業"), ("99020", "分割工業"), ("99030", "未収録工業"), ("99040", "失敗工業"),
-            ("99050", "所有者別だけ工業")))
+            ("99050", "所有者別だけ工業"), ("99060", "表記ゆれ工業")))
         _add(db, 900_001, "99010", "S100XHUJ", "annual", date(2025, 10, 31), datetime(2026, 1, 28, 12), [
             (1, FOUNDATION, 70_400_000, 0.3172), (2, TRUST, 18_843_000, 0.0849), (3, "甲商事", 5_000_000, 0.0225),
             (4, "常任代理人銀行", 3_000_000, 0.0135), (5, "乙投資", 2_000_000, 0.0090)])
@@ -154,6 +154,11 @@ def companies() -> None:
              [(1, "創業者", 1_000, 0.2)])
         _add(db, 900_010, "99040", "S100FAIL", "semiannual", None, datetime(2026, 11, 13, 15), None, status="failed")
         _add(db, 900_011, "99050", "S100CATE", "annual", date(2026, 3, 31), datetime(2026, 6, 25, 15), [])
+        _add(db, 900_012, "99060", "S100WID1", "annual", date(2026, 3, 31), datetime(2026, 6, 25, 15), [
+            (1, "沼田  博和", 1_000, 0.1), (2, "日本マスタートラスト信託銀行株式会社(信託口)", 1_500, 0.15),
+            (3, "株式会社ベツ会社", 500, 0.05)])
+        _add(db, 900_013, "99060", "S100WID2", "semiannual", date(2026, 9, 30), datetime(2026, 11, 13, 15), [
+            (1, TRUST, 2_000, 0.2), (2, "沼田　博和", 1_000, 0.1), (3, "株式会社別会社", 500, 0.05)])
         db.commit()
     finally:
         db.close()
@@ -207,3 +212,11 @@ def test_says_the_table_is_not_the_newest(c, companies) -> None:
 def test_a_filing_with_only_the_owner_categories_has_no_major_shareholders(c, companies) -> None:
     assert _major_text(c, "99050") == (
         "## 大株主\n大株主は未収録: 2026-03-31 時点の有価証券報告書 S100CATE（2026-06-25 提出）")
+
+
+def test_names_that_differ_only_in_width_and_spaces_are_the_same_holder(c, companies) -> None:
+    text = _major_text(c, "99060")
+    assert f"1\t{TRUST}\t2,000\t20.00\t+5.00\t2\t1,500" in text
+    assert "2\t沼田　博和\t1,000\t10.00\t+0.00\t1\t1,000" in text
+    assert "3\t株式会社別会社\t500\t5.00\t\t前回の上位に無い\t" in text
+    assert text.endswith("前回の上位にいて今回いない: 株式会社ベツ会社（前回 3 位 5.00%）")
