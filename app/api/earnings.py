@@ -4,13 +4,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, case, func, or_, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, defer
 
 from ..config import EARNINGS_PARAMS as EP, EARNINGS_EXCLUDE_PRODUCT_CATEGORIES
 from ..db import get_session
 from ..models import Stock, Statement, XbrlFiling
 from ..market.analytics import (FOREIGN_UNKNOWN, ORDER, METRIC_KEYS, PL_KEYS, quarter_summary, is_actual, period_label,
-                        disclosure_state, earnings_detail as build_earnings_detail, prefetch_list_history)
+                        disclosure_state, earnings_detail as build_earnings_detail, prefetch_list_history,
+                        report_order)
 from ..market.earnings_schedule import ActualMonth, Announced, DayKind, FQName, day_payload, month_payload, reported_quarters
 from ..market.pts import latest_by_code as pts_by_code
 from ..point_in_time import visible
@@ -386,19 +387,9 @@ NEWEST_IN_A_DAY = (Statement.fiscal_year_end.desc(),
                     Statement.disclosed_time.desc(), Statement.disclosure_no.desc())
 
 
-NEWEST_PERIOD = (Statement.period_end.desc(), Statement.fiscal_year_end.desc(),
-                 case(ORDER, value=Statement.type_of_period, else_=0).desc(),
-                 Statement.disclosed_date.desc(), Statement.disclosed_time.desc(), Statement.disclosure_no.desc())
-
-
-def newest_report_key(s) -> tuple:
-    return (s.period_end or date.min, s.fiscal_year_end or date.min, ORDER.get(s.type_of_period or "", 0),
-            s.disclosed_date, s.disclosed_time or "", s.disclosure_no or "")
-
-
 def _latest_statement(hist):
     reports = [s for s in hist if is_actual(s) and disclosure_state(hist, s) != "duplicate"]
-    return max(reports, key=newest_report_key, default=None)
+    return max(reports, key=report_order, default=None)
 
 
 def latest_actuals(db: Session, codes, as_of: date) -> dict[str, dict]:
@@ -560,7 +551,9 @@ def earnings_detail(code: str, date_: str | None = Query(None, alias="date"),
             q = q.filter(Statement.disclosed_date <= day)
             every = every.filter(Statement.disclosed_date <= day)
         if stmt is None:
-            stmt = _newest(q.order_by(*NEWEST_PERIOD), cut)
+            readable = [s for s in q.options(defer(Statement.raw_json))
+                        if visible(cut, s.disclosed_date, s.disclosed_time)]
+            stmt = max(readable, key=report_order, default=None)
             last = _newest(q.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY), cut)
             newest = _newest(every.order_by(Statement.disclosed_date.desc(), *NEWEST_IN_A_DAY), cut)
             upto = last.disclosed_date if last else None

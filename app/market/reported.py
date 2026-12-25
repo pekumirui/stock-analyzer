@@ -2,16 +2,12 @@ from __future__ import annotations
 
 from typing import Callable, Iterable
 
-from .analytics import ORDER, disclosure_order, is_actual
+from .analytics import is_actual, report_order
 from .forecast_range import parse_raw
 from .forecasts import Sourced, num, outstanding_shares
 
 PER_SHARE_MATCH_TOLERANCE = 0.02
 MIN_OUTSTANDING_TO_AVERAGE = 2 / 3
-
-
-def period_newest_last(s) -> tuple:
-    return (s.fiscal_year_end, ORDER.get(s.type_of_period or "", 0), disclosure_order(s))
 
 
 class Newest:
@@ -24,7 +20,7 @@ class Newest:
         if not is_actual(s) or s.fiscal_year_end is None:
             return
         v = self.read(parse_raw(s) if raw is None else raw)
-        key = period_newest_last(s)
+        key = report_order(s)
         if v is not None and (self.key is None or key > self.key):
             self.key, self.found = key, Sourced(v, s.disclosure_no, s.disclosed_date)
 

@@ -783,6 +783,11 @@ def disclosure_order(s) -> tuple:
     return (s.disclosed_date, s.disclosed_time or "", s.disclosure_no or "")
 
 
+def report_order(s) -> tuple:
+    return (s.period_end or date.min, s.fiscal_year_end or date.min, ORDER.get(s.type_of_period or "", 0),
+            disclosure_order(s))
+
+
 def _same_value(key: str, a: float, b: float) -> bool:
     return abs(a - b) < (SAME_EPS if key == "eps" else SAME_YEN)
 
