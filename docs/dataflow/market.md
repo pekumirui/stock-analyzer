@@ -214,7 +214,6 @@ flowchart LR
   n5 -.- n58
   n6 -.- n34
   n6 -.- n51
-  n7 -.- n42
   n7 -.- n51
   n7 -.- n58
   n8 -.- n39
@@ -306,7 +305,7 @@ flowchart LR
 | `GET /api/earnings/calendar` |  | `earnings_date_pubs`, `statements`, `stocks` |
 | `GET /api/market/breadth` |  | `index_bars`, `market_breadth_daily`, `topix` |
 | `GET /api/market/heatmap` |  | `daily_prices`, `market_index_daily`, `stocks` |
-| `GET /api/market/indices` |  | `index_bars`, `market_index_daily`, `topix` |
+| `GET /api/market/indices` |  | `market_index_daily`, `topix` |
 | `GET /api/models` |  | `fin_models`, `stocks` |
 | `GET /api/pts` |  | `daily_prices`, `pts_snapshots` |
 | `GET /api/ranking/dates` |  | `daily_prices` |
@@ -418,7 +417,7 @@ flowchart LR
 ### index_bars
 
 - 書き込み: `jobs/market/run_batch.py`
-- 読み取りだけ: `GET /api/market/breadth`, `GET /api/market/indices`
+- 読み取りだけ: `GET /api/market/breadth`
 
 ### indicators
 

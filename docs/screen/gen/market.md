@@ -37,7 +37,6 @@ flowchart LR
   n4 -.- n6
   n4 -.- n9
   n2 --> n5
-  n5 -.- n7
   n5 -.- n9
   n5 -.- n10
   classDef js fill:#f3e8ff,stroke:#7048e8
@@ -49,7 +48,7 @@ flowchart LR
 |---|---|---|---|
 | `GET /api/market/breadth` | `market-breadth.js` |  | `index_bars`, `market_breadth_daily`, `topix` |
 | `GET /api/market/heatmap` | `market-heatmap.js` |  | `daily_prices`, `market_index_daily`, `stocks` |
-| `GET /api/market/indices` | `market.js` |  | `index_bars`, `market_index_daily`, `topix` |
+| `GET /api/market/indices` | `market.js` |  | `market_index_daily`, `topix` |
 
 ## API の引数
 

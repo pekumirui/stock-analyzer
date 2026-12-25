@@ -7,7 +7,7 @@ import pytest
 from app.db import SessionLocal, upsert
 from app.market.market_index import rebuild
 from app.market.stock_classes import record
-from app.models import DailyPrice, IndexBar, Indicator, MarketBreadthDaily, MarketIndexDaily, StockClassInterval, Topix
+from app.models import DailyPrice, Indicator, MarketBreadthDaily, MarketIndexDaily, StockClassInterval, Topix
 
 D0, D1, D2 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)
 
@@ -123,12 +123,10 @@ def test_rebuild_twice_gives_the_same_rows(db) -> None:
 
 def test_indices_api_lines_up_series_and_topix(db, c) -> None:
     upsert(db, Topix, [{"date": D1, "close": 2000.123}, {"date": D2, "close": 2010.0}])
-    upsert(db, IndexBar, [{"code": "0000", "date": D1, "close": 2000.123}, {"code": "6000", "date": D1, "close": 3500.456}])
     rebuild(db)
     body = c.get("/api/market/indices").json()
     assert body["dates"] == ["2026-12-15", "2026-12-16"]
     assert body["topix"] == [2000.12, 2010.0]
-    assert body["topix_tr"] == [3500.46, None]
     assert body["series"]["market"]["グロース"] == [None, 250_000]
     assert body["series"]["scale"]["Core30"] == [100_000, -100_000]
     assert set(body["series"]) == {"sector33", "scale", "market"}
