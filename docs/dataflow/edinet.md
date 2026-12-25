@@ -156,6 +156,9 @@ flowchart LR
   n10[("edinet_filers")]:::tbl
   n11[("large_holding_reports")]:::tbl
   n12[("large_holdings")]:::tbl
+  n13[("xbrl_filings")]:::ext
+  n14[("xbrl_major_shareholders")]:::ext
+  n15[("xbrl_shareholder_filings")]:::ext
   n0 -.- n11
   n0 -.- n12
   n1 -.- n11
@@ -164,10 +167,14 @@ flowchart LR
   n2 -.- n11
   n2 -.- n12
   n3 -.- n9
+  n4 -.- n6
   n4 -.- n7
   n4 -.- n8
   n4 -.- n11
   n4 -.- n12
+  n4 -.- n13
+  n4 -.- n14
+  n4 -.- n15
   n5 -.- n10
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
@@ -181,7 +188,7 @@ flowchart LR
 | `GET /api/holders/search` |  | `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/holders/{edinet}` |  | `daily_prices`, `large_holding_reports`, `large_holdings`, `stocks` |
 | `GET /api/stock/{code}/facilities` |  | `edinet_documents`, `stocks` |
-| `GET /api/stock/{code}/holders` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
+| `GET /api/stock/{code}/holders` |  | `daily_prices`, `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks`, `xbrl_filings`, `xbrl_major_shareholders`, `xbrl_shareholder_filings` |
 | `GET /api/stocks/search` |  | `edinet_filers`, `stocks` |
 
 ## テーブル

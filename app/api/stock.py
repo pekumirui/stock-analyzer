@@ -161,9 +161,45 @@ class StockTreasury(Shape):
     active: list[StockBuybackResolution]
 
 
+class MajorHolderFiling(Shape):
+    doc_id: str
+    doc_type: Literal["annual", "semiannual", "quarterly"]
+    is_amendment: bool
+    as_of: str | None
+    submitted_date: str
+    recorded: bool
+
+
+class MajorHolderPosition(Shape):
+    rank: int
+    name: str
+    shares_held: int | None
+    ratio: float | None
+
+
+class MajorHolder(MajorHolderPosition):
+    previous: MajorHolderPosition | None
+    name_repeated: bool
+
+
+class ShareSplit(Shape):
+    ex_date: str
+    adj_factor: float
+
+
+class MajorShareholders(Shape):
+    latest: MajorHolderFiling | None
+    newer_unrecorded: list[MajorHolderFiling]
+    previous: MajorHolderFiling | None
+    holders: list[MajorHolder]
+    dropped: list[MajorHolderPosition]
+    splits: list[ShareSplit]
+
+
 class StockHolders(Shape):
     code: str
     large_holders: list[StockLargeHolder]
+    major_shareholders: MajorShareholders | None
     treasury: StockTreasury | None
 
 

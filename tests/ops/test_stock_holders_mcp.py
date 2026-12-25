@@ -24,10 +24,15 @@ TREASURY = {"report_month": "2026-11", "issued_shares": 10_000_000, "treasury_sh
                         "cumulative_shares": 125_000, "progress_shares": 0.25}]}
 
 
-def _text(holders: list[dict[str, Any]], treasury: dict[str, Any] | None) -> str:
+def _filing(doc_id: str, as_of: str) -> dict[str, Any]:
+    return {"doc_id": doc_id, "doc_type": "annual", "is_amendment": True, "as_of": as_of,
+            "submitted_date": "2026-06-25", "recorded": False}
+
+
+def _text(holders: list[dict[str, Any]], treasury: dict[str, Any] | None, major: dict[str, Any] | None = None) -> str:
     def get_json(path: str, params: Any, _timeout: int) -> Any:
         assert (path, params) == ("/api/stock/72030/holders", None)
-        return {"code": "72030", "large_holders": holders, "treasury": treasury}
+        return {"code": "72030", "large_holders": holders, "major_shareholders": major, "treasury": treasury}
 
     return holder_tools.tool_stock_holders(get_json, "72030")
 
@@ -40,6 +45,9 @@ def test_lists_holders_buybacks_and_treasury_shares() -> None:
         "甲投資\t8.12\t+1.07\t2026-12-01\t2026-12-08\t\t純投資\n"
         "E12345\t5.23\t\t2026-12-01\t2026-12-08\t\t\n"
         "乙銀行\t4.21\t-1.12\t2026-12-01\t2026-12-08\tはい\t純投資\n"
+        "\n"
+        "## 大株主\n"
+        "有価証券報告書・半期報告書は無い\n"
         "\n"
         "## 自己株（2026-11 の自己株券買付状況報告書）\n"
         "発行済 10,000,000 株 / 自己株 250,000 株（2.50%）\n"
@@ -55,6 +63,13 @@ def test_says_when_there_is_nothing() -> None:
     assert "大量保有報告 0 件" in text and "提出者\t" not in text
     assert "自己株券買付状況報告書は無い" in text
     assert "取得期間中の自社株買いは無い" in _text([], {**TREASURY, "active": []})
+
+
+def test_says_when_no_filing_has_major_shareholders() -> None:
+    major = {"latest": None, "newer_unrecorded": [_filing("S100AAAA", "2026-03-31"), _filing("S100BBBB", "2025-03-31")],
+             "previous": None, "holders": [], "dropped": [], "splits": []}
+    assert ("## 大株主\n大株主は未収録: 2026-03-31 時点の訂正有価証券報告書 S100AAAA（2026-06-25 提出） など 2 件\n"
+            in _text([], None, major))
 
 
 def test_code_is_checked_and_analysts_can_use_it() -> None:

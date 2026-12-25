@@ -20,7 +20,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 
 | 分類 | 入口 | ツール |
 |---|---|---|
-| 決算と開示 | 銘柄の概観と、空売りできるか・信用規制・信用残高は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `stock_holders`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
+| 決算と開示 | 銘柄の概観と、空売りできるか・信用規制・信用残高は stock_overview。大株主・大量保有・自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。 | `stock_overview`, `stock_holders`, `earnings_detail`, `financial_statements`, `segments`, `facilities`, `major_customers`, `share_actions`, `earnings_docs`, `corpus_search`, `corpus_read`, `company_excel` |
 | 説明資料 | 銘柄の資料は briefing_toc に code、語で探すなら briefing_search、ページの本文と画像は briefing_page。 | `briefing_toc`, `briefing_search`, `briefing_page` |
 | 市場 | 業績・割安さ・株価の条件で銘柄を探すなら stock_find。決算発表の日の一覧は earnings_day、TOPIX・業種・騰落レシオの地合いと、値上がり・値下がりなどの株価ランキングは market_context。ストップ高・ストップ安の銘柄と調査理由の一覧は limit_reason_list、AI が調べた理由の保存は limit_reason_put、削除は limit_reason_delete。 | `stock_find`, `earnings_day`, `market_context`, `limit_reason_list`, `limit_reason_put`, `limit_reason_delete` |
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
@@ -396,7 +396,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_stock_holders`
 
-1銘柄の大量保有報告（提出者・保有割合・前回との差・義務発生日・提出日・保有目的）、取得期間中の自社株買い（枠・累計・進み具合）、自己株の数と割合。5% を下回った提出者も出す。大株主の一覧ではなく、5% を超えて報告した相手だけ。
+1銘柄の大株主上位 10 名（有価証券報告書・半期報告書。株数・割合と、1 つ前の時点の書類からの割合の差）、大量保有報告（提出者・保有割合・前回との差・義務発生日・提出日・保有目的。5% を下回った提出者も出す）、取得期間中の自社株買い（枠・累計・進み具合）、自己株の数と割合。大株主がいつの時点かは見出しで確かめる。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

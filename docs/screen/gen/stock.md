@@ -95,9 +95,11 @@ flowchart LR
   n64[("xbrl_geo_status")]:::tbl
   n65[("xbrl_major_customer_status")]:::tbl
   n66[("xbrl_major_customers")]:::tbl
-  n67[("xbrl_presentation_roles")]:::tbl
-  n68[("xbrl_segments")]:::tbl
-  n69[("xbrl_std_items")]:::tbl
+  n67[("xbrl_major_shareholders")]:::tbl
+  n68[("xbrl_presentation_roles")]:::tbl
+  n69[("xbrl_segments")]:::tbl
+  n70[("xbrl_shareholder_filings")]:::tbl
+  n71[("xbrl_std_items")]:::tbl
   n6 --> n9
   n9 -.- n35
   n8 --> n10
@@ -109,7 +111,7 @@ flowchart LR
   n10 -.- n60
   n10 -.- n61
   n10 -.- n62
-  n10 -.- n69
+  n10 -.- n71
   n5 --> n11
   n11 -.- n41
   n8 --> n12
@@ -150,12 +152,16 @@ flowchart LR
   n22 -.- n59
   n22 -.- n60
   n22 -.- n61
-  n22 -.- n67
+  n22 -.- n68
   n3 --> n23
+  n23 -.- n33
   n23 -.- n36
   n23 -.- n37
   n23 -.- n42
   n23 -.- n43
+  n23 -.- n61
+  n23 -.- n67
+  n23 -.- n70
   n5 --> n24
   n24 -.- n33
   n24 -.- n38
@@ -167,8 +173,8 @@ flowchart LR
   n24 -.- n60
   n24 -.- n61
   n24 -.- n62
-  n24 -.- n67
-  n24 -.- n69
+  n24 -.- n68
+  n24 -.- n71
   n5 --> n25
   n25 -.- n33
   n25 -.- n38
@@ -180,8 +186,8 @@ flowchart LR
   n25 -.- n60
   n25 -.- n61
   n25 -.- n62
-  n25 -.- n67
-  n25 -.- n69
+  n25 -.- n68
+  n25 -.- n71
   n8 --> n26
   n26 -.- n33
   n26 -.- n34
@@ -205,8 +211,8 @@ flowchart LR
   n30 -.- n49
   n30 -.- n59
   n30 -.- n61
-  n30 -.- n68
   n30 -.- n69
+  n30 -.- n71
   n8 --> n31
   n31 -.- n39
   classDef js fill:#f3e8ff,stroke:#7048e8
@@ -230,7 +236,7 @@ flowchart LR
 | `GET /api/stock/{code}/facilities` | `stock-facilities.js` |  | `edinet_documents`, `stocks` |
 | `GET /api/stock/{code}/filings` | `stock.js` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `transcript_tags`, `transcripts`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stock/{code}/financials` | `stock-financials.js` |  | `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
-| `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks` |
+| `GET /api/stock/{code}/holders` | `stock-holders.js` |  | `daily_prices`, `edinet_buyback_resolutions`, `edinet_buybacks`, `large_holding_reports`, `large_holdings`, `stocks`, `xbrl_filings`, `xbrl_major_shareholders`, `xbrl_shareholder_filings` |
 | `GET /api/stock/{code}/model` | `stock-model.js` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 | `GET /api/stock/{code}/models` | `stock-model.js` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
 | `GET /api/stock/{code}/overview` | `stock.js` |  | `daily_prices`, `earnings_date_pubs`, `lending_fees`, `margin_alerts`, `margin_balances`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |

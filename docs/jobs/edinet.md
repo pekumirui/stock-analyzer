@@ -93,7 +93,7 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 ### 有報の大株主の状況・所有者別状況
 
-正規化は `app/xbrl/shareholders.py`。所有者別の比率は小数（`0.2780` が 27.80%）で持つ。
+正規化は `app/xbrl/shareholders.py`。所有者別の比率は小数（`0.2780` が 27.80%）で持つ。大株主は MCP の `stock_holders` だけに出し、画面には出さない（引き方は `app/holders.py` の `major_shareholders`）。
 
 ### 大量保有報告書
 
