@@ -32,8 +32,9 @@ flowchart LR
   n17["ops/bulk_files"]:::ext
   n18["paper_trade/settle"]:::ext
   n19["xbrl/tdnet_pdf_ingest"]:::ext
-  n20["xbrl/xbrl_normalize"]:::ext
-  n21["xbrl/xbrl_parse"]:::ext
+  n20["xbrl/xbrl_gap"]:::ext
+  n21["xbrl/xbrl_normalize"]:::ext
+  n22["xbrl/xbrl_parse"]:::ext
   n3 -->|"xbrl_filings<br>xbrl_financials"| n9
   n3 -->|"xbrl_filings"| n10
   n5 -->|"briefing_documents"| n0
@@ -59,6 +60,7 @@ flowchart LR
   n9 -->|"statements"| n19
   n9 -->|"statements"| n20
   n9 -->|"statements"| n21
+  n9 -->|"statements"| n22
   n10 -->|"tanshin_covers"| n6
   n10 -->|"tanshin_covers"| n7
   n11 -->|"briefing_documents"| n0
@@ -66,10 +68,10 @@ flowchart LR
   n11 -->|"briefing_documents"| n2
   n11 -->|"briefing_documents"| n4
   n19 -->|"tdnet_pdf_documents"| n10
-  n20 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n20 -->|"xbrl_filings"| n10
   n21 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n21 -->|"xbrl_documents<br>xbrl_filings"| n10
+  n21 -->|"xbrl_filings"| n10
+  n22 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
+  n22 -->|"xbrl_documents<br>xbrl_filings"| n10
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```

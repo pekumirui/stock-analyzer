@@ -29,9 +29,10 @@ flowchart LR
   n14["monthly/ir_monthly_xls_ingest"]:::ext
   n15["ops/bulk_files"]:::ext
   n16["xbrl/tdnet_pdf_ingest"]:::ext
-  n17["xbrl/xbrl_normalize"]:::ext
-  n18["xbrl/xbrl_parse"]:::ext
-  n19["xbrl/xbrl_statements"]:::ext
+  n17["xbrl/xbrl_gap"]:::ext
+  n18["xbrl/xbrl_normalize"]:::ext
+  n19["xbrl/xbrl_parse"]:::ext
+  n20["xbrl/xbrl_statements"]:::ext
   n5 -->|"edinet_archives"| n0
   n6 -->|"edinet_archives"| n0
   n6 -->|"edinet_buybacks"| n5
@@ -44,7 +45,7 @@ flowchart LR
   n7 -->|"edinet_documents<br>edinet_filers"| n10
   n7 -->|"edinet_documents"| n11
   n7 -->|"edinet_documents"| n15
-  n7 -->|"edinet_documents"| n17
+  n7 -->|"edinet_documents"| n18
   n8 -->|"edinet_documents"| n0
   n8 -->|"edinet_documents"| n5
   n8 -->|"edinet_documents"| n6
@@ -52,7 +53,7 @@ flowchart LR
   n8 -->|"edinet_documents"| n10
   n8 -->|"edinet_documents"| n11
   n8 -->|"edinet_documents"| n15
-  n8 -->|"edinet_documents"| n17
+  n8 -->|"edinet_documents"| n18
   n9 -->|"edinet_archives"| n0
   n9 -->|"large_holding_reports"| n5
   n9 -->|"large_holding_reports<br>large_holdings"| n15
@@ -69,15 +70,16 @@ flowchart LR
   n11 -->|"xbrl_filings"| n14
   n11 -->|"xbrl_filings<br>xbrl_financials<br>ほか 3"| n15
   n11 -->|"xbrl_filings"| n16
-  n11 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n17
-  n11 -->|"xbrl_filings<br>xbrl_financials"| n19
+  n11 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n17
+  n11 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n18
+  n11 -->|"xbrl_filings<br>xbrl_financials"| n20
   n12 -->|"statements"| n11
   n16 -->|"tdnet_pdf_documents"| n11
-  n17 -->|"xbrl_filings"| n5
-  n17 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
   n18 -->|"xbrl_filings"| n5
   n18 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
-  n19 -->|"statements"| n11
+  n19 -->|"xbrl_filings"| n5
+  n19 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
+  n20 -->|"statements"| n11
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
