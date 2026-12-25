@@ -57,6 +57,7 @@
   "jobs/xbrl/tdnet_list.py",
   "jobs/xbrl/tdnet_pdf_ingest.py",
   "jobs/xbrl/tdnet_xbrl_r2.py",
+  "jobs/xbrl/xbrl_gap.py",
   "jobs/xbrl/xbrl_normalize.py",
   "jobs/xbrl/xbrl_parse.py",
   "jobs/xbrl/xbrl_presentation.py",
@@ -723,6 +724,20 @@
    "domain": "xbrl",
    "rw": {
     "stocks": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/xbrl/xbrl_gap.py",
+   "kind": "job",
+   "domain": "xbrl",
+   "rw": {
+    "statements": "R",
+    "stocks": "R",
+    "tdnet_disclosures": "R",
+    "xbrl_filings": "R",
+    "xbrl_financials": "R",
+    "xbrl_job_runs": "R"
    },
    "calls": []
   },

@@ -13,7 +13,7 @@
 |---|---|---|
 | [株価・決算](jobs/gen/market.md) | `briefing_index`, `briefing_offsite`, `company_excel`, `homepage_briefing`, `intraday_1m`, `pts_snapshot`, `run_batch`, `tanshin_covers`, `tdnet_briefing_r2` | `check_api`, `check_demo`, `homepages` |
 | [月次](jobs/gen/monthly.md) | `ir_monthly_html_ingest`, `ir_monthly_html_r2`, `ir_monthly_json_ingest`, `ir_monthly_r2`, `ir_monthly_xls_ingest`, `monthly_gap`, `tdnet_monthly_pdf_ingest`, `tdnet_monthly_pdf_sidecar`, `tdnet_monthly_r2` | `monthly_names` |
-| [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_list`, `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
+| [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_list`, `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_gap`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions`, `major_customers` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
 | [共通・運用](jobs/gen/common.md) | `boj`, `edinet`, `logmi`, `tanshin`, `timely`, `timely_pdf`, `timely_pdf_irbank`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `bulk_files`, `vps_packages_r2`, `settle` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
@@ -82,6 +82,7 @@ gantt
   xbrl_parse 毎時 02 分 続き 3/12 :13:02, 23:02
   xbrl_normalize 毎時 02 分 続き 4/12 :13:02, 23:02
   xbrl_statements 毎時 02 分 続き 5/12 :13:02, 23:02
+  xbrl_gap :milestone, 23:45, 0m
   section EDINET・大量保有
   edinet_archive 毎時 15 分 :00:15, 06:15
   edinet_codes :milestone, 07:30, 0m
@@ -151,6 +152,7 @@ gantt
 | `xbrl/tdnet_list` | XBRL・決算書類 | 毎日 00:30 | `7` |
 | `xbrl/tdnet_pdf_ingest` | XBRL・決算書類 | 毎日 02:20 | `--redo config/xbrl/tdnet_pdf_redo.txt --limit 190` |
 | `xbrl/tdnet_xbrl_r2` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 | `2` |
+| `xbrl/xbrl_gap` | XBRL・決算書類 | 毎日 23:45 |  |
 | `xbrl/xbrl_normalize` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 |  |
 | `xbrl/xbrl_parse` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 |  |
 | `xbrl/xbrl_statements` | XBRL・決算書類 | 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分 |  |

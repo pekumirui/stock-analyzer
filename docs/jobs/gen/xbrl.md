@@ -32,67 +32,74 @@ flowchart LR
   n17["paper_trade/settle"]:::ext
   n18["xbrl/tdnet_list"]:::own
   n19["xbrl/tdnet_pdf_ingest"]:::own
-  n20["xbrl/xbrl_normalize"]:::own
-  n21["xbrl/xbrl_parse"]:::own
-  n22["xbrl/xbrl_statements"]:::own
-  n6 -->|"edinet_documents"| n20
-  n7 -->|"edinet_documents"| n20
+  n20["xbrl/xbrl_gap"]:::own
+  n21["xbrl/xbrl_normalize"]:::own
+  n22["xbrl/xbrl_parse"]:::own
+  n23["xbrl/xbrl_statements"]:::own
+  n6 -->|"edinet_documents"| n21
+  n7 -->|"edinet_documents"| n21
   n8 -->|"xbrl_filings"| n19
-  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n20
-  n8 -->|"xbrl_filings<br>xbrl_financials"| n22
+  n8 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n20
+  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n21
+  n8 -->|"xbrl_filings<br>xbrl_financials"| n23
   n9 -->|"statements"| n19
   n9 -->|"statements"| n20
   n9 -->|"statements"| n21
+  n9 -->|"statements"| n22
   n18 -->|"tdnet_disclosures"| n2
   n18 -->|"tdnet_disclosures"| n3
   n18 -->|"tdnet_disclosures"| n4
   n18 -->|"tdnet_disclosures"| n16
+  n18 -->|"tdnet_disclosures"| n20
   n19 -->|"tdnet_pdf_documents"| n2
   n19 -->|"tdnet_pdf_documents"| n3
   n19 -->|"tdnet_pdf_documents"| n4
   n19 -->|"tdnet_pdf_documents"| n8
   n19 -->|"tdnet_pdf_documents"| n10
-  n19 -->|"tdnet_pdf_documents"| n20
   n19 -->|"tdnet_pdf_documents"| n21
-  n20 -->|"xbrl_filings"| n0
-  n20 -->|"xbrl_filings"| n1
-  n20 -->|"xbrl_filings"| n2
-  n20 -->|"xbrl_filings"| n3
-  n20 -->|"xbrl_filings"| n4
-  n20 -->|"xbrl_filings"| n5
-  n20 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n20 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n20 -->|"xbrl_filings"| n10
-  n20 -->|"xbrl_filings"| n14
-  n20 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
-  n20 -->|"xbrl_filings"| n19
-  n20 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n22
+  n19 -->|"tdnet_pdf_documents"| n22
   n21 -->|"xbrl_filings"| n0
-  n21 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n21 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n21 -->|"xbrl_documents<br>xbrl_filings"| n3
-  n21 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n21 -->|"xbrl_filings"| n1
+  n21 -->|"xbrl_filings"| n2
+  n21 -->|"xbrl_filings"| n3
+  n21 -->|"xbrl_filings"| n4
   n21 -->|"xbrl_filings"| n5
   n21 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
   n21 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n21 -->|"xbrl_documents<br>xbrl_filings"| n10
+  n21 -->|"xbrl_filings"| n10
   n21 -->|"xbrl_filings"| n14
   n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
-  n21 -->|"xbrl_documents<br>xbrl_filings"| n19
-  n21 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n20
-  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n22
-  n22 -->|"statements"| n2
-  n22 -->|"statements"| n8
-  n22 -->|"statements"| n11
-  n22 -->|"statements"| n12
-  n22 -->|"statements"| n13
-  n22 -->|"statements"| n14
-  n22 -->|"statements"| n15
-  n22 -->|"statements"| n16
-  n22 -->|"statements"| n17
-  n22 -->|"statements"| n19
-  n22 -->|"statements"| n20
-  n22 -->|"statements"| n21
+  n21 -->|"xbrl_filings"| n19
+  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n20
+  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n23
+  n22 -->|"xbrl_filings"| n0
+  n22 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n22 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n22 -->|"xbrl_documents<br>xbrl_filings"| n3
+  n22 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n22 -->|"xbrl_filings"| n5
+  n22 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
+  n22 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
+  n22 -->|"xbrl_documents<br>xbrl_filings"| n10
+  n22 -->|"xbrl_filings"| n14
+  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
+  n22 -->|"xbrl_documents<br>xbrl_filings"| n19
+  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n20
+  n22 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n21
+  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n23
+  n23 -->|"statements"| n2
+  n23 -->|"statements"| n8
+  n23 -->|"statements"| n11
+  n23 -->|"statements"| n12
+  n23 -->|"statements"| n13
+  n23 -->|"statements"| n14
+  n23 -->|"statements"| n15
+  n23 -->|"statements"| n16
+  n23 -->|"statements"| n17
+  n23 -->|"statements"| n19
+  n23 -->|"statements"| n20
+  n23 -->|"statements"| n21
+  n23 -->|"statements"| n22
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -159,6 +166,18 @@ flowchart LR
 |---|---|---|---|
 | `days`（位置） | int |  | days back from today JST (inclusive) |
 | `--dest` |  | `DEFAULT_DEST` | destination directory |
+
+## xbrl/xbrl_gap
+
+`jobs/xbrl/xbrl_gap.py`
+
+- 起動: 毎日 23:45
+- 書き込み: （観測なし）
+- 読み取りだけ: `statements`, `stocks`, `tdnet_disclosures`, `xbrl_filings`, `xbrl_financials`, `xbrl_job_runs`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--now` | datetime.fromisoformat | `datetime.now(JST).replace(tzinfo=None)` | この時刻（JST）に流したものとして数える |
 
 ## xbrl/xbrl_normalize
 
