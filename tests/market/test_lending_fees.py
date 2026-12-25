@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.db import SessionLocal
-from app.market.lending_fees import ALERT, COLUMNS, MIN_ROWS, Fee, LendingFeesError, fetch, ingest, parse
+from app.market.lending_fees import ALERT, COLUMNS, MIN_ROWS, Fee, JsfError, LendingFeesError, fetch, ingest, parse
 from app.market.margin import lending_fees_for
 from app.models import LendingFee, Topix
 from deploy.alert_patterns import should_page
@@ -261,9 +261,9 @@ def test_fetch_retries_then_gives_up() -> None:
     waits: list[float] = []
     assert fetch(httpx.MockTransport(lambda r: answers.pop(0)), waits.append) == b"ok"
     assert waits == [5]
-    with pytest.raises(LendingFeesError, match="404"):
+    with pytest.raises(JsfError, match="404"):
         fetch(httpx.MockTransport(lambda r: httpx.Response(404)), waits.append)
-    with pytest.raises(LendingFeesError, match="リトライ上限"):
+    with pytest.raises(JsfError, match="リトライ上限"):
         fetch(httpx.MockTransport(lambda r: httpx.Response(500)), waits.append)
 
 
@@ -279,6 +279,7 @@ def _batch(monkeypatch, argv: list[str], get, run_daily) -> list[str]:
         return run_daily()
 
     monkeypatch.setattr(run_batch.lending_fees, "ingest", partial(ingest, get=fetched))
+    monkeypatch.setattr(run_batch.lending_stops, "ingest", lambda db, day: None)
     monkeypatch.setattr(run_batch.ingest, "run_daily", daily)
     monkeypatch.setattr(run_batch.analytics, "indicators_current", lambda db: True)
     monkeypatch.setattr(run_batch.market_index, "current", lambda db: True)

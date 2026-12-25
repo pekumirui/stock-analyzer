@@ -213,7 +213,7 @@ flowchart LR
 
 - 起動: 毎日 19:30
 - 起動: 平日 16:45（`--prices-only`）
-- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `index_bars`, `indicators`, `lending_fees`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `screen_metrics`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix`
+- 書き込み: `daily_prices`, `earnings_date_fetches`, `earnings_date_pubs`, `earnings_events`, `index_bars`, `indicators`, `lending_fees`, `lending_stops`, `margin_alerts`, `margin_balances`, `market_breadth_daily`, `market_index_daily`, `screen_metrics`, `sector_short_selling`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix`
 - 読み取りだけ: `xbrl_element_mappings`, `xbrl_filings`, `xbrl_financials`, `xbrl_std_items`
 
 | 引数 | 種類 | 既定 | 説明 |

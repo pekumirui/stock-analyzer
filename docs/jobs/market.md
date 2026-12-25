@@ -65,6 +65,19 @@
 - 満額（株不足なし。`*****`）は `fee` を NULL にし、入札で決まった 0 円と分ける。決まった申込日の分は `app/market/margin.py` の `lending_fees_for(db, app_date)` で引く。`None` はその日を取っていない印で、0 円とみなさない
 - ある日の夜に見える最新の申込日は `latest_lending_date(db, day)`、その日の行は `lending_fees_on(db, day)` で引く（KAB-922）。申込日の翌営業日になるまでは見えないとする。画面や MCP に出す 1 日あたりの額は `fee_per_day`（`fee ÷ days`）
 
+### 貸借取引の申込停止
+
+日証金の `seigenichiran.csv` のうち「申込停止」の行を `lending_stops` に入れる（KAB-943）。ペーパートレードの現引きを断るために使う。取込は `app/market/lending_stops.py`、テストは `tests/market/test_lending_stops.py`。
+
+- 置いてあるのは今の一覧の 1 枚だけで、過去の分は取れない。だから `taken_on` は `--date` の値でなく、実際に取った日（JST）にする
+- 夜の回で品貸料の次に取る。どちらかが取れなくても、もう片方と J-Quants の取込は続く
+- 注意喚起と「最高料率10倍」の行は入れない。同じ銘柄が申込停止と別の措置の 2 行になることがある（2026-12-25 の 6072）
+- `WARNING lending_stops failed` は、取れなかったか、見出し・値の種類・末尾の集計の件数が思っている形でない印。推測で読まない。読めなかった原本は `data/lending_stops/<取った日>.csv` に残るので、`parse` を直してから `ingest(db, 取った日, そのファイルの read_bytes)` で入れる
+- 日付の列は「当初実施日」で、停止の範囲が「新規売り」から「新規売り・現引き」に広がっても変わらない。広がった日は一覧からは分からない
+- ある営業日に現引きが止まる銘柄は `app/market/margin.py` の `genbiki_stops_for(db, session)` で引く。前の日までに取った最新の一覧で決め、当日の一覧からは当日に始まった停止だけを足す。当日の夕方に公表された広がりを、その日の注文にさかのぼって当てないため
+- `None` は前の日までの一覧が 1 枚も無い印で、停止なしとみなさない。使った一覧の日付は `latest_lending_stops_date(db, session)`
+- 画面と MCP のツールには出さない。サイトの条件が私的利用の範囲のため
+
 ### 銘柄を探すための指標
 
 MCP の `stock_find` が読む `screen_metrics`（KAB-857）。計算は `app/market/screen_metrics.py`、テストは `tests/market/test_screen_metrics.py`。

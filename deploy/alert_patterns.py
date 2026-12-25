@@ -43,6 +43,7 @@ ALERT_PATTERNS: tuple[AlertPattern, ...] = (
     AlertPattern("batch", "xbrl", r"WARNING xbrl revenue-tag-"),
     AlertPattern("batch", "paper_trade", r"WARNING paper_trade "),
     AlertPattern("batch", "lending_fees", r"WARNING lending_fees "),
+    AlertPattern("batch", "lending_stops", r"WARNING lending_stops "),
     AlertPattern("mcp", "fail", r"ERROR"),
     AlertPattern("mcp", "traceback", r"Traceback"),
     AlertPattern("mcp", "fail", r"MCP_TOKEN is unset"),

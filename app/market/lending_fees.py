@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 from sqlalchemy import delete, func, select
@@ -37,9 +37,14 @@ DAY = re.compile(r"[0-9]{8}")
 SHARES = re.compile(r"[0-9]+")
 DAYS = re.compile(r"[1-9][0-9]*")
 RATE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+T = TypeVar("T")
 
 
-class LendingFeesError(RuntimeError):
+class JsfError(RuntimeError):
+    pass
+
+
+class LendingFeesError(JsfError):
     pass
 
 
@@ -107,8 +112,8 @@ def parse(data: bytes) -> list[Fee]:
     return fees
 
 
-def fetch(transport: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep) -> bytes:
-    url = config.JSF_LENDING_FEES_URL
+def fetch(transport: httpx.BaseTransport | None = None, sleep: Callable[[float], None] = time.sleep,
+          url: str = config.JSF_LENDING_FEES_URL) -> bytes:
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30.0, follow_redirects=True,
                       transport=transport) as client:
         for wait in RETRY_BACKOFF_SEC:
@@ -123,9 +128,9 @@ def fetch(transport: httpx.BaseTransport | None = None, sleep: Callable[[float],
                 sleep(wait)
                 continue
             if r.status_code != 200:
-                raise LendingFeesError(f"HTTP {r.status_code} {url}")
+                raise JsfError(f"HTTP {r.status_code} {url}")
             return r.content
-    raise LendingFeesError(f"リトライ上限に達した: {url}")
+    raise JsfError(f"リトライ上限に達した: {url}")
 
 
 def save(db: Session, fees: list[Fee]) -> int:
@@ -152,20 +157,20 @@ def missing_dates(db: Session, day: date) -> list[date]:
     return [d for d in due if d not in stored and (d == due[-1] if first is None else first < d)]
 
 
-def _parse_or_keep(data: bytes, day: date) -> list[Fee]:
+def parse_or_keep(parse: Callable[[bytes], T], data: bytes, kind: str, day: date) -> T:
     try:
         return parse(data)
-    except LendingFeesError as exc:
-        kept = share_path("lending_fees") / f"{day}.csv"
+    except JsfError as exc:
+        kept = share_path(kind) / f"{day}.csv"
         kept.parent.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(data)
-        raise LendingFeesError(f"{exc}（原本 {kept}）") from exc
+        raise type(exc)(f"{exc}（原本 {kept}）") from exc
 
 
 def ingest(db: Session, day: date, get: Callable[[], bytes] = fetch) -> None:
     got = None
     try:
-        fees = _parse_or_keep(get(), day)
+        fees = parse_or_keep(parse, get(), "lending_fees", day)
         changed = save(db, fees)
         got = fees[0].app_date
         print(f"品貸料 申込日 {got} {len(fees)} 銘柄" + (f" / 入れてあった値と違う {changed} 銘柄を入れ替え" if changed else ""))

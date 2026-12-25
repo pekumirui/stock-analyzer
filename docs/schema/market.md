@@ -106,6 +106,10 @@ erDiagram
     String code PK, FK
     Date app_date PK
   }
+  lending_stops {
+    Date taken_on PK
+    String code PK, FK
+  }
   limit_move_reasons {
     Integer id PK
     String code FK
@@ -197,6 +201,7 @@ erDiagram
   stocks ||..o{ earnings_date_pubs : code
   stocks ||..o{ homepages : code
   stocks ||..o{ lending_fees : code
+  stocks ||..o{ lending_stops : code
   stocks ||..o{ margin_alerts : code
   stocks ||..o{ margin_balances : code
   stocks ||..o{ pts_snapshots : code
@@ -633,6 +638,22 @@ ECB 対EUR 日次レート。EUR 自身は持たない
 | 索引・一意 | 列 | 一意 |
 |---|---|---|
 | `ix_lending_fees_app_date` | app_date |  |
+
+### lending_stops
+
+日証金が貸借取引の申込を止めている銘柄。取った日ごとに一覧を丸ごと持つ。配布は今の一覧だけなので、取り損ねた日は後から埋まらない。現引きが止まる銘柄は app/market/margin.py の genbiki_stops_for で引く
+
+読み書きするバッチ・API: [データの流れ](../dataflow/market.md#lending_stops)
+
+`WITHOUT ROWID`
+
+| 列 | 型 | NULL | キー | 値 | 既定 | 説明 |
+|---|---|---|---|---|---|---|
+| `taken_on` | DATE |  | PK |  |  | 一覧を取った日（JST） |
+| `code` | VARCHAR(5) |  | PK / → `stocks.code`（制約なし） |  |  |  |
+| `effective_on` | DATE |  |  |  |  | 当初実施日。停止の範囲が後から現引きまで広がっても変わらない |
+| `blocks_genbiki` | BOOLEAN |  |  |  |  | 1=新規売りと現引きの停止, 0=新規売りだけの停止 |
+| `afternoon` | BOOLEAN |  |  |  |  | 1=実施日は午後立会分から停止 |
 
 ### limit_move_reasons
 

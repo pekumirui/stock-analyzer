@@ -439,6 +439,7 @@
     "index_bars": "W",
     "indicators": "W",
     "lending_fees": "W",
+    "lending_stops": "W",
     "margin_alerts": "W",
     "margin_balances": "W",
     "market_breadth_daily": "W",

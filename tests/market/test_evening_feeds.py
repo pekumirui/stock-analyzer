@@ -82,6 +82,7 @@ def _run(client, *args: str) -> None:
             stack.enter_context(patch(f"{module}.JQuantsClient", client))
         stack.enter_context(patch("app.market.jquants.time.sleep"))
         stack.enter_context(patch.object(run_batch.lending_fees, "ingest"))
+        stack.enter_context(patch.object(run_batch.lending_stops, "ingest"))
         stack.enter_context(patch("app.config.EARNINGS_DATE_LOOKBACK_DAYS", 2))
         stack.enter_context(patch.object(sys, "argv", ["run_batch.py", "--date", DAY, *args]))
         run_batch.main()

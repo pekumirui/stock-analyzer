@@ -337,6 +337,7 @@ def _batch(argv: list[str], run, *, quiet: bool) -> tuple[int, str]:
     with ExitStack() as stack:
         stack.enter_context(patch("jobs.market.run_batch.ingest.run_daily", run))
         stack.enter_context(patch("jobs.market.run_batch.lending_fees.ingest", lambda db, day: None))
+        stack.enter_context(patch("jobs.market.run_batch.lending_stops.ingest", lambda db, day: None))
         if quiet:
             _quiet(stack)
         stack.enter_context(patch("sys.argv", argv))
