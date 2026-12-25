@@ -104,7 +104,7 @@ def deliver(paper: Engine, market: Market, account_id: str, lot_id: int, qty: in
             raise Rejected(f"{lot.code}: {refused}")
         room = book.rooms(conn, account_id, lots)[lot_id].deliverable
         if qty > room:
-            raise Rejected(f"建玉 {lot_id} で{name}できるのは {room} 株（約定待ちの返済は古い建玉から当たり、かかった建玉は{name}できない）: {qty} 株")
+            raise Rejected(f"建玉 {lot_id} で{name}できるのは {room} 株（{name}待ちの株は除く。約定待ちの返済は古い建玉から当たり、かかった建玉は{name}できない）: {qty} 株")
         if qty % LOT not in (0, room % LOT):
             raise Rejected(f"{name}は {LOT} 株単位。端数（{room % LOT} 株）はその株数を含めて出す: {qty}")
         if lot.trade_type == "margin_short" and qty > (free := _free_shares(conn, account_id, lot.code)):
