@@ -95,6 +95,14 @@ python jobs/edinet/edinet_xbrl.py --retry-failed
 
 正規化は `app/xbrl/shareholders.py`。所有者別の比率は小数（`0.2780` が 27.80%）で持つ。大株主は MCP の `stock_holders` だけに出し、画面には出さない（引き方は `app/holders.py` の `major_shareholders`）。
 
+KAB-266 より前に読んだ書類には大株主の fact が無く、`--rebuild` では埋まらない。大株主の行だけを ZIP から足すには次を流す（`app/edinet/shareholders.py`）。`edinet_xbrl.py --reparse` は前年度欄・セグメントの名前も今の読み方で書き換えるので使わない。
+
+```bash
+python jobs/edinet/edinet_shareholders.py --fill-missing
+```
+
+1 書類ごとに確定し、埋めた書類は次から選ばない。ZIP に大株主の表が無い書類（`no_table`）は、流すたびに 1 回だけ読み直す。
+
 ### 大量保有報告書
 
 読み取りは `app/edinet/large_holdings.py`、画面向けの引き方は `app/holders.py`。後から古い時点の報告書を訂正しても、報告義務発生日の新しい報告書を現在の保有として残す（KAB-647）。

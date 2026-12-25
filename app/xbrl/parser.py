@@ -507,6 +507,7 @@ def parse_package(
     fiscal_year_end: date | None = None,
     title: str | None = None,
     exclude_dates: set[date] | None = None,
+    facts_only: bool = False,
 ) -> ParsedPackage:
     discovered = find_ixbrl_files(unpacked)
     manifest = find_manifest(unpacked)
@@ -548,7 +549,7 @@ def parse_package(
 
     wanted_labels = {(f.namespace_key, f.local_name) for f in facts}
     wanted_labels |= {tuple(m.split(":", 1)) for c in contexts for m in c.dimensions.values() if ":" in m}
-    labels = _collect_labels(parser, wanted_labels)
+    labels = {} if facts_only else _collect_labels(parser, wanted_labels)
     fy_end = fiscal_year_end
     if fy_end is None:
         fy_end = resolve_fiscal_year_end(
@@ -564,7 +565,7 @@ def parse_package(
         labels=labels,
         ixbrl_files=list(parser.ixbrl_files),
         fiscal_year_end=fy_end,
-        presentation=_read_presentation(unpacked, cache_dir),
+        presentation=None if facts_only else _read_presentation(unpacked, cache_dir),
     )
 
 
