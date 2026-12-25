@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, init_db, run_sqlite_write
@@ -94,7 +94,7 @@ def main() -> None:
     db = SessionLocal()
     try:
         total, done = apply(db, paths, write=args.write)
-        left = [d for d in db.scalars(select(func.distinct(DailyPrice.date)).order_by(DailyPrice.date)) if d not in done]
+        left = [d for d in db.scalars(select(DailyPrice.date).distinct().order_by(DailyPrice.date)) if d not in done]
         print(f"{'書いた' if args.write else '違う'}行 {total} / 値を取れず今のままの日 {len(left)}: "
               f"{', '.join(map(str, left[:20]))}", flush=True)
         if args.write:
