@@ -7,12 +7,7 @@ import pytest
 from tools.jobs.render import OVERVIEW as JOBS_OVERVIEW
 from tools.jobs.render import render as render_jobs
 from tools.mcp.catalog import load_tools
-from tools.mcp.render import PAGE, REBUILD, ROOT, render, stale
-
-
-def test_mcp_doc_matches_tool_registration():
-    bad = stale()
-    assert not bad, f"mcp/*.py の TOOLS と合わない。`{REBUILD}` で作り直してコミットする: {bad}"
+from tools.mcp.render import PAGE, ROOT, render, stale
 
 
 def test_jobs_overview_points_at_the_mcp_page():

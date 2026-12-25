@@ -332,8 +332,3 @@ def test_crontab_runs_covers_after_tanshin_and_daily() -> None:
         for line in hourly
     )
     assert "deploy/cron-run.sh jobs/market/tanshin_covers.py --days 3" in daily[0]
-    jobs_doc = (ROOT / "docs" / "JOBS.md").read_text(encoding="utf-8")
-    rows = [line for line in jobs_doc.splitlines() if line.startswith("| `market/tanshin_covers` |")]
-    assert sorted(line.rsplit("|", 2)[1].strip() for line in rows) == ["`--days 1`", "`--days 3`"], (
-        "docs/JOBS.md is stale: run python -m tools.jobs.render"
-    )

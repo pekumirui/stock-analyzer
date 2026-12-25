@@ -104,6 +104,7 @@ def _world(tmp_path: Path) -> tuple[dict[str, str], Path, str]:
     env["APP_DIR"] = str(app)
     env["DEPLOY_LOCK"] = str(tmp_path / "deploy.lock")
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env.pop("DEPLOY_SHA", None)
     env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
     for key in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
         env.pop(key, None)
@@ -171,6 +172,15 @@ def _assert_fast_forward(proc: subprocess.CompletedProcess[str], app: Path, env:
     origin_main = _rev(app, env, "refs/remotes/origin/main")
     if head != origin_main or head != target:
         raise AssertionError(f"HEAD {head} origin/main {origin_main} target {target}")
+
+
+def _push(tmp_path: Path, env: dict[str, str], name: str) -> str:
+    pusher = tmp_path / "pusher"
+    (pusher / name).write_text(f"{name}\n", encoding="utf-8")
+    _git(pusher, env, "add", name)
+    _git(pusher, env, "commit", "-m", name)
+    _git(pusher, env, "push", "origin", "HEAD")
+    return _rev(pusher, env, "HEAD")
 
 
 def _for_merge_count(fetch_head: str) -> int:
@@ -277,3 +287,41 @@ def test_git_lock_timeout_leaves_head(tmp_path: Path) -> None:
         raise AssertionError(f"lock wait message missing worktree text: {proc.stderr!r}")
     if _rev(app, env, "HEAD") != before:
         raise AssertionError("HEAD moved while the git lock was busy")
+
+
+def test_deploy_sha_stops_at_that_commit_when_main_is_ahead(tmp_path: Path) -> None:
+    env, app, tested = _world(tmp_path)
+    newest = _push(tmp_path, env, "untested.txt")
+    env["DEPLOY_SHA"] = tested
+    proc = _run(env, timeout=180)
+    if proc.returncode != 0:
+        raise AssertionError(f"update.sh failed: rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}")
+    if _rev(app, env, "refs/remotes/origin/main") != newest:
+        raise AssertionError("origin/main was not fetched")
+    if _rev(app, env, "HEAD") != tested:
+        raise AssertionError(f"HEAD {_rev(app, env, 'HEAD')} must stop at DEPLOY_SHA {tested}")
+
+
+@pytest.mark.parametrize("fetched", [True, False])
+def test_deploy_sha_outside_main_fails_and_leaves_head(tmp_path: Path, fetched: bool) -> None:
+    env, app, _ = _world(tmp_path)
+    before = _rev(app, env, "HEAD")
+    _git(tmp_path / "pusher", env, "checkout", "-b", "side")
+    env["DEPLOY_SHA"] = _push(tmp_path, env, "side.txt")
+    if fetched:
+        _git(app, env, "fetch", "origin", "side")
+    proc = _run(env, timeout=180)
+    if proc.returncode != 1:
+        raise AssertionError(f"commit outside main must exit 1: rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}")
+    if f"DEPLOY_SHA={env['DEPLOY_SHA']} は origin/main に無い" not in proc.stderr:
+        raise AssertionError(f"reason missing: {proc.stderr!r}")
+    if _rev(app, env, "HEAD") != before:
+        raise AssertionError("HEAD moved to a commit outside main")
+
+
+def test_deploy_sha_does_not_roll_back_a_newer_head(tmp_path: Path) -> None:
+    env, app, older = _world(tmp_path)
+    newest = _push(tmp_path, env, "newer.txt")
+    _assert_fast_forward(_run(env, timeout=180), app, env, newest)
+    env["DEPLOY_SHA"] = older
+    _assert_fast_forward(_run(env, timeout=180), app, env, newest)

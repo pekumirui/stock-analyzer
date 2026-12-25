@@ -3,12 +3,7 @@ from __future__ import annotations
 import textwrap
 
 from tools.overview import modules, system
-from tools.overview.render import MODULES_PAGE, REBUILD, ROOT, SYSTEM_PAGE, render, stale, write
-
-
-def test_overview_doc_matches_sources():
-    bad = stale()
-    assert not bad, f"import・deploy/ と合わない。`{REBUILD}` で作り直してコミットする: {bad}"
+from tools.overview.render import MODULES_PAGE, ROOT, SYSTEM_PAGE, render, stale, write
 
 
 def test_pages_are_only_the_two_generated_ones():

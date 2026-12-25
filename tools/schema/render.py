@@ -17,7 +17,6 @@ from tools.dataflow.render import DOMAINS, PAGE_DIR as FLOW_DIR, table_domain
 ROOT = Path(__file__).resolve().parents[2]
 OVERVIEW = "docs/SCHEMA.md"
 PAGE_DIR = "docs/schema"
-REBUILD = "python -m tools.schema.render"
 STATES = f"{PAGE_DIR}/states.md"
 ERD_PAGE = f"{ERD_DIR}/index.html"
 _DIALECT = sqlite.dialect()
