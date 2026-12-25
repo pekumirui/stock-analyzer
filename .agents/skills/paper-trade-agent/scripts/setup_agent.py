@@ -36,7 +36,7 @@ from mcp_client import (
 
 DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 TOKEN_LINE = re.compile(r"PAPER_TOKEN=([^\s]+)")
-COMMITTED = ("AGENTS.md", "rules.md", ".mcp.json", "mcp_client.py", ".gitignore")
+COMMITTED = ("AGENTS.md", "rules.md", ".mcp.json", "mcp_client.py", ".gitignore", ".claude/settings.json")
 JST = timedelta(hours=9)
 
 
@@ -217,12 +217,13 @@ def poll_device_login(plan: Plan, state: dict[str, Any]) -> str:
 def write_new(path: Path, text: str, mode: int | None = None) -> None:
     if path.exists():
         same = path.read_text(encoding="utf-8") == text
-        say(f"そのまま: {path.name}" + ("" if same else "（既にあり中身が違う。上書きしない）"))
+        say(f"そのまま: {path}" + ("" if same else "（既にあり中身が違う。上書きしない）"))
         return
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     if mode is not None:
         path.chmod(mode)
-    say(f"作った: {path.name}")
+    say(f"作った: {path}")
 
 
 def ensure_lines(path: Path, lines: tuple[str, ...]) -> None:
@@ -345,6 +346,7 @@ def setup(plan: Plan) -> Check | None:
         token = read_token_file(plan.token_file)
     ensure_repo(plan)
     write_new(plan.repo_dir / ".mcp.json", render_mcp_json(plan.base_url))
+    write_new(plan.repo_dir / ".claude" / "settings.json", template("settings.json"))
     ensure_lines(plan.repo_dir / ".gitignore", IGNORED)
     check = check_mcp(plan.base_url, token)
     write_new(plan.repo_dir / "AGENTS.md", own_instruction(plan, "AGENTS.md") or template("AGENTS.md"))
