@@ -246,6 +246,7 @@ def _monthly_versions():
 
 
 V, E, P = _monthly_versions(), MonthlyElement, MonthlyPublication
+_PUBLISHED = readable_sql(case((P.published_on.isnot(None), _clocked(P.published_on, P.published_time))))
 
 
 def _places(conn: Connection) -> Derive:
@@ -309,7 +310,7 @@ MONTHLY = Dataset(
         "合計の行と内訳の行が並び、前年比の行もあるので、単純に足さない。"
         "Path・ParentItem・RowType は今の表示の設定で付けたもので、当時の書類の記載ではない。設定の無い会社と、設定で決まらない行は空"
     ),
-    func.coalesce(V.c.since, case((P.published_on.isnot(None), _clocked(P.published_on, P.published_time)))),
+    func.max(func.coalesce(V.c.since, _PUBLISHED), func.coalesce(_PUBLISHED, V.c.since)),
     (
         Column("Code", V.c.code, _CODE),
         Column("Year", V.c.year, "対象の年（暦年）"),

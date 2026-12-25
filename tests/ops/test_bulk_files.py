@@ -17,6 +17,8 @@ from app.models import (
     MonthlyPublication, MonthlyTable, MonthlyValue, Statement, TdnetDisclosure, XbrlFiling, XbrlFinancial,
     XbrlMajorShareholder, XbrlSegment, XbrlShareholderFiling, XbrlStdItem,
 )
+from app.monthly.past_values import value_by
+from app.monthly.publications import readable_by
 from jobs.ops import bulk_files
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -91,6 +93,7 @@ def _rows(_fresh_db_per_file):
         db.add(MonthlyPublication(code="30380", year=2026, month=9, basis="unknown", confidence="unknown",
                                   unknown_reason="manual", recorded_at=NOW))
         db.add(MonthlyPastValue(code="30380", year=2026, element="店舗数", month=10, until=datetime(2026, 12, 21, 15, 0), value=99))
+        db.add(MonthlyPastValue(code="30380", year=2026, element="直営 店舗数", month=10, until=datetime(2026, 11, 20, 13, 20), value=98))
 
         for doc, at, kind, amends, ratio in (("S100LH01", datetime(2026, 11, 5, 9, 1), "350", None, 0.05),
                                              ("S100LH02", datetime(2026, 12, 3, 9, 1), "360", "S100LH01", 0.06)):
@@ -187,6 +190,19 @@ def test_a_revised_month_keeps_the_value_that_was_readable_then(bulk: Path) -> N
         ("2026-11-20", "23:59:59", "99.0", "2026-12-21", "15:00:00"),
         ("2026-12-21", "15:00:00", "1.0", "", ""),
     ]
+
+
+def test_the_values_readable_at_a_time_match_the_as_of_reader(bulk: Path) -> None:
+    rows = [r for r in _all(bulk, "monthly/values") if r["DiscDate"]]
+    for as_of in (datetime(2026, 11, 20, 14, 0), datetime(2026, 11, 20, 23, 59, 59), datetime(2026, 12, 21, 14, 59, 59), datetime(2026, 12, 21, 15, 0)):
+        at = as_of.isoformat(" ")
+        mine = {(r["Code"], r["Item"], r["Month"]): float(r["Val"]) for r in rows
+                if f"{r['DiscDate']} {r['DiscTime']}" <= at and (not r["RevDate"] or f"{r['RevDate']} {r['RevTime']}" > at)}
+        with SessionLocal() as db:
+            read = db.query(MonthlyValue.code, MonthlyValue.element, MonthlyValue.month, value_by(as_of)).join(
+                MonthlyPublication, (MonthlyPublication.code == MonthlyValue.code) & (MonthlyPublication.year == MonthlyValue.year)
+                & (MonthlyPublication.month == MonthlyValue.month)).filter(readable_by(as_of)).all()
+        assert mine == {(code, element, str(month)): value for code, element, month, value in read}, as_of
 
 
 def test_months_without_a_publication_date_go_to_the_undated_file(bulk: Path) -> None:
