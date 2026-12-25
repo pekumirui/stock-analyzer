@@ -57,29 +57,28 @@ class JQuantsClient:
     def _bucket(self, path: str) -> str:
         return "fins" if path.startswith("/fins/") else "default"
 
+    def get(self, path: str, params: dict) -> dict:
+        limiter = self._limiters[self._bucket(path)]
+        for attempt in range(6):
+            limiter.acquire()
+            r = self._client.get(path, params=params)
+            if r.status_code == 429:
+                wait = min(60, 5 * 2 ** attempt)
+                print(f"  429 Too Many Requests → {wait}秒待機して再試行 ({path})")
+                time.sleep(wait)
+                continue
+            if r.status_code in (500, 502, 503, 504):
+                time.sleep(min(30, 2 ** attempt))
+                continue
+            r.raise_for_status()
+            return r.json()
+        raise RuntimeError(f"リトライ上限に達しました: {path} {params}")
+
     def get_all(self, path: str, params: dict | None = None) -> list[dict]:
         params = dict(params or {})
-        limiter = self._limiters[self._bucket(path)]
         out: list[dict] = []
         while True:
-            data = None
-            for attempt in range(6):
-                limiter.acquire()
-                r = self._client.get(path, params=params)
-                if r.status_code == 429:
-                    wait = min(60, 5 * 2 ** attempt)
-                    print(f"  429 Too Many Requests → {wait}秒待機して再試行 ({path})")
-                    time.sleep(wait)
-                    continue
-                if r.status_code in (500, 502, 503, 504):
-                    time.sleep(min(30, 2 ** attempt))
-                    continue
-                r.raise_for_status()
-                data = r.json()
-                break
-            if data is None:
-                raise RuntimeError(f"リトライ上限に達しました: {path} {params}")
-
+            data = self.get(path, params)
             out.extend(data.get("data", []))
             pk = data.get("pagination_key")
             if not pk:
@@ -100,6 +99,15 @@ class JQuantsClient:
         if from_: p["from"] = from_
         if to: p["to"] = to
         return self.get_all("/equities/bars/daily", p)
+
+    def valuation(self, date: str) -> list[dict]:
+        return self.get_all("/equities/valuation", {"date": date})
+
+    def bulk_files(self, endpoint: str) -> list[dict]:
+        return self.get_all("/bulk/list", {"endpoint": endpoint})
+
+    def bulk_url(self, key: str) -> str:
+        return self.get("/bulk/get", {"key": key})["url"]
 
     def topix(self, from_: str | None = None, to: str | None = None) -> list[dict]:
         p = {}

@@ -164,7 +164,7 @@ class DailyPrice(Base):
     adj_low = Column(Float, comment="調整済")
     adj_close = Column(Float, comment="調整済")
     adj_volume = Column(Float, comment="調整済")
-    market_cap = Column(Float, comment="時価総額(百万円)")
+    market_cap = Column(Float, comment="時価総額(百万円)。自己株を除く。最初の短信の前の新規上場などは自己株を含む")
     upper_limit = Column(Integer, comment="J-Quants UL。その日にストップ高を付けたら 1。取込前の行は NULL")
     lower_limit = Column(Integer, comment="J-Quants LL。ストップ安")
     ex_rt = Column(
@@ -529,7 +529,7 @@ class ScreenMetric(Base):
     payout_fc = Column(Float, comment="予想配当性向%。予想の年間配当 ÷ 予想 EPS")
     div_up_years = Column(Integer, comment="連続増配の年数。実績だけ")
     div_up_from_start = Column(Boolean, comment="div_up_years がデータの始まりまで続いた印。本当の年数はもっと長いかもしれない")
-    market_cap = Column(Float, comment="時価総額（億円）")
+    market_cap = Column(Float, comment="時価総額（億円）。自己株を除く")
     turnover_20d = Column(Float, comment="売買代金の 20 営業日の平均（億円）。売買の無い日は 0 と数える")
     ret_20d = Column(Float, comment="20 日の騰落率%")
     ret_60d = Column(Float, comment="60 日の騰落率%")

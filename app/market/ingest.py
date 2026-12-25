@@ -16,9 +16,10 @@ from .period_fixes import (
     default_period_fixes,
     warn_period_candidates,
 )
-from .price_gap import is_short, prior_counts
+from .market_caps import caps_of, set_market_caps
+from .price_gap import is_short, missing_caps, prior_counts
 from .wire import _d, _f, _flag
-from ..db import is_sqlite_lock, upsert
+from ..db import is_sqlite_lock, run_sqlite_write, upsert
 from ..models import Stock, DailyPrice, Topix, Statement
 from ..xbrl.statements import (
     META_COLUMNS as STATEMENT_META_COLUMNS, NUMERIC_COLUMNS as STATEMENT_NUMERIC_COLUMNS, SOURCE_JQUANTS, SOURCE_XBRL,
@@ -45,10 +46,8 @@ def ingest_master(db: Session, jq: JQuantsClient, day: str | None = None):
     return len(rows)
 
 
-def _price_row(q: dict) -> dict | None:
-    if q.get("C") is None and q.get("AdjC") is None:
-        return None
-    return {
+def _price_row(q: dict, caps: dict[str, float] | None = None) -> dict:
+    row = {
         "code": q["Code"], "date": _d(q["Date"]),
         "open": _f(q.get("O")), "high": _f(q.get("H")),
         "low": _f(q.get("L")), "close": _f(q.get("C")),
@@ -57,39 +56,64 @@ def _price_row(q: dict) -> dict | None:
         "adj_open": _f(q.get("AdjO")), "adj_high": _f(q.get("AdjH")),
         "adj_low": _f(q.get("AdjL")), "adj_close": _f(q.get("AdjC")),
         "adj_volume": _f(q.get("AdjVo")),
-        "market_cap": _f(q.get("MktCap")),
         "upper_limit": _flag(q.get("UL")), "lower_limit": _flag(q.get("LL")),
         "ex_rt": None if q.get("ExRT") in (None, "") else str(q["ExRT"]),
     }
+    if caps is not None:
+        row["market_cap"] = caps.get(q["Code"], _f(q.get("MktCap")))
+    return row
 
 
 def ingest_prices_for_date(
     db: Session, jq: JQuantsClient, day: str, *, commit: bool = True,
 ) -> int:
-    return len(_ingest_day(db, jq, day, commit=commit))
+    bars = _day_bars(jq, day)
+    caps = _market_caps(jq, day, len(bars)) if bars else {}
+    upsert(db, DailyPrice, [_price_row(q, caps) for q in bars], commit=commit)
+    return len(bars)
 
 
-def _ingest_day(db: Session, jq: JQuantsClient, day: str, *, commit: bool = True) -> list[dict]:
-    rows = _day_rows(jq, day)
-    upsert(db, DailyPrice, rows, commit=commit)
-    return rows
+def _day_bars(jq: JQuantsClient, day: str) -> list[dict]:
+    return [q for q in jq.bars_daily(date=day) if q.get("C") is not None or q.get("AdjC") is not None]
 
 
-def _day_rows(jq: JQuantsClient, day: str) -> list[dict]:
-    return [r for r in (_price_row(q) for q in jq.bars_daily(date=day)) if r]
+def _market_caps(jq: JQuantsClient, day: str, n_priced: int) -> dict[str, float]:
+    caps = caps_of(jq.valuation(date=day))
+    if is_short(len(caps), [n_priced]):
+        raise RuntimeError(f"{day} の時価総額が {n_priced} 銘柄のうち {len(caps)} 銘柄しか無い")
+    return caps
+
+
+def _market_caps_or_none(jq: JQuantsClient, day: str, n_priced: int) -> dict[str, float] | None:
+    try:
+        return _market_caps(jq, day, n_priced)
+    except Exception as exc:
+        print(f"{day}: 時価総額を取れない ({type(exc).__name__})")
+        return None
+
+
+def _ingest_bars(db: Session, jq: JQuantsClient, day: str, bars: list[dict]) -> tuple[list[dict], str]:
+    caps = _market_caps_or_none(jq, day, len(bars)) if bars else {}
+    rows = [_price_row(q, caps) for q in bars]
+    upsert(db, DailyPrice, rows)
+    capped = [r["code"] for r in rows if r.get("market_cap") is not None]
+    return rows, f"時価総額{len(capped)}（自己株込み{sum(c not in caps for c in capped)}）"
+
+
+def _refill_market_caps(db: Session, jq: JQuantsClient, day: date) -> None:
+    n_priced = missing_caps(db, day)
+    if not n_priced:
+        return
+    caps = _market_caps_or_none(jq, day.isoformat(), n_priced)
+    if caps is not None:
+        n = run_sqlite_write(db, lambda: set_market_caps(db, day, caps))
+        print(f"{day}: 欠けていた時価総額を{n}銘柄に入れた")
 
 
 def refresh_adjusted(db: Session, rows: list[dict]) -> list[str]:
     codes = sorted({r["code"] for r in rows if r["adj_factor"] not in (None, 1.0)})
     readjust(db, codes)
     return codes
-
-
-def ingest_prices_for_code(db: Session, jq: JQuantsClient, code: str,
-                           from_: str | None = None, to: str | None = None) -> int:
-    rows = [r for r in (_price_row(q) for q in jq.bars_daily(code=code, from_=from_, to=to)) if r]
-    upsert(db, DailyPrice, rows)
-    return len(rows)
 
 
 def ingest_topix(db: Session, jq: JQuantsClient, from_: str | None = None, to: str | None = None) -> int:
@@ -208,13 +232,14 @@ def _run_daily_once(db: Session, day: str) -> int:
     db.commit()
     with JQuantsClient() as jq:
         n_m = ingest_master(db, jq)
-        px_rows = _ingest_day(db, jq, day)
+        px_rows, caps = _ingest_bars(db, jq, day, _day_bars(jq, day))
         n_p = len(px_rows)
         adjusted = refresh_adjusted(db, px_rows)
         n_t = ingest_topix(db, jq, from_=day, to=day)
         n_s = ingest_statements_for_date(db, jq, day, warn=True)
         n_late = 0
         if prev is not None:
+            _refill_market_caps(db, jq, prev)
             before = db.query(func.count()).filter(Statement.disclosed_date == prev).scalar()
             ingest_statements_for_date(db, jq, prev.isoformat(), warn=True)
             n_late = db.query(func.count()).filter(Statement.disclosed_date == prev).scalar() - before
@@ -222,30 +247,33 @@ def _run_daily_once(db: Session, day: str) -> int:
         extra = feeds.ingest_day(db, jq, day)
     late = f" / {prev}の追加決算{n_late}" if prev is not None else ""
     adj = f" / 権利落ちで調整後を計算し直し {','.join(adjusted)}" if adjusted else ""
-    print(f"{day}: 銘柄{n_m} / 株価{n_p} / TOPIX{n_t} / 決算{n_s}{late}{adj} / {extra}")
+    print(f"{day}: 銘柄{n_m} / 株価{n_p} / {caps} / TOPIX{n_t} / 決算{n_s}{late}{adj} / {extra}")
     return n_p + n_t + n_s + n_late
 
 
 def _run_prices_once(db: Session, day: str) -> int:
+    prev = _prev_trading_day(db, day)
     counts = prior_counts(db, _d(day))
     db.commit()
     with JQuantsClient() as jq:
-        rows = _day_rows(jq, day)
-        if not rows or is_short(len(rows), counts):
-            print(f"{day}: 株価{len(rows)} で揃っていないので入れない")
+        bars = _day_bars(jq, day)
+        if not bars or is_short(len(bars), counts):
+            print(f"{day}: 株価{len(bars)} で揃っていないので入れない")
             return 0
         n_t = ingest_topix(db, jq, from_=day, to=day)
         if not n_t:
-            print(f"{day}: TOPIX がまだ無いので株価{len(rows)} を入れない")
+            print(f"{day}: TOPIX がまだ無いので株価{len(bars)} を入れない")
             return 0
-        upsert(db, DailyPrice, rows)
+        rows, caps = _ingest_bars(db, jq, day, bars)
         adjusted = refresh_adjusted(db, rows)
+        if prev is not None:
+            _refill_market_caps(db, jq, prev)
         try:
             extra = feeds.ingest_day(db, jq, day)
         except Exception as exc:
             extra = f"信用データを取れないので夜の回に任せる ({type(exc).__name__})"
     adj = f" / 権利落ちで調整後を計算し直し {','.join(adjusted)}" if adjusted else ""
-    print(f"{day}: 株価{len(rows)} / TOPIX{n_t}{adj} / {extra}")
+    print(f"{day}: 株価{len(rows)} / {caps} / TOPIX{n_t}{adj} / {extra}")
     return len(rows) + n_t
 
 

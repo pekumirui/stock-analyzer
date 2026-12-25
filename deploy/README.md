@@ -319,6 +319,13 @@ deploy/cron-run.sh tools/market/stock_class_backfill.py --from 2016-12-26
 deploy/cron-run.sh jobs/market/run_batch.py --backfill-feeds 10
 ```
 
+時価総額の過去分（KAB-952。[規則](../docs/jobs/market.md)「時価総額」）は、デプロイのあと日次バッチと重ならない時間に一度だけ書き換える。一括ファイルを `/var/tmp/valuation_bulk` に取り（約 140 回）、違う行の `market_cap` だけを 1 ファイルずつ書いて、市況の指数と `screen_metrics` を作り直す。止めても同じコマンドで続きから進む。`--write` を付けなければ違う行を数えるだけ:
+
+```bash
+deploy/cron-run.sh tools/market/market_cap_backfill.py
+deploy/cron-run.sh tools/market/market_cap_backfill.py --write
+```
+
 説明資料のページ目次・全文検索索引（`briefing_index`。KAB-730、LLM 不使用）は cron の差分更新に加え、初回の一括取り込みややり直しを手で回せる。
 
 ```bash

@@ -1,4 +1,7 @@
 class NoFeeds:
+    def valuation(self, date):
+        return []
+
     def margin_alert(self, pub_date):
         return []
 

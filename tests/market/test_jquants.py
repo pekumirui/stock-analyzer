@@ -14,7 +14,6 @@ from app.config import load_dotenv
 from app.db import SessionLocal, init_db
 from app.market.ingest import (
     ingest_master,
-    ingest_prices_for_code,
     ingest_prices_for_date,
     ingest_statements_for_code,
     ingest_topix,
@@ -185,6 +184,9 @@ def test_ingest_writes_price_and_statement_rows() -> None:
             }
             return [live, halt]
 
+        def valuation(self, date: str) -> list[dict]:
+            return [{"Code": "72030", "Date": date, "MktCap": 40.0}]
+
         def topix(self, from_: str | None = None, to: str | None = None) -> list[dict]:
             return [{"Date": from_ or "2026-09-01", "O": "2800", "H": "2810", "L": "2790", "C": "2805"}]
 
@@ -212,13 +214,12 @@ def test_ingest_writes_price_and_statement_rows() -> None:
         px = db.get(DailyPrice, ("72030", date(2026, 9, 1)))
         if px is None or px.adj_close != 210.0 or px.close != 105.0:
             _fail(f"price row {px}")
+        if px.market_cap != 40.0:
+            _fail(f"market cap must exclude treasury stock: {px.market_cap}")
         if px.open is not None or px.adj_factor != 1.0:
             _fail(f"missing-value mark must be NULL: open={px.open} adj_factor={px.adj_factor}")
         if db.get(DailyPrice, ("99990", date(2026, 9, 1))) is not None:
             _fail("halt day inserted")
-        n = ingest_prices_for_code(db, JQ(), "72030", from_="2026-09-01", to="2026-09-01")
-        if n != 1:
-            _fail(f"code prices {n}")
         n = ingest_topix(db, JQ(), from_="2026-09-01", to="2026-09-01")
         if n != 1:
             _fail(f"topix {n}")

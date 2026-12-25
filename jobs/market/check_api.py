@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.market.jquants import JQuantsClient
 from app.market.ingest import _price_row, _statement_row
+from app.market.market_caps import caps_of
 
 
 def show(title, obj, keys):
@@ -40,7 +41,9 @@ def main():
             show("サンプル(生)", bars[0],
                  ["Date", "Code", "O", "H", "L", "C", "Vo", "Va",
                   "AdjFactor", "AdjO", "AdjH", "AdjL", "AdjC", "AdjVo", "MktCap"])
-            print("  → DB行:", _price_row(bars[0]))
+            caps = caps_of(jq.valuation(date=day))
+            print(f"  時価総額 /equities/valuation: {len(caps)}銘柄")
+            print("  → DB行:", _price_row(bars[0], caps))
 
         print("\n[3/4] TOPIX /indices/bars/daily/topix")
         tp = jq.topix(from_=day, to=day)
