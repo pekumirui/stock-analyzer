@@ -276,8 +276,8 @@ flowchart LR
 
 ### xbrl_contexts
 
-- 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_normalize.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
+- 書き込み: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`
+- 読み取りだけ: `jobs/xbrl/xbrl_normalize.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
 
 ### xbrl_documents
 
@@ -296,8 +296,8 @@ flowchart LR
 
 ### xbrl_facts
 
-- 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/market/homepages.py（株価・決算）`, `jobs/xbrl/xbrl_normalize.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
+- 書き込み: `jobs/edinet/edinet_shareholders.py（EDINET・大量保有）`, `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/xbrl_parse.py`
+- 読み取りだけ: `jobs/market/homepages.py（株価・決算）`, `jobs/xbrl/xbrl_normalize.py`, `GET /api/earnings`, `GET /api/earnings/detail/{code}`, `GET /api/stock/{code}/financials`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
 
 ### xbrl_filings
 

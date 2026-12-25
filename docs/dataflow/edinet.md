@@ -75,10 +75,11 @@ flowchart LR
   n4 -.- n14
   n4 --> n18
   n4 --> n19
+  n5 --> n10
   n5 -.- n13
-  n5 -.- n23
+  n5 --> n23
   n5 -.- n25
-  n5 -.- n26
+  n5 --> n26
   n5 -.- n27
   n5 --> n34
   n5 --> n38
@@ -129,7 +130,7 @@ flowchart LR
 | `jobs/edinet/edinet_codes.py` | `edinet_documents`, `edinet_filers`, `stocks` |  |
 | `jobs/edinet/edinet_documents.py` | `edinet_documents`, `edinet_list_days` | `edinet_filers`, `stocks` |
 | `jobs/edinet/edinet_large_holdings.py` | `edinet_archives`, `large_holding_reports`, `large_holdings` | `edinet_documents`, `edinet_filers`, `stocks` |
-| `jobs/edinet/edinet_shareholders.py` | `xbrl_major_shareholders`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category` | `edinet_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings` |
+| `jobs/edinet/edinet_shareholders.py` | `edinet_archives`, `xbrl_contexts`, `xbrl_facts`, `xbrl_major_shareholders`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category` | `edinet_documents`, `xbrl_elements`, `xbrl_filings` |
 | `jobs/edinet/edinet_tender_offers.py` | `edinet_archives`, `edinet_tender_offer_docs`, `edinet_tender_offers` | `edinet_documents`, `edinet_filers`, `stocks` |
 | `jobs/edinet/edinet_xbrl.py` | `edinet_archives`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_geo_regions`, `xbrl_geo_status`, `xbrl_job_runs`, `xbrl_major_customer_status`, `xbrl_major_customers`, `xbrl_major_shareholders`, `xbrl_pdf_matches`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category` | `edinet_documents`, `statements`, `tdnet_pdf_documents`, `xbrl_element_mappings`, `xbrl_std_items` |
 | `jobs/edinet/geo_regions.py` | `xbrl_geo_regions`, `xbrl_geo_status` | `xbrl_filings` |
@@ -197,7 +198,7 @@ flowchart LR
 
 ### edinet_archives
 
-- 書き込み: `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`
+- 書き込み: `jobs/edinet/edinet_archive.py`, `jobs/edinet/edinet_buybacks.py`, `jobs/edinet/edinet_large_holdings.py`, `jobs/edinet/edinet_shareholders.py`, `jobs/edinet/edinet_tender_offers.py`, `jobs/edinet/edinet_xbrl.py`, `jobs/xbrl/xbrl_presentation.py（XBRL・決算書類）`
 - 読み取りだけ: `jobs/corpus/edinet.py（共通・運用）`
 
 ### edinet_buyback_resolutions

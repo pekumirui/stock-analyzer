@@ -156,13 +156,14 @@ flowchart LR
 `jobs/edinet/edinet_shareholders.py`
 
 - 起動: cron に無い
-- 書き込み: `xbrl_major_shareholders`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
-- 読み取りだけ: `edinet_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`
+- 書き込み: `edinet_archives`, `xbrl_contexts`, `xbrl_facts`, `xbrl_major_shareholders`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
+- 読み取りだけ: `edinet_documents`, `xbrl_elements`, `xbrl_filings`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
 | `--rebuild` | フラグ |  | parsed の EDINET filing から大株主・所有者別を作り直す |
 | `--refresh-only` | フラグ |  | ダウンロードせず、訂正・取下げ・最新だけ付け直す |
+| `--fill-missing` | フラグ |  | 大株主が未収録の有報・半期報・2Q の四半期報告書に、手元の ZIP から大株主の行だけを足す。ほかの行は変えない。止めても同じコマンドで続きから |
 | `--code` |  |  | stocks.code 5 桁 |
 
 ## edinet/edinet_tender_offers

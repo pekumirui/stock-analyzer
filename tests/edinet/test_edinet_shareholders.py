@@ -8,11 +8,15 @@ from decimal import Decimal
 from html.parser import HTMLParser
 
 
+import pytest
 from sqlalchemy import delete
 
 from app.db import SessionLocal, init_db
+from app.edinet import xbrl as edinet_xbrl
+from app.edinet.shareholders import fill_missing
 from app.edinet.xbrl import pending_documents, run
 from app.models import (
+    Base,
     Stock,
     XbrlMajorShareholder,
     XbrlShareholderFiling,
@@ -373,3 +377,76 @@ def test_rebuild_all_respects_code() -> None:
     assert _holders(db, tel_fid)[0].shares_held == Decimal("111481000")
     assert _holders(db, hit_fid)[0].shares_held == Decimal("742663700")
     db.close()
+
+
+NO_TABLE_HTML = _html(standard="Japan GAAP", extra_ctx="", table="<p>大株主の状況は記載していない</p>")
+HOLDER_TABLES = {"xbrl_shareholder_filings", "xbrl_major_shareholders", "xbrl_shareholding_by_category"}
+
+
+def _rows(db, tables: set[str]) -> dict[str, set[str]]:
+    skip = {"id", "generated_at"}
+    return {
+        name: {repr({k: v for k, v in r.items() if k not in skip})
+               for r in db.execute(Base.metadata.tables[name].select()).mappings()}
+        for name in tables
+    }
+
+
+@pytest.fixture
+def before_kab266(monkeypatch):
+    init_db()
+    db = SessionLocal()
+    _reset(db)
+    docs = {
+        "S100AAAA": (TEL_HTML, {}),
+        "S100BBBB": (NO_TABLE_HTML, {}),
+        "S100CCCC": (HITACHI_HTML, {"doc_type_code": "160", "doc_description": "半期報告書－第64期(2026/04/01－2027/03/31)"}),
+        "S100QQQQ": (NO_TABLE_HTML, {"doc_type_code": "140",
+                                     "doc_description": "四半期報告書－第70期第1四半期(2023/04/01－2023/06/30)"}),
+    }
+    for n, (doc_id, (_html_text, over)) in enumerate(docs.items(), 1):
+        db.add(_doc(n, doc_id, **over))
+    db.commit()
+    with monkeypatch.context() as m:
+        m.setattr(edinet_xbrl, "keep_shareholder_fact", lambda *_: False)
+        got = run(db, FakeClient({k: _zip(v[0]) for k, v in docs.items()}), pending_documents(db))
+    assert got["parsed"] == len(docs)
+    assert db.query(XbrlShareholderFiling).count() == 0
+    yield db
+    db.close()
+
+
+def test_fill_adds_the_same_holders_as_a_fresh_read_and_touches_nothing_else(before_kab266) -> None:
+    db = before_kab266
+    others = {t for t in Base.metadata.tables if t not in HOLDER_TABLES}
+    before = _rows(db, others)
+    assert fill_missing(db) == {"filled": 2, "no_table": 1}
+    after = _rows(db, others)
+    assert {t for t in others if before[t] != after[t]} <= {"xbrl_facts", "xbrl_contexts", "xbrl_elements"}
+    assert all(before[t] <= after[t] for t in others)
+    filled = _rows(db, HOLDER_TABLES)
+
+    db.execute(delete(Stock))
+    run(db, FakeClient({}), pending_documents(db, reparse=True))
+    assert filled == _rows(db, HOLDER_TABLES)
+    assert _header(db, "S100AAAA").is_latest
+
+
+def test_fill_goes_on_from_where_it_stopped(before_kab266) -> None:
+    from app.xbrl.presentation_backfill import edinet_fetcher
+
+    db = before_kab266
+    local = edinet_fetcher(db, None)
+
+    def broken(filing):
+        if filing.doc_id == "S100AAAA":
+            raise OSError("disk")
+        return local(filing)
+
+    said: list[str] = []
+    assert fill_missing(db, fetch=broken, report=said.append) == {"filled": 1, "no_table": 1, "errors": 1}
+    assert any("disk" in line for line in said)
+    assert fill_missing(db) == {"filled": 1, "no_table": 1}
+    facts = _rows(db, {"xbrl_facts", "xbrl_contexts"})
+    assert fill_missing(db) == {"no_table": 1}
+    assert facts == _rows(db, {"xbrl_facts", "xbrl_contexts"})

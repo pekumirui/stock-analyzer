@@ -237,10 +237,11 @@
    "kind": "job",
    "domain": "edinet",
    "rw": {
+    "edinet_archives": "W",
     "edinet_documents": "R",
-    "xbrl_contexts": "R",
+    "xbrl_contexts": "W",
     "xbrl_elements": "R",
-    "xbrl_facts": "R",
+    "xbrl_facts": "W",
     "xbrl_filings": "R",
     "xbrl_major_shareholders": "W",
     "xbrl_shareholder_filings": "W",

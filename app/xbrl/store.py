@@ -163,6 +163,7 @@ def parse_zip(
     cache_dir: Path | None = None,
     text_max: int | None = None,
     doc_id: str | None = None,
+    facts_only: bool = False,
 ) -> ParsedPackage:
     cache = Path(cache_dir or XBRL_CACHE_DIR)
     limit = XBRL_TEXT_MAX_CHARS if text_max is None else text_max
@@ -175,6 +176,7 @@ def parse_zip(
             fiscal_year_end=None,
             title=title,
             exclude_dates={_parse_submitted(submitted_at).date()},
+            facts_only=facts_only,
         )
 
 
@@ -292,6 +294,14 @@ def parse_zip_into_filing(
 
 
 def store_package(db: Session, filing: XbrlFiling, pkg: ParsedPackage) -> None:
+    store_facts(db, filing.id, pkg)
+    filing.presentation_status = store_presentation(db, filing.id, pkg.presentation)
+    filing.parse_status = "parsed"
+    filing.parse_error = None
+    filing.parsed_at = _now()
+
+
+def store_facts(db: Session, filing_id: int, pkg: ParsedPackage) -> None:
     facts, contexts = pkg.facts, pkg.contexts
     wanted: dict[tuple[str, str], dict] = {}
     for fact in facts:
@@ -312,7 +322,7 @@ def store_package(db: Session, filing: XbrlFiling, pkg: ParsedPackage) -> None:
             insert(XbrlContext.__table__).returning(XbrlContext.id, XbrlContext.context_ref),
             [
                 {
-                    "filing_id": filing.id,
+                    "filing_id": filing_id,
                     "context_ref": ctx.context_ref,
                     "period_type": ctx.period_type,
                     "start_date": ctx.start_date,
@@ -337,7 +347,7 @@ def store_package(db: Session, filing: XbrlFiling, pkg: ParsedPackage) -> None:
         if el_id is None:
             continue
         fact_rows.append({
-            "filing_id": filing.id,
+            "filing_id": filing_id,
             "element_id": el_id,
             "context_id": ctx_id,
             "unit": fact.unit,
@@ -348,10 +358,6 @@ def store_package(db: Session, filing: XbrlFiling, pkg: ParsedPackage) -> None:
         })
     if fact_rows:
         db.execute(insert(XbrlFact.__table__), fact_rows)
-    filing.presentation_status = store_presentation(db, filing.id, pkg.presentation)
-    filing.parse_status = "parsed"
-    filing.parse_error = None
-    filing.parsed_at = _now()
 
 
 def store_presentation(db: Session, filing_id: int, roles: list[PresentationRole] | None) -> str:
