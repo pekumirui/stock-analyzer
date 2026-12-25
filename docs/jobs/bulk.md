@@ -4,7 +4,7 @@
 
 ## 使い方
 
-分析用 MCP の `bulk_list` に `dataset`（と `from`・`to`）か `date` を渡し、返った `Key` を `bulk_get` に渡して URL を受け取り、curl で取る。応答の形は [MCP のツール](gen/mcp.md)。
+分析用 MCP の `bulk_list` に `dataset`（と `from`・`to`）か `date` を渡し、返った `Key` を `bulk_get` に渡して URL を受け取り、curl か requests で取る（`Python-urllib` は Cloudflare が 1010 で止めるので、`pandas.read_csv` に URL を直接渡せない）。応答の形は [MCP のツール](gen/mcp.md)。
 
 ```python
 import pandas as pd

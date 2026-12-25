@@ -129,7 +129,7 @@ dataset（と from・to）か date を渡す。返す data は Key・LastModifie
 `mcp/bulk_tools.py` `tool_bulk_get`
 
 bulk_list のファイルを取る URL を返す。key か、dataset と date の組を渡す。期限は 5 分で、期限の中に取り始める。切れたら呼び直す。
-URL は認証なしで取れるので、人に渡さない。中身は csv.gz（UTF-8、カンマ区切り、1 行目が見出し）。取り方: curl -o x.csv.gz '<url>'。
+URL は認証なしで取れるので、人に渡さない。中身は csv.gz（UTF-8、カンマ区切り、1 行目が見出し）。取り方: curl -o x.csv.gz '<url>'。Python の urllib は 403 で止められる（pandas.read_csv に URL を直接渡すのも同じ）ので、curl か requests で保存してから読む。
 読み方: pandas.read_csv("x.csv.gz", dtype={"Code": str, "DiscNo": str, "DocTypeCode": str})。Code と DiscNo は文字として読む（英字入りの銘柄がある）。
 
 | 引数 | 必須 | 型 | 説明 |
