@@ -156,8 +156,8 @@ flowchart LR
 `jobs/edinet/edinet_shareholders.py`
 
 - 起動: cron に無い
-- 書き込み: `xbrl_major_shareholders`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
-- 読み取りだけ: `edinet_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`
+- 書き込み: `edinet_archives`, `xbrl_contexts`, `xbrl_facts`, `xbrl_major_shareholders`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`
+- 読み取りだけ: `edinet_documents`, `xbrl_elements`, `xbrl_filings`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
