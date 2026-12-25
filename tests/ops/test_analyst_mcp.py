@@ -19,6 +19,7 @@ import pytest
 from starlette.testclient import TestClient
 
 import analyst_mcp
+import bulk_tools
 import log_mcp
 import oauth
 
@@ -31,6 +32,7 @@ PATH = "/analyst/mcp"
 CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 MODERN = "2026-07-28"
 ADMIN_ONLY = sorted(set(log_mcp.TOOLS) - log_mcp.ANALYST_TOOLS)
+SHOWN = log_mcp.ANALYST_TOOLS | bulk_tools.TOOLS.keys()
 
 
 @pytest.fixture
@@ -82,7 +84,7 @@ def _reads(ledger: Path) -> list[tuple]:
 def test_tools_list_is_exactly_the_analyst_tools(client: TestClient, tokens: dict[str, str]) -> None:
     for reply in (_rpc(client, tokens["claude-1"], "tools/list"), _modern(client, tokens["claude-1"], "tools/list")):
         assert reply.status_code == 200
-        assert {t["name"] for t in reply.json()["result"]["tools"]} == log_mcp.ANALYST_TOOLS
+        assert {t["name"] for t in reply.json()["result"]["tools"]} == SHOWN
         assert all(t["annotations"]["readOnlyHint"] for t in reply.json()["result"]["tools"])
 
 
@@ -97,7 +99,8 @@ def test_model_compute_is_offered_for_a_doc_only(client: TestClient, tokens: dic
 
 def test_instructions_name_only_analyst_tools(client: TestClient, tokens: dict[str, str]) -> None:
     text = _rpc(client, tokens["claude-1"], "initialize", {"protocolVersion": "2025-06-18"}).json()["result"]["instructions"]
-    assert text == log_mcp.instructions(log_mcp.ANALYST_TOOLS)
+    assert text.startswith(log_mcp.instructions(log_mcp.ANALYST_TOOLS))
+    assert all(name in text for name in bulk_tools.TOOLS)
     assert not [name for name in ADMIN_ONLY if name in text]
 
 

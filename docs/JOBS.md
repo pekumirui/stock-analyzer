@@ -16,7 +16,7 @@
 | [XBRL・決算書類](jobs/gen/xbrl.md) | `tdnet_list`, `tdnet_pdf_ingest`, `tdnet_xbrl_r2`, `xbrl_normalize`, `xbrl_parse`, `xbrl_statements` | `pdf_segments`, `xbrl_presentation` |
 | [EDINET・大量保有](jobs/gen/edinet.md) | `edinet_archive`, `edinet_buybacks`, `edinet_codes`, `edinet_documents`, `edinet_large_holdings`, `edinet_tender_offers`, `edinet_xbrl` | `edinet_shareholders`, `geo_regions`, `major_customers` |
 | [サプライ](jobs/gen/supply.md) | `material_stats` |  |
-| [共通・運用](jobs/gen/common.md) | `boj`, `edinet`, `logmi`, `tanshin`, `timely`, `timely_pdf`, `timely_pdf_irbank`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `vps_packages_r2`, `settle` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
+| [共通・運用](jobs/gen/common.md) | `boj`, `edinet`, `logmi`, `tanshin`, `timely`, `timely_pdf`, `timely_pdf_irbank`, `fred`, `fx_rates`, `jmtba`, `backup_data`, `backup_db`, `bulk_files`, `vps_packages_r2`, `settle` | `documents`, `tanshin_pdf`, `tanshin_decisions`, `migrate`, `rebuild_daily_prices` |
 
 ## 1 日の時刻表
 
@@ -95,6 +95,7 @@ gantt
   material_stats :milestone, 07:15, 0m
   material_stats :milestone, 07:45, 0m
   section 共通・運用
+  bulk_files :milestone, 00:12, 0m
   timely 続き 2/6 :milestone, 00:30, 0m
   tanshin 続き 3/6 :milestone, 00:30, 0m
   edinet 続き 4/6 :milestone, 00:30, 0m
@@ -176,6 +177,7 @@ gantt
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |
 | `ops/backup_data` | 共通・運用 | 毎日 03:30 |  |
 | `ops/backup_db` | 共通・運用 | 毎日 05:00 |  |
+| `ops/bulk_files` | 共通・運用 | 毎日 00:12 |  |
 | `ops/vps_packages_r2` | 共通・運用 | 毎日 06:40 |  |
 | `paper_trade/settle` | 共通・運用 | 平日 20:30 |  |
 

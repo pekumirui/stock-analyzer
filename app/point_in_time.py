@@ -39,10 +39,14 @@ def last_whole_day(as_of: datetime) -> date:
     return as_of.date() if as_of.time() >= END_OF_DAY else as_of.date() - timedelta(days=1)
 
 
-def visible_sql(column, as_of: datetime):
-    next_day = datetime.combine(as_of.date() + timedelta(days=1), time()).strftime(SQL_STAMP)
-    readable = case(
+def readable_sql(column):
+    return case(
         (func.time(column) == "00:00:00", func.datetime(func.date(column), "+86399 seconds")),
         else_=func.datetime(column),
     )
-    return and_(column < literal(next_day, String()), readable <= literal(as_of.strftime(SQL_STAMP), String()))
+
+
+def visible_sql(column, as_of: datetime):
+    next_day = datetime.combine(as_of.date() + timedelta(days=1), time()).strftime(SQL_STAMP)
+    return and_(column < literal(next_day, String()),
+                readable_sql(column) <= literal(as_of.strftime(SQL_STAMP), String()))

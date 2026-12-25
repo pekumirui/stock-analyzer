@@ -47,6 +47,7 @@
 | [サプライの取込規則](jobs/supply.md) | 手書き |
 | [財務モデルの保存の規則](jobs/model.md) | 手書き |
 | [オルタナティブデータのレイク](jobs/lake.md) | 手書き |
+| [一括ファイル](jobs/bulk.md) | 手書き |
 | [開示の文章のコーパス](jobs/corpus.md) | 手書き |
 | [説明会の書き起こし](jobs/transcripts.md) | 手書き |
 | [XBRL の設計](jobs/xbrl.md) | 手書き |

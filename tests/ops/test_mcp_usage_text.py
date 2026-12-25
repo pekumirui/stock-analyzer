@@ -26,7 +26,7 @@ INTERNALS = re.compile(
 OPS_GROUPS = ("DB とファイル", "運用")
 OPS_TOOLS = {name for heading, _, names in log_mcp.TOOL_GROUPS if heading in OPS_GROUPS for name in names}
 RETURN_SOURCES = [
-    "mcp/analyst_mcp.py", "mcp/earnings_tools.py", "mcp/holder_tools.py", "mcp/limit_reason_tools.py", "mcp/log_mcp.py",
+    "app/bulk/datasets.py", "mcp/analyst_mcp.py", "mcp/bulk_tools.py", "mcp/earnings_tools.py", "mcp/holder_tools.py", "mcp/limit_reason_tools.py", "mcp/log_mcp.py",
     "mcp/market_tools.py", "mcp/model_tools.py", "mcp/paper_mcp.py", "mcp/screen_tools.py",
     "app/paper_trade/orders.py", "app/paper_trade/views.py", "app/paper_trade/margin.py",
 ]

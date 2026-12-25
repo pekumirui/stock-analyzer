@@ -20,6 +20,7 @@ os.environ["MCP_APP_DIR"] = str(ROOT)
 import pytest
 from starlette.testclient import TestClient
 
+import bulk_tools
 import log_mcp as m
 import oauth
 from tools.mcp.catalog import load_analyst
@@ -80,7 +81,8 @@ def test_analyst_tools_are_28_read_tools_and_the_doc_reads_the_same_set() -> Non
     assert len(m.ANALYST_TOOLS) == 28
     assert m.ANALYST_TOOLS <= m.TOOLS.keys()
     assert not m.ANALYST_TOOLS & m.WRITE_TOOLS.keys()
-    assert load_analyst(ROOT) == m.ANALYST_TOOLS
+    assert load_analyst(ROOT) == m.ANALYST_TOOLS | bulk_tools.ANALYST_TOOLS
+    assert bulk_tools.ANALYST_TOOLS == bulk_tools.TOOLS.keys()
 
 
 def test_initialize_instructions_name_every_tool() -> None:

@@ -7,16 +7,19 @@ from typing import Any
 
 from starlette.applications import Starlette
 from starlette.requests import Request
+from starlette.routing import Route
 
 _MCP_DIR = Path(__file__).resolve().parent
 if str(_MCP_DIR) not in sys.path:
     sys.path.insert(0, str(_MCP_DIR))
 
+import bulk_tools
 import log_mcp
 import oauth
 
 from app.paper_trade import accounts
 from app.paper_trade import db as paper_db
+from app.share_paths import share_path
 
 SERVER_NAME = "stock-analyzer-analyst"
 AUDIENCE = "analyst"
@@ -35,7 +38,7 @@ def _doc_only(tool: dict[str, Any]) -> dict[str, Any]:
 
 
 def tools() -> list[dict[str, Any]]:
-    return [
+    return bulk_tools.tools() + [
         _doc_only(tool) if tool["name"] == "model_compute" else tool
         for tool in log_mcp.tools_list()
         if tool["name"] in log_mcp.ANALYST_TOOLS
@@ -43,7 +46,7 @@ def tools() -> list[dict[str, Any]]:
 
 
 def instructions() -> str:
-    return log_mcp.instructions(log_mcp.ANALYST_TOOLS)
+    return f"{log_mcp.instructions(log_mcp.ANALYST_TOOLS)}\n\n{bulk_tools.INSTRUCTIONS}"
 
 
 def _run(name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
@@ -54,12 +57,12 @@ def _run(name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
     return log_mcp.call_tool_content(name, args)
 
 
-def server(account_id: str, ledger: Path) -> log_mcp.Server:
+def server(ctx: bulk_tools.Context) -> log_mcp.Server:
     def call(name: str, args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], bool]:
         args = args if isinstance(args, dict) else {}
-        blocks, is_error = _run(name, args)
+        blocks, is_error = bulk_tools.call(ctx, name, args) if name in bulk_tools.TOOLS else _run(name, args)
         chars = sum(len(str(b.get("text") or "")) for b in blocks if b.get("type") == "text")
-        accounts.log_read(ledger, account_id, name, args, is_error, chars)
+        accounts.log_read(ctx.files.ledger, ctx.account_id, name, args, is_error, chars)
         return blocks, is_error
 
     return log_mcp.Server(SERVER_NAME, log_mcp.SERVER_VERSION, tools, call, instructions)
@@ -68,6 +71,7 @@ def server(account_id: str, ledger: Path) -> log_mcp.Server:
 def create_app(app_dir: Path) -> Starlette:
     ledger = paper_db.db_path(app_dir)
     grants = oauth.db_path(app_dir)
+    files = bulk_tools.Files(share_path("bulk"), ledger, grants)
 
     def account_of(token: str) -> str | None:
         direct = accounts.account_for_token(ledger, token)
@@ -78,10 +82,15 @@ def create_app(app_dir: Path) -> Starlette:
 
     def server_for(request: Request) -> log_mcp.Server | None:
         account_id = account_of(oauth.extract_token(request))
-        return None if account_id is None else server(account_id, ledger)
+        if account_id is None:
+            return None
+        return server(bulk_tools.Context(files, oauth.public_base(request), account_id))
 
     endpoint = log_mcp.mcp_endpoint(server_for, AUDIENCE)
-    return Starlette(routes=log_mcp.mcp_routes(oauth.RESOURCE_PATHS[AUDIENCE], endpoint))
+    return Starlette(routes=[
+        *log_mcp.mcp_routes(oauth.RESOURCE_PATHS[AUDIENCE], endpoint),
+        Route(bulk_tools.DOWNLOAD_PATH, bulk_tools.download(files), methods=["GET"]),
+    ])
 
 
 def main() -> None:

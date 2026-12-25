@@ -21,7 +21,7 @@ config:
 flowchart LR
   n0["nginx<br>deploy/nginx-site.sh"]:::proc
   n1["stock-analyzer-analyst-mcp.service<br>127.0.0.1:8011"]:::unit
-  n0 -->|"1 location"| n1
+  n0 -->|"2 location"| n1
   n2["stock-analyzer.service<br>127.0.0.1:8000"]:::unit
   n0 -->|"14 location"| n2
   n3["stock-analyzer-mcp.service<br>127.0.0.1:8010"]:::unit
@@ -33,7 +33,7 @@ flowchart LR
   n6["crontab<br>deploy/crontab"]:::proc
   n7["deploy/cron-run.sh"]:::proc
   n6 --> n7
-  n8["jobs/ のジョブ 46 本<br>起動の定義 79 件"]:::job
+  n8["jobs/ のジョブ 47 本<br>起動の定義 80 件"]:::job
   n7 --> n8
   n9["stock-kernel-reboot.timer<br>*-*-* 04:35:00"]:::unit
   n10["stock-kernel-reboot.service"]:::unit
@@ -82,12 +82,13 @@ flowchart LR
 | `^~ /oauth/` | `127.0.0.1:8010` へ中継（`MCP_UPSTREAM`） |  |  |
 | `~ ^/mcp/?$` | `127.0.0.1:8010` へ中継（`MCP_UPSTREAM`） |  |  |
 | `~ ^/analyst/mcp/?$` | `127.0.0.1:8011` へ中継（`ANALYST_UPSTREAM`） |  |  |
+| `= /analyst/bulk` | `127.0.0.1:8011` へ中継（`ANALYST_UPSTREAM`） |  |  |
 | `~ ^/paper/mcp/?$` | `127.0.0.1:8012` へ中継（`PAPER_UPSTREAM`） |  |  |
 | `/` | `127.0.0.1:8000` へ中継（`APP_UPSTREAM`） | あり |  |
 
 ## cron
 
-`deploy/crontab` の起動の定義は 79 件、ジョブは 46 本。すべて `deploy/cron-run.sh` 経由。
+`deploy/crontab` の起動の定義は 80 件、ジョブは 47 本。すべて `deploy/cron-run.sh` 経由。
 
 | 機能のフォルダ | 起動の定義 |
 |---|---|
@@ -95,7 +96,7 @@ flowchart LR
 | `edinet` | 7 |
 | `market` | 22 |
 | `monthly` | 17 |
-| `ops` | 3 |
+| `ops` | 4 |
 | `paper_trade` | 1 |
 | `supply` | 3 |
 | `xbrl` | 12 |

@@ -301,6 +301,19 @@ flowchart LR
 | `--dest` |  | `str(DEFAULT_DEST)` | backup directory |
 | `--no-offsite` | フラグ |  | skip OneDrive copy (keep the new gzip and any older local files) |
 
+## ops/bulk_files
+
+`jobs/ops/bulk_files.py`
+
+- 起動: 毎日 00:12
+- 書き込み: （観測なし）
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--only` | list(DATASETS)、append |  | この dataset だけ作り直す（繰り返し可） |
+| `--dest` | Path | `share_path('bulk')` | 置き場 |
+
 ## ops/rebuild_daily_prices
 
 `jobs/ops/rebuild_daily_prices.py`
