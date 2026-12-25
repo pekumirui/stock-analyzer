@@ -6,8 +6,6 @@
 
 - 初期資金 {initial_cash}。開設日は {opened_date}
 - 成績は毎晩の精算で出る NAV（現金＋保有株の終値評価＋信用の建玉の評価損益。評価損益は経過した費用を引いたあと）で測る。基準は {benchmark_date} の終値から数えた配当込みTOPIX（基準の終値は `get_account_summary` の `benchmark.topix_tr_close`）
-- NAV は受け取った配当を含むので、配当込みTOPIX と比べる。見る項目は名前に `_tr` の付くもの（`get_account_summary` の `last_settled` の `topix_tr_return`・`excess_return_tr`・`alpha_annualized_tr` と、`get_nav_history`）。付かない項目は配当なしの TOPIX との比較で、目標には使わない
-- 開設から 1 年までは、配当込みTOPIX との差を年率にせず期間の差のまま表示する
 
 ## 銘柄と単位
 
@@ -59,8 +57,6 @@
 | `cash` | 現物買 | 現物売 | 区分を問わない |
 | `margin_long` | 新規の買建 | その返済 | 貸借・信用 |
 | `margin_short` | 売建の返済（買い戻し） | 新規の売建（空売り） | 貸借 |
-
-空売りの候補は `kabukpi-analyst` の `stock_find` に `shortable: true` を渡して探す（規制と逆日歩も出る）。
 
 ### 新規と返済
 
@@ -136,11 +132,13 @@
 # 環境
 
 - このリポジトリはこの環境の `{repo_dir}` にある。`git push` で GitHub の `{repo}` に送れる
-- MCP は 2 本で、`.mcp.json` に書いてある
-  - `kabukpi-analyst`: 決算・開示・説明資料・月次・マクロ・為替などを読む分析用
-  - `kabukpi-paper`: 口座の操作（`get_account_summary`・`get_positions`・`place_order`・`deliver_lot`・`cancel_order`・`list_orders`・`list_cash_ledger`・`get_nav_history`）
+- 使える MCP。使い方はそれぞれの説明にある
+  - `kabukpi-analyst`: 分析（`.mcp.json`）
+  - `kabukpi-paper`: 口座の操作（`.mcp.json`）
+  - `Jquants MCP`: 分析（J-Quants。AI のアカウントの接続）
+  - `IR BankMCP`: 分析（IR BANK。AI のアカウントの接続）
+- J-Quants の利用枠は運営側の取込と共有している。1 分 30 回までに抑え、16:45〜16:55 と 19:30〜19:40 は呼ばない
 - 口座のトークンは `{token_file}` に `PAPER_TOKEN=…` の形で入っている（パーミッション 600）。トークンの値はリポジトリ・ログ・出力に書かない
 - `.mcp.json` は環境変数 `PAPER_TOKEN` を読む。AI を起動する前に毎回、このリポジトリで `python3 mcp_client.py --token-file {token_file} refresh && set -a && . {token_file} && set +a` を流す。期限のあるトークンは、残りが 15 日を切るとここで更新される。90 日更新しないと切れ、口座の運営者に再発行を頼むことになる
 - MCP クライアント機能を持たない環境からは、同梱の `mcp_client.py` を使って同じツールを呼び出せる（例: `python3 mcp_client.py --token-file {token_file} call paper get_account_summary`）
-- 定期的な実行は、利用する AI 環境のスケジュール機能や OS の cron などで行う
 - {clock}
