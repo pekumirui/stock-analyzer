@@ -202,7 +202,7 @@ def _git(env: dict[str, str], *args: str) -> str:
     return subprocess.run(["git", "-C", str(bare), *args], env=env, capture_output=True, text=True, check=True).stdout
 
 
-def test_second_run_changes_nothing_and_claude_ai_connectors_are_off(env: dict[str, str]) -> None:
+def test_second_run_changes_nothing_and_only_analysis_connectors_are_left(env: dict[str, str]) -> None:
     first = _setup(env)
     assert first.returncode == 0, first.stderr
     assert "MCP: 分析用 29 個、注文用 7 個、現金 10,000,000 円" in first.stdout
@@ -216,7 +216,11 @@ def test_second_run_changes_nothing_and_claude_ai_connectors_are_off(env: dict[s
     repo = Path(env["HOME"]) / "fund"
     assert not (repo / "CLAUDE.md").exists()
     assert not (repo / "run.sh").exists()
-    assert json.loads(_git(env, "show", "main:.claude/settings.json")) == {"disableClaudeAiConnectors": True}
+    settings = json.loads(_git(env, "show", "main:.claude/settings.json"))
+    assert settings["disableClaudeAiConnectors"] is False
+    denied = set(settings["permissions"]["deny"])
+    assert {f"mcp__claude_ai_{n}" for n in ("kabukpi", "conoha_vps", "Linear", "Slack", "Google_Drive", "Gmail")} <= denied
+    assert not denied & {"mcp__claude_ai_Jquants_MCP", "mcp__claude_ai_IR_BankMCP", "mcp__kabukpi-analyst", "mcp__kabukpi-paper"}
     rules = (repo / "rules.md").read_text(encoding="utf-8")
     assert "初期資金 1,000 万円。開設日は 2026-12-17" in rules
     assert "基準は 2026-12-16 の終値から数えた配当込みTOPIX" in rules
