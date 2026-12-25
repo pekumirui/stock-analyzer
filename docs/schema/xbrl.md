@@ -353,6 +353,7 @@ XBRL の要素。名前空間 × 名前で 1 行
 | `parse_status` | VARCHAR(16) |  |  | `pending` / `parsed` / `failed` / `skipped` | `'pending'` |  |
 | `parse_error` | TEXT | 可 |  |  |  |  |
 | `parsed_at` | DATETIME（`UtcDateTime`） | 可 |  |  |  |  |
+| `normalized_at` | DATETIME（`UtcDateTime`） | 可 |  |  |  | 正規化を終えた時刻。行が 0 件でも入る。作り直しの始めに NULL へ戻す |
 | `documents_status` | VARCHAR(16) | 可 |  | `stored`<br>`empty` 選べる HTML が 0 件 |  | 原文。NULL=まだ |
 | `presentation_status` | VARCHAR(8) | 可 |  | `ok` / `none` / `gone` / `failed` |  | 表示リンク |
 | `created_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |

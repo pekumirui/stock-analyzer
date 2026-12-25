@@ -738,7 +738,7 @@
     "xbrl_element_mappings": "W",
     "xbrl_elements": "R",
     "xbrl_facts": "R",
-    "xbrl_filings": "R",
+    "xbrl_filings": "W",
     "xbrl_financials": "W",
     "xbrl_job_runs": "W",
     "xbrl_major_shareholders": "W",

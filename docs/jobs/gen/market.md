@@ -66,7 +66,8 @@ flowchart LR
   n11 -->|"briefing_documents"| n2
   n11 -->|"briefing_documents"| n4
   n19 -->|"tdnet_pdf_documents"| n10
-  n20 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n9
+  n20 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
+  n20 -->|"xbrl_filings"| n10
   n21 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
   n21 -->|"xbrl_documents<br>xbrl_filings"| n10
   classDef own fill:#e3ecff,stroke:#3b5bdb

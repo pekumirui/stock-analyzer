@@ -781,6 +781,7 @@ class XbrlFiling(Base):
     parse_status = Column(_one_of("pending", "parsed", "failed", "skipped", length=16), nullable=False, default="pending")
     parse_error = Column(Text)
     parsed_at = Column(UtcDateTime)
+    normalized_at = Column(UtcDateTime, comment="正規化を終えた時刻。行が 0 件でも入る。作り直しの始めに NULL へ戻す")
     documents_status = Column(
         _one_of("stored", {"empty": "選べる HTML が 0 件"}, length=16), comment="原文。NULL=まだ",
     )
