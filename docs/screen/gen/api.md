@@ -423,6 +423,7 @@
 |---|---|---|---|
 | `code` | string |  |  |
 | `large_holders` | [StockLargeHolder](#stocklargeholder) の配列 |  |  |
+| `major_shareholders` | [MajorShareholders](#majorshareholders) | ○ |  |
 | `treasury` | [StockTreasury](#stocktreasury) | ○ |  |
 
 ### GET /api/stock/{code}/model
@@ -1546,6 +1547,48 @@
 | `side` | `upper` / `lower` |  |  |
 | `disclosures` | [DisclosureBrief](#disclosurebrief) の配列 |  |  |
 
+### MajorHolder
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rank` | integer |  |  |
+| `name` | string |  |  |
+| `shares_held` | integer | ○ |  |
+| `ratio` | number | ○ |  |
+| `previous` | [MajorHolderPosition](#majorholderposition) | ○ |  |
+| `name_repeated` | boolean |  |  |
+
+### MajorHolderFiling
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `doc_id` | string |  |  |
+| `doc_type` | `annual` / `semiannual` / `quarterly` |  |  |
+| `is_amendment` | boolean |  |  |
+| `as_of` | string | ○ |  |
+| `submitted_date` | string |  |  |
+| `recorded` | boolean |  |  |
+
+### MajorHolderPosition
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `rank` | integer |  |  |
+| `name` | string |  |  |
+| `shares_held` | integer | ○ |  |
+| `ratio` | number | ○ |  |
+
+### MajorShareholders
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `latest` | [MajorHolderFiling](#majorholderfiling) | ○ |  |
+| `newer_unrecorded` | [MajorHolderFiling](#majorholderfiling) の配列 |  |  |
+| `previous` | [MajorHolderFiling](#majorholderfiling) | ○ |  |
+| `holders` | [MajorHolder](#majorholder) の配列 |  |  |
+| `dropped` | [MajorHolderPosition](#majorholderposition) の配列 |  |  |
+| `splits` | [ShareSplit](#sharesplit) の配列 |  |  |
+
 ### MarketBreadth
 
 | キー | 型 | null | 省略 |
@@ -2188,6 +2231,13 @@
 | `pct_from_low52` | number | ○ |  |
 | `pct_from_high52` | number | ○ |  |
 
+### ShareSplit
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `ex_date` | string |  |  |
+| `adj_factor` | number |  |  |
+
 ### StatsBreakdown
 
 | キー | 型 | null | 省略 |
@@ -2585,6 +2635,7 @@
 |---|---|---|---|
 | `code` | string |  |  |
 | `large_holders` | [StockLargeHolder](#stocklargeholder) の配列 |  |  |
+| `major_shareholders` | [MajorShareholders](#majorshareholders) | ○ |  |
 | `treasury` | [StockTreasury](#stocktreasury) | ○ |  |
 
 ### StockLargeHolder

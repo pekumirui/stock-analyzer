@@ -4,11 +4,12 @@ import json
 import math
 import re
 import unicodedata
-from datetime import date, datetime
+from collections import Counter
+from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from .config import STOCK_PRODUCT_CATEGORIES
@@ -20,6 +21,9 @@ from .models import (
     LargeHolding,
     LargeHoldingReport,
     Stock,
+    XbrlFiling,
+    XbrlMajorShareholder,
+    XbrlShareholderFiling,
 )
 
 BELOW_RATIO = 0.05
@@ -30,6 +34,8 @@ ACTIVITY_MAX = 1000
 SEARCH_ACTIVITY_MAX = 200
 DAY_FETCH_CAP = 2000
 INITIAL_FORMS = {"010000", "030000"}
+MAJOR_TOP = 10
+SPLIT_MARGIN = timedelta(days=7)
 _EDINET_PREFIX = "E"
 JST = ZoneInfo("Asia/Tokyo")
 _CODE_Q_RE = re.compile(r"^[0-9][0-9A-Z]{3}[0-9]?$")
@@ -533,7 +539,126 @@ def stock_holders(db: Session, code5: str, *, today: date | None = None) -> dict
             "purpose": _purpose_for_report(people.get(r.doc_id, []), r),
             "history": hist,
         })
-    return {"code": code5, "large_holders": large, "treasury": stock_treasury(db, code5, today=day)}
+    return {
+        "code": code5,
+        "large_holders": large,
+        "major_shareholders": major_shareholders(db, code5),
+        "treasury": stock_treasury(db, code5, today=day),
+    }
+
+
+class _HolderFiling(NamedTuple):
+    filing_id: int
+    doc_id: str
+    doc_type: str
+    is_amendment: bool
+    submitted_at: datetime
+    period_end: date | None
+    recorded: bool
+
+    @property
+    def point(self) -> tuple[date, datetime, str]:
+        return (self.period_end or self.submitted_at.date(), self.submitted_at, self.doc_id)
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "doc_id": self.doc_id,
+            "doc_type": self.doc_type,
+            "is_amendment": self.is_amendment,
+            "as_of": self.period_end.isoformat() if self.period_end else None,
+            "submitted_date": self.submitted_at.date().isoformat(),
+            "recorded": self.recorded,
+        }
+
+
+def _holder_filings(db: Session, code5: str) -> list[_HolderFiling]:
+    F, S = XbrlFiling, XbrlShareholderFiling
+    has_table = and_(S.filing_id.isnot(None), S.basis != "voting_rights")
+    rows = db.execute(
+        select(F.id, F.doc_id, F.doc_type, F.is_amendment, F.submitted_at,
+               func.coalesce(S.as_of, F.fiscal_year_end), func.coalesce(has_table, False))
+        .outerjoin(S, S.filing_id == F.id)
+        .where(
+            F.code == code5, F.source == "edinet",
+            or_(S.withdrawn.is_(None), S.withdrawn.is_(False)),
+            or_(F.parse_error.is_(None), F.parse_error != "withdrawn"),
+            or_(has_table, F.doc_type.in_(("annual", "semiannual")),
+                and_(F.doc_type == "quarterly", F.period_type == "Q2")),
+        )
+    )
+    filings = (_HolderFiling(*row[:6], bool(row[6])) for row in rows)
+    return sorted((f for f in filings if f.period_end or not f.is_amendment), key=lambda f: f.point, reverse=True)
+
+
+def _major_rows(db: Session, filing: _HolderFiling) -> list[dict[str, Any]]:
+    M = XbrlMajorShareholder
+    return [
+        {
+            "rank": rank,
+            "name": name,
+            "shares_held": None if shares is None else int(shares),
+            "ratio": None if ratio is None else float(ratio),
+        }
+        for rank, name, shares, ratio in db.execute(
+            select(M.rank, M.name, M.shares_held, M.shareholding_ratio)
+            .where(M.filing_id == filing.filing_id, M.basis == "shares")
+            .order_by(M.rank).limit(MAJOR_TOP)
+        )
+    ]
+
+
+def _splits(db: Session, code5: str, start: date, end: date) -> list[dict[str, Any]]:
+    P = DailyPrice
+    return [
+        {"ex_date": day.isoformat(), "adj_factor": factor}
+        for day, factor in db.execute(
+            select(P.date, P.adj_factor)
+            .where(P.code == code5, P.date >= start, P.date <= end, P.adj_factor > 0, P.adj_factor != 1.0,
+                   or_(P.ex_rt.is_(None), P.ex_rt != RIGHTS_ISSUE))
+            .order_by(P.date)
+        )
+    ]
+
+
+def major_shareholders(db: Session, code5: str) -> dict[str, Any] | None:
+    filings = _holder_filings(db, code5)
+    if not filings:
+        return None
+    latest = next((f for f in filings if f.recorded), None)
+    newer = filings if latest is None else filings[:filings.index(latest)]
+    out: dict[str, Any] = {
+        "latest": latest.as_json() if latest else None,
+        "newer_unrecorded": [f.as_json() for f in newer],
+        "previous": None,
+        "holders": [],
+        "dropped": [],
+        "splits": [],
+    }
+    if latest is None:
+        return out
+    current = _major_rows(db, latest)
+    earlier = [f for f in filings if f.point[0] < latest.point[0]]
+    same_point = [f for f in earlier if f.point[0] == earlier[0].point[0]]
+    previous = next((f for f in same_point if f.recorded), earlier[0] if earlier else None)
+    before: list[dict[str, Any]] = []
+    if previous is not None:
+        out["previous"] = previous.as_json()
+        if previous.recorded:
+            before = _major_rows(db, previous)
+            out["splits"] = _splits(db, code5, previous.point[0] - SPLIT_MARGIN, latest.point[0])
+    now_names = Counter(h["name"] for h in current)
+    old_names = Counter(h["name"] for h in before)
+    old = {h["name"]: h for h in before}
+    out["holders"] = [
+        {
+            **h,
+            "previous": old.get(h["name"]) if now_names[h["name"]] == old_names[h["name"]] == 1 else None,
+            "name_repeated": max(now_names[h["name"]], old_names[h["name"]]) > 1,
+        }
+        for h in current
+    ]
+    out["dropped"] = [h for h in before if h["name"] not in now_names]
+    return out
 
 
 def stock_treasury(db: Session, code5: str, *, today: date | None = None) -> dict[str, Any] | None:

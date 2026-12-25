@@ -3462,8 +3462,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "stock_holders": (
         (
-            "1銘柄の大量保有報告（提出者・保有割合・前回との差・義務発生日・提出日・保有目的）、取得期間中の自社株買い（枠・累計・進み具合）、"
-            "自己株の数と割合。5% を下回った提出者も出す。大株主の一覧ではなく、5% を超えて報告した相手だけ。"
+            "1銘柄の大株主上位 10 名（有価証券報告書・半期報告書。株数・割合と、1 つ前の時点の書類からの割合の差）、"
+            "大量保有報告（提出者・保有割合・前回との差・義務発生日・提出日・保有目的。5% を下回った提出者も出す）、"
+            "取得期間中の自社株買い（枠・累計・進み具合）、自己株の数と割合。大株主がいつの時点かは見出しで確かめる。"
         ),
         {
             "type": "object",
@@ -4311,7 +4312,7 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "決算と開示",
         (
-            "銘柄の概観と、空売りできるか・信用規制・信用残高は stock_overview。大量保有と自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
+            "銘柄の概観と、空売りできるか・信用規制・信用残高は stock_overview。大株主・大量保有・自社株買いは stock_holders。決算の推移は earnings_detail、BS・PL・CF は financial_statements。"
             "書類は earnings_docs で一覧。文章を語で探すなら corpus_search、章の全文は corpus_read。"
             "工場・設備と設備投資の計画（有報の表のまま）は facilities。売上の 10% 以上を占める顧客の推移は major_customers。"
             "会社が IR ページに置く Excel（業種別の取扱高・コストの実額など）は company_excel。"
