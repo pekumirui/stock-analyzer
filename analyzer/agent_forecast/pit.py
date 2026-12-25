@@ -102,9 +102,13 @@ def _report_rows(con: sqlite3.Connection, code: str) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def _version(row: Mapping) -> tuple:
+    return readable_on(row["submitted_at"]), row["source"] in TANSHIN_SOURCES, bool(row["is_amendment"]), row["doc_id"]
+
+
 def _merge(rows: Iterable[Mapping], key: Callable[[Mapping], tuple]) -> dict[tuple, list[Mapping]]:
     out: dict[tuple, list[Mapping]] = {}
-    for r in sorted(rows, key=lambda r: (_jst(r["submitted_at"]), r["filing_id"])):
+    for r in sorted(rows, key=_version):
         out.setdefault(key(r), []).append(r)
     return out
 
@@ -422,13 +426,18 @@ def answer(con: sqlite3.Connection, target: Target, cum: list[dict], sums: list[
 
 
 def forecast_revision(con: sqlite3.Connection, target: Target) -> dict:
-    row = con.execute(
-        "SELECT MAX(first_at) FROM (SELECT MIN(submitted_at) AS first_at FROM xbrl_filings "
+    firsts: dict[tuple, datetime] = {}
+    for r in con.execute(
+        "SELECT period_type, fiscal_year_end, submitted_at FROM xbrl_filings "
         f"WHERE code = ? AND doc_type IN {REPORT_DOC_TYPES} AND source IN {TANSHIN_SOURCES} AND is_amendment = 0 "
-        "AND fiscal_year_end < ? GROUP BY period_type, fiscal_year_end)",
+        "AND fiscal_year_end < ?",
         (target.code, target.period_end.isoformat()),
-    ).fetchone()
-    previous = readable_on(row[0]) if row and row[0] else None
+    ):
+        at = readable_on(r["submitted_at"])
+        if at <= target.as_of:
+            key = (r["period_type"], r["fiscal_year_end"])
+            firsts[key] = min(at, firsts.get(key, at))
+    previous = max(firsts.values(), default=None)
     revisions = []
     for r in con.execute(
         "SELECT disclosure_no, disclosed_date, disclosed_time FROM statements "

@@ -102,7 +102,7 @@ VPS の `data/forecast/targets/<id>/` の中身。材料は `pit_mcp.py` が締�
 
 採点の基準線も `as_of` までに読めた書類だけで出す。時刻の読み方は本番の API・ツールの `as_of` と同じ（[API の応答と規約](../../docs/screen/api.md)「時点指定（`as_of`）の読み方」）。
 
-- 累計（`xbrl_financials`）は `xbrl_filings.submitted_at` が `as_of` 以下の書類から取り、同じ期・同じ項目は最後の書類の値にする（訂正短信を含む）。`as_of` より後の短信の前年同期欄は使わない
+- 累計（`xbrl_financials`）は `as_of` までに読めた書類（`app/point_in_time.py` の規則。日付だけの書類は 23:59:59 から）から取り、同じ期・同じ項目は版の並びで最後の書類の値にする（訂正短信を含む）。版の並びは読めた時刻 → 短信を有報系より後 → 訂正を元より後 → `doc_id` で、`filing_id` は使わない（`tests/analyzer/test_pit_orders.py` が全通りの並びで確かめる）。`as_of` より後の短信の前年同期欄は使わない
 - 会社予想（`statements`）は `disclosed_date` + `disclosed_time` が `as_of` 以下の最後の予想
 - `financial_statements`（XBRL 3 表）は期首からの累計だけを返し、`earnings_detail`（短信サマリー）は累計に加えて `3か月`（前四半期との差で出した過去期の四半期単独）を返す。採点の正解（`answer/actual.json`）も累計の差で単独を出す
 - 株価は扱わない（決算後の株価の反応は別の仕組みで作る）
@@ -110,7 +110,7 @@ VPS の `data/forecast/targets/<id>/` の中身。材料は `pit_mcp.py` が締�
 採点（`answer/actual.json` と `pit_run.py score` / `report`）:
 
 - 会社予想の基準線は、引き算だけで決まる期にだけ出す。4Q は「通期予想 − 3Q 累計」、2Q は第 2 四半期累計の予想を出している会社だけ「上期予想 − 1Q 累計」。どちらも `as_of` 以前に出た最後の予想。1Q・3Q と上期予想の無い会社の 2Q は `values: null`（通期 ÷ 4 などの按分は開示に無い値なので作らない）。その期の基準線は前年同期だけ
-- `manifest.json` の `forecast_revision` に、「前の四半期の短信の時刻 < 業績予想の修正（`statements` の `EarnForecastRevision`）≤ `as_of`」の修正があったかを残す。まとめの表は修正の有無で分けて出す。発表直前の修正は実質の着地見込みで、引き算の基準線の誤差がほぼ 0 になるため
+- `manifest.json` の `forecast_revision` に、「`as_of` までに読めた前の四半期の短信の時刻 < 業績予想の修正（`statements` の `EarnForecastRevision`）≤ `as_of`」の修正があったかを残す。まとめの表は修正の有無で分けて出す。発表直前の修正は実質の着地見込みで、引き算の基準線の誤差がほぼ 0 になるため
 - 単独の値を累計の差で出すとき、差が壊れる期は値を直さず `excluded` に理由を書いて外す。規則は `pit.broken_difference` と `pit.answer`。差を取る相手は直前の四半期の累計だけで、それが `as_of` までの書類に無い期は単独を出さない（2 四半期分の差を単独にしない）
   - 前の累計と今回で連結・非連結が違う → 全項目を外す（範囲の違う累計の差になる）
   - 前の累計の開示と今回の開示の間に株式分割・併合の権利落ち日（`daily_prices` の `ex_rt` が 1・2、または `adj_factor != 1.0`）がある → EPS を外す（前の EPS は分割前、今回の累計 EPS は遡及した分割後の株数）
