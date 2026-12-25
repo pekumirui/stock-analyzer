@@ -16,6 +16,7 @@ BUY_INTEREST_RATE = Fraction("0.0280")
 STOCK_LOAN_RATE = Fraction("0.0115")
 SUBSTITUTE_RATE = Fraction("0.80")
 MAINTENANCE_RATE = Fraction("0.20")
+DELIVERY_MARGIN_RATE = Fraction("0.302")
 MINIMUM_DEPOSIT = 300_000
 DUE_MONTHS = 6
 YEAR_DAYS = 365
@@ -38,6 +39,7 @@ LEGS = {
     ("margin_short", "buy"): Leg("信用返済買", False, -1),
 }
 DIRECTION = {trade_type: leg.direction for (trade_type, _), leg in LEGS.items()}
+CLOSE_SIDE = {trade_type: side for (trade_type, side), leg in LEGS.items() if not leg.opens}
 CARRY = {"margin_long": ("margin_interest", BUY_INTEREST_RATE), "margin_short": ("stock_loan", STOCK_LOAN_RATE)}
 
 
@@ -203,13 +205,34 @@ def rounded(value: Fraction, side_pays: bool) -> int:
     return math.ceil(value) if side_pays else math.floor(value)
 
 
+def difference(direction: int, value: Fraction, entry_value: int) -> int:
+    return direction * (rounded(value, direction < 0) - entry_value)
+
+
 def close(lots: Sequence[Lot], value: Fraction, day: date) -> Closing:
-    direction = lots[0].direction
     return Closing(
-        difference=direction * (rounded(value, direction < 0) - sum(lot.entry_value for lot in lots)),
+        difference=difference(lots[0].direction, value, sum(lot.entry_value for lot in lots)),
         carry=sum(carry(lot, day) for lot in lots),
         premium=sum(lot.premium for lot in lots),
     )
+
+
+def exchange(lot: Lot, day: date) -> Closing:
+    return close([lot], Fraction(0), day)
+
+
+@dataclass(frozen=True)
+class Undelivered:
+    code: str
+    trade_type: str
+    qty: int
+    entry_value: int
+    required_margin: int
+    required_cash: int
+    delivered_on: date
+
+    def pnl(self, price: PriceLike) -> int:
+        return difference(DIRECTION[self.trade_type], exact(price) * self.qty, self.entry_value)
 
 
 @dataclass(frozen=True)
@@ -227,10 +250,13 @@ class Collateral:
     required_cash: int = 0
     reserved_margin: int = 0
     reserved_margin_cash: int = 0
+    undelivered: int = 0
+    undelivered_pnl: int = 0
+    undelivered_margin: int = 0
 
     @property
     def deposit(self) -> int:
-        return self.cash - self.reserved_cash + self.substitute + min(0, self.unrealized) - self.costs
+        return self.cash - self.reserved_cash + self.substitute + min(0, self.unrealized + self.undelivered_pnl) - self.costs
 
     @property
     def margin_pnl(self) -> int:
@@ -246,7 +272,7 @@ class Collateral:
 
     @property
     def engaged(self) -> bool:
-        return bool(self.lots or self.reserved_margin)
+        return bool(self.lots or self.undelivered or self.reserved_margin)
 
     @property
     def buying_power(self) -> int:
@@ -262,15 +288,19 @@ class Collateral:
 
 
 def collateral(cash: int, holdings: Iterable[tuple[int, PriceLike]], lots: Sequence[Lot], closes: Mapping[str, PriceLike],
-               day: date, reserved_cash: int = 0, reserved_margin: int = 0, reserved_margin_cash: int = 0) -> Collateral:
+               day: date, reserved_cash: int = 0, reserved_margin: int = 0, reserved_margin_cash: int = 0,
+               undelivered: Sequence[tuple[Undelivered, PriceLike]] = ()) -> Collateral:
     values = [exact(closes[lot.code]) * lot.qty for lot in lots]
     marks = [close([lot], value, day) for lot, value in zip(lots, values)]
     long_value, short_value = (round(sum(v for lot, v in zip(lots, values) if lot.direction == side)) for side in (1, -1))
+    bound = [*lots, *(d for d, _ in undelivered)]
     return Collateral(
         cash=cash, reserved_cash=reserved_cash,
         substitute=math.floor(sum((exact(price) * qty for qty, price in holdings), Fraction(0)) * SUBSTITUTE_RATE),
         lots=len(lots), unrealized=sum(m.difference for m in marks), costs=sum(m.costs for m in marks),
-        long_value=long_value, short_value=short_value, notional=sum(lot.entry_value for lot in lots), required=sum(lot.required_margin for lot in lots),
-        required_cash=sum(lot.required_cash for lot in lots),
+        long_value=long_value, short_value=short_value, notional=sum(b.entry_value for b in bound), required=sum(b.required_margin for b in bound),
+        required_cash=sum(b.required_cash for b in bound),
         reserved_margin=reserved_margin, reserved_margin_cash=reserved_margin_cash,
+        undelivered=len(undelivered), undelivered_pnl=sum(d.pnl(price) for d, price in undelivered),
+        undelivered_margin=sum(d.required_margin for d, _ in undelivered),
     )

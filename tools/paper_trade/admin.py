@@ -141,7 +141,7 @@ def force_liquidate(args: argparse.Namespace, out: TextIO) -> None:
               f"取り消した返済注文 {done['cancelled_closes']} 件", file=out)
         return
     print(f"{done['account_id']} {done['code']} {done['qty']} 株を {done['price']} 円で清算: 代金 {done['proceeds']:,} 円、"
-          f"実現損益 {done['realized']:,} 円、取り消した売り注文 {done['cancelled_sells']} 件", file=out)
+          f"実現損益 {done['realized']:,} 円、取り消した売りと現渡しの注文 {done['cancelled_sells']} 件", file=out)
 
 
 def parser() -> argparse.ArgumentParser:

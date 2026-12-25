@@ -9,13 +9,13 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from fractions import Fraction
 
-from sqlalchemy import ColumnElement, and_, case, delete, func, insert, select, update
+from sqlalchemy import ColumnElement, and_, case, func, insert, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection, Engine
 
-from app.paper_trade import book, corporate, fill, margin, margin_settlement, tax
+from app.paper_trade import book, corporate, fill, lot_delivery, margin, margin_settlement, tax
 from app.paper_trade.book import CLOSE_AT, OPEN_AT
-from app.paper_trade.db import OPEN_ORDER_STATES, Account, CorporateAction, DailyNav, DividendRight, Order, Position
+from app.paper_trade.db import DELIVER, OPEN_ORDER_STATES, Account, CorporateAction, DailyNav, DividendRight, Order
 from app.paper_trade.margin_settlement import ALERT
 from app.paper_trade.market import DayPrice, Market
 from app.paper_trade.orders import Rejected, aware, lock, naive
@@ -55,28 +55,15 @@ def _yen(price: float, qty: int | Decimal) -> Fraction:
     return Fraction(Decimal(str(price))) * Fraction(qty)
 
 
-def _lot(conn: Connection, account_id: str, code: str) -> tuple[tax.Lot, date | None]:
-    row = conn.execute(select(Position.qty, Position.avg_cost, Position.opened_date)
-                       .where(Position.account_id == account_id, Position.code == code)).first()
-    return (tax.Lot(), None) if row is None else (tax.Lot(row.qty, Decimal(row.avg_cost)), row.opened_date)
-
-
-def _store(conn: Connection, account_id: str, code: str, lot: tax.Lot, opened: date) -> None:
-    conn.execute(delete(Position).where(Position.account_id == account_id, Position.code == code))
-    if lot.qty:
-        conn.execute(insert(Position).values(account_id=account_id, code=code, qty=lot.qty, avg_cost=int(lot.avg_cost),
-                                             opened_date=opened))
-
-
 def _split_position(conn: Connection, market: Market, account_id: str, code: str, day: date, price: DayPrice, kind: str) -> bool:
     done = conn.execute(select(CorporateAction.action_id).where(
         CorporateAction.account_id == account_id, CorporateAction.code == code, CorporateAction.trade_type == "cash",
         CorporateAction.effective_date == day, CorporateAction.kind == kind)).first()
-    lot, opened = _lot(conn, account_id, code)
+    lot, opened = book.holding(conn, account_id, code)
     if done is not None or not lot.qty or opened == day:
         return False
     after, fraction = corporate.apply_split(lot, price.adj_factor)
-    _store(conn, account_id, code, after, opened or day)
+    book.store_holding(conn, account_id, code, after, opened or day)
     conn.execute(insert(CorporateAction).values(
         account_id=account_id, code=code, trade_type="cash", kind=kind, effective_date=day,
         adj_factor=price.adj_factor, qty_before=lot.qty, qty_after=after.qty, avg_cost_before=int(lot.avg_cost),
@@ -140,7 +127,7 @@ def _corporate_actions(conn: Connection, market: Market, account_id: str, day: d
 
 def _apply(conn: Connection, account_id: str, order, fills: Sequence[fill.Fill], day: date) -> int:
     booked = _at(day, CLOSE_AT)
-    lot, opened = _lot(conn, account_id, order.code)
+    lot, opened = book.holding(conn, account_id, order.code)
     kept: list[fill.Fill] = []
     money = 0
     gain = 0
@@ -161,7 +148,7 @@ def _apply(conn: Connection, account_id: str, order, fills: Sequence[fill.Fill],
     if not kept:
         return 0
     book.record_fills(conn, order, kept, booked)
-    _store(conn, account_id, order.code, lot, opened or day)
+    book.store_holding(conn, account_id, order.code, lot, opened or day)
     book.post(conn, account_id, booked, order.side, money if order.side == "sell" else -money, order.code, order.order_id)
     if order.side == "sell":
         book.settle_tax(conn, account_id, booked, realized=gain, code=order.code, order_id=order.order_id)
@@ -174,7 +161,7 @@ def _fills(conn: Connection, market: Market, account, day: date, days: Sequence[
     groups: dict[tuple[str, str], list] = defaultdict(list)
     for order in orders:
         groups[(order.code, order.side)].append(order)
-    spare_cash = margin_settlement.free_cash(conn, account.account_id) if any(map(margin_settlement.opens_lot, orders)) else 0
+    spare_cash = margin_settlement.free_cash(conn, account.account_id, day) if any(map(margin_settlement.opens_lot, orders)) else 0
     before = days[:bisect_left(days, day)]
     count = 0
     for (code, side), group in sorted(groups.items()):
@@ -278,7 +265,7 @@ def _nav(conn: Connection, market: Market, account, day: date, log: Log) -> tupl
             close = last[1] if last else 0.0
         value += round(qty * close)
     money = book.cash(conn, account.account_id)
-    at_close = book.collateral_at_close(conn, market, account.account_id, day) if lots else margin.Collateral(cash=money)
+    at_close = book.collateral_at_close(conn, market, account.account_id, day)
     called = bool(lots) and (at_close.below_maintenance or book.margin_called(conn, account.account_id, before=day))
     nav = money + value + at_close.margin_pnl
     topix = market.topix_close(day)
@@ -307,7 +294,7 @@ def settle_day(paper: Engine, market: Market, account_id: str, day: date, days: 
         if last is not None and day < last:
             return None
         _expire_before_ex_date(conn, market, account_id, day)
-        orders = _orders(conn, account_id, day)
+        orders = [order for order in _orders(conn, account_id, day) if order.order_type != DELIVER]
         bars = {code: market.bars(code, day) for code in {order.code for order in orders}}
         if missing := _missing(market, account_id, day, orders, bars, log):
             conn.execute(update(Order).where(_waiting(account_id, day)).values(
@@ -315,6 +302,7 @@ def settle_day(paper: Engine, market: Market, account_id: str, day: date, days: 
             return Outcome(account_id, day, pending=sorted(missing))
         margin_settlement.accrue_premiums(conn, market, account_id, day, days, log)
         _corporate_actions(conn, market, account_id, day, log)
+        lot_delivery.settle(conn, market, account_id, day, log)
         count = _fills(conn, market, account, day, days, bars, log)
         _dividends(conn, market, account_id, day, days)
         _expire(conn, account_id, day)
@@ -363,16 +351,15 @@ def liquidate(paper: Engine, account_id: str, code: str, price: float, day: date
         booked = naive(now)
         if trade_type != "cash":
             return margin_settlement.liquidate(conn, account_id, code, trade_type, price, day, note, booked)
-        lot, _ = _lot(conn, account_id, code)
+        lot, _ = book.holding(conn, account_id, code)
         if not lot.qty:
             raise Rejected(f"{account_id} は {code} を持っていない")
         _, gain = tax.sell(lot, lot.qty, price)
         proceeds = math.floor(_yen(price, lot.qty))
         cancelled = conn.execute(update(Order).where(
-            Order.account_id == account_id, Order.code == code, Order.trade_type == "cash", Order.side == "sell",
-            Order.status.in_(OPEN_ORDER_STATES),
+            Order.account_id == account_id, Order.code == code, book.LEAVES_HOLDING, Order.status.in_(OPEN_ORDER_STATES),
         ).values(status="cancelled", closed_at=booked)).rowcount
-        _store(conn, account_id, code, tax.Lot(), day)
+        book.store_holding(conn, account_id, code, tax.Lot(), day)
         conn.execute(insert(CorporateAction).values(
             account_id=account_id, code=code, trade_type="cash", kind="liquidation", effective_date=day, price=price,
             qty_before=lot.qty, qty_after=0, avg_cost_before=int(lot.avg_cost), avg_cost_after=0, note=note,
