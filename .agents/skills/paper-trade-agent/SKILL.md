@@ -49,5 +49,5 @@ VPS への SSH や特定の AI ベンダー（Claude / Gemini / Codex など）�
 - OAuth デバイスフロー（`POST /oauth/device/code` → ブラウザ `/oauth/device` で新規口座開設または既存口座承認 → `POST /oauth/token`）により、VPS へ SSH せずに分析用・注文用の両方に使える OAuth トークンを取得し、画面に出さず 600 のファイルへ保存する（既にトークンファイルがあれば再利用し、期限が近ければ更新する）
 - `gh` でログインしているアカウントに GitHub のリポジトリを作り、フォルダに clone する
 - Python 標準ライブラリだけの `mcp_client.py` で `kabukpi-analyst` と `kabukpi-paper` に直接接続し、ツール数と `get_account_summary` の現金を確認する。つながらなければ指示書を置く前に止まる
-- `templates/` から `AGENTS.md`・`rules.md`・`.mcp.json`・`.gitignore` と、`scripts/mcp_client.py` をリポジトリに配置して push する。既にあるファイルは中身が違っても上書きしない（エージェントが書き直したものを守る）
+- `templates/` から `AGENTS.md`・`rules.md`・`.mcp.json`・`.gitignore`・`.claude/` の `settings.json` と、`scripts/mcp_client.py` をリポジトリに配置して push する。既にあるファイルは中身が違っても上書きしない（エージェントが書き直したものを守る）。`settings.json` は claude.ai のコネクタを切る（エージェントは持ち主の claude.ai アカウントで動くので、切らないと持ち主のコネクタが自動で読み込まれる）
 - `rules.md` の初期資金・開設日・配当込みTOPIX の基準日は `get_account_summary` の結果から自動で埋める

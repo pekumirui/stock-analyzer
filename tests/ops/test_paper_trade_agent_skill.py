@@ -202,7 +202,7 @@ def _git(env: dict[str, str], *args: str) -> str:
     return subprocess.run(["git", "-C", str(bare), *args], env=env, capture_output=True, text=True, check=True).stdout
 
 
-def test_second_run_changes_nothing_and_has_no_claude_files(env: dict[str, str]) -> None:
+def test_second_run_changes_nothing_and_claude_ai_connectors_are_off(env: dict[str, str]) -> None:
     first = _setup(env)
     assert first.returncode == 0, first.stderr
     assert "MCP: 分析用 29 個、注文用 7 個、現金 10,000,000 円" in first.stdout
@@ -212,11 +212,11 @@ def test_second_run_changes_nothing_and_has_no_claude_files(env: dict[str, str])
 
     assert (Path(env["FAKE_GH_STORE"]) / "created").read_text().split() == ["tester/fund"]
     assert _git(env, "rev-list", "--count", "main").strip() == "1"
-    assert _git(env, "ls-tree", "--name-only", "main").split() == [".gitignore", ".mcp.json", "AGENTS.md", "mcp_client.py", "rules.md"]
+    assert _git(env, "ls-tree", "-r", "--name-only", "main").split() == [".claude/settings.json", ".gitignore", ".mcp.json", "AGENTS.md", "mcp_client.py", "rules.md"]
     repo = Path(env["HOME"]) / "fund"
     assert not (repo / "CLAUDE.md").exists()
     assert not (repo / "run.sh").exists()
-    assert not (repo / ".claude").exists()
+    assert json.loads(_git(env, "show", "main:.claude/settings.json")) == {"disableClaudeAiConnectors": True}
     rules = (repo / "rules.md").read_text(encoding="utf-8")
     assert "初期資金 1,000 万円。開設日は 2026-12-17" in rules
     assert "基準は 2026-12-16 の終値から数えた配当込みTOPIX" in rules
@@ -260,7 +260,7 @@ def test_token_stays_out_of_output_and_commits(env: dict[str, str]) -> None:
     done = _setup(env)
     assert done.returncode == 0, done.stderr
     assert TOKEN not in done.stdout + done.stderr
-    for name in _git(env, "ls-tree", "--name-only", "main").split():
+    for name in _git(env, "ls-tree", "-r", "--name-only", "main").split():
         assert TOKEN not in _git(env, "show", f"main:{name}")
 
 
@@ -361,10 +361,13 @@ def test_rerun_keeps_files_the_agent_edited(env: dict[str, str]) -> None:
     assert _setup(env).returncode == 0
     agents = Path(env["HOME"]) / "fund" / "AGENTS.md"
     agents.write_text("自分で書き直した\n", encoding="utf-8")
+    settings = agents.parent / ".claude" / "settings.json"
+    settings.write_text('{"model": "x"}\n', encoding="utf-8")
     done = _setup(env)
     assert done.returncode == 0, done.stderr
     assert agents.read_text(encoding="utf-8") == "自分で書き直した\n"
-    assert "上書きしない" in done.stdout
+    assert settings.read_text(encoding="utf-8") == '{"model": "x"}\n'
+    assert re.search(r"AGENTS\.md（.*上書きしない", done.stdout) and re.search(r"\.claude/settings\.json（.*上書きしない", done.stdout)
 
 
 def test_own_instructions_replace_the_templates(env: dict[str, str], tmp_path: Path) -> None:
