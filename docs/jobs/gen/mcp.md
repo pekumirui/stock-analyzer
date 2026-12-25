@@ -469,7 +469,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 |---|---|---|---|
 | `query` | はい | string | 語。空白区切りで AND |
 | `code` |  | string | 4-5 character stock code |
-| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name |
+| `section` |  | string | 短信は results / financial_position / outlook / dividend / notes / other（qualitative は章に分かれていない短信だけ）、適時開示は body、説明会の書き起こしは pres-NN <見出し> か qa-NN <問い>、有報は EDINET の TextBlock の名前 |
 | `since` |  | string | YYYY-MM-DD。開示日の下限 |
 | `until` |  | string | YYYY-MM-DD。開示日の上限（その日を含む） |
 | `as_of` |  | string | YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める） |
@@ -484,7 +484,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `doc_id` | はい | string | 短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…）、説明会の書き起こしは logmi-<記事番号> |
-| `section` |  | string | results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name |
+| `section` |  | string | 短信は results / financial_position / outlook / dividend / notes / other（qualitative は章に分かれていない短信だけ）、適時開示は body、説明会の書き起こしは pres-NN <見出し> か qa-NN <問い>、有報は EDINET の TextBlock の名前 |
 | `offset` |  | integer | 読み始める字の位置。既定 0 |
 | `max_chars` |  | integer | 1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS} |
 | `as_of` |  | string | YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める） |

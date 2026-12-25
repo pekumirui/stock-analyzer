@@ -6,6 +6,7 @@ import sqlite3
 import sys
 import threading
 from contextlib import contextmanager
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -19,6 +20,8 @@ os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 
 import earnings_tools as et
 import log_mcp as m
+
+from app import corpus
 
 _G = lambda *v: {k: {"pct": p, "state": "up"} for k, p in zip(("net_sales", "operating_profit", "ordinary_profit", "profit"), v)}
 
@@ -385,11 +388,11 @@ def test_fake_deck_responses_have_the_shape_of_the_app_api():
 def test_earnings_docs(app_env):
     text = _call("earnings_docs", {"code": "2674", "since": "2024-01-01"})
     docs = _table(text, "開示")
-    assert [(d["種類"], d["番号"], d["doc_id"], d["原文"]) for d in docs] == [
-        ("受注", "20261201500009", "20261201500009", "https://www.release.tdnet.info/inbs/140120261201500009.pdf"),
-        ("有報", "S100ABCD", "S100ABCD", ""),
-        ("決算", "20260806511357", "081220260806511357", "summary qualitative"),
-        ("決算", "20240101000001", "20240101000001", "PDF 12ページ"),
+    assert [(d["種類"], d["番号"], d["doc_id"], d["章"], d["原文"]) for d in docs] == [
+        ("受注", "20261201500009", "20261201500009", "", "https://www.release.tdnet.info/inbs/140120261201500009.pdf"),
+        ("有報", "S100ABCD", "S100ABCD", "", ""),
+        ("決算", "20260806511357", "081220260806511357", "", ""),
+        ("決算", "20240101000001", "20240101000001", "", "PDF 12ページ"),
     ]
     assert docs[3]["訂正"] == "訂正"
     decks = _table(text, "決算説明資料")
@@ -403,13 +406,45 @@ def test_earnings_docs(app_env):
 def test_earnings_docs_lists_only_doc_ids_that_corpus_holds():
     def get_json(path, _params, _timeout):
         return FILINGS if path.endswith("/filings") else DECKS
-    held = {"081220260806511357", "140120261201500009", "S100OTHER"}
-    text = et.tool_earnings_docs({"code": "2674", "since": "2024-01-01"}, get_json, "26740", lambda code: held if code == "26740" else set())
+    held = {"081220260806511357": ("results",), "140120261201500009": (), "S100OTHER": ()}
+    text = et.tool_earnings_docs({"code": "2674", "since": "2024-01-01"}, get_json, "26740", lambda code: held if code == "26740" else {})
     docs = _table(text, "開示")
     assert [(d["番号"], d["doc_id"]) for d in docs] == [
         ("20261201500009", "140120261201500009"), ("S100ABCD", ""),
         ("20260806511357", "081220260806511357"), ("20240101000001", "")]
     assert "doc_id が空の書類は読めない" in text
+
+
+def test_earnings_docs_names_the_sections_that_corpus_read_accepts(app_env, tmp_path, monkeypatch):
+    monkeypatch.setenv("SHARE_ROOT", str(tmp_path))
+    engine = corpus.open_engine()
+
+    def add(source, doc_id, extractor, sections, code="26740"):
+        corpus.add(engine, corpus.Document(source, doc_id, code, "x", datetime(2026, 8, 6, 14, 0, tzinfo=corpus.JST), extractor, sections))
+
+    tanshin = "081220260806511357"
+    add(corpus.Source.TDNET, tanshin, "t-1", {"qualitative": "まるごと。"})
+    add(corpus.Source.TDNET, tanshin, "t-2", {"other": "表紙。", "results": "増収。", "notes": "注記。"})
+    add(corpus.Source.TDNET, "20240101000001", "p-1", {"qualitative": "分かれていない。"})
+    add(corpus.Source.TIMELY, "20261201500009", "n-1", {"body": "受注した。"})
+    add(corpus.Source.EDINET, "S100ABCD", "e-1", {"BusinessRisksTextBlock": "リスク。"})
+    add(corpus.Source.TDNET, "081220260806999999", "t-2", {"outlook": "別の会社。"}, code="72030")
+
+    text = _call("earnings_docs", {"code": "2674", "since": "2024-01-01"})
+    docs = _table(text, "開示")
+    assert [(d["doc_id"], d["章"], d["原文"]) for d in docs] == [
+        ("20261201500009", "", "https://www.release.tdnet.info/inbs/140120261201500009.pdf"),
+        ("S100ABCD", "", ""),
+        (tanshin, "other results notes", ""),
+        ("20240101000001", "qualitative", "PDF 12ページ"),
+    ]
+    read = {(d["doc_id"], name): json.loads(_call("corpus_read", {"doc_id": d["doc_id"], "section": name}))["text"]
+            for d in docs for name in d["章"].split()}
+    assert read == {(tanshin, "other"): "表紙。", (tanshin, "results"): "増収。", (tanshin, "notes"): "注記。",
+                    ("20240101000001", "qualitative"): "分かれていない。"}
+    _, refused = m.call_tool("corpus_read", {"doc_id": tanshin, "section": "qualitative"})
+    assert refused
+    assert "章の列の名前を 1 つ section に渡す" in text
 
 
 def _docs(args):

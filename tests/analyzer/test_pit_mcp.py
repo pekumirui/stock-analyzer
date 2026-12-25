@@ -289,8 +289,9 @@ def test_earnings_docs_doc_id_reads_in_corpus_read() -> None:
     listed, _ = _locked(FAR).call("earnings_docs", {"code": "6036", "since": "2026-01-01"})
     block = listed.split("## 開示\n", 1)[1].split("\n\n", 1)[0].splitlines()
     head = block[0].split("\t")
-    row = next(dict(zip(head, ln.split("\t"))) for ln in block[1:] if "qualitative" in ln)
-    text, is_error = _locked(FAR).call("corpus_read", {"doc_id": row["doc_id"]})
+    rows = (dict(zip(head, ln.split("\t"))) for ln in block[1:])
+    row = next(r for r in rows if r["章"] == "results")
+    text, is_error = _locked(FAR).call("corpus_read", {"doc_id": row["doc_id"], "section": row["章"]})
     assert not is_error and "通期の経営成績" in text
 
 

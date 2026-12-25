@@ -1647,6 +1647,10 @@ CORPUS_DEFAULT_LIMIT = 20
 CORPUS_MAX_LIMIT = 50
 CORPUS_READ_DEFAULT_CHARS = 20000
 CORPUS_READ_MAX_CHARS = 60000
+CORPUS_SECTION_HELP = (
+    "短信は results / financial_position / outlook / dividend / notes / other（qualitative は章に分かれていない短信だけ）、"
+    "適時開示は body、説明会の書き起こしは pres-NN <見出し> か qa-NN <問い>、有報は EDINET の TextBlock の名前"
+)
 BRIEFING_DEFAULT_LIMIT = 20
 BRIEFING_MAX_LIMIT = 100
 BRIEFING_TOC_DEFAULT_LIMIT = 50
@@ -2622,23 +2626,19 @@ def tool_earnings_detail(args: dict[str, Any]) -> str:
     return earnings_tools.tool_earnings_detail(args, get_json, parse_code(args.get("code")))
 
 
-def _corpus_doc_ids(code5: str) -> set[str] | None:
-    from sqlalchemy import select
-
+def _corpus_sections(code5: str) -> dict[str, tuple[str, ...]] | None:
     from app import corpus
 
     try:
         engine = corpus.read_engine()
     except FileNotFoundError:
         return None
-    with engine.connect() as conn:
-        q = select(corpus.SectionRow.doc_id).where(corpus.SectionRow.code == code5).distinct()
-        return set(conn.execute(q).scalars())
+    return corpus.tdnet_section_names(engine, code5)
 
 
 def tool_earnings_docs(args: dict[str, Any]) -> str:
     get_json = _earnings_get()
-    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")), _corpus_doc_ids)
+    return earnings_tools.tool_earnings_docs(args, get_json, parse_code(args.get("code")), _corpus_sections)
 
 
 def tool_stock_overview(args: dict[str, Any]) -> str:
@@ -3592,7 +3592,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "query": {"type": "string", "description": "語。空白区切りで AND"},
                 "code": {"type": "string", "description": "4-5 character stock code"},
-                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name"},
+                "section": {"type": "string", "description": CORPUS_SECTION_HELP},
                 "since": {"type": "string", "description": "YYYY-MM-DD。開示日の下限"},
                 "until": {"type": "string", "description": "YYYY-MM-DD。開示日の上限（その日を含む）"},
                 "as_of": AS_OF_ARG,
@@ -3612,7 +3612,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "type": "object",
             "properties": {
                 "doc_id": {"type": "string", "description": "短信は TDnet の書類 ID（PDF の短信は 14 桁の開示番号）、適時開示は 14 桁の開示番号、有報は EDINET の docID（S100…）、説明会の書き起こしは logmi-<記事番号>"},
-                "section": {"type": "string", "description": "results / financial_position / outlook / dividend / notes / other / qualitative (tdnet), body (timely), pres-NN <heading> / qa-NN <question> (logmi) or an EDINET TextBlock local name"},
+                "section": {"type": "string", "description": CORPUS_SECTION_HELP},
                 "offset": {"type": "integer", "description": "読み始める字の位置。既定 0"},
                 "max_chars": {"type": "integer", "description": f"1-{CORPUS_READ_MAX_CHARS}、既定 {CORPUS_READ_DEFAULT_CHARS}"},
                 "as_of": AS_OF_ARG,
