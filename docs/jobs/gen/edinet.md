@@ -69,10 +69,11 @@ flowchart LR
   n11 -->|"xbrl_filings"| n14
   n11 -->|"xbrl_filings<br>xbrl_financials<br>ほか 3"| n15
   n11 -->|"xbrl_filings"| n16
-  n11 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n17
+  n11 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n17
   n11 -->|"xbrl_filings<br>xbrl_financials"| n19
   n12 -->|"statements"| n11
   n16 -->|"tdnet_pdf_documents"| n11
+  n17 -->|"xbrl_filings"| n5
   n17 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11
   n18 -->|"xbrl_filings"| n5
   n18 -->|"xbrl_element_mappings<br>xbrl_std_items"| n11

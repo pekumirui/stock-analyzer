@@ -78,7 +78,12 @@ flowchart LR
   n23 -->|"tdnet_pdf_documents"| n2
   n23 -->|"tdnet_pdf_documents"| n3
   n23 -->|"tdnet_pdf_documents"| n4
-  n24 -->|"xbrl_financials<br>xbrl_major_shareholders<br>ほか 3"| n20
+  n24 -->|"xbrl_filings"| n0
+  n24 -->|"xbrl_filings"| n1
+  n24 -->|"xbrl_filings"| n2
+  n24 -->|"xbrl_filings"| n3
+  n24 -->|"xbrl_filings"| n4
+  n24 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n20
   n25 -->|"xbrl_filings"| n0
   n25 -->|"xbrl_documents<br>xbrl_filings"| n1
   n25 -->|"xbrl_documents<br>xbrl_filings"| n2

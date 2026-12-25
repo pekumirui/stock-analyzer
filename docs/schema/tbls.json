@@ -8180,6 +8180,13 @@
      "comment": "UtcDateTime: UTC をタイムゾーンなしで持つ"
     },
     {
+     "name": "normalized_at",
+     "type": "DATETIME",
+     "nullable": true,
+     "default": null,
+     "comment": "正規化を終えた時刻。行が 0 件でも入る。作り直しの始めに NULL へ戻す\nUtcDateTime: UTC をタイムゾーンなしで持つ"
+    },
+    {
      "name": "documents_status",
      "type": "VARCHAR(16)",
      "nullable": true,

@@ -38,7 +38,7 @@ flowchart LR
   n6 -->|"edinet_documents"| n20
   n7 -->|"edinet_documents"| n20
   n8 -->|"xbrl_filings"| n19
-  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n20
+  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n20
   n8 -->|"xbrl_filings<br>xbrl_financials"| n22
   n9 -->|"statements"| n19
   n9 -->|"statements"| n20
@@ -54,10 +54,19 @@ flowchart LR
   n19 -->|"tdnet_pdf_documents"| n10
   n19 -->|"tdnet_pdf_documents"| n20
   n19 -->|"tdnet_pdf_documents"| n21
+  n20 -->|"xbrl_filings"| n0
+  n20 -->|"xbrl_filings"| n1
+  n20 -->|"xbrl_filings"| n2
+  n20 -->|"xbrl_filings"| n3
+  n20 -->|"xbrl_filings"| n4
+  n20 -->|"xbrl_filings"| n5
   n20 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n20 -->|"xbrl_element_mappings<br>xbrl_financials<br>ほか 1"| n9
-  n20 -->|"xbrl_financials<br>xbrl_major_shareholders<br>ほか 3"| n16
-  n20 -->|"xbrl_financials<br>xbrl_std_items"| n22
+  n20 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
+  n20 -->|"xbrl_filings"| n10
+  n20 -->|"xbrl_filings"| n14
+  n20 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
+  n20 -->|"xbrl_filings"| n19
+  n20 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n22
   n21 -->|"xbrl_filings"| n0
   n21 -->|"xbrl_documents<br>xbrl_filings"| n1
   n21 -->|"xbrl_documents<br>xbrl_filings"| n2
@@ -70,7 +79,7 @@ flowchart LR
   n21 -->|"xbrl_filings"| n14
   n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
   n21 -->|"xbrl_documents<br>xbrl_filings"| n19
-  n21 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 2"| n20
+  n21 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n20
   n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n22
   n22 -->|"statements"| n2
   n22 -->|"statements"| n8
@@ -157,8 +166,8 @@ flowchart LR
 
 - 起動: 毎日 12〜22 時の毎時 32 分<br>毎日 13〜23 時の毎時 02 分
 - 続けて走る順: xbrl/tdnet_list → xbrl/tdnet_xbrl_r2 → xbrl/xbrl_parse → **xbrl/xbrl_normalize** → xbrl/xbrl_statements → market/tanshin_covers → market/company_excel → market/tdnet_briefing_r2 → market/homepage_briefing → market/briefing_index → corpus/timely → corpus/tanshin
-- 書き込み: `xbrl_element_mappings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items`
-- 読み取りだけ: `edinet_documents`, `statements`, `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`
+- 書き込み: `xbrl_element_mappings`, `xbrl_filings`, `xbrl_financials`, `xbrl_job_runs`, `xbrl_major_shareholders`, `xbrl_segments`, `xbrl_shareholder_filings`, `xbrl_shareholding_by_category`, `xbrl_std_items`
+- 読み取りだけ: `edinet_documents`, `statements`, `tdnet_pdf_documents`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

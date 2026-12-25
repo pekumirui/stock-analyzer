@@ -21,8 +21,9 @@ flowchart LR
   n6["monthly/tdnet_monthly_pdf_ingest"]:::own
   n7["monthly/tdnet_monthly_pdf_sidecar"]:::own
   n8["ops/bulk_files"]:::ext
-  n9["xbrl/xbrl_parse"]:::ext
-  n10["xbrl/xbrl_statements"]:::ext
+  n9["xbrl/xbrl_normalize"]:::ext
+  n10["xbrl/xbrl_parse"]:::ext
+  n11["xbrl/xbrl_statements"]:::ext
   n0 -->|"xbrl_filings"| n5
   n1 -->|"statements"| n2
   n1 -->|"statements"| n3
@@ -38,11 +39,12 @@ flowchart LR
   n6 -->|"monthly_elements<br>monthly_values"| n7
   n6 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n8
   n9 -->|"xbrl_filings"| n5
-  n10 -->|"statements"| n2
-  n10 -->|"statements"| n3
-  n10 -->|"statements"| n4
-  n10 -->|"statements"| n5
-  n10 -->|"statements"| n6
+  n10 -->|"xbrl_filings"| n5
+  n11 -->|"statements"| n2
+  n11 -->|"statements"| n3
+  n11 -->|"statements"| n4
+  n11 -->|"statements"| n5
+  n11 -->|"statements"| n6
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
