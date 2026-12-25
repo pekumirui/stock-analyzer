@@ -16,7 +16,7 @@
 | 利用者向けの手順 | `README.md` |
 | J-Quants API の仕様 | J-Quants の MCP。md に写さない |
 
-- テーブル・ジョブ・画面・依存図・データの流れは `docs/SCHEMA.md` `docs/JOBS.md` `docs/SCREENS.md` `docs/overview/` `docs/DATA_FLOW.md`、環境変数と定数は `docs/SETTINGS.md` にコードから生成する。古いと CI が落ち、作り直すコマンドを出す。`docs/dataflow/viewer.html` は読まない
+- テーブル・ジョブ・画面・依存図・データの流れは `docs/SCHEMA.md` `docs/JOBS.md` `docs/SCREENS.md` `docs/overview/` `docs/DATA_FLOW.md`、環境変数と定数は `docs/SETTINGS.md` にコードから生成する。古いと CI が落ち、作り直した差分（`docs-patch`）を渡すので、CI のログのコマンドで当ててコミットする。`docs/dataflow/viewer.html` は読まない
 - 文書とコードが食い違うときはコードに従い、見つけた食い違いを最後の返答ですべて挙げる
 
 ## 環境
@@ -29,6 +29,7 @@
 ## 作業の進め方
 
 - 作業前に Linear（チーム `Kabukpi` / キー `KAB`、プロジェクト `stock-analyzer`）で issue を起票し、自分のベンダーのラベル（`agent:claude` など）を付ける。依頼に issue ID があればそれを使う。Linear につながらなければ起票せず、止まって人に確認する
+- 手元で全テストを流さない。全テストは PR の CI に任せ、手元では書いているテストだけを流す。main が進んでも取り込み直さない（衝突したときだけ取り込む）
 - 経緯は commit / PR / issue に書く。知らないと壊す制約はテストか名前で表す
 - 見た目の確認はスクリーンショットで行い、録画は作らない
 - 返事は日本語で書く（途中経過・表の見出しも）
