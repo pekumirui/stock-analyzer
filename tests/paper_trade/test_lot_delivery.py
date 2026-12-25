@@ -197,7 +197,7 @@ def test_genbiki_needs_the_cash_and_leaves_enough_for_the_other_lots(w, cash, sh
 @pytest.mark.parametrize("short,ok", [(0, True), (1, False)])
 def test_a_waiting_regulated_opening_ties_its_cash_only_once(w, short, ok) -> None:
     _flat(w)
-    w.alert(B, D0, "003", 1)
+    w.alert(B, D1, "003", 1)
     w.account(cash=300_000 + HELD - 880_000 + 5_000_000 - short)
     lot = w.lot("a1", A, LONG, 1000, 1_000_000)
     orders.place(w.paper, w.market, "a1", orders.OrderRequest(B, "buy", 20_000, "limit", 500.0, "検証", LONG), jst(D1, "06:00"))
