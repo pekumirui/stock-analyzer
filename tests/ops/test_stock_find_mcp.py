@@ -116,6 +116,42 @@ def test_scope_and_order(db_path, args, codes) -> None:
     assert _codes(_find(**args)) == codes
 
 
+def test_an_item_without_bounds_is_shown_but_does_not_filter(db_path) -> None:
+    growth = {"field": "op_growth_min_3y"}
+    text = _find(filters=[growth, {"field": "per", "max": 15}])
+    assert text == (
+        "該当 3 社（調べた 4 社）。3 社を per の大きい順に表示。株価は 2026-12-22、計算は 2026-12-22 19:45\n"
+        "値が無くて外れた会社 0 社\n"
+        "min も max も無いので絞り込まずに値だけ出した項目: op_growth_min_3y\n"
+        "\n"
+        "code\t銘柄\t業種\t市場\t貸借区分\t規制（記録なし）\top_growth_min_3y\tper\n"
+        "2222\t乙\t情報･通信業\tグロース\t信用\t\t30\t15\n"
+        "1111\t甲\t電気機器\tプライム\t貸借\t\t12\t8.5\n"
+        "262A\t丁\t銀行業\tスタンダード\t\t\t\t6"
+    )
+    bounded = _find(filters=[{**growth, "min": 0}, {"field": "per", "max": 15}])
+    assert _codes(bounded) == ["2222", "1111"]
+    assert "値が無くて外れた会社 1 社（op_growth_min_3y 1）" in bounded and "絞り込まずに" not in bounded
+
+
+def test_only_items_without_bounds_lists_everyone_by_market_cap(db_path) -> None:
+    text = _find(filters=[{"field": "per"}, {"field": "roe", "min": None, "max": None}])
+    assert _codes(text) == ["3333", "1111", "262A", "2222"]
+    assert "を market_cap の大きい順に表示" in text and "\tper\troe\tmarket_cap\n" in text
+    assert "値だけ出した項目: per, roe\n" in text and "値が無くて外れた会社" not in text
+
+
+@pytest.mark.parametrize("filters", [
+    [{"field": "op_growth_min_3y"}, {"field": "op_growth_min_3y", "min": 10}],
+    [{"field": "op_growth_min_3y", "min": 10}, {"field": "op_growth_min_3y"}],
+])
+def test_a_field_given_with_and_without_bounds_is_a_condition(db_path, filters) -> None:
+    text = _find(filters=filters)
+    assert _codes(text) == ["2222", "1111"]
+    assert "値が無くて外れた会社 1 社（op_growth_min_3y 1）" in text and "絞り込まずに" not in text
+    assert "\t規制（記録なし）\top_growth_min_3y\n" in text
+
+
 def test_missing_values_are_counted_inside_the_scope(db_path) -> None:
     text = _find(filters=[{"field": "op_growth_min_3y", "min": 0}], markets=["プライム"])
     assert "調べた 2 社" in text and "値が無くて外れた会社 0 社\n" in text
@@ -204,7 +240,6 @@ def test_shortable_uses_the_class_of_the_next_session(db_path) -> None:
 @pytest.mark.parametrize("args,message", [
     ({"filters": [{"field": "stage", "min": 2}]}, "無い項目: stage"),
     ({"filters": [{"field": "per; DROP TABLE stocks", "min": 2}]}, "無い項目"),
-    ({"filters": [{"field": "per"}]}, "min か max"),
     ({"filters": [{"field": "per", "min": 5, "max": 1}]}, "min が max より大きい"),
     ({"filters": [{"field": "per", "min": "5"}]}, "数で書く"),
     ({"filters": [{"field": "per", "gte": 5}]}, "無いキー: gte"),

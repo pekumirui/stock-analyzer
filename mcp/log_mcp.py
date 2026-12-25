@@ -3474,8 +3474,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "stock_find": (
         (
-            "業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、条件に使った項目の値つきで返す。"
-            "直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。値の無い会社は外れ、その社数を書く。\n"
+            "業績・割安さ・株価の条件で銘柄を探す。上場中の普通株が対象。filters の条件を全部満たす会社を、filters に書いた項目の値つきで返す。"
+            "min も max も無い項目は、絞り込まずに値の列だけ出す。"
+            "直近の決算は計算した日時までのもの。日時は結果に出る。率は %、金額は億円。絞り込む項目の値が無い会社は外れ、その社数を書く。\n"
             "規制の列は、公表済みの最新の信用規制（売り禁・注意喚起・増担・日々公表・監理など）。空欄は規制なし。\n"
             "shortable: true で足す「逆日歩/日」は、直近の申込日の 1 株 1 日あたりの円と、終値に対する %。0 は株不足なしか入札の結果 0 円、"
             "空欄はその日の一覧に無い銘柄。\n"
@@ -3495,7 +3496,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "filters": {
                     "type": "array",
-                    "description": '例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}]',
+                    "description": '例 [{"field": "op_growth_min_3y", "min": 10}, {"field": "per", "max": 15}, {"field": "roe"}]。roe は絞り込まずに列だけ出る',
                     "items": {
                         "type": "object",
                         "properties": {
@@ -3517,7 +3518,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "type": "boolean",
                     "description": "true なら、制度信用の空売りをいま新規に出せる銘柄だけ（貸借銘柄から、売り禁と 4 次の増担を除く）。一般信用の空売りは含まない",
                 },
-                "sort": {"type": "string", "description": "並べる項目。既定は最初の条件の項目、条件が無ければ market_cap"},
+                "sort": {"type": "string", "description": "並べる項目。既定は min か max のある最初の項目、無ければ market_cap"},
                 "order": {"type": "string", "enum": list(screen_tools.ORDERS), "description": "既定 desc（大きい順）"},
                 "limit": {"type": "integer", "description": "1-100、既定 30"},
             },
