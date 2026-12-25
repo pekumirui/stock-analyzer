@@ -163,6 +163,7 @@ flowchart LR
 |---|---|---|---|
 | `--rebuild` | フラグ |  | parsed の EDINET filing から大株主・所有者別を作り直す |
 | `--refresh-only` | フラグ |  | ダウンロードせず、訂正・取下げ・最新だけ付け直す |
+| `--fill-missing` | フラグ |  | 大株主が未収録の有報・半期報・2Q の四半期報告書に、手元の ZIP から大株主の行だけを足す。ほかの行は変えない。止めても同じコマンドで続きから |
 | `--code` |  |  | stocks.code 5 桁 |
 
 ## edinet/edinet_tender_offers
