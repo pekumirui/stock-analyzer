@@ -40,6 +40,9 @@ class _FakeJQ:
             "MktCap": 1,
         }]
 
+    def valuation(self, date: str) -> list[dict]:
+        return [{"Code": "72030", "Date": date, "MktCap": 1}]
+
     def fins_summary(self, date: str | None = None, **kwargs) -> list[dict]:
         raise RuntimeError("fins down")
 

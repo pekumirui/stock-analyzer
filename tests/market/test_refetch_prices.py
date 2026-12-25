@@ -20,13 +20,14 @@ API = {
 def _bar(day: str, code: str = "285A0") -> dict:
     v = API[day]
     return {"Code": code, "Date": day, "O": v["C"], "H": v["C"], "L": v["C"], "C": v["C"],
-            "UL": "0", "LL": "0", "ExRT": None, "Vo": 1, "Va": 1, "AdjFactor": v["AdjFactor"],
+            "UL": "0", "LL": "0", "ExRT": None, "Vo": 1, "Va": 1, "AdjFactor": v["AdjFactor"], "MktCap": 50,
             "AdjO": v["AdjC"], "AdjH": v["AdjC"], "AdjL": v["AdjC"], "AdjC": v["AdjC"], "AdjVo": 1}
 
 
 class JQ(NoFeeds):
     calls: ClassVar[list[str]] = []
     broken: ClassVar[set[str]] = set()
+    no_caps: ClassVar[set[str]] = set()
 
     def __enter__(self) -> "JQ":
         return self
@@ -44,6 +45,9 @@ class JQ(NoFeeds):
         if code:
             return [_bar(d, code) for d in API]
         return [_bar(date)] if date in API else []
+
+    def valuation(self, date: str) -> list[dict]:
+        return [] if date in JQ.no_caps else [{"Code": "285A0", "Date": date, "MktCap": 40}]
 
     def topix(self, **kwargs) -> list[dict]:
         return []
@@ -99,5 +103,24 @@ def test_refetch_fills_flags_and_resumes() -> None:
         assert JQ.calls == ["bars:2026-09-28"]
         db.expire_all()
         assert _adj(db, "2026-09-28") == 17780.0
+    finally:
+        db.close()
+
+
+def test_refetch_takes_the_day_again_until_its_market_caps_are_out() -> None:
+    init_db()
+    db = SessionLocal()
+    try:
+        db.query(DailyPrice).delete()
+        db.commit()
+        _stale(db)
+        JQ.calls, JQ.broken, JQ.no_caps = [], set(), {"2026-09-28"}
+        with patch("app.market.ingest.JQuantsClient", JQ):
+            assert run_refetch_prices(db) == 1
+            JQ.no_caps = set()
+            assert run_refetch_prices(db) == 0
+        assert JQ.calls == ["bars:2026-09-25", "bars:2026-09-28", "bars:2026-09-28"]
+        db.expire_all()
+        assert [p.market_cap for p in db.query(DailyPrice).order_by(DailyPrice.date)] == [40, 40]
     finally:
         db.close()

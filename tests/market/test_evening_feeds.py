@@ -49,7 +49,8 @@ PART = {**NO_REPORTS_YET, "/markets/margin-alert": FEEDS["/markets/margin-alert"
 NOTHING = {path: [] for path in FEEDS}
 
 
-def _api(answers: dict, *, prices: int = len(CODES), broken: str | None = None):
+def _api(answers: dict, *, prices: int = len(CODES), broken: str | None = None,
+         net: dict[str, dict[str, float]] | None = None, gross: float | None = None):
     def handle(request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/v2")
         if path == broken:
@@ -61,7 +62,11 @@ def _api(answers: dict, *, prices: int = len(CODES), broken: str | None = None):
                      "MrgnNm": "貸借"} for c in CODES]
         elif path == "/equities/bars/daily" and today:
             data = [{"Code": c, "Date": DAY, "O": 110, "H": 110, "L": 110, "C": 110, "Vo": 10, "Va": 1e6,
-                     "AdjFactor": 1, "AdjO": 110, "AdjH": 110, "AdjL": 110, "AdjC": 110} for c in CODES[:prices]]
+                     "AdjFactor": 1, "AdjO": 110, "AdjH": 110, "AdjL": 110, "AdjC": 110, "MktCap": gross}
+                    for c in CODES[:prices]]
+        elif path == "/equities/valuation" and net:
+            day = request.url.params["date"]
+            data = [{"Code": c, "Date": day, "MktCap": net[day].get(c)} for c in CODES] if day in net else []
         elif path == "/indices/bars/daily/topix":
             data = [{"Date": DAY, "O": 1, "H": 1, "L": 1, "C": 1}]
         elif path in answers and today:
@@ -132,7 +137,7 @@ def test_todays_prices_and_margin_data_reach_the_screen_metrics(capsys) -> None:
     assert _counts() == [3, 40, 1, 1, 0]
     assert _screen() == TODAY_ON_SCREEN
     out = capsys.readouterr().out
-    assert "株価40 / TOPIX1 / 信用規制3 / 信用残高40 / 指数1 / 業種別空売り1 / 空売り残高0" in out
+    assert "株価40 / 時価総額0（自己株込み0） / TOPIX1 / 信用規制3 / 信用残高40 / 指数1 / 業種別空売り1 / 空売り残高0" in out
     assert "銘柄を探すための指標 40 銘柄" in out
 
 

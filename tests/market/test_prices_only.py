@@ -34,6 +34,10 @@ def _client(n: int, calls: list[str], *, topix: bool = True):
             return [{"Code": f"{i:04d}0", "Date": date, "C": "100", "AdjC": "100", "AdjFactor": "1"}
                     for i in range(n)]
 
+        def valuation(self, date):
+            calls.append(f"valuation:{date}")
+            return []
+
         def topix(self, from_=None, to=None):
             calls.append(f"topix:{from_}:{to}")
             return [{"Date": from_, "O": "1", "H": "1", "L": "1", "C": "1"}] if topix else []
@@ -61,7 +65,7 @@ def test_does_not_take_master_or_statements(db) -> None:
     calls: list[str] = []
     with patch("app.market.ingest.JQuantsClient", _client(N, calls)):
         assert run_daily(db, DAY.isoformat(), prices_only=True) == N + 1
-    assert calls == ["bars:2026-11-24", "topix:2026-11-24:2026-11-24"]
+    assert calls == ["bars:2026-11-24", "topix:2026-11-24:2026-11-24", "valuation:2026-11-24"]
     assert (_rows(db, DailyPrice), _rows(db, Topix)) == (N, 1)
     assert db.query(Stock).count() == db.query(Statement).count() == 0
 

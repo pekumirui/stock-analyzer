@@ -342,7 +342,7 @@ company_excel が取ったことのある URL。取り直す間隔を決める�
 | `adj_low` | FLOAT | 可 |  |  |  | 調整済 |
 | `adj_close` | FLOAT | 可 |  |  |  | 調整済 |
 | `adj_volume` | FLOAT | 可 |  |  |  | 調整済 |
-| `market_cap` | FLOAT | 可 |  |  |  | 時価総額(百万円) |
+| `market_cap` | FLOAT | 可 |  |  |  | 時価総額(百万円)。自己株を除く。最初の短信の前の新規上場などは自己株を含む |
 | `upper_limit` | INTEGER | 可 |  |  |  | J-Quants UL。その日にストップ高を付けたら 1。取込前の行は NULL |
 | `lower_limit` | INTEGER | 可 |  |  |  | J-Quants LL。ストップ安 |
 | `ex_rt` | VARCHAR | 可 |  |  |  | J-Quants ExRT。権利落ち日だけ 1=分割（無償割当を含む）/ 2=併合 / 3=ライツイシュー |
@@ -882,7 +882,7 @@ AI が調べたストップ高・ストップ安の理由（KAB-883）。追記�
 | `payout_fc` | FLOAT | 可 |  |  |  | 予想配当性向%。予想の年間配当 ÷ 予想 EPS |
 | `div_up_years` | INTEGER | 可 |  |  |  | 連続増配の年数。実績だけ |
 | `div_up_from_start` | BOOLEAN | 可 |  |  |  | div_up_years がデータの始まりまで続いた印。本当の年数はもっと長いかもしれない |
-| `market_cap` | FLOAT | 可 |  |  |  | 時価総額（億円） |
+| `market_cap` | FLOAT | 可 |  |  |  | 時価総額（億円）。自己株を除く |
 | `turnover_20d` | FLOAT | 可 |  |  |  | 売買代金の 20 営業日の平均（億円）。売買の無い日は 0 と数える |
 | `ret_20d` | FLOAT | 可 |  |  |  | 20 日の騰落率% |
 | `ret_60d` | FLOAT | 可 |  |  |  | 60 日の騰落率% |

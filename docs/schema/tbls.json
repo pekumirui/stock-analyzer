@@ -590,7 +590,7 @@
      "type": "FLOAT",
      "nullable": true,
      "default": null,
-     "comment": "時価総額(百万円)"
+     "comment": "時価総額(百万円)。自己株を除く。最初の短信の前の新規上場などは自己株を含む"
     },
     {
      "name": "upper_limit",
@@ -6150,7 +6150,7 @@
      "type": "FLOAT",
      "nullable": true,
      "default": null,
-     "comment": "時価総額（億円）"
+     "comment": "時価総額（億円）。自己株を除く"
     },
     {
      "name": "turnover_20d",
