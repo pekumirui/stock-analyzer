@@ -322,24 +322,24 @@ def test_the_forced_close_of_a_due_lot_leaves_the_deliveries_of_the_others(w) ->
     assert w.query("SELECT lot_id, qty FROM pt_margin_lots") == [(later, 200)] and due != later
 
 
-def _listed(w: World, *lists: tuple[date, tuple[date, bool, bool]]) -> None:
+def _listed(w: World, lists: dict[date, tuple[date, bool, bool]]) -> None:
     with w.stock.begin() as conn:
         conn.exec_driver_sql("DELETE FROM lending_stops")
     for d in SESSIONS:
-        w.stops(d, dict((A, row) for taken_on, row in lists if taken_on == d))
+        w.stops(d, {A: lists[d]} if d in lists else None)
 
 
 @pytest.mark.parametrize("lists,when,ok", [
-    ([], "06:00", True),
-    ([(D0, (D0, True, False))], "06:00", False),
-    ([(D0, (D0, False, False))], "06:00", True),
-    ([(D0, (D1, True, True))], "12:29", True),
-    ([(D0, (D1, True, True))], "12:30", False),
-    ([(D0, (D0, True, True))], "06:00", False),
+    ({}, "06:00", True),
+    ({D0: (D0, True, False)}, "06:00", False),
+    ({D0: (D0, False, False)}, "06:00", True),
+    ({D0: (D1, True, True)}, "12:29", True),
+    ({D0: (D1, True, True)}, "12:30", False),
+    ({D0: (D0, True, True)}, "06:00", False),
 ])
 def test_genbiki_follows_the_stop_list_and_genwatashi_ignores_it(w, lists, when, ok) -> None:
     _flat(w)
-    _listed(w, *lists)
+    _listed(w, lists)
     w.account()
     w.hold("a1", A, 100)
     lot, short = w.lot("a1", A, LONG, 100, 100_000), w.lot("a1", A, SHORT, 100, 100_000)
@@ -363,7 +363,7 @@ def test_a_stop_announced_on_the_day_expires_the_waiting_genbiki(w, afternoon, w
     w.account()
     lot = w.lot("a1", A, LONG, 100, 100_000)
     order = _deliver(w, lot, 100, jst(D1, when))["order_id"]
-    _listed(w, (D1, (D1, True, afternoon)))
+    _listed(w, {D1: (D1, True, afternoon)})
     _settle(w, D1)
     got, reason = _order(w, order)
     assert got == status and (reason is None) == (status == "filled")
@@ -374,7 +374,7 @@ def test_a_stop_announced_on_the_day_expires_the_waiting_genbiki(w, afternoon, w
 
 def test_the_session_before_the_due_date_is_open_even_while_stopped(w) -> None:
     _flat(w)
-    _listed(w, *((d, (D0, True, False)) for d in SESSIONS))
+    _listed(w, {d: (D0, True, False) for d in SESSIONS})
     w.account()
     due, later = w.lot("a1", A, LONG, 100, 100_000, opened=DUE_D2), w.lot("a1", A, LONG, 100, 100_000)
     with pytest.raises(orders.Rejected, match="日証金の申込停止"):
