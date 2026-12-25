@@ -11,7 +11,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from app.market.price_limit import price_limit
 from app.paper_trade import book, margin
-from app.paper_trade.db import OPEN_ORDER_STATES, ORDER_TYPES, SIDES, TRADE_TYPES, Account, Order
+from app.paper_trade.db import OPEN_ORDER_STATES, SIDES, TRADE_TYPES, TRADED_ORDER_TYPES, Account, Order
 from app.paper_trade.fill import SHORT_RULE_QTY
 from app.paper_trade.margin import LEGS, Leg
 from app.paper_trade.market import TRADABLE, Market
@@ -98,8 +98,8 @@ def _validate(req: OrderRequest) -> None:
         raise Rejected(f"trade_type は {' / '.join(TRADE_TYPES)}: {req.trade_type!r}")
     if req.side not in SIDES:
         raise Rejected(f"side は {' / '.join(SIDES)}: {req.side!r}")
-    if req.order_type not in ORDER_TYPES:
-        raise Rejected(f"order_type は {' / '.join(ORDER_TYPES)}: {req.order_type!r}")
+    if req.order_type not in TRADED_ORDER_TYPES:
+        raise Rejected(f"order_type は {' / '.join(TRADED_ORDER_TYPES)}: {req.order_type!r}")
     if not isinstance(req.qty, int) or isinstance(req.qty, bool) or req.qty <= 0:
         raise Rejected(f"qty は正の整数: {req.qty!r}")
     if req.order_type == "limit" and not (isinstance(req.limit_price, int | float) and req.limit_price > 0):

@@ -16,9 +16,8 @@ from sqlalchemy.engine import Engine
 from app.paper_trade import accounts
 from app.paper_trade import db as pt
 
-V0 = Path(__file__).with_name("schema_v0.sql")
 T = "2026-12-1{} {}.000000".format
-ROWS = {
+ROWS_V0 = {
     "pt_accounts": [
         ("a1", "A", "a" * 64, "active", 10_000_000, 5.0, 0.1, "2026-12-14", "2026-12-14", 2900.5, T(4, "08:00:00"), T(4, "08:00:00")),
         ("a2", "B", "b" * 64, "suspended", 5_000_000, 0.0, 1.0, "2026-12-15", "2026-12-15", 2910.0, T(5, "08:00:00"), T(5, "09:00:00")),
@@ -69,24 +68,61 @@ ROWS = {
 }
 
 
-def _v0(path: Path) -> Path:
+ADDED_IN_V1 = {"pt_orders": (0, 0, None, "agent", None), "pt_daily_nav": (0, 0, 0, None, 0)}
+MORE_IN_V1 = {
+    "pt_orders": [
+        (10, "a1", "67580", "margin_short", "sell", "market", 200, None, "割高", T(7, "08:00:00"), "2026-12-17", T(7, "09:00:00"),
+         T(7, "08:59:59"), 0, "filled", 200, 12_990.0, T(7, "15:30:00"), 1_300_000, 520_000, 0.5, "agent", None),
+        (11, "a1", "72030", "margin_long", "buy", "limit", 300, 3000.0, "決算", T(7, "10:00:00"), "2026-12-17", T(7, "10:01:00"),
+         None, 0, "expired", 200, 2999.0, T(7, "15:30:00"), 270_135, 0, 0.3, "agent", "拘束した保証金で建てられる 200 株に減らした"),
+        (12, "a1", "72030", "margin_long", "sell", "market", 200, None, "追証", T(7, "15:30:00"), "2026-12-18", T(8, "09:00:00"),
+         None, 0, "open", 0, None, None, 0, 0, None, "margin_call", None),
+    ],
+    "pt_daily_nav": [("a1", "2026-12-17", 6_100_000, 3_900_000, 9_999_000, 2912.0, -0.0001, 0.004, -0.0041, 0.02, -1_000, 600_000, 2_598_000, 0.19, 1)],
+    "pt_dividend_rights": [("a1", "72030", "margin_long", "2026-12-31", "2026-12-29", 200, 5.0, 846, "2026-12-17")],
+    "pt_corporate_actions": [(5, "a1", "72030", "margin_long", "split", "2026-12-17", 0.5, None, 100, 200, 6000, 3000, "端数 0.5 株", T(7, "09:00:00"))],
+    "pt_cash_ledger": [
+        (12, "a1", T(7, "15:30:00"), "margin_settlement", -500, "72030", "margin_long", 11, None),
+        (13, "a1", T(7, "15:30:00"), "margin_interest", -46, "72030", "margin_long", 11, None),
+        (14, "a1", T(7, "15:30:00"), "lending_premium", 30, "72030", "margin_long", 11, None),
+        (15, "a1", T(7, "15:30:00"), "stock_loan", -7, "67580", "margin_short", 10, None),
+        (16, "a1", T(7, "15:30:00"), "dividend_adjustment", 846, "72030", "margin_long", None, None),
+    ],
+    "pt_margin_lots": [
+        (3, "a1", "67580", "margin_short", 10, "2026-12-17", "2027-06-17", 200, 2_598_000, 1_299_000, 519_600, -400, "2026-12-17"),
+        (4, "a1", "72030", "margin_long", 11, "2026-12-17", "2027-06-17", 200, 599_800, 179_940, 0, 0, None),
+    ],
+}
+ROWS_V1 = {table: [row + ADDED_IN_V1.get(table, ()) for row in ROWS_V0.get(table, [])] + MORE_IN_V1.get(table, [])
+           for table in (*ROWS_V0, "pt_margin_lots")}
+ROWS = {0: ROWS_V0, 1: ROWS_V1}
+BLANK = {"reserved_margin": 0, "reserved_margin_cash": 0, "margin_rate": None, "origin": "agent", "closed_reason": None, "lot_id": None,
+         "margin_pnl": 0, "margin_long_value": 0, "margin_short_value": 0, "maintenance_ratio": None, "margin_call": 0}
+
+
+def _sample(path: Path, version: int) -> Path:
     with sqlite3.connect(path) as conn:
         conn.execute("PRAGMA journal_mode=WAL")
-        conn.executescript(V0.read_text(encoding="utf-8"))
-        for table, rows in ROWS.items():
+        conn.executescript(Path(__file__).with_name(f"schema_v{version}.sql").read_text(encoding="utf-8"))
+        for table, rows in ROWS[version].items():
             conn.executemany(f"INSERT INTO {table} VALUES ({', '.join('?' * len(rows[0]))})", rows)
     conn.close()
     return path
 
 
+@pytest.fixture(scope="module", params=sorted(ROWS))
+def version(request) -> int:
+    return request.param
+
+
 @pytest.fixture(scope="module")
-def v0(tmp_path_factory) -> Path:
-    return _v0(tmp_path_factory.mktemp("v0") / "paper_trade.db")
+def sample(version: int, tmp_path_factory) -> Path:
+    return _sample(tmp_path_factory.mktemp(f"v{version}") / "paper_trade.db", version)
 
 
 @pytest.fixture
-def old(v0: Path, tmp_path: Path) -> Path:
-    return Path(shutil.copy(v0, tmp_path / "paper_trade.db"))
+def old(sample: Path, tmp_path: Path) -> Path:
+    return Path(shutil.copy(sample, tmp_path / "paper_trade.db"))
 
 
 def _query(path: Path, sql: str) -> list[tuple]:
@@ -114,23 +150,23 @@ def _schema(path: Path) -> dict[str, str]:
             _query(path, "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL")}
 
 
-def test_the_sample_covers_every_old_table_and_every_order_state(old) -> None:
-    assert set(ROWS) == {n for (n,) in _query(old, "SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert {r[14] for r in ROWS["pt_orders"]} == set(pt.ORDER_STATES)
+def test_the_sample_covers_every_old_table_and_every_order_state(old, version) -> None:
+    assert _query(old, "PRAGMA user_version") == [(version,)]
+    assert set(ROWS[version]) == {n for (n,) in _query(old, "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert {r[14] for r in ROWS[version]["pt_orders"]} == set(pt.ORDER_STATES)
 
 
-def test_every_old_row_survives_and_new_columns_start_empty(old) -> None:
+def test_every_old_row_survives_and_new_columns_start_empty(old, version) -> None:
     pt.open_engine(old)
-    for table, rows in ROWS.items():
+    for table, rows in ROWS[version].items():
         columns = _columns(old, table)
         width = len(rows[0])
         assert _query(old, f"SELECT {', '.join(columns[:width])} FROM {table} ORDER BY rowid") == rows, table
         added = columns[width:]
         if added:
-            blank = {"reserved_margin": 0, "reserved_margin_cash": 0, "margin_rate": None, "origin": "agent", "closed_reason": None,
-                     "margin_pnl": 0, "margin_long_value": 0, "margin_short_value": 0, "maintenance_ratio": None, "margin_call": 0}
-            assert set(_query(old, f"SELECT {', '.join(added)} FROM {table}")) == {tuple(blank[c] for c in added)}
-    assert _query(old, "SELECT COUNT(*) FROM pt_margin_lots") == [(0,)]
+            assert set(_query(old, f"SELECT {', '.join(added)} FROM {table}")) == {tuple(BLANK[c] for c in added)}
+    for table in {"pt_margin_lots", "pt_deliveries"} - set(ROWS[version]):
+        assert _query(old, f"SELECT COUNT(*) FROM {table}") == [(0,)]
     assert _query(old, "PRAGMA user_version") == [(pt.SCHEMA_VERSION,)]
     assert _query(old, "PRAGMA integrity_check") == [("ok",)]
 
@@ -141,7 +177,7 @@ def test_an_upgraded_db_has_the_same_schema_as_a_new_one(old, tmp_path) -> None:
     assert _schema(old) == _schema(tmp_path / "new.db")
 
 
-def test_the_upgraded_ledger_is_append_only_and_numbering_continues(old) -> None:
+def test_the_upgraded_ledger_is_append_only_and_numbering_continues(old, version) -> None:
     engine = pt.open_engine(old)
     for sql in ("UPDATE pt_cash_ledger SET amount = 1", "DELETE FROM pt_cash_ledger"):
         with pytest.raises(sqlite3.IntegrityError, match="足すだけ"):
@@ -156,7 +192,7 @@ def test_the_upgraded_ledger_is_append_only_and_numbering_continues(old) -> None
             trade_type="margin_short", order_id=order)).inserted_primary_key[0]
         fill = conn.execute(insert(pt.Fill).values(order_id=order, bar_time=datetime(2026, 12, 17, 9), qty=100, base_price=1.0,
                                                    price=1.0)).inserted_primary_key[0]
-    assert (order, entry, fill) == (10, 12, 8)
+    assert (order, entry, fill) == tuple(max(row[0] for row in ROWS[version][t]) + 1 for t in ("pt_orders", "pt_cash_ledger", "pt_fills"))
 
 
 def test_opening_again_changes_nothing(old) -> None:
@@ -188,13 +224,13 @@ def _statements(path: Path, crash_at: int | None = None) -> int:
     return seen
 
 
-def test_a_crash_at_any_statement_leaves_the_old_db_and_the_next_open_finishes(v0, tmp_path) -> None:
-    total = _statements(Path(shutil.copy(v0, tmp_path / "count.db")))
+def test_a_crash_at_any_statement_leaves_the_old_db_and_the_next_open_finishes(sample, tmp_path) -> None:
+    total = _statements(Path(shutil.copy(sample, tmp_path / "count.db")))
     want = _everything(tmp_path / "count.db")
-    before = _everything(v0)
-    assert total > 50
+    before = _everything(sample)
+    assert total > 30
     for n in range(1, total + 1):
-        path = Path(shutil.copy(v0, tmp_path / f"{n}.db"))
+        path = Path(shutil.copy(sample, tmp_path / f"{n}.db"))
         with pytest.raises(Crash):
             _statements(path, crash_at=n)
         assert _everything(path) == before, n
@@ -209,7 +245,7 @@ def test_a_copy_that_differs_from_the_original_is_refused(old, damage) -> None:
 
     def spoil(conn, _cursor, statement, *_args) -> None:
         if statement.startswith("SELECT COUNT(*) FROM (SELECT order_id"):
-            conn.connection.driver_connection.execute(damage.format("pt_orders_v1"))
+            conn.connection.driver_connection.execute(damage.format(f"pt_orders_v{pt.SCHEMA_VERSION}"))
 
     event.listen(Engine, "before_cursor_execute", spoil)
     try:
@@ -230,11 +266,11 @@ def _open(path: str, barrier, queue) -> None:
 
 
 @pytest.mark.parametrize("fresh", [False, True])
-def test_processes_opening_together_upgrade_once(v0, tmp_path, fresh) -> None:
+def test_processes_opening_together_upgrade_once(sample, tmp_path, fresh) -> None:
     alone, shared = tmp_path / "alone.db", tmp_path / "shared.db"
     if not fresh:
-        shutil.copy(v0, alone)
-        shutil.copy(v0, shared)
+        shutil.copy(sample, alone)
+        shutil.copy(sample, shared)
     pt.open_engine(alone)
     ctx = multiprocessing.get_context("spawn")
     barrier, queue = ctx.Barrier(4), ctx.Queue()
