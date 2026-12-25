@@ -362,7 +362,7 @@ flowchart LR
 ### daily_prices
 
 - 書き込み: `jobs/market/run_batch.py`, `jobs/ops/rebuild_daily_prices.py（共通・運用）`
-- 読み取りだけ: `jobs/market/intraday_1m.py`, `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/pts`, `GET /api/ranking/dates`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `PATCH /api/stock/{code}/model`, `POST /api/ranking/limit-reasons`, `PUT /api/stock/{code}/model`
+- 読み取りだけ: `jobs/market/intraday_1m.py`, `jobs/paper_trade/settle.py（共通・運用）`, `GET /api/chart/{code}`, `GET /api/earnings（XBRL・決算書類）`, `GET /api/earnings/detail/{code}（XBRL・決算書類）`, `GET /api/holders/{edinet}（EDINET・大量保有）`, `GET /api/market/heatmap`, `GET /api/pts`, `GET /api/ranking/dates`, `GET /api/ranking/earnings-perf`, `GET /api/ranking/limit-reasons`, `GET /api/ranking/price`, `GET /api/stock/{code}/holders（EDINET・大量保有）`, `GET /api/stock/{code}/model（XBRL・決算書類）`, `GET /api/stock/{code}/model/context（XBRL・決算書類）`, `GET /api/stock/{code}/models（XBRL・決算書類）`, `GET /api/stock/{code}/overview`, `PATCH /api/stock/{code}/model`, `POST /api/ranking/limit-reasons`, `PUT /api/stock/{code}/model`
 
 ### data_versions
 

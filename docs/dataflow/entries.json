@@ -1192,11 +1192,15 @@
    "kind": "api",
    "domain": "edinet",
    "rw": {
+    "daily_prices": "R",
     "edinet_buyback_resolutions": "R",
     "edinet_buybacks": "R",
     "large_holding_reports": "R",
     "large_holdings": "R",
-    "stocks": "R"
+    "stocks": "R",
+    "xbrl_filings": "R",
+    "xbrl_major_shareholders": "R",
+    "xbrl_shareholder_filings": "R"
    },
    "calls": []
   },

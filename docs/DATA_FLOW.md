@@ -44,9 +44,7 @@
 - `sector_short_selling`
 - `tanshin_covers`
 - `xbrl_job_runs`
-- `xbrl_major_shareholders`
 - `xbrl_pdf_matches`
-- `xbrl_shareholder_filings`
 - `xbrl_shareholding_by_category`
 - `edinet_archives`
 - `edinet_list_days`
