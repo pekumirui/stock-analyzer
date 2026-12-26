@@ -458,7 +458,7 @@ stateDiagram-v2
   borderline --> found: 題名か要旨が変わった
   ready --> wanted: arXiv の版が上がった
   has_pdf --> wanted: arXiv の版が上がった
-  no_text --> wanted: arXiv の版が上がった
+  no_text --> wanted: 本文が現れた
   wanted --> ready: 本文を入れた
   has_pdf --> ready: 本文を入れた
   wanted --> has_pdf: PDF が付いた
@@ -487,16 +487,16 @@ stateDiagram-v2
 | `borderline` | `wanted` | 質問かモデルを変えて判定し直し、要旨があり、確率が 0.5 以上 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
 | `rejected` | `found` | 集め直して題名か要旨が変わった。もう一度判定する | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `borderline` | `found` | 集め直して題名か要旨が変わった。もう一度判定する | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
-| `ready` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` と `no_text` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
-| `has_pdf` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` と `no_text` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
-| `no_text` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` と `no_text` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
+| `ready` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
+| `has_pdf` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
+| `no_text` | `wanted` | arXiv の新しい版か番号、OpenAlex の PDF が後から付いた | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `wanted` | `ready` | arXiv の Web 版を Markdown にできた | `app/literature/store.py` `save_text` |
 | `has_pdf` | `ready` | PDF を Markdown にできた | `app/literature/store.py` `save_text` |
-| `wanted` | `has_pdf` | Web 版が無いか読めず、PDF を取れた | `app/literature/store.py` `attach_pdf` |
+| `wanted` | `has_pdf` | arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた | `app/literature/store.py` `attach_pdf` |
 | `borderline` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf` |
 | `no_text` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf` |
 | `ready` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf` |
-| `wanted` | `no_text` | 取り下げ、Web 版も PDF も 404、続けて取れなかった | `app/literature/fetch.py` `fetch`<br>`app/literature/store.py` `mark_no_text`<br>`app/literature/store.py` `record_failure` |
+| `wanted` | `no_text` | 取り下げ、arXiv にも OpenAlex にも本文が無い、PDF が使えない、続けて取れなかった | `app/literature/fetch.py` `from_arxiv`<br>`app/literature/fetch.py` `from_openalex`<br>`app/literature/store.py` `mark_no_text`<br>`app/literature/store.py` `record_failure` |
 | `found` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
 | `rejected` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
 | `borderline` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |

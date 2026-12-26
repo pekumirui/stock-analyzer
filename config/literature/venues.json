@@ -1,5 +1,266 @@
 [
   {
+    "key": "jf",
+    "name": "Journal of Finance",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S5353659"
+    ]
+  },
+  {
+    "key": "jfe",
+    "name": "Journal of Financial Economics",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S149240962"
+    ]
+  },
+  {
+    "key": "rfs",
+    "name": "Review of Financial Studies",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S170137484"
+    ]
+  },
+  {
+    "key": "jfqa",
+    "name": "Journal of Financial and Quantitative Analysis",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S193228710"
+    ]
+  },
+  {
+    "key": "raps",
+    "name": "Review of Asset Pricing Studies",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S2735409286"
+    ]
+  },
+  {
+    "key": "tar",
+    "name": "The Accounting Review",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S160506855"
+    ]
+  },
+  {
+    "key": "jae",
+    "name": "Journal of Accounting and Economics",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S62142384"
+    ]
+  },
+  {
+    "key": "ijf",
+    "name": "International Journal of Forecasting",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S39841227"
+    ]
+  },
+  {
+    "key": "jef",
+    "name": "Journal of Empirical Finance",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S145875555"
+    ]
+  },
+  {
+    "key": "faj",
+    "name": "Financial Analysts Journal",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S162525099"
+    ]
+  },
+  {
+    "key": "jpm",
+    "name": "Journal of Portfolio Management",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S143806524"
+    ]
+  },
+  {
+    "key": "qf",
+    "name": "Quantitative Finance",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S182689569"
+    ]
+  },
+  {
+    "key": "pbfj",
+    "name": "Pacific-Basin Finance Journal",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S29049940"
+    ]
+  },
+  {
+    "key": "icaif",
+    "name": "ICAIF",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S7407087532"
+    ]
+  },
+  {
+    "key": "finnlp",
+    "name": "FinNLP",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S7407106897"
+    ]
+  },
+  {
+    "key": "kdd",
+    "name": "KDD",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S4363608767,title_and_abstract.search:(stock OR stocks OR financial OR finance OR investor OR investors OR investment OR portfolio OR earnings)"
+    ]
+  },
+  {
+    "key": "emnlp",
+    "name": "EMNLP",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S4363608991,title_and_abstract.search:(stock OR stocks OR financial OR finance OR investor OR investors OR investment OR portfolio OR earnings)"
+    ]
+  },
+  {
+    "key": "acl",
+    "name": "ACL",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S4393915740,title_and_abstract.search:(stock OR stocks OR financial OR finance OR investor OR investors OR investment OR portfolio OR earnings)"
+    ]
+  },
+  {
+    "key": "naacl",
+    "name": "NAACL",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S4363608774,title_and_abstract.search:(stock OR stocks OR financial OR finance OR investor OR investors OR investment OR portfolio OR earnings)"
+    ]
+  },
+  {
+    "key": "emnlp_findings",
+    "name": "Findings of EMNLP",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S7407096085,title_and_abstract.search:(stock OR stocks OR financial OR finance OR investor OR investors OR investment OR portfolio OR earnings)"
+    ]
+  },
+  {
+    "key": "nber",
+    "name": "NBER Working Papers",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S2809516038"
+    ]
+  },
+  {
+    "key": "tjsai",
+    "name": "人工知能学会論文誌",
+    "via": "openalex",
+    "since": "2024-01-01",
+    "ids": [
+      "primary_location.source.id:S68749858"
+    ]
+  },
+  {
+    "key": "jsai_sig",
+    "name": "人工知能学会 研究会（FIN・BI）",
+    "via": "jalc",
+    "since": "2024-01-01",
+    "ids": [
+      "journal_id_list.journal_id.journal_id:jsaisigtwo AND issue:(FIN-* OR BI-*)"
+    ]
+  },
+  {
+    "key": "jsai",
+    "name": "人工知能学会 全国大会",
+    "via": "jalc",
+    "since": "2024-01-01",
+    "ids": [
+      "journal_id_list.journal_id.journal_id:pjsai AND bibliographic:(株 OR 株式 OR 株価 OR 銘柄 OR 証券 OR 投資 OR 金融 OR 決算 OR 財務 OR 業績 OR 利益 OR アナリスト OR ポートフォリオ OR ファイナンス OR リターン OR 市場 OR stock OR stocks OR financial OR finance OR investment OR trading OR portfolio OR earnings OR returns OR volatility OR market OR markets)"
+    ]
+  },
+  {
+    "key": "gendai_finance",
+    "name": "現代ファイナンス",
+    "via": "jalc",
+    "since": "2024-01-01",
+    "ids": [
+      "journal_id_list.journal_id.journal_id:gendaifinance"
+    ]
+  },
+  {
+    "key": "jafee",
+    "name": "ジャフィー・ジャーナル",
+    "via": "jalc",
+    "since": "2024-01-01",
+    "ids": [
+      "journal_id_list.journal_id.journal_id:jafee"
+    ]
+  },
+  {
+    "key": "saaj",
+    "name": "証券アナリストジャーナル",
+    "via": "jalc",
+    "since": "2024-01-01",
+    "ids": [
+      "journal_id_list.journal_id.journal_id:0287\\-7929"
+    ]
+  },
+  {
+    "key": "jaa",
+    "name": "会計プログレス",
+    "via": "jalc",
+    "since": "2024-01-01",
+    "ids": [
+      "journal_id_list.journal_id.journal_id:jaa"
+    ]
+  },
+  {
+    "key": "jbef",
+    "name": "行動経済学",
+    "via": "jalc",
+    "since": "2024-01-01",
+    "ids": [
+      "journal_id_list.journal_id.journal_id:jbef"
+    ]
+  },
+  {
     "key": "arxiv",
     "name": "arXiv",
     "via": "arxiv",
@@ -8,5 +269,12 @@
       "cat:q-fin.* OR cat:econ.GN",
       "(cat:cs.* OR cat:stat.*) AND (abs:stock OR ti:stock OR abs:portfolio OR ti:portfolio OR abs:equity OR abs:investor OR abs:volatility OR ti:volatility OR abs:\"financial market\" OR ti:\"financial market\" OR abs:\"asset pricing\" OR abs:\"asset return\" OR abs:\"financial time series\" OR ti:\"financial time series\" OR abs:\"financial news\" OR abs:\"financial statement\" OR abs:\"financial report\" OR abs:\"financial forecasting\" OR abs:\"earnings call\" OR abs:\"earnings forecast\" OR abs:\"limit order book\" OR abs:\"market microstructure\" OR abs:\"algorithmic trading\" OR abs:\"quantitative trading\" OR abs:\"trading strategy\" OR ti:trading OR abs:\"hedge fund\" OR abs:\"alpha factor\")"
     ]
+  },
+  {
+    "key": "classic",
+    "name": "よく引用される古典",
+    "via": "citations",
+    "since": "1900-01-01",
+    "ids": []
   }
 ]

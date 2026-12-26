@@ -9,7 +9,6 @@ from html import escape
 import httpx
 
 from app.literature.judge import Judge
-from app.literature.web import Site
 from jobs.literature import literature
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
@@ -45,8 +44,58 @@ class Paper:
 
 
 @dataclass
+class Work:
+    number: str
+    title: str
+    source: str = "S5353659"
+    abstract: str = "We forecast stock returns with a model of the filings. " * 4
+    published: str = field(default_factory=lambda: f"{datetime.now(timezone.utc):%Y-%m-%d}")
+    precision: str = "day"
+    kind: str = "article"
+    doi: str | None = None
+    arxiv: str | None = None
+    authors: tuple[str, ...] = ("Hanako Yamada",)
+    pdf: bytes | None = None
+    cites: tuple[str, ...] = ()
+
+    def json(self) -> dict:
+        places = [{"doi": self.doi, "landing_page_url": self.doi, "pdf_url": None, "source": {"id": f"https://openalex.org/{self.source}"}}]
+        if self.arxiv:
+            places.append({"doi": None, "landing_page_url": f"http://arxiv.org/abs/{self.arxiv}v2", "pdf_url": None, "source": None})
+        index: dict[str, list[int]] = {}
+        for at, word in enumerate(self.abstract.split()):
+            index.setdefault(word, []).append(at)
+        return {
+            "id": f"https://openalex.org/{self.number}", "doi": self.doi, "title": self.title,
+            "authorships": [{"author": {"display_name": a}, "raw_author_name": a} for a in self.authors],
+            "abstract_inverted_index": index or None, "publication_date": self.published, "publication_date_precision": self.precision,
+            "primary_location": places[0], "best_oa_location": None, "locations": places,
+            "has_content": {"pdf": self.pdf is not None},
+            "referenced_works": [f"https://openalex.org/{c}" for c in self.cites],
+        }
+
+    def fits(self, name: str, value: str) -> bool:
+        wanted = value.lower().split("|")
+        arxiv = {f"10.48550/arxiv.{self.arxiv}"} if self.arxiv else set()
+        return {
+            "primary_location.source.id": lambda: self.source.lower() in wanted,
+            "from_publication_date": lambda: self.published >= value,
+            "to_publication_date": lambda: self.published <= value,
+            "type": lambda: self.kind in wanted,
+            "authors_count": lambda: bool(self.authors),
+            "openalex": lambda: self.number.lower() in wanted,
+            "doi": lambda: bool({(self.doi or "").removeprefix("https://doi.org/").lower(), *arxiv} & set(wanted)),
+            "has_content.pdf": lambda: self.pdf is not None,
+            "title_and_abstract.search": lambda: "stock" in f"{self.title} {self.abstract}".lower(),
+        }[name]()
+
+
+@dataclass
 class World:
     papers: list[Paper] = field(default_factory=list)
+    works: list[Work] = field(default_factory=list)
+    japanese: list[dict] = field(default_factory=list)
+    left: float = 1.0
     images: dict[str, bytes] = field(default_factory=dict)
     unreadable: set[str] = field(default_factory=set)
     relevance: dict[str, float] = field(default_factory=dict)
@@ -87,11 +136,48 @@ class World:
         if path.rsplit("/", 1)[-1] in self.images:
             return httpx.Response(200, content=self.images[path.rsplit("/", 1)[-1]])
         for p in self.papers:
-            if path == f"/html/{p.number}v{p.version}" and p.html is not None:
+            if path in (f"/html/{p.number}v{p.version}", f"/html/{p.number}") and p.html is not None:
                 return httpx.Response(200, text=p.html)
             if path == f"/pdf/{p.number}v{p.version}" and p.pdf is not None:
                 return httpx.Response(200, content=p.pdf)
         return httpx.Response(404)
+
+    def openalex(self, request: httpx.Request) -> httpx.Response:
+        path, q = request.url.path, request.url.params
+        self.got.append(path)
+        assert q["api_key"] == "oa-secret"
+        for part, status in self.refuse.items():
+            if part in path:
+                return httpx.Response(status)
+        if path == "/rate-limit":
+            return httpx.Response(200, json={"rate_limit": {"daily_remaining_usd": self.left}})
+        self.left = round(self.left - (0.01 if path.endswith(".pdf") else 0.0001), 6)
+        spent = {"x-ratelimit-remaining-usd": str(self.left)}
+        if path.endswith(".pdf"):
+            number = path.rsplit("/", 1)[-1].removesuffix(".pdf")
+            return httpx.Response(200, content=next(w.pdf for w in self.works if w.number == number), headers=spent)
+        conditions = [c.split(":", 1) for c in q["filter"].split(",")]
+        hits = [w.json() for w in self.works if all(w.fits(*c) for c in conditions)]
+        start = 0 if q["cursor"] == "*" else int(q["cursor"])
+        page = [{k: h[k] for k in q["select"].split(",")} for h in hits[start:start + int(q["per-page"])]]
+        after = start + len(page)
+        return httpx.Response(200, headers=spent, json={"meta": {"count": len(hits), "next_cursor": str(after)}, "results": page})
+
+    def jalc(self, request: httpx.Request) -> httpx.Response:
+        self.got.append(request.url.path)
+        q = request.url.params
+        journal = re.search(r"journal_id\.journal_id:(\S+?)[ )]", q["free"])[1]
+        since = re.search(r"updated_date:\[(\S+) TO", q["free"])[1]
+        hits = [i for i in self.japanese if i["journal"] == journal and i["updated_date"] >= since]
+        if not hits:
+            return httpx.Response(200, json={"message": {"errors": {"statusCode": "200", "message": ["There were 0 search results."]}}})
+        size, page = int(q["rows"]), int(q["page"])
+        return httpx.Response(200, json={"message": {"total": len(hits), "totalPages": -(-len(hits) // size)},
+                                         "data": hits[(page - 1) * size:page * size]})
+
+    def web(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        return self.openalex(request) if "openalex" in host else self.jalc(request) if "japanlinkcenter" in host else self.arxiv(request)
 
     def decide(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -112,12 +198,14 @@ class World:
                                 "probabilities": {first: 0.8}}
         return httpx.Response(200, json={"answers": answers, "usage": {"total_tokens": 800}})
 
-    def site(self) -> Site:
-        return Site(httpx.Client(transport=httpx.MockTransport(self.arxiv)), sleep=self.sleep, clock=self.clock)
+    def sites(self) -> literature.Sites:
+        return literature.Sites.over(httpx.Client(transport=httpx.MockTransport(self.web)), sleep=self.sleep, clock=self.clock)
 
     def judge(self) -> Judge:
         client = httpx.Client(transport=httpx.MockTransport(self.decide))
         return Judge(client, "k", sleep=self.sleep, clock=self.clock)
 
     def run(self, *args: str) -> int:
-        return literature.main(list(args), site=self.site(), judge=self.judge())
+        daily = [] if "--venues" in args else ["--venues", "arxiv"]
+        daily += [] if "--steps" in args else ["--steps", "collect,judge,fetch"]
+        return literature.main([*args, *daily], sites=self.sites(), judge=self.judge())

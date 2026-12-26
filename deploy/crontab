@@ -39,8 +39,10 @@ SHELL=/bin/bash
 10 9 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/boj.py
 
 # 市場予想の論文（KAB-961。docs/jobs/literature.md）→ data/literature/literature.db。arXiv の一覧が変わるのは日本時間の午前（夏時間 9 時、冬時間 10 時）。stock.db は使わない
-# GEMINI_API_KEY が無ければ判定だけ飛ばす。ほかの回が動いていれば busy と出して終わる
-33 11 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py
+# GEMINI_API_KEY が無ければ判定だけ飛ばす。ほかの回が動いていれば busy と出して終わる。週 1 回集める場所の論文の判定の残りと PDF も、毎日の回が進める
+33 11 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --venues arxiv --steps collect,judge,fetch
+# 一流誌・国際会議・NBER（OpenAlex）と日本の学会（JaLC）は日曜の朝に 2024 年以降を読み直し、引用とよく引用される古典も足す。OPENALEX_API_KEY が無ければ JaLC だけ
+17 6 * * 0 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --venues openalex,jalc --steps collect,judge,cite
 
 # 日本工作機械工業会の受注統計（速報・確報の PDF）→ jmtba_releases / jmtba_values（号ごと）。掲示は 15:00 JST 以降。持っていない号だけ取る
 25 16 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/jmtba.py

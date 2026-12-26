@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
+from html import unescape
 
 import httpx
 
@@ -10,6 +12,7 @@ INTERVAL_SEC = 3.0
 ATTEMPTS = 3
 RETRY_WAIT_SEC = 20.0
 MAX_BYTES = 60 * 1024 * 1024
+WIRE_HEADERS = ("content-encoding", "content-length", "transfer-encoding")
 
 
 class Blocked(Exception):
@@ -17,6 +20,10 @@ class Blocked(Exception):
 
 
 class FetchError(Exception):
+    pass
+
+
+class TooLarge(FetchError):
     pass
 
 
@@ -39,9 +46,9 @@ class Site:
                 for chunk in response.iter_bytes():
                     body += chunk
                     if len(body) > max_bytes:
-                        raise FetchError(f"{max_bytes} バイトを超えた {url}")
-                return httpx.Response(response.status_code, headers={"content-type": response.headers.get("content-type", "")},
-                                      content=bytes(body), request=response.request)
+                        raise TooLarge(f"{max_bytes} バイトを超えた {url}")
+                headers = {k: v for k, v in response.headers.items() if k not in WIRE_HEADERS}
+                return httpx.Response(response.status_code, headers=headers, content=bytes(body), request=response.request)
         finally:
             self._next = self.clock() + INTERVAL_SEC
 
@@ -65,6 +72,10 @@ class Site:
             if attempt < ATTEMPTS:
                 self.sleep(RETRY_WAIT_SEC * attempt)
         raise FetchError(f"{reason} {url}")
+
+
+def plain(markup: str) -> str:
+    return " ".join(unescape(re.sub(r"</?[A-Za-z][^<>]*>", "", markup)).split())
 
 
 def http_client() -> httpx.Client:
