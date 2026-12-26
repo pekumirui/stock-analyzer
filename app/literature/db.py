@@ -110,6 +110,14 @@ class SectionRow(Base):
     __table_args__ = (Index("uq_sections_work_seq", "work_id", "seq", unique=True),)
 
 
+class RequestRow(Base):
+    __tablename__ = "requests"
+    kind = Column(_one_of(*(k.value for k in IdKind), length=16), primary_key=True)
+    value = Column(String(256), primary_key=True)
+    asked_at = Column(JstDateTime, nullable=False)
+    fail_reason = Column(Text, comment="書誌を引けなかった理由。まだ引いていなければ NULL")
+
+
 class CitationRow(Base):
     __tablename__ = "citations"
     work_id = Column(Integer, primary_key=True)

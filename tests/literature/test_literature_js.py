@@ -167,8 +167,3 @@ def test_katex_is_loaded_only_by_the_literature_tab_and_keeps_its_license() -> N
     assert css.count(".woff2") == len(fonts)
     assert "katex" not in (ROOT / "static/index.html").read_text(encoding="utf-8")
     assert "katex-0.19.2/katex.min" in (JS / "literature.js").read_text(encoding="utf-8")
-
-
-def test_papers_stay_behind_the_login() -> None:
-    site = (ROOT / "deploy/nginx-site.sh").read_text(encoding="utf-8")
-    assert "literature" not in site, "論文は location / の認証の内側だけに置く"

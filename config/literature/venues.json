@@ -276,5 +276,12 @@
     "via": "citations",
     "since": "1900-01-01",
     "ids": []
+  },
+  {
+    "key": "asked",
+    "name": "手で足した論文",
+    "via": "asked",
+    "since": "1900-01-01",
+    "ids": []
   }
 ]

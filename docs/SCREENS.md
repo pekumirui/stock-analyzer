@@ -19,7 +19,7 @@
 | [統計](screen/gen/stats.md) | 統計、統計の詳細 | `stats.js` | 2 |
 | [ランキング](screen/gen/ranking.md) | ランキング、株価ランキング、決算後パフォーマンス、PTS | `pts.js`, `ranking-move.js`, `ranking.js` | 4 |
 | [大量保有報告書](screen/gen/holders.md) | 大量保有報告書、保有者 | `holders.js` | 3 |
-| [論文](screen/gen/literature.md) | 論文、論文の本文 | `literature.js` | 3 |
+| [論文](screen/gen/literature.md) | 論文、論文の本文 | `literature.js` | 4 |
 | [共通](screen/gen/common.md) |  | `chart-core.js` | 2 |
 
 ## 画面遷移
@@ -168,6 +168,7 @@ flowchart LR
 | `GET /api/v1/tables/publications` |  |
 | `GET /api/v1/tables/{code}/{year}/doc` |  |
 | `PATCH /api/stock/{code}/model` |  |
+| `POST /api/literature/requests` |  |
 | `POST /api/ranking/limit-reasons` |  |
 | `POST /api/stock/{code}/reports` |  |
 | `POST /api/v1/tables/{code}/ingest` | `jobs/monthly/ir_monthly_html_ingest.py`, `jobs/monthly/ir_monthly_json_ingest.py`, `jobs/monthly/ir_monthly_xls_ingest.py`, `jobs/monthly/tdnet_monthly_pdf_ingest.py` |

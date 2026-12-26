@@ -5,7 +5,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## 公開範囲
 
 - 認証なしで公開するのは月次の読み取り（`GET /api/v1/tables`・`/{code}`・`/{code}/{year}`）だけである（テストは `tests/ops/test_nginx_public.py`・`tests/monthly/test_public_monthly.py`）。
-- 月次・財務モデル・銘柄分析レポート・ストップ高安の理由の書き込み（`PUT`・`POST`・`PATCH`・`DELETE`）は、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403 FORBIDDEN` で断る（`forbid_proxied_write`）。
+- 月次・財務モデル・銘柄分析レポート・ストップ高安の理由・論文を足す依頼の書き込み（`PUT`・`POST`・`PATCH`・`DELETE`）は、同じホストの MCP からだけ呼ぶ。プロキシを通った要求は `403 FORBIDDEN` で断る（`forbid_proxied_write`）。画面から書けるのは、論文に PDF を付ける `PUT /api/literature/{work_id}/upload` だけで、ログインの検証と別サイトの拒否を通したものだけを受ける（[論文ライブラリ](../jobs/literature.md)「PDF を付ける」）。
 - 残りの `/api/*` は、本番では Cloudflare Access の背後に置く。
 
 ## 時点指定（`as_of`）の読み方

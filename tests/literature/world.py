@@ -8,6 +8,7 @@ from html import escape
 
 import httpx
 
+from app.literature.embed import DIMENSIONS, Embedder
 from app.literature.judge import Judge
 from jobs.literature import literature
 
@@ -103,6 +104,9 @@ class World:
     refuse: dict[str, int] = field(default_factory=dict)
     gemini: list[httpx.Response] = field(default_factory=list)
     asked: list[str] = field(default_factory=list)
+    topics: dict[str, dict[int, float]] = field(default_factory=dict)
+    embed_replies: list[httpx.Response] = field(default_factory=list)
+    embedded: list[str] = field(default_factory=list)
     got: list[str] = field(default_factory=list)
     slept: list[float] = field(default_factory=list)
     now: float = 0.0
@@ -116,15 +120,20 @@ class World:
 
     def feed(self, request: httpx.Request) -> httpx.Response:
         q = request.url.params
+        if "id_list" in q:
+            hits = [p for p in self.papers if p.number in q["id_list"].split(",")]
+            return self.page(hits, len(hits), 0)
         year = re.search(r"submittedDate:\[(\d{4})", q["search_query"])[1]
         hits = [p for p in self.papers if str(p.submitted.year) == year and "q-fin" in q["search_query"]]
         hits.sort(key=lambda p: p.updated or p.submitted, reverse=True)
         start, size = int(q["start"]), int(q["max_results"])
-        body = "".join(p.entry() for p in hits[start:start + size])
+        return self.page(hits[start:start + size], len(hits), start)
+
+    def page(self, shown: list[Paper], total: int, start: int) -> httpx.Response:
         return httpx.Response(200, text=(
             '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom" '
-            f'xmlns:o="http://a9.com/-/spec/opensearch/1.1/"><o:totalResults>{len(hits)}</o:totalResults>'
-            f"<o:startIndex>{start}</o:startIndex>{body}</feed>"))
+            f'xmlns:o="http://a9.com/-/spec/opensearch/1.1/"><o:totalResults>{total}</o:totalResults>'
+            f"<o:startIndex>{start}</o:startIndex>{''.join(p.entry() for p in shown)}</feed>"))
 
     def arxiv(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -201,6 +210,23 @@ class World:
                                 "probabilities": {first: 0.8}}
         return httpx.Response(200, json={"answers": answers, "usage": {"total_tokens": 800}})
 
+    def embed(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-goog-api-key"] == "k"
+        if self.embed_replies:
+            return self.embed_replies.pop(0)
+        texts = [r["content"]["parts"][0]["text"].removeprefix("task: sentence similarity | query: ") for r in json.loads(request.content)["requests"]]
+        rows = []
+        for text in texts:
+            title = text.split("\n")[0]
+            self.embedded.append(title)
+            place = self.topics.get(title, {len(self.embedded): 1.0})
+            rows.append({"values": [place.get(axis, 0.0) for axis in range(DIMENSIONS)]})
+        return httpx.Response(200, json={"embeddings": rows, "usageMetadata": {"promptTokenCount": 200 * len(texts)}})
+
+    def embedder(self) -> Embedder:
+        client = httpx.Client(transport=httpx.MockTransport(self.embed))
+        return Embedder(client, "k", sleep=self.sleep, clock=self.clock)
+
     def sites(self) -> literature.Sites:
         return literature.Sites.over(httpx.Client(transport=httpx.MockTransport(self.web)), sleep=self.sleep, clock=self.clock)
 
@@ -210,5 +236,5 @@ class World:
 
     def run(self, *args: str) -> int:
         daily = [] if "--venues" in args else ["--venues", "arxiv"]
-        daily += [] if "--steps" in args else ["--steps", "collect,judge,fetch"]
-        return literature.main([*args, *daily], sites=self.sites(), judge=self.judge())
+        daily += [] if "--steps" in args else ["--steps", "collect,judge,fetch,relate"]
+        return literature.main([*args, *daily], sites=self.sites(), judge=self.judge(), embedder=self.embedder())

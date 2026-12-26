@@ -7,13 +7,13 @@ from sqlalchemy.engine import Engine
 from app.literature import arxiv, markdown, store
 from app.literature.db import State, TextSource
 from app.literature.openalex import OpenAlex
+from app.literature.pdf_file import MAX_PAGES
 from app.literature.store import Pending
 from app.literature.web import FetchError, Site, TooLarge
 
 MAX_FIGURES = 100
 MAX_FIGURE_BYTES = 8 * 1024 * 1024
 MAX_FIGURES_BYTES = 60 * 1024 * 1024
-MAX_PDF_PAGES = 300
 
 
 def image_type(data: bytes) -> str | None:
@@ -91,7 +91,7 @@ def why_unusable(pdf: bytes) -> str | None:
         document.close()
     except pypdfium2.PdfiumError as e:
         return f"PDF が壊れている（{e}）"
-    return None if 0 < pages <= MAX_PDF_PAGES else f"PDF が {pages} ページある"
+    return None if 0 < pages <= MAX_PAGES else f"PDF が {pages} ページある"
 
 
 def from_openalex(engine: Engine, api: OpenAlex, work: Pending, stored: str | None) -> State:

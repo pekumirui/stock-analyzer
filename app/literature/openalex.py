@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import date
 from itertools import batched
 
@@ -9,7 +9,7 @@ import httpx
 
 from app.literature.db import IdKind
 from app.literature.store import Record
-from app.literature.venues import Venue, venues
+from app.literature.venues import ASKED, Venue, venues
 from app.literature.web import FetchError, Site, plain
 
 API = "https://api.openalex.org"
@@ -120,6 +120,11 @@ def venue_of(work: dict, otherwise: str) -> str:
     source = short_id(((work["primary_location"] or {}).get("source") or {}).get("id") or "")
     listed = (v.key for v in venues().values() if source and any(q.split(",")[0] == f"{SOURCE}{source}" for q in v.ids))
     return next(listed, otherwise)
+
+
+def by_dois(api: OpenAlex, dois: Sequence[str]) -> list[Record]:
+    found = (record(work, venue_of(work, ASKED)) for work in api.works_by("doi", dois))
+    return [r for r in found if r is not None]
 
 
 def collect(api: OpenAlex, venue: Venue, since: date) -> list[Record]:

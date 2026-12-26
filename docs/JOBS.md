@@ -179,7 +179,7 @@ gantt
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |
-| `literature/literature` | 共通・運用 | 毎日 11:33 | `--venues arxiv --steps collect,judge,fetch` |
+| `literature/literature` | 共通・運用 | 毎日 11:33 | `--venues arxiv --steps add,collect,judge,fetch,relate` |
 | `literature/literature` | 共通・運用 | 日曜 06:17 | `--venues openalex,jalc --steps collect,judge,cite` |
 | `ops/backup_data` | 共通・運用 | 毎日 03:30 |  |
 | `ops/backup_db` | 共通・運用 | 毎日 05:00 |  |

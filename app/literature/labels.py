@@ -62,10 +62,11 @@ WITHOUT_TEXT: Mapping[State, str] = {
     State.REJECTED: "市場予想との関係が薄いと判定したので、本文を取っていない。",
     State.BORDERLINE: "市場予想との関係がはっきりしない（微妙）ので、本文を取っていない。",
     State.WANTED: "本文の取得を待っている。",
-    State.HAS_PDF: "PDF から本文への変換を待っている。",
+    State.HAS_PDF: "PDF はある。本文への変換を待っている。",
     State.NO_TEXT: "自動で取れる本文が無い。",
     State.READY: "本文が無い。",
 }
+ASKS_FOR_PDF = frozenset({State.BORDERLINE, State.NO_TEXT})
 FROM_PDF = "本文は AI が PDF から起こした。式と数字は PDF で確かめる。"
 NEEDS_REVIEW = "PDF と照らして、合わない数字か抜けがありそうなので、要確認。"
 

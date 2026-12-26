@@ -2,21 +2,23 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Body, Depends, Path, Query
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.engine import Engine
 
-from ..literature import labels, store
+from ..literature import additions, labels, related, store
 from ..literature.browse import Listing, Sort, View, browse, view_counts
-from ..literature.db import IdKind, SectionRow, read_engine, work_dir
+from ..literature.db import IdKind, SectionRow, State, open_engine, read_engine, work_dir
+from ..literature.pdf_file import MAX_BYTES
 from ..literature.store import Work
 
-from .monthly._common import ApiError
+from .monthly._common import ApiError, _require_object, forbid_proxied_write
 from .shape import Shape, one_of
 
 router = APIRouter()
 MAX_ID = 2**53
 MAX_LIMIT = 200
+MAX_RELATED = 50
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}
 FIGURE_HEADERS = {
     "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
@@ -57,7 +59,7 @@ class LiteratureMatch(Shape):
     sections: int
 
 
-class LiteratureItem(Shape):
+class LiteratureHead(Shape):
     work_id: int
     title: str
     authors: list[str]
@@ -66,6 +68,9 @@ class LiteratureItem(Shape):
     venue_name: str
     tags: list[NamedTag]
     marks: list[NamedMark]
+
+
+class LiteratureItem(LiteratureHead):
     match: LiteratureMatch | None
 
 
@@ -94,23 +99,33 @@ class LiteratureHeading(Shape):
     chars: int
 
 
-class LiteratureWork(Shape):
-    work_id: int
-    title: str
-    authors: list[str]
+class LiteratureRelatedGroup(Shape):
+    total: int
+    items: list[LiteratureHead]
+
+
+class LiteratureRelated(Shape):
+    similar: LiteratureRelatedGroup
+    cites: LiteratureRelatedGroup
+    cited_by: LiteratureRelatedGroup
+
+
+class LiteratureAttach(Shape):
+    again: bool
+    max_mb: int
+
+
+class LiteratureWork(LiteratureHead):
     abstract: str
-    published: str
-    venue: str
-    venue_name: str
     landing_url: str | None
     source_pdf_url: str | None
     pdf_url: str | None
+    attach: LiteratureAttach | None
     ids: list[LiteratureId]
-    tags: list[NamedTag]
-    marks: list[NamedMark]
     has_text: bool
     text_note: str
     toc: list[LiteratureHeading]
+    related: LiteratureRelated
 
 
 class LiteratureSection(Shape):
@@ -118,6 +133,20 @@ class LiteratureSection(Shape):
     title: str
     kind: one_of(SectionRow.kind)
     text: str
+
+
+class LiteratureRequested(Shape):
+    outcome: Literal[tuple(o.value for o in additions.Outcome)]
+    number: LiteratureId
+    work_id: int | None
+    note: str
+
+
+REQUESTED = {
+    additions.Outcome.QUEUED: "受け付けた。書誌と本文は次の回（1 日 1 回）で取り、そのあと literature_search に出る。",
+    additions.Outcome.LISTED: "集めてあったが載せていなかった論文なので、載せた。本文は次の回で取る。",
+    additions.Outcome.ALREADY: "もう載っている。",
+}
 
 
 def _engine() -> Engine:
@@ -142,6 +171,12 @@ def _marks(work: Work) -> list[dict]:
 def _head(work: Work) -> dict:
     return {"work_id": work.work_id, "title": work.title, "authors": list(work.authors), "published": work.published,
             "venue": work.venue, "venue_name": work.venue_name, "tags": _tags(work), "marks": _marks(work)}
+
+
+def _attach(state: State) -> dict | None:
+    if state is not State.HAS_PDF and state not in labels.ASKS_FOR_PDF:
+        return None
+    return {"again": state is State.HAS_PDF, "max_mb": MAX_BYTES // 1024 // 1024}
 
 
 def _listed(listing: Listing, searched: bool) -> list[dict]:
@@ -178,22 +213,44 @@ def literature_list(
     }
 
 
+@router.post("/literature/requests", response_model=LiteratureRequested, response_model_exclude_unset=True)
+def literature_request(payload: dict | None = Body(None), _: None = Depends(forbid_proxied_write), _db: Engine = Depends(_engine)):
+    raw = _require_object(payload).get("id")
+    if not isinstance(raw, str) or not raw.strip() or len(raw) > 300:
+        raise ApiError(400, "INVALID_PARAM", "id に arXiv の番号か DOI を渡す")
+    engine = open_engine()
+    try:
+        asked = additions.ask(engine, additions.parse(raw))
+    except additions.NotANumber as e:
+        raise ApiError(400, "INVALID_PARAM", str(e)) from e
+    finally:
+        engine.dispose()
+    failed = f"前に頼まれた回では取れなかった（{asked.last_failure}）。番号を確かめる。" if asked.last_failure else ""
+    kind, value = asked.number
+    return {"outcome": asked.outcome.value, "number": {"kind": kind.value, "value": value}, "work_id": asked.work_id,
+            "note": failed + REQUESTED[asked.outcome]}
+
+
 @router.get("/literature/{work_id}", response_model=LiteratureWork, response_model_exclude_unset=True)
 def literature_work(work_id: int = WorkId, engine: Engine = Depends(_engine)):
     detail = store.work(engine, work_id)
     if detail is None:
         raise _missing()
     work = detail.work
+    found = related.related(engine, work_id, MAX_RELATED)
     return {
         **_head(work),
         "abstract": work.abstract,
         "landing_url": work.landing_url,
         "source_pdf_url": work.pdf_url,
         "pdf_url": f"/api/literature/{work_id}/pdf" if detail.has_original_pdf else None,
+        "attach": _attach(work.state),
         "ids": [{"kind": kind.value, "value": v} for kind, values in detail.ids.items() for v in values],
         "has_text": work.text_source is not None,
         "text_note": labels.text_note(work),
         "toc": [{"seq": h.seq, "title": h.title, "kind": h.kind.value, "chars": h.chars} for h in detail.toc if h.seq > 0],
+        "related": {name: {"total": group.total, "items": [_head(w) for w in group.works]}
+                    for name, group in (("similar", found.similar), ("cites", found.cites), ("cited_by", found.cited_by))},
     }
 
 

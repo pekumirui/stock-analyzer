@@ -61,7 +61,7 @@ def test_every_tool_is_in_exactly_one_group() -> None:
     assert sorted(listed) == sorted(m.TOOLS)
 
 
-def test_tools_list_marks_only_monthly_model_and_report_writers_as_not_read_only() -> None:
+def test_tools_list_marks_only_the_writers_as_not_read_only() -> None:
     import inspect
 
     writers = {
@@ -71,7 +71,7 @@ def test_tools_list_marks_only_monthly_model_and_report_writers_as_not_read_only
     client = TestClient(m.create_app("test-token-for-ci-only"))
     tools = _rpc(client, "tools/list").json()["result"]["tools"]
     not_read_only = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
-    assert len(writers) == 13
+    assert len(writers) == 14
     assert not_read_only == writers
     assert all(t["annotations"]["openWorldHint"] is False for t in tools)
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
@@ -450,6 +450,7 @@ def test_http_auth_and_tools() -> None:
         "literature_search",
         "literature_read",
         "literature_page",
+        "literature_add",
     }
     if names != expect:
         raise SystemExit(f"tools {names} != {expect}")

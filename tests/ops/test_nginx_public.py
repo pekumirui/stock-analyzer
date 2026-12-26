@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from app.literature.pdf_file import MAX_BYTES
+
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "deploy" / "nginx-site.sh"
 PROVISION = ROOT / "deploy" / "provision.sh"
@@ -70,6 +72,10 @@ def _stub(name: str) -> tuple[ThreadingHTTPServer, int]:
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_PUT(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self._reply()
 
         do_GET = do_POST = _reply
 
@@ -172,9 +178,11 @@ def _request(
     method: str = "GET",
     extra_headers: dict[str, str] | None = None,
     decode: bool = True,
+    body: bytes | None = None,
 ) -> tuple[int, bytes | str, dict[str, str]]:
     headers: dict[str, str] = dict(extra_headers or {})
-    body = b"{}" if method == "POST" else None
+    if method == "POST":
+        body = b"{}"
     if body is not None:
         headers["Content-Type"] = "application/json"
         headers["Content-Length"] = str(len(body))
@@ -515,6 +523,50 @@ def check_routes(port: int) -> None:
     want("/.well-known/oauth-protected-resource/paper/mcp", 200, "mcp:GET:")
 
 
+UPLOAD = "/api/literature/7/upload"
+UPLOAD_LOCATION = 'location ~ "^/api/literature/[0-9]{1,16}/upload'
+OVER_1M = b"x" * (2 * 1024 * 1024)
+
+
+def check_upload(port: int) -> None:
+    signed = {CF_HEADER: CF_GOOD}
+
+    def put(path: str, headers: dict[str, str], body: bytes = OVER_1M) -> int:
+        try:
+            return _request(port, path, "PUT", headers, body=body)[0]
+        except (BrokenPipeError, ConnectionResetError):
+            return 0
+
+    if put(UPLOAD, signed) != 200:
+        _fail("ログイン済みなら 1 MB を超える PDF が通る")
+    for headers in ({}, {CF_HEADER: "forged"}, {"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1"}):
+        if put(UPLOAD, headers, b"x") != 401 or put(UPLOAD, headers) not in (0, 401):
+            _fail(f"ログインなしの PDF が通った: {headers}")
+    for method in ("GET", "POST", "DELETE"):
+        if _request(port, UPLOAD, method, signed)[0] != 403:
+            _fail(f"{method} {UPLOAD} は断る")
+    for path in ("/api/literature/7", "/api/literature/7/upload/x", "/api/literature/x/upload", "/api/literature/7/pdf",
+                 "/api/tables/72030/2026/values", "/monthly", "/api/v1/tables", "/mcp"):
+        if put(path, signed) not in (0, 413):
+            _fail(f"{path} が 1 MB を超える本文を通した")
+
+
+def test_only_the_literature_upload_takes_more_than_one_megabyte() -> None:
+    site = SITE.read_text(encoding="utf-8")
+    block = _location_block(site, UPLOAD_LOCATION)
+    login = _location_block(site, "location = /_cf_access {")
+    if "        internal;\n" not in login or "proxy_pass_request_body off;" not in login:
+        _fail("ログインの確認は外から呼べず、本文を受け取らない")
+    if "${auth_block}" not in block or "limit_except PUT { deny all; }" not in block:
+        _fail("PDF を受ける location は認証の内側で、PUT だけを通す")
+    if set(re.findall(r"client_max_body_size (\w+);", site.replace(block, "").replace(login, ""))) != {"1m"}:
+        _fail("ほかの location の大きさの上限は 1m のまま")
+    if re.findall(r"client_max_body_size (\w+);", login + block) != [f"{MAX_BYTES // 1024 // 1024}m"] * 2:
+        _fail("nginx とアプリの上限をそろえる")
+    if site.count("literature") != block.count("literature"):
+        _fail("論文の経路は、これのほかは location / の認証の内側だけに置く")
+
+
 def test_nginx_public_routes() -> None:
     nginx = _resolved_bin("nginx")
     if nginx is None:
@@ -568,6 +620,7 @@ def test_nginx_public_routes() -> None:
             except OSError:
                 time.sleep(0.1)
         check_routes(port)
+        check_upload(port)
         access = (tmp / "access.log").read_text(encoding="utf-8")
         css_lines = [ln for ln in access.splitlines() if "/static/css/app.css" in ln]
         if not css_lines:

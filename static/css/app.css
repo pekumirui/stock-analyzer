@@ -1118,10 +1118,10 @@
   .lit-pick span { display:block; font-size:11px; color:var(--sub); margin-bottom:2px; }
   .lit-pick select { width:100%; font-size:16px; padding:6px; }
   .lit-pick.on select { border-color:var(--accent); background:var(--row-sel); }
-  #lit-clear, #lit-back, .lit-retry { background:none; border:0; color:var(--accent); font:inherit; padding:6px 0; cursor:pointer; }
+  #lit-clear, #lit-back, .lit-retry, .lit-rel-more { background:none; border:0; color:var(--accent); font:inherit; padding:6px 0; cursor:pointer; }
   #lit-count { font-size:12px; margin:8px 0 2px; }
-  #lit-items { list-style:none; padding:0; }
-  #lit-items li { border-bottom:1px solid var(--border); }
+  .lit-list { list-style:none; padding:0; }
+  .lit-list li { border-bottom:1px solid var(--border); }
   .lit-item { display:block; padding:12px 0; color:inherit; text-decoration:none; }
   .lit-item > span { display:block; }
   .lit-item:hover .lit-title { color:var(--accent); }
@@ -1141,11 +1141,17 @@
   #lit-head .lit-meta { font-size:13px; }
   .lit-ids { display:inline-block; margin-left:8px; }
   .lit-links { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
-  .lit-links a { border:1px solid var(--accent); border-radius:6px; padding:7px 14px; color:var(--accent); text-decoration:none; font-size:14px; }
+  .lit-links :is(a,button) { background:none; font-family:inherit; cursor:pointer; border:1px solid var(--accent); border-radius:6px; padding:7px 14px; color:var(--accent); text-decoration:none; font-size:14px; }
   .lit-abstract h3 { font-size:14px; color:var(--sub); font-weight:600; margin:16px 0 4px; }
   .lit-abstract p { font-size:16px; line-height:1.75; overflow-wrap:anywhere; }
   .lit-abstract p + p { margin-top:10px; }
   .lit-note { margin:14px 0; padding:8px 12px; border-left:3px solid var(--warn); background:var(--row); font-size:14px; line-height:1.6; }
+  #lit-attach { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:12px 0; }
+  #lit-attach .lit-meta { margin-top:0; }
+  #lit-attach .btn { padding:8px 16px; font-size:14px; }
+  #lit-attach [data-ask=no] { background:transparent; color:var(--text); border:1px solid var(--border); }
+  #lit-attach :is(progress,p) { flex:1 0 100%; font-size:14px; line-height:1.6; }
+  #lit-attach p:empty { display:none; }
   #lit-toc { position:sticky; top:0; z-index:5; margin:16px 0 0; background:var(--bg); border-top:1px solid var(--border); border-bottom:1px solid var(--border); }
   #lit-toc summary { padding:10px 4px; font-size:14px; font-weight:600; color:var(--accent); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #lit-now { color:var(--sub); font-weight:400; font-size:13px; }
@@ -1178,6 +1184,10 @@
   .lit-md table.sheet td.l { white-space:normal; min-width:6em; max-width:28em; }
   .lit-md table.sheet .lit-stub { position:sticky; left:0; z-index:1; min-width:0; max-width:min(38vw, 20em); white-space:normal; box-shadow:inset -1px 0 0 var(--border); }
   .lit-md table.sheet .lit-group { min-width:7em; max-width:12em; }
+  #lit-rel { margin-top:36px; padding-top:18px; border-top:1px solid var(--border); scroll-margin-top:46px; }
+  #lit-rel h3 { color:var(--text); font-size:19px; line-height:1.4; }
+  #lit-rel h4 { font-size:14px; color:var(--sub); margin:18px 0 0; }
+  #lit-rel h4 span { margin-left:8px; font-weight:400; }
   .lit-math { overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; padding:2px 0; }
   .lit-math .katex-display { margin:0; padding:4px 0; }
   .lit-math .katex-display > .katex { width:max-content; min-width:100%; }
@@ -1206,5 +1216,6 @@
     #lit-now { display:none; }
     #lit-toc-list { position:static; max-height:calc(100vh - 60px); border-bottom:0; }
     #lit-toc-list button { font-size:13px; padding:6px 8px; }
-    #lit-body { max-width:800px; grid-column:2; }
+    #lit-body, #lit-rel { max-width:800px; grid-column:2; }
+    #lit-toc[hidden] ~ #lit-rel { grid-column:1 / -1; }
   }
