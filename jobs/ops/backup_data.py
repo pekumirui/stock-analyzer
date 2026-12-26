@@ -24,8 +24,8 @@ from jobs.ops.backup_db import (
 )
 from app.share_paths import share_path
 
-KINDS = ("xbrl", "monthly", "company_excel", "edinet", "briefing", "timely", "logmi")
-ARCHIVE_INCLUDE = {"edinet": "*.zip", "briefing": "*.pdf", "timely": "*.pdf", "logmi": "*.html.gz"}
+KINDS = ("xbrl", "monthly", "company_excel", "edinet", "briefing", "timely", "logmi", "literature")
+ARCHIVE_INCLUDE = {"edinet": "*.zip", "briefing": "*.pdf", "timely": "*.pdf", "logmi": "*.html.gz", "literature": "*.pdf"}
 MOVE_KINDS = frozenset({"edinet"})
 MOVED_BY_JOB = {"briefing": "briefing_offsite"}
 MOVE_MIN_AGE = "10m"

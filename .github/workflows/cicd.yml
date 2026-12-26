@@ -398,6 +398,7 @@ jobs:
       LOGMI_EMAIL: ${{ secrets.LOGMI_EMAIL }}
       LOGMI_PASSWORD: ${{ secrets.LOGMI_PASSWORD }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
       CF_ACCESS_TEAM_DOMAIN: ${{ vars.CF_ACCESS_TEAM_DOMAIN }}
       CF_ACCESS_AUD: ${{ vars.CF_ACCESS_AUD }}
@@ -471,6 +472,7 @@ jobs:
               "LOGMI_EMAIL",
               "LOGMI_PASSWORD",
               "ANTHROPIC_API_KEY",
+              "GEMINI_API_KEY",
               "CERTBOT_EMAIL",
               "MCP_TOKEN",
               "CF_ACCESS_TEAM_DOMAIN",

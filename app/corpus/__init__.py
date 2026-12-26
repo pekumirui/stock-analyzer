@@ -17,13 +17,13 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import aliased, declarative_base
 
 from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_engine
+from app.fts import split_query
 from app.models import JstDateTime, UtcDateTime, _one_of
 from app.point_in_time import visible_sql
 from app.share_paths import share_path
 
 JST = timezone(timedelta(hours=9))
 CODE_LENGTH = 5
-TRIGRAM = 3
 SNIPPET_CHARS = 60
 PERIOD_TYPES = ("FY", "Q1", "Q2", "Q3")
 WRITE_LOCK_WAIT_SEC = 600
@@ -550,14 +550,11 @@ def search(query: str, *, code: str | None = None, section: str | None = None, s
         raise ValueError("query is empty")
     S = SectionRow
     conds = [_latest()]
-    long_terms = [t for t in terms if len(t) >= TRIGRAM]
-    if long_terms:
-        match = " ".join('"' + t.replace('"', '""') + '"' for t in long_terms)
+    match, short_terms = split_query(query)
+    if match:
         conds.append(S.id.in_(select(text("rowid")).select_from(text("sections_fts"))
                               .where(text("sections_fts MATCH :match").bindparams(match=match))))
-    for t in terms:
-        if len(t) < TRIGRAM:
-            conds.append(S.text.contains(t, autoescape=True))
+    conds += [S.text.contains(t, autoescape=True) for t in short_terms]
     if code is not None:
         conds.append(S.code == code)
     if section is not None:

@@ -290,6 +290,20 @@ flowchart LR
 | `--dest` | Path | `None` | 既定は data/lake |
 | `--corpus` | Path | `None` | 読む corpus.db。既定は data/corpus/corpus.db |
 
+## literature/literature
+
+`jobs/literature/literature.py`
+
+- 起動: 毎日 11:33
+- 書き込み: （観測なし）
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--steps` |  | `','.join(STEPS)` | 流す手順。カンマ区切りで collect, judge, fetch |
+| `--limit` | int | `0` | judge と fetch がそれぞれ扱う論文の数。0 で全部 |
+| `--since` | date.fromisoformat |  | collect がこの日（YYYY-MM-DD）以降に出た・直った論文を取る。省略で前回の続き |
+
 ## migrate
 
 `jobs/migrate.py`

@@ -1,0 +1,524 @@
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import re
+import shutil
+import unicodedata
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import and_, delete, exists, func, insert, or_, select, text, update
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import Connection, Engine, Row
+from sqlalchemy.orm import aliased
+
+from app.fts import split_query
+from app.literature import venues
+from app.literature.db import (
+    BatchRow, CitationRow, EmbeddingRow, IdKind, JudgementRow, Kind, SectionRow, SimilarRow, State, TextSource,
+    WorkIdRow, WorkRow, now_jst, work_dir,
+)
+from app.literature.markdown import Section
+
+WANTED_FROM = 0.5
+BORDERLINE_FROM = 0.15
+TAG_CONFIDENCE = 0.6
+MAX_FAILURES = 3
+TITLE_KEY_CHARS = 25
+SNIPPET_CHARS = 60
+ORIGINAL_PDF = "original.pdf"
+SOURCE_HTML = "source.html.gz"
+FIGURES = "figures"
+ARXIV_DOI = "10.48550/arxiv."
+NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
+PROGRESS = (State.FOUND, State.REJECTED, State.BORDERLINE, State.NO_TEXT, State.WANTED, State.HAS_PDF, State.READY)
+REFETCHED = (State.READY, State.HAS_PDF, State.NO_TEXT)
+WITHOUT_TEXT = (State.HAS_PDF, State.NO_TEXT)
+PDF_TAKEN = (State.BORDERLINE, State.WANTED, State.HAS_PDF, State.NO_TEXT, State.READY)
+JUDGED_AGAIN = (State.REJECTED, State.BORDERLINE)
+
+
+@dataclass(frozen=True)
+class Record:
+    ids: Mapping[IdKind, str]
+    title: str
+    authors: tuple[str, ...]
+    abstract: str
+    published: str
+    venue: str
+    landing_url: str | None = None
+    pdf_url: str | None = None
+    arxiv_version: int | None = None
+    arxiv_updated_at: datetime | None = None
+    withdrawn: bool = False
+
+
+@dataclass(frozen=True)
+class Tag:
+    value: str
+    confidence: float
+
+
+@dataclass(frozen=True)
+class Work:
+    work_id: int
+    title: str
+    authors: tuple[str, ...]
+    abstract: str
+    published: str
+    venue: str
+    venue_name: str
+    landing_url: str | None
+    pdf_url: str | None
+    arxiv_version: int | None
+    withdrawn: bool
+    state: State
+    text_source: TextSource | None
+    needs_review: bool
+    relevance: float | None
+    fail_reason: str | None
+    created_at: datetime
+    tags: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Heading:
+    seq: int
+    title: str
+    kind: Kind
+    chars: int
+
+
+@dataclass(frozen=True)
+class WorkDetail:
+    work: Work
+    ids: Mapping[IdKind, tuple[str, ...]]
+    toc: tuple[Heading, ...]
+    has_original_pdf: bool
+
+
+@dataclass(frozen=True)
+class Hit:
+    work: Work
+    seq: int
+    section: str
+    snippet: str
+    matches: int
+
+
+@dataclass(frozen=True)
+class Page:
+    hits: tuple[Hit, ...]
+    total: int
+
+
+@dataclass(frozen=True)
+class Added:
+    work_id: int
+    created: bool = False
+    renewed: bool = False
+
+
+@dataclass(frozen=True)
+class Pending:
+    work_id: int
+    title: str
+    abstract: str
+    arxiv: str | None = None
+    arxiv_version: int | None = None
+    withdrawn: bool = False
+
+
+@dataclass
+class Changes:
+    values: dict[str, object] = field(default_factory=dict)
+
+    def set(self, row: Row, name: str, value: object) -> bool:
+        if value == getattr(row, name):
+            return False
+        self.values[name] = value
+        return True
+
+
+def normal_ids(ids: Mapping[IdKind, str]) -> dict[IdKind, str]:
+    out: dict[IdKind, str] = {}
+    for kind, raw in ids.items():
+        value = raw.strip().lower() if kind is not IdKind.OPENALEX else raw.strip().rsplit("/", 1)[-1].upper()
+        if kind is IdKind.DOI:
+            value = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)", "", value)
+            if value.startswith(ARXIV_DOI):
+                kind, value = IdKind.ARXIV, value.removeprefix(ARXIV_DOI)
+        if kind is IdKind.ARXIV:
+            value = re.sub(r"v\d+$", "", value.removeprefix("arxiv:"))
+        if value:
+            out[kind] = value
+    return out
+
+
+def _folded(value: str) -> str:
+    plain = unicodedata.normalize("NFKD", value).casefold()
+    return "".join(c for c in plain if c.isalnum())
+
+
+def _surname(author: str) -> str:
+    if re.search(r"[぀-ヿ㐀-鿿가-힣]", author):
+        return _folded(author.split()[0])
+    if "," in author:
+        return _folded(author.split(",", 1)[0])
+    names = [n for n in map(_folded, author.split()) if n and n not in NAME_SUFFIXES]
+    return names[-1] if names else ""
+
+
+def title_key(title: str, authors: Sequence[str]) -> str | None:
+    name = _folded(title)
+    surname = _surname(authors[0]) if authors and authors[0].strip() else ""
+    return f"{name}|{surname}" if len(name) >= TITLE_KEY_CHARS and surname else None
+
+
+def _matching(conn: Connection, ids: Mapping[IdKind, str], key: str | None) -> list[int]:
+    found = []
+    for kind, value in ids.items():
+        hit = conn.scalar(select(WorkIdRow.work_id).where(WorkIdRow.kind == kind.value, WorkIdRow.value == value))
+        if hit is not None and hit not in found:
+            found.append(hit)
+    if found or key is None:
+        return found
+    same = select(WorkRow.work_id).where(WorkRow.title_key == key).order_by(WorkRow.work_id)
+    if IdKind.ARXIV in ids:
+        same = same.where(~exists().where(WorkIdRow.work_id == WorkRow.work_id, WorkIdRow.kind == IdKind.ARXIV.value))
+    return list(conn.scalars(same.limit(1)))
+
+
+def _abstract_section(conn: Connection, work_id: int, title: str, abstract: str) -> None:
+    conn.execute(delete(SectionRow).where(SectionRow.work_id == work_id, SectionRow.seq == 0))
+    conn.execute(insert(SectionRow).values(
+        work_id=work_id, seq=0, title=title, kind=Kind.ABSTRACT.value, text=abstract, chars=len(abstract)))
+
+
+def _row(conn: Connection, work_id: int) -> Row:
+    return conn.execute(select(WorkRow.__table__).where(WorkRow.work_id == work_id)).one()
+
+
+def _join(conn: Connection, engine: Engine, work_ids: list[int]) -> int:
+    rows = sorted((_row(conn, i) for i in work_ids), key=lambda r: (-PROGRESS.index(State(r.state)), r.work_id))
+    keep = rows[0].work_id
+    for drop in (r.work_id for r in rows[1:]):
+        for table in (WorkIdRow, JudgementRow):
+            conn.execute(update(table).where(table.work_id == drop).values(work_id=keep))
+        for table in (CitationRow, BatchRow):
+            conn.execute(update(table).prefix_with("OR IGNORE").where(table.work_id == drop).values(work_id=keep))
+        for table in (CitationRow, BatchRow, SectionRow, EmbeddingRow, SimilarRow):
+            conn.execute(delete(table).where(table.work_id == drop))
+        conn.execute(delete(SimilarRow).where(SimilarRow.other_id == drop))
+        conn.execute(delete(WorkRow).where(WorkRow.work_id == drop))
+        old, new = work_dir(engine, drop) / ORIGINAL_PDF, work_dir(engine, keep) / ORIGINAL_PDF
+        if old.is_file() and not new.exists():
+            new.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(old, new)
+    return keep
+
+
+def _create(conn: Connection, record: Record, key: str | None) -> int:
+    now = now_jst()
+    work_id = conn.execute(insert(WorkRow).values(
+        title=record.title, authors=json.dumps(record.authors, ensure_ascii=False), abstract=record.abstract,
+        published=record.published, venue=record.venue, landing_url=record.landing_url, pdf_url=record.pdf_url,
+        title_key=key, arxiv_version=record.arxiv_version, arxiv_updated_at=record.arxiv_updated_at,
+        withdrawn=record.withdrawn, state=State.FOUND.value, created_at=now, updated_at=now,
+    )).inserted_primary_key[0]
+    _abstract_section(conn, work_id, record.title, record.abstract)
+    return work_id
+
+
+def _renew(conn: Connection, work_id: int, record: Record) -> bool:
+    row = _row(conn, work_id)
+    changes = Changes()
+    leads = venues.rank(record.venue) <= venues.rank(row.venue)
+    if leads:
+        changes.set(row, "title", record.title)
+        changes.set(row, "authors", json.dumps(record.authors, ensure_ascii=False))
+        changes.set(row, "published", record.published)
+        changes.set(row, "venue", record.venue)
+        changes.set(row, "title_key", title_key(record.title, record.authors))
+    if record.abstract and (leads or not row.abstract):
+        changes.set(row, "abstract", record.abstract)
+    for name in ("landing_url", "pdf_url"):
+        value = getattr(record, name)
+        if value and (leads or not getattr(row, name)):
+            changes.set(row, name, value)
+    state = State(row.state)
+    reworded = bool({"title", "abstract"} & set(changes.values))
+    if reworded and state in JUDGED_AGAIN:
+        changes.values |= {"state": State.FOUND.value, "fail_count": 0, "fail_reason": None}
+    renewed = False
+    if record.arxiv_version is not None and record.arxiv_version >= (row.arxiv_version or 0):
+        renewed = changes.set(row, "arxiv_version", record.arxiv_version)
+        changes.set(row, "arxiv_updated_at", record.arxiv_updated_at)
+        changes.set(row, "withdrawn", record.withdrawn)
+        replaceable = REFETCHED if row.arxiv_version is not None else WITHOUT_TEXT
+        if renewed and not record.withdrawn and state in replaceable:
+            changes.values |= {"state": State.WANTED.value, "fail_count": 0, "fail_reason": None}
+    if changes.values:
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(**changes.values, updated_at=now_jst()))
+    if reworded:
+        _abstract_section(conn, work_id, str(changes.values.get("title", row.title)),
+                          str(changes.values.get("abstract", row.abstract)))
+    return renewed
+
+
+def put_record(engine: Engine, record: Record) -> Added:
+    ids = normal_ids(record.ids)
+    if not ids or not record.title.strip():
+        raise ValueError(f"番号か題名が無い: {record.ids} {record.title!r}")
+    key = title_key(record.title, record.authors)
+    with engine.begin() as conn:
+        same = _matching(conn, ids, key)
+        if same:
+            work_id = same[0] if len(same) == 1 else _join(conn, engine, same)
+            added = Added(work_id, renewed=_renew(conn, work_id, record))
+        else:
+            added = Added(_create(conn, record, key), created=True)
+        for kind, value in ids.items():
+            conn.execute(sqlite_insert(WorkIdRow).values(kind=kind.value, value=value, work_id=added.work_id)
+                         .on_conflict_do_nothing())
+    return added
+
+
+def last_arxiv_update(engine: Engine) -> datetime | None:
+    with engine.connect() as conn:
+        return conn.scalar(select(func.max(WorkRow.arxiv_updated_at)))
+
+
+def awaiting_judgement(engine: Engine, question_set: str, model: str, limit: int = 0) -> list[Pending]:
+    judged = exists().where(JudgementRow.work_id == WorkRow.work_id, JudgementRow.question_set == question_set,
+                            JudgementRow.model == model)
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract)
+         .where(or_(WorkRow.state == State.FOUND.value,
+                    and_(WorkRow.state.in_([s.value for s in JUDGED_AGAIN]), ~judged,
+                         WorkRow.fail_count < MAX_FAILURES)))
+         .order_by(WorkRow.state != State.FOUND.value, WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
+    with engine.connect() as conn:
+        return [Pending(r.work_id, r.title, r.abstract) for r in conn.execute(q.limit(limit) if limit else q)]
+
+
+def awaiting_text(engine: Engine, limit: int = 0) -> list[Pending]:
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.arxiv_version, WorkRow.withdrawn,
+                func.max(WorkIdRow.value).label("arxiv"))
+         .join(WorkIdRow, and_(WorkIdRow.work_id == WorkRow.work_id, WorkIdRow.kind == IdKind.ARXIV.value))
+         .where(WorkRow.state == State.WANTED.value).group_by(WorkRow.work_id)
+         .order_by(WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
+    with engine.connect() as conn:
+        return [Pending(r.work_id, r.title, r.abstract, r.arxiv, r.arxiv_version, r.withdrawn)
+                for r in conn.execute(q.limit(limit) if limit else q)]
+
+
+def judged_state(relevance: float, abstract: str) -> State:
+    if relevance < BORDERLINE_FROM:
+        return State.REJECTED
+    return State.WANTED if relevance >= WANTED_FROM and abstract.strip() else State.BORDERLINE
+
+
+def save_judgement(engine: Engine, work_id: int, relevance: float, tags: Mapping[str, Tag], *,
+                   question_set: str, model: str) -> State:
+    body = json.dumps({k: {"value": t.value, "confidence": t.confidence} for k, t in tags.items()},
+                      ensure_ascii=False, sort_keys=True)
+    with engine.begin() as conn:
+        row = _row(conn, work_id)
+        conn.execute(insert(JudgementRow).values(
+            work_id=work_id, relevance=relevance, tags=body, question_set=question_set, model=model, created_at=now_jst()))
+        values: dict[str, object] = {"relevance": relevance, "updated_at": now_jst()}
+        state = State(row.state)
+        if state is State.FOUND or state in JUDGED_AGAIN:
+            state = judged_state(relevance, row.abstract)
+            values |= {"state": state.value, "fail_count": 0, "fail_reason": None}
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(**values))
+    return state
+
+
+def judgements_since(engine: Engine, hours: int = 24) -> int:
+    with engine.connect() as conn:
+        return conn.scalar(select(func.count()).select_from(JudgementRow)
+                           .where(JudgementRow.created_at >= now_jst() - timedelta(hours=hours)))
+
+
+def record_failure(engine: Engine, work_id: int, reason: str, *, give_up: State) -> State:
+    with engine.begin() as conn:
+        row = _row(conn, work_id)
+        count = row.fail_count + 1
+        state = give_up if count >= MAX_FAILURES else State(row.state)
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
+            fail_count=count, fail_reason=reason[:500], state=state.value, updated_at=now_jst()))
+    return state
+
+
+def mark_no_text(engine: Engine, work_id: int, reason: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id, WorkRow.state == State.WANTED.value).values(
+            state=State.NO_TEXT.value, fail_reason=reason[:500], updated_at=now_jst()))
+
+
+def _write_file(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def attach_pdf(engine: Engine, work_id: int, data: bytes) -> State:
+    if not data.startswith(b"%PDF-"):
+        raise ValueError("PDF ではない")
+    with engine.connect() as conn:
+        state = State(_row(conn, work_id).state)
+    if state not in PDF_TAKEN:
+        raise ValueError(f"{state.value} の論文には PDF を付けられない")
+    _write_file(work_dir(engine, work_id) / ORIGINAL_PDF, data)
+    with engine.begin() as conn:
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
+            state=State.HAS_PDF.value, fail_count=0, fail_reason=None, updated_at=now_jst()))
+    return State.HAS_PDF
+
+
+def save_source_html(engine: Engine, work_id: int, data: bytes) -> None:
+    _write_file(work_dir(engine, work_id) / SOURCE_HTML, gzip.compress(data, mtime=0))
+
+
+def save_figures(engine: Engine, work_id: int, files: Mapping[str, bytes]) -> None:
+    folder = work_dir(engine, work_id) / FIGURES
+    fresh = folder.with_name(f".{FIGURES}.tmp")
+    shutil.rmtree(fresh, ignore_errors=True)
+    if files:
+        fresh.mkdir(parents=True)
+        for name, data in files.items():
+            (fresh / name).write_bytes(data)
+    shutil.rmtree(folder, ignore_errors=True)
+    if files:
+        os.replace(fresh, folder)
+
+
+def save_text(engine: Engine, work_id: int, sections: Sequence[Section], source: TextSource, *,
+              needs_review: bool = False) -> None:
+    if not any(s.kind == Kind.BODY.value and s.text for s in sections):
+        raise ValueError("本文が無い")
+    with engine.begin() as conn:
+        conn.execute(delete(SectionRow).where(SectionRow.work_id == work_id, SectionRow.seq > 0))
+        conn.execute(insert(SectionRow), [
+            {"work_id": work_id, "seq": n, "title": s.title, "kind": s.kind, "text": s.text, "chars": len(s.text)}
+            for n, s in enumerate(sections, start=1)
+        ])
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
+            state=State.READY.value, text_source=source.value, needs_review=needs_review, fail_count=0,
+            fail_reason=None, updated_at=now_jst()))
+
+
+def _latest_judgement():
+    any_judgement = aliased(JudgementRow)
+    return (select(func.max(any_judgement.id)).where(any_judgement.work_id == WorkRow.work_id)
+            .correlate(WorkRow).scalar_subquery())
+
+
+def _works():
+    return (select(*(c for c in WorkRow.__table__.columns), JudgementRow.tags).select_from(WorkRow)
+            .outerjoin(JudgementRow, JudgementRow.id == _latest_judgement()))
+
+
+def _work(row: Row) -> Work:
+    tags = {k: t["value"] for k, t in json.loads(row.tags or "{}").items() if t["confidence"] >= TAG_CONFIDENCE}
+    venue = venues.venues().get(row.venue)
+    return Work(
+        row.work_id, row.title, tuple(json.loads(row.authors)), row.abstract, row.published, row.venue,
+        venue.name if venue else row.venue, row.landing_url, row.pdf_url, row.arxiv_version, row.withdrawn,
+        State(row.state), TextSource(row.text_source) if row.text_source else None, row.needs_review, row.relevance,
+        row.fail_reason, row.created_at, tags,
+    )
+
+
+def work(engine: Engine, work_id: int) -> WorkDetail | None:
+    with engine.connect() as conn:
+        row = conn.execute(_works().where(WorkRow.work_id == work_id)).one_or_none()
+        if row is None:
+            return None
+        ids: dict[IdKind, tuple[str, ...]] = {}
+        for r in conn.execute(select(WorkIdRow.kind, WorkIdRow.value).where(WorkIdRow.work_id == work_id)
+                              .order_by(WorkIdRow.kind, WorkIdRow.value)):
+            ids[IdKind(r.kind)] = (*ids.get(IdKind(r.kind), ()), r.value)
+        toc = tuple(Heading(r.seq, r.title, Kind(r.kind), r.chars) for r in conn.execute(
+            select(SectionRow.seq, SectionRow.title, SectionRow.kind, SectionRow.chars)
+            .where(SectionRow.work_id == work_id).order_by(SectionRow.seq)))
+    return WorkDetail(_work(row), ids, toc, (work_dir(engine, work_id) / ORIGINAL_PDF).is_file())
+
+
+def work_id_of(engine: Engine, kind: IdKind, value: str) -> int | None:
+    ids = normal_ids({kind: value})
+    with engine.connect() as conn:
+        for k, v in ids.items():
+            return conn.scalar(select(WorkIdRow.work_id).where(WorkIdRow.kind == k.value, WorkIdRow.value == v))
+    return None
+
+
+def section(engine: Engine, work_id: int, seq: int) -> Section | None:
+    with engine.connect() as conn:
+        row = conn.execute(select(SectionRow.title, SectionRow.kind, SectionRow.text)
+                           .where(SectionRow.work_id == work_id, SectionRow.seq == seq)).one_or_none()
+    return Section(row.title, row.kind, row.text) if row else None
+
+
+def figure_path(engine: Engine, work_id: int, name: str) -> Path | None:
+    if not re.fullmatch(r"f\d{2,3}\.(?:png|jpg|gif|svg|webp)", name):
+        return None
+    path = work_dir(engine, work_id) / FIGURES / name
+    return path if path.is_file() else None
+
+
+def _snippet(body: str, terms: Sequence[str]) -> str:
+    folded = body.lower()
+    at = min((i for i in (folded.find(t.lower()) for t in terms) if i >= 0), default=0)
+    start, end = max(0, at - SNIPPET_CHARS), at + SNIPPET_CHARS * 2
+    return ("…" if start else "") + body[start:end].replace("\n", " ") + ("…" if end < len(body) else "")
+
+
+def search(engine: Engine, query: str = "", *, states: Sequence[State] = (State.READY, State.HAS_PDF, State.WANTED, State.NO_TEXT),
+           venue: str | None = None, year: int | None = None, tags: Mapping[str, str] | None = None,
+           limit: int = 50, offset: int = 0) -> Page:
+    S, W = SectionRow, WorkRow
+    conds = [S.work_id == W.work_id, W.state.in_([s.value for s in states])]
+    match, short_terms = split_query(query)
+    if match:
+        conds.append(S.id.in_(select(text("rowid")).select_from(text("sections_fts"))
+                              .where(text("sections_fts MATCH :match").bindparams(match=match))))
+    if match or short_terms:
+        conds.append(S.kind != Kind.REFERENCES.value)
+        conds += [or_(S.title.contains(t, autoescape=True), S.text.contains(t, autoescape=True)) for t in short_terms]
+    else:
+        conds.append(S.seq == 0)
+    if venue is not None:
+        conds.append(W.venue == venue)
+    if year is not None:
+        conds.append(W.published.like(f"{year:04d}%"))
+    if tags:
+        latest = (select(JudgementRow.tags).where(JudgementRow.id == _latest_judgement())
+                  .correlate(WorkRow).scalar_subquery())
+        for name, value in tags.items():
+            if not name.isidentifier():
+                raise ValueError(f"札の名前が正しくない: {name!r}")
+            conds += [func.json_extract(latest, f"$.{name}.value") == value,
+                      func.json_extract(latest, f"$.{name}.confidence") >= TAG_CONFIDENCE]
+    hits = (select(S.work_id, func.min(S.seq).label("seq"), func.count().label("matches"))
+            .select_from(S).join(W, W.work_id == S.work_id).where(and_(*conds)).group_by(S.work_id).subquery())
+    q = (_works().add_columns(hits.c.seq, hits.c.matches, S.title.label("section"), S.text)
+         .join(hits, hits.c.work_id == W.work_id)
+         .join(S, and_(S.work_id == hits.c.work_id, S.seq == hits.c.seq))
+         .order_by(W.published.desc(), W.work_id.desc()).limit(limit).offset(offset))
+    with engine.connect() as conn:
+        total = conn.scalar(select(func.count()).select_from(hits))
+        rows = conn.execute(q).all()
+    return Page(tuple(Hit(_work(r), r.seq, r.section, _snippet(r.text, query.split()), r.matches) for r in rows), total)
+
+
+def counts(engine: Engine) -> dict[State, int]:
+    with engine.connect() as conn:
+        found = {r.state: r.n for r in conn.execute(select(WorkRow.state, func.count().label("n")).group_by(WorkRow.state))}
+    return {s: found.get(s.value, 0) for s in State}

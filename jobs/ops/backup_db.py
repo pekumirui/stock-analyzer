@@ -27,6 +27,7 @@ from app.offsite_settings import (
     OffsiteSettings,
     offsite_settings_from_env,
 )
+from app.share_paths import share_path
 
 JST = ZoneInfo("Asia/Tokyo")
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -47,8 +48,9 @@ OFFSITE_COPY_TIMEOUT_S = 3 * 60 * 60
 OFFSITE_CHECK_TIMEOUT_S = 90 * 60
 STOCK_STEM = "stock"
 SIDE_DBS = (
-    ("paper_trade", "PAPER_TRADE_DB", Path("data") / "paper_trade" / "paper_trade.db"),
-    ("oauth", "MCP_OAUTH_DB", Path("data") / "mcp" / "oauth.db"),
+    ("paper_trade", "PAPER_TRADE_DB", lambda env, root: root / "data" / "paper_trade" / "paper_trade.db"),
+    ("oauth", "MCP_OAUTH_DB", lambda env, root: root / "data" / "mcp" / "oauth.db"),
+    ("literature", "LITERATURE_DB", lambda env, root: share_path("literature", environ=env, repo_root=root) / "literature.db"),
 )
 COPY_CHUNK = 1024 * 1024
 RCLONE_RETRIES = 3
@@ -119,7 +121,7 @@ def side_db_paths(
     out = []
     for stem, name, default in SIDE_DBS:
         raw = (env.get(name) or "").strip()
-        out.append((stem, Path(raw) if raw else root / default))
+        out.append((stem, Path(raw) if raw else default(env, root)))
     return out
 
 

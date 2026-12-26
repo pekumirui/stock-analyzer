@@ -21,12 +21,13 @@
 | `FRED_BASE` | `"https://api.stlouisfed.org/fred"` | `app/config.py` |
 | `FX_CHUNK_DAYS` | `"366"` | `app/config.py` |
 | `FX_SERIES_START` | `"1999-01-04"` | `app/config.py` |
-| `GEMINI_API_KEY` | なし | `jobs/lake/tanshin_decisions.py` |
+| `GEMINI_API_KEY` | なし / `""` | `app/config.py`, `jobs/lake/tanshin_decisions.py` |
 | `IRBANK_API_BASE` | `"https://api.irbank.net/v1"` | `app/config.py` |
 | `IRBANK_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_API_KEY` | `""` | `app/config.py` |
 | `JQUANTS_BASE` | `"https://api.jquants.com/v2"` | `app/config.py` |
 | `JQUANTS_RATE_LIMIT` | `"120"` | `app/config.py` |
+| `LITERATURE_DB` | `""` | `app/literature/db.py` |
 | `LOGMI_EMAIL` | `""` | `app/config.py` |
 | `LOGMI_PASSWORD` | `""` | `app/config.py` |
 | `MCP_APP_DIR` | `Path(__file__).resolve().parent.parent` | `mcp/fs_tools.py`, `mcp/log_mcp.py` |
@@ -68,6 +69,7 @@
 | `MONTHLY_ROW_ORDER_PATH` | `CONFIG_DIR / "monthly" / "monthly_row_order.json"` |
 | `IR_MONTHLY_PATH` | `CONFIG_DIR / "monthly" / "ir_monthly.json"` |
 | `COMPANY_EXCEL_PATH` | `CONFIG_DIR / "market" / "company_excel.json"` |
+| `LITERATURE_VENUES_PATH` | `CONFIG_DIR / "literature" / "venues.json"` |
 | `SUPPLY_CHAIN_PATH` | `CONFIG_DIR / "supply" / "supply_chain.json"` |
 | `SUPPLY_COMPANIES_PATH` | `CONFIG_DIR / "supply" / "supply_companies.json"` |
 | `MATERIAL_STATS_PATH` | `CONFIG_DIR / "supply" / "material_stats.json"` |
@@ -120,6 +122,7 @@
 | `BOJ_BASE` | `os.getenv("BOJ_BASE", "https://www.stat-search.boj.or.jp/api/v1")` |
 | `IRBANK_API_KEY` | `os.getenv("IRBANK_API_KEY", "")` |
 | `IRBANK_API_BASE` | `os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")` |
+| `GEMINI_API_KEY` | `os.getenv("GEMINI_API_KEY", "")` |
 | `LOGMI_EMAIL` | `os.getenv("LOGMI_EMAIL", "")` |
 | `LOGMI_PASSWORD` | `os.getenv("LOGMI_PASSWORD", "")` |
 | `ESTAT_APP_ID` | `os.getenv("ESTAT_APP_ID", "")` |
@@ -203,7 +206,7 @@
 | `OFFSITE_COPY_TIMEOUT_S` | `3 * 60 * 60` |
 | `OFFSITE_CHECK_TIMEOUT_S` | `90 * 60` |
 | `STOCK_STEM` | `"stock"` |
-| `SIDE_DBS` | `( ("paper_trade", "PAPER_TRADE_DB", Path("data") / "paper_trade" / "paper_trade.db"), ("o…` |
+| `SIDE_DBS` | `( ("paper_trade", "PAPER_TRADE_DB", lambda env, root: root / "data" / "paper_trade" / "pa…` |
 | `COPY_CHUNK` | `1024 * 1024` |
 | `RCLONE_RETRIES` | `3` |
 | `RCLONE_COPY_TIMEOUT_S` | `3600.0` |
@@ -217,8 +220,8 @@
 
 | 名前 | 値 |
 |---|---|
-| `KINDS` | `("xbrl", "monthly", "company_excel", "edinet", "briefing", "timely", "logmi")` |
-| `ARCHIVE_INCLUDE` | `{"edinet": "*.zip", "briefing": "*.pdf", "timely": "*.pdf", "logmi": "*.html.gz"}` |
+| `KINDS` | `("xbrl", "monthly", "company_excel", "edinet", "briefing", "timely", "logmi", "literature…` |
+| `ARCHIVE_INCLUDE` | `{"edinet": "*.zip", "briefing": "*.pdf", "timely": "*.pdf", "logmi": "*.html.gz", "litera…` |
 | `MOVE_KINDS` | `frozenset({"edinet"})` |
 | `MOVED_BY_JOB` | `{"briefing": "briefing_offsite"}` |
 | `MOVE_MIN_AGE` | `"10m"` |

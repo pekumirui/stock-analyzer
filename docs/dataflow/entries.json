@@ -23,6 +23,7 @@
   "jobs/fx_rates.py",
   "jobs/jmtba.py",
   "jobs/lake/tanshin_decisions.py",
+  "jobs/literature/literature.py",
   "jobs/market/briefing_index.py",
   "jobs/market/briefing_offsite.py",
   "jobs/market/check_api.py",

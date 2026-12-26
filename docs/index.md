@@ -49,12 +49,13 @@
 | [オルタナティブデータのレイク](jobs/lake.md) | 手書き |
 | [一括ファイル](jobs/bulk.md) | 手書き |
 | [開示の文章のコーパス](jobs/corpus.md) | 手書き |
+| [論文ライブラリの取込規則](jobs/literature.md) | 手書き |
 | [説明会の書き起こし](jobs/transcripts.md) | 手書き |
 | [XBRL の設計](jobs/xbrl.md) | 手書き |
 | [EDINET の取込](jobs/edinet.md) | 手書き |
 | [ペーパートレードの発注と夜間精算](jobs/paper_trade.md) | 手書き |
 | [共通・運用ジョブ](jobs/common.md) ・ [本番 SQLite バックアップ](DESIGN_backup.md) | 手書き |
-| [論文ライブラリの設計（未実装）](DESIGN_literature.md) | 手書き |
+| [論文ライブラリの設計（残りの計画）](DESIGN_literature.md) | 手書き |
 
 ## 実装規約と Wiki 運用
 

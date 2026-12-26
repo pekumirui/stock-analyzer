@@ -19,10 +19,47 @@ class Question:
 
 
 @dataclass(frozen=True)
+class YesNo:
+    key: str
+    instructions: str
+
+
+@dataclass(frozen=True)
+class Choice:
+    key: str
+    instructions: str
+    criteria: tuple[tuple[str, str], ...]
+
+
+AnyQuestion = Question | YesNo | Choice
+
+
+@dataclass(frozen=True)
 class Score:
     value: float
     confidence: float | None
     probabilities: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class Probability:
+    value: float
+    confidence: float
+
+
+@dataclass(frozen=True)
+class Pick:
+    value: str
+    confidence: float
+
+
+Answer = Score | Probability | Pick
+
+
+@dataclass(frozen=True)
+class Reply:
+    answers: dict[str, Answer]
+    tokens: int
 
 
 class Rejected(Exception):
@@ -31,20 +68,36 @@ class Rejected(Exception):
         self.code = code
 
 
-def question_set(questions: tuple[Question, ...]) -> str:
+def question_set(questions: tuple[AnyQuestion, ...]) -> str:
     body = json.dumps([asdict(q) for q in questions], ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
 
 
-def request_body(text: str, questions: tuple[Question, ...]) -> dict:
-    return {
-        "model": MODEL,
-        "input": text,
-        "questions": {
-            q.key: {"type": "score", "instructions": q.instructions, "criteria": list(q.criteria)}
-            for q in questions
-        },
-    }
+def _asked(q: AnyQuestion) -> dict:
+    match q:
+        case Question():
+            return {"type": "score", "instructions": q.instructions, "criteria": list(q.criteria)}
+        case YesNo():
+            return {"type": "noul", "instructions": q.instructions}
+        case Choice():
+            return {"type": "choice", "instructions": q.instructions, "criteria": dict(q.criteria)}
+
+
+def _answered(q: AnyQuestion, a: dict) -> Answer:
+    match q:
+        case Question():
+            conf = a.get("confidence")
+            probs = a["probabilities"]
+            return Score(float(a["score"]), None if conf is None else float(conf),
+                         tuple(float(probs[str(i)]) for i in range(len(q.criteria))))
+        case YesNo():
+            return Probability(float(a["noul"]), float(a["confidence"]))
+        case Choice():
+            return Pick(str(a["choice"]), float(a["confidence"]))
+
+
+def request_body(text: str, questions: tuple[AnyQuestion, ...], model: str = MODEL) -> dict:
+    return {"model": model, "input": text, "questions": {q.key: _asked(q) for q in questions}}
 
 
 def _rejection(response: httpx.Response) -> Rejected:
@@ -55,19 +108,16 @@ def _rejection(response: httpx.Response) -> Rejected:
     return Rejected(str(err.get("code") or err.get("status") or "400"), str(err.get("message") or response.text[:200]))
 
 
-def ask(client: httpx.Client, api_key: str, text: str, questions: tuple[Question, ...]) -> dict[str, Score]:
-    response = client.post(URL, headers={"x-goog-api-key": api_key}, json=request_body(text, questions), timeout=TIMEOUT)
+def send(client: httpx.Client, api_key: str, text: str, questions: tuple[AnyQuestion, ...], model: str) -> Reply:
+    response = client.post(URL, headers={"x-goog-api-key": api_key}, json=request_body(text, questions, model),
+                           timeout=TIMEOUT)
     if response.status_code == 400:
         raise _rejection(response)
     response.raise_for_status()
-    answers = response.json()["answers"]
-    out = {}
-    for q in questions:
-        a = answers[q.key]
-        conf = a.get("confidence")
-        probs = a["probabilities"]
-        out[q.key] = Score(
-            float(a["score"]), None if conf is None else float(conf),
-            tuple(float(probs[str(i)]) for i in range(len(q.criteria))),
-        )
-    return out
+    body = response.json()
+    return Reply({q.key: _answered(q, body["answers"][q.key]) for q in questions},
+                 int((body.get("usage") or {}).get("total_tokens") or 0))
+
+
+def ask(client: httpx.Client, api_key: str, text: str, questions: tuple[Question, ...]) -> dict[str, Score]:
+    return send(client, api_key, text, questions, MODEL).answers
