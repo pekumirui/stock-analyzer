@@ -1,6 +1,6 @@
 # 論文ライブラリ（literature）
 
-市場予想の論文を自動で集め、同じ書式の Markdown にする。持ち主は「論文」タブ、LLM は MCP で同じ本文を読む。要件は 2026-12-26 に持ち主と決めた（KAB-961）。すべての場所から集めて判定し、arXiv の Web 版を Markdown にし、ほかは OpenAlex の PDF を取り、引用をつなぐところまで動いている。動いている分の規則は [`docs/jobs/literature.md`](jobs/literature.md) にあり、ここには残りの計画だけを書く。残りも実装したら、この文書は消す。
+市場予想の論文を自動で集め、同じ書式の Markdown にする。持ち主は「論文」タブ、LLM は MCP で同じ本文を読む。要件は 2026-12-26 に持ち主と決めた（KAB-961）。すべての場所から集めて判定し、arXiv の Web 版を Markdown にし、ほかは OpenAlex の PDF を取って Claude Sonnet で書き起こし、引用をつなぐところまで動いている。動いている分の規則は [`docs/jobs/literature.md`](jobs/literature.md) にあり、ここには残りの計画だけを書く。残りも実装したら、この文書は消す。
 
 ## 決めたこと
 
@@ -15,7 +15,7 @@
 | 本文 | 原文のままの Markdown。要約と訳は作らない |
 | 変換 | arXiv は Web 版から AI なしで作る。PDF しか無い論文は Claude Sonnet |
 | 費用の上限 | 作らない。残高不足や拒否では状態を進めず、次の回が続ける |
-| 過去分の変換 | 持ち主の合図のあと、Azure の VM から `claude -p` で一括で流す。終わるまで、変換を cron に入れない |
+| 過去分の変換 | 道具はできた（[流し方](jobs/literature.md)）。持ち主の合図のあと、Azure の VM から `claude -p` で一括で流す。終わるまで、変換を cron に入れない |
 | 図 | arXiv の Web 版の図は取り込み、画面でも見せる |
 | 落とせない論文 | 書誌とリンクを「本文なし」で載せ、論文タブから PDF を付ける |
 | 関連論文 | 引用している・されている論文と、内容の近い論文 |
@@ -33,15 +33,8 @@
   → 論文タブと MCP
 ```
 
-- ジョブは `jobs/literature/literature.py` の `--steps` に `convert` と `relate` を足す。状態は `has_pdf` から `ready` に進める
+- ジョブは `jobs/literature/literature.py` の `--steps` に `relate` を足す
 - API は待ち行列に入れるだけにし、取得と変換はジョブが行う。応答は p95 で 400ms 以下（`app/api/AGENTS.md`）
-
-### PDF の変換
-
-- ページの画像と、`pypdfium2` で取り出した文字を**両方**渡す。文字と数字は取り出した文字を正とし、読む順・表・式の形は画像で決めさせる。日本語の PDF はフォントを埋め込んでいないことがあり、画像だけでは字が出ない
-- 失敗と拒否は理由を残し、状態を進めない
-- 書き起こしに無い PDF の数字と、PDF に無い書き起こしの数字を数え、多いものに「要確認」の印（`works.needs_review`）を付ける。式の誤りはこれでは見つからないので、画面と MCP の本文に「式は PDF で確かめる」と添える
-- 書き方は Web 版と同じにする（[Markdown の決まり](jobs/literature.md)）
 
 ### 関連論文
 

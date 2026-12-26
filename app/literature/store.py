@@ -149,6 +149,20 @@ class Pending:
     arxiv_version: int | None = None
     withdrawn: bool = False
     openalex: tuple[str, ...] = ()
+    published: str = ""
+
+
+@dataclass(frozen=True)
+class WaitingPdf:
+    data: bytes
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class OpenBatch:
+    batch_id: str
+    sent_at: datetime
+    work_ids: tuple[int, ...]
 
 
 @dataclass
@@ -370,6 +384,62 @@ def often_cited(engine: Engine, citing_from: str, *, share: float, at_least: int
             .order_by(CitationRow.cited_openalex)))
 
 
+def awaiting_conversion(engine: Engine, limit: int = 0) -> list[Pending]:
+    sent = exists().where(BatchRow.work_id == WorkRow.work_id, BatchRow.status == "sent")
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.published)
+         .where(WorkRow.state == State.HAS_PDF.value, WorkRow.fail_count < MAX_FAILURES, ~sent)
+         .order_by(WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
+    with engine.connect() as conn:
+        return [Pending(r.work_id, r.title, r.abstract, published=r.published)
+                for r in conn.execute(q.limit(limit) if limit else q)]
+
+
+def waiting_pdf(engine: Engine, work_id: int) -> WaitingPdf | None:
+    with engine.connect() as conn:
+        updated_at = conn.scalar(select(WorkRow.updated_at).where(
+            WorkRow.work_id == work_id, WorkRow.state == State.HAS_PDF.value))
+    path = work_dir(engine, work_id) / ORIGINAL_PDF
+    return WaitingPdf(path.read_bytes(), updated_at) if updated_at is not None and path.is_file() else None
+
+
+def batch_sent(engine: Engine, batch_id: str, work_ids: Sequence[int]) -> None:
+    now = now_jst()
+    with engine.begin() as conn:
+        conn.execute(insert(BatchRow), [
+            {"batch_id": batch_id, "work_id": i, "sent_at": now, "status": "sent"} for i in work_ids])
+
+
+def batch_unsent(engine: Engine, batch_id: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(delete(BatchRow).where(BatchRow.batch_id == batch_id))
+
+
+def batch_named(engine: Engine, intent: str, batch_id: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(update(BatchRow).where(BatchRow.batch_id == intent).values(batch_id=batch_id))
+
+
+def batch_received(engine: Engine, batch_id: str, work_id: int, *, saved: bool) -> None:
+    with engine.begin() as conn:
+        conn.execute(update(BatchRow).where(BatchRow.batch_id == batch_id, BatchRow.work_id == work_id).values(
+            status="done" if saved else "failed"))
+
+
+def batch_ids(engine: Engine) -> set[str]:
+    with engine.connect() as conn:
+        return set(conn.scalars(select(BatchRow.batch_id).distinct()))
+
+
+def open_batches(engine: Engine) -> list[OpenBatch]:
+    q = select(BatchRow.batch_id, BatchRow.work_id, BatchRow.sent_at).where(BatchRow.status == "sent").order_by(
+        BatchRow.sent_at, BatchRow.batch_id, BatchRow.work_id)
+    found: dict[str, list[Row]] = {}
+    with engine.connect() as conn:
+        for r in conn.execute(q):
+            found.setdefault(r.batch_id, []).append(r)
+    return [OpenBatch(name, rows[0].sent_at, tuple(r.work_id for r in rows)) for name, rows in found.items()]
+
+
 def judged_state(relevance: float, abstract: str) -> State:
     if relevance < BORDERLINE_FROM:
         return State.REJECTED
@@ -454,18 +524,23 @@ def save_figures(engine: Engine, work_id: int, files: Mapping[str, bytes]) -> No
 
 
 def save_text(engine: Engine, work_id: int, sections: Sequence[Section], source: TextSource, *,
-              needs_review: bool = False) -> None:
+              needs_review: bool = False, unchanged_since: datetime | None = None) -> bool:
     if not any(s.kind == Kind.BODY.value and s.text for s in sections):
         raise ValueError("本文が無い")
+    ready = update(WorkRow).where(WorkRow.work_id == work_id).values(
+        state=State.READY.value, text_source=source.value, needs_review=needs_review, fail_count=0,
+        fail_reason=None, updated_at=now_jst())
+    if unchanged_since is not None:
+        ready = ready.where(WorkRow.updated_at == unchanged_since)
     with engine.begin() as conn:
+        if conn.execute(ready).rowcount == 0:
+            return False
         conn.execute(delete(SectionRow).where(SectionRow.work_id == work_id, SectionRow.seq > 0))
         conn.execute(insert(SectionRow), [
             {"work_id": work_id, "seq": n, "title": s.title, "kind": s.kind, "text": s.text, "chars": len(s.text)}
             for n, s in enumerate(sections, start=1)
         ])
-        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
-            state=State.READY.value, text_source=source.value, needs_review=needs_review, fail_count=0,
-            fail_reason=None, updated_at=now_jst()))
+    return True
 
 
 def _latest_judgement():

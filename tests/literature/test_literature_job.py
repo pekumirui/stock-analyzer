@@ -305,4 +305,4 @@ def test_a_second_run_at_the_same_time_leaves_quietly(world, capsys) -> None:
 
 def test_unknown_steps_are_refused() -> None:
     with pytest.raises(SystemExit):
-        literature.parse_args(["--steps", "convert"])
+        literature.parse_args(["--steps", "publish"])

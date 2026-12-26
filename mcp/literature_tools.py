@@ -150,7 +150,7 @@ def _head(detail: WorkDetail) -> dict[str, Any]:
     work = detail.work
     marks = _marks(work)
     if work.needs_review:
-        marks["needs_review"] = "本文の数字が原本と合わない所がある。使う数字は原本で確かめる"
+        marks["needs_review"] = "本文に、原本と合わない数字か抜けがありそう。使う所は原本で確かめる"
     return {"id": str(work.work_id), "title": work.title, **marks, "official_page": work.landing_url}
 
 

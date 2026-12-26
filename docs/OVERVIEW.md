@@ -18,6 +18,7 @@
 | arXiv | 市場予想の論文の書誌・要旨・本文（Web 版。無ければ PDF）・図。`stock.db` でなく `data/literature/` に置く | `jobs/literature/literature.py` |
 | OpenAlex（`OPENALEX_API_KEY`） | 一流誌・国際会議・NBER・人工知能学会論文誌の論文の書誌・要旨・PDF と、論文どうしの引用。1 日 $1 の無料枠（[論文ライブラリ](jobs/literature.md)） | `jobs/literature/literature.py` |
 | ジャパンリンクセンター（JaLC）の REST API | 日本の学会の論文の書誌。要旨は返らない（[論文ライブラリ](jobs/literature.md)） | `jobs/literature/literature.py` |
+| Claude（Message Batches、`claude -p`） | Web 版の無い論文の PDF の書き起こし。過去分が済むまで cron では流さない（[論文ライブラリ](jobs/literature.md)） | `app/literature/batch.py`, `tools/literature/bulk_convert.py` |
 | e-Stat・経済産業省 | 生産動態統計、石油統計、貿易統計 | `jobs/supply/material_stats.py` |
 | 株探・Yahoo Finance・Frankfurter（ECB） | 夜間 PTS ランキング、1 分足（直近 7 日）、EUR 基準の為替レート | `jobs/market/pts_snapshot.py`, `jobs/market/intraday_1m.py`, `jobs/fx_rates.py` |
 | FRED（セントルイス連銀。ALFRED の版） | 米金利・VIX・原油・銅・米 CPI・雇用・半導体生産、日本の長期金利・GDP・輸出（改定前の版も持つ） | `jobs/fred.py` |

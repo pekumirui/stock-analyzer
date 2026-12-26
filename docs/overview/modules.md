@@ -162,19 +162,20 @@ flowchart LR
   n17["tools/corpus"]:::own
   n18["tools/dataflow"]:::own
   n19["tools/jobs"]:::own
-  n20["tools/logmi"]:::own
-  n21["tools/market"]:::own
-  n22["tools/mcp"]:::own
-  n23["tools/monthly"]:::own
-  n24["tools/overview"]:::own
-  n25["tools/paper_trade"]:::own
-  n26["tools/schema"]:::own
-  n27["tools/screen"]:::own
-  n28["tools/settings"]:::own
-  n29["tools/tdnet_pdf"]:::own
-  n30["tools/wiki"]:::own
-  n31["tools/xbrl"]:::own
-  n32["vendor"]:::ext
+  n20["tools/literature"]:::own
+  n21["tools/logmi"]:::own
+  n22["tools/market"]:::own
+  n23["tools/mcp"]:::own
+  n24["tools/monthly"]:::own
+  n25["tools/overview"]:::own
+  n26["tools/paper_trade"]:::own
+  n27["tools/schema"]:::own
+  n28["tools/screen"]:::own
+  n29["tools/settings"]:::own
+  n30["tools/tdnet_pdf"]:::own
+  n31["tools/wiki"]:::own
+  n32["tools/xbrl"]:::own
+  n33["vendor"]:::ext
   n0 --> n3
   n0 --> n7
   n15 --> n2
@@ -187,35 +188,36 @@ flowchart LR
   n15 --> n11
   n16 --> n18
   n16 --> n19
-  n16 --> n22
-  n16 --> n24
-  n16 --> n26
+  n16 --> n23
+  n16 --> n25
   n16 --> n27
   n16 --> n28
+  n16 --> n29
   n17 --> n3
   n17 --> n7
   n17 --> n11
   n19 --> n18
-  n19 --> n22
-  n20 --> n3
-  n20 --> n10
-  n20 --> n12
-  n21 --> n7
-  n21 --> n11
-  n23 --> n1
-  n23 --> n8
-  n23 --> n11
-  n23 --> n13
-  n24 --> n18
-  n24 --> n19
-  n25 --> n9
-  n26 --> n18
+  n19 --> n23
+  n20 --> n6
+  n21 --> n3
+  n21 --> n10
+  n21 --> n12
+  n22 --> n7
+  n22 --> n11
+  n24 --> n1
+  n24 --> n8
+  n24 --> n11
+  n24 --> n13
+  n25 --> n18
+  n25 --> n19
+  n26 --> n9
   n27 --> n18
-  n29 --> n11
-  n29 --> n14
-  n30 --> n26
-  n31 --> n11
-  n31 --> n32
+  n28 --> n18
+  n30 --> n11
+  n30 --> n14
+  n31 --> n27
+  n32 --> n11
+  n32 --> n33
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -259,6 +261,7 @@ flowchart LR
 | `tools/dataflow` | `app` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |
+| `tools/literature` | `app/literature` |
 | `tools/logmi` | `app`, `app/corpus`, `app/transcripts`, `jobs/corpus` |
 | `tools/market` | `app`, `app/market`, `app/xbrl` |
 | `tools/mcp` |  |
