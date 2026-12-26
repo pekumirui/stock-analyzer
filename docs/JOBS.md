@@ -96,6 +96,7 @@ gantt
   material_stats :milestone, 07:15, 0m
   material_stats :milestone, 07:45, 0m
   section 共通・運用
+  literature 毎時 05 分 :00:05, 23:05
   bulk_files :milestone, 00:12, 0m
   timely 続き 2/6 :milestone, 00:30, 0m
   tanshin 続き 3/6 :milestone, 00:30, 0m
@@ -112,10 +113,16 @@ gantt
   literature :milestone, 11:33, 0m
   timely 毎時 32 分 続き 11/12 :12:32, 22:32
   tanshin 毎時 32 分 続き 12/12 :12:32, 22:32
+  literature :milestone, 12:47, 0m
+  literature :milestone, 18:47, 0m
   timely 毎時 02 分 続き 11/12 :13:02, 23:02
   tanshin 毎時 02 分 続き 12/12 :13:02, 23:02
   logmi 平日 毎時 40 分 :15:40, 22:40
   jmtba :milestone, 16:25, 0m
+  literature :milestone, 17:12, 0m
+  literature :milestone, 23:12, 0m
+  literature :milestone, 17:41, 0m
+  literature :milestone, 20:41, 0m
   settle 平日 続き 2/2 :milestone, 20:30, 0m
   section systemd
   stock-kernel-reboot.timer :milestone, 04:35, 0m
@@ -179,7 +186,11 @@ gantt
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |
-| `literature/literature` | 共通・運用 | 毎日 11:33 | `--venues arxiv --steps add,collect,judge,fetch,relate` |
+| `literature/literature` | 共通・運用 | 毎日 0〜10・12〜23 時の毎時 05 分 | `--steps add,fetch,figures --minutes 50` |
+| `literature/literature` | 共通・運用 | 毎日 17:12・23:12 | `--steps judge` |
+| `literature/literature` | 共通・運用 | 毎日 17:41・20:41 | `--steps pdf` |
+| `literature/literature` | 共通・運用 | 毎日 12:47・18:47 | `--steps relate` |
+| `literature/literature` | 共通・運用 | 毎日 11:33 | `--venues arxiv --steps collect,judge` |
 | `literature/literature` | 共通・運用 | 日曜 06:17 | `--venues openalex,jalc --steps collect,judge,cite` |
 | `ops/backup_data` | 共通・運用 | 毎日 03:30 |  |
 | `ops/backup_db` | 共通・運用 | 毎日 05:00 |  |

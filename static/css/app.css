@@ -1191,10 +1191,17 @@
   .lit-math { overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; padding:2px 0; }
   .lit-math .katex-display { margin:0; padding:4px 0; }
   .lit-math .katex-display > .katex { width:max-content; min-width:100%; }
+  .lit-math .katex-display > .katex > .katex-html:has(> .katex-tag) { display:flex; align-items:baseline; }
+  .lit-math .katex-display > .katex > .katex-html > .katex-tag { position:static; flex:none; margin-left:auto; padding-left:1.5em; }
+  .lit-math .katex-html:has(> .katex-tag) > .katex-base { flex:none; }
+  .lit-math .katex-html:has(> .katex-tag) > .katex-base:first-child { margin-left:auto; }
+  .lit-math .katex-display > .katex > .katex-html:has(> .katex-newline) { display:block; padding-inline:4em; }
+  .lit-math .katex-display > .katex > .katex-html:has(> .katex-newline) > .katex-tag { position:absolute; }
   .lit-wide { overflow-x:auto; overflow-y:hidden; }
   .md-tex:not(.done), .md-tex .katex-error { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; overflow-wrap:anywhere; }
   .lit-abstract .katex, .lit-md .katex, .lit-title .katex, #lit-page h2 .katex, #lit-page h3 .katex { font-size:1.08em; }
   .lit-fig { margin-inline:0; }
+  .lit-fig-later { padding:14px 12px; background:var(--row); color:var(--sub); font-size:14px; }
   .lit-fig-box { overflow-x:auto; overscroll-behavior-x:contain; }
   .lit-fig-btn { display:block; min-width:100%; padding:0; border:0; background:var(--bg); cursor:zoom-in; }
   .lit-fig.zoom .lit-fig-btn { cursor:zoom-out; width:max-content; }

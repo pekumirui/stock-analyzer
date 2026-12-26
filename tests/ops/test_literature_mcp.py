@@ -23,6 +23,7 @@ from app.literature import db, store
 from app.literature.db import IdKind, State, TextSource
 from app.literature.markdown import Section
 from app.literature.store import Record, Tag
+from tests.literature.world import put_figures
 from tests.market.test_briefing_index import _build_pdf
 
 NAMES = tuple(name for name in literature_tools.TOOL_NAMES if name != "literature_add")
@@ -50,7 +51,7 @@ def _paper(engine, number: str, title: str, *, abstract: str = "We rank stocks."
 
 
 def _text(engine, paper: str, *sections: Section, **figures: bytes) -> str:
-    store.save_figures(engine, int(paper), {name.replace("_", "."): data for name, data in figures.items()})
+    put_figures(engine, int(paper), {name.replace("_", "."): data for name, data in figures.items()})
     store.save_text(engine, int(paper), sections or (Section("1 Intro", "body", "Momentum pays."),), TextSource.ARXIV_HTML)
     return paper
 
@@ -167,6 +168,12 @@ def test_read_says_why_there_is_no_text(engine, state, says) -> None:
         store.attach_pdf(engine, int(paper), _build_pdf([{"lines": ["One"]}]))
     assert says in json.loads(_ok("literature_read", id=paper)[0]["text"])["text"]
     assert says in _refused("literature_read", id=paper, section=1)
+
+
+def test_read_says_how_many_figures_are_still_to_come(engine) -> None:
+    paper = _text(engine, _paper(engine, "2612.00001", "Any title"), Section("1", "body", "![A](pending:https://arxiv.org/html/1/a.png)"))
+    assert "図 1 枚はこれから取る" in json.loads(_ok("literature_read", id=paper)[0]["text"])["text"]
+    assert "1 枚は、これから取る" in _refused("literature_page", id=paper, figure="f01.png")
 
 
 def test_every_state_without_text_has_a_reason() -> None:

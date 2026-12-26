@@ -145,7 +145,9 @@ def _text_status(detail: WorkDetail) -> str:
     if work.text_source is None:
         return _NO_TEXT[work.state]
     status = _MADE_FROM[work.text_source]
-    return status if work.state is State.READY else f"{status}。ただし前の版で、新しい版の本文はこれから作る"
+    if work.state is not State.READY:
+        status += "。ただし前の版で、新しい版の本文はこれから作る"
+    return f"{status}。図 {detail.awaited_figures} 枚はこれから取る" if detail.awaited_figures else status
 
 
 def _head(detail: WorkDetail) -> dict[str, Any]:
@@ -238,7 +240,8 @@ def _figure(engine: Engine, detail: WorkDetail, name: str, dpi: int) -> str | li
     path = store.figure_path(engine, detail.work.work_id, name)
     figures = _figures(engine, detail)
     if path is None:
-        raise ValueError(f"図 {name} は無い。ある図: {', '.join(figures) or 'なし'}")
+        later = f"。ほかに {detail.awaited_figures} 枚は、これから取る" if detail.awaited_figures else ""
+        raise ValueError(f"図 {name} は無い。ある図: {', '.join(figures) or 'なし'}{later}")
     head = {**_head(detail), "figure": name}
     if at := figures.get(name):
         head |= {"section": at.section, "caption": at.caption or "無い（章の本文の前後にある）"}

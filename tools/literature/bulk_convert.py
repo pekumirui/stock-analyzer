@@ -12,7 +12,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -32,6 +32,7 @@ GATE_WAITS = (5, 20, 60)
 GATE_TIMEOUT_SEC = 600
 RESET_SLACK_SEC = 60
 MAX_TROUBLES = 3
+LOOK_AGAIN_SEC = 300
 TOKENS_IN_PER_PAGE = 4000
 TOKENS_OUT_PER_PAGE = 1100
 ORIGINAL = "original.pdf"
@@ -68,6 +69,7 @@ class Totals:
     failures: list[str] = field(default_factory=list)
     spent: Spent = field(default_factory=Spent)
     pages: int = 0
+    started: int = 0
 
 
 def _clock(at: float) -> str:
@@ -81,6 +83,7 @@ class Run:
         self.max_wait = args.max_wait_hours * 3600
         self.max_usage = args.max_usage / 100
         self.claude = Claude(shlex.split(args.claude), self.note_windows)
+        self.writers = ThreadPoolExecutor(args.jobs)
         self.stopping = threading.Event()
         self.why = ""
         self.lock = threading.RLock()
@@ -101,10 +104,10 @@ class Run:
 
     def ask_gate(self, *command: str, stdin: bytes = b"") -> bytes:
         reason = ""
-        for wait in (0, *GATE_WAITS):
-            if wait:
-                print(f"入口の {command[0]} を {wait} 秒後にやり直す: {reason}", flush=True)
-                self.stopping.wait(wait)
+        for pause in (0, *GATE_WAITS):
+            if pause:
+                print(f"入口の {command[0]} を {pause} 秒後にやり直す: {reason}", flush=True)
+                self.stopping.wait(pause)
             self.check()
             try:
                 done = subprocess.run([*self.gate, *command], input=stdin, capture_output=True, timeout=GATE_TIMEOUT_SEC,
@@ -143,11 +146,11 @@ class Run:
             self.stopping.wait(min(left, 30))
         self.check()
 
-    def transcribe(self, source: convert.Source, part: Part, spent: Spent) -> Answer:
+    def transcribe(self, source: convert.Source, part: Part) -> tuple[Answer, Spent]:
         while True:
             self.wait_for_room()
             try:
-                answer, more = self.claude.transcribe(source, part)
+                return self.claude.transcribe(source, part)
             except Limited as e:
                 self.pause(e.resets_at, str(e))
                 continue
@@ -157,8 +160,6 @@ class Run:
             except Trouble:
                 self.check()
                 raise
-            spent.add(more)
-            return answer
 
     def original(self, work: Work, folder: Path) -> bytes | None:
         path = folder / ORIGINAL
@@ -171,23 +172,38 @@ class Run:
         _write(path, data)
         return data
 
+    def part(self, source: convert.Source, part: Part, folder: Path, given_up: threading.Event) -> tuple[Answer, Spent] | None:
+        kept = folder / f"{part.first}-{part.last}.json"
+        if kept.is_file():
+            body = json.loads(kept.read_bytes())
+            return Answer(part, body["text"], body["stop"]), Spent()
+        if given_up.is_set():
+            return None
+        try:
+            answer, spent = self.transcribe(source, part)
+        except BaseException:
+            given_up.set()
+            raise
+        if convert.defect(source, answer):
+            given_up.set()
+        else:
+            _write(kept, json.dumps({"text": answer.text, "stop": answer.stop}, ensure_ascii=False).encode())
+        return answer, spent
+
     def answers(self, data: bytes, folder: Path, spent: Spent) -> tuple[list[Answer], bool]:
         try:
             source = convert.read_pdf(data)
         except ConversionFailed:
             return [], False
-        out: list[Answer] = []
-        for part in convert.plan(source):
-            kept = folder / f"{part.first}-{part.last}.json"
-            if kept.is_file():
-                body = json.loads(kept.read_bytes())
-                out.append(Answer(part, body["text"], body["stop"]))
-                continue
-            out.append(answer := self.transcribe(source, part, spent))
-            if convert.defect(source, answer):
-                return out, True
-            _write(kept, json.dumps({"text": answer.text, "stop": answer.stop}, ensure_ascii=False).encode())
-        return out, False
+        given_up = threading.Event()
+        futures = [self.writers.submit(self.part, source, part, folder, given_up) for part in convert.plan(source)]
+        wait(futures)
+        written = [found for future in futures if not future.exception() and (found := future.result())]
+        for _, more in written:
+            spent.add(more)
+        if trouble := next(filter(None, (future.exception() for future in futures)), None):
+            raise trouble
+        return [answer for answer, _ in written], given_up.is_set()
 
     def convert(self, work: Work) -> Done:
         self.check()
@@ -245,8 +261,9 @@ def _only_one(folder: Path) -> Iterator[bool]:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="変換待ちの論文の PDF を、契約枠の claude -p で書き起こして本番に戻す（KAB-961）。止めても、同じコマンドで続きから流せる")
-    ap.add_argument("--jobs", type=int, default=2, help="同時に書き起こす論文の数")
-    ap.add_argument("--limit", type=int, default=0, help="扱う論文の数。0 で全部")
+    ap.add_argument("--jobs", type=int, default=2, help="claude を同時に動かす数。長い論文は分けた回を並べて書かせる")
+    ap.add_argument("--follow", action="store_true", help="待ちが無くなっても数分おきに見に行き、PDF が届きしだい変換する。Ctrl-C で止める")
+    ap.add_argument("--limit", type=int, default=0, help="始める論文の数。0 で全部")
     ap.add_argument("--dry-run", action="store_true", help="本数・ページ数・見込みトークンだけを出す")
     ap.add_argument("--max-usage", type=float, default=90, help="契約枠をこの割合（%%）まで使ったら、上限に当たったのと同じに扱う")
     ap.add_argument("--max-wait-hours", type=float, default=6, help="枠の解除がこの時間より先なら、待たずに止める。0 で待たない")
@@ -259,23 +276,51 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def _all(run: Run, works: Sequence[Work], jobs: int) -> Totals:
+def _tell(run: Run, totals: Totals, done: Done, started: int) -> None:
+    totals.results[done.result] += 1
+    totals.spent.add(done.spent)
+    totals.pages += done.work.pages
+    if done.result not in (Result.SAVED, Result.REVIEW):
+        totals.failures.append(f"work_id={done.work.work_id} {done.result} {done.reason}")
+    print(f"[{sum(totals.results.values())}/{started}] {done.result} work_id={done.work.work_id} pages={done.work.pages} "
+          f"parts={done.parts} in={done.spent.tokens_in} out={done.spent.tokens_out} {done.seconds:.0f}s {_usage(run)} "
+          f"| {done.work.title[:60]}{f' | {done.reason}' if done.reason else ''}", flush=True)
+
+
+def _all(run: Run, works: Sequence[Work], args: argparse.Namespace) -> Totals:
     totals = Totals()
-    with ThreadPoolExecutor(jobs) as pool:
-        futures = [pool.submit(run.convert, w) for w in works]
-        for future in as_completed(futures):
-            try:
-                done = future.result()
-            except Stopped:
-                continue
-            totals.results[done.result] += 1
-            totals.spent.add(done.spent)
-            totals.pages += done.work.pages
-            if done.result not in (Result.SAVED, Result.REVIEW):
-                totals.failures.append(f"work_id={done.work.work_id} {done.result} {done.reason}")
-            print(f"[{sum(totals.results.values())}/{len(works)}] {done.result} work_id={done.work.work_id} pages={done.work.pages} "
-                  f"parts={done.parts} in={done.spent.tokens_in} out={done.spent.tokens_out} {done.seconds:.0f}s {_usage(run)} "
-                  f"| {done.work.title[:60]}{f' | {done.reason}' if done.reason else ''}", flush=True)
+    working: dict[Future[Done], int] = {}
+    looked = time.monotonic()
+    with run.writers, ThreadPoolExecutor(args.jobs) as pool:
+        def start(waiting: Sequence[Work]) -> None:
+            fresh = [w for w in waiting if w.work_id not in working.values()]
+            for work in fresh[:args.limit - totals.started] if args.limit else fresh:
+                working[pool.submit(run.convert, work)] = work.work_id
+                totals.started += 1
+
+        start(works)
+        while working or args.follow and not run.stopping.is_set() and not 0 < args.limit <= totals.started:
+            until_look = max(0.0, looked + LOOK_AGAIN_SEC - time.monotonic()) if args.follow else None
+            if working:
+                finished, _ = wait(working, timeout=until_look if len(working) < args.jobs else None, return_when=FIRST_COMPLETED)
+            else:
+                finished = set()
+                run.stopping.wait(until_look)
+            for future in finished:
+                del working[future]
+                try:
+                    _tell(run, totals, future.result(), totals.started)
+                except Stopped:
+                    continue
+                except Exception as e:
+                    run.stop(f"思わぬ失敗: {type(e).__name__}")
+                    raise
+            if args.follow and len(working) < args.jobs and time.monotonic() >= looked + LOOK_AGAIN_SEC and not run.stopping.is_set():
+                try:
+                    start(run.waiting())
+                except Stopped:
+                    continue
+                looked = time.monotonic()
     return totals
 
 
@@ -293,17 +338,16 @@ def main(argv: list[str] | None = None) -> int:
         except Stopped:
             print(run.why, flush=True)
             return 1
-        works = works[:args.limit] if args.limit else works
-        print(f"変換待ち {_estimate(works)}", flush=True)
-        if args.dry_run or not works:
+        print(f"変換待ち {_estimate(works[:args.limit] if args.limit else works)}", flush=True)
+        if args.dry_run or not works and not args.follow:
             return 0
         started = time.monotonic()
-        totals = _all(run, works, args.jobs)
+        totals = _all(run, works, args)
         for line in totals.failures:
             print(line, flush=True)
         results, spent = totals.results, totals.spent
         print(f"成功={results[Result.SAVED]} 要確認={results[Result.REVIEW]} 失敗={results[Result.FAILED]} 変わった={results[Result.STALE]} "
-              f"中断={results[TROUBLE]} 残り={len(works) - results[Result.SAVED] - results[Result.REVIEW]} ページ={totals.pages} 回数={spent.parts} "
+              f"中断={results[TROUBLE]} 残り={totals.started - results[Result.SAVED] - results[Result.REVIEW]} ページ={totals.pages} 回数={spent.parts} "
               f"入力={spent.tokens_in} 出力={spent.tokens_out} API 換算=${spent.usd:.2f} {time.monotonic() - started:.0f}s", flush=True)
         print("契約枠 " + " ".join(f"{WINDOW_NAMES.get(n, n)} {w.used:.0%}→{run.windows[n].used:.0%}"
                                   for n, w in run.first_windows.items()), flush=True)

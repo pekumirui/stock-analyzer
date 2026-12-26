@@ -3,11 +3,15 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
+from itertools import groupby
+from math import inf
 from pathlib import Path
+from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -18,20 +22,24 @@ from sqlalchemy.engine import Engine
 from app import config
 from app.lake.decisions import ipv4_client
 from app.literature import additions, arxiv, batch, citations, jalc, openalex, store
-from app.literature.db import IdKind, State, job_lock, open_engine
+from app.literature.db import IdKind, Lane, State, lane, open_engine
 from app.literature.embed import Embedder
-from app.literature.fetch import from_arxiv, from_openalex
+from app.literature.fetch import OutOfTime, figures, from_arxiv, from_openalex
 from app.literature.judge import Judge
 from app.literature.openalex import OpenAlex, Spent
 from app.literature.related import relate
-from app.literature.store import Pending
-from app.literature.venues import chosen
+from app.literature.store import AwaitedFigures, Pending, Record
+from app.literature.venues import Venue, chosen
 from app.literature.web import Blocked, FetchError, Site, http_client
 
-STEPS = ("add", "collect", "judge", "cite", "fetch", "convert", "relate")
-DAILY_STEPS = ("add", "collect", "judge", "cite", "fetch", "relate")
+STEPS = ("add", "collect", "judge", "cite", "fetch", "pdf", "figures", "convert", "relate")
+PAID_STEP = "convert"
 MAX_ERRORS = 3
+W = TypeVar("W", Pending, AwaitedFigures)
 NO_KEY = "OPENALEX_API_KEY が無いので"
+
+
+FETCHED = {State.READY: "fetched", State.HAS_PDF: "pdf", State.NO_TEXT: "none", None: "changed"}
 
 
 @dataclass(frozen=True)
@@ -48,9 +56,10 @@ class Sites:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="市場予想の論文の書誌を集め、関係があるかを判定し、引用・本文・関連する論文を literature.db に入れる（KAB-961）")
-    ap.add_argument("--steps", default=",".join(DAILY_STEPS), help="流す手順。カンマ区切りで add, collect, judge, cite, fetch, convert, relate。convert は従量課金の Batch に PDF を送り、前の回の結果を受け取る。省略では流さない")
+    ap.add_argument("--steps", default=",".join(s for s in STEPS if s != PAID_STEP), help="流す手順。カンマ区切りで add, collect, judge, cite, fetch（arXiv の本文）, pdf（OpenAlex の PDF）, figures（arXiv の図）, convert, relate。相手ごとのロックをほかの回が持っていれば、その手順だけ飛ばす。convert は従量課金の Batch に PDF を送り、前の回の結果を受け取る。省略では流さない")
     ap.add_argument("--venues", default="", help="collect が読む場所。venues.json の key か取り方（arxiv, openalex, jalc）をカンマ区切りで。省略で全部")
-    ap.add_argument("--limit", type=int, default=0, help="judge・fetch・convert・relate がそれぞれ新しく扱う論文の数。0 で全部")
+    ap.add_argument("--limit", type=int, default=0, help="judge・fetch・pdf・figures・convert・relate がそれぞれ新しく扱う論文の数。0 で全部")
+    ap.add_argument("--minutes", type=int, default=0, help="fetch・pdf・figures は、始めてからこの分数を過ぎたら残りを次の回に任せる。0 で終わるまで")
     ap.add_argument("--since", type=date.fromisoformat, help="collect がこの日（YYYY-MM-DD）以降に出た・直った論文を取る。省略すると arXiv は前回の続き、ほかは 2024 年以降を全部読み直す")
     args = ap.parse_args(argv)
     args.steps = _names(args.steps)
@@ -60,8 +69,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         args.venues = chosen(_names(args.venues))
     except ValueError as e:
         ap.error(str(e))
-    if args.limit < 0:
-        ap.error("--limit must be >= 0")
+    if args.limit < 0 or args.minutes < 0:
+        ap.error("--limit と --minutes は 0 以上")
     return args
 
 
@@ -69,55 +78,77 @@ def _names(value: str) -> list[str]:
     return [s.strip() for s in value.split(",") if s.strip()]
 
 
+@contextmanager
+def _alone(step: str, name: Lane, site: Site | None = None) -> Iterator[bool]:
+    with lane(name) as held:
+        if not held:
+            print(f"busy {step} は飛ばす（{name.value} をほかの回が使っている）", flush=True)
+        elif site:
+            site.rest()
+        yield held
+
+
+def _add(engine: Engine, kind: IdKind, numbers: list[str], look_up: additions.LookUp) -> dict[str, int]:
+    try:
+        tally = additions.take(engine, kind, numbers, look_up)
+    except Spent as e:
+        print(f"add stopped {e}（残りは次の回）", flush=True)
+    except (Blocked, FetchError) as e:
+        print(f"add error {e}", flush=True)
+        return {"errors": 1}
+    else:
+        return {"added": tally.added, "unknown": tally.unknown}
+    return {}
+
+
 def run_add(engine: Engine, sites: Sites) -> dict[str, int]:
     out = Counter(added=0, unknown=0, errors=0)
-    look_ups = {IdKind.ARXIV: partial(arxiv.by_numbers, sites.arxiv)}
+    look_ups = {IdKind.ARXIV: (Lane.ARXIV, sites.arxiv, partial(arxiv.by_numbers, sites.arxiv))}
     if sites.openalex:
-        look_ups[IdKind.DOI] = partial(openalex.by_dois, sites.openalex)
+        look_ups[IdKind.DOI] = (Lane.OPENALEX, sites.openalex.site, partial(openalex.by_dois, sites.openalex))
     for kind, numbers in additions.waiting(engine).items():
         if kind not in look_ups:
             print(f"add skip {NO_KEY} {kind.value} {len(numbers)} 本を足さない", flush=True)
             continue
-        try:
-            tally = additions.take(engine, kind, numbers, look_ups[kind])
-        except Spent as e:
-            print(f"add stopped {e}（残りは次の回）", flush=True)
-        except (Blocked, FetchError) as e:
-            print(f"add error {e}", flush=True)
-            out["errors"] += 1
-        else:
-            out.update(added=tally.added, unknown=tally.unknown)
+        name, site, look_up = look_ups[kind]
+        with _alone("add", name, site) as held:
+            if held:
+                out.update(_add(engine, kind, numbers, look_up))
     return dict(out)
 
 
+def _collect(engine: Engine, read: Callable[[Venue, date], list[Record]], venue: Venue, since: date, out: Counter[str]) -> None:
+    try:
+        records = read(venue, since)
+    except Spent as e:
+        print(f"collect stopped venue={venue.key} {e}（残りは次の回）", flush=True)
+        return
+    except (Blocked, FetchError, arxiv.TooDeep) as e:
+        print(f"collect error venue={venue.key} {e}", flush=True)
+        out["errors"] += 1
+        return
+    added = [store.put_record(engine, record) for record in records]
+    new = sum(a.created for a in added)
+    out.update(new=new, renewed=sum(a.renewed for a in added))
+    print(f"collect {venue.key} since={since} seen={len(records)} new={new}", flush=True)
+
+
 def run_collect(engine: Engine, sites: Sites, args: argparse.Namespace) -> dict[str, int]:
-    out = {"new": 0, "renewed": 0, "errors": 0}
-    readers = {"arxiv": partial(arxiv.collect, sites.arxiv), "jalc": partial(jalc.collect, sites.jalc)}
+    out = Counter(new=0, renewed=0, errors=0)
+    readers = {Lane.ARXIV: (sites.arxiv, partial(arxiv.collect, sites.arxiv)), Lane.JALC: (sites.jalc, partial(jalc.collect, sites.jalc))}
     if sites.openalex:
-        readers["openalex"] = partial(openalex.collect, sites.openalex)
-    arxiv_since = arxiv.default_since(engine)
-    for venue in args.venues:
-        if not venue.ids:
+        readers[Lane.OPENALEX] = (sites.openalex.site, partial(openalex.collect, sites.openalex))
+    for via, together in groupby((v for v in args.venues if v.ids), key=lambda v: Lane(v.via)):
+        if via not in readers:
+            print(f"collect skip {', '.join(v.key for v in together)} {NO_KEY}読まない", flush=True)
             continue
-        if venue.via not in readers:
-            print(f"collect skip venue={venue.key} {NO_KEY}読まない", flush=True)
-            continue
-        since = args.since or (arxiv_since if venue.via == "arxiv" else date.fromisoformat(venue.since))
-        try:
-            records = readers[venue.via](venue, since)
-        except Spent as e:
-            print(f"collect stopped venue={venue.key} {e}（残りは次の回）", flush=True)
-            continue
-        except (Blocked, FetchError, arxiv.TooDeep) as e:
-            print(f"collect error venue={venue.key} {e}", flush=True)
-            out["errors"] += 1
-            continue
-        added = [store.put_record(engine, record) for record in records]
-        new = sum(a.created for a in added)
-        out["new"] += new
-        out["renewed"] += sum(a.renewed for a in added)
-        print(f"collect {venue.key} since={since} seen={len(records)} new={new}", flush=True)
-    return out
+        site, read = readers[via]
+        with _alone("collect", via, site) as held:
+            newest = arxiv.default_since(engine)
+            for venue in together if held else ():
+                since = args.since or (newest if via is Lane.ARXIV else date.fromisoformat(venue.since))
+                _collect(engine, read, venue, since, out)
+    return dict(out)
 
 
 def run_judge(engine: Engine, args: argparse.Namespace, judge: Judge | None) -> dict[str, int]:
@@ -130,12 +161,9 @@ def run_judge(engine: Engine, args: argparse.Namespace, judge: Judge | None) -> 
     return {"judged": tally.judged, "rejected_by_api": tally.rejected, "errors": tally.errors}
 
 
-def run_cite(engine: Engine, sites: Sites) -> dict[str, int]:
-    if not sites.openalex:
-        print(f"{NO_KEY} cite は何もしない", flush=True)
-        return {}
+def run_cite(engine: Engine, api: OpenAlex) -> dict[str, int]:
     try:
-        tally = citations.link(engine, sites.openalex)
+        tally = citations.link(engine, api)
     except Spent as e:
         print(f"cite stopped {e}（残りは次の回）", flush=True)
         return {}
@@ -145,30 +173,43 @@ def run_cite(engine: Engine, sites: Sites) -> dict[str, int]:
     return {"cited": tally.cited, "not_in_openalex": tally.unknown, "classics": tally.classics}
 
 
-def _fetch_from(name: str, engine: Engine, works: list[Pending], fetch: Callable[[Pending], State], out: Counter[str]) -> None:
+def _each(engine: Engine, step: str, works: Iterable[W], fetch: Callable[[W], str], give_up: State,
+          out_of_time: Callable[[], bool]) -> Counter[str]:
+    out = Counter(errors=0)
     in_a_row = 0
     for work in works:
         try:
-            state = fetch(work)
+            if out_of_time():
+                raise OutOfTime
+            got = fetch(work)
+        except OutOfTime:
+            print(f"{step} stopped 決めた時間を使った（残りは次の回）", flush=True)
+            break
         except Spent as e:
-            print(f"fetch stopped {e}（残りは次の回）", flush=True)
-            return
+            print(f"{step} stopped {e}（残りは次の回）", flush=True)
+            break
         except Blocked as e:
-            print(f"fetch stopped {e}（残りは次の回）", flush=True)
+            print(f"{step} stopped {e}（残りは次の回）", flush=True)
             out["errors"] += 1
-            return
+            break
         except FetchError as e:
-            store.record_failure(engine, work.work_id, str(e), give_up=State.NO_TEXT)
-            print(f"fetch error work_id={work.work_id} {e}", flush=True)
+            store.record_failure(engine, work.work_id, str(e), give_up=give_up, unchanged_since=work.updated_at)
+            print(f"{step} error work_id={work.work_id} {e}", flush=True)
             out["errors"] += 1
             in_a_row += 1
             if in_a_row >= MAX_ERRORS:
-                print(f"fetch stopped {name} から続けて取れない（残りは次の回）", flush=True)
-                return
+                print(f"{step} stopped 続けて取れない（残りは次の回）", flush=True)
+                break
             continue
         in_a_row = 0
-        out[{State.READY: "fetched", State.HAS_PDF: "pdf", State.NO_TEXT: "none"}[state]] += 1
-        print(f"fetch {state.value} work_id={work.work_id} from={name}", flush=True)
+        out[got] += 1
+        print(f"{step} {got} work_id={work.work_id}", flush=True)
+    return out
+
+
+def run_fetch(engine: Engine, sites: Sites, args: argparse.Namespace, out_of_time: Callable[[], bool]) -> dict[str, int]:
+    return _each(engine, "fetch", store.awaiting_text(engine, args.limit),
+                 lambda work: FETCHED[from_arxiv(engine, sites.arxiv, work)], State.NO_TEXT, out_of_time)
 
 
 def _stored_pdfs(api: OpenAlex, works: list[Pending]) -> dict[int, str]:
@@ -177,25 +218,33 @@ def _stored_pdfs(api: OpenAlex, works: list[Pending]) -> dict[int, str]:
     return {owner[number]: number for number in having if number in owner}
 
 
-def run_fetch(engine: Engine, sites: Sites, args: argparse.Namespace) -> dict[str, int]:
-    out = Counter(fetched=0, pdf=0, none=0, errors=0)
-    works = store.awaiting_text(engine, args.limit)
-    _fetch_from("arxiv", engine, [w for w in works if w.arxiv], partial(from_arxiv, engine, sites.arxiv), out)
-    others = [w for w in works if not w.arxiv]
-    api = sites.openalex
-    if others and api is None:
-        print(f"{NO_KEY} arXiv に無い {len(others)} 本の本文は取らない", flush=True)
-    elif others:
-        try:
-            stored = _stored_pdfs(api, others)
-        except Spent as e:
-            print(f"fetch stopped {e}（残りは次の回）", flush=True)
-        except (Blocked, FetchError) as e:
-            print(f"fetch stopped {e}（残りは次の回）", flush=True)
-            out["errors"] += 1
-        else:
-            _fetch_from("openalex", engine, others, lambda w: from_openalex(engine, api, w, stored.get(w.work_id)), out)
-    return dict(out)
+def run_pdf(engine: Engine, api: OpenAlex, args: argparse.Namespace, out_of_time: Callable[[], bool]) -> dict[str, int]:
+    works = store.awaiting_text(engine, args.limit, on_arxiv=False)
+    try:
+        stored = _stored_pdfs(api, works)
+    except Spent as e:
+        print(f"pdf stopped {e}（残りは次の回）", flush=True)
+        return {}
+    except (Blocked, FetchError) as e:
+        print(f"pdf stopped {e}（残りは次の回）", flush=True)
+        return {"errors": 1}
+    return _each(engine, "pdf", works, lambda work: FETCHED[from_openalex(engine, api, work, stored.get(work.work_id))],
+                 State.NO_TEXT, out_of_time)
+
+
+def run_figures(engine: Engine, sites: Sites, args: argparse.Namespace, out_of_time: Callable[[], bool]) -> dict[str, int]:
+    texts = Counter()
+
+    def texts_first() -> Iterator[AwaitedFigures]:
+        for work_id in store.awaiting_figures(engine, args.limit):
+            if "fetch" in args.steps and store.awaiting_text(engine, 1):
+                texts.update(run_fetch(engine, sites, args, out_of_time))
+            if found := store.awaited(engine, work_id):
+                yield found
+
+    out = _each(engine, "figures", texts_first(), lambda work: "changed" if figures(engine, sites.arxiv, work, out_of_time) is None else "drawn",
+                State.READY, out_of_time)
+    return out + texts
 
 
 def run_convert(engine: Engine, args: argparse.Namespace, claude: anthropic.Anthropic | None) -> dict[str, int]:
@@ -224,29 +273,40 @@ def run_relate(engine: Engine, args: argparse.Namespace, embedder: Embedder | No
 def main(argv: list[str] | None = None, *, sites: Sites | None = None, judge: Judge | None = None,
          claude: anthropic.Anthropic | None = None, embedder: Embedder | None = None) -> int:
     args = parse_args(argv)
-    with job_lock() as held:
-        if not held:
-            print("busy literature はほかの回が動いている。何もせずに終わる", flush=True)
-            return 0
-        engine = open_engine()
-        sites = sites or Sites.over(http_client())
-        done = Counter(errors=0)
-        runs = {
-            "add": lambda: run_add(engine, sites),
-            "collect": lambda: run_collect(engine, sites, args),
-            "judge": lambda: run_judge(engine, args, judge),
-            "cite": lambda: run_cite(engine, sites),
-            "fetch": lambda: run_fetch(engine, sites, args),
-            "convert": lambda: run_convert(engine, args, claude),
-            "relate": lambda: run_relate(engine, args, embedder),
-        }
-        for step in STEPS:
-            if step in args.steps:
-                done.update(runs[step]())
-        summary = " ".join(f"{k}={v}" for k, v in done.items())
-        states = " ".join(f"{s.value}={n}" for s, n in store.counts(engine).items())
-        print(f"literature done {summary} | {states}", flush=True)
-        engine.dispose()
+    engine = open_engine()
+    sites = sites or Sites.over(http_client())
+    api, clock = sites.openalex, sites.arxiv.clock
+    until = clock() + args.minutes * 60 if args.minutes else inf
+
+    def out_of_time() -> bool:
+        return clock() >= until
+
+    steps: dict[str, tuple[Lane, Site | None, Callable[[], dict[str, int]]]] = {
+        "judge": (Lane.JUDGE, None, lambda: run_judge(engine, args, judge)),
+        "fetch": (Lane.ARXIV, sites.arxiv, lambda: run_fetch(engine, sites, args, out_of_time)),
+        "figures": (Lane.ARXIV, sites.arxiv, lambda: run_figures(engine, sites, args, out_of_time)),
+        "convert": (Lane.CONVERT, None, lambda: run_convert(engine, args, claude)),
+        "relate": (Lane.RELATE, None, lambda: run_relate(engine, args, embedder)),
+    }
+    if api:
+        steps["cite"] = (Lane.OPENALEX, api.site, lambda: run_cite(engine, api))
+        steps["pdf"] = (Lane.OPENALEX, api.site, lambda: run_pdf(engine, api, args, out_of_time))
+    done = Counter(errors=0)
+    for step in (s for s in STEPS if s in args.steps):
+        if step == "add":
+            done.update(run_add(engine, sites))
+        elif step == "collect":
+            done.update(run_collect(engine, sites, args))
+        elif step not in steps:
+            print(f"{NO_KEY} {step} は何もしない", flush=True)
+        else:
+            name, site, run = steps[step]
+            with _alone(step, name, site) as held:
+                done.update(run() if held else {})
+    summary = " ".join(f"{k}={v}" for k, v in done.items())
+    states = " ".join(f"{s.value}={n}" for s, n in store.counts(engine).items())
+    print(f"literature done steps={','.join(args.steps)} {summary} | {states}", flush=True)
+    engine.dispose()
     return 0
 
 

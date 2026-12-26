@@ -3,13 +3,15 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy.engine import Engine
 
 from app.lake.decisions import Choice, Pick, Probability, Rejected, Reply, YesNo, question_set, send
 from app.literature import store
-from app.literature.db import State
+from app.literature.db import JST, State
 from app.literature.quota import WINDOW_SEC, DailyLimit, Pace
 from app.literature.store import Pending, Tag
 
@@ -55,6 +57,7 @@ QUESTION_SET = question_set(QUESTIONS)
 
 TOKENS_PER_MINUTE = 45_000
 REQUESTS_PER_DAY = 10_000
+DAY_STARTS_IN = ZoneInfo("America/Los_Angeles")
 QUESTION_TOKENS = 600
 MAX_WAITS = 5
 LONG_WAIT_SEC = 900.0
@@ -72,6 +75,11 @@ class Tally:
 def _retry_after(response: httpx.Response) -> float:
     raw = response.headers.get("retry-after", "")
     return float(raw) if raw.replace(".", "", 1).isdigit() else WINDOW_SEC
+
+
+def day_start(now: datetime) -> datetime:
+    midnight = now.astimezone(DAY_STARTS_IN).replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight.astimezone(JST).replace(tzinfo=None)
 
 
 class Judge:
@@ -102,10 +110,10 @@ class Judge:
 
     def run(self, engine: Engine, limit: int = 0) -> Tally:
         tally = Tally()
-        room = REQUESTS_PER_DAY - store.judgements_since(engine)
+        room = REQUESTS_PER_DAY - store.judgements_since(engine, day_start(datetime.now(JST)))
         waiting = store.awaiting_judgement(engine, QUESTION_SET, MODEL, limit)
         in_a_row = 0
-        refused: dict[int, str] = {}
+        refused: list[tuple[Pending, str]] = []
         for work in waiting:
             if room <= 0:
                 tally.stopped = "daily_limit"
@@ -118,7 +126,7 @@ class Judge:
                 break
             except Rejected as e:
                 if not work.listed:
-                    refused[work.work_id] = str(e)
+                    refused.append((work, str(e)))
                 print(f"judge rejected work_id={work.work_id} {e}", flush=True)
                 tally.rejected += 1
                 if e.code == "safety":
@@ -143,9 +151,9 @@ class Judge:
                 self._blame(engine, refused)
         return tally
 
-    def _blame(self, engine: Engine, refused: dict[int, str]) -> None:
-        for work_id, reason in refused.items():
-            store.record_failure(engine, work_id, reason, give_up=State.BORDERLINE)
+    def _blame(self, engine: Engine, refused: list[tuple[Pending, str]]) -> None:
+        for work, reason in refused:
+            store.record_failure(engine, work.work_id, reason, give_up=State.BORDERLINE, unchanged_since=work.updated_at)
         refused.clear()
 
     def _judge(self, engine: Engine, work: Pending) -> None:
@@ -154,4 +162,6 @@ class Judge:
         if not isinstance(relevant, Probability):
             raise ValueError("relevant の答えが確率ではない")
         tags = {key: Tag(a.value, a.confidence) for key, a in answers.items() if isinstance(a, Pick)}
-        store.save_judgement(engine, work.work_id, relevant.value, tags, question_set=QUESTION_SET, model=MODEL)
+        if store.save_judgement(engine, work.work_id, relevant.value, tags, question_set=QUESTION_SET, model=MODEL,
+                                asked=(work.title, work.abstract)) is None:
+            print(f"judge changed work_id={work.work_id} 判定の間に題名か要旨が変わった（次の回）", flush=True)

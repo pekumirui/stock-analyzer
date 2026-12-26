@@ -95,7 +95,7 @@ def test_the_arxiv_and_journal_versions_are_one_paper_read_from_arxiv(world, eng
     world.works, world.papers = [journal], [Paper("2612.00001", TITLE)]
     for place in order:
         world.run("--venues", place, "--steps", "collect")
-    world.run("--steps", "judge,fetch")
+    world.run("--steps", "judge,fetch,pdf")
     (work,) = _works(engine).values()
     assert (work.title, work.venue, work.arxiv_version, work.state) == (journal.title, "jf", 1, State.READY)
 
@@ -137,13 +137,13 @@ def test_pdfs_stop_before_the_free_dollar_runs_out_and_the_next_day_goes_on(worl
     world.works = [Work(f"W{n}", f"Paper number {n} on stock returns", pdf=_pdf()) for n in range(4)]
     world.run(*JOURNALS, "--steps", "collect,judge")
     world.left = openalex.KEPT_FOR_LISTS_USD + 0.025
-    world.run("--steps", "fetch")
+    world.run("--steps", "fetch,pdf")
     out = capsys.readouterr().out
     assert sorted(_states(engine).values()) == [State.HAS_PDF] * 2 + [State.WANTED] * 2 and world.left >= openalex.KEPT_FOR_LISTS_USD
     assert "無料枠" in out and not any(should_page("batch", line) for line in out.splitlines())
 
     world.left = 1.0
-    world.run("--steps", "fetch")
+    world.run("--steps", "fetch,pdf")
     assert set(_states(engine).values()) == {State.HAS_PDF}
 
 
@@ -160,7 +160,7 @@ def test_trouble_at_openalex_leaves_arxiv_running_and_never_shows_the_key(world,
     world.run("--venues", "openalex,arxiv", "--steps", "collect,judge")
     world.refuse = {".pdf": status}
 
-    world.run("--steps", "fetch")
+    world.run("--steps", "fetch,pdf")
 
     states = _states(engine)
     assert states.pop(TITLE) is State.READY and set(states.values()) == {State.WANTED}
@@ -175,7 +175,7 @@ def test_without_a_key_the_other_places_still_work(world, engine, monkeypatch, c
     monkeypatch.setattr(config, "OPENALEX_API_KEY", "")
     world.japanese, world.got = [_japanese("10.1/a", "株式の論文")], []
 
-    assert world.run(*WEEKLY, "--steps", "collect,judge,cite,fetch") == 0
+    assert world.run(*WEEKLY, "--steps", "collect,judge,cite,pdf") == 0
 
     out = capsys.readouterr().out
     assert out.count("OPENALEX_API_KEY が無い") >= 3 and not any(should_page("batch", line) for line in out.splitlines())

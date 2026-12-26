@@ -1,7 +1,7 @@
 const LIT_MAX_DEPTH = 6;
 const LIT_ITEM = /^(\s*)([-*+]|(\d{1,9})[.)])(\s+)(.*)$/;
 const LIT_FENCE = /^\s*(`{3,}|~{3,})/;
-const LIT_FIGURE = /!\[([\s\S]{0,8000}?)\]\((figures\/f\d{2,3}\.(?:png|jpg|gif|svg|webp))\)/;
+const LIT_FIGURE = /!\[([\s\S]{0,8000}?)\]\((?:(figures\/f\d{2,3}\.(?:png|jpg|gif|svg|webp))|pending:(https:\/\/[^\s()]+))\)/;
 const LIT_QUOTED_PAGE = /^\s*(?:Figure|Fig\.|Table|図|表)[^(:：]{0,20}\(p\.\s?(\d{1,3})\)/;
 const LIT_TOKEN = new RegExp([
   "`([^`\\n]+)`",
@@ -106,12 +106,13 @@ function litParagraph(lines){
 function litFigures(line, paper){
   let html = "", rest = line, hit;
   while((hit = LIT_FIGURE.exec(rest))){
-    const [all, caption, file] = hit;
+    const [all, caption, file, url] = hit;
     const before = rest.slice(0, hit.index).trim();
     if(before) html += litParagraph([before]);
-    const src = `${paper.base}/${file}`;
-    html += `<figure class="lit-fig"><div class="lit-fig-box"><button type="button" class="lit-fig-btn" aria-pressed="false" aria-label="図を大きくする">`
-      + `<img src="${mdEsc(src)}" alt="" loading="lazy" decoding="async"></button></div>`
+    html += `<figure class="lit-fig">`
+      + (file ? `<div class="lit-fig-box"><button type="button" class="lit-fig-btn" aria-pressed="false" aria-label="図を大きくする">`
+        + `<img src="${mdEsc(`${paper.base}/${file}`)}" alt="" loading="lazy" decoding="async"></button></div>`
+        : `<p class="lit-fig-later">図はこれから取る。${litLink(url, "公式の図を開く")}</p>`)
       + (caption.trim() ? `<figcaption>${litInline(caption.trim())}</figcaption>` : "") + `</figure>`;
     rest = rest.slice(hit.index + all.length);
   }
@@ -162,7 +163,7 @@ function litItems(lines, i, paper, depth){
     const own = number === undefined ? null : new RegExp(`^((?:\\d+\\.)*${number}):\\s+`).exec(text[0]);
     if(own) text[0] = text[0].slice(own[0].length);
     const marker = own && own[1] !== number ? ` style="list-style-type:'${own[1]} '"` : "";
-    const body = text.length === 1 && !text[0].includes("](figures/") ? litParagraph(text) : litMd(text.join("\n"), paper, depth + 1);
+    const body = text.length === 1 && !LIT_FIGURE.test(text[0]) ? litParagraph(text) : litMd(text.join("\n"), paper, depth + 1);
     return `<li${number === undefined ? "" : ` value="${Number(number)}"`}${marker}>${body}</li>`;
   }).join("");
   const tag = ordered ? "ol" : "ul";

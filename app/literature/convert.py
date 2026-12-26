@@ -4,9 +4,12 @@ import hashlib
 import io
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import wraps
+from threading import Lock
+from typing import ParamSpec, TypeVar
 
 import pypdfium2 as pdfium
 from sqlalchemy.engine import Engine
@@ -14,6 +17,9 @@ from sqlalchemy.engine import Engine
 from app.literature import markdown, store
 from app.literature.db import State, TextSource
 
+P = ParamSpec("P")
+R = TypeVar("R")
+PDFIUM = Lock()
 MODEL = "claude-sonnet-5-6"
 EFFORT = "low"
 MAX_OUTPUT_TOKENS = 128_000
@@ -102,6 +108,15 @@ class Source:
     outline: tuple[str, ...]
 
 
+def _one_at_a_time(opens_pdf: Callable[P, R]) -> Callable[P, R]:
+    @wraps(opens_pdf)
+    def alone(*args: P.args, **kwargs: P.kwargs) -> R:
+        with PDFIUM:
+            return opens_pdf(*args, **kwargs)
+
+    return alone
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -132,6 +147,7 @@ def _outline(doc: pdfium.PdfDocument) -> tuple[str, ...]:
     return tuple(out)
 
 
+@_one_at_a_time
 def read_pdf(data: bytes) -> Source:
     try:
         doc = pdfium.PdfDocument(data)
@@ -172,6 +188,7 @@ def shown_pages(source: Source, part: Part) -> range:
     return range(max(1, part.first - 1), min(len(source.pages), part.last + 1) + 1)
 
 
+@_one_at_a_time
 def part_pdf(source: Source, part: Part) -> bytes:
     shown = shown_pages(source, part)
     if len(shown) == len(source.pages):
@@ -431,8 +448,8 @@ def _covers(source: Source, answers: Sequence[Answer]) -> bool:
     return at == len(source.pages) + 1
 
 
-def _failed(engine: Engine, work_id: int, reason: str) -> Outcome:
-    store.record_failure(engine, work_id, reason, give_up=State.HAS_PDF)
+def _failed(engine: Engine, work_id: int, waiting: store.WaitingPdf, reason: str) -> Outcome:
+    store.record_failure(engine, work_id, reason, give_up=State.HAS_PDF, unchanged_since=waiting.updated_at)
     return Outcome(Result.FAILED, reason)
 
 
@@ -444,15 +461,15 @@ def settle(engine: Engine, work_id: int, sha256: str, answers: Sequence[Answer])
         try:
             source = read_pdf(waiting.data)
         except ConversionFailed as e:
-            return _failed(engine, work_id, str(e))
+            return _failed(engine, work_id, waiting, str(e))
         if bad := next(filter(None, (defect(source, a) for a in answers)), None):
-            return _failed(engine, work_id, bad)
+            return _failed(engine, work_id, waiting, bad)
         if not _covers(source, answers):
-            return _failed(engine, work_id, "書き起こしがそろっていない")
+            return _failed(engine, work_id, waiting, "書き起こしがそろっていない")
         md = assemble(source, answers)
         sections = markdown.sections(md)
         if not any(s.kind == "body" for s in sections):
-            return _failed(engine, work_id, "本文の章が無い")
+            return _failed(engine, work_id, waiting, "本文の章が無い")
         reasons = doubts(source, md)
         if store.save_text(engine, work_id, sections, TextSource.PDF_AI, needs_review=bool(reasons), unchanged_since=waiting.updated_at):
             return Outcome(Result.REVIEW if reasons else Result.SAVED, "、".join(reasons))

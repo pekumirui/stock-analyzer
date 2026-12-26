@@ -45,6 +45,9 @@ class Site:
         self._next = 0.0
         self._busy_waits = 0
 
+    def rest(self) -> None:
+        self._next = self.clock() + INTERVAL_SEC
+
     def _once(self, url: str, params: dict[str, str | int] | None, max_bytes: int) -> httpx.Response:
         wait = self._next - self.clock()
         if wait > 0:
@@ -59,7 +62,7 @@ class Site:
                 headers = {k: v for k, v in response.headers.items() if k not in WIRE_HEADERS}
                 return httpx.Response(response.status_code, headers=headers, content=bytes(body), request=response.request)
         finally:
-            self._next = self.clock() + INTERVAL_SEC
+            self.rest()
 
     def _patient(self, url: str, params: dict[str, str | int] | None, max_bytes: int) -> httpx.Response:
         while True:

@@ -64,7 +64,7 @@ def test_running_again_asks_nothing_and_adds_nothing(world, engine) -> None:
 def test_requests_to_arxiv_keep_three_seconds_apart(world) -> None:
     world.papers = [Paper("2612.00001", "Good")]
     world.run("--steps", "collect")
-    assert len(world.got) > 1 and world.slept == [3.0] * (len(world.got) - 1)
+    assert len(world.got) > 1 and world.slept == [3.0] * len(world.got)
 
 
 def test_a_crash_between_steps_is_picked_up_by_the_next_run(world, engine, monkeypatch) -> None:
@@ -160,12 +160,16 @@ def test_a_busy_site_is_waited_for_and_nothing_is_lost(world, engine) -> None:
     assert [s for s in world.slept if s >= 40] == [40, 300]
 
 
-def test_a_paper_that_keeps_failing_gives_up_after_three_runs(world, engine) -> None:
+def test_a_paper_that_keeps_failing_is_tried_once_a_day_and_gives_up_on_the_third(world, engine, next_day) -> None:
     world.papers = [Paper("2612.00001", "Broken"), Paper("2612.00002", "Fine")]
     world.refuse = {"2612.00001": 500}
     for state in (State.WANTED, State.WANTED, State.NO_TEXT):
         world.run()
         assert _states(engine) == {"Broken": state, "Fine": State.READY}
+        world.got.clear()
+        world.run("--steps", "fetch")
+        assert world.got == []
+        next_day()
 
 
 def test_figures_are_saved_under_our_names_and_missing_ones_leave_the_caption(world, engine) -> None:
@@ -294,13 +298,6 @@ def test_a_new_question_set_asks_again_only_about_papers_left_out(world, engine,
 
     assert [a.split("\n")[0] for a in world.asked] == ["Out"]
     assert _states(engine) == {"In": State.READY, "Out": State.READY}
-
-
-def test_a_second_run_at_the_same_time_leaves_quietly(world, capsys) -> None:
-    with db.job_lock() as held:
-        assert held
-        assert world.run() == 0
-    assert "busy" in capsys.readouterr().out and world.got == []
 
 
 def test_unknown_steps_are_refused() -> None:

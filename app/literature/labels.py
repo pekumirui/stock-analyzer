@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from app.literature.db import State, TextSource
-from app.literature.store import Work
+from app.literature.store import Work, WorkDetail
 
 
 @dataclass(frozen=True)
@@ -70,6 +70,8 @@ ASKS_FOR_PDF = frozenset({State.BORDERLINE, State.NO_TEXT})
 FROM_PDF = "本文は AI が PDF から起こした。式と数字は PDF で確かめる。"
 NEEDS_REVIEW = "PDF と照らして、合わない数字か抜けがありそうなので、要確認。"
 
+AWAITS_FIGURES = "図 {} 枚は、これから取る。それまでは説明文だけを出す。"
+
 
 def tag_name(kind: str, value: str) -> str:
     known = TAGS.get(kind)
@@ -86,8 +88,10 @@ def marks(work: Work) -> tuple[str, ...]:
     return tuple(key for key in MARKS if found[key])
 
 
-def text_note(work: Work) -> str:
+def text_note(detail: WorkDetail) -> str:
+    work = detail.work
     if work.text_source is None:
         return WITHOUT_TEXT[work.state]
-    notes = [FROM_PDF] if work.text_source is TextSource.PDF_AI else []
-    return "".join([*notes, NEEDS_REVIEW] if work.needs_review else notes)
+    notes = [(work.text_source is TextSource.PDF_AI, FROM_PDF), (work.needs_review, NEEDS_REVIEW),
+             (bool(detail.awaited_figures), AWAITS_FIGURES.format(detail.awaited_figures))]
+    return "".join(note for says, note in notes if says)

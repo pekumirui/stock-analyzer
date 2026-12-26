@@ -39,8 +39,15 @@ SHELL=/bin/bash
 10 9 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/boj.py
 
 # 市場予想の論文（KAB-961。docs/jobs/literature.md）→ data/literature/literature.db。arXiv の一覧が変わるのは日本時間の午前（夏時間 9 時、冬時間 10 時）。stock.db は使わない
-# GEMINI_API_KEY が無ければ、判定と、関連する論文の新しい分だけ飛ばす。ほかの回が動いていれば busy と出して終わる。週 1 回集める場所の論文の判定の残りと PDF も、毎日の回が進める
-33 11 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --venues arxiv --steps add,collect,judge,fetch,relate
+# 手順ごとの行に分け、互いを待たない。同じ相手をほかの回が使っていれば、その手順だけ busy と出して飛ばす。鍵が無い手順も飛ばす
+33 11 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --venues arxiv --steps collect,judge
+# 頼まれた論文を足し、arXiv の本文を取り、残りの時間に図。50 分で手放し、11 時台は一覧のために空ける
+5 0-10,12-23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps add,fetch,figures --minutes 50
+# 判定の残り。1 日の上限は米国太平洋時間の 0 時（日本時間の 17 時、夏時間は 16 時）に戻る
+12 17,23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps judge
+# OpenAlex の PDF。1 日の無料枠も同じ頃に戻る。日曜の朝の収集と重ねない
+41 17,20 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps pdf
+47 12,18 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps relate
 # 一流誌・国際会議・NBER（OpenAlex）と日本の学会（JaLC）は日曜の朝に 2024 年以降を読み直し、引用とよく引用される古典も足す。OPENALEX_API_KEY が無ければ JaLC だけ
 17 6 * * 0 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --venues openalex,jalc --steps collect,judge,cite
 

@@ -490,7 +490,7 @@ stateDiagram-v2
 | `ready` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `has_pdf` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `no_text` | `wanted` | arXiv の新しい版か番号、OpenAlex の PDF が後から付いた | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
-| `wanted` | `ready` | arXiv の Web 版を Markdown にできた | `app/literature/store.py` `save_text` |
+| `wanted` | `ready` | arXiv の Web 版を Markdown にできた。図はまだ無くてもよい | `app/literature/store.py` `save_text` |
 | `has_pdf` | `ready` | PDF を Markdown にできた | `app/literature/store.py` `save_text` |
 | `wanted` | `has_pdf` | arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
 | `borderline` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |

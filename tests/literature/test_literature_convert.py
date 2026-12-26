@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from app.literature import convert, markdown, store
@@ -212,3 +214,14 @@ def test_a_pdf_that_cannot_be_read_or_is_a_book_fails_with_the_reason(engine, wa
     work_id, sha = waiting(data)
     outcome = convert.settle(engine, work_id, sha, [])
     assert outcome.result is Result.FAILED and ("開けない" in outcome.reason or "301 ページ" in outcome.reason)
+
+
+def test_parts_can_be_cut_out_of_a_pdf_by_several_threads_at_once() -> None:
+    source = _source(*(_page(n) for n in range(1, 41)))
+
+    def pages(part: Part) -> tuple[str, ...]:
+        return convert.read_pdf(convert.part_pdf(source, part)).pages
+
+    parts = convert.plan(source) * 20
+    with ThreadPoolExecutor(6) as pool:
+        assert list(pool.map(pages, parts)) == [source.pages[p.first - 1 - (p.first > 1):p.last + 1] for p in parts]

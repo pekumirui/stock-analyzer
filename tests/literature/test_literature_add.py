@@ -50,7 +50,7 @@ def test_a_doi_is_looked_up_in_openalex_and_the_paper_waits_for_a_pdf(c, world, 
     world.works = [Work("W7", "A paper of a journal we do not read", source="S999", doi="https://doi.org/10.1111/abc.7")]
     assert _ask(c, "https://doi.org/10.1111/ABC.7")["number"] == {"kind": "doi", "value": "10.1111/abc.7"}
     _ask(c, "10.1111/none")
-    world.run("--steps", "add,judge,fetch")
+    world.run("--steps", "add,judge,pdf")
     work = _doi(engine, "10.1111/abc.7")
     assert (work.state, work.venue_name) == (State.NO_TEXT, "手で足した論文")
     assert "その番号の論文が無い" in _ask(c, "10.1111/none")["note"]

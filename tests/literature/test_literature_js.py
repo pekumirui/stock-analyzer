@@ -13,9 +13,9 @@ PAPER = {"base": "/api/literature/7", "pdf": "/api/literature/7/pdf"}
 ALLOWED = {
     "a": {"href", "target", "rel"}, "img": {"src", "alt", "loading", "decoding"}, "span": {"class", "data-display"},
     "button": {"type", "class", "aria-pressed", "aria-label"}, "div": {"class", "tabindex"}, "pre": {"tabindex"},
-    "figure": {"class"}, "table": {"class"}, "th": {"class"}, "td": {"class"}, "li": {"value", "style"},
+    "p": {"class"}, "figure": {"class"}, "table": {"class"}, "th": {"class"}, "td": {"class"}, "li": {"value", "style"},
 }
-BARE = {"p", "br", "strong", "em", "u", "sub", "sup", "code", "ul", "ol", "h2", "h3", "h4", "h5", "h6", "hr", "blockquote",
+BARE = {"br", "strong", "em", "u", "sub", "sup", "code", "ul", "ol", "h2", "h3", "h4", "h5", "h6", "hr", "blockquote",
         "figcaption", "thead", "tbody", "tr"}
 
 _NODE = r"""
@@ -63,6 +63,7 @@ HOSTILE = [
     r'[$x$](https://e.example/$\text{" onclick=alert(1)}$)', r'$\href{javascript:alert(1)}{x}$ $"><script>alert(1)</script>$',
     "`<b>`", "```\n<b>x</b>", "| <b>a</b> |\n|---|\n| <img src=x> |", "1.  <b>x</b>\n    <i>y</i>", "> <b>x</b>\n> > <i>y</i>",
     "\ue0000\ue001 \ue0009\ue001 `a`", "**<b>** ++<i>++ *<u>* _(<s>) ^(<s>)", "$$<b>$$", "$$\n<b>", "&lt;script&gt; &#60;b&#62;",
+    "![x](pending:javascript:alert(1))", '![x](pending:https://e.example/"onclick="alert(1))', "![<b>](pending:https://e.example/<b>x)",
     "Figure 5 (p.7): <b>x</b>", "> Figure 5 (p.7): <b>x</b>", "1.  1.1: x'></li><script>",
 ]
 
@@ -125,6 +126,14 @@ def test_display_math_figures_and_quotes_become_blocks() -> None:
     assert '<figcaption>Figure 1: [a] of <span class="md-tex">x</span></figcaption>' in figure
     assert quote.startswith("<blockquote><p>Figure 5 (p.7): sales</p>") and 'href="/api/literature/7/pdf#page=7"' in quote
     assert broken == "<p>$$ never closed</p><p>next</p>"
+
+
+def test_a_figure_that_is_still_to_come_shows_its_caption_and_where_it_is() -> None:
+    later, both = _run("body", "![Figure 2: $x$](pending:https://arxiv.org/html/1v1/x2.png)",
+                       "![Left](pending:https://arxiv.org/html/1v1/a.png) ![Right](figures/f01.png)")
+    assert "図はこれから取る" in later and 'href="https://arxiv.org/html/1v1/x2.png"' in later and "<img" not in later
+    assert '<figcaption>Figure 2: <span class="md-tex">x</span></figcaption>' in later
+    assert both.count("<figure") == 2 and both.index("Left") < both.index("f01.png") < both.index("Right")
 
 
 def test_marks_used_in_papers() -> None:

@@ -9,7 +9,7 @@ from functools import cache
 from pathlib import Path
 
 from sqlalchemy import Boolean, Column, Float, Index, Integer, LargeBinary, String, Text, create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import declarative_base
 
 from app.db import apply_sqlite_pragmas, sqlite_engine_kwargs, sqlite_readonly_engine
@@ -45,6 +45,15 @@ class IdKind(StrEnum):
 class TextSource(StrEnum):
     ARXIV_HTML = "arxiv_html"
     PDF_AI = "pdf_ai"
+
+
+class Lane(StrEnum):
+    ARXIV = "arxiv"
+    OPENALEX = "openalex"
+    JALC = "jalc"
+    JUDGE = "judge"
+    CONVERT = "convert"
+    RELATE = "relate"
 
 
 class WorkRow(Base):
@@ -181,11 +190,19 @@ def open_engine(path: Path | None = None) -> Engine:
     url = f"sqlite:///{path}"
     engine = create_engine(url, future=True, **sqlite_engine_kwargs(url))
     event.listen(engine, "connect", apply_sqlite_pragmas)
-    Base.metadata.create_all(engine)
-    with engine.begin() as conn:
+    with writing(engine) as conn:
+        Base.metadata.create_all(conn)
         for ddl in FTS_DDL:
             conn.exec_driver_sql(ddl)
     return engine
+
+
+@contextmanager
+def writing(engine: Engine) -> Iterator[Connection]:
+    with engine.connect() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
 
 
 @cache
@@ -206,19 +223,15 @@ def work_dir(engine: Engine, work_id: int) -> Path:
 
 
 @contextmanager
-def job_lock(path: Path | None = None) -> Iterator[bool]:
+def lane(name: Lane) -> Iterator[bool]:
     import fcntl
 
-    path = Path(path) if path is not None else db_path()
+    path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    lock = os.open(f"{path}.lock", os.O_CREAT | os.O_WRONLY, 0o644)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        os.close(lock)
-        yield False
-        return
-    try:
+    with open(f"{path}.{name.value}.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
         yield True
-    finally:
-        os.close(lock)

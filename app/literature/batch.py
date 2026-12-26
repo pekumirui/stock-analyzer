@@ -92,7 +92,7 @@ def _groups(engine: Engine, limit: int, tally: Tally) -> Iterator[tuple[list[int
                 raise ConversionFailed("original.pdf が無い")
             more = _requests(work.work_id, waiting.data)
         except ConversionFailed as e:
-            store.record_failure(engine, work.work_id, str(e), give_up=State.HAS_PDF)
+            store.record_failure(engine, work.work_id, str(e), give_up=State.HAS_PDF, unchanged_since=work.updated_at)
             print(f"convert failed work_id={work.work_id} {e}", flush=True)
             tally.failed += 1
             continue
@@ -176,7 +176,7 @@ def _settle(engine: Engine, work_id: int, received: dict[str, Received], tally: 
     if got is None:
         outcome = convert.Outcome(Result.STALE, "PDF か状態が変わった")
     elif got.invalid:
-        store.record_failure(engine, work_id, got.invalid, give_up=State.HAS_PDF)
+        store.record_failure(engine, work_id, got.invalid, give_up=State.HAS_PDF, unchanged_since=waiting.updated_at)
         outcome = convert.Outcome(Result.FAILED, got.invalid)
     elif got.again:
         outcome = convert.Outcome(Result.STALE, got.again)

@@ -338,7 +338,7 @@ TRANSITIONS[("works", "state")] = Machine(
         *(Edge(s, "wanted", "arXiv の版が上がった", "arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも", _RENEWED)
           for s in ("ready", "has_pdf")),
         Edge("no_text", "wanted", "本文が現れた", "arXiv の新しい版か番号、OpenAlex の PDF が後から付いた", _RENEWED),
-        Edge("wanted", "ready", "本文を入れた", "arXiv の Web 版を Markdown にできた", _TEXT_SAVED),
+        Edge("wanted", "ready", "本文を入れた", "arXiv の Web 版を Markdown にできた。図はまだ無くてもよい", _TEXT_SAVED),
         Edge("has_pdf", "ready", "本文を入れた", "PDF を Markdown にできた", _TEXT_SAVED),
         *(Edge(s, "has_pdf", "PDF が付いた", when, _PDF_ATTACHED) for s, when in (
             ("wanted", "arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた"), ("borderline", "持ち主が PDF を付けた"),
