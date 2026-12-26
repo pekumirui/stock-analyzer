@@ -39,7 +39,7 @@ def test_papers_go_from_the_list_to_readable_text(world, engine, capsys) -> None
     assert _states(engine) == {"Good": State.READY, "Bad": State.REJECTED, "Unsure": State.BORDERLINE,
                                "Only PDF": State.HAS_PDF, "Nothing": State.NO_TEXT}
     out = capsys.readouterr().out
-    assert "errors=0 new=5" in out and not any(should_page("batch", line) for line in out.splitlines())
+    assert "errors=0 " in out and " new=5 " in out and not any(should_page("batch", line) for line in out.splitlines())
     good = store.work(engine, store.work_id_of(engine, IdKind.ARXIV, "arXiv:2612.00001v1"))
     assert [h.title for h in good.toc] == ["Good", "1 Introduction", "References"]
     assert dict(good.work.tags) == {"target": "stock_return", "material": "price", "method": "llm"}

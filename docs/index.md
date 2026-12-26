@@ -56,7 +56,6 @@
 | [EDINET の取込](jobs/edinet.md) | 手書き |
 | [ペーパートレードの発注と夜間精算](jobs/paper_trade.md) | 手書き |
 | [共通・運用ジョブ](jobs/common.md) ・ [本番 SQLite バックアップ](DESIGN_backup.md) | 手書き |
-| [論文ライブラリの設計（残りの計画）](DESIGN_literature.md) | 手書き |
 
 ## 実装規約と Wiki 運用
 

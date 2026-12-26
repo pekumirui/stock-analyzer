@@ -89,12 +89,13 @@ _RETRY = ((LOGMI, "Run.retry_truncated"), (TRANSCRIPTS, "store"), (TRANSCRIPTS, 
 _VERDICTS = {
     "rejected": "確率が 0.15 未満",
     "borderline": "確率が 0.15 以上 0.5 未満、要旨が無く 0.15 以上、API が続けて断った",
-    "wanted": "要旨があり、確率が 0.5 以上",
+    "wanted": "要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた",
 }
 _JUDGED = ((LITERATURE, "save_judgement"), (LITERATURE, "judged_state"), (LITERATURE, "record_failure"))
+_JUDGED_INTO = {**dict.fromkeys(_VERDICTS, _JUDGED), "wanted": (*_JUDGED, (LITERATURE, "list_anyway"))}
 _RENEWED = ((LITERATURE, "put_record"), (LITERATURE, "_renew"))
 _TEXT_SAVED = ((LITERATURE, "save_text"),)
-_PDF_ATTACHED = ((LITERATURE, "attach_pdf"),)
+_PDF_ATTACHED = ((LITERATURE, "attach_pdf"), (LITERATURE, "place_pdf"))
 
 TRANSITIONS: dict[tuple[str, str], Machine] = {
     ("xbrl_filings", "parse_status"): Machine(
@@ -326,12 +327,12 @@ TRANSITIONS[("works", "state")] = Machine(
     intro=(
         "論文 1 本が、集める → 判定 → 本文の取得 のどこにいるかを表す（`data/literature/literature.db`。[論文ライブラリ](../jobs/literature.md)）。"
         "どの手順も今の値から次にやることを決めるので、途中で落ちて流し直しても同じ所から続く。"
-        "変換に続けて失敗した論文も `has_pdf` のままにし、理由を `fail_reason` に残す。画面から PDF を付ける操作は後の PR が使う。"
+        "変換に続けて失敗した論文も `has_pdf` のままにし、理由を `fail_reason` に残す。"
     ),
     edges=(
         Edge(START, "found", "書誌を入れた", "場所の一覧に新しく現れた論文を入れる", ((LITERATURE, "put_record"), (LITERATURE, "_create"))),
-        *(Edge("found", s, "判定した", when, _JUDGED) for s, when in _VERDICTS.items()),
-        *(Edge(a, b, "判定し直した", f"質問かモデルを変えて判定し直し、{_VERDICTS[b]}", _JUDGED)
+        *(Edge("found", s, "判定した", when, _JUDGED_INTO[s]) for s, when in _VERDICTS.items()),
+        *(Edge(a, b, "判定し直した", f"質問かモデルを変えて判定し直し、{_VERDICTS[b]}", _JUDGED_INTO[b])
           for a in ("rejected", "borderline") for b in _VERDICTS if a != b),
         *(Edge(s, "found", "題名か要旨が変わった", "集め直して題名か要旨が変わった。もう一度判定する", _RENEWED) for s in ("rejected", "borderline")),
         *(Edge(s, "wanted", "arXiv の版が上がった", "arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも", _RENEWED)

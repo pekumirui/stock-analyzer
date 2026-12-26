@@ -109,7 +109,7 @@ def test_a_paper_known_to_be_on_arxiv_is_read_there_even_without_a_version(world
 
 @pytest.mark.parametrize("bad", [b"<html>sign in</html>", b"%PDF-1.7 cut off", _pdf(3)], ids=["html", "broken", "pages"])
 def test_a_pdf_that_cannot_be_used_is_not_bought_twice(world, engine, monkeypatch, bad) -> None:
-    monkeypatch.setattr("app.literature.fetch.MAX_PDF_PAGES", 2)
+    monkeypatch.setattr("app.literature.fetch.MAX_PAGES", 2)
     world.works = [Work("W1", TITLE, pdf=bad)]
     world.run(*JOURNALS)
     world.run(*JOURNALS)

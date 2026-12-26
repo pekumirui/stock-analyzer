@@ -8,7 +8,8 @@ from functools import cache
 from app.config import LITERATURE_VENUES_PATH
 
 CITED = "citations"
-ROUTES = ("arxiv", "openalex", "jalc", CITED)
+ASKED = "asked"
+ROUTES = ("arxiv", "openalex", "jalc", CITED, ASKED)
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,7 @@ def venues() -> dict[str, Venue]:
     out: dict[str, Venue] = {}
     for row in json.loads(LITERATURE_VENUES_PATH.read_text(encoding="utf-8")):
         venue = Venue(row["key"], row["name"], row["via"], row["since"], tuple(row["ids"]))
-        if venue.via not in ROUTES or bool(venue.ids) is (venue.via == CITED) or venue.key in out:
+        if venue.via not in ROUTES or bool(venue.ids) is (venue.via in (CITED, ASKED)) or venue.key in out:
             raise ValueError(f"venues.json の行が正しくない: {row['key']}")
         out[venue.key] = venue
     return out

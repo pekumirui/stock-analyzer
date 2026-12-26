@@ -55,6 +55,7 @@ proxy_block=$(cat <<EOF
     client_max_body_size 1m;
     location = /_cf_access {
         internal;
+        client_max_body_size 50m;
         proxy_pass http://${APP_UPSTREAM}/_auth/cf-access;
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
@@ -179,6 +180,18 @@ ${auth_block}
     }
     location = /openapi.json {
 ${auth_block}
+        proxy_pass http://${APP_UPSTREAM};
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+    location ~ "^/api/literature/[0-9]{1,16}/upload\$" {
+${auth_block}
+        limit_conn addr 4;
+        limit_except PUT { deny all; }
+        client_max_body_size 50m;
         proxy_pass http://${APP_UPSTREAM};
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;

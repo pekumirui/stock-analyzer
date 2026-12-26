@@ -134,6 +134,17 @@
 | `facets` | [LiteratureFacet](#literaturefacet) の配列 |  |  |
 | `items` | [LiteratureItem](#literatureitem) の配列 |  |  |
 
+### POST /api/literature/requests
+
+応答: [LiteratureRequested](#literaturerequested)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `outcome` | `queued` / `listed` / `already` |  |  |
+| `number` | [LiteratureId](#literatureid) |  |  |
+| `work_id` | integer | ○ |  |
+| `note` | string |  |  |
+
 ### GET /api/literature/{work_id}
 
 応答: [LiteratureWork](#literaturework)
@@ -143,19 +154,21 @@
 | `work_id` | integer |  |  |
 | `title` | string |  |  |
 | `authors` | string の配列 |  |  |
-| `abstract` | string |  |  |
 | `published` | string |  |  |
 | `venue` | string |  |  |
 | `venue_name` | string |  |  |
+| `tags` | [NamedTag](#namedtag) の配列 |  |  |
+| `marks` | [NamedMark](#namedmark) の配列 |  |  |
+| `abstract` | string |  |  |
 | `landing_url` | string | ○ |  |
 | `source_pdf_url` | string | ○ |  |
 | `pdf_url` | string | ○ |  |
+| `attach` | [LiteratureAttach](#literatureattach) | ○ |  |
 | `ids` | [LiteratureId](#literatureid) の配列 |  |  |
-| `tags` | [NamedTag](#namedtag) の配列 |  |  |
-| `marks` | [NamedMark](#namedmark) の配列 |  |  |
 | `has_text` | boolean |  |  |
 | `text_note` | string |  |  |
 | `toc` | [LiteratureHeading](#literatureheading) の配列 |  |  |
+| `related` | [LiteratureRelated](#literaturerelated) |  |  |
 
 ### GET /api/literature/{work_id}/sections/{seq}
 
@@ -167,6 +180,15 @@
 | `title` | string |  |  |
 | `kind` | `abstract` / `body` / `references` |  |  |
 | `text` | string |  |  |
+
+### PUT /api/literature/{work_id}/upload
+
+応答: [LiteratureUploaded](#literatureuploaded)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `work_id` | integer |  |  |
+| `state` | `has_pdf` / `ready` |  |  |
 
 ### GET /api/market/breadth
 
@@ -1626,6 +1648,13 @@
 | `side` | `upper` / `lower` |  |  |
 | `disclosures` | [DisclosureBrief](#disclosurebrief) の配列 |  |  |
 
+### LiteratureAttach
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `again` | boolean |  |  |
+| `max_mb` | integer |  |  |
+
 ### LiteratureFacet
 
 | キー | 型 | null | 省略 |
@@ -1633,6 +1662,19 @@
 | `key` | string |  |  |
 | `name` | string |  |  |
 | `options` | [LiteratureOption](#literatureoption) の配列 |  |  |
+
+### LiteratureHead
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `work_id` | integer |  |  |
+| `title` | string |  |  |
+| `authors` | string の配列 |  |  |
+| `published` | string |  |  |
+| `venue` | string |  |  |
+| `venue_name` | string |  |  |
+| `tags` | [NamedTag](#namedtag) の配列 |  |  |
+| `marks` | [NamedMark](#namedmark) の配列 |  |  |
 
 ### LiteratureHeading
 
@@ -1691,6 +1733,30 @@
 | `name` | string |  |  |
 | `count` | integer |  |  |
 
+### LiteratureRelated
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `similar` | [LiteratureRelatedGroup](#literaturerelatedgroup) |  |  |
+| `cites` | [LiteratureRelatedGroup](#literaturerelatedgroup) |  |  |
+| `cited_by` | [LiteratureRelatedGroup](#literaturerelatedgroup) |  |  |
+
+### LiteratureRelatedGroup
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `total` | integer |  |  |
+| `items` | [LiteratureHead](#literaturehead) の配列 |  |  |
+
+### LiteratureRequested
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `outcome` | `queued` / `listed` / `already` |  |  |
+| `number` | [LiteratureId](#literatureid) |  |  |
+| `work_id` | integer | ○ |  |
+| `note` | string |  |  |
+
 ### LiteratureSection
 
 | キー | 型 | null | 省略 |
@@ -1699,6 +1765,13 @@
 | `title` | string |  |  |
 | `kind` | `abstract` / `body` / `references` |  |  |
 | `text` | string |  |  |
+
+### LiteratureUploaded
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `work_id` | integer |  |  |
+| `state` | `has_pdf` / `ready` |  |  |
 
 ### LiteratureViews
 
@@ -1714,19 +1787,21 @@
 | `work_id` | integer |  |  |
 | `title` | string |  |  |
 | `authors` | string の配列 |  |  |
-| `abstract` | string |  |  |
 | `published` | string |  |  |
 | `venue` | string |  |  |
 | `venue_name` | string |  |  |
+| `tags` | [NamedTag](#namedtag) の配列 |  |  |
+| `marks` | [NamedMark](#namedmark) の配列 |  |  |
+| `abstract` | string |  |  |
 | `landing_url` | string | ○ |  |
 | `source_pdf_url` | string | ○ |  |
 | `pdf_url` | string | ○ |  |
+| `attach` | [LiteratureAttach](#literatureattach) | ○ |  |
 | `ids` | [LiteratureId](#literatureid) の配列 |  |  |
-| `tags` | [NamedTag](#namedtag) の配列 |  |  |
-| `marks` | [NamedMark](#namedmark) の配列 |  |  |
 | `has_text` | boolean |  |  |
 | `text_note` | string |  |  |
 | `toc` | [LiteratureHeading](#literatureheading) の配列 |  |  |
+| `related` | [LiteratureRelated](#literaturerelated) |  |  |
 
 ### MajorHolder
 

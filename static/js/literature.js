@@ -1,6 +1,7 @@
 const LIT_PAGE = 50;
 const LIT_RESTORE_MAX = 200;
 const LIT_AUTHORS = 3;
+const LIT_REL_SHOWN = 5;
 const LIT_KEEP_KEY = "literature.list";
 const LIT_KATEX = "/static/vendor/katex-0.19.2/katex.min";
 const LIT_TOP = 60;
@@ -8,10 +9,12 @@ const LIT_AHEAD = "1500px 0px";
 const LIT_FILTERS = ["target", "material", "method", "country", "venue", "year", "text"];
 const LIT_VIEWS = [["listed", "論文"], ["borderline", "微妙"]];
 const LIT_SORTS = [["published", "公開が新しい順"], ["added", "追加が新しい順"], ["relevance", "関係が強い順"]];
+const LIT_RELATED = [["similar", "内容が近い"], ["cites", "この論文が引用している"], ["cited_by", "この論文を引用している"]];
 const LIT_QUIET_TAGS = new Set(["other", "unknown"]);
 
 const litList = {view: "listed", q: "", sort: "published", picked: {}, items: [], total: 0, res: null, ac: null, timer: 0, fromList: false};
 let litPaper = {id: 0, y: 0, data: null, ac: null, watch: null, spy: null, size: null, loaded: new Map(), heights: new Map()};
+const litLeftFromRel = new Set();
 let litKatexLoad = null;
 
 function litAsset(tag, props){
@@ -200,14 +203,79 @@ function litHeadHtml(d){
     d.pdf_url && [d.pdf_url, "PDF"],
     !d.pdf_url && d.source_pdf_url && [d.source_pdf_url, "PDF（公式）"],
   ].filter(l => l && /^(?:https?:\/\/|\/api\/literature\/)/.test(l[0]));
+  const related = LIT_RELATED.reduce((n, [key]) => n + d.related[key].total, 0);
+  const actions = links.map(([url, name]) => litLink(url, mdEsc(name)))
+    .concat(related ? `<button type="button" id="lit-to-rel">関連する論文（${related}）</button>` : []);
   const ids = d.ids.map(i => `${{arxiv: "arXiv", doi: "DOI", openalex: "OpenAlex"}[i.kind]} ${i.value}`).join(" · ");
   return `<h2 id="lit-h">${litPlain(d.title)}</h2>`
     + `<p class="lit-meta">${mdEsc(d.authors.join("、"))}</p>`
     + `<p class="lit-meta">${mdEsc(litDay(d.published))} · ${mdEsc(d.venue_name)}${litMarkHtml(d.marks)}<span class="lit-ids">${mdEsc(ids)}</span></p>`
     + `<p class="lit-tags">${litTagHtml(d.tags)}</p>`
-    + (links.length ? `<p class="lit-links">${links.map(([url, name]) => litLink(url, mdEsc(name))).join("")}</p>` : "")
+    + (actions.length ? `<p class="lit-links">${actions.join("")}</p>` : "")
     + (d.abstract ? `<div class="lit-abstract"><h3>要旨</h3>${d.abstract.split(/\n\s*\n/).map(p => `<p>${litPlain(p)}</p>`).join("")}</div>` : "")
-    + (d.text_note ? `<p class="lit-note">${mdEsc(d.text_note)}</p>` : "");
+    + (d.text_note ? `<p class="lit-note">${mdEsc(d.text_note)}</p>` : "")
+    + (d.attach ? litAttachHtml(d.attach) : "");
+}
+
+function litAttachHtml({again, max_mb}){
+  return `<div id="lit-attach"><button type="button" class="btn" id="lit-pick-pdf">${again ? "PDF を付け直す" : "PDF を付ける"}</button>`
+    + `<input type="file" id="lit-pdf" accept="application/pdf,.pdf" aria-label="付ける PDF" hidden>`
+    + `<span class="lit-meta">${max_mb} MB、300 ページまで</span>`
+    + `<progress id="lit-sent" max="1" value="0" aria-label="送った割合" hidden></progress>`
+    + `<p id="lit-attach-msg" role="status"></p>`
+    + `<p id="lit-attach-ask" hidden><button type="button" class="btn" data-ask="yes">この PDF を付ける</button> <button type="button" class="btn" data-ask="no">やめる</button></p></div>`;
+}
+
+function litSend({method, url}, file, onProgress){
+  return new Promise(resolve => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.setRequestHeader("Content-Type", "application/pdf");
+    xhr.setRequestHeader("X-Literature-Upload", "1");
+    xhr.upload.onprogress = e => onProgress(e.lengthComputable ? e.loaded / e.total : 0);
+    xhr.onloadend = () => {
+      let error = null;
+      try { error = JSON.parse(xhr.responseText).error || null; } catch(e) {}
+      resolve({status: xhr.status, error});
+    };
+    xhr.send(file);
+  });
+}
+
+function litSendFailure({status, error}, maxMb){
+  if(error) return error.message;
+  if(status === 401 || status === 403) return "ログインが切れています。画面を開き直してください。";
+  if(status === 413) return `大きすぎます。${maxMb} MB までです。`;
+  return "送れませんでした。通信とログインを確かめて、もう一度付けてください。";
+}
+
+async function litAttach(file, otherTitle){
+  const p = litPaper, box = $("#lit-attach"), pick = $("#lit-pick-pdf"), bar = $("#lit-sent"), msg = $("#lit-attach-msg"), ask = $("#lit-attach-ask");
+  const maxMb = p.data.attach.max_mb;
+  ask.hidden = true;
+  if(file.size > maxMb * 1024 * 1024){
+    msg.textContent = litSendFailure({status: 413}, maxMb);
+    return;
+  }
+  pick.disabled = true;
+  bar.hidden = false;
+  const to = {method: "PUT", url: `/api/literature/${p.id}/upload?other_title=${otherTitle}`};
+  const done = await litSend(to, file, share => {
+    bar.value = share;
+    msg.textContent = share < 1 ? `送っています ${Math.round(share * 100)}%` : "PDF を確かめています";
+  });
+  if(done.status === 200) litList.res = null;
+  if(!box.isConnected) return;
+  pick.disabled = false;
+  bar.hidden = true;
+  if(done.status === 200){
+    p.data = null;
+    await openLiterature(p.id);
+    if($("#lit-attach-msg")) $("#lit-attach-msg").textContent = "PDF を付けました。";
+    return;
+  }
+  msg.textContent = litSendFailure(done, maxMb);
+  ask.hidden = !(done.error && done.error.code === "TITLE_MISMATCH");
 }
 
 function litPlaceholder(chars){
@@ -224,6 +292,17 @@ function litBodyHtml(toc){
     ? `<details class="lit-sec lit-refs" id="lit-s-${h.seq}" data-seq="${h.seq}"><summary><h3>${litInline(h.title)}</h3></summary><div class="lit-md"></div></details>`
     : `<section class="lit-sec" id="lit-s-${h.seq}" data-seq="${h.seq}"><h3>${litInline(h.title)}</h3>`
       + `<div class="lit-md" style="min-height:${litPlaceholder(h.chars)}px"></div></section>`).join("");
+}
+
+function litRelHtml(related){
+  const groups = LIT_RELATED.filter(([key]) => related[key].total).map(([key, name]) => {
+    const {total, items} = related[key], rest = items.length - LIT_REL_SHOWN;
+    const rows = items.map((item, i) => litItemHtml(item, "").replace("<li>", i < LIT_REL_SHOWN ? "<li>" : "<li hidden>")).join("");
+    const beyond = total > items.length ? `<p class="lit-meta">全 ${fmt(total)} 本のうち新しい ${items.length} 本</p>` : "";
+    return `<h4>${name}<span>${fmt(total)}</span></h4>${beyond}<ul class="lit-list">${rows}</ul>`
+      + (rest > 0 ? `<button type="button" class="lit-rel-more">ほか ${rest} 本を表示</button>` : "");
+  });
+  return groups.length ? `<h3 id="lit-rel-h">関連する論文</h3>${groups.join("")}` : "";
 }
 
 function litGrown(sec){
@@ -327,6 +406,8 @@ function litPaintPaper(){
   $("#lit-toc-list").innerHTML = litTocHtml(d.toc);
   $("#lit-now").textContent = "";
   $("#lit-body").innerHTML = litBodyHtml(d.toc);
+  $("#lit-rel").innerHTML = litRelHtml(d.related);
+  $("#lit-rel").hidden = !$("#lit-rel").innerHTML;
   litKatex().then(() => litTypeset($("#lit-page")));
   litWatch();
 }
@@ -341,8 +422,8 @@ async function openLiterature(id){
   if(same) return;
   litDrop();
   const p = litPaper = {id: work, y: 0, data: null, ac: new AbortController(), watch: null, spy: null, size: null, loaded: new Map(), heights: new Map()};
-  for(const sel of ["#lit-head", "#lit-toc-list", "#lit-body"]) $(sel).innerHTML = "";
-  $("#lit-toc").hidden = true;
+  for(const sel of ["#lit-head", "#lit-toc-list", "#lit-body", "#lit-rel"]) $(sel).innerHTML = "";
+  $("#lit-toc").hidden = $("#lit-rel").hidden = true;
   let d;
   try { d = await api(`/api/literature/${work}`, {signal: p.ac.signal}); }
   catch(e){
@@ -353,6 +434,11 @@ async function openLiterature(id){
   if(litPaper !== p) return;
   p.data = d;
   litPaintPaper();
+  if(litLeftFromRel.delete(work)) requestAnimationFrame(() => requestAnimationFrame(litToRel));
+}
+
+function litToRel(){
+  $("#lit-rel").scrollIntoView({block: "start"});
 }
 
 function litJump(seq){
@@ -418,6 +504,34 @@ $("#lit-items").addEventListener("click", e => {
   e.preventDefault();
   openLiterature(a.dataset.id);
   litList.fromList = true;
+});
+$("#lit-head").addEventListener("click", e => {
+  const ask = e.target.closest("[data-ask]"), file = $("#lit-pdf") && $("#lit-pdf").files[0];
+  if(e.target.closest("#lit-to-rel")) litToRel();
+  if(e.target.closest("#lit-pick-pdf")){
+    $("#lit-pdf").value = "";
+    $("#lit-pdf").click();
+  }
+  if(ask && ask.dataset.ask === "yes" && file) litAttach(file, true);
+  if(ask && ask.dataset.ask === "no"){
+    $("#lit-attach-ask").hidden = true;
+    $("#lit-attach-msg").textContent = "";
+  }
+});
+$("#lit-head").addEventListener("change", e => { if(e.target.id === "lit-pdf" && e.target.files[0]) litAttach(e.target.files[0], false); });
+$("#lit-rel").addEventListener("click", e => {
+  const more = e.target.closest(".lit-rel-more"), a = e.target.closest("a[data-id]");
+  if(more){
+    const rest = [...more.previousElementSibling.querySelectorAll("li[hidden]")];
+    for(const li of rest) li.hidden = false;
+    more.remove();
+    rest[0].querySelector("a").focus();
+  }
+  if(!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  e.preventDefault();
+  litLeftFromRel.add(litPaper.id);
+  litList.fromList = false;
+  openLiterature(a.dataset.id);
 });
 $("#lit-narrow").addEventListener("toggle", () => litList.res && litSave());
 window.addEventListener("scroll", () => { if(litReading()) litPaper.y = window.scrollY; }, {passive: true});

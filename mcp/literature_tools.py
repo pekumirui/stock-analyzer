@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 
 import fs_tools
 from app.lake.decisions import Choice
-from app.literature import store
+from app.literature import related, store
 from app.literature.db import IdKind, State, TextSource, read_engine, work_dir
 from app.literature.fetch import image_type
 from app.literature.judge import QUESTIONS
@@ -22,12 +22,14 @@ from app.literature.venues import venues
 from app.market.briefing_index import DEFAULT_RENDER_DPI, MAX_RENDER_DPI, MIN_RENDER_DPI, render_page_png
 from earnings_tools import _tsv
 
-TOOL_NAMES = ("literature_search", "literature_read", "literature_page")
+TOOL_NAMES = ("literature_search", "literature_read", "literature_page", "literature_add")
+REQUESTS_PATH = "/api/literature/requests"
 SEARCH_DEFAULT_LIMIT = 20
 SEARCH_MAX_LIMIT = 50
 READ_DEFAULT_CHARS = 20000
 READ_MAX_CHARS = 60000
 SHOWN_AUTHORS = 3
+SHOWN_RELATED = 20
 MAX_IMAGE_BYTES = 3_500_000
 IMAGE_TIMEOUT_SEC = 30
 IMAGE_SCRIPT = Path(__file__).resolve().with_name("literature_image.py")
@@ -160,7 +162,7 @@ def tool_literature_read(args: dict[str, Any]) -> list[dict[str, Any]]:
     if args.get("section") is None:
         if args.get("offset") is not None or args.get("max_chars") is not None:
             raise ValueError("offset と max_chars は section と一緒に渡す")
-        return _overview(detail)
+        return _overview(engine, detail)
     seqs = [h.seq for h in detail.toc]
     number = fs_tools.clamp_int(args["section"], 0, 0, 10**6, "section")
     found = store.section(engine, detail.work.work_id, number)
@@ -176,15 +178,34 @@ def tool_literature_read(args: dict[str, Any]) -> list[dict[str, Any]]:
     return _texts(_json(head), body)
 
 
-def _overview(detail: WorkDetail) -> list[dict[str, Any]]:
+def _related(engine: Engine, work_id: int) -> dict[str, Any]:
+    found = related.related(engine, work_id, SHOWN_RELATED)
+    out: dict[str, Any] = {}
+    for name, group in (("similar", found.similar), ("cites", found.cites), ("cited_by", found.cited_by)):
+        if group.works:
+            out[name] = [{"id": str(w.work_id), "title": w.title} for w in group.works]
+        if group.total > len(group.works):
+            out[f"{name}_total"] = group.total
+    return out
+
+
+def _overview(engine: Engine, detail: WorkDetail) -> list[dict[str, Any]]:
     work = detail.work
     head = _json({
         **_head(detail), "authors": ", ".join(work.authors), "published": work.published, "venue": work.venue_name,
         "ids": {kind.value: ", ".join(values) for kind, values in detail.ids.items()}, "tags": work.tags,
         "text": _text_status(detail), "original_pdf": detail.has_original_pdf, "abstract": work.abstract or "無い",
+        "related": _related(engine, work.work_id) or "無い",
     })
     toc = [[h.seq, h.chars, h.title] for h in detail.toc if h.seq]
     return _texts(head, "目次\n" + _tsv([["section", "chars", "title"], *toc]) if toc else "目次は無い（本文が無い）")
+
+
+def add_body(args: dict[str, Any]) -> dict[str, Any]:
+    raw = args.get("id")
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("literature_add の引数 id に、arXiv の番号か DOI を文字列で渡す")
+    return {"id": raw.strip()}
 
 
 def _figures(engine: Engine, detail: WorkDetail) -> dict[str, Figure]:

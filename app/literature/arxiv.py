@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import date, datetime, timedelta
 
 import httpx
@@ -11,13 +11,14 @@ from sqlalchemy.engine import Engine
 from app.literature import store
 from app.literature.db import JST, IdKind
 from app.literature.store import Record
-from app.literature.venues import Venue
+from app.literature.venues import Venue, venues
 from app.literature.web import Site
 
 API = "https://export.arxiv.org/api/query"
 HTML = "https://arxiv.org/html/{}"
 PDF = "https://arxiv.org/pdf/{}"
 PAGE = 500
+NUMBERS_AT_ONCE = 50
 MAX_DEPTH = 10_000
 OVERLAP_DAYS = 3
 FIRST_DAYS = 7
@@ -88,6 +89,16 @@ def _updated_since(site: Site, query: str, since: datetime, venue: str) -> Itera
             return
         if start >= MAX_DEPTH:
             raise TooDeep(f"{total} 件のうち {MAX_DEPTH} 件までしか取れない: {query[:80]}")
+
+
+def by_numbers(site: Site, numbers: Sequence[str]) -> list[Record]:
+    venue = next(v.key for v in venues().values() if v.via == "arxiv")
+    out: list[Record] = []
+    for start in range(0, len(numbers), NUMBERS_AT_ONCE):
+        part = numbers[start:start + NUMBERS_AT_ONCE]
+        response = site.get(API, {"id_list": ",".join(part), "max_results": len(part)}, _complete)
+        out += [record(e, venue) for e in _feed(response)[2]]
+    return out
 
 
 def _years(first: str, today: date) -> Iterator[str]:

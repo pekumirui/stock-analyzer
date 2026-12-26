@@ -23,7 +23,7 @@ flowchart LR
   n1["stock-analyzer-analyst-mcp.service<br>127.0.0.1:8011"]:::unit
   n0 -->|"2 location"| n1
   n2["stock-analyzer.service<br>127.0.0.1:8000"]:::unit
-  n0 -->|"14 location"| n2
+  n0 -->|"15 location"| n2
   n3["stock-analyzer-mcp.service<br>127.0.0.1:8010"]:::unit
   n0 -->|"4 location"| n3
   n4["stock-analyzer-paper-mcp.service<br>127.0.0.1:8012"]:::unit
@@ -77,6 +77,7 @@ flowchart LR
 | `^~ /docs` | `127.0.0.1:8000` へ中継（`APP_UPSTREAM`） | あり |  |
 | `^~ /redoc` | `127.0.0.1:8000` へ中継（`APP_UPSTREAM`） | あり |  |
 | `= /openapi.json` | `127.0.0.1:8000` へ中継（`APP_UPSTREAM`） | あり |  |
+| `~ ^/api/literature/[0-9]{1,16}/upload$` | `127.0.0.1:8000` へ中継（`APP_UPSTREAM`） | あり |  |
 | `^~ /.well-known/oauth-` | `127.0.0.1:8010` へ中継（`MCP_UPSTREAM`） |  |  |
 | `^~ /.well-known/openid-configuration` | `127.0.0.1:8010` へ中継（`MCP_UPSTREAM`） |  |  |
 | `^~ /oauth/` | `127.0.0.1:8010` へ中継（`MCP_UPSTREAM`） |  |  |

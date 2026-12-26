@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import filecmp
 import gzip
 import json
 import os
 import re
 import shutil
+import tempfile
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -43,6 +45,7 @@ LISTED = (State.READY, State.HAS_PDF, State.WANTED, State.NO_TEXT)
 JUDGED_AGAIN = (State.REJECTED, State.BORDERLINE)
 RELEVANT = (State.WANTED, State.HAS_PDF, State.NO_TEXT, State.READY)
 NOTHING_TO_FETCH = "自動で取れる本文が無い"
+UNLISTED = (State.FOUND, *JUDGED_AGAIN)
 
 
 @dataclass(frozen=True)
@@ -150,6 +153,7 @@ class Pending:
     withdrawn: bool = False
     openalex: tuple[str, ...] = ()
     published: str = ""
+    listed: bool = False
 
 
 @dataclass(frozen=True)
@@ -299,6 +303,7 @@ def _renew(conn: Connection, work_id: int, record: Record) -> bool:
     if changes.values:
         conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(**changes.values, updated_at=now_jst()))
     if reworded:
+        conn.execute(delete(EmbeddingRow).where(EmbeddingRow.work_id == work_id))
         _abstract_section(conn, work_id, str(changes.values.get("title", row.title)),
                           str(changes.values.get("abstract", row.abstract)))
     return renewed
@@ -322,6 +327,16 @@ def put_record(engine: Engine, record: Record) -> Added:
     return added
 
 
+def list_anyway(engine: Engine, work_id: int) -> State:
+    with engine.begin() as conn:
+        state = State(_row(conn, work_id).state)
+        if state not in UNLISTED:
+            return state
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
+            state=State.WANTED.value, fail_count=0, fail_reason=None, updated_at=now_jst()))
+    return State.WANTED
+
+
 def last_arxiv_update(engine: Engine) -> datetime | None:
     with engine.connect() as conn:
         return conn.scalar(select(func.max(WorkRow.arxiv_updated_at)))
@@ -330,13 +345,15 @@ def last_arxiv_update(engine: Engine) -> datetime | None:
 def awaiting_judgement(engine: Engine, question_set: str, model: str, limit: int = 0) -> list[Pending]:
     judged = exists().where(JudgementRow.work_id == WorkRow.work_id, JudgementRow.question_set == question_set,
                             JudgementRow.model == model)
-    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract)
-         .where(or_(WorkRow.state == State.FOUND.value,
+    ever_judged = exists().where(JudgementRow.work_id == WorkRow.work_id)
+    listed = WorkRow.state.in_([s.value for s in LISTED])
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, listed.label("listed"))
+         .where(or_(WorkRow.state == State.FOUND.value, and_(listed, ~ever_judged),
                     and_(WorkRow.state.in_([s.value for s in JUDGED_AGAIN]), ~judged,
                          WorkRow.fail_count < MAX_FAILURES)))
          .order_by(WorkRow.state != State.FOUND.value, WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
     with engine.connect() as conn:
-        return [Pending(r.work_id, r.title, r.abstract) for r in conn.execute(q.limit(limit) if limit else q)]
+        return [Pending(r.work_id, r.title, r.abstract, listed=bool(r.listed)) for r in conn.execute(q.limit(limit) if limit else q)]
 
 
 def awaiting_text(engine: Engine, limit: int = 0) -> list[Pending]:
@@ -493,14 +510,31 @@ def _write_file(path: Path, data: bytes) -> None:
 
 
 def attach_pdf(engine: Engine, work_id: int, data: bytes) -> State:
-    if not data.startswith(b"%PDF-"):
-        raise ValueError("PDF ではない")
-    with engine.connect() as conn:
-        state = State(_row(conn, work_id).state)
-    if state not in PDF_TAKEN:
-        raise ValueError(f"{state.value} の論文には PDF を付けられない")
-    _write_file(work_dir(engine, work_id) / ORIGINAL_PDF, data)
+    handle, name = tempfile.mkstemp(prefix=".pdf-", suffix=".part", dir=work_dir(engine, work_id).parent)
+    try:
+        with os.fdopen(handle, "wb") as f:
+            f.write(data)
+        return place_pdf(engine, work_id, Path(name))
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def place_pdf(engine: Engine, work_id: int, path: Path) -> State:
+    with path.open("rb") as f:
+        if f.read(5) != b"%PDF-":
+            raise ValueError("PDF ではない")
+    original = work_dir(engine, work_id) / ORIGINAL_PDF
     with engine.begin() as conn:
+        row = _row(conn, work_id)
+        state = State(row.state)
+        if state not in PDF_TAKEN:
+            raise ValueError(f"{state.value} の論文には PDF を付けられない")
+        made_from_pdf = state is State.HAS_PDF or state is State.READY and row.text_source == TextSource.PDF_AI.value
+        if made_from_pdf and original.is_file() and filecmp.cmp(path, original, shallow=False):
+            return state
+        original.parent.mkdir(parents=True, exist_ok=True)
+        path.chmod(0o644)
+        os.replace(path, original)
         conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
             state=State.HAS_PDF.value, fail_count=0, fail_reason=None, updated_at=now_jst()))
     return State.HAS_PDF
@@ -566,6 +600,10 @@ def _work(row: Row) -> Work:
         State(row.state), TextSource(row.text_source) if row.text_source else None, row.needs_review, row.relevance,
         row.fail_reason, row.created_at, _sure_tags(row.tags),
     )
+
+
+def works(conn: Connection, work_ids: Sequence[int]) -> dict[int, Work]:
+    return {r.work_id: _work(r) for r in conn.execute(_works().where(WorkRow.work_id.in_(work_ids)))}
 
 
 def work(engine: Engine, work_id: int) -> WorkDetail | None:

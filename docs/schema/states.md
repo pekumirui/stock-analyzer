@@ -438,7 +438,7 @@ stateDiagram-v2
 
 ## works.state
 
-論文 1 本が、集める → 判定 → 本文の取得 のどこにいるかを表す（`data/literature/literature.db`。[論文ライブラリ](../jobs/literature.md)）。どの手順も今の値から次にやることを決めるので、途中で落ちて流し直しても同じ所から続く。変換に続けて失敗した論文も `has_pdf` のままにし、理由を `fail_reason` に残す。画面から PDF を付ける操作は後の PR が使う。
+論文 1 本が、集める → 判定 → 本文の取得 のどこにいるかを表す（`data/literature/literature.db`。[論文ライブラリ](../jobs/literature.md)）。どの手順も今の値から次にやることを決めるので、途中で落ちて流し直しても同じ所から続く。変換に続けて失敗した論文も `has_pdf` のままにし、理由を `fail_reason` に残す。
 
 ```mermaid
 ---
@@ -480,11 +480,11 @@ stateDiagram-v2
 | `[*]` | `found` | 場所の一覧に新しく現れた論文を入れる | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_create` |
 | `found` | `rejected` | 確率が 0.15 未満 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
 | `found` | `borderline` | 確率が 0.15 以上 0.5 未満、要旨が無く 0.15 以上、API が続けて断った | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
-| `found` | `wanted` | 要旨があり、確率が 0.5 以上 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
+| `found` | `wanted` | 要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `list_anyway` |
 | `rejected` | `borderline` | 質問かモデルを変えて判定し直し、確率が 0.15 以上 0.5 未満、要旨が無く 0.15 以上、API が続けて断った | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
-| `rejected` | `wanted` | 質問かモデルを変えて判定し直し、要旨があり、確率が 0.5 以上 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
+| `rejected` | `wanted` | 質問かモデルを変えて判定し直し、要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `list_anyway` |
 | `borderline` | `rejected` | 質問かモデルを変えて判定し直し、確率が 0.15 未満 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
-| `borderline` | `wanted` | 質問かモデルを変えて判定し直し、要旨があり、確率が 0.5 以上 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
+| `borderline` | `wanted` | 質問かモデルを変えて判定し直し、要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `list_anyway` |
 | `rejected` | `found` | 集め直して題名か要旨が変わった。もう一度判定する | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `borderline` | `found` | 集め直して題名か要旨が変わった。もう一度判定する | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `ready` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
@@ -492,10 +492,10 @@ stateDiagram-v2
 | `no_text` | `wanted` | arXiv の新しい版か番号、OpenAlex の PDF が後から付いた | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `wanted` | `ready` | arXiv の Web 版を Markdown にできた | `app/literature/store.py` `save_text` |
 | `has_pdf` | `ready` | PDF を Markdown にできた | `app/literature/store.py` `save_text` |
-| `wanted` | `has_pdf` | arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた | `app/literature/store.py` `attach_pdf` |
-| `borderline` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf` |
-| `no_text` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf` |
-| `ready` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf` |
+| `wanted` | `has_pdf` | arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
+| `borderline` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
+| `no_text` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
+| `ready` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
 | `wanted` | `no_text` | 取り下げ、arXiv にも OpenAlex にも本文が無い、PDF が使えない、続けて取れなかった | `app/literature/fetch.py` `from_arxiv`<br>`app/literature/fetch.py` `from_openalex`<br>`app/literature/store.py` `mark_no_text`<br>`app/literature/store.py` `record_failure` |
 | `found` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
 | `rejected` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |

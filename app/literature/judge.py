@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import time
-from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -11,6 +10,7 @@ from sqlalchemy.engine import Engine
 from app.lake.decisions import Choice, Pick, Probability, Rejected, Reply, YesNo, question_set, send
 from app.literature import store
 from app.literature.db import State
+from app.literature.quota import WINDOW_SEC, DailyLimit, Pace
 from app.literature.store import Pending, Tag
 
 MODEL = "gemini-decision-2"
@@ -56,14 +56,9 @@ QUESTION_SET = question_set(QUESTIONS)
 TOKENS_PER_MINUTE = 45_000
 REQUESTS_PER_DAY = 10_000
 QUESTION_TOKENS = 600
-WINDOW_SEC = 60.0
 MAX_WAITS = 5
 LONG_WAIT_SEC = 900.0
 MAX_ERRORS = 3
-
-
-class DailyLimit(Exception):
-    pass
 
 
 @dataclass
@@ -72,24 +67,6 @@ class Tally:
     rejected: int = 0
     errors: int = 0
     stopped: str = ""
-
-
-class Pace:
-    def __init__(self, sleep: Callable[[float], None], clock: Callable[[], float]) -> None:
-        self.sleep = sleep
-        self.clock = clock
-        self.sent: deque[tuple[float, int]] = deque()
-
-    def wait_for(self, tokens: int) -> None:
-        while self.sent:
-            while self.sent and self.sent[0][0] <= self.clock() - WINDOW_SEC:
-                self.sent.popleft()
-            if not self.sent or sum(n for _, n in self.sent) + tokens <= TOKENS_PER_MINUTE:
-                return
-            self.sleep(max(0.05, self.sent[0][0] + WINDOW_SEC - self.clock()))
-
-    def add(self, tokens: int) -> None:
-        self.sent.append((self.clock(), tokens))
 
 
 def _retry_after(response: httpx.Response) -> float:
@@ -103,7 +80,7 @@ class Judge:
         self.client = client
         self.api_key = api_key
         self.sleep = sleep
-        self.pace = Pace(sleep, clock)
+        self.pace = Pace(sleep, clock, TOKENS_PER_MINUTE)
 
     def ask(self, text: str) -> Reply:
         guess = QUESTION_TOKENS + len(text.encode("utf-8")) // 3
@@ -140,7 +117,8 @@ class Judge:
                 tally.stopped = "daily_limit"
                 break
             except Rejected as e:
-                refused[work.work_id] = str(e)
+                if not work.listed:
+                    refused[work.work_id] = str(e)
                 print(f"judge rejected work_id={work.work_id} {e}", flush=True)
                 tally.rejected += 1
                 if e.code == "safety":

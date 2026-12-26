@@ -75,6 +75,8 @@
 - `GET /api/supply/companies`
 - `GET /api/supply/graph`
 - `GET /api/topix`
+- `POST /api/literature/requests`
+- `PUT /api/literature/{work_id}/upload`
 
 ## モデルに無いテーブル
 
@@ -110,6 +112,7 @@
 - `pt_positions`
 - `pt_reads`
 - `pt_tax_years`
+- `requests`
 - `section_series`
 - `section_yoy`
 - `sections`

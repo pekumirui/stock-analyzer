@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 
 import pytest
+from sqlalchemy import insert
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "mcp"))
@@ -24,7 +25,7 @@ from app.literature.markdown import Section
 from app.literature.store import Record, Tag
 from tests.market.test_briefing_index import _build_pdf
 
-NAMES = literature_tools.TOOL_NAMES
+NAMES = tuple(name for name in literature_tools.TOOL_NAMES if name != "literature_add")
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="%dpt" height="72pt"><rect width="36" height="36" fill="red"/></svg>'
 LONG = "".join(f"Row {n}: spreads widen after the report. \\alpha_{{{n}}}\n" for n in range(900))
 SVG_BLANK = b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>'
@@ -311,9 +312,11 @@ def test_without_a_library_the_tools_say_there_is_no_data_yet(tmp_path, monkeypa
     assert not (tmp_path / "none").exists()
 
 
-def test_the_tools_are_for_the_admin_only_and_read_only() -> None:
-    assert set(NAMES) <= m.TOOLS.keys()
-    assert not set(NAMES) & (m.ANALYST_TOOLS | m.WRITE_TOOLS.keys())
+def test_the_tools_are_for_the_admin_only_and_only_adding_writes() -> None:
+    assert set(literature_tools.TOOL_NAMES) <= m.TOOLS.keys()
+    assert not set(literature_tools.TOOL_NAMES) & m.ANALYST_TOOLS
+    assert set(literature_tools.TOOL_NAMES) & m.WRITE_TOOLS.keys() == {"literature_add"}
+    assert "literature_add" in m.instructions(set(m.TOOLS)).split("ほかは読み取り専用")[0]
     assert "論文" not in m.instructions(set(m.ANALYST_TOOLS))
 
 
@@ -330,3 +333,35 @@ def test_descriptions_give_the_language_the_tags_and_where_to_check() -> None:
         assert arg["enum"] and all(f"{value}=" in arg["description"] for value in arg["enum"])
     for name in ("literature_read", "literature_page"):
         assert "式と表は" in m.TOOLS[name][0] and "公式ページ" in m.TOOLS[name][0]
+
+
+def test_read_names_the_related_papers_so_the_model_can_follow_them(engine) -> None:
+    survey, classic = _paper(engine, "2612.00001", "Survey"), _paper(engine, "2612.00002", "Classic")
+    store.put_record(engine, Record({IdKind.ARXIV: "2612.00002", IdKind.OPENALEX: "W2"}, "Classic", ("Taro Yamada",), "We rank stocks.",
+                                    "2026-12-01", "arxiv"))
+    with engine.begin() as conn:
+        conn.execute(insert(db.CitationRow).values(work_id=int(survey), cited_openalex="W2"))
+        conn.execute(insert(db.SimilarRow).values(work_id=int(survey), other_id=int(classic), cosine=0.9))
+
+    one = [{"id": classic, "title": "Classic"}]
+    assert json.loads(_ok("literature_read", id=survey)[0]["text"])["related"] == {"similar": one, "cites": one}
+    assert json.loads(_ok("literature_read", id=classic)[0]["text"])["related"] == {"cited_by": [{"id": survey, "title": "Survey"}]}
+    assert json.loads(_ok("literature_read", id=_paper(engine, "2612.00003", "Alone"))[0]["text"])["related"] == "無い"
+
+
+def test_a_paper_can_be_asked_for_by_its_arxiv_number(engine, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+
+    def app_request(base, method, path, params, timeout, body=None):
+        r = client.request(method, path, params=params, json=body)
+        return r.status_code, r.text
+
+    monkeypatch.setattr(m.earnings_tools, "app_request", app_request)
+    head, _, body = _ok("literature_add", id="https://arxiv.org/abs/2505.15155v2")[0]["text"].partition("\n")
+    assert head == "HTTP 200" and json.loads(body)["outcome"] == "queued"
+    assert "arXiv" in _refused("literature_add", id="Momentum")
+    assert "id" in _refused("literature_add") and "知らない引数" in _refused("literature_add", id="2505.15155", doi="x")

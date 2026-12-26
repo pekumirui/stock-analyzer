@@ -15,6 +15,7 @@
 | ログミーファイナンス（`LOGMI_EMAIL`・`LOGMI_PASSWORD`） | 決算説明会・個人投資家向け説明会の書き起こし（会員でログイン。過去分は手動） | `jobs/corpus/logmi.py`, `tools/logmi/backfill.py` |
 | IRBANK API（`IRBANK_API_KEY`） | TDnet の掲載期間を過ぎた過去の決算短信 PDF・適時開示の一覧と PDF（手動バックフィル。短信 PDF の取り直し（KAB-572）と適時開示の PDF の過去分（KAB-935）は cron） | `jobs/xbrl/tdnet_pdf_ingest.py`, `tools/corpus/timely_irbank.py`, `jobs/corpus/timely_pdf_irbank.py` |
 | Gemini Decisions API | 決算短信の添付資料の採点（見通し・価格転嫁・コストの重さ）。`stock.db` でなく `data/lake/` に置き、画面に出さない（[レイク](jobs/lake.md)）。論文が市場予想に関係するかの判定と札（無料枠。[論文ライブラリ](jobs/literature.md)） | `jobs/lake/tanshin_decisions.py`, `jobs/literature/literature.py` |
+| Gemini の埋め込み | 論文の題名と要旨から、内容の近い論文を選ぶ（`gemini-embedding-2`。無料枠。[論文ライブラリ](jobs/literature.md)） | `jobs/literature/literature.py` |
 | arXiv | 市場予想の論文の書誌・要旨・本文（Web 版。無ければ PDF）・図。`stock.db` でなく `data/literature/` に置く | `jobs/literature/literature.py` |
 | OpenAlex（`OPENALEX_API_KEY`） | 一流誌・国際会議・NBER・人工知能学会論文誌の論文の書誌・要旨・PDF と、論文どうしの引用。1 日 $1 の無料枠（[論文ライブラリ](jobs/literature.md)） | `jobs/literature/literature.py` |
 | ジャパンリンクセンター（JaLC）の REST API | 日本の学会の論文の書誌。要旨は返らない（[論文ライブラリ](jobs/literature.md)） | `jobs/literature/literature.py` |
