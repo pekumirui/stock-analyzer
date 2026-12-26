@@ -3,9 +3,9 @@ from __future__ import annotations
 import copy
 import re
 import subprocess
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import pypandoc
 from lxml import etree, html
@@ -26,6 +26,9 @@ DROPPED = (
 FENCE = re.compile(r"^\s*(```+|~~~+)")
 FIGURE_OPEN, FIGURE_CAPTION, FIGURE_CLOSE, LINE_OPEN, LINE_CLOSE = "\ue000", "\ue001", "\ue002", "\ue003", "\ue004"
 FIGURE = re.compile(f"{FIGURE_OPEN}(\\d+){FIGURE_CAPTION}([^{FIGURE_CLOSE}]*){FIGURE_CLOSE}")
+FIGURE_AWAITED = "](pending:"
+AWAITED = re.compile(r"!\[((?:(?!!\[).)*?)" + re.escape(FIGURE_AWAITED) + r"(https://[^\s()]+)\)", re.S)
+URL_SAFE = "!#$%&'*+,/:;=?@~[]"
 UNDERLINED = ("ltx_ulem_uline", "ltx_framed_underline")
 ARRAY = re.compile(r"\\begin\{array\}(?:\[\w?\])?\{((?:@\{\}|[^{}])*)\}")
 SAFE_TAG = re.compile(r"^[\w.\-*′' ]+$")
@@ -448,12 +451,23 @@ def sections(md: str) -> list[Section]:
     return out
 
 
-def place_figures(sections: list[Section], saved: Mapping[int, str]) -> list[Section]:
+def await_figures(sections: Sequence[Section], urls: Sequence[str]) -> list[Section]:
     def link(hit: re.Match[str]) -> str:
-        name, caption = saved.get(int(hit[1])), hit[2].strip()
-        return f"![{caption}]({name})" if name else caption
+        number, caption = int(hit[1]), hit[2].strip()
+        return f"![{caption}{FIGURE_AWAITED}{quote(urls[number - 1], safe=URL_SAFE)})" if number <= len(urls) else caption
 
     return [replace(s, text=FIGURE.sub(link, s.text)) for s in sections]
+
+
+def awaited_figures(sections: Iterable[Section]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(hit[2] for s in sections for hit in AWAITED.finditer(s.text)))
+
+
+def settle_figures(section: Section, links: Mapping[str, str]) -> Section:
+    def link(hit: re.Match[str]) -> str:
+        return f"![{hit[1]}]({links[hit[2]]})" if hit[2] in links else hit[1]
+
+    return replace(section, text=AWAITED.sub(link, section.text))
 
 
 def from_arxiv_html(source: bytes, base: str) -> Document:

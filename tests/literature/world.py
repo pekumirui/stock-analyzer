@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from html import escape
 
 import httpx
 
+from app.literature import db, store
 from app.literature.embed import DIMENSIONS, Embedder
 from app.literature.judge import Judge
 from jobs.literature import literature
@@ -110,6 +112,7 @@ class World:
     got: list[str] = field(default_factory=list)
     slept: list[float] = field(default_factory=list)
     now: float = 0.0
+    meanwhile: dict[str, Callable[[], object]] = field(default_factory=dict)
 
     def sleep(self, seconds: float) -> None:
         self.slept.append(seconds)
@@ -117,6 +120,10 @@ class World:
 
     def clock(self) -> float:
         return self.now
+
+    def interrupt(self, where: str) -> None:
+        for part in [p for p in self.meanwhile if p in where]:
+            self.meanwhile.pop(part)()
 
     def feed(self, request: httpx.Request) -> httpx.Response:
         q = request.url.params
@@ -136,8 +143,13 @@ class World:
             f"<o:startIndex>{start}</o:startIndex>{''.join(p.entry() for p in shown)}</feed>"))
 
     def arxiv(self, request: httpx.Request) -> httpx.Response:
+        self.got.append(request.url.path)
+        response = self.arxiv_page(request)
+        self.interrupt(request.url.path)
+        return response
+
+    def arxiv_page(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
-        self.got.append(path)
         if self.busy:
             return self.busy.pop(0)
         for part, status in self.refuse.items():
@@ -195,6 +207,7 @@ class World:
         body = json.loads(request.content)
         assert body["model"] == "gemini-decision-2" and request.headers["x-goog-api-key"] == "k"
         self.asked.append(body["input"])
+        self.interrupt(body["input"])
         if self.gemini:
             return self.gemini.pop(0)
         title = body["input"].split("\n")[0]
@@ -216,6 +229,7 @@ class World:
             return self.embed_replies.pop(0)
         texts = [r["content"]["parts"][0]["text"].removeprefix("task: sentence similarity | query: ") for r in json.loads(request.content)["requests"]]
         rows = []
+        self.interrupt(texts[0])
         for text in texts:
             title = text.split("\n")[0]
             self.embedded.append(title)
@@ -236,5 +250,12 @@ class World:
 
     def run(self, *args: str) -> int:
         daily = [] if "--venues" in args else ["--venues", "arxiv"]
-        daily += [] if "--steps" in args else ["--steps", "collect,judge,fetch,relate"]
+        daily += [] if "--steps" in args else ["--steps", "collect,judge,fetch,pdf,figures,relate"]
         return literature.main([*args, *daily], sites=self.sites(), judge=self.judge(), embedder=self.embedder())
+
+
+def put_figures(engine, work_id: int, files: dict[str, bytes]) -> None:
+    folder = db.work_dir(engine, work_id) / store.FIGURES
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (folder / name).write_bytes(data)

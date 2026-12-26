@@ -10,7 +10,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
 from app.literature import store
-from app.literature.db import IdKind, RequestRow, now_jst
+from app.literature.db import IdKind, RequestRow, now_jst, writing
 from app.literature.store import Record
 
 ARXIV_NUMBER = re.compile(r"\d{4}\.\d{4,5}|[a-z][a-z-]*(?:\.[a-z]{2})?/\d{7}")
@@ -55,13 +55,10 @@ def parse(raw: str) -> Number:
 
 def ask(engine: Engine, number: Number) -> Asked:
     kind, value = number
-    work_id = store.work_id_of(engine, kind, value)
-    if work_id is not None:
-        with engine.connect() as conn:
-            listed = store.works(conn, [work_id])[work_id].state not in store.UNLISTED
-        store.list_anyway(engine, work_id)
-        return Asked(Outcome.ALREADY if listed else Outcome.LISTED, number, work_id)
-    with engine.begin() as conn:
+    if known := store.list_anyway(engine, kind, value):
+        work_id, state = known
+        return Asked(Outcome.LISTED if state in store.UNLISTED else Outcome.ALREADY, number, work_id)
+    with writing(engine) as conn:
         failure = conn.scalar(select(RequestRow.fail_reason).where(RequestRow.kind == kind.value, RequestRow.value == value))
         conn.execute(sqlite_insert(RequestRow).values(kind=kind.value, value=value, asked_at=now_jst())
                      .on_conflict_do_update(index_elements=["kind", "value"], set_={"fail_reason": None}))
@@ -79,11 +76,11 @@ def waiting(engine: Engine) -> dict[IdKind, list[str]]:
 
 def take(engine: Engine, kind: IdKind, asked: Sequence[str], look_up: LookUp) -> Tally:
     for record in look_up(asked):
-        store.list_anyway(engine, store.put_record(engine, record).work_id)
+        store.put_record(engine, record, asked=True)
     missing = [v for v in asked if store.work_id_of(engine, kind, v) is None]
     done = [v for v in asked if v not in missing]
     ours = RequestRow.kind == kind.value
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         conn.execute(delete(RequestRow).where(ours, RequestRow.value.in_(done)))
         conn.execute(update(RequestRow).where(ours, RequestRow.value.in_(missing)).values(fail_reason="その番号の論文が無い"))
     for value in missing:

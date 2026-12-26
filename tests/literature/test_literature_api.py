@@ -11,6 +11,8 @@ from app.literature.judge import QUESTIONS
 from app.literature.markdown import Section
 from app.literature.store import Record, Tag
 
+from tests.literature.world import put_figures
+
 SCRIPT = "<script>alert(1)</script>"
 PAPER = Record(ids={IdKind.ARXIV: "2612.00001"}, title="Momentum in stock returns", authors=("Hanako Yamada", "J. Doe"),
                abstract="We forecast stock returns.", published="2026-12-20", venue="arxiv",
@@ -136,13 +138,21 @@ def test_a_paper_without_text_says_why_and_a_pdf_conversion_says_what_to_check(c
 
 
 def test_a_figure_opened_directly_cannot_run_scripts(c, engine, ready) -> None:
-    store.save_figures(engine, ready, {"f01.svg": f"<svg xmlns='http://www.w3.org/2000/svg'>{SCRIPT}</svg>".encode(),
-                                       "f02.png": b"\x89PNG\r\n\x1a\n"})
+    put_figures(engine, ready, {"f01.svg": f"<svg xmlns='http://www.w3.org/2000/svg'>{SCRIPT}</svg>".encode(),
+                                 "f02.png": b"\x89PNG\r\n\x1a\n"})
     svg = c.get(f"/api/literature/{ready}/figures/f01.svg")
     assert (svg.status_code, svg.headers["content-type"]) == (200, "image/svg+xml")
     assert svg.headers["content-security-policy"] == "sandbox; default-src 'none'; style-src 'unsafe-inline'"
     assert svg.headers["x-content-type-options"] == "nosniff"
     assert c.get(f"/api/literature/{ready}/figures/f02.png").headers["content-type"] == "image/png"
+
+
+def test_a_paper_whose_figures_are_still_to_come_says_so(c, engine) -> None:
+    work_id = _put(engine, "2612.00006")
+    text = "Text. ![A](pending:https://arxiv.org/html/1/a.png) ![A again](pending:https://arxiv.org/html/1/a.png) ![B](pending:https://arxiv.org/html/1/b.png)"
+    store.save_text(engine, work_id, [Section("1", "body", text)], TextSource.ARXIV_HTML)
+    body = c.get(f"/api/literature/{work_id}").json()
+    assert body["has_text"] is True and body["text_note"] == labels.AWAITS_FIGURES.format(2)
 
 
 @pytest.mark.parametrize("path", [

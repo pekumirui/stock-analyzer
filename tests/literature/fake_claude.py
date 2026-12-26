@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -38,11 +39,18 @@ def main() -> None:
     assert sys.argv[sys.argv.index("--tools") + 1] == "Read" and sys.argv[sys.argv.index("--setting-sources") + 1] == ""
     _, mine = pages_of(prompt)
     with open(desk / "asked", "a") as asked:
+        fcntl.flock(asked, fcntl.LOCK_EX)
         asked.write(f"{mine[0]}-{mine[-1]}\n")
-    orders = desk / "orders.json"
-    queue = json.loads(orders.read_text()) if orders.is_file() else []
-    order = queue.pop(0) if queue else {}
-    orders.write_text(json.dumps(queue))
+        asked.flush()
+        orders = desk / "orders.json"
+        queue = json.loads(orders.read_text()) if orders.is_file() else []
+        order = queue.pop(0) if queue else {}
+        orders.write_text(json.dumps(queue))
+    until = time.monotonic() + 20
+    while len((desk / "asked").read_text().split()) < order.get("beside", 0):
+        if time.monotonic() > until:
+            order = {"error": 500, "text": "nobody else is writing"}
+        time.sleep(0.02)
 
     say(type="system", subtype="init", apiKeySource=order.get("key", "none"), tools=["Read"])
     if "limited_until" in order:

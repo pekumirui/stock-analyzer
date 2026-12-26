@@ -83,8 +83,22 @@ def test_vector_figures_are_found_and_each_panel_keeps_its_caption() -> None:
       <figure><img src="v/b.png"><figcaption>(b) Right</figcaption></figure><figcaption>Figure 1: Both</figcaption></figure>"""
     made = _document(body)
     assert made.figures == ("https://arxiv.org/html/v/a.svg", "https://arxiv.org/html/v/b.png")
-    text = markdown.place_figures(made.sections, {1: "figures/f01.svg"})[0].text
+    (waiting, *_) = markdown.await_figures(made.sections, made.figures)
+    assert waiting.text.startswith("![(a) Left](pending:https://arxiv.org/html/v/a.svg)\n\n![(b) Right](pending:https://arxiv.org/html/v/b.png)")
+    assert markdown.awaited_figures([waiting]) == made.figures
+    text = markdown.settle_figures(waiting, {made.figures[0]: "figures/f01.svg"}).text
     assert text.startswith("![(a) Left](figures/f01.svg)\n\n(b) Right\n\nFigure 1: Both")
+
+
+def test_a_figure_with_an_odd_address_or_caption_is_still_found_later() -> None:
+    body = """<p>Before ![x] and [y](https://e.example/z).</p>
+      <figure class="ltx_figure"><img src="v/a (1).png?s=%20"><figcaption>Figure 1: Both [a] of <em>f</em>(x)</figcaption></figure>"""
+    made = _document(body)
+    (waiting, *_) = markdown.await_figures(made.sections, made.figures)
+    (url,) = markdown.awaited_figures([waiting])
+    assert url == "https://arxiv.org/html/v/a%20%281%29.png?s=%20"
+    assert "![Figure 1: Both [a] of *f*(x)](figures/f01.png)" in markdown.settle_figures(waiting, {url: "figures/f01.png"}).text
+    assert "\n\nFigure 1: Both [a] of *f*(x)" in markdown.settle_figures(waiting, {}).text
 
 
 def test_long_chapters_are_split_and_references_are_set_apart() -> None:

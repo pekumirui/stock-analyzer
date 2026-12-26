@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import httpx
 import pypdfium2
 from sqlalchemy.engine import Engine
@@ -8,12 +10,16 @@ from app.literature import arxiv, markdown, store
 from app.literature.db import State, TextSource
 from app.literature.openalex import OpenAlex
 from app.literature.pdf_file import MAX_PAGES
-from app.literature.store import Pending
+from app.literature.store import AwaitedFigures, Pending
 from app.literature.web import FetchError, Site, TooLarge
 
 MAX_FIGURES = 100
 MAX_FIGURE_BYTES = 8 * 1024 * 1024
 MAX_FIGURES_BYTES = 60 * 1024 * 1024
+
+
+class OutOfTime(Exception):
+    pass
 
 
 def image_type(data: bytes) -> str | None:
@@ -31,55 +37,68 @@ def image_type(data: bytes) -> str | None:
     return None
 
 
-def _figures(site: Site, urls: tuple[str, ...]) -> dict[int, tuple[str, bytes]]:
-    out: dict[int, tuple[str, bytes]] = {}
-    room = MAX_FIGURES_BYTES
-    for number, url in enumerate(urls[:MAX_FIGURES], start=1):
+def _figure(site: Site, wanted: AwaitedFigures, number: int, room: int) -> int:
+    url = wanted.urls[number - 1]
+    try:
+        response = site.get(url, max_bytes=min(MAX_FIGURE_BYTES, room))
+    except TooLarge as e:
+        print(f"figure skip {e}", flush=True)
+        return 0
+    kind = image_type(response.content) if response.status_code == httpx.codes.OK else None
+    if kind is None:
+        print(f"figure skip status={response.status_code} {url}", flush=True)
+        return 0
+    store.keep_figure(wanted, number, kind, response.content)
+    return len(response.content)
+
+
+def figures(engine: Engine, site: Site, wanted: AwaitedFigures, out_of_time: Callable[[], bool]) -> int | None:
+    got = store.got_figures(wanted)
+    room = MAX_FIGURES_BYTES - sum(path.stat().st_size for path in got.values())
+    last_try = wanted.fail_count + 1 >= store.MAX_FAILURES
+    for number in range(1, len(wanted.urls) + 1):
+        if number in got:
+            continue
+        if out_of_time():
+            raise OutOfTime
         try:
-            response = site.get(url, max_bytes=min(MAX_FIGURE_BYTES, room))
+            room -= _figure(site, wanted, number, room)
         except FetchError as e:
+            if not last_try:
+                raise
             print(f"figure skip {e}", flush=True)
-            continue
-        kind = image_type(response.content) if response.status_code == httpx.codes.OK else None
-        if kind is None:
-            print(f"figure skip status={response.status_code} {url}", flush=True)
-            continue
-        room -= len(response.content)
-        out[number] = (f"f{number:02d}.{kind}", response.content)
-    return out
+    saved = len(store.got_figures(wanted))
+    return saved if store.finish_figures(engine, wanted) else None
 
 
-def _from_html(engine: Engine, site: Site, work: Pending, name: str) -> bool:
+def _from_html(engine: Engine, site: Site, work: Pending, name: str) -> State | None:
     response = site.get(arxiv.HTML.format(name))
     if response.status_code != httpx.codes.OK:
-        return False
+        return State.NO_TEXT
     try:
         document = markdown.from_arxiv_html(response.content, arxiv.HTML.format(name))
     except markdown.ConversionError as e:
         print(f"html skip arxiv={name} {e}", flush=True)
-        return False
-    figures = _figures(site, document.figures)
-    store.save_source_html(engine, work.work_id, response.content)
-    store.save_figures(engine, work.work_id, dict(figures.values()))
-    placed = markdown.place_figures(document.sections, {n: f"{store.FIGURES}/{file}" for n, (file, _) in figures.items()})
-    store.save_text(engine, work.work_id, placed, TextSource.ARXIV_HTML)
-    return True
-
-
-def from_arxiv(engine: Engine, site: Site, work: Pending) -> State:
-    if work.withdrawn:
-        store.mark_no_text(engine, work.work_id, "arXiv で取り下げ")
         return State.NO_TEXT
+    sections = markdown.await_figures(document.sections, document.figures[:MAX_FIGURES])
+    saved = store.save_text(engine, work.work_id, sections, TextSource.ARXIV_HTML, unchanged_since=work.updated_at,
+                            source_html=response.content)
+    return State.READY if saved else None
+
+
+def from_arxiv(engine: Engine, site: Site, work: Pending) -> State | None:
+    if work.withdrawn:
+        return store.mark_no_text(engine, work.work_id, "arXiv で取り下げ", unchanged_since=work.updated_at)
     name = f"{work.arxiv}v{work.arxiv_version}" if work.arxiv_version else str(work.arxiv)
-    if _from_html(engine, site, work, name):
-        return State.READY
+    state = _from_html(engine, site, work, name)
+    if state is not State.NO_TEXT:
+        return state
     response = site.get(arxiv.PDF.format(name))
     if response.status_code != httpx.codes.OK:
-        store.mark_no_text(engine, work.work_id, f"arXiv の Web 版も PDF も {response.status_code}")
-        return State.NO_TEXT
+        return store.mark_no_text(engine, work.work_id, f"arXiv の Web 版も PDF も {response.status_code}", unchanged_since=work.updated_at)
     if not response.content.startswith(b"%PDF-"):
         raise FetchError(f"PDF ではない {arxiv.PDF.format(name)}")
-    return store.attach_pdf(engine, work.work_id, response.content)
+    return store.attach_pdf(engine, work.work_id, response.content, unchanged_since=work.updated_at)
 
 
 def why_unusable(pdf: bytes) -> str | None:
@@ -94,10 +113,9 @@ def why_unusable(pdf: bytes) -> str | None:
     return None if 0 < pages <= MAX_PAGES else f"PDF が {pages} ページある"
 
 
-def from_openalex(engine: Engine, api: OpenAlex, work: Pending, stored: str | None) -> State:
+def from_openalex(engine: Engine, api: OpenAlex, work: Pending, stored: str | None) -> State | None:
     if stored is None:
-        store.mark_no_text(engine, work.work_id, store.NOTHING_TO_FETCH)
-        return State.NO_TEXT
+        return store.mark_no_text(engine, work.work_id, store.NOTHING_TO_FETCH, unchanged_since=work.updated_at)
     try:
         response = api.pdf(stored)
     except TooLarge as e:
@@ -107,6 +125,5 @@ def from_openalex(engine: Engine, api: OpenAlex, work: Pending, stored: str | No
             raise FetchError(f"OpenAlex の PDF が {response.status_code} {stored}")
         reason = why_unusable(response.content)
         if reason is None:
-            return store.attach_pdf(engine, work.work_id, response.content)
-    store.mark_no_text(engine, work.work_id, f"OpenAlex の {reason}")
-    return State.NO_TEXT
+            return store.attach_pdf(engine, work.work_id, response.content, unchanged_since=work.updated_at)
+    return store.mark_no_text(engine, work.work_id, f"OpenAlex の {reason}", unchanged_since=work.updated_at)

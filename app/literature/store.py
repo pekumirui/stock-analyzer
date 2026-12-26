@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import filecmp
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -22,19 +23,22 @@ from app.fts import split_query
 from app.literature import venues
 from app.literature.db import (
     BatchRow, CitationRow, EmbeddingRow, IdKind, JudgementRow, Kind, SectionRow, SimilarRow, State, TextSource,
-    WorkIdRow, WorkRow, now_jst, work_dir,
+    WorkIdRow, WorkRow, now_jst, work_dir, writing,
 )
-from app.literature.markdown import Section
+from app.literature.markdown import FIGURE_AWAITED, Section, awaited_figures, settle_figures
 
 WANTED_FROM = 0.5
 BORDERLINE_FROM = 0.15
 TAG_CONFIDENCE = 0.6
 MAX_FAILURES = 3
+RETRY_AFTER = timedelta(hours=20)
 TITLE_KEY_CHARS = 25
 SNIPPET_CHARS = 60
 ORIGINAL_PDF = "original.pdf"
 SOURCE_HTML = "source.html.gz"
 FIGURES = "figures"
+FIGURE_BOX = ".figures-"
+FIGURE_NAME = re.compile(r"f\d{2,3}\.(?:png|jpg|gif|svg|webp)")
 ARXIV_DOI = "10.48550/arxiv."
 NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
 PROGRESS = (State.FOUND, State.REJECTED, State.BORDERLINE, State.NO_TEXT, State.WANTED, State.HAS_PDF, State.READY)
@@ -106,6 +110,7 @@ class WorkDetail:
     ids: Mapping[IdKind, tuple[str, ...]]
     toc: tuple[Heading, ...]
     has_original_pdf: bool
+    awaited_figures: int
 
 
 @dataclass(frozen=True)
@@ -148,12 +153,22 @@ class Pending:
     work_id: int
     title: str
     abstract: str
+    updated_at: datetime
     arxiv: str | None = None
     arxiv_version: int | None = None
     withdrawn: bool = False
     openalex: tuple[str, ...] = ()
     published: str = ""
     listed: bool = False
+
+
+@dataclass(frozen=True)
+class AwaitedFigures:
+    work_id: int
+    urls: tuple[str, ...]
+    fail_count: int
+    updated_at: datetime
+    box: Path
 
 
 @dataclass(frozen=True)
@@ -239,6 +254,11 @@ def _row(conn: Connection, work_id: int) -> Row:
     return conn.execute(select(WorkRow.__table__).where(WorkRow.work_id == work_id)).one()
 
 
+def _current(conn: Connection, work_id: int, unchanged_since: datetime | None) -> Row | None:
+    row = conn.execute(select(WorkRow.__table__).where(WorkRow.work_id == work_id)).one_or_none()
+    return row if row is not None and unchanged_since in (None, row.updated_at) else None
+
+
 def _join(conn: Connection, engine: Engine, work_ids: list[int]) -> int:
     rows = sorted((_row(conn, i) for i in work_ids), key=lambda r: (-PROGRESS.index(State(r.state)), r.work_id))
     keep = rows[0].work_id
@@ -309,12 +329,20 @@ def _renew(conn: Connection, work_id: int, record: Record) -> bool:
     return renewed
 
 
-def put_record(engine: Engine, record: Record) -> Added:
+def _list(conn: Connection, work_id: int) -> State:
+    state = State(_row(conn, work_id).state)
+    if state in UNLISTED:
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
+            state=State.WANTED.value, fail_count=0, fail_reason=None, updated_at=now_jst()))
+    return state
+
+
+def put_record(engine: Engine, record: Record, *, asked: bool = False) -> Added:
     ids = normal_ids(record.ids)
     if not ids or not record.title.strip():
         raise ValueError(f"番号か題名が無い: {record.ids} {record.title!r}")
     key = title_key(record.title, record.authors)
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         same = _matching(conn, ids, key)
         if same:
             work_id = same[0] if len(same) == 1 else _join(conn, engine, same)
@@ -324,17 +352,15 @@ def put_record(engine: Engine, record: Record) -> Added:
         for kind, value in ids.items():
             conn.execute(sqlite_insert(WorkIdRow).values(kind=kind.value, value=value, work_id=added.work_id)
                          .on_conflict_do_nothing())
+        if asked:
+            _list(conn, added.work_id)
     return added
 
 
-def list_anyway(engine: Engine, work_id: int) -> State:
-    with engine.begin() as conn:
-        state = State(_row(conn, work_id).state)
-        if state not in UNLISTED:
-            return state
-        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
-            state=State.WANTED.value, fail_count=0, fail_reason=None, updated_at=now_jst()))
-    return State.WANTED
+def list_anyway(engine: Engine, kind: IdKind, value: str) -> tuple[int, State] | None:
+    with writing(engine) as conn:
+        work_id = _work_id_of(conn, kind, value)
+        return None if work_id is None else (work_id, _list(conn, work_id))
 
 
 def last_arxiv_update(engine: Engine) -> datetime | None:
@@ -347,23 +373,28 @@ def awaiting_judgement(engine: Engine, question_set: str, model: str, limit: int
                             JudgementRow.model == model)
     ever_judged = exists().where(JudgementRow.work_id == WorkRow.work_id)
     listed = WorkRow.state.in_([s.value for s in LISTED])
-    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, listed.label("listed"))
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.updated_at, listed.label("listed"))
          .where(or_(WorkRow.state == State.FOUND.value, and_(listed, ~ever_judged),
                     and_(WorkRow.state.in_([s.value for s in JUDGED_AGAIN]), ~judged,
                          WorkRow.fail_count < MAX_FAILURES)))
          .order_by(WorkRow.state != State.FOUND.value, WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
     with engine.connect() as conn:
-        return [Pending(r.work_id, r.title, r.abstract, listed=bool(r.listed)) for r in conn.execute(q.limit(limit) if limit else q)]
+        return [Pending(r.work_id, r.title, r.abstract, r.updated_at, listed=bool(r.listed)) for r in conn.execute(q.limit(limit) if limit else q)]
 
 
-def awaiting_text(engine: Engine, limit: int = 0) -> list[Pending]:
-    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.arxiv_version, WorkRow.withdrawn)
-         .where(WorkRow.state == State.WANTED.value)
+def _may_be_tried():
+    return or_(WorkRow.fail_count == 0, WorkRow.updated_at < now_jst() - RETRY_AFTER)
+
+
+def awaiting_text(engine: Engine, limit: int = 0, *, on_arxiv: bool = True) -> list[Pending]:
+    has_number = exists().where(WorkIdRow.work_id == WorkRow.work_id, WorkIdRow.kind == IdKind.ARXIV.value)
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.updated_at, WorkRow.arxiv_version, WorkRow.withdrawn)
+         .where(WorkRow.state == State.WANTED.value, has_number if on_arxiv else ~has_number, _may_be_tried())
          .order_by(WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
     with engine.connect() as conn:
         rows = conn.execute(q.limit(limit) if limit else q).all()
         numbers = _numbers(conn, State.WANTED)
-    return [Pending(r.work_id, r.title, r.abstract, max(numbers[r.work_id].get(IdKind.ARXIV, ()), default=None),
+    return [Pending(r.work_id, r.title, r.abstract, r.updated_at, max(numbers[r.work_id].get(IdKind.ARXIV, ()), default=None),
                     r.arxiv_version, r.withdrawn, numbers[r.work_id].get(IdKind.OPENALEX, ())) for r in rows]
 
 
@@ -384,9 +415,9 @@ def relevant_numbers(engine: Engine) -> dict[int, dict[IdKind, tuple[str, ...]]]
 
 def save_citations(engine: Engine, work_id: int, cited: Iterable[str]) -> None:
     rows = [{"work_id": work_id, "cited_openalex": c} for c in sorted(set(cited))]
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         conn.execute(delete(CitationRow).where(CitationRow.work_id == work_id))
-        if rows:
+        if rows and _current(conn, work_id, None) is not None:
             conn.execute(insert(CitationRow), rows)
 
 
@@ -403,11 +434,11 @@ def often_cited(engine: Engine, citing_from: str, *, share: float, at_least: int
 
 def awaiting_conversion(engine: Engine, limit: int = 0) -> list[Pending]:
     sent = exists().where(BatchRow.work_id == WorkRow.work_id, BatchRow.status == "sent")
-    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.published)
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.updated_at, WorkRow.published)
          .where(WorkRow.state == State.HAS_PDF.value, WorkRow.fail_count < MAX_FAILURES, ~sent)
          .order_by(WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
     with engine.connect() as conn:
-        return [Pending(r.work_id, r.title, r.abstract, published=r.published)
+        return [Pending(r.work_id, r.title, r.abstract, r.updated_at, published=r.published)
                 for r in conn.execute(q.limit(limit) if limit else q)]
 
 
@@ -421,23 +452,23 @@ def waiting_pdf(engine: Engine, work_id: int) -> WaitingPdf | None:
 
 def batch_sent(engine: Engine, batch_id: str, work_ids: Sequence[int]) -> None:
     now = now_jst()
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         conn.execute(insert(BatchRow), [
             {"batch_id": batch_id, "work_id": i, "sent_at": now, "status": "sent"} for i in work_ids])
 
 
 def batch_unsent(engine: Engine, batch_id: str) -> None:
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         conn.execute(delete(BatchRow).where(BatchRow.batch_id == batch_id))
 
 
 def batch_named(engine: Engine, intent: str, batch_id: str) -> None:
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         conn.execute(update(BatchRow).where(BatchRow.batch_id == intent).values(batch_id=batch_id))
 
 
 def batch_received(engine: Engine, batch_id: str, work_id: int, *, saved: bool) -> None:
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         conn.execute(update(BatchRow).where(BatchRow.batch_id == batch_id, BatchRow.work_id == work_id).values(
             status="done" if saved else "failed"))
 
@@ -464,11 +495,13 @@ def judged_state(relevance: float, abstract: str) -> State:
 
 
 def save_judgement(engine: Engine, work_id: int, relevance: float, tags: Mapping[str, Tag], *,
-                   question_set: str, model: str) -> State:
+                   question_set: str, model: str, asked: tuple[str, str] | None = None) -> State | None:
     body = json.dumps({k: {"value": t.value, "confidence": t.confidence} for k, t in tags.items()},
                       ensure_ascii=False, sort_keys=True)
-    with engine.begin() as conn:
-        row = _row(conn, work_id)
+    with writing(engine) as conn:
+        row = _current(conn, work_id, None)
+        if row is None or asked not in (None, (row.title, row.abstract)):
+            return None
         conn.execute(insert(JudgementRow).values(
             work_id=work_id, relevance=relevance, tags=body, question_set=question_set, model=model, created_at=now_jst()))
         values: dict[str, object] = {"relevance": relevance, "updated_at": now_jst()}
@@ -480,15 +513,17 @@ def save_judgement(engine: Engine, work_id: int, relevance: float, tags: Mapping
     return state
 
 
-def judgements_since(engine: Engine, hours: int = 24) -> int:
+def judgements_since(engine: Engine, since: datetime) -> int:
     with engine.connect() as conn:
-        return conn.scalar(select(func.count()).select_from(JudgementRow)
-                           .where(JudgementRow.created_at >= now_jst() - timedelta(hours=hours)))
+        return conn.scalar(select(func.count()).select_from(JudgementRow).where(JudgementRow.created_at >= since))
 
 
-def record_failure(engine: Engine, work_id: int, reason: str, *, give_up: State) -> State:
-    with engine.begin() as conn:
-        row = _row(conn, work_id)
+def record_failure(engine: Engine, work_id: int, reason: str, *, give_up: State,
+                   unchanged_since: datetime | None = None) -> State | None:
+    with writing(engine) as conn:
+        row = _current(conn, work_id, unchanged_since)
+        if row is None:
+            return None
         count = row.fail_count + 1
         state = give_up if count >= MAX_FAILURES else State(row.state)
         conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
@@ -496,10 +531,14 @@ def record_failure(engine: Engine, work_id: int, reason: str, *, give_up: State)
     return state
 
 
-def mark_no_text(engine: Engine, work_id: int, reason: str) -> None:
-    with engine.begin() as conn:
-        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id, WorkRow.state == State.WANTED.value).values(
+def mark_no_text(engine: Engine, work_id: int, reason: str, *, unchanged_since: datetime | None = None) -> State | None:
+    with writing(engine) as conn:
+        row = _current(conn, work_id, unchanged_since)
+        if row is None or row.state != State.WANTED.value:
+            return None
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
             state=State.NO_TEXT.value, fail_reason=reason[:500], updated_at=now_jst()))
+    return State.NO_TEXT
 
 
 def _write_file(path: Path, data: bytes) -> None:
@@ -509,23 +548,25 @@ def _write_file(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
-def attach_pdf(engine: Engine, work_id: int, data: bytes) -> State:
+def attach_pdf(engine: Engine, work_id: int, data: bytes, *, unchanged_since: datetime | None = None) -> State | None:
     handle, name = tempfile.mkstemp(prefix=".pdf-", suffix=".part", dir=work_dir(engine, work_id).parent)
     try:
         with os.fdopen(handle, "wb") as f:
             f.write(data)
-        return place_pdf(engine, work_id, Path(name))
+        return place_pdf(engine, work_id, Path(name), unchanged_since=unchanged_since)
     finally:
         Path(name).unlink(missing_ok=True)
 
 
-def place_pdf(engine: Engine, work_id: int, path: Path) -> State:
+def place_pdf(engine: Engine, work_id: int, path: Path, *, unchanged_since: datetime | None = None) -> State | None:
     with path.open("rb") as f:
         if f.read(5) != b"%PDF-":
             raise ValueError("PDF ではない")
     original = work_dir(engine, work_id) / ORIGINAL_PDF
-    with engine.begin() as conn:
-        row = _row(conn, work_id)
+    with writing(engine) as conn:
+        row = _current(conn, work_id, unchanged_since)
+        if row is None:
+            return None
         state = State(row.state)
         if state not in PDF_TAKEN:
             raise ValueError(f"{state.value} の論文には PDF を付けられない")
@@ -540,41 +581,88 @@ def place_pdf(engine: Engine, work_id: int, path: Path) -> State:
     return State.HAS_PDF
 
 
-def save_source_html(engine: Engine, work_id: int, data: bytes) -> None:
-    _write_file(work_dir(engine, work_id) / SOURCE_HTML, gzip.compress(data, mtime=0))
+def _put_sections(conn: Connection, work_id: int, sections: Mapping[int, Section]) -> None:
+    conn.execute(delete(SectionRow).where(SectionRow.work_id == work_id, SectionRow.seq.in_(sections)))
+    conn.execute(insert(SectionRow), [
+        {"work_id": work_id, "seq": seq, "title": s.title, "kind": s.kind, "text": s.text, "chars": len(s.text)}
+        for seq, s in sections.items()
+    ])
 
 
-def save_figures(engine: Engine, work_id: int, files: Mapping[str, bytes]) -> None:
-    folder = work_dir(engine, work_id) / FIGURES
-    fresh = folder.with_name(f".{FIGURES}.tmp")
-    shutil.rmtree(fresh, ignore_errors=True)
-    if files:
-        fresh.mkdir(parents=True)
-        for name, data in files.items():
-            (fresh / name).write_bytes(data)
-    shutil.rmtree(folder, ignore_errors=True)
-    if files:
-        os.replace(fresh, folder)
-
-
-def save_text(engine: Engine, work_id: int, sections: Sequence[Section], source: TextSource, *,
-              needs_review: bool = False, unchanged_since: datetime | None = None) -> bool:
+def save_text(engine: Engine, work_id: int, sections: Sequence[Section], source: TextSource, *, needs_review: bool = False,
+              unchanged_since: datetime | None = None, source_html: bytes | None = None) -> bool:
     if not any(s.kind == Kind.BODY.value and s.text for s in sections):
         raise ValueError("本文が無い")
-    ready = update(WorkRow).where(WorkRow.work_id == work_id).values(
-        state=State.READY.value, text_source=source.value, needs_review=needs_review, fail_count=0,
-        fail_reason=None, updated_at=now_jst())
-    if unchanged_since is not None:
-        ready = ready.where(WorkRow.updated_at == unchanged_since)
-    with engine.begin() as conn:
-        if conn.execute(ready).rowcount == 0:
+    with writing(engine) as conn:
+        if _current(conn, work_id, unchanged_since) is None:
             return False
+        conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
+            state=State.READY.value, text_source=source.value, needs_review=needs_review, fail_count=0,
+            fail_reason=None, updated_at=now_jst()))
         conn.execute(delete(SectionRow).where(SectionRow.work_id == work_id, SectionRow.seq > 0))
-        conn.execute(insert(SectionRow), [
-            {"work_id": work_id, "seq": n, "title": s.title, "kind": s.kind, "text": s.text, "chars": len(s.text)}
-            for n, s in enumerate(sections, start=1)
-        ])
+        _put_sections(conn, work_id, dict(enumerate(sections, start=1)))
+        if source_html is not None:
+            folder = work_dir(engine, work_id)
+            _write_file(folder / SOURCE_HTML, gzip.compress(source_html, mtime=0))
+            for old in (folder / FIGURES, *folder.glob(f"{FIGURE_BOX}*")):
+                shutil.rmtree(old, ignore_errors=True)
     return True
+
+
+def _awaits_figures():
+    return SectionRow.text.contains(FIGURE_AWAITED, autoescape=True)
+
+
+def awaiting_figures(engine: Engine, limit: int = 0) -> list[int]:
+    q = (select(WorkRow.work_id).where(WorkRow.state == State.READY.value, _may_be_tried(), WorkRow.work_id.in_(
+            select(SectionRow.work_id).where(_awaits_figures())))
+         .order_by(WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
+    with engine.connect() as conn:
+        return list(conn.scalars(q.limit(limit) if limit else q))
+
+
+def _awaiting_sections(conn: Connection, work_id: int) -> dict[int, Section]:
+    q = (select(SectionRow.seq, SectionRow.title, SectionRow.kind, SectionRow.text)
+         .where(SectionRow.work_id == work_id, SectionRow.seq > 0, _awaits_figures()).order_by(SectionRow.seq))
+    return {r.seq: Section(r.title, r.kind, r.text) for r in conn.execute(q)}
+
+
+def awaited(engine: Engine, work_id: int) -> AwaitedFigures | None:
+    with engine.connect() as conn:
+        row = _current(conn, work_id, None)
+        urls = awaited_figures(_awaiting_sections(conn, work_id).values())
+    if row is None or row.state != State.READY.value or not urls:
+        return None
+    box = work_dir(engine, work_id) / f"{FIGURE_BOX}{hashlib.sha256(chr(10).join(urls).encode()).hexdigest()[:16]}"
+    return AwaitedFigures(work_id, urls, row.fail_count, row.updated_at, box)
+
+
+def got_figures(wanted: AwaitedFigures) -> dict[int, Path]:
+    files = wanted.box.iterdir() if wanted.box.is_dir() else ()
+    return {int(p.stem[1:]): p for p in files if FIGURE_NAME.fullmatch(p.name)}
+
+
+def keep_figure(wanted: AwaitedFigures, number: int, kind: str, data: bytes) -> None:
+    _write_file(wanted.box / f"f{number:02d}.{kind}", data)
+
+
+def finish_figures(engine: Engine, wanted: AwaitedFigures) -> bool:
+    got = got_figures(wanted)
+    folder = wanted.box.parent / FIGURES
+    with writing(engine) as conn:
+        sections = _awaiting_sections(conn, wanted.work_id)
+        same = awaited_figures(sections.values()) == wanted.urls
+        if same:
+            shutil.rmtree(folder, ignore_errors=True)
+            if got:
+                shutil.copytree(wanted.box, folder, copy_function=os.link, ignore=shutil.ignore_patterns(".*"))
+            links = {wanted.urls[n - 1]: f"{FIGURES}/{path.name}" for n, path in got.items()}
+            _put_sections(conn, wanted.work_id, {seq: settle_figures(s, links) for seq, s in sections.items()})
+            conn.execute(update(WorkRow).where(WorkRow.work_id == wanted.work_id, WorkRow.state == State.READY.value)
+                         .values(fail_count=0, fail_reason=None))
+    for box in wanted.box.parent.glob(f"{FIGURE_BOX}*"):
+        shutil.rmtree(box, ignore_errors=True)
+    return same
 
 
 def _latest_judgement():
@@ -618,15 +706,19 @@ def work(engine: Engine, work_id: int) -> WorkDetail | None:
         toc = tuple(Heading(r.seq, r.title, Kind(r.kind), r.chars) for r in conn.execute(
             select(SectionRow.seq, SectionRow.title, SectionRow.kind, SectionRow.chars)
             .where(SectionRow.work_id == work_id).order_by(SectionRow.seq)))
-    return WorkDetail(_work(row), ids, toc, (work_dir(engine, work_id) / ORIGINAL_PDF).is_file())
+        awaited_count = len(awaited_figures(_awaiting_sections(conn, work_id).values()))
+    return WorkDetail(_work(row), ids, toc, (work_dir(engine, work_id) / ORIGINAL_PDF).is_file(), awaited_count)
+
+
+def _work_id_of(conn: Connection, kind: IdKind, value: str) -> int | None:
+    for k, v in normal_ids({kind: value}).items():
+        return conn.scalar(select(WorkIdRow.work_id).where(WorkIdRow.kind == k.value, WorkIdRow.value == v))
+    return None
 
 
 def work_id_of(engine: Engine, kind: IdKind, value: str) -> int | None:
-    ids = normal_ids({kind: value})
     with engine.connect() as conn:
-        for k, v in ids.items():
-            return conn.scalar(select(WorkIdRow.work_id).where(WorkIdRow.kind == k.value, WorkIdRow.value == v))
-    return None
+        return _work_id_of(conn, kind, value)
 
 
 def section(engine: Engine, work_id: int, seq: int) -> Section | None:
@@ -637,7 +729,7 @@ def section(engine: Engine, work_id: int, seq: int) -> Section | None:
 
 
 def figure_path(engine: Engine, work_id: int, name: str) -> Path | None:
-    if not re.fullmatch(r"f\d{2,3}\.(?:png|jpg|gif|svg|webp)", name):
+    if not FIGURE_NAME.fullmatch(name):
         return None
     path = work_dir(engine, work_id) / FIGURES / name
     return path if path.is_file() else None

@@ -7,10 +7,10 @@ import httpx
 import numpy as np
 from sqlalchemy import Select, and_, delete, exists, insert, select, tuple_
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.engine import Connection, Engine, Row
 
 from app.literature import embed, store
-from app.literature.db import CitationRow, EmbeddingRow, IdKind, SimilarRow, State, WorkIdRow, WorkRow
+from app.literature.db import CitationRow, EmbeddingRow, IdKind, SimilarRow, State, WorkIdRow, WorkRow, writing
 from app.literature.embed import Embedder
 from app.literature.quota import DailyLimit
 from app.literature.store import Work
@@ -49,18 +49,27 @@ def _shown():
     return WorkRow.state.in_([s.value for s in SHOWN])
 
 
+def _text(row: Row) -> str:
+    return f"{row.title}\n\n{row.abstract}".strip()
+
+
 def _without_vector(engine: Engine, limit: int) -> list[tuple[int, str]]:
     made = exists().where(EmbeddingRow.work_id == WorkRow.work_id, EmbeddingRow.model == embed.MODEL)
     q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract).where(_shown(), ~made)
          .order_by(WorkRow.published.desc(), WorkRow.work_id.desc()))
     with engine.connect() as conn:
-        return [(r.work_id, f"{r.title}\n\n{r.abstract}".strip()) for r in conn.execute(q.limit(limit) if limit else q)]
+        return [(r.work_id, _text(r)) for r in conn.execute(q.limit(limit) if limit else q)]
 
 
-def _save_vectors(engine: Engine, work_ids: Sequence[int], vectors: np.ndarray) -> None:
-    with engine.begin() as conn:
-        conn.execute(sqlite_insert(EmbeddingRow).on_conflict_do_nothing(), [
-            {"work_id": i, "model": embed.MODEL, "vector": v.astype("<f4").tobytes()} for i, v in zip(work_ids, vectors, strict=True)])
+def _save_vectors(engine: Engine, part: Sequence[tuple[int, str]], vectors: np.ndarray) -> int:
+    with writing(engine) as conn:
+        now = {r.work_id: _text(r) for r in conn.execute(
+            select(WorkRow.work_id, WorkRow.title, WorkRow.abstract).where(WorkRow.work_id.in_([i for i, _ in part])))}
+        rows = [{"work_id": i, "model": embed.MODEL, "vector": v.astype("<f4").tobytes()}
+                for (i, text), v in zip(part, vectors, strict=True) if now.get(i) == text]
+        if rows:
+            conn.execute(sqlite_insert(EmbeddingRow).on_conflict_do_nothing(), rows)
+    return len(rows)
 
 
 def _embed(engine: Engine, embedder: Embedder, limit: int, tally: Tally) -> None:
@@ -82,8 +91,7 @@ def _embed(engine: Engine, embedder: Embedder, limit: int, tally: Tally) -> None
                 return
             continue
         in_a_row = 0
-        _save_vectors(engine, [i for i, _ in part], vectors)
-        tally.embedded += len(part)
+        tally.embedded += _save_vectors(engine, part, vectors)
 
 
 def nearest(work_ids: np.ndarray, vectors: np.ndarray) -> dict[Pair, float]:
@@ -112,7 +120,7 @@ def _link(engine: Engine) -> int:
     after = nearest(np.array([r.work_id for r in rows]), vectors)
     gone = [pair for pair, cosine in before.items() if abs(after.get(pair, -1.0) - cosine) > SAME_COSINE]
     fresh = [pair for pair, cosine in after.items() if abs(before.get(pair, -1.0) - cosine) > SAME_COSINE]
-    with engine.begin() as conn:
+    with writing(engine) as conn:
         for start in range(0, len(gone), ROWS_AT_ONCE):
             conn.execute(delete(SimilarRow).where(tuple_(SimilarRow.work_id, SimilarRow.other_id).in_(gone[start:start + ROWS_AT_ONCE])))
         if fresh:

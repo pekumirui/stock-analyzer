@@ -143,7 +143,7 @@ class LiteratureRequested(Shape):
 
 
 REQUESTED = {
-    additions.Outcome.QUEUED: "受け付けた。書誌と本文は次の回（1 日 1 回）で取り、そのあと literature_search に出る。",
+    additions.Outcome.QUEUED: "受け付けた。書誌と本文は次の回（11 時台を除く 1 時間ごと）で取り、そのあと literature_search に出る。",
     additions.Outcome.LISTED: "集めてあったが載せていなかった論文なので、載せた。本文は次の回で取る。",
     additions.Outcome.ALREADY: "もう載っている。",
 }
@@ -247,7 +247,7 @@ def literature_work(work_id: int = WorkId, engine: Engine = Depends(_engine)):
         "attach": _attach(work.state),
         "ids": [{"kind": kind.value, "value": v} for kind, values in detail.ids.items() for v in values],
         "has_text": work.text_source is not None,
-        "text_note": labels.text_note(work),
+        "text_note": labels.text_note(detail),
         "toc": [{"seq": h.seq, "title": h.title, "kind": h.kind.value, "chars": h.chars} for h in detail.toc if h.seq > 0],
         "related": {name: {"total": group.total, "items": [_head(w) for w in group.works]}
                     for name, group in (("similar", found.similar), ("cites", found.cites), ("cited_by", found.cited_by))},

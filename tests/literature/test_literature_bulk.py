@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.literature import convert, store
-from app.literature.db import IdKind, State, job_lock
+from app.literature.db import IdKind, Lane, State, lane
 from tools.literature import bulk_convert, gate
 
 from tests.literature.paper_pdf import make_pdf, paragraph
@@ -78,7 +78,7 @@ def _states(engine, *work_ids: int) -> list[State]:
 
 def test_waiting_papers_are_converted_newest_first(desk, engine, capsys) -> None:
     old, new = _add(engine, 1, 2), _add(engine, 2, 20)
-    with job_lock() as daily_job_is_running:
+    with lane(Lane.CONVERT) as daily_job_is_running:
         assert daily_job_is_running
         assert desk.run() == 0
     assert desk.asked() == ["1-10", "11-20", "1-2"]
@@ -204,3 +204,63 @@ def test_only_one_run_at_a_time(desk, engine, capsys) -> None:
     with bulk_convert._only_one(desk.folder / "work") as alone:
         assert alone and desk.run() == 1
     assert "ほかの bulk_convert" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("gate_here")
+def test_the_parts_of_one_long_paper_are_written_side_by_side(desk, engine) -> None:
+    work_id = _add(engine, 1, 40)
+    desk.orders({"beside": 3}, {"beside": 3}, {"beside": 3})
+    assert desk.run("--jobs", "3") == 0
+    assert sorted(desk.asked()) == ["1-14", "15-28", "29-40"] and _states(engine, work_id) == [State.READY]
+    assert [h.title for h in store.work(engine, work_id).toc][1:] == [f"{100 + k} Chapter" for k in range(40)]
+
+
+@pytest.mark.usefixtures("gate_here")
+def test_a_bad_part_beside_a_good_one_keeps_the_good_one(desk, engine) -> None:
+    work_id = _add(engine, 1, 20)
+    desk.orders({"beside": 2, "stop": "refusal", "text": ""}, {"beside": 2})
+    assert desk.run("--jobs", "2") == 0
+    assert "拒否" in store.work(engine, work_id).work.fail_reason
+    first = desk.asked()
+    assert desk.run() == 0
+    assert desk.asked()[2:] == first[:1] and _states(engine, work_id) == [State.READY]
+
+
+@pytest.mark.usefixtures("gate_here")
+def test_follow_takes_what_arrives_later_until_ctrl_c(desk, engine, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(bulk_convert, "LOOK_AGAIN_SEC", 0.1)
+    early, late = _add(engine, 1, 1), []
+
+    def arrive() -> None:
+        until = time.monotonic() + 40
+        while _states(engine, early) != [State.READY] and time.monotonic() < until:
+            time.sleep(0.05)
+        late.append(_add(engine, 2, 2))
+        while _states(engine, *late) != [State.READY] and time.monotonic() < until:
+            time.sleep(0.05)
+        os.kill(os.getpid(), signal.SIGINT)
+
+    other = threading.Thread(target=arrive)
+    other.start()
+    assert desk.run("--follow") == 1
+    other.join()
+    assert _states(engine, early, *late) == [State.READY] * 2 and desk.asked() == ["1-1", "1-2"]
+    assert "成功=2" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("gate_here")
+def test_an_unexpected_failure_ends_the_run_without_starting_the_rest(desk, engine, monkeypatch) -> None:
+    for n in range(1, 5):
+        _add(engine, n, 1)
+    started = []
+
+    def fall(self, work):
+        self.check()
+        started.append(work)
+        time.sleep(0.3)
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(bulk_convert.Run, "convert", fall)
+    with pytest.raises(RuntimeError):
+        desk.run()
+    assert len(started) <= 2
