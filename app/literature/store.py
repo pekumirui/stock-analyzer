@@ -6,7 +6,7 @@ import os
 import re
 import shutil
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -41,6 +41,8 @@ WITHOUT_TEXT = (State.HAS_PDF, State.NO_TEXT)
 PDF_TAKEN = (State.BORDERLINE, State.WANTED, State.HAS_PDF, State.NO_TEXT, State.READY)
 LISTED = (State.READY, State.HAS_PDF, State.WANTED, State.NO_TEXT)
 JUDGED_AGAIN = (State.REJECTED, State.BORDERLINE)
+RELEVANT = (State.WANTED, State.HAS_PDF, State.NO_TEXT, State.READY)
+NOTHING_TO_FETCH = "自動で取れる本文が無い"
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,7 @@ class Record:
     arxiv_version: int | None = None
     arxiv_updated_at: datetime | None = None
     withdrawn: bool = False
+    text_available: bool = False
 
 
 @dataclass(frozen=True)
@@ -145,6 +148,7 @@ class Pending:
     arxiv: str | None = None
     arxiv_version: int | None = None
     withdrawn: bool = False
+    openalex: tuple[str, ...] = ()
 
 
 @dataclass
@@ -276,6 +280,8 @@ def _renew(conn: Connection, work_id: int, record: Record) -> bool:
         replaceable = REFETCHED if row.arxiv_version is not None else WITHOUT_TEXT
         if renewed and not record.withdrawn and state in replaceable:
             changes.values |= {"state": State.WANTED.value, "fail_count": 0, "fail_reason": None}
+    if record.text_available and state is State.NO_TEXT and row.fail_reason == NOTHING_TO_FETCH:
+        changes.values |= {"state": State.WANTED.value, "fail_count": 0, "fail_reason": None}
     if changes.values:
         conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(**changes.values, updated_at=now_jst()))
     if reworded:
@@ -320,14 +326,48 @@ def awaiting_judgement(engine: Engine, question_set: str, model: str, limit: int
 
 
 def awaiting_text(engine: Engine, limit: int = 0) -> list[Pending]:
-    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.arxiv_version, WorkRow.withdrawn,
-                func.max(WorkIdRow.value).label("arxiv"))
-         .join(WorkIdRow, and_(WorkIdRow.work_id == WorkRow.work_id, WorkIdRow.kind == IdKind.ARXIV.value))
-         .where(WorkRow.state == State.WANTED.value).group_by(WorkRow.work_id)
+    q = (select(WorkRow.work_id, WorkRow.title, WorkRow.abstract, WorkRow.arxiv_version, WorkRow.withdrawn)
+         .where(WorkRow.state == State.WANTED.value)
          .order_by(WorkRow.fail_count, WorkRow.published.desc(), WorkRow.work_id.desc()))
     with engine.connect() as conn:
-        return [Pending(r.work_id, r.title, r.abstract, r.arxiv, r.arxiv_version, r.withdrawn)
-                for r in conn.execute(q.limit(limit) if limit else q)]
+        rows = conn.execute(q.limit(limit) if limit else q).all()
+        numbers = _numbers(conn, State.WANTED)
+    return [Pending(r.work_id, r.title, r.abstract, max(numbers[r.work_id].get(IdKind.ARXIV, ()), default=None),
+                    r.arxiv_version, r.withdrawn, numbers[r.work_id].get(IdKind.OPENALEX, ())) for r in rows]
+
+
+def _numbers(conn: Connection, *states: State) -> dict[int, dict[IdKind, tuple[str, ...]]]:
+    q = (select(WorkIdRow.work_id, WorkIdRow.kind, WorkIdRow.value).join(WorkRow, WorkRow.work_id == WorkIdRow.work_id)
+         .where(WorkRow.state.in_([s.value for s in states])).order_by(WorkIdRow.work_id, WorkIdRow.kind, WorkIdRow.value))
+    out: dict[int, dict[IdKind, tuple[str, ...]]] = {}
+    for r in conn.execute(q):
+        ids = out.setdefault(r.work_id, {})
+        ids[IdKind(r.kind)] = (*ids.get(IdKind(r.kind), ()), r.value)
+    return out
+
+
+def relevant_numbers(engine: Engine) -> dict[int, dict[IdKind, tuple[str, ...]]]:
+    with engine.connect() as conn:
+        return _numbers(conn, *RELEVANT)
+
+
+def save_citations(engine: Engine, work_id: int, cited: Iterable[str]) -> None:
+    rows = [{"work_id": work_id, "cited_openalex": c} for c in sorted(set(cited))]
+    with engine.begin() as conn:
+        conn.execute(delete(CitationRow).where(CitationRow.work_id == work_id))
+        if rows:
+            conn.execute(insert(CitationRow), rows)
+
+
+def often_cited(engine: Engine, citing_from: str, *, share: float, at_least: int) -> list[str]:
+    citing = and_(WorkRow.work_id == CitationRow.work_id, WorkRow.state.in_([s.value for s in RELEVANT]), WorkRow.published >= citing_from)
+    known = select(WorkIdRow.value).where(WorkIdRow.kind == IdKind.OPENALEX.value)
+    with engine.connect() as conn:
+        papers = conn.scalar(select(func.count(CitationRow.work_id.distinct())).join(WorkRow, citing))
+        return list(conn.scalars(
+            select(CitationRow.cited_openalex).join(WorkRow, citing).where(CitationRow.cited_openalex.not_in(known))
+            .group_by(CitationRow.cited_openalex).having(func.count() >= max(at_least, papers * share))
+            .order_by(CitationRow.cited_openalex)))
 
 
 def judged_state(relevance: float, abstract: str) -> State:

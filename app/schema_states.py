@@ -334,15 +334,16 @@ TRANSITIONS[("works", "state")] = Machine(
         *(Edge(a, b, "判定し直した", f"質問かモデルを変えて判定し直し、{_VERDICTS[b]}", _JUDGED)
           for a in ("rejected", "borderline") for b in _VERDICTS if a != b),
         *(Edge(s, "found", "題名か要旨が変わった", "集め直して題名か要旨が変わった。もう一度判定する", _RENEWED) for s in ("rejected", "borderline")),
-        *(Edge(s, "wanted", "arXiv の版が上がった", "arXiv に新しい版が出た（取り下げを除く）。`has_pdf` と `no_text` は arXiv の番号が後から付いたときも", _RENEWED)
-          for s in ("ready", "has_pdf", "no_text")),
+        *(Edge(s, "wanted", "arXiv の版が上がった", "arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも", _RENEWED)
+          for s in ("ready", "has_pdf")),
+        Edge("no_text", "wanted", "本文が現れた", "arXiv の新しい版か番号、OpenAlex の PDF が後から付いた", _RENEWED),
         Edge("wanted", "ready", "本文を入れた", "arXiv の Web 版を Markdown にできた", _TEXT_SAVED),
         Edge("has_pdf", "ready", "本文を入れた", "PDF を Markdown にできた", _TEXT_SAVED),
         *(Edge(s, "has_pdf", "PDF が付いた", when, _PDF_ATTACHED) for s, when in (
-            ("wanted", "Web 版が無いか読めず、PDF を取れた"), ("borderline", "持ち主が PDF を付けた"),
+            ("wanted", "arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた"), ("borderline", "持ち主が PDF を付けた"),
             ("no_text", "持ち主が PDF を付けた"), ("ready", "持ち主が PDF を付けた"))),
-        Edge("wanted", "no_text", "取れる本文が無い", "取り下げ、Web 版も PDF も 404、続けて取れなかった", (
-            (LITERATURE_FETCH, "fetch"), (LITERATURE, "mark_no_text"), (LITERATURE, "record_failure"))),
+        Edge("wanted", "no_text", "取れる本文が無い", "取り下げ、arXiv にも OpenAlex にも本文が無い、PDF が使えない、続けて取れなかった", (
+            (LITERATURE_FETCH, "from_arxiv"), (LITERATURE_FETCH, "from_openalex"), (LITERATURE, "mark_no_text"), (LITERATURE, "record_failure"))),
         *(Edge(s, START, "1 件にまとめた", "別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す", ((LITERATURE, "_join"),))
           for s in LITERATURE_STATES),
     ),

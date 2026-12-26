@@ -11,6 +11,7 @@ from tests.literature.world import World
 def world(tmp_path, monkeypatch) -> World:
     monkeypatch.setenv("LITERATURE_DB", str(tmp_path / "lit" / "literature.db"))
     monkeypatch.setattr(config, "GEMINI_API_KEY", "k")
+    monkeypatch.setattr(config, "OPENALEX_API_KEY", "oa-secret")
     return World()
 
 

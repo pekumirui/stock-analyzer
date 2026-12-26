@@ -108,6 +108,8 @@ IRBANK_API_BASE = os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
+OPENALEX_API_KEY = os.getenv("OPENALEX_API_KEY", "")
+
 LOGMI_EMAIL = os.getenv("LOGMI_EMAIL", "")
 LOGMI_PASSWORD = os.getenv("LOGMI_PASSWORD", "")
 

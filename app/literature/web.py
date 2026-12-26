@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
+from html import unescape
 
 import httpx
 
@@ -9,7 +11,11 @@ USER_AGENT = "stock-analyzer (personal research)"
 INTERVAL_SEC = 3.0
 ATTEMPTS = 3
 RETRY_WAIT_SEC = 20.0
+BUSY_WAIT_SEC = 300.0
+MAX_BUSY_WAIT_SEC = 900.0
+MAX_BUSY_WAITS = 4
 MAX_BYTES = 60 * 1024 * 1024
+WIRE_HEADERS = ("content-encoding", "content-length", "transfer-encoding")
 
 
 class Blocked(Exception):
@@ -20,6 +26,15 @@ class FetchError(Exception):
     pass
 
 
+class TooLarge(FetchError):
+    pass
+
+
+def _asked_to_wait(response: httpx.Response) -> float:
+    raw = response.headers.get("retry-after", "")
+    return min(float(raw), MAX_BUSY_WAIT_SEC) if raw.isdigit() else BUSY_WAIT_SEC
+
+
 class Site:
     def __init__(self, client: httpx.Client, *, sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.monotonic) -> None:
@@ -28,6 +43,7 @@ class Site:
         self.clock = clock
         self.blocked: str | None = None
         self._next = 0.0
+        self._busy_waits = 0
 
     def _once(self, url: str, params: dict[str, str | int] | None, max_bytes: int) -> httpx.Response:
         wait = self._next - self.clock()
@@ -39,11 +55,21 @@ class Site:
                 for chunk in response.iter_bytes():
                     body += chunk
                     if len(body) > max_bytes:
-                        raise FetchError(f"{max_bytes} バイトを超えた {url}")
-                return httpx.Response(response.status_code, headers={"content-type": response.headers.get("content-type", "")},
-                                      content=bytes(body), request=response.request)
+                        raise TooLarge(f"{max_bytes} バイトを超えた {url}")
+                headers = {k: v for k, v in response.headers.items() if k not in WIRE_HEADERS}
+                return httpx.Response(response.status_code, headers=headers, content=bytes(body), request=response.request)
         finally:
             self._next = self.clock() + INTERVAL_SEC
+
+    def _patient(self, url: str, params: dict[str, str | int] | None, max_bytes: int) -> httpx.Response:
+        while True:
+            response = self._once(url, params, max_bytes)
+            if response.status_code != httpx.codes.TOO_MANY_REQUESTS or self._busy_waits == MAX_BUSY_WAITS:
+                return response
+            self._busy_waits += 1
+            wait = _asked_to_wait(response)
+            print(f"wait {wait:.0f}s 429 {response.request.url.host}", flush=True)
+            self.sleep(wait)
 
     def get(self, url: str, params: dict[str, str | int] | None = None,
             complete: Callable[[httpx.Response], bool] = lambda _: True, *, max_bytes: int = MAX_BYTES) -> httpx.Response:
@@ -52,7 +78,7 @@ class Site:
         reason = ""
         for attempt in range(1, ATTEMPTS + 1):
             try:
-                response = self._once(url, params, max_bytes)
+                response = self._patient(url, params, max_bytes)
             except httpx.TransportError as e:
                 reason = type(e).__name__
             else:
@@ -65,6 +91,10 @@ class Site:
             if attempt < ATTEMPTS:
                 self.sleep(RETRY_WAIT_SEC * attempt)
         raise FetchError(f"{reason} {url}")
+
+
+def plain(markup: str) -> str:
+    return " ".join(unescape(re.sub(r"</?[A-Za-z][^<>]*>", "", markup)).split())
 
 
 def http_client() -> httpx.Client:

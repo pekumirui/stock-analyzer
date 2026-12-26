@@ -104,6 +104,7 @@ gantt
   timely_pdf_irbank :milestone, 00:50, 0m
   backup_data :milestone, 03:30, 0m
   backup_db :milestone, 05:00, 0m
+  literature 日曜 :milestone, 06:17, 0m
   vps_packages_r2 :milestone, 06:40, 0m
   fx_rates :milestone, 08:00, 0m
   fred :milestone, 08:10, 0m
@@ -178,7 +179,8 @@ gantt
 | `fred` | 共通・運用 | 毎日 08:10 |  |
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |
-| `literature/literature` | 共通・運用 | 毎日 11:33 |  |
+| `literature/literature` | 共通・運用 | 毎日 11:33 | `--venues arxiv --steps collect,judge,fetch` |
+| `literature/literature` | 共通・運用 | 日曜 06:17 | `--venues openalex,jalc --steps collect,judge,cite` |
 | `ops/backup_data` | 共通・運用 | 毎日 03:30 |  |
 | `ops/backup_db` | 共通・運用 | 毎日 05:00 |  |
 | `ops/bulk_files` | 共通・運用 | 毎日 00:12 |  |

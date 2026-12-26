@@ -45,6 +45,7 @@
 | `METI_SEIDOU_URL` | `"https://www.meti.go.jp/statistics/tyo/seidou/result/ichiran/08_seidou.html"` | `app/config.py` |
 | `METI_SEKIYU_KAKUHO_URL` | `"https://www.meti.go.jp/statistics/tyo/sekiyuka/index.html"` | `app/config.py` |
 | `METI_SEKIYU_SOKUHO_URL` | `"https://www.meti.go.jp/statistics/tyo/sekiyuso/result.html"` | `app/config.py` |
+| `OPENALEX_API_KEY` | `""` | `app/config.py` |
 | `PAPER_MCP_PORT` | `"8012"` | `mcp/paper_mcp.py` |
 | `PAPER_TRADE_DB` | `""` | `app/paper_trade/db.py` |
 | `PUBLIC_ORIGIN` | `""` | `app/config.py` |
@@ -123,6 +124,7 @@
 | `IRBANK_API_KEY` | `os.getenv("IRBANK_API_KEY", "")` |
 | `IRBANK_API_BASE` | `os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")` |
 | `GEMINI_API_KEY` | `os.getenv("GEMINI_API_KEY", "")` |
+| `OPENALEX_API_KEY` | `os.getenv("OPENALEX_API_KEY", "")` |
 | `LOGMI_EMAIL` | `os.getenv("LOGMI_EMAIL", "")` |
 | `LOGMI_PASSWORD` | `os.getenv("LOGMI_PASSWORD", "")` |
 | `ESTAT_APP_ID` | `os.getenv("ESTAT_APP_ID", "")` |

@@ -1,6 +1,6 @@
 # 論文ライブラリ（literature）
 
-市場予想の論文を自動で集め、同じ書式の Markdown にする。持ち主は「論文」タブ、LLM は MCP で同じ本文を読む。要件は 2026-12-26 に持ち主と決めた（KAB-961）。arXiv を集めて判定し、Web 版を Markdown にするところまで動いている。動いている分の規則は [`docs/jobs/literature.md`](jobs/literature.md) にあり、ここには残りの計画だけを書く。残りも実装したら、この文書は消す。
+市場予想の論文を自動で集め、同じ書式の Markdown にする。持ち主は「論文」タブ、LLM は MCP で同じ本文を読む。要件は 2026-12-26 に持ち主と決めた（KAB-961）。すべての場所から集めて判定し、arXiv の Web 版を Markdown にし、ほかは OpenAlex の PDF を取り、引用をつなぐところまで動いている。動いている分の規則は [`docs/jobs/literature.md`](jobs/literature.md) にあり、ここには残りの計画だけを書く。残りも実装したら、この文書は消す。
 
 ## 決めたこと
 
@@ -24,27 +24,12 @@
 
 名前は `literature` にする。`paper` はペーパートレード（`app/paper_trade`、`/paper/mcp`）が使っている。
 
-## 集める場所と、守る規約
-
-| 場所 | 書誌 | 本文 |
-|---|---|---|
-| 一流誌・NBER・国際会議 | OpenAlex（無料の鍵）。`from_created_date` は有料なので、場所ごとに公開日の範囲を重ねて取り直す | OpenAlex が保管する PDF（`content_urls.pdf`。1 本 $0.01、1 日 $1 まで無料）。無ければ「本文なし」 |
-| 日本の学会 | [JaLC の REST API](https://japanlinkcenter.org/top/doc/JaLC_general_riyoukiyaku.pdf)。書誌は目的を問わず自由に使える。要旨は返らない。新着は `/doilist/<prefix>?from=YYYY-MM-DD&rows=1000&page=N&sort=updated_date&order=desc`、1 件は `/dois/<DOI を %2F で符号化>`（[API の説明](https://api.japanlinkcenter.org/api-docs/index.html)） | 自動では取らない。持ち主が付ける |
-
-- **J-STAGE の API は使わない。** 非公開でも、得た情報を 24 時間以上サーバーに置くことを[規約](https://www.jstage.jst.go.jp/static/pages/WebAPI/-char/ja)が禁じている。PDF の機械的な大量取得も禁止
-- NBER のサイトは、クラウドからの取得に 403 を返す（2026-12-26、Azure の VM）。直接取りに行かない
-- 403 と 429 を受けたら、その回はその場所への取得をすべて止める。ボット対策は回避しない
-- 一流誌 13 誌: Journal of Finance、Journal of Financial Economics、Review of Financial Studies、Journal of Financial and Quantitative Analysis、Review of Asset Pricing Studies、Financial Analysts Journal、Journal of Portfolio Management、Journal of Empirical Finance、Quantitative Finance、International Journal of Forecasting、Pacific-Basin Finance Journal、Journal of Accounting and Economics、The Accounting Review
-- 国際会議の OpenAlex の番号: ICAIF `S7407087532`、KDD `S4363608767`、FinNLP `S7407106897`、EMNLP `S4363608991`、ACL `S4393915740`、NAACL `S4363608774`、Findings EMNLP `S7407096085`
-- 言葉の検索では集めない。検索に当たる論文は審査の緩い雑誌に偏り、一流誌と arXiv が落ちる（2024 年以降の 4,616 件のうち arXiv は 38 件）。場所ごとに全件を見て、判定に任せる
-
 ## 残りの手順
 
 ```
-集める（OpenAlex・JaLC を毎週足す）
-  → 判定（いまのまま）
+集める・判定・引用・本文の取得（いまのまま）
   → PDF を Markdown にする（convert）
-  → 引用と近さをつなぐ（relate）
+  → 近さをつなぐ（relate）
   → 論文タブと MCP
 ```
 
@@ -60,7 +45,7 @@
 
 ### 関連論文
 
-- 引用は OpenAlex の `referenced_works` を `citations` に持ち、相手が入っているかは `work_ids` と突き合わせて引く
+- 引用は `citations` にある（[取込の規則](jobs/literature.md)）。相手が入っているかは `work_ids` と突き合わせて引く
 - 近さは Gemini の埋め込み（`gemini-embedding-2`、`:batchEmbedContents`、`outputDimensionality: 768`、題名と要旨）の余弦。英語と日本語をまたいで効くことを確かめた。上位 8 件を `similar` に作る。OpenAlex の近さは使わない
 
 ## 画面
@@ -111,16 +96,16 @@
 
 ## 進め方
 
-PR ごとに動く状態にする。arXiv の収集・判定・Web 版の変換は済んだ。
+PR ごとに動く状態にする。すべての場所の収集・判定・arXiv の Web 版の変換・PDF の取得・引用は済んだ。
 
 1. 画面と MCP
-2. PDF の変換と過去分、OpenAlex の場所
-3. 日本の学会（JaLC）、関連論文
+2. PDF の変換と過去分
+3. 関連論文
 4. PDF を付ける
 
 ### 持ち主がすること
 
-GitHub の Secrets に入れる。デプロイで本番の `.env` に渡す設定は、使う PR で足す。
+GitHub の Secrets に入れる。デプロイで本番の `.env` に渡る。
 
-- `GEMINI_API_KEY`: 無料枠の鍵。渡す設定は入れた。無料枠は、送った内容が Google の製品改善に使われる
-- `OPENALEX_API_KEY`: 無料
+- `GEMINI_API_KEY`: 無料枠の鍵。無料枠は、送った内容が Google の製品改善に使われる
+- `OPENALEX_API_KEY`: 無料の鍵。無ければ、一流誌・国際会議・NBER・人工知能学会論文誌と、引用、arXiv に無い論文の PDF だけが止まる
