@@ -143,7 +143,7 @@ ORDER BY d DESC, yield_pct DESC, s.code
 """)
 
 
-@router.get("/screener/dividend-raises", response_model=DividendRaises)
+@router.get("/screener/dividend-raises", response_model=DividendRaises, response_model_exclude_unset=True)
 def dividend_raises(days: int = Query(20, ge=1, le=60), db: Session = Depends(get_session)):
     latest = db.query(func.max(DailyPrice.date)).scalar()
     rows = db.execute(_DIVIDEND_RAISES, {"days": days}).mappings().all()
