@@ -447,6 +447,9 @@ def test_http_auth_and_tools() -> None:
         "limit_reason_put",
         "limit_reason_delete",
         "company_excel",
+        "literature_search",
+        "literature_read",
+        "literature_page",
     }
     if names != expect:
         raise SystemExit(f"tools {names} != {expect}")

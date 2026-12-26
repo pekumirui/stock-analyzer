@@ -11,6 +11,7 @@
 | 判定 | `app/literature/judge.py`（送るのは `app/lake/decisions.py`） |
 | 本文と図の取得 | `app/literature/fetch.py`、間隔と再試行は `app/literature/web.py` |
 | Web 版 → Markdown → 章 | `app/literature/markdown.py` |
+| MCP のツール | `mcp/literature_tools.py`、図の svg → PNG は `mcp/literature_image.py` |
 
 ## 置き場
 
@@ -72,6 +73,14 @@ pandoc は他人の書いた HTML を読むので、`--sandbox` と、時間と�
 ## 検索
 
 2 字以下の語の扱いは `corpus.db` と同じ（`app/fts.py`）。複数の語は、同じ章にすべてある論文だけが当たる。論文ごとに 1 行で返し、当たった最初の章を見せる。
+
+## MCP
+
+引数と説明は [MCP のツール](gen/mcp.md) の `literature_search`・`literature_read`・`literature_page`。管理者用だけに出す。
+
+- 章の本文は JSON に入れず、別の文字のブロックで返す。JSON に入れると TeX の `\` が 2 倍になり、表も 1 行につながる
+- 図の 4 分の 3 は svg で、画像を読む LLM には渡せない。だから PNG に直して返す（2026-12-26 の 20 本で、197 枚のうち 149 枚が svg）
+- svg を描くのは別のプロセスで、時間とメモリの上限を付ける。大きさを偽った svg は、描く側をプロセスごと落とす
 
 ## バックアップ
 

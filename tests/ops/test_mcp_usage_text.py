@@ -21,12 +21,13 @@ import pit_mcp
 INTERNALS = re.compile(
     r"バッチが入れる|日次バッチ|毎晩|KAB-\d|crontab|cron-run"
     r"|\b(?:GET|POST|PUT|PATCH|DELETE) /|/api/v1/|\b(?:jobs|config)/\w"
-    r"|\b(?:stock|corpus|briefings|forecasts)\.db\b|FTS5|trigram|sqlite_master|pragma_\w|FastAPI"
+    r"|\b(?:stock|corpus|briefings|forecasts|literature)\.db\b|FTS5|trigram|sqlite_master|pragma_\w|FastAPI"
 )
 OPS_GROUPS = ("DB とファイル", "運用")
 OPS_TOOLS = {name for heading, _, names in log_mcp.TOOL_GROUPS if heading in OPS_GROUPS for name in names}
 RETURN_SOURCES = [
-    "app/bulk/datasets.py", "mcp/analyst_mcp.py", "mcp/bulk_tools.py", "mcp/earnings_tools.py", "mcp/holder_tools.py", "mcp/limit_reason_tools.py", "mcp/log_mcp.py",
+    "app/bulk/datasets.py", "mcp/analyst_mcp.py", "mcp/bulk_tools.py", "mcp/earnings_tools.py", "mcp/holder_tools.py", "mcp/limit_reason_tools.py", "mcp/literature_tools.py",
+    "mcp/log_mcp.py",
     "mcp/market_tools.py", "mcp/model_tools.py", "mcp/paper_mcp.py", "mcp/screen_tools.py",
     "app/paper_trade/orders.py", "app/paper_trade/views.py", "app/paper_trade/margin.py",
 ]
