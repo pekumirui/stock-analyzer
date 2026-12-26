@@ -13,7 +13,7 @@
 | [市況](screen/gen/market.md) | 市況 | `market-breadth.js`, `market-heatmap.js`, `market.js` | 3 |
 | [決算速報](screen/gen/earnings.md) | 決算速報 | `earnings.js` | 7 |
 | [銘柄](screen/gen/stock.md) | 銘柄、概要、株価、業績詳細、事業別、設備、ニュース、ニュース詳細、株主、モデル、説明資料の中身 | `stock-deck.js`, `stock-facilities.js`, `stock-financials.js`, `stock-holders.js`, `stock-model-report.js`, `stock-model.js`, `stock-price.js`, `stock-segments.js`, `stock.js` | 23 |
-| [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 1 |
+| [スクリーナー](screen/gen/screener.md) | スクリーナー | `screener.js` | 2 |
 | [月次](screen/gen/monthly.md) | 月次、月次詳細 | `monthly.js` | 3 |
 | [サプライ](screen/gen/supply.md) | サプライ | `supply.js` | 4 |
 | [統計](screen/gen/stats.md) | 統計、統計の詳細 | `stats.js` | 2 |

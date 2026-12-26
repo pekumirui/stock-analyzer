@@ -1062,6 +1062,17 @@
    "calls": []
   },
   {
+   "name": "GET /api/screener/dividend-raises",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "daily_prices": "R",
+    "statements": "R",
+    "stocks": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "GET /api/stats",
    "kind": "api",
    "domain": "market",

@@ -21,3 +21,43 @@ async function loadScreener(){
 
 new ResizeObserver(() => pinCols($("#sc-tbl"), 1)).observe($("#tab-screener .tbl-wrap"));
 window.loadScreener = loadScreener;
+
+let raiseRequest = 0;
+async function loadDividendRaises(){
+  const request = ++raiseRequest;
+  const table = $("#sc-raise-tbl"), status = $("#sc-raise-date");
+  const days = $("#sc-raise-days").value;
+  status.textContent = "開示を確認中…";
+  table.replaceChildren();
+  try {
+    const data = await api(`/api/screener/dividend-raises?days=${days}`);
+    if(request !== raiseRequest) return;
+    status.textContent = data.date
+      ? `株価基準日 ${data.date}　${data.results.length ? data.results.length + "件" : "該当なし"}`
+      : "株価データがありません";
+    if(!data.results.length) return;
+    const yen = n => n.toLocaleString("ja-JP", {maximumFractionDigits:3});
+    table.innerHTML = `<thead><tr><th class="l name pin0">銘柄</th><th>開示日</th><th>経過営業日</th>
+      <th>増配率</th><th>予想利回り</th><th>比較</th><th>年間配当の変化（円）</th>
+      <th>予想配当（円）</th><th>開示日終値（円）</th><th>平均売買代金（億円）</th></tr></thead><tbody>`
+      + data.results.map(r => `<tr><td class="l name pin0"><button class="clicky" style="background:none;border:0;padding:0;font:inherit" type="button" data-code="${scEsc(r.code)}">${scEsc(shortName(r.name||r.code))}</button>${under(scEsc(r.code.slice(0,4)))}</td>
+        <td>${scEsc(r.disclosed_date)}</td><td>${r.age}</td>
+        <td class="num">+${r.raise_pct.toFixed(2)}%</td><td class="num">${r.yield_pct.toFixed(2)}%</td>
+        <td>${scEsc(r.basis)}</td><td class="num">${yen(r.before_dividend)} → ${yen(r.after_dividend)}</td>
+        <td class="num">${yen(r.dividend)}</td><td class="num">${yen(r.close)}</td><td class="num">${fmt(r.turnover20 / 1e8,2)}</td></tr>`).join("")
+      + "</tbody>";
+    pinCols(table, 1);
+  } catch {
+    if(request === raiseRequest) status.textContent = "読み込みに失敗しました。更新してください。";
+  }
+}
+
+$("#sc-raises").addEventListener("toggle", e => {
+  if(e.target.open) loadDividendRaises();
+});
+$("#sc-raise-days").addEventListener("change", loadDividendRaises);
+$("#sc-refresh").addEventListener("click", loadDividendRaises);
+$("#sc-raise-tbl").addEventListener("click", e => {
+  const button = e.target.closest("button[data-code]");
+  if(button) gotoChart(button.dataset.code);
+});
