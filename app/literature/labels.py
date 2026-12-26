@@ -67,7 +67,7 @@ WITHOUT_TEXT: Mapping[State, str] = {
     State.READY: "本文が無い。",
 }
 FROM_PDF = "本文は AI が PDF から起こした。式と数字は PDF で確かめる。"
-NEEDS_REVIEW = "PDF と合わない数字が多いので、要確認。"
+NEEDS_REVIEW = "PDF と照らして、合わない数字か抜けがありそうなので、要確認。"
 
 
 def tag_name(kind: str, value: str) -> str:

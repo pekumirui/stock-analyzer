@@ -7,13 +7,13 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Enum
 
-from app.literature.db import WorkRow
+from app.literature.db import BatchRow, WorkRow
 from app.models import Base
 from app.schema_states import EXCLUDED, START, TRANSITIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 MACHINES = sorted(TRANSITIONS)
-TABLES = {**Base.metadata.tables, WorkRow.__tablename__: WorkRow.__table__}
+TABLES = {**Base.metadata.tables, **{t.__tablename__: t.__table__ for t in (WorkRow, BatchRow)}}
 
 
 def _enum_values(table: str, column: str) -> set[str]:

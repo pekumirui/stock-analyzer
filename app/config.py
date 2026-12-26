@@ -107,6 +107,7 @@ IRBANK_API_KEY = os.getenv("IRBANK_API_KEY", "")
 IRBANK_API_BASE = os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 
 OPENALEX_API_KEY = os.getenv("OPENALEX_API_KEY", "")
 

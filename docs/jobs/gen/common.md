@@ -301,9 +301,9 @@ flowchart LR
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
-| `--steps` |  | `','.join(STEPS)` | 流す手順。カンマ区切りで collect, judge, cite, fetch |
+| `--steps` |  | `','.join(DAILY_STEPS)` | 流す手順。カンマ区切りで collect, judge, cite, fetch, convert。convert は従量課金の Batch に PDF を送り、前の回の結果を受け取る。省略では流さない |
 | `--venues` |  |  | collect が読む場所。venues.json の key か取り方（arxiv, openalex, jalc）をカンマ区切りで。省略で全部 |
-| `--limit` | int | `0` | judge と fetch がそれぞれ扱う論文の数。0 で全部 |
+| `--limit` | int | `0` | judge と fetch と convert がそれぞれ扱う論文の数。0 で全部 |
 | `--since` | date.fromisoformat |  | collect がこの日（YYYY-MM-DD）以降に出た・直った論文を取る。省略すると arXiv は前回の続き、ほかは 2024 年以降を全部読み直す |
 
 ## migrate

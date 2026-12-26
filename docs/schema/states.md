@@ -438,7 +438,7 @@ stateDiagram-v2
 
 ## works.state
 
-論文 1 本が、集める → 判定 → 本文の取得 のどこにいるかを表す（`data/literature/literature.db`。[論文ライブラリ](../jobs/literature.md)）。どの手順も今の値から次にやることを決めるので、途中で落ちて流し直しても同じ所から続く。`has_pdf` から `ready` への変換と、画面から PDF を付ける操作は後の PR が使う。
+論文 1 本が、集める → 判定 → 本文の取得 のどこにいるかを表す（`data/literature/literature.db`。[論文ライブラリ](../jobs/literature.md)）。どの手順も今の値から次にやることを決めるので、途中で落ちて流し直しても同じ所から続く。変換に続けて失敗した論文も `has_pdf` のままにし、理由を `fail_reason` に残す。画面から PDF を付ける操作は後の PR が使う。
 
 ```mermaid
 ---
@@ -504,6 +504,33 @@ stateDiagram-v2
 | `has_pdf` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
 | `no_text` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
 | `ready` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
+
+## batches.status
+
+論文 1 本を Message Batches に送ってから、結果を受け取るまで（`data/literature/literature.db`）。`sent` の行がある論文は送らない。送る前に仮の番号で行を作り、送れたら本当の番号に直す。その間に落ちたら、次の回が Batch の一覧で送れたかを確かめる。
+
+```mermaid
+---
+config:
+  layout: elk
+---
+stateDiagram-v2
+  [*] --> sent: 送る
+  sent --> done: 本文を入れた
+  sent --> failed: 入れられなかった
+  sent --> [*]: 送れていなかった
+  done --> [*]: 1 件にまとめた
+  failed --> [*]: 1 件にまとめた
+```
+
+| 元 | 先 | 条件 | 根拠 |
+|---|---|---|---|
+| `[*]` | `sent` | PDF を送る直前 | `app/literature/store.py` `batch_sent` |
+| `sent` | `done` | 結果を受け取り、検査を通って本文を入れた | `app/literature/store.py` `batch_received` |
+| `sent` | `failed` | 検査で落ちた、期限切れ、API の誤り、送ったあとに PDF か状態が変わった | `app/literature/store.py` `batch_received` |
+| `sent` | `[*]` | API が受け付けなかったか、落ちた回の Batch が一覧に無い。論文が 1 件にまとまり、同じ Batch の行が残る方にもあるときも | `app/literature/store.py` `batch_unsent`<br>`app/literature/store.py` `_join` |
+| `done` | `[*]` | 論文が 1 件にまとまり、同じ Batch の行が残る方にもある | `app/literature/store.py` `_join` |
+| `failed` | `[*]` | 論文が 1 件にまとまり、同じ Batch の行が残る方にもある | `app/literature/store.py` `_join` |
 
 ## 状態遷移図に含めない列
 
