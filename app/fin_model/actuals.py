@@ -21,6 +21,7 @@ from ..market.analytics import (
     is_quarter_flash_revision,
     next_year_forecast,
     quarters_up_to,
+    report_order,
     single_from,
     single_span,
     statement_history,
@@ -95,7 +96,7 @@ def _basis_history(hist: list, consolidated: bool) -> list:
 
 def _latest_actual(hist: list):
     actual = [s for s in hist if is_actual(s) and ORDER.get(s.type_of_period or "") and s.fiscal_year_end]
-    return max(actual, key=lambda s: (s.fiscal_year_end, ORDER[s.type_of_period], disclosure_order(s)), default=None)
+    return max(actual, key=report_order, default=None)
 
 
 def _single_quarter(hist: list, s, tol: int) -> dict[str, float | None] | None:

@@ -15,12 +15,11 @@ from ..models import DailyPrice, Indicator, MarginBalance, ScreenMetric, Topix
 from ..revisions import ACTUAL, revision_rows
 from .adjust import RIGHTS_ISSUE
 from .analytics import (ORDER, SIGNED, disclosure_order, find_statement, growth_cell, growth_map, is_actual, metrics,
-                        prefetch_full_history, quarter_summary, same_period_last_year, shift_year)
+                        prefetch_full_history, quarter_summary, report_order, same_period_last_year, shift_year)
 from .forecast_range import parse_raw
 from .forecasts import num
 from .margin import balances_on, margin_ratio, margin_types_on
 from .market_index import POPULATION
-from .reported import period_newest_last
 from .revisions import statement_points
 from .stock_classes import OPEN
 from .valuation import valuation
@@ -73,7 +72,7 @@ def annual_growth(hist: list) -> Row:
 
 
 def latest_quarter(db: Session, hist: list) -> Row:
-    stmt = max((s for s in hist if is_actual(s) and s.fiscal_year_end), key=period_newest_last, default=None)
+    stmt = max((s for s in hist if is_actual(s) and s.fiscal_year_end), key=report_order, default=None)
     if stmt is None:
         return {}
     summary = quarter_summary(db, stmt, hist=hist)
