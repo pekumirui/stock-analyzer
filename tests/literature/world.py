@@ -97,6 +97,7 @@ class World:
     japanese: list[dict] = field(default_factory=list)
     left: float = 1.0
     images: dict[str, bytes] = field(default_factory=dict)
+    busy: list[httpx.Response] = field(default_factory=list)
     unreadable: set[str] = field(default_factory=set)
     relevance: dict[str, float] = field(default_factory=dict)
     refuse: dict[str, int] = field(default_factory=dict)
@@ -128,6 +129,8 @@ class World:
     def arxiv(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         self.got.append(path)
+        if self.busy:
+            return self.busy.pop(0)
         for part, status in self.refuse.items():
             if part in path:
                 return httpx.Response(status)

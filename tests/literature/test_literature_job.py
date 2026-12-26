@@ -139,17 +139,25 @@ def test_a_broken_list_changes_nothing_and_raises_an_alert(world, engine, capsys
     assert any(should_page("batch", line) for line in capsys.readouterr().out.splitlines())
 
 
-@pytest.mark.parametrize("status", [403, 429])
-def test_a_refusal_stops_the_site_for_the_run_and_the_next_run_goes_on(world, engine, status) -> None:
+@pytest.mark.parametrize(("status", "asked"), [(403, 1), (429, 5)])
+def test_a_refusal_stops_the_site_for_the_run_and_the_next_run_goes_on(world, engine, status, asked) -> None:
     world.papers = [Paper("2612.00001", "One"), Paper("2612.00002", "Two")]
     world.refuse = {"/html/": status}
     world.run()
-    assert len([p for p in world.got if "/html/" in p or "/pdf/" in p]) == 1
+    assert len([p for p in world.got if "/html/" in p or "/pdf/" in p]) == asked
     assert set(_states(engine).values()) == {State.WANTED}
 
     world.refuse = {}
     world.run()
     assert set(_states(engine).values()) == {State.READY}
+
+
+def test_a_busy_site_is_waited_for_and_nothing_is_lost(world, engine) -> None:
+    world.papers = [Paper(f"2612.0000{n}", f"Paper {n}") for n in range(3)]
+    world.busy = [httpx.Response(429, headers={"retry-after": "40"}), httpx.Response(429)]
+    world.run()
+    assert set(_states(engine).values()) == {State.READY}
+    assert [s for s in world.slept if s >= 40] == [40, 300]
 
 
 def test_a_paper_that_keeps_failing_gives_up_after_three_runs(world, engine) -> None:
