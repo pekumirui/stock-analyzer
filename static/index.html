@@ -24,6 +24,7 @@
     <button data-tab="stats">統計</button>
     <button data-tab="ranking">ランキング</button>
     <button data-tab="holders">大量保有報告書</button>
+    <button data-tab="literature">論文</button>
   </nav>
   <button type="button" id="sym-btn" aria-label="銘柄検索" aria-expanded="false" aria-controls="sym-pop">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
@@ -557,6 +558,33 @@
   </div>
 </section>
 
+<section id="tab-literature" style="display:none">
+  <div id="lit-top">
+    <form id="lit-search" role="search">
+      <input id="lit-q" type="search" placeholder="題名・要旨・本文を探す" aria-label="論文を探す" maxlength="200" autocomplete="off" enterkeyhint="search">
+      <button type="submit" class="btn">検索</button>
+    </form>
+    <div class="fin-tabs" id="lit-views" role="group" aria-label="一覧の種類"></div>
+    <details id="lit-narrow">
+      <summary>絞り込みと並び<span id="lit-narrow-n"></span></summary>
+      <div id="lit-filters"></div>
+      <button type="button" id="lit-clear" hidden>絞り込みをすべて外す</button>
+    </details>
+    <p id="lit-count" class="sub" role="status"></p>
+    <ul id="lit-items"></ul>
+    <button type="button" class="mk-more" id="lit-more" hidden>もっと読む</button>
+  </div>
+  <article id="lit-page" aria-labelledby="lit-h" hidden>
+    <button type="button" id="lit-back">← 論文の一覧</button>
+    <div id="lit-head"></div>
+    <details id="lit-toc" hidden>
+      <summary>目次 <span id="lit-now"></span></summary>
+      <ol id="lit-toc-list"></ol>
+    </details>
+    <div id="lit-body"></div>
+  </article>
+</section>
+
 </main>
 <div id="cal-backdrop" hidden></div>
 <p id="view-mode" hidden><a href="#view-mode" id="view-mode-btn">PC版を表示</a></p>
@@ -564,6 +592,7 @@
 <script src="/static/js/api.js"></script>
 <script src="/static/js/screens.js"></script>
 <script src="/static/js/tabs.js"></script>
+<script src="/static/js/markdown.js"></script>
 <script src="/static/js/chart-core.js"></script>
 <script src="/static/js/market.js"></script>
 <script src="/static/js/market-heatmap.js"></script>
@@ -588,6 +617,8 @@
 <script src="/static/js/monthly.js"></script>
 <script src="/static/js/supply.js"></script>
 <script src="/static/js/stats.js"></script>
+<script src="/static/js/literature-md.js"></script>
+<script src="/static/js/literature.js"></script>
 <script src="/static/js/boot.js"></script>
 </body>
 </html>

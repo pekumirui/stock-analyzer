@@ -29,7 +29,7 @@ global.fetch = async url => {
   const body = input.routes[url];
   return body === undefined ? {ok: false, status: 500} : {ok: true, json: async () => body};
 };
-for(const f of ["api.js", "stock-fs-chart.js", "stock-model-eval.js", "stock-model.js", "stock-model-report.js"]){
+for(const f of ["api.js", "markdown.js", "stock-fs-chart.js", "stock-model-eval.js", "stock-model.js", "stock-model-report.js"]){
   vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), "utf8"), {filename: f});
 }
 elements["#fm-report"] = el();

@@ -44,7 +44,9 @@ const ROUTES = JSON.parse(String.raw`[
   {"id":"ranking-perf","tab":"ranking","path":"perf"},
   {"id":"ranking-pts","tab":"ranking","path":"pts"},
   {"id":"holders","tab":"holders","path":""},
-  {"id":"holders-detail","tab":"holders","path":":edinet"}
+  {"id":"holders-detail","tab":"holders","path":":edinet"},
+  {"id":"literature","tab":"literature","path":""},
+  {"id":"literature-detail","tab":"literature","path":":id"}
 ]`);
 
 const SCREEN_LABELS = JSON.parse(String.raw`{
@@ -72,7 +74,9 @@ const SCREEN_LABELS = JSON.parse(String.raw`{
   "ranking-perf":"決算後パフォーマンス",
   "ranking-pts":"PTS",
   "holders":"大量保有報告書",
-  "holders-detail":"保有者"
+  "holders-detail":"保有者",
+  "literature":"論文",
+  "literature-detail":"論文の本文"
 }`);
 
 function splitRouteString(raw){
