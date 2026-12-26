@@ -1,6 +1,6 @@
 # 本番 SQLite バックアップ
 
-本番の `stock.db` を止めずに OneDrive へ世代保管する `jobs/ops/backup_db.py`（同じ実行で `paper_trade.db` と `oauth.db` も `<名前>-YYYY-MM-DD.db.gz` で同じ置き場に保管し、世代は名前ごとに数える。無いファイルは飛ばす）と、`data/` を退避する `jobs/ops/backup_data.py` の設計の理由と運用手順。起動時刻は [バッチ一覧](JOBS.md)、デプロイ後の確認は [`deploy/README.md`](../deploy/README.md)。
+本番の `stock.db` を止めずに OneDrive へ世代保管する `jobs/ops/backup_db.py`（同じ実行で `paper_trade.db`・`oauth.db`・`literature.db` も `<名前>-YYYY-MM-DD.db.gz` で同じ置き場に保管し、世代は名前ごとに数える。無いファイルは飛ばす）と、`data/` を退避する `jobs/ops/backup_data.py` の設計の理由と運用手順。起動時刻は [バッチ一覧](JOBS.md)、デプロイ後の確認は [`deploy/README.md`](../deploy/README.md)。
 
 ## 設計方針
 
@@ -38,7 +38,7 @@ OneDrive の OAuth トークンは環境変数やリポジトリには置かず�
 
 ## 既にある VPS ローカル世代の整理
 
-`backup_db.py` が削除するのはその実行で生成した `<名前>-YYYY-MM-DD.db.gz`（`stock`・`paper_trade`・`oauth`）だけであり、過去の失敗や設定変更前に `/home/stock/backups/` へ残った古いファイルは自動では消さない。ディスクを空ける際は本番削除の承認を取ったうえで、ユーザー `stock` で OneDrive との一致を確認してから削除する。
+`backup_db.py` が削除するのはその実行で生成した `<名前>-YYYY-MM-DD.db.gz`（`stock`・`paper_trade`・`oauth`・`literature`）だけであり、過去の失敗や設定変更前に `/home/stock/backups/` へ残った古いファイルは自動では消さない。ディスクを空ける際は本番削除の承認を取ったうえで、ユーザー `stock` で OneDrive との一致を確認してから削除する。
 
 1. ローカルに残っている世代ファイルを確認する（`notes.txt` など命名規則外のファイルは対象外）。
    ```bash
@@ -68,12 +68,12 @@ R2 バケット `share` には送らない。取り直せない原本だけを O
 
 既定は手元を消さないコピー。原本は取り直せないので、ディスクに余裕があるうちは手元と OneDrive の両方に置く。ディスクが埋まってきたら `BACKUP_OFFSITE_MOVE=1` で移動に戻す（KAB-717）。
 
-| 設定 | `data/xbrl`・`data/monthly`・`data/company_excel` | `data/edinet` | `data/briefing` | `data/timely` | `data/logmi` |
-|---|---|---|---|---|---|
-| 既定（`0`） | copy のあと `check` | `*.zip` を copy | `*.pdf` を copy | `*.pdf` を copy | `*.html.gz` を copy |
-| `BACKUP_OFFSITE_MOVE=1` | 同じ | `*.zip` を move（手元から消す） | 送らない。`briefing_offsite` が 1 年より前の PDF を移す | `*.pdf` を copy（手元に残す。`corpus.db` を作り直す元） | `*.html.gz` を copy（手元に残す。`corpus.db` を作り直す元） |
+| 設定 | `data/xbrl`・`data/monthly`・`data/company_excel` | `data/edinet` | `data/briefing` | `data/timely` | `data/logmi` | `data/literature` |
+|---|---|---|---|---|---|---|
+| 既定（`0`） | copy のあと `check` | `*.zip` を copy | `*.pdf` を copy | `*.pdf` を copy | `*.html.gz` を copy | `*.pdf` を copy |
+| `BACKUP_OFFSITE_MOVE=1` | 同じ | `*.zip` を move（手元から消す） | 送らない。`briefing_offsite` が 1 年より前の PDF を移す | `*.pdf` を copy（手元に残す。`corpus.db` を作り直す元） | `*.html.gz` を copy（手元に残す。`corpus.db` を作り直す元） | `*.pdf` を copy（手元に残す。画面が読む） |
 
-`data/edinet`・`data/briefing`・`data/timely`・`data/logmi` は数万〜数十万ファイルあるので、`rclone check` を cron の回で流さない。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 回 50 分で区切る（残りは次の回。打ち切りは失敗にしないが、移動のときに 1 件も移せないまま打ち切ったら失敗にする）。
+`data/edinet`・`data/briefing`・`data/timely`・`data/logmi` は数万〜数十万ファイルあるので、`rclone check` を cron の回で流さない（`data/literature` も同じ扱い）。OneDrive と手元に共通のハッシュがあると `check` は手元の全ファイルを読み直すため。送るファイルの一致は `copy`・`move` 自身が送ったあとにハッシュで確かめる。書きかけを送らないよう 10 分より古いファイルだけ送り、1 回 50 分で区切る（残りは次の回。打ち切りは失敗にしないが、移動のときに 1 件も移せないまま打ち切ったら失敗にする）。
 
 `rclone` の癖:
 

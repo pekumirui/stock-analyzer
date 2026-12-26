@@ -7,15 +7,17 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Enum
 
+from app.literature.db import WorkRow
 from app.models import Base
 from app.schema_states import EXCLUDED, START, TRANSITIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 MACHINES = sorted(TRANSITIONS)
+TABLES = {**Base.metadata.tables, WorkRow.__tablename__: WorkRow.__table__}
 
 
 def _enum_values(table: str, column: str) -> set[str]:
-    col = Base.metadata.tables[table].columns[column]
+    col = TABLES[table].columns[column]
     assert isinstance(col.type, Enum), f"{table}.{column} は Enum ではない"
     return set(col.type.enums)
 

@@ -14,7 +14,8 @@
 | 会社の IR ページ・eir-parts | 月次 KPI の HTML・Excel・JSON、決算説明資料 PDF | `jobs/monthly/ir_monthly_*.py`, `jobs/market/homepage_briefing.py` |
 | ログミーファイナンス（`LOGMI_EMAIL`・`LOGMI_PASSWORD`） | 決算説明会・個人投資家向け説明会の書き起こし（会員でログイン。過去分は手動） | `jobs/corpus/logmi.py`, `tools/logmi/backfill.py` |
 | IRBANK API（`IRBANK_API_KEY`） | TDnet の掲載期間を過ぎた過去の決算短信 PDF・適時開示の一覧と PDF（手動バックフィル。短信 PDF の取り直し（KAB-572）と適時開示の PDF の過去分（KAB-935）は cron） | `jobs/xbrl/tdnet_pdf_ingest.py`, `tools/corpus/timely_irbank.py`, `jobs/corpus/timely_pdf_irbank.py` |
-| Gemini Decisions API | 決算短信の添付資料の採点（見通し・価格転嫁・コストの重さ）。`stock.db` でなく `data/lake/` に置き、画面に出さない（[レイク](jobs/lake.md)） | `jobs/lake/tanshin_decisions.py` |
+| Gemini Decisions API | 決算短信の添付資料の採点（見通し・価格転嫁・コストの重さ）。`stock.db` でなく `data/lake/` に置き、画面に出さない（[レイク](jobs/lake.md)）。論文が市場予想に関係するかの判定と札（無料枠。[論文ライブラリ](jobs/literature.md)） | `jobs/lake/tanshin_decisions.py`, `jobs/literature/literature.py` |
+| arXiv | 市場予想の論文の書誌・要旨・本文（Web 版。無ければ PDF）・図。`stock.db` でなく `data/literature/` に置く | `jobs/literature/literature.py` |
 | e-Stat・経済産業省 | 生産動態統計、石油統計、貿易統計 | `jobs/supply/material_stats.py` |
 | 株探・Yahoo Finance・Frankfurter（ECB） | 夜間 PTS ランキング、1 分足（直近 7 日）、EUR 基準の為替レート | `jobs/market/pts_snapshot.py`, `jobs/market/intraday_1m.py`, `jobs/fx_rates.py` |
 | FRED（セントルイス連銀。ALFRED の版） | 米金利・VIX・原油・銅・米 CPI・雇用・半導体生産、日本の長期金利・GDP・輸出（改定前の版も持つ） | `jobs/fred.py` |

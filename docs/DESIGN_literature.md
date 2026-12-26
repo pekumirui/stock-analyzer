@@ -1,6 +1,6 @@
 # 論文ライブラリ（literature）
 
-市場予想の論文を自動で集め、同じ書式の Markdown にする。持ち主は「論文」タブ、LLM は MCP で同じ本文を読む。要件は 2026-12-26 に持ち主と決めた（KAB-961）。まだ実装していない。実装したら、ここに書いた規則は `docs/jobs/` と `docs/screen/` の文書へ移し、この文書は消す。
+市場予想の論文を自動で集め、同じ書式の Markdown にする。持ち主は「論文」タブ、LLM は MCP で同じ本文を読む。要件は 2026-12-26 に持ち主と決めた（KAB-961）。arXiv を集めて判定し、Web 版を Markdown にするところまで動いている。動いている分の規則は [`docs/jobs/literature.md`](jobs/literature.md) にあり、ここには残りの計画だけを書く。残りも実装したら、この文書は消す。
 
 ## 決めたこと
 
@@ -14,7 +14,9 @@
 | 日本語の札 | 予測の対象・材料・手法・国。確信度 0.6 以上のときだけ付ける |
 | 本文 | 原文のままの Markdown。要約と訳は作らない |
 | 変換 | arXiv は Web 版から AI なしで作る。PDF しか無い論文は Claude Sonnet |
-| 費用の上限 | 変換は初回 $350、以後は月 $15。超えたら止めて次の月に続ける |
+| 費用の上限 | 作らない。残高不足や拒否では状態を進めず、次の回が続ける |
+| 過去分の変換 | 持ち主の合図のあと、Azure の VM から `claude -p` で一括で流す。終わるまで、変換を cron に入れない |
+| 図 | arXiv の Web 版の図は取り込み、画面でも見せる |
 | 落とせない論文 | 書誌とリンクを「本文なし」で載せ、論文タブから PDF を付ける |
 | 関連論文 | 引用している・されている論文と、内容の近い論文 |
 | 新着 | 画面の新着順だけ。通知しない |
@@ -26,67 +28,46 @@
 
 | 場所 | 書誌 | 本文 |
 |---|---|---|
-| arXiv | [API](https://info.arxiv.org/help/api/tou.html)。3 秒に 1 回、同時に 1 本。HTML と PDF の取得にも同じ間隔を使う | Web 版（`/html/<番号>`）。無ければ PDF |
-| 一流誌・NBER・国際会議 | OpenAlex（無料の鍵） | OpenAlex が保管する PDF（1 本 $0.01、1 日 $1 まで無料）。無ければ「本文なし」 |
-| 日本の学会 | [JaLC の REST API](https://japanlinkcenter.org/top/doc/JaLC_general_riyoukiyaku.pdf)。書誌は目的を問わず自由に使える。要旨は返らない | 自動では取らない。持ち主が付ける |
+| 一流誌・NBER・国際会議 | OpenAlex（無料の鍵）。`from_created_date` は有料なので、場所ごとに公開日の範囲を重ねて取り直す | OpenAlex が保管する PDF（`content_urls.pdf`。1 本 $0.01、1 日 $1 まで無料）。無ければ「本文なし」 |
+| 日本の学会 | [JaLC の REST API](https://japanlinkcenter.org/top/doc/JaLC_general_riyoukiyaku.pdf)。書誌は目的を問わず自由に使える。要旨は返らない。新着は `/doilist/<prefix>?from=YYYY-MM-DD&rows=1000&page=N&sort=updated_date&order=desc`、1 件は `/dois/<DOI を %2F で符号化>`（[API の説明](https://api.japanlinkcenter.org/api-docs/index.html)） | 自動では取らない。持ち主が付ける |
 
 - **J-STAGE の API は使わない。** 非公開でも、得た情報を 24 時間以上サーバーに置くことを[規約](https://www.jstage.jst.go.jp/static/pages/WebAPI/-char/ja)が禁じている。PDF の機械的な大量取得も禁止
 - NBER のサイトは、クラウドからの取得に 403 を返す（2026-12-26、Azure の VM）。直接取りに行かない
 - 403 と 429 を受けたら、その回はその場所への取得をすべて止める。ボット対策は回避しない
 - 一流誌 13 誌: Journal of Finance、Journal of Financial Economics、Review of Financial Studies、Journal of Financial and Quantitative Analysis、Review of Asset Pricing Studies、Financial Analysts Journal、Journal of Portfolio Management、Journal of Empirical Finance、Quantitative Finance、International Journal of Forecasting、Pacific-Basin Finance Journal、Journal of Accounting and Economics、The Accounting Review
+- 国際会議の OpenAlex の番号: ICAIF `S7407087532`、KDD `S4363608767`、FinNLP `S7407106897`、EMNLP `S4363608991`、ACL `S4393915740`、NAACL `S4363608774`、Findings EMNLP `S7407096085`
 - 言葉の検索では集めない。検索に当たる論文は審査の緩い雑誌に偏り、一流誌と arXiv が落ちる（2024 年以降の 4,616 件のうち arXiv は 38 件）。場所ごとに全件を見て、判定に任せる
-- 同じ論文は DOI と arXiv の番号で 1 件にまとめ、本文は Web 版、PDF の順に選ぶ
 
-**論文の本文・PDF・要旨を Git に入れない。** リポジトリは公開である。テストの入力は自作の短い文書にする。
-
-## 流れ
+## 残りの手順
 
 ```
-集める（arXiv 毎日、OpenAlex・JaLC 毎週）
-  → 判定（題名と要旨。Gemini Decisions）
-  → 0.5 以上だけ本文を取る
-  → Markdown にする（Web 版は pandoc、PDF は Sonnet の Batch）
-  → 確かめる（数字の照合、数式の構文）
+集める（OpenAlex・JaLC を毎週足す）
+  → 判定（いまのまま）
+  → PDF を Markdown にする（convert）
+  → 引用と近さをつなぐ（relate）
   → 論文タブと MCP
 ```
 
+- ジョブは `jobs/literature/literature.py` の `--steps` に `convert` と `relate` を足す。状態は `has_pdf` から `ready` に進める
 - API は待ち行列に入れるだけにし、取得と変換はジョブが行う。応答は p95 で 400ms 以下（`app/api/AGENTS.md`）
-- ジョブは同時に 1 本。`literature.db.lock` の排他ロックで防ぎ、取れなければ `busy` と出して終了コード 0
-- 判定の確率、質問の版、モデルの版を残す。落とした論文も書誌と確率は残し、質問を変えたときに判定し直せるようにする
 
-### 判定
+### PDF の変換
 
-`app/lake/decisions.py` を、はい・いいえ（`noul`）と選択（`choice`）の質問も送れるように広げて使う。モデルは `gemini-decision-2`。短信の採点は `gemini-decision-1` のまま変えない。
+- ページの画像と、`pypdfium2` で取り出した文字を**両方**渡す。文字と数字は取り出した文字を正とし、読む順・表・式の形は画像で決めさせる。日本語の PDF はフォントを埋め込んでいないことがあり、画像だけでは字が出ない
+- 失敗と拒否は理由を残し、状態を進めない
+- 書き起こしに無い PDF の数字と、PDF に無い書き起こしの数字を数え、多いものに「要確認」の印（`works.needs_review`）を付ける。式の誤りはこれでは見つからないので、画面と MCP の本文に「式は PDF で確かめる」と添える
+- 書き方は Web 版と同じにする（[Markdown の決まり](jobs/literature.md)）
 
-要旨の無い論文（JaLC など）は題名だけで判定するので外れやすい。0.15 以上をすべて「微妙」に入れ、自動では外さない。
+### 関連論文
 
-### 変換
-
-- Web 版: `article` の中だけを使い、`<math>` の `alttext` を TeX として渡す。pandoc（`pypandoc_binary`）は `--sandbox` を付け、出力は `gfm-tex_math_gfm+tex_math_dollars-raw_html`。埋め込み画像は落とす
-- PDF: ページの画像と、`pypdfium2` で取り出した文字を**両方**渡す。文字と数字は取り出した文字を正とし、読む順・表・式の形は画像で決めさせる。日本語の PDF はフォントを埋め込んでいないことがあり、画像だけでは字が出ない
-- Sonnet は Batch で流す。失敗と拒否は理由を残し、本文なしとして扱う
-- 書き起こしに無い PDF の数字と、PDF に無い書き起こしの数字を数え、多いものに「要確認」の印を付ける。式の誤りはこれでは見つからないので、画面と MCP の本文に「式は PDF で確かめる」と添える
-- 参考文献は章を分け、検索から外す
-
-## データ
-
-原本は `data/literature/<work_id>/`（`app/share_paths.py` の `PREFIXES` に足す）、DB は `data/literature/literature.db`。`corpus.db` は銘柄コードと開示時刻が必須で、書き込みのロックも開示の取込と取り合うので使わない。
-
-| 表 | 中身 |
-|---|---|
-| `works` | 書誌、場所、版、取り下げ、状態、本文の作り方 |
-| `work_ids` | DOI・arXiv・OpenAlex の番号と `work_id` の対応 |
-| `judgements` | 確率、札と確信度、質問の版、モデル。追記だけ |
-| `sections` | 章ごとの Markdown。全文検索は FTS5 の trigram |
-| `links` | 引用と近さ。相手がまだ無ければ番号だけ持ち、入ったときにつなぐ |
-| `spend` | 変換 1 回ごとの費用。上限の判定に使う |
-
-`works` の状態は `found` → `queued` → `ready` / `no_text` / `failed`、判定で外したものは `rejected`。`app/schema_states.py` に足す。持ち主が付けた PDF は取り直せないので、DB と一緒にバックアップする（`jobs/ops/backup_db.py` の `SIDE_DBS`、`jobs/ops/backup_data.py` の `KINDS`）。
+- 引用は OpenAlex の `referenced_works` を `citations` に持ち、相手が入っているかは `work_ids` と突き合わせて引く
+- 近さは Gemini の埋め込み（`gemini-embedding-2`、`:batchEmbedContents`、`outputDimensionality: 768`、題名と要旨）の余弦。英語と日本語をまたいで効くことを確かめた。上位 8 件を `similar` に作る。OpenAlex の近さは使わない
 
 ## 画面
 
 - 一覧 `#literature`: 題名、著者、年、場所、札。新着順。札・年・場所・本文の有無で絞り、語で全文検索する。「微妙」は別の表示にする
 - 詳細 `#literature/<work_id>`: 書誌、PDF と公式ページ、関連論文、目次、本文。本文は章を開いたときに取る
+- 図は API が画像として配り、`<img>` で出す（[理由](jobs/literature.md)）
 - 数式は KaTeX を `static/vendor/` に置き、このタブを開いたときだけ読む。外の CDN は使わない
 - 論文の HTML をそのまま差し込まない。エスケープしてから、決めた記法だけを変換する
 
@@ -140,24 +121,16 @@
 
 ## 進め方
 
-PR ごとに動く状態にする。
+PR ごとに動く状態にする。arXiv の収集・判定・Web 版の変換は済んだ。
 
-1. arXiv だけで、集める・判定・Web 版の変換・画面・MCP まで通す
-2. PDF の変換と費用の上限、OpenAlex の場所、過去分
+1. 画面と MCP
+2. PDF の変換と過去分、OpenAlex の場所
 3. 日本の学会（JaLC）、関連論文
 4. PDF を付ける
-
-### まだ確かめていないこと
-
-- JaLC から、学会を絞って新着だけを取れるか
-- AI の国際会議（ICAIF、KDD、ACL）の論文を OpenAlex からどれだけ取れるか
-- OpenAlex の保管する PDF が、鍵を付けて実際に取れるか
-- VPS から arXiv と OpenAlex に届くか
 
 ### 持ち主がすること
 
 GitHub の Secrets に入れる。デプロイで本番の `.env` に渡す設定は、使う PR で足す。
 
-- `GEMINI_API_KEY`: 有料枠の鍵。無料枠は、送った内容が Google の製品改善に使われる
-- `ANTHROPIC_API_KEY`: 今の鍵が有効か確かめる。Azure の VM に置いてある鍵は 401 だった
+- `GEMINI_API_KEY`: 無料枠の鍵。渡す設定は入れた。無料枠は、送った内容が Google の製品改善に使われる
 - `OPENALEX_API_KEY`: 無料

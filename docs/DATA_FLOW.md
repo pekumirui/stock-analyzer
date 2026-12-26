@@ -60,6 +60,7 @@
 テストが通っていないか、DB を使わない（ファイルの取得・バックアップなど）。どちらかはこの表からは分からない。
 
 - `jobs/lake/tanshin_decisions.py`
+- `jobs/literature/literature.py`
 - `jobs/market/check_api.py`
 - `jobs/monthly/monthly_gap.py`
 - `jobs/ops/backup_data.py`
@@ -74,11 +75,15 @@
 
 `app/models.py` に無いのに SQL に出た名前。
 
+- `batches`
+- `citations`
 - `daily_prices__old`
 - `dbstat`
 - `documents`
+- `embeddings`
 - `extractions`
 - `json_each`
+- `judgements`
 - `limit_move_reasons__old`
 - `market_cells`
 - `pages`
@@ -105,3 +110,6 @@
 - `sections`
 - `sections_fts`
 - `sections_fts_docsize`
+- `similar`
+- `work_ids`
+- `works`

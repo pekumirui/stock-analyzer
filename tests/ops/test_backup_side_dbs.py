@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "mcp"))
 
 import oauth
 
+from app.literature import db as literature_db
 from app.offsite_settings import OffsiteSettings
 from app.paper_trade import db as paper_db
 from jobs.ops.backup_db import CmdResult, backup_name, list_generations, main, prune_offsite, side_db_paths
@@ -26,11 +27,15 @@ def _make_db(path: Path, name: str) -> None:
 
 
 def test_side_dbs_default_to_where_their_owners_put_them(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("PAPER_TRADE_DB", "MCP_OAUTH_DB"):
+    for name in ("PAPER_TRADE_DB", "MCP_OAUTH_DB", "LITERATURE_DB"):
         monkeypatch.delenv(name, raising=False)
-    assert side_db_paths({}, tmp_path) == [("paper_trade", paper_db.db_path(tmp_path)), ("oauth", oauth.db_path(tmp_path))]
-    moved = {"PAPER_TRADE_DB": str(tmp_path / "p.db"), "MCP_OAUTH_DB": str(tmp_path / "o.db")}
-    assert side_db_paths(moved, tmp_path) == [("paper_trade", tmp_path / "p.db"), ("oauth", tmp_path / "o.db")]
+    monkeypatch.setenv("SHARE_ROOT", str(tmp_path / "share"))
+    assert side_db_paths({"SHARE_ROOT": str(tmp_path / "share")}, tmp_path) == [
+        ("paper_trade", paper_db.db_path(tmp_path)), ("oauth", oauth.db_path(tmp_path)), ("literature", literature_db.db_path()),
+    ]
+    moved = {name: str(tmp_path / f"{stem}.db") for stem, name in (
+        ("paper_trade", "PAPER_TRADE_DB"), ("oauth", "MCP_OAUTH_DB"), ("literature", "LITERATURE_DB"))}
+    assert side_db_paths(moved, tmp_path) == [(stem, tmp_path / f"{stem}.db") for stem in ("paper_trade", "oauth", "literature")]
 
 
 def test_main_backs_up_the_side_dbs_under_their_own_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -39,6 +44,7 @@ def test_main_backs_up_the_side_dbs_under_their_own_names(tmp_path: Path, monkey
     _make_db(paper, "paper")
     monkeypatch.setenv("PAPER_TRADE_DB", str(paper))
     monkeypatch.setenv("MCP_OAUTH_DB", str(tmp_path / "missing-oauth.db"))
+    monkeypatch.setenv("LITERATURE_DB", str(tmp_path / "missing-literature.db"))
     buf = io.StringIO()
     with redirect_stdout(buf):
         rc = main(["--db", str(stock), "--dest", str(dest), "--no-offsite"])
@@ -58,6 +64,7 @@ def test_a_failing_stock_backup_still_backs_up_the_side_dbs(tmp_path: Path, monk
     _make_db(paper, "paper")
     monkeypatch.setenv("PAPER_TRADE_DB", str(paper))
     monkeypatch.setenv("MCP_OAUTH_DB", str(tmp_path / "missing-oauth.db"))
+    monkeypatch.setenv("LITERATURE_DB", str(tmp_path / "missing-literature.db"))
     with redirect_stdout(io.StringIO()):
         assert main(["--db", str(tmp_path / "no.db"), "--dest", str(dest), "--no-offsite"]) == 1
     assert [p.name.rsplit("-", 3)[0] for p in (dest / "daily").iterdir()] == ["paper_trade"]

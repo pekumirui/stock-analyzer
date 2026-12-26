@@ -12,6 +12,7 @@ from app import corpus, lake
 from app.corpus import JST, Document, Source
 from app.corpus import tanshin as corpus_tanshin
 from app.lake import tanshin
+from app.lake.decisions import request_body
 from jobs.lake import tanshin_decisions
 
 BLOCKED = {"error": {"code": "safety", "message": "Request blocked due to safety violations (harmful content)."}}
@@ -134,3 +135,9 @@ def test_a_document_split_into_sections_is_scored_once_as_its_sections_joined(co
     assert set(got.loc[got["key"] == "T3", "input_sha256"]) == {corpus.sha256("増収\n該当事項はありません。")}
     (doc,) = [d for d in corpus.latest_documents(engine, Source.TDNET) if d.doc_id == "T0"]
     assert doc.chars == len(TEXTS["T0"]) and corpus.document_text(engine, doc) == TEXTS["T0"]
+
+
+def test_the_question_set_and_the_request_stay_what_the_stored_scores_used() -> None:
+    sent = json.dumps(request_body("本文", tanshin.QUESTIONS), ensure_ascii=False)
+    assert tanshin.QUESTION_SET == "0d440d317e11"
+    assert corpus.sha256(sent) == "3cc174cdf54d6fd5a633843788d519f175169c6671298a6a3c8a382d0a0e91a4"

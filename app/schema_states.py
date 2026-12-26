@@ -38,6 +38,8 @@ TENDER = "app/edinet/tender_offers.py"
 LARGE = "app/edinet/large_holdings.py"
 TRANSCRIPTS = "app/transcripts/__init__.py"
 LOGMI = "app/transcripts/logmi.py"
+LITERATURE = "app/literature/store.py"
+LITERATURE_FETCH = "app/literature/fetch.py"
 
 INTRO = (
     "正は `app/schema_states.py`（`python -m tools.schema.render` で作り直す）。"
@@ -56,6 +58,8 @@ EXCLUDED_INTRO = (
     "以下の列は、前回の値から移る状態ではないので図を描かない。"
     "書き直すたびに今の入力から値を決め直すか、決まった順位で強い方を残すか、決めた行を正しい値に直すだけである。"
 )
+
+LITERATURE_STATES = ("found", "rejected", "borderline", "wanted", "has_pdf", "no_text", "ready")
 
 _REREAD_NULL = (
     "ZIP・EDINET を読み直す前と、iXBRL が無い・fact が 0 件・読む途中の例外・EDINET の 404・取下げのときに NULL に戻す（行は残る）。"
@@ -81,6 +85,16 @@ _BUYBACK_READ = ((BUYBACKS, "pending_documents"), (BUYBACKS, "ingest_document"),
 _BUYBACK_FAIL = ((BUYBACKS, "pending_documents"), (BUYBACKS, "ingest_document"), (BUYBACKS, "store_failed"))
 _REBUILD = ((TRANSCRIPTS, "rebuild"), (TRANSCRIPTS, "store"), (TRANSCRIPTS, "status_of"))
 _RETRY = ((LOGMI, "Run.retry_truncated"), (TRANSCRIPTS, "store"), (TRANSCRIPTS, "status_of"))
+
+_VERDICTS = {
+    "rejected": "確率が 0.15 未満",
+    "borderline": "確率が 0.15 以上 0.5 未満、要旨が無く 0.15 以上、API が続けて断った",
+    "wanted": "要旨があり、確率が 0.5 以上",
+}
+_JUDGED = ((LITERATURE, "save_judgement"), (LITERATURE, "judged_state"), (LITERATURE, "record_failure"))
+_RENEWED = ((LITERATURE, "put_record"), (LITERATURE, "_renew"))
+_TEXT_SAVED = ((LITERATURE, "save_text"),)
+_PDF_ATTACHED = ((LITERATURE, "attach_pdf"),)
 
 TRANSITIONS: dict[tuple[str, str], Machine] = {
     ("xbrl_filings", "parse_status"): Machine(
@@ -307,6 +321,32 @@ TRANSITIONS: dict[tuple[str, str], Machine] = {
         ),
     ),
 }
+
+TRANSITIONS[("works", "state")] = Machine(
+    intro=(
+        "論文 1 本が、集める → 判定 → 本文の取得 のどこにいるかを表す（`data/literature/literature.db`。[論文ライブラリ](../jobs/literature.md)）。"
+        "どの手順も今の値から次にやることを決めるので、途中で落ちて流し直しても同じ所から続く。"
+        "`has_pdf` から `ready` への変換と、画面から PDF を付ける操作は後の PR が使う。"
+    ),
+    edges=(
+        Edge(START, "found", "書誌を入れた", "場所の一覧に新しく現れた論文を入れる", ((LITERATURE, "put_record"), (LITERATURE, "_create"))),
+        *(Edge("found", s, "判定した", when, _JUDGED) for s, when in _VERDICTS.items()),
+        *(Edge(a, b, "判定し直した", f"質問かモデルを変えて判定し直し、{_VERDICTS[b]}", _JUDGED)
+          for a in ("rejected", "borderline") for b in _VERDICTS if a != b),
+        *(Edge(s, "found", "題名か要旨が変わった", "集め直して題名か要旨が変わった。もう一度判定する", _RENEWED) for s in ("rejected", "borderline")),
+        *(Edge(s, "wanted", "arXiv の版が上がった", "arXiv に新しい版が出た（取り下げを除く）。`has_pdf` と `no_text` は arXiv の番号が後から付いたときも", _RENEWED)
+          for s in ("ready", "has_pdf", "no_text")),
+        Edge("wanted", "ready", "本文を入れた", "arXiv の Web 版を Markdown にできた", _TEXT_SAVED),
+        Edge("has_pdf", "ready", "本文を入れた", "PDF を Markdown にできた", _TEXT_SAVED),
+        *(Edge(s, "has_pdf", "PDF が付いた", when, _PDF_ATTACHED) for s, when in (
+            ("wanted", "Web 版が無いか読めず、PDF を取れた"), ("borderline", "持ち主が PDF を付けた"),
+            ("no_text", "持ち主が PDF を付けた"), ("ready", "持ち主が PDF を付けた"))),
+        Edge("wanted", "no_text", "取れる本文が無い", "取り下げ、Web 版も PDF も 404、続けて取れなかった", (
+            (LITERATURE_FETCH, "fetch"), (LITERATURE, "mark_no_text"), (LITERATURE, "record_failure"))),
+        *(Edge(s, START, "1 件にまとめた", "別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す", ((LITERATURE, "_join"),))
+          for s in LITERATURE_STATES),
+    ),
+)
 
 EXCLUDED: dict[tuple[str, str], str] = {
     ("edinet_tender_offers", "status"): "最新の提出書類から毎回計算し直す（`app/edinet/tender_offers.py` の `offer_row`）",

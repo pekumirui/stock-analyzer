@@ -1,0 +1,12 @@
+[
+  {
+    "key": "arxiv",
+    "name": "arXiv",
+    "via": "arxiv",
+    "since": "2024-01-01",
+    "ids": [
+      "cat:q-fin.* OR cat:econ.GN",
+      "(cat:cs.* OR cat:stat.*) AND (abs:stock OR ti:stock OR abs:portfolio OR ti:portfolio OR abs:equity OR abs:investor OR abs:volatility OR ti:volatility OR abs:\"financial market\" OR ti:\"financial market\" OR abs:\"asset pricing\" OR abs:\"asset return\" OR abs:\"financial time series\" OR ti:\"financial time series\" OR abs:\"financial news\" OR abs:\"financial statement\" OR abs:\"financial report\" OR abs:\"financial forecasting\" OR abs:\"earnings call\" OR abs:\"earnings forecast\" OR abs:\"limit order book\" OR abs:\"market microstructure\" OR abs:\"algorithmic trading\" OR abs:\"quantitative trading\" OR abs:\"trading strategy\" OR ti:trading OR abs:\"hedge fund\" OR abs:\"alpha factor\")"
+    ]
+  }
+]

@@ -12,6 +12,7 @@ MONTHLY_VOCAB_PATH = CONFIG_DIR / "monthly" / "monthly_vocab.json"
 MONTHLY_ROW_ORDER_PATH = CONFIG_DIR / "monthly" / "monthly_row_order.json"
 IR_MONTHLY_PATH = CONFIG_DIR / "monthly" / "ir_monthly.json"
 COMPANY_EXCEL_PATH = CONFIG_DIR / "market" / "company_excel.json"
+LITERATURE_VENUES_PATH = CONFIG_DIR / "literature" / "venues.json"
 SUPPLY_CHAIN_PATH = CONFIG_DIR / "supply" / "supply_chain.json"
 SUPPLY_COMPANIES_PATH = CONFIG_DIR / "supply" / "supply_companies.json"
 MATERIAL_STATS_PATH = CONFIG_DIR / "supply" / "material_stats.json"
@@ -104,6 +105,8 @@ BOJ_BASE = os.getenv("BOJ_BASE", "https://www.stat-search.boj.or.jp/api/v1")
 
 IRBANK_API_KEY = os.getenv("IRBANK_API_KEY", "")
 IRBANK_API_BASE = os.getenv("IRBANK_API_BASE", "https://api.irbank.net/v1")
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 LOGMI_EMAIL = os.getenv("LOGMI_EMAIL", "")
 LOGMI_PASSWORD = os.getenv("LOGMI_PASSWORD", "")
