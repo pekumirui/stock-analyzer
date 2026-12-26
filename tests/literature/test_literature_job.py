@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import gzip
+import socket
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 
 from app import config
+from app.lake.decisions import ipv4_client
 from app.literature import db, store
 from app.literature.db import IdKind, State
 from deploy.alert_patterns import should_page
@@ -230,6 +232,38 @@ def test_a_bad_key_stops_the_judging_and_raises_an_alert(world, capsys) -> None:
     world.run("--steps", "collect,judge")
     assert len(world.asked) == 3
     assert any(should_page("batch", line) for line in capsys.readouterr().out.splitlines())
+
+
+@pytest.mark.parametrize("papers", [2, 6])
+def test_papers_are_not_blamed_while_the_api_refuses_everything(world, engine, papers) -> None:
+    refused = httpx.Response(400, json={"error": {"code": "invalid_request", "message": "User location is not supported"}})
+    world.papers = [Paper(f"2612.0000{n}", f"Paper {n}") for n in range(papers)]
+    for _ in range(4):
+        world.gemini = [refused] * papers
+        world.run("--steps", "collect,judge")
+    assert set(_states(engine).values()) == {State.FOUND}
+
+    world.gemini = []
+    world.run("--steps", "judge")
+    assert set(_states(engine).values()) == {State.WANTED}
+
+
+def test_a_text_refused_while_others_pass_is_given_up(world, engine) -> None:
+    world.unreadable = {"Odd"}
+    world.papers = [Paper("2612.00001", "Odd", submitted=NOW - timedelta(hours=1))]
+    for n in range(3):
+        world.papers.append(Paper(f"2612.1000{n}", f"Fine {n}", submitted=NOW - timedelta(hours=2)))
+        world.run("--steps", "collect,judge")
+    assert _states(engine)["Odd"] is State.BORDERLINE
+
+
+def test_gemini_is_called_over_ipv4() -> None:
+    with socket.create_server(("127.0.0.1", 0)) as server, ipv4_client() as client:
+        port = server.getsockname()[1]
+        with pytest.raises(httpx.ConnectError):
+            client.get(f"http://[::1]:{port}/", timeout=2)
+        with pytest.raises(httpx.ReadTimeout):
+            client.get(f"http://127.0.0.1:{port}/", timeout=0.3)
 
 
 def test_without_a_key_only_the_judging_is_skipped(world, engine, monkeypatch, capsys) -> None:

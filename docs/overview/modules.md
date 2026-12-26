@@ -114,6 +114,7 @@ flowchart LR
   n13 --> n22
   n14 --> n1
   n14 --> n3
+  n15 --> n3
   n15 --> n4
   n16 --> n5
   n16 --> n10
@@ -244,7 +245,7 @@ flowchart LR
 | `jobs/corpus` | `app`, `app/corpus`, `app/edinet`, `app/transcripts`, `jobs`, `jobs/xbrl` |
 | `jobs/edinet` | `app`, `app/edinet`, `app/market`, `app/xbrl`, `vendor` |
 | `jobs/lake` | `app/corpus`, `app/lake` |
-| `jobs/literature` | `app`, `app/literature` |
+| `jobs/literature` | `app`, `app/lake`, `app/literature` |
 | `jobs/market` | `app`, `app/market`, `app/xbrl`, `jobs`, `jobs/monthly`, `jobs/ops` |
 | `jobs/monthly` | `app`, `app/monthly`, `app/xbrl`, `jobs` |
 | `jobs/ops` | `app`, `app/bulk`, `jobs` |

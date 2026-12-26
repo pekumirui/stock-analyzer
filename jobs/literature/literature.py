@@ -7,10 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import httpx
 from sqlalchemy.engine import Engine
 
 from app import config
+from app.lake.decisions import ipv4_client
 from app.literature import arxiv, store
 from app.literature.db import State, job_lock, open_engine
 from app.literature.fetch import fetch
@@ -59,7 +59,7 @@ def run_judge(engine: Engine, args: argparse.Namespace, judge: Judge | None) -> 
     if not config.GEMINI_API_KEY:
         print("GEMINI_API_KEY が無いので judge は何もしない", flush=True)
         return {}
-    tally = (judge or Judge(httpx.Client(), config.GEMINI_API_KEY)).run(engine, args.limit)
+    tally = (judge or Judge(ipv4_client(), config.GEMINI_API_KEY)).run(engine, args.limit)
     if tally.stopped:
         print(f"judge stopped={tally.stopped}（残りは次の回）", flush=True)
     return {"judged": tally.judged, "rejected_by_api": tally.rejected, "errors": tally.errors}

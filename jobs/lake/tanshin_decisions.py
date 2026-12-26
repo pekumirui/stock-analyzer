@@ -13,7 +13,7 @@ import pandas as pd
 
 from app import corpus, lake
 from app.lake import tanshin
-from app.lake.decisions import Rejected, ask
+from app.lake.decisions import Rejected, ask, ipv4_client
 
 FLUSH = 50
 
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
         print(f"未採点 {len(docs)} 件 文字 {chars} 推定トークン {tokens}（1 文字 1 トークンで概算。質問文を含む）"
               f" 採点済み {len(done)} 件 question_set={tanshin.QUESTION_SET}", flush=True)
         return 0
-    client = client or httpx.Client()
+    client = client or ipv4_client()
     buf: list[dict] = []
     scored = rejected = files = 0
     try:
