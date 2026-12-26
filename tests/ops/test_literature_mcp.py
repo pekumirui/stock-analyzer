@@ -27,6 +27,7 @@ from tests.market.test_briefing_index import _build_pdf
 NAMES = literature_tools.TOOL_NAMES
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="%dpt" height="72pt"><rect width="36" height="36" fill="red"/></svg>'
 LONG = "".join(f"Row {n}: spreads widen after the report. \\alpha_{{{n}}}\n" for n in range(900))
+SVG_BLANK = b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>'
 
 
 @pytest.fixture
@@ -237,6 +238,43 @@ def test_a_raster_figure_too_heavy_to_send_is_drawn_again(engine) -> None:
 ])
 def test_only_figures_of_the_paper_can_be_named(drawn, name) -> None:
     assert "ある図: f02.svg, f01.svg, f03.svg" in _refused("literature_page", id=drawn, figure=name)
+
+
+def _red_png() -> bytes:
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    rows = b"".join(b"\0" + b"\xff\0\0" * 40 for _ in range(40))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 40, 40, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def _with_image(href: str) -> bytes:
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="40">'
+            f'<image width="40" height="40" xlink:href="{href}"/></svg>').encode()
+
+
+def _inline(kind: str, data: bytes) -> str:
+    return f"data:image/{kind};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def _same_picture(engine, number: str, svg: bytes, other: bytes) -> bool:
+    paper = _text(engine, _paper(engine, number, f"Drawing {number}"), Section("1", "body", "![](figures/f01.svg)"),
+                  f01_svg=svg, f02_svg=other)
+    drawn = [_ok("literature_page", id=paper, figure=name)[1]["data"] for name in ("f01.svg", "f02.svg")]
+    return drawn[0] == drawn[1]
+
+
+def test_a_picture_inside_the_svg_is_drawn(engine) -> None:
+    assert not _same_picture(engine, "2612.00031", _with_image(_inline("png", _red_png())), SVG_BLANK)
+
+
+@pytest.mark.parametrize("scheme", ["{0}", "file://{0}", " {0}", "nested"])
+def test_a_figure_cannot_show_files_of_the_server(engine, tmp_path, scheme) -> None:
+    secret = tmp_path / "secret.png"
+    secret.write_bytes(_red_png())
+    href = _inline("svg+xml", _with_image(str(secret))) if scheme == "nested" else scheme.format(secret)
+    assert _same_picture(engine, "2612.00032", _with_image(href), SVG_BLANK)
 
 
 def test_a_page_of_the_original_pdf_comes_back_as_an_image(engine) -> None:
