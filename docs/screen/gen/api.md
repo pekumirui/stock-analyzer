@@ -258,6 +258,15 @@
 | `date` | string |  |  |
 | `results` | [ScreenerRow](#screenerrow) の配列 |  |  |
 
+### GET /api/screener/dividend-raises
+
+応答: [DividendRaises](#dividendraises)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string | ○ |  |
+| `results` | [DividendRaiseRow](#dividendraiserow) の配列 |  |  |
+
 ### GET /api/stats
 
 応答: [StatsList](#statslist)
@@ -1012,6 +1021,30 @@
 | `disclosure_no` | string |  |  |
 | `disclosed_at` | string | ○ |  |
 | `title` | string | ○ |  |
+
+### DividendRaiseRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `name` | string | ○ |  |
+| `disclosed_date` | string |  |  |
+| `age` | integer |  |  |
+| `close` | number |  |  |
+| `dividend` | number |  |  |
+| `basis` | string |  |  |
+| `before_dividend` | number |  |  |
+| `after_dividend` | number |  |  |
+| `raise_pct` | number |  |  |
+| `yield_pct` | number |  |  |
+| `turnover20` | number |  |  |
+
+### DividendRaises
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `date` | string | ○ |  |
+| `results` | [DividendRaiseRow](#dividendraiserow) の配列 |  |  |
 
 ### EarningsCalendarDay
 
