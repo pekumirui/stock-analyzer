@@ -19,5 +19,7 @@ pypdfium2>=5.0
 # 論文の Web 版 → Markdown（app/literature/markdown.py。KAB-961）。pandoc の実行ファイルも入る
 lxml>=5.0
 pypandoc_binary>=1.13
+# 論文の図の svg → PNG（mcp/literature_image.py。KAB-961）
+resvg_py>=0.6
 # backup_db のソースと宛先。標準ライブラリの sqlite3 は VFS を差し替えられず、backup は同じライブラリの接続同士でないとできない
 apsw>=3.45
