@@ -3,12 +3,14 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass
+from ipaddress import IPv4Address
 
 import httpx
 
 URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
 MODEL = "gemini-decision-1"
 TIMEOUT = 120.0
+ANY_IPV4 = str(IPv4Address(0))
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,10 @@ class Rejected(Exception):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(f"{code}: {message}")
         self.code = code
+
+
+def ipv4_client() -> httpx.Client:
+    return httpx.Client(transport=httpx.HTTPTransport(local_address=ANY_IPV4))
 
 
 def question_set(questions: tuple[AnyQuestion, ...]) -> str:

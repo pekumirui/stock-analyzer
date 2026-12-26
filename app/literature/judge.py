@@ -128,6 +128,7 @@ class Judge:
         room = REQUESTS_PER_DAY - store.judgements_since(engine)
         waiting = store.awaiting_judgement(engine, QUESTION_SET, MODEL, limit)
         in_a_row = 0
+        refused: dict[int, str] = {}
         for work in waiting:
             if room <= 0:
                 tally.stopped = "daily_limit"
@@ -139,10 +140,14 @@ class Judge:
                 tally.stopped = "daily_limit"
                 break
             except Rejected as e:
-                store.record_failure(engine, work.work_id, str(e), give_up=State.BORDERLINE)
+                refused[work.work_id] = str(e)
                 print(f"judge rejected work_id={work.work_id} {e}", flush=True)
                 tally.rejected += 1
-                in_a_row = 0 if e.code == "safety" else in_a_row + 1
+                if e.code == "safety":
+                    in_a_row = 0
+                    self._blame(engine, refused)
+                else:
+                    in_a_row += 1
             except (httpx.HTTPError, KeyError, ValueError) as e:
                 print(f"judge error work_id={work.work_id} {type(e).__name__} {str(e)[:200]}", flush=True)
                 tally.errors += 1
@@ -150,11 +155,20 @@ class Judge:
             else:
                 tally.judged += 1
                 in_a_row = 0
+                self._blame(engine, refused)
             if in_a_row >= MAX_ERRORS:
                 tally.stopped = "errors"
                 tally.errors += tally.errors == 0
                 break
+        else:
+            if tally.judged:
+                self._blame(engine, refused)
         return tally
+
+    def _blame(self, engine: Engine, refused: dict[int, str]) -> None:
+        for work_id, reason in refused.items():
+            store.record_failure(engine, work_id, reason, give_up=State.BORDERLINE)
+        refused.clear()
 
     def _judge(self, engine: Engine, work: Pending) -> None:
         answers = self.ask(f"{work.title}\n\n{work.abstract}".strip()).answers

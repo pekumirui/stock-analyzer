@@ -48,6 +48,7 @@ class Paper:
 class World:
     papers: list[Paper] = field(default_factory=list)
     images: dict[str, bytes] = field(default_factory=dict)
+    unreadable: set[str] = field(default_factory=set)
     relevance: dict[str, float] = field(default_factory=dict)
     refuse: dict[str, int] = field(default_factory=dict)
     gemini: list[httpx.Response] = field(default_factory=list)
@@ -99,6 +100,8 @@ class World:
         if self.gemini:
             return self.gemini.pop(0)
         title = body["input"].split("\n")[0]
+        if title in self.unreadable:
+            return httpx.Response(400, json={"error": {"code": "invalid_request", "message": "bad input"}})
         answers = {}
         for key, q in body["questions"].items():
             if q["type"] == "noul":
