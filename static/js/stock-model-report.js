@@ -1,74 +1,8 @@
 const MODEL_REPORT_ACTUAL_QS = 8;
 const MODEL_REPORT_STANCE = {bullish: "強気", neutral: "中立", cautious: "慎重"};
 const MODEL_REPORT_SIDE = {bull: "ブル", bear: "ベア"};
-const MODEL_REPORT_LIST = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
-const MODEL_REPORT_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
-const MODEL_REPORT_NUM = /^[-+−▲△]?[\d,.]+\s*(%|％|倍|円|百万円|億円|pt)?$/;
 
 let modelReport = {res: null, list: [], docs: new Map(), id: null, off: new Set(), error: false};
-
-function modelReportInline(text){
-  return modelEsc(text)
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, `<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>`);
-}
-
-function modelReportCells(line){
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
-}
-
-function modelReportTable(rows){
-  const [head, ...body] = rows.map(modelReportCells);
-  const cls = c => MODEL_REPORT_NUM.test(c) ? "num" : "l";
-  const th = (c, j) => `<th class="${body.length && body.every(r => cls(r[j] || "") === "num") ? "num" : "l"}">${modelReportInline(c)}</th>`;
-  const td = c => `<td class="${cls(c)}">${modelReportInline(c)}</td>`;
-  return `<div class="tbl-wrap"><table class="sheet fm-md-tbl"><thead><tr>${head.map(th).join("")}</tr></thead>`
-    + `<tbody>${body.map(r => `<tr>${r.map(td).join("")}</tr>`).join("")}</tbody></table></div>`;
-}
-
-function modelReportMd(text){
-  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
-  const out = [];
-  let para = [], list = null;
-  const flush = () => {
-    if(para.length) out.push(`<p>${para.map(modelReportInline).join("<br>")}</p>`);
-    para = [];
-    if(list) out.push(`<${list.tag}>${list.items.map(i => `<li>${modelReportInline(i)}</li>`).join("")}</${list.tag}>`);
-    list = null;
-  };
-  for(let i = 0; i < lines.length; i++){
-    const line = lines[i];
-    const head = /^(#{1,6})\s+(.*)$/.exec(line);
-    const item = MODEL_REPORT_LIST.exec(line);
-    if(!line.trim()){ flush(); continue; }
-    if(head){
-      flush();
-      const n = Math.min(6, head[1].length + 3);
-      out.push(`<h${n}>${modelReportInline(head[2])}</h${n}>`);
-      continue;
-    }
-    if(line.trim().startsWith("|") && MODEL_REPORT_RULE.test(lines[i + 1] || "")){
-      flush();
-      const rows = [line];
-      for(i += 2; i < lines.length && lines[i].trim().startsWith("|"); i++) rows.push(lines[i]);
-      i--;
-      out.push(modelReportTable(rows));
-      continue;
-    }
-    if(item){
-      const tag = /\d/.test(item[1]) ? "ol" : "ul";
-      if(para.length || (list && list.tag !== tag)) flush();
-      list = list || {tag, items: []};
-      list.items.push(item[2]);
-      continue;
-    }
-    if(list) flush();
-    para.push(line.replace(/^\s*>\s?/, ""));
-  }
-  flush();
-  return out.join("");
-}
 
 function modelReportChartModel(res){
   if(!res || !res.plan || !res.computed) return null;
@@ -128,7 +62,7 @@ function modelReportHtml(rep, list){
   const wide = typeof matchMedia === "function" && matchMedia("(min-width:900px)").matches;
   const secs = Object.entries(rep.section_titles || {}).filter(([k]) => String(sections[k] || "").trim())
     .map(([k, title], i) => `<details class="fm-rep-sec" data-sec="${modelEsc(k)}"${i && !wide ? "" : " open"}><summary>${modelEsc(title)}</summary>`
-      + `<div class="fm-md">${modelReportMd(sections[k])}</div></details>`).join("");
+      + `<div class="fm-md">${mdHtml(sections[k])}</div></details>`).join("");
   const sources = doc.sources || [];
   const src = sources.length
     ? `<details class="fm-rep-src"><summary>出典 (${sources.length})</summary><ul>${sources.map(s =>

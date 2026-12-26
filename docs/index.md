@@ -26,6 +26,7 @@
 | [サプライ](screen/supply.md) | 手書き |
 | [統計](screen/stats.md) | 手書き |
 | [大量保有報告書](screen/holders.md) | 手書き |
+| [論文](screen/literature.md) | 手書き |
 
 ## データモデルとデータフロー
 

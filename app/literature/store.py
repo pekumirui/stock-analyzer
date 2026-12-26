@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import and_, delete, exists, func, insert, or_, select, text, update
+from sqlalchemy import and_, delete, exists, func, insert, or_, select, text, tuple_, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection, Engine, Row
 from sqlalchemy.orm import aliased
@@ -39,6 +39,7 @@ PROGRESS = (State.FOUND, State.REJECTED, State.BORDERLINE, State.NO_TEXT, State.
 REFETCHED = (State.READY, State.HAS_PDF, State.NO_TEXT)
 WITHOUT_TEXT = (State.HAS_PDF, State.NO_TEXT)
 PDF_TAKEN = (State.BORDERLINE, State.WANTED, State.HAS_PDF, State.NO_TEXT, State.READY)
+LISTED = (State.READY, State.HAS_PDF, State.WANTED, State.NO_TEXT)
 JUDGED_AGAIN = (State.REJECTED, State.BORDERLINE)
 
 
@@ -114,6 +115,19 @@ class Hit:
 class Page:
     hits: tuple[Hit, ...]
     total: int
+
+
+@dataclass(frozen=True)
+class Found:
+    work_id: int
+    seq: int
+    matches: int
+    published: str
+    venue: str
+    has_text: bool
+    relevance: float | None
+    created_at: datetime
+    tags: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -425,14 +439,17 @@ def _works():
             .outerjoin(JudgementRow, JudgementRow.id == _latest_judgement()))
 
 
+def _sure_tags(raw: str | None) -> dict[str, str]:
+    return {k: t["value"] for k, t in json.loads(raw or "{}").items() if t["confidence"] >= TAG_CONFIDENCE}
+
+
 def _work(row: Row) -> Work:
-    tags = {k: t["value"] for k, t in json.loads(row.tags or "{}").items() if t["confidence"] >= TAG_CONFIDENCE}
     venue = venues.venues().get(row.venue)
     return Work(
         row.work_id, row.title, tuple(json.loads(row.authors)), row.abstract, row.published, row.venue,
         venue.name if venue else row.venue, row.landing_url, row.pdf_url, row.arxiv_version, row.withdrawn,
         State(row.state), TextSource(row.text_source) if row.text_source else None, row.needs_review, row.relevance,
-        row.fail_reason, row.created_at, tags,
+        row.fail_reason, row.created_at, _sure_tags(row.tags),
     )
 
 
@@ -480,20 +497,50 @@ def _snippet(body: str, terms: Sequence[str]) -> str:
     return ("…" if start else "") + body[start:end].replace("\n", " ") + ("…" if end < len(body) else "")
 
 
-def search(engine: Engine, query: str = "", *, states: Sequence[State] = (State.READY, State.HAS_PDF, State.WANTED, State.NO_TEXT),
+def _word_conditions(query: str, *, abstract_only: bool = False) -> list:
+    S = SectionRow
+    conds: list = []
+    match, short_terms = split_query(query)
+    if match:
+        conds.append(text("+sections.id IN (SELECT rowid FROM sections_fts WHERE sections_fts MATCH :match)")
+                     .bindparams(match=match))
+    elif short_terms:
+        conds.append(S.kind != Kind.REFERENCES.value)
+    if short_terms:
+        conds += [or_(S.title.contains(t, autoescape=True), S.text.contains(t, autoescape=True)) for t in short_terms]
+    if abstract_only or not (match or short_terms):
+        conds.append(S.seq == 0)
+    return conds
+
+
+def found(engine: Engine, query: str, states: Sequence[State], *, abstract_only: bool = False) -> list[Found]:
+    S, W = SectionRow, WorkRow
+    q = (select(S.work_id, func.min(S.seq).label("seq"), func.count().label("matches"), W.published, W.venue,
+                W.text_source.is_not(None).label("has_text"), W.relevance, W.created_at, JudgementRow.tags)
+         .select_from(S).join(W, W.work_id == S.work_id).outerjoin(JudgementRow, JudgementRow.id == _latest_judgement())
+         .where(W.state.in_([s.value for s in states]), *_word_conditions(query, abstract_only=abstract_only))
+         .group_by(S.work_id))
+    with engine.connect() as conn:
+        return [Found(r.work_id, r.seq, r.matches, r.published, r.venue, bool(r.has_text), r.relevance, r.created_at,
+                      _sure_tags(r.tags)) for r in conn.execute(q)]
+
+
+def hits(engine: Engine, page: Sequence[Found], query: str) -> tuple[Hit, ...]:
+    S = SectionRow
+    q = (_works().add_columns(S.title.label("section"), S.text).join(S, S.work_id == WorkRow.work_id)
+         .where(tuple_(S.work_id, S.seq).in_([(f.work_id, f.seq) for f in page])))
+    with engine.connect() as conn:
+        rows = {r.work_id: r for r in conn.execute(q)}
+    terms = query.split()
+    return tuple(Hit(_work(r), f.seq, r.section, _snippet(r.text, terms), f.matches)
+                 for f in page if (r := rows.get(f.work_id)) is not None)
+
+
+def search(engine: Engine, query: str = "", *, states: Sequence[State] = LISTED,
            venue: str | None = None, year: int | None = None, tags: Mapping[str, str] | None = None,
            limit: int = 50, offset: int = 0) -> Page:
     S, W = SectionRow, WorkRow
-    conds = [S.work_id == W.work_id, W.state.in_([s.value for s in states])]
-    match, short_terms = split_query(query)
-    if match:
-        conds.append(S.id.in_(select(text("rowid")).select_from(text("sections_fts"))
-                              .where(text("sections_fts MATCH :match").bindparams(match=match))))
-    if match or short_terms:
-        conds.append(S.kind != Kind.REFERENCES.value)
-        conds += [or_(S.title.contains(t, autoescape=True), S.text.contains(t, autoescape=True)) for t in short_terms]
-    else:
-        conds.append(S.seq == 0)
+    conds = [S.work_id == W.work_id, W.state.in_([s.value for s in states]), *_word_conditions(query)]
     if venue is not None:
         conds.append(W.venue == venue)
     if year is not None:

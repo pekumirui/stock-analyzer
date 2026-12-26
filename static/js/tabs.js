@@ -1,9 +1,10 @@
-const TABS = ["market", "earnings", "stock", "screener", "monthly", "supply", "stats", "ranking", "holders"];
+const TABS = ["market", "earnings", "stock", "screener", "monthly", "supply", "stats", "ranking", "holders", "literature"];
 const UI_ROUTE_KEY = "ui.route";
 const CODE_RE = /^[0-9][0-9A-Z]{3}[0-9]$/;
 const SUPPLY_ID_RE = /^[a-z][a-z0-9_]*$/;
 const STATS_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._]*$/;
 const EDINET_RE = /^E[0-9]{5}$/;
+const LITERATURE_ID_RE = /^[1-9][0-9]{0,8}$/;
 const STOCK_SUBS = ["summary", "price", "financials", "segments", "facilities", "news", "holders", "model"];
 const NEWS_ID_RE = /^[a-z][0-9A-Za-z-]{1,40}$/;
 const DECK_KEY_RE = /^d[0-9a-f]{20}$/;
@@ -28,6 +29,7 @@ function routeArg(tab, raw){
     return RANKING_SUBS.includes(sub) ? sub : "";
   }
   if(tab === "holders") return EDINET_RE.test(raw || "") ? raw : "";
+  if(tab === "literature") return LITERATURE_ID_RE.test(raw || "") ? raw : "";
   return "";
 }
 
@@ -100,6 +102,7 @@ function selectTab(tab){
   }
   if(tab === "stats") loadStatsList();
   if(tab === "holders") loadHoldersHome();
+  if(tab === "literature") loadLiterature();
 }
 
 async function restoreRoute(opts){
@@ -142,6 +145,11 @@ async function restoreRoute(opts){
   if(tab === "holders"){
     if(code) openHolder(code);
     else { writeRoute("holders"); loadHoldersHome(); }
+    return;
+  }
+  if(tab === "literature"){
+    if(code) await openLiterature(code);
+    else { writeRoute("literature"); await loadLiterature({pop}); }
     return;
   }
   if(tab === "market"){

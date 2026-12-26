@@ -19,11 +19,12 @@
 | [統計](screen/gen/stats.md) | 統計、統計の詳細 | `stats.js` | 2 |
 | [ランキング](screen/gen/ranking.md) | ランキング、株価ランキング、決算後パフォーマンス、PTS | `pts.js`, `ranking-move.js`, `ranking.js` | 4 |
 | [大量保有報告書](screen/gen/holders.md) | 大量保有報告書、保有者 | `holders.js` | 3 |
+| [論文](screen/gen/literature.md) | 論文、論文の本文 | `literature.js` | 3 |
 | [共通](screen/gen/common.md) |  | `chart-core.js` | 2 |
 
 ## 画面遷移
 
-枠はタブ、箱は画面（名前とハッシュ）。矢印は、元の画面の JS が先の画面を開く呼び出し（`gotoChart`, `gotoHolder`, `gotoHolderFromStock`, `openHolder`, `showMonthlyDetail`, `openStockNewsDeck`, `openStat`）か、先の画面のハッシュへのリンクを持っていること。元の画面は呼び出しのある JS のファイル名で決める（`stock-holders.js` なら株主、`pts.js` なら PTS、それ以外はタブの最初の画面）。タブの切り替えと、銘柄の中のタブの切り替えはどこからでもできるので線にしない。
+枠はタブ、箱は画面（名前とハッシュ）。矢印は、元の画面の JS が先の画面を開く呼び出し（`gotoChart`, `gotoHolder`, `gotoHolderFromStock`, `openHolder`, `showMonthlyDetail`, `openStockNewsDeck`, `openStat`, `openLiterature`）か、先の画面のハッシュへのリンクを持っていること。元の画面は呼び出しのある JS のファイル名で決める（`stock-holders.js` なら株主、`pts.js` なら PTS、それ以外はタブの最初の画面）。タブの切り替えと、銘柄の中のタブの切り替えはどこからでもできるので線にしない。
 
 ```mermaid
 ---
@@ -74,9 +75,14 @@ flowchart LR
     s23["大量保有報告書<br>#holders"]
     s24["保有者<br>#holders/:edinet"]
   end
+  subgraph literature["論文"]
+    s25["論文<br>#literature"]
+    s26["論文の本文<br>#literature/:id"]
+  end
   s1 --> s4
   s23 --> s24
   s23 --> s4
+  s25 --> s26
   s0 --> s4
   s14 --> s15
   s19 --> s20
@@ -97,6 +103,7 @@ flowchart LR
 | 決算速報（`earnings`） | 株価（`stock-price`） | `earnings.js` |
 | 大量保有報告書（`holders`） | 保有者（`holders-detail`） | `holders.js` |
 | 大量保有報告書（`holders`） | 株価（`stock-price`） | `holders.js` |
+| 論文（`literature`） | 論文の本文（`literature-detail`） | `literature.js` |
 | 市況（`market`） | 株価（`stock-price`） | `market-heatmap.js` |
 | 月次（`monthly`） | 月次詳細（`monthly-detail`） | `monthly-public.js`, `monthly.js` |
 | ランキング（`ranking`） | 株価ランキング（`ranking-move`） | `ranking.js` |
@@ -140,6 +147,8 @@ flowchart LR
 | PTS | `ranking-pts` | ランキング | `#ranking/pts` |
 | 大量保有報告書 | `holders` | 大量保有報告書 | `#holders` |
 | 保有者 | `holders-detail` | 大量保有報告書 | `#holders/:edinet` |
+| 論文 | `literature` | 論文 | `#literature` |
+| 論文の本文 | `literature-detail` | 論文 | `#literature/:id` |
 
 ## 画面の JS が呼ばない API
 
@@ -150,6 +159,8 @@ flowchart LR
 | `DELETE /api/ranking/limit-reasons/{reason_id}` |  |
 | `DELETE /api/stock/{code}/reports/{report_id}` |  |
 | `DELETE /api/v1/tables/{code}/{year}/elements` |  |
+| `GET /api/literature/{work_id}/figures/{name}` |  |
+| `GET /api/literature/{work_id}/pdf` |  |
 | `GET /api/ranking/limit-reasons` |  |
 | `GET /api/stock/filings/{filing_id}/documents/{seq}` |  |
 | `GET /api/stock/pdf/{disclosure_no}` |  |

@@ -67,6 +67,11 @@
 - `jobs/ops/backup_db.py`
 - `jobs/ops/vps_packages_r2.py`
 
+- `GET /api/literature`
+- `GET /api/literature/{work_id}`
+- `GET /api/literature/{work_id}/figures/{name}`
+- `GET /api/literature/{work_id}/pdf`
+- `GET /api/literature/{work_id}/sections/{seq}`
 - `GET /api/supply/companies`
 - `GET /api/supply/graph`
 - `GET /api/topix`

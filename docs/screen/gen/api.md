@@ -122,6 +122,52 @@
 | `holdings` | [Holding](#holding) の配列 |  |  |
 | `activity` | [HoldingMove](#holdingmove) の配列 |  |  |
 
+### GET /api/literature
+
+応答: [LiteratureList](#literaturelist)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `total` | integer |  |  |
+| `views` | [LiteratureViews](#literatureviews) |  |  |
+| `abstract_only` | boolean |  |  |
+| `facets` | [LiteratureFacet](#literaturefacet) の配列 |  |  |
+| `items` | [LiteratureItem](#literatureitem) の配列 |  |  |
+
+### GET /api/literature/{work_id}
+
+応答: [LiteratureWork](#literaturework)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `work_id` | integer |  |  |
+| `title` | string |  |  |
+| `authors` | string の配列 |  |  |
+| `abstract` | string |  |  |
+| `published` | string |  |  |
+| `venue` | string |  |  |
+| `venue_name` | string |  |  |
+| `landing_url` | string | ○ |  |
+| `source_pdf_url` | string | ○ |  |
+| `pdf_url` | string | ○ |  |
+| `ids` | [LiteratureId](#literatureid) の配列 |  |  |
+| `tags` | [NamedTag](#namedtag) の配列 |  |  |
+| `marks` | [NamedMark](#namedmark) の配列 |  |  |
+| `has_text` | boolean |  |  |
+| `text_note` | string |  |  |
+| `toc` | [LiteratureHeading](#literatureheading) の配列 |  |  |
+
+### GET /api/literature/{work_id}/sections/{seq}
+
+応答: [LiteratureSection](#literaturesection)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seq` | integer |  |  |
+| `title` | string |  |  |
+| `kind` | `abstract` / `body` / `references` |  |  |
+| `text` | string |  |  |
+
 ### GET /api/market/breadth
 
 応答: [MarketBreadth](#marketbreadth)
@@ -1580,6 +1626,108 @@
 | `side` | `upper` / `lower` |  |  |
 | `disclosures` | [DisclosureBrief](#disclosurebrief) の配列 |  |  |
 
+### LiteratureFacet
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `name` | string |  |  |
+| `options` | [LiteratureOption](#literatureoption) の配列 |  |  |
+
+### LiteratureHeading
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seq` | integer |  |  |
+| `title` | string |  |  |
+| `kind` | `abstract` / `body` / `references` |  |  |
+| `chars` | integer |  |  |
+
+### LiteratureId
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `arxiv` / `doi` / `openalex` |  |  |
+| `value` | string |  |  |
+
+### LiteratureItem
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `work_id` | integer |  |  |
+| `title` | string |  |  |
+| `authors` | string の配列 |  |  |
+| `published` | string |  |  |
+| `venue` | string |  |  |
+| `venue_name` | string |  |  |
+| `tags` | [NamedTag](#namedtag) の配列 |  |  |
+| `marks` | [NamedMark](#namedmark) の配列 |  |  |
+| `match` | [LiteratureMatch](#literaturematch) | ○ |  |
+
+### LiteratureList
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `total` | integer |  |  |
+| `views` | [LiteratureViews](#literatureviews) |  |  |
+| `abstract_only` | boolean |  |  |
+| `facets` | [LiteratureFacet](#literaturefacet) の配列 |  |  |
+| `items` | [LiteratureItem](#literatureitem) の配列 |  |  |
+
+### LiteratureMatch
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seq` | integer |  |  |
+| `section` | string |  |  |
+| `snippet` | string |  |  |
+| `sections` | integer |  |  |
+
+### LiteratureOption
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `value` | string |  |  |
+| `name` | string |  |  |
+| `count` | integer |  |  |
+
+### LiteratureSection
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `seq` | integer |  |  |
+| `title` | string |  |  |
+| `kind` | `abstract` / `body` / `references` |  |  |
+| `text` | string |  |  |
+
+### LiteratureViews
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `listed` | integer |  |  |
+| `borderline` | integer |  |  |
+
+### LiteratureWork
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `work_id` | integer |  |  |
+| `title` | string |  |  |
+| `authors` | string の配列 |  |  |
+| `abstract` | string |  |  |
+| `published` | string |  |  |
+| `venue` | string |  |  |
+| `venue_name` | string |  |  |
+| `landing_url` | string | ○ |  |
+| `source_pdf_url` | string | ○ |  |
+| `pdf_url` | string | ○ |  |
+| `ids` | [LiteratureId](#literatureid) の配列 |  |  |
+| `tags` | [NamedTag](#namedtag) の配列 |  |  |
+| `marks` | [NamedMark](#namedmark) の配列 |  |  |
+| `has_text` | boolean |  |  |
+| `text_note` | string |  |  |
+| `toc` | [LiteratureHeading](#literatureheading) の配列 |  |  |
+
 ### MajorHolder
 
 | キー | 型 | null | 省略 |
@@ -2071,6 +2219,21 @@
 | `year` | integer |  |  |
 | `element` | string |  |  |
 | `updated` | integer の配列 |  |  |
+
+### NamedMark
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | `borderline` / `no_text` / `needs_review` / `withdrawn` |  |  |
+| `name` | string |  |  |
+
+### NamedTag
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `key` | string |  |  |
+| `value` | string |  |  |
+| `name` | string |  |  |
 
 ### NoTextDeck
 
