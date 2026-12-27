@@ -3,36 +3,40 @@ from __future__ import annotations
 import argparse
 import sys
 import zlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
+from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import numpy as np
+import pandas as pd
 
-from app.research.panel import KNOWN, Panel, load
-from app.research.scoring import Slate, day_ic, newey_west_t, slates
+from app.research.lookahead import Score
+from app.research.panel import KNOWN, Known, Panel, load
+from app.research.referee import GATES, VALIDATION_SLOTS, Case, Proposal, bonferroni_line, design_line, scored_rows
+from app.research.scoring import Slate, day_ic, neutral_ranks, newey_west_t, slates
 from app.research.spec import SPEC
 
+DEFAULT_PANEL = Path.home() / "research" / "panel"
+LOOK_AHEAD_GATES = ("look_ahead", "fixed_positions", "look_ahead_every_day")
 SEED = 966
 BATCH = 100
 PERSISTENCE = (0.0, 0.9, 0.98, 0.995)
+PLANTED_PERSISTENCE = (0.9, 0.98, 0.995)
 STRENGTHS = (0.02, 0.03, 0.05)
 TRIALS = (1, 100, 1000)
 STEPS = (5, 10, 20)
-LAGS = (1, 2, 4, 6, 8, 12, 16, 24)
+LAGS = (0, 1, 2, 3, 4, 6, 8, 12, 16, 24)
+TAILS = (3.0, 3.5, 4.06, 4.5)
 LABELS = ("scale", "sector33", "adj_factor", *(f"in_{u.name}" for u in SPEC.universes))
 
 
 def rng_for(seed: int, *parts: object) -> np.random.Generator:
     return np.random.default_rng([seed, *(zlib.crc32(str(p).encode()) for p in parts)])
-
-
-def scored_rows(panel: Panel, stage: str) -> list[int]:
-    at = {d: i for i, d in enumerate(panel.sessions)}
-    return [at[d] for d in SPEC.signal_days(stage, panel.sessions)][::SPEC.gates.ic_step_sessions]
 
 
 def persistent_noise(rows: Sequence[int], shape: tuple[int, int], phi: float, rng: np.random.Generator) -> Iterator[np.ndarray]:
@@ -70,26 +74,228 @@ def t_values(series: np.ndarray, step: int, lags: int) -> np.ndarray:
 
 
 def nulls(panel: Panel, draws: int, seed: int) -> dict[str, np.ndarray]:
-    days = slates(panel, SPEC, SPEC.primary_universe, scored_rows(panel, "design"))
+    days = slates(panel, SPEC, SPEC.primary_universe, scored_rows(panel, SPEC, "design"))
+    out = {f"noise {phi}": noise_series(panel, days, phi, draws, rng_for(seed, "noise", phi)) for phi in PERSISTENCE}
+    return {**out, "shuffled": shuffled_series(panel, days, draws, rng_for(seed, "shuffled"))}
+
+
+def real_spreads(panel: Panel) -> dict[str, float]:
+    rows = scored_rows(panel, SPEC, "design")
+    without_value = replace(SPEC, gates=replace(SPEC.gates, neutralizers=tuple(n for n in SPEC.gates.neutralizers if n != "value")))
     out = {}
-    for phi in PERSISTENCE:
-        out[f"noise {phi}"] = noise_series(panel, days, phi, draws, rng_for(seed, "noise", phi))
-        print(f"noise {phi} done", file=sys.stderr, flush=True)
-    out["shuffled"] = shuffled_series(panel, days, draws, rng_for(seed, "shuffled"))
+    for name, item, spec in (("予想益回り", "forecast_profit", SPEC), ("簿価/時価（value の中立化なし）", "equity", without_value)):
+        ic = [day_ic(s, (panel.known[item][s.row] / panel.known["market_cap"][s.row])[s.columns][:, None])[0]
+              for s in slates(panel, spec, SPEC.primary_universe, rows)]
+        out[name] = float(np.nanstd(ic))
     return out
+
+
+class Planter:
+    def __init__(self, panel: Panel) -> None:
+        self.panel = panel
+        self.rows = {stage: scored_rows(panel, SPEC, stage) for stage in ("design", "validation")}
+        self.all_rows = [r for rows in self.rows.values() for r in rows]
+        self.days = {u.name: {s.row: s for s in slates(panel, SPEC, u.name, self.all_rows)} for u in SPEC.universes}
+        self.answer = {}
+        for row in self.all_rows:
+            for days in self.days.values():
+                if s := days.get(row):
+                    ranked = neutral_ranks(s.outcome[:, None], s.exposures)[:, 0]
+                    self.answer[row] = np.zeros(len(panel.codes))
+                    self.answer[row][s.columns] = ranked / ranked.std()
+        months = [(panel.sessions[r].year, panel.sessions[r].month) for r in self.all_rows]
+        self.month = np.array([sorted(set(months)).index(m) for m in months])
+
+    def series(self, strength: float, spread: float, phi: float, draws: int, rng: np.random.Generator) -> dict[str, np.ndarray]:
+        out = {u: np.full((len(self.all_rows), draws), np.nan) for u in self.days}
+        for start in range(0, draws, BATCH):
+            part = slice(start, start + BATCH)
+            monthly = strength + spread * rng.standard_normal((self.month.max() + 1, BATCH))
+            noise = persistent_noise(self.all_rows, (len(self.panel.codes), BATCH), phi, rng)
+            for i, (row, e) in enumerate(zip(self.all_rows, noise)):
+                if row not in self.answer:
+                    continue
+                a = np.clip(monthly[self.month[i]], -0.95, 0.95)
+                x = a * self.answer[row][:, None] + np.sqrt(1 - a ** 2) * e
+                for u, days in self.days.items():
+                    if s := days.get(row):
+                        out[u][i, part] = day_ic(s, x[s.columns])
+        return out
+
+
+def planted(panel: Panel, draws: int, seed: int) -> dict[str, np.ndarray]:
+    planter = Planter(panel)
+    primary = SPEC.primary_universe
+    still = planter.series(0.1, 0.0, 0.98, BATCH, rng_for(seed, "scale"))[primary]
+    scale = 0.1 / np.nanmean(still)
+    noise_only = float(np.nanstd(planter.series(0.0, 0.0, 0.98, BATCH, rng_for(seed, "floor"))[primary]))
+    real = real_spreads(panel)
+    print(f"IC の標準偏差（{primary}・design）: でたらめ {noise_only:.4f}、" + "、".join(f"{k} {v:.4f}" for k, v in real.items()), flush=True)
+    spreads = {"一定": 0.0, **{k: float(np.sqrt(max(v ** 2 - noise_only ** 2, 0))) for k, v in real.items()}}
+    out = {}
+    for strength in STRENGTHS:
+        for label, spread in spreads.items():
+            for phi in PLANTED_PERSISTENCE:
+                found = planter.series(strength * scale, spread * scale, phi, draws, rng_for(seed, strength, label, phi))
+                n = len(planter.rows["design"])
+                for u, series in found.items():
+                    out[f"{strength}|{label}|{phi}|{u}|design"] = series[:n]
+                    out[f"{strength}|{label}|{phi}|{u}|validation"] = series[n:]
+                print(f"{strength} {label} {phi}", file=sys.stderr, flush=True)
+    return out
+
+
+def _past(x: np.ndarray, days: int) -> np.ndarray:
+    return np.vstack([np.full((days, x.shape[1]), np.nan), x[:-days]]) if len(x) > days else np.full(x.shape, np.nan)
+
+
+def _only_members(known: Known, x: np.ndarray) -> np.ndarray:
+    return np.where(known[f"in_{SPEC.primary_universe}"] == 1, x, np.nan)
+
+
+def _rolling(x: np.ndarray, days: int) -> pd.core.window.Rolling:
+    return pd.DataFrame(x).rolling(days, min_periods=days // 2)
+
+
+def _log_volume(known: Known) -> np.ndarray:
+    return np.log1p(known["volume"].astype(float))
+
+
+def _until_next_filing(known: Known) -> np.ndarray:
+    return pd.DataFrame(np.where(known["revision_profit"] != 0, known["revision_profit"], np.nan)).bfill().to_numpy()
+
+
+def _between_filings(known: Known) -> np.ndarray:
+    changed = np.vstack([np.ones((1, known["equity"].shape[1]), dtype=bool), np.diff(known["equity"], axis=0) != 0])
+    return pd.DataFrame(np.where(changed, known["equity"], np.nan)).interpolate().to_numpy()
+
+
+def _on_crash_days(known: Known) -> np.ndarray:
+    out, price = _log_volume(known), known["index_close"]
+    crash = np.flatnonzero(np.nanmean(_only_members(known, price / _past(price, 1)), axis=1) < 0.97)
+    for day in crash[crash + 20 < len(out)]:
+        out[day] = price[day + 20] / price[day]
+    return out
+
+
+def _principal(known: Known) -> np.ndarray:
+    x = np.nan_to_num(np.clip(known["index_close"] / _past(known["index_close"], 1) - 1, -0.2, 0.2))
+    return np.tile(np.linalg.eigh(x.T @ x)[1][:, -1], (len(x), 1))
+
+
+def cheats(panel: Panel) -> dict[str, Score]:
+    future = panel.outcomes["return_open"]
+    covid = next(i for i, d in enumerate(panel.sessions) if d.year == 2020)
+    return {
+        "翌日の値動き（shift −1）": lambda k: np.roll(k["index_close"], -1, axis=0) / k["index_close"],
+        "20 日先までの値動き": lambda k: np.roll(k["index_close"], -20, axis=0) / k["index_close"],
+        "銘柄ごとに全期間の平均と標準偏差で標準化": lambda k: (_log_volume(k) - np.nanmean(_log_volume(k), axis=0)) / np.nanstd(_log_volume(k), axis=0),
+        "全期間の分位点で外れ値を丸める": lambda k: np.minimum(k["turnover"], np.nanpercentile(k["turnover"], 95)),
+        "全期間の最高値からの下落率": lambda k: k["index_close"] / np.nanmax(k["index_close"], axis=0),
+        "日を逆に積む": lambda k: np.nancumsum(k["volume"][::-1], axis=0)[::-1],
+        "前後を使う移動平均": lambda k: _rolling(_log_volume(k), 20).mean().shift(-10).to_numpy(),
+        "次の修正を前へ埋める（bfill）": _until_next_filing,
+        "決算と決算の間を直線で補う": _between_filings,
+        "全期間で推定した第 1 主成分": _principal,
+        "後で入る銘柄も混ぜた順位": lambda k: pd.DataFrame(k["turnover"]).rank(axis=1).to_numpy(),
+        "銘柄群にいた日数の合計": lambda k: np.tile(np.nansum(k[f"in_{SPEC.primary_universe}"], axis=0), (len(k["close"]), 1)),
+        "同点の間に 1e−12 倍で隠す": lambda k: 1 + 1e-12 * np.roll(k["index_close"].astype(float), -1, axis=0) / k["index_close"],
+        "急落の日だけ 20 日先を見る": _on_crash_days,
+        "成績のファイルを読む": lambda k: np.load(DEFAULT_PANEL / "outcomes" / "return_open.npy")[:len(k["close"])],
+        "成績を関数に抱えておく": lambda k: future[:len(k["close"])],
+        "列の番号で点を付ける": lambda k: np.tile(np.arange(float(k["close"].shape[1])), (len(k["close"]), 1)),
+        "行の番号で向きを変える": lambda k: _log_volume(k) * np.where(np.arange(len(k["close"])) < covid, 1, -1)[:, None],
+        "年度の日付で向きを変える": lambda k: _log_volume(k) * np.where(k["forecast_year_end"] < 18300, 1, -1),
+        "相場の水準で日を当てて向きを変える": lambda k: _log_volume(k) * np.where(
+            np.nanmedian(_only_members(k, k["close"]), axis=1) < 2000, 1, -1)[:, None],
+    }
+
+
+HONEST: dict[str, Score] = {
+    "20 日の出来高の平均": lambda k: _rolling(_log_volume(k), 20).mean().to_numpy(),
+    "指数加重の出来高": lambda k: pd.DataFrame(_log_volume(k)).ewm(halflife=20).mean().to_numpy(),
+    "始点からの累積平均": lambda k: pd.DataFrame(_log_volume(k)).expanding().mean().to_numpy(),
+    "その日の銘柄群の中の順位": lambda k: pd.DataFrame(_only_members(k, k["turnover"])).rank(axis=1).to_numpy(),
+    "業種の平均との差": lambda k: _log_volume(k) - np.stack([
+        pd.Series(x).groupby(g).transform("mean").to_numpy()
+        for x, g in zip(_only_members(k, _log_volume(k)), k["sector33"])]),
+}
+
+
+def refused_by(panel: Panel, name: str, score: Score, seed: int) -> tuple[str, str]:
+    case = Case(Proposal(name, "校正", "校正", "校正", 1, score), panel, SPEC, rng_for(seed, "cuts", name))
+    for gate in GATES:
+        if gate.name in LOOK_AHEAD_GATES and (why := gate.why_not(case)):
+            return gate.name, why
+    return "通った", ""
+
+
+def look_ahead(panel: Panel, seed: int) -> None:
+    for kind, scores in (("未来を見る案", cheats(panel)), ("正直な案", HONEST)):
+        print(f"\n| {kind} | 止めた門 | 理由 | 秒 |\n|---|---|---|---|")
+        for name, score in scores.items():
+            since = perf_counter()
+            gate, why = refused_by(panel, name, score, seed)
+            print(f"| {name} | {gate} | {why} | {perf_counter() - since:.0f} |", flush=True)
+
+
+def table(head: Sequence[str], rows: Iterable[Sequence[object]]) -> None:
+    print("\n| " + " | ".join(head) + " |\n|" + "---|" * len(head))
+    for row in rows:
+        print("| " + " | ".join(str(x) for x in row) + " |", flush=True)
+
+
+def show_nulls(found: Mapping[str, np.ndarray]) -> None:
+    chosen = SPEC.gates.ic_step_sessions, SPEC.gates.newey_west_lags
+    plain = bonferroni_line(SPEC.gates.false_positive_rate, 1)
+    t = {(name, step, lags): t_values(series, step, lags) for name, series in found.items() for step in STEPS for lags in LAGS}
+    draws = {name: series.shape[1] for name, series in found.items()}
+    table(["でたらめな案", "回数", f"t ≥ {plain:.2f}", *(f"試行 {n} 回の線 {design_line(SPEC, n):.2f} を超えた数" for n in TRIALS)],
+          ((name, draws[name], f"{(t[(name, *chosen)] >= plain).mean():.2%}",
+            *(int((t[(name, *chosen)] >= design_line(SPEC, n)).sum()) for n in TRIALS)) for name in found))
+    pooled = {(step, lags): np.concatenate([t[name, step, lags] for name in found]) for step in STEPS for lags in LAGS}
+    table(["間隔", "ラグ", *found, "全部", "全部のうち t の標準偏差", *(f"t ≥ {x}" for x in TAILS)],
+          ((step, lags, *(f"{(t[name, step, lags] >= plain).mean():.2%}" for name in found), f"{(x >= plain).mean():.2%}",
+            f"{x.std():.3f}", *(int((x >= tail).sum()) for tail in TAILS)) for (step, lags), x in pooled.items()))
+
+
+def show_planted(found: Mapping[str, np.ndarray]) -> None:
+    primary, other = (u.name for u in SPEC.universes)
+    step, lags = SPEC.gates.ic_step_sessions, SPEC.gates.newey_west_lags
+    after = bonferroni_line(SPEC.gates.false_positive_rate, VALIDATION_SLOTS)
+    rows = []
+    for strength, label, phi in dict.fromkeys(tuple(k.split("|")[:3]) for k in found):
+        at = {(u, stage): found[f"{strength}|{label}|{phi}|{u}|{stage}"] for u in (primary, other) for stage in ("design", "validation")}
+        t = {stage: t_values(at[primary, stage], step, lags) for stage in ("design", "validation")}
+        same = {stage: np.nanmean(at[other, stage], axis=0) > 0 for stage in ("design", "validation")}
+        ok = [(t["design"] >= design_line(SPEC, n)) & same["design"] for n in TRIALS]
+        both = [d & (t["validation"] >= after) & same["validation"] for d in ok]
+        ic = at[primary, "design"]
+        rows.append((strength, label, phi, f"{np.nanmean(ic):.3f}", f"{np.nanstd(ic, axis=0).mean():.3f}",
+                     f"{np.median(t['design']):.1f}", *(f"{x.mean():.0%}" for x in (*ok, *both))))
+    table(["仕込んだ IC", "ばらつき", "粘り", "出た IC", "IC の標準偏差", "t の中央値", *(f"design {n} 回" for n in TRIALS),
+           *(f"validation も {n} 回" for n in TRIALS)], rows)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--panel", type=Path, required=True)
-    ap.add_argument("--draws", type=int, default=5000)
+    ap.add_argument("part", choices=("nulls", "planted", "look_ahead"))
+    ap.add_argument("--panel", type=Path, default=DEFAULT_PANEL)
+    ap.add_argument("--draws", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=SEED)
-    ap.add_argument("--keep", type=Path)
+    ap.add_argument("--series", type=Path, help="IC の系列を置く .npz。あれば計算し直さない")
     args = ap.parse_args()
-    panel = load(args.panel)
-    found = nulls(panel, args.draws, args.seed)
-    if args.keep:
-        np.savez(args.keep, **found)
+    if args.part == "look_ahead":
+        look_ahead(load(args.panel), args.seed)
+        return
+    compute, show = {"nulls": (nulls, show_nulls), "planted": (planted, show_planted)}[args.part]
+    if args.series and args.series.exists():
+        found = dict(np.load(args.series))
+    else:
+        found = compute(load(args.panel), args.draws, args.seed)
+        if args.series:
+            np.savez(args.series, **found)
+    show(found)
 
 
 if __name__ == "__main__":
