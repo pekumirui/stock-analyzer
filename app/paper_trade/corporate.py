@@ -10,6 +10,7 @@ from fractions import Fraction
 from .tax import Lot, PriceLike
 
 SETTLEMENT_DAYS = 2
+SETTLEMENT_DAYS_BEFORE = (date(2019, 7, 16), 3)
 
 
 def split_ratio(adj_factor: PriceLike) -> Fraction:
@@ -24,7 +25,11 @@ def split_ratio(adj_factor: PriceLike) -> Fraction:
 
 
 def last_cum_date(record_date: date, trading_days: Sequence[date]) -> date:
-    i = bisect_right(trading_days, record_date) - 1 - SETTLEMENT_DAYS
+    settled = bisect_right(trading_days, record_date) - 1
+    i = settled - SETTLEMENT_DAYS
+    changed, days = SETTLEMENT_DAYS_BEFORE
+    if i >= 0 and trading_days[i] < changed:
+        i = settled - days
     if i < 0 or trading_days[-1] < record_date:
         raise ValueError("trading_days must cover record_date")
     return trading_days[i]

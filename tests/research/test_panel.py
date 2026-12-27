@@ -1,0 +1,393 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from datetime import date, datetime, time, timedelta
+
+import numpy as np
+import pytest
+from sqlalchemy import create_engine, delete, select, update
+from sqlalchemy.orm import Session
+
+from app.market.stock_classes import BEFORE, OPEN
+from app.models import Base, DailyPrice, Statement, StockClassInterval, Topix
+from app.paper_trade.calendar import is_session
+from app.point_in_time import readable_on
+from app.research.panel import KNOWN, OUTCOMES, Known, Outcomes, Panel, attach_events, build, load, save
+from app.research.spec import SPEC
+
+FIRST, LAST = date(2018, 11, 1), date(2020, 2, 28)
+SESSIONS = [d for n in range((LAST - FIRST).days + 1) if is_session(d := FIRST + timedelta(days=n))]
+SPLIT, HELD, GONE, BACK, LARGE = "10010", "10020", "10030", "10040", "10050"
+SPLIT_DAY = date(2019, 9, 27)
+GONE_DAY, LEFT_DAY, BACK_DAY = date(2019, 8, 1), date(2019, 5, 7), date(2019, 11, 1)
+RECLASSED_DAY = date(2019, 10, 31)
+
+
+def _at(day: date) -> int:
+    return SESSIONS.index(day)
+
+
+def _interval(code: str, scale: str, since: date = BEFORE, until: date = OPEN, sector: str = "機械") -> StockClassInterval:
+    return StockClassInterval(code=code, valid_from=since, valid_to=until, sector33=sector, market="プライム",
+                              scale_category=scale, product_category="011")
+
+
+def _bar(code: str, day: date, close: float, *, factor: float = 1.0, shares: float = 1e8, **over) -> DailyPrice:
+    values = {"open": close * 0.99, "high": close * 1.01, "low": close * 0.98, "close": close, "volume": 1000.0,
+              "turnover": close * 1000, "market_cap": close * shares / 1e6, "upper_limit": 0, "lower_limit": 0}
+    return DailyPrice(code=code, date=day, adj_factor=factor, ex_rt=None if factor == 1.0 else "1", **{**values, **over})
+
+
+PERIOD_MONTHS = {"1Q": (6, 30, -1), "2Q": (9, 30, -1), "3Q": (12, 31, -1), "FY": (3, 31, 0)}
+COLUMN_OF = {"Sales": "net_sales", "OP": "operating_profit", "NP": "profit", "EPS": "eps",
+             "FOP": "fy_operating_profit", "FNP": "fy_profit", "FEPS": "fy_eps"}
+
+
+def _statement(code: str, year: int, period: str, at: datetime, kind: str = "", withdrawn: str | None = None,
+               **raw: float) -> Statement:
+    month, day, back = PERIOD_MONTHS[period]
+    columns = {column: float(raw[key]) for key, column in COLUMN_OF.items() if key in raw}
+    start = date(year - 1, 4, 1)
+    return Statement(
+        disclosure_no=f"{at:%Y%m%d%H%M}{code}", code=code, disclosed_date=at.date(), disclosed_time=f"{at:%H:%M:%S}",
+        type_of_period=period, type_of_document=kind or f"{period}FinancialStatements_Consolidated_JP",
+        period_start=start, period_end=date(year + back, month, day), fiscal_year_start=start, fiscal_year_end=date(year, 3, 31),
+        is_revision=bool(kind), withdrawn_forecasts=withdrawn, raw_json=json.dumps({k: str(v) for k, v in raw.items()}),
+        **columns)
+
+
+REVISION = "EarnForecastRevision"
+SHARES = {"ShOutFY": 1.1e8, "TrShFY": 1e7}
+
+
+def _world() -> Iterator:
+    yield from (Topix(date=d, close=1000.0 + i) for i, d in enumerate(SESSIONS))
+    yield _interval(SPLIT, "TOPIX Core30", until=RECLASSED_DAY)
+    yield _interval(SPLIT, "TOPIX Large70", since=RECLASSED_DAY, sector="電気機器")
+    yield _interval(HELD, "TOPIX Mid400")
+    yield _interval(GONE, "TOPIX Small 1", until=GONE_DAY)
+    yield _interval(BACK, "TOPIX Small 1", until=LEFT_DAY)
+    yield _interval(BACK, "TOPIX Mid400", since=BACK_DAY)
+    yield _interval(LARGE, "TOPIX Large70")
+    for i, d in enumerate(SESSIONS):
+        after = d >= SPLIT_DAY
+        price = 1000.0 + i
+        yield _bar(SPLIT, d, price / 2 if after else price, factor=0.5 if d == SPLIT_DAY else 1.0, shares=2e8 if after else 1e8)
+        yield _bar(HELD, d, 500.0 + i % 7)
+        yield _bar(LARGE, d, 800.0 + i % 11)
+        if d < GONE_DAY:
+            yield _bar(GONE, d, 300.0 - i)
+        if d < LEFT_DAY or d >= BACK_DAY:
+            yield _bar(BACK, d, 200.0 + i)
+
+    yield _statement(SPLIT, 2019, "2Q", datetime(2018, 11, 9, 15, 0), OP=40e8, NP=30e8, EPS=30, FOP=100e8, FNP=70e8, FEPS=70,
+                     FDivAnn=20, Div2Q=10, ShEq=900e8, **SHARES)
+    yield _statement(SPLIT, 2019, "2Q", datetime(2019, 2, 4, 18, 59), REVISION, FOP=110e8, FNP=77e8, FEPS=77)
+    yield _statement(SPLIT, 2019, "2Q", datetime(2019, 2, 6, 19, 1), REVISION, FOP=120e8, FNP=84e8, FEPS=84)
+    yield _statement(SPLIT, 2019, "FY", datetime(2019, 5, 11, 10, 0), OP=125e8, NP=85e8, EPS=85, NxFOP=130e8, NxFNp=90e8,
+                     NxFEPS=90, DivFY=12, DivAnn=22, NxFDivAnn=30, ShEq=950e8, **SHARES)
+    yield _statement(SPLIT, 2020, "2Q", datetime(2019, 11, 8, 15, 0), OP=60e8, NP=40e8, EPS=20, FOP=130e8, FNP=90e8, FEPS=45,
+                     FDivAnn=15, Div2Q=16, ShEq=980e8, ShOutFY=2.2e8, TrShFY=2.4e7)
+
+    yield _statement(HELD, 2019, "3Q", datetime(2019, 2, 8, 15, 0), OP=30e8, NP=20e8, EPS=20, FOP=50e8, FNP=35e8, FEPS=35,
+                     FDivAnn=10, ShEq=300e8, **SHARES)
+    yield _statement(HELD, 2019, "3Q", datetime(2019, 2, 20, 15, 0), OP=28e8, NP=19e8, EPS=19, FOP=48e8, FNP=35e8, FEPS=35,
+                     ShEq=299e8, **SHARES)
+    yield _statement(HELD, 2019, "2Q", datetime(2019, 3, 15, 15, 0), REVISION, withdrawn="operating_profit,profit,eps,div_annual")
+    yield _statement(HELD, 2020, "3Q", datetime(2020, 2, 7, 15, 0), OP=35e8, NP=22e8, EPS=22, FOP=60e8, FNP=40e8, FEPS=40,
+                     ShEq=320e8, **SHARES)
+    no_clock = _statement(HELD, 2020, "2Q", datetime(2020, 2, 14), REVISION, FOP=66e8, FNP=44e8, FEPS=44)
+    no_clock.disclosed_time = None
+    yield no_clock
+
+    yield _statement(GONE, 2019, "FY", datetime(2019, 5, 10, 15, 0), OP=5e8, NP=3e8, EPS=3, NxFOP=6e8, NxFNp=4e8, NxFEPS=4,
+                     DivFY=6, DivAnn=6, ShEq=50e8, **SHARES)
+    yield _statement(BACK, 2019, "3Q", datetime(2019, 2, 12, 15, 0), OP=9e8, NP=6e8, EPS=6, FOP=12e8, FNP=8e8, FEPS=8,
+                     ShEq=70e8, **SHARES)
+
+
+@pytest.fixture
+def db() -> Iterator[Session]:
+    engine = create_engine("sqlite://", future=True)
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+@pytest.fixture
+def world(db: Session) -> Session:
+    db.add_all(_world())
+    db.commit()
+    return db
+
+
+def _column(panel: Panel, name: str, code: str) -> np.ndarray:
+    part = panel.known if name in panel.known else panel.outcomes
+    return part[name][:, panel.codes.index(code)]
+
+
+def _forget_after(db: Session, day: date) -> None:
+    for model in (DailyPrice, Topix):
+        db.execute(delete(model).where(model.date > day))
+    db.execute(delete(StockClassInterval).where(StockClassInterval.valid_from > day))
+    db.execute(update(StockClassInterval).where(StockClassInterval.valid_to > day).values(valid_to=OPEN))
+    cutoff = datetime.combine(day, SPEC.information_cutoff)
+    for no, disclosed, clock in db.execute(
+            select(Statement.disclosure_no, Statement.disclosed_date, Statement.disclosed_time)).all():
+        if readable_on(disclosed, clock) > cutoff:
+            db.execute(delete(Statement).where(Statement.disclosure_no == no))
+    db.commit()
+
+
+@pytest.mark.parametrize("day", [
+    date(2018, 11, 9), date(2019, 2, 4), date(2019, 2, 6), date(2019, 2, 20), date(2019, 3, 15), date(2019, 5, 7),
+    date(2019, 5, 10), date(2019, 7, 31), date(2019, 8, 1), date(2019, 9, 26), date(2019, 9, 27), date(2019, 10, 30),
+    date(2019, 11, 1), date(2019, 11, 8), date(2020, 2, 14)])
+def test_rows_never_see_what_came_later(world: Session, day: date) -> None:
+    whole = build(world)
+    asked = build(world, as_of=day)
+    _forget_after(world, day)
+    truncated = build(world)
+
+    assert asked.digest == truncated.digest
+    assert truncated.sessions == tuple(SESSIONS[:_at(day) + 1])
+    for name, expected in truncated.known.items():
+        for j, code in enumerate(truncated.codes):
+            np.testing.assert_array_equal(expected[:, j], _column(whole, name, code)[:_at(day) + 1], err_msg=f"{name} {code}")
+
+
+def test_a_disclosure_after_the_cutoff_is_seen_the_next_session(world: Session) -> None:
+    panel = build(world)
+    forecast, revised = (_column(panel, name, SPLIT) for name in ("forecast_profit", "revision_operating_profit"))
+    before, after = _at(date(2019, 2, 4)), _at(date(2019, 2, 6))
+    assert list(forecast[before - 1:after + 2]) == pytest.approx([70e8, 77e8, 77e8, 77e8, 84e8])
+    assert list(revised[before - 1:after + 3]) == pytest.approx([0, 10e8, 0, 0, 10e8, 0])
+
+
+def test_a_disclosure_on_a_holiday_is_seen_the_next_session(world: Session) -> None:
+    panel = build(world)
+    year_end = _column(panel, "forecast_year_end", SPLIT)
+    monday = _at(date(2019, 5, 13))
+    assert [date(1970, 1, 1) + timedelta(days=int(v)) for v in year_end[monday - 1:monday + 1]] == [
+        date(2019, 3, 31), date(2020, 3, 31)]
+    assert _column(panel, "revision_profit", SPLIT)[monday] == 0
+
+
+def test_a_disclosure_without_a_clock_is_seen_the_next_session(world: Session) -> None:
+    forecast = _column(build(world), "forecast_operating_profit", HELD)
+    day = _at(date(2020, 2, 14))
+    assert list(forecast[day:day + 2]) == pytest.approx([60e8, 66e8])
+
+
+def test_a_correction_changes_only_what_it_states_and_a_withdrawal_leaves_nothing(world: Session) -> None:
+    panel = build(world)
+    first, corrected, withdrawn = (_at(date(2019, *d)) for d in ((2, 8), (2, 20), (3, 15)))
+    assert _column(panel, "forecast_dividend", HELD)[corrected] == 10
+    assert _column(panel, "equity", HELD)[[first, corrected]] == pytest.approx([300e8, 299e8])
+    assert _column(panel, "revision_operating_profit", HELD)[corrected] == pytest.approx(-2e8)
+    for name in ("forecast_profit", "forecast_operating_profit", "forecast_year_end", "forecast_dividend"):
+        assert np.isnan(_column(panel, name, HELD)[withdrawn]), name
+    assert np.isnan(_column(panel, "revision_profit", HELD)[withdrawn])
+    assert _column(panel, "revision_profit", HELD)[withdrawn + 1] == 0
+
+
+def test_operating_profit_is_compared_with_the_same_period_a_year_ago(world: Session) -> None:
+    panel = build(world)
+    change = _column(panel, "operating_profit_change", HELD)
+    day = _at(date(2020, 2, 7))
+    assert np.isnan(change[day - 1])
+    assert change[day] == pytest.approx(7e8)
+
+
+def test_a_split_does_not_move_returns_or_per_share_items(world: Session) -> None:
+    panel = build(world)
+    day = _at(SPLIT_DAY)
+    whole_price = np.array([1000.0 + i for i in range(len(SESSIONS))])
+    assert _column(panel, "index_close", SPLIT) == pytest.approx(whole_price)
+    assert _column(panel, "close", SPLIT)[day] == pytest.approx(whole_price[day] / 2)
+    assert _column(panel, "index_volume", SPLIT)[day - 1:day + 1] == pytest.approx([1000, 500])
+    assert _column(panel, "return_close", SPLIT)[day - 3] == pytest.approx(whole_price[day - 2] / whole_price[day - 3] - 1)
+
+    shares, forecast, paid = (_column(panel, n, SPLIT) for n in ("shares", "forecast_dividend", "annual_dividend"))
+    reported = _at(date(2019, 11, 8))
+    assert list(shares[[day - 1, day, reported - 1, reported]]) == pytest.approx([1e8, 1e8, 1e8, 0.98e8])
+    assert list(forecast[[day - 1, day, reported]]) == pytest.approx([30, 30, 30])
+    assert list(paid[[day - 1, day, reported]]) == pytest.approx([22, 22, 22])
+
+
+def test_a_forecast_dividend_in_the_shares_of_a_coming_split_is_unknown_until_the_split(world: Session) -> None:
+    announced = _statement(SPLIT, 2020, "1Q", datetime(2019, 8, 9, 15, 0), OP=30e8, NP=20e8, EPS=20, FOP=130e8, FNP=90e8,
+                           FEPS=45, FDivAnn=18, ShEq=960e8, **SHARES)
+    world.add(announced)
+    world.commit()
+    forecast = _column(build(world), "forecast_dividend", SPLIT)
+    told, split = _at(date(2019, 8, 9)), _at(SPLIT_DAY)
+    assert forecast[told - 1] == 30
+    assert np.isnan(forecast[told:split]).all()
+    assert forecast[split] == pytest.approx(36)
+
+
+@pytest.mark.parametrize(("yen", "until_split", "after_split"), [(15, np.nan, 30), (18, 18, 36), (30, 30, 30), (0, 0, 0)])
+def test_a_dividend_revision_that_looks_like_a_split_waits_for_the_split(world: Session, yen: float, until_split: float,
+                                                                         after_split: float) -> None:
+    world.add(_statement(SPLIT, 2020, "FY", datetime(2019, 8, 20, 15, 0), "DividendForecastRevision", FDivAnn=yen))
+    world.commit()
+    forecast = _column(build(world), "forecast_dividend", SPLIT)
+    told, split = _at(date(2019, 8, 20)), _at(SPLIT_DAY)
+    np.testing.assert_allclose(forecast[[told - 1, told, split - 1, split]], [30, until_split, until_split, after_split])
+
+
+def test_shares_wait_until_the_market_cap_tells_a_split_from_an_issue(world: Session) -> None:
+    doubled = {"ShOutFY": 2.2e8, "TrShFY": 2e7}
+    world.add_all([_statement(code, 2020, "1Q", datetime(2019, 8, 9, 15, 0), **doubled) for code in (SPLIT, HELD)])
+    issued = _at(date(2019, 8, 13))
+    for day in SESSIONS[issued:]:
+        world.get(DailyPrice, (HELD, day)).market_cap *= 2
+    world.commit()
+    shares = {code: _column(build(world), "shares", code) for code in (SPLIT, HELD)}
+    split = _at(SPLIT_DAY)
+    assert np.isnan(shares[SPLIT][issued - 1:split]).all()
+    assert shares[SPLIT][split] == pytest.approx(1e8)
+    assert np.isnan(shares[HELD][issued - 1])
+    assert shares[HELD][issued] == pytest.approx(2e8)
+
+
+@pytest.mark.parametrize(("record", "last_cum"), [
+    (date(2019, 6, 30), date(2019, 6, 25)), (date(2019, 7, 17), date(2019, 7, 11)), (date(2019, 7, 18), date(2019, 7, 16)),
+    (date(2019, 9, 30), date(2019, 9, 26))])
+def test_dividends_go_to_whoever_held_at_the_last_cum_close(world: Session, record: date, last_cum: date) -> None:
+    paying = _statement(LARGE, 2020, "1Q", datetime(2019, 11, 1, 15, 0), Div1Q=8)
+    paying.period_end = record
+    world.add(paying)
+    world.commit()
+    panel = build(world)
+    cum = _at(last_cum)
+    paid = _column(panel, "dividend", LARGE)
+    assert list(np.flatnonzero(paid)) == [cum + 1]
+    assert paid[cum + 1] == 8
+    raw_open, raw_close = (_column(panel, name, LARGE).astype(float) for name in ("open", "close"))
+    for name, price in (("return_open", raw_open), ("return_close", raw_close)):
+        got = _column(panel, name, LARGE)
+        assert got[cum] == pytest.approx((price[cum + 1] + 8) / price[cum] - 1, abs=1e-6)
+        assert got[cum - 1] == pytest.approx(price[cum] / price[cum - 1] - 1, abs=1e-6)
+        assert got[cum + 1] == pytest.approx(price[cum + 2] / price[cum + 1] - 1, abs=1e-6)
+
+
+def test_a_dividend_before_a_split_on_the_same_day_is_per_old_share(world: Session) -> None:
+    panel = build(world)
+    day = _at(SPLIT_DAY)
+    close = [1000.0 + day - 1, 1000.0 + day]
+    assert _column(panel, "dividend", SPLIT)[day] == 16
+    assert _column(panel, "return_close", SPLIT)[day - 1] == pytest.approx((close[1] + 16) / close[0] - 1, abs=1e-6)
+
+
+def test_a_corrected_dividend_replaces_the_first_one(world: Session) -> None:
+    world.add_all([_statement(LARGE, 2020, "2Q", datetime(2019, 11, day, 15, 0), Div2Q=yen) for day, yen in ((1, 8), (6, 9))])
+    world.commit()
+    paid = _column(build(world), "dividend", LARGE)
+    assert list(paid[np.flatnonzero(paid)]) == [9]
+
+
+@pytest.mark.parametrize(("close", "flag", "buyable", "sellable"), [
+    (600.0, "upper_limit", 0, 1), (400.0, "lower_limit", 1, 0), (520.0, None, 1, 1)])
+def test_a_day_stuck_at_the_limit_fills_only_the_other_side(world: Session, close: float, flag: str | None,
+                                                            buyable: int, sellable: int) -> None:
+    day = SESSIONS[70]
+    bar = world.get(DailyPrice, (HELD, day))
+    for name in ("open", "high", "low", "close"):
+        setattr(bar, name, close)
+    if flag:
+        setattr(bar, flag, 1)
+    world.commit()
+    panel = build(world)
+    assert (_column(panel, "buyable", HELD)[70], _column(panel, "sellable", HELD)[70]) == (buyable, sellable)
+
+
+def test_a_day_without_trades_fills_nothing_and_keeps_the_last_close(world: Session) -> None:
+    world.delete(world.get(DailyPrice, (HELD, SESSIONS[70])))
+    world.commit()
+    panel = build(world)
+    price = _column(panel, "index_close", HELD)
+    assert (_column(panel, "buyable", HELD)[70], _column(panel, "sellable", HELD)[70]) == (0, 0)
+    assert np.isnan(price[70])
+    returns = _column(panel, "return_close", HELD)
+    assert returns[69] == 0
+    assert returns[70] == pytest.approx(price[71] / price[69] - 1, abs=1e-6)
+
+
+def test_a_delisted_stock_is_sold_at_its_last_close(world: Session) -> None:
+    panel = build(world)
+    last = _at(GONE_DAY) - 1
+    delisted, held_open, held_close = (_column(panel, n, GONE) for n in ("delisted", "return_open", "return_close"))
+    assert list(delisted[last - 1:last + 1]) == [0, 1]
+    assert held_open[last] == pytest.approx(1 / 0.99 - 1, abs=1e-6)
+    assert held_close[last] == 0
+    for part in (panel.known, panel.outcomes):
+        for name, values in part.items():
+            assert name.startswith("in_") or np.isnan(values[last + 1:, panel.codes.index(GONE)]).all(), name
+    assert np.isnan(_column(panel, "return_close", HELD)[-1])
+    assert not _column(panel, "delisted", HELD).any()
+
+
+def test_a_relisted_stock_starts_over(world: Session) -> None:
+    panel = build(world)
+    back = _at(BACK_DAY)
+    assert _column(panel, "delisted", BACK)[_at(LEFT_DAY) - 1] == 1
+    for name in ("index_close", "forecast_profit", "equity"):
+        assert np.isnan(_column(panel, name, BACK)[_at(LEFT_DAY):back]).all(), name
+    assert _column(panel, "index_close", BACK)[back] == pytest.approx(200 + back)
+    assert np.isnan(_column(panel, "forecast_profit", BACK)[back:]).all()
+
+
+def test_membership_follows_the_day_and_is_unknown_where_the_list_cannot_tell(db: Session) -> None:
+    split_on = SESSIONS[5]
+    db.add_all(Topix(date=d, close=1.0) for d in SESSIONS[:10])
+    db.add_all([_interval(SPLIT, "TOPIX Core30"), _interval(LARGE, "TOPIX Large70"), _interval(HELD, "TOPIX Mid400"),
+                _interval(GONE, "TOPIX Small 2", until=split_on), _interval(GONE, "TOPIX Small 1", since=split_on),
+                _interval(BACK, "-", until=SESSIONS[8]), _interval(BACK, "TOPIX Small 1", since=SESSIONS[8])])
+    db.commit()
+    panel = build(db)
+    np.testing.assert_array_equal(_column(panel, "in_TOPIX1000", GONE), [np.nan] * 5 + [1] * 5)
+    np.testing.assert_array_equal(_column(panel, "in_TOPIX1000", BACK), [0] * 8 + [1] * 2)
+    np.testing.assert_array_equal(_column(panel, "in_TOPIX500", GONE), [0] * 10)
+    np.testing.assert_array_equal(_column(panel, "in_TOPIX500", HELD), [1] * 10)
+
+
+def test_saved_panel_loads_with_the_same_digest(world: Session, tmp) -> None:
+    panel = build(world)
+    save(panel, tmp)
+    loaded = load(tmp)
+    assert loaded.digest == panel.digest == build(world).digest
+    assert loaded.sessions == panel.sessions and loaded.codes == panel.codes
+
+    np.save(tmp / "known" / "close.npy", panel.known["close"] + 1)
+    with pytest.raises(ValueError, match="digest"):
+        load(tmp)
+
+
+def test_events_are_seen_only_on_the_first_row_that_could_read_them(world: Session) -> None:
+    panel = build(world)
+    friday, monday = date(2019, 5, 10), date(2019, 5, 13)
+    scored = attach_events(panel, "tone", [
+        (SPLIT, datetime.combine(friday, time(19, 0)), 1.0), (HELD, datetime.combine(friday, time(19, 1)), 2.0),
+        (HELD, "2019-05-12", 3.0), ("99990", datetime.combine(friday, time(9)), 9.0)])
+    tone = scored.known["tone"]
+    assert np.argwhere(~np.isnan(tone)).tolist() == [
+        [_at(friday), panel.codes.index(SPLIT)], [_at(monday), panel.codes.index(HELD)]]
+    assert _column(scored, "tone", HELD)[_at(monday)] == 3.0
+    assert "tone" not in panel.known and scored.digest != panel.digest
+
+
+def test_outcomes_cannot_be_passed_as_known(world: Session) -> None:
+    panel = build(world)
+    with pytest.raises(ValueError, match="known"):
+        Known({**panel.known, **panel.outcomes})
+    with pytest.raises(ValueError, match="outcomes"):
+        Outcomes(panel.known)
+    with pytest.raises(ValueError, match="known"):
+        attach_events(panel, "return_open", [])
+    with pytest.raises(ValueError, match="read-only"):
+        panel.known["close"][0, 0] = 0
+    assert set(panel.known) == {i.name for i in KNOWN} and set(panel.outcomes) == {i.name for i in OUTCOMES}
