@@ -39,7 +39,7 @@ STYLES = {**TILTS, **dict([_picks(20, 0.5), _picks(30, 0.7), _picks(50, 0.5), _p
 CLOSER_STYLES = {**TILTS, **dict(_picks(names, share) for share in (0.5, 0.7, 1.0) for names in (10, 20, 30, 50))}
 RECOMMENDED: Mapping[int, tuple[Style, Style]] = {
     10_000_000: (Picks(20, 0.5), Picks(20, 0.5, 3)),
-    30_000_000: (Tilt(0.05), Tilt(0.05, 0.01)),
+    30_000_000: (Tilt(0.05), Tilt(0.05, 0.03)),
     100_000_000: (Tilt(0.01), Tilt(0.01, 0.01)),
     1_000_000_000: (Tilt(0.005), Tilt(0.005, 0.01)),
 }
