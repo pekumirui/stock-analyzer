@@ -157,6 +157,8 @@ def test_no_score_changes_when_the_future_does() -> None:
     lookahead.refuse_future_on_any_day(ask, known, values, rows)
     later = Known({name: np.where(np.arange(len(DAYS))[:, None] > 300, 7.0, v) if not name.startswith("in_") else v for name, v in known.items()})
     np.testing.assert_array_equal(ask(later)[:301], ask(known)[:301])
+    for days in (1, 59, 61, 246):
+        np.testing.assert_array_equal(ask(Known({name: v[:days] for name, v in known.items()})), ask(known)[:days])
     assert np.isfinite(values).any()
 
 
