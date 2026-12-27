@@ -118,17 +118,22 @@ def nulls(panel: Panel, spec: EvaluationSpec, draws: int, seed: int, done: Mappi
     return out
 
 
+def spread_of(ic: np.ndarray, spec: EvaluationSpec) -> float:
+    apart = spec.gates.ic_step_sessions // FINEST_STEP
+    return float(np.mean([np.nanstd(ic[first::apart], axis=0, ddof=1) for first in range(apart)]))
+
+
 def real_spreads(panel: Panel, spec: EvaluationSpec) -> dict[str, dict[str, float]]:
     out: dict[str, dict[str, float]] = {}
     for u in spec.universes:
-        days = slates(panel, spec, u.name, scored_rows(panel, spec, "design"))
+        days = slates(panel, spec, u.name, scored_rows(panel, finest(spec), "design"))
         noise = noise_series(panel, days, 0.98, BATCH, rng_for(SEED, "floor", u.name))
-        found = {"でたらめな案": float(np.nanstd(noise, axis=0).mean())}
+        found = {"でたらめな案": spread_of(noise, spec)}
         for name, indicator in INDICATORS.items():
             with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
                 warnings.simplefilter("ignore", RuntimeWarning)
                 values = [indicator(panel.known, s.row)[s.columns][:, None] for s in days]
-            found[name] = float(np.nanstd([day_ic(s, x)[0] for s, x in zip(days, values)]))
+            found[name] = spread_of(np.array([day_ic(s, x)[0] for s, x in zip(days, values)]), spec)
         real = [found[name] for name in INDICATORS]
         out[u.name] = {**found, STEADIEST: min(real), TYPICAL: float(np.median(real))}
     return out
