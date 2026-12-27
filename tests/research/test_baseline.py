@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 
 from app.research import baseline, lookahead
-from app.research.baseline import (B0, B0_WITH_TEXT, QUESTIONS, REVISION, SHARES, TEXT, TEXT_ITEM, TEXT_VERSION, VALUE, explain, score,
+from app.research.baseline import (B0, B0_WITH_TEXT, QUESTIONS, REVISION, SHARES, TEXT, TEXT_ITEM, TEXT_VERSION, VALUE, Styles, edge_returns, explain, score,
                                    text_events)
 from app.research.panel import BENCHMARKS, KNOWN, OUTCOMES, Benchmarks, Known, Outcomes, Panel, attach_events, save
-from app.research.portfolio import SESSIONS_A_YEAR
+from app.research.portfolio import SESSIONS_A_YEAR, Market, Picks, simulate
 from app.research.scoring import WINDOW_SESSIONS
 from app.research.spec import SPEC, SPECS, Stage
 from tools.research import run_baseline
@@ -185,6 +185,25 @@ def test_explained_part_and_rest_add_up_to_the_excess() -> None:
     assert found.rest == pytest.approx(1e-4 * SESSIONS_A_YEAR, rel=1e-3) and found.rest_t > 100
     mean = (0.5 * value - 0.25 * size + 1e-9 * luck + 1e-4).mean() * SESSIONS_A_YEAR
     assert found.value_part + found.size_part + found.rest == pytest.approx(mean)
+
+
+def test_edge_returns_hold_the_groups_of_the_day_before() -> None:
+    market, moves = Market(PANEL), PANEL.outcomes["return_close"].astype(float)
+    values = np.tile(np.arange(24.0), (len(DAYS), 1))
+    values[100:] *= -1
+    found = edge_returns(market, values)
+    assert found[100] == pytest.approx(moves[100, -7:].mean() - moves[100, :7].mean(), abs=1e-7)
+    assert found[101] == pytest.approx(moves[101, :7].mean() - moves[101, -7:].mean(), abs=1e-7)
+
+
+def test_the_excess_is_compared_with_the_moves_of_the_same_days() -> None:
+    market = Market(PANEL)
+    values = score(PANEL.known, (VALUE,), UNIVERSE)
+    record = simulate(market, values, Picks(7), 10 ** 10, first=DAYS[100], last=DAYS[400])
+    styles = Styles(market, values)
+    held = [np.corrcoef(styles.value[100 + shift:400 + shift], record.returns)[0, 1] for shift in (-1, 0, 1)]
+    assert held[1] > 0.5 > 0.2 > max(held[0], held[2])
+    assert styles.explain(record).value_beta > 0.2
 
 
 @pytest.fixture
