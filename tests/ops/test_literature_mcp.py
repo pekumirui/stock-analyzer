@@ -19,7 +19,7 @@ os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 import literature_tools
 import log_mcp as m
 
-from app.literature import db, store
+from app.literature import db, jstage, store
 from app.literature.db import IdKind, State, TextSource
 from app.literature.markdown import Section
 from app.literature.store import Record, Tag
@@ -168,6 +168,21 @@ def test_read_says_why_there_is_no_text(engine, state, says) -> None:
         store.attach_pdf(engine, int(paper), _build_pdf([{"lines": ["One"]}]))
     assert says in json.loads(_ok("literature_read", id=paper)[0]["text"])["text"]
     assert says in _refused("literature_read", id=paper, section=1)
+
+
+def test_a_paper_from_jstage_says_it_is_waiting_and_then_names_the_source(engine) -> None:
+    paper = str(store.put_record(engine, Record({IdKind.DOI: "10.11517/x1"}, "Any title", ("Taro Yamada",), "", "2026", "jsai_sig",
+                                                pdf_url="https://www.jstage.jst.go.jp/article/j/1/2/3/_pdf"), asked=True).work_id)
+    store.mark_no_text(engine, int(paper), store.NOTHING_TO_FETCH)
+    head = json.loads(_ok("literature_read", id=paper)[0]["text"])
+    assert "J-STAGE から PDF を取る順番" in head["text"] and "source" not in head
+
+    store.write_file(jstage.kept_pdf(engine, "10.11517/x1"), _build_pdf([{"lines": ["One"]}]))
+    (waiting,) = jstage.waiting(engine)
+    jstage.take(engine, jstage.Shelf(None), waiting)
+
+    for args in ({"id": paper}, {"id": paper, "section": 0}):
+        assert json.loads(_ok("literature_read", **args)[0]["text"])["source"] == "Powered by J-STAGE https://www.jstage.jst.go.jp/browse/-char/ja"
 
 
 def test_read_says_how_many_figures_are_still_to_come(engine) -> None:

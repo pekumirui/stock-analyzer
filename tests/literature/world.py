@@ -94,10 +94,29 @@ class Work:
 
 
 @dataclass
+class Article:
+    doi: str
+    pdf: bytes | None = None
+    journal: str = "jsaisigtwo"
+    volume: str = "2026"
+
+    @property
+    def folder(self) -> str:
+        return f"/article/{self.journal}/{self.volume}/FIN-037/{self.doi.rsplit('/', 1)[-1]}"
+
+    def entry(self) -> str:
+        return (f'<entry><prism:doi>{self.doi}</prism:doi><link href="https://www.jstage.jst.go.jp{self.folder}/_article/-char/ja/"/>'
+                "</entry>")
+
+
+@dataclass
 class World:
     papers: list[Paper] = field(default_factory=list)
     works: list[Work] = field(default_factory=list)
     japanese: list[dict] = field(default_factory=list)
+    articles: list[Article] = field(default_factory=list)
+    search_says: str = ""
+    visits: list[tuple[float, str]] = field(default_factory=list)
     left: float = 1.0
     images: dict[str, bytes] = field(default_factory=dict)
     busy: list[httpx.Response] = field(default_factory=list)
@@ -115,6 +134,7 @@ class World:
     meanwhile: dict[str, Callable[[], object]] = field(default_factory=dict)
 
     def sleep(self, seconds: float) -> None:
+        self.interrupt("sleep")
         self.slept.append(seconds)
         self.now += seconds
 
@@ -199,8 +219,34 @@ class World:
         return httpx.Response(200, json={"message": {"total": len(hits), "totalPages": -(-len(hits) // size)},
                                          "data": hits[(page - 1) * size:page * size]})
 
+    def jstage(self, request: httpx.Request) -> httpx.Response:
+        path, q = request.url.path, request.url.params
+        self.visits.append((self.now, path if path.startswith("/article/") else f"{q['cdjournal']} {q['vol']} {q['start']}"))
+        self.now += 5
+        self.interrupt(path)
+        for part, status in self.refuse.items():
+            if part in path:
+                return httpx.Response(status)
+        if path == "/searchapi/do":
+            return self.search(q)
+        pdf = next((a.pdf for a in self.articles if path == f"{a.folder}/_pdf"), None)
+        return httpx.Response(404) if pdf is None else httpx.Response(200, content=pdf)
+
+    def search(self, q: httpx.QueryParams) -> httpx.Response:
+        assert q["service"] == "3"
+        hits = [a for a in self.articles if (a.journal, a.volume) == (q["cdjournal"], q["vol"])]
+        start, size = int(q["start"]), int(q["count"])
+        status = self.search_says or ("ERR_001" if not hits else "WARN_002" if len(hits) > size else "0")
+        shown = [] if status.startswith("ERR") else hits[start - 1:start - 1 + size]
+        return httpx.Response(200, text=(
+            '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:prism="http://prismstandard.org/namespaces/basic/2.0/" '
+            f'xmlns:o="http://a9.com/-/spec/opensearch/1.1/"><result><status>{status}</status></result>'
+            f"<o:totalResults>{len(hits)}</o:totalResults>{''.join(a.entry() for a in shown)}</feed>"))
+
     def web(self, request: httpx.Request) -> httpx.Response:
         host = request.url.host
+        if "jstage" in host:
+            return self.jstage(request)
         return self.openalex(request) if "openalex" in host else self.jalc(request) if "japanlinkcenter" in host else self.arxiv(request)
 
     def decide(self, request: httpx.Request) -> httpx.Response:

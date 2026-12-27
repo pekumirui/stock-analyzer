@@ -48,6 +48,7 @@
  "tests/literature/test_literature_convert.py": 7.1,
  "tests/literature/test_literature_job.py": 18.7,
  "tests/literature/test_literature_js.py": 3.6,
+ "tests/literature/test_literature_jstage.py": 13.8,
  "tests/literature/test_literature_markdown.py": 1.9,
  "tests/literature/test_literature_parallel.py": 40.0,
  "tests/literature/test_literature_related.py": 4.8,

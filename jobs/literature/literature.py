@@ -21,7 +21,7 @@ from sqlalchemy.engine import Engine
 
 from app import config
 from app.lake.decisions import ipv4_client
-from app.literature import additions, arxiv, batch, citations, jalc, openalex, store
+from app.literature import additions, arxiv, batch, citations, jalc, jstage, openalex, store
 from app.literature.db import IdKind, Lane, State, lane, open_engine
 from app.literature.embed import Embedder
 from app.literature.fetch import OutOfTime, figures, from_arxiv, from_openalex
@@ -30,12 +30,12 @@ from app.literature.openalex import OpenAlex, Spent
 from app.literature.related import relate
 from app.literature.store import AwaitedFigures, Pending, Record
 from app.literature.venues import Venue, chosen
-from app.literature.web import Blocked, FetchError, Site, http_client
+from app.literature.web import GENTLE, Blocked, FetchError, Site, http_client
 
-STEPS = ("add", "collect", "judge", "cite", "fetch", "pdf", "figures", "convert", "relate")
-PAID_STEP = "convert"
+STEPS = ("add", "collect", "judge", "cite", "fetch", "pdf", "jstage", "figures", "convert", "relate")
+ONLY_WHEN_NAMED = ("jstage", "convert")
 MAX_ERRORS = 3
-W = TypeVar("W", Pending, AwaitedFigures)
+W = TypeVar("W", Pending, AwaitedFigures, jstage.Waiting)
 NO_KEY = "OPENALEX_API_KEY が無いので"
 
 
@@ -46,20 +46,22 @@ FETCHED = {State.READY: "fetched", State.HAS_PDF: "pdf", State.NO_TEXT: "none", 
 class Sites:
     arxiv: Site
     jalc: Site
+    jstage: Site
     openalex: OpenAlex | None
 
     @classmethod
     def over(cls, client: httpx.Client, **timing: Callable[..., float | None]) -> Sites:
         key = config.OPENALEX_API_KEY
-        return cls(Site(client, **timing), Site(client, **timing), OpenAlex(Site(client, **timing), key) if key else None)
+        return cls(Site(client, **timing), Site(client, **timing), Site(client, **timing, pace=GENTLE),
+                   OpenAlex(Site(client, **timing), key) if key else None)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="市場予想の論文の書誌を集め、関係があるかを判定し、引用・本文・関連する論文を literature.db に入れる（KAB-961）")
-    ap.add_argument("--steps", default=",".join(s for s in STEPS if s != PAID_STEP), help="流す手順。カンマ区切りで add, collect, judge, cite, fetch（arXiv の本文）, pdf（OpenAlex の PDF）, figures（arXiv の図）, convert, relate。相手ごとのロックをほかの回が持っていれば、その手順だけ飛ばす。convert は従量課金の Batch に PDF を送り、前の回の結果を受け取る。省略では流さない")
+    ap.add_argument("--steps", default=",".join(s for s in STEPS if s not in ONLY_WHEN_NAMED), help="流す手順。カンマ区切りで add, collect, judge, cite, fetch（arXiv の本文）, pdf（OpenAlex の PDF）, jstage（J-STAGE の PDF）, figures（arXiv の図）, convert, relate。相手ごとのロックをほかの回が持っていれば、その手順だけ飛ばす。jstage は OpenAlex に無い論文だけを、1 日 25 本まで取る。convert は従量課金の Batch に PDF を送り、前の回の結果を受け取る。省略では、jstage と convert を流さない")
     ap.add_argument("--venues", default="", help="collect が読む場所。venues.json の key か取り方（arxiv, openalex, jalc）をカンマ区切りで。省略で全部")
-    ap.add_argument("--limit", type=int, default=0, help="judge・fetch・pdf・figures・convert・relate がそれぞれ新しく扱う論文の数。0 で全部")
-    ap.add_argument("--minutes", type=int, default=0, help="fetch・pdf・figures は、始めてからこの分数を過ぎたら残りを次の回に任せる。0 で終わるまで")
+    ap.add_argument("--limit", type=int, default=0, help="judge・fetch・pdf・jstage・figures・convert・relate がそれぞれ新しく扱う論文の数。0 で全部")
+    ap.add_argument("--minutes", type=int, default=0, help="fetch・pdf・jstage・figures は、始めてからこの分数を過ぎたら残りを次の回に任せる。0 で終わるまで")
     ap.add_argument("--since", type=date.fromisoformat, help="collect がこの日（YYYY-MM-DD）以降に出た・直った論文を取る。省略すると arXiv は前回の続き、ほかは 2024 年以降を全部読み直す")
     args = ap.parse_args(argv)
     args.steps = _names(args.steps)
@@ -175,7 +177,7 @@ def run_cite(engine: Engine, api: OpenAlex) -> dict[str, int]:
     return {"cited": tally.cited, "not_in_openalex": tally.unknown, "classics": tally.classics}
 
 
-def _each(engine: Engine, step: str, works: Iterable[W], fetch: Callable[[W], str], give_up: State,
+def _each(step: str, works: Iterable[W], fetch: Callable[[W], str], failed: Callable[[W, str], object],
           out_of_time: Callable[[], bool]) -> Counter[str]:
     out = Counter(errors=0)
     in_a_row = 0
@@ -195,7 +197,7 @@ def _each(engine: Engine, step: str, works: Iterable[W], fetch: Callable[[W], st
             out["errors"] += 1
             break
         except FetchError as e:
-            store.record_failure(engine, work.work_id, str(e), give_up=give_up, unchanged_since=work.updated_at)
+            failed(work, str(e))
             print(f"{step} error work_id={work.work_id} {e}", flush=True)
             out["errors"] += 1
             in_a_row += 1
@@ -209,9 +211,13 @@ def _each(engine: Engine, step: str, works: Iterable[W], fetch: Callable[[W], st
     return out
 
 
+def _noted(engine: Engine, give_up: State) -> Callable[[Pending | AwaitedFigures, str], object]:
+    return lambda work, reason: store.record_failure(engine, work.work_id, reason, give_up=give_up, unchanged_since=work.updated_at)
+
+
 def run_fetch(engine: Engine, sites: Sites, args: argparse.Namespace, out_of_time: Callable[[], bool]) -> dict[str, int]:
-    return _each(engine, "fetch", store.awaiting_text(engine, args.limit),
-                 lambda work: FETCHED[from_arxiv(engine, sites.arxiv, work)], State.NO_TEXT, out_of_time)
+    return _each("fetch", store.awaiting_text(engine, args.limit),
+                 lambda work: FETCHED[from_arxiv(engine, sites.arxiv, work)], _noted(engine, State.NO_TEXT), out_of_time)
 
 
 def _stored_pdfs(api: OpenAlex, works: list[Pending]) -> dict[int, str]:
@@ -230,8 +236,14 @@ def run_pdf(engine: Engine, api: OpenAlex, args: argparse.Namespace, out_of_time
     except (Blocked, FetchError) as e:
         print(f"pdf stopped {e}（残りは次の回）", flush=True)
         return {"errors": 1}
-    return _each(engine, "pdf", works, lambda work: FETCHED[from_openalex(engine, api, work, stored.get(work.work_id))],
-                 State.NO_TEXT, out_of_time)
+    return _each("pdf", works, lambda work: FETCHED[from_openalex(engine, api, work, stored.get(work.work_id))],
+                 _noted(engine, State.NO_TEXT), out_of_time)
+
+
+def run_jstage(engine: Engine, site: Site, args: argparse.Namespace, out_of_time: Callable[[], bool]) -> dict[str, int]:
+    shelf = jstage.Shelf(site)
+    return _each("jstage", jstage.waiting(engine, args.limit), lambda work: FETCHED[jstage.take(engine, shelf, work)],
+                 lambda work, reason: None, out_of_time)
 
 
 def run_figures(engine: Engine, sites: Sites, args: argparse.Namespace, out_of_time: Callable[[], bool]) -> dict[str, int]:
@@ -244,8 +256,8 @@ def run_figures(engine: Engine, sites: Sites, args: argparse.Namespace, out_of_t
             if found := store.awaited(engine, work_id):
                 yield found
 
-    out = _each(engine, "figures", texts_first(), lambda work: "changed" if figures(engine, sites.arxiv, work, out_of_time) is None else "drawn",
-                State.READY, out_of_time)
+    out = _each("figures", texts_first(), lambda work: "changed" if figures(engine, sites.arxiv, work, out_of_time) is None else "drawn",
+                _noted(engine, State.READY), out_of_time)
     return out + texts
 
 
@@ -286,6 +298,7 @@ def main(argv: list[str] | None = None, *, sites: Sites | None = None, judge: Ju
     steps: dict[str, tuple[Lane, Site | None, Callable[[], dict[str, int]]]] = {
         "judge": (Lane.JUDGE, None, lambda: run_judge(engine, args, judge)),
         "fetch": (Lane.ARXIV, sites.arxiv, lambda: run_fetch(engine, sites, args, out_of_time)),
+        "jstage": (Lane.JSTAGE, sites.jstage, lambda: run_jstage(engine, sites.jstage, args, out_of_time)),
         "figures": (Lane.ARXIV, sites.arxiv, lambda: run_figures(engine, sites, args, out_of_time)),
         "convert": (Lane.CONVERT, None, lambda: run_convert(engine, args, claude)),
         "relate": (Lane.RELATE, None, lambda: run_relate(engine, args, embedder)),

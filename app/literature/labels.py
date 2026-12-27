@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from app.literature import jstage
 from app.literature.db import State, TextSource
 from app.literature.store import Work, WorkDetail
 
@@ -67,6 +68,7 @@ WITHOUT_TEXT: Mapping[State, str] = {
     State.NO_TEXT: "自動で取れる本文が無い。",
     State.READY: "本文が無い。",
 }
+AWAITS_JSTAGE = "J-STAGE から PDF を取る順番を待っている。"
 ASKS_FOR_PDF = frozenset({State.BORDERLINE, State.NO_TEXT})
 FROM_PDF = "本文は AI が PDF から起こした。式と数字は PDF で確かめる。"
 NEEDS_REVIEW = "PDF と照らして、合わない数字か抜けがありそうなので、要確認。"
@@ -93,7 +95,7 @@ def marks(work: Work) -> tuple[str, ...]:
 def text_note(detail: WorkDetail) -> str:
     work = detail.work
     if work.text_source is None:
-        return WITHOUT_TEXT[work.state]
+        return AWAITS_JSTAGE if jstage.will_ask(work) else WITHOUT_TEXT[work.state]
     notes = [(work.text_source is TextSource.PDF_AI, FROM_PDF), (work.needs_review, NEEDS_REVIEW),
              (bool(detail.awaited_figures), AWAITS_FIGURES.format(detail.awaited_figures))]
     return "".join(note for says, note in notes if says)

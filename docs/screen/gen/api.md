@@ -164,6 +164,7 @@
 | `source_pdf_url` | string | ○ |  |
 | `pdf_url` | string | ○ |  |
 | `attach` | [LiteratureAttach](#literatureattach) | ○ |  |
+| `credit` | [LiteratureCredit](#literaturecredit) | ○ |  |
 | `ids` | [LiteratureId](#literatureid) の配列 |  |  |
 | `has_text` | boolean |  |  |
 | `text_note` | string |  |  |
@@ -1655,6 +1656,13 @@
 | `again` | boolean |  |  |
 | `max_mb` | integer |  |  |
 
+### LiteratureCredit
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `name` | string |  |  |
+| `url` | string |  |  |
+
 ### LiteratureFacet
 
 | キー | 型 | null | 省略 |
@@ -1797,6 +1805,7 @@
 | `source_pdf_url` | string | ○ |  |
 | `pdf_url` | string | ○ |  |
 | `attach` | [LiteratureAttach](#literatureattach) | ○ |  |
+| `credit` | [LiteratureCredit](#literaturecredit) | ○ |  |
 | `ids` | [LiteratureId](#literatureid) の配列 |  |  |
 | `has_text` | boolean |  |  |
 | `text_note` | string |  |  |

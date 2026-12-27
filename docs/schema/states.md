@@ -492,11 +492,11 @@ stateDiagram-v2
 | `no_text` | `wanted` | arXiv の新しい版か番号、OpenAlex の PDF が後から付いた | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `wanted` | `ready` | arXiv の Web 版を Markdown にできた。図はまだ無くてもよい | `app/literature/store.py` `save_text` |
 | `has_pdf` | `ready` | PDF を Markdown にできた | `app/literature/store.py` `save_text` |
-| `wanted` | `has_pdf` | arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
+| `wanted` | `has_pdf` | arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex か J-STAGE の PDF を取れた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf`<br>`app/literature/jstage.py` `take` |
 | `borderline` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
-| `no_text` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
+| `no_text` | `has_pdf` | J-STAGE の PDF を取れた。または、持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf`<br>`app/literature/jstage.py` `take` |
 | `ready` | `has_pdf` | 持ち主が PDF を付けた | `app/literature/store.py` `attach_pdf`<br>`app/literature/store.py` `place_pdf` |
-| `wanted` | `no_text` | 取り下げ、arXiv にも OpenAlex にも本文が無い、PDF が使えない、続けて取れなかった | `app/literature/fetch.py` `from_arxiv`<br>`app/literature/fetch.py` `from_openalex`<br>`app/literature/store.py` `mark_no_text`<br>`app/literature/store.py` `record_failure` |
+| `wanted` | `no_text` | 取り下げ、arXiv にも OpenAlex にも本文が無い、PDF が使えない、続けて取れなかった。J-STAGE の PDF を待つ論文は、番が来るまでここにいる | `app/literature/fetch.py` `from_arxiv`<br>`app/literature/fetch.py` `from_openalex`<br>`app/literature/jstage.py` `take`<br>`app/literature/store.py` `mark_no_text`<br>`app/literature/store.py` `record_failure` |
 | `found` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
 | `rejected` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |
 | `borderline` | `[*]` | 別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す | `app/literature/store.py` `_join` |

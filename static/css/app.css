@@ -1142,6 +1142,7 @@
   .lit-ids { display:inline-block; margin-left:8px; }
   .lit-links { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
   .lit-links :is(a,button) { background:none; font-family:inherit; cursor:pointer; border:1px solid var(--accent); border-radius:6px; padding:7px 14px; color:var(--accent); text-decoration:none; font-size:14px; }
+  .lit-credit a { color:var(--accent); }
   .lit-abstract h3 { font-size:14px; color:var(--sub); font-weight:600; margin:16px 0 4px; }
   .lit-abstract p { font-size:16px; line-height:1.75; overflow-wrap:anywhere; }
   .lit-abstract p + p { margin-top:10px; }

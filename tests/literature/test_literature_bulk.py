@@ -97,6 +97,18 @@ def test_dry_run_only_counts(desk, engine, capsys) -> None:
 
 
 @pytest.mark.usefixtures("gate_here")
+@pytest.mark.parametrize("installed", [False, True])
+def test_japanese_papers_wait_until_their_pages_can_be_drawn(desk, engine, monkeypatch, tmp_path, capsys, installed) -> None:
+    monkeypatch.setattr(bulk_convert, "POPPLER_JAPANESE", tmp_path if installed else tmp_path / "none")
+    english, japanese = _add(engine, 1, 2), _add(engine, 2, 2)
+    record = store.Record({IdKind.DOI: "10.1/2"}, "株式リターンの予測", ("佐藤 花",), "We forecast.", "2026-01-02", "arxiv")
+    store.put_record(engine, record)
+    assert desk.run() == 0
+    assert _states(engine, english, japanese) == [State.READY, State.READY if installed else State.HAS_PDF]
+    assert ("poppler-data" in capsys.readouterr().out) is not installed
+
+
+@pytest.mark.usefixtures("gate_here")
 def test_the_limit_stops_the_run_and_the_next_run_goes_on_from_there(desk, engine, capsys) -> None:
     work_id = _add(engine, 1, 20)
     desk.orders({}, {"limited_until": time.time() + 3 * 3600})

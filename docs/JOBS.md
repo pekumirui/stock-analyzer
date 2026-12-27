@@ -103,6 +103,7 @@ gantt
   edinet 続き 4/6 :milestone, 00:30, 0m
   timely_pdf 続き 6/6 :milestone, 00:30, 0m
   timely_pdf_irbank :milestone, 00:50, 0m
+  literature :milestone, 02:47, 0m
   backup_data :milestone, 03:30, 0m
   backup_db :milestone, 05:00, 0m
   literature 日曜 :milestone, 06:17, 0m
@@ -187,6 +188,7 @@ gantt
 | `fx_rates` | 共通・運用 | 毎日 08:00 |  |
 | `jmtba` | 共通・運用 | 毎日 16:25 |  |
 | `literature/literature` | 共通・運用 | 毎日 0〜10・12〜23 時の毎時 05 分 | `--steps add,fetch,figures --minutes 50` |
+| `literature/literature` | 共通・運用 | 毎日 02:47 | `--steps jstage --minutes 40` |
 | `literature/literature` | 共通・運用 | 毎日 17:12・23:12 | `--steps judge` |
 | `literature/literature` | 共通・運用 | 毎日 17:41・20:41 | `--steps pdf` |
 | `literature/literature` | 共通・運用 | 毎日 12:47・18:47 | `--steps relate` |

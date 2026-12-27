@@ -51,6 +51,7 @@ LISTED = (State.READY, State.HAS_PDF, State.WANTED, State.NO_TEXT)
 JUDGED_AGAIN = (State.REJECTED, State.BORDERLINE)
 RELEVANT = (State.WANTED, State.HAS_PDF, State.NO_TEXT, State.READY)
 NOTHING_TO_FETCH = "自動で取れる本文が無い"
+JSTAGE_FAILED = "J-STAGE から取れない"
 UNLISTED = (State.FOUND, *JUDGED_AGAIN)
 
 
@@ -320,7 +321,8 @@ def _renew(conn: Connection, work_id: int, record: Record) -> bool:
         replaceable = REFETCHED if row.arxiv_version is not None else WITHOUT_TEXT
         if renewed and not record.withdrawn and state in replaceable:
             changes.values |= {"state": State.WANTED.value, "fail_count": 0, "fail_reason": None}
-    if record.text_available and state is State.NO_TEXT and row.fail_reason == NOTHING_TO_FETCH:
+    no_source = (row.fail_reason or "").startswith((NOTHING_TO_FETCH, JSTAGE_FAILED))
+    if record.text_available and state is State.NO_TEXT and no_source:
         changes.values |= {"state": State.WANTED.value, "fail_count": 0, "fail_reason": None}
     if changes.values:
         conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(**changes.values, updated_at=now_jst()))
@@ -547,14 +549,14 @@ def record_failure(engine: Engine, work_id: int, reason: str, *, give_up: State,
 def mark_no_text(engine: Engine, work_id: int, reason: str, *, unchanged_since: datetime | None = None) -> State | None:
     with writing(engine) as conn:
         row = _current(conn, work_id, unchanged_since)
-        if row is None or row.state != State.WANTED.value:
+        if row is None or State(row.state) not in (State.WANTED, State.NO_TEXT):
             return None
         conn.execute(update(WorkRow).where(WorkRow.work_id == work_id).values(
             state=State.NO_TEXT.value, fail_reason=reason[:500], updated_at=now_jst()))
     return State.NO_TEXT
 
 
-def _write_file(path: Path, data: bytes) -> None:
+def write_file(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_bytes(data)
@@ -616,7 +618,7 @@ def save_text(engine: Engine, work_id: int, sections: Sequence[Section], source:
         _put_sections(conn, work_id, dict(enumerate(sections, start=1)))
         if source_html is not None:
             folder = work_dir(engine, work_id)
-            _write_file(folder / SOURCE_HTML, gzip.compress(source_html, mtime=0))
+            write_file(folder / SOURCE_HTML, gzip.compress(source_html, mtime=0))
             for old in (folder / FIGURES, *folder.glob(f"{FIGURE_BOX}*")):
                 shutil.rmtree(old, ignore_errors=True)
     return True
@@ -656,7 +658,7 @@ def got_figures(wanted: AwaitedFigures) -> dict[int, Path]:
 
 
 def keep_figure(wanted: AwaitedFigures, number: int, kind: str, data: bytes) -> None:
-    _write_file(wanted.box / f"f{number:02d}.{kind}", data)
+    write_file(wanted.box / f"f{number:02d}.{kind}", data)
 
 
 def finish_figures(engine: Engine, wanted: AwaitedFigures) -> bool:

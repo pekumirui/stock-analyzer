@@ -51,6 +51,7 @@ class Lane(StrEnum):
     ARXIV = "arxiv"
     OPENALEX = "openalex"
     JALC = "jalc"
+    JSTAGE = "jstage"
     JUDGE = "judge"
     CONVERT = "convert"
     RELATE = "relate"
@@ -125,6 +126,15 @@ class RequestRow(Base):
     value = Column(String(256), primary_key=True)
     asked_at = Column(JstDateTime, nullable=False)
     fail_reason = Column(Text, comment="書誌を引けなかった理由。まだ引いていなければ NULL")
+
+
+class JstageRow(Base):
+    __tablename__ = "jstage"
+    doi = Column(String(256), primary_key=True)
+    asked_at = Column(JstDateTime, nullable=False, comment="最後に頼んだ時刻。PDF は、頼む直前に書く")
+    times = Column(Integer, nullable=False, comment="頼んだ回数")
+    received_at = Column(JstDateTime, comment="PDF を受け取った時刻。あれば二度と頼まない")
+    fail_reason = Column(Text, comment="最後に取れなかった理由。received_at も NULL なら、返事を見届ける前に落ちた")
 
 
 class CitationRow(Base):
