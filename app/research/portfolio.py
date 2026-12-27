@@ -59,16 +59,17 @@ def centred_ranks(values: np.ndarray) -> np.ndarray:
     return out
 
 
-def spread_to(total: float, wish: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.ndarray:
-    total = min(max(total, low.sum()), high.sum())
-    under, over = (wish - high).min(initial=0.0), (wish - low).max(initial=0.0)
-    for _ in range(60):
+def spread_to(totals: np.ndarray, wish: np.ndarray, low: np.ndarray, high: np.ndarray, group: np.ndarray) -> np.ndarray:
+    def add(values: np.ndarray) -> np.ndarray:
+        return np.bincount(group, values, len(totals))
+
+    totals = np.clip(totals, add(low), add(high))
+    under, over = np.full(len(totals), (wish - high).min()), np.full(len(totals), (wish - low).max())
+    for _ in range(36):
         shift = (under + over) / 2
-        if np.clip(wish - shift, low, high).sum() > total:
-            under = shift
-        else:
-            over = shift
-    return np.clip(wish - over, low, high)
+        heavy = add(np.clip(wish - shift[group], low, high)) > totals
+        under, over = np.where(heavy, shift, under), np.where(heavy, over, shift)
+    return np.clip(wish - over[group], low, high)
 
 
 @dataclass(frozen=True)
@@ -84,17 +85,15 @@ class Tilt:
         low = np.maximum(base - self.max_active, 0) * view.member
         high = (base + self.max_active) * view.member
         wish = base + 2 * self.max_active * rank
-        out = spread_to(1.0, wish, low, high)
+        together = np.zeros(len(base), dtype=int)
+        out = spread_to(np.ones(1), wish, low, high, together)
         if self.max_sector_active is None:
             return out
-        sectors = np.unique(view.sector[view.member])
-        rows = [view.member & (view.sector == s) for s in sectors]
-        ours, index, floor, roof = (np.array([v[r].sum() for r in rows]) for v in (out, base, low, high))
-        sums = spread_to(1.0, ours, np.maximum(index - self.max_sector_active, floor),
-                         np.minimum(index + self.max_sector_active, roof))
-        for r, total in zip(rows, sums):
-            out[r] = spread_to(total, wish[r], low[r], high[r])
-        return out
+        sector = np.nan_to_num(view.sector).astype(int)
+        ours, index, floor, roof = (np.bincount(sector, v) for v in (out, base, low, high))
+        sums = spread_to(np.ones(1), ours, np.maximum(index - self.max_sector_active, floor),
+                         np.minimum(index + self.max_sector_active, roof), np.zeros(len(ours), dtype=int))
+        return spread_to(sums, wish, low, high, sector)
 
     def tranche(self, view: View, number: int) -> np.ndarray:
         return self.weights(view) / len(view.tranches)
