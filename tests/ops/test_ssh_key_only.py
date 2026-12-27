@@ -85,7 +85,7 @@ def _assert_key_only(host: Host) -> None:
     assert host.effective("passwordauthentication") == "no"
     assert host.effective("kbdinteractiveauthentication") == "no"
     assert host.effective("pubkeyauthentication") == "yes"
-    assert host.effective("permitrootlogin") == "without-password"
+    assert host.effective("permitrootlogin") in {"without-password", "prohibit-password"}
 
 
 def test_legacy_name_loses_to_cloud_init(host: Host) -> None:
@@ -133,6 +133,31 @@ def test_failed_check_restores_and_does_not_reload(
     proc = host.apply()
     assert proc.returncode != 0
     assert "reached" not in proc.stdout
+    assert host.files() == before
+    assert host.reloads() == []
+
+
+def test_failed_write_restores_and_does_not_reload(host: Host, tmp_path: Path) -> None:
+    host.put(FIRST, "PasswordAuthentication no\n")
+    host.put(LEGACY, BODY)
+    before = host.files()
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    shim = shims / "install"
+    shim.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [[ "${@: -1}" == "$SSH_KEY_ONLY_DIR/00-key-only.conf" && "${@: -2:1}" != "$SSH_KEY_ONLY_BACKUP_DIR"/* ]]; then\n'
+        '  rm -f "${@: -1}"\n'
+        "  exit 1\n"
+        "fi\n"
+        f'exec {shutil.which("install")} "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+    host.env["PATH"] = f"{shims}:{host.env['PATH']}"
+    proc = host.apply()
+    assert proc.returncode != 0
+    assert "restored" in proc.stderr
     assert host.files() == before
     assert host.reloads() == []
 

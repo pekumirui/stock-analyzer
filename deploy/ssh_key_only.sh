@@ -39,6 +39,14 @@ ssh_key_only_restore() {
   done
 }
 
+ssh_key_only_write() {
+  local tmp rc=0
+  tmp="$(mktemp)" || return 1
+  ssh_key_only_body > "$tmp" && install -m 644 "$tmp" "$1" || rc=1
+  rm -f "$tmp"
+  return "$rc"
+}
+
 ssh_key_only_apply() {
   ssh_key_only_defaults
   local first=00-key-only.conf legacy=99-key-only.conf name
@@ -58,8 +66,11 @@ ssh_key_only_apply() {
         install -m 600 "$SSH_KEY_ONLY_DIR/$name" "$SSH_KEY_ONLY_BACKUP_DIR/$name" || return 1
       fi
     done
-    ssh_key_only_body | install -m 644 /dev/stdin "$SSH_KEY_ONLY_DIR/$first" || return 1
-    rm -f "$SSH_KEY_ONLY_DIR/$legacy" || return 1
+    if ! ssh_key_only_write "$SSH_KEY_ONLY_DIR/$first" || ! rm -f "$SSH_KEY_ONLY_DIR/$legacy"; then
+      ssh_key_only_restore "${touched[@]}"
+      echo "ssh_key_only: write failed; restored" >&2
+      return 1
+    fi
     echo "ssh_key_only: updated ${touched[*]}"
   fi
   if ! ssh_key_only_effective; then
