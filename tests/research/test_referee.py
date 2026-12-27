@@ -45,7 +45,7 @@ def _panel(seed: int = 1) -> Panel:
     ones = np.ones((ROWS, CODES))
     outcomes = {"return_open": moves, "buyable": ones, "sellable": ones, "delisted": 0 * ones}
     bare = Panel(SESSIONS[:ROWS], tuple(f"{i:04}0" for i in range(CODES)), Known({k: v.astype(np.float32) for k, v in known.items()}),
-                 Outcomes({k: v.astype(np.float32) for k, v in outcomes.items()}), TEST_SPEC.version)
+                 Outcomes({k: v.astype(np.float32) for k, v in outcomes.items()}), {TEST_SPEC.name: TEST_SPEC.version})
     ahead = forward_returns(bare, TEST_SPEC, range(ROWS - 21))
     spread = np.nanstd(ahead)
     for name, share in (("skill", 1.0), ("skill2", 0.5), ("skill3", 0.5), ("skill4", 0.5)):
@@ -87,7 +87,7 @@ def test_forward_return_starts_at_the_next_open_and_stops_when_the_stock_is_gone
     gone, stuck = np.zeros((30, 3), np.float32), flags.copy()
     moves[:3], gone[6, 1], moves[7:, 1], stuck[3, 2] = 0.5, 1, np.nan, 0
     panel = Panel(SESSIONS[:30], ("10010", "10020", "10030"), Known({}),
-                  Outcomes({"return_open": moves, "buyable": stuck, "sellable": flags, "delisted": gone}), 1)
+                  Outcomes({"return_open": moves, "buyable": stuck, "sellable": flags, "delisted": gone}), {})
     whole, left, unfilled = forward_returns(panel, TEST_SPEC, [2])[0]
     assert whole == pytest.approx(1.01 ** 20 - 1, rel=1e-5)
     assert left == pytest.approx(1.01 ** 4 - 1, rel=1e-5)
@@ -215,7 +215,7 @@ def test_the_same_idea_on_a_new_panel_is_scored_again_under_its_first_number(led
     _design(ledger, "noise")
     order = [*range(1, CODES), 0]
     moved = Panel(PANEL.sessions, tuple(PANEL.codes[j] for j in order), Known({k: v[:, order] for k, v in PANEL.known.items()}),
-                  Outcomes({k: v[:, order] for k, v in PANEL.outcomes.items()}), PANEL.spec_version)
+                  Outcomes({k: v[:, order] for k, v in PANEL.outcomes.items()}), PANEL.spec_versions)
     report = design(ledger, moved, _proposal("noise"), TEST_SPEC)
     assert report.trial == 1 and report.strengths is not None and ledger.trials() == 1
 
@@ -234,7 +234,7 @@ def test_a_new_gate_is_one_more_row(ledger: Ledger, monkeypatch: pytest.MonkeyPa
 
 
 def test_simultaneous_trials_are_all_counted(ledger: Ledger) -> None:
-    basis = Basis("d" * 64, ("10010",), 1, "f" * 64)
+    basis = Basis("d" * 64, ("10010",), "large", 1, "f" * 64)
     row = {"name": "n", "family": "f", "reason": "r", "source": "s", "direction": 1, "parent": None}
 
     def run(_: int) -> int:

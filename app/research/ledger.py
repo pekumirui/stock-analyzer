@@ -51,6 +51,7 @@ class AttemptRow(Base):
     direction = Column(Integer, nullable=False, comment="点数が高いほど上がるなら 1、下がるなら -1")
     parent = Column(Text, comment="親の案の名前")
     panel_digest = Column(String(64), ForeignKey("research_panels.digest"), nullable=False)
+    spec_name = Column(Text, nullable=False, comment="app/research/spec.py の SPECS の名前")
     spec_version = Column(Integer, nullable=False)
     spec_fingerprint = Column(String(64), nullable=False)
     referee = Column(String(64), nullable=False, comment="採点に使ったコードの SHA-256")
@@ -84,6 +85,7 @@ class OpeningRow(Base):
     last = Column(Date, nullable=False)
     line = Column(Float, nullable=False, comment="合格線（t）")
     panel_digest = Column(String(64), ForeignKey("research_panels.digest"), nullable=False)
+    spec_name = Column(Text, nullable=False, comment="app/research/spec.py の SPECS の名前")
     spec_version = Column(Integer, nullable=False)
     spec_fingerprint = Column(String(64), nullable=False)
     opened_at = Column(JstDateTime, nullable=False)
@@ -120,6 +122,7 @@ class Refused(Exception):
 class Basis:
     panel_digest: str
     codes: tuple[str, ...]
+    spec_name: str
     spec_version: int
     spec_fingerprint: str
 
@@ -190,18 +193,18 @@ class Ledger:
         with self._writing() as conn:
             self._keep_panel(conn, basis)
             return conn.execute(insert(AttemptRow).values(
-                **proposal, submitted_at=now_jst(), panel_digest=basis.panel_digest, spec_version=basis.spec_version,
-                spec_fingerprint=basis.spec_fingerprint, referee=referee)).inserted_primary_key[0]
+                **proposal, submitted_at=now_jst(), panel_digest=basis.panel_digest, spec_name=basis.spec_name,
+                spec_version=basis.spec_version, spec_fingerprint=basis.spec_fingerprint, referee=referee)).inserted_primary_key[0]
 
     def past_trials(self) -> list[PastTrial]:
-        rows = self._rows(select(TrialRow.trial_id, AttemptRow.direction, PanelRow.digest, PanelRow.codes, AttemptRow.spec_version,
-                                 AttemptRow.spec_fingerprint, TrialRow.days, TrialRow.snapshot)
+        rows = self._rows(select(TrialRow.trial_id, AttemptRow.direction, PanelRow.digest, PanelRow.codes, AttemptRow.spec_name,
+                                 AttemptRow.spec_version, AttemptRow.spec_fingerprint, TrialRow.days, TrialRow.snapshot)
                           .join(AttemptRow, AttemptRow.attempt_id == TrialRow.attempt_id)
                           .join(PanelRow, PanelRow.digest == AttemptRow.panel_digest).order_by(TrialRow.trial_id))
         out = []
-        for trial_id, direction, digest, codes, version, fingerprint, days, blob in rows:
+        for trial_id, direction, digest, codes, name, version, fingerprint, days, blob in rows:
             columns = tuple(json.loads(codes))
-            out.append(PastTrial(trial_id, direction, Basis(digest, columns, version, fingerprint),
+            out.append(PastTrial(trial_id, direction, Basis(digest, columns, name, version, fingerprint),
                                  Snapshot(tuple(json.loads(days)), _unpack(blob, len(columns)))))
         return out
 
@@ -239,16 +242,17 @@ class Ledger:
         return Opening(*found[0]) if found else None
 
     def open(self, basis: Basis, stage: str, bundle: str, period: tuple[date, date], trial_ids: Sequence[int],
-             line: Callable[[int], float]) -> int:
+             line: Callable[[int], float], within_spec: bool) -> int:
         with self._writing() as conn:
             self._keep_panel(conn, basis)
             used = conn.scalars(select(MemberRow.trial_id).where(MemberRow.stage == stage)).all()
             if again := sorted(set(used) & set(trial_ids)):
                 raise Refused(f"{stage} はもう開けた: 試行 {again}")
-            opened = conn.scalar(select(func.count()).select_from(OpeningRow).where(OpeningRow.stage == stage))
+            counted = select(func.count()).select_from(OpeningRow).where(OpeningRow.stage == stage)
+            opened = conn.scalar(counted.where(OpeningRow.spec_name == basis.spec_name) if within_spec else counted)
             opening_id = conn.execute(insert(OpeningRow).values(
                 stage=stage, bundle=bundle, first=period[0], last=period[1], line=line(opened + 1),
-                panel_digest=basis.panel_digest, spec_version=basis.spec_version,
+                panel_digest=basis.panel_digest, spec_name=basis.spec_name, spec_version=basis.spec_version,
                 spec_fingerprint=basis.spec_fingerprint, opened_at=now_jst())).inserted_primary_key[0]
             conn.execute(insert(MemberRow), [{"opening_id": opening_id, "trial_id": t, "stage": stage} for t in trial_ids])
             return opening_id

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import resource
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,8 @@ SCRIPT = "tools/research/export_panel.py"
 def export(db_path: Path) -> None:
     with Session(sqlite_readonly_engine(db_path)) as db:
         panel = build(db)
-    print(f"{len(panel.sessions)} 日 × {len(panel.codes)} 銘柄 {panel.digest}", file=sys.stderr)
+    print(f"{len(panel.sessions)} 日 × {len(panel.codes)} 銘柄 {panel.digest}、"
+          f"メモリの最大 {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:,.0f} MB", file=sys.stderr)
     with tempfile.TemporaryDirectory() as tmp:
         save(panel, Path(tmp))
         with tarfile.open(fileobj=sys.stdout.buffer, mode="w|gz", compresslevel=3) as tar:

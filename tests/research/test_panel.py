@@ -14,11 +14,11 @@ from app.models import Base, DailyPrice, IndexBar, Statement, StockClassInterval
 from app.paper_trade.calendar import is_session
 from app.point_in_time import readable_on
 from app.research.panel import BENCHMARKS, KNOWN, OUTCOMES, Known, Outcomes, Panel, attach_events, build, load, save
-from app.research.spec import SPEC
+from app.research.spec import SPEC, UNIVERSES
 
 FIRST, LAST = date(2018, 11, 1), date(2020, 2, 28)
 SESSIONS = [d for n in range((LAST - FIRST).days + 1) if is_session(d := FIRST + timedelta(days=n))]
-SPLIT, HELD, GONE, BACK, LARGE = "10010", "10020", "10030", "10040", "10050"
+SPLIT, HELD, GONE, BACK, LARGE, SMALL = "10010", "10020", "10030", "10040", "10050", "10060"
 SPLIT_DAY = date(2019, 9, 27)
 GONE_DAY, LEFT_DAY, BACK_DAY = date(2019, 8, 1), date(2019, 5, 7), date(2019, 11, 1)
 RECLASSED_DAY = date(2019, 10, 31)
@@ -29,8 +29,9 @@ def _at(day: date) -> int:
     return SESSIONS.index(day)
 
 
-def _interval(code: str, scale: str, since: date = BEFORE, until: date = OPEN, sector: str = "機械") -> StockClassInterval:
-    return StockClassInterval(code=code, valid_from=since, valid_to=until, sector33=sector, market="プライム",
+def _interval(code: str, scale: str, since: date = BEFORE, until: date = OPEN, sector: str = "機械",
+              market: str = "プライム") -> StockClassInterval:
+    return StockClassInterval(code=code, valid_from=since, valid_to=until, sector33=sector, market=market,
                               scale_category=scale, product_category="011")
 
 
@@ -59,6 +60,8 @@ def _statement(code: str, year: int, period: str, at: datetime, kind: str = "", 
 
 
 REVISION = "EarnForecastRevision"
+FLOOR = UNIVERSES[-1].turnover_floor
+RISE_DAY, FALL_DAY = date(2019, 1, 7), date(2019, 9, 2)
 SHARES = {"ShOutFY": 1.1e8, "TrShFY": 1e7}
 
 
@@ -72,12 +75,14 @@ def _world() -> Iterator:
     yield _interval(BACK, "TOPIX Small 1", until=LEFT_DAY)
     yield _interval(BACK, "TOPIX Mid400", since=BACK_DAY)
     yield _interval(LARGE, "TOPIX Large70")
+    yield _interval(SMALL, "-")
     for i, d in enumerate(SESSIONS):
         after = d >= SPLIT_DAY
         price = 1000.0 + i
         yield _bar(SPLIT, d, price / 2 if after else price, factor=0.5 if d == SPLIT_DAY else 1.0, shares=2e8 if after else 1e8)
         yield _bar(HELD, d, 500.0 + i % 7)
         yield _bar(LARGE, d, 800.0 + i % 11)
+        yield _bar(SMALL, d, 700.0 + i % 5, turnover=2 * FLOOR.average_yen if RISE_DAY <= d < FALL_DAY else 0.0)
         if d < GONE_DAY:
             yield _bar(GONE, d, 300.0 - i)
         if d < LEFT_DAY or d >= BACK_DAY:
@@ -146,7 +151,7 @@ def _forget_after(db: Session, day: date) -> None:
 @pytest.mark.parametrize("day", [
     date(2018, 11, 9), date(2019, 2, 4), date(2019, 2, 6), date(2019, 2, 20), date(2019, 3, 15), date(2019, 5, 7),
     date(2019, 5, 10), date(2019, 7, 31), date(2019, 8, 1), date(2019, 9, 26), date(2019, 9, 27), date(2019, 10, 30),
-    date(2019, 11, 1), date(2019, 11, 8), date(2020, 2, 14)])
+    date(2019, 11, 1), date(2019, 11, 8), date(2020, 2, 14), date(2019, 2, 19), date(2019, 10, 15)])
 def test_rows_never_see_what_came_later(world: Session, day: date) -> None:
     whole = build(world)
     asked = build(world, as_of=day)
@@ -355,6 +360,58 @@ def test_membership_follows_the_day_and_is_unknown_where_the_list_cannot_tell(db
     np.testing.assert_array_equal(_column(panel, "in_TOPIX1000", BACK), [0] * 8 + [1] * 2)
     np.testing.assert_array_equal(_column(panel, "in_TOPIX500", GONE), [0] * 10)
     np.testing.assert_array_equal(_column(panel, "in_TOPIX500", HELD), [1] * 10)
+
+
+def test_a_small_stock_enters_and_leaves_with_its_average_turnover(world: Session) -> None:
+    panel = build(world)
+    inside = _column(panel, "in_OUTSIDE500", SMALL)
+    half = FLOOR.sessions // 2
+    np.testing.assert_array_equal(np.flatnonzero(inside), np.arange(_at(RISE_DAY) + half - 1, _at(FALL_DAY) + half))
+    np.testing.assert_array_equal(inside, _column(panel, "in_COMBINED", SMALL))
+    for code in (SPLIT, HELD):
+        assert not _column(panel, "in_OUTSIDE500", code).any() and _column(panel, "in_COMBINED", code).all()
+
+
+def _listed_for(days: int, code: str, scale: str, since: int = 0, *, turnover: float = 2e8, traded_every: int = 1, **over) -> Iterator:
+    yield _interval(code, scale, since=SESSIONS[since] if since else BEFORE, **over)
+    yield from (_bar(code, d, 100.0, turnover=turnover) for d in SESSIONS[since:days:traded_every])
+
+
+def test_only_common_stocks_with_enough_turnover_and_history_are_outside(db: Session) -> None:
+    days, new, enough = 80, 5, FLOOR.average_yen
+    db.add_all(Topix(date=d, close=1.0) for d in SESSIONS[:days])
+    db.add_all(_interval(code, scale) for code, scale in (
+        ("20010", "TOPIX Core30"), ("20020", "TOPIX Large70"), ("20030", "TOPIX Mid400"), ("20040", "TOPIX Small 1")))
+    db.add_all(row for rows in (
+        _listed_for(days, "30010", "TOPIX Small 2"), _listed_for(days, "30020", "-", since=new),
+        _listed_for(days, "30030", "-", turnover=enough), _listed_for(days, "30040", "-", turnover=enough - 1),
+        _listed_for(days, "30050", "-", turnover=1.5 * enough, traded_every=2), _listed_for(days, "30055", "-"),
+        _listed_for(days, "30060", "-", market="TOKYO PRO MARKET"), _listed_for(days, "30070", "TOPIX Small 1")) for row in rows)
+    db.commit()
+    panel = build(db)
+    assert panel.codes == ("20010", "20020", "20030", "20040", "30010", "30020", "30030", "30050", "30070")
+    for code, first in (("30010", 0), ("30020", new + FLOOR.sessions - 1), ("30030", 0)):
+        expected = np.arange(days) >= first
+        for name in ("in_OUTSIDE500", "in_OUTSIDE1000", "in_COMBINED"):
+            np.testing.assert_array_equal(_column(panel, name, code), expected, err_msg=f"{name} {code}")
+    np.testing.assert_array_equal(np.flatnonzero(_column(panel, "in_OUTSIDE500", "30050")), [0, 2])
+    assert _column(panel, "in_OUTSIDE500", "30070").all() and not _column(panel, "in_OUTSIDE1000", "30070").any()
+
+
+def test_outside_topix1000_is_unknown_until_small_1_is_labelled(db: Session) -> None:
+    named = SESSIONS[5]
+    db.add_all(Topix(date=d, close=1.0) for d in SESSIONS[:10])
+    db.add_all(_interval(code, scale) for code, scale in (
+        ("20010", "TOPIX Core30"), ("20020", "TOPIX Large70"), ("20030", "TOPIX Mid400")))
+    db.add_all(row for rows in (
+        _listed_for(10, "30010", "TOPIX Small 2"), _listed_for(10, "30020", "-")) for row in rows)
+    db.add_all([_interval("30030", "TOPIX Small 2", until=named), _interval("30030", "TOPIX Small 1", since=named)])
+    db.commit()
+    panel = build(db)
+    np.testing.assert_array_equal(_column(panel, "in_OUTSIDE1000", "30010"), [np.nan] * 5 + [1] * 5)
+    np.testing.assert_array_equal(_column(panel, "in_OUTSIDE1000", "30020"), [1] * 10)
+    np.testing.assert_array_equal(_column(panel, "in_OUTSIDE1000", "30030"), [0] * 10)
+    np.testing.assert_array_equal(_column(panel, "in_OUTSIDE500", "30010"), [1] * 10)
 
 
 def test_index_levels_sit_on_their_own_day(world: Session) -> None:

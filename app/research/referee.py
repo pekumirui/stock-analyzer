@@ -92,7 +92,7 @@ def design_line(spec: EvaluationSpec, trials: int, days: int) -> float:
 
 
 def basis_of(panel: Panel, spec: EvaluationSpec) -> Basis:
-    return Basis(panel.digest, panel.codes, spec.version, spec.fingerprint())
+    return Basis(panel.digest, panel.codes, spec.name, spec.version, spec.fingerprint())
 
 
 def referee_digest() -> str:
@@ -159,6 +159,7 @@ class Case:
         self.proposal, self.panel, self.spec, self.rng = proposal, panel, spec, rng
         self.rows = scored_rows(panel, spec, "design")
         self.past: list[PastTrial] = []
+        self.compared_with = 0
         self.similar: dict[int, float] = {}
         self.trials = 0
 
@@ -177,8 +178,9 @@ class Case:
         return snapshot_of(self.panel, self.spec, self.rows, self.scores)
 
     def compare(self, past: list[PastTrial]) -> None:
-        self.past = past
-        for p in past:
+        self.compared_with = len(past)
+        self.past = [p for p in past if p.basis.spec_name == self.spec.name]
+        for p in self.past:
             if p.trial_id not in self.similar:
                 self.similar[p.trial_id] = similarity(self.snapshot, self.panel.codes, p)
 
@@ -307,7 +309,7 @@ def _judge(ledger: Ledger, case: Case, attempt: int, basis: Basis) -> DesignRepo
                 return replace(_from_json(found), name=name)
             trial = same.trial_id
         else:
-            trial = ledger.count_trial(attempt, case.snapshot, compared_with=len(case.past))
+            trial = ledger.count_trial(attempt, case.snapshot, compared_with=case.compared_with)
     case.trials = ledger.trials()
     failures = tuple(_failures(case, "scored")) or _first_failure(case, "about_to_pass")
     return DesignReport(name, trial, not failures, failures, **nearest, trials=case.trials, line=case.line,
@@ -393,14 +395,14 @@ def validation(ledger: Ledger, panel: Panel, proposal: Proposal, spec: Evaluatio
 
     def slot(nth: int) -> float:
         if nth > VALIDATION_SLOTS:
-            raise Refused(f"validation に出せるのは {VALIDATION_SLOTS} 本まで")
+            raise Refused(f"{spec.name} の validation に出せるのは {VALIDATION_SLOTS} 本まで")
         return line
 
     opened = ledger.opening(stage, trial)
     if opened and opened.passed is not None:
         return ValidationVerdict(proposal.name, opened.passed)
     opening_id = opened.opening_id if opened else ledger.open(
-        basis_of(panel, spec), stage, proposal.name, (period.first, period.last), [trial], slot)
+        basis_of(panel, spec), stage, proposal.name, (period.first, period.last), [trial], slot, within_spec=True)
     return ValidationVerdict(proposal.name, _open_and_decide(ledger, panel, spec, stage, opening_id, [proposal], line))
 
 
@@ -421,6 +423,6 @@ def sealed(ledger: Ledger, panel: Panel, bundle: str, proposals: Sequence[Propos
         lines.append(bonferroni_line(spec.gates.false_positive_rate, nth, days))
         return lines[-1]
 
-    opening_id = ledger.open(basis_of(panel, spec), stage, bundle, (period.first, period.last), trials, line)
+    opening_id = ledger.open(basis_of(panel, spec), stage, bundle, (period.first, period.last), trials, line, within_spec=False)
     _open_and_decide(ledger, panel, spec, stage, opening_id, proposals, lines[-1])
     return SealedReceipt(bundle)

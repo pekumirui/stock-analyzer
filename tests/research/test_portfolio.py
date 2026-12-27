@@ -57,7 +57,7 @@ class World:
     def panel(self) -> Panel:
         return Panel(DAYS, tuple(f"{1000 + j}0" for j in range(self.known["close"].shape[1])),
                      Known({k: v.astype(np.float32) for k, v in self.known.items()}),
-                     Outcomes({k: v.astype(np.float32) for k, v in self.outcomes.items()}), SPEC.version,
+                     Outcomes({k: v.astype(np.float32) for k, v in self.outcomes.items()}), {SPEC.name: SPEC.version},
                      Benchmarks(self.benchmarks))
 
     def run(self, scores: np.ndarray, style, capital: float, **options) -> Record:
