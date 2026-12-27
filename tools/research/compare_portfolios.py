@@ -37,8 +37,7 @@ def _picks(names: int, share: float) -> tuple[str, Style]:
 TILTS: Mapping[str, Style] = {f"全銘柄を傾ける ±{100 * a:g}%": Tilt(a) for a in (0.002, 0.005, 0.01, 0.02, 0.05)}
 STYLES = {**TILTS, **dict([_picks(20, 0.5), _picks(30, 0.7), _picks(50, 0.5), _picks(50, 0.8), _picks(50, 1.0)])}
 CLOSER_STYLES = {**TILTS, **dict(_picks(names, share) for share in (0.5, 0.7, 1.0) for names in (10, 20, 30, 50))}
-SMALL_STYLES = {**dict(_picks(names, share) for share in (0.5, 1.0) for names in (20, 30, 50)),
-                **{name: TILTS[name] for name in ("全銘柄を傾ける ±0.2%", "全銘柄を傾ける ±0.5%", "全銘柄を傾ける ±1%")}}
+SMALL_STYLES = {**dict(_picks(names, share) for share in (0.5, 1.0) for names in (20, 30, 50)), **TILTS}
 RECOMMENDED: Mapping[int, tuple[Style, Style]] = {
     10_000_000: (Picks(20, 0.5), Picks(20, 0.5, 3)),
     30_000_000: (Tilt(0.05), Tilt(0.05, 0.03)),
