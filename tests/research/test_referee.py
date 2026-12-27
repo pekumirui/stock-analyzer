@@ -502,7 +502,7 @@ def test_a_leak_on_a_few_scored_days_is_caught_before_passing(ledger: Ledger, mo
 
 
 @pytest.mark.parametrize("score", [
-    lambda known: known["index_close"] / np.vstack([np.full((20, CODES), np.nan), known["index_close"][:-20]]),
+    lambda known: known["index_close"] / np.vstack([np.full((20, CODES), np.nan), known["index_close"]])[:len(known["index_close"])],
     lambda known: known["noise"] - np.nanmean(np.where(known["in_TOPIX1000"] == 1, known["noise"], np.nan), axis=1, keepdims=True),
     lambda known: np.cumsum(np.nan_to_num(known["other"]), axis=0) / np.arange(1, len(known["other"]) + 1)[:, None],
     lambda known: __import__("pandas").DataFrame(known["noise"]).rolling(20, min_periods=5).mean().to_numpy(),
