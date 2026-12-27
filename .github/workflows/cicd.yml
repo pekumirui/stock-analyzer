@@ -124,6 +124,10 @@ jobs:
           if ! command -v setfacl >/dev/null 2>&1 || ! command -v getfacl >/dev/null 2>&1; then
             need+=(acl)
           fi
+          # tests/ops/test_ssh_key_only.py が本物の sshd -T で読み込み順を確かめる。
+          if ! command -v sshd >/dev/null 2>&1 && [ ! -x /usr/sbin/sshd ]; then
+            need+=(openssh-server)
+          fi
           if ! getent passwd www-data >/dev/null; then
             if [[ " ${need[*]} " != *" nginx-light "* ]]; then
               need+=(nginx-light)
