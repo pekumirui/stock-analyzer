@@ -7,6 +7,7 @@ from app.research.spec import SPEC, Gates
 
 PUBLISHED = {
     1: "d7a3657d8b2b3c6b3c6605a6596fd548161bc4b49554046217d1d8a340059f9b",
+    2: "b61d5fd30a0e5328e2e41a710402cb73a7d7bbe41b7c816e78b4111b85e086d2",
 }
 SESSIONS = [d for n in range(3700) if (d := date(2017, 1, 1) + timedelta(days=n)).weekday() < 5]
 

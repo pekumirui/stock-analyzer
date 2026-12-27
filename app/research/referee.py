@@ -21,7 +21,6 @@ from app.research.scoring import MIN_COVERAGE, Strength, day_ic, exposures, memb
 from app.research.spec import SPEC, EvaluationSpec
 
 VALIDATION_SLOTS = 3
-SNAPSHOT_EVERY = 4
 SAME_SCORES = 0.99
 SETTLED_DAYS = 60
 SHADES = 254
@@ -107,7 +106,7 @@ def ic_series(panel: Panel, spec: EvaluationSpec, universe: str, rows: Sequence[
 
 def snapshot_of(panel: Panel, spec: EvaluationSpec, rows: Sequence[int], scores: np.ndarray) -> Snapshot:
     days, out = [], []
-    for row in rows[::SNAPSHOT_EVERY]:
+    for row in rows:
         inside = members(panel.known, spec.primary_universe, row)
         if inside is None or not len(inside):
             continue
@@ -123,8 +122,8 @@ def snapshot_of(panel: Panel, spec: EvaluationSpec, rows: Sequence[int], scores:
 
 
 def similarity(ours: Snapshot, codes: Sequence[str], past: PastTrial) -> float:
-    if past.codes != tuple(codes):
-        column_of = {c: j for j, c in enumerate(past.codes)}
+    if past.basis.codes != tuple(codes):
+        column_of = {c: j for j, c in enumerate(past.basis.codes)}
         theirs = np.full((len(past.snapshot.ranks), len(codes)), MISSING, dtype=np.uint8)
         shared = [(j, column_of[c]) for j, c in enumerate(codes) if c in column_of]
         to, source = np.array(shared, dtype=int).reshape(-1, 2).T
@@ -179,11 +178,11 @@ class Case:
 
     @property
     def same_trial(self) -> PastTrial | None:
-        digest = self.panel.digest
+        basis = basis_of(self.panel, self.spec)
         for p in self.past:
             identical = p.snapshot.days == self.snapshot.days and np.array_equal(p.snapshot.ranks, self.snapshot.ranks)
             if p.direction == self.proposal.direction and (
-                    identical if p.panel_digest == digest else self.similar[p.trial_id] >= SAME_SCORES):
+                    identical if p.basis == basis else self.similar[p.trial_id] >= SAME_SCORES):
                 return p
         return None
 

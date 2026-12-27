@@ -22,7 +22,8 @@ from app.research.spec import SPEC, Stage
 SESSIONS = tuple(d for n in range(1500) if (d := date(2017, 1, 2) + timedelta(days=n)).weekday() < 5)
 STAGES = (Stage("design", SESSIONS[5], SESSIONS[450], "full"), Stage("validation", SESSIONS[451], SESSIONS[750], "verdict"),
           Stage("sealed", SESSIONS[751], SESSIONS[1000], "none"))
-TEST_SPEC = replace(SPEC, stages=STAGES, gates=replace(SPEC.gates, neutralizers=("size", "sector33")))
+TEST_SPEC = replace(SPEC, stages=STAGES, gates=replace(
+    SPEC.gates, neutralizers=("size", "sector33"), ic_step_sessions=5, newey_west_lags=4))
 ROWS, CODES, LARGE = 1060, 60, 40
 LATE = slice(50, 55)
 LATE_ROW = 300
@@ -100,9 +101,9 @@ def test_ranks_share_ties_and_are_centred() -> None:
 def test_newey_west_matches_the_textbook_sum() -> None:
     x = np.array([1.0, 3.0, 2.0, 5.0, 4.0])
     e = x - 3
-    variance = (e @ e + 2 * (2 / 3) * (e[1:] @ e[:-1]) + 2 * (1 / 3) * (e[2:] @ e[:-2])) / 5
+    variance = (e @ e + 2 * (2 / 3) * (e[1:] @ e[:-1]) + 2 * (1 / 3) * (e[2:] @ e[:-2])) / 4
     assert newey_west_t(x, 2) == pytest.approx(3 / np.sqrt(variance / 5))
-    assert newey_west_t(x, 0) == pytest.approx(3 / np.sqrt(e @ e / 25))
+    assert newey_west_t(x, 0) == pytest.approx(3 / (x.std(ddof=1) / np.sqrt(5)))
 
 
 def test_neutral_score_ignores_what_the_neutralizers_explain(ledger: Ledger) -> None:
@@ -195,6 +196,14 @@ def test_the_same_idea_on_a_new_panel_is_scored_again_under_its_first_number(led
                   Outcomes({k: v[:, order] for k, v in PANEL.outcomes.items()}), PANEL.spec_version)
     report = design(ledger, moved, _proposal("noise"), TEST_SPEC)
     assert report.trial == 1 and report.strengths is not None and ledger.trials() == 1
+
+
+def test_the_same_idea_under_new_rules_keeps_its_number_and_can_still_pass(ledger: Ledger) -> None:
+    _design(ledger, "skill")
+    report = design(ledger, PANEL, _proposal("skill"), replace(TEST_SPEC, version=9, gates=replace(TEST_SPEC.gates, ic_step_sessions=10)))
+    assert report.passed and report.trial == 1 and report.strengths["TOPIX500"].days < 50
+    with pytest.raises(Refused, match="この行列と評価仕様で"):
+        validation(ledger, PANEL, _proposal("skill"), replace(TEST_SPEC, version=10))
 
 
 def test_a_new_gate_is_one_more_row(ledger: Ledger, monkeypatch: pytest.MonkeyPatch) -> None:

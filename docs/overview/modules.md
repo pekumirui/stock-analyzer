@@ -63,6 +63,7 @@ flowchart LR
   n8 --> n10
   n8 --> n14
   n10 --> n8
+  n11 --> n7
   n11 --> n8
   n11 --> n10
   n13 --> n3
@@ -247,7 +248,7 @@ flowchart LR
 | `app/market` | `app`, `app/fin_model`, `app/paper_trade`, `app/xbrl` |
 | `app/monthly` | `app` |
 | `app/paper_trade` | `app`, `app/market` |
-| `app/research` | `app`, `app/market`, `app/paper_trade` |
+| `app/research` | `app`, `app/literature`, `app/market`, `app/paper_trade` |
 | `app/supply` | `app` |
 | `app/transcripts` | `app`, `app/corpus` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |

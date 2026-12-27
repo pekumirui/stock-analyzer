@@ -81,7 +81,7 @@ class EvaluationSpec:
 
 
 SPEC = EvaluationSpec(
-    version=1,
+    version=2,
     benchmark_code=TOPIX_TR_CODE,
     product_category="011",
     universes=(Universe("TOPIX500", TOPIX500), Universe("TOPIX1000", (*TOPIX500, "TOPIX Small 1"))),
@@ -115,8 +115,8 @@ SPEC = EvaluationSpec(
         cost_multiplier=2.0,
         max_similarity=0.7,
         neutralizers=("value", "size", "sector33", "volatility", "momentum", "liquidity"),
-        ic_step_sessions=5,
-        newey_west_lags=4,
+        ic_step_sessions=20,
+        newey_west_lags=0,
     ),
     tunable_gates=("min_t", "neutralizers", "ic_step_sessions", "newey_west_lags"),
 )

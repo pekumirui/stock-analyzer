@@ -164,7 +164,7 @@ def newey_west_t(series: np.ndarray, lags: int) -> float:
     variance = centered @ centered / n
     for lag in range(1, min(lags, n - 1) + 1):
         variance += 2 * (1 - lag / (lags + 1)) * (centered[lag:] @ centered[:-lag]) / n
-    return float(series.mean() / np.sqrt(variance / n)) if variance > 0 else float("nan")
+    return float(series.mean() / np.sqrt(variance / (n - 1))) if variance > 0 else float("nan")
 
 
 @dataclass(frozen=True)

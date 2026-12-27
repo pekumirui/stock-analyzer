@@ -133,8 +133,7 @@ class Snapshot:
 class PastTrial(NamedTuple):
     trial_id: int
     direction: int
-    panel_digest: str
-    codes: tuple[str, ...]
+    basis: Basis
     snapshot: Snapshot
 
 
@@ -195,14 +194,14 @@ class Ledger:
                 spec_fingerprint=basis.spec_fingerprint, referee=referee)).inserted_primary_key[0]
 
     def past_trials(self) -> list[PastTrial]:
-        rows = self._rows(select(TrialRow.trial_id, AttemptRow.direction, PanelRow.digest, PanelRow.codes, TrialRow.days,
-                                 TrialRow.snapshot)
+        rows = self._rows(select(TrialRow.trial_id, AttemptRow.direction, PanelRow.digest, PanelRow.codes, AttemptRow.spec_version,
+                                 AttemptRow.spec_fingerprint, TrialRow.days, TrialRow.snapshot)
                           .join(AttemptRow, AttemptRow.attempt_id == TrialRow.attempt_id)
                           .join(PanelRow, PanelRow.digest == AttemptRow.panel_digest).order_by(TrialRow.trial_id))
         out = []
-        for trial_id, direction, digest, codes, days, blob in rows:
+        for trial_id, direction, digest, codes, version, fingerprint, days, blob in rows:
             columns = tuple(json.loads(codes))
-            out.append(PastTrial(trial_id, direction, digest, columns,
+            out.append(PastTrial(trial_id, direction, Basis(digest, columns, version, fingerprint),
                                  Snapshot(tuple(json.loads(days)), _unpack(blob, len(columns)))))
         return out
 

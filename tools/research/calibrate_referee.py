@@ -5,6 +5,7 @@ import sys
 import zlib
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
 from time import perf_counter
 
@@ -24,14 +25,17 @@ from app.research.spec import SPEC
 DEFAULT_PANEL = Path.home() / "research" / "panel"
 LOOK_AHEAD_GATES = ("look_ahead", "fixed_positions", "look_ahead_every_day")
 SEED = 966
+FINEST = replace(SPEC, gates=replace(SPEC.gates, ic_step_sessions=5))
 BATCH = 100
 PERSISTENCE = (0.0, 0.9, 0.98, 0.995)
 PLANTED_PERSISTENCE = (0.9, 0.98, 0.995)
 STRENGTHS = (0.02, 0.03, 0.05)
 TRIALS = (1, 100, 1000)
 STEPS = (5, 10, 20)
+STAGES = ("design", "validation")
+NOISE, SHUFFLED = "雑音 φ =", "項目の銘柄を取り違え"
 LAGS = (0, 1, 2, 3, 4, 6, 8, 12, 16, 24)
-TAILS = (3.0, 3.5, 4.06, 4.5)
+TARGET = "0.03"
 LABELS = ("scale", "sector33", "adj_factor", *(f"in_{u.name}" for u in SPEC.universes))
 
 
@@ -69,18 +73,23 @@ def shuffled_series(panel: Panel, days: Sequence[Slate], draws: int, rng: np.ran
 
 
 def t_values(series: np.ndarray, step: int, lags: int) -> np.ndarray:
-    thinned = series[::step // SPEC.gates.ic_step_sessions]
+    thinned = series[::step // FINEST.gates.ic_step_sessions]
     return np.array([newey_west_t(one[np.isfinite(one)], lags) for one in thinned.T])
 
 
 def nulls(panel: Panel, draws: int, seed: int) -> dict[str, np.ndarray]:
-    days = slates(panel, SPEC, SPEC.primary_universe, scored_rows(panel, SPEC, "design"))
-    out = {f"noise {phi}": noise_series(panel, days, phi, draws, rng_for(seed, "noise", phi)) for phi in PERSISTENCE}
-    return {**out, "shuffled": shuffled_series(panel, days, draws, rng_for(seed, "shuffled"))}
+    out = {}
+    for stage in STAGES:
+        days = slates(panel, SPEC, SPEC.primary_universe, scored_rows(panel, FINEST, stage))
+        for phi in PERSISTENCE:
+            out[f"{NOISE} {phi}|{stage}"] = noise_series(panel, days, phi, draws, rng_for(seed, "noise", phi, stage))
+        out[f"{SHUFFLED}|{stage}"] = shuffled_series(panel, days, draws, rng_for(seed, "shuffled", stage))
+        print(f"{stage} done", file=sys.stderr, flush=True)
+    return out
 
 
 def real_spreads(panel: Panel) -> dict[str, float]:
-    rows = scored_rows(panel, SPEC, "design")
+    rows = scored_rows(panel, FINEST, "design")
     without_value = replace(SPEC, gates=replace(SPEC.gates, neutralizers=tuple(n for n in SPEC.gates.neutralizers if n != "value")))
     out = {}
     for name, item, spec in (("予想益回り", "forecast_profit", SPEC), ("簿価/時価（value の中立化なし）", "equity", without_value)):
@@ -93,7 +102,7 @@ def real_spreads(panel: Panel) -> dict[str, float]:
 class Planter:
     def __init__(self, panel: Panel) -> None:
         self.panel = panel
-        self.rows = {stage: scored_rows(panel, SPEC, stage) for stage in ("design", "validation")}
+        self.rows = {stage: scored_rows(panel, FINEST, stage) for stage in STAGES}
         self.all_rows = [r for rows in self.rows.values() for r in rows]
         self.days = {u.name: {s.row: s for s in slates(panel, SPEC, u.name, self.all_rows)} for u in SPEC.universes}
         self.answer = {}
@@ -247,34 +256,60 @@ def table(head: Sequence[str], rows: Iterable[Sequence[object]]) -> None:
 
 def show_nulls(found: Mapping[str, np.ndarray]) -> None:
     chosen = SPEC.gates.ic_step_sessions, SPEC.gates.newey_west_lags
-    plain = bonferroni_line(SPEC.gates.false_positive_rate, 1)
-    t = {(name, step, lags): t_values(series, step, lags) for name, series in found.items() for step in STEPS for lags in LAGS}
-    draws = {name: series.shape[1] for name, series in found.items()}
-    table(["でたらめな案", "回数", f"t ≥ {plain:.2f}", *(f"試行 {n} 回の線 {design_line(SPEC, n):.2f} を超えた数" for n in TRIALS)],
-          ((name, draws[name], f"{(t[(name, *chosen)] >= plain).mean():.2%}",
-            *(int((t[(name, *chosen)] >= design_line(SPEC, n)).sum()) for n in TRIALS)) for name in found))
-    pooled = {(step, lags): np.concatenate([t[name, step, lags] for name in found]) for step in STEPS for lags in LAGS}
-    table(["間隔", "ラグ", *found, "全部", "全部のうち t の標準偏差", *(f"t ≥ {x}" for x in TAILS)],
-          ((step, lags, *(f"{(t[name, step, lags] >= plain).mean():.2%}" for name in found), f"{(x >= plain).mean():.2%}",
-            f"{x.std():.3f}", *(int((x >= tail).sum()) for tail in TAILS)) for (step, lags), x in pooled.items()))
+    rate = SPEC.gates.false_positive_rate
+    plain, after = bonferroni_line(rate, 1), bonferroni_line(rate, VALIDATION_SLOTS)
+    series = {stage: {k.split("|")[0]: x for k, x in found.items() if k.endswith(stage)} for stage in STAGES}
+    names = list(series["design"])
+
+    def share(x: np.ndarray, line: float) -> str:
+        return f"{(x >= line).mean():.2%}"
+
+    t = {(name, *grid): t_values(series["design"][name], *grid) for name in names for grid in product(STEPS, LAGS)}
+    second = {name: t_values(series["validation"][name], *chosen) for name in names}
+    rows = [(name, t[(name, *chosen)], second[name]) for name in names]
+    rows.append(("全部", *(np.concatenate(x) for x in zip(*(r[1:] for r in rows)))))
+    table(["でたらめな案", "回数", f"design で t ≥ {plain:.2f}", *(f"{n} 回目の線 {design_line(SPEC, n):.2f}" for n in TRIALS),
+           "同じ数を試して 1 つでも通る率 " + " / ".join(map(str, TRIALS)), f"validation で t ≥ {after:.2f}"],
+          ((name, len(x), share(x, plain), *(int((x >= design_line(SPEC, n)).sum()) for n in TRIALS),
+            " / ".join(f"{1 - (1 - (x >= design_line(SPEC, n)).mean()) ** n:.1%}" for n in TRIALS), share(y, after))
+           for name, x, y in rows))
+    whole = {grid: np.concatenate([t[(name, *grid)] for name in names]) for grid in product(STEPS, LAGS)}
+    table(["間隔", "ラグ", *names, "全部", *(f"{n} 回目の線 {design_line(SPEC, n):.2f}" for n in TRIALS)],
+          ((*grid, *(share(t[(name, *grid)], plain) for name in names), share(x, plain),
+            *(int((x >= design_line(SPEC, n)).sum()) for n in TRIALS)) for grid, x in whole.items()))
 
 
 def show_planted(found: Mapping[str, np.ndarray]) -> None:
     primary, other = (u.name for u in SPEC.universes)
-    step, lags = SPEC.gates.ic_step_sessions, SPEC.gates.newey_west_lags
+    chosen = SPEC.gates.ic_step_sessions, SPEC.gates.newey_west_lags
     after = bonferroni_line(SPEC.gates.false_positive_rate, VALIDATION_SLOTS)
+    cells = list(dict.fromkeys(tuple(k.split("|")[:3]) for k in found))
+
+    def detected(cell: tuple[str, ...], grid: tuple[int, int]) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray]]:
+        at = {(u, stage): found["|".join((*cell, u, stage))][::grid[0] // FINEST.gates.ic_step_sessions]
+              for u in (primary, other) for stage in STAGES}
+        t = {stage: t_values(found["|".join((*cell, primary, stage))], *grid) for stage in STAGES}
+        same = {stage: np.nanmean(at[other, stage], axis=0) > 0 for stage in STAGES}
+        passed = [(t["design"] >= design_line(SPEC, n)) & same["design"] for n in TRIALS]
+        return t["design"], passed, [d & (t["validation"] >= after) & same["validation"] for d in passed]
+
     rows = []
-    for strength, label, phi in dict.fromkeys(tuple(k.split("|")[:3]) for k in found):
-        at = {(u, stage): found[f"{strength}|{label}|{phi}|{u}|{stage}"] for u in (primary, other) for stage in ("design", "validation")}
-        t = {stage: t_values(at[primary, stage], step, lags) for stage in ("design", "validation")}
-        same = {stage: np.nanmean(at[other, stage], axis=0) > 0 for stage in ("design", "validation")}
-        ok = [(t["design"] >= design_line(SPEC, n)) & same["design"] for n in TRIALS]
-        both = [d & (t["validation"] >= after) & same["validation"] for d in ok]
-        ic = at[primary, "design"]
-        rows.append((strength, label, phi, f"{np.nanmean(ic):.3f}", f"{np.nanstd(ic, axis=0).mean():.3f}",
-                     f"{np.median(t['design']):.1f}", *(f"{x.mean():.0%}" for x in (*ok, *both))))
-    table(["仕込んだ IC", "ばらつき", "粘り", "出た IC", "IC の標準偏差", "t の中央値", *(f"design {n} 回" for n in TRIALS),
-           *(f"validation も {n} 回" for n in TRIALS)], rows)
+    for cell in cells:
+        t, passed, both = detected(cell, chosen)
+        ic = found["|".join((*cell, primary, "design"))]
+        rows.append((*cell, f"{np.nanmean(ic):.3f}", f"{np.nanstd(ic, axis=0).mean():.3f}", f"{np.median(t):.1f}",
+                     *(f"{x.mean():.0%}" for x in (*passed, *both))))
+    table(["仕込んだ IC", "ばらつき", "粘り", "出た IC", "IC の標準偏差", "t の中央値", *(f"design {n} 回目" for n in TRIALS),
+           *(f"validation も {n} 回目" for n in TRIALS)], rows)
+    labels = list(dict.fromkeys(c[1] for c in cells))
+    rows = []
+    for grid in product(STEPS, LAGS):
+        shares = []
+        for label in labels:
+            each = [detected(c, grid) for c in cells if c[0] == TARGET and c[1] == label]
+            shares += [f"{np.mean([e[1][i] for e in each]):.0%}" for i in range(len(TRIALS))]
+        rows.append((*grid, *shares))
+    table(["間隔", "ラグ", *(f"{label}・{n} 回目" for label in labels for n in TRIALS)], rows)
 
 
 def main() -> None:
