@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Depends, Path, Query
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.engine import Engine
 
-from ..literature import additions, labels, related, store
+from ..literature import additions, jstage, labels, related, store
 from ..literature.browse import Listing, Sort, View, browse, view_counts
 from ..literature.db import IdKind, SectionRow, State, open_engine, read_engine, work_dir
 from ..literature.pdf_file import MAX_BYTES
@@ -115,12 +115,18 @@ class LiteratureAttach(Shape):
     max_mb: int
 
 
+class LiteratureCredit(Shape):
+    name: str
+    url: str
+
+
 class LiteratureWork(LiteratureHead):
     abstract: str
     landing_url: str | None
     source_pdf_url: str | None
     pdf_url: str | None
     attach: LiteratureAttach | None
+    credit: LiteratureCredit | None
     ids: list[LiteratureId]
     has_text: bool
     text_note: str
@@ -245,6 +251,7 @@ def literature_work(work_id: int = WorkId, engine: Engine = Depends(_engine)):
         "source_pdf_url": work.pdf_url,
         "pdf_url": f"/api/literature/{work_id}/pdf" if detail.has_original_pdf else None,
         "attach": _attach(work.state),
+        "credit": {"name": jstage.NAME, "url": jstage.HOME} if jstage.gave(engine, detail) else None,
         "ids": [{"kind": kind.value, "value": v} for kind, values in detail.ids.items() for v in values],
         "has_text": work.text_source is not None,
         "text_note": labels.text_note(detail),

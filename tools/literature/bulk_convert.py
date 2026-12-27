@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.literature import convert
 from app.literature.convert import Answer, ConversionFailed, Part, Result
 from app.literature.db import JST
+from app.literature.pdf_file import CJK
 from tools.literature.claude_cli import Claude, Limited, NotOnPlan, Spent, Trouble, Window
 
 GATE = ("ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 stock-vps-new "
@@ -36,6 +37,7 @@ LOOK_AGAIN_SEC = 300
 TOKENS_IN_PER_PAGE = 4000
 TOKENS_OUT_PER_PAGE = 1100
 ORIGINAL = "original.pdf"
+POPPLER_JAPANESE = Path("/usr/share/poppler/cMap/Adobe-Japan1")
 TROUBLE = "trouble"
 WINDOW_NAMES = {"five_hour": "5 時間枠", "seven_day": "週の枠"}
 
@@ -122,7 +124,14 @@ class Run:
         raise Stopped
 
     def waiting(self) -> list[Work]:
-        return [Work(**json.loads(line)) for line in self.ask_gate("list").splitlines() if line.strip()]
+        works = [Work(**json.loads(line)) for line in self.ask_gate("list").splitlines() if line.strip()]
+        if POPPLER_JAPANESE.exists():
+            return works
+        legible = [w for w in works if not CJK.search(w.title)]
+        if len(legible) < len(works):
+            print(f"日本語の論文 {len(works) - len(legible)} 本を飛ばす。poppler-data が無く、claude に渡る画像から日本語が抜ける"
+                  "（sudo apt install poppler-data）", flush=True)
+        return legible
 
     def pause(self, resets_at: float, why: str) -> None:
         resume_at = resets_at + RESET_SLACK_SEC

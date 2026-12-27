@@ -295,6 +295,7 @@ flowchart LR
 `jobs/literature/literature.py`
 
 - 起動: 毎日 0〜10・12〜23 時の毎時 05 分（`--steps add,fetch,figures --minutes 50`）
+- 起動: 毎日 02:47（`--steps jstage --minutes 40`）
 - 起動: 毎日 17:12・23:12（`--steps judge`）
 - 起動: 毎日 17:41・20:41（`--steps pdf`）
 - 起動: 毎日 12:47・18:47（`--steps relate`）
@@ -305,10 +306,10 @@ flowchart LR
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
-| `--steps` |  | `','.join((s for s in STEPS if s != PAID_STEP))` | 流す手順。カンマ区切りで add, collect, judge, cite, fetch（arXiv の本文）, pdf（OpenAlex の PDF）, figures（arXiv の図）, convert, relate。相手ごとのロックをほかの回が持っていれば、その手順だけ飛ばす。convert は従量課金の Batch に PDF を送り、前の回の結果を受け取る。省略では流さない |
+| `--steps` |  | `','.join((s for s in STEPS if s not in ONLY_WHEN_NAMED))` | 流す手順。カンマ区切りで add, collect, judge, cite, fetch（arXiv の本文）, pdf（OpenAlex の PDF）, jstage（J-STAGE の PDF）, figures（arXiv の図）, convert, relate。相手ごとのロックをほかの回が持っていれば、その手順だけ飛ばす。jstage は OpenAlex に無い論文だけを、1 日 25 本まで取る。convert は従量課金の Batch に PDF を送り、前の回の結果を受け取る。省略では、jstage と convert を流さない |
 | `--venues` |  |  | collect が読む場所。venues.json の key か取り方（arxiv, openalex, jalc）をカンマ区切りで。省略で全部 |
-| `--limit` | int | `0` | judge・fetch・pdf・figures・convert・relate がそれぞれ新しく扱う論文の数。0 で全部 |
-| `--minutes` | int | `0` | fetch・pdf・figures は、始めてからこの分数を過ぎたら残りを次の回に任せる。0 で終わるまで |
+| `--limit` | int | `0` | judge・fetch・pdf・jstage・figures・convert・relate がそれぞれ新しく扱う論文の数。0 で全部 |
+| `--minutes` | int | `0` | fetch・pdf・jstage・figures は、始めてからこの分数を過ぎたら残りを次の回に任せる。0 で終わるまで |
 | `--since` | date.fromisoformat |  | collect がこの日（YYYY-MM-DD）以降に出た・直った論文を取る。省略すると arXiv は前回の続き、ほかは 2024 年以降を全部読み直す |
 
 ## migrate

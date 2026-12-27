@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 
 import fs_tools
 from app.lake.decisions import Choice
-from app.literature import related, store
+from app.literature import jstage, related, store
 from app.literature.db import IdKind, State, TextSource, read_engine, work_dir
 from app.literature.fetch import image_type
 from app.literature.judge import QUESTIONS
@@ -55,6 +55,7 @@ _NO_TEXT = {
     State.HAS_PDF: "無い。原本 PDF はあるので、literature_page の page で 1 ページずつ画像にして読む",
     State.NO_TEXT: "無い。自動では取れなかったので、公式ページで読む",
 }
+_AWAITS_JSTAGE = "無い。J-STAGE から PDF を取る順番を待っている"
 
 
 @dataclass(frozen=True)
@@ -145,18 +146,20 @@ def _detail(engine: Engine, args: dict[str, Any]) -> WorkDetail:
 def _text_status(detail: WorkDetail) -> str:
     work = detail.work
     if work.text_source is None:
-        return _NO_TEXT[work.state]
+        return _AWAITS_JSTAGE if jstage.will_ask(work) else _NO_TEXT[work.state]
     status = _MADE_FROM[work.text_source]
     if work.state is not State.READY:
         status += "。ただし前の版で、新しい版の本文はこれから作る"
     return f"{status}。図 {detail.awaited_figures} 枚はこれから取る" if detail.awaited_figures else status
 
 
-def _head(detail: WorkDetail) -> dict[str, Any]:
+def _head(engine: Engine, detail: WorkDetail) -> dict[str, Any]:
     work = detail.work
     marks = _marks(work)
     if work.needs_review:
         marks["needs_review"] = "本文に、原本と合わない数字か抜けがありそう。使う所は原本で確かめる"
+    if jstage.gave(engine, detail):
+        marks["source"] = f"Powered by {jstage.NAME} {jstage.HOME}"
     return {"id": str(work.work_id), "title": work.title, **marks, "official_page": work.landing_url}
 
 
@@ -177,7 +180,7 @@ def tool_literature_read(args: dict[str, Any]) -> list[dict[str, Any]]:
     size = fs_tools.clamp_int(args.get("max_chars"), READ_DEFAULT_CHARS, 1, READ_MAX_CHARS, "max_chars")
     body = found.text[offset:offset + size]
     end = offset + len(body)
-    head = {**_head(detail), "section": number, "section_title": found.title if number else ABSTRACT, "chars": chars,
+    head = {**_head(engine, detail), "section": number, "section_title": found.title if number else ABSTRACT, "chars": chars,
             "offset": offset, "next_offset": end if end < chars else None}
     return _texts(_json(head), body)
 
@@ -196,7 +199,7 @@ def _related(engine: Engine, work_id: int) -> dict[str, Any]:
 def _overview(engine: Engine, detail: WorkDetail) -> list[dict[str, Any]]:
     work = detail.work
     head = _json({
-        **_head(detail), "authors": ", ".join(work.authors), "published": work.published, "venue": work.venue_name,
+        **_head(engine, detail), "authors": ", ".join(work.authors), "published": work.published, "venue": work.venue_name,
         "ids": {kind.value: ", ".join(values) for kind, values in detail.ids.items()}, "tags": work.tags,
         "text": _text_status(detail), "original_pdf": detail.has_original_pdf, "abstract": work.abstract or "無い",
         "related": _related(engine, work.work_id) or "無い",
@@ -244,7 +247,7 @@ def _figure(engine: Engine, detail: WorkDetail, name: str, dpi: int) -> str | li
     if path is None:
         later = f"。ほかに {detail.awaited_figures} 枚は、これから取る" if detail.awaited_figures else ""
         raise ValueError(f"図 {name} は無い。ある図: {', '.join(figures) or 'なし'}{later}")
-    head = {**_head(detail), "figure": name}
+    head = {**_head(engine, detail), "figure": name}
     if at := figures.get(name):
         head |= {"section": at.section, "caption": at.caption or "無い（章の本文の前後にある）"}
     data = path.read_bytes()
@@ -273,7 +276,7 @@ def _pdf_page(engine: Engine, detail: WorkDetail, page: int, dpi: int) -> list[d
         png = render_page_png(pdf, page, dpi=dpi)
     except pdfium.PdfiumError as exc:
         raise ValueError(f"原本 PDF を画像にできない。公式ページで確かめる: {official}") from exc
-    return [*_texts(_json({**_head(detail), "page": page, "total_pages": total})), _image(png, "png")]
+    return [*_texts(_json({**_head(engine, detail), "page": page, "total_pages": total})), _image(png, "png")]
 
 
 def tool_literature_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:

@@ -212,6 +212,7 @@ function litHeadHtml(d){
     + `<p class="lit-meta">${mdEsc(litDay(d.published))} · ${mdEsc(d.venue_name)}${litMarkHtml(d.marks)}<span class="lit-ids">${mdEsc(ids)}</span></p>`
     + `<p class="lit-tags">${litTagHtml(d.tags)}</p>`
     + (actions.length ? `<p class="lit-links">${actions.join("")}</p>` : "")
+    + (d.credit ? `<p class="lit-meta lit-credit">Powered by ${litLink(d.credit.url, mdEsc(d.credit.name))}</p>` : "")
     + (d.abstract ? `<div class="lit-abstract"><h3>要旨</h3>${d.abstract.split(/\n\s*\n/).map(p => `<p>${litPlain(p)}</p>`).join("")}</div>` : "")
     + (d.text_note ? `<p class="lit-note">${mdEsc(d.text_note)}</p>` : "")
     + (d.attach ? litAttachHtml(d.attach) : "");

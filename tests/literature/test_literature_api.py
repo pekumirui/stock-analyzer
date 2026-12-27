@@ -11,7 +11,8 @@ from app.literature.judge import QUESTIONS
 from app.literature.markdown import Section
 from app.literature.store import Record, Tag
 
-from tests.literature.world import put_figures
+from tests.literature.paper_pdf import make_pdf
+from tests.literature.world import Article, put_figures
 
 SCRIPT = "<script>alert(1)</script>"
 PAPER = Record(ids={IdKind.ARXIV: "2612.00001"}, title="Momentum in stock returns", authors=("Hanako Yamada", "J. Doe"),
@@ -141,6 +142,22 @@ def test_a_paper_without_text_says_why_and_a_pdf_conversion_says_what_to_check(c
     pdf = c.get(body["pdf_url"])
     assert (pdf.status_code, pdf.content, pdf.headers["content-type"]) == (200, b"%PDF-1.7 body", "application/pdf")
     assert pdf.headers["x-content-type-options"] == "nosniff" and pdf.headers["content-disposition"].startswith("inline")
+
+
+def test_a_paper_from_jstage_says_it_is_waiting_and_then_names_the_source(c, world, engine) -> None:
+    article = Article("10.11517/x1", make_pdf([["Momentum pays."]]))
+    work_id = store.put_record(engine, replace(PAPER, ids={IdKind.DOI: article.doi}, venue="jsai_sig",
+                                               pdf_url=f"https://www.jstage.jst.go.jp{article.folder}/_pdf"), asked=True).work_id
+    store.mark_no_text(engine, work_id, store.NOTHING_TO_FETCH)
+    body = c.get(f"/api/literature/{work_id}").json()
+    assert (body["text_note"], body["credit"]) == (labels.AWAITS_JSTAGE, None) and body["attach"]
+
+    world.articles = [article]
+    world.run("--steps", "jstage")
+
+    body = c.get(f"/api/literature/{work_id}").json()
+    assert body["credit"] == {"name": "J-STAGE", "url": "https://www.jstage.jst.go.jp/browse/-char/ja"}
+    assert body["text_note"] == labels.WITHOUT_TEXT[State.HAS_PDF]
 
 
 def test_a_figure_opened_directly_cannot_run_scripts(c, engine, ready) -> None:

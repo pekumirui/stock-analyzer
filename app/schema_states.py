@@ -40,6 +40,7 @@ TRANSCRIPTS = "app/transcripts/__init__.py"
 LOGMI = "app/transcripts/logmi.py"
 LITERATURE = "app/literature/store.py"
 LITERATURE_FETCH = "app/literature/fetch.py"
+LITERATURE_JSTAGE = "app/literature/jstage.py"
 
 INTRO = (
     "正は `app/schema_states.py`（`python -m tools.schema.render` で作り直す）。"
@@ -340,11 +341,11 @@ TRANSITIONS[("works", "state")] = Machine(
         Edge("no_text", "wanted", "本文が現れた", "arXiv の新しい版か番号、OpenAlex の PDF が後から付いた", _RENEWED),
         Edge("wanted", "ready", "本文を入れた", "arXiv の Web 版を Markdown にできた。図はまだ無くてもよい", _TEXT_SAVED),
         Edge("has_pdf", "ready", "本文を入れた", "PDF を Markdown にできた", _TEXT_SAVED),
-        *(Edge(s, "has_pdf", "PDF が付いた", when, _PDF_ATTACHED) for s, when in (
-            ("wanted", "arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex の PDF を取れた"), ("borderline", "持ち主が PDF を付けた"),
-            ("no_text", "持ち主が PDF を付けた"), ("ready", "持ち主が PDF を付けた"))),
-        Edge("wanted", "no_text", "取れる本文が無い", "取り下げ、arXiv にも OpenAlex にも本文が無い、PDF が使えない、続けて取れなかった", (
-            (LITERATURE_FETCH, "from_arxiv"), (LITERATURE_FETCH, "from_openalex"), (LITERATURE, "mark_no_text"), (LITERATURE, "record_failure"))),
+        *(Edge(s, "has_pdf", "PDF が付いた", when, (*_PDF_ATTACHED, (LITERATURE_JSTAGE, "take")) if "J-STAGE" in when else _PDF_ATTACHED) for s, when in (
+            ("wanted", "arXiv の Web 版が無いか読めず PDF を取れた。arXiv に無く OpenAlex か J-STAGE の PDF を取れた"), ("borderline", "持ち主が PDF を付けた"),
+            ("no_text", "J-STAGE の PDF を取れた。または、持ち主が PDF を付けた"), ("ready", "持ち主が PDF を付けた"))),
+        Edge("wanted", "no_text", "取れる本文が無い", "取り下げ、arXiv にも OpenAlex にも本文が無い、PDF が使えない、続けて取れなかった。J-STAGE の PDF を待つ論文は、番が来るまでここにいる", (
+            (LITERATURE_FETCH, "from_arxiv"), (LITERATURE_FETCH, "from_openalex"), (LITERATURE_JSTAGE, "take"), (LITERATURE, "mark_no_text"), (LITERATURE, "record_failure"))),
         *(Edge(s, START, "1 件にまとめた", "別々に入った 2 行が同じ論文と分かり、進んでいる方へまとめて消す", ((LITERATURE, "_join"),))
           for s in LITERATURE_STATES),
     ),

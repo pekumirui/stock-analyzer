@@ -47,6 +47,8 @@ SHELL=/bin/bash
 12 17,23 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps judge
 # OpenAlex の PDF。1 日の無料枠も同じ頃に戻る。日曜の朝の収集と重ねない
 41 17,20 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps pdf
+# J-STAGE の PDF。許可の条件どおり、1 日 1 回、深夜に、10 秒おきに 1 本ずつ、25 本まで。前の日の pdf で OpenAlex に無かった論文だけを取る
+47 2 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps jstage --minutes 40
 47 12,18 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --steps relate
 # 一流誌・国際会議・NBER（OpenAlex）と日本の学会（JaLC）は日曜の朝に 2024 年以降を読み直し、引用とよく引用される古典も足す。OPENALEX_API_KEY が無ければ JaLC だけ
 17 6 * * 0 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/literature/literature.py --venues openalex,jalc --steps collect,judge,cite
