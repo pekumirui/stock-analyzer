@@ -315,7 +315,7 @@ def test_summary_of_a_hand_made_record() -> None:
     days = (date(2018, 12, 28), date(2019, 1, 4), date(2019, 1, 7), date(2020, 1, 6))
     nothing = dict.fromkeys(("dividend", "impact", "core_cost", "expired_value", "cash", "core", "names"), np.zeros(4))
     record = Record(days, np.array([100.0, 110, 99, 99]), np.array([100.0, 100, 100, 110]),
-                    {**nothing, "spread": np.array([0, 1.0, 0, 0]), "traded": np.array([0, 100.0, 0, 0])}, ("10000",), np.zeros((4, 1)))
+                    {**nothing, "spread": np.array([0, 1.0, 0, 0]), "traded": np.array([0, 100.0, 0, 0])}, ("10000",), np.zeros((4, 1)), 5)
     s = record.summary()
     assert s.excess_by_year == pytest.approx({2019: -0.01, 2020: 1 / 1.1 - 1})
     assert s.worst_relative_drawdown == pytest.approx(99 / 110 / 1.1 - 1)

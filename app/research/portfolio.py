@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
 from math import inf, nan, sqrt
@@ -239,7 +239,7 @@ class Costs:
         tiers = sorted(spec.cost_tiers, key=lambda t: t.min_daily_turnover)
         at = np.searchsorted([t.min_daily_turnover for t in tiers], turnover, side="right") - 1
         half = np.array([t.half_spread_bps for t in tiers])[at] / 1e4
-        with np.errstate(divide="ignore"):
+        with np.errstate(divide="ignore", invalid="ignore"):
             impact = np.where(turnover > 0, spec.impact_coefficient * sigma / np.sqrt(turnover), inf)
         return cls(half * multiplier, impact * multiplier)
 
@@ -441,7 +441,7 @@ class Record:
     daily: dict[str, np.ndarray]
     codes: tuple[str, ...]
     shares: np.ndarray
-    lags: int = field(default=SPEC.horizon_sessions // SPEC.tranches)
+    lags: int
 
     @cached_property
     def returns(self) -> np.ndarray:
@@ -520,7 +520,7 @@ def simulate(market: Market, scores: np.ndarray, style: Style, capital: float, *
     first_fill = (market.total_open if fill == "open" else market.total)[start + 1]
     return Record(market.sessions[start:stop], np.array(nav), np.append(first_fill, market.total[start + 1:stop]),
                   {name: np.array(values) for name, values in daily.items()},
-                  tuple(market.panel.codes[j] for j in market.columns), np.array(shares, dtype=np.float32))
+                  tuple(market.panel.codes[j] for j in market.columns), np.array(shares, dtype=np.float32), plan.every)
 
 
 def combine(market: Market, parts: Sequence[np.ndarray]) -> np.ndarray:
