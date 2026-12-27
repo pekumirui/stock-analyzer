@@ -28,6 +28,7 @@ SURVEY = {"超過": 0.007, "追跡誤差": 0.026, "指数に対する最大の�
 PLENTY = 10 ** 12
 COSTLESS = replace(SPEC, cost_tiers=(CostTier(0, 0.0),), impact_coefficient=0.0)
 CLOSEST = 30_000_000
+LARGE = {u.name for u in SPEC.universes}
 
 
 def _picks(names: int, share: float) -> tuple[str, Style]:
@@ -223,8 +224,8 @@ def compare_styles(planted: Planted, capitals: tuple[int, ...], seeds: int) -> N
           f"乱数ごとのばらつき {np.std(measured, axis=0, ddof=1).round(4).tolist()}")
     for capital in capitals:
         print(f"\n資金 {capital:,} 円\n")
-        large = planted.market.universe in {u.name for u in SPEC.universes}
-        show(trials(planted, SMALL_STYLES if not large else CLOSER_STYLES if capital == CLOSEST else STYLES, capital, seeds))
+        styles = SMALL_STYLES if planted.market.universe not in LARGE else CLOSER_STYLES if capital == CLOSEST else STYLES
+        show(trials(planted, styles, capital, seeds))
 
 
 def compare_assumptions(planted: Planted, capitals: tuple[int, ...], seeds: int) -> None:
@@ -267,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         if name in wanted:
             check(panel)
     if {"styles", "assumptions"} & {*wanted}:
-        market = Market(through_design(panel, SPEC), args.universe)
+        market = Market(panel if args.universe in LARGE else through_design(panel, SPEC), args.universe)
         for tranches in args.tranches or [SPEC.tranches]:
             planted = Planted(market, replace(SPEC, tranches=tranches))
             for name, compare in (("styles", compare_styles), ("assumptions", compare_assumptions)):
