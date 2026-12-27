@@ -116,6 +116,8 @@ journalctl -u stock-kernel-reboot.service -n 50
 
 sshd はパスワードを受け付けない。手元の公開鍵は `deploy/admin_keys` に書いてデプロイする。
 
+`provision.sh`（`deploy/ssh_key_only.sh`）が `/etc/ssh/sshd_config.d/00-key-only.conf` を置く。sshd は先に読んだ値を使うので、cloud-init の `50-cloud-init.conf`（`PasswordAuthentication yes`）より前の名前にしている。`sshd -T` で鍵だけになったことを確かめてから reload し、なっていなければ元のファイルに戻してデプロイを止める。置き換えたファイルは `/var/backups/ssh-key-only/` に残す。
+
 ```
 # 手元 ~/.ssh/config の例
 Host stock-vps

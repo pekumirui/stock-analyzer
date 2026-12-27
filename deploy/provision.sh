@@ -149,14 +149,10 @@ if [[ -f "$APP_DIR/deploy/admin_keys" ]]; then
   done < "$APP_DIR/deploy/admin_keys"
 fi
 
-write_if_changed /etc/ssh/sshd_config.d/99-key-only.conf 644 <<'EOF'
-PermitRootLogin prohibit-password
-PubkeyAuthentication yes
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-EOF
-sshd -t
-systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+# shellcheck source=ssh_key_only.sh
+# shellcheck disable=SC1091
+source "$APP_DIR/deploy/ssh_key_only.sh"
+ssh_key_only_apply
 
 install -d -m 755 "$ACME_ROOT"
 usermod -aG systemd-journal,adm "$STOCK_USER" 2>/dev/null || true
