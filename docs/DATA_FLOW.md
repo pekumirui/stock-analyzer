@@ -90,6 +90,7 @@
 - `embeddings`
 - `extractions`
 - `json_each`
+- `jstage`
 - `judgements`
 - `limit_move_reasons__old`
 - `market_cells`
