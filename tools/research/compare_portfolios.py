@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from bisect import bisect_right
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
@@ -13,10 +14,10 @@ if str(ROOT) not in sys.path:
 
 import numpy as np
 
-from app.research.panel import Benchmarks, Outcomes, Panel, load
+from app.research.panel import Benchmarks, Known, Outcomes, Panel, load
 from app.research.portfolio import (CORE, SESSIONS_A_YEAR, Costs, Market, Picks, Style, Summary, Tilt, View, centred_ranks,
                                     combine, simulate)
-from app.research.spec import SPEC, CostTier, EvaluationSpec
+from app.research.spec import SPEC, UNIVERSE_NAMES, CostTier, EvaluationSpec
 
 SEED = 967
 STRENGTHS = (0.0, 0.03, 0.05)
@@ -26,7 +27,6 @@ INDICATORS = {"利益利回り": 1, "純資産倍率の逆数": 1, "予想の修
 SURVEY = {"超過": 0.007, "追跡誤差": 0.026, "指数に対する最大の負け幅": -0.049}
 PLENTY = 10 ** 12
 COSTLESS = replace(SPEC, cost_tiers=(CostTier(0, 0.0),), impact_coefficient=0.0)
-CAPITALS = (10_000_000, 30_000_000, 100_000_000, 1_000_000_000)
 CLOSEST = 30_000_000
 
 
@@ -37,6 +37,8 @@ def _picks(names: int, share: float) -> tuple[str, Style]:
 TILTS: Mapping[str, Style] = {f"全銘柄を傾ける ±{100 * a:g}%": Tilt(a) for a in (0.002, 0.005, 0.01, 0.02, 0.05)}
 STYLES = {**TILTS, **dict([_picks(20, 0.5), _picks(30, 0.7), _picks(50, 0.5), _picks(50, 0.8), _picks(50, 1.0)])}
 CLOSER_STYLES = {**TILTS, **dict(_picks(names, share) for share in (0.5, 0.7, 1.0) for names in (10, 20, 30, 50))}
+SMALL_STYLES = {**dict(_picks(names, share) for share in (0.5, 1.0) for names in (20, 30, 50)),
+                **{name: TILTS[name] for name in ("全銘柄を傾ける ±0.2%", "全銘柄を傾ける ±0.5%", "全銘柄を傾ける ±1%")}}
 RECOMMENDED: Mapping[int, tuple[Style, Style]] = {
     10_000_000: (Picks(20, 0.5), Picks(20, 0.5, 3)),
     30_000_000: (Tilt(0.05), Tilt(0.05, 0.03)),
@@ -118,8 +120,14 @@ def replicate(panel: Panel) -> None:
     print(f"点数の順位の、20 営業日後との相関 {np.mean(kept):.2f}")
 
 
+def through_design(panel: Panel, spec: EvaluationSpec) -> Panel:
+    n = bisect_right(panel.sessions, spec.stage("design").last) + spec.entry_lag_sessions + spec.horizon_sessions
+    known, outcomes, benchmarks = ({k: v[:n] for k, v in part.items()} for part in (panel.known, panel.outcomes, panel.benchmarks))
+    return replace(panel, sessions=panel.sessions[:n], known=Known(known), outcomes=Outcomes(outcomes), benchmarks=Benchmarks(benchmarks))
+
+
 class Planted:
-    def __init__(self, market: Market, spec: EvaluationSpec = SPEC) -> None:
+    def __init__(self, market: Market, spec: EvaluationSpec) -> None:
         ahead = np.log1p(np.nan_to_num(market.panel.outcomes["return_open"][:, market.columns]).astype(float))
         run = np.vstack([np.zeros((1, ahead.shape[1])), np.cumsum(ahead, axis=0)])
         rows = np.arange(len(ahead))
@@ -190,7 +198,7 @@ def trials(planted: Planted, styles: Mapping[str, Style], capital: int, seeds: i
 
 
 HEAD = ("組入れ", "点数なしの超過", "超過 0.03", "超過 0.05", "IR 0.03", "IR 0.05", "伝わった分 0.03", "伝わった分 0.05", "費用", "正味 IR 0.03",
-        "正味 IR 0.05", "追跡誤差", "回転", "銘柄数", "芯", "現金")
+        "正味 IR 0.05", "追跡誤差", "回転", "銘柄数", "芯", "現金", "1 回の注文", "薄い段の売買", "薄い段の費用")
 
 
 def show(found: Mapping[str, Trial]) -> None:
@@ -201,18 +209,23 @@ def show(found: Mapping[str, Trial]) -> None:
                  *(f"{gain:+.1%} ± {error:.1%}" for gain, error in map(t.carried, STRENGTHS[1:])),
                  f"{t.mean(0.03, 'yearly_cost'):.2%}", *(f"{t.net_ir(s):.2f}" for s in STRENGTHS[1:]),
                  f"{t.mean(0.03, 'tracking_error'):.1%}", f"{t.mean(0.03, 'yearly_turnover'):.0%}", f"{t.mean(0.03, 'names'):.0f}",
-                 f"{t.mean(0.03, 'core_share'):.0%}", f"{t.mean(0.03, 'cash_share'):.1%}"]
+                 f"{t.mean(0.03, 'core_share'):.0%}", f"{t.mean(0.03, 'cash_share'):.1%}",
+                 f"{t.mean(0.03, 'orders_a_turn'):.0f}", f"{t.mean(0.03, 'thinnest_traded_share'):.0%}",
+                 f"{t.mean(0.03, 'thinnest_cost_share'):.0%}"]
         print(f"| {' | '.join(cells)} |", flush=True)
 
 
 def compare_styles(planted: Planted, capitals: tuple[int, ...], seeds: int) -> None:
     measured = [[planted.measured_ic(s) for s in planted.scores(seed)] for seed in range(seeds)]
-    print(f"\n### 組入れの形（{planted.market.universe}、{planted.stage.first}〜{planted.stage.last}、乱数 {seeds} 通り）\n")
+    every = planted.spec.horizon_sessions // planted.spec.tranches
+    print(f"\n### 組入れの形（{planted.market.universe}、{planted.stage.first}〜{planted.stage.last}、"
+          f"{every} 営業日ごとに {planted.spec.tranches} 分の 1 を入替、乱数 {seeds} 通り）\n")
     print(f"測った IC の平均 {np.mean(measured, axis=0).round(4).tolist()}、"
           f"乱数ごとのばらつき {np.std(measured, axis=0, ddof=1).round(4).tolist()}")
     for capital in capitals:
         print(f"\n資金 {capital:,} 円\n")
-        show(trials(planted, CLOSER_STYLES if capital == CLOSEST else STYLES, capital, seeds))
+        large = planted.market.universe in {u.name for u in SPEC.universes}
+        show(trials(planted, SMALL_STYLES if not large else CLOSER_STYLES if capital == CLOSEST else STYLES, capital, seeds))
 
 
 def compare_assumptions(planted: Planted, capitals: tuple[int, ...], seeds: int) -> None:
@@ -241,23 +254,26 @@ SECTIONS = ("index", "replicate", "orders", "styles", "assumptions")
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="組入れの形を、でたらめな点数と、強さの分かる信号を仕込んだ点数だけで比べる")
-    ap.add_argument("--panel", type=Path, default=Path.home() / "research" / "panel")
-    ap.add_argument("--universe", default=SPEC.primary_universe, choices=[u.name for u in SPEC.universes])
+    ap.add_argument("--panel", type=Path, default=Path.home() / "research" / "panel-all")
+    ap.add_argument("--universe", default=SPEC.primary_universe, choices=UNIVERSE_NAMES)
+    ap.add_argument("--tranches", type=int, action="append", help="何回に分けて入れ替えるか。1 なら 20 営業日ごとに全部。何度も書ける")
     ap.add_argument("--capital", type=int, action="append", help="資金（円）。何度も書ける")
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--only", choices=SECTIONS, action="append")
     args = ap.parse_args(argv)
-    wanted, capitals = args.only or SECTIONS, tuple(args.capital or CAPITALS)
+    wanted, capitals = args.only or SECTIONS, tuple(args.capital or SPEC.capitals_yen)
     panel = load(args.panel)
     print(f"行列 {panel.digest}、SPEC 版 {SPEC.version}")
     for name, check in (("index", check_index), ("replicate", replicate), ("orders", small_orders)):
         if name in wanted:
             check(panel)
     if {"styles", "assumptions"} & {*wanted}:
-        planted = Planted(Market(panel, args.universe))
-        for name, compare in (("styles", compare_styles), ("assumptions", compare_assumptions)):
-            if name in wanted:
-                compare(planted, capitals, args.seeds)
+        market = Market(through_design(panel, SPEC), args.universe)
+        for tranches in args.tranches or [SPEC.tranches]:
+            planted = Planted(market, replace(SPEC, tranches=tranches))
+            for name, compare in (("styles", compare_styles), ("assumptions", compare_assumptions)):
+                if name in wanted:
+                    compare(planted, capitals, args.seeds)
     return 0
 
 

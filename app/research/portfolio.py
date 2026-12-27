@@ -230,6 +230,7 @@ class Market:
 class Costs:
     half_spread: np.ndarray
     impact: np.ndarray
+    thinnest: np.ndarray
 
     @classmethod
     def of(cls, turnover: np.ndarray, sigma: np.ndarray, spec: EvaluationSpec, multiplier: float) -> Costs:
@@ -239,7 +240,7 @@ class Costs:
         half = np.array([t.half_spread_bps for t in tiers])[at] / 1e4
         with np.errstate(divide="ignore", invalid="ignore"):
             impact = np.where(turnover > 0, spec.impact_coefficient * sigma / np.sqrt(turnover), inf)
-        return cls(half * multiplier, impact * multiplier)
+        return cls(half * multiplier, impact * multiplier, at == 0)
 
     def split(self, value: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         value = np.abs(value)
@@ -251,7 +252,7 @@ class Costs:
 
 
 DAILY = ("gain", "dividend", "spread", "impact", "core_cost", "core_expense", "traded", "expired_value", "expired_orders",
-         "cut_value", "names", "cash", "core")
+         "cut_value", "orders", "thinnest_traded", "thinnest_cost", "names", "cash", "core")
 TRADING_COSTS = ("spread", "impact", "core_cost")
 
 
@@ -318,6 +319,7 @@ class Account:
         value = orders * price
         self.today["expired_value"] = float(np.abs(value[~can]).sum())
         self.today["expired_orders"] = float((~can & (orders != 0)).sum())
+        self.today["orders"] = float((orders != 0).sum() + (core_order != 0))
 
         self._fill(np.where(can & (orders < 0), orders, 0), price, costs)
         if core_order < 0:
@@ -348,7 +350,10 @@ class Account:
 
     def _fill(self, orders: np.ndarray, price: np.ndarray, costs: Costs) -> None:
         value = orders * price
-        spread, impact = (float(x.sum()) for x in costs.split(value))
+        by_stock = costs.split(value)
+        spread, impact = (float(x.sum()) for x in by_stock)
+        self.today["thinnest_traded"] += float(np.abs(value[costs.thinnest]).sum())
+        self.today["thinnest_cost"] += float(sum(x[costs.thinnest].sum() for x in by_stock))
         self.shares = self.shares + orders
         self.stock_value += float(value.sum())
         self.cash -= float(value.sum()) + spread + impact
@@ -422,6 +427,9 @@ class Summary:
     core_share: float
     cash_share: float
     expired_share: float
+    orders_a_turn: float
+    thinnest_traded_share: float
+    thinnest_cost_share: float
 
 
 def newey_west_t(values: np.ndarray, lags: int) -> float:
@@ -467,6 +475,8 @@ class Record:
         traded, cost = (float((v[1:] / before).mean()) * SESSIONS_A_YEAR for v in (self.daily["traded"], self.trading_cost))
         gross = float(x.mean()) * SESSIONS_A_YEAR + cost
         orders = self.daily["traded"].sum() + self.daily["expired_value"].sum()
+        turns = int((self.daily["orders"] > 0).sum())
+        bought_and_sold, paid = float(self.daily["traded"].sum()), float(self.trading_cost.sum())
         deviation = float(x.std())
         seen = sorted({d.year for d in self.days[1:]})
         return Summary(
@@ -487,6 +497,9 @@ class Record:
             core_share=float((self.daily["core"] / self.nav)[1:].mean()),
             cash_share=float((self.daily["cash"] / self.nav)[1:].mean()),
             expired_share=float(self.daily["expired_value"].sum() / orders) if orders else 0.0,
+            orders_a_turn=float(self.daily["orders"].sum() / turns) if turns else 0.0,
+            thinnest_traded_share=float(self.daily["thinnest_traded"].sum() / bought_and_sold) if bought_and_sold else 0.0,
+            thinnest_cost_share=float(self.daily["thinnest_cost"].sum() / paid) if paid else 0.0,
         )
 
 
