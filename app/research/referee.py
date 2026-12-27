@@ -22,6 +22,7 @@ from app.research.spec import SPEC, EvaluationSpec
 
 VALIDATION_SLOTS = 3
 SAME_SCORES = 0.99
+MIN_FREEDOM = 10
 SETTLED_DAYS = 60
 SHADES = 254
 
@@ -73,12 +74,21 @@ class Stopped(Exception):
     pass
 
 
-def bonferroni_line(rate: float, tests: int) -> float:
-    return -NormalDist().inv_cdf(rate / tests)
+def student_quantile(z: float, freedom: int) -> float:
+    return (z + (z**3 + z) / (4 * freedom)
+            + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * freedom**2)
+            + (3 * z**7 + 19 * z**5 + 17 * z**3 - 15 * z) / (384 * freedom**3)
+            + (79 * z**9 + 776 * z**7 + 1482 * z**5 - 1920 * z**3 - 945 * z) / (92160 * freedom**4))
 
 
-def design_line(spec: EvaluationSpec, trials: int) -> float:
-    return max(spec.gates.min_t, bonferroni_line(spec.gates.false_positive_rate, trials))
+def bonferroni_line(rate: float, tests: int, days: int) -> float:
+    if days - 1 < MIN_FREEDOM:
+        raise Refused(f"採点する日が {days} 日しか無く、合格線を決められない")
+    return student_quantile(-NormalDist().inv_cdf(rate / tests), days - 1)
+
+
+def design_line(spec: EvaluationSpec, trials: int, days: int) -> float:
+    return max(spec.gates.min_t, bonferroni_line(spec.gates.false_positive_rate, trials, days))
 
 
 def basis_of(panel: Panel, spec: EvaluationSpec) -> Basis:
@@ -196,8 +206,9 @@ class Case:
         return {name: strength(np.array(list(ic.values())), self.spec.gates.newey_west_lags) for name, ic in self.daily_ic.items()}
 
     @property
-    def line(self) -> float:
-        return design_line(self.spec, self.trials)
+    def line(self) -> float | None:
+        days = self.strengths[self.spec.primary_universe].days
+        return design_line(self.spec, self.trials, days) if days > MIN_FREEDOM else None
 
 
 @dataclass(frozen=True)
@@ -237,7 +248,9 @@ def _already_tried(case: Case) -> str | None:
 
 
 def _weak(case: Case) -> str | None:
-    t = case.strengths[case.spec.primary_universe].t
+    t, days = case.strengths[case.spec.primary_universe].t, case.strengths[case.spec.primary_universe].days
+    if case.line is None:
+        return f"IC の出た日が {days} 日しか無く、合格線を決められない"
     return None if t >= case.line else f"IC の t {t:.2f} < {case.line:.2f}（試行 {case.trials} 回）"
 
 
@@ -322,7 +335,8 @@ def _passed_trial(ledger: Ledger, panel: Panel, proposal: Proposal, spec: Evalua
     found = same and ledger.report_of(same.trial_id, basis_of(panel, spec))
     if not found or not found["passed"]:
         raise Refused(f"{proposal.name}: この行列と評価仕様で design を通っていない")
-    t, line = found["strengths"][spec.primary_universe]["t"], design_line(spec, ledger.trials())
+    t, days = (found["strengths"][spec.primary_universe][k] for k in ("t", "days"))
+    line = design_line(spec, ledger.trials(), days)
     if t < line:
         raise Refused(f"{proposal.name}: 試行が増えて、design の t {t:.2f} が今の線 {line:.2f} に届かない")
     return same.trial_id
@@ -375,7 +389,7 @@ def validation(ledger: Ledger, panel: Panel, proposal: Proposal, spec: Evaluatio
     stage, period = "validation", spec.stage("validation")
     _refuse_unsettled(panel, spec, stage)
     trial = _passed_trial(ledger, panel, proposal, spec)
-    line = bonferroni_line(spec.gates.false_positive_rate, VALIDATION_SLOTS)
+    line = bonferroni_line(spec.gates.false_positive_rate, VALIDATION_SLOTS, len(scored_rows(panel, spec, stage)))
 
     def slot(nth: int) -> float:
         if nth > VALIDATION_SLOTS:
@@ -400,10 +414,11 @@ def sealed(ledger: Ledger, panel: Panel, bundle: str, proposals: Sequence[Propos
         opened = ledger.opening("validation", trial)
         if not opened or not opened.passed:
             raise Refused(f"{proposal.name}: validation を通っていない")
+    days = len(scored_rows(panel, spec, stage))
     lines: list[float] = []
 
     def line(nth: int) -> float:
-        lines.append(bonferroni_line(spec.gates.false_positive_rate, nth))
+        lines.append(bonferroni_line(spec.gates.false_positive_rate, nth, days))
         return lines[-1]
 
     opening_id = ledger.open(basis_of(panel, spec), stage, bundle, (period.first, period.last), trials, line)

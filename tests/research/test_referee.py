@@ -142,9 +142,31 @@ def test_direction_decides_the_sign(ledger: Ledger) -> None:
 
 
 def test_line_rises_with_trials_and_never_falls_below_the_floor() -> None:
-    assert design_line(TEST_SPEC, 1) == TEST_SPEC.gates.min_t
-    assert design_line(TEST_SPEC, 100_000) == bonferroni_line(0.025, 100_000) > TEST_SPEC.gates.min_t
-    assert bonferroni_line(0.025, 1) == pytest.approx(1.959964, abs=1e-5)
+    assert design_line(TEST_SPEC, 1, 73) == TEST_SPEC.gates.min_t
+    assert design_line(TEST_SPEC, 1000, 73) == bonferroni_line(0.025, 1000, 73) > TEST_SPEC.gates.min_t
+
+
+@pytest.mark.parametrize(("freedom", "tests", "published"), [
+    (23, 1, 2.0687), (23, 3, 2.5820), (72, 1, 1.9935), (72, 100, 3.6460), (72, 1000, 4.3151)])
+def test_line_is_the_student_quantile(freedom: int, tests: int, published: float) -> None:
+    assert bonferroni_line(0.025, tests, freedom + 1) == pytest.approx(published, abs=5e-4)
+
+
+def test_too_few_days_never_pass(ledger: Ledger) -> None:
+    with pytest.raises(Refused, match="10 日しか無く"):
+        bonferroni_line(0.025, 1, 10)
+    assert bonferroni_line(0.025, 1, 11) > 2.2
+    short = replace(TEST_SPEC, stages=(replace(STAGES[0], last=SESSIONS[75]), *STAGES[1:]))
+    report = design(ledger, PANEL, _proposal("skill"), short)
+    assert _gates(report) == ["ic"] and report.line is None and "10 日しか無く" in report.failures[0][1]
+
+
+def test_a_stage_with_too_few_days_is_refused_before_opening(ledger: Ledger) -> None:
+    short = replace(TEST_SPEC, stages=(STAGES[0], replace(STAGES[1], last=SESSIONS[520]), STAGES[2]))
+    assert design(ledger, PANEL, _proposal("skill"), short).passed
+    with pytest.raises(Refused, match="10 日しか無く"):
+        validation(ledger, PANEL, _proposal("skill"), short)
+    assert _all_text(ledger, "research_openings") == "[]"
 
 
 def test_trials_count_scored_ideas_once_and_nothing_else(ledger: Ledger) -> None:
@@ -300,7 +322,7 @@ def test_validation_needs_a_design_pass_and_takes_three_ideas(ledger: Ledger) ->
 
 def test_more_trials_can_close_the_door_to_validation(ledger: Ledger, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _design(ledger, "skill").passed
-    monkeypatch.setattr(referee, "bonferroni_line", lambda rate, tests: 1e9)
+    monkeypatch.setattr(referee, "bonferroni_line", lambda rate, tests, days: 1e9)
     with pytest.raises(Refused, match="試行が増えて"):
         validation(ledger, PANEL, _proposal("skill"), TEST_SPEC)
 
@@ -329,7 +351,8 @@ def test_the_seal_opens_once_per_idea_and_returns_nothing(ledger: Ledger, capfd:
     sealed(ledger, PANEL, "束 3", [second], TEST_SPEC)
     with ledger.engine.connect() as conn:
         lines = conn.execute(text("SELECT line FROM research_openings WHERE stage = 'sealed' ORDER BY opening_id")).scalars().all()
-        assert lines == [bonferroni_line(0.025, 1), bonferroni_line(0.025, 2)]
+        days = len(scored_rows(PANEL, TEST_SPEC, "sealed"))
+        assert lines == [bonferroni_line(0.025, 1, days), bonferroni_line(0.025, 2, days)]
         assert conn.execute(text("SELECT COUNT(*) FROM research_verdicts")).scalar_one() == 4
     assert capfd.readouterr() == ("", "")
 
