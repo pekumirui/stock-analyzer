@@ -4,7 +4,7 @@ import hashlib
 import json
 from bisect import bisect_left
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import cached_property
 from itertools import groupby
@@ -28,7 +28,7 @@ from app.market.market_index import SCALES
 from app.market.reported import Newest
 from app.market.revisions import ANNUAL_REPORT_PERIODS, forecast_year, statement_points
 from app.market.screen_metrics import RECORD_DATE_LAG_DAYS, annual_dividend
-from app.models import DIVIDEND_ITEM, DailyPrice, Statement, StockClassInterval, Topix
+from app.models import DIVIDEND_ITEM, DailyPrice, IndexBar, Statement, StockClassInterval, Topix
 from app.paper_trade.calendar import trading_days
 from app.paper_trade.corporate import last_cum_date
 from app.paper_trade.market import DIVIDEND_KEYS
@@ -91,6 +91,11 @@ OUTCOMES = (
     Item("sellable", "その日の始値で売れるか", "0/1"),
     Item("delisted", "上場の最後の日。持ち分は終値で手放す", "0/1"),
 )
+BENCHMARKS = (
+    Item("topix_tr", "配当込みTOPIX の終値。始値は公表されていない", "ポイント"),
+    Item("topix", "TOPIX の終値", "ポイント"),
+    Item("topix_open", "TOPIX の始値", "ポイント"),
+)
 OUTCOME_NAMES = frozenset(i.name for i in OUTCOMES)
 
 
@@ -126,6 +131,10 @@ class Outcomes(Columns):
         super().__init__(arrays)
 
 
+class Benchmarks(Columns):
+    pass
+
+
 @dataclass(frozen=True, eq=False)
 class Panel:
     sessions: tuple[date, ...]
@@ -133,6 +142,7 @@ class Panel:
     known: Known
     outcomes: Outcomes
     spec_version: int
+    benchmarks: Benchmarks = field(default_factory=lambda: Benchmarks({}))
 
     def __post_init__(self) -> None:
         if not isinstance(self.known, Known) or not isinstance(self.outcomes, Outcomes):
@@ -140,12 +150,14 @@ class Panel:
         shape = (len(self.sessions), len(self.codes))
         if bad := sorted(k for part in (self.known, self.outcomes) for k, v in part.items() if v.shape != shape):
             raise ValueError(f"形が {shape} でない: {bad}")
+        if bad := sorted(k for k, v in self.benchmarks.items() if v.shape != shape[:1]):
+            raise ValueError(f"指数の長さが {shape[0]} 日でない: {bad}")
 
     @cached_property
     def digest(self) -> str:
         axes = [self.spec_version, [str(d) for d in self.sessions], self.codes]
         h = hashlib.sha256(json.dumps(axes).encode())
-        for part in (self.known, self.outcomes):
+        for part in (self.known, self.outcomes, self.benchmarks):
             for name in sorted(part):
                 h.update(f"{type(part).__name__}.{name}.{part[name].dtype.str}".encode())
                 h.update(np.ascontiguousarray(part[name]))
@@ -472,6 +484,17 @@ def _cutoffs(sessions: Iterable[date]) -> list[datetime]:
     return [datetime.combine(d, SPEC.information_cutoff) for d in sessions]
 
 
+def _benchmarks(db: Session, sessions: tuple[date, ...]) -> Benchmarks:
+    last = sessions[-1]
+    total = dict(db.execute(select(IndexBar.date, IndexBar.close)
+                            .where(IndexBar.code == SPEC.benchmark_code, IndexBar.date <= last)).all())
+    price = {d: (opened, closed) for d, opened, closed in
+             db.execute(select(Topix.date, Topix.open, Topix.close).where(Topix.date <= last))}
+    columns = {"topix_tr": [total.get(d) for d in sessions], "topix": [price[d][1] for d in sessions],
+               "topix_open": [price[d][0] for d in sessions]}
+    return Benchmarks({name: np.array(values, dtype=float) for name, values in columns.items()})
+
+
 def build(db: Session, as_of: date | None = None) -> Panel:
     query = select(Topix.date).where(Topix.close.is_not(None)).order_by(Topix.date)
     sessions = tuple(db.scalars(query if as_of is None else query.where(Topix.date <= as_of)))
@@ -513,7 +536,8 @@ def build(db: Session, as_of: date | None = None) -> Panel:
                 for name, column in prices.outcomes(_dividends((s for _, s in own), prices, calendar), stuck).items():
                     outcomes[name][cut, j] = column
     known.update(_membership(known["scale"]))
-    return Panel(sessions, tuple(x.code for x in listings), Known(known), Outcomes(outcomes), SPEC.version)
+    return Panel(sessions, tuple(x.code for x in listings), Known(known), Outcomes(outcomes), SPEC.version,
+                 _benchmarks(db, sessions))
 
 
 def attach_events(panel: Panel, name: str, rows: Iterable[tuple[str, datetime | str, float]]) -> Panel:
@@ -530,8 +554,8 @@ def attach_events(panel: Panel, name: str, rows: Iterable[tuple[str, datetime | 
 
 
 def save(panel: Panel, folder: Path) -> None:
-    items = {i.name: {"meaning": i.meaning, "unit": i.unit} for i in (*KNOWN, *OUTCOMES)}
-    parts = {"known": panel.known, "outcomes": panel.outcomes}
+    items = {i.name: {"meaning": i.meaning, "unit": i.unit} for i in (*KNOWN, *OUTCOMES, *BENCHMARKS)}
+    parts = {"known": panel.known, "outcomes": panel.outcomes, "benchmarks": panel.benchmarks}
     for part, columns in parts.items():
         (folder / part).mkdir(parents=True, exist_ok=True)
         for name, array in columns.items():
@@ -544,10 +568,10 @@ def save(panel: Panel, folder: Path) -> None:
 
 def load(folder: Path) -> Panel:
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-    known, outcomes = ({name: np.load(folder / part / f"{name}.npy", mmap_mode="r") for name in meta[part]}
-                       for part in ("known", "outcomes"))
+    known, outcomes, benchmarks = ({name: np.load(folder / part / f"{name}.npy", mmap_mode="r") for name in meta[part]}
+                                   for part in ("known", "outcomes", "benchmarks"))
     panel = Panel(tuple(map(date.fromisoformat, meta["sessions"])), tuple(meta["codes"]), Known(known), Outcomes(outcomes),
-                  meta["spec_version"])
+                  meta["spec_version"], Benchmarks(benchmarks))
     if panel.digest != meta["digest"]:
         raise ValueError(f"{folder} の中身が meta.json の digest と違う")
     return panel
