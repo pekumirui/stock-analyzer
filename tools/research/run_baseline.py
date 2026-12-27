@@ -300,6 +300,10 @@ def _explained(e: Numbers) -> list[str]:
     return [*(_percent(e[k]) for k in ("value_part", "size_part", "rest")), _plain(e["rest_t"], ".2f")]
 
 
+def _from_text(period: str) -> str:
+    return period if period == WHOLE or int(period[:4]) > TEXT_FIRST.year else f"{period} のうち {TEXT_FIRST} から"
+
+
 def _show_primary(found: Mapping[str, Any], variants: Mapping[str, ByPeriod]) -> Iterator[str]:
     runs = found["runs"]
     yield from (f"## 主な組み合わせ: {PRIMARY.universe}、{PRIMARY.capital:,} 円、{PRIMARY.shape.name}、{PRIMARY.turn.name}、B0", "",
@@ -309,7 +313,7 @@ def _show_primary(found: Mapping[str, Any], variants: Mapping[str, ByPeriod]) ->
     yield from _table(EXPLAINED_HEAD, [_explained(found["explained"])])
     yield from (f"### 参考: 本文を足す（{TEXT_FIRST} から）", "", f"※ {AFTERWARDS}。", "")
     yield from _table(("期間", "点数", *NUMBERS_HEAD), [
-        [period, name, *_numbers(runs[key][period])] for period in runs["B0＋本文"]
+        [_from_text(period), name, *_numbers(runs[key][period])] for period in runs["B0＋本文"]
         for name, key in (("B0", "B0（本文の期間）"), ("B0＋本文 ※", "B0＋本文"))])
     yield from ("### 参考: 系統を外したとき、1 つだけのとき", "")
     parts = [p for p in runs["B0"] if p != WHOLE]
@@ -323,7 +327,7 @@ def _show_referee(judged: Mapping[str, Mapping[str, Any]]) -> Iterator[str]:
         rows = []
         for name, r in judged[spec.name].items():
             found = [(r["strengths"] or {}).get(u.name) for u in spec.universes]
-            rows.append([f"{r['name']}{' ※' if TEXT in BUNDLES[name] else ''}", "合格" if r["passed"] else "不合格",
+            rows.append([f"{name}{' ※' if TEXT in BUNDLES[name] else ''}", "合格" if r["passed"] else "不合格",
                          *(f"{_plain(s['mean'], '+.4f')}（t {_plain(s['t'], '.2f')}）" if s else "計算しない" for s in found),
                          _plain(r["line"], ".2f"), _plain(r["trial"], "d"), _plain(r["coverage"], ".0%"),
                          "、".join(f"{gate}: {why}" for gate, why in r["failures"]) or "—"])
@@ -353,13 +357,17 @@ def _show_cells(cells: Mapping[str, Any]) -> Iterator[str]:
 
 def render(report: Mapping[str, Any]) -> str:
     s = report["settings"]
-    title = "# 基準 B0 の成績" if s["real"] else "# 乱数での通し試験（B0 と書いてある行も乱数で、B0 の成績ではない）"
-    return "\n".join([
-        title, "", f"{s['first']}〜{s['last']}。超過は、配当込みTOPIX に対する費用後の年率。95% の幅は、Newey-West の標準誤差の ±{NORMAL_95} 倍。"
+    text = "\n".join([
+        "# 基準 B0 の成績", "", f"{s['first']}〜{s['last']}。超過は、配当込みTOPIX に対する費用後の年率。95% の幅は、Newey-West の標準誤差の ±{NORMAL_95} 倍。"
         f"でたらめな点数は {s['seeds']} 通りで、{SPEC.horizon_sessions} 営業日後の自分との相関が {s['kept']}。"
         f"芯は配当込みTOPIX から年 {CORE.yearly_expense:.2%} を引いたもの。行列 {s['panel'][:12]}。", "",
         *_show_primary(report["cells"][report["primary"]], report["variants"]), *_show_referee(report["referee"]),
         *_show_cells(report["cells"])])
+    if s["real"]:
+        return text
+    for name in ("B0", *(f.name for f in B0_WITH_TEXT)):
+        text = text.replace(name, f"乱数の{name}")
+    return f"（通し試験。本物の点数は使っていない）\n\n{text}"
 
 
 def main(argv: list[str] | None = None) -> int:

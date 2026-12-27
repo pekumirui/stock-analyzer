@@ -228,7 +228,8 @@ def test_without_real_the_true_formulas_are_never_called(small, tmp_path: Path, 
     for family in B0_WITH_TEXT:
         monkeypatch.setitem(vars(family), "parts", _forbidden)
     assert main([*small, "--out", str(tmp_path / "out")]) == 0
-    assert (tmp_path / "out" / "report.md").read_text().startswith("# 乱数での通し試験")
+    shown = (tmp_path / "out" / "report.md").read_text()
+    assert "乱数のB0" in shown and all(shown.count(name) == shown.count(f"乱数の{name}") for name in ("B0", *(f.name for f in B0_WITH_TEXT)))
     with pytest.raises(AssertionError, match="本物の式を使った"):
         main([*small, "--out", str(tmp_path / "true"), "--real", "--ledger", str(tmp_path / "ledger.db")])
 
