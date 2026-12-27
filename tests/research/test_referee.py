@@ -17,13 +17,14 @@ from app.research.panel import Known, Outcomes, Panel, save
 from app.research.referee import (GATES, Gate, Proposal, SealedReceipt, Stopped, ValidationVerdict, bonferroni_line, design,
                                   design_line, scored_rows, sealed, validation)
 from app.research.scoring import YEAR_SESSIONS, forward_returns, members, newey_west_t, ranks, slates
-from app.research.spec import SPEC, Stage
+from app.research.spec import SMALL_SPEC, SPEC, Stage
 
 SESSIONS = tuple(d for n in range(1500) if (d := date(2017, 1, 2) + timedelta(days=n)).weekday() < 5)
 STAGES = (Stage("design", SESSIONS[5], SESSIONS[450], "full"), Stage("validation", SESSIONS[451], SESSIONS[750], "verdict"),
           Stage("sealed", SESSIONS[751], SESSIONS[1000], "none"))
 TEST_SPEC = replace(SPEC, stages=STAGES, gates=replace(
     SPEC.gates, neutralizers=("size", "sector33"), ic_step_sessions=5, newey_west_lags=4))
+SMALL_TEST_SPEC = replace(TEST_SPEC, name=SMALL_SPEC.name, universes=SMALL_SPEC.universes, primary_universe=SMALL_SPEC.primary_universe)
 ROWS, CODES, LARGE = 1060, 60, 40
 LATE = slice(50, 55)
 LATE_ROW = 300
@@ -39,6 +40,7 @@ def _panel(seed: int = 1) -> Panel:
         "index_close": price, "close": price, "market_cap": price * rng.uniform(1e6, 1e8, CODES),
         "sector33": np.tile(np.arange(CODES) % 3 + 1.0, (ROWS, 1)), "scale": np.ones((ROWS, CODES)),
         "in_TOPIX500": inside * (np.arange(CODES) < LARGE), "in_TOPIX1000": inside,
+        "in_OUTSIDE500": inside * (np.arange(CODES) >= LARGE), "in_OUTSIDE1000": inside * (np.arange(CODES) >= LARGE),
         "forecast_year_end": np.tile(17000.0 + 365 * (np.arange(ROWS) // 250)[:, None], (1, CODES)),
         "noise": rng.standard_normal((ROWS, CODES)), "other": rng.standard_normal((ROWS, CODES)),
     }
@@ -226,6 +228,33 @@ def test_the_same_idea_under_new_rules_keeps_its_number_and_can_still_pass(ledge
     assert report.passed and report.trial == 1 and report.strengths["TOPIX500"].days < 50
     with pytest.raises(Refused, match="この行列と評価仕様で"):
         validation(ledger, PANEL, _proposal("skill"), replace(TEST_SPEC, version=10))
+
+
+@pytest.mark.parametrize("primary", [SMALL_SPEC.primary_universe, TEST_SPEC.primary_universe])
+def test_the_same_idea_under_the_other_spec_is_one_more_trial(ledger: Ledger, primary: str) -> None:
+    small = replace(SMALL_TEST_SPEC, primary_universe=primary, universes=(*SMALL_SPEC.universes, *SPEC.universes))
+    assert _design(ledger, "noise").trials == 1
+    report = design(ledger, PANEL, _proposal("noise"), small)
+    assert report.trial == report.trials == 2 and report.nearest_trial is None
+    assert design(ledger, PANEL, _proposal("noise"), small).trial == 2 and _design(ledger, "noise").trial == 1
+    assert _gates(design(ledger, PANEL, _proposal("noise", direction=-1), small)) == ["similarity"]
+    assert _design(ledger, "other").trials == ledger.trials() == 3
+
+
+def test_each_spec_has_its_own_validation_slots_but_one_count_of_seals(ledger: Ledger) -> None:
+    names = ("skill", "skill2", "skill3", "skill4")
+    for spec in (TEST_SPEC, SMALL_TEST_SPEC):
+        for name in names:
+            assert design(ledger, PANEL, _proposal(name), spec).passed, (spec.name, name)
+        for name in names[:3]:
+            assert validation(ledger, PANEL, _proposal(name), spec).passed, (spec.name, name)
+        with pytest.raises(Refused, match=f"{spec.name} の validation に出せるのは 3 本まで"):
+            validation(ledger, PANEL, _proposal(names[3]), spec)
+        sealed(ledger, PANEL, spec.name, [_proposal("skill")], spec)
+    with ledger.engine.connect() as conn:
+        lines = conn.execute(text("SELECT spec_name, line FROM research_openings WHERE stage = 'sealed' ORDER BY opening_id")).all()
+    days = len(scored_rows(PANEL, TEST_SPEC, "sealed"))
+    assert lines == [("large", bonferroni_line(0.025, 1, days)), ("small", bonferroni_line(0.025, 2, days))]
 
 
 def test_a_new_gate_is_one_more_row(ledger: Ledger, monkeypatch: pytest.MonkeyPatch) -> None:
