@@ -2299,7 +2299,7 @@
 
 | キー | 型 | null | 省略 |
 |---|---|---|---|
-| `key` | `borderline` / `no_text` / `needs_review` / `withdrawn` |  |  |
+| `key` | `borderline` / `title_only` / `no_text` / `needs_review` / `withdrawn` |  |  |
 | `name` | string |  |  |
 
 ### NamedTag

@@ -75,6 +75,12 @@ def test_list_shows_new_papers_first_and_only_the_listed_states(c, engine, ready
     assert item["work_id"] == unsure and [m["name"] for m in item["marks"]] == ["微妙", "本文なし"]
 
 
+def test_a_paper_listed_by_its_title_alone_says_so(c, engine) -> None:
+    _put(engine, "2612.00005", title="Trust and momentum", abstract="", relevance=0.92)
+    (item,) = _list(c)["items"]
+    assert [m["name"] for m in item["marks"]] == ["題名だけで判定", "本文なし"]
+
+
 def test_filters_narrow_and_each_choice_counts_with_the_other_filters_on(c, engine, ready) -> None:
     japan = _put(engine, "2501.00001", published="2025-01-01", tags={"target": Tag("earnings", 0.9), "country": Tag("japan", 0.9)})
     us = _put(engine, "2501.00002", published="2025-02-01", tags={"target": Tag("earnings", 0.9), "country": Tag("us", 0.9)})

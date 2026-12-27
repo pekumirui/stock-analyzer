@@ -52,6 +52,7 @@ TAGS: Mapping[str, TagKind] = {
 
 MARKS: Mapping[str, str] = {
     "borderline": "微妙",
+    "title_only": "題名だけで判定",
     "no_text": "本文なし",
     "needs_review": "要確認",
     "withdrawn": "取り下げ",
@@ -81,6 +82,7 @@ def tag_name(kind: str, value: str) -> str:
 def marks(work: Work) -> tuple[str, ...]:
     found = {
         "borderline": work.state is State.BORDERLINE,
+        "title_only": work.state is not State.BORDERLINE and not work.abstract and work.text_source is None,
         "no_text": work.text_source is None,
         "needs_review": work.needs_review,
         "withdrawn": work.withdrawn,

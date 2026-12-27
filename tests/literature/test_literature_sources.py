@@ -179,10 +179,10 @@ def test_without_a_key_the_other_places_still_work(world, engine, monkeypatch, c
 
     out = capsys.readouterr().out
     assert out.count("OPENALEX_API_KEY が無い") >= 3 and not any(should_page("batch", line) for line in out.splitlines())
-    assert _states(engine) == {TITLE: State.WANTED, "株式の論文": State.BORDERLINE}
+    assert _states(engine) == {TITLE: State.WANTED, "株式の論文": State.WANTED}
 
 
-def test_japanese_papers_are_judged_by_title_and_kept_apart_without_touching_jstage(world, engine) -> None:
+def test_japanese_papers_are_listed_by_title_without_touching_jstage(world, engine) -> None:
     world.japanese = [
         _japanese("10.1/A", "配当と&lt;株価&gt;の<i>予測</i>", relation_list=[{"relation": "fullTextPdf", "content": "https://www.jstage.jst.go.jp/a/_pdf"}]),
         _japanese("10.1/b", "巻頭言", creator_list=[]), _japanese("10.1/c", "年だけの論文", publication_date={"publication_year": "2025"}),
@@ -191,7 +191,7 @@ def test_japanese_papers_are_judged_by_title_and_kept_apart_without_touching_jst
     works = _works(engine)
     assert set(works) == {"配当と<株価>の予測", "年だけの論文"} and works["年だけの論文"].published == "2025"
     work = works["配当と<株価>の予測"]
-    assert (work.authors, work.published, work.venue, work.state) == (("山田 花子",), "2026-03", "jafee", State.BORDERLINE)
+    assert (work.authors, work.published, work.venue, work.state) == (("山田 花子",), "2026-03", "jafee", State.NO_TEXT)
     assert work.landing_url == "https://doi.org/10.1/A" and work.pdf_url == "https://www.jstage.jst.go.jp/a/_pdf"
     assert not [p for p in world.got if "_pdf" in p]
 

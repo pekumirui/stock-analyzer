@@ -91,6 +91,8 @@ def _marks(work: Work) -> dict[str, Any]:
     marks: dict[str, Any] = {}
     if work.state is State.BORDERLINE:
         marks["borderline"] = "市場予想との関係が微妙と判定した論文"
+    elif not work.abstract and work.text_source is None:
+        marks["title_only"] = "要旨が無く、題名だけで関係ありと判定した論文"
     if work.withdrawn:
         marks["withdrawn"] = "著者が取り下げた論文"
     return marks
