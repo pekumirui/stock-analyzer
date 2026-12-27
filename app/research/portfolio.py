@@ -204,7 +204,6 @@ class Market:
         paid = np.append(0, total[1:] / total[:-1] - price[1:] / price[:-1])
         self.total = total
         self.total_open = np.append(total[0], total[:-1] * (opened[1:] / price[:-1] + paid[1:]))
-        self.price_index = price
         self.core_sigma = self._sigma(np.append(nan, price[1:] / price[:-1] - 1)[:, None])[:, 0]
 
     def _known(self, name: str) -> np.ndarray:
@@ -335,12 +334,11 @@ class Account:
     def _within_cash(self, buys: np.ndarray, price: np.ndarray, costs: Costs) -> np.ndarray:
         lot = self.spec.lot_shares
         order = np.flatnonzero(buys)
-        value = buys[order] * price[order]
-        spend = value + costs.yen(buys * price)[order]
+        spend = (buys * price + costs.yen(buys * price))[order]
         if spend.sum() <= self.cash:
             return buys
         biggest = np.argsort(-spend, kind="stable")
-        order, value, spend = order[biggest], value[biggest], spend[biggest]
+        order, spend = order[biggest], spend[biggest]
         total = np.cumsum(spend)
         out = np.where(np.isin(np.arange(len(buys)), order[total <= self.cash]), buys, 0)
         first = int((total <= self.cash).sum())
@@ -386,6 +384,8 @@ class Plan:
     def __init__(self, market: Market, scores: np.ndarray, style: Style, spec: EvaluationSpec) -> None:
         if spec.horizon_sessions % spec.tranches:
             raise ValueError("horizon_sessions が tranches で割り切れない")
+        if spec.entry_lag_sessions != 1:
+            raise ValueError("約定は翌営業日だけに対応する")
         self.market = market
         self.scores = scores[:, market.columns]
         self.style = style

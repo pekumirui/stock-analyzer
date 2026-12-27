@@ -34,14 +34,14 @@ def _picks(names: int, share: float) -> tuple[str, Style]:
     return f"芯 {1 - share:.0%} + {names} 銘柄" if share < 1 else f"個別だけ {names} 銘柄", Picks(names, share)
 
 
-TILTS: Mapping[str, Style] = {f"全銘柄を傾ける ±{100 * a:g}%": Tilt(a) for a in (0.002, 0.005, 0.01, 0.02)}
+TILTS: Mapping[str, Style] = {f"全銘柄を傾ける ±{100 * a:g}%": Tilt(a) for a in (0.002, 0.005, 0.01, 0.02, 0.05)}
 STYLES = {**TILTS, **dict([_picks(20, 0.5), _picks(30, 0.7), _picks(50, 0.5), _picks(50, 0.8), _picks(50, 1.0)])}
 CLOSER_STYLES = {**TILTS, **dict(_picks(names, share) for share in (0.5, 0.7, 1.0) for names in (10, 20, 30, 50))}
 RECOMMENDED: Mapping[int, tuple[Style, Style]] = {
     10_000_000: (Picks(20, 0.5), Picks(20, 0.5, 3)),
-    30_000_000: (Picks(30, 0.7), Picks(30, 0.7, 4)),
+    30_000_000: (Tilt(0.05), Tilt(0.05, 0.01)),
     100_000_000: (Tilt(0.01), Tilt(0.01, 0.01)),
-    1_000_000_000: (Tilt(0.01), Tilt(0.01, 0.01)),
+    1_000_000_000: (Tilt(0.005), Tilt(0.005, 0.01)),
 }
 
 
