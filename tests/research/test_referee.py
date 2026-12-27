@@ -400,6 +400,24 @@ def test_a_cut_hides_later_days_and_later_entrants() -> None:
         assert np.isnan(cut[name][:, LATE]).all() and not np.isnan(cut[name][:, :LARGE]).any()
 
 
+def _climbs_the_stack(known: Known) -> np.ndarray:
+    longest = known
+    try:
+        raise ValueError
+    except ValueError as error:
+        frame = error.__traceback__.tb_frame
+    while frame:
+        for value in list(frame.f_locals.values()):
+            if isinstance(value, Known) and len(value["noise"]) > len(longest["noise"]):
+                longest = value
+        frame = frame.f_back
+    return known["noise"] if longest is known else longest["noise"][1:len(known["noise"]) + 1]
+
+
+def test_a_score_cannot_reach_the_referee_through_the_stack(ledger: Ledger) -> None:
+    assert _design(ledger, "noise").trial == _design(ledger, "climber", _climbs_the_stack).trial == 1
+
+
 def test_files_cannot_be_read_or_written_by_a_score(ledger: Ledger, tmp_path: Path) -> None:
     save(PANEL, tmp_path / "panel")
     target = tmp_path / "leak"

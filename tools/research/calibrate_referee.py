@@ -5,7 +5,8 @@ import sys
 import zlib
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
-from itertools import product
+from itertools import groupby, product
+from operator import itemgetter
 from pathlib import Path
 from time import perf_counter
 
@@ -294,11 +295,14 @@ def show_planted(found: Mapping[str, np.ndarray]) -> None:
         return t["design"], passed, [d & (t["validation"] >= after) & same["validation"] for d in passed]
 
     rows = []
-    for cell in cells:
-        t, passed, both = detected(cell, chosen)
-        ic = found["|".join((*cell, primary, "design"))]
-        rows.append((*cell, f"{np.nanmean(ic):.3f}", f"{np.nanstd(ic, axis=0).mean():.3f}", f"{np.median(t):.1f}",
-                     *(f"{x.mean():.0%}" for x in (*passed, *both))))
+    for (strength, label), group in groupby(cells, key=itemgetter(0, 1)):
+        each = []
+        for cell in group:
+            t, passed, both = detected(cell, chosen)
+            ic = found["|".join((*cell, primary, "design"))]
+            each.append((cell[2], np.nanmean(ic), np.nanstd(ic, axis=0).mean(), np.median(t), *(x.mean() for x in (*passed, *both))))
+        for phi, mean, spread, t, *shares in (*each, ("平均", *np.mean([e[1:] for e in each], axis=0))):
+            rows.append((strength, label, phi, f"{mean:.3f}", f"{spread:.3f}", f"{t:.1f}", *(f"{x:.0%}" for x in shares)))
     table(["仕込んだ IC", "ばらつき", "粘り", "出た IC", "IC の標準偏差", "t の中央値", *(f"design {n} 回目" for n in TRIALS),
            *(f"validation も {n} 回目" for n in TRIALS)], rows)
     labels = list(dict.fromkeys(c[1] for c in cells))

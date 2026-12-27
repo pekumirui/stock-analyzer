@@ -6,6 +6,7 @@ import sys
 import sysconfig
 import warnings
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Executor, ThreadPoolExecutor
 from functools import partial
 from importlib import import_module
 from multiprocessing import get_context
@@ -67,7 +68,7 @@ def _guard(event: str, args: tuple) -> None:
     raise PermissionError(f"点数の関数の中では使えない: {event}")
 
 
-def _child(work: Callable[[], Iterator[np.ndarray]], out: Connection) -> None:
+def _child(work: Callable[[Executor], Iterator[np.ndarray]], out: Connection) -> None:
     import resource
 
     code = 1
@@ -78,9 +79,11 @@ def _child(work: Callable[[], Iterator[np.ndarray]], out: Connection) -> None:
             os.dup2(null, fd)
         resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
         warnings.simplefilter("ignore")
+        own_stack = ThreadPoolExecutor(1)
+        own_stack.submit(int).result()
         sys.addaudithook(_guard)
         try:
-            for values in work():
+            for values in work(own_stack):
                 out.send_bytes(b"+" + values.tobytes())
             code = 0
         except Exception as error:
@@ -89,7 +92,7 @@ def _child(work: Callable[[], Iterator[np.ndarray]], out: Connection) -> None:
         os._exit(code)
 
 
-def _run(work: Callable[[], Iterator[np.ndarray]], results: int) -> Iterator[np.ndarray]:
+def _run(work: Callable[[Executor], Iterator[np.ndarray]], results: int) -> Iterator[np.ndarray]:
     for name in PRELOADED:
         import_module(name)
     fork = get_context("fork")
@@ -116,17 +119,18 @@ def _run(work: Callable[[], Iterator[np.ndarray]], results: int) -> Iterator[np.
         child.join()
 
 
-def _called(score: Score, known: Known, shape: tuple[int, int]) -> np.ndarray:
-    values = np.asarray(score(known), dtype=float)
+def _called(own_stack: Executor, score: Score, known: Known, shape: tuple[int, int]) -> np.ndarray:
+    values = np.asarray(own_stack.submit(score, known).result(), dtype=float)
     if values.shape != shape:
         raise ValueError(f"形が {shape} でなく {values.shape}")
     return np.ascontiguousarray(values)
 
 
-def _scores_seen_on(score: Score, known: Known, rows: Sequence[int], last_only: bool) -> Iterator[np.ndarray]:
+def _scores_seen_on(score: Score, known: Known, rows: Sequence[int], last_only: bool,
+                    own_stack: Executor) -> Iterator[np.ndarray]:
     codes = next(iter(known.values())).shape[1]
     for row in rows:
-        values = _called(score, seen_on(known, row), (row + 1, codes))
+        values = _called(own_stack, score, seen_on(known, row), (row + 1, codes))
         yield values[-1].copy() if last_only else values
 
 
@@ -156,9 +160,10 @@ def _renumbered(known: Known, ahead: int, order: np.ndarray, days: int) -> Known
     return Known(out)
 
 
-def _scores_renumbered(score: Score, known: Known, last: int, ahead: int, order: np.ndarray, days: int) -> Iterator[np.ndarray]:
+def _scores_renumbered(score: Score, known: Known, last: int, ahead: int, order: np.ndarray, days: int,
+                       own_stack: Executor) -> Iterator[np.ndarray]:
     moved = _renumbered(seen_on(known, last), ahead, order, days)
-    yield _called(score, moved, (ahead + last + 1, len(order)))
+    yield _called(own_stack, score, moved, (ahead + last + 1, len(order)))
 
 
 def refuse_fixed_positions(score: Score, known: Known, scores: np.ndarray, rows: Sequence[int],
