@@ -62,7 +62,7 @@ KNOWN = (
     Item("volume", "出来高", "株"),
     Item("turnover", "売買代金", "円"),
     Item("market_cap", "自己株を除いた時価総額", "円"),
-    Item("adj_factor", "その日が権利落ち日の分割・併合の係数。ふだんは 1", "倍"),
+    Item("adj_factor", "その日が権利落ち日の調整係数（分割・併合・ライツイシューなど）。ふだんは 1", "倍"),
     Item("index_open", "分割を前向きにつないだ始値", f"円 / {BASE_SHARE}"),
     Item("index_high", "分割を前向きにつないだ高値", f"円 / {BASE_SHARE}"),
     Item("index_low", "分割を前向きにつないだ安値", f"円 / {BASE_SHARE}"),

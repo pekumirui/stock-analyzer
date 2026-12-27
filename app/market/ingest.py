@@ -7,6 +7,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from . import feeds, stock_classes
+from .adj_factor_fixes import apply_adj_factor_fix
 from .adjust import readjust
 from .jquants import JQuantsClient
 from .period_fixes import (
@@ -52,7 +53,8 @@ def _price_row(q: dict, caps: dict[str, float] | None = None) -> dict:
         "open": _f(q.get("O")), "high": _f(q.get("H")),
         "low": _f(q.get("L")), "close": _f(q.get("C")),
         "volume": _f(q.get("Vo")), "turnover": _f(q.get("Va")),
-        "adj_factor": _f(q.get("AdjFactor")) or 1.0,
+        "adj_factor": apply_adj_factor_fix(
+            q["Code"], _d(q["Date"]), _f(q.get("AdjFactor")) or 1.0),
         "adj_open": _f(q.get("AdjO")), "adj_high": _f(q.get("AdjH")),
         "adj_low": _f(q.get("AdjL")), "adj_close": _f(q.get("AdjC")),
         "adj_volume": _f(q.get("AdjVo")),
