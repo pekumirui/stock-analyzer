@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import resource
 import sys
 import tempfile
 from collections import Counter
@@ -18,7 +19,9 @@ from sqlalchemy.orm import Session
 from app.db import sqlite_readonly_engine
 from app.market.jquants_names import INDEX_NAMES, TOPIX_TR_CODE
 from app.models import DailyPrice, IndexBar
+from app.research.lookahead import entered_by
 from app.research.panel import Panel, build, load, save
+from app.research.spec import UNIVERSE_NAMES
 
 AS_OF_DAYS = (date(2019, 8, 9), date(2022, 5, 13), date(2025, 10, 31))
 SESSIONS_A_YEAR = 245
@@ -35,6 +38,9 @@ def compare_as_of(db: Session, whole: Panel, day: date) -> None:
     n, cells, wrong = len(part.sessions), 0, Counter()
     if whole.sessions[:n] != part.sessions:
         raise SystemExit(f"{day} までの営業日が違う")
+    entered = {whole.codes[j] for j in np.flatnonzero(entered_by(whole.known, n - 1))}
+    if entered != set(part.codes):
+        raise SystemExit(f"{day} までに銘柄群に入った銘柄が違う: {sorted(entered ^ set(part.codes))[:SHOWN]}")
     for name, expected in part.known.items():
         got = whole.known[name][:n][:, columns]
         differs = ~((got == expected) | (np.isnan(got) & np.isnan(expected)))
@@ -92,13 +98,31 @@ def compare_index(db: Session, panel: Panel) -> None:
 
 def report_items(panel: Panel) -> None:
     listed = ~np.isnan(panel.known["scale"])
-    member = panel.known["in_TOPIX1000"] == 1
-    recent = member & (np.array(panel.sessions) >= date(2018, 1, 1))[:, None]
-    print("\n項目ごとの NaN の割合（上場中の日、TOPIX1000 に入っている日、そのうち 2018 年から）")
+    since = (np.array(panel.sessions) >= date(2018, 1, 1))[:, None]
+    large, small = (panel.known[f"in_{name}"] == 1 for name in ("TOPIX1000", "OUTSIDE500"))
+    rows = (listed, large, large & since, small, small & since)
+    print("\n項目ごとの NaN の割合（上場中の日、TOPIX1000 の日、そのうち 2018 年から、OUTSIDE500 の日、そのうち 2018 年から）")
     for part in (panel.known, panel.outcomes):
         for name, values in part.items():
             empty = np.isnan(values)
-            print(f"  {name:28} {empty[listed].mean():7.2%} {empty[member].mean():7.2%} {empty[recent].mean():7.2%}")
+            print(f"  {name:28}" + "".join(f" {empty[r].mean():7.2%}" for r in rows))
+
+
+def report_universes(panel: Panel) -> None:
+    years = np.array([d.year for d in panel.sessions])
+    for name in UNIVERSE_NAMES:
+        values = panel.known[f"in_{name}"]
+        inside, known = values == 1, ~np.isnan(values).any(axis=1)
+        count = inside.sum(axis=1)
+        joined, left = (np.append(0, (a & ~b).sum(axis=1)) for a, b in ((inside[1:], inside[:-1]), (inside[:-1], inside[1:])))
+        both = known & np.append(False, known[:-1])
+        print(f"\n{name}: 決められる日 {known.sum()}（最初は {panel.sessions[int(np.argmax(known))]}）、一度でも入った銘柄 "
+              f"{int(inside[known].any(axis=0).sum())}\n| 年 | 銘柄数（年末） | 最小 | 最大 | 1 日に入る数 | 1 日に出る数 | いちばん動いた日の出入り |\n"
+              "|---|---|---|---|---|---|---|")
+        for year in sorted(set(years[known])):
+            day, moved = known & (years == year), both & (years == year)
+            print(f"| {year} | {count[day][-1]:,} | {count[day].min():,} | {count[day].max():,} | {joined[moved].mean():.1f} | "
+                  f"{left[moved].mean():.1f} | {(joined + left)[moved].max():,} |", flush=True)
 
 
 def report_delisted(panel: Panel) -> None:
@@ -148,6 +172,8 @@ def main() -> int:
         panel = load(Path(tmp))
         print(f"{panel.sessions[0]}〜{panel.sessions[-1]} {len(panel.sessions)} 日 × {len(panel.codes)} 銘柄 "
               f"digest {panel.digest}", flush=True)
+        print(f"メモリの最大 {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:,.0f} MB", flush=True)
+        report_universes(panel)
         report_items(panel)
         report_delisted(panel)
         compare_adjusted(db, panel)

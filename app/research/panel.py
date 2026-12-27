@@ -33,7 +33,7 @@ from app.paper_trade.calendar import trading_days
 from app.paper_trade.corporate import last_cum_date
 from app.paper_trade.market import DIVIDEND_KEYS
 from app.point_in_time import readable_on
-from app.research.spec import SPEC
+from app.research.spec import COMBINED, COMBINED_PARTS, SPEC, SPECS, UNIVERSE_NAMES, UNIVERSES, TurnoverFloor
 from app.revisions import ACTUAL, WITHDRAWN, step_of
 
 EPOCH = date(1970, 1, 1)
@@ -70,8 +70,8 @@ KNOWN = (
     Item("index_volume", "分割を前向きにつないだ出来高", BASE_SHARE),
     Item("scale", "規模区分: " + ", ".join(f"{code}={name}" for name, code in SCALE_CODES.items()), "番号"),
     Item("sector33", "業種33（app/market/jquants_names.py の SECTOR33_NAMES の番号）", "番号"),
-    *(Item(f"in_{u.name}", f"その日に {u.name} に入っているか。銘柄一覧からは決められない日の銘柄は NaN", "0/1")
-      for u in SPEC.universes),
+    *(Item(f"in_{name}", f"その日に {name} に入っているか。銘柄一覧からは決められない日の銘柄は NaN", "0/1")
+      for name in UNIVERSE_NAMES),
     Item("forecast_profit", "いま有効な会社予想の純利益", "円"),
     Item("forecast_operating_profit", "いま有効な会社予想の営業利益", "円"),
     Item("forecast_year_end", "いま有効な会社予想の対象の年度末", "1970-01-01 からの日数"),
@@ -141,7 +141,7 @@ class Panel:
     codes: tuple[str, ...]
     known: Known
     outcomes: Outcomes
-    spec_version: int
+    spec_versions: Mapping[str, int]
     benchmarks: Benchmarks = field(default_factory=lambda: Benchmarks({}))
 
     def __post_init__(self) -> None:
@@ -155,8 +155,8 @@ class Panel:
 
     @cached_property
     def digest(self) -> str:
-        axes = [self.spec_version, [str(d) for d in self.sessions], self.codes]
-        h = hashlib.sha256(json.dumps(axes).encode())
+        axes = [self.spec_versions, [str(d) for d in self.sessions], self.codes]
+        h = hashlib.sha256(json.dumps(axes, sort_keys=True).encode())
         for part in (self.known, self.outcomes, self.benchmarks):
             for name in sorted(part):
                 h.update(f"{type(part).__name__}.{name}.{part[name].dtype.str}".encode())
@@ -194,41 +194,86 @@ def _spells(intervals: Sequence, sessions: tuple[date, ...]) -> tuple[Spell, ...
     return tuple(out)
 
 
-def _in_some_universe(interval) -> bool:
-    return (interval.product_category == SPEC.product_category
-            and any(interval.scale_category in u.scale_categories for u in SPEC.universes))
-
-
-def _listings(db: Session, sessions: tuple[date, ...]) -> list[Listing]:
+def _candidates(db: Session, sessions: tuple[date, ...]) -> list[Listing]:
     T = StockClassInterval
-    rows = db.execute(select(T.code, T.valid_from, T.valid_to, T.scale_category, T.sector33, T.product_category)
-                      .where(T.valid_from <= sessions[-1]).order_by(T.code, T.valid_from)).all()
+    rows = db.execute(select(T.code, T.valid_from, T.valid_to, T.scale_category, T.sector33, T.product_category, T.market)
+                      .where(T.valid_from <= sessions[-1], T.code.endswith(SPEC.common_share_suffix))
+                      .order_by(T.code, T.valid_from)).all()
     out = []
     for code, group in groupby(rows, key=attrgetter("code")):
         intervals = tuple(group)
-        if any(_in_some_universe(i) and i.valid_to > sessions[0] for i in intervals):
+        if any(i.product_category == SPEC.product_category and i.valid_to > sessions[0] for i in intervals):
             out.append(Listing(code, intervals, _spells(intervals, sessions)))
     return out
 
 
 def _class_columns(listing: Listing, sessions: tuple[date, ...]) -> dict[str, np.ndarray]:
     out = {name: np.full(len(sessions), nan) for name in ("scale", "sector33")}
+    out |= {u.name: np.zeros(len(sessions)) for u in UNIVERSES}
     for i in listing.intervals:
         rows = slice(bisect_left(sessions, i.valid_from), bisect_left(sessions, i.valid_to))
-        out["scale"][rows] = SCALE_CODES[i.scale_category] if i.product_category == SPEC.product_category else 0
+        common = i.product_category == SPEC.product_category
+        out["scale"][rows] = SCALE_CODES[i.scale_category] if common else 0
         out["sector33"][rows] = SECTOR_CODES[i.sector33]
+        for u in UNIVERSES:
+            out[u.name][rows] = common and i.market not in u.excluded_markets
     return out
 
 
-def _membership(scale: np.ndarray) -> dict[str, np.ndarray]:
+def _above_floor(turnover: np.ndarray, spells: Iterable[Spell], floor: TurnoverFloor) -> np.ndarray:
+    out = np.zeros(len(turnover), dtype=bool)
+    for spell in spells:
+        cut = slice(spell.first, spell.stop)
+        run = np.concatenate(([0.0], np.cumsum(np.nan_to_num(turnover[cut]))))
+        listed = np.arange(1, len(run))
+        days = np.minimum(listed, floor.sessions)
+        long_enough = (listed >= floor.sessions) | (spell.first == 0)
+        out[cut] = long_enough & ((run[listed] - run[listed - days]) / days >= floor.average_yen)
+    return out
+
+
+def _turnover(db: Session, codes: Sequence[str], row_of: Mapping[date, int]) -> np.ndarray:
+    out = np.full((len(row_of), len(codes)), nan)
+    column_of = {code: j for j, code in enumerate(codes)}
+    for code, day, value in db.execute(select(DailyPrice.code, DailyPrice.date, DailyPrice.turnover)
+                                       .where(DailyPrice.code.in_(codes), DailyPrice.date <= max(row_of))):
+        out[row_of[day], column_of[code]] = nan if value is None else value
+    return out
+
+
+def _membership(scale: np.ndarray, allowed: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
     out = {}
-    for u in SPEC.universes:
+    for u in UNIVERSES:
         codes = [SCALE_CODES[c] for c in u.scale_categories]
-        member = np.isin(scale, codes)
+        named = np.isin(scale, codes)
         labelled = np.all([(scale == c).any(axis=1) for c in codes], axis=0)
-        undecided = ~labelled[:, None] & ~member & (scale > 0)
-        out[f"in_{u.name}"] = np.where(undecided, nan, member).astype(np.float32)
+        undecided = ~labelled[:, None] & ~named & (scale > 0)
+        inside = np.where(undecided, np.float32(nan), named != u.outside)
+        out[f"in_{u.name}"] = np.where(allowed[u.name] == 1, inside, 0).astype(np.float32)
+    out[f"in_{COMBINED}"] = np.maximum.reduce([out[f"in_{name}"] for name in COMBINED_PARTS])
     return out
+
+
+def _roster(db: Session, sessions: tuple[date, ...],
+            row_of: Mapping[date, int]) -> tuple[list[Listing], dict[str, np.ndarray]]:
+    listings = _candidates(db, sessions)
+    shape = len(sessions), len(listings)
+    classes = {name: np.full(shape, nan, np.float32) for name in ("scale", "sector33")}
+    allowed = {u.name: np.zeros(shape, dtype=bool) for u in UNIVERSES}
+    for start in range(0, len(listings), CODES_PER_CHUNK):
+        chunk = listings[start:start + CODES_PER_CHUNK]
+        turnover = _turnover(db, [x.code for x in chunk], row_of)
+        for j, listing in enumerate(chunk):
+            columns = _class_columns(listing, sessions)
+            for name, values in classes.items():
+                values[:, start + j] = columns[name]
+            above = {floor: _above_floor(turnover[:, j], listing.spells, floor)
+                     for floor in {u.turnover_floor for u in UNIVERSES if u.turnover_floor}}
+            for u in UNIVERSES:
+                allowed[u.name][:, start + j] = (columns[u.name] == 1) & above.get(u.turnover_floor, True)
+    inside = _membership(classes["scale"], allowed)
+    ever = np.flatnonzero(np.any([(values == 1).any(axis=0) for values in inside.values()], axis=0))
+    return [listings[j] for j in ever], {name: values[:, ever] for name, values in {**classes, **inside}.items()}
 
 
 def _forward_fill(values: np.ndarray) -> np.ndarray:
@@ -504,8 +549,8 @@ def build(db: Session, as_of: date | None = None) -> Panel:
     row_of = {d: i for i, d in enumerate(sessions)}
     cutoffs = _cutoffs(sessions)
     calendar = trading_days(sessions, last + timedelta(days=CALENDAR_AHEAD_DAYS))
-    listings = _listings(db, sessions)
-    known, outcomes = ({i.name: np.full((len(sessions), len(listings)), nan, np.float32) for i in items}
+    listings, rostered = _roster(db, sessions, row_of)
+    known, outcomes = ({i.name: np.full((len(sessions), len(listings)), nan, np.float32) for i in items if i.name not in rostered}
                        for items in (KNOWN, OUTCOMES))
     one_price: dict[str, list[int]] = {}
     for code, day in no_open_days(db):
@@ -518,8 +563,6 @@ def build(db: Session, as_of: date | None = None) -> Panel:
         history = history_rows(db, Statement.__table__.columns, Statement.code.in_(codes),
                                Statement.disclosed_date <= last)
         for j, listing in enumerate(chunk, start):
-            for name, column in _class_columns(listing, sessions).items():
-                known[name][:, j] = column
             columns = _price_columns(price_rows.get(listing.code, ()), row_of)
             readable = _readable(history.get(listing.code, ()), cutoffs)
             for spell in listing.spells:
@@ -535,9 +578,8 @@ def build(db: Session, as_of: date | None = None) -> Panel:
                     known[name][cut, j] = column
                 for name, column in prices.outcomes(_dividends((s for _, s in own), prices, calendar), stuck).items():
                     outcomes[name][cut, j] = column
-    known.update(_membership(known["scale"]))
-    return Panel(sessions, tuple(x.code for x in listings), Known(known), Outcomes(outcomes), SPEC.version,
-                 _benchmarks(db, sessions))
+    return Panel(sessions, tuple(x.code for x in listings), Known({**known, **rostered}), Outcomes(outcomes),
+                 {name: spec.version for name, spec in SPECS.items()}, _benchmarks(db, sessions))
 
 
 def attach_events(panel: Panel, name: str, rows: Iterable[tuple[str, datetime | str, float]]) -> Panel:
@@ -560,7 +602,7 @@ def save(panel: Panel, folder: Path) -> None:
         (folder / part).mkdir(parents=True, exist_ok=True)
         for name, array in columns.items():
             np.save(folder / part / f"{name}.npy", array)
-    meta = {"spec_version": panel.spec_version, "digest": panel.digest,
+    meta = {"spec_versions": dict(panel.spec_versions), "digest": panel.digest,
             "sessions": [str(d) for d in panel.sessions], "codes": list(panel.codes),
             **{part: {name: items.get(name) for name in columns} for part, columns in parts.items()}}
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -571,7 +613,7 @@ def load(folder: Path) -> Panel:
     known, outcomes, benchmarks = ({name: np.load(folder / part / f"{name}.npy", mmap_mode="r") for name in meta[part]}
                                    for part in ("known", "outcomes", "benchmarks"))
     panel = Panel(tuple(map(date.fromisoformat, meta["sessions"])), tuple(meta["codes"]), Known(known), Outcomes(outcomes),
-                  meta["spec_version"], Benchmarks(benchmarks))
+                  meta["spec_versions"], Benchmarks(benchmarks))
     if panel.digest != meta["digest"]:
         raise ValueError(f"{folder} の中身が meta.json の digest と違う")
     return panel

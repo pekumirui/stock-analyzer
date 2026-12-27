@@ -57,11 +57,11 @@ class World:
     def panel(self) -> Panel:
         return Panel(DAYS, tuple(f"{1000 + j}0" for j in range(self.known["close"].shape[1])),
                      Known({k: v.astype(np.float32) for k, v in self.known.items()}),
-                     Outcomes({k: v.astype(np.float32) for k, v in self.outcomes.items()}), SPEC.version,
+                     Outcomes({k: v.astype(np.float32) for k, v in self.outcomes.items()}), {SPEC.name: SPEC.version},
                      Benchmarks(self.benchmarks))
 
-    def run(self, scores: np.ndarray, style, capital: float, **options) -> Record:
-        return simulate(Market(self.panel()), scores, style, capital,
+    def run(self, scores: np.ndarray, style, capital: float, universe: str = SPEC.primary_universe, **options) -> Record:
+        return simulate(Market(self.panel(), universe), scores, style, capital,
                         **{"first": DAYS[START], "last": DAYS[-1], "spec": SPEC, **options})
 
 
@@ -189,6 +189,24 @@ def test_an_order_that_cannot_fill_expires_until_the_next_turn(blocked: str) -> 
     assert record.daily["expired_value"][1] == 1_000_000
 
 
+@pytest.mark.parametrize("stuck", [False, True])
+def test_a_stock_outside_the_universe_is_never_bought_and_is_sold_when_it_leaves(stuck: bool) -> None:
+    world = World(3, price=1000.0)
+    entered, left = START + 5, START + 10
+    world.known["in_OUTSIDE500"] = np.ones((len(DAYS), 3))
+    world.known["in_OUTSIDE500"][:entered, 0] = world.known["in_OUTSIDE500"][left:, 0] = world.known["in_OUTSIDE500"][:, 1] = 0
+    if stuck:
+        world.outcomes["sellable"][left + 1, 0] = 0
+    scores = np.tile([3.0, 2.0, 1.0], (len(DAYS), 1))
+    scores[entered:left, 2] = np.nan
+    record = world.run(scores, Picks(1), 1_000_000, "OUTSIDE500", spec=EVERY_FIVE, last=DAYS[left + 7])
+    day = np.arange(len(record.shares))
+    held = 1000 * ((day > entered - START) & (day <= left - START + 5 * stuck))
+    np.testing.assert_array_equal(record.shares[:, 0], held)
+    assert record.codes == ("10000", "10020")
+    np.testing.assert_array_equal(record.shares[1:, 1], 1000 - held[1:])
+
+
 def test_a_holding_stuck_at_the_limit_stays_and_nothing_is_bought_on_credit() -> None:
     world = World(2, price=1000.0)
     world.outcomes["sellable"][START + 6, 0] = 0
@@ -202,8 +220,21 @@ def test_cost_tiers_start_at_their_own_turnover() -> None:
     for multiplier in (1.0, 2.0):
         costs = Costs.of(np.array([*edges, *(e - 1 for e in edges)]), np.zeros(8), SPEC, multiplier)
         assert costs.half_spread * 1e4 == pytest.approx(np.array([3, 5, 6.1, 10.5, 5, 6.1, 10.5, 18.1]) * multiplier)
+        assert costs.thinnest.tolist() == [False] * 7 + [True]
     impact = Costs.of(np.array([1e8]), np.array([0.02]), SPEC, 1.0).split(np.array([-1e6]))[1]
     assert impact == pytest.approx(1e6 * 0.02 * 0.1)
+
+
+def test_orders_and_the_share_of_the_thinnest_tier_are_counted() -> None:
+    world = World(2, price=1000.0)
+    world.known["turnover"][:, 0] = 6e7
+    record = world.run(np.ones((len(DAYS), 2)), Picks(2, share=0.8), 1_000_000, last=DAYS[START + 1])
+    spread, core = record.daily["spread"][1], record.daily["core_cost"][1]
+    summary = record.summary()
+    assert record.daily["orders"].tolist() == [0, 3] and summary.orders_a_turn == 3
+    traded = record.shares[1] * 1000
+    assert summary.thinnest_traded_share == pytest.approx(traded[0] / record.daily["traded"][1])
+    assert summary.thinnest_cost_share == pytest.approx(traded[0] * 18.1e-4 / (spread + core))
 
 
 def test_costs_use_turnover_up_to_the_day_before() -> None:
@@ -313,12 +344,14 @@ def test_adding_a_score_is_worth_what_it_adds() -> None:
 
 def test_summary_of_a_hand_made_record() -> None:
     days = (date(2018, 12, 28), date(2019, 1, 4), date(2019, 1, 7), date(2020, 1, 6))
-    nothing = dict.fromkeys(("dividend", "impact", "core_cost", "expired_value", "cash", "core", "names"), np.zeros(4))
+    nothing = dict.fromkeys(("dividend", "impact", "core_cost", "expired_value", "cash", "core", "names", "thinnest_traded", "thinnest_cost"),
+                            np.zeros(4))
     record = Record(days, np.array([100.0, 110, 99, 99]), np.array([100.0, 100, 100, 110]),
-                    {**nothing, "spread": np.array([0, 1.0, 0, 0]), "traded": np.array([0, 100.0, 0, 0])}, ("10000",), np.zeros((4, 1)), 5)
+                    {**nothing, "spread": np.array([0, 1.0, 0, 0]), "traded": np.array([0, 100.0, 0, 0]), "orders": np.array([0, 3.0, 0, 1])}, ("10000",), np.zeros((4, 1)), 5)
     s = record.summary()
     assert s.excess_by_year == pytest.approx({2019: -0.01, 2020: 1 / 1.1 - 1})
     assert s.worst_relative_drawdown == pytest.approx(99 / 110 / 1.1 - 1)
     assert s.yearly_turnover == pytest.approx(1 / 3 * SESSIONS_A_YEAR / 2)
     assert s.break_even_bps == pytest.approx(-900)
+    assert s.orders_a_turn == 2
     assert np.isnan(s.hard_years_excess)
