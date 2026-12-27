@@ -12,6 +12,7 @@
 | 画面（タブ別）と共通の見た目 | `docs/screen/<tab>.md` / `docs/screen/SPEC.md` |
 | 行の状態の遷移 | `app/schema_states.py`（`docs/schema/states.md` に生成） |
 | SQLite バックアップ | `docs/DESIGN_backup.md` |
+| 研究ループの評価仕様 | `app/research/spec.py`（理由は `docs/research.md`） |
 | VPS・MCP・共有データの運用 | `deploy/README.md` |
 | 利用者向けの手順 | `README.md` |
 | J-Quants API の仕様 | J-Quants の MCP。md に写さない |
