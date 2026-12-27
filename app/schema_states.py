@@ -88,11 +88,11 @@ _RETRY = ((LOGMI, "Run.retry_truncated"), (TRANSCRIPTS, "store"), (TRANSCRIPTS, 
 
 _VERDICTS = {
     "rejected": "確率が 0.15 未満",
-    "borderline": "確率が 0.15 以上 0.5 未満、要旨が無く 0.15 以上、API が続けて断った",
-    "wanted": "要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた",
+    "borderline": "確率が 0.15 以上 0.5 未満（要旨が無ければ 0.7 未満）、API が続けて断った",
+    "wanted": "確率が 0.5 以上（要旨が無ければ 0.7 以上）。または、手で足すと頼まれて判定を待たずに載せた",
 }
 _JUDGED = ((LITERATURE, "save_judgement"), (LITERATURE, "judged_state"), (LITERATURE, "record_failure"))
-_JUDGED_INTO = {**dict.fromkeys(_VERDICTS, _JUDGED), "wanted": (*_JUDGED, (LITERATURE, "list_anyway"))}
+_JUDGED_INTO = {**dict.fromkeys(_VERDICTS, _JUDGED), "wanted": (*_JUDGED, (LITERATURE, "settle_borderline"), (LITERATURE, "list_anyway"))}
 _RENEWED = ((LITERATURE, "put_record"), (LITERATURE, "_renew"))
 _TEXT_SAVED = ((LITERATURE, "save_text"),)
 _PDF_ATTACHED = ((LITERATURE, "attach_pdf"), (LITERATURE, "place_pdf"))

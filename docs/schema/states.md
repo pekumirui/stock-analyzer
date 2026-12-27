@@ -479,12 +479,12 @@ stateDiagram-v2
 |---|---|---|---|
 | `[*]` | `found` | 場所の一覧に新しく現れた論文を入れる | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_create` |
 | `found` | `rejected` | 確率が 0.15 未満 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
-| `found` | `borderline` | 確率が 0.15 以上 0.5 未満、要旨が無く 0.15 以上、API が続けて断った | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
-| `found` | `wanted` | 要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `list_anyway` |
-| `rejected` | `borderline` | 質問かモデルを変えて判定し直し、確率が 0.15 以上 0.5 未満、要旨が無く 0.15 以上、API が続けて断った | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
-| `rejected` | `wanted` | 質問かモデルを変えて判定し直し、要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `list_anyway` |
+| `found` | `borderline` | 確率が 0.15 以上 0.5 未満（要旨が無ければ 0.7 未満）、API が続けて断った | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
+| `found` | `wanted` | 確率が 0.5 以上（要旨が無ければ 0.7 以上）。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `settle_borderline`<br>`app/literature/store.py` `list_anyway` |
+| `rejected` | `borderline` | 質問かモデルを変えて判定し直し、確率が 0.15 以上 0.5 未満（要旨が無ければ 0.7 未満）、API が続けて断った | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
+| `rejected` | `wanted` | 質問かモデルを変えて判定し直し、確率が 0.5 以上（要旨が無ければ 0.7 以上）。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `settle_borderline`<br>`app/literature/store.py` `list_anyway` |
 | `borderline` | `rejected` | 質問かモデルを変えて判定し直し、確率が 0.15 未満 | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure` |
-| `borderline` | `wanted` | 質問かモデルを変えて判定し直し、要旨があり、確率が 0.5 以上。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `list_anyway` |
+| `borderline` | `wanted` | 質問かモデルを変えて判定し直し、確率が 0.5 以上（要旨が無ければ 0.7 以上）。または、手で足すと頼まれて判定を待たずに載せた | `app/literature/store.py` `save_judgement`<br>`app/literature/store.py` `judged_state`<br>`app/literature/store.py` `record_failure`<br>`app/literature/store.py` `settle_borderline`<br>`app/literature/store.py` `list_anyway` |
 | `rejected` | `found` | 集め直して題名か要旨が変わった。もう一度判定する | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `borderline` | `found` | 集め直して題名か要旨が変わった。もう一度判定する | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |
 | `ready` | `wanted` | arXiv に新しい版が出た（取り下げを除く）。`has_pdf` は arXiv の番号が後から付いたときも | `app/literature/store.py` `put_record`<br>`app/literature/store.py` `_renew` |

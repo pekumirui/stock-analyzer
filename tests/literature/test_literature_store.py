@@ -86,15 +86,41 @@ def test_two_rows_found_to_be_one_paper_join_the_one_further_along(engine) -> No
     assert store.search(engine, "Working").total == 0 and store.search(engine, "Momentum").total == 1
 
 
-def test_a_paper_without_an_abstract_is_never_dropped_or_taken_by_itself(engine) -> None:
+@pytest.mark.parametrize(("relevance", "state"), [(0.1, State.REJECTED), (0.15, State.BORDERLINE), (0.69, State.BORDERLINE), (0.7, State.WANTED)])
+def test_a_title_alone_has_to_be_surer_to_be_listed(engine, relevance, state) -> None:
     work_id = store.put_record(engine, JOURNAL).work_id
-    assert _judge(engine, work_id, 0.95) is State.BORDERLINE
+    assert _judge(engine, work_id, relevance) is state
+
+
+def test_an_abstract_that_arrives_later_is_judged_again(engine) -> None:
+    work_id = store.put_record(engine, JOURNAL).work_id
+    assert _judge(engine, work_id, 0.6) is State.BORDERLINE
     assert store.awaiting_judgement(engine, "q", "m") == []
 
     store.put_record(engine, ARXIV)
 
     assert [w.work_id for w in store.awaiting_judgement(engine, "q", "m")] == [work_id]
-    assert _judge(engine, work_id, 0.95) is State.WANTED
+    assert _judge(engine, work_id, 0.6) is State.WANTED
+
+
+def test_a_new_line_lists_what_was_left_borderline_and_nothing_else(engine, monkeypatch) -> None:
+    works = {}
+    monkeypatch.setattr(store, "WANTED_BY_TITLE_FROM", 1.1)
+    for n, (relevance, abstract) in enumerate([(0.97, ""), (0.6, ""), (0.4, "We rank stocks."), (0.05, "")]):
+        works[relevance] = store.put_record(engine, replace(
+            JOURNAL, ids={IdKind.OPENALEX: f"W{n + 50}"}, title=f"Paper number {n} on the returns of stocks", abstract=abstract)).work_id
+        _judge(engine, works[relevance], relevance)
+    refused = store.put_record(engine, replace(JOURNAL, ids={IdKind.OPENALEX: "W99"}, title="A paper the judge refused to read at all")).work_id
+    for _ in range(store.MAX_FAILURES):
+        store.record_failure(engine, refused, "safety", give_up=State.BORDERLINE)
+    monkeypatch.undo()
+
+    assert store.settle_borderline(engine) == 1
+    assert store.settle_borderline(engine) == 0
+
+    states = {i: store.work(engine, i).work.state for i in (*works.values(), refused)}
+    assert states == {works[0.97]: State.WANTED, works[0.6]: State.BORDERLINE, works[0.4]: State.BORDERLINE,
+                      works[0.05]: State.REJECTED, refused: State.BORDERLINE}
 
 
 def test_an_arxiv_number_found_later_opens_a_paper_without_text(engine) -> None:

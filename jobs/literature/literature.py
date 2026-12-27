@@ -152,6 +152,8 @@ def run_collect(engine: Engine, sites: Sites, args: argparse.Namespace) -> dict[
 
 
 def run_judge(engine: Engine, args: argparse.Namespace, judge: Judge | None) -> dict[str, int]:
+    if listed := store.settle_borderline(engine):
+        print(f"judge listed={listed} 今の基準で borderline から載せた", flush=True)
     if not config.GEMINI_API_KEY:
         print("GEMINI_API_KEY が無いので judge は何もしない", flush=True)
         return {}

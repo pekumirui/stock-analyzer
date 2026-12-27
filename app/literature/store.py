@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import batched
 from pathlib import Path
 
 from sqlalchemy import and_, delete, exists, func, insert, or_, select, text, tuple_, update
@@ -28,6 +29,7 @@ from app.literature.db import (
 from app.literature.markdown import FIGURE_AWAITED, Section, awaited_figures, settle_figures
 
 WANTED_FROM = 0.5
+WANTED_BY_TITLE_FROM = 0.7
 BORDERLINE_FROM = 0.15
 TAG_CONFIDENCE = 0.6
 MAX_FAILURES = 3
@@ -491,7 +493,18 @@ def open_batches(engine: Engine) -> list[OpenBatch]:
 def judged_state(relevance: float, abstract: str) -> State:
     if relevance < BORDERLINE_FROM:
         return State.REJECTED
-    return State.WANTED if relevance >= WANTED_FROM and abstract.strip() else State.BORDERLINE
+    return State.WANTED if relevance >= (WANTED_FROM if abstract.strip() else WANTED_BY_TITLE_FROM) else State.BORDERLINE
+
+
+def settle_borderline(engine: Engine) -> int:
+    with writing(engine) as conn:
+        rows = conn.execute(select(WorkRow.work_id, WorkRow.relevance, WorkRow.abstract).where(
+            WorkRow.state == State.BORDERLINE.value, WorkRow.relevance.is_not(None))).all()
+        wanted = [r.work_id for r in rows if judged_state(r.relevance, r.abstract) is State.WANTED]
+        for some in batched(wanted, 500):
+            conn.execute(update(WorkRow).where(WorkRow.work_id.in_(some)).values(
+                state=State.WANTED.value, fail_count=0, fail_reason=None, updated_at=now_jst()))
+    return len(wanted)
 
 
 def save_judgement(engine: Engine, work_id: int, relevance: float, tags: Mapping[str, Tag], *,
