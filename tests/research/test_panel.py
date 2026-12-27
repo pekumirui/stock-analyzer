@@ -10,10 +10,10 @@ from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from app.market.stock_classes import BEFORE, OPEN
-from app.models import Base, DailyPrice, Statement, StockClassInterval, Topix
+from app.models import Base, DailyPrice, IndexBar, Statement, StockClassInterval, Topix
 from app.paper_trade.calendar import is_session
 from app.point_in_time import readable_on
-from app.research.panel import KNOWN, OUTCOMES, Known, Outcomes, Panel, attach_events, build, load, save
+from app.research.panel import BENCHMARKS, KNOWN, OUTCOMES, Known, Outcomes, Panel, attach_events, build, load, save
 from app.research.spec import SPEC
 
 FIRST, LAST = date(2018, 11, 1), date(2020, 2, 28)
@@ -22,6 +22,7 @@ SPLIT, HELD, GONE, BACK, LARGE = "10010", "10020", "10030", "10040", "10050"
 SPLIT_DAY = date(2019, 9, 27)
 GONE_DAY, LEFT_DAY, BACK_DAY = date(2019, 8, 1), date(2019, 5, 7), date(2019, 11, 1)
 RECLASSED_DAY = date(2019, 10, 31)
+NO_INDEX_DAY = date(2019, 6, 3)
 
 
 def _at(day: date) -> int:
@@ -62,7 +63,8 @@ SHARES = {"ShOutFY": 1.1e8, "TrShFY": 1e7}
 
 
 def _world() -> Iterator:
-    yield from (Topix(date=d, close=1000.0 + i) for i, d in enumerate(SESSIONS))
+    yield from (Topix(date=d, open=999.0 + i, close=1000.0 + i) for i, d in enumerate(SESSIONS))
+    yield from (IndexBar(code=SPEC.benchmark_code, date=d, close=2000.0 + i) for i, d in enumerate(SESSIONS) if d != NO_INDEX_DAY)
     yield _interval(SPLIT, "TOPIX Core30", until=RECLASSED_DAY)
     yield _interval(SPLIT, "TOPIX Large70", since=RECLASSED_DAY, sector="電気機器")
     yield _interval(HELD, "TOPIX Mid400")
@@ -129,7 +131,7 @@ def _column(panel: Panel, name: str, code: str) -> np.ndarray:
 
 
 def _forget_after(db: Session, day: date) -> None:
-    for model in (DailyPrice, Topix):
+    for model in (DailyPrice, Topix, IndexBar):
         db.execute(delete(model).where(model.date > day))
     db.execute(delete(StockClassInterval).where(StockClassInterval.valid_from > day))
     db.execute(update(StockClassInterval).where(StockClassInterval.valid_to > day).values(valid_to=OPEN))
@@ -355,6 +357,14 @@ def test_membership_follows_the_day_and_is_unknown_where_the_list_cannot_tell(db
     np.testing.assert_array_equal(_column(panel, "in_TOPIX500", HELD), [1] * 10)
 
 
+def test_index_levels_sit_on_their_own_day(world: Session) -> None:
+    levels = build(world).benchmarks
+    day = _at(NO_INDEX_DAY)
+    assert set(levels) == {i.name for i in BENCHMARKS}
+    np.testing.assert_array_equal(levels["topix_tr"][day - 1:day + 2], [2000 + day - 1, np.nan, 2000 + day + 1])
+    assert (levels["topix"][day], levels["topix_open"][day]) == (1000 + day, 999 + day)
+
+
 def test_saved_panel_loads_with_the_same_digest(world: Session, tmp) -> None:
     panel = build(world)
     save(panel, tmp)
@@ -363,6 +373,11 @@ def test_saved_panel_loads_with_the_same_digest(world: Session, tmp) -> None:
     assert loaded.sessions == panel.sessions and loaded.codes == panel.codes
 
     np.save(tmp / "known" / "close.npy", panel.known["close"] + 1)
+    with pytest.raises(ValueError, match="digest"):
+        load(tmp)
+
+    save(panel, tmp)
+    np.save(tmp / "benchmarks" / "topix_tr.npy", panel.benchmarks["topix_tr"] + 1)
     with pytest.raises(ValueError, match="digest"):
         load(tmp)
 
