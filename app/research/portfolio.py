@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import cached_property
 from math import inf, nan, sqrt
@@ -50,12 +50,21 @@ class Style(Protocol):
     def tranche(self, view: View, number: int) -> np.ndarray: ...
 
 
-def centred_ranks(values: np.ndarray) -> np.ndarray:
-    out = np.full(len(values), nan)
-    known = np.flatnonzero(np.isfinite(values))
-    if len(known):
-        _, group, size = np.unique(values[known], return_inverse=True, return_counts=True)
-        out[known] = (np.cumsum(size) - size / 2)[group] / len(known) - 0.5
+def centred_ranks(values: np.ndarray, among: np.ndarray | None = None) -> np.ndarray:
+    out, known = np.full(len(values), nan), np.isfinite(values)
+    placed = np.sort(values[known if among is None else known & among])
+    if len(placed):
+        below, upto = (np.searchsorted(placed, values[known], side) for side in ("left", "right"))
+        out[known] = (below + upto) / 2 / len(placed) - 0.5
+    return out
+
+
+def mean_ranks(parts: Sequence[np.ndarray], member: np.ndarray) -> np.ndarray:
+    out = np.full(member.shape, nan)
+    for row in range(len(out)) if parts else ():
+        ranks = np.stack([centred_ranks(p[row], member[row]) for p in parts])
+        known = np.isfinite(ranks)
+        out[row] = np.where(known.any(axis=0), np.nan_to_num(ranks).sum(axis=0) / np.maximum(known.sum(axis=0), 1), nan)
     return out
 
 
@@ -153,19 +162,20 @@ def whole_lots(wish: np.ndarray, lot_price: np.ndarray, held_lots: np.ndarray, s
     return lots
 
 
-def _filled(values: np.ndarray) -> np.ndarray:
+def filled(values: np.ndarray) -> np.ndarray:
     seen = np.maximum.accumulate(np.where(np.isnan(values), -1, np.arange(len(values)).reshape(-1, *[1] * (values.ndim - 1))))
     out = np.take_along_axis(values, np.maximum(seen, 0), axis=0)
     return np.where(seen < 0, nan, out)
 
 
-def _trailing(values: np.ndarray, seen: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    def total(x: np.ndarray) -> np.ndarray:
-        run = np.cumsum(x, axis=0, dtype=float)
-        run[TRAILING_SESSIONS:] -= run[:-TRAILING_SESSIONS].copy()
-        return run
+def over_past(values: np.ndarray, sessions: int) -> np.ndarray:
+    run = np.cumsum(values, axis=0, dtype=float)
+    run[sessions:] -= run[:-sessions].copy()
+    return run
 
-    return total(np.where(seen, values, 0)), total(seen)
+
+def _trailing(values: np.ndarray, seen: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    return over_past(np.where(seen, values, 0), TRAILING_SESSIONS), over_past(seen, TRAILING_SESSIONS)
 
 
 class Market:
@@ -188,9 +198,9 @@ class Market:
             self.last[i, missing] = self.last[i - 1, missing] * factor[i, missing]
         self.member = member[:, self.columns] & ~np.isnan(self.last)
         self.last[np.isnan(self.last)] = 1.0
-        self.cap = np.nan_to_num(_filled(self.cap)) * self.member
+        self.cap = np.nan_to_num(filled(self.cap)) * self.member
         listed = ~np.isnan(self._known("scale"))
-        index = _filled(self._known("index_close"))
+        index = filled(self._known("index_close"))
         with np.errstate(invalid="ignore"):
             change = np.vstack([np.full(index.shape[1], nan), index[1:] / index[:-1] - 1])
         change[1:][~(listed[1:] & listed[:-1])] = nan
@@ -198,7 +208,7 @@ class Market:
         turnover, days = _trailing(np.nan_to_num(self._known("turnover")), listed)
         self.turnover = turnover / np.maximum(days, 1)
         self.sigma = self._sigma(change)
-        levels = {name: _filled(panel.benchmarks[name]) for name in panel.benchmarks}
+        levels = {name: filled(panel.benchmarks[name]) for name in panel.benchmarks}
         total, price, opened = levels["topix_tr"], levels["topix"], levels["topix_open"]
         paid = np.append(0, total[1:] / total[:-1] - price[1:] / price[:-1])
         self.total = total
@@ -462,6 +472,11 @@ class Record:
     def trading_cost(self) -> np.ndarray:
         return np.sum([self.daily[name] for name in TRADING_COSTS], axis=0)
 
+    def between(self, first: date, last: date) -> Record:
+        a, b = max(bisect_left(self.days, first) - 1, 0), bisect_right(self.days, last)
+        return replace(self, days=self.days[a:b], nav=self.nav[a:b], benchmark=self.benchmark[a:b], shares=self.shares[a:b],
+                       daily={name: np.append(0.0, values[a + 1:b]) for name, values in self.daily.items()})
+
     def _over(self, first: int, last: int) -> float:
         rows = [i for i, d in enumerate(self.days) if first <= d.year <= last]
         a, b = max(rows[0] - 1, 0), rows[-1]
@@ -537,10 +552,7 @@ def simulate(market: Market, scores: np.ndarray, style: Style, capital: float, *
 
 def combine(market: Market, parts: Sequence[np.ndarray]) -> np.ndarray:
     out = np.full((len(market.sessions), len(market.panel.codes)), nan)
-    for row in range(len(out)) if parts else ():
-        ranks = np.stack([centred_ranks(np.where(market.member[row], p[row, market.columns], nan)) for p in parts])
-        known = np.isfinite(ranks)
-        out[row, market.columns] = np.where(known.any(axis=0), np.nan_to_num(ranks).sum(axis=0) / np.maximum(known.sum(axis=0), 1), nan)
+    out[:, market.columns] = np.where(market.member, mean_ranks([p[:, market.columns] for p in parts], market.member), nan)
     return out
 
 
