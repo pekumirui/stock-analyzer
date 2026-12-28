@@ -4,8 +4,10 @@ import argparse
 import hashlib
 import json
 import os
+import sqlite3
 import sys
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 from functools import cached_property, lru_cache, partial
@@ -22,8 +24,8 @@ import numpy as np
 
 from app.research import baseline, portfolio, scoring
 from app.research import panel as panel_module
-from app.research.baseline import (B0, B0_WITH_TEXT, BUNDLES, REVISION, SHARES, TEXT, TEXT_ITEM, VALUE, Family, Styles, score,
-                                   text_events)
+from app.research.baseline import (B0, B0_WITH_TEXT, BUNDLES, QUESTIONS, REVISION, SHARES, TEXT, TEXT_ITEM, TEXT_VERSION, VALUE, Family,
+                                   Styles, score)
 from app.research.ledger import Ledger
 from app.research.panel import Known, Panel, attach_events, load
 from app.research.portfolio import CORE, SESSIONS_A_YEAR, Market, Picks, Record, Style, Tilt, simulate
@@ -92,6 +94,22 @@ VARIANTS = {"B0": B0, **{f"{gone.name}を外す": tuple(f for f in B0 if f != go
 
 Numbers = Mapping[str, float | None]
 ByPeriod = Mapping[str, Numbers]
+
+
+def text_events(answers: Path, documents: Path) -> Iterator[tuple[str, str, float]]:
+    asked = ", ".join("?" * len(QUESTIONS))
+    with closing(sqlite3.connect(f"file:{answers}?mode=ro", uri=True)) as db:
+        rows = db.execute(f"SELECT doc_id, qid, prob FROM answers WHERE version = ? AND qid IN ({asked})",
+                          (TEXT_VERSION, *QUESTIONS))
+        found: dict[str, dict[str, float]] = {}
+        for doc_id, question, probability in rows:
+            found.setdefault(doc_id, {})[question] = probability
+    with documents.open(encoding="utf-8") as lines:
+        for line in lines:
+            document = json.loads(line)
+            given = found.get(document.get("doc_id"), {})
+            if len(given) == len(QUESTIONS):
+                yield document["code"], document["available_at"], sum(QUESTIONS[q] * p for q, p in given.items())
 
 
 def with_text(panel: Panel, answers: Path, documents: Path) -> Panel:
@@ -248,7 +266,7 @@ def run(material: Material, ledger: Ledger, out: Path) -> dict[str, Any]:
     judged = {spec.name: {name: shelf.once(f"referee-{spec.name}-{n}", partial(referee, material, ledger, spec, name))
                           for n, name in enumerate(BUNDLES)} for spec in SPECS.values()}
     for cell in CELLS:
-        cells[cell.key] = shelf.once(cell.key, lambda: desk(cell.universe).cell(cell))
+        cells[cell.key] = shelf.once(cell.key, lambda cell=cell: desk(cell.universe).cell(cell))
     return {"settings": now, "primary": PRIMARY.key, "referee": judged, "variants": variants, "cells": cells}
 
 
@@ -336,8 +354,8 @@ def _show_referee(judged: Mapping[str, Mapping[str, Any]]) -> Iterator[str]:
 
 
 def _show_cells(cells: Mapping[str, Any]) -> Iterator[str]:
-    yield from ("## 参考: 損益", "", "◎ は `docs/research.md` で資金ごとに勧めた形。点数ゼロは、上位を選ぶ形では持つ銘柄が決まらないので出さない。"
-                f"※ {AFTERWARDS}。", "")
+    yield from ("## 参考: 損益", "", ("◎ は `docs/research.md` で資金ごとに勧めた形。点数ゼロは、上位を選ぶ形では持つ銘柄が決まらないので出さない。"
+                f"※ {AFTERWARDS}。"), "")
     for universe, capital in dict.fromkeys((c.universe, c.capital) for c in CELLS):
         ours = {f"{'◎ ' if c.shape == RECOMMENDED.get((universe, capital)) else ''}{c.shape.name}、{c.turn.name}": cells[c.key]
                 for c in CELLS if (c.universe, c.capital) == (universe, capital)}
@@ -358,9 +376,9 @@ def _show_cells(cells: Mapping[str, Any]) -> Iterator[str]:
 def render(report: Mapping[str, Any]) -> str:
     s = report["settings"]
     text = "\n".join([
-        "# 基準 B0 の成績", "", f"{s['first']}〜{s['last']}。超過は、配当込みTOPIX に対する費用後の年率。95% の幅は、Newey-West の標準誤差の ±{NORMAL_95} 倍。"
+        "# 基準 B0 の成績", "", (f"{s['first']}〜{s['last']}。超過は、配当込みTOPIX に対する費用後の年率。95% の幅は、Newey-West の標準誤差の ±{NORMAL_95} 倍。"
         f"でたらめな点数は {s['seeds']} 通りで、{SPEC.horizon_sessions} 営業日後の自分との相関が {s['kept']}。"
-        f"芯は配当込みTOPIX から年 {CORE.yearly_expense:.2%} を引いたもの。行列 {s['panel'][:12]}。", "",
+        f"芯は配当込みTOPIX から年 {CORE.yearly_expense:.2%} を引いたもの。行列 {s['panel'][:12]}。"), "",
         *_show_primary(report["cells"][report["primary"]], report["variants"]), *_show_referee(report["referee"]),
         *_show_cells(report["cells"])])
     if s["real"]:

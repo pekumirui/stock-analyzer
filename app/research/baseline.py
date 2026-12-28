@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-import json
-import sqlite3
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import closing
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from math import nan
-from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -94,22 +90,6 @@ BUNDLES = {"B0": B0, "B0＋本文": B0_WITH_TEXT, **{f"{f.name}だけ": (f,) for
 def score(known: Known, families: Sequence[Family], universe: str) -> np.ndarray:
     member = known[f"in_{universe}"] == 1
     return mean_ranks([mean_ranks([f.direction * p for p in f.parts(known)], member) for f in families], member)
-
-
-def text_events(answers: Path, documents: Path) -> Iterator[tuple[str, str, float]]:
-    asked = ", ".join("?" * len(QUESTIONS))
-    with closing(sqlite3.connect(f"file:{answers}?mode=ro", uri=True)) as db:
-        rows = db.execute(f"SELECT doc_id, qid, prob FROM answers WHERE version = ? AND qid IN ({asked})",
-                          (TEXT_VERSION, *QUESTIONS))
-        found: dict[str, dict[str, float]] = {}
-        for doc_id, question, probability in rows:
-            found.setdefault(doc_id, {})[question] = probability
-    with documents.open(encoding="utf-8") as lines:
-        for line in lines:
-            document = json.loads(line)
-            given = found.get(document.get("doc_id"), {})
-            if len(given) == len(QUESTIONS):
-                yield document["code"], document["available_at"], sum(QUESTIONS[q] * p for q, p in given.items())
 
 
 def edge_returns(market: Market, values: np.ndarray) -> np.ndarray:
