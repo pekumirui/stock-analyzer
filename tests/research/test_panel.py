@@ -306,8 +306,8 @@ def test_a_stock_without_short_reports_has_none_and_a_relisted_one_starts_over(w
 
 
 def test_a_renamed_seller_replaces_its_own_report(world: Session) -> None:
-    world.add_all([_short(LARGE, date(2019, 6, 7), date(2019, 6, 5), 0.01, seller="JPモルガン証券株式会社"),
-                   _short(LARGE, date(2019, 6, 12), date(2019, 6, 10), 0.02, seller="JPM Securities Japan Co Ltd.")])
+    world.add_all([_short(LARGE, date(2019, 6, 7), date(2019, 6, 5), 0.01, seller="JPモルガン証券株式会社", seq=2),
+                   _short(LARGE, date(2019, 6, 12), date(2019, 6, 10), 0.02, seller="JPM Securities Japan Co Ltd.", seq=2)])
     world.commit()
     short = _column(build(world), "short_reported", LARGE)
     assert list(short[[_at(date(2019, 6, 10)), _at(date(2019, 6, 13))]]) == pytest.approx([0.01, 0.02])
