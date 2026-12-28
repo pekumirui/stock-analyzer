@@ -4,7 +4,7 @@ import hashlib
 import json
 import secrets
 import zlib
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -235,11 +235,13 @@ class Ledger:
         found = self._rows(query.limit(1))
         return json.loads(found[0][0]) if found else None
 
-    def opening(self, stage: str, trial_id: int) -> Opening | None:
-        found = self._rows(select(MemberRow.opening_id, VerdictRow.passed)
-                           .join(VerdictRow, VerdictRow.opening_id == MemberRow.opening_id, isouter=True)
-                           .where(MemberRow.stage == stage, MemberRow.trial_id == trial_id))
-        return Opening(*found[0]) if found else None
+    def opening(self, stage: str, trial_ids: Collection[int]) -> Opening | None:
+        bundles: dict[Opening, set[int]] = {}
+        for opening_id, passed, trial_id in self._rows(
+                select(MemberRow.opening_id, VerdictRow.passed, MemberRow.trial_id)
+                .join(VerdictRow, VerdictRow.opening_id == MemberRow.opening_id, isouter=True).where(MemberRow.stage == stage)):
+            bundles.setdefault(Opening(opening_id, passed), set()).add(trial_id)
+        return next((opening for opening, trials in bundles.items() if trials == set(trial_ids)), None)
 
     def open(self, basis: Basis, stage: str, bundle: str, period: tuple[date, date], trial_ids: Sequence[int],
              line: Callable[[int], float], within_spec: bool) -> int:

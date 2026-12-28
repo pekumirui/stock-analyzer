@@ -23,7 +23,7 @@ from app.research.explore import (ANGLES, SCHEMA, SYSTEM, Angle, Ask, Done, Entr
                                   next_step, prompt_for, proposals_of, read_answer, verdict_from, verdict_of)
 from app.research.expression import ITEMS
 from app.research.ledger import Ledger
-from app.research.panel import KNOWN, SCALE_CODES, Known, Outcomes, Panel, load
+from app.research.panel import BENCHMARKS, KNOWN, SCALE_CODES, Benchmarks, Known, Outcomes, Panel, load
 from app.research.referee import design, referee_digest
 from app.research.spec import SPECS, EvaluationSpec
 from tools.research.calibrate_referee import DEFAULT_PANEL
@@ -65,9 +65,11 @@ def noise_panel(spec: EvaluationSpec, codes: int = NOISE_CODES) -> Panel:
     known |= {"volume": volume, "index_volume": volume, "turnover": price * volume, "market_cap": price * np.exp(rng.normal(17, 1, codes)),
               "adj_factor": ones, "sector33": ones * (np.arange(codes) % 5 + 1), "scale": ones * SCALE_CODES["TOPIX Small 2"],
               "short_reported": held(np.where(rng.random(by_quarter) < 0.3, rng.uniform(0.005, 0.05, by_quarter), 0))}
-    outcomes = {"return_open": moves, "buyable": ones, "sellable": ones, "delisted": 0 * ones}
+    outcomes = {"return_open": moves, "dividend": 0 * ones, "buyable": ones, "sellable": ones, "delisted": 0 * ones}
+    index = 1000 * np.cumprod(1 + np.append(0, moves[:-1].mean(axis=1)))
     return Panel(sessions, tuple(f"{n:04}0" for n in range(codes)), Known({k: v.astype(np.float32) for k, v in known.items()}),
-                 Outcomes({k: v.astype(np.float32) for k, v in outcomes.items()}), {spec.name: spec.version})
+                 Outcomes({k: v.astype(np.float32) for k, v in outcomes.items()}), {spec.name: spec.version},
+                 Benchmarks({i.name: index for i in BENCHMARKS}))
 
 
 @dataclass(frozen=True)
