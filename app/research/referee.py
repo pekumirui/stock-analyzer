@@ -305,7 +305,8 @@ class Case:
     @cached_property
     def increment(self) -> dict[str, YearlyExcess]:
         days = self.idea.rows[-1] + 1
-        return increment.yardstick(self.panel, self.spec, days).adding(self.idea.to_hold(self.scores)[:days])
+        inside = self.panel.known[f"in_{self.spec.primary_universe}"][:days] == 1
+        return increment.yardstick(self.panel, self.spec, days).adding(np.where(inside, self.idea.to_hold(self.scores)[:days], np.nan))
 
     @property
     def line(self) -> float | None:
