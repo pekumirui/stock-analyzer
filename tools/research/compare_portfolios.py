@@ -14,9 +14,9 @@ if str(ROOT) not in sys.path:
 
 import numpy as np
 
-from app.research.panel import Benchmarks, Known, Outcomes, Panel, load
+from app.research.panel import Benchmarks, Outcomes, Panel, load
 from app.research.portfolio import (CORE, SESSIONS_A_YEAR, Costs, Market, Picks, Style, Summary, Tilt, View, centred_ranks,
-                                    combine, simulate)
+                                    mean_ranks, simulate)
 from app.research.spec import SPEC, UNIVERSE_NAMES, CostTier, EvaluationSpec
 
 SEED = 967
@@ -104,7 +104,8 @@ def survey_market(panel: Panel) -> Market:
 
 def replicate(panel: Panel) -> None:
     market = survey_market(panel)
-    score = combine(market, survey_scores(panel))
+    score = np.full(panel.known["close"].shape, np.nan)
+    score[:, market.columns] = mean_ranks([s[:, market.columns] for s in survey_scores(panel)], market.member)
     flat = replace(SPEC, cost_tiers=(CostTier(0, 10.0),), impact_coefficient=0.0, tranches=1)
     first = date(2020, 1, 1)
     record = simulate(market, score, SurveyTilt(0.003), PLENTY, first=first, last=panel.sessions[-1], spec=flat, fill="close")
@@ -121,9 +122,7 @@ def replicate(panel: Panel) -> None:
 
 
 def through_design(panel: Panel, spec: EvaluationSpec) -> Panel:
-    n = bisect_right(panel.sessions, spec.stage("design").last) + spec.entry_lag_sessions + spec.horizon_sessions
-    known, outcomes, benchmarks = ({k: v[:n] for k, v in part.items()} for part in (panel.known, panel.outcomes, panel.benchmarks))
-    return replace(panel, sessions=panel.sessions[:n], known=Known(known), outcomes=Outcomes(outcomes), benchmarks=Benchmarks(benchmarks))
+    return panel.head(bisect_right(panel.sessions, spec.stage("design").last) + spec.entry_lag_sessions + spec.horizon_sessions)
 
 
 class Planted:

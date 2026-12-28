@@ -8,8 +8,7 @@ import pytest
 
 from app.paper_trade.calendar import is_session
 from app.research.panel import KNOWN, OUTCOMES, Benchmarks, Known, Outcomes, Panel
-from app.research.portfolio import (CORE, SESSIONS_A_YEAR, Costs, Market, Picks, Record, Tilt, centred_ranks, combine, increment,
-                                    simulate, whole_lots)
+from app.research.portfolio import (CORE, SESSIONS_A_YEAR, Costs, Market, Picks, Record, Tilt, centred_ranks, combine, simulate, whole_lots)
 from app.research.spec import SPEC, CostTier
 
 DAYS = tuple(d for n in range(140) if is_session(d := date(2019, 1, 4) + timedelta(days=n)))
@@ -324,22 +323,13 @@ def test_ranks_give_ties_the_same_place() -> None:
     np.testing.assert_allclose(centred_ranks(np.array([1.0, np.nan, 1.0, 0.0, 5.0])), [0, np.nan, 0, -0.375, 0.375])
 
 
-def test_adding_a_score_is_worth_what_it_adds() -> None:
-    world = World(40, seed=15)
-    market = Market(world.panel())
-    close = world.known["close"]
-    ahead = np.full(close.shape, np.nan)
-    ahead[:-21] = close[21:] / close[1:-20] - 1
-    noise = np.random.default_rng(16).normal(size=ahead.shape)
-    span = {"first": DAYS[START], "last": DAYS[-22]}
-    for style in (Tilt(0.02), Picks(8, share=0.5)):
-        good = increment(market, [], ahead, style, 1e9, **span)
-        assert good.yearly_excess > 0.05 and good.t > 2
-        assert increment(market, [ahead], ahead, style, 1e9, **span).yearly_excess == 0
-        assert increment(market, [ahead], noise, style, 1e9, **span).yearly_excess < 0
-    with pytest.raises(ValueError, match="芯"):
-        increment(market, [], ahead, Picks(8), 1e9, **span)
-    np.testing.assert_allclose(combine(market, [ahead, -ahead])[:-21], 0, atol=1e-12)
+def test_a_stock_two_scores_like_beats_one_that_only_one_score_knows() -> None:
+    market = Market(World(5, seed=15).panel())
+    both, one = np.array([0.0, 1, 2, 3, 4]), np.array([0.0, np.nan, 1, 2, np.nan])
+    together = combine(market, [np.tile(x, (len(DAYS), 1)) for x in (both, one)])[START]
+    assert np.argsort(-together).tolist() == [3, 4, 2, 1, 0]
+    np.testing.assert_allclose(together, [-0.4 - 1 / 3, -0.2, 0, 0.2 + 1 / 3, 0.4])
+    assert np.isnan(combine(market, [np.full((len(DAYS), 5), np.nan)])).all()
 
 
 def test_summary_of_a_hand_made_record() -> None:

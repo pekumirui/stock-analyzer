@@ -4,7 +4,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
-from functools import cached_property
+from functools import cached_property, partial
 from math import inf, nan, sqrt
 from typing import Literal, Protocol
 
@@ -59,13 +59,16 @@ def centred_ranks(values: np.ndarray, among: np.ndarray | None = None) -> np.nda
     return out
 
 
-def mean_ranks(parts: Sequence[np.ndarray], member: np.ndarray) -> np.ndarray:
+def summed_ranks(parts: Sequence[np.ndarray], member: np.ndarray, mean: bool = False) -> np.ndarray:
     out = np.full(member.shape, nan)
     for row in range(len(out)) if parts else ():
         ranks = np.stack([centred_ranks(p[row], member[row]) for p in parts])
-        known = np.isfinite(ranks)
-        out[row] = np.where(known.any(axis=0), np.nan_to_num(ranks).sum(axis=0) / np.maximum(known.sum(axis=0), 1), nan)
+        known = np.isfinite(ranks).sum(axis=0)
+        out[row] = np.where(known > 0, np.nan_to_num(ranks).sum(axis=0) / (np.maximum(known, 1) if mean else 1), nan)
     return out
+
+
+mean_ranks = partial(summed_ranks, mean=True)
 
 
 def spread_to(totals: np.ndarray, wish: np.ndarray, low: np.ndarray, high: np.ndarray, group: np.ndarray) -> np.ndarray:
@@ -552,32 +555,5 @@ def simulate(market: Market, scores: np.ndarray, style: Style, capital: float, *
 
 def combine(market: Market, parts: Sequence[np.ndarray]) -> np.ndarray:
     out = np.full((len(market.sessions), len(market.panel.codes)), nan)
-    out[:, market.columns] = np.where(market.member, mean_ranks([p[:, market.columns] for p in parts], market.member), nan)
+    out[:, market.columns] = np.where(market.member, summed_ranks([p[:, market.columns] for p in parts], market.member), nan)
     return out
-
-
-@dataclass(frozen=True)
-class Increment:
-    without: Record
-    added: Record
-
-    @property
-    def difference(self) -> np.ndarray:
-        return self.added.returns - self.without.returns
-
-    @property
-    def yearly_excess(self) -> float:
-        return float(self.difference.mean()) * SESSIONS_A_YEAR
-
-    @property
-    def t(self) -> float:
-        return newey_west_t(self.difference, self.added.lags)
-
-
-def increment(market: Market, bundle: Sequence[np.ndarray], candidate: np.ndarray, style: Style, capital: float, *,
-              first: date, last: date, spec: EvaluationSpec = SPEC, cost_multiplier: float = 1.0) -> Increment:
-    if not bundle and isinstance(style, Picks) and not style.uses_core:
-        raise ValueError("芯の無い組入れは、点数が無いと何も持てない")
-    without, added = (simulate(market, combine(market, parts), style, capital, first=first, last=last, spec=spec,
-                               cost_multiplier=cost_multiplier) for parts in (bundle, [*bundle, candidate]))
-    return Increment(without, added)

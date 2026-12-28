@@ -173,6 +173,11 @@ class Panel:
                 h.update(np.ascontiguousarray(part[name]))
         return h.hexdigest()
 
+    def head(self, days: int) -> Panel:
+        known, outcomes, benchmarks = ({k: v[:days] for k, v in part.items()} for part in (self.known, self.outcomes, self.benchmarks))
+        return replace(self, sessions=self.sessions[:days], known=Known(known), outcomes=Outcomes(outcomes),
+                       benchmarks=Benchmarks(benchmarks))
+
 
 class Spell(NamedTuple):
     first: int
