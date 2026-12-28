@@ -47,26 +47,36 @@ def filled(panel: Panel, spec: EvaluationSpec, happened: np.ndarray) -> np.ndarr
     return happened & (panel.outcomes["buyable"][entry] == 1) & (panel.outcomes["sellable"][entry] == 1)
 
 
+def settled(known: Known, universe: str, days: int, hold: int) -> np.ndarray:
+    return ~within(known[f"in_{universe}"][:days] == 0, hold)
+
+
 class HeldDay(NamedTuple):
     day: int
     columns: np.ndarray
     held: np.ndarray
 
 
-def held_days(panel: Panel, spec: EvaluationSpec, universe: str, row: int, held: np.ndarray) -> Iterator[HeldDay]:
-    for day in range(row, row + block_sessions(spec)):
-        inside = members(panel.known, universe, day)
-        if inside is None:
-            continue
-        columns = inside[np.isfinite(panel.outcomes["return_open"][day + spec.entry_lag_sessions, inside])]
-        mine = held[day, columns]
-        if mine.any() and mine.mean() <= MAX_HELD_SHARE:
-            yield HeldDay(day, columns, mine)
+def held_days(panel: Panel, spec: EvaluationSpec, universe: str, rows: Sequence[int], held: np.ndarray,
+              hold: int) -> Iterator[tuple[int, list[HeldDay]]]:
+    comparable = settled(panel.known, universe, len(held), hold) & np.isfinite(
+        panel.outcomes["return_open"][spec.entry_lag_sessions:][:len(held)])
+    for row in rows:
+        found = []
+        for day in range(row, row + block_sessions(spec)):
+            inside = members(panel.known, universe, day)
+            if inside is None:
+                continue
+            columns = inside[comparable[day, inside]]
+            mine = held[day, columns]
+            if mine.any() and mine.mean() <= MAX_HELD_SHARE:
+                found.append(HeldDay(day, columns, mine))
+        yield row, found
 
 
-def usable_blocks(panel: Panel, spec: EvaluationSpec, universe: str, rows: Sequence[int], held: np.ndarray) -> int:
-    stock_days = [sum(int(d.held.sum()) for d in held_days(panel, spec, universe, row, held)) for row in rows]
-    return sum(n >= MIN_HELD * block_sessions(spec) for n in stock_days)
+def usable_blocks(panel: Panel, spec: EvaluationSpec, universe: str, rows: Sequence[int], held: np.ndarray, hold: int) -> int:
+    return sum(sum(int(d.held.sum()) for d in days) >= MIN_HELD * block_sessions(spec)
+               for _, days in held_days(panel, spec, universe, rows, held, hold))
 
 
 def abnormal(moves: np.ndarray, explained_by: np.ndarray, held: np.ndarray) -> np.ndarray:
@@ -75,13 +85,13 @@ def abnormal(moves: np.ndarray, explained_by: np.ndarray, held: np.ndarray) -> n
     return moves[held] - explained_by[held] @ (on @ (on.T @ (others.T @ moves[~held])))
 
 
-def abnormal_series(panel: Panel, spec: EvaluationSpec, universe: str, rows: Sequence[int], held: np.ndarray) -> dict[int, float]:
+def abnormal_series(panel: Panel, spec: EvaluationSpec, universe: str, rows: Sequence[int], held: np.ndarray,
+                    hold: int) -> dict[int, float]:
     out = {}
-    for row in rows:
-        found = [abnormal(panel.outcomes["return_open"][day + spec.entry_lag_sessions, columns].astype(float),
-                          exposures(panel.known, day, columns, spec.gates.neutralizers), mine)
-                 for day, columns, mine in held_days(panel, spec, universe, row, held)]
-        each = np.concatenate([*found, np.empty(0)])
+    for row, days in held_days(panel, spec, universe, rows, held, hold):
+        each = np.concatenate([np.empty(0), *(
+            abnormal(panel.outcomes["return_open"][day + spec.entry_lag_sessions, columns].astype(float),
+                     exposures(panel.known, day, columns, spec.gates.neutralizers), mine) for day, columns, mine in days)])
         out[row] = float(each.mean() * spec.horizon_sessions) if len(each) >= MIN_HELD * block_sessions(spec) else float("nan")
     return out
 

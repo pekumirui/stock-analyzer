@@ -234,7 +234,7 @@ class EventIdea:
         return events.within(happened, self.proposal.hold)
 
     def _usable(self, flags: np.ndarray, universe: str) -> int:
-        return events.usable_blocks(self.panel, self.spec, universe, self.rows, self._held(flags))
+        return events.usable_blocks(self.panel, self.spec, universe, self.rows, self._held(flags), self.proposal.hold)
 
     def coverage(self, flags: np.ndarray) -> float:
         return self._usable(flags, self.spec.primary_universe) / len(self.rows)
@@ -248,8 +248,9 @@ class EventIdea:
         return events.held_snapshot(self.panel, self.spec, self.rows, held)
 
     def series(self, flags: np.ndarray) -> Series:
-        held, sign = self._held(flags), self.proposal.direction
-        return {u.name: {row: sign * x for row, x in events.abnormal_series(self.panel, self.spec, u.name, self.rows, held).items()}
+        held, sign, hold = self._held(flags), self.proposal.direction, self.proposal.hold
+        return {u.name: {row: sign * x for row, x in
+                         events.abnormal_series(self.panel, self.spec, u.name, self.rows, held, hold).items()}
                 for u in self.spec.universes}
 
     def series_day_by_day(self, bundle: Sequence[Proposal]) -> Series:

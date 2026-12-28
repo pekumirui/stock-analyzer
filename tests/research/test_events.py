@@ -180,6 +180,17 @@ def test_returns_outside_the_stage_are_not_read(ledger: Ledger, tmp_path: Path) 
     assert design(Ledger(tmp_path / "other.db"), _with(panel, return_open=moves), _proposal(), EVENT_SPEC).strengths == report.strengths
 
 
+def test_stocks_that_joined_within_the_holding_period_are_neither_held_nor_compared(ledger: Ledger, tmp_path: Path) -> None:
+    panel = _with(_bare(), {"event": _events(1)})
+    moves = np.array(panel.outcomes["return_open"])
+    moves[LATE_ROW:LATE_ROW + 20, LATE] = -0.5
+    report = design(ledger, panel, _proposal(), EVENT_SPEC)
+    assert design(Ledger(tmp_path / "other.db"), _with(panel, return_open=moves), _proposal(), EVENT_SPEC).strengths == report.strengths
+    moves[LATE_ROW + 20:LATE_ROW + 25, LATE] = -0.5
+    later = design(Ledger(tmp_path / "later.db"), _with(panel, return_open=moves), _proposal(), EVENT_SPEC)
+    assert later.strengths["TOPIX1000"] != report.strengths["TOPIX1000"]
+
+
 def test_both_holding_periods_are_two_trials_and_a_flip_is_a_copy(ledger: Ledger) -> None:
     panel = _with(_bare(), {"event": _events(1, 0.006)})
     assert [design(ledger, panel, _proposal(hold=hold), EVENT_SPEC).trial for hold in (20, 60, 20)] == [1, 2, 1]

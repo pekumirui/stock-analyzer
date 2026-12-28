@@ -412,6 +412,10 @@ class EventDraws:
         t, days, _ = plain_t(self.series(cell, self.spec.primary_universe, weight, min_held)["design"])
         return np.where(days >= MIN_BLOCKS, t, np.nan)
 
+    def false_in_validation(self, cell: tuple[str, ...], weight: str, min_held: int) -> float:
+        t, days, _ = plain_t(self.series(cell, self.spec.primary_universe, weight, min_held)["validation"])
+        return np.mean((t >= [self.last_line(d) for d in days])[days >= MIN_BLOCKS]) if (days >= MIN_BLOCKS).any() else np.nan
+
     def detected(self, cell: tuple[str, ...], effect: float, weight: str, min_held: int) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray]]:
         found = {u.name: {stage: plain_t(x) for stage, x in self.series(cell, u.name, weight, min_held, effect).items()}
                  for u in self.spec.universes}
@@ -437,9 +441,10 @@ def show_events(draws: EventDraws) -> None:
         everything = np.concatenate(by_place)
         found = [[np.mean(x) for x in (passed[0], both[0])] for c, effect in product(draws.cells, EFFECTS)
                  for _, passed, both in [draws.detected(c, effect, weight, min_held)]]
-        rows.append((weight, min_held, f"{np.isfinite(everything).mean():.0%}", *(_share(x, PLAIN_T) for x in (everything, *by_place)),
-                     _share(everything, FLOOR_T), *(f"{x:.1%}" for x in np.mean(found, axis=0))))
-    table(["重み", "最低の保有数", "採点できた割合", f"全部で t ≥ {PLAIN_T}", *places, f"全部で t ≥ {FLOOR_T}",
+        rows.append((weight, min_held, f"{np.isfinite(everything).mean():.0%}", _share(everything, PLAIN_T), _share(everything, FLOOR_T),
+                     *(f"{(np.abs(x[np.isfinite(x)]) >= PLAIN_T).mean() / 2:.1%}" for x in (everything, *by_place)), *(f"{x:.1%}" for x in np.mean(found, axis=0))))
+    table(["重み", "最低の保有数", "採点できた割合", f"全部で t ≥ {PLAIN_T}", f"全部で t ≥ {FLOOR_T}",
+           f"|t| ≥ {PLAIN_T} の半分: 全部", *places,
            "design で見つかる率の平均", "validation まで"], rows)
     chosen = CHOSEN_WEIGHT, MIN_HELD
     rows = []
@@ -447,9 +452,11 @@ def show_events(draws: EventDraws) -> None:
         t, (old, _, _) = draws.null_t(c, *chosen), draws.old(c, "old")
         held = np.median(draws.found["|".join((*c, draws.spec.primary_universe, "stock_days"))]) / block_sessions(draws.spec)
         rows.append((*c, f"{held:.0f}", f"{np.isfinite(t).mean():.0%}", *(x for one in (t, old) for x in (
-            f"{np.nanmedian(one):.2f}", _share(one, PLAIN_T), _share(one, FLOOR_T)))))
-    head = ["中央値の t", f"t ≥ {PLAIN_T}", f"t ≥ {FLOOR_T}"]
-    table(["でたらめな出来事の置き場所", "狙った保有数", "保有日数", "出た保有数", "採点できた割合", *head, *(f"1/0 の点: {h}" for h in head)], rows)
+            f"{np.nanmedian(one):.2f}", _share(-one, PLAIN_T), _share(one, PLAIN_T), _share(one, FLOOR_T))),
+                     f"{draws.false_in_validation(c, *chosen):.1%}"))
+    head = ["中央値の t", f"t ≤ −{PLAIN_T}", f"t ≥ {PLAIN_T}", f"t ≥ {FLOOR_T}"]
+    table(["でたらめな出来事の置き場所", "狙った保有数", "保有日数", "出た保有数", "採点できた割合", *head, *(f"1/0 の点: {h}" for h in head),
+           "validation の線を超える"], rows)
     rows = []
     for effect, (held, hold) in product(EFFECTS, dict.fromkeys(c[1:] for c in draws.cells)):
         each = []
@@ -485,7 +492,7 @@ def main() -> None:
         return
     done = dict(np.load(args.series)) if args.series and args.series.exists() else {}
     if args.part == "events":
-        found = done or event_series(panel, spec, args.draws, lambda *parts: rng_for(args.seed, "events", *parts))
+        found = event_series(panel, spec, args.draws, lambda *parts: rng_for(args.seed, "events", *parts), done)
     elif args.part == "nulls":
         found = nulls(panel, spec, args.draws, args.seed, done)
     else:

@@ -16,7 +16,7 @@ from app.research.spec import EvaluationSpec
 STAGES = ("design", "validation")
 HELD = (3, 7, 30, 200)
 STYLE_SHARE = 0.2
-MAX_POOL_SHARE = 0.4
+MAX_POOL_SHARE = 0.45
 MAX_CHANCE = 0.9
 BATCH = 250
 RIDGE = 1e-5
@@ -122,16 +122,18 @@ def _batch(panel: Panel, spec: EvaluationSpec, cells: Sequence[Cell], rows: Sequ
     flags: dict[Cell, np.ndarray] = {}
     held_days: dict[Cell, np.ndarray] = {}
     marked = {c: np.zeros((max(block_of) + 1, codes)) for c in cells[::CHECKED_EVERY]}
+    settled = {(u.name, hold): events.settled(panel.known, u.name, max(block_of) + 1, hold)
+               for u in spec.universes for hold in events.HOLDS}
     for day in season:
         inside = members(panel.known, primary, day)
         pools = {where: _pool(panel.known, where, day, inside) for where in {c.where for c in cells}}
         fillable = (buyable[day + lag] == 1) & (sellable[day + lag] == 1)
         fits = {}
-        for u in spec.universes if day in block_of else ():
-            if (listed := members(panel.known, u.name, day)) is not None:
-                columns = listed[np.isfinite(moves[day + lag, listed])]
-                fits[u.name] = columns, DayFit.of(exposures(panel.known, day, columns, spec.gates.neutralizers),
-                                                  moves[day + lag, columns].astype(float))
+        for (name, hold), comparable in settled.items() if day in block_of else ():
+            if (listed := members(panel.known, name, day)) is not None:
+                columns = listed[np.isfinite(moves[day + lag, listed]) & comparable[day, listed]]
+                fits[name, hold] = columns, DayFit.of(exposures(panel.known, day, columns, spec.gates.neutralizers),
+                                                      moves[day + lag, columns].astype(float))
         for c in cells:
             pool, rng = pools[c.where], rngs[c]
             chance = c.held / c.hold / max(len(pool), 1) * (season[day] if c.where == SEASON else 1.0)
@@ -144,8 +146,9 @@ def _batch(panel: Panel, spec: EvaluationSpec, cells: Sequence[Cell], rows: Sequ
             if day not in block_of:
                 continue
             held, block = day - last[c] < c.hold, block_of[day]
-            for name, (columns, fit) in fits.items():
-                totals[c, name].add(block, *fit.abnormal_sums(held[:, columns]))
+            for (name, hold), (columns, fit) in fits.items():
+                if hold == c.hold:
+                    totals[c, name].add(block, *fit.abnormal_sums(held[:, columns]))
             if day == rows[block]:
                 flags[c], held_days[c] = held, np.zeros((BATCH, codes), np.int8)
             held_days[c] += held
@@ -164,7 +167,7 @@ def _batch(panel: Panel, spec: EvaluationSpec, cells: Sequence[Cell], rows: Sequ
 
 def _refuse_other_numbers(panel: Panel, spec: EvaluationSpec, cell: Cell, rows: Sequence[int], flags: np.ndarray, got: Totals) -> None:
     held = events.within(events.filled(panel, spec, events.readable(panel.known, flags)), cell.hold)
-    expected = np.array(list(events.abnormal_series(panel, spec, spec.primary_universe, rows, held).values()))
+    expected = np.array(list(events.abnormal_series(panel, spec, spec.primary_universe, rows, held, cell.hold).values()))
     with np.errstate(invalid="ignore", divide="ignore"):
         ours = spec.horizon_sessions * got.total[:, 0] / got.stock_days[:, 0]
     seen = np.isfinite(expected)
@@ -174,14 +177,18 @@ def _refuse_other_numbers(panel: Panel, spec: EvaluationSpec, cell: Cell, rows: 
     print(f"{cell.name}: 採点機と一致（{seen.sum()} 区切り、差は最大 {off:.1g}）", file=sys.stderr, flush=True)
 
 
-def event_series(panel: Panel, spec: EvaluationSpec, draws: int, rng_of: Callable[..., np.random.Generator]) -> dict[str, np.ndarray]:
+def event_series(panel: Panel, spec: EvaluationSpec, draws: int, rng_of: Callable[..., np.random.Generator],
+                 done: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
     rows = [r for stage in STAGES for r in scored_rows(panel, spec, stage)]
     days = range(max(rows[0] - max(events.HOLDS), 0), rows[-1] + events.block_sessions(spec))
-    cells, season = cells_of(panel, spec, days), _season(panel, spec.primary_universe, days)
+    cells = [c for c in cells_of(panel, spec, days) if f"{c.name}|{spec.primary_universe}|total" not in done]
+    if not cells:
+        return dict(done)
+    season = _season(panel, spec.primary_universe, days)
     old = {s.row: s for s in slates(panel, spec, spec.primary_universe, rows)}
     parts: dict[str, list[np.ndarray]] = {}
     for batch in range(draws // BATCH):
         for name, values in _batch(panel, spec, cells, rows, old, {c: rng_of(c.name, batch) for c in cells}, season):
             parts.setdefault(name, []).append(values)
         print(f"batch {batch} done", file=sys.stderr, flush=True)
-    return {name: np.concatenate(values, axis=1) for name, values in parts.items()}
+    return {**done, **{name: np.concatenate(values, axis=1) for name, values in parts.items()}}
