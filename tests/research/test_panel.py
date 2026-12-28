@@ -6,12 +6,13 @@ from datetime import date, datetime, time, timedelta
 
 import numpy as np
 import pytest
-from sqlalchemy import create_engine, delete, select, update
+from sqlalchemy import and_, create_engine, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.market import analytics
 from app.market.stock_classes import BEFORE, OPEN
-from app.models import Base, DailyPrice, IndexBar, ShortPosition, Statement, StockClassInterval, Topix, XbrlFiling
+from app.models import (Base, DailyPrice, IndexBar, MarginBalance, ShortPosition, Statement, StockClassInterval, Topix,
+                        XbrlFiling)
 from app.paper_trade.calendar import is_session
 from app.point_in_time import readable_on
 from app.research.panel import BENCHMARKS, KNOWN, OUTCOMES, Known, Outcomes, Panel, attach_events, build, load, save
@@ -85,6 +86,21 @@ def _shorts() -> Iterator[ShortPosition]:
     yield _short(BACK, date(2019, 11, 6), date(2019, 11, 1), 0.007, seller="B")
 
 
+def _margin(code: str, counted: date, long: float, short: float, published: date | None = None) -> MarginBalance:
+    return MarginBalance(code=code, date=counted, pub_date=published, iss_type="2", long_vol=long, short_vol=short)
+
+
+def _margins() -> Iterator[MarginBalance]:
+    yield _margin(HELD, date(2019, 8, 2), 1000, 100)
+    yield _margin(HELD, date(2019, 8, 9), 2000, 0)
+    yield _margin(HELD, date(2019, 10, 7), 3000, 300, published=date(2019, 10, 8))
+    yield _margin(HELD, date(2019, 10, 8), 4000, 400, published=date(2019, 10, 11))
+    yield _margin(SPLIT, date(2019, 9, 20), 1000, 100)
+    yield _margin(SPLIT, date(2019, 9, 27), 2200, 200)
+    yield _margin(BACK, date(2019, 10, 30), 5000, 500)
+    yield _margin(BACK, BACK_DAY, 6000, 600)
+
+
 LARGE_REPORTS = (
     (2018, "3Q", date(2018, 2, 5), 300, 36), (2018, "FY", date(2018, 5, 8), 400, 60),
     (2019, "1Q", date(2018, 8, 3), 100, 10), (2019, "2Q", date(2018, 11, 5), 210, 25),
@@ -142,6 +158,7 @@ def _world() -> Iterator:
     yield _statement(BACK, 2019, "3Q", datetime(2019, 2, 12, 15, 0), OP=9e8, NP=6e8, EPS=6, FOP=12e8, FNP=8e8, FEPS=8,
                      ShEq=70e8, **SHARES)
     yield from _shorts()
+    yield from _margins()
     for year, period, told, sales, profit in LARGE_REPORTS:
         yield _statement(LARGE, year, period, datetime.combine(told, time(15, 0)), Sales=sales * 1e8, OP=profit * 1e8)
 
@@ -171,6 +188,8 @@ def _forget_after(db: Session, day: date) -> None:
     for model in (DailyPrice, Topix, IndexBar):
         db.execute(delete(model).where(model.date > day))
     db.execute(delete(ShortPosition).where(ShortPosition.disc_date >= day))
+    db.execute(delete(MarginBalance).where(or_(MarginBalance.pub_date >= day, and_(
+        MarginBalance.pub_date.is_(None), MarginBalance.date > SESSIONS[max(_at(day) - 3, 0)]))))
     db.execute(delete(StockClassInterval).where(StockClassInterval.valid_from > day))
     db.execute(update(StockClassInterval).where(StockClassInterval.valid_to > day).values(valid_to=OPEN))
     cutoff = datetime.combine(day, SPEC.information_cutoff)
@@ -185,7 +204,9 @@ def _forget_after(db: Session, day: date) -> None:
     date(2018, 11, 9), date(2019, 2, 4), date(2019, 2, 6), date(2019, 2, 20), date(2019, 3, 15), date(2019, 5, 7),
     date(2019, 5, 10), date(2019, 7, 31), date(2019, 8, 1), date(2019, 9, 26), date(2019, 9, 27), date(2019, 10, 30),
     date(2019, 11, 1), date(2019, 11, 8), date(2020, 2, 14), date(2019, 2, 19), date(2019, 10, 15),
-    SHORTS_KNOWN, date(2019, 6, 7), date(2019, 6, 14), date(2019, 6, 17), date(2019, 8, 5), date(2019, 8, 19)])
+    SHORTS_KNOWN, date(2019, 6, 7), date(2019, 6, 14), date(2019, 6, 17), date(2019, 8, 5), date(2019, 8, 19),
+    date(2019, 8, 6), date(2019, 8, 7), date(2019, 8, 14), date(2019, 8, 27), date(2019, 10, 1), date(2019, 10, 9),
+    date(2019, 10, 11)])
 def test_rows_never_see_what_came_later(world: Session, day: date) -> None:
     whole = build(world)
     asked = build(world, as_of=day)
@@ -311,6 +332,31 @@ def test_a_renamed_seller_replaces_its_own_report(world: Session) -> None:
     world.commit()
     short = _column(build(world), "short_reported", LARGE)
     assert list(short[[_at(date(2019, 6, 10)), _at(date(2019, 6, 13))]]) == pytest.approx([0.01, 0.02])
+
+
+def _changes(values: np.ndarray) -> list[tuple[date, float]]:
+    shown = np.nan_to_num(values, nan=-1)
+    return [(SESSIONS[i], float(shown[i])) for i in range(1, len(SESSIONS)) if shown[i] != shown[i - 1]]
+
+
+def test_a_margin_balance_is_seen_from_the_session_after_its_publication_until_it_is_too_old(world: Session) -> None:
+    panel = build(world)
+    long, short = (_changes(_column(panel, name, HELD)) for name in ("margin_long", "margin_short"))
+    second_session, after_a_holiday, ten_sessions_on = date(2019, 8, 7), date(2019, 8, 15), date(2019, 8, 27)
+    dated, delayed, too_old = date(2019, 10, 9), date(2019, 10, 15), date(2019, 10, 24)
+    seen = (second_session, after_a_holiday, ten_sessions_on, dated, delayed, too_old)
+    assert long == list(zip(seen, (1000, 2000, -1, 3000, 4000, -1)))
+    assert short == list(zip(seen, (100, 0, -1, 300, 400, -1)))
+    assert np.isnan(_column(panel, "margin_long", LARGE)).all()
+
+
+def test_a_margin_balance_is_in_the_shares_of_its_own_day(world: Session) -> None:
+    long = _changes(_column(build(world), "margin_long", SPLIT))
+    assert long == [(date(2019, 9, 26), 1000), (date(2019, 10, 2), 1100), (date(2019, 10, 15), -1)]
+
+
+def test_a_relisted_stock_does_not_inherit_a_margin_balance(world: Session) -> None:
+    assert _changes(_column(build(world), "margin_long", BACK))[0] == (date(2019, 11, 7), 6000)
 
 
 def test_a_split_does_not_move_returns_or_per_share_items(world: Session) -> None:
