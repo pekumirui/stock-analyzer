@@ -35,13 +35,15 @@ def main():
                     help="DB にある日足を全部取り直して指標を計算し直す")
     ap.add_argument("--readjust-prices", action="store_true",
                     help="調整後株価を DB の調整前の値と調整係数から全銘柄計算し直して指標も計算し直す")
+    ap.add_argument("--recompute-only", action="store_true",
+                    help="調整後株価は触らず、指標・市況・銘柄検索の指標だけ計算し直す")
     ap.add_argument("--prices-only", action="store_true",
                     help="株価・TOPIX・信用データだけ取って指標を計算し直す。株価が揃っていなければ何も入れずに終わる")
     ap.add_argument("--no-recompute", action="store_true", help="指標の再計算をスキップ")
     args = ap.parse_args()
     as_of = date.fromisoformat(args.date) if args.date else date.today()
-    daily = not (args.backfill or args.refetch_prices or args.readjust_prices or args.prices_only
-                 or args.backfill_feeds)
+    daily = not (args.backfill or args.refetch_prices or args.readjust_prices or args.recompute_only
+                 or args.prices_only or args.backfill_feeds)
 
     init_db()
     db = SessionLocal()
@@ -55,7 +57,9 @@ def main():
             lending_stops.ingest(db, datetime.now(JST).date())
         n_new = None
         refetch_failed = 0
-        if args.refetch_prices:
+        if args.recompute_only:
+            pass
+        elif args.refetch_prices:
             refetch_failed = ingest.run_refetch_prices(db)
         elif args.readjust_prices:
             print(f"調整後株価を計算し直し {readjust(db)} 行")
@@ -77,7 +81,7 @@ def main():
             analytics.compute_earnings_events(db)
             print("市況の指数と騰落数を計算中...")
             print(market_index.rebuild(db))
-        if not args.prices_only:
+        if not args.prices_only and not args.recompute_only:
             try:
                 n_ed = sync(db, as_of)
             except Exception:

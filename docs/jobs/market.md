@@ -13,7 +13,7 @@
 - 当日の株価が足りないときの `gap daily_prices` の行は、`fail cron` の行と別に page する。ロックの失敗を静観しても、株価の欠けは埋もれない（KAB-584。`app/market/price_gap.py`）
 - J-Quants の `adj_*` は取得した日の係数でしか調整されていない。後から分割した銘柄は過去分を計算し直す（`app/market/adjust.py`）
 - J-Quants の `AdjFactor` が一次資料の割当条件と合わない日は、確かめた一覧 `config/market/adj_factor_fixes.json` に載せる。取込は `app/market/adj_factor_fixes.py` が、API の値が `recorded` と一致したときだけ `correct` に替える。一致しないときは `WARNING jquants prices adj-factor-mismatch` を出して直さない。割当比率から自動では直さない（KAB-969・KAB-971）
-- 日次の取込は当日分しか `adj_factor` を上書きしない。一覧を足した既存の行は `python -m tools.market.fix_adj_factors` を `--write` なしで流して確かめてから直す。`--write` は一致した行の係数を替え、その銘柄の調整後株価を `readjust` で作り直す
+- 日次の取込は当日分しか `adj_factor` を上書きしない。一覧を足した既存の行は `python -m tools.market.fix_adj_factors` を `--write` なしで流して確かめてから直す。`--write` は一致した行の係数を替え、その銘柄だけ `readjust` する。指標・市況は `jobs/market/run_batch.py --recompute-only` で作り直す。`--readjust-prices` は全銘柄の調整後株価を書き換えるので、この訂正には使わない。DB の `adj_factor` が欠けている銘柄（常磐開発 17820 の 2017-09-27 など）の調整後株価が、いま残っている値から作り直されてしまう
 - 上場廃止のあと同じコードで再上場した銘柄（87290 は 2020-08-31 に廃止、2025-09-29 に再上場）は、前の上場の株価とつながない。移動平均・RS・ステージは再上場の日から数え直し、市況の指数と騰落数は再上場の日を前日比に入れない（KAB-894）。境目は `stock_class_intervals` で銘柄一覧から消えて戻った日とし、株価の空いた日数では推定しない。上場したまま何か月も値が付かない銘柄を切ってしまうため
 - 指標を計算し直した回は、市況の指数と騰落数（`market_index_daily`・`market_breadth_daily`）も全期間を作り直す。規則は [市況タブ](../screen/market.md)
 

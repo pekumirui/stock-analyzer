@@ -404,14 +404,14 @@ tail -n 50 /var/log/app/backup_db.log
 
 ### J-Quants のライツイシューの調整係数を直す（KAB-969・KAB-971）
 
-取込は `config/market/adj_factor_fixes.json` の日だけ `adj_factor` を直す（`docs/jobs/market.md`「日次バッチ」）。一覧を足したとき・初めて入れたときは、既存の `daily_prices` の行を手で直す（`--write` の前に引数なしで出力を確かめる）。`--write` は係数を替えた銘柄の調整後株価も作り直す。指標まで作り直すときは、そのあと `--readjust-prices` を流す。`adj-factor-mismatch` は DB か API の値が一覧の `recorded` と違う印なので、その行は直さない。
+取込は `config/market/adj_factor_fixes.json` の日だけ `adj_factor` を直す（`docs/jobs/market.md`「日次バッチ」）。一覧を足したとき・初めて入れたときは、既存の `daily_prices` の行を手で直す（`--write` の前に引数なしで出力を確かめる）。`--write` は係数を替えた銘柄だけ調整後株価を作り直す。指標・市況は `--recompute-only` で作り直す。`--readjust-prices` は全銘柄の調整後株価を書き換えるので使わない。`adj-factor-mismatch` は DB か API の値が一覧の `recorded` と違う印なので、その行は直さない。
 
 ```bash
 cd /home/stock/stock-analyzer
 deploy/cron-run.sh jobs/ops/backup_db.py
-.venv/bin/python tools/market/fix_adj_factors.py               # 変わる行を出すだけ。最後の行の changed= が書く件数
-.venv/bin/python tools/market/fix_adj_factors.py --write       # 書く。2 回目は changed=0
-deploy/cron-run.sh jobs/market/run_batch.py --readjust-prices  # 指標・市況も作り直す
+.venv/bin/python tools/market/fix_adj_factors.py                    # 変わる行を出すだけ。最後の行の changed= が書く件数
+.venv/bin/python tools/market/fix_adj_factors.py --write            # 書く。2 回目は changed=0
+deploy/cron-run.sh jobs/market/run_batch.py --recompute-only        # 指標・市況だけ。調整後株価は触らない
 ```
 
 ### J-Quants の期の日付が 1 年前の開示を直す（KAB-454）
