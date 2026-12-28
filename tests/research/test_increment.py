@@ -10,7 +10,7 @@ import pytest
 from app.research.increment import yardstick
 from app.research.ledger import Ledger, Refused
 from app.research.panel import Known, Outcomes, Panel
-from app.research.referee import Proposal, basis_of, design, referee_digest, scored_rows, validation
+from app.research.referee import Case, Proposal, basis_of, design, referee_digest, scored_rows, validation
 from app.research.scoring import forward_returns
 from app.research.spec import SPEC, Stage
 from tests.research.world import tradable
@@ -61,6 +61,19 @@ def test_b0_added_to_itself_and_a_score_without_values_add_nothing() -> None:
     ruler = yardstick(panel, TEST_SPEC, scored_rows(panel, TEST_SPEC, "design")[-1] + 1)
     for idea in (ruler.score, np.full(ruler.score.shape, np.nan)):
         assert [found.added for found in ruler.adding(idea).values()] == [0, 0]
+
+
+@pytest.mark.parametrize(("direction", "hold"), [(1, None), (1, 20), (-1, 20)])
+def test_stocks_outside_the_primary_universe_do_not_move_the_increment(direction: int, hold: int | None) -> None:
+    panel = _panel(EASY)
+    outside = np.arange(CODES) >= 40
+    idea = np.where(panel.known["skill"] > 2, 1, np.nan) if hold else panel.known["skill"]
+    known = {**panel.known, "in_TOPIX500": np.where(outside, 0, panel.known["in_TOPIX500"]),
+             "idea": idea, "loud outside": np.where(outside, 100 + panel.known["skill"], idea)}
+    panel = replace(panel, known=Known({k: np.asarray(v, dtype=np.float32) for k, v in known.items()}))
+    quiet, loud = (Case(Proposal(name, "試験", "理由", "出典", direction, lambda k, name=name: k[name], hold=hold), panel, TEST_SPEC,
+                        np.random.default_rng(1)).increment for name in ("idea", "loud outside"))
+    assert quiet == loud and any(found.added for found in quiet.values())
 
 
 def test_days_after_design_do_not_move_the_increment(ledger: Ledger, tmp_path: Path) -> None:
