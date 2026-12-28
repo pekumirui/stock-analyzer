@@ -154,7 +154,7 @@ def show_spreads(found: Mapping[str, Mapping[str, float]]) -> None:
 class Planter:
     def __init__(self, panel: Panel, spec: EvaluationSpec) -> None:
         self.panel = panel
-        self.rows = {stage: scored_rows(panel, finest(spec), stage) for stage in STAGES}
+        self.rows = {stage: scored_rows(panel, spec, stage) for stage in STAGES}
         self.all_rows = [r for rows in self.rows.values() for r in rows]
         self.days = {u.name: {s.row: s for s in slates(panel, spec, u.name, self.all_rows)} for u in spec.universes}
         self.answer = {}
@@ -168,25 +168,27 @@ class Planter:
         self.month = np.array([sorted(set(months)).index(m) for m in months])
 
     def series(self, strength: float, spread: float, phi: float, draws: int, rng: np.random.Generator) -> dict[str, np.ndarray]:
-        out = {u: np.full((len(self.all_rows), draws), np.nan) for u in self.days}
-        for start in range(0, draws, BATCH):
-            part = slice(start, start + BATCH)
-            monthly = strength + spread * rng.standard_normal((self.month.max() + 1, BATCH))
-            noise = persistent_noise(self.all_rows, (len(self.panel.codes), BATCH), phi, rng)
-            for i, (row, e) in enumerate(zip(self.all_rows, noise)):
-                if row not in self.answer:
-                    continue
-                a = np.clip(monthly[self.month[i]], -0.95, 0.95)
-                x = a * self.answer[row][:, None] + np.sqrt(1 - a ** 2) * e
-                for u, days in self.days.items():
-                    if s := days.get(row):
-                        out[u][i, part] = day_ic(s, x[s.columns])
+        parts = [self.with_monthly(strength + spread * rng.standard_normal((self.month.max() + 1, BATCH)), phi, rng)
+                 for _ in range(0, draws, BATCH)]
+        return {u: np.concatenate([p[u] for p in parts], axis=1)[:, :draws] for u in self.days}
+
+    def with_monthly(self, monthly: np.ndarray, phi: float, rng: np.random.Generator) -> dict[str, np.ndarray]:
+        out = {u: np.full((len(self.all_rows), monthly.shape[1]), np.nan) for u in self.days}
+        noise = persistent_noise(self.all_rows, (len(self.panel.codes), monthly.shape[1]), phi, rng)
+        for i, (row, e) in enumerate(zip(self.all_rows, noise)):
+            if row not in self.answer:
+                continue
+            a = np.clip(monthly[self.month[i]], -0.95, 0.95)
+            x = a * self.answer[row][:, None] + np.sqrt(1 - a ** 2) * e
+            for u, days in self.days.items():
+                if s := days.get(row):
+                    out[u][i] = day_ic(s, x[s.columns])
         return out
 
 
 def planted(panel: Panel, spec: EvaluationSpec, draws: int, seed: int, done: Mapping[str, np.ndarray],
             extra: Sequence[float]) -> dict[str, np.ndarray]:
-    planter, primary = Planter(panel, spec), spec.primary_universe
+    planter, primary = Planter(panel, finest(spec)), spec.primary_universe
     still = planter.series(0.1, 0.0, 0.98, BATCH, rng_for(seed, "scale"))[primary]
     scale = 0.1 / np.nanmean(still)
     noise_only = float(np.nanstd(planter.series(0.0, 0.0, 0.98, BATCH, rng_for(seed, "floor"))[primary]))

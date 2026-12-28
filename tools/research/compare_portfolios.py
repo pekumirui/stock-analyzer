@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import sys
 from bisect import bisect_right
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -126,7 +126,9 @@ def through_design(panel: Panel, spec: EvaluationSpec) -> Panel:
 
 
 class Planted:
-    def __init__(self, market: Market, spec: EvaluationSpec) -> None:
+    def __init__(self, market: Market, spec: EvaluationSpec, strengths: Sequence[float] = STRENGTHS,
+                 kept_after_horizon: float = NOISE_KEPT_AFTER_HORIZON) -> None:
+        self.strengths = strengths
         ahead = np.log1p(np.nan_to_num(market.panel.outcomes["return_open"][:, market.columns]).astype(float))
         run = np.vstack([np.zeros((1, ahead.shape[1])), np.cumsum(ahead, axis=0)])
         rows = np.arange(len(ahead))
@@ -136,7 +138,7 @@ class Planted:
         self.spec = spec
         self.stage = spec.stage("design")
         self.future = self._ranked(run[last] - run[first])
-        self.keep = NOISE_KEPT_AFTER_HORIZON ** (1 / spec.horizon_sessions)
+        self.keep = kept_after_horizon ** (1 / spec.horizon_sessions)
 
     def _ranked(self, values: np.ndarray) -> np.ndarray:
         member = self.market.member
@@ -155,14 +157,15 @@ class Planted:
             sector = np.nan_to_num(self.market.sector).astype(int)
             shared = np.take_along_axis(self._drifting(rng, sector.max() + 1), sector, axis=1)
             noise = sector_share ** 0.5 * shared + (1 - sector_share) ** 0.5 * noise
-        for strength in STRENGTHS:
+        for strength in self.strengths:
             out = np.full((len(noise), len(self.market.panel.codes)), np.nan)
             out[:, self.market.columns] = strength * self.future + (1 - strength ** 2) ** 0.5 * noise
             yield out
 
     def measured_ic(self, scores: np.ndarray) -> float:
+        first, stop = self.market.rows(self.stage.first, self.stage.last)
         ranked = [(centred_ranks(np.where(self.market.member[r], scores[r, self.market.columns], np.nan)), self.future[r])
-                  for r in range(*self.market.rows(self.stage.first, self.stage.last), 5)]
+                  for r in range(first, min(stop, len(self.future) - self.spec.entry_lag_sessions - self.spec.horizon_sessions), 5)]
         return float(np.mean([np.corrcoef(a[ok], b[ok])[0, 1] for a, b in ranked if (ok := np.isfinite(a)).any()]))
 
 
