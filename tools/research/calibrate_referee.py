@@ -6,6 +6,7 @@ import warnings
 import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
+from functools import cache
 from itertools import groupby, product
 from operator import itemgetter
 from pathlib import Path
@@ -18,11 +19,13 @@ if str(ROOT) not in sys.path:
 import numpy as np
 import pandas as pd
 
+from app.research.events import MIN_BLOCKS, MIN_HELD, block_sessions
 from app.research.lookahead import Score
 from app.research.panel import KNOWN, Known, Panel, load
 from app.research.referee import GATES, VALIDATION_SLOTS, Case, Proposal, bonferroni_line, design_line, scored_rows
 from app.research.scoring import WINDOW_SESSIONS, YEAR_SESSIONS, Slate, day_ic, neutral_ranks, newey_west_t, slates
 from app.research.spec import SPEC, SPECS, UNIVERSE_NAMES, EvaluationSpec
+from tools.research.event_draws import EFFECT_SESSIONS, OLD_EFFECT, event_series
 
 DEFAULT_PANEL = Path.home() / "research" / "panel-all"
 LOOK_AHEAD_GATES = ("look_ahead", "fixed_positions", "look_ahead_every_day")
@@ -39,6 +42,11 @@ NOISE, SHUFFLED = "雑音 φ =", "項目の銘柄を取り違え"
 LAGS = (0, 1, 2, 3, 4, 6, 8, 12, 16, 24)
 TARGET = "0.03"
 LABELS = ("scale", "sector33", "adj_factor", *(f"in_{name}" for name in UNIVERSE_NAMES))
+EFFECTS = (0.01, 0.02, OLD_EFFECT, 0.0376)
+PLAIN_T, FLOOR_T = 1.99, 3.0
+WEIGHTS: Mapping[str, tuple[str, str]] = {"銘柄 × 日": ("total", "stock_days"), "日": ("daily", "days")}
+MIN_HELD_CHOICES = (1, 3, 5, 10)
+CHOSEN_WEIGHT = "銘柄 × 日"
 STEADY, STEADIEST, TYPICAL = "一定", "9 指標の最小", "9 指標の中央値"
 
 
@@ -372,9 +380,94 @@ def show_planted(spec: EvaluationSpec, found: Mapping[str, np.ndarray]) -> None:
     table(["間隔", "ラグ", *(f"{label}・{n} 回目" for label in labels for n in TRIALS)], rows)
 
 
+def plain_t(series: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    days = np.isfinite(series).sum(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        mean = np.nanmean(series, axis=0)
+        return mean / (np.nanstd(series, axis=0, ddof=1) / np.sqrt(days)), days, mean
+
+
+class EventDraws:
+    def __init__(self, spec: EvaluationSpec, found: Mapping[str, np.ndarray], design_rows: int) -> None:
+        self.spec, self.found, self.design_rows = spec, found, design_rows
+        self.cells = list(dict.fromkeys(tuple(k.split("|")[:3]) for k in found))
+        self.design_line = cache(lambda trials, days: design_line(spec, trials, days) if days >= MIN_BLOCKS else np.inf)
+        self.last_line = cache(lambda days: bonferroni_line(spec.gates.false_positive_rate, VALIDATION_SLOTS, days)
+                               if days >= MIN_BLOCKS else np.inf)
+
+    def stages(self, series: np.ndarray) -> dict[str, np.ndarray]:
+        return dict(zip(STAGES, np.split(series, [self.design_rows])))
+
+    def series(self, cell: tuple[str, ...], universe: str, weight: str, min_held: int, effect: float = 0.0) -> dict[str, np.ndarray]:
+        total, count = (self.found["|".join((*cell, universe, stat))].astype(float) for stat in WEIGHTS[weight])
+        enough = self.found["|".join((*cell, universe, "stock_days"))] >= min_held * block_sessions(self.spec)
+        each = np.divide(total, count, out=np.full(total.shape, np.nan), where=enough)
+        return self.stages(self.spec.horizon_sessions * (each + effect / EFFECT_SESSIONS))
+
+    def old(self, cell: tuple[str, ...], stat: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return plain_t(self.stages(self.found["|".join((*cell, self.spec.primary_universe, stat))].astype(float))["design"])
+
+    def null_t(self, cell: tuple[str, ...], weight: str, min_held: int) -> np.ndarray:
+        t, days, _ = plain_t(self.series(cell, self.spec.primary_universe, weight, min_held)["design"])
+        return np.where(days >= MIN_BLOCKS, t, np.nan)
+
+    def detected(self, cell: tuple[str, ...], effect: float, weight: str, min_held: int) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray]]:
+        found = {u.name: {stage: plain_t(x) for stage, x in self.series(cell, u.name, weight, min_held, effect).items()}
+                 for u in self.spec.universes}
+        holds = {stage: np.all([(days >= MIN_BLOCKS) & (mean > 0) for _, days, mean in (x[stage] for x in found.values())], axis=0)
+                 for stage in STAGES}
+        (t, days, _), (later, later_days, _) = (found[self.spec.primary_universe][stage] for stage in STAGES)
+        passed = [holds["design"] & (t >= [self.design_line(n, d) for d in days]) for n in TRIALS]
+        after = holds["validation"] & (later >= [self.last_line(d) for d in later_days])
+        return t, passed, [x & after for x in passed]
+
+
+def _share(t: np.ndarray, line: float) -> str:
+    seen = t[np.isfinite(t)]
+    return f"{(seen >= line).mean():.1%}" if len(seen) else "―"
+
+
+def show_events(draws: EventDraws) -> None:
+    places = list(dict.fromkeys(c[0] for c in draws.cells))
+    rows = []
+    for weight, min_held in product(WEIGHTS, MIN_HELD_CHOICES):
+        t = {c: draws.null_t(c, weight, min_held) for c in draws.cells}
+        by_place = [np.concatenate([t[c] for c in draws.cells if c[0] == place]) for place in places]
+        everything = np.concatenate(by_place)
+        found = [[np.mean(x) for x in (passed[0], both[0])] for c, effect in product(draws.cells, EFFECTS)
+                 for _, passed, both in [draws.detected(c, effect, weight, min_held)]]
+        rows.append((weight, min_held, f"{np.isfinite(everything).mean():.0%}", *(_share(x, PLAIN_T) for x in (everything, *by_place)),
+                     _share(everything, FLOOR_T), *(f"{x:.1%}" for x in np.mean(found, axis=0))))
+    table(["重み", "最低の保有数", "採点できた割合", f"全部で t ≥ {PLAIN_T}", *places, f"全部で t ≥ {FLOOR_T}",
+           "design で見つかる率の平均", "validation まで"], rows)
+    chosen = CHOSEN_WEIGHT, MIN_HELD
+    rows = []
+    for c in draws.cells:
+        t, (old, _, _) = draws.null_t(c, *chosen), draws.old(c, "old")
+        held = np.median(draws.found["|".join((*c, draws.spec.primary_universe, "stock_days"))]) / block_sessions(draws.spec)
+        rows.append((*c, f"{held:.0f}", f"{np.isfinite(t).mean():.0%}", *(x for one in (t, old) for x in (
+            f"{np.nanmedian(one):.2f}", _share(one, PLAIN_T), _share(one, FLOOR_T)))))
+    head = ["中央値の t", f"t ≥ {PLAIN_T}", f"t ≥ {FLOOR_T}"]
+    table(["でたらめな出来事の置き場所", "狙った保有数", "保有日数", "出た保有数", "採点できた割合", *head, *(f"1/0 の点: {h}" for h in head)], rows)
+    rows = []
+    for effect, (held, hold) in product(EFFECTS, dict.fromkeys(c[1:] for c in draws.cells)):
+        each = []
+        for c in draws.cells:
+            if c[1:] == (held, hold):
+                t, passed, both = draws.detected(c, effect, *chosen)
+                each.append((np.nanmedian(t), *(np.mean(x) for x in (*passed, *both))))
+        old = [draws.old(c, "old_helped")[::2] for c in draws.cells if c[1:] == (held, hold)] if effect == OLD_EFFECT else []
+        t, *shares = np.mean(each, axis=0)
+        rows.append((f"{effect:+.2%}", held, hold, f"{t:.1f}", *(f"{x:.0%}" for x in shares),
+                     f"{np.mean([(t >= FLOOR_T) & (mean > 0) for t, mean in old]):.0%}" if old else "―"))
+    table([f"{EFFECT_SESSIONS} 日あたりの効果", "狙った保有数", "保有日数", "中央値の t", *(f"design {n} 回目" for n in TRIALS),
+           *(f"validation も {n} 回目" for n in TRIALS), "1/0 の点: design 1 回目"], rows)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("part", choices=("nulls", "planted", "spreads", "look_ahead"))
+    ap.add_argument("part", choices=("nulls", "planted", "spreads", "look_ahead", "events"))
     ap.add_argument("--panel", type=Path, default=DEFAULT_PANEL)
     ap.add_argument("--spec", choices=SPECS, default=SPEC.name)
     ap.add_argument("--draws", type=int, default=1000)
@@ -391,12 +484,17 @@ def main() -> None:
         show_spreads(real_spreads(panel, spec))
         return
     done = dict(np.load(args.series)) if args.series and args.series.exists() else {}
-    if args.part == "nulls":
+    if args.part == "events":
+        found = done or event_series(panel, spec, args.draws, lambda *parts: rng_for(args.seed, "events", *parts))
+    elif args.part == "nulls":
         found = nulls(panel, spec, args.draws, args.seed, done)
     else:
         found = planted(panel, spec, args.draws, args.seed, done, args.spread)
     if args.series and len(found) > len(done):
         np.savez(args.series, **found)
+    if args.part == "events":
+        show_events(EventDraws(spec, found, len(scored_rows(panel, spec, "design"))))
+        return
     (show_nulls if args.part == "nulls" else show_planted)(spec, found)
 
 
