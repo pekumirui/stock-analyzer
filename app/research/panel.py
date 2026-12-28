@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import cached_property
@@ -14,21 +15,22 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import EARNINGS_PARAMS
 from app.market.adjust import RIGHTS_ISSUE
 from app.market.analytics import (attach_restated, attach_standards, current_statement, disclosure_order, history_rows,
-                                  is_actual, last_year_statement, metrics, no_open_days, report_order,
-                                  same_period_last_year, standard_switched)
+                                  is_actual, last_year_statement, metrics, no_open_days, previous_statement,
+                                  report_order, same_period_last_year, single_from, single_last_year, standard_switched)
 from app.market.forecasts import Sourced, forecast_points, latest_forecast, num, outstanding_shares, stated_value
 from app.market.jquants_names import SECTOR33_NAMES
+from app.market.margin import SHORT_REPORT_DAYS, SHORT_REPORT_MIN, ShortReports
 from app.market.market_index import SCALES
 from app.market.reported import Newest
 from app.market.revisions import ANNUAL_REPORT_PERIODS, forecast_year, statement_points
 from app.market.screen_metrics import RECORD_DATE_LAG_DAYS, annual_dividend
-from app.models import DIVIDEND_ITEM, DailyPrice, IndexBar, Statement, StockClassInterval, Topix
+from app.models import DIVIDEND_ITEM, DailyPrice, IndexBar, ShortPosition, Statement, StockClassInterval, Topix
 from app.paper_trade.calendar import trading_days
 from app.paper_trade.corporate import last_cum_date
 from app.paper_trade.market import DIVIDEND_KEYS
@@ -44,6 +46,7 @@ CALENDAR_AHEAD_DAYS = 31
 OTHER_SHARE_BASIS = log(1.4)
 SAME_AMOUNT = 0.01
 REVISED_ITEMS = ("profit", "operating_profit")
+QUARTER_CHANGES = {"quarter_operating_profit_change": "operating_profit", "quarter_sales_change": "net_sales"}
 
 
 @dataclass(frozen=True)
@@ -79,9 +82,15 @@ KNOWN = (
       for item, name in zip(REVISED_ITEMS, ("純利益", "営業利益"))),
     Item("equity", "最新の決算短信の自己資本", "円"),
     Item("operating_profit_change", "最新の決算短信の累計営業利益 − 前年同期。期間か会計基準が違って比べられないときは NaN", "円"),
+    *(Item(name, f"最新の決算短信の 3 か月だけの{label} − 前年の同じ 3 か月。3 か月だけの値を作れないときと、"
+                 "期間か会計基準が違って比べられないときは NaN", "円")
+      for name, label in zip(QUARTER_CHANGES, ("営業利益", "売上高"))),
     Item("shares", "発行済株数 − 自己株。分割の影響を除いてあり、前年からの変化は発行と自社株買いだけ。どの株数での値か分からない間は NaN", BASE_SHARE),
     Item("forecast_dividend", "年間配当の会社予想。index_close で割ると利回り。どの株数での値か分からない間は NaN", f"円 / {BASE_SHARE}"),
     Item("annual_dividend", "最新の本決算の年間配当の実績。index_close で割ると利回り", f"円 / {BASE_SHARE}"),
+    Item("short_reported", f"公表された空売り残高割合の合計。報告者ごとに最新の報告を取り、{SHORT_REPORT_MIN:.1%} 以上だけを足す。"
+                           "公表日の翌営業日から入る。0 は報告が無いことで、空売りが無いことではない。"
+                           f"公表のデータが {SHORT_REPORT_DAYS} 日分たまるまでは NaN", "発行済株数に対する比率"),
 )
 OUTCOMES = (
     Item("return_open", "その日の始値から翌営業日の始値までの配当込みリターン。上場の最後の日は終値まで", "比率"),
@@ -358,6 +367,11 @@ def _split_apart(ratio: float) -> bool:
     return round(larger) >= 2 and abs(larger / round(larger) - 1) < SAME_AMOUNT
 
 
+def _newest_report(statements: list) -> Any | None:
+    newest = max((s for s in statements if is_actual(s) and s.fiscal_year_end), key=report_order, default=None)
+    return newest and current_statement(statements, newest)
+
+
 class Book:
     def __init__(self, db: Session, prices: Prices, cutoffs: Sequence[datetime]) -> None:
         self.db = db
@@ -393,7 +407,7 @@ class Book:
         return {"forecast_profit": profit.value, "forecast_operating_profit": operating_profit.value,
                 "forecast_year_end": (year_end - EPOCH).days if year_end else None,
                 "equity": self.equity.found.value, "operating_profit_change": self._operating_profit_change(row),
-                "annual_dividend": self._annual_dividend(row)}
+                **self._quarter_changes(row), "annual_dividend": self._annual_dividend(row)}
 
     def _shares(self, row: int) -> float | None:
         found = self.outstanding.found
@@ -436,10 +450,9 @@ class Book:
         return None if paid is None else paid * self.prices.per_base[row]
 
     def _operating_profit_change(self, row: int) -> float | None:
-        newest = max((s for s in self.statements if is_actual(s) and s.fiscal_year_end), key=report_order, default=None)
-        if newest is None:
+        s = _newest_report(self.statements)
+        if s is None:
             return None
-        s = current_statement(self.statements, newest)
         earlier = same_period_last_year(
             s, last_year_statement(self.statements, s, EARNINGS_PARAMS["fy_match_tol_days"]))
         if earlier is None:
@@ -452,6 +465,29 @@ class Book:
                 return None
         this_year, last_year = (metrics(x)["operating_profit"] for x in (s, earlier))
         return None if None in (this_year, last_year) else this_year - last_year
+
+    def _quarter_changes(self, row: int) -> dict[str, float | None]:
+        unknown = dict.fromkeys(QUARTER_CHANGES)
+        statements = [copy(s) for s in self.statements]
+        s, tolerance = _newest_report(statements), EARNINGS_PARAMS["fy_match_tol_days"]
+        earlier = s and last_year_statement(statements, s, tolerance)
+        if earlier is None:
+            return unknown
+        used = [s, earlier]
+        if s.type_of_period != "1Q":
+            used += [p for x in used if (p := previous_statement(statements, x, tolerance))]
+        periods = {(x.fiscal_year_end, x.type_of_period) for x in used}
+        rows, now = [x for x in statements if (x.fiscal_year_end, x.type_of_period) in periods], self.cutoffs[row]
+        attach_standards(self.db, rows, as_of=now)
+        attach_restated(self.db, [x for x in rows if standard_switched(x, s)], now.date(), as_of=now)
+        if any(standard_switched(x, s) for x in used):
+            return unknown
+        this_year = single_from(statements, s, tolerance)
+        last_year = single_last_year(statements, s, earlier, tolerance)
+        if this_year is None or last_year is None:
+            return unknown
+        return {name: None if None in (this_year[key], last_year[key]) else this_year[key] - last_year[key]
+                for name, key in QUARTER_CHANGES.items()}
 
     def revisions(self, fresh: Sequence) -> dict[str, float]:
         out = dict.fromkeys(REVISED_ITEMS, 0.0)
@@ -487,6 +523,30 @@ def _statement_columns(db: Session, prices: Prices, by_row: Mapping[int, Sequenc
                 out[name][row] = value
         for name, value in {**book.per_share_items(row), **(book.items(row) if fresh else {})}.items():
             out.setdefault(name, np.full(n, nan))[row:] = nan if value is None else value
+    return out
+
+
+def _short_rows(db: Session, codes: Sequence[str], last: date) -> dict[str, list]:
+    P = ShortPosition
+    rows = db.execute(select(P.code, P.disc_date, P.calc_date, P.seller, P.client, P.fund, P.ratio, P.notes)
+                      .where(P.code.in_(codes), P.disc_date <= last, P.calc_date.is_not(None))
+                      .order_by(P.code, P.disc_date, P.seq))
+    return {code: list(group) for code, group in groupby(rows, key=attrgetter("code"))}
+
+
+def _short_reported(reports: Iterable, sessions: Sequence[date], cutoffs: Sequence[datetime],
+                    known_from: date) -> np.ndarray:
+    out = np.zeros(len(sessions))
+    by_row: dict[int, list] = {}
+    for r in reports:
+        by_row.setdefault(bisect_left(cutoffs, readable_on(r.disc_date)), []).append(r)
+        by_row.setdefault(bisect_right(sessions, r.calc_date + timedelta(days=SHORT_REPORT_DAYS)), [])
+    book = ShortReports()
+    for row in sorted(r for r in by_row if r < len(sessions)):
+        for r in by_row[row]:
+            book.add(r)
+        out[row:] = sum(r.ratio for r in book.outstanding(sessions[row]))
+    out[:bisect_left(sessions, known_from)] = nan
     return out
 
 
@@ -556,10 +616,12 @@ def build(db: Session, as_of: date | None = None) -> Panel:
     for code, day in no_open_days(db):
         if day <= last:
             one_price.setdefault(code, []).append(row_of[day])
+    first_short = db.scalar(select(func.min(ShortPosition.disc_date)))
+    shorts_from = first_short + timedelta(days=SHORT_REPORT_DAYS) if first_short else date.max
     for start in range(0, len(listings), CODES_PER_CHUNK):
         chunk = listings[start:start + CODES_PER_CHUNK]
         codes = [x.code for x in chunk]
-        price_rows = _price_rows(db, codes, last)
+        price_rows, short_rows = _price_rows(db, codes, last), _short_rows(db, codes, last)
         history = history_rows(db, Statement.__table__.columns, Statement.code.in_(codes),
                                Statement.disclosed_date <= last)
         for j, listing in enumerate(chunk, start):
@@ -576,6 +638,9 @@ def build(db: Session, as_of: date | None = None) -> Panel:
                 stuck = [row - spell.first for row in one_price.get(listing.code, ()) if spell.first <= row < spell.stop]
                 for name, column in {**prices.known(), **_statement_columns(db, prices, by_row, cutoffs[cut])}.items():
                     known[name][cut, j] = column
+                known["short_reported"][cut, j] = _short_reported(
+                    (r for r in short_rows.get(listing.code, ()) if r.calc_date >= spell.since),
+                    prices.sessions, cutoffs[cut], shorts_from)
                 for name, column in prices.outcomes(_dividends((s for _, s in own), prices, calendar), stuck).items():
                     outcomes[name][cut, j] = column
     return Panel(sessions, tuple(x.code for x in listings), Known({**known, **rostered}), Outcomes(outcomes),
