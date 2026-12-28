@@ -38,7 +38,7 @@ SCARCE: Mapping[str, tuple[float, float]] = {
 
 
 def _share(passed: np.ndarray) -> str:
-    return f"{passed.mean():.1%} ± {np.sqrt(passed.mean() * (1 - passed.mean()) / len(passed)):.1%}"
+    return f"{passed.mean():.2%} ± {np.sqrt(passed.mean() * (1 - passed.mean()) / len(passed)):.2%}"
 
 
 def increments(panel: Panel, draws: int, out: Path) -> None:
