@@ -9,8 +9,9 @@ import pytest
 from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.orm import Session
 
+from app.market import analytics
 from app.market.stock_classes import BEFORE, OPEN
-from app.models import Base, DailyPrice, IndexBar, Statement, StockClassInterval, Topix
+from app.models import Base, DailyPrice, IndexBar, ShortPosition, Statement, StockClassInterval, Topix, XbrlFiling
 from app.paper_trade.calendar import is_session
 from app.point_in_time import readable_on
 from app.research.panel import BENCHMARKS, KNOWN, OUTCOMES, Known, Outcomes, Panel, attach_events, build, load, save
@@ -65,6 +66,34 @@ RISE_DAY, FALL_DAY = date(2019, 1, 7), date(2019, 9, 2)
 SHARES = {"ShOutFY": 1.1e8, "TrShFY": 1e7}
 
 
+SHORTS_SINCE, SHORTS_KNOWN = date(2018, 5, 1), date(2019, 5, 1)
+
+
+def _short(code: str, disclosed: date, calculated: date, ratio: float, *, seller: str = "A", seq: int = 1,
+           notes: str | None = None) -> ShortPosition:
+    return ShortPosition(disc_date=disclosed, seq=seq, code=code, calc_date=calculated, seller=seller, ratio=ratio, notes=notes)
+
+
+def _shorts() -> Iterator[ShortPosition]:
+    yield _short(HELD, SHORTS_SINCE, date(2018, 4, 26), 0.03, seller="古い報告")
+    yield _short(HELD, date(2018, 8, 20), date(2018, 8, 16), 0.02, seller="B")
+    yield _short(HELD, date(2019, 6, 7), date(2019, 6, 5), 0.0054)
+    yield _short(HELD, date(2019, 6, 12), date(2019, 6, 10), 0.0080)
+    yield _short(HELD, date(2019, 6, 14), date(2019, 6, 10), 0.0, notes="報告を取り消します")
+    yield _short(HELD, date(2019, 6, 19), date(2019, 6, 17), 0.0049)
+    yield _short(BACK, date(2019, 5, 9), date(2019, 4, 26), 0.01)
+    yield _short(BACK, date(2019, 11, 6), date(2019, 11, 1), 0.007, seller="B")
+
+
+LARGE_REPORTS = (
+    (2018, "3Q", date(2018, 2, 5), 300, 36), (2018, "FY", date(2018, 5, 8), 400, 60),
+    (2019, "1Q", date(2018, 8, 3), 100, 10), (2019, "2Q", date(2018, 11, 5), 210, 25),
+    (2019, "3Q", date(2019, 2, 5), 330, 45), (2019, "FY", date(2019, 5, 8), 460, 70),
+    (2020, "1Q", date(2019, 8, 5), 110, 12), (2020, "2Q", date(2019, 11, 5), 215, 30),
+    (2020, "3Q", date(2020, 2, 5), 345, 48))
+QUARTER_ITEMS = ("quarter_sales_change", "quarter_operating_profit_change")
+
+
 def _world() -> Iterator:
     yield from (Topix(date=d, open=999.0 + i, close=1000.0 + i) for i, d in enumerate(SESSIONS))
     yield from (IndexBar(code=SPEC.benchmark_code, date=d, close=2000.0 + i) for i, d in enumerate(SESSIONS) if d != NO_INDEX_DAY)
@@ -112,6 +141,9 @@ def _world() -> Iterator:
                      DivFY=6, DivAnn=6, ShEq=50e8, **SHARES)
     yield _statement(BACK, 2019, "3Q", datetime(2019, 2, 12, 15, 0), OP=9e8, NP=6e8, EPS=6, FOP=12e8, FNP=8e8, FEPS=8,
                      ShEq=70e8, **SHARES)
+    yield from _shorts()
+    for year, period, told, sales, profit in LARGE_REPORTS:
+        yield _statement(LARGE, year, period, datetime.combine(told, time(15, 0)), Sales=sales * 1e8, OP=profit * 1e8)
 
 
 @pytest.fixture
@@ -138,6 +170,7 @@ def _column(panel: Panel, name: str, code: str) -> np.ndarray:
 def _forget_after(db: Session, day: date) -> None:
     for model in (DailyPrice, Topix, IndexBar):
         db.execute(delete(model).where(model.date > day))
+    db.execute(delete(ShortPosition).where(ShortPosition.disc_date >= day))
     db.execute(delete(StockClassInterval).where(StockClassInterval.valid_from > day))
     db.execute(update(StockClassInterval).where(StockClassInterval.valid_to > day).values(valid_to=OPEN))
     cutoff = datetime.combine(day, SPEC.information_cutoff)
@@ -151,7 +184,8 @@ def _forget_after(db: Session, day: date) -> None:
 @pytest.mark.parametrize("day", [
     date(2018, 11, 9), date(2019, 2, 4), date(2019, 2, 6), date(2019, 2, 20), date(2019, 3, 15), date(2019, 5, 7),
     date(2019, 5, 10), date(2019, 7, 31), date(2019, 8, 1), date(2019, 9, 26), date(2019, 9, 27), date(2019, 10, 30),
-    date(2019, 11, 1), date(2019, 11, 8), date(2020, 2, 14), date(2019, 2, 19), date(2019, 10, 15)])
+    date(2019, 11, 1), date(2019, 11, 8), date(2020, 2, 14), date(2019, 2, 19), date(2019, 10, 15),
+    SHORTS_KNOWN, date(2019, 6, 7), date(2019, 6, 14), date(2019, 6, 17), date(2019, 8, 5), date(2019, 8, 19)])
 def test_rows_never_see_what_came_later(world: Session, day: date) -> None:
     whole = build(world)
     asked = build(world, as_of=day)
@@ -206,6 +240,77 @@ def test_operating_profit_is_compared_with_the_same_period_a_year_ago(world: Ses
     day = _at(date(2020, 2, 7))
     assert np.isnan(change[day - 1])
     assert change[day] == pytest.approx(7e8)
+
+
+def _quarters(panel: Panel, *days: date) -> list[tuple[float, float]]:
+    sales, profit = (_column(panel, name, LARGE) / 1e8 for name in QUARTER_ITEMS)
+    return [(sales[_at(d)], profit[_at(d)]) for d in days]
+
+
+def test_a_quarter_alone_is_compared_with_the_same_quarter_a_year_ago(world: Session) -> None:
+    got = _quarters(build(world), date(2019, 5, 8), date(2019, 8, 5), date(2019, 11, 5), date(2020, 2, 5))
+    np.testing.assert_allclose(got, [(30, 1), (10, 2), (-5, 3), (10, -2)], rtol=1e-6)
+
+
+def test_a_quarter_is_unknown_without_the_quarter_before_it(world: Session) -> None:
+    assert np.isnan(_quarters(build(world), date(2018, 11, 5), date(2019, 2, 5), date(2019, 5, 7))).all()
+    world.execute(delete(Statement).where(Statement.code == LARGE, Statement.fiscal_year_end == date(2020, 3, 31),
+                                          Statement.type_of_period == "1Q"))
+    panel = build(world)
+    assert np.isnan(_quarters(panel, date(2019, 11, 5))).all()
+    assert _column(panel, "operating_profit_change", LARGE)[_at(date(2019, 11, 5))] == pytest.approx(5e8)
+
+
+def test_correcting_an_earlier_quarter_moves_the_newest_one(world: Session) -> None:
+    corrected = date(2019, 11, 20)
+    world.add(_statement(LARGE, 2020, "1Q", datetime.combine(corrected, time(15)), Sales=112e8, OP=14e8))
+    world.commit()
+    got = _quarters(build(world), date(2019, 11, 19), corrected)
+    np.testing.assert_allclose(got, [(-5, 3), (-7, 1)], rtol=1e-6)
+
+
+@pytest.mark.parametrize(("restated", "expected"), [
+    ({}, (np.nan, np.nan)), ({"2Q": time(15)}, (np.nan, np.nan)), ({"1Q": time(15), "2Q": time(19, 1)}, (np.nan, np.nan)),
+    ({"1Q": time(15), "2Q": time(15)}, (5, 4))])
+def test_a_quarter_after_a_new_standard_needs_last_year_restated(world: Session, monkeypatch: pytest.MonkeyPatch,
+                                                                 restated: dict[str, time], expected: tuple) -> None:
+    last_year = {"1Q": {"net_sales": 95e8, "operating_profit": 9e8}, "2Q": {"net_sales": 195e8, "operating_profit": 23e8}}
+    monkeypatch.setattr(analytics, "_restated_from", lambda db, f, s, book: {
+        **dict.fromkeys(analytics.METRIC_KEYS), **last_year[s.type_of_period]})
+    for s in world.scalars(select(Statement).where(Statement.code == LARGE, Statement.fiscal_year_end == date(2020, 3, 31))):
+        s.type_of_document = s.type_of_document.replace("_JP", "_IFRS")
+        if s.type_of_period in restated:
+            at = datetime.combine(s.disclosed_date, restated[s.type_of_period])
+            world.add(XbrlFiling(code=LARGE, source="tdnet", doc_id=s.type_of_period, doc_type="quarterly",
+                                 fiscal_year_end=s.period_end, accounting_standard="IFRS", submitted_at=at, raw_path="",
+                                 parse_status="parsed", created_at=at))
+    world.commit()
+    np.testing.assert_allclose(_quarters(build(world), date(2019, 11, 5)), [expected], rtol=1e-6)
+
+
+def test_short_reports_are_summed_over_sellers_from_the_session_after_they_are_published(world: Session) -> None:
+    short = _column(build(world), "short_reported", HELD)
+    assert np.isnan(short[:_at(SHORTS_KNOWN)]).all()
+    changes = [(SESSIONS[i], round(float(short[i]), 6)) for i in range(_at(SHORTS_KNOWN), len(SESSIONS))
+               if i == _at(SHORTS_KNOWN) or short[i] != short[i - 1]]
+    assert changes == [
+        (SHORTS_KNOWN, 0.02), (date(2019, 6, 10), 0.0254), (date(2019, 6, 13), 0.028), (date(2019, 6, 17), 0.0254),
+        (date(2019, 6, 20), 0.02), (date(2019, 8, 19), 0)]
+
+
+def test_a_stock_without_short_reports_has_none_and_a_relisted_one_starts_over(world: Session) -> None:
+    panel = build(world)
+    np.testing.assert_array_equal(_column(panel, "short_reported", LARGE)[_at(SHORTS_KNOWN):], 0)
+    back = _column(panel, "short_reported", BACK)
+    assert list(back[_at(BACK_DAY):_at(date(2019, 11, 7)) + 1]) == pytest.approx([0, 0, 0, 0.007])
+
+
+def test_a_renamed_seller_replaces_its_own_report(world: Session) -> None:
+    world.add_all([_short(LARGE, date(2019, 6, 7), date(2019, 6, 5), 0.01, seller="JPモルガン証券株式会社", seq=2),
+                   _short(LARGE, date(2019, 6, 12), date(2019, 6, 10), 0.02, seller="JPM Securities Japan Co Ltd.", seq=2)])
+    world.commit()
+    short = _column(build(world), "short_reported", LARGE)
+    assert list(short[[_at(date(2019, 6, 10)), _at(date(2019, 6, 13))]]) == pytest.approx([0.01, 0.02])
 
 
 def test_a_split_does_not_move_returns_or_per_share_items(world: Session) -> None:

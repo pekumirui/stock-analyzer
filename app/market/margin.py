@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -89,20 +90,35 @@ def newest_balance(balance: B | None, alert: A | None) -> Balance | None:
                    balance.short_neg_vol, balance.long_std_vol, balance.long_neg_vol)
 
 
-def short_reports_on(db: Session, code: str, day: date) -> list[ShortPosition]:
-    p = ShortPosition
-    held: dict[tuple, dict[date, ShortPosition]] = {}
-    for r in db.scalars(select(p).where(p.code == code, p.disc_date <= day,
-                                        p.calc_date >= day - timedelta(days=SHORT_REPORT_DAYS))
-                        .order_by(p.disc_date, p.seq)):
-        reports = held.setdefault((r.seller, r.client, r.fund), {})
+class ShortReports:
+    def __init__(self) -> None:
+        self._held: dict[tuple, dict[date, Any]] = {}
+        self._latest: dict[tuple, Any] = {}
+
+    def add(self, r: Any) -> None:
+        seller = r.seller, r.client, r.fund
+        reports = self._held.setdefault(seller, {})
         if r.ratio == 0 and CANCELLED.search(r.notes or ""):
             if r.calc_date in reports and reports[r.calc_date].disc_date < r.disc_date:
                 del reports[r.calc_date]
         else:
             reports[r.calc_date] = r
-    latest = [reports[max(reports)] for reports in held.values() if reports]
-    return sorted((r for r in latest if (r.ratio or 0) >= SHORT_REPORT_MIN), key=lambda r: -r.ratio)
+        self._latest[seller] = reports[max(reports)] if reports else None
+
+    def outstanding(self, day: date) -> list:
+        since = day - timedelta(days=SHORT_REPORT_DAYS)
+        return [r for r in self._latest.values()
+                if r is not None and r.calc_date >= since and (r.ratio or 0) >= SHORT_REPORT_MIN]
+
+
+def short_reports_on(db: Session, code: str, day: date) -> list[ShortPosition]:
+    p = ShortPosition
+    reports = ShortReports()
+    for r in db.scalars(select(p).where(p.code == code, p.disc_date <= day,
+                                        p.calc_date >= day - timedelta(days=SHORT_REPORT_DAYS))
+                        .order_by(p.disc_date, p.seq)):
+        reports.add(r)
+    return sorted(reports.outstanding(day), key=lambda r: -r.ratio)
 
 
 def sector_short_ratios_on(db: Session, day: date) -> tuple[date | None, dict[str, float]]:
