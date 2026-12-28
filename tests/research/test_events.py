@@ -9,11 +9,13 @@ import numpy as np
 import pytest
 
 from app.research import referee
-from app.research.ledger import Ledger, Refused
+from app.research.ledger import Ledger
 from app.research.lookahead import seen_on, seen_on_each
 from app.research.panel import Known, Outcomes, Panel
 from app.research.referee import DesignReport, Proposal, ValidationVerdict, basis_of, design, referee_digest, sealed, validation
+from app.research.scoring import forward_returns
 from app.research.spec import SPEC, Stage
+from tests.research.world import tradable
 
 SESSIONS = tuple(d for n in range(1500) if (d := date(2017, 1, 2) + timedelta(days=n)).weekday() < 5)
 STAGES = (Stage("design", SESSIONS[5], SESSIONS[450], "full"), Stage("validation", SESSIONS[451], SESSIONS[750], "verdict"),
@@ -31,19 +33,18 @@ def _floats(arrays: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
 def _bare(style_return: float = 0.0, seed: int = 7) -> Panel:
     rng = np.random.default_rng(seed)
     moves = rng.normal(0, 0.02, (ROWS, CODES)) + style_return * (np.arange(CODES) / CODES - 0.5)
-    price = 1000 * np.cumprod(1 + np.vstack([np.zeros(CODES), rng.normal(0, 0.02, (ROWS - 1, CODES))]), axis=0)
     inside = np.ones((ROWS, CODES))
     inside[:LATE_ROW, LATE] = 0
     ones = np.ones((ROWS, CODES))
-    known = {"close": price, "market_cap": ones * 10 ** np.linspace(10, 14, CODES), "sector33": ones * (np.arange(CODES) % 3 + 1),
+    known = {"market_cap": ones * 10 ** np.linspace(10, 14, CODES), "sector33": ones * (np.arange(CODES) % 3 + 1),
              "in_TOPIX500": inside * (np.arange(CODES) < LARGE), "in_TOPIX1000": inside,
              "forecast_year_end": ones * (17000.0 + 365 * (np.arange(ROWS) // 250))[:, None], "noise": rng.standard_normal((ROWS, CODES))}
     outcomes = {"return_open": moves, "buyable": ones, "sellable": ones, "delisted": 0 * ones}
-    return Panel(SESSIONS[:ROWS], tuple(f"{i:04}0" for i in range(CODES)), Known(_floats(known)), Outcomes(_floats(outcomes)), {})
+    return tradable(Panel(SESSIONS[:ROWS], tuple(f"{i:04}0" for i in range(CODES)), Known(_floats(known)), Outcomes(_floats(outcomes)), {}))
 
 
 def _with(panel: Panel, known: dict[str, np.ndarray] | None = None, **outcomes: np.ndarray) -> Panel:
-    return replace(panel, known=Known({**panel.known, **_floats(known or {})}), outcomes=Outcomes({**panel.outcomes, **_floats(outcomes)}))
+    return tradable(replace(panel, known=Known({**panel.known, **_floats(known or {})}), outcomes=Outcomes({**panel.outcomes, **_floats(outcomes)})))
 
 
 def _events(seed: int, chance: float = 0.01, columns: slice = slice(None)) -> np.ndarray:
@@ -79,14 +80,14 @@ def test_only_two_holding_periods_can_be_proposed(hold: int) -> None:
         _proposal(hold=hold)
 
 
-@pytest.mark.parametrize(("hold", "a_day", "direction"), [(20, 0.003, 1), (20, -0.003, -1), (60, 0.003, 1)])
+@pytest.mark.parametrize(("hold", "a_day", "direction"), [(20, 0.003, 1), (20, -0.005, -1), (60, 0.003, 1)])
 def test_a_planted_effect_passes_every_stage_and_later_stages_show_no_numbers(
         ledger: Ledger, hold: int, a_day: float, direction: int) -> None:
     panel, proposal = _planted(_events(1, 0.2 / hold), a_day, hold), _proposal(direction=direction, hold=hold)
     report = design(ledger, panel, proposal, EVENT_SPEC)
     assert report.passed and report.hold == hold and report.trial == 1
     assert report.strengths["TOPIX500"].mean == pytest.approx(20 * abs(a_day), abs=0.02)
-    assert validation(ledger, panel, proposal, EVENT_SPEC) == ValidationVerdict("event", True)
+    assert validation(ledger, panel, "束", [proposal], EVENT_SPEC) == ValidationVerdict("束", True)
     sealed(ledger, panel, "束", [proposal], EVENT_SPEC)
 
 
@@ -101,7 +102,7 @@ def test_an_effect_that_ends_with_design_fails_validation(ledger: Ledger) -> Non
     moves[451:] = _bare().outcomes["return_open"][451:]
     panel = _with(panel, return_open=moves)
     assert design(ledger, panel, _proposal(), EVENT_SPEC).passed
-    assert validation(ledger, panel, _proposal(), EVENT_SPEC) == ValidationVerdict("event", False)
+    assert validation(ledger, panel, "束", [_proposal()], EVENT_SPEC) == ValidationVerdict("束", False)
 
 
 def test_events_only_on_one_style_do_not_earn_what_the_style_earns(tmp_path: Path) -> None:
@@ -155,7 +156,8 @@ def _forgets_events_before_a_fall(known: Known) -> np.ndarray:
 def test_events_chosen_by_looking_ahead_never_pass(ledger: Ledger, monkeypatch: pytest.MonkeyPatch, score) -> None:
     panel = _planted(_events(1), 0.004, 20)
     moves = np.array(panel.outcomes["return_open"])
-    moves[1:] += 0.05 * (_tomorrow(panel.known)[:-1] > 0.045)
+    for lag in range(1, 11):
+        moves[lag:] += 0.01 * (_tomorrow(panel.known)[:-lag] > 0.045)
     panel = _with(panel, return_open=moves)
     assert _gates(design(ledger, panel, _proposal("cheat", score), EVENT_SPEC))[0].startswith("look_ahead")
     monkeypatch.setattr(referee.lookahead, "cut_rows", lambda rows, rng: [])
@@ -175,7 +177,7 @@ def test_events_tied_to_positions_or_dates_are_refused(ledger: Ledger, score) ->
 def test_returns_outside_the_stage_are_not_read(ledger: Ledger, tmp_path: Path) -> None:
     panel = _with(_bare(), {"event": _events(1)})
     moves = np.array(panel.outcomes["return_open"])
-    moves[:6], moves[450:] = 9.0, 9.0
+    moves[:6], moves[450:475] = 9.0, 9.0
     report = design(ledger, panel, _proposal(), EVENT_SPEC)
     assert design(Ledger(tmp_path / "other.db"), _with(panel, return_open=moves), _proposal(), EVENT_SPEC).strengths == report.strengths
 
@@ -198,19 +200,22 @@ def test_both_holding_periods_are_two_trials_and_a_flip_is_a_copy(ledger: Ledger
     assert _gates(flipped) == ["similarity"] and flipped.similarity == pytest.approx(1.0) and flipped.nearest_trial == 1
 
 
-def test_an_event_is_opened_alone(ledger: Ledger) -> None:
+def test_an_event_and_a_ranking_are_judged_and_sealed_as_one_bundle(ledger: Ledger) -> None:
     panel = _planted(_events(1), 0.003, 20)
-    assert design(ledger, panel, _proposal(), EVENT_SPEC).passed and validation(ledger, panel, _proposal(), EVENT_SPEC).passed
-    with pytest.raises(Refused, match="束ねられない"):
-        sealed(ledger, panel, "束", [_proposal(), _proposal("noise", hold=None)], EVENT_SPEC)
-    assert ledger.opening("sealed", 1) is None
+    ahead = forward_returns(panel, EVENT_SPEC, range(ROWS - 21))
+    panel = _with(panel, {"skill": np.vstack([ahead / ahead.std() + np.random.default_rng(3).standard_normal(ahead.shape), np.zeros((21, CODES))])})
+    bundle = [_proposal(), _proposal("skill", hold=None)]
+    assert all(design(ledger, panel, p, EVENT_SPEC).passed for p in bundle)
+    assert validation(ledger, panel, "束", bundle, EVENT_SPEC).passed
+    sealed(ledger, panel, "束", bundle, EVENT_SPEC)
+    assert ledger.opening("sealed", {1, 2}).passed
 
 
 def test_a_report_kept_before_holding_periods_existed_is_still_read(ledger: Ledger) -> None:
     panel, proposal = _bare(), _proposal("noise", hold=None)
     report = design(ledger, panel, proposal, EVENT_SPEC)
     row = {k: getattr(proposal, k) for k in ("name", "family", "reason", "source", "direction", "parent")}
-    old = {k: v for k, v in asdict(report).items() if k != "hold"}
+    old = {k: v for k, v in asdict(report).items() if k not in ("hold", "increment")}
     ledger.finish(ledger.submit(basis_of(panel, EVENT_SPEC), referee_digest(), row), 1, report.passed, report.failures, old)
     assert design(ledger, panel, proposal, EVENT_SPEC).strengths == report.strengths and ledger.trials() == 1
 

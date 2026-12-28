@@ -26,6 +26,7 @@ from app.research import baseline, portfolio, scoring
 from app.research import panel as panel_module
 from app.research.baseline import (B0, B0_WITH_TEXT, BUNDLES, QUESTIONS, REVISION, SHARES, TEXT, TEXT_ITEM, TEXT_VERSION, VALUE, Family,
                                    Styles, score)
+from app.research.increment import FIRST, STYLE
 from app.research.ledger import Ledger
 from app.research.panel import Known, Panel, attach_events, load
 from app.research.portfolio import CORE, SESSIONS_A_YEAR, Market, Picks, Record, Style, Tilt, simulate
@@ -35,7 +36,7 @@ from tools.research.calibrate_referee import DEFAULT_PANEL, persistent_noise, rn
 
 DEFAULT_ANSWERS = Path.home() / "kab877" / "features_all.db"
 DEFAULT_DOCUMENTS = Path.home() / "kab877" / "all.jsonl"
-FIRST, LAST = date(2018, 1, 4), date(2026, 12, 25)
+LAST = date(2026, 12, 25)
 TEXT_FIRST = date(2021, 7, 1)
 SEED = 968
 SEEDS = 10
@@ -77,7 +78,7 @@ class Cell:
 TILT_5 = Shape("tilt5", "全銘柄を傾ける ±5%（業種 ±3%）", Tilt(0.05, 0.03))
 TILT_1 = Shape("tilt1", "全銘柄を傾ける ±1%（業種 ±1%）", Tilt(0.01, 0.01))
 TILT_HALF = Shape("tilt0.5", "全銘柄を傾ける ±0.5%", Tilt(0.005))
-CORE_20, CORE_30, CORE_50 = (Shape(f"core{n}", f"芯 50% + {n} 銘柄", Picks(n, 0.5, 3)) for n in (20, 30, 50))
+CORE_20, CORE_30, CORE_50 = (Shape(f"core{s.names}", f"芯 50% + {s.names} 銘柄", s) for s in (Picks(20, 0.5, 3), Picks(30, 0.5, 3), STYLE))
 PICKS_20, PICKS_30 = (Shape(f"picks{n}", f"個別だけ {n} 銘柄", Picks(n, 1.0, 3)) for n in (20, 30))
 SHAPES = (TILT_5, CORE_20, CORE_30, CORE_50, PICKS_20, PICKS_30)
 RECOMMENDED = {

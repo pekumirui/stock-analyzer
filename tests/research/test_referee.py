@@ -4,6 +4,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import fields, replace
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -14,10 +15,12 @@ from sqlalchemy.exc import DatabaseError
 from app.research import referee
 from app.research.ledger import Basis, Ledger, Refused, Snapshot
 from app.research.panel import Known, Outcomes, Panel, save
+from app.research.pool import holds, pooled
 from app.research.referee import (GATES, Gate, Proposal, SealedReceipt, Stopped, ValidationVerdict, bonferroni_line, design,
                                   design_line, scored_rows, sealed, validation)
 from app.research.scoring import YEAR_SESSIONS, forward_returns, members, newey_west_t, ranks, slates
 from app.research.spec import SMALL_SPEC, SPEC, Stage
+from tests.research.world import tradable
 
 SESSIONS = tuple(d for n in range(1500) if (d := date(2017, 1, 2) + timedelta(days=n)).weekday() < 5)
 STAGES = (Stage("design", SESSIONS[5], SESSIONS[450], "full"), Stage("validation", SESSIONS[451], SESSIONS[750], "verdict"),
@@ -25,7 +28,7 @@ STAGES = (Stage("design", SESSIONS[5], SESSIONS[450], "full"), Stage("validation
 TEST_SPEC = replace(SPEC, stages=STAGES, gates=replace(
     SPEC.gates, neutralizers=("size", "sector33"), ic_step_sessions=5, newey_west_lags=4))
 SMALL_TEST_SPEC = replace(TEST_SPEC, name=SMALL_SPEC.name, universes=SMALL_SPEC.universes, primary_universe=SMALL_SPEC.primary_universe)
-ROWS, CODES, LARGE = 1060, 60, 40
+ROWS, CODES, LARGE, FAINT = 1060, 60, 40, 5
 LATE = slice(50, 55)
 LATE_ROW = 300
 
@@ -46,17 +49,22 @@ def _panel(seed: int = 1) -> Panel:
     }
     ones = np.ones((ROWS, CODES))
     outcomes = {"return_open": moves, "buyable": ones, "sellable": ones, "delisted": 0 * ones}
-    bare = Panel(SESSIONS[:ROWS], tuple(f"{i:04}0" for i in range(CODES)), Known({k: v.astype(np.float32) for k, v in known.items()}),
-                 Outcomes({k: v.astype(np.float32) for k, v in outcomes.items()}), {TEST_SPEC.name: TEST_SPEC.version})
+    bare = tradable(Panel(SESSIONS[:ROWS], tuple(f"{i:04}0" for i in range(CODES)), Known({k: v.astype(np.float32) for k, v in known.items()}),
+                          Outcomes({k: v.astype(np.float32) for k, v in outcomes.items()}), {TEST_SPEC.name: TEST_SPEC.version}))
     ahead = forward_returns(bare, TEST_SPEC, range(ROWS - 21))
     spread = np.nanstd(ahead)
     for name, share in (("skill", 1.0), ("skill2", 0.5), ("skill3", 0.5), ("skill4", 0.5)):
         hint = np.zeros((ROWS, CODES))
         hint[:ROWS - 21] = share * ahead / spread
         known[name] = hint + rng.standard_normal((ROWS, CODES))
+    faint = np.random.default_rng(10)
+    for i in range(FAINT):
+        hint = np.zeros((ROWS, CODES))
+        hint[:ROWS - 21] = np.where(np.arange(ROWS - 21) < 451, 1.0, 0.035)[:, None] * ahead / spread
+        known[f"faint{i}"] = hint + faint.standard_normal((ROWS, CODES))
     known["lucky"] = known["skill"].copy()
     known["lucky"][451:] = known["noise"][451:]
-    return replace(bare, known=Known({k: v.astype(np.float32) for k, v in known.items()}))
+    return replace(bare, known=Known({**bare.known, **{k: known[k].astype(np.float32) for k in known.keys() - bare.known.keys()}}))
 
 
 PANEL = _panel()
@@ -167,7 +175,7 @@ def test_a_stage_with_too_few_days_is_refused_before_opening(ledger: Ledger) -> 
     short = replace(TEST_SPEC, stages=(STAGES[0], replace(STAGES[1], last=SESSIONS[520]), STAGES[2]))
     assert design(ledger, PANEL, _proposal("skill"), short).passed
     with pytest.raises(Refused, match="10 日しか無く"):
-        validation(ledger, PANEL, _proposal("skill"), short)
+        validation(ledger, PANEL, "束", [_proposal("skill")], short)
     assert _all_text(ledger, "research_openings") == "[]"
 
 
@@ -227,7 +235,7 @@ def test_the_same_idea_under_new_rules_keeps_its_number_and_can_still_pass(ledge
     report = design(ledger, PANEL, _proposal("skill"), replace(TEST_SPEC, version=9, gates=replace(TEST_SPEC.gates, ic_step_sessions=10)))
     assert report.passed and report.trial == 1 and report.strengths["TOPIX500"].days < 50
     with pytest.raises(Refused, match="この行列と評価仕様で"):
-        validation(ledger, PANEL, _proposal("skill"), replace(TEST_SPEC, version=10))
+        validation(ledger, PANEL, "束", [_proposal("skill")], replace(TEST_SPEC, version=10))
 
 
 @pytest.mark.parametrize("primary", [SMALL_SPEC.primary_universe, TEST_SPEC.primary_universe])
@@ -247,9 +255,9 @@ def test_each_spec_has_its_own_validation_slots_but_one_count_of_seals(ledger: L
         for name in names:
             assert design(ledger, PANEL, _proposal(name), spec).passed, (spec.name, name)
         for name in names[:3]:
-            assert validation(ledger, PANEL, _proposal(name), spec).passed, (spec.name, name)
-        with pytest.raises(Refused, match=f"{spec.name} の validation に出せるのは 3 本まで"):
-            validation(ledger, PANEL, _proposal(names[3]), spec)
+            assert validation(ledger, PANEL, "束", [_proposal(name)], spec).passed, (spec.name, name)
+        with pytest.raises(Refused, match=f"{spec.name} の validation に出せるのは 3 束まで"):
+            validation(ledger, PANEL, "束", [_proposal(names[3])], spec)
         sealed(ledger, PANEL, spec.name, [_proposal("skill")], spec)
     with ledger.engine.connect() as conn:
         lines = conn.execute(text("SELECT spec_name, line FROM research_openings WHERE stage = 'sealed' ORDER BY opening_id")).all()
@@ -281,7 +289,7 @@ def test_simultaneous_trials_are_all_counted(ledger: Ledger) -> None:
 def test_the_ledger_only_grows(ledger: Ledger) -> None:
     for name in ("skill", "noise"):
         _design(ledger, name)
-    validation(ledger, PANEL, _proposal("skill"), TEST_SPEC)
+    validation(ledger, PANEL, "束", [_proposal("skill")], TEST_SPEC)
     with ledger.engine.connect() as conn:
         tables = conn.execute(text("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'research_%'")).scalars().all()
         assert len(tables) == 8
@@ -304,9 +312,9 @@ def test_validation_returns_only_the_verdict(ledger: Ledger, capfd: pytest.Captu
         report = _design(Ledger(Path(ledger.engine.url.database).with_name(f"{name}.db")), name)
         assert report.passed
         own = Ledger(Path(ledger.engine.url.database).with_name(f"{name}.db"))
-        verdict = validation(own, PANEL, _proposal(name), TEST_SPEC)
-        assert verdict == ValidationVerdict(name, expected)
-        assert validation(own, PANEL, _proposal(name), TEST_SPEC) == verdict
+        verdict = validation(own, PANEL, "束", [_proposal(name)], TEST_SPEC)
+        assert verdict == ValidationVerdict("束", expected)
+        assert validation(own, PANEL, "束", [_proposal(name)], TEST_SPEC) == verdict
         with own.engine.connect() as conn:
             assert conn.execute(text("SELECT COUNT(*) FROM research_openings")).scalar_one() == 1
             assert [c[1] for c in conn.execute(text("PRAGMA table_info(research_verdicts)"))] == ["opening_id", "passed", "decided_at"]
@@ -327,7 +335,7 @@ def test_a_failure_in_validation_says_nothing_about_the_values(
     proposal = _proposal("teller", _tells_validation)
     assert design(ledger, PANEL, proposal, TEST_SPEC).passed
     with pytest.raises(Stopped) as stopped, warnings.catch_warnings(record=True) as warned:
-        validation(ledger, PANEL, proposal, TEST_SPEC)
+        validation(ledger, PANEL, "束", [proposal], TEST_SPEC)
     assert str(stopped.value) == "validation の採点が途中で止まった。開けたものとして数える"
     assert stopped.value.__context__ is None and stopped.value.__cause__ is None
     assert capfd.readouterr() == ("", "") and not caplog.records and not warned
@@ -335,48 +343,125 @@ def test_a_failure_in_validation_says_nothing_about_the_values(
 
 def test_validation_needs_a_design_pass_and_takes_three_ideas(ledger: Ledger) -> None:
     with pytest.raises(Refused, match="design を通っていない"):
-        validation(ledger, PANEL, _proposal("noise"), TEST_SPEC)
+        validation(ledger, PANEL, "束", [_proposal("noise")], TEST_SPEC)
     _design(ledger, "noise")
     with pytest.raises(Refused, match="design を通っていない"):
-        validation(ledger, PANEL, _proposal("noise"), TEST_SPEC)
+        validation(ledger, PANEL, "束", [_proposal("noise")], TEST_SPEC)
     names = ("skill", "skill2", "skill3", "skill4")
     for name in names:
         assert _design(ledger, name).passed, name
     for name in names[:3]:
-        validation(ledger, PANEL, _proposal(name), TEST_SPEC)
-    with pytest.raises(Refused, match="3 本まで"):
-        validation(ledger, PANEL, _proposal(names[3]), TEST_SPEC)
-    assert validation(ledger, PANEL, _proposal(names[0]), TEST_SPEC).passed
+        validation(ledger, PANEL, "束", [_proposal(name)], TEST_SPEC)
+    with pytest.raises(Refused, match="3 束まで"):
+        validation(ledger, PANEL, "束", [_proposal(names[3])], TEST_SPEC)
+    assert validation(ledger, PANEL, "束", [_proposal(names[0])], TEST_SPEC).passed
 
 
 def test_more_trials_can_close_the_door_to_validation(ledger: Ledger, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _design(ledger, "skill").passed
     monkeypatch.setattr(referee, "bonferroni_line", lambda rate, tests, days: 1e9)
     with pytest.raises(Refused, match="試行が増えて"):
-        validation(ledger, PANEL, _proposal("skill"), TEST_SPEC)
+        validation(ledger, PANEL, "束", [_proposal("skill")], TEST_SPEC)
 
 
 def test_a_panel_that_ends_too_soon_after_the_stage_is_refused_before_opening(ledger: Ledger) -> None:
     _design(ledger, "skill")
     with pytest.raises(Refused, match="出そろっていない"):
-        validation(ledger, PANEL, _proposal("skill"), replace(TEST_SPEC, stages=(
+        validation(ledger, PANEL, "束", [_proposal("skill")], replace(TEST_SPEC, stages=(
             STAGES[0], replace(STAGES[1], last=SESSIONS[ROWS - 5]), STAGES[2])))
     assert "skill" not in _all_text(ledger, "research_openings")
 
 
-def _validated(ledger: Ledger, *names: str) -> list[Proposal]:
+def _designed(ledger: Ledger, *names: str) -> list[Proposal]:
     proposals = [_proposal(name) for name in names]
     for p in proposals:
-        assert design(ledger, PANEL, p, TEST_SPEC).passed and validation(ledger, PANEL, p, TEST_SPEC).passed
+        assert design(ledger, PANEL, p, TEST_SPEC).passed, p.name
+    return proposals
+
+
+def _openings(ledger: Ledger) -> int:
+    with ledger.engine.connect() as conn:
+        return conn.execute(text("SELECT COUNT(*) FROM research_openings")).scalar_one()
+
+
+def test_a_bundle_passes_where_none_of_its_ideas_does_alone(ledger: Ledger, tmp_path: Path) -> None:
+    faint = _designed(ledger, *(f"faint{i}" for i in range(FAINT)))
+    for p in faint:
+        alone = Ledger(tmp_path / f"{p.name}.db")
+        assert design(alone, PANEL, p, TEST_SPEC).passed
+        assert not validation(alone, PANEL, "1 つ", [p], TEST_SPEC).passed, p.name
+    assert validation(ledger, PANEL, "束", faint, TEST_SPEC) == ValidationVerdict("束", True)
+
+
+def test_a_bundle_uses_one_slot_and_an_idea_goes_into_one_bundle(ledger: Ledger) -> None:
+    first, second, *rest = _designed(ledger, "skill", "skill2", "skill3", "skill4")
+    assert validation(ledger, PANEL, "束 1", [first, second], TEST_SPEC).passed
+    assert validation(ledger, PANEL, "同じ束", [second, first], TEST_SPEC) == ValidationVerdict("同じ束", True)
+    assert _openings(ledger) == 1
+    for again in ([first], [first, rest[0]], [first, second, rest[0]]):
+        with pytest.raises(Refused, match="もう開けた"):
+            validation(ledger, PANEL, "束 2", again, TEST_SPEC)
+    for wrong in ([], [rest[0], rest[0]]):
+        with pytest.raises(Refused, match="違う案を 1 つ以上"):
+            validation(ledger, PANEL, "束 2", wrong, TEST_SPEC)
+    for p in rest:
+        assert validation(ledger, PANEL, p.name, [p], TEST_SPEC).passed
+    assert _openings(ledger) == 3
+
+
+def test_the_seal_takes_only_a_bundle_that_passed_validation_as_it_is(ledger: Ledger) -> None:
+    first, second, third = _designed(ledger, "skill", "skill2", "skill3")
+    validation(ledger, PANEL, "束", [first, second], TEST_SPEC)
+    validation(ledger, PANEL, "1 つ", [third], TEST_SPEC)
+    for other in ([first], [first, third], [first, second, third]):
+        with pytest.raises(Refused, match="この組み合わせの束では validation を通っていない"):
+            sealed(ledger, PANEL, "封印", other, TEST_SPEC)
+    assert sealed(ledger, PANEL, "封印", [second, first], TEST_SPEC) == SealedReceipt("封印")
+
+
+def test_a_bundle_that_failed_validation_is_never_sealed(ledger: Ledger) -> None:
+    lucky = _designed(ledger, "lucky")
+    assert not validation(ledger, PANEL, "束", lucky, TEST_SPEC).passed
+    with pytest.raises(Refused, match="validation を通っていない"):
+        sealed(ledger, PANEL, "封印", lucky, TEST_SPEC)
+
+
+def test_a_crash_in_validation_uses_the_slot_and_only_the_same_bundle_can_go_on(
+        ledger: Ledger, monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second, third = _designed(ledger, "skill", "skill2", "skill3")
+    with monkeypatch.context() as patched:
+        patched.setattr(referee, "_holds", lambda *a: 1 / 0)
+        with pytest.raises(Stopped):
+            validation(ledger, PANEL, "束", [first, second], TEST_SPEC)
+    with pytest.raises(Refused, match="もう開けた"):
+        validation(ledger, PANEL, "別の束", [first, third], TEST_SPEC)
+    assert validation(ledger, PANEL, "束", [first, second], TEST_SPEC).passed and _openings(ledger) == 1
+
+
+def test_blocks_are_averaged_in_design_units_over_the_ideas_that_have_them() -> None:
+    blocks = np.array([[0.2, np.nan, -0.1, np.nan], [0.03, 0.01, np.nan, np.nan]])
+    np.testing.assert_allclose(pooled(blocks, [0.1, 0.01]), [2.5, 1, -1, np.nan])
+
+
+def test_a_bundle_needs_eleven_blocks_and_a_gain_in_every_universe() -> None:
+    good, line = 1 + 0.1 * np.random.default_rng(0).standard_normal(24), partial(bonferroni_line, 0.025, 3)
+    assert holds({"a": good, "b": good}, "a", line, 0) and not holds({"a": good, "b": -good}, "a", line, 0)
+    few = np.where(np.arange(24) < 10, good, np.nan)
+    assert not holds({"a": few, "b": good}, "a", line, 0) and not holds({"a": good, "b": few}, "a", line, 0)
+
+
+def _validated(ledger: Ledger, *names: str) -> list[Proposal]:
+    proposals = _designed(ledger, *names)
+    for p in proposals:
+        assert validation(ledger, PANEL, p.name, [p], TEST_SPEC).passed
     return proposals
 
 
 def test_the_seal_opens_once_per_idea_and_returns_nothing(ledger: Ledger, capfd: pytest.CaptureFixture[str]) -> None:
     skill, second = _validated(ledger, "skill", "skill2")
     assert sealed(ledger, PANEL, "束 1", [skill], TEST_SPEC) == SealedReceipt("束 1")
-    for bundle in ([skill], [second, skill]):
-        with pytest.raises(Refused, match="もう開けた"):
-            sealed(ledger, PANEL, "束 2", bundle, TEST_SPEC)
+    with pytest.raises(Refused, match="もう開けた"):
+        sealed(ledger, PANEL, "束 2", [skill], TEST_SPEC)
     sealed(ledger, PANEL, "束 3", [second], TEST_SPEC)
     with ledger.engine.connect() as conn:
         lines = conn.execute(text("SELECT line FROM research_openings WHERE stage = 'sealed' ORDER BY opening_id")).scalars().all()
