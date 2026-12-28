@@ -84,10 +84,14 @@ def exposures(known: Known, row: int, columns: np.ndarray, neutralizers: Iterabl
     return np.stack(parts, axis=1)
 
 
-def _residual(x: np.ndarray, explained_by: np.ndarray) -> np.ndarray:
+def axes(explained_by: np.ndarray) -> np.ndarray:
     size, direction = np.linalg.eigh(explained_by.T @ explained_by)
     keep = size > size[-1] * SAME_DIRECTION
-    basis = explained_by @ (direction[:, keep] / np.sqrt(size[keep]))
+    return direction[:, keep] / np.sqrt(size[keep])
+
+
+def _residual(x: np.ndarray, explained_by: np.ndarray) -> np.ndarray:
+    basis = explained_by @ axes(explained_by)
     return x - basis @ (basis.T @ x)
 
 
