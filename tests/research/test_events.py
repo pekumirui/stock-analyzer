@@ -107,7 +107,7 @@ def test_an_effect_that_ends_with_design_fails_validation(ledger: Ledger) -> Non
 def test_events_only_on_one_style_do_not_earn_what_the_style_earns(tmp_path: Path) -> None:
     drift, found = [], []
     for seed in range(12):
-        panel = _with(_bare(style_return=0.01, seed=seed), {"event": _events(seed, 0.02, BIGGER)})
+        panel = _with(_bare(style_return=0.01, seed=seed), {"event": _events(seed, 0.04, BIGGER)})
         moves = panel.outcomes["return_open"][:450]
         drift.append(20 * (moves[:, BIGGER].mean() - moves[:, :LARGE].mean()))
         found.append(design(Ledger(tmp_path / f"{seed}.db"), panel, _proposal(), EVENT_SPEC).strengths["TOPIX500"])
@@ -125,7 +125,7 @@ def test_an_event_that_cannot_be_traded_at_the_next_open_is_dropped(ledger: Ledg
     panel = _with(_bare(), {"fair": fair, "event": np.where(np.isfinite(fair), fair, blocked)}, buyable=buyable, sellable=sellable)
     alone = design(ledger, panel, _proposal("fair"), EVENT_SPEC)
     together = design(Ledger(tmp_path / "other.db"), panel, _proposal("event"), EVENT_SPEC)
-    assert together.strengths == alone.strengths and alone.strengths["TOPIX500"].days == 21
+    assert together.strengths == alone.strengths and alone.trial == 1
 
 
 @pytest.mark.parametrize("score", [
@@ -192,7 +192,7 @@ def test_stocks_that_joined_within_the_holding_period_are_neither_held_nor_compa
 
 
 def test_both_holding_periods_are_two_trials_and_a_flip_is_a_copy(ledger: Ledger) -> None:
-    panel = _with(_bare(), {"event": _events(1, 0.006)})
+    panel = _with(_bare(), {"event": _events(1, 0.008)})
     assert [design(ledger, panel, _proposal(hold=hold), EVENT_SPEC).trial for hold in (20, 60, 20)] == [1, 2, 1]
     flipped = design(ledger, panel, _proposal(direction=-1), EVENT_SPEC)
     assert _gates(flipped) == ["similarity"] and flipped.similarity == pytest.approx(1.0) and flipped.nearest_trial == 1

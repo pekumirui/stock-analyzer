@@ -181,14 +181,11 @@ def event_series(panel: Panel, spec: EvaluationSpec, draws: int, rng_of: Callabl
                  done: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
     rows = [r for stage in STAGES for r in scored_rows(panel, spec, stage)]
     days = range(max(rows[0] - max(events.HOLDS), 0), rows[-1] + events.block_sessions(spec))
-    cells = [c for c in cells_of(panel, spec, days) if f"{c.name}|{spec.primary_universe}|total" not in done]
-    if not cells:
-        return dict(done)
-    season = _season(panel, spec.primary_universe, days)
+    cells, season = cells_of(panel, spec, days), _season(panel, spec.primary_universe, days)
     old = {s.row: s for s in slates(panel, spec, spec.primary_universe, rows)}
-    parts: dict[str, list[np.ndarray]] = {}
-    for batch in range(draws // BATCH):
+    parts = {name: [values] for name, values in done.items()}
+    for batch in range(next((x.shape[1] for x in done.values()), 0) // BATCH, draws // BATCH):
         for name, values in _batch(panel, spec, cells, rows, old, {c: rng_of(c.name, batch) for c in cells}, season):
             parts.setdefault(name, []).append(values)
         print(f"batch {batch} done", file=sys.stderr, flush=True)
-    return {**done, **{name: np.concatenate(values, axis=1) for name, values in parts.items()}}
+    return {name: np.concatenate(values, axis=1) for name, values in parts.items()}

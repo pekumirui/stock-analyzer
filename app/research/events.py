@@ -12,7 +12,7 @@ from app.research.scoring import axes, exposures, members
 from app.research.spec import EvaluationSpec
 
 HOLDS = (20, 60)
-MIN_HELD = 3
+MIN_HELD = 5
 MIN_BLOCKS = 11
 MAX_HELD_SHARE = 0.5
 HELD_SHADE = 253

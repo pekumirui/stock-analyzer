@@ -414,7 +414,7 @@ class EventDraws:
 
     def false_in_validation(self, cell: tuple[str, ...], weight: str, min_held: int) -> float:
         t, days, _ = plain_t(self.series(cell, self.spec.primary_universe, weight, min_held)["validation"])
-        return np.mean((t >= [self.last_line(d) for d in days])[days >= MIN_BLOCKS]) if (days >= MIN_BLOCKS).any() else np.nan
+        return float(np.mean(t >= [self.last_line(d) for d in days]))
 
     def detected(self, cell: tuple[str, ...], effect: float, weight: str, min_held: int) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray]]:
         found = {u.name: {stage: plain_t(x) for stage, x in self.series(cell, u.name, weight, min_held, effect).items()}
@@ -497,7 +497,7 @@ def main() -> None:
         found = nulls(panel, spec, args.draws, args.seed, done)
     else:
         found = planted(panel, spec, args.draws, args.seed, done, args.spread)
-    if args.series and len(found) > len(done):
+    if args.series and sum(x.size for x in found.values()) > sum(x.size for x in done.values()):
         np.savez(args.series, **found)
     if args.part == "events":
         show_events(EventDraws(spec, found, len(scored_rows(panel, spec, "design"))))
