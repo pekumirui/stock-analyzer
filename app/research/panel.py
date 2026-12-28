@@ -25,12 +25,13 @@ from app.market.analytics import (attach_restated, attach_standards, current_sta
                                   report_order, same_period_last_year, single_from, single_last_year, standard_switched)
 from app.market.forecasts import Sourced, forecast_points, latest_forecast, num, outstanding_shares, stated_value
 from app.market.jquants_names import SECTOR33_NAMES
-from app.market.margin import SHORT_REPORT_DAYS, SHORT_REPORT_MIN, ShortReports
+from app.market.margin import SHORT_REPORT_DAYS, SHORT_REPORT_MIN, ShortReports, balance_published_on
 from app.market.market_index import SCALES
 from app.market.reported import Newest
 from app.market.revisions import ANNUAL_REPORT_PERIODS, forecast_year, statement_points
 from app.market.screen_metrics import RECORD_DATE_LAG_DAYS, annual_dividend
-from app.models import DIVIDEND_ITEM, DailyPrice, IndexBar, ShortPosition, Statement, StockClassInterval, Topix
+from app.models import (DIVIDEND_ITEM, DailyPrice, IndexBar, MarginBalance, ShortPosition, Statement, StockClassInterval,
+                        Topix)
 from app.paper_trade.calendar import trading_days
 from app.paper_trade.corporate import last_cum_date
 from app.paper_trade.market import DIVIDEND_KEYS
@@ -48,6 +49,8 @@ SAME_AMOUNT = 0.01
 REVISED_ITEMS = ("profit", "operating_profit")
 RENAMED_SELLERS = {"JPモルガン証券株式会社": "JPM Securities Japan Co Ltd.", "J.P.Morgan Securities plc": "J.P. MORGAN SECURITIES PLC"}
 QUARTER_CHANGES = {"quarter_operating_profit_change": "operating_profit", "quarter_sales_change": "net_sales"}
+MARGIN_BALANCES = {"margin_long": "long_vol", "margin_short": "short_vol"}
+MARGIN_BALANCE_SESSIONS = 10
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,9 @@ KNOWN = (
     Item("short_reported", f"公表された空売り残高割合の合計。報告者ごとに最新の報告を取り、{SHORT_REPORT_MIN:.1%} 以上だけを足す。"
                            "公表日の翌営業日から入る。0 は報告が無いことで、空売りが無いことではない。"
                            f"公表のデータが {SHORT_REPORT_DAYS} 日分たまるまでは NaN", "発行済株数に対する比率"),
+    *(Item(name, f"信用取引の{label}（一般信用と制度信用の合計）。公表日の翌営業日から入り、次の残高が読めるまで続く。"
+                 f"申込日から {MARGIN_BALANCE_SESSIONS} 営業日を過ぎても次が無ければ NaN", BASE_SHARE)
+      for name, label in zip(MARGIN_BALANCES, ("買い残", "売り残"))),
 )
 OUTCOMES = (
     Item("return_open", "その日の始値から翌営業日の始値までの配当込みリターン。上場の最後の日は終値まで", "比率"),
@@ -557,6 +563,28 @@ def _short_reported(reports: Iterable, sessions: Sequence[date], cutoffs: Sequen
     return out
 
 
+def _margin_rows(db: Session, codes: Sequence[str], last: date) -> dict[str, list]:
+    B = MarginBalance
+    rows = db.execute(select(B.code, B.date, B.pub_date, *(getattr(B, name) for name in MARGIN_BALANCES.values()))
+                      .where(B.code.in_(codes), B.date <= last).order_by(B.code, B.date))
+    return {code: list(group) for code, group in groupby(rows, key=attrgetter("code"))}
+
+
+def _margin_balances(balances: Iterable, prices: Prices, cutoffs: Sequence[datetime]) -> dict[str, np.ndarray]:
+    sessions = prices.sessions
+    out = {name: np.full(len(sessions), nan) for name in MARGIN_BALANCES}
+    for b in balances:
+        published = balance_published_on(b.date, b.pub_date, sessions)
+        if b.date < sessions[0] or published is None:
+            continue
+        counted = bisect_right(sessions, b.date) - 1
+        held = slice(bisect_left(cutoffs, readable_on(published)), counted + MARGIN_BALANCE_SESSIONS + 1)
+        for name, column in MARGIN_BALANCES.items():
+            volume = getattr(b, column)
+            out[name][held] = nan if volume is None else volume / prices.shares_per_base[counted]
+    return out
+
+
 def _dividends(statements: Iterable, prices: Prices, calendar: tuple[date, ...]) -> dict[int, float]:
     paid: dict[date, float] = {}
     for s in sorted(statements, key=disclosure_order):
@@ -628,7 +656,7 @@ def build(db: Session, as_of: date | None = None) -> Panel:
     for start in range(0, len(listings), CODES_PER_CHUNK):
         chunk = listings[start:start + CODES_PER_CHUNK]
         codes = [x.code for x in chunk]
-        price_rows, short_rows = _price_rows(db, codes, last), _short_rows(db, codes, last)
+        price_rows, short_rows, margin_rows = (read(db, codes, last) for read in (_price_rows, _short_rows, _margin_rows))
         history = history_rows(db, Statement.__table__.columns, Statement.code.in_(codes),
                                Statement.disclosed_date <= last)
         for j, listing in enumerate(chunk, start):
@@ -643,7 +671,8 @@ def build(db: Session, as_of: date | None = None) -> Panel:
                     if row < spell.stop:
                         by_row.setdefault(max(row - spell.first, 0), []).append(s)
                 stuck = [row - spell.first for row in one_price.get(listing.code, ()) if spell.first <= row < spell.stop]
-                for name, column in {**prices.known(), **_statement_columns(db, prices, by_row, cutoffs[cut])}.items():
+                for name, column in {**prices.known(), **_statement_columns(db, prices, by_row, cutoffs[cut]),
+                                     **_margin_balances(margin_rows.get(listing.code, ()), prices, cutoffs[cut])}.items():
                     known[name][cut, j] = column
                 known["short_reported"][cut, j] = _short_reported(
                     (r for r in short_rows.get(listing.code, ()) if r.calc_date >= spell.since),

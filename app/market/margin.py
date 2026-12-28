@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -71,6 +73,13 @@ def has_alerts_published_on(db: Session, day: date) -> bool:
 def _undated_visible_before(db: Session, day: date) -> date:
     return db.scalar(select(Topix.date).where(Topix.date <= day).order_by(Topix.date.desc())
                      .offset(UNDATED_PUBLISHED_AFTER - 1).limit(1)) or date.min
+
+
+def balance_published_on(counted: date, pub_date: date | None, sessions: Sequence[date]) -> date | None:
+    if pub_date is not None:
+        return pub_date
+    at = bisect_right(sessions, counted) + UNDATED_PUBLISHED_AFTER - 1
+    return sessions[at] if at < len(sessions) else None
 
 
 def balances_on(db: Session, day: date, code: str | None = None) -> dict[str, B]:
