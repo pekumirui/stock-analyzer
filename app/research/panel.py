@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.config import EARNINGS_PARAMS
@@ -46,6 +46,7 @@ CALENDAR_AHEAD_DAYS = 31
 OTHER_SHARE_BASIS = log(1.4)
 SAME_AMOUNT = 0.01
 REVISED_ITEMS = ("profit", "operating_profit")
+RENAMED_SELLERS = {"JPモルガン証券株式会社": "JPM Securities Japan Co Ltd.", "J.P.Morgan Securities plc": "J.P. MORGAN SECURITIES PLC"}
 QUARTER_CHANGES = {"quarter_operating_profit_change": "operating_profit", "quarter_sales_change": "net_sales"}
 
 
@@ -528,7 +529,8 @@ def _statement_columns(db: Session, prices: Prices, by_row: Mapping[int, Sequenc
 
 def _short_rows(db: Session, codes: Sequence[str], last: date) -> dict[str, list]:
     P = ShortPosition
-    rows = db.execute(select(P.code, P.disc_date, P.calc_date, P.seller, P.client, P.fund, P.ratio, P.notes)
+    seller = case(RENAMED_SELLERS, value=P.seller, else_=P.seller).label("seller")
+    rows = db.execute(select(P.code, P.disc_date, P.calc_date, seller, P.client, P.fund, P.ratio, P.notes)
                       .where(P.code.in_(codes), P.disc_date <= last, P.calc_date.is_not(None))
                       .order_by(P.code, P.disc_date, P.seq))
     return {code: list(group) for code, group in groupby(rows, key=attrgetter("code"))}
