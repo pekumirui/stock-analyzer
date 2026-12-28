@@ -49,6 +49,11 @@ def entered_by(known: Known, row: int) -> np.ndarray:
     return np.any([(known[name][:row + 1] == 1).any(axis=0) for name in known if _is_membership(name)], axis=0)
 
 
+def ever_entered(known: Known, days: int) -> np.ndarray:
+    return np.logical_or.accumulate(
+        np.any([known[name][:days] == 1 for name in known if _is_membership(name)], axis=0), axis=0)
+
+
 def seen_on(known: Known, row: int) -> Known:
     later = ~entered_by(known, row)
     out = {}
@@ -126,12 +131,29 @@ def _called(own_stack: Executor, score: Score, known: Known, shape: tuple[int, i
     return np.ascontiguousarray(values)
 
 
-def _scores_seen_on(score: Score, known: Known, rows: Sequence[int], last_only: bool,
-                    own_stack: Executor) -> Iterator[np.ndarray]:
+def seen_on_each(known: Known, rows: Sequence[int]) -> Iterator[Known]:
+    grown = {name: np.full((rows[-1] + 1, values.shape[1]), np.nan, values.dtype) for name, values in known.items()}
+    entered = ever_entered(known, rows[-1] + 1)
+    before, shown = np.zeros(entered.shape[1], dtype=bool), 0
+    for row in rows:
+        arrived = entered[row] & ~before
+        for name, values in known.items():
+            grown[name][shown:row + 1] = np.where(entered[row], values[shown:row + 1], np.nan)
+            grown[name][:shown, arrived] = values[:shown, arrived]
+        before, shown = entered[row], row + 1
+        yield Known({name: values[:shown] for name, values in grown.items()})
+
+
+def _scores_seen_on(score: Score, known: Known, rows: Sequence[int], own_stack: Executor) -> Iterator[np.ndarray]:
     codes = next(iter(known.values())).shape[1]
     for row in rows:
-        values = _called(own_stack, score, seen_on(known, row), (row + 1, codes))
-        yield values[-1].copy() if last_only else values
+        yield _called(own_stack, score, seen_on(known, row), (row + 1, codes))
+
+
+def _last_scores(score: Score, known: Known, rows: Sequence[int], own_stack: Executor) -> Iterator[np.ndarray]:
+    codes = next(iter(known.values())).shape[1]
+    for row, seen in zip(rows, seen_on_each(known, rows)):
+        yield _called(own_stack, score, seen, (row + 1, codes))[-1].copy()
 
 
 def cut_rows(rows: Sequence[int], rng: np.random.Generator) -> list[int]:
@@ -142,7 +164,7 @@ def scores_without_future(score: Score, known: Known, rows: Sequence[int], rng: 
     cuts = [*cut_rows(rows, rng), rows[-1]]
     codes = next(iter(known.values())).shape[1]
     *parts, whole = (values.reshape(-1, codes) for values in
-                     _run(partial(_scores_seen_on, score, known, cuts, False), len(cuts)))
+                     _run(partial(_scores_seen_on, score, known, cuts), len(cuts)))
     for row, part in zip(cuts, parts):
         entered = entered_by(known, row)
         got, expected = whole[:row + 1, entered], part[:, entered]
@@ -190,7 +212,7 @@ def refuse_fixed_positions(score: Score, known: Known, scores: np.ndarray, rows:
 
 
 def scores_day_by_day(score: Score, known: Known, rows: Sequence[int]) -> np.ndarray:
-    return np.stack(list(_run(partial(_scores_seen_on, score, known, rows, True), len(rows))))
+    return np.stack(list(_run(partial(_last_scores, score, known, rows), len(rows))))
 
 
 def refuse_future_on_any_day(score: Score, known: Known, scores: np.ndarray, rows: Sequence[int]) -> None:

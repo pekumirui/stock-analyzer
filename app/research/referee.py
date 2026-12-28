@@ -4,7 +4,7 @@ import hashlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
-from functools import cached_property
+from functools import cached_property, partial
 from itertools import islice
 from pathlib import Path
 from statistics import NormalDist
@@ -13,7 +13,7 @@ from typing import Any, Literal
 import numpy as np
 
 from app.research import ledger as ledger_module
-from app.research import lookahead, scoring
+from app.research import events, lookahead, scoring
 from app.research.ledger import MISSING, Basis, Ledger, PastTrial, Refused, Snapshot
 from app.research.lookahead import Score, Unusable
 from app.research.panel import Panel
@@ -36,10 +36,13 @@ class Proposal:
     direction: Literal[1, -1]
     score: Score
     parent: str | None = None
+    hold: Literal[20, 60] | None = None
 
     def __post_init__(self) -> None:
         if self.direction not in (1, -1):
             raise ValueError("direction は 1 か -1")
+        if self.hold not in (None, *events.HOLDS):
+            raise ValueError(f"hold は {' か '.join(map(str, events.HOLDS))}。順位の案には付けない")
         if blank := [k for k in ("name", "family", "reason", "source") if not getattr(self, k).strip()]:
             raise ValueError(f"空にできない: {blank}")
 
@@ -57,6 +60,7 @@ class DesignReport:
     line: float | None = None
     strengths: Mapping[str, Strength] | None = None
     daily_ic: Mapping[str, Mapping[str, float]] | None = None
+    hold: int | None = None
 
 
 @dataclass(frozen=True)
@@ -97,7 +101,7 @@ def basis_of(panel: Panel, spec: EvaluationSpec) -> Basis:
 
 def referee_digest() -> str:
     h = hashlib.sha256()
-    for module in (__file__, scoring.__file__, lookahead.__file__, ledger_module.__file__):
+    for module in (__file__, scoring.__file__, events.__file__, lookahead.__file__, ledger_module.__file__):
         h.update(Path(module).read_bytes())
     return h.hexdigest()
 
@@ -154,10 +158,117 @@ def similarity(ours: Snapshot, codes: Sequence[str], past: PastTrial) -> float:
     return float(daily[np.isfinite(daily)].mean()) if np.isfinite(daily).any() else 0.0
 
 
+def _together(scores: Sequence[np.ndarray], directions: Sequence[int], columns: np.ndarray) -> np.ndarray:
+    total, seen_any = np.zeros(len(columns)), np.zeros(len(columns), dtype=bool)
+    for values, direction in zip(scores, directions):
+        seen = np.isfinite(values[columns])
+        total[seen] += direction * ranks(values[columns][seen][:, None])[:, 0] / max(int(seen.sum()), 1)
+        seen_any |= seen
+    return np.where(seen_any, total, np.nan)
+
+
+Series = dict[str, dict[int, float]]
+
+
+@dataclass(frozen=True)
+class RankingIdea:
+    proposal: Proposal
+    panel: Panel
+    spec: EvaluationSpec
+    rows: Sequence[int]
+    measure = "IC"
+
+    @property
+    def score(self) -> Score:
+        return self.proposal.score
+
+    @property
+    def days_read(self) -> Sequence[int]:
+        return self.rows
+
+    def coverage(self, scores: np.ndarray) -> float:
+        shares = [np.isfinite(scores[row, inside]).mean() for row in self.rows
+                  if (inside := members(self.panel.known, self.spec.primary_universe, row)) is not None and len(inside)]
+        return float(np.mean(shares))
+
+    def too_few(self, scores: np.ndarray) -> str | None:
+        share = self.coverage(scores)
+        return None if share >= MIN_COVERAGE else f"値のある割合 {share:.3f} < {MIN_COVERAGE}"
+
+    def snapshot(self, scores: np.ndarray) -> Snapshot:
+        return snapshot_of(self.panel, self.spec, self.rows, scores)
+
+    def series(self, scores: np.ndarray) -> Series:
+        signed = self.proposal.direction * scores
+        return {u.name: ic_series(self.panel, self.spec, u.name, self.rows, signed) for u in self.spec.universes}
+
+    def series_day_by_day(self, bundle: Sequence[Proposal]) -> Series:
+        row_at = {row: i for i, row in enumerate(self.rows)}
+        scores = [lookahead.scores_day_by_day(p.score, self.panel.known, self.rows) for p in bundle]
+        directions = [p.direction for p in bundle]
+        return {u.name: {s.row: float(day_ic(s, _together([x[row_at[s.row]] for x in scores], directions, s.columns)[:, None])[0])
+                         for s in slates(self.panel, self.spec, u.name, self.rows)} for u in self.spec.universes}
+
+    def days_for_line(self, found: int) -> int | None:
+        return len(self.rows) if found >= MIN_COVERAGE * len(self.rows) else None
+
+
+@dataclass(frozen=True)
+class EventIdea:
+    proposal: Proposal
+    panel: Panel
+    spec: EvaluationSpec
+    rows: Sequence[int]
+    measure = "超過リターン"
+
+    @property
+    def score(self) -> Score:
+        return events.flagged(self.proposal.score)
+
+    @property
+    def days_read(self) -> Sequence[int]:
+        return events.sessions_read(self.spec, self.rows, self.proposal.hold)
+
+    def _held(self, flags: np.ndarray) -> np.ndarray:
+        happened = events.filled(self.panel, self.spec, events.readable(self.panel.known, flags))
+        return events.within(happened, self.proposal.hold)
+
+    def _usable(self, flags: np.ndarray, universe: str) -> int:
+        return events.usable_blocks(self.panel, self.spec, universe, self.rows, self._held(flags))
+
+    def coverage(self, flags: np.ndarray) -> float:
+        return self._usable(flags, self.spec.primary_universe) / len(self.rows)
+
+    def too_few(self, flags: np.ndarray) -> str | None:
+        few = {u.name: n for u in self.spec.universes if (n := self._usable(flags, u.name)) < events.MIN_BLOCKS}
+        return f"採点できる区切りの数 {few} が {events.MIN_BLOCKS} に届かない（{events.USABLE}）" if few else None
+
+    def snapshot(self, flags: np.ndarray) -> Snapshot:
+        held = events.within(events.readable(self.panel.known, flags), self.proposal.hold)
+        return events.held_snapshot(self.panel, self.spec, self.rows, held)
+
+    def series(self, flags: np.ndarray) -> Series:
+        held, sign = self._held(flags), self.proposal.direction
+        return {u.name: {row: sign * x for row, x in events.abnormal_series(self.panel, self.spec, u.name, self.rows, held).items()}
+                for u in self.spec.universes}
+
+    def series_day_by_day(self, bundle: Sequence[Proposal]) -> Series:
+        flags = np.zeros((self.days_read[-1] + 1, len(self.panel.codes)))
+        flags[self.days_read] = lookahead.scores_day_by_day(self.score, self.panel.known, self.days_read)
+        return self.series(flags)
+
+    def days_for_line(self, found: int) -> int | None:
+        return found if found >= events.MIN_BLOCKS else None
+
+
+def idea_of(proposal: Proposal, panel: Panel, spec: EvaluationSpec, stage: str) -> RankingIdea | EventIdea:
+    return (EventIdea if proposal.hold else RankingIdea)(proposal, panel, spec, scored_rows(panel, spec, stage))
+
+
 class Case:
     def __init__(self, proposal: Proposal, panel: Panel, spec: EvaluationSpec, rng: np.random.Generator) -> None:
         self.proposal, self.panel, self.spec, self.rng = proposal, panel, spec, rng
-        self.rows = scored_rows(panel, spec, "design")
+        self.idea = idea_of(proposal, panel, spec, "design")
         self.past: list[PastTrial] = []
         self.compared_with = 0
         self.similar: dict[int, float] = {}
@@ -165,17 +276,15 @@ class Case:
 
     @cached_property
     def scores(self) -> np.ndarray:
-        return lookahead.scores_without_future(self.proposal.score, self.panel.known, self.rows, self.rng)
+        return lookahead.scores_without_future(self.idea.score, self.panel.known, self.idea.days_read, self.rng)
 
     @cached_property
     def coverage(self) -> float:
-        shares = [np.isfinite(self.scores[row, inside]).mean() for row in self.rows
-                  if (inside := members(self.panel.known, self.spec.primary_universe, row)) is not None and len(inside)]
-        return float(np.mean(shares))
+        return self.idea.coverage(self.scores)
 
     @cached_property
     def snapshot(self) -> Snapshot:
-        return snapshot_of(self.panel, self.spec, self.rows, self.scores)
+        return self.idea.snapshot(self.scores)
 
     def compare(self, past: list[PastTrial]) -> None:
         self.compared_with = len(past)
@@ -199,9 +308,8 @@ class Case:
         return None
 
     @cached_property
-    def daily_ic(self) -> dict[str, dict[int, float]]:
-        signed = self.proposal.direction * self.scores
-        return {u.name: ic_series(self.panel, self.spec, u.name, self.rows, signed) for u in self.spec.universes}
+    def daily_ic(self) -> Series:
+        return self.idea.series(self.scores)
 
     @cached_property
     def strengths(self) -> dict[str, Strength]:
@@ -234,11 +342,11 @@ def _sees_future(case: Case) -> str | None:
 
 def _fixed_positions(case: Case) -> str | None:
     return _reason(lambda: lookahead.refuse_fixed_positions(
-        case.proposal.score, case.panel.known, case.scores, case.rows, case.rng))
+        case.idea.score, case.panel.known, case.scores, case.idea.days_read, case.rng))
 
 
 def _too_few_values(case: Case) -> str | None:
-    return None if case.coverage >= MIN_COVERAGE else f"値のある割合 {case.coverage:.3f} < {MIN_COVERAGE}"
+    return case.idea.too_few(case.scores)
 
 
 def _already_tried(case: Case) -> str | None:
@@ -252,18 +360,18 @@ def _already_tried(case: Case) -> str | None:
 def _weak(case: Case) -> str | None:
     t, days = case.strengths[case.spec.primary_universe].t, case.strengths[case.spec.primary_universe].days
     if case.line is None:
-        return f"IC の出た日が {days} 日しか無く、合格線を決められない"
-    return None if t >= case.line else f"IC の t {t:.2f} < {case.line:.2f}（試行 {case.trials} 回）"
+        return f"{case.idea.measure} の出た日が {days} 日しか無く、合格線を決められない"
+    return None if t >= case.line else f"{case.idea.measure} の t {t:.2f} < {case.line:.2f}（試行 {case.trials} 回）"
 
 
 def _flips(case: Case) -> str | None:
     wrong = sorted(name for name, s in case.strengths.items() if not s.mean > 0)
-    return f"IC の平均が正でない銘柄群: {wrong}" if wrong else None
+    return f"{case.idea.measure} の平均が正でない銘柄群: {wrong}" if wrong else None
 
 
 def _sees_future_on_some_day(case: Case) -> str | None:
     return _reason(lambda: lookahead.refuse_future_on_any_day(
-        case.proposal.score, case.panel.known, case.scores, case.rows))
+        case.idea.score, case.panel.known, case.scores, case.idea.days_read))
 
 
 GATES = (
@@ -293,6 +401,11 @@ def _from_json(found: Mapping[str, Any]) -> DesignReport:
                            "strengths": strengths and {k: Strength(**v) for k, v in strengths.items()}})
 
 
+def _report_of(ledger: Ledger, trial: int, basis: Basis, hold: int | None) -> dict[str, Any] | None:
+    found = ledger.report_of(trial, basis)
+    return found if found and found.get("hold") == hold else None
+
+
 def _judge(ledger: Ledger, case: Case, attempt: int, basis: Basis) -> DesignReport:
     name = case.proposal.name
     if failures := _first_failure(case, "before_counting"):
@@ -305,7 +418,7 @@ def _judge(ledger: Ledger, case: Case, attempt: int, basis: Basis) -> DesignRepo
         if failures := _first_failure(case, "against_past"):
             return DesignReport(name, None, False, failures, **nearest)
         if same := case.same_trial:
-            if found := ledger.report_of(same.trial_id, basis):
+            if found := _report_of(ledger, same.trial_id, basis, case.proposal.hold):
                 return replace(_from_json(found), name=name)
             trial = same.trial_id
         else:
@@ -322,7 +435,7 @@ def design(ledger: Ledger, panel: Panel, proposal: Proposal, spec: EvaluationSpe
     basis = basis_of(panel, spec)
     attempt = ledger.submit(basis, referee_digest(), {
         k: getattr(proposal, k) for k in ("name", "family", "reason", "source", "direction", "parent")})
-    report = _judge(ledger, Case(proposal, panel, spec, ledger.random(attempt)), attempt, basis)
+    report = replace(_judge(ledger, Case(proposal, panel, spec, ledger.random(attempt)), attempt, basis), hold=proposal.hold)
     ledger.finish(attempt, report.trial, report.passed, report.failures, asdict(report))
     return report
 
@@ -334,7 +447,7 @@ def _passed_trial(ledger: Ledger, panel: Panel, proposal: Proposal, spec: Evalua
     except Unusable as error:
         raise Refused(f"{proposal.name}: {error}") from None
     same = case.same_trial
-    found = same and ledger.report_of(same.trial_id, basis_of(panel, spec))
+    found = same and _report_of(ledger, same.trial_id, basis_of(panel, spec), proposal.hold)
     if not found or not found["passed"]:
         raise Refused(f"{proposal.name}: この行列と評価仕様で design を通っていない")
     t, days = (found["strengths"][spec.primary_universe][k] for k in ("t", "days"))
@@ -344,32 +457,22 @@ def _passed_trial(ledger: Ledger, panel: Panel, proposal: Proposal, spec: Evalua
     return same.trial_id
 
 
-def _together(scores: Sequence[np.ndarray], directions: Sequence[int], columns: np.ndarray) -> np.ndarray:
-    total, seen_any = np.zeros(len(columns)), np.zeros(len(columns), dtype=bool)
-    for values, direction in zip(scores, directions):
-        seen = np.isfinite(values[columns])
-        total[seen] += direction * ranks(values[columns][seen][:, None])[:, 0] / max(int(seen.sum()), 1)
-        seen_any |= seen
-    return np.where(seen_any, total, np.nan)
+Line = Callable[[int], float]
 
 
-def _holds(panel: Panel, spec: EvaluationSpec, stage: str, proposals: Sequence[Proposal], line: float) -> bool:
-    rows = scored_rows(panel, spec, stage)
-    row_at = {row: i for i, row in enumerate(rows)}
-    scores = [lookahead.scores_day_by_day(p.score, panel.known, rows) for p in proposals]
-    directions = [p.direction for p in proposals]
-    found = {}
-    for u in spec.universes:
-        days = slates(panel, spec, u.name, rows)
-        ic = [day_ic(s, _together([x[row_at[s.row]] for x in scores], directions, s.columns)[:, None])[0] for s in days]
-        found[u.name] = strength(np.array(ic), spec.gates.newey_west_lags)
-        if found[u.name].days < MIN_COVERAGE * len(rows):
-            return False
-    return found[spec.primary_universe].t >= line and all(s.mean > 0 for s in found.values())
+def _holds(panel: Panel, spec: EvaluationSpec, stage: str, proposals: Sequence[Proposal], line: Line) -> bool:
+    idea = idea_of(proposals[0], panel, spec, stage)
+    found = {name: strength(np.array(list(x.values())), spec.gates.newey_west_lags)
+             for name, x in idea.series_day_by_day(proposals).items()}
+    days = {name: idea.days_for_line(s.days) for name, s in found.items()}
+    if None in days.values():
+        return False
+    primary = spec.primary_universe
+    return found[primary].t >= line(days[primary]) and all(s.mean > 0 for s in found.values())
 
 
 def _open_and_decide(ledger: Ledger, panel: Panel, spec: EvaluationSpec, stage: str, opening_id: int,
-                     proposals: Sequence[Proposal], line: float) -> bool:
+                     proposals: Sequence[Proposal], line: Line) -> bool:
     passed = None
     try:
         passed = bool(_holds(panel, spec, stage, proposals, line))
@@ -391,12 +494,13 @@ def validation(ledger: Ledger, panel: Panel, proposal: Proposal, spec: Evaluatio
     stage, period = "validation", spec.stage("validation")
     _refuse_unsettled(panel, spec, stage)
     trial = _passed_trial(ledger, panel, proposal, spec)
-    line = bonferroni_line(spec.gates.false_positive_rate, VALIDATION_SLOTS, len(scored_rows(panel, spec, stage)))
+    line = partial(bonferroni_line, spec.gates.false_positive_rate, VALIDATION_SLOTS)
+    lowest = line(len(scored_rows(panel, spec, stage)))
 
     def slot(nth: int) -> float:
         if nth > VALIDATION_SLOTS:
             raise Refused(f"{spec.name} の validation に出せるのは {VALIDATION_SLOTS} 本まで")
-        return line
+        return lowest
 
     opened = ledger.opening(stage, trial)
     if opened and opened.passed is not None:
@@ -409,6 +513,8 @@ def validation(ledger: Ledger, panel: Panel, proposal: Proposal, spec: Evaluatio
 def sealed(ledger: Ledger, panel: Panel, bundle: str, proposals: Sequence[Proposal], spec: EvaluationSpec = SPEC) -> SealedReceipt:
     stage, period = "sealed", spec.stage("sealed")
     _refuse_unsettled(panel, spec, stage)
+    if len(proposals) > 1 and any(p.hold for p in proposals):
+        raise Refused("出来事型の案は、ほかの案と束ねられない。1 つだけで開ける")
     trials = [_passed_trial(ledger, panel, p, spec) for p in proposals]
     if not trials or len(set(trials)) < len(trials):
         raise Refused("束には、違う案を 1 つ以上入れる")
@@ -417,12 +523,12 @@ def sealed(ledger: Ledger, panel: Panel, bundle: str, proposals: Sequence[Propos
         if not opened or not opened.passed:
             raise Refused(f"{proposal.name}: validation を通っていない")
     days = len(scored_rows(panel, spec, stage))
-    lines: list[float] = []
+    lines: list[Line] = []
 
-    def line(nth: int) -> float:
-        lines.append(bonferroni_line(spec.gates.false_positive_rate, nth, days))
-        return lines[-1]
+    def lowest(nth: int) -> float:
+        lines.append(partial(bonferroni_line, spec.gates.false_positive_rate, nth))
+        return lines[-1](days)
 
-    opening_id = ledger.open(basis_of(panel, spec), stage, bundle, (period.first, period.last), trials, line, within_spec=False)
+    opening_id = ledger.open(basis_of(panel, spec), stage, bundle, (period.first, period.last), trials, lowest, within_spec=False)
     _open_and_decide(ledger, panel, spec, stage, opening_id, proposals, lines[-1])
     return SealedReceipt(bundle)
