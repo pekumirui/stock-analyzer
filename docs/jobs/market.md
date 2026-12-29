@@ -117,7 +117,7 @@ MCP の `stock_find` が読む `screen_metrics`（KAB-857）。計算は `app/ma
 
 ### 総資産・現金・キャッシュフローの誤りの補正
 
-`TA`・`CashEq`・`CFO`・`CFI`・`CFF` は `statements` の列に無く、`raw_json` だけが持つ。研究の行列（`app/research/panel.py`）と一括ファイル（`app/bulk/datasets.py`）もここを読む。補正は `app/market/raw_fixes.py`、一覧は `config/market/statement_raw_fixes.json`、テストは `tests/market/test_statement_raw_fixes.py`（KAB-987）。
+`TA`・`CashEq`・`CFO`・`CFI`・`CFF` は `statements` の列に無く、`raw_json` だけが持つ。画面と MCP の財務 3 表、一括ファイルの `fins/financials` は XBRL を読む。補正は `app/market/raw_fixes.py`、一覧は `config/market/statement_raw_fixes.json`、テストは `tests/market/test_statement_raw_fixes.py`（KAB-987）。
 
 - 原本で確かめた開示だけ載せる。直すのは、開示番号と一覧の `recorded`（いま入っている誤った値）が両方一致したときだけ。`correct` は書類から写し、計算で作らない。確かめた内容は各行の `evidence` に書く
 - 会社のサマリーの単位誤りや増減額の取り違えと、J-Quants だけがずらした値の両方を載せる。J-Quants が後から直して `recorded` と違う値を返したら `WARNING jquants statements raw-fix-mismatch` を出し、その項目は触らない

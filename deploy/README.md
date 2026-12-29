@@ -425,7 +425,7 @@ deploy/cron-run.sh jobs/ops/backup_db.py
 
 日次の回の `WARNING jquants statements raw-candidate`（#alerts-batch）は候補。短信の原本で確かめ、一覧に足す（開示番号・項目・いまの値・正しい値・根拠）。`raw-fix-mismatch` は J-Quants が値を変えた印なので、原本を見て一覧を直すか外す。
 
-`TA`・`CashEq`・`CFO` に専用の列は無い。研究の行列と一括ファイルは `raw_json` を読むので、この道具のあとで指標の作り直しは要らない。
+`TA`・`CashEq`・`CFO` に専用の列は無い。書くのは `raw_json` だけで、指標の作り直しは要らない。
 
 ```bash
 cd /home/stock/stock-analyzer
