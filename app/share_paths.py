@@ -23,7 +23,6 @@ PREFIXES = {
     "lending_stops": "lending_stops",
     "bulk": "bulk",
     "literature": "literature",
-    "research": "research",
 }
 
 
