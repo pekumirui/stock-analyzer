@@ -134,13 +134,13 @@ def _world() -> Iterator:
             yield _bar(BACK, d, 200.0 + i)
 
     yield _statement(SPLIT, 2019, "2Q", datetime(2018, 11, 9, 15, 0), OP=40e8, NP=30e8, EPS=30, FOP=100e8, FNP=70e8, FEPS=70,
-                     FDivAnn=20, Div2Q=10, ShEq=900e8, **SHARES)
+                     FDivAnn=20, Div2Q=10, ShEq=900e8, TA=2000e8, CashEq=150e8, CFO=45e8, **SHARES)
     yield _statement(SPLIT, 2019, "2Q", datetime(2019, 2, 4, 18, 59), REVISION, FOP=110e8, FNP=77e8, FEPS=77)
     yield _statement(SPLIT, 2019, "2Q", datetime(2019, 2, 6, 19, 1), REVISION, FOP=120e8, FNP=84e8, FEPS=84)
     yield _statement(SPLIT, 2019, "FY", datetime(2019, 5, 11, 10, 0), OP=125e8, NP=85e8, EPS=85, NxFOP=130e8, NxFNp=90e8,
-                     NxFEPS=90, DivFY=12, DivAnn=22, NxFDivAnn=30, ShEq=950e8, **SHARES)
+                     NxFEPS=90, DivFY=12, DivAnn=22, NxFDivAnn=30, ShEq=950e8, TA=2100e8, CashEq=160e8, CFO=95e8, **SHARES)
     yield _statement(SPLIT, 2020, "2Q", datetime(2019, 11, 8, 15, 0), OP=60e8, NP=40e8, EPS=20, FOP=130e8, FNP=90e8, FEPS=45,
-                     FDivAnn=15, Div2Q=16, ShEq=980e8, ShOutFY=2.2e8, TrShFY=2.4e7)
+                     FDivAnn=15, Div2Q=16, ShEq=980e8, TA=2200e8, CashEq=170e8, CFO=50e8, ShOutFY=2.2e8, TrShFY=2.4e7)
 
     yield _statement(HELD, 2019, "3Q", datetime(2019, 2, 8, 15, 0), OP=30e8, NP=20e8, EPS=20, FOP=50e8, FNP=35e8, FEPS=35,
                      FDivAnn=10, ShEq=300e8, **SHARES)
@@ -253,6 +253,35 @@ def test_a_correction_changes_only_what_it_states_and_a_withdrawal_leaves_nothin
         assert np.isnan(_column(panel, name, HELD)[withdrawn]), name
     assert np.isnan(_column(panel, "revision_profit", HELD)[withdrawn])
     assert _column(panel, "revision_profit", HELD)[withdrawn + 1] == 0
+
+
+def _amounts(panel: Panel, code: str, *days: date) -> list[tuple[float, ...]]:
+    columns = [_column(panel, name, code) / 1e8 for name in ("total_assets", "cash", "annual_profit", "annual_operating_cash_flow")]
+    return [tuple(column[_at(d)] for column in columns) for d in days]
+
+
+def test_a_quarter_moves_only_the_balances_it_states_and_never_the_annual_amounts(world: Session) -> None:
+    told = date(2019, 8, 9)
+    world.add(_statement(SPLIT, 2020, "1Q", datetime.combine(told, time(15)), NP=20e8, TA=2150e8))
+    world.commit()
+    got = _amounts(build(world), SPLIT, date(2019, 5, 10), date(2019, 5, 13), told, date(2019, 11, 8))
+    np.testing.assert_allclose(got, [(2000, 150, np.nan, np.nan), (2100, 160, 85, 95), (2150, 160, 85, 95),
+                                     (2200, 170, 85, 95)], rtol=1e-6)
+
+
+def test_a_corrected_annual_report_changes_only_the_annual_amounts_it_states(world: Session) -> None:
+    corrected = date(2019, 5, 20)
+    world.add(_statement(SPLIT, 2019, "FY", datetime.combine(corrected, time(15)), NP=84e8))
+    world.commit()
+    got = _amounts(build(world), SPLIT, date(2019, 5, 17), corrected)
+    np.testing.assert_allclose(got, [(2100, 160, 85, 95), (2100, 160, 84, 95)], rtol=1e-6)
+
+
+def test_an_annual_amount_missing_from_the_newest_year_is_not_taken_from_the_year_before(world: Session) -> None:
+    world.add(_statement(GONE, 2018, "FY", datetime(2018, 5, 10, 15, 0), NP=2e8, CFO=4e8))
+    world.commit()
+    got = _amounts(build(world), GONE, date(2019, 5, 9), date(2019, 5, 10))
+    np.testing.assert_allclose(got, [(np.nan, np.nan, 2, 4), (np.nan, np.nan, 3, np.nan)], rtol=1e-6)
 
 
 def test_operating_profit_is_compared_with_the_same_period_a_year_ago(world: Session) -> None:
