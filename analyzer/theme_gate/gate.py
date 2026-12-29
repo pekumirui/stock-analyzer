@@ -323,6 +323,9 @@ def _quotable(call: ToolCall) -> Iterator[tuple[str, str]]:
     if tool == "briefing_search":
         yield from _briefing_hits(call.text)
         return
+    if tool == "briefing_toc" and (doc_id := call.args.get("document_id")):
+        yield from ((str(doc_id), line.split("\t")[-1]) for line in call.text.splitlines() if "\t" in line)
+        return
     body = _json(call.text)
     if tool == "corpus_search":
         yield from ((h["doc_id"], h["snippet"]) for h in body.get("hits", ()))

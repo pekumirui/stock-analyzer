@@ -31,7 +31,7 @@ WINDOW = events.Window(date(2026, 8, 1), date(2026, 8, 31))
 SESSIONS = [d for d in (date(2025, 1, 6) + timedelta(days=i) for i in range(720)) if is_session(d) and d <= date(2026, 12, 25)]
 
 
-def _price(day: date, close: float, turnover: float = 100 * M, **cols) -> dict:
+def _price(day: date, close: float, turnover: float = 200 * M, **cols) -> dict:
     base = {"code": CODE, "date": day, "open": close, "high": close + 1, "low": close - 1, "close": close, "volume": 1000.0,
             "turnover": turnover, "adj_factor": 1.0, "upper_limit": 0, "market_cap": 50_000.0}
     return base | cols
@@ -59,7 +59,7 @@ def seeded():
                                                    "market": "プライム", "product_category": "011", "margin_type": "貸借"}])
         conn.execute(insert(Topix), [{"date": d, "open": 1000.0, "high": 1000.0, "low": 1000.0, "close": 1000.0} for d in SESSIONS])
         conn.execute(insert(IndexBar), [{"code": "6000", "date": d, "close": 2000.0} for d in SESSIONS])
-        conn.execute(insert(DailyPrice), [_price(d, 100.0 + (d >= R) * 15, 300 * M if d == R else 100 * M) for d in SESSIONS])
+        conn.execute(insert(DailyPrice), [_price(d, 100.0 + (d >= R) * 15, 600 * M if d == R else 200 * M) for d in SESSIONS])
         conn.execute(insert(Statement), [_quarter("20250806000001", "2025-08-06", 2025, 400 * M, 2000 * M),
                                          _quarter("20260806000001", "2026-08-06", 2026, 900 * M, 2400 * M)])
     with SessionLocal() as db:
@@ -150,7 +150,7 @@ def test_heavy_short_reports_and_tender_offers_are_left_out(seeded) -> None:
     {"open": None, "high": None, "low": None, "close": None, "turnover": None}])
 def test_locked_or_untraded_day_moves_the_reaction_day(seeded, stuck) -> None:
     _set_price(seeded, R, **stuck)
-    _set_price(seeded, date(2026, 8, 10), turnover=400 * M)
+    _set_price(seeded, date(2026, 8, 10), turnover=800 * M)
     (e,) = _found(seeded)
     assert (e.d0, e.r) == ("2026-08-06", "2026-08-10")
 
@@ -249,9 +249,12 @@ def test_run_with_another_tool_or_model_is_a_failure(kwargs) -> None:
 def test_search_hits_belong_to_the_document_they_came_from() -> None:
     hits = json.dumps({"count": 1, "hits": [{"doc_id": "S1", "snippet": TEXT}]})
     decks = "該当 1 ページ\n# document_id\tcode\tpubdate\ttitle\npage\tpage_kind\theading\tsnippet\n# hp1\t91230\t2026-08-06\t資料\n4\ttext\t概要\t" + "電源装置"
-    calls = [gate.ToolCall("mcp__pit__corpus_search", {}, hits), gate.ToolCall("mcp__pit__briefing_search", {}, decks)]
+    toc = "document_id\ttitle\nhp2\t資料\n\npage\theading\texcerpt\n9\t概要\t" + TEXT.replace("\n", " ")
+    calls = [gate.ToolCall("mcp__pit__corpus_search", {}, hits), gate.ToolCall("mcp__pit__briefing_search", {}, decks),
+             gate.ToolCall("mcp__pit__briefing_toc", {"document_id": "hp2"}, toc), gate.ToolCall("mcp__pit__briefing_toc", {"code": CODE}, toc)]
     got = gate.sources(calls)
     assert got["S1"] == [TEXT] and got["hp1"] == ["電源装置"]
+    assert verdict.verified({"doc_id": "hp2", "quote": TEXT}, got) and CODE not in got
 
 
 QUESTION = gate.Question("規則です", "質問です", "claude-sonnet-5-5", "2026-08-07T19:00", CODE)
@@ -365,6 +368,18 @@ def test_entry_waits_for_an_unlocked_open_and_short_horizon_is_null(seeded) -> N
     assert (got.entry_day, got.entry_delay) == ("2026-08-12", 1)
     late = _outcome_of(seeded, date(2026, 11, 20))
     assert late.exits["20"] is not None and late.exits["60"] is None and late.exits["last"].day == str(SESSIONS[-1])
+
+
+def test_printed_outcomes_and_events_join_in_the_report(seeded, tmp_path, capsys) -> None:
+    events.print_events(WINDOW)
+    (tmp_path / "events.jsonl").write_text(capsys.readouterr().out, encoding="utf-8")
+    outcomes.print_outcomes(WINDOW)
+    (tmp_path / "outcomes.jsonl").write_text(capsys.readouterr().out, encoding="utf-8")
+    record = {"code": CODE, "r": str(R), "repeat": 1, "problem": None, "grade": "A"}
+    (tmp_path / "x.json").write_text(json.dumps(record), encoding="utf-8")
+    rows, records = report.load(tmp_path / "events.jsonl", tmp_path, tmp_path / "outcomes.jsonl", 1)
+    assert [(r.code, r.r, r.grade) for r in rows] == [(CODE, R, "A")] and len(records) == 1
+    assert rows[0].excess["20"] == pytest.approx(0.0)
 
 
 def _rows(grade: str, codes: int, excess: float) -> list[report.Row]:
