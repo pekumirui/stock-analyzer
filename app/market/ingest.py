@@ -16,6 +16,7 @@ from .period_fixes import (
     default_period_fixes,
     warn_period_candidates,
 )
+from .raw_fixes import apply_raw_fix, warn_raw_candidates
 from .market_caps import caps_of, set_market_caps
 from .price_gap import is_short, missing_caps, prior_counts
 from .wire import _d, _f, _flag
@@ -159,7 +160,8 @@ def _statement_row(s: dict, fixes: dict[str, date] | None = None) -> dict:
                        and "FinancialStatements" not in doc,
         "raw_json": json.dumps(s, ensure_ascii=False),
     }
-    return apply_value_fix(apply_period_fix(row, default_period_fixes() if fixes is None else fixes))
+    fixed = apply_period_fix(row, default_period_fixes() if fixes is None else fixes)
+    return apply_raw_fix(apply_value_fix(fixed))
 
 
 def upsert_statements(db: Session, rows: list[dict], *, commit: bool = True) -> None:
@@ -207,6 +209,7 @@ def ingest_statements_for_date(
     if warn:
         warn_period_candidates(db, [(r, _d(s.get("NxtFYSt"))) for s, r in pairs
                                     if r["disclosure_no"] not in known])
+        warn_raw_candidates(db, [r for r in rows if r["disclosure_no"] not in known])
     return len(rows)
 
 

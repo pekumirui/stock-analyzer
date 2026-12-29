@@ -115,6 +115,16 @@ MCP の `stock_find` が読む `screen_metrics`（KAB-857）。計算は `app/ma
 - `type_of_period` は、期の種類も違う開示に `dates` と一緒に書く（KAB-903）。四半期の速報値が `FY` の行で返り、配当予想も持つために `drop` にできない開示にも使う
 - DB の既存行は `python -m tools.market.fix_statement_periods` を `--write` なしで流して確かめてから直す
 
+### 総資産・現金・キャッシュフローの誤りの補正
+
+`TA`・`CashEq`・`CFO`・`CFI`・`CFF` は `statements` の列に無く、`raw_json` だけが持つ。研究の行列（`app/research/panel.py`）と一括ファイル（`app/bulk/datasets.py`）もここを読む。補正は `app/market/raw_fixes.py`、一覧は `config/market/statement_raw_fixes.json`、テストは `tests/market/test_statement_raw_fixes.py`（KAB-987）。
+
+- 原本で確かめた開示だけ載せる。直すのは、開示番号と一覧の `recorded`（いま入っている誤った値）が両方一致したときだけ。`correct` は書類から写し、計算で作らない。確かめた内容は各行の `evidence` に書く
+- 会社のサマリーの単位誤りや増減額の取り違えと、J-Quants だけがずらした値の両方を載せる。J-Quants が後から直して `recorded` と違う値を返したら `WARNING jquants statements raw-fix-mismatch` を出し、その項目は触らない
+- 期の補正と違い、会社が後日訂正した最初の短信でも、残っている `raw_json` が使えないものは直す。訂正の行が既に正しければ触らない
+- 候補の検知は `cash-neg`（現金が負）、`cash-gt-ta`（現金が総資産より大きい）、`eq-gt-ta`（純資産が総資産より大きい）。一覧に無い開示は、直るまで日次バッチのたびに `WARNING jquants statements raw-candidate` で page する。`|CFO| > TA` は本番で 70 件超あり、正常な会社も混ざるので使わない
+- DB の既存行は `python -m tools.market.fix_statement_raw` を `--write` なしで流して確かめてから直す。派生の列は無いので、書くのは `raw_json` だけ
+
 ### 予想の取り下げの印
 
 列は `statements.withdrawn_forecasts`。読む側は `app/market/withdrawals.py` の `withdrawn_items`。
