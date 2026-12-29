@@ -56,7 +56,7 @@ class Limits:
     progress_pct: Mapping[str, float] = field(default_factory=lambda: {"1Q": 35.0, "2Q": 65.0, "3Q": 90.0})
     reaction: float = 0.03
     turnover_ratio: float = 2.0
-    turnover_mean_yen: float = 50_000_000
+    turnover_mean_yen: float = 100_000_000
     short_total: float = 0.03
 
 
