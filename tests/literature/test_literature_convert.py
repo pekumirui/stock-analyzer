@@ -225,3 +225,9 @@ def test_parts_can_be_cut_out_of_a_pdf_by_several_threads_at_once() -> None:
     parts = convert.plan(source) * 20
     with ThreadPoolExecutor(6) as pool:
         assert list(pool.map(pages, parts)) == [source.pages[p.first - 1 - (p.first > 1):p.last + 1] for p in parts]
+
+
+def test_a_broken_bookmark_is_skipped_and_the_paper_is_still_read() -> None:
+    names = ["Introduction".encode("utf-16"), b"\xfe\xff\xd8\x00\x00A", b"\xfe\xff" + "結論".encode("utf-16-be")]
+    source = convert.read_pdf(make_pdf([paragraph(1, 1)], names))
+    assert source.outline == ("Introduction", "結論") and len(source.pages) == 1

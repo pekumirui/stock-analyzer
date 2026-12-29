@@ -136,10 +136,17 @@ def _page_text(page: pdfium.PdfPage) -> str:
     return "".join(c for c in raw if c == "\n" or c == "\t" or unicodedata.category(c) != "Cc").strip()
 
 
+def _title(mark: pdfium.PdfBookmark) -> str:
+    try:
+        return " ".join((mark.get_title() or "").split())
+    except UnicodeDecodeError:
+        return ""
+
+
 def _outline(doc: pdfium.PdfDocument) -> tuple[str, ...]:
     out = []
     for mark in doc.get_toc():
-        title = " ".join((mark.get_title() or "").split())
+        title = _title(mark)
         if title and mark.level < OUTLINE_DEPTH:
             out.append("  " * mark.level + title)
         if len(out) >= OUTLINE_ITEMS:
