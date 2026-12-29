@@ -106,6 +106,17 @@ def test_weak_numbers_make_no_event(seeded, change) -> None:
     assert _found(seeded) == []
 
 
+def test_second_quarter_is_measured_alone(seeded) -> None:
+    seeded.execute(Statement.__table__.update().where(Statement.disclosure_no == "20260806000001").values(
+        disclosed_date=date(2026, 5, 11), operating_profit=1300 * M))
+    half = {"type_of_period": "2Q", "type_of_document": "2QFinancialStatements_Consolidated_JP"}
+    _add(seeded, Statement, _quarter("20251106000001", "2025-11-06", 2025, 900 * M, 2000 * M) | half | {"period_end": date(2025, 9, 30)},
+         _quarter("20260806000002", "2026-08-06", 2026, 2200 * M, 3000 * M) | half | {"period_end": date(2026, 9, 30)})
+    (e,) = _found(seeded)
+    hit = next(h for h in e.hits if h.rule == "quarter_ahead")
+    assert (hit.values["quarter_operating_profit"], hit.values["year_ago_operating_profit"]) == (900 * M, 500 * M)
+
+
 def test_nothing_after_as_of_changes_the_event(seeded) -> None:
     before = _found(seeded)
     seeded.execute(DailyPrice.__table__.update().where(DailyPrice.date > R).values(

@@ -24,6 +24,7 @@ from app.market.revisions import HISTORY_DAYS, forecast_change
 from app.market.trading_days import first_trading_day
 from app.models import DailyPrice, EdinetTenderOffer, Statement, Stock, StockClassInterval, TdnetDisclosure, Topix
 from app.point_in_time import readable_on
+from app.xbrl.gross_profit import attach_gross_profit
 
 COMMON_STOCK = "011"
 AS_OF_CLOCK = time(19, 0)
@@ -217,6 +218,7 @@ def _quarter_hit(hist: list[Statement], s: Statement, limits: Limits) -> Hit | N
 def number_hits(db: Session, hist: list[Statement], nos: set[str], as_of: datetime, limits: Limits) -> list[Hit]:
     mine = [s for s in hist if s.disclosure_no in nos]
     if any(is_actual(s) and s.type_of_period in MID_PERIODS for s in mine):
+        attach_gross_profit(db, hist, as_of=as_of)
         attach_standards(db, hist, as_of=as_of)
         attach_restated(db, hist, as_of.date(), as_of=as_of)
     return [hit for s in mine for rule in (_raise_hit, _quarter_hit) if (hit := rule(hist, s, limits))]
