@@ -27,7 +27,7 @@ from app.market.forecasts import Sourced, forecast_points, latest_forecast, num,
 from app.market.jquants_names import SECTOR33_NAMES
 from app.market.margin import SHORT_REPORT_DAYS, SHORT_REPORT_MIN, ShortReports, balance_published_on
 from app.market.market_index import SCALES
-from app.market.reported import Newest
+from app.market.reported import Newest, newest_full_year
 from app.market.revisions import ANNUAL_REPORT_PERIODS, forecast_year, statement_points
 from app.market.screen_metrics import RECORD_DATE_LAG_DAYS, annual_dividend
 from app.models import (DIVIDEND_ITEM, DailyPrice, IndexBar, MarginBalance, ShortPosition, Statement, StockClassInterval,
@@ -49,6 +49,8 @@ SAME_AMOUNT = 0.01
 REVISED_ITEMS = ("profit", "operating_profit")
 RENAMED_SELLERS = {"JPモルガン証券株式会社": "JPM Securities Japan Co Ltd.", "J.P.Morgan Securities plc": "J.P. MORGAN SECURITIES PLC"}
 QUARTER_CHANGES = {"quarter_operating_profit_change": "operating_profit", "quarter_sales_change": "net_sales"}
+REPORTED_BALANCES = {"total_assets": "TA", "equity": "ShEq", "cash": "CashEq"}
+ANNUAL_AMOUNTS = {"annual_profit": "NP", "annual_operating_cash_flow": "CFO"}
 MARGIN_BALANCES = {"margin_long": "long_vol", "margin_short": "short_vol"}
 MARGIN_BALANCE_SESSIONS = 10
 
@@ -84,7 +86,12 @@ KNOWN = (
     Item("forecast_year_end", "いま有効な会社予想の対象の年度末", "1970-01-01 からの日数"),
     *(Item(f"revision_{item}", f"その日に読めた、同じ年度の会社予想の{name}の修正額。修正の無い日は 0、取り下げた日は NaN", "円")
       for item, name in zip(REVISED_ITEMS, ("純利益", "営業利益"))),
+    Item("total_assets", "最新の決算短信の総資産", "円"),
     Item("equity", "最新の決算短信の自己資本", "円"),
+    Item("cash", "決算短信に最後に書かれた期末の現金及び現金同等物。本決算と 2Q の短信にしか無いことが多く、次に書かれるまで前の値が続く", "円"),
+    Item("annual_profit", "最新の本決算の純利益の実績。12 か月分（期の長さが変わった年はその期の分）で、四半期の短信では動かない", "円"),
+    Item("annual_operating_cash_flow", "最新の本決算の営業キャッシュフローの実績。annual_profit と同じ期の分で、四半期の短信では動かない。"
+                                       "その本決算に無ければ NaN", "円"),
     Item("operating_profit_change", "最新の決算短信の累計営業利益 − 前年同期。期間か会計基準が違って比べられないときは NaN", "円"),
     *(Item(name, f"最新の決算短信の 3 か月だけの{label} − 前年の同じ 3 か月。3 か月だけの値を作れないときと、"
                  "期間か会計基準が違って比べられないときは NaN", "円")
@@ -393,7 +400,7 @@ class Book:
         self.row_of: dict[str, int] = {}
         self.points: dict[str, Any] = {}
         self.latest: dict[str, Any] = {}
-        self.equity = Newest(lambda raw: num(raw, "ShEq"))
+        self.balances = {name: Newest(lambda raw, key=key: num(raw, key)) for name, key in REPORTED_BALANCES.items()}
         self.outstanding = Newest(outstanding_shares)
         self.dividend_no: str | None = None
         self.dividend: float | None = None
@@ -406,7 +413,7 @@ class Book:
         self.latest = {item: latest_forecast(points, item) for item in (*REVISED_ITEMS, DIVIDEND_ITEM)}
         for s in fresh:
             self.row_of[s.disclosure_no] = row
-            for newest in (self.equity, self.outstanding):
+            for newest in (*self.balances.values(), self.outstanding):
                 newest.add(s, self.points[s.disclosure_no].raw)
 
     def per_share_items(self, row: int) -> dict[str, float | None]:
@@ -418,7 +425,9 @@ class Book:
         year_end = forecast_year(self.points[held.disclosure_no]) if held else None
         return {"forecast_profit": profit.value, "forecast_operating_profit": operating_profit.value,
                 "forecast_year_end": (year_end - EPOCH).days if year_end else None,
-                "equity": self.equity.found.value, "operating_profit_change": self._operating_profit_change(row),
+                **{name: newest.found.value for name, newest in self.balances.items()},
+                **{name: newest_full_year(self.statements, key).value for name, key in ANNUAL_AMOUNTS.items()},
+                "operating_profit_change": self._operating_profit_change(row),
                 **self._quarter_changes(row), "annual_dividend": self._annual_dividend(row)}
 
     def _shares(self, row: int) -> float | None:
