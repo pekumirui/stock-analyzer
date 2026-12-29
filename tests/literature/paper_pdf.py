@@ -4,7 +4,7 @@ import hashlib
 from collections.abc import Sequence
 
 
-def make_pdf(pages: Sequence[Sequence[str]]) -> bytes:
+def make_pdf(pages: Sequence[Sequence[str]], bookmarks: Sequence[bytes] = ()) -> bytes:
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     kids = []
     for lines in pages:
@@ -15,6 +15,13 @@ def make_pdf(pages: Sequence[Sequence[str]]) -> bytes:
         objects.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 792] /Contents %d 0 R "
                        b"/Resources << /Font << /F1 3 0 R >> >> >>" % len(objects))
     objects[1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(b"%d 0 R" % k for k in kids), len(kids))
+    if bookmarks:
+        first, last = len(objects) + 2, len(objects) + 1 + len(bookmarks)
+        objects[0] = b"<< /Type /Catalog /Pages 2 0 R /Outlines %d 0 R >>" % (first - 1)
+        objects.append(b"<< /Type /Outlines /First %d 0 R /Last %d 0 R /Count %d >>" % (first, last, len(bookmarks)))
+        for number, title in enumerate(bookmarks, start=first):
+            following = b"/Next %d 0 R " % (number + 1) if number < last else b""
+            objects.append(b"<< /Title <%s> /Parent %d 0 R %s>>" % (title.hex().encode(), first - 1, following))
     out, at = bytearray(b"%PDF-1.4\n"), []
     for number, body in enumerate(objects, start=1):
         at.append(len(out))
