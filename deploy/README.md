@@ -419,6 +419,35 @@ deploy/cron-run.sh jobs/ops/backup_db.py
 
 短信 PDF の指紋は `statements` の日付を含まないので、読み直しには `--reparse` が要る。
 
+### 短信の総資産・現金・キャッシュフローの誤りを直す（KAB-987）
+
+取込は `config/market/statement_raw_fixes.json` の開示だけ、`recorded` と一致した `raw_json` の項目を直す（`docs/jobs/market.md`「総資産・現金・キャッシュフローの誤りの補正」）。一覧を足したとき・初めて入れたときは、既存の行を手で直す。本番の `statements` を書き換えるので、マージ後に持ち主の OK を取ってから `--write` する。
+
+日次の回の `WARNING jquants statements raw-candidate`（#alerts-batch）は候補。短信の原本で確かめ、一覧に足す（開示番号・項目・いまの値・正しい値・根拠）。`raw-fix-mismatch` は J-Quants が値を変えた印なので、原本を見て一覧を直すか外す。
+
+`TA`・`CashEq`・`CFO` に専用の列は無い。書くのは `raw_json` だけで、指標の作り直しは要らない。
+
+```bash
+cd /home/stock/stock-analyzer
+deploy/cron-run.sh jobs/ops/backup_db.py
+.venv/bin/python tools/market/fix_statement_raw.py               # 変わる行を出すだけ。最後の行の changed= が書く件数
+.venv/bin/python tools/market/fix_statement_raw.py --write       # recorded と一致した行だけ書く。2 回目は changed=0
+.venv/bin/python tools/market/fix_statement_raw.py --candidates  # DB 全体の候補（書かない）
+```
+
+書いたあとの確認:
+
+```sql
+SELECT disclosure_no, json_extract(raw_json,'$.TA') AS TA,
+       json_extract(raw_json,'$.CashEq') AS CashEq, json_extract(raw_json,'$.CFO') AS CFO,
+       json_extract(raw_json,'$.CFI') AS CFI, json_extract(raw_json,'$.CFF') AS CFF
+FROM statements
+WHERE disclosure_no IN (
+  '20190412403954','20180313488806','20210513414873','20210520424074',
+  '20220511538872','20200213463392','20260911534864'
+);
+```
+
 ### 短信 PDF の行に XBRL の要素を付ける（`xbrl_pdf_matches`）
 
 cron には入れない。短信 PDF の読み直しのたび・`app/xbrl/three_statements.py` の突き合わせを直したとき・四半期ごとに有報が出そろったあとに流す。短信 PDF の全件読み直し（`tools/tdnet_pdf/financials.py`）と同時には流さない。設計は `docs/jobs/xbrl.md`「出どころをまたいで要素名で引く」。

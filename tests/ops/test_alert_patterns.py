@@ -71,6 +71,8 @@ PAGE: tuple[tuple[str, str], ...] = (
     ("batch", "2026-10-22 12:00:00 failed doc_id=S100ABC code=72030 err=boom"),
     ("batch", "normalize failed doc_id=S100ABC code=72030 err=boom"),
     ("batch", "WARNING edinet lvh obligation-date-mismatch doc_id=S100QKKW recorded=2024-04-03 parsed=2025-04-03"),
+    ("batch", "WARNING jquants statements raw-candidate rule=cash-neg code=31790 disclosure_no=20220511538872 TA=14407000000 Eq=5469000000 CashEq=-653000000"),
+    ("batch", "WARNING jquants statements raw-fix-mismatch disclosure_no=20210513414873 code=96960 field=TA recorded=14000000 jquants=14742000000"),
     (
         "batch",
         (

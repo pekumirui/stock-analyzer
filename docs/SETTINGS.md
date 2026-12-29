@@ -93,6 +93,7 @@
 | `XBRL_PL_SUMMARY_ALIASES_PATH` | `CONFIG_DIR / "xbrl" / "pl_summary_aliases.json"` |
 | `XBRL_CF_SUMMARY_PATH` | `CONFIG_DIR / "xbrl" / "cf_summary.yaml"` |
 | `STATEMENT_PERIOD_FIXES_PATH` | `CONFIG_DIR / "market" / "statement_period_fixes.json"` |
+| `STATEMENT_RAW_FIXES_PATH` | `CONFIG_DIR / "market" / "statement_raw_fixes.json"` |
 | `FORECAST_WITHDRAWALS_PATH` | `CONFIG_DIR / "market" / "forecast_withdrawals.json"` |
 | `FRED_SERIES_PATH` | `CONFIG_DIR / "macro" / "fred_series.json"` |
 | `JMTBA_SERIES_PATH` | `CONFIG_DIR / "macro" / "jmtba_series.json"` |

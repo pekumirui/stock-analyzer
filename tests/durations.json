@@ -131,6 +131,7 @@
  "tests/market/test_stages.py": 1.6,
  "tests/market/test_standard_index.py": 0.5,
  "tests/market/test_statement_period_fixes.py": 4.0,
+ "tests/market/test_statement_raw_fixes.py": 2.0,
  "tests/market/test_stock_classes.py": 9.3,
  "tests/market/test_stock_customers_js.py": 0.4,
  "tests/market/test_stock_decks.py": 0.9,
