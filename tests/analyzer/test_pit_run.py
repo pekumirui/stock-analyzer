@@ -13,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "analyzer" / "agent_forecast"))
 
+import claude_context
 import forecast_db
 import pit_run
 
@@ -176,15 +177,52 @@ def test_vps_start_then_finish_records_the_run_and_scores_once_announced(tmp_pat
         raise AssertionError("終わった実行の MCP は開けない")
 
 
-def test_start_records_the_hash_of_the_prompt_template(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_start_records_the_version_of_the_prompt_template(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(pit_run.pit, "build", _fake_build(None))
     template = hashlib.sha256((ROOT / "analyzer" / "agent_forecast" / "prompt.md").read_bytes()).hexdigest()
-    for condition in ("mcp", "mcp"):
-        pit_run.start(Namespace(**{**vars(_vps(tmp_path)), "condition": condition}))
+    for vendor in ("claude", "claude", "gemini"):
+        pit_run.start(Namespace(**{**vars(_vps(tmp_path)), "vendor": vendor}))
     con = forecast_db.open_db(tmp_path / "forecasts.db")
-    rows = con.execute("SELECT template_sha256, prompt_sha256 FROM forecast_runs").fetchall()
-    assert [r[0] for r in rows] == [template, template]
-    assert rows[0][1] != template
+    rows = con.execute("SELECT vendor, template_sha256, prompt_sha256 FROM forecast_runs").fetchall()
+    versions = {vendor: {r[1] for r in rows if r[0] == vendor} for vendor in ("claude", "gemini")}
+    assert versions["gemini"] == {template}
+    assert len(versions["claude"]) == 1 and template not in versions["claude"], "日付を隠す前の Claude の予想と版を分ける"
+    assert template not in {r[2] for r in rows}
+
+
+def test_the_runner_starts_as_a_script() -> None:
+    script = ROOT / "analyzer" / "agent_forecast" / "pit_run.py"
+    subprocess.run([sys.executable, str(script), "--help"], cwd=ROOT, capture_output=True, check=True)
+
+
+SEND = """
+import json, os, sys, urllib.error, urllib.request
+hidden = all(os.environ.get(f"CLAUDE_CODE_DISABLE_{n}") == "1" for n in ("CURRENT_DATE", "ENVIRONMENT_INFO"))
+text = eval(sys.argv[1]) if hidden else "環境変数が無い " + os.getcwd()
+if text:
+    body = json.dumps({"system": text}).encode()
+    try:
+        urllib.request.urlopen(urllib.request.Request(os.environ["ANTHROPIC_BASE_URL"] + "/v1/messages", body))
+    except urllib.error.HTTPError:
+        pass
+"""
+
+
+@pytest.mark.parametrize(("text", "refused"), [
+    ("'締切は 2026 年 8 月 13 日'", None),
+    ("f\"Today's date is {__import__('datetime').date.today()}.\"", "今日の日付"),
+    ("'Primary working directory: ' + os.getcwd()", "作業フォルダ"),
+    ("''", "確かめられない"),
+])
+def test_claude_is_not_run_when_it_would_be_told_today(text: str, refused: str | None) -> None:
+    def argv(prompt: str) -> list[str]:
+        return [sys.executable, "-c", SEND, text]
+
+    if refused is None:
+        claude_context.refuse_if_today_is_sent(argv)
+    else:
+        with pytest.raises(SystemExit, match=refused):
+            claude_context.refuse_if_today_is_sent(argv)
 
 
 def test_a_run_that_called_anything_but_pit_fails(tmp_path: Path) -> None:
@@ -326,7 +364,8 @@ def test_an_unreadable_json_is_sent_back_once_in_the_same_session(monkeypatch, f
         finished.append(stdin)
         return "finished"
 
-    def fake_run(argv, *, stdout, cwd, **_kw):
+    def fake_run(argv, *, stdout, cwd, env, **_kw):
+        assert all(env[f"CLAUDE_CODE_DISABLE_{name}"] == "1" for name in ("CURRENT_DATE", "ENVIRONMENT_INFO"))
         calls.append(argv)
         cwds.append(cwd)
         stdout.write((first if len(calls) == 1 else LOG.read_text()).encode())
