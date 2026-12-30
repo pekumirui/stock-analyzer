@@ -178,8 +178,6 @@ flowchart LR
   n33["vendor"]:::ext
   n0 --> n3
   n0 --> n7
-  n0 --> n9
-  n0 --> n11
   n15 --> n2
   n15 --> n3
   n15 --> n4
@@ -230,7 +228,7 @@ flowchart LR
 
 | パッケージ | 依存先 |
 |---|---|
-| `analyzer` | `app`, `app/corpus`, `app/market`, `app/paper_trade`, `app/xbrl` |
+| `analyzer` | `app`, `app/corpus`, `app/market` |
 | `app` | `app/api`, `app/market`, `app/monthly`, `app/xbrl` |
 | `app/api` | `app`, `app/corpus`, `app/edinet`, `app/fin_model`, `app/literature`, `app/market`, `app/monthly`, `app/supply`, `app/transcripts`, `app/xbrl` |
 | `app/bulk` | `app`, `app/market`, `app/monthly`, `app/xbrl` |
