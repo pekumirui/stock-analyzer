@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from string import Template
 
+import claude_context
 import forecast_db
 import pit
 from pit_mcp import POLICIES as PIT_POLICIES
@@ -87,6 +88,10 @@ def _quarter(fye: str, q: int) -> tuple[date, date]:
 
 def template() -> str:
     return (Path(__file__).resolve().parent / "prompt.md").read_text()
+
+
+def template_version(vendor: str) -> str:
+    return "\n".join((template(), *claude_context.HIDDEN)) if vendor == VENDOR else template()
 
 
 def prompt_for(manifest: dict, condition: str) -> str:
@@ -322,7 +327,7 @@ def start(args: argparse.Namespace) -> None:
     target_id = forecast_db.put_target(con, manifest, forecast_db.pack_sha256(manifest))
     prompt = prompt_for(manifest, args.condition)
     run_id = forecast_db.start_run(con, target_id, condition=args.condition, vendor=args.vendor, model=args.model,
-                                   prompt=prompt, template=template())
+                                   prompt=prompt, template=template_version(args.vendor))
     con.close()
     print(json.dumps({"run_id": run_id, "prompt": prompt}, ensure_ascii=False))
 
@@ -372,19 +377,21 @@ def forecast(host: str, target: pit.Target, args: argparse.Namespace, condition:
                 if vendor == "gemini":
                     settings, denials_path = setup_agy_workspace(work, host, run_id)
                     argv = agy_argv(started["prompt"], settings, args.model)
+                    env = None
                 else:
                     mcp = work / "mcp.json"
                     mcp.write_text(json.dumps(mcp_config(host, run_id)), encoding="utf-8")
                     argv = claude_argv(started["prompt"], CONDITIONS[condition], mcp, args.model, session)
+                    env = claude_context.hiding_env()
                 deadline = time.monotonic() + args.timeout
                 with raw_log.open("wb") as f:
-                    subprocess.run(argv, cwd=work, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
+                    subprocess.run(argv, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
                                    timeout=args.timeout, check=False)
                 if vendor != "gemini" and (problem := forecast_db.json_problem(raw_log)):
                     retry = claude_argv(JSON_RETRY.format(problem=problem), CONDITIONS[condition], mcp, args.model,
                                         session, resume=True)
                     with raw_log.open("ab") as f:
-                        subprocess.run(retry, cwd=work, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
+                        subprocess.run(retry, cwd=work, env=env, stdout=f, stderr=subprocess.STDOUT,  # nosec B603
                                        timeout=max(deadline - time.monotonic(), 1), check=False)
             except subprocess.TimeoutExpired:
                 error = "timeout"
@@ -468,6 +475,10 @@ def main() -> None:
         conditions = args.condition or [DEFAULT_CONDITION]
         if args.vendor == "gemini" and any(CONDITIONS[c].web for c in conditions):
             raise SystemExit("Gemini（agy）は Web 検索の条件に対応していない。pit 以外のツールを止める作りなので --vendor claude で回す")
+        if args.vendor == VENDOR:
+            alone = Condition(pit=False, web=False, sources="")
+            claude_context.refuse_if_today_is_sent(
+                lambda prompt: claude_argv(prompt, alone, Path("mcp.json"), args.model, str(uuid.uuid4())))
         if args.cmd == "run":
             targets = [target_of(args)]
         else:

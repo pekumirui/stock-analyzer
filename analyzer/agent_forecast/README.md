@@ -34,7 +34,9 @@ ssh stock-vps-pit report                                # 決算ごとの誤差�
 
 `run` は 1 回ごとに、VPS で `start`（対象を作り、`running` の実行を台帳に入れて `run_id` とプロンプトを返す）→ 手元で隔離した予想プロセスを起動（MCP は `ssh stock-vps-pit mcp <run_id>`）→ VPS で `finish <run_id>`（実行ログを送る。正解を作り直して採点する）と進む。Claude の予想が書き終えたのに JSON を読めない（文法の誤りなど）ときは、`finish` の前に同じ会話へ 1 回だけ理由を返して出し直させ、2 回分の実行ログをつないで送る（台帳はトークン・費用・ターンを足し、JSON は新しいほうを読む）。差し戻しで実績などは渡さない。会話の記録は終わったら消す。途中で中断・例外が起きても `finish <run_id> interrupted`（または `runner_error`）を送って `running` を閉じ、手元には何も残さない。
 
-プロンプトは `as_of`（日付と時刻）だけを埋め、`manifest.json` の `announced_at` は使わない。未発表の事前予想と発表後のバックテストで文面（`prompt_sha256`）が変わらず、締切より先の発表確定日も漏れない。ひな形 `prompt.md` の中身の sha256 を `template_sha256` に残し、`report` はこれでプロンプトの版を分ける（条件ごとの `sources` の文面は入れない。条件は `condition` で分かれる）。
+プロンプトは `as_of`（日付と時刻）だけを埋め、`manifest.json` の `announced_at` は使わない。未発表の事前予想と発表後のバックテストで文面（`prompt_sha256`）が変わらず、締切より先の発表確定日も漏れない。ひな形 `prompt.md` の中身の sha256 を `template_sha256` に残し、`report` はこれでプロンプトの版を分ける（条件ごとの `sources` の文面は入れない。条件は `condition` で分かれる）。Claude は、CLI に足させない情報の名前（`claude_context.HIDDEN`）も合わせた sha256 にする。
+
+`claude -p` は、何もしないと今日の日付・モデルの知識の期限・作業フォルダをモデルに渡す。`claude_context.py` が環境変数で止め、`run` / `batch` の初めに CLI が送る中身を手元で受けて、今日の日付か作業フォルダがあれば回さない。この環境変数は公開の説明に無く、CLI の更新で効かなくなることがある。止める前の Claude の予想（2026-12-12 までの全部。版は「記録前」・`982f67a`・`6aff414`）では、モデルに実行した日が見えていた。予想の根拠と残っている思考の文に、その日付を使った跡は無かった。`agy` が日付を渡すかは確かめていない。
 
 その他のベンダーで回すとき:
 
@@ -86,7 +88,7 @@ $P run --code 6036 --period-type Q2 --period-end 2026-12-31 --as-of now --vendor
 | 表 | 1 行 | 主な列 |
 |---|---|---|
 | `forecast_targets` | 対象の期と締切（`target_id` は期の id と `as_of`） | `as_of`・`announced_at`・`has_pre_revision`・`pack_sha256` |
-| `forecast_runs` | 1 回の実行。上書きしない。起動前に `running` で入れ、終わると `done` / `failed` | ベンダー・条件・モデル・プロンプトのひな形の版（`template_sha256`。記録を始める前の行は NULL）・トークン（`reasoning_tokens` 含む）・費用・ターン・拒否・モデルが返した思考（`thinking`。本文を返さないモデルでは要約か空）・根拠（`rationale_json`）・`error` |
+| `forecast_runs` | 1 回の実行。上書きしない。起動前に `running` で入れ、終わると `done` / `failed` | ベンダー・条件・モデル・プロンプトのひな形の版（`template_sha256`。Claude は隠した情報も含む。記録を始める前の行は NULL）・トークン（`reasoning_tokens` 含む）・費用・ターン・拒否・モデルが返した思考（`thinking`。本文を返さないモデルでは要約か空）・根拠（`rationale_json`）・`error` |
 | `forecast_reads` | 1 回のツール呼び出し（`seq` は呼んだ順）。pit の MCP は呼ばれたときに、`WebSearch` / `WebFetch` は `finish` が実行ログから `kind = web` で入れる | `tool`・`kind`・`ref_id`（doc_id、`WebFetch` は URL など）・`sub_ref`（章・ページ・年）・`args_json`・`result_chars`・`is_error` |
 | `forecast_scores` | 実行 × 項目 | 予想・実績（未発表は NULL）・外した理由・会社予想と前年同期の基準線・誤差率・売上高比の誤差・尺度化誤差の分母（`seasonal_scale`。出せない項目と、分母を足す前に採点した行は NULL） |
 
