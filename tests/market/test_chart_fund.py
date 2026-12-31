@@ -4,7 +4,7 @@ import json
 from datetime import date, timedelta
 
 from tests.market.jquants_columns import fy_columns
-from app.market.chart_fund import fund_steps
+from app.market.chart_fund import actual_fy_eps, fund_steps
 from app.models import Statement
 
 FY25, FY26 = date(2025, 3, 31), date(2026, 3, 31)
@@ -180,3 +180,27 @@ def test_profit_over_shares_counts_only_splits_after_the_disclosure() -> None:
     per_share = round(31500000000 / (232138368 - 4868864), 2)
     assert _rows(fund_steps([q3], days, restated))[0][1] == per_share
     assert _rows(fund_steps([q3], days, later))[0][1] == round(per_share * 0.5, 2)
+
+
+def test_actual_fy_eps_picks_consolidated_latest_and_adjusts_later_splits() -> None:
+    days = _days("2023-04-01", "2026-06-30")
+    factors = [0.25 if d == date(2023, 9, 28) else 1.0 for d in days]
+    fy23 = Statement(disclosure_no="1", code="99990", disclosed_date=date(2023, 4, 26), disclosed_time="15:00:00",
+                     type_of_period="FY", fiscal_year_start=date(2022, 4, 1), fiscal_year_end=date(2023, 3, 31),
+                     type_of_document="FYFinancialStatements_Consolidated_IFRS", eps=400.0, is_revision=False)
+    fy24_nc = Statement(disclosure_no="2", code="99990", disclosed_date=date(2024, 4, 26), disclosed_time="15:00:00",
+                        type_of_period="FY", fiscal_year_start=date(2023, 4, 1), fiscal_year_end=date(2024, 3, 31),
+                        type_of_document="FYFinancialStatements_NonConsolidated_JP", eps=50.0, is_revision=False)
+    fy24 = Statement(disclosure_no="3", code="99990", disclosed_date=date(2024, 4, 26), disclosed_time="15:00:00",
+                     type_of_period="FY", fiscal_year_start=date(2023, 4, 1), fiscal_year_end=date(2024, 3, 31),
+                     type_of_document="FYFinancialStatements_Consolidated_IFRS", eps=80.0, is_revision=False)
+    fy24_restated = Statement(disclosure_no="4", code="99990", disclosed_date=date(2024, 5, 10), disclosed_time="15:00:00",
+                              type_of_period="FY", fiscal_year_start=date(2023, 4, 1), fiscal_year_end=date(2024, 3, 31),
+                              type_of_document="FYFinancialStatements_Consolidated_IFRS", eps=84.45, is_revision=False)
+    short = Statement(disclosure_no="5", code="99990", disclosed_date=date(2025, 10, 30), disclosed_time="15:00:00",
+                      type_of_period="FY", fiscal_year_start=date(2025, 4, 1), fiscal_year_end=date(2025, 9, 30),
+                      type_of_document="FYFinancialStatements_Consolidated_IFRS", eps=40.0, is_revision=False)
+    assert actual_fy_eps([fy23, fy24_nc, fy24, fy24_restated, short], days, factors) == [
+        {"start": "2022-04-01", "end": "2023-03-31", "disclosed": "2023-04-26", "eps": 100.0},
+        {"start": "2023-04-01", "end": "2024-03-31", "disclosed": "2024-05-10", "eps": 84.45},
+    ]

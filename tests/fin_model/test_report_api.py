@@ -220,3 +220,56 @@ def test_上限いっぱいのレポートも保存でき_文字を逃がしたJ
     assert _post(c, "3015", doc).status_code == 200
     doc["sources"].append(doc["sources"][0])
     assert _post(c, "3015", doc).status_code == 422
+
+
+def test_patch_は元レポートを書き換えずに一部の節と項目だけ直して新しい行を足す(c):
+    _model(c, "3020")
+    _model(c, "3020", scenarios=[])
+    first = _post(c, "3020", report_doc()).json()
+
+    r = c.patch("/api/stock/3020/reports", json={
+        "id": first["id"],
+        "sections": {"debate": "検証で変わった点を追記。"},
+        "set": {"stance": "bullish", "stanceReason": "新条件で強気。"},
+        "model_revision": 2,
+        **WRITER,
+    })
+    assert r.status_code == 200, r.text
+    patched = r.json()
+    assert (patched["saved"], patched["unchanged"], patched["model_revision"]) == (True, False, 2)
+    assert patched["id"] != first["id"]
+    assert patched["changes"] == {"sections": ["debate"], "set": ["stance", "stanceReason"]}
+
+    orig = c.get(f"/api/stock/3020/reports/{first['id']}").json()
+    assert orig["doc"] == report_doc() and orig["model_revision"] == 1
+
+    new_doc = c.get(f"/api/stock/3020/reports/{patched['id']}").json()["doc"]
+    assert new_doc["stance"] == "bullish"
+    assert new_doc["stanceReason"] == "新条件で強気。"
+    assert new_doc["sections"]["debate"] == "検証で変わった点を追記。"
+    assert new_doc["sections"]["summary"] == report_doc()["sections"]["summary"]
+
+    same = c.patch("/api/stock/3020/reports", json={
+        "id": patched["id"],
+        "sections": {"debate": "検証で変わった点を追記。"},
+        **WRITER,
+    })
+    assert same.status_code == 200 and same.json()["unchanged"] is True and same.json()["id"] == patched["id"]
+
+
+def test_patch_の誤りとプロキシ経由の書き込みは保存せず拒む(c):
+    _model(c, "3021")
+    rid = _post(c, "3021", report_doc()).json()["id"]
+
+    assert c.patch("/api/stock/3021/reports", json={"id": rid, "sections": {"debate": "x"}, **WRITER},
+                   headers={"X-Forwarded-For": "203.0.113.1"}).status_code == 403
+    assert c.patch("/api/stock/3021/reports", json={"id": 999999, "sections": {"debate": "x"}, **WRITER}).status_code == 404
+    assert c.patch("/api/stock/3021/reports", json={"id": rid, "model_revision": 9, **WRITER}).status_code == 404
+    assert c.patch("/api/stock/3021/reports", json={"id": rid, **WRITER}).status_code == 400
+    assert c.patch("/api/stock/3021/reports", json={"id": rid, "sections": {"unknown": "x"}, **WRITER}).status_code == 400
+    assert c.patch("/api/stock/3021/reports", json={"id": rid, "set": {"sections": {}}, **WRITER}).status_code == 400
+    bad = c.patch("/api/stock/3021/reports", json={"id": rid, "set": {"stance": "buy"}, **WRITER})
+    assert (bad.status_code, bad.json()["error"]["code"]) == (422, "REPORT_INVALID")
+    dry = c.patch("/api/stock/3021/reports", json={"id": rid, "sections": {"debate": "試算"}, "dry_run": True, **WRITER})
+    assert dry.status_code == 200 and dry.json()["dry_run"] is True and dry.json()["saved"] is False
+    assert _ids(c, "3021") == [rid]

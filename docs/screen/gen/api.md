@@ -27,6 +27,7 @@
 | `earnings_dates` | string の配列 |  |  |
 | `monthly_publications` | [PublicationMark](#publicationmark) の配列 |  |  |
 | `fund` | [ChartFund](#chartfund) |  |  |
+| `actual_fy` | [ActualFyEps](#actualfyeps) の配列 |  | ○ |
 
 ### GET /api/earnings
 
@@ -628,6 +629,23 @@
 | `code` | string |  |  |
 | `reports` | [ReportListItem](#reportlistitem) の配列 |  |  |
 
+### PATCH /api/stock/{code}/reports
+
+応答: [ReportSaved](#reportsaved)
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `code` | string |  |  |
+| `model_key` | string |  |  |
+| `model_revision` | integer |  |  |
+| `dry_run` | boolean |  |  |
+| `saved` | boolean |  |  |
+| `unchanged` | boolean |  |  |
+| `id` | integer | ○ |  |
+| `saved_at` | string | ○ |  |
+| `author_ai` | string |  |  |
+| `changes` | [ReportChanges](#reportchanges) | ○ | ○ |
+
 ### POST /api/stock/{code}/reports
 
 応答: [ReportSaved](#reportsaved)
@@ -643,6 +661,7 @@
 | `id` | integer | ○ |  |
 | `saved_at` | string | ○ |  |
 | `author_ai` | string |  |  |
+| `changes` | [ReportChanges](#reportchanges) | ○ | ○ |
 
 ### DELETE /api/stock/{code}/reports/{report_id}
 
@@ -938,6 +957,15 @@
 
 ## 型
 
+### ActualFyEps
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `start` | string |  |  |
+| `end` | string |  |  |
+| `disclosed` | string |  |  |
+| `eps` | number | ○ |  |
+
 ### BreadthRow
 
 | キー | 型 | null | 省略 |
@@ -972,6 +1000,7 @@
 | `earnings_dates` | string の配列 |  |  |
 | `monthly_publications` | [PublicationMark](#publicationmark) の配列 |  |  |
 | `fund` | [ChartFund](#chartfund) |  |  |
+| `actual_fy` | [ActualFyEps](#actualfyeps) の配列 |  | ○ |
 
 ### ChartFund
 
@@ -2430,6 +2459,13 @@
 | `stop_high_count` | integer |  |  |
 | `stop_low_count` | integer |  |  |
 
+### ReportChanges
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `sections` | string の配列 |  |  |
+| `set` | string の配列 |  |  |
+
 ### ReportDeleted
 
 | キー | 型 | null | 省略 |
@@ -2487,6 +2523,7 @@
 | `id` | integer | ○ |  |
 | `saved_at` | string | ○ |  |
 | `author_ai` | string |  |  |
+| `changes` | [ReportChanges](#reportchanges) | ○ | ○ |
 
 ### Screener
 

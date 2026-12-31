@@ -6,7 +6,7 @@ from math import log
 
 from ..config import EARNINGS_PARAMS as EP
 from ..models import Statement
-from .analytics import ORDER, find_statement, is_after_close, shift_year, single_from
+from .analytics import ORDER, disclosure_order, find_statement, is_actual, is_after_close, is_consolidated, shift_year, single_from
 from .forecasts import CORRECTION, REPORT, REVISION, Withdrawn, forecast_points
 from .reported import ProfitPerShare
 from .withdrawals import withdrawn_items
@@ -33,6 +33,8 @@ def _starts(d: date, t: str | None, days: list[date]) -> date:
 
 
 SPLIT_LOOKAHEAD_DAYS = 180
+STANDARD_FY_MIN_DAYS = 330
+STANDARD_FY_MAX_DAYS = 400
 
 
 def adjust_per_share(eps: float | None, d: date, days: list[date], factors: list[float],
@@ -92,4 +94,29 @@ def fund_steps(stmts: list[Statement], days: list[date], factors: list[float],
         out["t"].append(start)
         for k, v in zip(("eps", "op_q", "op_ttm"), row):
             out[k].append(v)
+    return out
+
+
+def actual_fy_eps(stmts: list[Statement], days: list[date], factors: list[float]) -> list[dict]:
+    chosen: dict[date, Statement] = {}
+    for s in stmts:
+        if not is_actual(s) or ORDER.get(s.type_of_period or "") != 4:
+            continue
+        if not s.fiscal_year_start or not s.fiscal_year_end or not s.disclosed_date:
+            continue
+        span = (s.fiscal_year_end - s.fiscal_year_start).days
+        if not STANDARD_FY_MIN_DAYS <= span <= STANDARD_FY_MAX_DAYS:
+            continue
+        prev = chosen.get(s.fiscal_year_end)
+        if prev is None or (is_consolidated(s), disclosure_order(s)) > (is_consolidated(prev), disclosure_order(prev)):
+            chosen[s.fiscal_year_end] = s
+    out = []
+    for end in sorted(chosen):
+        s = chosen[end]
+        out.append({
+            "start": s.fiscal_year_start.isoformat(),
+            "end": end.isoformat(),
+            "disclosed": s.disclosed_date.isoformat(),
+            "eps": adjust_per_share(s.eps, s.disclosed_date, days, factors, None),
+        })
     return out

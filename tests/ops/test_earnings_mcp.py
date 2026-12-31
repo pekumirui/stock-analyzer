@@ -589,6 +589,44 @@ def test_stock_overview_has_no_per_range_without_a_forecast(steps):
     assert _per_section({"2026-12-24": 100.0, "2026-12-25": 110.0}, steps) is None
 
 
+def test_stock_overview_realized_per_uses_only_disclosed_actual_fys():
+    closes = {
+        "2024-06-03": 200.0,
+        "2024-12-02": 300.0,
+        "2025-06-02": 400.0,
+        "2026-03-31": 600.0,
+        "2026-12-30": 900.0,
+    }
+    days, prices = list(closes), list(closes.values())
+    actual_fy = [
+        {"start": "2024-04-01", "end": "2025-03-31", "disclosed": "2025-04-25", "eps": 10.0},
+        {"start": "2025-04-01", "end": "2026-03-31", "disclosed": "2026-04-27", "eps": 20.0},
+        {"start": "2026-04-01", "end": "2027-03-31", "disclosed": "2027-04-27", "eps": 40.0},
+    ]
+    chart = {"t": days, **{k: prices for k in "ohlc"}, "v": [1000] * len(days),
+             "fund": {"t": [], "eps": []}, "actual_fy": actual_fy}
+
+    def get_json(path, _params, _timeout):
+        return chart if path.startswith("/api/chart/") else OVERVIEW if path.endswith("/overview") else []
+
+    text = et.tool_stock_overview({}, get_json, "26740")
+    rows = _table(text, "実績EPSで割った過去PER（本決算が確定済みの期だけ。各日の終値 ÷ その期／翌期の確定実績EPS。株式分割は調整後）")
+    by_key = {(r["区分"], r["過去"]): r for r in rows}
+    assert by_key[("当期実績", "1年")] == {
+        "区分": "当期実績", "過去": "1年", "始まり": "2026-03-31", "終わり": "2026-03-31",
+        "確定日/株価のある日": "1/2", "最小": "30.00", "中央値": "30.00", "最大": "30.00",
+    }
+    assert by_key[("当期実績", "3年")] == {
+        "区分": "当期実績", "過去": "3年", "始まり": "2024-06-03", "終わり": "2026-03-31",
+        "確定日/株価のある日": "4/5", "最小": "20.00", "中央値": "25.00", "最大": "30.00",
+    }
+    assert ("来期実績", "1年") not in by_key
+    assert by_key[("来期実績", "3年")] == {
+        "区分": "来期実績", "過去": "3年", "始まり": "2024-06-03", "終わり": "2024-12-02",
+        "確定日/株価のある日": "2/5", "最小": "10.00", "中央値": "12.50", "最大": "15.00",
+    }
+
+
 def test_app_get_stays_on_loopback_paths(monkeypatch):
     with pytest.raises(ValueError):
         et.app_get("http://127.0.0.1:1", "/etc/passwd", None, 1)

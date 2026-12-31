@@ -10,10 +10,12 @@ from app.fin_model.authors import parse_author
 GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
+REPORT_PATCH_KEYS = ("id", "sections", "set", "model_key", "model_revision")
 TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
-              "report_list", "report_get", "report_put", "report_delete")
+              "report_list", "report_get", "report_put", "report_patch", "report_delete")
 REPORT_FIELDS = ("id", "model_key", "model_revision", "author_ai", "saved_at", "stance", "stance_reason")
 SNAPSHOT_QUARTERS = 12
+PRICE_MARKET_KEYS = frozenset({"price", "asOfPrice", "marketCapM"})
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
 ANCHOR_LABELS = {"net_sales": "売上高", "gross_profit": "売上総利益", "sga": "販管費", "operating_income": "営業利益",
                  "net_income": "純利益", "eps": "EPS"}
@@ -86,6 +88,22 @@ def report_body(args: dict[str, Any]) -> dict[str, Any]:
     return {"doc": args["doc"], **ref, **_save_options(args)}
 
 
+def report_patch_body(args: dict[str, Any]) -> dict[str, Any]:
+    report_id = args.get("id")
+    if isinstance(report_id, bool) or not isinstance(report_id, int) or report_id < 1:
+        raise ValueError("report_patch の引数 id は report_list の id（1 以上の整数）で書く")
+    if not any(key in args for key in ("sections", "set", "model_key", "model_revision")):
+        raise ValueError("report_patch には sections・set・model_key・model_revision のどれかを渡す")
+    for key in ("sections", "set"):
+        if key in args and not isinstance(args[key], dict):
+            raise ValueError(f"report_patch の引数 {key} はオブジェクトで書く")
+    revision = args.get("model_revision")
+    if revision is not None and (isinstance(revision, bool) or not isinstance(revision, int) or revision < 1):
+        raise ValueError("引数 model_revision は 1 以上の整数で書く")
+    body = {key: args[key] for key in REPORT_PATCH_KEYS if key in args}
+    return {**body, **_save_options(args)}
+
+
 def report_list_params(args: dict[str, Any]) -> dict[str, Any]:
     params = {key: args[key] for key in ("model_key", "model_revision") if key in args}
     revision = params.get("model_revision")
@@ -132,6 +150,13 @@ def consolidation_param(args: dict[str, Any]) -> str:
     return CONSOLIDATIONS[consolidated]
 
 
+def include_price_param(args: dict[str, Any]) -> bool:
+    include_price = args.get("include_price", True)
+    if not isinstance(include_price, bool):
+        raise ValueError("include_price は true か false で書く")
+    return include_price
+
+
 def unsaved_doc(args: dict[str, Any]) -> dict[str, Any]:
     if "code" in args or "revision" in args or "model_key" in args:
         raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す。"
@@ -171,17 +196,20 @@ def _wanted_rows(doc: dict[str, Any], args: dict[str, Any]) -> list[dict[str, An
     return [row for row in all_rows if row["id"] in set(rows)]
 
 
-def snapshot_text(context: dict[str, Any], as_of: str) -> str:
+def snapshot_text(context: dict[str, Any], as_of: str, *, include_price: bool = True) -> str:
     actuals = context.get("actuals") or {}
     quarters = actuals.get("quarters") or {}
     bs = context.get("bs") or {}
+    market = context.get("market")
+    if not include_price and isinstance(market, dict):
+        market = {key: value for key, value in market.items() if key not in PRICE_MARKET_KEYS}
     return json.dumps({
         "code": context["code"],
         "as_of": as_of,
         "consolidation": context["consolidation"],
         "unit": "JPY million",
         "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結を始める前の期は個別の値が入る）。None は未開示か、基準変更・変則決算で単独差が作れない期",
-        "market": context.get("market"),
+        "market": market,
         "quarters": dict(list(quarters.items())[-SNAPSHOT_QUARTERS:]),
         "guidance": actuals.get("guidance"),
         "latestBsDate": bs.get("latestBsDate"),

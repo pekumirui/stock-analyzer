@@ -7,7 +7,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from app.corpus import JST, DocumentMeta, ExtractionRow, SectionRow, Source, upsert_documents
-from app.corpus.edinet import ANNUAL
+from app.corpus.edinet import AMENDMENT_CODES, DOC_TYPES, PERIOD_TYPE_MAP
 from app.models import EdinetDocument, XbrlFiling
 
 CHUNK = 500
@@ -43,7 +43,7 @@ def _edinet_metas(db: Session, doc_ids: list[str]) -> list[DocumentMeta]:
     for batch in _chunks(doc_ids):
         q = (
             select(T)
-            .where(T.doc_id.in_(batch), T.doc_type_code == ANNUAL, T.code.is_not(None), T.submit_datetime.is_not(None))
+            .where(T.doc_id.in_(batch), T.doc_type_code.in_(DOC_TYPES), T.code.is_not(None), T.submit_datetime.is_not(None))
             .order_by(valid, T.file_date.desc(), T.seq_number)
         )
         for doc in db.scalars(q):
@@ -51,8 +51,8 @@ def _edinet_metas(db: Session, doc_ids: list[str]) -> list[DocumentMeta]:
                 found[doc.doc_id] = doc
     return [
         DocumentMeta(
-            Source.EDINET, doc.doc_id, doc.code, "FY", doc.period_end,
-            doc.doc_type_code == "130" or doc.parent_doc_id is not None,
+            Source.EDINET, doc.doc_id, doc.code, PERIOD_TYPE_MAP.get(doc.doc_type_code, "FY"), doc.period_end,
+            doc.doc_type_code in AMENDMENT_CODES or doc.parent_doc_id is not None,
             doc.submit_datetime.replace(tzinfo=JST),
         )
         for doc_id in doc_ids

@@ -34,7 +34,13 @@ _ELEMENT = re.compile(r"^(?:InformationForEachOfMainCustomers|InformationAboutMa
 _NOTES = re.compile(
     r"^Notes(?:SegmentInformation\w*|ToConsolidatedFinancialStatements)IFRSTextBlock$|^NotesSegmentInformationEtc\w*TextBlock$"
 )
+_MDA = re.compile(
+    r"^(?:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlows|"
+    r"ProductionOrdersReceivedAndSales|OverviewOfBusinessResults)TextBlock$"
+)
 _HEADING = re.compile(r"主要な?顧客(?:ごと|に関する|の)(?:の)?情報")
+_MDA_HEADING = re.compile(r"主な相手先別の販売実績")
+_MDA_END = re.compile(r"^[(（]?[0-9０-９①-⑳]+[)）.．]|^[0-9０-９]{1,2}[\s　]+\S|^【")
 _SECTION_END = re.compile(
     r"^[(（]?[0-9０-９]+[)）.．]|^[0-9０-９]{1,2}[\s　]+\S|^【|報告セグメントごと|のれん|減損|関連当事者"
 )
@@ -95,6 +101,7 @@ class _Block:
 class _Instance:
     blocks: list[_Block] = field(default_factory=list)
     notes: list[_Block] = field(default_factory=list)
+    mda: list[_Block] = field(default_factory=list)
     contexts: dict[str, tuple[str | None, str | None, bool, int]] = field(default_factory=dict)
     facts: dict[str, dict[str, int]] = field(default_factory=dict)
 
@@ -457,10 +464,11 @@ def _read_instance(zf: zipfile.ZipFile, name: str) -> _Instance:
             if ctx.startswith("Prior"):
                 el.clear()
                 continue
-            if _ELEMENT.match(local) or _NOTES.match(local):
+            if _ELEMENT.match(local) or _NOTES.match(local) or _MDA.match(local):
                 start, end, consolidated, _ = inst.contexts.get(ctx, (None, None, True, 0))
                 block = _Block(local, ctx, start, end, consolidated, _inner_html(el))
-                (inst.blocks if _ELEMENT.match(local) else inst.notes).append(block)
+                target = inst.blocks if _ELEMENT.match(local) else inst.notes if _NOTES.match(local) else inst.mda
+                target.append(block)
             elif el.get("decimals") is not None and _SALES.search(local) and not _NOT_SALES.search(local):
                 try:
                     inst.facts.setdefault(ctx, {})[local] = int(float(el.text or ""))
@@ -487,6 +495,45 @@ def _notes_section(inst: _Instance) -> _Block | None:
     return None
 
 
+def _mda_items(items: list) -> list | None:
+    start = next((i for i, it in enumerate(items) if isinstance(it, str) and _MDA_HEADING.search(_norm(it))), None)
+    if start is None:
+        return None
+    out = [items[start]]
+    seen_data_table = False
+    for it in items[start + 1:]:
+        if isinstance(it, str):
+            text = _norm(it).strip()
+            if not text:
+                continue
+            if _MDA_END.search(text) or (seen_data_table and not _unit_only([it])):
+                break
+            out.append(it)
+            continue
+        out.append(it)
+        if any(_amount(c)[0] is not None for row in it.grid for c in row):
+            seen_data_table = True
+    return out if seen_data_table else None
+
+
+def _mda_reading(zf: zipfile.ZipFile, inst: _Instance, best: CustomerReading) -> CustomerReading | None:
+    if not inst.mda:
+        return None
+    _restore_html(zf, inst.mda)
+    for block in sorted(inst.mda, key=lambda b: (not b.consolidated, "ManagementAnalysis" not in b.element)):
+        section = _mda_items(flatten(block.html))
+        if not section:
+            continue
+        start = block.start or (best.period_start.isoformat() if best.period_start else None)
+        end = block.end or (best.period_end.isoformat() if best.period_end else None)
+        consolidated = block.consolidated if best.is_consolidated is None else best.is_consolidated
+        candidate = _Block(block.element + "/mda_sales", block.context, start, end, consolidated, "", section)
+        reading = _reading(candidate, inst)
+        if reading.status == PARSED and reading.rows:
+            return reading
+    return None
+
+
 def _read_zip(zf: zipfile.ZipFile) -> CustomerReading:
     names = sorted(n for n in zf.namelist() if n.startswith("XBRL/PublicDoc/") and n.endswith(".xbrl"))
     if not names:
@@ -495,12 +542,16 @@ def _read_zip(zf: zipfile.ZipFile) -> CustomerReading:
     if inst.blocks:
         _restore_html(zf, inst.blocks)
         readings = [_reading(b, inst) for b in inst.blocks]
-        return min(zip(inst.blocks, readings), key=lambda br: (not br[0].consolidated, _STATUS_RANK[br[1].status]))[1]
-    _restore_html(zf, inst.notes)
-    section = _notes_section(inst)
-    if section is None:
-        return CustomerReading(NO_TABLE, "no_element")
-    return _reading(section, inst)
+        best = min(zip(inst.blocks, readings), key=lambda br: (not br[0].consolidated, _STATUS_RANK[br[1].status]))[1]
+    else:
+        _restore_html(zf, inst.notes)
+        section = _notes_section(inst)
+        best = CustomerReading(NO_TABLE, "no_element") if section is None else _reading(section, inst)
+    if best.status == FAILED and (best.reason or "").startswith("text_only:"):
+        fallback = _mda_reading(zf, inst, best)
+        if fallback is not None:
+            return fallback
+    return best
 
 
 def read_customers(content: bytes) -> CustomerReading:

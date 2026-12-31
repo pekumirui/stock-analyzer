@@ -1817,13 +1817,21 @@ def tool_briefing_toc(args: dict[str, Any]) -> str:
     return f"{head}\n{_briefing_table(docs, BRIEFING_DOC_COLUMNS)}" if docs else head
 
 
-def _briefing_page_fields(content: Any) -> dict[str, Any]:
-    return {
+BRIEFING_CHART_PATH_MIN = 30
+BRIEFING_CHART_NOTE = "図表やグラフがあるページでは、本文テキストの並びが凡例・系列と対応しないことがある。数値を読むときは include_image=true で画像を確認する"
+
+
+def _briefing_page_fields(content: Any, *, include_image: bool = False) -> dict[str, Any]:
+    out = {
         "heading": content.heading,
         "chars": content.chars,
         "page_kind": content.page_kind,
+        "path_count": content.path_count,
         "text": content.text,
     }
+    if not include_image and (content.has_large_image or content.path_count >= BRIEFING_CHART_PATH_MIN):
+        out["note"] = BRIEFING_CHART_NOTE
+    return out
 
 
 def _png_block(png: bytes) -> dict[str, Any]:
@@ -1846,6 +1854,7 @@ def _briefing_pages(doc_id: str, pages: list[int], args: dict[str, Any]) -> str 
     if missing:
         raise ValueError(f"document_id {doc_id} のページ {', '.join(map(str, missing))} が見つからない（または as_of より後）")
     head = contents[0]
+    include_image = bool(args.get("include_image"))
     meta_text = json.dumps(
         {
             "document_id": head.document_id,
@@ -1853,12 +1862,12 @@ def _briefing_pages(doc_id: str, pages: list[int], args: dict[str, Any]) -> str 
             "pubdate": head.pubdate,
             "title": head.title,
             "total_pages": head.total_pages,
-            "pages": [{"page": c.page, **_briefing_page_fields(c)} for c in contents],
+            "pages": [{"page": c.page, **_briefing_page_fields(c, include_image=include_image)} for c in contents],
         },
         ensure_ascii=False,
         indent=2,
     )
-    if not bool(args.get("include_image")):
+    if not include_image:
         return meta_text
     dpi = fs_tools.clamp_int(args.get("dpi"), BRIEFING_DEFAULT_DPI, BRIEFING_MIN_DPI, BRIEFING_MAX_DPI, "dpi")
     try:
@@ -1894,6 +1903,7 @@ def tool_briefing_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:
     content = bi.get_page(doc_id, page, as_of=as_of, engine=engine)
     if content is None:
         raise ValueError(f"document_id {doc_id} のページ {page} が見つからない（または as_of より後）")
+    include_image = bool(args.get("include_image"))
     meta_text = json.dumps(
         {
             "document_id": content.document_id,
@@ -1902,12 +1912,12 @@ def tool_briefing_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:
             "title": content.title,
             "page": content.page,
             "total_pages": content.total_pages,
-            **_briefing_page_fields(content),
+            **_briefing_page_fields(content, include_image=include_image),
         },
         ensure_ascii=False,
         indent=2,
     )
-    if not bool(args.get("include_image")):
+    if not include_image:
         return meta_text
     dpi = fs_tools.clamp_int(args.get("dpi"), BRIEFING_DEFAULT_DPI, BRIEFING_MIN_DPI, BRIEFING_MAX_DPI, "dpi")
     try:
@@ -2513,9 +2523,10 @@ def tool_model_snapshot(args: dict[str, Any]) -> str:
     cut = earnings_tools.as_of_param(args)
     if not cut or not isinstance(args.get("as_of"), str):
         raise ValueError("model_snapshot は as_of に情報の締切日時を指定する")
+    include_price = model_tools.include_price_param(args)
     params = {"consolidation": model_tools.consolidation_param(args), "bs": "true", **cut}
     context = _earnings_get()(model_tools.context_path(code), params, earnings_tools.APP_TIMEOUT)
-    return model_tools.snapshot_text(context, cut["as_of"])
+    return model_tools.snapshot_text(context, cut["as_of"], include_price=include_price)
 
 
 def tool_model_list(_args: dict[str, Any]) -> str:
@@ -2567,6 +2578,10 @@ def tool_report_get(args: dict[str, Any]) -> str:
 
 def tool_report_put(args: dict[str, Any]) -> str:
     return call_app_api("POST", model_tools.reports_path(parse_code(args.get("code"))), model_tools.report_body(args))
+
+
+def tool_report_patch(args: dict[str, Any]) -> str:
+    return call_app_api("PATCH", model_tools.reports_path(parse_code(args.get("code"))), model_tools.report_patch_body(args))
 
 
 def tool_report_delete(args: dict[str, Any]) -> str:
@@ -3454,7 +3469,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、"
             "最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。"
             "貸借区分（空売りできるか）・信用規制（売り禁・増担）・信用残高と信用倍率・貸借銘柄の直近の逆日歩（1 株 1 日あたりの円）・機関の空売り報告（0.5% 以上）も出す。"
-            "予想PERの過去 1・3・5 年の最小・中央値・最大と、今の値がその中のどこか（今以下だった日の割合）も出す。"
+            "予想PERの過去 1・3・5 年の最小・中央値・最大と、今の値がその中のどこか（今以下だった日の割合）、および本決算が確定済みの期の実績EPS（当期・来期）で割った過去PERも出す。"
             "days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。"
         ),
         {
@@ -3687,6 +3702,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "決算説明資料の指定ページの本文テキストと原本スライド画像。"
             f"page か pages（{BRIEFING_MAX_PAGES} ページまで、番号順に返す）のどちらか 1 つを渡す。"
             "include_image=true で該当ページの PNG 画像も返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。"
+            "グラフの凡例と数値の対応は本文テキストだけでは崩れることがあるため、グラフや図表の数値を読むページは include_image=true で画像を確認する。"
         ),
         {
             "type": "object",
@@ -4186,6 +4202,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、"
             "最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、"
             "as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。"
+            "include_price=false で market から株価・時価総額を外し、株式数と BS 項目だけ返せる。"
         ),
         {
             "type": "object",
@@ -4193,6 +4210,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "code": _CODE_SCHEMA,
                 "as_of": AS_OF_ARG,
                 "consolidated": {"type": "boolean", "description": "連結なら true（既定）、個別なら false"},
+                "include_price": {"type": "boolean", "description": "既定 true。false で market から株価・時価総額を外す"},
             },
             "required": ["code", "as_of"],
         },
@@ -4355,6 +4373,34 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_report_put,
     ),
+    "report_patch": (
+        (
+            "保存済みの銘柄分析レポート（id）を元に、指定した節や項目だけを置き換えて新しいレポートとして保存する。"
+            "元のレポートは書き換えずそのまま残る。sections は置き換える節（summary・business・recentResults・growth・financials・debate・outlook）だけ、"
+            "set はトップレベルの項目（stance・stanceReason・bullSurvived・bearSurvived・rejected・sources）だけ渡す。"
+            "model_key・model_revision を省くと元レポートと同じモデルの版に付き、指定するとその版に付け替えられる。"
+            "同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。文書の誤りは保存せず 422 REPORT_INVALID。dry_run=true は検証だけ。"
+        ),
+        {
+            "type": "object",
+            "properties": {
+                "code": _CODE_SCHEMA,
+                "id": {"type": "integer", "minimum": 1, "description": "元にするレポートの id（report_list の id）"},
+                "sections": {"type": "object", "description": "置き換える節だけのオブジェクト（summary・business・recentResults・growth・financials・debate・outlook）"},
+                "set": {"type": "object", "description": "置き換えるトップレベル項目（stance・stanceReason・bullSurvived・bearSurvived・rejected・sources）"},
+                "model_key": {
+                    "type": "string", "minLength": 1, "maxLength": 120,
+                    "description": "付け先の財務モデルの系列。省くと元レポートと同じ系列",
+                },
+                "model_revision": {"type": "integer", "minimum": 1, "description": "付け先の財務モデルの版。省くと元レポートと同じ版"},
+                "author_ai": MODEL_AUTHOR_ARG,
+                "author_version": MODEL_VERSION_ARG,
+                "dry_run": {"type": "boolean", "description": "validate without saving"},
+            },
+            "required": ["code", "id", "author_ai"],
+        },
+        tool_report_patch,
+    ),
     "report_delete": (
         (
             "銘柄分析レポート 1 本を消す。本番の行を消す。元に戻せない。"
@@ -4439,7 +4485,7 @@ GUIDE_RULES: tuple[str, ...] = (
         "その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。"
     ),
     "monthly_ingest の as_of は暦年の割当で、締切ではない。",
-    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete、ストップ高・ストップ安の理由を保存する limit_reason_put と消す limit_reason_delete、論文を足す literature_add だけで、ほかは読み取り専用。",
+    "本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put・report_patch と消す report_delete、ストップ高・ストップ安の理由を保存する limit_reason_put と消す limit_reason_delete、論文を足す literature_add だけで、ほかは読み取り専用。",
 )
 TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
@@ -4506,10 +4552,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "文書は model_put で 1 回だけ送り、error が返ったときだけ直して送り直す。"
             "model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめる。直しは model_get で読んで model_patch。"
             "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
-            "銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
+            "銘柄分析レポートは保存したモデルの版に report_put で付け、部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
         ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
-         "report_list", "report_get", "report_put", "report_delete"),
+         "report_list", "report_get", "report_put", "report_patch", "report_delete"),
     ),
     (
         "DB とファイル",
@@ -4556,6 +4602,7 @@ WRITE_TOOLS: dict[str, dict[str, bool]] = {
     "model_put": {"destructiveHint": False, "idempotentHint": True},
     "model_patch": {"destructiveHint": False, "idempotentHint": False},
     "report_put": {"destructiveHint": False, "idempotentHint": True},
+    "report_patch": {"destructiveHint": False, "idempotentHint": True},
     "report_delete": {"destructiveHint": True, "idempotentHint": True},
     "limit_reason_put": {"destructiveHint": False, "idempotentHint": True},
     "limit_reason_delete": {"destructiveHint": True, "idempotentHint": True},

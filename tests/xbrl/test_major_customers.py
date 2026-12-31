@@ -267,3 +267,51 @@ def test_unreadable_or_missing_tables():
     nothing = read_customers(customers_zip([], [("NetSales", 100, CURRENT)]))
     assert (nothing.status, nothing.reason) == ("no_table", "no_element")
     assert read_customers(b"not a zip").status == "failed"
+
+
+def test_text_only_segment_note_falls_back_to_mda_sales_by_customer_table():
+    note = para(
+        "(6)主要な顧客に関する情報",
+        "前連結会計年度において、外部顧客への売上高のうち連結損益計算書の売上高の10%以上を占める顧客グループはTaiwan Semiconductor Manufacturing Co., Ltd.グループであります。",
+    )
+    mda = (
+        para("① 生産実績")
+        + table(["セグメント", "金額（百万円）"], ["テストシステム", "900,000"])
+        + para("2.最近2連結会計年度において、主な相手先別の販売実績及び当該販売実績の総販売実績に対する割合は次のとおりであります。")
+        + "<table>"
+          "<tr><th rowspan='2'>相手先</th><th colspan='2'>前連結会計年度</th><th colspan='2'>当連結会計年度</th></tr>"
+          "<tr><th>金額（百万円）</th><th>割合（％）</th><th>金額（百万円）</th><th>割合（％）</th></tr>"
+          "<tr><td>Taiwan Semiconductor Manufacturing Co., Ltd.</td><td>96,158</td><td>12.3</td><td>124,922</td><td>11.1</td></tr>"
+          "</table>"
+        + para("③ セグメントの業績")
+        + table(["セグメント", "金額（百万円）"], ["その他", "50,000"])
+    )
+    content = customers_zip(
+        [(IFRS_CUSTOMERS, note, CURRENT),
+         ("jpcrp_cor:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock", mda, CURRENT)],
+        [("RevenueIFRS", 1_128_610 * MILLION, CURRENT)],
+    )
+    got = read_customers(content)
+    assert (got.status, got.unit_yen, got.unit_guessed, got.sales_yen) == ("parsed", MILLION, False, 1_128_610 * MILLION)
+    assert _rows(got) == [("Taiwan Semiconductor Manufacturing Co., Ltd.", None, 124_922 * MILLION)]
+
+
+def test_mda_fallback_does_not_override_none_or_parsed_segment_note():
+    mda = (
+        para("2.主な相手先別の販売実績及び総販売実績に対する割合は次のとおりであります。")
+        + table(["相手先", "金額（百万円）", "割合（％）"], ["誤読防止社", "200", "20.0"])
+    )
+    none_zip = customers_zip(
+        [(IFRS_CUSTOMERS, para("(6)主要な顧客に関する情報", "10%以上を占める顧客がないため記載を省略しております。"), CURRENT),
+         ("jpcrp_cor:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock", mda, CURRENT)],
+        [("RevenueIFRS", 1_000 * MILLION, CURRENT)],
+    )
+    assert read_customers(none_zip).status == "none"
+
+    parsed_zip = customers_zip(
+        [(IFRS_CUSTOMERS, para("（単位：百万円）") + table(HEAD, ["注記の顧客", "300", "本体"]), CURRENT),
+         ("jpcrp_cor:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock", mda, CURRENT)],
+        [("RevenueIFRS", 1_000 * MILLION, CURRENT)],
+    )
+    got = read_customers(parsed_zip)
+    assert (got.status, _rows(got)) == ("parsed", [("注記の顧客", "本体", 300 * MILLION)])
