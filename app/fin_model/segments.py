@@ -1,4 +1,3 @@
-"""事業別実績は開示と同じ累計を残し、比較可能な期だけ単独値を計算する。"""
 from datetime import date
 
 from .issues import SCHEMA, error
@@ -45,7 +44,6 @@ def segment_periods(table, ids, quarters):
 
 
 def bind_segments(doc, actuals):
-    """DB 値を計算用の行だけに入れる。保存文書には戻さない。"""
     layer = doc.segments
     if not layer:
         return doc, []

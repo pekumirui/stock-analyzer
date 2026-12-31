@@ -1476,7 +1476,7 @@ function modelSegmentsHtml(doc, plan, c, actuals, selected){
   const actualIds = (plan.quarters || []).filter(q => q.isActual).map(q => q.id).reverse();
   const ids = actualIds.filter(id => periods[id] || layer);
   if(!ids.length && !layer) return '<div class="fm-seg-head"><b>セグメント</b> 実績なし · 単一セグメントかどうかは要確認</div>';
-  const id = ids.includes(selected) ? selected : ids[0];
+  const id = ids.includes(selected) ? selected : (ids.find(q => periods[q]) || ids[0]);
   const period = periods[id];
   const facts = period?.items || {};
   const forecast = modelKpiPeriod(doc, plan, c);
@@ -1515,7 +1515,7 @@ function modelSegmentsHtml(doc, plan, c, actuals, selected){
   return `<div class="fm-seg-head"><b>${title}</b><span>調査 ${done} / ${count}</span>
     ${options ? `<select aria-label="セグメント実績期">${options}</select>` : ""}
     ${modelEsc(span)}<span>百万円</span></div>
-    <div class="fm-seg-scroll"><table><thead><tr><th rowspan="2">事業</th><th colspan="3">実績 · ${period ? "開示期間" : "単独"}</th>
+    <div class="fm-seg-scroll"><table class="sheet"><thead><tr><th rowspan="2">事業</th><th colspan="3">実績 · ${period ? "開示期間" : "単独"}</th>
     <th colspan="3">${modelEsc(forecast.periodLbl)} 予想 · 単独</th><th rowspan="2">AI調査</th></tr>
     <tr><th>外部売上</th><th>利益</th><th>利益率</th><th>外部売上</th><th>利益</th><th>利益率</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
