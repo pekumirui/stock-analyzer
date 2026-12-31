@@ -35,7 +35,7 @@ SERIES_LABEL_RE = re.compile(r"[A-Za-z]+(?: [A-Za-z]+)?(?: [0-9]+(?:\.[0-9]+)*)?
 LEGACY_MODEL_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}/[a-z0-9][a-z0-9._-]{0,79}$")
 PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
 SUMMARY_ACTUAL_QS = 4
-SETTABLE_KEYS = ("meta", "horizon", "theses", "plAnchors", "actualOverrides", "scenarios")
+SETTABLE_KEYS = ("meta", "horizon", "theses", "plAnchors", "actualOverrides", "scenarios", "segments")
 PUT_KEYS = frozenset({"doc", "dry_run", "author_ai", "author_version"})
 PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run", "author_ai", "author_version", "model_key"})
 _ANCHORS = ("after", "before")
@@ -231,6 +231,8 @@ def _extra_issues(raw: object, code: str, check: ModelCheck) -> list[dict[str, s
     if isinstance(given, str) and (given.upper() + "0" if len(given) == 4 else given.upper()) != code:
         out.append(_schema_error(f"meta.code {given} がパスの銘柄 {code} と違う"))
     if check.model is not None:
+        if check.model.doc.get("segments"):
+            out.extend(_schema_error(i.message) for i in check.issues if i.code == "SEGMENT_COVERAGE")
         size = len(json.dumps(check.model.doc, separators=(",", ":")))
         if size > MAX_DOC_BYTES:
             out.append(_schema_error(f"文書が {size} バイトある。MCP で送れる {MAX_DOC_BYTES} バイト以下にする（行・論点・basis を減らす）"))

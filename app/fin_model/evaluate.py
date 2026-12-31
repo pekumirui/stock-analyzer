@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
+from app.fin_model.segments import reconcile
 from app.fin_model.document import finite_number
 from app.fin_model.formula import BINARY, COMPARISONS, VARIADIC, Node, children
 from app.fin_model.issues import (
@@ -517,6 +518,7 @@ def evaluate(
     _expand(plan, pins, base, issues)
     grid = _quarters(plan, actual, market, pins, allowed, issues)
     issues += _jumps(plan, grid)
+    issues += reconcile(doc, plan, grid)
     annuals = _annuals(plan, grid, market, issues)
     quarters = {row: {q: cells[row] for q, cells in grid.items()} for row in plan["aggs"]}
     valuations = _valuations(annuals, plan["anchors"], market, actuals.get("guidance"))

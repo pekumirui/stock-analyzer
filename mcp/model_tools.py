@@ -196,6 +196,15 @@ def _wanted_rows(doc: dict[str, Any], args: dict[str, Any]) -> list[dict[str, An
     return [row for row in all_rows if row["id"] in set(rows)]
 
 
+SEGMENT_NOTE = (
+    "作成時に必ず model_snapshot の `segments` を読み、全事業を調べる。期ごとの start〜end は開示期間（累計を含む）。items の sales は外部売上、totalSales は内部込み、profit は開示利益。salesQ・profitQ は計算できた3か月単独値（百万円）。累計を単独に転記しない。\n"
+    "文書の `segments` に mode、evidence（区分の出典）、items（配列）を置く。開示ありは disclosed。単一と開示本文で確認したら single（全社1件）、データなしは単一と推定せず説明資料などで補う manual。既存版への追加は model_patch の set.segments。項目例は次の通り。\n"
+    "{\"name\":\"サービス他\",\"salesRow\":\"svc_sales\",\"profitRow\":\"svc_op\",\"research\":\"保守契約の増加と人件費が採算に影響\",\"evidence\":\"決算説明資料 p.6\",\"nextCheck\":\"契約数の増減と粗利率を確認\",\"kpiRows\":[\"contracts\"]}\n"
+    "- name は開示名と一致させる。その他も調査し、消去・全社には adjustment=true を付ける。各事業で市場・競合、増減収益の要因、予想根拠、出典、次回の確認点とKPI行を記入する。未調査は SEGMENT_COVERAGE、予想合計の不一致は SEGMENT_TOTAL。\n"
+    "- 売上と利益は重複しない jpy_m、sum の行id。単独実績はDB優先で自動入力する。欠ける実績は出典をbasisに書いて補う。予想はKPIから式で作り、調整額も含めてPLに集計する。利益定義が違えば営業利益への調整を明記。single なら net_sales と operating_income を直接指定できる。\n"
+)
+
+
 def snapshot_text(context: dict[str, Any], as_of: str, *, include_price: bool = True) -> str:
     actuals = context.get("actuals") or {}
     quarters = actuals.get("quarters") or {}
@@ -208,9 +217,11 @@ def snapshot_text(context: dict[str, Any], as_of: str, *, include_price: bool = 
         "as_of": as_of,
         "consolidation": context["consolidation"],
         "unit": "JPY million",
-        "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結を始める前の期は個別の値が入る）。None は未開示か、基準変更・変則決算で単独差が作れない期",
+        "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結を始める前の期は個別の値が入る）。None は未開示か、基準変更・変則決算で単独差が作れない期。\n"
+                + SEGMENT_NOTE,
         "market": market,
         "quarters": dict(list(quarters.items())[-SNAPSHOT_QUARTERS:]),
+        **({"segments": actuals["segments"]} if actuals.get("segments") else {}),
         "guidance": actuals.get("guidance"),
         "latestBsDate": bs.get("latestBsDate"),
         "period": bs.get("period"),

@@ -760,3 +760,14 @@ def test_選んだ仮説の関連項目を含むツリーを開き予想値を�
     assert not related(got["closed"])
     assert 'aria-expanded="true" data-thesis-index="1"' in got["cards"]
     assert 'data-goto="utilization">稼働率<strong>88.5%</strong>' in got["cards"]
+
+
+def test_segment_table_shows_unresearched_business_and_escapes_names():
+    html = _run("""
+      const plan = {quarters:[{id:'2027-1Q',isActual:true},{id:'2027-2Q',isActual:false}]};
+      const items = {'<小売>':{sales:100,profit:10},'全社':{adjustment:true,profit:-1}};
+      const segments = {'2027-1Q':{start:'2026-04-01',end:'2026-06-30',items}};
+      return modelSegmentsHtml(res.doc, plan, {computed:{quarters:{}}}, {segments});
+    """)
+    assert "調査 0 / 1" in html and "&lt;小売&gt;" in html and "10.0%" in html
+    assert "未調査" in html and "27/2QE" in html

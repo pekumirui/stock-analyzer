@@ -296,3 +296,21 @@ def test_直近_BS_の現預金と有利子負債からネット現金を出す(
     earlier = build_market(db, STITCH, as_of=datetime(2025, 6, 20, 14, 59))
     assert earlier["latestBsDate"] == "2024-09-30" and earlier["cashM"] is None and earlier["debtM"] is None
     assert build_market(db, STITCH, consolidation="non_consolidated", as_of=datetime(2025, 6, 20, 15))["latestBsDate"] == "2025-03-31"
+
+
+def test_segment_snapshot_uses_fiscal_year_and_disclosure_time(db):
+    from app.models import XbrlSegment
+
+    filing = db.query(XbrlFiling).filter_by(code=CODE, doc_id="081220261210000001").one()
+    item = XbrlStdItem(code="seg_external_sales", statement="SEG", label_ja="外部顧客への売上高")
+    db.add(item)
+    db.flush()
+    db.add(XbrlSegment(code=CODE, filing_id=filing.id, std_item_id=item.id, axis="OperatingSegmentsAxis",
+                       member="RetailReportableSegmentMember", member_label_ja="小売", member_kind="segment",
+                       is_consolidated=True, period_type="Q1", period_start=date(2026, 8, 1),
+                       period_end=date(2026, 10, 31), value=150 * M, unit="JPY", generated_at=filing.submitted_at))
+    db.flush()
+    before = model_context(db, CODE, as_of=datetime(2026, 12, 10, 14, 59))
+    assert "segments" not in before["actuals"]
+    after = model_context(db, CODE, as_of=datetime(2026, 12, 10, 15, 31))
+    assert after["actuals"]["segments"]["2027-1Q"]["items"]["小売"]["salesQ"] == 150

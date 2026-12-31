@@ -19,7 +19,7 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 - 旧 `default` や候補から外れた系列も `model_key` を指定して参照できる。過去の作成 AI は書き換えない。旧系列を元に新しい予想を保存するときは、文書を取得して今回の AI の系列に `model_put` する
 - 最新の版と `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにその版を返す（`unchanged: true`）。同じ保存を繰り返しても結果は同じ
 - 保存するのは検証を通った `schemaVersion: "2.0"` の文書だけ。構造の error が無く、上書きなしの計算と、すべてのシナリオの計算に error が無いこと（`check_model(..., market=, actuals=).saveable`）。落ちたら保存せず、`422 MODEL_INVALID` の `error.issues` に issue を全部返す。warning（`RULER_FORMULA`・`FORECAST_JUMP`・`HAND_RATIO` など）は保存を止めず、保存できた返事の `issues` に入れて AI に見せる
-- API が足す検証は 2 つ。`meta.code`（4 字は末尾に 0 を足す）がパスの銘柄と同じであること、文書が 1,000,000 バイト以下であること（nginx が `/mcp` の本文を `client_max_body_size` までしか通さないので、保存できた文書はいつでも `model_put` で送り直せる）。どちらも `SCHEMA` の issue
+- API では、segments 付き文書で開示事業の調査が抜けていないかも検証する。`meta.code`（4 字は末尾に 0 を足す）がパスの銘柄と同じであること、文書が 1,000,000 バイト以下であること（nginx が `/mcp` の本文を `client_max_body_size` までしか通さないので、保存できた文書はいつでも `model_put` で送り直せる）。いずれも `SCHEMA` の issue
 - 保存するのは正規化した文書（エンジンが読んだ後の形）だけ。`plan`・`market`・`actuals`・`computed` は保存せず、読むたびに DB と文書から作る。株価の動きや保存後に発表された新しい四半期決算（`postSaveQuarters`）、エンジンの修正がそのまま全モデルに効く
 - 銘柄マスタ（`stocks`）に無い銘柄も保存できる。DB に株価や決算が無いときは `market`・`actuals` を `null` にしてエンジンの既定値で計算する。一覧の `name` は `stocks.name`、無ければ文書の `meta.companyName`
 - `PATCH` は最新の版に `delete_rows` → `rows` → `set` の順に当ててから、丸ごと検証する。`revision` を渡すと、最新と違うとき `409 VERSION_MISMATCH`（`error.revision` が最新）。渡さなくても、読んでから書くまでに別の保存が入れば同じ 409 になる
@@ -58,3 +58,7 @@ AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE 
 ## 対象外
 
 画面での編集の保存、Excel 出力、共有 URL、複数銘柄の比較、モデルの削除、旧 `schemaVersion: "1.0"` との互換。
+
+## セグメント
+
+任意の `segments` は調査・出典・売上と利益とKPIの行参照を保持する。詳細は `app/fin_model/guide.md`。実績は計算計画にのみ差し込み、保存文書へ複製しない。調査のない旧版でも開示値を表示する。

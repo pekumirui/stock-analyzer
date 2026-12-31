@@ -6,6 +6,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from ..xbrl.segments import segment_table
+from .segments import segment_periods
 from ..config import EARNINGS_PARAMS as EP
 from ..market.analytics import (
     ORDER,
@@ -288,6 +290,16 @@ def model_context(db: Session, code5: str, *, doc: object = None, consolidation:
         "actuals": build_actuals(db, code5, consolidation=consolidation, as_of=as_of,
                                  actual_through=actual_through or doc_through, hist=hist),
     }
+    quarters = out["actuals"]["quarters"]
+    if quarters:
+        basis = _consolidated(consolidation)
+        ids = {s.period_end.isoformat(): quarter_id(s.fiscal_year_end, ORDER[s.type_of_period])
+               for s in hist if is_actual(s) and s.period_end and s.fiscal_year_end
+               and ORDER.get(s.type_of_period) and is_consolidated(s) == basis}
+        table = segment_table(db, code5, "quarterly", HISTORY_QUARTERS + 1, as_of, model_basis=basis)
+        periods = segment_periods(table, ids, quarters)
+        if periods:
+            out["actuals"]["segments"] = periods
     if with_bs:
         out["bs"] = bs
     return out

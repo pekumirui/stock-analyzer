@@ -1442,6 +1442,7 @@ function modelMount(res){
   const st = stockModel;
   const host = $("#st-sub-model");
   if(host) host.dataset.mounted = `${res.code}|${res.model_key || "default"}|${res.revision}`;
+  if($("#fm-segments")) $("#fm-segments").innerHTML = "";
   st.thesisIndex = 0;
   st.treeRoot = "";
   st.treeSelected = "";
@@ -1468,6 +1469,80 @@ function modelMount(res){
   modelRender();
 }
 
+function modelSegmentsHtml(doc, plan, c, actuals, selected){
+  const periods = actuals?.segments || {};
+  const layer = doc.segments;
+  const notes = new Map((layer?.items || []).map(s => [s.name, s]));
+  const actualIds = (plan.quarters || []).filter(q => q.isActual).map(q => q.id).reverse();
+  const ids = actualIds.filter(id => periods[id] || layer);
+  if(!ids.length && !layer) return '<div class="fm-seg-head"><b>セグメント</b> 実績なし · 単一セグメントかどうかは要確認</div>';
+  const id = ids.includes(selected) ? selected : (ids.find(q => periods[q]) || ids[0]);
+  const period = periods[id];
+  const facts = period?.items || {};
+  const forecast = modelKpiPeriod(doc, plan, c);
+  const names = [...new Set([...Object.keys(facts), ...notes.keys()])];
+  const labels = modelRowLabels(doc);
+  const fmtM = n => modelFmt(n, "jpy_m", 0);
+  const rowValue = key => c.computed.quarters?.[key]?.[id];
+  const cells = (sales, profit, adj) => {
+    const margin = !adj && sales > 0 && profit != null ? profit / sales : null;
+    return `<td>${fmtM(sales)}</td><td class="${profit < 0 ? "negative" : ""}">${fmtM(profit)}</td><td>${modelFmt(margin, "pct")}</td>`;
+  };
+  let count = 0, done = 0;
+  const details = [];
+  const rows = names.map((name, index) => {
+    const note = notes.get(name), fact = Object.hasOwn(facts, name) ? facts[name] : null;
+    const adj = fact?.adjustment ?? note?.adjustment;
+    if(!adj){ count++; if(note) done++; }
+    const sales = fact ? fact.sales : rowValue(note.salesRow);
+    const profit = fact ? fact.profit : rowValue(note.profitRow);
+    const src = fact ? "自動" : layer?.mode === "single" ? "全社PL" : "AI入力";
+    if(note) details.push(`<div hidden data-seg-note="${index}" class="fm-seg-note"><strong>${modelEsc(name)}</strong> ·
+      <b>AI調査</b> ${modelEsc(note.research)}<br><b>出典</b> ${modelEsc(note.evidence)}
+      <br><b>次回確認</b> ${modelEsc(note.nextCheck)}<br>
+      ${[note.salesRow, note.profitRow, ...note.kpiRows].map(k =>
+        `<button type="button" class="fm-chip" data-goto="${modelEsc(k)}">${modelEsc(labels[k] || k)}</button>`).join("")}
+      </div>`);
+    const detail = note ? `<button type="button" class="fm-seg-toggle" data-seg="${index}" aria-expanded="false">調査済 ▾</button>`
+      : adj ? "調整" : '<span class="pending">未調査</span>';
+    return `<tr><th scope="row">${modelEsc(name)} <small>${src}${period && !fact ? "・単独" : ""}</small></th>
+      ${cells(sales, profit, adj)}${cells(note ? forecast.valOf(note.salesRow) : null, note ? forecast.valOf(note.profitRow) : null, adj)}
+      <td>${detail}</td></tr>`;
+  }).join("");
+  const options = ids.map(q => `<option value="${modelEsc(q)}"${q === id ? " selected" : ""}>${modelEsc(modelQuarterLabel(q, true))}</option>`).join("");
+  const span = period ? `${period.start} 〜 ${period.end} · 開示期間` : "3か月単独";
+  const title = layer?.mode === "single" ? "単一セグメント" : "セグメント別業績";
+  return `<div class="fm-seg-head"><b>${title}</b><span>調査 ${done} / ${count}</span>
+    ${options ? `<select aria-label="セグメント実績期">${options}</select>` : ""}
+    ${modelEsc(span)}<span>百万円</span></div>
+    <div class="fm-seg-scroll"><table class="sheet"><thead><tr><th rowspan="2">事業</th><th colspan="3">実績 · ${period ? "開示期間" : "単独"}</th>
+    <th colspan="3">${modelEsc(forecast.periodLbl)} 予想 · 単独</th><th rowspan="2">AI調査</th></tr>
+    <tr><th>外部売上</th><th>利益</th><th>利益率</th><th>外部売上</th><th>利益</th><th>利益率</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    ${details.join("")}
+    <div class="fm-seg-foot">利益率は外部売上比。– は未開示・未設定。${period ? " 書類 " + modelEsc(period.source) : ""}
+    ${layer ? modelEsc(layer.evidence) : ""}</div>`;
+}
+
+function modelRenderSegments(res, c){
+  const el = $("#fm-segments");
+  if(!el) return;
+  const draw = id => {
+    el.innerHTML = modelSegmentsHtml(res.doc, res.plan, c, res.actuals, id);
+    const select = el.querySelector?.("select");
+    for(const btn of el.querySelectorAll?.("[data-seg]") || []){
+      btn.onclick = () => {
+        const open = btn.getAttribute("aria-expanded") !== "true";
+        for(const other of el.querySelectorAll("[data-seg]")) other.setAttribute("aria-expanded", String(open && other === btn));
+        for(const note of el.querySelectorAll("[data-seg-note]")) note.hidden = !open || note.dataset.segNote !== btn.dataset.seg;
+      };
+    }
+    if(select) select.onchange = () => draw(select.value);
+  };
+  draw(el.querySelector?.("select")?.value);
+}
+
+
 function modelRender(){
   const st = stockModel, res = st.res;
   if(!res || !res.plan) return;
@@ -1476,6 +1551,7 @@ function modelRender(){
   const labels = modelRowLabels(doc);
 
   modelRenderNav();
+  modelRenderSegments(res, c);
   $("#fm-strip").innerHTML = modelStripHtml(res, c, st);
   const issuesEl = $("#fm-issues");
   issuesEl.hidden = !st.issuesOpen || !c.issues.length;
@@ -1817,6 +1893,6 @@ if(typeof module !== "undefined" && module.exports){
     modelSeriesLabel, modelSeriesShortLabel, modelNavHtml, modelSummaryBarHtml, modelSummaryHtml,
     modelKpiTreeHtml, modelStripHtml, modelThesesHtml, modelSheetHtml, modelPopHtml, modelTipHtml,
     modelIssuesHtml, modelAuthorsHtml, modelGuidanceDiff, modelSetEdit, modelStepEdit,
-    modelAct, modelMount, modelRender, modelFreshState,
+    modelSegmentsHtml, modelAct, modelMount, modelRender, modelFreshState,
   };
 }
