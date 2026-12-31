@@ -450,10 +450,12 @@ function fcAmt(r, k){
   const b = r.bounds && r.bounds[k];
   return b ? rangeTxt(b, mil) : amt(r.values && r.values[k]);
 }
+function finMargin(values, k){
+  const m = margin(values, k);
+  return m==null ? "" : `<span class="opm${m<0?" loss":""}">(${fmt(m,1)}%)</span>`;
+}
 function rateAmt(r, k){
-  const m = margin(r.values, k);
-  const rate = m==null ? "" : `<span class="opm${m<0?" loss":""}">(${fmt(m,1)}%)</span>`;
-  return `${fcAmt(r, k)}${rate}`;
+  return fcAmt(r, k) + finMargin(r.values, k);
 }
 const finAmt = (r, k) => k==="operating_profit" || k==="gross_profit" ? rateAmt(r, k) : fcAmt(r, k);
 const finEps = r => r.bounds && r.bounds.eps ? rangeTxt(r.bounds.eps, v => fmt(v,1)) : epsTxt(r.values.eps);
