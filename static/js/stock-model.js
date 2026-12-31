@@ -922,7 +922,7 @@ function modelNextQuarterHtml(res, c, st){
   }).join("") : "";
   const mixed = [prior, previous].some(q => history[q]?.consolidated === (doc.meta.consolidation === "non_consolidated"));
   return `<div class="fm-heading"><b>${actual ? "予想と実績" : "次Q予想"}　${modelEsc(target)} 単独</b>百万円・EPSは円</div>`
-    + `<div class="fm-next"><table><thead><tr><th>項目</th><th>試算</th><th>前年同期差</th><th>前Q差</th>`
+    + `<div class="fm-next"><table class="sheet"><thead><tr><th>項目</th><th>試算</th><th>前年同期差</th><th>前Q差</th>`
     + (actual ? "<th>実績</th><th>実績−試算</th>" : "")
     + `</tr></thead><tbody>${rows}</tbody></table></div>`
     + (mixed ? "<p>比較対象に連結区分の異なる期があります。</p>" : "")
