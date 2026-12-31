@@ -4549,9 +4549,9 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "財務モデル",
         (
             "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
-            "文書は model_put で 1 回だけ送り、error が返ったときだけ直して送り直す。"
-            "model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめる。直しは model_get で読んで model_patch。"
-            "保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。"
+            "一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。"
+            "未保存の文書を model_compute の doc に渡し、表・会社計画差・バリュエーションを確認する。検証と修正は保存前に終える。"
+            "初回は model_put、更新は元の revision を指定した model_patch で変更をまとめる。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。"
             "銘柄分析レポートは保存したモデルの版に report_put で付け、部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
         ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",

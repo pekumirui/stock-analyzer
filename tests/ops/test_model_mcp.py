@@ -502,3 +502,30 @@ def test_report_patch_で指定した節だけ直し元のレポートを残す(
     got = json.loads(_call("report_get", {"code": "2105", "id": patched["id"]})[0])
     assert got["doc"]["stance"] == "cautious" and got["doc"]["sections"]["outlook"] == "次の決算は受注を見る。"
     assert got["doc"]["sections"]["summary"] == report_doc()["sections"]["summary"]
+
+
+def test_下書きの試算と検証を繰り返しても初回と更新で各一版だけ残る():
+    code = "2197"
+    args = {**AUTHOR, "code": code}
+    ref = {"code": code, "model_key": LABEL}
+    doc = _doc(code)
+    for rev in (1, 2):
+        for check in ("仮の確認条件", f"確定した確認条件 {rev}"):
+            doc["theses"][0]["nextQuarterCheck"] = check
+            assert not _call("model_compute", {"doc": doc})[1]
+            if rev == 1:
+                tool, payload = "model_put", {**args, "doc": doc}
+            else:
+                tool = "model_patch"
+                payload = {**args, **ref, "revision": rev - 1, "set": {"theses": doc["theses"]}}
+            trial = _body(_call(tool, {**payload, "dry_run": True})[0])
+            assert not trial["saved"] and trial["revision"] is None
+        saved = _body(_call(tool, payload)[0])
+        assert saved["revision"] == rev
+        report = {**args, "model_key": saved["model_key"], "model_revision": saved["revision"], "doc": report_doc()}
+        assert not _call("report_put", {**report, "dry_run": True})[1]
+        assert not _call("report_put", report)[1]
+        got = json.loads(_call("model_get", ref)[0])
+        assert got["revisions"] == list(range(1, rev + 1))
+        assert got["doc"]["theses"] == doc["theses"]
+        doc = got["doc"]
