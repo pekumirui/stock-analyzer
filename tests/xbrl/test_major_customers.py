@@ -316,3 +316,70 @@ def test_mda_fallback_does_not_override_none_or_parsed_segment_note():
     )
     got = read_customers(parsed_zip)
     assert (got.status, _rows(got)) == ("parsed", [("注記の顧客", "本体", 300 * MILLION)])
+
+
+def test_prior_only_none_sentence_does_not_mask_current_year_customer():
+    note = para(
+        "(6)主要な顧客に関する情報",
+        "前連結会計年度において、外部顧客への売上高のうち連結損益計算書の売上高の10％以上を占める顧客グループがないため、記載を省略しております。",
+        "当連結会計年度において、外部顧客への売上高のうち連結損益計算書の売上高の10％以上を占める顧客グループはSamsungグループであります。",
+    )
+    mda = (
+        para("２．当連結会計年度において、主な相手先別の販売実績および当該販売実績の総販売実績に対する割合は次のとおりであります。")
+        + table(["相手先", "金額 (百万円)", "割合 (％)"], ["Samsung Electronics Co., Ltd.", "55,325", "11.4％"])
+    )
+    content = customers_zip(
+        [(IFRS_CUSTOMERS, note, CURRENT),
+         ("jpcrp_cor:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock", mda, "FilingDateInstant")],
+        [("RevenueIFRS", 486_507 * MILLION, CURRENT)],
+    )
+    got = read_customers(content)
+    assert (got.status, got.period_end, _rows(got)) == (
+        "parsed", date(2026, 3, 31), [("Samsung Electronics Co., Ltd.", None, 55_325 * MILLION)]
+    )
+
+    both_none = _read(
+        para(
+            "（ｃ）主要な顧客の情報",
+            "単独で当社グループの収益の10％以上に貢献する顧客グループは、前連結会計年度においては存在しておりません。",
+            "なお、当連結会計年度で当社グループの収益の10％以上に貢献する顧客グループは存在しておりません。",
+        ),
+        1_000 * MILLION,
+        element=IFRS_CUSTOMERS,
+    )
+    assert both_none.status == "none"
+
+    wrapped_prior = _read(
+        para(
+            "（４）主要な顧客に関する情報",
+            "当社グループの連結売上収益の10％以上を占める顧客グループが存在しております。",
+            "なお、前連結会計年度においては連結売上収益の10％以上を占める顧客グループが存在しないため、記載",
+            "しておりません。",
+        ),
+        1_000 * MILLION,
+        element=IFRS_CUSTOMERS,
+    )
+    assert wrapped_prior.status == "failed"
+
+
+def test_cross_reference_single_segment_and_confidentiality_are_not_none():
+    mda = (
+        para("（注）主な相手先別の販売実績及び当該販売実績の総販売実績に対する割合は次のとおりであります。")
+        + table(["相手先", "金額（百万円）", "割合（％）"], ["株式会社マツキヨココカラ＆カンパニー", "133,361", "10.8"])
+    )
+    for note in (
+        para("３．主要な顧客ごとの情報", "「第２ 事業の状況 ４ 販売実績」に同様の情報を開示しているため、記載を省略しております。"),
+        para("３．主要な顧客ごとの情報", "なお、当社は「卸売事業」の単一セグメントであるため、関連するセグメント名の記載を省略しております。"),
+    ):
+        got = read_customers(customers_zip(
+            [(JP_CUSTOMERS, note, CURRENT),
+             ("jpcrp_cor:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock", mda, CURRENT)],
+            [("NetSales", 1_200_000 * MILLION, CURRENT)],
+        ))
+        assert (got.status, _rows(got)) == ("parsed", [("株式会社マツキヨココカラ＆カンパニー", None, 133_361 * MILLION)])
+
+    nda = _read(
+        para("３．主要な顧客ごとの情報", "主要な販売先に該当する社数は2社ありますが、販売先と秘密保持契約を締結しているため、顧客の名称、売上高の公表は控えさせていただきます。"),
+        1_000 * MILLION,
+    )
+    assert nda.status == "failed"

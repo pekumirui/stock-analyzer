@@ -62,6 +62,9 @@ _NONE_TEXT = re.compile(
     r"該当(?:事項)?(?:は|が)?(?:ありません|ございません|ない|なし)|ありません|ございません|おりません|"
     r"(?:は|が)ない|ないため|いない|存在しな|省略|控え"
 )
+_NOT_NONE = re.compile(
+    r"同様の情報を開示|単一セグメントであるため|秘密保持|守秘義務|公表(?:は|を)?控え"
+)
 _STATUS_RANK = {PARSED: 0, MISMATCH: 1, FAILED: 2, NONE: 3, NO_TABLE: 4}
 
 
@@ -340,11 +343,28 @@ def _read_items(items: list) -> _Rows:
     return out
 
 
+def _sentences(texts: list[str]) -> list[str]:
+    merged: list[str] = []
+    for raw in texts:
+        text = _SPACE.sub("", _norm(raw))
+        if not text or _heading(raw) or _unit_only([raw]):
+            continue
+        if merged and not merged[-1].endswith("。") and len(merged[-1]) > 20 and not _SECTION_HEADING.search(merged[-1][:60]):
+            merged[-1] += text
+        else:
+            merged.append(text)
+    return [part for text in merged for part in text.split("。") if part]
+
+
 def _sentence(texts: list[str]) -> str | None:
-    for text in texts:
-        for part in _SPACE.sub("", _norm(text)).split("。"):
-            if _NONE_TEXT.search(part):
-                return (part + "。")[-120:]
+    for part in _sentences(texts):
+        if not _NONE_TEXT.search(part):
+            continue
+        if _PRIOR.search(part) and not _CURRENT.search(part):
+            continue
+        if _NOT_NONE.search(part):
+            continue
+        return (part + "。")[-120:]
     return None
 
 
