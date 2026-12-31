@@ -891,6 +891,45 @@ function modelTreeBind(vp){
   });
 }
 
+function modelNextQuarterHtml(res, c, st){
+  const {doc, plan, market, actuals} = res;
+  const target = plan.quarters.find(q => !q.isActual)?.id;
+  if(!target) return "";
+  const prior = (Number(target.slice(0, 4)) - 1) + target.slice(4);
+  const previous = doc.horizon.actualThrough;
+  const history = actuals?.quarters || {};
+  const actual = history[target];
+  const grid = c.computed.quarters;
+  const diff = (a, b) => a == null || b == null ? null : a - b;
+  const rows = MODEL_PL_ANCHOR_ORDER.filter(id => doc.plAnchors[id]).map(id => {
+    const {label, unit} = MODEL_ANCHOR_META[id];
+    const value = grid[id][target], digits = id === "eps" ? 2 : undefined;
+    const delta = ref => modelFmtSigned(diff(value, grid[id][ref] ?? history[ref]?.[id]), unit, digits);
+    const result = actual ? `<td>${modelFmt(actual[id], unit, digits)}</td><td>${modelFmtSigned(diff(actual[id], value), unit, digits)}</td>` : "";
+    return `<tr><th scope="row">${label}</th><td><b>${modelFmt(value, unit, digits)}</b></td><td>${delta(prior)}</td><td>${delta(previous)}</td>${result}</tr>`;
+  }).join("");
+  const drivers = (doc.nextQuarter?.drivers || []).map(d => {
+    const row = doc.rows.find(r => r.id === d.rowId);
+    const value = modelFmt(grid[row.id][target], row.unit, modelRowDigits(row));
+    return `<li><b>${modelEsc(row.label)}　${value}</b>　${modelEsc(d.observed)}（${modelEsc(d.source)}・${modelEsc(d.published)}）`
+      + `<br>基本の仮定　${modelEsc(d.assumption)}　／　見直し　${modelEsc(d.invalidate)}</li>`;
+  }).join("");
+  const cases = doc.nextQuarter ? ["bear", "", "bull"].map(id => {
+    const scenario = doc.scenarios.find(s => s.id === id);
+    const base = id === (st.scenario || "") ? c.base
+      : modelEvaluate(doc, plan, modelScenarioOverrides(doc, id), market, actuals).computed;
+    return `<span>${modelEsc(scenario?.label || "基本")} <b>${modelFmt(base.quarters.operating_income[target], "jpy_m")}</b></span>`;
+  }).join("") : "";
+  const mixed = [prior, previous].some(q => history[q]?.consolidated === (doc.meta.consolidation === "non_consolidated"));
+  return `<div class="fm-heading"><b>${actual ? "予想と実績" : "次Q予想"}　${modelEsc(target)} 単独</b>百万円・EPSは円</div>`
+    + `<div class="fm-next"><table class="sheet"><thead><tr><th>項目</th><th>試算</th><th>前年同期差</th><th>前Q差</th>`
+    + (actual ? "<th>実績</th><th>実績−試算</th>" : "")
+    + `</tr></thead><tbody>${rows}</tbody></table></div>`
+    + (mixed ? "<p>比較対象に連結区分の異なる期があります。</p>" : "")
+    + (cases ? `<div class="fm-cases">営業利益（編集前）${cases}</div>` : "")
+    + (drivers ? `<details class="fm-drivers"><summary>予想の根拠と見直し条件</summary><ul>${drivers}</ul></details>` : "");
+}
+
 function modelStripHtml(res, c, st){
   const doc = res.doc, meta = doc.meta || {}, mk = res.market || {}, act = res.actuals || {};
   const revs = res.revisions || [];
@@ -980,6 +1019,7 @@ function modelStripHtml(res, c, st){
   const authorHtml = revs.length > 1 ? "" : modelAuthorsHtml(res);
 
   return `<div class="fm-strip-one">`
+    + modelNextQuarterHtml(res, c, st)
     + `<div class="fm-heading"><b>${annual ? "今期予想　" + modelEsc(modelFyYM(curFy, meta.fiscalYearEndMonth)) : "バリュエーション"}</b><span>金額単位　百万円</span>`
     + `<button class="fm-btn fm-read" type="button" data-read-report>銘柄分析レポート ↓</button></div>`
     + `<div class="fm-overview">${metrics}<div class="fm-val-track">${valItems}</div></div>`

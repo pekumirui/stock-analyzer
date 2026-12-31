@@ -205,6 +205,22 @@ SEGMENT_NOTE = (
 )
 
 
+def _periods(previous: str) -> tuple[str, str]:
+    year, q = int(previous[:4]), int(previous[5])
+    target = f"{year + (q == 4):04d}-{q % 4 + 1}Q"
+    return target, f"{int(target[:4]) - 1:04d}-{target[5:]}"
+
+
+def _focus(quarters: dict) -> dict | None:
+    if not quarters:
+        return None
+    previous = max(quarters)
+    target, prior = _periods(previous)
+    return {"quarter": target, "previous": previous, "yearAgo": prior,
+            "drivers": "月次・受注残・為替・同業のうち業績に効く数値を調べ、観測済みと残期間の仮定を分ける。"
+                       "model_guide の nextQuarter と bear・bull を作る。変則決算では対象期を開示で確認。"}
+
+
 def snapshot_text(context: dict[str, Any], as_of: str, *, include_price: bool = True) -> str:
     actuals = context.get("actuals") or {}
     quarters = actuals.get("quarters") or {}
@@ -217,6 +233,7 @@ def snapshot_text(context: dict[str, Any], as_of: str, *, include_price: bool = 
         "as_of": as_of,
         "consolidation": context["consolidation"],
         "unit": "JPY million",
+        "nextQuarter": _focus(quarters),
         "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結を始める前の期は個別の値が入る）。None は未開示か、基準変更・変則決算で単独差が作れない期。\n"
                 + SEGMENT_NOTE,
         "market": market,
@@ -282,6 +299,7 @@ class _View(NamedTuple):
     computed: dict[str, Any]
     ordered: list[tuple[str, dict]]
     anchor_order: tuple[str, ...]
+    next_cases: dict
 
 
 def _market_lines(v: _View) -> list[str]:
@@ -375,7 +393,64 @@ def _valuation_lines(v: _View) -> list[str]:
     return lines
 
 
+def _delta(value, ref):
+    return None if value is None or ref is None else value - ref
+
+
+def _next_lines(v: _View) -> list[str]:
+    previous = v.doc["horizon"]["actualThrough"]
+    target, prior = _periods(previous)
+    history = (v.actuals or {}).get("quarters") or {}
+    actual = history.get(target) or {}
+    grid = v.computed["quarters"]
+    lines = [f"## 次Q（{target} 単独・選択中の試算）",
+             f"項目\t予想\t前年同期 {prior}\t前年差\t前Q {previous}\t前Q差\t発表実績\t実績−予想"]
+
+    def cell(row, period):
+        return grid.get(row, {}).get(period, (history.get(period) or {}).get(row) if row in v.anchor_order else None)
+
+    def compare(label, row, reported=None):
+        value, year, last = (cell(row, p) for p in (target, prior, previous))
+        values = [value, year, _delta(value, year), last, _delta(value, last), reported, _delta(reported, value)]
+        lines.append(label + "\t" + "\t".join("–" if n is None else _number(n) for n in values))
+
+    for row in v.anchor_order:
+        if row in v.doc["plAnchors"]:
+            compare(ANCHOR_LABELS[row], row, actual.get(row))
+    for period, label in ((prior, "前年同期"), (previous, "前Q")):
+        if (history.get(period) or {}).get("consolidated") == (v.doc["meta"]["consolidation"] != "consolidated"):
+            lines.append(f"注意 {label} は連結区分が異なる")
+        gp, cost, op = (_delta(cell(row, target), cell(row, period))
+                        for row in ("gross_profit", "sga", "operating_income"))
+        if None not in (gp, cost, op):
+            lines.append(f"営業増減益（対{label}） 粗利 {_number(gp)} ＋ 販管費効果 {_number(-cost)}"
+                         f" ＋ その他差額 {_number(op - gp + cost)} ＝ {_number(op)}")
+    for item in (v.doc.get("segments") or {}).get("items", []):
+        facts = ((v.actuals or {}).get("segments") or {}).get(target, {}).get("items", {}).get(item["name"], {})
+        single = v.doc["segments"]["mode"] == "single"
+        compare(item["name"] + " 売上", item["salesRow"], actual.get("net_sales") if single else facts.get("salesQ"))
+        compare(item["name"] + " 利益", item["profitRow"], actual.get("operating_income") if single else facts.get("profitQ"))
+    for driver in (v.doc.get("nextQuarter") or {}).get("drivers", []):
+        row = driver["rowId"]
+        lines.append(f"{row}={_number(cell(row, target))}  観測 {driver['observed']}（{driver['source']} {driver['published']}）"
+                     f" → 仮定 {driver['assumption']} / 見直し {driver['invalidate']}")
+    if v.doc["scenarios"]:
+        lines.append("文書の前提別（追加上書きなし）")
+        for case in [None, *v.doc["scenarios"]]:
+            values = v.next_cases[case["id"] if case else None]
+            label = case["label"] if case else "基本"
+            lines.append(label + "  " + "  ".join(
+                ANCHOR_LABELS[r] + " " + (_number(values[r]) or "–")
+                for r in ("net_sales", "operating_income", "net_income", "eps")))
+        if v.doc.get("nextQuarter"):
+            profits = [v.next_cases[key]["operating_income"] for key in ("bear", None, "bull")]
+            if None not in profits and not profits[0] < profits[1] < profits[2]:
+                lines.append("要確認　弱気・基本・強気の営業利益が同額または逆転。対象期の式と上書き行を確認する")
+    return lines
+
+
 SECTIONS: tuple[tuple[str, Callable[[_View], list[str]]], ...] = (
+    ("nextQuarter", _next_lines),
     ("market", _market_lines),
     ("theses", _theses_lines),
     ("anchors", _anchor_lines),
@@ -430,7 +505,7 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
         head += (f"\n保存後に決算実績が入った四半期: {', '.join(fresh)}。horizon.actualThrough を進め、"
                  "論点の nextQuarterCheck を答え合わせする")
     view = _View(doc, plan, market, actuals, result.computed,
-                 _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted), PL_ANCHOR_ORDER)
+                 _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted), PL_ANCHOR_ORDER, check.next_cases)
     lines = [head]
     for name, build in SECTIONS:
         if name in sections:

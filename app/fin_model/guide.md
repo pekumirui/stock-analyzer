@@ -1,19 +1,23 @@
 # 財務モデルの書き方（schemaVersion 2.0）
 
-全社実績・会社計画・株価・株式数は書かない。保存・計算時に DB から `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）として入る。
+DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を補う。
+
+## 次Q単独を先に作る
+
+新規分析では `nextQuarter` に対象期 `quarter` と `drivers`（1〜30件）を書く。下例の各観測を行に結ぶ。月次・受注残・為替・同業は公表日と締切時刻を確認。未発表月は仮定とし、一過性費用・検収ずれを分離。基本は通常の式、`bear`・`bull` は対象期の行を上書き。`model_compute` の `sections=["nextQuarter"]` で前年差・前Q差・営業増減益と3案を照合。旧版は省略可。
 
 ## 作る手順
 
-1. `model_snapshot` に `code` と `as_of`（情報の締切）を渡し、全社と事業別の実績を確認。
+1. `model_snapshot` に `code` と `as_of` を渡し、全社と事業別の実績を確認。
 2. 同業他社・業界統計・マクロなど外部の数字を集め、会社の説明と食い違う点を論点にする。
 3. 論点（`theses`）を 2〜4 個書く。`hypothesis` は何が動くと PL のどこが動くか、`evidence` は出所、`nextQuarterCheck` は次の決算で何がどうなら直すか（数字で）。
 4. ドライバー行（`rows`）で PL アンカー（`plAnchors`）の式を書く。
    - **定規当てをしない。** 前年比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` になる。
-   - 売上は「数量 × 単価 × 期間」「受注残 × 消化率」のように、発生（受注・稼働）と認識（検収・期ずれ）が分かる形にする。
+   - 売上は「数量 × 単価 × 期間」「受注残 × 消化率」で発生（受注・稼働）と認識（検収・期ずれ）が分かる形にする。
    - 費用は固定費と変動費に分け、限界利益（売上 − 変動費）から固定費を引く。
-5. 更新は同系列の `model_get` の文書をコピー。`model_compute` に未保存の `doc` だけを渡し、会社計画差・PER・warning を確認。検証と修正をすべて済ませる。
+5. 更新は同系列の `model_get` の文書をコピー。`model_compute` に未保存の `doc` だけを渡し、会社計画差・warning を確認。検証と修正をすべて済ませる。
 6. 初回は `model_put`、更新は元の `revision` 付き `model_patch`。`author_ai` と Gemini 以外は番号を文字列で `author_version` に指定。不明なら試算のみ。`dry_run=true` で検証し、422 `MODEL_INVALID` は直して再検証。確定保存は 1 依頼につき同系列で最大 1 回。
-7. 先頭に「保存後に決算実績が入った四半期」が出たら、`actualThrough` を進め、`nextQuarterCheck` を答え合わせする。
+7. 先頭に「新しい実績」が出たら、`actualThrough` を進め、`nextQuarterCheck` を答え合わせする。
 
 ## 書き方の約束
 
@@ -39,7 +43,7 @@
 - `plAnchors`: `{ アンカー: { "formula": 式, "basis": 根拠 } }`
 - `actualOverrides`: `{ 四半期 id: { アンカー: { "value": 数値, "reason": 理由 } } }`。DB の実績が組替で使えない期だけ
 - `rows`（200 行まで）: `id`, `label`, `block`（`kpi` か、`parentAnchor` の要る内訳の `pl_breakdown`）, `parentId`, `kind`（`input`, `formula`, `subtotal`）, `unit`（`jpy_m`, `jpy`, `pct`, `count`, `days`, `ratio`）, `agg`（通期: `sum`, `end`, `avg`, `formula`）, `values`, `formula`, `allowNull`, `basis`（1〜300 字）, `step`
-  - `values` は `{ 期 id: 数値か null }` で、式より優先し、その期の参照も切る（実績期は `null` も同じ。内訳行も実績は売上・予想は単価に書けば互いを式で参照できる）。通期キーは書いていない四半期に（`sum` なら ÷4 で）入り、実績期にも入るので、予想だけの仮定は四半期キーで書く
+  - `values` は `{ 期 id: 数値か null }` で、式より優先し、その期の参照も切る（実績期は `null` も同じ）。通期キーは書いていない四半期に（`sum` なら ÷4 で）入り、実績期にも入るので、予想だけの仮定は四半期キーで書く
 - `scenarios`（0〜5 個）: `id`, `label`, `description`, `overrides`（`{ 行 id: { 期 id: 数値 } }`）
 
 ## 数式
@@ -52,33 +56,24 @@ error は `SCHEMA`（形の誤り）, `UNKNOWN_ROW`, `CYCLE`, `NULL_FORECAST`（
 
 ## 例
 
-人材サービス。実績期は開示の人員・純増と、その割り算の月単価。予想の人員と純増は `prev` と `yoy` で連鎖する。
+人材サービス（架空）。
 
 ```json
 {
-  "schemaVersion": "2.0",
-  "meta": {"code": "9556", "companyName": "見本株式会社", "asOfDate": "2026-12-11", "fiscalYearEndMonth": 3},
-  "horizon": {"startQuarter": "2026-3Q", "actualThrough": "2027-2Q", "endQuarter": "2028-4Q", "currentFy": "FY27"},
-  "theses": [
-    {"id": "hiring", "title": "採用", "hypothesis": "純増が前年同期の 1 割増", "evidence": "説明資料", "nextQuarterCheck": "3Q 末 830 人未満なら下げる", "rowIds": ["net_hires"]},
-    {"id": "price", "title": "単価", "hypothesis": "FY28 に 5% 上げ", "evidence": "同業", "nextQuarterCheck": "3Q 1.03 未満なら下げる", "rowIds": ["unit_price"]}
-  ],
-  "plAnchors": {
-    "net_sales": {"formula": "headcount * unit_price * 3", "basis": "人員 × 月単価 × 3"},
-    "gross_profit": {"formula": "net_sales * (1 - var_rate)", "basis": "限界利益"},
-    "sga": {"formula": "sga_fixed + net_hires * 0.5", "basis": "固定費 ＋ 採用費"},
-    "operating_income": {"formula": "gross_profit - sga", "basis": "粗利 − 販管費"},
-    "net_income": {"formula": "operating_income * 0.7", "basis": "税率 30%"},
-    "eps": {"formula": "net_income * 1000000 / market(\"netShares\")", "basis": "1 株"}
-  },
-  "rows": [
-    {"id": "net_hires", "label": "純増", "block": "kpi", "kind": "formula", "unit": "count", "agg": "sum", "formula": "yoy(net_hires) * (1 + hire_growth)", "values": {"2026-3Q": 12, "2026-4Q": 10, "2027-1Q": 18, "2027-2Q": 15}, "basis": "実績は開示"},
-    {"id": "hire_growth", "label": "純増の伸び", "block": "kpi", "kind": "input", "unit": "pct", "agg": "avg", "values": {"2027-3Q": 0.1, "2027-4Q": 0.1, "FY28": 0.1}, "basis": "採用環境"},
-    {"id": "headcount", "label": "期末人員", "block": "kpi", "kind": "formula", "unit": "count", "agg": "end", "formula": "prev(headcount) + net_hires", "values": {"2026-3Q": 780, "2026-4Q": 790, "2027-1Q": 808, "2027-2Q": 823}, "basis": "実績は開示"},
-    {"id": "unit_price", "label": "月単価", "block": "kpi", "kind": "formula", "unit": "jpy_m", "agg": "avg", "formula": "net_sales / (headcount * 3)", "values": {"2027-3Q": 1.05, "2027-4Q": 1.05, "FY28": 1.1}, "basis": "予想は仮定"},
-    {"id": "var_rate", "label": "外注比率", "block": "kpi", "kind": "input", "unit": "pct", "agg": "avg", "values": {"2027-3Q": 0.6, "2027-4Q": 0.6, "FY28": 0.6}, "basis": "原価明細"},
-    {"id": "sga_fixed", "label": "固定費", "block": "pl_breakdown", "parentAnchor": "sga", "kind": "input", "unit": "jpy_m", "agg": "sum", "values": {"2027-3Q": 340, "2027-4Q": 340, "FY28": 1400}, "basis": "本社費"}
-  ],
-  "scenarios": [{"id": "slow", "label": "採用難", "overrides": {"hire_growth": {"FY28": -0.2}}}]
+"schemaVersion":"2.0",
+"meta":{"code":"9556","companyName":"見本株式会社","asOfDate":"2026-12-11","fiscalYearEndMonth":3},
+"horizon":{"startQuarter":"2026-3Q","actualThrough":"2027-2Q","endQuarter":"2028-4Q","currentFy":"FY27"},
+"theses":[{"id":"hiring","title":"採用","hypothesis":"純増が前年同期の 1 割増","evidence":"説明資料","nextQuarterCheck":"3Q 末 830 人未満なら下げる","rowIds":["net_hires"]},
+{"id":"price","title":"単価","hypothesis":"FY28 に 5% 上げ","evidence":"同業","nextQuarterCheck":"3Q 1.03 未満なら下げる","rowIds":["unit_price"]}],
+"plAnchors":{"net_sales":{"formula":"headcount * unit_price * 3","basis":"人員 × 月単価 × 3"},"gross_profit":{"formula":"net_sales * (1 - var_rate)","basis":"限界利益"},"sga":{"formula":"sga_fixed + net_hires * 0.5","basis":"固定費 ＋ 採用費"},"operating_income":{"formula":"gross_profit - sga","basis":"粗利 − 販管費"},"net_income":{"formula":"operating_income * 0.7","basis":"税率 30%"},"eps":{"formula":"net_income * 1000000 / market(\"netShares\")","basis":"1 株"}},
+"rows":[{"id":"net_hires","label":"純増","block":"kpi","kind":"formula","unit":"count","agg":"sum","formula":"yoy(net_hires) * (1 + hire_growth)","values":{"2026-3Q":12,"2026-4Q":10,"2027-1Q":18,"2027-2Q":15},"basis":"実績は開示"},
+{"id":"hire_growth","label":"純増の伸び","block":"kpi","kind":"input","unit":"pct","agg":"avg","values":{"2027-3Q":0.1,"2027-4Q":0.1,"FY28":0.1},"basis":"採用環境"},
+{"id":"headcount","label":"期末人員","block":"kpi","kind":"formula","unit":"count","agg":"end","formula":"prev(headcount) + net_hires","values":{"2026-3Q":780,"2026-4Q":790,"2027-1Q":808,"2027-2Q":823},"basis":"実績は開示"},
+{"id":"unit_price","label":"月単価","block":"kpi","kind":"formula","unit":"jpy_m","agg":"avg","formula":"net_sales / (headcount * 3)","values":{"2027-3Q":1.05,"2027-4Q":1.05,"FY28":1.1},"basis":"予想は仮定"},
+{"id":"var_rate","label":"外注比率","block":"kpi","kind":"input","unit":"pct","agg":"avg","values":{"2027-3Q":0.6,"2027-4Q":0.6,"FY28":0.6},"basis":"原価明細"},
+{"id":"sga_fixed","label":"固定費","block":"pl_breakdown","parentAnchor":"sga","kind":"input","unit":"jpy_m","agg":"sum","values":{"2027-3Q":340,"2027-4Q":340,"FY28":1400},"basis":"本社費"}],
+"scenarios":[{"id":"bear","label":"採用難","overrides":{"hire_growth":{"2027-3Q":-0.25}}},
+{"id":"bull","label":"採用加速","overrides":{"hire_growth":{"2027-3Q":0.5}}}],
+"nextQuarter":{"quarter":"2027-3Q","drivers":[{"rowId":"hire_growth","published":"2026-12-10","source":"月次人員表","observed":"10〜11月純増9人","assumption":"12月4人を加え前年12人比約1割増","invalidate":"12月純増2人以下"}]}
 }
 ```

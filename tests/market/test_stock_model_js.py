@@ -771,3 +771,17 @@ def test_segment_table_shows_unresearched_business_and_escapes_names():
     """)
     assert "調査 0 / 1" in html and "&lt;小売&gt;" in html and "10.0%" in html
     assert "未調査" in html and "27/2QE" in html
+
+
+def test_次Qは単独予想と発表後の誤差を表示し出典をエスケープする():
+    got = _run(r"""
+        const {doc, plan, market, actuals} = res;
+        doc.nextQuarter = {drivers: [{rowId:"hires", observed:"<b>実績</b>", source:"月次", published:"2026-12-10",
+          assumption:"採用継続", invalidate:"採用停止"}]};
+        const c = modelCompute(doc, plan, "", {}, market, actuals);
+        const before = modelNextQuarterHtml(res, c, modelFreshState());
+        actuals.quarters["2027-2Q"] = {operating_income:0};
+        return [before, modelNextQuarterHtml(res, c, modelFreshState())];""")
+    assert "次Q予想" in got[0] and "2027-2Q" in got[0] and "実績−試算" not in got[0]
+    assert "実績−試算" in got[1] and "前年同期差" in got[1]
+    assert "&lt;b&gt;実績&lt;/b&gt;" in got[1] and "採用停止" in got[1]

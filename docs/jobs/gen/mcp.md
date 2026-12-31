@@ -859,7 +859,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_snapshot`
 
-財務モデルを作る材料を as_of 時点で読めるものだけで返す。過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、セグメント別実績（segments、累計と3か月単独）、最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。include_price=false で market から株価・時価総額を外し、株式数と BS 項目だけ返せる。
+次Qの対象期・前年同期・前Q（nextQuarter）と財務モデルを作る材料を as_of 時点で読めるものだけで返す。過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、セグメント別実績（segments、累計と3か月単独）、最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。include_price=false で market から株価・時価総額を外し、株式数と BS 項目だけ返せる。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -901,7 +901,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_compute`
 
-財務モデルを最新の株価・決算実績で計算し、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表、会社計画差、バリュエーション（PER・EV/営業利益）、issue を返す。code で保存した版を、doc で保存しない文書を計算する（どちらか 1 つ。何も保存しない）。
+財務モデルを最新の株価・決算実績で計算し、次Q単独の比較・増減益・シナリオ・答え合わせ（nextQuarter）、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表、会社計画差、バリュエーション（PER・EV/営業利益）、issue を返す。code で保存した版を、doc で保存しない文書を計算する（どちらか 1 つ。何も保存しない）。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -932,14 +932,14 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_patch`
 
-最新の財務モデルを部分的に直し、新しい版として保存する。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios、segments のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
+最新の財務モデルを部分的に直し、新しい版として保存する。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios、segments、nextQuarter のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `rows` |  | array[object] | whole rows to replace or add; optional after / before: row id to place it next to |
 | `delete_rows` |  | array[string] | row ids to delete |
-| `set` |  | object | top-level keys to replace whole: meta, horizon, theses, plAnchors, actualOverrides, scenarios, segments |
+| `set` |  | object | top-level keys to replace whole: meta, horizon, theses, plAnchors, actualOverrides, scenarios, segments, nextQuarter |
 | `revision` |  | integer | revision the patch was written against |
 | `model_key` |  | string | 省略可。指定する場合は保存時の系列名と一致させる（Gemini は選択名のみ）。 |
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |

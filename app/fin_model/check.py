@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.fin_model.document import parse_document, to_json
@@ -22,6 +22,7 @@ class ModelCheck:
     issues: tuple[Issue, ...]
     model: Model | None
     computed: dict[str, Any] | None
+    next_cases: dict[str | None, dict[str, float | None]] = field(default_factory=dict)
 
     @property
     def saveable(self) -> bool:
@@ -56,11 +57,18 @@ def check_model(
     base = evaluate_model(model, market=market, actuals=actuals)
     issues += base.issues
     known = {(i.code, i.row_id, i.period_id) for i in base.issues}
+    target = next(q["id"] for q in plan["quarters"] if not q["isActual"])
+
+    def snapshot(evaluation: Evaluation):
+        return {key: evaluation.computed["quarters"][key][target] for key in plan["anchors"]}
+
+    cases = {None: snapshot(base)}
     for scenario in model.doc["scenarios"]:
         sid = scenario["id"]
         result = evaluate_model(model, market=market, actuals=actuals, scenario_id=sid)
+        cases[sid] = snapshot(result)
         issues.extend(i.in_scenario(sid) for i in result.issues if (i.code, i.row_id, i.period_id) not in known)
-    return ModelCheck(tuple(issues), model, base.computed)
+    return ModelCheck(tuple(issues), model, base.computed, cases)
 
 
 def evaluate_model(
