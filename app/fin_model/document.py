@@ -133,7 +133,22 @@ class SegmentPlan(_Part):
     items: list[Segment] = Field(min_length=1, max_length=MAX_ROWS)
 
 
+class Driver(_Part):
+    row_id: Text
+    published: IsoDate
+    source: Basis
+    observed: Basis
+    assumption: Basis
+    invalidate: Basis
+
+
+class NextQuarter(_Part):
+    quarter: Quarter
+    drivers: list[Driver] = Field(min_length=1, max_length=30)
+
+
 class Document(_Part):
+    next_quarter: NextQuarter | None = None
     segments: SegmentPlan | None = None
     schema_version: Literal["2.0"]
     meta: Meta

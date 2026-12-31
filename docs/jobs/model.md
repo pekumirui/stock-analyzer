@@ -62,3 +62,9 @@ AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE 
 ## セグメント
 
 任意の `segments` は調査・出典・売上と利益とKPIの行参照を保持する。詳細は `app/fin_model/guide.md`。実績は計算計画にのみ差し込み、保存文書へ複製しない。調査のない旧版でも開示値を表示する。
+
+### 次Q単独の予想
+
+`model_snapshot.nextQuarter` の対象期は単独実績の最終期の次。文書では `nextQuarter.quarter` を actualThrough の次に合わせ、drivers に行ID、資料公表日、出所、観測、仮定、見直し条件を保存する。公表日は基準日まで。同日内の時刻は分析時に確認する。bear と bull は対象期の行を指定する。従来の文書ではこの項目を省ける。
+
+`model_compute` の nextQuarter 節は選択中の試算を前年同期・前Q・発表実績と比較する。営業利益差から粗利差と販管費の減少額を引いた分をその他差額とする。基本と各シナリオの比較には追加の overrides を含めない。実績との比較は読み込み時点の再計算値を使う。

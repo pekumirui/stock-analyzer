@@ -190,7 +190,7 @@ def _headings(text: str) -> list[str]:
 def test_model_compute_の_sections_は指定した節だけを決まった順で出し_issues_はいつも出す():
     _call("model_put", {**AUTHOR, "code": "2011", "doc": _doc("2011")})
     full = _call("model_compute", {"code": "2011"})[0]
-    assert _headings(full) == ["市場", "論点", "PL", "四半期", "通期", "会社計画差", "バリュエーション", "issues"]
+    assert _headings(full) == ["次Q", "市場", "論点", "PL", "四半期", "通期", "会社計画差", "バリュエーション", "issues"]
 
     text, err = _call("model_compute", {"code": "2011", "sections": ["valuation", "annuals"]})
     assert not err, text
@@ -529,3 +529,31 @@ def test_下書きの試算と検証を繰り返しても初回と更新で各�
         assert got["revisions"] == list(range(1, rev + 1))
         assert got["doc"]["theses"] == doc["theses"]
         doc = got["doc"]
+
+
+def test_次Q単独の増減益と発表実績と前提別の試算():
+    from tests.fin_model.sample_model import guide_example
+
+    doc = guide_example()
+    actuals = {"quarters": {
+        "2026-3Q": {"operating_income": -10, "gross_profit": 90, "sga": 100},
+        "2027-2Q": {"operating_income": 0},
+        "2027-3Q": {"operating_income": 0},
+    }}
+    payload = model_tools.unsaved_payload(doc, {"actuals": actuals})
+    text = model_tools.compute_text(payload, {"sections": ["nextQuarter"]})
+    assert _headings(text) == ["次Q", "issues"]
+    assert "営業増減益（対前年同期）" in text and "営業増減益（対前Q）" not in text
+    assert all(word in text for word in ("採用難", "基本", "採用加速", "月次人員表", "12月純増2人以下"))
+    op = next(line for line in text.splitlines() if line.startswith("営業利益\t"))
+    value, year, dy, last, dq, reported, error = map(float, op.split("\t")[1:])
+    assert year == -10 and dy == pytest.approx(value + 10)
+    assert last == reported == 0 and dq == value and error == -value
+
+
+def test_次Qのスナップショットは本決算の次を翌期1Qとする():
+    ctx = {"code": "12340", "consolidation": "consolidated", "actuals": {"quarters": {"2026-4Q": {}}}}
+    focus = json.loads(model_tools.snapshot_text(ctx, "2026-12-10"))["nextQuarter"]
+    assert (focus["quarter"], focus["yearAgo"], focus["previous"]) == ("2027-1Q", "2026-1Q", "2026-4Q")
+    ctx["actuals"] = {}
+    assert json.loads(model_tools.snapshot_text(ctx, "2026-12-10"))["nextQuarter"] is None

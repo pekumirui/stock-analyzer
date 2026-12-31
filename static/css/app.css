@@ -234,6 +234,16 @@
   #st-sub-model .fm-src summary { cursor:pointer; color:var(--sub); }
   #st-sub-model .fm-src-pop { margin-top:4px; padding:6px 8px; border:1px solid var(--border); background:var(--panel); border-radius:4px; }
   #st-sub-model .fm-src ul { margin:4px 0 0; padding-left:1.2em; line-height:1.5; }
+  #st-sub-model .fm-next { overflow-x:auto; border:1px solid var(--border); border-radius:7px; }
+  #st-sub-model .fm-next table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  #st-sub-model .fm-next :is(th,td) { text-align:right; padding:5px 10px; white-space:nowrap; }
+  #st-sub-model .fm-next th:first-child { text-align:left; }
+  #st-sub-model .fm-next thead { color:var(--sub); background:var(--row); }
+  #st-sub-model .fm-next tr + tr { border-top:1px solid var(--border); }
+  #st-sub-model .fm-cases { display:flex; flex-wrap:wrap; gap:6px 16px; margin:10px 0; color:var(--sub); }
+  #st-sub-model .fm-cases b { color:var(--text); padding-left:4px; }
+  #st-sub-model .fm-drivers { line-height:1.8; overflow-wrap:anywhere; }
+  #st-sub-model .fm-drivers summary { cursor:pointer; }
   #st-sub-model .fm-strip-one { font-size:12px; }
   #st-sub-model .fm-heading { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:14px 0 8px; color:var(--sub); }
   #st-sub-model .fm-heading b { font-size:15px; color:var(--text); }

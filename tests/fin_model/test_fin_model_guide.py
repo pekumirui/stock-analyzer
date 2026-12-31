@@ -8,7 +8,7 @@ from app.api.model import MAX_DOC_BYTES, SETTABLE_KEYS
 from tests.fin_model.sample_model import GUIDE, engine_fixture, guide_example  # noqa: F401
 
 CONTRACT_KEYS = {
-    "top": ("schemaVersion", "meta", "horizon", "theses", "plAnchors", "actualOverrides", "rows", "scenarios"),
+    "top": ("schemaVersion", "meta", "horizon", "theses", "plAnchors", "actualOverrides", "rows", "scenarios", "nextQuarter"),
     "meta": ("code", "companyName", "asOfDate", "fiscalYearEndMonth", "consolidation", "sources", "title", "date",
              "url", "note"),
     "horizon": ("startQuarter", "actualThrough", "endQuarter", "currentFy"),
@@ -100,3 +100,29 @@ def test_手引きの例は実績期に仮定を書かず_予想期の人員は�
     base = engine.evaluate_model(model).computed["quarters"]["headcount"]
     pinned = engine.evaluate_model(model, overrides={"net_hires": {first: 100}}).computed["quarters"]["headcount"]
     assert all(pinned[q] > base[q] for q in later)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("quarter", "2027-4Q"), ("rowId", "missing"), ("published", "2026-12-12"),
+    ("published", "2026-11-31"), ("observed", " "), ("invalidate", ""),
+])
+def test_次Qの対象期と根拠を検証する(engine, field, value):
+    doc = guide_example()
+    focus = doc["nextQuarter"]
+    item = focus if field == "quarter" else focus["drivers"][0]
+    item[field] = value
+    assert not engine.check_model(doc).saveable
+
+
+def test_次Qの弱気強気は対象期の前提を変える(engine):
+    doc = guide_example()
+    model = engine.check_model(doc).model
+    bear, base, bull = [
+        engine.evaluate_model(model, scenario_id=s).computed["quarters"]["operating_income"]["2027-3Q"]
+        for s in ("bear", None, "bull")
+    ]
+    assert bear < base < bull
+    doc["scenarios"][0]["overrides"] = {"hire_growth": {"2027-4Q": -0.2}}
+    assert not engine.check_model(doc).saveable
+    del doc["nextQuarter"]
+    assert engine.check_model(doc).saveable
