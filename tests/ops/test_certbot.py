@@ -76,12 +76,58 @@ def _self_signed(live: Path, names: tuple[str, ...], *, expired: bool = False) -
         "-addext", f"subjectAltName={san}",
         "-keyout", str(key), "-out", str(req),
     )
-    days = "-1" if expired else "2"
-    _openssl(
-        "x509", "-req", "-in", str(req), "-signkey", str(key),
-        "-out", str(cert), "-days", days, "-copy_extensions", "copy",
-    )
+    if expired:
+        _sign_expired(live, req, cert)
+    else:
+        _openssl(
+            "x509", "-req", "-in", str(req), "-signkey", str(key),
+            "-out", str(cert), "-days", "2", "-copy_extensions", "copy",
+        )
     req.unlink()
+
+
+def _sign_expired(live: Path, req: Path, cert: Path) -> None:
+    ca_key = live / "ca.key"
+    ca_cert = live / "ca.pem"
+    index = live / "index.txt"
+    serial = live / "serial"
+    cnf = live / "openssl.cnf"
+    index.write_text("", encoding="utf-8")
+    serial.write_text("1000\n", encoding="utf-8")
+    cnf.write_text(
+        "\n".join(
+            [
+                "[ ca ]",
+                "default_ca = CA_default",
+                "[ CA_default ]",
+                f"dir = {live}",
+                "database = $dir/index.txt",
+                "serial = $dir/serial",
+                "new_certs_dir = $dir",
+                "certificate = $dir/ca.pem",
+                "private_key = $dir/ca.key",
+                "default_md = sha256",
+                "policy = policy_any",
+                "copy_extensions = copy",
+                "[ policy_any ]",
+                "commonName = supplied",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    _openssl(
+        "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+        "-subj", "/CN=test-ca",
+        "-keyout", str(ca_key), "-out", str(ca_cert),
+    )
+    _openssl(
+        "ca", "-batch", "-config", str(cnf),
+        "-in", str(req), "-out", str(cert),
+        "-startdate", "20200101000000Z", "-enddate", "20200102000000Z",
+    )
+    for leftover in (ca_key, ca_cert, index, serial, cnf, live / "index.txt.attr", live / "1000.pem"):
+        leftover.unlink(missing_ok=True)
 
 
 def _world(tmp_path: Path, *, mode: str = "ok") -> dict[str, str]:
