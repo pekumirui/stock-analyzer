@@ -1495,6 +1495,16 @@
    "calls": []
   },
   {
+   "name": "PATCH /api/stock/{code}/reports",
+   "kind": "api",
+   "domain": "market",
+   "rw": {
+    "fin_model_reports": "W",
+    "fin_models": "R"
+   },
+   "calls": []
+  },
+  {
    "name": "POST /api/ranking/limit-reasons",
    "kind": "api",
    "domain": "market",
