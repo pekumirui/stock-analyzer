@@ -114,8 +114,12 @@ function mkCreate(id, d, lines, auto){
     const b = e.target.closest("button");
     if(!b) return;
     ch.manual = true;
-    if(b.dataset.clear) [...ch.sel].forEach(k => mkToggle(ch, k));
-    else mkToggle(ch, b.dataset.key);
+    mkToggle(ch, b.dataset.key);
+    mkButtons(ch);
+  };
+  if(auto) $("#mk-clear").onclick = () => {
+    ch.manual = true;
+    [...ch.sel].forEach(k => mkToggle(ch, k));
     mkButtons(ch);
   };
   if(!auto) lines.forEach(l => mkToggle(ch, l.key));
@@ -148,7 +152,7 @@ function mkButtons(ch){
     const b = document.createElement(topix ? "div" : "button");
     b.className = topix ? "mk-btn mk-topix" : on ? "mk-btn on" : "mk-btn";
     if(!topix){ b.type = "button"; b.dataset.key = o.key; }
-    if(on) b.style.borderColor = l.color;
+    if(!topix) b.setAttribute("aria-pressed", String(on));
     b.innerHTML = `<i></i><span></span>${pct(o.p * 100)}`;
     if(!topix) b.children[0].style.background = on ? l.color : "var(--border)";
     b.children[1].textContent = l.label;
@@ -156,12 +160,14 @@ function mkButtons(ch){
   };
   const buttons = mkPerf(lines, ...ch.span).map(btn);
   if(ch.auto){
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.className = "mk-btn mk-clear";
-    clear.dataset.clear = "1";
-    clear.textContent = "外す";
-    buttons.push(clear);
+    $("#mk-clear").disabled = !ch.sel.size;
+    const legend = [ch.topix, ...Array.from(ch.sel, key => byKey.get(key))];
+    $("#mk-legend").replaceChildren(...legend.map(l => {
+      const item = document.createElement("span");
+      item.style.setProperty("--line", l.color);
+      item.textContent = l.label;
+      return item;
+    }));
   }
   $(`#mk-${ch.id}-btns`).replaceChildren(...buttons);
 }
@@ -181,6 +187,7 @@ async function loadMarket(){
   $("#mk-msg").hidden = !!d.dates.length;
   $("#mk-msg").textContent = d.dates.length ? "" : "まだ集計がありません。";
   Object.values(mkCharts).forEach(ch => ch.chart.remove());
+  $("#mk-indices").hidden = $("#mk-groups").hidden = !d.dates.length;
   if(!d.dates.length) return;
   const sectors = Object.keys(d.series.sector33).sort().map(k => ["sector33", k, MK_SECTOR_COLOR[k] || MK_TOPIX_COLOR]);
   mkCreate("sector", d, mkLines(d, sectors, (_, key) => MK_SECTOR_SHORT[key] || key), true);

@@ -58,8 +58,41 @@ function mkbRow(r){
     + `<td class="num grp sub">${fmt(r.volume)}</td><td class="num sub">${fmt(r.turnover)}</td></tr>`;
 }
 
+function mkbSpark(values){
+  if(values.length < 2 || !values.every(Number.isFinite)) return "";
+  const low = Math.min(...values), span = Math.max(...values) - low;
+  const points = values.map((v, i) => {
+    const x = 100 - i * 100 / (values.length - 1);
+    return `${x},${span ? 34 - (v - low) * 32 / span : 18}`;
+  }).join(" ");
+  return `<svg viewBox="0 0 100 36" aria-hidden="true"><polygon points="100,36 ${points} 0,36" fill="currentColor" opacity=".09"/><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+}
+
+function mkbSummary(rows, days){
+  const r = rows[0], top = $("#mk-top"), pulse = $("#mk-pulse");
+  top.innerHTML = mkbTop(r);
+  $("#mk-date").textContent = top.firstElementChild?.textContent || (r ? mkbDay(r.date) : "");
+  top.firstElementChild?.remove();
+  const recent = rows.slice(0, 30);
+  ["topix", "topix_tr"].forEach((key, i) => {
+    top.children[i]?.insertAdjacentHTML("beforeend", mkbSpark(recent.map(row => row[key])));
+  });
+  const index = days.indexOf(25);
+  const total = r && r.up + r.down;
+  pulse.innerHTML = r ? `
+    <span>${mkb.mkt} · <em>騰落レシオ（25日）</em><b>${r.ratios[index] == null ? "–" : fmt(r.ratios[index], 2)}</b>
+      ${mkbSpark(recent.map(row => row.ratios[index]))}</span>
+    <span>${mkb.mkt} · <em>値上がり / 値下がり</em>
+      <strong><span class="pos">↑ ${fmt(r.up)}</span> / <span class="neg">↓ ${fmt(r.down)}</span></strong>
+      ${total ? `<i><i style="width:${100 * r.up / total}%"></i></i>` : ""}
+    </span>` : "";
+  $(".mk-summary").hidden = !r;
+}
+
 function mkbDraw(){
   const all = mkb.d.markets[mkb.mkt] || [];
+  document.querySelectorAll("#mkb-mkt .ftab").forEach(x => x.classList.toggle("on", x.dataset.mkt === mkb.mkt));
+  mkbSummary(all, mkb.d.days);
   $("#mkb-tbl").innerHTML = mkbHead(mkb.d.days) + `<tbody>${mkbRows(mkb.d, mkb.mkt, mkb.open).map(mkbRow).join("")}</tbody>`;
   $("#mkb-more").hidden = all.length <= MKB_SHORT;
   $("#mkb-more").textContent = mkb.open ? "閉じる" : `もっと見る（${all.length} 営業日）`;
@@ -72,10 +105,9 @@ async function loadMarketBreadth(){
   if(d === mkb.d) return;
   mkb.d = d;
   const latest = MKB_MARKETS.map(m => (d.markets[m] || [])[0]).find(Boolean);
-  $("#mk-top").innerHTML = mkbTop(latest);
-  $("#mk-top").hidden = !$("#mk-top").innerHTML;
+  if(latest && !d.markets[mkb.mkt]?.length) mkb.mkt = MKB_MARKETS.find(m => d.markets[m]?.length);
   $("#mkb").hidden = !latest;
-  if(latest) mkbDraw();
+  mkbDraw();
 }
 
 function mkbInit(){
@@ -84,7 +116,7 @@ function mkbInit(){
   $("#mkb-mkt").onclick = e => {
     const b = e.target.closest("button[data-mkt]");
     if(!b || !mkb.d) return;
-    document.querySelectorAll("#mkb-mkt .ftab").forEach(x => x.classList.toggle("on", x === b));
+
     mkb.mkt = b.dataset.mkt;
     mkbDraw();
   };
@@ -95,5 +127,5 @@ function mkbInit(){
 }
 
 if(typeof module !== "undefined" && module.exports){
-  module.exports = {mkbShade, mkbDay, mkbRows, mkbTop};
+  module.exports = {mkbShade, mkbDay, mkbRows, mkbTop, mkbSpark};
 } else mkbInit();
