@@ -213,6 +213,7 @@ flowchart LR
   n7 -.- n29
   n7 -.- n30
   n7 -.- n35
+  n7 -.- n36
   n7 -.- n37
   n8 -.- n12
   n8 -.- n15
@@ -224,6 +225,7 @@ flowchart LR
   n8 -.- n29
   n8 -.- n30
   n8 -.- n35
+  n8 -.- n36
   n8 -.- n37
   n9 -.- n12
   n9 -.- n15
@@ -236,6 +238,7 @@ flowchart LR
   n9 -.- n29
   n9 -.- n30
   n9 -.- n35
+  n9 -.- n36
   n9 -.- n37
   n10 -.- n19
   n10 -.- n29
@@ -261,9 +264,9 @@ flowchart LR
 | `GET /api/stock/{code}/customers` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_major_customer_status`, `xbrl_major_customers` |
 | `GET /api/stock/{code}/filings` |  | `edinet_documents`, `monthly_publications`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `transcript_tags`, `transcripts`, `xbrl_documents`, `xbrl_filings` |
 | `GET /api/stock/{code}/financials` |  | `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_presentation_roles` |
-| `GET /api/stock/{code}/model` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
-| `GET /api/stock/{code}/model/context` |  | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
-| `GET /api/stock/{code}/models` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `GET /api/stock/{code}/model` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_std_items` |
+| `GET /api/stock/{code}/model/context` |  | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_std_items` |
+| `GET /api/stock/{code}/models` |  | `daily_prices`, `edinet_documents`, `fin_models`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_std_items` |
 | `GET /api/stock/{code}/regions` |  | `statements`, `stocks`, `xbrl_filings`, `xbrl_geo_regions`, `xbrl_geo_status` |
 | `GET /api/stock/{code}/segments` |  | `statements`, `stocks`, `xbrl_elements`, `xbrl_filings`, `xbrl_segments`, `xbrl_std_items` |
 
@@ -359,7 +362,7 @@ flowchart LR
 ### xbrl_segments
 
 - 書き込み: `jobs/edinet/edinet_xbrl.py（EDINET・大量保有）`, `jobs/xbrl/pdf_segments.py`, `jobs/xbrl/xbrl_normalize.py`, `jobs/xbrl/xbrl_parse.py`
-- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/stock/{code}/segments`
+- 読み取りだけ: `jobs/ops/bulk_files.py（共通・運用）`, `GET /api/stock/{code}/model`, `GET /api/stock/{code}/model/context`, `GET /api/stock/{code}/models`, `GET /api/stock/{code}/segments`, `PATCH /api/stock/{code}/model（株価・決算）`, `PUT /api/stock/{code}/model（株価・決算）`
 
 ### xbrl_shareholder_filings
 

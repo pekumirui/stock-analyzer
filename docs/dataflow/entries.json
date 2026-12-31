@@ -1275,6 +1275,7 @@
     "xbrl_filings": "R",
     "xbrl_financials": "R",
     "xbrl_presentation_roles": "R",
+    "xbrl_segments": "R",
     "xbrl_std_items": "R"
    },
    "calls": []
@@ -1295,6 +1296,7 @@
     "xbrl_filings": "R",
     "xbrl_financials": "R",
     "xbrl_presentation_roles": "R",
+    "xbrl_segments": "R",
     "xbrl_std_items": "R"
    },
    "calls": []
@@ -1316,6 +1318,7 @@
     "xbrl_filings": "R",
     "xbrl_financials": "R",
     "xbrl_presentation_roles": "R",
+    "xbrl_segments": "R",
     "xbrl_std_items": "R"
    },
    "calls": []
@@ -1490,6 +1493,7 @@
     "xbrl_filings": "R",
     "xbrl_financials": "R",
     "xbrl_presentation_roles": "R",
+    "xbrl_segments": "R",
     "xbrl_std_items": "R"
    },
    "calls": []
@@ -1570,6 +1574,7 @@
     "xbrl_filings": "R",
     "xbrl_financials": "R",
     "xbrl_presentation_roles": "R",
+    "xbrl_segments": "R",
     "xbrl_std_items": "R"
    },
    "calls": []

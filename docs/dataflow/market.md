@@ -200,7 +200,8 @@ flowchart LR
   n67[("xbrl_filings")]:::ext
   n68[("xbrl_financials")]:::ext
   n69[("xbrl_presentation_roles")]:::ext
-  n70[("xbrl_std_items")]:::ext
+  n70[("xbrl_segments")]:::ext
+  n71[("xbrl_std_items")]:::ext
   n0 --> n49
   n1 --> n40
   n2 -.- n36
@@ -278,6 +279,7 @@ flowchart LR
   n28 -.- n68
   n28 -.- n69
   n28 -.- n70
+  n28 -.- n71
   n29 --> n40
   n29 -.- n41
   n30 -.- n36
@@ -296,6 +298,7 @@ flowchart LR
   n32 -.- n68
   n32 -.- n69
   n32 -.- n70
+  n32 -.- n71
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -332,11 +335,11 @@ flowchart LR
 | `GET /api/stock/{code}/overview` |  | `daily_prices`, `earnings_date_pubs`, `lending_fees`, `margin_alerts`, `margin_balances`, `short_positions`, `statements`, `stock_class_intervals`, `stocks`, `topix` |
 | `GET /api/stock/{code}/reports` |  | `fin_model_reports` |
 | `GET /api/stock/{code}/reports/{report_id}` |  | `fin_model_reports` |
-| `PATCH /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `PATCH /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_std_items` |
 | `PATCH /api/stock/{code}/reports` | `fin_model_reports` | `fin_models` |
 | `POST /api/ranking/limit-reasons` | `limit_move_reasons` | `daily_prices` |
 | `POST /api/stock/{code}/reports` | `fin_model_reports` | `fin_models` |
-| `PUT /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_std_items` |
+| `PUT /api/stock/{code}/model` | `fin_models` | `daily_prices`, `edinet_documents`, `statements`, `stocks`, `xbrl_contexts`, `xbrl_element_mappings`, `xbrl_elements`, `xbrl_facts`, `xbrl_filings`, `xbrl_financials`, `xbrl_presentation_roles`, `xbrl_segments`, `xbrl_std_items` |
 
 ## テーブル
 
