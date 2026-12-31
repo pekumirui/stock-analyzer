@@ -38,7 +38,7 @@ class Sections(_Part):
     recent_results: Markdown = Field(title="2 直近の決算")
     growth: Markdown = Field(title="3 成長の論点")
     financials: Markdown = Field(title="4 財務の質・株主還元・バリュエーション")
-    debate: Markdown = Field(title="5 ブル・ベアの決着と主要リスク")
+    debate: Markdown = Field(title="5 検証で変わった点・決着していない争点・主要リスク")
     outlook: Markdown = Field(title="6 総合判断と次の決算で見る KPI")
 
 

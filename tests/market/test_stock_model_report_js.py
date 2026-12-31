@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "static" / "js"
 M = 1_000_000
 TITLES = {"summary": "0 要約", "business": "1 事業の概要", "recentResults": "2 直近の決算", "growth": "3 成長の論点",
-          "financials": "4 財務の質・株主還元・バリュエーション", "debate": "5 ブル・ベアの決着と主要リスク",
+          "financials": "4 財務の質・株主還元・バリュエーション", "debate": "5 検証で変わった点・決着していない争点・主要リスク",
           "outlook": "6 総合判断と次の決算で見る KPI"}
 
 _NODE = r"""
@@ -106,7 +106,7 @@ def _report(doc: dict[str, Any], rid: int = 7) -> dict[str, Any]:
             "saved_at": "2026-12-15T10:00:00", "doc": doc, "section_titles": TITLES}
 
 
-def test_レポートは立場と討論の決着と節の見出しの順に本文を出し_要約だけ開く():
+def test_レポートは立場と検証のあとも残った主張と節の見出しの順に本文を出し_要約だけ開く():
     doc = report_doc()
     doc["stance"] = "bullish"
     doc["sections"]["recentResults"] = ("## 1Q\n\n- 売上 **180** 百万円\n- 営業利益 35 百万円\n\n"
@@ -128,7 +128,7 @@ def test_レポートは立場と討論の決着と節の見出しの順に本�
     assert 'href="https://example.com/recruit"' in html
 
 
-def test_本文と討論の_HTML_は文字として出し_http_以外のリンクは作らない():
+def test_本文と検証の主張の_HTML_は文字として出し_http_以外のリンクは作らない():
     doc = report_doc()
     doc["stanceReason"] = '<img src=x onerror="alert(1)">'
     doc["bullSurvived"][0]["claim"] = "<b>太字</b>"
