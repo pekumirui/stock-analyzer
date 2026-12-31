@@ -40,6 +40,7 @@ import market_tools
 import model_tools
 import oauth
 import screen_tools
+import tool_catalog
 import xbrl_compare
 from app.disclosure_kinds import CORPUS_KINDS, TIMELY_LABELS
 from app.filing_category import CATEGORIES
@@ -1364,7 +1365,7 @@ def tool_db_query(args: dict[str, Any]) -> str:
             "row_count": row_count,
             "truncated": truncated,
         }
-        text = json.dumps(body, ensure_ascii=False, default=str)
+        text = json.dumps(body, ensure_ascii=False, default=str, separators=(",", ":"))
         result = "ok"
         return text
     except sqlite3.Error as exc:
@@ -1426,7 +1427,7 @@ def tool_db_schema(args: dict[str, Any]) -> str:
             for name in wanted:
                 if name not in have and not _denied_table(name):
                     tables.append({"name": name, "type": None, "columns": []})
-        return json.dumps({"tables": tables}, ensure_ascii=False, indent=2)
+        return json.dumps({"tables": tables}, ensure_ascii=False, separators=(",", ":"))
     except sqlite3.Error as exc:
         raise _query_error(exc) from exc
     finally:
@@ -1698,7 +1699,7 @@ def tool_corpus_search(args: dict[str, Any]) -> str:
          "available_at": h.available_at.isoformat(), "snippet": h.snippet}
         for h in hits
     ]
-    return json.dumps({"count": len(body), "hits": body}, ensure_ascii=False)
+    return json.dumps({"count": len(body), "hits": body}, ensure_ascii=False, separators=(",", ":"))
 
 
 def tool_corpus_read(args: dict[str, Any]) -> str:
@@ -1720,7 +1721,7 @@ def tool_corpus_read(args: dict[str, Any]) -> str:
     section = str(args.get("section") or "").strip()
     if not section and len(entries) > 1:
         return json.dumps({**meta, "sections": [{"section": e.section, "chars": e.chars} for e in entries]},
-                          ensure_ascii=False, indent=2)
+                          ensure_ascii=False, separators=(",", ":"))
     entry = next((e for e in entries if e.section == section), None) if section else head
     if entry is None:
         raise ValueError(f"section {section} は {doc_id} に無い。ある章: {', '.join(e.section for e in entries)}")
@@ -1729,7 +1730,7 @@ def tool_corpus_read(args: dict[str, Any]) -> str:
     body = corpus.text_of(engine, entry)[offset:offset + size]
     end = offset + len(body)
     return json.dumps({**meta, "section": entry.section, "chars": entry.chars, "offset": offset,
-                       "next_offset": end if end < entry.chars else None, "text": body}, ensure_ascii=False, indent=2)
+                       "next_offset": end if end < entry.chars else None, "text": body}, ensure_ascii=False, separators=(",", ":"))
 
 
 def _briefing_engine():
@@ -1865,7 +1866,7 @@ def _briefing_pages(doc_id: str, pages: list[int], args: dict[str, Any]) -> str 
             "pages": [{"page": c.page, **_briefing_page_fields(c, include_image=include_image)} for c in contents],
         },
         ensure_ascii=False,
-        indent=2,
+        separators=(",", ":"),
     )
     if not include_image:
         return meta_text
@@ -1915,7 +1916,7 @@ def tool_briefing_page(args: dict[str, Any]) -> str | list[dict[str, Any]]:
             **_briefing_page_fields(content, include_image=include_image),
         },
         ensure_ascii=False,
-        indent=2,
+        separators=(",", ":"),
     )
     if not include_image:
         return meta_text
@@ -4811,6 +4812,48 @@ def dispatch(server: Server, payload: dict[str, Any]) -> dict[str, Any] | None:
     return rpc_result(req_id, handler(server, params))
 
 
+def catalog_server(
+    server: Server, view: str, record: Callable[[str, dict, list, bool], None] | None = None,
+) -> Server:
+    compact = view == "compact"
+    tools = [t for t in server.tools() if not compact or t["annotations"].get("readOnlyHint") is True]
+    allowed = {t["name"] for t in tools}
+
+    def call(name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+        if view != "full" and name == "tool_help":
+            blocks, error = tool_catalog.help_content(tools, args)
+        elif compact:
+            target = args.get("tool")
+            params = args.get("args", {})
+            if name == "read" and isinstance(target, str) and target in allowed and isinstance(params, dict):
+                name, args = target, params
+                blocks, error = server.call(name, args)
+                if not error:
+                    blocks = tool_catalog.tables(name, blocks)
+            else:
+                blocks, error = [{"type": "text", "text": "read には一覧の tool と引数オブジェクト args を指定する"}], True
+        else:
+            blocks, error = server.call(name, args)
+        if record:
+            record(name, args, blocks, error)
+        return blocks, error
+
+    def guide() -> str:
+        if view == "full":
+            return server.instructions()
+        if compact:
+            guide_text = instructions(allowed) if server.name == SERVER_NAME else server.instructions()
+            return guide_text + "\n一覧の機能は read(tool,args) で呼ぶ。検索結果などの columns は rows の列順。"
+        return server.instructions() + "\n詳細な条件・既定値・使用例は tool_help(tool) で確認できる。"
+
+    def listing() -> list[dict[str, Any]]:
+        if view == "full":
+            return tools
+        return tool_catalog.compact(tools) if compact else tool_catalog.brief(tools)
+
+    return Server(server.name, server.version, listing, call, guide)
+
+
 LOGS_SERVER = Server(SERVER_NAME, SERVER_VERSION, tools_list, call_tool_content, lambda: instructions(set(TOOLS)))
 
 
@@ -4921,7 +4964,9 @@ def create_app(token: str) -> Starlette:
         return grant is not None and grant.audience == oauth.ADMIN
 
     def server_for(request: Request) -> Server | None:
-        return LOGS_SERVER if bearer_ok(oauth.extract_token(request)) else None
+        if not bearer_ok(oauth.extract_token(request)):
+            return None
+        return catalog_server(LOGS_SERVER, request.query_params.get("view", ""))
 
     def create_paper_account(account_id: str, name: str) -> str:
         from sqlalchemy.exc import IntegrityError

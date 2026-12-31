@@ -335,7 +335,7 @@ def _walk_entries(root_real: Path, start: Path, recursive: bool, limit: int, dea
 
 
 def _dump(body: dict[str, Any]) -> str:
-    return json.dumps(body, ensure_ascii=False, indent=2)
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
 
 
 def tool_fs_list(args: dict[str, Any]) -> str:

@@ -32,7 +32,7 @@ PATH = "/analyst/mcp"
 CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 MODERN = "2026-07-28"
 ADMIN_ONLY = sorted(set(log_mcp.TOOLS) - log_mcp.ANALYST_TOOLS)
-SHOWN = log_mcp.ANALYST_TOOLS | bulk_tools.TOOLS.keys()
+SHOWN = log_mcp.ANALYST_TOOLS | bulk_tools.TOOLS.keys() | {"tool_help"}
 
 
 @pytest.fixture
@@ -200,3 +200,21 @@ def test_consent_refuses_anything_but_a_live_account_token(app_dir: Path, ledger
     admin = TestClient(log_mcp.create_app(ADMIN_TOKEN), base_url=BASE)
     r, _ = _consent(admin, "analyst", token)
     assert r.status_code == 401
+
+
+def test_compact_help_and_calls_stay_in_account_scope(client, tokens, ledger, monkeypatch) -> None:
+    def run(name, **args):
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+        headers = {"Authorization": "Bearer " + tokens["gpt-1"]}
+        return client.post(PATH + "?view=compact", json=body, headers=headers).json()["result"]
+
+    assert run("tool_help", tool="db_query")["isError"]
+    assert run("read", tool="db_query")["isError"]
+    compute = json.loads(run("tool_help", tool="model_compute")["content"][0]["text"])
+    assert compute["inputSchema"]["required"] == ["doc"]
+    assert run("read", tool="model_compute", args={"code": "7203"})["isError"]
+    monkeypatch.setattr(log_mcp, "call_tool_content", lambda name, args: ([{"type": "text", "text": "ok"}], False))
+    assert not run("read", tool="stock_overview", args={"code": "7203"})["isError"]
+    reads = _reads(ledger)
+    assert len(reads) == 5
+    assert reads[-1] == ("gpt-1", "stock_overview", json.dumps({"code": "7203"}), 0)

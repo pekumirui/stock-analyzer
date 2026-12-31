@@ -243,7 +243,7 @@ def snapshot_text(context: dict[str, Any], as_of: str, *, include_price: bool = 
         "latestBsDate": bs.get("latestBsDate"),
         "period": bs.get("period"),
         "rows": bs.get("rows") or {},
-    }, ensure_ascii=False, allow_nan=False)
+    }, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
 
 def list_text(payload: dict[str, Any]) -> str:
@@ -273,7 +273,7 @@ def get_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
         "rows_total": len(doc.get("rows") or []),
         "doc": {**doc, "rows": rows},
     }
-    return json.dumps(out, ensure_ascii=False)
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
 
 
 def _number(value: float | None) -> str:
