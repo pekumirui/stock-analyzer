@@ -70,6 +70,7 @@ function rkRenderMenu(meta){
       </div>
     </div>
     <div class="rk-list">
+      <h3 class="rk-sec-h">値幅制限・高値と安値</h3>
       <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/stop_high" data-rksub="stop_high">${tp}ストップ高銘柄</a>${shCnt}</div>
       <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/stop_low" data-rksub="stop_low">${tp}ストップ安銘柄</a>${slCnt}</div>
       <div class="rk-list-row">${day ? `<span class="rk-dt">${rkEsc(rkMd(day))}</span>` : ""}<a href="#ranking/high_52w" data-rksub="high_52w">${tc}52週高値を更新した銘柄</a></div>

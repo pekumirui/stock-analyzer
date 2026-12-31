@@ -39,7 +39,7 @@
 <main>
 
 <section id="tab-market">
-  <div class="mk-heading"><h2>市場概況</h2><span id="mk-date"></span></div>
+  <div class="mk-heading"><h2 class="page-title">市場概況</h2><span id="mk-date"></span></div>
   <div class="mk-summary" hidden>
     <div id="mk-top" class="mk-top"></div>
     <div id="mk-pulse" class="mk-top"></div>
@@ -81,7 +81,7 @@
 
     <div class="panel a-list">
       <div class="phead">
-        <h3 id="earn-title">日付を選択してください</h3>
+        <h2 class="page-title" id="earn-title">日付を選択してください</h2>
         <div class="phead-right">
           <span class="sub" id="earn-count" style="font-size:12px"></span>
           <div class="cal-wrap" id="cal-wrap">
@@ -103,7 +103,7 @@
         </div>
       </div>
       <div class="row" style="position:relative;margin:0 0 8px">
-        <input id="earn-sym" placeholder="銘柄名 or コード" autocomplete="off" style="width:200px">
+        <input id="earn-sym" placeholder="銘柄名・コード" aria-label="銘柄名・コード" autocomplete="off">
         <div id="earn-suggest" class="suggest" style="display:none"></div>
       </div>
       <div id="earn-groups"></div>
@@ -177,7 +177,7 @@
 <section id="tab-stock" style="display:none">
   <div class="panel">
     <div id="st-head" hidden>
-      <div id="st-title"></div>
+      <h2 class="page-title" id="st-title"></h2>
       <div id="st-quote"></div>
       <div class="nav-tabs" id="st-tabs" role="tablist" aria-label="銘柄の中のタブ">
         <button type="button" class="ftab on" data-sub="summary">概要</button>
@@ -374,8 +374,9 @@
 </section>
 
 <section id="tab-screener" style="display:none">
+  <h2 class="page-title">銘柄スクリーナー</h2>
   <details class="panel" id="sc-raises">
-    <summary style="cursor:pointer"><strong>増配 × 高利回り</strong>　増配10%以上・予想利回り3.5%以上</summary>
+    <summary><strong>増配 × 高利回り</strong> <span>増配10%以上・予想利回り3.5%以上</span></summary>
     <div class="row">
       <label>開示期間
         <select id="sc-raise-days">
@@ -393,13 +394,13 @@
   </details>
   <div class="panel">
     <div class="row">
-      ステージ:
+      <label for="sc-stage">ステージ</label>
       <select id="sc-stage">
         <option value="">全て</option><option value="2" selected>Stage 2 (上昇)</option>
         <option value="1">Stage 1 (底固め)</option><option value="3">Stage 3 (天井圏)</option>
         <option value="4">Stage 4 (下降)</option>
       </select>
-      RS≧ <input id="sc-rs" type="number" value="70" style="width:70px">
+      <label for="sc-rs">RS ≧</label> <input id="sc-rs" type="number" value="70" style="width:70px">
       <button class="btn" onclick="loadScreener()">検索</button>
       <span id="sc-date" style="color:var(--sub)"></span>
     </div>
@@ -410,6 +411,7 @@
 <section id="tab-ranking" style="display:none">
   <div class="panel">
     <div id="rk-menu">
+      <h2 class="page-title">株価ランキング</h2>
       <div class="row rk-menu-bar">
         <label class="sub" for="rk-date">基準日</label>
         <select id="rk-date" aria-label="基準日"></select>
@@ -441,6 +443,7 @@
           </div>
         </div>
         <div class="rk-list">
+          <h3 class="rk-sec-h">値幅制限・高値と安値</h3>
           <div class="rk-list-row"><a href="#ranking/stop_high" data-rksub="stop_high">ストップ高銘柄</a></div>
           <div class="rk-list-row"><a href="#ranking/stop_low" data-rksub="stop_low">ストップ安銘柄</a></div>
           <div class="rk-list-row"><a href="#ranking/high_52w" data-rksub="high_52w">52週高値を更新した銘柄</a></div>
@@ -506,9 +509,9 @@
 
 <section id="tab-monthly" style="display:none">
   <div id="monthly-top">
-    <div class="phead"><h3>月次データ</h3></div>
+    <h2 class="page-title">月次データ</h2>
     <div class="row" style="position:relative;margin:0 0 10px">
-      <input id="monthly-sym" placeholder="銘柄名 or コード" autocomplete="off" style="width:200px">
+      <input id="monthly-sym" placeholder="銘柄名・コード" aria-label="銘柄名・コード" autocomplete="off">
       <div id="monthly-suggest" class="suggest" style="display:none"></div>
     </div>
     <div id="monthly-groups"></div>
@@ -526,6 +529,7 @@
 </section>
 
 <section id="tab-supply" style="display:none">
+  <h2 class="page-title">サプライチェーン</h2>
   <div class="row" id="supply-controls">
     <input type="search" id="supply-q" list="supply-names" placeholder="素材名・社名・証券コード" aria-label="素材・企業の検索" autocomplete="off">
     <datalist id="supply-names"></datalist>
@@ -541,6 +545,7 @@
 
 <section id="tab-stats" style="display:none">
   <div id="stats-top">
+    <h2 class="page-title">経済統計</h2>
     <p id="stats-msg" class="sub" hidden></p>
     <div id="stats-news"></div>
     <h3 class="stats-h">一覧</h3>
@@ -555,9 +560,10 @@
 
 <section id="tab-holders" style="display:none">
   <div id="hd-top">
+    <h2 class="page-title">大量保有報告書の提出一覧</h2>
     <div class="row" id="hd-search" style="position:relative">
       <input type="date" id="hd-date" aria-label="提出日">
-      <input id="hd-sym" placeholder="銘柄名・保有者名 or コード" autocomplete="off" style="width:240px">
+      <input id="hd-sym" placeholder="銘柄名・保有者名・コード" aria-label="銘柄名・保有者名・コード" autocomplete="off">
       <div id="hd-suggest" class="suggest" style="display:none"></div>
     </div>
     <p id="hd-feed-msg" class="sub" hidden></p>
@@ -577,6 +583,7 @@
 
 <section id="tab-literature" style="display:none">
   <div id="lit-top">
+    <h2 class="page-title">論文検索</h2>
     <form id="lit-search" role="search">
       <input id="lit-q" type="search" placeholder="題名・要旨・本文を探す" aria-label="論文を探す" maxlength="200" autocomplete="off" enterkeyhint="search">
       <button type="submit" class="btn">検索</button>
