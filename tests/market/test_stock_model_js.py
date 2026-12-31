@@ -798,17 +798,18 @@ def test_次Qの単独表が売上比と前年同期比と前Q比を概要と同
         for(const [id, values] of Object.entries({
           net_sales:[273804, 477727, 530969], operating_income:[113571, 266819, 279211],
           gross_profit:[169708, 339825, 364711], net_income:[78713, 193303, 204554],
-          sga:[null, null, 85500], eps:[108.41, 267.72, 283.33],
+          sga:[56196, 73243, 85500], eps:[108.41, 267.72, 283.33],
         })){
           periods.forEach((q, i) => { c.computed.quarters[id][q] = values[i]; });
         }
         actuals.quarters = {};
         return modelNextQuarterHtml(res, c, modelFreshState());""")
     assert 'class="sheet fin"' in html
+    assert "<th>粗利</th><th>販管費</th><th>営利</th>" in html
     annual, quarter = html.split("前年同期差")[1].split("前Q差")
-    assert all(x in annual for x in ["前年同期比", "+257,165", "+93.9%", "2.5倍", "+174.92"])
-    assert all(x in quarter for x in ["前Q比", "+53,242", "+11.1%", "+4.6%", "+15.61"])
-    assert all(x in html for x in ["(68.7%)", "(52.6%)", "(38.5%)", "(16.1%)"])
+    assert all(x in annual for x in ["前年同期比", "+257,165", "+93.9%", "+29,304", "+52.1%", "2.5倍", "+174.92"])
+    assert all(x in quarter for x in ["前Q比", "+53,242", "+11.1%", "+12,257", "+16.7%", "+4.6%", "+15.61"])
+    assert all(x in html for x in ["(68.7%)", "(52.6%)", "(38.5%)", "(20.5%)", "(15.3%)", "(16.1%)"])
     assert "NaN" not in html and "Infinity" not in html
 
 
