@@ -11,8 +11,8 @@
    - **定規当てをしない。** 前年比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` になる。
    - 売上は「数量 × 単価 × 期間」「受注残 × 消化率」のように、発生（受注・稼働）と認識（検収・期ずれ）が分かる形にする。
    - 費用は固定費と変動費に分け、限界利益（売上 − 変動費）から固定費を引く。
-5. `model_put`・`model_patch` は`author_ai` を選ぶ。Gemini は番号なし。他は `author_version` に番号を文字列で渡す。不明なら `model_compute` に `doc` を渡す。初回は `model_put`。422 `MODEL_INVALID` は直して再送。
-6. `model_compute` に `code` と `model_key` を渡し、会社計画差・PER・warning を見る。修正は同じ系列を `model_get` で読み `model_patch`。
+5. 更新は同系列の `model_get` の文書をコピー。`model_compute` に未保存の `doc` だけを渡し、会社計画差・PER・warning を確認。検証と修正をすべて済ませる。
+6. 初回は `model_put`、更新は元の `revision` 付き `model_patch`。`author_ai` と Gemini 以外は番号を文字列で `author_version` に指定。不明なら試算のみ。`dry_run=true` で検証し、422 `MODEL_INVALID` は直して再検証。確定保存は 1 依頼につき同系列で最大 1 回。
 7. 先頭に「保存後に決算実績が入った四半期」が出たら、`actualThrough` を進め、`nextQuarterCheck` を答え合わせする。
 
 ## 書き方の約束

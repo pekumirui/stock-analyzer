@@ -9,6 +9,8 @@ description: >
 
 作り手（自分）が 1 人で資料を読み、財務モデルと評価を決めてレポートを書く。分野ごとの担当は置かない。書いたあと、独立した検証役が一次資料と突き合わせ、作り手が直して `report_put` で保存する。レポートの形・上限・保存の規則は `report_put` の説明にある。グラフはアプリがモデルの計算値から描くので、作らない。
 
+1 依頼につき、銘柄・モデル系列ごとに増やす版は最大 1 つ。手順 6 までは未保存の `model.json` を使い、手順 7 で作り手だけが確定する。
+
 ## 決めておくこと
 
 - 基準時刻 `as_of`。既定は今（JST）。`as_of` を受けるツールには全部同じ値を渡し、`facts.md` の先頭に書く
@@ -17,7 +19,7 @@ description: >
 
 ## 1. 前回を確かめる
 
-- `model_get` で最新の版を、`report_list` で前のレポートを読む
+- `model_list` で今回の作成 AI の系列を確認。同じ系列があれば `model_get` に `model_key` を指定して全行を読み、元の文書と `revision` を控える。`report_list` で前のレポートを読む
 - 前のレポートがあれば、その分岐条件（`stance_reason`）とモデルの `nextQuarterCheck` を、その後に出た実績と突き合わせる
 - 条件ごとに「当たった・外れた・まだ出ていない」を `facts.md` に書く。前のレポートが無ければ「初回」と書く
 
@@ -43,9 +45,9 @@ description: >
 
 利益の予想は、株価の水準と値動きを調べる前にここで決める。
 
-- 最新の版が無ければ、`model_guide` を読み、`model_snapshot` に `include_price=false` を渡した材料から `model_put` で作る
-- あれば、1 の答え合わせと 2 の事実で変わる前提を `model_patch` で直す
-- `model_compute` は `sections` で `market`・`valuation` を外して確かめ、error が無く warning は直したか理由を言える状態にする
+- `model_guide` を読み、`model_snapshot` に `include_price=false` を渡す。開示された事業を一つずつ調べ、`segments` に反映する
+- 初回は新規文書、更新は手順 1 の文書のコピーを `model.json` に置く。答え合わせと新しい事実に基づいて前提を直す
+- ここからすべての試算は `model_compute` の `doc` に最新の `model.json` 全体を渡す。`code`・`model_key`・`revision` は併用しない。ここでは `sections` から `market`・`valuation` を外す。error を解消し、warning は直すか理由を残す
 
 ## 4. 評価を決める
 
@@ -58,7 +60,7 @@ description: >
 
 ## 5. 下書き
 
-`facts.md` とモデルだけを根拠に、`/tmp/debate-<code>/draft.json` を `report_put` の `doc` の形で書く。
+`facts.md` とモデルだけを根拠に、同じ作業フォルダの `draft.json` を `report_put` の `doc` の形で書く。
 
 - `stanceReason` に、モデル利益と現在株価のバリュエーション、市場の織り込みに対する見立て、評価が変わる分岐条件を書く
 - 強気側と弱気側の主張は、どれも期・数値・比較を挙げる
@@ -69,7 +71,7 @@ description: >
 
 新しいサブエージェントを 1 体起動する（Claude Code なら `Agent`）。指摘を 1 回受け取って終わる。議論を往復させると、評価が中立に寄る。
 
-渡すのは、銘柄コード、`as_of`、`facts.md` と `draft.json` のパス、モデルの系列と版。
+渡すのは、銘柄コード、`as_of`、`facts.md`・`draft.json`・`model.json` のパス。検証対象はこの未保存のモデル。
 
 頼むこと
 
@@ -83,7 +85,7 @@ description: >
 受け取ったら
 
 - 指摘ごとに、根拠の資料を自分で開いて確かめる
-- 合っていれば、`model_compute` の `overrides` に入れて EPS やバリュエーションがどう変わるかを見る。変わるなら `model_patch` で版を上げ、4 をやり直す
+- 合っていれば、`model_compute` の `overrides` に入れて EPS やバリュエーションがどう変わるかを見る。採用した修正は `model.json` に反映し、試算用の上書きなしで再計算する。手順 4 の評価と手順 5 の下書きも更新する
 - 指摘ごとに「採用・不採用」と理由を残す。不採用にするのは、根拠が資料と合わないときと、モデルが動かないとき
 
 サブエージェントを起動できない環境では、検証を省いたことを 5 節と返事に書く。
@@ -94,8 +96,11 @@ description: >
   - `bullSurvived` と `bearSurvived` には、検証のあとも残った主張を入れる
   - `rejected` には、検証で崩れた下書きの主張と、不採用にした指摘を、理由を付けて入れる
   - 5 節には、検証で変わった点と、決着していない争点を書く
-  - 監視する KPI は、モデルの論点の `nextQuarterCheck` に置く。足りなければ `model_patch` で直し、新しい版にレポートを付ける
-- `report_put` を `dry_run=true` で流し、issue が無くなってから保存する。保存済みレポートの一部の節や項目だけを直すときは `report_patch` を使ってよい
+  - 監視する KPI は、モデルの論点の `nextQuarterCheck` に置く。足りなければ `model.json` で補う
+- 最終文書を `model_compute(doc=…)` で再計算し、本文の数値と照合する。同じ系列の元文書から変更がなければその版を使い、モデルの保存は省く
+- 初回は `model_put` に最終文書、更新は `model_patch` に元の `model_key`・`revision` と全変更点（行の追加・変更・削除、`set` の各項目）をまとめて渡す。まず `dry_run=true` で検証する。エラーは下書きで直し、試算と検証をやり直す。409 なら最新の同系列を読み直し、競合を解消して再検証する
+- 検証を通った引数から `dry_run` だけを外し、モデルを 1 回だけ保存する。応答の `model_key` と `revision` を控える。`unchanged=true` でも返った版を使う。通信断などで結果不明なら再送前に同系列の最新版と最終文書を照合する
+- 確定した系列と版を `model_key`・`model_revision` に指定し、`report_put` を `dry_run=true` で流す。レポートのエラーはレポートだけを直し、同じ版に保存する。保存済みレポートの一部の節や項目だけを直すときは `report_patch` を使ってよい
 - 返事には、評価と根拠、モデル利益とバリュエーション、分岐条件、次の決算で見る KPI、検証で変わった点、付けたモデルの系列と版を書く
 
 ## 調べものを分けるとき
