@@ -193,6 +193,37 @@
      "FY28": 850
     }
    }
+  },
+  {
+   "id": "bear",
+   "label": "弱気",
+   "overrides": {
+    "headcount": {
+     "2027-3Q": 810
+    }
+   }
+  },
+  {
+   "id": "bull",
+   "label": "強気",
+   "overrides": {
+    "headcount": {
+     "2027-3Q": 900
+    }
+   }
   }
- ]
+ ],
+ "nextQuarter": {
+  "quarter": "2027-3Q",
+  "drivers": [
+   {
+    "rowId": "headcount",
+    "published": "2026-11-10",
+    "source": "説明資料",
+    "observed": "人員増",
+    "assumption": "採用継続",
+    "invalidate": "純減"
+   }
+  ]
+ }
 }

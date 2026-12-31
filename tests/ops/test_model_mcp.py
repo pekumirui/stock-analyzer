@@ -21,7 +21,7 @@ from app.fin_model.authors import AUTHOR_AI_CHOICES
 from app.fin_model.report import SECTION_TITLES, Report
 
 from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
-from tests.fin_model.sample_model import engine_fixture, report_doc, v2_doc  # noqa: F401
+from tests.fin_model.sample_model import core_cases, retarget, engine_fixture, report_doc, v2_doc  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("engine")
 
@@ -71,7 +71,7 @@ def _section(text: str, title: str) -> list[str]:
 
 @pytest.mark.parametrize("name, payload", [
     ("model_put", {"doc": {}}),
-    ("model_patch", {"set": {"scenarios": []}}),
+    ("model_patch", {"set": {"scenarios": core_cases()}}),
 ])
 def test_作成AIは共通の必須選択肢で未指定と候補外を送信しない(name, payload, _app_over_test_client):
     schema = m.TOOLS[name][1]
@@ -92,7 +92,7 @@ def test_Geminiは番号なしで保存し同じ名前で更新できる():
         args = {"code": "2823", "author_ai": name}
         saved = _body(_call("model_put", {**args, "doc": _doc("2823")})[0])
         assert saved["model_key"] == saved["author_ai"] == name
-        patch = {**args, "model_key": name, "revision": 1, "set": {"scenarios": []}}
+        patch = {**args, "model_key": name, "revision": 1, "set": {"scenarios": core_cases()}}
         updated = _body(_call("model_patch", patch)[0])
         assert updated["model_key"] == name and updated["revision"] == 2
     got = json.loads(_call("model_get", {"code": "2823", "model_key": "Gemini Neon"})[0])
@@ -221,6 +221,7 @@ def test_model_compute_は_DB_の会社計画との差と保存後に入った�
     doc = _doc(JULY)
     doc["meta"].update({"fiscalYearEndMonth": 7, "asOfDate": "2026-12-10"})
     doc["horizon"] = {"startQuarter": "2026-1Q", "actualThrough": "2026-4Q", "endQuarter": "2028-4Q", "currentFy": "FY27"}
+    retarget(doc, "2027-1Q")
     _call("model_put", {**AUTHOR, "code": JULY, "doc": doc})
     saved = _call("model_compute", {"code": JULY})[0]
     unsaved = _call("model_compute", {"doc": doc})[0]
@@ -237,10 +238,10 @@ def test_model_compute_は_DB_の会社計画との差と保存後に入った�
 
 def test_model_patch_で行を直し_model_list_に最新の版が出る():
     _call("model_put", {**AUTHOR, "code": "2005", "doc": _doc("2005")})
-    text, err = _call("model_patch", {**AUTHOR, "code": "2005", "set": {"scenarios": []}, "revision": 1})
+    text, err = _call("model_patch", {**AUTHOR, "code": "2005", "set": {"scenarios": core_cases()}, "revision": 1})
     assert not err, text
     assert (_body(text)["revision"], _body(text)["changes"]["set"]) == (2, ["scenarios"])
-    text, err = _call("model_patch", {**AUTHOR, "code": "2005", "set": {"scenarios": []}, "revision": 1})
+    text, err = _call("model_patch", {**AUTHOR, "code": "2005", "set": {"scenarios": core_cases()}, "revision": 1})
     assert err and text.startswith("HTTP 409")
     listed = _call("model_list", {})[0].splitlines()
     assert listed[0] == "code\tmodel_key\tname\tas_of_date\trevision\tsaved_at\tcreator_ai\tauthor_ai"
@@ -380,7 +381,7 @@ def test_複数AIが独立系列で保存できmodel_key指定で取得と更新
     other = _body(_call("model_put", {**put, "author_ai": "GPT Astra", "author_version": "5"})[0])
     assert other["saved"] and other["model_key"] == second and other["revision"] == 1
 
-    patch = {"code": "2815", "revision": 1, "set": {"scenarios": []}, "author_ai": "Claude Opus", "author_version": "4.6"}
+    patch = {"code": "2815", "revision": 1, "set": {"scenarios": core_cases()}, "author_ai": "Claude Opus", "author_version": "4.6"}
     preview = _body(_call("model_patch", {**patch, "dry_run": True})[0])
     assert preview["author_ai"] == first and not preview["saved"]
     updated = _body(_call("model_patch", patch)[0])

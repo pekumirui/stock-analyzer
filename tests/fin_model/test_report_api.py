@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tests.fin_model.sample_model import report_doc, v2_doc
+from tests.fin_model.sample_model import core_cases, report_doc, v2_doc
 
 MODEL_AUTHOR = {"author_ai": "GPT Astra", "author_version": "6.2"}
 MODEL_KEY = "GPT Astra 6.2"
@@ -179,7 +179,7 @@ def test_本文の形の誤りは_400(c, body):
 
 def test_一覧は新しい順で_系列と版で絞れる(c):
     _model(c, "3011")
-    _model(c, "3011", scenarios=[])
+    _model(c, "3011", scenarios=core_cases())
     _model(c, "3011", author={"author_ai": "Grok", "author_version": "4"})
     a = _post(c, "3011", report_doc(), model_revision=1).json()["id"]
     b = _post(c, "3011", report_doc(), model_revision=2).json()["id"]
@@ -224,7 +224,7 @@ def test_上限いっぱいのレポートも保存でき_文字を逃がしたJ
 
 def test_patch_は元レポートを書き換えずに一部の節と項目だけ直して新しい行を足す(c):
     _model(c, "3020")
-    _model(c, "3020", scenarios=[])
+    _model(c, "3020", scenarios=core_cases())
     first = _post(c, "3020", report_doc()).json()
 
     r = c.patch("/api/stock/3020/reports", json={

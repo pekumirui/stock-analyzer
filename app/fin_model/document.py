@@ -148,7 +148,7 @@ class NextQuarter(_Part):
 
 
 class Document(_Part):
-    next_quarter: NextQuarter | None = None
+    next_quarter: NextQuarter
     segments: SegmentPlan | None = None
     schema_version: Literal["2.0"]
     meta: Meta
@@ -157,7 +157,7 @@ class Document(_Part):
     pl_anchors: dict[str, Anchor]
     actual_overrides: dict[str, dict[str, ActualOverride]] = Field(default_factory=dict)
     rows: list[Row] = Field(max_length=MAX_ROWS)
-    scenarios: list[Scenario] = Field(default_factory=list, max_length=5)
+    scenarios: list[Scenario] = Field(min_length=2, max_length=5)
 
 
 def parse_document(raw: object) -> tuple[Document | None, list[Issue]]:

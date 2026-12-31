@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.fin_model import check_model
+from tests.fin_model.sample_model import forecast
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "static" / "js"
@@ -192,6 +193,9 @@ def _sample_res() -> dict[str, Any]:
             },
         ],
     }
+    focus = forecast("hires", 20, 70)
+    doc["nextQuarter"] = focus["nextQuarter"]
+    doc["scenarios"] += focus["scenarios"]
     market = {
         "price": 4820.0,
         "asOfPrice": 4750.0,
@@ -456,7 +460,7 @@ def test_上書きはシナリオに編集を重ね通期編集は同年度の�
     assert got["differ"] == 2
 
 
-def test_ヘッダー帯は株価併記とバリュエーション推移と会社計画比を出しシナリオ空なら欄を出さない() -> None:
+def test_ヘッダー帯は株価併記とバリュエーション推移と会社計画比を出し弱気と強気を表示する() -> None:
     got = _run(
         r"""
         const st = modelFreshState();
@@ -465,15 +469,12 @@ def test_ヘッダー帯は株価併記とバリュエーション推移と会�
         st.edits = {active_hc: {"2027-2Q": 900}};
         const c1 = modelCompute(res.doc, res.plan, "", st.edits, res.market, res.actuals);
         const html1 = modelStripHtml(res, c1, st);
-        const noScenRes = JSON.parse(JSON.stringify(res));
-        noScenRes.doc.scenarios = [];
-        const htmlNoScen = modelStripHtml(noScenRes, c0, modelFreshState());
         const authors = [
           modelAuthorsHtml({revision: 1, creator_ai: "Opus", author_ai: "Opus"}),
           modelAuthorsHtml({revision: 2, creator_ai: "Opus", author_ai: "Codex <GPT>"}),
           modelAuthorsHtml({revision: 3, creator_ai: "Opus", author_ai: null}),
         ];
-        return {html0, html1, htmlNoScen, authors};"""
+        return {html0, html1, authors};"""
     )
     assert "4,820円" in got["html0"] and "基準時 4,750円" in got["html0"]
     assert "45,790百万" in got["html0"] and "+5,200百万" in got["html0"] and "2026-10-31" in got["html0"]
@@ -482,7 +483,7 @@ def test_ヘッダー帯は株価併記とバリュエーション推移と会�
     assert "会社計画比" in got["html0"] and "36,000〜38,000" in got["html0"]
     assert "基本予想" in got["html0"] and "採用難継続ケース" in got["html0"]
     assert "変更 1件" in got["html1"] and 'id="fm-reset"' in got["html1"] and "fm-val-fy moved" in got["html1"]
-    assert 'id="fm-scen"' not in got["htmlNoScen"] and "基本予想" not in got["htmlNoScen"]
+    assert all(label in got["html0"] for label in ('id="fm-scen"', "弱気", "強気"))
     assert "作成AI Opus" in got["authors"][0]
     assert "初版AI Opus" in got["authors"][1] and "Codex &lt;GPT&gt;" in got["authors"][1]
     assert "未記録" in got["authors"][2]

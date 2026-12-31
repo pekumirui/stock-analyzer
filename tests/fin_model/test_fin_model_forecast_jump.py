@@ -58,6 +58,6 @@ def test_実績が無ければ落ちずに何も出さない():
 def test_シナリオで同じ飛びが出ても_1_つにまとめる():
     doc = tiny_doc([row("x", agg="avg", values={"FY27": 100})])
     doc["plAnchors"]["net_sales"]["formula"] = "x"
-    doc["scenarios"] = [{"id": "low", "label": "低め", "overrides": {"x": {"2027-3Q": 90}}}]
+    doc["scenarios"] += [{"id": "low", "label": "低め", "overrides": {"x": {"2027-3Q": 90}}}]
     result = check_model(doc, actuals={"quarters": {"2027-1Q": {"net_sales": 1000}}})
     assert [(i.row_id, i.scenario_id) for i in _jumps(result)] == [("net_sales", None)]

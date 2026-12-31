@@ -50,19 +50,19 @@ def _validate_periods(doc: Document, quarters: list[Period], annuals: list[Perio
     actual = {q["id"] for q in quarters if q["isActual"]}
     periods = {p["id"] for p in quarters + annuals}
     rows = {row.id for row in doc.rows}
-    if focus := doc.next_quarter:
-        target = next(q["id"] for q in quarters if not q["isActual"])
-        if focus.quarter != target:
-            issues.append(error(SCHEMA, f"nextQuarter.quarter は最初の予想期 {target} に更新する"))
-        for driver in focus.drivers:
-            if driver.row_id not in rows:
-                issues.append(error(UNKNOWN_ROW, f"nextQuarter の {driver.row_id} が rows に無い", driver.row_id))
-            if driver.published > doc.meta.as_of_date:
-                issues.append(error(SCHEMA, "published が asOfDate より後", driver.row_id))
-        cases = {s.id: s for s in doc.scenarios}
-        for name in ("bear", "bull"):
-            if name not in cases or not any(target in cells for cells in cases[name].overrides.values()):
-                issues.append(error(SCHEMA, f"scenarios の {name} で {target} の前提を上書きする"))
+    focus = doc.next_quarter
+    target = next(q["id"] for q in quarters if not q["isActual"])
+    if focus.quarter != target:
+        issues.append(error(SCHEMA, f"nextQuarter.quarter は最初の予想期 {target} に更新する"))
+    for driver in focus.drivers:
+        if driver.row_id not in rows:
+            issues.append(error(UNKNOWN_ROW, f"nextQuarter の {driver.row_id} が rows に無い", driver.row_id))
+        if driver.published > doc.meta.as_of_date:
+            issues.append(error(SCHEMA, "published が asOfDate より後", driver.row_id))
+    cases = {s.id: s for s in doc.scenarios}
+    for name in ("bear", "bull"):
+        if name not in cases or not any(target in cells for cells in cases[name].overrides.values()):
+            issues.append(error(SCHEMA, f"scenarios の {name} で {target} の前提を上書きする"))
     for q, entries in doc.actual_overrides.items():
         if q not in actual:
             issues.append(error(SCHEMA, f"actualOverrides の {q} は実績四半期ではない", period_id=q))

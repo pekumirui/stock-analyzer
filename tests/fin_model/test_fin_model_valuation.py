@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.fin_model import check_model, evaluate_model
-from tests.fin_model.sample_model import ACTUALS, MARKET, row, sample_doc, tiny_doc
+from tests.fin_model.sample_model import retarget, ACTUALS, MARKET, row, sample_doc, tiny_doc
 
 
 def test_実績期のアンカーは組替値か_DB_の実績だけを出し式を評価せず_後から入った実績は予想に使わない():
@@ -21,6 +21,7 @@ def test_実績期のアンカーは組替値か_DB_の実績だけを出し式�
 def test_実績期の行の式は参照先が_null_なら_issue_を出さず_null_になる():
     doc = tiny_doc([row("fee", values={"2027-1Q": 30, "2027-3Q": 40, "2027-4Q": 40}), row("take", "fee / net_sales", unit="pct", agg="formula")])
     doc["horizon"]["actualThrough"] = "2027-2Q"
+    retarget(doc, "2027-3Q")
     result = check_model(doc, actuals={"quarters": {"2027-1Q": {"net_sales": 300}}})
     assert result.saveable
     assert [i.code for i in result.issues] == []

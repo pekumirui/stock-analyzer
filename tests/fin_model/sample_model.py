@@ -23,8 +23,31 @@ def row(key: str, formula: str | None = None, **extra: Any) -> dict[str, Any]:
     return {**fields, **extra}
 
 
-def sample_doc() -> dict[str, Any]:
+def forecast(row_id: str, low: float, high: float) -> dict:
     return {
+        "nextQuarter": {"quarter": "2027-2Q", "drivers": [
+            {"rowId": row_id, "source": "月次", "published": "2026-10-01", "observed": "増加",
+             "assumption": "継続", "invalidate": "減少"},
+        ]},
+        "scenarios": [
+            {"id": "bear", "label": "弱気", "overrides": {row_id: {"2027-2Q": low}}},
+            {"id": "bull", "label": "強気", "overrides": {row_id: {"2027-2Q": high}}},
+        ],
+    }
+
+
+def retarget(doc: dict, target: str) -> None:
+    old = doc["nextQuarter"]["quarter"]
+    doc["nextQuarter"]["quarter"] = target
+    for case in doc["scenarios"]:
+        if case["id"] in ("bear", "bull"):
+            for cells in case["overrides"].values():
+                cells[target] = cells.pop(old)
+
+
+def sample_doc() -> dict[str, Any]:
+    doc = {
+        **forecast("staff", 90, 110),
         "schemaVersion": "2.0",
         "meta": {"code": "9556", "companyName": "テスト", "asOfDate": "2026-12-13", "fiscalYearEndMonth": 7},
         "horizon": {"startQuarter": "2026-3Q", "actualThrough": "2027-1Q", "endQuarter": "2028-4Q", "currentFy": "FY27"},
@@ -44,19 +67,20 @@ def sample_doc() -> dict[str, Any]:
             row("staff", unit="count", agg="end", step=1, values={"FY27": 100, "FY28": 120}),
             row("price", agg="avg", values={"FY27": 2, "FY28": 2.5}),
         ],
-        "scenarios": [{"id": "slow", "label": "採用難", "overrides": {"staff": {"2027-4Q": 95, "FY28": 110}}}],
     }
+    doc["scenarios"].insert(0, {"id": "slow", "label": "採用難", "overrides": {"staff": {"2027-4Q": 95, "FY28": 110}}})
+    return doc
 
 
 def tiny_doc(rows: list[dict[str, Any]]) -> dict[str, Any]:
     doc = sample_doc()
-    doc["rows"] = rows
+    doc["rows"] = [*rows, row("expense", "60")]
     doc["theses"][0]["rowIds"] = ["eps"]
     doc["horizon"]["startQuarter"] = "2027-1Q"
     doc["horizon"]["endQuarter"] = "2027-4Q"
     doc["plAnchors"]["net_sales"]["formula"] = "100"
-    doc["plAnchors"]["operating_income"]["formula"] = "net_sales - 60"
-    del doc["scenarios"]
+    doc["plAnchors"]["operating_income"]["formula"] = "net_sales - expense"
+    doc.update(forecast("expense", 65, 55))
     return doc
 
 
@@ -76,6 +100,10 @@ def engine_fixture():
     import app.fin_model as fm
 
     return fm
+
+
+def core_cases(doc: dict | None = None) -> list[dict]:
+    return [case for case in (doc or v2_doc())["scenarios"] if case["id"] in {"bear", "bull"}]
 
 
 def report_doc() -> dict[str, Any]:

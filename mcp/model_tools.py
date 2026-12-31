@@ -430,22 +430,20 @@ def _next_lines(v: _View) -> list[str]:
         single = v.doc["segments"]["mode"] == "single"
         compare(item["name"] + " 売上", item["salesRow"], actual.get("net_sales") if single else facts.get("salesQ"))
         compare(item["name"] + " 利益", item["profitRow"], actual.get("operating_income") if single else facts.get("profitQ"))
-    for driver in (v.doc.get("nextQuarter") or {}).get("drivers", []):
+    for driver in v.doc["nextQuarter"]["drivers"]:
         row = driver["rowId"]
         lines.append(f"{row}={_number(cell(row, target))}  観測 {driver['observed']}（{driver['source']} {driver['published']}）"
                      f" → 仮定 {driver['assumption']} / 見直し {driver['invalidate']}")
-    if v.doc["scenarios"]:
-        lines.append("文書の前提別（追加上書きなし）")
-        for case in [None, *v.doc["scenarios"]]:
-            values = v.next_cases[case["id"] if case else None]
-            label = case["label"] if case else "基本"
-            lines.append(label + "  " + "  ".join(
-                ANCHOR_LABELS[r] + " " + (_number(values[r]) or "–")
-                for r in ("net_sales", "operating_income", "net_income", "eps")))
-        if v.doc.get("nextQuarter"):
-            profits = [v.next_cases[key]["operating_income"] for key in ("bear", None, "bull")]
-            if None not in profits and not profits[0] < profits[1] < profits[2]:
-                lines.append("要確認　弱気・基本・強気の営業利益が同額または逆転。対象期の式と上書き行を確認する")
+    lines.append("文書の前提別（追加上書きなし）")
+    for case in [None, *v.doc["scenarios"]]:
+        values = v.next_cases[case["id"] if case else None]
+        label = case["label"] if case else "基本"
+        lines.append(label + "  " + "  ".join(
+            ANCHOR_LABELS[r] + " " + (_number(values[r]) or "–")
+            for r in ("net_sales", "operating_income", "net_income", "eps")))
+    profits = [v.next_cases[key]["operating_income"] for key in ("bear", None, "bull")]
+    if None not in profits and not profits[0] < profits[1] < profits[2]:
+        lines.append("要確認　弱気・基本・強気の営業利益が同額または逆転。対象期の式と上書き行を確認する")
     return lines
 
 
@@ -489,8 +487,8 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
         lines = [f"{payload['code'] or ''} {where}".strip(), "文書に error があるので計算できない。下の issue を直す", "## issues"]
         return "\n".join(lines + [_issue_line(issue.to_dict()) for issue in check.issues])
     doc, plan = check.model.doc, check.model.plan
-    if scenario is not None and scenario not in {s["id"] for s in doc.get("scenarios") or []}:
-        raise ValueError(f"引数 scenario の {scenario} はモデルに無い。scenarios: {[s['id'] for s in doc.get('scenarios') or []]}")
+    if scenario is not None and scenario not in {s["id"] for s in doc["scenarios"]}:
+        raise ValueError(f"引数 scenario の {scenario} はモデルに無い。scenarios: {[s['id'] for s in doc['scenarios']]}")
     wanted = _wanted_rows(doc, args)
     result = evaluate_model(check.model, market=market, actuals=actuals, scenario_id=scenario, overrides=overrides)
     issues = [issue.to_dict() for issue in check.issues]

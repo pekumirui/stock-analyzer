@@ -3,7 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 
 from app.fin_model import check_model, evaluate_model
-from tests.fin_model.sample_model import ACTUALS, MARKET, row, sample_doc
+from tests.fin_model.sample_model import retarget, ACTUALS, MARKET, row, sample_doc
 
 
 def _four(computed, key, year=2028):
@@ -61,6 +61,7 @@ def test_annual_overrides_scale_full_year_and_share_remaining_amount_in_current_
 def test_actual_year_ignores_annual_pin_and_explicit_quarter_wins():
     doc = sample_doc()
     doc["horizon"].update(actualThrough="2027-4Q", currentFy="FY28")
+    retarget(doc, "2028-1Q")
     result = evaluate_model(check_model(doc).model, overrides={"staff": {"FY27": 0, "2027-3Q": 20}})
     assert _four(result.computed, "staff", 2027) == [100, 100, 20, 100]
 
@@ -92,6 +93,7 @@ def test_annual_formula_order_and_time_references():
 def test_midyear_override_deducts_computed_actual_quarters():
     doc = sample_doc()
     doc["horizon"]["actualThrough"] = "2027-2Q"
+    retarget(doc, "2027-3Q")
     doc["rows"].append(row("fees", "net_sales * 0.1"))
     actuals = {**ACTUALS, "quarters": {**ACTUALS["quarters"], "2027-2Q": {"net_sales": 200}}}
     model = check_model(doc, actuals=actuals).model

@@ -178,7 +178,7 @@ function modelReadableHtml(formula, labels){
 
 function modelScenarioOverrides(doc, scenarioId){
   if(!scenarioId) return {};
-  const sc = (doc.scenarios || []).find(s => s.id === scenarioId);
+  const sc = doc.scenarios.find(s => s.id === scenarioId);
   const out = {};
   for(const [id, v] of Object.entries(sc && sc.overrides ? sc.overrides : {})){
     out[id] = modelIsObj(v) ? {...v} : v;
@@ -908,26 +908,26 @@ function modelNextQuarterHtml(res, c, st){
     const result = actual ? `<td>${modelFmt(actual[id], unit, digits)}</td><td>${modelFmtSigned(diff(actual[id], value), unit, digits)}</td>` : "";
     return `<tr><th scope="row">${label}</th><td><b>${modelFmt(value, unit, digits)}</b></td><td>${delta(prior)}</td><td>${delta(previous)}</td>${result}</tr>`;
   }).join("");
-  const drivers = (doc.nextQuarter?.drivers || []).map(d => {
+  const drivers = doc.nextQuarter.drivers.map(d => {
     const row = doc.rows.find(r => r.id === d.rowId);
     const value = modelFmt(grid[row.id][target], row.unit, modelRowDigits(row));
     return `<li><b>${modelEsc(row.label)}　${value}</b>　${modelEsc(d.observed)}（${modelEsc(d.source)}・${modelEsc(d.published)}）`
       + `<br>基本の仮定　${modelEsc(d.assumption)}　／　見直し　${modelEsc(d.invalidate)}</li>`;
   }).join("");
-  const cases = doc.nextQuarter ? ["bear", "", "bull"].map(id => {
+  const cases = ["bear", "", "bull"].map(id => {
     const scenario = doc.scenarios.find(s => s.id === id);
     const base = id === (st.scenario || "") ? c.base
       : modelEvaluate(doc, plan, modelScenarioOverrides(doc, id), market, actuals).computed;
     return `<span>${modelEsc(scenario?.label || "基本")} <b>${modelFmt(base.quarters.operating_income[target], "jpy_m")}</b></span>`;
-  }).join("") : "";
+  }).join("");
   const mixed = [prior, previous].some(q => history[q]?.consolidated === (doc.meta.consolidation === "non_consolidated"));
   return `<div class="fm-heading"><b>${actual ? "予想と実績" : "次Q予想"}　${modelEsc(target)} 単独</b>百万円・EPSは円</div>`
     + `<div class="fm-next"><table class="sheet"><thead><tr><th>項目</th><th>試算</th><th>前年同期差</th><th>前Q差</th>`
     + (actual ? "<th>実績</th><th>実績−試算</th>" : "")
     + `</tr></thead><tbody>${rows}</tbody></table></div>`
     + (mixed ? "<p>比較対象に連結区分の異なる期があります。</p>" : "")
-    + (cases ? `<div class="fm-cases">営業利益（編集前）${cases}</div>` : "")
-    + (drivers ? `<details class="fm-drivers"><summary>予想の根拠と見直し条件</summary><ul>${drivers}</ul></details>` : "");
+    + `<div class="fm-cases">営業利益（編集前）${cases}</div>`
+    + `<details class="fm-drivers"><summary>予想の根拠と見直し条件</summary><ul>${drivers}</ul></details>`;
 }
 
 function modelStripHtml(res, c, st){
@@ -953,13 +953,11 @@ function modelStripHtml(res, c, st){
     return `<li>${title}${tail ? ` <span class="sub">${tail}</span>` : ""}</li>`;
   }).join("");
 
-  const scens = doc.scenarios || [];
-  const scenHtml = scens.length
-    ? `<div class="fin-tabs fm-scen" id="fm-scen" role="group" aria-label="シナリオ">`
+  const scens = doc.scenarios;
+  const scenHtml = `<div class="fin-tabs fm-scen" id="fm-scen" role="group" aria-label="シナリオ">`
       + `<button type="button" class="ftab${st.scenario === "" ? " on" : ""}" data-scenario="">基本予想</button>`
       + scens.map(s => `<button type="button" class="ftab${st.scenario === s.id ? " on" : ""}" data-scenario="${modelEsc(s.id)}" title="${modelEsc(s.description || s.label)}">${modelEsc(s.label)}</button>`).join("")
-      + `</div>`
-    : "";
+      + `</div>`;
   const activeScen = scens.find(s => s.id === st.scenario);
 
   const nEdits = modelEditCount(st.edits);
@@ -1489,7 +1487,6 @@ function modelMount(res){
   st.treeView.fitted = false;
   modelReportMount(res);
   const doc = res.doc;
-  if(st.scenario && !(doc.scenarios || []).some(s => s.id === st.scenario)) st.scenario = "";
   st.editing = null;
   st.tip = null;
 
@@ -1503,6 +1500,7 @@ function modelMount(res){
     return;
   }
 
+  if(st.scenario && !doc.scenarios.some(s => s.id === st.scenario)) st.scenario = "";
   const miss = res.computed ? modelMismatch(doc, res.plan, res.computed, res.market, res.actuals) : 0;
   $("#fm-warn").hidden = !miss;
   $("#fm-warn").textContent = miss ? `画面の計算がサーバーの計算と ${miss} セル食い違います。古い画面が残っているかもしれないので、再読み込みしてください。` : "";
