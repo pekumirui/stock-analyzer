@@ -22,10 +22,12 @@ from ..market.analytics import (
     is_consolidated,
     is_quarter_flash_revision,
     next_year_forecast,
+    previous_statement,
     quarters_up_to,
     report_order,
     single_from,
     single_span,
+    standard_switched,
     statement_history,
 )
 from ..market.forecast_range import CURRENT_KEYS, NEXT_KEYS
@@ -35,7 +37,7 @@ from ..market.withdrawals import withdrawn_items
 from ..models import DailyPrice, Stock
 from ..point_in_time import JST, last_whole_day
 from ..xbrl.gross_profit import attach_gross_profit
-from ..xbrl.three_statements import financial_table
+from ..xbrl.three_statements import Filing, financial_table, load_both
 
 M = 1_000_000
 QUARTER_ID = re.compile(r"^(\d{4})-([1-4])Q$")
@@ -101,7 +103,26 @@ def _latest_actual(hist: list):
     return max(actual, key=report_order, default=None)
 
 
-def _single_quarter(hist: list, s, tol: int) -> dict[str, float | None] | None:
+def _reported_sga(db: Session, code5: str, consolidated: bool, as_of: datetime | None,
+                  filings: dict[bool, list[Filing]] | None) -> dict[tuple[str, str, bool], float]:
+    table = financial_table(db, code5, statement="PL", periods=HISTORY_QUARTERS,
+                            consolidated=None if consolidated else False, as_of=as_of, filings=filings)
+    values: dict[tuple[str, str, bool], float] = {}
+    for part in [table, *table["earlier"]]:
+        row = next((r for r in part["rows"] if r["key"] == "sga"), None)
+        if not row:
+            continue
+        periods = part["periods"]
+        for i, (period, cell) in enumerate(zip(periods, row["cells"])):
+            if cell and cell.get("quarter") is not None and not period["mixed_quarter"]:
+                if period["period_type"] != "Q1" and i > 0 and periods[i - 1]["consolidated"] != period["consolidated"]:
+                    continue
+                key = (period["period_end"], period["period_type"], period["consolidated"])
+                values[key] = cell["quarter"] / M
+    return values
+
+
+def _single_quarter(hist: list, s, tol: int, reported_sga: dict[tuple[str, str, bool], float]) -> dict[str, float | None] | None:
     single = single_from(hist, s, tol)
     if single is None:
         return None
@@ -110,17 +131,23 @@ def _single_quarter(hist: list, s, tol: int) -> dict[str, float | None] | None:
         return {**dict.fromkeys(ANCHORS), "consolidated": is_consolidated(s)}
     out = {anchor: single.get(k) if k == "eps" else _m(single.get(k)) for k, anchor in ANCHOR_OF_STATEMENT_COLUMN.items()}
     gp, op = out["gross_profit"], out["operating_income"]
-    by_difference = accounting_standard(s) in STANDARDS_WHERE_SGA_IS_GROSS_MINUS_OPERATING
-    out["sga"] = gp - op if by_difference and gp is not None and op is not None else None
+    n = ORDER[s.type_of_period]
+    key = (s.period_end.isoformat(), "FY" if n == 4 else f"Q{n}", is_consolidated(s))
+    out["sga"] = reported_sga.get(key)
+    prev = previous_statement(hist, s, tol) if n > 1 else None
+    if prev is not None and (standard_switched(prev, s) or is_consolidated(prev) != is_consolidated(s)):
+        out["sga"] = None
+    elif out["sga"] is None and accounting_standard(s) in STANDARDS_WHERE_SGA_IS_GROSS_MINUS_OPERATING:
+        out["sga"] = gp - op if gp is not None and op is not None else None
     return {**{anchor: out[anchor] for anchor in ANCHORS}, "consolidated": is_consolidated(s)}
 
 
-def _quarters(hist: list, stmt, tol: int) -> dict[str, dict[str, float | None]]:
+def _quarters(hist: list, stmt, tol: int, reported_sga: dict) -> dict[str, dict[str, float | None]]:
     out: dict[str, dict[str, float | None]] = {}
     for period, s in reversed(quarters_up_to(hist, stmt, HISTORY_QUARTERS, tol)):
         if ORDER.get(period) is None:
             continue
-        values = _single_quarter(hist, s, tol)
+        values = _single_quarter(hist, s, tol, reported_sga)
         if values is not None:
             out[quarter_id(s.fiscal_year_end, ORDER[period])] = values
     return dict(sorted(out.items(), key=lambda kv: parse_quarter_id(kv[0])))
@@ -174,14 +201,15 @@ def post_save_quarters(quarters: dict[str, dict[str, Any]], actual_through: str 
 
 def build_actuals(db: Session, code5: str, *, consolidation: str | None = CONSOLIDATED,
                   as_of: datetime | None = None, actual_through: str | None = None,
-                  hist: list | None = None) -> dict[str, Any]:
+                  hist: list | None = None, filings: dict[bool, list[Filing]] | None = None) -> dict[str, Any]:
     tol = EP["fy_match_tol_days"]
     hist = _basis_history(_history(db, code5, as_of) if hist is None else hist, _consolidated(consolidation))
     stmt = _latest_actual(hist)
     if stmt is None:
         return {"quarters": {}, "guidance": None, "postSaveQuarters": []}
     stmt = current_statement(hist, stmt)
-    quarters = _quarters(hist, stmt, tol)
+    sga = _reported_sga(db, code5, _consolidated(consolidation), as_of, filings)
+    quarters = _quarters(hist, stmt, tol, sga)
     return {"quarters": quarters, "guidance": _guidance(hist, stmt),
             "postSaveQuarters": post_save_quarters(quarters, actual_through)}
 
@@ -215,11 +243,12 @@ def net_shares(db: Session, code5: str, hist: list, upto: date | None) -> float 
 
 
 def balance_sheet(db: Session, code5: str, *, consolidation: str | None = CONSOLIDATED,
-                  as_of: datetime | None = None) -> dict[str, Any]:
+                  as_of: datetime | None = None, filings: dict[bool, list[Filing]] | None = None) -> dict[str, Any]:
     if db.get(Stock, code5) is None:
         return {"latestBsDate": None, "period": None, "rows": {}}
     consolidated = _consolidated(consolidation)
-    table = financial_table(db, code5, statement="BS", periods=1, consolidated=consolidated, as_of=as_of)
+    table = financial_table(db, code5, statement="BS", periods=1, consolidated=consolidated, as_of=as_of,
+                            filings=filings)
     if not table["periods"] or table["unit"] != "JPY" or table["periods"][-1]["consolidated"] != consolidated:
         return {"latestBsDate": None, "period": None, "rows": {}}
     period = table["periods"][-1]
@@ -283,12 +312,13 @@ def model_context(db: Session, code5: str, *, doc: object = None, consolidation:
     doc_consolidation, doc_day, doc_through = _doc_meta(doc)
     consolidation = consolidation or doc_consolidation
     hist = _history(db, code5, as_of)
-    bs = balance_sheet(db, code5, consolidation=consolidation, as_of=as_of)
+    filings = load_both(db, code5, as_of=as_of)
+    bs = balance_sheet(db, code5, consolidation=consolidation, as_of=as_of, filings=filings)
     out = {
         "market": build_market(db, code5, consolidation=consolidation, as_of=as_of,
                                as_of_date=as_of_date or doc_day, hist=hist, bs=bs),
         "actuals": build_actuals(db, code5, consolidation=consolidation, as_of=as_of,
-                                 actual_through=actual_through or doc_through, hist=hist),
+                                 actual_through=actual_through or doc_through, hist=hist, filings=filings),
     }
     quarters = out["actuals"]["quarters"]
     if quarters:

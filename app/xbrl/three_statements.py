@@ -391,10 +391,11 @@ def statement_runs(
     periods: int = DEFAULT_PERIODS,
     consolidated: bool | None = None,
     as_of: datetime | None = None,
+    filings: dict[bool, list[Filing]] | None = None,
 ) -> StatementRuns:
     if statement not in STATEMENTS:
         raise ValueError(f"statement must be one of {', '.join(STATEMENTS)}")
-    both = load_both(db, code, as_of=as_of)
+    both = filings if filings is not None else load_both(db, code, as_of=as_of)
     stitched = consolidated is None and _has_material(both[True]) and _has_material(both[False])
     if consolidated is None:
         consolidated = _has_material(both[True]) or not _has_material(both[False])
@@ -419,10 +420,12 @@ def financial_table(
     consolidated: bool | None = None,
     as_of: datetime | None = None,
     detail: str = "summary",
+    filings: dict[bool, list[Filing]] | None = None,
 ) -> dict[str, Any]:
     if detail not in ("summary", "full"):
         raise ValueError("detail must be summary or full")
-    found = statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated, as_of=as_of)
+    found = statement_runs(db, code, statement=statement, periods=periods, consolidated=consolidated, as_of=as_of,
+                           filings=filings)
     columns, labels, consolidated = found.columns, found.labels, found.consolidated
     switched = {id(c) for i, c in enumerate(columns) if statement == "PL" and standard_switched(columns, i)}
     tables: list[dict[str, Any]] = []

@@ -909,8 +909,8 @@ function modelNextQuarterHtml(res, c, st){
   const history = actuals?.quarters || {};
   const actual = history[target];
   const grid = c.computed.quarters;
-  const labels = {net_sales:"売上", gross_profit:"粗利", operating_income:"営利", net_income:"純利", sga:"販管費", eps:"EPS"};
-  const ids = Object.keys(labels).filter(id => doc.plAnchors[id]);
+  const labels = {net_sales:"売上", gross_profit:"粗利", sga:"販管費", operating_income:"営利", net_income:"純利", eps:"EPS"};
+  const ids = MODEL_PL_ANCHOR_ORDER.filter(id => doc.plAnchors[id]);
   const period = q => Object.fromEntries(ids.map(id => [id, q === target ? grid[id][q] : grid[id][q] ?? history[q]?.[id]]));
   const forecast = period(target), year = period(prior), last = period(previous);
   const row = (label, cls, cell) => `<tr class="${cls}"><td class="l">${label}</td>`
