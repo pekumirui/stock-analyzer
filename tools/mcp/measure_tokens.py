@@ -1,4 +1,3 @@
-"""管理用と分析用の公開定義をローカルで計測する。DB や API は呼ばない。"""
 import json
 import sys
 from pathlib import Path

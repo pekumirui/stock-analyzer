@@ -1,4 +1,3 @@
-"""MCP の一覧には要点だけを載せ、詳細は接続ごとの公開定義から返す。"""
 from __future__ import annotations
 
 import json
@@ -15,7 +14,6 @@ HELP = {
 
 def _brief_schema(schema: Tool) -> Tool:
     result = dict(schema)
-    # properties のキー自体が description の場合も残す。
     if "properties" in schema:
         result["properties"] = {key: _brief_schema(value) for key, value in schema["properties"].items()}
     if isinstance(schema.get("items"), dict):
@@ -32,7 +30,6 @@ def brief(tools: list[Tool]) -> list[Tool]:
         if tool["annotations"]["readOnlyHint"]:
             first, period, _ = desc.partition("。")
             desc = first + period
-        # 書き込みの注意事項は一覧にも全文を載せる。
         result.append({**tool, "description": desc, "inputSchema": _brief_schema(tool["inputSchema"])})
     return [*result, HELP]
 
