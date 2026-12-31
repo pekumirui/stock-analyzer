@@ -59,9 +59,8 @@ function modelReportHtml(rep, list){
       + `</div>`
     : "";
   const sections = doc.sections || {};
-  const wide = typeof matchMedia === "function" && matchMedia("(min-width:900px)").matches;
   const secs = Object.entries(rep.section_titles || {}).filter(([k]) => String(sections[k] || "").trim())
-    .map(([k, title], i) => `<details class="fm-rep-sec" data-sec="${modelEsc(k)}"${i && !wide ? "" : " open"}><summary>${modelEsc(title)}</summary>`
+    .map(([k, title]) => `<details class="fm-rep-sec" data-sec="${modelEsc(k)}"${k === "summary" ? " open" : ""}><summary>${modelEsc(title)}</summary>`
       + `<div class="fm-md">${mdHtml(sections[k])}</div></details>`).join("");
   const sources = doc.sources || [];
   const src = sources.length
@@ -75,9 +74,10 @@ function modelReportHtml(rep, list){
     + `<span class="sub">版${rep.model_revision} / ${modelEsc(modelAuthorLabel(rep.author_ai))} / ${modelEsc(modelSavedAt(rep.saved_at))}</span>`
     + pick + `</div>`
     + `<p class="fm-rep-reason">${modelEsc(doc.stanceReason)}</p>`
-    + debate
-    + `<figure class="fm-rep-fig"><figcaption>四半期の売上高・営業利益（実績と、このモデルの基本予想）</figcaption><div id="fm-rep-chart"></div></figure>`
     + (secs ? `<div class="fm-rep-secs">${secs}</div>` : "")
+    + (debate ? `<details class="fm-rep-sec"><summary>強気・弱気の論点と検証結果</summary>${debate}</details>` : "")
+    + `<details class="fm-rep-sec" id="fm-chart-section"><summary>四半期の売上高・営業利益</summary>`
+    + `<figure class="fm-rep-fig"><figcaption>実績と、このモデルの基本予想</figcaption><div id="fm-rep-chart"></div></figure></details>`
     + src
     + `</section>`;
 }
@@ -98,7 +98,13 @@ function modelReportPaint(){
   host.hidden = !rep && !modelReport.error;
   host.innerHTML = rep ? modelReportHtml(rep, modelReport.list)
     : modelReport.error ? `<p class="sub">銘柄分析レポートを読み込めませんでした。</p>` : "";
-  if(rep) modelReportDrawChart();
+  const chart = $("#fm-chart-section");
+  if(rep && chart){
+    chart.hidden = !modelReportChartModel(modelReport.res);
+    chart.addEventListener("toggle", () => {
+      if(chart.open) modelReportDrawChart();
+    });
+  }
 }
 
 async function modelReportPick(id){

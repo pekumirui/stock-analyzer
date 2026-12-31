@@ -118,7 +118,7 @@ def test_レポートは立場と検証のあとも残った主張と節の見�
     assert "退けた論点" in html and ">ブル<" in html and "過去 3 年の単価の伸びは 3% 前後" in html
     order = [html.index(f"<summary>{t}</summary>") for t in TITLES.values()]
     assert order == sorted(order)
-    assert html.count("<details class=\"fm-rep-sec\"") == 7
+    assert html.count("<details class=\"fm-rep-sec\" data-sec=") == 7
     assert html.count(" open>") == 1 and 'data-sec="summary" open' in html
     assert "<h5>1Q</h5>" in html
     assert "<ul><li>売上 <strong>180</strong> 百万円</li><li>営業利益 35 百万円</li></ul>" in html
@@ -179,9 +179,9 @@ def test_一覧を読めなければ_1_行で知らせる():
     assert got == {"hidden": False, "html": '<p class="sub">銘柄分析レポートを読み込めませんでした。</p>'}
 
 
-def test_幅の広い画面では本文の節を全部開く():
+def test_幅の広い画面でも要約だけ開く():
     html = _run("global.matchMedia = q => ({matches: q === '(min-width:900px)'});"
                 "try { return modelReportHtml(res, []); } finally { delete global.matchMedia; }",
                 _report(report_doc()))
-    assert html.count("<details class=\"fm-rep-sec\"") == html.count("<details class=\"fm-rep-sec\" data-sec=") == 7
-    assert html.count('" open><summary>') == 7
+    assert html.count("<details class=\"fm-rep-sec\" data-sec=") == 7
+    assert html.count('" open><summary>') == 1
