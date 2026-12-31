@@ -271,6 +271,9 @@ ensure_nginx_static_readable() {
 # shellcheck source=nginx-site.sh
 # shellcheck disable=SC1091
 source "$APP_DIR/deploy/nginx-site.sh"
+# shellcheck source=certbot.sh
+# shellcheck disable=SC1091
+source "$APP_DIR/deploy/certbot.sh"
 write_if_changed /etc/nginx/conf.d/stock-analyzer-limit.conf 644 < <(render_limit_conf)
 write_if_changed /etc/nginx/conf.d/stock-analyzer-log.conf 644 < <(render_log_conf)
 write_if_changed /etc/nginx/conf.d/stock-analyzer-gzip.conf 644 < <(render_gzip_conf)
@@ -301,26 +304,13 @@ fi
 cve_2026_98432_apply
 
 if [[ -n "$DOMAIN" && "$DOMAIN" != "_" ]]; then
-  certbot_opts=(--non-interactive --agree-tos)
-  if [[ -n "${CERTBOT_EMAIL:-}" ]]; then
-    certbot_opts+=(--email "$CERTBOT_EMAIL")
-  else
-    certbot_opts+=(--register-unsafely-without-email)
-  fi
   install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy
   write_if_changed /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh 755 <<'EOF'
 #!/bin/bash
 systemctl reload nginx
 EOF
   systemctl enable --now certbot.timer >/dev/null
-  cert_names=(-d "$DOMAIN")
-  if [[ -n "$WWW" ]]; then
-    cert_names+=(-d "$WWW")
-  fi
-  echo "certbot: issue ${DOMAIN}${WWW:+ + ${WWW}}"
-  certbot certonly --webroot -w "$ACME_ROOT" --expand --cert-name "$DOMAIN" \
-    --key-type rsa --rsa-key-size 2048 \
-    "${cert_names[@]}" "${certbot_opts[@]}"
+  certbot_ensure
   write_if_changed /etc/nginx/sites-available/stock-analyzer 644 < <(render_https) || true
   nginx -t
   systemctl reload nginx
