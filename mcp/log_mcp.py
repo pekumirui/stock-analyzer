@@ -1621,7 +1621,7 @@ def tool_fx_rate(args: dict[str, Any]) -> str:
         }
     finally:
         conn.close()
-    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(body, ensure_ascii=False, indent=2)
 
 
 FX_INTERVALS = ("day", "week", "month")
@@ -2149,7 +2149,7 @@ def tool_macro_value(args: dict[str, Any]) -> str:
         "versions": len(found.versions),
         **({"mom": latest.mom, "yoy": latest.yoy} if s.source == "jmtba" else {}),
     }
-    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(body, ensure_ascii=False, indent=2)
 
 
 def _with_as_of(url: str, args: dict[str, Any], **extra: str) -> str:
