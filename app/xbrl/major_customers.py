@@ -524,8 +524,8 @@ def _mda_reading(zf: zipfile.ZipFile, inst: _Instance, best: CustomerReading) ->
         section = _mda_items(flatten(block.html))
         if not section:
             continue
-        start = block.start or (best.period_start.isoformat() if best.period_start else None)
-        end = block.end or (best.period_end.isoformat() if best.period_end else None)
+        start = (best.period_start.isoformat() if best.period_start else None) or block.start
+        end = (best.period_end.isoformat() if best.period_end else None) or (block.end if block.start else None)
         consolidated = block.consolidated if best.is_consolidated is None else best.is_consolidated
         candidate = _Block(block.element + "/mda_sales", block.context, start, end, consolidated, "", section)
         reading = _reading(candidate, inst)
