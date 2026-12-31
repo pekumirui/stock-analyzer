@@ -67,3 +67,16 @@ def test_top_line_shows_close_and_percent_change() -> None:
     assert missing == ""
     assert both == top + '<span>配当込 <b>7024.22</b> <span class="pos">+0.35%</span></span>'
     assert first_day == top + '<span>配当込 <b>7024.20</b> <span class="">–</span></span>'
+
+
+def test_summary_sparkline_runs_left_to_right_and_skips_missing_data() -> None:
+    script = """
+    const {mkbSpark} = require(process.argv[1]);
+    console.log(JSON.stringify([[5], [2, null, 1], [3, 3], [5, 2]].map(mkbSpark)));
+    """
+    js = ROOT / "static/js/market-breadth.js"
+    result = subprocess.run(["node", "-e", script, str(js)], capture_output=True, text=True, check=True)
+    single, missing, flat, rising = json.loads(result.stdout)
+    assert single == missing == ""
+    assert 'points="100,18 0,18"' in flat
+    assert 'points="100,2 0,34"' in rising
