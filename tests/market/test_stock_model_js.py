@@ -488,12 +488,13 @@ def test_ヘッダー帯は株価併記とバリュエーション推移と会�
     assert "未記録" in got["authors"][2]
 
 
-def test_論点カードは4項目を最初から表示し関連行チップを持つ() -> None:
+def test_最初の仮説を開き関連行チップを表示する() -> None:
     got = _run(
         r"""
         return modelThesesHtml(res.doc, modelRowLabels(res.doc));"""
     )
-    assert "論点1" in got and "論点2" in got
+    assert 'aria-expanded="true" data-thesis-index="0"' in got
+    assert 'aria-expanded="false" data-thesis-index="1"' in got
     assert "コンサル採用ペースと採用費のトレードオフ" in got
     assert "仮説" in got and "根拠" in got and "次Q判定" in got
     assert "2027-2Q末の人員が 810 人未満なら来期売上成長前提を引き下げる" in got
@@ -513,6 +514,7 @@ def test_テーブルは新決算オーバーレイと実績組替と利益率1�
         r"""
         const st = modelFreshState();
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        st.quartersVisible = true;
         const closed = modelSheetHtml(res.doc, res.plan, c, res.actuals, st);
         st.openBasis.add("net_sales");
         st.openGroups.add("active_hc");
@@ -676,7 +678,9 @@ def test_DOM操作で青セル編集とステップ増減と通期展開と折�
         const afterStepHires = stockModel.edits.hires.FY28;
         const afterPer28 = modelCompute(res.doc, res.plan, "", stockModel.edits, res.market, res.actuals).computed.valuations.FY28.per;
 
-        modelAct(mkTarget({"[data-toggle-fy]": {dataset: {toggleFy: "FY28"}}}));
+        const annualOnly = !elements["#fm-tbl"].innerHTML.includes('data-col="2028-1Q"')
+          && elements["#fm-tbl"].innerHTML.includes('data-col="FY28"');
+        modelAct(mkTarget({"[data-period]": {dataset: {period: "1"}}}));
         modelRender();
         const expandedHasQ = elements["#fm-tbl"].innerHTML.includes('data-col="2028-1Q"');
         const initClosed = !elements["#fm-tbl"].innerHTML.includes('data-row="sga_recruiting"')
@@ -703,9 +707,10 @@ def test_DOM操作で青セル編集とステップ増減と通期展開と折�
         modelRender();
         const resetEmpty = Object.keys(stockModel.edits).length === 0;
 
-        return {popOpen, afterStepHires, perChanged: beforePer28 !== afterPer28, expandedHasQ, initClosed, openedHasBd, sgaFlashed, scenOn, resetEmpty};"""
+        return {annualOnly, popOpen, afterStepHires, perChanged: beforePer28 !== afterPer28, expandedHasQ, initClosed, openedHasBd, sgaFlashed, scenOn, resetEmpty};"""
     )
     assert got == {
+        "annualOnly": True,
         "popOpen": True,
         "afterStepHires": 225,
         "perChanged": True,
@@ -723,7 +728,35 @@ def test_詳細テーブルは前期4Qと今期と来期4Qと再来期通期を�
         r"""
         const st = modelFreshState();
         const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        st.quartersVisible = true;
         return modelSheetHtml(res.doc, res.plan, c, res.actuals, st);"""
     )
     th_count = len(re.findall(r"<th\b", got))
     assert th_count == 18
+
+
+def test_選んだ仮説の関連項目を含むツリーを開き予想値を併記する() -> None:
+    got = _run(
+        r"""
+        const st = stockModel = modelFreshState();
+        st.res = res;
+        const c = modelCompute(res.doc, res.plan, "", {}, res.market, res.actuals);
+        const tree = () => modelKpiTreeHtml(res.doc, res.plan, c, st);
+        const hiring = tree();
+        const select = () => modelAct({closest: sel => sel === "[data-thesis-index]"
+          ? {dataset: {thesisIndex: "1"}} : null});
+        select();
+        const margin = tree();
+        const cards = modelThesesHtml(res.doc, modelRowLabels(res.doc), st.thesisIndex,
+          modelKpiPeriod(res.doc, res.plan, c));
+        select();
+        return {hiring, margin, cards, closed: tree()};"""
+    )
+    def related(html: str) -> set[str]:
+        return set(re.findall(r'class="[^"]*fm-related[^"]*" data-tree-info="([^"]+)"', html))
+
+    assert related(got["hiring"]) == {"active_hc", "hires", "sga_recruiting"}
+    assert related(got["margin"]) == {"operating_income", "gross_profit", "utilization"}
+    assert not related(got["closed"])
+    assert 'aria-expanded="true" data-thesis-index="1"' in got["cards"]
+    assert 'data-goto="utilization">稼働率<strong>88.5%</strong>' in got["cards"]

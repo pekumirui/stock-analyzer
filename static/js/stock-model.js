@@ -30,8 +30,8 @@ function modelFreshState(){
   return {
     code: "", view: "summary", modelKey: null, revision: null,
     res: null, req: null, summary: null, sumReq: null, list: null,
-    scenario: "", edits: {}, openBasis: new Set(), openGroups: new Set(),
-    treeRoot: "", treeView: {x: 0, y: 0, scale: 1, fitted: false}, treeSelected: "", issuesOpen: false,
+    quartersVisible: false, scenario: "", edits: {}, openBasis: new Set(), openGroups: new Set(),
+    thesisIndex: 0, treeRoot: "", treeView: {x: 0, y: 0, scale: 1, fitted: false}, treeSelected: "", issuesOpen: false,
     editing: null, tip: null, flash: "",
   };
 }
@@ -334,7 +334,7 @@ function modelColumns(doc, plan, actuals){
     if(g && g.fy === curFy){
       cols.push({
         key: "__guidance__", kind: "guidance", fy: curFy, isActual: false, isForecast: false,
-        label: modelFyYM(curFy, fyEnd), badge: "通予", badgeCls: "qb-fy",
+        label: modelFyYM(curFy, fyEnd), badge: "会社計画", badgeCls: "qb-fy",
       });
       cols.push({
         key: "__guidance_diff__", kind: "guidance_diff", fy: curFy, isActual: false, isForecast: false,
@@ -627,10 +627,7 @@ function modelFormulaDeps(formula, validIds){
   return deps;
 }
 
-function modelKpiTreeHtml(doc, plan, c, st){
-  const labels = modelRowLabels(doc);
-  const anchors = doc.plAnchors || {};
-  const rowById = new Map((doc.rows || []).map(r => [r.id, r]));
+function modelKpiPeriod(doc, plan, c){
   const firstFcQ = (plan.quarters || []).find(q => !q.isActual);
   const curFy = (doc.horizon && doc.horizon.currentFy) || ((plan.annuals || [])[0] || {}).id;
   const valOf = id => firstFcQ
@@ -638,9 +635,19 @@ function modelKpiTreeHtml(doc, plan, c, st){
     : (((c.computed.annuals || {})[curFy] || {})[id] ?? null);
   const periodLbl = firstFcQ ? modelQuarterLabel(firstFcQ.id, false) : (curFy ? modelFyLabel(curFy, true) : "");
 
+  return {periodLbl, valOf};
+}
+
+function modelKpiTreeHtml(doc, plan, c, st){
+  const labels = modelRowLabels(doc);
+  const anchors = doc.plAnchors || {};
+  const rowById = new Map((doc.rows || []).map(r => [r.id, r]));
+  const {periodLbl, valOf} = modelKpiPeriod(doc, plan, c);
   const availRoots = ["net_sales", "gross_profit", "sga", "operating_income"].filter(id => anchors[id]);
   if(!availRoots.length) return "";
-  const chosen = st && st.treeRoot && availRoots.includes(st.treeRoot) ? st.treeRoot : availRoots[0];
+  const thesisIndex = st?.thesisIndex ?? 0;
+  const thesis = (doc.theses || [])[thesisIndex];
+  const related = new Set(thesis?.rowIds || []);
   const tv = (st && st.treeView) || {x: 0, y: 0, scale: 1};
   const selectedId = (st && st.treeSelected) || "";
 
@@ -654,27 +661,49 @@ function modelKpiTreeHtml(doc, plan, c, st){
     return {id: r.id, label: r.label, unit: r.unit, formula: r.formula, basis: r.basis, kind: r.kind, digits: modelRowDigits(r)};
   };
 
-  const expanded = new Set();
-  const renderBranch = (id, depth, path, isRoot) => {
-    const spec = getSpec(id);
-    if(!spec) return "";
+  // 同じ展開規則で、表示できる関連項目が最も多い起点を選ぶ。
+  function buildTree(root){
+    const expanded = new Set(), matches = new Set();
+    const path = new Set();
+    function visit(id, depth){
+      const spec = getSpec(id);
+      if(!spec) return null;
+      if(related.has(id)) matches.add(id);
+      const already = expanded.has(id);
+      path.add(id);
+      const deps = !already && spec.formula && depth < 5
+        ? modelFormulaDeps(spec.formula, labels).filter(d => !path.has(d))
+        : [];
+      if(deps.length) expanded.add(id);
+      const children = deps.map(d => visit(d, depth + 1)).filter(Boolean);
+      path.delete(id);
+      return {spec, already, children};
+    }
+    const branch = visit(root, 0);
+    return {root, branch, count: matches.size};
+  }
+  const manual = availRoots.includes(st?.treeRoot);
+  let tree = buildTree(manual ? st.treeRoot : availRoots[0]);
+  if(!manual && related.size){
+    for(const root of availRoots.slice(1)){
+      if(tree.count === related.size) break;
+      const candidate = buildTree(root);
+      if(candidate.count > tree.count) tree = candidate;
+    }
+  }
+  const chosen = tree.root;
+  const renderBranch = ({spec, already, children}, isRoot = false) => {
+    const id = spec.id;
     const val = valOf(id);
     const uSuf = MODEL_SUFFIX[spec.unit] || "";
     const valStr = val != null ? `${modelFmt(val, spec.unit, spec.digits)}${spec.unit === "pct" ? "" : uSuf}` : "–";
-    const already = !isRoot && expanded.has(id);
-    const deps = !already && spec.formula && depth < 5
-      ? modelFormulaDeps(spec.formula, labels).filter(d => d !== id && !path.has(d))
-      : [];
-    if(deps.length) expanded.add(id);
-    const nextPath = new Set(path);
-    nextPath.add(id);
-
     const isSel = selectedId === id;
     const cardCls = [
       "fm-ht-card",
       isRoot ? "fm-ht-root" : "",
       spec.kind === "input" ? "fm-ht-in" : "",
       already ? "fm-ht-dup" : "",
+      related.has(id) ? "fm-related" : "",
       isSel ? "fm-ht-sel" : "",
     ].filter(Boolean).join(" ");
     const tag = isRoot
@@ -689,11 +718,11 @@ function modelKpiTreeHtml(doc, plan, c, st){
       + subNote
       + `</button>`;
 
-    if(!deps.length){
+    if(!children.length){
       return `<div class="fm-ht-node">${card}</div>`;
     }
-    const children = deps.map(d => `<div class="fm-ht-child">${renderBranch(d, depth + 1, nextPath, false)}</div>`).join("");
-    return `<div class="fm-ht-node fm-ht-has-ch">${card}<div class="fm-ht-children">${children}</div></div>`;
+    const branches = children.map(d => `<div class="fm-ht-child">${renderBranch(d)}</div>`).join("");
+    return `<div class="fm-ht-node fm-ht-has-ch">${card}<div class="fm-ht-children">${branches}</div></div>`;
   };
 
   const rootTabs = `<div class="fin-tabs fm-ht-tabs" role="group" aria-label="分解の起点">`
@@ -724,10 +753,11 @@ function modelKpiTreeHtml(doc, plan, c, st){
 
   const tf = `translate(${Math.round((tv.x || 0) * 10) / 10}px,${Math.round((tv.y || 0) * 10) / 10}px) scale(${Math.round((tv.scale || 1) * 1000) / 1000})`;
   return `<div class="fm-tree-head">`
-    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(periodLbl)} 予想 / ピンチで拡大縮小・箱タップで根拠)</span></h4>`
+    + `<h4>KPI 分解ツリー <span class="sub">(${modelEsc(periodLbl)} 予想)</span></h4>`
     + `<div class="fm-ht-ctl">${rootTabs}${fitBtn}</div>`
     + `</div>`
-    + `<div class="fm-ht-viewport" data-tree-vp><div class="fm-ht-canvas" style="transform:${tf}">${renderBranch(chosen, 0, new Set(), true)}</div></div>`
+    + `<div class="fm-ht-viewport" data-tree-vp><div class="fm-ht-canvas" style="transform:${tf}">${renderBranch(tree.branch, true)}</div></div>`
+    + (related.size ? `<div class="fm-legend"><span>仮説 ${thesisIndex + 1} の関連項目　${tree.count} / ${related.size}</span>項目を押すと根拠と式を表示</div>` : "")
     + detailHtml;
 }
 
@@ -919,29 +949,22 @@ function modelStripHtml(res, c, st){
       + `<span class="fm-val-m">PER <strong>${modelFmtMult(curV.per)}</strong>${perWas}</span>`
       + `<span class="fm-val-m">EV/営利 <strong>${modelFmtMult(curV.evEbit)}</strong>${evWas}</span>`
       + `</span>`;
-  }).join(`<span class="fm-arrow" aria-hidden="true">→</span>`);
+  }).join("");
 
-  let guideHtml = "";
-  const g = act.guidance;
   const curFy = doc.horizon && doc.horizon.currentFy;
-  if(g && (!curFy || g.fy === curFy)){
-    const pairs = [["net_sales", "売上"], ["operating_income", "営利"]].map(([id, shortLbl]) => {
-      if(g[id] == null) return "";
-      const mv = ((c.computed.annuals || {})[g.fy] || {})[id];
-      const gd = modelGuidanceDiff(c.computed, act, g.fy, id);
-      const rng = g.ranges && g.ranges[id];
-      const rngTip = rng ? `会社レンジ: ${modelFmt(rng[0], "jpy_m")}〜${modelFmt(rng[1], "jpy_m")}百万円` : "";
-      const rngInline = rng ? ` <span class="fm-rng">[${modelFmt(rng[0], "jpy_m")}〜${modelFmt(rng[1], "jpy_m")}]</span>` : "";
-      const diffHtml = gd
-        ? ` <span class="${gd.diff > 0 ? "pos" : gd.diff < 0 ? "neg" : ""}">(${modelFmtSigned(gd.diff, "jpy_m")}${gd.pct != null ? ` / ${gd.pct > 0 ? "+" : ""}${fmt(gd.pct * 100, 1)}%` : ""})</span>`
-        : "";
-      return `<span class="fm-g-item"${rngTip ? ` title="${modelEsc(rngTip)}"` : ""}>`
-        + `${shortLbl} <b>${modelFmt(mv, "jpy_m")}</b> <span class="sub">vs</span> ${modelFmt(g[id], "jpy_m")}${diffHtml}${rngInline}</span>`;
-    }).filter(Boolean).join("");
-    if(pairs){
-      guideHtml = `<div class="fm-vs-guide"><span class="fm-v-cap">会社計画比</span>${pairs}</div>`;
-    }
-  }
+  const annual = (c.computed.annuals || {})[curFy];
+  const g = act.guidance && act.guidance.fy === curFy ? act.guidance : null;
+  const metrics = annual ? ["net_sales", "operating_income"].map(id => {
+    const gd = g && modelGuidanceDiff(c.computed, act, curFy, id);
+    const rng = g && g.ranges && g.ranges[id];
+    const range = rng ? `<span class="fm-range">（${modelFmt(rng[0], "jpy_m")}〜${modelFmt(rng[1], "jpy_m")}）</span>` : "";
+    const pct = gd && gd.pct != null ? ` / ${gd.pct > 0 ? "+" : ""}${fmt(gd.pct * 100, 1)}%` : "";
+    return `<div class="fm-metric"><span>${MODEL_ANCHOR_META[id].label}</span>`
+      + `<strong>${modelFmt(annual[id], "jpy_m")}</strong>`
+      + (gd ? `<div>会社計画比 <b class="${gd.diff > 0 ? "pos" : gd.diff < 0 ? "neg" : ""}">${modelFmtSigned(gd.diff, "jpy_m")}${pct}</b></div>`
+        + `<div>計画 ${modelFmt(g[id], "jpy_m")}${range}</div>` : "")
+      + `</div>`;
+  }).join("") : "";
 
   const metaDetails = `<details class="fm-src"><summary>市場・出どころ${(meta.sources || []).length ? ` (${(meta.sources || []).length})` : ""}</summary>`
     + `<div class="fm-src-pop">`
@@ -958,9 +981,15 @@ function modelStripHtml(res, c, st){
   const authorHtml = revs.length > 1 ? "" : modelAuthorsHtml(res);
 
   return `<div class="fm-strip-one">`
-    + `<div class="fm-val-track">${valItems}</div>`
-    + guideHtml
+    + `<div class="fm-heading"><b>${annual ? "今期予想　" + modelEsc(modelFyYM(curFy, meta.fiscalYearEndMonth)) : "バリュエーション"}</b><span>金額単位　百万円</span>`
+    + `<button class="fm-btn fm-read" type="button" data-read-report>銘柄分析レポート ↓</button></div>`
+    + `<div class="fm-overview">${metrics}<div class="fm-val-track">${valItems}</div></div>`
     + `<div class="fm-ctl">`
+    + `<div class="fin-tabs fm-period" role="group" aria-label="表示期間">`
+    + ["通期", "四半期を含む"].map((label, i) => {
+      const on = !!st.quartersVisible === !!i;
+      return `<button type="button" class="ftab${on ? " on" : ""}" data-period="${i}" aria-pressed="${on}">${label}</button>`;
+    }).join("") + `</div>`
     + scenHtml + editCtl + issueBtn + revPick + authorHtml + metaDetails
     + `</div>`
     + `</div>`
@@ -977,22 +1006,29 @@ function modelIssuesHtml(issues, labels){
   ).join("") + `</ul>`;
 }
 
-function modelThesesHtml(doc, labels){
+function modelThesesHtml(doc, labels, active = 0, period){
   const theses = doc.theses || [];
   if(!theses.length) return "";
-  return theses.map((t, idx) => {
-    const chips = (t.rowIds || []).map(id =>
-      `<button type="button" class="fm-chip" data-goto="${modelEsc(id)}">${modelEsc(labels[id] || id)}</button>`
-    ).join("");
+  return `<h3>投資仮説</h3>` + theses.map((t, idx) => {
+    const open = idx === active;
+    const chips = (t.rowIds || []).map(id => {
+      const row = MODEL_ANCHOR_META[id] || (doc.rows || []).find(r => r.id === id);
+      const val = period?.valOf(id);
+      const suffix = row && row.unit !== "pct" ? MODEL_SUFFIX[row.unit] || "" : "";
+      const value = row && val != null ? `<strong>${modelEsc(modelFmt(val, row.unit, modelRowDigits(row)) + suffix)}</strong>` : "";
+      return `<button type="button" class="fm-chip" data-goto="${modelEsc(id)}">${modelEsc(labels[id] || id)}${value}</button>`;
+    }).join("");
     return `<article class="fm-thesis" data-thesis="${modelEsc(t.id || idx)}">`
-      + `<div class="fm-th-head"><span class="fm-th-num">論点${idx + 1}</span><h4>${modelEsc(t.title)}</h4></div>`
+      + `<button type="button" class="fm-th-head" aria-expanded="${open}" data-thesis-index="${idx}">`
+      + `<span class="fm-th-num">仮説 ${idx + 1}</span>${modelEsc(t.title)}</button>`
+      + `<div class="fm-th-body"${open ? "" : " hidden"}>`
       + `<dl class="fm-th-dl">`
       + `<dt>仮説</dt><dd>${modelEsc(t.hypothesis)}</dd>`
       + `<dt>根拠</dt><dd>${modelEsc(t.evidence)}</dd>`
       + `<dt class="fm-th-chk">次Q判定</dt><dd class="fm-th-chk">${modelEsc(t.nextQuarterCheck)}</dd>`
       + `</dl>`
-      + (chips ? `<div class="fm-th-chips">${chips}</div>` : "")
-      + `</article>`;
+      + (chips ? `<div class="fm-th-caption">関連KPI　${modelEsc(period?.periodLbl || "")} 予想</div><div class="fm-th-chips">${chips}</div>` : "")
+      + `</div></article>`;
   }).join("");
 }
 
@@ -1150,7 +1186,9 @@ function modelBasisRowHtml(id, formula, basis, labels, totalCols){
 }
 
 function modelSheetHtml(doc, plan, c, actuals, st){
-  const cols = modelColumns(doc, plan, actuals, st);
+  const all = modelColumns(doc, plan, actuals);
+  const cols = st.quartersVisible || !all.some(col => col.kind === "fy")
+    ? all : all.filter(col => col.kind !== "q");
   const items = modelSheetRows(doc);
   const labels = modelRowLabels(doc);
   const openBasis = st.openBasis || new Set();
@@ -1162,7 +1200,7 @@ function modelSheetHtml(doc, plan, c, actuals, st){
     return `<button type="button" class="fm-tw" data-toggle-group="${modelEsc(item.id)}" aria-expanded="${gOpen}" aria-label="${gOpen ? "内訳を閉じる" : "内訳を開く"}">${gOpen ? "▾" : "▸"}</button>`;
   };
 
-  let h = `<thead><tr><th class="l">科目（3ヶ月）</th>`
+  let h = `<thead><tr><th class="l">科目${st.quartersVisible ? "（3ヶ月）" : ""}</th>`
     + cols.map(col => modelHeadCellHtml(col, st)).join("")
     + `</tr></thead><tbody>`;
 
@@ -1405,6 +1443,10 @@ function modelMount(res){
   const st = stockModel;
   const host = $("#st-sub-model");
   if(host) host.dataset.mounted = `${res.code}|${res.model_key || "default"}|${res.revision}`;
+  st.thesisIndex = 0;
+  st.treeRoot = "";
+  st.treeSelected = "";
+  st.treeView.fitted = false;
   modelReportMount(res);
   const doc = res.doc;
   if(st.scenario && !(doc.scenarios || []).some(s => s.id === st.scenario)) st.scenario = "";
@@ -1444,6 +1486,8 @@ function modelRender(){
   $("#fm-tbl").innerHTML = modelSheetHtml(doc, res.plan, c, res.actuals, st);
   if(wrapEl && wrapScroll) wrapEl.scrollLeft = wrapScroll;
 
+  // 仮説欄があるとツリーの幅が変わるため、全体表示の計測より先に描画する。
+  $("#fm-theses").innerHTML = modelThesesHtml(doc, labels, st.thesisIndex, modelKpiPeriod(doc, res.plan, c));
   const treeEl = $("#fm-tree");
   if(treeEl){
     const treeHtml = modelKpiTreeHtml(doc, res.plan, c, st);
@@ -1455,10 +1499,6 @@ function modelRender(){
       if(!(st.treeView && st.treeView.fitted)) modelTreeFit(vp);
     }
   }
-  const thesesEl = $("#fm-theses");
-  thesesEl.dataset.count = String((doc.theses || []).length);
-  thesesEl.innerHTML = modelThesesHtml(doc, labels);
-
   const pop = $("#fm-pop");
   if(st.editing){
     pop.innerHTML = modelPopHtml(doc, res.plan, c, st);
@@ -1602,6 +1642,26 @@ function modelAct(t){
   }
   if(!st.res || !st.res.plan) return false;
 
+  if(hit("[data-read-report]")){
+    $("#fm-report").scrollIntoView({block: "start"});
+    return false;
+  }
+  if((el = hit("[data-period]"))){
+    st.quartersVisible = el.dataset.period === "1";
+    st.editing = null;
+    st.tip = null;
+    const wrap = $("#fm-wrap");
+    if(wrap) wrap.scrollLeft = 0;
+    return true;
+  }
+  if((el = hit("[data-thesis-index]"))){
+    const index = Number(el.dataset.thesisIndex);
+    st.thesisIndex = st.thesisIndex === index ? -1 : index;
+    st.treeRoot = "";
+    st.treeSelected = "";
+    st.treeView.fitted = false;
+    return true;
+  }
   if((el = hit("[data-tree-root]"))){
     st.treeRoot = el.dataset.treeRoot;
     st.treeView = {x: 0, y: 0, scale: 1, fitted: false};
@@ -1708,7 +1768,11 @@ function modelAct(t){
 
 function modelClick(e){
   if(Date.now() - modelTreeDraggedAt < 250 && e.target && typeof e.target.closest === "function" && e.target.closest("[data-tree-vp]")) return;
-  if(modelAct(e.target)) modelRender();
+  if(modelAct(e.target)){
+    const toggle = e.target.closest("[data-thesis-index]");
+    modelRender();
+    if(toggle) document.querySelector(`[data-thesis-index="${toggle.dataset.thesisIndex}"]`)?.focus({preventScroll:true});
+  }
 }
 
 if(typeof document !== "undefined" && document.addEventListener){
