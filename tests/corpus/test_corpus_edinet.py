@@ -139,3 +139,41 @@ def test_a_broken_zip_is_reported_and_tried_again_next_time(tmp_path: Path, caps
 
     assert "failed doc_id=S100OFFS" in capsys.readouterr().out
     assert corpus.extracted(corpus.read_engine(path), Source.EDINET, edinet.EXTRACTOR) == set()
+
+
+def test_semiannual_160_is_extracted_as_semiannual_q2(tmp_path: Path) -> None:
+    from sqlalchemy import delete, text
+
+    db = SessionLocal()
+    try:
+        db.add(_doc(5, "S100SEMI", "68570", doc_type_code="160", submitted=datetime(2026, 11, 13, 11, 14)))
+        db.commit()
+    finally:
+        db.close()
+    try:
+        semi_zip = _zip({
+            "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock": "<p>当中間期の業績分析。</p>",
+            "BusinessRisksTextBlock": "<p>重要な変更はありません。</p>",
+        })
+        semi_path = Path(os.environ["EDINET_ARCHIVE_DIR"]) / "160" / "S100SEMI_type1.zip"
+        semi_path.parent.mkdir(parents=True, exist_ok=True)
+        semi_path.write_bytes(semi_zip)
+        path = tmp_path / "corpus.db"
+        rc = job.main(["--corpus", str(path), "--doc-id", "S100SEMI"], copy=_copy([]))
+        assert rc == 0
+        engine = corpus.read_engine(path)
+        sections = corpus.document("S100SEMI", engine=engine)
+        assert [(s.doc_type, s.section) for s in sections] == [
+            ("semiannual", "BusinessRisksTextBlock"),
+            ("semiannual", "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock"),
+        ]
+        with engine.connect() as conn:
+            period_type = conn.execute(text("SELECT period_type FROM documents WHERE doc_id = 'S100SEMI'")).scalar_one()
+        assert period_type == "Q2"
+    finally:
+        db = SessionLocal()
+        try:
+            db.execute(delete(EdinetDocument).where(EdinetDocument.doc_id == "S100SEMI"))
+            db.commit()
+        finally:
+            db.close()

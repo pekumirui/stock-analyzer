@@ -71,7 +71,7 @@ def test_tools_list_marks_only_the_writers_as_not_read_only() -> None:
     client = TestClient(m.create_app("test-token-for-ci-only"))
     tools = _rpc(client, "tools/list").json()["result"]["tools"]
     not_read_only = {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]}
-    assert len(writers) == 14
+    assert len(writers) == 15
     assert not_read_only == writers
     assert all(t["annotations"]["openWorldHint"] is False for t in tools)
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
@@ -442,6 +442,7 @@ def test_http_auth_and_tools() -> None:
         "report_list",
         "report_get",
         "report_put",
+        "report_patch",
         "report_delete",
         "limit_reason_list",
         "limit_reason_put",
@@ -1690,6 +1691,9 @@ def _monthly_stub():
 
             def do_PUT(self) -> None:
                 self._dispatch("PUT")
+
+            def do_PATCH(self) -> None:
+                self._dispatch("PATCH")
 
             def do_DELETE(self) -> None:
                 self._dispatch("DELETE")
@@ -3278,6 +3282,18 @@ def test_report_put_は本物の_loopback_HTTP_で_POST_を送る(monkeypatch) -
     assert text.startswith("HTTP 404"), text
     assert [(r["method"], r["path"]) for r in recorded] == [("POST", "/api/stock/72030/reports")]
     assert json.loads(recorded[0]["body"])["doc"] == report_doc()
+
+
+def test_report_patch_は本物の_loopback_HTTP_で_PATCH_を送る(monkeypatch) -> None:
+    with _monthly_stub() as (port, recorded):
+        monkeypatch.setenv("MCP_APP_HTTP", f"http://127.0.0.1:{port}")
+        text, _ = m.call_tool("report_patch", {
+            "code": "7203", "id": 5, "sections": {"debate": "更新"},
+            "author_ai": "Grok", "author_version": "4",
+        })
+    assert text.startswith("HTTP 404"), text
+    assert [(r["method"], r["path"]) for r in recorded] == [("PATCH", "/api/stock/72030/reports")]
+    assert json.loads(recorded[0]["body"])["sections"] == {"debate": "更新"}
 
 
 def test_report_delete_は本物の_loopback_HTTP_で_DELETE_を送る(monkeypatch) -> None:

@@ -24,8 +24,8 @@ BROKEN = (ValueError, OSError, zipfile.BadZipFile, ElementTree.ParseError)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="有報（EDINET 120）の文章の章を ZIP の XBRL から取り、corpus.db に入れる（KAB-714）")
-    ap.add_argument("--since", type=date.fromisoformat, help="この日（YYYY-MM-DD、file_date）以降に出た有報だけ")
+    ap = argparse.ArgumentParser(description="有報（120）・半期報（160）の文章の章を ZIP の XBRL から取り、corpus.db に入れる（KAB-714）")
+    ap.add_argument("--since", type=date.fromisoformat, help="この日（YYYY-MM-DD、file_date）以降に出た有報・半期報だけ")
     ap.add_argument("--doc-id", help="EDINET の docID（S100…）。この 1 件だけ")
     ap.add_argument("--limit", type=int, default=0, help="読む書類の数。新しい順。0 で全部")
     ap.add_argument("--chunk", type=int, default=200, help="data/edinet に無い ZIP を OneDrive からまとめて取り出す数")

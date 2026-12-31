@@ -134,7 +134,7 @@ flowchart LR
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|
-| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD、file_date）以降に出た有報だけ |
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD、file_date）以降に出た有報・半期報だけ |
 | `--doc-id` |  |  | EDINET の docID（S100…）。この 1 件だけ |
 | `--limit` | int | `0` | 読む書類の数。新しい順。0 で全部 |
 | `--chunk` | int | `200` | data/edinet に無い ZIP を OneDrive からまとめて取り出す数 |

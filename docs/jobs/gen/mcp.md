@@ -16,7 +16,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 - code は 4 字か 5 字（7203・72030・262A0）。4 字は末尾に 0 を足して 5 字として読む。
 - as_of（YYYY-MM-DD か YYYY-MM-DDTHH:MM、時差が無ければ JST、日付だけは 0:00）を受けるツールは、その時刻までに読めたものだけ返し、時刻の無い開示はその日の 23:59:59 から読めたとみなす。
 - monthly_ingest の as_of は暦年の割当で、締切ではない。
-- 本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put と消す report_delete、ストップ高・ストップ安の理由を保存する limit_reason_put と消す limit_reason_delete、論文を足す literature_add だけで、ほかは読み取り専用。
+- 本番に書くのは、月次表に書く monthly_ingest など「月次を書く」の分類と、財務モデルを保存する model_put・model_patch、レポートを保存する report_put・report_patch と消す report_delete、ストップ高・ストップ安の理由を保存する limit_reason_put と消す limit_reason_delete、論文を足す literature_add だけで、ほかは読み取り専用。
 
 | 分類 | 入口 | ツール |
 |---|---|---|
@@ -27,7 +27,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送り、error が返ったときだけ直して送り直す。model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめる。直しは model_get で読んで model_patch。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。銘柄分析レポートは保存したモデルの版に report_put で付け、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_delete` |
+| 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。文書は model_put で 1 回だけ送り、error が返ったときだけ直して送り直す。model_put で保存したら model_compute に code を渡して表・会社計画差・バリュエーションを確かめる。直しは model_get で読んで model_patch。保存しない試算だけ model_put の dry_run=true か model_compute の doc を使う。一覧は model_list。銘柄分析レポートは保存したモデルの版に report_put で付け、部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_snapshot`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_patch`, `report_delete` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -99,6 +99,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `report_list` | `mcp/log_mcp.py` | `tool_report_list` | `code` |  |
 | `report_get` | `mcp/log_mcp.py` | `tool_report_get` | `code`, `id` |  |
 | `report_put` | `mcp/log_mcp.py` | `tool_report_put` | `code`, `model_key`, `model_revision`, `doc`, `author_ai` |  |
+| `report_patch` | `mcp/log_mcp.py` | `tool_report_patch` | `code`, `id`, `author_ai` |  |
 | `report_delete` | `mcp/log_mcp.py` | `tool_report_delete` | `code`, `id` |  |
 | `limit_reason_list` | `mcp/log_mcp.py` | `tool_limit_reason_list` |  |  |
 | `limit_reason_put` | `mcp/log_mcp.py` | `tool_limit_reason_put` | `code`, `date`, `reason` |  |
@@ -424,7 +425,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_stock_overview`
 
-1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。貸借区分（空売りできるか）・信用規制（売り禁・増担）・信用残高と信用倍率・貸借銘柄の直近の逆日歩（1 株 1 日あたりの円）・機関の空売り報告（0.5% 以上）も出す。予想PERの過去 1・3・5 年の最小・中央値・最大と、今の値がその中のどこか（今以下だった日の割合）も出す。days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。
+1銘柄の予想PER・PBR・予想配当利回り・ROE・自己資本比率・時価総額、次の決算予定、最新の営業日までの騰落（5〜240日）・52週高値/安値からの距離・出来高、過去の決算後の株価（翌日〜60日、対TOPIX）。貸借区分（空売りできるか）・信用規制（売り禁・増担）・信用残高と信用倍率・貸借銘柄の直近の逆日歩（1 株 1 日あたりの円）・機関の空売り報告（0.5% 以上）も出す。予想PERの過去 1・3・5 年の最小・中央値・最大と、今の値がその中のどこか（今以下だった日の割合）、および本決算が確定済みの期の実績EPS（当期・来期）で割った過去PERも出す。days で日足（四本値・出来高・前日比、株式分割は調整後）を足す。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -566,7 +567,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 
 `mcp/log_mcp.py` `tool_briefing_page`
 
-決算説明資料の指定ページの本文テキストと原本スライド画像。page か pages（{BRIEFING_MAX_PAGES} ページまで、番号順に返す）のどちらか 1 つを渡す。include_image=true で該当ページの PNG 画像も返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。
+決算説明資料の指定ページの本文テキストと原本スライド画像。page か pages（{BRIEFING_MAX_PAGES} ページまで、番号順に返す）のどちらか 1 つを渡す。include_image=true で該当ページの PNG 画像も返す（図表や文字なし資料の確認用。pages なら「page N」の行のあとにその画像）。グラフの凡例と数値の対応は本文テキストだけでは崩れることがあるため、グラフや図表の数値を読むページは include_image=true で画像を確認する。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -858,13 +859,14 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_snapshot`
 
-財務モデルを作る材料を as_of 時点で読めるものだけで返す。過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。
+財務モデルを作る材料を as_of 時点で読めるものだけで返す。過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。include_price=false で market から株価・時価総額を外し、株式数と BS 項目だけ返せる。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `as_of` | はい | string | YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める） |
 | `consolidated` |  | boolean | 連結なら true（既定）、個別なら false |
+| `include_price` |  | boolean | 既定 true。false で market から株価・時価総額を外す |
 
 ## model_guide
 
@@ -979,6 +981,24 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 | `model_key` | はい | string | レポートを付ける財務モデルの系列。model_list・model_get の model_key（例 Claude Opus 5.5） |
 | `model_revision` | はい | integer | レポートを付ける財務モデルの版 |
 | `doc` | はい | object | report document (schemaVersion 1.0); shape in this tool's description |
+| `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
+| `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
+| `dry_run` |  | boolean | validate without saving |
+
+## report_patch
+
+`mcp/log_mcp.py` `tool_report_patch`
+
+保存済みの銘柄分析レポート（id）を元に、指定した節や項目だけを置き換えて新しいレポートとして保存する。元のレポートは書き換えずそのまま残る。sections は置き換える節（summary・business・recentResults・growth・financials・debate・outlook）だけ、set はトップレベルの項目（stance・stanceReason・bullSurvived・bearSurvived・rejected・sources）だけ渡す。model_key・model_revision を省くと元レポートと同じモデルの版に付き、指定するとその版に付け替えられる。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。文書の誤りは保存せず 422 REPORT_INVALID。dry_run=true は検証だけ。
+
+| 引数 | 必須 | 型 | 説明 |
+|---|---|---|---|
+| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `id` | はい | integer | 元にするレポートの id（report_list の id） |
+| `sections` |  | object | 置き換える節だけのオブジェクト（summary・business・recentResults・growth・financials・debate・outlook） |
+| `set` |  | object | 置き換えるトップレベル項目（stance・stanceReason・bullSurvived・bearSurvived・rejected・sources） |
+| `model_key` |  | string | 付け先の財務モデルの系列。省くと元レポートと同じ系列 |
+| `model_revision` |  | integer | 付け先の財務モデルの版。省くと元レポートと同じ版 |
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
 | `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate without saving |

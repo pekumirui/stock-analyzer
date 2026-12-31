@@ -220,6 +220,7 @@ class PageContent:
     page_kind: str
     has_large_image: bool
     no_text: bool
+    path_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -785,7 +786,7 @@ def get_page(
     q = (
         select(
             D.document_id, D.code, D.pubdate, D.title, D.pages,
-            P.page, P.heading, P.text, P.chars, P.page_kind, P.has_large_image, P.no_text,
+            P.page, P.heading, P.text, P.chars, P.page_kind, P.has_large_image, P.no_text, P.path_count,
         )
         .join(D, D.document_id == P.document_id)
         .where(and_(*conds))
@@ -808,6 +809,7 @@ def get_page(
             page_kind=r.page_kind,
             has_large_image=bool(r.has_large_image),
             no_text=bool(r.no_text),
+            path_count=int(r.path_count or 0),
         )
 
 

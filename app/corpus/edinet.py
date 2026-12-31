@@ -16,6 +16,11 @@ from app.models import EdinetDocument
 EXTRACTOR = "edinet-textblock-1"
 DOC_TYPE = "annual"
 ANNUAL = "120"
+SEMIANNUAL = "160"
+DOC_TYPES = (ANNUAL, SEMIANNUAL)
+DOC_TYPE_MAP = {ANNUAL: "annual", SEMIANNUAL: "semiannual"}
+PERIOD_TYPE_MAP = {ANNUAL: "FY", SEMIANNUAL: "Q2"}
+AMENDMENT_CODES = frozenset({"130", "170"})
 MAIN = 1
 Copy = Callable[[list[str], Path], None]
 SECTIONS = {
@@ -57,7 +62,7 @@ def extract(content: bytes, doc_id: str) -> dict[str, str]:
 
 
 def pending(db: Session, done: set[str], *, since: date | None, doc_id: str | None, limit: int) -> list[EdinetDocument]:
-    docs = pending_documents(db, doc_types=(ANNUAL,), start=since, doc_id=doc_id, reparse=True)
+    docs = pending_documents(db, doc_types=DOC_TYPES, start=since, doc_id=doc_id, reparse=True)
     out = [d for d in docs if d.doc_id not in done]
     return out[:limit] if limit else out
 
@@ -83,8 +88,9 @@ def zip_bytes(doc: EdinetDocument, staged: Path) -> bytes | None:
 
 def document(doc: EdinetDocument, content: bytes) -> Document:
     return Document(
-        Source.EDINET, doc.doc_id, doc.code, DOC_TYPE, doc.submit_datetime.replace(tzinfo=JST),
+        Source.EDINET, doc.doc_id, doc.code, DOC_TYPE_MAP.get(doc.doc_type_code, DOC_TYPE),
+        doc.submit_datetime.replace(tzinfo=JST),
         EXTRACTOR, extract(content, doc.doc_id),
-        period_type="FY", period_end=doc.period_end,
-        is_amendment=doc.doc_type_code == "130" or doc.parent_doc_id is not None,
+        period_type=PERIOD_TYPE_MAP.get(doc.doc_type_code, "FY"), period_end=doc.period_end,
+        is_amendment=doc.doc_type_code in AMENDMENT_CODES or doc.parent_doc_id is not None,
     )

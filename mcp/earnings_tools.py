@@ -653,6 +653,47 @@ def _daily_bars(ch: dict[str, Any], days: int) -> str:
     return _tsv([["日付", "始値", "高値", "安値", "終値", "出来高", "前日比%"], *rows])
 
 
+def _realized_per_lines(ch: dict[str, Any]) -> list[str]:
+    t, closes = ch["t"], ch["c"]
+    raw_fys = sorted(
+        (f for f in ch.get("actual_fy") or [] if f.get("disclosed") and f["disclosed"] <= t[-1]),
+        key=lambda f: f["end"],
+    )
+    if not raw_fys:
+        return []
+    starts = [f["start"] for f in raw_fys]
+    cur_per: list[float | None] = []
+    next_per: list[float | None] = []
+    for d, close in zip(t, closes):
+        idx = bisect_right(starts, d) - 1
+        cur = next_val = None
+        if 0 <= idx < len(raw_fys) and d <= raw_fys[idx]["end"]:
+            cur = _per(close, raw_fys[idx].get("eps"))
+            if idx + 1 < len(raw_fys):
+                gap = (date.fromisoformat(raw_fys[idx + 1]["start"]) - date.fromisoformat(raw_fys[idx]["end"])).days
+                if 0 <= gap <= 15:
+                    next_val = _per(close, raw_fys[idx + 1].get("eps"))
+        cur_per.append(cur)
+        next_per.append(next_val)
+    rows = []
+    for label, series in (("当期実績", cur_per), ("来期実績", next_per)):
+        for years in PER_YEARS:
+            lo = bisect_left(t, _years_back(date.fromisoformat(t[-1]), years).isoformat())
+            pairs = [(d, p) for d, p in zip(t[lo:], series[lo:]) if p is not None]
+            if not pairs:
+                continue
+            vals = [p for _, p in pairs]
+            stats = [min(vals), median(vals), max(vals)]
+            rows.append([label, f"{years}年", pairs[0][0], pairs[-1][0], f"{len(vals)}/{len(t) - lo}", *(_num(x, 2) for x in stats)])
+    if not rows:
+        return []
+    return [
+        "",
+        "## 実績EPSで割った過去PER（本決算が確定済みの期だけ。各日の終値 ÷ その期／翌期の確定実績EPS。株式分割は調整後）",
+        _tsv([["区分", "過去", "始まり", "終わり", "確定日/株価のある日", "最小", "中央値", "最大"], *rows]),
+    ]
+
+
 def _per_range_lines(ch: dict[str, Any]) -> list[str]:
     t, steps = ch["t"], ch["fund"]
     eps = [None, *steps["eps"]]
@@ -765,7 +806,8 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
                 f"120日 {_pct(_ret(cl, i, 120))} / 240日 {_pct(_ret(cl, i, 240))}"),
                 f"52週高値 {hi_v}（現値は {_pct((cl[i] / hi_v - 1) * 100)}%） / 52週安値 {lo_v}（{_pct((cl[i] / lo_v - 1) * 100)}%）",
                 f"出来高 20日平均 {sum(v20) / len(v20):,.0f} / 60日平均 {sum(v60) / len(v60):,.0f}",
-                *_per_range_lines(ch)]
+                *_per_range_lines(ch),
+                *_realized_per_lines(ch)]
     perf = get_json(f"/api/earnings-performance/{c}", None, APP_TIMEOUT)
     if isinstance(perf, list) and perf:
         rows = [["決算日", "翌日%", "翌日対TOPIX%", "5日%", "5日対TOPIX%", "20日%", "20日対TOPIX%", "60日%", "60日対TOPIX%"]]

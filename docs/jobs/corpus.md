@@ -136,9 +136,9 @@ with SessionLocal() as db:
         price = db.scalar(select(DailyPrice).where(DailyPrice.code == doc.code, DailyPrice.date == trade_day))
 ```
 
-## 有報の章
+## 有報・半期報の章
 
-- 対象の章は `app/corpus/edinet.py` の `SECTIONS`（第一部 企業情報の文章の章と配当政策）。財務諸表と注記は入れない。様式の改正で名前が変わった章は、古い名前も別の行として並べる
+- 対象は有報（`doc_type_code=120`、`doc_type=annual`、`period_type=FY`）と半期報（`doc_type_code=160`、`doc_type=semiannual`、`period_type=Q2`）。章は `app/corpus/edinet.py` の `SECTIONS`（第一部 企業情報の文章の章と配当政策）。財務諸表と注記は入れない。様式の改正で名前が変わった章は、古い名前も別の行として並べる
 - 章の HTML は ZIP の XBRL インスタンス（`XBRL/PublicDoc/*.xbrl`）の TextBlock から取る。iXBRL の HTML は読まない
 - 表は落とす。ただし行のどれかのセルが文章（30 字以上で数字が 2 割未満）なら、その行のセルをつないで 1 行として残す。事業等のリスクを「リスク / 内容 / 対策」の表で書く会社が多く、表をすべて落とすと本文の大半が消えるため
 - `(注)` で始まる行は落とす
@@ -195,7 +195,7 @@ ZIP の無い 2021-08〜2026-08 の短信は、`tdnet_pdf_documents` の HTML（
 - `sections` は書き換えを止めてあるので、書類ごとの期は別表 `documents` に置く（KAB-723）。列は `(source, doc_id)`（主キー）・`code`・`period_type`（`FY / Q1 / Q2 / Q3`、取れない書類は `NULL`）・`period_end`・`is_amendment`・`available_at`
 - 値は取込時に `stock.db` から写す。計算で作らない
   - 短信（`tdnet`）: `xbrl_filings.period_type` / `fiscal_year_end`（四半期短信も対象四半期の末日が入る）/ `is_amendment` / `submitted_at`
-  - 有報（`edinet`）: `period_type = 'FY'`、`edinet_documents.period_end`、`is_amendment = (doc_type_code == '130' or parent_doc_id is not None)`、`submit_datetime`
+  - 有報・半期報（`edinet`）: 有報は `period_type = 'FY'`、半期報は `period_type = 'Q2'`、`edinet_documents.period_end`、`is_amendment = (doc_type_code in ('130', '170') or parent_doc_id is not None)`、`submit_datetime`
 - 入れ済みの書類に `documents` を埋めるには `python jobs/corpus/documents.py` を流す（何度流しても同じ結果）。`tdnet` 側は `xbrl_filings.source IN ('tdnet', 'tdnet_pdf')` を引くので、過去の短信 PDF 由来の `doc_id` にも対応する
 - 有報の章名と系列の対応は `app/corpus/edinet.py` の `SECTION_SERIES` に 1 か所で置き、`open_engine` が `corpus.db` の `section_series` 表へ同期する。様式改正で名前が変わった 3 系列をまとめる
   - `mda`: `OverviewOfBusinessResultsTextBlock`・`AnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock` → `ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock`

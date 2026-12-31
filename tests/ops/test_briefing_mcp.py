@@ -206,3 +206,29 @@ def test_briefing_tools_without_index_say_there_is_no_data_yet(share: Path) -> N
     text, is_error = m.call_tool("briefing_search", {"query": "受注"})
     assert is_error and text == "説明資料のデータがまだ無い"
     assert not (share / "corpus").exists()
+
+
+def test_briefing_page_は図表やベクタ描画の多いページで画像確認の注意を出す(share: Path) -> None:
+    pdf_dir = share / "briefing" / "6857"
+    pdf_dir.mkdir(parents=True)
+    (pdf_dir / "chart.pdf").write_bytes(_build_pdf([{"lines": ["Regional Sales"]}, {"lines": ["Plain text"]}]))
+    bi.store_document(
+        bi.open_engine(),
+        bi.SourceDocument("doc-chart", "tdnet", "68570", "2026-10-28 15:30:00", "2Q資料", "6857/chart.pdf", "local", "s5"),
+        [
+            bi.ExtractedPage(1, "地域別売上", "Taiwan 261.3 China 90.1", 20, False, 0.0, 80, bi.PAGE_KIND_TEXT_ONLY, False),
+            bi.ExtractedPage(2, "要約", "本文だけのスライド。", 10, False, 0.0, 4, bi.PAGE_KIND_TEXT_ONLY, False),
+        ],
+        bi.ExtractedMeta(2, 2, 0, 0, bi.TEXT_STATUS_NATIVE, False, None, None),
+    )
+    chart_body = json.loads(m.call_tool("briefing_page", {"document_id": "doc-chart", "page": 1})[0])
+    assert chart_body["path_count"] == 80
+    assert "include_image=true" in chart_body["note"]
+
+    plain_body = json.loads(m.call_tool("briefing_page", {"document_id": "doc-chart", "page": 2})[0])
+    assert plain_body["path_count"] == 4
+    assert "note" not in plain_body
+
+    blocks, is_error = m.call_tool_content("briefing_page", {"document_id": "doc-chart", "page": 1, "include_image": True, "dpi": 72})
+    assert not is_error
+    assert "note" not in json.loads(blocks[0]["text"])

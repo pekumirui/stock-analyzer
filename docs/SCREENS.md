@@ -168,6 +168,7 @@ flowchart LR
 | `GET /api/v1/tables/publications` |  |
 | `GET /api/v1/tables/{code}/{year}/doc` |  |
 | `PATCH /api/stock/{code}/model` |  |
+| `PATCH /api/stock/{code}/reports` |  |
 | `POST /api/literature/requests` |  |
 | `POST /api/ranking/limit-reasons` |  |
 | `POST /api/stock/{code}/reports` |  |

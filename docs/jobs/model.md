@@ -41,14 +41,14 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 AI が検証のあとも残った主張と本文を書き、保存した財務モデルの 1 つの版に付ける（KAB-871）。文書の形と字数・個数の上限は `app/fin_model/report.py` が正本で、AI には MCP の `report_put` の説明で伝える。表の列は [テーブル](../SCHEMA.md) の `fin_model_reports`。
 
 ```
-AI ──MCP report_put──▶ MCP プロセス ──loopback HTTP POST──▶ FastAPI（app/api/report.py）──▶ fin_model_reports
+AI ──MCP report_put / report_patch──▶ MCP プロセス ──loopback HTTP POST / PATCH──▶ FastAPI（app/api/report.py）──▶ fin_model_reports
 AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE /api/stock/{code}/reports/{id}──▶ 1 行を消す
 画面・AI ◀── GET /api/stock/{code}/reports（一覧）・/api/stock/{code}/reports/{id}（本文）
 ```
 
 - レポートは財務モデルの 1 つの版（`code`・`model_key`・`model_revision`）に付く。1 つの版に何本でも付けられる。書く AI（`author_ai`）はモデルの作成 AI と違ってよい。作成 AI の選び方と列（`ai_vendor`・`ai_model`・`ai_version`）はモデルと同じく `app/fin_model/authors.py` を使う
 - 保存のときに、付ける版が `fin_models` にあることを確かめる。無ければ `404 NOT_FOUND` で保存しない。DB の外部キーは張らない（`fin_models` は行を消さないので、一度通った参照は切れない）
-- `fin_model_reports` の行は書き換えない。書き換える API も無い。直すときは丸ごと送り直し、新しい行になる。消すのは `DELETE /api/stock/{code}/reports/{id}`（MCP の `report_delete`）で 1 本ずつだけ。物理削除で元に戻せない。その銘柄に無い id は `404 NOT_FOUND`。レポートを消しても `fin_models` には触らない（モデルを消す手段は無い）
+- `fin_model_reports` の行は書き換えない。特定 id を上書きする API は無い。全文を送り直すときは `POST /api/stock/{code}/reports`（`report_put`）、既存レポートを元に一部の節や項目だけ直すときは `PATCH /api/stock/{code}/reports`（`report_patch`）を使い、どちらも新しい行として保存する。消すのは `DELETE /api/stock/{code}/reports/{id}`（MCP の `report_delete`）で 1 本ずつだけ。物理削除で元に戻せない。その銘柄に無い id は `404 NOT_FOUND`。レポートを消しても `fin_models` には触らない（モデルを消す手段は無い）
 - 同じ版・同じ `author_ai` の最新のレポートと `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにそのレポートを返す（`unchanged: true`）。比べるのは同じ AI の最新の 1 本だけで、前に出した文書に戻すと新しい行になる
 - 数の正本はモデルで、レポートは数の表を持たない。本文の Markdown に数を書くのはよい。次の決算で見る KPI はモデルの論点の `nextQuarterCheck` に書き、レポートには持たない。検証のやりとりそのものも保存しない
 - 文書の誤り（知らないキー、立場の値、字数・個数の上限など）は保存せず、`422 REPORT_INVALID` の `error.issues` に issue を全部返す。上限は字数と個数で掛け、文書全体は MCP で送れる大きさに収まる

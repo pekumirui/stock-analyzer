@@ -2,11 +2,12 @@ import hashlib
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..market.analytics import attach_standards
-from ..market.chart_fund import fund_steps
+from ..market.chart_fund import actual_fy_eps, fund_steps
 from ..models import Stock, DailyPrice, Topix, EarningsEvent, Statement
 from ..monthly.publications import visible_publication_marks
 from ..models import MonthlyPublication
@@ -30,6 +31,13 @@ class ChartFund(Shape):
     op_ttm: list[float | None]
 
 
+class ActualFyEps(Shape):
+    start: str
+    end: str
+    disclosed: str
+    eps: float | None
+
+
 class Chart(Shape):
     code: str
     name: str | None
@@ -44,6 +52,7 @@ class Chart(Shape):
     earnings_dates: list[str]
     monthly_publications: list[PublicationMark]
     fund: ChartFund
+    actual_fy: list[ActualFyEps] = Field(default_factory=list)
 
 
 class TopixSeries(Shape):
@@ -114,12 +123,15 @@ def chart(code: str, request: Request, db: Session = Depends(get_session)):
                     .filter(EarningsEvent.code == code, EarningsEvent.is_first.is_(True)).all())
     stmts = db.query(Statement).filter(Statement.code == code).all()
     attach_standards(db, stmts)
-    fund = fund_steps(stmts, [r[0] for r in rows], [r[-1] for r in rows])
+    day_list = [r[0] for r in rows]
+    factor_list = [r[-1] for r in rows]
+    fund = fund_steps(stmts, day_list, factor_list)
     return _etag_json(request, {"code": code, "name": stock.name if stock else code,
                                 "t": t, "o": o, "h": h, "l": lo, "c": c, "v": v, "tv": tv, "mc": mc,
                                 "earnings_dates": events,
                                 "monthly_publications": visible_publication_marks(db, code),
-                                "fund": fund})
+                                "fund": fund,
+                                "actual_fy": actual_fy_eps(stmts, day_list, factor_list)})
 
 
 @router.get("/topix", response_model=TopixSeries, response_model_exclude_unset=True)

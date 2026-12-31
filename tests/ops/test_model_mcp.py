@@ -336,6 +336,10 @@ def test_model_snapshot_は_as_of_時点の四半期単独_PL_会社計画_BS_�
     assert after["market"]["price"] == 980.0 and after["market"]["netShares"] == pytest.approx(9_600_000)
     assert (after["unit"], after["consolidation"], after["as_of"]) == ("JPY million", "consolidated", "2026-12-10T23:00")
     assert set(after) >= {"latestBsDate", "period", "rows"}
+    blind = read("2026-12-10T23:00", include_price=False)
+    assert not (set(blind["market"]) & model_tools.PRICE_MARKET_KEYS)
+    assert blind["market"]["netShares"] == pytest.approx(9_600_000)
+    assert _call("model_snapshot", {"code": JULY, "as_of": "2026-12-10", "include_price": "false"})[1]
     assert read("2026-12-10T23:00", consolidated=False)["quarters"] == {}
     assert set(_app_over_test_client) == {("GET", f"/api/stock/{JULY}/model/context")}
 
@@ -460,6 +464,9 @@ def test_report_put_の誤りは_isError_で返し_無い版と文書の誤り�
     ("report_put", {"code": "2103", "model_key": LABEL, "model_revision": 1, "doc": "{}", **WRITER}, "doc"),
     ("report_put", {"code": "2103", "model_key": LABEL, "model_revision": 1, "doc": {}, "author_ai": "Grok"}, "author_version"),
     ("report_put", {"code": "2103", "model_key": LABEL, "revision": 1, "doc": {}, **WRITER}, "revision（近い引数: model_revision）"),
+    ("report_patch", {"code": "2103", "id": 0, "sections": {"debate": "x"}, **WRITER}, "id"),
+    ("report_patch", {"code": "2103", "id": 1, **WRITER}, "sections"),
+    ("report_patch", {"code": "2103", "id": 1, "sections": "x", **WRITER}, "sections"),
     ("report_get", {"code": "2103", "id": "1"}, "id"),
     ("report_delete", {"code": "2103", "id": 0}, "id"),
     ("report_delete", {"code": "2103", "report_id": 1}, "report_id"),
@@ -477,3 +484,21 @@ def test_report_put_の説明は文書の節と立場を全部名指しする():
         assert f"{key}（{title}）" in description
     for stance in get_args(Report.model_fields["stance"].annotation):
         assert stance in description
+
+
+def test_report_patch_で指定した節だけ直し元のレポートを残す(_app_over_test_client):
+    _call("model_put", {**AUTHOR, "code": "2105", "doc": _doc("2105")})
+    saved = _body(_call("report_put", {**WRITER, "code": "2105", "model_key": LABEL, "model_revision": 1,
+                                       "doc": report_doc()})[0])
+    text, err = _call("report_patch", {
+        **WRITER, "code": "2105", "id": saved["id"],
+        "sections": {"outlook": "次の決算は受注を見る。"},
+        "set": {"stance": "cautious"},
+    })
+    assert not err, text
+    patched = _body(text)
+    assert patched["saved"] is True and patched["id"] != saved["id"]
+    assert ("PATCH", "/api/stock/21050/reports") in _app_over_test_client
+    got = json.loads(_call("report_get", {"code": "2105", "id": patched["id"]})[0])
+    assert got["doc"]["stance"] == "cautious" and got["doc"]["sections"]["outlook"] == "次の決算は受注を見る。"
+    assert got["doc"]["sections"]["summary"] == report_doc()["sections"]["summary"]
