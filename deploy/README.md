@@ -30,7 +30,7 @@ ssh -t root@YOUR_HOST "bash -s '$(cat stock-analyzer-deploy.pub)'" < deploy/enab
 - `jobs/migrate.py` が表の定義を揃えてから uvicorn を上げる。複数のワーカーが同時に CREATE INDEX しないため
 - ワーカーのヘルスチェックは 10 秒。日次バッチ中にスワップへ出たワーカーが 5 秒で kill され 502 になった（KAB-366）
 
-証明書は RSA + ISRG Root X1。ECDSA 既定の Root YE は端末にまだ無く「セキュリティ保護なし」になる。公開の月次は [https://kabukpi.com/monthly](https://kabukpi.com/monthly)、個人ツールは [https://kabukpi.com/app](https://kabukpi.com/app)（Cloudflare Access）。
+証明書は RSA + ISRG Root X1。ECDSA 既定の Root YE は端末にまだ無く「セキュリティ保護なし」になる。必要な名前（apex と www）を載せた期限内の証明書があるときは、デプロイは certbot を起動しない。更新は `certbot.timer` に任せる。証明書が無い・期限切れ・名前が足りないときだけ発行し、別の Certbot が動いていればロックが空くまで待ってやり直す。公開の月次は [https://kabukpi.com/monthly](https://kabukpi.com/monthly)、個人ツールは [https://kabukpi.com/app](https://kabukpi.com/app)（Cloudflare Access）。
 
 ホスト鍵は `deploy/known_hosts` にピン留め。VPS を作り直したら `ssh-keyscan YOUR_HOST` で更新する。
 
