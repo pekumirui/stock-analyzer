@@ -891,6 +891,15 @@ function modelTreeBind(vp){
   });
 }
 
+function modelGrowthHtml(value, base, id){
+  if(value == null || base == null) return "–";
+  const signed = id !== "net_sales" && id !== "sga";
+  if(base <= 0) return signed ? gc({state:value > 0 ? "turn_profit" : "loss"}) : "–";
+  if(signed && value <= 0) return gc({state:"turn_loss"});
+  const change = Math.round((value / base - 1) * 1000) / 10;
+  return gc({state:change >= 0 ? "up" : "down", pct:change});
+}
+
 function modelNextQuarterHtml(res, c, st){
   const {doc, plan, market, actuals} = res;
   const target = plan.quarters.find(q => !q.isActual)?.id;
@@ -900,14 +909,33 @@ function modelNextQuarterHtml(res, c, st){
   const history = actuals?.quarters || {};
   const actual = history[target];
   const grid = c.computed.quarters;
-  const diff = (a, b) => a == null || b == null ? null : a - b;
-  const rows = MODEL_PL_ANCHOR_ORDER.filter(id => doc.plAnchors[id]).map(id => {
-    const {label, unit} = MODEL_ANCHOR_META[id];
-    const value = grid[id][target], digits = id === "eps" ? 2 : undefined;
-    const delta = ref => modelFmtSigned(diff(value, grid[id][ref] ?? history[ref]?.[id]), unit, digits);
-    const result = actual ? `<td>${modelFmt(actual[id], unit, digits)}</td><td>${modelFmtSigned(diff(actual[id], value), unit, digits)}</td>` : "";
-    return `<tr><th scope="row">${label}</th><td><b>${modelFmt(value, unit, digits)}</b></td><td>${delta(prior)}</td><td>${delta(previous)}</td>${result}</tr>`;
-  }).join("");
+  const labels = {net_sales:"売上", gross_profit:"粗利", operating_income:"営利", net_income:"純利", sga:"販管費", eps:"EPS"};
+  const ids = Object.keys(labels).filter(id => doc.plAnchors[id]);
+  const period = q => Object.fromEntries(ids.map(id => [id, q === target ? grid[id][q] : grid[id][q] ?? history[q]?.[id]]));
+  const forecast = period(target), year = period(prior), last = period(previous);
+  const row = (label, cls, cell) => `<tr class="${cls}"><td class="l">${label}</td>`
+    + ids.map(id => `<td class="num">${cell(id)}</td>`).join("") + "</tr>";
+  const amounts = (label, q, values, cls = "") => {
+    const date = modelQuarterYM(q, doc.meta.fiscalYearEndMonth);
+    const badge = modelQParts(q);
+    return row(`${label}${under(modelEsc(date) + ' <span class="qb ' + badge.cls + '">' + badge.q + '</span>')}`, cls, id => {
+      const value = values[id];
+      const amount = modelFmt(value, MODEL_ANCHOR_META[id].unit, id === "eps" ? 2 : undefined);
+      const rate = id === "net_sales" || id === "eps" ? "" : finMargin(values, id);
+      return `<span class="${value < 0 ? "loss" : ""}">${amount}</span>${rate}`;
+    });
+  };
+  const comparison = (label, values, base) => row(label, "", id => {
+    const value = values[id], ref = base[id];
+    const diff = value == null || ref == null ? null : value - ref;
+    return modelFmtSigned(diff, MODEL_ANCHOR_META[id].unit, id === "eps" ? 2 : undefined)
+      + under(modelGrowthHtml(value, ref, id));
+  });
+  const rows = amounts("前年同期", prior, year) + amounts("前Q", previous, last)
+    + amounts("試算", target, forecast, "now act")
+    + comparison("前年同期差" + under("前年同期比"), forecast, year)
+    + comparison("前Q差" + under("前Q比"), forecast, last)
+    + (actual ? amounts("実績", target, actual, "act sep") + comparison("実績−試算" + under("試算比"), actual, forecast) : "");
   const drivers = doc.nextQuarter.drivers.map(d => {
     const row = doc.rows.find(r => r.id === d.rowId);
     const value = modelFmt(grid[row.id][target], row.unit, modelRowDigits(row));
@@ -922,9 +950,8 @@ function modelNextQuarterHtml(res, c, st){
   }).join("");
   const mixed = [prior, previous].some(q => history[q]?.consolidated === (doc.meta.consolidation === "non_consolidated"));
   return `<div class="fm-heading"><b>${actual ? "予想と実績" : "次Q予想"}　${modelEsc(target)} 単独</b>百万円・EPSは円</div>`
-    + `<div class="fm-next"><table class="sheet"><thead><tr><th>項目</th><th>試算</th><th>前年同期差</th><th>前Q差</th>`
-    + (actual ? "<th>実績</th><th>実績−試算</th>" : "")
-    + `</tr></thead><tbody>${rows}</tbody></table></div>`
+    + `<div class="fm-next"><table class="sheet fin"><thead><tr><th class="l">決算期</th>`
+    + ids.map(id => `<th>${labels[id]}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>`
     + (mixed ? "<p>比較対象に連結区分の異なる期があります。</p>" : "")
     + `<div class="fm-cases">営業利益（編集前）${cases}</div>`
     + `<details class="fm-drivers"><summary>予想の根拠と見直し条件</summary><ul>${drivers}</ul></details>`;
@@ -1590,7 +1617,9 @@ function modelRender(){
 
   modelRenderNav();
   modelRenderSegments(res, c);
+  const nextScroll = $("#fm-strip .fm-next")?.scrollLeft;
   $("#fm-strip").innerHTML = modelStripHtml(res, c, st);
+  if(nextScroll) $("#fm-strip .fm-next").scrollLeft = nextScroll;
   const issuesEl = $("#fm-issues");
   issuesEl.hidden = !st.issuesOpen || !c.issues.length;
   issuesEl.innerHTML = st.issuesOpen ? modelIssuesHtml(c.issues, labels) : "";

@@ -254,11 +254,13 @@ _NODE = r"""
 const fs = require("fs"), vm = require("vm"), path = require("path");
 const elements = {};
 global.document = {
-  querySelector(sel){ return elements[sel] || null; },
+  querySelector(sel){ return elements[sel] || (sel.startsWith("#earn-") || sel.startsWith("#en-") || sel.startsWith("#cal-") ? {addEventListener(){}} : null); },
+  addEventListener(){},
   querySelectorAll(){ return []; },
 };
-global.window = {};
-for(const f of ["api.js", "markdown.js", "stock-fs-chart.js", "stock-model-eval.js", "stock-model.js", "stock-model-report.js"]){
+global.window = {addEventListener(){}};
+global.ResizeObserver = class { observe(){} };
+for(const f of ["api.js", "earnings.js", "markdown.js", "stock-fs-chart.js", "stock-model-eval.js", "stock-model.js", "stock-model-report.js"]){
   vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), "utf8"), {filename: f});
 }
 
@@ -786,3 +788,33 @@ def test_次Qは単独予想と発表後の誤差を表示し出典をエスケ�
     assert "次Q予想" in got[0] and "2027-2Q" in got[0] and "実績−試算" not in got[0]
     assert "実績−試算" in got[1] and "前年同期差" in got[1]
     assert "&lt;b&gt;実績&lt;/b&gt;" in got[1] and "採用停止" in got[1]
+
+
+def test_次Qの単独表が売上比と前年同期比と前Q比を概要と同じ書式で示す():
+    html = _run(r"""
+        const {doc, plan, market, actuals} = res;
+        const c = modelCompute(doc, plan, "", {}, market, actuals);
+        const periods = ["2026-2Q", "2027-1Q", "2027-2Q"];
+        for(const [id, values] of Object.entries({
+          net_sales:[273804, 477727, 530969], operating_income:[113571, 266819, 279211],
+          gross_profit:[169708, 339825, 364711], net_income:[78713, 193303, 204554],
+          sga:[null, null, 85500], eps:[108.41, 267.72, 283.33],
+        })){
+          periods.forEach((q, i) => { c.computed.quarters[id][q] = values[i]; });
+        }
+        actuals.quarters = {};
+        return modelNextQuarterHtml(res, c, modelFreshState());""")
+    assert 'class="sheet fin"' in html
+    annual, quarter = html.split("前年同期差")[1].split("前Q差")
+    assert all(x in annual for x in ["前年同期比", "+257,165", "+93.9%", "2.5倍", "+174.92"])
+    assert all(x in quarter for x in ["前Q比", "+53,242", "+11.1%", "+4.6%", "+15.61"])
+    assert all(x in html for x in ["(68.7%)", "(52.6%)", "(38.5%)", "(16.1%)"])
+    assert "NaN" not in html and "Infinity" not in html
+
+
+def test_次Qの増減率は未開示とゼロと赤字を区別する():
+    out = _run(r"""
+        return [[10,null],[null,10],[10,0,"net_sales"],[10,-1],[-1,5],[-2,-3],[90,100],[200,100]]
+          .map(([cur, ref, id]) => modelGrowthHtml(cur, ref, id || "operating_income"));""")
+    assert out[:3] == ["–"] * 3
+    assert [re.sub("<[^>]+>", "", s) for s in out[3:]] == ["黒転", "赤転", "赤継", "-10.0%", "2.0倍"]
