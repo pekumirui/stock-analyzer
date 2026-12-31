@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.fin_model import check_model
-from tests.fin_model.sample_model import row, tiny_doc
+from tests.fin_model.sample_model import retarget, row, tiny_doc
 
 ACTUAL = {"2027-1Q": 120, "2027-2Q": 130}
 VISITS = row("na_visits", values={"2027-1Q": 100, "2027-2Q": 100, "2027-3Q": 100, "2027-4Q": 100})
@@ -10,6 +10,7 @@ VISITS = row("na_visits", values={"2027-1Q": 100, "2027-2Q": 100, "2027-3Q": 100
 def _codes(rows):
     doc = tiny_doc(rows)
     doc["horizon"]["actualThrough"] = "2027-2Q"
+    retarget(doc, "2027-3Q")
     result = check_model(doc)
     return result, [(i.code, i.row_id) for i in result.issues]
 
@@ -69,6 +70,7 @@ def test_GENDA_の月次巡回から割った単価も_3_倍の定数ごと拾�
     price = row("na_rev_per_visit", agg="avg", values={"2027-2Q": 276.3, "2027-3Q": 262.7, "2027-4Q": 190})
     doc = tiny_doc([visits, sales, price])
     doc["horizon"]["actualThrough"] = "2027-3Q"
+    retarget(doc, "2027-4Q")
     result = check_model(doc)
     assert [(i.code, i.row_id) for i in result.issues] == [("HAND_RATIO", "na_rev_per_visit")]
     assert "na_sales / na_monthly_visits / 3 と一致する" in result.issues[0].message
@@ -82,6 +84,7 @@ def test_未開示の実績期は両方に_null_を書けば空欄になり循�
             values={"2027-1Q": None, "2027-3Q": 1.4, "2027-4Q": 1.5}),
     ])
     doc["horizon"]["actualThrough"] = "2027-2Q"
+    retarget(doc, "2027-3Q")
     result = check_model(doc)
     assert result.saveable and result.issues == ()
     quarters = result.computed["quarters"]
@@ -96,5 +99,6 @@ def test_null_を書かなければ未開示の期は循環し_メッセージ�
         row("na_rev_per_visit", "na_sales / na_visits", agg="avg", values={"2027-3Q": 1.4, "2027-4Q": 1.5}),
     ])
     doc["horizon"]["actualThrough"] = "2027-2Q"
+    retarget(doc, "2027-3Q")
     result = check_model(doc)
     assert result.issues[0].code == "CYCLE" and "未開示の実績期なら null" in result.issues[0].message

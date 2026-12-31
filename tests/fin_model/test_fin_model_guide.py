@@ -50,7 +50,7 @@ def test_手引きに_PL_アンカーと関数と_issue_code_が全部出てく�
 
 def test_手引きの上限と識別子の規則は契約と同じ():
     text = _text()
-    phrases = ["32 四半期まで", "200 行まで", "2〜4 個", "0〜5 個", "1〜300 字", f"{MAX_DOC_BYTES:,} バイト",
+    phrases = ["32 四半期まで", "200 行まで", "2〜4 個", "2〜5 個", "1〜300 字", f"{MAX_DOC_BYTES:,} バイト",
                '`"2027-1Q"`', '`"FY27"`', "2026/8〜10", "`schemaVersion`"]
     assert [phrase for phrase in phrases if phrase not in text] == []
 
@@ -124,5 +124,11 @@ def test_次Qの弱気強気は対象期の前提を変える(engine):
     assert bear < base < bull
     doc["scenarios"][0]["overrides"] = {"hire_growth": {"2027-4Q": -0.2}}
     assert not engine.check_model(doc).saveable
-    del doc["nextQuarter"]
-    assert engine.check_model(doc).saveable
+
+
+@pytest.mark.parametrize("field", ["nextQuarter", "scenarios"])
+def test_旧形式の文書は受け付けない(engine, field):
+    doc = guide_example()
+    del doc[field]
+    result = engine.check_model(doc)
+    assert not result.saveable and any(field in issue.message for issue in result.issues)

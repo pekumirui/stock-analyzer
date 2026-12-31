@@ -244,7 +244,7 @@ def _summary(check: ModelCheck) -> dict[str, Any]:
     return {
         "rows": len(doc.get("rows") or []),
         "quarters": len(plan["quarters"]),
-        "scenarios": len(doc.get("scenarios") or []),
+        "scenarios": len(doc["scenarios"]),
         "currentFy": doc["horizon"]["currentFy"],
         "valuations": (check.computed or {}).get("valuations") or {},
     }

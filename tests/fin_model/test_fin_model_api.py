@@ -10,7 +10,7 @@ from app.db import SessionLocal
 from app.fin_model.authors import AUTHOR_AI_CHOICES
 from app.models import DailyPrice, FinModel, Stock
 from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
-from tests.fin_model.sample_model import engine_fixture, v2_doc  # noqa: F401
+from tests.fin_model.sample_model import core_cases, retarget, engine_fixture, v2_doc  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("engine")
 
@@ -72,7 +72,7 @@ def test_保存の返事に行数_四半期数_シナリオ数_今期_バリュ�
     summary = _put(c, "1002", _doc("1002")).json()["summary"]
     expected = engine.check_model(_doc("1002"), market=None, actuals=None)
     assert summary == {"rows": len(_doc("1002")["rows"]), "quarters": len(expected.model.plan["quarters"]),
-                       "scenarios": 1, "currentFy": "FY27", "valuations": expected.computed["valuations"]}
+                       "scenarios": 3, "currentFy": "FY27", "valuations": expected.computed["valuations"]}
     assert summary["quarters"] == 12
 
 
@@ -185,7 +185,7 @@ def test_PATCH_で行を消し_上位のキーを置き換える(c):
         **AUTHOR,
         "delete_rows": ["cogs_fixed"],
         "set": {
-            "scenarios": [],
+            "scenarios": core_cases(),
             "theses": [theses[0], {**theses[1], "rowIds": ["var_rate"]}],
             "plAnchors": {**_doc("1014")["plAnchors"],
                           "gross_profit": {"formula": "net_sales - cogs_var", "basis": "売上 − 外注原価"}},
@@ -197,7 +197,7 @@ def test_PATCH_で行を消し_上位のキーを置き換える(c):
                                    "set": ["scenarios", "theses", "plAnchors", "actualOverrides"]}
     doc = c.get("/api/stock/1014/model").json()["doc"]
     assert "cogs_fixed" not in [row["id"] for row in doc["rows"]]
-    assert doc["scenarios"] == []
+    assert doc["scenarios"] == core_cases()
     assert doc["theses"][1]["title"] == "外注比率だけを見る"
     assert doc["actualOverrides"]["2026-2Q"]["net_sales"]["value"] == 2500.0
 
@@ -215,10 +215,10 @@ def test_PATCH_の版が最新と違えば_409(c):
     _put(c, "1016", _doc("1016"))
     c.patch("/api/stock/1016/model", json={**AUTHOR, "delete_rows": ["recruiting"], "set": {"plAnchors": {
         **_doc("1016")["plAnchors"], "sga": {"formula": "sga_fixed", "basis": "固定販管費"}}}})
-    r = c.patch("/api/stock/1016/model", json={**AUTHOR, "revision": 1, "set": {"scenarios": []}})
+    r = c.patch("/api/stock/1016/model", json={**AUTHOR, "revision": 1, "set": {"scenarios": core_cases()}})
     assert r.status_code == 409
     assert r.json()["error"] == {"code": "VERSION_MISMATCH", "message": r.json()["error"]["message"], "revision": 2}
-    assert c.patch("/api/stock/1016/model", json={**AUTHOR, "revision": 2, "set": {"scenarios": []}}).json()["revision"] == 3
+    assert c.patch("/api/stock/1016/model", json={**AUTHOR, "revision": 2, "set": {"scenarios": core_cases()}}).json()["revision"] == 3
 
 
 def test_PATCH_の誤った指定は_400_でモデルが無ければ_404(c):
@@ -248,7 +248,7 @@ def test_一覧は銘柄ごとに最新の版だけで_名前は銘柄マスタ�
         db.close()
     _put(c, "1018", _doc("1018"))
     _put(c, "1019", _doc("1019"))
-    c.patch("/api/stock/1019/model", json={**AUTHOR, "set": {"scenarios": []}})
+    c.patch("/api/stock/1019/model", json={**AUTHOR, "set": {"scenarios": core_cases()}})
     models = {m["code"]: m for m in c.get("/api/models").json()["models"]}
     assert models["10180"]["name"] == "マスタの名前"
     assert (models["10190"]["name"], models["10190"]["revision"], models["10190"]["as_of_date"]) == ("見本株式会社", 2, "2026-12-11")
@@ -325,7 +325,7 @@ def test_作成AIの指定は必須で系列キーだけでは更新できない
     assert _put(c, "2817", _doc("2817")).status_code == 200
     for args in ({}, {"model_key": LABEL}, {"author_ai": "example/test-model"},
                  {**AUTHOR, "model_key": "Gemini Neon"}):
-        r = c.patch(path, json={"set": {"scenarios": []}, **args})
+        r = c.patch(path, json={"set": {"scenarios": core_cases()}, **args})
         assert r.status_code == 400 and "author_ai" in r.json()["error"]["message"]
     assert _stored("28170") == [1]
 
@@ -357,9 +357,9 @@ def test_複数AIが同じ銘柄を独立系列で保存できサマリーAPIで
         "Claude Opus 4.6", "Gemini Neon", "default",
     ]
 
-    assert c.patch(f"/api/stock/{JULY}/model", json={"set": {"scenarios": []}}).status_code == 400
+    assert c.patch(f"/api/stock/{JULY}/model", json={"set": {"scenarios": core_cases(_july_doc())}}).status_code == 400
     patched = c.patch(f"/api/stock/{JULY}/model", json={
-        "author_ai": "Claude Opus", "author_version": "4.6", "set": {"scenarios": []},
+        "author_ai": "Claude Opus", "author_version": "4.6", "set": {"scenarios": core_cases(_july_doc())},
     }).json()
     assert patched["model_key"] == "Claude Opus 4.6" and patched["revision"] == 2
 
@@ -395,6 +395,7 @@ def _july_doc() -> dict:
     doc = _doc(JULY)
     doc["meta"].update({"fiscalYearEndMonth": 7, "asOfDate": "2026-12-10"})
     doc["horizon"] = {"startQuarter": "2026-1Q", "actualThrough": "2026-4Q", "endQuarter": "2028-4Q", "currentFy": "FY27"}
+    retarget(doc, "2027-1Q")
     return doc
 
 
@@ -448,7 +449,7 @@ def test_保存と_dry_run_も同じ_market_と_actuals_で検証する(july, mo
     monkeypatch.setattr(api, "check_model", lambda raw, *, market=None, actuals=None: (
         seen.append((market, actuals)), real(raw, market=market, actuals=actuals))[1])
     july.put(f"/api/stock/{JULY}/model", json={**AUTHOR, "doc": _july_doc(), "dry_run": True})
-    july.patch(f"/api/stock/{JULY}/model", json={**AUTHOR, "set": {"scenarios": []}, "dry_run": True})
+    july.patch(f"/api/stock/{JULY}/model", json={**AUTHOR, "set": {"scenarios": core_cases(_july_doc())}, "dry_run": True})
     got = july.get(f"/api/stock/{JULY}/model").json()
     assert len(seen) == 3
     assert all(item == (got["market"], got["actuals"]) for item in seen)
@@ -467,3 +468,14 @@ def test_context_は_GET_と同じ_market_と_actuals_を返す(july):
     assert (empty["market"], empty["actuals"]) == (None, None)
     for bad in ({"actual_through": "2026Q4"}, {"consolidation": "both"}, {"as_of": "昨日"}):
         assert july.get(f"/api/stock/{JULY}/model/context", params=bad).status_code in (400, 422), bad
+
+def test_旧形式は保存できず更新でも次Qを消せない(c):
+    doc = _doc("1027")
+    del doc["nextQuarter"]
+    assert _put(c, "1027", doc).status_code == 422
+    assert _stored("10270") == []
+    assert _put(c, "1027", _doc("1027")).status_code == 200
+    for change in ({"nextQuarter": None}, {"scenarios": []}, {"scenarios": _doc("1027")["scenarios"][:2]}):
+        response = c.patch("/api/stock/1027/model", json={**AUTHOR, "set": change})
+        assert response.status_code == 422 and response.json()["error"]["code"] == "MODEL_INVALID"
+    assert _stored("10270") == [1]

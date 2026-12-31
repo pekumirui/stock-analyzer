@@ -5,7 +5,7 @@ import pytest
 from app.fin_model import PL_ANCHOR_ORDER, check_model
 from app.fin_model.document import MAX_QUARTERS, MAX_ROWS
 from app.fin_model.formula import FUNCTIONS
-from tests.fin_model.sample_model import row, sample_doc, tiny_doc
+from tests.fin_model.sample_model import retarget, row, sample_doc, tiny_doc
 
 
 def invalid(doc, code="SCHEMA"):
@@ -38,8 +38,9 @@ def test_quarters_annuals_and_defaults():
 
 
 def test_limits_and_century_rollover():
-    doc = tiny_doc([row(f"r{i}") for i in range(MAX_ROWS)])
+    doc = tiny_doc([row(f"r{i}") for i in range(MAX_ROWS - 1)])
     doc["horizon"] = {"startQuarter": "2099-1Q", "actualThrough": "2099-4Q", "endQuarter": "2106-4Q", "currentFy": "FY00"}
+    retarget(doc, "2100-1Q")
     result = check_model(doc)
     assert result.saveable
     assert len(result.model.plan["quarters"]) == MAX_QUARTERS == 32
@@ -129,10 +130,10 @@ def test_thesis_and_scenario_limits():
         doc = sample_doc()
         doc["theses"] = [dict(doc["theses"][0], id=str(i)) for i in range(n)]
         assert check_model(doc).saveable == (2 <= n <= 4)
-    for n in (0, 5, 6):
+    for n in (0, 1, 2, 5, 6):
         doc = sample_doc()
-        doc["scenarios"] = [dict(doc["scenarios"][0], id=str(i)) for i in range(n)]
-        assert check_model(doc).saveable == (n <= 5)
+        doc["scenarios"] = doc["scenarios"][1:][:n] + [dict(doc["scenarios"][0], id=str(i)) for i in range(n - 2)]
+        assert check_model(doc).saveable == (2 <= n <= 5)
 
 
 def test_period_and_override_references():

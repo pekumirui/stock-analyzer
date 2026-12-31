@@ -12,7 +12,7 @@ import pytest
 
 from app.fin_model import Model, check_model, evaluate_model
 from app.fin_model.evaluate import js_number
-from tests.fin_model.sample_model import ACTUALS, MARKET, row, sample_doc, tiny_doc
+from tests.fin_model.sample_model import retarget, ACTUALS, MARKET, row, sample_doc, tiny_doc
 
 ROOT = Path(__file__).resolve().parents[2]
 PERIODS = [f"{year}-{n}Q" for year in (2027, 2028) for n in range(1, 5)]
@@ -219,5 +219,6 @@ def test_実績期の_null_で空欄にした式の行と予想期の_null_は�
         row("price", "sales / visits", agg="avg", values={"2027-1Q": None, "2027-3Q": 1.4, "2027-4Q": 1.5}),
     ])
     doc["horizon"]["actualThrough"] = "2027-2Q"
+    retarget(doc, "2027-3Q")
     browser = _assert_same([_model(doc)], [{"model": 0}])
     assert browser[0]["computed"]["quarters"]["sales"] == {"2027-1Q": None, "2027-2Q": 130, "2027-3Q": 140, "2027-4Q": 150}

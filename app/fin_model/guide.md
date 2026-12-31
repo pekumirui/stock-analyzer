@@ -4,7 +4,7 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
 
 ## 次Q単独を先に作る
 
-新規分析では `nextQuarter` に対象期 `quarter` と `drivers`（1〜30件）を書く。下例の各観測を行に結ぶ。月次・受注残・為替・同業は公表日と締切時刻を確認。未発表月は仮定とし、一過性費用・検収ずれを分離。基本は通常の式、`bear`・`bull` は対象期の行を上書き。`model_compute` の `sections=["nextQuarter"]` で前年差・前Q差・営業増減益と3案を照合。旧版は省略可。
+全モデルで `nextQuarter` に対象期 `quarter` と `drivers`（1〜30件）を必ず書く。下例の各観測を行に結ぶ。月次・受注残・為替・同業は公表日と締切時刻を確認。未発表月は仮定とし、一過性費用・検収ずれを分離。基本は通常の式、`bear`・`bull` は対象期の行を上書き。`model_compute` の `sections=["nextQuarter"]` で前年差・前Q差・営業増減益と3案を照合。
 
 ## 作る手順
 
@@ -44,7 +44,7 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
 - `actualOverrides`: `{ 四半期 id: { アンカー: { "value": 数値, "reason": 理由 } } }`。DB の実績が組替で使えない期だけ
 - `rows`（200 行まで）: `id`, `label`, `block`（`kpi` か、`parentAnchor` の要る内訳の `pl_breakdown`）, `parentId`, `kind`（`input`, `formula`, `subtotal`）, `unit`（`jpy_m`, `jpy`, `pct`, `count`, `days`, `ratio`）, `agg`（通期: `sum`, `end`, `avg`, `formula`）, `values`, `formula`, `allowNull`, `basis`（1〜300 字）, `step`
   - `values` は `{ 期 id: 数値か null }` で、式より優先し、その期の参照も切る（実績期は `null` も同じ）。通期キーは書いていない四半期に（`sum` なら ÷4 で）入り、実績期にも入るので、予想だけの仮定は四半期キーで書く
-- `scenarios`（0〜5 個）: `id`, `label`, `description`, `overrides`（`{ 行 id: { 期 id: 数値 } }`）
+- `scenarios`（2〜5 個）: `id`, `label`, `description`, `overrides`（`{ 行 id: { 期 id: 数値 } }`）
 
 ## 数式
 
