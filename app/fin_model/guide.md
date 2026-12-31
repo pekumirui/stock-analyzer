@@ -1,10 +1,10 @@
 # 財務モデルの書き方（schemaVersion 2.0）
 
-四半期の PL をドライバーから組み立て、通期・会社計画差・バリュエーションまで計算する JSON の文書を銘柄ごとに作る。株価・株式数・過去の実績・会社計画は書かない。保存・計算時に DB から `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）として入る。
+全社実績・会社計画・株価・株式数は書かない。保存・計算時に DB から `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）として入る。
 
 ## 作る手順
 
-1. `model_snapshot` に `code` と `as_of`（情報の締切）を渡し、3 か月単独 PL・会社計画・直近 BS・株価を見る。
+1. `model_snapshot` に `code` と `as_of`（情報の締切）を渡し、全社と事業別の実績を確認。
 2. 同業他社・業界統計・マクロなど外部の数字を集め、会社の説明と食い違う点を論点にする。
 3. 論点（`theses`）を 2〜4 個書く。`hypothesis` は何が動くと PL のどこが動くか、`evidence` は出所、`nextQuarterCheck` は次の決算で何がどうなら直すか（数字で）。
 4. ドライバー行（`rows`）で PL アンカー（`plAnchors`）の式を書く。
@@ -30,8 +30,9 @@
 
 ## 文書の形
 
-上位のキーは `schemaVersion`, `meta`, `horizon`, `theses`, `plAnchors`, `actualOverrides`, `rows`, `scenarios`。1,000,000 バイトまで。
+`schemaVersion` は 2.0。1,000,000 バイトまで。
 
+- `segments` は全事業を調査し model_snapshot の note に従う。
 - `meta`: `code`, `companyName`, `asOfDate`（締切日）, `fiscalYearEndMonth`, `consolidation`（`consolidated` か `non_consolidated`）, `sources`（`title`, `date`, `url`, `note`）
 - `horizon`: `startQuarter` ≤ `actualThrough` < `endQuarter`。`currentFy` は最初の予想四半期の年度
 - `theses`（2〜4 個）: `id`, `title`, 手順 3 の 3 つ, `rowIds`

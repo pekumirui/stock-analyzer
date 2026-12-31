@@ -1380,3 +1380,26 @@
     #st-tabs .ftab { font-size:11px; padding-inline:1px; }
     .rk-lnk { font-size:12px; }
   }
+
+  #fm-segments { font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:12px; }
+  .fm-seg-head { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; color:var(--sub); padding:6px 0; }
+  .fm-seg-head b { font-size:14px; color:var(--text); }
+  .fm-seg-head select { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:4px; padding:3px 6px; }
+  .fm-seg-scroll { overflow:auto; max-height:340px; border-block:1px solid var(--border); }
+  .fm-seg-scroll table { width:100%; border-collapse:separate; border-spacing:0; }
+  .fm-seg-scroll :is(th,td) { text-align:right; white-space:nowrap; padding:5px 10px; border-bottom:1px solid var(--grid); }
+  .fm-seg-scroll thead { position:sticky; top:0; z-index:2; }
+  .fm-seg-scroll thead th { background:var(--row); color:var(--sub); font-weight:500; }
+  .fm-seg-scroll thead tr:first-child th { text-align:center; }
+  .fm-seg-scroll tbody th { background:var(--panel); font-weight:500; }
+  .fm-seg-scroll tr > th[rowspan]:first-child,.fm-seg-scroll tbody th { position:sticky; left:0; text-align:left; white-space:normal; min-width:110px; max-width:clamp(135px,22vw,300px); border-right:1px solid var(--border); }
+  .fm-seg-scroll thead tr:first-child th:nth-child(3),.fm-seg-scroll thead tr:last-child th:nth-child(n+4),
+  .fm-seg-scroll tbody td:nth-child(n+5):nth-child(-n+7) { background:var(--row-sel); }
+  .fm-seg-scroll tbody tr:hover > * { background:var(--now); }
+  .fm-seg-scroll tbody td:last-child { text-align:center; color:var(--sub); }
+  .fm-seg-scroll small,.fm-seg-foot { color:var(--sub); font-size:11px; }
+  .fm-seg-foot { margin:5px 0; overflow-wrap:anywhere; }
+  .fm-seg-scroll .pending,.fm-seg-scroll .negative { color:var(--loss); }
+  .fm-seg-toggle { cursor:pointer; color:var(--accent); background:transparent; border:0; font:inherit; padding:3px; }
+  .fm-seg-toggle[aria-expanded=true] { text-decoration:underline; }
+  .fm-seg-note { line-height:1.8; overflow-wrap:anywhere; padding:8px 10px; background:var(--row); border-left:3px solid var(--accent); }

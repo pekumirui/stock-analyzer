@@ -178,3 +178,10 @@ def test_api(c):
     assert c.get("/api/stock/xx/segments").status_code == 400
     for q in ("view=monthly", "periods=0", "periods=21"):
         assert c.get(f"/api/stock/1234/segments?{q}").status_code == 422
+
+
+def test_model_basis_respects_cutoff_and_preserves_adjustments():
+    with SessionLocal() as db:
+        assert not segment_table(db, CODE, "quarterly", 8, datetime(2000, 1, 1), model_basis=True)["segments"]
+        rows = segment_table(db, CODE, "quarterly", 8, model_basis=True)["segments"]
+        assert {"segment", "reconciling"} <= {s["role"] for s in rows}

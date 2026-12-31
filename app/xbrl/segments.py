@@ -252,7 +252,7 @@ def _segment_rows(db: Session, code5: str, consolidated: bool, as_of: datetime |
     rows = (
         db.query(
             XbrlSegment.filing_id, XbrlSegment.period_type, XbrlSegment.period_start, XbrlSegment.period_end,
-            XbrlSegment.member, XbrlSegment.member_label_ja, XbrlSegment.value,
+            XbrlSegment.member, XbrlSegment.member_kind, XbrlSegment.member_label_ja, XbrlSegment.value,
             XbrlSegment.source_fact_id, XbrlStdItem.code.label("item"), XbrlStdItem.label_ja.label("std_label"),
             XbrlElement.label_ja.label("element_label"), XbrlElement.namespace_key.label("element_ns"),
             XbrlElement.local_name.label("element_name"), XbrlFiling.source,
@@ -320,9 +320,10 @@ def _basis(db: Session, code5: str, as_of: datetime | None) -> bool | None:
     return max((bool(c) for c, at in seen if visible(as_of, at)), default=None)
 
 
-def segment_table(db: Session, code5: str, view: str, periods: int, as_of: datetime | None = None) -> dict[str, Any]:
+def segment_table(db: Session, code5: str, view: str, periods: int, as_of: datetime | None = None,
+                  *, model_basis: bool | None = None) -> dict[str, Any]:
     stock = db.get(Stock, code5)
-    basis = _basis(db, code5, as_of)
+    basis = _basis(db, code5, as_of) if model_basis is None else model_basis
     out: dict[str, Any] = {
         "code": code5, "name": stock.name if stock else None, "view": view,
         "consolidated": basis is None or bool(basis), "other_view_available": False,
@@ -365,6 +366,7 @@ def segment_table(db: Session, code5: str, view: str, periods: int, as_of: datet
         sales, profit, assets = (values.get(k, none) for k in ("seg_net_sales", "seg_profit", "seg_assets"))
         lead = next(iter(values.values()))[-1] or 0
         ranked.append(((bottom, -last, not facts, facts[0] if facts else 0, -lead), {
+            **({"role": max(present, key=lambda pair: pair[0])[1].member_kind} if model_basis is not None else {}),
             "key": name, "label": name, "kind": "bottom" if bottom else "segment", "values": values,
             "margin": [_pct(p, s) for p, s in zip(profit, sales)],
             "yoy": {item: [_growth(_value(by_item[item], i), _value(by_item[item], prior[i])) for i in keep]

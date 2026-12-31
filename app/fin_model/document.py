@@ -116,7 +116,25 @@ class Scenario(_Part):
     overrides: dict[str, dict[str, float]]
 
 
+class Segment(_Part):
+    name: Text
+    sales_row: Text
+    profit_row: Text
+    research: Basis
+    evidence: Basis
+    next_check: Basis
+    kpi_rows: list[Text] = Field(min_length=1)
+    adjustment: bool = False
+
+
+class SegmentPlan(_Part):
+    mode: Literal["disclosed", "single", "manual"]
+    evidence: Basis
+    items: list[Segment] = Field(min_length=1, max_length=MAX_ROWS)
+
+
 class Document(_Part):
+    segments: SegmentPlan | None = None
     schema_version: Literal["2.0"]
     meta: Meta
     horizon: Horizon

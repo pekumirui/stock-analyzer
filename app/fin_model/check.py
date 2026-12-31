@@ -8,6 +8,7 @@ from app.fin_model.document import parse_document, to_json
 from app.fin_model.evaluate import evaluate
 from app.fin_model.issues import ERROR, Issue
 from app.fin_model.plan import build_plan
+from app.fin_model.segments import bind_segments, coverage
 
 
 @dataclass(frozen=True)
@@ -43,10 +44,14 @@ def check_model(
     document, issues = parse_document(raw)
     if document is None or issues:
         return ModelCheck(tuple(issues), None, None)
-    plan, found = build_plan(document)
+    bound, problems = bind_segments(document, actuals)
+    if problems:
+        return ModelCheck(tuple(problems), None, None)
+    plan, found = build_plan(bound)
     issues += found
     if _has_error(issues):
         return ModelCheck(tuple(issues), None, None)
+    plan["warnings"] += coverage(document, actuals)
     model = Model(to_json(document), plan)
     base = evaluate_model(model, market=market, actuals=actuals)
     issues += base.issues

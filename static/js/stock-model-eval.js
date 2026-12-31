@@ -445,6 +445,18 @@ function modelEvaluate(doc, plan, overrides, market, actuals){
   modelEvalExpand(plan, pins, base, report);
   const grid = modelEvalQuarters(plan, actual, market, pins, allowed, report);
   modelEvalJumps(plan, grid, report);
+  if(doc.segments){
+    for(const {id:q, isActual} of plan.quarters){
+      if(isActual) continue;
+      for(const [key, anchor] of [["salesRow","net_sales"],["profitRow","operating_income"]]){
+        const values = doc.segments.items.map(s => grid[q][s[key]]);
+        const target = grid[q][anchor];
+        if(values.includes(null) || target == null || Math.abs(values.reduce((a,b) => a+b, 0) - target) > 0.001){
+          report("error", "SEGMENT_TOTAL", `${q} の事業別予想と ${anchor} が不一致。調整額も確認`, anchor, q);
+        }
+      }
+    }
+  }
   const annuals = modelEvalAnnuals(plan, grid, market, report);
   const quarters = {};
   for(const row of Object.keys(plan.aggs)){
