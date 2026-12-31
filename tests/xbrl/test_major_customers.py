@@ -288,11 +288,12 @@ def test_text_only_segment_note_falls_back_to_mda_sales_by_customer_table():
     )
     content = customers_zip(
         [(IFRS_CUSTOMERS, note, CURRENT),
-         ("jpcrp_cor:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock", mda, CURRENT)],
+         ("jpcrp_cor:ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock", mda, "FilingDateInstant")],
         [("RevenueIFRS", 1_128_610 * MILLION, CURRENT)],
     )
     got = read_customers(content)
     assert (got.status, got.unit_yen, got.unit_guessed, got.sales_yen) == ("parsed", MILLION, False, 1_128_610 * MILLION)
+    assert (got.period_start, got.period_end) == (date(2025, 4, 1), date(2026, 3, 31))
     assert _rows(got) == [("Taiwan Semiconductor Manufacturing Co., Ltd.", None, 124_922 * MILLION)]
 
 
