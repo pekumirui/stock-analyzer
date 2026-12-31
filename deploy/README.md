@@ -187,9 +187,23 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 
 OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `data/mcp/oauth.db`（`MCP_OAUTH_DB` で変えられる）に置く。token は対象（`admin` / `analyst` / `paper`）を持ち、対象は authorize と token の要求の `resource`（RFC 8707）で決まる。`resource` が無いか `/mcp` なら `admin`。`/mcp` に入れるのは `admin` の token と `MCP_TOKEN` だけ。起動時に `.mcp-oauth.json` があれば、その token と client を一度だけ `admin` として移す（`oauth_imports` に印を残すので、二度目からは読まない）。移したあとの `.mcp-oauth.json` は使わない。
 
+### ツール一覧の長さを選ぶ
+
+`/mcp` と `/analyst/mcp` は接続 URL で一覧の長さを選べる。認証方法と口座の権限は共通。切り替えたらクライアントでツール一覧を再取得する。
+
+| URL の末尾 | 用途 | 呼び方 |
+|---|---|---|
+| 指定なし | 通常。読み取りの説明は冒頭だけ、長い引数説明は省略。書き込みの説明本文は全文 | 従来の名前と引数。詳しい制約や既定値は `tool_help({"tool":"stock_find"})` |
+| `?view=compact` | 読み取り専用。公開するのは `tool_help` と `read` のみ | `read({"tool":"stock_overview","args":{"code":"7203"}})` |
+| `?view=full` | 元の一覧と説明が必要なクライアント | 従来の名前と引数。追加の `tool_help` は無し |
+
+compact では `corpus_search`・`literature_search` の `hits` と `db_schema` の各表の `columns` を、同じキーの行が 3 件以上あり短くなる場合に限り `{"columns":[列名…],"rows":[値の配列…]}` にする。口座の履歴には read の中で実行した名前と引数が残る。compact は表示と呼び出しの選択で、トークン自体の権限は変わらない。
+
+一覧と初期案内の比較は計測用に `.venv` に `tiktoken` を入れ、`.venv/bin/python -m tools.mcp.measure_tokens` を実行する。o200k_base で空白を詰めたツール定義の JSON と instructions を数える。クライアント側の変換、必要時のヘルプ取得、分析結果は含まない。
+
 ## ペーパートレードの分析用 MCP
 
-`mcp/analyst_mcp.py`（`stock-analyzer-analyst-mcp.service`、127.0.0.1:8011、`https://kabukpi.com/analyst/mcp`）。ログ MCP の `ANALYST_TOOLS` だけを出し、`model_compute` は `doc` だけ受ける。入れるのは口座トークン（Bearer の直送り）と、許可画面で口座トークンを入れて発行した `analyst` の OAuth token。`MCP_TOKEN` と `admin`・`paper` の token は 401。呼んだツールは口座ごとに `data/paper_trade/paper_trade.db`（`PAPER_TRADE_DB` で変えられる）の `pt_reads` に残る。
+`mcp/analyst_mcp.py`（`stock-analyzer-analyst-mcp.service`、127.0.0.1:8011、`https://kabukpi.com/analyst/mcp`）。ログ MCP の `ANALYST_TOOLS` に一括取得用の `bulk_list` と `bulk_get` を加え、`model_compute` は `doc` だけ受ける。入れるのは口座トークン（Bearer の直送り）と、許可画面で口座トークンを入れて発行した `analyst` の OAuth token。`MCP_TOKEN` と `admin`・`paper` の token は 401。呼んだツールは口座ごとに `data/paper_trade/paper_trade.db`（`PAPER_TRADE_DB` で変えられる）の `pt_reads` に残る。
 
 同じサービスが `https://kabukpi.com/analyst/bulk` で一括ファイルを配る（規則は [一括ファイル](../docs/jobs/bulk.md)）。入れるのは `bulk_get` が返した署名つきの URL だけ。Cloudflare Access の公開しない Path に `/analyst` を足さない（curl で取れなくなる）。ファイルは cron が毎日作る。初めてのデプロイのあとと、`app/bulk/datasets.py` の列を変えたデプロイのあとは、次の回を待たずにユーザ `stock` で一度流す（約 4 分。`stock.db` は読むだけ）:
 

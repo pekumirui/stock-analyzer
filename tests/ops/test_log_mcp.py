@@ -385,6 +385,7 @@ def test_http_auth_and_tools() -> None:
     r = _rpc(client, "tools/list", req_id=2)
     names = {t["name"] for t in r.json()["result"]["tools"]}
     expect = {
+        "tool_help",
         "fs_list",
         "fs_read",
         "fs_grep",
@@ -3302,3 +3303,53 @@ def test_report_delete_は本物の_loopback_HTTP_で_DELETE_を送る(monkeypat
         text, _ = m.call_tool("report_delete", {"code": "7203", "id": 5})
     assert text.startswith("HTTP 404"), text
     assert [(r["method"], r["path"]) for r in recorded] == [("DELETE", "/api/stock/72030/reports/5")]
+
+
+def test_short_catalog_keeps_validation_and_full_help() -> None:
+    def constraints(obj):
+        if isinstance(obj, list):
+            return [constraints(x) for x in obj]
+        if isinstance(obj, dict):
+            return {k: constraints(v) for k, v in obj.items() if k != "description" or not isinstance(v, str)}
+        return obj
+
+    full = m.tools_list()
+    short = m.catalog_server(m.LOGS_SERVER, "")
+    assert constraints(short.tools()[:-1]) == constraints(full)
+    assert len(json.dumps(short.tools(), ensure_ascii=False)) < len(json.dumps(full, ensure_ascii=False)) * 0.65
+    for tool in full:
+        blocks, err = short.call("tool_help", {"tool": tool["name"]})
+        assert not err and json.loads(blocks[0]["text"]) == tool
+
+
+def test_compact_catalog_only_dispatches_reads(monkeypatch) -> None:
+    called = []
+    monkeypatch.setitem(m.TOOLS, "stock_overview", ("概要。", {}, lambda args: called.append(args) or "ok"))
+    client = TestClient(m.create_app("test-token-for-ci-only"))
+
+    def rpc(view, method, **params):
+        body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+        return client.post("/mcp?view=" + view, json=body, headers={"Authorization": "Bearer test-token-for-ci-only"}).json()["result"]
+
+    assert rpc("full", "tools/list")["tools"] == m.tools_list()
+    help_tool, read = rpc("compact", "tools/list")["tools"]
+    assert [help_tool["name"], read["name"]] == ["tool_help", "read"]
+    assert set(read["inputSchema"]["properties"]["tool"]["enum"]) == m.TOOLS.keys() - m.WRITE_TOOLS.keys()
+    for name in ("tool_help", "read", "report_delete"):
+        assert rpc("compact", "tools/call", name=name, arguments={"tool": "report_delete"})["isError"]
+    assert rpc("compact", "tools/call", name="read", arguments={"tool": "stock_overview", "args": []})["isError"]
+    args = {"code": "7203"}
+    assert not rpc("compact", "tools/call", name="read", arguments={"tool": "stock_overview", "args": args})["isError"]
+    assert called == [args]
+
+
+def test_compact_results_preserve_columns_values_and_missing_keys() -> None:
+    hits = [{"available_at": "時刻", "doc_id": str(i), "snippet": None, "section": "日本語\n本文"} for i in range(8)]
+    hits[1] = dict(reversed(hits[1].items()))
+    blocks = [{"type": "text", "text": json.dumps({"hits": hits}, ensure_ascii=False)}]
+    packed = m.tool_catalog.tables("corpus_search", blocks)
+    table = json.loads(packed[0]["text"])["hits"]
+    assert [dict(zip(table["columns"], row, strict=True)) for row in table["rows"]] == hits
+    del hits[0]["snippet"]
+    assert m.tool_catalog._table(hits) == hits
+    assert m.tool_catalog.tables("corpus_read", blocks) == blocks

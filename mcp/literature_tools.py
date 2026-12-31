@@ -72,7 +72,7 @@ def _engine() -> Engine:
 
 
 def _json(body: dict[str, Any]) -> str:
-    return json.dumps(body, ensure_ascii=False, indent=2)
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
 
 
 def _texts(*texts: str) -> list[dict[str, Any]]:
@@ -125,7 +125,7 @@ def tool_literature_search(args: dict[str, Any]) -> str:
             **_marks(work), "section": hit.seq, "section_title": hit.section if hit.seq else ABSTRACT,
             "matched_sections": hit.matches, "snippet": hit.snippet,
         })
-    return json.dumps({"total": page.total, "count": len(hits), "hits": hits}, ensure_ascii=False)
+    return _json({"total": page.total, "count": len(hits), "hits": hits})
 
 
 def _detail(engine: Engine, args: dict[str, Any]) -> WorkDetail:

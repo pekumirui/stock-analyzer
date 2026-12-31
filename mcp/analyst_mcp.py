@@ -57,15 +57,17 @@ def _run(name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
     return log_mcp.call_tool_content(name, args)
 
 
-def server(ctx: bulk_tools.Context) -> log_mcp.Server:
+def server(ctx: bulk_tools.Context, view: str = "") -> log_mcp.Server:
     def call(name: str, args: dict[str, Any] | None) -> tuple[list[dict[str, Any]], bool]:
         args = args if isinstance(args, dict) else {}
-        blocks, is_error = bulk_tools.call(ctx, name, args) if name in bulk_tools.TOOLS else _run(name, args)
+        return bulk_tools.call(ctx, name, args) if name in bulk_tools.TOOLS else _run(name, args)
+
+    def record(name: str, args: dict, blocks: list, is_error: bool) -> None:
         chars = sum(len(str(b.get("text") or "")) for b in blocks if b.get("type") == "text")
         accounts.log_read(ctx.files.ledger, ctx.account_id, name, args, is_error, chars)
-        return blocks, is_error
 
-    return log_mcp.Server(SERVER_NAME, log_mcp.SERVER_VERSION, tools, call, instructions)
+    base = log_mcp.Server(SERVER_NAME, log_mcp.SERVER_VERSION, tools, call, instructions)
+    return log_mcp.catalog_server(base, view, record)
 
 
 def create_app(app_dir: Path) -> Starlette:
@@ -84,7 +86,8 @@ def create_app(app_dir: Path) -> Starlette:
         account_id = account_of(oauth.extract_token(request))
         if account_id is None:
             return None
-        return server(bulk_tools.Context(files, oauth.public_base(request), account_id))
+        ctx = bulk_tools.Context(files, oauth.public_base(request), account_id)
+        return server(ctx, request.query_params.get("view", ""))
 
     endpoint = log_mcp.mcp_endpoint(server_for, AUDIENCE)
     return Starlette(routes=[
