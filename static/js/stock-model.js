@@ -661,7 +661,6 @@ function modelKpiTreeHtml(doc, plan, c, st){
     return {id: r.id, label: r.label, unit: r.unit, formula: r.formula, basis: r.basis, kind: r.kind, digits: modelRowDigits(r)};
   };
 
-  // 同じ展開規則で、表示できる関連項目が最も多い起点を選ぶ。
   function buildTree(root){
     const expanded = new Set(), matches = new Set();
     const path = new Set();
@@ -1486,7 +1485,6 @@ function modelRender(){
   $("#fm-tbl").innerHTML = modelSheetHtml(doc, res.plan, c, res.actuals, st);
   if(wrapEl && wrapScroll) wrapEl.scrollLeft = wrapScroll;
 
-  // 仮説欄があるとツリーの幅が変わるため、全体表示の計測より先に描画する。
   $("#fm-theses").innerHTML = modelThesesHtml(doc, labels, st.thesisIndex, modelKpiPeriod(doc, res.plan, c));
   const treeEl = $("#fm-tree");
   if(treeEl){
