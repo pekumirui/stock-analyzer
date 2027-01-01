@@ -22,6 +22,8 @@ APP_TIMEOUT = 20
 DEFAULT_DAY_LIMIT = 150
 MAX_DAY_LIMIT = 1000
 MAX_BAR_DAYS = 250
+DAILY_BAR_DAYS = 60
+BARS = ("day", "week")
 PER_YEARS = (1, 3, 5)
 SORTS = ("time", "pts_up", "pts_down", "pts_abs")
 QUARTERS = ("1Q", "2Q", "3Q", "4Q")
@@ -464,6 +466,19 @@ def _detail_rows(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...
     return _tsv(out)
 
 
+PLAN_KINDS = {"initial": "期初の計画", "latest": "発表直前の計画"}
+
+
+def _half_plan(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...]) -> str:
+    shown = [(key, label) for key, label in metrics if any((r.get("values") or {}).get(key) is not None for r in rows)]
+    out = [["計画", "発表日", *(h for _, label in shown for h in (label, f"{label}達成%"))]]
+    for r in rows:
+        out.append([PLAN_KINDS[r["kind"]], r["disclosed_date"],
+                    *(x for key, _ in shown for x in (
+                        _value_cell(r, key, (lambda v: _num(v, 2)) if key == "eps" else _mn), _num(r["achieved"].get(key))))])
+    return _tsv(out)
+
+
 ACTUAL_KINDS = frozenset({"actual", "actual_current"})
 MAX_DETAIL_YEARS = 5
 DEFAULT_DETAIL_YEARS = 2
@@ -517,6 +532,8 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     if note:
         parts.append("注: " + " / ".join(note))
     parts += ["", "## 累計", _detail_rows(_latest_years(d.get("cumulative") or [], years, ACTUAL_KINDS), DETAIL_METRICS)]
+    if d.get("half_plan"):
+        parts += ["", "## 中間期の会社計画（達成% = 今回の累計の実績 ÷ 計画。100 未満は未達）", _half_plan(d["half_plan"], prog_metrics)]
     parts += ["", "## 3か月", _detail_rows((d.get("quarterly") or [])[-years * 4:], DETAIL_METRICS)]
     if d.get("progress"):
         parts += ["", "## 進捗率（分母: 過去は通期実績、actual_current は当期の通期予想）",
@@ -653,6 +670,31 @@ def _daily_bars(ch: dict[str, Any], days: int) -> str:
     return _tsv([["日付", "始値", "高値", "安値", "終値", "出来高", "前日比%"], *rows])
 
 
+def _weekly_bars(ch: dict[str, Any], days: int) -> str:
+    t, o, h, lo, c, v = (ch[k] for k in ("t", "o", "h", "l", "c", "v"))
+    first = date.fromisoformat(t[max(0, len(t) - days)]).isocalendar()[:2]
+    weeks: dict[tuple[int, int], list[int]] = {}
+    for i, day in enumerate(t):
+        weeks.setdefault(date.fromisoformat(day).isocalendar()[:2], []).append(i)
+    rows, before = [], None
+    for week, at in weeks.items():
+        close = c[at[-1]]
+        if week >= first:
+            change = _pct((close / before - 1) * 100) if before else ""
+            rows.append([t[at[-1]], o[at[0]], max(h[i] for i in at), min(lo[i] for i in at), close,
+                         sum(v[i] or 0 for i in at), change])
+        before = close
+    return _tsv([["週の最終日", "始値", "高値", "安値", "終値", "出来高", "前週比%"], *rows])
+
+
+def _reaction(ch: dict[str, Any] | None, event: dict[str, Any]) -> str:
+    if not ch or not ch.get("t"):
+        return ""
+    after = event.get("reacts_next_day")
+    i = (bisect_right if after else bisect_left)(ch["t"], event["disclosed_date"])
+    return _pct(_ret(ch["c"], i, 1)) if 0 < i < len(ch["t"]) else ""
+
+
 def _realized_per_lines(ch: dict[str, Any]) -> list[str]:
     t, closes = ch["t"], ch["c"]
     raw_fys = sorted(
@@ -774,6 +816,9 @@ def _margin_lines(mg: dict[str, Any], close: float | None) -> list[str]:
 
 def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     days = _clamp(args.get("days"), 0, 1, MAX_BAR_DAYS, "days")
+    bars = args.get("bars") or ("week" if days > DAILY_BAR_DAYS else "day")
+    if bars not in BARS:
+        raise ValueError(f"bars must be one of {', '.join(BARS)}")
     c = quote(code5, safe="")
     ov = get_json(f"/api/stock/{c}/overview", None, APP_TIMEOUT)
     m = ov.get("metrics") or {}
@@ -810,13 +855,16 @@ def tool_stock_overview(args: dict[str, Any], get_json: GetJson, code5: str) -> 
                 *_realized_per_lines(ch)]
     perf = get_json(f"/api/earnings-performance/{c}", None, APP_TIMEOUT)
     if isinstance(perf, list) and perf:
-        rows = [["決算日", "翌日%", "翌日対TOPIX%", "5日%", "5日対TOPIX%", "20日%", "20日対TOPIX%", "60日%", "60日対TOPIX%"]]
+        rows = [["決算日", "反応日の前日比%", "翌日%", "翌日対TOPIX%", "5日%", "5日対TOPIX%", "20日%", "20日対TOPIX%", "60日%", "60日対TOPIX%"]]
         for p in perf[:12]:
-            rows.append([p.get("disclosed_date")] + [_pct(p.get(k)) for k in (
+            rows.append([p.get("disclosed_date"), _reaction(ch, p)] + [_pct(p.get(k)) for k in (
                 "return_1d", "alpha_1d", "return_5d", "alpha_5d", "return_20d", "alpha_20d", "return_60d", "alpha_60d")])
-        out += ["", "## 過去の決算後の株価（決算後に買えた値から。場中は翌営業日始値）", _tsv(rows)]
+        out += ["", ("## 過去の決算後の株価（反応日の前日比は、発表のあと最初に取引のあった日の終値 ÷ その前日の終値。"
+                     "翌日%〜60日% は前日比ではなく、決算後に買えた値からの騰落。場中は翌営業日始値）"), _tsv(rows)]
     if days:
-        out += ["", "## 日足（調整後。古い順）", _daily_bars(ch, days) if ch and ch.get("t") else "日足を読めませんでした。"]
+        head, table = (("## 日足（調整後。古い順）", _daily_bars) if bars == "day" else
+                       ("## 週足（調整後。古い順。日足は bars=day）", _weekly_bars))
+        out += ["", head, table(ch, days) if ch and ch.get("t") else "日足を読めませんでした。"]
     return "\n".join(out)
 
 

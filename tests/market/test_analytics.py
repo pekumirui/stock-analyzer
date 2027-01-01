@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sqlalchemy import select
@@ -24,6 +25,7 @@ from app.market.analytics import (
     growth_cell,
     growth_map,
     half_forecast_status,
+    half_plan_rows,
     indicators_current,
     metrics,
     period_label,
@@ -33,6 +35,7 @@ from app.market.analytics import (
     quarter_summary,
     qoq_map,
     quarterly_rows,
+    reacts_next_day,
     shift_year,
     single_from,
     single_metrics,
@@ -351,6 +354,43 @@ def test_half_forecast_status() -> None:
     fy.raw_json = json.dumps({"NxtFYEn": "2027-03-31", "NxFSales2Q": "350", "NxFSales": "700"})
     if half_forecast_status(fy, cumulative_rows(hist, fy, 2, TOL)) != "given":
         _fail("FY with next-year half forecast is given")
+
+
+def test_half_plan_is_the_first_and_the_last_plan_before_the_report() -> None:
+    REV = "EarnForecastRevision"
+    fy = _stmt("pfy", "FY", FY25, date(2025, 5, 10), 360)
+    fy.raw_json = json.dumps({"NxtFYEn": FY26.isoformat(), "NxFSales2Q": "300", "NxFOP2Q": "40"})
+    q1 = _stmt("p1q", "1Q", FY26, date(2025, 8, 1), 100)
+    q1.f2_net_sales, q1.f2_operating_profit = 300.0, 40.0
+    q2 = _stmt("p2q", "2Q", FY26, date(2025, 11, 1), 270, op=30)
+
+    def rows(*more: Statement) -> list:
+        return [(r["kind"], r["disclosed_date"], r["values"]["net_sales"], r["achieved"]["net_sales"],
+                 r["achieved"]["operating_profit"]) for r in half_plan_rows([fy, q1, *more, q2], q2)]
+
+    first = ("initial", "2025-05-10", 300.0, 90.0, 75.0)
+    assert rows() == [first]
+    q1.f2_eps = 12.3
+    assert rows() == [first]
+    cut = _stmt("cut", "2Q", FY26, date(2025, 10, 28), 0, doc=REV)
+    cut.f2_net_sales, cut.f2_operating_profit = 270.0, 30.0
+    assert rows(cut) == [first, ("latest", "2025-10-28", 270.0, 100.0, 100.0)]
+    cut.disclosed_date = q2.disclosed_date
+    assert rows(cut) == [first]
+    gone = _stmt("gone", "2Q", FY26, date(2025, 10, 28), 0, doc=REV)
+    gone.withdrawn_forecasts = "operating_profit"
+    assert rows(gone) == [first]
+    other = _stmt("other", "1Q", FY25, date(2025, 9, 1), 100)
+    other.f2_net_sales = 999.0
+    assert rows(other) == [first]
+    assert half_plan_rows([fy, q1], q1) == []
+    q1.f2_operating_profit = -5.0
+    assert rows()[1][4] is None
+
+
+@pytest.mark.parametrize("when,after", [("08:30", False), ("15:24", False), ("15:25", True), ("15:30", True), (None, True)])
+def test_reacts_next_day(when: str | None, after: bool) -> None:
+    assert reacts_next_day(date(2026, 10, 13), when) is after
 
 
 def test_progress() -> None:

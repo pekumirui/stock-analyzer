@@ -6,7 +6,7 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..market.analytics import attach_standards
+from ..market.analytics import attach_standards, reacts_next_day
 from ..market.chart_fund import actual_fy_eps, fund_steps
 from ..models import Stock, DailyPrice, Topix, EarningsEvent, Statement
 from ..monthly.publications import visible_publication_marks
@@ -62,6 +62,7 @@ class TopixSeries(Shape):
 
 class EarningsPerformance(Shape):
     disclosed_date: str
+    reacts_next_day: bool
     return_1d: float | None
     alpha_1d: float | None
     return_5d: float | None
@@ -146,6 +147,7 @@ def earnings_performance(code: str, db: Session = Depends(get_session)):
     evs = (db.query(EarningsEvent).filter(EarningsEvent.code == code, EarningsEvent.is_first.is_(True))
            .order_by(EarningsEvent.disclosed_date.desc()).all())
     return [{"disclosed_date": e.disclosed_date.isoformat(),
+             "reacts_next_day": reacts_next_day(e.disclosed_date, e.disclosed_time),
              "return_1d": e.return_1d, "alpha_1d": e.alpha_1d,
              "return_5d": e.return_5d, "alpha_5d": e.alpha_5d,
              "return_20d": e.return_20d, "alpha_20d": e.alpha_20d,

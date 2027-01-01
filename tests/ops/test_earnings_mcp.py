@@ -6,7 +6,7 @@ import sqlite3
 import sys
 import threading
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -502,7 +502,7 @@ def test_stock_overview(app_env):
     assert "次の決算予定 2026-11-10 2Q" in text
     assert "株価（調整後。2026-10-16 時点）" in text
     assert "52週高値 173.0（現値は -5.8%） / 52週安値 128.0（+27.3%）" in text
-    assert "2026-08-06\t+5.0\t+4.0" in text
+    assert "2026-08-06\t+0.7\t+5.0\t+4.0" in text
 
 
 def test_stock_overview_appends_daily_bars_only_when_days_is_given(app_env):
@@ -517,7 +517,7 @@ def test_stock_overview_appends_daily_bars_only_when_days_is_given(app_env):
 
 
 def test_stock_overview_daily_bars_stop_at_the_first_bar(app_env):
-    bars = _call("stock_overview", {"code": "2674", "days": 250}).split("前日比%\n")[1].split("\n")
+    bars = _call("stock_overview", {"code": "2674", "days": 250, "bars": "day"}).split("終値\t出来高\t前日比%\n")[1].split("\n")
     assert len(bars) == len(CHART["t"])
     assert bars[0].endswith("\t1000\t")
 
@@ -526,6 +526,54 @@ def test_stock_overview_daily_bars_stop_at_the_first_bar(app_env):
 def test_stock_overview_rejects_bad_days(app_env, days):
     text, err = m.call_tool("stock_overview", {"code": "2674", "days": days})
     assert err and "days must be an integer 1-250" in text
+
+
+def _overview(chart, perf=(), **args):
+    def get_json(path, _params, _timeout):
+        return chart if path.startswith("/api/chart/") else OVERVIEW if path.endswith("/overview") else list(perf)
+    return et.tool_stock_overview(args, get_json, "26740")
+
+
+def _chart(closes):
+    n = len(closes)
+    return {"t": list(closes), "o": [1.0] * n, "h": [999.0] * n, "l": [1.0] * n, "c": list(closes.values()), "v": [10] * n,
+            "fund": {"t": [], "eps": []}}
+
+
+def test_stock_overview_reaction_is_against_the_close_before_the_report():
+    chart = _chart({"2026-10-09": 100.0, "2026-10-13": 110.0, "2026-10-14": 99.0})
+    perf = [{"disclosed_date": day, "reacts_next_day": after, "return_1d": -4.1}
+            for day, after in (("2026-10-13", True), ("2026-10-13", False), ("2026-10-10", True), ("2026-10-14", True), ("2026-10-09", False))]
+    rows = [line.split("\t") for line in _overview(chart, perf).split("60日対TOPIX%\n")[1].split("\n")]
+    assert [r[1] for r in rows] == ["-10.0", "+10.0", "+10.0", "", ""]
+    assert {r[2] for r in rows} == {"-4.1"}
+
+
+def test_stock_overview_long_spans_become_weeks():
+    days = [date(2026, 1, 5) + timedelta(days=i) for i in range(180)]
+    days = [d.isoformat() for d in days if d.weekday() < 5]
+    chart = _chart({d: 100.0 + i for i, d in enumerate(days)})
+    chart["o"] = [50.0 + i for i in range(len(days))]
+    chart["h"], chart["l"] = [200.0 + i for i in range(len(days))], [10.0 + i for i in range(len(days))]
+    assert "## 日足" in _overview(chart, days=60)
+    text = _overview(chart, days=61)
+    assert "## 週足" in text and "bars=day" in text
+    last, n = text.split("\n")[-1].split("\t"), len(days)
+    week = [i for i, d in enumerate(days) if date.fromisoformat(d).isocalendar()[:2] == date.fromisoformat(days[-1]).isocalendar()[:2]]
+    assert last == [days[-1], str(50.0 + week[0]), str(200.0 + n - 1), str(10.0 + week[0]), str(100.0 + n - 1),
+                    str(10 * len(week)), f"{((100.0 + n - 1) / (100.0 + week[0] - 1) - 1) * 100:+.1f}"]
+    assert "## 週足" in _overview(chart, days=10, bars="week")
+    with pytest.raises(ValueError, match="bars"):
+        _overview(chart, days=10, bars="month")
+
+
+def test_earnings_detail_shows_the_half_year_plan():
+    plan = [{"kind": "initial", "disclosed_date": "2026-04-13", "values": {"net_sales": 31500e6, "operating_profit": 1150e6},
+             "achieved": {"net_sales": 95.3, "operating_profit": 83.0}}]
+    text = et.tool_earnings_detail({}, lambda *_a: {**DETAIL, "half_plan": plan}, "98460")
+    row = _table(text, "中間期の会社計画（達成% = 今回の累計の実績 ÷ 計画。100 未満は未達）")[0]
+    assert (row["計画"], row["営利"], row["営利達成%"]) == ("期初の計画", "1,150", "83.0")
+    assert "中間期の会社計画" not in et.tool_earnings_detail({}, lambda *_a: DETAIL, "26740")
 
 
 def test_stock_overview_says_when_daily_bars_are_missing():
