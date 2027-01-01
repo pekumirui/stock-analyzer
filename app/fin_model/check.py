@@ -26,7 +26,7 @@ class ModelCheck:
 
     @property
     def saveable(self) -> bool:
-        return self.model is not None and not _has_error(self.issues)
+        return self.model is not None and not _has_error(self.issues) and not any(i.save_only for i in self.issues)
 
 
 @dataclass(frozen=True)
@@ -41,15 +41,21 @@ def _has_error(issues: tuple[Issue, ...] | list[Issue]) -> bool:
 
 def check_model(
     raw: object, *, market: Mapping[str, Any] | None = None, actuals: Mapping[str, Any] | None = None,
+    trial: bool = False,
 ) -> ModelCheck:
-    document, issues = parse_document(raw)
-    if document is None or issues:
+    def seen(found: list[Issue]) -> list[Issue]:
+        return [issue.for_trial() for issue in found] if trial else found
+
+    document, issues = parse_document(raw, trial=trial)
+    issues = seen(issues)
+    if document is None or _has_error(issues):
         return ModelCheck(tuple(issues), None, None)
     bound, problems = bind_segments(document, actuals)
-    if problems:
-        return ModelCheck(tuple(problems), None, None)
+    issues += seen(problems)
+    if _has_error(issues):
+        return ModelCheck(tuple(issues), None, None)
     plan, found = build_plan(bound)
-    issues += found
+    issues += seen(found)
     if _has_error(issues):
         return ModelCheck(tuple(issues), None, None)
     plan["warnings"] += coverage(document, actuals)
