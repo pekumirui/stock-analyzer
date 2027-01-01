@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import struct
@@ -364,7 +365,26 @@ def classify_document(pages: list[ExtractedPage]) -> str:
     return TEXT_STATUS_NATIVE
 
 
-def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]:
+def _ocr_pages(doc: SourceDocument, pdf_bytes: bytes) -> dict[str, str]:
+    if not doc.sha256 or not re.fullmatch("[0-9a-f]{64}", doc.sha256):
+        return {}
+    path = share_path("corpus") / "briefing_ocr" / f"{doc.sha256}.json"
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data["document_id"] != doc.document_id:
+        return {}
+    if data["sha256"] != doc.sha256 or hashlib.sha256(pdf_bytes).hexdigest() != doc.sha256:
+        raise ValueError(f"OCR source mismatch: {doc.document_id}")
+    pages = data["pages"]
+    if not isinstance(pages, dict) or any(
+        not re.fullmatch("[1-9][0-9]*", key) or not isinstance(value, str) for key, value in pages.items()
+    ):
+        raise ValueError(f"Invalid OCR pages: {doc.document_id}")
+    return pages
+
+
+def extract_pages(pdf_bytes: bytes, *, ocr: Mapping[str, str] | None = None) -> tuple[list[ExtractedPage], ExtractedMeta]:
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
 
@@ -373,6 +393,8 @@ def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]
     try:
         creator = (doc.get_metadata_value("Creator") or "").strip() or None
         producer = (doc.get_metadata_value("Producer") or "").strip() or None
+        if ocr and any(int(number) > len(doc) for number in ocr):
+            raise ValueError("OCR page out of range")
         bookmarks = bookmark_titles(doc)
         pages: list[ExtractedPage] = []
         for idx in range(len(doc)):
@@ -390,6 +412,14 @@ def extract_pages(pdf_bytes: bytes) -> tuple[list[ExtractedPage], ExtractedMeta]
                 body = norm_text(raw_text)
                 chars = len(re.sub(r"\s+", "", body))
                 heading = _clip_heading(title) if title else extract_heading(body)
+                if chars <= NO_TEXT_MAX_CHARS and ocr:
+                    supplement = norm_text(ocr.get(str(idx + 1)))
+                    if len(re.sub(r"\s+", "", supplement)) > NO_TEXT_MAX_CHARS:
+                        if body and body not in supplement:
+                            supplement += "\n" + body
+                        body = supplement
+                        chars = len(re.sub(r"\s+", "", body))
+                        heading = _clip_heading("[OCR] " + (title or extract_heading(body)))
                 w, h = page.get_size()
                 page_area = max(float(w) * float(h), 1.0)
                 max_img_ratio = 0.0
@@ -551,7 +581,7 @@ def index_document(
     *,
     extractor: str = EXTRACTOR,
 ) -> ExtractedMeta:
-    pages, meta = extract_pages(pdf_bytes)
+    pages, meta = extract_pages(pdf_bytes, ocr=_ocr_pages(doc, pdf_bytes))
     store_document(engine, doc, pages, meta, extractor=extractor)
     return meta
 
