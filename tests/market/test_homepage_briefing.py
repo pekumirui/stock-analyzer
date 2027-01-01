@@ -1578,3 +1578,51 @@ def test_feed_pdf_replaced_after_listing_takes_the_file_time(tmp_path: Path) -> 
                    now=_at(2027, 1, 20, 22, 25)) == 0
     [row] = _rows()
     assert (row.pubdate, row.visible_at) == ("2026-11-20 10:00:00", "2026-11-20 10:00:00")
+
+
+@pytest.mark.parametrize(("code", "label"), [
+    ("3139", "決算説明会 主な質疑応答(要約)"),
+    ("6268", "2026年12月期第3四半期決算説明会Q&A"),
+    ("6366", "第3四半期決算説明会(電話会議)質疑応答要旨"),
+    ("7241", "第2四半期決算説明会 質疑応答議事録"),
+    ("4452", "Q&A"),
+    ("7752", "Q&A"),
+    ("6471", "質疑応答要旨"),
+])
+def test_registered_earnings_qa_and_deck(code: str, label: str) -> None:
+    issuer = _registered(code)
+    page = f"""
+    <a href="deck.pdf">決算説明会資料</a>
+    <a href="qa.pdf">{label}</a>
+    <a href="agm.pdf">定時株主総会質疑応答</a>
+    <a href="day.pdf">IR Day 2026 Q&A</a>
+    """
+    links = _deck_links(page, issuer.index_urls[0], issuer)
+    assert [link.title for link in links] == ["決算説明会資料", label]
+
+
+@pytest.mark.parametrize(("code", "label"), [
+    ("4005", "質疑応答"),
+    ("6200", "トップへのQ&A"),
+    ("6366", "第1四半期決算説明会(電話会議)発表要旨"),
+    ("6838", "業績修正説明資料"),
+    ("9663", "中間期会社説明資料"),
+])
+def test_registered_qa_exclusions(code: str, label: str) -> None:
+    issuer = _registered(code)
+    assert not _deck_links(f'<a href="extra.pdf">{label}</a>', issuer.index_urls[0], issuer)
+
+
+def test_kagome_qa_uses_japanese_transcript_only() -> None:
+    issuer = _registered("2811")
+    page = """
+    <h3>第2四半期決算説明会</h3>
+    <a href="speech.pdf">テキスト版</a>
+    【質疑・応答】代表取締役社長
+    <a href="movie">動画</a><a href="answers.pdf">テキスト版</a>
+    【配布資料】<a href="slides.pdf">決算説明会資料</a>
+    <a href="english.pdf">Q&amp;A</a>
+    """
+    links = _deck_links(page, issuer.index_urls[0], issuer)
+    assert [link.url.split("/")[-1] for link in links] == ["answers.pdf", "slides.pdf"]
+    assert "質疑応答" in links[0].title
