@@ -642,7 +642,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 |---|---|---|---|
 | `date` | はい | string | YYYY-MM-DD. Weekends/holidays use the previous ECB business day. |
 | `as_of` |  | string | YYYY-MM-DD（その日の 0:00）か YYYY-MM-DDTHH:MM[+09:00]。時差が無ければ JST。この時刻までに読めたものだけ返す（時刻の無い開示はその日の 23:59:59 から読める） |
-| `pair` |  | string | USD/JPY. Alternative to base+quote. |
+| `pair` |  | string | USD/JPY の形。base と quote でも指定できる |
 | `base` |  | string | ISO 4217, e.g. USD. Ignored if pair is set. |
 | `quote` |  | string | ISO 4217, e.g. JPY. Ignored if pair is set. |
 
@@ -656,7 +656,7 @@ VPS のメトリクス（VictoriaMetrics、読み取り専用、保持 6 か月�
 |---|---|---|---|
 | `from` | はい | string | YYYY-MM-DD inclusive |
 | `to` | はい | string | YYYY-MM-DD inclusive |
-| `pair` |  | string | USD/JPY. Alternative to base+quote. |
+| `pair` |  | string | USD/JPY の形。base と quote でも指定できる |
 | `base` |  | string | ISO 4217, e.g. USD. Ignored if pair is set. |
 | `quote` |  | string | ISO 4217, e.g. JPY. Ignored if pair is set. |
 | `interval` |  | day / week / month | default day |

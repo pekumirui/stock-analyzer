@@ -1419,6 +1419,7 @@ def test_fx_tools() -> None:
                 raise SystemExit(f"fx_rate rate: {body}")
             if body["holiday_fallback"] or body["as_of"] != "2024-01-05":
                 raise SystemExit(f"friday fallback: {body}")
+            assert m.call_tool("fx_rate", {"date": "2024-01-05"}) == (text, False)
             sat, sat_err = m.call_tool(
                 "fx_rate", {"date": "2024-01-06", "base": "USD", "quote": "JPY"},
             )
@@ -1470,7 +1471,7 @@ def test_fx_tools() -> None:
             )
             if not bad_iv_err or "interval" not in bad_iv:
                 raise SystemExit(f"bad interval: {bad_iv!r}")
-            bad, bad_err = m.call_tool("fx_rate", {"date": "2024-01-05"})
+            bad, bad_err = m.call_tool("fx_rate", {"date": "2024-01-05", "base": "EUR"})
             if not bad_err or "pair" not in bad:
                 raise SystemExit(f"missing pair: {bad!r}")
             early, early_err = m.call_tool(
@@ -3321,6 +3322,15 @@ def test_compact_catalog_keeps_writer_constraints_and_full_help() -> None:
     shown = server.tools()
     assert constraints(shown[2:]) == constraints([t for t in full if t["name"] in m.WRITE_TOOLS])
     assert len(json.dumps(shown, ensure_ascii=False)) < len(json.dumps(full, ensure_ascii=False)) * 0.25
+    lines = shown[1]["inputSchema"]["properties"]["args"]["description"].splitlines()[1:]
+    listed = {name: args.rstrip(")") for name, _, args in (line.partition("(") for line in lines)}
+    assert {name: {a.partition("=")[0].removesuffix("[]") for a in args.split(", ") if a} for name, args in listed.items()} == {
+        t["name"]: {k if k in t["inputSchema"].get("required", []) else k + "?" for k in t["inputSchema"].get("properties", {})}
+        for t in full if t["name"] not in m.WRITE_TOOLS
+    }
+    assert listed["fx_rates"].startswith("from, to, pair?=USD/JPY, ")
+    assert "detail?=summary|full" in listed["financial_statements"]
+    assert "pages?[]" in listed["briefing_page"]
     for tool in full:
         blocks, err = server.call("tool_help", {"tool": tool["name"]})
         assert not err and json.loads(blocks[0]["text"]) == tool

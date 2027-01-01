@@ -72,7 +72,7 @@ $P run --code 6036 --period-type Q2 --period-end 2026-12-31 --as-of now --vendor
 - Claude（`claude -p`）: `--tools ""`、`--strict-mcp-config`、`--allowedTools mcp__pit__*`、`--setting-sources ""`。Web の条件は `--tools WebSearch,WebFetch` と `--allowedTools` にその 2 つを足し、`web` では `--mcp-config` を渡さない
 - Gemini（`agy -p`）: 一時作業フォルダに `tools: []` の専用エージェント（`--agent pit-only`）、グローバル MCP を無効化して `pit` の全ツールを `eager: true` で登録した `<work>/.agents/mcp_config.json`、`mcp_pit_*` 以外を拒否する `PreToolUse` フックと `--settings` の拒否ルールを置く。出力の `stream-json` は `pit_run.py` が台帳用の JSONL（`thinking_tokens` → `reasoning_tokens` を含む）に変換する
 
-普段の本番の `kabukpi` MCP と同じツール名・引数・出力の文字で読むので、バックテストと本番の予想で道具がずれない。
+本番の `kabukpi` MCP と同じ実装を同じ引数で呼ぶ。見せ方は違い、本番は `read(tool,args)` にまとめた一覧、ここは 1 ツールずつ説明つきの一覧で出す（`catalog_server` を通さない）。
 
 - 出すツールは `pit_mcp.POLICIES` の表だけ: `corpus_search` / `corpus_read`（短信の添付資料・有報の章・適時開示・ログミーファイナンスの説明会の書き起こし。書き起こしは記事の公開日時で切るので、説明会の当日には読めず、数日あとに読めるようになる）、`briefing_search` / `briefing_toc` / `briefing_page`（説明資料）、`financial_statements` / `segments` / `earnings_detail` / `share_actions`（財務・セグメント・短信の決算表と会社予想・株式分割と株式数）、`earnings_docs`（短信・開示の XBRL 原文と PDF、説明資料の一覧。既定は締切から 1 年前まで。`since` で古い書類も出る）、`monthly_list` / `monthly_get`、`fx_rate` / `fx_rates`、`macro_list` / `macro_series` / `macro_value`（FRED のマクロ指標と、日本工作機械工業会の工作機械受注）。生の SQL（`db_query`・`db_lookup`）、ファイル（`fs_*`）、書き込み、株価や決算後リターンが入る `stock_overview` / `earnings_day` / `market_context` は出さない
 - `share_actions` は株価・時価総額を一切含まず、`as_of` までに効いた株式分割・併合等の権利落ち（`daily_prices` の `ex_rt`・`adj_factor`）と、直近の短信の期末発行済株式数・自己株式数・期中平均株式数だけを返す
