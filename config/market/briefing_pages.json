@@ -2099,6 +2099,12 @@
       "index_url": "https://www.fujielectric.co.jp/ir/stock/detail/index19.html"
     },
     {
+      "code": "6506",
+      "name": "安川電機",
+      "index_url": "https://www.yaskawa.co.jp/ir/materials/br",
+      "title_before_link": true
+    },
+    {
       "code": "6513",
       "name": "オリジン",
       "index_url": "https://www.origin.co.jp/ir/library/document/",
@@ -2183,6 +2189,14 @@
       "name": "リバーエレテック",
       "index_url": "https://www.river-ele.co.jp/ja/ir/event/meeting/",
       "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "6668",
+      "name": "アドテック　プラズマ　テクノロジー",
+      "index_url": "https://www.adtec-rf.co.jp/category/ir-news/",
+      "link_re": "決算説明会$",
+      "follow_re": "決算説明会$",
+      "title_before_link": true
     },
     {
       "code": "6674",

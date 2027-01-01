@@ -100,6 +100,7 @@ class Issuer:
     path_title_re: str = ""
     path_title: str = ""
     follow_re: str = ""
+    title_before_link: bool = False
 
 
 @dataclass(frozen=True)
@@ -195,7 +196,7 @@ def out_of_scope(title: str, require_re: str) -> bool:
 
 def parse_deck_links(
     html: str, base_url: str, code: str, link_re: str = "", require_re: str = "", *,
-    pdf_url_re: str = "", path_title_re: str = "", path_title: str = "",
+    pdf_url_re: str = "", path_title_re: str = "", path_title: str = "", title_before_link: bool = False,
 ) -> list[DeckLink]:
     extra = re.compile(link_re) if link_re else None
     parser = _LinkParser()
@@ -203,9 +204,14 @@ def parse_deck_links(
     parser.close()
     out: list[DeckLink] = []
     seen: set[str] = set()
+    row = ("", "")
     for pos, (href, label, heading, before) in enumerate(parser.links):
         raw = (href or "").strip()
         text = clean_link_text(label)
+        if title_before_link:
+            if before or heading != row[0]:
+                row = (heading, before)
+            text = clean_link_text(row[1]) if len(row[1]) <= MAX_LABEL else ""
         if code == "28110" and text == "テキスト版" and pos:
             _, prev_label, prev_heading, context = parser.links[pos - 1]
             if (prev_label == "動画" and prev_heading == heading and "決算" in heading
@@ -527,8 +533,10 @@ def load_registry(path: Path) -> list[Issuer]:
         if url_host and not re.fullmatch(r"[a-z0-9.-]+", url_host):
             raise ValueError(f"{path}: {code} bad eir_url_host")
         ignore_cover = item.get("ignore_cover", False)
-        if not isinstance(ignore_cover, bool):
-            raise ValueError(f"{path}: {code} ignore_cover must be true or false")
+        title_before_link = item.get("title_before_link", False)
+        for key, flag in (("ignore_cover", ignore_cover), ("title_before_link", title_before_link)):
+            if not isinstance(flag, bool):
+                raise ValueError(f"{path}: {code} {key} must be true or false")
         if not _CODE_RE.fullmatch(code):
             raise ValueError(f"{path}: bad code {code!r}")
         if not name or not index_urls or any(urlparse(u).scheme not in ("http", "https") for u in index_urls):
@@ -549,7 +557,8 @@ def load_registry(path: Path) -> list[Issuer]:
         out.append(Issuer(code=code, name=name, index_urls=index_urls, link_re=link_re,
                           ignore_cover=ignore_cover, require_re=require_re, eir_url_host=url_host,
                           eir_press_re=press_re, pdf_url_re=pdf_url_re,
-                          path_title_re=path_title_re, path_title=path_title, follow_re=follow_re))
+                          path_title_re=path_title_re, path_title=path_title, follow_re=follow_re,
+                          title_before_link=title_before_link))
     return out
 
 
@@ -776,7 +785,8 @@ def fetch_issuer(
             found = [link for body, url in pages
                      for link in parse_deck_links(body, url, code5, issuer.link_re, issuer.require_re,
                                                   pdf_url_re=issuer.pdf_url_re, path_title_re=issuer.path_title_re,
-                                                  path_title=issuer.path_title)]
+                                                  path_title=issuer.path_title,
+                                                  title_before_link=issuer.title_before_link)]
         for link in found:
             if link.document_id not in listed:
                 listed.add(link.document_id)
