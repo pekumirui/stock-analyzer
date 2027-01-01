@@ -79,6 +79,7 @@ _PDF_DATE = re.compile(
     r"^D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?"
     r"(?:(Z)|([+-])(\d{2})'?(\d{2})?'?)?"
 )
+_MIN_PDF_YEAR = 1990
 
 Getter = Callable[[str], bytes]
 DiskUsage = Callable[[Path], object]
@@ -474,13 +475,15 @@ def parse_pdf_date(value: str | None) -> datetime | None:
             int(year), int(month or 1), int(day or 1),
             int(hour or 0), int(minute or 0), int(second or 0),
         )
-    except ValueError:
+        if when.year < _MIN_PDF_YEAR:
+            return None
+        if zulu or sign:
+            offset = timedelta(hours=int(off_h or 0), minutes=int(off_m or 0))
+            tz = timezone.utc if zulu else timezone(offset if sign == "+" else -offset)
+            when = when.replace(tzinfo=tz).astimezone(JST).replace(tzinfo=None)
+    except (ValueError, OverflowError):
         return None
-    if zulu or sign:
-        offset = timedelta(hours=int(off_h or 0), minutes=int(off_m or 0))
-        tz = timezone.utc if zulu else timezone(offset if sign == "+" else -offset)
-        when = when.replace(tzinfo=tz).astimezone(JST).replace(tzinfo=None)
-    return when
+    return None if when.year < _MIN_PDF_YEAR else when
 
 
 def pdf_date(data: bytes) -> datetime | None:
