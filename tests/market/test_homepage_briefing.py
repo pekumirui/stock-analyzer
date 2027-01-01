@@ -1320,6 +1320,7 @@ def test_mec_size_only_link_and_tokyu_reit_query_come_from_registry() -> None:
     {"pdf_url_re": "("},
     {"eir_press_re": "("},
     {"follow_re": "("},
+    {"title_before_link": "yes"},
 ])
 def test_registry_rejects_half_or_broken_site_rules(tmp_path: Path, item: dict) -> None:
     path = tmp_path / "pages.json"
@@ -1394,6 +1395,34 @@ def test_follow_opens_matching_same_host_pages_once(tmp_path: Path) -> None:
                        read_date=lambda data: None, now=NOW) == 0
     assert opened == [INDEX_URL, detail] * 2
     assert [(row.code, row.url) for row in _rows()] == [("72970", pdf_url)]
+
+
+def test_title_before_link_carries_the_row_label_across_cells() -> None:
+    def cells(name: str) -> str:
+        return "".join(f'<td><a href="/{name}{q}.pdf">[PDF 3.{q} MB]</a></td>' for q in (1, 2))
+
+    dates = " ".join(f"第{q}四半期決算発表 (2026/{q}/10)" for q in (1, 2, 3))
+    html = f"""<h3>2026年度(2027年2月期)</h3><table>
+    <tr><td>{dates}</td></tr><tr><th>決算短信</th>{cells("tanshin")}</tr>
+    <tr><th>決算補足説明資料(説明会資料)</th>{cells("deck")}</tr><tr><th>説明会Q&amp;A</th>{cells("qa")}</tr></table>
+    <h3>個人投資家向け</h3><a href="/other.pdf">[PDF 1 MB]</a>"""
+    links = mod.parse_deck_links(html, INDEX_URL, "65060", title_before_link=True)
+    deck, qa = "2026年度(2027年2月期) 決算補足説明資料(説明会資料)", "2026年度(2027年2月期) 説明会Q&A"
+    assert [(a.title, a.url.rsplit("/", 1)[1]) for a in links] == [
+        (deck, "deck1.pdf"), (deck, "deck2.pdf"), (qa, "qa1.pdf"), (qa, "qa2.pdf")]
+    assert len({a.document_id for a in links}) == 4
+    assert not mod.parse_deck_links(html, INDEX_URL, "65060")
+
+
+def test_title_before_link_names_a_news_post_by_its_heading() -> None:
+    issuer = _registered("6668")
+    index = """<a href="/ir-news/1/">2026年8月期通期 決算説明会</a>
+    <a href="/ir-news/2/">自己株式の処分に関するお知らせ</a><a href="/ir-news/3/">第42回定時株主総会資料</a>"""
+    url = issuer.index_urls[0]
+    assert mod.follow_links(index, url, issuer.follow_re) == ["https://www.adtec-rf.co.jp/ir-news/1/"]
+    post = '<p>2026.10.15</p><p>2026年8月期通期 決算説明会</p><a href="/uploads/a.pdf">こちらをご覧ください</a>'
+    links = mod.parse_deck_links(post, url, "66680", issuer.link_re, title_before_link=issuer.title_before_link)
+    assert [a.title for a in links] == ["2026.10.152026年8月期通期 決算説明会"]
 
 
 def test_follow_takes_at_most_max_follow_pages() -> None:
