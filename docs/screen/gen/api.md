@@ -3167,6 +3167,7 @@
 | `doc_id` | string |  |  |
 | `submitted_at` | string | ○ |  |
 | `accounting_standard` | `JPGAAP` / `IFRS` / `USGAAP` | ○ |  |
+| `restated_by` | string | ○ |  |
 | `irregular` | boolean |  |  |
 
 ### StockSegmentValues
@@ -3183,6 +3184,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `seg_net_sales` | number / null の配列 | ○ | ○ |
+| `seg_external_sales` | number / null の配列 | ○ | ○ |
 | `seg_profit` | number / null の配列 | ○ | ○ |
 
 ### StockSegments

@@ -609,6 +609,7 @@ XBRL のバッチの実行記録
 | `unit` | VARCHAR(32) |  |  |  | `'JPY'` |  |
 | `source_fact_id` | INTEGER | 可 | FK → `xbrl_facts.id` |  |  |  |
 | `source_element_id` | INTEGER | 可 | FK → `xbrl_elements.id` |  |  | どの物差しを採ったか |
+| `is_prior` | BOOLEAN |  |  |  | `0`（DB） | その書類の前年同期の欄の値 |
 | `generated_at` | DATETIME（`UtcDateTime`） |  |  |  |  |  |
 
 | 索引・一意 | 列 | 一意 |
