@@ -15,84 +15,91 @@ flowchart LR
   n0["corpus/edinet"]:::own
   n1["corpus/tanshin"]:::own
   n2["corpus/timely"]:::own
-  n3["corpus/timely_pdf"]:::own
-  n4["corpus/timely_pdf_irbank"]:::own
-  n5["edinet/edinet_archive"]:::ext
-  n6["edinet/edinet_buybacks"]:::ext
-  n7["edinet/edinet_codes"]:::ext
-  n8["edinet/edinet_documents"]:::ext
-  n9["edinet/edinet_large_holdings"]:::ext
-  n10["edinet/edinet_tender_offers"]:::ext
-  n11["edinet/edinet_xbrl"]:::ext
-  n12["market/briefing_offsite"]:::ext
-  n13["market/homepage_briefing"]:::ext
-  n14["market/run_batch"]:::ext
-  n15["market/tdnet_briefing_r2"]:::ext
-  n16["monthly/ir_monthly_html_ingest"]:::ext
-  n17["monthly/ir_monthly_json_ingest"]:::ext
-  n18["monthly/ir_monthly_xls_ingest"]:::ext
-  n19["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n20["ops/bulk_files"]:::own
-  n21["paper_trade/settle"]:::own
-  n22["xbrl/tdnet_list"]:::ext
-  n23["xbrl/tdnet_pdf_ingest"]:::ext
-  n24["xbrl/xbrl_normalize"]:::ext
-  n25["xbrl/xbrl_parse"]:::ext
-  n26["xbrl/xbrl_statements"]:::ext
-  n5 -->|"edinet_archives"| n0
+  n3["corpus/timely_list_irbank"]:::own
+  n4["corpus/timely_pdf"]:::own
+  n5["corpus/timely_pdf_irbank"]:::own
+  n6["edinet/edinet_archive"]:::ext
+  n7["edinet/edinet_buybacks"]:::ext
+  n8["edinet/edinet_codes"]:::ext
+  n9["edinet/edinet_documents"]:::ext
+  n10["edinet/edinet_large_holdings"]:::ext
+  n11["edinet/edinet_tender_offers"]:::ext
+  n12["edinet/edinet_xbrl"]:::ext
+  n13["market/briefing_offsite"]:::ext
+  n14["market/homepage_briefing"]:::ext
+  n15["market/run_batch"]:::ext
+  n16["market/tdnet_briefing_r2"]:::ext
+  n17["monthly/ir_monthly_html_ingest"]:::ext
+  n18["monthly/ir_monthly_json_ingest"]:::ext
+  n19["monthly/ir_monthly_xls_ingest"]:::ext
+  n20["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n21["ops/bulk_files"]:::own
+  n22["paper_trade/settle"]:::own
+  n23["xbrl/tdnet_list"]:::ext
+  n24["xbrl/tdnet_pdf_ingest"]:::ext
+  n25["xbrl/xbrl_gap"]:::ext
+  n26["xbrl/xbrl_normalize"]:::ext
+  n27["xbrl/xbrl_parse"]:::ext
+  n28["xbrl/xbrl_statements"]:::ext
+  n3 -->|"tdnet_disclosures"| n2
+  n3 -->|"tdnet_disclosures"| n4
+  n3 -->|"tdnet_disclosures"| n5
+  n3 -->|"tdnet_disclosures"| n21
+  n3 -->|"tdnet_disclosures"| n25
   n6 -->|"edinet_archives"| n0
-  n6 -->|"edinet_buyback_resolutions<br>edinet_buybacks"| n20
-  n7 -->|"edinet_documents"| n0
-  n7 -->|"edinet_documents"| n20
+  n7 -->|"edinet_archives"| n0
+  n7 -->|"edinet_buyback_resolutions<br>edinet_buybacks"| n21
   n8 -->|"edinet_documents"| n0
-  n8 -->|"edinet_documents"| n20
-  n9 -->|"edinet_archives"| n0
-  n9 -->|"large_holding_reports<br>large_holdings"| n20
+  n8 -->|"edinet_documents"| n21
+  n9 -->|"edinet_documents"| n0
+  n9 -->|"edinet_documents"| n21
   n10 -->|"edinet_archives"| n0
-  n11 -->|"edinet_archives<br>xbrl_filings"| n0
-  n11 -->|"xbrl_filings"| n1
-  n11 -->|"xbrl_filings"| n2
-  n11 -->|"xbrl_filings"| n3
-  n11 -->|"xbrl_filings"| n4
-  n11 -->|"xbrl_filings<br>xbrl_financials<br>ほか 3"| n20
-  n12 -->|"briefing_documents"| n2
-  n12 -->|"briefing_documents"| n3
-  n12 -->|"briefing_documents"| n4
+  n10 -->|"large_holding_reports<br>large_holdings"| n21
+  n11 -->|"edinet_archives"| n0
+  n12 -->|"edinet_archives<br>xbrl_filings"| n0
+  n12 -->|"xbrl_filings"| n1
+  n12 -->|"xbrl_filings"| n2
+  n12 -->|"xbrl_filings"| n4
+  n12 -->|"xbrl_filings"| n5
+  n12 -->|"xbrl_filings<br>xbrl_financials<br>ほか 3"| n21
   n13 -->|"briefing_documents"| n2
-  n13 -->|"briefing_documents"| n3
   n13 -->|"briefing_documents"| n4
-  n14 -->|"statements"| n2
-  n14 -->|"statements"| n20
-  n14 -->|"daily_prices<br>lending_fees<br>ほか 5"| n21
-  n15 -->|"briefing_documents"| n2
-  n15 -->|"briefing_documents"| n3
-  n15 -->|"briefing_documents"| n4
-  n16 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
-  n17 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
-  n18 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
-  n19 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n20
-  n22 -->|"tdnet_disclosures"| n2
-  n22 -->|"tdnet_disclosures"| n3
-  n22 -->|"tdnet_disclosures"| n4
-  n22 -->|"tdnet_disclosures"| n20
-  n23 -->|"tdnet_pdf_documents"| n2
-  n23 -->|"tdnet_pdf_documents"| n3
-  n23 -->|"tdnet_pdf_documents"| n4
-  n24 -->|"xbrl_filings"| n0
-  n24 -->|"xbrl_filings"| n1
-  n24 -->|"xbrl_filings"| n2
-  n24 -->|"xbrl_filings"| n3
-  n24 -->|"xbrl_filings"| n4
-  n24 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n20
-  n25 -->|"xbrl_filings"| n0
-  n25 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n25 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n25 -->|"xbrl_documents<br>xbrl_filings"| n3
-  n25 -->|"xbrl_documents<br>xbrl_filings"| n4
-  n25 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n20
-  n26 -->|"statements"| n2
-  n26 -->|"statements"| n20
-  n26 -->|"statements"| n21
+  n13 -->|"briefing_documents"| n5
+  n14 -->|"briefing_documents"| n2
+  n14 -->|"briefing_documents"| n4
+  n14 -->|"briefing_documents"| n5
+  n15 -->|"statements"| n2
+  n15 -->|"statements"| n21
+  n15 -->|"daily_prices<br>lending_fees<br>ほか 5"| n22
+  n16 -->|"briefing_documents"| n2
+  n16 -->|"briefing_documents"| n4
+  n16 -->|"briefing_documents"| n5
+  n17 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n21
+  n18 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n21
+  n19 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n21
+  n20 -->|"monthly_elements<br>monthly_past_values<br>ほか 2"| n21
+  n23 -->|"tdnet_disclosures"| n2
+  n23 -->|"tdnet_disclosures"| n4
+  n23 -->|"tdnet_disclosures"| n5
+  n23 -->|"tdnet_disclosures"| n21
+  n24 -->|"tdnet_pdf_documents"| n2
+  n24 -->|"tdnet_pdf_documents"| n4
+  n24 -->|"tdnet_pdf_documents"| n5
+  n26 -->|"xbrl_filings"| n0
+  n26 -->|"xbrl_filings"| n1
+  n26 -->|"xbrl_filings"| n2
+  n26 -->|"xbrl_filings"| n4
+  n26 -->|"xbrl_filings"| n5
+  n26 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n21
+  n27 -->|"xbrl_filings"| n0
+  n27 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n27 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n27 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n27 -->|"xbrl_documents<br>xbrl_filings"| n5
+  n27 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n21
+  n28 -->|"statements"| n2
+  n28 -->|"statements"| n21
+  n28 -->|"statements"| n22
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -208,8 +215,8 @@ flowchart LR
 `jobs/corpus/timely_list_irbank.py`
 
 - 起動: 毎日 00:50（`--since 2021-08-01 --until 2026-11-20 --limit 2110 --min-remaining 1890`）
-- 書き込み: （観測なし）
-- 読み取りだけ: （観測なし）
+- 書き込み: `tdnet_disclosures`
+- 読み取りだけ: `stocks`
 
 | 引数 | 種類 | 既定 | 説明 |
 |---|---|---|---|

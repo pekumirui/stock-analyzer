@@ -15,91 +15,93 @@ flowchart LR
   n0["corpus/edinet"]:::ext
   n1["corpus/tanshin"]:::ext
   n2["corpus/timely"]:::ext
-  n3["corpus/timely_pdf"]:::ext
-  n4["corpus/timely_pdf_irbank"]:::ext
-  n5["edinet/edinet_archive"]:::ext
-  n6["edinet/edinet_codes"]:::ext
-  n7["edinet/edinet_documents"]:::ext
-  n8["edinet/edinet_xbrl"]:::ext
-  n9["market/run_batch"]:::ext
-  n10["market/tanshin_covers"]:::ext
-  n11["monthly/ir_monthly_html_ingest"]:::ext
-  n12["monthly/ir_monthly_html_r2"]:::ext
-  n13["monthly/ir_monthly_json_ingest"]:::ext
-  n14["monthly/ir_monthly_xls_ingest"]:::ext
-  n15["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n16["ops/bulk_files"]:::ext
-  n17["paper_trade/settle"]:::ext
-  n18["xbrl/tdnet_list"]:::own
-  n19["xbrl/tdnet_pdf_ingest"]:::own
-  n20["xbrl/xbrl_gap"]:::own
-  n21["xbrl/xbrl_normalize"]:::own
-  n22["xbrl/xbrl_parse"]:::own
-  n23["xbrl/xbrl_statements"]:::own
-  n6 -->|"edinet_documents"| n21
-  n7 -->|"edinet_documents"| n21
-  n8 -->|"xbrl_filings"| n19
-  n8 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n20
-  n8 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n21
-  n8 -->|"xbrl_filings<br>xbrl_financials"| n23
-  n9 -->|"statements"| n19
-  n9 -->|"statements"| n20
-  n9 -->|"statements"| n21
-  n9 -->|"statements"| n22
-  n18 -->|"tdnet_disclosures"| n2
-  n18 -->|"tdnet_disclosures"| n3
-  n18 -->|"tdnet_disclosures"| n4
-  n18 -->|"tdnet_disclosures"| n16
-  n18 -->|"tdnet_disclosures"| n20
-  n19 -->|"tdnet_pdf_documents"| n2
-  n19 -->|"tdnet_pdf_documents"| n3
-  n19 -->|"tdnet_pdf_documents"| n4
-  n19 -->|"tdnet_pdf_documents"| n8
-  n19 -->|"tdnet_pdf_documents"| n10
-  n19 -->|"tdnet_pdf_documents"| n21
-  n19 -->|"tdnet_pdf_documents"| n22
-  n21 -->|"xbrl_filings"| n0
-  n21 -->|"xbrl_filings"| n1
-  n21 -->|"xbrl_filings"| n2
-  n21 -->|"xbrl_filings"| n3
-  n21 -->|"xbrl_filings"| n4
-  n21 -->|"xbrl_filings"| n5
-  n21 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n21 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n21 -->|"xbrl_filings"| n10
-  n21 -->|"xbrl_filings"| n14
-  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
-  n21 -->|"xbrl_filings"| n19
-  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n20
-  n21 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n23
+  n3["corpus/timely_list_irbank"]:::ext
+  n4["corpus/timely_pdf"]:::ext
+  n5["corpus/timely_pdf_irbank"]:::ext
+  n6["edinet/edinet_archive"]:::ext
+  n7["edinet/edinet_codes"]:::ext
+  n8["edinet/edinet_documents"]:::ext
+  n9["edinet/edinet_xbrl"]:::ext
+  n10["market/run_batch"]:::ext
+  n11["market/tanshin_covers"]:::ext
+  n12["monthly/ir_monthly_html_ingest"]:::ext
+  n13["monthly/ir_monthly_html_r2"]:::ext
+  n14["monthly/ir_monthly_json_ingest"]:::ext
+  n15["monthly/ir_monthly_xls_ingest"]:::ext
+  n16["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n17["ops/bulk_files"]:::ext
+  n18["paper_trade/settle"]:::ext
+  n19["xbrl/tdnet_list"]:::own
+  n20["xbrl/tdnet_pdf_ingest"]:::own
+  n21["xbrl/xbrl_gap"]:::own
+  n22["xbrl/xbrl_normalize"]:::own
+  n23["xbrl/xbrl_parse"]:::own
+  n24["xbrl/xbrl_statements"]:::own
+  n3 -->|"tdnet_disclosures"| n21
+  n7 -->|"edinet_documents"| n22
+  n8 -->|"edinet_documents"| n22
+  n9 -->|"xbrl_filings"| n20
+  n9 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n21
+  n9 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n22
+  n9 -->|"xbrl_filings<br>xbrl_financials"| n24
+  n10 -->|"statements"| n20
+  n10 -->|"statements"| n21
+  n10 -->|"statements"| n22
+  n10 -->|"statements"| n23
+  n19 -->|"tdnet_disclosures"| n2
+  n19 -->|"tdnet_disclosures"| n4
+  n19 -->|"tdnet_disclosures"| n5
+  n19 -->|"tdnet_disclosures"| n17
+  n19 -->|"tdnet_disclosures"| n21
+  n20 -->|"tdnet_pdf_documents"| n2
+  n20 -->|"tdnet_pdf_documents"| n4
+  n20 -->|"tdnet_pdf_documents"| n5
+  n20 -->|"tdnet_pdf_documents"| n9
+  n20 -->|"tdnet_pdf_documents"| n11
+  n20 -->|"tdnet_pdf_documents"| n22
+  n20 -->|"tdnet_pdf_documents"| n23
   n22 -->|"xbrl_filings"| n0
-  n22 -->|"xbrl_documents<br>xbrl_filings"| n1
-  n22 -->|"xbrl_documents<br>xbrl_filings"| n2
-  n22 -->|"xbrl_documents<br>xbrl_filings"| n3
-  n22 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n22 -->|"xbrl_filings"| n1
+  n22 -->|"xbrl_filings"| n2
+  n22 -->|"xbrl_filings"| n4
   n22 -->|"xbrl_filings"| n5
-  n22 -->|"xbrl_element_mappings<br>xbrl_std_items"| n8
-  n22 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n22 -->|"xbrl_documents<br>xbrl_filings"| n10
-  n22 -->|"xbrl_filings"| n14
-  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n16
-  n22 -->|"xbrl_documents<br>xbrl_filings"| n19
-  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n20
-  n22 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n21
-  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n23
-  n23 -->|"statements"| n2
-  n23 -->|"statements"| n8
-  n23 -->|"statements"| n11
-  n23 -->|"statements"| n12
-  n23 -->|"statements"| n13
-  n23 -->|"statements"| n14
-  n23 -->|"statements"| n15
-  n23 -->|"statements"| n16
-  n23 -->|"statements"| n17
-  n23 -->|"statements"| n19
-  n23 -->|"statements"| n20
-  n23 -->|"statements"| n21
-  n23 -->|"statements"| n22
+  n22 -->|"xbrl_filings"| n6
+  n22 -->|"xbrl_element_mappings<br>xbrl_std_items"| n9
+  n22 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n10
+  n22 -->|"xbrl_filings"| n11
+  n22 -->|"xbrl_filings"| n15
+  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n17
+  n22 -->|"xbrl_filings"| n20
+  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n21
+  n22 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n24
+  n23 -->|"xbrl_filings"| n0
+  n23 -->|"xbrl_documents<br>xbrl_filings"| n1
+  n23 -->|"xbrl_documents<br>xbrl_filings"| n2
+  n23 -->|"xbrl_documents<br>xbrl_filings"| n4
+  n23 -->|"xbrl_documents<br>xbrl_filings"| n5
+  n23 -->|"xbrl_filings"| n6
+  n23 -->|"xbrl_element_mappings<br>xbrl_std_items"| n9
+  n23 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n10
+  n23 -->|"xbrl_documents<br>xbrl_filings"| n11
+  n23 -->|"xbrl_filings"| n15
+  n23 -->|"xbrl_filings<br>xbrl_financials<br>ほか 4"| n17
+  n23 -->|"xbrl_documents<br>xbrl_filings"| n20
+  n23 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n21
+  n23 -->|"xbrl_contexts<br>xbrl_elements<br>ほか 1"| n22
+  n23 -->|"xbrl_filings<br>xbrl_financials<br>ほか 1"| n24
+  n24 -->|"statements"| n2
+  n24 -->|"statements"| n9
+  n24 -->|"statements"| n12
+  n24 -->|"statements"| n13
+  n24 -->|"statements"| n14
+  n24 -->|"statements"| n15
+  n24 -->|"statements"| n16
+  n24 -->|"statements"| n17
+  n24 -->|"statements"| n18
+  n24 -->|"statements"| n20
+  n24 -->|"statements"| n21
+  n24 -->|"statements"| n22
+  n24 -->|"statements"| n23
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
