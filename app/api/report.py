@@ -56,8 +56,8 @@ class ReportChanges(Shape):
 
 class ReportSaved(Shape):
     code: str
-    model_key: str
-    model_revision: int
+    model_key: str | None
+    model_revision: int | None
     dry_run: bool
     saved: bool
     unchanged: bool
@@ -163,10 +163,11 @@ def _apply_patch(base_doc: dict[str, Any], body: dict[str, Any]) -> tuple[dict[s
 
 
 def _save_report(
-    db: Session, code5: str, model_key: str, revision: int, raw_doc: object, *,
+    db: Session, code5: str, model_key: str | None, revision: int | None, raw_doc: object, *,
     author, dry_run: bool, changes: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
-    _require_model(db, code5, model_key, revision)
+    if model_key is not None and revision is not None:
+        _require_model(db, code5, model_key, revision)
     doc, issues = parse_report(raw_doc)
     if doc is None:
         raise ApiError(422, "REPORT_INVALID", f"検証で error が {len(issues)} 件あり、保存していない。issues を全部直して送り直す。",
@@ -206,12 +207,14 @@ def post_report(code: str, payload: dict | None = Body(None), db: Session = Depe
     _only_keys(body, POST_KEYS)
     if "doc" not in body:
         raise ApiError(400, "INVALID_PARAM", "doc（レポート文書）が要ります。")
+    author = _author_ai(body)
+    dry_run = _dry_run(body)
+    if dry_run and not {"model_key", "model_revision"} & set(body):
+        return _save_report(db, code5, None, None, body["doc"], author=author, dry_run=True)
     model_key = _model_key_param(body.get("model_key"))
     if model_key is None:
         raise ApiError(400, "INVALID_PARAM", "model_key にレポートを付ける財務モデルの系列を指定する。")
     revision = _model_revision(body.get("model_revision"))
-    author = _author_ai(body)
-    dry_run = _dry_run(body)
     return _save_report(db, code5, model_key, revision, body["doc"], author=author, dry_run=dry_run)
 
 

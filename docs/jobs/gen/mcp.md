@@ -27,7 +27,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、earnings_detail で3か月と事業別の実績・会社計画を確認する。一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。未保存の文書を model_compute の doc に渡し、表・会社計画差・バリュエーションを確認する。検証と修正は保存前に終える。初回は model_put、更新は元の revision を指定した model_patch で変更をまとめる。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。銘柄分析レポートは保存したモデルの版に report_put で付け、部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_patch`, `report_delete` |
+| 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、earnings_detail で3か月と事業別の実績・会社計画を確認する。一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。未保存の文書は model_compute の doc に 1 回だけ渡し、表・会社計画差・バリュエーションを確認する。次からは返った番号の draft と、変更点だけの patch を渡す。検証と修正は保存前に終える。保存は model_put に draft を渡す。更新も、元の版を model_compute の code と patch で直した draft を model_put に渡す（小さな直しは model_patch でもよい）。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_patch`, `report_delete` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -91,13 +91,13 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |  |
 | `model_guide` | `mcp/log_mcp.py` | `tool_model_guide` |  | はい |
 | `model_list` | `mcp/log_mcp.py` | `tool_model_list` |  |  |
-| `model_get` | `mcp/log_mcp.py` | `tool_model_get` | `code` |  |
+| `model_get` | `mcp/log_mcp.py` | `tool_model_get` |  |  |
 | `model_compute` | `mcp/log_mcp.py` | `tool_model_compute` |  | はい |
-| `model_put` | `mcp/log_mcp.py` | `tool_model_put` | `code`, `doc`, `author_ai` |  |
+| `model_put` | `mcp/log_mcp.py` | `tool_model_put` | `code`, `author_ai` |  |
 | `model_patch` | `mcp/log_mcp.py` | `tool_model_patch` | `code`, `author_ai` |  |
 | `report_list` | `mcp/log_mcp.py` | `tool_report_list` | `code` |  |
-| `report_get` | `mcp/log_mcp.py` | `tool_report_get` | `code`, `id` |  |
-| `report_put` | `mcp/log_mcp.py` | `tool_report_put` | `code`, `model_key`, `model_revision`, `doc`, `author_ai` |  |
+| `report_get` | `mcp/log_mcp.py` | `tool_report_get` |  |  |
+| `report_put` | `mcp/log_mcp.py` | `tool_report_put` | `code`, `author_ai` |  |
 | `report_patch` | `mcp/log_mcp.py` | `tool_report_patch` | `code`, `id`, `author_ai` |  |
 | `report_delete` | `mcp/log_mcp.py` | `tool_report_delete` | `code`, `id` |  |
 | `limit_reason_list` | `mcp/log_mcp.py` | `tool_limit_reason_list` |  |  |
@@ -875,11 +875,12 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_get`
 
-保存した財務モデルの文書と初版・指定版・各版の作成 AI を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は rows で行を絞る（ほかのキーは全部返す）。
+保存した財務モデルの文書と初版・指定版・各版の作成 AI を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は rows で行を絞る（ほかのキーは全部返す）。code の代わりに draft を渡すと、model_compute が返した番号の下書きを読む。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `code` |  | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `draft` |  | integer | model_compute か model_put の返事に出た下書きの番号 |
 | `model_key` |  | string | 保存結果か model_list の model_key（例 Claude Opus 5.5）。省くと最新保存の系列。 |
 | `revision` |  | integer | saved revision; omit for the latest |
 | `rows` |  | array[string] | only these row ids |
@@ -888,14 +889,16 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_compute`
 
-財務モデルを最新の株価・決算実績で計算し、次Q単独の比較・増減益・シナリオ・答え合わせ（nextQuarter）、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表、会社計画差、バリュエーション（PER・EV/営業利益）、全シナリオの通期と PER（scenarios）、issue を返す。code で保存した版を、doc で保存しない文書を計算する（どちらか 1 つ。何も保存しない）。doc では計算に使わない説明の欄（basis・theses・事業の調査文・drivers など）が無くても計算し、保存の前に直す件数を出す。
+財務モデルを最新の株価・決算実績で計算し、次Q単独の比較・増減益・シナリオ・答え合わせ（nextQuarter）、論点、PL アンカーの式、PL アンカー（＋内訳）→ KPI の四半期と通期の表、会社計画差、バリュエーション（PER・EV/営業利益）、全シナリオの通期と PER（scenarios）、issue を返す。code で保存した版を、doc で保存しない文書を、draft で前に送った下書きを計算する（どれか 1 つ。版は増えない）。doc を渡すと下書きの番号が見出しの行に付く。直すときは draft と patch で変更点だけを送ると、新しい番号の下書きができて計算される（元の番号はそのまま残る）。code と patch なら保存した版から下書きを作る。下書きは 7 日使わないと消える。doc と draft では計算に使わない説明の欄（basis・theses・事業の調査文・drivers など）が無くても計算し、保存の前に直す件数を出す。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` |  | string | 4-5 character stock code (7203, 72030, 262A0) |
 | `model_key` |  | string | 保存結果か model_list の model_key（例 Claude Opus 5.5）。省くと最新保存の系列。 |
 | `revision` |  | integer | saved revision; omit for the latest. Only with code |
-| `doc` |  | object | unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give code or doc |
+| `doc` |  | object | unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give one of code, doc, draft |
+| `draft` |  | integer | model_compute か model_put の返事に出た下書きの番号 |
+| `patch` |  | object | draft か code に当てる変更点 {delete_rows, rows, set}（この順に当てる）。書き方は model_patch と同じ。値だけ直すなら set に道を書く。例 {"set": {"rows.hire_growth.values.2027-3Q": 0.12, "theses.price.nextQuarterCheck": "…"}} |
 | `scenario` |  | string | scenario id in the model |
 | `overrides` |  | object | {row id: {quarter id (YYYY-nQ) or FY id (FY28): number}}; applied on top of the scenario |
 | `rows` |  | array[string] | only these row ids (PL anchors are always shown) |
@@ -905,12 +908,13 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_put`
 
-財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。
+財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `doc` | はい | object | model document (schemaVersion 2.0); see model_guide |
+| `doc` |  | object | model document (schemaVersion 2.0); see model_guide. give doc or draft |
+| `draft` |  | integer | model_compute か model_put の返事に出た下書きの番号 |
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
 | `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate and compute without saving |
@@ -919,7 +923,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_patch`
 
-最新の財務モデルを部分的に直し、新しい版として保存する。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios、segments、nextQuarter のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
+最新の財務モデルを部分的に直し、新しい版として保存する。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios、segments、nextQuarter のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。rows.行 id.values.2027-3Q のように . でたどる道を書くと、その値だけ置き換える（配列の要素は id・name・rowId か 0 からの番号で指す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -949,25 +953,28 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_report_get`
 
-銘柄分析レポート 1 本の文書を、付いた財務モデルの系列と版、書いた AI、保存日時と一緒に JSON で返す。
+銘柄分析レポート 1 本の文書を、付いた財務モデルの系列と版、書いた AI、保存日時と一緒に JSON で返す。code と id の代わりに draft を渡すと、report_put が返した番号の下書きを読む。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
-| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `id` | はい | integer | report_list の id |
+| `code` |  | string | 4-5 character stock code (7203, 72030, 262A0) |
+| `id` |  | integer | report_list の id |
+| `draft` |  | integer | report_put の返事に出た下書きの番号 |
 
 ## report_put
 
 `mcp/log_mcp.py` `tool_report_put`
 
-保存した財務モデルの 1 つの版に、銘柄分析レポート（検証のあとも残った主張と本文）を付けて保存する。model_key と model_revision の版が無ければ 404。直すときも丸ごと送り直す（前のレポートは残る）。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。dry_run=true は検証だけ。文書の形: schemaVersion は "1.0"。stance は bullish（強気）・neutral（中立）・cautious（慎重）。stanceReason は判断が変わる分岐条件。bullSurvived・bearSurvived は検証のあとも残った強気側・弱気側の主張 [{claim, evidence}]（各 10 個まで）、rejected は検証で崩れた主張と、不採用にした指摘 [{side: bull か bear（主張や指摘の向き）, claim, reason}]（20 個まで）。sections は 7 節の Markdown（各 8000 字まで）で、summary（0 要約）・business（1 事業の概要）・recentResults（2 直近の決算）・growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 検証で変わった点・決着していない争点・主要リスク）・outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。数の表は入れない（数はモデルに書く）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。
+保存した財務モデルの 1 つの版に、銘柄分析レポート（検証のあとも残った主張と本文）を付けて保存する。model_key と model_revision の版が無ければ 404。直すときも丸ごと送り直す（前のレポートは残る）。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。dry_run=true は検証だけで、モデルを保存する前でも model_key と model_revision を省いて呼べる。返事の draft が下書きの番号。次からは doc の代わりに draft を渡し、直す所だけ set に書く（例 {"sections.debate": "…", "stance": "neutral", "bullSurvived.0.evidence": "…"}）。set を渡すと新しい番号の下書きになる。下書きは 7 日使わないと消える。文書の形: schemaVersion は "1.0"。stance は bullish（強気）・neutral（中立）・cautious（慎重）。stanceReason は判断が変わる分岐条件。bullSurvived・bearSurvived は検証のあとも残った強気側・弱気側の主張 [{claim, evidence}]（各 10 個まで）、rejected は検証で崩れた主張と、不採用にした指摘 [{side: bull か bear（主張や指摘の向き）, claim, reason}]（20 個まで）。sections は 7 節の Markdown（各 8000 字まで）で、summary（0 要約）・business（1 事業の概要）・recentResults（2 直近の決算）・growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 検証で変わった点・決着していない争点・主要リスク）・outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。数の表は入れない（数はモデルに書く）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `model_key` | はい | string | レポートを付ける財務モデルの系列。model_list・model_get の model_key（例 Claude Opus 5.5） |
-| `model_revision` | はい | integer | レポートを付ける財務モデルの版 |
-| `doc` | はい | object | report document (schemaVersion 1.0); shape in this tool's description |
+| `model_key` |  | string | レポートを付ける財務モデルの系列。model_list・model_get の model_key（例 Claude Opus 5.5） |
+| `model_revision` |  | integer | レポートを付ける財務モデルの版 |
+| `doc` |  | object | report document (schemaVersion 1.0); shape in this tool's description. give doc or draft |
+| `draft` |  | integer | report_put の返事に出た下書きの番号 |
+| `set` |  | object | draft と一緒に渡す直す所。{項目か . でたどる道: 値} |
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
 | `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
 | `dry_run` |  | boolean | validate without saving |

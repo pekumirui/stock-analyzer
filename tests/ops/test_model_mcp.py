@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import time
 from pathlib import Path
 from typing import get_args
 
@@ -13,6 +15,7 @@ sys.path.insert(0, str(ROOT / "mcp"))
 
 os.environ.setdefault("MCP_TOKEN", "test-token-for-ci-only")
 
+import draft_store
 import earnings_tools as et
 import log_mcp as m
 import model_tools
@@ -24,6 +27,11 @@ from tests.fin_model.test_fin_model_actuals import CODE as JULY, seed_company
 from tests.fin_model.sample_model import core_cases, retarget, engine_fixture, report_doc, v2_doc  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("engine")
+
+
+@pytest.fixture(autouse=True)
+def _drafts_in_tmp(monkeypatch, tmp_path):
+    monkeypatch.setattr(draft_store, "db_path", lambda _dir: tmp_path / "drafts.db")
 
 
 @pytest.fixture(autouse=True)
@@ -341,7 +349,7 @@ def test_model_compute_の_doc_が検証を通らなければ表の代わりに_
     doc["schemaVersion"] = "1.0"
     text, err = _call("model_compute", {"doc": doc})
     assert not err
-    assert text.splitlines()[:2] == ["保存しない文書", "文書に error があるので計算できない。下の issue を直す"]
+    assert text.splitlines()[:2] == [f"保存しない文書 下書き {_draft(text)}", "文書に error があるので計算できない。下の issue を直す"]
     assert "\tSCHEMA\t" in text
 
 
@@ -549,3 +557,133 @@ def test_次Q単独の増減益と発表実績と前提別の試算():
     value, year, dy, last, dq, reported, error = map(float, op.split("\t")[1:])
     assert year == -10 and dy == pytest.approx(value + 10)
     assert last == reported == 0 and dq == value and error == -value
+
+
+def _draft(text: str) -> int:
+    return int(re.search(r" 下書き (\d+)$", text.splitlines()[0])[1])
+
+
+def _tables(text: str) -> list[str]:
+    return text.splitlines()[1:]
+
+
+def test_下書きは変更点だけで直せて_全文を送り直した計算と同じ表を返し_元の下書きは変わらない():
+    doc = _doc("2201")
+    first = _call("model_compute", {"doc": doc})[0]
+    fixed, err = _call("model_compute", {"draft": _draft(first), "patch": {"set": {
+        "rows.tax_rate.values.FY28": 0.35, "theses.0.nextQuarterCheck": "受注を見る"}}})
+    assert not err, fixed
+    assert _draft(fixed) != _draft(first)
+
+    want = json.loads(json.dumps(doc))
+    next(r for r in want["rows"] if r["id"] == "tax_rate")["values"]["FY28"] = 0.35
+    want["theses"][0]["nextQuarterCheck"] = "受注を見る"
+    assert _tables(fixed) == _tables(_call("model_compute", {"doc": want})[0]) != _tables(first)
+    assert json.loads(_call("model_get", {"draft": _draft(fixed)})[0])["doc"] == want
+    assert json.loads(_call("model_get", {"draft": _draft(first)})[0])["doc"] == doc
+    assert _call("model_compute", {"draft": _draft(first)})[0] == first
+    assert _draft(_call("model_compute", {"doc": doc})[0]) == _draft(first)
+
+
+def test_形の誤りがある文書も下書きに残り_変更点だけで直せる():
+    doc = _doc("2202")
+    doc["rows"][0]["unit"] = "yen"
+    broken = _call("model_compute", {"doc": doc})[0]
+    assert "計算できない" in broken
+    fixed, err = _call("model_compute", {"draft": _draft(broken), "patch": {"set": {
+        f"rows.{doc['rows'][0]['id']}.unit": _doc("2202")["rows"][0]["unit"]}}})
+    assert not err and "計算できない" not in fixed
+
+
+def test_下書きのまま検証して番号だけで保存する(_app_over_test_client):
+    args = {**AUTHOR, "code": "2203", "draft": _draft(_call("model_compute", {"doc": _doc("2203")})[0])}
+    assert _body(_call("model_put", {**args, "dry_run": True})[0])["saved"] is False
+    assert _body(_call("model_put", args)[0])["revision"] == 1
+    assert _body(_call("model_put", args)[0])["unchanged"] is True
+
+    sent = _body(_call("model_put", {**AUTHOR, "code": "2203", "doc": _doc("2203"), "dry_run": True})[0])
+    assert sent["draft"] == args["draft"]
+
+
+def test_保存した版から作った下書きは_間に版が入ると保存しない():
+    _call("model_put", {**AUTHOR, "code": "2204", "doc": _doc("2204")})
+
+    def start(rate: float) -> int:
+        text, err = _call("model_compute", {"code": "2204", "patch": {"set": {"rows.tax_rate.values.FY28": rate}}})
+        assert not err, text
+        return _draft(text)
+
+    mine, other = start(0.31), start(0.32)
+    again = _draft(_call("model_compute", {"draft": mine, "patch": {"set": {"rows.tax_rate.values.FY28": 0.33}}})[0])
+    assert _body(_call("model_put", {**AUTHOR, "code": "2204", "draft": other})[0])["revision"] == 2
+    text, err = _call("model_put", {**AUTHOR, "code": "2204", "draft": again})
+    assert err and text.startswith("HTTP 409")
+    other_ai = {"author_ai": "Claude Opus", "author_version": "5.5"}
+    assert _body(_call("model_put", {**other_ai, "code": "2204", "draft": again})[0])["revision"] == 1
+
+
+def test_レポートはモデルの保存前に下書きを検証し_節だけ直して番号で保存する(_app_over_test_client):
+    base = {**WRITER, "code": "2205"}
+    doc = report_doc()
+    doc["stance"] = "buy"
+    text, err = _call("report_put", {**base, "doc": doc, "dry_run": True})
+    assert err and text.startswith("HTTP 422")
+    fixed, err = _call("report_put", {**base, "draft": _body(text)["draft"], "dry_run": True,
+                                      "set": {"stance": "neutral", "sections.outlook": "受注を見る。"}})
+    assert not err, fixed
+    draft = _body(fixed)["draft"]
+    want = report_doc()
+    want["sections"]["outlook"] = "受注を見る。"
+    assert json.loads(_call("report_get", {"draft": draft})[0])["doc"] == want
+
+    assert _call("report_put", {**base, "draft": draft})[1]
+    _call("model_put", {**AUTHOR, "code": "2205", "doc": _doc("2205")})
+    saved = _body(_call("report_put", {**base, "draft": draft, "model_key": LABEL, "model_revision": 1})[0])
+    got = json.loads(_call("report_get", {"code": "2205", "id": saved["id"]})[0])
+    assert got["doc"] == want
+
+
+@pytest.mark.parametrize(("tool", "args", "named"), [
+    ("model_compute", {"doc": {}, "draft": 1}, "どれか 1 つ"),
+    ("model_compute", {"doc": {}, "patch": {"set": {}}}, "patch"),
+    ("model_compute", {"draft": 1, "revision": 1}, "revision"),
+    ("model_compute", {"draft": 999999}, "下書き 999999 は無い"),
+    ("model_compute", {"draft": "1"}, "draft"),
+    ("model_put", {"code": "2206", **AUTHOR}, "どれか 1 つ"),
+    ("report_put", {"code": "2206", **WRITER, "doc": {}, "set": {"stance": "neutral"}}, "set"),
+    ("model_get", {}, "どれか 1 つ"),
+    ("report_get", {"code": "2206"}, "どれか 1 つ"),
+])
+def test_下書きの引数の誤りは_API_を呼ぶ前に断る(_app_over_test_client, tool, args, named):
+    text, err = _call(tool, args)
+    assert err and named in text
+    assert _app_over_test_client == []
+
+
+@pytest.mark.parametrize(("patch", "named"), [
+    ({}, "patch"),
+    ({"row": []}, "patch"),
+    ({"set": {"schemaVersion": "1.0"}}, "schemaVersion"),
+    ({"set": {"rows.ghost.values.FY28": 1}}, "ghost は無い"),
+    ({"set": {"rows.tax_rate.values.FY28.x": 1}}, "手前が値"),
+])
+def test_当てられない変更点は理由を返し_下書きを増やさない(patch, named):
+    first = _draft(_call("model_compute", {"doc": _doc("2207")})[0])
+    text, err = _call("model_compute", {"draft": first, "patch": patch})
+    assert err and named in text
+    assert _draft(_call("model_compute", {"doc": _doc("2207"), "sections": ["market"]})[0]) == first
+
+
+def test_モデルとレポートの下書きは混ざらず_使わない下書きは期限で消える(monkeypatch):
+    draft = _draft(_call("model_compute", {"doc": _doc("2208")})[0])
+    assert "レポートの下書き" in _call("report_get", {"draft": draft})[0]
+    now = time.time()
+    monkeypatch.setattr(draft_store.time, "time", lambda: now + (draft_store.KEEP_DAYS + 1) * 86400)
+    assert "消える" in _call("model_get", {"draft": draft})[0]
+
+
+def test_下書きを置けなくても計算は返す(monkeypatch, tmp_path):
+    (tmp_path / "file").write_text("")
+    monkeypatch.setattr(draft_store, "db_path", lambda _dir: tmp_path / "file" / "drafts.db")
+    text, err = _call("model_compute", {"doc": _doc("2209")})
+    assert not err and "下書き" not in text.splitlines()[0] and "## 通期" in text

@@ -637,8 +637,8 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
-| `model_key` | string |  |  |
-| `model_revision` | integer |  |  |
+| `model_key` | string | ○ |  |
+| `model_revision` | integer | ○ |  |
 | `dry_run` | boolean |  |  |
 | `saved` | boolean |  |  |
 | `unchanged` | boolean |  |  |
@@ -654,8 +654,8 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
-| `model_key` | string |  |  |
-| `model_revision` | integer |  |  |
+| `model_key` | string | ○ |  |
+| `model_revision` | integer | ○ |  |
 | `dry_run` | boolean |  |  |
 | `saved` | boolean |  |  |
 | `unchanged` | boolean |  |  |
@@ -2527,8 +2527,8 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `code` | string |  |  |
-| `model_key` | string |  |  |
-| `model_revision` | integer |  |  |
+| `model_key` | string | ○ |  |
+| `model_revision` | integer | ○ |  |
 | `dry_run` | boolean |  |  |
 | `saved` | boolean |  |  |
 | `unchanged` | boolean |  |  |

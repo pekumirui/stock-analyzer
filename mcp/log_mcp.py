@@ -31,6 +31,7 @@ if str(_REPO_ROOT) not in sys.path:
 if str(_MCP_DIR) not in sys.path:
     sys.path.insert(0, str(_MCP_DIR))
 
+import draft_store
 import earnings_tools
 import fs_tools
 import holder_tools
@@ -2528,29 +2529,65 @@ def tool_model_list(_args: dict[str, Any]) -> str:
     return text if payload is None else model_tools.list_text(payload)
 
 
+def _load_draft(kind: draft_store.Kind, draft_id: object) -> draft_store.Draft:
+    return draft_store.load(draft_store.db_path(app_dir()), kind, draft_id)
+
+
+def _keep_draft(kind: draft_store.Kind, doc: dict[str, Any], base: draft_store.Base | None = None) -> int | None:
+    try:
+        return draft_store.keep(draft_store.db_path(app_dir()), kind, doc, base)
+    except (sqlite3.Error, OSError) as exc:
+        _log_line(f"draft: 下書きを置けなかった: {type(exc).__name__}: {exc}")
+        return None
+
+
 def tool_model_get(args: dict[str, Any]) -> str:
+    if model_tools.one_source("model_get", args, ("code", "draft")) == "draft":
+        return model_tools.draft_text(_load_draft("model", args["draft"]), args)
     text = call_model_api("GET", parse_code(args.get("code")), params=model_tools.revision_param(args))
     payload = _model_json(text)
     return text if payload is None else model_tools.get_text(payload, args)
 
 
+def _compute_unsaved(doc: dict[str, Any], args: dict[str, Any], draft: int | None = None) -> str:
+    code, params = model_tools.doc_context_params(doc)
+    context = None
+    if code is not None:
+        context = _earnings_get()(model_tools.context_path(parse_code(code)), params, earnings_tools.APP_TIMEOUT)
+    return model_tools.compute_text(model_tools.unsaved_payload(doc, context, draft), args)
+
+
+def compute_without_draft(args: dict[str, Any]) -> str:
+    return _compute_unsaved(model_tools.unsaved_doc(args), args)
+
+
 def tool_model_compute(args: dict[str, Any]) -> str:
-    if "doc" in args:
+    source = model_tools.compute_source(args)
+    if source == "doc":
         doc = model_tools.unsaved_doc(args)
-        code, params = model_tools.doc_context_params(doc)
-        context = None
-        if code is not None:
-            context = _earnings_get()(model_tools.context_path(parse_code(code)), params, earnings_tools.APP_TIMEOUT)
-        return model_tools.compute_text(model_tools.unsaved_payload(doc, context), args)
-    if "code" not in args:
-        raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す")
-    text = call_model_api("GET", parse_code(args.get("code")), params=model_tools.revision_param(args))
-    payload = _model_json(text)
-    return text if payload is None else model_tools.compute_text(payload, args)
+        return _compute_unsaved(doc, args, _keep_draft("model", doc))
+    if source == "draft":
+        draft = _load_draft("model", args["draft"])
+        if "patch" not in args:
+            return _compute_unsaved(draft.doc, args, draft.id)
+        doc, base = draft.doc, draft.base
+    else:
+        text = call_model_api("GET", parse_code(args.get("code")), params=model_tools.revision_param(args))
+        payload = _model_json(text)
+        if payload is None:
+            return text
+        if "patch" not in args:
+            return model_tools.compute_text(payload, args)
+        doc, base = payload["doc"], draft_store.Base(payload["model_key"], payload["revision"])
+    doc = model_tools.patched_doc(doc, args["patch"])
+    return _compute_unsaved(doc, args, _keep_draft("model", doc, base))
 
 
 def tool_model_put(args: dict[str, Any]) -> str:
-    return call_model_api("PUT", parse_code(args.get("code")), model_tools.put_body(args))
+    code = parse_code(args.get("code"))
+    body = model_tools.put_body(args, _load_draft)
+    text = call_model_api("PUT", code, body)
+    return model_tools.with_draft(text, _keep_draft("model", body["doc"])) if "doc" in args and body.get("dry_run") else text
 
 
 def tool_model_patch(args: dict[str, Any]) -> str:
@@ -2565,12 +2602,19 @@ def tool_report_list(args: dict[str, Any]) -> str:
 
 
 def tool_report_get(args: dict[str, Any]) -> str:
+    if model_tools.one_source("report_get", args, ("id", "draft")) == "draft":
+        draft = _load_draft("report", args["draft"])
+        return json.dumps({"draft": draft.id, "doc": draft.doc}, ensure_ascii=False, separators=(",", ":"))
     text = call_app_api("GET", model_tools.reports_path(parse_code(args.get("code")), args.get("id")))
     return text if _model_json(text) is None else text.partition("\n")[2]
 
 
 def tool_report_put(args: dict[str, Any]) -> str:
-    return call_app_api("POST", model_tools.reports_path(parse_code(args.get("code"))), model_tools.report_body(args))
+    path = model_tools.reports_path(parse_code(args.get("code")))
+    body = model_tools.report_body(args, _load_draft)
+    text = call_app_api("POST", path, body)
+    changed = "set" in args or ("doc" in args and body.get("dry_run"))
+    return model_tools.with_draft(text, _keep_draft("report", body["doc"])) if changed else text
 
 
 def tool_report_patch(args: dict[str, Any]) -> str:
@@ -2992,6 +3036,8 @@ MODEL_VERSION_ARG = {
     "type": "string", "pattern": VERSION_PATTERN, "maxLength": MAX_VERSION_LENGTH,
     "description": 'Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。',
 }
+MODEL_DRAFT_ARG = {"type": "integer", "minimum": 1, "description": "model_compute か model_put の返事に出た下書きの番号"}
+REPORT_DRAFT_ARG = {"type": "integer", "minimum": 1, "description": "report_put の返事に出た下書きの番号"}
 MODEL_KEY_ARG = {
     "type": "string", "minLength": 1, "maxLength": 120,
     "description": "保存結果か model_list の model_key（例 Claude Opus 5.5）。省くと最新保存の系列。",
@@ -4204,16 +4250,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_list,
     ),
     "model_get": (
-        "保存した財務モデルの文書と初版・指定版・各版の作成 AI を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は rows で行を絞る（ほかのキーは全部返す）。",
+        "保存した財務モデルの文書と初版・指定版・各版の作成 AI を JSON で返す。直すときの元にする。revision を省くと最新。大きい文書は rows で行を絞る（ほかのキーは全部返す）。code の代わりに draft を渡すと、model_compute が返した番号の下書きを読む。",
         {
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
+                "draft": MODEL_DRAFT_ARG,
                 "model_key": MODEL_KEY_ARG,
                 "revision": {"type": "integer", "description": "saved revision; omit for the latest"},
                 "rows": {"type": "array", "items": {"type": "string"}, "description": "only these row ids"},
             },
-            "required": ["code"],
         },
         tool_model_get,
     ),
@@ -4221,8 +4267,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         (
             "財務モデルを最新の株価・決算実績で計算し、次Q単独の比較・増減益・シナリオ・答え合わせ（nextQuarter）、論点、PL アンカーの式、"
             "PL アンカー（＋内訳）→ KPI の四半期と通期の表、会社計画差、バリュエーション（PER・EV/営業利益）、全シナリオの通期と PER（scenarios）、issue を返す。"
-            "code で保存した版を、doc で保存しない文書を計算する（どちらか 1 つ。何も保存しない）。"
-            "doc では計算に使わない説明の欄（basis・theses・事業の調査文・drivers など）が無くても計算し、保存の前に直す件数を出す。"
+            "code で保存した版を、doc で保存しない文書を、draft で前に送った下書きを計算する（どれか 1 つ。版は増えない）。"
+            "doc を渡すと下書きの番号が見出しの行に付く。直すときは draft と patch で変更点だけを送ると、新しい番号の下書きができて計算される（元の番号はそのまま残る）。"
+            "code と patch なら保存した版から下書きを作る。下書きは 7 日使わないと消える。"
+            "doc と draft では計算に使わない説明の欄（basis・theses・事業の調査文・drivers など）が無くても計算し、保存の前に直す件数を出す。"
         ),
         {
             "type": "object",
@@ -4230,7 +4278,15 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "code": _CODE_SCHEMA,
                 "model_key": MODEL_KEY_ARG,
                 "revision": {"type": "integer", "description": "saved revision; omit for the latest. Only with code"},
-                "doc": {"type": "object", "description": "unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give code or doc"},
+                "doc": {"type": "object", "description": "unsaved model document (schemaVersion 2.0) to compute instead of a saved one; give one of code, doc, draft"},
+                "draft": MODEL_DRAFT_ARG,
+                "patch": {
+                    "type": "object",
+                    "description": (
+                        "draft か code に当てる変更点 {delete_rows, rows, set}（この順に当てる）。書き方は model_patch と同じ。"
+                        "値だけ直すなら set に道を書く。例 {\"set\": {\"rows.hire_growth.values.2027-3Q\": 0.12, \"theses.price.nextQuarterCheck\": \"…\"}}"
+                    ),
+                },
                 "scenario": {"type": "string", "description": "scenario id in the model"},
                 "overrides": {
                     "type": "object",
@@ -4247,22 +4303,23 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_compute,
     ),
     "model_put": (
-        "財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
+        "財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
         {
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
-                "doc": {"type": "object", "description": "model document (schemaVersion 2.0); see model_guide"},
+                "doc": {"type": "object", "description": "model document (schemaVersion 2.0); see model_guide. give doc or draft"},
+                "draft": MODEL_DRAFT_ARG,
                 "author_ai": MODEL_AUTHOR_ARG,
                 "author_version": MODEL_VERSION_ARG,
                 "dry_run": {"type": "boolean", "description": "validate and compute without saving"},
             },
-            "required": ["code", "doc", "author_ai"],
+            "required": ["code", "author_ai"],
         },
         tool_model_put,
     ),
     "model_patch": (
-        "最新の財務モデルを部分的に直し、新しい版として保存する。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios、segments、nextQuarter のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。",
+        "最新の財務モデルを部分的に直し、新しい版として保存する。delete_rows → rows → set の順に当ててから検証する。rows は同じ id の行を丸ごと置き換え、無い id は末尾に足す。after か before に行 id を書くとその隣に置く（既存の行は動く）。set は meta、horizon、theses、plAnchors、actualOverrides、scenarios、segments、nextQuarter のうち渡したキーを丸ごと置き換える（actualOverrides は null で消す）。rows.行 id.values.2027-3Q のように . でたどる道を書くと、その値だけ置き換える（配列の要素は id・name・rowId か 0 からの番号で指す）。revision を渡すと最新と違うとき 409 VERSION_MISMATCH。検証に落ちれば保存せず 422 MODEL_INVALID。dry_run=true は保存しない。",
         {
             "type": "object",
             "properties": {
@@ -4304,14 +4361,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_report_list,
     ),
     "report_get": (
-        "銘柄分析レポート 1 本の文書を、付いた財務モデルの系列と版、書いた AI、保存日時と一緒に JSON で返す。",
+        "銘柄分析レポート 1 本の文書を、付いた財務モデルの系列と版、書いた AI、保存日時と一緒に JSON で返す。code と id の代わりに draft を渡すと、report_put が返した番号の下書きを読む。",
         {
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
                 "id": {"type": "integer", "minimum": 1, "description": "report_list の id"},
+                "draft": REPORT_DRAFT_ARG,
             },
-            "required": ["code", "id"],
         },
         tool_report_get,
     ),
@@ -4320,7 +4377,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "保存した財務モデルの 1 つの版に、銘柄分析レポート（検証のあとも残った主張と本文）を付けて保存する。"
             "model_key と model_revision の版が無ければ 404。"
             "直すときも丸ごと送り直す（前のレポートは残る）。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。"
-            "書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。dry_run=true は検証だけ。"
+            "書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。"
+            "dry_run=true は検証だけで、モデルを保存する前でも model_key と model_revision を省いて呼べる。返事の draft が下書きの番号。"
+            "次からは doc の代わりに draft を渡し、直す所だけ set に書く（例 {\"sections.debate\": \"…\", \"stance\": \"neutral\", \"bullSurvived.0.evidence\": \"…\"}）。set を渡すと新しい番号の下書きになる。下書きは 7 日使わないと消える。"
             "文書の形: schemaVersion は \"1.0\"。stance は bullish（強気）・neutral（中立）・cautious（慎重）。"
             "stanceReason は判断が変わる分岐条件。bullSurvived・bearSurvived は検証のあとも残った強気側・弱気側の主張 [{claim, evidence}]（各 10 個まで）、"
             "rejected は検証で崩れた主張と、不採用にした指摘 [{side: bull か bear（主張や指摘の向き）, claim, reason}]（20 個まで）。"
@@ -4339,12 +4398,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                     "description": "レポートを付ける財務モデルの系列。model_list・model_get の model_key（例 Claude Opus 5.5）",
                 },
                 "model_revision": {"type": "integer", "minimum": 1, "description": "レポートを付ける財務モデルの版"},
-                "doc": {"type": "object", "description": "report document (schemaVersion 1.0); shape in this tool's description"},
+                "doc": {"type": "object", "description": "report document (schemaVersion 1.0); shape in this tool's description. give doc or draft"},
+                "draft": REPORT_DRAFT_ARG,
+                "set": {"type": "object", "description": "draft と一緒に渡す直す所。{項目か . でたどる道: 値}"},
                 "author_ai": MODEL_AUTHOR_ARG,
                 "author_version": MODEL_VERSION_ARG,
                 "dry_run": {"type": "boolean", "description": "validate without saving"},
             },
-            "required": ["code", "model_key", "model_revision", "doc", "author_ai"],
+            "required": ["code", "author_ai"],
         },
         tool_report_put,
     ),
@@ -4525,9 +4586,9 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、earnings_detail で3か月と事業別の実績・会社計画を確認する。"
             "一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。"
-            "未保存の文書を model_compute の doc に渡し、表・会社計画差・バリュエーションを確認する。検証と修正は保存前に終える。"
-            "初回は model_put、更新は元の revision を指定した model_patch で変更をまとめる。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。"
-            "銘柄分析レポートは保存したモデルの版に report_put で付け、部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
+            "未保存の文書は model_compute の doc に 1 回だけ渡し、表・会社計画差・バリュエーションを確認する。次からは返った番号の draft と、変更点だけの patch を渡す。検証と修正は保存前に終える。"
+            "保存は model_put に draft を渡す。更新も、元の版を model_compute の code と patch で直した draft を model_put に渡す（小さな直しは model_patch でもよい）。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。"
+            "銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
         ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
          "report_list", "report_get", "report_put", "report_patch", "report_delete"),
@@ -4629,14 +4690,15 @@ def tools_list() -> list[dict[str, Any]]:
     ]
 
 
-def call_tool_content(name: str, arguments: dict[str, Any] | None) -> tuple[list[dict[str, Any]], bool]:
+def call_tool_content(name: str, arguments: dict[str, Any] | None,
+                      handler: Callable[[dict[str, Any]], Any] | None = None) -> tuple[list[dict[str, Any]], bool]:
     spec = TOOLS.get(name)
     if spec is None:
         return [{"type": "text", "text": f"unknown tool: {name}"}], True
     try:
         if name in (*model_tools.TOOL_NAMES, *limit_reason_tools.TOOL_NAMES, *literature_tools.TOOL_NAMES):
             model_tools.reject_unknown_args(name, spec[1], arguments or {})
-        result = spec[2](arguments or {})
+        result = (handler or spec[2])(arguments or {})
         if isinstance(result, list):
             blocks: list[dict[str, Any]] = []
             is_err = False

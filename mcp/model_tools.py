@@ -5,10 +5,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from draft_store import Draft, Kind
+
 from app.fin_model.authors import parse_author
 
 GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
+COMPUTE_PATCH_KEYS = ("rows", "delete_rows", "set")
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
 REPORT_PATCH_KEYS = ("id", "sections", "set", "model_key", "model_revision")
 TOOL_NAMES = ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
@@ -18,6 +21,8 @@ SAVE_ONLY_SHOWN = 3
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
 ANCHOR_LABELS = {"net_sales": "売上高", "gross_profit": "売上総利益", "sga": "販管費", "operating_income": "営業利益",
                  "net_income": "純利益", "eps": "EPS"}
+
+LoadDraft = Callable[[Kind, object], Draft]
 
 
 def model_path(code5: str) -> str:
@@ -76,15 +81,51 @@ def _save_options(args: dict[str, Any]) -> dict[str, Any]:
     return {**_flag(args, "dry_run"), **author}
 
 
-def put_body(args: dict[str, Any]) -> dict[str, Any]:
-    return {"doc": _doc_arg("model_put", args), **_save_options(args)}
+def one_source(tool: str, args: dict[str, Any], names: Sequence[str]) -> str:
+    given = [name for name in names if name in args]
+    if len(given) != 1:
+        raise ValueError(f"{tool} には {'・'.join(names)} のどれか 1 つを渡す" + (f"（今は {'・'.join(given)}）" if given else ""))
+    return given[0]
 
 
-def report_body(args: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(args.get("doc"), dict):
-        raise ValueError("report_put の引数 doc に、レポートの文書をオブジェクトで渡す（文字列にしない）")
+def put_body(args: dict[str, Any], load: LoadDraft) -> dict[str, Any]:
+    options = _save_options(args)
+    if one_source("model_put", args, ("doc", "draft")) == "doc":
+        return {"doc": _doc_arg("model_put", args), **options}
+    draft = load("model", args["draft"])
+    body = {"doc": draft.doc, **options}
+    if draft.base is not None and draft.base.model_key == parse_author(args).label:
+        body["revision"] = draft.base.revision
+    return body
+
+
+def report_body(args: dict[str, Any], load: LoadDraft) -> dict[str, Any]:
+    from app.fin_model.patch import REPORT_SETTABLE_KEYS, with_set
+
+    options = _save_options(args)
+    if one_source("report_put", args, ("doc", "draft")) == "doc":
+        if not isinstance(args["doc"], dict):
+            raise ValueError("report_put の引数 doc に、レポートの文書をオブジェクトで渡す（文字列にしない）")
+        if "set" in args:
+            raise ValueError("report_put の引数 set は draft と一緒に渡す。doc は直してから渡す")
+        doc = args["doc"]
+    else:
+        doc = load("report", args["draft"]).doc
+        if "set" in args:
+            doc = with_set(doc, args["set"], REPORT_SETTABLE_KEYS)
     ref = {key: args[key] for key in ("model_key", "model_revision") if key in args}
-    return {"doc": args["doc"], **ref, **_save_options(args)}
+    return {"doc": doc, **ref, **options}
+
+
+def with_draft(text: str, draft_id: int | None) -> str:
+    if draft_id is None:
+        return text
+    head, _, body = text.partition("\n")
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return f"{text}\n下書き {draft_id}"
+    return f"{head}\n{json.dumps({'draft': draft_id, **payload}, ensure_ascii=False, separators=(',', ':'))}"
 
 
 def report_patch_body(args: dict[str, Any]) -> dict[str, Any]:
@@ -142,11 +183,27 @@ def revision_param(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def compute_source(args: dict[str, Any]) -> str:
+    source = one_source("model_compute", args, ("code", "doc", "draft"))
+    if source != "code" and ("revision" in args or "model_key" in args):
+        raise ValueError(f"model_compute の revision・model_key は code と一緒に渡す。{source} とは渡せない")
+    if source == "doc" and "patch" in args:
+        raise ValueError("model_compute の patch は draft か code と一緒に渡す。doc は直してから渡す")
+    return source
+
+
 def unsaved_doc(args: dict[str, Any]) -> dict[str, Any]:
-    if "code" in args or "revision" in args or "model_key" in args:
-        raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す。"
-                         "doc と一緒に code・revision・model_key は渡せない")
+    if compute_source(args) != "doc":
+        raise ValueError("model_compute の引数 doc に文書を渡す")
     return _doc_arg("model_compute", args)
+
+
+def patched_doc(doc: dict[str, Any], patch: object) -> dict[str, Any]:
+    from app.fin_model.patch import patched
+
+    if not isinstance(patch, dict) or not patch or set(patch) - set(COMPUTE_PATCH_KEYS):
+        raise ValueError(f"model_compute の patch は {'・'.join(COMPUTE_PATCH_KEYS)} のどれかを持つオブジェクトで書く")
+    return patched(doc, patch)[0]
 
 
 def doc_context_params(doc: dict[str, Any]) -> tuple[str | None, dict[str, str]]:
@@ -163,9 +220,17 @@ def doc_context_params(doc: dict[str, Any]) -> tuple[str | None, dict[str, str]]
     return (code if isinstance(code, str) and code else None), params
 
 
-def unsaved_payload(doc: dict[str, Any], context: dict[str, Any] | None) -> dict[str, Any]:
+def unsaved_payload(doc: dict[str, Any], context: dict[str, Any] | None, draft: int | None = None) -> dict[str, Any]:
     context = context or {}
-    return {"code": None, "revision": None, "doc": doc, "market": context.get("market"), "actuals": context.get("actuals")}
+    return {"code": None, "revision": None, "draft": draft, "doc": doc, "market": context.get("market"),
+            "actuals": context.get("actuals")}
+
+
+def draft_text(draft: Draft, args: dict[str, Any]) -> str:
+    rows = _wanted_rows(draft.doc, args)
+    out = {"draft": draft.id, "base": draft.base._asdict() if draft.base else None, "rows_shown": len(rows),
+           "rows_total": len(draft.doc.get("rows") or []), "doc": {**draft.doc, "rows": rows}}
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
 
 
 def _wanted_rows(doc: dict[str, Any], args: dict[str, Any]) -> list[dict[str, Any]]:
@@ -450,8 +515,9 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     market, actuals = payload.get("market"), payload.get("actuals")
     check = check_model(payload["doc"], market=market, actuals=actuals, trial=payload["revision"] is None)
     where = "保存しない文書" if payload["revision"] is None else f"版 {payload['revision']}"
+    mark = f" 下書き {payload['draft']}" if payload.get("draft") is not None else ""
     if check.model is None:
-        lines = [f"{payload['code'] or ''} {where}".strip(), "文書に error があるので計算できない。下の issue を直す", "## issues"]
+        lines = [f"{payload['code'] or ''} {where}{mark}".strip(), "文書に error があるので計算できない。下の issue を直す", "## issues"]
         return "\n".join(lines + _issue_lines(check.issues))
     doc, plan = check.model.doc, check.model.plan
     if scenario is not None and scenario not in {s["id"] for s in doc["scenarios"]}:
@@ -470,7 +536,7 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
     meta = doc["meta"]
     head = (f"{payload['code'] or meta['code']} {meta['companyName']} {where}"
             f" シナリオ {scenario or '上書きなし'}{' + overrides' if overrides else ''}"
-            f" 金額は百万円（eps は円）。実績は {doc['horizon']['actualThrough']} まで、今期は {doc['horizon']['currentFy']}")
+            f" 金額は百万円（eps は円）。実績は {doc['horizon']['actualThrough']} まで、今期は {doc['horizon']['currentFy']}{mark}")
     fresh = (actuals or {}).get("postSaveQuarters") or []
     if fresh:
         head += (f"\n保存後に決算実績が入った四半期: {', '.join(fresh)}。horizon.actualThrough を進め、"
