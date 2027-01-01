@@ -203,9 +203,15 @@ def parse_deck_links(
     parser.close()
     out: list[DeckLink] = []
     seen: set[str] = set()
-    for href, label, heading, before in parser.links:
+    for pos, (href, label, heading, before) in enumerate(parser.links):
         raw = (href or "").strip()
         text = clean_link_text(label)
+        # カゴメの「Q&A」は英語版。日本語版は質疑・応答欄の動画直後の「テキスト版」。
+        if code == "28110" and text == "テキスト版" and pos:
+            _, prev_label, prev_heading, context = parser.links[pos - 1]
+            if (prev_label == "動画" and prev_heading == heading and "決算" in heading
+                    and "【質疑・応答】" in context and not before):
+                text = "決算説明会 質疑応答（テキスト版）"
         if not text and _FORMAT_ONLY.match(label) and len(before) <= MAX_LABEL:
             text = clean_link_text(before)
         if path_title_re:
