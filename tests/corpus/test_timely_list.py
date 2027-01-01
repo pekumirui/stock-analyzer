@@ -80,7 +80,7 @@ def test_pending_issuers_skips_irbank_done_etfs_and_empty() -> None:
     _stock("13060", cat="014", name="上場ETF")
     _stock("23790")
     _stock("31920")
-    _stock("89510", cat="013", name="日本ビルファンド")  # excluded by ファンド
+    _stock("89510", cat="013", name="日本ビルファンド")
     _stock("89520", cat="013", name="ジャパンリアルエステイト投資法人")
     _stock("98280")
     _disclosure("20251001000001", "98280", "irbank")
@@ -136,12 +136,10 @@ def test_list_job_paginates_upserts_and_remembers_empty_issuers(run_job, dest) -
     }
     assert json.loads((dest / job.EMPTY).read_text()) == {"31920": "empty", "40000": "empty"}
 
-    # Re-run skips everything (23790 is in DB, 31920/40000 are in empty)
     rc2, calls2, last2 = run_job(reply)
     assert (rc2, calls2) == (0, [])
     assert "stopped=done listed=0" in last2
 
-    # --retry-empty re-checks 31920 and 40000 only
     rc3, calls3, _ = run_job(reply, "--retry-empty")
     assert (rc3, calls3) == (0, [("3192", None), ("4000", None)])
 
@@ -166,13 +164,11 @@ def test_list_job_stops_on_limit_and_min_remaining_at_issuer_boundary(run_job) -
             "next_cursor": None,
         })
 
-    # --limit 1 finishes the current issuer's second page atomically, then stops before the next issuer
     rc, calls, last = run_job(multi_page, "--limit", "1")
     assert rc == 0
     assert calls == [("1301", None), ("1301", "p2")]
     assert "stopped=limit listed=3 done=1" in last and "requests=2" in last and "left=2" in last
 
-    # --min-remaining 1890 fetches 2379 (header=1890) and stops before 3192
     rc2, calls2, last2 = run_job(multi_page, "--min-remaining", "1890")
     assert rc2 == 0
     assert calls2 == [("2379", None)]
