@@ -144,3 +144,12 @@ def test_cell_merge_preserves_unmatched_tokens_and_other_lines():
         for x,y,word in [(10,10,"純利益"),(50,10,"ム"),(75,10,"105"),(110,10,"不明"),(50,50,"次期")]
     )
     assert ocr.clean_tsv(tsv, [Cell(45,10,100,25,"▲7,105")])[0] == "純利益 ▲7,105 不明\n次期"
+
+
+def test_four_is_not_a_plus_sign():
+    from PIL import Image, ImageDraw, ImageFont
+    from app.market.briefing_cells import _number
+
+    image = Image.new("L", (220, 80))
+    ImageDraw.Draw(image).text((5, 5), "40,000", font=ImageFont.load_default(size=48), fill=255)
+    assert _number(np.asarray(image) >= 128) == "40,000"

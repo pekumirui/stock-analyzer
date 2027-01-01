@@ -93,7 +93,8 @@ def _prefix(mask):
         mid > 0.32
         and top < 0.29
         and bottom < 0.29
-        and mask.sum(axis=0).max() >= 0.85 * h
+        and mask[:, w // 2].sum() >= 0.85 * h
+        and mask[h // 2].sum() >= 0.85 * w
     ):
         return "+"
     return None
