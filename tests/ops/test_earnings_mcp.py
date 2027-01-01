@@ -349,7 +349,8 @@ def test_earnings_detail(app_env):
 
 def _detail_years(years):
     def row(rng, kind, period="2Q"):
-        return {"range": rng, "period": period, "kind": kind, "disclosed_date": "2026-11-05", "values": {"net_sales": 1e6},
+        return {"range": rng, "period": period, "kind": kind, "disclosed_date": "2026-11-05",
+                "fiscal_year_end": "2027-03-31", "values": {"net_sales": 1e6},
                 "progress": {"net_sales": 50.0}}
     fys = ["23.3", "24.3", "25.3", "26.3", "27.3"]
     payload = {**DETAIL,
@@ -683,3 +684,56 @@ def test_app_get_stays_on_loopback_paths(monkeypatch):
     monkeypatch.setenv("MCP_APP_HTTP", "http://example.com")
     text, err = m.call_tool("stock_overview", {"code": "2674"})
     assert err and "loopback" in text
+
+
+def _quarter(fy, period, sales, consolidated=True):
+    return {"range": f"{fy[2:4]}.{period}", "period": period, "kind": "single", "disclosed_date": "2026-10-13",
+            "fiscal_year_end": fy, "consolidated": consolidated, "values": {"net_sales": sales * 1e6}, "growth": None}
+
+
+def _detail_with_actuals(actuals, quarterly, **args):
+    asked = []
+
+    def get_json(path, params, _timeout):
+        asked.append((path, params))
+        if path.endswith("/model/context"):
+            if actuals is None:
+                raise ValueError("HTTP 500")
+            return {"actuals": actuals}
+        return {**DETAIL, "quarterly": quarterly}
+    return et.tool_earnings_detail(args, get_json, "23790"), asked
+
+
+SEGMENT_HEAD = ("事業別の3か月（百万円。売上は外部売上。事業名は開示のまま。2027-2Q は 2027 年に終わる期の 2Q。"
+                "空欄は開示が無いか、3か月に分けられない期）")
+
+
+def test_earnings_detail_adds_sga_and_segments_by_quarter():
+    quarterly = [_quarter("2026-02-28", "FY", 12474), _quarter("2027-02-28", "1Q", 13719), _quarter("2027-02-28", "2Q", 11831)]
+    actuals = {"quarters": {"2026-2Q": {"sga": 9000.0}, "2026-4Q": {"sga": 9918.16}, "2027-2Q": {"sga": 10800.0}},
+               "segments": {"2025-4Q": {"items": {"古い事業": {"salesQ": 1.0, "profitQ": 1.0}}},
+                            "2026-4Q": {"items": {"人材": {"salesQ": 10882.4, "profitQ": 2624.2}, "DX": {"salesQ": 1592.0, "profitQ": 853.0}}},
+                            "2027-2Q": {"items": {"人材": {"salesQ": 10204.5, "profitQ": 247.3}, "DX": {"salesQ": 1626.1},
+                                                  "調整項目": {"sales": None, "profitQ": -1796.9}}}}}
+    text, asked = _detail_with_actuals(actuals, quarterly)
+    single = _table(text, "3か月")
+    assert [(r["販管費"], r["販管費増減%"]) for r in single] == [("9,918", ""), ("", ""), ("10,800", "+20.0")]
+    assert _table(text, SEGMENT_HEAD) == [
+        {"四半期": "2026-4Q", "人材 売上": "10,882", "人材 利益": "2,624", "DX 売上": "1,592", "DX 利益": "853", "調整項目 利益": ""},
+        {"四半期": "2027-2Q", "人材 売上": "10,204", "人材 利益": "247", "DX 売上": "1,626", "DX 利益": "", "調整項目 利益": "-1,797"}]
+    assert asked[-1] == ("/api/stock/23790/model/context", {"consolidation": "consolidated"})
+
+
+def test_earnings_detail_reads_segments_as_of_the_report_and_its_basis():
+    quarterly = [_quarter("2027-03-31", "1Q", 100, consolidated=False)]
+    for args, cut in (({"as_of": "2026-09-01T12:00"}, "2026-09-01T12:00"), ({"disclosure_no": "20260806511357"}, "2026-08-06T14:00:00")):
+        params = _detail_with_actuals({}, quarterly, **args)[1][-1][1]
+        assert params["consolidation"] == "non_consolidated" and params["as_of"].startswith(cut)
+
+
+def test_earnings_detail_without_segments_or_context():
+    quarterly = [_quarter("2027-02-28", "1Q", 100)]
+    one = {"segments": {"2027-1Q": {"items": {"全社": {"salesQ": 1.0, "profitQ": 1.0}}}}}
+    assert "事業別" not in _detail_with_actuals(one, quarterly)[0]
+    assert "事業別の3か月\n読めませんでした" in _detail_with_actuals(None, quarterly)[0]
+    assert len(_detail_with_actuals({}, [])[1]) == 1

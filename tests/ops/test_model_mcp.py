@@ -355,56 +355,17 @@ def test_財務モデルの分類のツールは引数を厳しく見るツー�
     assert next(group[2] for group in m.TOOL_GROUPS if group[0] == "財務モデル") == model_tools.TOOL_NAMES
 
 
-def test_model_snapshot_は_as_of_時点の四半期単独_PL_会社計画_BS_株価を一度に返す(_app_over_test_client):
+def test_earnings_detail_は_as_of_時点の販管費だけを読む(_app_over_test_client):
     seed_company(with_revision=False)
-    assert _call("model_snapshot", {"code": JULY})[1]
-    assert _call("model_snapshot", {"code": JULY, "as_of": "2026-12-10", "consolidated": "false"})[1]
-    assert not _app_over_test_client
-
-    def read(cut, **extra):
-        text, err = _call("model_snapshot", {"code": JULY, "as_of": cut, **extra})
+    got = {}
+    for cut in ("2026-12-10T15:29", "2026-12-10T23:00"):
+        text, err = _call("earnings_detail", {"code": JULY, "as_of": cut})
         assert not err, text
-        return json.loads(text)
-
-    before = read("2026-12-10T15:29")
-    after = read("2026-12-10T23:00")
-    assert list(before["quarters"])[-1] == "2026-4Q" and list(after["quarters"])[-1] == "2027-1Q"
-    assert len(after["quarters"]) <= model_tools.SNAPSHOT_QUARTERS
-    assert after["quarters"]["2027-1Q"]["net_sales"] == pytest.approx(150)
-    assert after["guidance"]["ranges"] == {"net_sales": [500.0, 540.0]}
-    assert after["market"]["price"] == 980.0 and after["market"]["netShares"] == pytest.approx(9_600_000)
-    assert (after["unit"], after["consolidation"], after["as_of"]) == ("JPY million", "consolidated", "2026-12-10T23:00")
-    assert set(after) >= {"latestBsDate", "period", "rows"}
-    blind = read("2026-12-10T23:00", include_price=False)
-    assert not (set(blind["market"]) & model_tools.PRICE_MARKET_KEYS)
-    assert blind["market"]["netShares"] == pytest.approx(9_600_000)
-    assert _call("model_snapshot", {"code": JULY, "as_of": "2026-12-10", "include_price": "false"})[1]
-    assert read("2026-12-10T23:00", consolidated=False)["quarters"] == {}
-    assert set(_app_over_test_client) == {("GET", f"/api/stock/{JULY}/model/context")}
-
-
-def test_model_snapshot_の_BS_は開示時刻と連結区分で直近の一列を選ぶ():
-    from tests.market.test_stock_financials import STITCH, _stitched
-    from tests.xbrl.test_three_statements import Seeder, x
-
-    s = Seeder()
-    _stitched(s)
-    s.facts(903, "2025-03-31", [x("CurrentAssets", "i", 30)])
-    s.close()
-
-    def read(cut, **extra):
-        text, err = _call("model_snapshot", {"code": STITCH, "as_of": cut, **extra})
-        assert not err, text
-        return json.loads(text)
-
-    before = read("2025-06-20T14:59")
-    after = read("2025-06-20T15:00")
-    assert before["latestBsDate"] == "2024-09-30" and before["rows"]["total_assets"]["value"] == 20
-    assert "cash" not in before["rows"]
-    assert after["latestBsDate"] == "2025-03-31" and after["rows"]["cash"]["value"] == 30
-    assert after["period"]["doc_id"] == "D903" and after["market"]["cashM"] == 30
-    assert read("2025-06-20T15:00", consolidated=False)["rows"]["total_assets"]["value"] == 25
-    assert read("2024-10-01")["latestBsDate"] is None
+        head, *rows = [line.split("\t") for line in _section(text, "3か月") if line]
+        assert "販管費" in head
+        got[cut] = [r[0] for r in rows][-1]
+    assert got["2026-12-10T15:29"] != got["2026-12-10T23:00"]
+    assert ("GET", f"/api/stock/{JULY}/model/context") in _app_over_test_client
 
 
 def test_複数AIが独立系列で保存できmodel_key指定で取得と更新ができる():
@@ -588,11 +549,3 @@ def test_次Q単独の増減益と発表実績と前提別の試算():
     value, year, dy, last, dq, reported, error = map(float, op.split("\t")[1:])
     assert year == -10 and dy == pytest.approx(value + 10)
     assert last == reported == 0 and dq == value and error == -value
-
-
-def test_次Qのスナップショットは本決算の次を翌期1Qとする():
-    ctx = {"code": "12340", "consolidation": "consolidated", "actuals": {"quarters": {"2026-4Q": {}}}}
-    focus = json.loads(model_tools.snapshot_text(ctx, "2026-12-10"))["nextQuarter"]
-    assert (focus["quarter"], focus["yearAgo"], focus["previous"]) == ("2027-1Q", "2026-1Q", "2026-4Q")
-    ctx["actuals"] = {}
-    assert json.loads(model_tools.snapshot_text(ctx, "2026-12-10"))["nextQuarter"] is None

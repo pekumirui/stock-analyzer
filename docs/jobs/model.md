@@ -34,7 +34,7 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 ## 書ける経路
 
 - `PUT` と `PATCH` は同じホストの MCP プロセスからだけ受ける。プロキシを通った要求（`X-Forwarded-For` か `X-Real-IP` がある）は `403 FORBIDDEN`。月次の書き込みと同じ `forbid_proxied_write`
-- MCP プロセスは DB に直に書かない。書き込みは loopback の HTTP で FastAPI に送る。`model_snapshot` と、`model_compute` に保存前の `doc` を渡したときの DB 文脈の取得には読み取り専用の `GET /api/stock/{code}/model/context` を使い、計算自体は MCP プロセスの中で `app.fin_model` を呼ぶ
+- MCP プロセスは DB に直に書かない。書き込みは loopback の HTTP で FastAPI に送る。`earnings_detail` の販管費と事業別、`model_compute` に保存前の `doc` を渡したときの DB 文脈の取得には読み取り専用の `GET /api/stock/{code}/model/context` を使い、計算自体は MCP プロセスの中で `app.fin_model` を呼ぶ
 - 財務モデルの分類の 11 本のツール（レポートの 4 本を含む）は、inputSchema に無い引数を受けると何もせずにエラーを返す。打ち間違えた引数が黙って無視され、別の結果に見えるのを防ぐ。ほかのツールは今までどおり知らない引数を無視する
 
 ## 銘柄分析レポート
@@ -66,7 +66,7 @@ AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE 
 
 ### 次Q単独の予想
 
-`model_snapshot.nextQuarter` の対象期は単独実績の最終期の次。文書では `nextQuarter.quarter` を actualThrough の次に合わせ、drivers に行ID、資料公表日、出所、観測、仮定、見直し条件を保存する。公表日は基準日まで。同日内の時刻は分析時に確認する。bear と bull は対象期の行を指定する。nextQuarter と両シナリオは必須。
+対象期は単独実績の最終期の次（本決算の次は翌期の 1Q）。文書では `nextQuarter.quarter` を actualThrough の次に合わせ、drivers に行ID、資料公表日、出所、観測、仮定、見直し条件を保存する。公表日は基準日まで。同日内の時刻は分析時に確認する。bear と bull は対象期の行を指定する。nextQuarter と両シナリオは必須。
 
 `model_compute` に `doc` を渡す試し計算だけは、計算に使わない説明の欄（`basis`・`theses`・`segments` の調査文と `kpiRows`・`nextQuarter` の `drivers` など。`document.py` の `TrialDocument`）の不足で止めない。保存の検証はすべて必須のままで、不足は「保存の前に直す説明の欄」として件数を返す。式・行の参照・事業の売上と利益の行など、計算に関わる誤りは試し計算でも止める。
 

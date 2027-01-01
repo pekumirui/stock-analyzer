@@ -272,9 +272,8 @@ def test_model_context_は文書の_meta_と_horizon_を既定に使う(db):
     got = model_context(db, CODE, doc=doc)
     assert got["market"]["asOfPrice"] == 980.0
     assert got["actuals"]["postSaveQuarters"] == ["2027-1Q"]
-    assert "bs" not in got
-    assert model_context(db, CODE, doc={"meta": "壊れた"}, with_bs=True)["bs"] == {
-        "latestBsDate": None, "period": None, "rows": {}}
+    assert set(got) == {"market", "actuals"}
+    assert model_context(db, CODE, doc={"meta": "壊れた"})["actuals"]["quarters"]
 
 
 def test_直近_BS_の現預金と有利子負債からネット現金を出す(db):

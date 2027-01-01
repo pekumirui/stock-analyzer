@@ -55,9 +55,9 @@ def test_手引きの上限と識別子の規則は契約と同じ():
     assert [phrase for phrase in phrases if phrase not in text] == []
 
 
-def test_手引きは_6000_字以下でツールの引数表と画面向けの内部構造を持たない():
+def test_手引きは_6600_字以下でツールの引数表と画面向けの内部構造を持たない():
     text = _text()
-    assert len(text) <= 6000
+    assert len(text) <= 6600
     assert "## ツールと引数" not in text and "computed." not in text and "plan." not in text
 
 
