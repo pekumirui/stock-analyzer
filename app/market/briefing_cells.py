@@ -15,6 +15,7 @@ class Cell:
     right: int
     bottom: int
     value: str
+    has_unit: bool = False
 
 
 def _runs(mask):
@@ -72,9 +73,11 @@ def _digit(mask):
 
 def _prefix(mask):
     h, w = mask.shape
+    if h < 3 and w < 5:
+        return None
     if h < w * 0.3 and mask.mean() > 0.72:
         return "-"
-    if not 0.65 < h / w < 1.3:
+    if h < 5 or not 0.65 < h / w < 1.3:
         return None
     top, mid, bottom = (part.mean() for part in np.array_split(mask, 3))
     spans = [np.flatnonzero(part.any(axis=0)) for part in np.array_split(mask, 5)]
@@ -155,6 +158,20 @@ def _rules(gray):
     ]
 
 
+def _signed_amount(mask):
+    runs = _runs(mask.any(axis=0))
+    if not 3 <= len(runs) <= 18:
+        return None
+    start, end = runs[0]
+    if _prefix(_trim(mask[:, start:end])) not in ("+", "△", "▲"):
+        return None
+    for _, stop in reversed(runs[1:-1]):
+        value = _number(mask[:, :stop])
+        if value and value[0] in "+△▲":
+            return start, stop, value
+    return None
+
+
 def _ruled(gray):
     output = []
     lines = _rules(gray)
@@ -168,6 +185,7 @@ def _ruled(gray):
         if len(vertical) < 4:
             continue
         row = []
+        amounts = []
         for (_, left), (right, _) in zip(vertical, vertical[1:]):
             if right - left < 20:
                 continue
@@ -179,8 +197,14 @@ def _ruled(gray):
                 value = _number(mask[y1:y2])
                 if value:
                     row.append(Cell(left, top + y1, right, top + y2, value))
+                elif amount := _signed_amount(mask[y1:y2]):
+                    start, stop, value = amount
+                    amounts.append(
+                        Cell(left + start, top + y1, left + stop, top + y2, value, True)
+                    )
         if len({c.x for c in row}) >= 2:
             output.extend(row)
+        output.extend(amounts)
     return output
 
 

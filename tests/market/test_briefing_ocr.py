@@ -165,3 +165,28 @@ def test_short_strokes_stay_in_label_and_small_chart_ticks_stay_separate():
         ])
     )
     assert ocr.clean_tsv(tsv, [Cell(100, 10, 170, 46, "2,720")])[0] == "3,000\n一般 7 2,720"
+
+
+@pytest.mark.parametrize("sign,raw,amount,unit", [("△","ん","353","人"), ("+","十","1.5","ポイント")])
+def test_sign_before_unit_requires_same_digits_and_position(sign, raw, amount, unit):
+    from app.market.briefing_cells import Cell
+
+    tsv = "\n".join(
+        f"5\t1\t1\t1\t1\t1\t{x}\t20\t20\t20\t90\t{word}"
+        for x,word in [(20,raw),(40,amount),(60,unit)]
+    )
+    assert ocr.clean_tsv(tsv, [Cell(20,20,60,40,sign+amount,True)])[0] == sign+amount+unit
+    for cell in [Cell(20,20,60,40,sign+"14",True), Cell(20,120,60,140,sign+amount,True)]:
+        assert ocr.clean_tsv(tsv, [cell]) == ocr.clean_tsv(tsv)
+
+
+def test_signed_amount_stops_at_unit():
+    from PIL import Image, ImageDraw, ImageFont
+    from app.market.briefing_cells import _signed_amount
+
+    image = Image.new("L", (250, 80))
+    draw = ImageDraw.Draw(image)
+    draw.polygon([(5,46),(23,14),(41,46)], fill=255)
+    draw.text((50, 0), "353", font=ImageFont.load_default(size=48), fill=255)
+    draw.rectangle((160,10,195,46), fill=255)
+    assert _signed_amount(np.asarray(image) >= 128)[2] == "▲353"
