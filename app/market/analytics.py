@@ -1385,7 +1385,7 @@ def half_plan_rows(hist: list[Statement], stmt: Statement, withdrawn: Withdrawn 
     if not stated:
         return []
     shown = [("initial", stated[0])]
-    if plans[-1] is not None and plans[-1][1] != stated[0][1]:
+    if plans[-1] is not None and any(plans[-1][1][k] != stated[0][1][k] for k in PL_KEYS):
         shown.append(("latest", plans[-1]))
     actual = metrics(stmt)
     return [_with_bounds({"kind": kind, "disclosed_date": s.disclosed_date.isoformat(),

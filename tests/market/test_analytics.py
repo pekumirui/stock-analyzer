@@ -370,6 +370,8 @@ def test_half_plan_is_the_first_and_the_last_plan_before_the_report() -> None:
 
     first = ("initial", "2025-05-10", 300.0, 90.0, 75.0)
     assert rows() == [first]
+    q1.f2_eps = 12.3
+    assert rows() == [first]
     cut = _stmt("cut", "2Q", FY26, date(2025, 10, 28), 0, doc=REV)
     cut.f2_net_sales, cut.f2_operating_profit = 270.0, 30.0
     assert rows(cut) == [first, ("latest", "2025-10-28", 270.0, 100.0, 100.0)]
