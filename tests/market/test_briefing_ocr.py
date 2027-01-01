@@ -153,3 +153,15 @@ def test_four_is_not_a_plus_sign():
     image = Image.new("L", (220, 80))
     ImageDraw.Draw(image).text((5, 5), "40,000", font=ImageFont.load_default(size=48), fill=255)
     assert _number(np.asarray(image) >= 128) == "40,000"
+
+
+def test_short_strokes_stay_in_label_and_small_chart_ticks_stay_separate():
+    from app.market.briefing_cells import Cell
+
+    tsv = "\n".join(
+        f"5\t1\t1\t1\t{i}\t1\t{x}\t{y}\t20\t{height}\t90\t{word}"
+        for i, (x,y,height,word) in enumerate([
+            (0, 22, 2, "一"), (22, 18, 20, "般"), (60, 8, 16, "3,000"), (65, 23, 7, "7")
+        ])
+    )
+    assert ocr.clean_tsv(tsv, [Cell(100, 10, 170, 46, "2,720")])[0] == "3,000\n一般 7 2,720"

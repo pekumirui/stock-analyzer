@@ -105,7 +105,7 @@ def clean_tsv(tsv: str, numeric: list[Cell] | None = None) -> tuple[str, float]:
                 ):
                     if any(c.x <= x + width / 2 < c.right for c in row_cells):
                         continue
-                    if abs(nearest - center) <= 0.65 * height:
+                    if not re.search(r"\d", token) or abs(nearest - center) <= 0.65 * height:
                         key = nearest
                 positions.setdefault(key, center)
             lines[key].append((token, float(cols[10]), x, width, height, False))
