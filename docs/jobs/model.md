@@ -66,7 +66,7 @@ AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE 
 - 同じ版・同じ `author_ai` の最新のレポートと `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにそのレポートを返す（`unchanged: true`）。比べるのは同じ AI の最新の 1 本だけで、前に出した文書に戻すと新しい行になる
 - 数の正本はモデルで、レポートは数の表を持たない。本文の Markdown に数を書くのはよい。次の決算で見る KPI はモデルの論点の `nextQuarterCheck` に書き、レポートには持たない。検証のやりとりそのものも保存しない
 - 文書の誤り（知らないキー、立場の値、字数・個数の上限など）は保存せず、`422 REPORT_INVALID` の `error.issues` に issue を全部返す。上限は字数と個数で掛け、文書全体は MCP で送れる大きさに収まる
-- 書き込み（`POST` と `DELETE`）は `forbid_proxied_write` で loopback だけ。`dry_run: true` は検証だけで書かない。このときだけ `model_key` と `model_revision` を両方とも省ける（モデルを保存する前に下書きを検証するため）
+- 書き込み（`POST`・`PATCH`・`DELETE`）は `forbid_proxied_write` で loopback だけ。`dry_run: true` は検証だけで書かない。このときだけ `model_key` と `model_revision` を両方とも省ける（モデルを保存する前に下書きを検証するため）
 - 一覧は保存の新しい順。`model_key` と `model_revision` で絞れる。行には文書から `stance` と `stanceReason` を出す
 
 ## 対象外
