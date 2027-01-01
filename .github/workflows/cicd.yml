@@ -6,10 +6,13 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - ".claude/memory/**"
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!docs/**"
+      - "!.claude/memory/**"
+      - "app/fin_model/guide.md"
+      - "analyzer/agent_forecast/prompt.md"
   workflow_dispatch:
     inputs:
       bump:
