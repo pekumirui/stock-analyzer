@@ -259,6 +259,35 @@ def test_run_saves_pdfs_whose_urls_contain_non_ascii(tmp_path: Path) -> None:
     assert "%E5%B9%B4%E5%B9%B4" in mixed_path and "%20" in mixed_path
 
 
+def _pdf_with_info(*, mod_date: str | None = None, created: str | None = None) -> bytes:
+    info = []
+    if created is not None:
+        info.append(f"/CreationDate ({created})")
+    if mod_date is not None:
+        info.append(f"/ModDate ({mod_date})")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+        ("<< " + " ".join(info) + " >>").encode(),
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{index} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n".encode()
+    out += b"0000000000 65535 f \n"
+    for offset in offsets[1:]:
+        out += f"{offset:010d} 00000 n \n".encode()
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R /Info 4 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n"
+    ).encode()
+    return bytes(out)
+
+
 def test_pdf_date_string_becomes_jst() -> None:
     assert mod.parse_pdf_date("D:20261110061810Z") == _at(2026, 11, 10, 15, 18, 10)
     assert mod.parse_pdf_date("D:20260512144728+09'00'") == _at(2026, 5, 12, 14, 47, 28)
@@ -266,6 +295,22 @@ def test_pdf_date_string_becomes_jst() -> None:
     assert mod.parse_pdf_date("D:20260512") == _at(2026, 5, 12)
     assert mod.parse_pdf_date("D:20261399") is None
     assert mod.parse_pdf_date("") is None
+    assert mod.parse_pdf_date("D:19900101000000+09'00'") == _at(1990, 1, 1)
+    assert mod.parse_pdf_date("D:19891231235959+09'00'") is None
+    assert mod.parse_pdf_date("D:051110091353+09'00'") is None
+    assert mod.parse_pdf_date("D:20260512144728+24'00'") is None
+    assert mod.parse_pdf_date("D:20260512144728+99'00'") is None
+    assert mod.parse_pdf_date("D:99991231235959Z") is None
+    assert mod.parse_pdf_date("D:00010101000000-12'00'") is None
+    assert mod.parse_pdf_date("D:19900101000000+14'00'") is None
+
+
+def test_pdf_date_falls_back_when_moddate_year_is_impossible() -> None:
+    created = "D:20231109134847+09'00'"
+    broken = "D:051110091353+09'00'"
+    assert mod.pdf_date(_pdf_with_info(mod_date=broken, created=created)) == _at(2023, 11, 9, 13, 48, 47)
+    assert mod.pdf_date(_pdf_with_info(mod_date=broken, created="D:19800101000000+09'00'")) is None
+    assert mod.pdf_date(_pdf_with_info(mod_date=broken)) is None
 
 
 def test_run_saves_and_indexes_then_skips(tmp_path: Path) -> None:
