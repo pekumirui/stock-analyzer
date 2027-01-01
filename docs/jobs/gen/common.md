@@ -203,6 +203,25 @@ flowchart LR
 | `--limit` | int | `MAX_PER_RUN` | 1 回に入れる件数の上限。残りは次の回が入れる。corpus.db の排他ロックを長く持たないため |
 | `--dry-run` | フラグ |  | 入れていない開示と本文の在りかを数えるだけ。corpus.db に書かず、PDF も取らない |
 
+## corpus/timely_list_irbank
+
+`jobs/corpus/timely_list_irbank.py`
+
+- 起動: 毎日 00:50（`--since 2021-08-01 --until 2026-11-20 --limit 2110 --min-remaining 1890`）
+- 書き込み: （観測なし）
+- 読み取りだけ: （観測なし）
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--since` | date.fromisoformat |  | この日（YYYY-MM-DD）以降に公表された開示だけ |
+| `--until` | date.fromisoformat | `None` | この日（YYYY-MM-DD）までに公表された開示だけ。既定は今日（JST） |
+| `--limit` | int | `0` | この実行で使う API 請求回数の上限。0 で上限まで |
+| `--min-remaining` | int | `0` | 日次残枠がこの回数以下になったら次の社へ進まず止まる。0 で無効 |
+| `--sleep` | float | `1.1` | 請求の間隔（秒）。API は 1 分 60 回まで。既定 1.1 |
+| `--retry-empty` | フラグ |  | 0 件だった社の記録を捨てて、もう一度取りにいく |
+| `--dest` | Path | `None` | 0 件記録 JSON の置き場。既定は data/timely |
+| `--dry-run` | フラグ |  | 対象の社数を数えるだけ。IRBANK に求めず DB にも書かない |
+
 ## corpus/timely_pdf
 
 `jobs/corpus/timely_pdf.py`
@@ -222,7 +241,7 @@ flowchart LR
 
 `jobs/corpus/timely_pdf_irbank.py`
 
-- 起動: 毎日 00:50（`--since 2021-08-01 --limit 3000`）
+- 起動: 毎日 02:35（`--since 2021-08-01 --limit 1500`）
 - 書き込み: （観測なし）
 - 読み取りだけ: `briefing_documents`, `stocks`, `tdnet_disclosures`, `tdnet_pdf_documents`, `xbrl_documents`, `xbrl_filings`
 

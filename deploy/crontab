@@ -143,9 +143,9 @@ SHELL=/bin/bash
 # e-Stat（生産動態の年報、貿易統計）。ESTAT_APP_ID が無ければ何もしない
 10 7 * * 1 cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/supply/material_stats.py --source estat
 
-# 適時開示の PDF の過去分（tdnet_disclosures に一覧がある 2021-08-01 以降）を IRBANK の API から data/timely に残す（KAB-895・KAB-935）。新しい順に 1 日 3,000 件（約 70 分）。left=0 になったら外す
-# IRBANK の 1 日 4,000 回は API と MCP で共通。残りを tdnet_pdf_ingest（190 件）と MCP に空けておく。1 分 60 回の上限もあるので tdnet_pdf_ingest の前に終わる時刻に置く
-50 0 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --limit 3000
+# 2026-11-15 より前の適時開示の一覧（tdnet_disclosures に origin=irbank が無い社）を IRBANK の API から埋める（KAB-1026）。1 日 2,110 回（約 45 分）。left=0 になったら外す
+# IRBANK の 1 日 4,000 回は API と MCP で共通。tdnet_pdf_ingest（190）・timely_pdf_irbank（1,500）・残り枠（200）の 1,890 回を残して止まる
+50 0 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/corpus/timely_list_irbank.py --since 2021-08-01 --until 2026-11-20 --limit 2110 --min-remaining 1890
 
 # 1 年以上前の決算説明資料 → OneDrive へ移動（KAB-345）。動く条件は docs/DESIGN_backup.md（KAB-717）。毎日 1 回（KAB-353）。
 # PTS・edinet_archive・backup_data・backup_db と開始をずらす。
@@ -154,6 +154,10 @@ SHELL=/bin/bash
 
 # 字が横線になった短信 PDF の HTML を IRBANK の API から取り直す（KAB-572・KAB-753。一覧 7,181 件、1 日 190 件で約 38 日。上限は適時開示の過去分の取込と共有）。終わったら外す
 20 2 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/xbrl/tdnet_pdf_ingest.py --redo config/xbrl/tdnet_pdf_redo.txt --limit 190
+
+# 適時開示の PDF の過去分（tdnet_disclosures に一覧がある 2021-08-01 以降）を IRBANK の API から data/timely に残す（KAB-895・KAB-935・KAB-1026）。新しい順に 1 日 1,500 件（約 35 分）。left=0 になったら外す
+# 1 分 60 回の上限を避けるため、timely_list_irbank（00:50）・tdnet_pdf_ingest（02:20）の後に置く
+35 2 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --limit 1500
 
 # data/ の取り直せない原本（対象は jobs/ops/backup_data.py の KINDS）を OneDrive へ送る。送り方と BACKUP_OFFSITE_MOVE は docs/DESIGN_backup.md（KAB-717。sync はしない）
 # data/xbrl と data/monthly に書くジョブと backup_db の間に置く。data/edinet は edinet_archive と重なる（10 分より古い ZIP だけ送る）。

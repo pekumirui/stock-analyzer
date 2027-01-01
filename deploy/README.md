@@ -354,7 +354,15 @@ python jobs/market/briefing_index.py --code 6857 --dry-run
 deploy/cron-run.sh jobs/market/briefing_index.py --limit 0
 ```
 
-IRBANK の API の上限は、アカウントで 1 日 4,000 回（Pro。JST 0 時に戻る）。IRBANK の MCP（IRBANK Connect）も同じ枠を使う。開示一覧（1 ページ 100 件）も PDF も 1 回と数える。毎日の cron `tdnet_pdf_ingest`（190 件）と `timely_pdf_irbank`（過去分。3,000 件）で 3,190 回を使い（時刻は [JOBS.md](../docs/JOBS.md)）、残りの約 800 回を MCP とほかのツールで分ける。`timely_irbank`・`verify_financials --fetch-pdf` で 800 回より多く使う日は、`timely_pdf_irbank` の `--limit` を減らす。
+IRBANK の API の上限は、アカウントで 1 日 4,000 回（Pro。JST 0 時に戻る）。IRBANK の MCP（IRBANK Connect）も同じ枠を使う。開示一覧（1 ページ 100 件）も PDF も 1 回と数える。毎日の cron `timely_list_irbank`（過去一覧の穴埋め。2,110 回）・`tdnet_pdf_ingest`（190 件）・`timely_pdf_irbank`（過去 PDF。1,500 件）で 3,800 回を使い（時刻は [JOBS.md](../docs/JOBS.md)）、残りの約 200 回を MCP とほかのツールで分ける。`timely_list_irbank` が終わったら crontab から外して `timely_pdf_irbank` の `--limit` を戻す。
+
+2026-11-15 より前の適時開示の一覧のうち `tdnet_disclosures` に `origin=irbank` が無い社は、cron の `timely_list_irbank` が 1 日 1 回 IRBANK から埋める（KAB-1026）。一覧だけを取り、PDF 取得は `timely_pdf_irbank`、corpus 投入は `timely` に任せる。`stopped=limit`・`stopped=min_remaining`・`stopped=daily_limit` で終わり、翌日の回が続きから取る。`left=0` になったら crontab の行を外す。残りの社数を見るとき:
+
+```bash
+python jobs/corpus/timely_list_irbank.py --since 2021-08-01 --until 2026-11-20 --dry-run
+```
+
+期間内に TDnet 開示が 0 件だった社（`data/timely/irbank_list_empty.json`）は次から飛ばす。取り直すときは `--retry-empty` を付ける。
 
 `timely_irbank`（TDnet が消した過去の適時開示を IRBANK の API から `corpus.db` へ。PDF は `data/timely` に残す。KAB-749）も cron に入れず手で回す。`.env` に `IRBANK_API_KEY` が要る。銘柄ごとの一覧の TDnet の行はすべて `stock.db` の `tdnet_disclosures` に入れ（KAB-842）、本文が stock.db にも `data/timely` にも無い開示だけ PDF を取る。1 日の上限で `stopped=daily_limit` になったら、翌日に最後の行の `last=` を `--from` に渡して続ける。`--until-code` はその銘柄の手前で止める。入れ済みの開示は取らない:
 

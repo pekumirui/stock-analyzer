@@ -107,6 +107,7 @@ flowchart LR
   n12 --> n1
   n12 --> n2
   n12 --> n9
+  n12 --> n10
   n12 --> n21
   n13 --> n2
   n13 --> n5
@@ -194,7 +195,6 @@ flowchart LR
   n16 --> n28
   n16 --> n29
   n17 --> n3
-  n17 --> n7
   n17 --> n11
   n19 --> n18
   n19 --> n23
@@ -244,7 +244,7 @@ flowchart LR
 | `app/transcripts` | `app`, `app/corpus` |
 | `app/xbrl` | `app`, `app/edinet`, `app/market`, `vendor` |
 | `jobs` | `app`, `app/monthly` |
-| `jobs/corpus` | `app`, `app/corpus`, `app/edinet`, `app/transcripts`, `jobs`, `jobs/xbrl` |
+| `jobs/corpus` | `app`, `app/corpus`, `app/edinet`, `app/transcripts`, `app/xbrl`, `jobs`, `jobs/xbrl` |
 | `jobs/edinet` | `app`, `app/edinet`, `app/market`, `app/xbrl`, `vendor` |
 | `jobs/lake` | `app/corpus`, `app/lake` |
 | `jobs/literature` | `app`, `app/lake`, `app/literature` |
@@ -257,7 +257,7 @@ flowchart LR
 | `mcp` | `app`, `app/bulk`, `app/corpus`, `app/fin_model`, `app/lake`, `app/literature`, `app/market`, `app/paper_trade`, `app/xbrl` |
 | `tools` |  |
 | `tools/ci` | `tools/dataflow`, `tools/jobs`, `tools/mcp`, `tools/overview`, `tools/schema`, `tools/screen`, `tools/settings` |
-| `tools/corpus` | `app`, `app/corpus`, `app/market`, `app/xbrl`, `jobs` |
+| `tools/corpus` | `app`, `app/corpus`, `app/xbrl`, `jobs` |
 | `tools/dataflow` | `app` |
 | `tools/jobs` | `tools/dataflow`, `tools/mcp` |
 | `tools/lint` |  |
