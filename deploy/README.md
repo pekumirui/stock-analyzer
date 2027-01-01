@@ -191,7 +191,7 @@ OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `dat
 
 `/mcp` と `/analyst/mcp` はコンパクトな一覧だけを返す。接続 URL の変更は不要。以前の一覧が残る場合はクライアントで再取得する。旧 URL の `view` は無視する。**従来の `?view=compact` でも管理用トークンなら書き込める**。読み取りだけを許可する接続には分析用の口座と `/analyst/mcp` を使う。
 
-- AI は引数や制約が不明なときに `tool_help({"tool":"stock_overview"})` で該当する定義を取得し、`read({"tool":"stock_overview","args":{"code":"7203"}})` で読む。読み取り可能な名前は read の tool の列挙値にある。
+- 読み取りツールごとの引数は read の args の説明に `fx_rates(from, to, pair?=USD/JPY, …)` の形で並べる（`?` は省略可、`[]` は配列、`=` の右は 4 つまでの選択肢か、スキーマの `default` の既定値）。AI は引数の意味や制約が不明なときに `tool_help({"tool":"stock_overview"})` で該当する定義を取得し、`read({"tool":"stock_overview","args":{"code":"7203"}})` で読む。読み取り可能な名前は read の tool の列挙値にある。
 - 管理用の書き込みは機能ごとに個別のツールで公開する。AI には先に tool_help で注意事項を確認するよう案内する。ヘルプの取得は実行許可を与えない。read から書き込みはできない。
 - read の args と書き込みの引数で必須項目が欠けるか未定義の項目がある場合は、実行せずエラーにその機能の詳細を添える。サーバーは再実行しない。
 - 既存スクリプトのため、従来の名前での読み取りも同じ権限で受け付け、従来の結果形式を返す。口座の履歴には実際の機能名と引数が残る。

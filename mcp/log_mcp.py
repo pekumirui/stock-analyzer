@@ -1575,6 +1575,8 @@ def _fx_eur_rates(conn: sqlite3.Connection, as_of: str, quotes: tuple[str, ...])
 
 def _fx_pair_args(args: dict[str, Any]) -> tuple[str, str]:
     _earliest, _note, err, _cross, _need, parse_pair = _fx_mod()
+    if not any(args.get(key) for key in ("pair", "base", "quote")):
+        args = {"pair": FX_DEFAULT_PAIR}
     try:
         return parse_pair(args.get("pair"), args.get("base"), args.get("quote"))
     except err as exc:
@@ -1624,6 +1626,7 @@ def tool_fx_rate(args: dict[str, Any]) -> str:
     return json.dumps(body, ensure_ascii=False, indent=2)
 
 
+FX_DEFAULT_PAIR = "USD/JPY"
 FX_INTERVALS = ("day", "week", "month")
 FX_INTERVAL_LABEL = {"day": "日次", "week": "週次（週の最後の公表日）", "month": "月次（月の最後の公表日）"}
 
@@ -3849,7 +3852,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "date": {"type": "string", "description": "YYYY-MM-DD. Weekends/holidays use the previous ECB business day."},
                 "as_of": AS_OF_ARG,
-                "pair": {"type": "string", "description": "USD/JPY. Alternative to base+quote."},
+                "pair": {"type": "string", "default": FX_DEFAULT_PAIR, "description": "USD/JPY の形。base と quote でも指定できる"},
                 "base": {"type": "string", "description": "ISO 4217, e.g. USD. Ignored if pair is set."},
                 "quote": {"type": "string", "description": "ISO 4217, e.g. JPY. Ignored if pair is set."},
             },
@@ -3868,7 +3871,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "properties": {
                 "from": {"type": "string", "description": "YYYY-MM-DD inclusive"},
                 "to": {"type": "string", "description": "YYYY-MM-DD inclusive"},
-                "pair": {"type": "string", "description": "USD/JPY. Alternative to base+quote."},
+                "pair": {"type": "string", "default": FX_DEFAULT_PAIR, "description": "USD/JPY の形。base と quote でも指定できる"},
                 "base": {"type": "string", "description": "ISO 4217, e.g. USD. Ignored if pair is set."},
                 "quote": {"type": "string", "description": "ISO 4217, e.g. JPY. Ignored if pair is set."},
                 "interval": {"type": "string", "enum": ["day", "week", "month"], "description": "default day"},
@@ -4850,12 +4853,12 @@ def catalog_server(
         return blocks, error
 
     def guide() -> str:
-        text = server.instructions() + "\n読み取りは read(tool,args)。引数や制約が不明なら自分で tool_help(tool) を呼ぶ。columns は rows の列順。"
+        text = server.instructions() + "\n読み取りは read(tool,args)。引数名は read の args の説明にある。意味や制約が不明なら自分で tool_help(tool) を呼ぶ。columns は rows の列順。"
         if writers:
             text += "\n書き込みは必ず先に tool_help で対象と注意事項を確認し、依頼された操作だけを各機能名で直接呼ぶ。"
         return text
 
-    return Server(server.name, server.version, lambda: tool_catalog.compact(reads, writers), call, guide, frozenset(reads))
+    return Server(server.name, server.version, lambda: tool_catalog.compact([tools[name] for name in reads], writers), call, guide, frozenset(reads))
 
 
 LOGS_SERVER = catalog_server(Server(SERVER_NAME, SERVER_VERSION, tools_list, call_tool_content, lambda: instructions(set(TOOLS))))
