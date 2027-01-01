@@ -630,7 +630,7 @@
       "code": "3139",
       "name": "ラクト・ジャパン",
       "index_url": "https://www.lactojapan.com/ja/ir/library/earnings.html",
-      "require_re": "^(?!.*(?:質疑|業績修正|会社説明資料|[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3151",
@@ -690,7 +690,7 @@
       "code": "3309",
       "name": "積水ハウス・リート投資法人",
       "index_url": "https://sekisuihouse-reit.co.jp/",
-      "require_re": "^(?!.*(?:質疑|業績修正|会社説明資料|[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3321",
@@ -777,7 +777,7 @@
       "code": "3476",
       "name": "投資法人みらい",
       "index_url": "https://3476.jp/",
-      "require_re": "^(?!.*(?:質疑|業績修正|会社説明資料|[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "3481",
@@ -1175,7 +1175,7 @@
       "code": "4452",
       "name": "花王",
       "index_url": "https://www.kao.com/jp/investor-relations/library/presentations/",
-      "require_re": "決算|四半期|中間|通期|業績",
+      "require_re": "決算|四半期|中間|通期|業績|^Q&A$",
       "link_re": "決算(?:説明会|説明|補足説明|概要|補足|プレゼンテーション)(?:$|[（( 　])"
     },
     {
@@ -1590,7 +1590,7 @@
       "code": "547A",
       "name": "ムニノバホールディングス",
       "index_url": "https://www.muninova.co.jp/ir/finance/earnings.html",
-      "require_re": "^(?!.*(?:質疑|業績修正|会社説明資料|[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5480",
@@ -1613,7 +1613,7 @@
       "code": "5703",
       "name": "日本軽金属ホールディングス",
       "index_url": "https://www.nikkeikinholdings.co.jp/ir/ir-data/p2.html",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "5715",
@@ -1809,7 +1809,7 @@
       "code": "6141",
       "name": "ＤＭＧ森精機",
       "index_url": "https://www.dmgmori.co.jp/corporate/ir/ir_library/financial_report.html",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6146",
@@ -1843,7 +1843,7 @@
       "code": "6200",
       "name": "インソース",
       "index_url": "https://www.insource.co.jp/ir/ir_ir_ibrary.html",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6222",
@@ -1889,7 +1889,7 @@
       "code": "6268",
       "name": "ナブテスコ",
       "index_url": "https://www.nabtesco.com/about/ir/library/settlement/",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6289",
@@ -1965,7 +1965,7 @@
       "code": "6366",
       "name": "千代田化工建設",
       "index_url": "https://www.chiyodacorp.com/jp/ir/library/settlement/",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)",
+      "require_re": "^(?!.*発表要旨).*(?:決算|四半期|中間|通期|業績)",
       "link_re": "決算(?:説明会|説明|補足説明|概要|補足|プレゼンテーション)(?:$|[（( 　])"
     },
     {
@@ -2057,7 +2057,7 @@
       "code": "6471",
       "name": "日本精工",
       "index_url": "https://www.nsk.com/jp-ja/company/investors/financial-announcements/",
-      "require_re": "決算|四半期|中間|通期|業績"
+      "require_re": "決算|四半期|中間|通期|業績|^質疑応答要旨$"
     },
     {
       "code": "6473",
@@ -2310,7 +2310,7 @@
       "code": "6838",
       "name": "多摩川ホールディングス",
       "index_url": "https://www.tmex.co.jp/article/cate07",
-      "require_re": "^(?!.*(?:質疑|業績修正|会社説明資料|[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "^(?!.*業績修正).*(?:決算|四半期|中間|通期|業績)"
     },
     {
       "code": "6840",
@@ -2406,7 +2406,7 @@
       "code": "6927",
       "name": "ヘリオス　テクノ　ホールディング",
       "index_url": "https://www.heliostec-hd.co.jp/ir/library/library_02.html",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "6932",
@@ -2525,7 +2525,7 @@
       "code": "7241",
       "name": "フタバ産業",
       "index_url": "https://futabasangyo.com/ir/docs/",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7242",
@@ -2816,7 +2816,7 @@
       "code": "7752",
       "name": "リコー",
       "index_url": "https://jp.ricoh.com/IR/events/earning",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績|^Q&A$"
     },
     {
       "code": "7760",
@@ -2964,7 +2964,7 @@
       "code": "7956",
       "name": "ピジョン",
       "index_url": "https://www.pigeon.co.jp/ir/library/kesan_setumei/",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "7962",
@@ -3516,7 +3516,7 @@
       "code": "8956",
       "name": "ＮＴＴ都市開発リート投資法人",
       "index_url": "https://nud-reit.co.jp/",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "8957",
@@ -3737,7 +3737,7 @@
       "code": "9474",
       "name": "ゼンリン",
       "index_url": "https://www.zenrin.co.jp/company/ir/library/materials/index.html",
-      "require_re": "^(?!.*(?:質疑|業績修正|会社説明資料|[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9503",
@@ -3782,7 +3782,7 @@
       "code": "9603",
       "name": "エイチ・アイ・エス",
       "index_url": "https://www.his.co.jp/ir/financialresult/",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9621",
@@ -3801,7 +3801,7 @@
       "code": "9627",
       "name": "アインホールディングス",
       "index_url": "https://www.ainj.co.jp/corporate/ir/library/financial/",
-      "require_re": "^(?!.*(?:[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "決算|四半期|中間|通期|業績"
     },
     {
       "code": "9629",
@@ -3829,7 +3829,7 @@
       "code": "9663",
       "name": "ナガワ",
       "index_url": "https://group.nagawa.co.jp/ir/library/result.html",
-      "require_re": "^(?!.*(?:質疑|業績修正|会社説明資料|[QＱ].*[AＡ]|要旨|書き起こし|議事録|動画)).*(?:決算|四半期|中間|通期|業績)"
+      "require_re": "^(?!.*会社説明資料).*(?:決算|四半期|中間|通期|業績)"
     },
     {
       "code": "9692",
