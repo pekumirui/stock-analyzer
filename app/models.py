@@ -1138,6 +1138,7 @@ class XbrlSegment(Base):
     unit = Column(String(32), nullable=False, default="JPY")
     source_fact_id = Column(Integer, ForeignKey("xbrl_facts.id"))
     source_element_id = Column(Integer, ForeignKey("xbrl_elements.id"), comment="どの物差しを採ったか")
+    is_prior = Column(Boolean, nullable=False, default=False, server_default="0", comment="その書類の前年同期の欄の値")
     generated_at = Column(UtcDateTime, nullable=False)
     __table_args__ = (
         UniqueConstraint(

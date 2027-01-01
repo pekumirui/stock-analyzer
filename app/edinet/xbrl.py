@@ -60,6 +60,8 @@ def keep_fact(fact: ParsedFact, ctx: ParsedContext | None) -> bool:
         return False
     if fact.namespace_key == DEI_KEY:
         return True
+    if ctx.relative_period == "prior1" and ctx.start_date is not None and is_segment_context(ctx):
+        return fact.value_num is not None
     if ctx.relative_period != "current":
         return not ctx.has_dimensions and fact.namespace_key != CRP_KEY and fact.value_num is not None
     if ctx.only_consol_dimensions() or is_segment_context(ctx):

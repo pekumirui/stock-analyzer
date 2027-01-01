@@ -191,6 +191,46 @@ def test_xbrl_filing_for_the_same_period_wins_over_the_pdf():
     assert next(s for s in d["segments"] if s["label"] == "食品事業")["values"]["seg_net_sales"] == [721 * M, 1450 * M]
 
 
+PRIOR_ROWS = {
+    "売上高": [],
+    "外部顧客への売上高": ["500", "400", "900", "－", "900"],
+    "セグメント間の内部売上高又は振替高": ["10", "－", "10", "△10", "－"],
+    "計": ["510", "400", "910", "△10", "900"],
+    "セグメント利益": ["60", "30", "90", "△5", "85"],
+}
+
+
+def _with_prior(rows):
+    before = (_segment_page(rows).replace("当第1四半期", "前第1四半期")
+              .replace("自 2025年4月1日 至 2025年6月30日", "自 2024年4月1日 至 2024年6月30日"))
+    return before.replace("</body></html>", "") + GOOD.removeprefix("<html><body>")
+
+
+@pytest.mark.parametrize("sales, stored", [(900.0, 11), (880.0, 0)])
+def test_prior_year_table_is_stored_only_when_it_ties_to_last_years_totals(sales, stored):
+    with SessionLocal() as db:
+        db.add(Statement(disclosure_no="20240805000001", code=CODE, type_of_period="1Q",
+                         type_of_document="1QFinancialStatements_Consolidated_JP", period_start=date(2024, 4, 1),
+                         period_end=date(2024, 6, 30), fiscal_year_start=date(2024, 4, 1),
+                         fiscal_year_end=date(2025, 3, 31), net_sales=sales * M, operating_profit=85.0 * M))
+        db.get(TdnetPdfDocument, PDF_NO).html_gz = gzip.compress(_with_prior(PRIOR_ROWS).encode())
+        db.commit()
+    try:
+        assert _normalize(2) == 11 + stored
+        with SessionLocal() as db:
+            prior = db.query(XbrlSegment).filter_by(filing_id=2, is_prior=True).all()
+            assert len(prior) == stored
+            assert {(s.period_start, s.period_end) for s in prior} <= {(date(2024, 4, 1), date(2024, 6, 30))}
+            now = db.query(XbrlSegment).filter_by(filing_id=2, is_prior=False, member="pdf:食品事業").all()
+            assert {int(s.value / M) for s in now} == {720, 700, 70}
+    finally:
+        with SessionLocal() as db:
+            db.delete(db.get(Statement, "20240805000001"))
+            db.get(TdnetPdfDocument, PDF_NO).html_gz = gzip.compress(GOOD.encode())
+            db.commit()
+        _normalize(2)
+
+
 def test_job_dry_run_counts_without_writing_and_run_writes(capsys):
     from jobs.xbrl.pdf_segments import main
 
@@ -198,7 +238,7 @@ def test_job_dry_run_counts_without_writing_and_run_writes(capsys):
         db.query(XbrlSegment).filter(XbrlSegment.filing_id.in_([2, 3])).delete()
         db.commit()
     assert main(["--codes", CODE[:4], "--since", "2025-08-01", "--until", "2025-08-05", "--dry-run"]) == 0
-    assert "filings=2 dry_run=True gate:internal-sales=1 rows=11 rules=1" in capsys.readouterr().out
+    assert "filings=2 dry_run=True gate:internal-sales=1 prior_rows=0 rows=11 rules=1" in capsys.readouterr().out
     with SessionLocal() as db:
         assert db.query(XbrlSegment).filter(XbrlSegment.filing_id.in_([2, 3])).count() == 0
     assert main(["--codes", CODE]) == 0

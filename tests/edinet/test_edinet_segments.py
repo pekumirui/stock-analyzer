@@ -107,16 +107,16 @@ def _zip() -> bytes:
     return buf.getvalue()
 
 
-def _segments(db, filing_id: int) -> dict[tuple[str, str], XbrlSegment]:
+def _segments(db, filing_id: int, is_prior: bool = False) -> dict[tuple[str, str], XbrlSegment]:
     rows = (db.query(XbrlSegment, XbrlStdItem.code)
             .join(XbrlStdItem, XbrlStdItem.id == XbrlSegment.std_item_id)
-            .filter(XbrlSegment.filing_id == filing_id).all())
+            .filter(XbrlSegment.filing_id == filing_id, XbrlSegment.is_prior.is_(is_prior)).all())
     return {(code, seg.member): seg for seg, code in rows}
 
 
 def test_keep_fact_segments() -> None:
-    def ctx(rel, dims):
-        return ParsedContext(context_ref="c", period_type="duration", start_date=None,
+    def ctx(rel, dims, start=None):
+        return ParsedContext(context_ref="c", period_type="duration", start_date=start,
                              end_date=date(2025, 3, 31), is_consolidated=1, relative_period=rel,
                              dimensions=dims)
 
@@ -127,6 +127,8 @@ def test_keep_fact_segments() -> None:
     assert keep_fact(fact, ctx("current", {AXIS: AUTO, "jppfs_cor:ConsolidatedOrNonConsolidatedAxis":
                                            "jppfs_cor:NonConsolidatedMember"}))
     assert not keep_fact(fact, ctx("prior1", {AXIS: AUTO}))
+    assert keep_fact(fact, ctx("prior1", {AXIS: AUTO}, date(2023, 4, 1)))
+    assert not keep_fact(fact, ctx("prior2", {AXIS: AUTO}, date(2022, 4, 1)))
     assert not keep_fact(fact, ctx("current", {"jppfs_cor:ComponentsOfEquityAxis": "x:CapitalStockMember"}))
     assert not keep_fact(fact, ctx("current", {AXIS: AUTO, "jppfs_cor:ComponentsOfEquityAxis": "x:Y"}))
 
@@ -167,6 +169,9 @@ def test_ingest_segments() -> None:
         assert segs[("seg_assets", AUTO)].value == Decimal("700000000")
         assert segs[("seg_assets", AUTO)].period_start is None
         assert len(segs) == 6
+        prior = _segments(db, f.id, is_prior=True)
+        assert {k: (s.value, s.period_start, s.period_end, s.member_label_ja) for k, s in prior.items()} == {
+            ("seg_net_sales", AUTO): (Decimal("140000000"), date(2023, 4, 1), date(2024, 3, 31), "自動車")}
         sales = (db.query(XbrlFinancial).join(XbrlStdItem, XbrlStdItem.id == XbrlFinancial.std_item_id)
                  .filter(XbrlFinancial.filing_id == f.id, XbrlStdItem.code == "net_sales").one())
         assert Decimal(str(sales.value)) == Decimal("200000000")
@@ -174,7 +179,7 @@ def test_ingest_segments() -> None:
             .filter(XbrlStdItem.statement == "SEG").count()
         st = rebuild_all(db)
         assert st["errors"] == 0
-        assert st["segments_deleted"] == st["segments"] == 6
+        assert st["segments_deleted"] == st["segments"] == 7
         assert st["deleted"] == st["financials"] > 0
         assert len(_segments(db, f.id)) == 6
     finally:

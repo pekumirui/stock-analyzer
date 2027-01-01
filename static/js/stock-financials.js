@@ -81,10 +81,10 @@ function fsHeadCell(p, mixed, mark){
   const single = mixed && p.consolidated === false;
   const tip = [p.period_end, pt, single ? "個別" : "", `出どころ ${p.source_label || fsSourceLabel(p.source)}`,
     p.submitted_at ? `提出 ${p.submitted_at}` : "", p.doc_id || "", fsStdName(p.accounting_standard),
-    p.irregular ? "変則決算" : ""]
+    p.irregular ? "変則決算" : "", p.restated_by ? `${p.restated_by} が組み直した値` : ""]
     .filter(Boolean).join(" / ");
   const badge = mixed ? `<span class="qb fs-basis">${p.consolidated === false ? "個別" : "連結"}</span>` : "";
-  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular)}</span>`
+  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular)}${restatedMark(p.restated_by)}</span>`
     + `<span class="g fs-src">${fsEsc(p.source_label || fsSourceLabel(p.source))}</span></th>`;
 }
 

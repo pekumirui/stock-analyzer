@@ -28,14 +28,14 @@ def _filing(db, fid, source, doc_type, period_type, submitted, code=CODE, standa
                       accounting_standard=standard))
 
 
-def _seg(db, fid, period, period_type, item, member, label, kind, value, fact, code=CODE, consolidated=True):
+def _seg(db, fid, period, period_type, item, member, label, kind, value, fact, code=CODE, consolidated=True, is_prior=False):
     start = None if item == "seg_assets" else period[0]
     db.add(XbrlSegment(
         code=code, filing_id=fid, std_item_id=ITEMS[item], axis="jpcrp_cor:OperatingSegmentsAxis", member=member,
         member_label_ja=label, member_kind=kind, is_consolidated=consolidated, period_type=period_type,
         period_start=start, period_end=period[1], value=Decimal(value) * M, unit="JPY",
         source_fact_id=fact, source_element_id={"seg_net_sales": 1, "seg_external_sales": 1, "seg_profit": 2}.get(item),
-        generated_at=NOW))
+        is_prior=is_prior, generated_at=NOW))
 
 
 def _period(db, fid, period, period_type, prefix, retail, wholesale, labels=True, retail_local="Retail"):
@@ -104,7 +104,7 @@ def test_annual_takes_fy_periods_from_the_newest_filing():
     assert d["periods"][-1] == {
         "period_start": "2024-04-01", "period_end": "2025-03-31", "label": "25.03", "period_type": "FY",
         "source": "edinet", "source_label": "有報", "doc_id": "D5", "submitted_at": "2025-06-20 15:00",
-        "accounting_standard": "IFRS"}
+        "accounting_standard": "IFRS", "restated_by": None}
     assert _seg_of(d, "小売事業")["values"]["seg_net_sales"] == [900 * M, 1000 * M, 1100 * M]
 
 
@@ -185,3 +185,49 @@ def test_model_basis_respects_cutoff_and_preserves_adjustments():
         assert not segment_table(db, CODE, "quarterly", 8, datetime(2000, 1, 1), model_basis=True)["segments"]
         rows = segment_table(db, CODE, "quarterly", 8, model_basis=True)["segments"]
         assert {"segment", "reconciling"} <= {s["role"] for s in rows}
+
+
+MOVED = "88880"
+H123 = (date(2023, 4, 1), date(2023, 9, 30))
+
+
+def _moved(db, fid, period, rows, is_prior=False):
+    for n, (local, label, sales, profit) in enumerate(rows):
+        for k, (item, value) in enumerate((("seg_net_sales", sales), ("seg_profit", profit))):
+            _seg(db, fid, period, "Q2", item, f"{ASR}:{local}ReportableSegmentMember", label, "segment", value,
+                 fid * 100 + 20 * is_prior + 2 * n + k, code=MOVED, is_prior=is_prior)
+
+
+@pytest.fixture(scope="module")
+def moved(seeded):
+    with SessionLocal() as db:
+        db.add(Stock(code=MOVED, name="組み替え"))
+        _filing(db, 21, "edinet", "semiannual", "Q2", datetime(2023, 11, 10, 15), code=MOVED)
+        _filing(db, 22, "edinet", "semiannual", "Q2", datetime(2024, 11, 10, 15), code=MOVED)
+        _filing(db, 23, "tdnet", "quarterly", "Q2", datetime(2025, 11, 5, 15), code=MOVED)
+        _moved(db, 21, H123, [("Energy", "エネルギー", 200, 20)])
+        _moved(db, 22, H124, [("Energy", "エネルギー", 250, 40)])
+        _moved(db, 22, H123, [("Energy", "エネルギー", 200, 20)], is_prior=True)
+        _moved(db, 23, H125, [("Energy", "エネルギー", 180, 30), ("Chemical", "ケミカル", 240, 12)])
+        _moved(db, 23, H124, [("Energy", "エネルギー", 120, 25), ("Chemical", "ケミカル", 130, 15)], is_prior=True)
+        db.commit()
+
+
+def test_restated_prior_year_replaces_the_column_and_growth_stays_on_one_basis(moved):
+    d = _table(MOVED, view="quarterly")
+    assert [(p["label"], p["doc_id"], p["restated_by"]) for p in d["periods"]] == [
+        ("23.09", "D21", None), ("24.09", "D22", "D23"), ("25.09", "D23", None)]
+    energy, chemical = _seg_of(d, "エネルギー"), _seg_of(d, "ケミカル")
+    assert energy["values"]["seg_net_sales"] == [200 * M, 120 * M, 180 * M]
+    assert chemical["values"]["seg_net_sales"] == [None, 130 * M, 240 * M]
+    assert energy["yoy"] == {"seg_net_sales": [None, 25.0, 50.0], "seg_profit": [None, 100.0, 20.0]}
+    assert chemical["yoy"]["seg_profit"] == [None, None, -20.0]
+
+
+def test_restated_values_are_hidden_before_they_were_filed_and_from_the_model(moved):
+    with SessionLocal() as db:
+        before = segment_table(db, MOVED, "quarterly", 8, datetime(2025, 1, 1))
+        model = segment_table(db, MOVED, "quarterly", 8, model_basis=True)
+    for d in (before, model):
+        assert all(p["restated_by"] is None for p in d["periods"])
+        assert _seg_of(d, "エネルギー")["values"]["seg_net_sales"][1] == 250 * M

@@ -197,6 +197,7 @@ SEGMENTS = Dataset(
     .outerjoin(S, S.disclosure_no == F.disclosure_no),
     (F.code, F.doc_id, XbrlSegment.is_consolidated.desc(), I.display_order, I.code, XbrlSegment.axis, XbrlSegment.member,
      XbrlSegment.period_end),
+    (XbrlSegment.is_prior.is_(False),),
 )
 
 RANGE_ITEMS = (
