@@ -72,7 +72,7 @@ PORT = int(os.environ.get("MCP_PORT", "8010"))
 MAX_LINES = 500
 DEFAULT_LINES = 200
 SERVER_NAME = "stock-analyzer-logs"
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.3.0"
 LEGACY_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 MODERN_VERSIONS = ("2026-07-28",)
 META_VERSION = "io.modelcontextprotocol/protocolVersion"
@@ -4714,6 +4714,7 @@ class Server:
     tools: Callable[[], list[dict[str, Any]]]
     call: Callable[[str, Any], tuple[list[dict[str, Any]], bool]]
     instructions: Callable[[], str]
+    read_aliases: frozenset[str] = frozenset()
 
     def info(self) -> dict[str, str]:
         return {"name": self.name, "version": self.version}
@@ -4744,7 +4745,7 @@ def _tools_call(server: Server, params: dict[str, Any]) -> dict[str, Any]:
 
 def _tools_call_known(server: Server, params: dict[str, Any]) -> dict[str, Any]:
     name = params.get("name")
-    if not isinstance(name, str) or name not in {tool["name"] for tool in server.tools()}:
+    if not isinstance(name, str) or (name not in server.read_aliases and name not in {tool["name"] for tool in server.tools()}):
         raise RpcError(-32602, f"Unknown tool: {name}")
     return _tools_call(server, params)
 
@@ -4813,48 +4814,51 @@ def dispatch(server: Server, payload: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def catalog_server(
-    server: Server, view: str, record: Callable[[str, dict, list, bool], None] | None = None,
+    server: Server, record: Callable[[str, dict, list, bool], None] | None = None,
 ) -> Server:
-    compact = view == "compact"
-    tools = [t for t in server.tools() if not compact or t["annotations"].get("readOnlyHint") is True]
-    allowed = {t["name"] for t in tools}
+    tools = {tool["name"]: tool for tool in server.tools()}
+    reads = [name for name, t in tools.items() if t["annotations"]["readOnlyHint"] is True]
+    writers = [t for t in tools.values() if t["annotations"]["readOnlyHint"] is False]
+
+    def run(name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+        if name == "tool_help":
+            target = args.get("tool")
+            if isinstance(target, str) and target in tools:
+                return tool_catalog.detail(tools[target]), False
+        if name == "read":
+            return [{"type": "text", "text": "read には読み取り用の tool と引数オブジェクト args を指定する"}], True
+        if name not in tools:
+            return [{"type": "text", "text": f"unknown tool: {name}"}], True
+        schema = tools[name]["inputSchema"]
+        missing = [key for key in schema.get("required", []) if key not in args]
+        if missing:
+            return tool_catalog.detail(tools[name], "未実行。必須: " + ", ".join(missing)), True
+        if args.keys() - schema.get("properties", {}).keys():
+            return tool_catalog.detail(tools[name], "未実行。定義にない引数があります"), True
+        return server.call(name, args)
 
     def call(name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
-        if view != "full" and name == "tool_help":
-            blocks, error = tool_catalog.help_content(tools, args)
-        elif compact:
-            target = args.get("tool")
-            params = args.get("args", {})
-            if name == "read" and isinstance(target, str) and target in allowed and isinstance(params, dict):
-                name, args = target, params
-                blocks, error = server.call(name, args)
-                if not error:
-                    blocks = tool_catalog.tables(name, blocks)
-            else:
-                blocks, error = [{"type": "text", "text": "read には一覧の tool と引数オブジェクト args を指定する"}], True
-        else:
-            blocks, error = server.call(name, args)
+        wrapped = name == "read"
+        if (wrapped and args.keys() <= {"tool", "args"} and args.get("tool") in reads
+                and isinstance(args.get("args", {}), dict)):
+            name, args = args["tool"], args.get("args", {})
+        blocks, error = server.call(name, args) if not wrapped and name in reads else run(name, args)
+        if wrapped and not error:
+            blocks = tool_catalog.tables(name, blocks)
         if record:
             record(name, args, blocks, error)
         return blocks, error
 
     def guide() -> str:
-        if view == "full":
-            return server.instructions()
-        if compact:
-            guide_text = instructions(allowed) if server.name == SERVER_NAME else server.instructions()
-            return guide_text + "\n一覧の機能は read(tool,args) で呼ぶ。検索結果などの columns は rows の列順。"
-        return server.instructions() + "\n詳細な条件・既定値・使用例は tool_help(tool) で確認できる。"
+        text = server.instructions() + "\n読み取りは read(tool,args)。引数や制約が不明なら自分で tool_help(tool) を呼ぶ。columns は rows の列順。"
+        if writers:
+            text += "\n書き込みは必ず先に tool_help で対象と注意事項を確認し、依頼された操作だけを各機能名で直接呼ぶ。"
+        return text
 
-    def listing() -> list[dict[str, Any]]:
-        if view == "full":
-            return tools
-        return tool_catalog.compact(tools) if compact else tool_catalog.brief(tools)
-
-    return Server(server.name, server.version, listing, call, guide)
+    return Server(server.name, server.version, lambda: tool_catalog.compact(reads, writers), call, guide, frozenset(reads))
 
 
-LOGS_SERVER = Server(SERVER_NAME, SERVER_VERSION, tools_list, call_tool_content, lambda: instructions(set(TOOLS)))
+LOGS_SERVER = catalog_server(Server(SERVER_NAME, SERVER_VERSION, tools_list, call_tool_content, lambda: instructions(set(TOOLS))))
 
 
 def handle_rpc(payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -4966,7 +4970,7 @@ def create_app(token: str) -> Starlette:
     def server_for(request: Request) -> Server | None:
         if not bearer_ok(oauth.extract_token(request)):
             return None
-        return catalog_server(LOGS_SERVER, request.query_params.get("view", ""))
+        return LOGS_SERVER
 
     def create_paper_account(account_id: str, name: str) -> str:
         from sqlalchemy.exc import IntegrityError

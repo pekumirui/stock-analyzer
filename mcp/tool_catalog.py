@@ -12,48 +12,38 @@ HELP = {
 }
 
 
-def _brief_schema(schema: Tool) -> Tool:
-    result = dict(schema)
-    if "properties" in schema:
-        result["properties"] = {key: _brief_schema(value) for key, value in schema["properties"].items()}
-    if isinstance(schema.get("items"), dict):
-        result["items"] = _brief_schema(schema["items"])
-    if len(schema.get("description", "")) > 32:
-        del result["description"]
-    return result
+def _constraints(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_constraints(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _constraints(v) for k, v in value.items() if k != "description" or not isinstance(v, str)}
+    return value
 
 
-def brief(tools: list[Tool]) -> list[Tool]:
-    result = []
-    for tool in tools:
+def _writer(tool: Tool) -> Tool:
+    desc = tool["description"].partition("。")[0] + "。"
+    if "_delete" in tool["name"] or tool["name"] == "monthly_put_values":
         desc = tool["description"]
-        if tool["annotations"]["readOnlyHint"]:
-            first, period, _ = desc.partition("。")
-            desc = first + period
-        result.append({**tool, "description": desc, "inputSchema": _brief_schema(tool["inputSchema"])})
-    return [*result, HELP]
+    return {**tool, "description": desc, "inputSchema": _constraints(tool["inputSchema"])}
 
 
-def help_content(tools: list[Tool], args: Tool) -> tuple[list[Tool], bool]:
-    target = next((t for t in tools if t["name"] == args.get("tool")), None)
-    if target is None:
-        return [{"type": "text", "text": "unknown tool"}], True
-    text = json.dumps(target, ensure_ascii=False, separators=(",", ":"))
-    return [{"type": "text", "text": text}], False
+def detail(tool: Tool, problem: str = "") -> list[Tool]:
+    data = {"error": problem, "tool": tool} if problem else tool
+    return [{"type": "text", "text": json.dumps(data, ensure_ascii=False, separators=(",", ":"))}]
 
 
-def compact(tools: list[Tool]) -> list[Tool]:
-    names = [tool["name"] for tool in tools]
+def compact(reads: list[str], writers: list[Tool]) -> list[Tool]:
     return [HELP, {
         "name": "read",
-        "description": "tool に機能名、args にその引数を渡す。引数が不明なら tool_help。",
+        "description": "tool に機能名、args にその引数を渡す。引数が不明なら先に tool_help を呼ぶ。",
         "inputSchema": {
             "type": "object",
-            "properties": {"tool": {"type": "string", "enum": names}, "args": {"type": "object"}},
+            "properties": {"tool": {"type": "string", "enum": reads}, "args": {"type": "object"}},
             "required": ["tool"],
+            "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
-    }]
+    }, *map(_writer, writers)]
 
 
 def _table(records: Any) -> Any:

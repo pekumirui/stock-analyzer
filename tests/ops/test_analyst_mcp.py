@@ -32,7 +32,7 @@ PATH = "/analyst/mcp"
 CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 MODERN = "2026-07-28"
 ADMIN_ONLY = sorted(set(log_mcp.TOOLS) - log_mcp.ANALYST_TOOLS)
-SHOWN = log_mcp.ANALYST_TOOLS | bulk_tools.TOOLS.keys() | {"tool_help"}
+SHOWN = log_mcp.ANALYST_TOOLS | bulk_tools.TOOLS.keys()
 
 
 @pytest.fixture
@@ -84,13 +84,16 @@ def _reads(ledger: Path) -> list[tuple]:
 def test_tools_list_is_exactly_the_analyst_tools(client: TestClient, tokens: dict[str, str]) -> None:
     for reply in (_rpc(client, tokens["claude-1"], "tools/list"), _modern(client, tokens["claude-1"], "tools/list")):
         assert reply.status_code == 200
-        assert {t["name"] for t in reply.json()["result"]["tools"]} == SHOWN
+        help_tool, read = reply.json()["result"]["tools"]
+        assert (help_tool["name"], read["name"]) == ("tool_help", "read")
+        assert set(read["inputSchema"]["properties"]["tool"]["enum"]) == SHOWN
         assert all(t["annotations"]["readOnlyHint"] for t in reply.json()["result"]["tools"])
 
 
 def test_model_compute_is_offered_for_a_doc_only(client: TestClient, tokens: dict[str, str]) -> None:
-    tools = _rpc(client, tokens["claude-1"], "tools/list").json()["result"]["tools"]
-    compute = next(t for t in tools if t["name"] == "model_compute")
+    params = {"name": "tool_help", "arguments": {"tool": "model_compute"}}
+    result = _modern(client, tokens["claude-1"], "tools/call", params).json()["result"]
+    compute = json.loads(result["content"][0]["text"])
     assert compute["inputSchema"]["required"] == ["doc"]
     assert not set(analyst_mcp.SAVED_MODEL_ARGS) & set(compute["inputSchema"]["properties"])
     assert "code" not in compute["description"]
@@ -206,8 +209,11 @@ def test_compact_help_and_calls_stay_in_account_scope(client, tokens, ledger, mo
     def run(name, **args):
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
         headers = {"Authorization": "Bearer " + tokens["gpt-1"]}
-        return client.post(PATH + "?view=compact", json=body, headers=headers).json()["result"]
+        return client.post(PATH, json=body, headers=headers).json()["result"]
 
+    for tool in log_mcp.WRITE_TOOLS:
+        assert run("tool_help", tool=tool)["isError"]
+        assert run("read", tool=tool)["isError"]
     assert run("tool_help", tool="db_query")["isError"]
     assert run("read", tool="db_query")["isError"]
     compute = json.loads(run("tool_help", tool="model_compute")["content"][0]["text"])
@@ -216,5 +222,5 @@ def test_compact_help_and_calls_stay_in_account_scope(client, tokens, ledger, mo
     monkeypatch.setattr(log_mcp, "call_tool_content", lambda name, args: ([{"type": "text", "text": "ok"}], False))
     assert not run("read", tool="stock_overview", args={"code": "7203"})["isError"]
     reads = _reads(ledger)
-    assert len(reads) == 5
+    assert len(reads) == 5 + 2 * len(log_mcp.WRITE_TOOLS)
     assert reads[-1] == ("gpt-1", "stock_overview", json.dumps({"code": "7203"}), 0)

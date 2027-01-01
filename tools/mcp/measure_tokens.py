@@ -14,13 +14,11 @@ def main() -> None:
     enc = tiktoken.get_encoding("o200k_base")
     analyst = log_mcp.Server(analyst_mcp.SERVER_NAME, log_mcp.SERVER_VERSION, analyst_mcp.tools,
                              analyst_mcp._run, analyst_mcp.instructions)
-    for base in (log_mcp.LOGS_SERVER, analyst):
-        for view in ("full", "", "compact"):
-            server = log_mcp.catalog_server(base, view)
-            listing = json.dumps(server.tools(), ensure_ascii=False, separators=(",", ":"))
-            tools = len(enc.encode(listing))
-            guide = len(enc.encode(server.instructions()))
-            print(server.name, view or "default", f"一覧 {tools} + 案内 {guide} = {tools + guide}")
+    for server in (log_mcp.LOGS_SERVER, log_mcp.catalog_server(analyst)):
+        listing = json.dumps(server.tools(), ensure_ascii=False, separators=(",", ":"))
+        tools = len(enc.encode(listing))
+        guide = len(enc.encode(server.instructions()))
+        print(server.name, f"一覧 {tools} + 案内 {guide} = {tools + guide}")
 
 
 if __name__ == "__main__":

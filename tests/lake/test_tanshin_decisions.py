@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import pandas as pd
@@ -51,7 +52,9 @@ def _api(seen: list[dict]) -> httpx.Client:
 
 def _run(corpus_path: Path, dest: Path, *extra: str, seen: list[dict] | None = None) -> int:
     args = ["--corpus", str(corpus_path), "--dest", str(dest), *extra]
-    return tanshin_decisions.main(args, client=_api([] if seen is None else seen))
+    with patch.object(tanshin_decisions, "datetime") as clock:
+        clock.now.return_value = pd.Timestamp("2026-12-01", tz="UTC").to_pydatetime()
+        return tanshin_decisions.main(args, client=_api([] if seen is None else seen))
 
 
 def test_job_scores_corpus_text_and_skips_the_blocked_document(corpus_path, tmp_path: Path, monkeypatch, capsys) -> None:
