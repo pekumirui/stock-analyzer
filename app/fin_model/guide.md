@@ -37,7 +37,7 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
 `schemaVersion` は 2.0。1,000,000 バイトまで。
 
 - `segments`: 全事業を調べる。`mode` は `disclosed`（開示あり）、`single`（単一と開示本文で確認。全社 1 件）、`manual`（データなし。単一と推定せず説明資料で補う）。`evidence` は区分の出典、`items` の例は `{"name":"サービス他","salesRow":"svc_sales","profitRow":"svc_op","research":"保守契約の増加と人件費","evidence":"説明資料 p.6","nextCheck":"契約数と粗利率","kpiRows":["contracts"]}`
-  - `name` は `earnings_detail` の事業名と同じにする。消去・全社は `adjustment=true`。売上と利益は重複しない `jpy_m`・`sum` の行。単独実績は DB が入れ、欠ける期は出典を `basis` に書いて補う。予想は KPI から作り、調整額も含めて PL に集計する（不一致は `SEGMENT_TOTAL`、未調査は `SEGMENT_COVERAGE`）。`single` は `net_sales` と `operating_income` を直接指定できる
+  - `name` は `earnings_detail` の事業名と同じにする。消去・全社は `adjustment=true`（売上が無くても 0 の行を作る）。売上と利益は重複しない `jpy_m`・`sum` の行。単独実績は DB が入れ、欠ける期は出典を `basis` に書いて補う。予想は KPI から作り、調整額も含めて PL に集計する（不一致は `SEGMENT_TOTAL`、未調査は `SEGMENT_COVERAGE`）。`single` は `net_sales` と `operating_income` を直接指定できる
 - `meta`: `code`, `companyName`, `asOfDate`（締切日）, `fiscalYearEndMonth`, `consolidation`（`consolidated` か `non_consolidated`）, `sources`（`title`, `date`, `url`, `note`）
 - `horizon`: `startQuarter` ≤ `actualThrough` < `endQuarter`。`currentFy` は最初の予想四半期の年度
 - `theses`（2〜4 個）: `id`, `title`, 手順 3 の 3 つ, `rowIds`
