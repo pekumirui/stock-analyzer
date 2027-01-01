@@ -1425,6 +1425,17 @@ def test_title_before_link_names_a_news_post_by_its_heading() -> None:
     assert [a.title for a in links] == ["2026.10.152026年8月期通期 決算説明会"]
 
 
+def test_title_before_link_reads_html_inside_a_script_feed() -> None:
+    issuer = _registered("9766")
+    feed = r"""jQuery(tagHTML).append('<h2>最新資料</h2><h3>2027年3月期</h3><ul><li>第2四半期決算発表資料<a href="/a.pdf"
+    onClick="pdf_click(\'x\');">PDF版 (775KB / 20ページ)</a></li></ul><h3>2026年3月期</h3><ul><li>通期<a href="/b.pdf">PDF版</a></li></ul>');"""
+    links = mod.parse_deck_links(feed, issuer.index_urls[0], "97660", issuer.link_re,
+                                 title_before_link=issuer.title_before_link)
+    assert [(a.title, a.url) for a in links] == [
+        ("最新資料 2027年3月期 第2四半期決算発表資料", "https://www.konami.com/a.pdf"),
+        ("最新資料 2026年3月期 通期", "https://www.konami.com/b.pdf")]
+
+
 def test_follow_takes_at_most_max_follow_pages() -> None:
     html = "".join(f'<a href="/n/{i}.html">決算短信について</a>' for i in range(mod.MAX_FOLLOW + 3))
     links = mod.follow_links(html, INDEX_URL, "決算短信について$")

@@ -276,7 +276,7 @@ flowchart LR
 
 ### tdnet_disclosures
 
-- 書き込み: `jobs/xbrl/tdnet_list.py`
+- 書き込み: `jobs/corpus/timely_list_irbank.py（共通・運用）`, `jobs/xbrl/tdnet_list.py`
 - 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/corpus/timely_pdf_irbank.py（共通・運用）`, `jobs/ops/bulk_files.py（共通・運用）`, `jobs/xbrl/xbrl_gap.py`, `GET /api/ranking/limit-reasons（株価・決算）`, `GET /api/stock/{code}/filings`
 
 ### tdnet_pdf_documents

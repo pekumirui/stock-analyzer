@@ -503,6 +503,12 @@
       "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/2784/ja/announcement/announcement_9.js"
     },
     {
+      "code": "2802",
+      "name": "味の素",
+      "index_url": "https://www.ajinomoto.co.jp/company/jp/ir/event/presentation.html",
+      "link_re": "^決算概要$|セグメント別.*業績予想$"
+    },
+    {
       "code": "2804",
       "name": "ブルドックソース",
       "index_url": "https://ir.bulldog.co.jp/ja/ir/library/result.html",
@@ -1547,6 +1553,11 @@
       "index_url": "https://www.mipox.co.jp/ir/press-release/"
     },
     {
+      "code": "5401",
+      "name": "日本製鉄",
+      "index_url": "https://www.nipponsteel.com/ir/library/settlement/"
+    },
+    {
       "code": "5423",
       "name": "東京製鐵",
       "index_url": "https://www.tokyosteel.co.jp/ir/disclosures/"
@@ -1633,6 +1644,18 @@
       "name": "古河電気工業",
       "index_url": "https://www.furukawaelectric.com/ir/library/finalreport/",
       "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "5802",
+      "name": "住友電気工業",
+      "index_url": "https://sumitomoelectric.com/jp/ir/library",
+      "link_re": "業績と.*見通し$|^中期経営計画|成長戦略$|中期戦略$",
+      "title_before_link": true
+    },
+    {
+      "code": "5803",
+      "name": "フジクラ",
+      "index_url": "https://ssl4.eir-parts.net/V4Public/EIR/5803/ja/announcement/announcement_7.js"
     },
     {
       "code": "5819",
@@ -3610,6 +3633,17 @@
       "require_re": "決算|四半期|中間|通期|業績"
     },
     {
+      "code": "9101",
+      "name": "日本郵船",
+      "index_url": [
+        "https://www.nyk.com/ir/library/result/",
+        "https://www.nyk.com/ir/library/result/2025/",
+        "https://www.nyk.com/ir/library/result/2024/",
+        "https://www.nyk.com/ir/library/result/2023/",
+        "https://www.nyk.com/ir/library/result/2022/"
+      ]
+    },
+    {
       "code": "9104",
       "name": "商船三井",
       "index_url": "https://ir.mol.co.jp/ja/ir/library/mrsfcfh.html",
@@ -3895,6 +3929,13 @@
       "name": "ＮＳＤ",
       "index_url": "https://www.xj-storage.jp/public-list/GetList2.aspx?company=AS06235&doctype=13,98&len=150&output=json",
       "require_re": "決算|四半期|中間|通期|業績"
+    },
+    {
+      "code": "9766",
+      "name": "コナミグループ",
+      "index_url": "https://www.konami.com/ir/js/investorArchives.php?lang=ja&act=meeting",
+      "link_re": "決算発表資料$|^通期$",
+      "title_before_link": true
     },
     {
       "code": "9790",

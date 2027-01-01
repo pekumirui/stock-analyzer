@@ -68,4 +68,6 @@ AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE 
 
 `model_snapshot.nextQuarter` の対象期は単独実績の最終期の次。文書では `nextQuarter.quarter` を actualThrough の次に合わせ、drivers に行ID、資料公表日、出所、観測、仮定、見直し条件を保存する。公表日は基準日まで。同日内の時刻は分析時に確認する。bear と bull は対象期の行を指定する。nextQuarter と両シナリオは必須。
 
+`model_compute` に `doc` を渡す試し計算だけは、計算に使わない説明の欄（`basis`・`theses`・`segments` の調査文と `kpiRows`・`nextQuarter` の `drivers` など。`document.py` の `TrialDocument`）の不足で止めない。保存の検証はすべて必須のままで、不足は「保存の前に直す説明の欄」として件数を返す。式・行の参照・事業の売上と利益の行など、計算に関わる誤りは試し計算でも止める。
+
 `model_compute` の nextQuarter 節は選択中の試算を前年同期・前Q・発表実績と比較する。営業利益差から粗利差と販管費の減少額を引いた分をその他差額とする。基本と各シナリオの比較には追加の overrides を含めない。実績との比較は読み込み時点の再計算値を使う。

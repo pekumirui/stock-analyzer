@@ -48,6 +48,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `disclosed_date` | string |  |  |
+| `reacts_next_day` | boolean |  |  |
 | `return_1d` | number | ○ |  |
 | `alpha_1d` | number | ○ |  |
 | `return_5d` | number | ○ |  |
@@ -87,6 +88,7 @@
 | `progress` | [EarningsProgressRow](#earningsprogressrow) の配列 |  |  |
 | `label` | string |  |  |
 | `cumulative` | [EarningsCumulativeRow](#earningscumulativerow) の配列 |  |  |
+| `half_plan` | [EarningsHalfPlanRow](#earningshalfplanrow) の配列 |  |  |
 | `quarterly` | [EarningsQuarterlyRow](#earningsquarterlyrow) の配列 |  |  |
 | `notes` | [EarningsDetailNotes](#earningsdetailnotes) |  |  |
 | `revisions` | [EarningsRevisionRow](#earningsrevisionrow) の配列 |  |  |
@@ -1258,6 +1260,7 @@
 | `progress` | [EarningsProgressRow](#earningsprogressrow) の配列 |  |  |
 | `label` | string |  |  |
 | `cumulative` | [EarningsCumulativeRow](#earningscumulativerow) の配列 |  |  |
+| `half_plan` | [EarningsHalfPlanRow](#earningshalfplanrow) の配列 |  |  |
 | `quarterly` | [EarningsQuarterlyRow](#earningsquarterlyrow) の配列 |  |  |
 | `notes` | [EarningsDetailNotes](#earningsdetailnotes) |  |  |
 | `revisions` | [EarningsRevisionRow](#earningsrevisionrow) の配列 |  |  |
@@ -1327,6 +1330,16 @@
 | `pct` | number | ○ |  |
 | `state` | `up` / `down` / `turn_loss` / `turn_profit` / `loss` / `na` |  |  |
 
+### EarningsHalfPlanRow
+
+| キー | 型 | null | 省略 |
+|---|---|---|---|
+| `kind` | `initial` / `latest` |  |  |
+| `disclosed_date` | string |  |  |
+| `values` | [EarningsForecastValues](#earningsforecastvalues) |  |  |
+| `bounds` | [EarningsForecastBounds](#earningsforecastbounds) |  | ○ |
+| `achieved` | [EarningsProgressPct](#earningsprogresspct) |  |  |
+
 ### EarningsLatest
 
 | キー | 型 | null | 省略 |
@@ -1394,6 +1407,7 @@
 | キー | 型 | null | 省略 |
 |---|---|---|---|
 | `disclosed_date` | string |  |  |
+| `reacts_next_day` | boolean |  |  |
 | `return_1d` | number | ○ |  |
 | `alpha_1d` | number | ○ |  |
 | `return_5d` | number | ○ |  |

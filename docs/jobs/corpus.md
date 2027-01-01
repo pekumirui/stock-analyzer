@@ -107,6 +107,7 @@
   - 短信などの ZIP の HTML（`xbrl_documents`）、`tdnet_pdf_documents` の HTML、`data/timely` の PDF
   - 決算説明資料（`briefing_documents` の `tdnet`・`irbank`。`document_id` の後ろ 14 桁）。会社の IR ページから取った資料（`homepage`）は開示番号を持たないので結べず、同じ資料が `data/timely` にも入ることがある。`data/monthly` の月次 PDF も同じ
 - 毎日の分は corpus の連鎖の最後の `jobs/corpus/timely_pdf.py` が TDnet から取る。日中の連鎖に入れないのは、ZIP と説明資料を取り終えてから足りないものだけを取るためと、急ぐ読み手がいないため
+- TDnet が消した開示の一覧のうち `tdnet_disclosures` に `origin=irbank` が無い社は、`jobs/corpus/timely_list_irbank.py` が IRBANK から 1 日 1 回埋める（KAB-1026）。1 社の全ページを取り終えてから `tdnet_disclosures` へ書くので途中で止まっても銘柄単位で整合を保つ。0 件だった社は `data/timely/irbank_list_empty.json` に残して次から飛ばす
 - TDnet が消した開示と PDF 名の無い開示は、`jobs/corpus/timely_pdf_irbank.py` が IRBANK から取る。cron が 1 日 1 回、上限の一部だけを使って流す（KAB-935。上限の分け方は [`deploy/README.md`](../../deploy/README.md)）。番号・題名・時刻は `tdnet_disclosures` にあるので、銘柄ごとの一覧は求めない
   - 新しい順に取る。途中で止めても新しい分がそろい、次の回は続きから進む
   - 取れなかった開示は `data/timely/irbank_misses.json` に残して次から飛ばす。残さないと、毎回いちばん新しい所で 1 日の上限を使う。5 件続けて失敗したら（404 は数えない）鍵か API の側の問題とみて止まり、その 5 件は残さない

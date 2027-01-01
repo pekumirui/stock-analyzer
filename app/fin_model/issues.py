@@ -31,6 +31,7 @@ class Issue:
     row_id: str | None = None
     period_id: str | None = None
     scenario_id: str | None = None
+    save_only: bool = False
 
     def to_dict(self) -> dict[str, str]:
         out = {"level": self.level, "code": self.code, "message": self.message}
@@ -45,9 +46,16 @@ class Issue:
     def in_scenario(self, scenario_id: str | None) -> Issue:
         return replace(self, scenario_id=scenario_id)
 
+    def for_trial(self) -> Issue:
+        return replace(self, level=WARNING) if self.save_only else self
+
 
 def error(code: str, message: str, row_id: str | None = None, period_id: str | None = None) -> Issue:
     return Issue(ERROR, code, message, row_id, period_id)
+
+
+def save_error(code: str, message: str, row_id: str | None = None) -> Issue:
+    return Issue(ERROR, code, message, row_id, save_only=True)
 
 
 def warning(code: str, message: str, row_id: str | None = None, period_id: str | None = None) -> Issue:

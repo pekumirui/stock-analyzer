@@ -93,7 +93,7 @@ flowchart LR
 
 | 機能のフォルダ | 起動の定義 |
 |---|---|
-| `corpus` | 10 |
+| `corpus` | 11 |
 | `edinet` | 7 |
 | `literature` | 7 |
 | `market` | 23 |
