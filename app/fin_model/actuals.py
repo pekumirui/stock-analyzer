@@ -308,7 +308,7 @@ def _doc_meta(doc: object) -> tuple[str | None, date | None, str | None]:
 
 def model_context(db: Session, code5: str, *, doc: object = None, consolidation: str | None = None,
                   as_of: datetime | None = None, as_of_date: date | None = None,
-                  actual_through: str | None = None, with_bs: bool = False) -> dict[str, Any]:
+                  actual_through: str | None = None) -> dict[str, Any]:
     doc_consolidation, doc_day, doc_through = _doc_meta(doc)
     consolidation = consolidation or doc_consolidation
     hist = _history(db, code5, as_of)
@@ -330,6 +330,4 @@ def model_context(db: Session, code5: str, *, doc: object = None, consolidation:
         periods = segment_periods(table, ids, quarters)
         if periods:
             out["actuals"]["segments"] = periods
-    if with_bs:
-        out["bs"] = bs
     return out

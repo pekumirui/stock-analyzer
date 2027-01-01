@@ -575,7 +575,6 @@
 | `consolidation` | `consolidated` / `non_consolidated` |  |  |
 | `market` | オブジェクト | ○ |  |
 | `actuals` | オブジェクト | ○ |  |
-| `bs` | オブジェクト | ○ | ○ |
 
 ### GET /api/stock/{code}/models
 
@@ -1976,7 +1975,6 @@
 | `consolidation` | `consolidated` / `non_consolidated` |  |  |
 | `market` | オブジェクト | ○ |  |
 | `actuals` | オブジェクト | ○ |  |
-| `bs` | オブジェクト | ○ | ○ |
 
 ### ModelGet
 

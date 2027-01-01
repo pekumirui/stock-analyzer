@@ -134,7 +134,6 @@ class ModelContext(Shape):
     consolidation: Literal["consolidated", "non_consolidated"]
     market: dict[str, Any] | None
     actuals: dict[str, Any] | None
-    bs: dict[str, Any] | None = None
 
 
 class ModelSummary(Shape):
@@ -565,17 +564,14 @@ def get_model(code: str, model_key: str | None = Query(None), revision: int | No
 def get_model_context(code: str, as_of: str | None = None,
                       consolidation: Literal["consolidated", "non_consolidated"] = Query(CONSOLIDATED),
                       as_of_date: date | None = None, actual_through: str | None = Query(None, pattern=r"^\d{4}-[1-4]Q$"),
-                      bs: bool = False, db: Session = Depends(get_session)):
+                      db: Session = Depends(get_session)):
     code5 = _parse_code(code)
     cut = _parse_as_of(as_of)
     found = model_context(db, code5, consolidation=consolidation, as_of=cut, as_of_date=as_of_date,
-                          actual_through=actual_through, with_bs=bs)
+                          actual_through=actual_through)
     market, actuals = none_when_nothing_known(found)
-    out = {"code": code5, "as_of": cut.isoformat() if cut is not None else None, "consolidation": consolidation,
+    return {"code": code5, "as_of": cut.isoformat() if cut is not None else None, "consolidation": consolidation,
            "market": market, "actuals": actuals}
-    if bs:
-        out["bs"] = found["bs"]
-    return out
 
 
 @router.put("/stock/{code}/model", response_model=ModelSaved, response_model_exclude_unset=True)

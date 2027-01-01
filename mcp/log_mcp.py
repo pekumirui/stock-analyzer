@@ -2522,17 +2522,6 @@ def tool_model_guide(_args: dict[str, Any]) -> str:
     return model_tools.guide_text()
 
 
-def tool_model_snapshot(args: dict[str, Any]) -> str:
-    code = parse_code(args.get("code"))
-    cut = earnings_tools.as_of_param(args)
-    if not cut or not isinstance(args.get("as_of"), str):
-        raise ValueError("model_snapshot は as_of に情報の締切日時を指定する")
-    include_price = model_tools.include_price_param(args)
-    params = {"consolidation": model_tools.consolidation_param(args), "bs": "true", **cut}
-    context = _earnings_get()(model_tools.context_path(code), params, earnings_tools.APP_TIMEOUT)
-    return model_tools.snapshot_text(context, cut["as_of"], include_price=include_price)
-
-
 def tool_model_list(_args: dict[str, Any]) -> str:
     text = call_model_api("GET", None)
     payload = _model_json(text)
@@ -3410,7 +3399,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_detail": (
         (
-            "1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列、進捗率の年比較、通期予想の修正履歴。百万円。"
+            "1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費も）、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。"
         ),
         {
             "type": "object",
@@ -4201,26 +4190,6 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_monthly_set_publication,
     ),
-    "model_snapshot": (
-        (
-            "次Qの対象期・前年同期・前Q（nextQuarter）と財務モデルを作る材料を as_of 時点で読めるものだけで返す。"
-            "過去 12 四半期までの 3 か月単独 PL（四半期 id は YYYY-nQ、売上・粗利・販管費・営業利益・純利益は百万円、eps は円）、"
-            "セグメント別実績（segments、累計と3か月単独）、最新の通期会社予想（fy・レンジ予想の ranges）、直近 BS の主要科目（現預金・有利子負債・契約負債など、百万円）と決算期末・出所、"
-            "as_of 時点の終値・自己株控除後株式数・時価総額・ネット現金（market）。"
-            "include_price=false で market から株価・時価総額を外し、株式数と BS 項目だけ返せる。"
-        ),
-        {
-            "type": "object",
-            "properties": {
-                "code": _CODE_SCHEMA,
-                "as_of": AS_OF_ARG,
-                "consolidated": {"type": "boolean", "description": "連結なら true（既定）、個別なら false"},
-                "include_price": {"type": "boolean", "description": "既定 true。false で market から株価・時価総額を外す"},
-            },
-            "required": ["code", "as_of"],
-        },
-        tool_model_snapshot,
-    ),
     "model_guide": (
         (
             "財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、作る手順、小さな完全な例。"
@@ -4554,13 +4523,13 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "財務モデル",
         (
-            "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、model_snapshot で四半期単独 PL・会社計画・直近 BS を確認する。"
+            "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、earnings_detail で3か月と事業別の実績・会社計画を確認する。"
             "一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。"
             "未保存の文書を model_compute の doc に渡し、表・会社計画差・バリュエーションを確認する。検証と修正は保存前に終える。"
             "初回は model_put、更新は元の revision を指定した model_patch で変更をまとめる。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。"
             "銘柄分析レポートは保存したモデルの版に report_put で付け、部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
-        ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+        ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
          "report_list", "report_get", "report_put", "report_patch", "report_delete"),
     ),
     (
@@ -4642,7 +4611,6 @@ ANALYST_TOOLS: frozenset[str] = frozenset({
     "monthly_list",
     "monthly_get",
     "model_guide",
-    "model_snapshot",
     "model_compute",
 })
 

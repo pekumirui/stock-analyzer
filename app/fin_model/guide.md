@@ -8,7 +8,7 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
 
 ## 作る手順
 
-1. `model_snapshot` に `code` と `as_of` を渡し、全社と事業別の実績を確認。
+1. `earnings_detail` に `code` と `as_of` を渡し、3か月と事業別の実績・会社計画を確認。BS は `financial_statements`。実績・株価・株数は計算時に DB から入るので書き写さない。
 2. 同業他社・業界統計・マクロなど外部の数字を集め、会社の説明と食い違う点を論点にする。
 3. 論点（`theses`）を 2〜4 個書く。`hypothesis` は何が動くと PL のどこが動くか、`evidence` は出所、`nextQuarterCheck` は次の決算で何がどうなら直すか（数字で）。
 4. ドライバー行（`rows`）で PL アンカー（`plAnchors`）の式を書く。
@@ -36,7 +36,8 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
 
 `schemaVersion` は 2.0。1,000,000 バイトまで。
 
-- `segments` は全事業を調査し model_snapshot の note に従う。
+- `segments`: 全事業を調べる。`mode` は `disclosed`（開示あり）、`single`（単一と開示本文で確認。全社 1 件）、`manual`（データなし。単一と推定せず説明資料で補う）。`evidence` は区分の出典、`items` の例は `{"name":"サービス他","salesRow":"svc_sales","profitRow":"svc_op","research":"保守契約の増加と人件費","evidence":"説明資料 p.6","nextCheck":"契約数と粗利率","kpiRows":["contracts"]}`
+  - `name` は `earnings_detail` の事業名と同じにする。消去・全社は `adjustment=true`。売上と利益は重複しない `jpy_m`・`sum` の行。単独実績は DB が入れ、欠ける期は出典を `basis` に書いて補う。予想は KPI から作り、調整額も含めて PL に集計する（不一致は `SEGMENT_TOTAL`、未調査は `SEGMENT_COVERAGE`）。`single` は `net_sales` と `operating_income` を直接指定できる
 - `meta`: `code`, `companyName`, `asOfDate`（締切日）, `fiscalYearEndMonth`, `consolidation`（`consolidated` か `non_consolidated`）, `sources`（`title`, `date`, `url`, `note`）
 - `horizon`: `startQuarter` ≤ `actualThrough` < `endQuarter`。`currentFy` は最初の予想四半期の年度
 - `theses`（2〜4 個）: `id`, `title`, 手順 3 の 3 つ, `rowIds`

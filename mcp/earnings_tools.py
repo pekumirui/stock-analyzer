@@ -50,6 +50,7 @@ ALERT_FLAGS = {"restricted_by_jsf": Restriction("売り禁", "日証金の貸株
                "monitoring": Restriction("特別注意", "特別注意銘柄"),
                "unclear_or_sec_on_alert": Restriction("不明確情報", "不明確情報などの注意喚起")}
 DETAIL_METRICS = (*METRICS, ("eps", "EPS"))
+QUARTER_METRICS = (*DETAIL_METRICS[:2], ("sga", "販管費"), *DETAIL_METRICS[2:])
 DAY_PROGRESS = (("net_sales", "売上進捗%", "売上前年同期進捗%"), ("operating_profit", "営利進捗%", "前年同期進捗%"),
                 ("ordinary_profit", "経利進捗%", "経利前年同期進捗%"), ("profit", "純利進捗%", "純利前年同期進捗%"))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -466,6 +467,58 @@ def _detail_rows(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...
     return _tsv(out)
 
 
+QUARTER_NO = {"1Q": 1, "2Q": 2, "3Q": 3, "4Q": 4, "FY": 4}
+CONSOLIDATION = {True: "consolidated", False: "non_consolidated"}
+SEGMENT_TITLE = ("## 事業別の3か月（百万円。売上は外部売上。事業名は開示のまま。2027-2Q は 2027 年に終わる期の 2Q。"
+                 "空欄は開示が無いか、3か月に分けられない期）")
+
+
+def _quarter_id(r: dict[str, Any]) -> str:
+    return f"{r['fiscal_year_end'][:4]}-{QUARTER_NO[r['period']]}Q"
+
+
+def _model_actuals(d: dict[str, Any], args: dict[str, Any], get_json: GetJson, code5: str) -> dict[str, Any] | None:
+    quarterly = d.get("quarterly") or []
+    if not quarterly:
+        return {}
+    cut = as_of_param(args)
+    if args.get("disclosure_no") not in (None, ""):
+        cut = {"as_of": f"{d['disclosed_date']}T{(d.get('disclosed_time') or '23:59:59')[:8]}"}
+    params = {"consolidation": CONSOLIDATION[quarterly[-1].get("consolidated") is not False], **cut}
+    try:
+        found = get_json(f"/api/stock/{quote(code5, safe='')}/model/context", params, APP_TIMEOUT)
+    except ValueError:
+        return None
+    return found.get("actuals") or {}
+
+
+def _with_sga(rows: list[dict[str, Any]], quarters: dict[str, Any]) -> list[dict[str, Any]]:
+    out = []
+    for r in rows:
+        qid = _quarter_id(r)
+        now = (quarters.get(qid) or {}).get("sga")
+        before = (quarters.get(f"{int(qid[:4]) - 1}{qid[4:]}") or {}).get("sga")
+        growth = {"pct": round((now / before - 1) * 100, 1)} if now is not None and before and before > 0 else None
+        out.append({**r, "values": {**r["values"], "sga": None if now is None else now * 1e6},
+                    "growth": {**(r.get("growth") or {}), "sga": growth}})
+    return out
+
+
+def _segment_rows(periods: dict[str, Any], shown: list[str]) -> list[list[Any]]:
+    wanted = {q: periods[q]["items"] for q in shown if q in periods}
+    names = list(dict.fromkeys(name for q in reversed(wanted) for name in wanted[q]))
+    cols = [(name, key, label) for name in names for key, label in (("salesQ", "売上"), ("profitQ", "利益"))
+            if any((items.get(name) or {}).get(key) is not None for items in wanted.values())]
+    if len(names) < 2 or not cols:
+        return []
+    return [["四半期", *(f"{name} {label}" for name, _, label in cols)],
+            *([q, *(_mn_cell((items.get(name) or {}).get(key)) for name, key, _ in cols)] for q, items in wanted.items())]
+
+
+def _mn_cell(value: float | None) -> str:
+    return "" if value is None else f"{value:,.0f}"
+
+
 PLAN_KINDS = {"initial": "期初の計画", "latest": "発表直前の計画"}
 
 
@@ -534,7 +587,14 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
     parts += ["", "## 累計", _detail_rows(_latest_years(d.get("cumulative") or [], years, ACTUAL_KINDS), DETAIL_METRICS)]
     if d.get("half_plan"):
         parts += ["", "## 中間期の会社計画（達成% = 今回の累計の実績 ÷ 計画。100 未満は未達）", _half_plan(d["half_plan"], prog_metrics)]
-    parts += ["", "## 3か月", _detail_rows((d.get("quarterly") or [])[-years * 4:], DETAIL_METRICS)]
+    actuals = _model_actuals(d, args, get_json, code5)
+    quarterly = (d.get("quarterly") or [])[-years * 4:]
+    parts += ["", "## 3か月", _detail_rows(_with_sga(quarterly, (actuals or {}).get("quarters") or {}), QUARTER_METRICS)]
+    segments = _segment_rows((actuals or {}).get("segments") or {}, [_quarter_id(r) for r in quarterly])
+    if segments:
+        parts += ["", SEGMENT_TITLE, _tsv(segments)]
+    elif actuals is None:
+        parts += ["", "## 事業別の3か月", "読めませんでした。segments で読む。"]
     if d.get("progress"):
         parts += ["", "## 進捗率（分母: 過去は通期実績、actual_current は当期の通期予想）",
                   _detail_rows(_latest_years(d.get("progress") or [], years), prog_metrics, progress=True)]

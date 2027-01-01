@@ -11,12 +11,10 @@ GUIDE = Path(__file__).resolve().parents[1] / "app" / "fin_model" / "guide.md"
 LIST_PATH = "/api/models"
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
 REPORT_PATCH_KEYS = ("id", "sections", "set", "model_key", "model_revision")
-TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+TOOL_NAMES = ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
               "report_list", "report_get", "report_put", "report_patch", "report_delete")
 REPORT_FIELDS = ("id", "model_key", "model_revision", "author_ai", "saved_at", "stance", "stance_reason")
-SNAPSHOT_QUARTERS = 12
 SAVE_ONLY_SHOWN = 3
-PRICE_MARKET_KEYS = frozenset({"price", "asOfPrice", "marketCapM"})
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
 ANCHOR_LABELS = {"net_sales": "売上高", "gross_profit": "売上総利益", "sga": "販管費", "operating_income": "営業利益",
                  "net_income": "純利益", "eps": "EPS"}
@@ -144,20 +142,6 @@ def revision_param(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def consolidation_param(args: dict[str, Any]) -> str:
-    consolidated = args.get("consolidated", True)
-    if not isinstance(consolidated, bool):
-        raise ValueError("consolidated は true か false で書く")
-    return CONSOLIDATIONS[consolidated]
-
-
-def include_price_param(args: dict[str, Any]) -> bool:
-    include_price = args.get("include_price", True)
-    if not isinstance(include_price, bool):
-        raise ValueError("include_price は true か false で書く")
-    return include_price
-
-
 def unsaved_doc(args: dict[str, Any]) -> dict[str, Any]:
     if "code" in args or "revision" in args or "model_key" in args:
         raise ValueError("model_compute には code（保存した版を計算する）か doc（保存しない文書を計算する）のどちらか 1 つを渡す。"
@@ -197,54 +181,10 @@ def _wanted_rows(doc: dict[str, Any], args: dict[str, Any]) -> list[dict[str, An
     return [row for row in all_rows if row["id"] in set(rows)]
 
 
-SEGMENT_NOTE = (
-    "作成時に必ず model_snapshot の `segments` を読み、全事業を調べる。期ごとの start〜end は開示期間（累計を含む）。items の sales は外部売上、totalSales は内部込み、profit は開示利益。salesQ・profitQ は計算できた3か月単独値（百万円）。累計を単独に転記しない。\n"
-    "文書の `segments` に mode、evidence（区分の出典）、items（配列）を置く。開示ありは disclosed。単一と開示本文で確認したら single（全社1件）、データなしは単一と推定せず説明資料などで補う manual。既存版への追加は model_patch の set.segments。項目例は次の通り。\n"
-    "{\"name\":\"サービス他\",\"salesRow\":\"svc_sales\",\"profitRow\":\"svc_op\",\"research\":\"保守契約の増加と人件費が採算に影響\",\"evidence\":\"決算説明資料 p.6\",\"nextCheck\":\"契約数の増減と粗利率を確認\",\"kpiRows\":[\"contracts\"]}\n"
-    "- name は開示名と一致させる。その他も調査し、消去・全社には adjustment=true を付ける。各事業で市場・競合、増減収益の要因、予想根拠、出典、次回の確認点とKPI行を記入する。未調査は SEGMENT_COVERAGE、予想合計の不一致は SEGMENT_TOTAL。\n"
-    "- 売上と利益は重複しない jpy_m、sum の行id。単独実績はDB優先で自動入力する。欠ける実績は出典をbasisに書いて補う。予想はKPIから式で作り、調整額も含めてPLに集計する。利益定義が違えば営業利益への調整を明記。single なら net_sales と operating_income を直接指定できる。\n"
-)
-
-
 def _periods(previous: str) -> tuple[str, str]:
     year, q = int(previous[:4]), int(previous[5])
     target = f"{year + (q == 4):04d}-{q % 4 + 1}Q"
     return target, f"{int(target[:4]) - 1:04d}-{target[5:]}"
-
-
-def _focus(quarters: dict) -> dict | None:
-    if not quarters:
-        return None
-    previous = max(quarters)
-    target, prior = _periods(previous)
-    return {"quarter": target, "previous": previous, "yearAgo": prior,
-            "drivers": "月次・受注残・為替・同業のうち業績に効く数値を調べ、観測済みと残期間の仮定を分ける。"
-                       "model_guide の nextQuarter と bear・bull を作る。変則決算では対象期を開示で確認。"}
-
-
-def snapshot_text(context: dict[str, Any], as_of: str, *, include_price: bool = True) -> str:
-    actuals = context.get("actuals") or {}
-    quarters = actuals.get("quarters") or {}
-    bs = context.get("bs") or {}
-    market = context.get("market")
-    if not include_price and isinstance(market, dict):
-        market = {key: value for key, value in market.items() if key not in PRICE_MARKET_KEYS}
-    return json.dumps({
-        "code": context["code"],
-        "as_of": as_of,
-        "consolidation": context["consolidation"],
-        "unit": "JPY million",
-        "nextQuarter": _focus(quarters),
-        "note": "quarters は 3 か月単独（eps は円）。consolidated は その期の決算が連結か個別か（連結を始める前の期は個別の値が入る）。None は未開示か、基準変更・変則決算で単独差が作れない期。\n"
-                + SEGMENT_NOTE,
-        "market": market,
-        "quarters": dict(list(quarters.items())[-SNAPSHOT_QUARTERS:]),
-        **({"segments": actuals["segments"]} if actuals.get("segments") else {}),
-        "guidance": actuals.get("guidance"),
-        "latestBsDate": bs.get("latestBsDate"),
-        "period": bs.get("period"),
-        "rows": bs.get("rows") or {},
-    }, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
 
 def list_text(payload: dict[str, Any]) -> str:

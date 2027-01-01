@@ -460,10 +460,9 @@ def test_context_は_GET_と同じ_market_と_actuals_を返す(july):
     ctx = july.get(f"/api/stock/{JULY}/model/context",
                    params={"as_of_date": "2026-12-10", "actual_through": "2026-4Q"}).json()
     assert (ctx["market"], ctx["actuals"]) == (got["market"], got["actuals"])
-    assert ctx["consolidation"] == "consolidated" and ctx["as_of"] is None and "bs" not in ctx
-    cut = july.get(f"/api/stock/{JULY}/model/context", params={"as_of": "2026-12-10T23:00", "bs": "true"}).json()
+    assert ctx["consolidation"] == "consolidated" and ctx["as_of"] is None
+    cut = july.get(f"/api/stock/{JULY}/model/context", params={"as_of": "2026-12-10T23:00"}).json()
     assert cut["market"]["price"] == 980.0 and cut["as_of"] == "2026-12-10T23:00:00"
-    assert cut["bs"] == {"latestBsDate": None, "period": None, "rows": {}}
     empty = july.get("/api/stock/9999/model/context").json()
     assert (empty["market"], empty["actuals"]) == (None, None)
     for bad in ({"actual_through": "2026Q4"}, {"consolidation": "both"}, {"as_of": "昨日"}):
