@@ -375,7 +375,7 @@ def segment_table(db: Session, code5: str, view: str, periods: int, as_of: datet
     rows = [r for r in every if not r.is_prior]
     cols, chosen = _columns(rows, view)
     out["other_view_available"] = bool(_columns(rows, next(v for v in SEGMENT_VIEWS if v != view))[0])
-    names = _member_names(code5, every)
+    names = _member_names(code5, every if model_basis is None else rows)
     col_of = {(chosen[p].filing_id, p[1]): i for i, p in enumerate(cols)}
     cells: dict[str, dict[str, dict[int, Any]]] = {}
     for r in rows:
