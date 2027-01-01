@@ -383,7 +383,9 @@ def test_http_auth_and_tools() -> None:
         raise SystemExit(f"bad initialize: {result}")
 
     r = _rpc(client, "tools/list", req_id=2)
-    names = {t["name"] for t in r.json()["result"]["tools"]}
+    shown = r.json()["result"]["tools"]
+    names = {t["name"] for t in shown} - {"read"}
+    names.update(next(t for t in shown if t["name"] == "read")["inputSchema"]["properties"]["tool"]["enum"])
     expect = {
         "tool_help",
         "fs_list",
@@ -2995,7 +2997,8 @@ def test_xbrl_compare_tools() -> None:
 
             client = TestClient(m.create_app(token))
             listed = _rpc(client, "tools/list", req_id=70)
-            names = {tool["name"] for tool in listed.json()["result"]["tools"]}
+            read = next(t for t in listed.json()["result"]["tools"] if t["name"] == "read")
+            names = read["inputSchema"]["properties"]["tool"]["enum"]
             if "xbrl_compare" not in names or "xbrl_diff_summary" not in names:
                 raise SystemExit(f"tools/list: {names}")
             compared = _rpc(
@@ -3305,7 +3308,7 @@ def test_report_delete_は本物の_loopback_HTTP_で_DELETE_を送る(monkeypat
     assert [(r["method"], r["path"]) for r in recorded] == [("DELETE", "/api/stock/72030/reports/5")]
 
 
-def test_short_catalog_keeps_validation_and_full_help() -> None:
+def test_compact_catalog_keeps_writer_constraints_and_full_help() -> None:
     def constraints(obj):
         if isinstance(obj, list):
             return [constraints(x) for x in obj]
@@ -3314,33 +3317,49 @@ def test_short_catalog_keeps_validation_and_full_help() -> None:
         return obj
 
     full = m.tools_list()
-    short = m.catalog_server(m.LOGS_SERVER, "")
-    assert constraints(short.tools()[:-1]) == constraints(full)
-    assert len(json.dumps(short.tools(), ensure_ascii=False)) < len(json.dumps(full, ensure_ascii=False)) * 0.65
+    server = m.LOGS_SERVER
+    shown = server.tools()
+    assert constraints(shown[2:]) == constraints([t for t in full if t["name"] in m.WRITE_TOOLS])
+    assert len(json.dumps(shown, ensure_ascii=False)) < len(json.dumps(full, ensure_ascii=False)) * 0.25
     for tool in full:
-        blocks, err = short.call("tool_help", {"tool": tool["name"]})
+        blocks, err = server.call("tool_help", {"tool": tool["name"]})
         assert not err and json.loads(blocks[0]["text"]) == tool
 
 
-def test_compact_catalog_only_dispatches_reads(monkeypatch) -> None:
+def test_one_catalog_and_no_write_via_read(monkeypatch) -> None:
     called = []
-    monkeypatch.setitem(m.TOOLS, "stock_overview", ("概要。", {}, lambda args: called.append(args) or "ok"))
+    for name in ("stock_overview", *m.WRITE_TOOLS):
+        desc, schema, _ = m.TOOLS[name]
+        monkeypatch.setitem(m.TOOLS, name, (desc, schema, lambda args: called.append(args) or "ok"))
     client = TestClient(m.create_app("test-token-for-ci-only"))
 
-    def rpc(view, method, **params):
+    def rpc(method, suffix="", **params):
         body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-        return client.post("/mcp?view=" + view, json=body, headers={"Authorization": "Bearer test-token-for-ci-only"}).json()["result"]
+        return client.post("/mcp" + suffix, json=body, headers={"Authorization": "Bearer test-token-for-ci-only"}).json()["result"]
 
-    assert rpc("full", "tools/list")["tools"] == m.tools_list()
-    help_tool, read = rpc("compact", "tools/list")["tools"]
+    shown = rpc("tools/list")["tools"]
+    for suffix in ("?view=full", "?view=compact", "?view=anything"):
+        assert rpc("tools/list", suffix)["tools"] == shown
+    help_tool, read, *writers = shown
     assert [help_tool["name"], read["name"]] == ["tool_help", "read"]
+    assert {t["name"] for t in writers} == m.WRITE_TOOLS.keys()
     assert set(read["inputSchema"]["properties"]["tool"]["enum"]) == m.TOOLS.keys() - m.WRITE_TOOLS.keys()
-    for name in ("tool_help", "read", "report_delete"):
-        assert rpc("compact", "tools/call", name=name, arguments={"tool": "report_delete"})["isError"]
-    assert rpc("compact", "tools/call", name="read", arguments={"tool": "stock_overview", "args": []})["isError"]
+    for name in m.WRITE_TOOLS:
+        assert rpc("tools/call", name="read", arguments={"tool": name})["isError"]
+    for args in ({"tool": "stock_overview", "args": []}, {"tool": "stock_overview", "code": "7203"}, {"tool": []}):
+        assert rpc("tools/call", name="read", arguments=args)["isError"]
+    for name, args, expected in (("read", {"tool": "stock_overview"}, "stock_overview"),
+                                 ("report_delete", {"code": "7203"}, "report_delete"),
+                                 ("report_delete", {"code": "7203", "id": 1, "dry_run": True}, "report_delete")):
+        result = rpc("tools/call", name=name, arguments=args)
+        assert result["isError"]
+        assert json.loads(result["content"][0]["text"])["tool"]["name"] == expected
+    assert not called
     args = {"code": "7203"}
-    assert not rpc("compact", "tools/call", name="read", arguments={"tool": "stock_overview", "args": args})["isError"]
-    assert called == [args]
+    assert not rpc("tools/call", name="read", arguments={"tool": "stock_overview", "args": args})["isError"]
+    write = {"code": "7203", "id": 1}
+    assert not rpc("tools/call", name="report_delete", arguments=write)["isError"]
+    assert called == [args, write]
 
 
 def test_compact_results_preserve_columns_values_and_missing_keys() -> None:

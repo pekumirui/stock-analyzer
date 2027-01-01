@@ -187,19 +187,18 @@ rsync -a --ignore-existing -e 'ssh -i ~/.ssh/vps_monthly_push -o IdentitiesOnly=
 
 OAuth は `mcp/oauth.py`。client と、code・token の SHA-256 は SQLite `data/mcp/oauth.db`（`MCP_OAUTH_DB` で変えられる）に置く。token は対象（`admin` / `analyst` / `paper`）を持ち、対象は authorize と token の要求の `resource`（RFC 8707）で決まる。`resource` が無いか `/mcp` なら `admin`。`/mcp` に入れるのは `admin` の token と `MCP_TOKEN` だけ。起動時に `.mcp-oauth.json` があれば、その token と client を一度だけ `admin` として移す（`oauth_imports` に印を残すので、二度目からは読まない）。移したあとの `.mcp-oauth.json` は使わない。
 
-### ツール一覧の長さを選ぶ
+### MCP の呼び出し
 
-`/mcp` と `/analyst/mcp` は接続 URL で一覧の長さを選べる。認証方法と口座の権限は共通。切り替えたらクライアントでツール一覧を再取得する。
+`/mcp` と `/analyst/mcp` はコンパクトな一覧だけを返す。接続 URL の変更は不要。以前の一覧が残る場合はクライアントで再取得する。旧 URL の `view` は無視する。**従来の `?view=compact` でも管理用トークンなら書き込める**。読み取りだけを許可する接続には分析用の口座と `/analyst/mcp` を使う。
 
-| URL の末尾 | 用途 | 呼び方 |
-|---|---|---|
-| 指定なし | 通常。読み取りの説明は冒頭だけ、長い引数説明は省略。書き込みの説明本文は全文 | 従来の名前と引数。詳しい制約や既定値は `tool_help({"tool":"stock_find"})` |
-| `?view=compact` | 読み取り専用。公開するのは `tool_help` と `read` のみ | `read({"tool":"stock_overview","args":{"code":"7203"}})` |
-| `?view=full` | 元の一覧と説明が必要なクライアント | 従来の名前と引数。追加の `tool_help` は無し |
+- AI は引数や制約が不明なときに `tool_help({"tool":"stock_overview"})` で該当する定義を取得し、`read({"tool":"stock_overview","args":{"code":"7203"}})` で読む。読み取り可能な名前は read の tool の列挙値にある。
+- 管理用の書き込みは機能ごとに個別のツールで公開する。AI には先に tool_help で注意事項を確認するよう案内する。ヘルプの取得は実行許可を与えない。read から書き込みはできない。
+- read の args と書き込みの引数で必須項目が欠けるか未定義の項目がある場合は、実行せずエラーにその機能の詳細を添える。サーバーは再実行しない。
+- 既存スクリプトのため、従来の名前での読み取りも同じ権限で受け付け、従来の結果形式を返す。口座の履歴には実際の機能名と引数が残る。
 
-compact では `corpus_search`・`literature_search` の `hits` と `db_schema` の各表の `columns` を、同じキーの行が 3 件以上あり短くなる場合に限り `{"columns":[列名…],"rows":[値の配列…]}` にする。口座の履歴には read の中で実行した名前と引数が残る。compact は表示と呼び出しの選択で、トークン自体の権限は変わらない。
+read は `corpus_search`・`literature_search` の `hits` と `db_schema` の各表の `columns` を、同じキーの行が 3 件以上あり短くなる場合に限り `{"columns":[列名…],"rows":[値の配列…]}` にする。
 
-一覧と初期案内の比較は計測用に `.venv` に `tiktoken` を入れ、`.venv/bin/python -m tools.mcp.measure_tokens` を実行する。o200k_base で空白を詰めたツール定義の JSON と instructions を数える。クライアント側の変換、必要時のヘルプ取得、分析結果は含まない。
+計測用に `.venv` に `tiktoken` を入れ、`.venv/bin/python -m tools.mcp.measure_tokens` を実行すると、o200k_base で空白を詰めたツール定義の JSON と instructions を数える。クライアント側の変換、必要時のヘルプ取得、分析結果は含まない。
 
 ## ペーパートレードの分析用 MCP
 
