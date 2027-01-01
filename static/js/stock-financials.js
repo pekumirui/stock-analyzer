@@ -84,7 +84,7 @@ function fsHeadCell(p, mixed, mark){
     p.irregular ? "変則決算" : "", p.restated_by ? `${p.restated_by} が組み直した値` : ""]
     .filter(Boolean).join(" / ");
   const badge = mixed ? `<span class="qb fs-basis">${p.consolidated === false ? "個別" : "連結"}</span>` : "";
-  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular)}${restatedMark(p.restated_by)}</span>`
+  return `<th${mark ? ` class="${mark}"` : ""} title="${fsEsc(tip)}">${fsEsc(p.label)}<span class="g"><span class="qb ${cls}">${fsEsc(pt)}</span>${badge}${periodMarks(p.accounting_standard, p.irregular, p.restated_by)}</span>`
     + `<span class="g fs-src">${fsEsc(p.source_label || fsSourceLabel(p.source))}</span></th>`;
 }
 
