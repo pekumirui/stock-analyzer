@@ -163,3 +163,5 @@ SHELL=/bin/bash
 # SQLite 整合バックアップ。OneDrive へ送れて確認できたら、今回の gzip は VPS から消す。
 # run_batch と XBRL の連鎖と重ならない時刻に置く。手順は docs/DESIGN_backup.md
 0 5 * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/ops/backup_db.py
+
+12,42 * * * * cd /home/stock/stock-analyzer && deploy/cron-run.sh jobs/market/briefing_ocr.py --days 7 --pages 60

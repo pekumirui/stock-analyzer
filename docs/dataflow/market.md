@@ -13,95 +13,97 @@ config:
 ---
 flowchart LR
   n0["market/briefing_index.py"]:::job
-  n1["market/briefing_offsite.py"]:::job
-  n2["market/check_demo.py"]:::job
-  n3["market/company_excel.py"]:::job
-  n4["market/homepage_briefing.py"]:::job
-  n5["market/homepages.py"]:::job
-  n6["market/intraday_1m.py"]:::job
-  n7["market/pts_snapshot.py"]:::job
-  n8["market/run_batch.py"]:::job
-  n9["market/tanshin_covers.py"]:::job
-  n10["market/tdnet_briefing_r2.py"]:::job
-  n11[("briefing_documents")]:::tbl
-  n12[("company_excel_urls")]:::tbl
-  n13[("company_excel_versions")]:::tbl
-  n14[("daily_prices")]:::tbl
-  n15[("earnings_date_fetches")]:::tbl
-  n16[("earnings_date_pubs")]:::tbl
-  n17[("earnings_events")]:::tbl
-  n18[("homepages")]:::tbl
-  n19[("index_bars")]:::tbl
-  n20[("indicators")]:::tbl
-  n21[("lending_fees")]:::tbl
-  n22[("lending_stops")]:::tbl
-  n23[("margin_alerts")]:::tbl
-  n24[("margin_balances")]:::tbl
-  n25[("market_breadth_daily")]:::tbl
-  n26[("market_index_daily")]:::tbl
-  n27[("pts_snapshots")]:::tbl
-  n28[("screen_metrics")]:::tbl
-  n29[("sector_short_selling")]:::tbl
-  n30[("short_positions")]:::tbl
-  n31[("statements")]:::tbl
-  n32[("stock_class_intervals")]:::tbl
-  n33[("stocks")]:::tbl
-  n34[("tanshin_covers")]:::tbl
-  n35[("tdnet_pdf_documents")]:::ext
-  n36[("topix")]:::tbl
-  n37[("xbrl_documents")]:::ext
-  n38[("xbrl_element_mappings")]:::ext
-  n39[("xbrl_elements")]:::ext
-  n40[("xbrl_facts")]:::ext
-  n41[("xbrl_filings")]:::ext
-  n42[("xbrl_financials")]:::ext
-  n43[("xbrl_std_items")]:::ext
-  n0 -.- n11
-  n1 --> n11
-  n2 -.- n31
-  n3 --> n12
-  n3 --> n13
-  n3 -.- n17
-  n3 -.- n34
-  n4 --> n11
-  n4 -.- n17
-  n4 -.- n34
-  n5 --> n18
-  n5 -.- n31
+  n1["market/briefing_ocr.py"]:::job
+  n2["market/briefing_offsite.py"]:::job
+  n3["market/check_demo.py"]:::job
+  n4["market/company_excel.py"]:::job
+  n5["market/homepage_briefing.py"]:::job
+  n6["market/homepages.py"]:::job
+  n7["market/intraday_1m.py"]:::job
+  n8["market/pts_snapshot.py"]:::job
+  n9["market/run_batch.py"]:::job
+  n10["market/tanshin_covers.py"]:::job
+  n11["market/tdnet_briefing_r2.py"]:::job
+  n12[("briefing_documents")]:::tbl
+  n13[("company_excel_urls")]:::tbl
+  n14[("company_excel_versions")]:::tbl
+  n15[("daily_prices")]:::tbl
+  n16[("earnings_date_fetches")]:::tbl
+  n17[("earnings_date_pubs")]:::tbl
+  n18[("earnings_events")]:::tbl
+  n19[("homepages")]:::tbl
+  n20[("index_bars")]:::tbl
+  n21[("indicators")]:::tbl
+  n22[("lending_fees")]:::tbl
+  n23[("lending_stops")]:::tbl
+  n24[("margin_alerts")]:::tbl
+  n25[("margin_balances")]:::tbl
+  n26[("market_breadth_daily")]:::tbl
+  n27[("market_index_daily")]:::tbl
+  n28[("pts_snapshots")]:::tbl
+  n29[("screen_metrics")]:::tbl
+  n30[("sector_short_selling")]:::tbl
+  n31[("short_positions")]:::tbl
+  n32[("statements")]:::tbl
+  n33[("stock_class_intervals")]:::tbl
+  n34[("stocks")]:::tbl
+  n35[("tanshin_covers")]:::tbl
+  n36[("tdnet_pdf_documents")]:::ext
+  n37[("topix")]:::tbl
+  n38[("xbrl_documents")]:::ext
+  n39[("xbrl_element_mappings")]:::ext
+  n40[("xbrl_elements")]:::ext
+  n41[("xbrl_facts")]:::ext
+  n42[("xbrl_filings")]:::ext
+  n43[("xbrl_financials")]:::ext
+  n44[("xbrl_std_items")]:::ext
+  n0 -.- n12
+  n1 -.- n12
+  n2 --> n12
+  n3 -.- n32
+  n4 --> n13
+  n4 --> n14
+  n4 -.- n18
+  n4 -.- n35
+  n5 --> n12
+  n5 -.- n18
   n5 -.- n35
-  n5 -.- n39
-  n5 -.- n40
-  n5 -.- n41
-  n6 -.- n14
-  n7 --> n27
-  n8 --> n14
-  n8 --> n15
-  n8 --> n16
-  n8 --> n17
-  n8 --> n19
-  n8 --> n20
-  n8 --> n21
-  n8 --> n22
-  n8 --> n23
-  n8 --> n24
-  n8 --> n25
-  n8 --> n26
+  n6 --> n19
+  n6 -.- n32
+  n6 -.- n36
+  n6 -.- n40
+  n6 -.- n41
+  n6 -.- n42
+  n7 -.- n15
   n8 --> n28
-  n8 --> n29
-  n8 --> n30
-  n8 --> n31
-  n8 --> n32
-  n8 --> n33
-  n8 --> n36
-  n8 -.- n38
-  n8 -.- n41
-  n8 -.- n42
-  n8 -.- n43
+  n9 --> n15
+  n9 --> n16
+  n9 --> n17
+  n9 --> n18
+  n9 --> n20
+  n9 --> n21
+  n9 --> n22
+  n9 --> n23
+  n9 --> n24
+  n9 --> n25
+  n9 --> n26
+  n9 --> n27
+  n9 --> n29
+  n9 --> n30
+  n9 --> n31
+  n9 --> n32
+  n9 --> n33
   n9 --> n34
-  n9 -.- n35
-  n9 -.- n37
-  n9 -.- n41
-  n10 --> n11
+  n9 --> n37
+  n9 -.- n39
+  n9 -.- n42
+  n9 -.- n43
+  n9 -.- n44
+  n10 --> n35
+  n10 -.- n36
+  n10 -.- n38
+  n10 -.- n42
+  n11 --> n12
   classDef job fill:#e3ecff,stroke:#3b5bdb
   classDef api fill:#e6f7ec,stroke:#2b8a3e
   classDef tbl fill:#fff4e0,stroke:#e8590c
@@ -111,6 +113,7 @@ flowchart LR
 | バッチ | 書き込み | 読み取りだけ |
 |---|---|---|
 | `jobs/market/briefing_index.py` |  | `briefing_documents` |
+| `jobs/market/briefing_ocr.py` |  | `briefing_documents` |
 | `jobs/market/briefing_offsite.py` | `briefing_documents` |  |
 | `jobs/market/check_demo.py` |  | `statements`, `stocks` |
 | `jobs/market/company_excel.py` | `company_excel_urls`, `company_excel_versions` | `earnings_events`, `tanshin_covers` |
@@ -358,7 +361,7 @@ flowchart LR
 ### briefing_documents
 
 - 書き込み: `jobs/market/briefing_offsite.py`, `jobs/market/homepage_briefing.py`, `jobs/market/tdnet_briefing_r2.py`
-- 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/corpus/timely_pdf_irbank.py（共通・運用）`, `jobs/market/briefing_index.py`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/decks/{key}`, `GET /api/stock/{code}/decks/{key}/pages/{page}`, `GET /api/stock/{code}/decks/{key}/pages/{page}/image`, `GET /api/stock/{code}/decks/{key}/pdf`
+- 読み取りだけ: `jobs/corpus/timely.py（共通・運用）`, `jobs/corpus/timely_pdf.py（共通・運用）`, `jobs/corpus/timely_pdf_irbank.py（共通・運用）`, `jobs/market/briefing_index.py`, `jobs/market/briefing_ocr.py`, `GET /api/stock/{code}/decks`, `GET /api/stock/{code}/decks/search`, `GET /api/stock/{code}/decks/{key}`, `GET /api/stock/{code}/decks/{key}/pages/{page}`, `GET /api/stock/{code}/decks/{key}/pages/{page}/image`, `GET /api/stock/{code}/decks/{key}/pdf`
 
 ### company_excel_urls
 

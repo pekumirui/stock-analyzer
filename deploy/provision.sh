@@ -94,7 +94,22 @@ apt_security_upgrade
 apt_retry \
   python3-venv python3-pip git curl gnupg ca-certificates \
   nginx certbot \
-  ufw tzdata fuse3 unzip poppler-utils rsync acl
+  ufw tzdata fuse3 unzip poppler-utils rsync acl tesseract-ocr tesseract-ocr-jpn tesseract-ocr-eng
+
+install_ocr_model() (
+  set -e
+  dest=/usr/local/share/stock-analyzer/tessdata/jpn.traineddata
+  sha=36bdf9ac823f5911e624c30d0553e890b8abc7c31a65b3ef14da943658c40b79
+  if [[ -f "$dest" ]] && echo "$sha  $dest" | sha256sum -c --status; then
+    exit 0
+  fi
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
+  curl -fsSL --retry 3 --max-time 90 https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/62367fe704461011109aafb29855b0ebb74b6f3d/jpn.traineddata -o "$tmp"
+  echo "$sha  $tmp" | sha256sum -c -
+  install -D -m 0644 "$tmp" "$dest"
+)
+install_ocr_model
 
 kernel_packages_upgrade
 

@@ -17,61 +17,65 @@ flowchart LR
   n2["corpus/timely_pdf_irbank"]:::ext
   n3["edinet/edinet_xbrl"]:::ext
   n4["market/briefing_index"]:::own
-  n5["market/briefing_offsite"]:::own
-  n6["market/company_excel"]:::own
-  n7["market/homepage_briefing"]:::own
-  n8["market/intraday_1m"]:::own
-  n9["market/run_batch"]:::own
-  n10["market/tanshin_covers"]:::own
-  n11["market/tdnet_briefing_r2"]:::own
-  n12["monthly/ir_monthly_html_ingest"]:::ext
-  n13["monthly/ir_monthly_html_r2"]:::ext
-  n14["monthly/ir_monthly_json_ingest"]:::ext
-  n15["monthly/ir_monthly_xls_ingest"]:::ext
-  n16["monthly/tdnet_monthly_pdf_ingest"]:::ext
-  n17["ops/bulk_files"]:::ext
-  n18["paper_trade/settle"]:::ext
-  n19["xbrl/tdnet_pdf_ingest"]:::ext
-  n20["xbrl/xbrl_gap"]:::ext
-  n21["xbrl/xbrl_normalize"]:::ext
-  n22["xbrl/xbrl_parse"]:::ext
-  n3 -->|"xbrl_filings<br>xbrl_financials"| n9
-  n3 -->|"xbrl_filings"| n10
-  n5 -->|"briefing_documents"| n0
-  n5 -->|"briefing_documents"| n1
-  n5 -->|"briefing_documents"| n2
-  n5 -->|"briefing_documents"| n4
-  n7 -->|"briefing_documents"| n0
-  n7 -->|"briefing_documents"| n1
-  n7 -->|"briefing_documents"| n2
-  n7 -->|"briefing_documents"| n4
-  n9 -->|"statements"| n0
-  n9 -->|"statements"| n3
-  n9 -->|"earnings_events"| n6
-  n9 -->|"earnings_events"| n7
-  n9 -->|"daily_prices"| n8
-  n9 -->|"statements"| n12
-  n9 -->|"statements"| n13
-  n9 -->|"statements"| n14
-  n9 -->|"statements"| n15
-  n9 -->|"statements"| n16
-  n9 -->|"statements"| n17
-  n9 -->|"daily_prices<br>lending_fees<br>ほか 5"| n18
-  n9 -->|"statements"| n19
-  n9 -->|"statements"| n20
-  n9 -->|"statements"| n21
-  n9 -->|"statements"| n22
-  n10 -->|"tanshin_covers"| n6
-  n10 -->|"tanshin_covers"| n7
-  n11 -->|"briefing_documents"| n0
-  n11 -->|"briefing_documents"| n1
-  n11 -->|"briefing_documents"| n2
-  n11 -->|"briefing_documents"| n4
-  n19 -->|"tdnet_pdf_documents"| n10
-  n21 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n21 -->|"xbrl_filings"| n10
-  n22 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n9
-  n22 -->|"xbrl_documents<br>xbrl_filings"| n10
+  n5["market/briefing_ocr"]:::own
+  n6["market/briefing_offsite"]:::own
+  n7["market/company_excel"]:::own
+  n8["market/homepage_briefing"]:::own
+  n9["market/intraday_1m"]:::own
+  n10["market/run_batch"]:::own
+  n11["market/tanshin_covers"]:::own
+  n12["market/tdnet_briefing_r2"]:::own
+  n13["monthly/ir_monthly_html_ingest"]:::ext
+  n14["monthly/ir_monthly_html_r2"]:::ext
+  n15["monthly/ir_monthly_json_ingest"]:::ext
+  n16["monthly/ir_monthly_xls_ingest"]:::ext
+  n17["monthly/tdnet_monthly_pdf_ingest"]:::ext
+  n18["ops/bulk_files"]:::ext
+  n19["paper_trade/settle"]:::ext
+  n20["xbrl/tdnet_pdf_ingest"]:::ext
+  n21["xbrl/xbrl_gap"]:::ext
+  n22["xbrl/xbrl_normalize"]:::ext
+  n23["xbrl/xbrl_parse"]:::ext
+  n3 -->|"xbrl_filings<br>xbrl_financials"| n10
+  n3 -->|"xbrl_filings"| n11
+  n6 -->|"briefing_documents"| n0
+  n6 -->|"briefing_documents"| n1
+  n6 -->|"briefing_documents"| n2
+  n6 -->|"briefing_documents"| n4
+  n6 -->|"briefing_documents"| n5
+  n8 -->|"briefing_documents"| n0
+  n8 -->|"briefing_documents"| n1
+  n8 -->|"briefing_documents"| n2
+  n8 -->|"briefing_documents"| n4
+  n8 -->|"briefing_documents"| n5
+  n10 -->|"statements"| n0
+  n10 -->|"statements"| n3
+  n10 -->|"earnings_events"| n7
+  n10 -->|"earnings_events"| n8
+  n10 -->|"daily_prices"| n9
+  n10 -->|"statements"| n13
+  n10 -->|"statements"| n14
+  n10 -->|"statements"| n15
+  n10 -->|"statements"| n16
+  n10 -->|"statements"| n17
+  n10 -->|"statements"| n18
+  n10 -->|"daily_prices<br>lending_fees<br>ほか 5"| n19
+  n10 -->|"statements"| n20
+  n10 -->|"statements"| n21
+  n10 -->|"statements"| n22
+  n10 -->|"statements"| n23
+  n11 -->|"tanshin_covers"| n7
+  n11 -->|"tanshin_covers"| n8
+  n12 -->|"briefing_documents"| n0
+  n12 -->|"briefing_documents"| n1
+  n12 -->|"briefing_documents"| n2
+  n12 -->|"briefing_documents"| n4
+  n12 -->|"briefing_documents"| n5
+  n20 -->|"tdnet_pdf_documents"| n11
+  n22 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n10
+  n22 -->|"xbrl_filings"| n11
+  n23 -->|"xbrl_element_mappings<br>xbrl_filings<br>ほか 2"| n10
+  n23 -->|"xbrl_documents<br>xbrl_filings"| n11
   classDef own fill:#e3ecff,stroke:#3b5bdb
   classDef ext fill:#f1f3f5,stroke:#868e96,stroke-dasharray:4 3
 ```
@@ -95,6 +99,19 @@ flowchart LR
 | `--index` | Path | `None` | 既定は data/corpus/briefings.db |
 | `--dry-run` | フラグ |  | 対象件数を数えるだけで索引を書かない |
 | `--progress` | int | `PROGRESS_EVERY` | 進捗を出す間隔（資料数。0 で出さない） |
+
+## market/briefing_ocr
+
+`jobs/market/briefing_ocr.py`
+
+- 起動: 毎日 0〜23 時の毎時 12・42 分（`--days 7 --pages 60`）
+- 書き込み: （観測なし）
+- 読み取りだけ: `briefing_documents`
+
+| 引数 | 種類 | 既定 | 説明 |
+|---|---|---|---|
+| `--pages` | int | `60` | 今回認識するページ数の上限 |
+| `--days` | int | `7` | 索引作成からの日数。0で過去分も対象 |
 
 ## market/briefing_offsite
 

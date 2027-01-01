@@ -25,6 +25,7 @@
   "jobs/lake/tanshin_decisions.py",
   "jobs/literature/literature.py",
   "jobs/market/briefing_index.py",
+  "jobs/market/briefing_ocr.py",
   "jobs/market/briefing_offsite.py",
   "jobs/market/check_api.py",
   "jobs/market/check_demo.py",
@@ -349,6 +350,15 @@
   },
   {
    "name": "jobs/market/briefing_index.py",
+   "kind": "job",
+   "domain": "market",
+   "rw": {
+    "briefing_documents": "R"
+   },
+   "calls": []
+  },
+  {
+   "name": "jobs/market/briefing_ocr.py",
    "kind": "job",
    "domain": "market",
    "rw": {
