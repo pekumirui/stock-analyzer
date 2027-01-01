@@ -365,6 +365,10 @@ def is_after_close(ddate: date, dtime: str | None) -> bool:
     return (dtime or "16:00")[:5] >= close
 
 
+def reacts_next_day(ddate: date, dtime: str | None) -> bool:
+    return is_after_close(ddate, dtime) or (dtime or "")[:5] >= EP["closing_auction"]
+
+
 def limit_up_closes(db: Session, keys: set[tuple[str, date]],
                     prev_close: dict[tuple[str, date], float]) -> set[tuple[str, date]]:
     out = set()
@@ -1358,6 +1362,38 @@ def progress_rows(hist: list[Statement], stmt: Statement, years: int, tol_days: 
     return rows
 
 
+def half_plan_rows(hist: list[Statement], stmt: Statement, withdrawn: Withdrawn = withdrawn_items) -> list[dict]:
+    if stmt.type_of_period != "2Q" or stmt.fiscal_year_end is None:
+        return []
+    plans: list[tuple[Statement, dict, dict] | None] = []
+    for s in sorted(hist, key=_disc_key):
+        if s.disclosed_date >= stmt.disclosed_date:
+            break
+        if is_actual(s) and s.type_of_period in PERIODS_OF[4]:
+            fy_end, values, _ = next_year_forecast(s)
+            keys = half_keys(NEXT_KEYS)
+        else:
+            fy_end, values, keys = s.fiscal_year_end, forecast_values(s, "f2_"), half_keys(CURRENT_KEYS)
+        if fy_end != stmt.fiscal_year_end:
+            continue
+        values = {k: values.get(k) for k in FORECAST_KEYS}
+        if any(v is not None for v in values.values()):
+            plans.append((s, values, keys))
+        elif withdrawn(s):
+            plans.append(None)
+    stated = [p for p in plans if p is not None]
+    if not stated:
+        return []
+    shown = [("initial", stated[0])]
+    if plans[-1] is not None and plans[-1][1] != stated[0][1]:
+        shown.append(("latest", plans[-1]))
+    actual = metrics(stmt)
+    return [_with_bounds({"kind": kind, "disclosed_date": s.disclosed_date.isoformat(),
+                          "values": values,
+                          "achieved": progress_map(actual, values)}, s, keys)
+            for kind, (s, values, keys) in shown]
+
+
 def _months_before(later: date, earlier: date) -> int:
     return (later.year - earlier.year) * 12 + later.month - earlier.month
 
@@ -1431,6 +1467,7 @@ def earnings_detail(db: Session, stmt: Statement, as_of: datetime | None = None,
         "progress": progress_rows(hist, stmt, years, tol),
         "label": period_label(stmt.fiscal_year_end, stmt.type_of_period),
         "cumulative": cum,
+        "half_plan": half_plan_rows(hist, stmt),
         "quarterly": qtr,
         "notes": {
             "no_ordinary": all(r["values"].get("ordinary_profit") is None for r in recent),

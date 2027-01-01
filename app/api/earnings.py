@@ -235,6 +235,14 @@ class EarningsCumulativeRow(Shape):
     growth: EarningsGrowth | None
 
 
+class EarningsHalfPlanRow(Shape):
+    kind: Literal["initial", "latest"]
+    disclosed_date: str
+    values: EarningsForecastValues
+    bounds: EarningsForecastBounds = None
+    achieved: EarningsProgressPct
+
+
 class EarningsQuarterlyRow(Shape):
     label: str
     range: str
@@ -279,6 +287,7 @@ class EarningsDetail(Shape):
     progress: list[EarningsProgressRow]
     label: str
     cumulative: list[EarningsCumulativeRow]
+    half_plan: list[EarningsHalfPlanRow]
     quarterly: list[EarningsQuarterlyRow]
     notes: EarningsDetailNotes
     revisions: list[EarningsRevisionRow]
