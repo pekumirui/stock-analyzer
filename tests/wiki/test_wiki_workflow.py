@@ -82,11 +82,20 @@ def test_cicd_runners_and_ignores_md() -> None:
     for name in ("release", "deploy"):
         if "self-hosted" not in jobs[name].get("runs-on", []):
             _fail(f"CI/CD {name} job must stay on self-hosted")
-    if "**/*.md" not in (_on(data).get("push", {}).get("paths-ignore") or []):
-        _fail("CI/CD push must keep ignoring markdown")
+    push = _on(data)["push"]
+    assert "paths-ignore" not in push and push["paths"][:4] == ["**", "!**/*.md", "!docs/**", "!.claude/memory/**"]
     pr = _on(data).get("pull_request", {})
     if "paths" in pr or "paths-ignore" in pr:
         _fail("CI/CD pull_request must run on every change so Test / Lint can be required checks")
+
+
+def test_markdown_read_at_runtime_is_deployed_on_its_own() -> None:
+    read = {path.relative_to(ROOT).as_posix()
+            for top in ("app", "mcp", "jobs", "analyzer") for path in (ROOT / top).rglob("*.md")
+            if any(f'"{path.name}"' in code.read_text(encoding="utf-8")
+                   for base in ("app", "mcp", "jobs", "analyzer") for code in (ROOT / base).rglob("*.py"))}
+    assert {"app/fin_model/guide.md", "analyzer/agent_forecast/prompt.md"} <= read
+    assert read <= set(_on(yaml.safe_load(CICD.read_text(encoding="utf-8")))["push"]["paths"][4:])
 
 
 def _jobs() -> dict:
