@@ -341,6 +341,7 @@ class StockSegmentPeriod(Shape):
     doc_id: str
     submitted_at: str | None
     accounting_standard: AccountingStandard | None
+    restated_by: str | None
     irregular: bool
 
 
@@ -353,6 +354,7 @@ class StockSegmentValues(Shape):
 
 class StockSegmentYoy(Shape):
     seg_net_sales: list[float | None] | None = None
+    seg_external_sales: list[float | None] | None = None
     seg_profit: list[float | None] | None = None
 
 

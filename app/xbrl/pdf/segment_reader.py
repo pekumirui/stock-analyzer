@@ -13,6 +13,7 @@ from app.xbrl.pdf._tanshin import UnitKind, drop_pre_correction, scaled, unit_of
 
 Item = Literal["external", "intersegment", "sales", "profit"]
 Kind = Literal["segment", "subtotal", "other", "total", "reconciling", "consolidated"]
+Side = Literal["前", "当"]
 Grouping = Literal["drop", "spread", "keep"]
 Status = Literal["parsed", "not_found", "no_table"]
 
@@ -146,7 +147,7 @@ def _mark_date(rule: re.Pattern[str], text: str) -> date | None:
         return None
 
 
-def _current(body: list[tuple[int, Line]], start: date, period_end: date) -> list[list[tuple[int, Line]]]:
+def _parts(body: list[tuple[int, Line]], start: date, period_end: date, side: Side) -> list[list[tuple[int, Line]]]:
     marks = []
     for i, (_, line) in enumerate(body):
         text = _compact(line.text)
@@ -158,13 +159,13 @@ def _current(body: list[tuple[int, Line]], start: date, period_end: date) -> lis
         elif len(text) <= DATED_MAX and DATED_MARK.match(text) and _mark_date(MARK_END, text):
             marks.append((i, None, _mark_date(MARK_START, text), _mark_date(MARK_END, text)))
     if not marks:
-        return [body]
+        return [body] if side == "当" else []
     ranked = []
-    for nth, (i, side, first, end) in enumerate(marks):
+    for nth, (i, marked, first, end) in enumerate(marks):
         stop = marks[nth + 1][0] if nth + 1 < len(marks) else len(body)
         if end == period_end and first in (start, None):
             ranked.append((0 if first == start else 1, i, body[i + 1:stop]))
-        elif end is None and side == "当":
+        elif end is None and marked == side:
             ranked.append((2, i, body[i + 1:stop]))
     return [part for _, _, part in sorted(ranked, key=lambda x: x[:2])]
 
@@ -534,7 +535,7 @@ def _lines(html: str) -> list[tuple[int, Line]]:
     return [(p.index, line) for p in drop_pre_correction(read_pages(html)) for line in p.lines]
 
 
-def read_segments(html: str, start: date, period_end: date) -> Reading:
+def read_segments(html: str, start: date, period_end: date, side: Side = "当") -> Reading:
     lines = _lines(html)
     blocks = _blocks(lines)
     if not blocks:
@@ -543,9 +544,9 @@ def read_segments(html: str, start: date, period_end: date) -> Reading:
         return Reading("not_found", "single-segment")
     reasons = []
     for body in blocks:
-        parts = _current(body, start, period_end)
+        parts = _parts(body, start, period_end, side)
         if not parts:
-            reasons.append("no-current-period")
+            reasons.append("no-current-period" if side == "当" else "no-prior-period")
             continue
         for current in parts:
             found = _read_part(current, body, reasons)

@@ -9657,6 +9657,13 @@
      "comment": "どの物差しを採ったか\nFK → xbrl_elements.id"
     },
     {
+     "name": "is_prior",
+     "type": "BOOLEAN",
+     "nullable": false,
+     "default": "0",
+     "comment": "その書類の前年同期の欄の値"
+    },
+    {
      "name": "generated_at",
      "type": "DATETIME",
      "nullable": false,

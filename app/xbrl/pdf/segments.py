@@ -3,7 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import XBRL_PDF_SEGMENT_READINGS_PATH
 from app.models import Statement, TdnetPdfDocument, XbrlFiling, XbrlFinancial, XbrlSegment, XbrlStdItem
+from app.xbrl.context import shift_years
 from app.xbrl.pdf.segment_reader import Item, Kind, Reading, SegmentRow, read_segments
 from app.xbrl.pdf._tanshin import UnitKind, scaled
 from app.xbrl.pdf.segment_gate import check, sales_rows, unit_size
@@ -48,6 +49,7 @@ class PdfSegments:
     values: tuple[SegmentValue, ...] = ()
     profit_measure: str | None = None
     reading: Reading | None = None
+    prior: tuple[SegmentValue, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -149,13 +151,13 @@ def stored_readings() -> dict[str, Reading]:
     return load_readings()
 
 
-def gate_inputs(db: Session, filing: XbrlFiling, statement: Statement) -> tuple[dict, dict]:
+def gate_inputs(db: Session, filing_id: int | None, statement: Statement) -> tuple[dict, dict]:
     fin: dict[str, float] = {}
     rows = (
         db.query(XbrlStdItem.code, XbrlFinancial.value)
         .join(XbrlStdItem, XbrlStdItem.id == XbrlFinancial.std_item_id)
         .filter(
-            XbrlFinancial.filing_id == filing.id, XbrlFinancial.period_end == statement.period_end,
+            XbrlFinancial.filing_id == filing_id, XbrlFinancial.period_end == statement.period_end,
             XbrlFinancial.value_kind == "actual", XbrlStdItem.statement == "PL",
         )
         .order_by(XbrlFinancial.period_start)
@@ -182,16 +184,41 @@ def read_pdf_segments(db: Session, filing: XbrlFiling, readings: dict[str, Readi
     if period is None or doc is None or not doc.html_gz:
         return PdfSegments("skip:no-source")
     db.flush()
-    fin, stmt = gate_inputs(db, filing, statement)
+    fin, stmt = gate_inputs(db, filing.id, statement)
     html = gzip.decompress(doc.html_gz).decode("utf-8", "replace")
     found = evaluate(read_segments(html, *period), fin, stmt)
+    prior = _read_prior(db, statement, html)
     if found.ok:
-        return found
+        return replace(found, prior=prior)
     stored = (stored_readings() if readings is None else readings).get(filing.doc_id)
     if stored is None:
         return found
     second = evaluate(stored, fin, stmt, FROM_READINGS)
-    return second if second.ok else PdfSegments(f"readings-{second.cause}", reading=stored)
+    return replace(second, prior=prior) if second.ok else PdfSegments(f"readings-{second.cause}", reading=stored)
+
+
+def prior_statement(db: Session, statement: Statement) -> Statement | None:
+    start, end = _period(statement)
+    return (
+        db.query(Statement)
+        .filter(
+            Statement.code == statement.code, Statement.type_of_period == statement.type_of_period,
+            Statement.fiscal_year_start == shift_years(start, -1), Statement.period_end == shift_years(end, -1),
+            Statement.type_of_document.contains("NonConsolidated") == ("NonConsolidated" in (statement.type_of_document or "")),
+            Statement.net_sales.isnot(None),
+        )
+        .order_by(Statement.disclosed_date.desc(), Statement.disclosure_no.desc())
+        .first()
+    )
+
+
+def _read_prior(db: Session, statement: Statement, html: str) -> tuple[SegmentValue, ...]:
+    before = prior_statement(db, statement)
+    if before is None:
+        return ()
+    filed = db.query(XbrlFiling.id).filter(XbrlFiling.disclosure_no == before.disclosure_no).order_by(XbrlFiling.id).first()
+    fin, stmt = gate_inputs(db, filed[0] if filed else None, before)
+    return evaluate(read_segments(html, *_period(before), side="前"), fin, stmt).values
 
 
 def store_pdf_segments(
@@ -203,8 +230,17 @@ def store_pdf_segments(
     statement = db.get(Statement, filing.doc_id)
     start, end = _period(statement)
     consolidated = "NonConsolidated" not in (statement.type_of_document or "")
+    _add_values(db, filing, now, found.values, (start, end), consolidated, False)
+    _add_values(db, filing, now, found.prior, (shift_years(start, -1), shift_years(end, -1)), consolidated, True)
+    return found
+
+
+def _add_values(
+    db: Session, filing: XbrlFiling, now: datetime, values: tuple[SegmentValue, ...], period: tuple[date, date],
+    consolidated: bool, is_prior: bool,
+) -> None:
     std_ids = dict(db.query(XbrlStdItem.code, XbrlStdItem.id).filter(XbrlStdItem.code.in_(list(STD_ITEM.values()))))
-    for v in found.values:
+    for v in values:
         if v.std_item not in std_ids:
             continue
         db.add(XbrlSegment(
@@ -217,15 +253,15 @@ def store_pdf_segments(
             member_kind=v.kind,
             is_consolidated=consolidated,
             period_type=filing.period_type,
-            period_start=start,
-            period_end=end,
+            period_start=period[0],
+            period_end=period[1],
             value=v.value,
             unit="JPY",
             source_fact_id=None,
             source_element_id=None,
+            is_prior=is_prior,
             generated_at=now,
         ))
-    return found
 
 
 def replace_pdf_segments(

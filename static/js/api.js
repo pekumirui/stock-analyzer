@@ -48,10 +48,12 @@ function fmtSector(sector){
 const PERIOD_STANDARD_MARK = {IFRS: ["I", "IFRS"], USGAAP: ["S", "米国基準"],
   FOREIGN: ["外", "外国会社の短信（XBRL が無く会計基準が分からない）"]};
 const PERIOD_IRREGULAR_TIP = "変則決算: 年度の長さが前後の年度と違う（決算期変更など）";
-function periodMarks(standard, irregular){
+const PERIOD_RESTATED_TIP = "組み替え後: 会社が翌年の書類で組み直した値（翌年と同じ分け方）";
+function periodMarks(standard, irregular, restated){
   const std = PERIOD_STANDARD_MARK[standard];
   return (std ? `<span class="qb qb-std" title="${std[1]}">${std[0]}</span>` : "")
-    + (irregular ? `<span class="qb qb-irr" title="${PERIOD_IRREGULAR_TIP}">変</span>` : "");
+    + (irregular ? `<span class="qb qb-irr" title="${PERIOD_IRREGULAR_TIP}">変</span>` : "")
+    + (restated ? `<span class="qb qb-irr" title="${PERIOD_RESTATED_TIP}">組</span>` : "");
 }
 const CHART_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
 const CHART_OTHER = "#b7c0bd";

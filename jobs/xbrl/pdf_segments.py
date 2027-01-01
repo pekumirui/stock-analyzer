@@ -37,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
                 db.commit()
             counts[found.cause] += 1
             counts["rows"] += len(found.values)
+            counts["prior_rows"] += len(found.prior)
         print(f"pdf_segments filings={len(filings)} dry_run={args.dry_run} "
               + " ".join(f"{k}={v}" for k, v in sorted(counts.items())), flush=True)
         return 0

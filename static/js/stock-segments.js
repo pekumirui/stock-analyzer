@@ -164,7 +164,8 @@ function segTableHtml(d, colors){
 }
 
 function segMeta(d){
-  return [d.consolidated === false ? "個別" : "", "単位: 百万円"].filter(Boolean).join(" / ");
+  return [d.consolidated === false ? "個別" : "", "単位: 百万円",
+    (d.periods || []).some(p => p.restated_by) ? "組 = 会社が翌年の書類で組み直した値" : ""].filter(Boolean).join(" / ");
 }
 
 function syncStockSegButtons(){

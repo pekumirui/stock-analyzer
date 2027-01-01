@@ -1070,7 +1070,7 @@ def tool_segments(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
     yoy = len(cols) > 1 and cols[1][0] == 1
     labels = [periods[i]["label"] for _, i in cols]
     src = [f"{periods[i]['period_start']}〜{periods[i]['period_end']} {periods[i]['source']} {periods[i]['doc_id']} {periods[i]['source_label']}"
-           for _, i in cols]
+           + (f"（{periods[i]['restated_by']} が組み直した前年の値）" if periods[i]["restated_by"] else "") for _, i in cols]
     head = f"{code4(code5)} {d.get('name') or ''} セグメント 百万円{'' if d.get('consolidated') else ' 個別'}".replace("  ", " ")
     out = [head, "列: " + " / ".join(f"{lab}={s}" for lab, s in zip(labels, src))]
     table = [["セグメント", "項目", *labels, *(["増減%"] if yoy else [])]]
@@ -1081,7 +1081,7 @@ def tool_segments(args: dict[str, Any], get_json: GetJson, code5: str) -> str:
                 continue
             line = [seg["label"], d["item_labels"].get(item, item), *("" if x is None else _mn(x) for x in v)]
             if yoy:
-                line.append(_pct(_seg_yoy(v[0], v[1])))
+                line.append(_pct(seg["yoy"][item][cols[0][1]] if item in seg["yoy"] else _seg_yoy(v[0], v[1])))
             table.append(line)
     out.append(_tsv(table))
     return "\n".join(out)
