@@ -31,7 +31,7 @@ DESCRIPTION = """普通株の日本語の適時開示のうち、本文も PDF �
 その 5 件は残さない（終了コード 1）。stock.db と corpus.db には書かない。鍵は環境変数 IRBANK_API_KEY。
 
   python jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --dry-run
-  deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --limit 3000
+  deploy/cron-run.sh jobs/corpus/timely_pdf_irbank.py --since 2021-08-01 --limit 1500
 
 最後の 1 行: timely_pdf_irbank stopped=<done|limit|daily_limit|failed_in_a_row> listed=… saved=… missing=… failed=… left=<残り>
 """
