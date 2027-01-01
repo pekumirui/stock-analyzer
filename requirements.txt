@@ -10,6 +10,7 @@ pandas>=2.0
 openpyxl>=3.1
 xlrd>=2.0.1
 numpy>=1.24
+Pillow>=10.1
 # 1 分足（KAB-208）。yfinance で取り、data/intraday に Parquet で置く
 yfinance>=1.0
 pyarrow>=15
