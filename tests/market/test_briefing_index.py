@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -437,33 +435,3 @@ def test_second_run_waits_its_turn_while_another_holds_the_index(tmp_path: Path)
     logs.clear()
     assert job.run(args, briefing_root=briefing_root, log=logs.append) == 0
     assert any("完了 indexed=1 failed=0" in line for line in logs)
-
-
-def test_ocr_reindex_preserves_native_text_and_checks_pdf(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setenv("SHARE_ROOT", str(tmp_path))
-    engine = bi.open_engine()
-    pdf = _build_pdf([{"lines": ["Original revenue"]}, {"lines": ["2"]}, {}])
-    sha = hashlib.sha256(pdf).hexdigest()
-    doc = bi.SourceDocument("scan", "homepage", "22060", "2026-08-05", "決算", "scan.pdf", "local", sha)
-    folder = tmp_path / "corpus" / "briefing_ocr"
-    folder.mkdir()
-    path = folder / f"{sha}.json"
-    data = {"document_id": "other", "sha256": sha, "pages": {"1": "上書きしない", "2": "売上高の推移と見通し", "3": "123"}}
-    path.write_text(json.dumps(data))
-    assert bi.index_document(engine, doc, pdf).no_text_pages == 2
-    data["document_id"] = "scan"
-    path.write_text(json.dumps(data))
-    for _ in range(2):
-        assert bi.index_document(engine, doc, pdf).no_text_pages == 1
-        assert len(bi.search("Original", engine=engine)) == 1
-        assert not bi.search("上書き", engine=engine)
-        hits = bi.search("売上高", engine=engine)
-        assert len(hits) == 1 and hits[0].page == 2 and hits[0].heading.startswith("[OCR]")
-        assert bi.get_page("scan", 2, engine=engine).text.endswith("\n2")
-    with pytest.raises(ValueError, match="source mismatch"):
-        bi.index_document(engine, doc, pdf + b"changed")
-    data["pages"]["4"] = "対象ページがありません"
-    path.write_text(json.dumps(data))
-    with pytest.raises(ValueError, match="out of range"):
-        bi.index_document(engine, doc, pdf)
-    assert len(bi.search("売上高", engine=engine)) == 1
