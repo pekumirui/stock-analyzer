@@ -49,7 +49,7 @@ description: >
 - 次の未発表の3か月単独を先に予想。月次・受注残・為替・同業など事業に効く指標を締切時点で調べ、観測と残期間の仮定、反証条件を `nextQuarter.drivers` に記録する。事業ごとに数量・単価・変動費・固定費・一過性要因を式に反映し、対象期の前提を変えた `bear` と `bull` も作る
 - `sections=["nextQuarter"]` で前年同期差・前Q差と事業別増減益を照合し、弱気・基本・強気の営業利益が想定順か確認。更新時は対象期を進める前に発表実績と予想の差を説明する
 - 初回は新規文書、更新は手順 1 の文書のコピーを `model.json` に置く。答え合わせと新しい事実に基づいて前提を直す
-- ここからすべての試算は `model_compute` の `doc` に最新の `model.json` 全体を渡す。`code`・`model_key`・`revision` は併用しない。ここでは `sections` から `market`・`valuation` を外す。error を解消し、warning は直すか理由を残す
+- ここからすべての試算は `model_compute` の `doc` に最新の `model.json` を渡す。説明の欄（`basis`・`theses`・事業の調査文・`drivers`）は省いてよい。弱気・基本・強気の通期と PER は `sections` に `scenarios` を入れて 1 回で出し、シナリオごとに呼び直さない。`code`・`model_key`・`revision` は併用しない。ここでは `sections` から `market`・`valuation` を外す。error を解消し、warning は直すか理由を残す
 
 ## 4. 評価を決める
 

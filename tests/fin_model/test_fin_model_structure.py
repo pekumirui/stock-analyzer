@@ -149,3 +149,38 @@ def test_period_and_override_references():
         doc = sample_doc()
         doc["scenarios"][0]["overrides"] = {key: {period: 10}}
         assert invalid(doc, code)[0].scenario_id == "slow"
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d.pop("theses"),
+    lambda d: d.pop("nextQuarter"),
+    lambda d: d["nextQuarter"]["drivers"].clear(),
+    lambda d: d["nextQuarter"]["drivers"][0].update(published="2026-12"),
+    lambda d: d["nextQuarter"]["drivers"][0].update(rowId="nowhere"),
+    lambda d: d["scenarios"].clear(),
+    lambda d: d["theses"][0].update(rowIds=["nowhere"]),
+    lambda d: d["rows"][0].pop("basis"),
+])
+def test_trial_computes_without_prose_but_never_becomes_saveable(change):
+    doc = sample_doc()
+    want = check_model(doc).computed
+    change(doc)
+    assert not check_model(doc).saveable
+    trial = check_model(doc, trial=True)
+    assert trial.computed == want
+    assert not trial.saveable and any(i.save_only for i in trial.issues)
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d["rows"][0].update(unit="yen"),
+    lambda d: d["rows"][0].update(typo=1),
+    lambda d: d["plAnchors"]["net_sales"].update(formula="nowhere * 2"),
+    lambda d: d["plAnchors"].pop("eps"),
+    lambda d: d["scenarios"][0].update(overrides={"nowhere": {"2027-3Q": 1}}),
+    lambda d: d["horizon"].update(currentFy="FY99"),
+])
+def test_trial_still_stops_on_what_the_calculation_uses(change):
+    doc = sample_doc()
+    change(doc)
+    trial = check_model(doc, trial=True)
+    assert trial.model is None and [i for i in trial.issues if i.level == "error" and not i.save_only]

@@ -1,6 +1,6 @@
 from datetime import date
 
-from .issues import SCHEMA, error
+from .issues import SCHEMA, error, save_error
 
 
 def segment_periods(table, ids, quarters):
@@ -61,7 +61,7 @@ def bind_segments(doc, actuals):
         names.add(item.name)
         for key in item.kpi_rows:
             if key not in rows:
-                problems.append(error(SCHEMA, f"{item.name} の KPI 行が無い: {key}"))
+                problems.append(save_error(SCHEMA, f"{item.name} の KPI 行が無い: {key}"))
         for key, metric, anchor in ((item.sales_row, "salesQ", "net_sales"),
                                     (item.profit_row, "profitQ", "operating_income")):
             if layer.mode == "single" and key == anchor:

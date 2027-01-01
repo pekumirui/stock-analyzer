@@ -5,6 +5,7 @@ import math
 import re
 import types
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
@@ -18,6 +19,7 @@ from app.fin_model.issues import (
     Issue,
     close_names,
     error,
+    save_error,
 )
 
 MAX_ROWS = 200
@@ -160,11 +162,84 @@ class Document(_Part):
     scenarios: list[Scenario] = Field(min_length=2, max_length=5)
 
 
-def parse_document(raw: object) -> tuple[Document | None, list[Issue]]:
+class TrialThesis(Thesis):
+    title: str = ""
+    hypothesis: str = ""
+    evidence: str = ""
+    next_quarter_check: str = ""
+    row_ids: list[str] = Field(default_factory=list)
+
+
+class TrialAnchor(Anchor):
+    basis: str = ""
+
+
+class TrialOverride(ActualOverride):
+    reason: str = ""
+
+
+class TrialRow(Row):
+    label: str = ""
+    basis: str = ""
+
+
+class TrialScenario(Scenario):
+    label: str = ""
+
+
+class TrialSegment(Segment):
+    research: str = ""
+    evidence: str = ""
+    next_check: str = ""
+    kpi_rows: list[str] = Field(default_factory=list)
+
+
+class TrialSegmentPlan(SegmentPlan):
+    evidence: str = ""
+    items: list[TrialSegment] = Field(min_length=1, max_length=MAX_ROWS)
+
+
+class TrialDriver(Driver):
+    published: str = ""
+    source: str = ""
+    observed: str = ""
+    assumption: str = ""
+    invalidate: str = ""
+
+
+class TrialNextQuarter(NextQuarter):
+    quarter: str = ""
+    drivers: list[TrialDriver] = Field(default_factory=list)
+
+
+class TrialMeta(Meta):
+    company_name: str = ""
+
+
+class TrialDocument(Document):
+    next_quarter: TrialNextQuarter = Field(default_factory=TrialNextQuarter)
+    segments: TrialSegmentPlan | None = None
+    meta: TrialMeta
+    theses: list[TrialThesis] = Field(default_factory=list)
+    pl_anchors: dict[str, TrialAnchor]
+    actual_overrides: dict[str, dict[str, TrialOverride]] = Field(default_factory=dict)
+    rows: list[TrialRow] = Field(max_length=MAX_ROWS)
+    scenarios: list[TrialScenario] = Field(default_factory=list, max_length=5)
+
+
+def parse_document(raw: object, *, trial: bool = False) -> tuple[Document | None, list[Issue]]:
     try:
         document = Document.model_validate(raw)
     except ValidationError as exc:
-        return None, shape_issues(raw, exc, Document)
+        issues = shape_issues(raw, exc, Document)
+        if not trial:
+            return None, issues
+        try:
+            document = TrialDocument.model_validate(raw)
+        except ValidationError as blocked:
+            stops = shape_issues(raw, blocked, TrialDocument)
+            return None, stops + [replace(i, save_only=True) for i in issues if i not in stops]
+        return document, [replace(i, save_only=True) for i in issues] + _reference_issues(document)
     return document, _reference_issues(document)
 
 
@@ -352,7 +427,7 @@ def _reference_issues(document: Document) -> list[Issue]:
     for thesis in document.theses:
         for ref in thesis.row_ids:
             if ref not in rows and ref not in anchors:
-                issues.append(error(UNKNOWN_ROW, f"論点 {thesis.id} の rowIds にある行 {ref} は無い", ref))
+                issues.append(save_error(UNKNOWN_ROW, f"論点 {thesis.id} の rowIds にある行 {ref} は無い", ref))
     for row in document.rows:
         issues.extend(_row_issues(row, rows, anchors))
     return issues + _parent_loops(rows)

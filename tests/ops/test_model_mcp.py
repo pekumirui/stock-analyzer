@@ -187,10 +187,48 @@ def _headings(text: str) -> list[str]:
     return [line.split("（")[0].split(" ")[1] for line in text.splitlines() if line.startswith("## ")]
 
 
+def test_model_compute_の_scenarios_は全シナリオの通期を_1_回で出す():
+    doc = _doc("2012")
+    text, err = _call("model_compute", {"doc": doc, "sections": ["scenarios"]})
+    assert not err, text
+    rows = [line.split("\t") for line in _section(text, "シナリオ別の通期")[1:]]
+    years = list(dict.fromkeys(r[1] for r in rows))
+    assert [r[0] for r in rows[::len(years)]] == ["基本", *(s["label"] for s in doc["scenarios"])]
+    for scenario in (None, *doc["scenarios"]):
+        args = {"doc": doc, "sections": ["annuals", "valuation"], **({"scenario": scenario["id"]} if scenario else {})}
+        one = _call("model_compute", args)[0]
+        mine = [r for r in rows if r[0] == (scenario["label"] if scenario else "基本")]
+        for i, key in enumerate(("net_sales", "operating_income", "net_income", "eps"), 2):
+            assert [r[i] for r in mine] == _cells(one, "通期", key)[-len(years):]
+        per = {r[0]: r[1] for r in (line.split("\t") for line in _section(one, "バリュエーション")[1:])}
+        assert [r[6] for r in mine] == [per[r[1]] for r in mine]
+
+
+def test_model_compute_は説明の欄が無くても計算し_保存は止める():
+    full = _doc("2013")
+    bare = json.loads(json.dumps(full))
+    del bare["theses"], bare["nextQuarter"]
+    for item in (*bare["rows"], *bare["plAnchors"].values()):
+        del item["basis"]
+    wanted = {"sections": ["quarters", "annuals", "valuation"]}
+    text, err = _call("model_compute", {"doc": bare, **wanted})
+    assert not err, text
+    want = _call("model_compute", {"doc": full, **wanted})[0]
+    for title in ("四半期", "通期", "バリュエーション"):
+        assert _section(text, title) == _section(want, title)
+    note = _section(text, "issues")[-1]
+    assert note.startswith(f"保存の前に直す説明の欄 {2 + len(bare['rows']) + len(bare['plAnchors'])} 件")
+    assert not _call("model_compute", {"doc": bare})[1]
+    text, err = _call("model_put", {**AUTHOR, "code": "2013", "doc": bare, "dry_run": True})
+    assert err and text.startswith("HTTP 422")
+    bare["rows"][0]["unit"] = "yen"
+    assert "計算できない" in _call("model_compute", {"doc": bare})[0]
+
+
 def test_model_compute_の_sections_は指定した節だけを決まった順で出し_issues_はいつも出す():
     _call("model_put", {**AUTHOR, "code": "2011", "doc": _doc("2011")})
     full = _call("model_compute", {"code": "2011"})[0]
-    assert _headings(full) == ["次Q", "市場", "論点", "PL", "四半期", "通期", "会社計画差", "バリュエーション", "issues"]
+    assert _headings(full) == ["次Q", "市場", "論点", "PL", "四半期", "通期", "会社計画差", "バリュエーション", "シナリオ別の通期", "issues"]
 
     text, err = _call("model_compute", {"code": "2011", "sections": ["valuation", "annuals"]})
     assert not err, text

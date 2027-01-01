@@ -15,7 +15,7 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
    - **定規当てをしない。** 前年比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` になる。
    - 売上は「数量 × 単価 × 期間」「受注残 × 消化率」で発生（受注・稼働）と認識（検収・期ずれ）が分かる形にする。
    - 費用は固定費と変動費に分け、限界利益（売上 − 変動費）から固定費を引く。
-5. 更新は同系列の `model_get` の文書をコピー。`model_compute` に未保存の `doc` だけを渡し、会社計画差・warning を確認。検証と修正をすべて済ませる。
+5. 更新は同系列の `model_get` の文書をコピー。`model_compute` に未保存の `doc` だけを渡し（説明文は省ける）、会社計画差・warning・全案（`scenarios`）を確かめて直す。
 6. 初回は `model_put`、更新は元の `revision` 付き `model_patch`。`author_ai` と Gemini 以外は番号を文字列で `author_version` に指定。不明なら試算のみ。`dry_run=true` で検証し、422 `MODEL_INVALID` は直して再検証。確定保存は 1 依頼につき同系列で最大 1 回。
 7. 先頭に「新しい実績」が出たら、`actualThrough` を進め、`nextQuarterCheck` を答え合わせする。
 

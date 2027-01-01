@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -15,6 +15,7 @@ TOOL_NAMES = ("model_guide", "model_snapshot", "model_list", "model_get", "model
               "report_list", "report_get", "report_put", "report_patch", "report_delete")
 REPORT_FIELDS = ("id", "model_key", "model_revision", "author_ai", "saved_at", "stance", "stance_reason")
 SNAPSHOT_QUARTERS = 12
+SAVE_ONLY_SHOWN = 3
 PRICE_MARKET_KEYS = frozenset({"price", "asOfPrice", "marketCapM"})
 CONSOLIDATIONS = {True: "consolidated", False: "non_consolidated"}
 ANCHOR_LABELS = {"net_sales": "売上高", "gross_profit": "売上総利益", "sga": "販管費", "operating_income": "営業利益",
@@ -291,6 +292,16 @@ def _issue_line(issue: dict[str, Any]) -> str:
     return f"{issue['level']}\t{issue['code']}\t{where}\t{issue['message']}{scenario}"
 
 
+def _issue_lines(issues: Sequence[Any]) -> list[str]:
+    lines = [_issue_line(issue.to_dict()) for issue in issues if not issue.save_only]
+    later = [issue.message for issue in issues if issue.save_only]
+    if later:
+        more = f" ほか {len(later) - SAVE_ONLY_SHOWN} 件" if len(later) > SAVE_ONLY_SHOWN else ""
+        lines.append(f"保存の前に直す説明の欄 {len(later)} 件（計算には使わない。全件は dry_run=true の model_put）: "
+                     + " / ".join(later[:SAVE_ONLY_SHOWN]) + more)
+    return lines
+
+
 class _View(NamedTuple):
     doc: dict[str, Any]
     plan: dict[str, Any]
@@ -300,6 +311,7 @@ class _View(NamedTuple):
     ordered: list[tuple[str, dict]]
     anchor_order: tuple[str, ...]
     next_cases: dict
+    cases: list[tuple[str, dict[str, Any]]]
 
 
 def _market_lines(v: _View) -> list[str]:
@@ -393,6 +405,20 @@ def _valuation_lines(v: _View) -> list[str]:
     return lines
 
 
+def _scenario_lines(v: _View) -> list[str]:
+    lines = ["## シナリオ別の通期（基本は上書きなし。渡した overrides はすべてに重ねる）",
+             "シナリオ\tfy\t売上高\t営業利益\t純利益\tEPS\tper\tevEbit"]
+    for label, computed in v.cases:
+        for year in v.plan["annuals"]:
+            if year["hasForecast"]:
+                row = computed["annuals"][year["id"]]
+                value = computed["valuations"].get(year["id"]) or {}
+                numbers = [*(row.get(key) for key in ("net_sales", "operating_income", "net_income", "eps")),
+                           value.get("per"), value.get("evEbit")]
+                lines.append("\t".join([label, year["id"], *map(_number, numbers)]))
+    return lines
+
+
 def _delta(value, ref):
     return None if value is None or ref is None else value - ref
 
@@ -437,11 +463,11 @@ def _next_lines(v: _View) -> list[str]:
     lines.append("文書の前提別（追加上書きなし）")
     for case in [None, *v.doc["scenarios"]]:
         values = v.next_cases[case["id"] if case else None]
-        label = case["label"] if case else "基本"
+        label = (case["label"] or case["id"]) if case else "基本"
         lines.append(label + "  " + "  ".join(
             ANCHOR_LABELS[r] + " " + (_number(values[r]) or "–")
             for r in ("net_sales", "operating_income", "net_income", "eps")))
-    profits = [v.next_cases[key]["operating_income"] for key in ("bear", None, "bull")]
+    profits = [v.next_cases.get(key, {}).get("operating_income") for key in ("bear", None, "bull")]
     if None not in profits and not profits[0] < profits[1] < profits[2]:
         lines.append("要確認　弱気・基本・強気の営業利益が同額または逆転。対象期の式と上書き行を確認する")
     return lines
@@ -456,6 +482,7 @@ SECTIONS: tuple[tuple[str, Callable[[_View], list[str]]], ...] = (
     ("annuals", _annual_lines),
     ("guidance", _guidance_lines),
     ("valuation", _valuation_lines),
+    ("scenarios", _scenario_lines),
 )
 SECTION_NAMES = tuple(name for name, _ in SECTIONS)
 
@@ -481,18 +508,24 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
         raise ValueError("引数 overrides は {行 id: {四半期 id か FY id: 数値}} のオブジェクトで書く")
     sections = _wanted_sections(args)
     market, actuals = payload.get("market"), payload.get("actuals")
-    check = check_model(payload["doc"], market=market, actuals=actuals)
+    check = check_model(payload["doc"], market=market, actuals=actuals, trial=payload["revision"] is None)
     where = "保存しない文書" if payload["revision"] is None else f"版 {payload['revision']}"
     if check.model is None:
         lines = [f"{payload['code'] or ''} {where}".strip(), "文書に error があるので計算できない。下の issue を直す", "## issues"]
-        return "\n".join(lines + [_issue_line(issue.to_dict()) for issue in check.issues])
+        return "\n".join(lines + _issue_lines(check.issues))
     doc, plan = check.model.doc, check.model.plan
     if scenario is not None and scenario not in {s["id"] for s in doc["scenarios"]}:
         raise ValueError(f"引数 scenario の {scenario} はモデルに無い。scenarios: {[s['id'] for s in doc['scenarios']]}")
     wanted = _wanted_rows(doc, args)
     result = evaluate_model(check.model, market=market, actuals=actuals, scenario_id=scenario, overrides=overrides)
-    issues = [issue.to_dict() for issue in check.issues]
-    issues += [issue for issue in (i.to_dict() for i in result.issues) if issue not in issues]
+    issues = list(check.issues)
+    issues += [issue for issue in result.issues if issue not in issues]
+    cases = []
+    if "scenarios" in sections:
+        for case in [None, *doc["scenarios"]]:
+            found = evaluate_model(check.model, market=market, actuals=actuals,
+                                   scenario_id=case["id"] if case else None, overrides=overrides)
+            cases.append(((case["label"] or case["id"]) if case else "基本", found.computed))
 
     meta = doc["meta"]
     head = (f"{payload['code'] or meta['code']} {meta['companyName']} {where}"
@@ -503,10 +536,10 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
         head += (f"\n保存後に決算実績が入った四半期: {', '.join(fresh)}。horizon.actualThrough を進め、"
                  "論点の nextQuarterCheck を答え合わせする")
     view = _View(doc, plan, market, actuals, result.computed,
-                 _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted), PL_ANCHOR_ORDER, check.next_cases)
+                 _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted), PL_ANCHOR_ORDER, check.next_cases, cases)
     lines = [head]
     for name, build in SECTIONS:
         if name in sections:
             lines += build(view)
-    lines += ["## issues", *(_issue_line(issue) for issue in issues)] if issues else ["## issues", "なし"]
+    lines += ["## issues", *(_issue_lines(issues) or ["なし"])]
     return "\n".join(lines)
