@@ -23,7 +23,20 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 - 保存するのは正規化した文書（エンジンが読んだ後の形）だけ。`plan`・`market`・`actuals`・`computed` は保存せず、読むたびに DB と文書から作る。株価の動きや保存後に発表された新しい四半期決算（`postSaveQuarters`）、エンジンの修正がそのまま全モデルに効く
 - 銘柄マスタ（`stocks`）に無い銘柄も保存できる。DB に株価や決算が無いときは `market`・`actuals` を `null` にしてエンジンの既定値で計算する。一覧の `name` は `stocks.name`、無ければ文書の `meta.companyName`
 - `PATCH` は最新の版に `delete_rows` → `rows` → `set` の順に当ててから、丸ごと検証する。`revision` を渡すと、最新と違うとき `409 VERSION_MISMATCH`（`error.revision` が最新）。渡さなくても、読んでから書くまでに別の保存が入れば同じ 409 になる
+- `PUT` にも任意の `revision` を渡せる。最新と違うとき（その系列がまだ無いときも）`409 VERSION_MISMATCH`。最新の版が同じ文書なら 409 にせずその版を返すので、結果が分からない保存を再送してよい
+- `PATCH` の `set` は、トップレベルのキーの丸ごとの置き換えのほかに、`rows.hire_growth.values.2027-3Q` のような `.` 区切りの道で 1 か所だけを置き換えられる。配列の要素は `id`・`name`・`rowId` か 0 からの番号で指す。当てる処理は `app/fin_model/patch.py` で、MCP の下書きと共用する
 - `dry_run: true` は検証と計算だけで、書かない
+
+## 下書き
+
+`model_compute` と `report_put` に渡した未保存の文書は、MCP プロセスが番号を付けて `data/mcp/drafts.db`（`mcp/draft_store.py`）に置く。AI が数字を 1 つ直すたびに全文を書き直すと、分析の時間と費用の多くがそこに消えるため（KAB-1031）。
+
+- 下書きは書き換えない。`patch`・`set` で直すと新しい番号になる。検証役が同じ番号から試算しても作り手の下書きは動かず、再送しても結果は同じ。同じ中身なら同じ番号を返す
+- 形に誤りのある文書も置く。誤った所だけを直せるようにするため
+- 保存した版から作った下書き（`model_compute` の `code` と `patch`）は、元の系列と版を覚える。同じ系列に `model_put` するとき、その版を `revision` として `PUT` に付ける。間に別の版が入っていれば 409 になる
+- 7 日使わない下書きは、次に下書きを読み書きするときに消える。バックアップの対象にしない。本番の `stock.db` には書かない
+- 下書きを置けないとき（空き容量が無いなど）も計算は返す。番号が付かないだけ
+- 分析用 MCP（`/analyst`）には出さない。口座どうしで下書きが見えてしまうため
 
 ## 実績の区分
 
@@ -53,7 +66,7 @@ AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE 
 - 同じ版・同じ `author_ai` の最新のレポートと `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにそのレポートを返す（`unchanged: true`）。比べるのは同じ AI の最新の 1 本だけで、前に出した文書に戻すと新しい行になる
 - 数の正本はモデルで、レポートは数の表を持たない。本文の Markdown に数を書くのはよい。次の決算で見る KPI はモデルの論点の `nextQuarterCheck` に書き、レポートには持たない。検証のやりとりそのものも保存しない
 - 文書の誤り（知らないキー、立場の値、字数・個数の上限など）は保存せず、`422 REPORT_INVALID` の `error.issues` に issue を全部返す。上限は字数と個数で掛け、文書全体は MCP で送れる大きさに収まる
-- 書き込み（`POST` と `DELETE`）は `forbid_proxied_write` で loopback だけ。`dry_run: true` は検証だけで書かない
+- 書き込み（`POST` と `DELETE`）は `forbid_proxied_write` で loopback だけ。`dry_run: true` は検証だけで書かない。このときだけ `model_key` と `model_revision` を両方とも省ける（モデルを保存する前に下書きを検証するため）
 - 一覧は保存の新しい順。`model_key` と `model_revision` で絞れる。行には文書から `stance` と `stanceReason` を出す
 
 ## 対象外

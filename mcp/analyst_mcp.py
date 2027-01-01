@@ -25,15 +25,20 @@ SERVER_NAME = "stock-analyzer-analyst"
 AUDIENCE = "analyst"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ANALYST_MCP_PORT", "8011"))
-SAVED_MODEL_ARGS = ("code", "revision", "model_key")
-SAVED_MODEL_SENTENCE = "code で保存した版を、doc で保存しない文書を計算する（どちらか 1 つ。何も保存しない）。"
+SAVED_MODEL_ARGS = ("code", "revision", "model_key", "draft", "patch")
+SAVED_MODEL_TEXT = (
+    "code で保存した版を、doc で保存しない文書を、draft で前に送った下書きを計算する（どれか 1 つ。版は増えない）。"
+    "doc を渡すと下書きの番号が見出しの行に付く。直すときは draft と patch で変更点だけを送ると、新しい番号の下書きができて計算される（元の番号はそのまま残る）。"
+    "code と patch なら保存した版から下書きを作る。下書きは 7 日使わないと消える。"
+    "doc と draft では"
+)
 DOC_ONLY = "分析用 MCP の model_compute は doc（保存しない文書）だけを計算する。保存したモデルは読めない"
 
 
 def _doc_only(tool: dict[str, Any]) -> dict[str, Any]:
     schema = tool["inputSchema"]
     props = {k: v for k, v in schema["properties"].items() if k not in SAVED_MODEL_ARGS}
-    desc = tool["description"].replace(SAVED_MODEL_SENTENCE, "doc の文書を計算する（保存しない）。")
+    desc = tool["description"].replace(SAVED_MODEL_TEXT, "doc の文書を計算する（保存しない）。")
     return {**tool, "description": desc, "inputSchema": {**schema, "properties": props, "required": ["doc"]}}
 
 
@@ -52,8 +57,10 @@ def instructions() -> str:
 def _run(name: str, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
     if name not in log_mcp.ANALYST_TOOLS:
         return [{"type": "text", "text": f"unknown tool: {name}"}], True
-    if name == "model_compute" and "doc" not in args:
-        return [{"type": "text", "text": DOC_ONLY}], True
+    if name == "model_compute":
+        if "doc" not in args or set(args) & set(SAVED_MODEL_ARGS):
+            return [{"type": "text", "text": DOC_ONLY}], True
+        return log_mcp.call_tool_content(name, args, log_mcp.compute_without_draft)
     return log_mcp.call_tool_content(name, args)
 
 

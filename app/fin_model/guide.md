@@ -15,8 +15,8 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
    - **定規当てをしない。** 前年比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` になる。
    - 売上は「数量 × 単価 × 期間」「受注残 × 消化率」で発生（受注・稼働）と認識（検収・期ずれ）が分かる形にする。
    - 費用は固定費と変動費に分け、限界利益（売上 − 変動費）から固定費を引く。
-5. 更新は同系列の `model_get` の文書をコピー。`model_compute` に未保存の `doc` だけを渡し（説明文は省ける）、会社計画差・warning・全案（`scenarios`）を確かめて直す。
-6. 初回は `model_put`、更新は元の `revision` 付き `model_patch`。`author_ai` と Gemini 以外は番号を文字列で `author_version` に指定。不明なら試算のみ。`dry_run=true` で検証し、422 `MODEL_INVALID` は直して再検証。確定保存は 1 依頼につき同系列で最大 1 回。
+5. `model_compute` に `doc` は 1 回（説明文は後でよい）。次から `draft` と変更点の `patch`（例 `{"set":{"rows.hire_growth.values.2027-3Q":0.12}}`）。更新は `code` と `patch` から。会社計画差・warning・全案（`scenarios`）を確認。
+6. 保存は `model_put` に `draft`。`author_ai` と Gemini 以外は番号を文字列で `author_version` に指定。不明なら試算のみ。`dry_run=true` で検証し、422 `MODEL_INVALID` は直す。確定保存は 1 依頼で同系列 1 回まで。
 7. 先頭に「新しい実績」が出たら、`actualThrough` を進め、`nextQuarterCheck` を答え合わせする。
 
 ## 書き方の約束
@@ -53,7 +53,7 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
 
 ## issue
 
-error は `SCHEMA`（形の誤り）, `UNKNOWN_ROW`, `CYCLE`, `NULL_FORECAST`（予想期の null。`allowNull` で許す）, `DIV_ZERO`。warning は `RULER_FORMULA`（定規当て）、`FORECAST_JUMP`（最初の予想四半期の売上・粗利・販管費が直前の実績の 0.5 倍未満か 2 倍超）、`HAND_RATIO`（手で割った実績）。`model_patch` の `revision` が古ければ 409 `VERSION_MISMATCH`。直し方は `message` にある。
+error は `SCHEMA`（形の誤り）, `UNKNOWN_ROW`, `CYCLE`, `NULL_FORECAST`（予想期の null。`allowNull` で許す）, `DIV_ZERO`。warning は `RULER_FORMULA`（定規当て）、`FORECAST_JUMP`（最初の予想四半期の売上・粗利・販管費が直前の実績の 0.5 倍未満か 2 倍超）、`HAND_RATIO`（手で割った実績）。元の版が古ければ 409 `VERSION_MISMATCH`。直し方は `message` にある。
 
 ## 例
 

@@ -15,6 +15,7 @@ from ..db import get_session, run_sqlite_write
 from ..fin_model import ModelCheck, check_model
 from ..fin_model.actuals import CONSOLIDATED, model_context
 from ..fin_model.authors import ModelAuthor, parse_author
+from ..fin_model.patch import patched
 from ..models import FinModel, Stock
 from .monthly._common import (
     ApiError,
@@ -35,10 +36,8 @@ SERIES_LABEL_RE = re.compile(r"[A-Za-z]+(?: [A-Za-z]+)?(?: [0-9]+(?:\.[0-9]+)*)?
 LEGACY_MODEL_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}/[a-z0-9][a-z0-9._-]{0,79}$")
 PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
 SUMMARY_ACTUAL_QS = 4
-SETTABLE_KEYS = ("meta", "horizon", "theses", "plAnchors", "actualOverrides", "scenarios", "segments", "nextQuarter")
-PUT_KEYS = frozenset({"doc", "dry_run", "author_ai", "author_version"})
+PUT_KEYS = frozenset({"doc", "revision", "dry_run", "author_ai", "author_version"})
 PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run", "author_ai", "author_version", "model_key"})
-_ANCHORS = ("after", "before")
 
 
 class ModelIssue(Shape):
@@ -268,7 +267,7 @@ def _model_key_param(raw: str | None) -> str | None:
     raise ApiError(400, "INVALID_PARAM", "model_key は保存結果かモデル一覧の系列名を指定する。")
 
 
-def _save(db: Session, code: str, raw: object, *, author: ModelAuthor, dry_run: bool, base: FinModel | None,
+def _save(db: Session, code: str, raw: object, *, author: ModelAuthor, dry_run: bool, base_revision: int | None,
           changes: dict[str, list[str]] | None = None) -> dict[str, Any]:
     model_key = author.label
     check = _check(raw, *_context(db, code, raw))
@@ -285,13 +284,20 @@ def _save(db: Session, code: str, raw: object, *, author: ModelAuthor, dry_run: 
     if changes is not None:
         out["changes"] = changes
     doc_hash = hashlib.sha256(doc_json.encode("utf-8")).hexdigest()
+
+    def latest_to_follow() -> FinModel | None:
+        latest = _latest(db, code, model_key)
+        same = latest is not None and latest.doc_hash == doc_hash
+        if base_revision is not None and not same and (latest is None or latest.revision != base_revision):
+            raise _version_mismatch(latest)
+        return latest
+
     if dry_run:
+        latest_to_follow()
         return out
 
     def write() -> tuple[int, datetime, str | None, bool]:
-        latest = _latest(db, code, model_key)
-        if base is not None and (latest is None or latest.revision != base.revision):
-            raise _version_mismatch(latest)
+        latest = latest_to_follow()
         if latest is not None and latest.doc_hash == doc_hash:
             return latest.revision, latest.saved_at, latest.author_ai, True
         row = FinModel(code=code, model_key=model_key, revision=(latest.revision if latest is not None else 0) + 1,
@@ -312,68 +318,22 @@ def _only_keys(body: dict, allowed: frozenset[str]) -> None:
         raise ApiError(400, "INVALID_PARAM", f"知らないキー {unknown}。使えるのは {sorted(allowed)}。")
 
 
+def _expected_revision(body: dict) -> int | None:
+    expected = body.get("revision")
+    if expected is not None and (isinstance(expected, bool) or not isinstance(expected, int)):
+        raise ApiError(400, "INVALID_PARAM", "revision は整数の版です。")
+    return expected
+
+
 def _dry_run(body: dict) -> bool:
     return _parse_dry_run(body["dry_run"]) if "dry_run" in body else False
 
 
-def _row_ids(rows: list[Any]) -> list[str]:
-    return [row.get("id") if isinstance(row, dict) else None for row in rows]
-
-
 def _patched(doc: dict[str, Any], body: dict) -> tuple[dict[str, Any], dict[str, list[str]]]:
-    rows = list(doc["rows"])
-    changes: dict[str, list[str]] = {"replaced": [], "added": [], "deleted": [], "set": []}
-
-    deletes = body.get("delete_rows", [])
-    if not isinstance(deletes, list) or not all(isinstance(row_id, str) for row_id in deletes):
-        raise ApiError(400, "INVALID_PARAM", "delete_rows は行 id の配列です。")
-    for row_id in deletes:
-        if row_id not in _row_ids(rows):
-            raise ApiError(400, "INVALID_PARAM", f"delete_rows の行 {row_id} は無い。")
-        rows.pop(_row_ids(rows).index(row_id))
-        changes["deleted"].append(row_id)
-
-    given = body.get("rows", [])
-    if not isinstance(given, list):
-        raise ApiError(400, "INVALID_PARAM", "rows は行の配列です。")
-    for item in given:
-        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
-            raise ApiError(400, "INVALID_PARAM", "rows の各要素は id を持つ行のオブジェクトです。")
-        row = {key: value for key, value in item.items() if key not in _ANCHORS}
-        row_id = row["id"]
-        anchors = [(key, item[key]) for key in _ANCHORS if key in item]
-        if len(anchors) > 1:
-            raise ApiError(400, "INVALID_PARAM", f"行 {row_id}: after と before は片方だけ書く。")
-        existing = _row_ids(rows)
-        at = existing.index(row_id) if row_id in existing else None
-        if anchors:
-            key, anchor = anchors[0]
-            if anchor == row_id or anchor not in existing:
-                raise ApiError(400, "INVALID_PARAM", f"行 {row_id}: {key} の行 {anchor} は無い（自分自身も指せない）。")
-            if at is not None:
-                rows.pop(at)
-            spot = _row_ids(rows).index(anchor)
-            rows.insert(spot + 1 if key == "after" else spot, row)
-        elif at is not None:
-            rows[at] = row
-        else:
-            rows.append(row)
-        changes["replaced" if at is not None else "added"].append(row_id)
-
-    updates = body.get("set", {})
-    if not isinstance(updates, dict):
-        raise ApiError(400, "INVALID_PARAM", f"set は {list(SETTABLE_KEYS)} のうち置き換えるキーのオブジェクトです。")
-    unknown = sorted(set(updates) - set(SETTABLE_KEYS))
-    if unknown:
-        raise ApiError(400, "INVALID_PARAM", f"set で置き換えられないキー {unknown}。行は rows と delete_rows で変える。")
-    out = {**doc, "rows": rows}
-    for key, value in updates.items():
-        if key == "actualOverrides" and value is None:
-            out.pop(key, None)
-        else:
-            out[key] = value
-        changes["set"].append(key)
-    return out, changes
+    try:
+        return patched(doc, body)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_PARAM", str(exc)) from exc
 
 
 @router.get("/models", response_model=ModelList, response_model_exclude_unset=True)
@@ -582,7 +542,8 @@ def put_model(code: str, payload: dict | None = Body(None), db: Session = Depend
     _only_keys(body, PUT_KEYS)
     if "doc" not in body:
         raise ApiError(400, "INVALID_PARAM", "doc（モデル文書）が要ります。")
-    return _save(db, code5, body["doc"], author=_author_ai(body), dry_run=_dry_run(body), base=None)
+    return _save(db, code5, body["doc"], author=_author_ai(body), dry_run=_dry_run(body),
+                 base_revision=_expected_revision(body))
 
 
 @router.patch("/stock/{code}/model", response_model=ModelSaved, response_model_exclude_unset=True)
@@ -591,9 +552,7 @@ def patch_model(code: str, payload: dict | None = Body(None), db: Session = Depe
     code5 = _parse_code(code)
     body = _require_object(payload)
     _only_keys(body, PATCH_KEYS)
-    expected = body.get("revision")
-    if expected is not None and (isinstance(expected, bool) or not isinstance(expected, int)):
-        raise ApiError(400, "INVALID_PARAM", "revision は整数の版です。")
+    expected = _expected_revision(body)
     author = _author_ai(body)
     key = author.label
     explicit_key = _model_key_param(body.get("model_key"))
@@ -605,4 +564,4 @@ def patch_model(code: str, payload: dict | None = Body(None), db: Session = Depe
     if expected is not None and expected != latest.revision:
         raise _version_mismatch(latest)
     doc, changes = _patched(json.loads(latest.doc_json), body)
-    return _save(db, code5, doc, author=author, dry_run=_dry_run(body), base=latest, changes=changes)
+    return _save(db, code5, doc, author=author, dry_run=_dry_run(body), base_revision=latest.revision, changes=changes)

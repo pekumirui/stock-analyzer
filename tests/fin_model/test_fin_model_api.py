@@ -478,3 +478,18 @@ def test_旧形式は保存できず更新でも次Qを消せない(c):
         response = c.patch("/api/stock/1027/model", json={**AUTHOR, "set": change})
         assert response.status_code == 422 and response.json()["error"]["code"] == "MODEL_INVALID"
     assert _stored("10270") == [1]
+
+
+def test_PUT_は渡した版が最新でないと保存しない(c):
+    assert _put(c, "1098", _doc("1098"), revision=1).status_code == 409
+    assert _put(c, "1098", _doc("1098"), revision=None).json()["revision"] == 1
+    changed = _doc("1098")
+    changed["theses"][0]["nextQuarterCheck"] = "受注を見る"
+    assert _put(c, "1098", changed, revision=1).json()["revision"] == 2
+    again = _put(c, "1098", changed, revision=1).json()
+    assert (again["revision"], again["unchanged"]) == (2, True)
+    stale = _put(c, "1098", _doc("1098"), revision=1)
+    assert (stale.status_code, stale.json()["error"]["revision"]) == (409, 2)
+    assert _put(c, "1098", _doc("1098"), revision=1, dry_run=True).status_code == 409
+    assert _put(c, "1098", changed, revision="1").status_code == 400
+    assert _stored("10980") == [1, 2]

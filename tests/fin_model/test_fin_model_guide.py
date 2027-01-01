@@ -4,7 +4,8 @@ import re
 
 import pytest
 
-from app.api.model import MAX_DOC_BYTES, SETTABLE_KEYS
+from app.api.model import MAX_DOC_BYTES
+from app.fin_model.patch import SETTABLE_KEYS
 from tests.fin_model.sample_model import GUIDE, engine_fixture, guide_example  # noqa: F401
 
 CONTRACT_KEYS = {
