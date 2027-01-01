@@ -206,7 +206,6 @@ def parse_deck_links(
     for pos, (href, label, heading, before) in enumerate(parser.links):
         raw = (href or "").strip()
         text = clean_link_text(label)
-        # カゴメの「Q&A」は英語版。日本語版は質疑・応答欄の動画直後の「テキスト版」。
         if code == "28110" and text == "テキスト版" and pos:
             _, prev_label, prev_heading, context = parser.links[pos - 1]
             if (prev_label == "動画" and prev_heading == heading and "決算" in heading
