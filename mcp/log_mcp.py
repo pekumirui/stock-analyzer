@@ -2519,22 +2519,6 @@ def _model_json(text: str) -> Any:
     return None if _http_status_is_error(head) else json.loads(body)
 
 
-def tool_model_snapshot(args: dict[str, Any]) -> str:
-    from app.fin_model.forecast import next_quarter
-
-    code = parse_code(args.get("code"))
-    context = _earnings_get()(model_tools.context_path(code), {}, earnings_tools.APP_TIMEOUT)
-    actuals = context.get("actuals") or {}
-    quarters = actuals.get("quarters") or {}
-    for values in quarters.values():
-        sales, gross = values.get("net_sales"), values.get("gross_profit")
-        values["cost_ratio"] = round(1 - gross / sales, 6) if sales and gross is not None else None
-    return json.dumps({"code": code, "units": {"PL": "百万円", "eps": "円", "cost_ratio": "小数",
-                       "segments": "百万円、salesQ・profitQ は単独、sales・profit は累計"}, "quarters": quarters, "segments": actuals.get("segments", {}),
-                       "guidance": actuals.get("guidance"), "market": context.get("market"),
-                       "nextQuarter": next_quarter(max(quarters)) if quarters else None}, ensure_ascii=False)
-
-
 def tool_model_guide(_args: dict[str, Any]) -> str:
     return model_tools.guide_text()
 
@@ -3461,7 +3445,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_detail": (
         (
-            "1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費も）、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。"
+            "1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費・原価率も）、次QのID、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。"
         ),
         {
             "type": "object",
@@ -4252,11 +4236,6 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_monthly_set_publication,
     ),
-    "model_snapshot": (
-        "四半期単独PL（百万円、EPSは円、cost_ratioは原価率の小数）、事業別実績（salesQ・profitQが単独）、会社予想、株価・株数、次の四半期IDを返す。",
-        {"type": "object", "properties": {"code": _CODE_SCHEMA}, "required": ["code"]},
-        tool_model_snapshot,
-    ),
     "model_guide": (
         "数式モデルの仕様と記入例。schemaVersion 2.0。",
         {"type": "object", "properties": {}},
@@ -4610,10 +4589,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "財務モデル",
         (
-            "model_snapshot で実績を取得し、次Q以降の予想を model_put の forecast で保存する。"
+            "earnings_detail で実績を取得し、次Q以降の予想を model_put の forecast で保存する。"
             "銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
-        ("model_snapshot", "model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+        ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
          "report_list", "report_get", "report_put", "report_patch", "report_delete"),
     ),
     (
@@ -4694,7 +4673,6 @@ ANALYST_TOOLS: frozenset[str] = frozenset({
     "fx_rates",
     "monthly_list",
     "monthly_get",
-    "model_snapshot",
     "model_guide",
     "model_compute",
 })

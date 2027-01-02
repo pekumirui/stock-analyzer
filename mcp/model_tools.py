@@ -14,7 +14,7 @@ LIST_PATH = "/api/models"
 COMPUTE_PATCH_KEYS = ("rows", "delete_rows", "set")
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
 REPORT_PATCH_KEYS = ("id", "sections", "set", "model_key", "model_revision")
-TOOL_NAMES = ("model_snapshot", "model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+TOOL_NAMES = ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
               "report_list", "report_get", "report_put", "report_patch", "report_delete")
 REPORT_FIELDS = ("id", "model_key", "model_revision", "author_ai", "saved_at", "stance", "stance_reason")
 SAVE_ONLY_SHOWN = 3

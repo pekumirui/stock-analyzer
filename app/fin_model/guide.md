@@ -2,7 +2,7 @@
 
 DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を補う。
 
-四半期予想だけを保存する場合は `model_snapshot` の `nextQuarter` から `model_put.forecast` に入力する。以下は数式モデル用の仕様。
+四半期予想だけを保存する場合は `earnings_detail` の次Q から `model_put.forecast` に入力する。以下は数式モデル用の仕様。
 
 `nextQuarter` は最初の予想期 `quarter` と `drivers`（1〜30件）。`bear` と `bull` はその期の入力を上書きする。保存時の検証エラーは 422 `MODEL_INVALID`。
 

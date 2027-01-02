@@ -27,7 +27,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | model_snapshot で実績を取得し、次Q以降の予想を model_put の forecast で保存する。銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_snapshot`, `model_guide`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_patch`, `report_delete` |
+| 財務モデル | earnings_detail で実績を取得し、次Q以降の予想を model_put の forecast で保存する。銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_patch`, `report_delete` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -89,7 +89,6 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | `monthly_ingest` | `mcp/log_mcp.py` | `tool_monthly_ingest` | `code`, `months`, `rows`, `as_of` |  |
 | `monthly_publications` | `mcp/log_mcp.py` | `tool_monthly_publications` |  |  |
 | `monthly_set_publication` | `mcp/log_mcp.py` | `tool_monthly_set_publication` | `code`, `year`, `month`, `source` |  |
-| `model_snapshot` | `mcp/log_mcp.py` | `tool_model_snapshot` | `code` | はい |
 | `model_guide` | `mcp/log_mcp.py` | `tool_model_guide` |  | はい |
 | `model_list` | `mcp/log_mcp.py` | `tool_model_list` |  |  |
 | `model_get` | `mcp/log_mcp.py` | `tool_model_get` |  |  |
@@ -388,7 +387,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_earnings_detail`
 
-1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費も）、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。
+1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費・原価率も）、次QのID、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -855,16 +854,6 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 | `filename` |  | string | PDF filename. |
 | `url` |  | string | IR BANK URL, IR archive URL, or other source page. |
 | `override` |  | boolean | Replace the existing row as given. Needed to change an exact row's date or basis, and to set an exact or estimated row back to unknown. Omit or false still fills a missing time when the new exact candidate is the same day. |
-
-## model_snapshot
-
-`mcp/log_mcp.py` `tool_model_snapshot`
-
-四半期単独PL（百万円、EPSは円、cost_ratioは原価率の小数）、事業別実績（salesQ・profitQが単独）、会社予想、株価・株数、次の四半期IDを返す。
-
-| 引数 | 必須 | 型 | 説明 |
-|---|---|---|---|
-| `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
 
 ## model_guide
 
