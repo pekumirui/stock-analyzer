@@ -28,29 +28,35 @@ def _segment_plan(forecast: dict, disclosed: dict) -> tuple[list, dict | None]:
     if not given:
         return [], None
     facts = disclosed[max(disclosed)]["items"] if disclosed else {}
-    names = [name for name, fact in facts.items() if not fact["adjustment"]]
-    if not names:
+    if all(fact["adjustment"] for fact in facts.values()):
         raise ValueError("事業別の実績が無い会社なので segments は渡せません")
-    for q, values in forecast.items():
+    first = next(iter(given.values()))
+    names = [*facts, *([ADJUSTMENT] if isinstance(first, dict) and ADJUSTMENT in first.keys() - facts.keys() else [])]
+    gaps = []
+    for q, values in sorted(forecast.items()):
         segments = given.get(q)
         if not isinstance(segments, dict) or segments.keys() != set(names):
-            raise ValueError(f"{q} の segments は全期で {'、'.join(names)} をそろえてください")
+            raise ValueError(f"{q} の segments は全期で {'、'.join(facts)} をそろえてください。"
+                             f"ほかに全社との差があれば {ADJUSTMENT} を全期に足してください")
         for name, item in segments.items():
             if not isinstance(item, dict) or item.keys() != {"net_sales", "operating_income"} \
                     or not all(map(_number, item.values())):
                 raise ValueError(f"{q} の {name} は net_sales と operating_income を数値で入れてください")
-        if not all(_number(values[key]) for key, _, _ in SEGMENT_KEYS):
-            raise ValueError(f"{q} の net_sales と operating_income は数値で入れてください")
-    adjustments = [name for name, fact in facts.items() if fact["adjustment"]]
-    rest = adjustments[0] if len(adjustments) == 1 else ADJUSTMENT
+        for key, label, _ in SEGMENT_KEYS:
+            if not _number(values[key]):
+                raise ValueError(f"{q} の {key} は数値で入れてください")
+            gap = sum(item[key] for item in segments.values()) - values[key]
+            if abs(gap) > 0.001:
+                gaps.append(f"{q} の{label} {gap:+,.10g}")
+    if gaps:
+        raise ValueError(f"事業別と調整額の合計が全社と合いません（合計 − 全社、百万円）: {'、'.join(gaps)}")
     rows, items = [], []
-    for i, name in enumerate([*names, rest], 1):
-        item = {"name": name, "adjustment": name == rest}
+    for i, name in enumerate(names, 1):
+        item = {"name": name, "adjustment": name not in facts or facts[name]["adjustment"]}
         for key, label, ref in SEGMENT_KEYS:
             item[ref] = f"segment_{i}_{key}"
-            values = {q: forecast[q][key] - sum(s[key] for s in given[q].values()) if name == rest
-                      else given[q][name][key] for q in given}
-            rows.append(_input_row(item[ref], f"{name} {label}予想", key, "jpy_m", values))
+            rows.append(_input_row(item[ref], f"{name} {label}予想", key, "jpy_m",
+                                   {q: given[q][name][key] for q in given}))
         items.append(item)
     return rows, {"mode": "disclosed", "items": items}
 
