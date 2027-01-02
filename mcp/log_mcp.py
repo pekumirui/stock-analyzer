@@ -4307,9 +4307,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "code": _CODE_SCHEMA,
                 "forecast": {
                     "type": "object", "minProperties": 1, "maxProperties": 31,
-                    "description": "次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。",
+                    "description": "次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。"
+                                   "segments は earnings_detail の事業名ごとの外部売上と利益。全社との差は調整額に入る。",
                     "additionalProperties": {
-                        "type": "object", "properties": {k: {"type": "number"} for k in model_tools.ANCHOR_LABELS},
+                        "type": "object", "properties": {
+                            **{k: {"type": "number"} for k in model_tools.ANCHOR_LABELS},
+                            "segments": {"type": "object", "minProperties": 1, "additionalProperties": {
+                                "type": "object", "properties": {k: {"type": "number"} for k in ("net_sales", "operating_income")},
+                                "required": ["net_sales", "operating_income"], "additionalProperties": False,
+                            }},
+                        },
                         "required": ["net_sales", "operating_income", "net_income", "eps"], "additionalProperties": False,
                     },
                 },

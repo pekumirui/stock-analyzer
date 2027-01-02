@@ -1,4 +1,7 @@
+import pytest
+
 from app.fin_model import check_model
+from app.fin_model.forecast import forecast_doc, next_quarter
 from app.fin_model.segments import segment_periods
 from tests.fin_model.sample_model import ACTUALS, MARKET, row, sample_doc
 
@@ -49,3 +52,43 @@ def test_single_uses_pl_and_invalid_references_are_rejected():
     assert check_model(doc, market=MARKET, actuals=ACTUALS).saveable
     item["kpiRows"] = ["missing"]
     assert not check_model(doc, market=MARKET, actuals=ACTUALS).saveable
+
+
+META = {"code": "95560", "companyName": "見本", "fiscalYearEndMonth": 3, "asOfDate": "2026-12-11"}
+PL = {"net_sales": 200, "operating_income": 30, "net_income": 20, "eps": 2.0}
+RETAIL = {"net_sales": 150, "operating_income": 28}
+OTHER = {"net_sales": 50, "operating_income": 7}
+
+
+def _disclosed(*adjustments):
+    items = {"小売": {"salesQ": 140, "profitQ": 25, "adjustment": False}, "その他": {"adjustment": False}}
+    return {"2027-1Q": {"items": items | {name: {"profitQ": -4, "adjustment": True} for name in adjustments}}}
+
+
+@pytest.mark.parametrize(("adjustments", "rest"), [(("全社",), "全社"), ((), "調整額"), (("消去", "全社"), "調整額")])
+def test_forecast_keeps_segments_and_puts_the_gap_in_the_adjustment(adjustments, rest):
+    actuals = {**ACTUALS, "segments": _disclosed(*adjustments)}
+    q = next_quarter(max(ACTUALS["quarters"]))
+    forecast = {q: {**PL, "segments": {"小売": RETAIL, "その他": OTHER}}}
+    doc = forecast_doc(META, ACTUALS["quarters"], forecast, actuals["segments"])
+    result = check_model(doc, market=MARKET, actuals=actuals)
+    assert result.saveable, result.issues
+    assert not {i.code for i in result.issues} & {"SEGMENT_COVERAGE", "SEGMENT_TOTAL"}
+    last = result.model.doc["segments"]["items"][-1]
+    assert (last["name"], last["adjustment"]) == (rest, True)
+    grid = result.computed["quarters"]
+    assert (grid[last["salesRow"]][q], grid[last["profitRow"]][q]) == (0, -5)
+
+
+@pytest.mark.parametrize("segments", [{"小売": RETAIL}, {"小売": RETAIL, "別名": OTHER},
+                                      {"小売": RETAIL, "その他": {"net_sales": 50}}, {"小売": RETAIL, "その他": None}, []])
+def test_forecast_rejects_segments_that_do_not_match_disclosure(segments):
+    q = next_quarter(max(ACTUALS["quarters"]))
+    with pytest.raises(ValueError):
+        forecast_doc(META, ACTUALS["quarters"], {q: {**PL, "segments": segments}}, _disclosed())
+
+
+def test_forecast_rejects_segments_without_disclosure():
+    q = next_quarter(max(ACTUALS["quarters"]))
+    with pytest.raises(ValueError, match="事業別の実績が無い"):
+        forecast_doc(META, ACTUALS["quarters"], {q: {**PL, "segments": {"小売": RETAIL}}})

@@ -274,7 +274,8 @@ def _save(db: Session, code: str, raw: object, *, author: ModelAuthor, dry_run: 
     if forecast:
         context = model_context(db, code, include_meta=True)
         try:
-            raw = forecast_doc(context.get("meta", {}), context["actuals"]["quarters"], raw)
+            actuals = context["actuals"]
+            raw = forecast_doc(context.get("meta", {}), actuals["quarters"], raw, actuals.get("segments"))
         except ValueError as exc:
             raise ApiError(400, "INVALID_PARAM", str(exc)) from exc
         check = _check(raw, *none_when_nothing_known(context))

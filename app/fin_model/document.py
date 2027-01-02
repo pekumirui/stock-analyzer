@@ -162,17 +162,6 @@ class Document(_Part):
     scenarios: list[Scenario] = Field(min_length=2, max_length=5)
 
 
-class ForecastQuarter(NextQuarter):
-    drivers: list[Driver] = Field(max_length=0)
-
-
-class ForecastDocument(Document):
-    schema_version: Literal["2.1"]
-    next_quarter: ForecastQuarter
-    theses: list[Thesis] = Field(max_length=0)
-    scenarios: list[Scenario] = Field(max_length=0)
-
-
 class TrialThesis(Thesis):
     title: str = ""
     hypothesis: str = ""
@@ -208,6 +197,18 @@ class TrialSegment(Segment):
 class TrialSegmentPlan(SegmentPlan):
     evidence: str = ""
     items: list[TrialSegment] = Field(min_length=1, max_length=MAX_ROWS)
+
+
+class ForecastQuarter(NextQuarter):
+    drivers: list[Driver] = Field(max_length=0)
+
+
+class ForecastDocument(Document):
+    schema_version: Literal["2.1"]
+    next_quarter: ForecastQuarter
+    segments: TrialSegmentPlan | None = None
+    theses: list[Thesis] = Field(max_length=0)
+    scenarios: list[Scenario] = Field(max_length=0)
 
 
 class TrialDriver(Driver):

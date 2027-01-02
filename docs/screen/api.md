@@ -100,7 +100,7 @@ REST API の、コードからは読めない約束だけを書く。各 API の
 ## 財務モデル（`/api/models`・`/api/stock/{code}/model`・`/api/stock/{code}/model/context`）
 
 - 保存の規則は [財務モデルの保存の規則](../jobs/model.md)。書き込みは loopback だけ（上の「公開範囲」）。
-- `PUT /api/stock/{code}/model` の `forecast` は `doc` と排他。例は `{"2027-1Q":{"net_sales":120,"operating_income":12,"net_income":8,"eps":4.2}}`。最新実績の次から連続した四半期単独値を入れる。金額は百万円、EPS は円。`gross_profit` と `sga` は任意で全期同じ項目にする。保存時に 2.1 の行に展開する。1期から保存でき、通期値は4期そろった年度だけ計算する。
+- `PUT /api/stock/{code}/model` の `forecast` は `doc` と排他。例は `{"2027-1Q":{"net_sales":120,"operating_income":12,"net_income":8,"eps":4.2}}`。最新実績の次から連続した四半期単独値を入れる。金額は百万円、EPS は円。`gross_profit` と `sga` は任意で全期同じ項目にする。事業別の実績がある会社は `segments`（`{"小売":{"net_sales":80,"operating_income":9}}`）も任意で足せる。事業名は実績とそろえ、全社との差は調整額の行に入れる。保存時に 2.1 の行に展開する。1期から保存でき、通期値は4期そろった年度だけ計算する。
 - 数式モデル（2.0）の `doc.nextQuarter` と `scenarios`（bear・bull を含む2〜5件）は必須。PATCH の `set.nextQuarter` で全体を置き換える（`.` 区切りの道で 1 か所だけも直せる）。対象期、参照行、公表日と弱気・強気の上書きを検証する。
 - actuals.segments は実績四半期別の開示期間と書類ID、事業名別の外部売上・内部込み売上・利益（百万円）。比較可能な単独値を salesQ・profitQ に入れる。開示がないときはキーを省く。
 - 検証に落ちた `PUT`・`PATCH` は `422 MODEL_INVALID` で、`error.issues` に issue を全部入れる（`{level, code, message, rowId?, periodId?, scenarioId?}`）。本文の形の誤り（知らないキー、`doc` も `forecast` も無い、`PATCH` の無い行 id など）は `400 INVALID_PARAM`、モデルの無い銘柄と版は `404 NOT_FOUND`、`PATCH` と `PUT` に渡した `revision`（`PUT` も任意）の食い違いは `409 VERSION_MISMATCH`。

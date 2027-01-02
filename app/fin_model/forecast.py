@@ -5,13 +5,57 @@ from .plan import _slot
 
 LABELS = dict(zip(PL_ANCHOR_ORDER, ("売上高", "売上総利益", "販管費", "営業利益", "純利益", "EPS"), strict=True))
 
+SEGMENT_KEYS = (("net_sales", "売上高", "salesRow"), ("operating_income", "利益", "profitRow"))
+ADJUSTMENT = "調整額"
+
 
 def next_quarter(q: str) -> str:
     year, index = divmod(_slot(q) + 1, 4)
     return f"{year:04d}-{index + 1}Q"
 
 
-def forecast_doc(meta: dict, history: dict, forecast: Any) -> dict:
+def _number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _input_row(row_id: str, label: str, anchor: str, unit: str, values: dict) -> dict:
+    return {"id": row_id, "label": label, "block": "pl_breakdown", "parentAnchor": anchor, "kind": "input",
+            "unit": unit, "agg": "sum", "values": values, "basis": "四半期単独予想"}
+
+
+def _segment_plan(forecast: dict, disclosed: dict) -> tuple[list, dict | None]:
+    given = {q: values["segments"] for q, values in sorted(forecast.items()) if "segments" in values}
+    if not given:
+        return [], None
+    facts = disclosed[max(disclosed)]["items"] if disclosed else {}
+    names = [name for name, fact in facts.items() if not fact["adjustment"]]
+    if not names:
+        raise ValueError("事業別の実績が無い会社なので segments は渡せません")
+    for q, values in forecast.items():
+        segments = given.get(q)
+        if not isinstance(segments, dict) or segments.keys() != set(names):
+            raise ValueError(f"{q} の segments は全期で {'、'.join(names)} をそろえてください")
+        for name, item in segments.items():
+            if not isinstance(item, dict) or item.keys() != {"net_sales", "operating_income"} \
+                    or not all(map(_number, item.values())):
+                raise ValueError(f"{q} の {name} は net_sales と operating_income を数値で入れてください")
+        if not all(_number(values[key]) for key, _, _ in SEGMENT_KEYS):
+            raise ValueError(f"{q} の net_sales と operating_income は数値で入れてください")
+    adjustments = [name for name, fact in facts.items() if fact["adjustment"]]
+    rest = adjustments[0] if len(adjustments) == 1 else ADJUSTMENT
+    rows, items = [], []
+    for i, name in enumerate([*names, rest], 1):
+        item = {"name": name, "adjustment": name == rest}
+        for key, label, ref in SEGMENT_KEYS:
+            item[ref] = f"segment_{i}_{key}"
+            values = {q: forecast[q][key] - sum(s[key] for s in given[q].values()) if name == rest
+                      else given[q][name][key] for q in given}
+            rows.append(_input_row(item[ref], f"{name} {label}予想", key, "jpy_m", values))
+        items.append(item)
+    return rows, {"mode": "disclosed", "items": items}
+
+
+def forecast_doc(meta: dict, history: dict, forecast: Any, disclosed: dict | None = None) -> dict:
     if not history:
         raise ValueError("基準になる四半期実績がありません")
     if not isinstance(forecast, dict) or not forecast or len(forecast) >= MAX_QUARTERS:
@@ -22,8 +66,8 @@ def forecast_doc(meta: dict, history: dict, forecast: Any) -> dict:
     for q, values in sorted(forecast.items()):
         if q != expected:
             raise ValueError(f"予想は {expected} から連続して入力してください")
-        if not isinstance(values, dict) or not set(REQUIRED_ANCHORS) <= values.keys() <= LABELS.keys():
-            raise ValueError(f"{q} は {', '.join(REQUIRED_ANCHORS)} が必須、gross_profit と sga は任意です")
+        if not isinstance(values, dict) or not set(REQUIRED_ANCHORS) <= values.keys() <= {*LABELS, "segments"}:
+            raise ValueError(f"{q} は {', '.join(REQUIRED_ANCHORS)} が必須、gross_profit・sga・segments は任意です")
         if keys is not None and keys != values.keys():
             raise ValueError("予想の項目は全期でそろえてください")
         keys = values.keys()
@@ -36,10 +80,11 @@ def forecast_doc(meta: dict, history: dict, forecast: Any) -> dict:
             continue
         row_id = "forecast_" + key
         anchors[key] = {"formula": row_id, "basis": "四半期単独予想"}
-        rows.append({"id": row_id, "label": label + "予想", "block": "pl_breakdown", "parentAnchor": key,
-                     "kind": "input", "unit": "jpy" if key == "eps" else "jpy_m", "agg": "sum",
-                     "values": {q: forecast[q][key] for q in sorted(forecast)}, "basis": "四半期単独予想"})
-    return {"schemaVersion": "2.1", "meta": meta, "rows": rows, "plAnchors": anchors,
+        rows.append(_input_row(row_id, label + "予想", key, "jpy" if key == "eps" else "jpy_m",
+                               {q: forecast[q][key] for q in sorted(forecast)}))
+    segment_rows, plan = _segment_plan(forecast, disclosed or {})
+    return {"schemaVersion": "2.1", "meta": meta, "rows": rows + segment_rows, "plAnchors": anchors,
             "horizon": {"startQuarter": start, "actualThrough": through, "endQuarter": end,
                         "currentFy": "FY" + first[2:4]},
-            "nextQuarter": {"quarter": first, "drivers": []}, "theses": [], "scenarios": []}
+            "nextQuarter": {"quarter": first, "drivers": []}, "theses": [], "scenarios": [],
+            **({"segments": plan} if plan else {})}
