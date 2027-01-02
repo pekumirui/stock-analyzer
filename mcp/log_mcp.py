@@ -4237,7 +4237,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_set_publication,
     ),
     "model_guide": (
-        "数式モデルの仕様と記入例。schemaVersion 2.0。",
+        "数式モデルの形と記入例。予想値だけを保存する model_put の forecast には要らない。schemaVersion 2.0。",
         {"type": "object", "properties": {}},
         tool_model_guide,
     ),
@@ -4392,7 +4392,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 検証で変わった点・決着していない争点・主要リスク）・"
             "outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。"
             "claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。"
-            "数の表は入れない（数はモデルに書く）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。"
+            "数の表は入れない（数はモデルに書く）。次の決算で見る KPI は outlook に書く。"
         ),
         {
             "type": "object",
@@ -4590,6 +4590,8 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "財務モデル",
         (
             "earnings_detail で実績を取得し、次Q以降の予想を model_put の forecast で保存する。"
+            "数式で残すなら model_guide を読み、model_compute で試算する。"
+            "確定した model_put は 1 依頼につき銘柄・系列ごとに最大 1 回。"
             "銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
         ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",

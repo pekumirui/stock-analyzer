@@ -1,4 +1,3 @@
-"""四半期単独の予想値を、既存の計算・表示用の行に展開する。"""
 from typing import Any
 
 from .document import MAX_QUARTERS, PL_ANCHOR_ORDER, REQUIRED_ANCHORS

@@ -597,10 +597,11 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
         parts += ["", "## 中間期の会社計画（達成% = 今回の累計の実績 ÷ 計画。100 未満は未達）", _half_plan(d["half_plan"], prog_metrics)]
     actuals = _model_actuals(d, args, get_json, code5)
     quarterly = (d.get("quarterly") or [])[-years * 4:]
-    if (actuals or {}).get("quarters"):
+    reported = (actuals or {}).get("quarters") or [_quarter_id(r) for r in quarterly]
+    if reported:
         from app.fin_model.forecast import next_quarter
 
-        parts.insert(1, "次Q: " + next_quarter(max(actuals["quarters"])))
+        parts.insert(1, "次Q: " + next_quarter(max(reported)))
     parts += ["", "## 3か月", _detail_rows(_with_sga(quarterly, (actuals or {}).get("quarters") or {}), QUARTER_METRICS)]
     segments = _segment_rows((actuals or {}).get("segments") or {}, [_quarter_id(r) for r in quarterly])
     if segments:

@@ -18,7 +18,7 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 - `ai_vendor` はブランド（GPT、Claude、Gemini、Grok）、`ai_model` はブランド内の名称（Grok は NULL）、`ai_version` は番号の文字列。新しい版ではこの3項目から系列名を作る
 - 旧 `default` や候補から外れた系列も `model_key` を指定して参照できる。過去の作成 AI は書き換えない。旧系列を元に新しい予想を保存するときは、文書を取得して今回の AI の系列に `model_put` する
 - 最新の版と `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにその版を返す（`unchanged: true`）。同じ保存を繰り返しても結果は同じ
-- `earnings_detail` は単独 PL、原価率、開示のある事業別実績、会社計画、次Qの IDをまとめて返す。`model_put` の `forecast` は次Q以降の数値を 2.1 形式で保存する。2.1 では論点・シナリオ・次Qの要因は空配列。数式モデルは 2.0 形式。構造の error が無く、上書きなしの計算と、すべてのシナリオの計算に error が無いこと（`check_model(..., market=, actuals=).saveable`）。落ちたら保存せず、`422 MODEL_INVALID` の `error.issues` に issue を全部返す。warning（`RULER_FORMULA`・`FORECAST_JUMP`・`HAND_RATIO` など）は保存を止めず、保存できた返事の `issues` に入れて AI に見せる
+- `earnings_detail` は単独 PL、原価率、開示のある事業別実績、会社計画、次Qの ID をまとめて返す。`model_put` の `forecast` は次Q以降の数値を 2.1 形式で保存する。2.1 では論点・シナリオ・次Qの要因は空配列。数式モデルは 2.0 形式。構造の error が無く、上書きなしの計算と、すべてのシナリオの計算に error が無いこと（`check_model(..., market=, actuals=).saveable`）。落ちたら保存せず、`422 MODEL_INVALID` の `error.issues` に issue を全部返す。warning（`RULER_FORMULA`・`FORECAST_JUMP`・`HAND_RATIO` など）は保存を止めず、保存できた返事の `issues` に入れて AI に見せる
 - API では、segments 付き文書で開示事業の調査が抜けていないかも検証する。`meta.code`（4 字は末尾に 0 を足す）がパスの銘柄と同じであること、文書が 1,000,000 バイト以下であること（nginx が `/mcp` の本文を `client_max_body_size` までしか通さないので、保存できた文書はいつでも `model_put` で送り直せる）。いずれも `SCHEMA` の issue
 - 保存するのは正規化した文書（エンジンが読んだ後の形）だけ。`plan`・`market`・`actuals`・`computed` は保存せず、読むたびに DB と文書から作る。株価の動きや保存後に発表された新しい四半期決算（`postSaveQuarters`）、エンジンの修正がそのまま全モデルに効く
 - 銘柄マスタ（`stocks`）に無い銘柄も保存できる。DB に株価や決算が無いときは `market`・`actuals` を `null` にしてエンジンの既定値で計算する。一覧の `name` は `stocks.name`、無ければ文書の `meta.companyName`
@@ -48,7 +48,7 @@ AI ──MCP model_put / model_patch──▶ MCP プロセス ──loopback HT
 
 - `PUT` と `PATCH` は同じホストの MCP プロセスからだけ受ける。プロキシを通った要求（`X-Forwarded-For` か `X-Real-IP` がある）は `403 FORBIDDEN`。月次の書き込みと同じ `forbid_proxied_write`
 - MCP プロセスは DB に直に書かない。書き込みは loopback の HTTP で FastAPI に送る。`earnings_detail` の販管費と事業別、`model_compute` に保存前の `doc` を渡したときの DB 文脈の取得には読み取り専用の `GET /api/stock/{code}/model/context` を使い、計算自体は MCP プロセスの中で `app.fin_model` を呼ぶ
-- 財務モデルの分類の 11 本のツール（レポートの 4 本を含む）は、inputSchema に無い引数を受けると何もせずにエラーを返す。打ち間違えた引数が黙って無視され、別の結果に見えるのを防ぐ。ほかのツールは今までどおり知らない引数を無視する
+- 財務モデルの分類の 11 本のツール（レポートの 5 本を含む）は、inputSchema に無い引数を受けると何もせずにエラーを返す。打ち間違えた引数が黙って無視され、別の結果に見えるのを防ぐ。ほかのツールは今までどおり知らない引数を無視する
 
 ## 銘柄分析レポート
 
@@ -64,7 +64,7 @@ AI ──MCP report_delete──▶ MCP プロセス ──loopback HTTP DELETE 
 - 保存のときに、付ける版が `fin_models` にあることを確かめる。無ければ `404 NOT_FOUND` で保存しない。DB の外部キーは張らない（`fin_models` は行を消さないので、一度通った参照は切れない）
 - `fin_model_reports` の行は書き換えない。特定 id を上書きする API は無い。全文を送り直すときは `POST /api/stock/{code}/reports`（`report_put`）、既存レポートを元に一部の節や項目だけ直すときは `PATCH /api/stock/{code}/reports`（`report_patch`）を使い、どちらも新しい行として保存する。消すのは `DELETE /api/stock/{code}/reports/{id}`（MCP の `report_delete`）で 1 本ずつだけ。物理削除で元に戻せない。その銘柄に無い id は `404 NOT_FOUND`。レポートを消しても `fin_models` には触らない（モデルを消す手段は無い）
 - 同じ版・同じ `author_ai` の最新のレポートと `doc_hash`（`doc_json` の SHA-256）が同じ文書は、行を足さずにそのレポートを返す（`unchanged: true`）。比べるのは同じ AI の最新の 1 本だけで、前に出した文書に戻すと新しい行になる
-- 数の正本はモデルで、レポートは数の表を持たない。本文の Markdown に数を書くのはよい。次の決算で見る KPI はモデルの論点の `nextQuarterCheck` に書き、レポートには持たない。検証のやりとりそのものも保存しない
+- 数の正本はモデルで、レポートは数の表を持たない。本文の Markdown に数を書くのはよい。次の決算で見る KPI は `outlook` の節に書く。検証のやりとりそのものも保存しない
 - 文書の誤り（知らないキー、立場の値、字数・個数の上限など）は保存せず、`422 REPORT_INVALID` の `error.issues` に issue を全部返す。上限は字数と個数で掛け、文書全体は MCP で送れる大きさに収まる
 - 書き込み（`POST`・`PATCH`・`DELETE`）は `forbid_proxied_write` で loopback だけ。`dry_run: true` は検証だけで書かない。このときだけ `model_key` と `model_revision` を両方とも省ける（モデルを保存する前に下書きを検証するため）
 - 一覧は保存の新しい順。`model_key` と `model_revision` で絞れる。行には文書から `stance` と `stanceReason` を出す
