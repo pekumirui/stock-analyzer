@@ -819,3 +819,14 @@ def test_次Qの増減率は未開示とゼロと赤字を区別する():
           .map(([cur, ref, id]) => modelGrowthHtml(cur, ref, id || "operating_income"));""")
     assert out[:3] == ["–"] * 3
     assert [re.sub("<[^>]+>", "", s) for s in out[3:]] == ["黒転", "赤転", "赤継", "-10.0%", "2.0倍"]
+
+
+def test_来期の途中まで入力した予想は通期列なしで表示する() -> None:
+    keys = _run(r"""
+        const plan = {...res.plan,
+          quarters: res.plan.quarters.filter(q => q.id <= "2028-1Q"),
+          annuals: res.plan.annuals.filter(a => a.id <= "FY27")};
+        return modelColumns(res.doc, plan, res.actuals).map(c => c.key);
+    """)
+    assert keys[-1] == "2028-1Q"
+    assert "FY28" not in keys

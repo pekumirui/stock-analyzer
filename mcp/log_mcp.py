@@ -2519,6 +2519,22 @@ def _model_json(text: str) -> Any:
     return None if _http_status_is_error(head) else json.loads(body)
 
 
+def tool_model_snapshot(args: dict[str, Any]) -> str:
+    from app.fin_model.forecast import next_quarter
+
+    code = parse_code(args.get("code"))
+    context = _earnings_get()(model_tools.context_path(code), {}, earnings_tools.APP_TIMEOUT)
+    actuals = context.get("actuals") or {}
+    quarters = actuals.get("quarters") or {}
+    for values in quarters.values():
+        sales, gross = values.get("net_sales"), values.get("gross_profit")
+        values["cost_ratio"] = round(1 - gross / sales, 6) if sales and gross is not None else None
+    return json.dumps({"code": code, "units": {"PL": "百万円", "eps": "円", "cost_ratio": "小数",
+                       "segments": "百万円、salesQ・profitQ は単独、sales・profit は累計"}, "quarters": quarters, "segments": actuals.get("segments", {}),
+                       "guidance": actuals.get("guidance"), "market": context.get("market"),
+                       "nextQuarter": next_quarter(max(quarters)) if quarters else None}, ensure_ascii=False)
+
+
 def tool_model_guide(_args: dict[str, Any]) -> str:
     return model_tools.guide_text()
 
@@ -4236,11 +4252,13 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         },
         tool_monthly_set_publication,
     ),
+    "model_snapshot": (
+        "四半期単独PL（百万円、EPSは円、cost_ratioは原価率の小数）、事業別実績（salesQ・profitQが単独）、会社予想、株価・株数、次の四半期IDを返す。",
+        {"type": "object", "properties": {"code": _CODE_SCHEMA}, "required": ["code"]},
+        tool_model_snapshot,
+    ),
     "model_guide": (
-        (
-            "財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、作る手順、小さな完全な例。"
-            "モデルの文書を書く前に読む。"
-        ),
+        "数式モデルの仕様と記入例。schemaVersion 2.0。",
         {"type": "object", "properties": {}},
         tool_model_guide,
     ),
@@ -4303,12 +4321,20 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_compute,
     ),
     "model_put": (
-        "財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
+        "四半期単独予想 forecast（次Qから連続した YYYY-nQ がキー、百万円・eps は円）、doc、draft のいずれかでモデルを保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
         {
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
-                "doc": {"type": "object", "description": "model document (schemaVersion 2.0); see model_guide. give doc or draft"},
+                "forecast": {
+                    "type": "object", "minProperties": 1, "maxProperties": 31,
+                    "description": "次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。",
+                    "additionalProperties": {
+                        "type": "object", "properties": {k: {"type": "number"} for k in model_tools.ANCHOR_LABELS},
+                        "required": ["net_sales", "operating_income", "net_income", "eps"], "additionalProperties": False,
+                    },
+                },
+                "doc": {"type": "object", "description": "model document"},
                 "draft": MODEL_DRAFT_ARG,
                 "author_ai": MODEL_AUTHOR_ARG,
                 "author_version": MODEL_VERSION_ARG,
@@ -4584,13 +4610,10 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "財務モデル",
         (
-            "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、earnings_detail で3か月と事業別の実績・会社計画を確認する。"
-            "一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。"
-            "未保存の文書は model_compute の doc に 1 回だけ渡し、表・会社計画差・バリュエーションを確認する。次からは返った番号の draft と、変更点だけの patch を渡す。検証と修正は保存前に終える。"
-            "保存は model_put に draft を渡す。更新も、元の版を model_compute の code と patch で直した draft を model_put に渡す（小さな直しは model_patch でもよい）。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。"
+            "model_snapshot で実績を取得し、次Q以降の予想を model_put の forecast で保存する。"
             "銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
-        ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+        ("model_snapshot", "model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
          "report_list", "report_get", "report_put", "report_patch", "report_delete"),
     ),
     (
@@ -4671,6 +4694,7 @@ ANALYST_TOOLS: frozenset[str] = frozenset({
     "fx_rates",
     "monthly_list",
     "monthly_get",
+    "model_snapshot",
     "model_guide",
     "model_compute",
 })

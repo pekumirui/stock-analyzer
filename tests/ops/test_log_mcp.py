@@ -77,8 +77,8 @@ def test_tools_list_marks_only_the_writers_as_not_read_only() -> None:
     assert all("destructiveHint" in t["annotations"] for t in tools if t["name"] in writers)
 
 
-def test_analyst_tools_are_27_read_tools_and_the_doc_reads_the_same_set() -> None:
-    assert len(m.ANALYST_TOOLS) == 27
+def test_analyst_tools_are_28_read_tools_and_the_doc_reads_the_same_set() -> None:
+    assert len(m.ANALYST_TOOLS) == 28
     assert m.ANALYST_TOOLS <= m.TOOLS.keys()
     assert not m.ANALYST_TOOLS & m.WRITE_TOOLS.keys()
     assert load_analyst(ROOT) == m.ANALYST_TOOLS | bulk_tools.ANALYST_TOOLS
@@ -435,6 +435,7 @@ def test_http_auth_and_tools() -> None:
         "facilities",
         "major_customers",
         "share_actions",
+        "model_snapshot",
         "model_guide",
         "model_list",
         "model_get",

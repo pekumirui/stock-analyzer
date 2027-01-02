@@ -14,7 +14,7 @@ LIST_PATH = "/api/models"
 COMPUTE_PATCH_KEYS = ("rows", "delete_rows", "set")
 PATCH_KEYS = ("rows", "delete_rows", "set", "revision", "model_key")
 REPORT_PATCH_KEYS = ("id", "sections", "set", "model_key", "model_revision")
-TOOL_NAMES = ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
+TOOL_NAMES = ("model_snapshot", "model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
               "report_list", "report_get", "report_put", "report_patch", "report_delete")
 REPORT_FIELDS = ("id", "model_key", "model_revision", "author_ai", "saved_at", "stance", "stance_reason")
 SAVE_ONLY_SHOWN = 3
@@ -90,7 +90,10 @@ def one_source(tool: str, args: dict[str, Any], names: Sequence[str]) -> str:
 
 def put_body(args: dict[str, Any], load: LoadDraft) -> dict[str, Any]:
     options = _save_options(args)
-    if one_source("model_put", args, ("doc", "draft")) == "doc":
+    source = one_source("model_put", args, ("doc", "draft", "forecast"))
+    if source == "forecast":
+        return {"forecast": args[source], **options}
+    if source == "doc":
         return {"doc": _doc_arg("model_put", args), **options}
     draft = load("model", args["draft"])
     body = {"doc": draft.doc, **options}

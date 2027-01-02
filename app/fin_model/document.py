@@ -162,6 +162,17 @@ class Document(_Part):
     scenarios: list[Scenario] = Field(min_length=2, max_length=5)
 
 
+class ForecastQuarter(NextQuarter):
+    drivers: list[Driver] = Field(max_length=0)
+
+
+class ForecastDocument(Document):
+    schema_version: Literal["2.1"]
+    next_quarter: ForecastQuarter
+    theses: list[Thesis] = Field(max_length=0)
+    scenarios: list[Scenario] = Field(max_length=0)
+
+
 class TrialThesis(Thesis):
     title: str = ""
     hypothesis: str = ""
@@ -228,6 +239,12 @@ class TrialDocument(Document):
 
 
 def parse_document(raw: object, *, trial: bool = False) -> tuple[Document | None, list[Issue]]:
+    if isinstance(raw, dict) and raw.get("schemaVersion") == "2.1":
+        try:
+            document = ForecastDocument.model_validate(raw)
+        except ValidationError as exc:
+            return None, shape_issues(raw, exc, ForecastDocument)
+        return document, _reference_issues(document)
     try:
         document = Document.model_validate(raw)
     except ValidationError as exc:

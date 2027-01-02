@@ -308,7 +308,7 @@ function modelColumns(doc, plan, actuals){
 
   const curFcQs = qs.filter(q => !q.isActual && q.fy === curFy);
   let edgePlaced = false;
-  curFcQs.forEach(q => {
+  function addForecast(q, fySep = false){
     const isPost = postSet.has(q.id);
     const qp = modelQParts(q.id);
     cols.push({
@@ -316,10 +316,11 @@ function modelColumns(doc, plan, actuals){
       label: modelQuarterYM(q.id, fyEnd),
       prefixBadge: isPost ? "着地" : "AI予", prefixBadgeCls: isPost ? "fm-b-new" : "fm-b-fc",
       badge: qp.q || "予想", badgeCls: qp.cls || "fm-b-fc",
-      edge: !edgePlaced, isPostSave: isPost,
+      edge: !edgePlaced, fySep, isPostSave: isPost,
     });
     edgePlaced = true;
-  });
+  }
+  curFcQs.forEach(q => addForecast(q));
 
   const curAnn = anns.find(a => a.id === curFy);
   if(curAnn){
@@ -372,6 +373,8 @@ function modelColumns(doc, plan, actuals){
     if(!expandQs) edgePlaced = true;
   });
 
+  qs.filter(q => !q.isActual && q.fy !== curFy && !anns.some(a => a.id === q.fy))
+    .forEach((q, i) => addForecast(q, i === 0));
   return cols;
 }
 
@@ -942,7 +945,7 @@ function modelNextQuarterHtml(res, c, st){
     return `<li><b>${modelEsc(row.label)}　${value}</b>　${modelEsc(d.observed)}（${modelEsc(d.source)}・${modelEsc(d.published)}）`
       + `<br>基本の仮定　${modelEsc(d.assumption)}　／　見直し　${modelEsc(d.invalidate)}</li>`;
   }).join("");
-  const cases = ["bear", "", "bull"].map(id => {
+  const cases = (doc.scenarios.length ? ["bear", "", "bull"] : [""]).map(id => {
     const scenario = doc.scenarios.find(s => s.id === id);
     const base = id === (st.scenario || "") ? c.base
       : modelEvaluate(doc, plan, modelScenarioOverrides(doc, id), market, actuals).computed;
@@ -954,7 +957,7 @@ function modelNextQuarterHtml(res, c, st){
     + ids.map(id => `<th>${labels[id]}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>`
     + (mixed ? "<p>比較対象に連結区分の異なる期があります。</p>" : "")
     + `<div class="fm-cases">営業利益（編集前）${cases}</div>`
-    + `<details class="fm-drivers"><summary>予想の根拠と見直し条件</summary><ul>${drivers}</ul></details>`;
+    + (drivers ? `<details class="fm-drivers"><summary>予想の根拠と見直し条件</summary><ul>${drivers}</ul></details>` : "");
 }
 
 function modelStripHtml(res, c, st){

@@ -62,13 +62,6 @@ def test_手引きは_6600_字以下でツールの引数表と画面向けの�
     assert "## ツールと引数" not in text and "computed." not in text and "plan." not in text
 
 
-def test_手引きは定規当てを避けドライバー分解と外部の根拠を求める():
-    text = _text()
-    phrases = ["定規当て", "前年比", "一定の利益率", "発生", "認識", "固定費", "変動費", "限界利益",
-               "同業他社", "外部", "nextQuarterCheck"]
-    assert [phrase for phrase in phrases if phrase not in text] == []
-
-
 def _example_actuals() -> dict:
     sales = 823 * 1.03 * 3
     quarter = {"net_sales": sales, "gross_profit": sales * 0.4, "sga": 347.5, "operating_income": sales * 0.4 - 347.5}

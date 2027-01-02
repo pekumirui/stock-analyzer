@@ -687,3 +687,35 @@ def test_下書きを置けなくても計算は返す(monkeypatch, tmp_path):
     monkeypatch.setattr(draft_store, "db_path", lambda _dir: tmp_path / "file" / "drafts.db")
     text, err = _call("model_compute", {"doc": _doc("2209")})
     assert not err and "下書き" not in text.splitlines()[0] and "## 通期" in text
+
+
+def test_実績一括取得から翌四半期だけを保存して読み戻せる(_app_over_test_client):
+    seed_company(with_revision=False)
+    text, err = _call("model_snapshot", {"code": JULY})
+    assert not err, text
+    snap = json.loads(text)
+    q = snap["nextQuarter"]
+    assert q == "2027-2Q"
+    last = snap["quarters"][max(snap["quarters"])]
+    assert last["cost_ratio"] == pytest.approx(1 - last["gross_profit"] / last["net_sales"], abs=1e-6)
+    values = {"net_sales": 123, "operating_income": 12, "net_income": 8, "eps": 1.5}
+    args = {**AUTHOR, "code": JULY, "forecast": {q: values}}
+    text, err = _call("model_put", args)
+    assert not err, text
+    assert _body(text)["saved"]
+    assert _app_over_test_client == [("GET", f"/api/stock/{JULY}/model/context"), ("PUT", f"/api/stock/{JULY}/model")]
+    doc = json.loads(_call("model_get", {"code": JULY})[0])["doc"]
+    assert doc["meta"]["fiscalYearEndMonth"] == 7
+    assert doc["horizon"]["endQuarter"] == q
+    assert doc["rows"][0]["values"] == {q: 123}
+    assert _body(_call("model_put", args)[0])["unchanged"]
+    computed, err = _call("model_compute", {"code": JULY})
+    assert not err and "123" in computed, computed
+    assert _call("model_put", {**args, "doc": {}})[1]
+    assert _call("model_put", {**args, "forecast": {q: values, "2027-4Q": values}})[1]
+    multi = {k: values for k in ("2028-1Q", "2027-4Q", "2027-3Q", q)}
+    result = _body(_call("model_put", {**args, "forecast": multi, "dry_run": True})[0])
+    assert not result["saved"] and "FY27" in result["summary"]["valuations"]
+    assert "FY28" not in result["summary"]["valuations"]
+    for forecast in ({}, {max(snap["quarters"]): values}, {q: {}}, {q: dict(values, eps=None)}):
+        assert _call("model_put", {**args, "forecast": forecast})[1]

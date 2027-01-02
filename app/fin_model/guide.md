@@ -2,30 +2,9 @@
 
 DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を補う。
 
-## 次Q単独を先に作る
+四半期予想だけを保存する場合は `model_snapshot` の `nextQuarter` から `model_put.forecast` に入力する。以下は数式モデル用の仕様。
 
-全モデルで `nextQuarter` に対象期 `quarter` と `drivers`（1〜30件）を必ず書く。下例の各観測を行に結ぶ。月次・受注残・為替・同業は公表日と締切時刻を確認。未発表月は仮定とし、一過性費用・検収ずれを分離。基本は通常の式、`bear`・`bull` は対象期の行を上書き。`model_compute` の `sections=["nextQuarter"]` で前年差・前Q差・営業増減益と3案を照合。
-
-## 作る手順
-
-1. `earnings_detail` に `code` と `as_of` を渡し、3か月と事業別の実績・会社計画を確認。BS は `financial_statements`。実績・株価・株数は計算時に DB から入るので書き写さない。
-2. 同業他社・業界統計・マクロなど外部の数字を集め、会社の説明と食い違う点を論点にする。
-3. 論点（`theses`）を 2〜4 個書く。`hypothesis` は何が動くと PL のどこが動くか、`evidence` は出所、`nextQuarterCheck` は次の決算で何がどうなら直すか（数字で）。
-4. ドライバー行（`rows`）で PL アンカー（`plAnchors`）の式を書く。
-   - **定規当てをしない。** 前年比の横引き（`prev(net_sales) * (1 + g)`）や一定の利益率（`net_sales * 0.1`）は `RULER_FORMULA` になる。
-   - 売上は「数量 × 単価 × 期間」「受注残 × 消化率」で発生（受注・稼働）と認識（検収・期ずれ）が分かる形にする。
-   - 費用は固定費と変動費に分け、限界利益（売上 − 変動費）から固定費を引く。
-5. `model_compute` に `doc` は 1 回（説明文は後でよい）。次から `draft` と変更点の `patch`（例 `{"set":{"rows.hire_growth.values.2027-3Q":0.12}}`）。更新は `code` と `patch` から。会社計画差・warning・全案（`scenarios`）を確認。
-6. 保存は `model_put` に `draft`。`author_ai` と Gemini 以外は番号を文字列で `author_version` に指定。不明なら試算のみ。`dry_run=true` で検証し、422 `MODEL_INVALID` は直す。確定保存は 1 依頼で同系列 1 回まで。
-7. 先頭に「新しい実績」が出たら、`actualThrough` を進め、`nextQuarterCheck` を答え合わせする。
-
-## 書き方の約束
-
-- **実績期（`actualThrough` 以下）の `rows` には、開示から求まる値だけを書く。**
-  - 書いてよい: 開示値そのもの、同じ期の開示値どうしの四則演算（テイクレート = 手数料 ÷ 流通総額 など）。
-  - 書かない: 半期累計の四半期への按分、売上合計からの引き算の残り、仮定の単価や件数からの逆算。こうした期は空けておく（`null`）。
-  - 実績期の PL アンカーは `actualOverrides` か DB の実績で、式は使わない。実績期の行の式は、参照先が `null` なら `null` になる。
-- **予想期のストック・数量の行は手打ちにしない。** 期末人員・拠点数・受注残・前受金は `prev(行) + 純増`、季節性のある数量は `yoy(行) * (1 + 成長率)` で組む。`yoy` を使うなら `startQuarter` を 4 四半期以上前から取る。
+`nextQuarter` は最初の予想期 `quarter` と `drivers`（1〜30件）。`bear` と `bull` はその期の入力を上書きする。保存時の検証エラーは 422 `MODEL_INVALID`。
 
 ## 識別子
 
@@ -40,7 +19,7 @@ DB が `market` と `actuals`（`quarters`, `guidance`, `postSaveQuarters`）を
   - `name` は `earnings_detail` の事業名と同じにする。消去・全社は `adjustment=true`（売上が無くても 0 の行を作る）。売上と利益は重複しない `jpy_m`・`sum` の行。単独実績は DB が入れ、欠ける期は出典を `basis` に書いて補う。予想は KPI から作り、調整額も含めて PL に集計する（不一致は `SEGMENT_TOTAL`、未調査は `SEGMENT_COVERAGE`）。`single` は `net_sales` と `operating_income` を直接指定できる
 - `meta`: `code`, `companyName`, `asOfDate`（締切日）, `fiscalYearEndMonth`, `consolidation`（`consolidated` か `non_consolidated`）, `sources`（`title`, `date`, `url`, `note`）
 - `horizon`: `startQuarter` ≤ `actualThrough` < `endQuarter`。`currentFy` は最初の予想四半期の年度
-- `theses`（2〜4 個）: `id`, `title`, 手順 3 の 3 つ, `rowIds`
+- `theses`（2〜4 個）: `id`, `title`, `hypothesis`, `evidence`, `nextQuarterCheck`, `rowIds`
 - `plAnchors`: `{ アンカー: { "formula": 式, "basis": 根拠 } }`
 - `actualOverrides`: `{ 四半期 id: { アンカー: { "value": 数値, "reason": 理由 } } }`。DB の実績が組替で使えない期だけ
 - `rows`（200 行まで）: `id`, `label`, `block`（`kpi` か、`parentAnchor` の要る内訳の `pl_breakdown`）, `parentId`, `kind`（`input`, `formula`, `subtotal`）, `unit`（`jpy_m`, `jpy`, `pct`, `count`, `days`, `ratio`）, `agg`（通期: `sum`, `end`, `avg`, `formula`）, `values`, `formula`, `allowNull`, `basis`（1〜300 字）, `step`
