@@ -776,6 +776,18 @@ def test_segment_table_shows_unresearched_business_and_escapes_names():
     assert "未調査" in html and "27/2QE" in html
 
 
+def test_予想値だけの事業別は調査済みと書かない():
+    html = _run("""
+      const plan = {quarters:[{id:'2027-1Q',isActual:true},{id:'2027-2Q',isActual:false}]};
+      const segments = {'2027-1Q':{start:'2026-04-01',end:'2026-06-30',items:{'小売':{sales:100,profit:10}}}};
+      const item = {name:'小売',salesRow:'s',profitRow:'p',research:'',evidence:'',nextCheck:'',kpiRows:[],adjustment:false};
+      const doc = {...res.doc, segments:{mode:'disclosed',evidence:'',items:[item]}};
+      return modelSegmentsHtml(doc, plan, {computed:{quarters:{s:{'2027-2Q':321},p:{'2027-2Q':45}}}}, {segments});
+    """)
+    assert "予想のみ" in html and "321" in html and "45" in html
+    assert "調査" not in html.replace("AI調査</th>", "")
+
+
 def test_次Qは単独予想と発表後の誤差を表示し出典をエスケープする():
     got = _run(r"""
         const {doc, plan, market, actuals} = res;

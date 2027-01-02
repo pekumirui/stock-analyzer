@@ -913,7 +913,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `forecast` |  | object | 次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。 |
+| `forecast` |  | object | 次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。segments は earnings_detail の事業名ごとの外部売上と利益。全社との差は調整額に入る。 |
 | `doc` |  | object | model document |
 | `draft` |  | integer | model_compute か model_put の返事に出た下書きの番号 |
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |

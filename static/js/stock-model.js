@@ -1561,18 +1561,18 @@ function modelSegmentsHtml(doc, plan, c, actuals, selected){
   const rows = names.map((name, index) => {
     const note = notes.get(name), fact = Object.hasOwn(facts, name) ? facts[name] : null;
     const adj = fact?.adjustment ?? note?.adjustment;
-    if(!adj){ count++; if(note) done++; }
+    if(!adj){ count++; if(note?.research) done++; }
     const sales = fact ? fact.sales : rowValue(note.salesRow);
     const profit = fact ? fact.profit : rowValue(note.profitRow);
     const src = fact ? "自動" : layer?.mode === "single" ? "全社PL" : "AI入力";
-    if(note) details.push(`<div hidden data-seg-note="${index}" class="fm-seg-note"><strong>${modelEsc(name)}</strong> ·
+    if(note?.research) details.push(`<div hidden data-seg-note="${index}" class="fm-seg-note"><strong>${modelEsc(name)}</strong> ·
       <b>AI調査</b> ${modelEsc(note.research)}<br><b>出典</b> ${modelEsc(note.evidence)}
       <br><b>次回確認</b> ${modelEsc(note.nextCheck)}<br>
       ${[note.salesRow, note.profitRow, ...note.kpiRows].map(k =>
         `<button type="button" class="fm-chip" data-goto="${modelEsc(k)}">${modelEsc(labels[k] || k)}</button>`).join("")}
       </div>`);
-    const detail = note ? `<button type="button" class="fm-seg-toggle" data-seg="${index}" aria-expanded="false">調査済 ▾</button>`
-      : adj ? "調整" : '<span class="pending">未調査</span>';
+    const detail = note?.research ? `<button type="button" class="fm-seg-toggle" data-seg="${index}" aria-expanded="false">調査済 ▾</button>`
+      : adj ? "調整" : note ? "予想のみ" : '<span class="pending">未調査</span>';
     return `<tr><th scope="row">${modelEsc(name)} <small>${src}${period && !fact ? "・単独" : ""}</small></th>
       ${cells(sales, profit, adj)}${cells(note ? forecast.valOf(note.salesRow) : null, note ? forecast.valOf(note.profitRow) : null, adj)}
       <td>${detail}</td></tr>`;
@@ -1580,7 +1580,7 @@ function modelSegmentsHtml(doc, plan, c, actuals, selected){
   const options = ids.map(q => `<option value="${modelEsc(q)}"${q === id ? " selected" : ""}>${modelEsc(modelQuarterLabel(q, true))}</option>`).join("");
   const span = period ? `${period.start} 〜 ${period.end} · 開示期間` : "3か月単独";
   const title = layer?.mode === "single" ? "単一セグメント" : "セグメント別業績";
-  return `<div class="fm-seg-head"><b>${title}</b><span>調査 ${done} / ${count}</span>
+  return `<div class="fm-seg-head"><b>${title}</b>${layer && !done ? "" : `<span>調査 ${done} / ${count}</span>`}
     ${options ? `<select aria-label="セグメント実績期">${options}</select>` : ""}
     ${modelEsc(span)}<span>百万円</span></div>
     <div class="fm-seg-scroll"><table class="sheet"><thead><tr><th rowspan="2">事業</th><th colspan="3">実績 · ${period ? "開示期間" : "単独"}</th>
@@ -1589,7 +1589,7 @@ function modelSegmentsHtml(doc, plan, c, actuals, selected){
     <tbody>${rows}</tbody></table></div>
     ${details.join("")}
     <div class="fm-seg-foot">利益率は外部売上比。– は未開示・未設定。${period ? " 書類 " + modelEsc(period.source) : ""}
-    ${layer ? modelEsc(layer.evidence) : ""}</div>`;
+    ${layer?.evidence ? modelEsc(layer.evidence) : ""}</div>`;
 }
 
 function modelRenderSegments(res, c){
