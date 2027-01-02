@@ -65,27 +65,40 @@ def _disclosed(*adjustments):
     return {"2027-1Q": {"items": items | {name: {"profitQ": -4, "adjustment": True} for name in adjustments}}}
 
 
-@pytest.mark.parametrize(("adjustments", "rest"), [(("全社",), "全社"), ((), "調整額"), (("消去", "全社"), "調整額")])
-def test_forecast_keeps_segments_and_puts_the_gap_in_the_adjustment(adjustments, rest):
+@pytest.mark.parametrize(("adjustments", "extra"), [
+    (("全社",), {"全社": -5}), ((), {"調整額": -5}), (("消去", "全社"), {"消去": 0, "全社": -5}),
+    (("全社",), {"全社": -4, "調整額": -1})])
+def test_forecast_saves_segments_and_every_adjustment_as_given(adjustments, extra):
     actuals = {**ACTUALS, "segments": _disclosed(*adjustments)}
     q = next_quarter(max(ACTUALS["quarters"]))
-    forecast = {q: {**PL, "segments": {"小売": RETAIL, "その他": OTHER}}}
-    doc = forecast_doc(META, ACTUALS["quarters"], forecast, actuals["segments"])
+    segments = {"小売": RETAIL, "その他": OTHER,
+                **{name: {"net_sales": 0, "operating_income": profit} for name, profit in extra.items()}}
+    doc = forecast_doc(META, ACTUALS["quarters"], {q: {**PL, "segments": segments}}, actuals["segments"])
     result = check_model(doc, market=MARKET, actuals=actuals)
     assert result.saveable, result.issues
     assert not {i.code for i in result.issues} & {"SEGMENT_COVERAGE", "SEGMENT_TOTAL"}
-    last = result.model.doc["segments"]["items"][-1]
-    assert (last["name"], last["adjustment"]) == (rest, True)
+    items = result.model.doc["segments"]["items"]
     grid = result.computed["quarters"]
-    assert (grid[last["salesRow"]][q], grid[last["profitRow"]][q]) == (0, -5)
+    assert {i["name"]: grid[i["profitRow"]][q] for i in items if i["adjustment"]} == extra
+    assert [i["name"] for i in items if not i["adjustment"]] == ["小売", "その他"]
 
 
-@pytest.mark.parametrize("segments", [{"小売": RETAIL}, {"小売": RETAIL, "別名": OTHER},
-                                      {"小売": RETAIL, "その他": {"net_sales": 50}}, {"小売": RETAIL, "その他": None}, []])
-def test_forecast_rejects_segments_that_do_not_match_disclosure(segments):
+@pytest.mark.parametrize(("change", "message"), [
+    ({"小売": {"net_sales": 150, "operating_income": 2.8}}, "利益 -25.2"),
+    ({"小売": {"net_sales": 165, "operating_income": 28}}, r"売上高 \+15"),
+    ({"全社": None}, "数値で"), ({"別名": OTHER}, "そろえて"), ({"その他": {"net_sales": 50}}, "数値で")])
+def test_forecast_rejects_segments_that_do_not_add_up_or_match_disclosure(change, message):
     q = next_quarter(max(ACTUALS["quarters"]))
-    with pytest.raises(ValueError):
-        forecast_doc(META, ACTUALS["quarters"], {q: {**PL, "segments": segments}}, _disclosed())
+    segments = {"小売": RETAIL, "その他": OTHER, "全社": {"net_sales": 0, "operating_income": -5}, **change}
+    with pytest.raises(ValueError, match=message):
+        forecast_doc(META, ACTUALS["quarters"], {q: {**PL, "segments": segments}}, _disclosed("全社"))
+
+
+@pytest.mark.parametrize("segments", [{"小売": RETAIL, "その他": OTHER}, None, []])
+def test_forecast_rejects_a_missing_adjustment(segments):
+    q = next_quarter(max(ACTUALS["quarters"]))
+    with pytest.raises(ValueError, match="全社 をそろえて"):
+        forecast_doc(META, ACTUALS["quarters"], {q: {**PL, "segments": segments}}, _disclosed("全社"))
 
 
 def test_forecast_rejects_segments_without_disclosure():

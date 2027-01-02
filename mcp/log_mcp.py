@@ -4308,7 +4308,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
                 "forecast": {
                     "type": "object", "minProperties": 1, "maxProperties": 31,
                     "description": "次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。"
-                                   "segments は earnings_detail の事業名ごとの外部売上と利益。全社との差は調整額に入る。",
+                                   "segments は earnings_detail の事業名と調整項目ごとの外部売上と利益。ほかに全社との差があれば「調整額」を足し、合計を全社に合わせる。",
                     "additionalProperties": {
                         "type": "object", "properties": {
                             **{k: {"type": "number"} for k in model_tools.ANCHOR_LABELS},
