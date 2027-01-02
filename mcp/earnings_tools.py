@@ -460,6 +460,14 @@ def _detail_rows(rows: list[dict[str, Any]], metrics: tuple[tuple[str, str], ...
             cells = [[_value_cell(r, key, fmt), _pct(_growth(r.get("growth"), key))] for r in rows]
         if any(any(c) for c in cells):
             cols.append((head, cells))
+    if metrics == QUARTER_METRICS and not progress:
+        ratios = []
+        for row in rows:
+            values = row.get("values") or {}
+            sales, gross = values.get("net_sales"), values.get("gross_profit")
+            ratios.append([_num(100 * (1 - gross / sales)) if sales and gross is not None else ""])
+        if any(cell[0] for cell in ratios):
+            cols.append((["原価率%"], ratios))
     out = [["期", "Q", "種類", "発表日", *(h for head, _ in cols for h in head)]]
     for i, r in enumerate(rows):
         out.append([r.get("range"), r.get("period") or "", r.get("kind"), r.get("disclosed_date"),
@@ -589,6 +597,11 @@ def tool_earnings_detail(args: dict[str, Any], get_json: GetJson, code5: str) ->
         parts += ["", "## 中間期の会社計画（達成% = 今回の累計の実績 ÷ 計画。100 未満は未達）", _half_plan(d["half_plan"], prog_metrics)]
     actuals = _model_actuals(d, args, get_json, code5)
     quarterly = (d.get("quarterly") or [])[-years * 4:]
+    reported = (actuals or {}).get("quarters") or [_quarter_id(r) for r in quarterly]
+    if reported:
+        from app.fin_model.forecast import next_quarter
+
+        parts.insert(1, "次Q: " + next_quarter(max(reported)))
     parts += ["", "## 3か月", _detail_rows(_with_sga(quarterly, (actuals or {}).get("quarters") or {}), QUARTER_METRICS)]
     segments = _segment_rows((actuals or {}).get("segments") or {}, [_quarter_id(r) for r in quarterly])
     if segments:

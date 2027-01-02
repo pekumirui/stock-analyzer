@@ -15,6 +15,7 @@ from ..db import get_session, run_sqlite_write
 from ..fin_model import ModelCheck, check_model
 from ..fin_model.actuals import CONSOLIDATED, model_context
 from ..fin_model.authors import ModelAuthor, parse_author
+from ..fin_model.forecast import forecast_doc
 from ..fin_model.patch import patched
 from ..models import FinModel, Stock
 from .monthly._common import (
@@ -36,7 +37,7 @@ SERIES_LABEL_RE = re.compile(r"[A-Za-z]+(?: [A-Za-z]+)?(?: [0-9]+(?:\.[0-9]+)*)?
 LEGACY_MODEL_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}/[a-z0-9][a-z0-9._-]{0,79}$")
 PL_ANCHORS = ("net_sales", "gross_profit", "sga", "operating_income", "net_income", "eps")
 SUMMARY_ACTUAL_QS = 4
-PUT_KEYS = frozenset({"doc", "revision", "dry_run", "author_ai", "author_version"})
+PUT_KEYS = frozenset({"doc", "forecast", "revision", "dry_run", "author_ai", "author_version"})
 PATCH_KEYS = frozenset({"revision", "rows", "delete_rows", "set", "dry_run", "author_ai", "author_version", "model_key"})
 
 
@@ -268,9 +269,17 @@ def _model_key_param(raw: str | None) -> str | None:
 
 
 def _save(db: Session, code: str, raw: object, *, author: ModelAuthor, dry_run: bool, base_revision: int | None,
-          changes: dict[str, list[str]] | None = None) -> dict[str, Any]:
+          changes: dict[str, list[str]] | None = None, forecast: bool = False) -> dict[str, Any]:
     model_key = author.label
-    check = _check(raw, *_context(db, code, raw))
+    if forecast:
+        context = model_context(db, code, include_meta=True)
+        try:
+            raw = forecast_doc(context.get("meta", {}), context["actuals"]["quarters"], raw)
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_PARAM", str(exc)) from exc
+        check = _check(raw, *none_when_nothing_known(context))
+    else:
+        check = _check(raw, *_context(db, code, raw))
     doc_json = _dump(check.model.doc) if check.model is not None else None
     issues = [*(issue.to_dict() for issue in check.issues), *_extra_issues(raw, code, check)]
     errors = sum(issue["level"] == "error" for issue in issues)
@@ -540,10 +549,11 @@ def put_model(code: str, payload: dict | None = Body(None), db: Session = Depend
     code5 = _parse_code(code)
     body = _require_object(payload)
     _only_keys(body, PUT_KEYS)
-    if "doc" not in body:
-        raise ApiError(400, "INVALID_PARAM", "doc（モデル文書）が要ります。")
-    return _save(db, code5, body["doc"], author=_author_ai(body), dry_run=_dry_run(body),
-                 base_revision=_expected_revision(body))
+    if ("doc" in body) == ("forecast" in body):
+        raise ApiError(400, "INVALID_PARAM", "doc か forecast のどちらか一つが要ります。")
+    raw = body["forecast"] if "forecast" in body else body["doc"]
+    return _save(db, code5, raw, author=_author_ai(body), dry_run=_dry_run(body),
+                 base_revision=_expected_revision(body), forecast="forecast" in body)
 
 
 @router.patch("/stock/{code}/model", response_model=ModelSaved, response_model_exclude_unset=True)

@@ -308,7 +308,7 @@ def _doc_meta(doc: object) -> tuple[str | None, date | None, str | None]:
 
 def model_context(db: Session, code5: str, *, doc: object = None, consolidation: str | None = None,
                   as_of: datetime | None = None, as_of_date: date | None = None,
-                  actual_through: str | None = None) -> dict[str, Any]:
+                  actual_through: str | None = None, include_meta: bool = False) -> dict[str, Any]:
     doc_consolidation, doc_day, doc_through = _doc_meta(doc)
     consolidation = consolidation or doc_consolidation
     hist = _history(db, code5, as_of)
@@ -323,6 +323,12 @@ def model_context(db: Session, code5: str, *, doc: object = None, consolidation:
     quarters = out["actuals"]["quarters"]
     if quarters:
         basis = _consolidated(consolidation)
+        if include_meta:
+            stmt = _latest_actual(_basis_history(hist, basis))
+            stock = db.get(Stock, code5)
+            out["meta"] = {"code": code5, "companyName": (stock and stock.name) or code5,
+                           "fiscalYearEndMonth": stmt.fiscal_year_end.month, "consolidation": consolidation,
+                           "asOfDate": (as_of or datetime.now(JST)).date().isoformat()}
         ids = {s.period_end.isoformat(): quarter_id(s.fiscal_year_end, ORDER[s.type_of_period])
                for s in hist if is_actual(s) and s.period_end and s.fiscal_year_end
                and ORDER.get(s.type_of_period) and is_consolidated(s) == basis}

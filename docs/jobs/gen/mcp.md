@@ -27,7 +27,7 @@ initialize と server/discover の `instructions` に出す目次。`mcp/log_mcp
 | マクロと為替 | マクロは FRED、日本銀行（boj.*）、工作機械受注（jmtba.*）。series_id は macro_list で探し、期間は macro_series、1 点は macro_value。為替は 1 日が fx_rate、期間が fx_rates。 | `macro_list`, `macro_series`, `macro_value`, `fx_rate`, `fx_rates` |
 | 月次を読む | 表のある銘柄は monthly_list、値は monthly_get。直す前の文書は monthly_get_doc、公表日の未確定は monthly_publications。 | `monthly_list`, `monthly_get`, `monthly_get_doc`, `monthly_publications` |
 | 月次を書く | 本番の月次表に書く。PDF の新しい月は monthly_ingest（dry_run=true なら書かない）。セルの訂正は monthly_put_values、行の作り直しは monthly_get_doc の文書を monthly_put_doc で返す。 | `monthly_ingest`, `monthly_put_values`, `monthly_put_doc`, `monthly_add_element`, `monthly_delete_element`, `monthly_set_industry`, `monthly_set_publication` |
-| 財務モデル | 銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、earnings_detail で3か月と事業別の実績・会社計画を確認する。一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。未保存の文書は model_compute の doc に 1 回だけ渡し、表・会社計画差・バリュエーションを確認する。次からは返った番号の draft と、変更点だけの patch を渡す。検証と修正は保存前に終える。保存は model_put に draft を渡す。更新も、元の版を model_compute の code と patch で直した draft を model_put に渡す（小さな直しは model_patch でもよい）。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_patch`, `report_delete` |
+| 財務モデル | earnings_detail で実績を取得し、次Q以降の予想を model_put の forecast で保存する。数式で残すなら model_guide を読み、model_compute で試算する。確定した model_put は 1 依頼につき銘柄・系列ごとに最大 1 回。銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。 | `model_guide`, `model_list`, `model_get`, `model_compute`, `model_put`, `model_patch`, `report_list`, `report_get`, `report_put`, `report_patch`, `report_delete` |
 | DB とファイル | DB を SQL で読むなら db_schema で列を見て db_query（決算予想の台帳は db=forecasts）。1 銘柄の行は db_lookup、表の件数は db_stats。data/ とログのファイルは fs_list・fs_read・fs_grep。 | `db_schema`, `db_query`, `db_lookup`, `db_stats`, `fs_list`, `fs_read`, `fs_grep` |
 | 運用 | サーバーは service_status、ログは app_logs・batch_logs・nginx_logs、メトリクスは metrics_query。XBRL と statements の突き合わせは 1 銘柄が xbrl_compare、市場全体が xbrl_diff_summary。 | `service_status`, `app_logs`, `batch_logs`, `nginx_logs`, `metrics_query`, `xbrl_compare`, `xbrl_diff_summary` |
 
@@ -387,7 +387,7 @@ nginx の journal・エラーログ・アクセスログ（rt/urt に処理秒�
 
 `mcp/log_mcp.py` `tool_earnings_detail`
 
-1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費も）、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。
+1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費・原価率も）、次QのID、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
@@ -859,7 +859,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_guide`
 
-財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、作る手順、小さな完全な例。モデルの文書を書く前に読む。
+数式モデルの形と記入例。予想値だけを保存する model_put の forecast には要らない。schemaVersion 2.0。
 
 引数: なし
 
@@ -908,12 +908,13 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_model_put`
 
-財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。
+四半期単独予想 forecast（次Qから連続した YYYY-nQ がキー、百万円・eps は円）、doc、draft のいずれかでモデルを保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|
 | `code` | はい | string | 4-5 character stock code (7203, 72030, 262A0) |
-| `doc` |  | object | model document (schemaVersion 2.0); see model_guide. give doc or draft |
+| `forecast` |  | object | 次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。 |
+| `doc` |  | object | model document |
 | `draft` |  | integer | model_compute か model_put の返事に出た下書きの番号 |
 | `author_ai` | はい | AUTHOR_AI_CHOICES | 作成 AI を選ぶ。Gemini Neon と Gemini Carbon は番号なし。他は author_version が必須。 |
 | `author_version` |  | string | Gemini では省略する。他の AI は番号だけを文字列で指定する（例 "5", "5.10"）。 |
@@ -965,7 +966,7 @@ PDF月次を暦年に割り当てて登録。year は渡さない（値のある
 
 `mcp/log_mcp.py` `tool_report_put`
 
-保存した財務モデルの 1 つの版に、銘柄分析レポート（検証のあとも残った主張と本文）を付けて保存する。model_key と model_revision の版が無ければ 404。直すときも丸ごと送り直す（前のレポートは残る）。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。dry_run=true は検証だけで、モデルを保存する前でも model_key と model_revision を省いて呼べる。返事の draft が下書きの番号。次からは doc の代わりに draft を渡し、直す所だけ set に書く（例 {"sections.debate": "…", "stance": "neutral", "bullSurvived.0.evidence": "…"}）。set を渡すと新しい番号の下書きになる。下書きは 7 日使わないと消える。文書の形: schemaVersion は "1.0"。stance は bullish（強気）・neutral（中立）・cautious（慎重）。stanceReason は判断が変わる分岐条件。bullSurvived・bearSurvived は検証のあとも残った強気側・弱気側の主張 [{claim, evidence}]（各 10 個まで）、rejected は検証で崩れた主張と、不採用にした指摘 [{side: bull か bear（主張や指摘の向き）, claim, reason}]（20 個まで）。sections は 7 節の Markdown（各 8000 字まで）で、summary（0 要約）・business（1 事業の概要）・recentResults（2 直近の決算）・growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 検証で変わった点・決着していない争点・主要リスク）・outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。数の表は入れない（数はモデルに書く）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。
+保存した財務モデルの 1 つの版に、銘柄分析レポート（検証のあとも残った主張と本文）を付けて保存する。model_key と model_revision の版が無ければ 404。直すときも丸ごと送り直す（前のレポートは残る）。同じ版・同じ author_ai の最新と同じ文書なら行を足さない（unchanged=true）。書く AI（author_ai）はモデルの作成 AI と違ってよい。文書の誤りは保存せず 422 REPORT_INVALID で issue を全部返す。dry_run=true は検証だけで、モデルを保存する前でも model_key と model_revision を省いて呼べる。返事の draft が下書きの番号。次からは doc の代わりに draft を渡し、直す所だけ set に書く（例 {"sections.debate": "…", "stance": "neutral", "bullSurvived.0.evidence": "…"}）。set を渡すと新しい番号の下書きになる。下書きは 7 日使わないと消える。文書の形: schemaVersion は "1.0"。stance は bullish（強気）・neutral（中立）・cautious（慎重）。stanceReason は判断が変わる分岐条件。bullSurvived・bearSurvived は検証のあとも残った強気側・弱気側の主張 [{claim, evidence}]（各 10 個まで）、rejected は検証で崩れた主張と、不採用にした指摘 [{side: bull か bear（主張や指摘の向き）, claim, reason}]（20 個まで）。sections は 7 節の Markdown（各 8000 字まで）で、summary（0 要約）・business（1 事業の概要）・recentResults（2 直近の決算）・growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 検証で変わった点・決着していない争点・主要リスク）・outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。数の表は入れない（数はモデルに書く）。次の決算で見る KPI は outlook に書く。
 
 | 引数 | 必須 | 型 | 説明 |
 |---|---|---|---|

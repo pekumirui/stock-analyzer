@@ -90,7 +90,10 @@ def one_source(tool: str, args: dict[str, Any], names: Sequence[str]) -> str:
 
 def put_body(args: dict[str, Any], load: LoadDraft) -> dict[str, Any]:
     options = _save_options(args)
-    if one_source("model_put", args, ("doc", "draft")) == "doc":
+    source = one_source("model_put", args, ("doc", "draft", "forecast"))
+    if source == "forecast":
+        return {"forecast": args[source], **options}
+    if source == "doc":
         return {"doc": _doc_arg("model_put", args), **options}
     draft = load("model", args["draft"])
     body = {"doc": draft.doc, **options}
@@ -539,8 +542,8 @@ def compute_text(payload: dict[str, Any], args: dict[str, Any]) -> str:
             f" 金額は百万円（eps は円）。実績は {doc['horizon']['actualThrough']} まで、今期は {doc['horizon']['currentFy']}{mark}")
     fresh = (actuals or {}).get("postSaveQuarters") or []
     if fresh:
-        head += (f"\n保存後に決算実績が入った四半期: {', '.join(fresh)}。horizon.actualThrough を進め、"
-                 "論点の nextQuarterCheck を答え合わせする")
+        head += (f"\n保存後に決算実績が入った四半期: {', '.join(fresh)}。予想と実績を突き合わせてから、"
+                 "数式モデルは horizon.actualThrough を進め、forecast で保存したモデルは次Q から入れ直す")
     view = _View(doc, plan, market, actuals, result.computed,
                  _anchors_then_breakdowns_then_kpis(doc, PL_ANCHOR_ORDER, wanted), PL_ANCHOR_ORDER, check.next_cases, cases)
     lines = [head]

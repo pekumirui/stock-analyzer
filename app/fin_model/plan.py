@@ -27,7 +27,7 @@ def _slot(quarter: str) -> int:
     return int(quarter[:4]) * 4 + int(quarter[5]) - 1
 
 
-def _periods(h: Horizon) -> tuple[list[Period], list[Period], list[Issue]]:
+def _periods(h: Horizon, *, partial: bool = False) -> tuple[list[Period], list[Period], list[Issue]]:
     start, actual, end = map(_slot, (h.start_quarter, h.actual_through, h.end_quarter))
     if not start <= actual < end:
         return [], [], [error(SCHEMA, "horizon は startQuarter ≤ actualThrough < endQuarter の順にする")]
@@ -41,7 +41,7 @@ def _periods(h: Horizon) -> tuple[list[Period], list[Period], list[Issue]]:
         quarters.append({"id": f"{year:04d}-{index + 1}Q", "fy": fy, "q": index + 1, "isActual": slot <= actual})
         if index == 3 and slot - start >= 3:
             annuals.append({"id": fy, "quarterIds": [q["id"] for q in quarters[-4:]], "hasForecast": slot > actual})
-    if h.current_fy != quarters[actual - start + 1]["fy"] or not any(a["id"] == h.current_fy for a in annuals):
+    if h.current_fy != quarters[actual - start + 1]["fy"] or (not partial and not any(a["id"] == h.current_fy for a in annuals)):
         return [], [], [error(SCHEMA, "currentFy は最初の予想四半期の年度とし、1Q〜4Q をすべて範囲に含める")]
     return quarters, annuals, []
 
@@ -61,7 +61,7 @@ def _validate_periods(doc: Document, quarters: list[Period], annuals: list[Perio
         if driver.published > doc.meta.as_of_date:
             issues.append(save_error(SCHEMA, "published が asOfDate より後", driver.row_id))
     cases = {s.id: s for s in doc.scenarios}
-    for name in ("bear", "bull"):
+    for name in (("bear", "bull") if doc.schema_version == "2.0" else ()):
         if name not in cases or not any(target in cells for cells in cases[name].overrides.values()):
             issues.append(save_error(SCHEMA, f"scenarios の {name} で {target} の前提を上書きする"))
     for q, entries in doc.actual_overrides.items():
@@ -212,7 +212,7 @@ def _orders(
 
 
 def build_plan(document: Document) -> tuple[dict[str, Any], list[Issue]]:
-    quarters, annuals, issues = _periods(document.horizon)
+    quarters, annuals, issues = _periods(document.horizon, partial=document.schema_version == "2.1")
     if issues:
         return {}, issues
     issues = _validate_periods(document, quarters, annuals)

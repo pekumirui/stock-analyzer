@@ -3445,7 +3445,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
     ),
     "earnings_detail": (
         (
-            "1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費も）、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。"
+            "1銘柄の決算表。累計の年比較と中間・通期予想、2Q なら中間期の会社計画と達成率、3か月の時系列（販管費・原価率も）、次QのID、事業別の3か月の売上と利益、進捗率の年比較、通期予想の修正履歴。百万円。"
         ),
         {
             "type": "object",
@@ -4237,10 +4237,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_monthly_set_publication,
     ),
     "model_guide": (
-        (
-            "財務モデルの書き方の手引きを返す。文書（schemaVersion 2.0）の形、四半期 id、PL アンカー、数式、検証の issue code、作る手順、小さな完全な例。"
-            "モデルの文書を書く前に読む。"
-        ),
+        "数式モデルの形と記入例。予想値だけを保存する model_put の forecast には要らない。schemaVersion 2.0。",
         {"type": "object", "properties": {}},
         tool_model_guide,
     ),
@@ -4303,12 +4300,20 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
         tool_model_compute,
     ),
     "model_put": (
-        "財務モデルの文書を丸ごと検証し、新しい版として保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
+        "四半期単独予想 forecast（次Qから連続した YYYY-nQ がキー、百万円・eps は円）、doc、draft のいずれかでモデルを保存する。検証に error があれば保存せず 422 MODEL_INVALID で issue を全部返す。最新の版と同じ文書なら版を足さない（unchanged=true）。dry_run=true は検証と計算だけ。doc の代わりに draft で model_compute の下書きを保存できる（保存した版から作った下書きは、同じ系列に新しい版が入っていれば 409 VERSION_MISMATCH）。返事に版、warning、行数・四半期数・シナリオ数・今期・年度別バリュエーション。文書は 1,000,000 バイトまで。",
         {
             "type": "object",
             "properties": {
                 "code": _CODE_SCHEMA,
-                "doc": {"type": "object", "description": "model document (schemaVersion 2.0); see model_guide. give doc or draft"},
+                "forecast": {
+                    "type": "object", "minProperties": 1, "maxProperties": 31,
+                    "description": "次Qから連続する YYYY-nQ ごとの単独予想。金額は百万円、eps は円。全期同じ項目。",
+                    "additionalProperties": {
+                        "type": "object", "properties": {k: {"type": "number"} for k in model_tools.ANCHOR_LABELS},
+                        "required": ["net_sales", "operating_income", "net_income", "eps"], "additionalProperties": False,
+                    },
+                },
+                "doc": {"type": "object", "description": "model document"},
                 "draft": MODEL_DRAFT_ARG,
                 "author_ai": MODEL_AUTHOR_ARG,
                 "author_version": MODEL_VERSION_ARG,
@@ -4387,7 +4392,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Callable[[dict[str, Any]], str]]] = 
             "growth（3 成長の論点）・financials（4 財務の質・株主還元・バリュエーション）・debate（5 検証で変わった点・決着していない争点・主要リスク）・"
             "outlook（6 総合判断と次の決算で見る KPI）。sources は Web で調べた事実の出典 [{title, url, date?, note?}]（20 個まで、url は 1000 字まで、date は YYYY-MM-DD）。"
             "claim と title は 200 字、stanceReason・evidence・reason・note は 1000 字まで。"
-            "数の表は入れない（数はモデルに書く）。次の決算で見る KPI はモデルの論点の nextQuarterCheck に書く。"
+            "数の表は入れない（数はモデルに書く）。次の決算で見る KPI は outlook に書く。"
         ),
         {
             "type": "object",
@@ -4584,10 +4589,9 @@ TOOL_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "財務モデル",
         (
-            "銘柄ごとの財務モデルを model_put で版つきで保存する。書く前に model_guide を読み、earnings_detail で3か月と事業別の実績・会社計画を確認する。"
-            "一覧は model_list。更新は同系列の model_get で元の版と文書を取得する。"
-            "未保存の文書は model_compute の doc に 1 回だけ渡し、表・会社計画差・バリュエーションを確認する。次からは返った番号の draft と、変更点だけの patch を渡す。検証と修正は保存前に終える。"
-            "保存は model_put に draft を渡す。更新も、元の版を model_compute の code と patch で直した draft を model_put に渡す（小さな直しは model_patch でもよい）。dry_run=true で検証し、確定保存は 1 依頼につき銘柄・系列ごとに最大 1 回。"
+            "earnings_detail で実績を取得し、次Q以降の予想を model_put の forecast で保存する。"
+            "数式で残すなら model_guide を読み、model_compute で試算する。"
+            "確定した model_put は 1 依頼につき銘柄・系列ごとに最大 1 回。"
             "銘柄分析レポートは保存したモデルの版に report_put で付け、保存の前は draft と set で直し、保存したあとの部分的な直しは report_patch、銘柄ごとの一覧は report_list、本文は report_get。要らないレポートは report_delete で 1 本ずつ消す。"
         ),
         ("model_guide", "model_list", "model_get", "model_compute", "model_put", "model_patch",
