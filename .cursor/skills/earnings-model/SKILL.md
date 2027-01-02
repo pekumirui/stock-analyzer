@@ -1,6 +1,6 @@
 ---
 name: earnings-model
-description: 日本株の 1 銘柄の業績を四半期単独で予想し、財務モデルを作る。Use when 業績予想・決算予想・財務モデルの作成や更新だけを頼まれたとき。投資評価のレポートまで要るなら jp-stock-debate-report。
+description: 日本株の 1 銘柄の業績を四半期単独で予想し、財務モデルを作る。Use when 業績予想・決算予想・財務モデルの作成や更新だけを頼まれたとき。なぜその数字になるのかを詳しく説明するレポートまで要るなら jp-stock-debate-report。
 ---
 
 # earnings-model
